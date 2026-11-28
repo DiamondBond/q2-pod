@@ -440,7 +440,7 @@ function apps() {
   if (matchMedia('(hover: hover)').matches) peek();
 }
 
-// With a mouse, an app's name shows its README line, its README's first picture and its release.
+// With a mouse, an app's name shows its icon, README line, its README's first picture and its release.
 // ponytail: GitHub's API allows 60 requests an hour without a key, two per app; past that the card shows less.
 function peek() {
   const raw = 'https://raw.githubusercontent.com/';
@@ -477,9 +477,20 @@ function peek() {
     card.style.left = `${Math.max(16, Math.min(r.left, innerWidth - card.offsetWidth - 16)) + scrollX}px`;
     card.style.top = `${(r.bottom + 8 + h > innerHeight && r.top - 8 - h > 0 ? r.top - 8 - h : r.bottom + 8) + scrollY}px`;
   };
+  const head = (a) => {
+    const [owner, name] = a.dataset.repo.split('/');
+    const icon = Object.assign(new Image(), { src: `img/apps/${name.toLowerCase()}.svg`, alt: '', className: 'icon' });
+    icon.onerror = () => icon.remove();
+    const top = el('div', ''), words = el('div', '');
+    top.className = 'who';
+    words.append(el('b', a.textContent), el('small', `by ${owner}`));
+    top.append(icon, words);
+    return top;
+  };
   const show = async (a) => {
     on = a;
-    card.replaceChildren(el('b', a.textContent));
+    const top = head(a);
+    card.replaceChildren(top);
     card.hidden = false;
     place();
     const [lines, img, rel, meta] = await info(a.dataset.repo);
@@ -487,13 +498,13 @@ function peek() {
     const line = lines[a.dataset.repo.toLowerCase()];
     const at = rel.published_at && new Date(rel.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     const stars = meta.stargazers_count;
-    const facts = [rel.tag_name?.replace(/^q2-/, ''), at, stars > 0 && `${stars} star${stars === 1 ? '' : 's'}`, `by ${a.dataset.repo.split('/')[0]}`];
-    const kids = [el('b', a.textContent), line && el('p', line), el('small', facts.filter(Boolean).join(' · '))];
+    const facts = [rel.tag_name?.replace(/^q2-/, ''), at, stars > 0 && `${stars} star${stars === 1 ? '' : 's'}`].filter(Boolean);
+    const kids = [top, line && el('p', line), facts.length && el('small', facts.join(' · '))];
     if (img) {
-      const i = Object.assign(new Image(), { src: img, alt: '' });
+      const i = Object.assign(new Image(), { src: img, alt: '', className: 'shot' });
       i.onload = place;
       i.onerror = () => { i.remove(); place(); };
-      kids.unshift(i);
+      kids.splice(1, 0, i);
     }
     card.replaceChildren(...kids.filter(Boolean));
     place();
