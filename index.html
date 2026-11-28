@@ -140,6 +140,13 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .people a:hover figure { background: color-mix(in srgb, var(--soft) 82%, var(--line)); }
 .people img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 6px; border: 1px solid var(--line); }
 .people .phone img { border-radius: 14px; border: 3px solid #2c2e34; }
+.people figure.rot { display: grid; grid-template: 100% / 100%; place-items: center; }
+.rot img { grid-area: 1 / 1; opacity: 0; animation: rot 10.5s infinite; }
+.rot img:nth-child(1) { animation-delay: -.5s; }
+.rot img:nth-child(2) { animation-delay: 3s; }
+.rot img:nth-child(3) { animation-delay: 6.5s; }
+@keyframes rot { 0% { opacity: 0; } 5%, 33% { opacity: 1; } 38%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rot img { animation: none; } .rot img:first-child { opacity: 1; } }
 .people b { display: block; font-weight: 600; font-size: 17px; line-height: 1.3; }
 .people small { display: block; color: var(--muted); font-size: 13px; margin: 1px 0 4px; }
 @media (max-width: 900px) { .people { grid-template-columns: 1fr 1fr 1fr; } .people li { grid-column: span 1; } .people li.wide { grid-column: span 3; } }
@@ -270,7 +277,7 @@ footer a { color: var(--muted); text-decoration: underline; }
       <p class="muted">Apps for your phone and computer that work with Q2 Pod.</p>
       <ul class="people">
         <li><a href="https://github.com/DiamondBond/q2-deck">
-          <figure class="phone"><img src="img/community/deck.webp" width="300" height="586" alt="Deck on a phone: the Q2's own screen, live, above its click wheel" loading="lazy"></figure>
+          <figure class="phone rot"><img src="img/community/deck.webp" width="300" height="586" alt="Deck on a phone: the Q2's own screen, live, above its click wheel" loading="lazy"><img src="img/community/deck-album.webp" width="300" height="586" alt="Deck on a phone: an album, its song playing" loading="lazy"><img src="img/community/deck-settings.webp" width="300" height="586" alt="Deck on a phone: Settings, following the Q2's Cobalt accent" loading="lazy"></figure>
           <b>Deck</b><small>Web app · DiamondBond</small></a></li>
         <li><a href="https://github.com/DiamondBond/q2-eq-studio">
           <figure class="phone"><img src="img/community/eq-studio.webp" width="300" height="669" alt="EQ Studio on a phone: the EQ curve and its bands" loading="lazy"></figure>
