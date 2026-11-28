@@ -428,6 +428,7 @@ function apps() {
         const [repo, ...name] = s.split(/\s+/);
         const li = document.createElement('li'), a = document.createElement('a');
         a.href = `https://github.com/${repo}`;
+        a.dataset.repo = repo;
         a.textContent = name.join(' ') || repo.split('/')[1].replace(/^q2-/, '');
         li.appendChild(a);
         (lists[sec] || lists.Apps).appendChild(li);
@@ -436,6 +437,73 @@ function apps() {
     .catch(() => {
       document.querySelectorAll('.store h3, .store .chips').forEach((e) => (e.hidden = true));
     });
+  if (matchMedia('(hover: hover)').matches) peek();
+}
+
+// With a mouse, an app's name shows its README line, its README's first picture and its release.
+// ponytail: GitHub's API allows 60 requests an hour without a key, two per app; past that the card shows less.
+function peek() {
+  const raw = 'https://raw.githubusercontent.com/';
+  const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const said = fetch(raw + 'DiamondBond/q2-pod/main/README.md').then((r) => r.text()).then((t) => {
+    const m = {};
+    for (const tr of new DOMParser().parseFromString(t, 'text/html').querySelectorAll('tr')) {
+      const a = tr.querySelector('a[href^="https://github.com/"]');
+      if (a && tr.cells[1]) m[a.getAttribute('href').slice(19).toLowerCase()] = tr.cells[1].textContent.trim();
+    }
+    return m;
+  }).catch(() => ({}));
+  const pic = (t, base) => {
+    for (const [, a, b] of t.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)|<img[^>]*?src=["']([^"']+)/g))
+      if (!/shields\.io|badge|\.svg(\?|$)/i.test(a || b)) return new URL(a || b, base).href;
+    return '';
+  };
+  const memo = {};
+  const info = (repo) => (memo[repo] ||= Promise.all([
+    said,
+    fetch(`${raw}${repo}/HEAD/README.md`).then((r) => (r.ok ? r.text() : '')).then((t) => pic(t, `${raw}${repo}/HEAD/`)).catch(() => ''),
+    json(`https://api.github.com/repos/${repo}/releases/latest`),
+    json(`https://api.github.com/repos/${repo}`),
+  ]));
+  const card = document.createElement('div');
+  card.className = 'peek';
+  card.hidden = true;
+  document.body.appendChild(card);
+  let on = null;
+  const place = () => {
+    if (!on) return;
+    const r = on.getBoundingClientRect(), h = card.offsetHeight;
+    card.style.left = `${Math.max(16, Math.min(r.left, innerWidth - card.offsetWidth - 16)) + scrollX}px`;
+    card.style.top = `${(r.bottom + 8 + h > innerHeight && r.top - 8 - h > 0 ? r.top - 8 - h : r.bottom + 8) + scrollY}px`;
+  };
+  const show = async (a) => {
+    on = a;
+    card.replaceChildren(el('b', a.textContent));
+    card.hidden = false;
+    place();
+    const [lines, img, rel, meta] = await info(a.dataset.repo);
+    if (on !== a) return;
+    const line = lines[a.dataset.repo.toLowerCase()];
+    const at = rel.published_at && new Date(rel.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const stars = meta.stargazers_count;
+    const facts = [rel.tag_name?.replace(/^q2-/, ''), at, stars > 0 && `${stars} star${stars === 1 ? '' : 's'}`, `by ${a.dataset.repo.split('/')[0]}`];
+    const kids = [el('b', a.textContent), line && el('p', line), el('small', facts.filter(Boolean).join(' · '))];
+    if (img) {
+      const i = Object.assign(new Image(), { src: img, alt: '' });
+      i.onload = place;
+      i.onerror = () => { i.remove(); place(); };
+      kids.unshift(i);
+    }
+    card.replaceChildren(...kids.filter(Boolean));
+    place();
+  };
+  const hide = () => { on = null; card.hidden = true; };
+  const store = $('.store');
+  store.addEventListener('mouseover', (e) => { const a = e.target.closest('a[data-repo]'); if (a && a !== on) show(a); });
+  store.addEventListener('mouseout', (e) => { const a = e.target.closest('a[data-repo]'); if (a && !a.contains(e.relatedTarget)) hide(); });
+  store.addEventListener('focusin', (e) => { const a = e.target.closest('a[data-repo]'); if (a) show(a); });
+  store.addEventListener('focusout', hide);
 }
 
 if (!start()) fallback();
