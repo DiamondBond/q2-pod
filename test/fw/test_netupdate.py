@@ -3750,19 +3750,66 @@ def test_a_selected_rows_state_takes_the_rows_ink_as_stocks_labels_do(fw, st):
 
 @pytest.mark.parametrize('theme, x, tab', ((b'0', 105, 1), (b'0', 95, 0), (b'2', 105, 0), (b'2', 200, 1)))
 def test_a_tap_on_the_tabs_switches_after_its_own_event(fw, theme, x, tab):
-    """The new rows replace the strip, so the switch waits for a timer; Minimal's Games name starts at 120."""
+    """The new rows replace the strip, so the switch waits for a timer; Minimal's Games name starts at 120. The tap
+    goes through the handler the strip binds for its own pointer-down, which lets the event go on (0); the timer runs
+    once (0) and the strip is repainted when its tab changes; a tap after the timer has run starts another without
+    removing one: the id it held may be another's by then."""
     Config(fw, THEME=theme)
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-bar Bar\n'})
     store_net(fw)
     fw.mock('widget_factory_create_widget', lambda *_: 88)
     s = Store(fw, card, wifi=0)
+    (touch, strip), = [a[2:4] for _, a in fw.calls('widget_on') if a[:2] == (88, O['EVT_POINTER_DOWN'])]
+    tap = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(touch)
     event = block(fw, size=0x40)
     C.c_int.from_address(event + O['EVENT_X']).value = x
     timers = len(s.timers)
-    fw.fn('app_store__tab_touch', C.c_int, C.c_void_p, C.c_void_p)(88, event)
+    assert tap(strip, event) == 0 and strip == 88
     assert s.sh.tab == 0 and len(s.timers) == timers + 1  # nothing yet: the strip is the event's
-    C.CFUNCTYPE(C.c_int, C.c_void_p)(s.timers[-1])(None)
+    painted = [a[0] for _, a in fw.calls('widget_invalidate_force')].count(88)
+    assert C.CFUNCTYPE(C.c_int, C.c_void_p)(s.timers[-1])(None) == 0
     assert s.sh.tab == tab and s.details() == [[b'me', b'you'][tab].decode()]
+    assert ([a[0] for _, a in fw.calls('widget_invalidate_force')].count(88) > painted) == bool(tab)
+    removed = len(fw.calls('timer_remove'))
+    tap(strip, event)
+    assert len(s.timers) == timers + 2 and len(fw.calls('timer_remove')) == removed
+
+
+def test_a_tap_s_timer_left_when_the_page_closes_picks_nothing(fw):
+    """Closing the page leaves the strip no pick: the tap's timer, run after it, switches nothing."""
+    Config(fw, THEME=b'2')
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-bar Bar\n'})
+    store_net(fw)
+    fw.mock('widget_factory_create_widget', lambda *_: 88)
+    s = Store(fw, card, wifi=0)
+    (touch, strip), = [a[2:4] for _, a in fw.calls('widget_on') if a[:2] == (88, O['EVT_POINTER_DOWN'])]
+    event = block(fw, size=0x40)
+    C.c_int.from_address(event + O['EVENT_X']).value = 300
+    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(touch)(strip, event)
+    switch = s.timers[-1]
+    s.close()
+    assert C.CFUNCTYPE(C.c_int, C.c_void_p)(switch)(None) == 0 and s.sh.tab == 0
+
+
+def test_a_row_s_state_is_laid_out_once_its_detail_to_the_row_s_end_only_with_no_state(fw):
+    """store_state under Modern, whose rows start at 36: the name (at 4, 32 high) stops at 267, 8 px before the state
+    word's place at 275 (84 px, 16 from the edge); so does the detail under it (at 36, 24 high), unless there is no
+    word (-1), when it runs to 359. A row's first state is laid out whatever it is, -1 too; the same one again is not;
+    each change repaints the row."""
+    Config(fw, THEME=b'2')
+    props, moves = {}, []
+    fw.mock('widget_get_prop_int', lambda w, k, d, *_: props.get((w, C.string_at(k)), d))
+    fw.mock('widget_set_prop_int', lambda w, k, v, *_: props.__setitem__((w, C.string_at(k)), C.c_int(v).value) or 0)
+    fw.mock('widget_get_child', lambda w, i, *_: 500 + i)
+    fw.mock('widget_move_resize', lambda w, *box: moves.append((w, *(C.c_int(v).value for v in box[:4]))) or 0)
+    state = fw.fn('store_state', None, C.c_void_p, C.c_int)
+    state(9, -1)
+    assert moves == [(500, 36, 4, 231, 32), (501, 36, 36, 323, 24)] and props[(9, b'_state')] == -1
+    state(9, -1)
+    assert len(moves) == 2 and [a[0] for _, a in fw.calls('widget_invalidate_force')] == [9]
+    state(9, 1)
+    assert moves[2:] == [(500, 36, 4, 231, 32), (501, 36, 36, 231, 24)] and props[(9, b'_state')] == 1
+    assert len(fw.calls('widget_invalidate_force')) == 2
 
 
 def test_a_checks_age_counts_the_time_slept_in_standby(fw):
