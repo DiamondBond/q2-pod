@@ -2475,6 +2475,35 @@ def test_a_return_held_on_now_playing_as_the_game_ends_is_not_the_next_games(fw)
     assert g.start() == 1 and g.key(KEY_DOWN, RETURN) == 1
 
 
+@pytest.mark.parametrize('asked', [b'now', b'now\r\n'])  # a Windows line end allowed too
+def test_a_view_is_answered_through_its_tmp_file_and_stays_up_while_its_file_is_there(fw, asked):
+    """The answer is written whole to <file>.tmp beside the file and renamed over it, and the window manager repainted
+    over what the game drew. Now Playing then stays up while the file is there, and "now" written again under it opens
+    nothing more."""
+    g, current = game_with_view(fw)
+    fw.mock('window_manager', lambda *_: 0x9000)
+    assert g.start() == 1
+    g.world.files[VIEW] = asked
+    g.poll(500)
+    assert g.world.files[VIEW] == b'open' and current[0] == 2 and [old for old, new in g.world.of('rename') if new == VIEW] == [VIEW + b'.tmp']
+    assert [a[0] for _, a in fw.calls('widget_invalidate_force')] == [0x9000]
+    g.poll(500)
+    g.poll(500)
+    assert fw.fn('addon_game_front', C.c_int)() == 0 and len(g.switched) == 1
+    g.world.files[VIEW] = b'now'
+    g.poll(500)
+    assert len(g.switched) == 1 and g.world.files[VIEW] == b'now'
+
+
+def test_a_view_answer_that_can_t_be_written_opens_nothing(fw):
+    g, current = game_with_view(fw)
+    assert g.start() == 1
+    g.world.fail_write = lambda name: name == VIEW + b'.tmp'
+    g.world.files[VIEW] = b'now'
+    g.poll(500)
+    assert fw.fn('addon_game_front', C.c_int)() == 1 and g.switched == [] and current[0] == 1
+
+
 def switched(fw, playing=2):
     """An audio=2 game running over local music that plays (2), is paused (3) or stopped (1)."""
     g = CardGame(fw, switch=SWITCH)
@@ -2664,6 +2693,7 @@ def test_the_sound_s_request(fw, text, takes):
     assert gm.audio == takes and len(fw.calls('player_save_stop')) == takes
     assert (SOUND in g.world.files) == (text != b'music\n')
     assert chowned() == [SOUND] * takes  # the answer: the game's to replace
+    assert [old for old, new in g.world.of('rename') if new == SOUND] == [SOUND + b'.tmp'] * takes  # written whole beside it, then put in place
 
 
 @pytest.mark.parametrize('manifest', [b'name=Snake\ngame=1\n', b'name=Snake\ngame=1\naudio=1\n', b'name=Snake\ngame=1\naudio=3\n'])
@@ -2961,10 +2991,11 @@ def test_the_shortcut_finds_a_game_whose_row_is_elsewhere(fw):
     assert opened(b'snake') == 0 and g.on() == g.PID
 
 
-@pytest.mark.parametrize('manifest, drops', [(b'name=Snake\ngame=1\n', True), (b'name=Snake\ngame=1\nroot=1\n', False)])
-def test_a_games_child_drops_root_after_closing_demos_files_unless_root_1(fw, manifest, drops):
+@pytest.mark.parametrize('manifest, owner, drops', [(b'name=Snake\ngame=1\n', APP_UID, True), (b'name=Snake\ngame=1\nroot=1\n', APP_UID, False),
+                                                    (b'name=Snake\ngame=1\n', 0, False)])  # the card not mounted for the apps' uid: root, as an app's run
+def test_a_games_child_drops_root_after_closing_demos_files_unless_root_1(fw, manifest, owner, drops):
     g = CardGame(fw, snake=manifest)
-    g.world.owner[b'/mnt/mmc'] = APP_UID
+    g.world.owner[b'/mnt/mmc'] = owner
     g.world.dirs[b'/dev/snd'] = [b'.', b'..', *SND]
     fw.mock('fw_fork', lambda *_: 0)
     made = syscalls(fw)
@@ -3015,15 +3046,17 @@ def test_a_game_off_the_card_says_so(fw):
     assert g.start() == 0 and g.toasts == [b"It isn't on the card"] and not fw.calls('fw_fork')
 
 
-def test_a_game_the_app_store_is_replacing_waits_for_it(fw):
+@pytest.mark.parametrize('repo, waits', [(b'me/snake', 1), (b'me/other', 0)])  # the App Store's job is this game, or another app
+def test_a_game_the_app_store_is_replacing_waits_for_it(fw, repo, waits):
     g = CardGame(fw)
     table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/snake', table, 1)
+    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(repo, table, 1)
     sh = fw.var('netupdate__sh', Sh)
-    sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0  # installing app 0, snake
-    assert g.start() == 0 and g.toasts == [b'Wait until the App Store finishes'] and not fw.calls('fw_fork')
-    sh.running = 0
-    assert g.start() == 1
+    sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0  # installing app 0
+    assert g.start() == 1 - waits and g.toasts == [b'Wait until the App Store finishes'] * waits and len(fw.calls('fw_fork')) == 1 - waits
+    if waits:
+        sh.running = 0
+        assert g.start() == 1
 
 
 def test_a_fork_that_fails_runs_nothing(fw):
@@ -3109,6 +3142,19 @@ def test_a_game_still_there_three_seconds_after_its_term_is_killed(fw):
     assert g.kills() == [(4242, 15)] and g.world.ms == term + 2999
     g.poll(1)
     assert g.kills() == [(4242, 15), (4242, 9)]
+
+
+def test_a_game_started_after_one_told_to_end_is_not_killed_for_it(fw):
+    """A game's start clears the time of the last one's TERM: three seconds on from it, nothing is killed."""
+    g = CardGame(fw)
+    held(g)
+    g.exited = True
+    g.poll()
+    assert g.on() == 0
+    g.exited = False
+    assert g.start() == 1
+    g.poll(3000)
+    assert g.kills() == [(4242, 15)] and g.on() == g.PID
 
 
 def test_the_wheels_travel_reaches_the_game_once_a_pass(fw):
