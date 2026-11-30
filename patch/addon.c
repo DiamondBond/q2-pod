@@ -1306,6 +1306,7 @@ static void game_files(unsigned now) {
  * a cut here, if a reply is ever allowed to be longer. */
 static int game_start(app_t *a, const char *uri, const char *ctx) {
     if (gm.pid) return 0;
+    if (uri && !strcmp(a->id, "arcade") && games_arcade_open(uri)) return 1;
     const char *busy = shelf_busy();
     if (busy && !strcmp(busy + 1, a->id)) return toast(tr("Wait until the App Store finishes")), 0;
     if (access(a->bin, 0)) return toast(tr("It isn't on the card")), 0;

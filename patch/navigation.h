@@ -300,7 +300,9 @@ extern void *staged(int (*query)(void *), void *arg, int *count);
 extern int spot_media(unsigned key), spot_key(widget_t *top, unsigned key),
     spot_open(void *ctx, event_t *event), spot_hold(widget_t *top);
 extern int radio_open(void *ctx, event_t *event);
-extern int games_open(void *ctx, event_t *event);
+extern int games_open(void *ctx, event_t *event), games_key(widget_t *top, unsigned key);
+extern int games_arcade_open(const char *uri);
+extern void games_paint(widget_t *w, canvas_t *canvas);
 extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(void *, event_t *),
     stock_output_trampoline(int), stock_write_config_trampoline(int, const char *, const char *),
     stock_paint_trampoline(widget_t *, canvas_t *),

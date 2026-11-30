@@ -2872,6 +2872,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     peq_paint(w, canvas);
     battery_paint(w, canvas);
     visualizer_paint(w, canvas);
+    games_paint(w, canvas);
     /* Even a page with no navigable pane must end pending input when it is painted. */
     if (st.center_timer || st.home_surface) {
         widget_t *wm = window_manager(), *top = window_manager_get_top_window(wm);
@@ -9710,6 +9711,7 @@ int ringnav(void *ctx, event_t *event) {
     }
     /* The rating picker's keys, before the page's own (its Return would leave it) */
     if (usable() && rate_key(window_manager_get_top_window(window_manager()), key)) return STOP;
+    if (usable() && games_key(window_manager_get_top_window(window_manager()), key)) return STOP;
     /* The landing's wheel and Return end it (land_key). */
     if (land_key(key)) return STOP;
     /* Return or Centre closes quick settings, as its swipe up does (dialog_quit); stock leaves
