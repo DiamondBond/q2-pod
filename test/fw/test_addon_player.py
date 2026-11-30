@@ -5,6 +5,7 @@ import ctypes as C
 
 import pytest
 
+import host
 from conftest import O, Files, Game, Rows, st  # noqa: F401  st: navigation.c's state by field
 from test_addon import ap, card, scan
 from test_headset import players  # which of the Radio and Spotify run
@@ -110,6 +111,9 @@ def test_the_state_says_what_plays(player):
                              'artist=Artist\nalbum=Album\nalbumartist=AA\ngenre=Rock\ntrack=1\ndisc=1\ncuestart=0\ncueend=0\n'
                              'sec=12\nlen=200\nvolume=40\nmaxvolume=100\noutput=jack\nshuffle=0\nrepeat=2\ngroup=0\nheart=0\n'
                              f'pos=0\ncount=3\nqueue={player.hash()}\naccent={accent(player.fw)}\nscreen=off\nupnext=\n').encode()
+    assert player.fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(2, 1) == 1  # Group by: Folder
+    s = player.state()
+    assert (s['group'], s['shuffle']) == ('1', '0')
 
 
 def test_the_accent_is_the_theme_s_and_a_change_rewrites(fw, player, st):
@@ -135,6 +139,19 @@ def test_a_value_s_tabs_and_line_ends_are_spaces_and_a_cue_range_is_in_ms(fw, mc
     assert (s['title'], s['cuestart'], s['cueend']) == ('a b  c', '30000', '95000')
 
 
+def test_a_tag_is_cut_at_1023_bytes_in_both_files_and_what_follows_it_is_whole(fw, mcl, records):
+    """FIELD_MAX: the state's five tags and a queue line's four at their longest leave the rest of the text and the
+    line's numbers as they are."""
+    p = Player(fw, mcl, records)
+    long = b'x' * 1500
+    p.deques[p.queue][0] = records.song(A, album=long, title=long, artist=long, album_artist=long, track=7, cue=(30, 95), genre=long)
+    s = p.state()
+    assert [len(s[k]) for k in ('title', 'artist', 'album', 'albumartist', 'genre')] == [1023] * 5
+    assert s['path'] == A.decode() and s['upnext'] == '' and s['accent'] == accent(fw)
+    line = p.tmp.files[QUEUE].split(b'\n')[1].split(b'\t')
+    assert line[0] == A and [len(f) for f in line[1:5]] == [1023] * 4 and line[5:] == [b'7', b'30000', b'95000']
+
+
 def test_a_song_off_the_card_has_no_path_and_nothing_loaded_is_no_one_s(player):
     player.mcl.pos = 7
     s = player.state()
@@ -145,10 +162,13 @@ def test_a_song_off_the_card_has_no_path_and_nothing_loaded_is_no_one_s(player):
     assert player.state()['path'] == ''  # an address can carry an app's token
 
 
+@pytest.mark.parametrize('airplay', [0, 1])  # AirPlay on is the output, whatever the way
 @pytest.mark.parametrize('way, word', [(0, 'jack'), (1, 'bluetooth'), (2, 'usb')])
-def test_the_output(player, way, word):
+def test_the_output(fw, player, library, way, word, airplay):
+    base = C.addressof(fw.var('airplay__air', C.c_char))
+    C.c_int.from_address(base + host.offsets(library.parent/'airplay.o', 'air')['on']).value = airplay
     player.now['way'] = way
-    assert player.state()['output'] == word
+    assert player.state()['output'] == ('airplay' if airplay else word)
 
 
 @pytest.mark.parametrize('word, game, radio, spotify', [('game', 1, 9, 1), ('radio', 0, 9, 1), ('spotify', 0, 0, 1)])
@@ -201,6 +221,8 @@ def test_the_files_go_when_no_player_app_runs(player):
     assert player.poll(on=0) is None and QUEUE not in player.tmp.files
     player.tmp.files[STATE] = b'not ours'
     assert player.poll(on=0) == b'not ours'  # removed once, not every pass
+    assert player.poll() and player.poll(on=0, ms=10) is None  # the app ended 10 ms after a look,
+    assert player.poll(ms=10).startswith(b'status=') and QUEUE in player.tmp.files  # and another started 10 ms on: both at once
 
 
 def test_the_heart_is_asked_once_a_track(fw, player):
@@ -248,6 +270,16 @@ def test_the_queue_file_is_written_again_only_when_the_queue_changes(player):
     assert player.tmp.files[QUEUE].count(b'\n') == 3 and player.state()['queue'] == player.hash()
 
 
+def test_a_queue_loaded_again_with_as_many_songs_is_hashed_again(fw, player):
+    """Stock refills the same deque: another load of as many songs changes neither the deque nor its size, and is seen
+    by the count of loads."""
+    was = player.state()['queue']
+    rows = player.deques[player.queue]
+    rows[0], rows[1] = rows[1], rows[0]
+    fw.var('playback_loads', C.c_uint).value += 1
+    assert player.state()['queue'] == player.hash() != was and player.tmp.files[QUEUE].split(b'\n')[1].startswith(B + b'\t')
+
+
 @pytest.mark.parametrize('rows, more', [(5003, [b'more\t5003']), (5000, [])])
 def test_a_queue_past_5000_ends_with_more(player, rows, more):
     player.deques[player.queue][:] = [player.deques[player.queue][0]] * rows
@@ -261,6 +293,10 @@ def test_upnext_is_empty_in_the_queue_s_own_order_and_lists_any_other(fw, mcl, r
     assert player.state()['upnext'] == ''
     assert player.ask(b'a1\nplaynext 2\n') == b'a1 ok\n'
     assert player.state()['upnext'] == '2,1,3'  # listed whole, though its last song is in its own place
+    assert player.ask(b'a2\nplaynext 1\n') == b'a2 ok\n'
+    assert player.state()['upnext'] == ''  # advanced play still, and the queue's own order again: 1, 2, 3
+    assert player.ask(b'a3\nplaynext 3\nplaynext 1\n') == b'a3 ok\n'
+    assert player.state()['upnext'] == '1,3,2'  # its first in its own place, the rest not
 
 
 def test_a_request_is_answered_and_the_state_follows_at_once(fw, player):
