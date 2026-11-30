@@ -1801,9 +1801,15 @@ def test_the_furthest_timer_allowed_and_one_past_it(fw):
     assert sl(fw).at == 0 and sl(fw).owner == 0 and (b'/tmp/q2-foo.sleep',) in s.world.of('unlink')
 
 
-@pytest.mark.parametrize('raw', [b'until ', b'until x', b'until 12x', b'until 1 2', b'until 123456789012', b'whatever', b'untilx 5'])
-def test_a_request_this_app_cant_mean_is_dropped(fw, raw):
-    s = Sleep(fw)
+@pytest.mark.parametrize('raw', [b'until ', b'until x', b'until 12x', b'until 1 2', b'until 123456789012', b'whatever', b'untilx 5',
+                                 b'xxxxx 1000600', b'until 18446744073710552216'])
+@pytest.mark.parametrize('now', [1000000, 30])
+def test_a_request_this_app_cant_mean_is_dropped(fw, raw, now):
+    """With the clock at 1000000, 1000600 is ten minutes on, a time until would take: behind another word of its
+    length it is none. The last is that time and 2^64: twenty digits, past the eleven a time may have, so it is no
+    time, not that time wrapped. With the clock unset, thirty seconds past 1970, a time of 0 would be half a minute
+    late, which still pauses: "until" with no time is none there too."""
+    s = Sleep(fw, now=now)
     s.read(raw)
     assert sl(fw).at == 0 and sl(fw).owner == 0 and s.paused() == 0
     assert s.world.of('unlink') == [(b'/tmp/q2-foo.sleep',)]
@@ -1814,6 +1820,8 @@ def test_a_time_a_minute_back_pauses_only_just_past(fw, ago, paused):
     s = Sleep(fw)
     s.read(b'until %d' % (s.world.now - ago))
     assert s.paused() == paused and sl(fw).owner == 0
+    check(fw), check(fw)  # the passes after: done with, not paused again
+    assert s.paused() == paused
 
 
 def test_the_same_file_read_again_changes_nothing(fw):
@@ -1928,6 +1936,8 @@ def test_end_takes_the_next_track_from_its_last_two_seconds_as_its_end(fw, mcl, 
     s, t = Sleep(fw), Track(fw, mcl)
     s.read(b'end')
     t.at(last)
+    t.at(last)  # a further pass in the same track, in its last seconds or not: nothing yet
+    assert s.paused() == 0
     t.at(0, pos=4)  # not counted as ended by itself: picked, or the next one's start seen first
     assert s.paused() == paused and sl(fw).end == 1 - paused
 
@@ -1963,10 +1973,21 @@ def test_end_pauses_a_track_starting_over_under_repeat_one(fw, mcl):
     assert s.paused() == 1
 
 
-def test_end_with_no_length_known_takes_any_move_on(fw, mcl):
+@pytest.mark.parametrize('total', [0, 200])
+def test_end_asked_and_another_track_picked_before_any_pass_waits_for_that_one(fw, mcl, total):
+    """The track playing when "end" was asked was never seen at any place: a pick straight after is no end of it, its
+    length known or not."""
+    s, t = Sleep(fw), Track(fw, mcl, total=total)
+    s.read(b'end')
+    t.at(0, pos=4)
+    assert s.paused() == 0 and sl(fw).end == 1 and sl(fw).pos == 4
+
+
+@pytest.mark.parametrize('seen', [30, 0])  # the track seen well in, or only at its very start
+def test_end_with_no_length_known_takes_any_move_on(fw, mcl, seen):
     s, t = Sleep(fw), Track(fw, mcl, total=0)
     s.read(b'end')
-    t.at(30)
+    t.at(seen)
     t.at(0, pos=4)
     assert s.paused() == 1
 
@@ -2005,6 +2026,21 @@ def test_playback_stopped_three_seconds_lets_end_go(fw, mcl):
 def test_a_moment_stopped_between_tracks_keeps_end(fw, mcl):
     Track(fw, mcl)
     stopped(fw, (1001, 1), (3001, 2), (3501, 1), (6000, 1))
+    assert sl(fw).end == 1
+
+
+def test_a_new_end_does_not_inherit_the_stopped_time_of_one_let_go(fw, mcl):
+    """An "end" let go after three seconds stopped leaves the time it was first seen stopped; one asked later, while
+    something plays, starts its own count at its first stopped pass."""
+    Track(fw, mcl)
+    s = stopped(fw, (1001, 1), (4001, 1))
+    assert sl(fw).end == 0
+    status = [2]
+    fw.mock('mclGetPlayStatus', lambda *_: status[0])
+    s.read(b'end\n')
+    assert sl(fw).end == 1
+    status[0], s.world.ms = 1, 9000  # a moment between tracks, long after the first one's stop
+    check(fw)
     assert sl(fw).end == 1
 
 
