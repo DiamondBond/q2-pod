@@ -1497,6 +1497,14 @@ def test_a_stream_session_plays_its_folder_as_it_fills(fw, mcl, songs):
     mcl.pos = 1
     s.step()
     assert s.playing() == later[0] + b'\n'
+    last = SESSION + b'/04 - Four [4].flac'
+    s.land(last)  # a later download: after the rest, once
+    s.step()
+    assert s.queued() == [first, *later, last]
+    renames = len(s.world.of('rename'))
+    mcl.pos = 4  # past the queue's last row: nothing more to tell
+    s.step()
+    assert len(s.world.of('rename')) == renames and s.playing() == later[0] + b'\n' and s.queued() == [first, *later, last]
 
 
 def test_downloads_in_progress_and_hidden_files_list_nothing(fw, mcl, songs):
@@ -1514,7 +1522,7 @@ PLAY_READ = 192 - 2  # stream_poll's raw[192] less state_read's leading newline 
 
 @pytest.mark.parametrize('raw', [
     b'1 /tmp/s1\n', b'1 /mnt/mmc/Music\n', b'1 /mnt/mmc/.foo/../Music\n', b'1 /mnt/mmcx/.foo\n', b'1' + SESSION + b'\n',
-    b'1 /tmp/queue.m3u\n',
+    b'1 /tmp/queue.m3u\n', b'1 /mnt/mmcx/queue.m3u\n',  # a playlist off the card, and one beside it
     b'1 /mnt/mmc/.foo/' + b'a' * 160 + b'\n',  # longer than the session's folder can hold
     b'1 /mnt/mmc/.foo/' + b'b' * 180 + b'\n',  # longer than its read of .play, and than the folder
     # the read ends exactly where the session's folder name does: whole in sm.dir, but .play names s12
@@ -1586,15 +1594,43 @@ def test_a_scan_starting_before_the_first_song_plays_puts_it_off(fw, mcl, songs,
     assert len(s.loads) == 1
 
 
-def test_songs_landing_during_a_scan_join_after_it(fw, mcl, songs):
-    s = started(fw, mcl, songs)
+@pytest.mark.parametrize('kind', ['folder', 'playlist'])
+def test_songs_landing_during_a_scan_join_after_it(fw, mcl, songs, kind):
+    """No folder is listed while the scan's window is up, for a folder session or a playlist's."""
+    if kind == 'folder':
+        s, later = started(fw, mcl, songs), SESSION + b'/02.flac'
+    else:
+        s, later = playlist(fw, mcl, songs, A, B), B
+        s.land(A)
+        s.play(b'1 ' + PLAYLIST + b'\n')
+        s.step()
+        s.step()
+    listed = len(fw.calls('toolsLoadDirectory'))
     s.windows.add(b'updatemusic_dialog')
-    s.land(SESSION + b'/02.flac')
+    s.land(later)
     s.step()
-    assert len(s.queued()) == 1
+    assert len(s.queued()) == 1 and len(fw.calls('toolsLoadDirectory')) == listed
     s.windows.clear()
     s.step()
-    assert s.queued()[1:] == [SESSION + b'/02.flac']
+    assert s.queued()[1:] == [later]
+
+
+@pytest.mark.parametrize('kind', ['folder', 'playlist'])
+def test_every_list_a_session_makes_is_destroyed(fw, mcl, songs, kind):
+    """Stock's queue copies what it is handed: a folder's listing and the songs to play or add are destroyed in the
+    pass that made them, the start's too."""
+    s = playlist(fw, mcl, songs, A, B) if kind == 'playlist' else Stream(fw, mcl, songs)
+    first, second = (A, B) if kind == 'playlist' else (SESSION + b'/01.flac', SESSION + b'/02.flac')
+    s.land(first)
+    s.play(b'1 ' + (PLAYLIST if kind == 'playlist' else SESSION) + b'\n')
+    lists = len(s.deques.lists)
+    s.step()
+    s.step()
+    assert s.queued() == [first] and len(s.deques.lists) == lists
+    s.land(second)
+    s.step()
+    s.step()
+    assert s.queued() == [first, second] and len(s.deques.lists) == lists
 
 
 def test_another_apps_play_file_left_in_tmp_never_takes_the_queue_back(fw, mcl, songs):
@@ -1610,6 +1646,7 @@ def test_another_apps_play_file_left_in_tmp_never_takes_the_queue_back(fw, mcl, 
     s.step()
     s.step()
     assert s.queued() == [two, b'/mnt/mmc/.bar/s/02.flac'] and len(s.loads) == 2
+    assert s.playing(b'bar') == two + b'\n' and s.playing(b'foo') == one + b'\n'  # each told its own session's song alone
     s.play(b'2 /mnt/mmc/.foo/s\n', b'foo')  # a new session of its own does
     s.step()
     assert s.queued() == [one, b'/mnt/mmc/.foo/s/02.flac'] and len(s.loads) == 3
@@ -1658,6 +1695,7 @@ A, B, C3 = b'/mnt/mmc/.foo/A/1.flac', b'/mnt/mmc/.foo/B/2.flac', b'/mnt/mmc/.foo
 
 def test_a_playlist_session_queues_its_songs_in_its_order_as_they_land(fw, mcl, songs):
     s = playlist(fw, mcl, songs, A, B, C3)
+    s.loaded.value = 5  # queues the user played before the app asked: the session counts from its own asking
     s.land(A)
     s.play(b'1 ' + PLAYLIST + b'\n')
     s.step()
@@ -1688,6 +1726,33 @@ def test_a_playlist_rewritten_past_its_entries_so_far_adds_the_new_ones(fw, mcl,
     s.world.mtime[PLAYLIST] = 2
     s.step()
     assert s.queued() == [A, B]
+
+
+def test_a_second_playlist_session_starts_at_its_own_first_entry(fw, mcl, songs):
+    s = playlist(fw, mcl, songs, A, B)
+    s.land(A, B, C3)
+    s.play(b'1 ' + PLAYLIST + b'\n')
+    s.step()
+    assert s.queued() == [A, B]
+    other = b'/mnt/mmc/.foo/other.m3u'
+    s.world.files[other] = C3 + b'\n' + A + b'\n'
+    s.play(b'2 ' + other + b'\n')
+    s.step()
+    s.step()
+    assert s.queued() == [C3, A]  # none of the first one's count of entries passed over
+
+
+@pytest.mark.parametrize('size, plays', [(511, 1), (512, 0)])
+def test_the_longest_path_a_playlist_can_name_is_told_whole(fw, mcl, songs, size, plays):
+    """An entry of 512 bytes or more is passed over as too long to be a path here; one of 511 plays, and is told whole."""
+    folder = b'/mnt/mmc/.foo/' + b'd' * 200 + b'/' + b'e' * 200
+    first = folder + b'/' + b'a' * (size - len(folder) - 6) + b'.flac'
+    s = playlist(fw, mcl, songs, first)
+    s.land(first)
+    s.play(b'1 ' + PLAYLIST + b'\n')
+    s.step()
+    s.step()
+    assert len(first) == size and s.queued() == [first] * plays and s.playing() == (first + b'\n' if plays else None)
 
 
 def test_a_long_playlist_lists_a_batch_of_folders_a_pass(fw, mcl, songs):
@@ -7487,6 +7552,19 @@ def test_a_url_queue_started_is_told_under_its_play_seq(fw, play, seq):
     fw.fn('addon__stream_poll', None, C.POINTER(App))(C.pointer(ap(fw).a[0]))
     free_stubbed(lambda: fw.fn('addon__urls_start', C.c_int, C.c_void_p)(None))
     assert nw.owner == 0
+
+
+def test_a_shorter_seq_replaces_a_longer_one_whole(fw):
+    world = World(fw, {b'/tmp/q2-a.play': b'4242 /tmp/q2-a.urls\n', b'/tmp/q2-a.urls': b'#Q2URLS/1\tnow=1\nhttps://x/a.flac\tA\n'}, now=500)
+    fw.mock('timer_add', lambda *_: 5)
+    Deques(fw)
+    ap(fw).a[0].id, ap(fw).n = b'a', 1
+    poll = fw.fn('addon__stream_poll', None, C.POINTER(App))
+    poll(C.pointer(ap(fw).a[0]))
+    assert sm(fw).seq == b'4242'
+    world.files[b'/tmp/q2-a.play'] = b'7 /tmp/q2-a.urls\n'
+    poll(C.pointer(ap(fw).a[0]))
+    assert sm(fw).seq == b'7'  # none of the last one's bytes after it
 
 
 @pytest.mark.parametrize('audio, timers', [(1, 0), (0, 1)])
