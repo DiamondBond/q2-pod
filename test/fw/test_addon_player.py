@@ -287,6 +287,8 @@ def test_a_start_asks_for_an_output_first(fw, player):
     assert player.ask(b'x\nplay\n') == b'x error 1: No output connected\n' and not fw.calls('player_play_pause')
     assert player.ask(b'y\nnext\n') == b'y error 1: No output connected\n' and not fw.calls('player_next_music')
     assert player.ask(b'z\npause\njump 2\n') == b'z error 2: No output connected\n' and not fw.calls('player_start_queue')
+    player.now['status'] = PLAYING
+    assert player.ask(b'p\npause\n') == b'p ok\n' and len(fw.calls('player_play_pause')) == 1  # a pause needs no output
 
 
 def test_nothing_to_play(fw, player):
@@ -351,7 +353,7 @@ def test_seek_in_a_song_whose_length_isn_t_known_goes_where_it_was_asked(fw, pla
 def test_volume_is_held_to_maximum_volume_and_saved(fw, player, level, kept):
     fw.var('g_maxvolume', C.c_ubyte).value = 80
     assert player.ask(b'x\nvolume %d\n' % level) == b'x ok\n'
-    assert fw.var('g_volume', C.c_ubyte).value == kept and [a[0] for _, a in fw.calls('device_set_volume')] == [kept]
+    assert fw.var('g_volume', C.c_ubyte).value == kept and [a[:2] for _, a in fw.calls('device_set_volume')] == [(kept, 1)]  # level, notify
     assert [(a[0], C.string_at(a[1]), C.string_at(a[2])) for _, a in fw.calls('write_int_config')] == [(kept, b'PLAYSET', b'VOLUME')]
 
 
@@ -493,6 +495,47 @@ def test_a_list_is_read_as_far_as_5000_lines(fw, player):
     assert len(paths) == 5000 and at == 0
 
 
+def test_songs_of_one_folder_in_a_row_list_it_once(fw, player):
+    player.tmp.files[LIST] = A + b'\n' + B + b'\n' + C3 + b'\n'
+    assert player.ask(b'x\nload 0\n') == b'x ok\n' and len(fw.calls('toolsLoadDirectory')) == 2  # A's for its two songs, then B's
+
+
+LIST_MAX = 1 << 20
+
+
+@pytest.mark.parametrize('ends, then, loaded', [(LIST_MAX, b'', [B, A]), (LIST_MAX, b'\n' + D + b'\n', [B, A]), (LIST_MAX, b'x\n', [B]),
+                                                (LIST_MAX + 1, b'x\n', [B])])
+def test_a_list_is_read_as_far_as_1_mib_and_cut_at_its_last_whole_line(fw, player, ends, then, loaded):
+    """ends: the byte One's path ends at, after Two's and some four thousand lines that are no card path; then: what
+    follows it. A list of LIST_MAX bytes is read whole. A longer one is read a byte further and cut after the last
+    line end read: One is kept when that byte is its own line end, and dropped when its line goes on or it ends a byte
+    later, so the first bytes of a longer line are never taken for a song; what follows is not read."""
+    head = B + b'\n'
+    fill = ends - len(head) - len(A)
+    lines = (b'x' * 255 + b'\n') * (fill // 256) + (b'x' * (fill % 256 - 1) + b'\n' if fill % 256 else b'')
+    player.tmp.files[LIST] = head + lines + A + then
+    assert player.ask(b'x\nload 0\n') == b'x ok\n' and player.started == [(loaded, 0, 0xf001, 2)]
+
+
+@pytest.mark.parametrize('text, long', [(A + b'\n', 1), (b'', 0)])
+def test_a_list_with_anything_in_it_gets_the_watchdog_s_long_span(fw, player, power, text, long):
+    """Each folder is listed on the UI thread, so a list with anything in it asks for the long span, and an empty one
+    for none. wdt 5: the watchdog open, without which no span is asked."""
+    power('wdt').value, power('wdt_long').value, power('ended').value = 5, 0, 0
+    player.tmp.files[LIST] = text
+    player.ask(b'x\nload 0\n')
+    assert power('wdt_long').value == long
+
+
+@pytest.mark.parametrize('cmd, songs', [(b'load 0', 3), (b'load 9', 3), (b'insert end', 3), (b'insert next', 3), (b'load 0', 0), (b'insert end', 0)])
+def test_every_list_made_for_a_request_is_destroyed(fw, player, cmd, songs):
+    """The list's songs and each folder's listing, whether the request plays them, adds them or is refused."""
+    player.tmp.files[LIST] = (A + b'\n' + C3 + b'\n' + B + b'\n') if songs else b'/mnt/mmc/none.flac\n'
+    lists = len(player.deques.lists)
+    player.ask(b'x\n' + cmd + b'\n')
+    assert len(player.deques.lists) == lists
+
+
 def test_load_asks_for_an_output_first_and_starts_nothing(fw, player):
     player.tmp.files[LIST] = D + b'\n'
     player.now['forbid'] = 1
@@ -500,6 +543,8 @@ def test_load_asks_for_an_output_first_and_starts_nothing(fw, player):
 
 
 def test_the_list_s_paths_stay_on_the_card(player):
+    for off in (b'/mnt/mmc/A/../A/01 One.flac', b'/tmp/x.flac', b'mnt/mmc/A/01 One.flac'):  # each a song its folder's listing has
+        player.songs[off] = player.records.song(off, title=b'Off')
     player.tmp.files[LIST] = b'/mnt/mmc/A/../A/01 One.flac\n/tmp/x.flac\nmnt/mmc/A/01 One.flac\n/mnt/mmc/A/02 Two.flac\n'
     assert player.ask(b'x\nload 0\n') == b'x ok\n' and player.started == [([B], 0, 0xf001, 2)]
     player.tmp.files[LIST] = b'/mnt/mmc/A/../A/01 One.flac\n'
@@ -515,8 +560,9 @@ def test_insert_after_the_playing_song_or_at_the_end(fw, mcl, records, where, or
     assert p.ask(b'x\ninsert ' + where + b'\n') == b'x ok\n' and p.paths() == order and not p.started
 
 
-def test_insert_into_no_queue_loads_it_without_playing(fw, mcl, records):
-    p = Player(fw, mcl, records, paths=())
+@pytest.mark.parametrize('kind', [0xf001, 0xf1])  # stock's type as a library queue left it, or a stream's
+def test_insert_into_no_queue_loads_it_without_playing(fw, mcl, records, kind):
+    p = Player(fw, mcl, records, paths=(), kind=kind)
     p.tmp.files[LIST] = A + b'\n' + B + b'\n'
     assert p.ask(b'x\ninsert end\n') == b'x ok\n' and not p.started
     (q, at, cls, *_), = [a for _, a in fw.calls('mclLoadPlayList')]
@@ -578,6 +624,7 @@ def test_a_command_s_line_may_end_as_windows_ends_it_and_the_last_needs_no_end(f
 def test_the_longest_seq_is_23_bytes(fw, player):
     player.now['status'] = PAUSED
     assert player.ask(b'a' * 23 + b'\nplay\n') == b'a' * 23 + b' ok\n' and len(fw.calls('player_play_pause')) == 1
+    assert player.ask(b'a' * 23 + b'\nplay\r\n') == b'a' * 23 + b' ok\n' and len(fw.calls('player_play_pause')) == 1  # answered already: not run again
 
 
 @pytest.mark.parametrize('raw', [b'\nplay\n', b'a b\nplay\n', b'a-1\nplay\n', b'a' * 24 + b'\nplay\n', b'play',
@@ -691,3 +738,4 @@ def test_wake_lights_a_dark_screen_and_nothing_else(fw, player, lit):
     assert player.state()['screen'] == ('on' if lit else 'off')
     assert player.ask(b'x\nwake\n') == b'x ok\n'
     assert len(fw.calls('awake_screen')) == 1 - lit and not loop.keys and not loop.queued
+    assert [c[1][:3] for c in fw.calls('reset_poweroptions_timer')] == [(1, 1, 1)] * (1 - lit)  # the screen's, standby's and power-off's counts
