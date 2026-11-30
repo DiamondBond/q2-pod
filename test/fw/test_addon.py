@@ -2434,6 +2434,18 @@ def test_a_gameview_game_keeps_returns_ghost_filter(fw):
     assert len(g.sent) == sent  # the hold's ghost, dropped as for any game
 
 
+@pytest.mark.parametrize('view', [True, False])  # the same app with gameview=1, and without
+def test_a_view_game_s_view_and_quit_files_go_at_its_end(fw, view):
+    """A gameview game's two files are removed as it ends; a game without gameview=1 has none of its own, and files of
+    those names are left."""
+    g = game_with_view(fw)[0] if view else CardGame(fw, switch=SWITCH)
+    assert g.start() == 1
+    g.world.files[VIEW], g.world.files[QUIT] = b'later', b''
+    g.exited = True
+    g.poll()
+    assert g.on() == 0 and (VIEW in g.world.files, QUIT in g.world.files) == (not view, not view)
+
+
 def test_a_centre_dropped_on_now_playing_stays_dropped_after_the_hand_back(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1
@@ -2817,6 +2829,18 @@ def test_a_volume_request_that_means_nothing_is_ignored(fw, text):
     assert (g.sent == []) == ignored and (volumes(fw) == ([], [])) == ignored and g.world.files[VOLUME] == text
 
 
+@pytest.mark.parametrize('text', [b'', b'\n'])
+def test_a_volume_file_emptied_after_a_level_sets_nothing(fw, text):
+    """Not the request already acted on, and no number: the level stays where the request put it."""
+    g = loud(fw)
+    g.world.files[VOLUME] = b'41'
+    g.poll()
+    g.world.files[VOLUME] = text
+    g.poll()
+    g.poll(500)
+    assert fw.var('g_volume', C.c_ubyte).value == 41 and volumes(fw) == ([(41, 1)], [(41, b'PLAYSET', b'VOLUME')])
+
+
 def test_the_same_volume_request_is_acted_on_once(fw):
     g = loud(fw)
     g.world.files[VOLUME] = b'41'
@@ -3086,12 +3110,39 @@ def held(g):
     return g.world.ms
 
 
-def test_return_held_ends_the_game_and_its_long_press_and_release_are_dropped(fw):
+@pytest.mark.parametrize('quit', [False, True])  # a quit file is a gameview game's say over the hold: no say of this game's
+def test_return_held_ends_the_game_and_its_long_press_and_release_are_dropped(fw, quit):
     g = CardGame(fw)
+    if quit:
+        g.world.files[b'/tmp/q2-snake.quit'] = b''
     held(g)
     assert g.key(KEY_LONG, RETURN) == 1 and g.key(KEY_UP, RETURN) == 1
     assert g.sent == [(SNAKE_SOCK, b'k d 170')] * 2  # neither sent: the game was told to end
     assert g.key(KEY_DOWN, RETURN) == 1 and g.sent[-1] == (SNAKE_SOCK, b'k d 170')  # still running: the next is its
+
+
+@pytest.mark.parametrize('x', [RETURN, O['KEY_PLAY'], O['KEY_BACK_BTN'], O['KEY_FWD_BTN']])
+def test_a_touch_whose_x_is_a_key_s_code_is_still_a_touch(fw, x):
+    """A touch's x sits where a key's code does (EVENT_KEY is EVENT_X). With Return eaten (held to end the game, the
+    game still there) a finger at x 170 is the game's all the same, and so is one at Play's or a side button's code."""
+    g = CardGame(fw)
+    held(g)
+    n = len(g.sent)
+    assert g.touch(0xff, x, 0) == 1 and g.touch(0x103, x, 0) == 1
+    assert g.sent[n:] == [(SNAKE_SOCK, b't d 0 %d' % (319 - x)), (SNAKE_SOCK, b't u 0 %d' % (319 - x))]
+
+
+def test_an_eaten_return_s_release_frees_return_alone(fw):
+    """Centre, pressed while Return is eaten and still down as the game goes, is eaten then as any key down at its end
+    is: Return's release between the two has not cleared it. Its own release is no page's, and its next press stock's."""
+    g = CardGame(fw)
+    held(g)
+    n = len(g.sent)
+    assert g.key(KEY_DOWN, CENTRE) == 1 and g.sent[n:] == [(SNAKE_SOCK, b'k d %d' % CENTRE)]  # the game's: never eaten
+    assert g.key(KEY_UP, RETURN) == 1
+    g.exited = True
+    g.poll()
+    assert g.on() == 0 and g.key(KEY_UP, CENTRE) == 1 and g.key(KEY_DOWN, CENTRE) == 0 and g.key(KEY_DOWN, RETURN) == 0
 
 
 def test_the_held_returns_release_after_the_game_has_gone_stays_out_of_stocks_games(fw):
@@ -3133,18 +3184,46 @@ def test_a_game_left_idle_two_minutes_is_ended(fw):
     assert g.kills() == [(4242, 15)]
 
 
+def test_the_wheel_s_travel_is_input_for_the_idle_count(fw):
+    """GAME_IDLE_MS, two minutes, counts from the last travel sent to the game, as from a key."""
+    g = CardGame(fw)
+    g.start()
+    g.poll(119999)
+    fw.var('wheel_travel', C.c_int).value = 3
+    g.poll(1)
+    g.poll(119999)
+    assert g.kills() == []
+    g.poll(1)
+    assert g.kills() == [(4242, 15)]
+
+
+@pytest.mark.parametrize('manifest, count, ended', [(b'name=Snake\ngame=1\naudio=1\n', 0, []), (b'name=Snake\ngame=1\n', 7, [(4242, 15)])])
+def test_a_game_with_the_sound_keeps_the_dac_on_and_its_idle_end_is_its_own(fw, manifest, count, ended):
+    """With the sound (audio=1) each pass clears stock's count to the DAC's power-off, and two idle minutes end
+    nothing: that quit is the game's own. A game without the sound leaves the count, and is ended then."""
+    g = CardGame(fw, snake=manifest)
+    g.start()
+    dac = fw.var('fw_ctx_g_dacoff_time', C.c_int)
+    dac.value = 7  # stock's count, started
+    g.poll()
+    assert dac.value == count
+    g.poll(120000)
+    assert g.kills() == ended
+
+
 SEEN_FILE = b'/tmp/q2-addon.seen'
 
 
-def test_an_apps_seen_file_touched_in_the_last_two_minutes_counts_as_input(fw):
+@pytest.mark.parametrize('ago', [30, 119])  # used half a minute ago; a second under the two minutes
+def test_an_apps_seen_file_touched_in_the_last_two_minutes_counts_as_input(fw, ago):
     g = CardGame(fw)
     g.start()
     g.world.files[SEEN_FILE] = b''
-    g.world.mtime[SEEN_FILE] = g.world.now - 30  # a controller another app reads, used 30 s ago
+    g.world.mtime[SEEN_FILE] = g.world.now - ago  # a controller another app reads
     g.poll(120000)
     assert g.kills() == []
-    g.world.now += 90  # the app stopped touching it: idle from the touch, 90 s after the look
-    g.poll(89999)
+    g.world.now += 120 - ago  # the app stopped touching it: idle from the touch, two minutes after it
+    g.poll((120 - ago) * 1000 - 1)
     assert g.kills() == []
     g.poll(1)
     assert g.kills() == [(4242, 15)]
