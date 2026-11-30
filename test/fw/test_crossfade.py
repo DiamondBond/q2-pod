@@ -327,6 +327,59 @@ def test_under_two_in_the_pool_the_draw_is_unknown_and_still_fades(fw, fade):
     assert fade.fade() == 7000 and fw.fn('playback_peek', C.c_int, C.c_uint)(0) == -1
 
 
+INI = b'/mnt/data/config.ini'
+
+
+class Ini:
+    """config.ini by file, section and key: a value is found only where it was saved, and a write says where it goes
+    (written: value, section, key). Config above answers by key alone."""
+    def __init__(self, fw, values):
+        self.values, self.written = {k: str(v).encode() for k, v in values.items()}, []
+        fw.mock('toolsReadConfig', self.read)
+        fw.mock('write_int_config', lambda v, section, key, *_: self.written.append((C.c_int(v).value, C.string_at(section), C.string_at(key))))
+
+    def read(self, path, section, key, out, default, *_):
+        v = self.values.get((C.string_at(path), C.string_at(section), C.string_at(key)), C.string_at(default))
+        C.memmove(out, v + b'\0', len(v) + 1)
+
+
+def q2pod(**values):
+    return {(INI, b'Q2POD', k.encode()): v for k, v in values.items()}
+
+
+def test_crossfade_and_its_length_are_read_from_q2pod(fw, mcl, low):
+    fade = Fade(fw, mcl, low, {})
+    Ini(fw, q2pod(XFADE=1, XFADESEC=7))
+    fade.load('A', 'B')
+    assert fade.fade(0) == 7000
+
+
+@pytest.mark.parametrize('section, minutes', [(b'Q2POD', 45), (b'PLAYSET', 30)])
+def test_resume_s_minutes_are_read_from_q2pod(fw, section, minutes):
+    """45 saved under Q2POD is 45; saved under another section it is not found, and Resume has its half hour."""
+    Ini(fw, {(INI, section, b'RESUMEMIN'): 45})
+    assert fw.fn('resume_min', C.c_int)() == minutes
+
+
+@pytest.mark.parametrize('gapless, saved', [(1, []), (0, [(1, b'PLAYSET', b'GAPLESS')])])
+def test_boot_reads_and_saves_stock_s_gapless_under_playset(fw, gapless, saved):
+    """Stock's own key in stock's own section: one of that name under Q2POD, saying the opposite, is not it."""
+    ini = Ini(fw, {**q2pod(XFADE=1, GAPLESS=1 - gapless), (INI, b'PLAYSET', b'GAPLESS'): gapless})
+    loaded = []
+    fw.mock('config_playmode', lambda *_: loaded.append(list(ini.written)) or 0)
+    fw.fn('ringnav_bootmode', C.c_int, C.c_int, C.c_int)(0, 0)
+    assert loaded[0] == saved  # before stock loads it
+
+
+def test_the_page_saves_under_q2pod(fw):
+    page = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 5})
+    ini = Ini(fw, {})
+    page.fire('img_add', CLICK)
+    page.fire('img_bootswitch', CLICK)
+    page.fire('page', DESTROY)
+    assert sorted(ini.written) == [(0, b'Q2POD', b'XFADE'), (6, b'Q2POD', b'XFADESEC')]
+
+
 # The settings rows: each names its label, so a change on the page shows on it.
 def digits(text):
     return ''.join(ch for ch in text if ch.isdigit())
@@ -338,7 +391,7 @@ def test_the_crossfade_row_shows_its_length_or_off(fw, values, shown):
     assert digits(Page(fw, values).row_text('xfade_row')) == shown
 
 
-@pytest.mark.parametrize('values, shown', [({}, '30'), ({'RESUMEMIN': '45'}, '45'), ({'RESUMEMIN': '0'}, '')])
+@pytest.mark.parametrize('values, shown', [({}, '30'), ({'RESUMEMIN': '45'}, '45'), ({'RESUMEMIN': '0'}, ''), ({'RESUMEMIN': '5'}, '30')])
 def test_the_resume_row_shows_its_minutes_or_off(fw, values, shown):
     assert digits(Page(fw, values).row_text('resume_row')) == shown  # unset: the default half hour
 
