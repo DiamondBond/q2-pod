@@ -63,7 +63,7 @@ def stock_clock(fw):
     fw.mock('toolsTimeItoa', itoa)
 
 
-@pytest.mark.parametrize('sec,want', [(0, b''), (225, b'03:45'), (3599, b'59:59'), (3600, b'01:00:00'), (36001, b'10:00:01')])
+@pytest.mark.parametrize('sec,want', [(0, b''), (1, b'00:01'), (225, b'03:45'), (3599, b'59:59'), (3600, b'01:00:00'), (36001, b'10:00:01')])
 def test_duration_labels_are_stock_s(fw, song, stock_clock, st, sec, want):
     Files(fw, {LENGTHS: lengths((b'/m/a', sec))})
     st('scan_durations').value = st('pod_read').value = 1
@@ -305,7 +305,7 @@ def test_a_failed_save_keeps_the_lengths_in_memory(fw, ui, song):
     probe = Probe(fw, {b'/m/a': 700})
     assert start(fw, ui, [song(b'/m/a')])
     finish(fw, probe)
-    assert seconds(fw, song(b'/m/a')) == 700 and LENGTHS not in files.files
+    assert seconds(fw, song(b'/m/a')) == 700 and not files.files  # no cache, and no temporary file left where it was written
 
 
 @pytest.mark.parametrize('over, kept', [(1, False), (0, True)])
@@ -328,6 +328,39 @@ def test_a_thread_that_cannot_start_releases_its_jobs(fw, ui, song):
     assert not start(fw, ui, [song(b'/m/a')])
     state = fw.var('durations__ds', Ds)
     assert not state.jobs and not state.running and not state.total
+
+
+def measured(fw, ui, song, lengths_):
+    """Long Songs' pass over these files, to its join: the Probe."""
+    Files(fw)
+    Config(fw)
+    probe = Probe(fw, lengths_)
+    assert start(fw, ui, [song(p) for p in lengths_])
+    finish(fw, probe)
+    return probe
+
+
+def test_a_missing_cache_is_looked_for_once(fw, song):
+    Files(fw)
+    assert seconds(fw, song(b'/m/a')) == -1
+    looked = len(fw.calls('fw_fopen'))
+    assert seconds(fw, song(b'/m/a')) == -1 and seconds(fw, song(b'/m/b')) == -1 and len(fw.calls('fw_fopen')) == looked
+
+
+def test_a_one_second_file_measures_one(fw, ui, song):
+    probe = measured(fw, ui, song, {b'/m/a': 1})
+    assert seconds(fw, song(b'/m/a')) == 1 and probe.opened == [b'/m/a']
+    assert len(fw.calls('taglib_file_free')) == 1  # TagLib's file, freed once
+
+
+def test_a_cancel_with_nothing_running_does_not_stop_the_next_pass(fw, ui, song):
+    Files(fw)
+    Config(fw)
+    probe = Probe(fw, {b'/m/a': 225})
+    fw.fn('durations_cancel', None)()
+    assert start(fw, ui, [song(b'/m/a')])
+    finish(fw, probe)
+    assert seconds(fw, song(b'/m/a')) == 225
 
 
 # Update Library's pass: Scan Song Durations on.
@@ -578,6 +611,43 @@ def test_the_poll_skips_a_pass_long_songs_completed_meanwhile(fw, tmp_path, ui, 
     up.probe.run(), busy(fw)
     up.poll(3)
     assert len(up.probe.threads) == 1 and not up.reads()
+
+
+def test_a_file_measured_with_no_length_is_not_opened_again_unchanged(fw, tmp_path, song):
+    up = Update(fw, tmp_path, [b'/m/a'], cache=lengths((b'/m/a', 0)))
+    up.measure()
+    assert up.probe.opened == [] and seconds(fw, song(b'/m/a')) == 0
+
+
+def test_one_changed_file_ahead_of_unchanged_ones_is_saved(fw, tmp_path, song):
+    """The worker goes by key: the changed file is its first, so the last one measured changed nothing."""
+    first, last = sorted([b'/m/a', b'/m/b'], key=path_key)
+    up = Update(fw, tmp_path, [first, last], cache=lengths((first, 225), (last, 225)))
+    up.probe.seconds[first], up.probe.stamps[first] = 320, (1001, 2000, 0)
+    up.measure()
+    assert up.files.files[LENGTHS] == b'Q2DUR2\0\0' + record(path_key(first), 320, (1001, 2000, 0)) + record(path_key(last), 225)
+
+
+def test_long_songs_walks_nothing_after_an_update_s_whole_pass(fw, tmp_path, ui, song):
+    up = Update(fw, tmp_path, [b'/m/a', b'/m/gone'])
+    up.probe.stamps[b'/m/gone'] = None  # no such file: it stays without a length
+    up.measure()
+    assert seconds(fw, song(b'/m/a')) == 225 and len(up.probe.threads) == 1
+    assert start(fw, ui, [song(b'/m/a'), song(b'/m/gone')]) == 0 and len(up.probe.threads) == 1
+
+
+def test_a_pass_usb_storage_stopped_is_not_run_again_by_itself(fw, tmp_path, song):
+    up = Update(fw, tmp_path, [b'/m/a'])
+    up.scanned(), up.poll(2)
+    up.windows.add('usbmode_page')
+    up.poll()
+    assert up.state.running and up.state.cancel
+    up.probe.run()
+    up.poll()
+    assert not up.state.running and seconds(fw, song(b'/m/a')) == -1  # stopped before it measured anything
+    up.windows.clear()
+    up.poll(3)
+    assert len(up.probe.threads) == 1  # the scan USB mode's exit asks for is what measures again
 
 
 @pytest.fixture
