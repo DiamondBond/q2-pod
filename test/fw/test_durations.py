@@ -42,6 +42,14 @@ def record(key, sec, stamp=(1000, 2000, 0)):
     return struct.pack('<Q3Ii', key, *stamp, sec)
 
 
+def bare(path, keep):
+    """A record of its path alone, every other field 0, for a path longer than song()'s texts may be."""
+    p, r = C.create_string_buffer(path), C.create_string_buffer(O['REC_SIZE'])
+    C.c_void_p.from_address(C.addressof(r) + O['REC_PATH']).value = C.addressof(p)
+    keep += [p, r]
+    return C.addressof(r)
+
+
 def test_cache_is_looked_up_by_path_with_no_file_probes(fw, song):
     Files(fw, {LENGTHS: lengths((b'/m/a', 225), (b'/m/b', 3601))})
     assert [seconds(fw, song(p)) for p in (b'/m/a', b'/m/b', b'/m/c')] == [225, 3601, -1]
@@ -96,6 +104,18 @@ def test_missing_cache_and_null_song(fw, song):
     Files(fw)
     assert seconds(fw, None) == -1 and seconds(fw, song(b'/m/a')) == -1
     assert fw.var('durations__ds', Ds).writable == 1
+
+
+def test_a_record_with_no_path_has_no_length_and_gets_no_job(fw, ui, song):
+    """duration_seconds, duration_path_ok and duration_all_known each guard a record whose path is NULL: it has no
+    length and is never statted, and the song beside it is measured as ever."""
+    Files(fw)
+    probe = Probe(fw, {b'/m/a': 225})
+    none = C.create_string_buffer(O['REC_SIZE'])  # every field 0: no path, no CUE range
+    assert seconds(fw, C.addressof(none)) == -1
+    assert start(fw, ui, [C.addressof(none), song(b'/m/a')])
+    finish(fw, probe)
+    assert probe.opened == [b'/m/a'] and seconds(fw, C.addressof(none)) == -1 and seconds(fw, song(b'/m/a')) == 225
 
 
 def test_arbitrary_cache_bytes_are_safe(fw, song):
@@ -168,6 +188,17 @@ def test_one_shared_worker_and_results_published_only_after_join(fw, ui, song):
     assert seconds(fw, a) == -1
     busy(fw)
     assert seconds(fw, a) == 225 and len(fw.calls('fw_pthread_join')) == 1
+
+
+def test_a_start_just_after_the_worker_ends_joins_it(fw, ui, song):
+    """No poll between: the start joins the ended worker itself and finds this library's pass complete."""
+    Files(fw)
+    probe = Probe(fw, {b'/m/a': 225})
+    records = [song(b'/m/a')]
+    assert start(fw, ui, records)
+    probe.run()
+    assert not start(fw, ui, records) and not fw.var('durations__ds', Ds).running
+    assert len(probe.threads) == 1 and len(fw.calls('fw_pthread_join')) == 1 and seconds(fw, song(b'/m/a')) == 225
 
 
 def test_a_complete_pass_is_not_walked_again_until_the_library_changes(fw, ui, song):
@@ -280,6 +311,16 @@ def test_a_path_that_isn_t_absolute_gets_no_job(fw, ui, song):
     assert (seconds(fw, song(b'm/a.flac')), seconds(fw, song(b'/m/b.flac'))) == (-1, 200)
 
 
+def test_a_path_of_4095_bytes_is_measured(fw, ui):
+    """The longest path that fits: PATH_MAX is 4096 with its NUL (duration_path_ok)."""
+    Files(fw)
+    path, keep = b'/' + b'a' * 4094, []
+    probe = Probe(fw, {path: 300})
+    assert start(fw, ui, [bare(path, keep)])
+    finish(fw, probe)
+    assert probe.opened == [path] and seconds(fw, bare(path, keep)) == 300
+
+
 def test_a_file_over_2_gib_is_measured(fw, ui, song):
     Files(fw)
     probe = Probe(fw, {b'/m/dsd.dsf': 900})
@@ -320,6 +361,35 @@ def test_a_cache_over_the_cap_is_replaced_and_one_that_failed_to_read_is_kept(fw
     assert start(fw, ui, [song(b'/m/a')])
     finish(fw, probe)
     assert seconds(fw, song(b'/m/a')) == 225 and files.files[LENGTHS] == (old if kept else lengths((b'/m/a', 225)))
+
+
+@pytest.mark.parametrize('kept', [b'Q', lengths((b'/m/a', 100))], ids=['a byte', 'a whole cache'])
+def test_a_cache_that_failed_to_read_is_kept_and_its_pass_s_lengths_stay(fw, ui, song, kept):
+    """A read error, then a pass: the file is left for a later try (a byte of it too), and the pass's lengths stay
+    in memory, not read over by the old file once the card reads again."""
+    files = Files(fw, {LENGTHS: kept})
+    fread = files.fread
+    fw.mock('fw_fread', lambda *_: 0)
+    probe = Probe(fw, {b'/m/a': 225})
+    assert start(fw, ui, [song(b'/m/a')])
+    finish(fw, probe)
+    fw.mock('fw_fread', fread)
+    assert seconds(fw, song(b'/m/a')) == 225 and files.files[LENGTHS] == kept
+
+
+def test_no_lookup_reads_the_cache_while_a_pass_runs(fw, ui, song):
+    """While a pass runs a lookup reads nothing, though the file now reads (the worker owns the table until it is
+    joined); the pass's lengths show once it is."""
+    files = Files(fw, {LENGTHS: lengths((b'/m/a', 100))})
+    fread = files.fread
+    fw.mock('fw_fread', lambda *_: 0)
+    probe = Probe(fw, {b'/m/a': 225})
+    assert start(fw, ui, [song(b'/m/a')])
+    fw.mock('fw_fread', fread)
+    before = len(fw.calls('fw_fopen'))
+    assert seconds(fw, song(b'/m/a')) == -1 and len(fw.calls('fw_fopen')) == before
+    finish(fw, probe)
+    assert seconds(fw, song(b'/m/a')) == 225
 
 
 def test_a_thread_that_cannot_start_releases_its_jobs(fw, ui, song):
@@ -500,6 +570,18 @@ def test_a_library_over_the_cap_gets_no_pass(fw, tmp_path):
     assert not up.probe.threads and not up.state.jobs and not up.state.total and not up.toasts
 
 
+def test_long_songs_over_the_cap_starts_no_pass_and_keeps_no_jobs(fw, ui):
+    """Long Songs' own walk, as an update's: a library over DUR_SONGS starts no pass and leaves no jobs for the next
+    poll to run."""
+    Files(fw)
+    probe, keep = Probe(fw, {}), []
+    assert not start(fw, ui, [bare(b'/m/%06d' % i, keep) for i in range(DUR_SONGS + 1)])
+    state = fw.var('durations__ds', Ds)
+    assert not state.jobs and not state.total
+    fw.fn('durations_poll', None)()
+    assert not probe.threads
+
+
 def test_a_failed_read_drops_its_jobs(fw, tmp_path):
     up = Update(fw, tmp_path, [b'/m/a'])
     up.db.execute('drop table songtable')
@@ -666,6 +748,7 @@ def test_a_clean_end_waits_about_five_seconds_for_a_wedged_file(fw):
     state.running, state.thread = 1, 0x78
     fw.fn('ringnav_clean_end', None)()
     assert len(fw.calls('fw_usleep')) == 500 and not fw.calls('fw_pthread_join') and state.running
+    assert 4_500_000 <= sum(a[0] for _, a in fw.calls('fw_usleep')) <= 5_500_000  # about DUR_WAIT_MS, in microseconds
 
 
 # Minimal's and Modern's text track list: one row height a list, as stock's layouter forces item_height on each row.
