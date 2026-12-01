@@ -1993,6 +1993,26 @@ def stopped(fw, *passes):
     return s
 
 
+def test_the_same_request_written_again_after_its_timer_ended_starts_a_new_one(fw, mcl):
+    """Done, the timer's file is removed and its read forgotten: the app's next "end", in the same words, is new."""
+    s, t = Sleep(fw), Track(fw, mcl)
+    s.read(b'end\n')
+    t.at(150)
+    t.ends()
+    assert s.paused() == 1 and sl(fw).end == 0
+    s.read(b'end\n')
+    assert sl(fw).end == 1 and sl(fw).owner == 1
+
+
+def test_a_cancelled_timer_leaves_no_end_to_wait_for(fw, mcl):
+    s, t = Sleep(fw), Track(fw, mcl)
+    s.read(b'until %d' % (s.world.now + 600))
+    s.read(None)  # the app cancels it
+    t.at(150)
+    t.ends()
+    assert s.paused() == 0 and sl(fw).end == 0
+
+
 def test_playback_stopped_three_seconds_lets_end_go(fw, mcl):
     Track(fw, mcl)
     s = stopped(fw, (1001, 1), (4000, 1))
