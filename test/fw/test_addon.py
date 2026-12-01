@@ -2421,6 +2421,57 @@ def test_game_force_close_uses_both_buttons_and_can_be_disabled(fw, off):
         assert g.key(KEY_UP, RETURN) == g.key(KEY_UP, CENTRE) == 1
 
 
+@pytest.mark.parametrize('view', [False, True])
+def test_a_hold_let_go_before_its_time_ends_nothing(fw, view):
+    """Return held GAME_HOLD_MS ends a game, Return and Centre GAME_CHORD_MS a gameview game: let go sooner, it
+    plays on."""
+    g = game_with_view(fw)[0] if view else CardGame(fw)
+    assert g.start() == 1
+    g.world.ms += 1
+    g.key(KEY_DOWN, RETURN)
+    if view:
+        g.key(KEY_DOWN, CENTRE)
+    g.poll(600 if view else 300)
+    g.key(KEY_UP, CENTRE if view else RETURN)
+    g.poll(1000)
+    assert not g.kills()
+
+
+@pytest.mark.parametrize('view', [False, True])
+def test_a_hold_runs_through_its_repeats(fw, view):
+    """A held key repeats as more presses; none starts its hold again."""
+    g = game_with_view(fw)[0] if view else CardGame(fw)
+    assert g.start() == 1
+    g.world.ms += 1
+    keys = (RETURN, CENTRE) if view else (RETURN,)
+    for key in keys:
+        g.key(KEY_DOWN, key)
+    for _ in range(11 if view else 6):
+        g.poll(100)
+        for key in keys:
+            g.key(KEY_DOWN, key)
+        assert not g.kills()
+    g.poll(100)
+    assert g.kills() == [(4242, 15)]
+
+
+def test_keys_pressed_on_now_playing_are_its_to_their_releases(fw):
+    """Every key pressed while Now Playing is over the game is Now Playing's until it is let go, the game in front
+    again or not."""
+    g, current = game_with_view(fw)
+    assert g.start() == 1
+    g.world.files[VIEW] = b'now'
+    g.poll(500)
+    sent = len(g.sent)
+    assert g.key(KEY_DOWN, RETURN) == g.key(KEY_UP, RETURN) == 0
+    assert g.key(KEY_DOWN, CENTRE) == g.key(KEY_DOWN, RETURN) == 0
+    current[0] = 1
+    g.poll()
+    assert fw.fn('addon_game_front', C.c_int)() == 1
+    assert g.key(KEY_UP, CENTRE) == g.key(KEY_UP, RETURN) == 0 and len(g.sent) == sent
+    assert g.key(KEY_DOWN, CENTRE) == g.key(KEY_UP, CENTRE) == 1 and len(g.sent) == sent + 2
+
+
 def test_a_gameview_game_keeps_returns_ghost_filter(fw):
     g, _ = game_with_view(fw)
     assert g.start() == 1
