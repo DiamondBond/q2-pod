@@ -37,9 +37,10 @@ class Config:
 
 class Shared:
     """The ints in tmpfs demo shares with hciplayer: made under `.tmp`, written whole, mapped and renamed
-    into place. files: each renamed path's mapped cell, which reads as the file's zero until written."""
+    into place. files: each renamed path's mapped cell, which reads as the file's zero until written; renamed:
+    each rename's (old, new)."""
     def __init__(self, fw):
-        self.made, self.files, self.full = {}, {}, False
+        self.made, self.files, self.full, self.renamed = {}, {}, False, []
         fw.mock('fw_open', self.open)
         fw.mock('fw_write', lambda fd, data, n, *_: -1 if self.full else n)
         fw.mock('fw_mmap', lambda at, n, prot, flags, fd, *_: C.addressof(self.made[fd][1]))
@@ -52,7 +53,13 @@ class Shared:
 
     def rename(self, old, new, *_):
         old, new = C.string_at(old).decode(), C.string_at(new).decode()
+        self.renamed.append((old, new))
         self.files[new] = [cell for path, cell in self.made.values() if path == old][-1]
+
+    def apart(self, path):
+        """path was made under another name in its own folder and renamed onto it: never opened, so never cut short,
+        where its reader maps it."""
+        return any(n == path and o != n and o.rpartition('/')[0] == n.rpartition('/')[0] for o, n in self.renamed)
 
     def __getitem__(self, path):
         """The word as its reader sees it: no file reads as 0."""
@@ -139,7 +146,7 @@ def test_nothing_playing_on_reads_no_setting_and_makes_no_file(fade):
 def test_another_albums_next_fades_by_the_saved_seconds_in_ms(fade):
     fade.load('A', 'A', 'B')
     assert fade.fade(0) == 0 and not fade.shared.made  # an album stays gapless, and no file is made for it
-    assert fade.fade(1) == 7000 and XFADE in fade.shared.files
+    assert fade.fade(1) == 7000 and fade.shared.apart(XFADE)
     assert fade.fade(0) == 0  # written back to none, the file kept
 
 
@@ -850,16 +857,17 @@ class Row:
         return dict(self.shown)
 
 
-def test_swap_click_saves_and_tells_the_player(fw):
+@pytest.mark.parametrize('kind, word, key', [('swap', SWAP, 'SWAPLR'), ('mono', '/tmp/q2mono', 'MONO')])
+def test_swap_click_saves_and_tells_the_player(fw, kind, word, key):
     config, shared = Config(fw), Shared(fw)
     fw.var('g_equalizer_flag', C.c_ubyte).value = 1
-    row = Row(fw, 'swap_row')
+    row = Row(fw, kind + '_row')
     off = row.state()
-    click = fw.fn('swap_click', C.c_int, C.c_void_p, C.c_void_p)
+    click = fw.fn(kind + '_click', C.c_int, C.c_void_p, C.c_void_p)
     click(None, None)
-    assert config.written == [('SWAPLR', 1)] and shared[SWAP] == 1 and row.state() != off
+    assert config.written == [(key, 1)] and shared[word] == 1 and shared.apart(word) and row.state() != off
     click(None, None)
-    assert config.written[-1] == ('SWAPLR', 0) and shared[SWAP] == 0 and row.state() == off and len(shared.made) == 1
+    assert config.written[-1] == (key, 0) and shared[word] == 0 and row.state() == off and len(shared.made) == 1
 
 
 # The wired start: a press stamps PRESS_FILE odd; a natural start skips stock's mute and sleep and leaves an
@@ -890,7 +898,7 @@ def wired(fw, mcl):
 def test_a_press_stamps_only_a_local_queue(fw, mcl, kind, stamps):
     wired = Wired(fw, mcl, kind)
     fw.fn('press_stamp', None)()
-    assert (PRESS in wired.shared.files) == stamps and wired.shared[PRESS] == (5001 if stamps else 0)
+    assert wired.shared.apart(PRESS) == stamps and wired.shared[PRESS] == (5001 if stamps else 0)
 
 
 def test_a_press_stamp_is_the_clocks_low_32_bits_made_odd(fw, mcl):
@@ -959,4 +967,5 @@ def test_play_from_a_stop_stamps_the_press_and_pause_the_mute(fw, wired, status,
     fw.mock('mclGetPlayStatus', lambda *_: status)
     fw.fn('ringnav_play_pause', C.c_int)()
     assert set(wired.shared.files) == ({word} if word else set()) and (not word or wired.shared[word] == 5001)
+    assert not word or wired.shared.apart(word)
     assert len(fw.calls('stock_pause_trampoline')) == 1
