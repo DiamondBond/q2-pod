@@ -7,6 +7,7 @@ import pytest
 
 from conftest import O, Files, Game, Rows, st  # noqa: F401  st: navigation.c's state by field
 from test_addon import ap, card, scan
+from test_crossfade import PRESS, Shared, clock  # the press file hciplayer maps
 from test_headset import players  # which of the Radio and Spotify run
 from test_onlinematch import records  # noqa: F401  the queue's songs
 
@@ -296,6 +297,26 @@ def test_nothing_to_play(fw, player):
     assert player.ask(b'z\nheart 1\n') == b'z error 1: Nothing is playing\n'
 
 
+def test_play_while_playing_is_done_whatever_require_output_says(fw, player):
+    """docs: play, pause and toggle do nothing when the player already is so."""
+    player.now['status'], player.now['forbid'] = PLAYING, 1
+    assert player.ask(b'x\nplay\n') == b'x ok\n' and not fw.calls('player_play_pause')
+
+
+def test_a_pause_is_never_refused_while_the_player_plays(fw, player):
+    """MCL_POS past the queue while stock still plays: no record, but the pause goes through."""
+    player.mcl.pos, player.now['status'] = 9, PLAYING
+    assert player.ask(b'x\npause\n') == b'x ok\n' and len(fw.calls('player_play_pause')) == 1
+
+
+@pytest.mark.parametrize('cmd', [b'play', b'next'])
+def test_require_output_holds_back_only_the_q2_s_own_player(fw, player, cmd):
+    """Spotify owns the sound: its start and its skip are its own, whatever Require Output says of the Q2's."""
+    player.now['status'], player.now['forbid'] = PAUSED, 1
+    players(fw, spotify=1)
+    assert player.ask(b'x\n' + cmd + b'\n') == b'x ok\n'
+
+
 @pytest.mark.parametrize('cmd, pressed, other', [(b'next', 'player_next_music', 'player_prev_music'),
                                                  (b'prev', 'player_prev_music', 'player_next_music')])
 def test_next_and_prev_are_the_side_buttons(fw, player, cmd, pressed, other):
@@ -321,6 +342,11 @@ def test_seek_rounds_to_the_second_and_a_pause_stays(fw, player, status, ms, cal
     player.now['status'] = status
     assert player.ask(b'x\nseek %d\n' % ms) == b'x ok\n'
     assert [a[0] for _, a in fw.calls(call)] == [sec]
+
+
+def test_seek_past_the_end_of_a_one_second_song_goes_to_its_end(fw, player):
+    player.now['len'] = 1
+    assert player.ask(b'x\nseek 5000\n') == b'x ok\n' and [a[0] for _, a in fw.calls('player_seek_time')] == [1]
 
 
 def test_seek_in_a_cue_track_is_from_its_start_while_paused(fw, mcl, records):
@@ -403,9 +429,25 @@ def test_a_heart_given_adds_the_song_playing_alone_and_marks_now_playing_s_heart
     assert [a[0] for _, a in fw.calls('batch_set_selectitem')] == [0] and st('np_seen').value == 0
 
 
+def test_a_heart_given_leaves_no_list_behind(player):
+    """heart_set's one-row list for batch-select's Add is destroyed: no row copy stays held."""
+    live = player.deques.live()
+    assert player.ask(b'x\nheart 1\n') == b'x ok\n' and player.deques.live() == live
+
+
 def test_jump_plays_a_queue_row(fw, player):
     assert player.ask(b'x\njump 2\n') == b'x ok\n' and [a[0] for _, a in fw.calls('player_start_queue')] == [2]
     assert player.ask(b'y\njump 3\n') == b'y error 1: No such song in the queue\n'
+
+
+def test_a_jump_is_a_press(fw, player):
+    """A jump stamps the press file odd, as a key's press does (crossfade.c press_stamp): the start it makes is a
+    pressed one for the wired start, not a natural change."""
+    shared, rename = Shared(fw), player.tmp.rename
+    made = lambda old: C.string_at(old).decode() in [path for path, _ in shared.made.values()]
+    fw.mock('fw_rename', lambda old, new, *_: shared.rename(old, new) if made(old) else rename(old, new))
+    clock(fw, 5000)
+    assert player.ask(b'x\njump 1\n') == b'x ok\n' and shared[PRESS] == 5001
 
 
 @pytest.mark.parametrize('long, status, started, resumes', [(1, PLAYING, [], 0), (1, PAUSED, [], 1), (0, PLAYING, [0], 0)])
