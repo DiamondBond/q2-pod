@@ -896,6 +896,24 @@ def test_bar_icon_at_its_limits(fw):
     assert bar_icon(fw) == b'file:///mnt/mmc/.foo/bar.png'
 
 
+def test_bar_0_is_no_icon_though_a_bar_0_png_is_there(fw):
+    world = card(fw, foo=b'name=Foo\n')
+    world.files[b'/mnt/mmc/.foo/bar-0.png'] = png(16, 16)
+    a = bar_app(fw, world, 'foo')
+    assert bar_icon(fw) == b'file:///mnt/mmc/.foo/bar.png'
+    world.files[b'/tmp/q2-foo.state'] = b'bar=0\n'
+    world.ms += 1000
+    fw.fn('addon__poll_one', None, C.POINTER(App))(C.pointer(a))
+    assert bar_icon(fw) is None and fw.fn('addon_bar_width', C.c_int)() == 0
+
+
+def test_of_two_running_apps_with_bar_icons_the_bar_shows_the_first_by_name(fw):
+    world = card(fw, p=b'name=alpha\n', q=b'name=Beta\n')
+    bar_app(fw, world, 'p', (16, 16))
+    bar_app(fw, world, 'q', (30, 20))
+    assert bar_icon(fw) == b'file:///mnt/mmc/.p/bar.png' and fw.fn('addon_bar_width', C.c_int)() == 16
+
+
 def test_the_bar_is_repainted_when_its_icon_comes_or_goes(fw):
     # the bar's own paint picks the icon (bar_sync); an app starting, stopping or flipping bar= repaints nothing else
     bar = C.c_void_p(0x5000)
@@ -1379,6 +1397,23 @@ def songs():
 SESSION = b'/mnt/mmc/.foo/s1'
 PLAYLIST = b'/mnt/mmc/.foo/queue.m3u'
 M3U_BATCH = 32
+
+
+def test_an_empty_or_missing_queue_is_never_the_stream_session_s(fw):
+    """stream_queue: no deque yet, or one with no song, is no session's queue, a playlist session's neither. Deques
+    has no deque 0, as libcstl would crash on one."""
+    card(fw, a=b'name=A\n')
+    deques = Deques(fw)
+    s = fw.var('addon__sm', Sm)
+    s.dir, s.m3u = b'/mnt/mmc/Stream', 0
+    queue = fw.fn('addon__stream_queue', C.c_void_p)
+    slot = fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint)
+    slot.value = 0
+    assert queue() is None
+    slot.value = deques.new()
+    assert queue() is None
+    s.m3u = 1
+    assert queue() is None
 
 
 class Stream:
