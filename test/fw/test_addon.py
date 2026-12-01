@@ -2511,6 +2511,16 @@ def test_a_game_takes_the_sound_and_gives_it_back_the_music_where_it_was(fw, pla
     assert g.key(KEY_DOWN, O['KEY_PLAY']) == 0
 
 
+def test_a_switching_game_that_never_took_the_sound_leaves_paused_music_paused_at_its_end(fw):
+    """Only a game that has the sound gives it back (sound_back): music paused under one that never took it stays
+    paused, not stopped."""
+    g, gm = switched(fw, 3)
+    assert gm.audio == 0
+    g.status, g.exited = 0, True
+    g.poll()
+    assert not fw.calls('player_stop') and not fw.calls('player_save_start') and not fw.calls('mclSetSavePlayStatus')
+
+
 def test_a_game_that_ends_with_the_sound_gives_it_back(fw):
     g, gm = switched(fw, 3)
     g.world.files[SOUND] = b'game\n'
@@ -2797,13 +2807,23 @@ def test_a_game_with_the_sound_sets_the_volume_as_the_wheel_does(fw, text):
 
 
 @pytest.mark.parametrize('most, asked, level', [(60, b'80', 60), (60, b'60', 60), (60, b'59', 59), (100, b'150', 100), (100, b'100', 100),
-                                                (100, b'999999', 100), (100, b'0', 0), (0, b'5', 0), (120, b'110', 100)])
+                                                (100, b'999999', 100), (100, b'0', 0), (0, b'5', 0), (120, b'110', 100),
+                                                (120, b'101', 100)])
 def test_a_level_is_never_over_100_nor_the_maximum_volume(fw, most, asked, level):
     g = loud(fw, most=most)
     g.world.files[VOLUME] = asked
     g.poll()
     assert fw.var('g_volume', C.c_ubyte).value == level and g.sent == [(SNAKE_SOCK, b'v %d' % level)]
     assert volumes(fw) == ([(level, 1)], [(level, b'PLAYSET', b'VOLUME')])
+
+
+@pytest.mark.parametrize('left, kept', [(1, 0), (30, 0), (-1, -1)])  # -1: check_dacoff_state has powered it down
+def test_a_game_with_the_sound_clears_a_dac_off_countdown_and_leaves_an_off_dac_so(fw, left, kept):
+    g = loud(fw)
+    dac = fw.var('fw_ctx_g_dacoff_time', C.c_int)
+    dac.value = left
+    g.poll()
+    assert dac.value == kept
 
 
 @pytest.mark.parametrize('text', [b'', b'\n', b'41x', b'x41', b'-1', b'+41', b' 41', b'4 1', b'4\n1', b'??', b'? 41', b'v 41', b'41.5', b'1234567'])
@@ -3150,6 +3170,20 @@ def test_an_apps_seen_file_touched_in_the_last_two_minutes_counts_as_input(fw):
     assert g.kills() == [(4242, 15)]
 
 
+def test_the_seen_file_is_statted_with_the_q2_s_stat_version(fw):
+    """__xstat's first argument is _STAT_VER, 3 on MIPS o32, as every caller passes: another is refused or fills
+    another layout there, and a controller's touch would never count."""
+    STAT_VER = 3
+    g = CardGame(fw)
+    stat = g.world.stat
+    fw.mock('fw___xstat', lambda version, path, info, *_: stat(version, path, info) if version == STAT_VER else -1)
+    g.start()
+    g.world.files[SEEN_FILE] = b''
+    g.world.mtime[SEEN_FILE] = g.world.now - 30
+    g.poll(120000)
+    assert g.kills() == []
+
+
 @pytest.mark.parametrize('ago', [120, 200, -5])  # as old as the idle time, older, ahead of the clock
 def test_a_seen_file_not_touched_lately_is_no_input(fw, ago):
     g = CardGame(fw)
@@ -3167,6 +3201,30 @@ def test_smart_awake_keeps_an_idle_game(fw):
     g.poll(120000)
     g.poll(120000)
     assert g.kills() == [] and g.on() == g.PID
+
+
+def test_a_game_s_input_socket_is_a_unix_datagram_one(fw):
+    AF_UNIX, SOCK_DGRAM = 1, 1  # MIPS numbering (asm/socket.h): SOCK_DGRAM is 2 on x86
+    g = CardGame(fw)
+    made = []
+    fw.mock('fw_socket', lambda domain, kind, protocol, *_: made.append((domain, kind, protocol)) or 9)
+    g.start()
+    assert made == [(AF_UNIX, SOCK_DGRAM, 0)]
+
+
+def test_smart_awake_s_keep_is_asked_once_each_idle_time(fw):
+    """One stat of the seen file each GAME_IDLE_MS: kept awake, the game is asked again a whole idle time on."""
+    Config(fw, KEEPLIT=b'1')
+    g = CardGame(fw)
+    g.start()
+    looks = lambda: sum(C.string_at(a[1]) == SEEN_FILE for _, a in fw.calls('fw___xstat'))
+    g.poll(120000)
+    assert looks() == 1
+    g.poll(16)
+    g.poll(16)
+    assert looks() == 1
+    g.poll(120000)
+    assert looks() == 2 and g.kills() == []
 
 
 @pytest.mark.parametrize('status,toast', [(0, []), (127 << 8, [b"It couldn't start"]), (9, [])])
