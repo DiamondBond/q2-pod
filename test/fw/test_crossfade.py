@@ -362,8 +362,11 @@ def test_the_wheel_row_shows_its_sensitivity(fw):
 # The page: stock's Boot volume page, re-dressed.
 class Page:
     """Stock's Boot volume page as xfade_open finds it once navigator_to has it on top, and the settings rows
-    on the window manager. shows: the value stock's slider reads."""
+    on the window manager. shows: the value stock's slider reads. Laid out as stock's (test/q2emu.py bootvol):
+    view_navbar holds the title and img_bootswitch, view_bootvol the slider, +/- and label_vol, and is loaded
+    hidden and disabled."""
     NAMES = 'view_navbar img_bootswitch view_bootvol slider_bootvol img_dec img_add label_vol'.split()
+    NESTED = {'img_bootswitch', 'slider_bootvol', 'img_dec', 'img_add', 'label_vol'}  # in one of the two views
 
     def __init__(self, fw, values=None, name=b'bootvol_page', missing=(), opens=True):
         self.fw, self.config = fw, Config(fw, values)
@@ -371,6 +374,7 @@ class Page:
         self.widgets = {n: PAGE + 0x100 + 0x10 * i for i, n in enumerate(self.NAMES) if n not in missing}
         self.title = PAGE + 0x200
         self.rows, self.text, self.images, self.hidden, self.enabled, self.bound = {}, {}, {}, set(), set(), []
+        self.hidden.update(w for n, w in self.widgets.items() if n == 'view_bootvol')
         self.shows, self.moved = 0, []
         self.name = C.create_string_buffer(name)
         fw.mock('window_manager', lambda *_: WM)
@@ -378,8 +382,10 @@ class Page:
         fw.mock('navigator_to', lambda *_: self.opens and setattr(self, 'top', PAGE))
         fw.mock('widget_lookup', self.lookup)
         fw.mock('widget_get_child', lambda w, i, *_: self.title if w == self.widgets.get('view_navbar') and i == 0 else 0)
-        fw.mock('widget_get_prop_str', lambda w, key, default, *_: C.addressof(self.name) if w == PAGE else default)
-        fw.mock('widget_get_prop_int', lambda w, key, default, *_: self.shows if w == self.widgets.get('slider_bootvol') else default)
+        fw.mock('widget_get_prop_str', lambda w, key, default, *_:
+                C.addressof(self.name) if w == PAGE and C.string_at(key) == b'name' else default)
+        fw.mock('widget_get_prop_int', lambda w, key, default, *_:
+                self.shows if w == self.widgets.get('slider_bootvol') and C.string_at(key) == b'value' else default)
         fw.mock('widget_set_text_utf8', lambda w, t, *_: self.text.__setitem__(w, C.string_at(t).decode()))
         fw.mock('image_base_set_image', lambda w, image, *_: self.images.__setitem__(w, C.string_at(image).decode()))
         fw.mock('widget_set_visible', lambda w, visible, *_: (self.hidden.discard if visible else self.hidden.add)(w))
@@ -388,9 +394,13 @@ class Page:
         fw.mock('widget_set_name', lambda w, row, *_: self.rows.__setitem__(C.string_at(row).decode(), w))
         fw.mock('slider_set_value', lambda w, *_: self.moved.append(w))  # its value is a double, out of the mock's reach
 
-    def lookup(self, parent, name, *_):
+    def lookup(self, parent, name, deep, *_):
+        """AWTK's: a name among parent's children, or anywhere under it when deep. A row is in a window, never one
+        of the window manager's own children."""
         name = C.string_at(name).decode()
-        return self.widgets.get(name, 0) if parent == PAGE else self.rows.get(name, 0) if parent == WM else 0
+        if parent == PAGE:
+            return self.widgets.get(name, 0) if deep or name not in self.NESTED else 0
+        return self.rows.get(name, 0) if parent == WM and deep else 0
 
     def row_text(self, maker, label=0x7400):
         self.fw.fn(maker, None, C.c_void_p)(label)
@@ -436,14 +446,24 @@ def test_the_page_swaps_stock_boot_volumes_handlers_for_its_own(fw):
     assert is_page(PAGE) == 1 and is_page(BELOW) == 0 and is_page(0) == 0
 
 
-@pytest.mark.parametrize('mode, maker, switched', [(0, 'xfade_row', True), (1, 'wheel_row', False),
-                                                    (2, 'resume_row', False), (3, 'night_row', True)])
-def test_each_row_opens_the_page_under_its_own_name(fw, mode, maker, switched):
-    page = Page(fw, {})
-    row = page.row_text(maker)
-    assert page.open(mode) == 0
-    assert row.startswith(page.text[page.title])  # the row's name is the page's title
-    assert (page.widgets['img_bootswitch'] in page.hidden) == (not switched)
+# Each row's words and the page it opens, its title, value and switch, as docs/internals.md and the emulator's run of
+# these pages (test/scenarios/settings_rows.py) have them.
+ROWS = [(0, 'xfade_row', {'XFADE': 1, 'XFADESEC': 5}, 'Crossfade: 5 s', 'Crossfade', '5 s', 'switch_on'),
+        (0, 'xfade_row', {'XFADE': 0, 'XFADESEC': 5}, 'Crossfade: Off', 'Crossfade', 'Off', 'switch_off'),
+        (1, 'wheel_row', {}, 'Wheel Sensitivity: 50%', 'Wheel Sensitivity', '50%', None),
+        (2, 'resume_row', {}, 'Resume Songs: 30 min', 'Resume Songs', '30 min', None),
+        (2, 'resume_row', {'RESUMEMIN': '0'}, 'Resume Songs: Off', 'Resume Songs', 'Off', None),
+        (3, 'night_row', {'NIGHTSHIFT': 0}, 'Night Shift: Off', 'Night Shift', 'Off', 'switch_off'),
+        (3, 'night_row', {'NIGHTSHIFT': 1}, 'Night Shift: 3400K', 'Night Shift', '3400K', 'switch_on'),
+        (3, 'night_row', {'NIGHTSHIFT': 2}, 'Night Shift: Auto', 'Night Shift', 'Auto', 'switch_on')]
+
+
+@pytest.mark.parametrize('mode, maker, values, row, title, value, switch', ROWS)
+def test_each_row_opens_the_page_under_its_own_name(fw, mode, maker, values, row, title, value, switch):
+    page = Page(fw, values)
+    assert page.row_text(maker) == row
+    assert page.open(mode) == 0 and (page.text[page.title], page.label()) == (title, value)
+    assert (page.widgets['img_bootswitch'] in page.hidden) == (switch is None) and switch in (None, page.switch())
 
 
 @pytest.mark.parametrize('how', ['name', *Page.NAMES])
@@ -476,11 +496,11 @@ def test_plus_and_minus_play_each_step_and_the_close_saves_the_last(fw):
 
 def test_the_switch_turns_it_on_and_off_and_keeps_the_length(fw):
     page = opened(fw, 0, {'XFADE': 0, 'XFADESEC': 8})
-    off, off_switch = page.label(), page.switch()
+    assert (page.label(), page.switch()) == ('Off', 'switch_off')
     page.fire('img_bootswitch', CLICK)
-    assert xf(fw).on == 1 and '8' in page.label() and page.switch() != off_switch
+    assert xf(fw).on == 1 and (page.label(), page.switch()) == ('8 s', 'switch_on')
     page.fire('img_bootswitch', CLICK)
-    assert (page.label(), page.switch()) == (off, off_switch)
+    assert (page.label(), page.switch()) == ('Off', 'switch_off')
     page.fire('page', DESTROY)
     assert not page.config.written  # back where it began: nothing to save
 
@@ -615,16 +635,20 @@ def test_the_slider_moves_only_to_a_new_value_and_its_own_move_is_no_release(fw)
     assert len(page.moved) == 1 and xf(fw).seconds == 6 and not page.config.written
 
 
-def test_the_rows_follow_the_page(fw):
-    page = Page(fw, {'XFADE': 1, 'XFADESEC': 5})
-    rows = {maker: 0x7300 + 0x10 * i for i, maker in enumerate(('xfade_row', 'wheel_row', 'resume_row', 'night_row'))}
+@pytest.mark.parametrize('mode, shown', [(0, 'Crossfade: 6 s'), (1, 'Wheel Sensitivity: 60%'), (2, 'Resume Songs: 35 min'),
+                                         (3, 'Night Shift: 2900K')])
+def test_the_rows_follow_the_page(fw, mode, shown):
+    """Plus on each guise's page shows at once on its own row, and on no other."""
+    page = Page(fw, {'XFADE': 1, 'XFADESEC': 5, 'NIGHTSHIFT': 1, 'NIGHTK': 3000})
+    makers = ('xfade_row', 'wheel_row', 'resume_row', 'night_row')
+    rows = {maker: 0x7300 + 0x10 * i for i, maker in enumerate(makers)}
     for maker, label in rows.items():
         page.row_text(maker, label)
-    before = {label: page.text[label] for label in rows.values()}
-    assert page.open() == 0
+    before = {maker: page.text[label] for maker, label in rows.items()}
+    assert page.open(mode) == 0
     page.fire('img_add', CLICK)
-    assert '6' in page.text[rows['xfade_row']] and page.text[rows['xfade_row']] != before[rows['xfade_row']]
-    assert all(page.text[rows[m]] == before[rows[m]] for m in ('wheel_row', 'resume_row', 'night_row'))
+    after = {maker: page.text[label] for maker, label in rows.items()}
+    assert after.pop(makers[mode]) == shown and before.pop(makers[mode]) != shown and after == before
 
 
 def test_the_wheel_sets_the_sensitivity_a_ten_a_tick(fw):
@@ -658,8 +682,7 @@ def test_night_shifts_switch_cycles_off_on_and_auto(fw):
         seen.append((page.label(), page.switch()))
     page.fire('page', DESTROY)
     assert not page.config.written  # Off again, as it opened: nothing to save
-    assert seen[3] == seen[0] and len({label for label, _ in seen[:3]}) == 3 and '3000' in seen[1][0]
-    assert seen[1][1] == seen[2][1] != seen[0][1]  # On and Auto both light the switch
+    assert seen == [('Off', 'switch_off'), ('3000K', 'switch_on'), ('Auto', 'switch_on'), ('Off', 'switch_off')]
 
 
 def test_night_shifts_wheel_warms_a_step_a_tick_and_turns_it_on(fw):
