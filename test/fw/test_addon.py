@@ -507,6 +507,39 @@ def test_a_chained_install_no_running_app_needs_isn_t_started(fw):
     assert s.run() == 0 and s.sh.job == 0 and vault_runs(card) == []
 
 
+def needed(fw, id_):
+    return fw.fn('addon_needed', C.c_int, C.c_char_p)(id_)
+
+
+def slot(fw, id_):
+    return next(a for a in list(ap(fw).a)[:ap(fw).n] if a.id == id_)
+
+
+def test_needs_hold_an_app_only_for_an_app_this_demo_started_that_still_runs_and_only_what_it_names(fw):
+    """addon_needed: a (needs=v,w,a), launched and its pid file there, holds v and w; not x, nor itself; nor once its
+    pid file is one this demo didn't start, nor once it has ended."""
+    world = card(fw, a=b'needs=v,w,a\n', v=b'name=V\n', w=b'name=W\n', x=b'name=X\n')
+    scan(fw)
+    a = slot(fw, b'a')
+    a.launched, world.files[b'/tmp/q2-a'] = 1, b'1'
+    assert [needed(fw, i) for i in (b'v', b'w', b'x', b'a')] == [1, 1, 0, 0]
+    a.launched = 0  # its pid file left from before this demo
+    assert not needed(fw, b'v')
+    a.launched = 1
+    del world.files[b'/tmp/q2-a']  # it ended
+    assert not needed(fw, b'v')
+
+
+def test_needs_a_rescan_shortened_hold_only_what_they_name_now(fw):
+    world = card(fw, a=b'needs=v,w\n', v=b'name=V\n', w=b'name=W\n')
+    scan(fw)
+    world.files[b'/mnt/mmc/.a/q2app'] = b'needs=v\n'
+    scan(fw)
+    a = slot(fw, b'a')
+    a.launched, world.files[b'/tmp/q2-a'] = 1, b'1'
+    assert (needed(fw, b'v'), needed(fw, b'w')) == (1, 0)
+
+
 def user_installs_a_needed_app(fw, installed):
     """Plex (needs=vault) installed and running, the user's own install of Vault from its row (an update when
     `installed` has it): Vault's runs after the install ends."""
@@ -605,6 +638,25 @@ def scan(fw):
 def names(fw, fn):
     get = fw.fn(fn, C.c_char_p, C.c_int)
     return [get(k) for k in range(-1, ap(fw).cnt[0] + 1)]
+
+
+def test_a_scan_closes_the_card_s_folder(fw):
+    card(fw, a=b'name=A\n')
+    scan(fw)
+    assert len(fw.calls('fw_closedir')) == len(fw.calls('fw_opendir')) > 0
+
+
+def test_an_app_s_own_search_text_is_kept_however_short(fw):
+    card(fw, a=b'search=Q\n')
+    scan(fw)
+    assert slot(fw, b'a').tips == b'Q'
+
+
+def test_a_game_s_audio_is_1_or_2_and_3_is_none(fw):
+    """docs/internals.md gives audio=1 and audio=2; a number it doesn't give is no sound of the game's own."""
+    card(fw, g=b'game=1\naudio=3\n', h=b'game=1\naudio=2\n')
+    scan(fw)
+    assert (slot(fw, b'g').audio, slot(fw, b'h').audio) == (0, 2)
 
 
 def test_only_a_dot_folder_with_a_valid_id_is_an_app(fw):
