@@ -592,6 +592,27 @@ def test_a_change_left_on_the_page_after_reset_settings_removed_config_ini_is_dr
     assert not page.config.written
 
 
+@pytest.mark.parametrize('key', ['MONO', 'SWAPLR'])
+def test_mono_or_swap_set_past_1_is_off(fw, key):
+    """config_value's count, 2: a switch is 0 or 1, any other value its default."""
+    Config(fw, {key: 2})
+    assert fw.fn('opt_on', C.c_int, C.c_int)(key == 'SWAPLR') == 0
+
+
+def test_crossfade_set_past_1_is_off(fw):
+    opened(fw, 0, {'XFADE': 2, 'XFADESEC': 5})
+    assert xf(fw).on == 0
+
+
+def test_a_change_is_saved_when_config_ini_is_there_though_nothing_runs_it(fw):
+    """A change is saved whenever config.ini exists, executable or not."""
+    page = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 5})
+    page.key(NEXT)
+    fw.mock('fw_access', lambda path, mode, *_: -1 if mode & 1 else 0)
+    page.fire('page', DESTROY)
+    assert page.config.written[-1] == ('XFADESEC', 6)
+
+
 def test_with_no_page_open_an_end_writes_nothing_of_it(fw):
     page = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 5})
     page.key(NEXT)
@@ -862,6 +883,32 @@ def test_swap_click_saves_and_tells_the_player(fw):
     assert config.written[-1] == ('SWAPLR', 0) and shared[SWAP] == 0 and row.state() == off and len(shared.made) == 1
 
 
+@pytest.mark.parametrize('maker, click, key', [('mono_row', 'mono_click', 'MONO'), ('swap_row', 'swap_click', 'SWAPLR')])
+def test_mono_or_swap_alone_puts_the_filter_in_the_chain(fw, maker, click, key):
+    """The filter mixes them (peq_chain): with stock's EQ off and something playing, either alone puts it in."""
+    config = Config(fw)
+    Shared(fw)
+    fw.var('g_equalizer_flag', C.c_ubyte).value = 0
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    Row(fw, maker)
+    fw.fn(click, C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert config.written == [(key, 1)] and fw.var('peq_chained', C.c_int).value == 1
+    assert len(fw.calls('stock_eq_trampoline')) == 1
+
+
+def test_swap_s_file_is_made_once_so_hciplayer_sees_it_turned_off(fw):
+    """hciplayer maps the file it finds: one made again under it would never be seen. Swap on through two syncs,
+    then off: the first file says off."""
+    config, shared = Config(fw, {'SWAPLR': 1}), Shared(fw)
+    fw.var('g_equalizer_flag', C.c_ubyte).value = 1
+    fw.fn('mono_sync', None)()
+    seen = shared.files[SWAP]  # what hciplayer mapped
+    fw.fn('mono_sync', None)()
+    Row(fw, 'swap_row')
+    fw.fn('swap_click', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert config.written == [('SWAPLR', 0)] and seen.value == 0
+
+
 # The wired start: a press stamps PRESS_FILE odd; a natural start skips stock's mute and sleep and leaves an
 # even mark for ao_init.
 class Wired:
@@ -897,6 +944,20 @@ def test_a_press_stamp_is_the_clocks_low_32_bits_made_odd(fw, mcl):
     wired = Wired(fw, mcl, ms=(1 << 32) + 1002)
     fw.fn('press_stamp', None)()
     assert wired.shared[PRESS] == 1003
+
+
+def test_a_second_press_and_a_second_mute_reach_the_files_hciplayer_mapped(fw, mcl):
+    """Each file is made once (press_word, mute_stamp): hciplayer keeps the first it mapped and sees each later stamp."""
+    shared = Shared(fw)
+    mcl.type = LOCAL
+    clock(fw, 5000)
+    fw.fn('press_stamp', None)()
+    fw.fn('mute_stamp', None)()
+    press, mute = shared.files[PRESS], shared.files[MUTE]
+    clock(fw, 7000)
+    fw.fn('press_stamp', None)()
+    fw.fn('mute_stamp', None)()
+    assert press.value == mute.value == 7001
 
 
 def test_nothing_stamps_inside_a_natural_change(wired):
