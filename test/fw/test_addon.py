@@ -7310,12 +7310,12 @@ class Now:
         sm(self.fw).seq = seq
         self.fw.fn('addon__now_start', None, C.POINTER(App))(C.pointer(ap(self.fw).a[slot]))
 
-    def step(self, sec=None, status=None, pos=None):
-        """A UI pass ADDON_POLL_MS on."""
+    def step(self, sec=None, status=None, pos=None, ms=500):
+        """A UI pass ms on: ADDON_POLL_MS unless said."""
         self.sec = self.sec if sec is None else sec
         self.status = self.status if status is None else status
         self.mcl.pos = self.mcl.pos if pos is None else pos
-        self.world.ms += 500
+        self.world.ms += ms
         self.fw.fn('addon_poll', None)()
 
     def now(self, app=b'foo'):
@@ -7340,11 +7340,16 @@ def test_a_url_queue_tells_its_app_which_song_plays_and_how_far_in(fw, mcl):
     assert len(n.writes()) == 3  # nothing changed: nothing written
     n.step(sec=40)
     assert n.now() == b'4\t1\tpaused\t40\t200\n'  # a seek while paused, at once
+    n.step(sec=42)
+    assert n.now() == b'4\t1\tpaused\t42\t200\n'  # under NOW_STEP_S on too, while paused
     n.step(status=PLAYING, sec=41)
     n.step(sec=20)
     assert n.now() == b'4\t1\tplaying\t20\t200\n'  # a seek back, at once
     n.step(sec=0, pos=2)
     assert n.now() == b'4\t2\tplaying\t0\t200\n'  # the next song, at once
+    n.total = 230
+    n.step()
+    assert n.now() == b'4\t2\tplaying\t0\t230\n'  # its length known since, at once
     assert n.now(b'bar') is None
 
 
@@ -7407,6 +7412,25 @@ def test_a_queue_that_didnt_ask_tells_nothing(fw, mcl):
         n.step(sec=sec)
     n.step(status=STOPPED)
     assert n.writes() == []
+
+
+def test_no_app_is_told_before_its_queue_starts(fw, mcl):
+    n = Now(fw, mcl)
+    for sec in (0, 10, 20):
+        n.step(sec=sec, pos=1)
+    assert n.writes() == []
+
+
+def test_a_change_between_two_looks_is_told_at_the_next(fw, mcl):
+    """now_poll looks every ADDON_POLL_MS, not every UI pass."""
+    n = Now(fw, mcl)
+    n.start()
+    n.step(sec=10, pos=1)
+    n.step(status=PAUSED, ms=100)
+    n.step(ms=399)
+    assert n.now() == b'4\t1\tplaying\t10\t200\n'
+    n.step(ms=1)
+    assert n.now() == b'4\t1\tpaused\t10\t200\n'
 
 
 def test_another_apps_url_queue_stops_the_one_before(fw, mcl):
