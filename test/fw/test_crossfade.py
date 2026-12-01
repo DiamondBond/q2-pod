@@ -671,6 +671,27 @@ def test_night_shifts_wheel_warms_a_step_a_tick_and_turns_it_on(fw):
     assert page.key(NEXT) == 1 and 3000 - kelvin() == 2 * (3000 - one) and str(kelvin()) in page.label()
 
 
+# The slider in each guise: its range, its step and the value it is put at, stock's setters' doubles (Fw.doubles).
+# docs/internals.md: Crossfade 1-15 s, 0 its Off; Wheel Sensitivity 10-200% in tens; Resume Songs 20-120 min in fives
+# and Off below, its notch crossfade.c's RS_MIN - 5; Night Shift 5000K at the left to 2000K at the right, 100K a
+# step, the slider's 0 to 30 as test/scenarios/settings_rows.py moves it.
+@pytest.mark.parametrize('mode, low, high, step, at, ends', [(0, 0, 15, 1, 5, ('Off', '15 s')),
+                                                           (1, 10, 200, 10, 50, ('10%', '200%')),
+                                                           (2, 15, 120, 5, 30, ('Off', '120 min')),
+                                                           (3, 0, 30, 1, 26, ('5000K', '2000K'))])
+def test_the_slider_spans_its_guise_s_values(fw, mode, low, high, step, at, ends):
+    page = Page(fw, {'XFADE': 1, 'XFADESEC': 5, 'NIGHTSHIFT': 1, 'NIGHTK': 2400})
+    page.shows = -1
+    assert page.open(mode) == 0
+    setters = ('slider_set_min', 'slider_set_max', 'slider_set_step', 'slider_set_value')
+    assert [fw.doubles(f) for f in setters] == [[low], [high], [step], [at]]
+    assert {a[0] for f in setters for _, a in fw.calls(f)} == {page.widgets['slider_bootvol']}
+    for value, word in zip((low, high), ends):
+        page.shows = value
+        page.fire('slider_bootvol', CHANGING)
+        assert page.label() == word
+
+
 # Crossfade fades only with stock's Gapless on: turning it on turns Gapless on, as Gapless's row does, and while it
 # is on Gapless's row stays on.
 @pytest.fixture
