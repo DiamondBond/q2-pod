@@ -172,6 +172,13 @@ def test_leaving_a_song_for_nothing_loaded_clears_its_numbers_and_its_heart(fw, 
     assert [s[k] for k in keys] == ['0'] * 5
 
 
+def test_with_no_song_loaded_sec_and_len_are_minus_one(player):
+    """docs: sec and len are player_playtime_and_length's, -1 with no record."""
+    player.mcl.pos = 7  # past the queue
+    s = player.state()
+    assert (s['sec'], s['len']) == ('-1', '-1')
+
+
 def test_a_stream_s_song_has_no_heart_whatever_my_favourites_says(player):
     player.now['fav'], player.mcl.type = 1, 0xf1
     assert player.state()['heart'] == '0'
@@ -228,12 +235,50 @@ def test_the_queue_file_gives_a_cue_track_s_range_in_ms(fw, mcl, records):
     assert p.tmp.files[QUEUE].split(b'\n')[2].endswith(b'\t30000\t95000')
 
 
+def test_a_queue_line_holds_five_texts_of_1023_bytes_and_its_numbers_whole(player, records):
+    """FIELD_MAX is a value's most, so a line's tail always fits: five values at it, then the numbers after them."""
+    path, texts = b'/mnt/mmc/' + b'p' * 1014, [c * 1023 for c in (b't', b'a', b'b', b'c')]
+    r = records.song(path, title=texts[0], artist=texts[1], album=texts[2], album_artist=texts[3], track=99, genre=b'')
+    player.deques.free(player.queue)
+    player.deques.push(player.queue, r)
+    player.poll()
+    assert player.tmp.files[QUEUE].split(b'\n')[1] == b'\t'.join([path, *texts, b'99', b'0', b'0'])
+
+
 def test_a_queue_file_that_can_t_be_put_in_place_leaves_no_tmp_and_is_written_at_the_next_look(player):
     player.tmp.fail_rename = True
     player.poll()
     assert QUEUE not in player.tmp.files and QUEUE + '.tmp' not in player.tmp.files
     player.tmp.fail_rename = False
     player.poll(ms=200)  # the queue is the same one: written all the same, as none was
+    assert player.tmp.files[QUEUE].count(b'\n') == 4
+
+
+def test_a_queue_file_whose_write_fails_is_not_put_in_place_and_is_written_at_the_next_look(fw, player):
+    fwrite, writes = player.tmp.fwrite, []
+
+    def failing_once(data, size, count, f, *_):
+        if player.tmp.open[f][0] == QUEUE + '.tmp':
+            writes.append(f)
+            if len(writes) == 2:  # the first record's line
+                return 0
+        return fwrite(data, size, count, f)
+    fw.mock('fw_fwrite', failing_once)
+    player.poll()
+    assert QUEUE not in player.tmp.files and QUEUE + '.tmp' not in player.tmp.files
+    fw.mock('fw_fwrite', fwrite)
+    player.poll(ms=200)
+    assert player.tmp.files[QUEUE].count(b'\n') == 4
+
+
+def test_a_queue_file_that_can_t_be_opened_is_written_at_the_next_look(fw, player):
+    """No queue file while it can't be opened, and the next look writes it whole."""
+    fopen = player.tmp.fopen
+    fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(path) == (QUEUE + '.tmp').encode() else fopen(path, mode))
+    player.poll()
+    assert QUEUE not in player.tmp.files
+    fw.mock('fw_fopen', fopen)
+    player.poll(ms=200)
     assert player.tmp.files[QUEUE].count(b'\n') == 4
 
 
@@ -270,6 +315,17 @@ def test_a_request_is_answered_and_the_state_follows_at_once(fw, player):
     assert player.poll(ms=0).startswith(b'status=paused\n')  # the stub doesn't play: written at once all the same
     assert player.ask(b'a2\nplay\n', ms=29) == b'a1 ok\n'  # within 30 ms of the last look
     assert player.ask(b'a2\nplay\n', ms=1) == b'a2 ok\n' and len(fw.calls('player_play_pause')) == 2
+
+
+def test_an_unchanged_queue_is_not_walked_again_at_each_look(fw, player):
+    """Hashed again only when the deque, its size or playback_loads changes (docs), so the 100 ms look doesn't walk
+    the queue again: far fewer record reads than its rows."""
+    player.deques[player.queue][:] = [player.deques[player.queue][0]] * 400
+    player.poll()
+    n = len(fw.calls('fw_deque_at'))
+    player.now['sec'] = 50  # the state changes, the queue doesn't
+    player.poll(ms=200)
+    assert len(fw.calls('fw_deque_at')) - n < 40
 
 
 @pytest.mark.parametrize('cmd, status, presses', [
