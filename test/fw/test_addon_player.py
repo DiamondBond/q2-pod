@@ -364,6 +364,13 @@ def test_a_bad_value(fw, player, line):
     assert not fw.calls('device_set_volume') and not player.started and player.paths() == [A, B, C3]
 
 
+@pytest.mark.parametrize('cmd, answer', [(b'seek 123456789', b'ok'), (b'seek 1234567890', b'error 1: Bad value'),
+                                         (b'volume 9', b'ok'), (b'volume 4:', b'error 1: Bad value')])
+def test_a_number_is_one_to_nine_digits(player, cmd, answer):
+    """arg_number: 1 to 9 of 0-9, and nothing after them."""
+    assert player.ask(b'x\n' + cmd + b'\n') == b'x ' + answer + b'\n'
+
+
 def test_shuffle_and_repeat_on_a_local_queue_only(player):
     assert player.ask(b'x\nshuffle 1\nrepeat 4\n') == b'x ok\n'
     s = player.state()
@@ -547,6 +554,15 @@ def test_more_than_16_commands(fw, player):
     assert player.ask(b'a1\n' + b'pause\n' * 17) == b'a1 error 17: Bad value\n'
 
 
+@pytest.mark.parametrize('size, read', [(1022, True), (1023, False)])
+def test_a_request_is_read_as_far_as_1022_bytes(player, size, read):
+    """The whole file up to 1,022 bytes (docs). Empty lines pad it (counted, skipped), so its last byte is a line past
+    the 16th: Bad value when it is read, nothing when it lies past the read."""
+    head = b'x\nvolume 55\n'
+    answer = player.ask(head + b'\n' * (size - len(head) - 1) + b'p')
+    assert (answer.startswith(b'x error ') and answer.endswith(b': Bad value\n')) if read else answer == b'x ok\n'
+
+
 def test_a_request_runs_once(fw, player):
     player.now['status'] = PAUSED
     assert player.ask(b'a1\nplay\n') == b'a1 ok\n'
@@ -580,11 +596,39 @@ def test_the_longest_seq_is_23_bytes(fw, player):
     assert player.ask(b'a' * 23 + b'\nplay\n') == b'a' * 23 + b' ok\n' and len(fw.calls('player_play_pause')) == 1
 
 
+def test_seqs_of_23_bytes_that_differ_in_the_last_are_two_requests(player):
+    """A request is new by its first SEQ (24) bytes, hashed: a seq's last byte is among them."""
+    a, b = b'a' * 22 + b'1', b'a' * 22 + b'2'
+    assert player.ask(a + b'\nplay\n') == a + b' ok\n'
+    assert player.ask(b + b'\nplay\n') == b + b' ok\n'
+
+
 @pytest.mark.parametrize('raw', [b'\nplay\n', b'a b\nplay\n', b'a-1\nplay\n', b'a' * 24 + b'\nplay\n', b'play',
                                  *(b'a' + beside + b'\nplay\n' for beside in (b'/', b':', b'@', b'[', b'`', b'{'))])
 def test_a_first_line_that_isn_t_a_seq_is_never_answered(fw, player, raw):
     player.now['status'] = PAUSED
     assert player.ask(raw) is None and not fw.calls('player_play_pause')
+
+
+def test_an_answer_that_can_t_be_put_in_place_leaves_no_tmp(fw, player):
+    renamed, rename = [], player.tmp.rename
+    fw.mock('fw_rename', lambda old, new, *_: renamed.append((C.string_at(old).decode(), C.string_at(new).decode())) or rename(old, new))
+    player.tmp.fail_rename = True
+    assert player.ask(b'x\nplay\n') is None
+    tmp = [old for old, new in renamed if new == DONE]
+    assert tmp and tmp[0] not in player.tmp.files
+
+
+def test_every_file_the_player_app_writes_is_made_in_tmp_and_renamed_into_place(fw, player):
+    """Written whole: each is made under another name in /tmp, then renamed, so its reader never sees half of one."""
+    opened, fopen, renamed, rename = [], player.tmp.fopen, set(), player.tmp.rename
+    fw.mock('fw_fopen', lambda path, mode, *_: opened.append((C.string_at(path).decode(), C.string_at(mode))) or fopen(path, mode))
+    fw.mock('fw_rename', lambda old, new, *_: renamed.add(C.string_at(old).decode()) or rename(old, new))
+    player.poll()
+    assert player.ask(b'x\nplay\n') == b'x ok\n'
+    written = {path for path, mode in opened if mode.startswith(b'w')}
+    assert written and all(path.startswith('/tmp/') for path in written) and not written & {STATE, QUEUE, DONE}
+    assert written <= renamed
 
 
 def test_an_app_s_q2app_turns_it_on(fw, mcl):
