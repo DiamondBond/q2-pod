@@ -7,11 +7,12 @@ import struct
 import pytest
 
 from conftest import O, Files, claim
-from test_coverflow import style  # noqa: F401
+from test_coverflow import OGG_TAGS_MAX, ogg, style  # noqa: F401
 from test_nav_library_pages import Config, LENGTHS, Probe, lengths, path_key, song, ui  # noqa: F401
 from test_playlist_art import real_sqlite
 
 DUR_SONGS = 100000
+NR_SETPRIORITY, NR_IOPRIO_SET, IOPRIO_CLASS_IDLE = 4097, 4314, 3  # MIPS o32 (asm/unistd.h); linux/ioprio.h
 
 
 class Ds(C.Structure):
@@ -72,6 +73,15 @@ def test_duration_labels_are_stock_s(fw, song, stock_clock, st, sec, want):
     assert out.value == want and len(fw.calls('toolsTimeItoa')) == (sec > 0)
 
 
+def test_a_label_reads_the_switch_itself(fw, song, stock_clock):
+    """duration_text reads Scan Song Durations (pod_settings) before it looks, so the first label of a boot has it."""
+    Files(fw, {LENGTHS: lengths((b'/m/a', 225))})
+    Config(fw, SCANDURATIONS=b'1')
+    out = C.create_string_buffer(b'junk', 24)
+    fw.fn('duration_text', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a'))
+    assert out.value == b'03:45'
+
+
 def test_no_label_with_the_switch_off_though_long_songs_measured(fw, song, stock_clock):
     Files(fw, {LENGTHS: lengths((b'/m/a', 225))})
     out = C.create_string_buffer(b'junk', 24)
@@ -116,6 +126,8 @@ def test_long_songs_measures_with_the_switch_off_on_a_lowered_worker(fw, ui, son
     probe.run()
     first = [name for name, _ in fw.calls() if name in ('cf_syscall', 'ringnav_statx')]
     assert first[:3] == ['cf_syscall'] * 3  # gettid, setpriority, ioprio_set: before the first stat
+    asked = dict(reversed([(a[0], a[3]) for name, a in fw.calls() if name == 'cf_syscall']))  # each number's first call
+    assert asked[NR_SETPRIORITY] == 19 and asked[NR_IOPRIO_SET] >> 13 == IOPRIO_CLASS_IDLE  # thread_lower(1): nice 19, idle I/O
     assert busy(fw) == 0 and seconds(fw, song(b'/m/a')) == 225
 
 
@@ -143,8 +155,10 @@ def test_a_file_that_changes_while_measured_keeps_its_old_length(fw, tmp_path, s
     probe.seconds[b'/m/a'], probe.stamps[b'/m/a'] = 320, (1001, 2000, 0)
     opened = probe.open
     fw.mock('taglib_file_new', lambda *a: probe.stamps.update({b'/m/a': (1002, 2000, 0)}) or opened(*a))
+    written = len(fw.calls('fw_fwrite'))
     up.measure()
     assert seconds(fw, song(b'/m/a')) == 225  # measured again at the next pass
+    assert len(fw.calls('fw_fwrite')) == written  # nothing changed, so nothing is saved
 
 
 def test_duplicate_cue_paths_are_probed_once_and_jobs_own_paths(fw, ui, song):
@@ -265,6 +279,16 @@ def test_only_a_regular_file_is_opened_to_measure_whatever_its_permission_bits(f
     assert start(fw, ui, [song(b'/m/a.flac')])
     finish(fw, probe)
     assert probe.opened == [b'/m/a.flac'] * measured and seconds(fw, song(b'/m/a.flac')) == (300 if measured else -1)
+
+
+def test_an_ogg_file_whose_comment_header_is_oversized_gets_no_length_and_no_taglib(fw, ui, song):
+    """docs/internals.md, Song durations: TagLib would read such a header whole (ogg_tags), so the file is tried and
+    left with no length."""
+    Files(fw, {'/m/a.ogg': ogg(OGG_TAGS_MAX + 1)})
+    probe = Probe(fw, {b'/m/a.ogg': 225})
+    assert start(fw, ui, [song(b'/m/a.ogg')])
+    finish(fw, probe)
+    assert probe.opened == [] and seconds(fw, song(b'/m/a.ogg')) == 0
 
 
 def test_a_path_that_isn_t_absolute_gets_no_job(fw, ui, song):
