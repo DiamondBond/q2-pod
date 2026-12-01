@@ -375,6 +375,18 @@ def test_shuffle_and_repeat_on_a_local_queue_only(player):
     assert player.ask(b'y\nrepeat 0\n') == b'y error 1: Not a local queue\n'
 
 
+@pytest.mark.parametrize('cmd', [b'shuffle 1', b'repeat 1', b'playnext 2', b'remove 2'])
+def test_while_airplay_plays_the_queue_is_not_a_local_one(fw, player, cmd):
+    """qm_apply's rule: with AirPlay playing (its flag 2) the queue is no local one."""
+    fw.mock('airplayGetFlag', lambda *_: 2)
+    assert player.ask(b'x\n' + cmd + b'\n') == b'x error 1: Not a local queue\n'
+
+
+def test_a_folder_s_queue_is_a_local_one(fw, mcl, records):
+    p = Player(fw, mcl, records, kind=1)  # MCL_TYPE 1: a folder played
+    assert p.ask(b'x\nshuffle 1\n') == b'x ok\n'
+
+
 def test_heart_in_and_out_of_my_favourites(fw, player):
     assert player.state()['heart'] == '0'
     assert player.ask(b'x\nheart 1\n') == b'x ok\n'
@@ -423,6 +435,12 @@ def test_a_jump_to_the_song_playing_keeps_one_holding_its_place_and_starts_any_o
 def test_a_row_past_the_queue_s_last_is_no_song(player, cmd):
     assert player.ask(b'x\n' + cmd + b' 3\n') == b'x error 1: No such song in the queue\n'  # three rows: 0 to 2
     assert player.paths() == [A, B, C3] and player.state()['upnext'] == ''
+
+
+def test_jump_with_no_queue_at_all_is_no_such_song(fw, player):
+    """No deque yet (stock's slot empty): every row is past it. Deques has no deque 0, as libcstl would crash on one."""
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = 0
+    assert player.ask(b'x\njump 0\n') == b'x error 1: No such song in the queue\n'
 
 
 def test_remove_takes_a_row_out_and_every_index_after_it_down(player):
@@ -481,6 +499,12 @@ def test_load_plays_the_list_from_its_index(fw, player):
     assert player.ask(b'y\nload 4\n') == b'y error 1: No such song in the queue\n'
 
 
+def test_a_list_s_last_line_needs_no_line_end_and_each_song_is_read_once(player):
+    """A list's last line needs no line end, and each of its songs is loaded once."""
+    player.tmp.files[LIST] = A + b'\n' + D
+    assert player.ask(b'x\nload 0\n') == b'x ok\n' and player.started == [([A, D], 0, 0xf001, 2)]
+
+
 def test_a_list_line_with_no_song_from_it_on_is_no_song(fw, player):
     player.tmp.files[LIST] = A + b'\n/mnt/mmc/missing.flac\n'
     assert player.ask(b'x\nload 1\n') == b'x error 1: No such song in the queue\n' and not player.started
@@ -535,6 +559,12 @@ def test_insert_into_a_queue_that_isn_t_local_is_refused(fw, mcl, records, queue
         fw.mock('airplayGetFlag', lambda *_: 2)
     assert p.ask(b'x\ninsert end\n') == b'x error 1: Not a local queue\n'
     assert p.paths() == list(paths) and not fw.calls('mclLoadPlayList')
+
+
+def test_insert_with_no_queue_at_all_is_not_a_local_queue(fw, player):
+    player.tmp.files[LIST] = A + b'\n'
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = 0
+    assert player.ask(b'x\ninsert end\n') == b'x error 1: Not a local queue\n' and not player.started
 
 
 def test_an_error_names_its_line_and_stops_the_rest(fw, player):
