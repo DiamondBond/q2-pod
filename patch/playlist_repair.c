@@ -1,0 +1,387 @@
+/* Repair Playlist: a playlist's song whose file is gone is pointed at the same song in the library,
+ * the file on the card. Its row keeps its id, so its place, and its cd_num; the copied columns are
+ * the ones stock's Add to Playlist stores, taken from the library's row. Nothing is deleted or
+ * moved, and a row with no twin stays as it is. The matching follows M1+ Music's Clean Up Playlist
+ * (docs/modules/playlists.md), not its code: tags match without case, and a song the library holds
+ * several times is repaired only when one of them has its file name.
+ *
+ * The pass is on a worker, as playlist_art's: the playlist's rows are read a page at a time (no
+ * lock held between pages), each marked missing by access() as Cover Flow's Missing is, then
+ * songtable is read once, a page at a time, and each of its rows is looked up by hash: no lookup
+ * per song, and no index on the title. A matching library row is checked with access() after its
+ * page is read, so no file is touched while a statement holds the database. Each row is one
+ * statement on the worker's own connection, which waits out stock's writers (busy timeout), and it
+ * counts what the database reports changed. ponytail: the keys are 64-bit hashes of the strings,
+ * not the strings: a collision could pair two songs at about 2^-38 for a 47,000 song library and a
+ * 999 song playlist. ponytail: the playlist's rows are held whole (about 90 bytes each, the paths
+ * only until they are marked) for the duplicate check and the write. ponytail: no length is
+ * compared: a playlist row has none (its time and time_end are a CUE track's start and end), and
+ * the durations cache is by path. */
+#include "navigation.h"
+#include "playlist_art.h"
+
+#define RP_DB "/mnt/data/database.db"
+#define RP_CARD "/mnt/mmc/"
+#define RP_PAGE 512
+#define RP_FNV 0xcbf29ce484222325ull
+#define RP_PRIME 0x100000001b3ull
+#define RP_PLAYLIST_SQL                                                                            \
+    "select id,fileurl,name,album,songer,time,time_end from playlist where id>%u and cd_num=%d "   \
+    "order by id limit %d"
+#define RP_LIBRARY_SQL                                                                             \
+    "select id,fileurl,name,album,songer,time,time_end from songtable where id>%u order by id "    \
+    "limit %d"
+/* every column stock's Add to Playlist stores, as the songtable row has them; not id, nor cd_num
+ * (the playlist) */
+#define RP_COLS                                                                                    \
+    "filename,fileurl,album,songer,style,name,composer,albumsonger,year,track,time,time_end,"      \
+    "time_create,Initial,bitdepth,samprate"
+
+typedef struct {
+    char *text; /* the path, until the playlist's rows are marked */
+    unsigned long long path, key, name, first_path, same_path;
+    int id, start, end, missing, total, same, first, same_id, next;
+} rp_row_t;
+
+typedef struct {
+    unsigned long long key;
+    int head; /* 1 + the first row of the chain with this key; 0 free */
+} rp_slot_t;
+
+typedef struct {
+    int row, id, same;
+    unsigned long long path;
+    char *text; /* the library row's path, checked with access() once its page is read */
+} rp_hit_t;
+
+static struct {
+    rp_row_t *rows;
+    rp_slot_t *slots;
+    rp_hit_t *hits;
+    unsigned mask;
+    int cap, n, missing, repaired, cd, failed;
+    int nhits, caphits, page_rows, page_last;
+    int cancel, done; /* atomic: the UI sets cancel, the worker sets done */
+    /* the UI's */
+    int running;
+    unsigned timer;
+    unsigned long thread;   /* as the workers' own handles */
+    widget_t *owner, *page; /* page: the Playlists list the title is on, 0 once it is gone */
+} rp __attribute__((section(".scratch")));
+
+/* Also while the library is updated: the scan drops and refills songtable, so the ids already read
+ * would name other songs. */
+static int rp_cancelled(void) {
+    return __atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) || library_scanning();
+}
+
+/* ASCII case folded, as SQLite's NOCASE does. */
+static unsigned long long rp_byte(unsigned long long h, unsigned c) {
+    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return (h ^ c) * RP_PRIME;
+}
+/* s's bytes and a field end, so "ab" + "c" is not "a" + "bc". */
+static unsigned long long rp_text(unsigned long long h, const char *s) {
+    for (; s && *s; ++s) h = rp_byte(h, (unsigned char)*s);
+    return rp_byte(h, 0x1f);
+}
+static const char *rp_leaf(const char *path) {
+    const char *s = strrchr(path, '/');
+    return s ? s + 1 : path;
+}
+/* A tag a match can use: stock's Unknown is none, as an empty or missing one is. */
+static int rp_tagged(const char *title) { return title && *title && strcasecmp(title, "Unknown"); }
+static unsigned long long rp_tag_key(const char *title, const char *artist, const char *album) {
+    return rp_text(rp_text(rp_text(rp_byte(RP_FNV, 'T'), title), artist), album);
+}
+static unsigned long long rp_name_key(const char *path) {
+    return rp_text(rp_byte(RP_FNV, 'N'), rp_leaf(path));
+}
+
+static int rp_count(void *ctx, int n, char **v, char **c) {
+    *(int *)ctx = v && v[0] ? atoi(v[0]) : -1;
+    return 0;
+}
+static int rp_changes(void *ctx, int n, char **v, char **c) {
+    *(int *)ctx = v && v[0] ? atoi(v[0]) : 0;
+    return 0;
+}
+
+/* A playlist row: its path (the text kept for the check), its key, and its CUE start and end. */
+static int rp_play_row(void *ctx, int n, char **v, char **c) {
+    if (rp_cancelled()) return 1;
+    ++rp.page_rows;
+    rp.page_last = v[0] ? atoi(v[0]) : rp.page_last;
+    if (n < 7 || !v[1] || !*v[1] || rp.n == rp.cap) return 0;
+    rp_row_t *r = rp.rows + rp.n;
+    r->text = strdup(v[1]);
+    if (!r->text) return 1; /* out of memory: the read fails, and nothing is written */
+    ++rp.n;
+    r->id = atoi(v[0]);
+    r->start = v[5] ? atoi(v[5]) : 0;
+    r->end = v[6] ? atoi(v[6]) : 0;
+    r->path = rp_text(RP_FNV, v[1]);
+    r->name = rp_name_key(v[1]);
+    r->key = rp_tagged(v[2]) ? rp_tag_key(v[2], v[4], v[3]) : r->name;
+    return 0;
+}
+
+static int rp_find(unsigned long long key) {
+    for (unsigned i = key & rp.mask;; i = (i + 1) & rp.mask) {
+        if (!rp.slots[i].head) return -1;
+        if (rp.slots[i].key == key) return rp.slots[i].head - 1;
+    }
+}
+static void rp_insert(int row) {
+    unsigned long long key = rp.rows[row].key;
+    unsigned i = key & rp.mask;
+    while (rp.slots[i].head && rp.slots[i].key != key) i = (i + 1) & rp.mask;
+    rp.rows[row].next = rp.slots[i].head ? rp.slots[i].head - 1 : -1;
+    rp.slots[i].key = key;
+    rp.slots[i].head = row + 1;
+}
+/* The missing rows, hashed by key: at most half the table full. */
+static int rp_index(void) {
+    unsigned size = 2;
+    while (size < 2u * (unsigned)rp.missing) size <<= 1;
+    rp.slots = calloc(size, sizeof *rp.slots);
+    if (!rp.slots) return 0;
+    rp.mask = size - 1;
+    for (int i = 0; i < rp.n; ++i)
+        if (rp.rows[i].missing) rp_insert(i);
+    return 1;
+}
+
+/* The playlist's rows, read whole, and the ones whose file is gone marked. 0 when the read fails.
+ */
+static int rp_pages(void *db, int cd, int (*row)(void *, int, char **, char **));
+static int rp_read(void *db) {
+    char sql[160];
+    int n = -1;
+    tk_snprintf(sql, sizeof sql, "select count(*) from playlist where id>100 and cd_num=%d", rp.cd);
+    if (sqlite3_exec(db, sql, rp_count, &n, 0) || n < 0) return 0;
+    rp.cap = n;
+    rp.rows = calloc(n ? (unsigned)n : 1, sizeof *rp.rows);
+    if (!rp.rows) return 0;
+    if (!rp_pages(db, rp.cd, rp_play_row) || rp_cancelled()) return 0;
+    for (int i = 0; i < rp.n; ++i) {
+        rp_row_t *r = rp.rows + i;
+        r->missing = !strncmp(r->text, RP_CARD, sizeof RP_CARD - 1) && access(r->text, 0) != 0;
+        free(r->text), r->text = 0;
+        rp.missing += r->missing;
+    }
+    return rp_index();
+}
+
+/* A library row that matches a missing row by key, CUE start and end: queued for its file's check.
+ */
+static int rp_hit(int row, int id, int same, const char *text, unsigned long long path) {
+    if (rp.nhits == rp.caphits) {
+        int cap = rp.caphits ? rp.caphits * 2 : 64;
+        rp_hit_t *h = realloc(rp.hits, (unsigned)cap * sizeof *h);
+        if (!h) return 0;
+        rp.hits = h, rp.caphits = cap;
+    }
+    rp_hit_t *h = rp.hits + rp.nhits;
+    h->text = strdup(text);
+    if (!h->text) return 0;
+    h->row = row, h->id = id, h->same = same, h->path = path;
+    ++rp.nhits;
+    return 1;
+}
+/* The queued library rows whose file is on the card now: each counts for its missing row, the first
+ * as the match, the first with its file name as the one that name picks. */
+static void rp_flush(void) {
+    for (int k = 0; k < rp.nhits; ++k) {
+        rp_hit_t *h = rp.hits + k;
+        rp_row_t *m = rp.rows + h->row;
+        if (!access(h->text, 0)) {
+            if (m->total++ == 0) m->first = h->id, m->first_path = h->path;
+            if (h->same && m->same++ == 0) m->same_id = h->id, m->same_path = h->path;
+        }
+        free(h->text), h->text = 0;
+    }
+    rp.nhits = 0;
+}
+
+static int rp_library_row(void *ctx, int n, char **v, char **c) {
+    if (rp_cancelled()) return 1;
+    ++rp.page_rows;
+    rp.page_last = v[0] ? atoi(v[0]) : rp.page_last;
+    if (n < 7 || !v[1] || strncmp(v[1], RP_CARD, sizeof RP_CARD - 1)) return 0;
+    int start = v[5] ? atoi(v[5]) : 0, end = v[6] ? atoi(v[6]) : 0;
+    unsigned long long name = rp_name_key(v[1]);
+    /* a row by its tags for the tagged missing rows, and by its file name for the untagged ones */
+    unsigned long long keys[2] = { rp_tag_key(v[2], v[4], v[3]), name };
+    int k = rp_tagged(v[2]) ? 0 : 1; /* an untagged row is matched by its file name alone */
+    for (; k < 2; ++k) {
+        if (k == 1 && !*rp_leaf(v[1])) continue; /* an empty name matches no row */
+        for (int i = rp_find(keys[k]); i >= 0; i = rp.rows[i].next) {
+            rp_row_t *m = rp.rows + i;
+            if (m->start != start || m->end != end) continue;
+            if (!rp_hit(i, atoi(v[0]), m->name == name, v[1], rp_text(RP_FNV, v[1]))) return 1;
+        }
+    }
+    return 0;
+}
+
+/* sql's rows through row, a page of RP_PAGE rows a statement from the last id read on: the
+ * playlist's (cd) or every library row's (cd < 0). A library page's matches are checked after its
+ * statement. 0 when a statement fails, or the read is stopped. */
+static int rp_pages(void *db, int cd, int (*row)(void *, int, char **, char **)) {
+    unsigned last = cd < 0 ? 0 : 100; /* a playlist's songs have ids above 100 */
+    char sql[200];
+    for (;;) {
+        if (rp_cancelled()) return 0;
+        if (cd < 0)
+            tk_snprintf(sql, sizeof sql, RP_LIBRARY_SQL, last, RP_PAGE);
+        else
+            tk_snprintf(sql, sizeof sql, RP_PLAYLIST_SQL, last, cd, RP_PAGE);
+        rp.page_rows = 0;
+        if (sqlite3_exec(db, sql, row, 0, 0)) return 0;
+        if (cd < 0) rp_flush();
+        if (rp.page_rows < RP_PAGE) return 1;
+        last = (unsigned)rp.page_last;
+    }
+}
+
+/* Playlist row `row` (of cd) takes song's columns, as stock's Add to Playlist writes them. 1 when
+ * one row changed: a row or a song gone since the read changes none. */
+static int rp_write(void *db, int cd, int row, int song) {
+    char sql[640];
+    int changed = 0;
+    tk_snprintf(sql, sizeof sql,
+                "update playlist set (%s)=(select %s from songtable where id=%d) "
+                "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d)",
+                RP_COLS, RP_COLS, song, row, cd, song);
+    if (sqlite3_exec(db, sql, 0, 0, 0)) return 0;
+    sqlite3_exec(db, "select changes()", rp_changes, &changed, 0);
+    return changed == 1;
+}
+
+/* Another row already holds this path and CUE track: repointing this one would make a second copy.
+ */
+static int rp_held(int self, unsigned long long path, const rp_row_t *m) {
+    for (int j = 0; j < rp.n; ++j)
+        if (j != self && rp.rows[j].path == path && rp.rows[j].start == m->start &&
+            rp.rows[j].end == m->end)
+            return 1;
+    return 0;
+}
+
+/* Each missing row with one match, or with several of which exactly one has its file name, is
+ * pointed at it; several with the same name are left. Rows are written one by one, so a stop or a
+ * failed write keeps what was done. */
+static void rp_fix(void *db) {
+    for (int i = 0; i < rp.n && !rp_cancelled(); ++i) {
+        rp_row_t *m = rp.rows + i;
+        if (!m->missing) continue;
+        int song = m->total == 1 ? m->first : m->total > 1 && m->same == 1 ? m->same_id : 0;
+        unsigned long long path = m->total == 1 ? m->first_path : m->same_path;
+        if (!song || rp_held(i, path, m) || !rp_write(db, rp.cd, m->id, song)) continue;
+        m->missing = 0, m->path = path;
+        ++rp.repaired;
+    }
+}
+
+static void rp_free(void) {
+    for (int i = 0; i < rp.n; ++i) free(rp.rows[i].text);
+    for (int k = 0; k < rp.nhits; ++k) free(rp.hits[k].text);
+    free(rp.rows), free(rp.slots), free(rp.hits);
+    rp.rows = 0, rp.slots = 0, rp.hits = 0, rp.nhits = rp.caphits = rp.n = 0;
+}
+
+static void *rp_worker(void *unused) {
+    thread_lower(0); /* below the player and the UI, as the art worker's */
+    void *db = 0;
+    int ok = !lib_db_open(&db, "PRAGMA busy_timeout=500");
+    if (ok) ok = rp_read(db);
+    if (ok && rp.missing) ok = rp_pages(db, -1, rp_library_row);
+    if (ok && rp.missing) rp_fix(db);
+    if (db) sqlite3_close(db);
+    rp.failed = !ok && !rp_cancelled();
+    rp_free();
+    __atomic_store_n(&rp.done, 1, __ATOMIC_RELEASE);
+    return 0;
+}
+
+/* The page's Missing count and repairs, or the failure, in one toast. */
+static void rp_say(void) {
+    if (rp.failed) {
+        toast(tr("Could not save playlist"));
+        return;
+    }
+    if (!rp.missing) {
+        toast(tr("No missing songs"));
+        return;
+    }
+    int still = rp.missing - rp.repaired;
+    char mended[48] = "", left[48] = "", line[104];
+    if (rp.repaired)
+        tk_snprintf(mended, sizeof mended,
+                    rp.repaired == 1 ? tr("%u song repaired") : tr("%u songs repaired"),
+                    rp.repaired);
+    if (still)
+        tk_snprintf(left, sizeof left,
+                    still == 1 ? tr("%u song still missing") : tr("%u songs still missing"), still);
+    tk_snprintf(line, sizeof line, *mended && *left ? "%s, %s" : "%s%s", mended, left);
+    toast(line);
+}
+
+static int rp_poll(const void *unused) {
+    rp.timer = 0;
+    if (!__atomic_load_n(&rp.done, __ATOMIC_ACQUIRE)) {
+        rp.timer = timer_add(rp_poll, 0, 250);
+        return 0;
+    }
+    pthread_join(rp.thread, 0);
+    rp.running = 0, rp.owner = 0;
+    if (rp.page) pl_title(rp.page, 0);
+    rp.page = 0;
+    if (rp.repaired) playlist_art_refresh(); /* the 2x2s and the covers name their files again */
+    if (!rp_cancelled()) rp_say();
+    return 0; /* RET_REMOVE */
+}
+
+/* The page the repair runs over closed (Return, or the covers shut): the worker stops at its next
+ * row, and what it wrote stands. */
+static int rp_gone(void *owner, event_t *event) {
+    if (owner == rp.owner) {
+        __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
+        rp.owner = 0, rp.page = 0;
+    }
+    return 0;
+}
+
+/* Repair Playlist from a playlist's hold, for the playlist cd_num: over page, the Playlists list
+ * (its title reads Working… meanwhile) or the covers (no title). One at a time; the card must be
+ * in, and the library not being updated, as its songtable is dropped and rebuilt then. */
+void repair_playlist(widget_t *page, int cd_num) {
+    if (rp.running || cd_num < 0 || cd_num > 100) return;
+    if (access("/tmp/mmc_add", 0)) {
+        toast(tr("Storage unavailable"));
+        return;
+    }
+    if (library_scanning()) {
+        toast(tr("Updating Library"));
+        return;
+    }
+    rp.cd = cd_num, rp.cancel = rp.done = rp.failed = rp.repaired = rp.missing = 0;
+    rp.owner = page;
+    rp.page = page && !tk_strcmp(widget_get_prop_str(page, "name", ""), "playlist_page") ? page : 0;
+    if (pthread_create(&rp.thread, 0, rp_worker, 0)) {
+        rp.owner = rp.page = 0;
+        toast(tr("Could not save playlist"));
+        return;
+    }
+    rp.running = 1;
+    if (page) widget_on(page, EVT_DESTROY, rp_gone, page);
+    if (rp.page) pl_title(rp.page, 1);
+    rp.timer = timer_add(rp_poll, 0, 250);
+    if (!rp.timer) { /* no poll: stop the worker and wait for it here, as it stops at once */
+        __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
+        pthread_join(rp.thread, 0);
+        rp.running = 0, rp.owner = rp.page = 0;
+        toast(tr("Could not save playlist"));
+    }
+}

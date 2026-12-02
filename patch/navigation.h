@@ -773,6 +773,7 @@ int restart_asked(void); /* navigation.c: the Restart to apply? confirm, yes or 
 int confirm_over(const char *text, const char *verb, int tray);
 
 /* playlists.c */
+void pl_title(widget_t *win, int adding); /* the title Working… while adding, else stock's */
 /* Classic's Playlists (pl_dress): a page's add mode (ringnav_playlist), the button of a row that
  * isn't a playlist, its list item's action + 1, a playlist row's item, whether the rows pl_rows
  * last showed were select mode's, and the empty list's label. */
@@ -800,6 +801,11 @@ int ple_key(unsigned key, int phase);
 int ple_listing(void);
 int pl_first(menu_t *m, int cur);
 void pl_fit(widget_t *button);
+
+/* playlist_repair.c: Repair Playlist, the playlist hold's row (queue_menu.c): cd_num's songs whose
+ * file is gone are pointed at their library twins, over page (its title reads Working… meanwhile)
+ * or the covers. */
+void repair_playlist(widget_t *page, int cd_num);
 
 /* bt_handover.c: best-effort silence before a takeover's existing gain increase and exit. */
 int bt_handover_route(void);
