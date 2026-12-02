@@ -455,8 +455,26 @@ CARD_MOUNT_LINE = (b'ntfs-3g %s /mnt/mmc\0', b'q2mount %s /mnt/mmc\0')
 # Stock's Wi-Fi passwords, root's alone: wpa_supplicant (v2.9, update_config=1) saves each join as a .tmp it renames,
 # so the file takes its launcher's umask. wifi_connect.sh, the only one (demo runs it at each link-up), gives it 077 and
 # tightens the file a Reset's template copy left.
+# A supplicant whose first scan joins nothing can stay DISCONNECTED until a scan is asked. The watcher
+# after it asks one scan at 15, 30 and 60 s while the state is DISCONNECTED or INACTIVE and a network with an SSID is
+# saved; it ends at COMPLETED, or when the supplicant it started is no longer running (Wi-Fi off, a second start).
+# Its stdio is /dev/null, so the script returns at once. ponytail: 15, 30 and 60 s are guesses at a first scan's wait.
+WIFI_RESCAN = b'''	(
+		p=$(pidof wpa_supplicant)
+		for t in 15 15 30; do
+			sleep $t
+			[ -n "$p" ] && [ "$(pidof wpa_supplicant)" = "$p" ] || exit 0
+			s=$(wpa_cli -i$INTERFACE status)
+			echo "$s" | grep -qx 'wpa_state=COMPLETED' && exit 0
+			echo "$s" | grep -Eqx 'wpa_state=(DISCONNECTED|INACTIVE)' || continue
+			wpa_cli -i$INTERFACE list_networks | sed -n '2,$p' | cut -f2 | grep -q . || continue
+			wpa_cli -i$INTERFACE scan > /dev/null
+		done
+	) </dev/null >/dev/null 2>&1 &
+'''
 WIFI_CONNECT = 'usr/bin/wifi_connect.sh'
-WPA_HOOK = (b'\twpa_supplicant -Dnl80211', b'\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211')
+WPA_HOOK = (b'\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
+            b'\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
 # APP_UID's name, in video and audio: dbus-daemon (libdbus 1.12) takes a peer's groups from getpwuid and getgrouplist,
 # not from the socket, so bluealsa.conf's group="audio" lets a card app play over Bluetooth only with these.
 PASSWD, PASSWD_HOOK = 'etc/passwd', (b'/var/run/dbus:/bin/sh\n', f'/var/run/dbus:/bin/sh\napp:x:{APP_UID}:{APP_UID}:card apps:/tmp:/bin/false\n'.encode())
