@@ -1506,6 +1506,9 @@ for row,pos,closed in ((0,0,True),(1,0,False),(1,2,True)):
     passed()
 # Shuffle: the patched mclNextSong call runs the stock pick, then plays the Play next track once.
 assert struct.unpack_from('<I',demo,fileoff(demo,SHUFFLE_CALL[0]))[0]==jal(payload_syms['ringnav_shuffle'])
+from build import WIFI_NAME_CALLS
+# Wi-Fi names: the scan's name decoder and a saved name's closing quote are the payload's (patch/wifi_name.c).
+for address, _, name in WIFI_NAME_CALLS: assert struct.unpack_from('<I',demo,fileoff(demo,address))[0]==jal(payload_syms[name])
 m=QueueMachine(mode=2); m.run(0,steps=5); assert m.names()==['A','Row 5','B','C']
 import scenarios.bluetooth
 # Screen off, the window manager does not paint: stock blanks the framebuffer but paints on. A window
