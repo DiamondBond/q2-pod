@@ -83,6 +83,7 @@ demo	0x4a82c4	0x4	localmusic_albuminfo_song_row_create	`addiu $6, $zero, 0x28`, 
 demo	0x4a850c	0x4	localmusic_albuminfo_view_build	the load of $25 for 1st of 2 calls to widget_move_resize, after "list_view"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x4a85a4	0x4	localmusic_albuminfo_view_build	the load of $25 for 2nd of 2 calls to widget_move_resize, after "view_navbar_allplay"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x4a8d2c	0x4	localmusic_albuminfo_view_build	`addiu $2, $zero, 0x4e`, before the only call to gif_image_pause, after "gif_returnplay"; patch/ipod.json immediates pitch (row creation, reset or artwork offset divisor)
+demo	0x4a8d6c	0x4	localmusic_albuminfo_view_build	the only call to localmusic_albuminfo_song_row_create, after "gif_returnplay"; tools/build.py DISC_ROWS
 demo	0x4a8ee4	0x4	localmusic_albuminfo_page_on_foreground	`beqz $2, +13 words` (1st of 2 such), after "scroll_view"; tools/build.py FOCUS_RESTORE
 demo	0x4a910c	0x4	localmusic_albuminfo_load_cover	1st of 3 calls to snprintf, after "img_albuminfo"; patch/navigation.c ringnav_art_header, tools/build.py ALBUM_ART
 demo	0x4a97c0	0x4	localmusic_albuminfo_play_all	`addiu $3, $zero, 0x1`, before the only call to deque_destroy, after "stSongInfo"; patch/playback.c ALBUM_PLAY_RET
@@ -316,6 +317,7 @@ demo	0x537b08	0x4	playerjumpinfo_table_init	the load of $25 for the only call to
 demo	0x537fbc	0x4	playerjumpinfo_track_on_click	the load of $25 for the only call to navigator_back, after "playing_page"; tools/ipod.py patch_code
 demo	0x538510	0x4	songlist_row_on_load_data	1st of 2 calls to widget_set_text_utf8, after "s_scrlabel_red16l"; patch/ipod.json stock_row_text_calls (stock's own table rows: the title's face follows its text, bound with no relayout)
 demo	0x538a18	0x4	music_table_scroll_covers	`addiu $16, $zero, 0x4e`, before the only call to widget_lookup; patch/ipod.json immediates stock_row (stock's own table rows (Go to, Queue, special folders): creation, Go to's scroll divisor, special folders' row height)
+demo	0x538ca4	0x4	playerjumpinfo_table_on_load_data	the only call to songlist_row_on_load_data, after "btn_table_row"; tools/build.py DISC_ROWS
 demo	0x538d5c	0x4	playerjumpinfo_table_on_prepare_row	`addiu $2, $zero, 0x4e`, before the only call to table_row_create, after "img_icon"; patch/ipod.json immediates stock_row (stock's own table rows (Go to, Queue, special folders): creation, Go to's scroll divisor, special folders' row height)
 demo	0x538d94	0x4	playerjumpinfo_table_on_prepare_row	`addiu $3, $zero, 0x46` (1st of 2 such), before the only call to button_create, after "img_icon"; patch/ipod.json immediates stock_body (stock's own table rows: the button and its full-height children)
 demo	0x538e04	0x4	playerjumpinfo_table_on_prepare_row	1st of 2 calls to widget_set_children_layout, after "img_icon"; patch/ipod.json stock_row_layout_calls (stock's own table rows fit their title on a relayout under a set that re-pitches them)

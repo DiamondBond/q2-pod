@@ -536,6 +536,9 @@ AB_X_CALLS = (0x53bb78, 0x53bbf4, 0x53bc04)
 # Songs' row bind (0x4ab208): a record with no artist gets stock's "Unknown Artist" through this getFormatString jalr,
 # which becomes jal ringnav_song_unknown.
 SONG_UNKNOWN_CALL = 0x4ab424
+# An album's songs in stock's rows: the album page's one call of its row builder (0x4a7f44) and Go to Album's of its row
+# bind (0x538368), each a bal, become jals that add a disc's caption (discs.c).
+DISC_ROWS = ((0x4a8d6c, 'albuminfo_row', 'ringnav_album_row'), (0x538ca4, 'songlist_row', 'ringnav_songlist_row'))
 # table_client's load loop: its on_load_data jalr becomes jal ringnav_table_load, which calls it and
 # then re-picks the row's faces for the text it bound (the load is lw t9, TABLE_LOAD_DATA(s4) at -0x14).
 TABLE_LOAD_CALL = 0x5dcdac
@@ -1823,6 +1826,8 @@ FUNCTIONS = {
  'db_song_row_callback': ('int', 'void *, int, char **, char **'),  # select * rows of songtable: a song record each (songs_by_path)
  'albumcoverinfo_init': ('int', 'void *'),  # a list's cover tasks, each a copy of its row's name and path
  'class_icon': ('int', 'widget_t *, int'),  # Artists, Composers and Genres rows' img_icon (CLASS_ICON)
+ 'albuminfo_row': ('int', 'widget_t *, int'),  # the album page's row i in a list_item (ringnav_album_row)
+ 'songlist_row': ('int', 'widget_t *, int'),  # Go to Album's row i bound to a pooled button (ringnav_songlist_row)
  'np_info': ('int', 'widget_t *'),  # Now Playing's info page labels (ringnav_np_info)
  'ab_x': ('int', 'int'),  # an A-B marker's x for a point (ringnav_ab_x)
  'getFormatString': ('int', 'const char *, char *, int'),  # a string's label in the language: key, out, size
@@ -1877,6 +1882,8 @@ PRIVATE_FUNCTIONS = {
     "folder_click": HOOKS['folder_click'][0],  # folder_page's row click (folder_enter, then a file's queue)
     "saver_cover": HOOKS['saver_cover'][0],  # the lock window's img_playcover from the playing track
     "saver_unlock": 0x53ec68,  # the lock window's app_gesture slide (event 0x2004): ends its timer, window_close
+    "albuminfo_row": 0x4a7f44,  # the album page's song row builder (DISC_ROWS)
+    "songlist_row": 0x538368,  # Go to Album's row bind (DISC_ROWS)
     "np_info": 0x53bc78,  # Now Playing's info page labels, from the track (NP_INFO_CALL)
     "ab_x": 0x53b9d8,  # an A-B marker's x, on the boot set's np_bar_x and np_bar_w (AB_X_CALLS)
     "fwupdate_tf": 0x4c7eb4,  # systemset_fwupdate_page's row 0 click (0x4c84cc): stock's TF card update
@@ -1983,7 +1990,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (patch/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'name_sort.c', 'record_sort.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'playlist_repair.c']
+NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'folder_delete.c', 'battery.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'name_sort.c', 'record_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'playlist_repair.c']
 
 def lastfm_app(out):
     """Q2 Pod's own Last.fm API pair, which scrobble.c takes for a card whose file has none, as
@@ -2442,6 +2449,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                jal(ps['ringnav_np_info']), "Now Playing's info lines")
     patch_word(patched, NP_TICK, branch(0x04110000, NP_TICK, 0x53cf08), jal(ps['ringnav_np_tick']),
                "Now Playing's update rests while dark")
+    for site, callee, name in DISC_ROWS:
+        patch_word(patched, site, branch(0x04110000, site, PRIVATE_FUNCTIONS[callee]), jal(ps[name]), "an album row's disc caption")
     for site in AB_X_CALLS:
         patch_word(patched, site, branch(0x04110000, site, PRIVATE_FUNCTIONS['ab_x']),
                    jal(ps['ringnav_ab_x']), "A-B markers on Classic's fitted bar")

@@ -3743,6 +3743,7 @@ static int flip_open(void *r, int n) {
             *duration ? duration_seconds(t) : 0; /* empty: switch off, unmeasured or unreadable */
         timed &= sec > 0, total += sec;
         int time_w = strlen(duration) > 5 ? 88 : 66; /* h:mm:ss */
+        int end = BACK_W - 12;                       /* a disc caption's (discs.c) */
         widget_t *title = panel_label(item, 12, 0, *duration ? 260 - time_w : 270, pl ? 26 : row,
                                       track_name(name, sizeof name, t), 25, 1);
         if (gone && gone[i])
@@ -3753,7 +3754,9 @@ static int flip_open(void *r, int n) {
             widget_set_prop_str(label, "style:normal:text_align_h", "right");
             widget_set_prop_int(label, "style:normal:text_color", (int)PANEL_MUTED);
             panel_fit(title, label, (unsigned)strlen(duration));
+            end = I(label, W_X) - PANEL_TIME_GAP;
         }
+        if (!pl && disc_head(cf.tracks, (unsigned)i)) disc_caption(item, t, end, 0);
         if (pl) {
             const char *by = P(t, REC_ARTIST);
             widget_t *artist = panel_label(item, 12, 25, 270, 20, by ? by : "", 18, 0);
@@ -3892,6 +3895,8 @@ static int to_tracks(const void *unused) {
         if (centred) widget_use_style(widget_get_child(row, 0), "s_scrlabel_white20c");
         if (centred && tall)
             widget_set_prop_str(widget_get_child(row, 1), "style:normal:text_align_h", "center");
+        if (cf.scoped != PLAYLISTS && disc_head(cf.tracks, (unsigned)i))
+            disc_caption(row, song, 355, centred);
     }
     page_push(view, cf.text_albums && cf.scoped == ARTIST_ALBUMS); /* from a list, not the covers */
     return 0;

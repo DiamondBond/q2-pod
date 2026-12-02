@@ -749,6 +749,8 @@ static int spoken_path(const char *path) {
            !strncasecmp(path, "/mnt/mmc/podcasts/", 18) ||
            (strlen(path) >= 4 && !strcasecmp(path + strlen(path) - 4, ".m4b"));
 }
+int disc_head(void *list, unsigned i) { return 0; } /* discs.c: test/fw/test_discs.py */
+void disc_caption(widget_t *item, void *r, int right, int centred) { }
 /* navigation.c's: a playlist's displayed copy, its spoken songs left out */
 int music_records(void *list, int discovery) {
     deque *d = list;

@@ -313,6 +313,9 @@ typedef struct {
 /* The payload's shared helpers: coverflow.c's pages, hashes and worker, photos.c's, navigation.c's.
  */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
+/* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
+int disc_head(void *list, unsigned i); /* 1 when row i starts a disc */
+void disc_caption(widget_t *item, void *r, int right, int centred);
 /* coverflow.c's flip panel, which navigation.c's hold menu wears under Classic */
 #define PANEL_X 40 /* the panel's first column: Cover Flow's axis less half of it */
 #define BACK_W 294 /* its width and its rows' */
