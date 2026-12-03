@@ -3,7 +3,11 @@
  * the ones stock's Add to Playlist stores, taken from the library's row. Nothing is deleted or
  * moved, and a row with no twin stays as it is. The matching follows M1+ Music's Clean Up Playlist
  * (docs/modules/playlists.md), not its code: tags match without case, and a song the library holds
- * several times is repaired only when one of them has its file name.
+ * several times is repaired only when one of them has its file name. A wrong song is worse than a
+ * missing one, so what says less asks for more: a title alone must be the library's only song of it
+ * and its file name must agree, and a row with no title takes an untagged song of its file name, or
+ * a tagged one whose folder has the row's folder's name too. Track numbers, where both have one,
+ * must agree.
  *
  * The pass is on a worker, as playlist_art's: the playlist's rows are read a page at a time (no
  * lock held between pages), each marked missing by access() as Cover Flow's Missing is, then
@@ -14,7 +18,7 @@
  * each while it still holds its song, and it counts what the database reports changed.
  * ponytail: the keys are 64-bit hashes of the strings, not the strings: a collision could pair two
  * songs at about 2^-38 for a 47,000 song library and a 999 song playlist. ponytail: the rows of the
- * playlist are held whole (about 90 bytes each, the paths only until they are marked) for the
+ * playlist are held whole (about 110 bytes each, the paths only until they are marked) for the
  * duplicate check and the write. ponytail: no length is compared: a playlist row has none (its time
  * and time_end are a CUE track's start and end), and the durations cache is by path. */
 #include "navigation.h"
@@ -26,11 +30,11 @@
 #define RP_FNV 0xcbf29ce484222325ull
 #define RP_PRIME 0x100000001b3ull
 #define RP_PLAYLIST_SQL                                                                            \
-    "select id,fileurl,name,album,songer,time,time_end from playlist where id>%u and cd_num=%d "   \
-    "order by id limit %d"
+    "select id,fileurl,name,album,songer,time,time_end,track from playlist where id>%u and "       \
+    "cd_num=%d order by id limit %d"
 #define RP_LIBRARY_SQL                                                                             \
-    "select id,fileurl,name,album,songer,time,time_end from songtable where id>%u order by id "    \
-    "limit %d"
+    "select id,fileurl,name,album,songer,time,time_end,track from songtable where id>%u order by " \
+    "id limit %d"
 /* every column stock's Add to Playlist stores, as the songtable row has them; not id, nor cd_num
  * (the playlist) */
 #define RP_COLS                                                                                    \
@@ -39,8 +43,8 @@
 
 typedef struct {
     char *text; /* the path, until the playlist's rows are marked */
-    unsigned long long path, key, name, first_path, same_path;
-    int id, start, end, missing, total, same, first, same_id, next;
+    unsigned long long path, key, name, dir, first_path, same_path;
+    int id, start, end, track, bare, missing, total, same, first, same_id, next;
 } rp_row_t;
 
 typedef struct {
@@ -81,19 +85,48 @@ static unsigned long long rp_byte(unsigned long long h, unsigned c) {
     if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return (h ^ c) * RP_PRIME;
 }
-/* s's bytes and a field end, so "ab" + "c" is not "a" + "bc". */
-static unsigned long long rp_text(unsigned long long h, const char *s) {
-    for (; s && *s; ++s) h = rp_byte(h, (unsigned char)*s);
+/* s's first n bytes and a field end, so "ab" + "c" is not "a" + "bc". */
+static unsigned long long rp_textn(unsigned long long h, const char *s, unsigned n) {
+    for (; n--; ++s) h = rp_byte(h, (unsigned char)*s);
     return rp_byte(h, 0x1f);
+}
+static unsigned long long rp_text(unsigned long long h, const char *s) {
+    return rp_textn(h, s, s ? (unsigned)strlen(s) : 0);
 }
 static const char *rp_leaf(const char *path) {
     const char *s = strrchr(path, '/');
     return s ? s + 1 : path;
 }
+/* The file name less its ending, which an untagged song's row is listed by and so was added with.
+ */
+static unsigned rp_stem(const char *path) {
+    const char *leaf = rp_leaf(path), *dot = strrchr(leaf, '.');
+    return dot ? (unsigned)(dot - leaf) : (unsigned)strlen(leaf);
+}
 /* A tag a match can use: stock's Unknown is none, as an empty or missing one is. */
-static int rp_tagged(const char *title) { return title && *title && strcasecmp(title, "Unknown"); }
-static unsigned long long rp_tag_key(const char *title, const char *artist, const char *album) {
-    return rp_text(rp_text(rp_text(rp_byte(RP_FNV, 'T'), title), artist), album);
+static int rp_tag(const char *s) { return s && *s && strcasecmp(s, "Unknown"); }
+static int rp_bare(const char *artist, const char *album) {
+    return !rp_tag(artist) && !rp_tag(album);
+}
+/* The song has a title: not its file name's, unless an artist or an album says it is tagged. */
+static int rp_tagged(const char *path, const char *title, const char *artist, const char *album) {
+    if (!rp_tag(title)) return 0;
+    return !rp_bare(artist, album) ||
+           rp_text(RP_FNV, title) != rp_textn(RP_FNV, rp_leaf(path), rp_stem(path));
+}
+/* Its tags, the file name less its ending standing for a missing title: as Songs lists it. */
+static unsigned long long rp_tag_key(const char *path, const char *title, const char *artist,
+                                     const char *album) {
+    unsigned long long h = rp_byte(RP_FNV, 'T');
+    h = rp_tag(title) ? rp_text(h, title) : rp_textn(h, rp_leaf(path), rp_stem(path));
+    return rp_text(rp_text(h, rp_tag(artist) ? artist : 0), rp_tag(album) ? album : 0);
+}
+/* Its folder's name. */
+static unsigned long long rp_dir(const char *path) {
+    unsigned end = (unsigned)(rp_leaf(path) - path), at;
+    end -= end > 0;
+    for (at = end; at && path[at - 1] != '/';) --at;
+    return rp_textn(RP_FNV, path + at, end - at);
 }
 static unsigned long long rp_name_key(const char *path) {
     return rp_text(rp_byte(RP_FNV, 'N'), rp_leaf(path));
@@ -113,7 +146,7 @@ static int rp_play_row(void *ctx, int n, char **v, char **c) {
     if (rp_cancelled()) return 1;
     ++rp.page_rows;
     rp.page_last = v[0] ? atoi(v[0]) : rp.page_last;
-    if (n < 7 || !v[1] || !*v[1] || rp.n == rp.cap) return 0;
+    if (n < 8 || !v[1] || !*v[1] || rp.n == rp.cap) return 0;
     rp_row_t *r = rp.rows + rp.n;
     r->text = strdup(v[1]);
     if (!r->text) return 1; /* out of memory: the read fails, and nothing is written */
@@ -121,9 +154,13 @@ static int rp_play_row(void *ctx, int n, char **v, char **c) {
     r->id = atoi(v[0]);
     r->start = v[5] ? atoi(v[5]) : 0;
     r->end = v[6] ? atoi(v[6]) : 0;
+    r->track = v[7] ? atoi(v[7]) : 0;
     r->path = rp_text(RP_FNV, v[1]);
     r->name = rp_name_key(v[1]);
-    r->key = rp_tagged(v[2]) ? rp_tag_key(v[2], v[4], v[3]) : r->name;
+    r->dir = rp_dir(v[1]);
+    int tagged = rp_tagged(v[1], v[2], v[4], v[3]);
+    r->bare = tagged && rp_bare(v[4], v[3]);
+    r->key = tagged ? rp_tag_key(v[1], v[2], v[4], v[3]) : r->name;
     return 0;
 }
 
@@ -175,8 +212,7 @@ static int rp_read(void *db) {
     return rp_index();
 }
 
-/* A library row that matches a missing row by key, CUE start and end: queued for its file's check.
- */
+/* A library row that matches a missing row: queued for its file's check. */
 static int rp_hit(int row, int id, int same, const char *text, unsigned long long path) {
     if (rp.nhits == rp.caphits) {
         int cap = rp.caphits ? rp.caphits * 2 : 64;
@@ -210,18 +246,23 @@ static int rp_library_row(void *ctx, int n, char **v, char **c) {
     if (rp_cancelled()) return 1;
     ++rp.page_rows;
     rp.page_last = v[0] ? atoi(v[0]) : rp.page_last;
-    if (n < 7 || !v[1] || strncmp(v[1], RP_CARD, sizeof RP_CARD - 1)) return 0;
-    int start = v[5] ? atoi(v[5]) : 0, end = v[6] ? atoi(v[6]) : 0;
-    unsigned long long name = rp_name_key(v[1]);
-    /* a row by its tags for the tagged missing rows, and by its file name for the untagged ones */
-    unsigned long long keys[2] = { rp_tag_key(v[2], v[4], v[3]), name };
-    int k = rp_tagged(v[2]) ? 0 : 1; /* an untagged row is matched by its file name alone */
-    for (; k < 2; ++k) {
+    if (n < 8 || !v[1] || strncmp(v[1], RP_CARD, sizeof RP_CARD - 1)) return 0;
+    int start = v[5] ? atoi(v[5]) : 0, end = v[6] ? atoi(v[6]) : 0, track = v[7] ? atoi(v[7]) : 0;
+    int tagged = rp_tagged(v[1], v[2], v[4], v[3]);
+    unsigned long long name = rp_name_key(v[1]), dir = rp_dir(v[1]);
+    /* by its tags for the tagged missing rows, and by its file name for the untagged ones */
+    unsigned long long keys[2] = { rp_tag_key(v[1], v[2], v[4], v[3]), name };
+    for (int k = 0; k < 2; ++k) {
         if (k == 1 && !*rp_leaf(v[1])) continue; /* an empty name matches no row */
         for (int i = rp_find(keys[k]); i >= 0; i = rp.rows[i].next) {
             rp_row_t *m = rp.rows + i;
+            int same = m->name == name;
             if (m->start != start || m->end != end) continue;
-            if (!rp_hit(i, atoi(v[0]), m->name == name, v[1], rp_text(RP_FNV, v[1]))) return 1;
+            if (m->track > 0 && track > 0 && m->track != track) continue;
+            /* by its tags an untagged song needs the file name too; by that, a tagged one the
+             * folder's */
+            if (k ? tagged && m->dir != dir : !tagged && !same) continue;
+            if (!rp_hit(i, atoi(v[0]), same, v[1], rp_text(RP_FNV, v[1]))) return 1;
         }
     }
     return 0;
@@ -284,7 +325,8 @@ static int rp_held(int self, unsigned long long path, const rp_row_t *m) {
 }
 
 /* Each missing row with one match, or with several of which exactly one has its file name, is
- * pointed at it; several with the same name are left. One transaction, so no reorder comes between
+ * pointed at it; several with the same name are left, and so is a title alone (bare) unless its one
+ * match has the file name. One transaction, so no reorder comes between
  * a row's look and its write, and one that waits (500 ms) waits for one commit: one a row took the
  * lock back at once and left it no moment. A stop keeps what was done. 0 when nothing was saved. */
 static int rp_fix(void *db) {
@@ -292,8 +334,9 @@ static int rp_fix(void *db) {
     for (int i = 0; i < rp.n && !rp_cancelled(); ++i) {
         rp_row_t *m = rp.rows + i;
         if (!m->missing) continue;
-        int song = m->total == 1 ? m->first : m->total > 1 && m->same == 1 ? m->same_id : 0;
-        unsigned long long path = m->total == 1 ? m->first_path : m->same_path;
+        int one = m->total == 1 && (m->same || !m->bare);
+        int song = one ? m->first : m->total > 1 && m->same == 1 && !m->bare ? m->same_id : 0;
+        unsigned long long path = one ? m->first_path : m->same_path;
         if (!song || rp_held(i, path, m)) continue;
         int got = rp_update(db, rp.cd, m, song);
         if (got < 0) break;
@@ -338,7 +381,7 @@ static void rp_say(void) {
         return;
     }
     int still = rp.missing - rp.repaired;
-    char mended[48] = "", left[48] = "", line[104];
+    char mended[96] = "", left[96] = "", line[200];
     if (rp.repaired)
         tk_snprintf(mended, sizeof mended,
                     rp.repaired == 1 ? tr("%u song repaired") : tr("%u songs repaired"),
@@ -346,6 +389,7 @@ static void rp_say(void) {
     if (still)
         tk_snprintf(left, sizeof left,
                     still == 1 ? tr("%u song still missing") : tr("%u songs still missing"), still);
+    utf8_mend(mended), utf8_mend(left); /* a longer translation, cut */
     tk_snprintf(line, sizeof line, *mended && *left ? "%s, %s" : "%s%s", mended, left);
     toast(line);
 }

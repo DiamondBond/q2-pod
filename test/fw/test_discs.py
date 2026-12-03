@@ -47,6 +47,8 @@ class Songs:
     ([2, 2, 3], [0, 2]),               # the first disc isn't on the card
     ([0, 0, 1, 1, 2], [2, 4]),         # untagged songs sort first: no heading, and the discs keep theirs
     ([0, 1, 2], [1, 2]),
+    ([0, 0, 2, 2], [2]),               # disc 1's songs have no number: the other disc shows where it starts
+    ([0, 2, 3], [1, 2]),
     ([-1, 1, 2], [1, 2]),
     ([1, 1, 2, 1000], [0, 2]),         # a disc over 999 is no disc: the first still has its heading
 ])

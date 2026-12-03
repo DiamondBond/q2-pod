@@ -4,7 +4,9 @@ already has, a file that is gone, or another playlist's row; a stop writes nothi
 import ctypes as C
 import sqlite3
 
-from conftest import Card
+import pytest
+
+from conftest import Card, O, claim
 from test_coverflow import SONGTABLE
 from test_playlist_art import real_sqlite
 
@@ -24,7 +26,7 @@ class Repair(C.Structure):
 # the card's files
 CARD = ['/mnt/mmc/New/a.flac', '/mnt/mmc/X/b1.flac', '/mnt/mmc/Y/b.flac', '/mnt/mmc/P/c1.flac',
         '/mnt/mmc/Q/c2.flac', '/mnt/mmc/R/d.flac', '/mnt/mmc/Z/album.flac', '/mnt/mmc/Z/other.flac',
-        '/mnt/mmc/S/f.flac', '/mnt/mmc/W/rest.flac', '/mnt/mmc/V1/e.flac', '/mnt/mmc/V2/e.flac']
+        '/mnt/mmc/S/OLD/f.flac', '/mnt/mmc/W/rest.flac', '/mnt/mmc/V1/e.flac', '/mnt/mmc/V2/e.flac']
 # the library's songs: (id, path, title, album, artist, CUE start, CUE end)
 SONGS = [(1, '/mnt/mmc/New/a.flac', 'Alpha', 'Album', 'Band', 0, 0),
          (2, '/mnt/mmc/X/b1.flac', 'Beta', 'Album', 'Band', 0, 0),
@@ -34,7 +36,7 @@ SONGS = [(1, '/mnt/mmc/New/a.flac', 'Alpha', 'Album', 'Band', 0, 0),
          (6, '/mnt/mmc/R/d.flac', 'Delta', 'Album', 'Band', 0, 0),      # already in the playlist as row 105
          (7, '/mnt/mmc/Z/album.flac', 'Track 2', 'Album', 'Band', 120, 180),
          (8, '/mnt/mmc/Z/other.flac', 'Track 2', 'Album', 'Band', 0, 0),  # another start
-         (9, '/mnt/mmc/S/f.flac', 'Foo', 'Album', 'Band', 0, 0),
+         (9, '/mnt/mmc/S/OLD/f.flac', 'Foo', 'Album', 'Band', 0, 0),    # row 107's file name and folder name
          (10, '/mnt/mmc/T/h.flac', 'Hotel', 'Album', 'Band', 0, 0),     # not on the card
          (11, '/mnt/mmc/W/rest.flac', 'Track 9', 'Album', 'Band', 0, 0),  # its CUE start is not row 111's
          (12, '/mnt/mmc/V1/e.flac', 'Epsilon', 'Album', 'Band', 0, 0),   # two twins, both named e.flac
@@ -55,18 +57,18 @@ ROWS = [(101, 2, '/mnt/mmc/Old/a.flac', 'ALPHA', 'album', 'band', 0, 0),
         (201, 3, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0)]
 
 
-def build(path):
+def build(path, songs=(), rows=()):
     db = sqlite3.connect(path)
     db.execute(PLAYLIST)
     db.execute(SONGTABLE)
-    for i, url, title, album, artist, start, end in SONGS:
-        db.execute('insert into songtable(id,filename,fileurl,album,songer,name,time,time_end,time_create) '
-                   'values(?,?,?,?,?,?,?,?,?)',
-                   (i, url.rsplit('/', 1)[1], url, album, artist, title, start, end, 100 + i))
-    for i, cd, url, title, album, artist, start, end in ROWS:
-        db.execute('insert into playlist(id,filename,fileurl,album,songer,name,cd_num,time,time_end,time_create) '
+    for i, url, title, album, artist, start, end, *track in songs or SONGS:
+        db.execute('insert into songtable(id,filename,fileurl,album,songer,name,time,time_end,track,time_create) '
                    'values(?,?,?,?,?,?,?,?,?,?)',
-                   (i, url.rsplit('/', 1)[1], url, album, artist, title, cd, start, end, 7))
+                   (i, url.rsplit('/', 1)[1], url, album, artist, title, start, end, *(track or [0]), 100 + i))
+    for i, cd, url, title, album, artist, start, end, *track in rows or ROWS:
+        db.execute('insert into playlist(id,filename,fileurl,album,songer,name,cd_num,time,time_end,track,time_create) '
+                   'values(?,?,?,?,?,?,?,?,?,?,?)',
+                   (i, url.rsplit('/', 1)[1], url, album, artist, title, cd, start, end, *(track or [0]), 7))
     db.commit()
     db.close()
 
@@ -87,15 +89,24 @@ def run_worker(fw, cd, cancel=0):
 
 
 def test_keys_ignore_case_and_name_the_file(fw):
-    tag = fw.fn('playlist_repair__rp_tag_key', C.c_ulonglong, C.c_char_p, C.c_char_p, C.c_char_p)
+    tag = fw.fn('playlist_repair__rp_tag_key', C.c_ulonglong, C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p)
     name = fw.fn('playlist_repair__rp_name_key', C.c_ulonglong, C.c_char_p)
-    tagged = fw.fn('playlist_repair__rp_tagged', C.c_int, C.c_char_p)
-    assert tag(b'Alpha', b'Band', b'Album') == tag(b'ALPHA', b'band', b'album')
-    assert tag(b'Alpha', b'Band', b'Album') != tag(b'Alpha', b'Band', b'Other')
-    assert tag(b'Alpha', b'Band', None) == tag(b'Alpha', b'Band', b'')  # a missing tag is an empty one
+    tagged = fw.fn('playlist_repair__rp_tagged', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p)
+    path = b'/mnt/mmc/A/01.flac'
+    assert tag(path, b'Alpha', b'Band', b'Album') == tag(b'/x.mp3', b'ALPHA', b'band', b'album')
+    assert tag(path, b'Alpha', b'Band', b'Album') != tag(path, b'Alpha', b'Band', b'Other')
+    assert tag(path, b'Alpha', b'Band', None) == tag(path, b'Alpha', b'Band', b'')  # a missing tag is an empty one
+    assert tag(path, b'Alpha', b'Band', b'Unknown') == tag(path, b'Alpha', b'Band', b'')
+    assert tag(path, b'', b'Band', b'Album') == tag(b'/x.mp3', b'01', b'Band', b'Album')  # as Songs lists it
     assert name(b'/mnt/mmc/A/01.flac') == name(b'/mnt/mmc/B/01.FLAC')
     assert name(b'/mnt/mmc/A/01.flac') != name(b'/mnt/mmc/A/02.flac')
-    assert tagged(b'Alpha') and not any(tagged(t) for t in (b'Unknown', b'unknown', b'', None))
+    assert tagged(path, b'Alpha', b'', b'')
+    assert not any(tagged(path, t, b'', b'Unknown') for t in (b'Unknown', b'unknown', b'', None, b'01'))
+    assert tagged(path, b'01', b'Band', b'') and tagged(path, b'01', b'', b'Album')  # a title of that name
+    assert not tagged(path, b'', b'Band', b'Album')
+    folder = fw.fn('playlist_repair__rp_dir', C.c_ulonglong, C.c_char_p)
+    assert folder(b'/mnt/mmc/A/CD1/01.flac') == folder(b'/mnt/mmc/B/cd1/02.flac') != folder(b'/mnt/mmc/B/CD2/01.flac')
+    assert folder(b'01.flac') == folder(b'/01.flac')  # no folder: no name, and nothing before the path read
 
 
 def test_each_missing_song_with_its_twin_is_repointed_and_the_rest_stay(fw, tmp_path):
@@ -110,7 +121,7 @@ def test_each_missing_song_with_its_twin_is_repointed_and_the_rest_stay(fw, tmp_
     assert got[101][:2] == ('/mnt/mmc/New/a.flac', 'Alpha') and got[101][5] == 101  # the twin's title and time_create
     assert got[102][0] == '/mnt/mmc/Y/b.flac'
     assert got[106][0] == '/mnt/mmc/Z/album.flac' and got[106][3:5] == (120, 180)
-    assert got[107][:2] == ('/mnt/mmc/S/f.flac', 'Foo')
+    assert got[107][:2] == ('/mnt/mmc/S/OLD/f.flac', 'Foo')
     # two twins and none named as the file; a path the playlist holds; no twin on the card
     for i in (103, 104, 108, 109, 111, 112):
         assert got[i][0] == next(row[2] for row in ROWS if row[0] == i)
@@ -118,6 +129,123 @@ def test_each_missing_song_with_its_twin_is_repointed_and_the_rest_stay(fw, tmp_
     assert sorted(got) == sorted(row[0] for row in ROWS)
     assert all(got[row[0]][2] == row[1] for row in ROWS)
     assert got[201][0] == '/mnt/mmc/Old/a.flac' and got[110][0] == '/usb/x.flac'
+
+
+GONE = '/mnt/mmc/Old/01.mp3'
+
+
+@pytest.mark.parametrize('row, songs, want', [
+    # the stored title of an untagged song is its file name's, as Songs lists it, or none (a folder's, an import's)
+    (('01', '', ''), [('/mnt/mmc/New/01.mp3', '', '', '')], 0),
+    (('', '', ''), [('/mnt/mmc/New/01.mp3', '', '', '')], 0),
+    (('Unknown', 'Unknown', 'Unknown'), [('/mnt/mmc/New/01.MP3', None, None, None)], 0),
+    (('01', 'Album', 'Band'), [('/mnt/mmc/New/01.mp3', '', 'Album', 'Band')], 0),
+    (('', '', ''), [('/mnt/mmc/New/01.mp3', '', 'Album', 'Band')], 0),
+    (('', '', ''), [('/mnt/mmc/New/01.mp3', '', '', ''), ('/mnt/mmc/Other/01.mp3', '', '', '')], None),  # two
+    # a tagged song of that file name is another song, unless its folder has the name too
+    (('', '', ''), [('/mnt/mmc/Other Band/01.mp3', 'Other', 'Hits', 'Other Band')], None),
+    (('01', '', ''), [('/mnt/mmc/Other Band/01.mp3', 'Other', 'Hits', 'Other Band')], None),
+    (('', '', ''), [('/mnt/mmc/Music/old/01.mp3', 'Other', 'Hits', 'Other Band')], 0),
+    (('', '', ''), [('/mnt/mmc/Music/Old/02.mp3', 'Other', 'Hits', 'Other Band')], None),
+    # by its tags a song of any file name, but an untagged one that its file name makes look alike
+    (('01', 'Album', 'Band'), [('/mnt/mmc/New/Renamed.mp3', '01', 'Album', 'Band')], 0),
+    (('Song', 'Album', 'Band'), [('/mnt/mmc/New/Song.mp3', '', 'Album', 'Band')], None),
+    # a title alone: the only song of it, and its file name
+    (('Intro', '', ''), [('/mnt/mmc/New/01.mp3', 'Intro', '', '')], 0),
+    (('Intro', 'Unknown', ''), [('/mnt/mmc/New/01.mp3', 'Intro', '', 'Unknown')], 0),
+    (('Intro', '', ''), [('/mnt/mmc/New/Intro song.mp3', 'Intro', '', '')], None),
+    (('Intro', '', ''), [('/mnt/mmc/New/01.mp3', 'Intro', '', ''), ('/mnt/mmc/Other/07.mp3', 'Intro', '', '')], None),
+    (('Intro', '', 'Band'), [('/mnt/mmc/New/07.mp3', 'Intro', '', 'Band')], 0),  # its artist's
+    # a track number, where both have one
+    (('Intro', 'Album', 'Band', 3), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 4)], None),
+    (('Intro', 'Album', 'Band', 3), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 3)], 0),
+    (('Intro', 'Album', 'Band', 3), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 0)], 0),
+    (('Intro', 'Album', 'Band', 0), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 4)], 0),
+    (('Intro', 'Album', 'Band', 3), [('/mnt/mmc/A/07.mp3', 'Intro', 'Album', 'Band', 4),
+                                     ('/mnt/mmc/B/08.mp3', 'Intro', 'Album', 'Band', 3)], 1),
+])
+def test_which_song_takes_a_missing_ones_place(fw, tmp_path, row, songs, want):
+    path = tmp_path / 'database.db'
+    tags = lambda t: (*t[:3], 0, 0, *t[3:])
+    build(path, [(i + 1, s[0], *tags(s[1:])) for i, s in enumerate(songs)], [(101, 2, GONE, *tags(row))])
+    Card(fw, files={s[0]: b'' for s in songs})
+    real_sqlite(fw, path)
+    assert run_worker(fw, cd=2).repaired == (want is not None)
+    assert rows_of(path)[101][0] == (GONE if want is None else songs[want][0])
+
+
+def test_a_cue_track_needs_its_end_too(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build(path, [(1, '/mnt/mmc/New/album.flac', 'Track 2', 'Album', 'Band', 120, 180)],
+          [(101, 2, '/mnt/mmc/Old/album.flac', 'Track 2', 'Album', 'Band', 120, 190)])
+    Card(fw, files={'/mnt/mmc/New/album.flac': b''})
+    real_sqlite(fw, path)
+    assert run_worker(fw, cd=2).repaired == 0
+
+
+def test_every_page_of_a_long_playlist_and_library_is_read(fw, tmp_path):
+    """Both are read 512 rows at a time, from the last id on."""
+    path, n = tmp_path / 'database.db', 1300
+    songs = [(3 * i + 1, f'/mnt/mmc/New/{i}.mp3', f'Song {i}', 'Album', 'Band', 0, 0) for i in range(n)]
+    build(path, songs, [(3 * i + 101, 2, f'/mnt/mmc/Old/{i}.mp3', f'Song {i}', 'Album', 'Band', 0, 0) for i in range(n)])
+    Card(fw, files={s[1]: b'' for s in songs})
+    _, sqls = real_sqlite(fw, path)
+    assert run_worker(fw, cd=2).repaired == n
+    assert sum(s.startswith(b'select id,fileurl') for s in sqls) == 6
+    assert all(got[0] == f'/mnt/mmc/New/{(i - 101) // 3}.mp3' for i, got in rows_of(path).items())
+
+
+def test_a_song_off_the_card_is_not_missing(fw, tmp_path):
+    """USB's and a stream's: their files are not looked for, and no library row off the card takes a place."""
+    path = tmp_path / 'database.db'
+    build(path, [(1, '/usb/x.flac', 'Song', 'Album', 'Band', 0, 0)],
+          [(101, 2, '/mnt/mmc/Old/x.flac', 'Song', 'Album', 'Band', 0, 0)])
+    Card(fw, files={'/usb/x.flac': b''})
+    real_sqlite(fw, path)
+    assert run_worker(fw, cd=2).repaired == 0
+
+
+def test_one_repair_runs_at_a_time_and_none_during_an_update(fw):
+    Card(fw, files={'/tmp/mmc_add': b''})
+    r, started, said = fw.var('playlist_repair__rp', Repair), [], []
+    repair = fw.fn('repair_playlist', None, C.c_void_p, C.c_int)
+    fw.mock('timer_add', lambda *_: 7)
+    fw.mock('fw_pthread_create', lambda *_: started.append(1) and 0)
+    fw.mock('navigator_to_with_context', lambda page, info, *_: said.append(C.string_at(info + 8)))
+    repair(None, 2)
+    assert started == [1] and r.running == 1
+    repair(None, 3)
+    assert started == [1] and r.cd == 2
+    r.running = 0
+    claim(O['SCAN_THREAD'])
+    scan, done = C.c_int.from_address(O['SCAN_THREAD']), C.c_int.from_address(O['SCAN_DONE'])
+    scan.value, done.value = 1, 0
+    repair(None, 3)
+    scan.value = 0
+    fw.mock('fw_access', lambda *_: -1)
+    repair(None, 3)
+    assert started == [1] and said == [b'Updating Library', b'Storage unavailable']
+
+
+def test_return_on_the_page_stops_it(fw):
+    r = fw.var('playlist_repair__rp', Repair)
+    gone = fw.fn('playlist_repair__rp_gone', C.c_int, C.c_void_p, C.c_void_p)
+    r.owner, r.page, r.cancel = 0x50, 0x50, 0
+    gone(0x60, None)  # another page
+    assert (r.owner, r.page, r.cancel) == (0x50, 0x50, 0)
+    gone(0x50, None)
+    assert (r.owner, r.page, r.cancel) == (None, None, 1)
+
+
+@pytest.mark.parametrize('missing, repaired, line', [
+    (0, 0, b'No missing songs'), (1, 1, b'1 song repaired'), (2, 2, b'2 songs repaired'),
+    (1, 0, b'1 song still missing'), (5, 2, b'2 songs repaired, 3 songs still missing')])
+def test_the_toast_counts_what_it_did(fw, missing, repaired, line):
+    r, said = fw.var('playlist_repair__rp', Repair), []
+    fw.mock('navigator_to_with_context', lambda page, info, *_: said.append(C.string_at(info + 8)))
+    r.missing, r.repaired, r.failed = missing, repaired, 0
+    fw.fn('playlist_repair__rp_say', None)()
+    assert said == [line]
 
 
 def test_a_stop_before_the_read_writes_nothing(fw, tmp_path):
