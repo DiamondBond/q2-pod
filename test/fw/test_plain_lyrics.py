@@ -198,11 +198,11 @@ def test_a_songs_saved_copy_goes_for_timed_lyrics_alone(fw, answer, log, saved, 
     assert state_ == LJ_DONE and (job.saved, job.had, job.none) == (saved, had, 0) and card.log == log
 
 
-def test_a_plain_track_is_saved_and_counted_as_saved(fw):
+def test_a_plain_track_is_saved_and_counted_as_saved(fw):  # its .downpic name, as every track has, and no such copy
     card = Card(fw, b'/a/1.flac')
-    state_, job, asked = album(fw, card, [b'/a/1.flac'], [LRC_PLAIN])
+    state_, job, asked = album(fw, card, [b'/a/1.flac'], [LRC_PLAIN], shadow=SHADOW)
     assert state_ == LJ_DONE and job.saved == 1 and len(asked) == 1
-    assert card.log == [('rename', b'/a/1.lrc.part', b'/a/1.lrc')]
+    assert card.log == [('rename', b'/a/1.lrc.part', b'/a/1.lrc'), ('unlink', SHADOW)]
 
 
 def test_a_plain_track_whose_rename_fails_ends_the_job_as_a_card_error(fw):
