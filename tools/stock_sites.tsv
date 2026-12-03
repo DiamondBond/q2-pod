@@ -262,7 +262,7 @@ demo	0x504ba4	0x4	config_init	`movz $2, $zero, $3` (16th of 26 such), before 37t
 demo	0x504d24	0x4	config_init	4th of 5 calls to access, after "SCREENSAVERPATH"; tools/build.py build
 demo	0x504eec	0x4	config_init	`sltiu $3, $2, 0x1b`, before the only call to select_timezone, after "TIMEZONE"; tools/build.py patch_timezones
 demo	0x505724	0x4	get_screensaver_image	the only call to access, after "screensaver_default"; tools/build.py build
-demo	0x507138	0x4	sub_5070c0	`jalr $25` of strcmp of the row's albumsonger (`lw $5, 0x10($6)`) and the callback's argument, in getAlbumByAlbumArtist's row callback; patch/navigation.c library_query
+demo	0x507138	0x4	sub_5070c0	`jalr $25` of strcmp of the callback's argument and the query's fifth column, albumsonger (`lw $5, 0x10($6)`), in getAlbumByAlbumArtist's row callback; patch/navigation.c library_query
 demo	0x518768	0x4	importPlayList	the only call to toolsGetDirectoryM3u8, after "stSongInfo"; tools/build.py M3U_DIR_CALL
 demo	0x51cd04	0x4	check_mem_thd	`addiu $gp, $gp, -0x2220`; tools/build.py DROP_CACHES
 demo	0x51d248	0x4	platform_init	the only call to btctl_create_daemon_thread, after "int"; tools/build.py BT_INIT

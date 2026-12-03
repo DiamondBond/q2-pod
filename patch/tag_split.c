@@ -155,9 +155,10 @@ static void push_part(void *out, void *row, const char *tag, const char *part) {
 
 /* The Artists (0xf004) or Genres (0xf006) list stock loaded, in place: each row whose name splits
  * is replaced by its names, each name listed once, the list in stock's order and the Unknown row
- * last. Returns its size. Out of memory the list stays as stock left it. The rows, the copies and
- * the new rows are three lists held at once; ponytail: a library's artist list is a few thousand
- * rows, so that is well under a megabyte, and the copies are made as split_in_place makes them. */
+ * last. Returns its size. Out of memory for the names the list stays as stock left it. The rows,
+ * the copies and the new rows are three lists held at once; ponytail: a library's artist list is a
+ * few thousand rows, so that is well under a megabyte, and the copies are made as split_in_place
+ * makes them. */
 int tag_split_list(int cls, void *list) {
     int genre = cls == 0xf006, artists = !genre;
     unsigned n = deque_size(list), rows = n, parts = 0, nn = 0, i, j;
@@ -377,6 +378,7 @@ char *tag_split_sql(const char *sql) {
         put(&b, tags, (unsigned)strlen(tags));
         put(&b, "))", 2);
         free(tags);
+        if (b.bad) break;
         from = end, p = end, changed = 1;
     }
     if (changed) put(&b, from, (unsigned)strlen(from));

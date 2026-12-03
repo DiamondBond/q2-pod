@@ -153,7 +153,7 @@ static int library_query(int content, const char *db, const char *sql, void *row
     char *expanded = sql && strstr(sql, LIBRARY_SCOPE_TOKEN) ? library_scope_query(sql) : 0;
     const char *query = expanded ? expanded : sql;
     /* Split Artists and Genres: tag_split.c. Widened, the row callback's own test of the tag
-     * (strcmp with the page's name, its arg: 0x507138) is left out, as with no arg. */
+     * (strcmp with the page's name at 0x507138, which its arg is) is left out, as with no arg. */
     char *split = query ? tag_split_sql(query) : 0;
     if (split) query = split;
     int result = content == 2 ? stock_sorted_query_trampoline(db, query, row, (int)arg)

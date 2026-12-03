@@ -165,6 +165,7 @@ static int rp_read(void *db) {
     if (!rp.rows) return 0;
     if (!rp_pages(db, rp.cd, rp_play_row) || rp_cancelled()) return 0;
     for (int i = 0; i < rp.n; ++i) {
+        if (rp_cancelled()) return 0;
         rp_row_t *r = rp.rows + i;
         r->missing = !strncmp(r->text, RP_CARD, sizeof RP_CARD - 1) && access(r->text, 0) != 0;
         free(r->text), r->text = 0;
@@ -396,7 +397,8 @@ void repair_playlist(widget_t *page, int cd_num) {
     if (page) widget_on(page, EVT_DESTROY, rp_gone, page);
     if (rp.page) pl_title(rp.page, 1);
     rp.timer = timer_add(rp_poll, 0, 250);
-    if (!rp.timer) { /* no poll: stop the worker and wait for it here, as it stops at once */
+    if (!rp.timer) { /* no poll: stop the worker and wait for it here: a row, or a busy database's
+                        500 ms */
         __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
         pthread_join(rp.thread, 0);
         rp.running = 0, rp.owner = rp.page = 0;
