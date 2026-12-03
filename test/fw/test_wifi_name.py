@@ -1,6 +1,7 @@
-"""patch/wifi_name.c: a scan result's name decodes the way wpa_supplicant's printf escapes read back (a doubled
-backslash, an escaped quote, a hex byte and the control escapes), and a saved name's closing quote is the last one
-on its config line. A name without an escape or a quote comes out byte for byte."""
+"""patch/wifi_name.c: a network's name decodes the way wpa_supplicant's printf escapes read back (a doubled
+backslash, an escaped quote, a hex byte and the control escapes), and a saved name's or password's closing quote is
+the last one on its config line. A name without an escape or a quote comes out byte for byte. A name from a scan
+line keeps the line's newline, which stock's caller drops (test/patch.py runs stock's code around it)."""
 import ctypes as C
 
 import pytest
@@ -31,10 +32,16 @@ def scan(fw, text):
     (b'end\\', b'end\\'),
     (b'a\\x00b', b'a'),
     (b'a\\nb', b'a'),
-    (b'a\nb', b'a'),
+    (b'a\nb', b'a\n'),
+    (b'Home\n', b'Home\n'),
+    (b'a\\x00b\n', b'a\n'),
+    (b'a\\nb\n', b'a\n'),
+    (b'a\\\n', b'a\\\n'),
+    (b'\n', b'\n'),
     (b'', b''),
     (b'\\x41' * 40, b'A' * 40),
-    (b'a' * 200, b'a' * 128),
+    (b'a' * 200, b'a' * 127),
+    (b'a' * 200 + b'\n', b'a' * 127 + b'\n'),
 ])
 def test_scan_names_decode(fw, text, want):
     assert scan(fw, text) == want
@@ -49,6 +56,12 @@ def close(fw, line, at):
 def test_a_name_with_quotes_ends_at_its_closing_quote(fw):
     line = b'network={\n\tssid="Tom "Home""\n\tkey_mgmt=NONE\n}\n'
     start = line.index(b'ssid="') + 6
+    assert close(fw, line, start + 1) == line.index(b'\n', start) - 1
+
+
+def test_a_password_with_quotes_ends_at_its_closing_quote(fw):
+    line = b'network={\n\tssid="x"\n\tpsk="pass"word""\n\tkey_mgmt=WPA-PSK\n}\n'
+    start = line.index(b'psk="') + 5
     assert close(fw, line, start + 1) == line.index(b'\n', start) - 1
 
 

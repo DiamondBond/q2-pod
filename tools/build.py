@@ -549,10 +549,12 @@ FOLDER_NAME = ((0x532cb0, 0x24050200, 0x240601ff),  # a2 = 511
                (0x532cc4, 0x8e260008, 0x8e250008))  # a1 = record->name
 # mclNextSong's shuffle pick; the payload calls the stock pick, then applies a pending Play next.
 SHUFFLE_CALL = (0x5c0870, 0x0411e7d7)  # bal mcl_shuffle_pick; its delay slot (a0=1) stays
-# Wi-Fi names (patch/wifi_name.c): networkGetWifiResult's call of stock's \x-only decoder (jalr, from the stack
-# slot 0x31c), and networkGetSsidList's strchr for a saved name's closing quote (jalr, delay slot a0 stays). Each
-# becomes a jal to its payload function, which takes the same arguments.
-WIFI_NAME_CALLS = ((0x5c376c, 0x0320f809, 'wifi_name_scan'), (0x5c4f20, 0x0320f809, 'wifi_name_close'))
+# Wi-Fi names (patch/wifi_name.c): the two calls of stock's \x-only decoder, networkGetWifiResult's (jalr, from the
+# stack slot 0x31c) and networkGetConnectName's (bal), and networkGetSsidList's strchr for a saved name's and a saved
+# password's closing quote (jalr, delay slot a0 stays). Each becomes a jal to its payload function, which takes the
+# same arguments.
+WIFI_NAME_CALLS = ((0x5c376c, 0x0320f809, 'wifi_name_scan'), (0x5c2bac, 0x0411fac3, 'wifi_name_scan'),
+                   (0x5c4f20, 0x0320f809, 'wifi_name_close'), (0x5c5094, 0x0320f809, 'wifi_name_close'))
 # Hold Return: only on_wm_keylong_fun's final Home call (bal) changes; all stock gates and its release
 # guard precede it. It becomes jal compact_now_playing (docs/ipod.md#hold-return).
 HOLD_RETURN = (0x4f29cc, 0x0411117c)

@@ -1507,8 +1507,36 @@ for row,pos,closed in ((0,0,True),(1,0,False),(1,2,True)):
 # Shuffle: the patched mclNextSong call runs the stock pick, then plays the Play next track once.
 assert struct.unpack_from('<I',demo,fileoff(demo,SHUFFLE_CALL[0]))[0]==jal(payload_syms['ringnav_shuffle'])
 from build import WIFI_NAME_CALLS
-# Wi-Fi names: the scan's name decoder and a saved name's closing quote are the payload's (patch/wifi_name.c).
-for address, _, name in WIFI_NAME_CALLS: assert struct.unpack_from('<I',demo,fileoff(demo,address))[0]==jal(payload_syms[name])
+# Wi-Fi names: the two decoder calls and a saved name's and password's closing quote are the payload's
+# (patch/wifi_name.c). Stock's own code around each call, on what wpa_supplicant writes for a name: its row on the
+# Wi-Fi page, the network joined (which stock compares with the row) and the saved name are the name's own bytes.
+def wifi_names():
+    for address, _, name in WIFI_NAME_CALLS: assert struct.unpack_from('<I',demo,fileoff(demo,address))[0]==jal(payload_syms[name])
+    m=Machine(); sp,gp=0x70008000,0x470000+0x76cc+syms['networkGetWifiResult']
+    def run(start,end,saved_gp,**regs):  # part of a stock function: its frame at sp, its gp, the registers it holds there
+        m.word(sp+saved_gp,gp)
+        for r,v in dict(regs,SP=sp,GP=gp).items(): m.u.reg_write(globals()['UC_MIPS_REG_'+r],v)
+        m.u.emu_start(start,end,count=100_000); assert m.u.reg_read(UC_MIPS_REG_PC) in (end-4,end)  # unicorn may name the last one run
+    for escaped,name in ((b'Home',b'Home'),(b'A',b'A'),(b' two words ',b' two words '),(b'x'*32,b'x'*32),(b'100%s',b'100%s'),
+                         (b'a\\"b',b'a"b'),(b'\\"',b'"'),(b'\\"Home\\"',b'"Home"'),(b'a\\\\b',b'a\\b'),(b'end\\\\',b'end\\'),
+                         (b'\\\\x41',b'\\x41'),(b'\\\\\\"',b'\\"'),(b'Sam\\xe2\\x80\\x99s',b'Sam\xe2\x80\x99s'),
+                         (b'\\xd0\\x96'*16,b'\xd0\x96'*16),(b'\\xc4\\xe3',b'\xc4\xe3'),(b'a\\tb\\e',b'a\tb\x1b'),
+                         (b'',b''),(b'\\x00'*8,b'')):  # the last two are hidden networks
+        row=b'aa:bb:cc:dd:ee:ff\t2412\t-40\t[WPA2-PSK-CCMP][ESS]\t'+escaped+b'\n'
+        m.u.mem_write(sp+0x40,row+b'\0'); m.word(sp+0x31c,0x5c16bc)
+        run(0x5c3744,0x5c37a8,0x38,S3=sp+0x40,S6=sp+0x40+row.rindex(b'\t'),S4=0)
+        assert m.raw(sp+0x144)==name,(escaped,m.raw(sp+0x144))
+        m.u.mem_write(syms['g_wifiStatus'],bytes(0xf8)); m.u.mem_write(syms['g_wifiStatus']+0x12,escaped)
+        m.word(0xa500d4,2); out=m.alloc(256)
+        assert m.call(address=syms['networkGetConnectName'],args=(out,0,0,0),gap=0)==1 and m.raw(out)==name,(escaped,m.raw(out))
+        if not name or min(name)<32 or max(name)>126: continue  # the supplicant saves such a name in hex, stock's to read
+        for key,start,end,ptr in ((b'ssid="',0x5c4f08,0x5c4f68,'S2'),(b'psk="',0x5c5084,0x5c50d8,'V0')):
+            block=b'network={\n\t'+key+name+b'"\n\tkey_mgmt=WPA-PSK\n}\nnetwork={\n\tssid="B"\n}\n'
+            conf=m.alloc(256); m.u.mem_write(conf,block+b'\0')
+            run(start,end,0x10,**{'V0':0,'S0':sp+0x98,ptr:conf+block.index(key)})
+            assert m.raw(sp+0x98)==name,(key,name,m.raw(sp+0x98))
+    passed()
+wifi_names()
 m=QueueMachine(mode=2); m.run(0,steps=5); assert m.names()==['A','Row 5','B','C']
 import scenarios.bluetooth
 # Screen off, the window manager does not paint: stock blanks the framebuffer but paints on. A window

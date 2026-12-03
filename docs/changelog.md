@@ -13,7 +13,7 @@
   - Albums: an album of more than one disc shows **Disc 1**, **Disc 2** and so on at each disc's first song, on its page, in **Go to Album** and in Cover Flow.
   - Playlists: **Repair Playlist**, in a playlist's hold menu, finds songs you moved or renamed on the card, in their same places in the playlist. Run **Update Library** first. It removes nothing.
   - Lyrics: a `.lrc` with no times shows its lines, as plain lyrics in a tag do. **Download Cover & Lyrics** and **Download Album Lyrics** take a song's plain lyrics when there are no synced ones.
-  - Wi-Fi: a network with a double quote or a backslash in its name can be joined.
+  - Wi-Fi: a network with a double quote or a backslash in its name can be joined, and a saved password with a double quote in it is kept whole.
   - Wi-Fi: when turning it on joins nothing, the Q2 looks for your saved networks again after 15, 30 and 60 seconds.
   - Crossfeed and the lines after it come from M1+ Music, by imfing, for the Shanling M1 Plus.
 - **1.9.8**:
