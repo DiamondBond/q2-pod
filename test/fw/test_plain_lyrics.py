@@ -78,6 +78,12 @@ def test_a_later_synced_result_beats_an_earlier_plain_one(fw):
     assert search(fw) == LRC_SAVED and file.text == BOM + b'[00:01.00] Sung\n'
 
 
+def test_a_plain_opening_line_with_a_colon_is_saved_whole(fw):
+    Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'You : me\nHello\n'})})
+    file = Written(fw)
+    assert search(fw) == LRC_PLAIN and file.text == BOM + b'You : me\nHello\n'
+
+
 def test_a_saved_plain_line_has_no_bracket_stock_takes_for_a_stamp(fw):
     Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'Chorus [2x] and [Chorus]\n[00:01] x'})})
     file = Written(fw)
@@ -88,7 +94,7 @@ def test_a_saved_plain_line_has_no_bracket_stock_takes_for_a_stamp(fw):
 
 def test_instrumental_and_empty_results_find_nothing(fw):
     Net(fw, {LRCLIB: plain_reply({'instrumental': True, 'syncedLyrics': None, 'plainLyrics': None},
-                                 {'plainLyrics': ''})})
+                                 {'plainLyrics': ''}, {'plainLyrics': ' \r\n\t\n'})})
     file = Written(fw)
     assert search(fw) == LRC_NONE and file.paths == []
 

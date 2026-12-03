@@ -341,6 +341,12 @@ static const char *str(void *json, const char *name) {
     return v ? *(const char **)((char *)v + 16) : 0; /* cJSON valuestring, 0 unless a string */
 }
 
+/* 1 when t has a character past its blank lines and spaces. */
+static int has_words(const char *t) {
+    while (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n') ++t;
+    return *t != 0;
+}
+
 /* Plain lyrics as they are saved: a '[' before a digit, and its ']', as '(' and ')'. Stock's .lrc
  * reader takes a '[' and a digit in any line for a time stamp, and it reads a saved file first, so
  * "Chorus [2x]" would show as a timed line. ponytail: a .lrc of the user's with one is read as
@@ -382,8 +388,8 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
         const char *s = str(r, "syncedLyrics");
         if (s && *(s = lrc_body(s)))
             synced = s;
-        else if (plain && !words && (s = str(r, "plainLyrics")) && *(s = lrc_body(s)))
-            words = s;
+        else if (plain && !words && (s = str(r, "plainLyrics")) && has_words(s))
+            words = s; /* kept whole: the credit lines are for synced lyrics, not plain text */
     }
     int is_plain = !synced && words != 0;
     const char *text = synced ? synced : words;

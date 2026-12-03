@@ -48,6 +48,7 @@ class Songs:
     ([0, 0, 1, 1, 2], [2, 4]),         # untagged songs sort first: no heading, and the discs keep theirs
     ([0, 1, 2], [1, 2]),
     ([-1, 1, 2], [1, 2]),
+    ([1, 1, 2, 1000], [0, 2]),         # a disc over 999 is no disc: the first still has its heading
 ])
 def test_each_disc_s_first_song_has_the_heading(fw, discs, starts):
     assert Songs(fw).heads(discs) == starts
@@ -57,6 +58,7 @@ def test_each_disc_s_first_song_has_the_heading(fw, discs, starts):
     [1, 1, 1], [1], [0], [0, 0, 0],    # one disc, or none
     [0, 0, 1, 1],                      # one disc and untagged songs: an album of one disc
     [7, 7],                            # one disc, whatever its number
+    [1, 1, 1000],                      # one disc and one over 999, which counts for nothing
 ])
 def test_an_album_of_one_disc_shows_none(fw, discs):
     assert Songs(fw).heads(discs) == []

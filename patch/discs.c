@@ -2,8 +2,8 @@
  * page's, Go to Album's (stock's rows), Cover Flow's track list and Classic's turned panel
  * (coverflow.c). The idea is M1+ Music's ab_discs (albumpage.c, MIT License, Copyright (c) 2026
  * m1plus-mod contributors). Every such list is sorted by disc, then track (stock's comparator
- * 0x5063f0, coverflow.c album_before), so a row needs the one before it and the last alone: no list
- * is kept, and nothing goes stale when one reloads. Runs on the UI thread. */
+ * 0x5063f0, coverflow.c album_before), so a row needs the one before it and the last disc's alone:
+ * no list is kept, and nothing goes stale when one reloads. Runs on the UI thread. */
 #include "navigation.h"
 
 /* ponytail: a tag's disc above this is garbage here, so no heading; raise it if a real album has
@@ -16,14 +16,18 @@
 static int disc_of(void *list, unsigned i) { return I(deque_at(list, i), REC_DISC); }
 
 /* 1 when row i of an album's songs starts a disc, where the album has two or more. Songs with no
- * disc number sort before the first disc: they have no heading and take none away. O(1). */
+ * disc number sort before the first disc: they have no heading and take none away. O(1), but for
+ * the discs over DISC_MAX, which sort last and count for nothing. */
 int disc_head(void *list, unsigned i) {
     void *r = deque_at(list, i);
     const char *album = P(r, REC_ALBUM);
     int d = I(r, REC_DISC), before = i ? disc_of(list, i - 1) : 0;
     if (d < 1 || d > DISC_MAX || !album || !*album)
         return 0; /* the Unknown album is no one album */
-    return before > 0 ? before != d : disc_of(list, deque_size(list) - 1) != d;
+    if (before > 0) return before != d;
+    unsigned last = deque_size(list);
+    while (last > 1 && disc_of(list, last - 1) > DISC_MAX) --last;
+    return disc_of(list, last - 1) != d;
 }
 
 /* A caption on parent, as high as it: a row's second line in its look, at the right of its box. */
