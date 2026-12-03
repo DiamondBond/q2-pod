@@ -3200,6 +3200,19 @@ def test_an_artists_or_a_genres_album_list_names_its_rows_by_the_page(fw, record
     assert C.c_char_p.from_address(r + O[field]).value == (b'Rock' if on else b'Pop; Rock')
 
 
+@pytest.mark.parametrize('on', (0, 1))
+def test_an_artists_pages_albums_take_the_pages_name(fw, stand_in, records, on):
+    ui = Ui(fw)
+    ArtistPage(fw, ui)
+    rows, songs = queen(records)
+    lib, made = artist(fw, stand_in, records, rows, songs, view=b'0', SPLITARTISTS=b'%d' % on), []
+    fw.mock('fw__create_deque', lambda *_: made.append(lib.d.new()) or made[-1])
+    # tagged as the list's first copy goes, the last step before: here a tag's 8-byte pointer runs into the next field
+    fw.mock('fw_deque_destroy', lambda q, *_: tag(rows[3], 'REC_ARTIST', b'Queen; David Bowie') if q == made[0] else 0)
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 4
+    assert C.c_char_p.from_address(rows[3] + O['REC_ARTIST']).value == (b'Queen' if on else b'Queen; David Bowie')
+
+
 def test_an_artists_albums_tab_orders_its_albums_and_notes_their_ids(fw, st, stand_in, records):
     ui = Ui(fw)
     ArtistPage(fw, ui)
@@ -3561,6 +3574,13 @@ def test_an_artists_covers_read_the_songs_that_credit_it_with_its_own(fw, record
     assert sorted(field(r, 'album') for r in lib.d[appearances(theirs, covers)]) == also
     on_own = lib.d.new(r for r in lib.d[theirs] if C.c_int.from_address(r + O['REC_ID']).value == 43)
     assert not appearances(on_own, covers) and not appearances(lib.d.new(), covers)  # its own album alone, none
+
+
+# Split Artists: a song whose tag names the artist among others is the artist's own, not a guest's.
+def test_a_split_tags_song_is_the_artists_own_with_split_artists(fw, records):
+    Config(fw, SPLITARTISTS=b'1')
+    lib, mine, theirs, _ = guest_read(fw, records, 0)
+    assert 42 in ids(lib, mine) and ids(lib, theirs) == {41, 43}
 
 
 # Stock's Add to Playlist thread (batch_add_file) queries through library_query while an artist's read runs: its SQL

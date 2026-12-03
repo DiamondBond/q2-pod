@@ -20,9 +20,9 @@ extern void ringnav_name_cmp_pinyin(void *a, void *b,
 
 /* ponytail: a tag naming more than this many names is split at its first ones only. */
 #define TAG_PARTS 16
-/* ponytail: a name whose spellings in the library come to more than this many bytes of SQL keeps
- * stock's where as it is, so its songs read as before. */
-#define TAG_IN_MAX 4096
+/* ponytail: a name whose tags in the library come to more than this many bytes of SQL is looked
+ * for anywhere in a tag instead (split_term), so a name with it inside brings its songs too. */
+#define TAG_IN_MAX 65536
 
 struct span {
     unsigned at, len;
@@ -243,55 +243,6 @@ void tag_split_rows(void *list, unsigned field, const char *name, int artists) {
     }
 }
 
-/* The tags that name one of the names in lhs's column, other than as their whole, quoted for SQL as
- * "'A; B','C; D'" (0 when none, too many, or no memory). lhs is the expression the stock term
- * compares: songer, the album artist's, or style. The match is the library's own tags, asked once
- * per term, so a name's songs read from every spelling in the library, and the exact test is the
- * rule above, not LIKE's wildcards. */
-struct tags {
-    const char *name;
-    int artists;
-    char *s;
-    unsigned n;
-    int over;
-};
-static int tag_row(void *ctx, int argc, char **v, char **c) {
-    struct tags *t = ctx;
-    const char *tag = argc > 0 ? v[0] : 0;
-    if (!tag || !strcasecmp(tag, t->name) || !tag_split_has(tag, t->name, t->artists)) return 0;
-    if (t->n + 4 + 2 * (unsigned)strlen(tag) > TAG_IN_MAX) return t->over = 1;
-    t->s[t->n++] = '\'';
-    for (; *tag; ++tag) {
-        if (*tag == '\'') t->s[t->n++] = '\'';
-        t->s[t->n++] = *tag;
-    }
-    t->s[t->n++] = '\'', t->s[t->n++] = ',';
-    return 0;
-}
-static char *split_tags(const char *lhs, unsigned lhs_len, const char *name, int artists) {
-    unsigned nlen = (unsigned)strlen(name), at = 0;
-    char *lit = calloc(1, 2 * nlen + 1), *sql = calloc(1, 2 * lhs_len + 2 * nlen + 128);
-    struct tags t = { name, artists, calloc(1, TAG_IN_MAX + 1), 0, 0 };
-    if (!lit || !sql || !t.s) goto out;
-    for (unsigned i = 0; i < nlen; ++i) { /* the name's ASCII lower case, quotes doubled */
-        int c = lower_ascii((unsigned char)name[i]);
-        if (c == '\'') lit[at++] = '\'';
-        lit[at++] = (char)c;
-    }
-    lit[at] = 0;
-    tk_snprintf(sql, 2 * lhs_len + 2 * nlen + 128,
-                "select distinct %.*s from songtable where instr(lower(%.*s),'%s')>0", (int)lhs_len,
-                lhs, (int)lhs_len, lhs, lit);
-    era_sql(sql, tag_row, &t); /* its own connection: nothing of the stock query is open yet */
-    if (t.over || !t.n) goto out;
-    t.s[t.n - 1] = 0; /* the last comma */
-    free(lit), free(sql);
-    return t.s;
-out:
-    free(lit), free(sql), free(t.s);
-    return 0;
-}
-
 struct buf {
     char *s;
     unsigned n, cap;
@@ -311,15 +262,86 @@ static void put(struct buf *b, const char *s, unsigned n) {
     memcpy(b->s + b->n, s, n), b->n += n, b->s[b->n] = 0;
 }
 
+/* The library's tags that name a name among others, each as "'A; B'," in b. */
+struct tags {
+    const char *name;
+    int artists;
+    struct buf b;
+};
+static int tag_row(void *ctx, int argc, char **v, char **c) {
+    struct tags *t = ctx;
+    const char *tag = argc > 0 ? v[0] : 0;
+    if (!tag || !strcasecmp(tag, t->name) || !tag_split_has(tag, t->name, t->artists)) return 0;
+    if (t->b.n + 2 * (unsigned)strlen(tag) > TAG_IN_MAX) return 1;
+    put(&t->b, "'", 1);
+    for (; *tag; ++tag) put(&t->b, *tag == '\'' ? "''" : tag, *tag == '\'' ? 2 : 1);
+    put(&t->b, "',", 2);
+    return t->b.bad;
+}
+/* The SQL term for the songs whose tag in lhs's column names name among others ("lhs in ('A; B',
+ * ...)"), freed by the caller; 0 when the library has none. lhs is the expression the stock term
+ * compares: songer, the album artist's, or style. The tags are the library's own, so a name's songs
+ * read from every spelling in it, and the exact test is the rule above, not LIKE's wildcards. Where
+ * they come to more than TAG_IN_MAX, or could not all be read (no memory, the database busy), the
+ * term is the query's own where, the name anywhere in the tag: a name that is listed always has its
+ * songs. The last name's term is kept until library_gen moves: a page, its albums and Album Skip's
+ * tries ask for one name again and again, on the UI thread. */
+static char *split_term(const char *lhs, unsigned lhs_len, const char *name, int artists) {
+    static struct {
+        char *sql, *term; /* sql is the key: the column, its rule with it, and the name */
+        unsigned gen;
+    } last __attribute__((section(".scratch")));
+    static int lock[6] __attribute__((section(".scratch"))); /* MIPS glibc's zeroed mutex */
+    unsigned nlen = (unsigned)strlen(name), at = 0, gen = library_gen, known = 0;
+    char *lit = calloc(1, 2 * nlen + 1), *sql = calloc(1, 2 * lhs_len + 2 * nlen + 128), *term = 0;
+    struct tags t = { name, artists, { 0, 0, 0, 0 } };
+    if (!lit || !sql) goto out;
+    for (unsigned i = 0; i < nlen; ++i) { /* the name's ASCII lower case, quotes doubled */
+        int c = lower_ascii((unsigned char)name[i]);
+        if (c == '\'') lit[at++] = '\'';
+        lit[at++] = (char)c;
+    }
+    lit[at] = 0;
+    tk_snprintf(sql, 2 * lhs_len + 2 * nlen + 128,
+                "select distinct %.*s from songtable where instr(lower(%.*s),'%s')>0", (int)lhs_len,
+                lhs, (int)lhs_len, lhs, lit);
+    pthread_mutex_lock(lock);
+    if (last.sql && last.gen == gen && !strcmp(last.sql, sql)) {
+        term = last.term ? strdup(last.term) : 0;
+        known = term || !last.term;
+    }
+    pthread_mutex_unlock(lock);
+    if (known) goto out;
+    put(&t.b, lhs, lhs_len), put(&t.b, " in (", 5);
+    if (!era_sql(sql, tag_row, &t)) { /* its own connection: no stock query is open yet */
+        term = strdup(strstr(sql, " where ") + 7);
+        goto out;
+    }
+    if (t.b.n > lhs_len + 5) {
+        t.b.s[t.b.n - 1] = ')'; /* the last comma */
+        term = t.b.s, t.b.s = 0;
+    }
+    pthread_mutex_lock(lock);
+    free(last.sql), free(last.term);
+    last.term = term ? strdup(term) : 0;
+    last.sql = 0, last.gen = gen;
+    if (last.term || !term) last.sql = sql, sql = 0;
+    pthread_mutex_unlock(lock);
+out:
+    free(lit), free(sql), free(t.b.s);
+    return term;
+}
+
 /* sql with each artist's or genre's "LHS like 'name'" term widened to
- *   (LHS like 'name' or LHS collate nocase in ('tag', ...))
- * for the tags that name it among others (split_tags). LHS is songer, the album artist expression
+ *   (LHS like 'name' or LHS in ('tag', ...))
+ * for the tags that name it among others (split_term). LHS is songer, the album artist expression
  * (ALBUM_ARTIST_OR_ARTIST, as library_query writes it) or style, and only with its switch on; any
- * other term is stock's. The new text is a copy, freed by the caller, or 0 when no term changes or
- * there is no memory: stock then runs the SQL it has. Widening only adds songs, so the rows a stock
- * term matches are the same. ponytail: each widened term reads songtable's column once more, as the
- * query itself does (no index on either); a table of the split names would lift it. A name whose
- * spellings come to TAG_IN_MAX bytes of SQL is not widened. */
+ * other term is stock's, and so is one whose name starts with % (Search's and Also Appears On…'s:
+ * the name anywhere in the tag already). The new text is a copy, freed by the caller, or 0 when no
+ * term changes or there is no memory: stock then runs the SQL it has. Widening only adds songs, so
+ * the rows a stock term matches are the same. ponytail: a name's first term reads songtable's
+ * column once more, all of it (neither column has an index, where an album's songs are found by
+ * theirs); a table of the split names would lift it. */
 char *tag_split_sql(const char *sql) {
     static const char like[] = " like '";
     unsigned alen = (unsigned)strlen(ALBUM_ARTIST_OR_ARTIST);
@@ -342,8 +364,10 @@ char *tag_split_sql(const char *sql) {
                 ls = w;
         }
         p = k + 1;
-        if (!ls || (artists ? !tag_split_artists() : !tag_split_genres())) continue;
-        char *name = calloc(1, strlen(k) + 1), *tags;
+        if (!ls || k[sizeof like - 1] == '%' ||
+            (artists ? !tag_split_artists() : !tag_split_genres()))
+            continue;
+        char *name = calloc(1, strlen(k) + 1), *term;
         unsigned nl = 0;
         int closed = 0;
         if (!name) {
@@ -366,18 +390,16 @@ char *tag_split_sql(const char *sql) {
             continue;
         }
         end = q + 1;
-        tags = split_tags(ls, (unsigned)(k - ls), name, artists);
+        term = split_term(ls, (unsigned)(k - ls), name, artists);
         free(name);
-        if (!tags) continue;
+        if (!term) continue;
         put(&b, from, (unsigned)(ls - from));
         put(&b, "(", 1);
         put(&b, ls, (unsigned)(end - ls));
         put(&b, " or ", 4);
-        put(&b, ls, (unsigned)(k - ls));
-        put(&b, " collate nocase in (", 20);
-        put(&b, tags, (unsigned)strlen(tags));
-        put(&b, "))", 2);
-        free(tags);
+        put(&b, term, (unsigned)strlen(term));
+        put(&b, ")", 1);
+        free(term);
         if (b.bad) break;
         from = end, p = end, changed = 1;
     }
