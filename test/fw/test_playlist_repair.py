@@ -19,7 +19,7 @@ class Repair(C.Structure):
     _fields_ = [('rows', C.c_void_p), ('slots', C.c_void_p), ('hits', C.c_void_p), ('mask', C.c_uint),
                 ('cap', C.c_int), ('n', C.c_int), ('missing', C.c_int), ('repaired', C.c_int), ('cd', C.c_int),
                 ('failed', C.c_int), ('nhits', C.c_int), ('caphits', C.c_int), ('page_rows', C.c_int),
-                ('page_last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('gen', C.c_uint),
+                ('page_last', C.c_int), ('last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('gen', C.c_uint),
                 ('running', C.c_int), ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p)]
 
 
@@ -193,6 +193,74 @@ def test_every_page_of_a_long_playlist_and_library_is_read(fw, tmp_path):
     assert run_worker(fw, cd=2).repaired == n
     assert sum(s.startswith(b'select id,fileurl') for s in sqls) == 6
     assert all(got[0] == f'/mnt/mmc/New/{(i - 101) // 3}.mp3' for i, got in rows_of(path).items())
+
+
+def test_a_page_of_songs_of_one_name_is_queued_once_a_row(fw, tmp_path):
+    """Not once a missing row: 999 of them and a page of 512 would be half a million paths held."""
+    path = tmp_path / 'database.db'
+    songs = [(i + 1, f'/mnt/mmc/New{i}/01.flac', '', '', '', 0, 0) for i in range(600)]
+    build(path, songs, [(101 + i, 2, f'/mnt/mmc/Old{i}/01.flac', '', '', '', 0, 0) for i in range(999)])
+    looks, card = [], {s[1] for s in songs}
+
+    def look(p, *_):
+        p = C.string_at(p).decode()
+        looks.append(p)
+        return 0 if p in card else -1
+    fw.mock('fw_access', look)
+    real_sqlite(fw, path)
+    r = run_worker(fw, cd=2)
+    assert (r.missing, r.repaired) == (999, 0)  # two songs or more could be each row's
+    assert len(looks) == 999 + 600
+
+
+def test_a_song_added_to_the_playlist_meanwhile_gets_no_second_copy(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build(path)
+    Card(fw, files={p: b'' for p in CARD})
+
+    def add(sql):
+        if sql != b'begin immediate':
+            return
+        db = sqlite3.connect(path)
+        db.executemany('insert into playlist(id,fileurl,name,cd_num,time,time_end) values(?,?,?,?,?,?)', [
+            (301, '/mnt/mmc/NEW/a.flac', 'Alpha', 2, 0, 0),        # row 101's song, by a card's other case
+            (302, '/mnt/mmc/Y/b.flac', 'Beta', 3, 0, 0),           # row 102's, but another playlist's
+            (303, '/mnt/mmc/Z/album.flac', 'Track 1', 2, 0, 180),   # row 106's file, other tracks of it
+            (304, '/mnt/mmc/Z/album.flac', 'Track 3', 2, 120, 190)])
+        db.commit()
+        db.close()
+    real_sqlite(fw, path, add)
+    assert run_worker(fw, cd=2).repaired == 3
+    got = rows_of(path)
+    assert got[101][0] == '/mnt/mmc/Old/a.flac' and got[102][0] == '/mnt/mmc/Y/b.flac'
+    assert got[106][0] == '/mnt/mmc/Z/album.flac'
+
+
+def test_an_error_at_a_row_saves_none_and_says_so(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build(path)
+    db = sqlite3.connect(path)
+    db.execute("create trigger t before update on playlist when old.id=102 begin select raise(abort, 'no'); end")
+    db.commit()
+    db.close()
+    before = rows_of(path)
+    Card(fw, files={p: b'' for p in CARD})
+    real_sqlite(fw, path)
+    r = run_worker(fw, cd=2)
+    assert (r.failed, r.repaired) == (1, 0) and rows_of(path) == before  # 101's, done before it, too
+
+
+@pytest.mark.parametrize('cancel, written, repaired, said', [
+    (0, 0, 1, 1), (0, 1, 1, 1),  # what was saved is counted, though the library was written since
+    (0, 0, 0, 1), (0, 1, 0, 0),  # nothing saved, and the library's write stopped it
+    (1, 0, 1, 0)])               # the page closed
+def test_what_was_saved_is_said_while_the_page_is_open(fw, cancel, written, repaired, said):
+    r, toasts = fw.var('playlist_repair__rp', Repair), []
+    fw.mock('navigator_to_with_context', lambda page, info, *_: toasts.append(C.string_at(info + 8)))
+    r.done, r.running, r.cancel, r.missing, r.repaired = 1, 1, cancel, 2, repaired
+    r.gen = fw.var('library_gen', C.c_uint).value + written
+    assert fw.fn('playlist_repair__rp_poll', C.c_int, C.c_void_p)(None) == 0
+    assert len(toasts) == said and r.running == 0
 
 
 def test_a_song_off_the_card_is_not_missing(fw, tmp_path):

@@ -53,8 +53,8 @@ typedef struct {
 } rp_slot_t;
 
 typedef struct {
-    int row, id, same;
-    unsigned long long path;
+    unsigned long long key, name, dir, path;
+    int id, start, end, track, tagged, by_name; /* by_name: key is the file name's, not the tags' */
     char *text; /* the library row's path, checked with access() once its page is read */
 } rp_hit_t;
 
@@ -64,7 +64,7 @@ static struct {
     rp_hit_t *hits;
     unsigned mask;
     int cap, n, missing, repaired, cd, failed;
-    int nhits, caphits, page_rows, page_last, same;
+    int nhits, caphits, page_rows, page_last, last, same; /* last: the playlist's last id read */
     int cancel, done; /* atomic: the UI sets cancel, the worker sets done */
     /* the UI's */
     unsigned gen; /* library_gen as the repair starts */
@@ -202,6 +202,7 @@ static int rp_read(void *db) {
     rp.rows = calloc(n ? (unsigned)n : 1, sizeof *rp.rows);
     if (!rp.rows) return 0;
     if (!rp_pages(db, rp.cd, rp_play_row) || rp_cancelled()) return 0;
+    rp.last = rp.page_last;
     for (int i = 0; i < rp.n; ++i) {
         if (rp_cancelled()) return 0;
         rp_row_t *r = rp.rows + i;
@@ -212,8 +213,9 @@ static int rp_read(void *db) {
     return rp_index();
 }
 
-/* A library row that matches a missing row: queued for its file's check. */
-static int rp_hit(int row, int id, int same, const char *text, unsigned long long path) {
+/* A library row whose key some missing row has: queued for its file's check, once a key, so a page
+ * queues twice its rows at most however many missing rows share a file name. */
+static int rp_queue(const rp_hit_t *hit, const char *text) {
     if (rp.nhits == rp.caphits) {
         int cap = rp.caphits ? rp.caphits * 2 : 64;
         rp_hit_t *h = realloc(rp.hits, (unsigned)cap * sizeof *h);
@@ -221,22 +223,31 @@ static int rp_hit(int row, int id, int same, const char *text, unsigned long lon
         rp.hits = h, rp.caphits = cap;
     }
     rp_hit_t *h = rp.hits + rp.nhits;
+    *h = *hit;
     h->text = strdup(text);
     if (!h->text) return 0;
-    h->row = row, h->id = id, h->same = same, h->path = path;
     ++rp.nhits;
     return 1;
 }
-/* The queued library rows whose file is on the card now: each counts for its missing row, the first
- * as the match, the first with its file name as the one that name picks. */
+/* A library row on the card counts for each missing row it matches: the first as the match, the
+ * first with its file name as the one that name picks. */
+static void rp_match(const rp_hit_t *h) {
+    for (int i = rp_find(h->key); i >= 0; i = rp.rows[i].next) {
+        rp_row_t *m = rp.rows + i;
+        int same = m->name == h->name;
+        if (m->start != h->start || m->end != h->end) continue;
+        if (m->track > 0 && h->track > 0 && m->track != h->track) continue;
+        /* by its tags an untagged song needs the file name too; by that, a tagged one the folder's
+         */
+        if (h->by_name ? h->tagged && m->dir != h->dir : !h->tagged && !same) continue;
+        if (m->total++ == 0) m->first = h->id, m->first_path = h->path;
+        if (same && m->same++ == 0) m->same_id = h->id, m->same_path = h->path;
+    }
+}
 static void rp_flush(void) {
     for (int k = 0; k < rp.nhits; ++k) {
         rp_hit_t *h = rp.hits + k;
-        rp_row_t *m = rp.rows + h->row;
-        if (!access(h->text, 0)) {
-            if (m->total++ == 0) m->first = h->id, m->first_path = h->path;
-            if (h->same && m->same++ == 0) m->same_id = h->id, m->same_path = h->path;
-        }
+        if (!access(h->text, 0)) rp_match(h);
         free(h->text), h->text = 0;
     }
     rp.nhits = 0;
@@ -247,25 +258,18 @@ static int rp_library_row(void *ctx, int n, char **v, char **c) {
     ++rp.page_rows;
     rp.page_last = v[0] ? atoi(v[0]) : rp.page_last;
     if (n < 8 || !v[1] || strncmp(v[1], RP_CARD, sizeof RP_CARD - 1)) return 0;
-    int start = v[5] ? atoi(v[5]) : 0, end = v[6] ? atoi(v[6]) : 0, track = v[7] ? atoi(v[7]) : 0;
-    int tagged = rp_tagged(v[1], v[2], v[4], v[3]);
-    unsigned long long name = rp_name_key(v[1]), dir = rp_dir(v[1]);
-    /* by its tags for the tagged missing rows, and by its file name for the untagged ones */
-    unsigned long long keys[2] = { rp_tag_key(v[1], v[2], v[4], v[3]), name };
-    for (int k = 0; k < 2; ++k) {
-        if (k == 1 && !*rp_leaf(v[1])) continue; /* an empty name matches no row */
-        for (int i = rp_find(keys[k]); i >= 0; i = rp.rows[i].next) {
-            rp_row_t *m = rp.rows + i;
-            int same = m->name == name;
-            if (m->start != start || m->end != end) continue;
-            if (m->track > 0 && track > 0 && m->track != track) continue;
-            /* by its tags an untagged song needs the file name too; by that, a tagged one the
-             * folder's */
-            if (k ? tagged && m->dir != dir : !tagged && !same) continue;
-            if (!rp_hit(i, atoi(v[0]), same, v[1], rp_text(RP_FNV, v[1]))) return 1;
-        }
-    }
-    return 0;
+    rp_hit_t h = { 0 };
+    h.id = atoi(v[0]);
+    h.start = v[5] ? atoi(v[5]) : 0, h.end = v[6] ? atoi(v[6]) : 0;
+    h.track = v[7] ? atoi(v[7]) : 0;
+    h.tagged = rp_tagged(v[1], v[2], v[4], v[3]);
+    h.name = rp_name_key(v[1]), h.dir = rp_dir(v[1]), h.path = rp_text(RP_FNV, v[1]);
+    /* by its tags for the tagged missing rows, and by its file name for the untagged ones; an empty
+     * name matches no row */
+    h.key = rp_tag_key(v[1], v[2], v[4], v[3]);
+    if (rp_find(h.key) >= 0 && !rp_queue(&h, v[1])) return 1;
+    h.key = h.name, h.by_name = 1;
+    return *rp_leaf(v[1]) && rp_find(h.key) >= 0 && !rp_queue(&h, v[1]);
 }
 
 /* sql's rows through row, a page of RP_PAGE rows a statement from the last id read on: the
@@ -296,9 +300,10 @@ static int rp_is(void *ctx, int n, char **v, char **c) {
     return 0;
 }
 /* m's playlist row (of cd) takes song's columns, as stock's Add to Playlist writes them. 1 when
- * one row changed: a row or a song gone, or moved, since the read changes none. -1 on an error. */
+ * one row changed: a row or a song gone, or moved, since the read changes none, nor does one whose
+ * song was added to the playlist since (a row past the last id read). -1 on an error. */
 static int rp_update(void *db, int cd, rp_row_t *m, int song) {
-    char sql[640];
+    char sql[800];
     int changed = 0;
     tk_snprintf(sql, sizeof sql,
                 "select fileurl,time,time_end from playlist where id=%d and cd_num=%d", m->id, cd);
@@ -307,8 +312,11 @@ static int rp_update(void *db, int cd, rp_row_t *m, int song) {
     if (!rp.same) return 0;
     tk_snprintf(sql, sizeof sql,
                 "update playlist set (%s)=(select %s from songtable where id=%d) "
-                "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d)",
-                RP_COLS, RP_COLS, song, m->id, cd, song);
+                "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d) and not "
+                "exists(select 1 from playlist n join songtable s on s.id=%d where n.id>%d and "
+                "n.cd_num=%d and n.fileurl=s.fileurl collate nocase and ifnull(n.time,0)=%d and "
+                "ifnull(n.time_end,0)=%d)",
+                RP_COLS, RP_COLS, song, m->id, cd, song, song, rp.last, cd, m->start, m->end);
     if (sqlite3_exec(db, sql, 0, 0, 0)) return -1;
     sqlite3_exec(db, "select changes()", rp_changes, &changed, 0);
     return changed == 1;
@@ -328,10 +336,12 @@ static int rp_held(int self, unsigned long long path, const rp_row_t *m) {
  * pointed at it; several with the same name are left, and so is a title alone (bare) unless its one
  * match has the file name. One transaction, so no reorder comes between
  * a row's look and its write, and one that waits (500 ms) waits for one commit: one a row took the
- * lock back at once and left it no moment. A stop keeps what was done. 0 when nothing was saved. */
+ * lock back at once and left it no moment. A stop keeps what was done; an error keeps nothing. 0
+ * when nothing was saved. */
 static int rp_fix(void *db) {
+    int bad = 0;
     if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) return 0;
-    for (int i = 0; i < rp.n && !rp_cancelled(); ++i) {
+    for (int i = 0; i < rp.n && !bad && !rp_cancelled(); ++i) {
         rp_row_t *m = rp.rows + i;
         if (!m->missing) continue;
         int one = m->total == 1 && (m->same || !m->bare);
@@ -339,12 +349,12 @@ static int rp_fix(void *db) {
         unsigned long long path = one ? m->first_path : m->same_path;
         if (!song || rp_held(i, path, m)) continue;
         int got = rp_update(db, rp.cd, m, song);
-        if (got < 0) break;
-        if (!got) continue;
+        bad = got < 0;
+        if (got <= 0) continue;
         m->missing = 0, m->path = path;
         ++rp.repaired;
     }
-    if (!sqlite3_exec(db, "commit", 0, 0, 0)) return 1;
+    if (!bad && !sqlite3_exec(db, "commit", 0, 0, 0)) return 1;
     sqlite3_exec(db, "rollback", 0, 0, 0);
     return rp.repaired = 0;
 }
@@ -402,7 +412,9 @@ static int rp_poll(const void *unused) {
     if (rp.page) pl_title(rp.page, 0);
     rp.page = 0;
     if (rp.repaired) playlist_art_refresh(); /* the 2x2s and the covers name their files again */
-    if (!rp_cancelled()) rp_say();
+    /* not once the page closed, nor when the library's write stopped it before it saved any */
+    if (!__atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) && (rp.repaired || !rp_cancelled()))
+        rp_say();
     return 0; /* RET_REMOVE */
 }
 

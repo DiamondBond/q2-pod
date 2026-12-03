@@ -2487,7 +2487,8 @@ def crossfeed_check(tmp):
     # every rate 8-384 kHz: finite, bounded; then a NaN and inf burst is gone after a second of silence
     for rate in (8000, 11025, 22050, 32000, 44100, 88200, 96000, 192000, 384000):
         d = reset(rate)
-        body = [random.Random(rate).uniform(-0.9, 0.9) for _ in range(2 * 1000)]
+        rng = random.Random(rate)
+        body = [rng.uniform(-0.9, 0.9) for _ in range(2 * 1000)]
         out = run(d, body, 3)
         assert all(math.isfinite(v) for v in out) and max(abs(v) for v in out) < 4, rate
         poison = [math.nan, math.inf, -math.inf, math.nan] * 8

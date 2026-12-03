@@ -128,6 +128,15 @@ def test_instrumental_and_empty_results_find_nothing(fw):
     assert search(fw) == LRC_NONE and file.paths == []
 
 
+@pytest.mark.parametrize('blank', ['\u00a0\n', '\ufeff\u3000\r\n\u200b', '\v\f'])
+def test_plain_lyrics_the_loader_would_trim_to_nothing_are_passed_over(fw, blank):
+    Net(fw, {LRCLIB: plain_reply({'plainLyrics': blank}, {'plainLyrics': '\u00a0Words\n'})})
+    file = Written(fw)
+    assert search(fw) == LRC_PLAIN and file.text == BOM + '\u00a0Words\n'.encode()
+    Net(fw, {LRCLIB: plain_reply({'plainLyrics': blank})})
+    assert search(fw) == LRC_NONE
+
+
 def test_plain_is_not_taken_when_it_is_not_allowed(fw):
     Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'Plain'})})
     file = Written(fw)

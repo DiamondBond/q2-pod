@@ -347,10 +347,11 @@ static const char *str(void *json, const char *name) {
     return v ? *(const char **)((char *)v + 16) : 0; /* cJSON valuestring, 0 unless a string */
 }
 
-/* 1 when t has a character past its blank lines and spaces. */
+/* 1 when t has a character past its blank lines and the spaces the loader trims (lrc_trim). */
 static int has_words(const char *t) {
-    while (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n') ++t;
-    return *t != 0;
+    for (int k; *t; t += k)
+        if (!(k = *t == '\r' || *t == '\n' ? 1 : lrc_space(t))) return 1;
+    return 0;
 }
 
 /* Plain lyrics as they are saved: a '[' before a digit, and its ']', as '(' and ')'. Stock's .lrc

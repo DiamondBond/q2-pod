@@ -32,7 +32,12 @@ def library(library, tmp_path_factory):
     ('Queen', 'queen', 1, True), ('', 'x', 1, False), ('Rock; Pop', 'Rock; Pop', 1, False),
     ('Rock; Pop', 'Pop', 0, True), ('Rock / Pop', 'Pop', 0, True), ('Rock/Pop', 'Pop', 0, False),
     ('R&B; Soul', 'R&B', 0, True), ('R&B', 'R', 0, False), ('Drum and Bass', 'Bass', 0, False),
-    ('Folk, World, & Country', 'World', 0, False), ('Rock; feat. Pop', 'Pop', 0, False),
+    ('BéFeaturing B', 'B', 1, False), ('Béfeat. B', 'B', 1, False), ('A featuringé B', 'é B', 1, False),
+    ('Bé Featuring B', 'B', 1, True), ('初音ミクfeat.B', 'B', 1, True), ('A featuring 初音', '初音', 1, True),
+    ('A (feat. B [Live])', 'B [Live]', 1, True), ('A (feat. B (Live))', 'B (Live)', 1, True),
+    ('A [feat. B (Live)] C', 'B (Live)', 1, True), ('A (feat. B [Live]) C', 'C', 1, False),
+    ('A (feat. B (ft. C)); D', 'C', 1, True), ('A (feat. B (ft. C)); D', 'D', 1, True),
+    ('A [Live] (feat. B)', 'B', 1, True), ('Folk, World, & Country', 'World', 0, False), ('Rock; feat. Pop', 'Pop', 0, False),
 ])
 def test_a_tag_names_the_names_its_rule_splits_it_into(fw, tag, name, artists, want):
     has = fw.fn('tag_split_has', C.c_int, C.c_char_p, C.c_char_p, C.c_int)
@@ -331,6 +336,15 @@ def test_case_aside_a_listed_name_wins_and_a_repeat_is_listed_once(fw, deques):
     Config(fw, SPLITARTISTS=1)
     assert run(fw, deques, 0xf004, [('Beta', 1), ('beta; BETA; Gamma', 2), ('Rho; rho', 4)])[1] == [
         ('Beta', 1), ('Gamma', 2), ('Rho', 4)]
+
+
+def test_a_list_where_no_name_splits_is_left_as_it_is(fw, deques):
+    """With a tag of no name at all in it: its row stays, as its songs are in no other."""
+    Config(fw, SPLITARTISTS=1)
+    spec = [('; ;', 1), ('Beta', 2), ('beta', 3), (None, -1)]
+    assert run(fw, deques, 0xf004, spec) == (4, spec)
+    assert not fw.calls('fw__create_deque')
+    assert run(fw, deques, 0xf004, [('; ;', 1), ('Beta; Gamma', 2)])[1] == [('; ;', 1), ('Beta', 2), ('Gamma', 2)]
 
 
 def test_the_switch_off_leaves_the_list_as_stock_has_it(fw, deques):

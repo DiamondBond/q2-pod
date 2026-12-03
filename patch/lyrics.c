@@ -101,7 +101,7 @@ static void lrc_words(char *s, lrc_mark *m, unsigned cap, unsigned *n, int keep)
 
 /* The bytes of the space at p: ASCII's space, tab, vertical tab or form feed, a no-break,
  * ideographic or zero-width space, or a byte-order mark; else 0. */
-static int lrc_space(const char *p) {
+int lrc_space(const char *p) {
     const unsigned char *u = (const unsigned char *)p;
     if (*u == ' ' || *u == '\t' || *u == '\v' || *u == '\f') return 1;
     if (u[0] == 0xc2 && u[1] == 0xa0) return 2;

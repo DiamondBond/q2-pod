@@ -45,31 +45,37 @@ static unsigned add_span(struct span *s, unsigned n, const char *tag, unsigned f
     return n;
 }
 
+/* s starts a two-byte letter (U+00C0 to U+07FF: é, я). ponytail: a longer one counts as no letter,
+ * as a CJK name may have the word right after it. */
+static int letter2(const char *s) { return (unsigned)((unsigned char)*s - 0xc3) < 0x1du; }
 /* The length of the whole word feat., ft. or featuring at tag[i], case aside; 0 when none. */
 static unsigned feat_word(const char *tag, unsigned i) {
     static const char *const words[] = { "feat.", "ft.", "featuring" };
-    if (i && alnum((unsigned char)tag[i - 1])) return 0;
+    if (i && (alnum((unsigned char)tag[i - 1]) || (i > 1 && letter2(tag + i - 2)))) return 0;
     for (unsigned k = 0; k < sizeof words / sizeof *words; ++k) {
         unsigned n = (unsigned)strlen(words[k]);
         if (!strncasecmp(tag + i, words[k], n) &&
-            (words[k][n - 1] == '.' || !alnum((unsigned char)tag[i + n])))
+            (words[k][n - 1] == '.' ||
+             (!alnum((unsigned char)tag[i + n]) && !letter2(tag + i + n))))
             return n;
     }
     return 0;
 }
 
 /* The names in a tag, each trimmed and none empty, in spans; the count. A bracketed feat. word
- * ("A (feat. B)") ends its name at the bracket's close, and what follows that up to the next
- * separator is dropped; "A (feat. B; C)" gives B and C. */
+ * ("A (feat. B)") ends its name at the bracket's own close ("A (feat. B [Live])" gives "B [Live]"),
+ * and what follows that up to the next separator is dropped; "A (feat. B; C)" gives B and C. */
 static unsigned split_tag(const char *tag, int artists, struct span *spans) {
     unsigned len = (unsigned)strlen(tag), n = 0, start = 0;
-    int dropped = 0, brackets = 0;
+    int dropped = 0, depth = 0; /* depth: brackets like it opened within the feat. word's own */
+    char open = 0, close = 0;   /* that bracket, and its close; 0 outside one */
     for (unsigned i = 0; i < len; ++i) {
         unsigned sep = 0, end = i;
         int opens = 0;
-        if (brackets && (tag[i] == ')' || tag[i] == ']')) {
+        if (close && tag[i] == open) ++depth;
+        if (close && tag[i] == close && !depth--) {
             if (!dropped) n = add_span(spans, n, tag, start, i);
-            brackets = 0, dropped = 1, start = i + 1;
+            close = 0, dropped = 1, start = i + 1;
             continue;
         }
         if (tag[i] == ';') {
@@ -84,7 +90,7 @@ static unsigned split_tag(const char *tag, int artists, struct span *spans) {
         if (!sep) continue;
         if (!dropped) n = add_span(spans, n, tag, start, end);
         dropped = 0;
-        brackets = opens || brackets;
+        if (opens) open = tag[end], close = open == '(' ? ')' : ']', depth = 0;
         start = i + sep;
         i += sep - 1;
     }
@@ -161,7 +167,7 @@ static void push_part(void *out, void *row, const char *tag, const char *part) {
  * makes them. */
 int tag_split_list(int cls, void *list) {
     int genre = cls == 0xf006, artists = !genre;
-    unsigned n = deque_size(list), rows = n, parts = 0, nn = 0, i, j;
+    unsigned n = deque_size(list), rows = n, parts = 0, nn = 0, some = 0, i, j;
     if (!n || !(genre ? tag_split_genres() : tag_split_artists())) return (int)n;
     if (I(deque_at(list, n - 1), REC_ID) == -1) --rows;
     unsigned field = genre ? REC_GENRE : REC_ARTIST;
@@ -174,7 +180,11 @@ int tag_split_list(int cls, void *list) {
         const char *name = P(deque_at(list, i), field);
         unsigned m = name && *name ? split_tag(name, artists, spans) : 0;
         if (m == 1 && spans[0].at == 0 && spans[0].len == strlen(name)) m = 0;
-        split[i] = m != 0, parts += m ? m : 1;
+        split[i] = m != 0, some |= m, parts += m ? m : 1;
+    }
+    if (!some) { /* a tag with no name in it (";") keeps its row too: its songs are in no other */
+        free(split);
+        return (int)n;
     }
     t.mask = 1;
     while (t.mask < 2 * parts) t.mask = t.mask * 2 + 1;
