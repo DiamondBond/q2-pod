@@ -3239,12 +3239,13 @@ static const struct {
              { &lock_rows[2], "LOCKSLIDER" },
              { &lock_rows[3], "LOCKRETURN" },
              { &lock_rows[4], "LOCKWHEEL" },
-             { &sr_setting, "SAMPLERATE" } };
+             { &sr_setting, "SAMPLERATE" },
+             { &st.crossfeed, "CROSSFEED" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* a row's choices: Artist albums and the lock screen's Background and Slider three, Standby limit
- * four, every other row two */
+ * and Crossfeed four, every other row two */
 static int pod_choices(unsigned i) {
-    if (i == POD_STANDBY) return 4;
+    if (i == POD_STANDBY || i == POD_CROSSFEED) return 4;
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
 }
 void pod_settings(void) {
@@ -3335,6 +3336,8 @@ static void pod_text(int i) {
         { N_("Return Unlocks") },
         { N_("Wheel Unlocks") },
         { N_("Show Sample Rate") },
+        { N_("Crossfeed: Off"), N_("Crossfeed: Low"), N_("Crossfeed: Medium"),
+          N_("Crossfeed: High") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
@@ -3489,25 +3492,16 @@ static void reorder(widget_t *view, const unsigned char *order, unsigned n) {
  * puts Library & Folders one detent from the top. Stock's rows 0-10 (ringnav_audioset drops its
  * Volume and Album Display and Folder skip), then ours as built. */
 static const unsigned char playset_order[] = {
-    3 /* Play Mode */,
-    2 /* EQ */,
-    7 /* Gapless */,
-    11 /* Crossfade */,
-    6 /* Memory play */,
-    12 /* Resume Songs */,
-    8 /* Require Output */,
-    0 /* Gain */,
-    9 /* ReplayGain */,
-    16 /* Max Volume */,
-    17 /* Default Vol */,
-    10 /* Balance */,
-    13 /* Mono Audio */,
-    14 /* Swap L/R */,
-    18 /* Enlarged art */,
-    1 /* Filters */,
-    4 /* DSD Output */,
-    5 /* USB Audio */,
-    15 /* Library & Folders */,
+    3 /* Play Mode */,      2 /* EQ */,
+    7 /* Gapless */,        11 /* Crossfade */,
+    6 /* Memory play */,    12 /* Resume Songs */,
+    8 /* Require Output */, 0 /* Gain */,
+    9 /* ReplayGain */,     16 /* Max Volume */,
+    17 /* Default Vol */,   10 /* Balance */,
+    13 /* Mono Audio */,    19 /* Crossfeed */,
+    14 /* Swap L/R */,      18 /* Enlarged art */,
+    1 /* Filters */,        4 /* DSD Output */,
+    5 /* USB Audio */,      15 /* Library & Folders */,
 };
 /* Library & Folders: stock's Folder skip (0), then ours as built. */
 static const unsigned char library_order[] = {
@@ -3643,6 +3637,9 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         list_row_into(view, "playset_bootvol", to_page, (void *)"playset/bootvol_page"),
         "playset_bootvol");
     pod_rows(win, "scroll_view_playset", POD_COVERMODE, 1, cover_icons);
+    /* Crossfeed, last so the ids above stay; the balance icon as Mono Audio's and Swap L/R's */
+    static const char *const feed_icons[] = { "playset_balance" };
+    pod_rows(win, "scroll_view_playset", POD_CROSSFEED, 1, feed_icons);
     reorder(view, playset_order, sizeof playset_order);
     return result;
 }

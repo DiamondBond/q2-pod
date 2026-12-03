@@ -212,6 +212,9 @@ unsigned long long now_ms(void); /* CLOCK_MONOTONIC */
  * map it read-only (video.c keeps its own copy of the path). */
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
+/* Crossfeed (crossfeed.c, docs/internals.md#crossfeed): demo writes an int, the level for the
+ * output playing (0 Off, 1 Low, 2 Medium, 3 High); hciplayer's filter maps it read-only. */
+#define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* AirPlay (docs/internals.md#airplay-sender): the q2-airplay card app makes CAST_FILE, a cast_tap,
  * whole under another name and renames it, and keeps it. While the app reads (want, its CAST_CLOCK,
  * less than CAST_STALE old) hciplayer's filter puts what plays into ring[seq % CAST_RING] at
@@ -302,11 +305,23 @@ typedef struct af_instance {
     struct af_instance *next, *prev;
     double delay, mul;
 } af_instance;
+/* Crossfeed's filter (crossfeed.c): bs2b's two one-poles a channel, the coefficients sliding to the
+ * level asked. */
+typedef struct {
+    int rate, to, ramp, on; /* the rate (0: never run); the level asked; frames left in a slide;
+                               running */
+    double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
+                                     now, the level's, and a step a frame */
+    double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
+} xfeed_dsp;
+void xfeed_reset(xfeed_dsp *d, int rate);
+void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
 typedef struct {
     peq_dsp dsp;
     peq_preset preset;
+    xfeed_dsp feed; /* Crossfeed */
     int id, fresh, ending;
 } player_state;
 
@@ -445,6 +460,7 @@ enum {
     POD_LOCKRETURN, /* the Lock Screen's Return Unlocks: 1 (default) Return unlocks, 0 nothing */
     POD_LOCKWHEEL, /* At a Glance's Wheel Unlocks: 1 the wheel moves the knob, 0 (default) volume */
     POD_SAMPLERATE, /* Appearance: show the audio output rate when it fits */
+    POD_CROSSFEED,  /* Playback: 0 Off, 1 Low, 2 Medium, 3 High; headphones and Bluetooth only */
     POD_COUNT
 };
 int pod_value(int i);
@@ -720,6 +736,8 @@ void volume_save_flush(void); /* navigation.c: a held volume save, written now *
 int output_volume(int way, int def);
 void headset_volume_key(char *key);
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
+int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
+void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
 int media_owner(void), media_playing(void), media_focused(void);
 void media_set_playing(int playing), media_key(unsigned key);
 int radio_media(unsigned key), spot_media(unsigned key);

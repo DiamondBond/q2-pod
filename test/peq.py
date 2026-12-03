@@ -4,6 +4,7 @@ import cmath
 import ctypes as C
 import math
 import pathlib
+import random
 import re
 import subprocess
 import tempfile
@@ -1583,6 +1584,90 @@ static unsigned block(af_instance *af, float *out, unsigned frames, unsigned *n,
     return (unsigned)d.len / 8;
 }
 
+/* Crossfeed in hciplayer's chain with the EQ bypassed (peq_player.c play, feed_leave and feed_adopt): a
+ * gapless join carries the filter, so two instances give one run's samples, and Mono Audio slides it out,
+ * leaving the mono mean exactly. */
+static volatile int *feed_file, *mono_file;
+static volatile int *int_file(const char *path, volatile int **slot, int v) {
+    if (!*slot) {
+        int fd = open(path, O_RDWR | O_CREAT, 0644);
+        assert(fd >= 0 && !ftruncate(fd, sizeof(int)));
+        void *p = mmap(0, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        assert(p != MAP_FAILED && !close(fd));
+        *slot = p;
+    }
+    **slot = v;
+    return *slot;
+}
+/* One stereo block of a fixed signal from frame *n; in keeps the input, out gets what plays. */
+static void feed_block(af_instance *af, float *in, float *out, unsigned frames, unsigned *n) {
+    for (unsigned i = 0; i < frames; ++i) {
+        in[2 * i] = 0.5f * sinf(0.01f * (float)(*n + i));
+        in[2 * i + 1] = 0.25f * cosf(0.0137f * (float)(*n + i));
+    }
+    memcpy(out, in, frames * 8);
+    *n += frames;
+    peq_pts = (double)*n / 48000;
+    af_data d = {out, (int)(frames * 8), 48000, 2, 0x1d, 4};
+    assert(af->play(af, &d) == &d && d.len == (int)(frames * 8));
+}
+#define FEED_A 423 /* blocks of 1024 frames on the outgoing track: past 8 s of a 10 s track, its ending */
+#define FEED_B 141 /* the next track: 3 s */
+#define FEED_M 4   /* Mono Audio's blocks after the carry, each with a 20 ms slide first */
+static float feed_ref[(FEED_A + FEED_B) * 2048]; /* one instance's output for the same signal, in one pass */
+static void feed_check(void) {
+    static float in[2 * 1024], out[2 * 1024];
+    af_instance a, b, r;
+    unlink(PEQ_ACTIVE); /* the EQ bypassed: the filter runs for Crossfeed alone */
+    xfade_view(0);
+    int_file(MONO_FILE, &mono_file, 0);
+    int_file(CROSSFEED_FILE, &feed_file, 2); /* Low, Medium or High; the level is read once a second in */
+    peq_length = 10;
+    /* the watch is shared by every instance: a second's audio maps the file, then all read it alike */
+    track(&b, 48000);
+    unsigned pos = 0;
+    for (int i = 0; i < 60; ++i, pos += 1024) feed_block(&b, in, out, 1024, &(unsigned){pos}); /* maps it on the 48th block */
+    b.uninit(&b);
+    /* one instance over the whole signal: the reference, a track that does not end (so it leaves no carry) */
+    peq_length = 1000;
+    track(&r, 48000);
+    for (int i = 0; i < FEED_A + FEED_B; ++i) {
+        unsigned p = i * 1024;
+        feed_block(&r, in, out, 1024, &p);
+        memcpy(feed_ref + i * 2048, out, sizeof out);
+    }
+    r.uninit(&r);
+    peq_length = 10;
+    /* the same signal from two instances, the outgoing one leaving its memory for the next */
+    track(&a, 48000);
+    for (int i = 0; i < FEED_A; ++i) {
+        unsigned p = i * 1024;
+        feed_block(&a, in, out, 1024, &p);
+        assert(!memcmp(out, feed_ref + i * 2048, sizeof out));
+    }
+    a.uninit(&a); /* the gapless join */
+    track(&b, 48000);
+    for (int i = FEED_A; i < FEED_A + FEED_B; ++i) {
+        unsigned p = i * 1024;
+        feed_block(&b, in, out, 1024, &p);
+        assert(!memcmp(out, feed_ref + i * 2048, sizeof out));
+    }
+    /* Mono Audio: the filter slides out in 20 ms; then the mono mean, bit for bit */
+    int_file(MONO_FILE, &mono_file, 1);
+    for (int i = 0; i < FEED_M; ++i) {
+        unsigned p = (FEED_A + FEED_B + i) * 1024;
+        feed_block(&b, in, out, 1024, &p);
+    }
+    for (unsigned i = 0; i < 1024; ++i) {
+        volatile float mean = (in[2 * i] + in[2 * i + 1]) * 0.5f; /* stored, as the player stores it (-m32's x87 would keep more) */
+        assert(out[2 * i] == mean && out[2 * i + 1] == mean);
+    }
+    b.uninit(&b);
+    *mono_file = 0;
+    *feed_file = 0;
+    puts("PEQ crossfeed: a gapless join carries the filter with the EQ bypassed; Mono Audio slides it out");
+}
+
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -2221,6 +2306,7 @@ int main(void) {
 
     af.uninit(&af);
     assert(!af.data && !af.setup);
+    feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     crossfade_check();
     midmix_check();
     mono_check();
@@ -2261,6 +2347,80 @@ int main(void) {
 }
 """
 
+class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
+    _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
+                ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
+                ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2)]
+
+def crossfeed_check(tmp):
+    """crossfeed.c (bs2b): Off is bit-exact, a settled level is bs2b's impulse response, a level change or Mono Audio's
+    switch is a slide with no jump, carry holds the whole filter, every rate 8-384 kHz is stable, and a NaN burst does not
+    poison the state."""
+    so = compile_host(tmp, 'crossfeed.so', ROOT/'patch/crossfeed.c')
+    so.xfeed_reset.argtypes = [C.POINTER(Xfeed), C.c_int]
+    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int]
+    def reset(rate):
+        d = Xfeed(); so.xfeed_reset(C.byref(d), rate); return d
+    def run(d, values, want):  # interleaved stereo in, out
+        buf = (C.c_float * len(values))(*values)
+        so.xfeed_run(C.byref(d), buf, len(values) // 2, want)
+        return list(buf)
+    def bs2b(level, rate, values):  # bs2b's own arithmetic (libbs2b 3.1.0, as M1+'s stereo.c), from zero memory
+        fc, feed = {1: (650, 9.5), 2: (700, 6.0), 3: (700, 4.5)}[level]
+        gb_lo, gb_hi = feed * -5 / 6 - 3, feed / 6 - 3
+        g_lo, g_hi = 10 ** (gb_lo / 20), 1 - 10 ** (gb_hi / 20)
+        fc_hi = fc * 2 ** (gb_lo / 12) * g_hi ** -0.50171665943996
+        x_lo, x_hi = math.exp(-2 * math.pi * fc / rate), math.exp(-2 * math.pi * fc_hi / rate)
+        a0lo, a0hi, gain = g_lo * (1 - x_lo), 1 - g_hi * (1 - x_hi), 1 / (1 - g_hi + g_lo)
+        lo, hi, px, out = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], []
+        for n in range(0, len(values), 2):
+            l, r = values[n], values[n + 1]
+            lo = [a0lo * l + x_lo * lo[0], a0lo * r + x_lo * lo[1]]
+            hi = [a0hi * l - x_hi * px[0] + x_hi * hi[0], a0hi * r - x_hi * px[1] + x_hi * hi[1]]
+            px = [l, r]
+            out += [(hi[0] + lo[1]) * gain, (hi[1] + lo[0]) * gain]
+        return out
+    rng = random.Random(7)
+    noise = [rng.uniform(-0.9, 0.9) for _ in range(2 * 4800)]
+    f32 = lambda values: [C.c_float(v).value for v in values]
+    # Off, and a level's slide to Off, leave the block as it was: bit for bit once settled
+    d = reset(48000)
+    assert run(d, noise, 0) == f32(noise) and not d.on
+    run(d, noise, 2); assert run(d, noise, 0)[-2 * 100:] == f32(noise)[-2 * 100:] and not d.on
+    # a settled level is bs2b's impulse response from rest (the slide ends in 20 ms: silence first)
+    for level in (1, 2, 3):
+        d = reset(48000)
+        run(d, [0.0] * 2 * 4800, level)
+        impulse = [1.0, 0.0] + [0.0] * (2 * 1999)
+        got, want = run(d, impulse, level), bs2b(level, 48000, impulse)
+        assert max(abs(g - w) for g, w in zip(got, want)) < 1e-6, level
+    # a level change or Mono Audio's switch is a slide: no step beyond what bs2b's steady output steps by
+    sine = [0.5 * math.sin(2 * math.pi * 1000 * n / 48000) for n in range(4 * 9600)]
+    stereo = [v for v in sine for _ in (0, 1)]
+    steady = max(max(abs(b - a) for a, b in zip(ref, ref[1:])) for ref in (bs2b(lv, 48000, stereo)[0::2] for lv in (1, 2, 3)))
+    d, out, at = reset(48000), [], 0
+    for want, frames in ((0, 9600), (1, 9600), (3, 9600), (0, 9600)):
+        out += run(d, stereo[2 * at:2 * (at + frames)], want); at += frames
+    left = out[0::2]
+    assert max(abs(b - a) for a, b in zip(left, left[1:])) < 1.05 * max(steady, 0.0654), 'a jump'
+    # a carried filter, cut mid-slide, gives the same samples as one run
+    one = reset(48000); whole = run(one, noise, 1)
+    first = reset(48000); head = run(first, noise[:600], 1)
+    second = Xfeed(); C.memmove(C.byref(second), C.byref(first), C.sizeof(Xfeed))
+    assert head + run(second, noise[600:], 1) == whole
+    # every rate 8-384 kHz: finite, bounded; then a NaN and inf burst is gone after a second of silence
+    for rate in (8000, 11025, 22050, 32000, 44100, 88200, 96000, 192000, 384000):
+        d = reset(rate)
+        body = [random.Random(rate).uniform(-0.9, 0.9) for _ in range(2 * 1000)]
+        out = run(d, body, 3)
+        assert all(math.isfinite(v) for v in out) and max(abs(v) for v in out) < 4, rate
+        poison = [math.nan, math.inf, -math.inf, math.nan] * 8
+        run(d, poison, 3)
+        tail = run(d, [0.0] * (2 * rate), 3)
+        assert all(v == 0 for v in tail[-2 * 1000:]), rate
+    print('crossfeed: Off bit-exact, bs2b impulse response, slide with no jump, carry, 8-384 kHz and a NaN burst')
+
+
 def player_check(tmp):
     """hciplayer's filter: negotiation, track changes, live updates and cleanup."""
     root = tmp/'player'
@@ -2268,7 +2428,7 @@ def player_check(tmp):
     (root/'tmp').mkdir()
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', tmp/'player_test.c']
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
@@ -3326,6 +3486,7 @@ if __name__ == '__main__':
         tmp = pathlib.Path(directory); lib = library(tmp)
         parser_check(lib, tmp)
         dsp_check(lib)
+        crossfeed_check(tmp)
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
         output_check(tmp)
