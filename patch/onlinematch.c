@@ -418,9 +418,10 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
 }
 
 /* LRCLIB's lyrics for title and artist (lrclib_search; with plain, its plain ones when it has no
- * synced), else, when that finds none (or only plain ones) and taking their accents off changes them, for those (lrc_fold): LRCLIB has some songs only
- * under the plain names. Synced lyrics under the folded names beat plain ones under the others: a
- * folded search that finds none leaves the plain file as it is. */
+ * synced), else, when that finds none (or only plain ones) and taking their accents off changes
+ * them, for those (lrc_fold): LRCLIB has some songs only under the plain names. Synced lyrics under
+ * the folded names beat plain ones under the others: a folded search that finds none leaves the
+ * plain file as it is. */
 static int lrclib(const char *title, const char *artist, const char *out, volatile int *cancel,
                   void **keep, int plain) {
     char t[0x200], a[0x100]; /* keyinfo's sizes; folding never lengthens */

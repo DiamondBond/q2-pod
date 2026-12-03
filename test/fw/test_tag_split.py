@@ -142,16 +142,16 @@ def orchestra(db, n, tag='Conductor {}; London Symphony Orchestra', more=()):
                    [(f't{i}', tag.format(i), 'x', f'Alternative {i}; Indie; Rock') for i in range(n)] + list(more))
 
 
+OTHER = [('other', 'Not the London Symphony Orchestra', 'x', 'Not Rock')]
+
+
 def test_a_name_in_hundreds_of_tags_has_all_of_its_songs(fw, songs):
-    """The tags come to some 25 KB of SQL: a name that is listed is never an empty page."""
+    """The tags come to some 25 KB of SQL: a name that is listed is never an empty page, nor another name's songs."""
     Config(fw, SPLITARTISTS=1, SPLITGENRES=1)
-    orchestra(songs, 400)
+    orchestra(songs, 400, more=OTHER)
     assert len(titles(songs, widen(fw, "select * from songtable where songer like 'London Symphony Orchestra'"))) == 400
     assert len(titles(songs, widen(fw, "select * from songtable where style like 'Rock'"))) == 400
     assert titles(songs, widen(fw, "select * from songtable where songer like 'Conductor 7'")) == ['t7']
-
-
-OTHER = [('other', 'Not the London Symphony Orchestra', 'x', 'Pop')]
 
 
 def test_tags_past_the_limit_are_matched_by_the_name_within_them(fw, songs):

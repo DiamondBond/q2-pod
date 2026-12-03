@@ -267,7 +267,7 @@ int ringnav_lyric(void) {
         plain = n > 0 && !timed && !stock_has;
         if (timed && stock_has) {
             lrc_push(l, n, 1);
-        } else if (!plain) { /* nothing to show: the tags may still fill the list, and lrc_parse's arrays go */
+        } else if (!plain) { /* nothing to show: lrc_parse's arrays go */
             free(l), free(m), l = 0, m = 0, n = 0;
         }
     }
