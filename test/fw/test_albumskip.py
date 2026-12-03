@@ -325,6 +325,21 @@ def test_a_grids_album_with_no_album_artist_is_asked_by_the_pages_artist(q2):
     assert asked == [b'Beta']
 
 
+@pytest.mark.parametrize('split, want', [('1', b'Beta'), ('0', b'Beta; Guest')])
+def test_a_grids_album_tagged_with_several_artists_is_asked_by_the_pages_only_split(q2, split, want):
+    """Off, as when the switch was turned off since: the tag is one name, and the page's finds no song of it."""
+    q = q2(*music_card(), config={'ALBUMSKIP': '1', 'SPLITARTISTS': split})
+    q.update()
+    grid(q, 'Beta', 'First')
+    q.pick('Other', GRID_SONGS)
+    q.library.db.execute("update songtable set songer='Beta; Guest' where album='Second'")
+    asked = []
+    songs = lambda name, by, every, *_: asked.append(C.string_at(by)) or 0
+    q.fw.mock('getMusicByAlbumAndSonger', songs)
+    q.play_for(SONG)
+    assert asked == [want]
+
+
 def test_the_unknown_artists_grid_asks_for_no_artist(q2):
     q = start(q2)
     q.library.db.execute("update songtable set songer='' where songer='Beta'")

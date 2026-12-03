@@ -9,14 +9,14 @@
  * lock held between pages), each marked missing by access() as Cover Flow's Missing is, then
  * songtable is read once, a page at a time, and each of its rows is looked up by hash: no lookup
  * per song, and no index on the title. A matching library row is checked with access() after its
- * page is read, so no file is touched while a statement holds the database. Each row is one
- * statement on the worker's own connection, which waits out stock's writers (busy timeout), and it
- * counts what the database reports changed. ponytail: the keys are 64-bit hashes of the strings,
- * not the strings: a collision could pair two songs at about 2^-38 for a 47,000 song library and a
- * 999 song playlist. ponytail: the playlist's rows are held whole (about 90 bytes each, the paths
- * only until they are marked) for the duplicate check and the write. ponytail: no length is
- * compared: a playlist row has none (its time and time_end are a CUE track's start and end), and
- * the durations cache is by path. */
+ * page is read, so no file is touched while a statement holds the database. The rows are written in
+ * one transaction on the worker's own connection, which waits out stock's writers (busy timeout),
+ * each while it still holds its song, and it counts what the database reports changed.
+ * ponytail: the keys are 64-bit hashes of the strings, not the strings: a collision could pair two
+ * songs at about 2^-38 for a 47,000 song library and a 999 song playlist. ponytail: the rows of the
+ * playlist are held whole (about 90 bytes each, the paths only until they are marked) for the
+ * duplicate check and the write. ponytail: no length is compared: a playlist row has none (its time
+ * and time_end are a CUE track's start and end), and the durations cache is by path. */
 #include "navigation.h"
 #include "playlist_art.h"
 
@@ -254,31 +254,22 @@ static int rp_is(void *ctx, int n, char **v, char **c) {
     return 0;
 }
 /* m's playlist row (of cd) takes song's columns, as stock's Add to Playlist writes them. 1 when
- * one row changed: a row or a song gone, or moved, since the read changes none. */
+ * one row changed: a row or a song gone, or moved, since the read changes none. -1 on an error. */
 static int rp_update(void *db, int cd, rp_row_t *m, int song) {
     char sql[640];
     int changed = 0;
     tk_snprintf(sql, sizeof sql,
                 "select fileurl,time,time_end from playlist where id=%d and cd_num=%d", m->id, cd);
     rp.same = 0;
-    if (sqlite3_exec(db, sql, rp_is, m, 0) || !rp.same) return 0;
+    if (sqlite3_exec(db, sql, rp_is, m, 0)) return -1;
+    if (!rp.same) return 0;
     tk_snprintf(sql, sizeof sql,
                 "update playlist set (%s)=(select %s from songtable where id=%d) "
                 "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d)",
                 RP_COLS, RP_COLS, song, m->id, cd, song);
-    if (sqlite3_exec(db, sql, 0, 0, 0)) return 0;
+    if (sqlite3_exec(db, sql, 0, 0, 0)) return -1;
     sqlite3_exec(db, "select changes()", rp_changes, &changed, 0);
     return changed == 1;
-}
-/* The look and the write are one transaction, so no reorder comes between them. */
-static int rp_write(void *db, int cd, rp_row_t *m, int song) {
-    if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) return 0;
-    int ok = rp_update(db, cd, m, song);
-    if (sqlite3_exec(db, "commit", 0, 0, 0)) {
-        sqlite3_exec(db, "rollback", 0, 0, 0);
-        return 0;
-    }
-    return ok;
 }
 
 /* Another row already holds this path and CUE track: repointing this one would make a second copy.
@@ -292,18 +283,26 @@ static int rp_held(int self, unsigned long long path, const rp_row_t *m) {
 }
 
 /* Each missing row with one match, or with several of which exactly one has its file name, is
- * pointed at it; several with the same name are left. Rows are written one by one, so a stop or a
- * failed write keeps what was done. */
-static void rp_fix(void *db) {
+ * pointed at it; several with the same name are left. One transaction, so no reorder comes between
+ * a row's look and its write, and one that waits (500 ms) waits for one commit: one a row took the
+ * lock back at once and left it no moment. A stop keeps what was done. 0 when nothing was saved. */
+static int rp_fix(void *db) {
+    if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) return 0;
     for (int i = 0; i < rp.n && !rp_cancelled(); ++i) {
         rp_row_t *m = rp.rows + i;
         if (!m->missing) continue;
         int song = m->total == 1 ? m->first : m->total > 1 && m->same == 1 ? m->same_id : 0;
         unsigned long long path = m->total == 1 ? m->first_path : m->same_path;
-        if (!song || rp_held(i, path, m) || !rp_write(db, rp.cd, m, song)) continue;
+        if (!song || rp_held(i, path, m)) continue;
+        int got = rp_update(db, rp.cd, m, song);
+        if (got < 0) break;
+        if (!got) continue;
         m->missing = 0, m->path = path;
         ++rp.repaired;
     }
+    if (!sqlite3_exec(db, "commit", 0, 0, 0)) return 1;
+    sqlite3_exec(db, "rollback", 0, 0, 0);
+    return rp.repaired = 0;
 }
 
 static void rp_free(void) {
@@ -319,7 +318,7 @@ static void *rp_worker(void *unused) {
     int ok = !lib_db_open(&db, "PRAGMA busy_timeout=500");
     if (ok) ok = rp_read(db);
     if (ok && rp.missing) ok = rp_pages(db, -1, rp_library_row);
-    if (ok && rp.missing) rp_fix(db);
+    if (ok && rp.missing) ok = rp_fix(db);
     if (db) sqlite3_close(db);
     rp.failed = !ok && !rp_cancelled();
     rp_free();

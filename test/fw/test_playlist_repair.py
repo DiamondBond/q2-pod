@@ -154,6 +154,44 @@ def test_a_row_moved_while_it_works_is_not_written_over(fw, tmp_path):
     assert got[101][0] == '/usb/x.flac' and got[110][0] == '/mnt/mmc/Old/a.flac'
 
 
+def test_the_write_lock_is_taken_once_for_all_the_rows(fw, tmp_path):
+    """Once a row, it was taken back before a reorder that waits for it could come in."""
+    path = tmp_path / 'database.db'
+    build(path)
+    Card(fw, files={p: b'' for p in CARD})
+    _, sqls = real_sqlite(fw, path)
+    assert run_worker(fw, cd=2).repaired == 4
+    assert b' '.join(s.split()[0] for s in sqls if s[:5] in (b'begin', b'updat', b'commi')) == \
+        b'begin update update update update commit'
+
+
+def test_a_stop_keeps_the_rows_written(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build(path)
+    Card(fw, files={p: b'' for p in CARD})
+
+    def stop(sql):
+        if sql.startswith(b'update'):
+            fw.var('playlist_repair__rp', Repair).cancel = 1
+    real_sqlite(fw, path, stop)
+    assert run_worker(fw, cd=2).repaired == 1
+    assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac' and rows_of(path)[102][0] == '/mnt/mmc/Old/b.flac'
+
+
+def test_a_commit_that_fails_saves_nothing_and_says_so(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build(path)
+    before = rows_of(path)
+    Card(fw, files={p: b'' for p in CARD})
+    reader = sqlite3.connect(path)
+    read = reader.cursor()  # open at its first row, it keeps the commit out past the busy timeout
+    real_sqlite(fw, path, lambda sql: sql == b'commit' and read.execute('select id from playlist').fetchone())
+    r = run_worker(fw, cd=2)
+    reader.close()
+    assert (r.failed, r.repaired) == (1, 0) and rows_of(path) == before
+
+
+
 def test_the_poll_goes_on_until_the_worker_is_done(fw):
     r = fw.var('playlist_repair__rp', Repair)
     r.done, r.running, r.timer = 0, 1, 7
