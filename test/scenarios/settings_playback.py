@@ -14,9 +14,9 @@ assert click(7)==[(0,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermo
 # Library & Folders: its row opens stock's page again as the sub-page, stock's Folder skip kept, ours built.
 assert click(4)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=1)
-assert len(rows)==8 and icons==['playset_covermode','playset_folderjump','playset_filter','playset_playmode','playset_covermode','playset_folderjump','playset_foldercover','playset_covermode']
-assert texts()==['Year Order: Newest First','Artists: Artist','Split Artists','Split Genres','Artist Album Order: Year','Folder Root: Card','playset_foldercover','Album View: List']
-assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==[14,15,16,20,17,13,18,12,19]  # Split under Artists, Album View after them
+assert len(rows)==9 and icons==['playset_covermode','playset_folderjump','playset_filter','playset_playmode','playset_covermode','playset_folderjump','playset_foldercover','playset_covermode','playset_folderjump']
+assert texts()==['Year Order: Newest First','Artists: Artist','Split Artists','Split Genres','Artist Album Order: Year','Folder Root: Card','playset_foldercover','Album View: List','Album Skip']
+assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==[14,15,16,20,17,13,18,12,21,19]  # Split under Artists, Album View after them; Album Skip after Folder skip
 # Album View: Albums as stock's list or its grid, stock's album_modetype and PLAYSET ALBUMTYPE, whose switch is on the
 # toolbar the themes hide. With no Albums page open the value and the key alone change (an open one takes stock's own
 # click: test/fw test_album_view_runs_stocks_switch_on_an_open_albums_page).

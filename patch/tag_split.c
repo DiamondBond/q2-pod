@@ -13,6 +13,8 @@
  */
 #include "navigation.h"
 
+extern unsigned fnv_lower(unsigned h, const char *s); /* coverflow.c */
+
 extern void ringnav_name_cmp_pinyin(void *a, void *b,
                                     unsigned *out); /* name_sort.c: stock's comparator */
 
@@ -105,14 +107,9 @@ struct seen {
     char **slot;
     unsigned mask;
 };
-static unsigned hash_lower(const char *s) {
-    unsigned h = 2166136261u;
-    for (; *s; ++s) h = (h ^ (unsigned)lower_ascii((unsigned char)*s)) * 16777619u;
-    return h;
-}
 /* 1 when s was not in t and is now (its own lower case copy); 0 when it was, or on no memory. */
 static int seen_add(struct seen *t, const char *s) {
-    unsigned h = hash_lower(s), k = h & t->mask;
+    unsigned h = fnv_lower(FNV_SEED, s), k = h & t->mask;
     for (; t->slot[k]; k = (k + 1) & t->mask) {
         const char *a = t->slot[k];
         unsigned i = 0;
@@ -299,7 +296,7 @@ struct buf {
 };
 static void put(struct buf *b, const char *s, unsigned n) {
     if (b->bad) return;
-    if (b->n + n + 1 > b->cap) {
+    if (!b->s || b->n + n + 1 > b->cap) {
         unsigned cap = (b->n + n + 1) * 2;
         char *s2 = realloc(b->s, cap);
         if (!s2) {
@@ -317,8 +314,9 @@ static void put(struct buf *b, const char *s, unsigned n) {
  * (ALBUM_ARTIST_OR_ARTIST, as library_query writes it) or style, and only with its switch on; any
  * other term is stock's. The new text is a copy, freed by the caller, or 0 when no term changes or
  * there is no memory: stock then runs the SQL it has. Widening only adds songs, so the rows a stock
- * term matches are the same. ponytail: a name whose spellings come to TAG_IN_MAX bytes of SQL is
- * not widened. */
+ * term matches are the same. ponytail: each widened term reads songtable's column once more, as the
+ * query itself does (no index on either); a table of the split names would lift it. A name whose
+ * spellings come to TAG_IN_MAX bytes of SQL is not widened. */
 char *tag_split_sql(const char *sql) {
     static const char like[] = " like '";
     unsigned alen = (unsigned)strlen(ALBUM_ARTIST_OR_ARTIST);

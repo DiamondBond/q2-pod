@@ -5519,6 +5519,7 @@ class EqOutputMachine(BtLinkMachine):
         name=self.handlers.get(addr,'')
         if not name.startswith('eo:'): return super().hook(u,addr,size,_)
         if name=='eo:key': self.keys.append(self.text(u.reg_read(REGS[0])))
+        if name=='eo:on' and u.reg_read(REGS[0])==POD['POD_CROSSFEED']: self.returns(0); return  # its poll asks here too
         if name=='eo:on': assert u.reg_read(REGS[0])==POD['POD_EQ_OUTPUT']
         self.returns({'eo:way':self.way,'eo:on':self.on}.get(name,0))
     def poll(self): self.call(address=payload_syms['headset_eq_poll'],args=(0,0,0,0),gap=1000); return self.keys

@@ -533,8 +533,8 @@ static af_data *play(af_instance *af, af_data *data) {
                 a[1] = left;
             }
         /* Crossfeed (crossfeed.c), after Swap L/R (the two commute) and before crossfade, so a held
-         * tail (already crossfed in its own track) is not crossfed again. Mono Audio and mute slide
-         * it out: a speaker (AirPlay) gets the song as it is, as it does the EQ. ponytail: Internet
+         * tail (already crossfed in its own track) is not crossfed again. Mono Audio and mute (a
+         * speaker alone plays, AirPlay) slide it out, as mute leaves the EQ out. ponytail: Internet
          * Radio and Spotify (q2video, or aplay) get no Crossfeed: only this filter has it. writer
          * in video.c would need the same design to lift that. */
         static watched feed = { 0, ~0u };

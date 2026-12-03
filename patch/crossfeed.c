@@ -17,9 +17,9 @@
 #define XF_FLUSH                                                                                   \
     1e-30 /* a state under this is zeroed: a decaying tail would reach denormals,                  \
              which MIPS FPUs trap on (peq.c's biquad, 1e-18 a sample there). */
-/* ponytail: the flush is once per XF_BLOCK frames, not per sample: a state above XF_FLUSH decays by
- * under 0.97 a frame at 384 kHz, so it stays normal across a block. A per-sample flush costs eight
- * adds a frame. */
+/* ponytail: the flush is once per XF_BLOCK frames, not per sample: a tail that passes XF_FLUSH
+ * inside a block can give a hundred or two denormal samples, once, before the next flush. A
+ * per-sample flush costs eight adds a frame. */
 
 /* bs2b's Fc_lo (Hz) and feed level (tenths of dB) per level: Low jmeier 650 / 9.5, Medium cmoy 700
  * / 6.0, High default 700 / 4.5. */

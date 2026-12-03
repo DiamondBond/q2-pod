@@ -4,6 +4,9 @@ import ctypes as C
 
 import pytest
 
+from conftest import Config
+from test_crossfade import Shared
+
 HEADPHONE, BLUETOOTH, USB = 0, 1, 2  # mclGetOutputWay
 
 
@@ -22,3 +25,14 @@ def test_crossfeed_follows_headphones_and_bluetooth_only(fw, way, output, bal, p
     fw.var('g_po_status', C.c_ubyte).value = po
     fw.var('g_output_way', C.c_ubyte).value = lineout
     assert fw.fn('headset_headphones', C.c_int)() == want
+
+
+@pytest.mark.parametrize('left, level', [(0, None), (1, 0)])
+def test_a_level_an_earlier_demo_left_is_written_over(fw, left, level):
+    """demo restarts with hciplayer, /tmp stays: Crossfeed off, its file there is made again as 0, and none is made."""
+    Config(fw)
+    shared = Shared(fw)
+    fw.mock('fw_access', lambda path, *_: 0 if left and C.string_at(path) == b'/tmp/q2crossfeed' else -1)
+    fw.fn('crossfeed_sync', None)()
+    made = shared.files.get('/tmp/q2crossfeed')
+    assert (None if made is None else made.value) == level

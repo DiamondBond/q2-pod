@@ -829,7 +829,7 @@ int album_cmp(void *a, void *b) {
 /* r's album as album_cmp tells it apart, hashed for ratings.c's album ratings: the name and the
  * album artist, else the folder (disc folders as one), ASCII case aside but the folder's; the
  * Unknown card is one album. Never 0. */
-static unsigned fnv_lower(unsigned h, const char *s) {
+unsigned fnv_lower(unsigned h, const char *s) { /* and tag_split.c's */
     for (; s && *s; ++s) {
         unsigned char c = (unsigned char)*s;
         c += (unsigned char)((unsigned)(c - 'A') < 26u) * 32;

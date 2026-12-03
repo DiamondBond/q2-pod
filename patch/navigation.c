@@ -152,11 +152,13 @@ static int library_query(int content, const char *db, const char *sql, void *row
     /* no memory to expand it: the token alone is SQL's 1, the whole library (library_scope.c) */
     char *expanded = sql && strstr(sql, LIBRARY_SCOPE_TOKEN) ? library_scope_query(sql) : 0;
     const char *query = expanded ? expanded : sql;
-    char *split = query ? tag_split_sql(query) : 0; /* Split Artists and Genres: tag_split.c */
+    /* Split Artists and Genres: tag_split.c. Widened, the row callbacks' own test of the tag
+     * (strcmp with the page's name, their arg: 0x506f0c) is left out, as with no arg. */
+    char *split = query ? tag_split_sql(query) : 0;
     if (split) query = split;
     int result = content == 2 ? stock_sorted_query_trampoline(db, query, row, (int)arg)
-                 : content    ? stock_content_query_trampoline(db, query, row, arg, sort)
-                              : stock_dbquery_trampoline(db, query, row, (int)arg);
+                 : content ? stock_content_query_trampoline(db, query, row, split ? 0 : arg, sort)
+                           : stock_dbquery_trampoline(db, query, row, (int)arg);
     free(split);
     free(expanded);
     if (result < 0) ++library_failed;

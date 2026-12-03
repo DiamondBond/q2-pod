@@ -255,3 +255,16 @@ def test_an_artists_album_rows_take_the_pages_name_where_their_tag_names_it(fw):
 def test_the_switch_off_leaves_an_artists_album_rows_alone(fw):
     Config(fw)
     assert named(fw, TAGS) == TAGS
+
+
+def test_a_widened_albums_query_leaves_stocks_own_test_of_the_tag_out(fw, songs):
+    """Stock's row callbacks of an artist's albums drop a row whose tag is not their argument, the page's name."""
+    Config(fw, SPLITARTISTS=1)
+    seen = []
+    fw.mock('stock_content_query_trampoline', lambda db, sql, row_, arg, sort, *_: seen.append(arg) or 0)
+    run = fw.fn('ringnav_content_query', C.c_int, C.c_char_p, C.c_char_p, C.c_void_p, C.c_char_p, C.c_int)
+    for name in (b'B', b'Bobby', b'Nobody'):
+        name = C.create_string_buffer(name)
+        run(b'db', b"select id,album,songer,fileurl from songtable where songer like '%s' group by album" % name.value,
+            None, C.cast(name, C.c_char_p), 1)
+    assert not seen[0] and seen[1] and seen[2]  # B is named among others; the other two keep stock's test

@@ -49,10 +49,11 @@ void wifi_name_scan(const char *src, char *dst) {
     dst[n] = 0;
 }
 
-/* from is one past a saved name's opening quote (stock's strchr searched from there). Returns the
- * last double quote on that config line, its closing quote, so a name with quotes in it is read
- * whole. A line with no quote after the name gets strchr's answer: the first one after from.
- * ponytail: a name with a line break in it is cut at the break, as the config line is read. */
+/* from is a saved name's second character (stock's strchr searched from there; an empty name's
+ * closing quote is the one before it). Returns the last double quote on that config line, its
+ * closing quote, so a name with quotes in it is read whole. A line with no quote after the name
+ * gets strchr's answer: the first one after from. ponytail: a name with a line break in it is cut
+ * at the break, as the config line is read. */
 char *wifi_name_close(const char *from) {
     const char *p = from - 1, *last = NULL;
     for (; *p && *p != '\n'; p++)

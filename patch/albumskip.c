@@ -22,7 +22,7 @@
 
 typedef struct {
     int cls, by_album_artist, unknown_artist;
-    char who[256]; /* a grid's artist, as its rows name it (tag_split_rows) */
+    char who[256]; /* a grid's artist */
     unsigned gen, n, id[];
 } order_t;
 /* Where an album is in an order, and its key (key_of); key 0 is nowhere. note: the album last
@@ -77,7 +77,10 @@ void albumskip_browsed(int cls, void *list, void *r) {
         o->cls = cls, o->gen = library_gen, o->n = n;
         o->by_album_artist = I(g_artist_type, 0) == 1;
         o->unknown_artist = g_local_classinfo_save[0xa];
-        tk_snprintf(o->who, sizeof o->who, "%s", cls == GRID ? P(r, REC_ARTIST) ?: "" : "");
+        const char *who =
+            cls == GRID ? P(r, REC_ARTIST) : 0; /* "": no album artist, its artist's */
+        if (!who || !*who) who = (const char *)g_local_classinfo_save + 0x10d;
+        tk_snprintf(o->who, sizeof o->who, "%s", who);
         for (unsigned i = 0; i < n; ++i) {
             void *x = deque_at(list, i);
             if (x == r) p.at = i, p.key = key_of(o, r);
@@ -107,8 +110,7 @@ static int name_songs(void *r) {
     const order_t *o = live.order;
     const char *name = P(r, REC_ALBUM), *who = 0;
     if (o->cls == CLASS_ALBUMS) return getMusicByAlbum(name);
-    if (!o->unknown_artist) who = P(r, o->by_album_artist ? REC_ALBUM_ARTIST : REC_ARTIST);
-    if (tag_split_has(who, o->who, 1)) who = o->who; /* Split Artists: the page's one */
+    if (!o->unknown_artist) who = o->who; /* the page's one, whatever else r's tag names */
     return (o->by_album_artist ? getMusicByAlbumAndAlbumSonger : getMusicByAlbumAndSonger)(name,
                                                                                            who, 0);
 }

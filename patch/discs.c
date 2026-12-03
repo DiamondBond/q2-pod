@@ -112,6 +112,7 @@ int ringnav_songlist_row(widget_t *button, int i) {
     if (!head && !label) return ret;
     if (!label) label = disc_label(button);
     int cut = head ? disc_set(label, deque_at(list, (unsigned)i)) - 41 : 0;
+    if (cut < 0) cut = 0;
     widget_set_visible(label, head, 0);
     for (unsigned k = 0; geom_val(V_STOCK_ROW) == SET_STOCK_ROW && k < sizeof boxes / sizeof *boxes;
          ++k) {

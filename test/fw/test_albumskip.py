@@ -311,6 +311,20 @@ def test_an_artists_grid_goes_through_that_artists_albums_alone(q2, aa):
     assert opened(q) == ['Other', 'Rise'] and q.status == STOPPED  # All Songs is no album
 
 
+def test_a_grids_album_with_no_album_artist_is_asked_by_the_pages_artist(q2):
+    """Its songs go by their artist there (ALBUM_ARTIST_OR_ARTIST), so an empty tag must not be what is asked."""
+    q = start(q2)
+    grid(q, 'Beta', 'First', 1)
+    q.pick('Other', GRID_SONGS)
+    q.library.db.execute("update songtable set albumsonger='' where album='Second'")
+    asked = []
+    songs = lambda name, by, every, *_: asked.append(C.string_at(by) if by else None) or q.query(
+        f"select * from songtable where album='{C.string_at(name).decode()}' and songer='Beta'", q.song_row)
+    q.fw.mock('getMusicByAlbumAndAlbumSonger', songs)
+    q.play_for(SONG)
+    assert asked == [b'Beta']
+
+
 def test_the_unknown_artists_grid_asks_for_no_artist(q2):
     q = start(q2)
     q.library.db.execute("update songtable set songer='' where songer='Beta'")

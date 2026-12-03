@@ -209,11 +209,12 @@ void mono_sync(void) {
 /* Crossfeed (crossfeed.c): the level for the output playing, which hciplayer's filter mixes:
  * Playback's setting (POD_CROSSFEED) on a headphone output, 0 on Line Out, USB and with nothing
  * plugged in. Called from the 500 ms output poll (headset_eq_poll), so a change is within a second;
- * the file is written only when the level changes, and not made until a level is on. */
+ * the file is written only when the level changes, and not made until a level is on; one a demo
+ * before this left in /tmp is written over. */
 void crossfeed_sync(void) {
     int setting = pod_value(POD_CROSSFEED), level = setting && headset_headphones() ? setting : 0;
     if (level) peq_chain(); /* as Mono Audio's: the filter in the chain while it is on */
-    if (level == feed_level) return;
+    if (level == feed_level && (feed_flag || access(CROSSFEED_FILE, 0))) return;
     if (!feed_flag && !(feed_flag = shared_int(CROSSFEED_FILE ".tmp", CROSSFEED_FILE)))
         return; /* nothing made yet: tried again at the next poll */
     *feed_flag = feed_level = level;
