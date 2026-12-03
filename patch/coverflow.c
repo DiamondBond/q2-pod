@@ -4193,7 +4193,9 @@ unsigned long cf_guests_thread;
 int coverflow_guest_row(void *ctx, int n, char **v, char **c) {
     if (n < 9) return db_song_row_callback(ctx, n, v, c);
     const char *own = guest.album_artist && v[8] && *v[8] ? v[8] : v[4];
-    if (own && !strcasecmp(own, guest.name)) return db_song_row_callback(ctx, n, v, c);
+    if (own && (!strcasecmp(own, guest.name) ||
+                (tag_split_artists() && tag_split_has(own, guest.name, 1))))
+        return db_song_row_callback(ctx, n, v, c);
     if (!credits(v[4], guest.name)) return 0;
     void *dir = P(tools_pdeq_directory, 0);
     P(tools_pdeq_directory, 0) = guest.songs;

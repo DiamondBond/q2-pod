@@ -1,0 +1,230 @@
+"""tag_split.c: the rule Split Artists and Split Genres use to name a tag's names. Artists split on ";", on " / " (the
+spaces TagLib puts between values) and on the whole words feat., ft. and featuring, also in brackets; genres on ";"
+and " / " only. Nothing else splits, so AC/DC, Simon & Garfunkel, Earth, Wind & Fire, Tyler, the Creator and
+Florence + the Machine stay whole, and "Rock/Pop" and "R&B" are single genres. Names are trimmed, an empty part is
+no name, and a name matches ASCII case aside. A bracket's feat. part ends at its close, and what follows it up to
+the next separator is dropped. The list builder and the SQL widening use this rule too: the list runs on conftest's
+Rows deques with the copies a firmware push makes, the SQL on Python's sqlite3. The out-of-memory paths are not run here."""
+import ctypes as C
+import sqlite3
+
+import pytest
+
+from conftest import O, Config, Rows
+
+
+@pytest.mark.parametrize('tag, name, artists, want', [
+    ('A; B', 'B', 1, True), ('A; B', 'A', 1, True), ('  A  ;  B  ', 'B', 1, True), ('A;;B', 'B', 1, True),
+    ('A; ', 'A', 1, True), ('A / B', 'B', 1, True), ('A/B', 'B', 1, False), ('AC/DC', 'AC', 1, False),
+    ('Simon & Garfunkel', 'Garfunkel', 1, False), ('Earth, Wind & Fire', 'Wind', 1, False),
+    ('Earth, Wind & Fire', 'Earth, Wind & Fire', 1, True), ('Tyler, the Creator', 'the Creator', 1, False),
+    ('Florence + the Machine', 'the Machine', 1, False),
+    ('A feat. B', 'B', 1, True), ('A FEAT. B', 'b', 1, True), ('A ft. B', 'B', 1, True),
+    ('A featuring B', 'B', 1, True), ('A (feat. B)', 'B', 1, True), ('A [ft. B]', 'B', 1, True),
+    ('A (feat. B) C', 'C', 1, False), ('A (feat. B; C)', 'C', 1, True), ('A feat. B & C', 'B & C', 1, True),
+    ('Refeat. B', 'B', 1, False), ('A feat B', 'B', 1, False), ('A featuring', 'featuring', 1, False),
+    ('Queen', 'queen', 1, True), ('', 'x', 1, False), ('Rock; Pop', 'Rock; Pop', 1, False),
+    ('Rock; Pop', 'Pop', 0, True), ('Rock / Pop', 'Pop', 0, True), ('Rock/Pop', 'Pop', 0, False),
+    ('R&B; Soul', 'R&B', 0, True), ('R&B', 'R', 0, False), ('Drum and Bass', 'Bass', 0, False),
+    ('Folk, World, & Country', 'World', 0, False), ('Rock; feat. Pop', 'Pop', 0, False),
+])
+def test_a_tag_names_the_names_its_rule_splits_it_into(fw, tag, name, artists, want):
+    has = fw.fn('tag_split_has', C.c_int, C.c_char_p, C.c_char_p, C.c_int)
+    assert bool(has(tag.encode(), name.encode(), artists)) == want
+
+
+def test_a_null_or_empty_name_is_no_name(fw):
+    has = fw.fn('tag_split_has', C.c_int, C.c_char_p, C.c_char_p, C.c_int)
+    assert not has(b'A; B', b'', 1) and not has(None, b'A', 1)
+
+
+# The SQL widening: era_sql's prequery and the query itself run on Python's sqlite3 over a songtable of the same
+# columns, through the sqlite3_exec mock (test_navigation.py's pattern). The widened SQL must return what the rule says.
+ROW = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.POINTER(C.c_char_p))
+SONGS = [  # (title, songer, albumsonger, style, album)
+    ('one', 'A; B', 'A', 'Rock; Pop', 'X'), ('two', 'B', 'B', 'Pop', 'Y'), ('three', 'Bobby', 'Bobby', 'Rock', 'Z'),
+    ('four', 'A / B', 'A / B', 'Pop', 'X'), ('five', 'AC/DC', 'AC/DC', 'Rock', 'W'),
+    ('six', "O'Neil; Q", "O'Neil; Q", 'Jazz', 'V'), ('seven', '100%; X', '100%; X', 'Jazz', 'U'),
+    ('eight', 'C feat. B', 'C', 'Rock/Pop', 'T'), ('nine', 'Simon & Garfunkel', 'Simon & Garfunkel', 'Folk', 'S'),
+]
+
+
+@pytest.fixture
+def songs(fw):
+    db = sqlite3.connect(':memory:')
+    db.execute('create table songtable (id integer primary key, title, songer, albumsonger, style, album)')
+    db.executemany('insert into songtable (title, songer, albumsonger, style, album) values (?,?,?,?,?)', SONGS)
+
+    def run(handle, sql, callback, ctx, *_):
+        text = C.string_at(sql).decode()
+        if not callback:  # PRAGMAs of the connection: nothing to answer
+            return 0
+        row = ROW(callback)
+        for values in db.execute(text).fetchall():
+            cells = [str(v).encode() if v is not None else None for v in values]
+            array = (C.c_char_p * len(cells))(*cells)
+            if row(ctx, len(cells), array, None):
+                return 4  # SQLITE_ABORT
+        return 0
+    fw.mock('sqlite3_exec', run)
+    return db
+
+
+def widen(fw, sql):
+    out = fw.fn('tag_split_sql', C.c_void_p, C.c_char_p)(sql.encode())
+    return None if not out else C.string_at(out).decode()
+
+
+def titles(db, sql):  # a select *: id, then title
+    return sorted(r[1] for r in db.execute(sql).fetchall())
+
+
+def test_the_switch_off_leaves_every_query_alone(fw, songs):
+    Config(fw)
+    assert widen(fw, "select * from songtable where songer like 'B'") is None
+
+
+def test_a_name_is_widened_to_the_tags_that_name_it_among_others(fw, songs):
+    Config(fw, SPLITARTISTS=1)
+    sql = "select * from songtable where songer like 'B'"
+    assert titles(songs, widen(fw, sql)) == ['eight', 'four', 'one', 'two']  # not Bobby, and not AC/DC's
+    assert titles(songs, sql) == ['two']  # stock's alone
+
+
+def test_a_name_with_a_quote_or_a_percent_is_matched_as_written(fw, songs):
+    Config(fw, SPLITARTISTS=1)
+    assert titles(songs, widen(fw, "select * from songtable where songer like 'O''Neil'")) == ['six']
+    assert titles(songs, widen(fw, "select * from songtable where songer like '100%'")) == ['seven']
+
+
+def test_the_album_artist_term_and_a_group_by_album_read_the_same_tags(fw, songs):
+    Config(fw, SPLITARTISTS=1)
+    expr = "ifnull(nullif(albumsonger,''),songer)"
+    assert titles(songs, widen(fw, f"select * from songtable where {expr} like 'B'")) == ['four', 'two']
+    rows = songs.execute(widen(fw, "select id,album,songer from songtable where songer like 'A' group by album "
+                                   "collate nocase")).fetchall()
+    assert sorted(r[1] for r in rows) == ['X']  # one row per album, of the songs that name A
+
+
+def test_a_term_of_another_column_or_no_split_name_is_left_alone(fw, songs):
+    Config(fw, SPLITARTISTS=1, SPLITGENRES=1)
+    assert widen(fw, "select * from songtable where album like 'B'") is None
+    assert widen(fw, "select * from songtable where songer like 'Nobody'") is None
+    assert widen(fw, "select * from songtable where songer=''") is None
+
+
+def test_a_composed_where_keeps_the_other_terms(fw, songs):
+    Config(fw, SPLITARTISTS=1)
+    rows = titles(songs, widen(fw, "select * from songtable where album like 'X' and songer like 'B'"))
+    assert rows == ['four', 'one']  # both of album X's songs that name B, and no other album's
+
+
+def test_a_genre_term_widens_on_the_genre_rule(fw, songs):
+    Config(fw, SPLITGENRES=1)
+    assert titles(songs, widen(fw, "select * from songtable where style like 'Pop'")) == ['four', 'one', 'two']
+    assert titles(songs, widen(fw, "select * from songtable where style like 'Rock'")) == ['five', 'one', 'three']
+
+
+def test_a_bare_albumsonger_term_is_left_alone(fw):
+    """library_query rewrites a bare albumsonger to ifnull(nullif(albumsonger,''),songer) before this widens, so this
+    only sees that form; the bare column is not one of the terms it knows."""
+    Config(fw, SPLITARTISTS=1)
+    assert widen(fw, "select * from songtable where albumsonger like 'B'") is None
+
+
+# The list builder. The lists are conftest's Rows deques, and the push is wrapped to copy the list's name string as the
+# firmware's push copies it. A Q2 record's name fields are 4-byte pointers and P() reads 8 bytes of each here, so the
+# name strings are kept below 4 GB (low_string): a neighbouring slot then reads as zero, as it does on the Q2.
+FIELD = {}  # the list's name field, set by run()
+# The genre list is not run here: a genre row's artist slot reads across its genre pointer on the host.
+_arena = []
+
+
+def low_string(data):
+    """A NUL-ended copy in memory below 4 GB."""
+    if not _arena:
+        libc = C.CDLL(None)
+        libc.mmap.restype = C.c_void_p
+        libc.mmap.argtypes = [C.c_void_p, C.c_size_t, C.c_int, C.c_int, C.c_int, C.c_long]
+        base = libc.mmap(None, 1 << 20, 3, 0x22 | 0x40, -1, 0)  # PROT_READ|WRITE, PRIVATE|ANONYMOUS|32BIT
+        assert base not in (None, 0, -1)
+        _arena.extend([base, 0])
+    base, used = _arena
+    buf = data + b'\0'
+    assert used + len(buf) <= 1 << 20
+    C.memmove(base + used, buf, len(buf))
+    _arena[1] = used + len(buf)
+    return base + used
+
+
+def text(addr, field):
+    p = C.c_void_p.from_address(addr + O[field]).value
+    return C.string_at(p).decode() if p else None
+
+
+def row(keep, name, id_, field):
+    rec = C.create_string_buffer(O['REC_SIZE'])
+    keep.append(rec)
+    C.c_int.from_buffer(rec, O['REC_ID']).value = id_
+    if name is not None:
+        C.c_void_p.from_buffer(rec, O[field]).value = low_string(name.encode())
+    return C.addressof(rec)
+
+
+@pytest.fixture
+def deques(fw):
+    rows, keep = Rows(fw), []
+
+    def push(q, v, *_):  # the copy, and the list's name string copied as the firmware's push copies it
+        copy = C.create_string_buffer(C.string_at(v, O['REC_SIZE']), O['REC_SIZE'])
+        keep.append(copy)
+        s = text(C.addressof(copy), FIELD['name'])
+        if s is not None:
+            C.c_void_p.from_buffer(copy, O[FIELD['name']]).value = low_string(s.encode())
+        rows.push(q, C.addressof(copy))
+
+    def less(a, b, out, *_):  # the stock comparator name_sort.c hands these untitled rows to: ASCII case aside
+        key = lambda r: (text(r, FIELD['name']) or '').lower()
+        C.cast(out, C.POINTER(C.c_uint))[0] = int(key(a) < key(b))
+    fw.mock('fw__deque_push_back', push)
+    fw.mock('stock_name_cmp_pinyin_trampoline', less)
+    return rows, keep
+
+
+def run(fw, deques, cls, spec):
+    """tag_split_list over the stock rows spec (name, id): the new size, and the list as (name, id)."""
+    rows, keep = deques
+    FIELD['name'] = 'REC_GENRE' if cls == 0xf006 else 'REC_ARTIST'
+    handle = rows.rows([row(keep, name, id_, FIELD['name']) for name, id_ in spec])
+    size = fw.fn('tag_split_list', C.c_int, C.c_int, C.c_void_p)(cls, handle)
+    return size, [(text(a, FIELD['name']), C.c_int.from_address(a + O['REC_ID']).value) for a in rows[handle]]
+
+
+def test_split_names_are_listed_once_each_in_stock_order_and_unknown_last(fw, deques):
+    Config(fw, SPLITARTISTS=1)
+    spec = [('Alpha', 1), ('Beta; Gamma', 2), ('Delta / Alpha', 3), ('Zulu', 4), (None, -1)]
+    assert run(fw, deques, 0xf004, spec) == (6, [('Alpha', 1), ('Beta', 2), ('Delta', 3), ('Gamma', 2), ('Zulu', 4),
+                                                 (None, -1)])
+
+
+def test_a_split_last_row_whose_names_are_listed_already_ends_the_list(fw, deques):
+    Config(fw, SPLITARTISTS=1)
+    assert run(fw, deques, 0xf004, [('Beta', 1), ('Zulu', 2), ('Zulu; Beta', 3)]) == (2, [('Beta', 1), ('Zulu', 2)])
+
+
+def test_a_split_last_row_with_a_new_name_is_merged_in_order(fw, deques):
+    Config(fw, SPLITARTISTS=1)
+    assert run(fw, deques, 0xf004, [('Alpha', 1), ('Zulu', 2), ('Zulu; Beta', 3)])[1] == [
+        ('Alpha', 1), ('Beta', 3), ('Zulu', 2)]
+
+
+def test_case_aside_a_listed_name_wins_and_a_repeat_is_listed_once(fw, deques):
+    Config(fw, SPLITARTISTS=1)
+    assert run(fw, deques, 0xf004, [('Beta', 1), ('beta; BETA; Gamma', 2), ('Rho; rho', 4)])[1] == [
+        ('Beta', 1), ('Gamma', 2), ('Rho', 4)]
+
+
+def test_the_switch_off_leaves_the_list_as_stock_has_it(fw, deques):
+    Config(fw)
+    assert run(fw, deques, 0xf004, [('Beta; Gamma', 1), (None, -1)]) == (2, [('Beta; Gamma', 1), (None, -1)])
+    assert run(fw, deques, 0xf004, []) == (0, [])

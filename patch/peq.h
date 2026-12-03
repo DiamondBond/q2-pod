@@ -461,6 +461,10 @@ enum {
     POD_LOCKWHEEL, /* At a Glance's Wheel Unlocks: 1 the wheel moves the knob, 0 (default) volume */
     POD_SAMPLERATE, /* Appearance: show the audio output rate when it fits */
     POD_CROSSFEED,  /* Playback: 0 Off, 1 Low, 2 Medium, 3 High; headphones and Bluetooth only */
+
+    /* Library & Folders' Split Artists and Split Genres (tag_split.c) */
+    POD_SPLIT_ARTISTS,
+    POD_SPLIT_GENRES,
     POD_COUNT
 };
 int pod_value(int i);

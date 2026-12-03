@@ -152,9 +152,12 @@ static int library_query(int content, const char *db, const char *sql, void *row
     /* no memory to expand it: the token alone is SQL's 1, the whole library (library_scope.c) */
     char *expanded = sql && strstr(sql, LIBRARY_SCOPE_TOKEN) ? library_scope_query(sql) : 0;
     const char *query = expanded ? expanded : sql;
+    char *split = query ? tag_split_sql(query) : 0; /* Split Artists and Genres: tag_split.c */
+    if (split) query = split;
     int result = content == 2 ? stock_sorted_query_trampoline(db, query, row, (int)arg)
                  : content    ? stock_content_query_trampoline(db, query, row, arg, sort)
                               : stock_dbquery_trampoline(db, query, row, (int)arg);
+    free(split);
     free(expanded);
     if (result < 0) ++library_failed;
     return result;
@@ -3191,6 +3194,8 @@ static int cf_art_log __attribute__((section(".scratch")));
 /* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS): coverflow.c
  * music_albums and coverflow_cover_tracks. */
 static int cf_dups[2] __attribute__((section(".scratch")));
+/* Library & Folders' Split Artists and Split Genres (SPLITARTISTS, SPLITGENRES): tag_split.c. */
+static int split_on[2] __attribute__((section(".scratch")));
 /* The Lock Screen's Layout, Background, Slider, Return Unlocks and Wheel Unlocks
  * (LOCKLAYOUT, LOCKGROUND, LOCKSLIDER, LOCKRETURN, LOCKWHEEL): lockscreen.c and lock_glance.c read
  * them as each lock window opens, Return Unlocks at each Return and Wheel Unlocks at each tick. */
@@ -3240,7 +3245,9 @@ static const struct {
              { &lock_rows[3], "LOCKRETURN" },
              { &lock_rows[4], "LOCKWHEEL" },
              { &sr_setting, "SAMPLERATE" },
-             { &st.crossfeed, "CROSSFEED" } };
+             { &st.crossfeed, "CROSSFEED" },
+             { &split_on[0], "SPLITARTISTS" },
+             { &split_on[1], "SPLITGENRES" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* a row's choices: Artist albums and the lock screen's Background and Slider three, Standby limit
  * and Crossfeed four, every other row two */
@@ -3338,6 +3345,8 @@ static void pod_text(int i) {
         { N_("Show Sample Rate") },
         { N_("Crossfeed: Off"), N_("Crossfeed: Low"), N_("Crossfeed: Medium"),
           N_("Crossfeed: High") },
+        { N_("Split Artists") },
+        { N_("Split Genres") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
@@ -3505,8 +3514,9 @@ static const unsigned char playset_order[] = {
 };
 /* Library & Folders: stock's Folder skip (0), then ours as built. */
 static const unsigned char library_order[] = {
-    2 /* Artists */,     6 /* Album View */,  3 /* Artist album order */, 1 /* Year order */,
-    4 /* Folder Root */, 0 /* Folder skip */, 5 /* Folder art */,
+    2 /* Artists */,     3 /* Split Artists */,      4 /* Split Genres */,
+    8 /* Album View */,  5 /* Artist album order */, 1 /* Year order */,
+    6 /* Folder Root */, 0 /* Folder skip */,        7 /* Folder art */,
 };
 /* Connections, personalisation and daily controls, then device maintenance; About stays last.
  * Stock's Wheel Function, In-Vehicle, General and System stay hidden, its page left whole: the
@@ -3602,7 +3612,8 @@ static int library_open(void *ctx, event_t *event) {
 }
 int ringnav_audioset(widget_t *win, void *ctx) {
     static const char *const icons[] = { "playset_covermode", "playset_folderjump" },
-                             *const cover_icons[] = { "playset_covermode", "playset_foldercover" };
+                             *const cover_icons[] = { "playset_covermode", "playset_foldercover" },
+                             *const split_icons[] = { "playset_filter", "playset_playmode" };
     int sub = playset_sub, result = stock_audioset_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_playset", 1) : (void *)0;
     if (!view) return result;
@@ -3613,6 +3624,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
                  *title = nav ? widget_get_child(nav, 0) : (void *)0;
         if (title) widget_set_text_utf8(title, tr("Library & Folders"));
         pod_rows(win, "scroll_view_playset", POD_YEAR_OLD, 2, icons);
+        pod_rows(win, "scroll_view_playset", POD_SPLIT_ARTISTS, 2, split_icons); /* under Artists */
         pod_rows(win, "scroll_view_playset", POD_ARTIST_AZ, 1, icons);
         char name[256];
         root_read(name);
@@ -7855,6 +7867,7 @@ int ringnav_localclass(int cls) {
     if (n > 0 && (cls == 0xf00a || cls == 0xf008 || cls == 0xf007)) n = music_records(list, 1);
     if (n > 0 && cls == 0xff10 && a) album_only(list, a, 0), n = (int)deque_size(list);
     if (n > 0 && cls == CLASS_ALBUMS) n = coverflow_split(list);
+    if (n > 0 && (cls == 0xf004 || cls == 0xf006)) n = tag_split_list(cls, list); /* tag_split.c */
     if (n > 0 && (cls == 0xf00a || cls == 0xf008 || cls == 0xf007)) /* My Fav, Frequent, Recent */
         fav_titles(list, n);
     /* an untagged song's row reads its file name without the extension (track_name). Bounded by
