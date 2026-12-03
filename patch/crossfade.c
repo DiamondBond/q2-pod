@@ -214,7 +214,7 @@ void mono_sync(void) {
 void crossfeed_sync(void) {
     int setting = pod_value(POD_CROSSFEED), level = setting && headset_headphones() ? setting : 0;
     if (level) peq_chain(); /* as Mono Audio's: the filter in the chain while it is on */
-    if (level == feed_level && (feed_flag || access(CROSSFEED_FILE, 0))) return;
+    if (level == feed_level && (feed_flag || access(CROSSFEED_FILE, 0) != 0)) return;
     if (!feed_flag && !(feed_flag = shared_int(CROSSFEED_FILE ".tmp", CROSSFEED_FILE)))
         return; /* nothing made yet: tried again at the next poll */
     *feed_flag = feed_level = level;

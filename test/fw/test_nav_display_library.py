@@ -3179,6 +3179,27 @@ def queen(records):
     return rows, songs
 
 
+def tag(r, field, text):
+    """r's tag as the firmware holds it: memory of its own."""
+    libc = C.CDLL(None)
+    libc.strdup.restype, libc.strdup.argtypes = C.c_void_p, [C.c_char_p]
+    C.c_void_p.from_address(r + O[field]).value = libc.strdup(text)
+
+
+@pytest.mark.parametrize('cls, field, at, key', [(0xff01, 'REC_ARTIST', 0x10d, 'SPLITARTISTS'), (0xff03, 'REC_GENRE', 0x30d, 'SPLITGENRES')])
+@pytest.mark.parametrize('on', (0, 1))
+def test_an_artists_or_a_genres_album_list_names_its_rows_by_the_page(fw, records, cls, field, at, key, on):
+    lib = Library(fw)
+    Config(fw, **{key: b'%d' % on})
+    info = fw.var('fw_ctx_g_local_classinfo_save', C.c_char * 912)
+    C.memmove(C.addressof(info) + at, b'Rock\0', 5)
+    r = records.song(album=b'X', path=b'/m/X/1.flac', kind=4)
+    tag(r, field, b'Pop; Rock')
+    fw.mock('stock_localclass_trampoline', lambda cls, *_: lib.d[lib.show].append(r) or 1)
+    fw.fn('ringnav_localclass', C.c_int, C.c_int)(cls)
+    assert C.c_char_p.from_address(r + O[field]).value == (b'Rock' if on else b'Pop; Rock')
+
+
 def test_an_artists_albums_tab_orders_its_albums_and_notes_their_ids(fw, st, stand_in, records):
     ui = Ui(fw)
     ArtistPage(fw, ui)

@@ -4844,6 +4844,13 @@ m=ArtistMachine(page='artistinfo_page',cls=0xff01,rows=2); m.word(syms['g_local_
 m.split=[m.song('Baroness')]; m.word(m.split[0]+O['REC_ALBUM_ARTIST'],m.string('Baroness'))
 m.call(address=HOOKS['load_localartist_list'][0],args=(1,0,0,0),gap=0)
 assert menu(m)==('Album',[*COVER_ALBUM,'Add to Playlist']); passed()
+# Split Artists: a row whose tag names the page's artist among others carries the artist alone, as its album opens by it.
+for on,want in (('0','Baroness; Kylesa'),('1','Baroness')):
+    m=ArtistMachine(page='artistinfo_page',cls=0xff01,rows=2); m.config.update(SPLITARTISTS=on); info=syms['g_local_classinfo_save']
+    m.word(info,0xff01); m.u.mem_write(info+0x10d,b'Baroness\0'); m.word(m.row(0)+O['REC_ARTIST'],m.string('Baroness; Kylesa'))
+    m.call(address=HOOKS['load_localartist_list'][0],args=(1,0,0,0),gap=0)
+    rows=m.items(m.get(syms['p_deque_showlist'])); assert want in [m.text(m.get(r+O['REC_ARTIST'])) for r in rows if m.get(r+O['REC_ARTIST'])],on
+passed()
 # Library > Era: a row per decade with dated music, oldest first, its albums counted (an album's year its tracks'
 # latest); undated albums, audiobooks, podcasts and M4B left out. A decade's page: Play All, Shuffle, then its
 # albums by year, each "Artist • year".

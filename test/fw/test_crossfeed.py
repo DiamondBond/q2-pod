@@ -6,6 +6,7 @@ import pytest
 
 from conftest import Config
 from test_crossfade import Shared
+from test_headset import Player
 
 HEADPHONE, BLUETOOTH, USB = 0, 1, 2  # mclGetOutputWay
 
@@ -36,3 +37,16 @@ def test_a_level_an_earlier_demo_left_is_written_over(fw, left, level):
     fw.fn('crossfeed_sync', None)()
     made = shared.files.get('/tmp/q2crossfeed')
     assert (None if made is None else made.value) == level
+
+
+def test_crossfeed_follows_the_output_with_eq_per_output_off_too(fw):
+    """headset_eq_poll, the half-second output poll: the level is in the file while Bluetooth plays, 0 on USB."""
+    player, shared, way = Player(fw), Shared(fw), [BLUETOOTH]
+    Config(fw, EQOUTPUT=b'0', CROSSFEED=b'2')
+    fw.mock('mclGetOutputWay', lambda *_: way[0])
+    levels = []
+    for way[0] in (BLUETOOTH, USB, BLUETOOTH):
+        player.now += 500
+        fw.fn('headset_eq_poll', None)()
+        levels.append(shared.files['/tmp/q2crossfeed'].value)
+    assert levels == [2, 0, 2]

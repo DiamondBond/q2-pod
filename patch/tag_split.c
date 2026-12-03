@@ -296,7 +296,7 @@ struct buf {
 };
 static void put(struct buf *b, const char *s, unsigned n) {
     if (b->bad) return;
-    if (!b->s || b->n + n + 1 > b->cap) {
+    if (!b->s || b->n + n + 1 > b->cap) { /* no s is cap 0: said for clang-tidy */
         unsigned cap = (b->n + n + 1) * 2;
         char *s2 = realloc(b->s, cap);
         if (!s2) {

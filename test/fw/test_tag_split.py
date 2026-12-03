@@ -258,7 +258,7 @@ def test_the_switch_off_leaves_an_artists_album_rows_alone(fw):
 
 
 def test_a_widened_albums_query_leaves_stocks_own_test_of_the_tag_out(fw, songs):
-    """Stock's row callbacks of an artist's albums drop a row whose tag is not their argument, the page's name."""
+    """Stock's row callback of an album artist's albums drops a row whose tag is not its argument, the page's name."""
     Config(fw, SPLITARTISTS=1)
     seen = []
     fw.mock('stock_content_query_trampoline', lambda db, sql, row_, arg, sort, *_: seen.append(arg) or 0)

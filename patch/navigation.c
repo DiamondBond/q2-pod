@@ -152,8 +152,8 @@ static int library_query(int content, const char *db, const char *sql, void *row
     /* no memory to expand it: the token alone is SQL's 1, the whole library (library_scope.c) */
     char *expanded = sql && strstr(sql, LIBRARY_SCOPE_TOKEN) ? library_scope_query(sql) : 0;
     const char *query = expanded ? expanded : sql;
-    /* Split Artists and Genres: tag_split.c. Widened, the row callbacks' own test of the tag
-     * (strcmp with the page's name, their arg: 0x506f0c) is left out, as with no arg. */
+    /* Split Artists and Genres: tag_split.c. Widened, the row callback's own test of the tag
+     * (strcmp with the page's name, its arg: 0x507138) is left out, as with no arg. */
     char *split = query ? tag_split_sql(query) : 0;
     if (split) query = split;
     int result = content == 2 ? stock_sorted_query_trampoline(db, query, row, (int)arg)
@@ -7876,7 +7876,8 @@ int ringnav_localclass(int cls) {
     if (n > 0 && cls == 0xff10 && a) album_only(list, a, 0), n = (int)deque_size(list);
     if (n > 0 && cls == CLASS_ALBUMS) n = coverflow_split(list);
     if (n > 0 && (cls == 0xf004 || cls == 0xf006)) n = tag_split_list(cls, list); /* tag_split.c */
-    if (n > 0 && cls == 0xff03 && !g_local_classinfo_save[0xc]) /* a genre's albums */
+    if (n > 0 && cls == 0xff01) tag_split_rows(list, REC_ARTIST, artist_name(), 1); /* albums */
+    if (n > 0 && cls == 0xff03 && !g_local_classinfo_save[0xc])
         tag_split_rows(list, REC_GENRE, (const char *)g_local_classinfo_save + 0x30d, 0);
     if (n > 0 && (cls == 0xf00a || cls == 0xf008 || cls == 0xf007)) /* My Fav, Frequent, Recent */
         fav_titles(list, n);

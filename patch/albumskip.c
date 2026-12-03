@@ -110,7 +110,9 @@ static int name_songs(void *r) {
     const order_t *o = live.order;
     const char *name = P(r, REC_ALBUM), *who = 0;
     if (o->cls == CLASS_ALBUMS) return getMusicByAlbum(name);
-    if (!o->unknown_artist) who = o->who; /* the page's one, whatever else r's tag names */
+    if (!o->unknown_artist) who = P(r, o->by_album_artist ? REC_ALBUM_ARTIST : REC_ARTIST);
+    /* no album artist (its artist stands for it), or Split Artists' tag: the page's name */
+    if (!o->unknown_artist && (!who || !*who || tag_split_has(who, o->who, 1))) who = o->who;
     return (o->by_album_artist ? getMusicByAlbumAndAlbumSonger : getMusicByAlbumAndSonger)(name,
                                                                                            who, 0);
 }
