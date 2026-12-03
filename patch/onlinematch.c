@@ -191,7 +191,8 @@ enum { LJ_DONE, LJ_OFFLINE, LJ_CARD, LJ_CANCELLED };
  * a file gone from the card since the library's scan is passed over; one with a .lrc (or .LRC) is
  * left as it is; one LRCLIB has none for, or never answered for, is counted and the next tried.
  * fetch writes to <name>.lrc.part, renamed once whole, and then the track's shadow, a .downpic copy
- * that would hide it, goes (one LRCLIB lacks keeps its copy). A busy reply is asked again after a
+ * that would hide it, goes (one LRCLIB lacks keeps its copy, and so does one it has only plain
+ * lyrics for, which is left as it is: the copy may be timed). A busy reply is asked again after a
  * pause, up to LJ_BUSY_TRIES in all; an unanswered request is retried once after LRCLIB has
  * answered in this job (before, a failure likely means offline). LJ_OFFLINE_RUN tracks unanswered
  * (or still busy) in a row end the job, as does a card that can't be written. job->cancel ends it
@@ -225,6 +226,11 @@ int album_lyrics(lyr_job *job, const lyr_track *t, int n,
             if (!again) break;
             /* in steps, so USB storage's stop does not wait out the whole pause */
             for (unsigned us = 0; us < LJ_RETRY_US && !job->cancel; us += 100000) usleep(100000);
+        }
+        if (got == LRC_PLAIN && *t[i].shadow && !access(t[i].shadow, 0)) {
+            unlink(part);
+            ++job->had, answered = 1, unanswered = 0;
+            continue;
         }
         if ((got == LRC_SAVED || got == LRC_PLAIN) && !rename(part, lrc)) {
             if (*t[i].shadow) unlink(t[i].shadow);
@@ -411,18 +417,18 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
     return found;
 }
 
-/* LRCLIB's lyrics for title and artist (lrclib_search), else, when that finds none (or only plain
- * ones) and taking their accents off changes them, for those (lrc_fold): LRCLIB has some songs only
+/* LRCLIB's lyrics for title and artist (lrclib_search; with plain, its plain ones when it has no
+ * synced), else, when that finds none (or only plain ones) and taking their accents off changes them, for those (lrc_fold): LRCLIB has some songs only
  * under the plain names. Synced lyrics under the folded names beat plain ones under the others: a
  * folded search that finds none leaves the plain file as it is. */
 static int lrclib(const char *title, const char *artist, const char *out, volatile int *cancel,
-                  void **keep) {
+                  void **keep, int plain) {
     char t[0x200], a[0x100]; /* keyinfo's sizes; folding never lengthens */
-    int found = lrclib_search(title, artist, out, cancel, keep, 1);
+    int found = lrclib_search(title, artist, out, cancel, keep, plain);
     if ((found != LRC_NONE && found != LRC_PLAIN) || !lrc_fold(t, sizeof t, title) ||
         !lrc_fold(a, sizeof a, artist) || (!strcmp(t, title) && !strcmp(a, artist)))
         return found;
-    int folded = lrclib_search(t, a, out, cancel, keep, found == LRC_NONE);
+    int folded = lrclib_search(t, a, out, cancel, keep, plain && found == LRC_NONE);
     if (found == LRC_PLAIN && folded != LRC_SAVED)
         return folded == LRC_CARD || folded == LRC_CANCELLED ? folded : found;
     return folded;
@@ -431,15 +437,17 @@ static int lrclib(const char *title, const char *artist, const char *out, volati
 /* kugou_obtainlyric(keyword, out), online_lyricthd's first source, in its place: LRCLIB alone, as
  * Kugou's often came back for another song, asked again while busy as Download Album Lyrics does.
  * Nonzero ends the thread's search, so NetEase, its next source, is skipped too (its search asks
- * for a phone-bound account and finds nothing); the page shows whatever out holds. ponytail:
- * LRCLIB's first synced result by title and artist (else plain), no duration check. */
+ * for a phone-bound account and finds nothing); the page shows whatever out holds. No
+ * plain lyrics: that page's reader (online_loadexlyric, 0x519f10) keeps lines with a time alone, so
+ * it would show none, and its Done take the song's saved copy away (0x5363dc). ponytail: LRCLIB's
+ * first synced result by title and artist, no duration check. */
 int ringnav_lyric_search(const char *keyword, const char *out) {
     /* stock's keyinfo, copied under its lock: file name, title (+0x200), album, artist (+0x500) */
     char key[0x600];
     void *keep = 0; /* one connection for the plain names' search and the tries */
     online_getkeyword_info(key);
     for (int k = 1;
-         lrclib(key + 0x200, key + 0x500, out, 0, &keep) == LRC_BUSY && k < LJ_BUSY_TRIES; ++k)
+         lrclib(key + 0x200, key + 0x500, out, 0, &keep, 0) == LRC_BUSY && k < LJ_BUSY_TRIES; ++k)
         usleep(LJ_RETRY_US);
     if (keep) curl_easy_cleanup(keep);
     return 1;
@@ -540,7 +548,7 @@ static struct {
 } al;
 
 static int al_fetch(const lyr_track *t, const char *out, volatile int *cancel) {
-    return lrclib(t->title, t->artist, out, cancel, &al.curl);
+    return lrclib(t->title, t->artist, out, cancel, &al.curl, 1);
 }
 
 static void *al_worker(void *unused) {

@@ -253,20 +253,21 @@ int ringnav_lrc_utf8(const char *path) {
 int ringnav_lyric(void) {
     free(lrc_file);
     lrc_file = 0;
-    int ret = stock_lyric_trampoline(), n = 0;
+    int ret = stock_lyric_trampoline(), n = 0, plain = 0;
     lrc_line *l = 0;
     lrc_mark *m = 0;
     char *file = lrc_file, **v = 0;
     unsigned lib = 0;
     void *q = P(mcl_pdeqplaylist, 0), *r = 0, *f = 0;
     lrc_file = 0;
-    if (file) { /* synced lines replace stock's; plain ones show when stock read none */
-        int stock_has = mclGetLyricSize() > 0;
+    if (file) { /* synced lines replace stock's; plain ones wait for the tags' when it read none */
+        int stock_has = mclGetLyricSize() > 0, timed;
         n = lrc_parse(file + 3 * !memcmp(file, "\xef\xbb\xbf", 3), &l, &m);
-        if (n > 0 && (l[0].time != LRC_FAR) == stock_has) {
+        timed = n > 0 && l[0].time != LRC_FAR;
+        plain = n > 0 && !timed && !stock_has;
+        if (timed && stock_has) {
             lrc_push(l, n, 1);
-            if (!stock_has) ret = 1;
-        } else { /* nothing to show: the tags may still fill the list, and lrc_parse's arrays go */
+        } else if (!plain) { /* nothing to show: the tags may still fill the list, and lrc_parse's arrays go */
             free(l), free(m), l = 0, m = 0, n = 0;
         }
     }
@@ -286,11 +287,20 @@ int ringnav_lyric(void) {
                 v = get(f, "UNSYNCEDLYRICS");
             }
         }
-        if (v && *v && **v && (n = lrc_parse(*v, &l, &m)) > 0) {
-            lrc_push(l, n, 0);
-            ret = 1;
+        if (v && *v && **v) {
+            lrc_line *tl = 0;
+            lrc_mark *tm = 0;
+            int tn = lrc_parse(*v, &tl, &tm);
+            if (tn > 0 && (!plain || tl[0].time != LRC_FAR)) { /* timed ones over a plain .lrc's */
+                free(l), free(m);
+                l = tl, m = tm, n = tn, tl = 0, tm = 0, plain = 0;
+                lrc_push(l, n, 0);
+                ret = 1;
+            }
+            free(tl), free(tm);
         }
     }
+    if (plain) lrc_push(l, n, 0), ret = 1;
     /* A card app's streamed track (a 0xf1 queue, which stock and the tags above skip): the .lrc the
      * app left for it (tidal.c app_lyrics), its server's lyrics, synced or plain. */
     char lp[96];

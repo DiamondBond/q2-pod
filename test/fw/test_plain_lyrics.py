@@ -6,9 +6,16 @@ import re
 
 import pytest
 
+import faults
 from test_lyrics import FAR, Loader, lrc, state, stock_words, taglib  # noqa: F401 (fixtures)
-from test_onlinematch import (LJ_CARD, LJ_DONE, LRC_NONE, LRC_PLAIN, LRC_SAVED, LRCLIB, Card, Net, Written, album,
-                              lrclib, search)
+from test_onlinematch import (LJ_CARD, LJ_DONE, LRC_NONE, LRC_PLAIN, LRC_SAVED, LRCLIB, Card, Net, Track, Written,
+                              album, keyinfo, lrclib, search)
+
+
+@pytest.fixture(scope='module')
+def library(library, tmp_path_factory):
+    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
+
 
 BOM = b'\xef\xbb\xbf'
 
@@ -31,12 +38,34 @@ def test_a_stamp_less_lrc_shows_its_lines_untimed_when_stock_read_none(fw, mcl, 
     assert not state(fw).next  # nothing timed to publish
 
 
-def test_a_stamp_less_lrc_beats_the_tags(fw, mcl, stock_words, taglib):
+def test_a_tags_timed_lyrics_beat_a_stamp_less_lrc(fw, mcl, stock_words, taglib):
     loader = Loader(fw, mcl, b'Words\n')
     loader.playing(b'/mnt/mmc/a.flac')
-    tags = taglib({'LYRICS': b'[00:01.00]tag\n'})
+    taglib({'LYRICS': b'[00:01.00]tag\n'})
+    assert loader.load() == 1 and loader.list == [(1, b'tag')]
+    assert state(fw).next  # its times are published
+
+
+@pytest.mark.parametrize('tags', [{'LYRICS': b'plain tag\n'}, {'UNSYNCEDLYRICS': b'plain tag\n'},
+                                  {'LYRICS': b'[ar:Me]\n'}, {}])
+def test_a_stamp_less_lrc_beats_a_tags_plain_lyrics(fw, mcl, stock_words, taglib, tags):
+    loader = Loader(fw, mcl, b'Words\n')
+    loader.playing(b'/mnt/mmc/a.flac')
+    taglib(tags)
     assert loader.load() == 1 and loader.list == [(FAR, b'Words')]
-    assert tags.calls == []
+    assert not state(fw).next
+
+
+@pytest.mark.parametrize('lrc_, tag', [(b'Words\n', b'[00:01.00]tag\n'), (b'Words\n', b'plain tag\n'),
+                                       (b'Words\n', b'[ar:Me]\n'), (b'[00:01.00]a\n', b'plain tag\n')])
+def test_the_lyrics_a_load_does_not_show_are_freed(fw, mcl, stock_words, taglib, lrc_, tag):
+    loader = Loader(fw, mcl, lrc_)
+    loader.playing(b'/mnt/mmc/a.flac')
+    taglib({'LYRICS': tag})
+    loader.load()
+    held = faults.held(fw)
+    loader.load()
+    assert faults.held(fw) == held
 
 
 @pytest.mark.parametrize('raw', [b'[ar:Me]\n[ti:Song]\n', b'  \n\n', b''])
@@ -131,6 +160,42 @@ def test_plain_lyrics_stay_when_the_folded_names_cannot_be_reached(fw):
     Net(fw, {LRCLIB: (answer,)})
     file = Lyric(fw)
     assert lrclib(fw, 'Hataałii'.encode(), 'Ł'.encode()) == LRC_PLAIN and file.text == BOM + b'Plain\n'
+
+
+def test_the_plain_lyrics_of_neither_name_are_taken_when_not_allowed(fw):
+    net = Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'Plain\n'})})
+    file = Written(fw)
+    assert lrclib(fw, 'Hataałii'.encode(), 'Ł'.encode(), plain=0) == LRC_NONE
+    assert len(net.urls) == 2 and file.paths == []
+
+
+def test_download_cover_and_lyrics_takes_no_plain_lyrics(fw):
+    """Its page shows timed lines alone, and its Done with none takes the saved copy away."""
+    Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'Plain\n'})})
+    file = Written(fw)
+    fw.mock('online_getkeyword_info', keyinfo(b'T', b'', b'A'))
+    assert fw.fn('ringnav_lyric_search', C.c_int, C.c_char_p, C.c_char_p)(b'kw', b'/tmp/out') == 1
+    assert file.paths == []
+
+
+def test_the_album_job_takes_plain_lyrics(fw):
+    Net(fw, {LRCLIB: plain_reply({'plainLyrics': 'Plain\n'})})
+    file, track = Written(fw), Track(title=b'T', artist=b'A')
+    fetch = fw.fn('onlinematch__al_fetch', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p)
+    assert fetch(C.addressof(track), b'/a/1.lrc.part', None) == LRC_PLAIN and file.text == BOM + b'Plain\n'
+
+
+SHADOW = b'/mnt/mmc/.downpic/1.lrc'
+
+
+@pytest.mark.parametrize('answer, log, saved, had', [
+    (LRC_PLAIN, [('unlink', b'/a/1.lrc.part')], 0, 1),
+    (LRC_SAVED, [('rename', b'/a/1.lrc.part', b'/a/1.lrc'), ('unlink', SHADOW)], 1, 0)])
+def test_a_songs_saved_copy_goes_for_timed_lyrics_alone(fw, answer, log, saved, had):
+    """The copy Download Cover & Lyrics once saved may be timed: plain lyrics leave it, and the song has lyrics."""
+    card = Card(fw, b'/a/1.flac', SHADOW)
+    state_, job, _ = album(fw, card, [b'/a/1.flac'], [answer], shadow=SHADOW)
+    assert state_ == LJ_DONE and (job.saved, job.had, job.none) == (saved, had, 0) and card.log == log
 
 
 def test_a_plain_track_is_saved_and_counted_as_saved(fw):

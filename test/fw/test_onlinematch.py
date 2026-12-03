@@ -691,9 +691,9 @@ def test_a_file_that_cant_open_or_close_is_a_card_error(fw):
     assert search(fw) == LRC_CARD
 
 
-def lrclib(fw, title, artist=b'A'):
-    fn = fw.fn('onlinematch__lrclib', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_void_p, C.c_void_p)
-    return fn(title, artist, b'/a/1.lrc.part', None, None)
+def lrclib(fw, title, artist=b'A', plain=1):
+    fn = fw.fn('onlinematch__lrclib', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_int)
+    return fn(title, artist, b'/a/1.lrc.part', None, None, plain)
 
 
 def test_a_title_lrclib_lacks_is_asked_again_without_its_accents(fw):
