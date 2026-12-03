@@ -63,16 +63,17 @@ static struct {
     int nhits, caphits, page_rows, page_last, same;
     int cancel, done; /* atomic: the UI sets cancel, the worker sets done */
     /* the UI's */
+    unsigned gen; /* library_gen as the repair starts */
     int running;
     unsigned timer;
     unsigned long thread;   /* as the workers' own handles */
     widget_t *owner, *page; /* page: the Playlists list the title is on, 0 once it is gone */
 } rp __attribute__((section(".scratch")));
 
-/* Also while the library is updated: the scan drops and refills songtable, so the ids already read
- * would name other songs. */
+/* Also once the library is updated, or a song deleted: the scan drops and refills songtable, so the
+ * ids already read would name other songs. library_gen moves before such a write. */
 static int rp_cancelled(void) {
-    return __atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) || library_scanning();
+    return __atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) || rp.gen != library_gen;
 }
 
 /* ASCII case folded, as SQLite's NOCASE does. */
@@ -385,9 +386,12 @@ void repair_playlist(widget_t *page, int cd_num) {
         return;
     }
     rp.cd = cd_num, rp.cancel = rp.done = rp.failed = rp.repaired = rp.missing = 0;
+    rp.gen = library_gen;
     rp.owner = page;
     rp.page = page && !tk_strcmp(widget_get_prop_str(page, "name", ""), "playlist_page") ? page : 0;
-    if (pthread_create(&rp.thread, 0, rp_worker, 0)) {
+    rp.timer = timer_add(rp_poll, 0, 250);
+    if (!rp.timer || pthread_create(&rp.thread, 0, rp_worker, 0)) {
+        stop_timer(&rp.timer);
         rp.owner = rp.page = 0;
         toast(tr("Could not save playlist"));
         return;
@@ -395,12 +399,4 @@ void repair_playlist(widget_t *page, int cd_num) {
     rp.running = 1;
     if (page) widget_on(page, EVT_DESTROY, rp_gone, page);
     if (rp.page) pl_title(rp.page, 1);
-    rp.timer = timer_add(rp_poll, 0, 250);
-    if (!rp.timer) { /* no poll: stop the worker and wait for it here: a row, or a busy database's
-                        500 ms */
-        __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
-        pthread_join(rp.thread, 0);
-        rp.running = 0, rp.owner = rp.page = 0;
-        toast(tr("Could not save playlist"));
-    }
 }

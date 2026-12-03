@@ -17,8 +17,8 @@ class Repair(C.Structure):
     _fields_ = [('rows', C.c_void_p), ('slots', C.c_void_p), ('hits', C.c_void_p), ('mask', C.c_uint),
                 ('cap', C.c_int), ('n', C.c_int), ('missing', C.c_int), ('repaired', C.c_int), ('cd', C.c_int),
                 ('failed', C.c_int), ('nhits', C.c_int), ('caphits', C.c_int), ('page_rows', C.c_int),
-                ('page_last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('running', C.c_int),
-                ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p)]
+                ('page_last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('gen', C.c_uint),
+                ('running', C.c_int), ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p)]
 
 
 # the card's files
@@ -176,6 +176,35 @@ def test_a_stop_keeps_the_rows_written(fw, tmp_path):
     real_sqlite(fw, path, stop)
     assert run_worker(fw, cd=2).repaired == 1
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac' and rows_of(path)[102][0] == '/mnt/mmc/Old/b.flac'
+
+
+def test_a_library_written_since_the_read_stops_it(fw, tmp_path):
+    """A scan that came and went before the write: its ids are other songs'."""
+    path = tmp_path / 'database.db'
+    build(path)
+    before = rows_of(path)
+    Card(fw, files={p: b'' for p in CARD})
+    gen = fw.var('library_gen', C.c_uint)
+
+    def scan(sql):
+        gen.value += sql.startswith(b'begin')
+    real_sqlite(fw, path, scan)
+    r = run_worker(fw, cd=2)
+    assert gen.value == 1 and (r.failed, r.repaired) == (0, 0) and rows_of(path) == before
+
+
+def test_without_a_poll_or_a_worker_nothing_starts(fw):
+    Card(fw, files={'/tmp/mmc_add': b''})
+    r, started, removed = fw.var('playlist_repair__rp', Repair), [], []
+    repair = fw.fn('repair_playlist', None, C.c_void_p, C.c_int)
+    fw.mock('fw_pthread_create', lambda *_: started.append(1) or 11)
+    fw.mock('timer_remove', lambda t, *_: removed.append(t) or 0)
+    fw.mock('timer_add', lambda *_: 0)
+    repair(None, 2)
+    assert not started and (r.running, r.timer) == (0, 0)
+    fw.mock('timer_add', lambda *_: 7)
+    repair(None, 2)
+    assert started and removed == [7] and (r.running, r.timer) == (0, 0)
 
 
 def test_a_commit_that_fails_saves_nothing_and_says_so(fw, tmp_path):
