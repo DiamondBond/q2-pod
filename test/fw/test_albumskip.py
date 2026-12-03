@@ -25,8 +25,8 @@ def opened(q):
     return [title_of(q, p) for p in q.opened]
 
 
-def start(q2, where=music_card, on='1', mode=0):
-    q = q2(*where(), config={'ALBUMSKIP': on})
+def start(q2, where=music_card, on='1', mode=0, config={}):
+    q = q2(*where(), config={'ALBUMSKIP': on, **config})
     q.update()
     q.albums()
     if mode:
@@ -368,12 +368,11 @@ def cf_fields(library):
     return host.offsets(library.parent/'coverflow.o', 'cf_page_t')
 
 
-@pytest.mark.parametrize('scope', range(5))  # the library, then coverflow.c's scopes
-def test_cover_flow_goes_on_through_the_covers_shown(q2, cf_fields, scope):
-    q = start(q2)
+def cover_flow(q, cf_fields, scope=0):
+    """Second's cover opened and its second song pressed, over Second, Alpha's First and Beta's First."""
     q.albums()
     rows = [r for r in q.rows() if int_of(r, 'id') >= 0]
-    shown = [rows[3], rows[0], rows[1]]  # its own order: Second, Alpha's First, Beta's First
+    shown = [rows[3], rows[0], rows[1]]  # its own order
     q.albums(), q.open_album('Second', 'Beta')
     albums, tracks = q.deques.new(), q.deques.new()
     q.deques[albums][:], q.deques[tracks][:] = shown, q.rows()
@@ -383,6 +382,12 @@ def test_cover_flow_goes_on_through_the_covers_shown(q2, cf_fields, scope):
                               ('scoped', scope, C.c_int)):
         kind.from_address(base + cf_fields[name]).value = value
     q.fw.fn('coverflow_play', None, C.c_int)(1)
+
+
+@pytest.mark.parametrize('scope', range(5))  # the library, then coverflow.c's scopes
+def test_cover_flow_goes_on_through_the_covers_shown(q2, cf_fields, scope):
+    q = start(q2)
+    cover_flow(q, cf_fields, scope)
     if scope in (3, 4):  # one album's songs alone, a playlist's: no covers' order, and the open page keeps its own
         q.play_for(SONG)
         assert opened(q) == ['Fall'] and q.status == STOPPED
@@ -392,6 +397,15 @@ def test_cover_flow_goes_on_through_the_covers_shown(q2, cf_fields, scope):
     else:
         q.play_for(4 * SONG)
         assert opened(q) == ['Fall', 'Dawn', 'Noon', 'Dusk', 'Other']
+
+
+@pytest.mark.parametrize('hide, want', [('1', ['Dawn', 'Dusk', 'Other']), ('0', ['Dawn', 'Noon', 'Dusk'])])
+def test_cover_flows_next_album_hides_duplicate_songs_as_its_cover_does(q2, cf_fields, hide, want):
+    q = start(q2, config={'CFDUPSONGS': hide})
+    q.library.db.execute("update songtable set title='Dawn' where title='Noon'")  # a copy; opened() names its file
+    cover_flow(q, cf_fields)
+    q.play_for(4 * SONG)
+    assert opened(q)[1:4] == want
 
 
 def test_view_queue_open_takes_the_new_albums_row_count(q2):

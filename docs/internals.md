@@ -1337,11 +1337,13 @@ Which output it follows is `headset_headphones` in `patch/headset.c`: Bluetooth 
 
 hciplayer's PEQ filter `play()` runs `xfeed_run` on each stereo block after the EQ, Mono Audio and Swap L/R, and before crossfade and the visualizer's tap, so a held tail is not crossfed twice. It slides out while Mono Audio is on, and while the AirPlay sender mutes the Q2 (the speaker then gets the song without it, as it does without the EQ). DSD and DoP never reach it. The file is looked for once a second of audio until it appears, then read each block, as Mono Audio's is.
 
-A level change slides the coefficients over 20 ms (rate / 50 frames), so a change or Mono Audio's switch does not click. Off is the identity: a settled Off block is not touched, so Off is bit-exact and costs only the watch. State under 1e-30 is zeroed once every 1024 frames, since MIPS traps on denormals, and a NaN or infinite input sample is zeroed. Rates from 8 to 384 kHz are filtered, others pass. A gapless join carries the filter's state from a track that ends (within 2 s of its end) to the next, when it is the same instance and less than 3 s old (`feed_leave` and `feed_adopt` in `patch/peq_player.c`).
+A level change slides the coefficients over 20 ms (rate / 50 frames), so a change or Mono Audio's switch does not click. Off is the identity: a settled Off block is not touched, so Off is bit-exact and costs only the watch. State under 1e-30 is zeroed once every 1024 frames, since MIPS traps on denormals, and a NaN or infinite input sample is zeroed. Rates from 8 to 384 kHz are filtered, others pass. A gapless join carries the filter's state from a track that ends (within 2 s of its end) to the next, when that track's filter played the last block, the rate is the same and less than 3 s have passed (`feed_leave` and `feed_adopt` in `patch/peq_player.c`).
 
 ponytail: Internet Radio and Spotify (through q2video, or Spotify's `aplay`) get no Crossfeed; only this filter has it. `writer` in `patch/video.c` would need the same design to lift that. Line Out and the USB DAC get none by design.
 
-Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response against a Python bs2b reference at the three levels, the slide, the carry, the rate range and a NaN burst, and the player's join and Mono's exact mean. `test/fw/test_crossfeed.py`: the output rule.
+ponytail: no headroom is taken. What is alike in both ears keeps its level, but where they differ a full-scale peak can come out higher: at most 2.4 dB at 44.1 kHz and 2.7 dB at 384 kHz (High; 1.8 and 2.0 dB on Low). A preamp, as the EQ's Auto is, would lift that.
+
+Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response against a Python bs2b reference at the three levels, the slide, the carry, the rate range and a NaN burst; and in the player, each block against that filter run beside it: each level, Mono Audio, what carries the memory and what does not, Crossfade after it, and AirPlay without it. `test/fw/test_crossfeed.py`: the output rule, and the filter in the chain with the EQ off.
 
 ## Resume
 
