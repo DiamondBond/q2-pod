@@ -229,6 +229,20 @@ done:
     return (int)n;
 }
 
+/* An artist's or a genre's page: list's rows whose tag at field names it among others take its
+ * name, which what opens from a row, its hold menu and Album Skip ask by: the tag a grouped row
+ * shows is one of its songs', and by that the album's other songs of the name would be left out.
+ * The album's identity (album_cmp) has neither field. A row without memory keeps its tag. */
+void tag_split_rows(void *list, unsigned field, const char *name, int artists) {
+    char *s;
+    if (!name || !*name || !(artists ? tag_split_artists() : tag_split_genres())) return;
+    for (unsigned i = 0, n = deque_size(list); i < n; ++i) {
+        char **tag = (char **)((char *)deque_at(list, i) + field);
+        if (tag_split_has(*tag, name, artists) && strcasecmp(*tag, name) && (s = strdup(name)))
+            free(*tag), *tag = s;
+    }
+}
+
 /* The tags that name one of the names in lhs's column, other than as their whole, quoted for SQL as
  * "'A; B','C; D'" (0 when none, too many, or no memory). lhs is the expression the stock term
  * compares: songer, the album artist's, or style. The match is the library's own tags, asked once

@@ -465,6 +465,7 @@ enum {
     /* Library & Folders' Split Artists and Split Genres (tag_split.c) */
     POD_SPLIT_ARTISTS,
     POD_SPLIT_GENRES,
+    POD_ALBUM_SKIP, /* Library & Folders' Album Skip: albumskip.c, off by default */
     POD_COUNT
 };
 int pod_value(int i);

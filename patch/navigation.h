@@ -122,7 +122,8 @@ typedef struct {
         wake_down, /* 1: the held Centre press passes; 2: it is dropped */
         charge_held, artist_cf, year_old, resume, lock_clock, artist_az, hold_home, standby_limit,
         eq_output, smart_wifi, big_library, playlist_cf, scan_durations, cf_position, hide_stream,
-        hide_folder, remind_daily, crossfeed; /* crossfeed: Playback's level, 0 Off .. 3 High */
+        hide_folder, remind_daily, album_skip,
+        crossfeed; /* crossfeed: Playback's level, 0 Off .. 3 High */
     widget_t *pod_label[POD_COUNT];
     widget_t *art_cf_win;
     void *art_cf_list;     /* the artist page given its Coverflow, the albums pending */
@@ -481,6 +482,7 @@ int class_query(unsigned cls, void *r);
 int tag_split_artists(void), tag_split_genres(void);
 int tag_split_has(const char *tag, const char *name, int artists);
 int tag_split_list(int cls, void *list);
+void tag_split_rows(void *list, unsigned field, const char *name, int artists);
 char *tag_split_sql(const char *sql);
 widget_t *np_more(void);
 void album_open(void *r);
@@ -680,6 +682,13 @@ void smart_wifi_release(void);
 
 /* navigation.c: the length of a leading "The ", "A " or "An " that library sorting skips, else 0 */
 unsigned article(const char *s);
+
+/* albumskip.c: Album Skip (Playback → Library & Folders). browsed: ringnav_album_detail's row of
+ * list (cls its class) and Cover Flow's (0xff10); loaded: ringnav_load's queue and type, after
+ * stock's load; next: playback.c's natural list end, 1 when the next album's tracks replace the
+ * queue and the caller starts them */
+void albumskip_browsed(int cls, void *list, void *r), albumskip_loaded(void *q, int type);
+int albumskip_next(void);
 
 /* battery.c */
 void battery_tick(int level, int cable);

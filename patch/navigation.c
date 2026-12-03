@@ -3247,7 +3247,8 @@ static const struct {
              { &sr_setting, "SAMPLERATE" },
              { &st.crossfeed, "CROSSFEED" },
              { &split_on[0], "SPLITARTISTS" },
-             { &split_on[1], "SPLITGENRES" } };
+             { &split_on[1], "SPLITGENRES" },
+             { &st.album_skip, "ALBUMSKIP" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* a row's choices: Artist albums and the lock screen's Background and Slider three, Standby limit
  * and Crossfeed four, every other row two */
@@ -3347,6 +3348,7 @@ static void pod_text(int i) {
           N_("Crossfeed: High") },
         { N_("Split Artists") },
         { N_("Split Genres") },
+        { N_("Album Skip") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
@@ -3516,7 +3518,8 @@ static const unsigned char playset_order[] = {
 static const unsigned char library_order[] = {
     2 /* Artists */,     3 /* Split Artists */,      4 /* Split Genres */,
     8 /* Album View */,  5 /* Artist album order */, 1 /* Year order */,
-    6 /* Folder Root */, 0 /* Folder skip */,        7 /* Folder art */,
+    6 /* Folder Root */, 0 /* Folder skip */,        9 /* Album Skip */,
+    7 /* Folder art */,
 };
 /* Connections, personalisation and daily controls, then device maintenance; About stays last.
  * Stock's Wheel Function, In-Vehicle, General and System stay hidden, its page left whole: the
@@ -3631,7 +3634,8 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         st.root_label = list_row(view, "playset_folderjump", root_click, 0);
         root_text(name);
         pod_rows(win, "scroll_view_playset", POD_FOLDERCOVER, 1, cover_icons + 1);
-        pod_rows(win, "scroll_view_playset", POD_ALBUM_GRID, 1, icons); /* under Artists */
+        pod_rows(win, "scroll_view_playset", POD_ALBUM_GRID, 1, icons);     /* under Artists */
+        pod_rows(win, "scroll_view_playset", POD_ALBUM_SKIP, 1, icons + 1); /* after Folder Skip */
         reorder(view, library_order, sizeof library_order);
         return result;
     }
@@ -7387,6 +7391,7 @@ void album_open(void *r) {
 }
 int ringnav_album_detail(int cls, void *r) {
     album_open(cls == CLASS_ALBUMS ? r : 0);
+    albumskip_browsed(cls, P(p_deque_showlist, 0), r);
     return stock_detail_trampoline(cls, r);
 }
 /* The opened album, when the classinfo 0xff10 loads is still its name and artist. */
@@ -7675,6 +7680,7 @@ static int artist_list(int tab) {
     }
     if (mine) deque_destroy(mine);
     deque_destroy(all);
+    tag_split_rows(list, REC_ARTIST, artist_name(), 1); /* last: the covers match the tags */
     return n;
 }
 int ringnav_artist_list(int tab) {
@@ -7868,6 +7874,8 @@ int ringnav_localclass(int cls) {
     if (n > 0 && cls == 0xff10 && a) album_only(list, a, 0), n = (int)deque_size(list);
     if (n > 0 && cls == CLASS_ALBUMS) n = coverflow_split(list);
     if (n > 0 && (cls == 0xf004 || cls == 0xf006)) n = tag_split_list(cls, list); /* tag_split.c */
+    if (n > 0 && cls == 0xff03 && !g_local_classinfo_save[0xc]) /* a genre's albums */
+        tag_split_rows(list, REC_GENRE, (const char *)g_local_classinfo_save + 0x30d, 0);
     if (n > 0 && (cls == 0xf00a || cls == 0xf008 || cls == 0xf007)) /* My Fav, Frequent, Recent */
         fav_titles(list, n);
     /* an untagged song's row reads its file name without the extension (track_name). Bounded by

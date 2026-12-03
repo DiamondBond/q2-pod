@@ -3451,6 +3451,7 @@ static unsigned cover_load __attribute__((section(".scratch"))); /* playback_loa
  * playlist set (docs/internals.md, Cover Flow scope), its load marked for Now Playing's More
  * (coverflow_playlist_queue). A playlist's gone rows stay out of it, the row itself aside (its file
  * was there at the press); play_folder's copy is made before the filtered deque goes. */
+extern void albumskip_browsed(int, void *, void *); /* albumskip.c */
 void coverflow_play(int row) {
     int cls = cf.scoped == PLAYLISTS ? 0xf001 : 0xff10, at = row;
     void *q = gone ? song_list() : cf.tracks;
@@ -3459,6 +3460,10 @@ void coverflow_play(int row) {
             at -= i < row;
         else
             _deque_push_back(q, deque_at(cf.tracks, (unsigned)i));
+    /* Album Skip's order: the covers' */
+    if (cf.scoped != PLAYLISTS && cf.scoped != ALBUM_TRACKS && cf.albums &&
+        (unsigned)cf.album < deque_size(cf.albums))
+        albumskip_browsed(0xff10, cf.albums, deque_at(cf.albums, (unsigned)cf.album));
     play_folder(q, at, cls);
     if (q != cf.tracks) deque_destroy(q);
     if (cls == 0xf001) cover_load = playback_loads; /* its load, play_folder's */

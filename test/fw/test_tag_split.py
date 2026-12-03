@@ -228,3 +228,30 @@ def test_the_switch_off_leaves_the_list_as_stock_has_it(fw, deques):
     Config(fw)
     assert run(fw, deques, 0xf004, [('Beta; Gamma', 1), (None, -1)]) == (2, [('Beta; Gamma', 1), (None, -1)])
     assert run(fw, deques, 0xf004, []) == (0, [])
+
+
+def named(fw, tags, artists=1, name=b'A'):
+    """tag_split_rows over rows whose artist tags are tags: their tags after."""
+    rows, libc = Rows(fw), C.CDLL(None)
+    libc.strdup.restype, libc.strdup.argtypes = C.c_void_p, [C.c_char_p]
+    recs = [C.create_string_buffer(O['REC_SIZE']) for _ in tags]
+    for rec, tag in zip(recs, tags):
+        C.c_void_p.from_buffer(rec, O['REC_ARTIST']).value = libc.strdup(tag) if tag is not None else None
+    list_ = rows.rows([C.addressof(r) for r in recs])  # the list holds its own copies of the rows
+    fw.fn('tag_split_rows', None, C.c_void_p, C.c_uint, C.c_char_p, C.c_int)(list_, O['REC_ARTIST'], name, artists)
+    return [C.c_char_p.from_address(r + O['REC_ARTIST']).value for r in rows[list_]]
+
+
+TAGS = [b'A', b'a', b'A; B', b'C feat. A', b'AB; C', None]
+
+
+def test_an_artists_album_rows_take_the_pages_name_where_their_tag_names_it(fw):
+    """A row of the artist's albums carries one song's tag; what it opens asks by that tag."""
+    Config(fw, SPLITARTISTS=1)
+    assert named(fw, TAGS) == [b'A', b'a', b'A', b'A', b'AB; C', None]
+    assert named(fw, TAGS, name=b'') == TAGS and named(fw, TAGS, artists=0) == TAGS  # no name; Split Genres is off
+
+
+def test_the_switch_off_leaves_an_artists_album_rows_alone(fw):
+    Config(fw)
+    assert named(fw, TAGS) == TAGS
