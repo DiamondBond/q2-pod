@@ -283,9 +283,10 @@ static int tag_row(void *ctx, int argc, char **v, char **c) {
  * compares: songer, the album artist's, or style. The tags are the library's own, so a name's songs
  * read from every spelling in it, and the exact test is the rule above, not LIKE's wildcards. Where
  * they come to more than TAG_IN_MAX, or could not all be read (no memory, the database busy), the
- * term is the query's own where, the name anywhere in the tag: a name that is listed always has its
- * songs. The last name's term is kept until library_gen moves: a page, its albums and Album Skip's
- * tries ask for one name again and again, on the UI thread. */
+ * term is the query's own where, the name anywhere in the tag: never an empty page for want of room
+ * (with no memory even for that, stock's query runs). The last name's term is kept until
+ * library_gen moves: a page, its albums and Album Skip's tries ask for one name again and again, on
+ * the UI thread. */
 static char *split_term(const char *lhs, unsigned lhs_len, const char *name, int artists) {
     static struct {
         char *sql, *term; /* sql is the key: the column, its rule with it, and the name */
