@@ -61,7 +61,7 @@ esac''')
     fake(bin_dir, 'ifconfig', 'exit 0')
     if blocking:
         # the real sleep, which never ends in time: a watcher that holds the script holds the test too
-        fake(bin_dir, 'sleep', f'echo $$ >> {tmp}/sleeppids; exec /bin/sleep 100')
+        fake(bin_dir, 'sleep', 'exec /bin/sleep 100')
     else:
         fake(bin_dir, 'sleep', f'''echo "$1" >> {tmp}/sleeps
 n=$(cat {tmp}/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > {tmp}/n
@@ -133,15 +133,16 @@ def test_the_script_returns_while_the_watcher_still_sleeps(tmp_path):
     bin_dir = world(tmp_path, blocking=True)
     env = dict(os.environ, PATH=f'{bin_dir}:' + os.environ['PATH'])
     started = time.monotonic()
+    # a group of its own: the watcher and its sleeps end with it
+    script = subprocess.Popen(['sh', '-c', script_text(tmp_path, wait=False)], env=env, start_new_session=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        done = subprocess.run(['sh', '-c', script_text(tmp_path, wait=False)], env=env,
-                              capture_output=True, text=True, timeout=20)
-        assert done.returncode == 0
+        script.communicate(timeout=20)
+        assert script.returncode == 0
         assert time.monotonic() - started < 15
     finally:
-        sleepers = (tmp_path/'sleeppids').read_text().split() if (tmp_path/'sleeppids').exists() else []
-        for pid in sleepers:
-            try:
-                os.kill(int(pid), signal.SIGKILL)
-            except OSError:
-                pass
+        try:
+            os.killpg(script.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        script.wait()

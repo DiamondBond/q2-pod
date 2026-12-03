@@ -17,7 +17,7 @@ class Repair(C.Structure):
     _fields_ = [('rows', C.c_void_p), ('slots', C.c_void_p), ('hits', C.c_void_p), ('mask', C.c_uint),
                 ('cap', C.c_int), ('n', C.c_int), ('missing', C.c_int), ('repaired', C.c_int), ('cd', C.c_int),
                 ('failed', C.c_int), ('nhits', C.c_int), ('caphits', C.c_int), ('page_rows', C.c_int),
-                ('page_last', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('running', C.c_int),
+                ('page_last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('running', C.c_int),
                 ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p)]
 
 
@@ -129,3 +129,33 @@ def test_a_stop_before_the_read_writes_nothing(fw, tmp_path):
     r = run_worker(fw, cd=2, cancel=1)
     assert (r.done, r.failed, r.repaired) == (1, 0, 0)
     assert rows_of(path) == before
+
+
+def test_a_row_moved_while_it_works_is_not_written_over(fw, tmp_path):
+    """A reorder swaps two rows' ids (ple_move): the id read for a missing song is then another song's."""
+    path = tmp_path / 'database.db'
+    build(path)
+    Card(fw, files={p: b'' for p in CARD})
+    moved = []
+
+    def swap(sql):
+        if moved or not sql.startswith((b'begin', b'update')):
+            return
+        moved.append(1)
+        db = sqlite3.connect(path)
+        for old, new in ((101, 9), (110, 101), (9, 110)):
+            db.execute('update playlist set id=? where id=?', (new, old))
+        db.commit()
+        db.close()
+    real_sqlite(fw, path, swap)
+    r = run_worker(fw, cd=2)
+    got = rows_of(path)
+    assert moved and r.repaired == 3  # the other three
+    assert got[101][0] == '/usb/x.flac' and got[110][0] == '/mnt/mmc/Old/a.flac'
+
+
+def test_the_poll_goes_on_until_the_worker_is_done(fw):
+    r = fw.var('playlist_repair__rp', Repair)
+    r.done, r.running, r.timer = 0, 1, 7
+    assert fw.fn('playlist_repair__rp_poll', C.c_int, C.c_void_p)(None) == 8  # RET_REPEAT: no timer to make
+    assert r.running == 1 and not fw.calls('timer_add')

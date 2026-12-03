@@ -107,7 +107,7 @@ struct seen {
     char **slot;
     unsigned mask;
 };
-/* 1 when s was not in t and is now (its own lower case copy); 0 when it was, or on no memory. */
+/* 1 when s was not in t and is now (its own lower case copy), 0 when it was, -1 on no memory. */
 static int seen_add(struct seen *t, const char *s) {
     unsigned h = fnv_lower(FNV_SEED, s), k = h & t->mask;
     for (; t->slot[k]; k = (k + 1) & t->mask) {
@@ -117,7 +117,7 @@ static int seen_add(struct seen *t, const char *s) {
         if (!a[i] && !s[i]) return 0;
     }
     char *copy = calloc(1, strlen(s) + 1);
-    if (!copy) return 0;
+    if (!copy) return -1;
     for (unsigned i = 0; (copy[i] = (char)lower_ascii((unsigned char)s[i])); ++i) {}
     t->slot[k] = copy;
     return 1;
@@ -182,7 +182,7 @@ int tag_split_list(int cls, void *list) {
     if (!t.slot || !news || !out) goto done;
     for (i = 0; i < rows;
          ++i) /* a name that stays is in the set, so a part equal to it is dropped */
-        if (!split[i]) seen_add(&t, P(deque_at(list, i), field) ?: "");
+        if (!split[i] && seen_add(&t, P(deque_at(list, i), field) ?: "") < 0) goto done;
     for (i = 0; i < rows; ++i) {
         if (!split[i]) continue;
         const char *name = P(deque_at(list, i), field);
@@ -191,11 +191,13 @@ int tag_split_list(int cls, void *list) {
             char *s = calloc(1, spans[j].len + 1);
             if (!s) goto done;
             memcpy(s, name + spans[j].at, spans[j].len), s[spans[j].len] = 0;
-            if (seen_add(&t, s)) {
+            int added = seen_add(&t, s);
+            if (added > 0) {
                 push_part(news, deque_at(list, i), name, s);
                 ++nn;
             }
             free(s);
+            if (added < 0) goto done;
         }
     }
     arr = calloc(1, (nn ? nn : 1) * sizeof *arr);
@@ -377,7 +379,7 @@ char *tag_split_sql(const char *sql) {
         free(tags);
         from = end, p = end, changed = 1;
     }
+    if (changed) put(&b, from, (unsigned)strlen(from));
     if (!changed || b.bad) return free(b.s), (char *)0;
-    put(&b, from, (unsigned)strlen(from));
     return b.s;
 }

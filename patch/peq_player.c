@@ -47,7 +47,7 @@ static int feed_carry_id;
 static void feed_leave(player_state *s) {
     if (s->id != last_id || s->fresh) return; /* a new instance's own negotiation keeps it */
     feed_carry_id = 0;
-    if (!s->ending || !s->feed.on) return;
+    if (!s->ending || !s->feed.on || s->dsp.channels != 2) return; /* a mono track never ran it */
     feed_carry = s->feed, feed_carry_id = s->id;
 }
 static void feed_adopt(player_state *s) {

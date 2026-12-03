@@ -8,8 +8,8 @@
   - Controls: after **Shut Down?** is cancelled, the next hold of another button works. It did nothing, once. Thanks to jackngzx (q2-neo) for finding it.
   - Now Playing: when you skip to a song whose cover takes a moment to read, the last cover stays up for up to a second instead of the blank one. Classic is as before. After q2-neo, by jackngzx.
   - Playback: **Crossfeed**, under **Mono Audio**, lets each ear hear a little of the other channel, as speakers do: **Off**, **Low**, **Medium** or **High**. It works on the headphone jacks and Bluetooth, not on Line Out, USB, DSD or streams. Off by default. Its design is Boris Mikhaylov's bs2b.
-  - Playback: **Album Skip**, in **Library & Folders**, plays the next album when one ends. Off by default.
-  - Library: **Split Artists** and **Split Genres**, in **Library & Folders**, list a song tagged "A; B", "A / B" or "A feat. B" under each name. **AC/DC** and **Simon & Garfunkel** stay whole. Off by default.
+  - Playback: **Album Skip**, in **Library & Folders**, plays the next album when one ends. Shuffle, repeat or a changed queue stop this. Off by default.
+  - Library: **Split Artists** and **Split Genres**, in **Library & Folders**, list a song tagged "A; B" or "A / B" under each name, and **Split Artists** one tagged "A feat. B". **AC/DC** and **Simon & Garfunkel** stay whole. Off by default.
   - Albums: an album of more than one disc shows **Disc 1**, **Disc 2** and so on at each disc's first song, on its page, in **Go to Album** and in Cover Flow.
   - Playlists: **Repair Playlist**, in a playlist's hold menu, finds songs you moved or renamed on the card, in their same places in the playlist. Run **Update Library** first. It removes nothing.
   - Lyrics: a `.lrc` with no times shows its lines, as plain lyrics in a tag do. **Download Cover & Lyrics** and **Download Album Lyrics** take a song's plain lyrics when there are no synced ones.

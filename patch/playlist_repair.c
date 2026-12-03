@@ -60,7 +60,7 @@ static struct {
     rp_hit_t *hits;
     unsigned mask;
     int cap, n, missing, repaired, cd, failed;
-    int nhits, caphits, page_rows, page_last;
+    int nhits, caphits, page_rows, page_last, same;
     int cancel, done; /* atomic: the UI sets cancel, the worker sets done */
     /* the UI's */
     int running;
@@ -245,18 +245,39 @@ static int rp_pages(void *db, int cd, int (*row)(void *, int, char **, char **))
     }
 }
 
-/* Playlist row `row` (of cd) takes song's columns, as stock's Add to Playlist writes them. 1 when
- * one row changed: a row or a song gone since the read changes none. */
-static int rp_write(void *db, int cd, int row, int song) {
+/* Whether the row m was read from still holds its song: a reorder (ple_move) swaps rows' ids. */
+static int rp_is(void *ctx, int n, char **v, char **c) {
+    const rp_row_t *m = ctx;
+    rp.same = n > 2 && v[0] && rp_text(RP_FNV, v[0]) == m->path &&
+              (v[1] ? atoi(v[1]) : 0) == m->start && (v[2] ? atoi(v[2]) : 0) == m->end;
+    return 0;
+}
+/* m's playlist row (of cd) takes song's columns, as stock's Add to Playlist writes them. 1 when
+ * one row changed: a row or a song gone, or moved, since the read changes none. */
+static int rp_update(void *db, int cd, rp_row_t *m, int song) {
     char sql[640];
     int changed = 0;
     tk_snprintf(sql, sizeof sql,
+                "select fileurl,time,time_end from playlist where id=%d and cd_num=%d", m->id, cd);
+    rp.same = 0;
+    if (sqlite3_exec(db, sql, rp_is, m, 0) || !rp.same) return 0;
+    tk_snprintf(sql, sizeof sql,
                 "update playlist set (%s)=(select %s from songtable where id=%d) "
                 "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d)",
-                RP_COLS, RP_COLS, song, row, cd, song);
+                RP_COLS, RP_COLS, song, m->id, cd, song);
     if (sqlite3_exec(db, sql, 0, 0, 0)) return 0;
     sqlite3_exec(db, "select changes()", rp_changes, &changed, 0);
     return changed == 1;
+}
+/* The look and the write are one transaction, so no reorder comes between them. */
+static int rp_write(void *db, int cd, rp_row_t *m, int song) {
+    if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) return 0;
+    int ok = rp_update(db, cd, m, song);
+    if (sqlite3_exec(db, "commit", 0, 0, 0)) {
+        sqlite3_exec(db, "rollback", 0, 0, 0);
+        return 0;
+    }
+    return ok;
 }
 
 /* Another row already holds this path and CUE track: repointing this one would make a second copy.
@@ -278,7 +299,7 @@ static void rp_fix(void *db) {
         if (!m->missing) continue;
         int song = m->total == 1 ? m->first : m->total > 1 && m->same == 1 ? m->same_id : 0;
         unsigned long long path = m->total == 1 ? m->first_path : m->same_path;
-        if (!song || rp_held(i, path, m) || !rp_write(db, rp.cd, m->id, song)) continue;
+        if (!song || rp_held(i, path, m) || !rp_write(db, rp.cd, m, song)) continue;
         m->missing = 0, m->path = path;
         ++rp.repaired;
     }
@@ -329,11 +350,8 @@ static void rp_say(void) {
 }
 
 static int rp_poll(const void *unused) {
+    if (!__atomic_load_n(&rp.done, __ATOMIC_ACQUIRE)) return 8; /* RET_REPEAT */
     rp.timer = 0;
-    if (!__atomic_load_n(&rp.done, __ATOMIC_ACQUIRE)) {
-        rp.timer = timer_add(rp_poll, 0, 250);
-        return 0;
-    }
     pthread_join(rp.thread, 0);
     rp.running = 0, rp.owner = 0;
     if (rp.page) pl_title(rp.page, 0);

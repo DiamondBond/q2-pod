@@ -1664,6 +1664,26 @@ static void feed_check(void) {
     }
     b.uninit(&b);
     *mono_file = 0;
+    /* a mono track between two stereo ones: the second starts as any new track does */
+    track(&a, 48000);
+    for (int i = 0; i < FEED_A; ++i) {
+        unsigned p = i * 1024;
+        feed_block(&a, in, out, 1024, &p);
+    }
+    a.uninit(&a);
+    memset(&b, 0, sizeof b);
+    af_data one = {0, 0, 48000, 1, 0x1d, 4};
+    assert(peq_open(&b) == 1 && negotiate(&b, &one) == 1);
+    for (int i = 0; i < FEED_A; ++i) {
+        peq_pts = (double)(i + 1) * 1024 / 48000;
+        af_data d = {in, 1024 * 4, 48000, 1, 0x1d, 4};
+        assert(b.play(&b, &d) == &d);
+    }
+    b.uninit(&b);
+    track(&a, 48000);
+    feed_block(&a, in, out, 1024, &(unsigned){0});
+    assert(!memcmp(out, feed_ref, sizeof out));
+    a.uninit(&a);
     *feed_file = 0;
     puts("PEQ crossfeed: a gapless join carries the filter with the EQ bypassed; Mono Audio slides it out");
 }

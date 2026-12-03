@@ -4,13 +4,19 @@ and " / " only. Nothing else splits, so AC/DC, Simon & Garfunkel, Earth, Wind & 
 Florence + the Machine stay whole, and "Rock/Pop" and "R&B" are single genres. Names are trimmed, an empty part is
 no name, and a name matches ASCII case aside. A bracket's feat. part ends at its close, and what follows it up to
 the next separator is dropped. The list builder and the SQL widening use this rule too: the list runs on conftest's
-Rows deques with the copies a firmware push makes, the SQL on Python's sqlite3. The out-of-memory paths are not run here."""
+Rows deques with the copies a firmware push makes, the SQL on Python's sqlite3."""
 import ctypes as C
 import sqlite3
 
+import faults
 import pytest
 
 from conftest import O, Config, Rows
+
+
+@pytest.fixture(scope='module')
+def library(library, tmp_path_factory):
+    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 @pytest.mark.parametrize('tag, name, artists, want', [
@@ -268,3 +274,23 @@ def test_a_widened_albums_query_leaves_stocks_own_test_of_the_tag_out(fw, songs)
         run(b'db', b"select id,album,songer,fileurl from songtable where songer like '%s' group by album" % name.value,
             None, C.cast(name, C.c_char_p), 1)
     assert not seen[0] and seen[1] and seen[2]  # B is named among others; the other two keep stock's test
+
+
+def test_out_of_memory_for_a_name_leaves_the_list_as_stock_has_it(fw, deques):
+    Config(fw, SPLITARTISTS=1)
+    spec = [('L' * 700, 1), ('Beta; Gamma', 2)]
+    faults.arm(fw, calloc_from=600)  # the long name's own copy, in the names already listed
+    got = run(fw, deques, 0xf004, spec)
+    faults.arm(fw)
+    assert faults.failed(fw) and got == (2, spec)
+
+
+def test_out_of_memory_at_the_querys_end_leaves_stocks_query(fw, songs):
+    """Cut short there, the query would lose the terms after the name: other albums' songs."""
+    Config(fw, SPLITARTISTS=1)
+    sql = "select * from songtable where " + ' ' * 600 + "songer like 'B' and album like 'X'" + ' ' * 3000
+    assert widen(fw, sql).rstrip().endswith("album like 'X'")
+    faults.arm(fw, realloc=2)
+    got = widen(fw, sql)
+    faults.arm(fw)
+    assert faults.failed(fw) and got is None
