@@ -1584,108 +1584,153 @@ static unsigned block(af_instance *af, float *out, unsigned frames, unsigned *n,
     return (unsigned)d.len / 8;
 }
 
-/* Crossfeed in hciplayer's chain with the EQ bypassed (peq_player.c play, feed_leave and feed_adopt): a
- * gapless join carries the filter, so two instances give one run's samples, and Mono Audio slides it out,
- * leaving the mono mean exactly. */
+/* Crossfeed in hciplayer's chain with the EQ bypassed (peq_player.c play, feed_leave and feed_adopt): what plays is
+ * crossfeed.c's filter on the same signal (crossfeed_check holds that to bs2b) at the level in the file; Mono Audio
+ * slides it out; a gapless join carries its memory, and nothing else does; Crossfade comes after it. */
 static volatile int *feed_file, *mono_file;
-static volatile int *int_file(const char *path, volatile int **slot, int v) {
-    if (!*slot) {
-        int fd = open(path, O_RDWR | O_CREAT, 0644);
-        assert(fd >= 0 && !ftruncate(fd, sizeof(int)));
-        void *p = mmap(0, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        assert(p != MAP_FAILED && !close(fd));
-        *slot = p;
-    }
-    **slot = v;
-    return *slot;
+static void int_file(const char *path, volatile int **slot) {
+    int fd = open(path, O_RDWR | O_CREAT, 0644);
+    assert(fd >= 0 && !ftruncate(fd, sizeof(int)));
+    *slot = mmap(0, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    assert(*slot != MAP_FAILED && !close(fd));
 }
-/* One stereo block of a fixed signal from frame *n; in keeps the input, out gets what plays. */
-static void feed_block(af_instance *af, float *in, float *out, unsigned frames, unsigned *n) {
-    for (unsigned i = 0; i < frames; ++i) {
-        in[2 * i] = 0.5f * sinf(0.01f * (float)(*n + i));
-        in[2 * i + 1] = 0.25f * cosf(0.0137f * (float)(*n + i));
-    }
-    memcpy(out, in, frames * 8);
-    *n += frames;
-    peq_pts = (double)*n / 48000;
-    af_data d = {out, (int)(frames * 8), 48000, 2, 0x1d, 4};
-    assert(af->play(af, &d) == &d && d.len == (int)(frames * 8));
+static xfeed_dsp feed_want; /* the filter the blocks should come from */
+static void feed_signal(float *a, unsigned *n) { /* one block of 1024 frames from frame *n */
+    for (unsigned i = 0; i < 1024; ++i, ++*n) a[2 * i] = 0.5f * sinf(0.01f * *n), a[2 * i + 1] = 0.25f * cosf(0.0137f * *n);
 }
-#define FEED_A 423 /* blocks of 1024 frames on the outgoing track: past 8 s of a 10 s track, its ending */
-#define FEED_B 141 /* the next track: 3 s */
-#define FEED_M 4   /* Mono Audio's blocks after the carry, each with a 20 ms slide first */
-static float feed_ref[(FEED_A + FEED_B) * 2048]; /* one instance's output for the same signal, in one pass */
+static unsigned feed_play(af_instance *af, float *a, unsigned n, int rate) { /* the frames put out */
+    peq_pts = (double)n / rate;
+    af_data d = {a, 1024 * 8, rate, 2, 0x1d, 4};
+    assert(af->play(af, &d) == &d && d.audio == a && d.len % 8 == 0);
+    return (unsigned)d.len / 8;
+}
+static void feed_block(af_instance *af, unsigned *n, int rate, int level) {
+    static float in[2048], want[2048], out[2048];
+    feed_signal(in, n);
+    memcpy(out, in, sizeof in);
+    if (*mono_file)
+        for (int i = 0; i < 1024; ++i) in[2 * i] = in[2 * i + 1] = (in[2 * i] + in[2 * i + 1]) * 0.5f;
+    memcpy(want, in, sizeof in);
+    xfeed_run(&feed_want, want, 1024, level);
+    assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
+    assert(!feed_want.on || memcmp(out, in, sizeof out)); /* a level is heard */
+}
+static void feed_end(af_instance *af, unsigned *n) { /* a track from rest, played to its end: 9 s on of 10 */
+    clock_skew += 4; /* past any memory left before */
+    xfeed_reset(&feed_want, 48000);
+    track(af, 48000);
+    *n = 9 * 48000;
+    for (int i = 0; i < 4; ++i) feed_block(af, n, 48000, 2);
+}
+static void feed_next(unsigned *n, int rate, int carried) { /* the next track: carries on, or starts from rest */
+    af_instance b;
+    if (!carried) xfeed_reset(&feed_want, rate);
+    track(&b, rate);
+    for (int i = 0; i < 4; ++i) feed_block(&b, n, rate, 2);
+    b.uninit(&b);
+}
+#define FEED_MIX 60 /* blocks of the next track: the 1 s mix, and after it */
+static void feed_mix(float *out, int filtered) { /* a crossfade of two tracks, each crossfed before it plays, or by the player */
+    static float a[2048];
+    af_instance af;
+    unsigned n = 5 * 48000;
+    clock_skew += 4;
+    xfeed_reset(&feed_want, 48000);
+    *feed_file = filtered ? 0 : 2;
+    xfade_view(1000);
+    track(&af, 48000);
+    while (n < 10 * 48000) {
+        feed_signal(a, &n);
+        if (filtered) xfeed_run(&feed_want, a, 1024, 2);
+        feed_play(&af, a, n, 48000);
+    }
+    af.uninit(&af);
+    xfade_view(0);
+    track(&af, 48000);
+    for (unsigned i = 0; i < FEED_MIX; ++i, out += 2048) {
+        feed_signal(a, &n);
+        if (filtered) xfeed_run(&feed_want, a, 1024, 2);
+        assert(feed_play(&af, a, (i + 1) * 1024, 48000) == 1024);
+        memcpy(out, a, sizeof a);
+    }
+    af.uninit(&af);
+}
 static void feed_check(void) {
-    static float in[2 * 1024], out[2 * 1024];
-    af_instance a, b, r;
+    static float mono[2048], as[2048], mix[2][FEED_MIX * 2048];
+    af_instance a, p;
+    unsigned n = 0;
     unlink(PEQ_ACTIVE); /* the EQ bypassed: the filter runs for Crossfeed alone */
     xfade_view(0);
-    int_file(MONO_FILE, &mono_file, 0);
-    int_file(CROSSFEED_FILE, &feed_file, 2); /* Low, Medium or High; the level is read once a second in */
-    peq_length = 10;
+    int_file(MONO_FILE, &mono_file);
+    int_file(CROSSFEED_FILE, &feed_file);
+    *mono_file = *feed_file = 0;
     /* the watch is shared by every instance: a second's audio maps the file, then all read it alike */
-    track(&b, 48000);
-    unsigned pos = 0;
-    for (int i = 0; i < 60; ++i, pos += 1024) feed_block(&b, in, out, 1024, &(unsigned){pos}); /* maps it on the 48th block */
-    b.uninit(&b);
-    /* one instance over the whole signal: the reference, a track that does not end (so it leaves no carry) */
     peq_length = 1000;
-    track(&r, 48000);
-    for (int i = 0; i < FEED_A + FEED_B; ++i) {
-        unsigned p = i * 1024;
-        feed_block(&r, in, out, 1024, &p);
-        memcpy(feed_ref + i * 2048, out, sizeof out);
-    }
-    r.uninit(&r);
-    peq_length = 10;
-    /* the same signal from two instances, the outgoing one leaving its memory for the next */
+    xfeed_reset(&feed_want, 48000);
     track(&a, 48000);
-    for (int i = 0; i < FEED_A; ++i) {
-        unsigned p = i * 1024;
-        feed_block(&a, in, out, 1024, &p);
-        assert(!memcmp(out, feed_ref + i * 2048, sizeof out));
+    for (int i = 0; i < 60; ++i) feed_block(&a, &n, 48000, 0);
+    /* Low, Medium, High, then Mono Audio (the mono mean, once it has slid out), and Off */
+    for (int level = 1; level < 4; ++level) {
+        *feed_file = level;
+        for (int i = 0; i < 3; ++i) feed_block(&a, &n, 48000, level);
     }
-    a.uninit(&a); /* the gapless join */
-    track(&b, 48000);
-    for (int i = FEED_A; i < FEED_A + FEED_B; ++i) {
-        unsigned p = i * 1024;
-        feed_block(&b, in, out, 1024, &p);
-        assert(!memcmp(out, feed_ref + i * 2048, sizeof out));
-    }
-    /* Mono Audio: the filter slides out in 20 ms; then the mono mean, bit for bit */
-    int_file(MONO_FILE, &mono_file, 1);
-    for (int i = 0; i < FEED_M; ++i) {
-        unsigned p = (FEED_A + FEED_B + i) * 1024;
-        feed_block(&b, in, out, 1024, &p);
-    }
-    for (unsigned i = 0; i < 1024; ++i) {
-        volatile float mean = (in[2 * i] + in[2 * i + 1]) * 0.5f; /* stored, as the player stores it (-m32's x87 would keep more) */
-        assert(out[2 * i] == mean && out[2 * i + 1] == mean);
-    }
-    b.uninit(&b);
+    *mono_file = 1;
+    for (int i = 0; i < 4; ++i) feed_block(&a, &n, 48000, 0);
+    assert(!feed_want.on);
     *mono_file = 0;
-    /* a mono track between two stereo ones: the second starts as any new track does */
-    track(&a, 48000);
-    for (int i = 0; i < FEED_A; ++i) {
-        unsigned p = i * 1024;
-        feed_block(&a, in, out, 1024, &p);
-    }
-    a.uninit(&a);
-    memset(&b, 0, sizeof b);
-    af_data one = {0, 0, 48000, 1, 0x1d, 4};
-    assert(peq_open(&b) == 1 && negotiate(&b, &one) == 1);
-    for (int i = 0; i < FEED_A; ++i) {
-        peq_pts = (double)(i + 1) * 1024 / 48000;
-        af_data d = {in, 1024 * 4, 48000, 1, 0x1d, 4};
-        assert(b.play(&b, &d) == &d);
-    }
-    b.uninit(&b);
-    track(&a, 48000);
-    feed_block(&a, in, out, 1024, &(unsigned){0});
-    assert(!memcmp(out, feed_ref, sizeof out));
-    a.uninit(&a);
+    feed_block(&a, &n, 48000, 3);
     *feed_file = 0;
-    puts("PEQ crossfeed: a gapless join carries the filter with the EQ bypassed; Mono Audio slides it out");
+    for (int i = 0; i < 3; ++i) feed_block(&a, &n, 48000, 0);
+    a.uninit(&a);
+
+    *feed_file = 2;
+    peq_length = 10;
+    feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
+    a.uninit(&a);
+    feed_next(&n, 48000, 1);
+    feed_end(&a, &n); /* the same instance, negotiated again, and again before it plays */
+    af_data in = {0, 0, 48000, 2, 0x1d, 4};
+    assert(negotiate(&a, &in) == 1 && negotiate(&a, &in) == 1);
+    feed_block(&a, &n, 48000, 2);
+    a.uninit(&a);
+    feed_end(&a, &n); /* a pause: 3 s */
+    a.uninit(&a);
+    clock_skew += 4;
+    feed_next(&n, 48000, 0);
+    feed_end(&a, &n); /* another rate */
+    a.uninit(&a);
+    feed_next(&n, 44100, 0);
+    feed_end(&a, &n); /* a track passed through in between, its instance still there */
+    a.uninit(&a);
+    track(&p, 7999);
+    af_data d = {mono, sizeof mono, 7999, 2, 0x1d, 4};
+    assert(p.play(&p, &d) == &d);
+    feed_next(&n, 48000, 0);
+    p.uninit(&p);
+    feed_end(&a, &n); /* a mono track in between, untouched, to its end */
+    a.uninit(&a);
+    memset(&p, 0, sizeof p);
+    in = (af_data){0, 0, 48000, 1, 0x1d, 4};
+    assert(peq_open(&p) == 1 && negotiate(&p, &in) == 1);
+    for (int i = 0; i < 4; ++i) {
+        feed_signal(mono, &(unsigned){0});
+        memcpy(as, mono, sizeof mono);
+        d = (af_data){mono, 1024 * 4, 48000, 1, 0x1d, 4};
+        assert(p.play(&p, &d) == &d && !memcmp(mono, as, sizeof mono));
+    }
+    p.uninit(&p);
+    feed_next(&n, 48000, 0);
+    feed_mix(mix[0], 1); /* Crossfade mixes what Crossfeed made of each track: the mix is not crossfed again */
+    feed_mix(mix[1], 0);
+    assert(!memcmp(mix[0], mix[1], sizeof mix[0]));
+    *feed_file = 2; /* a skip mid-track */
+    feed_end(&a, &n);
+    n = 48000;
+    feed_block(&a, &n, 48000, 2);
+    a.uninit(&a);
+    feed_next(&(unsigned){48000}, 48000, 0);
+    *feed_file = clock_skew = 0;
+    puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
 static void crossfade_check(void) {
@@ -1925,6 +1970,13 @@ static void cast_check(void) {
     assert(t->seq && t->seq % 1024 == 0 && t->seq < n);
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][1] == 8192);
     for (unsigned i = 0; i < 2 * k; ++i) assert(buf[i] == 0); /* muted */
+    *feed_file = 2; /* a speaker gets the song without Crossfeed */
+    for (int i = 0; i < 4; ++i) {
+        for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = 0.25f, buf[2 * j + 1] = 0;
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+    }
+    for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][0] == 8192 && !t->ring[(t->seq - i) & (CAST_RING - 1)][1]);
+    *feed_file = 0;
     unsigned seq = t->seq;
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the app stopped beating */
     t->volume = 40; /* demo still at the speaker's level: silent */
@@ -2407,6 +2459,10 @@ def crossfeed_check(tmp):
     d = reset(48000)
     assert run(d, noise, 0) == f32(noise) and not d.on
     run(d, noise, 2); assert run(d, noise, 0)[-2 * 100:] == f32(noise)[-2 * 100:] and not d.on
+    rest = lambda d: not any((*d.lo, *d.hi, *d.prev))
+    assert rest(d)  # and nothing remembered for the next time it is on
+    for level in (-1, 4): assert run(d, noise, level) == f32(noise)
+    for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
     # a settled level is bs2b's impulse response from rest (the slide ends in 20 ms: silence first)
     for level in (1, 2, 3):
         d = reset(48000)
@@ -2438,6 +2494,7 @@ def crossfeed_check(tmp):
         run(d, poison, 3)
         tail = run(d, [0.0] * (2 * rate), 3)
         assert all(v == 0 for v in tail[-2 * 1000:]), rate
+        assert rest(d), rate  # not a tail of denormals
     print('crossfeed: Off bit-exact, bs2b impulse response, slide with no jump, carry, 8-384 kHz and a NaN burst')
 
 

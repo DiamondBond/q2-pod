@@ -44,9 +44,11 @@ def test_crossfeed_follows_the_output_with_eq_per_output_off_too(fw):
     player, shared, way = Player(fw), Shared(fw), [BLUETOOTH]
     Config(fw, EQOUTPUT=b'0', CROSSFEED=b'2')
     fw.mock('mclGetOutputWay', lambda *_: way[0])
-    levels = []
+    chained, levels = fw.var('peq_chained', C.c_int), []
+    chained.value = 0
     for way[0] in (BLUETOOTH, USB, BLUETOOTH):
         player.now += 500
         fw.fn('headset_eq_poll', None)()
         levels.append(shared.files['/tmp/q2crossfeed'].value)
+        assert chained.value == 1  # the EQ is off: Crossfeed alone puts the filter in the chain
     assert levels == [2, 0, 2]
