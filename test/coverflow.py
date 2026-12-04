@@ -822,9 +822,7 @@ int toolsQueryDbTable(const char *db, const char *sql, void *row, int sort) {
         int music = strstr(sql, "fileurl not like") != 0;
         for (int i = 0; i < albums; ++i) {
             const char *path = *(const char **)(records[i] + REC_PATH);
-            if (music && (!strncasecmp(path, "/mnt/mmc/audiobooks/", 20) ||
-                          !strncasecmp(path, "/mnt/mmc/podcasts/", 18) ||
-                          (strlen(path) >= 4 && !strcasecmp(path + strlen(path) - 4, ".m4b")))) continue;
+            if (music && spoken_path(path)) continue;
             d->at[d->n++] = records[i];
         }
         if (music && unknown_songs) d->at[d->n++] = unknown_record;
@@ -2279,12 +2277,13 @@ static const char *album_at(int i) {
 static void order_is(const char *const *want) {
     for (int i = 0; want[i]; ++i) assert(!strcmp(album_at(i), want[i]));
 }
-static int saved_sort(void) {
+static int sort_in(const char *path) { /* a saved Sort's int, -1 with no file */
     int v = -1;
-    FILE *f = fopen(PEQ_ROOT "/mnt/data/ringnav-coversort", "rb");
+    FILE *f = fopen(path, "rb");
     if (f) assert(fread(&v, sizeof v, 1, f) == 1), fclose(f);
     return v;
 }
+static int saved_sort(void) { return sort_in(PEQ_ROOT "/mnt/data/ringnav-coversort"); }
 extern void coverflow_sort_step(void), coverflow_refresh_art(void);
 static void press_sort(void) {
     coverflow_sort_step();
@@ -3314,7 +3313,6 @@ static void hold_formed(int lean) { /* the row held as an entry from the formed 
     cf_thumb_hold(lean, -lean * 3.2f, 0);
 }
 void cf_thumb_fold(int lean, unsigned at);
-int cf_path_x(int t, int u);
 static int orient(const double *p, const double *q, const double *r) {
     double v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     return (v > 0) - (v < 0);
@@ -4668,12 +4666,7 @@ static void flip_turn(void) {
     *(const char **)(records[a] + REC_TITLE) = 0;
 }
 
-static int rated_sort(void) {
-    int v = -1;
-    FILE *f = fopen(PEQ_ROOT "/mnt/data/ringnav-ratedsort", "rb");
-    if (f) assert(fread(&v, sizeof v, 1, f) == 1), fclose(f);
-    return v;
-}
+static int rated_sort(void) { return sort_in(PEQ_ROOT "/mnt/data/ringnav-ratedsort"); }
 /* An artist's All albums card plays every album of theirs, in the covers' order, as one library queue; Return closes
    the artist page under the covers too. The rated albums' Sort card steps their own order, saved apart from the
    library's, and stays on the card. Go to Album's page is the album's tracks alone. */
@@ -5695,7 +5688,6 @@ static void unlettered_sorts(void) {
     while (saved_sort() != 0) press_sort();
     close_page();
     page = &w[nw + 1];
-    extern int coverflow_rated(void);
     assert(coverflow_rated()); /* scoped, in its own order: Rating first */
     run();
     at_cap(0);
