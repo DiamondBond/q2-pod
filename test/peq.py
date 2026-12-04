@@ -758,7 +758,6 @@ const char *shim_text(int i, int *r, unsigned *px, unsigned *color) {
     memcpy(r, texts[i].r, sizeof texts[i].r); *px = texts[i].px; *color = texts[i].color; return texts[i].s;
 }
 int shim_backs(void) { return backs; }
-int shim_screen_off(void) { return offs; }
 unsigned shim_list_bg(void) { return (unsigned)w[2].bg; }
 """
 
