@@ -1288,8 +1288,9 @@ def json_get(fw, card, body, code=200, result=0):
     Net(fw, {b'https://api': (result, code, None)})
     card.files[JSON_PATH] = body
     table = apps(fw, b'me/foo')
-    tag, url, size = block(fw, size=32), block(fw, size=256), C.c_uint(0)
-    r = fw.fn('netupdate__release', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.POINTER(C.c_uint))(C.byref(table[0]), tag, url, C.byref(size))
+    tag, url, size, sha = block(fw, size=32), block(fw, size=256), C.c_uint(0), block(fw, size=65)
+    fn = fw.fn('netupdate__release', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.POINTER(C.c_uint), C.c_void_p)
+    r = fn(C.byref(table[0]), tag, url, C.byref(size), sha)
     return r, table[0].latest
 
 
