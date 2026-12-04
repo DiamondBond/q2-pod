@@ -1209,10 +1209,27 @@ def test_the_longest_id_fits(fw):
     assert p.td.id == b'x' * 40
 
 
-def test_a_url_too_long_for_the_job_is_not_downloaded(fw):
+def long_url(plain, braces=0):
+    """A URL of plain bytes and braces more that are each a }, which stock's player writes as the five of %0x7d."""
+    return b'https://cdn/' + b'}' * braces + b'a' * (plain - 17) + b'.flac'
+
+
+@pytest.mark.parametrize('url', [long_url(0x5ff), long_url(0x5ff - 5 * 300, 300)])
+def test_the_longest_url_stock_s_player_has_room_for_plays_and_downloads(fw, url):
+    """Stock's player copies the URL into a 0x600-byte buffer on its stack, each } as %0x7d: 0x5ff bytes and the
+    NUL fit."""
     p = Play(fw)
-    p.fn(b'https://cdn/' + b'a' * 2048 + b'.flac', b'1')
-    assert len(p.played) == 1 and not fw.calls('fw_pthread_create')
+    p.fn(url, b'1')
+    assert p.played == [url] and len(fw.calls('fw_pthread_create')) == 1 and p.td.url == url
+
+
+@pytest.mark.parametrize('url', [long_url(0x600), long_url(0x600 - 5 * 300, 300), long_url(2048 + 17), b'}' * 0x134])
+def test_a_url_stock_s_player_has_no_room_for_starts_nothing(fw, url):
+    """One byte more would run past that buffer, so the URL is none, as when Tidal gave none: no player start, no
+    download, no download counted as cancelled."""
+    p = Play(fw)
+    gen = p.td.gen
+    assert p.fn(url, b'1') == 0 and p.played == [] and p.td.gen == gen and not fw.calls('fw_pthread_create')
 
 
 def fetch_got(fw, data, size=1):

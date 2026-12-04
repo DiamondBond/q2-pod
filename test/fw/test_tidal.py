@@ -1084,7 +1084,7 @@ def test_download_all_of_songs_all_on_the_card_ends_at_once(fw, queue, mcl):
     assert a.toasts == ['Downloaded 2 of 2 songs'] and a.posts == [] and a.asked() is None
 
 
-@pytest.mark.parametrize('url', [None, '', 'https://cdn.example/a/noext'])
+@pytest.mark.parametrize('url', [None, '', 'https://cdn.example/a/noext', 'https://cdn.example/' + 'a' * 0x600 + '.flac'])
 def test_a_song_tidal_gives_no_url_for_is_passed_and_three_in_a_row_end_it(fw, queue, mcl, url):
     card = Card(fw, {cached('11-0.flac'): b''})
     Cdn(fw, {})

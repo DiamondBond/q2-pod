@@ -326,6 +326,15 @@ void tidal_clear(void) {
     pthread_mutex_unlock(td.lock);
 }
 
+/* s as long as stock's player makes it: mcl_tidalStartPlayer and mclStartPlayer strcpy it into a
+ * 0x600 stack buffer and then expand each } to %0x7d in place, unbounded. */
+#define PLAYER_URL 0x600
+static unsigned player_len(const char *s) {
+    unsigned n = strlen(s);
+    for (; *s; ++s) n += (*s == '}') * 4;
+    return n;
+}
+
 /* The player started on url, unless the song is Download All's, which is only saved; whether it
  * is. */
 static int started(const char *url, int all) {
@@ -338,6 +347,9 @@ static int started(const char *url, int all) {
  * tidal_start keeps from the thread's ending; reply is the thread's first reply's file. */
 int tidal_play(const char *url, const char *id, const char *reply) {
     char ext[8], key[64], name[256], path[sizeof td.path];
+    /* A URL stock's player has no room for is none, as when Tidal gave none: it would run past
+     * the player's buffer. At the buffer's own size, so no URL that plays today is passed over. */
+    if (url && player_len(url) >= PLAYER_URL) url = "";
     pthread_mutex_lock(td.lock);
     /* all: the song tidal_poll asked for. mine: and no song to play was asked for since
      * (ringnav_tidal_track's dropped), and it is still the song Download All has reached. An ask
@@ -376,8 +388,8 @@ int tidal_play(const char *url, const char *id, const char *reply) {
      * Download All's song waits for no other: tidal_poll asks for it again once none runs. */
     pthread_mutex_lock(td.lock);
     void *q = all ? td.all : P(mcl_pdeqplaylist, 0);
-    if ((all ? q && !td.busy : !td.busy || td.want != td.gen) && strlen(url) < sizeof td.url &&
-        (mkdir(TIDAL_DIR, 0755), card_space(TIDAL_DIR))) {
+    if ((all ? q && !td.busy : !td.busy || td.want != td.gen) &&
+        (mkdir(TIDAL_DIR, 0755), card_space(TIDAL_DIR))) { /* url fits td.url: under PLAYER_URL */
         /* The queue record this id came from (as get_tidal_trackurl finds it), or Download All's
          * copy of it, names the file. ponytail: read off the UI thread, as stock's URL thread reads
          * it; copied at once. */
@@ -492,9 +504,8 @@ int ringnav_tidal_favs(void *offset) {
  * now_poll). */
 #define AU_MAX (256 << 10) /* the file read this far, as addon.c's M3U_MAX */
 #define AU_SONGS 5000 /* the songs a queue keeps, later lines passed over: records stay small */
-/* A line's URL or card path this long, each } counted as stock's %0x7d, is passed over: stock
- * strcpys it into a 0x600 stack buffer (mclStartPlayer, mcl_tidalStartPlayer) and then expands
- * the } in place, unbounded. */
+/* A line's URL or card path this long, each } counted as stock's %0x7d (player_len), is passed
+ * over: well inside PLAYER_URL. */
 #define AU_PATH 1024
 #define AU_ITEM 128     /* an item this long or longer is none: the song's heart stays stock's */
 #define AU_WAKE_MS 5000 /* the most a song waits for its app, started for it, to answer */
@@ -552,9 +563,7 @@ int app_urls_play(const char *path) {
             else
                 c += strlen(c);
         }
-        unsigned len = strlen(fld[0]);
-        for (char *b = fld[0]; *b; ++b) len += (*b == '}') * 4;
-        if (!*fld[0] || len >= AU_PATH) continue;
+        if (!*fld[0] || player_len(fld[0]) >= AU_PATH) continue;
         /* a server's string reaches stock's player as a web URL or a card path, nothing else */
         if (!web(fld[0]) && !card_path(fld[0])) continue;
         char id[32];
