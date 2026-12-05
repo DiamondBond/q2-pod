@@ -359,10 +359,6 @@ int tidal_play(const char *url, const char *id, const char *reply) {
         tk_snprintf(key, sizeof key, "%s-%d", id, I(tidalStreamingLevelNow, 0));
         hit = cached(key, ext, path, sizeof path);
     }
-    /* A URL stock's player has no room for is none, as when Tidal gave none: it would run past
-     * the player's buffer. At the buffer's own size, so no URL that plays today is passed over;
-     * nor is a song on the card, as the player gets the copy's path. */
-    if (!hit && url && player_len(url) >= PLAYER_URL) url = "";
     pthread_mutex_lock(td.lock);
     /* all: the song tidal_poll asked for. mine: and no song to play was asked for since
      * (ringnav_tidal_track's dropped), and it is still the song Download All has reached. An ask
@@ -378,6 +374,11 @@ int tidal_play(const char *url, const char *id, const char *reply) {
            !strcmp(id, P(deque_at(td.all, td.at), REC_TIDAL_ID));
     if (mine && (!url || !*url)) td.tried = 1;
     pthread_mutex_unlock(td.lock);
+    /* A URL stock's player has no room for is none, as when Tidal gave none: it would run past
+     * the player's buffer. At the buffer's own size, so no URL that plays today is passed over;
+     * nor is a song on the card, as the player gets the copy's path, nor Download All's, which
+     * no player gets. */
+    if (!all && !hit && url && player_len(url) >= PLAYER_URL) url = "";
     /* no URL: nothing to start, as stock, which made no call; or Download All's no longer */
     if (!url || !*url || all != mine) return all;
     if (!all) {
@@ -395,8 +396,8 @@ int tidal_play(const char *url, const char *id, const char *reply) {
      * Download All's song waits for no other: tidal_poll asks for it again once none runs. */
     pthread_mutex_lock(td.lock);
     void *q = all ? td.all : P(mcl_pdeqplaylist, 0);
-    if ((all ? q && !td.busy : !td.busy || td.want != td.gen) &&
-        (mkdir(TIDAL_DIR, 0755), card_space(TIDAL_DIR))) { /* url fits td.url: under PLAYER_URL */
+    if ((all ? q && !td.busy : !td.busy || td.want != td.gen) && strlen(url) < sizeof td.url &&
+        (mkdir(TIDAL_DIR, 0755), card_space(TIDAL_DIR))) {
         /* The queue record this id came from (as get_tidal_trackurl finds it), or Download All's
          * copy of it, names the file. ponytail: read off the UI thread, as stock's URL thread reads
          * it; copied at once. */
