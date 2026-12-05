@@ -1154,6 +1154,7 @@ const char *coverflow_home_title(void) {
 /* home_page_init: stock binds the name-matched img_* cards, then the Coverflow card binds here,
  * on its image as stock does, whatever stock returned. */
 int coverflow_home(widget_t *win, void *ctx) {
+    g_guideflag = 0; /* stock's first-boot guide stays off: Setup replaces it (setup.c) */
     int result = stock_home_trampoline(win, ctx);
     widget_on(widget_lookup(win, "img_cover_flow", 1), EVT_CLICK, coverflow_open, 0);
     widget_on(widget_lookup(win, "img_rockbox", 1), EVT_CLICK, home_shortcut_open, 0);

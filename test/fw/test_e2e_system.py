@@ -23,9 +23,10 @@ TIMEZONES = host.tools_build.TIMEZONES  # g_time_zone's zones: (label, TZ) by in
 
 
 class Flash:
-    """/mnt/data, which a power-off keeps: config.ini as {(section, key): text}, and the files."""
+    """/mnt/data, which a power-off keeps: config.ini as {(section, key): text}, and the files. A new flash has Setup's
+    key (Q2POD SETUP, a Q2 that has run Setup), so a test that reaches Home opens no Setup; test_setup.py takes it away."""
     def __init__(self, **ini):
-        self.ini, self.files = {}, {}
+        self.ini, self.files = {(b'Q2POD', b'SETUP'): b'0'}, {}
         for name, value in ini.items():
             section, key = name.split('_', 1)
             self.ini[section.encode(), key.encode()] = value.encode()
