@@ -1100,6 +1100,19 @@ def test_a_song_tidal_gives_no_url_for_is_passed_and_three_in_a_row_end_it(fw, q
     assert a.toasts == ['Downloaded 1 of 5 songs']
 
 
+def test_download_all_saves_a_song_whose_url_stock_s_player_has_no_room_for(fw, queue, mcl):
+    """Download All's URL goes to the download and to no player, so its length is the job's to bound, as before."""
+    long = 'https://cdn.example/' + 'a' * 0x600 + '.flac'
+    card, cdn = Card(fw), Cdn(fw, {long: b'fLaC'})
+    a = All(fw, queue, mcl, card, ['11'])
+    a.row(press=1)
+    a.poll()
+    assert a.asked() == '11' and a.answer(long, '11') == 1 and a.t.played == []
+    a.poll()
+    a.t.run()
+    assert card.listing() == ['11-0.flac'] and cdn.fetched == [long]
+
+
 def test_a_saved_song_between_two_that_werent_keeps_download_all_going(fw, queue, mcl):
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC'})
