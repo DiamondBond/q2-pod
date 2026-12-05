@@ -481,7 +481,7 @@ static void pod_text(int i) {
  * Fast Navigation's letters at the next spin, its half copies at Cover Flow's next idle pass;
  * Standby limit at the next Standby; Sort and Refresh Cover Flow at Cover Flow's next open
  * (coverflow.c), Refresh with a toast, as it changes nothing in view. */
-static int pod_click(void *ctx, event_t *event) {
+int pod_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     pod_settings();
     if (i == POD_CF_SORT)
@@ -498,10 +498,14 @@ static int pod_click(void *ctx, event_t *event) {
     } else if (i == POD_KEYTONE) {
         g_keytone_flag = !g_keytone_flag;
         write_int_config(g_keytone_flag, "SYSSET", "KEYTONE");
-        /* Click With Headphones, built just after this row on Controls, shows while it is on. */
-        widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
-        widget_set_visible(item, g_keytone_flag != 0, 0);
-        widget_layout(P(item, W_PARENT));
+        /* Click With Headphones, built just after this row on Controls, shows while it is on.
+         * Setup's Key Tone has no such row: its click must not reach the one Controls left. */
+        widget_t *top = window_manager_get_top_window(window_manager());
+        if (top && tk_strcmp(widget_get_prop_str(top, "name", ""), "setup_page")) {
+            widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
+            widget_set_visible(item, g_keytone_flag != 0, 0);
+            widget_layout(P(item, W_PARENT));
+        }
     } else if (i == POD_CARMODE) {
         g_carmode = !g_carmode;
         write_int_config(g_carmode, "SYSSET", "CARMODE");
@@ -536,6 +540,13 @@ static int pod_click(void *ctx, event_t *event) {
     }
     pod_text(i);
     return 0;
+}
+/* A row Setup builds (setup.c) for pod id i: its label is kept here as pod_rows keeps one, so
+ * pod_text and pod_click write the row it shows. */
+void pod_label(widget_t *label, int i) {
+    pod_settings();
+    sg.pod_label[i] = label;
+    pod_text(i);
 }
 void pod_rows(widget_t *win, const char *view_name, int first, int n, const char *const *icons) {
     widget_t *view = win ? widget_lookup(win, view_name, 1) : (void *)0;
@@ -857,7 +868,7 @@ int display_open(void *ctx, event_t *event) {
     return 0;
 }
 
-void restart_confirm(int setting, int value);
+int restart_confirm(int setting, int value);
 static int setting_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     if (card_theme_sets(i)) { /* nothing to cycle or save while the card theme sets it */
@@ -920,9 +931,9 @@ static int setting_click(void *ctx, event_t *event) {
 }
 
 /* A switch to theme t that keeps the set: THEME, then t's preset, Home and the settings inset
- * relaid, the Appearance rows (Theme and t's options) redrawn, the per-theme caches dropped and
- * everything repainted. */
-void theme_select(int t) {
+ * relaid, the Appearance rows (Theme and t's options) redrawn if labels is set (Setup's pick
+ * has none to write), the per-theme caches dropped and everything repainted. */
+static void theme_switch(int t, int labels) {
     const char *was = theme()->accent_key;
     setting_put(&st.theme, t, "THEME");
     if (!themes_share(was, theme())) theme_preset(theme(), 1);
@@ -930,28 +941,41 @@ void theme_select(int t) {
     settings_layout(window_manager());
     np_theme();
     st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again in t's font */
-    const theme_t *T = theme();
-    setting_text(SETTING_THEME);
-    for (int k = 0; k < T->n_opts; ++k) setting_text(T->opts[k].setting);
+    if (labels) {
+        const theme_t *T = theme();
+        setting_text(SETTING_THEME);
+        for (int k = 0; k < T->n_opts; ++k) setting_text(T->opts[k].setting);
+    }
     np_fill(0);
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
 }
+void theme_select(int t) { theme_switch(t, 1); }
 int theme_restart(int t) { return geom_with(&themes[t], -1, 0, 1) != st.geom; }
+/* Setup's Theme pick (setup.c): 1 when Setup is over, the running theme (nothing written) or a
+ * live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
+int theme_setup(int t) {
+    accent();
+    if (t == st.theme) return 1;
+    if (theme_restart(t)) return restart_confirm(SETTING_THEME, t);
+    theme_switch(t, 0);
+    return 1;
+}
 /* The Restart to apply? confirm: 1 when the user says yes. */
 int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Restart"), 0) == 10; }
 /* A choice that needs another geometry set: confirmed, the config takes value (a theme its presets
  * too, its own options' among them) and the Q2 restarts into it, ringnav_reboot saving the queue
  * first; the running state stays the booted set's theme until then, as theme_boot requires.
- * Cancelled, nothing is written and nothing changes. */
-void restart_confirm(int setting, int value) {
-    if (!restart_asked()) return;
+ * Cancelled, nothing is written and nothing changes. 1 when the restart went ahead, else 0. */
+int restart_confirm(int setting, int value) {
+    if (!restart_asked()) return 0;
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
     if (setting == SETTING_THEME && !themes_share(T->accent_key, &themes[value]))
         theme_preset(&themes[value], 0);
     ringnav_reboot();
+    return 1;
 }
 static int theme_pick(void *ctx, event_t *event) {
     int t = (int)(long)ctx;

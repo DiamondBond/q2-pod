@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.0**:
+  - Setup: the first start opens five screens over Home, once: Welcome, Playback, System, Power and Theme. **Get Started** begins, **Skip** closes it, **Continue** goes to the next screen, and a theme pick ends it. Setup turns Auto-standby off. A reset brings Setup back.
   - Now Playing: **Centred Now Playing**, under **Display → Appearance**, fills the screen. The art is larger, on a colour from its cover, and the status bar is gone. A thin bar has the time played and the time left beside it. The heart, play mode, Return and ⋯ show for 2 seconds as the page opens, then fade. Touch the screen away from the art to show them again.
   - Home: the **Shortcut** row, under **Display → Appearance**, can open the **Sleep Timer**, so you set it from Home, not from **System settings → Power** (#707).
   - Now Playing: hold Play/Pause and pick **Save Queue as Playlist**, below **View Queue**, to save the whole queue in its list order. Find it as **Queue 1**, **Queue 2**, and so on in **Library → Playlists**. Saves up to 500 songs on the card.

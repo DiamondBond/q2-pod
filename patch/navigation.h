@@ -692,6 +692,11 @@ void setting_text(int i);
 /* system.c */
 void power_poll(void);
 int told_once(const char *src, const char *seen, const char *tmp);
+int shutdown_asked(void);
+extern const char *const shutdown_names[SHUTDOWN_TIMES];
+
+/* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
+void setup_poll(void);
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);
@@ -881,6 +886,9 @@ extern const unsigned standby_hours[4];
 char *svc_find(char *hide, int i);
 void svc_hidden(char *s);
 int stream_config(void *ctx, event_t *event);
+int pod_click(void *ctx, event_t *event);
+void pod_label(widget_t *label, int i);
+int theme_setup(int t);
 extern const char *const lock_names[4];
 int lock_choice(void);
 void lock_set(int choice);

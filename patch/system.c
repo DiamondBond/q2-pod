@@ -72,6 +72,14 @@ static void charge_poll(void) {
  * (a signed byte, 1 to SHUTDOWN_TIMES its times) at 0 or less */
 static int switch_off(int row) { return row ? (signed char)g_savepower_mode <= 0 : !g_standbyflag; }
 
+/* The question Auto-shutdown asks before it turns on while Charge Limit is on, shared by the
+ * Standby page's row (ringnav_standby_row) and Setup's (setup.c): 1 when accepted. */
+int shutdown_asked(void) {
+    char ask[0x200];
+    tk_snprintf(ask, sizeof ask, "%s\n%s", tr("Charge Limit is not enforced while the Q2 is off."),
+                tr("Enable Auto-shutdown?"));
+    return confirm_over(ask, tr("Accept"), 0) == 10;
+}
 /* The Standby page's two questions (docs/internals.md#standby-limit, #charge-limit). Waking from
  * Standby can leave a Q2 frozen, and the watchdog is stopped across the suspend. Charge Limit runs
  * only while demo does, so a Q2 that Auto-shutdown powered off charges to full on a charger. The
@@ -90,15 +98,14 @@ int ringnav_standby_row(widget_t *button, event_t *event) {
     int row = (name[0] == '0' || name[0] == '1') && !name[1] ? name[0] - '0' : -1;
     if (row >= 0 && (!row || st.charge_limit) && switch_off(row)) {
         widget_t *wm = window_manager(), *page = window_of(button);
-        char ask[0x200];
-        if (row)
-            tk_snprintf(ask, sizeof ask, "%s\n%s",
-                        tr("Charge Limit is not enforced while the Q2 is off."),
-                        tr("Enable Auto-shutdown?"));
-        else
+        if (row) {
+            if (!shutdown_asked()) return 0;
+        } else {
+            char ask[0x200];
             tk_snprintf(ask, sizeof ask, "%s\n%s", tr("Standby may leave the Q2 unresponsive."),
                         tr("Use Auto-shutdown instead. Enable Standby?"));
-        if (confirm_over(ask, tr("Accept"), 0) != 10) return 0;
+            if (confirm_over(ask, tr("Accept"), 0) != 10) return 0;
+        }
         unsigned held = widget_count_children(wm);
         while (held && widget_get_child(wm, held - 1) != page) --held;
         if (!held || !switch_off(row)) return 0;
@@ -114,12 +121,19 @@ int ringnav_shutdown_time(int mode) {
     return (unsigned)mode - 1 < SHUTDOWN_TIMES ? shutdown_secs[mode - 1] : 0;
 }
 
-/* A Standby row's label (a tr key), for the row builder's strcpy from stock's six on its stack:
- * rows 0 to 5 keep stock's keys, so the language packs' lines for them hold; the rest are ours. */
+/* Auto-shutdown's times' tr keys in mode order, mode k at index k - 1. The first four are the keys
+ * of stock's Standby rows 2 to 5 (standbyoff_1min to standbyoff_10min), so every pack translates
+ * them the way the Standby page does: they are not marked for the language packs
+ * (tools/langpack.py). The Standby page's time rows past 5 (ringnav_standby_label) and Setup's row
+ * (setup.c) read these. */
+const char *const shutdown_names[SHUTDOWN_TIMES] = {
+    "standbyoff_1min", "standbyoff_3min", "standbyoff_5min", "standbyoff_10min", N_("15min"),
+    N_("20min"),       N_("25min"),       N_("30min"),       N_("45min"),        N_("1h")
+};
+/* A Standby row's label (a tr key) for the row builder's strcpy: rows 0 to 5 are stock's own six
+ * keys; a later row r is mode r - 1, shutdown_names[r - 2]. */
 void ringnav_standby_label(char *dst, int row, const char (*stock)[64]) {
-    static const char *const more[SHUTDOWN_TIMES - 4] = { N_("15min"), N_("20min"), N_("25min"),
-                                                          N_("30min"), N_("45min"), N_("1h") };
-    tk_snprintf(dst, 64, "%s", row < 6 ? stock[row] : more[row - 6]);
+    tk_snprintf(dst, 64, "%s", row < 6 ? stock[row] : shutdown_names[row - 2]);
 }
 
 /* The Wi-Fi signal (docs/internals.md#battery), for networkGetWifiSignal's two pollers: the status
@@ -647,4 +661,5 @@ void power_poll(void) {
     state_poll();
     smart_poll();
     netupdate_poll();
+    setup_poll(); /* Setup, the first start of Q2 Pod 2.0 (setup.c) */
 }
