@@ -1223,6 +1223,14 @@ def test_the_longest_url_stock_s_player_has_room_for_plays_and_downloads(fw, url
     assert p.played == [url] and len(fw.calls('fw_pthread_create')) == 1 and p.td.url == url
 
 
+def test_a_url_stock_s_player_has_no_room_for_still_plays_the_card_s_copy(fw):
+    """The player gets the copy's path, never the URL, so a song that played from the card still does."""
+    p = Play(fw)
+    directory(fw, [b'1-0 A - T.flac'])
+    p.fn(long_url(0x600), b'1')
+    assert p.played == [b'/mnt/mmc/.tidal/1-0 A - T.flac'] and not fw.calls('fw_pthread_create')
+
+
 @pytest.mark.parametrize('url', [long_url(0x600), long_url(0x600 - 5 * 300, 300), long_url(2048 + 17), b'}' * 0x134])
 def test_a_url_stock_s_player_has_no_room_for_starts_nothing(fw, url):
     """One byte more would run past that buffer, so the URL is none, as when Tidal gave none: no player start, no

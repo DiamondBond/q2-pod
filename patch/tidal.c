@@ -347,9 +347,22 @@ static int started(const char *url, int all) {
  * tidal_start keeps from the thread's ending; reply is the thread's first reply's file. */
 int tidal_play(const char *url, const char *id, const char *reply) {
     char ext[8], key[64], name[256], path[sizeof td.path];
+    /* can: the song can be cached. hit: and its copy is on the card, which is what plays. */
+    int can = url && *url && id && *id && !strstr(id, "/") && strlen(id) <= 40 &&
+              tidal_ext(url, ext, sizeof ext),
+        hit = 0;
+    if (can) {
+        /* AAC comes in an .mp4, which stock's file lists skip: kept as .m4a, so Tidal Downloads
+         * lists it. */
+        if (!strcmp(ext, ".mp4")) memcpy(ext, ".m4a", 5);
+        /* Keyed by quality too, so a higher Streaming quality never gets a lower one's copy. */
+        tk_snprintf(key, sizeof key, "%s-%d", id, I(tidalStreamingLevelNow, 0));
+        hit = cached(key, ext, path, sizeof path);
+    }
     /* A URL stock's player has no room for is none, as when Tidal gave none: it would run past
-     * the player's buffer. At the buffer's own size, so no URL that plays today is passed over. */
-    if (url && player_len(url) >= PLAYER_URL) url = "";
+     * the player's buffer. At the buffer's own size, so no URL that plays today is passed over;
+     * nor is a song on the card, as the player gets the copy's path. */
+    if (!hit && url && player_len(url) >= PLAYER_URL) url = "";
     pthread_mutex_lock(td.lock);
     /* all: the song tidal_poll asked for. mine: and no song to play was asked for since
      * (ringnav_tidal_track's dropped), and it is still the song Download All has reached. An ask
@@ -372,17 +385,11 @@ int tidal_play(const char *url, const char *id, const char *reply) {
         /* another track: cancels the download of the one before */
         if (!id || strcmp(id, td.id)) ++td.gen;
     }
-    int level = I(tidalStreamingLevelNow, 0);
-    if (!id || !*id || strstr(id, "/") || strlen(id) > 40 || !tidal_ext(url, ext, sizeof ext)) {
+    if (!can) {
         if (all) td.tried = 1;
         return started(url, all);
     }
-    /* AAC comes in an .mp4, which stock's file lists skip: kept as .m4a, so Tidal Downloads lists
-     * it. */
-    if (!strcmp(ext, ".mp4")) memcpy(ext, ".m4a", 5);
-    /* Keyed by quality too, so a higher Streaming quality never gets a lower one's copy. */
-    tk_snprintf(key, sizeof key, "%s-%d", id, level);
-    if (cached(key, ext, path, sizeof path)) return started(path, all);
+    if (hit) return started(path, all);
     /* One download at a time: while a skipped track's is still ending, this one waits as the job
      * its loop takes next; while this track's own runs (a re-fetch of its URL), nothing changes.
      * Download All's song waits for no other: tidal_poll asks for it again once none runs. */
