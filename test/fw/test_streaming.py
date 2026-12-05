@@ -1233,11 +1233,11 @@ def test_a_url_stock_s_player_has_no_room_for_still_plays_the_card_s_copy(fw):
 
 @pytest.mark.parametrize('url', [long_url(0x600), long_url(0x600 - 5 * 300, 300), long_url(2048 + 17), b'}' * 0x134])
 def test_a_url_stock_s_player_has_no_room_for_starts_nothing(fw, url):
-    """One byte more would run past that buffer, so the URL is none, as when Tidal gave none: no player start, no
-    download, no download counted as cancelled."""
+    """One byte more would run past that buffer, so no player gets the URL and nothing is downloaded. The song
+    was asked for all the same: the download of the one before is cancelled, as for any other."""
     p = Play(fw)
     gen = p.td.gen
-    assert p.fn(url, b'1') == 0 and p.played == [] and p.td.gen == gen and not fw.calls('fw_pthread_create')
+    assert p.fn(url, b'1') == 0 and p.played == [] and p.td.gen == gen + 1 and not fw.calls('fw_pthread_create')
 
 
 def fetch_got(fw, data, size=1):
