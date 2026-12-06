@@ -610,6 +610,7 @@ const char *addon_takeover_id(int k), *addon_takeover_name(int k);
  * started (but those the user stopped), each stopped, and the user's stops forgotten. */
 void addon_follow_start(int bt), addon_follow_stop(int bt), addon_follow_release(int bt);
 void addon_wifi_poll(void);    /* addon_wifi.c: once per addon_poll pass */
+void addon_wifi_reread(void);  /* addon_wifi.c: USB storage's card, read again once back */
 void addon_playing_poll(void); /* addon_playing.c: once per addon_poll pass */
 /* addon.c: a running app's status bar icon, the one its status file's bar= names (bar.png for 1,
  * bar-<word>.png for a word; white, which Light Mode turns to the bar's ink), or 0 */

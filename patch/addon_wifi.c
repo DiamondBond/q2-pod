@@ -70,6 +70,15 @@ static void follow(int bt, int up, unsigned down_ms) {
     }
 }
 
+/* addon_card_away: USB storage's card is read again once it is back (follow's scan, which waits
+ * for the card). It may hold another app, or a q2app with wifi=1 written from the computer, and the
+ * link, which the cable holds up, never came anew: without this the app would wait for the next
+ * link, or a visit to its page. */
+void addon_wifi_reread(void) {
+    aw[0].read = aw[1].read = 0;
+    aw[0].looked_at = aw[1].looked_at = 0;
+}
+
 void addon_wifi_poll(void) {
     /* the network monitor's connect status: non-zero while Wi-Fi has an address, 0 after
      * networkStop or networkDisconnect */
