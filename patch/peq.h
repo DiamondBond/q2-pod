@@ -998,6 +998,10 @@ void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before U
 void setup_languages(void);     /* setup.c: the Language screen follows the pack's install */
 /* netupdate.c: Setup's language pack, started, and its stage while it runs */
 const char *shelf_languages(int start, char *s);
+/* netupdate.c: a restart held while a job writes the card (1, the user told to wait), and a clean
+ * end's wait for the job, cancelled */
+int shelf_hold_restart(void);
+void shelf_settle(void);
 
 int lib_db_open(void **db, const char *pragmas); /* playlists.c: open the library database */
 /* mp3_gapless.c: MPEG tables and a Layer III frame's bytes, shared with peq_player.c's frame checks

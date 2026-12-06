@@ -1445,6 +1445,27 @@ const char *shelf_languages(int start, char *s) {
     return sh.job == JOB_LANG ? sh_stage(s) : 0;
 }
 
+/* A restart the user asks for (settings.c restart_confirm, language.c language_pick): 1, the user
+ * told to wait, while a job other than a check runs, as the restart would cut it (shelf_settle);
+ * Setup's language pack too, before its list names its app. A check is only stopped. */
+int shelf_hold_restart(void) {
+    if (sh.job && sh.job != JOB_CHECK) return toast(tr("Wait for the one in progress")), 1;
+    return 0;
+}
+
+#define SH_SETTLE_MS 30000 /* shelf_settle's wait at most, under the watchdog's WDT_MS */
+
+/* A clean end (system.c ringnav_clean_end: power-off, any restart, a firmware update, a takeover):
+ * the job cancelled and its worker waited for, so the end never lands while an install moves files
+ * into place or writes its list and tag, or a remove deletes. Cancel ends a download at once, else
+ * the step it is in, and never lands once moving starts: the job stops before placing or finishes.
+ * Polled, not joined: the join is the UI thread's (sh_wait), which this may be. ponytail:
+ * SH_SETTLE_MS a call, so a stalled job doesn't hold the end; one still placing then is cut. */
+void shelf_settle(void) {
+    sh.cancel = 1;
+    for (int k = 0; sh.running && k < SH_SETTLE_MS / 100; ++k) usleep(100000);
+}
+
 /* The opening check, held for Smart Wi-Fi's link (smart_hold). */
 static int sh_check(void *ctx, event_t *event) {
     if (!sh.job && get_wifisignal() > 0) sh_start(JOB_CHECK, 0), sh_refresh();

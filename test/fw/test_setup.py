@@ -584,6 +584,54 @@ def test_more_languages_waits_for_an_app_store_job(q2):
     assert q2.dialogs == [TOAST] and sh.job == 1 and q2.row('More') == 'More Languages…'
 
 
+def toasts(q):
+    """The toasts' words from now on, each dialog still recorded as the harness does."""
+    said = []
+
+    def to(name, info, *_):
+        name = C.string_at(name).decode()
+        if name == TOAST:
+            said.append(C.string_at(info + 8).decode())
+        return q.dialog(name)
+    q.fw.mock('navigator_to_with_context', to)
+    return said
+
+
+def test_the_language_pack_s_job_holds_setup_s_restarts_until_it_ends(q2):
+    """The pack's job placing its files, Setup's theme pick that restarts and its pick of a table the job has placed
+    each say to wait, ask nothing and write nothing, and the job goes on; once it has ended the pick restarts."""
+    add, said = on_card(q2), toasts(q2)
+    wifi_screen(q2, [3])
+    q2.tap('More Languages…')
+    sh = q2.fw.var('netupdate__sh', Sh)
+    sh.stage = 3  # moving the pack's files into place
+    q2.tap('English')
+    q2.run_timers()
+    for _ in SCREENS[2:-1]:  # Playback, System, Power
+        q2.tap('Continue')
+        q2.run_timers()
+    q2.tap('Classic')
+    q2.run_timers()
+    assert said == ['Wait for the one in progress'] and q2.dialogs == [TOAST] and q2.top() == 'setup_page'
+    assert q2.flash.get('IPOD', 'THEME') is None and 'Classic' in q2.rows()
+    add(de='Deutsch')  # placed so far
+    for _ in SCREENS[2:]:  # back to Language, built again from the card
+        q2.key_up(KEY_RETURN)
+        q2.run_timers()
+    q2.tap('Deutsch')
+    q2.run_timers()
+    assert said == ['Wait for the one in progress'] * 2 and q2.rows() == ['Language', 'English', 'Deutsch']
+    assert q2.flash.get('Q2POD', 'LANG') is None and q2.flash.get('Q2POD', 'SETUP') == '0'
+    assert not q2.fw.calls('stock_reboot_trampoline') and sh.job == JOB_LANG and sh.running and not sh.cancel
+    apps(q2.fw, b'me/q2-langs Languages')  # the job's end
+    sh.app, sh.result, sh.running = 0, SH_OK, 0
+    q2.run_timers()
+    q2.run_timers()
+    q2.tap('Deutsch')
+    assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
+    assert q2.flash.get('Q2POD', 'LANG') == 'de' and q2.flash.get('Q2POD', 'SETUP') == '3'
+
+
 def test_another_language_restarts_into_it_and_setup_comes_back_at_playback(q2):
     on_card(q2, de='Deutsch')
     lit(q2)

@@ -361,13 +361,13 @@ static int copy_buf(const char *dst, void *b, unsigned n) {
 
 /* Pick i (-1 English): the new table's copy, then LANG, then the old copy gone, so a cut keeps the
  * old language, or English. 1 once LANG names it (a restart applies it); 0 for the language in use;
- * -1 when ask's Restart to apply? is refused or the copy fails. Setup's pick asks nothing
- * (setup.c). */
+ * -1 when the restart is held for an App Store job (shelf_hold_restart), ask's Restart to apply? is
+ * refused or the copy fails. Setup's pick asks nothing (setup.c). */
 int language_pick(int i, int ask) {
     char was[256], old[96], copy[96];
     int had = active(was, old, sizeof old);
     if (i >= lg.picks || !strcmp(was, i < 0 ? "" : lg.code[i])) return 0;
-    if (ask && !restart_asked()) return -1;
+    if (shelf_hold_restart() || (ask && !restart_asked())) return -1;
     if (i >= 0) {
         tk_snprintf(copy, sizeof copy, LANG_DATA "/q2-lang-%s.tsv", lg.code[i]);
         unsigned n = 0; /* lg.file[i] (LANG_BYTES at most) whole into copy, as copy_buf */

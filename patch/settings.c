@@ -978,9 +978,10 @@ int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Resta
 /* A choice that needs another geometry set: confirmed, the config takes value (a theme its presets
  * too, its own options' among them) and the Q2 restarts into it, ringnav_reboot saving the queue
  * first; the running state stays the booted set's theme until then, as theme_boot requires.
- * Cancelled, nothing is written and nothing changes. 1 when the restart went ahead, else 0. */
+ * Cancelled, or held for an App Store job (shelf_hold_restart: asked nothing), nothing is written
+ * and nothing changes. 1 when the restart went ahead, else 0. */
 int restart_confirm(int setting, int value) {
-    if (!restart_asked()) return 0;
+    if (shelf_hold_restart() || !restart_asked()) return 0;
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));

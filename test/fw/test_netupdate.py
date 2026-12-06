@@ -3826,6 +3826,68 @@ def test_an_app_waiting_on_the_app_store_while_the_language_pack_installs_waits_
     assert len(fw.calls('list_item_create')) > built and s.labels() == ['Install', 'Installed']
 
 
+@pytest.mark.parametrize('stage,placed', [('downloading', False), ('placing', True)])
+def test_power_s_restart_during_the_language_pack_stops_it_before_it_places_or_lets_it_finish(fw, stage, placed):
+    """Stock's own restart (ringnav_reboot, a clean end) in the pack's job: during the download the job stops with
+    nothing of the pack's on the card; once it moves files into place it finishes, list and tag. The host has one
+    thread, so here the clean end's wait runs out before the job goes on."""
+    card = Disk(fw)
+    s, start = languages(fw, card)
+    reboot = fw.fn('ringnav_reboot', C.c_int)
+    if stage == 'downloading':
+        s.net.during, s.net.only = lambda k: k == 1 and reboot(), b'https://h/'
+    else:
+        access = lambda p, *_: (C.string_at(p) == b'/tmp/q2-langs' and reboot()) or (0 if C.string_at(p) in card.files else -1)
+        fw.mock('fw_access', access)  # addon_quit's, as moving starts
+    start(1)
+    assert s.run() == 0 and s.sh.cancel == 1 and len(fw.calls('stock_reboot_trampoline')) == 1
+    assert (b'/mnt/mmc/.langs/lang/de.tsv' in card.files) == placed and (b'/mnt/mmc/.q2/apps/langs.tag' in card.files) == placed
+    assert s.toasts[-1] == ('Languages is ready in System settings' if placed else 'Download cancelled')
+    assert not [f for f in card.files if f.startswith(STAGING.encode())]
+
+
+def settling(fw, ends=None):
+    """A job's worker running while something ends the process: the clean end's 100 ms waits, the worker ending at the
+    ends'th."""
+    sh, slept = fw.var('netupdate__sh', Sh), []
+    sh.job, sh.running = JOB_INSTALL, 1
+
+    def usleep(us, *_):
+        slept.append(us)
+        sh.running = len(slept) != ends and sh.running
+    fw.mock('fw_usleep', usleep)
+    return sh, slept
+
+
+# Each clean end (system.c ringnav_clean_end): its hook, its arguments, and the stock call that ends it, or the command
+# (kill -9 $PPID) that ends demo
+ENDS = {'restart': ('ringnav_reboot', (), 'stock_reboot_trampoline'), 'power-off': ('ringnav_savequeue', (), 'stock_savequeue_trampoline'),
+        'firmware update': ('ringnav_checkfw', (0, 0), 'stock_checkfw_trampoline'), 'takeover': ('ringnav_hand_over', (), 'fw_system')}
+
+
+@pytest.mark.parametrize('end', ENDS)
+def test_every_clean_end_cancels_the_job_and_waits_for_its_worker_before_the_end(fw, end):
+    hook, args, last = ENDS[end]
+    sh, slept = settling(fw, ends=3)
+    seen = []
+    fw.mock(last, lambda cmd=None, *_: (last != 'fw_system' or b'$PPID' in C.string_at(cmd)) and seen.append(sh.running) or 0)
+    fw.fn(hook, C.c_int, *[C.c_void_p] * len(args))(*args)
+    assert sh.cancel == 1 and slept == [100000] * 3 and seen and not any(seen)
+
+
+def test_a_worker_still_running_is_waited_for_30_s_and_no_more(fw):
+    sh, slept = settling(fw)
+    fw.fn('ringnav_reboot', C.c_int)()
+    assert slept == [100000] * 300 and sh.running and len(fw.calls('stock_reboot_trampoline')) == 1
+
+
+def test_a_clean_end_with_no_job_waits_for_nothing(fw):
+    sh, slept = settling(fw, ends=0)
+    sh.running = 0
+    fw.fn('ringnav_reboot', C.c_int)()
+    assert slept == [] and len(fw.calls('stock_reboot_trampoline')) == 1
+
+
 @pytest.mark.parametrize('theme', (b'0', b'1', b'2'))  # Minimal, Classic, Modern
 def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     from test_games import Canvas, grey, tone, words

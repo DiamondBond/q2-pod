@@ -336,6 +336,7 @@ void ringnav_clean_end(void) {
     volume_save_flush();
     playback_flush(); /* a skip's place still held: a stopped Restart saves no queue of its own */
     xfade_save();     /* the slider page's, open as Power is held */
+    shelf_settle();   /* the App Store's job, never cut placing: at the update's reboot too */
     if (pw.ended) return;
     pw.ended = 1;
     wdt_set(0);
