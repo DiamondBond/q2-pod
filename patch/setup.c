@@ -39,8 +39,11 @@ static const char *const lines[THEME_N] = {
 
 static void screen_show(void);
 /* A screen change or Setup's end runs from the next UI pass, not in the click that asks for it: the
- * rebuild would free the row being clicked (radio.c's later). */
+ * rebuild would free the row being clicked (radio.c's later). It waits while another window is over
+ * Setup: Centre's click runs from a timer, so a Return in that pass arms this one after it, and the
+ * click's question (Auto-shutdown's, Restart to apply?) runs the UI loop with that row in use. */
 static int step(const void *ctx) {
+    if (window_manager_get_top_window(window_manager()) != su.page) return 8; /* RET_REPEAT */
     if (su.next < 0) {
         window_close(su.page);
     } else {
