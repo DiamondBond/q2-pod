@@ -346,6 +346,27 @@ def test_off_to_on_asks_while_charge_limit_is_on(fw, library, tmp_path):
     assert q.flash.get('SYSSET', 'SAVEPOWERMODE') == '4'
 
 
+def test_a_return_pending_when_the_question_opens_waits_until_it_has_gone(fw, library, tmp_path):
+    """Centre's click runs from a timer, so a Return in that pass arms Setup's step after it; the question's loop runs
+    that step, which leaves the screen, and the row being clicked, alone until the question has gone."""
+    q = arrive(fw, library, tmp_path, keyless(Q2POD_CHARGELIMIT='1'))
+    reach(q, 'Power')
+    page = q.screen.top
+    q.key_up(KEY_RETURN)
+
+    def question(name):
+        dialog = q.screen.window(name)
+        q.run_timers()  # the question's loop
+        assert 'Auto-shutdown: Off' in [english(text) for text in q.screen.rows(page)]
+        q.shut(dialog)
+        return 10  # Accept
+    q.dialog = question
+    q.click('Auto-shutdown')
+    assert q.row('Auto-shutdown') == 'Auto-shutdown: 10min' and q.flash.get('SYSSET', 'SAVEPOWERMODE') == '4'
+    q.run_timers()
+    assert 'System' in q.rows()
+
+
 def test_a_theme_pick_of_the_running_theme_ends_setup_and_writes_nothing(q2):
     lit(q2)
     reach(q2, 'Theme')

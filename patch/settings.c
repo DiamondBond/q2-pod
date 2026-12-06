@@ -723,10 +723,9 @@ int to_page(void *ctx, event_t *event) {
  * and stock's Volume and Album Display (11): that page's four rows are here as they were, Max
  * Volume, Default Volume and Enlarged Album Art on Playback and Folder Album Cover on Library &
  * Folders, opening stock's pages and flipping stock's switches (pod_click). Each page builds only
- * its own rows, so a row's kept label is its page's. Setup's rows (setup.c pod_label) share ids
- * with these, Date & Time's, Controls' and Power's, and leave their labels kept when they go; but
- * Setup opens only over Home, and nothing that opens over it (Now Playing, Quick Settings' Wi-Fi,
- * Bluetooth and EQ pages) builds one of those rows, so each page sets its own again first. */
+ * its own rows, so a row's kept label is its page's. Setup's rows (setup.c) share these ids and
+ * leave their labels kept when they go: Setup opens only over Home, and each page sets its rows'
+ * labels again when it is built, before any click. */
 static int playset_sub __attribute__((section(".scratch")));
 static int library_open(void *ctx, event_t *event) {
     playset_sub = 1;
