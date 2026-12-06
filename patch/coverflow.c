@@ -1820,8 +1820,8 @@ int coverflow_playlists(void *lists) {
     return 1;
 }
 
-/* The playlists' covers closed, unanimated, for their hold's New Playlist and Select Playlists…:
- * the Playlists page under them, or 0 when they aren't up. */
+/* The playlists' covers closed, unanimated, for their hold's New Playlist, Select Playlists… and
+ * Import Playlists: the Playlists page under them, or 0 when they aren't up. */
 widget_t *coverflow_playlists_close(void) {
     widget_t *under = cf.scoped == PLAYLISTS ? page_under() : 0;
     if (under) window_manager_close_window_force(window_manager(), cf.page);

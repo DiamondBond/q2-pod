@@ -57,6 +57,7 @@ enum {
     QA_MORE,
     QA_NEW_PLAYLIST,
     QA_EDIT_PLAYLISTS,
+    QA_IMPORT_PLAYLISTS,
     QA_REPAIR_PLAYLIST,
     QA_SORT,
     QA_SAVE_QUEUE
@@ -350,9 +351,10 @@ static void qm_goto(void *r, int album) {
 /* Deferred so the dialog is never closed under its own click dispatch. */
 static int qm_open(const void *unused);
 
-/* New Playlist (edit 0) and Select Playlists… run once the dialog is destroyed, so the Playlists
- * page is on top however its close animates (playlists.c's click acts on the top page only), and
- * from the pass after, so the covers never close inside the dialog's destroy. */
+/* New Playlist (edit 0), Select Playlists… (1) and Import Playlists (2) run once the dialog is
+ * destroyed, so the Playlists page is on top however its close animates (playlists.c's click acts
+ * on the top page only), and from the pass after, so the covers never close inside the dialog's
+ * destroy. */
 static int qm_edit_run(const void *info) {
     playlists_edit((int)(long)P(info, TIMER_CTX));
     return 0;
@@ -386,9 +388,8 @@ static int qm_lit(const void *unused) {
 static int qm_run(const void *unused) {
     qm.qm_timer = 0;
     if (!st.qm_dialog) return 0;
-    if (qm.qm_action == QA_NEW_PLAYLIST || qm.qm_action == QA_EDIT_PLAYLISTS)
-        widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due,
-                  (void *)(long)(qm.qm_action == QA_EDIT_PLAYLISTS));
+    unsigned edit = qm.qm_action - QA_NEW_PLAYLIST; /* playlists_edit's: New, Select, Import */
+    if (edit <= 2) widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due, (void *)(long)edit);
     if (qm.qm_action >= 100 && qm.qm_choice == QM_SORTS) {
         /* before the close: Albums loads its list as it comes back, inside it */
         unsigned n;
@@ -431,7 +432,7 @@ static int qm_run(const void *unused) {
         if (r) navigator_to_with_context("localmusic/playlistsmore_page", (void *)(long)st.qm_idx);
     } else if (a == QA_REPAIR_PLAYLIST && r) {
         repair_playlist(qm.qm_page, I(r, REC_DISC));
-    } else if (a == QA_NEW_PLAYLIST || a == QA_EDIT_PLAYLISTS) {
+    } else if (edit <= 2) {
         /* the page's own, not the playlist's: qm_edit_due */
     } else if (a == QA_MORE) {
         widget_t *more = np_more(); /* clicked as a tap would, so stock's own handler opens it */
@@ -747,11 +748,11 @@ static int qm_open(const void *unused) {
     if (qm.qm_kind == QM_PLAYLIST && I(r, REC_DISC) >= 0 && I(r, REC_DISC) <= 100)
         acts[n++] = QA_REPAIR_PLAYLIST;
     if (qm.qm_kind == QM_PLAYLIST) acts[n++] = QA_MORE; /* its dots' page */
-    /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode; a
-     * toolbar's page edits from its toolbar */
+    /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode, which
+     * holds Import; a toolbar's page imports from its toolbar */
     if (qm.qm_kind == QM_PLAYLIST && coverflow_playlist(page)) {
         acts[n++] = QA_NEW_PLAYLIST;
-        if (!geom_val(V_TOOLBAR)) acts[n++] = QA_EDIT_PLAYLISTS;
+        acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
     }
     unsigned orders_n;
     int order;
@@ -777,6 +778,7 @@ static int qm_open(const void *unused) {
                                         N_("More…"),
                                         N_("New Playlist"),
                                         N_("Select Playlists…"),
+                                        N_("Import Playlists"),
                                         N_("Repair Playlist"),
                                         0,
                                         N_("Save Queue as Playlist") };

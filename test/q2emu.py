@@ -1485,6 +1485,7 @@ class PlaylistMachine(PlayingPlaylistMachine):
         self.handlers[syms['widget_restack']]='picker_restack'
         self.handlers[syms['navigator_to']]='picker_dialog'
         self.word(syms['p_deque_playlist'],self.deque([self.song(f'List {i}') for i in range(count)]))
+        self.config['PLAYLISTCF']='0'  # Playlist View: List, the list these test (pl_cf sets its own)
         # Stock's private playlist add-mode global, loaded through its GOT.
         data=(B/'stock-demo').read_bytes()
         from build import fileoff, GP
