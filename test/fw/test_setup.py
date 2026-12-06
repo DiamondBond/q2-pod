@@ -18,15 +18,11 @@ FROM_STOCK = {'SYSSET_STANDBYMODE': '1'}  # stock's config.ini: Auto-standby on
 FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': '1'}
 
 
-# Stock's keys for the words Setup shows: the harness has no language table, so its tr() answers the key.
+# Stock's en_US table for the keys Setup shows: its locale_info_tr answers the key itself for any other key, and for
+# no locale.
 STOCK_WORDS = {'system_powermanager': 'Power', 'standbyoff_saver': 'Auto-shutdown', 'standbyoff_1min': '1min',
                'standbyoff_3min': '3min', 'standbyoff_5min': '5min', 'standbyoff_10min': '10min'}
-
-
-def english(text):
-    """A row's text as the device shows it: stock's keys for the label and the value, in English."""
-    key, sep, value = text.partition(': ')
-    return STOCK_WORDS.get(key, key) + sep + STOCK_WORDS.get(value, value)
+LOCALE = 0x5a5a0  # stock's locale, as its pages' tr_text hand it to locale_info_tr
 
 
 def keyless(**ini):
@@ -55,6 +51,11 @@ class Page(Q2):
         fw.mock('scroll_view_create', lambda p, x, y, w, h, *_: self.screen.new(p, 'scroll_view', x, y, w, h))
         fw.mock('window_close', lambda w, *_: self.shut(w))
         fw.mock('widget_set_name', lambda w, name, *_: self.name(w, C.string_at(name).decode()))
+        words = {k.encode(): C.create_string_buffer(v.encode()) for k, v in STOCK_WORDS.items()}
+        fw.mock('stock_locale_tr_trampoline', lambda info, key, *_:
+                C.addressof(words[C.string_at(key)]) if info and C.string_at(key) in words else key)
+        # stock's Home, built before Setup opens, translates its assets' tr_text with its locale
+        fw.fn('ringnav_locale_tr', C.c_void_p, C.c_void_p, C.c_char_p)(LOCALE, b'home')
 
     def name(self, w, name):
         self.screen.names[w] = name
@@ -98,7 +99,7 @@ class Page(Q2):
         return C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, 0)
 
     def rows(self):
-        return [english(text) for text in self.screen.rows()]
+        return self.screen.rows()
 
     def row(self, starts):
         found = [text for text in self.rows() if text.startswith(starts)]
@@ -106,8 +107,8 @@ class Page(Q2):
         return found[0]
 
     def click(self, starts):
-        """Centre on the row whose English text starts with starts."""
-        self.screen.click(next(text for text in self.screen.rows() if english(text).startswith(starts)))
+        """Centre on the row whose text starts with starts."""
+        self.screen.click(starts)
 
     def selected(self):
         """The row ringnav_select set on the top window's list."""
@@ -321,14 +322,15 @@ def test_auto_shutdown_cycles_off_then_10min_30min_1h_and_the_standby_page_names
             assert out.value == label
 
 
-def test_a_time_not_on_the_list_is_shown_as_it_is_and_the_next_press_goes_to_off(fw, library, tmp_path):
+@pytest.mark.parametrize('mode,text', [(2, '3min'), (6, '20min')])  # stock's key, and one of the new times
+def test_a_time_not_on_the_list_is_shown_as_it_is_and_the_next_press_goes_to_off(fw, library, tmp_path, mode, text):
     q = Page(fw, library, tmp_path, keyless())
     q.flash.files[CONFIG] = b''
     q.home()
-    q.var('g_savepower_mode').value = 2  # 3min, set on the Standby page
+    q.var('g_savepower_mode').value = mode  # set on the Standby page
     lit(q)
     reach(q, 'Power')
-    assert q.row('Auto-shutdown') == 'Auto-shutdown: 3min'
+    assert q.row('Auto-shutdown') == f'Auto-shutdown: {text}'
     q.click('Auto-shutdown')
     assert q.row('Auto-shutdown') == 'Auto-shutdown: Off' and q.flash.get('SYSSET', 'SAVEPOWERMODE') == '0'
 
@@ -357,7 +359,7 @@ def test_a_return_pending_when_the_question_opens_waits_until_it_has_gone(fw, li
     def question(name):
         dialog = q.screen.window(name)
         q.run_timers()  # the question's loop
-        assert 'Auto-shutdown: Off' in [english(text) for text in q.screen.rows(page)]
+        assert 'Auto-shutdown: Off' in q.screen.rows(page)
         q.shut(dialog)
         return 10  # Accept
     q.dialog = question

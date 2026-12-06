@@ -121,11 +121,11 @@ int ringnav_shutdown_time(int mode) {
     return (unsigned)mode - 1 < SHUTDOWN_TIMES ? shutdown_secs[mode - 1] : 0;
 }
 
-/* Auto-shutdown's times' tr keys in mode order, mode k at index k - 1. The first four are the keys
+/* Auto-shutdown's times' keys in mode order, mode k at index k - 1. The first four are the keys
  * of stock's Standby rows 2 to 5 (standbyoff_1min to standbyoff_10min), so every pack translates
  * them the way the Standby page does: they are not marked for the language packs
  * (tools/langpack.py). The Standby page's time rows past 5 (ringnav_standby_label) and Setup's row
- * (setup.c) read these. */
+ * (setup.c, through tr_key) read these, as a label's tr_text does: tr() knows no stock key. */
 const char *const shutdown_names[SHUTDOWN_TIMES] = {
     "standbyoff_1min", "standbyoff_3min", "standbyoff_5min", "standbyoff_10min", N_("15min"),
     N_("20min"),       N_("25min"),       N_("30min"),       N_("45min"),        N_("1h")
