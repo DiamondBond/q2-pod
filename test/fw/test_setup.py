@@ -615,6 +615,37 @@ def test_the_language_in_use_is_selected_and_goes_on(fw, library, tmp_path):
     assert 'Playback' in q.rows() and not q.fw.calls('stock_reboot_trampoline')
 
 
+@pytest.mark.parametrize('tables,rows', [({}, ['English']), ({'fr': 'Français'}, ['English', 'Français'])],
+                         ids=['no card', 'another language'])
+def test_a_language_in_use_with_no_row_selects_english_and_centre_keeps_it(fw, library, tmp_path, tables, rows):
+    q = Page(fw, library, tmp_path, keyless(Q2POD_LANG='de'))
+    q.flash.files[CONFIG] = b''
+    q.flash.files['/mnt/data/q2-lang-de.tsv'] = b'# Deutsch\n'
+    q.home()
+    if tables:
+        on_card(q, **tables)
+    lit(q)
+    reach(q, 'Language')
+    assert q.rows() == ['Language'] + rows and q.selected() == 0
+    q.tap('English')
+    q.run_timers()
+    assert 'Playback' in q.rows() and not q.fw.calls('stock_reboot_trampoline')
+    assert q.flash.get('Q2POD', 'LANG') == 'de' and '/mnt/data/q2-lang-de.tsv' in q.flash.files
+
+
+def test_english_picked_over_a_language_on_the_card_restarts_into_english(fw, library, tmp_path):
+    q = Page(fw, library, tmp_path, keyless(Q2POD_LANG='de'))
+    q.flash.files[CONFIG] = b''
+    q.flash.files['/mnt/data/q2-lang-de.tsv'] = b'# Deutsch\n'
+    q.home()
+    on_card(q, de='Deutsch')
+    lit(q)
+    reach(q, 'Language')
+    q.tap('English')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1 and q.flash.get('Q2POD', 'SETUP') == '3'
+    assert q.flash.get('Q2POD', 'LANG') == '' and '/mnt/data/q2-lang-de.tsv' not in q.flash.files
+
+
 def test_a_failed_copy_leaves_the_key_alone_and_setup_on_the_language_screen(q2):
     on_card(q2, de='Deutsch')
     lit(q2)
