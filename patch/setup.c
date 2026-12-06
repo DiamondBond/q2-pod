@@ -85,21 +85,20 @@ static int pod_row_click(void *ctx, event_t *event) {
 /* Auto-shutdown's row: Off, 10min, 30min, 1h, then Off, writing the Standby page's own mode and
  * reloading its countdown. A time that is not one of these is shown as it is, and goes to Off. */
 static void shutdown_text(void) {
-    int m = (unsigned char)
-        g_savepower_mode; /* modes run 0 to 10: the unsigned read is the same value */
+    /* modes run 0 to 10: the unsigned read is the same value */
+    int m = (unsigned char)g_savepower_mode;
     char s[96];
     tk_snprintf(s, sizeof s, "%s: %s", tr(shutdown_caption),
                 (unsigned)m - 1 < SHUTDOWN_TIMES ? tr(shutdown_names[m - 1]) : tr("Off"));
     widget_set_text_utf8(su.shutdown, s);
 }
 static int shutdown_click(void *ctx, event_t *event) {
-    int m = (unsigned char)
-        g_savepower_mode; /* modes run 0 to 10: the unsigned read is the same value */
+    /* modes run 0 to 10: the unsigned read is the same value */
+    int m = (unsigned char)g_savepower_mode;
     int next = m == 0 ? 4 : m == 4 ? 8 : m == 8 ? 10 : 0;
     /* Off to on asks while Charge Limit is on, as the Standby page does; the question's loop ran
-     * under this click, so the page must still be open and the mode still Off. */
-    if (!m && st.charge_limit && (!shutdown_asked() || !su.page || (signed char)g_savepower_mode))
-        return 0;
+     * under this click, so the mode must still be Off. */
+    if (!m && st.charge_limit && (!shutdown_asked() || (signed char)g_savepower_mode)) return 0;
     g_savepower_mode = (unsigned char)next;
     write_int_config(next, "SYSSET", "SAVEPOWERMODE");
     reset_poweroptions_timer(1, 1, 0);
@@ -179,8 +178,8 @@ void setup_poll(void) {
     widget_t *top = window_manager_get_top_window(window_manager());
     if (!top || tk_strcmp(widget_get_prop_str(top, "name", ""), "home_page")) return;
     if (access(SETUP_CONFIG, 0)) return;
-    char v[256] =
-        ""; /* toolsReadConfig's line: 255 bytes at most, and "" leaves it alone when missing */
+    /* toolsReadConfig's line: 255 bytes at most, and "" leaves it alone when missing */
+    char v[256] = "";
     toolsReadConfig(SETUP_CONFIG, "Q2POD", "SETUP", v, "");
     su.checked = 1;
     if (!*v) setup_open();

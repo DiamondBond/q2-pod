@@ -7,8 +7,8 @@ import ctypes as C
 import pytest
 
 import host
-from conftest import O
-from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, lit
+from conftest import O, in_fork
+from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, appearance, boot, controls, dark, lit
 
 EVT_KEY_UP, EVT_DESTROY, EVENT_KEY = O['EVT_KEY_UP'], O['EVT_DESTROY'], O['EVENT_KEY']
 CONFIG, CONFIRM = '/mnt/data/config.ini', 'dialog/confirminfo_dialog'
@@ -195,6 +195,13 @@ def test_setup_waits_while_another_page_is_on_top(fw, library, tmp_path):
     assert q.top() == 'setup_page'
 
 
+def test_setup_waits_for_a_lit_screen(q2):
+    dark(q2)
+    assert q2.top() == 'home_page' and q2.flash.get('Q2POD', 'SETUP') is None
+    lit(q2)
+    assert q2.top() == 'setup_page'
+
+
 def test_the_key_is_read_once_per_start(fw, library, tmp_path):
     q = arrive(fw, library, tmp_path, Flash())  # a Q2 that has run Setup: the key is '0', so nothing opens
     for _ in range(3):
@@ -271,8 +278,19 @@ def test_a_power_row_writes_its_key(q2, starts, key):
     assert q2.flash.get('Q2POD', key) is not None
 
 
+def closed_to_home(q, page):
+    """page (System settings → Controls, or Display → Appearance) opened and closed again before the first lit pass:
+    its labels are left kept, as on a Q2 that opened it earlier. Returns its window."""
+    page(q)
+    win = q.screen.top
+    while q.top() != 'home_page':
+        q.screen.back()
+    return win
+
+
 def test_key_tone_on_setup_does_not_touch_controls_row(q2):
     """Controls' Click With Headphones row is shown or hidden by Key Tone only on Controls itself (settings.c pod_click)."""
+    closed_to_home(q2, controls)
     lit(q2)
     reach(q2, 'System')
     shown = len(q2.fw.calls('widget_set_visible'))
@@ -338,12 +356,17 @@ def test_a_theme_pick_of_the_running_theme_ends_setup_and_writes_nothing(q2):
 
 
 def test_a_theme_pick_on_the_same_set_applies_live_and_ends_setup(q2):
+    """Live, and Appearance's rows, left kept from an earlier visit, are not written: Setup's pick has no labels."""
+    page = closed_to_home(q2, appearance)
+    kept = q2.screen.rows(page)
+    assert 'Theme: Minimal' in kept
     lit(q2)
     reach(q2, 'Theme')
     q2.tap('Modern')
     q2.run_timers()
     assert q2.dialogs == [] and q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Modern'))
     assert q2.top() == 'home_page' and not q2.fw.calls('stock_reboot_trampoline')
+    assert q2.screen.rows(page) == kept
 
 
 def test_a_theme_pick_that_restarts_is_refused_and_setup_stays(q2):
@@ -363,3 +386,34 @@ def test_a_theme_pick_that_restarts_is_accepted_and_the_q2_restarts_into_it(q2):
     q2.tap('Classic')
     assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic'))
     assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
+
+
+def classic(fw, library, tmp_path, **ini):
+    """A Q2 booted into Classic, on its own geometry set, at Home with config.ini and no Setup key, lit: Setup open."""
+    q = Page(fw, library, tmp_path, keyless(IPOD_THEME=str(THEMES.index('Classic')), **ini))
+    q.flash.files[CONFIG] = b''
+    boot(q)
+    q.home()
+    lit(q)
+    return q
+
+
+@in_fork
+def test_a_settings_screen_under_classic_shows_each_rows_value_beside_it(fw, library, tmp_path):
+    q = classic(fw, library, tmp_path)
+    reach(q, 'Playback')
+    assert q.rows() == ['Playback', 'Album View: List', 'Artists: Artist', 'Enlarged Album Art: Off', 'Continue']
+    q.click('Enlarged Album Art')
+    assert q.row('Enlarged Album Art') == 'Enlarged Album Art: On' and q.flash.get('PLAYSET', 'COVERMODE') == '1'
+
+
+@in_fork
+def test_picking_the_running_classic_with_row_art_off_asks_nothing_and_writes_nothing(fw, library, tmp_path):
+    """Row Art Off runs Classic's text set, which a pick of Classic would ask to restart out of (theme_restart)."""
+    q = classic(fw, library, tmp_path, IPOD_ROWART='0')
+    reach(q, 'Theme')
+    assert q.selected() == 2  # Classic, the running theme, in the picker's order
+    ini = dict(q.flash.ini)
+    q.tap('Classic')
+    q.run_timers()
+    assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'home_page'
