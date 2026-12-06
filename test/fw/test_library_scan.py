@@ -815,6 +815,7 @@ def test_full_scan_is_the_rows_and_one_scans_only(lib):
     lib.fw.fn('ringnav_updatemusic', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     assert titles(view) == ['stock_0', 'stock_1', 'stock_2', 'Full scan']
     button = button_of(view, 'Full scan')
+    assert button.labels()[0].props['style'] == 's_scrlabel_white24l'  # stock's three rows' (0x545bd0)
     lib.scan()
     opened = []
     lib.fw.mock('navigator_to_with_context', lambda name, ctx, *_: (opened.append((C.string_at(name), C.string_at(ctx, 16))), lib.scan())[0] and 0)

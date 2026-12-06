@@ -386,13 +386,13 @@ static int full_click(void *ctx, event_t *event) {
     __atomic_store_n(&full_scan, 0, __ATOMIC_RELEASE);
     return 0;
 }
-/* Update Library's page: Full scan, after stock's three rows and in their box. */
+/* Update Library's page: Full scan, after stock's three rows, in their box and their style
+ * (s_scrlabel_white24l, which stock's bind gives them at 0x545bd0). */
 int ringnav_updatemusic(void *win, void *ctx) {
     int result = stock_updatemusic_trampoline(win, ctx);
     void *view = win ? widget_lookup(win, "scroll_view", 1) : (void *)0;
     if (view) {
         widget_t *label = list_row_core(view, 0, full_click, 0, 266, 1);
-        widget_use_style(label, "s_scrlabel_white20l");
         widget_set_text_utf8(label, tr("Full scan"));
     }
     return result;
