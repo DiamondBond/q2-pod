@@ -1,7 +1,8 @@
 """Setup (patch/setup.c, docs/internals.md#setup): the first-run screens over Home, opened once per arrival. A Q2 with a
 config.ini and no SETUP key opens it on the first UI pass with Home on top and the screen lit. Its rows write their keys,
 Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, the Wi-Fi row follows the link, a
-language restarts into it and Setup goes on, a theme pick ends it, and Return goes back a screen."""
+language restarts into it and Setup goes on, a theme pick goes on to Tips (through a restart too), Tips' Centre ends it,
+and Return goes back a screen."""
 import ctypes as C
 
 import pytest
@@ -16,10 +17,22 @@ EVT_WINDOW_FOREGROUND = O['EVT_WINDOW_FOREGROUND']
 CONFIG, CONFIRM, TOAST = '/mnt/data/config.ini', 'dialog/confirminfo_dialog', 'dialog/msginfo_dialog'
 THEMES = [t['name'] for t in host.tools_theme.builtins()]  # by index: IPOD THEME
 SCREENS = ['Wi-Fi', 'Language', 'Playback', 'System', 'Power', 'Theme']
-ON = {'Language': 'English'}  # the row that goes on where it isn't Continue: the language in use
+ON = {'Language': 'English', 'Theme': 'Minimal'}  # the row that goes on where it isn't Continue: the language and theme in use
 NOTE = 'Wi-Fi is needed to download more languages'
 FROM_STOCK = {'SYSSET_STANDBYMODE': '1'}  # stock's config.ini: Auto-standby on
 FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': '1'}
+# The Tips screen's rows in order, each caption over its line (setup.c tips)
+TIPS = [('Hold Play/Pause', 'Options for a song, album or playlist.'),
+        ('Hold Return', 'Opens Now Playing. Hold it again to go back.'),
+        ('Hold the heart', 'On Now Playing: rate the song, 0 to 5 hearts.'),
+        ('Pull the Library list down', 'Search. In the Classic themes, select Search.'),
+        ('Swipe down from the top', 'Quick Settings. Hold Play/Pause there: volume.'),
+        ('Push Centre two times', 'Screen off. On Now Playing, push one time.'),
+        ('Controls → Volume Guard', 'Turn on: a brush in a pocket keeps the volume.'),
+        ('Tap the lock in Quick Settings', 'Screen off: lock the buttons, volume or both.'),
+        ('Controls → Wake: Double Press', 'A bump in a pocket leaves the screen off.'),
+        ('Hold Next or Previous', 'Screen off: move forward or back in the song.')]
+TIPS_ROWS = ['Tips'] + [text for tip in TIPS for text in tip]
 
 
 # Stock's en_US table for the keys Setup shows: its locale_info_tr answers the key itself for any other key, and for
@@ -141,11 +154,12 @@ def arrive(fw, library, tmp_path, flash, config=True):
 
 
 def reach(q, screen):
-    """From Setup's Welcome screen to screen's: Get Started, then Continue (Language's English) on each screen before
-    it."""
+    """From Setup's Welcome screen to screen's: Get Started, then Continue (Language's English, Theme's Minimal) on each
+    screen before it."""
     q.tap('Get Started')
     q.run_timers()
-    for title in SCREENS[:SCREENS.index(screen)]:
+    order = SCREENS + ['Tips']
+    for title in order[:order.index(screen)]:
         assert title in q.rows()
         q.tap(ON.get(title, 'Continue'))
         q.run_timers()
@@ -383,16 +397,36 @@ def test_a_return_pending_when_the_question_opens_waits_until_it_has_gone(fw, li
     assert 'System' in q.rows()
 
 
-def test_a_theme_pick_of_the_running_theme_ends_setup_and_writes_nothing(q2):
+def test_a_theme_pick_of_the_running_theme_goes_on_to_tips_and_writes_nothing(q2):
     lit(q2)
     reach(q2, 'Theme')
     assert q2.selected() == 0  # Minimal, the running theme
+    ini = dict(q2.flash.ini)
     q2.tap('Minimal')
     q2.run_timers()
-    assert q2.top() == 'home_page' and q2.flash.get('IPOD', 'THEME') is None and q2.dialogs == []
+    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.flash.ini == ini and q2.dialogs == []
 
 
-def test_a_theme_pick_on_the_same_set_applies_live_and_ends_setup(q2):
+@pytest.mark.parametrize('tip', [0, len(TIPS) - 1])
+def test_centre_on_any_tip_ends_setup_on_home_and_writes_nothing(q2, tip):
+    lit(q2)
+    reach(q2, 'Tips')
+    assert q2.rows() == TIPS_ROWS and q2.selected() == 0
+    ini = dict(q2.flash.ini)
+    q2.tap(TIPS[tip][0])
+    q2.run_timers()
+    assert q2.top() == 'home_page' and q2.flash.ini == ini and q2.dialogs == []
+
+
+def test_return_on_tips_goes_back_to_theme(q2):
+    lit(q2)
+    reach(q2, 'Tips')
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert q2.top() == 'setup_page' and 'Theme' in q2.rows() and q2.selected() == 0
+
+
+def test_a_theme_pick_on_the_same_set_applies_live_and_goes_on_to_tips(q2):
     """Live, and Appearance's rows, left kept from an earlier visit, are not written: Setup's pick has no labels."""
     page = closed_to_home(q2, appearance)
     kept = q2.screen.rows(page)
@@ -402,7 +436,7 @@ def test_a_theme_pick_on_the_same_set_applies_live_and_ends_setup(q2):
     q2.tap('Modern')
     q2.run_timers()
     assert q2.dialogs == [] and q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Modern'))
-    assert q2.top() == 'home_page' and not q2.fw.calls('stock_reboot_trampoline')
+    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and not q2.fw.calls('stock_reboot_trampoline')
     assert q2.screen.rows(page) == kept
 
 
@@ -412,17 +446,41 @@ def test_a_theme_pick_that_restarts_is_refused_and_setup_stays(q2):
     q2.confirm = 0  # Cancel the Restart to apply? prompt
     q2.tap('Classic')
     q2.run_timers()
-    assert q2.dialogs == [CONFIRM] and q2.top() == 'setup_page'
+    assert q2.dialogs == [CONFIRM] and q2.top() == 'setup_page' and 'Classic' in q2.rows()
     assert q2.flash.get('IPOD', 'THEME') is None and not q2.fw.calls('stock_reboot_trampoline')
+    assert q2.flash.get('Q2POD', 'SETUP') == '0'
 
 
-def test_a_theme_pick_that_restarts_is_accepted_and_the_q2_restarts_into_it(q2):
+def test_a_restart_from_appearance_over_another_setup_screen_leaves_the_key_at_0(q2):
+    """Only Theme's screen sends a restart back to Tips: a theme picked in Display → Appearance, opened over Playback,
+    restarts with the key Setup wrote as it opened."""
+    lit(q2)
+    reach(q2, 'Playback')
+    appearance(q2)
+    q2.screen.click('Theme')
+    q2.confirm = 10  # Restart
+    at_restart = []
+    q2.fw.mock('stock_reboot_trampoline', lambda *_: at_restart.append(q2.flash.get('Q2POD', 'SETUP')))
+    q2.screen.click('Classic')
+    assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic')) and at_restart == ['0']
+
+
+def test_a_theme_pick_that_restarts_is_accepted_and_setup_comes_back_at_tips(q2):
+    """Tips' number is in the key as the restart begins; the next start opens Setup on Tips and writes 0."""
     lit(q2)
     reach(q2, 'Theme')
     q2.confirm = 10  # Restart
+    at_restart = []
+    q2.fw.mock('stock_reboot_trampoline', lambda *_: at_restart.append(q2.flash.get('Q2POD', 'SETUP')))
     q2.tap('Classic')
-    assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic'))
-    assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
+    assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic')) and at_restart == ['7']
+    q2.power_on()
+    q2.home()
+    lit(q2)
+    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.flash.get('Q2POD', 'SETUP') == '0'
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert 'Theme' in q2.rows()
 
 
 def classic(fw, library, tmp_path, **ini):
@@ -453,7 +511,7 @@ def test_picking_the_running_classic_with_row_art_off_asks_nothing_and_writes_no
     ini = dict(q.flash.ini)
     q.tap('Classic')
     q.run_timers()
-    assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'home_page'
+    assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'setup_page' and q.rows() == TIPS_ROWS
 
 
 def front(q):
@@ -705,13 +763,13 @@ def test_a_failed_copy_leaves_the_key_alone_and_setup_on_the_language_screen(q2)
     assert q2.flash.get('Q2POD', 'SETUP') == '0' and q2.flash.get('Q2POD', 'LANG') is None and 'Deutsch' in q2.rows()
 
 
-@pytest.mark.parametrize('key,title', [('3', 'Playback'), ('6', 'Theme')])
+@pytest.mark.parametrize('key,title', [('3', 'Playback'), ('6', 'Theme'), ('7', 'Tips')])
 def test_a_screen_number_opens_setup_there_and_writes_0(fw, library, tmp_path, key, title):
     q = arrive(fw, library, tmp_path, Flash(Q2POD_SETUP=key))
     assert q.top() == 'setup_page' and title in q.rows() and q.flash.get('Q2POD', 'SETUP') == '0'
 
 
-@pytest.mark.parametrize('key', ['7', '-1', 'x'])
+@pytest.mark.parametrize('key', ['8', '-1', 'x'])
 def test_a_screen_number_setup_has_no_screen_for_opens_nothing(fw, library, tmp_path, key):
     q = arrive(fw, library, tmp_path, Flash(Q2POD_SETUP=key))
     assert q.top() == 'home_page' and q.flash.get('Q2POD', 'SETUP') == key

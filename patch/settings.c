@@ -964,8 +964,8 @@ static void theme_switch(int t, int labels) {
 }
 void theme_select(int t) { theme_switch(t, 1); }
 int theme_restart(int t) { return geom_with(&themes[t], -1, 0, 1) != st.geom; }
-/* Setup's Theme pick (setup.c): 1 when Setup is over, the running theme (nothing written) or a
- * live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
+/* Setup's Theme pick (setup.c): 1 when Setup goes on to Tips, the running theme (nothing written)
+ * or a live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
 int theme_setup(int t) {
     accent();
     if (t == st.theme) return 1;
@@ -977,15 +977,17 @@ int theme_setup(int t) {
 int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Restart"), 0) == 10; }
 /* A choice that needs another geometry set: confirmed, the config takes value (a theme its presets
  * too, its own options' among them) and the Q2 restarts into it, ringnav_reboot saving the queue
- * first; the running state stays the booted set's theme until then, as theme_boot requires.
- * Cancelled, or held for an App Store job (shelf_hold_restart: asked nothing), nothing is written
- * and nothing changes. 1 when the restart went ahead, else 0. */
+ * first and Setup, on its Theme screen, coming back on Tips (setup_restart); the running state
+ * stays the booted set's theme until then, as theme_boot requires. Cancelled, or held for an App
+ * Store job (shelf_hold_restart: asked nothing), nothing is written and nothing changes. 1 when the
+ * restart went ahead, else 0. */
 int restart_confirm(int setting, int value) {
     if (shelf_hold_restart() || !restart_asked()) return 0;
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
     if (setting == SETTING_THEME) theme_preset(&themes[value], T, 0);
+    setup_restart();
     ringnav_reboot();
     return 1;
 }

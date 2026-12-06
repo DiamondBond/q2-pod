@@ -1,6 +1,6 @@
 /* Setup (docs/internals.md#setup): the first-run screens Q2 Pod 2.0 opens over Home once. Welcome,
- * Wi-Fi, Language, Playback, System, Power and Theme, one decision each. A screen is the page's
- * rows built again, a settings screen with Continue selected; the rows are Settings' own
+ * Wi-Fi, Language, Playback, System, Power and Theme, one decision each, then Tips. A screen is the
+ * page's rows built again, a settings screen with Continue selected; the rows are Settings' own
  * (settings.c pod_label and pod_click), Auto-shutdown's is the Standby page's (system.c) and the
  * languages are the Language page's (language.c). */
 #include "navigation.h"
@@ -10,9 +10,9 @@
 extern int ringnav_reboot(void);
 
 /* The screens, in order. Setup writes its key (SU_WELCOME) when it opens; a key that is missing
- * means Setup has not run. A language's restart writes SU_PLAYBACK, the screen Setup opens on at
- * the next start. */
-enum { SU_WELCOME, SU_WIFI, SU_LANGUAGE, SU_PLAYBACK, SU_SYSTEM, SU_POWER, SU_THEME };
+ * means Setup has not run. A restart writes the screen Setup opens on at the next start: a
+ * language's SU_PLAYBACK, a theme's SU_TIPS. */
+enum { SU_WELCOME, SU_WIFI, SU_LANGUAGE, SU_PLAYBACK, SU_SYSTEM, SU_POWER, SU_THEME, SU_TIPS };
 
 static struct {
     widget_t *page;     /* the Setup window, 0 while it is not open */
@@ -43,6 +43,22 @@ static const char *const lines[THEME_N] = {
     N_("Full-width bars in the accent colour"),
     N_("The iPod look: a glossy bar, smaller rows"),
     N_("Classic with flat Quick Settings and prompts"),
+};
+
+/* The Tips screen's rows, a control or a setting over what it does: the controls the screen does
+ * not show (the user guide's "Learn them first" and Centre's double push), then the pocket's
+ * settings. test/patch.py checks that each English text fits its row in every theme. */
+static const char *const tips[][2] = {
+    { N_("Hold Play/Pause"), N_("Options for a song, album or playlist.") },
+    { N_("Hold Return"), N_("Opens Now Playing. Hold it again to go back.") },
+    { N_("Hold the heart"), N_("On Now Playing: rate the song, 0 to 5 hearts.") },
+    { N_("Pull the Library list down"), N_("Search. In the Classic themes, select Search.") },
+    { N_("Swipe down from the top"), N_("Quick Settings. Hold Play/Pause there: volume.") },
+    { N_("Push Centre two times"), N_("Screen off. On Now Playing, push one time.") },
+    { N_("Controls → Volume Guard"), N_("Turn on: a brush in a pocket keeps the volume.") },
+    { N_("Tap the lock in Quick Settings"), N_("Screen off: lock the buttons, volume or both.") },
+    { N_("Controls → Wake: Double Press"), N_("A bump in a pocket leaves the screen off.") },
+    { N_("Hold Next or Previous"), N_("Screen off: move forward or back in the song.") },
 };
 
 static void screen_show(void);
@@ -116,7 +132,7 @@ static int leave_click(void *ctx, event_t *event) {
     return 0;
 }
 static int theme_click(void *ctx, event_t *event) {
-    if (theme_setup(theme_rows[(int)(long)ctx])) later(-1);
+    if (theme_setup(theme_rows[(int)(long)ctx])) later(su.screen + 1);
     return 0;
 }
 static int pod_row_click(void *ctx, event_t *event) {
@@ -241,9 +257,17 @@ static void screen_theme(void) {
     }
     ringnav_select(view, running, THEME_N);
 }
+/* Every row's Centre ends Setup. */
+static void screen_tips(void) {
+    int n = sizeof tips / sizeof *tips;
+    widget_t *view = page_list(su.page, su.page, 0, tr("Tips"), n, 64);
+    for (int i = 0; i < n; ++i)
+        page_row_detail(view, i, tr(tips[i][0]), tr(tips[i][1]), leave_click);
+    ringnav_select(view, 0, n);
+}
 static void (*const screens[])(void) = { screen_welcome,  screen_wifi,   screen_language,
                                          screen_playback, screen_system, screen_power,
-                                         screen_theme };
+                                         screen_theme,    screen_tips };
 
 /* Builds su.screen's rows in the page. */
 static void screen_show(void) {
@@ -255,6 +279,12 @@ static void screen_show(void) {
  * pass, language_offered reading the card again. */
 void setup_languages(void) {
     if (su.page && su.screen == SU_LANGUAGE) later(SU_LANGUAGE);
+}
+
+/* settings.c's restart_confirm, just before the restart: on Setup's Theme screen (its pick, or
+ * Appearance's over it), the next start opens Setup on Tips. Elsewhere the key stays 0. */
+void setup_restart(void) {
+    if (su.page && su.screen == SU_THEME) write_int_config(SU_TIPS, "Q2POD", "SETUP");
 }
 
 /* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
@@ -285,5 +315,5 @@ void setup_poll(void) {
     toolsReadConfig(SETUP_CONFIG, "Q2POD", "SETUP", v, "");
     su.checked = 1;
     unsigned at = (unsigned)atoi(v);
-    if (!*v || at - 1 < SU_THEME) setup_open((int)at);
+    if (!*v || at - 1 < SU_TIPS) setup_open((int)at);
 }
