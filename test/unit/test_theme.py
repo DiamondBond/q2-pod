@@ -157,7 +157,7 @@ MINIMAL = {
     'schemes': [ZERO if v == 9 else {**MINIMAL_ROLES, 'raw_red': int(v == 1), 'card': int(v == 7)} for v in range(11)],
     'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=1), SHOWQ2POD, opt('SETTING_LIGHT', preset=0, keep=2),
              opt('SETTING_ACCENT', default=0, preset=0, values=0x5ff), opt('SETTING_ROUNDED', preset=1), opt('SETTING_HOME', preset=0),
-             opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED')], 'undeclared': [], **CF_TODAY}
+             opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED', preset=0)], 'undeclared': [], **CF_TODAY}
 # Modern: the hand-written table's Classic, before Classic took Classic Light's look.
 MODERN = {
     **MINIMAL, 'id': 'modern', 'index': 2, 'name': 'Modern', 'accents': 0x57f, 'accent_key': 'ACCENT',
@@ -170,7 +170,7 @@ MODERN = {
     'schemes': [ZERO if v in (7, 9) else {**MODERN_ROLES, 'raw_red': int(v == 1)} for v in range(11)],
     'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=0), SHOWQ2POD, opt('SETTING_LIGHT', preset=1, keep=2),
              opt('SETTING_ACCENT', default=0, preset=4, values=0x57f), opt('SETTING_ROUNDED', preset=0), opt('SETTING_HOME', preset=0),
-             opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED')], 'undeclared': []}
+             opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED', preset=1)], 'undeclared': []}
 
 
 def bare(t):
@@ -538,7 +538,7 @@ def test_emit(tmp_path):
         '    { .setting = SETTING_HOME, .def = -1, .preset = 0, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_SHORTCUT, .def = -1, .preset = -1, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_BATTERY, .def = -1, .preset = -1, .keep = -1, .values = 0x0 },',
-        '    { .setting = SETTING_NPCENTRED, .def = -1, .preset = -1, .keep = -1, .values = 0x0 },',
+        '    { .setting = SETTING_NPCENTRED, .def = -1, .preset = 0, .keep = -1, .values = 0x0 },',
         '};',
         'const theme_t themes[THEME_N] = {',
         '    {', *(f'        .{k} = {v},' for k, v in MINIMAL_FIELDS), '    },',
@@ -1294,10 +1294,13 @@ def test_classic_modern_builtin():
     slate, dark = n['light']['home_pane'][0][1], n['home_pane'][0][1]
     assert (cm['light']['page_fill'], cm['page_fill'], cm['home_pane']) == (slate, dark, n['home_pane'])  # the lock screen's page: Classic's
     mine = ('id', 'name', 'index', 'line', 'painter[PAINT_PAGES]', 'painter[PAINT_CONFIRM]', 'painter[PAINT_VOLUME]', 'qs_ground', 'date_gap',
-            'pane_count_px', 'page_fill', 'light')
+            'pane_count_px', 'page_fill', 'light', 'opts')
     assert {k: v for k, v in cm.items() if k not in mine} == {k: v for k, v in n.items() if k not in mine}
+    bar = lambda t: next(o for o in t['opts'] if o.get('key') == 'STATUSBAR')
+    assert (bar(n)['preset'], bar(cm)['preset']) == (0, 1)  # Classic Modern's Status Bar: Minimal; the rest of the list is Classic's
+    assert [dict(o, preset=0) if o is bar(cm) else o for o in cm['opts']] == [dict(o, preset=0) if o is bar(n) else o for o in n['opts']]
     assert {k: v for k, v in cm['light'].items() if k not in mine + ('home_pane',)} == {k: v for k, v in n['light'].items() if k != 'home_pane'}
-    assert theme.geometry(cm) == theme.geometry(n) and theme.theme_keys([cm]) == theme.theme_keys([n])
+    assert theme.geometry(cm) == theme.geometry(n) and theme.theme_keys([cm]).keys() == theme.theme_keys([n]).keys()
 
 
 def test_emit_classic_light_sets(tmp_path):

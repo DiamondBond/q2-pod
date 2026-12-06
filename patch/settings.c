@@ -846,24 +846,26 @@ void setting_text(int i) {
  * recreated), and an open Now Playing its progress bar. */
 /* A Theme's preset (its theme.xml's), applied as it is chosen: Classic light, Classic Blue, Time
  * in Title and its own switches on; Modern light, Cobalt, square, Time in Title off; Minimal dark,
- * Graphite, rounded, Time in Title on; all Split. Light Mode's Auto, the battery and Centred Now
- * Playing are kept. Only a change is saved. */
+ * Graphite, rounded, Time in Title on; all Split; Modern Centred Now Playing on, Minimal off.
+ * Light Mode's Auto and the battery are kept. Only a change is saved. */
 static void setting_put(int *value, int v, const char *key) {
     if (*value != v) write_int_config(*value = v, "IPOD", key);
 }
 /* A theme whose settings are another's (its accent key the same: Classic Modern's are Classic's)
- * keeps them on a switch between the two: no preset. */
+ * keeps them on a switch between the two: only the presets that differ are set. */
 static int themes_share(const char *accent_key, const theme_t *T) {
     return !tk_strcmp(accent_key, T->accent_key);
 }
-/* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). */
-static void theme_preset(const theme_t *T, int live) {
+/* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). from
+ * is the theme being left. */
+static void theme_preset(const theme_t *T, const theme_t *from, int live) {
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
         int *v = option_slot(T, o->setting), was = *v;
-        if (o->preset >= 0 && *v != o->keep)
+        const option_t *p = themes_share(from->accent_key, T) ? option_of(from, o->setting) : 0;
+        if (o->preset >= 0 && *v != o->keep && !(p && p->preset == o->preset))
             setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
     }
 }
@@ -942,9 +944,9 @@ static int setting_click(void *ctx, event_t *event) {
  * relaid, the Appearance rows (Theme and t's options) redrawn if labels is set (Setup's pick
  * has none to write), the per-theme caches dropped and everything repainted. */
 static void theme_switch(int t, int labels) {
-    const char *was = theme()->accent_key;
+    const theme_t *was = theme();
     setting_put(&st.theme, t, "THEME");
-    if (!themes_share(was, theme())) theme_preset(theme(), 1);
+    theme_preset(theme(), was, 1);
     coverflow_home_layout();
     settings_layout(window_manager());
     np_theme();
@@ -980,8 +982,7 @@ int restart_confirm(int setting, int value) {
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
-    if (setting == SETTING_THEME && !themes_share(T->accent_key, &themes[value]))
-        theme_preset(&themes[value], 0);
+    if (setting == SETTING_THEME) theme_preset(&themes[value], T, 0);
     ringnav_reboot();
     return 1;
 }

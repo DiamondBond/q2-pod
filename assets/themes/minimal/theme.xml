@@ -15,7 +15,7 @@
   <option setting="home" preset="split"/>
   <option setting="shortcut"/>
   <option setting="battery"/>
-  <option setting="np_layout"/>
+  <option setting="np_layout" preset="ipod"/>
   <view name="bar"><element name="title" caps="1"/></view>
   <!-- A card theme's accent (patch/card_theme.c) stands for the Accent row's here, and in Modern by extends -->
   <view name="card"><element name="theme" colors="1"/></view>
