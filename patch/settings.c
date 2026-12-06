@@ -273,6 +273,8 @@ int ringnav_keylock_rows(widget_t *win) {
 static int bt_vol_link __attribute__((section(".scratch")));
 /* Bluetooth's Receive Audio (BTRECEIVE), on unless the key is 0: headset.c headset_bt_service. */
 static int bt_receive __attribute__((section(".scratch")));
+/* Bluetooth's Auto Reconnect (BTAUTO), on unless the key is 0: headset.c headset_bt_autolink. */
+static int bt_auto __attribute__((section(".scratch")));
 /* Appearance's Hide Apps, Hide Games, Hide App Store and Hide Hi-Res (HIDEAPPS, HIDEGAMES,
  * HIDESTORE, HIDEHIRES): Library's rows, gone at its next open (home.c ringnav_localmusic). */
 static int hide_lib[4] __attribute__((section(".scratch")));
@@ -339,7 +341,8 @@ static const struct {
              { &split_on[1], "SPLITGENRES" },
              { &st.album_skip, "ALBUMSKIP" },
              { &disc_heads, "DISCHEADINGS" },
-             { 0, 0 } };
+             { 0, 0 },
+             { &bt_auto, "BTAUTO" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* a row's choices: Artist albums and the lock screen's Background and Slider three, Standby limit
  * and Crossfeed four, every other row two */
@@ -351,11 +354,11 @@ void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
         if (pods[i].key) /* Artist albums defaults to Coverflow, Update Notifications, Receive
-                            Audio, Return Unlocks and Disc Headings to On */
+                            Audio, Return Unlocks, Disc Headings and Auto Reconnect to On */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
                              i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
-                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS);
+                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -443,6 +446,7 @@ static void pod_text(int i) {
         { N_("Album Skip") },
         { N_("Disc Headings") },
         { N_("24-Hour") },
+        { N_("Auto Reconnect") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
@@ -569,8 +573,9 @@ int ringnav_powermanager(widget_t *win, void *ctx) {
 }
 /* The Bluetooth page's list (stock's local builder, btmenu_rows), rebuilt whole on every search and
  * link change: its rows, five with Bluetooth on (one, the switch, off), then the device lists.
- * With Bluetooth on, Resume on connect, Control Device Volume and Receive Audio follow the fourth,
- * Bluetooth Headset Volume Control (bt_adjvol), each time, iconless and 78 high as stock's rows. */
+ * With Bluetooth on, Resume on connect, Control Device Volume, Receive Audio and Auto Reconnect
+ * follow the fourth, Bluetooth Headset Volume Control (bt_adjvol), each time, iconless and 78 high
+ * as stock's rows. */
 int ringnav_btrows(widget_t *win, void *ctx) {
     static const char *const icons[] = { 0 };
     int result = stock_btrows_trampoline(win, ctx);
@@ -578,11 +583,12 @@ int ringnav_btrows(widget_t *win, void *ctx) {
     pod_rows(win, "scroll_view_bluetooth", POD_RESUME, 1, icons);
     pod_rows(win, "scroll_view_bluetooth", POD_BT_LINK, 1, icons);
     pod_rows(win, "scroll_view_bluetooth", POD_BT_RECEIVE, 1, icons);
+    pod_rows(win, "scroll_view_bluetooth", POD_BT_AUTO, 1, icons);
     widget_t *view = win ? widget_lookup(win, "scroll_view_bluetooth", 1) : (void *)0;
     unsigned n = view ? widget_count_children(view) : 0;
-    if (n < 3) return result;
-    for (unsigned k = 0; k < 3; ++k) {
-        widget_t *row = widget_get_child(view, n - 3 + k);
+    if (n < 4) return result;
+    for (unsigned k = 0; k < 4; ++k) {
+        widget_t *row = widget_get_child(view, n - 4 + k);
         widget_resize(row, I(row, W_W), 78);
         widget_restack(row, 4 + k);
     }

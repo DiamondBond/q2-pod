@@ -1075,13 +1075,14 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>LDAC Connection (auto)</td><td>Changes with the connection, to a minimum of 492 and 396 kbps at 48/96 kHz. Try it if LDAC HQ breaks up</td></tr>
     </tbody>
   </table>
-  <p><b>Quality</b> sets LDAC. Rockbox uses the last one that you selected. These three settings show while Bluetooth is on:</p>
+  <p><b>Quality</b> sets LDAC. Rockbox uses the last one that you selected. These four settings show while Bluetooth is on:</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Resume on Connect</td><td><b>Off</b> (default): a connection does not start or stop playback. Play on the headset operates from 5 s after it connects. <b>On:</b> a connection starts the last song again, also if it was paused, as on the Shanling firmware.</td></tr>
       <tr><td>Control Device Volume</td><td><b>Off</b> (default): the Q2 volume and the headphone or speaker volume do not change together. This is safer for loud speakers and in-ear monitors. <b>On:</b> the Q2 volume sets the device volume, and the device buttons change the Q2 volume. With this, some speakers sound thin at low volume.</td></tr>
       <tr><td>Receive Audio</td><td><b>On</b> (default): a phone can play to the Q2. A speaker that can also send audio, such as an Amazon Echo, can think that the Q2 is a phone. <b>Off:</b> the Q2 only sends, thus it plays to such a speaker, and phones cannot play to it. After a change, set Bluetooth off and on.</td></tr>
+      <tr><td>Auto Reconnect</td><td><b>On</b> (default): when the Q2 starts or Bluetooth comes on, the Q2 connects to the last device. <b>Off:</b> the Q2 does not connect by itself. Select the device on this page to connect. A headset that connects to the Q2 by itself still connects.</td></tr>
     </tbody>
   </table>
   </div>

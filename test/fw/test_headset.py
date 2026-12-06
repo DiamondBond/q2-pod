@@ -1505,12 +1505,14 @@ def links(fw, *items):
     fw.mock('getBtLinkItem', item)
 
 
-@pytest.mark.parametrize('items, paired, result', [
-    ([], 1, 1), ([(4, '11:22:33:44:55:66')], 1, 1), ([], 0, 0),
-    ([(3, '11:22:33:44:55:66')], 1, 0),  # an incoming link is up: auto-link would append after it
-    ([(3, '11:22:33:44:55:66'), (5, 'AA:BB:CC:DD:EE:FF')], 1, 0),
+@pytest.mark.parametrize('items, paired, result, auto', [
+    ([], 1, 1, None), ([(4, '11:22:33:44:55:66')], 1, 1, None), ([], 0, 0, None),
+    ([(3, '11:22:33:44:55:66')], 1, 0, None),  # an incoming link is up: auto-link would append after it
+    ([(3, '11:22:33:44:55:66'), (5, 'AA:BB:CC:DD:EE:FF')], 1, 0, None),
+    ([], 1, 1, '1'), ([], 1, 0, '0'),  # Auto Reconnect off: no auto-link
 ])
-def test_autolink_only_when_nothing_is_connected(fw, items, paired, result):
+def test_autolink_only_when_nothing_is_connected(fw, items, paired, result, auto):
+    Config(fw, **({'BTAUTO': auto} if auto else {}))
     links(fw, *items)
     fw.mock('checkPairDev', lambda *_: paired)
     assert fw.fn('headset_bt_autolink', C.c_int, C.c_char_p)(b'AA:BB:CC:DD:EE:FF') == result

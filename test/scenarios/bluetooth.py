@@ -53,6 +53,9 @@ for links,paired,want in (([],True,1),([],False,0),([(b_mac,3)],True,0),([(b_mac
     link=BtLinkMachine(links,paired)
     assert link.call(address=payload_syms['headset_bt_autolink'],args=(link.string(a_mac),0,0,0),gap=0)==want
     passed()
+link=BtLinkMachine([]); link.config['BTAUTO']='0'; link.present.add('/mnt/data/config.ini')  # Auto Reconnect off
+assert link.call(address=payload_syms['headset_bt_autolink'],args=(link.string(a_mac),0,0,0),gap=0)==0
+assert 'checkPairDev' not in [c[0] for c in link.calls]; passed()
 
 ov=OutputVolumeMachine(); assert ov.output(1)==20  # first connection inherits the current level
 ov.save(65)

@@ -28,10 +28,11 @@ static int bt_connected(char *mac) {
     for (int i = getBtLinkSize(); status != 3 && i-- > 0;) getBtLinkItem(i, &status, mac);
     return status == 3;
 }
-/* Auto-link would append its target after a connected incoming link; its failure clears both. */
+/* Auto-link would append its target after a connected incoming link; its failure clears both.
+ * Auto Reconnect off: no auto-link at all, as for an unpaired device; the saved device stays. */
 int headset_bt_autolink(char *address) {
     char item[32];
-    return !bt_connected(item) && checkPairDev(address);
+    return pod_value(POD_BT_AUTO) && !bt_connected(item) && checkPairDev(address);
 }
 /* checkBluetoothStatus' two getBtService calls (tools/build.py BT_SERVICE): 1 the device only sends
  * (the Q2 receives), 2 it only plays (the Q2 sends), 3 both, judged by /mnt/data/bta2dpfile or by
