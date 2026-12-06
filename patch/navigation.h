@@ -385,6 +385,8 @@ widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_
 int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
+/* language.c: a key's text, as a label's tr_text shows it */
+const char *tr_key(const char *key);
 widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                         void *ctx, int w, int into);
 void prop(widget_t *w, const char *name, int value);

@@ -41,6 +41,8 @@ static struct {
     /* the page's tables: code, own name, the card file */
     char code[LANG_PICKS][12], name[LANG_PICKS][48], file[LANG_PICKS][96];
     int zh, ja; /* the language in use is Chinese: its code starts "zh"; ja: Japanese, "ja" */
+    /* stock's locale, as locale_info_tr was last given one (tr_key) */
+    void *locale;
 } lg;
 
 /* s's \n, \t and \\ undone in place; any other backslash stays. */
@@ -199,6 +201,7 @@ const char *tr(const char *en) {
 /* locale_info_tr: stock's text for key (its en_US table's, or key itself when the table has
  * none, as an asset's English tr_text), then the copy's line for that key and that English. */
 const char *ringnav_locale_tr(void *info, const char *key) {
+    if (info) lg.locale = info;
     const char *en = stock_locale_tr_trampoline(info, key);
     if (!lg.loaded) lang_load();
     const char *t = key && en && lg.n ? find(key, en) : 0;
@@ -221,6 +224,12 @@ static void t9_strip(widget_t *kb, widget_t *panel) {
         }
     }
 }
+
+/* A tr_text key's text, as a label with that tr_text shows it: stock's key (Settings' words, which
+ * tr() does not know) or Q2 Pod's English, translated. Stock's locale is the one its pages' tr_text
+ * last used; before any, stock answers the key itself. */
+const char *tr_key(const char *key) { return ringnav_locale_tr(lg.locale, key); }
+
 /* Stock's T9 keyboard as it loads (ringnav_ui_load), built afresh at each open. With a Chinese
  * pack it starts on stock's pinyin page, by the two calls stock's own key to it makes (0x5f49e8,
  * 0x5f4a78: the page, then its lang), and the capitals' case key leads there, so one key takes

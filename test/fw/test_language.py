@@ -152,6 +152,22 @@ def test_a_duplicate_key_takes_the_line_for_stocks_english(fw, lang):
     assert lang.stock('msg_delfile') == 'Datei löschen?'
 
 
+def test_tr_key_reads_a_key_as_a_labels_tr_text_does_with_the_locale_stock_last_passed(fw, lang):
+    """Stock's locale_info_tr answers the key itself without a locale, as before its first page."""
+    Config(fw, LANG='de')
+    lang.files[COPY] = lines(('system_powermanager', 'Power', 'Energie'), ('30min', '30min', '30 Min.'))
+    power = C.create_string_buffer(b'Power')
+    fw.mock('stock_locale_tr_trampoline',
+            lambda info, key, *_: C.addressof(power) if info and C.string_at(key) == b'system_powermanager' else key)
+    tr_key = fw.fn('tr_key', C.c_char_p, C.c_char_p)
+    hook = fw.fn('ringnav_locale_tr', C.c_void_p, C.c_void_p, C.c_char_p)
+    assert tr_key(b'system_powermanager') == b'system_powermanager'
+    hook(0x5a5a0, b'local_genre')  # a page's tr_text
+    hook(0, b'local_genre')  # a call without a locale keeps the last one
+    assert tr_key(b'system_powermanager').decode() == 'Energie'
+    assert tr_key(b'30min').decode() == '30 Min.'  # Q2 Pod's English, as the Standby page's later times
+
+
 ROWS = (('Saved', 'Saved', 'Gespeichert'), ('local_genre', 'Genres', 'Genres DE'), ('OK', 'OK', 'Ja'))  # each a line
 LF = lines(*ROWS)
 CRLF = LF.replace(b'\n', b'\r\n')

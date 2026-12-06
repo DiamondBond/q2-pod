@@ -21,8 +21,9 @@ static struct {
 } su __attribute__((section(".scratch")));
 
 /* Stock's and the assets' keys, not literals: tools/langpack.py marks only tr() and N_() literals,
- * and every pack already translates these keys, so tr() finds them without adding a line. Power and
- * Auto-shutdown are the keys stock's own pages use for those words. */
+ * and every pack already translates these keys. The assets' keys are their English, so tr() finds
+ * them; Power and Auto-shutdown are the keys stock's own pages use for those words, which only
+ * stock's path translates (tr_key). */
 static const char *const titles[] = { [SU_PLAYBACK] = "Playback",
                                       [SU_SYSTEM] = "System",
                                       [SU_POWER] = "system_powermanager",
@@ -91,8 +92,8 @@ static void shutdown_text(void) {
     /* modes run 0 to 10: the unsigned read is the same value */
     int m = (unsigned char)g_savepower_mode;
     char s[96];
-    tk_snprintf(s, sizeof s, "%s: %s", tr(shutdown_caption),
-                (unsigned)m - 1 < SHUTDOWN_TIMES ? tr(shutdown_names[m - 1]) : tr("Off"));
+    tk_snprintf(s, sizeof s, "%s: %s", tr_key(shutdown_caption),
+                (unsigned)m - 1 < SHUTDOWN_TIMES ? tr_key(shutdown_names[m - 1]) : tr("Off"));
     widget_set_text_utf8(su.shutdown, s);
 }
 static int shutdown_click(void *ctx, event_t *event) {
@@ -139,7 +140,7 @@ static void screen_system(void) {
     continue_row(view, 2);
 }
 static void screen_power(void) {
-    widget_t *view = page_list(su.page, su.page, 0, tr(titles[SU_POWER]), 4, 48);
+    widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_POWER]), 4, 48);
     su.shutdown = widget_get_child(page_row_detail(view, 0, "", 0, shutdown_click), 0);
     shutdown_text();
     pod_row(view, 1, POD_CHARGE);
