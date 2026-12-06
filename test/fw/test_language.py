@@ -476,12 +476,14 @@ def test_a_failed_copy_says_so_and_keeps_the_language(fw, picking):
 
 @pytest.mark.parametrize('job,held', [(2, 1), (3, 1), (4, 1), (5, 1), (1, 0)], ids=['install', 'remove', 'erase', 'language pack', 'check'])
 def test_a_pick_while_an_app_store_job_writes_the_card_says_to_wait_asks_nothing_and_writes_nothing(fw, picking, job, held):
-    """A restart would cut the job (netupdate.c shelf_settle): any but a check, which the restart stops (cancel)."""
+    """A restart would cancel the job (netupdate.c shelf_settle): any but a check holds it. The language in use, which
+    restarts nothing, is no change."""
     from test_netupdate import Sh
     Config(fw)
     fw.fn('language_offered', C.c_int)()
     sh = fw.var('netupdate__sh', Sh)
     sh.job = job
+    assert picked(fw, picking, -1) == ([], 0)  # English, in use
     assert picked(fw, picking, 1) == ((['Wait for the one in progress'], 0) if held else ([], 1))
     assert len(fw.calls('navigator_to_with_context')) == 1  # the toast, or Restart to apply?
     assert (picking.written == []) == held and ('/mnt/data/q2-lang-fr.tsv' in picking.files) != held and sh.cancel != held

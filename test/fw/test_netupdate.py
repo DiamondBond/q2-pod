@@ -3888,6 +3888,16 @@ def test_a_clean_end_with_no_job_waits_for_nothing(fw):
     assert slept == [] and len(fw.calls('stock_reboot_trampoline')) == 1
 
 
+def test_an_install_started_behind_the_update_s_dialog_is_waited_for_at_its_reboot(fw):
+    """The update's dialog is a clean end as it opens; an install sh_wait starts behind it (one waiting) is cancelled and
+    waited for at the countdown's reboot, the second clean end."""
+    fw.fn('ringnav_checkfw', C.c_int, C.c_void_p, C.c_void_p)(0, 0)
+    sh, slept = settling(fw, ends=2)
+    sh.cancel = 0  # sh_start's
+    fw.fn('ringnav_reboot', C.c_int)()
+    assert sh.cancel == 1 and slept == [100000] * 2 and len(fw.calls('stock_reboot_trampoline')) == 1
+
+
 @pytest.mark.parametrize('theme', (b'0', b'1', b'2'))  # Minimal, Classic, Modern
 def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     from test_games import Canvas, grey, tone, words
