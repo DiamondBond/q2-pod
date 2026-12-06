@@ -830,6 +830,7 @@ void pl_fit(widget_t *button);
  * file is gone are pointed at their library twins, over page (its title reads Working… meanwhile)
  * or the covers. */
 void repair_playlist(widget_t *page, int cd_num);
+void favourites_poll(void);
 
 /* bt_handover.c: best-effort silence before a takeover's existing gain increase and exit. */
 int bt_handover_route(void);

@@ -23,7 +23,8 @@ class Repair(C.Structure):
                 ('cap', C.c_int), ('n', C.c_int), ('missing', C.c_int), ('repaired', C.c_int), ('cd', C.c_int),
                 ('failed', C.c_int), ('nhits', C.c_int), ('caphits', C.c_int), ('page_rows', C.c_int),
                 ('page_last', C.c_int), ('last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('gen', C.c_uint),
-                ('running', C.c_int), ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p)]
+                ('running', C.c_int), ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p),
+                ('fav_due', C.c_int)]
 
 
 # the card's files
@@ -821,3 +822,82 @@ def test_the_worker_is_lowered_as_the_art_worker_is(fw, tmp_path):
     repair = lowered()
     fw.fn('playlist_art__pl_worker', C.c_void_p, C.c_void_p)(None)
     assert repair == lowered()[len(repair):] == [(NR_SETPRIORITY, 19), (NR_IOPRIO_SET, 2 << 13 | 7)]
+
+
+FAV = -1  # RP_FAV: My Fav's rows, not a playlist's
+FAVS = [(1, '/mnt/mmc/Old/a.flac', 'ALPHA', 'album', 'band'),  # moved: New/a.flac
+        (2, '/mnt/mmc/R/d.flac', 'Delta', 'Album', 'Band'),  # on the card
+        (3, '/mnt/mmc/Old/d.flac', 'Delta', 'Album', 'Band')]  # its twin is row 2's: no second copy
+
+
+def build_favs(path, favs=FAVS):
+    """build's library and playlists, and stock's myfav, which has a playlist's columns."""
+    build(path)
+    db = sqlite3.connect(path)
+    db.execute(PLAYLIST.replace('table playlist', 'table myfav'))
+    db.executemany('insert into myfav(id,filename,fileurl,name,album,songer,cd_num,time_create) values(?,?,?,?,?,?,0,7)',
+                   [(i, url.rsplit('/', 1)[1], url, title, album, artist) for i, url, title, album, artist in favs])
+    db.commit()
+    db.close()
+
+
+def favs_of(path):
+    db = sqlite3.connect(path)
+    got = {r[0]: r[1:] for r in db.execute('select id,fileurl,name from myfav')}
+    db.close()
+    return got
+
+
+def test_favourites_are_repaired_and_the_playlists_left(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build_favs(path)
+    playlists = rows_of(path)
+    Card(fw, files={p: b'' for p in CARD})
+    real_sqlite(fw, path)
+    r = run_worker(fw, cd=FAV)
+    assert (r.failed, r.missing, r.repaired) == (0, 2, 1)
+    assert favs_of(path) == {1: ('/mnt/mmc/New/a.flac', 'Alpha'), 2: ('/mnt/mmc/R/d.flac', 'Delta'),
+                             3: ('/mnt/mmc/Old/d.flac', 'Delta')}
+    assert rows_of(path) == playlists
+    favs = favs_of(path)
+    r.done = r.missing = r.repaired = 0
+    run_worker(fw, cd=2)  # and a playlist's repair leaves My Fav alone
+    assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac' and favs_of(path) == favs
+
+
+def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build_favs(path)
+    run = Run(fw, path)
+    poll = fw.fn('favourites_poll', None)
+    poll()
+    assert not run.threads  # no scan ended
+    fw.fn('favourites_scanned', None)()
+    claim(O['SCAN_THREAD'])
+    scan, done = C.c_int.from_address(O['SCAN_THREAD']), C.c_int.from_address(O['SCAN_DONE'])
+    scan.value, done.value = 1, 0
+    poll()
+    assert not run.threads  # still scanning
+    scan.value = 0
+    poll()
+    poll()
+    assert len(run.threads) == 1 and run.rp.cd == FAV and run.rp.fav_due == 0
+    run.work()
+    assert run.poll() == 0 and run.said == [] and run.titles() == []
+    assert favs_of(path)[1][0] == '/mnt/mmc/New/a.flac'
+    assert run.threads[1:] == []  # no playlist art asked for
+
+
+def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, tmp_path):
+    path = tmp_path / 'database.db'
+    build_favs(path)
+    run = Run(fw, path)
+    fw.fn('favourites_scanned', None)()
+    fw.fn('favourites_poll', None)()
+    assert len(run.threads) == 1
+    run.start(2)
+    assert fw.calls('fw_pthread_join') and run.rp.cd == 2 and len(run.threads) == 2 and run.rp.fav_due == 1
+    THREAD(run.threads[1])(None)
+    assert run.poll() == 0 and run.said == [b'4 songs repaired, 6 songs still missing']
+    fw.fn('favourites_poll', None)()  # after the playlist's art worker, My Fav's own again
+    assert len(run.threads) == 4 and run.threads[3] == run.threads[0] and run.rp.cd == FAV

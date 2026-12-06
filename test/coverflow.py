@@ -144,6 +144,7 @@ static void *dur_skip; /* the one song with none */
 int duration_seconds(void *song) { return song == dur_skip ? -1 : dur_sec; }
 void toolsTimeItoa(char *out, int sec) { sprintf(out, "%d:%02d", sec / 60, sec % 60); }
 void durations_scanned(void) {}
+void favourites_scanned(void) {}
 const char *duration_text(char *text, unsigned size, void *song) {
     if (size) text[0] = 0;
     if (dur_scan && duration_seconds(song) > 0) toolsTimeItoa(text, duration_seconds(song));

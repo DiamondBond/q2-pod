@@ -20,16 +20,24 @@
  * songs at about 2^-38 for a 47,000 song library and a 999 song playlist. ponytail: the rows of the
  * playlist are held whole (about 110 bytes each, the paths only until they are marked) for the
  * duplicate check and the write. ponytail: no length is compared: a playlist row has none (its time
- * and time_end are a CUE track's start and end), and the durations cache is by path. */
+ * and time_end are a CUE track's start and end), and the durations cache is by path.
+ *
+ * My Fav (stock's myfav, the favourites: its rows a playlist's columns) is repaired the same way,
+ * by itself and silently, once each Update Library or folder scan ends (RP_FAV). ponytail: its
+ * write lock can make a heart's My Fav write in those moments fail, as Repair Playlist's can; a
+ * card app's favdir isn't told of the new path, and 1-4 hearts and play counts, kept by the path's
+ * hash, stay with the old one. */
 #include "navigation.h"
 #include "playlist_art.h"
 
 #define RP_CARD "/mnt/mmc/"
 #define RP_PAGE 512
 #define RP_PRIME 0x100000001b3ull
+#define RP_FAV (-1) /* rp.cd: My Fav's rows (myfav), not a playlist's */
+/* the playlist's (cd_num) rows, or for RP_FAV all of My Fav's */
 #define RP_PLAYLIST_SQL                                                                            \
-    "select id,fileurl,name,album,songer,time,time_end,track from playlist where id>%u and "       \
-    "cd_num=%d order by id limit %d"
+    "select id,fileurl,name,album,songer,time,time_end,track from %s where id>%u and "             \
+    "(%d<0 or cd_num=%d) order by id limit %d"
 #define RP_LIBRARY_SQL                                                                             \
     "select id,fileurl,name,album,songer,time,time_end,track from songtable where id>%u order by " \
     "id limit %d"
@@ -70,7 +78,13 @@ static struct {
     unsigned timer;
     unsigned long thread;   /* as the workers' own handles */
     widget_t *owner, *page; /* page: the Playlists list the title is on, 0 once it is gone */
+    int fav_due; /* atomic: a scan ended (its thread), so My Fav is repaired once it is over */
 } rp __attribute__((section(".scratch")));
+
+static const char *rp_table(void) { return rp.cd == RP_FAV ? "myfav" : "playlist"; }
+/* the row ids before the songs': a playlist's songs have ids above 100, My Fav's rows are all songs
+ */
+static unsigned rp_floor(void) { return rp.cd == RP_FAV ? 0 : 100; }
 
 /* Also once the library is updated, or a song deleted: the scan drops and refills songtable, so the
  * ids already read would name other songs. library_gen moves before such a write. */
@@ -181,16 +195,17 @@ static int rp_index(void) {
 
 /* The playlist's rows, read whole, and the ones whose file is gone marked. 0 when the read fails.
  */
-static int rp_pages(void *db, int cd, int (*row)(void *, int, char **, char **));
+static int rp_pages(void *db, int library, int (*row)(void *, int, char **, char **));
 static int rp_read(void *db) {
     char sql[160];
     int n = -1;
-    tk_snprintf(sql, sizeof sql, "select count(*) from playlist where id>100 and cd_num=%d", rp.cd);
+    tk_snprintf(sql, sizeof sql, "select count(*) from %s where id>%u and (%d<0 or cd_num=%d)",
+                rp_table(), rp_floor(), rp.cd, rp.cd);
     if (sqlite3_exec(db, sql, count_row, &n, 0) || n < 0) return 0;
     rp.cap = n;
     rp.rows = calloc(n ? (unsigned)n : 1, sizeof *rp.rows);
     if (!rp.rows) return 0;
-    if (!rp_pages(db, rp.cd, rp_play_row) || rp_cancelled()) return 0;
+    if (!rp_pages(db, 0, rp_play_row) || rp_cancelled()) return 0;
     for (int i = 0; i < rp.n; ++i) {
         if (rp_cancelled()) return 0;
         rp_row_t *r = rp.rows + i;
@@ -261,20 +276,20 @@ static int rp_library_row(void *ctx, int n, char **v, char **c) {
 }
 
 /* sql's rows through row, a page of RP_PAGE rows a statement from the last id read on: the
- * playlist's (cd) or every library row's (cd < 0). A library page's matches are checked after its
+ * playlist's (rp.cd) or every library row's. A library page's matches are checked after its
  * statement. 0 when a statement fails, or the read is stopped. */
-static int rp_pages(void *db, int cd, int (*row)(void *, int, char **, char **)) {
-    unsigned last = cd < 0 ? 0 : 100; /* a playlist's songs have ids above 100 */
+static int rp_pages(void *db, int library, int (*row)(void *, int, char **, char **)) {
+    unsigned last = library ? 0 : rp_floor();
     char sql[200];
     for (;;) {
         if (rp_cancelled()) return 0;
-        if (cd < 0)
+        if (library)
             tk_snprintf(sql, sizeof sql, RP_LIBRARY_SQL, last, RP_PAGE);
         else
-            tk_snprintf(sql, sizeof sql, RP_PLAYLIST_SQL, last, cd, RP_PAGE);
+            tk_snprintf(sql, sizeof sql, RP_PLAYLIST_SQL, rp_table(), last, rp.cd, rp.cd, RP_PAGE);
         rp.page_rows = 0;
         if (sqlite3_exec(db, sql, row, 0, 0)) return 0;
-        if (cd < 0) rp_flush();
+        if (library) rp_flush();
         if (rp.page_rows < RP_PAGE) return 1;
         last = (unsigned)rp.page_last;
     }
@@ -293,20 +308,24 @@ static int rp_is(void *ctx, int n, char **v, char **c) {
  * moved up among those rows meanwhile is not seen, as the move gives it an id below that; a look at
  * every row would read the playlists once a repaired song, the write lock held. -1 on an error. */
 static int rp_update(void *db, int cd, rp_row_t *m, int song) {
-    char sql[800];
+    char sql[1024];
     int changed = 0;
+    const char *table = rp_table();
     tk_snprintf(sql, sizeof sql,
-                "select fileurl,time,time_end from playlist where id=%d and cd_num=%d", m->id, cd);
+                "select fileurl,time,time_end from %s where id=%d and (%d<0 or cd_num=%d)", table,
+                m->id, cd, cd);
     rp.same = 0;
     if (sqlite3_exec(db, sql, rp_is, m, 0)) return -1;
     if (!rp.same) return 0;
-    tk_snprintf(sql, sizeof sql,
-                "update playlist set (%s)=(select %s from songtable where id=%d) "
-                "where id=%d and cd_num=%d and exists(select 1 from songtable where id=%d) and not "
-                "exists(select 1 from playlist n join songtable s on s.id=%d where n.id>%d and "
-                "n.cd_num=%d and n.fileurl=s.fileurl collate nocase and ifnull(n.time,0)=%d and "
-                "ifnull(n.time_end,0)=%d)",
-                RP_COLS, RP_COLS, song, m->id, cd, song, song, rp.last, cd, m->start, m->end);
+    tk_snprintf(
+        sql, sizeof sql,
+        "update %s set (%s)=(select %s from songtable where id=%d) where id=%d and (%d<0 or "
+        "cd_num=%d) and exists(select 1 from songtable where id=%d) and not exists(select 1 "
+        "from %s n join songtable s on s.id=%d where n.id>%d and (%d<0 or n.cd_num=%d) and "
+        "n.fileurl=s.fileurl collate nocase and ifnull(n.time,0)=%d and "
+        "ifnull(n.time_end,0)=%d)",
+        table, RP_COLS, RP_COLS, song, m->id, cd, cd, song, table, song, rp.last, cd, cd, m->start,
+        m->end);
     if (sqlite3_exec(db, sql, 0, 0, 0)) return -1;
     sqlite3_exec(db, "select changes()", count_row, &changed, 0);
     return changed == 1;
@@ -361,7 +380,7 @@ static void *rp_worker(void *unused) {
     void *db = 0;
     int ok = !lib_db_open(&db, "PRAGMA busy_timeout=500"), saved = 1;
     if (ok) ok = rp_read(db);
-    if (ok && rp.missing) ok = rp_pages(db, -1, rp_library_row);
+    if (ok && rp.missing) ok = rp_pages(db, 1, rp_library_row);
     if (ok && rp.missing) saved = rp_fix(db);
     if (db) sqlite3_close(db);
     rp.failed = !saved || (!ok && !rp_cancelled()); /* a read a library write stops is no failure */
@@ -401,10 +420,13 @@ static int rp_poll(const void *unused) {
     rp.running = 0, rp.owner = 0;
     if (rp.page) pl_title(rp.page, 0);
     rp.page = 0;
-    if (rp.repaired) playlist_art_refresh(); /* the 2x2s and the covers name their files again */
-    /* not once the page closed, nor when the library's write stopped it before it saved any; a
-     * failed save is said */
-    if (!__atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) &&
+    if (rp.repaired && rp.cd == RP_FAV)
+        ratings_copy_due(); /* the card's copy names the files again */
+    else if (rp.repaired)
+        playlist_art_refresh(); /* the 2x2s and the covers name their files again */
+    /* not My Fav's, nor once the page closed, nor when the library's write stopped it before it
+     * saved any; a failed save is said */
+    if (rp.cd != RP_FAV && !__atomic_load_n(&rp.cancel, __ATOMIC_ACQUIRE) &&
         (rp.failed || rp.repaired || !rp_cancelled()))
         rp_say();
     return 0; /* RET_REMOVE */
@@ -421,10 +443,18 @@ static int rp_gone(void *owner, event_t *event) {
 }
 
 /* Repair Playlist from a playlist's hold, for the playlist cd_num: over page, the Playlists list
- * (its title reads Working… meanwhile) or the covers (no title). One at a time; the card must be
- * in, and the library not being updated, as its songtable is dropped and rebuilt then. */
+ * (its title reads Working… meanwhile) or the covers (no title); or RP_FAV, from no page. One at a
+ * time, My Fav's giving way to a playlist's and going again after; the card must be in, and the
+ * library not being updated, as its songtable is dropped and rebuilt then. */
 void repair_playlist(widget_t *page, int cd_num) {
-    if (rp.running || cd_num < 0 || cd_num > 100) return;
+    if (rp.running && rp.cd == RP_FAV && cd_num >= 0) {
+        __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
+        pthread_join(rp.thread, 0); /* at its next row; what it wrote stands */
+        stop_timer(&rp.timer);
+        rp.running = 0;
+        __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE);
+    }
+    if (rp.running || cd_num < RP_FAV || cd_num > 100) return;
     if (access("/tmp/mmc_add", 0)) {
         toast(tr("Storage unavailable"));
         return;
@@ -441,10 +471,22 @@ void repair_playlist(widget_t *page, int cd_num) {
     if (!rp.timer || pthread_create(&rp.thread, 0, rp_worker, 0)) {
         stop_timer(&rp.timer);
         rp.owner = rp.page = 0;
-        toast(tr("Could not save playlist"));
+        if (cd_num != RP_FAV) toast(tr("Could not save playlist"));
         return;
     }
     rp.running = 1;
     if (page) widget_on(page, EVT_DESTROY, rp_gone, page);
     if (rp.page) pl_title(rp.page, 1);
+}
+
+/* Update Library's or a folder scan's end, on stock's scan thread (library_scan). */
+void favourites_scanned(void) { __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE); }
+/* Every UI pass: My Fav repaired once a scan that ended is over, with the card in and no repair
+ * running; else it waits. */
+void favourites_poll(void) {
+    if (!__atomic_load_n(&rp.fav_due, __ATOMIC_ACQUIRE) || rp.running || library_scanning() ||
+        access("/tmp/mmc_add", 0))
+        return;
+    rp.fav_due = 0;
+    repair_playlist(0, RP_FAV);
 }
