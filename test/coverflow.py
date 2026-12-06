@@ -62,6 +62,8 @@ extern unsigned char shim_memory[0x800];
 #define g_memory_info shim_memory
 #define g_backlight_status 0 /* dark: Home's cover never pans here */
 #define g_lockscreen_pageflag 0
+extern unsigned char shim_guide;
+#define g_guideflag shim_guide
 int shim_lock(void *), shim_unlock(void *), shim_statfs(const char *, void *);
 int shim_xstat(int, const char *, void *);
 int tk_str_start_with(const char *, const char *);
@@ -909,6 +911,7 @@ int shim_statfs(const char *p, void *out) {
 void *shim_queue;
 unsigned char shim_memory[0x800]; /* g_memory_info, which album_memory fills */
 unsigned char shim_covertype;
+unsigned char shim_guide; /* g_guideflag, which coverflow_home clears */
 char shim_lastcover[1024], shim_id3[2716];
 static widget *page;
 /* A payload join has begun: worker_stop sets the cancel, then joins the art worker. */

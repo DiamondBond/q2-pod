@@ -358,15 +358,15 @@ def test_pod_rows_choices(fw, i, choices):
 
 def test_pod_settings_defaults(fw):
     Config(fw)
-    assert pod_value(fw, 'POD_ARTIST_CF') == 1  # Artist albums defaults to Coverflow
+    assert pod_value(fw, 'POD_ARTIST_CF') == pod_value(fw, 'POD_PL_CF') == 1  # Artist and Playlist View: Coverflow
     assert [pod_value(fw, name) for name in ('POD_YEAR_OLD', 'POD_ARTIST_AZ', 'POD_LOCKCLOCK', 'POD_RESUME',
-                                             'POD_BIG_LIB', 'POD_PL_CF')] == [0] * 6  # Fast Navigation off
+                                             'POD_BIG_LIB')] == [0] * 5  # Fast Navigation off
 
 
 def test_pod_settings_read_their_keys_once(fw):
-    Config(fw, YEAROLD=b'1', ARTISTCF=b'2', PLAYLISTCF=b'1', ARTISTAZ=b'9', VOLGUARD=b'1', BIGLIBRARY=b'1')
+    Config(fw, YEAROLD=b'1', ARTISTCF=b'2', PLAYLISTCF=b'0', ARTISTAZ=b'9', VOLGUARD=b'1', BIGLIBRARY=b'1')
     assert pod_value(fw, 'POD_ARTIST_CF') == 2 and pod_value(fw, 'POD_BIG_LIB') == 1
-    assert pod_value(fw, 'POD_PL_CF') == 1
+    assert pod_value(fw, 'POD_PL_CF') == 0
     assert pod_value(fw, 'POD_YEAR_OLD') == 1 and pod_value(fw, 'POD_ARTIST_AZ') == 0
     assert fw.var('wheel_guard', C.c_int).value == 1
     count = len(fw.calls('toolsReadConfig'))

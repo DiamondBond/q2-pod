@@ -11,7 +11,7 @@
   <option setting="home" preset="split"/>
   <option setting="shortcut"/>
   <option setting="battery"/>
-  <option setting="np_layout"/>
+  <option setting="np_layout" preset="centred"/>
   <view name="bar"><element name="title" caps="0"/></view>
   <view name="list">
     <element name="selection" painter="bar"/>

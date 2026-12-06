@@ -33,9 +33,10 @@ enum { SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BU
  * and file list; keep: unzip -x patterns an update never writes (the user's); bin: the app's
  * binary, present without a tag file meaning a manual install, and moved after every other file:
  * a card app is there once its binary is. dropped: gone from the list but installed, so it can only
- * be removed. game: listed under [Games], so on the App Store's Games tab. */
+ * be removed. game: listed under [Games], so on the App Store's Games tab. lang: listed under
+ * [Languages], the language pack Setup's More Languages… installs. */
 typedef struct {
-    char name[32], id[16], repo[80], dir[17], bin[40], latest[32], dropped, game;
+    char name[32], id[16], repo[80], dir[17], bin[40], latest[32], dropped, game, lang;
     const char *keep;
 } shelf_app;
 extern shelf_app shelf_apps[SH_MAX]; /* global: test/fw reads both by name */
@@ -77,16 +78,17 @@ static int only(const char *s, unsigned n, int kind) {
 /* sources.list's lines, "owner/repo [Name]" ("#" a comment, "-" before it a dropped app), into
  * out: at most max, each owner, repo and id checked (they go into URLs and shell commands; the id
  * as addon.c's, 1 to 15 of a-z0-9-), a bad or repeated id's line skipped. A line "[Games]" makes
- * the apps after it games, any other "[...]" line apps again; firmware before the tabs skips both,
- * as a bad owner. The count. */
+ * the apps after it games, "[Languages]" marks them lang, any other "[...]" line apps again;
+ * firmware before the tabs skips both, as a bad owner. The count. */
 int shelf_sources(const char *text, shelf_app *out, int max) {
-    int n = 0, game = 0;
+    int n = 0, game = 0, lang = 0;
     for (const char *p = text, *e; p && *p && n < max; p = *e ? e + 1 : e) {
         e = strstr(p, "\n");
         e = e ? e : p + strlen(p);
         while (p < e && (*p == ' ' || *p == '\t')) ++p;
         if (p < e && *p == '[') {
             game = e - p >= 7 && !memcmp(p, "[Games]", 7);
+            lang = e - p >= 11 && !memcmp(p, "[Languages]", 11);
             continue;
         }
         int dropped = p < e && *p == '-';
@@ -104,7 +106,7 @@ int shelf_sources(const char *text, shelf_app *out, int max) {
             continue;
         int bad = 0;
         for (const char *c = name; c < end; ++c) bad |= (unsigned char)*c < ' ' || *c == 127;
-        shelf_app a = { .dropped = (char)dropped, .game = (char)game };
+        shelf_app a = { .dropped = (char)dropped, .game = (char)game, .lang = (char)lang };
         memcpy(a.repo, p, owner + 1 + rn);
         snprintf(a.name, sizeof a.name, "%.*s", (int)(nn ? nn : rn), nn ? name : repo);
         const char *id = rn > 3 && !memcmp(repo, "q2-", 3) ? repo + 3 : repo;
@@ -781,10 +783,10 @@ void netupdate_poll(void) {
  * Updates, Update All while an app offers Update, and a row per app of the open tab, in
  * sources.list's order: its name over its GitHub owner, or what is happening to it, and its state
  * at the row's end. One job at a time on one thread: a check (the list, then the latest tags) on
- * opening or from Check for Updates, an install, a remove or Spotify's erase (Streaming →
- * Configuration's, shelf_erase). An install or update pressed while a job runs, and Update All's,
- * wait their turn (sh.wait). Leaving the page leaves them running; their progress shows when the
- * page opens again. */
+ * opening or from Check for Updates, an install, a remove, Spotify's erase (Streaming →
+ * Configuration's, shelf_erase) or Setup's language pack (shelf_languages). An install or update
+ * pressed while a job runs, and Update All's, wait their turn (sh.wait). Leaving the page leaves
+ * them running; their progress shows when the page opens again. */
 #define SH_JSON "/tmp/q2-shelf.json"
 #define SH_LIST SH_DIR "/sources.list" /* the last list fetched, for the page offline */
 #define SH_LIST_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list"
@@ -792,7 +794,7 @@ void netupdate_poll(void) {
 #define SH_STALE_MS (10 * 60 * 1000ull)
 #define SH_RECHECK_MS (60 * 1000ull) /* Check for Updates' least gap: a request per app */
 #define SH_LOST 2 /* apps in a row with no answer from GitHub: a check ends there */
-enum { JOB_CHECK = 1, JOB_INSTALL, JOB_REMOVE, JOB_ERASE };
+enum { JOB_CHECK = 1, JOB_INSTALL, JOB_REMOVE, JOB_ERASE, JOB_LANG };
 enum { ST_INSTALL, ST_UPDATE, ST_INSTALLED };
 /* map's rows that are no app: Check for Updates, the first, and Update All under it */
 enum { ROW_CHECK = SH_MAX, ROW_ALL };
@@ -824,9 +826,12 @@ static int sh_find(const char *id) {
     return -1;
 }
 
-/* The folder (".<id>") an install or remove is replacing, else 0: addon.c starts no app there. */
+/* The folder (".<id>") an install or remove is replacing, else 0: addon.c starts no app there. The
+ * language pack's job has no app (-1) until its list is in (languages). */
 const char *shelf_busy(void) {
-    return sh.running && sh.job != JOB_CHECK && sh.job != JOB_ERASE ? apps[sh.app].dir : 0;
+    return sh.running && sh.job != JOB_CHECK && sh.job != JOB_ERASE && sh.app >= 0
+               ? apps[sh.app].dir
+               : 0;
 }
 
 /* The folder a remove is deleting or an install moving into place (stage 3 on), else 0: addon.c
@@ -1011,6 +1016,20 @@ static int install(int i) {
     return r;
 }
 
+/* Setup's language pack (JOB_LANG): the list fetched and loaded into apps[], where install reads
+ * its app, and the list's own entry under [Languages] installed. A user's own lines, past own
+ * (custom_sources), never count. */
+static int languages(void) {
+    long code = 0;
+    char *list = get(SH_LIST_URL, &code);
+    int own, n = custom_sources(list, sh.next, &own), k = 0;
+    free(list);
+    while (k < own && !sh.next[k].lang) ++k;
+    if (k == own) return n ? SH_MISSING : SH_NET;
+    memcpy(apps, sh.next, sizeof apps), shelf_n = n, sh.app = k;
+    return install(k);
+}
+
 /* now_ms on the boot clock, which counts Standby: a check's age is real time. */
 static unsigned long long boot_ms(void) {
     struct {
@@ -1027,6 +1046,8 @@ static void *sh_worker(void *unused) {
     } else if (sh.job == JOB_INSTALL) {
         int r = listed(i);
         sh.result = r ? r : install(i);
+    } else if (sh.job == JOB_LANG) {
+        sh.result = languages();
     } else {
         /* Erase Spotify Data: the add-on's logs go too, as spot.log names the account and each
          * track played */
@@ -1089,9 +1110,16 @@ static int sh_waits(int i) {
     return -1;
 }
 
-static void sh_text(int r) {
+/* The running job's stage, a download's percent into s (96 bytes). */
+static const char *sh_stage(char *s) {
     static const char *const stages[] = { N_("Checking…"), N_("Downloading"), N_("Unpacking…"),
                                           N_("Installing…"), N_("Removing…") };
+    if (sh.cancel) return tr("Cancelling…");
+    if (sh.stage == 1 && sh.percent) return snprintf(s, 96, tr("Downloading %d%%"), sh.percent), s;
+    return tr(stages[sh.stage]);
+}
+
+static void sh_text(int r) {
     int i = sh.map[r], armed = sh.armed == r + 1, app = i < ROW_CHECK,
         busy = (sh.job == JOB_INSTALL || sh.job == JOB_REMOVE) && sh.app == i,
         waits = app && sh_waits(i) >= 0;
@@ -1112,12 +1140,8 @@ static void sh_text(int r) {
                  min < 60 ? min : min / 60);
     else if (!app) /* Update All */
         snprintf(s, sizeof s, sh.updates == 1 ? tr("%d update") : tr("%d updates"), sh.updates);
-    else if (busy && sh.cancel)
-        t = tr("Cancelling…");
-    else if (busy && sh.stage == 1 && sh.percent)
-        snprintf(s, sizeof s, tr("Downloading %d%%"), sh.percent);
     else if (busy)
-        t = tr(stages[sh.stage]);
+        t = sh_stage(s);
     else if (waits)
         t = tr("Waiting…");
     else if (armed)
@@ -1212,6 +1236,9 @@ static int sh_wait(const void *unused) {
     pthread_join(sh.thread, 0);
     int job = sh.job, r = sh.result, i = sh.app, manual = sh.manual;
     sh.job = 0;
+    /* the language pack's: an install's end, apps[] the list's since (languages), so the rows and
+     * the waiting indexes are made again; Setup builds its Language screen again */
+    if (job == JOB_LANG) job = JOB_INSTALL, sh.rows = -1, sh.waiting = 0, setup_languages();
     /* a user's install that ended well queues the apps it needs, before the toasts below that a
      * press can run inside and clear it */
     if (job == JOB_INSTALL && r == SH_OK && !sh.chained) {
@@ -1408,6 +1435,16 @@ int shelf_erase(int start) {
     return sh.job == JOB_ERASE;
 }
 
+/* Setup's More Languages… (setup.c): with start, the language pack installed (languages) unless a
+ * job is running; the job's stage while it runs (into s, 96 bytes), else 0. */
+const char *shelf_languages(int start, char *s) {
+    if (start && sh.job)
+        toast(tr("Wait for the one in progress"));
+    else if (start)
+        sh_start(JOB_LANG, -1);
+    return sh.job == JOB_LANG ? sh_stage(s) : 0;
+}
+
 /* The opening check, held for Smart Wi-Fi's link (smart_hold). */
 static int sh_check(void *ctx, event_t *event) {
     if (!sh.job && get_wifisignal() > 0) sh_start(JOB_CHECK, 0), sh_refresh();
@@ -1419,7 +1456,9 @@ static int sh_check(void *ctx, event_t *event) {
  * brings the radio back, once its link is up. */
 int shelf_open(void *ctx, event_t *event) {
     if (sh.page || !(sh.page = page_open("apps_page", sh_closed, page_keyup))) return 0;
-    if (sh.job != JOB_CHECK && !shelf_n) { /* an erase can run from Configuration before it opens */
+    /* an erase can run from Configuration before it opens; a check and the language pack's job
+     * load the list themselves */
+    if (sh.job != JOB_CHECK && sh.job != JOB_LANG && !shelf_n) {
         unsigned n = 0;
         int own;
         char *list = read_all(SH_LIST, 1u << 16, &n);

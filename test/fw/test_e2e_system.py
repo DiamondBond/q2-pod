@@ -25,7 +25,9 @@ TIMEZONES = host.tools_build.TIMEZONES  # g_time_zone's zones: (label, TZ) by in
 class Flash:
     """/mnt/data, which a power-off keeps: config.ini as {(section, key): text}, and the files."""
     def __init__(self, **ini):
-        self.ini, self.files = {}, {}
+        # Setup's key (Q2POD SETUP): a Q2 that has run Setup, so a test that reaches Home opens none; test_setup.py
+        # takes it away
+        self.ini, self.files = {(b'Q2POD', b'SETUP'): b'0'}, {}
         for name, value in ini.items():
             section, key = name.split('_', 1)
             self.ini[section.encode(), key.encode()] = value.encode()
@@ -167,7 +169,9 @@ class Screen:
     def labels(self, root):
         for w in self.subtree(root):
             if self.types[w] == 'hscroll_label' and w in self.texts and self.names.get(w) != '_setting_value':
-                value = self.lookup(self.parent(w), '_setting_value')
+                # a page's title sits in the window, which holds no value of its own: only a row's parent has one
+                parent = self.parent(w)
+                value = self.lookup(parent, '_setting_value') if self.types[parent] != 'window' else 0
                 yield w, self.texts[w] + (': ' + self.texts[value] if value and value in self.texts else '')
 
     def rows(self, root=None):
