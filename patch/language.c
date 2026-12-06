@@ -391,7 +391,8 @@ static int lang_pick(void *ctx, event_t *event) {
 }
 
 /* English, then each table language_offered found: row(view, i, its name, whether it is in use),
- * i -1 English. The Language page's rows and Setup's (setup.c); the one in use's i + 1. */
+ * i -1 English. The Language page's rows and Setup's (setup.c); the one in use's i + 1, 0 when none
+ * is. */
 int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int)) {
     char was[256], copy[96];
     int at = 0;

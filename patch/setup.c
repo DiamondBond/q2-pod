@@ -19,6 +19,7 @@ static struct {
     widget_t *shutdown; /* Power's Auto-shutdown row's label */
     widget_t *live;     /* the Wi-Fi row's label, or More Languages…', read again each second */
     int screen;         /* the screen on show */
+    int lang;           /* the Language screen's row selected as it was built */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
     int pods[3];        /* each row's Settings row (a POD_* id) on the screen, by index */
@@ -127,9 +128,11 @@ static int wifi_click(void *ctx, event_t *event) {
     return 0;
 }
 /* A language, its row's index less one (-1 English): another restarts into it, Setup coming back
- * at Playback, written once the language's copy is made (language_pick); the one in use goes on. */
+ * at Playback, written once the language's copy is made (language_pick); the row selected as the
+ * screen was built goes on: the one in use, or English when the language in use has no row (its
+ * table is not on the card), which it keeps. */
 static int lang_click(void *ctx, event_t *event) {
-    int r = language_pick((int)(long)ctx - 1, 0);
+    int r = (int)(long)ctx == su.lang ? 0 : language_pick((int)(long)ctx - 1, 0);
     if (!r) later(su.screen + 1);
     if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
     return 0;
@@ -204,9 +207,9 @@ static void lang_row(widget_t *view, int i, const char *name, int on) {
 static void screen_language(void) {
     int n = language_offered() + 1, more = n == 1 && card_mounted() && get_wifisignal() > 0;
     widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_LANGUAGE]), n + more, 48);
-    int on = language_rows(view, lang_row);
+    su.lang = language_rows(view, lang_row);
     if (more) su.live = widget_get_child(page_row_detail(view, n, "", 0, more_click), 0), live();
-    ringnav_select(view, on, n + more);
+    ringnav_select(view, su.lang, n + more);
 }
 static void screen_playback(void) {
     widget_t *view = page_list(su.page, su.page, 0, tr(titles[SU_PLAYBACK]), 4, 48);
