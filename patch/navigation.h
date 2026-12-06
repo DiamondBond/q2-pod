@@ -385,6 +385,9 @@ widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_
 int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
+/* language.c: the Language page's rows and pick, shared with Setup's Language screen */
+int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int));
+int language_pick(int i, int ask);
 /* language.c: a key's text, as a label's tr_text shows it */
 const char *tr_key(const char *key);
 widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, event_t *),

@@ -342,11 +342,11 @@ static int picks_add(const char *dir, void *unused) {
 }
 
 /* System settings' Language row (settings.c ringnav_systemset): shown while the card has a
- * table to pick. */
+ * table to pick. How many. */
 int language_offered(void) {
     lg.picks = 0;
     lang_apps(picks_add, 0);
-    return lg.picks > 0;
+    return lg.picks;
 }
 
 /* b (n bytes) into dst whole, through a .new and a rename, so a cut leaves the old copy or none; an
@@ -359,14 +359,15 @@ static int copy_buf(const char *dst, void *b, unsigned n) {
     return 0;
 }
 
-/* A pick: the new table's copy, then LANG, then the old copy gone, so a cut keeps the old
- * language, or English. */
-static int lang_pick(void *ctx, event_t *event) {
-    int i = (int)(long)ctx; /* -1 English */
+/* Pick i (-1 English): the new table's copy, then LANG, then the old copy gone, so a cut keeps the
+ * old language, or English. 1 once LANG names it (a restart applies it); 0 for the language in use;
+ * -1 when ask's Restart to apply? is refused or the copy fails. Setup's pick asks nothing
+ * (setup.c). */
+int language_pick(int i, int ask) {
     char was[256], old[96], copy[96];
     int had = active(was, old, sizeof old);
     if (i >= lg.picks || !strcmp(was, i < 0 ? "" : lg.code[i])) return 0;
-    if (!restart_asked()) return 0;
+    if (ask && !restart_asked()) return -1;
     if (i >= 0) {
         tk_snprintf(copy, sizeof copy, LANG_DATA "/q2-lang-%s.tsv", lg.code[i]);
         unsigned n = 0; /* lg.file[i] (LANG_BYTES at most) whole into copy, as copy_buf */
@@ -375,13 +376,37 @@ static int lang_pick(void *ctx, event_t *event) {
         free(b);
         if (!ok) {
             toast(tr("Couldn't copy the language"));
-            return 0;
+            return -1;
         }
     }
     toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", i < 0 ? "" : lg.code[i]);
     if (had) unlink(old);
-    ringnav_reboot();
+    return 1;
+}
+
+/* The Language page's pick: Restart to apply?, then the restart. */
+static int lang_pick(void *ctx, event_t *event) {
+    if (language_pick((int)(long)ctx, 1) > 0) ringnav_reboot();
     return 0;
+}
+
+/* English, then each table language_offered found: row(view, i, its name, whether it is in use),
+ * i -1 English. The Language page's rows and Setup's (setup.c); the one in use's i + 1. */
+int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int)) {
+    char was[256], copy[96];
+    int at = 0;
+    active(was, copy, sizeof copy);
+    for (int i = -1; i < lg.picks; ++i) {
+        int on = !strcmp(was, i < 0 ? "" : lg.code[i]);
+        if (on) at = i + 1;
+        row(view, i, i < 0 ? "English" : lg.name[i], on);
+    }
+    return at;
+}
+
+static void page_row(widget_t *view, int i, const char *name, int on) {
+    widget_set_text_utf8(list_row(view, on ? "select" : "unselect", lang_pick, (void *)(long)i),
+                         name);
 }
 
 /* systemset_language_page_init: stock's list of its own tables gives way to English and the
@@ -390,15 +415,9 @@ int ringnav_language(widget_t *win, void *ctx) {
     int result = stock_language_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_language", 1) : (void *)0;
     if (!view) return result;
-    char was[256], copy[96];
-    active(was, copy, sizeof copy);
     language_offered();
     widget_destroy_children(view);
-    for (int i = -1; i < lg.picks; ++i)
-        widget_set_text_utf8(list_row(view,
-                                      !strcmp(was, i < 0 ? "" : lg.code[i]) ? "select" : "unselect",
-                                      lang_pick, (void *)(long)i),
-                             i < 0 ? "English" : lg.name[i]);
+    language_rows(view, page_row);
     return result;
 }
 

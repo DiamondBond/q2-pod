@@ -26,7 +26,7 @@ SH_MAX = 48
 SH_CAP = 1 << 30
 SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY = range(8)
 NU_IDLE, NU_RUNNING, NU_DONE, NU_LATEST, NU_NET, NU_MISSING, NU_CARD, NU_CANCELLED, NU_BUSY, NU_SPACE, NU_BAD = range(11)
-JOB_CHECK, JOB_INSTALL, JOB_REMOVE, JOB_ERASE = 1, 2, 3, 4
+JOB_CHECK, JOB_INSTALL, JOB_REMOVE, JOB_ERASE, JOB_LANG = 1, 2, 3, 4, 5
 ST_INSTALL, ST_UPDATE, ST_INSTALLED = range(3)
 STATES = ['Install', 'Update', 'Installed']
 ROW_CHECK, ROW_ALL = SH_MAX, SH_MAX + 1
@@ -38,7 +38,8 @@ RELEASE = pathlib.Path(__file__).resolve().parents[1]/'fixtures/q2-pod-release.j
 
 class App(C.Structure):
     _fields_ = [('name', C.c_char * 32), ('id', C.c_char * 16), ('repo', C.c_char * 80), ('dir', C.c_char * 17),
-                ('bin', C.c_char * 40), ('latest', C.c_char * 32), ('dropped', C.c_char), ('game', C.c_char), ('keep', C.c_char_p)]
+                ('bin', C.c_char * 40), ('latest', C.c_char * 32), ('dropped', C.c_char), ('game', C.c_char), ('lang', C.c_char),
+                ('keep', C.c_char_p)]
 
 
 class Sh(C.Structure):
@@ -120,6 +121,15 @@ def test_games_follow_their_section_and_any_other_section_is_apps_again(fw):
     n = fw.fn('shelf_sources', C.c_int, C.c_void_p, C.c_void_p, C.c_int)(block(fw, text), out, 4)
     table = C.cast(out, C.POINTER(App))
     assert [(a.id, ord(a.game), ord(a.dropped)) for a in table[:n]] == [(b'a', 0, 0), (b'b', 1, 0), (b'c', 1, 1), (b'd', 0, 0)]
+
+
+def test_languages_mark_their_section_and_any_other_section_takes_the_mark_away(fw):
+    out = block(fw, size=5 * C.sizeof(App))
+    text = b'me/q2-a\n[Languages]\nme/q2-b\n[Games]\nme/q2-c\n[Apps]\n[Languages]\nme/q2-d\n[Apps]\nme/q2-e\n'
+    n = fw.fn('shelf_sources', C.c_int, C.c_void_p, C.c_void_p, C.c_int)(block(fw, text), out, 5)
+    table = C.cast(out, C.POINTER(App))
+    assert [(a.id, ord(a.lang), ord(a.game)) for a in table[:n]] == [(b'a', 0, 0), (b'b', 1, 0), (b'c', 0, 1), (b'd', 1, 0),
+                                                                     (b'e', 0, 0)]
 
 
 def test_a_card_app_from_its_line(fw):
@@ -574,7 +584,11 @@ def test_the_folder_a_job_is_replacing(fw):
     for job in (JOB_CHECK, JOB_ERASE):
         sh.job = job
         assert busy() is None
-    sh.job, sh.running = JOB_INSTALL, 0
+    sh.job = JOB_LANG
+    assert busy() == b'.bar'  # the language pack's, its list in
+    sh.app = -1  # before it
+    assert busy() is None
+    sh.job, sh.running, sh.app = JOB_INSTALL, 0, 1
     assert busy() is None
     moving = fw.fn('shelf_moving', C.c_char_p)  # once its files move: a remove's whole run, an install's stage 3
     for job, stage, folder in ((JOB_INSTALL, 1, None), (JOB_INSTALL, 2, None), (JOB_INSTALL, 3, b'.bar'),
@@ -1796,6 +1810,13 @@ def test_erase_runs_unless_a_job_does(fw):
     assert erase(1) == 1 and p.sh.job == JOB_ERASE
     p.sh.job = JOB_INSTALL
     assert erase(1) == 0 and p.toasts == ['Wait for the one in progress']
+
+
+def test_the_language_pack_waits_for_a_job_running(fw):
+    p = Page(fw, b'me/foo')
+    p.sh.job = JOB_INSTALL
+    assert fw.fn('shelf_languages', C.c_char_p, C.c_int, C.c_void_p)(1, block(fw, size=96)) is None
+    assert p.sh.job == JOB_INSTALL and p.toasts == ['Wait for the one in progress']
 
 
 def check(fw):
@@ -3741,6 +3762,68 @@ def test_a_list_of_33_keeps_them_all_and_the_cards_own_lines_after(fw):
     listed = b''.join(b'me/q2-a%02d\n' % i for i in range(33))
     n = fw.fn('netupdate__custom_sources', C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_int))(listed, out, C.byref(own))
     assert own.value == 33 and [a.id for a in out[32:n]] == [b'a32', b'mine', b'play'] and out[34].game == b'\x01'
+
+
+# Setup's More Languages… (shelf_languages): the live list's own entry under [Languages], installed as any app.
+LANGS = {'.langs/q2-langs': b'\x7fELF langs', '.langs/q2app': b'name=Languages\nhidden=1\nlang=1\n',
+         '.langs/lang/de.tsv': b'# Deutsch\n'}
+LANGS_LISTED = b'me/q2-foo Foo\n[Apps]\n[Languages]\nme/q2-langs Languages\n'
+
+
+def languages(fw, card, listed=LANGS_LISTED):
+    """The App Store opened once with no Wi-Fi, then Wi-Fi up: the Store, and Setup's call, which starts the job with
+    start and gives the stage's text."""
+    s = Store(fw, card, wifi=0)
+    s.wifi, s.net = 1, store_net(fw, LANGS, listed=listed)
+    call = fw.fn('shelf_languages', C.c_char_p, C.c_int, C.c_void_p)
+    return s, lambda start=0: call(start, block(fw, size=96))
+
+
+def test_the_language_pack_is_the_lists_entry_under_languages_installed_as_an_app(fw):
+    card = Disk(fw)
+    s, stage = languages(fw, card)
+    s.close()
+    assert stage(1) == 'Checking…'.encode() and s.sh.job == JOB_LANG and s.sh.app == -1
+    assert s.run() == 0 and s.toasts[-1] == 'Languages is ready in System settings' and stage() is None
+    assert card.files[b'/mnt/mmc/.langs/lang/de.tsv'] == b'# Deutsch\n' and card.files[b'/mnt/mmc/.q2/apps/langs.tag'] == b'2.0'
+    assert s.net.urls.count(LIST_URL) == 1  # the list fetched once, for the entry and the install
+    table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
+    assert [a.id for a in table[:fw.var('shelf_n', C.c_int).value]] == [b'foo', b'langs']
+
+
+@pytest.mark.parametrize('reply,said', [((0, 200, None, b'me/q2-foo Foo\n'), 'No update for this build'),
+                                        ((7, 0, None), "Can't reach GitHub")])
+def test_a_languages_section_in_the_users_own_list_is_never_the_language_pack(fw, reply, said):
+    card = Disk(fw, {CUSTOM: b'me/q2-bar Bar\n[Languages]\nme/q2-langs Languages\n'})
+    s, stage = languages(fw, card)
+    s.net.replies[b'https://raw'] = reply
+    stage(1)
+    assert s.run() == 0 and s.toasts[-1] == said
+    assert s.net.urls == [LIST_URL] and b'/mnt/mmc/.langs/q2app' not in card.files
+
+
+def test_the_app_store_opened_while_the_language_pack_fetches_the_list_loads_none_of_its_own(fw):
+    """The job writes the page's table: a page opened meanwhile shows the list the job loads, at its end."""
+    card = Disk(fw)
+    s, stage = languages(fw, card)
+    s.close()
+    stage(1)
+    card.files[SOURCES] = b'me/q2-bar Bar\n'
+    s.open()
+    assert fw.var('shelf_n', C.c_int).value == 0 and s.sh.rows == 1
+    assert s.run() == 0 and s.labels() == ['Install', 'Installed']  # Foo, and the language pack
+
+
+def test_an_app_waiting_on_the_app_store_while_the_language_pack_installs_waits_no_more(fw):
+    """Its index named the page's table, which the job loads again; the rows are built again too."""
+    card = Disk(fw, {SOURCES: b'me/q2-bar Bar\nme/q2-foo Foo\n'})
+    s, stage = languages(fw, card)
+    stage(1)
+    s.click(1)  # Bar, index 0, which the list loaded makes Foo
+    assert s.labels() == ['Waiting…', 'Install']
+    built = len(fw.calls('list_item_create'))
+    assert s.run() == 0 and s.sh.waiting == 0 and s.sh.job == 0 and not s.workers
+    assert len(fw.calls('list_item_create')) > built and s.labels() == ['Install', 'Installed']
 
 
 @pytest.mark.parametrize('theme', (b'0', b'1', b'2'))  # Minimal, Classic, Modern
