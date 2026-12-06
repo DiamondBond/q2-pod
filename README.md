@@ -290,7 +290,7 @@ The [user guide][guide] has the steps for each.
 <details>
 <summary><h2>Games</h2></summary>
 
-On the App Store's **Games** tab. Each plays in **Library → Games**, which shows once one is installed.
+Install these from the App Store's **Games** tab. Open Artemis from **Streaming** and the other games from **Library → Games**.
 
 <table>
   <tr valign="top">
@@ -377,6 +377,11 @@ On the App Store's **Games** tab. Each plays in **Library → Games**, which sho
     <td><b><a href="https://github.com/lampsonlnguyen/q2-emuhub">Emu Hub</a></b></td>
     <td>Installs, updates and starts the emulators from one shelf: Pocket Boy, N64, PICO-8, Atari 2600 and PlayStation 1.</td>
     <td></td>
+  </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/Carbon-66/Q2-Artemis">Artemis</a></b></td>
+    <td>Stream your PC's games and desktop over Wi-Fi from Apollo or Sunshine. Open <b>Streaming → Artemis</b> (<b>Library → Games</b> on older Q2 Pod firmware).</td>
+    <td><a href="https://github.com/Carbon-66/Q2-Artemis/blob/main/card/README.txt">Guide</a></td>
   </tr>
 </table>
 
