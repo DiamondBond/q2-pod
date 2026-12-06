@@ -4723,8 +4723,9 @@ m=CoverflowMachine(); m.open(); m.press(100)
 assert m.call(O['KEY_PLAY'],address=syms['on_wm_keylong_fun'],event_type=O['EVT_KEY_LONG'],gap=0)==11
 m.close(); m.advance(0); assert not any(p[0]=='dialog/sortselect_dialog' for p in m.opened); passed()
 
-# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist and,
-# under Classic, Select Playlists… last (a toolbar's page edits from its toolbar). The playlist is found in the live list by its cd_num, as New, Rename and Delete
+# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist, then
+# under Classic Select Playlists… (its select mode holds Import), under a toolbar's theme Import Playlists, which its
+# toolbar's page has. The playlist is found in the live list by its cd_num, as New, Rename and Delete
 # read that list again under the covers after they copied it: More… opens the More page at its index there, and a
 # playlist gone from it holds nothing.
 PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','Repair Playlist','More…','New Playlist','Select Playlists…']
@@ -4734,7 +4735,7 @@ for theme in (None,'1','2'):
     finally: CONFIG.pop('THEME',None)
     if theme=='1': classic_light_boot(m)  # its set, as the first load picks it
     m.word(m.slide+O['SLIDE_INDEX'],1); m.press(100); assert m.hold()==11 and m.release()==0
-    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]
+    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]+['Import Playlists']
     assert m.labels()==want and m.nodes[m.title]['text']=='List 1',(theme,m.labels()); passed()
 m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[::-1]))  # read again, reordered
 m.press(100); assert m.hold()==11 and m.nodes[m.title]['text']=='List 0'
@@ -6803,13 +6804,13 @@ assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[cf_label]['
 assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(2,'Q2POD','ARTISTCF')]
 m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[cf_label]['text']=='Artist View: Grid'
 m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[cf_label]['text']=='Artist View: Cover Flow'; passed()
-# Playlist View (Q2POD PLAYLISTCF), a value row beside Artist View: List, then Cover Flow; no key is List.
-pl_label=m.nodes[m.nodes[cf_pl]['children'][0]]['children'][1]; assert m.nodes[pl_label]['text']=='Playlist View: List'
+# Playlist View (Q2POD PLAYLISTCF), a value row beside Artist View: Cover Flow, then List; no key is Cover Flow.
+pl_label=m.nodes[m.nodes[cf_pl]['children'][0]]['children'][1]; assert m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
 f,ctx=m.handler(m.nodes[cf_pl]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'Q2POD','PLAYLISTCF')]
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[pl_label]['text']=='Playlist View: List'
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config'][-1]==(0,'Q2POD','PLAYLISTCF'); passed()
+assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[pl_label]['text']=='Playlist View: List'
+assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(0,'Q2POD','PLAYLISTCF')]
+m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
+assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config'][-1]==(1,'Q2POD','PLAYLISTCF'); passed()
 # Sort and Refresh Cover Flow (coverflow.c), the library Coverflow's Sort and Refresh cards
 # before: no saved order is Album; Refresh empties the art cache for the next open, and stock's Library covers
 # with AWTK's cached bitmaps, with a toast.
@@ -13037,4 +13038,18 @@ m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string(good),0,0,0),ga
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==1
 m.word(0xa55b94,0); m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string('../../mnt/mmc/$(x).jpg'),0,0,0),gap=0)
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==0; passed()
+
+# A playlist cover's hold under Minimal: Import Playlists, the menu's last row, runs once the menu's dialog is destroyed
+# and from the pass after (playlists_edit 2), as New Playlist does.
+m=ClosingCoverMachine(); m.closing=[]; m.press(100); assert m.hold()==11 and m.release()==0; dlg=m.top
+assert m.labels()[-1]=='Import Playlists'; m.pick(6); m.advance(0,clear=False); m.advance(0,clear=False)
+assert m.closing==[dlg] and m.top==dlg and not m.edits,(m.closing,m.edits)
+m.stack.remove(dlg); m.top=m.stack[-1]
+for t,f,ctx in list(m.nodes[dlg].get('handlers',())):
+    if t==O['EVT_DESTROY']: m.call(address=f,args=(ctx,m.event,0,0),gap=0,clear=False)
+assert not m.edits; m.advance(0,clear=False)
+assert m.edits==[2] and [o[0] for o in m.opened]==['dialog/sortselect_dialog'],(m.edits,m.opened); passed()
+# ... which closes the covers and, from the pass after, clicks stock's own Import on the Playlists page under them: its
+# question, then stock's importPlayList of the whole folder.
+m=pl_edit(2,classic=False); assert m.shut==1 and m.top==m.page and len(m.confirms)==1 and m.imports==[None],(m.confirms,m.imports); passed()
 print(f'{q2emu.checks} MIPS execution scenarios passed; toolkit services mocked, stock lock filter executed.')

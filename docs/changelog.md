@@ -6,6 +6,7 @@
   - Display: picking **Modern** turns **Centred Now Playing** on and **Minimal** turns it off. **Classic Modern** sets **Status Bar: Minimal**, and picking **Classic** sets it back to **Theme**; the other settings stay as they are between the two.
   - Home: the **Shortcut** row, under **Display → Appearance**, can open the **Sleep Timer**, so you set it from Home, not from **System settings → Power** (#707).
   - Now Playing: hold Play/Pause and pick **Save Queue as Playlist**, below **View Queue**, to save the whole queue in its list order. Find it as **Queue 1**, **Queue 2**, and so on in **Library → Playlists**. Saves up to 500 songs on the card.
+  - Playlists: **Playlist View**, under **Display → Cover Flow**, now starts at **Cover Flow**, so **Library → Playlists** opens as covers. If you set it before, it stays as you set it. In Minimal and Modern, hold Play/Pause on a cover and pick **Import Playlists** to import without going back to the list.
   - Q2 Pod now runs on Shanling's V1.39 firmware. Files with 64-bit samples, such as a 64-bit WAV, play. **System settings** ends with Shanling's new **Certification** page, after **About**.
   - Lock screen: a USB cable put in or taken out while the screen is off shows the lock screen, as Centre does.
   - App Store: an app's download is checked against the size and SHA-256 that GitHub records for its release before it is unpacked. One that differs says **The download is not a usable app**, and the app on the card stays as it was.

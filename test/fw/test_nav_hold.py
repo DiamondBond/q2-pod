@@ -11,7 +11,7 @@ import pytest
 
 import host
 import test_nav_loop as NL  # Now Playing's update (NP_UPDATE) and the window manager's paint (Wm)
-from conftest import O, Deques, Files, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
+from conftest import O, Config, Deques, Files, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_navigation import directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
@@ -1061,9 +1061,11 @@ class Playlists:
     """Stock's playlist_page as its init and every rebuild (stock_playlist_trampoline) leave it: the toolbar
     (view_navbar), its title and the buttons bound to stock's handlers; the list (scroll_view): Import and Export's
     tile row (none in the picker), then a row a playlist, its button bound to PLAYLIST_PICK holding the art, view_info
-    (name and "N songs"), its dots img_more<i> and select mode's mark img_choice."""
+    (name and "N songs"), its dots img_more<i> and select mode's mark img_choice. Playlist View is List: the list
+    is what these test."""
     def __init__(self, fw, ui, recs, counts=(12, 1, 0), add=0):
         self.fw, self.ui, self.counts = fw, ui, counts
+        Config(fw, PLAYLISTCF=0)
         self.deques = Deques(fw)
         self.names = ['Gym', 'Road Trip', 'Sleep'][:len(counts)]
         self.headers = [recs(name=n, title=n, disc=i + 1, id_=i + 1) for i, n in enumerate(self.names)]
@@ -1160,6 +1162,14 @@ def test_classic_playlists_hide_stocks_tiles_and_bind_their_own_keys(classic, ui
     assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [ui.fn('pl_pick')] for i in range(3))  # one: AWTK runs the newest first
 
 
+def test_playlists_open_as_covers_with_no_key_saved(classic, ui, fw):
+    """Playlist View starts as Cover Flow: a Q2 that never set the row opens Playlists veiled, the covers next pass."""
+    p = classic()
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    assert ui.fn('playlists__pl_cf_open') in ui.pending()
+
+
 def test_an_empty_list_says_so_and_offers_import(classic, ui):
     p = classic(counts=())
     p.ring(p.win)
@@ -1244,11 +1254,12 @@ def menu_over_the_covers(fw, ui, classic, st, qm, action):
     return covers, dialog, cf
 
 
-@pytest.mark.parametrize('action, stock', [('NEW_PLAYLIST', PL_NEW), ('EDIT_PLAYLISTS', PL_EDIT)])
+@pytest.mark.parametrize('action, stock', [('NEW_PLAYLIST', PL_NEW), ('EDIT_PLAYLISTS', PL_EDIT),
+                                           ('IMPORT_PLAYLISTS', PL_IMPORT)])
 def test_the_covers_menu_runs_the_page_s_own_row_once_the_menu_has_gone(fw, ui, classic, st, qm, action, stock):
-    """New Playlist and Select Playlists… from the hold's menu over the covers: nothing runs inside the menu's close;
-    the pass after, the covers close over the Playlists page; the pass after that, the page's own row runs stock's
-    handler, as a click on it does."""
+    """New Playlist, Select Playlists… and Import Playlists from the hold's menu over the covers: nothing runs inside
+    the menu's close; the pass after, the covers close over the Playlists page; the pass after that, the page's own
+    row runs stock's handler, as a click on it does, and nothing else opens."""
     covers, dialog, _ = menu_over_the_covers(fw, ui, classic, st, qm, action)
     fw.fn('queue_menu__qm_run', C.c_int, C.c_void_p)(None)
     assert dialog not in ui.stack and covers in ui.stack and not ui.dispatched
@@ -1257,6 +1268,7 @@ def test_the_covers_menu_runs_the_page_s_own_row_once_the_menu_has_gone(fw, ui, 
     assert covers not in ui.stack and not ui.dispatched
     ui.due('pl_due')
     assert [ui.handlers(t, EVT_CLICK) for t, _ in ui.dispatched] == [[PL_STOCK[stock]]]
+    assert not ui.contexts and not ui.toasts
 
 
 def test_the_covers_gone_before_the_pass_after_the_menu_runs_nothing(fw, ui, classic, st, qm):
@@ -2042,6 +2054,19 @@ def test_a_playlist_cover_s_hold_under_classic_adds_new_playlist_and_select_play
     hold.hold()
     assert hold.menu() == ['Play Next', 'Add to Queue', 'Shuffle', 'Repair Playlist', 'More…', 'New Playlist',
                            'Select Playlists…']
+
+
+def test_a_playlist_cover_s_hold_under_a_toolbar_adds_new_playlist_and_import_playlists(hold, ui, fw, st, recs,
+                                                                                         stock_globals):
+    """Minimal's and Modern's Playlists page imports from its toolbar, which the covers hide: their menu offers it."""
+    use_set(st, MINIMAL)
+    p = Playlists(fw, ui, recs)
+    cf = cover_flow(fw, ui, 1)  # COVERS
+    slide = C.create_string_buffer(0x100)
+    cf.slide, cf.albums, cf.scoped = C.addressof(slide), p.deques.new([p.headers[1]]), PLAYLISTS  # Road Trip's cover
+    hold.hold()
+    assert hold.menu() == ['Play Next', 'Add to Queue', 'Shuffle', 'Repair Playlist', 'More…', 'New Playlist',
+                           'Import Playlists']
 
 
 def test_go_to_folder_opens_the_songs_folder(hold, recs, ui, st):

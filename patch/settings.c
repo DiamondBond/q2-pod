@@ -350,12 +350,12 @@ static int pod_choices(unsigned i) {
 void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
-        if (pods[i].key) /* Artist albums defaults to Coverflow, Update Notifications, Receive
-                            Audio, Return Unlocks and Disc Headings to On */
+        if (pods[i].key) /* Artist albums and Playlist View default to Coverflow, Update
+                            Notifications, Receive Audio, Return Unlocks and Disc Headings to On */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
                              i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
-                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS);
+                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_PL_CF);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
