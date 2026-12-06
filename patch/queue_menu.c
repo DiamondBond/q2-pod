@@ -749,7 +749,7 @@ static int qm_open(const void *unused) {
         acts[n++] = QA_REPAIR_PLAYLIST;
     if (qm.qm_kind == QM_PLAYLIST) acts[n++] = QA_MORE; /* its dots' page */
     /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode, which
-     * holds Import; a toolbar's page imports from its toolbar */
+     * holds Import; a toolbar's page imports from its Import tile */
     if (qm.qm_kind == QM_PLAYLIST && coverflow_playlist(page)) {
         acts[n++] = QA_NEW_PLAYLIST;
         acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
