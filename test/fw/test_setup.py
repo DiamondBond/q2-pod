@@ -1,19 +1,23 @@
 """Setup (patch/setup.c, docs/internals.md#setup): the first-run screens over Home, opened once per arrival. A Q2 with a
 config.ini and no SETUP key opens it on the first UI pass with Home on top and the screen lit. Its rows write their keys,
-Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, a theme pick ends it, and Return goes
-back a screen."""
+Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, the Wi-Fi row follows the link, a
+language restarts into it and Setup goes on, a theme pick ends it, and Return goes back a screen."""
 import ctypes as C
 
 import pytest
 
 import host
-from conftest import O, in_fork
+from conftest import O, dir_readdir, in_fork
 from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, appearance, boot, controls, dark, lit
+from test_netupdate import JOB_LANG, SH_OK, Sh, Sw, apps
 
 EVT_KEY_UP, EVT_DESTROY, EVENT_KEY = O['EVT_KEY_UP'], O['EVT_DESTROY'], O['EVENT_KEY']
-CONFIG, CONFIRM = '/mnt/data/config.ini', 'dialog/confirminfo_dialog'
+EVT_WINDOW_FOREGROUND = O['EVT_WINDOW_FOREGROUND']
+CONFIG, CONFIRM, TOAST = '/mnt/data/config.ini', 'dialog/confirminfo_dialog', 'dialog/msginfo_dialog'
 THEMES = [t['name'] for t in host.tools_theme.builtins()]  # by index: IPOD THEME
-SCREENS = ['Playback', 'System', 'Power', 'Theme']
+SCREENS = ['Wi-Fi', 'Language', 'Playback', 'System', 'Power', 'Theme']
+ON = {'Language': 'English'}  # the row that goes on where it isn't Continue: the language in use
+NOTE = 'Wi-Fi is needed to download more languages'
 FROM_STOCK = {'SYSSET_STANDBYMODE': '1'}  # stock's config.ini: Auto-standby on
 FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': '1'}
 
@@ -21,7 +25,8 @@ FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': 
 # Stock's en_US table for the keys Setup shows: its locale_info_tr answers the key itself for any other key, and for
 # no locale.
 STOCK_WORDS = {'system_powermanager': 'Power', 'standbyoff_saver': 'Auto-shutdown', 'standbyoff_1min': '1min',
-               'standbyoff_3min': '3min', 'standbyoff_5min': '5min', 'standbyoff_10min': '10min'}
+               'standbyoff_3min': '3min', 'standbyoff_5min': '5min', 'standbyoff_10min': '10min',
+               'wifiset_wifi': 'Wi-Fi', 'system_language': 'Language'}
 LOCALE = 0x5a5a0  # stock's locale, as its pages' tr_text hand it to locale_info_tr
 
 
@@ -56,6 +61,13 @@ class Page(Q2):
                 C.addressof(words[C.string_at(key)]) if info and C.string_at(key) in words else key)
         # stock's Home, built before Setup opens, translates its assets' tr_text with its locale
         fw.fn('ringnav_locale_tr', C.c_void_p, C.c_void_p, C.c_char_p)(LOCALE, b'home')
+
+    def timer_add(self, fn, ctx, ms, *_):
+        """AWTK's: a new id each time, never one an ended timer had, which Setup's next step and the App Store's wait
+        both stop and arm by."""
+        self.ids = getattr(self, 'ids', 0) + 1
+        self.timers[self.ids] = (fn, ctx)
+        return self.ids
 
     def name(self, w, name):
         self.screen.names[w] = name
@@ -129,12 +141,13 @@ def arrive(fw, library, tmp_path, flash, config=True):
 
 
 def reach(q, screen):
-    """From Setup's Welcome screen to screen's: Get Started, then Continue on each screen before it."""
+    """From Setup's Welcome screen to screen's: Get Started, then Continue (Language's English) on each screen before
+    it."""
     q.tap('Get Started')
     q.run_timers()
     for title in SCREENS[:SCREENS.index(screen)]:
         assert title in q.rows()
-        q.tap('Continue')
+        q.tap(ON.get(title, 'Continue'))
         q.run_timers()
 
 
@@ -235,9 +248,10 @@ def test_welcome_opens_with_get_started_and_return_goes_back_a_screen(q2):
     assert 'Get Started' in q2.rows()
     reach(q2, 'Playback')
     assert 'Continue' in q2.rows() and q2.selected() == 3  # Playback's Continue, the last row
-    q2.key_up(KEY_RETURN)
-    q2.run_timers()
-    assert 'Get Started' in q2.rows()
+    for title in ('Language', 'Wi-Fi', 'Get Started'):
+        q2.key_up(KEY_RETURN)
+        q2.run_timers()
+        assert title in q2.rows()
     q2.key_up(KEY_RETURN)
     q2.run_timers()
     assert q2.top() == 'home_page' and q2.flash.get('Q2POD', 'SETUP') == '0'
@@ -440,3 +454,185 @@ def test_picking_the_running_classic_with_row_art_off_asks_nothing_and_writes_no
     q.tap('Classic')
     q.run_timers()
     assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'home_page'
+
+
+def front(q):
+    """The top window back in front, as when stock's Wi-Fi page closes over it: its EVT_WINDOW_FOREGROUND handlers."""
+    for w, evt, fn, ctx in list(q.screen.handlers):
+        if w == q.screen.top and evt == EVT_WINDOW_FOREGROUND:
+            C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, 0)
+
+
+def wifi_screen(q, signal):
+    """Lit, Get Started: the Wi-Fi screen, the link as signal[0] says (the status bar's bars, -1 for none)."""
+    q.fw.mock('get_wifisignal', lambda *_: signal[0])
+    lit(q)
+    q.tap('Get Started')
+    q.run_timers()
+
+
+def test_the_wifi_row_opens_stocks_page_and_follows_the_link(q2):
+    signal = [-1]
+    wifi_screen(q2, signal)
+    assert q2.rows() == ['Wi-Fi', 'Wi-Fi: Off', 'Continue', NOTE] and q2.selected() == 1
+    (note,) = [w for w, text in q2.screen.labels(q2.screen.top) if text == NOTE]
+    (rows,) = [w for w in q2.screen.subtree(q2.screen.top) if q2.screen.types[w] == 'list_view']
+    assert q2.screen.at(rows)[1] == q2.screen.at(note)[1] + 24  # the rows under the line
+    q2.click('Wi-Fi:')
+    assert q2.pages[-1] == 'systemset/wifi_page'
+    q2.var('g_wififlag').value = q2.var('wifi_connectstatus').value = 1  # switched on there, a network picked
+    q2.run_timers()  # a second on
+    assert q2.row('Wi-Fi:') == 'Wi-Fi: Connecting…'
+    signal[0] = 3
+    front(q2)  # Return from stock's page
+    assert q2.row('Wi-Fi:') == 'Wi-Fi: Connected'
+    signal[0], q2.var('wifi_connectstatus').value = -1, 0  # on, no join under way
+    q2.run_timers()
+    assert q2.row('Wi-Fi:') == 'Wi-Fi: On'
+    q2.var('g_wififlag').value = 0
+    q2.fw.var('smart_wifi__sw', Sw).off = 1  # Smart Wi-Fi's radio off is not the user's Off
+    q2.run_timers()
+    assert q2.row('Wi-Fi:') == 'Wi-Fi: On'
+
+
+def test_wifi_is_passed_over_either_way_while_connected(q2):
+    wifi_screen(q2, [3])
+    assert 'Language' in q2.rows() and 'Wi-Fi' not in q2.rows()
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert 'Get Started' in q2.rows()
+
+
+def test_a_label_left_with_its_screen_is_never_written_and_the_second_stops_with_setup(q2):
+    wifi_screen(q2, [-1])
+    (old,) = [w for w, text in q2.screen.labels(q2.screen.top) if text.startswith('Wi-Fi:')]
+    q2.tap('Continue')
+    q2.run_timers()
+    q2.var('g_wififlag').value = 1
+    q2.run_timers()
+    assert 'Language' in q2.rows() and q2.screen.texts[old] == 'Wi-Fi: Off'
+    tick = C.cast(q2.fw.fn('setup__live_tick', C.c_int, C.c_void_p), C.c_void_p).value
+    assert [fn for fn, _ in q2.timers.values()].count(tick) == 1
+    q2.shut(q2.screen.top)
+    assert tick not in [fn for fn, _ in q2.timers.values()]
+
+
+def on_card(q, **tables):
+    """The card in (/proc/mounts), with a language pack whose tables are code='its name', as language.c reads them:
+    its folders' names, which the test can add to."""
+    q.flash.files['/proc/mounts'] = b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'
+    tree = {'/mnt/mmc': [], '/mnt/mmc/.langs/lang': []}
+    q.flash.files['/mnt/mmc/.langs/q2app'] = b'name=Languages\nhidden=1\nlang=1\n'
+
+    def add(**more):
+        tree['/mnt/mmc'][:] = ['.langs']
+        for code, name in more.items():
+            tree['/mnt/mmc/.langs/lang'].append(f'{code}.tsv')
+            q.flash.files[f'/mnt/mmc/.langs/lang/{code}.tsv'] = f'# {name}\nSaved\tSaved\tGespeichert\n'.encode()
+    if tables:
+        add(**tables)
+
+    class Dirs:
+        dirs, ents = {}, []
+
+    def opendir(path, *_):
+        names = tree.get(C.string_at(path).decode())
+        if names is None:
+            return 0
+        handle = 0x500 + len(Dirs.dirs)
+        Dirs.dirs[handle] = list(names)
+        return handle
+    q.fw.mock('fw_opendir', opendir)
+    q.fw.mock('fw_readdir', lambda d, *_: dir_readdir(Dirs, d))
+    return add
+
+
+@pytest.mark.parametrize('card,signal,more', [(1, 3, 1), (0, 3, 0), (1, -1, 0)], ids=['card and link', 'no card', 'no link'])
+def test_more_languages_shows_with_a_card_and_a_link(q2, card, signal, more):
+    if card:
+        on_card(q2)
+    wifi_screen(q2, [signal])
+    if signal < 0:
+        q2.tap('Continue')
+        q2.run_timers()
+    assert q2.rows() == ['Language', 'English'] + ['More Languages…'] * more and q2.selected() == 0
+
+
+def test_more_languages_downloads_the_pack_and_its_end_fills_the_list(q2):
+    add = on_card(q2)
+    wifi_screen(q2, [3])
+    q2.tap('More Languages…')
+    sh = q2.fw.var('netupdate__sh', Sh)
+    assert sh.job == JOB_LANG and q2.rows() == ['Language', 'English', 'Checking…']
+    sh.stage, sh.percent = 1, 42
+    q2.run_timers()  # a second on
+    assert q2.rows() == ['Language', 'English', 'Downloading 42%']
+    apps(q2.fw, b'me/q2-langs Languages')  # the job's end: the list it loaded, the pack installed
+    add(de='Deutsch')
+    sh.app, sh.result, sh.running = 0, SH_OK, 0
+    q2.run_timers()  # the job joined, Setup told
+    q2.run_timers()
+    assert q2.rows() == ['Language', 'English', 'Deutsch'] and q2.dialogs == [TOAST]
+
+
+def test_more_languages_waits_for_an_app_store_job(q2):
+    on_card(q2)
+    wifi_screen(q2, [3])
+    sh = q2.fw.var('netupdate__sh', Sh)
+    sh.job = 1  # a check, say
+    q2.tap('More Languages…')
+    assert q2.dialogs == [TOAST] and sh.job == 1 and q2.row('More') == 'More Languages…'
+
+
+def test_another_language_restarts_into_it_and_setup_comes_back_at_playback(q2):
+    on_card(q2, de='Deutsch')
+    lit(q2)
+    reach(q2, 'Language')
+    assert q2.rows() == ['Language', 'English', 'Deutsch'] and q2.selected() == 0
+    q2.tap('Deutsch')
+    assert q2.dialogs == [] and len(q2.fw.calls('stock_reboot_trampoline')) == 1  # nothing asked
+    assert q2.flash.get('Q2POD', 'LANG') == 'de' and q2.flash.get('Q2POD', 'SETUP') == '3'
+    q2.power_on()
+    q2.home()
+    lit(q2)
+    assert q2.top() == 'setup_page' and 'Playback' in q2.rows() and q2.flash.get('Q2POD', 'SETUP') == '0'
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert 'Language' in q2.rows()
+
+
+def test_the_language_in_use_is_selected_and_goes_on(fw, library, tmp_path):
+    q = Page(fw, library, tmp_path, keyless(Q2POD_LANG='de'))
+    q.flash.files[CONFIG] = b''
+    q.flash.files['/mnt/data/q2-lang-de.tsv'] = b'# Deutsch\n'
+    q.home()
+    on_card(q, de='Deutsch')
+    lit(q)
+    reach(q, 'Language')
+    assert q.selected() == 1
+    q.tap('Deutsch')
+    q.run_timers()
+    assert 'Playback' in q.rows() and not q.fw.calls('stock_reboot_trampoline')
+
+
+def test_a_failed_copy_leaves_the_key_alone_and_setup_on_the_language_screen(q2):
+    on_card(q2, de='Deutsch')
+    lit(q2)
+    reach(q2, 'Language')
+    del q2.flash.files['/mnt/mmc/.langs/lang/de.tsv']  # gone since the screen was built
+    q2.tap('Deutsch')
+    q2.run_timers()
+    assert q2.dialogs == [TOAST] and not q2.fw.calls('stock_reboot_trampoline')
+    assert q2.flash.get('Q2POD', 'SETUP') == '0' and q2.flash.get('Q2POD', 'LANG') is None and 'Deutsch' in q2.rows()
+
+
+@pytest.mark.parametrize('key,title', [('3', 'Playback'), ('6', 'Theme')])
+def test_a_screen_number_opens_setup_there_and_writes_0(fw, library, tmp_path, key, title):
+    q = arrive(fw, library, tmp_path, Flash(Q2POD_SETUP=key))
+    assert q.top() == 'setup_page' and title in q.rows() and q.flash.get('Q2POD', 'SETUP') == '0'
+
+
+@pytest.mark.parametrize('key', ['7', '-1', 'x'])
+def test_a_screen_number_setup_has_no_screen_for_opens_nothing(fw, library, tmp_path, key):
+    q = arrive(fw, library, tmp_path, Flash(Q2POD_SETUP=key))
+    assert q.top() == 'home_page' and q.flash.get('Q2POD', 'SETUP') == key

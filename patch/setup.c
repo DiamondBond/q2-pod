@@ -1,33 +1,39 @@
 /* Setup (docs/internals.md#setup): the first-run screens Q2 Pod 2.0 opens over Home once. Welcome,
- * Playback, System, Power and Theme, one decision each. A screen is the page's rows built again, a
- * settings screen with Continue selected; the rows are Settings' own (settings.c pod_label and
- * pod_click), and Auto-shutdown's is the Standby page's (system.c). */
+ * Wi-Fi, Language, Playback, System, Power and Theme, one decision each. A screen is the page's
+ * rows built again, a settings screen with Continue selected; the rows are Settings' own
+ * (settings.c pod_label and pod_click), Auto-shutdown's is the Standby page's (system.c) and the
+ * languages are the Language page's (language.c). */
 #include "navigation.h"
 
 #define SETUP_CONFIG "/mnt/data/config.ini"
 
-/* The screens, in order. Setup writes its key (SU_WELCOME) when it opens; only whether the key is
- * there is read: a key that is missing means Setup has not run. */
-enum { SU_WELCOME, SU_PLAYBACK, SU_SYSTEM, SU_POWER, SU_THEME };
+extern int ringnav_reboot(void);
+
+/* The screens, in order. Setup writes its key (SU_WELCOME) when it opens; a key that is missing
+ * means Setup has not run. A language's restart writes SU_PLAYBACK, the screen Setup opens on at
+ * the next start. */
+enum { SU_WELCOME, SU_WIFI, SU_LANGUAGE, SU_PLAYBACK, SU_SYSTEM, SU_POWER, SU_THEME };
 
 static struct {
     widget_t *page;     /* the Setup window, 0 while it is not open */
     widget_t *shutdown; /* Power's Auto-shutdown row's label */
+    widget_t *live;     /* the Wi-Fi row's label, or More Languages…', read again each second */
     int screen;         /* the screen on show */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
     int pods[3];        /* each row's Settings row (a POD_* id) on the screen, by index */
     unsigned go;        /* the timer that shows next */
+    unsigned tick;      /* the timer that reads live again */
 } su __attribute__((section(".scratch")));
 
 /* Stock's and the assets' keys, not literals: tools/langpack.py marks only tr() and N_() literals,
  * and every pack already translates these keys. The assets' keys are their English, so tr() finds
- * them; Power and Auto-shutdown are the keys stock's own pages use for those words, which only
- * stock's path translates (tr_key). */
-static const char *const titles[] = { [SU_PLAYBACK] = "Playback",
-                                      [SU_SYSTEM] = "System",
-                                      [SU_POWER] = "system_powermanager",
-                                      [SU_THEME] = "Theme" };
+ * them; Wi-Fi, Language, Power and Auto-shutdown are the keys stock's own pages use for those
+ * words, which only stock's path translates (tr_key). */
+static const char *const titles[] = {
+    [SU_WIFI] = "wifiset_wifi", [SU_LANGUAGE] = "system_language",  [SU_PLAYBACK] = "Playback",
+    [SU_SYSTEM] = "System",     [SU_POWER] = "system_powermanager", [SU_THEME] = "Theme"
+};
 static const char *const shutdown_caption = "standbyoff_saver";
 
 /* The Theme rows' detail lines, in the picker's order: each theme's words in the user guide. */
@@ -53,14 +59,44 @@ static int step(const void *ctx) {
     }
     return 0;
 }
+/* Wi-Fi is passed over, either way, while the Q2 is connected. */
 static void later(int next) {
+    if (next == SU_WIFI && get_wifisignal() > 0) next += next - su.screen;
     su.next = next;
     rearm(&su.go, step, 0);
 }
 
 static int setup_closed(void *ctx, event_t *event) {
     stop_timer(&su.go);
-    su.page = su.shutdown = 0;
+    stop_timer(&su.tick);
+    su.page = su.shutdown = su.live = 0;
+    return 0;
+}
+
+/* The live row as it is now: Wi-Fi's (Connected, the user's Off, a join under way, else On; never
+ * smart_wifi_wait, which can switch the radio on), or More Languages… with the pack's install
+ * stage while it runs. Read each second, and as Setup comes back to the front: a join finishes
+ * after stock's Wi-Fi page is left. */
+static void live(void) {
+    char s[96]; /* shelf_languages' */
+    const char *t = s;
+    if (!su.live) return;
+    if (su.screen == SU_WIFI)
+        tk_snprintf(s, sizeof s, "%s: %s", tr_key(titles[SU_WIFI]),
+                    get_wifisignal() > 0               ? tr("Connected")
+                    : !g_wififlag && !smart_wifi_off() ? tr("Off")
+                    : wifi_connectstatus == 1          ? tr("Connecting…")
+                                                       : tr("On"));
+    else if (!(t = shelf_languages(0, s)))
+        t = tr("More Languages…");
+    widget_set_text_utf8(su.live, t);
+}
+static int live_tick(const void *ctx) {
+    live();
+    return 8; /* RET_REPEAT */
+}
+static int setup_front(void *ctx, event_t *event) {
+    live();
     return 0;
 }
 /* Return goes back a screen, and leaves Setup on the first one, as any page does. */
@@ -84,6 +120,25 @@ static int theme_click(void *ctx, event_t *event) {
 }
 static int pod_row_click(void *ctx, event_t *event) {
     return pod_click((void *)(long)su.pods[(int)(long)ctx], event);
+}
+/* Stock's Wi-Fi page, as Quick Settings' held Wi-Fi tile opens it; its Return comes back here. */
+static int wifi_click(void *ctx, event_t *event) {
+    navigator_to("systemset/wifi_page");
+    return 0;
+}
+/* A language, its row's index less one (-1 English): another restarts into it, Setup coming back
+ * at Playback, written once the language's copy is made (language_pick); the one in use goes on. */
+static int lang_click(void *ctx, event_t *event) {
+    int r = language_pick((int)(long)ctx - 1, 0);
+    if (!r) later(su.screen + 1);
+    if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
+    return 0;
+}
+static int more_click(void *ctx, event_t *event) {
+    char s[96]; /* shelf_languages' */
+    shelf_languages(1, s);
+    live();
+    return 0;
 }
 
 /* Auto-shutdown's row: Off, 10min, 30min, 1h, then Off, writing the Standby page's own mode and
@@ -126,6 +181,33 @@ static void screen_welcome(void) {
     page_row_detail(view, 1, tr("Skip"), 0, leave_click);
     ringnav_select(view, 0, 2);
 }
+static void screen_wifi(void) {
+    widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_WIFI]), 2, 48);
+    su.live = widget_get_child(page_row_detail(view, 0, "", 0, wifi_click), 0);
+    live();
+    continue_row(view, 1);
+    /* the line above the rows, as Shuffle's note, the list moved down under it */
+    widget_t *list = P(view, W_PARENT);
+    int y = I(list, W_Y);
+    widget_t *note = text(su.page, 20, y, 335, 24);
+    widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
+    widget_set_text_utf8(note, tr("Wi-Fi is needed to download more languages"));
+    theme_font(note, ROLE_INFO, FONT_ROW);
+    widget_set_prop_int(note, "style:normal:font_size", 16);
+    widget_move_resize(list, 0, y + 24, 375, I(list, W_H));
+}
+static void lang_row(widget_t *view, int i, const char *name, int on) {
+    page_row_detail(view, i + 1, name, 0, lang_click);
+}
+/* English and the card's languages, the one in use selected; More Languages… with a card, a link
+ * and no language on the card yet. */
+static void screen_language(void) {
+    int n = language_offered() + 1, more = n == 1 && card_mounted() && get_wifisignal() > 0;
+    widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_LANGUAGE]), n + more, 48);
+    int on = language_rows(view, lang_row);
+    if (more) su.live = widget_get_child(page_row_detail(view, n, "", 0, more_click), 0), live();
+    ringnav_select(view, on, n + more);
+}
 static void screen_playback(void) {
     widget_t *view = page_list(su.page, su.page, 0, tr(titles[SU_PLAYBACK]), 4, 48);
     pod_row(view, 0, POD_ALBUM_GRID);
@@ -156,27 +238,40 @@ static void screen_theme(void) {
     }
     ringnav_select(view, running, THEME_N);
 }
-static void (*const screens[])(void) = { screen_welcome, screen_playback, screen_system,
-                                         screen_power, screen_theme };
+static void (*const screens[])(void) = { screen_welcome,  screen_wifi,   screen_language,
+                                         screen_playback, screen_system, screen_power,
+                                         screen_theme };
 
 /* Builds su.screen's rows in the page. */
-static void screen_show(void) { screens[su.screen](); }
+static void screen_show(void) {
+    su.live = 0;
+    screens[su.screen]();
+}
 
-/* Setup opens over Home: the key is written and Auto-standby turned off first, so a stall after
- * this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
-static void setup_open(void) {
+/* netupdate.c: the language pack's install ended. The Language screen is built again from the next
+ * pass, language_offered reading the card again. */
+void setup_languages(void) {
+    if (su.page && su.screen == SU_LANGUAGE) later(SU_LANGUAGE);
+}
+
+/* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
+ * after this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
+static void setup_open(int screen) {
     write_int_config(SU_WELCOME, "Q2POD", "SETUP");
     g_standbyflag = 0;
     write_int_config(0, "SYSSET", "STANDBYMODE");
     su.page = page_open("setup_page", setup_closed, setup_keyup);
     if (!su.page) return;
-    su.screen = SU_WELCOME;
+    widget_on(su.page, EVT_WINDOW_FOREGROUND, setup_front, 0);
+    rearm(&su.tick, live_tick, 1000);
+    su.screen = screen;
     screen_show();
 }
 
 /* power_poll, each UI pass: Setup opens on the first pass with Home on top and the screen lit, when
- * config.ini is there and has no key. The key is read once per start (checked): one read decides,
- * and Setup's own write is what keeps it from opening again. */
+ * config.ini is there and has no key, or a screen past Welcome (a language's restart). The key is
+ * read once per start (checked): one read decides, and Setup's own write is what keeps it from
+ * opening again. */
 void setup_poll(void) {
     if (su.checked || su.page || !g_backlight_status) return;
     widget_t *top = window_manager_get_top_window(window_manager());
@@ -186,5 +281,6 @@ void setup_poll(void) {
     char v[256] = "";
     toolsReadConfig(SETUP_CONFIG, "Q2POD", "SETUP", v, "");
     su.checked = 1;
-    if (!*v) setup_open();
+    unsigned at = (unsigned)atoi(v);
+    if (!*v || at - 1 < SU_THEME) setup_open((int)at);
 }

@@ -284,7 +284,7 @@ def test_the_row_needs_a_pack_with_a_table(fw, lang):
     assert offered() == 0
     lang.pack('langs', {'de': lines(), 'zh_CN': lines(name='简体中文'), 'x': b'', 'notes': None or b'# no\n'})
     lang.dirs['/mnt/mmc/.langs/lang'] += ['README.md', 'de.tsv.bak']
-    assert offered() == 1 and picks(fw) == 3  # de, zh_CN and notes
+    assert offered() == 3 and picks(fw) == 3  # de, zh_CN and notes
 
 
 @pytest.mark.parametrize('name, listed', [
@@ -304,13 +304,13 @@ def test_a_table_is_named_by_a_code_of_2_to_11_letters_and_underscores(fw, lang,
 def test_every_table_of_a_big_pack_is_listed(fw, lang):
     Config(fw)
     lang.pack('langs', {'l' + chr(97 + i // 26) + chr(97 + i % 26): lines() for i in range(40)})
-    assert fw.fn('language_offered', C.c_int)() == 1 and picks(fw) == 40
+    assert fw.fn('language_offered', C.c_int)() == 40 and picks(fw) == 40
 
 def test_the_page_reads_names(fw, lang):
     Config(fw)
     lang.pack('langs', {'de': lines(), 'zh_CN': lines(name='简体中文') + b'x' * 5000, 'fr': b'# Fran\xc3\xa7ais\r\nk\te\tt\n'})
     lang.pack('more', {'de': lines(name='Deutsch (2)'), 'it': lines(name='Italiano')})
-    assert fw.fn('language_offered', C.c_int)() == 1 and picks(fw) == 4  # de once, the first app's
+    assert fw.fn('language_offered', C.c_int)() == 4 and picks(fw) == 4  # de once, the first app's
     raw = bytes(fw.var('language__lg', C.c_char * 3000))
     for name in ('Deutsch', '简体中文', 'Français', 'Italiano'):
         assert name.encode() + b'\0' in raw

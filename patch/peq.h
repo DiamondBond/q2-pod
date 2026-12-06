@@ -989,6 +989,9 @@ const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved 
 int shelf_erase(int start);     /* netupdate.c: Spotify's erase, started or running */
 void stream_erased(void);       /* settings.c: Configuration follows a finished erase */
 void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before USB storage */
+void setup_languages(void);     /* setup.c: the Language screen follows the pack's install */
+/* netupdate.c: Setup's language pack, started, and its stage while it runs */
+const char *shelf_languages(int start, char *s);
 
 int lib_db_open(void **db, const char *pragmas); /* playlists.c: open the library database */
 /* mp3_gapless.c: MPEG tables and a Layer III frame's bytes, shared with peq_player.c's frame checks
