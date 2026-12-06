@@ -3860,9 +3860,10 @@ def settling(fw, ends=None):
 
 
 # Each clean end (system.c ringnav_clean_end): its hook, its arguments, and the stock call that ends it, or the command
-# (kill -9 $PPID) that ends demo
+# (kill -9 $PPID) that ends demo; and USB storage (navigation.c ringnav_usbmode), which takes the card away
 ENDS = {'restart': ('ringnav_reboot', (), 'stock_reboot_trampoline'), 'power-off': ('ringnav_savequeue', (), 'stock_savequeue_trampoline'),
-        'firmware update': ('ringnav_checkfw', (0, 0), 'stock_checkfw_trampoline'), 'takeover': ('ringnav_hand_over', (), 'fw_system')}
+        'firmware update': ('ringnav_checkfw', (0, 0), 'stock_checkfw_trampoline'), 'takeover': ('ringnav_hand_over', (), 'fw_system'),
+        'usb storage': ('ringnav_usbmode', (0, 0, 0, 0), 'stock_usbmode_trampoline')}
 
 
 @pytest.mark.parametrize('end', ENDS)

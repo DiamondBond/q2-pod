@@ -1449,7 +1449,7 @@ const char *shelf_languages(int start, char *s) {
  * told to wait, while a job other than a check runs, as the restart would cancel it (shelf_settle);
  * Setup's language pack too, before its list names its app. A check is only stopped. */
 int shelf_hold_restart(void) {
-    if (sh.job && sh.job != JOB_CHECK) return toast(tr("Wait for the one in progress")), 1;
+    if (sh.job && sh.job != JOB_CHECK) return toast(tr("Wait until the App Store finishes")), 1;
     return 0;
 }
 

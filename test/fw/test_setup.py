@@ -612,7 +612,7 @@ def test_the_language_pack_s_job_holds_setup_s_restarts_until_it_ends(q2):
         q2.run_timers()
     q2.tap('Classic')
     q2.run_timers()
-    assert said == ['Wait for the one in progress'] and q2.dialogs == [TOAST] and q2.top() == 'setup_page'
+    assert said == ['Wait until the App Store finishes'] and q2.dialogs == [TOAST] and q2.top() == 'setup_page'
     assert q2.flash.get('IPOD', 'THEME') is None and 'Classic' in q2.rows()
     add(de='Deutsch')  # placed so far
     for _ in SCREENS[2:]:  # back to Language, built again from the card
@@ -620,7 +620,7 @@ def test_the_language_pack_s_job_holds_setup_s_restarts_until_it_ends(q2):
         q2.run_timers()
     q2.tap('Deutsch')
     q2.run_timers()
-    assert said == ['Wait for the one in progress'] * 2 and q2.rows() == ['Language', 'English', 'Deutsch']
+    assert said == ['Wait until the App Store finishes'] * 2 and q2.rows() == ['Language', 'English', 'Deutsch']
     assert q2.flash.get('Q2POD', 'LANG') is None and q2.flash.get('Q2POD', 'SETUP') == '0'
     assert not q2.fw.calls('stock_reboot_trampoline') and sh.job == JOB_LANG and sh.running and not sh.cancel
     apps(q2.fw, b'me/q2-langs Languages')  # the job's end

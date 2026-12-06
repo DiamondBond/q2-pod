@@ -4353,6 +4353,7 @@ int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     album_lyrics_stop();
     playlist_art_stop();
     durations_shutdown(0);
+    shelf_settle(); /* the App Store's job, never cut placing: stock takes the card next */
     return stock_usbmode_trampoline(a, b, c, d);
 }
 
