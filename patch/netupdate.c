@@ -1446,7 +1446,7 @@ const char *shelf_languages(int start, char *s) {
 }
 
 /* A restart the user asks for (settings.c restart_confirm, language.c language_pick): 1, the user
- * told to wait, while a job other than a check runs, as the restart would cut it (shelf_settle);
+ * told to wait, while a job other than a check runs, as the restart would cancel it (shelf_settle);
  * Setup's language pack too, before its list names its app. A check is only stopped. */
 int shelf_hold_restart(void) {
     if (sh.job && sh.job != JOB_CHECK) return toast(tr("Wait for the one in progress")), 1;
