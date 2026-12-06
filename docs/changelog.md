@@ -8,6 +8,7 @@
   - Q2 Pod now runs on Shanling's V1.39 firmware. Files with 64-bit samples, such as a 64-bit WAV, play. **System settings** ends with Shanling's new **Certification** page, after **About**.
   - Lock screen: a USB cable put in or taken out while the screen is off shows the lock screen, as Centre does.
   - App Store: an app's download is checked against the size and SHA-256 that GitHub records for its release before it is unpacked. One that differs says **The download is not a usable app**, and the app on the card stays as it was.
+  - Apps: a card app that starts with Wi-Fi can ask **Smart Wi-Fi** to keep Wi-Fi on while music plays (`wifiplay=1`), so a remote such as Deck is there whenever the Q2 is in use. Wi-Fi still goes off five minutes after the music stops.
   - Scrobbling: with your logins in a secrets app such as Vault, **Upload Scrobbles** waits up to 15 seconds for it to start, not 5. When it does not answer, the Q2 says **Vault didn't answer: try again**, not **Logins missing**, so you do not link Last.fm again for nothing.
   - Scrobbling: `tools/lastfm_key.py` is gone. **Link Last.fm**, under **System settings → Network**, links the account without a computer.
   - Library: with **Artists** set to **Album Artist**, **Go to Artist**, and the artist's row on Now Playing's ⋯ page, open the song's album artist, as the Artists list groups it (#702). A song with no album artist tag opens its artist as before.

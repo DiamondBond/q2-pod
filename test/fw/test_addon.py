@@ -45,7 +45,7 @@ class App(C.Structure):
                                          'nowifi', 'row', 'wifi', 'wifi_off')),
                 *((n, C.c_uint) for n in ('polled', 'launch_at', 'restart_at', 'play')), ('baricon', C.c_char * 56),
                 ('barword', C.c_char * 12), ('barw', C.c_int), ('root', C.c_int), ('takeover', C.c_int), ('player', C.c_int), ('lang', C.c_int),
-                ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int)]
+                ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int), ('wifiplay', C.c_int)]
 
 
 class Ap(C.Structure):
@@ -824,6 +824,35 @@ def test_a_manifest_can_drop_the_stop_row_and_take_now_playings_more(fw, manifes
     assert (ap(fw).a[0].nostop, ap(fw).a[0].more) == (nostop, more)
 
 
+@pytest.mark.parametrize('manifest,asks', [
+    (b'name=N\nwifi=1\nwifiplay=1\n', 1), (b'name=N\r\nwifi=1\r\nwifiplay=1\r\n', 1),  # a Windows editor's line ends
+    (b'name=N\nwifi=1\n', 0), (b'name=N\nwifi=1\nwifiplay=0\n', 0), (b'name=N\nwifi=1\nwifiplay=yes\n', 0),
+    (b'name=N\nwifiplay=1\n', 0), (b'name=N\nwifi=0\nwifiplay=1\n', 0),  # only an app that follows the link
+])
+def test_a_wifi_app_can_ask_for_the_radio_while_music_plays(fw, manifest, asks):
+    """wifiplay=1 on a wifi=1 app: Smart Wi-Fi's addon_wifiplay counts it while music plays, started or not (the
+    radio off stopped it, and playing brings both back); not paused or stopped, nor an app the link doesn't start."""
+    card(fw, one=manifest, two=b'name=Two\n')
+    status = [2]
+    fw.mock('mclGetPlayStatus', lambda *_: status[0])
+    wifiplay = fw.fn('addon_wifiplay', C.c_int)
+    assert wifiplay() == 0  # no scan yet: no app known
+    scan(fw)
+    one = ap(fw).a[0]
+    assert one.wifiplay == asks and ap(fw).a[1].wifiplay == 0 and wifiplay() == asks
+    for status[0] in (1, 3):  # stopped, paused
+        assert wifiplay() == 0
+    status[0] = 2
+    one.launched = 1  # running, it asks as before
+    assert wifiplay() == asks
+    for held in ('wifi_off', 'hidden', 'bt'):  # the user's stop; one the link never starts; Bluetooth's
+        setattr(one, held, 1)
+        assert wifiplay() == 0
+        setattr(one, held, 0)
+    one.present = 0  # taken off the card
+    assert wifiplay() == 0
+
+
 @pytest.mark.parametrize('manifest, nowifi, counts', [
     (b'name=N\nwifi=0\n', 1, 0), (b'name=N\r\nwifi=0\r\n', 1, 0),  # a Windows editor's line ends
     (b'name=N\n', 0, 1), (b'name=N\nwifi=00\n', 0, 1), (b'name=N\nwifi=off\n', 0, 1),  # as text: only 0
@@ -1219,7 +1248,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 

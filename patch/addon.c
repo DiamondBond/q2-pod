@@ -12,7 +12,9 @@
  *            its row is: library, games, network or streaming; without it, Games for a game and
  *            Streaming for any other), wifi (0: it never uses the network, so Smart Wi-Fi keeps
  *            no radio on for it: addon_running, addon_offline; 1: it follows the Wi-Fi link,
- *            addon_wifi.c), bt (1: it runs while Bluetooth is on, hidden or not: addon_wifi.c),
+ *            addon_wifi.c), wifiplay (1, on a wifi=1 app: Smart Wi-Fi keeps the radio on while
+ *            music plays: addon_wifiplay), bt (1: it runs while Bluetooth is on, hidden or not:
+ *            addon_wifi.c),
  *            root (1: it runs as root; without it, as APP_UID, app_user.c) and takeover (1: its
  *            row ends demo and S90play runs q2-<id> as root in its place, demo starting again when
  *            it exits: takeover), player (1: it reads what the Q2 plays and controls it,
@@ -115,7 +117,7 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -155,6 +157,8 @@ typedef struct {
     int nneeds;
     int bt;      /* q2app's bt=1: started while Bluetooth is on, stopped when it goes off */
     int secrets; /* q2app's secrets=1: it keeps Q2 Pod's scrobbling logins (secrets.c) */
+    /* q2app's wifiplay=1 on a wifi=1 app: Smart Wi-Fi keeps the radio on while music plays */
+    int wifiplay;
 } app_t;
 enum { ROW_STREAMING, ROW_GAMES, ROW_LIBRARY, ROW_NETWORK }; /* as addon_scan's rows[] names them */
 
@@ -283,6 +287,7 @@ static void slots_read(void) {
         field(raw, "wifi", wifi, sizeof wifi);
         a->nowifi = !strcmp(wifi, "0") || !strcmp(wifi, "0\r");
         a->wifi = !strcmp(wifi, "1") || !strcmp(wifi, "1\r");
+        a->wifiplay = a->wifi && number(raw, "wifiplay") == 1;
         field(raw, "more", a->more, sizeof a->more);
         unsigned k = strlen(a->more);
         if (k && a->more[k - 1] == '\r') a->more[k - 1] = 0; /* a Windows editor's line end */
@@ -1603,6 +1608,19 @@ int addon_running(void) {
         if ((ap.a[i].launched || ap.a[i].restart) && !ap.a[i].nowifi && !ap.a[i].wifi &&
             !ap.a[i].bt)
             return 1;
+    return 0;
+}
+
+/* Smart Wi-Fi (smart_wifi.c smart_needed): music plays, and an app on the card that follows the
+ * link asked for the radio then (q2app wifiplay=1): a remote for one, there whenever the Q2 is in
+ * use, which the radio off would stop (addon_wifi.c) with no way for a phone to bring it back. Not
+ * for one the link doesn't start: a hidden one, a bt=1 one, or one the user stopped (wifi_off). */
+int addon_wifiplay(void) {
+    if (mclGetPlayStatus() != 2) return 0;
+    for (int i = 0; i < ap.n; ++i) {
+        const app_t *a = &ap.a[i];
+        if (a->wifiplay && a->present && !a->hidden && !a->bt && !a->wifi_off) return 1;
+    }
     return 0;
 }
 
