@@ -4725,7 +4725,7 @@ m.close(); m.advance(0); assert not any(p[0]=='dialog/sortselect_dialog' for p i
 
 # Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist, then
 # under Classic Select Playlists… (its select mode holds Import), under a toolbar's theme Import Playlists, which its
-# toolbar's page has. The playlist is found in the live list by its cd_num, as New, Rename and Delete
+# page's Import tile does. The playlist is found in the live list by its cd_num, as New, Rename and Delete
 # read that list again under the covers after they copied it: More… opens the More page at its index there, and a
 # playlist gone from it holds nothing.
 PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','Repair Playlist','More…','New Playlist','Select Playlists…']

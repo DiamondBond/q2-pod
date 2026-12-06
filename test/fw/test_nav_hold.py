@@ -2058,7 +2058,7 @@ def test_a_playlist_cover_s_hold_under_classic_adds_new_playlist_and_select_play
 
 def test_a_playlist_cover_s_hold_under_a_toolbar_adds_new_playlist_and_import_playlists(hold, ui, fw, st, recs,
                                                                                          stock_globals):
-    """Minimal's and Modern's Playlists page imports from its toolbar, which the covers hide: their menu offers it."""
+    """Minimal's and Modern's Playlists page imports from its Import tile, which the covers hide: their menu offers it."""
     use_set(st, MINIMAL)
     p = Playlists(fw, ui, recs)
     cf = cover_flow(fw, ui, 1)  # COVERS
