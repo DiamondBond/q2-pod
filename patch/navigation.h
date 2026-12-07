@@ -655,6 +655,8 @@ const char *card_theme_name(void);
 enum { CAPS_BAR = 1, CAPS_HOME = 2 }; /* a card theme's caps lines: the bar's title, Home's rows */
 int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what);
 const stops_t *card_theme_sep(const stops_t *own);
+#define STOCK_XX (sizeof LIST_INTO_WHITE - sizeof "list_into.png") /* its folder's length */
+unsigned card_theme_knob(const scheme_t *S, const char *name, unsigned mark);
 int card_theme_muted(unsigned *color);
 unsigned card_theme_quiet(void);
 /* theme_pick.c: Appearance → Theme's installed themes and Card Theme, after the built-ins

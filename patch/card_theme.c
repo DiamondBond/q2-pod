@@ -264,6 +264,15 @@ const scheme_t *card_theme_row(const scheme_t *s) {
                ? &ct.bar
                : &ct.row;
 }
+/* ringnav_image_add's colour for a white pixel of an image it colours mark (pale_chevron's): on a
+ * switch's stock image by path (paint_radio's, on the selected row) S's tone, so its knob shows on
+ * the track; else mark. */
+unsigned card_theme_knob(const scheme_t *S, const char *name, unsigned mark) {
+    return !strncmp(name, LIST_INTO_WHITE, STOCK_XX) &&
+                   tk_str_start_with(name + STOCK_XX, "switch_")
+               ? S->tones[0]
+               : mark;
+}
 /* paint_separators' rows, [0] dark, [1] light: line's while stated, else the theme's own. */
 const stops_t *card_theme_sep(const stops_t *own) { return ct.sep[0].n ? ct.sep : own; }
 /* ringnav_style_color, for stock's quieter text (0xaaaaaa) on a row not selected: 1 and *color the

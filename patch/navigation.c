@@ -2619,8 +2619,6 @@ static void paint_separators(widget_t *w, canvas_t *canvas) {
 
 static void edit_paint(widget_t *w, canvas_t *canvas);
 
-#define STOCK_XX (sizeof LIST_INTO_WHITE - sizeof "list_into.png") /* its folder's length */
-
 /* Minimal's own accent: stock's white radio
  * images (select, unselect: a 26 px ring, a 12 px dot when checked) vanish on the selected row's
  * off-white card, so they are drawn again over it in the card's ink. So does the Wi-Fi, Bluetooth
@@ -3995,15 +3993,14 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     if (one) {
         const unsigned char *o = at[format];
         int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
-        /* a switch's white knob the select's, so it shows on the track */
-        int knob = !strncmp(name, LIST_INTO_WHITE, STOCK_XX) &&
-                   tk_str_start_with(name + STOCK_XX, "switch_");
+        /* [1] a white pixel's: a switch's knob the select's (card_theme_knob) */
+        const unsigned tint[2] = { (unsigned)mark, card_theme_knob(sc, name, (unsigned)mark) };
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = one + y * bitmap_get_line_length(bitmap),
                                *end = p + 4 * I(bitmap, 0);
                  p < end; p += 4)
-                for (int c = 0, k = knob && (p[o[0]] & p[o[1]] & p[o[2]]) == 255; c < 3; ++c) {
-                    unsigned v = (k ? sc->tones[0] : (unsigned)mark) >> (16 - 8 * c) & 255;
+                for (int c = 0, k = (p[o[0]] & p[o[1]] & p[o[2]]) == 255; c < 3; ++c) {
+                    unsigned v = tint[k] >> (16 - 8 * c) & 255;
                     p[o[c]] = (unsigned char)(premul ? v * p[o[3]] / 255 : v);
                 }
         bitmap_unlock_buffer(bitmap);
