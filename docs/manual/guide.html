@@ -995,6 +995,7 @@ API_SECRET=fedcba9876543210fedcba9876543210</pre>
   <p>Put one folder for each show or book in <code>Podcasts</code> or <code>Audiobooks</code> at the card’s root.</p>
   <ul>
     <li><b>Each file continues</b> where you stopped (the Q2 keeps the latest 512), but not in its first or last 30 s. It does not count as a play.</li>
+    <li><b>Covers:</b> a row shows the folder’s or file’s name. To see each book’s cover in the list, set <b>Folder Album Cover</b> to on (<a href="#libset">Library &amp; Folders</a>).</li>
     <li><b>Speed:</b> set it for each folder on Now Playing (<a href="#np">Now Playing</a>).</li>
     <li><b>Spoken tracks</b> can be favourites and show in Ratings, but not in your music lists, Cover Flow or shuffle.</li>
     <li><b>Skip:</b> in a podcast, Next goes 30 s forward and Previous goes 15 s back. To change the episode, select it in its list.</li>
@@ -1244,7 +1245,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Folder Root</td><td>Where Folder opens: Card (default) or a top-level folder of the card, such as <code>Music</code>, also with an OTG drive connected. Push to change it. Return goes up to the card, then to Home. If you rename or remove the folder, it goes back to Card.</td></tr>
       <tr><td>Folder Skip</td><td>On (default): at the end of a folder, playback continues into the next folder. Next or Previous at the ends also go to the next or previous folder. Library lists do not go to other folders.</td></tr>
       <tr><td>Album Skip</td><td>Off (default). On: at the end of an album, the next album in the same list plays. Shuffle, repeat or a changed queue stop this.</td></tr>
-      <tr><td>Folder Album Cover</td><td>Uses a folder’s image as the album cover.</td></tr>
+      <tr><td>Folder Album Cover</td><td>Off at first. On: the rows of Folder, Podcasts and Audiobooks show covers: a folder’s image or the art of its first song, and a file’s own art.</td></tr>
     </tbody>
   </table>
   </div>
