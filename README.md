@@ -27,11 +27,15 @@
 <table>
   <tr valign="top">
     <td width="200"><b>Interface</b></td>
-    <td>Home in a Split, Full or Carousel layout. Menus, Now Playing (regular or Centred), Cover Flow you can swipe and six visualizers. Quick Settings with a swipe down from the top of the screen.</td>
+    <td>Home in a Split, Full or Carousel layout. Menus, Now Playing (regular, or Centred: full screen on a colour from the cover), Cover Flow you can swipe and six visualizers. Quick Settings with a swipe down from the top of the screen.</td>
   </tr>
   <tr valign="top">
     <td><b>Display</b></td>
-    <td>Minimal, Modern, Classic and Classic Modern themes, accent colours, Light Mode with an Auto schedule, Rounded Corners, Night Shift for the evening, and Smart Awake.</td>
+    <td>Minimal, Modern, Classic and Classic Modern themes, accent colours, Light Mode with an Auto schedule, Rounded Corners, Night Shift for the evening, Smart Awake, and Show Sample Rate for the output rate (44.1k, DSD64) in the status bar.</td>
+  </tr>
+  <tr valign="top">
+    <td><b>Languages</b></td>
+    <td>The Languages app from the App Store adds 33 languages to System settings → Language, Arabic among them, right to left. The keyboard has pinyin for Chinese and kana pages for Japanese.</td>
   </tr>
   <tr valign="top">
     <td><b>Wheel</b></td>
@@ -39,7 +43,7 @@
   </tr>
   <tr valign="top">
     <td><b>Library</b></td>
-    <td>Search, Era (albums by decade or year), Most Played, Long Songs and favourites. Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. An empty <code>database.ignore</code> file <a href="#library">hides a folder</a>.</td>
+    <td>Search, Era (albums by decade or year), Most Played, Long Songs and favourites. Sort Albums and Cover Flow by album, artist, year, Recently Added or Most Played, and turn quickly to see the sort letter (C for The Cure). Update Library reads only new and changed songs. Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. An empty <code>database.ignore</code> file <a href="#library">hides a folder</a>.</td>
   </tr>
   <tr valign="top">
     <td><b>Ratings</b></td>
@@ -79,7 +83,7 @@
   </tr>
   <tr valign="top">
     <td><b>Lock screen and boot logo</b></td>
-    <td>Six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
+    <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Or six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
   </tr>
   <tr valign="top">
     <td><b>Bluetooth and AirPods</b></td>
