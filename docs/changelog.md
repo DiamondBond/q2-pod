@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.0**:
+  - Arabic: a word with لا, لأ, لإ or لآ, such as الإعدادات (Settings) or اللاسلكي (Wireless), no longer shows a gap after its first letters.
   - Display: in Modern, the selected row's second line, such as the line under a theme or a tip in Setup, or an app's owner in the App Store, is a soft white on the coloured bar, not grey, so it is easier to read. It stays a step below the white first line.
   - Lock screen: the battery percentage turns green while the Q2 charges, as it does in the status bar. This is with **Layout: At a Glance** in every theme, and with **Default** in Minimal and Modern (#719).
   - Bluetooth: **Auto Reconnect**, on the Bluetooth page, turned off stops the Q2 connecting to the last device when it starts or Bluetooth comes on. Select the device on the Bluetooth page to connect. A headset that connects to the Q2 by itself still connects. On, as before, is the default.
