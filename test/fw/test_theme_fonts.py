@@ -9,6 +9,7 @@ import pytest
 
 from test_card_theme import DST, INDEX, PICK, TRY, card, ct, ct_fields, parse, start, theme_file  # noqa: F401 (fixtures)
 from test_language import TABLES, font, sfnt
+from test_nav_paint import world  # noqa: F401 (a fixture)
 
 REGULAR, BOLD = PICK + '.regular.ttf', PICK + '.bold.ttf'
 CAP = 128 << 10  # CT_FILE_MAX
@@ -111,6 +112,27 @@ def test_a_packs_and_a_cjk_character_go_the_way_they_went(fw, card):
     fw.mock('font_manager', lambda *_: 0x1234)
     fw.mock('font_manager_get_font', lambda *_: C.addressof(f.asked['default']))
     assert f.draw('default', 'ا') == 'pack' and f.draw('default', '中') == 'default'
+
+
+@pytest.mark.parametrize('keyboard', ['kb_default_t9', 'kb_kana'])
+def test_the_keyboard_and_the_box_typed_into_draw_in_the_asked_face(fw, card, st, world, keyboard):
+    """Capitals show as capitals: a key, the candidates and an edit as each paints, and text measured between paints
+    while a keyboard is in front (stock lays an edit out with each letter typed), draw in the face asked; the rest of
+    the dialog, the keyboard window's own paint and text between paints with no keyboard in front, in the theme's."""
+    f = picked(fw, card, REGULAR, BOLD)
+    paint_w = st('paint_w', C.c_void_p)
+    dialog = world.window('kbwifipass_dialog', 'dialog')
+    edit, title = world.add(dialog, 'edit_passwd', 'edit'), world.add(dialog, 'label_title', 'label')
+    kb = world.window(keyboard, 'keyboard')
+    key = world.add(world.add(world.add(world.add(kb, 'panel', 'pages'), 'upper', 'view'), 'row', 'view'), 'A', 'button')
+    candidate = world.add(world.add(kb, 'candidates', 'candidates'), None, 'button')
+    def drawn(w):
+        paint_w.value = w
+        return [f.draw(n, 'A') for n in ('default', 'bold')]
+    assert drawn(key) == drawn(candidate) == drawn(edit) == drawn(None) == drawn(world.wm) == ['default', 'bold']
+    assert drawn(title) == drawn(kb) == ['regular.ttf', 'bold.ttf']
+    world.top = dialog  # the keyboard gone
+    assert drawn(None) == ['regular.ttf', 'bold.ttf'] and drawn(edit) == ['default', 'bold']
 
 
 @pytest.mark.hostile('script.c:face_file')
