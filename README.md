@@ -43,7 +43,11 @@
   </tr>
   <tr valign="top">
     <td><b>Library</b></td>
-    <td>Search, Era (albums by decade or year), Most Played, Long Songs and favourites. Sort Albums and Cover Flow by album, artist, year, Recently Added or Most Played, and turn quickly to see the sort letter (C for The Cure). Update Library reads only new and changed songs. Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. An empty <code>database.ignore</code> file <a href="#library">hides a folder</a>.</td>
+    <td>Search, Era (albums by decade or year), Most Played, Long Songs and favourites. Sort Albums and Cover Flow by album, artist, year, Recently Added or Most Played, and turn quickly to see the sort letter (C for The Cure). Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. An empty <code>database.ignore</code> file <a href="#library">hides a folder</a>.</td>
+  </tr>
+  <tr valign="top">
+    <td><b>Fast library scan</b></td>
+    <td>Update Library's Scan music now reads only the songs that are new or changed since the last scan, so a second scan takes much less time. Full scan reads them all again.</td>
   </tr>
   <tr valign="top">
     <td><b>Ratings</b></td>
@@ -83,7 +87,7 @@
   </tr>
   <tr valign="top">
     <td><b>Lock screen and boot logo</b></td>
-    <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Or six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
+    <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
   </tr>
   <tr valign="top">
     <td><b>Bluetooth and AirPods</b></td>
