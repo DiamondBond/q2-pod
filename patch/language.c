@@ -40,7 +40,7 @@ static struct {
     int picks;
     /* the page's tables: code, own name, the card file */
     char code[LANG_PICKS][12], name[LANG_PICKS][48], file[LANG_PICKS][96];
-    int zh; /* the language in use is Chinese: its code starts "zh" */
+    int zh, ja; /* the language in use is Chinese: its code starts "zh"; ja: Japanese, "ja" */
 } lg;
 
 /* s's \n, \t and \\ undone in place; any other backslash stays. */
@@ -174,11 +174,20 @@ static void lang_load(void) {
     qsort(line, m, sizeof *line, by_key_sort);
     lg.raw = raw, lg.line = line, lg.n = m;
     lg.zh = code[0] == 'z' && code[1] == 'h';
+    lg.ja = code[0] == 'j' && code[1] == 'a';
 }
 
 /* Whether the language in use is Chinese, as lang_load last read it: a flag alone, safe off the UI
  * thread, 0 before the first text is asked for. */
 int language_zh(void) { return lg.zh; }
+
+/* Whether the language in use is Japanese, the table read first if nothing has asked yet (0 with
+ * no pack): the load hook (ringnav_ui_load) opens build.py's kb_kana, kb_default_t9 with the kana
+ * pages, in kb_default_t9's place for it. */
+int language_ja(void) {
+    if (!lg.loaded) lang_load();
+    return lg.ja;
+}
 
 /* Q2 Pod's own English, translated: the same pointer when the language has no line for it. */
 const char *tr(const char *en) {
@@ -217,15 +226,18 @@ static void t9_strip(widget_t *kb, widget_t *panel) {
  * 0x5f4a78: the page, then its lang), and the capitals' case key leads there, so one key takes
  * lower, upper and pinyin in turn; the pinyin page's own key goes back to lower. The key is the
  * capitals' arrow (build.py's t9_layout leaves no other case key), so its picture goes and 中 is
- * drawn as a label, and pinyin's candidate strip comes back (t9_strip). A search or
+ * drawn as a label, and pinyin's candidate strip comes back (t9_strip). With a Japanese pack
+ * (its code starts "ja") the keyboard is kb_kana (language_ja), and the arrow reads かな and
+ * leads to its kana pages, which the keyboard starts on at 'kana', the あ row: no strip and no
+ * engine language, as each kana key types its own kana. A search or
  * free text starts there: a text box (input_type 0, as stock reads it at 0x6a372c). A sign-in
  * keeps the letters: a password box (kbwifipass_dialog and searchbox_dialog name kb_default_t9
  * for theirs), Wi-Fi's editwifi_dialog, whose one text box takes a network's name or its
  * password, and a card app's field (addon.c marks it _ringnav_letters).
  * ponytail: stock's engine has Simplified pinyin alone (0x6b5010: zh_cn or en_us), so a
- * Traditional pack gets Simplified candidates and Japanese or Korean have no method; another
- * needs an engine of its own. A box is a sign-in only by those marks: q2app has no password
- * field, so a card app's field rows all keep the letters, a Chinese user name too. */
+ * Traditional pack gets Simplified candidates, Japanese has kana and no kanji, and Korean has no
+ * method; another needs an engine of its own. A box is a sign-in only by those marks: q2app has
+ * no password field, so a card app's field rows all keep the letters, a Chinese user name too. */
 void language_keyboard(widget_t *kb) {
     if (tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9")) return;
     input_method_t *im = input_method();
@@ -235,7 +247,7 @@ void language_keyboard(widget_t *kb) {
         !tk_strcmp(widget_get_prop_str(window_of(box), "name", ""), "editwifi_dialog"))
         return;
     if (!lg.loaded) lang_load();
-    widget_t *panel = lg.zh ? widget_lookup(kb, "panel", 1) : 0,
+    widget_t *panel = lg.zh || lg.ja ? widget_lookup(kb, "panel", 1) : 0,
              *upper = panel ? widget_lookup(kb, "upper", 1) : 0,
              *key = upper ? widget_lookup(upper, "page:lower", 1) : 0; /* the arrow */
     if (!key) return;
@@ -243,11 +255,13 @@ void language_keyboard(widget_t *kb) {
     char style[STYLE_KEY];
     for (unsigned i = 0; i < sizeof image / sizeof *image; ++i)
         widget_set_prop_str(key, style_key(style, image[i], "bg_image"), "");
-    widget_set_name(key, "page:chinese");
-    widget_set_text_utf8(key, "中");
-    t9_strip(kb, panel);
-    pages_set_active_by_name(panel, "chinese");
-    input_method_set_lang(im, "zh_cn");
+    int zh = lg.zh;
+    const char *page = zh ? "page:chinese" : "page:kana";
+    widget_set_name(key, page);
+    widget_set_text_utf8(key, zh ? "中" : "かな");
+    if (zh) t9_strip(kb, panel);
+    pages_set_active_by_name(panel, page + 5);
+    if (zh) input_method_set_lang(im, "zh_cn");
 }
 
 /* How many of s's first characters make a code: letters and '_', 2 to 11 of them; 0 for fewer

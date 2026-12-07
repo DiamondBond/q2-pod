@@ -867,6 +867,11 @@ def chinese(fw, lang, code='zh_CN'):
     Config(fw, LANG=code)
 
 
+def japanese(fw, lang, code='ja'):
+    lang.files[f'/mnt/data/q2-lang-{code}.tsv'] = lines(('space', 'space', 'スペース'), name='日本語')
+    Config(fw, LANG=code)
+
+
 @pytest.mark.parametrize('code', ['zh_CN', 'zh_HK'])
 def test_a_chinese_packs_keyboard_starts_in_pinyin_and_its_case_key_leads_there(fw, lang, code):
     chinese(fw, lang, code)
@@ -874,6 +879,42 @@ def test_a_chinese_packs_keyboard_starts_in_pinyin_and_its_case_key_leads_there(
     assert kb.open() == ([(kb.W['panel'], 'chinese')], [(C.addressof(kb.im), 'zh_cn')])  # stock's own key's two calls
     assert kb.renamed == {kb.W['page:lower']: 'page:chinese'} and kb.text == {kb.W['page:lower']: '中'}
     assert fw.fn('language_zh', C.c_int)() == 1
+
+
+@pytest.mark.parametrize('code', ['ja', 'ja_JP'])
+def test_a_japanese_packs_keyboard_starts_on_kana_and_its_case_key_leads_there(fw, lang, code):
+    """The capitals' arrow becomes page:kana labelled かな and the keyboard starts there: no strip, no engine
+    language, Chinese off."""
+    japanese(fw, lang, code)
+    kb = Keyboard(fw)
+    assert kb.open() == ([(kb.W['panel'], 'kana')], [])
+    assert kb.renamed == {kb.W['page:lower']: 'page:kana'} and kb.text == {kb.W['page:lower']: 'かな'}
+    shown, layout, moved, props = kb.strip()
+    assert (shown, layout, moved) == ([], [], {})
+    assert props == {(kb.W['page:lower'], f'style:{state}:bg_image', '')
+                     for state in ('normal', 'pressed', 'over', 'disable', 'focused')}
+    assert fw.fn('language_zh', C.c_int)() == 0
+
+
+@pytest.mark.parametrize('code, asset', [('', 'kb_default_t9'), ('de', 'kb_default_t9'), ('zh_CN', 'kb_default_t9'),
+                                         ('ja', 'kb_kana'), ('ja_JP', 'kb_kana')])
+def test_a_japanese_pack_alone_opens_the_keyboard_with_the_kana_pages(fw, lang, code, asset):
+    """The load hook opens build.py's kb_kana (kb_default_t9 with the kana pages) in kb_default_t9's place with a
+    Japanese pack, reading its table first; with none, or any other, every text box's keyboard is kb_default_t9, its
+    pages T9_PAGES' alone. Other windows keep their names."""
+    if code[:2] in ('ja', 'zh'):
+        (japanese if code[:2] == 'ja' else chinese)(fw, lang, code)
+    elif code:
+        lang.files[COPY] = lines(('OK', 'OK', 'OK'))
+        Config(fw, LANG=code)
+    else:
+        Config(fw)
+    asked = []
+    fw.mock('stock_ui_load_trampoline', lambda n, p, *_: asked.append(C.string_at(n).decode()))
+    load = fw.fn('ringnav_ui_load', C.c_void_p, C.c_char_p, C.c_void_p)
+    assert not load(b'kb_default_t9', 0x4000) and not load(b'search_dialog', 0x4000)
+    assert asked == [asset, 'search_dialog']
+    assert fw.fn('language_ja', C.c_int)() == (asset == 'kb_kana')
 
 
 def test_a_chinese_packs_keyboard_gets_stocks_strip_back_and_its_case_key_loses_the_arrow(fw, lang):
@@ -908,16 +949,18 @@ def test_any_other_keyboard_stays_letters(fw, lang, code, copy):
 
 @pytest.mark.parametrize('kind, window', [(7, b'kbwifipass_dialog'), (7, b'searchbox_dialog'), (6, b'search_dialog'),
                                           (0, b'editwifi_dialog')])
-def test_a_password_box_keeps_the_letters(fw, lang, kind, window):
+@pytest.mark.parametrize('pack', [chinese, japanese])
+def test_a_password_box_keeps_the_letters(fw, lang, kind, window, pack):
     """Stock's password boxes that name kb_default_t9, an email box, and Wi-Fi's text box for a name or password."""
-    chinese(fw, lang)
+    pack(fw, lang)
     kb = Keyboard(fw, kind=kind, window=window)
     assert kb.open() == ([], []) and not kb.renamed and not kb.text and kb.strip() == ([], [], {}, set())
 
 
-def test_a_card_apps_field_keeps_the_letters(fw, lang):
+@pytest.mark.parametrize('pack', [chinese, japanese])
+def test_a_card_apps_field_keeps_the_letters(fw, lang, pack):
     """addon.c marks a field (a sign-in's name, password or address) _ringnav_letters; its Search isn't."""
-    chinese(fw, lang)
+    pack(fw, lang)
     kb = Keyboard(fw, letters=1)
     assert kb.open() == ([], []) and not kb.renamed and not kb.text
 

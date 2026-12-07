@@ -445,8 +445,16 @@ def validate_assets(directory):
                if l.startswith('squashfs-root/'+ui) and l.endswith('.bin') and l.removeprefix('squashfs-root/') not in STOCK_EQ + STOCK_PAGES}
     chinese = {rel for rel in chinese if CJK.search(read('stock.squashfs', ui+rel).decode('utf-8', 'replace'))}
     assert chinese and {'testmode/test_key.bin', 'kb_default_t9.bin', 'dialog/search_dialog.bin'} <= chinese
-    # language.c renames the capitals' first page:lower, which must be their one case key, the arrow (t9_layout)
-    upper = next(n for n in walk(decode(read('rootfs.squashfs', ui+'kb_default_t9.bin'))) if n[2].get('name') == 'upper')
+    # language.c renames the capitals' first page:lower, which must be their one case key, the arrow (t9_layout), in
+    # both keyboards: kb_default_t9.bin has T9_PAGES' pages alone, kb_kana.bin (a Japanese pack's) is its tree and
+    # root name with the kana pages after them
+    from build import KANA_UI, T9_KANA, T9_PAGES
+    t9, kana = (decode(read('rootfs.squashfs', ui+rel)) for rel in ('kb_default_t9.bin', KANA_UI))
+    assert [page[2]['name'] for page in t9[3][1][3]] == list(T9_PAGES)
+    assert [page[2]['name'] for page in kana[3][1][3][len(T9_PAGES):]] == list(T9_KANA)
+    kana[3][1][3][len(T9_PAGES):] = []
+    assert kana == t9
+    upper = next(n for n in walk(t9) if n[2].get('name') == 'upper')
     assert [n[2].get('style:normal:bg_image') for n in walk(upper) if n[2].get('name') == 'page:lower'] == ['keyboard_upper']
     patched_ui = set(UI_ASSETS)
     assert set(changed) == {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {

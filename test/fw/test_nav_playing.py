@@ -3007,6 +3007,21 @@ def test_a_pinyin_letter_key_paints_as_a_letter(fw, st, ui):
     assert label(pinyin)[1:] == label(plain)[1:] and mid_row(pinyin, 60) == mid_row(plain, 60)
 
 
+def test_a_kana_key_paints_as_a_letter_and_a_row_key_as_a_page_key(fw, st, ui):
+    """A Japanese pack's kana pages (build.py's T9_KANA): a key that types its kana is a letter key, light, at a
+    letter's size (27, default.ttf's 22); the row keys, the toggle (ぁ, the あ row's) and カナ are page keys, slate, so
+    the rows read apart."""
+    theme(fw, st, CLASSIC)
+    kb, cand, row = keyboard(fw, ui)
+    letter, fn = paint_key(fw, ui, row, '2', 'abc', w=68, h=60), paint_key(fw, ui, row, 'page:123', '123', w=68, h=60)
+    for name, text in (('こ', 'こ'), ('ー', 'ー'), ('！', '！')):
+        key = paint_key(fw, ui, row, name, text, w=68, h=60)
+        assert label(key) == (text, *label(letter)[1:3], 22) and mid_row(key, 68) == mid_row(letter, 68)
+    for name, text in (('page:kana1', 'か'), ('page:kana15', 'ぁ'), ('page:kata', 'カナ')):
+        key = paint_key(fw, ui, row, name, text, w=68, h=60)
+        assert label(key) == (text, *label(fn)[1:3], 20) and mid_row(key, 68) == mid_row(fn, 68)
+
+
 def test_the_capitals_arrow_paints_as_a_letter_key_with_a_dark_arrow(fw, st, ui):
     """The arrow is the one case key: on the capitals (page:lower, no label) it is lit, a letter key's face with the dark
     arrow; on the lower page (page:upper) a function key's with the white one. A labelled page:lower (abc, or a

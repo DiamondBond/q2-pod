@@ -3,7 +3,7 @@
 
 --logo swaps the boot splash JPEG (320x375); it defaults to assets/boot-logo.jpg.
 """
-import argparse, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, zipfile
+import argparse, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, zipfile
 from typing import TypeVar
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZIP_SHA = 'e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d'
@@ -1174,11 +1174,55 @@ T9_PAGES = {
                 (('page:symbol', 'sym'), ('page:symnum', '123'), 'keyboard_space')),
 }
 T9_BOTTOM = 55, 266, (68, 68, 120)  # the inset row's x, width and keys' widths, stock's
+# A Japanese pack's keyboard, ui/kb_kana.bin: kb_default_t9's tree with the kana pages after T9_PAGES', its root
+# still named kb_default_t9. The load hook (navigation.c ringnav_ui_load) opens it in kb_default_t9's place only when
+# the language in use is Japanese (language.c language_ja), so no other language loads its pages; language.c starts
+# it on 'kana' and the capitals' arrow leads there. A page a row of the kana table, so no kana takes a second press of
+# a key and nothing waits on a timer. Each page is four rows of five keys across, the symbols page's size. Rows 1 and
+# 2 are its set's row keys, page keys labelled with each row's first kana (the marked set's last is 123); row 3 is the
+# page's own row, a key a character, which types it on one press, as the 123 page's digits do (stock's click commits
+# a plain key's name, 0x5f49d0), and the page stays; row 4 is the row's toggle, a page key labelled with the first
+# kana of the row it opens (a row's voiced or small kana,
+# the ー row from な, ま, ら and わ, and from those a plain row: KANA_FLIP), カナ (the
+# same row in katakana; abc from katakana), space, delete and enter. Rows 1 and 2's keys and the toggle have Minimal's
+# muted grey (SUDO_MUTED) for their label, so they read apart from the kana where every key has stock's one style
+# (Classic paints its own, kb_paint_key); the glass's rounded corners hide the fourth row's outer corners, not their
+# labels.
+# KANA_ROWS' first ten rows are the plain set, the rest the marked; page i is 'kana' then kana1, kana2 and on, and
+# katakana's 'kata', kata1 and on. KANA_FLIP: where the toggle goes from each row, by its first kana.
+KANA_UI = 'kb_kana.bin'
+KANA_ROWS = ('あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'や「ゆ」よ',
+             'らりるれろ', 'わをんー〜', 'がぎぐげご', 'ざじずぜぞ', 'だぢづでど', 'ばびぶべぼ', 'ぱぴぷぺぽ', 'ぁぃぅぇぉ',
+             'っゃゅょゎ', 'ー、。・〜', '！？～ゐゑ')
+KANA_FLIP = dict(zip('あかさたなはまやらわがざだばぱぁっー！', 'ぁがざだーばーっーーかさたははあやわわ'))
 
 
-def t9_layout(root):
-    """Stock's kb_default_t9 tree with T9_PAGES' pages, its strip hidden; stock's image keys keep their props."""
-    from ipod import walk
+def kana_pages():
+    """T9_KANA: the hiragana pages, then the katakana (hiragana's code points + 0x60; ヴヵヶヰヱ for ！？～ゐゑ). A key
+    (name, label, 1) has the muted label."""
+    kata = [''.join(chr(ord(c) + 0x60) if 'ぁ' <= c <= 'ゖ' else c for c in row) for row in KANA_ROWS[:-1]]
+    heads = [row[0] for row in KANA_ROWS]
+    pages = {}
+    for script, rows, other in (('kana', KANA_ROWS, 'kata'), ('kata', (*kata, 'ヴヵヶヰヱ'), '')):
+        name = [script + (str(i) if i else '') for i in range(len(rows))]
+        row_keys = [(f'page:{n}', row[0], 1) for n, row in zip(name, rows)] + [('page:symnum', '123', 1)]
+        for i, row in enumerate(rows):
+            keys = row_keys[:10] if i < 10 else row_keys[10:]
+            pages[name[i]] = (tuple(keys[:5]), tuple(keys[5:]), tuple(row),
+                              (row_keys[heads.index(KANA_FLIP[heads[i]])],
+                               (f'page:{other}{i or ""}', 'カナ') if other else ('page:lower', 'abc'),
+                               'keyboard_space', 'keyboard_del', 'keyboard_enter'))
+    return pages
+
+
+T9_KANA = kana_pages()
+T9_KANA_TEXT = {k[1] if isinstance(k, tuple) else k for rows in T9_KANA.values() for r in rows for k in r}
+
+
+def t9_layout(root, kana=False):
+    """Stock's kb_default_t9 tree with T9_PAGES' pages, and with kana T9_KANA's after them (KANA_UI), its strip
+    hidden; stock's image keys keep their props."""
+    from ipod import inc, walk
     check(root[2].get('name') == 'kb_default_t9' and [n[2].get('name') for n in root[3]] == ['candidates', 'panel'],
           'Unexpected T9 keyboard')
     strip, panel = root[3]
@@ -1199,19 +1243,26 @@ def t9_layout(root):
         if spec in images:
             props = dict(images[spec])
         else:
-            name, text = spec if isinstance(spec, tuple) else (spec, spec.removeprefix('opt:'))
+            name, text, *muted = spec if isinstance(spec, tuple) else (spec, spec.removeprefix('opt:'))
             check(not name.startswith('keyboard_'), f'T9 has no {name} key')
             props = {'name': name, 'style': 's_btn_kb_item', 'text': text}
+            # normal's and over's, both on stock's black key; a press keeps stock's white on its pressed colour
+            props.update({f'style:{s}:text_color': f'#{inc("SUDO_MUTED"):06X}' for s in ('normal', 'over') if muted})
         return ['button', [0, 0, w, 0], props, []]
 
-    for name, rows in T9_PAGES.items():
-        *grid, bottom = rows
-        x, w, widths = T9_BOTTOM
+    for name in T9_KANA if kana else ():
+        pages[name] = copy.deepcopy(pages['lower'])
+        pages[name][2]['name'] = name
+        panel[3].append(pages[name])
+    for name, rows in {**T9_PAGES, **(T9_KANA if kana else {})}.items():
+        inset = name in T9_PAGES  # a kana page's fourth row is five keys across, as its others
         pages[name][3] = [['view', [0, y, T9_W, T9_H], {'children_layout': f'default(c={len(r)},r=1,xm=6,s=5)'},
-                           [key(k) for k in r]] for y, r in zip(T9_ROWS, grid)]
-        pages[name][3].append(['view', [x, T9_ROWS[-1], w, T9_H],
-                               {'visible': 'true', 'enable': 'true', 'children_layout': 'default(r=1,c=0,s=5)'},
-                               [key(k, kw) for k, kw in zip(bottom, widths)]])
+                           [key(k) for k in r]] for y, r in zip(T9_ROWS, rows[:-1] if inset else rows)]
+        if inset:
+            x, w, widths = T9_BOTTOM
+            pages[name][3].append(['view', [x, T9_ROWS[-1], w, T9_H],
+                                   {'visible': 'true', 'enable': 'true', 'children_layout': 'default(r=1,c=0,s=5)'},
+                                   [key(k, kw) for k, kw in zip(rows[-1], widths)]])
     strip[2]['visible'] = 'false'
     panel[1] = [0, 0, 100, T9_ROWS[-1] + T9_H + 4]
     panel[2]['self_layout'] = f'default(x=0,y=0,w=100%,h={panel[1][3]})'
@@ -1219,23 +1270,26 @@ def t9_layout(root):
 
 
 def english_ui(rel, data):
-    """rel's widgets' Chinese text in English, and the T9 keyboard's pages t9_layout's."""
+    """rel's widgets' Chinese text in English, the T9 keyboard's pages t9_layout's; KANA_UI is stock's T9 keyboard
+    (kb_default_t9.bin) with the kana pages, whose kana stay."""
     from ipod import decode, encode, walk
     root = decode(data)
     check(encode(root) == data, f'{rel}: UI round trip differs')
-    if rel == 'kb_default_t9.bin':
-        root = t9_layout(root)
+    if rel in ('kb_default_t9.bin', KANA_UI):
+        root = t9_layout(root, rel == KANA_UI)
+    kana = T9_KANA_TEXT if rel == KANA_UI else set()
     for n in walk(root):
         props = n[2]
         text = props.get('text', '')
-        if not CJK.search(text):
+        if not CJK.search(text) or text in kana:
             continue
         if rel == 'systemset/screensaver_about.bin':  # Polish, with a full-width comma
             props['text'] = text.replace('，', ', ')
         else:
             props['text'] = ENGLISH_IN.get(rel, {}).get(text) or ENGLISH[text]
             props['tr_text'] = props['text']  # a language pack's line for it (language.c)
-    check(not any(CJK.search(n[2].get('text', '')) for n in walk(root)), f'Chinese left in {rel}')
+    check(not any(CJK.search(t) and t not in kana for t in (n[2].get('text', '') for n in walk(root))),
+          f'Chinese left in {rel}')
     return encode(root)
 
 # Fonts, the build's half of patch/script.c (docs/internals.md#themes, Scripts), down to classic_light_font:
@@ -2539,6 +2593,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
             rel = like.removeprefix('release/assets/default/raw/ui/')
             set_pages[path] = (like, english_ui(rel, data) if rel in chinese else data)
             redirects[rel.removesuffix('.bin')] = redirects.get(rel.removesuffix('.bin'), 0) | 1 << i
+    check('kb_default_t9' not in redirects, "A set's own keyboard: the load hook opens kb_kana over it for Japanese")
     emit(themes, out, redirects)
     ps = compile_payload(out)
     payload = (out/'patch.bin').read_bytes()
@@ -2936,7 +2991,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     icons['classic_light_list_tidal.png'] = ('list_tidal.png', pane_icon(cat(xx+'list_tidal.png'), pane))
     icons['default_album_home.png'] = ('default_album_big.png', art)
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
-    pages = {ui+PLAYING_STOCK: (ui+'playing_page.bin', english_ui(PLAYING_PAGE, playing_stock(cat(ui+'playing_page.bin')))), **set_pages}
+    pages = {ui+PLAYING_STOCK: (ui+'playing_page.bin', english_ui(PLAYING_PAGE, playing_stock(cat(ui+'playing_page.bin')))), **set_pages,
+             ui+KANA_UI: (ui+'kb_default_t9.bin', english_ui(KANA_UI, cat(ui+'kb_default_t9.bin')))}
     added = []
     changed_assets = {}
     from art import images as theme_images

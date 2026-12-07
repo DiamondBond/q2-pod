@@ -516,6 +516,7 @@ def test_t9_pages_are_four_keys_wide_over_stocks_inset_row():
     assert key_names(pages['chinese']) == ['opt:.@_-', 'key:2', 'key:3', 'key:backspace', 'key:4', 'key:5', 'key:6',
                                            'page:lower', 'key:7', 'key:8', 'key:9', 'action', 'page:symbol',
                                            'page:symnum', 'space']
+    assert list(pages) == list(build.T9_PAGES)  # the kana pages are kb_kana.bin's alone
     assert {name: [b[2].get('text') for row in rows for b in row[3] if b[2]['name'].startswith('page:')]
             for name, rows in pages.items()} == {'lower': [None, 'sym', '123'], 'upper': [None, 'sym', '123'],
                                                  'symnum': ['abc'], 'symbol': ['abc', '123'],
@@ -551,6 +552,70 @@ def test_t9_loses_no_character():
 def test_t9_leaves_no_chinese_and_no_tr_text():
     root = ipod.decode(build.english_ui('kb_default_t9.bin', ipod.encode(stock_t9())))
     assert not any(build.CJK.search(n[2].get('text', '')) or 'tr_text' in n[2] for n in ipod.walk(root))
+    # kb_kana.bin: CJK text only on the kana pages, no tr_text anywhere
+    root = ipod.decode(build.english_ui(build.KANA_UI, ipod.encode(stock_t9())))
+    assert not any('tr_text' in n[2] for n in ipod.walk(root))
+    for page in root[3][1][3]:
+        if page[2]['name'] not in build.T9_KANA:
+            assert not any(build.CJK.search(n[2].get('text', '')) for n in ipod.walk(page))
+
+
+# Every kana default.ttf keeps, ぁ to ん and ァ to ヶ (ゔ, ゕ and ゖ it has not), and the marks ー、。・〜.
+EVERY_KANA = {chr(c) for c in range(0x3041, 0x3094)} | {chr(c) for c in range(0x30a1, 0x30f7)} | set('ー、。・〜')
+
+
+def test_t9_kana_pages_type_a_kana_a_press():
+    """A Japanese pack's keyboard, kb_kana.bin (language.c starts on 'kana'): kb_default_t9.bin's tree and root name
+    with the kana pages after its own, four rows of five across, the symbols page's keys. Rows 1 and 2 lead to the
+    pages of the set, each labelled with its page's first kana (123 last in the marked set); row 3 is the page's row,
+    plain keys named as they type, so one press types a kana and the page stays; row 4 is the toggle, labelled with the
+    first kana of the row it opens, カナ (the same row in katakana) or abc, then stock's space, delete and enter. Rows 1
+    and 2 and the toggle have the muted label (SUDO_MUTED) in normal and over; no key has a size of its own."""
+    t9 = ipod.decode(build.english_ui('kb_default_t9.bin', ipod.encode(stock_t9())))
+    root = ipod.decode(build.english_ui(build.KANA_UI, ipod.encode(stock_t9())))
+    assert root[2]['name'] == 'kb_default_t9'  # language_keyboard's and Classic's kb_open's name
+    kana = root[3][1][3][len(build.T9_PAGES):]
+    root[3][1][3][len(build.T9_PAGES):] = []
+    assert root == t9  # kb_default_t9.bin's tree, plus the kana pages
+    pages = {page[2]['name']: page[3] for page in kana}
+    assert list(pages) == list(build.T9_KANA) and len(pages) == 38
+    row = {n: ''.join(b[2]['text'] for b in pages[n][2][3]) for n in build.T9_KANA}
+    assert [row[n] for n in build.T9_KANA] == [
+        'あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'や「ゆ」よ', 'らりるれろ',
+        'わをんー〜', 'がぎぐげご', 'ざじずぜぞ', 'だぢづでど', 'ばびぶべぼ', 'ぱぴぷぺぽ', 'ぁぃぅぇぉ', 'っゃゅょゎ', 'ー、。・〜',
+        '！？～ゐゑ',
+        'アイウエオ', 'カキクケコ', 'サシスセソ', 'タチツテト', 'ナニヌネノ', 'ハヒフヘホ', 'マミムメモ', 'ヤ「ユ」ヨ', 'ラリルレロ',
+        'ワヲンー〜', 'ガギグゲゴ', 'ザジズゼゾ', 'ダヂヅデド', 'バビブベボ', 'パピプペポ', 'ァィゥェォ', 'ッャュョヮ', 'ー、。・〜',
+        'ヴヵヶヰヱ']
+    muted = {f'style:{s}:text_color': '#8C8C8C' for s in ('normal', 'over')}
+    labels, scripts = {}, {}
+    for name in build.T9_KANA:
+        rows = pages[name]
+        assert [r[1] for r in rows] == [[0, y, 375, 60] for y in (4, 68, 132, 196)]
+        assert [r[2]['children_layout'] for r in rows] == ['default(c=5,r=1,xm=6,s=5)'] * 4
+        heads, own, (flip, script, *image) = rows[0][3] + rows[1][3], rows[2][3], rows[3][3]
+        i = int(name[4:] or 0)
+        to = [f'{name[:4]}{j or ""}' for j in (range(10) if i < 10 else range(10, 19))] + ['symnum'] * (i >= 10)
+        assert [b[2]['name'][5:] for b in heads] == to
+        assert [b[2]['text'] for b in heads] == [row[n][0] if n in row else '123' for n in to]
+        assert all(b[2] == {'name': b[2]['name'], 'style': 's_btn_kb_item', 'text': b[2]['text'], **muted}
+                   for b in (*heads, flip))
+        assert all(b[2] == {'name': b[2]['text'], 'style': 's_btn_kb_item', 'text': b[2]['text']} and
+                   len(b[2]['text']) == 1 for b in own)
+        assert script[2] == {'name': script[2]['name'], 'style': 's_btn_kb_item', 'text': script[2]['text']}
+        assert [b[2]['name'] for b in image] == ['space', 'key:backspace', 'action']
+        assert flip[2]['text'] == row[flip[2]['name'][5:]][0]  # the first kana of the row it opens
+        labels[name] = flip[2]['text']
+        scripts[name] = (script[2]['text'], script[2]['name'][5:])
+    # the toggle both ways: a plain row to its marked one (な, ま, ら and わ to ー), a marked row back to its plain one
+    assert [labels[n] for n in build.T9_KANA] == [*'ぁがざだーばーっーーかさたははあやわわ', *'ァガザダーバーッーーカサタハハアヤワワ']
+    for name, (text, to) in scripts.items():
+        assert (text, to) == (('カナ', name.replace('kana', 'kata')) if name.startswith('kana') else ('abc', 'lower'))
+    assert EVERY_KANA <= set().union(*(typed(pages[n]) for n in build.T9_KANA))
+    # every label in default.ttf's cut (ゔゕゖ and ヷヸヹヺ are not in it)
+    keep = build.cjk_keep(set())
+    texts = {c for n in build.T9_KANA for r in pages[n] for b in r[3] for c in b[2].get('text', '')}
+    assert all(keep(ord(c)) for c in texts) and not texts & set('ゔゕゖヷヸヹヺ')
 
 
 def test_t9_refuses_a_keyboard_it_doesnt_know():
