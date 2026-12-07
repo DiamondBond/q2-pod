@@ -385,6 +385,11 @@ widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_
 int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
+/* language.c: the Language page's rows and pick, shared with Setup's Language screen */
+int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int));
+int language_pick(int i, int ask);
+/* language.c: a key's text, as a label's tr_text shows it */
+const char *tr_key(const char *key);
 widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                         void *ctx, int w, int into);
 void prop(widget_t *w, const char *name, int value);
@@ -693,6 +698,12 @@ void setting_text(int i);
 /* system.c */
 void power_poll(void);
 int told_once(const char *src, const char *seen, const char *tmp);
+int shutdown_asked(void);
+extern const char *const shutdown_names[SHUTDOWN_TIMES];
+
+/* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
+void setup_poll(void);
+void setup_restart(void); /* restart_confirm: from Setup's Theme, Setup comes back on Tips */
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);
@@ -883,6 +894,9 @@ extern const unsigned standby_hours[4];
 char *svc_find(char *hide, int i);
 void svc_hidden(char *s);
 int stream_config(void *ctx, event_t *event);
+int pod_click(void *ctx, event_t *event);
+void pod_label(widget_t *label, int i);
+int theme_setup(int t);
 extern const char *const lock_names[4];
 int lock_choice(void);
 void lock_set(int choice);

@@ -4723,8 +4723,9 @@ m=CoverflowMachine(); m.open(); m.press(100)
 assert m.call(O['KEY_PLAY'],address=syms['on_wm_keylong_fun'],event_type=O['EVT_KEY_LONG'],gap=0)==11
 m.close(); m.advance(0); assert not any(p[0]=='dialog/sortselect_dialog' for p in m.opened); passed()
 
-# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist and,
-# under Classic, Select Playlists… last (a toolbar's page edits from its toolbar). The playlist is found in the live list by its cd_num, as New, Rename and Delete
+# Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist, then
+# under Classic Select Playlists… (its select mode holds Import), under a toolbar's theme Import Playlists, which its
+# page's Import tile does. The playlist is found in the live list by its cd_num, as New, Rename and Delete
 # read that list again under the covers after they copied it: More… opens the More page at its index there, and a
 # playlist gone from it holds nothing.
 PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','Repair Playlist','More…','New Playlist','Select Playlists…']
@@ -4734,7 +4735,7 @@ for theme in (None,'1','2'):
     finally: CONFIG.pop('THEME',None)
     if theme=='1': classic_light_boot(m)  # its set, as the first load picks it
     m.word(m.slide+O['SLIDE_INDEX'],1); m.press(100); assert m.hold()==11 and m.release()==0
-    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]
+    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]+['Import Playlists']
     assert m.labels()==want and m.nodes[m.title]['text']=='List 1',(theme,m.labels()); passed()
 m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[::-1]))  # read again, reordered
 m.press(100); assert m.hold()==11 and m.nodes[m.title]['text']=='List 0'
@@ -6803,13 +6804,13 @@ assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[cf_label]['
 assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(2,'Q2POD','ARTISTCF')]
 m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[cf_label]['text']=='Artist View: Grid'
 m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[cf_label]['text']=='Artist View: Cover Flow'; passed()
-# Playlist View (Q2POD PLAYLISTCF), a value row beside Artist View: List, then Cover Flow; no key is List.
-pl_label=m.nodes[m.nodes[cf_pl]['children'][0]]['children'][1]; assert m.nodes[pl_label]['text']=='Playlist View: List'
+# Playlist View (Q2POD PLAYLISTCF), a value row beside Artist View: Cover Flow, then List; no key is Cover Flow.
+pl_label=m.nodes[m.nodes[cf_pl]['children'][0]]['children'][1]; assert m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
 f,ctx=m.handler(m.nodes[cf_pl]['children'][0],O['EVT_CLICK']); m.calls=[]
-assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(1,'Q2POD','PLAYLISTCF')]
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[pl_label]['text']=='Playlist View: List'
-assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config'][-1]==(0,'Q2POD','PLAYLISTCF'); passed()
+assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[pl_label]['text']=='Playlist View: List'
+assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(0,'Q2POD','PLAYLISTCF')]
+m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert m.nodes[pl_label]['text']=='Playlist View: Cover Flow'
+assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config'][-1]==(1,'Q2POD','PLAYLISTCF'); passed()
 # Sort and Refresh Cover Flow (coverflow.c), the library Coverflow's Sort and Refresh cards
 # before: no saved order is Album; Refresh empties the art cache for the next open, and stock's Library covers
 # with AWTK's cached bitmaps, with a toast.
@@ -6912,9 +6913,9 @@ for value,text in ((1,'On'),(2,'Auto'),(0,'Off')):
         m.call(address=payload_syms['clock_due'],args=(0,0,0,0),gap=0,clear=False)
 passed()
 # Theme: Modern, on Minimal's set, applies at once: its preset (Light Mode on, Cobalt, square corners, Split, Time
-# in Title off), Home laid out with its own text inset and chevron row, and the accent's bar; back to Minimal, its
-# preset (dark, Graphite, rounded, Time in Title on). Only changes are saved.
-writes=pick_theme(2); assert [(w[0],m.text(w[1]),m.text(w[2])) for w in writes]==[(2,'IPOD','THEME'),(0,'IPOD','TIMETITLE'),(1,'IPOD','LIGHT'),(4,'IPOD','ACCENT'),(0,'IPOD','ROUNDED')]
+# in Title off, Centred Now Playing on), Home laid out with its own text inset and chevron row, and the accent's bar; back to Minimal, its
+# preset (dark, Graphite, rounded, Time in Title on, Centred Now Playing off). Only changes are saved.
+writes=pick_theme(2); assert [(w[0],m.text(w[1]),m.text(w[2])) for w in writes]==[(2,'IPOD','THEME'),(0,'IPOD','TIMETITLE'),(1,'IPOD','LIGHT'),(4,'IPOD','ACCENT'),(0,'IPOD','ROUNDED'),(1,'IPOD','NPCENTRED')]
 assert corners_switch()==['switch_off'] and m.nodes[light_label]['text']=='Light Mode: On'
 assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
 kids=m.nodes[view]['children']
@@ -6935,7 +6936,7 @@ for value,name in ((5,'Tangerine'),(6,'Plum'),(8,'Green'),(10,'Pink'),(0,'Graphi
     m.paint(view)
     assert {b[4]&0xffffff for b in m.bands if b[1]>m.bands[0][1]}=={color_t(ACCENTS[value][0])&0xffffff}
     assert m.bands[0][4]==color_t(ACCENTS[value][4]); passed()
-writes=pick_theme(0); assert [(w[0],m.text(w[2])) for w in writes]==[(0,'THEME'),(1,'TIMETITLE'),(0,'MINIMAL_ACCENT'),(1,'ROUNDED')]
+writes=pick_theme(0); assert [(w[0],m.text(w[2])) for w in writes]==[(0,'THEME'),(1,'TIMETITLE'),(0,'MINIMAL_ACCENT'),(1,'ROUNDED'),(0,'NPCENTRED')]
 assert texts()[3]=='Theme: Minimal' and corners_switch()==['switch_on'] and m.nodes[light_label]['text']=='Light Mode: Off'
 m.paint(view); assert m.selected(view)==0
 kids=m.nodes[view]['children']
@@ -7327,10 +7328,12 @@ passed()
 # the box less hscroll_label's 2 px each side. A string key's text is stock's translation. Network Update and Lock Screen get
 # stock's rows as its page built them. ponytail: pages built elsewhere aren't run (internals lists them).
 FACES={}
+def text_room(face,px,text,w):  # px text needs beyond a w px box
+    f=FACES.get(face) or FACES.setdefault(face,TTFont(B/f'{face}.ttf',lazy=True)); cmap=f.getBestCmap(); scale=px/(f['hhea'].ascent-f['hhea'].descent)
+    return sum(int(f['hmtx'][cmap[ord(ch)]][0]*scale+0.5) for ch in text)+4-w
 def label_room(m,c,text=None):  # px its text needs beyond its box
     n=m.nodes[c]; face=n.get('style:normal:font_name','default'); px=n.get('style:normal:font_size') or int(re.search(r'(\d+)[lcr]$',n['style'])[1])
-    f=FACES.get(face) or FACES.setdefault(face,TTFont(B/f'{face}.ttf',lazy=True)); cmap=f.getBestCmap(); scale=px/(f['hhea'].ascent-f['hhea'].descent)
-    return sum(int(f['hmtx'][cmap[ord(ch)]][0]*scale+0.5) for ch in text or n['text'])+4-wbox(m,c)[2]
+    return text_room(face,px,text or n['text'],wbox(m,c)[2])
 stock_page=lambda name: lambda k: k.handlers.__setitem__(int(manifest['patch_symbols'][f'stock_{name}_trampoline'],16),'stock_'+name)
 SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(pathlib.Path(__file__).parent.parent/'patch/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
 playset=HOOKS['playset_playset_page_init'][0]
@@ -7356,7 +7359,17 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                 if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch' or k.get('name')=='_setting_value' and k.get('text') in ('On','Off')
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-CONFIG.clear(); passed()
+CONFIG.clear()
+# Setup's Tips rows (setup.c's tips), which only the device builds, fit in every theme as label_room measures: page_row_detail's
+# caption in the theme's tall face at its px (the 20 px style's where it sets none), the line under it in its meta face at
+# its px or 16, each in the row's 375 - 2 * page_x box.
+TIPS_TEXT=re.findall(r'N_\("([^"]+)"\),\s*N_\("([^"]+)"\)',re.search(r'tips\[\]\[2\] = \{(.*?)\n\};',(pathlib.Path(__file__).parent.parent/'patch/setup.c').read_text(),re.S)[1])
+assert len(TIPS_TEXT)==10,TIPS_TEXT
+for tip_theme in theme_builtins():
+    for tip,role,px in [(c,'ROLE_TALL',20) for c,_ in TIPS_TEXT]+[(d,'ROLE_META',16) for _,d in TIPS_TEXT]:
+        tip_face=('default','bold','classic-light')[tip_theme[f'font[{role}]']]  # navigation.c font_faces
+        assert text_room(tip_face,tip_theme[f'font_px[{role}]'] or px,tip,375-2*tip_theme['page_x'])<=0,(tip_theme['name'],tip)
+passed()
 CONFIG.clear(); m,view=settings(0x4d3c2c,boot=classic_light_boot); before=tree(m,view); lay(m,view)
 after=tree(m,view); assert [r[1] for r in after]==[r[1] for r in before] and all(r[0][3]==SET['ROW'] for r in after); passed()  # rows as built, stacked at the list's 68
 # A 78px item some other builder made (no stock settings button) keeps its height and children.
@@ -7699,12 +7712,12 @@ for answer,want in ((0,[]),(10,[(0,'ROWART')])):
     assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==want and row_text(art)=='Row Art: On'
     assert [c[0] for c in m.calls if c[0]=='stock_reboot']==['stock_reboot'][:answer==10]
 # Modern restarts from Classic too: OK saves THEME and Modern's presets where they differ (Cobalt, Square over a stored
-# Rounded, which Classic doesn't offer, Time in Title Off; Light Mode is On already), and Classic runs until the restart.
+# Rounded, which Classic doesn't offer, Time in Title Off, Centred Now Playing On; Light Mode is On already), and Classic runs until the restart.
 m,view,_=display({'ROUNDED':'1'},sub=4,cls=RestartMachine,setup=classic_light); classic_light_on(m); m.answer=10; m.prompts=[]
 m.handlers[payload_syms['stock_reboot_trampoline']]='stock_reboot'; m.calls=[]
 assert m.call(address=payload_syms['theme_pick'],args=(2,0,0,0),gap=0)==0 and m.prompts==['Restart to apply?']
 writes=[(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']
-assert writes==[(2,'THEME'),(0,'TIMETITLE'),(4,'ACCENT'),(0,'ROUNDED')],writes
+assert writes==[(2,'THEME'),(0,'TIMETITLE'),(4,'ACCENT'),(0,'ROUNDED'),(1,'NPCENTRED')],writes
 assert [c[0] for c in m.calls if c[0]=='stock_reboot']==['stock_reboot']
 t=m.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
 assert m.text(m.get(t))=='Classic'
@@ -13037,4 +13050,18 @@ m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string(good),0,0,0),ga
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==1
 m.word(0xa55b94,0); m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string('../../mnt/mmc/$(x).jpg'),0,0,0),gap=0)
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==0; passed()
+
+# A playlist cover's hold under Minimal: Import Playlists, the menu's last row, runs once the menu's dialog is destroyed
+# and from the pass after (playlists_edit 2), as New Playlist does.
+m=ClosingCoverMachine(); m.closing=[]; m.press(100); assert m.hold()==11 and m.release()==0; dlg=m.top
+assert m.labels()[-1]=='Import Playlists'; m.pick(6); m.advance(0,clear=False); m.advance(0,clear=False)
+assert m.closing==[dlg] and m.top==dlg and not m.edits,(m.closing,m.edits)
+m.stack.remove(dlg); m.top=m.stack[-1]
+for t,f,ctx in list(m.nodes[dlg].get('handlers',())):
+    if t==O['EVT_DESTROY']: m.call(address=f,args=(ctx,m.event,0,0),gap=0,clear=False)
+assert not m.edits; m.advance(0,clear=False)
+assert m.edits==[2] and [o[0] for o in m.opened]==['dialog/sortselect_dialog'],(m.edits,m.opened); passed()
+# ... which closes the covers and, from the pass after, clicks stock's own Import on the Playlists page under them: its
+# question, then stock's importPlayList of the whole folder.
+m=pl_edit(2,classic=False); assert m.shut==1 and m.top==m.page and len(m.confirms)==1 and m.imports==[None],(m.confirms,m.imports); passed()
 print(f'{q2emu.checks} MIPS execution scenarios passed; toolkit services mocked, stock lock filter executed.')

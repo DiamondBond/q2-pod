@@ -353,12 +353,14 @@ static int pod_choices(unsigned i) {
 void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
-        if (pods[i].key) /* Artist albums defaults to Coverflow, Update Notifications, Receive
-                            Audio, Return Unlocks, Disc Headings and Auto Reconnect to On */
+        if (pods[i].key) /* Artist albums and Playlist View default to Coverflow, Update
+                            Notifications, Receive Audio, Return Unlocks, Disc Headings and Auto
+                            Reconnect to On */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
                              i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
-                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO);
+                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO ||
+                                 i == POD_PL_CF);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -485,7 +487,7 @@ static void pod_text(int i) {
  * Fast Navigation's letters at the next spin, its half copies at Cover Flow's next idle pass;
  * Standby limit at the next Standby; Sort and Refresh Cover Flow at Cover Flow's next open
  * (coverflow.c), Refresh with a toast, as it changes nothing in view. */
-static int pod_click(void *ctx, event_t *event) {
+int pod_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     pod_settings();
     if (i == POD_CF_SORT)
@@ -502,10 +504,14 @@ static int pod_click(void *ctx, event_t *event) {
     } else if (i == POD_KEYTONE) {
         g_keytone_flag = !g_keytone_flag;
         write_int_config(g_keytone_flag, "SYSSET", "KEYTONE");
-        /* Click With Headphones, built just after this row on Controls, shows while it is on. */
-        widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
-        widget_set_visible(item, g_keytone_flag != 0, 0);
-        widget_layout(P(item, W_PARENT));
+        /* Click With Headphones, built just after this row on Controls, shows while it is on.
+         * Setup's Key Tone has no such row: its click must not reach the one Controls left. */
+        widget_t *top = window_manager_get_top_window(window_manager());
+        if (top && tk_strcmp(widget_get_prop_str(top, "name", ""), "setup_page")) {
+            widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
+            widget_set_visible(item, g_keytone_flag != 0, 0);
+            widget_layout(P(item, W_PARENT));
+        }
     } else if (i == POD_CARMODE) {
         g_carmode = !g_carmode;
         write_int_config(g_carmode, "SYSSET", "CARMODE");
@@ -540,6 +546,13 @@ static int pod_click(void *ctx, event_t *event) {
     }
     pod_text(i);
     return 0;
+}
+/* A row Setup builds (setup.c) for pod id i: its label is kept here as pod_rows keeps one, so
+ * pod_text and pod_click write the row it shows. */
+void pod_label(widget_t *label, int i) {
+    pod_settings();
+    sg.pod_label[i] = label;
+    pod_text(i);
 }
 void pod_rows(widget_t *win, const char *view_name, int first, int n, const char *const *icons) {
     widget_t *view = win ? widget_lookup(win, view_name, 1) : (void *)0;
@@ -712,7 +725,9 @@ int to_page(void *ctx, event_t *event) {
  * and stock's Volume and Album Display (11): that page's four rows are here as they were, Max
  * Volume, Default Volume and Enlarged Album Art on Playback and Folder Album Cover on Library &
  * Folders, opening stock's pages and flipping stock's switches (pod_click). Each page builds only
- * its own rows, so a row's kept label is its page's. */
+ * its own rows, so a row's kept label is its page's. Setup's rows (setup.c) share these ids and
+ * leave their labels kept when they go: Setup opens only over Home, and each page sets its rows'
+ * labels again when it is built, before any click. */
 static int playset_sub __attribute__((section(".scratch")));
 static int library_open(void *ctx, event_t *event) {
     playset_sub = 1;
@@ -833,24 +848,26 @@ void setting_text(int i) {
  * recreated), and an open Now Playing its progress bar. */
 /* A Theme's preset (its theme.xml's), applied as it is chosen: Classic light, Classic Blue, Time
  * in Title and its own switches on; Modern light, Cobalt, square, Time in Title off; Minimal dark,
- * Graphite, rounded, Time in Title on; all Split. Light Mode's Auto, the battery and Centred Now
- * Playing are kept. Only a change is saved. */
+ * Graphite, rounded, Time in Title on; all Split; Modern Centred Now Playing on, Minimal off.
+ * Light Mode's Auto and the battery are kept. Only a change is saved. */
 static void setting_put(int *value, int v, const char *key) {
     if (*value != v) write_int_config(*value = v, "IPOD", key);
 }
 /* A theme whose settings are another's (its accent key the same: Classic Modern's are Classic's)
- * keeps them on a switch between the two: no preset. */
+ * keeps them on a switch between the two: only the presets that differ are set. */
 static int themes_share(const char *accent_key, const theme_t *T) {
     return !tk_strcmp(accent_key, T->accent_key);
 }
-/* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). */
-static void theme_preset(const theme_t *T, int live) {
+/* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). from
+ * is the theme being left. */
+static void theme_preset(const theme_t *T, const theme_t *from, int live) {
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
         int *v = option_slot(T, o->setting), was = *v;
-        if (o->preset >= 0 && *v != o->keep)
+        const option_t *p = themes_share(from->accent_key, T) ? option_of(from, o->setting) : 0;
+        if (o->preset >= 0 && *v != o->keep && !(p && p->preset == o->preset))
             setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
     }
 }
@@ -863,7 +880,7 @@ int display_open(void *ctx, event_t *event) {
     return 0;
 }
 
-void restart_confirm(int setting, int value);
+int restart_confirm(int setting, int value);
 static int setting_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     if (card_theme_sets(i)) { /* nothing to cycle or save while the card theme sets it */
@@ -926,38 +943,53 @@ static int setting_click(void *ctx, event_t *event) {
 }
 
 /* A switch to theme t that keeps the set: THEME, then t's preset, Home and the settings inset
- * relaid, the Appearance rows (Theme and t's options) redrawn, the per-theme caches dropped and
- * everything repainted. */
-void theme_select(int t) {
-    const char *was = theme()->accent_key;
+ * relaid, the Appearance rows (Theme and t's options) redrawn if labels is set (Setup's pick
+ * has none to write), the per-theme caches dropped and everything repainted. */
+static void theme_switch(int t, int labels) {
+    const theme_t *was = theme();
     setting_put(&st.theme, t, "THEME");
-    if (!themes_share(was, theme())) theme_preset(theme(), 1);
+    theme_preset(theme(), was, 1);
     coverflow_home_layout();
     settings_layout(window_manager());
     np_theme();
     st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again in t's font */
-    const theme_t *T = theme();
-    setting_text(SETTING_THEME);
-    for (int k = 0; k < T->n_opts; ++k) setting_text(T->opts[k].setting);
+    if (labels) {
+        const theme_t *T = theme();
+        setting_text(SETTING_THEME);
+        for (int k = 0; k < T->n_opts; ++k) setting_text(T->opts[k].setting);
+    }
     np_fill(0);
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
 }
+void theme_select(int t) { theme_switch(t, 1); }
 int theme_restart(int t) { return geom_with(&themes[t], -1, 0, 1) != st.geom; }
+/* Setup's Theme pick (setup.c): 1 when Setup goes on to Tips, the running theme (nothing written)
+ * or a live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
+int theme_setup(int t) {
+    accent();
+    if (t == st.theme) return 1;
+    if (theme_restart(t)) return restart_confirm(SETTING_THEME, t);
+    theme_switch(t, 0);
+    return 1;
+}
 /* The Restart to apply? confirm: 1 when the user says yes. */
 int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Restart"), 0) == 10; }
 /* A choice that needs another geometry set: confirmed, the config takes value (a theme its presets
  * too, its own options' among them) and the Q2 restarts into it, ringnav_reboot saving the queue
- * first; the running state stays the booted set's theme until then, as theme_boot requires.
- * Cancelled, nothing is written and nothing changes. */
-void restart_confirm(int setting, int value) {
-    if (!restart_asked()) return;
+ * first and Setup, on its Theme screen, coming back on Tips (setup_restart); the running state
+ * stays the booted set's theme until then, as theme_boot requires. Cancelled, or held for an App
+ * Store job (shelf_hold_restart: asked nothing), nothing is written and nothing changes. 1 when the
+ * restart went ahead, else 0. */
+int restart_confirm(int setting, int value) {
+    if (shelf_hold_restart() || !restart_asked()) return 0;
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
-    if (setting == SETTING_THEME && !themes_share(T->accent_key, &themes[value]))
-        theme_preset(&themes[value], 0);
+    if (setting == SETTING_THEME) theme_preset(&themes[value], T, 0);
+    setup_restart();
     ringnav_reboot();
+    return 1;
 }
 static int theme_pick(void *ctx, event_t *event) {
     int t = (int)(long)ctx;

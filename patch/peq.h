@@ -960,7 +960,7 @@ void coverflow_clean_end(void); /* coverflow_art.c: a clean end mid-build strike
 /* Playlists as Cover Flow: coverflow.c's covers of lists (p_deque_playlist), 0 when it has none,
  * its centred playlist (a cover's hold) and its close of the covers; playlists.c's open of playlist
  * cd_num from its row on the Playlists page win under them, its index in the live list, and New
- * Playlist (edit 0) or Select Playlists… (1) on that page. */
+ * Playlist (edit 0), Select Playlists… (1) or Import Playlists (2) on that page. */
 int coverflow_playlists(void *lists);
 int coverflow_playlist_queue(void); /* the queue a playlist's cover played, no load since */
 void *coverflow_playlist(widget_t *page);
@@ -995,6 +995,13 @@ const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved 
 int shelf_erase(int start);     /* netupdate.c: Spotify's erase, started or running */
 void stream_erased(void);       /* settings.c: Configuration follows a finished erase */
 void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before USB storage */
+void setup_languages(void);     /* setup.c: the Language screen follows the pack's install */
+/* netupdate.c: Setup's language pack, started, and its stage while it runs */
+const char *shelf_languages(int start, char *s);
+/* netupdate.c: a restart held while a job writes the card (1, the user told to wait), and a clean
+ * end's wait for the job, cancelled */
+int shelf_hold_restart(void);
+void shelf_settle(void);
 
 int lib_db_open(void **db, const char *pragmas); /* playlists.c: open the library database */
 /* mp3_gapless.c: MPEG tables and a Layer III frame's bytes, shared with peq_player.c's frame checks

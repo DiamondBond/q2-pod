@@ -1234,10 +1234,11 @@ void playlist_open(widget_t *win, int cd_num) {
     coverflow_playlists_close();
 }
 
-/* A playlist cover's hold: New Playlist (edit 0) or Select Playlists… (Classic's alone: its select
- * mode) on this page, the covers closed over it. New is the toolbar's or Classic's row's target. */
+/* A playlist cover's hold: New Playlist (edit 0), Select Playlists… (1, Classic's: its select mode)
+ * or Import Playlists (2, a toolbar's page's) on this page, the covers closed over it: stock's own
+ * button for it, clicked as Classic's rows click it (pl_click; PL_NEW, PL_EDIT, PL_IMPORT). */
 void playlists_edit(int edit) {
-    if (coverflow_playlists_close()) pl_click((void *)(long)(edit ? PL_EDIT : PL_NEW), 0);
+    if (coverflow_playlists_close()) pl_click((void *)(long)(PL_NEW + edit), 0);
 }
 
 /* Stock leaves its mode set for a page gone in it (held Return, to Home); its art's builds stop. */
