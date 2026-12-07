@@ -327,6 +327,7 @@ int shelf_place(int i) {
     char cmd[256], list[96], files[96];
     unsigned n = 0;
     int err = 0;
+    if ((unsigned)i >= SH_MAX) return SH_BAD; /* an app's row only: install's */
     staged(list, sizeof list, i, ".files");
     app_file(files, sizeof files, i, ".files");
     snprintf(cmd, sizeof cmd, "cd " STAGING "/%s && find %s -type f > %s", apps[i].id, apps[i].dir,
@@ -846,7 +847,10 @@ static struct {
     const char *note; /* the theme job's toast for the pick (theme_sync, theme_removing), else 0 */
 } sh __attribute__((section(".scratch")));
 
-static int is(int i, const char *id) { return i >= 0 && i < shelf_n && !strcmp(apps[i].id, id); }
+/* Whether row i is app id's: a theme's row (sh.app, TH_ROW on) is none. */
+static int is(int i, const char *id) {
+    return (unsigned)i < TH_ROW && i < shelf_n && !strcmp(apps[i].id, id);
+}
 
 static int sh_find(const char *id) {
     for (int i = 0; i < shelf_n; ++i)
@@ -1269,7 +1273,8 @@ static void sh_text(int r) {
         t = tr("Checking…");
     else if (i == ROW_CHECK && !shelf_n) /* with no list yet, the press loads it */
         t = tr("Connect to Wi-Fi to load the list");
-    else if (i == ROW_CHECK && !sh.checked)
+    else if ((i == ROW_CHECK && !sh.checked) ||
+             (i >= TH_ROW && !busy && !waits && !armed)) /* themes.list names no author */
         t = theme()->sep[0].n ? " " : "";
     else if (i == ROW_CHECK && !min) /* ponytail: said as the page is drawn, not each minute */
         t = tr("Checked just now");
@@ -1284,8 +1289,6 @@ static void sh_text(int r) {
         t = tr("Waiting…");
     else if (armed)
         t = tr("Press again to remove");
-    else if (i >= TH_ROW) /* themes.list names no author */
-        t = theme()->sep[0].n ? " " : "";
     else { /* its GitHub owner, as an app's developer: 39 bytes at most, as GitHub's names are */
         int k = (int)(strstr(apps[i].repo, "/") - apps[i].repo);
         snprintf(s, sizeof s, "%.*s", k < 39 ? k : 39, apps[i].repo);
@@ -1440,7 +1443,7 @@ static int sh_wait(const void *unused) {
         int j = sh.queue[0];
         memmove(sh.queue, sh.queue + 1, --sh.queued * sizeof *sh.queue);
         if (sh_state(j) != ST_INSTALL) continue; /* installed by now */
-        snprintf(s, sizeof s, tr("Also installing %s, which %s needs"), apps[j].name, sh.needer);
+        snprintf(s, sizeof s, tr("Also installing %s, which %s needs"), sh_name(j), sh.needer);
         toast(s);
         if (sh.job) break;
         sh.chained = 1;
