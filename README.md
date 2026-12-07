@@ -23,8 +23,7 @@
 
 ## Features
 
-Spin. Flip. Play. Everything else stays out of your way.
-
+Spin. Flip. Play.
 Everything you loved about the iPod. Now on the Shanling Q2.
 
 **[See every feature →](docs/features.md)**
