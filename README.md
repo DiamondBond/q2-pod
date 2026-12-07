@@ -29,11 +29,11 @@ Everything you loved about the iPod. Now on the Shanling Q2.
 
 **[See every feature →](docs/features.md)**
 
-## Apps and games
+## Apps & games
 
 More from the App Store, right on the Q2: Jellyfin, Plex, Rockbox, Doom and dozens more.
 
-**[Browse the apps and games →](https://diamondbond.github.io/q2-pod/#apps)**
+**[Browse apps & games →](https://diamondbond.github.io/q2-pod/#apps)**
 
 ## Installing & Updating
 
