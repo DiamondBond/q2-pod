@@ -55,7 +55,9 @@ static int tab_go(const void *unused) {
 static int tab_touch(void *ctx, event_t *event) {
     int xy[2] = { I(event, EVENT_X), I(event, EVENT_Y) };
     widget_to_local(ctx, xy);
-    for (tab_want = 0; tab_want + 1 < tab_n && xy[0] >= tab_x[tab_want + 1]; ++tab_want) {}
+    for (tab_want = 0; tab_want + 1 < tab_n && tab_want + 1 < (int)(sizeof tab_x / sizeof *tab_x) &&
+                       xy[0] >= tab_x[tab_want + 1];
+         ++tab_want) {}
     rearm(&tab_timer, tab_go, 0);
     return 0;
 }
@@ -149,7 +151,7 @@ static void badge(canvas_t *canvas, int right, int cy, int n, int open) {
 
 static void paint_strip(widget_t *w, canvas_t *canvas) {
     const theme_t *T = theme();
-    int h = I(w, W_H), tab = widget_get_prop_int(w, "_tab", 0), n[3];
+    int h = I(w, W_H), tab = widget_get_prop_int(w, "_tab", 0), n[3] = { 0 };
     for (int i = 0; i < tab_n; ++i) n[i] = widget_get_prop_int(w, badges[i], 0);
     canvas_set_fill_color(canvas, rgba(0, 255)); /* the paper */
     canvas_fill_rect(canvas, 0, 0, 375, h);
