@@ -576,10 +576,10 @@ def test_a_zero_width_control_is_found_with_no_advance(fw, lang):
     fw.mock('font_stb_create', lambda *_: C.addressof(pack))
     glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
     for c in (0xfeff, 0x200b, 0x200f, 0x2066, 0x2069, 0x61c):
-        g = C.create_string_buffer(b'\xff' * 16)
-        assert glyph(C.addressof(stock), c, 20, g) == 0 and g.raw[:16] == bytes(16)
+        g = C.create_string_buffer(b'\xff' * 32)  # glyph_t is 24 bytes on the host (its data pointer is 8)
+        assert glyph(C.addressof(stock), c, 20, g) == 0 and g.raw[:24] == bytes(24)
     assert got == []
-    assert glyph(C.addressof(stock), 0x2070, 20, C.create_string_buffer(16)) == 0 and got == [('stock', 0x2070, 20)]
+    assert glyph(C.addressof(stock), 0x2070, 20, C.create_string_buffer(32)) == 0 and got == [('stock', 0x2070, 20)]
     assert glyph(C.addressof(stock), 0xfeff, 20, None) == 0x10  # stock's bad params: no glyph to fill
 
 
