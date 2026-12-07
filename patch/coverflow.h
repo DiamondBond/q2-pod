@@ -296,7 +296,8 @@ extern int stock_home_trampoline(widget_t *win, void *ctx),
     stock_album_cover_trampoline(const char *, const char *, int, int),
     stock_png_thumb_trampoline(const char *, const char *, int, int),
     stock_jpeg_thumb_trampoline(const char *, const char *, int, int),
-    stock_picture_info_trampoline(const char *, int *, int *, int *, int *, int *);
+    stock_picture_info_trampoline(const char *, int *, int *, int *, int *, int *),
+    stock_picture_probe_trampoline(const char *, int *, int *, int *, int *);
 
 /* coverflow_letters.c */
 float coverflow_enter_v(void);

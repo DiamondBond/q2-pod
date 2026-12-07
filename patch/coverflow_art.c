@@ -319,6 +319,15 @@ static int marked_empty(const char *track) {
     return !file_size(art_path(art, tags_key(id3 + ID3_ARTIST, id3 + ID3_ALBUM), ""));
 }
 
+/* beside_art's fit ahead of stock's finder: a cover or folder image stock would hold whole goes to
+ * ffmpeg, as the finder's probe (ringnav_picture_info) refuses it and the finder would take the
+ * folder's next picture (a back cover, a scan) in its place. ponytail: a small cover.jpg beside a
+ * kept folder.jpg gives way to that one, through ffmpeg; stop at the first name there if that
+ * shows. */
+static int ff_big(const char *src, const char *dst, int w, int h, unsigned *left) {
+    return big_picture(src) && ff_thumb(src, dst, w, h, left);
+}
+
 /* player_parsecover_thd's folder-image call, after its embedded art failed, under
  * g_playcover_mutex: what stock refuses (a PNG over 1 MB or palette/greyscale, WebP, or an embedded
  * picture or folder image kept_from_stock) goes to ffmpeg, so Now Playing gets the art Coverflow
@@ -326,10 +335,12 @@ static int marked_empty(const char *track) {
  * folder images cost a process only when one exists; the embedded probe, a process for every track
  * without art, is skipped for an album Coverflow marked empty. ponytail: the marker is one track's
  * verdict, so another disc's or a same-named album's embedded-only WebP or large PNG shows no art
- * here; a per-track probe cache if that matters. */
+ * here; a per-track probe cache if that matters. A big cover ffmpeg fails on is tried again after
+ * stock's finder, in the same budget. */
 int coverflow_player_cover(const char *track, const char *dst, int w, int h) {
     unsigned left = FF_WAIT_MS; /* the lock is held FF_WAIT_MS at most for every ffmpeg in all */
-    return toolsGetExternCover(track, dst, w, h) == 1 ||
+    return beside_art(track, dst, w, h, 0, &left, ff_big) ||
+           toolsGetExternCover(track, dst, w, h) == 1 ||
            beside_art(track, dst, w, h, 0, &left, ff_thumb) ||
            (!marked_empty(track) && ff_thumb(track, dst, w, h, &left));
 }
@@ -344,35 +355,40 @@ static volatile unsigned art_refused __attribute__((section(".scratch")));
  * an .opus or .ogg track's goes to ffmpeg, as does one whose embedded picture embedded_big kept
  * from stock. The lock is dropped for ffmpeg, as the UI thread takes it for Library's online
  * thumbnails and Spotify's art: the call's paths are the thread's own, and stock's fallback after
- * it runs with the lock held again. The Albums grid's call (album) reads the folder image first,
- * which stock would only after it, so an Ogg album whose art is a cover.jpg costs no process; that
- * also orders Ogg art as Coverflow does, its cover and folder images before ffmpeg's read of the
- * track. A folder image ringnav_picture_info kept from stock goes to ffmpeg there as well. Stock
- * caches only a hit, so a track ffmpeg found no picture in is remembered (not one gone with the
- * card, nor a refused fork or a killed ffmpeg).
+ * it runs with the lock held again. The Albums grid's call (album) gives a cover or folder image
+ * stock would hold whole to ffmpeg (ff_big) and then reads the folder's pictures with stock's
+ * finder, both before stock would, so an Ogg album whose art is a cover.jpg costs no process; that
+ * also orders Ogg art as Coverflow does. Stock caches only a hit, so a track ffmpeg found no
+ * picture in is remembered (not one gone with the card, nor a refused fork or a killed ffmpeg),
+ * for its track rows and its album row apart, as the album row tries its folder too, and the row
+ * asks no further process. A picture the finder's probe refused takes an album row on to
+ * ffmpeg's read of the track as well, so a big cover ffmpeg can't decode is a miss after one show.
  * ponytail: 1024 misses until a reboot, oldest overwritten; a picture since added to a track shows
  * after a reboot. An album row without art has its folder read twice, here and by stock's
- * fallback; a patched stock call if that shows. Only beside_art's names reach ffmpeg, so a kept
- * cover.jpeg, folder.jpeg or other picture stock's finder takes shows no art; more names if those
- * turn up. */
+ * fallback; a patched stock call if that shows. Only beside_art's names go to ffmpeg first, so for
+ * a kept cover.jpeg or folder.jpeg stock's finder takes the folder's next picture; more names if
+ * those turn up. */
 static int grid_cover(const char *track, const char *dst, int w, int h, int album) {
     static unsigned *miss __attribute__((section(".scratch"))),
         n __attribute__((section(".scratch")));
     const char *dot = strrchr(track, '.');
-    unsigned refused = art_refused;
-    if (toolsGetAlbumCover(track, dst, w, h) == 1 ||
-        (album && toolsGetExternCover(track, dst, w, h) == 1))
-        return 1;
-    if (refused == art_refused && (!dot || (strcasecmp(dot, ".opus") && strcasecmp(dot, ".ogg"))))
-        return 0;
-    unsigned key = fnv(FNV_SEED, (const unsigned char *)track);
+    int ogg = dot && (!strcasecmp(dot, ".opus") || !strcasecmp(dot, ".ogg")), exited = 0, ok;
+    unsigned refused = art_refused, left = FF_WAIT_MS;
+    if (toolsGetAlbumCover(track, dst, w, h) == 1) return 1;
+    if (!album && refused == art_refused && !ogg) return 0;
+    unsigned key = fnv(FNV_SEED, (const unsigned char *)track) + album; /* an album row's apart */
     if (!miss) miss = calloc(1024, sizeof(*miss)); /* heap, as the scratch page is nearly full */
     for (unsigned i = 0; miss && i < n && i < 1024; ++i)
         if (miss[i] == key) return 0;
+    if (album) {
+        pthread_mutex_unlock((void *)parse_cover_mutex);
+        ok = beside_art(track, dst, w, h, 0, &left, ff_big);
+        pthread_mutex_lock((void *)parse_cover_mutex);
+        if (ok || toolsGetExternCover(track, dst, w, h) == 1) return 1;
+        if (refused == art_refused && !ogg) return 0;
+    }
     pthread_mutex_unlock((void *)parse_cover_mutex);
-    unsigned left = FF_WAIT_MS;
-    int exited = 0, ok = (album && beside_art(track, dst, w, h, 0, &left, ff_thumb)) ||
-                         ff_run(track, dst, w, h, &exited, &left);
+    ok = ff_run(track, dst, w, h, &exited, &left);
     pthread_mutex_lock((void *)parse_cover_mutex);
     if (!ok && exited && miss && !access(track, 4)) miss[n++ % 1024] = key;
     return ok;
@@ -415,7 +431,7 @@ static int kept_from_stock(const char *src) {
  * in demo (big_picture) is none from stock, as an oversized .ogg's is, and its caller's fallback
  * (coverflow_player_cover, grid_cover, build_art) hands the track to ffmpeg, whose child the
  * kernel kills first. Another caller's picture (a folder image, an online cover) was checked
- * before stock read it (ringnav_picture_info). */
+ * before stock read it (ringnav_picture_info, ringnav_picture_probe). */
 static int embedded_big(const char *src) {
     return !strcmp(src, "/tmp/.tmp_picture") && kept_from_stock(src);
 }
@@ -430,11 +446,18 @@ int ringnav_jpeg_thumb(const char *src, const char *dst, int w, int h) {
  * Playing's, the Albums grid's, Folder view's) and its online covers (toolsTidalSpecCover:
  * Tidal's, AirPlay's) read each picture's type and size here before any decoder has it, a JPEG's
  * with jpeg_start_decompress, which already holds the whole of one libjpeg reads in passes. A
- * picture stock would hold whole in demo is none: the finder goes on to the folder's next, an
- * online cover shows none, and Now Playing's fallback (coverflow_player_cover) and the Albums
- * grid's (grid_cover) hand the folder's cover and folder images to ffmpeg. */
+ * picture stock would hold whole in demo is none: the finder goes on to the folder's next, and an
+ * online cover shows none. Now Playing (coverflow_player_cover) and the Albums grid (grid_cover)
+ * give such a cover or folder image to ffmpeg before they ask the finder (ff_big). */
 int ringnav_picture_info(const char *path, int *type, int *w, int *h, int *size, int *parts) {
     return kept_from_stock(path) ? 0 : stock_picture_info_trampoline(path, type, w, h, size, parts);
+}
+/* toolsGetPictureInfo's entry, the same probe with a jpeg_start_decompress of its own, before
+ * toolsThumbSpecCover's decoders (Folder view's folder row reading the folder's own images with
+ * Folder Album Cover on, Library's online thumbnails, thumb) and in stock's readers of the lock
+ * screen's pictures and of Now Playing's cover file: a picture stock would hold whole is none. */
+int ringnav_picture_probe(const char *path, int *type, int *w, int *h, int *size) {
+    return kept_from_stock(path) ? 0 : stock_picture_probe_trampoline(path, type, w, h, size);
 }
 
 /* airplaySetArtcoverInfo's entry: stock's now_playing reader (0x5bd460) gives it each artwork=

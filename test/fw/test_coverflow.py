@@ -1991,7 +1991,7 @@ def test_an_embedded_picture_stock_would_hold_whole_is_none_from_stock(fw, hook,
     """toolsGetAlbumCover gives the picture it wrote to /tmp/.tmp_picture to stock's PNG or JPEG thumbnailer by a call
     of its own, so thumb's test is made again at those routines' entries: such a picture is no art from stock, and no
     ffmpeg starts there (the caller's fallback runs it, in its own time). Any other goes on into stock with the call's
-    arguments, and so does another caller's file, a folder image, which ringnav_picture_info checked before."""
+    arguments, and so does another caller's file, a folder image, which a picture probe's hook checked before."""
     stock = f'stock_{hook}_trampoline'
     card = Card(fw, {src.decode(): head})
     builder(fw, card, ff=0)
@@ -2006,63 +2006,99 @@ def probe(fw):
     return fw.fn('ringnav_picture_info', C.c_int, C.c_char_p, *[C.c_void_p] * 5)
 
 
+@pytest.mark.parametrize('hook, n', (('picture_info', 6), ('picture_probe', 5)))
 @pytest.mark.parametrize('head, refused', (
     (png(1024, 1024), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc2, 1024, 1024), 0),
     (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0), (png(4000, 4000), 1), (jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), (UNSIZED, 1),
     (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xca, 2000, 2000), 1)))
-def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, head, refused):
+def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, hook, n, head, refused):
     """toolsGetTidalPictureInfo reads the type and size of each picture toolsGetExternCover (a folder's images) and
     toolsTidalSpecCover (Tidal's and AirPlay's covers) look at, a JPEG's with jpeg_start_decompress, before any
-    decoder: one stock would hold whole is no picture there, stock's body never runs and no ffmpeg starts; any other
-    goes on into it with all six arguments, and its answer comes back."""
+    decoder, and toolsGetPictureInfo does the same for toolsThumbSpecCover (Folder view's own folder images, online
+    thumbnails), the lock screen's pictures and Now Playing's cover file: one stock would hold whole is no picture
+    there, stock's body never runs and no ffmpeg starts; any other goes on into it with all its arguments, and its
+    answer comes back."""
     builder(fw, Card(fw, {'/m/cover.jpg': head}), ff=0)
-    fw.mock('stock_picture_info_trampoline', lambda *_: 1)
-    path, outs = b'/m/cover.jpg', [C.c_int() for _ in range(5)]
-    assert probe(fw)(path, *[C.addressof(o) for o in outs]) == 1 - refused and not fw.calls('fw_fork')
-    calls = [(C.string_at(a[0]), *a[1:6]) for _, a in fw.calls('stock_picture_info_trampoline')]
+    stock = f'stock_{hook}_trampoline'
+    fw.mock(stock, lambda *_: 1)
+    path, outs = b'/m/cover.jpg', [C.c_int() for _ in range(n - 1)]
+    fn = fw.fn('ringnav_' + hook, C.c_int, C.c_char_p, *[C.c_void_p] * (n - 1))
+    assert fn(path, *[C.addressof(o) for o in outs]) == 1 - refused and not fw.calls('fw_fork')
+    calls = [(C.string_at(a[0]), *a[1:n]) for _, a in fw.calls(stock)]
     assert calls == ([] if refused else [(path, *[C.addressof(o) for o in outs])])
 
 
 def finder(fw, card):
-    """Stock's folder-image finder over /m/cover.jpg: its probe (ringnav_picture_info, stock's body answering), then
-    stock's decoder writing dst."""
+    """Stock's folder-image finder over /m: cover.jpg first, as it puts the cover and folder names first, then the
+    folder's other picture, back.jpg; the first its probe (ringnav_picture_info, stock's body answering) passes is
+    stock's decoder's, written to dst."""
     info = probe(fw)
     fw.mock('stock_picture_info_trampoline', lambda *_: 1)
 
     def find(track, dst, *_):
-        if info(b'/m/cover.jpg', 0, 0, 0, 0, 0) != 1:
-            return 0
-        card.files[C.string_at(dst).decode()] = b'stock'
-        return 1
+        for name in ('/m/cover.jpg', '/m/back.jpg'):
+            if name in card.files and info(name.encode(), 0, 0, 0, 0, 0) == 1:
+                card.files[C.string_at(dst).decode()] = b'stock ' + name.encode()
+                return 1
+        return 0
     fw.mock('toolsGetExternCover', find)
 
 
 @pytest.mark.parametrize('head, refused', ((jpeg(0xc2, 3000, 3000), 1), (jpeg(0xc0, 3000, 3000, parts=1), 1),
                                            (jpeg(0xc2, 1000, 1000), 0)))
 def test_player_cover_a_folder_image_kept_from_stock_goes_to_ffmpeg(fw, head, refused):
-    """Now Playing: stock's finder is none for a cover.jpg stock would hold whole, and the fallback gives that file to
-    ffmpeg; a small one is stock's, with no process."""
+    """Now Playing: a cover.jpg stock would hold whole goes to ffmpeg before stock's finder is asked, which would
+    refuse it and show the folder's back.jpg instead; a small one is stock's, with no process."""
     g = api(fw)
     player_rig(fw)
-    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/d.ff': b'jpg'})
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/m/back.jpg': jpeg(0xc0, 600, 600), '/d.ff': b'jpg'})
     builder(fw, card, ff=0)
     finder(fw, card)
     assert g.coverflow_player_cover(b'/m/a.mp3', b'/d', 240, 240) == 1
-    assert card.files['/d'] == (b'jpg' if refused else b'stock') and len(fw.calls('fw_fork')) == refused
+    assert card.files['/d'] == (b'jpg' if refused else b'stock /m/cover.jpg') and len(fw.calls('fw_fork')) == refused
+    assert len(fw.calls('toolsGetExternCover')) == 1 - refused
 
 
 @pytest.mark.parametrize('head, refused', ((jpeg(0xc2, 3000, 3000), 1), (png(4000, 4000), 1), (jpeg(0xc2, 1000, 1000), 0)))
 def test_album_cover_a_folder_image_kept_from_stock_goes_to_ffmpeg_whatever_the_track(fw, head, refused):
-    """The Albums grid's call asks stock's finder itself, before stock's own fallback would: a cover.jpg stock would
-    hold whole is none from it, and goes to ffmpeg as on Now Playing, for an MP3 album too; a small one is stock's,
-    with no process. A track row's call, which has no folder fallback, asks no finder."""
+    """The Albums grid's call gives a cover.jpg stock would hold whole to ffmpeg, as on Now Playing, for an MP3 album
+    too, before stock's finder, which would show the folder's back.jpg instead; a small one is the finder's, with no
+    process. A track row's call, which has no folder fallback, asks no finder."""
     g = api(fw)
-    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/d.ff': b'jpg'})
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/m/back.jpg': jpeg(0xc0, 600, 600), '/d.ff': b'jpg'})
     builder(fw, card, ff=0)
     finder(fw, card)
     assert g.coverflow_grid_cover(b'/m/a.mp3', b'/d', 110, 110) == 0 and not fw.calls('toolsGetExternCover')
     assert g.coverflow_album_cover(b'/m/a.mp3', b'/d', 110, 110) == 1
-    assert card.files['/d'] == (b'jpg' if refused else b'stock') and len(fw.calls('fw_fork')) == refused
+    assert card.files['/d'] == (b'jpg' if refused else b'stock /m/cover.jpg') and len(fw.calls('fw_fork')) == refused
+    assert len(fw.calls('toolsGetExternCover')) == 1 - refused
+
+
+def test_album_cover_a_big_cover_ffmpeg_fails_on_is_a_miss_after_one_show(fw):
+    """An MP3 album whose only picture is a cover.jpg stock would hold whole and ffmpeg can't decode: its first row
+    tries ffmpeg on the cover, the finder (which refuses it) and ffmpeg on the track, and shows none; the next asks
+    nothing, leaving stock's own fallback."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': jpeg(0xc2, 3000, 3000)})
+    builder(fw, card, ff=0)
+    finder(fw, card)
+    assert g.coverflow_album_cover(b'/m/a.mp3', b'/d', 110, 110) == 0 and '/d' not in card.files
+    assert len(fw.calls('fw_fork')) == 2 and len(fw.calls('toolsGetExternCover')) == 1
+    assert g.coverflow_album_cover(b'/m/a.mp3', b'/d', 110, 110) == 0
+    assert len(fw.calls('fw_fork')) == 2 and len(fw.calls('toolsGetExternCover')) == 1
+
+
+def test_album_cover_a_track_row_s_miss_leaves_the_album_row_its_cover(fw):
+    """An Ogg track's row (Folder view) that ffmpeg found no picture in is remembered apart from its album's row,
+    which still gives the folder's big cover.jpg to ffmpeg rather than leave stock's finder its back.jpg."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.opus': b'', '/m/cover.jpg': jpeg(0xc2, 3000, 3000), '/m/back.jpg': jpeg(0xc0, 600, 600)})
+    builder(fw, card, ff=0)
+    finder(fw, card)
+    assert g.coverflow_grid_cover(b'/m/a.opus', b'/d', 110, 110) == 0 and len(fw.calls('fw_fork')) == 1
+    card.files['/d.ff'] = b'jpg'
+    assert g.coverflow_album_cover(b'/m/a.opus', b'/d', 110, 110) == 1 and card.files['/d'] == b'jpg'
+    assert len(fw.calls('fw_fork')) == 2 and not fw.calls('toolsGetExternCover')
 
 
 def test_album_cover_an_mp3_album_with_nothing_kept_from_stock_costs_no_process(fw):

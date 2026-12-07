@@ -118,6 +118,8 @@ HOOKS = {
     # Folder images and online covers: each picture's size, read before any decoder has it, none for one demo would
     # hold whole (coverflow_art.c ringnav_picture_info)
     'toolsGetTidalPictureInfo': (0x5db260, 'ringnav_picture_info', 'picture_info'),
+    # ... and its twin, toolsThumbSpecCover's, the lock screen's and others' (coverflow_art.c ringnav_picture_probe)
+    'toolsGetPictureInfo': (0x5cf430, 'ringnav_picture_probe', 'picture_probe'),
     # AirPlay's cover, through the GOT alone (0x5bd754): a name only as the receiver writes its covers (coverflow_art.c)
     'airplaySetArtcoverInfo': (0x5bd26c, 'ringnav_airplay_art', 'airplay_art'),
     # Power gains Charge limit; Playback gains Artists (Album Artist)
