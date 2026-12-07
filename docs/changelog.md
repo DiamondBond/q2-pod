@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.0**:
+  - Lock screen: the battery percentage turns green while the Q2 charges, as it does in the status bar. This is with **Layout: At a Glance** in every theme, and with **Default** in Minimal and Modern (#719).
   - Bluetooth: **Auto Reconnect**, on the Bluetooth page, turned off stops the Q2 connecting to the last device when it starts or Bluetooth comes on. Select the device on the Bluetooth page to connect. A headset that connects to the Q2 by itself still connects. On, as before, is the default.
   - Now Playing: **Centred Now Playing**, under **Display → Appearance**, fills the screen. The art is larger, on a colour from its cover, and the status bar is gone. A thin bar has the time played and the time left beside it. The heart, play mode, Return and ⋯ show for 2 seconds as the page opens, then fade. Touch the screen away from the art to show them again.
   - Home: the **Shortcut** row, under **Display → Appearance**, can open the **Sleep Timer**, so you set it from Home, not from **System settings → Power** (#707).

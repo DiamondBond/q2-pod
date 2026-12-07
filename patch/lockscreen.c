@@ -360,9 +360,24 @@ static void info_label(widget_t *w, int x, int y, int ww, int h, int px, const c
     slider_label(w, x, y, ww, h, px, "classic-light");
     widget_set_prop_str(w, "style:normal:text_align_h", align);
 }
+/* A lock screen's battery percent, stock's label_battery or At a Glance's, at alpha a of 255: the
+ * bar's charging colour while the bar shows charging (bar_battery_key: a cable Charge Limit holds
+ * off is not), else white. Written and repainted only when its "_charging" changes; a layout that
+ * writes the label white again clears that. */
+void lock_battery_ink(widget_t *w, unsigned a) {
+    int charging = !!(bar_battery_key() & 2);
+    if (!w || widget_get_prop_int(w, "_charging", 0) == charging) return;
+    widget_set_prop_int(w, "_charging", charging);
+    widget_set_prop_int(w, "style:normal:text_color",
+                        (int)(a << 24 | (RGBA(charging ? BATT_CHARGE_RGB : 0xffffff) & 0xffffffu)));
+    widget_invalidate_force(w, 0);
+}
 /* saverscreen_battery_timer's one format for the lock clock (tools/build.py LOCK_CLOCK_FORMAT),
- * stock's hh:mm: with 24-Hour off, H:mm, the 12-hour hour without a leading zero. */
+ * stock's hh:mm: with 24-Hour off, H:mm, the 12-hour hour without a leading zero. Stock calls it
+ * after each write of its battery percent, beside the clock in view_timeinfo, which takes its ink
+ * here. */
 int lock_clock_format(widget_t *clock, const char *format) {
+    if (clock) lock_battery_ink(widget_lookup(P(clock, W_PARENT), "label_battery", 0), 0xff);
     return digit_clock_set_format(clock, g_time24h_flag ? format : "H:mm");
 }
 /* Stock's window, stock's widgets, in screen pixels: over the picture or the page, the status bar

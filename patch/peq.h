@@ -885,10 +885,12 @@ void switch_row(widget_t *win, widget_t *view); /* the toolbar's, as a row */
 void stock_more_speed(widget_t *win);
 void stock_more_into(widget_t *win);
 /* lockscreen.c: ringnav_input's lock screen events, 1 taken; Layout's row was clicked; a label's
- * face (0 the system font) at px, set again only when it changes */
+ * face (0 the system font) at px, set again only when it changes; a battery percent's ink at
+ * alpha a, the bar's charging colour while charging */
 int lockscreen_input(widget_t *wm, event_t *e);
 void lockscreen_layout_turned(widget_t *win);
 void lock_face(widget_t *w, const char *face, int px);
+void lock_battery_ink(widget_t *w, unsigned a);
 /* now_playing.c: the playing track and its cover file, 0 none; navigation.c: a row lit again after
  * its list was rebuilt */
 unsigned np_art_key(void);
