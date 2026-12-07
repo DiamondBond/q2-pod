@@ -1920,10 +1920,12 @@ APP0, EXIF = segment(0xe0, b'JFIF\0' + bytes(9)), segment(0xe1, b'Exif\0\0' + by
 DQT, DHT, DAC = segment(0xdb, bytes(65)), segment(0xc4, bytes(28)), segment(0xcc, bytes(2))
 
 
-def jpeg(sof, w, h, *before):
-    """A JPEG to its scan: SOI, the segments before, the frame header (8 bits, 3 components), SOS (all 3)."""
-    frame = segment(sof, struct.pack('>BHHB', 8, h, w, 3) + bytes(9))
-    return b'\xff\xd8' + b''.join(before) + frame + segment(0xda, b'\3' + bytes(9)) + bytes(64)
+def jpeg(sof, w, h, *before, parts=3, scan=None):
+    """A JPEG to its scan: SOI, the segments before, the frame header (8 bits, parts components), SOS (scan of them,
+    by default all)."""
+    frame = segment(sof, struct.pack('>BHHB', 8, h, w, parts) + bytes(3 * parts))
+    scan = parts if scan is None else scan
+    return b'\xff\xd8' + b''.join(before) + frame + segment(0xda, bytes([scan]) + bytes(2 * scan + 3)) + bytes(64)
 
 
 def decoy(skipped):
@@ -1944,7 +1946,10 @@ DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segme
     (png(4000, 4000), 1), (png(1025, 16), 1), (png(16, 1025), 1), (png(70000, 1), 1), (png(1, 70000), 1),
     (png(1024, 1024), 0), (png(4000, 4000)[:20], 0),
     (jpeg(0xc2, 3000, 3000, APP0, EXIF, DQT, DHT, DAC), 1), (jpeg(0xc2, 1025, 16), 1), (jpeg(0xc2, 16, 1025), 1),
-    (jpeg(0xc6, 2000, 2000), 0), (jpeg(0xca, 2000, 2000), 0), (jpeg(0xce, 2000, 2000), 0),
+    (jpeg(0xc6, 2000, 2000), 1), (jpeg(0xca, 2000, 2000), 1), (jpeg(0xce, 2000, 2000), 1), (jpeg(0xc9, 2000, 2000), 1),
+    (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc1, 16, 1025, scan=2), 1), (jpeg(0xc0, 1024, 1024, scan=1), 0),
+    (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xc0, 1024, 1024, parts=1), 0), (jpeg(0xc0, 4000, 4000, parts=4), 0),
+    (jpeg(0xc0, 4000, 4000, *[APP0] * 63), 1), (jpeg(0xc0, 4000, 4000, *[APP0] * 62), 0),
     (png(4000, 4000).replace(b'IHDR', b'CgBI'), 0),
     (jpeg(0xc2, 1024, 1024, APP0), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc1, 4000, 4000), 0),
     (jpeg(0xc2, 3000, 3000, *[APP0] * 63), 1), (jpeg(0xc2, 3000, 3000, *[APP0] * 64), 1),
@@ -1954,10 +1959,13 @@ DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segme
     (jpeg(0xc0, 4000, 4000, APP0, DRI, COM, APP14, DQT), 0), (jpeg(0xc2, 3000, 3000, APP0, DRI, COM, APP14, DQT), 1),
     (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0)))
 def test_thumb_sends_a_picture_stock_would_decode_whole_to_ffmpeg(fw, head, big):
-    """Stock's PNG reader expands the whole image before its 1024 px test, and libjpeg holds a progressive JPEG's
-    full-size coefficients at any scale, both in demo, the OOM killer's pick (#216): those go to ffmpeg alone, whose
-    child the kernel kills first. A baseline JPEG decodes scaled, so it stays with stock, as does what thumb can't
-    size (a cut-short PNG header, another type) or ffmpeg can't decode (an arithmetic or hierarchical progressive JPEG).
+    """Stock's PNG reader expands the whole image before its 1024 px test, libjpeg holds the full-size coefficients of a
+    JPEG it reads in passes (progressive, arithmetic, hierarchical, or a first scan short of a component) at any
+    scale, and stock's folder-image finder decodes a one-component JPEG unscaled, all in demo, the OOM killer's pick
+    (#216): those over 1024 px go to ffmpeg alone, whose child the kernel kills first, even one ffmpeg can't decode. A
+    colour JPEG whose first scan holds every component decodes scaled in one pass, so it stays with stock, as does what
+    thumb can't size (a cut-short PNG header, another type). A JPEG whose first scan isn't found in its first 64
+    segments counts as one read in passes.
     Fill bytes before a marker are stepped over, and a JPEG whose frame header isn't found in its first 64 segments
     goes to ffmpeg, as it may be a big progressive one (GHSA-w54x-mvfw-c7v3). So does one with a marker that carries
     no length before its frame header: libjpeg steps over it, and a length read there led to a frame header of the
@@ -1983,7 +1991,7 @@ def test_an_embedded_picture_stock_would_hold_whole_is_none_from_stock(fw, hook,
     """toolsGetAlbumCover gives the picture it wrote to /tmp/.tmp_picture to stock's PNG or JPEG thumbnailer by a call
     of its own, so thumb's test is made again at those routines' entries: such a picture is no art from stock, and no
     ffmpeg starts there (the caller's fallback runs it, in its own time). Any other goes on into stock with the call's
-    arguments, and so does another caller's file, a folder image, whatever its size."""
+    arguments, and so does another caller's file, a folder image, which ringnav_picture_info checked before."""
     stock = f'stock_{hook}_trampoline'
     card = Card(fw, {src.decode(): head})
     builder(fw, card, ff=0)
@@ -1992,6 +2000,80 @@ def test_an_embedded_picture_stock_would_hold_whole_is_none_from_stock(fw, hook,
     assert got == 1 - refused and not fw.calls('fw_fork')
     calls = [(C.string_at(s), C.string_at(d), w, h) for s, d, w, h, *_ in (args for _, args in fw.calls(stock))]
     assert calls == ([] if refused else [(src, b'/d', 160, 150)])
+
+
+def probe(fw):
+    return fw.fn('ringnav_picture_info', C.c_int, C.c_char_p, *[C.c_void_p] * 5)
+
+
+@pytest.mark.parametrize('head, refused', (
+    (png(1024, 1024), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc2, 1024, 1024), 0),
+    (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0), (png(4000, 4000), 1), (jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), (UNSIZED, 1),
+    (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xca, 2000, 2000), 1)))
+def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, head, refused):
+    """toolsGetTidalPictureInfo reads the type and size of each picture toolsGetExternCover (a folder's images) and
+    toolsTidalSpecCover (Tidal's and AirPlay's covers) look at, a JPEG's with jpeg_start_decompress, before any
+    decoder: one stock would hold whole is no picture there, stock's body never runs and no ffmpeg starts; any other
+    goes on into it with all six arguments, and its answer comes back."""
+    builder(fw, Card(fw, {'/m/cover.jpg': head}), ff=0)
+    fw.mock('stock_picture_info_trampoline', lambda *_: 1)
+    path, outs = b'/m/cover.jpg', [C.c_int() for _ in range(5)]
+    assert probe(fw)(path, *[C.addressof(o) for o in outs]) == 1 - refused and not fw.calls('fw_fork')
+    calls = [(C.string_at(a[0]), *a[1:6]) for _, a in fw.calls('stock_picture_info_trampoline')]
+    assert calls == ([] if refused else [(path, *[C.addressof(o) for o in outs])])
+
+
+def finder(fw, card):
+    """Stock's folder-image finder over /m/cover.jpg: its probe (ringnav_picture_info, stock's body answering), then
+    stock's decoder writing dst."""
+    info = probe(fw)
+    fw.mock('stock_picture_info_trampoline', lambda *_: 1)
+
+    def find(track, dst, *_):
+        if info(b'/m/cover.jpg', 0, 0, 0, 0, 0) != 1:
+            return 0
+        card.files[C.string_at(dst).decode()] = b'stock'
+        return 1
+    fw.mock('toolsGetExternCover', find)
+
+
+@pytest.mark.parametrize('head, refused', ((jpeg(0xc2, 3000, 3000), 1), (jpeg(0xc0, 3000, 3000, parts=1), 1),
+                                           (jpeg(0xc2, 1000, 1000), 0)))
+def test_player_cover_a_folder_image_kept_from_stock_goes_to_ffmpeg(fw, head, refused):
+    """Now Playing: stock's finder is none for a cover.jpg stock would hold whole, and the fallback gives that file to
+    ffmpeg; a small one is stock's, with no process."""
+    g = api(fw)
+    player_rig(fw)
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/d.ff': b'jpg'})
+    builder(fw, card, ff=0)
+    finder(fw, card)
+    assert g.coverflow_player_cover(b'/m/a.mp3', b'/d', 240, 240) == 1
+    assert card.files['/d'] == (b'jpg' if refused else b'stock') and len(fw.calls('fw_fork')) == refused
+
+
+@pytest.mark.parametrize('head, refused', ((jpeg(0xc2, 3000, 3000), 1), (png(4000, 4000), 1), (jpeg(0xc2, 1000, 1000), 0)))
+def test_album_cover_a_folder_image_kept_from_stock_goes_to_ffmpeg_whatever_the_track(fw, head, refused):
+    """The Albums grid's call asks stock's finder itself, before stock's own fallback would: a cover.jpg stock would
+    hold whole is none from it, and goes to ffmpeg as on Now Playing, for an MP3 album too; a small one is stock's,
+    with no process. A track row's call, which has no folder fallback, asks no finder."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/d.ff': b'jpg'})
+    builder(fw, card, ff=0)
+    finder(fw, card)
+    assert g.coverflow_grid_cover(b'/m/a.mp3', b'/d', 110, 110) == 0 and not fw.calls('toolsGetExternCover')
+    assert g.coverflow_album_cover(b'/m/a.mp3', b'/d', 110, 110) == 1
+    assert card.files['/d'] == (b'jpg' if refused else b'stock') and len(fw.calls('fw_fork')) == refused
+
+
+def test_album_cover_an_mp3_album_with_nothing_kept_from_stock_costs_no_process(fw):
+    """An MP3 album without art: the call asks stock's finder once and, with nothing kept from stock, leaves the row
+    to stock's own fallback, starting no ffmpeg on the cover.jpg stock's decoder failed on."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': b'x'})
+    builder(fw, card, ff=0)
+    fw.mock('toolsGetExternCover', lambda *_: 0)
+    assert g.coverflow_album_cover(b'/m/a.mp3', b'/d', 110, 110) == 0
+    assert len(fw.calls('toolsGetExternCover')) == 1 and not fw.calls('fw_fork') and '/d' not in card.files
 
 
 @pytest.mark.hostile('coverflow_art.c:ringnav_airplay_art')

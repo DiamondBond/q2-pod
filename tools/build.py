@@ -115,6 +115,9 @@ HOOKS = {
     # ... and none from the PNG or JPEG thumbnailer it calls, for a picture demo would hold whole (coverflow_art.c)
     'png_thumb': (0x5cf170, 'ringnav_png_thumb', 'png_thumb'),
     'jpeg_thumb': (0x5cdc58, 'ringnav_jpeg_thumb', 'jpeg_thumb'),
+    # Folder images and online covers: each picture's size, read before any decoder has it, none for one demo would
+    # hold whole (coverflow_art.c ringnav_picture_info)
+    'toolsGetTidalPictureInfo': (0x5db260, 'ringnav_picture_info', 'picture_info'),
     # AirPlay's cover, through the GOT alone (0x5bd754): a name only as the receiver writes its covers (coverflow_art.c)
     'airplaySetArtcoverInfo': (0x5bd26c, 'ringnav_airplay_art', 'airplay_art'),
     # Power gains Charge limit; Playback gains Artists (Album Artist)

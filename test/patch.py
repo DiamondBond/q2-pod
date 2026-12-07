@@ -5235,10 +5235,12 @@ assert m.cover('03.opus',out=b'jpeg')==1 and m.files=={m.dst:b'jpeg'} and 'tools
 assert m.seen.index('pthread_mutex_unlock')<m.seen.index('fork')<m.seen.index('pthread_mutex_lock')
 assert m.cover('04.opus','coverflow_album_cover',extern=1)==1 and m.seen==['toolsGetAlbumCover','toolsGetExternCover']
 assert m.cover('05.opus','coverflow_album_cover',extern=0)==1 and 'fork' in m.seen
+assert m.cover('06.mp3','coverflow_album_cover',extern=0)==0 and m.seen==['toolsGetAlbumCover','toolsGetExternCover'],m.seen
 passed()
 # Stock's PNG and JPEG thumbnailers, entered at stock's own addresses as toolsGetAlbumCover enters them (HOOKS png_thumb,
 # jpeg_thumb) with the embedded picture's file: one of 1024 px goes on into stock's body, 12 bytes in, with the call's
-# arguments; one over it is no art and never gets there, and no ffmpeg starts here. A folder image that size is stock's.
+# arguments; one over it is no art and never gets there, and no ffmpeg starts here. A folder image goes on here whatever
+# its size: stock's picture probe (below) checked it first.
 for name in ('png_thumb','jpeg_thumb'):
     for path,head,stock in (('/tmp/.tmp_picture',png_head(1024,1024),1),('/tmp/.tmp_picture',png_head(1025,1024),0),
                             ('/tmp/.tmp_picture',frame_jpeg(0xc2,16,1025),0),('/mnt/mmc/a/cover.png',png_head(1025,1024),1)):
@@ -5246,6 +5248,25 @@ for name in ('png_thumb','jpeg_thumb'):
         src,dst=m.string(path),m.string('/mnt/mmc/.sldp/x0.jpg')
         assert m.call(address=HOOKS[name][0],args=(src,dst,110,110),gap=0)==0 and m.forks==0,(name,path,m.forks)
         assert [c[:3] for c in m.calls if c[0]=='stock_thumbnailer']==([('stock_thumbnailer',src,dst)] if stock else []),(name,path,m.calls)
+# Stock's picture probe, toolsGetTidalPictureInfo (HOOKS), entered at its own address as toolsGetExternCover (a folder's
+# images: Now Playing, the Albums grid, Folder view) and toolsTidalSpecCover (Tidal's and AirPlay's covers) enter it for
+# each picture before any decoder: one demo would hold whole (over 1024 px: a PNG, or a JPEG read in passes or with one
+# component) never gets 12 bytes in, to stock's body, and is no picture; another goes on there with all six arguments,
+# the last two on the stack. No ffmpeg starts here.
+class ProbeMachine(PhotosMachine):
+    def hook(self,u,address,size,unused):
+        if self.handlers.get(address)=='stock_probe':
+            sp=u.reg_read(UC_MIPS_REG_SP); self.probed.append((*[u.reg_read(r) for r in REGS],self.get(sp+16),self.get(sp+20)))
+        return super().hook(u,address,size,unused)
+probe=HOOKS['toolsGetTidalPictureInfo'][0]
+for path,head,stock in (('/mnt/mmc/a/cover.jpg',frame_jpeg(0xc0,4000,4000),1),('/mnt/mmc/a/folder.png',png_head(1024,1024),1),
+                        ('/tmp/dirairplay/cover-1.jpg',frame_jpeg(0xc2,640,640),1),('/mnt/mmc/a/cover.jpg',frame_jpeg(0xc2,16,1025),0),
+                        ('/mnt/mmc/a/cover.png',png_head(1025,1024),0),('/mnt/mmc/a/front.jpg',frame_jpeg(0xca,2000,2000),0),
+                        ('/mnt/mmc/a/folder.jpg',frame_jpeg(0xc0,4000,4000)[:-14]+b'\xff\xda\x00\x08\x01'+bytes(5),0)):
+    m=ProbeMachine({},{path:head}); m.probed=[]; m.handlers[probe+12]='stock_probe'
+    src,out=m.string(path),[m.alloc(4) for _ in range(5)]
+    assert m.call(address=probe,args=(src,*out[:3]),stack=out[3:],gap=0)==0 and m.forks==0,(path,m.forks)
+    assert m.probed==([(src,*out)] if stock else []),(path,m.probed)
 passed()
 # Folder view's folder row (coverflow_folder_cover): stock asks for each song in directory order (the order
 # they were copied) until one has art; the folder's first song by name, as Folder view lists it, is tried
