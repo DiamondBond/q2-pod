@@ -484,6 +484,7 @@ demo	0x5e0580	0x4	toolsLoadAllFile	the only call to a pointer, after "%s/%s"; to
 demo	0x5e05ac	0x4	toolsLoadAllFile	2nd of 2 calls to tools_scan_folder_list, after "%s/%s"; tools/build.py SCAN_RELIST
 demo	0x5e0d5c	0x4	table_client_load_rows	1st of 2 calls to a pointer; tools/build.py TABLE_LOAD_CALL
 demo	0x5e2044	0x4	table_view_on_event	`addiu $2, $zero, 0x107`, before 1st of 2 calls to widget_dispatch_event_to_target_recursive, after "table_view"; patch/ipod.json event_abi_words
+demo	0x5f49d0	0x4	sub_5f44d8	the load of $25 for 2nd of 3 calls to input_method, after "space"; tools/build.py KANA_UI
 demo	0x5f49e8	0x4	sub_5f44d8	the load of $25 for the only call to pages_set_active_by_name, after "space"; patch/language.c language_keyboard
 demo	0x5f4a78	0x4	sub_5f44d8	the load of $25 for the only call to input_method_set_lang, after "lang"; patch/language.c language_keyboard
 demo	0x5ff13c	0x4	hscroll_label_inner_width	`addiu $6, $zero, 0x2` (1st of 2 such), before 1st of 2 calls to style_get_int; patch/offsets.inc NP_CAPS_PX
