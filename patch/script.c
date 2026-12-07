@@ -424,14 +424,28 @@ unsigned devanagari_cluster(const unsigned *text, unsigned n, unsigned *used) {
     return text[0];
 }
 
+/* 1 for the zero-width controls GLYPH_FALLBACK lists: the Arabic letter mark, ZWSP to RLM, the
+ * isolates and U+FEFF, FriBidi's lam-alef filler. stb's get_glyph answers RET_NOT_FOUND for a glyph
+ * with no ink but a space's, so the pack's empty glyph for one counted as missing and moved the pen
+ * on: a gap in every لا. */
+static int zero_width(unsigned c) {
+    return c == 0x61c || (c >= 0x200b && c <= 0x200f) || (c >= 0x2066 && c <= 0x2069) ||
+           c == 0xfeff;
+}
+
 /* font_get_glyph, which the build jumps here from (a leaf: FONT_GLYPH_LEAF), the whole of it: the
  * font's get_glyph, the pack's font's for a character it is for, a picked theme's face's for one
  * it has (picked_face), stock's default.ttf's for one a subset face lacks, the pack's cjk.ttf for a
  * CJK character default.ttf lacks (cjk_dropped), a combining mark placed over its letter
- * (mark_place). Bad params (0x10) as stock's for no font, no get_glyph or no glyph. */
+ * (mark_place). A zero-width control is found with no ink and no advance, as stb answers a space,
+ * whatever the font. Bad params (0x10) as stock's for no font, no get_glyph or no glyph. */
 int ringnav_font_glyph(font_t *font, unsigned chr, unsigned size, void *glyph) {
     const font_t *asked = font;
     font_t *own;
+    if (font && glyph && zero_width(chr)) {
+        *(glyph_t *)glyph = (glyph_t){ 0 };
+        return 0;
+    }
     if (chr - DEVA_GLYPH < DEVA_GLYPH_COUNT ||
         in_ranges(chr, glyph_ranges, sizeof glyph_ranges / sizeof *glyph_ranges)) {
         font_t *pack = pack_font();
