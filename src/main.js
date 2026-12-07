@@ -446,7 +446,7 @@ function peek() {
   const raw = 'https://raw.githubusercontent.com/';
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-  const said = fetch(raw + 'DiamondBond/q2-pod/main/README.md').then((r) => r.text()).then((t) => {
+  const said = fetch(raw + 'DiamondBond/q2-pod/main/docs/apps.md').then((r) => r.text()).then((t) => {
     const m = {};
     for (const tr of new DOMParser().parseFromString(t, 'text/html').querySelectorAll('tr')) {
       const a = tr.querySelector('a[href^="https://github.com/"]');
