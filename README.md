@@ -72,7 +72,7 @@ The [user guide][guide] covers every control, EQ, Cover Flow and more tips.
 
 ## Documentation
 
-- **For users:** [User guide][guide] · [Setup](docs/setup.md) · [Library](docs/library.md) · [Apps and games](docs/apps.md) · [Changelog](docs/changelog.md) · [Accessibility](ACCESSIBILITY.md)
+- **For users:** [User guide][guide] · [Setup](docs/setup.md) · [Features](docs/features.md) · [Library](docs/library.md) · [Apps and games](docs/apps.md) · [Changelog](docs/changelog.md) · [Accessibility](ACCESSIBILITY.md)
 - **Hardware:** [Specs and internals](docs/hardware.md) · [Replacing the battery](docs/battery.md) · [Teardown photo](docs/teardown.jpg)
 - **For developers:** [Building](docs/building.md) · [Releasing](docs/releasing.md) · [Internals](docs/internals.md) · [Remote control (dev builds)](docs/remote.md) · [Contributing](CONTRIBUTING.md) · [Making a card app](CONTRIBUTING.md#adding-an-app)
 
