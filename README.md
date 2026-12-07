@@ -23,9 +23,17 @@
 
 ## Features
 
-Q2 Pod turns the Shanling Q2 into an iPod-style music player that feels finished. The wheel glides, Cover Flow flips through your albums, songs play gapless or crossfade, and four themes look right in light and dark. Stream Spotify, Tidal and Internet Radio, play from your iPhone over AirPlay, follow synced lyrics, and let the rest stay out of your way.
+Spin. Flip. Play. Everything else stays out of your way.
 
-**[Everything Q2 Pod does →](docs/features.md)**
+Everything you loved about the iPod. Now on the Shanling Q2.
+
+**[See every feature →](docs/features.md)**
+
+## Apps and games
+
+More from the App Store, right on the Q2: Jellyfin, Plex, Rockbox, Doom and dozens more.
+
+**[Browse the apps and games →](docs/apps.md)**
 
 ## Installing & Updating
 
@@ -52,12 +60,6 @@ Q2 Pod turns the Shanling Q2 into an iPod-style music player that feels finished
 | **Swipe down from the top**    | Quick Settings. Hold Play/Pause there to switch the wheel between brightness and volume. |
 
 The [user guide][guide] covers every control, EQ, Cover Flow and more tips.
-
-## Apps and games
-
-The App Store on the Q2 adds more over Wi-Fi: Rockbox, Spotify, Jellyfin, Plex, podcasts, books and videos, and games from Wordle to Doom. Install, update and remove each one from the Q2 itself.
-
-**[Browse the apps and games →](docs/apps.md)**
 
 ## Restoring stock firmware
 
