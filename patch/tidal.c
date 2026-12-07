@@ -41,6 +41,10 @@ char *tidal_name(char *out, unsigned n, const char *key, const char *artist, con
 extern int stock_tidal_trampoline(const char *url);
 
 #define TIDAL_STOP_MS 3000 /* stopped this long, the player was stopped, not between tracks */
+/* One copy's bytes at most: a transfer said to be over this, or past it, ends and keeps nothing, so
+ * one reply fills no more of the card, and trim no more of the cache. ponytail: a long 24-bit track
+ * can be over it, and streams each time. */
+#define TIDAL_COPY_MAX (1LL << 30)
 /* tag()'s remux, killed after this (ff_reap): it copies a whole song on the card (a 24-bit album
  * track, 100 MB and more) on the download thread. ponytail: a guess, 5 minutes; FF_WAIT_MS is a
  * picture's. */
@@ -148,6 +152,7 @@ static void trim(void) {
 static int progress(void *stopped_at, long long a, long long b, long long c, long long d) {
     unsigned *at = stopped_at,
              now = (unsigned)now_ms(); /* low 32 bits: the difference below wraps safely */
+    if (a > TIDAL_COPY_MAX || b > TIDAL_COPY_MAX) return 1; /* its size as told, or so far */
     if (at[1]) return !td.all;   /* Download All's: nothing played stops it, only its own end */
     if (mclGetPlayStatus() != 1) /* 1 stopped */
         *at = 0;

@@ -1128,6 +1128,16 @@ def test_download_all_s_transfer_goes_on_through_a_skip_and_a_stop_until_it_ends
     assert s.poll() == 1
 
 
+@pytest.mark.parametrize('all_', [0, 1])
+def test_a_copy_over_a_gigabyte_said_or_so_far_ends_its_transfer_download_all_s_too(fw, all_):
+    s = Stream(fw)
+    s.at[1], s.td.all = all_, 0x1000 * all_
+    gb = 1 << 30
+    assert s.fn(s.at, gb, gb, 0, 0) == 0
+    assert s.fn(s.at, gb + 1, 0, 0, 0) == 1  # its size as told, before a byte of it
+    assert s.fn(s.at, 0, gb + 1, 0, 0) == 1  # no size told: the bytes so far
+
+
 def test_the_clock_wrapping_32_bits_still_measures_the_stop(fw):
     s = Stream(fw)
     s.ms, s.status = 2**32 - 1000, 1
