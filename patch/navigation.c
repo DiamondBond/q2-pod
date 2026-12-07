@@ -3624,8 +3624,16 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
             *color = (*color & 0xff000000u) | (enabled ? 0xffffff : 0xaaaaaa);
         }
         unsigned ink = sel_text(S);
-        if ((ipod_light() || ink) && painting_in(st.sel_accent)) {
+        /* Modern's coloured bar: stock's grey second line is a soft white, 3/16 of the way from
+         * white to the bar (Cobalt's #D7E3F7), a step under the row's white, in both halves; a card
+         * theme's stated muted stays its own */
+        int soft = !ink && (*color & 0xffffff) == 0xaaaaaa &&
+                   T->painter[PAINT_SELECTION] == SEL_BAR && !card_theme_quiet();
+        if ((ipod_light() || ink || soft) && painting_in(st.sel_accent)) {
             if (ink) *color = (*color & 0xff000000u) | (RGBA(ink) & 0xffffff);
+            if (soft)
+                *color =
+                    (*color & 0xff000000u) | (RGBA(mix(0xffffff, S->tones[0], 3, 16)) & 0xffffff);
             return color;
         }
         int selected = selected_ink();

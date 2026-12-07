@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.0**:
+  - Display: in Modern, the selected row's second line, such as the line under a theme or a tip in Setup, or an app's owner in the App Store, is a soft white on the coloured bar, not grey, so it is easier to read. It stays a step below the white first line.
   - Lock screen: the battery percentage turns green while the Q2 charges, as it does in the status bar. This is with **Layout: At a Glance** in every theme, and with **Default** in Minimal and Modern (#719).
   - Bluetooth: **Auto Reconnect**, on the Bluetooth page, turned off stops the Q2 connecting to the last device when it starts or Bluetooth comes on. Select the device on the Bluetooth page to connect. A headset that connects to the Q2 by itself still connects. On, as before, is the default.
   - Setup: the first start opens eight screens over Home, once: Welcome, Wi-Fi, Language, Playback, System, Power, Theme and Tips. **Get Started** begins, **Skip** closes it, **Continue** goes to the next screen, and a theme pick goes on to Tips. Tips shows ten controls and settings that are easy to miss, such as **Volume Guard** and the lock in Quick Settings for a Q2 in a pocket; Centre there ends Setup, and a theme that restarts the Q2 comes back to it. Wi-Fi is passed over when the Q2 is connected. **More Languages…** downloads the languages, and another language restarts the Q2 into it, with Setup going on from Playback. Setup turns Auto-standby off. A reset brings Setup back.

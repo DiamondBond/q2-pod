@@ -6016,6 +6016,15 @@ m=Machine(); m.config['MINIMAL_ACCENT']='4'; w,rows=m.page_list(3)
 begin(m,w); begin(m,rows[0]); assert style_color(m,0xffffffff)[1]==0xffffffff and style_color(m,0xffaaaaaa)[1]==0xffaaaaaa
 end(m,rows[0]); begin(m,rows[1]); assert style_color(m,0xffaaaaaa)[1]==0xff000000|O['SUDO_MUTED']
 end(m,rows[1]); end(m,w)
+# Modern's coloured bar: the selected row's second line soft white (Cobalt's), in both halves, under its white; Graphite's grey bar keeps stock's.
+for light in '01':
+    m=Machine(); m.config.update(ACCENT='4',THEME='2',LIGHT=light); w,rows=m.page_list(3)
+    begin(m,w); begin(m,rows[0]); assert (style_color(m,0xffaaaaaa)[1],style_color(m,0xffffffff)[1])==(color_t(0xd7e3f7),0xffffffff),light
+    end(m,rows[0]); end(m,w)
+m=Machine(); m.config.update(ACCENT='0',THEME='2'); w,rows=m.page_list(3)
+begin(m,w); begin(m,rows[0]); assert style_color(m,0xffaaaaaa)[1]==0xffaaaaaa
+end(m,rows[0]); begin(m,rows[1]); assert style_color(m,0xffaaaaaa)[1]==0xffaaaaaa
+end(m,rows[1]); end(m,w)
 m=Machine(); view,imgs=home_list(m); begin(m,view)
 labels=[m.nodes[m.get(img+O['W_PARENT'])]['children'][0] for img in imgs]
 begin(m,labels[0]); assert style_color(m,0xffffffff)[1]==0xffffffff

@@ -910,7 +910,7 @@ the second, which stock's default slider style would otherwise supply. 1.3.9 fir
 
 **Theme: Modern** is the iPod look 1.0.1 to 1.6.5 called Classic, drawn at runtime over Minimal's
 layout and assets: the accent's full-width selection bar under white text (an inset pill under
-Rounded Corners), with Home's chevron on its bar, coloured settings icons and the stock
+Rounded Corners), a row's grey second line on it a soft white, 3/16 of the way from white to the bar (Cobalt's `#D7E3F7`), with Home's chevron on its bar, coloured settings icons and the stock
 `list_into`, Home's menu in the stock font, a bold Now Playing title, and Now Playing's 8-pixel capsule and play/pause glyph.
 Its battery is Minimal's, and so is its status bar, but in Light Mode the bar is an iPod's flat grey (`LIGHT_BAR`).
 
