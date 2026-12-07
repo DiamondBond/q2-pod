@@ -38,7 +38,7 @@ def decode(data):
     try:
         w, h, _, kind = struct.unpack('>IIBB', data[16:26])
         at, idat = 8, b''
-        while at < len(data):
+        while at < len(data) and data[at + 4:at + 8] != b'IEND':  # as stb, nothing after IEND read
             n, tag = struct.unpack('>I4s', data[at:at + 8])
             idat += data[at + 8:at + 8 + n] if tag == b'IDAT' else b''
             at += 12 + n
