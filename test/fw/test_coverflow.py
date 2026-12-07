@@ -1921,9 +1921,9 @@ DQT, DHT, DAC = segment(0xdb, bytes(65)), segment(0xc4, bytes(28)), segment(0xcc
 
 
 def jpeg(sof, w, h, *before):
-    """A JPEG to its scan: SOI, the segments before, the frame header (8 bits, 3 components), SOS."""
+    """A JPEG to its scan: SOI, the segments before, the frame header (8 bits, 3 components), SOS (all 3)."""
     frame = segment(sof, struct.pack('>BHHB', 8, h, w, 3) + bytes(9))
-    return b'\xff\xd8' + b''.join(before) + frame + segment(0xda, bytes(10)) + bytes(64)
+    return b'\xff\xd8' + b''.join(before) + frame + segment(0xda, b'\3' + bytes(9)) + bytes(64)
 
 
 def decoy(skipped):
