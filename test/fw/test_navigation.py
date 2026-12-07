@@ -392,14 +392,14 @@ def test_display_settings(fw, clock, st, values, theme, home, light):
 
 
 @pytest.mark.parametrize('values, name', [
-    ({}, b'Favourites'), (dict(SHORTCUT=b'0'), b'rockbox'), (dict(SHORTCUT=b'0', SHORTCUT_APP=b'mixtape'), b'mixtape'),
+    ({}, b'Playlists'), (dict(SHORTCUT=b'0'), b'rockbox'), (dict(SHORTCUT=b'0', SHORTCUT_APP=b'mixtape'), b'mixtape'),
     (dict(SHORTCUT=b'0', SHORTCUT_APP=b'Bad id'), b'rockbox'),  # an older build's 0, no key: the app it was
     (dict(SHORTCUT=b'10', SHORTCUT_APP=b'mixtape'), b'groovebox'),  # an older build's 10
     (dict(SHORTCUT=b'1'), b'Artists'), (dict(SHORTCUT=b'2'), b'Albums'), (dict(SHORTCUT=b'3'), b'Favourites'),
     (dict(SHORTCUT=b'4'), b'Rated Albums'), (dict(SHORTCUT=b'5'), b'Shuffle'), (dict(SHORTCUT=b'6'), b'Games'),
     (dict(SHORTCUT=b'7'), b'Playlists'), (dict(SHORTCUT=b'8'), b'Podcasts'), (dict(SHORTCUT=b'9'), b'Audiobooks'),
-    (dict(SHORTCUT=b'11'), b'Favourites'),  # None: the carousel's card takes the default
-    (dict(SHORTCUT=b'12'), b'Rated Artists'), (dict(SHORTCUT=b'13'), b'Sleep Timer'), (dict(SHORTCUT=b'14'), b'Favourites'), (dict(SHORTCUT=b'1x'), b'Favourites'),
+    (dict(SHORTCUT=b'11'), b'Playlists'),  # None: the carousel's card takes the default
+    (dict(SHORTCUT=b'12'), b'Rated Artists'), (dict(SHORTCUT=b'13'), b'Sleep Timer'), (dict(SHORTCUT=b'14'), b'Playlists'), (dict(SHORTCUT=b'1x'), b'Playlists'),
 ])
 def test_shortcut(fw, clock, values, name):
     """A card app not on the card is named by its id (no slot has its name)."""

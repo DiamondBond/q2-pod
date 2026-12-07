@@ -389,9 +389,9 @@ def test_appearance_lists_theme_then_minimals_options_in_its_order(fw):
     read = readings(page.view())
     # the running theme's name, and Accent at Minimal's own default, under its own key
     assert read['Theme'] == t['name'] and read['Accent'] == accent_name(t, host.tools_theme.accent_default(t))
-    # nothing stored: the payload's own defaults (dark, Minimal round, Split, the clock in the title); no Rockbox: Favourites
+    # nothing stored: the payload's own defaults (dark, Minimal round, Split, the clock in the title); no Rockbox: Playlists
     assert (read['Light Mode'], read['Rounded Corners'], read['Home'], read['Shortcut'], read['Time in Title']) == \
-        ('Off', 'On' if t['name'] == 'Minimal' else 'Off', 'Split', 'Favourites', 'On')
+        ('Off', 'On' if t['name'] == 'Minimal' else 'Off', 'Split', 'Playlists', 'On')
     assert read['Show Wordmark'] == 'On'
     assert read['Show Sample Rate'] == 'Off'
     ui.click(button_of(page.view(), 'Show Sample Rate'))
@@ -428,7 +428,7 @@ def test_classic_appearance_rows_read_title_and_value_and_its_own_options(fw):
     assert own and [read[o['label']] for o in own] == [o['names'][o['def']] for o in own]  # each at its default
     # nothing stored: the payload's own defaults, Battery's Icon one of Classic's two
     assert (read['Light Mode'], read['Home'], read['Shortcut'], read['Battery'], read['Time in Title']) == \
-        ('Off', 'Split', 'Favourites', 'Icon', 'On')
+        ('Off', 'Split', 'Playlists', 'Icon', 'On')
 
 
 def clicks_of(fw, ui, page, title, n):
@@ -492,7 +492,7 @@ def shortcut_page(fw, ui, **config):
     return page
 
 
-@pytest.mark.parametrize('config, chosen', [({}, 'Favourites'), ({'SHORTCUT': b'11'}, 'None'), ({'SHORTCUT': b'0'}, None),
+@pytest.mark.parametrize('config, chosen', [({}, 'Playlists'), ({'SHORTCUT': b'11'}, 'None'), ({'SHORTCUT': b'0'}, None),
                                             ({'SHORTCUT': b'0', 'SHORTCUT_APP': b'snake'}, 'Snake')])
 def test_the_shortcut_picker_lists_fixed_ones_then_apps_then_games(fw, config, chosen):
     ui = Ui(fw)

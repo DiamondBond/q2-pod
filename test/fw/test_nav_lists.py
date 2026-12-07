@@ -1984,10 +1984,11 @@ def test_home_shows_its_shortcut_row_unless_it_is_none_or_a_missing_app(fw, shor
 
 @pytest.mark.parametrize('shortcut, page, context', [
     (1, b'localmusic/localclass_page', 0xf004), (3, b'localmusic/allmusic_page', 0xf00a),
-    (7, b'localmusic/playlist_page', 0), (13, b'systemset/sleepshutdown_page', 0), (11, b'localmusic/allmusic_page', 0xf00a),  # None: the carousel's card opens Favorites
+    (7, b'localmusic/playlist_page', 0), (13, b'systemset/sleepshutdown_page', 0), (11, b'localmusic/playlist_page', 0),  # None: the carousel's card opens Playlists
+    (None, b'localmusic/playlist_page', 0),  # no key: Playlists
 ])
 def test_the_home_shortcut_opens_its_list(fw, shortcut, page, context):
-    theme(fw, 0, SHORTCUT=shortcut)
+    theme(fw, 0, **({} if shortcut is None else {'SHORTCUT': shortcut}))
     fw.fn('home_shortcut_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     (name, ctx), = [a[:2] for _, a in fw.calls('navigator_to_with_context')]
     assert C.string_at(name) == page and ctx == context

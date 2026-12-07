@@ -275,12 +275,12 @@ _Static_assert(sizeof np_pages / sizeof *np_pages == NP_N, "one page per NP_* la
 /* The Now Playing page: the theme's layout, which Centred Now Playing forces to NP_CENTRED. */
 int np_layout(void) { return setting(SETTING_NPCENTRED) ? NP_CENTRED : theme()->np_layout; }
 /* Shortcut with no key (or a value this build does not know, such as an old build's reading of a
- * newer one) is Favourites. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
+ * newer one) is Playlists. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
  * (ipod_home_shown); the carousel's card, which cannot leave, takes the default
  * (shortcut_target). SHORTCUT_APP is the card app shortcut_app names. */
 int shortcut(void) {
     accent();
-    return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut : 3;
+    return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut : 7;
 }
 const char *shortcut_app(void) { return accent(), shortcut_id; }
 /* The picker's choice: v, and for SHORTCUT_APP the app's id, saved. */
@@ -297,7 +297,7 @@ void shortcut_set(int v, const char *id) {
  * cards too); a card left out would need re-adding with the setting. */
 static int shortcut_target(void) {
     int s = shortcut();
-    return s == SHORTCUT_NONE ? 3 : s;
+    return s == SHORTCUT_NONE ? 7 : s;
 }
 /* Whether the Shortcut opens a card app (coverflow_home.c's pane: its pane.png, else the Games
  * icon). */
