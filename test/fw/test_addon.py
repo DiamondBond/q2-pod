@@ -832,7 +832,7 @@ def test_a_manifest_can_drop_the_stop_row_and_take_now_playings_more(fw, manifes
 def test_a_wifi_app_can_ask_for_the_radio_while_music_plays(fw, manifest, asks):
     """wifiplay=1 on a wifi=1 app: Smart Wi-Fi's addon_wifiplay counts it while music plays, started or not (the
     radio off stopped it, and playing brings both back); not paused or stopped, nor an app the link doesn't start."""
-    card(fw, one=manifest, two=b'name=Two\n')
+    world = card(fw, one=manifest, two=b'name=Two\n')
     status = [2]
     fw.mock('mclGetPlayStatus', lambda *_: status[0])
     wifiplay = fw.fn('addon_wifiplay', C.c_int)
@@ -850,6 +850,9 @@ def test_a_wifi_app_can_ask_for_the_radio_while_music_plays(fw, manifest, asks):
         assert wifiplay() == 0
         setattr(one, held, 0)
     one.present = 0  # taken off the card
+    assert wifiplay() == 0
+    one.present = 1
+    del world.files[b'/mnt/mmc/.one/q2-one']  # deleted over USB storage, no link to scan the card again
     assert wifiplay() == 0
 
 

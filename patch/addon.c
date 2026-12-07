@@ -1614,12 +1614,15 @@ int addon_running(void) {
 /* Smart Wi-Fi (smart_wifi.c smart_needed): music plays, and an app on the card that follows the
  * link asked for the radio then (q2app wifiplay=1): a remote for one, there whenever the Q2 is in
  * use, which the radio off would stop (addon_wifi.c) with no way for a phone to bring it back. Not
- * for one the link doesn't start: a hidden one, a bt=1 one, or one the user stopped (wifi_off). */
+ * for one the link doesn't start: a hidden one, a bt=1 one, or one the user stopped (wifi_off).
+ * The card as it is now, as addon_follow_start reads it: one deleted over USB storage keeps present
+ * until a scan, which nothing runs while there is no link and Bluetooth is off. */
 int addon_wifiplay(void) {
     if (mclGetPlayStatus() != 2) return 0;
     for (int i = 0; i < ap.n; ++i) {
         const app_t *a = &ap.a[i];
-        if (a->wifiplay && a->present && !a->hidden && !a->bt && !a->wifi_off) return 1;
+        if (a->wifiplay && a->present && !a->hidden && !a->bt && !a->wifi_off && !access(a->bin, 0))
+            return 1;
     }
     return 0;
 }
