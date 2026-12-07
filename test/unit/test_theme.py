@@ -13,6 +13,7 @@ from ipod import Geometry, O, SET0
 from theme import ThemeError
 
 CLASSIC_LIGHT, CLASSIC_LIGHT_TEXT = (theme.sets(theme.builtins()[1])[s] for s in ('classic-light', 'classic-light-text'))  # Classic's sets: its theme.xml
+COMPACT = theme.sets(theme.builtins()[4])['compact']
 
 
 def error(f, *args):
@@ -191,7 +192,7 @@ def set0_builtins():
 
 def set0_themes(tmp_path):
     """Minimal and Modern in tmp_path, Modern at index 1 (no Classic between them)."""
-    shutil.copytree(THEMES, tmp_path, dirs_exist_ok=True, ignore=shutil.ignore_patterns('classic-*'))
+    shutil.copytree(THEMES, tmp_path, dirs_exist_ok=True, ignore=shutil.ignore_patterns('classic-*', 'compact'))
     p = tmp_path/'modern'/'theme.xml'
     p.write_text(p.read_text().replace('index="2"', 'index="1"'))
 
@@ -452,8 +453,9 @@ def test_a_shadow_past_its_alphas_is_an_error():
     theme.validate({**t, 'pane_shadow_a': (9, 8, 7)}, 't.xml')
 
 
-def test_minimal_and_modern_take_a_card_themes_colours_and_the_classics_dont():
-    assert {t['id']: t['card_colors'] for t in theme.builtins()} == {'minimal': 1, 'classic-light': 0, 'modern': 1, 'classic-modern': 0}
+def test_minimal_modern_and_compact_take_a_card_themes_colours_and_the_classics_dont():
+    assert {t['id']: t['card_colors'] for t in theme.builtins()} == {'minimal': 1, 'classic-light': 0, 'modern': 1, 'classic-modern': 0,
+                                                                     'compact': 1}
 
 
 def test_card_colors_needs_one_scheme_array_for_both_halves():
@@ -462,18 +464,37 @@ def test_card_colors_needs_one_scheme_array_for_both_halves():
         theme.validate({**classic, 'card_colors': 1}, 't.xml')
 
 
-@pytest.mark.parametrize('geom, offered', [('ipod', None), ('wide', None), ('ipod', ['ipod', 'wide'])])
-def test_card_colors_needs_the_ipod_set_alone(monkeypatch, geom, offered):
-    """A card theme's rules hold card_widgets.inc's boxes, the ipod set's: a theme that can boot another set can't
-    take them."""
-    monkeypatch.setitem(theme.GEOMETRIES, 'wide', Geometry(name='wide'))
-    minimal = theme.builtins()[0]
-    t = {**minimal, 'geom_set': geom, 'opts': [*minimal['opts'], {'key': 'X', 'sets': offered, 'def': 0, 'names': ['Off', 'On']}]}
-    if (geom, offered) == ('ipod', None):
-        theme.validate(t, 't.xml')
-    else:
-        with pytest.raises(theme.ThemeError, match='card.theme.colors needs geometry set ipod alone$'):
-            theme.validate(t, 't.xml')
+def test_card_colors_take_the_ipod_set_and_one_other(tmp_path):
+    """A card theme's rules hold card_widgets.inc's boxes, the ipod set's and one other's (card_rules.c box_of): the
+    themes that take them boot those two sets at most."""
+    set0_themes(tmp_path)
+    def put(folder, index, geom):
+        (tmp_path/folder).mkdir()
+        (tmp_path/folder/'theme.xml').write_text(f'<theme format="1" id="{folder}" name="{folder}" index="{index}" extends="modern">'
+                                                 f'<geometry name="{geom}"/><geometry set="{geom}"/></theme>')
+    put('t', 2, 'wide')
+    assert [t['geom_set'] for t in theme.builtins(tmp_path)] == ['ipod', 'ipod', 'wide']
+    put('u', 3, 'tall')
+    assert error(theme.builtins, tmp_path) == \
+        'u/theme.xml:1: card.theme.colors: patch/card_widgets.inc has boxes for set ipod and one other, not tall and wide'
+
+
+def test_card_colors_count_the_set_a_theme_s_option_offers(tmp_path):
+    """Minimal and Modern boot ipod, and wide when their Art option says On: the card boxes hold wide, so a card theme
+    on tall is one set too many."""
+    set0_themes(tmp_path)
+    art = '<option key="ART" label="Art" default="Off"><value label="Off" set="ipod"/><value label="On" set="wide"/></option>'
+    for f in ('minimal', 'modern'):
+        p = tmp_path/f/'theme.xml'
+        p.write_text(re.sub(r'<option setting="np_layout"[^>]*/>', lambda m: m.group(0) + art, p.read_text()))
+    p = tmp_path/'minimal'/'theme.xml'
+    p.write_text(p.read_text().replace('<option key="STATUSBAR"', '<geometry name="wide"/><option key="STATUSBAR"', 1))
+    assert [t['geom_set'] for t in theme.builtins(tmp_path)] == ['ipod', 'ipod']
+    (tmp_path/'u').mkdir()
+    (tmp_path/'u'/'theme.xml').write_text('<theme format="1" id="u" name="u" index="2" extends="modern"><geometry name="tall"/><geometry set="tall"/>'
+                                          '<option setting="accent" key="ACCENT" default="graphite"/></theme>')
+    assert error(theme.builtins, tmp_path) == \
+        'u/theme.xml:1: card.theme.colors: patch/card_widgets.inc has boxes for set ipod and one other, not tall and wide'
 
 
 def test_classic_light_battery_offers_icon_percent_and_inside():
@@ -563,7 +584,7 @@ def test_emit_both(tmp_path):
 
 
 def test_playing_layout_builtins_ipod():
-    assert [t['np_layout'] for t in theme.builtins()] == [0, 0, 0, 0]
+    assert [t['np_layout'] for t in theme.builtins()] == [0, 0, 0, 0, 0]
 
 
 def test_playing_layout_resolves_centred():
@@ -577,7 +598,7 @@ def test_playing_layout_rejects_unknown():
 
 def test_emit_np_layout(tmp_path):
     theme.emit(theme.builtins(), tmp_path)
-    assert (tmp_path/'themes.inc').read_text().count('.np_layout = NP_IPOD,') == 4
+    assert (tmp_path/'themes.inc').read_text().count('.np_layout = NP_IPOD,') == 5
 
 
 def test_view_attr():
@@ -589,8 +610,8 @@ def test_view_attr():
 # Enum fields and value counts come out as C names, so a reordered or added value is a compile error.
 def test_emit_names_enums_and_counts(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
-    assert [inc.count(f'.painter[PAINT_SELECTION] = {p},') for p in ('SEL_CARD', 'SEL_STOPS', 'SEL_BAR')] == [1, 2, 1]
-    assert inc.count('.np_layout = NP_IPOD,') == 4 and '.np_layout = 0,' not in inc
+    assert [inc.count(f'.painter[PAINT_SELECTION] = {p},') for p in ('SEL_CARD', 'SEL_STOPS', 'SEL_BAR')] == [1, 2, 2]
+    assert inc.count('.np_layout = NP_IPOD,') == 5 and '.np_layout = 0,' not in inc
     for name, (_, values) in theme.SETTINGS.items():
         assert f'#define SETTING_N_{name.upper()} {len(values)}\n' in inc
 
@@ -634,7 +655,7 @@ def test_coverflow_eye_turn_stays_in_range():
 def test_coverflow_thumb_is_every_themes():  # the page's numbers, all retunable: Classic's, in all three
     assert set(CLASSIC_THUMB) == set(theme.CF_THUMB)
     ts = theme.builtins()
-    assert sorted(t['id'] for t in ts) == ['classic-light', 'classic-modern', 'minimal', 'modern']
+    assert sorted(t['id'] for t in ts) == ['classic-light', 'classic-modern', 'compact', 'minimal', 'modern']
     for t in ts:
         assert {a: t[f'cf.{a}'] for a in CLASSIC_THUMB} == CLASSIC_THUMB, t['id']
 
@@ -741,10 +762,10 @@ def test_emit_cf(tmp_path):
 
 # page_list's rows, detail rows and in-page title: 48/64/48 unless a theme sets them (open class).
 def test_page_rows_defaults_and_classic_light():
-    assert [(t['page_row'], t['page_detail'], t['page_title_h']) for t in theme.builtins()] == [(48, 64, 48), (32, 52, 0), (48, 64, 48), (32, 52, 0)]
-    assert [t['page_x'] for t in theme.builtins()] == [O['CF_EDGE'], 20, O['CF_EDGE'], 20]
+    assert [(t['page_row'], t['page_detail'], t['page_title_h']) for t in theme.builtins()] == [(48, 64, 48), (32, 52, 0), (48, 64, 48), (32, 52, 0), (32, 52, 0)]
+    assert [t['page_x'] for t in theme.builtins()] == [O['CF_EDGE'], 20, O['CF_EDGE'], 20, 20]
     # a detail row's boxes; a box holds its font at Classic's sizes (a label draws nothing in a shorter one)
-    assert [(t['page_cap_y'], t['page_cap_h'], t['page_det_y'], t['page_det_h']) for t in theme.builtins()] == [(4, 32, 36, 24), (-1, 28, 28, 18), (4, 32, 36, 24), (-1, 28, 28, 18)]
+    assert [(t['page_cap_y'], t['page_cap_h'], t['page_det_y'], t['page_det_h']) for t in theme.builtins()] == [(4, 32, 36, 24), (-1, 28, 28, 18), (4, 32, 36, 24), (-1, 28, 28, 18), (-1, 28, 28, 18)]
     cl = theme.builtins()[1]
     assert cl['page_cap_h'] >= cl['font_px[ROLE_TALL]'] and cl['page_det_h'] >= cl['font_px[ROLE_META]'] and cl['page_row'] >= cl['font_px[ROLE_TITLE]']
     t = resolved('<view name="page"><element name="rows" height="30" detail_height="56" detail_y="30" detail_h="24"/><element name="title" height="0"/></view>')
@@ -770,7 +791,7 @@ def test_page_rows_reject(body, message):
 def test_emit_page_rows(tmp_path):
     theme.emit(theme.builtins(), tmp_path)
     text = (tmp_path/'themes.inc').read_text()
-    assert text.count('.page_row = 48,') == 2 and text.count('.page_detail = 52,') == 2 and text.count('.page_title_h = 0,') == 2 and text.count('.page_cap_y = -1,') == 2
+    assert text.count('.page_row = 48,') == 2 and text.count('.page_detail = 52,') == 3 and text.count('.page_title_h = 0,') == 3 and text.count('.page_cap_y = -1,') == 3
 
 
 TEST = Geometry(name='test', pitch=28)
@@ -880,7 +901,7 @@ def test_theme_level_halves():
 def test_scheme_mode_paper_ink():
     t = resolved('<colorScheme mode="light" light.paper="#ffffff" light.ink="#000000"/>')
     assert {(s['mode'], s['paper'], s['ink']) for s in t['schemes'] if s['fill']} == {(1, 0xffffff, 0)}
-    minimal, classic, modern, _ = theme.builtins()
+    minimal, classic, modern, *_ = theme.builtins()
     assert {(s['mode'], s['paper'], s['ink']) for s in minimal['schemes']} == {(0, 0xf4f4f4, 0x161616)}
     assert {(s['mode'], s['paper'], s['ink']) for s in classic['schemes'] if s['sel']} == {(0, 0xffffff, 0)}
     assert (minimal['undeclared'], set0_builtins()[1]['undeclared']) == ([], [])
@@ -946,7 +967,7 @@ def test_emit_mode_and_undeclared(tmp_path):
     assert '.paper = 0x000000, .ink = 0xffffff' in dark and '.paper = 0xffffff, .ink = 0x000000' in light
     assert '.light = classic_light_light,' in inc and '_Static_assert(sizeof classic_light_light == sizeof classic_light_schemes' in inc
     assert '.undeclared = (1 << SETTING_ROUNDED) | (1 << SETTING_NPCENTRED),' in inc
-    assert inc.count('.undeclared = 0,') == 2
+    assert inc.count('.undeclared = 0,') == 3
 
 
 def test_derive_gloss():
@@ -1041,12 +1062,12 @@ def test_own_scheme_restated_is_its_row():
 def test_emit_own_scheme(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
     assert '    { .tones = accents[9], ' in inc.split('static const scheme_t classic_light_schemes[] = {')[1].split('\n')[10]
-    assert '.label = "Classic Blue" }' in inc and inc.count('.n_schemes = 11,') == 4
+    assert '.label = "Classic Blue" }' in inc and inc.count('.n_schemes = 11,') == 5
     assert inc.count('/ sizeof *minimal_schemes >= ACCENT_N') == 1
 
 
 def test_own_option():
-    m, n, c, _ = theme.builtins()
+    m, n, c, *_ = theme.builtins()
     row_art = own('ROWART', 'Row Art', ('Off', 'On'), ('classic-light-text', 'classic-light'), default=1, preset=1)
     assert n['opts'][-1] == row_art and [o['key'] for o in m['opts'] + c['opts'] if o.get('key')] == ['STATUSBAR', 'SHOWQ2POD', 'STATUSBAR', 'SHOWQ2POD']
     assert theme.geometry(n) == CLASSIC_LIGHT and theme.geometry(n, {'ROWART': 'Off'}) == CLASSIC_LIGHT_TEXT
@@ -1134,14 +1155,14 @@ def test_emit_own_options(tmp_path):
             '    { .key = "ROWPREVIEW", .label = "Row Preview", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "ROWART", .label = "Row Art", .names = (const char *const[]){"Off", "On"}, '
             '.sets = (const unsigned char[]){GEOM_CLASSIC_LIGHT_TEXT, GEOM_CLASSIC_LIGHT}, .n = 2, .def = 1 },\n};') in inc
-    assert inc.index('const theme_key_t theme_keys') > inc.index('enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };')
+    assert inc.index('const theme_key_t theme_keys') > inc.index('enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_COMPACT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };')
     assert '#define OWN_STATUSBAR 0\n#define OWN_SHOWQ2POD 1\n#define OWN_CLASSIC_LIGHT_ACCENT 2\n#define OWN_HOMELIB 3\n#define OWN_ROWPREVIEW 4\n#define OWN_ROWART 5\n' in inc
 
 
 def test_classic_light_sets_from_its_theme_file():
     """Classic's sets are its theme.xml's: classic_light states every Geometry field (SET0's defaults never reach it),
     classic-light-text extends it. No tool names them."""
-    m, n, c, _ = theme.builtins()
+    m, n, c, *_ = theme.builtins()
     assert theme.sets(n) == {'ipod': SET0, 'classic-light': CLASSIC_LIGHT, 'classic-light-text': CLASSIC_LIGHT_TEXT} and theme.geometry(n) == CLASSIC_LIGHT
     assert theme.sets(m) == theme.sets(c) == {'ipod': SET0} and (m['geoms'], c['geoms']) == ({}, {})
     decl = {e.attrs['name']: e.attrs for e in theme.load(THEMES/'classic-light'/'theme.xml').children
@@ -1236,7 +1257,7 @@ def geom_vals_text(sets):
 
 def test_emit_geom_vals(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
-    assert all(s in inc for s in geom_vals_text([SET0, CLASSIC_LIGHT, CLASSIC_LIGHT_TEXT]))
+    assert all(s in inc for s in geom_vals_text([SET0, CLASSIC_LIGHT, COMPACT, CLASSIC_LIGHT_TEXT]))
     assert ipod.GEOM_VALS[:3] == ('bar', 'set_row', 'set_icon')
     assert [[getattr(g, n) for n in ipod.GEOM_VALS[:3]] for g in (SET0, CLASSIC_LIGHT)] == [[30, 68, 40], [26, 32, 0]]
 
@@ -1264,7 +1285,7 @@ def test_emit_refuses_a_set0_redirect(tmp_path):
 
 
 def test_classic_light_builtin():
-    m, n, c, _ = theme.builtins()
+    m, n, c, *_ = theme.builtins()
     assert (n['id'], n['name'], n['index'], n['geom_set'], n['accent_key'], n['accents']) == ('classic-light', 'Classic', 1, 'classic-light', 'CLASSIC_LIGHT_ACCENT', 0x77f)
     assert n['opts'] == [STATUSBAR, opt('SETTING_TIMETITLE', preset=1), SHOWQ2POD, opt('SETTING_LIGHT', preset=1, keep=2),
                          opt('SETTING_ACCENT', default=9, preset=9, values=0x77f), opt('SETTING_HOME', preset=0), opt('SETTING_SHORTCUT'),
@@ -1277,14 +1298,15 @@ def test_emit_shares_a_theme_s_rows_with_the_one_it_repeats(tmp_path):
     theme.emit(theme.builtins(), tmp_path)
     inc = (tmp_path/'themes.inc').read_text()
     assert re.findall(r'static const scheme_t (\w+)\[\]', inc) == ['minimal_schemes', 'classic_light_schemes', 'classic_light_light', 'modern_schemes']
-    assert re.findall(r'\.(schemes|light) = (\w+),', inc)[-2:] == [('schemes', 'classic_light_schemes'), ('light', 'classic_light_light')]
+    assert re.findall(r'\.(schemes|light) = (\w+),', inc)[-4:] == [('schemes', 'classic_light_schemes'), ('light', 'classic_light_light'),
+                                                               ('schemes', 'modern_schemes'), ('light', 'modern_schemes')]  # Compact's: Modern's
 
 
 def test_classic_modern_builtin():
     """Classic Modern is Classic but for its own pages' and prompts' painters, both looks', the flat volume panel, the
     flat look's Quick Settings ground and Set Date gap, and Home's pane: its pale grey and 17 px caption, with the lock
     screen's page keeping Classic's pane colours. Classic's sets, options and accent key, so a switch is live."""
-    _, n, _, cm = theme.builtins()
+    _, n, _, cm, _ = theme.builtins()
     assert (cm['id'], cm['name'], cm['index']) == ('classic-modern', 'Classic Modern', 3)
     both = list(theme.CHOICES['pages.own.painter']).index('classic-light+flat')
     assert both == list(theme.CHOICES['dialog.confirm.painter']).index('classic-light+flat') == 3  # theme.h: each look a bit
@@ -1303,11 +1325,39 @@ def test_classic_modern_builtin():
     assert theme.geometry(cm) == theme.geometry(n) and theme.theme_keys([cm]).keys() == theme.theme_keys([n]).keys()
 
 
+def test_compact_builtin():
+    """Compact is Modern on Classic's 32 px rows: its own set, classic-light's numbers but Now Playing's and Home's
+    (Modern's), the bar's title, art rows and page rows Classic's; Modern's painters, schemes and keys, and Modern's
+    options but Now Playing's iPod layout, the one a card theme's playing_page rules are for."""
+    _, n, modern, _, c = theme.builtins()
+    assert (c['id'], c['name'], c['index'], c['geom_set'], c['card_colors']) == ('compact', 'Compact', 4, 'compact', 1)
+    own = theme.sets(c)['compact']
+    assert (own.batt_w, own.batt_h) == (SET0.batt_w, SET0.batt_h)  # the body of the battery it draws, the stock one
+    assert dataclasses.replace(own, name='classic-light', np_ipod=1, home_lib=1, batt_w=26, batt_h=13) == CLASSIC_LIGHT
+    classic = ('font[ROLE_BAR]', 'font_px[ROLE_BAR]', 'row_text_end', 'art_x', 'art_text_x', 'art_text_end', 'art_placeholder',
+               'page_row', 'page_detail', 'page_title_h', 'page_x', 'page_cap_y', 'page_cap_h', 'page_det_y', 'page_det_h')
+    assert {k: c[k] for k in classic} == {k: n[k] for k in classic}
+    mine = ('id', 'name', 'index', 'line', 'geom_set', 'geoms', 'opts', *classic)
+    assert {k: v for k, v in c.items() if k not in mine} == {k: v for k, v in modern.items() if k not in mine}
+    assert c['opts'] == [dict(o, preset=0) if o['setting'] == 'SETTING_NPCENTRED' else o for o in modern['opts']]
+    assert theme.theme_keys([c]) == theme.theme_keys([modern])
+
+
+def test_bar_font_size_without_bar_px(tmp_path):
+    """A bar title's font_size is the payload's sign the set's bar holds the title (status_bar.c bar_sync): a set with
+    no bar_px takes none."""
+    set0_themes(tmp_path)
+    p = tmp_path/'modern'/'theme.xml'
+    p.write_text(p.read_text().replace('</theme>', '<view name="bar"><element name="title" font_size="21"/></view></theme>'))
+    with pytest.raises(theme.ThemeError, match=r"bar.title.font_size 21 is not set ipod's bar_px 0$"):
+        theme.builtins(tmp_path)
+
+
 def test_emit_classic_light_sets(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
-    assert 'enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };' in inc and '#define CLIENT_H_MAX 294' in inc
-    assert 'const char *const geom_names[GEOM_N] = {"ipod", "classic-light", "classic-light-text"};' in inc
-    assert re.findall(r'\.geom = (\d+)', inc) == ['0', '1', '0', '1'] and '.accent_slot = &st.own[2],' in inc
+    assert 'enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_COMPACT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };' in inc and '#define CLIENT_H_MAX 294' in inc
+    assert 'const char *const geom_names[GEOM_N] = {"ipod", "classic-light", "compact", "classic-light-text"};' in inc
+    assert re.findall(r'\.geom = (\d+)', inc) == ['0', '1', '0', '1', '2'] and '.accent_slot = &st.own[2],' in inc
 
 
 def test_rows_key():
@@ -1360,9 +1410,9 @@ def test_motion_classic_light(tmp_path):
     light = theme.builtins()[1]
     assert {k.field: light[k.field] for k in theme.SCHEMA.values() if k.cls == 'motion'} == MOTION_CLASSIC_LIGHT
     inc = boot_inc(tmp_path, theme.builtins())
-    assert inc.count('.motion[MOTION_PAGE].hint = 0,') == 4  # every theme's pages: the asset's own
+    assert inc.count('.motion[MOTION_PAGE].hint = 0,') == 5  # every theme's pages: the asset's own
     # Cover Flow's split, every theme's; no other window animates beyond stock's own slide: no push, no dialog fade
-    assert inc.count(SPLIT_HINT) == 4 and inc.count('.hint = "') == 4
+    assert inc.count(SPLIT_HINT) == 5 and inc.count('.hint = "') == 5
 
 
 def test_motion_composes_hints(tmp_path):

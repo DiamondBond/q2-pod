@@ -534,8 +534,8 @@ def status_bar(root, g=SET0):
     if m:  # every icon, and the battery with the column of soft edge left of it
         reach = BT_REACH + 2 * inc('STATUS_GAP') + widgets['img_wifi'][1][2] + 1 + g.batt_w + inc('BATT_NUB_W')
         check(reach <= room, f'Status bar battery needs {reach}px of {room}px')
-        # bar_sync's gate reads BATT_ROOM, the built-in bar's, past this room: a theme on this bar offers only the modes
-        # the gate exempts (test_theme)
+        # bar_sync's gate reads BATT_ROOM, the built-in bar's, past this room: Classic offers only the modes the gate
+        # exempts (test_theme); Compact, with the stock battery, offers all four, a group reaching BATT_ROOM kept
         for name in STATUS_HIDDEN:
             box = widgets[name][1]
             box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
@@ -678,13 +678,17 @@ def playing_page(root, g=SET0):
         if key.endswith(':text_color'): album[2][key] = f'#{inc("NP_ALBUM_RGB"):06X}'
     for key in artist[2]:
         if key.endswith(':text_color'): artist[2][key] = f'#{inc("NP_ARTIST_RGB"):06X}'
+    # a card theme's quality line (now_playing.c ringnav_np_info), styled as the album: hidden until a rule places it
+    quality = copy.deepcopy(album)
+    quality[1] = [text_x, top + 90, text_w, 22]
+    quality[2].update(name='label_ipod_quality', visible='false')
     for n, px in ((title, NP_TITLE_PX), (artist, NP_META_PX), (album, NP_META_PX)):
         check({v for k, v in n[2].items() if k.endswith(':font_size')} == {str(px)}, 'Now Playing text keeps a state size')
     # Classic's box holds the reflection too (navigation.c paint_cover takes a box taller than wide for it)
     named['img_cover'][1] = [NP_MARGIN, art_y, art, art + g.np_ipod * NP_REFLECT]
     named['img_playstate'][1] = [NP_MARGIN + (art - 120) // 2, art_y + (art - 120) // 2, 120, 120]
     named['img_playstate'][2]['opacity'] = '0'  # retain stock gesture target without a transport glyph
-    named['view_album'][3] += [title, artist, album, named['img_playmode'], named['img_fav']] + [pos] * g.np_ipod
+    named['view_album'][3] += [title, artist, album, quality, named['img_playmode'], named['img_fav']] + [pos] * g.np_ipod
     column = (375 - 225) // 2
     named['label_lyricmsg'][1][0] += column
     named['label_lyricmsg'][1][1] += lift

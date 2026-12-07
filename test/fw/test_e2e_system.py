@@ -467,8 +467,9 @@ def test_classic_asks_to_restart_and_boots_into_its_own_geometry(fw, library, tm
     assert q2.protect == [] and written(q2, 0) == []  # Minimal is SET0, what stock's text holds
     minimal = client(q2)
     appearance(q2)
+    q2.fw.mock('fw_access', lambda *_: -1)  # no Studio file on the card: no Card Theme row
     q2.screen.click('Theme')
-    assert sorted(q2.screen.rows()) == sorted(themes)  # a row for each theme in assets/themes
+    assert sorted(q2.screen.rows()) == sorted(themes[:4])  # a row for each theme in assets/themes but Compact, a card theme's base
     q2.confirm = 0  # Cancel
     q2.screen.click('Classic')
     assert q2.dialogs == ['dialog/confirminfo_dialog'] and q2.flash.get('IPOD', 'THEME') is None

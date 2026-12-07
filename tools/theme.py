@@ -963,8 +963,10 @@ def validate(t, name):
     if t['painter[PAINT_BATTERY]'] == list(CHOICES['bar.battery.painter']).index('classic-light') and not t['batt']:
         err('battery: this painter needs stops')
     for n in sorted({t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())}):
-        g = sets(t)[n]  # the bar's own label is laid out at bar_px (tools/ipod.py status_metrics), its text drawn at font_size
-        if g.bar_px and t['font_px[ROLE_BAR]'] != g.bar_px:
+        # the bar's own label is laid out at bar_px (tools/ipod.py status_metrics), its text drawn at font_size; the payload
+        # reads a font_size as the set's bar holding the title (status_bar.c bar_sync)
+        g = sets(t)[n]
+        if t['font_px[ROLE_BAR]'] != g.bar_px:
             err(f"bar.title.font_size {t['font_px[ROLE_BAR]']} is not set {n}'s bar_px {g.bar_px}")
         # the times beside the bar (np_bar.c np_beside) are drawn with the iPod bar and its speakers (tools/art.py)
         if bool(g.np_ipod) != bool(t['np_track'] or t['light'].get('np_track')):
@@ -1065,9 +1067,6 @@ def validate(t, name):
         for s in o['sets']:  # theme_t has one bar; the caption check above then holds for every set
             if sets(t)[s].bar != bar:
                 err(f"{o['key']}: set {s} has a {sets(t)[s].bar} px bar, the theme's is {bar}")
-    # a card theme's rules come with the flag, and their boxes (patch/card_widgets.inc) are the ipod set's
-    if t['card_colors'] and {t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())} != {SET0.name}:
-        err(f'card.theme.colors needs geometry set {SET0.name} alone')
 
 
 def accent_default(t):
@@ -1129,6 +1128,14 @@ def builtins(root=ROOT/'assets/themes'):
             fail(n.file, n.line, f"{u['id']} runs on {t['id']}'s set, with other options")
         if boots(t) & boots(u) and t['card_colors'] != u['card_colors']:
             fail(n.file, n.line, f"{u['id']} shares a set with {t['id']}, with other card.theme.colors")
+    # A card theme's rules come with the flag, their boxes patch/card_widgets.inc's: the ipod set's, and on one other
+    # set the same but the place's (card_rules.c box_of), the same for every theme with the flag.
+    card_sets = set()
+    for _, n, t in found:
+        card_sets |= boots(t) - {SET0.name} if t['card_colors'] else set()
+        if len(card_sets) > 1:
+            fail(n.file, n.line, f"card.theme.colors: patch/card_widgets.inc has boxes for set {SET0.name} and one other, "
+                                 f"not {' and '.join(sorted(card_sets))}")
     # An own key is one stored value too: its values and default alike; its preset is each theme's (as LIGHT's).
     def shape(e): return e[:2] + ({k: v for k, v in e[2].items() if k not in ('preset', 'keep')} if e[2] else None,)
     owners = {}

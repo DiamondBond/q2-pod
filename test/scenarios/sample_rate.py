@@ -95,7 +95,7 @@ assert m.rate() == ([], False)
 passed()
 # Its ink and face are the battery number's (Percent; its size Classic's bar size under Classic's look) in all four
 # themes and both halves, and under another theme's Status Bar.
-for theme, statusbar in (('4', '0'), ('2', '0'), ('1', '0'), ('3', '0'), ('1', '1'), ('3', '2'), ('2', '3')):
+for theme, statusbar in (('9', '0'), ('2', '0'), ('1', '0'), ('3', '0'), ('1', '1'), ('3', '2'), ('2', '3')):
     for light in '01':
         m = rate_bar(theme in '13', THEME=theme, LIGHT=light, BATTERY='1', STATUSBAR=statusbar); tick(m); (r,), _ = m.rate()
         m.letters = []; m.paint(m.slot); pct, = [t for t in m.letters if t['text'] == '50%']

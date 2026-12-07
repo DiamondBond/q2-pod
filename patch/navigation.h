@@ -498,9 +498,12 @@ int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
 
 /* flat.c */
-extern const unsigned flat_rest[2],
-    flat_ink[2]; /* final, [0] dark, [1] light; flat_quiet: theme.h */
+/* final, [0] dark, [1] light; flat_ink, and flat_quiet (theme.h), are flat_ink0 and flat_quiet0 as
+ * card_theme_load leaves them (a card theme's text and muted) */
+extern const unsigned flat_rest[2], flat_ink0[2], flat_quiet0[2];
+extern unsigned flat_ink[2];
 unsigned flat_on(void);
+unsigned flat_over(unsigned on);
 const char *flat_face(void);
 enum { BAR_PLAIN, BAR_SUNS, BAR_SPEAKERS }; /* flat_bar's marks */
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
@@ -625,18 +628,61 @@ extern const char *const np_pages[];
 extern const int setting_counts[];
 extern int *const setting_values[];
 /* card_theme.c */
+#define CT_SRC "/mnt/mmc/Q2Pod/theme.txt"
+#define CT_DST "/mnt/data/q2pod-theme"
+#define CT_PICK CT_DST ".pick" /* the picked installed theme's copy (theme_pick.c) */
+#define CT_TRY CT_DST ".try"   /* the starts that never got CT_TRY_MS into the copy, one digit */
+#define CT_MAX 16384
+/* The pick's copies of its theme's fonts and pictures, CT_FILE_MAX bytes at most: each there only
+ * while that theme has the file, and the pick's only while CT_PICK is there (theme_pick.c) */
+#define CT_REGULAR CT_PICK ".regular.ttf"
+#define CT_BOLD CT_PICK ".bold.ttf"
+#define CT_BAR CT_PICK ".bar.png"
+#define CT_SELECT CT_PICK ".select.png"
+#define CT_PLAYING CT_PICK ".playing.png"
+#define CT_BACKDROP CT_PICK ".backdrop.png"
+#define CT_FILE_MAX 131072
+#define CT_NAME 28 /* a name line's words: 24 characters, 27 bytes, and the NUL */
 void card_theme_load(void);
 const scheme_t *card_theme_row(const scheme_t *s);
 int card_theme_sets(int i);
 void card_theme_ran(void);
 void card_theme_poll(void);
 void card_theme_sync(void);
+int card_theme_head(char *text, unsigned n, char *name);
+int card_theme_on(void);
+const char *card_theme_name(void);
+enum { CAPS_BAR = 1, CAPS_HOME = 2 }; /* a card theme's caps lines: the bar's title, Home's rows */
+int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what);
+const stops_t *card_theme_sep(const stops_t *own);
+int card_theme_muted(unsigned *color);
+unsigned card_theme_quiet(void);
+/* theme_pick.c: Appearance → Theme's installed themes and Card Theme, after the built-ins
+ * (settings.c ringnav_display), the pick's copies gone, and IPOD THEME_ID read */
+void theme_pick_rows(widget_t *view);
+void theme_unpick(void);
+int theme_id(char *id);
+int restart_confirm(int setting, int value); /* settings.c */
+void restart_into(int setting, int value);   /* settings.c: restart_confirm's writes, no reboot */
 /* card_rules.c (card_rules_apply: peq.h) */
+int card_words(char *to, const char *s, unsigned n);
 void card_rule_line(const char *q);
 void card_rules_clear(void);
 int card_rules_used(void);
 int card_rule_px(widget_t *w, int def);
 int card_rules_art_hidden(void);
+/* theme_fonts.c: a picked theme's regular.ttf and bold.ttf, and the face script.c's glyph hook
+ * draws a character in; face_file: script.c */
+void theme_fonts(int on);
+font_t *picked_face(const font_t *asked, unsigned chr);
+font_t *face_file(const char *path, const char *name, unsigned max);
+/* theme_pictures.c: a picked theme's pictures */
+void theme_pictures_on(int on);
+void theme_pictures_bar(widget_t *bar, canvas_t *canvas);
+int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r);
+void theme_pictures_paint(widget_t *w, canvas_t *canvas);
+int theme_pictures_ground(void);
+void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 
 static inline const unsigned *tones_of(int v) {
     const theme_t *T = theme();
@@ -703,7 +749,7 @@ extern const char *const shutdown_names[SHUTDOWN_TIMES];
 
 /* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
 void setup_poll(void);
-void setup_restart(void); /* restart_confirm: from Setup's Theme, Setup comes back on Tips */
+void setup_restart(void); /* restart_into: from Setup's Theme, Setup comes back on Tips */
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);

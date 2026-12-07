@@ -266,6 +266,8 @@ The [user guide][guide] covers every control, EQ, Cover Flow and more tips.
   </tr>
 </table>
 
+**Themes:** the App Store's **Themes** tab installs themes from [q2-pod-themes](https://github.com/DiamondBond/q2-pod-themes); pick one in **System settings → Display → Appearance → Theme**.
+
 **Extras**
 
 <table>

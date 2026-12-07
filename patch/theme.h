@@ -31,7 +31,9 @@ enum {
     BATT_STOCK,
     BATT_CLASSIC_LIGHT
 }; /* painter[PAINT_BATTERY]: the bar's battery and status marks */
-enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2 };      /* scheme_t.flags (Ivory in Minimal; Crimson) */
+/* scheme_t.flags: Ivory in Minimal; Crimson; a card theme's own selection, its fill final and its
+ * sel_text over a pale one too (card_theme_row) */
+enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2, SCHEME_SEL = 4 };
 enum { SCHEME_DERIVE, SCHEME_LIGHT, SCHEME_DARK }; /* scheme_t.mode */
 enum { NP_IPOD, NP_CENTRED, NP_N };                /* theme_t.np_layout: np_pages[] index */
 enum {
@@ -68,8 +70,8 @@ typedef struct {
     unsigned paper, ink; /* this half's, greys 0xRRGGBB: the light half's are the flip's ends
                             (LIGHT_PAPER and LIGHT_INK unless set), the dark half's 0x000000 and
                             0xffffff. A one-array theme's row holds the light half's, or in the
-                            card theme's copy its page and ink (card_theme_row): only
-                            ipod_paper()-gated code reads them there */
+                            card theme's copy its page and its text, a colour (card_theme_row):
+                            only ipod_paper()-gated code reads them there */
     const char *label;   /* a theme's own scheme's name ("Classic Blue"); NULL: accent_names[v] */
 } scheme_t;
 typedef struct {
@@ -240,17 +242,20 @@ static inline int classic_pages(void) {
 /* The flat look's own pages: Quick Settings, the slider pages, the message screens, Set Date and
  * Set Time, in flat painters (flat_pages wins over classic_pages where a screen has both) */
 static inline int flat_pages(void) { return !!(theme()->painter[PAINT_PAGES] & PAGES_FLAT); }
-#define FLAT_ART "flat_"             /* the flat look's images' prefix (tools/art.py FLAT_ART) */
-extern const unsigned flat_quiet[2]; /* flat.c: a quiet line, final, [0] dark, [1] light */
+#define FLAT_ART "flat_"       /* the flat look's images' prefix (tools/art.py FLAT_ART) */
+extern unsigned flat_quiet[2]; /* flat.c: a quiet line, final, [0] dark, [1] light */
 /* A theme's own pages in either look: where the page's layout and touch are shared */
 static inline int own_pages(void) { return theme()->painter[PAINT_PAGES] != PAGES_STOCK; }
+/* the Theme picker's rows (theme_rows): the themes it offers; one not among them, a base for card
+ * themes, is never offered */
+enum { THEME_ROWS = 4 };
 int theme_geom(const theme_t *T); /* navigation.c: the set T boots with its stored values */
 const scheme_t *scheme(void);     /* theme()'s scheme accent(), in the half Light Mode picks */
-extern const unsigned char theme_rows[]; /* the Theme picker's order, by stored THEME */
-const theme_t *bar_theme(void);          /* Status Bar's choice: the theme whose bar is painted */
-const scheme_t *bar_scheme(void);        /* scheme() for bar_theme() */
-int bar_geom_val(int v); /* geom_val for what bar_theme() paints: V_BATT_W, V_BATT_H */
-int client_h(void);      /* the window under the bar of the set theme_boot wrote (theme_engine.c) */
+extern const unsigned char theme_rows[THEME_ROWS]; /* the Theme picker's order, by stored THEME */
+const theme_t *bar_theme(void);   /* Status Bar's choice: the theme whose bar is painted */
+const scheme_t *bar_scheme(void); /* scheme() for bar_theme() */
+int bar_geom_val(int v);          /* geom_val for what bar_theme() paints: V_BATT_W, V_BATT_H */
+int client_h(void); /* the window under the bar of the set theme_boot wrote (theme_engine.c) */
 void paint_stops(canvas_t *canvas, int x, int y, int w, int h, const stops_t *s); /* navigation.c */
 /* The rows painter: the track across w, the played part over its first fill_w px; final colours
  * (the volume panel away from Now Playing, a card app's progress). */

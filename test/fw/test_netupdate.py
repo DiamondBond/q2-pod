@@ -47,7 +47,7 @@ class Sh(C.Structure):
                 ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong), ('next', App * SH_MAX),
                 ('page', C.c_void_p), ('row', C.c_void_p * (SH_MAX + 2)), ('tab', C.c_int), ('strip', C.c_void_p),
                 ('clicks', C.c_int), ('queue', C.c_int * 4), ('queued', C.c_int), ('chained', C.c_int), ('needer', C.c_char * 32),
-                ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int)]
+                ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p)]
 
 
 class Nu(C.Structure):
@@ -658,7 +658,13 @@ class Card:
             fw.mock(stub, fn)
         fw.mock('fw_ftell', lambda f, *_: self.at[f])
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # card_path's
-        fw.mock('fw_access', lambda p, *_: 0 if C.string_at(p) in self.files else -1)
+        errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
+        def access(p, *_):
+            if C.string_at(p) in self.files:
+                return 0
+            errno()[0] = 2  # ENOENT, as glibc's
+            return -1
+        fw.mock('fw_access', access)
 
     def of(self, kind):
         return [e[1:] for e in self.log if e[0] == kind]
@@ -1836,7 +1842,8 @@ def test_the_check_takes_a_fresh_list_and_each_release(fw):
     fw.mock('fw_fopen', fw_fopen_list(card))
     assert check(fw) == 1
     assert sh.n == 2 and sh.next[0].id == b'foo' and sh.next[0].latest == b'1.0' and sh.next[1].latest == b'1.0'
-    assert net.urls[1:] == [b'https://github.com/me/foo/releases/latest', b'https://github.com/me/bar/releases/latest']
+    assert net.urls[1] == THEMES_URL  # the themes' list, after a list that came
+    assert net.urls[2:] == [b'https://github.com/me/foo/releases/latest', b'https://github.com/me/bar/releases/latest']
     assert all(net.opts.get(o) is None for o in (20011, 52))  # headers only, no redirect followed: no API request
     assert b'/mnt/mmc/.q2/sources.list' in [c[1] for c in card.of('rename')]
     assert card.written[b'/mnt/mmc/.q2/sources.list.tmp'] == b'me/foo Foo\nme/bar bar\n'
@@ -1858,11 +1865,11 @@ def test_a_checks_requests_share_one_handle_each_setting_its_url(fw):
     assert check(fw) == 1
     names, curl = curl_calls(fw)
     performs = [k for k, n in enumerate(names) if n == 'fw_curl_easy_perform']
-    assert len(performs) == 4 and names.count('fw_curl_easy_init') == 2  # the list's handle, then the apps' one
-    for since, at in zip(performs, performs[1:]):  # each app's request: its own URL, headers only
+    assert len(performs) == 5 and names.count('fw_curl_easy_init') == 3  # the two lists' handles, then the apps' one
+    for since, at in zip(performs[1:], performs[2:]):  # each app's request: its own URL, headers only
         assert {10002, 44} <= {a[1] for n, a in curl[since:at] if n == 'fw_curl_easy_setopt'}
-    assert net.urls[1:] == [b'https://github.com/me/%s/releases/latest' % r for r in (b'foo', b'bar', b'baz')]
-    assert names.count('fw_curl_easy_cleanup') == 2 and names[-1] == 'fw_curl_easy_cleanup'
+    assert net.urls[2:] == [b'https://github.com/me/%s/releases/latest' % r for r in (b'foo', b'bar', b'baz')]
+    assert names.count('fw_curl_easy_cleanup') == 3 and names[-1] == 'fw_curl_easy_cleanup'
 
 
 def test_a_stopped_check_cleans_up_its_handle(fw):
@@ -1882,8 +1889,8 @@ def test_a_stopped_check_cleans_up_its_handle(fw):
     fw.mock('fw_curl_easy_getinfo', info)
     check(fw)
     names, _ = curl_calls(fw)
-    assert net.urls[1:] == [b'https://github.com/me/foo/releases/latest'] and names.count('fw_curl_easy_init') == 2
-    assert names.count('fw_curl_easy_cleanup') == 2 and names[-1] == 'fw_curl_easy_cleanup'
+    assert net.urls[2:] == [b'https://github.com/me/foo/releases/latest'] and names.count('fw_curl_easy_init') == 3
+    assert names.count('fw_curl_easy_cleanup') == 3 and names[-1] == 'fw_curl_easy_cleanup'
 
 
 def test_a_check_stopped_after_two_unanswered_apps_cleans_up_its_handle(fw):
@@ -2100,13 +2107,14 @@ MOUNTS = b'/proc/mounts'
 
 class Disk(Card):
     """Card, with what a whole job needs: a file written whole at its fclose, folders that open (the card's root, for
-    its fsync) and list (addon.c's scan), each fsync logged by its file's name, and busybox's commands run on the
-    files: unzip's listing and unpacking of the downloaded zip (fnmatch without FNM_PATHNAME, as busybox's), find
-    and rm -rf. The rest (kill, sync) is only logged."""
+    its fsync), list (addon.c's scan) and rename with their files (a theme's into place), each fsync logged by its
+    file's name, and busybox's commands run on the files: unzip's listing and unpacking of the downloaded zip (fnmatch
+    without FNM_PATHNAME, as busybox's), find and rm -rf. The rest (kill, sync) is only logged."""
     def __init__(self, fw, files=None):
         super().__init__(fw, files)
         self.writing, self.listing, self.unpack_fails = set(), {}, 0
         self.system = self.shell
+        fw.mock('fw_rename', self.rename)
         fw.mock('fw_fopen', self.fopen)
         fw.mock('fw_fclose', self.fclose)
         fw.mock('fw_fileno', lambda f, *_: f + 100)
@@ -2116,6 +2124,21 @@ class Disk(Card):
 
     def folder(self, name):
         return any(f.startswith(name + b'/') for f in self.files)
+
+    def rename(self, a, b, *_):
+        """Card's, and a folder's files with it."""
+        a, b = C.string_at(a), C.string_at(b)
+        self.log.append(('rename', a, b))
+        if self.folder(a):
+            for f in [f for f in self.files if f.startswith(a + b'/')]:
+                self.files[b + f[len(a):]] = self.files.pop(f)
+            return 0
+        if a in self.written and a not in self.files:
+            self.files[a] = self.written[a]
+        if a not in self.files:  # ENOENT
+            return -1
+        self.files[b] = self.files.pop(a)
+        return 0
 
     def fopen(self, path, mode, *_):
         name, how = C.string_at(path), C.string_at(mode)
@@ -2787,7 +2810,7 @@ def test_the_store_loads_its_list_then_not_again_for_ten_minutes(fw):
     assert s.run() == 0 and s.sh.job == 0 and s.toasts == ['All apps are up to date']  # none installed has a newer one
     assert s.labels() == ['Install'] and card.files[SOURCES] == b'me/q2-foo Foo\n' and s.sh.next[0].latest == b'2.0'
     assert s.check_label() == 'Checked just now'  # the list loaded
-    assert net.urls == [b'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list',
+    assert net.urls == [b'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list', THEMES_URL,
                         b'https://github.com/me/q2-foo/releases/latest']
     s.close()
     s.seconds += 600
@@ -2939,6 +2962,7 @@ def test_a_release_gone_since_takes_its_update_away(fw, latest):
 # list of days ago, and a repo dropped since then must not install (GHSA-8wpr-pmqx-538x): on that list its
 # release was fetched and unpacked onto the card in each of the three ways below.
 LIST_URL = b'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list'
+THEMES_URL = b'https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/themes.list'
 FOO_APP = b'/mnt/mmc/.foo/q2-foo'
 
 
@@ -3655,10 +3679,13 @@ def test_the_tabs_split_the_list_and_previous_and_next_switch_them(fw):
     assert s.sh.tab == 0 and s.labels() == ['Install'] and s.details() == ['me'] and s.props[(88, '_tab')] == 0
     key = fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)
     assert key(77, O['KEY_FWD_BTN']) == 1 and s.sh.tab == 1 and s.details() == ['you'] and s.props[(88, '_tab')] == 1  # Next: Games
-    assert key(77, O['KEY_FWD_BTN']) == 1 and s.sh.tab == 1  # Next again stays
-    assert key(66, O['KEY_BACK_BTN']) == 0 and s.sh.tab == 1  # another page's
+    assert key(77, O['KEY_FWD_BTN']) == 1 and s.sh.tab == 2 and s.details() == [] and s.props[(88, '_tab')] == 2  # Themes
+    assert key(77, O['KEY_FWD_BTN']) == 1 and s.sh.tab == 2  # Next again stays
+    assert key(66, O['KEY_BACK_BTN']) == 0 and s.sh.tab == 2  # another page's
     assert key(77, O['KEY_CENTER']) == 0  # Centre is the list's
+    assert key(77, O['KEY_BACK_BTN']) == 1 and s.sh.tab == 1 and s.details() == ['you']  # Previous: Games
     assert key(77, O['KEY_BACK_BTN']) == 1 and s.sh.tab == 0 and s.details() == ['me']  # Previous: Apps
+    assert key(77, O['KEY_BACK_BTN']) == 1 and s.sh.tab == 0  # Previous again stays
     s.close()
     assert key(77, O['KEY_BACK_BTN']) == 0  # closed
 
@@ -3687,7 +3714,7 @@ def test_the_tabs_strip_is_a_view_across_the_page_s_top(fw, theme):
     view, list_ = block(fw, size=0x200), block(fw, size=0x200)
     C.c_void_p.from_address(view + O['W_PARENT']).value = list_  # Classic moves the list down under it
     names = (C.c_char_p * 2)(b'Apps', b'Games')
-    assert fw.fn('store_tabs', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(77, view, names, None) == 88
+    assert fw.fn('store_tabs', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_void_p)(77, view, names, 2, None) == 88
     assert made == [(b'view', 77, 0, 0, 375)]
 
 
@@ -3947,18 +3974,19 @@ BLACK, WHITE, LCD_FILL = 0xff000000, 0xffffffff, 0xff123456  # LCD_FILL: stock's
 
 
 class Strip:
-    """The App Store's tab strip as store_paint finds it under a theme: the tabs open, the widget's props kept (asked:
-    each one read), and what painting it at a tab with the two tabs' update counts draws."""
-    def __init__(self, fw, theme, **settings):
+    """The tab strip as store_paint finds it under a theme: the tabs open, n of them (2 as Era's, 3 as the App Store's),
+    the widget's props kept (asked: each one read), and what painting it at a tab with the tabs' update counts draws."""
+    def __init__(self, fw, theme, n=2, **settings):
         self.fw = fw
         Config(fw, THEME=theme, **settings)
         self.props, self.asked = {}, []
         fw.mock('widget_set_prop_int', lambda w, k, v, *_: self.props.__setitem__((w, C.string_at(k)), C.c_int(v).value) or 0)
         fw.mock('widget_get_prop_int', lambda w, k, d, *_: self.asked.append(C.string_at(k)) or self.props.get((w, C.string_at(k)), d))
         fw.var('app_store__tabs_page', C.c_void_p).value = 1
+        fw.var('app_store__tab_n', C.c_int).value = n
         self.names = fw.var('app_store__tab_names', C.c_void_p)
         self.names.value = C.addressof(fw.var('netupdate__sh_tabs', C.c_void_p * 2))
-        self.h = 44 if theme == b'1' else 48  # the strip's own height: Classic's bar, the others' title row
+        self.h = fw.fn('app_store__strip_h', C.c_int)()  # the strip's own height: Classic's bar, the others' title row
         self.w = self.widget(self.h)
 
     def widget(self, h):
@@ -3968,7 +3996,7 @@ class Strip:
 
     def paint(self, tab, counts, w=None):
         from test_games import Canvas
-        self.fw.fn('store_tabs_set', None, C.c_void_p, C.c_int, C.POINTER(C.c_int))(self.w, tab, (C.c_int * 2)(*counts))
+        self.fw.fn('store_tabs_set', None, C.c_void_p, C.c_int, C.POINTER(C.c_int))(self.w, tab, (C.c_int * len(counts))(*counts))
         canvas = Canvas(self.fw, fill=LCD_FILL)
         self.fw.fn('store_paint', None, C.c_void_p, C.c_void_p)(w or self.w, canvas.p)
         self.fill = canvas.fill
@@ -3993,6 +4021,11 @@ def discs(s, counts):
     return [(right - (22 if n > 9 else 16), y + 7, 22 if n > 9 else 16, 16) if n else None for n, right in zip(counts, (177, 350))]
 
 
+def name_w(part, n):
+    """A name's box in its part: the part, or with a count the part left of its disc (10 px in, 16 or 22 wide)."""
+    return part - (10 + (22 if n > 9 else 16) if n else 0)
+
+
 @pytest.mark.parametrize('counts', [(12, 1), (9, 10), (0, 0)])  # 9 and 10: a badge widens at the first two-digit count
 @pytest.mark.parametrize('tab', (0, 1))
 @pytest.mark.parametrize('theme', (b'1', b'2'))  # Classic, Modern
@@ -4001,7 +4034,8 @@ def test_the_strip_s_switch_is_drawn_whole(fw, theme, tab, counts):
     row's colour (Classic Blue's band's middle stop, Modern's bar's); Classic's rim is grey over a hairline, Modern's
     the row's colour. Each name is centred in its half, the open one in the row's ink, the other white (Classic) or
     the row's colour. A tab with updates has their count: a disc in the badge's red with white digits, the open half's
-    turned round (the row's ink under digits in the row's colour). Stock's fill colour is put back."""
+    turned round (the row's ink under digits in the row's colour), and its name centred in the half left of the disc.
+    Stock's fill colour is put back."""
     from test_games import rgba, tone, words
     s = Strip(fw, theme)
     classic = theme == b'1'
@@ -4013,12 +4047,71 @@ def test_the_strip_s_switch_is_drawn_whole(fw, theme, tab, counts):
     assert drawn[:len(boxes)] == boxes
     assert {r: c for _, r, c in drawn[len(boxes):]} == {r: WHITE if i == tab else rgba(0xe0261b) for i, r in enumerate(places) if r}
     y, other = (s.h - 30) // 2, WHITE if classic else band
-    texts = {'Apps': (other if tab else WHITE, (14, y, 173, 30)), 'Games': (WHITE if tab else other, (187, y, 173, 30))}
+    texts = {'Apps': (other if tab else WHITE, (14, y, name_w(173, counts[0]), 30)),
+             'Games': (WHITE if tab else other, (187, y, name_w(173, counts[1]), 30))}
     texts.update({str(n): (band if i == tab else WHITE, r) for i, (n, r) in enumerate(zip(counts, places)) if r})
     assert {t: (c, r) for t, c, r in words(ops)} == texts
     # names, then counts: Classic's face draws smaller at a px, so its 17 and 11 take its rows' step, 27 to 20
     assert {o.px for o in ops if o.kind == 'text'} == ({23} if classic else {16}) | (({15} if classic else {11}) if any(counts) else set())
     assert s.fill == LCD_FILL
+
+
+def three_names(fw, s):
+    """Apps, Games and Themes as the strip's names, kept alive with s."""
+    s.kept = [C.create_string_buffer(n) for n in (b'Apps', b'Games', b'Themes')]
+    s.table = (C.c_void_p * 3)(*map(C.addressof, s.kept))
+    s.names.value = C.addressof(s.table)
+
+
+@pytest.mark.parametrize('tab', (0, 1, 2))
+@pytest.mark.parametrize('theme', (b'1', b'2'))  # Classic, Modern
+def test_three_tabs_split_the_switch_in_three(fw, theme, tab):
+    """The App Store's switch with Themes, pinned: three parts of 115 px in the two tabs' box, the last to its inner end
+    at 360; the open one the selected row's colour, each end of it that meets another part squared 8 px; each count's
+    disc ending 10 px inside its part, none for none; each name centred in its part, left of its disc when it has one,
+    so the disc stays clear of a name up to 89 px (83 beside two digits), Classic's "Themes" 61."""
+    from test_games import rgba, tone, words
+    s = Strip(fw, theme, n=3)
+    three_names(fw, s)
+    classic = theme == b'1'
+    band = rgba(0x007dde) if classic else tone(fw, 0)
+    y = (s.h - 30) // 2
+    parts = [(15, y + 1, 114, 28), (129, y + 1, 115, 28), (244, y + 1, 116, 28)]
+    ops = s.paint(tab, (3, 0, 12))
+    head = [('fill', (0, 0, 375, s.h), BLACK), *([('fill', (0, s.h - 1, 375, 1), rgba(0x2f2f2f))] if classic else []),
+            ('round', (14, y, 347, 30), rgba(0x717171) if classic else band), ('round', (15, y + 1, 345, 28), BLACK),
+            ('round', parts[tab], band), *(('fill', (x, y + 1, 8, 28), band) for x in ([121], [129, 236], [244])[tab])]
+    drawn = [(o.kind, o.rect, o.color) for o in ops if o.kind != 'text']
+    assert drawn[:len(head)] == head
+    assert [r for _, r, _ in drawn[len(head):]] == [(119 - 16, y + 7, 16, 16), (349 - 22, y + 7, 22, 16)]
+    other = WHITE if classic else band
+    assert {t: (c, r) for t, c, r in words(ops) if not t.isdigit()} == {
+        name: (WHITE if i == tab else other, (14 + 115 * i, y, name_w(115, (3, 0, 12)[i]), 30))
+        for i, name in enumerate(('Apps', 'Games', 'Themes'))}
+    event, want = block(fw, size=0x40), fw.var('app_store__tab_want', C.c_int)
+    for x, picked in ((129, 0), (130, 1), (244, 1), (245, 2)):  # a tap picks the part under it
+        C.c_int.from_address(event + O['EVENT_X']).value = x
+        fw.fn('app_store__tab_touch', C.c_int, C.c_void_p, C.c_void_p)(s.w, event)
+        assert want.value == picked, x
+
+
+@pytest.mark.parametrize('tab', (0, 1, 2))
+def test_minimal_s_three_names_are_24_px_apart_and_its_taps_follow_them(fw, tab):
+    """Minimal's three names: from 36 px, each 24 px after the one before ends, wherever that is (not Era's 120); the
+    open one dotted; no count of updates. A tap picks a name from 20 px before it."""
+    from test_games import words
+    s = Strip(fw, b'0', n=3)
+    three_names(fw, s)
+    ops = s.paint(tab, (1, 2, 3))
+    boxes = [r for _, _, r in words(ops)]
+    starts = [36] + [r[0] + r[2] - 1 + 24 for r in boxes[:2]]
+    assert len(boxes) == 3 and [r[0] for r in boxes] == [x - 1 for x in starts] and starts[1] < 120
+    assert [o.rect for o in ops if o.kind == 'round'] == [(starts[tab] - 14, s.h // 2 - 2, 5, 5)]
+    event, want = block(fw, size=0x40), fw.var('app_store__tab_want', C.c_int)
+    for x, picked in ((starts[1] - 21, 0), (starts[1] - 20, 1), (starts[2] - 21, 1), (starts[2] - 20, 2), (374, 2)):
+        C.c_int.from_address(event + O['EVENT_X']).value = x
+        fw.fn('app_store__tab_touch', C.c_int, C.c_void_p, C.c_void_p)(s.w, event)
+        assert want.value == picked, x
 
 
 @pytest.mark.parametrize('theme, accent', ((b'1', b'0'), (b'2', b'2')))  # Classic Blue; Modern in Tidal, a coloured accent
@@ -4042,7 +4135,7 @@ def radii(fw, s, tab, counts):
     """The radius each rounded box of the strip at tab with counts asks stock's canvas for, by its rect. Under 3 the
     canvas declines and fill_box squares the box (navigation.c)."""
     from test_games import Canvas
-    fw.fn('store_tabs_set', None, C.c_void_p, C.c_int, C.POINTER(C.c_int))(s.w, tab, (C.c_int * 2)(*counts))
+    fw.fn('store_tabs_set', None, C.c_void_p, C.c_int, C.POINTER(C.c_int))(s.w, tab, (C.c_int * len(counts))(*counts))
     canvas, asked = Canvas(fw, fill=LCD_FILL), {}
     fw.mock('canvas_fill_rounded_rect',
             lambda c, r, g, color, k, *_: asked.__setitem__(tuple((C.c_int * 4).from_address(r)), k) or k < 3)
@@ -4066,22 +4159,20 @@ def test_minimal_s_dot_by_the_open_tab_is_round(fw):
     assert radii(fw, s, 0, (0, 0)).get((36 - 14, s.h // 2 - 2, 5, 5), 0) >= 3
 
 
-@pytest.mark.parametrize('tab, counts, said', [(0, (0, 0), None), (1, (0, 0), None), (0, (1, 0), '1 UPDATE'), (1, (0, 2), '2 UPDATES'),
-                                               (0, (12, 1), '13 UPDATES')])
-def test_minimal_s_strip_is_its_names_the_open_one_dotted_and_the_updates_counted(fw, tab, counts, said):
-    """Minimal's look, pinned: the paper; the names from 36 and 120 px (text_at's box starts a px before and ends one
-    after), the open one white behind a 5 px dot 14 px before it, the other grey; both tabs' updates as one muted
-    count ending 20 px from the right edge, none for none; nothing else."""
+@pytest.mark.parametrize('tab, counts', [(0, (0, 0)), (1, (0, 0)), (0, (1, 0)), (1, (12, 1))])
+def test_minimal_s_two_names_are_the_open_one_dotted_and_no_count(fw, tab, counts):
+    """Minimal's two-name strip (Era's), pinned: the paper; the names from 36 and 120 px (text_at's box starts a px
+    before and ends one after), the open one white behind a 5 px dot 14 px before it, the other grey; no count of
+    updates, whatever the tabs hold; nothing else."""
     from test_games import rgba, words
     s = Strip(fw, b'0')
     ops = s.paint(tab, counts)
     assert [(o.kind, o.rect, o.color) for o in ops if o.kind != 'text'] == [('fill', (0, 0, 375, s.h), BLACK),
                                                                             ('round', (120 - 14 if tab else 36 - 14, s.h // 2 - 2, 5, 5), WHITE)]
     texts, grey = [(t.upper(), c, r) for t, c, r in words(ops)], rgba(0x5c5c5c)
-    assert [(t, c, r[0]) for t, c, r in texts[:2]] == [('APPS', grey if tab else WHITE, 36 - 1), ('GAMES', WHITE if tab else grey, 120 - 1)]
-    assert [(t, c, r[0] + r[2]) for t, c, r in texts[2:]] == ([(said, rgba(0x8c8c8c), 375 - 20 + 1)] if said else [])
+    assert [(t, c, r[0]) for t, c, r in texts] == [('APPS', grey if tab else WHITE, 36 - 1), ('GAMES', WHITE if tab else grey, 120 - 1)]
     assert {2 * r[1] + r[3] for _, _, r in texts} == {s.h}  # each centred on the strip's middle
-    assert {o.px for o in ops if o.kind == 'text'} == ({17, 12} if said else {17}) and s.fill == LCD_FILL
+    assert {o.px for o in ops if o.kind == 'text'} == {17} and s.fill == LCD_FILL
 
 
 @pytest.mark.parametrize('theme, settings', [(b'1', {'CLASSIC_LIGHT_ACCENT': b'0'}), (b'2', {'ACCENT': b'0'})],
@@ -4160,7 +4251,7 @@ def test_a_long_first_name_moves_minimal_s_second_name_and_its_taps_with_it(fw):
     table = (C.c_void_p * 2)(*map(C.addressof, names))
     s.names.value = C.addressof(table)
     first, second = [r for _, _, r in words(s.paint(1, (0, 0)))]
-    at = fw.var('app_store__second_x', C.c_int).value
+    at = fw.var('app_store__tab_x', C.c_int * 3)[1] + 20
     assert first[0] + first[2] > 120 and at == first[0] + first[2] - 1 + 34 and second[0] == at - 1
     event, want = block(fw, size=0x40), fw.var('app_store__tab_want', C.c_int)
     for x, tab in ((at - 20, 1), (at - 21, 0)):
@@ -4178,7 +4269,7 @@ def test_minimal_s_second_name_starts_34_px_past_a_first_name_that_crowds_it(fw)
     table = (C.c_void_p * 2)(*map(C.addressof, names))
     s.names.value = C.addressof(table)
     one, two = [r for _, _, r in words(s.paint(1, (0, 0)))]
-    at = fw.var('app_store__second_x', C.c_int).value
+    at = fw.var('app_store__tab_x', C.c_int * 3)[1] + 20
     assert at == one[0] + one[2] - 1 + 34 > 120 and two[0] == at - 1
 
 
@@ -4226,21 +4317,32 @@ def test_a_selected_rows_state_takes_the_rows_ink_as_stocks_labels_do(fw, st):
     assert all(light(c) for c in state())  # another row
 
 
-@pytest.mark.parametrize('theme, x, tab', ((b'0', 105, 1), (b'0', 95, 0), (b'2', 105, 0), (b'2', 200, 1)))
+def painted_strip(fw, s):
+    """The open page's strip painted once, at its height and tab, as the screen shows it before any tap: the taps
+    pick by where its names or parts were drawn."""
+    from test_games import Canvas
+    w = block(fw, size=0x200)
+    C.c_int.from_address(w + O['W_H']).value = fw.fn('app_store__strip_h', C.c_int)()
+    fw.fn('store_tabs_set', None, C.c_void_p, C.c_int, C.POINTER(C.c_int))(w, s.sh.tab, (C.c_int * 3)())
+    fw.fn('store_paint', None, C.c_void_p, C.c_void_p)(w, Canvas(fw).p)
+
+
+@pytest.mark.parametrize('theme, x, tab', ((b'0', 0, 1), (b'0', -1, 0), (b'2', 105, 0), (b'2', 200, 1)))
 def test_a_tap_on_the_tabs_switches_after_its_own_event(fw, theme, x, tab):
-    """The new rows replace the strip, so the switch waits for a timer; Minimal's Games name starts at 120. The tap
+    """The new rows replace the strip, so the switch waits for a timer; the tap
     goes through the handler the strip binds for its own pointer-down, which lets the event go on (0); the timer runs
     once (0) and the strip is repainted when its tab changes; a tap after the timer has run starts another without
-    removing one: the id it held may be another's by then."""
+    removing one: the id it held may be another's by then. Minimal's x is from where its Games name takes taps."""
     Config(fw, THEME=theme)
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-bar Bar\n'})
     store_net(fw)
     fw.mock('widget_factory_create_widget', lambda *_: 88)
     s = Store(fw, card, wifi=0)
+    painted_strip(fw, s)
     (touch, strip), = [a[2:4] for _, a in fw.calls('widget_on') if a[:2] == (88, O['EVT_POINTER_DOWN'])]
     tap = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(touch)
     event = block(fw, size=0x40)
-    C.c_int.from_address(event + O['EVENT_X']).value = x
+    C.c_int.from_address(event + O['EVENT_X']).value = x + (fw.var('app_store__tab_x', C.c_int * 3)[1] if theme == b'0' else 0)
     timers = len(s.timers)
     assert tap(strip, event) == 0 and strip == 88
     assert s.sh.tab == 0 and len(s.timers) == timers + 1  # nothing yet: the strip is the event's
@@ -4409,6 +4511,322 @@ def test_classic_moves_the_list_under_the_tabs_strip(fw):
     page, view, lst = (block(fw, size=0x200) for _ in range(3))
     C.c_void_p.from_address(view + O['W_PARENT']).value = lst
     C.c_int.from_address(lst + O['W_Y']).value, C.c_int.from_address(lst + O['W_H']).value = 10, 390
-    fw.fn('store_tabs', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(page, view, None, None)
+    tabs = fw.fn('store_tabs', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_void_p)
+    tabs(page, view, None, 2, None)
     assert moved[lst] == (0, 54, 375, 346) and moved[view] == (0, 0, 375, 346)
-    fw.fn('store_tabs', C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(0, 0, None, None)  # closed
+    tabs(0, 0, None, 0, None)  # closed
+
+
+# The Themes tab: themes.list's themes (shelf_themes_read), each installed from its release's zip into Q2Pod/themes/<id>
+# on the card, which is what makes its row INSTALLED (its theme.txt's version line, else UPDATE).
+TH_ROW = SH_MAX + 2
+TH_LIST = b'/mnt/mmc/.q2/themes.list'
+TH_GET = b'https://github.com/DiamondBond/q2-pod-themes/releases/download/'
+CHALK = b'/mnt/mmc/Q2Pod/themes/chalk/theme.txt'
+PICK = b'/mnt/data/q2pod-theme.pick'
+THEME_LEVEL = int(re.findall(r'#define THEME_LEVEL (\d)', (host.ROOT/'patch/peq.h').read_text())[0])
+assert THEME_LEVEL == 4  # FORMAT.md's level 4: pictures, drawn whole (theme_pictures.c)
+LISTED_THEMES = b'# id  version  level  Name\nchalk  2  1  Chalk\nslate  1  1  Slate Night\nabove  1  %d  Above\n' % (THEME_LEVEL + 1)
+
+
+class Theme(C.Structure):
+    _fields_ = [('id', C.c_char * 16), ('version', C.c_char * 8), ('name', C.c_char * 28)]
+
+
+def themes_read(fw, text, count=32):
+    out = (Theme * count)()
+    n = fw.fn('shelf_themes_read', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(text, out, count)
+    return [(t.id, t.version, t.name) for t in out[:n]]
+
+
+@pytest.mark.parametrize('line', [
+    b'', b'   ', b'# chalk  2  1  Chalk',
+    b'chalk 2 1 Chalk', b'chalk  2 1  Chalk', b'chalk  2  1 Chalk',  # fields one space apart
+    b'chalk  2  1', b'chalk  2  1    ', b'chalk\t2  1  Chalk', b'chalk  2\t1  Chalk',
+    b'pa/per  2  1  Chalk', b'..  2  1  Chalk', b'../x  2  1  Chalk', b'.  2  1  Chalk', b'Chalk  2  1  Chalk',
+    b"pa'per  2  1  Chalk", b'pa$per  2  1  Chalk', b'pa;per  2  1  Chalk', b'a' * 16 + b'  2  1  Chalk',
+    b'a' * 64 + b'  2  1  Chalk',
+    b'q2  2  1  Chalk', b'coverflow  2  1  Chalk', b'tidal  2  1  Chalk',  # the firmware's own card folders
+    b'chalk  12345678  1  Chalk', b'chalk  2/3  1  Chalk', b"chalk  2'  1  Chalk", b'chalk  $(x)  1  Chalk',
+    b'chalk  2  0  Chalk', b'chalk  2  %d  Chalk' % (THEME_LEVEL + 1), b'chalk  2  11  Chalk', b'chalk  2  x  Chalk',
+    b'chalk  2  -1  Chalk', b'chalk  2  1  ' + b'n' * 28, b'chalk  2  1  Pa\x01per', b'chalk  2  1  Pa\x7fper',
+    b'chalk  2  1  Pa\tper', b'chalk  2  1  Pa\rper',
+])
+@pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')
+def test_a_themes_line_out_of_shape_is_skipped_whole_and_the_next_read(fw, line):
+    """Each id is valid_id's (a card folder's name in a shell command and a URL): no '/', no '..', no upper case, no
+    quote, 15 bytes at most, none of the firmware's own folders; the version 7 bytes of a tag's at most; the level one
+    this firmware draws whole; the name 27 bytes at most with no control byte; fields two spaces apart or more."""
+    assert themes_read(fw, line + b'\nslate  1  1  Slate Night\n') == [(b'slate', b'1', b'Slate Night')]
+
+
+def test_a_themes_line_at_its_longest_and_as_lines_end(fw):
+    text = (b'a' * 15 + b'   1234567  1     ' + b'n' * 27 + b'  \r\n' + b'x-2  .a_Z-9  %d  Caf\xc3\xa9 Two\r\n' % THEME_LEVEL +
+            b'last  1  1  Last')
+    assert themes_read(fw, text) == [(b'a' * 15, b'1234567', b'n' * 27), (b'x-2', b'.a_Z-9', 'Café Two'.encode()),
+                                     (b'last', b'1', b'Last')]
+    assert len(themes_read(fw, text, 2)) == 2 and themes_read(fw, None) == []
+
+
+@pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')
+def test_hostile_themes_lists(fw):
+    ids, tags = set(b'abcdefghijklmnopqrstuvwxyz0123456789-'), set(b'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-')
+    for text in hostile(41, [LISTED_THEMES, b'a-1  77  1  Name Two\r\nb  1  1  B\n'], alphabet=b' \t\n\r#.-/\x01Q\x7f19'):
+        for id_, version, name in themes_read(fw, text.split(b'\0')[0]):
+            assert 1 <= len(id_) <= 15 and set(id_) <= ids and 1 <= len(version) <= 7 and set(version) <= tags
+            assert 1 <= len(name) <= 27 and min(name) >= 32 and 127 not in name
+
+
+def theme_txt(version=b'2', name=b'Chalk', before=b''):
+    return b'q2theme 1\nname %s\n%sversion %s\nbase compact\nend\n' % (name, before, version)
+
+
+def theme_zip(id_='chalk', files=None):
+    """A theme's release zip: its folder under Q2Pod/themes, with what its unpack leaves out: macOS's file, another
+    theme's folder, an app's and a file at the top."""
+    return app_zip(files or {f'Q2Pod/themes/{id_}/theme.txt': theme_txt(), f'Q2Pod/themes/{id_}/LICENSE.txt': b'MIT',
+                             f'Q2Pod/themes/{id_}/._theme.txt': b'macOS', 'Q2Pod/themes/slate/theme.txt': b'not this one',
+                             f'.{id_}/q2-{id_}': b'\x7fELF', 'README.txt': b'read me'})
+
+
+def theme_store(fw, files=None, listed=LISTED_THEMES, zip_=None, wifi=0):
+    """The App Store opened on a Disk holding listed as its themes.list, then on its Themes tab; a Net with the themes'
+    list and the zips ahead of store_net's replies."""
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', TH_LIST: listed, **(files or {})})
+    net = store_net(fw)
+    net.replies = {THEMES_URL: (0, 200, None, listed), TH_GET: (0, 200, None, zip_ or theme_zip()), **net.replies}
+    fw.mock('widget_factory_create_widget', lambda *_: 88)  # the strip
+    s = Store(fw, card, wifi=wifi)
+    s.net = net
+    fw.fn('shelf_tab', None, C.c_int)(2)
+    return s
+
+
+def theme_rows(fw, s):
+    themes = fw.var('shelf_themes', Theme * 32)
+    return [themes[s.sh.map[r] - TH_ROW].name.decode() for r in range(s.sh.rows) if s.sh.map[r] >= TH_ROW]
+
+
+def test_the_themes_tab_lists_the_cards_themes_with_their_states(fw):
+    """The card's themes.list as the page opens: its themes of this firmware's level in its order, none on the other
+    tabs. A theme's detail is blank (the list names no author); its state is its theme.txt's: none INSTALL, its version
+    line the list's INSTALLED, another or none in the file's first 510 bytes UPDATE. The Themes tab's badge counts its
+    UPDATE rows; Update All, the apps' own, doesn't show for them."""
+    listed = LISTED_THEMES + b'late  1  1  Late\nbare  1  1  Bare\n'
+    s = theme_store(fw, {CHALK: theme_txt(b'2'), b'/mnt/mmc/Q2Pod/themes/slate/theme.txt': theme_txt(b'0'),
+                         b'/mnt/mmc/Q2Pod/themes/late/theme.txt': theme_txt(b'1', before=b'author ' + b'x' * 500 + b'\n'),
+                         b'/mnt/mmc/Q2Pod/themes/bare/theme.txt': b'q2theme 1\nname Bare\nend\n'}, listed=listed)
+    assert theme_rows(fw, s) == ['Chalk', 'Slate Night', 'Late', 'Bare'] and fw.var('shelf_tn', C.c_int).value == 4
+    assert s.labels() == ['Installed', 'Update', 'Update', 'Update'] and set(s.details()) <= {'', ' '}
+    assert s.props[(88, '_b2')] == 3 and (s.props[(88, '_b0')], s.props[(88, '_b1')]) == (0, 0) and s.all_label() is None
+    fw.fn('shelf_tab', None, C.c_int)(0)
+    assert theme_rows(fw, s) == [] and s.labels() == ['Install']  # Apps: Foo
+
+
+def test_update_all_stays_off_the_themes_tab(fw):
+    """Update All updates apps and games: it shows on their tabs while one offers Update, and not over the themes'
+    UPDATE rows, which it leaves alone."""
+    s = theme_store(fw, {CHALK: theme_txt(b'1'), b'/mnt/mmc/.q2/apps/foo.tag': b'1.0'})
+    fw.var('shelf_apps', App * SH_MAX)[0].latest = b'2.0'
+    fw.fn('shelf_tab', None, C.c_int)(0)
+    assert s.all_label() is not None and s.labels() == ['Update']
+    fw.fn('shelf_tab', None, C.c_int)(2)
+    assert s.all_label() is None and s.labels() == ['Update', 'Install']
+
+
+@pytest.mark.parametrize('text, state', [
+    (theme_txt(b'2'), 'Installed'), (theme_txt(b'2').replace(b'\n', b'\r\n'), 'Installed'), (b'', 'Install'),
+    (theme_txt(b'12345678'), 'Update'), (theme_txt(b'2 2'), 'Update'), (theme_txt(b'2', before=b'x' * 510 + b'\n'), 'Update'),
+    (b'version 2', 'Update'), (b'q2theme 1\n\0version 2\n', 'Update'), (b'\xff' * 600 + b'\nversion 2\n', 'Update'),
+], ids=['its version', 'CRLF', 'empty', 'too long', 'two words', 'past 510 bytes', 'no line end', 'after a NUL', 'binary'])
+@pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')
+def test_a_theme_txt_reads_installed_only_by_its_whole_version_line(fw, text, state):
+    """A theme's state from its card file, whatever is in it: INSTALLED only for a version line in the first 510
+    bytes that is the list's, word for word; a file with none (cut short, too long, binary) UPDATE, so its press
+    installs it again whole."""
+    s = theme_store(fw, {CHALK: text})
+    assert s.labels()[0] == state
+
+
+@pytest.mark.parametrize('reply, kept', [((0, 200, None, LISTED_THEMES), True), ((0, 200, None, b'me/q2-foo Foo\n'), False),
+                                         ((0, 404, None, b''), False), ((7, 0, None), False),
+                                         ((0, 200, None, LISTED_THEMES + b'#' * (1 << 16)), False)],
+                         ids=['a theme', 'none', '404', 'no network', 'over 64 KB'])
+def test_a_check_keeps_the_themes_list_only_with_a_theme_in_it(fw, reply, kept):
+    """The check fetches themes.list after a list that came and keeps it as fetched for the tab offline, only when a
+    line of it is a theme's and it is under 64 KB: else the card's copy stays. It changes neither the check's result
+    nor its toast, which counts apps alone (Chalk's UPDATE here is not told)."""
+    old = b'slate  1  1  Slate Night\n'
+    card = Disk(fw, {TH_LIST: old, CHALK: theme_txt(b'1')})
+    net = store_net(fw)
+    net.replies = {THEMES_URL: reply, **net.replies}
+    s = Store(fw, card)
+    assert s.run() == 0 and s.toasts == [] and s.check_label() == 'Checked just now' and THEMES_URL in net.urls
+    assert card.files[TH_LIST] == (reply[3] if kept else old) and TH_LIST + b'.tmp' not in card.files
+    fw.fn('shelf_tab', None, C.c_int)(2)
+    assert theme_rows(fw, s) == (['Chalk', 'Slate Night'] if kept else ['Slate Night'])
+
+
+def on_card(card):
+    return {k: v for k, v in card.files.items() if k.startswith(b'/mnt/')}
+
+
+def test_a_theme_installs_into_its_folder_and_removes_without_a_trace(fw):
+    """An install asks for its line's zip alone (no list, no API), unpacks Q2Pod/themes/<id> only, and moves the folder
+    into place whole; no app's .files or tag; no app folder is busy meanwhile. The picked theme's copy is taken again
+    (theme_sync), a restart applying it. Removed, the folder goes, and the pick's copy with it (theme_removing); an
+    app's install then says its own toast."""
+    Config(fw, THEME_ID=b'chalk')
+    s = theme_store(fw)
+    s.card.files[PICK] = theme_txt(b'1')  # after the page's start, which ends a pick of another base
+    before = on_card(s.card)
+    s.wifi = 1
+    s.click(1)  # Chalk's Install
+    assert s.sh.job == JOB_INSTALL and s.sh.app == TH_ROW and fw.fn('shelf_busy', C.c_char_p)() is None
+    assert s.run() == 0 and s.toasts[-1] == 'Card theme saved. Restart to apply' and s.labels() == ['Installed', 'Install']
+    assert s.net.urls == [TH_GET + b'chalk-2/chalk.zip']
+    added = {k: v for k, v in on_card(s.card).items() if before.get(k) != v}
+    assert added == {CHALK: theme_txt(), b'/mnt/mmc/Q2Pod/themes/chalk/LICENSE.txt': b'MIT', PICK: theme_txt()}
+    assert not [k for k in s.card.files if b'staging' in k]
+    log = s.card.log  # a new card has no Q2Pod/themes: made before the folder's rename into it
+    into = next(k for k, e in enumerate(log) if e[0] == 'rename' and e[2].startswith(b'/mnt/mmc/Q2Pod/themes/'))
+    assert {('mkdir', b'/mnt/mmc/Q2Pod'), ('mkdir', b'/mnt/mmc/Q2Pod/themes')} <= set(log[:into])
+    s.click(1)
+    assert s.labels()[0] == 'Press again to remove' and not s.workers
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Card theme removed. Restart to finish' and s.labels() == ['Install', 'Install']
+    assert on_card(s.card) == {k: v for k, v in before.items() if k != PICK}
+    fw.fn('shelf_tab', None, C.c_int)(0)
+    s.click(1)  # Foo's Install: its own toast, not the theme's note (sh_start clears it)
+    assert s.run() == 0 and s.toasts[-1].startswith('Foo is ready')
+
+
+def test_an_update_of_the_theme_in_use_whose_copy_fails_says_so(fw):
+    """The pick's theme updated to a theme.txt its copy can't take (no base line): the folder is the new one, the
+    pick's copy stays as it was, and the toast says the copy failed."""
+    Config(fw, THEME_ID=b'chalk')
+    no_base = b'q2theme 1\nname Chalk\nversion 2\nend\n'
+    s = theme_store(fw, {CHALK: theme_txt(b'1')}, zip_=theme_zip(files={'Q2Pod/themes/chalk/theme.txt': no_base}))
+    s.card.files[PICK] = theme_txt(b'1')
+    s.wifi = 1
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Could not save card theme' and s.labels()[0] == 'Installed'
+    assert s.card.files[CHALK] == no_base and s.card.files[PICK] == theme_txt(b'1')
+
+
+@pytest.mark.parametrize('case, said', [('unpack fails', "Can't write to the card"), ('404', 'No update for this build'),
+                                        ('no folder', 'The download is not a usable app'),
+                                        ('traversal', 'The download is not a usable app'),
+                                        ('no theme.txt', 'The download is not a usable app'),
+                                        ('not the listed version', 'The download is not a usable app'),
+                                        ('over 1 MB', 'The download is not a usable app'),
+                                        ('nine files', 'The download is not a usable app')])
+@pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')
+def test_a_theme_update_that_fails_leaves_the_folder_there(fw, case, said):
+    """A cut unpack, a missing zip, a zip without the theme's folder or with a '..' entry, a folder without a theme.txt
+    or one of another version than the list's, a folder over 1 MB unpacked (FORMAT.md's files come to 835,584 bytes at
+    most) or of more than its 8 files (TH_FILES): the installed folder stays as it was (UPDATE, not INSTALLED, and never
+    half new) and staging goes."""
+    zip_ = {'no folder': theme_zip(files={'Q2Pod/themes/slate/theme.txt': theme_txt()}),
+            'traversal': theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(), 'Q2Pod/themes/chalk/../../x': b'x'}),
+            'no theme.txt': theme_zip(files={'Q2Pod/themes/chalk/LICENSE.txt': b'MIT'}),
+            'not the listed version': theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(b'1', name=b'New')}),
+            'over 1 MB': theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(),
+                                          'Q2Pod/themes/chalk/backdrop.png': b'\0' * (1 << 20)}),
+            'nine files': theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(),
+                                           **{f'Q2Pod/themes/chalk/{k}.png': b'x' for k in range(8)}})}
+    s = theme_store(fw, {CHALK: theme_txt(b'1')}, zip_=zip_.get(case))
+    s.card.unpack_fails = case == 'unpack fails'
+    if case == '404':
+        s.net.replies[TH_GET] = (0, 404, None, b'')
+    s.wifi = 1
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == said and s.labels()[0] == 'Update' and s.card.files[CHALK] == theme_txt(b'1')
+    assert [k for k in s.card.files if k.startswith(b'/mnt/mmc/Q2Pod/')] == [CHALK] and not [k for k in s.card.files if b'staging' in k]
+
+
+def test_a_theme_update_replaces_its_folder_whole(fw):
+    """An update's folder takes the old one's place whole: a file the new version dropped goes with the old folder,
+    moved aside into staging and deleted with it."""
+    s = theme_store(fw, {CHALK: theme_txt(b'1'), b'/mnt/mmc/Q2Pod/themes/chalk/bar.png': b'old'})
+    s.wifi = 1
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
+    assert {k: v for k, v in s.card.files.items() if b'/Q2Pod/' in k} == {
+        CHALK: theme_txt(), b'/mnt/mmc/Q2Pod/themes/chalk/LICENSE.txt': b'MIT'}
+    assert not [k for k in s.card.files if b'staging' in k]
+
+
+def test_a_theme_of_formats_eight_files_installs(fw):
+    """A zip of all eight of FORMAT.md's files, TH_FILES, installs whole."""
+    files = {f'Q2Pod/themes/chalk/{n}': b'x' for n in ('LICENSE.txt', 'regular.ttf', 'bold.ttf', 'bar.png', 'select.png',
+                                                       'playing.png', 'backdrop.png')}
+    s = theme_store(fw, zip_=theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(), **files}))
+    s.wifi = 1
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
+    assert {k for k in s.card.files if b'/Q2Pod/themes/' in k} == {CHALK, *(b'/mnt/mmc/' + k.encode() for k in files)}
+
+
+@pytest.mark.parametrize('installed', (False, True))
+def test_a_theme_that_cant_move_into_place_says_so(fw, installed):
+    """The staged folder's rename into Q2Pod/themes failing: the card's toast; the installed folder, moved aside into
+    staging first, back as it was (UPDATE), or none (INSTALL); the pick's copy as it was; staging gone."""
+    Config(fw, THEME_ID=b'chalk')
+    old = {CHALK: theme_txt(b'1'), b'/mnt/mmc/Q2Pod/themes/chalk/LICENSE.txt': b'old'} if installed else {}
+    s = theme_store(fw, old)
+    s.card.files[PICK] = theme_txt(b'1')
+    rename = s.card.rename
+    fw.mock('fw_rename', lambda a, b, *_: -1 if re.search(rb'/staging/.*/Q2Pod/themes/', C.string_at(a)) else rename(a, b))
+    s.wifi = 1
+    s.click(1)
+    assert s.run() == 0 and s.toasts[-1] == "Can't write to the card" and s.labels()[0] == ('Update' if installed else 'Install')
+    assert s.card.files[PICK] == theme_txt(b'1') and not [k for k in s.card.files if b'staging' in k]
+    assert {k: v for k, v in s.card.files.items() if b'/Q2Pod/' in k} == old
+
+
+@pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')
+def test_only_a_checked_theme_id_reaches_the_shell(fw):
+    """themes.list as fetched, its lines with values a shell would run, each theme the tab then lists installed and
+    removed, and every command read as system() got it: only an id valid_id takes (here chalk and -rf, quoted after a
+    path) is in one."""
+    evil = ("'; reboot #", '$(reboot)', '`reboot`', '..', '../x', 'a\treboot', 'a reboot', 'a"reboot', "a'reboot", 'A')
+    listed = ''.join(f'{e}  1  1  Evil\n' for e in evil).encode() + b'-rf  2  1  Dash\nchalk  2  1  Chalk\n'
+    zips = {b'-rf': theme_zip('-rf'), b'chalk': theme_zip()}
+    s = theme_store(fw, listed=listed)
+    s.net.replies[TH_GET] = [(0, 200, None, zips[b'-rf']), (0, 200, None, zips[b'chalk'])]
+    assert theme_rows(fw, s) == ['Dash', 'Chalk']
+    s.wifi = 1
+    for r in (1, 2):
+        s.click(r), s.run()
+        s.click(r), s.click(r), s.run()
+    assert [t for t in s.toasts if 'ready' in t or 'removed' in t] == ['Dash is ready in Appearance', 'Dash removed',
+                                                                       'Chalk is ready in Appearance', 'Chalk removed']
+    forms = [re.escape(c).replace('ID', '([a-z0-9-]{1,15})', 1).replace('ID', r'\1') for c in (
+        f'rm -rf {STAGING}', 'sync',
+        f"busybox unzip -l -qq {STAGING}/ID.part 'Q2Pod/themes/ID/*' -x '*/._*'  > {STAGING}/ID.list",
+        f"busybox unzip -o -qq -d {STAGING}/ID {STAGING}/ID.part 'Q2Pod/themes/ID/*' -x '*/._*' ",
+        "rm -rf '/mnt/mmc/Q2Pod/themes/ID'")]
+    ran = [c.decode() for c in s.card.commands()]
+    assert not [c for c in ran if not any(re.fullmatch(f, c) for f in forms)]
+    assert "rm -rf '/mnt/mmc/Q2Pod/themes/-rf'" in ran and not [k for k in s.card.files if b'/Q2Pod/' in k]
+
+
+def test_a_theme_pressed_during_a_job_waits_its_turn_inside_the_queue(fw):
+    """Pressed while another installs, a theme waits and installs at its turn, as an app does; with the queue full
+    (SH_MAX) it is told to wait, as Update All adds nothing more."""
+    s = theme_store(fw, listed=LISTED_THEMES + b'quill  1  1  Quill\n')
+    s.wifi = 1
+    s.click(1)  # Chalk
+    s.click(2)  # Slate, meanwhile
+    assert s.labels() == ['Checking…', 'Waiting…', 'Install'] and list(s.sh.wait)[:s.sh.waiting] == [TH_ROW + 1]
+    assert s.run() == 0 and s.sh.job == JOB_INSTALL and s.sh.app == TH_ROW + 1  # Slate's turn
+    s.sh.waiting = SH_MAX
+    s.sh.wait[:] = [-1] * SH_MAX
+    s.click(3)  # Quill, the queue full
+    assert s.sh.waiting == SH_MAX and s.toasts[-1] == 'Wait for the one in progress'
+    table = fw.var('shelf_apps', App * SH_MAX)
+    table[0].latest = b'2.0'
+    s.card.files[b'/mnt/mmc/.q2/apps/foo.tag'] = b'1.0'
+    fw.fn('netupdate__sh_all', None)()  # Update All, Foo offering Update
+    assert s.sh.waiting == SH_MAX and -1 in list(s.sh.wait)

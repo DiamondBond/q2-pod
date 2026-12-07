@@ -651,7 +651,12 @@ static void genre_fill(widget_t *win, widget_t *label, const char *text) {
  * value, en_US's first player_unknown ("Unknown Artist"), reads "Unknown". Classic's page has
  * rows (tools/ipod.py np_ipod, #204's): stock's label keeps the name and its <name>_value the
  * value, in the info role's face, the value in the theme's grey (written through the flip, its own
- * inverse on the half's paper and ink), the genre with them, not genre_fill's marquee. */
+ * inverse on the half's paper and ink), the genre with them, not genre_fill's marquee.
+ * While Now Playing has a card theme's rules (st.card_rules), the quality line a rule places
+ * (card_widgets.inc label_ipod_quality) too, filled before card_rules_apply shows it: the Format,
+ * the Bit Depth of a lossless PCM codec or else the Bitrate, and the Sample Rate, as their lines
+ * show them, " · " between and an unknown one left out: "FLAC · 24-bit · 96 kHz". The Format's
+ * unknown is stock's player_unknown or hciplayer's UNK. */
 int ringnav_np_info(widget_t *win) {
     static const char *const names[] = { "label_album", "label_genre",  "label_size",
                                          "label_year",  "label_encode", "label_bits",
@@ -664,6 +669,12 @@ int ringnav_np_info(widget_t *win) {
     getFormatString("player_location", where, sizeof where);
     const char *loc =
         *where && *where != '(' ? where : tr("Location"); /* a missing string reads "(key)" */
+    widget_t *ql = win && st.card_rules >> CARD_PLAYING & 1
+                       ? widget_lookup(win, "label_ipod_quality", 1)
+                       : (void *)0;
+    char q[96] = "", unknown[64] = "";
+    int pcm = 0, depth = 0;
+    if (ql) getFormatString("player_unknown", unknown, sizeof unknown);
     for (unsigned i = 0; i < sizeof names / sizeof *names; ++i) {
         widget_t *label = win ? widget_lookup(win, names[i], 1) : (void *)0;
         char s[1024], out[1024 + sizeof where + 8];
@@ -678,6 +689,7 @@ int ringnav_np_info(widget_t *win) {
         else
             continue;
         while (*v == ' ') ++v;
+        int known = ql && i == 4 && strcmp(v, unknown) && strcmp(v, "UNK");
         if (!strcmp(v, "Unknown Artist")) v = tr("Unknown");
         char date[16];
         unsigned ymd = i == 3 ? (unsigned)atoi(v) : 0; /* stock's %d: a full date (tags.c) */
@@ -688,6 +700,17 @@ int ringnav_np_info(widget_t *win) {
         int len = (int)strlen(v), u = (int)strlen(unit);
         int split = u && len > u && !strcmp(v + len - u, unit) && v[len - u - 1] >= '0' &&
                     v[len - u - 1] <= '9';
+        if (known || (ql && split && (i == 7 || (i == 5 && pcm) || (i == 6 && !depth)))) {
+            unsigned at = (unsigned)strlen(q);
+            tk_snprintf(q + at, sizeof q - at, "%s%.*s%s", at ? " \xc2\xb7 " : "",
+                        split ? len - u : len, v, split ? units[i] : "");
+            depth |= i == 5;
+            if (i == 4) { /* hciplayer's lossless PCM codecs */
+                char k[8];
+                tk_snprintf(k, sizeof k, " %.5s ", v);
+                pcm = strstr(" FLAC ALAC APE WAV AIFF TAK ", k) != (void *)0;
+            }
+        }
         if (rows) {
             char key[24];
             tk_snprintf(key, sizeof key, "%s_value", names[i]);
@@ -715,5 +738,8 @@ int ringnav_np_info(widget_t *win) {
         }
         if (strcmp(out, s)) widget_set_text_utf8(label, out);
     }
+    char was[sizeof q];
+    if (ql && (widget_get_text_utf8(ql, was, sizeof was) || strcmp(was, q)))
+        widget_set_text_utf8(ql, q);
     return result;
 }

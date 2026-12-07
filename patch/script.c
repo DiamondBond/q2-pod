@@ -204,13 +204,13 @@ static int cjk_dropped(unsigned c) {
  * it reads. */
 #define CJK_FONT PEQ_ROOT "/mnt/data/q2-cjk.ttf"
 /* path mapped read-only (MAP_PRIVATE), its size in *n; 0 when it can't be opened or mapped, or is
- * empty or past CJK_FONT_BYTES. The size is the open file's, so a copy renamed over path meanwhile
+ * empty or past max bytes. The size is the open file's, so a copy renamed over path meanwhile
  * can't leave a map longer than its file. The mapping outlives the descriptor, closed here. */
-static void *map_font(const char *path, unsigned *n) {
+static void *map_font(const char *path, unsigned max, unsigned *n) {
     void *f = fopen(path, "rb"); /* demo has no lseek: the stream's size is the open file's too */
     long size = f && !fseek(f, 0, 2) ? ftell(f) : -1;
     void *p = 0;
-    if (size > 0 && size <= CJK_FONT_BYTES &&
+    if (size > 0 && size <= (long)max &&
         (p = mmap(0, (unsigned)size, 1, 2, fileno(f), 0)) != (void *)-1)
         *n = (unsigned)size;
     else
@@ -223,10 +223,21 @@ static void *map_font(const char *path, unsigned *n) {
  * name. */
 int sfnt_file(const char *path) {
     unsigned n = 0;
-    void *p = map_font(path, &n);
+    void *p = map_font(path, CJK_FONT_BYTES, &n);
     int ok = p && sfnt_whole(p, n);
     if (p) munmap(p, n);
     return ok;
+}
+
+/* The face stb makes, named name, of path mapped (map_font, max bytes at most) when sfnt_whole
+ * takes it; else 0, unmapped (sfnt_whole's refusal, or no memory for stb's face). Mapped, it stays
+ * mapped for the run: stb keeps the bytes. */
+font_t *face_file(const char *path, const char *name, unsigned max) {
+    unsigned n = 0;
+    void *p = map_font(path, max, &n);
+    font_t *f = p && sfnt_whole(p, n) ? font_stb_create(name, p) : 0;
+    if (p && !f) munmap(p, n); /* refused by sfnt_whole, or no memory for stb's face */
+    return f;
 }
 
 volatile unsigned cjk_gen;
@@ -239,11 +250,8 @@ static font_t *cjk_font(void) {
     } cjk;
     unsigned gen = cjk_gen + 1; /* before the map: a copy put in place meanwhile is read again */
     if (!cjk.font && cjk.tried != gen) {
-        unsigned n = 0;
-        void *p = map_font(CJK_FONT, &n);
         cjk.tried = gen;
-        if (p && sfnt_whole(p, n)) cjk.font = font_stb_create("q2-cjk", p);
-        if (p && !cjk.font) munmap(p, n); /* refused, by sfnt_whole or stb */
+        cjk.font = face_file(CJK_FONT, "q2-cjk", CJK_FONT_BYTES);
     }
     return cjk.font;
 }
@@ -417,16 +425,19 @@ unsigned devanagari_cluster(const unsigned *text, unsigned n, unsigned *used) {
 }
 
 /* font_get_glyph, which the build jumps here from (a leaf: FONT_GLYPH_LEAF), the whole of it: the
- * font's get_glyph, the pack's font's for a character it is for, stock's default.ttf's for one a
- * subset face lacks, the pack's cjk.ttf for a CJK character default.ttf lacks (cjk_dropped), a
- * combining mark placed over its letter (mark_place). Bad params (0x10) as stock's for no font, no
- * get_glyph or no glyph. */
+ * font's get_glyph, the pack's font's for a character it is for, a picked theme's face's for one
+ * it has (picked_face), stock's default.ttf's for one a subset face lacks, the pack's cjk.ttf for a
+ * CJK character default.ttf lacks (cjk_dropped), a combining mark placed over its letter
+ * (mark_place). Bad params (0x10) as stock's for no font, no get_glyph or no glyph. */
 int ringnav_font_glyph(font_t *font, unsigned chr, unsigned size, void *glyph) {
     const font_t *asked = font;
+    font_t *own;
     if (chr - DEVA_GLYPH < DEVA_GLYPH_COUNT ||
         in_ranges(chr, glyph_ranges, sizeof glyph_ranges / sizeof *glyph_ranges)) {
         font_t *pack = pack_font();
         if (pack) font = pack;
+    } else if ((own = picked_face(font, chr))) {
+        font = own;
     } else if (font && subset_lacks(font, chr)) {
         font_t *stock = font_manager_get_font(font_manager(), "default", size);
         if (stock) font = stock;
@@ -469,4 +480,22 @@ const char *theme_face(const unsigned *s, int n, int *px) {
     return face == FONT_CLASSIC_LIGHT ? "classic-light"
            : face == FONT_BOLD        ? "bold"
                                       : (const char *)0;
+}
+
+/* peq.h: c's capital, for Minimal's small capitals and a card theme's caps lines */
+unsigned script_upper(unsigned c) {
+    if ((c >= 'a' && c <= 'z') || (c >= 0xe0 && c <= 0xfe && c != 0xf7) ||
+        (c >= 0x430 && c <= 0x44f))
+        return c - 32;
+    if (c >= 0x450 && c <= 0x45f) return c - 80; /* ѐ to џ */
+    if (c == 0xff) return 0x178;                 /* ÿ */
+    if (c == 0x131) return 'I';                  /* dotless ı */
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14a && c <= 0x177) || c == 0x1a1 ||
+        (c >= 0x460 && c <= 0x481) || (c >= 0x48a && c <= 0x4bf) || (c >= 0x4d0 && c <= 0x52f) ||
+        (c >= 0x1ea0 && c <= 0x1ef9))
+        return c & ~1u; /* pairs, the capital even */
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17e) || c == 0x1b0 ||
+        (c >= 0x4c1 && c <= 0x4ce))
+        return (c - 1) | 1; /* pairs, the capital odd */
+    return c == 0x4cf ? 0x4c0 : c;
 }

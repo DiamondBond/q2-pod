@@ -10,11 +10,14 @@ import threading
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, claim, high_halves, libc, pod_value
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, high_halves, libc, pod_value
 from test_coverflow import SONGTABLE  # stock's songtable, as demo's CREATE TABLE text has it
 from test_games import run
+from test_language import statfs_free
 from test_navigation import clock
 from test_addon import card
+from test_nav_loop import Card
+from test_netupdate import JOB_CHECK, JOB_INSTALL, Sh
 
 W_PARENT, EVT_CLICK, EVENT_TYPE, EVENT_KEY, EVENT_X = O['W_PARENT'], O['EVT_CLICK'], O['EVENT_TYPE'], O['EVENT_KEY'], O['EVENT_X']
 STOP = 11
@@ -641,11 +644,29 @@ def picks(view):
 
 
 def test_the_theme_picker_lists_minimal_modern_classic_classic_modern_marking_the_running_one(fw):
+    Card(fw)  # no theme on it
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'2')
     themes_page(fw, ui, page)
     assert page.title() == 'Theme'
     assert picks(page.view()) == [('Minimal', 'unselect'), ('Modern', 'select'), ('Classic', 'unselect'), ('Classic Modern', 'unselect')]
+
+
+def test_compacts_appearance_rows_are_moderns(fw):
+    """Compact runs Modern's options: its rows are Modern's, read as Modern's (no set_text), under its own name."""
+    ui = Ui(fw)
+    page = appearance(fw, ui, THEME=b'4')
+    assert titles(page.view()) == appearance_titles(theme_of(4)) == appearance_titles(theme_of(MODERN))
+    assert readings(page.view())['Theme'] == 'Compact' and not theme_of(4)['set_text']
+
+
+def test_the_theme_picker_leaves_out_compact_even_running(fw):
+    """Compact (THEME 4), a base for card themes, isn't offered (theme_engine.c theme_rows), nor marked when it runs."""
+    Card(fw)
+    ui = Ui(fw)
+    page = appearance(fw, ui, THEME=b'4')
+    themes_page(fw, ui, page)
+    assert picks(page.view()) == [('Minimal', 'unselect'), ('Modern', 'unselect'), ('Classic', 'unselect'), ('Classic Modern', 'unselect')]
 
 
 def pick(ui, page, t):
@@ -783,6 +804,273 @@ def test_minimal_to_classic_modern_saves_classic_s_preset(fw):
     # Classic's preset, and Status Bar: Minimal
     assert ('STATUSBAR', 1) in saved
     assert [w for w in preset_writes(cm, stored) if w[0] != 'STATUSBAR'] == preset_writes(theme_of(CLASSIC), stored)
+
+
+# Installed themes (theme_pick.c): the card's Q2Pod/themes/<id> after the built-ins, by name, then Card Theme while the
+# Studio's file applies or is on the card beside a running pick; one row ticked, what this start runs.
+THEMES_DIR, STUDIO = '/mnt/mmc/Q2Pod/themes', '/mnt/mmc/Q2Pod/theme.txt'
+STUDIO_COPY = '/mnt/data/q2pod-theme'
+PICK, TRY = STUDIO_COPY + '.pick', STUDIO_COPY + '.try'
+BUILT_INS = ['Minimal', 'Modern', 'Classic', 'Classic Modern']
+COMPACT = 4  # a base for installed themes, not offered
+
+
+def theme_txt(*lines, name=b'Slate', base=b'compact'):
+    return b'\n'.join([b'q2theme 1', *([b'name ' + name] if name else []), *([b'base ' + base] if base else []), *lines, b'end']) + b'\n'
+
+
+STUDIO_THEME = theme_txt(b'accent #c04a8a', name=None, base=None)
+
+
+class ThemeCard(Card):
+    """Card (the card and flash as files) with themes in Q2Pod/themes, and opendir and readdir listing a folder's names as
+    its files' paths give them, in the order they were added; room on /mnt/data for a pick; the card mounted."""
+    def __init__(self, fw, themes=(), files=None):
+        super().__init__(fw, {f'{THEMES_DIR}/{i}/theme.txt': data for i, data in themes} | dict(files or {}) |
+                         {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+        self.dirs, self.ents = {}, []
+        fw.mock('fw_opendir', self.opendir)
+        fw.mock('fw_readdir', self.readdir)
+        statfs_free(fw, 64 << 20)
+
+    def opendir(self, path, *_):
+        path = C.string_at(path).decode() + '/'
+        names = list(dict.fromkeys(p[len(path):].split('/')[0] for p in self.files if p.startswith(path)))
+        self.dirs[0x3100 + len(self.dirs)] = names
+        return 0x3100 + len(self.dirs) - 1 if names else 0
+
+    readdir = dir_readdir
+
+
+def theme_picker(fw, **config):
+    ui = Ui(fw)
+    page = appearance(fw, ui, **{k: v if isinstance(v, bytes) else b'%d' % v for k, v in config.items()})
+    under = page.view()
+    themes_page(fw, ui, page)
+    return ui, page, under
+
+
+def tap(ui, page, name):
+    (item,) = [item for item in page.view().children if item.labels()[0].text == name]
+    ui.click(item.children[0])
+
+
+def ticked(page):
+    return [name for name, image in picks(page.view()) if image == 'select']
+
+
+def config_writes(fw):
+    return [(C.string_at(a[2]).decode(), C.string_at(a[3]).decode()) for _, a in fw.calls('toolsWriteConfig')]
+
+
+@pytest.mark.parametrize('studio', [False, True])
+@pytest.mark.parametrize('n', [0, 1, 3])
+def test_installed_themes_follow_the_built_ins_in_the_cards_order(fw, n, studio):
+    """Card Theme isn't listed for the Studio's file that doesn't apply: there a press would do nothing."""
+    names = [b'Slate', b'Ember Glow', b'Birch'][:n]
+    ThemeCard(fw, zip(['slate', 'ember', 'birch'], [theme_txt(name=m, base=b) for m, b in zip(names, [b'compact', b'Minimal', b'MODERN'])]),
+              {STUDIO: STUDIO_THEME} if studio else {})
+    _, page, _ = theme_picker(fw)
+    assert picks(page.view()) == ([(t, 'select' if t == 'Minimal' else 'unselect') for t in BUILT_INS] +
+                                  [(m.decode(), 'unselect') for m in names])
+
+
+def test_a_folder_without_a_theme_to_pick_is_left_out(fw):
+    ThemeCard(fw, [('Slate', theme_txt()), ('.slate', theme_txt()), ('a-sixteen-chars', theme_txt()),
+                   ('a-seventeen-chars', theme_txt()), ('big', theme_txt().ljust(16385, b'\n')), ('cut', theme_txt()[:-4]),
+                   ('nobase', theme_txt(base=None)), ('classic', theme_txt(base=b'classic')), ('noname', theme_txt(name=None)),
+                   ('full', theme_txt().ljust(16384, b'\n'))],
+              {f'{THEMES_DIR}/empty/cover.png': b'x'})
+    _, page, _ = theme_picker(fw)
+    assert [name for name, _ in picks(page.view())] == BUILT_INS + ['Slate', 'Slate']
+
+
+def test_32_themes_at_most(fw):
+    ThemeCard(fw, [(f't{i}', theme_txt(name=b'T%d' % i)) for i in range(33)])
+    _, page, _ = theme_picker(fw)
+    assert [name for name, _ in picks(page.view())] == BUILT_INS + [f'T{i}' for i in range(32)]
+    assert len(fw.calls('fw_closedir')) == len(fw.calls('fw_opendir')) == 1  # left at the cap, closed
+
+
+def test_the_pick_is_ticked_and_named_on_the_theme_row(fw):
+    ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=b'modern')
+    ThemeCard(fw, [('slate', theme_txt(base=b'modern')), ('ember', ember)], {PICK: ember, STUDIO: STUDIO_THEME, STUDIO_COPY: STUDIO_THEME})
+    _, page, under = theme_picker(fw, THEME=MODERN, THEME_ID=b'ember')
+    assert ticked(page) == ['Ember Glow'] and readings(under)['Theme'] == 'Ember Glow'
+
+
+def test_the_studios_applied_file_is_ticked_and_a_live_switch_keeps_it_so(fw):
+    ThemeCard(fw, [('slate', theme_txt(base=b'modern'))], {STUDIO: STUDIO_THEME, STUDIO_COPY: STUDIO_THEME})
+    ui, page, under = theme_picker(fw, THEME_ID=b'slate')
+    assert ticked(page) == ['Card Theme'] and readings(under)['Theme'] == 'Minimal'
+    pick(ui, page, theme_of(MODERN))  # live, the Studio's file still over it
+    assert writes(fw)[0] == ('THEME', MODERN) and ticked(page) == ['Card Theme'] and readings(under)['Theme'] == 'Modern'
+
+
+def test_the_studios_applied_copy_is_ticked_with_the_card_out(fw):
+    ThemeCard(fw, [], {STUDIO_COPY: STUDIO_THEME})
+    _, page, _ = theme_picker(fw)
+    assert picks(page.view()) == [(t, 'unselect') for t in BUILT_INS] + [('Card Theme', 'select')]
+
+
+@pytest.mark.parametrize('listed', [[], [('slate', theme_txt(base=b'modern'))]])  # the card out; the pick's folder gone
+def test_the_running_pick_not_listed_is_ticked_by_name_and_a_press_on_it_changes_nothing(fw, st, listed):
+    ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=b'modern')
+    card = ThemeCard(fw, listed, {PICK: ember})
+    ui, page, under = theme_picker(fw, THEME=MODERN, THEME_ID=b'ember')
+    assert picks(page.view()) == ([(t, 'unselect') for t in BUILT_INS] + [('Slate', 'unselect')] * len(listed) +
+                                  [('Ember Glow', 'select')])
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Ember Glow')
+    assert prompts.seen == [] and card.files[PICK] == ember and not fw.calls('stock_reboot_trampoline')
+
+
+@pytest.mark.parametrize('theme', [CLASSIC, COMPACT])
+def test_under_a_theme_that_takes_no_card_colours_the_built_in_is_ticked(fw, theme):
+    """Classic takes only the Studio file's battery style: it is ticked. Compact isn't offered: nothing is."""
+    ThemeCard(fw, [], {STUDIO: STUDIO_THEME, STUDIO_COPY: STUDIO_THEME})
+    _, page, _ = theme_picker(fw, THEME=theme)
+    assert ticked(page) == (['Classic'] if theme == CLASSIC else ['Card Theme'])
+
+
+def test_a_pick_set_aside_after_two_failed_starts_gives_the_tick_back_to_its_base(fw):
+    ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=b'modern')
+    card = ThemeCard(fw, [('ember', ember)], {PICK: ember, TRY: b'2'})
+    _, page, under = theme_picker(fw, THEME=MODERN, THEME_ID=b'ember')
+    assert ticked(page) == ['Modern'] and readings(under)['Theme'] == 'Modern'
+    assert PICK not in card.files and card.files[f'{THEMES_DIR}/ember/theme.txt'] == ember
+
+
+@pytest.mark.parametrize('answer', [0, 10])
+@pytest.mark.parametrize('base', [MINIMAL, MODERN])
+def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, answer, base):
+    ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=theme_of(base)['name'].encode())
+    card = ThemeCard(fw, [('ember', ember)], {TRY: b'1'})
+    ui, page, _ = theme_picker(fw)
+    prompts = Prompts(fw, answer, st)
+    tap(ui, page, 'Ember Glow')
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?']
+    assert (card.files.get(PICK), TRY in card.files) == ((ember, False) if answer else (None, True))
+    assert config_writes(fw) == ([('THEME_ID', 'ember')] if answer else [])
+    # THEME_ID before the reboot, which on a Q2 never returns
+    assert [n for n, _ in fw.calls() if n in ('toolsWriteConfig', 'stock_reboot_trampoline')] == (
+        ['toolsWriteConfig', 'stock_reboot_trampoline'] if answer else [])
+    assert writes(fw)[:1] == ([('THEME', base)] if answer and base != MINIMAL else [])
+    assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and st('theme').value == MINIMAL
+
+
+def test_a_pick_that_cant_be_copied_says_so_and_changes_nothing(fw, st):
+    card = ThemeCard(fw, [('ember', theme_txt(base=b'modern'))])
+    card.fail_rename = True
+    ui, page, _ = theme_picker(fw)
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Slate')
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save card theme']
+    assert not {PICK, PICK + '.tmp'} & set(card.files) and not config_writes(fw) and not writes(fw)
+    assert not fw.calls('stock_reboot_trampoline')
+
+
+# A pick's home and clock lines (theme_pick.c pick_lines): Home and Time in Title, saved after its base's preset
+SHOWN = {'LIGHT': 0, 'ACCENT': 0, 'ROUNDED': 1, 'HOME': 0, 'TIMETITLE': 1, 'STATUSBAR': 0, 'NPCENTRED': 0}  # Minimal's
+
+
+def pick_saves(fw, st, *lines, **config):
+    """Ember Glow on Compact with lines, picked and the restart said yes to: write_int_config's writes, every one
+    before the reboot, which on a Q2 never returns."""
+    ThemeCard(fw, [('ember', theme_txt(*lines, name=b'Ember Glow'))])
+    ui, page, _ = theme_picker(fw, **config)
+    Prompts(fw, 10, st)
+    tap(ui, page, 'Ember Glow')
+    assert [n for n, _ in fw.calls() if n in ('write_int_config', 'stock_reboot_trampoline')][-1:] == ['stock_reboot_trampoline']
+    return writes(fw)
+
+
+@pytest.mark.parametrize('line, own', [(None, []), (b'home full', [('HOME', 1)]), (b'home split', [('HOME', 0)]),
+                                       (b'clock on', [('TIMETITLE', 1)]), (b'clock off', [('TIMETITLE', 0)])])
+def test_a_picks_home_or_clock_line_is_saved_after_its_bases_preset(fw, st, line, own):
+    """From Minimal, which shares no settings with Compact: THEME, Compact's preset (Time in Title off among it), then the
+    line, written whatever the preset wrote; without the line the preset stands."""
+    saved = pick_saves(fw, st, *[line] if line else [], **SHOWN)
+    assert saved == [('THEME', COMPACT)] + preset_writes(theme_of(COMPACT), SHOWN) + own and ('TIMETITLE', 0) in saved
+
+
+@pytest.mark.parametrize('line, own', [(None, []), (b'home split', [('HOME', 0)])])
+def test_from_a_theme_sharing_its_settings_the_line_is_saved_all_the_same(fw, st, line, own):
+    """Modern and Compact share their settings (one accent key): a pick from Modern saves only the presets that differ,
+    so Home's Full stays without a line, and the line still saves Split."""
+    stored = SHOWN | {'HOME': 1, 'TIMETITLE': 0, 'LIGHT': 1, 'ACCENT': 4, 'ROUNDED': 0, 'NPCENTRED': 1}
+    saved = pick_saves(fw, st, *[line] if line else [], THEME=MODERN, **stored)
+    assert saved == [('THEME', COMPACT)] + preset_writes(theme_of(COMPACT), stored, theme_of(MODERN)) + own
+    assert 'HOME' not in dict(preset_writes(theme_of(COMPACT), stored, theme_of(MODERN)))
+
+
+@pytest.mark.parametrize('lines, own', [((b'home full', b'home split'), [('HOME', 0)]), ((b'home split', b'home full'), [('HOME', 1)]),
+                                        ((b'clock on', b'home full'), [('HOME', 1), ('TIMETITLE', 1)]),
+                                        ((b'home full', b'home Full'), []),  # the last line, out of shape: none
+                                        ((b'home carousel',), []), ((b'home  full',), []), ((b'home full ',), []),
+                                        ((b'home\tfull',), []), ((b'clock 1',), []), ((b'Clock on',), [])])
+def test_the_last_home_and_clock_lines_count_as_the_base_line_does(fw, lines, own):
+    ThemeCard(fw, [], {PICK: theme_txt(*lines)})
+    fw.fn('theme_pick__pick_lines', None)()
+    assert writes(fw) == own
+
+
+@pytest.mark.parametrize('job', [JOB_INSTALL, JOB_CHECK])
+@pytest.mark.parametrize('row', ['Slate', 'Modern', 'Card Theme'])
+def test_a_restart_from_the_picker_waits_for_an_app_store_job_but_a_check(fw, st, row, job):
+    """An install's or remove's theme_sync copies into the pick's files, and the restart would reboot in its middle: a
+    pick, a built-in or Card Theme ending the running pick waits (Setup's shelf_hold_restart). A check writes none: they
+    ask, here cancelled."""
+    glow = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=b'modern')
+    card = ThemeCard(fw, [('slate', theme_txt(base=b'modern')), ('ember', glow)], {PICK: glow, STUDIO: STUDIO_THEME})
+    ui, page, _ = theme_picker(fw, THEME=MODERN, THEME_ID=b'ember')
+    prompts = Prompts(fw, 0, st)
+    fw.var('netupdate__sh', Sh).job = job
+    tap(ui, page, row)
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?' if job == JOB_CHECK else 'Wait until the App Store finishes']
+    assert card.files[PICK] == glow and not config_writes(fw) and not writes(fw) and not fw.calls('stock_reboot_trampoline')
+
+
+def picked(fw, **config):
+    ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=b'modern')
+    card = ThemeCard(fw, [('ember', ember)], {PICK: ember, STUDIO: STUDIO_THEME, STUDIO_COPY: STUDIO_THEME})
+    ui, page, _ = theme_picker(fw, THEME=MODERN, THEME_ID=b'ember', **config)
+    return card, ui, page
+
+
+def test_the_ticked_pick_again_changes_nothing(fw, st):
+    card, ui, page = picked(fw)
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Ember Glow')
+    assert prompts.seen == [] and PICK in card.files and not fw.calls('stock_reboot_trampoline')
+
+
+@pytest.mark.parametrize('answer', [0, 10])
+@pytest.mark.parametrize('row', ['Modern', 'Minimal', 'Card Theme'])
+def test_a_built_in_or_card_theme_ends_the_pick_with_a_restart(fw, st, row, answer):
+    """Even its own base, and Minimal, a live switch from Modern otherwise: the pick's colours are the start's. Cancelled,
+    the pick stays."""
+    card, ui, page = picked(fw)
+    prompts = Prompts(fw, answer, st)
+    tap(ui, page, row)
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?'] and (PICK in card.files) == (not answer)
+    assert writes(fw)[:1] == ([('THEME', MINIMAL)] if row == 'Minimal' and answer else [])
+    assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and card.files[STUDIO_COPY] == STUDIO_THEME
+
+
+def test_a_restart_for_another_setting_keeps_the_pick(fw, st):
+    card, _, _ = picked(fw)
+    Prompts(fw, 10, st)
+    fw.fn('restart_confirm', None, C.c_int, C.c_int)(c_enum('SETTING_ACCENT')['SETTING_OWN'], 1)  # an own option's
+    assert card.files[PICK] and len(fw.calls('stock_reboot_trampoline')) == 1
+
+
+def test_card_theme_ticked_changes_nothing(fw, st):
+    card = ThemeCard(fw, [], {STUDIO: STUDIO_THEME, STUDIO_COPY: STUDIO_THEME})
+    ui, page, _ = theme_picker(fw)
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Card Theme')
+    assert prompts.seen == [] and not fw.calls('stock_reboot_trampoline') and card.files[STUDIO_COPY] == STUDIO_THEME
 
 
 def test_a_new_theme_moves_a_cached_settings_list_to_its_top(fw, st, geometry):
@@ -1077,7 +1365,7 @@ INFO = ['label_album', 'label_genre', 'label_size', 'label_year', 'label_encode'
 class Info:
     """Now Playing's info page: a label per stock line, stock's np_info having written them; rows adds
     Classic's <name>_value labels."""
-    def __init__(self, fw, ui, texts, rows=False, location=b'Location'):
+    def __init__(self, fw, ui, texts, rows=False, location=b'Location', unknown=b'Unknown Artist'):
         self.fw, self.ui = fw, ui
         self.win = ui.window('playing_page')
         self.view = ui.add('view', self.win, (0, 30, 375, 290), 'view_info')
@@ -1090,7 +1378,10 @@ class Info:
             self.labels[name].text = value
         self.timers = []
         fw.mock('np_info', lambda *_: 7)
-        fw.mock('getFormatString', lambda key, out, n, *_: C.memmove(out, location + b'\0', len(location) + 1))
+        def strings(key, out, n, *_):
+            s = (unknown if C.string_at(key) == b'player_unknown' else location) + b'\0'
+            C.memmove(out, s, len(s))
+        fw.mock('getFormatString', strings)
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
         fw.mock('timer_add', lambda fn, ctx, ms, *_: self.timers.append((fn, ms)) or len(self.timers))
         self.fill = fw.fn('ringnav_np_info', C.c_int, C.c_void_p)
@@ -1181,6 +1472,76 @@ def test_classic_rows_take_a_value_without_a_value_label(fw):
     info.win.find('label_size_value').name = 'gone'
     info.labels['label_size'].text = 'Size:35.92MB'
     assert info()['label_size'] == 'Size' and info.win.find('label_album_value').text == 'Kind of Blue'
+
+
+QUALITY_INFO = {'label_encode': 'Format:FLAC', 'label_bits': 'Bit Depth:16bit', 'label_kbps': 'Bitrate:950kbps',
+                'label_sample': 'Sample Rate:44.1kHz'}
+
+
+def quality_info(fw, ui, st, texts, rules=1, **keys):
+    """Info and the art page's label_ipod_quality, a card theme's rules on Now Playing (st.card_rules' CARD_PLAYING
+    bit) or not."""
+    info = Info(fw, ui, texts, **keys)
+    st('card_rules').value = rules
+    return info, ui.add('label', ui.add('view', info.win, name='view_album'), name='label_ipod_quality')
+
+
+def stock_again(info, texts):
+    """stock's np_info at a fill: each line written again as it has them."""
+    for name, value in texts.items():
+        info.labels[name].text = value
+
+
+@pytest.mark.parametrize('stock, shown', [
+    ({}, 'FLAC \xb7 16-bit \xb7 44.1 kHz'),
+    ({'label_bits': 'Bit Depth:24bit', 'label_kbps': 'Bitrate:2852kbps', 'label_sample': 'Sample Rate:96kHz'},
+     'FLAC \xb7 24-bit \xb7 96 kHz'),  # stock's %dkHz for a whole rate
+    ({'label_encode': 'Format:MP3', 'label_kbps': 'Bitrate:320kbps'}, 'MP3 \xb7 320 kbps \xb7 44.1 kHz'),  # lossy: its bitrate
+    ({'label_encode': 'Format:AAC', 'label_bits': 'Bit Depth:Unknown Artist', 'label_kbps': 'Bitrate:128kbps',
+      'label_sample': 'Sample Rate:48kHz'}, 'AAC \xb7 128 kbps \xb7 48 kHz'),  # a stream: no depth
+    ({'label_bits': 'Bit Depth:Unknown Artist'}, 'FLAC \xb7 950 kbps \xb7 44.1 kHz'),  # no depth: the bitrate
+    ({'label_encode': 'Format:UNK'}, '950 kbps \xb7 44.1 kHz'),  # hciplayer's unknown: no codec, so no depth
+    ({'label_encode': 'Format:Unknown Artist', 'label_kbps': 'Bitrate:Unknown Artist'}, '44.1 kHz'),  # stock's
+    (dict.fromkeys(QUALITY_INFO, 'x:Unknown Artist'), ''),
+])
+def test_a_card_themes_quality_line_takes_the_known_details(fw, st, stock, shown):
+    ui = Ui(fw)
+    info, line = quality_info(fw, ui, st, dict(QUALITY_INFO, **stock))
+    info()
+    assert line.text == shown
+
+
+def test_the_quality_lines_unknown_is_the_languages(fw, st):
+    ui = Ui(fw)
+    info, line = quality_info(fw, ui, st, dict(QUALITY_INFO, label_encode='Format:Unbekannt'), unknown=b'Unbekannt')
+    info()
+    assert line.text == '950 kbps \xb7 44.1 kHz'
+
+
+def test_the_quality_line_follows_the_song_and_writes_only_a_change(fw, st):
+    ui = Ui(fw)
+    info, line = quality_info(fw, ui, st, QUALITY_INFO)
+    info()
+    assert line.text == 'FLAC \xb7 16-bit \xb7 44.1 kHz'
+
+    def written():
+        return [a for _, a in fw.calls('widget_set_text_utf8') if a[0] == line.addr]
+    before = len(written())
+    stock_again(info, QUALITY_INFO)
+    info()
+    assert len(written()) == before
+    stock_again(info, dict(QUALITY_INFO, label_encode='Format:MP3', label_kbps='Bitrate:320kbps'))  # the next song
+    info()
+    assert line.text == 'MP3 \xb7 320 kbps \xb7 44.1 kHz' and len(written()) == before + 1
+
+
+def test_without_card_rules_the_quality_line_is_never_looked_up(fw, st):
+    ui = Ui(fw)
+    info, line = quality_info(fw, ui, st, QUALITY_INFO, rules=0b110)  # the lock screen's and Home's rules: not Now Playing's
+    info()
+    looked = [C.string_at(a[1]) for _, a in fw.calls('widget_lookup')]
+    assert b'label_ipod_quality' not in looked and line.text == ''
+    assert [C.string_at(a[0]) for _, a in fw.calls('getFormatString')] == [b'player_location']
 
 
 class Np:
@@ -1773,11 +2134,16 @@ def test_a_drill_rows_title_ends_clear_of_the_chevron(fw, st, geometry, default_
 TWO_LINES = [('hscroll_label', (0, 0, 200, 16), 'title'), ('hscroll_label', (0, 16, 200, 16), 'artist')]
 
 
-def test_classics_one_line_row_hides_its_art_and_second_line(fw, st, geometry, default_layout):
+# Classic's rows, and Compact's on its own set, Classic's numbers (a base for card themes)
+CLASSIC_ROWS = pytest.mark.parametrize('geom, theme', [('GEOM_CLASSIC_LIGHT', b'1'), ('GEOM_COMPACT', b'4')])
+
+
+@CLASSIC_ROWS
+def test_classics_one_line_row_hides_its_art_and_second_line(fw, st, geometry, default_layout, geom, theme):
     ui = Ui(fw)
-    rows = Rows(fw, ui, st, geometry, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
-    pitch = rows.rows['boot_values'][rows.names['GEOM_CLASSIC_LIGHT']][rows.names['G_PITCH']]
-    text_x = rows.rows['geom_vals'][rows.names['GEOM_CLASSIC_LIGHT']][rows.names['V_TEXT_X']]
+    rows = Rows(fw, ui, st, geometry, geom=geom, theme=theme)
+    pitch = rows.rows['boot_values'][rows.names[geom]][rows.names['G_PITCH']]
+    text_x = rows.rows['geom_vals'][rows.names[geom]][rows.names['V_TEXT_X']]
     item = rows.row(pitch, ICON, ('image', (66, 0, 20, 20), 'img_playing'), ('image', (90, 0, 26, 26), 'img_choice0'),
                     ('view', (MARGIN, 0, 200, pitch), 'view_info', TWO_LINES))
     text = item.children[3]
@@ -1791,10 +2157,11 @@ def test_classics_one_line_row_hides_its_art_and_second_line(fw, st, geometry, d
     assert title.box[2] == width - title.box[0]
 
 
-def test_classics_two_line_row_without_art_ends_its_text_at_the_themes_column(fw, st, geometry, default_layout):
+@CLASSIC_ROWS
+def test_classics_two_line_row_without_art_ends_its_text_at_the_themes_column(fw, st, geometry, default_layout, geom, theme):
     ui = Ui(fw)
-    rows = Rows(fw, ui, st, geometry, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
-    text_x = rows.rows['geom_vals'][rows.names['GEOM_CLASSIC_LIGHT']][rows.names['V_TEXT_X']]
+    rows = Rows(fw, ui, st, geometry, geom=geom, theme=theme)
+    text_x = rows.rows['geom_vals'][rows.names[geom]][rows.names['V_TEXT_X']]
     item = rows.row(52, ('image', (MARGIN, 0, 0, 52), 'img_icon'), ('view', (MARGIN, 0, 300, 52), 'view_info', TWO_LINES))
     with_chevron = rows.row(52, ('image', (MARGIN, 0, 0, 52), 'img_icon'), ('view', (MARGIN, 0, 300, 52), 'view_info', TWO_LINES),
                             ('image', (300, 0, 58, 52), 'img_into'))
@@ -1812,12 +2179,13 @@ def test_classics_two_line_row_without_art_ends_its_text_at_the_themes_column(fw
     assert other.box[0] + other.box[2] == rows.theme['art_text_end'] + 2
 
 
-def test_classics_one_line_row_with_stocks_chevron_ends_its_text_where_an_art_rows_does(fw, st, geometry, default_layout):
+@CLASSIC_ROWS
+def test_classics_one_line_row_with_stocks_chevron_ends_its_text_where_an_art_rows_does(fw, st, geometry, default_layout, geom, theme):
     """Library's Artists, Composers and Genres: the name ran out 29 px short, before stock's 50 px img_into."""
     ui = Ui(fw)
-    rows = Rows(fw, ui, st, geometry, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
-    pitch = rows.rows['boot_values'][rows.names['GEOM_CLASSIC_LIGHT']][rows.names['G_PITCH']]
-    text_x = rows.rows['geom_vals'][rows.names['GEOM_CLASSIC_LIGHT']][rows.names['V_TEXT_X']]
+    rows = Rows(fw, ui, st, geometry, geom=geom, theme=theme)
+    pitch = rows.rows['boot_values'][rows.names[geom]][rows.names['G_PITCH']]
+    text_x = rows.rows['geom_vals'][rows.names[geom]][rows.names['V_TEXT_X']]
     item = rows.row(pitch, ('image', (MARGIN, 0, 26, pitch), 'img_choice'), ('image', (MARGIN, 0, 0, pitch), 'img_icon'),
                     ('hscroll_label', (MARGIN, 0, 200, pitch), 'scrlabel_name'), ('image', (300, 0, 50, pitch), 'img_into'))
     item.box = (20, 0, 335, pitch)  # stock's button in the row, at text_x
@@ -1832,9 +2200,10 @@ def test_classics_one_line_row_with_stocks_chevron_ends_its_text_where_an_art_ro
     assert title.box[0] + title.box[2] == 335 - MARGIN - 50 - SPACING
 
 
-def test_classics_art_row_puts_cover_and_text_on_the_themes_columns(fw, st, geometry, default_layout):
+@CLASSIC_ROWS
+def test_classics_art_row_puts_cover_and_text_on_the_themes_columns(fw, st, geometry, default_layout, geom, theme):
     ui = Ui(fw)
-    rows = Rows(fw, ui, st, geometry, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
+    rows = Rows(fw, ui, st, geometry, geom=geom, theme=theme)
     item = rows.row(52, ('image', (MARGIN, 0, 52, 52), 'img_icon'), ('view', (66, 0, 300, 52), 'view_info',
                     [('hscroll_label', (0, 0, 200, 26), 'title'), ('view', (0, 26, 151, 26), 'meta')]))
     meta_label = ui.add('hscroll_label', item.children[1].children[1], (0, 0, 151, 26))
@@ -1846,8 +2215,9 @@ def test_classics_art_row_puts_cover_and_text_on_the_themes_columns(fw, st, geom
     # stock's 151 px second line takes the text's width, as the title does
     title, meta = text.children
     assert title.box[2] == meta.box[2] == meta_label.box[2] == text.box[2]
-    # the second line takes the theme's muted colour, the title keeps its style's
-    assert 'style:normal:text_color' in meta_label.props and 'style:normal:text_color' not in title.props
+    # the second line takes the theme's muted colour where it has a meta face (Classic), the title keeps its style's
+    meta_face = bool(t['font[ROLE_META]'] or t['font_px[ROLE_META]'])
+    assert ('style:normal:text_color' in meta_label.props) == meta_face == (theme == b'1') and 'style:normal:text_color' not in title.props
 
 
 def test_an_art_row_with_stocks_choice_box_keeps_stocks_places(fw, st, geometry, default_layout):
@@ -2154,9 +2524,10 @@ def test_a_detail_line_doubles_a_short_row(fw, st, geometry, stand_in, geom, the
     assert (detail.box[3], single.box[3]) == ((2 * row if doubles else row), row)
 
 
-def test_classics_rows_drop_their_icons_and_keep_a_pickers_mark(fw, st, geometry, stand_in):
+@CLASSIC_ROWS
+def test_classics_rows_drop_their_icons_and_keep_a_pickers_mark(fw, st, geometry, stand_in, geom, theme):
     ui = Ui(fw)
-    lst = SettingsList(fw, ui, st, geometry, stand_in, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
+    lst = SettingsList(fw, ui, st, geometry, stand_in, geom=geom, theme=theme)
     assert lst.g['V_SET_ICON'] == 0
     plain = lst.row(STOCK_ICON, STOCK_LABEL, STOCK_INTO)
     device = lst.row(('image', (10, 10, 50, 50), 'device', b'bt_headset'), STOCK_LABEL)

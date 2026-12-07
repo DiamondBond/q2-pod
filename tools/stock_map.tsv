@@ -465,6 +465,8 @@ demo	0x65618c	0x2c	dialog_close_window	Event callback: closes the window of the 
 demo	0x65be20	0x2b0	image_manager_load_bitmap	Looks up an image in the cache, else loads it from assets or the loader into a bitmap and adds it.
 demo	0x676ba8	0x68	widget_dispatch_keydown	Keydown helper: runs widget_dispatch, then the vtable on_keydown, and returns 0 when it returns 3.
 demo	0x682e40	0x1f8	window_base_move_focus_on_key	Key handler for 35-keys mode: Return toggles moving_focus_mode, arrow keys move focus.
+demo	0x688144	0x360	stbtt_FindGlyphIndex	stb_truetype's, static: a character's glyph index from the face's cmap (stbtt_fontinfo: data +4, index_map +0x2c), 0 none.
+demo	0x68c054	0xd64	font_stb_get_glyph	A font_stb face's get_glyph: (font, character, size, glyph) from its glyph cache, else rasterised by stb_truetype on its stbtt_fontinfo at +0x3c.
 demo	0x69856c	0xe4	image_loader_stb_load	Image loader entry: decodes an image via stb_load_image into a bitmap using its pixel format.
 demo	0x699490	0x120	widget_animator_scroll_update	Animator update: sets xoffset and yoffset props to from plus (to minus from) times progress when each differs.
 demo	0x69c97c	0x50	window_manager_default_clear_refs	Clears the window manager references (+0x4c, +0x50, +0x58) that point at the given window.

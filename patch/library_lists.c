@@ -557,7 +557,7 @@ static void era_free(void) {
     era.v = 0, era.m = era.cap = 0;
 }
 static int era_closed(void *ctx, event_t *event) {
-    if (ctx == era.page) era.page = store_tabs(0, 0, 0, 0);
+    if (ctx == era.page) era.page = store_tabs(0, 0, 0, 0, 0);
     if (ctx == era.albums) era.albums = 0, era_free();
     return 0;
 }
@@ -699,7 +699,7 @@ static void era_rows(void) {
     const era_rows_t *r = &era.rows[era.tab];
     widget_t *view = page_list(era.page, era.page, 0, tr("Era"), r->n, 64);
     static const int no_badges[2];
-    store_tabs_set(store_tabs(era.page, view, era_tabs, era_tab), era.tab, no_badges);
+    store_tabs_set(store_tabs(era.page, view, era_tabs, 2, era_tab), era.tab, no_badges);
     char name[48], detail[64];
     for (int i = 0; i < r->n; ++i) {
         unsigned count = (unsigned)r->count[i];

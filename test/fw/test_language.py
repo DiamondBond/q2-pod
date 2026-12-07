@@ -1223,7 +1223,7 @@ def cjk_font_in_use(fw, lang, copy=True):
     fw.mock('font_manager_get_font', lambda m, name, size, *_: C.addressof(stock))
     fw.mock('font_stb_create', lambda name, b, *_: made.append(C.string_at(name)) or C.addressof(pack))
     if copy:
-        lang.files[CJK_COPY] = sfnt()
+        lang.files[CJK_COPY] = sfnt(n=(128 << 10) + 1)  # past a theme font's cap: CJK_FONT_BYTES holds
     Maps(fw, lang.files)
     return got, made, (stock, bold, light, other)
 
@@ -1259,7 +1259,7 @@ def test_a_cjk_font_copied_after_a_miss_is_read_at_the_next_character(fw, lang):
     assert glyph(C.addressof(stock), 0x4e2d, 20, g) == 0 and glyph(C.addressof(stock), 0x4e2d, 20, g) == 0
     assert [C.string_at(c[1][0]) for c in fw.calls('fw_fopen')].count(CJK_COPY.encode()) == 1  # map_font's, the first only
     Config(fw)
-    cjk_pack(lang, sfnt())
+    cjk_pack(lang, sfnt(n=(128 << 10) + 1))
     fw.fn('language_sync', None)()
     assert glyph(C.addressof(stock), 0x4e2d, 20, g) == 0 and glyph(C.addressof(stock), 0x4e2d, 20, g) == 0
     assert got == [('default', 0x4e2d, 20)] * 2 + [('cjk', 0x4e2d, 20)] * 2 and made == [b'q2-cjk']

@@ -329,42 +329,51 @@ def test_playing_page_moves_controls_beside_the_art(page):
     assert n['img_fav'][1] == [x, y, ipod.NP_ICON, ipod.NP_ICON]
     assert n['img_playmode'][1] == [x - ipod.NP_ICON - 6, y, ipod.NP_ICON, ipod.NP_ICON]
     assert [c[2].get('name') for c in n['view_album'][3]] == ['img_cover', 'img_playstate', 'scrlabel_title', 'scrlabel_artist',
-                                                              'label_ipod_album', 'img_playmode', 'img_fav']
+                                                              'label_ipod_album', 'label_ipod_quality', 'img_playmode', 'img_fav']
 
 
-CARD_WIDGETS = [(m[1], m[2], set(m[3].split(' | ')), int(m[4]), [int(v) for v in m.groups()[4:]]) for m in re.finditer(
-    r'^CARD_WIDGET\((CARD_\w+), "(\w+)", ([A-Z_ |]+), (\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+)\)$',
-    (ipod.ROOT/'patch/card_widgets.inc').read_text(), re.M)]
+CARD_WIDGETS = [(m[1], m[2], set(m[3].split(' | ')), int(m[4]), [int(v) for v in m.groups()[4:]])
+                for m in re.finditer(r'^CARD_WIDGET\((CARD_\w+), "(\w+)", ([A-Z_ |]+), (\d+)' + ', (-?\\d+)' * 2 + r'\)$',
+                                     (ipod.ROOT/'patch/card_widgets.inc').read_text(), re.M)]
+# card_rules.c box_of: the place's box (its POS) on the other set
+OTHER_POS = [int(v) for v in re.findall(r'pos\[2\] = \{ (\d+), (\d+) \}', (ipod.ROOT/'patch/card_rules.c').read_text())[0]]
 
 
-def test_card_widgets_match_the_layout(page):
+@pytest.mark.parametrize('col', [0, 1])
+def test_card_widgets_match_the_layout(col):
     """patch/card_widgets.inc, a card theme's rows (the Studio's catalogue on Q2 Pod): a Now Playing row is a widget
-    of the set-0 page, its box its parent's laid-out size (view_album fills slide_view; the place ends at More) and
+    of the page, its box on set 0 and on the one other set a theme with card colours boots, but the place's there
+    (card_rules.c box_of), its box its parent's laid-out size (view_album fills slide_view; the place ends at More) and
     holding the widget, its text size the built one (the album's Minimal's capitals); a lock row is a widget
     lockscreen.c looks up, its box the screen; Home's rows are the main list's, last and in its order (card_rules.c's
     HOME), each a view whose first child is its label, at Minimal's capitals' size. A box exactly where a move or size
     is taken."""
-    root, n = page
+    other, = {theme.sets(t)[t['geom_set']] for t in theme.builtins() if t['card_colors']} - {ipod.SET0}
+    root = playing()
+    ipod.playing_page(root, other if col else ipod.SET0)
+    ipod.encode(root)
+    n = named(root)
     parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
     lock = (ipod.ROOT/'patch/lockscreen.c').read_text()
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
-    assert len(CARD_WIDGETS) == 27 and CARD_WIDGETS[0][1] == 'img_cover'  # card_rules.c's ART
+    assert len(CARD_WIDGETS) == 28 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
     assert [name for page_id, name, *_ in CARD_WIDGETS[-7:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
     for page_id, name, acts, font, box in CARD_WIDGETS:
-        assert (box != [0] * 4) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
+        box = OTHER_POS if col and name == 'label_ipod_pos' else box
+        assert (box != [0] * 2) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
         if page_id == 'CARD_HOME':
             assert home[name][3][0][0] == 'hscroll_label' and font == ipod.O['HOME_CAPS_PX'], name
             # the Shortcut row's label is the Shortcut's; Settings is always there
             assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_rockbox': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
             continue
         if page_id == 'CARD_LOCK':
-            assert f'"{name}"' in lock and box in ([0] * 4, [0, 0, 375, 320]), name
+            assert f'"{name}"' in lock and box in ([0] * 2, [375, 320]), name
             continue
         x, y, w, h = n[name][1]
-        if box != [0] * 4:
+        if box != [0] * 2:
             up = 'slide_view' if parent[name] == 'view_album' else parent[name]
             room = n[up][1][2:] if name != 'label_ipod_pos' else [n['img_more'][1][0], n[up][1][3]]
-            assert box == [0, 0, *room] and x + w <= box[2] and y + h <= box[3], name
+            assert box == [*room] and x + w <= box[0] and y + h <= box[1], name
         built = n[name][2].get('style:normal:font_size')
         if built:
             assert font == (ipod.O['NP_CAPS_PX'] if name == 'label_ipod_album' else int(built)), name
@@ -388,6 +397,9 @@ def test_playing_page_text_column(page):
     assert artist['style:normal:text_color'] == f'#{ipod.inc("NP_ARTIST_RGB"):06X}'
     assert album['style:normal:text_color'] == f'#{ipod.inc("NP_ALBUM_RGB"):06X}'
     assert album['name'] == 'label_ipod_album' and album['text'] == '' and artist['text'] == 'x'
+    # a card theme's quality line, the album's style a row lower, hidden until a rule places it (card_rules.c CR_SHOW)
+    quality = n['label_ipod_quality']
+    assert quality[1] == [ipod.NP_TEXT_X, top + 90, width, 22] and quality[2] == {**album, 'name': 'label_ipod_quality', 'visible': 'false'}
 
 
 def test_playing_page_art_and_spinners(page):
@@ -472,6 +484,7 @@ def test_playing_page_classic_ipod():
     title, album, pos = n['scrlabel_title'][1], n['label_ipod_album'][1], n['label_ipod_pos'][1]
     assert n['label_ipod_pos'] in n['view_album'][3] and pos[0] - 2 == album[0] == title[0] == cover[0] + cover[2] + 12  # its text under theirs
     assert view[1] + title[1] >= n['img_more'][1][3] - 2 and pos[1] == album[1] + 28
+    assert n['label_ipod_quality'][2]['visible'] == 'false'  # Classic takes no card rules: its place is "3 of 12"'s
     assert pos[1] + pos[3] < n['img_fav'][1][1] + (ipod.NP_ICON - 28) // 2
     play, remain, bar = n['label_playtime'], n['label_ipod_remain'], ipod.inc('NP_BAR_IPOD')
     assert play[1][0] == ipod.corner_x(g.bar + play[1][1], play[1][3]) and x + w_ == 375 - x and w_ >= 170  # the times' rows clear the glass

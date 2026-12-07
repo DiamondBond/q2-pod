@@ -429,7 +429,7 @@ class Files:
         return 0
 
     def rename(self, old, new, *_):
-        if self.fail_rename:
+        if self.fail_rename or C.string_at(old).decode() not in self.files:  # glibc: ENOENT
             return -1
         self.files[C.string_at(new).decode()] = self.files.pop(C.string_at(old).decode())
         return 0
