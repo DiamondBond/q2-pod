@@ -155,7 +155,8 @@ void kb_open(widget_t *win) {
     if (st.search_win) search_layout(st.search_win, 1);
 }
 static int search_gone(void *win, event_t *event) {
-    if (win == st.search_win) st.search_win = st.search_tabs = (void *)0;
+    if (win == st.search_win) st.search_win = (void *)0;
+    st.search_tabs = (void *)0;
     return 0;
 }
 /* An edit clear, in the field's dark text, over paint_field's image, its text margin in from it. */
@@ -384,7 +385,10 @@ int ringnav_search_init(widget_t *win, void *ctx) {
     static const char *const names[] = { N_("Songs"), N_("Artists"), N_("Albums"), N_("Genres") };
     int result = stock_search_init_trampoline(win, ctx);
     unsigned name[32];
-    if (win == st.search_win)
+    if (win != st.search_win) { /* stock's tabs, which search_tabs_paint only fits */
+        st.search_tabs = widget_lookup(win, "tab_button_group", 1);
+        if (st.search_tabs) widget_on(win, EVT_DESTROY, search_gone, win);
+    } else
         for (unsigned i = 0, n = widget_count_children(st.search_tabs); i < n && i < 4; ++i) {
             wide_text(name, 32, tr(names[i]));
             widget_set_text(widget_get_child(st.search_tabs, i), name);
@@ -422,8 +426,29 @@ void search_over(widget_t *w, canvas_t *canvas) {
     scrub_row(canvas, 0x55000000u, 0, search_strip_end(), 375);
     stock_canvas_set_fill_color(canvas, fill);
 }
-/* The tabs, in the group's coordinates: the choice control's track, the lit tab, the labels'
- * shadows under stock's labels. */
+/* A tab's text keeps 2 px a side of its box clear, and never shrinks below TAB_PX_MIN. */
+#define TAB_TEXT_PAD 4
+#define TAB_PX_MIN 12
+/* tab's label at the largest size, down from the one its style gives, at which its text fits its
+ * box, in the face its style names (*face): the styles' size is written in every state the tab
+ * has. A word that fits changes nothing; a longer one (Japanese's artists, Russian's) shrinks
+ * instead of running into the next tab's. */
+static int tab_fit(widget_t *tab, canvas_t *canvas, const char **face) {
+    char key[STYLE_KEY];
+    const unsigned *s = widget_get_text(tab);
+    int n = s ? (int)wide_len(s) : 0, room = I(tab, W_W) - TAB_TEXT_PAD, was, px;
+    *face = widget_get_prop_str(tab, "style:normal:font_name", "default");
+    was = px = widget_get_prop_int(tab, "style:normal:font_size", 22);
+    canvas_set_font(canvas, *face, px);
+    while (n && room > 0 && px > TAB_PX_MIN && canvas_measure_text(canvas, s, n) > room)
+        canvas_set_font(canvas, *face, --px);
+    if (px != was)
+        for (unsigned k = 0; k < 10; ++k)
+            widget_set_prop_int(tab, style_key(key, ink_state[k], "font_size"), px);
+    return px;
+}
+/* The tabs, in the group's coordinates: every theme's labels fit their boxes (tab_fit); Classic's
+ * choice control's track, the lit tab, the labels' shadows under stock's labels. */
 void search_tabs_paint(widget_t *group, canvas_t *canvas) {
     static const stops_t light = { 4,
                                    { 0, 35, 70, 100 },
@@ -431,6 +456,11 @@ void search_tabs_paint(widget_t *group, canvas_t *canvas) {
     void *lcd = P(canvas, CANVAS_LCD);
     if (!lcd) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
+    const char *face[4] = { 0 };
+    int px[4] = { 0 };
+    for (unsigned i = 0, n = widget_count_children(group); i < n && i < 4; ++i)
+        px[i] = tab_fit(widget_get_child(group, i), canvas, &face[i]);
+    if (!classic_pages()) return;
     int paper = ipod_light();
     rect_t track = { 0, 0, 327, 30 };
     row_below(canvas, &track, 6, paper ? 0xb0ffffffu : 0x29ffffffu);
@@ -442,7 +472,7 @@ void search_tabs_paint(widget_t *group, canvas_t *canvas) {
     round_ring(canvas, &track, 6, paper ? 0x1a000000u : 0x88000000u);
     for (unsigned i = 0, n = widget_count_children(group); i < n && i < 4; ++i) {
         widget_t *tab = widget_get_child(group, i);
-        int x = (int)i * 327 / 4, w = (int)(i + 1) * 327 / 4 - x, fpx = 21;
+        int x = (int)i * 327 / 4, w = (int)(i + 1) * 327 / 4 - x;
         const unsigned *s = widget_get_text(tab);
         /* the lit tab fills its slot: rounded as the track at the track's ends, square beside
          * the other tabs, so no track shows between them, and over the light row below the
@@ -451,7 +481,7 @@ void search_tabs_paint(widget_t *group, canvas_t *canvas) {
             lit_rows(canvas, &(rect_t){ x, 0, w, 31 },
                      (i ? 0 : ROUND_LEFT) | (i + 1 < n && i < 3 ? 0 : ROUND_RIGHT));
         rect_t under = { x, -1, w, 30 };
-        text_shadow(canvas, theme_face(s, (int)wide_len(s), &fpx), s, &under, (unsigned)fpx, 0x4d);
+        text_shadow(canvas, face[i], s, &under, (unsigned)px[i], 0x4d);
     }
     stock_canvas_set_fill_color(canvas, fill);
 }

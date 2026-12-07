@@ -2700,6 +2700,38 @@ def test_each_tab_s_label_has_a_shadow_a_pixel_above_it(fw, world, st):
     assert canvas.fill == 0xff123456
 
 
+@pytest.mark.parametrize('number', [CLASSIC, MINIMAL])
+def test_a_tab_s_word_too_long_for_its_box_is_drawn_smaller(fw, world, st, number):
+    """Each word at the largest size, down from its style's, whose width (here px x chars / 2) is within its box less 4
+    px, in every state; a word that fits keeps its style's. Classic's shadow follows the label's face and size."""
+    theme(fw, number)
+    win = search_window(world)
+    ui_load(fw, st, b'search_dialog', win)
+    fw.mock('stock_search_init_trampoline', lambda *_: 9)
+    fw.fn('ringnav_search_init', C.c_int, C.c_void_p, C.c_void_p)(win, 0x77)
+    group = named(world, win, 'tab_button_group')
+    words, base = ['Songs', 'A' * 10, 'Albums', 'A' * 40], 21 if number == CLASSIC else 22
+    for name, word in zip(TABS, words):
+        tab = named(world, win, name)
+        world.set_text(tab, word)
+        world[tab].props['style:normal:font_size'] = base  # the bin's, which the test's window lacks
+    canvas = Canvas(fw)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: canvas.font[1] * n / 2)
+    paint_bg(fw, group, canvas)
+    boxes = [world.at(named(world, win, n))[2] - 4 for n in TABS]
+    want = [min(base, max(12, int(b * 2 // len(w)))) for b, w in zip(boxes, words)]
+    assert want[0] == base and 12 < want[1] < base and want[3] == 12
+    for name, px_ in zip(TABS, want):
+        props = world[named(world, win, name)].props
+        assert props['style:normal:font_size'] == px_ and props.get('style:focused_of_active:font_size', px_) == px_
+    if number == CLASSIC:
+        assert [t[3] for t in canvas.texts] == [('classic-light', px_) for px_ in want]
+    assert st('search_tabs', C.c_void_p).value == group
+    for gone in world.on(win, EVT_DESTROY):
+        gone()
+    assert st('search_tabs', C.c_void_p).value is None
+
+
 # Classic's New Playlist and Rename: the keyboard's page under the bar.
 
 def playlist_box(world, name='addplaylist_dialog', item='list_item_ssedit', edit='ssedit', back=True):
