@@ -1704,6 +1704,7 @@ static int apps_stale __attribute__((section(".scratch"))); /* addon_apps_sync s
 void addon_card_away(void) {
     char cmd[96];
     apps_stale = 1; /* what the card holds after USB storage */
+    addon_wifi_reread();
     int left = 0;
     for (int i = 0; i < ap.n; ++i) {
         app_t *a = &ap.a[i];
