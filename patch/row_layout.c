@@ -44,19 +44,20 @@ int two_lines(widget_t *row) {
 
 /* A row's text after its title, however deep stock nests it (view_artist): the meta role. A theme
  * with its own face there also takes it to stock's secondary grey, the theme's muted (a style's
- * white would read as black ink in Light Mode). */
+ * white would read as black ink in Light Mode); so does a card theme's stated muted (the style
+ * hook's card_theme_muted), at each layout, as no face marks the label. */
 void row_meta(widget_t *w) {
     const theme_t *T = theme();
+    unsigned grey = SPOT_GREY;
+    int own = T->font[ROLE_META] || T->font_px[ROLE_META], muted = card_theme_muted(&grey);
     if (tk_strcmp(widget_get_type(w), "hscroll_label")) {
-        for (unsigned i = 0;
-             (T->font[ROLE_META] || T->font_px[ROLE_META]) && i < widget_count_children(w); ++i)
+        for (unsigned i = 0; (own || muted) && i < widget_count_children(w); ++i)
             row_meta(widget_get_child(w, i));
         return;
     }
-    int fresh =
-        (T->font[ROLE_META] || T->font_px[ROLE_META]) && widget_get_prop_int(w, "_font", -1) < 0;
+    int fresh = own && widget_get_prop_int(w, "_font", -1) < 0;
     theme_font(w, ROLE_META, FONT_ROW);
-    if (fresh) widget_set_prop_int(w, "style:normal:text_color", (int)SPOT_GREY);
+    if (fresh || muted) widget_set_prop_int(w, "style:normal:text_color", (int)SPOT_GREY);
 }
 
 /* Only audited ordinary row constructors install this per-instance layouter. Stock still

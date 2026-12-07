@@ -165,7 +165,7 @@ void bar_sync(widget_t *bar) {
     if (I(st.bar_wifi, W_Y) != B->bar_wifi_dy)
         widget_move_resize(st.bar_wifi, I(st.bar_wifi, W_X), B->bar_wifi_dy, I(st.bar_wifi, W_W),
                            I(st.bar_wifi, W_H));
-    int classic_row = T->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT, /* the row's layout */
+    int classic_row = T->font_px[ROLE_BAR] != 0, /* the set's bar holds the title: its layout */
         classic_light = B->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT,
         body =
             classic_light ? bar_geom_val(V_BATT_W) + 1 : BATT_BODY_W, /* its soft edge's column */
@@ -177,7 +177,7 @@ void bar_sync(widget_t *bar) {
     if (shown)
         others += STATUS_GAP +
                   (st.codec && st.codec_step < CODEC_STEPS ? codec_reach[st.codec - 1] : BT_REACH);
-    /* Classic: the play state shares the group */
+    /* the bar with the title (Classic's sets): the play state shares the group */
     if (classic_row && st.bar_state && widget_get_visible(st.bar_state))
         others += I(st.bar_state, W_W) + STATUS_GAP;
     /* the group's reach in each mode (Icon, Percent, Icon + Percent, Percent Inside), and what a
@@ -452,17 +452,25 @@ static int title_due(const void *info) {
     return 0;
 }
 
-/* The bar's title written as t, when it changes, in the face that has its characters. */
+/* The bar's title written as t, when it changes, in the face that has its characters; in a card
+ * theme's capitals (caps bar), compared as they show. */
 static void bar_title_write(const char *t) {
     char now[256]; /* stock writes nothing unless all of it fits */
-    if (widget_get_text_utf8(st.bar_title, now, sizeof now) || tk_strcmp(now, t)) {
+    unsigned up[256];
+    if (card_theme_caps(up, 0, 0, CAPS_BAR)) {
+        wide_text(up, 256, t), card_theme_caps(up, 256, up, CAPS_BAR);
+        const unsigned *a = widget_get_text(st.bar_title), *b = up;
+        while (a && *a && *a == *b) ++a, ++b;
+        if (a && *a == *b) return;
+        widget_set_text(st.bar_title, up);
+    } else if (!widget_get_text_utf8(st.bar_title, now, sizeof now) && !tk_strcmp(now, t))
+        return;
+    else
         widget_set_text_utf8(st.bar_title, t);
-        theme_font(st.bar_title, ROLE_BAR, FONT_ROW);
-        /* this runs mid-paint, where an invalidate is lost and the bar then redraws only the
-         * clock's rect: a page's new caption under the same window would wait for a window's change
-         */
-        timer_add(title_due, (void *)0, 0);
-    }
+    theme_font(st.bar_title, ROLE_BAR, FONT_ROW);
+    /* this runs mid-paint, where an invalidate is lost and the bar then redraws only the clock's
+     * rect: a page's new caption under the same window would wait for a window's change */
+    timer_add(title_due, (void *)0, 0);
 }
 
 /* Classic's bar title (label_title, only its set's bar has one) names the top window win,

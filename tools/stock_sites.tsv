@@ -387,6 +387,7 @@ demo	0x543e48	0x4	specfolder_table_on_prepare_row	the only call to widget_set_ch
 demo	0x544d18	0x4	stream_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_stream"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x544da4	0x4	stream_page_init	`addiu $2, $zero, 0x4e`, before the only call to list_item_create, after "s_btn_listitem"; patch/ipod.json immediates toolbar switch pages: no Home or Now Playing button (the keys go there) (the Library's and Streaming's stock rows take the list's default_item_height, as ours do (V1.32 passed 0, V1.39 passes 78))
 demo	0x545570	0x4	systembar_showface	`lw $2, GOT[a page]` (2nd of 16 such), before 4th of 7 calls to widget_set_visible, after "bar_vol0"; patch/peq_ui.c peq_stock_eq
+demo	0x545bd0	0x4	updatemusic_page_bind_widget	the load of $25 for the only call to widget_set_tr_text, after "local_upmusic"; patch/library_scan.c ringnav_updatemusic
 demo	0x545de4	0x4	updatemusic_page_bind_widget	the load of $25 for the only call to widget_move_resize, after "list_view"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x5464dc	0x4	usbmode_exit	`addiu $5, $5, -0x4208, forming "ntfs-3g %s /mnt/mmc"`, the delay slot of 1st of 2 calls to sprintf, after "touch  /tmp/mmc_add"; tools/build.py CARD_MOUNT_FMT, CARD_MOUNT_REF
 demo	0x5bd2e8	0x4	airplaySetArtcoverInfo	`addiu $7, $7, -0x704, forming "/tmp/dirairplay"`, before the only call to snprintf; tools/build.py AIRPLAY_ART_WORDS
@@ -483,6 +484,7 @@ demo	0x5e0580	0x4	toolsLoadAllFile	the only call to a pointer, after "%s/%s"; to
 demo	0x5e05ac	0x4	toolsLoadAllFile	2nd of 2 calls to tools_scan_folder_list, after "%s/%s"; tools/build.py SCAN_RELIST
 demo	0x5e0d5c	0x4	table_client_load_rows	1st of 2 calls to a pointer; tools/build.py TABLE_LOAD_CALL
 demo	0x5e2044	0x4	table_view_on_event	`addiu $2, $zero, 0x107`, before 1st of 2 calls to widget_dispatch_event_to_target_recursive, after "table_view"; patch/ipod.json event_abi_words
+demo	0x5f49d0	0x4	sub_5f44d8	the load of $25 for 2nd of 3 calls to input_method, after "space"; tools/build.py KANA_UI
 demo	0x5f49e8	0x4	sub_5f44d8	the load of $25 for the only call to pages_set_active_by_name, after "space"; patch/language.c language_keyboard
 demo	0x5f4a78	0x4	sub_5f44d8	the load of $25 for the only call to input_method_set_lang, after "lang"; patch/language.c language_keyboard
 demo	0x5ff13c	0x4	hscroll_label_inner_width	`addiu $6, $zero, 0x2` (1st of 2 such), before 1st of 2 calls to style_get_int; patch/offsets.inc NP_CAPS_PX
@@ -520,6 +522,8 @@ demo	0x679ce4	0x4	widget_on_keydown	`addiu $3, $zero, 0x110`; patch/offsets.inc 
 demo	0x67a690	0x4	widget_on_pointer_down	`addiu $2, $zero, 0x100`, before the only call to emitter_dispatch; patch/ipod.json event_abi_words
 demo	0x67ab18	0x4	widget_on_pointer_move	`addiu $2, $zero, 0x102`, before the only call to emitter_dispatch; patch/ipod.json event_abi_words
 demo	0x67ada8	0x4	widget_on_pointer_up	`addiu $2, $zero, 0x104`, before the only call to emitter_dispatch; patch/ipod.json event_abi_words
+demo	0x68c070	0x4	font_stb_get_glyph	`addiu $22, $4, 0x3c`; patch/offsets.inc STB_INFO
+demo	0x68c140	0x4	font_stb_get_glyph	the only call to stbtt_FindGlyphIndex; tools/build.py PRIVATE_FUNCTIONS
 demo	0x6a11c8	0x4	window_manager_default_close_window	`lw $5, GOT[a page]` (1st of 2 such), before 1st of 2 calls to widget_get_prop_int; patch/offsets.inc WINDOW_STAGE_OPENED
 demo	0x6a314c	0x4	input_method_default_on_win_close	`sw $zero, 0xc($16)`, the delay slot of the only call to sub_6a2f8c; patch/offsets.inc IM_KEYBOARD
 demo	0x6a36e4	0x4	sub_6a35e8	`sw $22, 0x4($16)`, before 1st of 2 calls to sub_6a304c, after "suggest_words_zh_cn.dat"; patch/language.c language_keyboard

@@ -1,0 +1,498 @@
+"""patch/theme_pictures.c: a picked theme's pictures (FORMAT.md, level 4) from the pick's copies, each head checked
+before stock's decoder sees it, read once at the first draw of a start the failed-start guard counts, kept in a
+bitmap of our own and drawn: bar.png over the flat status bar, select.png behind the selected row, playing.png under
+Now Playing and backdrop.png under the lists."""
+import ctypes as C
+import struct
+import zlib
+
+import pytest
+
+from conftest import O, block, rgba
+from test_card_theme import DST, INDEX, PICK, TRY, card, start, theme_file  # noqa: F401 (card: a fixture)
+from test_nav_loop import Clock
+from test_nav_paint import Canvas, gradient_hook, paint_bg, rect, strings, system_bar, world  # noqa: F401 (world: a fixture)
+from test_nav_painters import Canvas as RowCanvas
+from test_nav_painters import Ui, g, library
+from test_nav_painters import paint_bg as paint_rows
+
+BAR, SELECT = PICK + '.bar.png', PICK + '.select.png'
+CAP = 128 << 10  # CT_FILE_MAX
+OPAQUE, RGBA8888, BGRA8888 = 1, 1, 3  # BITMAP_FLAG_OPAQUE; the formats
+
+
+def chunk(tag, body):
+    return struct.pack('>I', len(body)) + tag + body + struct.pack('>I', zlib.crc32(tag + body))
+
+
+def png(w, h, kind=2, depth=8, interlace=0, alpha=255):
+    """A PNG of w x h, each pixel (x, y, 7) to 15 and alpha (RGBA, kind 6), its rows unfiltered."""
+    ch = 4 if kind == 6 else 3
+    raw = b''.join(b'\0' + bytes(c for x in range(w) for c in (x & 15, y & 15, 7, alpha)[:ch]) for y in range(h))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, depth, kind, 0, 0, interlace)) +
+            chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+def decode(data):
+    """stb's answer for an 8-bit RGB or RGBA PNG of unfiltered rows: (w, h, its RGBA8888 bytes), or None."""
+    try:
+        w, h, _, kind = struct.unpack('>IIBB', data[16:26])
+        at, idat = 8, b''
+        while at < len(data):
+            n, tag = struct.unpack('>I4s', data[at:at + 8])
+            idat += data[at + 8:at + 8 + n] if tag == b'IDAT' else b''
+            at += 12 + n
+        raw = zlib.decompress(idat)
+    except (struct.error, zlib.error):
+        return None
+    ch = 4 if kind == 6 else 3
+    if len(raw) != h * (1 + w * ch):
+        return None
+    rows = [raw[y * (1 + w * ch) + 1:(y + 1) * (1 + w * ch)] for y in range(h)]
+    return w, h, b''.join(bytes(c for x in range(w) for c in (*r[x * ch:x * ch + 3], r[x * ch + 3] if ch == 4 else 255))
+                          for r in rows)
+
+
+class Pictures:
+    """The image manager over the copies (widget_load_image decodes a file:// name's PNG as stb does, to fmt, else
+    answers 1), the bitmaps the C makes (bitmap_create_ex: None runs out of memory), and the draws."""
+    def __init__(self, fw, card, fmt=RGBA8888, size=None):
+        self.fw, self.card, self.fmt, self.size = fw, card, fmt, size
+        self.loads, self.unloads, self.draws, self.nine, self.made, self.destroyed, self.pixels = [], [], [], [], {}, [], {}
+        self.memory = True
+        fw.mock('widget_load_image', self.load)
+        fw.mock('widget_unload_image', lambda w, bm, *_: self.unloads.append(bm) or 0)
+        fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: C.addressof(self.pixels[bm][0]))
+        fw.mock('bitmap_lock_buffer_for_write', lambda bm, *_: C.addressof(self.pixels[bm][0]))
+        fw.mock('bitmap_get_line_length', lambda bm, *_: self.pixels[bm][1])
+        fw.mock('bitmap_create_ex', self.create)
+        fw.mock('bitmap_destroy', lambda bm, *_: self.destroyed.append(bm) or 0)
+        fw.mock('canvas_draw_image', lambda c, bm, src, dst, *_: self.draws.append((self.name(bm), rect(src), rect(dst))) or 0)
+        fw.mock('canvas_draw_image_patch9', lambda c, bm, dst, *_: self.nine.append((self.name(bm), rect(dst))) or 0)
+
+    def load(self, w, url, bm, *_):
+        url = C.string_at(url).decode()
+        self.loads.append(url)
+        got = decode(self.card.files.get(url.removeprefix('file://'), b''))
+        if not got:
+            return 1
+        w, h, data = got
+        if self.fmt == BGRA8888:
+            data = b''.join(data[i:i + 4][2::-1] + data[i + 3:i + 4] for i in range(0, len(data), 4))
+        w, h = self.size or (w, h)
+        stride = 4 * w + 8  # a line longer than the picture, as a decoder may give
+        pixels = C.create_string_buffer(b''.join(data[y * 4 * w:(y + 1) * 4 * w].ljust(stride, b'\xee') for y in range(h)))
+        self.pixels[bm] = (pixels, stride)
+        C.memmove(bm, struct.pack('<IIIHH', w, h, stride, 0, self.fmt), 16)
+        return 0
+
+    def create(self, w, h, line, fmt, *_):
+        if not self.memory:
+            return 0
+        bm = block(self.fw, size=0x48)
+        C.memmove(bm, struct.pack('<IIIHH', w, h, line, 0, fmt), 16)
+        self.pixels[bm] = (C.create_string_buffer(h * line), line)
+        self.made[bm] = len(self.made)
+        return bm
+
+    def name(self, bm):
+        return self.made.get(bm)
+
+    def picture(self, n):
+        """The nth bitmap made: (w, h, flags, format, its pixels)."""
+        bm = list(self.made)[n]
+        w, h, line, flags, fmt = struct.unpack('<IIIHH', C.string_at(bm, 16))
+        return w, h, flags, fmt, self.pixels[bm][0].raw[:h * line]
+
+
+def picked(fw, card, files, theme='compact', lines=(), base=None, **config):
+    """A start of theme picked (on base, else its own), with the copies files (name: bytes) beside its theme.txt."""
+    card.files.update({PICK: theme_file(b'name Pictures', b'base ' + (base or theme).encode(), *lines)} |
+                      {f'{PICK}.{name}': data for name, data in files.items()})
+    strings(fw)
+    start(fw, THEME=INDEX[theme], THEME_ID='pictures', **config)
+
+
+def bar_paint(fw, world, pics):
+    canvas = Canvas(fw)
+    pics.__init__(fw, pics.card, pics.fmt, pics.size)  # over Canvas's own image mocks
+    bar = system_bar(fw, world)
+    paint_bg(fw, bar, canvas)
+    return canvas, bar
+
+
+# The bar
+def test_a_picks_bar_is_drawn_over_the_flat_bar_at_its_own_size(fw, card, world):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': png(375, 26)})
+    canvas, _ = bar_paint(fw, world, pics)
+    assert canvas.fills[0][:4] == (0, 0, 375, 26) and pics.draws == [(0, (0, 0, 375, 26), (0, 0, 375, 26))]
+    assert pics.loads == ['file://' + BAR] and len(pics.unloads) == 1  # the manager's copy let go at once
+    w, h, flags, fmt, data = pics.picture(0)
+    assert (w, h, flags & OPAQUE, fmt) == (375, 26, OPAQUE, BGRA8888)  # RGB: the screen's order, copied whole
+    assert data[:8] == bytes((7, 0, 0, 255, 7, 0, 1, 255)) and data[4 * 375 * 25 + 4 * 300:][:4] == bytes((7, 9, 12, 255))
+
+
+def test_a_bar_with_alpha_stays_rgba_and_blends(fw, card, world):
+    pics = Pictures(fw, card, fmt=BGRA8888)  # the decoder's order is read, whatever it is
+    picked(fw, card, {'bar.png': png(375, 30, kind=6, alpha=128)}, theme='minimal')
+    bar_paint(fw, world, pics)
+    w, h, flags, fmt, data = pics.picture(0)
+    assert (w, h, flags & OPAQUE, fmt) == (375, 30, 0, RGBA8888) and data[4:8] == bytes((1, 0, 7, 128))
+
+
+@pytest.mark.parametrize('theme, look, drawn', [('modern', 0, 1), ('compact', 3, 0)])
+def test_every_flat_bar_has_it_and_classics_gloss_none(fw, card, world, theme, look, drawn):
+    """Modern's own bar is flat; Status Bar: Classic's gloss is its own."""
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': png(375, 30)}, theme, STATUSBAR=look)
+    bar_paint(fw, world, pics)
+    assert len(pics.draws) == drawn
+
+
+@pytest.mark.parametrize('first', [True, False])
+def test_pictures_not_read_by_the_counts_end_are_never_read(fw, card, world, first):
+    """Each decode falls in the seconds the guard counts: a set read before the count goes off stays drawn (the
+    backdrop too, under a window), one not read by then is never read."""
+    clock = Clock(fw)
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': png(375, 26), 'backdrop.png': png(375, 320)})
+    canvas, bar = bar_paint(fw, world, pics) if first else (Canvas(fw), system_bar(fw, world))
+    clock.now += 15001
+    fw.fn('card_theme_poll', None)()
+    pics = Pictures(fw, card)
+    paint_bg(fw, bar, canvas)
+    paint_bg(fw, world.window('localmusic_page', 'window', box=(0, 26, 375, 294)), canvas)
+    assert TRY not in card.files and len(pics.draws) == 2 * first and not pics.loads
+
+
+def test_the_pictures_are_read_once_and_a_bad_one_not_again(fw, card, world):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': png(375, 26)[:-40]})  # cut short: its head passes, the decoder refuses it
+    paint_bg(fw, *reversed(bar_paint(fw, world, pics)))
+    assert pics.loads == ['file://' + BAR] and not pics.draws and not pics.made
+
+
+# The selection
+def selection(fw, card, files, theme='compact', base=None, width=375):
+    """A lit list of four rows (width wide: a grid's tiles under half the list's) on a pick's start, its second
+    selected and painted: (Pictures, canvas)."""
+    picked(fw, card, files, theme, base=base)
+    ui = Ui(fw)
+    for flag, value in (('g_backlight_status', 1), ('g_usblink_status', 0), ('g_poweroff_state', 0)):
+        g(fw, flag, value)
+    view = ui.add('scroll_view', ui.window('localmusic_page'), (0, 26, 375, 294), 'scroll_view_list')
+    view.byte_at(O['VIEW_VERTICAL']).value, view.int_at(O['VIEW_CONTENT_H']).value = 1, 4 * 48
+    for i in range(4):
+        ui.add('button', ui.add('list_item', view, (0, i * 48, width, 48)), (0, 0, width, 48), f'row{i}').clickable()
+    view.props.update({'_ringnav_count': 4, '_ringnav_scope': 1, '_ringnav_index': 1})
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view.addr, canvas.p)
+    return pics, canvas
+
+
+@pytest.mark.parametrize('theme', ['compact', 'modern', 'minimal'])
+def test_a_picks_tile_is_the_selected_rows_ground_by_nine_patch(fw, card, theme):
+    """In place of Modern's bar and Minimal's card: the row's whole width, the tile copied as it came."""
+    pics, canvas = selection(fw, card, {'select.png': png(12, 32, kind=6)}, theme)
+    assert pics.nine == [(0, (0, 48, 375, 48))] and not canvas.fills and not canvas.rounded
+    assert pics.picture(0)[:4] == (12, 32, 0, RGBA8888)
+
+
+@pytest.mark.parametrize('theme', ['compact', 'minimal'])
+@pytest.mark.parametrize('files, width', [({'bar.png': png(375, 26)}, 375),
+                                          ({'select.png': png(12, 32)}, 120)])  # a grid's tile keeps its own
+def test_with_no_tile_or_on_a_grid_the_selection_is_the_themes_own(fw, card, theme, files, width):
+    pics, canvas = selection(fw, card, files, theme, width=width)
+    assert not pics.nine and (canvas.fills or canvas.rounded)
+
+
+def test_minimal_homes_dot_stays(fw, card):
+    """Minimal's Home marks its row with a dot in the text's colour: a tile there would lie under that text."""
+    picked(fw, card, {'select.png': png(12, 32)}, 'minimal')
+    view, _ = library(fw, Ui(fw), name='home_page')
+    view.props.update({'_ringnav_count': 4, '_ringnav_scope': 0, '_ringnav_index': 2})
+    canvas = RowCanvas(fw)
+    pics = Pictures(fw, card)
+    paint_rows(fw, view, canvas)
+    assert not pics.nine and [b[0] for b in canvas.boxes] == [(25, 117, 6, 6)]
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('w, h, theme', [(2, 32, 'compact'), (12, 2, 'compact'), (129, 32, 'compact'), (12, 65, 'modern')])
+def test_a_tile_out_of_its_box_is_refused(fw, card, w, h, theme):
+    pics, _ = selection(fw, card, {'select.png': png(w, h, kind=6)}, theme)
+    assert not pics.loads and not pics.nine
+
+
+# Now Playing
+def window_paint(fw, card, st, world, files, name='playing_page', np=True, theme='compact', kind='window', page=None,
+                 **config):
+    """A pick's start, then a window of name (Now Playing's: st.np_win, its slide_view st.np_slide on page) under the
+    bar painted: Pictures."""
+    picked(fw, card, files, theme, **config)
+    win = world.window(name, kind, box=(0, 26, 375, 294))
+    if np:
+        st('np_win', C.c_void_p).value = win
+    if page is not None:
+        st('np_slide', C.c_void_p).value = world.add(win, 'slide_view', 'slide_view', value=page)
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    paint_bg(fw, win, canvas)
+    return pics
+
+
+def test_now_playing_has_its_picture_centred_under_its_widgets(fw, card, st, world):
+    pics = window_paint(fw, card, st, world, {'playing.png': png(300, 200, kind=6, alpha=9)})
+    assert pics.draws == [(0, (0, 0, 300, 200), (37, 47, 300, 200))]
+    assert pics.picture(0)[2:4] == (0, RGBA8888)  # alpha: blended over the page
+
+
+def test_a_one_pixel_picture_is_read(fw, card, st, world):
+    assert len(window_paint(fw, card, st, world, {'playing.png': png(1, 1)}).draws) == 1
+
+
+@pytest.mark.parametrize('page, drawn', [(0, ['backdrop', 'playing']), (1, ['backdrop']), (2, ['backdrop'])])
+def test_now_playing_has_its_picture_on_its_art_page_only(fw, card, st, world, page, drawn):
+    """Not under the lyrics, info or visualizer page: those pages show through to the window, the backdrop stays."""
+    pics = window_paint(fw, card, st, world, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)}, page=page)
+    assert [['playing', 'backdrop'][n] for n, _, _ in pics.draws] == drawn
+
+
+@pytest.mark.parametrize('files, repainted', [({'playing.png': png(30, 20)}, 1), ({'backdrop.png': png(40, 30)}, 0)])
+def test_a_page_change_repaints_all_of_now_playing_under_a_picture(fw, card, st, world, files, repainted):
+    """The picture reaches past the slide's box: its going or coming is the whole window again, from the slide_view's
+    change hook (visualizer.c's); with no picture a page change repaints only what it did."""
+    window_paint(fw, card, st, world, files, page=0)
+    win, slide = st('np_win', C.c_void_p).value, st('np_slide', C.c_void_p).value
+    fw.fn('visualizer_attach', None, C.c_void_p)(win)
+    world[slide].props['value'] = 1
+    world.invalid.clear()
+    for run in world.on(slide, O['EVT_VALUE_CHANGED']):
+        run()
+    assert world.invalid.count((win, None)) == repainted
+
+
+@pytest.mark.parametrize('name, np, centred', [('playing_page', True, 1), ('localmusic_page', False, 0)])
+def test_only_now_playing_in_its_ipod_layout_has_it(fw, card, st, world, name, np, centred):
+    pics = window_paint(fw, card, st, world, {'playing.png': png(300, 200)}, name, np, NPCENTRED=centred)
+    assert not pics.draws
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('w, h', [(376, 200), (300, 295)])
+def test_a_now_playing_picture_past_375_by_294_is_refused(fw, card, st, world, w, h):
+    pics = window_paint(fw, card, st, world, {'playing.png': png(w, h)})
+    assert not pics.loads and not pics.draws
+
+
+# The backdrop
+def test_a_window_has_the_backdrop_from_the_screens_top_under_the_bar(fw, card, st, world):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(375, 320, kind=6, alpha=100)}, 'localmusic_page', False)
+    assert pics.draws == [(0, (0, 0, 375, 320), (0, -26, 375, 320))]
+    w, h, flags, fmt, data = pics.picture(0)
+    assert (flags & OPAQUE, fmt) == (OPAQUE, BGRA8888) and data[:8] == bytes((7, 0, 0, 255, 7, 0, 1, 255))  # alpha dropped
+
+
+def test_now_playing_has_the_backdrop_then_its_picture(fw, card, st, world):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30), 'playing.png': png(30, 20)})
+    assert pics.draws == [(1, (0, 0, 40, 30), (0, -26, 40, 30)), (0, (0, 0, 30, 20), (172, 137, 30, 20))]
+
+
+@pytest.mark.parametrize('name, kind, np, centred', [('coverflow_page', 'window', False, 0), ('photos_page', 'window', False, 0),
+                                                     ('saverscreen_page', 'window', False, 0), ('playing_page', 'window', True, 1),
+                                                     ('sortselect_dialog', 'dialog', False, 0)])
+def test_a_page_painting_its_own_frame_or_a_dialog_has_no_backdrop(fw, card, st, world, name, kind, np, centred):
+    """Painted first, it still reads the pictures, inside the guard's seconds."""
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30)}, name, np, kind=kind, NPCENTRED=centred)
+    assert not pics.draws and pics.loads == ['file:///mnt/data/q2pod-theme.pick.backdrop.png']
+
+
+def test_a_paint_of_no_widget_reads_none(fw, card, world):
+    picked(fw, card, {'backdrop.png': png(40, 30)})
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    fw.fn('theme_pictures_paint', None, C.c_void_p, C.c_void_p)(None, canvas.p)
+    assert not pics.loads and not pics.draws
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('w, h', [(376, 320), (375, 321)])
+def test_a_backdrop_past_375_by_320_is_refused(fw, card, st, world, w, h):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(w, h)}, 'localmusic_page', False)
+    assert not pics.loads and not pics.draws
+
+
+def list_ground(fw, card, st, world, files, name='setting_page', kind='window', widget='list_view'):
+    """A list's black ground (ringnav_style_gradient's bg_color stop) once a pick's window painted: the stop."""
+    pics = window_paint(fw, card, st, world, files, 'localmusic_page', False)
+    st('paint_w', C.c_void_p).value = world.add(world.window(name, kind), 'list_view_set', widget)
+    assert pics.loads
+    return gradient_hook(fw, [rgba(0)])[0][0]
+
+
+def test_a_lists_ground_clears_over_the_backdrop(fw, card, st, world):
+    assert list_ground(fw, card, st, world, {'backdrop.png': png(40, 30)}) == 0
+
+
+@pytest.mark.parametrize('files, name, kind, widget', [({'bar.png': png(375, 26)}, 'setting_page', 'window', 'list_view'),
+                                                       ({'backdrop.png': png(40, 30)}, 'setting_page', 'window', 'view'),
+                                                       ({'backdrop.png': png(40, 30)}, 'sort_dialog', 'dialog', 'list_view'),
+                                                       ({'backdrop.png': png(40, 30)}, 'coverflow_page', 'window', 'list_view')])
+def test_a_ground_with_no_backdrop_under_it_stays(fw, card, st, world, files, name, kind, widget):
+    assert list_ground(fw, card, st, world, files, name, kind, widget) == rgba(0)
+
+
+# Only the pick's, only past the guard
+def test_a_pick_with_pictures_alone_is_counted_and_set_aside_at_two(fw, card, world):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': png(375, 26)})
+    assert card.files[TRY] == b'1'
+    bar_paint(fw, world, pics)
+    assert len(pics.draws) == 1
+
+
+def test_the_second_failed_start_of_a_pick_with_pictures_reads_none(fw, card, world):
+    pics = Pictures(fw, card)
+    card.files[TRY] = b'2'
+    picked(fw, card, {'bar.png': png(375, 26)})
+    bar_paint(fw, world, pics)
+    assert PICK not in card.files and BAR not in card.files and not pics.loads and not pics.draws
+
+
+def test_a_start_that_cant_keep_count_reads_none(fw, card, world):
+    pics = Pictures(fw, card)
+    card.fail_rename = True
+    picked(fw, card, {'bar.png': png(375, 26)})
+    bar_paint(fw, world, pics)
+    assert not pics.loads and not pics.draws
+
+
+@pytest.mark.parametrize('count', [None, b'2'])
+def test_a_pick_with_all_six_files_runs_both_levels_or_neither(fw, card, world, count):
+    from test_theme_fonts import BOLD_TTF, REGULAR_TTF, Faces
+    pics, faces = Pictures(fw, card), Faces(fw, card)
+    if count:
+        card.files[TRY] = count
+    picked(fw, card, {'regular.ttf': REGULAR_TTF, 'bold.ttf': BOLD_TTF, 'bar.png': png(375, 26), 'select.png': png(3, 3, 6),
+                      'playing.png': png(4, 2), 'backdrop.png': png(375, 320)},
+           lines=(b'color bg #e9dfc9', b'color text #2b1d12', b'color select #b8471f', b'color select-text #f3ebda'))
+    bar_paint(fw, world, pics)
+    if count:
+        assert not faces.maps and not pics.loads and not [p for p in card.files if p.startswith(PICK)]
+        assert faces.draw('default', 'A') == 'default'
+        return
+    assert card.files[TRY] == b'1' and [p for _, p in faces.made] == [PICK + '.regular.ttf', PICK + '.bold.ttf']
+    assert len(pics.loads) == len(pics.made) == 4 and len(pics.draws) == 1
+    assert faces.draw('default', 'A') == 'regular.ttf' and faces.draw('bold', 'C') == 'bold.ttf'
+
+
+@pytest.mark.parametrize('theme', ['classic-light', 'classic-modern'])
+def test_classic_and_classic_modern_draw_no_picture(fw, card, world, theme):
+    pics = Pictures(fw, card)
+    files = {'bar.png': png(375, 26), 'select.png': png(12, 32)}
+    pics, _ = selection(fw, card, files, theme, base='compact')
+    bar_paint(fw, world, pics)
+    assert not pics.loads and not pics.draws and not pics.nine
+    assert not {C.string_at(c[1][0]).decode() for c in fw.calls('fw_fopen')} & {BAR, SELECT}
+
+
+def test_copies_with_no_pick_are_never_read(fw, card, world):
+    """After a power cut among a pick's moves: copies there, no theme.txt of the pick's, the Studio's file running."""
+    pics = Pictures(fw, card)
+    card.files.update({BAR: png(375, 26), DST: theme_file(b'accent #112233', b'color bg #101010')})
+    strings(fw)
+    start(fw, THEME=INDEX['compact'])
+    assert card.files[TRY] == b'1'
+    bar_paint(fw, world, pics)
+    assert not pics.loads and not pics.draws and not [c for c in fw.calls('fw_fopen') if C.string_at(c[1][0]) == BAR.encode()]
+
+
+@pytest.mark.parametrize('theme', ['compact', 'classic-light', 'classic-modern'])
+def test_with_no_pick_the_hooks_make_no_stock_call(fw, card, world, theme):
+    """So a theme with no pick draws and traces as before."""
+    card.files[DST] = theme_file(b'accent #112233', b'color bg #101010')
+    strings(fw)
+    start(fw, THEME=INDEX[theme])
+    win, canvas, r = world.window('localmusic_page'), Canvas(fw), (C.c_int * 4)(0, 48, 375, 48)
+    before = len(fw.calls())
+    fw.fn('theme_pictures_paint', None, C.c_void_p, C.c_void_p)(win, canvas.p)
+    fw.fn('theme_pictures_bar', None, C.c_void_p, C.c_void_p)(win, canvas.p)
+    assert fw.fn('theme_pictures_select', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p)(win, canvas.p, r) == 0
+    assert fw.fn('theme_pictures_ground', C.c_int)() == 0 and fw.calls()[before:] == []
+
+
+# Hostile copies: the head is checked before the decoder sees a byte of it
+def head_of(data, at, value):
+    return data[:at] + value + data[at + len(value):]
+
+
+BAR_PNG = png(375, 26)
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('data', [
+    b'', BAR_PNG[:28],  # no whole head
+    b'\xff\xd8\xff\xe0' + BAR_PNG[4:],  # a JPEG's start
+    head_of(BAR_PNG, 1, b'Q'), head_of(BAR_PNG, 11, b'\x0e'), head_of(BAR_PNG, 12, b'IDAT'),  # no PNG, no IHDR first
+    head_of(BAR_PNG, 16, b'\x01'), head_of(BAR_PNG, 17, b'\x01'), head_of(BAR_PNG, 20, b'\x01'),
+    head_of(BAR_PNG, 21, b'\x01'),  # 65,536 px and more
+    head_of(BAR_PNG, 18, b'\x00\x00'), head_of(BAR_PNG, 22, b'\x00\x00'),  # none
+    head_of(BAR_PNG, 18, b'\x01\x78'), head_of(BAR_PNG, 22, b'\x00\x1f'),  # 376 wide, 31 high: past the bar's box
+    head_of(BAR_PNG, 24, b'\x10'), head_of(BAR_PNG, 24, b'\x04'),  # 16 or 4 bits a channel
+    head_of(BAR_PNG, 25, b'\x03'), head_of(BAR_PNG, 25, b'\x00'), head_of(BAR_PNG, 25, b'\x04'),  # palette, grey
+    head_of(BAR_PNG, 28, b'\x01'),  # interlaced
+    BAR_PNG + b'\0' * (CAP + 1 - len(BAR_PNG))])  # past CT_FILE_MAX
+def test_a_copy_out_of_shape_never_reaches_the_decoder(fw, card, world, data):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': data})
+    bar_paint(fw, world, pics)
+    assert not pics.loads and not pics.draws
+
+
+BACKDROP_PNG = png(40, 30)
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('data', [b'', BACKDROP_PNG[:28], head_of(BACKDROP_PNG, 25, b'\x03'), head_of(BACKDROP_PNG, 28, b'\x01'),
+                                  BACKDROP_PNG + b'\0' * (CAP + 1 - len(BACKDROP_PNG))])
+def test_a_backdrop_out_of_shape_never_reaches_the_decoder(fw, card, st, world, data):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': data}, 'localmusic_page', False)
+    assert not pics.loads and not pics.draws
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+def test_a_picture_at_the_cap_is_read(fw, card, world):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': BAR_PNG + b'\0' * (CAP - len(BAR_PNG))})
+    bar_paint(fw, world, pics)
+    assert pics.loads and len(pics.draws) == 1
+
+
+@pytest.mark.hostile('theme_pictures.c:tp_read')
+@pytest.mark.parametrize('fmt, size', [(1, (376, 26)), (1, (375, 25)), (0, None), (5, None)])
+def test_a_decoder_answer_not_as_the_head_said_is_let_go(fw, card, world, fmt, size):
+    pics = Pictures(fw, card, fmt=fmt, size=size)
+    picked(fw, card, {'bar.png': BAR_PNG})
+    bar_paint(fw, world, pics)
+    assert pics.loads and len(pics.unloads) == 1 and not pics.made and not pics.draws
+
+
+def test_a_copy_that_cant_be_written_is_destroyed(fw, card, world):
+    picked(fw, card, {'bar.png': BAR_PNG})
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    fw.mock('bitmap_lock_buffer_for_write', lambda bm, *_: 0)
+    paint_bg(fw, system_bar(fw, world), canvas)
+    assert pics.destroyed == list(pics.made) != [] and len(pics.unloads) == 1 and not pics.draws
+
+
+def test_no_memory_for_the_copy_draws_none(fw, card, world):
+    pics = Pictures(fw, card)
+    picked(fw, card, {'bar.png': BAR_PNG})
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    pics.memory = False
+    paint_bg(fw, system_bar(fw, world), canvas)
+    assert len(pics.unloads) == 1 and not pics.draws

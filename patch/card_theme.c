@@ -1,29 +1,31 @@
 /* Card themes (docs/internals.md, Themes: Card themes): /Q2Pod/theme.txt, a Q2 Theme Studio file,
  * checked whole and copied to /mnt/data at a card mount (card_theme_sync, the boot logo's thread),
- * read from there once at the start, before the first frame: its accent, page colour, widget rules
- * and Home's pictures (card_rules.c), under a theme that takes a card theme's colours, and its
- * battery style.
- * Nothing applies live and nothing is written to config.ini or the card: the file is the switch. */
+ * read from there once at the start, before the first frame: its accent, page colour, the colours
+ * of level 2 and capitals, widget rules and Home's pictures (card_rules.c), under a theme that
+ * takes a card theme's colours, and its battery style. An installed theme picked in Appearance →
+ * Theme (theme_pick.c) has its own copy, read first and kept only under its base. Nothing applies
+ * live and nothing is written to config.ini or the card: the file is the switch. */
 #include "navigation.h"
 
-#define CT_SRC "/mnt/mmc/Q2Pod/theme.txt"
-#define CT_DST "/mnt/data/q2pod-theme"
 #define CT_BAD CT_DST ".bad"   /* a copy that took two starts down: the card's bytes stay out */
-#define CT_TRY CT_DST ".try"   /* the starts that never got CT_TRY_MS into the copy, one digit */
 #define CT_SEEN CT_DST ".seen" /* the card file last refused: size, mtime (told_once) */
-#define CT_MAX 16384
 #define CT_TRY_MS 15000
-/* accent, bg (the page colour; its half is st.card_page): 1 << 24 | its 0xRRGGBB, 0 none; battery:
- * 1 + st.battery's value, 0 none; try_at: the start's time while CT_TRY counts it; note: a toast,
- * load's or the worker's (power_poll shows load's on its first pass, before logo_poll starts the
- * worker); row: the live scheme row (base) with tones, the accent's, and paper and ink, the
- * page's. */
+/* accent, bg (the page colour; its half is st.card_page) and col (level 2's, C_*): 1 << 24 | its
+ * 0xRRGGBB, 0 none, then load's final colours; caps: CAPS_* bits; battery: 1 + st.battery's value,
+ * 0 none; try_at: the start's time while CT_TRY counts it; note: a toast, load's or the worker's
+ * (power_poll shows load's on its first pass, before logo_poll starts the worker); row: the live
+ * scheme row (base) with tones, the accent's, and paper and ink, the page's; bar: row with the
+ * bar's paper and ink, the flip's while the status bar paints; sep: line's separators, n 0 none;
+ * store: the start runs the pick's copy, name its name line's words. */
+enum { C_TEXT, C_MUTED, C_SELECT, C_SEL_TEXT, C_BAR, C_BAR_TEXT, C_LINE, C_N };
 static struct {
-    unsigned accent, bg, try_at, tones[5];
-    int battery;
+    unsigned accent, bg, try_at, tones[5], col[C_N];
+    int battery, store, caps;
+    char name[CT_NAME];
     const char *note;
     const scheme_t *base;
-    scheme_t row;
+    stops_t sep[2];
+    scheme_t bar, row;
 } ct __attribute__((section(".scratch")));
 
 /* text past a UTF-8 BOM when its n bytes (a NUL after them, as read_all's) are a whole card theme:
@@ -47,78 +49,150 @@ static int line(const char *q, const char *s) {
     unsigned k = strlen(s);
     return !strncmp(q, s, k) && eol(q + k);
 }
-/* 1 << 24 | the colour when the line at q is verb (its k bytes) and six hex digits, either case,
- * ending the line; else 0 */
-static unsigned colour(const char *q, const char *verb, unsigned k) {
-    unsigned rgb = 0, at = k;
+/* 1 << 24 | the colour when the line at q is verb and six hex digits, either case, ending the line;
+ * else 0 */
+static unsigned colour(const char *q, const char *verb) {
+    unsigned rgb = 0, k = strlen(verb), at = k;
     if (strncmp(q, verb, k)) return 0;
     for (int d; (d = hex(q[k])) >= 0; ++k) rgb = rgb << 4 | (unsigned)d;
     return k == at + 6 && eol(q + k) ? 1u << 24 | rgb : 0;
 }
 /* text (n bytes) into ct when whole: the lines as Q2 Theme Studio writes them, "accent #rrggbb",
- * "color bg #rrggbb" (hex in either case) and "battery icon|percent|both|inside", each ending the
- * line (CRLF too), the last of each, and the widget rules' (card_rule_line); any other line (name,
- * a newer verb, one with a tab, another space or a CR that isn't before its LF) is skipped, as the
- * Studio's reader skips it. 0 when refused. */
+ * "color bg #rrggbb" (hex in either case) and "battery icon|percent|both|inside", level 2's
+ * "color text|muted|select|select-text|bar|bar-text|line #rrggbb" and "caps bar", "caps home",
+ * each ending the line (CRLF too), the last of each, and the widget rules' (card_rule_line); any
+ * other line (name, a newer verb, one with a tab, another space or a CR that isn't before its LF)
+ * is skipped, as the Studio's reader skips it. 0 when refused. */
+static void drop(int all);
 static int card_theme_parse(char *text, unsigned n) {
     static const char *const styles[] = { "battery icon", "battery percent", "battery both",
                                           "battery inside" };
+    static const char *const cols[C_N] = { "color text #",   "color muted #",
+                                           "color select #", "color select-text #",
+                                           "color bar #",    "color bar-text #",
+                                           "color line #" };
     const char *q = whole(text, n);
-    ct.accent = ct.bg = ct.battery = st.card_page = 0;
-    card_rules_clear();
+    drop(0), ct.battery = st.card_page = 0;
     if (!q) return 0;
     while (*q) {
-        unsigned a = colour(q, "accent #", 8), b = colour(q, "color bg #", 10);
+        unsigned a = colour(q, "accent #"), b = colour(q, "color bg #");
         if (a) ct.accent = a;
         if (b) ct.bg = b;
+        if (!strncmp(q, "color ", 6)) /* a color line alone pays for level 2's verbs */
+            for (int k = 0; k < C_N; ++k)
+                if ((a = colour(q, cols[k]))) ct.col[k] = a;
         for (int m = 0; m < 4; ++m)
             if (line(q, styles[m])) ct.battery = m + 1;
+        ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
         card_rule_line(q);
         while (*q && *q++ != '\n') {}
     }
     return 1;
 }
-/* What of the file doesn't apply: its colours and rules (a theme without the flag; the battery
- * style stays), or all of it (all, a start the guard runs without it). */
+/* What of the file doesn't apply: its colours, capitals and rules (a theme without the flag; the
+ * battery style stays), or all of it (all, a start the guard runs without it). */
 static void drop(int all) {
-    ct.accent = ct.bg = 0;
-    if (all) ct.battery = 0;
+    ct.accent = ct.bg = ct.caps = 0;
+    memset(ct.col, 0, sizeof ct.col);
+    if (all) ct.battery = ct.store = 0;
     card_rules_clear();
+    theme_fonts(0);
 }
 
-/* c mixed 1/16 a step toward to (black or white) until its luminance, in 1/10000 of 255^2 (WCAG's
- * relative luminance, each channel's sRGB curve taken as 0.8 x^2 + 0.2 x^3, within 0.013), is at
- * most limit (toward black) or at least it (toward white). */
+/* c's luminance in 1/10000 of 255^2: WCAG's relative luminance, each channel's sRGB curve taken as
+ * 0.8 x^2 + 0.2 x^3, within 0.013. */
+static unsigned lum(unsigned c) {
+    unsigned l = 0;
+    for (int k = 0; k < 3; ++k) {
+        unsigned v = c >> (16 - 8 * k) & 255;
+        l += (const unsigned short[]){ 2126, 7152, 722 }[k] * (v * v * (1020 + v) / 1275);
+    }
+    return l;
+}
+/* c mixed 1/16 a step toward to (black or white) until its luminance is at most limit (toward
+ * black) or at least it (toward white), in 1/10000. */
 static unsigned readable(unsigned c, unsigned to, unsigned limit) {
-    for (;;) {
-        unsigned lum = 0;
-        for (int k = 0; k < 3; ++k) {
-            unsigned v = c >> (16 - 8 * k) & 255;
-            lum += (const unsigned short[]){ 2126, 7152, 722 }[k] * (v * v * (1020 + v) / 1275);
-        }
-        if (to ? lum >= limit * 255 * 255 : lum <= limit * 255 * 255) return c;
-        c = mix(c, to, 1, 16);
+    while (to ? lum(c) < limit * 255 * 255 : lum(c) > limit * 255 * 255) c = mix(c, to, 1, 16);
+    return c;
+}
+/* Text c (its 0xRRGGBB) on on: mixed 1/16 a step toward white on a dark on (luminance under 0.179,
+ * where white and black read as well), else toward black, until the two read 3.3:1 by lum (3:1 by
+ * WCAG's curve: lum's error is widest on dark colours). Either way it ends: black reads 4.5:1 on
+ * anything at 0.179 or more, and the grey a mix toward white stops at, 240 a channel, 4:1 on
+ * anything under it. */
+static unsigned fit(unsigned c, unsigned on) {
+    unsigned b = lum(on) / 65025 + 500, to = b < 2290 ? 0xffffff : 0;
+    for (c &= 0xffffff;; c = mix(c, to, 1, 16)) {
+        unsigned a = lum(c) / 65025 + 500;
+        if (10 * (a > b ? a : b) >= 33 * (a > b ? b : a)) return c;
     }
 }
-/* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later).
+/* Level 2's colours on the clamped page (light: its half), each text fitted to read on what it lies
+ * on: the text and muted on the page, select-text on the selection, bar-text on the bar. Unless
+ * stated, the text is the ink (Q2 Theme Studio's, #161616 or white), the selected row's text
+ * near-black on a pale selection and white on another, and the bar's text the ink. A stated text
+ * and muted are the flat pages' ink and quiet line too (flat_ink, flat_quiet, the page's half's),
+ * fitted again to the control at rest they also lie on (flat_rest: further from the page, so they
+ * still read on it); with bar or bar-text the bar gets its own paper and ink (card_theme_row); with
+ * line the separators are a line in the page's colour.
+ * ponytail: flat_ink[1], the ink over a bright lit fill that isn't the stated select (that takes
+ * select-text: flat_over), is a light page's text, fitted on the page and flat_rest, not on it. */
+static void level2(unsigned page, int light) {
+    unsigned *k = ct.col, ink = light ? LIGHT_INK * 0x010101u : 0xffffff;
+    if (k[C_TEXT]) ink = fit(k[C_TEXT], page), flat_ink[light] = fit(ink, flat_rest[light]);
+    k[C_TEXT] = 1u << 24 | ink;
+    if (k[C_MUTED])
+        k[C_MUTED] = 1u << 24 | fit(k[C_MUTED], page),
+        flat_quiet[light] = fit(k[C_MUTED], flat_rest[light]);
+    if (k[C_SELECT]) ct.tones[0] = ct.tones[1] = ct.tones[4] = k[C_SELECT] & 0xffffff;
+    unsigned on = ct.tones[0], text = bright_tone(on) ? 0x171717 : 0xffffff;
+    k[C_SEL_TEXT] = ct.accent && (k[C_SELECT] | k[C_SEL_TEXT])
+                        ? 1u << 24 | fit(k[C_SEL_TEXT] ? k[C_SEL_TEXT] : text, on)
+                        : 0;
+    if (k[C_BAR] | k[C_BAR_TEXT]) {
+        if (!k[C_BAR]) k[C_BAR] = 1u << 24 | page;
+        k[C_BAR_TEXT] = 1u << 24 | fit(k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink, k[C_BAR]);
+    }
+    for (int h = 0; k[C_LINE] && h < 2; ++h) /* its last pixel row */
+        ct.sep[h] = (stops_t){ 2, { 0, 100 }, { page, k[C_LINE] & 0xffffff } };
+}
+/* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
+ * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
+ * another Theme since), else the Studio's; a pick's set aside is deleted, its theme left on the
+ * card. Level 2's colours ride the page (the flip carries the text): with no page colour they are
+ * skipped. A select line with no accent line is the accent too, and a select-text line with neither
+ * is none.
  * CT_TRY counts the starts that never got through the copy's first seconds; at two the copy is set
- * aside and this start runs without it. A start that can't keep count runs without it too. Then the
- * accent, darkened until white text on it reaches 3:1 (luminance at most 0.3, 0.29 for the
- * margin), and its tones by Q2 Theme Studio's rule; and the page: light at the Studio's luma of
- * 125, and deepened (a dark page) or paled (a light one) until the half's quiet line (flat_quiet)
- * reads 3:1 on it (luminance at most 0.0719 or at least 0.5711; 0.07 and 0.583 for the margin). */
+ * aside and this start runs without it. A start that can't keep count runs without it too. Then a
+ * pick's fonts (theme_fonts.c) and pictures (theme_pictures.c), and the accent, darkened until
+ * white text on it reaches 3:1 (luminance at most 0.3, 0.29 for the margin), and its tones by Q2
+ * Theme Studio's rule; and the page: light at the Studio's luma of 125, and deepened (a dark page)
+ * or paled (a light one) until the half's quiet line (flat_quiet) reads 3:1 on it (luminance at
+ * most 0.0719 or at least 0.5711; 0.07 and 0.583 for the margin), then level 2's colours on it
+ * (level2). */
 void card_theme_load(void) {
     unsigned n = 0;
-    char *b = read_all(CT_DST, CT_MAX, &n);
+    memcpy(flat_ink, flat_ink0, sizeof flat_ink); /* level2 writes a stated text's and muted's */
+    memcpy(flat_quiet, flat_quiet0, sizeof flat_quiet);
+    char *b = read_all(CT_PICK, CT_MAX, &n), id[256];
+    if (b && (!theme_id(id) || card_theme_head(b, n, ct.name) != st.theme))
+        free(b), b = 0, theme_unpick();
+    ct.store = b != 0;
+    if (!b) b = read_all(CT_DST, CT_MAX, &n);
     if (b) card_theme_parse(b, n);
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
-    if (!(ct.accent | ct.bg | ct.battery | card_rules_used())) return;
+    if (!ct.bg) memset(ct.col, 0, sizeof ct.col);
+    if (!ct.accent) ct.accent = ct.col[C_SELECT];
+    if (!(ct.store | ct.accent | ct.bg | ct.battery | ct.caps | card_rules_used())) return;
     char raw[4];
     char starts = state_read(CT_TRY, raw, sizeof raw) ? raw[1] : '0';
     if (starts >= '2') {
         unlink(CT_TRY);
-        rename(CT_DST, CT_BAD);
+        if (ct.store)
+            theme_unpick();
+        else
+            rename(CT_DST, CT_BAD);
         ct.note = N_("Card theme turned off after a failed start");
         drop(1);
         return;
@@ -130,6 +204,8 @@ void card_theme_load(void) {
         return;
     }
     ct.try_at = time_now_ms() | 1;
+    theme_fonts(ct.store);
+    theme_pictures_on(ct.store);
     if (ct.accent) {
         unsigned c = readable(ct.accent & 0xffffff, 0, 2900);
         ct.tones[0] = ct.tones[1] = c;
@@ -140,30 +216,82 @@ void card_theme_load(void) {
         unsigned c = ct.bg & 0xffffff;
         int light = ((c >> 16) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114) / 1000 >= 125;
         st.card_page = 1 + light;
-        ct.bg = 1u << 24 | (light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700));
+        ct.bg = 1u << 24 | (c = light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700));
+        level2(c, light);
     }
+    if (ct.caps & CAPS_HOME) card_home |= CARD_HOME_ROWS; /* card_rules_home writes them */
     if (ct.battery) st.battery = ct.battery - 1;
 }
 
+/* A level 2 colour for a role whose 0 is none (theme.h): black a step off it. */
+static unsigned role(unsigned c) { return c & 0xffffff ? c & 0xffffff : 1; }
 /* s, a row of the live theme, or, while the card theme sets the accent or the page (load keeps them
  * only under a theme that takes a card theme's colours, and a Theme pick across that restarts,
  * which the build checks), a copy of it: with an accent, its tones and no flags (not Ivory's card,
- * not Crimson's reds); with a page, its colour as the paper and its ink (LIGHT_INK on a light page,
- * white on a dark one); made again when s changes (a Theme pick between Minimal and Modern,
- * another accent).
- * ponytail: one copy, which holds because a theme with the flag has one array of rows for both
- * halves; the build refuses the flag on a theme with two. */
+ * not Crimson's reds) but SCHEME_SEL with a selected row's text of its own; with a page, its
+ * colour as the paper and level 2's: the text as its ink, and muted and the selected row's text
+ * where stated; made again when s changes (a Theme pick between Minimal and Modern, another
+ * accent). While the status bar paints (painting_in it, which the paint hooks keep to the widget
+ * being painted, and the bar's parent after it) with a bar or bar-text line, the copy with the
+ * bar's colour as its paper and the bar's text as its ink: the flip turns stock's black bar, white
+ * text and white glyphs to them, the icons as they load there.
+ * ponytail: one copy and its bar twin, made together, which holds because a theme with the flag has
+ * one array of rows for both halves; the build refuses the flag on a theme with two. An image used
+ * in and out of the bar keeps the colours of the place it first loaded in. Glyph images take the
+ * text's colour on every row. On the selected row (SCHEME_SEL) paint_chevrons draws the drill
+ * row's > as stock's image by path in its own text, in place of the plain one; paint_into and
+ * paint_radio draw stock's image by path (the >, the radio's ring or ring and dot, the delete
+ * mark, More's: the dots under Minimal and Modern, unselect's ring under Compact, as pl_row sets
+ * it, and a switch, its white knob the select's) over the plain one, coloured as it loads
+ * (navigation.c pale_chevron), so their soft edges keep a trace of the plain image's colour: the
+ * text's, or the accent's for the checked dot. */
 const scheme_t *card_theme_row(const scheme_t *s) {
     if (!(ct.accent | ct.bg)) return s;
     if (ct.base != s) {
         ct.row = *s;
-        if (ct.accent) ct.row.tones = ct.tones, ct.row.flags = 0;
-        if (ct.bg)
-            ct.row.paper = ct.bg & 0xffffff,
-            ct.row.ink = st.card_page > 1 ? LIGHT_INK * 0x010101u : 0xffffff;
+        if (ct.accent) ct.row.tones = ct.tones, ct.row.flags = ct.col[C_SEL_TEXT] ? SCHEME_SEL : 0;
+        if (ct.bg) {
+            ct.row.paper = ct.bg & 0xffffff, ct.row.ink = ct.col[C_TEXT] & 0xffffff;
+            if (ct.col[C_MUTED]) ct.row.muted = role(ct.col[C_MUTED]);
+            if (ct.col[C_SEL_TEXT]) ct.row.sel_text = role(ct.col[C_SEL_TEXT]);
+        }
+        ct.bar = ct.row;
+        ct.bar.paper = ct.col[C_BAR] & 0xffffff, ct.bar.ink = ct.col[C_BAR_TEXT] & 0xffffff;
         ct.base = s;
     }
-    return &ct.row;
+    return ct.col[C_BAR_TEXT] && painting_in(*(widget_t *const *)system_bar) &&
+                   bar_theme()->painter[PAINT_BAR] != BAR_GLOSS
+               ? &ct.bar
+               : &ct.row;
+}
+/* ringnav_image_add's colour for a white pixel of an image it colours mark (pale_chevron's): on a
+ * switch's stock image by path (paint_radio's, on the selected row) S's tone, so its knob shows on
+ * the track; else mark. */
+unsigned card_theme_knob(const scheme_t *S, const char *name, unsigned mark) {
+    return !strncmp(name, LIST_INTO_WHITE, STOCK_XX) &&
+                   tk_str_start_with(name + STOCK_XX, "switch_")
+               ? S->tones[0]
+               : mark;
+}
+/* paint_separators' rows, [0] dark, [1] light: line's while stated, else the theme's own. */
+const stops_t *card_theme_sep(const stops_t *own) { return ct.sep[0].n ? ct.sep : own; }
+/* ringnav_style_color, for stock's quieter text (0xaaaaaa) on a row not selected: 1 and *color the
+ * stated muted, final (the flip would map it again), else 0. */
+int card_theme_muted(unsigned *color) {
+    if (!ct.col[C_MUTED] || (*color & 0xffffff) != 0xaaaaaa) return 0;
+    *color = (*color & 0xff000000u) | (RGBA(ct.col[C_MUTED] & 0xffffff) & 0xffffff);
+    return 1;
+}
+/* paint_caps, for Minimal's Home rows not selected: the stated muted as fitted (1 << 24 |
+ * 0xRRGGBB, final); 0 none. */
+unsigned card_theme_quiet(void) { return ct.col[C_MUTED]; }
+/* 1 while the card theme says caps for what (CAPS_*), and s's letters as capitals (script_upper)
+ * into to, room characters with its NUL (0: none written; to may be s); else 0. */
+int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what) {
+    if (!(ct.caps & what)) return 0;
+    for (; room > 1 && s && *s; --room) *to++ = script_upper(*s++);
+    if (room) *to = 0;
+    return 1;
 }
 
 /* Whether the card theme sets Display row i: Accent and Light Mode while load kept an accent or a
@@ -178,7 +306,7 @@ int card_theme_sets(int i) {
 /* The count off: the copy has run CT_TRY_MS, or the run ends cleanly (ringnav_clean_end:
  * power-off, Restart, a firmware update, a takeover), so those are no failed start. */
 void card_theme_ran(void) {
-    if (ct.try_at) unlink(CT_TRY), ct.try_at = 0;
+    if (ct.try_at) unlink(CT_TRY), ct.try_at = 0, theme_pictures_on(0);
 }
 /* power_poll: the count off once due, and a note. */
 void card_theme_poll(void) {
@@ -196,16 +324,20 @@ int file_holds(const char *path, const void *b, unsigned n, unsigned max) {
     return is;
 }
 /* logo_sync's thread at a card mount: the card's file copied whole to CT_DST, unless the copy or
- * the set-aside one holds the same bytes; no file, and the copy and its marks go. A refused file
- * keeps the copy there was and is told once (CT_SEEN). Never a write to the card. */
+ * the set-aside one holds the same bytes, a copy ending a pick (the last action wins); no file, and
+ * the copy and its marks go, the count kept while a pick's copy is there (it counts the pick's
+ * starts). A refused file keeps the copy there was and is told once (CT_SEEN). Never a write to the
+ * card. */
 void card_theme_sync(void) {
     const char *note = 0;
     if (access(CT_SRC, 0)) {
         /* ENOENT on a mounted card only: another error, or a card gone since the mount, keeps it */
         if (*__errno_location() != 2 || !card_mounted()) return;
-        if (!access(CT_DST, 0) || !access(CT_BAD, 0))
+        /* told only with no pick's copy: the pick runs on, the restart changes nothing */
+        if ((!access(CT_DST, 0) || !access(CT_BAD, 0)) && access(CT_PICK, 0))
             note = N_("Card theme removed. Restart to finish");
-        unlink(CT_DST), unlink(CT_BAD), unlink(CT_TRY), unlink(CT_SEEN);
+        unlink(CT_DST), unlink(CT_BAD), unlink(CT_SEEN);
+        if (access(CT_PICK, 0)) unlink(CT_TRY);
     } else {
         unsigned n = 0;
         char *b = read_all(CT_SRC, CT_MAX, &n);
@@ -217,7 +349,8 @@ void card_theme_sync(void) {
             /* the same bytes are not written again each mount */
             if (!file_holds(CT_DST, b, n, CT_MAX) && !file_holds(CT_BAD, b, n, CT_MAX)) {
                 if (blob_io(CT_DST, CT_DST ".tmp", b, n, 1))
-                    unlink(CT_BAD), unlink(CT_TRY), note = N_("Card theme saved. Restart to apply");
+                    unlink(CT_BAD), unlink(CT_TRY), theme_unpick(),
+                        note = N_("Card theme saved. Restart to apply");
                 else
                     unlink(CT_DST ".tmp"), note = N_("Could not save card theme");
             }
@@ -226,3 +359,40 @@ void card_theme_sync(void) {
     }
     if (note) ct.note = note;
 }
+
+/* The words of text's last "key WORDS" line (key with its space) that ends in an LF, or a CR and
+ * its LF, into to: 1 when they are as card_words takes them and fewer than max bytes, else 0 and
+ * to "" (no such line, or the last one is out of shape). A text cut short keeps only its whole
+ * lines. */
+int card_theme_words(const char *text, const char *key, char *to, unsigned max) {
+    unsigned k = strlen(key);
+    int ok = 0;
+    *to = 0;
+    for (const char *q = text, *e; *q; q = e + 1) {
+        for (e = q; *e != '\n'; ++e)
+            if (!*e) return ok;
+        if (strncmp(q, key, k)) continue;
+        unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');
+        ok = n < max && card_words(to, q + k, n);
+        if (!ok) *to = 0;
+    }
+    return ok;
+}
+/* text (n bytes, read_all's) as an installed theme (theme_pick.c, and load's pick): whole, with a
+ * name line (its words into name, CT_NAME bytes) and a base line naming a built-in theme that takes
+ * a card theme's colours, in any case: that theme; else -1. */
+int card_theme_head(char *text, unsigned n, char *name) {
+    char base[CT_NAME];
+    if (!whole(text, n) || !card_theme_words(text, "name ", name, CT_NAME)) return -1;
+    if (card_theme_words(text, "base ", base, sizeof base))
+        for (int t = 0; t < THEME_N; ++t)
+            if (themes[t].card_colors && !strcasecmp(base, themes[t].name)) return t;
+    return -1;
+}
+/* What Appearance → Theme ticks for this start: 2 the pick, 1 the Studio's copy (its colours,
+ * capitals or rules kept, as load left them), 0 the built-in. */
+int card_theme_on(void) {
+    return ct.store ? 2 : (ct.accent | ct.bg | ct.caps | st.card_rules | card_home) != 0;
+}
+/* The Theme row's: the pick's name, else the theme's. */
+const char *card_theme_name(void) { return ct.store ? ct.name : theme()->name; }

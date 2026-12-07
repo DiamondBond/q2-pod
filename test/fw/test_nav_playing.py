@@ -691,6 +691,22 @@ def test_classics_percent_shows_beside_bluetooth_wifi_and_the_play_state(fw, st,
     assert slot_width(ui, bar) == 2 * 8 + 13
 
 
+COMPACT = next(t for t in THEMES if t['id'] == 'compact')
+
+
+@pytest.mark.parametrize('status, mode', [(2, 0), (0, 2)])
+def test_compacts_group_holds_the_play_state_as_classics_row_does(fw, st, ui, status, mode):
+    """Compact's set's bar holds the title, as Classic's does, so the play state shares the battery's group: with every
+    icon, Icon + Percent fits beside a hidden play state and drops to the icon (the stock battery's fall) beside one."""
+    theme(fw, st, COMPACT, BATTERY=2)
+    bar = Bar(fw, ui)
+    crowded(fw, ui, bar)
+    fw.mock('mclGetPlayStatus', lambda *_: status)
+    st.pct_digit, st.pct_sign = 8, 13  # 37 px for 100%: 89 px of BATT_ROOM without the play state, 111 with it
+    Paint(fw, ui, bar)()
+    assert ui.shown[bar.state] == (status == 2) and st.batt_mode == mode
+
+
 @pytest.mark.parametrize('look', [0, 1])  # Classic's own bar, and a flat one on Classic's row
 def test_classics_percent_is_centred_on_the_icons_row_not_the_bar(fw, st, ui, look):
     """Classic's icon row is 22 px of its 26 px bar: digits centred on the bar's height sat 2 px under the icons."""
@@ -1047,6 +1063,20 @@ def test_the_bar_names_the_page_in_front(fw, st, ui, name, navbar, want):
     assert len(fw.calls('widget_set_text')) == sets  # the same title is written once
 
 
+def test_a_card_themes_caps_bar_names_the_page_in_capitals_once(fw, st, ui):
+    from test_nav_loop import Card, Clock
+    Clock(fw)
+    Card(fw, {'/mnt/data/q2pod-theme': b'q2theme 1\ncaps bar\nend\n'})
+    theme(fw, st, TIMETITLE=0)
+    bar = Bar(fw, ui)
+    top = window(ui, 'display_page', 'Display')
+    bar_title(fw, bar, top)
+    assert ui.text(bar.clock) == 'DISPLAY'
+    sets = len(fw.calls('widget_set_text'))
+    bar_title(fw, bar, top)
+    assert len(fw.calls('widget_set_text')) == sets  # compared as it shows: written once
+
+
 @pytest.mark.parametrize('title, shown', [('Display', 1), ('', 0), ('(null)', 0)])
 def test_a_page_without_a_hidden_title_gives_the_clock_back(fw, st, ui, title, shown):
     theme(fw, st, TIMETITLE=0)
@@ -1118,6 +1148,35 @@ def test_classics_own_title_takes_the_clocks_room_up_to_eq(fw, st, ui):
     ui.set_text(bar.title, '')
     bar_title(fw, bar, 0)
     assert ui.box(bar.title)[2] == 91 and len(ui.due('clock_due')) == 1
+
+
+@pytest.mark.parametrize('pick, beside', [(True, 103), (False, 109)])
+def test_classics_title_ends_short_of_a_picks_wider_clock(fw, st, ui, pick, beside):
+    """Time in Title on, from the first paint: under a pick's face, digits wider than Classic's would put the widest
+    clock ('0' 11.5 px, so 4 x 11.5 + 4 = 50 px, from 135 + 27 = 162) where a long title's ellipsis ends (109 px from
+    57, 2 px in: 164), so the title's text stops STATUS_GAP short of it; it takes the clock's room while the clock
+    makes way, then that box again. Classic's own face, no pick, keeps the box as built and measures nothing."""
+    theme(fw, st, CLASSIC)
+    bar = Bar(fw, ui, title=True)
+    st.bar_title, st.bar_eq = bar.title, bar.eq
+    ui.place(bar.title, 57, -1, 109, 25)  # tools/ipod.py status_metrics: Classic's set's boxes
+    ui.place(bar.clock, 135, -1, 105, 25)
+    face = C.create_string_buffer(b'q2-theme', 0x200)
+    fw.var('theme_fonts__faces', C.c_void_p * 2)[1] = C.addressof(face) if pick else None
+    fw.mock('stbtt_FindGlyphIndex', lambda *_: 7)
+    fw.mock('widget_get_canvas', lambda *_: 0x1000)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: {'1': 6.0, ':': 4.0}.get(chr(C.c_uint.from_address(s).value), 11.5))
+    bar_title(fw, bar, window(ui, 'display_page', 'Display'))
+    assert ui.box(bar.title)[2] == beside and len(ui.due('bar_repaint')) == pick
+    # the clock's face (the asset's) at Classic's bar px
+    assert [(C.string_at(c[1][1]), c[1][2]) for c in fw.calls('canvas_set_font')] == [(b'classic-light', 21)] * pick
+    ui.set_text(bar.title, 'Albums')
+    st.time_title = 0
+    bar_title(fw, bar, 0)
+    assert ui.box(bar.title)[2] == 240 - 57 and ui.text(bar.clock) == ''
+    st.time_title = 1
+    bar_title(fw, bar, 0)
+    assert ui.box(bar.title)[2] == beside and st.bar_titled == 0
 
 
 def test_classics_clock_makes_way_on_home_with_no_wordmark(fw, st, ui):

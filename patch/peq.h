@@ -735,6 +735,7 @@ typedef struct {
     int x, y, w, h;
 } rect_t;
 void screen_off(void); /* now_playing.c: Centre's release replayed to stock, the screen off */
+void theme_pictures_page(widget_t *win); /* theme_pictures.c: Now Playing's slide paged */
 /* navigation.c: a rounded box in color, or a square one when the canvas declines to round it */
 void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
 /* flat.c: the hold menu's card, which Cover Flow's flip panel wears under the flat look: HOLD_FOOT
@@ -825,22 +826,7 @@ static inline int script_cjk(unsigned c) {
  * (tools/build.py): where it has the small letter it has the capital (of Cyrillic from U+0492 it
  * has neither case); a new base font, or a new range here, needs the same check: a capital the font
  * lacks draws nothing. */
-static inline unsigned script_upper(unsigned c) {
-    if ((c >= 'a' && c <= 'z') || (c >= 0xe0 && c <= 0xfe && c != 0xf7) ||
-        (c >= 0x430 && c <= 0x44f))
-        return c - 32;
-    if (c >= 0x450 && c <= 0x45f) return c - 80; /* ѐ to џ */
-    if (c == 0xff) return 0x178;                 /* ÿ */
-    if (c == 0x131) return 'I';                  /* dotless ı */
-    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14a && c <= 0x177) || c == 0x1a1 ||
-        (c >= 0x460 && c <= 0x481) || (c >= 0x48a && c <= 0x4bf) || (c >= 0x4d0 && c <= 0x52f) ||
-        (c >= 0x1ea0 && c <= 0x1ef9))
-        return c & ~1u; /* pairs, the capital even */
-    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17e) || c == 0x1b0 ||
-        (c >= 0x4c1 && c <= 0x4ce))
-        return (c - 1) | 1; /* pairs, the capital odd */
-    return c == 0x4cf ? 0x4c0 : c;
-}
+unsigned script_upper(unsigned c);
 void bar_title_sync(widget_t *win); /* status_bar.c: Classic's bar title names win */
 void bar_title_name(widget_t *win); /* status_bar.c: names win by its name, on top or not */
 void np_mark_add(widget_t *const *image, unsigned n); /* np_marks.c: the flat look takes them */
@@ -930,6 +916,17 @@ const char *tr(const char *en) __attribute__((format_arg(1)));
 #define N_(en) en
 void language_sync(void);
 void language_removing(const char *dir);
+/* An installed theme, the card's Q2Pod/themes/<id> (theme_pick.c), for the App Store's worker: the
+ * pick's copies taken again after id's install or update, and gone before id's remove, while id is
+ * the pick, each answering the toast that says so (0 when id isn't the pick); a theme.txt line's
+ * words (card_theme.c: "version ", the update check's). THEME_LEVEL: the theme file's lines and
+ * files this firmware reads, 1 name, version and base, 2 level 2's colour lines, 3 the fonts
+ * (theme_fonts.c), 4 the pictures (theme_pictures.c).
+ */
+#define THEME_LEVEL 4
+const char *theme_sync(const char *id);
+const char *theme_removing(const char *id);
+int card_theme_words(const char *text, const char *key, char *to, unsigned max);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);
 /* The firmware's own card folders, .<each>, never a card app's: the App Store lists no app by one
@@ -977,10 +974,11 @@ int rockbox_available(void); /* theme_engine.c: a regular Rockbox binary on the 
 int page_keyup(void *ctx, event_t *event); /* navigation.c: Return leaves a payload page */
 int ringnav_localclass(int cls);           /* library_pages.c: load_localclass_list's hook */
 int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store page */
-void shelf_tab(int tab); /* netupdate.c: the App Store's open tab, 0 Apps, 1 Games */
-/* app_store.c: the App Store's tabs (Era's too) and rows, drawn in ringnav_paint (store_paint);
- * Previous and Next switch the tabs (store_tabs_key) */
-widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, void (*pick)(int));
+void shelf_tab(int tab); /* netupdate.c: the App Store's open tab, 0 Apps, 1 Games, 2 Themes */
+/* app_store.c: the App Store's tabs (Era's too, n of names, 2 or 3) and rows, drawn in
+ * ringnav_paint (store_paint); Previous and Next step through the tabs (store_tabs_key) */
+widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, int n,
+                     void (*pick)(int));
 int store_tabs_key(widget_t *top, unsigned key);
 void store_tabs_set(widget_t *strip, int tab, const int *updates);
 void store_state(widget_t *item, int state);

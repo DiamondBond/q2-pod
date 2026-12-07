@@ -23,6 +23,18 @@ Apps live in their own repos, not in the firmware. The quickest start is to poin
 
 To list one on the App Store page, open a pull request adding a line to [`sources.list`](sources.list): `owner/repo Name`. A game goes under `[Games]`, any other app above it. The repo needs a release with a zip; see [internals.md](docs/internals.md#q2-shelf).
 
+## Listing a theme
+
+Themes live in one repo, [q2-pod-themes](https://github.com/DiamondBond/q2-pod-themes), the only one the App Store's **Themes** tab reads. A theme's pull request goes there, not to [`sources.list`](sources.list) or this repo, with:
+
+- the theme's folder, `themes/<id>/`: `theme.txt` and the files that repo's [FORMAT.md](https://github.com/DiamondBond/q2-pod-themes/blob/main/FORMAT.md) names, `LICENSE.txt` among them when the theme holds a font or copies another project's files;
+- a screenshot for the review, `screenshots/<id>.png`;
+- its line in `themes.list`: `id  version  level  Name`, the fields two or more spaces apart, never a tab. The version and the name are its `theme.txt`'s, and the level is the highest [level](https://github.com/DiamondBond/q2-pod-themes/blob/main/FORMAT.md#levels) of anything the theme holds: a Q2 whose firmware draws fewer levels leaves the theme off the tab, so a theme never half-applies.
+
+The id is the folder's name: lower-case letters and digits in words joined by single hyphens, at most 15 bytes, such as `my-theme`. The Q2 skips a line whose id is one of its own card folders: `coverflow`, `downpic`, `photos`, `q2`, `sldp` and `tidal`. The version is a whole number of at most 7 digits. Run `python3 tools/check.py` in that repo before the pull request: it checks every theme and `themes.list` with Q2 Pod's own reader, built from a checkout beside it (`--firmware PATH` for another), and needs a C compiler, binutils and fontTools.
+
+Each version is a release of that repo, tagged `<id>-<version>` with the asset `<id>.zip`, the address the Q2 builds from the list line. `tools/pack.py` makes the zip: the folder's files under `Q2Pod/themes/<id>/`, the only folder the Q2 unpacks, 1 MB at most in all. The Q2 installs it only when that `theme.txt`'s `version` line, in its first 510 bytes, is the list's. So a change to a theme is a new version, in `theme.txt` and `themes.list` both, released under its own tag: a theme changed under the same version never shows **UPDATE** on a Q2 that has it.
+
 ## Changing the firmware
 
 1. Build and test as in [building.md](docs/building.md). `python3 -m pytest test/unit` and the [type check](docs/building.md#type-check) run on every pull request; run the scripts in `test/` that cover what you changed too. `tools/check.sh` runs what CI does that needs no stock ZIP; `tools/check.sh --full` adds a `--dev` build and every suite that reads one, in `dist/dev-<hash>`: a folder per state of the build's sources, reused while they're unchanged whatever the commit, which you delete by hand.

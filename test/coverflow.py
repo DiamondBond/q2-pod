@@ -466,8 +466,8 @@ void draw_centred(void *c, const unsigned *s, unsigned n, const void *r, unsigne
     centred_text[i] = 0, centred_color = color;
     memcpy(centred_box, r, sizeof centred_box), centred_px = px;
 }
-const unsigned flat_quiet[2]; /* the flat look's pane (flat_pages): no theme here takes it */
-const unsigned flat_ink[2];
+unsigned flat_quiet[2]; /* the flat look's pane (flat_pages): no theme here takes it */
+unsigned flat_ink[2];
 void final_text(void *c, const char *face, const unsigned *s, const void *r, unsigned px, unsigned color) {}
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }

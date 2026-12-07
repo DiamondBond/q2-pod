@@ -814,7 +814,7 @@ void setting_text(int i) {
     }
     if (i == 3 || i == 4 || i >= SETTING_OWN) {
         if (i == 3)
-            tk_snprintf(text, sizeof text, tr("Theme: %s"), theme()->name);
+            tk_snprintf(text, sizeof text, tr("Theme: %s"), card_theme_name());
         else if (i == 4 && shortcut() == SHORTCUT_NONE)
             tk_snprintf(text, sizeof text, "%s", tr("Shortcut: None"));
         else if (i == 4)
@@ -880,7 +880,6 @@ int display_open(void *ctx, event_t *event) {
     return 0;
 }
 
-int restart_confirm(int setting, int value);
 static int setting_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     if (card_theme_sets(i)) { /* nothing to cycle or save while the card theme sets it */
@@ -983,19 +982,27 @@ int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Resta
  * restart went ahead, else 0. */
 int restart_confirm(int setting, int value) {
     if (shelf_hold_restart() || !restart_asked()) return 0;
+    if (setting == SETTING_THEME) theme_unpick(); /* a built-in ends a pick */
+    restart_into(setting, value);
+    ringnav_reboot();
+    return 1;
+}
+/* What the restart goes into: value as setting's, a theme with its preset, and Setup's screen
+ * (setup_restart); the caller reboots. */
+void restart_into(int setting, int value) {
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
     if (setting == SETTING_THEME) theme_preset(&themes[value], T, 0);
     setup_restart();
-    ringnav_reboot();
-    return 1;
 }
+/* A built-in theme; a restart whenever a pick runs (theme_pick.c: its copy goes). */
 static int theme_pick(void *ctx, event_t *event) {
     int t = (int)(long)ctx;
     accent();
-    if (t == st.theme) return 0;
-    if (theme_restart(t)) {
+    int store = card_theme_on() == 2;
+    if (t == st.theme && !store) return 0;
+    if (store || theme_restart(t)) {
         restart_confirm(SETTING_THEME, t);
         return 0;
     }
@@ -1003,9 +1010,9 @@ static int theme_pick(void *ctx, event_t *event) {
     widget_t *win = window_manager_get_top_window(window_manager());
     widget_t *view = win ? widget_lookup(win, "scroll_view_display", 1) : (void *)0;
     for (unsigned i = 0;
-         view && view == theme_view && i < THEME_N && i < widget_count_children(view); ++i)
+         view && view == theme_view && i < THEME_ROWS && i < widget_count_children(view); ++i)
         image_base_set_image(widget_get_child(widget_get_child(widget_get_child(view, i), 0), 0),
-                             theme_rows[i] == t ? "select" : "unselect");
+                             theme_rows[i] == t && !card_theme_on() ? "select" : "unselect");
     return 0;
 }
 
@@ -1061,14 +1068,16 @@ int ringnav_display(widget_t *win, void *ctx) {
     widget_t *nav = widget_lookup(win, "view_navbar", 1),
              *title = nav ? widget_get_child(nav, 0) : 0;
     if (title) widget_set_text_utf8(title, tr(titles[sub]));
-    if (sub == DISPLAY_THEMES) { /* the built-ins */
+    if (sub == DISPLAY_THEMES) { /* the built-ins, then theme_pick.c's */
         accent();
-        for (int i = 0; i < THEME_N; ++i) {
+        for (int i = 0; i < THEME_ROWS; ++i) {
             int t = theme_rows[i];
-            widget_set_text_utf8(
-                list_row(view, t == st.theme ? "select" : "unselect", theme_pick, (void *)(long)t),
-                themes[t].name);
+            widget_set_text_utf8(list_row(view,
+                                          t == st.theme && !card_theme_on() ? "select" : "unselect",
+                                          theme_pick, (void *)(long)t),
+                                 themes[t].name);
         }
+        theme_pick_rows(view);
         theme_view = view;
         return result;
     }

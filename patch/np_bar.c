@@ -116,6 +116,28 @@ static widget_t *page_of(widget_t *top) {
     return top;
 }
 
+/* Classic's bar with the clock beside its title: the title's box w, cut to end STATUS_GAP (4 px,
+ * the bar's space between its items) short of the widest clock, four of its face's widest digit and
+ * a colon (clock_show's two forms beside a title), centred in label_clock as stock centres it, so a
+ * name cut to fit has its ellipsis clear of the clock. Only a pick's face (theme_fonts.c) drawing
+ * the digits draws them wider than Classic's face, whose widest clock starts 4.75 px past the
+ * title's text as built (tools/ipod.py status_metrics): w without one. */
+static int clock_room(widget_t *clock, int w) {
+    canvas_t *canvas = widget_get_canvas(clock);
+    if (!canvas || !picked_face((const font_t *)"classic-light", '0')) return w;
+    canvas_set_font(canvas, "classic-light", theme()->font_px[ROLE_BAR]); /* the clock's (asset) */
+    unsigned c = ':';
+    float digit = 0, colon = canvas_measure_text(canvas, &c, 1);
+    for (c = '0'; c <= '9'; ++c) {
+        float d = canvas_measure_text(canvas, &c, 1);
+        if (d > digit) digit = d;
+    }
+    /* the title's text ends 2 px inside its box (hscroll_label's margin) */
+    int text = (int)(4 * digit + colon + 0.5f),
+        room = I(clock, W_X) + (I(clock, W_W) - text) / 2 - STATUS_GAP - I(st.bar_title, W_X) + 2;
+    return room < 0 ? 0 : room < w ? room : w;
+}
+
 /* Time in Title off: the bar's centre names the page in front, as an iPod's, in Modern's bold:
  * Now Playing or Cover Flow, Home by coverflow_home_title (Q2 Pod; nothing with Show Wordmark off,
  * and no clock either way), else stock's title in the page's hidden navbar (scrlabel_title, or a
@@ -141,22 +163,30 @@ void bar_title(widget_t *bar, widget_t *top) {
         static int home; /* Home in front: no clock under its title though it is empty */
         if (page) home = home_menu(page);
         int titled = bare || (!st.time_title && (home || (own && *own)));
+        static int title_w, beside; /* the title's box as built, and beside the clock */
         widget_t *clock =
-            titled != st.bar_titled ? widget_lookup(bar, "label_clock", 1) : (void *)0;
+            titled != st.bar_titled || !title_w ? widget_lookup(bar, "label_clock", 1) : (void *)0;
         if (!clock) return;
-        st.bar_titled = titled;
-        st.clock_key = 0;
-        if (titled)
-            widget_set_text(clock, &none);
-        else
-            rearm(&st.clock_timer, clock_due, 0); /* clock_show writes it again */
+        if (!title_w) { /* the first pass */
+            beside = clock_room(clock, title_w = I(st.bar_title, W_W));
+            if (titled == st.bar_titled && beside == title_w) return;
+        }
+        if (titled != st.bar_titled) {
+            st.bar_titled = titled;
+            st.clock_key = 0;
+            if (titled)
+                widget_set_text(clock, &none);
+            else
+                rearm(&st.clock_timer, clock_due, 0); /* clock_show writes it again */
+        }
         /* the title takes the clock's room while it makes way, up to EQ's box, parked where the
          * right group's room starts (tools/ipod.py) */
-        static int title_w;
-        if (!title_w) title_w = I(st.bar_title, W_W);
         void *eq = st.bar_eq ? P(st.bar_eq, W_PARENT) : (void *)0;
         int wide = eq ? I(eq, W_X) + I(st.bar_eq, W_X) - I(st.bar_title, W_X) : title_w;
-        widget_resize(st.bar_title, titled && wide > title_w ? wide : title_w,
+        widget_resize(st.bar_title,
+                      !titled          ? beside
+                      : wide > title_w ? wide
+                                       : title_w,
                       I(st.bar_title, W_H));
         if (!st.bar_timer) st.bar_timer = timer_add(bar_repaint, (void *)0, 0);
         return;
@@ -199,6 +229,8 @@ void bar_title(widget_t *bar, widget_t *top) {
         rearm(&st.clock_timer, clock_due, 0);
         return;
     }
+    unsigned up[256]; /* a card theme's capitals (caps bar), compared as they show */
+    if (card_theme_caps(up, 256, title, CAPS_BAR)) title = up;
     const unsigned *had = widget_get_text(label), *want = title;
     while (had && *had && *had == *want) ++had, ++want;
     int changed = !st.bar_titled || (had ? *had : 0u) != *want; /* Home's may be empty */

@@ -38,7 +38,7 @@ static const char *const titles[] = {
 static const char *const shutdown_caption = "standbyoff_saver";
 
 /* The Theme rows' detail lines, in the picker's order: each theme's words in the user guide. */
-static const char *const lines[THEME_N] = {
+static const char *const lines[THEME_ROWS] = {
     N_("Pill-shaped bars and rounded tiles"),
     N_("Full-width bars in the accent colour"),
     N_("The iPod look: a glossy bar, smaller rows"),
@@ -249,13 +249,13 @@ static void screen_power(void) {
     continue_row(view, 3);
 }
 static void screen_theme(void) {
-    widget_t *view = page_list(su.page, su.page, 0, tr(titles[SU_THEME]), THEME_N, 64);
+    widget_t *view = page_list(su.page, su.page, 0, tr(titles[SU_THEME]), THEME_ROWS, 64);
     int running = 0;
-    for (int i = 0; i < THEME_N; ++i) {
+    for (int i = 0; i < THEME_ROWS; ++i) {
         if (theme_rows[i] == st.theme) running = i;
         page_row_detail(view, i, themes[theme_rows[i]].name, tr(lines[i]), theme_click);
     }
-    ringnav_select(view, running, THEME_N);
+    ringnav_select(view, running, THEME_ROWS);
 }
 /* Every row's Centre ends Setup. */
 static void screen_tips(void) {
@@ -281,8 +281,9 @@ void setup_languages(void) {
     if (su.page && su.screen == SU_LANGUAGE) later(SU_LANGUAGE);
 }
 
-/* settings.c's restart_confirm, just before the restart: on Setup's Theme screen (its pick, or
- * Appearance's over it), the next start opens Setup on Tips. Elsewhere the key stays 0. */
+/* settings.c's restart_into, just before the restart (restart_confirm's or a theme's pick): on
+ * Setup's Theme screen (its pick, or Appearance's over it), the next start opens Setup on Tips.
+ * Elsewhere the key stays 0. */
 void setup_restart(void) {
     if (su.page && su.screen == SU_THEME) write_int_config(SU_TIPS, "Q2POD", "SETUP");
 }

@@ -1,0 +1,39 @@
+<!-- Theme: Compact (IPOD/THEME 4): a base for card themes, which the Theme picker doesn't offer (theme_engine.c
+     theme_rows). Modern in everything, its flat selection bar, flat status bar, stock battery and flat pages, and a card
+     theme's colours as Modern takes them, but on Classic's 32 px rows: its set is the classic-light set's numbers
+     (classic-light/theme.xml) under its own name, but for Now Playing and Home, which stay Modern's (np_ipod and
+     home_lib 0). A card theme's rules take card_widgets.inc's boxes here, the place's narrower (card_rules.c box_of). -->
+<theme format="1" id="compact" name="Compact" index="4" extends="modern">
+  <!-- Modern's options but Now Playing's iPod layout, the one a card theme's playing_page rules are for -->
+  <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
+  <option setting="time_title" preset="off"/>
+  <option key="SHOWQ2POD" label="Show Wordmark" default="On"><value label="Off"/><value label="On"/></option>
+  <option setting="light" preset="on" keep="auto"/>
+  <option setting="accent" key="ACCENT" default="graphite" preset="cobalt"/>
+  <option setting="corners" preset="square"/>
+  <option setting="home" preset="split"/>
+  <option setting="shortcut"/>
+  <option setting="battery"/>
+  <option setting="np_layout" preset="ipod"/>
+  <geometry name="compact" bar="26" pitch="32" body="32" art="52" art_inset="0" art_pitch="52"
+            art_body="52" text_art="0" text_art_inset="0" lib_pitch="32" lib_body="32" lib_inset="0"
+            lib_art="0" title24_y="4" title_y="6" meta_y="8"
+            count_y="8" art_title24_y="1" art_meta_y="29" song_pitch="52" song_body="52" song_title24_y="1"
+            song_meta_y="29" set_row="32" set_top="0" set_rows="9"
+            set_icon="0" stream_row="52" bar_px="21" bar_title_w="105" bar_right="60" text_x="20" list_end="256" action_row="32" home_row="32"
+            stock_row="32" stock_body="32" stock_title_y="0" stock_title_h="32" toolbar="0"
+            search_row="52" search_body="52" search_art="0" search_title_y="1" search_title24_y="1" search_title_h="28"
+            search_meta_y="29" search_meta_h="20"/>
+  <geometry set="compact"/>
+  <!-- The bar holds the title (toolbar 0), in the Classic face at the set's bar_px; the 52 px art rows' cover and text,
+       and a two-line row's text end, clear of the glass as Classic's; page_list's rows the set's, under the bar's title -->
+  <view name="bar"><element name="title" font="classic-light" font_size="21"/></view>
+  <view name="list">
+    <element name="row" text_end="350"/>
+    <element name="art" x="22" text_x="82" text_end="310" placeholder="38"/>
+  </view>
+  <view name="page">
+    <element name="rows" height="32" detail_height="52" text_x="20" title_y="-1" title_h="28" detail_y="28" detail_h="18"/>
+    <element name="title" height="0"/>
+  </view>
+</theme>

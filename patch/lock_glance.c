@@ -584,7 +584,7 @@ static void paint_slider(canvas_t *canvas) {
             box(canvas, cx + 2 + i, cy - 9 + i, 1, 19 - 2 * i, 0xff6b6b6bu, 0);
         return;
     }
-    unsigned arrow = 0xff000000u | (bright_tone(on) ? flat_ink[1] : 0xffffffu);
+    unsigned arrow = 0xff000000u | flat_over(on);
     box(canvas, cx - 12, cy - 2, 14, 4, arrow, 0);
     for (int i = 0; i < 8; ++i) box(canvas, cx + 2 + i, cy - 7 + i, 1, 15 - 2 * i, arrow, 0);
 }

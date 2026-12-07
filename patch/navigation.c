@@ -1653,8 +1653,10 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
         widget_load_image(w, "list_into", bitmap) || !clip_surface(canvas, &g_menu, &old))
         return;
     /* Light Mode: the row on a coloured bar or card keeps stock's white `>`, as an iPod's blue bar
-     * does; by path, the image hook leaves it unflipped. */
-    int lit = (sel_only || (ipod_light() && st.sel_accent && !bright_tone(tones()[0]))) &&
+     * does; by path, the image hook leaves it unflipped. A card theme's selection's, in either
+     * half, is in its text (pale_chevron). */
+    int lit = (sel_only || (st.sel_accent && (scheme()->flags & SCHEME_SEL ||
+                                              (ipod_light() && !bright_tone(tones()[0]))))) &&
               st.sel_w == w &&
               !widget_load_image(w, box ? "classic_light_chevron" : LIST_INTO_WHITE, white);
     for (int i = 0; i < g_menu.n; ++i) {
@@ -1876,7 +1878,8 @@ static int np_marquee(const void *info) {
 }
 
 /* Minimal's Home labels are HOME_CAPS_PX small capitals over their transparent stock ink
- * (ringnav_style_color), white on the selected row, else SUDO_MUTED; the status bar's idle "Q2" is
+ * (ringnav_style_color), white on the selected row, else SUDO_MUTED, or a card theme's stated
+ * muted (card_theme_quiet, final); the status bar's idle "Q2" is
  * the 1.0.1 wordmark's MARK_PX grey capitals (any other theme's: its label's text, below); Now
  * Playing's album (docs/ipod.md#now-playing) is NP_CAPS_PX, painted on its page (view_album) over
  * its transparent label, scrolled by np_marquee when wider than it. ponytail: other long labels are
@@ -1929,12 +1932,14 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
     }
     if (!T->caps_home || tk_strcmp(widget_get_type(w), "hscroll_label") || !coverflow_home_owns(w))
         return;
-    unsigned color = RGBA(SUDO_MUTED);
+    unsigned quiet = card_theme_quiet(), color = quiet ? RGBA(quiet & 0xffffff) : RGBA(SUDO_MUTED);
     for (widget_t *p = w; p; p = P(p, W_PARENT))
-        if (p == st.sel_widget) color = 0xffffffff;
+        if (p == st.sel_widget) color = 0xffffffff, quiet = 0;
     /* a card theme's rule: its size */
     int px = st.card_rules >> CARD_HOME & 1 ? card_rule_px(w, HOME_CAPS_PX) : HOME_CAPS_PX;
+    unsigned raw = ui_ink_raw(st.raw_ink | !!quiet);
     draw_spaced(canvas, widget_get_text(w), 0, (I(w, W_H) - px) / 2, px, color, I(w, W_W));
+    ui_ink_raw(raw);
 }
 
 /* The selected row's long title scrolls, as an iPod's does, MARQUEE_PASSES times as soon as the
@@ -2486,13 +2491,16 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     st.sel_widget = band ? (void *)0 : home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i];
     st.sel_home = home && !band;
     /* Light Mode: ink on a coloured bar or card stays white (ringnav_style_color); so does the
-     * stops band's, or its sel_text. */
-    st.sel_accent =
-        (painter == SEL_STOPS || (!neutral(S->tones[0]) && !(S->flags & SCHEME_CARD))) &&
-                !st.sel_home
-            ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
-            : (void *)0;
-    if (band && (!tile || g_menu.kind == 4)) {
+     * stops band's, or its sel_text, and a card theme's own selection's. */
+    st.sel_accent = (painter == SEL_STOPS || (!neutral(S->tones[0]) && !(S->flags & SCHEME_CARD)) ||
+                     S->flags & SCHEME_SEL) &&
+                            !st.sel_home
+                        ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
+                        : (void *)0;
+    unsigned raw = ui_ink_raw(st.raw_ink | !!(S->flags & SCHEME_SEL)); /* a card theme's: final */
+    if (!tile && !st.sel_home && theme_pictures_select(w, canvas, &r))
+        ; /* a picked theme's select.png (theme_pictures.c) */
+    else if (band && (!tile || g_menu.kind == 4)) {
         if (speed) st.sel_accent = speed;
         if (painter == SEL_STOPS) { /* Classic's band: square and full width, the glass clips it */
             int lid = !!S->sel_top, tall = S->sel_tall_edge && r.h > geom(G_PITCH),
@@ -2525,7 +2533,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         }
     } else if (home) {
         rect_t dot = { HOME_DOT_X, r.y + (r.h - HOME_DOT) / 2, HOME_DOT, HOME_DOT };
-        fill_box(canvas, &dot, 0xffffffff, HOME_DOT / 2);
+        fill_box(canvas, &dot, S->flags & SCHEME_SEL ? RGBA(S->ink) : 0xffffffff, HOME_DOT / 2);
     } else { /* Sudo's card: inset from the glass's edges, its corners rounded */
         int grid = tile && g_menu.kind != 4; /* pop-up buttons keep their row inset */
         int square = !tile && !corners;      /* Corners: Square, full width */
@@ -2534,6 +2542,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         int radius = !corners ? 0 : tile ? SEL_RADIUS : pill_radius(g_menu.at[i], card.h, in);
         fill_box(canvas, &card, RGBA(S->flags & SCHEME_CARD ? S->fill : S->tones[0]), radius);
     }
+    ui_ink_raw(raw);
     if (speed) {
         widget_t *button = P(speed_cell, W_PARENT);
         for (unsigned c = 0, n = widget_count_children(button); c < n; ++c) {
@@ -2572,14 +2581,15 @@ static void paint_separators(widget_t *w, canvas_t *canvas) {
     rect_t old;
     int clip[4];
     const theme_t *T = theme();
-    int k = w && T->sep[0].n ? kind(w) : 0;
+    const stops_t *seps = card_theme_sep(T->sep); /* a card theme's line, else the theme's */
+    int k = w && seps[0].n ? kind(w) : 0;
     if (!(k == 1 || (k == 2 && I(w, ROW_HEIGHT) > geom(G_PITCH))) || !P(canvas, CANVAS_LCD) ||
         (k == 2 && !paint_rows(w)) ||
         !clip_within(canvas, &old.x, clip, I(canvas, CANVAS_X), I(canvas, CANVAS_Y), I(w, W_W),
                      I(w, W_H)))
         return;
     canvas_set_clip_rect(canvas, clip);
-    const stops_t *lines = &T->sep[ipod_light()];
+    const stops_t *lines = &seps[ipod_light()];
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     /* st.sel_row counts load_rows' clickable entries, which a view's children needn't all be */
     int sel = st.sel_w == w ? st.sel_row : -1;
@@ -2645,26 +2655,37 @@ static void paint_radio(widget_t *w, canvas_t *canvas) {
         return;
     }
     const scheme_t *S = scheme();
-    /* a pale accent's row (Pink) too, in the dark half: Light Mode's own marks are dark */
-    int pale = !ipod_light() && bright_tone(S->tones[0]);
-    widget_t *lit = pale ? st.sel_accent : st.sel_widget;
+    /* a pale accent's row (Pink) too, in the dark half: Light Mode's own marks are dark; and a
+     * card theme's selection (sel), over which stock's own image goes again by path, in the row's
+     * text (pale_chevron), a switch's too, and nothing is cleared: its select.png shows */
+    int sel = S->flags & SCHEME_SEL, pale = !sel && !ipod_light() && bright_tone(S->tones[0]);
+    widget_t *lit = pale || sel ? st.sel_accent : st.sel_widget;
     unsigned card = pale ? S->tones[0] : S->fill;
-    if (!lit || st.sel_home || !(pale || S->flags & SCHEME_CARD) || !P(canvas, CANVAS_LCD)) return;
+    if (!lit || st.sel_home || !(pale || sel || S->flags & SCHEME_CARD) || !P(canvas, CANVAS_LCD))
+        return;
     const char *image = widget_get_prop_str(w, "image", "");
     int more = tk_str_start_with(widget_get_prop_str(w, "name", ""), "img_more");
     int dot = !tk_strcmp(image, "select"), del = !tk_strcmp(image, "navbar_delete");
-    if (!more && !dot && !del && tk_strcmp(image, "unselect")) return;
+    if (!more && !dot && !del && tk_strcmp(image, "unselect") &&
+        !(sel && tk_str_start_with(image, "switch_")))
+        return;
     void *row = P(w, W_PARENT);
     for (int depth = 0; row && row != lit && depth < 8; ++depth) row = P(row, W_PARENT);
     if (row != lit) return;
     int x = I(w, W_W) / 2, y = I(w, W_H) / 2;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    if (del) {
+    if (del || sel) {
         unsigned bitmap[64]; /* bitmap_t: width @0, height @4 */
-        if (widget_load_image(w, "list_delete", bitmap)) return;
+        char path[96];
+        const char *name = "list_delete";
+        if (sel) {
+            tk_snprintf(path, sizeof path, "%.*s%s.png", (int)STOCK_XX, LIST_INTO_WHITE, image);
+            name = path;
+        }
+        if (widget_load_image(w, name, bitmap)) return;
         rect_t clear = { x - (int)bitmap[0] / 2, y - (int)bitmap[1] / 2, (int)bitmap[0],
                          (int)bitmap[1] };
-        fill_box(canvas, &clear, RGBA(card), 0);
+        if (!sel) fill_box(canvas, &clear, RGBA(card), 0);
         canvas_draw_icon(canvas, bitmap, x, y);
         stock_canvas_set_fill_color(canvas, fill);
         return;
@@ -2689,15 +2710,18 @@ static void paint_radio(widget_t *w, canvas_t *canvas) {
 }
 
 /* Light Mode: stock's own `>` (a list_into image) on the coloured bar or card's row, drawn again
- * white over the selection's colour, as paint_chevrons draws the payload's. A chevron_sel theme's
- * stock image is empty (ringnav_image_add), so this is its only one, in either half, over nothing
- * cleared: the band shows. */
+ * white over the selection's colour, as paint_chevrons draws the payload's; a card theme's
+ * selection's, in either half, in its text (pale_chevron). A chevron_sel theme's stock image is
+ * empty (ringnav_image_add), so this is its only one, in either half, over nothing cleared: the
+ * band shows. */
 static void paint_into(widget_t *w, canvas_t *canvas) {
     unsigned bitmap[64];                         /* bitmap_t: width @0, height @4 */
     int sel_only = w ? theme()->chevron_sel : 0; /* in either half: stock's own is empty */
     int box = w ? theme()->chevron_x : 0;
-    if (!w || !(sel_only || (ipod_light() && !bright_tone(tones()[0]))) || !st.sel_accent ||
-        !P(canvas, CANVAS_LCD) || tk_strcmp(widget_get_prop_str(w, "image", ""), "list_into") ||
+    if (!w ||
+        !(sel_only || scheme()->flags & SCHEME_SEL || (ipod_light() && !bright_tone(tones()[0]))) ||
+        !st.sel_accent || !P(canvas, CANVAS_LCD) ||
+        tk_strcmp(widget_get_prop_str(w, "image", ""), "list_into") ||
         !painting_in(st.sel_accent) ||
         (sel_only && !tk_strcmp(widget_get_prop_str(window_of(w), "name", ""), "folder_page")) ||
         widget_load_image(w, box ? "classic_light_chevron" : LIST_INTO_WHITE, bitmap))
@@ -2710,7 +2734,8 @@ static void paint_into(widget_t *w, canvas_t *canvas) {
     rect_t clear = { x - (int)bitmap[0] / 4, y - (int)bitmap[1] / 4, (int)bitmap[0] / 2,
                      (int)bitmap[1] / 2 };
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    if (!sel_only) fill_box(canvas, &clear, RGBA(tones()[0]), 0);
+    /* none on a card theme's selection: the flip would turn its tone, and it covers select.png */
+    if (!sel_only && !(scheme()->flags & SCHEME_SEL)) fill_box(canvas, &clear, RGBA(tones()[0]), 0);
     canvas_draw_icon(canvas, bitmap, x, y);
     stock_canvas_set_fill_color(canvas, fill);
 }
@@ -3284,7 +3309,9 @@ int bright_tone(unsigned tone) {
 }
 /* The selected row's text: near-black on a pale accent (Pink), else the scheme's, 0 the row's own.
  */
-unsigned sel_text(const scheme_t *S) { return bright_tone(S->tones[0]) ? 0x171717 : S->sel_text; }
+unsigned sel_text(const scheme_t *S) {
+    return bright_tone(S->tones[0]) && !(S->flags & SCHEME_SEL) ? 0x171717 : S->sel_text;
+}
 /* A line of the confirm's prompt: not a button or the delete check, and above the rows. */
 static int confirm_line(widget_t *c, widget_t *check) {
     return c != check && tk_strcmp(widget_get_type(c), "button") &&
@@ -3447,6 +3474,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         confirm_track(w, canvas, form);
         confirm_check(w, canvas);
     }
+    theme_pictures_paint(w, canvas);
     np_centred_paint(w, canvas);
     np_marks(w, canvas);
     hold_paint(w, canvas, 0);
@@ -3510,6 +3538,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
             stock_canvas_set_fill_color(canvas,
                                         grey ? RGBA(S->bar_light) : ui_ink(RGBA(BAR_COLOR)));
             canvas_fill_rect(canvas, 0, 0, I(w, W_W), I(w, W_H));
+            theme_pictures_bar(w, canvas);
         }
         stock_canvas_set_fill_color(canvas, fill);
     }
@@ -3615,6 +3644,7 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
                     return color;
                 }
         }
+        if (!selected && card_theme_muted(color)) return color; /* card_theme.c: final */
         /* Minimal's secondary text is Sudo's quieter grey, but stock's on an accent's card. */
         if (S->muted && !selected && (*color & 0xffffff) == 0xaaaaaa)
             *color = (*color & 0xff000000u) | S->muted;
@@ -3639,7 +3669,8 @@ void *ringnav_style_gradient(void *style, const char *name, void *out) {
     ++st.style_depth;
     void *g = get ? get(style, name, out) : (void *)0;
     int own = --st.style_depth || __builtin_return_address(0) == (void *)STYLE_COLOR_GRADIENT_RET;
-    int selected_bg = name && !tk_strcmp(name, "bg_color") && selected_ink();
+    int selected_bg =
+        name && !tk_strcmp(name, "bg_color") && (selected_ink() || theme_pictures_ground());
     for (int i = 0; !own && g && g == out && i < I(g, 8) && i < 8; ++i)
         I(g, 0xc + 8 * i) =
             selected_bg ? 0 : (int)accent_map((unsigned)I(g, 0xc + 8 * i), accent(), TONE_LIGHT);
@@ -3760,11 +3791,14 @@ static int final_art(const theme_t *t, const char *name) {
            ((p & PAGES_CLASSIC_LIGHT && tk_str_start_with(name, "classic_light_")) ||
             (p & PAGES_FLAT && tk_str_start_with(name, FLAT_ART)));
 }
-/* The colour Classic's chevron takes on a pale accent's band, dark as its text; -1: its own white.
- */
+/* The colour a selected row's own glyph takes, its text's: Classic's chevron on a pale accent's
+ * band, dark as its text, and on a card theme's selection (SCHEME_SEL) a stock image by path, in
+ * LIST_INTO_WHITE's folder (paint_chevrons', paint_into's and paint_radio's, drawn on that row
+ * alone); -1: its own. */
 static int pale_chevron(const scheme_t *S, const char *name, unsigned format) {
-    return format < 4 && name && bright_tone(S->tones[0]) &&
-                   !tk_strcmp(name, "classic_light_chevron")
+    return format < 4 && name &&
+                   ((S->flags & SCHEME_SEL && !strncmp(name, LIST_INTO_WHITE, STOCK_XX)) ||
+                    (bright_tone(S->tones[0]) && !tk_strcmp(name, "classic_light_chevron")))
                ? (int)sel_text(S)
                : -1;
 }
@@ -3959,12 +3993,14 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     if (one) {
         const unsigned char *o = at[format];
         int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
+        /* [1] a white pixel's: a switch's knob the select's (card_theme_knob) */
+        const unsigned tint[2] = { (unsigned)mark, card_theme_knob(sc, name, (unsigned)mark) };
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = one + y * bitmap_get_line_length(bitmap),
                                *end = p + 4 * I(bitmap, 0);
                  p < end; p += 4)
-                for (int c = 0; c < 3; ++c) {
-                    unsigned v = (unsigned)mark >> (16 - 8 * c) & 255;
+                for (int c = 0, k = (p[o[0]] & p[o[1]] & p[o[2]]) == 255; c < 3; ++c) {
+                    unsigned v = tint[k] >> (16 - 8 * c) & 255;
                     p[o[c]] = (unsigned char)(premul ? v * p[o[3]] / 255 : v);
                 }
         bitmap_unlock_buffer(bitmap);
@@ -4003,7 +4039,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
                              : (void *)0;
     if (ink) {
         const unsigned char *o = at[format];
-        unsigned fp = sc->paper, fi = sc->ink & 255; /* o[c]: r, g, b, so fp's bytes high first */
+        unsigned fp = sc->paper, fi = sc->ink; /* o[c]: r, g, b, so their bytes high first */
         int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
         int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI, solid = 0,
             hue = 0;
@@ -4023,9 +4059,9 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
              !hue && (control || st.card_page == 1 || solid * LIGHT_SURFACE < w * h) && y < h; ++y)
             for (unsigned char *p = ink + y * stride, *end = p + 4 * w; p < end; p += 4)
                 for (int c = 0, a = p[o[3]]; c < 3 && a; ++c) {
-                    unsigned pc = fp >> (16 - 8 * c) & 255;
-                    p[o[c]] = (unsigned char)(premul ? flip_v(p[o[c]] * 255u / a, pc, fi) * a / 255
-                                                     : flip_v(p[o[c]], pc, fi));
+                    unsigned pc = fp >> (16 - 8 * c) & 255, ic = fi >> (16 - 8 * c) & 255;
+                    p[o[c]] = (unsigned char)(premul ? flip_v(p[o[c]] * 255u / a, pc, ic) * a / 255
+                                                     : flip_v(p[o[c]], pc, ic));
                 }
         bitmap_unlock_buffer(bitmap);
     }

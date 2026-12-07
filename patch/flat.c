@@ -3,9 +3,13 @@
  * screen's file. */
 #include "navigation.h"
 
-/* Final colours, [0] dark, [1] light: a control at rest, the ink, a quiet line */
-const unsigned flat_rest[2] = { 0x2c2c2e, 0xe9e9ec }, flat_ink[2] = { 0xffffff, 0x1c1c1e },
-               flat_quiet[2] = { 0x98989d, 0x6e6e73 };
+/* Final colours, [0] dark, [1] light: a control at rest, the ink, a quiet line; flat_ink and
+ * flat_quiet are these two's (_0) as card_theme_load leaves them, a card theme's stated text and
+ * muted its page's half's */
+const unsigned flat_rest[2] = { 0x2c2c2e, 0xe9e9ec }, flat_ink0[2] = { 0xffffff, 0x1c1c1e },
+               flat_quiet0[2] = { 0x98989d, 0x6e6e73 };
+unsigned flat_ink[2] __attribute__((section(".scratch"))),
+    flat_quiet[2] __attribute__((section(".scratch")));
 /* A page's ground: the half's paper (a card theme's page), as the theme's lists have it */
 unsigned flat_page(void) { return ipod_paper() ? scheme()->paper : 0; }
 /* What is on, final: the theme's selection bar, its middle row (paint_selection's SEL_BAR), so a
@@ -19,6 +23,14 @@ unsigned flat_on(void) {
     return flip_if(ipod_light(), classic_pages() || neutral(S->tones[0])
                                      ? accent_tone(TONE_RED)
                                      : mix(S->tones[0], S->tones[1], 1, 2));
+}
+/* Text on what is on (on, flat_on's), final 0xRRGGBB: white, or the ink on a bright fill; a card
+ * theme's selected text on its stated select (SCHEME_SEL), as its lit rows have it. */
+unsigned flat_over(unsigned on) {
+    const scheme_t *S = scheme();
+    return S->flags & SCHEME_SEL && on == S->tones[0] ? S->sel_text
+           : bright_tone(on)                          ? flat_ink[1]
+                                                      : 0xffffff;
 }
 /* The flat look's headings and words: the theme's own face (theme_face's), or bold */
 const char *flat_face(void) {
@@ -104,14 +116,13 @@ void confirm_lit(canvas_t *canvas, const rect_t *c) {
     unsigned on = flat_on();
     round_fill(canvas, c, on, 18);
 }
-/* confirm_labels', flat: no shadow; on the cell that holds white, or the ink on a bright fill; on
- * the other the half's ink, or white on the tray's dark box. */
+/* confirm_labels', flat: no shadow; on the cell that holds flat_over's; on the other the half's
+ * ink, or white on the tray's dark box. */
 void confirm_labels_flat(widget_t *w, canvas_t *canvas, int form) {
     widget_t *cell[2] = { widget_lookup(w, "img_cancel", 0), widget_lookup(w, "img_enter", 0) };
     int light = ipod_light(), lit = st.sel_w == w ? st.sel_row : -1;
     if (!cell[0] || !cell[1]) return;
-    unsigned over = bright_tone(flat_on()) ? flat_ink[1] : 0xffffff,
-             plain = form == FORM_TRAY ? 0xffffff : flat_ink[light];
+    unsigned over = flat_over(flat_on()), plain = form == FORM_TRAY ? 0xffffff : flat_ink[light];
     unsigned raw = ui_ink_raw(1); /* final, as flat_box */
     for (int k = 0; k < 2; ++k) {
         const unsigned *s = widget_get_text(cell[k]);

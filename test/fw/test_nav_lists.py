@@ -1339,8 +1339,10 @@ def test_a_row_past_the_zones_is_stocks(fw, ui):
 
 
 @pytest.mark.parametrize('index, moved', [(1, True), (0, False)])
-def test_classic_lays_the_zone_caption_over_its_row(fw, ui, index, moved):
+def test_classic_lays_the_zone_caption_over_its_row(fw, ui, st, index, moved):
+    themes = host.tools_theme.builtins()
     theme(fw, index)
+    st('geom').value = host.tools_theme.geometry_sets(themes).index(host.tools_theme.geometry(themes[index]))  # theme_boot's
     zones = Zones(fw, ui)
     zones.build(0)
     zones.build(1)
@@ -1348,6 +1350,21 @@ def test_classic_lays_the_zone_caption_over_its_row(fw, ui, index, moved):
     assert bool(resized) == moved
     if moved:
         assert resized[0][1:4] == (0, 0, 375)  # the screen's width, from the left
+
+
+@pytest.mark.parametrize('booted', [True, False])
+def test_compacts_set_lays_the_zone_caption_over_its_row(fw, ui, st, booted):
+    """Compact (THEME 4): on its own 32 px set the caption takes its item, as Classic's does; on stock's rows (the set
+    not written) it stays stock's."""
+    themes = host.tools_theme.builtins()
+    theme(fw, 4)
+    if booted:
+        st('geom').value = host.tools_theme.geometry_sets(themes).index(host.tools_theme.geometry(themes[4]))  # theme_boot's
+    zones = Zones(fw, ui)
+    zones.build(0)
+    zones.build(1)
+    resized = [a[:5] for _, a in fw.calls('widget_move_resize') if a[0] == zones.caption_label.at]
+    assert [r[1:5] for r in resized[:1]] == ([(0, 0, 375, 32)] if booted else [])
 
 
 # Music loads leave out spoken tracks.
@@ -1835,7 +1852,7 @@ def test_capitals_cover_vietnamese_cyrillic_and_central_european(fw, ui, st, tex
 
 
 def test_capitals_are_unicodes_where_they_change_a_letter(fw):
-    upper = fw.fn('navigation__script_upper', C.c_uint, C.c_uint)
+    upper = fw.fn('script_upper', C.c_uint, C.c_uint)
     changed = {c: upper(c) for c in [*range(0x20, 0x530), *range(0x1e00, 0x1f00)] if upper(c) != c}
     assert all(chr(c).upper() == chr(u) for c, u in changed.items())
     assert len(changed) == 314 and not any(0x370 <= c < 0x400 for c in changed)

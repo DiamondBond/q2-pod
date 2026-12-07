@@ -3250,6 +3250,8 @@ def test_the_years_tab_lists_each_year_newest_first_and_a_year_opens_its_albums(
     assert ui.rows(era) == [('90s', '3 albums')]
     fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN'])
     assert len(ui.rows(era)) == 7 and len(db.asked) == asked  # the years are read once a page
+    assert fw.fn('store_tabs_key', C.c_int, C.c_void_p, C.c_uint)(era, O['KEY_FWD_BTN']) == 1  # Next on the last tab
+    assert ui.rows(era)[0] == ('2022', '1 album') and len(ui.rows(era)) == 7 and len(db.asked) == asked  # stays
 
 
 def test_era_opened_again_lists_each_decade_once_and_reads_its_years_again(fw, ui):

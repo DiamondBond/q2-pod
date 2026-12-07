@@ -5972,7 +5972,7 @@ M={'THEME':'2'}
 for config,preset in (({},0),({**C,K:'1'},1),({**C,K:'2'},2),({**C,K:'3','HOME':'1'},3),({**C,K:'7'},BLUE),({**C},BLUE),
                       ({**C,K:'12'},BLUE),({**C,K:'4'},4),({**C,K:'5'},5),({**C,K:'6'},6),({**C,K:'9'},BLUE),({'ACCENT':'1'},0),
                       ({'MINIMAL_ACCENT':'1'},1),({'MINIMAL_ACCENT':'6'},6),({'MINIMAL_ACCENT':'7'},0),({'MINIMAL_ACCENT':'8'},8),({**C,K:'8'},8),
-                      ({**C,'MINIMAL_ACCENT':'2'},BLUE),({**C,'ACCENT':'2'},BLUE),({'ACCENT':'2','THEME':'0'},0),({'MINIMAL_ACCENT':'2','THEME':'4'},2),  # 4: past the themes, Minimal
+                      ({**C,'MINIMAL_ACCENT':'2'},BLUE),({**C,'ACCENT':'2'},BLUE),({'ACCENT':'2','THEME':'0'},0),({'MINIMAL_ACCENT':'2','THEME':'9'},2),  # 9: past the themes, Minimal
                       ({**M,'ACCENT':'1'},1),({**M,'ACCENT':'2'},2),({**M,'ACCENT':'3','HOME':'1'},3),({**M,'ACCENT':'7'},0),({**M},0),
                       ({**M,'ACCENT':'12'},0),({**M,'ACCENT':'10'},10),({**C,K:'10'},10),({'MINIMAL_ACCENT':'10'},10),({**M,'ACCENT':'4'},4),({**M,'ACCENT':'8'},8),({**M,'MINIMAL_ACCENT':'2'},0),({**M,K:'2'},0)):
     m=Machine(); m.config=config
@@ -6052,7 +6052,7 @@ assert m.config_reads==[('/mnt/data/config.ini','IPOD',key,'0') for key in ('ACC
 # tones; Modern's stored Ivory and an out-of-range ACCENT are Graphite's scheme; a missing MINIMAL_ACCENT is Graphite, a stored Ivory
 # the card (flags 1); Crimson is raw red (flags 2) in each.
 K,BLUE='CLASSIC_LIGHT_ACCENT',9  # Classic Blue's row
-for config,name,want in (({},'Minimal',0),({'MINIMAL_ACCENT':'7'},'Minimal',7),({'THEME':'1'},'Classic',BLUE),({'THEME':'4','MINIMAL_ACCENT':'3'},'Minimal',3),
+for config,name,want in (({},'Minimal',0),({'MINIMAL_ACCENT':'7'},'Minimal',7),({'THEME':'1'},'Classic',BLUE),({'THEME':'9','MINIMAL_ACCENT':'3'},'Minimal',3),
                          ({'THEME':'1',K:'7'},'Classic',BLUE),({'THEME':'1',K:'12'},'Classic',BLUE),
                          ({'THEME':'1',K:'1'},'Classic',1),({'MINIMAL_ACCENT':'1'},'Minimal',1),({'THEME':'1',K:'8'},'Classic',8),
                          ({'THEME':'2'},'Modern',0),({'THEME':'2','ACCENT':'7'},'Modern',0),({'THEME':'2','ACCENT':'12'},'Modern',0),
@@ -7402,12 +7402,12 @@ assert CL_SEL(2) in [b[4] for b in m.bands]; passed()
 accent_row=m.nodes[view]['children'][6]; f,ctx=m.handler(m.nodes[accent_row]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
 m.paint(view); assert CL_SEL(3) in [b[4] for b in m.bands] and CL_SEL(2) not in [b[4] for b in m.bands]; passed()
 # Appearance is Theme, then the theme's options in order: Classic opened fresh with a stored Ivory shows Classic Blue, Modern
-# Graphite; THEME=4 is Minimal.
+# Graphite; THEME=9, past the themes, is Minimal.
 m,view,rows=display({'THEME':'1','CLASSIC_LIGHT_ACCENT':'7'})
 assert [row_text(r) for r in m.nodes[view]['children']][:4]==['Theme: Classic','Status Bar: Theme','Time in Title: On','Show Wordmark: On']
 m,view,rows=display({'THEME':'2','ACCENT':'7'})
 assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Modern','Status Bar: Theme','Time in Title','Show Wordmark: On','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Favourites','Battery: Icon','Centred Now Playing','Hide']
-m,view,rows=display({'THEME':'4'})
+m,view,rows=display({'THEME':'9'})
 assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Minimal','Status Bar: Theme','Time in Title','Show Wordmark: On','Show Sample Rate','Light Mode: Off','Accent: Ivory','Rounded Corners','Home: Split','Shortcut: Favourites','Battery: Icon','Centred Now Playing','Hide']
 passed()
 # Classic's stops painter: a 52 px selected row is the #94c7de top line, Classic Blue's six stops over the
@@ -13064,4 +13064,160 @@ assert m.edits==[2] and [o[0] for o in m.opened]==['dialog/sortselect_dialog'],(
 # ... which closes the covers and, from the pass after, clicks stock's own Import on the Playlists page under them: its
 # question, then stock's importPlayList of the whole folder.
 m=pl_edit(2,classic=False); assert m.shut==1 and m.top==m.page and len(m.confirms)==1 and m.imports==[None],(m.confirms,m.imports); passed()
+# Compact (THEME 4), Modern on Classic's 32 px rows and a base for card themes: its first system_bar writes its own set
+# (every pitch word 32) and loads its own bar; Appearance shows it with Modern's rows; the picker offers the four
+# others, none ticked.
+cm=Machine(); cm.config['THEME']='4'; cm.record_syscalls(); cm.handlers[int(manifest['patch_symbols']['stock_ui_load_trampoline'],16)]='stock_ui_load'
+cm.call(address=HOOKS['ui_loader_load_widget_with_parent'][0],args=(cm.string('system_bar'),0,0,0),gap=0)
+assert [cm.text(c[1]) for c in cm.calls if c[0]=='stock_ui_load']==['compact_system_bar'] and {cm.get(a)&0xffff for a,v in SITES.items() if v=='pitch'}=={32}
+tramp={n:int(manifest['patch_symbols'][f'stock_{n}_trampoline'],16) for n in ('color','image','display')}  # display's, rebound since
+m,view,_=display({'THEME':'4'})
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Compact','Status Bar: Theme','Time in Title','Show Wordmark: On','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Favourites','Battery: Icon','Centred Now Playing','Hide']
+m,view,_=display({'THEME':'4'},sub=4)
+assert [row_text(r) for r in m.nodes[view]['children']]==['Minimal','Modern','Classic','Classic Modern'] and m.icons_set==['unselect']*4; passed()
+# An installed theme picked (theme_pick.c): its copy, Slate on Compact, is this start's. The Theme row names it, and the
+# picker lists the built-ins, the card's two themes by name in its order, then Card Theme (the Studio's file there),
+# Slate ticked. Slate's update (theme_sync) copies it again, with a font at its cap and a picture.
+class PickMachine(QueueMachine):
+    files={}  # read_all's answers, whole
+    def __init__(self):
+        super().__init__(); self.present.add('/mnt/mmc/Q2Pod/theme.txt'); self.scope_tree['/mnt/mmc/Q2Pod/themes']=[('slate',4),('ember',4)]
+        self.mock('statfs@GLIBC_2.0')
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,'')
+        if name=='statfs@GLIBC_2.0': self.word(u.reg_read(REGS[1])+4,4096); self.word(u.reg_read(REGS[1])+28,1<<20); return self.returns(0)  # 4 GB free
+        if address==payload_syms['card_mounted']: return self.returns(1)  # the card in, for pick_copy's moves
+        if address==payload_syms['blob_io'] and self.text(u.reg_read(REGS[0]))=='/mnt/data/q2pod-theme.try': return self.returns(1)  # the start's count kept
+        if name=='fopen@GLIBC_2.2' and self.text(u.reg_read(REGS[0])).startswith('/mnt/data/q2pod-theme.pick') and (self.text(u.reg_read(REGS[1]))=='wb' or self.text(u.reg_read(REGS[0])) in self.scope_files):  # its copies, kept as SCOPE_RULES's
+            f=self.alloc(4); self.scope_open[f]=[self.text(u.reg_read(REGS[0])),self.text(u.reg_read(REGS[1]))=='wb',b'']; return self.returns(f)
+        path=self.text(u.reg_read(REGS[0])) if address==payload_syms['read_all'] else None
+        if path not in self.files: return super().hook(u,address,size,unused)
+        p=self.alloc(len(self.files[path])+1); u.mem_write(p,self.files[path]+b'\0'); self.word(u.reg_read(REGS[2]),len(self.files[path])); return self.returns(p)
+slate=b'q2theme 1\nname Slate\nbase compact\nend\n'  # a pick, which the guard counts
+PickMachine.files={'/mnt/data/q2pod-theme.pick':slate,'/mnt/mmc/Q2Pod/themes/slate/theme.txt':slate,
+                   '/mnt/mmc/Q2Pod/themes/ember/theme.txt':b'q2theme 1\nname Ember Glow\nbase Modern\nend\n'}
+m,view,_=display({'THEME':'4','THEME_ID':'slate'},cls=PickMachine)
+assert row_text(m.nodes[view]['children'][0])=='Theme: Slate'
+m,view,_=display({'THEME':'4','THEME_ID':'slate'},sub=4,cls=PickMachine)
+assert [row_text(r) for r in m.nodes[view]['children']]==['Minimal','Modern','Classic','Classic Modern','Slate','Ember Glow','Card Theme']
+assert m.icons_set==['unselect']*4+['select','unselect','unselect']
+font,picture=bytes(range(256))*512,b'\x89PNG\r\n\x1a\n'+bytes(range(250))*160  # 131,072 and 40,008 bytes
+got={'/mnt/data/q2pod-theme.pick':slate,'/mnt/data/q2pod-theme.pick.regular.ttf':font,'/mnt/data/q2pod-theme.pick.bar.png':picture}
+PickMachine.files.update({'/mnt/mmc/Q2Pod/themes/slate/regular.ttf':font,'/mnt/mmc/Q2Pod/themes/slate/bar.png':picture})
+m.present|={'/mnt/data/q2pod-theme.pick','/mnt/mmc/Q2Pod/themes/slate/regular.ttf','/mnt/mmc/Q2Pod/themes/slate/bar.png'}
+m.call(address=payload_syms['theme_sync'],args=(m.string('slate'),0,0,0),gap=0)
+assert {p:d for p,d in m.scope_files.items() if p.startswith('/mnt/data/')}==got,sorted(m.scope_files); passed()
+# The App Store's Themes tab (netupdate.c, docs/internals.md#q2-shelf): the card's themes.list read as the page opens,
+# its themes of this firmware's level after Next twice, each one's state from its theme.txt's version line; Previous
+# twice is Apps again.
+m=ShelfMachine({LIST:bytearray(b'me/q2-foo Foo\n'),'/mnt/mmc/.q2/themes.list':bytearray(b'# id  version  level  Name\nchalk  2  1  Chalk\nslate  1  1  Slate Night\nup  3  1  Up\nhigh  1  9  High\n'),
+                '/mnt/mmc/Q2Pod/themes/chalk/theme.txt':bytearray(b'q2theme 1\nname Chalk\nversion 2\nbase compact\nend\n'),
+                '/mnt/mmc/Q2Pod/themes/up/theme.txt':bytearray(b'q2theme 1\nname Up\nversion 2\nbase compact\nend\n')})
+m.rockbox_mode=0; m.wifi=-1; apps_open(m)
+tab=lambda key: m.call(address=payload_syms['store_tabs_key'],args=(m.page,O[key],0,0),gap=0,count=5_000_000)
+assert tab('KEY_FWD_BTN')==1 and tab('KEY_FWD_BTN')==1 and m.labels()==['App Store','Check for Updates',BLANK,'Chalk','Installed','Slate Night','Install','Up','Update']
+assert tab('KEY_FWD_BTN')==1 and m.labels()[3]=='Chalk' and tab('KEY_BACK_BTN')==1 and tab('KEY_BACK_BTN')==1 and m.labels()[3:]==['Foo','Install']
+m.close(); passed()
+# A picked theme of level 2 (card_theme.c), its start's count kept here: the flip draws stock's white in its text and
+# black in its page, the selection's tone is its select, its muted is final, and its select-text the row's
+class LevelMachine(PickMachine):
+    def __init__(self):
+        super().__init__(); self.scope_tree['/mnt/mmc/Q2Pod/themes']=[('stated',4)]
+stated=(b'q2theme 1\nname Stated\nbase compact\naccent #b8471f\ncolor bg #e9dfc9\ncolor text #2b1d12\ncolor muted #5a4431\n'
+          b'color select #b8471f\ncolor select-text #f3ebda\ncolor bar #432f22\ncolor bar-text #f3ebda\ncolor line #c9bfa9\ncaps bar\nend\n')
+LevelMachine.files={'/mnt/data/q2pod-theme.pick':stated,'/mnt/mmc/Q2Pod/themes/stated/theme.txt':stated}
+m,view,_=display({'THEME':'4','THEME_ID':'stated'},cls=LevelMachine)
+assert row_text(m.nodes[view]['children'][0])=='Theme: Stated'
+fn=lambda name,*a: m.call(address=payload_syms[name],args=(*a,0,0,0,0)[:4],gap=0)&0xffffffff
+assert fn('ui_ink',0xffffffff)==0xff121d2b and fn('ui_ink',0xff000000)==0xffc9dfe9 and fn('accent_tone',0)==0xb8471f
+muted=m.alloc(4); m.word(muted,0x80aaaaaa)
+assert fn('card_theme_muted',muted)==1 and m.get(muted)==0x8031445a
+assert fn('sel_text',fn('scheme'))==0xf3ebda; passed()
+# A picked theme's fonts (theme_fonts.c), a pick with no other line, which the guard counts: the start maps each copy and
+# checks it (face_file), then the glyph hook runs stock's own stbtt_FindGlyphIndex (0x688144) on each face's
+# stbtt_fontinfo (STB_INFO): a character the face maps draws in it, regular.ttf's for default, bold.ttf's for bold and
+# classic-light; one it doesn't, and any other face asked, as asked.
+def face_ttf(first,last):  # sfnt_whole's tables, empty but the cmap's (3,1) format 4: first..last to glyphs 1 on, and hhea's ascent and descent
+    sub=struct.pack('>7H',4,32,0,4,4,1,0)+struct.pack('>2HH2H2h4x',last,0xffff,0,first,0xffff,1-first,1)
+    tables=[('cmap',struct.pack('>4HI',0,1,3,1,12)+sub),('glyf',bytes(4)),('head',bytes(54)),('hhea',struct.pack('>4xhh28x',800,-200)),('hmtx',bytes(4)),('loca',bytes(4)),('maxp',bytes(6))]
+    d,body=struct.pack('>IH6x',0x10000,len(tables)),b''
+    for tag,t in tables: d+=tag.encode()+bytes(4)+struct.pack('>II',12+16*len(tables)+len(body),len(t)); body+=t
+    return d+body
+class FontMachine(PickMachine):
+    copies={'/mnt/data/q2pod-theme.pick.regular.ttf':face_ttf(0x41,0x42),'/mnt/data/q2pod-theme.pick.bold.ttf':face_ttf(0x41,0x41)}
+    def __init__(self):
+        super().__init__(); self.scope_tree['/mnt/mmc/Q2Pod/themes']=[('faces',4)]; self.scope_files.update(self.copies); self.maps={}; self.faces={}
+        self.mock('fseek@GLIBC_2.0','ftell@GLIBC_2.0','mmap@GLIBC_2.0','munmap@GLIBC_2.0')
+        self.handlers.pop(syms['stbtt_FindGlyphIndex'])  # stock's own runs
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,''); a,b=(u.reg_read(r) for r in REGS[:2])
+        if name in ('fseek@GLIBC_2.0','ftell@GLIBC_2.0','fileno@GLIBC_2.0') and a in self.scope_open:  # the stream is its descriptor
+            return self.returns({'fseek@GLIBC_2.0':0,'ftell@GLIBC_2.0':len(self.scope_files[self.scope_open[a][0]]),'fileno@GLIBC_2.0':a}[name])
+        if name=='mmap@GLIBC_2.0':
+            path=self.scope_open[self.get(u.reg_read(UC_MIPS_REG_SP)+16)][0]; p=self.alloc(b); u.mem_write(p,self.scope_files[path][:b]); self.maps[p]=path; return self.returns(p)
+        if address==syms['font_stb_create']:  # a face_t whose stbtt_fontinfo stb's init would fill: its bytes, its cmap's subtable
+            tag=self.maps[b].split('.')[-2]; d=bytes(u.mem_read(b,124)); g=self.alloc(4); f=self.faces[tag]=self.alloc(0x100); self.handlers[g]='glyph:'+tag+'.ttf'
+            cmap=next(struct.unpack_from('>I',d,20+16*i)[0] for i in range(7) if d[12+16*i:16+16*i]==b'cmap')
+            u.mem_write(f,self.raw(a)+b'\0'); self.word(f+O['FONT_GET_GLYPH'],g); self.word(f+O['STB_INFO']+4,b); self.word(f+O['STB_INFO']+0x2c,cmap+12)
+            return self.returns(f)
+        return super().hook(u,address,size,unused)
+faces=b'q2theme 1\nname Faces\nbase compact\nend\n'
+FontMachine.files={'/mnt/data/q2pod-theme.pick':faces,'/mnt/mmc/Q2Pod/themes/faces/theme.txt':faces}
+m,view,_=display({'THEME':'4','THEME_ID':'faces'},cls=FontMachine)
+m.call(address=payload_syms['card_theme_load'],args=(0,0,0,0),gap=0)  # the start's read again: QueueMachine's paint ran it before the mocks
+assert row_text(m.nodes[view]['children'][0])=='Theme: Faces' and sorted(m.maps.values())==sorted(FontMachine.copies)
+assert sorted(m.faces)==['bold','regular'] and {m.text(f) for f in m.faces.values()}=={'q2-theme'}
+asked={}
+for n in ('default','bold','classic-light','other'):
+    asked[n]=m.alloc(0x40); g=m.alloc(4); m.handlers[g]='glyph:'+n; m.u.mem_write(asked[n],n.encode()+b'\0'); m.word(asked[n]+O['FONT_GET_GLYPH'],g)
+def drawn(n,c):  # whose get_glyph draws c asked in face n
+    assert m.call(address=payload_syms['ringnav_font_glyph'],args=(asked[n],ord(c),20,m.alloc(16)),gap=0)==0
+    return [k[0][6:] for k in m.calls if k[0].startswith('glyph:')]
+assert [drawn('default',c) for c in 'ABC']==[['regular.ttf'],['regular.ttf'],['default']]
+assert [drawn('bold',c) for c in 'AB']==[['bold.ttf'],['bold']] and drawn('classic-light','A')==['bold.ttf'] and drawn('other','A')==['other']; passed()
+# A picked theme's pictures (theme_pictures.c), its start's count kept here: at the first draw each copy's head is read
+# and the picture decoded once into a bitmap of its own; the backdrop, opaque in the screen's order, from the screen's
+# top under a list's window, the bar over the bar, the tile by stock's nine-patch; no select.png, none read.
+class PictureMachine(PickMachine):
+    pictures={}  # each copy there: its head's w, h and colour type
+    def __init__(self):
+        self.nine=[]; self.made=[]; self.loads=[]; super().__init__(); self.scope_tree['/mnt/mmc/Q2Pod/themes']=[('pictured',4)]
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,''); a,b,c,d=[u.reg_read(r) for r in REGS]
+        if name=='fopen@GLIBC_2.2' and self.text(a).startswith('/mnt/data/q2pod-theme.pick.'):  # a copy, read: its head
+            path=self.text(a); ret=0
+            if path in self.pictures:
+                w,h,kind=self.pictures[path]; ret=self.alloc(4); self.scope_open[ret]=[path,False,b'']
+                self.scope_files[path]=b'\x89PNG\r\n\x1a\n'+struct.pack('>I4sIIBBBBB',13,b'IHDR',w,h,8,kind,0,0,0)
+        elif address==syms['fseek@GLIBC_2.0']: ret=0
+        elif address==syms['ftell@GLIBC_2.0']: ret=len(self.scope_files[self.scope_open[a][0]])
+        elif name=='widget_load_image':  # stb's RGBA8888, each pixel (x, y, 7, 100)
+            path=self.text(b)[7:]; self.loads.append(path); w,h,_=self.pictures[path]; data=self.alloc(w*h*4)
+            u.mem_write(data,bytes(v for y in range(h) for x in range(w) for v in (x,y,7,100)))
+            self.word(c,w); self.word(c+4,h); self.word(c+8,w*4); u.mem_write(c+0xc,struct.pack('<HH',0,1)); self.word(c+0x14,data); ret=0
+        elif name=='bitmap_lock_buffer_for_read': ret=self.get(a+0x14)
+        elif name=='bitmap_create_ex':
+            ret=self.alloc(0x48); self.word(ret,a); self.word(ret+4,b); self.word(ret+8,c); u.mem_write(ret+0xc,struct.pack('<HH',0,d))
+            self.word(ret+0x14,self.alloc(b*c)); self.made.append(ret)
+        elif name=='canvas_draw_image_patch9': self.nine.append((b,tuple(signed(self.get(c+4*i)) for i in range(4)))); ret=0
+        else: return super().hook(u,address,size,unused)
+        self.returns(ret,clobber=True)
+pictured=b'q2theme 1\nname Pictured\nbase compact\nend\n'
+PictureMachine.files={'/mnt/data/q2pod-theme.pick':pictured,'/mnt/mmc/Q2Pod/themes/pictured/theme.txt':pictured}
+PictureMachine.pictures={'/mnt/data/q2pod-theme.pick.bar.png':(4,2,6),'/mnt/data/q2pod-theme.pick.select.png':(3,3,6),
+                         '/mnt/data/q2pod-theme.pick.backdrop.png':(4,2,6)}
+m,view,_=display({'THEME':'4','THEME_ID':'pictured'},cls=PictureMachine)
+assert row_text(m.nodes[view]['children'][0])=='Theme: Pictured'
+fn=lambda name,*a: m.call(address=payload_syms[name],args=(*a,0,0,0,0)[:4],gap=0)
+win=m.node('window','localmusic_page'); m.word(win+O['W_Y'],26); bar=m.node('system_bar','system_bar'); m.word(bar+O['W_Y'],0)
+m.image_draws=[]; m.nine=[]; fn('theme_pictures_paint',win,m.canvas)  # the draws of this case alone, not the rows' first paint
+assert m.loads==['/mnt/data/q2pod-theme.pick.bar.png','/mnt/data/q2pod-theme.pick.select.png','/mnt/data/q2pod-theme.pick.backdrop.png']
+assert len(m.made)==3 and m.image_draws==[((0,0,4,2),(0,-26,4,2))],m.image_draws
+backdrop=m.made[2]; assert struct.unpack('<HH',bytes(m.u.mem_read(backdrop+0xc,4)))==(1,3)  # opaque, BGRA8888
+assert bytes(m.u.mem_read(m.get(backdrop+0x14),8))==bytes((7,0,0,255,7,0,1,255))
+assert struct.unpack('<HH',bytes(m.u.mem_read(m.made[0]+0xc,4)))==(0,1) and bytes(m.u.mem_read(m.get(m.made[0]+0x14),4))==bytes((0,0,7,100))
+fn('theme_pictures_bar',bar,m.canvas); r=m.alloc(16); [m.word(r+4*i,v) for i,v in enumerate((0,48,375,48))]
+assert m.image_draws[1:]==[((0,0,4,2),(0,0,4,2))],m.image_draws
+assert fn('theme_pictures_select',win,m.canvas,r)==1 and m.nine==[(m.made[1],(0,48,375,48))],m.nine
+fn('theme_pictures_paint',win,m.canvas); assert len(m.loads)==3 and len(m.made)==3 and len(m.image_draws)==3,(m.loads,m.image_draws); passed()
 print(f'{q2emu.checks} MIPS execution scenarios passed; toolkit services mocked, stock lock filter executed.')

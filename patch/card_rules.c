@@ -6,18 +6,34 @@
  * pictures in Split. */
 #include "navigation.h"
 
-enum { CR_HIDE = 1, CR_MOVE = 2, CR_SIZE = 4, CR_FONT = 8, CR_SQUARE = 16, CR_TEXT = 32 };
-#define CARD_WIDGET(page, name, acts, font, x0, y0, x1, y1)                                        \
-    { name, page, acts, font, { x0, y0, x1, y1 } },
+enum {
+    CR_HIDE = 1,
+    CR_MOVE = 2,
+    CR_SIZE = 4,
+    CR_FONT = 8,
+    CR_SQUARE = 16,
+    CR_TEXT = 32,
+    CR_SHOW = 64
+};
+#define CARD_WIDGET(page, name, acts, font, w, h) { name, page, acts, font, { w, h } },
 static const struct {
     const char *name;
     unsigned char page, acts, font;
-    short box[4];
+    short box[2]; /* from 0, 0 */
 } rows[] = {
 #include "card_widgets.inc"
 };
 #define ROWS (sizeof rows / sizeof *rows)
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
+#define POS 6 /* rows[POS], label_ipod_pos, which ends at More's x */
+/* rows[i]'s box on the set the theme boots: label_ipod_pos's 3 px narrower off the ipod set, on the
+ * one other set a theme with card colours runs on (tools/theme.py: Compact's, its bar 4 px shorter,
+ * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
+ * writes it. */
+static const short *box_of(unsigned i) {
+    static const short pos[2] = { 300, 40 };
+    return i == POS && theme_geom(&themes[st.theme]) ? pos : rows[i].box;
+}
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
 #define HOME (ROWS - 7)
@@ -60,7 +76,7 @@ static int whole(const char *w, unsigned n, int *v) {
  * leaves words, which is how it writes them: valid UTF-8, none of the controls it drops (C0, DEL,
  * C1, U+2028 and U+2029) or the other spaces it makes one ' ' (JS's \s), no space at either end or
  * beside another, at most 24 characters and 40 bytes. Else 0: Q2 Pod doesn't clean them. */
-static int clean(char *to, const char *s, unsigned n) {
+int card_words(char *to, const char *s, unsigned n) {
     /* what cleanText drops or makes a space, but the space */
     static const unsigned short out[][2] = { { 0, 0x1f },        { 0x7f, 0xa0 },
                                              { 0x1680, 0x1680 }, { 0x2000, 0x200a },
@@ -138,7 +154,8 @@ void card_rule_line(const char *q) {
         if (i == ROWS) return;
         if (act == CR_TEXT) { /* WORDS: from w[2] to the line's end, q - 1 */
             cr.flags[i] &= (unsigned char)~CR_TEXT;
-            if (clean(cr.words[i - HOME], w[2], (unsigned)(q - 1 - w[2]))) cr.flags[i] |= CR_TEXT;
+            if (card_words(cr.words[i - HOME], w[2], (unsigned)(q - 1 - w[2])))
+                cr.flags[i] |= CR_TEXT;
             return;
         }
         if ((k > 2 && !whole(w[2], n[2], v)) || (k > 3 && !whole(w[3], n[3], v + 1))) return;
@@ -148,8 +165,8 @@ void card_rule_line(const char *q) {
             return;
         }
         if (act == CR_SIZE && rows[i].acts & CR_SIZE) {
-            const short *b = rows[i].box;
-            int bw = b[2] - b[0], bh = b[3] - b[1], least = rows[i].acts & CR_FONT ? 12 : 40;
+            const short *b = box_of(i);
+            int bw = b[0], bh = b[1], least = rows[i].acts & CR_FONT ? 12 : 40;
             if (rows[i].acts & CR_SQUARE)
                 v[0] = v[1] = v[0] < v[1] ? v[0] : v[1], bw = bh = bw < bh ? bw : bh;
             v[0] = fit(v[0], least, bw), v[1] = fit(v[1], least, bh);
@@ -206,8 +223,8 @@ static void centre(widget_t *w, widget_t *art, int dx, int dy) {
  * keeps its own, the box the Studio drew it in (its move fits that size), the widget centred in
  * it; a move, or the place a size alone leaves, is held to the row's box, its parent's laid-out
  * size (the art's parent is still 100x100 here, before the first layout); a font is held to the
- * label's height, on every state (the labels are disabled) and in _card_px for paint_caps; a hide
- * is unseen and untouchable.
+ * label's height, on every state (the labels are disabled) and in _card_px for paint_caps; a move
+ * or size shows a row the asset hides (CR_SHOW); a hide is unseen and untouchable.
  * The art's glyph (its tap) and spinner follow it: centred on it again, the spinner a child of the
  * window, and the glyph hidden with it. */
 void card_rules_apply(widget_t *win, int page) {
@@ -219,7 +236,7 @@ void card_rules_apply(widget_t *win, int page) {
         widget_t *w =
             (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
         if (!w) continue;
-        const short *b = rows[i].box, *r = cr.box[i];
+        const short *b = box_of(i), *r = cr.box[i];
         int ww = I(w, W_W), h = I(w, W_H), x = f & CR_MOVE ? r[0] : I(w, W_X),
             y = f & CR_MOVE ? r[1] : I(w, W_Y);
         if (f & CR_SIZE && rows[i].acts & CR_SIZE)
@@ -227,8 +244,9 @@ void card_rules_apply(widget_t *win, int page) {
         else if (f & CR_SIZE) /* a size it can't take: centred in the Studio's box */
             x += (r[2] - ww) / 2, y += (r[3] - h) / 2;
         if (f & (CR_MOVE | CR_SIZE))
-            widget_move_resize(w, fit(x, b[0], b[2] - ww), fit(y, b[1], b[3] - h), ww, h);
+            widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, b[1] - h), ww, h);
         font(w, px);
+        if (f & (CR_MOVE | CR_SIZE) && rows[i].acts & CR_SHOW) widget_set_visible(w, 1, 0);
         if (f & CR_HIDE) hide(w);
         if (i != ART) continue;
         widget_t *glyph = widget_lookup(win, "img_playstate", 1);
@@ -255,6 +273,8 @@ void card_rules_home(widget_t *list) {
         if (!label) continue;
         widget_restack(row[i], i);
         if (f & CR_TEXT) widget_set_text_utf8(label, cr.words[i]);
+        unsigned up[64]; /* a card theme's capitals (caps home) */
+        if (card_theme_caps(up, 64, widget_get_text(label), CAPS_HOME)) widget_set_text(label, up);
         font(label, cr.font[HOME + i]);
         if (f & CR_HIDE) hide(row[i]);
     }

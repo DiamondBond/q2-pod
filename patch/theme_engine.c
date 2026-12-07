@@ -26,8 +26,9 @@ static char shortcut_id[16] __attribute__((section(".scratch")));
 
 /* Light Mode (docs/ipod.md#light-mode): a neutral colour, its channels within LIGHT_SPREAD, flipped
  * per channel from black to the light half's paper and white to its ink (LIGHT_PAPER and LIGHT_INK
- * unless the scheme sets them), each channel to the paper's own; any other hue, and the alpha byte,
- * as they are. flip takes a color_t, flip_rgb a 0xRRGGBB. */
+ * unless the scheme sets them), each channel to the paper's and the ink's own (a card theme's text
+ * is a coloured ink); any other hue, and the alpha byte, as they are. flip takes a color_t,
+ * flip_rgb a 0xRRGGBB. */
 int neutral(unsigned c) {
     unsigned hi = 0, lo = 255;
     for (int s = 0; s < 24; s += 8) {
@@ -47,20 +48,23 @@ static const scheme_t *light_row(void);
 static inline __attribute__((always_inline)) unsigned flip_in(unsigned c, int rgb) {
     if (!neutral(c)) return c;
     const scheme_t *S = light_row();
-    unsigned ink = S->ink & 255, out = c & 0xff000000u;
-    for (int s = 0; s < 24; s += 8)
-        out |= flip_v(c >> s & 255, S->paper >> (rgb ? s : 16 - s) & 255, ink) << s;
+    unsigned out = c & 0xff000000u;
+    for (int s = 0; s < 24; s += 8) {
+        int o = rgb ? s : 16 - s;
+        out |= flip_v(c >> s & 255, S->paper >> o & 255, S->ink >> o & 255) << s;
+    }
     return out;
 }
 unsigned flip(unsigned c) { return flip_in(c, 0); }
 unsigned flip_rgb(unsigned c) { return flip_in(c, 1); }
 unsigned flip_if(int on, unsigned c) { return on ? flip_rgb(c) : c; }
-/* The grey whose flip is v, by the paper's mean channel and the ink; v itself unflipped. */
+/* The grey whose flip is v, by the paper's and the ink's mean channels; v itself unflipped, and
+ * where the two means are one (a coloured ink on a page as bright, by the mean). */
+static int mean(unsigned c) { return (int)((c >> 16) + (c >> 8 & 255) + (c & 255)) / 3; }
 unsigned unflip(unsigned v) {
     if (!ipod_paper()) return v;
     const scheme_t *S = light_row();
-    int p = (int)((S->paper >> 16) + (S->paper >> 8 & 255) + (S->paper & 255)) / 3,
-        u = ((int)v - p) * 255 / ((int)(S->ink & 255) - p);
+    int p = mean(S->paper), d = mean(S->ink) - p, u = d ? ((int)v - p) * 255 / d : (int)v;
     return (unsigned)(u < 0 ? 0 : u > 255 ? 255 : u);
 }
 
@@ -315,7 +319,7 @@ int ipod_light(void) {
 /* The Theme picker's rows, by stored THEME: Minimal, Modern, Classic, Classic Modern. Status Bar's
  * values are its first three. */
 const unsigned char theme_rows[] = { 0, 2, 1, 3 };
-_Static_assert(sizeof theme_rows == THEME_N, "a row per theme");
+_Static_assert(THEME_ROWS <= THEME_N, "a row per offered theme");
 /* Status Bar's look: the theme whose fill, battery, play state and icon rows (bar.icons) the bar
  * paints, Status Bar's value in the picker's order, 0 the theme's own. The row is still the booted
  * set's, so a change needs no restart.
@@ -420,8 +424,7 @@ unsigned accent_tone(int tone) {
  * Crimson is the identity. Light Mode (light) puts the red share over paper instead: a tint over
  * black becomes the same tint of tone over the light half's paper, its grey part flipped. */
 unsigned red_map(unsigned c, unsigned tone, unsigned glyph, int light) {
-    unsigned paper = light ? light_row()->paper : 0;
-    int ink = light ? (int)(light_row()->ink & 255) : 0;
+    unsigned paper = light ? light_row()->paper : 0, ink = light ? light_row()->ink : 0;
     static const int red[3] = { STOCK_RED >> 16, STOCK_RED >> 8 & 255, STOCK_RED & 255 };
     const int sum = red[0] + red[1] + red[2];
     int ch[3] = { c & 255, c >> 8 & 255, c >> 16 & 255 }, s = ch[0] + ch[1] + ch[2], d = 0, dd = 0;
@@ -439,7 +442,8 @@ unsigned red_map(unsigned c, unsigned tone, unsigned glyph, int light) {
         if (miss > RED_TOLERANCE || miss < -RED_TOLERANCE) return c;
         int p = (int)(paper >> (16 - 8 * i) & 255),
             v = t * (int)(tone >> (16 - 8 * i) & 255) / 4096 +
-                (light ? (t < 4096 ? 4096 - t : 0) * p / 4096 - k * (p - ink) / 255
+                (light ? (t < 4096 ? 4096 - t : 0) * p / 4096 -
+                             k * (p - (int)(ink >> (16 - 8 * i) & 255)) / 255
                        : k * (int)(glyph >> (16 - 8 * i) & 255) / 255);
         out |= (unsigned)(v < 0 ? 0 : v > 255 ? 255 : v) << 8 * i;
     }

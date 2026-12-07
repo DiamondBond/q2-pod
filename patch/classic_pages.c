@@ -505,7 +505,7 @@ static void slider_switch_flat(canvas_t *canvas, widget_t *sw) {
     wide_text(on, 32, tr("On"));
     int light = ipod_light();
     unsigned lit = flat_on(), ink = 0xff000000u | flat_ink[light];
-    unsigned over = bright_tone(lit) ? 0xff000000u | flat_ink[1] : 0xffffffffu;
+    unsigned over = 0xff000000u | flat_over(lit);
     rect_t track = { 128, 32, 120, 36 }, left = { 128, 32, 60, 36 }, right = { 188, 32, 60, 36 };
     const char *image = widget_get_prop_str(sw, "image", "");
     /* stock's two names, switch_on and switch_off, first differ at [8] */

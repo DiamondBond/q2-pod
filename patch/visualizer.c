@@ -730,6 +730,7 @@ static int next_style(void *ctx, event_t *event) {
 
 static int slid(void *ctx, event_t *event) {
     arm();
+    theme_pictures_page(vz.win); /* a pick's playing.png: the art page's only */
     return 0;
 }
 
