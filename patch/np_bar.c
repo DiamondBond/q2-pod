@@ -83,12 +83,12 @@ int np_sync(widget_t *top) {
     void *r = queue_now(&at, &n);
     const char *album = now_tag(r, REC_ALBUM);
     char s[48] = "";
-    unsigned pos[2] = { playback_place(at), n }; /* a shuffle's own count */
+    unsigned pos[2] = { at, n };
     unsigned h = hash_bytes(fnv(FNV_SEED, (const unsigned char *)album), (const unsigned char *)pos,
                             sizeof pos);
     if (h != st.np_hash) {
         st.np_hash = h;
-        if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), pos[0] + 1, n);
+        if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), at + 1, n);
         widget_set_text_utf8(st.np_pos, s);
         widget_set_text_utf8(st.np_album, album ? album : "");
         st.np_off = 0;

@@ -317,7 +317,6 @@ extern void coverflow_sort_pick(int sort, void *r);
 extern const char *sort_text(int sort);
 extern int coverflow_goto_album(void *r), coverflow_shows_album(void *r);
 extern void up_next(void);
-int view_queue(void); /* upnext.c: 1 when it opened Up Next, 0 for stock's queue page */
 
 /* navigation.c */
 int ramp(widget_t *top, widget_t *surface, unsigned scope, int ctx, int dir, unsigned now,

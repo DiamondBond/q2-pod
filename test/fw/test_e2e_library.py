@@ -991,12 +991,9 @@ def shuffle_albums(q):
 
 
 def up_next(q):
-    """View Queue in a shuffle: its rows after the playing one (the one marked ▶), each its title over its
-    artist."""
+    """View Queue in a shuffle: Up Next's rows, each its title over its artist."""
     q.fw.fn('up_next', None)()
-    rows = q.rows_of(q.last('scroll_view_create'))
-    playing, = [k for k, (title, _) in enumerate(rows) if title.startswith('\u25b6 ')]
-    return rows[playing + 1:]
+    return q.rows_of(q.last('scroll_view_create'))
 
 
 def test_shuffle_albums_plays_each_album_whole_in_turn_as_up_next_said(q2):
@@ -1027,9 +1024,9 @@ def test_a_pick_from_up_next_plays_it_and_previous_gives_back_what_it_jumped(q2)
     shuffle_albums(q)
     first = q.opened[0]
     q.hold_playing(QA['QUEUE'])  # View Queue: in a shuffle, Up Next
-    playing, *rows = q.rows_of(q.last('scroll_view_create'))
+    rows = q.rows_of(q.last('scroll_view_create'))
     page = q.pages[-1]
-    assert playing[0] == '\u25b6 ' + title_of(q, first) and len(rows) == 6  # nothing played before it
+    assert len(rows) == 6
     q.tap(rows[2][0])  # the third: two jumped
     assert title_of(q, q.opened[-1]) == rows[2][0] and page not in q.pages  # it plays, and Up Next closes
     q.play_for(3)
@@ -1111,23 +1108,23 @@ def test_under_stock_shuffle_crossfade_asks_about_the_very_track_that_plays_next
     q = q2(files, tags, config={'XFADE': '1', 'XFADESEC': '6'})
     C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
     q.update()
-    q.call('mclSetPlayMode', SHUFFLE)  # Play Mode: stock's Shuffle, given Shuffle Songs' order (shuffle_take)
+    q.call('mclSetPlayMode', SHUFFLE)  # Play Mode: stock's Shuffle, which draws each next at the change
     q.songs()
     q.pick('Dawn', SONGS)
     asked = []
     for _ in range(24):
         q.play_for(SONG - 1)
-        ms, left = fade(q)[0], q.opened[-1]
+        drawn = len(q.pool_left()) >= 2  # drawn ahead; with one left the pool refills at the change, unknown
+        ms = fade(q)[0]
         q.play_for(1)
-        asked.append((ms, q.opened[-1] == ECHO, album_of(q, left) == album_of(q, q.opened[-1])))
-    # The order, drawn as Shuffle was chosen, knows every next ahead, a new round's too (Repeat All). The first 7
-    # are the rest of the first round, the 7 tracks after Dawn each once: the DSD file comes next once among them.
-    assert q.fw.fn('playback_option', C.c_int, C.c_int)(0) == 1 and q.mcl.mode == SHUFFLE
-    assert sum(dsd for _, dsd, _ in asked[:7]) == 1
-    # a fade into another album's track, not the DSD file, exactly when one comes next (as Shuffle Songs': the
-    # next is known): the fade was set for the track that then played
-    assert all((ms == 0) == (dsd or same) for ms, dsd, same in asked)
-    assert {ms for ms, _, _ in asked} == {0, 6000}  # both met along the way
+        if drawn:
+            asked.append((ms, q.opened[-1] == ECHO))
+    # Stock's pool holds the queue's 8 at the first change and loses the track left at each; emptied, it refills with
+    # the 7 not playing. So the 8th, 15th and 22nd changes draw at the change and the other 21 were drawn ahead. The
+    # first 7 are one pass over the pool, the 7 tracks after Dawn each once: the DSD file comes next once among them.
+    assert len(asked) == 24 - 3 and sum(dsd for _, dsd in asked[:7]) == 1
+    # no fade into the DSD file exactly when it comes next: the fade was set for the track that then played
+    assert all((ms == 0) == dsd for ms, dsd in asked)
 
 
 # A restart: Memory Playback's queue and a long track's place.

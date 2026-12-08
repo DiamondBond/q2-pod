@@ -1647,7 +1647,6 @@ def test_listable(fw, player, mcl):
     played), and the other two songs play next. Shuffle Off ends it."""
     listable = fw.fn('playback_listable', C.c_int)
     player.load(player.albums(3))
-    mcl.type = 0xf001  # a library queue
     assert listable() == 0
     mcl.mode = 2
     assert listable() == 1 and player.s.shuffle == 1  # stock Shuffle, given an order

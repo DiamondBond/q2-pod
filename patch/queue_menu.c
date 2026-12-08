@@ -416,7 +416,18 @@ static int qm_run(const void *unused) {
     } else if (r && a == QA_SAVE_QUEUE) {
         playlist_save_queue(qm.qm_queue);
     } else if (r && a == QA_QUEUE) {
-        if (!view_queue()) navigator_to("playerqueue_page"); /* a shuffle's order is ours */
+        /* A shuffle's play order is not the list's: ours (Up Next). A Play Next stock's Shuffle was
+         * holding (ringnav_shuffle) goes first in it, as advanced play has no forced pick. */
+        if (playback_listable()) {
+            void *queue = P(mcl_pdeqplaylist, 0);
+            unsigned at = st.qm_forced - 1;
+            st.qm_forced = 0;
+            if (queue && at < deque_size(queue) &&
+                rec_hash(deque_at(queue, at)) == st.qm_forced_hash)
+                playback_move(at);
+            up_next();
+        } else
+            navigator_to("playerqueue_page");
     } else if (a == QA_MORE && qm.qm_kind == QM_PLAYLIST) {
         if (r) navigator_to_with_context("localmusic/playlistsmore_page", (void *)(long)st.qm_idx);
     } else if (a == QA_REPAIR_PLAYLIST && r) {

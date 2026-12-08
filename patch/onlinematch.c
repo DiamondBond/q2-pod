@@ -688,7 +688,6 @@ int ringnav_playermore(widget_t *win, void *ctx) {
     for (unsigned i = 0; i < PLAYMORE_COUNT && coverflow_playlist_queue(); ++i)
         if (((const int *)PLAYMORE_ROWS)[i] == PLAYMORE_DELETE)
             widget_set_visible(widget_get_child(view, i), 0, 0);
-    up_next_more(view);           /* Queue: View Queue's list under a shuffle */
     int air = airplay_more(view); /* first, over stock's rows, when the app is installed */
     if (!al_playing()) return result;
     while (at < PLAYMORE_COUNT && ((const int *)PLAYMORE_ROWS)[at] != PLAYMORE_SEARCH) ++at;
