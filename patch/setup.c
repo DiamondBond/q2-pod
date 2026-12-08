@@ -156,10 +156,12 @@ static int lang_click(void *ctx, event_t *event) {
     if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
     return 0;
 }
-/* With no link the pack cannot download: the Wi-Fi screen comes up instead, to join one. */
+/* With no link the pack cannot download: the Wi-Fi screen comes up instead, to join one. The pack's
+ * job still running (the link lost under it) says to wait, as with a link. ponytail: Smart Wi-Fi's
+ * radio off is no link too, which stock's Wi-Fi page wakes; smart_hold would download at once. */
 static int more_click(void *ctx, event_t *event) {
     char s[96]; /* shelf_languages' */
-    if (get_wifisignal() <= 0) {
+    if (get_wifisignal() <= 0 && !shelf_languages(0, s)) {
         later(SU_WIFI);
         return 0;
     }
@@ -316,7 +318,6 @@ static void setup_open(int screen) {
     write_int_config(SU_WELCOME, "Q2POD", "SETUP");
     g_standbyflag = 0;
     write_int_config(0, "SYSSET", "STANDBYMODE");
-    su.alone = 0;
     page_open_at(screen);
 }
 

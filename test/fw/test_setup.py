@@ -437,6 +437,12 @@ def test_about_s_tips_row_opens_the_tips_alone_and_writes_nothing(q2):
     q2.key_up(KEY_RETURN)  # alone, Return closes it: not Theme, which is the screen before Tips
     q2.run_timers()
     assert q2.top() == 'home_page' and q2.flash.ini == ini
+    lit(q2)  # Setup itself after it: its Return goes back a screen again
+    q2.tap('Get Started')
+    q2.run_timers()
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert q2.top() == 'setup_page' and 'Get Started' in q2.rows()
 
 
 def test_about_s_tips_row_does_nothing_while_setup_is_open(q2):
@@ -647,6 +653,18 @@ def test_more_languages_with_no_link_goes_to_the_wi_fi_screen_and_downloads_noth
     q2.run_timers()
     assert q2.top() == 'setup_page' and 'Wi-Fi' in q2.rows() and NOTE in q2.rows()
     assert q2.fw.var('netupdate__sh', Sh).job == 0 and q2.dialogs == []
+
+
+def test_more_languages_with_the_pack_s_job_running_and_the_link_lost_says_to_wait(q2):
+    on_card(q2)
+    wifi_screen(q2, [-1])
+    q2.tap('Continue')
+    q2.run_timers()
+    sh = q2.fw.var('netupdate__sh', Sh)
+    sh.job, sh.stage, sh.percent = JOB_LANG, 1, 42  # started with a link, which has gone since
+    q2.tap('More Languages…')
+    q2.run_timers()
+    assert q2.rows() == ['Language', 'English', 'Downloading 42%'] and q2.dialogs == [TOAST] and sh.job == JOB_LANG
 
 
 def test_more_languages_downloads_the_pack_and_its_end_fills_the_list(q2):
