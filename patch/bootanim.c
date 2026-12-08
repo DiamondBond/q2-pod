@@ -73,12 +73,12 @@ static int convert(int pass, unsigned *left) {
         child_oom_first();
         su_nice(19);
         if (!pass)
-            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i",
-                  SRC, "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
+            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i", SRC,
+                  "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
         else
-            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i",
-                  SRC, "-i", PAL, "-t", "3", "-lavfi", "transpose=clock[a];[a][1:v]paletteuse",
-                  "-f", "gif", DST ".tmp", (char *)0);
+            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i", SRC,
+                  "-i", PAL, "-t", "3", "-lavfi", "transpose=clock[a];[a][1:v]paletteuse", "-f",
+                  "gif", DST ".tmp", (char *)0);
         child_exit(127);
     }
     return pid > 0 && !ff_reap(pid, left);
