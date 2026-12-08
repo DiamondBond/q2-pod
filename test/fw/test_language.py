@@ -559,12 +559,28 @@ def test_a_packs_font_draws_what_no_face_has(fw, lang, copied):
     glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
     g = C.create_string_buffer(32)
     assert glyph(C.addressof(stock), ord('A'), 20, g) == 0 and made == []  # Latin: the font's, nothing read
-    for c, size in ((0x627, 20), (0xfefb, 18), (0x5d0, 20), (0x200f, 20)):
+    for c, size in ((0x627, 20), (0xfefb, 18), (0x5d0, 20)):
         assert glyph(C.addressof(stock), c, size, g) == 0
     to = 'pack' if copied else 'stock'
-    assert got == [('stock', 65, 20), (to, 0x627, 20), (to, 0xfefb, 18), (to, 0x5d0, 20), (to, 0x200f, 20)]
+    assert got == [('stock', 65, 20), (to, 0x627, 20), (to, 0xfefb, 18), (to, 0x5d0, 20)]
     assert made == ([(b'q2-font', b'\0\1\0\0')] if copied else [])  # read at the first, once
     assert glyph(None, 65, 20, g) == glyph(C.addressof(stock), 65, 20, None) == 0x10  # stock's bad params
+
+
+def test_a_zero_width_control_is_found_with_no_advance(fw, lang):
+    """script.c ringnav_font_glyph: FriBidi's lam-alef filler and the other zero-width controls are found, no ink
+    and no advance, asking no font: stb's get_glyph calls a glyph with no ink missing, and the pen moved past it."""
+    got: list = []
+    stock, pack = font(got, 'stock'), font(got, 'pack')
+    lang.files['/mnt/data/q2-font.ttf'] = sfnt()
+    fw.mock('font_stb_create', lambda *_: C.addressof(pack))
+    glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
+    for c in (0xfeff, 0x200b, 0x200f, 0x2066, 0x2069, 0x61c):
+        g = C.create_string_buffer(b'\xff' * 32)  # glyph_t is 24 bytes on the host (its data pointer is 8)
+        assert glyph(C.addressof(stock), c, 20, g) == 0 and g.raw[:24] == bytes(24)
+    assert got == []
+    assert glyph(C.addressof(stock), 0x2070, 20, C.create_string_buffer(32)) == 0 and got == [('stock', 0x2070, 20)]
+    assert glyph(C.addressof(stock), 0xfeff, 20, None) == 0x10  # stock's bad params: no glyph to fill
 
 
 def marked(marker=True):
