@@ -30,6 +30,9 @@ js-surya/q2-vault Vault
 DiamondBond/q2-devices Devices
 lampsonlnguyen/q2-wallpapers Wallpapers
 wansimon91-eng/q2-customizer Customizer
+# Held until it has a full release (the App Store installs from a repo's latest one); it then replaces Wallpapers and
+# Customizer:
+# lampsonlnguyen/q2-toolbox Toolbox
 [Games]
 DiamondBond/q2-fidget Buddy
 lampsonlnguyen/q2-arcade Arcade Games
@@ -49,6 +52,7 @@ Carbon-66/q2-chesscheckers Chess & Checkers
 Carbon-66/q2-ipodgames iPod Classic: Collection
 lampsonlnguyen/q2-emuhub Emu Hub
 Carbon-66/q2-artemis Artemis
+lampsonlnguyen/q2-quiiz Music Quiz
 # Languages last, behind [Apps]: firmware 1.9.0 and older, which has no language support, never reads it.
 # [Languages]: the lines after it are language packs. [Apps] stays above it for a reader that knows only [Games] and
 # [Apps]; the firmware reads any header but [Games] as apps.
