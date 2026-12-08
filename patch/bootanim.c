@@ -7,6 +7,7 @@
 #define PAL "/mnt/data/startup-pal.png"
 #define MAX (512 * 1024)
 #define FILES 128
+#define PREVIEW_MAX (32 * 1024)
 #ifdef PEQ_HOST
 #define su_nice(n) ((void)(n))
 #else
@@ -24,6 +25,8 @@ static struct {
     unsigned timer;
     unsigned long thread;
     volatile int busy, ok;
+    unsigned preview_gen;
+    char previews[64];
 } su __attribute__((section(".scratch")));
 
 /* Bound frame rectangles, count and duration before handing data to ffmpeg. */
@@ -59,6 +62,59 @@ static int valid_gif(const unsigned char *b, unsigned n, unsigned w, unsigned h)
         ++i;
     }
     return 0;
+}
+/* A small, single-scan baseline JPEG only. Walk the complete marker stream, not just SOF:
+ * later scans/frames and unknown dimensions must never reach the UI decoder. */
+static int valid_preview(const unsigned char *b, unsigned n) {
+    if (!b || n < 4 || n > PREVIEW_MAX || b[0] != 0xff || b[1] != 0xd8) return 0;
+    unsigned i = 2, parts = 0;
+    while (i + 4 <= n) {
+        if (b[i++] != 0xff) return 0;
+        while (i < n && b[i] == 0xff) ++i;
+        if (n - i < 3) return 0;
+        unsigned marker = b[i++], len = b[i] * 256u + b[i + 1];
+        if (len < 2 || len > n - i) return 0;
+        const unsigned char *p = b + i;
+        if (marker == 0xc0) {
+            if (parts || len < 8 || p[2] != 8 || p[3] || p[4] != 85 || p[5] || p[6] != 100)
+                return 0;
+            parts = p[7];
+            if ((parts != 1 && parts != 3) || len != 8 + 3 * parts) return 0;
+            for (unsigned k = 0; k < parts; ++k) {
+                unsigned s = p[9 + 3 * k], h = s >> 4, v = s & 15;
+                if (!h || h > 4 || !v || v > 4 || p[10 + 3 * k] > 3) return 0;
+            }
+        } else if (marker == 0xda) {
+            if (!parts || len != 6 + 2 * parts || p[2] != parts || p[len - 3] ||
+                p[len - 2] != 63 || p[len - 1])
+                return 0;
+            i += len;
+            unsigned start = i;
+            while (i < n) {
+                if (b[i++] != 0xff) continue;
+                while (i < n && b[i] == 0xff) ++i;
+                if (i == n) return 0;
+                unsigned m = b[i++];
+                if (m == 0xd9) return i == n && i > start + 2;
+                if (m && (m < 0xd0 || m > 0xd7)) return 0;
+            }
+            return 0;
+        } else if (marker != 0xc4 && marker != 0xdb && marker != 0xdd && marker != 0xfe &&
+                   (marker < 0xe0 || marker > 0xef))
+            return 0;
+        i += len;
+    }
+    return 0;
+}
+/* The image manager may load lazily: hand it only a private snapshot of the checked bytes,
+ * never a card path which can change between the check and a later paint. */
+static int stage_preview(const char *path, const char *dst) {
+    unsigned n = 0;
+    unsigned char *b = read_all(path, PREVIEW_MAX, &n);
+    int ok = valid_preview(b, n) && blob_io(dst, dst, b, n, 1);
+    free(b);
+    if (!ok) unlink(dst);
+    return ok;
 }
 static int checked(const char *path, unsigned w, unsigned h) {
     unsigned n = 0;
@@ -112,7 +168,15 @@ static void su_text(void) {
         row_label(su.row, access(DST, 0) ? "Startup Screen: Default" : "Startup Screen: Animation");
 }
 static void drop(void) {
-    for (int i = 0; i < su.n; ++i) free(su.files[i]);
+    for (int i = 0; i < su.n; ++i) {
+        if (su.previews[0]) {
+            char path[128];
+            tk_snprintf(path, sizeof path, "%s/%d.jpg", su.previews, i);
+            unlink(path);
+        }
+        free(su.files[i]);
+    }
+    if (su.previews[0]) rmdir(su.previews), su.previews[0] = 0;
     free(su.files);
     su.files = 0;
     su.n = 0;
@@ -123,6 +187,7 @@ static int by_path(const void *a, const void *b) {
 static int pick(void *ctx, event_t *event);
 static int preparing(void *ctx, event_t *event) { return 0; }
 static void show(void) {
+    widget_destroy_children(su.page);
     drop();
     su.files = calloc(FILES, sizeof *su.files);
     void *d = su.files && card_mounted() ? opendir(DIR) : 0;
@@ -135,7 +200,12 @@ static void show(void) {
     }
     if (d) closedir(d);
     if (su.n) qsort(su.files, su.n, sizeof *su.files, by_path);
-    widget_destroy_children(su.page);
+    if (su.n) {
+        /* A fresh, owner-only directory also avoids reusing an image-manager cache key. */
+        snprintf(su.previews, sizeof su.previews, "/tmp/q2-startup-%llu-%u", now_ms(),
+                 ++su.preview_gen);
+        if (mkdir(su.previews, 0700)) su.previews[0] = 0;
+    }
     widget_t *title = page_title(su.page, "Startup Screen", su.n);
     int top = I(title, W_H);
     widget_t *view = scroll_view_create(su.page, 0, top, 375, client_h() - top);
@@ -150,13 +220,19 @@ static void show(void) {
             widget_t *label = label_create(tile, 0, 0, 120, 104);
             widget_set_text_utf8(label, "Default");
         } else {
-            char url[640];
-            tk_snprintf(url, sizeof url, "file://%s", su.files[i - 1]);
-            char *ext = strrchr(url, '.');
+            char path[600], url[128];
+            tk_snprintf(path, sizeof path, "%s", su.files[i - 1]);
+            char *ext = strrchr(path, '.');
             if (ext) memcpy(ext, ".jpg", sizeof ".jpg");
-            widget_t *image = image_create(tile, 10, 9, 100, 86);
-            image_base_set_image(image, url);
-            image_set_draw_type(image, IMAGE_DRAW_CENTER);
+            tk_snprintf(url, sizeof url, "file://%s/%d.jpg", su.previews, i - 1);
+            if (su.previews[0] && ext && stage_preview(path, url + 7)) {
+                widget_t *image = image_create(tile, 10, 9, 100, 85);
+                image_base_set_image(image, url);
+                image_set_draw_type(image, IMAGE_DRAW_CENTER);
+            } else {
+                widget_t *label = label_create(tile, 0, 0, 120, 104);
+                widget_set_text_utf8(label, strrchr(su.files[i - 1], '/') + 1);
+            }
         }
     }
     page_push(view, 1);

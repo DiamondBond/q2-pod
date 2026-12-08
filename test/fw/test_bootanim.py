@@ -1,4 +1,5 @@
 """Startup GIF validation and flash installation through the firmware host harness."""
+import base64
 import ctypes as C
 import struct
 
@@ -145,3 +146,58 @@ def test_progress_click_does_not_select_default(fw):
     assert fw.fn('bootanim__poll', C.c_int, C.c_void_p)(None) == 8
     assert fw.fn('bootanim__pick', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 0
     assert su.want == 2 and su.timer == 0
+
+# A real 100x85 baseline RGB JPEG, encoded once to avoid a test dependency on Pillow.
+JPEG = base64.b64decode(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEY'
+    'Gh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4e'
+    'Hh4eHh4eHh4eHh4eHh7/wAARCABVAGQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAA'
+    'AAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCXgK5GgAAA'
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/2Q=='
+)
+PREVIEW = INPUT[:-4] + '.jpg'
+COPY = '/tmp/q2-startup-test/0.jpg'
+
+
+def preview_valid(fw, raw):
+    fn = fw.fn('bootanim__valid_preview', C.c_int, C.c_void_p, C.c_uint)
+    if raw is None:
+        return fn(None, 0)
+    p = block(fw, raw, size=len(raw))
+    try:
+        return fn(p, len(raw))
+    finally:
+        fw.fn('free', None, C.c_void_p)(p)
+
+
+def test_preview_bounds(fw):
+    assert preview_valid(fw, JPEG)
+    sof = JPEG.index(b'\xff\xc0')
+    sos = JPEG.index(b'\xff\xda')
+    for raw in (None, b'', gif(), JPEG + b'x', JPEG + b'x' * 32768,
+                JPEG[:sof+1] + b'\xc2' + JPEG[sof+2:],  # progressive
+                JPEG[:sof+5] + b'\xff\xff' + JPEG[sof+7:],  # oversized height
+                JPEG[:sof+7] + b'\xff\xff' + JPEG[sof+9:],  # oversized width
+                JPEG[:sos] + JPEG[sof:sos] + JPEG[sos:],  # second frame
+                JPEG[:-2] + b'\xff\xda' + JPEG[sos+2:]):  # second scan
+        assert not preview_valid(fw, raw)
+    for end in range(len(JPEG)):
+        assert not preview_valid(fw, JPEG[:end]), end
+
+
+@pytest.mark.parametrize('case', ['success', 'missing', 'invalid', 'oversize', 'write', 'close'])
+def test_preview_snapshot(fw, case):
+    card = Card(fw, {} if case == 'missing' else {PREVIEW: JPEG})
+    if case == 'invalid':
+        card.files[PREVIEW] = gif()
+    if case == 'oversize':
+        card.files[PREVIEW] = b'x' * 32769
+    card.fail_write = case == 'write'
+    card.fail_close = case == 'close'
+    stage = fw.fn('bootanim__stage_preview', C.c_int, C.c_char_p, C.c_char_p)
+    assert stage(PREVIEW.encode(), COPY.encode()) == (case == 'success')
+    if case == 'success':
+        card.files[PREVIEW] = b'changed after validation'
+        assert card.files[COPY] == JPEG
+    else:
+        assert COPY not in card.files
