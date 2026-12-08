@@ -770,14 +770,55 @@ int playback_shuffle(int mode) {
     playback_save();
     return s.active;
 }
+static int local_class(int cls);
+/* Folder Skip: a folder play (not an M3U's) goes on to its sibling folder at its end. */
+static int folder_skip(void) {
+    return M(MCL_TYPE) == 1 && *(volatile unsigned char *)MCL_JUMPFOLDER && !mclGetPlayM3uFlag();
+}
+/* Stock Shuffle draws each next at random, so it has no order to number (playback_place) or list
+ * (Up Next): a local queue under it becomes Shuffle Songs (playback_shuffle, stock's mode kept) on
+ * the UI pass after the load or the mode choice (playback_poll, not under Folder Skip, whose pool
+ * run out goes to the next folder, which Shuffle Songs' Repeat All would not), or as View Queue
+ * opens. Once a load or a choice: a queue refused (past QUEUE_LIMIT, no memory) stays stock's.
+ * ponytail: songs stock's shuffle played before the order was drawn can come round again; mark
+ * those missing from MCL_POOL seen if that matters. */
+static unsigned taken __attribute__((section(".scratch"))); /* playback_loads + 1 when tried */
+static void shuffle_take(int poll) {
+    if (s.active || M(MCL_MODE) != 2 || taken == playback_loads + 1 || !queue() ||
+        !deque_size(queue()) || !local_class(M(MCL_TYPE)) || airplayGetFlag() == 2 ||
+        (poll && folder_skip()))
+        return;
+    taken = playback_loads + 1;
+    playback_shuffle(playback_unshuffle());
+}
 /* View Queue: 1 if a shuffle's play order is up, which Up Next lists rather than stock's queue
- * order. Stock Shuffle drawing each next at random has none, so it becomes Shuffle Songs here
- * (playback_shuffle, the mode to restore kept). Advanced play without a shuffle plays in queue
- * order, as stock's list shows it. ponytail: the new order is fresh, so songs stock's shuffle
- * already played can come round again; mark those missing from MCL_POOL seen if that matters. */
+ * order. Advanced play without a shuffle plays in queue order, as stock's list shows it. */
 int playback_listable(void) {
-    if (s.active) return s.shuffle != 0;
-    return M(MCL_MODE) == 2 && playback_shuffle(playback_unshuffle());
+    shuffle_take(0);
+    return s.active && s.shuffle;
+}
+/* Now Playing's "X of N": the playing track's place in a shuffle's order, so a shuffle counts 1,
+ * 2, 3 as it plays and starts again with Repeat All's next round; at, its queue index, otherwise.
+ */
+unsigned playback_place(unsigned at) {
+    return s.active && s.shuffle && at < s.n && s.cursor < s.n && s.order[s.cursor].index == at
+               ? s.cursor
+               : at;
+}
+/* View Queue's rows before the playing one: the last max tracks Previous would go back through,
+ * the oldest first, a song's own replays (Repeat Song) once. */
+unsigned playback_played(unsigned *out, unsigned max) {
+    unsigned at = (unsigned)M(MCL_POS), i = s.hn, k = 0, last = at;
+    if (!s.active || at >= s.n) return 0;
+    if (i && s.history[i - 1] == at) --i; /* the playing track tops the history */
+    while (i-- > 0 && k < max)
+        if (s.history[i] != last && s.history[i] < s.n) out[k++] = last = s.history[i];
+    for (unsigned a = 0, b = k; a + 1 < b; ++a, --b) {
+        unsigned t = out[a];
+        out[a] = out[b - 1];
+        out[b - 1] = t;
+    }
+    return k;
 }
 /* The pending Play Next list: queue indices, the head plays first. */
 static unsigned pend_find(unsigned x) {
@@ -998,6 +1039,7 @@ int ringnav_mode(int mode) {
     }
     if (s.restoring || initconfig) return stock_mode_trampoline(mode);
     unshuffle = 0; /* a mode choice outlasts Shuffle Songs */
+    taken = 0;     /* and Shuffle chosen again is taken over again (shuffle_take) */
     /* Stock Shuffle (2) on Shuffle Albums/Folders keeps the groups; any other mode ends them. */
     if (!(s.active && s.shuffle >= 3 && mode == 2)) playback_clear();
     return stock_mode_trampoline(mode);
@@ -1103,8 +1145,7 @@ static int change_restarts(int next) {
     if (s.active)
         return next ? playback_successor(0) == at : s.hn >= 2 && (int)s.history[s.hn - 2] == at;
     if (!queue() || deque_size(queue()) != 1 || (next && list_end())) return 0;
-    if (M(MCL_TYPE) != 1 || !*(volatile unsigned char *)MCL_JUMPFOLDER || mclGetPlayM3uFlag())
-        return 1;
+    if (!folder_skip()) return 1;
     return !next && M(MCL_MODE) == 2 && !M(MCL_LASTPOS);
 }
 /* A local queue's only: a DLNA controller or an online queue (0xf1, 0xf2) keeps stock's way. */
@@ -1871,6 +1912,8 @@ void playback_poll(void) {
         toast(tr("Press again to restart"));
     }
     follow_queue(); /* before Crossfade reads the next track */
+    shuffle_take(1);
+    up_next_poll();
     xfade_poll(playback_next(), !s.active && M(MCL_MODE) == 2);
     mono_sync();
     unsigned now = time_now_ms();

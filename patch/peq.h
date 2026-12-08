@@ -684,6 +684,7 @@ void addon_open_id(const char *id); /* a card app's page by its id, hidden or no
 void airplay_poll(void);
 int airplay_more(widget_t *view); /* whether it added its row */
 int airplay_on(void), airplay_lyrics(int *ms);
+void up_next_more(widget_t *view); /* upnext.c: the ⋯ page's Queue row opens View Queue's */
 /* addon.c: a heart's press, appended to the app's fav.log for it to send (docs/librespot.md);
  * addon_fav_path's for a song in a card folder an app's q2app names as favdir, else nothing to do.
  * 0 when the card didn't take it. */

@@ -194,15 +194,24 @@ m=PlaybackMachine(); m.handlers.pop(syms['config_playmode'],None); all=m.deque(l
 was=m.fn('playback_unshuffle'); mode(2,1); m.fn('ringnav_load',m.deque([m.song('a'),m.song('b')]),0,0xf001); m.fn('playback_shuffle',was)
 assert m.fn('playback_groups',all,0)==1 and m.mcl('MCL_MODE')==3 and m.fn('playback_option',0)==3; checks+=1
 
-# View Queue's order (playback_listable): stock Shuffle (MCL_MODE 2, no advanced play) becomes Shuffle
-# Songs, keeping no mode to restore; any other stock mode lists stock's queue. Advanced play keeps
-# its own settings: Shuffle off (MCL_MODE still 2) lists in queue order, unchanged.
-for mode_now,listed in ((2,1),(0,0),(3,0)):
-    m=PlaybackMachine(); m.word(O['MCL_MODE'],mode_now)
+# View Queue's order (playback_listable): stock Shuffle (MCL_MODE 2, no advanced play) over a local
+# queue becomes Shuffle Songs, keeping no mode to restore; any other stock mode, or an online queue,
+# lists stock's queue. Advanced play keeps its own settings: Shuffle off (MCL_MODE still 2) lists in
+# queue order, unchanged.
+for mode_now,cls,listed in ((2,0xf001,1),(2,1,1),(2,0xf1,0),(0,0xf001,0),(3,0xf001,0)):
+    m=PlaybackMachine(); m.word(O['MCL_MODE'],mode_now); m.word(O['MCL_TYPE'],cls)
     assert m.fn('playback_listable')==listed and m.fn('playback_option',0)==listed; checks+=1
-m=PlaybackMachine(); m.word(O['MCL_MODE'],2); assert m.fn('playback_listable')==1
+m=PlaybackMachine(); m.word(O['MCL_MODE'],2); m.word(O['MCL_TYPE'],0xf001); assert m.fn('playback_listable')==1
 assert m.fn('playback_set',0,0)==1 and m.fn('playback_set',1,2)==1
 assert m.fn('playback_listable')==0 and [m.fn('playback_option',k) for k in range(2)]==[0,2]; checks+=1
+
+# Now Playing's "X of N" in a shuffle (playback_place): the playing track's place in the order, one more at each
+# change, in every shuffle; outside one, its queue index.
+for shuffle in (1,2,3,4):
+    m=PlaybackMachine(); m.options(shuffle,5,0); place=m.fn('playback_place',m.current())
+    for _ in range(4): assert m.advance_song(1)>=0 and m.fn('playback_place',m.current())==place+1,shuffle; place+=1
+    checks+=1
+m=PlaybackMachine(); m.options(0,5,0); assert m.fn('playback_place',m.current())==m.current(); checks+=1
 
 # Over SAVE_LIMIT (999) tracks nothing is saved, and an older snapshot goes.
 for n,kept in ((999,True),(1000,False)):
@@ -1739,9 +1748,10 @@ assert m.fade(3)==0 and m.fade(0)==7000  # the image's two CUE tracks; Album A t
 m.byte(O['MCL_GAPLESS'],0); assert m.fade()==0
 m.byte(O['MCL_GAPLESS'],1); assert m.fade()==7000
 m.word(O['MCL_MODE'],1); assert m.fade()==0  # Repeat One: no next file
+cls=m.mcl('MCL_TYPE'); m.word(O['MCL_TYPE'],0xf1)  # an online queue: stock's draw stays (shuffle_take takes local ones)
 m.word(O['MCL_MODE'],2); assert m.fade()==7000  # stock Shuffle: the next is drawn at the change, another album's
 m.byte(O['MCL_GAPLESS'],0); assert m.fade()==0; m.byte(O['MCL_GAPLESS'],1)
-m.word(O['MCL_MODE'],0); assert m.fade()==7000
+m.word(O['MCL_MODE'],0); m.word(O['MCL_TYPE'],cls); assert m.fade()==7000
 m.word(O['MCL_MODE'],0); assert m.fade(6)==0  # the last track
 # Repeat All at the queue's end: stock preloads position 0, so the wrap fades when that's another album's.
 m.word(O['MCL_MODE'],3); assert m.fade(6)==0  # 'ALBUM A' back to 'album a': gapless
@@ -1781,8 +1791,8 @@ m=XfadeMachine(); m.word(m.library_rows[1]+O['REC_PATH'],m.string('http://x/y.fl
 # Stock Shuffle's next drawn ahead: the file asked about is the one that plays, the pick overridden; a
 # DSD or missing draw asks no fade, any other fades whichever album. Uniform over the pool but the current,
 # which the draw leaves alone; Previous, a Play next and a new queue go their own way.
-def shuffled(pool=None):
-    m=XfadeMachine(); m.word(O['MCL_MODE'],2); m.word(O['MCL_POS'],0)
+def shuffled(pool=None):  # an online queue: stock's draw stays (shuffle_take takes local ones)
+    m=XfadeMachine(); m.word(O['MCL_MODE'],2); m.word(O['MCL_POS'],0); m.word(O['MCL_TYPE'],0xf1)
     m.word(O['MCL_POOL'],m.deque(pool if pool is not None else list(range(7)),'int')); return m
 m=shuffled(); assert m.fade()==7000
 seen=[]
@@ -1815,6 +1825,12 @@ m=XfadeMachine(); rows=list(m.library_rows); assert m.fade(3)==0
 m.word(syms['mcl_pdeqplaylist'],m.deque(rows[:4]+[rows[0]]+rows[4:])); assert m.fade()==7000
 m.word(syms['mcl_pdeqplaylist'],m.deque(rows)); assert m.fade()==0
 m=XfadeMachine('0'); assert m.fade()==0 and not m.files and not m.attaches  # off: no file
+# A local queue under stock Shuffle gets Shuffle Songs' order on that pass (shuffle_take), stock's mode kept: its
+# next is known, so the fade follows album_cmp, as Shuffle Songs' below.
+m=XfadeMachine(); m.word(O['MCL_MODE'],2); m.word(O['MCL_POS'],0); m.fn('playback_poll')
+assert m.fn('playback_option',0)==1 and m.mcl('MCL_MODE')==2
+rows=m.library_rows; pos,nxt=m.current(),m.fn('playback_successor',1)
+assert m.fade()==(7000 if m.fn('album_cmp',rows[pos],rows[nxt]) else 0)
 # Shuffle Songs (the reports' mode, #164): the next is the shuffle's successor, not pos + 1, and
 # the fade follows album_cmp of the two records at every automatic change.
 m=XfadeMachine(); assert m.fn('playback_shuffle',2)==1
