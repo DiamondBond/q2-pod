@@ -73,12 +73,12 @@ static int convert(int pass, unsigned *left) {
         child_oom_first();
         su_nice(19);
         if (!pass)
-            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y",
-                  "-i", SRC, "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
+            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i",
+                  SRC, "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
         else
-            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y",
-                  "-i", SRC, "-i", PAL, "-t", "3", "-lavfi",
-                  "transpose=clock[a];[a][1:v]paletteuse", "-f", "gif", DST ".tmp", (char *)0);
+            execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y", "-i",
+                  SRC, "-i", PAL, "-t", "3", "-lavfi", "transpose=clock[a];[a][1:v]paletteuse",
+                  "-f", "gif", DST ".tmp", (char *)0);
         child_exit(127);
     }
     return pid > 0 && !ff_reap(pid, left);
@@ -101,8 +101,8 @@ static int stage(void) {
 }
 static void *job(void *unused) {
     unsigned left = FF_WAIT_MS;
-    su.ok = card_room("/mnt/data", 5, 0) && stage() && convert(0, &left) &&
-            convert(1, &left) && checked(DST ".tmp", 320, 375) && !rename(DST ".tmp", DST);
+    su.ok = card_room("/mnt/data", 5, 0) && stage() && convert(0, &left) && convert(1, &left) &&
+            checked(DST ".tmp", 320, 375) && !rename(DST ".tmp", DST);
     unlink(SRC), unlink(PAL), unlink(DST ".tmp");
     su.busy = 0;
     return 0;
@@ -151,7 +151,7 @@ static void show(void) {
             widget_set_text_utf8(label, "Default");
         } else {
             char url[640];
-            tk_snprintf(url, sizeof url, "file://%s", su.files[i-1]);
+            tk_snprintf(url, sizeof url, "file://%s", su.files[i - 1]);
             char *ext = strrchr(url, '.');
             if (ext) memcpy(ext, ".jpg", sizeof ".jpg");
             widget_t *image = image_create(tile, 10, 9, 100, 86);
@@ -167,7 +167,8 @@ static int poll(const void *unused) {
     su.timer = 0;
     if (su.page) {
         show();
-        toast(su.ok ? "Startup screen saved. Restart to view." : "GIF: 375x320, 512 KB, 3 s, 15 fps max; or save failed");
+        toast(su.ok ? "Startup screen saved. Restart to view."
+                    : "GIF: 375x320, 512 KB, 3 s, 15 fps max; or save failed");
     }
     su_text();
     return 0;
@@ -181,7 +182,7 @@ static int apply(const void *unused) {
         return 0;
     }
     if (su.want > su.n) return 0;
-    const char *path = su.files[su.want-1];
+    const char *path = su.files[su.want - 1];
     tk_snprintf(su.src, sizeof su.src, "%s", path);
     su.busy = 1;
     if (pthread_create(&su.thread, 0, job, 0)) {

@@ -330,7 +330,7 @@ def appearance_titles(t):
     Wordmark (last for a theme without it), then the Hide page's row every theme has."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
-    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Hide']
+    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Hide', 'Startup Screen']
 
 
 def stored_key(t, o):
