@@ -308,7 +308,7 @@ int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark) {
     unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), paper = scheme()->paper,
              line = track->rgb[track->n - 1];
     const stops_t side = { 2, { 0, 100 }, { line, line } };
-    bar_part(canvas, T->np_fill.n && T->schemes[accent()].label ? &T->np_fill : &scheme()->sel, x,
+    bar_part(canvas, T->np_fill->n && T->schemes[accent()].label ? T->np_fill : &scheme()->sel, x,
              y, on, T->np_bar, paper);
     bar_part(canvas, track, x + on, y, bw - on, T->np_bar, paper);
     bar_part(canvas, &side, x, y, 1, T->np_bar, paper);

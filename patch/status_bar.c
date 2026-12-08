@@ -278,11 +278,11 @@ static int classic_light_battery(widget_t *w, canvas_t *canvas, int x, int y, un
     canvas_fill_rect(canvas, x, y + bh - 1, 1, 1);
     canvas_fill_rect(canvas, r, y + bh - 1, 1, 1);
     bar_rect(canvas, RGBA(T->batt_edge), x + 1, y + bh - 1, iw, 1);
-    paint_stops(canvas, x + 1, y + 1, iw, ih, &T->batt_empty);
+    paint_stops(canvas, x + 1, y + 1, iw, ih, T->batt_empty);
     if (key & 1) /* low */
         bar_rect(canvas, RGBA(T->batt_low), x + 1, y + 1, f, ih);
     else
-        paint_stops(canvas, x + 1, y + 1, f, ih, &T->batt);
+        paint_stops(canvas, x + 1, y + 1, f, ih, T->batt);
     bar_rect(canvas, (unsigned)T->batt_shade_a << 24, r - 1, y + 1, 1, ih);
     if (L) {
         bar_rect(canvas, 0xffffffu | (unsigned)T->batt_emboss_a << 24, x, y + bh + 1, bw - 1, 1);

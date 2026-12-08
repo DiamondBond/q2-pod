@@ -1209,15 +1209,26 @@ def emit(themes, out, redirects={}):
         lines += [f'    {{ .setting = {setting(o)}, .def = {o["def"]}, .preset = {o["preset"]}, .keep = {o["keep"]}, '
                   f'.values = 0x{o["values"]:x} }},' for o in t['opts']]
         lines.append('};')
-    lines.append('const theme_t themes[THEME_N] = {')
+    pooled = {}  # theme_t's stops and rows (theme.h: pointers): each distinct array once, its themes pointing at it
+    def pool(decl, init):
+        if (decl, init) not in pooled:
+            pooled[decl, init] = name = f'theme_array{len(pooled)}'
+            lines.append(f'static const {decl.replace("@", name)} = {init};')
+        return pooled[decl, init]
+    np_rows = [k for k in SCHEMA.values() if k.type == 'rows']
+    body = []
     for t in themes:
         # a final field's halves {dark, light}, flipped between the default accent's light paper and ink
         d = t['schemes'][max(accent_default(t), 0)]
         halves = [half(t, light, d['paper'], d['ink']) for light in (False, True)]
-        def field(k): return '{%s, %s}' % tuple(c(k, h[k.field]) for h in halves) if k.final else c(k, t[k.field])
+        def field(k):
+            if k.type == 'stops':
+                return pool('stops_t @[]', '{%s}' % ', '.join(c(k, h[k.field]) for h in (halves if k.final else [t])))
+            return '{%s, %s}' % tuple(c(k, h[k.field]) for h in halves) if k.final else c(k, t[k.field])
         # theme_t order: the live element fields, the pointers and n_opts, then the 'open' fields.
         fields = [('name', json.dumps(t['name'])),
-                  *((k.field, field(k)) for k in SCHEMA.values() if k.cls == 'live' and view_attr(k.path)),
+                  *((k.field, field(k)) for k in SCHEMA.values() if k.cls == 'live' and view_attr(k.path) and k.type != 'rows'),
+                  ('np_rows', pool('unsigned @[4][NP_ROWS]', '{%s}' % ', '.join(c(k, t[k.field]) for k in np_rows))),
                   ('accent_slot', ACCENT_KEYS.get(t['accent_key']) or f'&st.own[{keys.index(t["accent_key"])}]'), ('accent_key', json.dumps(t['accent_key'])),
                   ('schemes', named[c_name(t)][0]), ('light', named[c_name(t)][1]),
                   ('n_schemes', len(t['schemes'])),
@@ -1225,8 +1236,8 @@ def emit(themes, out, redirects={}):
                   ('undeclared', ' | '.join(f'(1 << {m})' for m in t['undeclared']) or 0),
                   *((k.field, c(k, t[k.field])) for k in SCHEMA.values() if k.cls == 'open'),
                   ('geom', sets.index(geometry(t))), *motion_fields(t)]
-        lines += ['    {', *(f'        .{k} = {v},' for k, v in fields), '    },']
-    lines.append('};')
+        body += ['    {', *(f'        .{k} = {v},' for k, v in fields), '    },']
+    lines += ['const theme_t themes[THEME_N] = {', *body, '};']
     for name, bits in redirects.items():
         check(not bits & 1, f'{name}: SET0 never redirects')
         check(len(name) + 1 + max(len(g.name) for g in sets) < 64, f'{name}: its set path exceeds ringnav_ui_load\'s 64 bytes')
