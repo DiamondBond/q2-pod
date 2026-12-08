@@ -186,15 +186,16 @@ static font_t *pack_font(void) {
     return gf.font;
 }
 
-/* The CJK characters default.ttf doesn't keep (build.py CJK_KEEP), as CJK_DROPPED's bitmap: bit c -
- * 0x1100 for U+1100-U+FAFF, LSB first, 1 where the cut lacks the character. Nothing at U+10000 and
- * up is kept, so the blocks there are one range. Constant time: every glyph drawn or measured asks.
- */
-static const unsigned char cjk_dropped_bits[] = CJK_DROPPED;
+/* The CJK characters default.ttf doesn't keep (build.py CJK_KEEP), as a bitmap: bit c - 0x1100 for
+ * U+1100-U+FAFF, LSB first, 1 where the cut lacks the character, in pages of 256 characters, each
+ * distinct page once in CJK_DROPPED and CJK_PAGES naming each page's. Nothing at U+10000 and up is
+ * kept, so the blocks there are one range. Constant time: every glyph drawn or measured asks. */
+static const unsigned char cjk_dropped_bits[][32] = CJK_DROPPED, cjk_pages[] = CJK_PAGES;
 static int cjk_dropped(unsigned c) {
     if (c >= 0x10000) return c >= 0x20000 && c <= 0x3ffff;
     unsigned d = c - 0x1100; /* below U+1100 it wraps past the bitmap */
-    return d < sizeof cjk_dropped_bits * 8 && ((cjk_dropped_bits[d >> 3] >> (d & 7)) & 1);
+    return d < sizeof cjk_pages * 256 &&
+           ((cjk_dropped_bits[cjk_pages[d >> 8]][d >> 3 & 31] >> (d & 7)) & 1);
 }
 
 /* A language pack's cjk.ttf, copied to /mnt/data/q2-cjk.ttf by language.c, for those characters. It

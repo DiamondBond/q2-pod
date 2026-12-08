@@ -1519,7 +1519,8 @@ CJK_CODECS = (('gb2312', range(0xa1, 0xf8), range(0xa1, 0xff)), ('euc_jp', range
               ('euc_kr', range(0xa1, 0xfe), range(0xa1, 0xff)),
               ('big5', range(0xa4, 0xc7), [*range(0x40, 0x7f), *range(0xa1, 0xff)]))
 # The bitmap of the blocks' characters the cut drops (script.c cjk_dropped): bit c - CJK_DROP[0], LSB first, over
-# U+1100-U+FAFF, the blocks below U+10000. Nothing at U+10000 and up is kept, so the rest is a range test there.
+# U+1100-U+FAFF, the blocks below U+10000, each distinct page of 256 stored once (cjk_drop_pages). Nothing at
+# U+10000 and up is kept, so the rest is a range test there.
 CJK_DROP = (0x1100, 0xfb00)
 
 def in_cjk(c):
@@ -1589,8 +1590,10 @@ def cjk_fonts(post, strings):
     check(font_names(cut) == font_names(post) == font_names(pack), 'A cut changed the name table')
     base, end = CJK_DROP
     bits = cjk_drop_bits(lambda c: c not in cut_cmap)
+    index, pages = cjk_drop_pages(bits)
     for c in range(base, end):
-        check((bits[(c - base) >> 3] >> ((c - base) & 7) & 1) == (in_cjk(c) and c not in cut_cmap), f'U+{c:04X}: CJK_DROPPED differs')
+        d = c - base
+        check((pages[index[d >> 8]][d >> 3 & 31] >> (d & 7) & 1) == (in_cjk(c) and c not in cut_cmap), f'U+{c:04X}: CJK_DROPPED differs')
     return cut, pack, cjk_drop_macro(bits)
 
 def cjk_drop_bits(absent):
@@ -1601,8 +1604,17 @@ def cjk_drop_bits(absent):
         if in_cjk(c) and absent(c): bits[(c - base) >> 3] |= 1 << ((c - base) & 7)
     return bytes(bits)
 
+def cjk_drop_pages(bits):
+    """bits in pages of 256 characters (32 bytes): each page's index among the distinct pages, and those pages."""
+    pages = [bits[i:i + 32] for i in range(0, len(bits), 32)]
+    distinct = list(dict.fromkeys(pages))
+    return [distinct.index(p) for p in pages], distinct
+
 def cjk_drop_macro(bits):
-    return '#define CJK_DROPPED {' + ','.join(f'0x{b:x}' for b in bits) + '}'
+    """CJK_DROPPED, bits' distinct pages, and CJK_PAGES, each page's index in it (fewer than 256 pages: a byte)."""
+    index, pages = cjk_drop_pages(bits)
+    return ('#define CJK_DROPPED {' + ','.join('{' + ','.join(f'0x{b:x}' for b in p) + '}' for p in pages) + '}\n'
+            '#define CJK_PAGES {' + ','.join(map(str, index)) + '}')
 
 def relabel(data):
     """A strings/*.bin value replaced: after a u16 0 and a u16 pair count, a u32 offset to each key and
