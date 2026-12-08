@@ -76,7 +76,8 @@ class Startup(C.Structure):
     _fields_ = [('page', C.c_void_p), ('row', C.c_void_p), ('files', C.c_void_p),
                 ('src', C.c_char * 600), ('n', C.c_int), ('want', C.c_int),
                 ('timer', C.c_uint), ('thread', C.c_ulong),
-                ('busy', C.c_int), ('ok', C.c_int)]
+                ('busy', C.c_int), ('ok', C.c_int),
+                ('preview_gen', C.c_uint), ('previews', C.c_char * 64)]
 
 
 def state(fw):
