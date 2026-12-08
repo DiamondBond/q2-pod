@@ -63,6 +63,14 @@ static int back_to __attribute__((section(".scratch"))),
  * ponytail: RAM only, so a reboot mid-shuffle keeps Shuffle; a queue-file header field fixes it. */
 static int unshuffle __attribute__((section(".scratch")));
 unsigned playback_loads __attribute__((section(".scratch")));
+/* The Shuffle button's count and the songs it counted (heard_step), the playing one last, oldest
+ * first: read from what plays, never changing it. */
+#define HEARD_MAX 250
+static struct {
+    int on;                         /* counting: the Shuffle button on, a song at MCL_POS */
+    unsigned loads, size, count, n; /* the load and queue size seen; the playing song's number */
+    unsigned idx[HEARD_MAX];        /* queue indices: unsigned, as a queue may pass 65,535 */
+} heard __attribute__((section(".scratch")));
 /* The wheel's ticks. Stock's encoder thread looks at the wheel once per 80 ms (200 ms after
  * touching) and ticks at most once a look, dropping any travel past its threshold: on the device
  * a tick took 27 units of travel against a threshold of 12, a fast half turn gave a single tick,
@@ -1378,6 +1386,9 @@ unsigned playback_queue_insert(void *queue, void *add, int next) {
     if (M(MCL_LASTPOS) != -1 && (unsigned)M(MCL_LASTPOS) >= at) M(MCL_LASTPOS) += (int)n;
     /* back_to is the previous index + 1 (0 none), shifted like the rest */
     if (back_to && (unsigned)back_to - 1 >= at) back_to += (int)n;
+    for (unsigned i = 0; i < heard.n; ++i) /* the Shuffle button's songs counted, shifted too */
+        if (heard.idx[i] >= at) heard.idx[i] += n;
+    heard.size += n;
     /* A preload always targets pos+1 (or the wrap); only an insert there makes it stale. */
     if (M(MCL_PRELOAD) == 1 && at == pos + 1) {
         if (M(MCL_FD) != -1) send(M(MCL_FD), "{mcl-closegapless\\null}", 23, 0);
@@ -1840,6 +1851,94 @@ int playback_peek(unsigned at) {
     peek.now = 0;
     return to;
 }
+/* The Shuffle button's play: stock Shuffle (mode 2) on a local queue, advanced play off. */
+int playback_stock_shuffle(void) {
+    return !s.active && M(MCL_MODE) == 2 && local_class(M(MCL_TYPE));
+}
+/* The Shuffle button's count, from what the UI thread sees playing (playback_poll, playback_place,
+ * playback_played); it writes only heard. The song playing when a pass first finds the Shuffle
+ * button on, or as a list loads (playback_loads: a pick, a restart's restore, Folder Skip's next
+ * folder), is 1; each change after it is one more. Stock's Previous (ringnav_prev's back_to and
+ * back_at name it) back to the song before counts one less and takes the playing one off; one that
+ * lands elsewhere (a second Previous in a row draws at random; the first song has none before it)
+ * puts its song in the playing one's place. A queue size changed by anything but Play Next or Add
+ * to Queue (playback_queue_insert shifts idx), such as stock's View Queue delete or a card app's
+ * remove, keeps the count and only the playing song. ponytail: two changes inside one pass count
+ * once; stock's pick hooked would see each. */
+static void heard_step(void) {
+    unsigned at = (unsigned)M(MCL_POS), size = queue() ? deque_size(queue()) : 0;
+    if (!playback_stock_shuffle() || at >= size) {
+        heard.on = 0;
+        return;
+    }
+    if (!heard.on || heard.loads != playback_loads) {
+        heard.on = 1, heard.loads = playback_loads, heard.count = 1;
+        heard.n = 1, heard.idx[0] = at;
+    } else if (size != heard.size) {
+        heard.n = 1, heard.idx[0] = at;
+    } else if (at != heard.idx[heard.n - 1]) {
+        int back = back_to && (unsigned)back_to - 1 == heard.idx[heard.n - 1] && back_at == (int)at;
+        if (back && heard.n >= 2 && heard.idx[heard.n - 2] == at) {
+            --heard.n;
+            --heard.count;
+        } else if (back) {
+            heard.idx[heard.n - 1] = at;
+        } else {
+            if (heard.n == HEARD_MAX) { /* the oldest out */
+                --heard.n;
+                memmove(heard.idx, heard.idx + 1, heard.n * sizeof *heard.idx);
+            }
+            heard.idx[heard.n++] = at;
+            ++heard.count;
+        }
+    }
+    heard.size = size;
+}
+/* The Shuffle button's next as it stands, playback_next's stock Shuffle choice (a Play next, back
+ * after Previous, or the draw held), read only: it draws nothing and the draw stays for
+ * ringnav_shuffle. -1 for none (under 2 in the pool, after a Folder Skip jump) or another play. */
+int playback_held(void) {
+    unsigned at = (unsigned)M(MCL_POS), n = queue() ? deque_size(queue()) : 0;
+    if (!playback_stock_shuffle() || at >= n || n < 2) return -1;
+    int to = shuffle_forced();
+    if (to >= 0) return to;
+    if (back_to && (int)at == back_at && (unsigned)back_to <= n) return back_to - 1;
+    return peek_holds(at) ? (int)peek.index : -1;
+}
+/* Now Playing's "X of N" (np_bar.c, lock_glance.c, btmeta.c), on the UI thread: the playing track's
+ * place in a shuffle's order, so it counts 1, 2, 3 as it plays and starts again with Repeat All's
+ * next round; under the Shuffle button heard's count, from 1 again past N; at, its queue index,
+ * otherwise. */
+unsigned playback_place(unsigned at) {
+    if (s.active)
+        return s.shuffle && at < s.n && s.cursor < s.n && s.order[s.cursor].index == at ? s.cursor
+                                                                                        : at;
+    heard_step();
+    return heard.on && at == heard.idx[heard.n - 1] ? (heard.count - 1) % heard.size : at;
+}
+/* View Queue's rows before the playing one, the last max, oldest first: under advanced play the
+ * tracks Previous would go back through, a song's own replays (Repeat Song) once; under the Shuffle
+ * button the songs counted before it. */
+unsigned playback_played(unsigned *out, unsigned max) {
+    unsigned at = (unsigned)M(MCL_POS), i = s.hn, k = 0, last = at;
+    if (!s.active) {
+        heard_step();
+        k = heard.on ? heard.n - 1 : 0;
+        i = k > max ? k - max : 0;
+        memcpy(out, heard.idx + i, (k - i) * sizeof *out);
+        return k - i;
+    }
+    if (at >= s.n) return 0;
+    if (i && s.history[i - 1] == at) --i; /* the playing track tops the history */
+    while (i-- > 0 && k < max)
+        if (s.history[i] != last && s.history[i] < s.n) out[k++] = last = s.history[i];
+    for (unsigned a = 0, b = k; a + 1 < b; ++a, --b) {
+        unsigned t = out[a];
+        out[a] = out[b - 1];
+        out[b - 1] = t;
+    }
+    return k;
+}
 /* The track that plays after this one, or -1: Crossfade's next (crossfade.c). Stock preloads pos+1
  * only in order and repeat-all (mclSetPlayMode's modes 0 and 3), repeat-all's wrapping to 0; stock
  * Shuffle (2) goes back after a Previous, to a Play next, or to the draw above. */
@@ -1872,6 +1971,8 @@ void playback_poll(void) {
     }
     follow_queue(); /* before Crossfade reads the next track */
     xfade_poll(playback_next(), !s.active && M(MCL_MODE) == 2);
+    heard_step();   /* the Shuffle button's count, also while nothing shows it */
+    up_next_poll(); /* after the draw above, which the Shuffle button's list shows next */
     mono_sync();
     unsigned now = time_now_ms();
     /* playback_save writes only what changed, at most every 5 s. A track that just plays on

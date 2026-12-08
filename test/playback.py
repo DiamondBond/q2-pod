@@ -203,6 +203,13 @@ for mode_now,listed in ((2,1),(0,0),(3,0)):
 m=PlaybackMachine(); m.word(O['MCL_MODE'],2); assert m.fn('playback_listable')==1
 assert m.fn('playback_set',0,0)==1 and m.fn('playback_set',1,2)==1
 assert m.fn('playback_listable')==0 and [m.fn('playback_option',k) for k in range(2)]==[0,2]; checks+=1
+# Now Playing's "X of N" in a shuffle (playback_place): the playing track's place in the order, one more at each
+# change, in every shuffle; outside one, its queue index.
+for shuffle in (1,2,3,4):
+    m=PlaybackMachine(); m.options(shuffle,5,0); place=m.fn('playback_place',m.current())
+    for _ in range(4): assert m.advance_song(1)>=0 and m.fn('playback_place',m.current())==place+1,shuffle; place+=1
+    checks+=1
+m=PlaybackMachine(); m.options(0,5,0); assert m.fn('playback_place',m.current())==m.current(); checks+=1
 
 # Over SAVE_LIMIT (999) tracks nothing is saved, and an older snapshot goes.
 for n,kept in ((999,True),(1000,False)):

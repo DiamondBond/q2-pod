@@ -72,7 +72,7 @@ void btmeta_poll(void) {
                     status == 2   ? "Playing"
                     : status == 3 ? "Paused"
                                   : "Stopped",
-                    title, artist, album, genre, total * 1000, at + 1);
+                    title, artist, album, genre, total * 1000, playback_place(at) + 1);
     unsigned key = fnv(FNV_SEED, (const unsigned char *)text);
     int expected = bm.sec + (bm.playing ? (int)((t - bm.at) / 1000) : 0);
     if (key == bm.key && sec <= expected + SEEK_S && sec + SEEK_S >= expected && !bm.seek_pending)
