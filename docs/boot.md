@@ -67,7 +67,7 @@ After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`
 
 ## Startup Screen
 
-Display → Appearance → Startup Screen lists GIFs directly in the card's `/.q2/bootanimations/` folder. Select an upright 375x320 GIF (512 KiB, 3 seconds, 15 fps maximum). The Q2 rotates it once using stock ffmpeg and atomically saves it as /mnt/data/startup.gif, with at least 4 MiB left free. Invalid files or failed conversion leave the previous GIF intact. Default removes the custom GIF; the existing JPEG boot logo remains the fallback. No card is needed at power-on.
+Display → Appearance → Startup Screen shows static JPEG preview tiles for GIFs in the card's `/.q2/bootanimations/` folder. Wallpapers supplies a matching basename .jpg (100x85 preview) alongside each .gif. Select an upright 375x320 GIF (512 KiB, 3 seconds, 15 fps maximum). The Q2 rotates it once using stock ffmpeg and atomically saves it as /mnt/data/startup.gif, with at least 4 MiB left free. Invalid files or failed conversion leave the previous GIF intact. Default removes the custom GIF; the existing JPEG boot logo remains the fallback. No card is needed at power-on.
 
 ## Custom boot logo
 

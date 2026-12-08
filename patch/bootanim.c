@@ -114,10 +114,31 @@ static void show(void) {
     }
     if (d) closedir(d);
     if (su.n) qsort(su.files, su.n, sizeof *su.files, by_path);
-    void *view = page_list(su.page, su.page, 0, "Startup Screen", su.n+1, 48);
-    page_row_detail(view, 0, "Default", access(DST, 0) ? "In use" : "Restore normal logo", pick);
-    for (int i = 0; i < su.n; ++i)
-        page_row_detail(view, i+1, strrchr(su.files[i], '/')+1, 0, pick);
+    widget_destroy_children(su.page);
+    widget_t *title = page_title(su.page, "Startup Screen", su.n);
+    int top = I(title, W_H);
+    widget_t *view = scroll_view_create(su.page, 0, top, 375, client_h() - top);
+    widget_set_prop_int(view, "yslidable", 1);
+    widget_set_prop_int(view, "xslidable", 0);
+    widget_set_prop_int(view, "virtual_h", ((su.n + 3) / 3) * 104);
+    for (int i = 0; i <= su.n; ++i) {
+        widget_t *tile = list_item_create(view, 7 + i % 3 * 120, i / 3 * 104, 120, 104);
+        widget_use_style(tile, "s_listitem_black");
+        widget_on(tile, EVT_CLICK, pick, (void *)(long)i);
+        if (!i) {
+            widget_t *label = label_create(tile, 0, 0, 120, 104);
+            widget_set_text_utf8(label, "Default");
+        } else {
+            char url[640];
+            tk_snprintf(url, sizeof url, "file://%s", su.files[i-1]);
+            char *ext = strrchr(url, '.');
+            if (ext) strcpy(ext, ".jpg");
+            widget_t *image = image_create(tile, 10, 9, 100, 86);
+            image_base_set_image(image, url);
+            image_set_draw_type(image, IMAGE_DRAW_CENTER);
+        }
+    }
+    page_push(view, 1);
     su_text();
 }
 static int poll(const void *unused) {
