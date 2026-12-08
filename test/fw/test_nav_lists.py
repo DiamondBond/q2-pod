@@ -2571,10 +2571,13 @@ def test_a_glide_that_cannot_hear_its_end_lands_at_once(fw, ui):
     assert fw.calls('slide_menu_set_value')[-1][1][:2] == (home.menu.at, 3)
 
 
-# ringnav's media keys: the radio takes Play on every page but the Bluetooth receive page, where it is the phone's.
-@pytest.mark.parametrize('page, phone', [('bluetoothrecv_page', 1), ('playing_page', 0)])
-def test_the_radio_takes_play_on_every_page_but_the_receive_page(fw, ui, page, phone):
+# ringnav's media keys: the radio takes Play on every page, but not while the Bluetooth receive page is open
+# (bt__recv_pageflag 2): the key goes on to stock, whose page sends it to the phone, or to a dialog over the page.
+@pytest.mark.parametrize('flag, kind, page', [(2, 'window', 'bluetoothrecv_page'), (2, 'dialog', 'volume_dialog'),
+                                              (0, 'window', 'playing_page')])
+def test_the_radio_takes_play_on_every_page_but_while_a_phone_plays_to_the_q2(fw, ui, flag, kind, page):
     players(fw, radio=9)
-    ui.top = ui.widget('window', ui.wm, (0, 30, 375, 290), name=page)
-    assert (key(fw, ui, O['KEY_PLAY']) == STOP) == (not phone)
-    assert sent(fw) == ([] if phone else [b'q'])  # the radio's stop, as test_headset.py sends it
+    fw.var('bt__recv_pageflag', C.c_ubyte).value = flag
+    ui.top = ui.widget(kind, ui.wm, (0, 30, 375, 290), name=page)
+    assert (key(fw, ui, O['KEY_PLAY']) == STOP) == (not flag)
+    assert sent(fw) == ([] if flag else [b'q'])  # the radio's stop, as test_headset.py sends it

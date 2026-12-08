@@ -500,12 +500,6 @@ def test_a_streaming_page_on_top_is_focused(fw, page, focused):
     assert fw.fn('media_focused', C.c_int)() == focused
 
 
-@pytest.mark.parametrize('page, receiving', [('bluetoothrecv_page', 1), ('spotify_page', 0), ('playing_page', 0), ('', 0)])
-def test_the_bluetooth_receive_page_on_top_keeps_the_keys_for_the_phone(fw, page, receiving):
-    top_window(fw, page)
-    assert fw.fn('media_receiving', C.c_int)() == receiving
-
-
 @pytest.mark.parametrize('page', ['spotify_page', 'radio_page'])
 def test_a_focused_page_whose_player_isn_t_running_leaves_the_key_to_stock(fw, page):
     player = Player(fw)
