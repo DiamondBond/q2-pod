@@ -1781,7 +1781,7 @@ TIMEZONES = (
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \ta=%s; { [ -f $a ] && timeout -s KILL 6 /usr/bin/ffmpeg -nostdin -v quiet -re -i $a -t %d -vf "%s" -f fbdev /dev/fb0; } || { '
+             b'   \ta=%s; { [ -f "$a" ] && { /usr/bin/ffmpeg -nostdin -v quiet -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 & p=$!; n=0; while kill -0 "$p" 2>/dev/null && [ "$n" -lt 6 ]; do sleep 1; n=$((n+1)); done; if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null; fi; wait "$p"; }; } || { '
              % (ANIM.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
              b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; };\n'
              % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
