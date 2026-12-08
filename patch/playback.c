@@ -1894,17 +1894,19 @@ static void heard_step(void) {
     }
     heard.size = size;
 }
-/* The Shuffle button's next as it stands, playback_next's stock Shuffle choice (a Play next, back
- * after Previous, or the draw held), read only: it draws nothing and the draw stays for
- * ringnav_shuffle. -1 for none (under 2 in the pool, after a Folder Skip jump) or another play. */
-int playback_held(void) {
+/* Stock Shuffle's next, in ringnav_shuffle's order: a Play next, back after Previous, then the
+ * draw, made here (shuffle_peek, -2 when none can be) only when draw; else the one held, or -1. */
+static int shuffle_next(int draw) {
     unsigned at = (unsigned)M(MCL_POS), n = queue() ? deque_size(queue()) : 0;
-    if (!playback_stock_shuffle() || at >= n || n < 2) return -1;
+    if (at >= n || n < 2) return -1;
     int to = shuffle_forced();
     if (to >= 0) return to;
     if (back_to && (int)at == back_at && (unsigned)back_to <= n) return back_to - 1;
-    return peek_holds(at) ? (int)peek.index : -1;
+    return draw ? shuffle_peek(at) : peek_holds(at) ? (int)peek.index : -1;
 }
+/* The Shuffle button's next as it stands, read only: the draw stays for ringnav_shuffle. -1 for
+ * none (under 2 in the pool, after a Folder Skip jump) or another play. */
+int playback_held(void) { return playback_stock_shuffle() ? shuffle_next(0) : -1; }
 /* Now Playing's "X of N" (np_bar.c, lock_glance.c, btmeta.c), on the UI thread: the playing track's
  * place in a shuffle's order, so it counts 1, 2, 3 as it plays and starts again with Repeat All's
  * next round; under the Shuffle button heard's count, from 1 again past N; at, its queue index,
@@ -1947,13 +1949,7 @@ static int playback_next(void) {
     unsigned at = (unsigned)M(MCL_POS);
     int mode = M(MCL_MODE);
     unsigned n = queue() ? deque_size(queue()) : 0;
-    if (mode == 2) {
-        if (at >= n || n < 2) return -1;
-        int to = shuffle_forced();
-        if (to >= 0) return to;
-        if (back_to && (int)at == back_at && (unsigned)back_to <= n) return back_to - 1;
-        return shuffle_peek(at);
-    }
+    if (mode == 2) return shuffle_next(1);
     if (mode == 3 && n && at + 1 == n) return 0;
     return (mode == 0 || mode == 3) && at + 1 < n ? (int)at + 1 : -1;
 }
