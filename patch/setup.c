@@ -22,6 +22,7 @@ static struct {
     int lang;           /* the Language screen's row selected as it was built */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
+    int alone;          /* Tips opened from About: Return closes it */
     int pods[3];        /* each row's Settings row (a POD_* id) on the screen, by index */
     unsigned go;        /* the timer that shows next */
     unsigned tick;      /* the timer that reads live again */
@@ -87,6 +88,7 @@ static int setup_closed(void *ctx, event_t *event) {
     stop_timer(&su.go);
     stop_timer(&su.tick);
     su.page = su.shutdown = su.live = 0;
+    su.alone = 0;
     return 0;
 }
 
@@ -116,10 +118,11 @@ static int setup_front(void *ctx, event_t *event) {
     live();
     return 0;
 }
-/* Return goes back a screen, and leaves Setup on the first one, as any page does. */
+/* Return goes back a screen, and leaves Setup on the first one, as any page does. Tips opened from
+ * About closes instead: the screen before it is Theme, which is not on show. */
 static int setup_keyup(void *ctx, event_t *event) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
-    later(su.screen - 1);
+    later(su.alone ? -1 : su.screen - 1);
     return STOP;
 }
 
@@ -288,18 +291,33 @@ void setup_restart(void) {
     if (su.page && su.screen == SU_THEME) write_int_config(SU_TIPS, "Q2POD", "SETUP");
 }
 
-/* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
- * after this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
-static void setup_open(int screen) {
-    write_int_config(SU_WELCOME, "Q2POD", "SETUP");
-    g_standbyflag = 0;
-    write_int_config(0, "SYSSET", "STANDBYMODE");
+/* Setup's window on screen: the page, its foreground and live timer, and the screen's rows. */
+static void page_open_at(int screen) {
     su.page = page_open("setup_page", setup_closed, setup_keyup);
     if (!su.page) return;
     widget_on(su.page, EVT_WINDOW_FOREGROUND, setup_front, 0);
     rearm(&su.tick, live_tick, 1000);
     su.screen = screen;
     screen_show();
+}
+
+/* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
+ * after this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
+static void setup_open(int screen) {
+    write_int_config(SU_WELCOME, "Q2POD", "SETUP");
+    g_standbyflag = 0;
+    write_int_config(0, "SYSSET", "STANDBYMODE");
+    su.alone = 0;
+    page_open_at(screen);
+}
+
+/* About's Tips row (settings.c): the Tips screen over About, alone. Nothing is written and
+ * Auto-standby stays as it is; Return or a tip's Centre closes it. Does nothing while Setup is
+ * open. */
+void setup_tips(void) {
+    if (su.page) return;
+    su.alone = 1;
+    page_open_at(SU_TIPS);
 }
 
 /* power_poll, each UI pass: Setup opens on the first pass with Home on top and the screen lit, when

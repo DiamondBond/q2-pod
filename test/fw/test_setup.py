@@ -2,7 +2,7 @@
 config.ini and no SETUP key opens it on the first UI pass with Home on top and the screen lit. Its rows write their keys,
 Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, the Wi-Fi row follows the link, a
 language restarts into it and Setup goes on, a theme pick goes on to Tips (through a restart too), Tips' Centre ends it,
-and Return goes back a screen."""
+and Return goes back a screen. About's Tips row shows the tips alone, and Return closes them."""
 import ctypes as C
 
 import pytest
@@ -424,6 +424,25 @@ def test_return_on_tips_goes_back_to_theme(q2):
     q2.key_up(KEY_RETURN)
     q2.run_timers()
     assert q2.top() == 'setup_page' and 'Theme' in q2.rows() and q2.selected() == 0
+
+
+def test_about_s_tips_row_opens_the_tips_alone_and_writes_nothing(q2):
+    q2.var('g_standbyflag').value = 1
+    q2.flash.ini[(b'SYSSET', b'STANDBYMODE')] = b'1'
+    ini = dict(q2.flash.ini)
+    q2.fw.fn('setup_tips', None)()
+    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.selected() == 0
+    assert q2.flash.ini == ini and q2.var('g_standbyflag').value == 1 and q2.dialogs == []
+    q2.key_up(KEY_RETURN)  # alone, Return closes it: not Theme, which is the screen before Tips
+    q2.run_timers()
+    assert q2.top() == 'home_page' and q2.flash.ini == ini
+
+
+def test_about_s_tips_row_does_nothing_while_setup_is_open(q2):
+    lit(q2)
+    before = q2.rows()
+    q2.fw.fn('setup_tips', None)()
+    assert q2.top() == 'setup_page' and q2.rows() == before and 'Get Started' in before
 
 
 def test_a_theme_pick_on_the_same_set_applies_live_and_goes_on_to_tips(q2):
