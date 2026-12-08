@@ -289,6 +289,7 @@ A = '<option setting="accent" key="ACCENT"/>'
 V = '<value label="Off" set="ipod"/><value label="On" set="ipod"/>'
 P = '<geometry name="pico" bar="26"/>'
 C = '<colorSchemes accents="cobalt"/><option setting="accent" key="ACCENT" default="cobalt" preset="cobalt"/>'
+ROWS_NEEDED = 'playing.scrubber: painter rows and volume.panel classic-light need its rows'  # paint_rows_bar's
 @pytest.mark.parametrize('body, attrs, message', [
     ('<option setting="light"/>', None, 'no accent option'),
     ('<option setting="accent"/>', N, 'accent: no key'),
@@ -314,6 +315,8 @@ C = '<colorSchemes accents="cobalt"/><option setting="accent" key="ACCENT" defau
     (C.replace('"cobalt"/>', '"cobalt green"/>', 1) + '<colorScheme name="cobalt" sel.stops="#08a6e7 0, #0065d6 100"/>'
      '<view name="list"><element name="selection" painter="stops"/></view>', None, "selection: painter stops needs every offered scheme's sel.stops"),
     ('<view name="bar"><element name="battery" painter="classic-light"/></view>', None, 'battery: this painter needs stops'),
+    ('<view name="playing"><element name="scrubber" painter="rows"/></view>', None, ROWS_NEEDED),
+    ('<view name="volume"><element name="panel" painter="classic-light"/></view>', None, ROWS_NEEDED),
     (C + '<view name="pages"><element name="own" art_final="1"/></view>', None, "pages.own: art_final is for classic-light's own images and the flat look's only"),
     (C + '<view name="pages"><element name="quick" light_ground="#f2f2f7"/></view>', None, "pages.quick.light_ground and pages.date.gap are the flat look's"),
     (C + '<view name="pages"><element name="own" painter="classic-light"/><element name="date" gap="6"/></view>', None,
@@ -336,6 +339,7 @@ def test_validate_accepts():
     '<colorScheme name="cobalt" light.sel.stops="#08a6e7 0, #0065d6 100"/><view name="list"><element name="selection" painter="stops"/></view>'
     '<view name="card"><element name="theme" colors="0"/></view>',
     '<view name="bar"><element name="battery" painter="classic-light" stops="#90b27d 0, #539933 100"/></view>',
+    '<view name="playing"><element name="scrubber" painter="rows" dark_track="#4e4d4e"/></view>',
 ])
 def test_validate_accepts_a_painter_with_its_stops(body):
     assert theme.validate(resolved(C + body), 't.xml') is None
@@ -527,7 +531,7 @@ MINIMAL_FIELDS = [('name', '"Minimal"'), ('painter[PAINT_SELECTION]', 'SEL_CARD'
                   ('np_scrub', 8), ('np_track', 'theme_array1'), ('np_fill', 'theme_array0'), ('art_square', 0), ('card_colors', 1), ('font[ROLE_TITLE]', 'FONT_DEFAULT'), ('font[ROLE_META]', 'FONT_DEFAULT'),
                   ('font_px[ROLE_TITLE]', 0), ('font_px[ROLE_META]', 0), ('font[ROLE_BAR]', 'FONT_DEFAULT'), ('font_px[ROLE_BAR]', 0),
                   ('batt', 'theme_array0'), ('batt_line', '{0, 0}'), ('batt_empty', 'theme_array0'), ('batt_low', 0), ('batt_low_w', 0), ('batt_edge', 0), ('batt_corner_a', 0), ('batt_foot_a', 0), ('batt_shade_a', 0), ('batt_soft_a', 0), ('batt_soft_top_a', 0), ('batt_emboss_a', 0), ('batt_emboss_nub_a', 0), ('bar_bt_dy', 0), ('bar_wifi_dy', 0), ('sb_w', 0), ('sb_right', 0), ('sb_top', 0), ('sb_bottom', 0), ('sb_min', 0), ('sb_thumb', '{0, 0}'),
-                  ('np_rows', 'theme_array2'), ('accent_slot', '&st.minimal_accent'), ('accent_key', '"MINIMAL_ACCENT"'),
+                  ('np_rows', 0), ('accent_slot', '&st.minimal_accent'), ('accent_key', '"MINIMAL_ACCENT"'),
                   ('schemes', 'minimal_schemes'), ('light', 'minimal_schemes'), ('n_schemes', 11), ('opts', 'minimal_opts'), ('n_opts', 10),
                   ('undeclared', 0), ('np_layout', 'NP_IPOD'),
                   *CF_TODAY.items(), ('page_row', 48), ('page_detail', 64), ('page_title_h', 48), ('page_x', 36), ('page_cap_y', 4), ('page_cap_h', 32), ('page_det_y', 36), ('page_det_h', 24), ('geom', 0),
@@ -563,7 +567,6 @@ def test_emit(tmp_path):
         '    { .setting = SETTING_NPCENTRED, .def = -1, .preset = 0, .keep = -1, .values = 0x0 },',
         '};',
         'static const stops_t theme_array1[] = {{0}, {0}};',
-        'static const unsigned theme_array2[4][NP_ROWS] = {{0}, {0}, {0}, {0}};',
         'const theme_t themes[THEME_N] = {',
         '    {', *(f'        .{k} = {v},' for k, v in MINIMAL_FIELDS), '    },',
         '};', '']))
@@ -575,8 +578,7 @@ def test_emit_both(tmp_path):
     assert [l.split(' = ')[0] for l in text.splitlines() if l.startswith('static const')] == [
         'static const stops_t theme_array0[]', 'static const scheme_t minimal_schemes[]', 'static const option_t minimal_opts[]',
         'static const scheme_t modern_schemes[]', 'static const option_t modern_opts[]',
-        'static const stops_t theme_array1[]', 'static const unsigned theme_array2[4][NP_ROWS]',
-        'static const stops_t theme_array3[]',  # Modern's pane
+        'static const stops_t theme_array1[]', 'static const stops_t theme_array2[]',  # Modern's pane
         'static const volatile short geom_vals[GEOM_N][V_N]']
     assert 'extern const theme_t themes[THEME_N];' in (tmp_path/'themes.h').read_text()  # navigation.c's picker
     assert ('    { .tones = accents[7], .flags = 0, .fill = 0x000000, .chevron = 0x000000, .muted = 0x000000, .bar_light = 0x000000, '
@@ -1310,7 +1312,7 @@ def test_emit_shares_a_theme_s_rows_with_the_one_it_repeats(tmp_path):
 
 def test_emit_writes_each_stops_and_rows_array_once(tmp_path):
     """A scheme's and a theme's stops and a theme's rows point at arrays: one per distinct value, Classic Modern at
-    Classic's, none at zeros."""
+    Classic's, no stops at zero stops and no rows at 0."""
     theme.emit(theme.builtins(), tmp_path)
     inc = (tmp_path/'themes.inc').read_text()
     arrays = dict(re.findall(r'static const (?:stops_t|unsigned) (theme_array\d+)\S* = (.*);', inc))
@@ -1318,7 +1320,7 @@ def test_emit_writes_each_stops_and_rows_array_once(tmp_path):
     sel = re.findall(r'\.sel = (\w+),', inc)
     assert len(sel) == 44 and len(set(sel)) == 11 and arrays[sel[0]] == '{{0}}'  # none, and Classic's 10 bands, both halves
     rows, track = (re.findall(rf'\.{f} = (\w+),', inc) for f in ('np_rows', 'np_track'))
-    assert rows[1] == rows[3] != rows[0] == rows[2] == rows[4] and arrays[rows[0]] == '{{0}, {0}, {0}, {0}}'
+    assert rows[0] == rows[2] == rows[4] == '0' and rows[1] == rows[3] in arrays  # rows only where painted
     assert track[1] == track[3] != track[0] and arrays[track[0]] == '{{0}, {0}}' and arrays[track[1]].startswith('{{13, ')
 
 

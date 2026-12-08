@@ -201,7 +201,7 @@ typedef struct {
     const stops_t *np_fill;  /* ... its played part under the theme's own scheme (Classic Blue),
                                 both halves; n 0: the scheme's band */
     const unsigned (*np_rows)[NP_ROWS]; /* [4] SCRUB_ROWS: 0xAARRGGBB; dark track, fill, light
-                                           track, fill */
+                                           track, fill; 0 in a theme that paints no rows */
     unsigned np_info_value[2];          /* the info page's values, final: [0] dark, [1] light */
     /* Split's panel where no cover shows (home_pane_paint), final: [0] dark, [1] light; n 0:
      * HOME_PLACEHOLDER. pane_shadow is

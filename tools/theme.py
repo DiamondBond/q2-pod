@@ -962,6 +962,10 @@ def validate(t, name):
         err('card.theme.colors needs one scheme array for both halves')
     if t['painter[PAINT_BATTERY]'] == list(CHOICES['bar.battery.painter']).index('classic-light') and not t['batt']:
         err('battery: this painter needs stops')
+    if ((t['painter[PAINT_SCRUB]'] == list(CHOICES['playing.scrubber.painter']).index('rows') or
+         t['painter[PAINT_VOLUME]'] == list(CHOICES['volume.panel.painter']).index('classic-light')) and
+            not any(t[k.field] for k in SCHEMA.values() if k.type == 'rows')):  # paint_rows_bar's: emit writes none
+        err('playing.scrubber: painter rows and volume.panel classic-light need its rows')
     for n in sorted({t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())}):
         # the bar's own label is laid out at bar_px (tools/ipod.py status_metrics), its text drawn at font_size; the payload
         # reads a font_size as the set's bar holding the title (status_bar.c bar_sync)
@@ -1228,7 +1232,8 @@ def emit(themes, out, redirects={}):
         # theme_t order: the live element fields, the pointers and n_opts, then the 'open' fields.
         fields = [('name', json.dumps(t['name'])),
                   *((k.field, field(k)) for k in SCHEMA.values() if k.cls == 'live' and view_attr(k.path) and k.type != 'rows'),
-                  ('np_rows', pool('unsigned @[4][NP_ROWS]', '{%s}' % ', '.join(c(k, t[k.field]) for k in np_rows))),
+                  ('np_rows', pool('unsigned @[4][NP_ROWS]', '{%s}' % ', '.join(c(k, t[k.field]) for k in np_rows))
+                   if any(t[k.field] for k in np_rows) else 0),  # 0: none, as validate keeps it to themes that don't paint rows
                   ('accent_slot', ACCENT_KEYS.get(t['accent_key']) or f'&st.own[{keys.index(t["accent_key"])}]'), ('accent_key', json.dumps(t['accent_key'])),
                   ('schemes', named[c_name(t)][0]), ('light', named[c_name(t)][1]),
                   ('n_schemes', len(t['schemes'])),
