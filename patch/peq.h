@@ -776,7 +776,7 @@ void headset_volume_key(char *key);
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
 int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
 void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
-int media_owner(void), media_playing(void), media_focused(void);
+int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
 void media_set_playing(int playing), media_key(unsigned key);
 int radio_media(unsigned key), spot_media(unsigned key);
 int headset_gain(void);

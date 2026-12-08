@@ -17,6 +17,7 @@ from test_coverflow import COVERS, TRACKS, Home, Rec, cf, deque_of  # coverflow_
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_navigation import Config
 from test_nav_playing import wide
+from test_headset import players, sent  # the radio and Spotify players' fakes, and what they're sent
 from conftest import Config as AllKeysConfig  # reads every key, an empty default too
 
 W_PARENT, W_EMITTER = O['W_PARENT'], O['W_EMITTER']
@@ -2568,3 +2569,12 @@ def test_a_glide_that_cannot_hear_its_end_lands_at_once(fw, ui):
     key(fw, ui, KEY_NEXT)
     assert len(home.destroyed) == 1 and not home.started and home.menu.ptr(O['SLIDE_ANIMATOR']) == 0
     assert fw.calls('slide_menu_set_value')[-1][1][:2] == (home.menu.at, 3)
+
+
+# ringnav's media keys: the radio takes Play on every page but the Bluetooth receive page, where it is the phone's.
+@pytest.mark.parametrize('page, phone', [('bluetoothrecv_page', 1), ('playing_page', 0)])
+def test_the_radio_takes_play_on_every_page_but_the_receive_page(fw, ui, page, phone):
+    players(fw, radio=9)
+    ui.top = ui.widget('window', ui.wm, (0, 30, 375, 290), name=page)
+    assert (key(fw, ui, O['KEY_PLAY']) == STOP) == (not phone)
+    assert sent(fw) == ([] if phone else [b'q'])  # the radio's stop, as test_headset.py sends it

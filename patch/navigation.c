@@ -4722,8 +4722,9 @@ int ringnav(void *ctx, event_t *event) {
     if (search_key(key)) return STOP;
     int result = usb_prompt() ? 0 : stock_keyup_trampoline(ctx, event);
     if (key == KEY_PLAY && hold_released()) return STOP;
-    /* Media controls follow the active source, including when local Now Playing is visible. */
-    if (!result && (media_focused() || media_owner() != 1) &&
+    /* Media controls follow the active source, including when local Now Playing is visible; the
+     * Bluetooth receive page's are the phone's, so they go on to stock. */
+    if (!result && !media_receiving() && (media_focused() || media_owner() != 1) &&
         (key == KEY_PLAY || key == KEY_FWD_BTN || key == KEY_BACK_BTN)) {
         media_key(key);
         return STOP;
