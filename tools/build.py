@@ -290,25 +290,27 @@ REMOTE = 'usr/bin/q2remote'
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
-# Play the installed GIF during the original early splash, before the player takes the framebuffer.
+# Keep the original early splash worker, but play the GIF once the drivers have initialized.
 ANIM, ANIM_MAX_S = '/mnt/data/startup.gif', 3
 ANIM_FLAG = '/tmp/q2-bootanim'
 ANIM_PID, ANIM_LOG = ANIM_FLAG + '.pid', ANIM_FLAG + '.log'
+ANIM_READY = ANIM_FLAG + '.ready'
 ANIM_VF = 'format=bgra'
 # Publish the flag before launching the stock background function. Clear it only after its last draw.
 ANIM_HOOK = (b'        jpeg_display &\n',
              f'''        if [ -f {ANIM} ] && : >{ANIM_FLAG}; then
-            rm -f {ANIM_PID}
+            rm -f {ANIM_PID} {ANIM_READY}
             : >{ANIM_LOG}
-            (q2_anim=1; jpeg_display || :; rm -f {ANIM_FLAG} {ANIM_PID}) &
+            (q2_anim=1; jpeg_display || :; rm -f {ANIM_FLAG} {ANIM_PID} {ANIM_READY}) &
         else
             jpeg_display &
         fi
 '''.encode())
 # Cancel before killing the registered renderer: no late child can start once the flag is gone.
-ANIM_WAIT = f'''i=0; while [ -f {ANIM_FLAG} ] && [ "$i" -lt 14 ]; do sleep 1; i=$((i+1)); done
+ANIM_WAIT = f'''if [ -f {ANIM_FLAG} ]; then : >{ANIM_READY}; fi
+        i=0; while [ -f {ANIM_FLAG} ] && [ "$i" -lt 14 ]; do sleep 1; i=$((i+1)); done
         if [ -f {ANIM_FLAG} ]; then
-            rm -f {ANIM_FLAG}
+            rm -f {ANIM_FLAG} {ANIM_READY}
             p=$(cat {ANIM_PID} 2>/dev/null)
             case "$p" in ''|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null;; esac
             echo "splash handoff timeout" >>{ANIM_LOG}
@@ -1794,7 +1796,7 @@ TIMEZONES = (
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 # The child waits for its PID to be published before it can draw. S90 can revoke permission
 # even when the framebuffer appears late or a renderer has not yet registered its PID.
-ANIM_RENDER = f'''a={ANIM}; f={ANIM_FLAG}; r={ANIM_PID}; log={ANIM_LOG}
+ANIM_RENDER = f'''a={ANIM}; f={ANIM_FLAG}; r={ANIM_PID}; log={ANIM_LOG}; ready={ANIM_READY}
     q2_render() {{
         [ -f "$f" ] || return 1
         rm -f "$r"
@@ -1807,10 +1809,17 @@ ANIM_RENDER = f'''a={ANIM}; f={ANIM_FLAG}; r={ANIM_PID}; log={ANIM_LOG}
     '''.encode()
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
              b'   \t' + ANIM_RENDER +
-             b'{ [ "$q2_anim" = 1 ] && q2_render /usr/bin/ffmpeg -nostdin -v error -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 2>"$log"; } || { '
-             % (ANIM_MAX_S, ANIM_VF.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; if [ "$q2_anim" = 1 ]; then echo "GIF failed; trying JPEG" >>"$log"; q2_render display_logo "$l"; else display_logo "$l"; fi; };\n'
-             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
+             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; '
+             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()) +
+             b'if [ "$q2_anim" = 1 ]; then '
+             b'while [ -f "$f" ] && [ ! -f "$ready" ]; do usleep 20000; done; '
+             b'if [ -f "$f" ]; then '
+             b'echo "drivers ready; enabling framebuffer" >>"$log"; q2_render display_logo "$l"; '
+             b'echo "GIF playback starting" >>"$log"; '
+             b'if q2_render /usr/bin/ffmpeg -nostdin -v error -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 2>>"$log"; then '
+             b'echo "GIF playback finished" >>"$log"; else '
+             b'echo "GIF failed; trying JPEG" >>"$log"; q2_render display_logo "$l"; fi; fi; '
+             b'else display_logo "$l"; fi;\n' % (ANIM_MAX_S, ANIM_VF.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()
     return (1 if sign == '+' else -1) * (int(h) * 60 + int(m or 0))
