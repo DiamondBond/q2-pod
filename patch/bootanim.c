@@ -3,7 +3,8 @@
 #include "navigation.h"
 #define DST "/mnt/data/startup.gif"
 #define DIR "/mnt/mmc/.q2/bootanimations"
-#define PAL "/tmp/startup-pal.png"
+#define SRC "/mnt/data/startup-input.gif"
+#define PAL "/mnt/data/startup-pal.png"
 #define MAX (512 * 1024)
 #define FILES 128
 #ifdef PEQ_HOST
@@ -15,7 +16,6 @@ __asm__(".set push\n.set noreorder\n"
         ".globl su_nice\nsu_nice:\nli $v0,4034\nsyscall\njr $ra\nnop\n"
         ".set pop\n");
 #endif
-
 
 static struct {
     void *page, *row;
@@ -29,28 +29,31 @@ static struct {
 /* Bound frame rectangles, count and duration before handing data to ffmpeg. */
 static int valid_gif(const unsigned char *b, unsigned n, unsigned w, unsigned h) {
     if (!b || n < 14 || (memcmp(b, "GIF87a", 6) && memcmp(b, "GIF89a", 6)) ||
-        (unsigned)(b[6] | b[7] << 8) != w || (unsigned)(b[8] | b[9] << 8) != h) return 0;
+        (unsigned)(b[6] | b[7] << 8) != w || (unsigned)(b[8] | b[9] << 8) != h)
+        return 0;
     unsigned i = 13, frames = 0, total = 0, delay = 10;
     if (b[10] & 128) i += 3u << ((b[10] & 7) + 1);
     while (i < n) {
-        if (b[i] == 0x3b) return frames && i == n - 1;
+        if (b[i] == 0x3b) return frames && i == n - 1 && frames * 100 <= total * 15 + 10;
         if (b[i] == 0x21 && n - i >= 3) {
-            if (b[i+1] == 0xf9) {
-                if (n - i < 8 || b[i+2] != 4 || b[i+7]) return 0;
-                delay = b[i+4] | b[i+5] << 8;
+            if (b[i + 1] == 0xf9) {
+                if (n - i < 8 || b[i + 2] != 4 || b[i + 7]) return 0;
+                delay = b[i + 4] | b[i + 5] << 8;
                 if (delay < 2) delay = 10;
             }
             i += 2;
         } else if (b[i] == 0x2c && n - i >= 11) {
-            unsigned x = b[i+1] | b[i+2] << 8, y = b[i+3] | b[i+4] << 8;
-            unsigned fw = b[i+5] | b[i+6] << 8, fh = b[i+7] | b[i+8] << 8;
-            if (!fw || !fh || x+fw > w || y+fh > h || delay < 7 ||
-                ++frames > 42 || (total += delay) > 300) return 0;
+            unsigned x = b[i + 1] | b[i + 2] << 8, y = b[i + 3] | b[i + 4] << 8;
+            unsigned fw = b[i + 5] | b[i + 6] << 8, fh = b[i + 7] | b[i + 8] << 8;
+            if (!fw || !fh || x + fw > w || y + fh > h || delay < 6 || ++frames > 45 ||
+                (total += delay) > 300)
+                return 0;
             delay = 10;
-            unsigned flags = b[i+9];
+            unsigned flags = b[i + 9];
             i += 11;
             if (flags & 128) i += 3u << ((flags & 7) + 1);
-        } else return 0;
+        } else
+            return 0;
         while (i < n && b[i]) i += 1 + b[i];
         if (i >= n) return 0;
         ++i;
@@ -64,32 +67,49 @@ static int checked(const char *path, unsigned w, unsigned h) {
     free(b);
     return ok;
 }
-static int convert(int pass) {
-    int pid = fork(), status;
+static int convert(int pass, unsigned *left) {
+    int pid = fork();
     if (!pid) {
         child_oom_first();
         su_nice(19);
         if (!pass)
             execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y",
-                  "-i", su.src, "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
+                  "-i", SRC, "-t", "3", "-vf", "transpose=clock,palettegen", PAL, (char *)0);
         else
             execl("/usr/bin/ffmpeg", "/usr/bin/ffmpeg", "-nostdin", "-v", "quiet", "-y",
-                  "-i", su.src, "-i", PAL, "-t", "3", "-lavfi",
+                  "-i", SRC, "-i", PAL, "-t", "3", "-lavfi",
                   "transpose=clock[a];[a][1:v]paletteuse", "-f", "gif", DST ".tmp", (char *)0);
         child_exit(127);
     }
-    return pid > 0 && waitpid(pid, &status, 0) == pid && !status;
+    return pid > 0 && !ff_reap(pid, left);
+}
+/* Decode only the exact bytes validated, never reopen the card path in ffmpeg. */
+static int stage(void) {
+    unsigned n = 0;
+    unsigned char *b = read_all(su.src, MAX, &n);
+    int ok = valid_gif(b, n, 375, 320);
+    if (ok) {
+        void *f = fopen(SRC, "wb");
+        ok = 0;
+        if (f) {
+            int written = fwrite(b, 1, n, f) == n;
+            ok = !fclose(f) && written;
+        }
+    }
+    free(b);
+    return ok;
 }
 static void *job(void *unused) {
-    su.ok = checked(su.src, 375, 320) && card_room("/mnt/data", 5, 0) &&
-            convert(0) && convert(1) && checked(DST ".tmp", 320, 375) &&
-            !rename(DST ".tmp", DST);
-    unlink(PAL), unlink(DST ".tmp");
+    unsigned left = FF_WAIT_MS;
+    su.ok = card_room("/mnt/data", 5, 0) && stage() && convert(0, &left) &&
+            convert(1, &left) && checked(DST ".tmp", 320, 375) && !rename(DST ".tmp", DST);
+    unlink(SRC), unlink(PAL), unlink(DST ".tmp");
     su.busy = 0;
     return 0;
 }
 static void su_text(void) {
-    if (su.row) row_label(su.row, access(DST, 0) ? "Startup Screen: Default" : "Startup Screen: Animation");
+    if (su.row)
+        row_label(su.row, access(DST, 0) ? "Startup Screen: Default" : "Startup Screen: Animation");
 }
 static void drop(void) {
     for (int i = 0; i < su.n; ++i) free(su.files[i]);
@@ -101,6 +121,7 @@ static int by_path(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 static int pick(void *ctx, event_t *event);
+static int preparing(void *ctx, event_t *event) { return 0; }
 static void show(void) {
     drop();
     su.files = calloc(FILES, sizeof *su.files);
@@ -146,7 +167,7 @@ static int poll(const void *unused) {
     su.timer = 0;
     if (su.page) {
         show();
-        toast(su.ok ? "Startup screen saved. Restart to view." : "Could not save startup GIF");
+        toast(su.ok ? "Startup screen saved. Restart to view." : "GIF: 375x320, 512 KB, 3 s, 15 fps max; or save failed");
     }
     su_text();
     return 0;
@@ -161,10 +182,6 @@ static int apply(const void *unused) {
     }
     if (su.want > su.n) return 0;
     const char *path = su.files[su.want-1];
-    if (!checked(path, 375, 320)) {
-        toast("GIF: 375x320, 512 KB, 3 s, 15 fps max");
-        return 0;
-    }
     tk_snprintf(su.src, sizeof su.src, "%s", path);
     su.busy = 1;
     if (pthread_create(&su.thread, 0, job, 0)) {
@@ -174,7 +191,7 @@ static int apply(const void *unused) {
     }
     pthread_detach(su.thread);
     void *view = page_list(su.page, su.page, 0, "Startup Screen", 1, 48);
-    page_row_detail(view, 0, "Preparing animation", 0, pick);
+    page_row_detail(view, 0, "Preparing animation", 0, preparing);
     rearm(&su.timer, poll, 300);
     return 0;
 }

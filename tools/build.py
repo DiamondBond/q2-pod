@@ -291,10 +291,15 @@ MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
 # Play the installed GIF before the player takes the framebuffer.
-ANIM, ANIM_FLAG, ANIM_MAX_S = '/mnt/data/startup.gif', '/tmp/q2-bootanim', 3  # startup.c ANIM_CS
+ANIM, ANIM_MAX_S = '/mnt/data/startup.gif', 3
 ANIM_VF = 'format=bgra'
+# A saved animation has one synchronous owner, S90play. The stock JPEG-only boot stays asynchronous.
 ANIM_HOOK = (b'        jpeg_display &\n',
-             b'        [ -f %s ] && : >%s\n        jpeg_display &\n' % (ANIM.encode(), ANIM_FLAG.encode()))
+             b'        if [ "$Q2_SYNC_LOGO" = 1 ]; then\n'
+             b'            [ -e /dev/fb0 ] && jpeg_display\n'
+             b'        elif [ ! -f /mnt/data/startup.gif ]; then\n'
+             b'            jpeg_display &\n'
+             b'        fi\n')
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
@@ -351,12 +356,9 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # the boot animation plays to its end before anything else takes the screen (ANIM_HOOK; S11logo removes the flag)
-        i=0; while [ -e {ANIM_FLAG} ] && [ $i -lt {ANIM_MAX_S * 10 + 30} ]; do usleep 100000; i=$((i+1)); done
-        # still playing (a slow Q2): the player takes the screen now, so the animation's ffmpeg (its pid is in the
-        # flag, LOGO_HOOK) stops; the flag goes first, so the splash hook doesn't draw the logo over the player as it
-        # would for a GIF ffmpeg can't play
-        [ -e {ANIM_FLAG} ] && {{ p=$(cat {ANIM_FLAG} 2>/dev/null); rm -f {ANIM_FLAG}; [ -n "$p" ] && kill -9 $p 2>/dev/null; }}
+        # S11 skipped the background splash when a GIF was installed. Run it here and wait
+        # for both ffmpeg and any JPEG fallback to finish before handing over the framebuffer.
+        if [ -f {ANIM} ]; then Q2_SYNC_LOGO=1 /etc/init.d/S11logo_display_shell; fi
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
@@ -1779,11 +1781,10 @@ TIMEZONES = (
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \ta=%s; f=%s; { [ -f $a ] && { /usr/bin/ffmpeg -nostdin -v quiet -re -i $a -t %d -vf "%s" -f fbdev /dev/fb0 & echo $! >$f; wait $!; }; } || { [ -f $a ] && [ ! -e $f ]; } || { '
-             % (ANIM.encode(), ANIM_FLAG.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; }; rm -f %s\n'
-             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode(),
-                ANIM_FLAG.encode()))
+             b'   \ta=%s; { [ -f $a ] && timeout -s KILL 6 /usr/bin/ffmpeg -nostdin -v quiet -re -i $a -t %d -vf "%s" -f fbdev /dev/fb0; } || { '
+             % (ANIM.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
+             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; };\n'
+             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()
     return (1 if sign == '+' else -1) * (int(h) * 60 + int(m or 0))
