@@ -264,10 +264,13 @@ QUEUE_LEAF = ('main_loop_queue_event', 0x6603c8, 'ringnav_queue_event', (0x10800
 # get_glyph): every glyph drawn or measured. The payload does the whole of it, a language pack's font giving
 # GLYPH_FALLBACK's characters (script.c ringnav_font_glyph).
 FONT_GLYPH_LEAF = ('font_get_glyph', 0x658890, 'ringnav_font_glyph', (0x10800008, 0, 0x8c990024))
-# Right-to-left scripts (Hebrew to Arabic Extended-A, both blocks of presentation forms) and the zero-width,
-# joining and direction controls FriBidi leaves in a visual string (U+FEFF its lam-alef filler): no face here
-# has one (font_quotes checks default.ttf), so a language pack's font draws them; and U+E7E0-EFFF, its shaped
+# Right-to-left scripts (Hebrew to Arabic Extended-A, both blocks of presentation forms), which no face here
+# has (font_quotes checks default.ttf), so a language pack's font draws them; and U+E7E0-EFFF, its shaped
 # Tamil syllables (script.c tamil_cluster). Its Devanagari ones, from U+F0000, are script.c's DEVA_GLYPH.
+# The zero-width, joining and direction controls FriBidi leaves in a visual string (U+FEFF its lam-alef
+# filler) stay in the list for font_quotes, not the pack lookup: the build fails if stock's default.ttf maps
+# any listed character, which is what proves that answering them early (ringnav_font_glyph) loses no glyph
+# of stock's face.
 GLYPH_FALLBACK = ((0x0590, 0x08ff), (0x200b, 0x200f), (0x2066, 0x2069), (0xe7e0, 0xefff), (0xfb1d, 0xfdff), (0xfe70, 0xfeff))
 GLYPH_FALLBACK_MACRO = '#define GLYPH_FALLBACK_RANGES {' + ','.join(f'0x{u:x}' for r in GLYPH_FALLBACK for u in r) + '}'
 # Internet Radio's player and Spotify's sink (patch/video.c): a separate executable against the

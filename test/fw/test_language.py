@@ -568,18 +568,22 @@ def test_a_packs_font_draws_what_no_face_has(fw, lang, copied):
 
 
 def test_a_zero_width_control_is_found_with_no_advance(fw, lang):
-    """script.c ringnav_font_glyph: FriBidi's lam-alef filler and the other zero-width controls are found, no ink
-    and no advance, asking no font: stb's get_glyph calls a glyph with no ink missing, and the pen moved past it."""
+    """script.c ringnav_font_glyph: FriBidi's lam-alef filler and the other zero-width controls are found,
+    with no ink, as stb answers a space, but with no advance, and ask no font (zero_width says why)."""
     got: list = []
     stock, pack = font(got, 'stock'), font(got, 'pack')
     lang.files['/mnt/data/q2-font.ttf'] = sfnt()
     fw.mock('font_stb_create', lambda *_: C.addressof(pack))
     glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
-    for c in (0xfeff, 0x200b, 0x200f, 0x2066, 0x2069, 0x61c):
+    for c in (*range(0x200b, 0x2010), *range(0x2066, 0x206a), 0x61c, 0xfeff):
         g = C.create_string_buffer(b'\xff' * 32)  # glyph_t is 24 bytes on the host (its data pointer is 8)
         assert glyph(C.addressof(stock), c, 20, g) == 0 and g.raw[:24] == bytes(24)
     assert got == []
-    assert glyph(C.addressof(stock), 0x2070, 20, C.create_string_buffer(32)) == 0 and got == [('stock', 0x2070, 20)]
+    # not zero-width, still asked: the pack for U+061B and U+061D (in its range), stock for the rest
+    asked = [(0x61b, 'pack'), (0x61d, 'pack'), (0x200a, 'stock'), (0x206a, 'stock'), (0x2070, 'stock')]
+    for c, _ in asked:
+        assert glyph(C.addressof(stock), c, 20, C.create_string_buffer(32)) == 0
+    assert got == [(name, c, 20) for c, name in asked]
     assert glyph(C.addressof(stock), 0xfeff, 20, None) == 0x10  # stock's bad params: no glyph to fill
 
 

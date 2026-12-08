@@ -51,11 +51,11 @@ static int face_has(int face, const unsigned *c, int n) {
     return 1;
 }
 
-/* A language pack's font, for the characters GLYPH_FALLBACK_RANGES lists: right-to-left scripts and
- * their joining and direction controls, which no face here has (build.py checks stock's maps none),
- * and the shaped Tamil syllables; and for the shaped Devanagari ones. language.c copies it to the
- * Q2; it is read at the first such character drawn or measured, the UI thread's. Without it they
- * stay as before: stock's blank .notdef. */
+/* A language pack's font draws the right-to-left scripts, which no face here has (build.py checks
+ * stock's maps none), and the shaped Tamil and Devanagari syllables. ringnav_font_glyph answers the
+ * zero-width controls itself. language.c copies it to the Q2; it is read at the first such
+ * character drawn or measured, the UI thread's. Without it they stay as before: stock's
+ * blank .notdef. */
 #define GLYPH_FONT PEQ_ROOT "/mnt/data/q2-font.ttf"
 #define GLYPH_FONT_BYTES (4u << 20)
 /* The shaped Devanagari syllables' codes (devanagari_cluster), past GLYPH_FALLBACK's 16 bits */
@@ -437,8 +437,9 @@ static int zero_width(unsigned c) {
  * font's get_glyph, the pack's font's for a character it is for, a picked theme's face's for one
  * it has (picked_face), stock's default.ttf's for one a subset face lacks, the pack's cjk.ttf for a
  * CJK character default.ttf lacks (cjk_dropped), a combining mark placed over its letter
- * (mark_place). A zero-width control is found with no ink and no advance, as stb answers a space,
- * whatever the font. Bad params (0x10) as stock's for no font, no get_glyph or no glyph. */
+ * (mark_place). A zero-width control is found, with no ink, as stb answers a space, but with no
+ * advance, whatever the font (zero_width). Bad params (0x10) as stock's for no font, no get_glyph
+ * or no glyph. */
 int ringnav_font_glyph(font_t *font, unsigned chr, unsigned size, void *glyph) {
     const font_t *asked = font;
     font_t *own;
