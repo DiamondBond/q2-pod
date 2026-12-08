@@ -290,16 +290,29 @@ REMOTE = 'usr/bin/q2remote'
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
-# Play the installed GIF before the player takes the framebuffer.
+# Play the installed GIF during the original early splash, before the player takes the framebuffer.
 ANIM, ANIM_MAX_S = '/mnt/data/startup.gif', 3
+ANIM_FLAG = '/tmp/q2-bootanim'
+ANIM_PID, ANIM_LOG = ANIM_FLAG + '.pid', ANIM_FLAG + '.log'
 ANIM_VF = 'format=bgra'
-# A saved animation has one synchronous owner, S90play. The stock JPEG-only boot stays asynchronous.
+# Publish the flag before launching the stock background function. Clear it only after its last draw.
 ANIM_HOOK = (b'        jpeg_display &\n',
-             b'        if [ "$Q2_SYNC_LOGO" = 1 ]; then\n'
-             b'            [ -e /dev/fb0 ] && jpeg_display\n'
-             b'        elif [ ! -f /mnt/data/startup.gif ]; then\n'
-             b'            jpeg_display &\n'
-             b'        fi\n')
+             f'''        if [ -f {ANIM} ] && : >{ANIM_FLAG}; then
+            rm -f {ANIM_PID}
+            : >{ANIM_LOG}
+            (q2_anim=1; jpeg_display || :; rm -f {ANIM_FLAG} {ANIM_PID}) &
+        else
+            jpeg_display &
+        fi
+'''.encode())
+# Cancel before killing the registered renderer: no late child can start once the flag is gone.
+ANIM_WAIT = f'''i=0; while [ -f {ANIM_FLAG} ] && [ "$i" -lt 14 ]; do sleep 1; i=$((i+1)); done
+        if [ -f {ANIM_FLAG} ]; then
+            rm -f {ANIM_FLAG}
+            p=$(cat {ANIM_PID} 2>/dev/null)
+            case "$p" in ''|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null;; esac
+            echo "splash handoff timeout" >>{ANIM_LOG}
+        fi'''
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
@@ -356,9 +369,8 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # S11 skipped the background splash when a GIF was installed. Run it here and wait
-        # for both ffmpeg and any JPEG fallback to finish before handing over the framebuffer.
-        if [ -f {ANIM} ]; then Q2_SYNC_LOGO=1 /etc/init.d/S11logo_display_shell; fi
+        # The early S11 splash owns the framebuffer until its renderer and fallback finish.
+        {ANIM_WAIT}
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
@@ -1780,10 +1792,24 @@ TIMEZONES = (
 # LIGHT=2 goes by the wall clock, as demo's Auto: the boot shell has no TZ, so the saved index picks it.
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
+# The child waits for its PID to be published before it can draw. S90 can revoke permission
+# even when the framebuffer appears late or a renderer has not yet registered its PID.
+ANIM_RENDER = f'''a={ANIM}; f={ANIM_FLAG}; r={ANIM_PID}; log={ANIM_LOG}
+    q2_render() {{
+        [ -f "$f" ] || return 1
+        rm -f "$r"
+        (while [ -f "$f" ] && [ ! -s "$r" ]; do usleep 20000; done; [ -f "$f" ] && [ -s "$r" ] && exec "$@") &
+        p=$!; printf '%s\\n' "$p" >"$r"
+        n=0; while kill -0 "$p" 2>/dev/null && [ -f "$f" ] && [ "$n" -lt 6 ]; do sleep 1; n=$((n+1)); done
+        if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null; fi
+        wait "$p"; s=$?; rm -f "$r"; return "$s"
+    }}
+    '''.encode()
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \ta=%s; { [ -f "$a" ] && { /usr/bin/ffmpeg -nostdin -v quiet -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 & p=$!; n=0; while kill -0 "$p" 2>/dev/null && [ "$n" -lt 6 ]; do sleep 1; n=$((n+1)); done; if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null; fi; wait "$p"; }; } || { '
-             % (ANIM.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; };\n'
+             b'   \t' + ANIM_RENDER +
+             b'{ [ "$q2_anim" = 1 ] && q2_render /usr/bin/ffmpeg -nostdin -v error -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 2>"$log"; } || { '
+             % (ANIM_MAX_S, ANIM_VF.encode()) +
+             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; if [ "$q2_anim" = 1 ]; then echo "GIF failed; trying JPEG" >>"$log"; q2_render display_logo "$l"; else display_logo "$l"; fi; };\n'
              % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()

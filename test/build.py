@@ -17,12 +17,12 @@ print('Dev build tag checks passed.')
 def boot_check():
     """S90play's dual boot (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
     import os, subprocess, tempfile, pathlib, shutil
-    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF
+    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, ANIM_FLAG
     with tempfile.TemporaryDirectory(prefix='q2-boot-') as tmp:
         r = pathlib.Path(tmp)
         def host(hook):
             script = hook.decode().replace(' &\n', '\n')
-            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/etc/init.d/S11logo_display_shell', '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
+            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, ANIM_FLAG, '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
@@ -299,33 +299,34 @@ boot_check()
 def logo_check():
     """S11logo_display_shell's splash choice (build.py LOGO_HOOK) under the host sh."""
     import subprocess, tempfile, pathlib
-    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES, ANIM, ANIM_HOOK
+    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES, ANIM, ANIM_HOOK, ANIM_FLAG, ANIM_WAIT
     with tempfile.TemporaryDirectory(prefix='q2-logo-') as tmp:
         tmp = pathlib.Path(tmp)
         user, config, dark, light = tmp/'boot-logo.jpg', tmp/'config.ini', tmp/'logo.jpg', tmp/'logo-light.jpg'
-        anim = tmp/'startup.gif'
+        anim, flag, ffmpeg = tmp/'startup.gif', tmp/'q2-bootanim', tmp/'ffmpeg'
         script = (LOGO_HOOK[1].decode()
                   .replace('/mnt/data/boot-logo.jpg', str(user)).replace('/mnt/data/config.ini', str(config))
                   .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
-                  .replace(ANIM, str(anim)).replace('/usr/bin/ffmpeg', 'ffmpeg'))
-        # The synchronous splash owns playback and fallback; the watchdog reaps a stalled renderer.
-        def played(ok):
-            fake = f'ffmpeg() {{ echo anim; return {0 if ok else 1}; }}; '
-            return subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True, timeout=10).stdout.split()
-        assert played(True) == [str(dark)]
+                  .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/ffmpeg', str(ffmpeg)))
+        # Exercise the early background launch and the actual S90 wait together, with a real child.
+        hook = ANIM_HOOK[1].decode().replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag))
+        handoff = ANIM_WAIT.replace(ANIM_FLAG, str(flag))
+        assert subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.split() == [str(dark)]
         anim.write_bytes(b'GIF89a')
-        assert played(True) == ['anim']
-        assert played(False) == ['anim', str(dark)]
-        # Run a real stalled child; shorten polling sleeps without replacing kill or wait.
-        fake = ('ffmpeg() { exec sleep 60; }; '
-                'sleep() { echo poll; command sleep 0.02; }; '
-                'kill() { if [ "$1" = -KILL ]; then echo killed; fi; command kill "$@"; }; ')
-        out = subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True, timeout=10).stdout.split()
-        assert out == ['poll'] * 6 + ['killed', str(dark)]
-        # An installed GIF suppresses the early background splash; only S90's synchronous call draws.
-        hook = ANIM_HOOK[1].decode().replace(ANIM, str(anim)).replace('/dev/fb0', str(anim))
-        assert subprocess.run(['sh', '-c', 'jpeg_display() { echo drawn; }; ' + hook], check=True, capture_output=True, text=True).stdout == ''
-        assert subprocess.run(['sh', '-c', 'Q2_SYNC_LOGO=1; jpeg_display() { echo drawn; }; ' + hook], check=True, capture_output=True, text=True).stdout.strip() == 'drawn'
+        def played(body, late=False):
+            ffmpeg.write_text('#!/bin/sh\n' + body + '\n')
+            ffmpeg.chmod(0o755)
+            fake = ('sleep() { command sleep 0.05; }; usleep() { command sleep 0.002; }; '
+                    'jpeg_display() { ' + ('command sleep 1; ' if late else '') + script + '\n};\n')
+            out = subprocess.run(['sh', '-c', fake + hook + '\n' + handoff + '\necho player\nwait'],
+                                 check=True, capture_output=True, text=True, timeout=10).stdout.split()
+            assert not flag.exists()
+            return out
+        assert played('echo anim; exit 0') == ['anim', 'player']
+        assert played('echo anim; exit 1') == ['anim', str(dark), 'player']
+        assert played('echo anim; exec sleep 60') == ['anim', str(dark), 'player']
+        # A late framebuffer must not allow any draw once the player's bounded wait has expired.
+        assert played('echo anim; exit 0', late=True) == ['player']
         anim.unlink()
         def shown(): return subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.strip()
         assert shown() == str(dark)  # no card logo, no config: the built-in splash
