@@ -1112,6 +1112,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         if (!rate) pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         widget_set_text_utf8(
             list_row_into(view, "system_display", display_open, (void *)DISPLAY_HIDE), tr("Hide"));
+        startup_row(win, view);
         return result;
     }
     if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's and the Library's hides */

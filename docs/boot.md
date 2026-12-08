@@ -65,6 +65,10 @@ Bluetooth survives the hand-over: demo starts `rtk_hciattach`, `bluetoothd` and 
 
 After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`, removes `/tmp/rtk_init_success` and `/tmp/bt_startup`, and drives `PD20` to `output0` before demo starts. Stock `closeBluetooth` supplies the daemon, Realtek readiness and GPIO steps: demo's `openBluetooth` drives the same pin high and starts the helpers again. The external BlueALSA also creates `/tmp/bt_startup` when it acquires `shanling.bluealsa`; demo normally consumes it, but a handover during asynchronous startup can leave it behind. Clearing both markers prevents the next startup from accepting the previous helpers' readiness. The cleanup runs inside `app()` for both entry paths, after recording Rockbox's exit status. It leaves the shared radio module loaded and preserves the saved Bluetooth preference and pairings. It adds no delay, as stock's Off has none.
 
+## Startup Screen
+
+Display → Appearance → Startup Screen lists GIFs directly in the card's `/.q2/bootanimations/` folder. Select an upright 375x320 GIF (512 KiB, 3 seconds, 15 fps maximum). The Q2 rotates it once using stock ffmpeg and atomically saves it as /mnt/data/startup.gif, with at least 4 MiB left free. Invalid files or failed conversion leave the previous GIF intact. Default removes the custom GIF; the existing JPEG boot logo remains the fallback. No card is needed at power-on.
+
 ## Custom boot logo
 
 ### From the card
