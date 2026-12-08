@@ -132,7 +132,7 @@ static void show(void) {
             char url[640];
             tk_snprintf(url, sizeof url, "file://%s", su.files[i-1]);
             char *ext = strrchr(url, '.');
-            if (ext) strcpy(ext, ".jpg");
+            if (ext) memcpy(ext, ".jpg", sizeof ".jpg");
             widget_t *image = image_create(tile, 10, 9, 100, 86);
             image_base_set_image(image, url);
             image_set_draw_type(image, IMAGE_DRAW_CENTER);
