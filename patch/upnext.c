@@ -13,7 +13,7 @@ static struct {
     widget_t *page;             /* Up Next's page, one at a time */
     unsigned idx[UP_NEXT_ROWS]; /* its rows' queue indices */
     widget_t *view;             /* its list */
-    unsigned n, hash, row;      /* its rows, the queue_hash they were taken from, a hold's */
+    unsigned n, hash, row;      /* its rows, the queue_hash they were taken from, a hold's + 1 */
     unsigned now, pos;          /* the playing row, the MCL_POS the rows were taken at */
     int held, kind;             /* the Shuffle button's next, and playback_option(0), they show */
 } un __attribute__((section(".scratch")));
@@ -26,10 +26,10 @@ static unsigned un_rows(unsigned *idx, unsigned *now) {
     unsigned at = (unsigned)MCL(MCL_POS), p = *now = playback_played(idx, UP_NEXT_ROWS / 2);
     if (!q || at >= deque_size(q)) return 0;
     idx[p] = at;
-    unsigned k = p + 1 + playback_upcoming(idx + p + 1, UP_NEXT_ROWS - p - 1);
-    int next = playback_held(); /* the Shuffle button's: the one next held, if any */
-    if (next >= 0) idx[k++] = (unsigned)next;
-    return k;
+    int next = playback_held(); /* the Shuffle button's, which has no order after it */
+    if (next < 0) return p + 1 + playback_upcoming(idx + p + 1, UP_NEXT_ROWS - p - 1);
+    idx[p + 1] = (unsigned)next;
+    return p + 2;
 }
 
 /* View Queue while a shuffle is on (Up Next): the tracks in the order they play, which a shuffle's
@@ -80,8 +80,9 @@ static void un_select(unsigned row) {
  * next or the shuffle (a card app's Play Next can switch it) changed under the page, the rows are
  * taken again, the selection staying on the playing row if it was there, else on its row. */
 void up_next_poll(void) {
-    if (!un.page || ((unsigned)MCL(MCL_POS) == un.pos && playback_held() == un.held &&
-                     playback_option(0) == un.kind))
+    if (!un.page || un.row || /* a hold's move first, on the rows it was held on */
+        ((unsigned)MCL(MCL_POS) == un.pos && playback_held() == un.held &&
+         playback_option(0) == un.kind))
         return;
     int sel = widget_get_prop_int(un.view, SEL, -1);
     int now = sel < 0 || (unsigned)sel == un.now;
@@ -119,14 +120,16 @@ void up_next_more(widget_t *view) {
         }
     }
 }
-/* A Play/Pause hold on a row (un_hold, deferred out of its dispatch): the row's track plays next
- * (playback_move) and the rows are taken again, the selection on it after the playing row. The
- * playing row, or the one already next, stays. A queue changed under the page, or a row no longer
- * listed, takes the rows again and says "Queue changed"; a page gone or a row out of range does
- * nothing. */
+/* A Play/Pause hold on a row (un_hold, deferred out of its dispatch; up_next_poll keeps the rows it
+ * was held on till then, as over 250 played rows a change moves every row up one): the row's track
+ * plays next (playback_move) and the rows are taken again, the selection on it after the playing
+ * row. The playing row, or the one already next, stays. A queue changed under the page, or a row
+ * no longer listed, takes the rows again and says "Queue changed"; a page gone or a row out of
+ * range does nothing. */
 static int un_move(const void *unused) {
-    unsigned row = un.row, rows[UP_NEXT_ROWS], now, n = un_rows(rows, &now), i = 0;
+    unsigned row = un.row - 1, rows[UP_NEXT_ROWS], now, n = un_rows(rows, &now), i = 0;
     void *q = P(mcl_pdeqplaylist, 0);
+    un.row = 0;
     if (!un.page || row >= un.n || !q) return 0;
     unsigned at = un.idx[row];
     while (i < n && rows[i] != at) ++i;
@@ -139,9 +142,11 @@ static int un_move(const void *unused) {
 }
 int un_hold(widget_t *top) {
     int row = top && top == un.page ? widget_get_prop_int(un.view, SEL, -1) : -1;
+    if (row < 0) return 0;
     /* the Shuffle button's list (no advanced shuffle): taken, so its release neither plays nor
      * pauses, and nothing moves */
-    if (row < 0 || (playback_option(0) && !timer_add(un_move, (void *)0, 0))) return 0;
-    un.row = (unsigned)row;
+    if (!playback_option(0)) return 1;
+    if (!timer_add(un_move, (void *)0, 0)) return 0;
+    un.row = (unsigned)row + 1;
     return 1;
 }

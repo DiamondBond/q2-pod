@@ -67,9 +67,8 @@ unsigned playback_loads __attribute__((section(".scratch")));
  * first: read from what plays, never changing it. */
 #define HEARD_MAX 250
 static struct {
-    int on;                         /* counting: the Shuffle button on, a song at MCL_POS */
     unsigned loads, size, count, n; /* the load and queue size seen; the playing song's number */
-    unsigned idx[HEARD_MAX];        /* queue indices: unsigned, as a queue may pass 65,535 */
+    unsigned idx[HEARD_MAX];        /* queue indices (a queue may pass 65,535); n 0: not counting */
 } heard __attribute__((section(".scratch")));
 /* The wheel's ticks. Stock's encoder thread looks at the wheel once per 80 ms (200 ms after
  * touching) and ticks at most once a look, dropping any travel past its threshold: on the device
@@ -1868,11 +1867,11 @@ int playback_stock_shuffle(void) {
 static void heard_step(void) {
     unsigned at = (unsigned)M(MCL_POS), size = queue() ? deque_size(queue()) : 0;
     if (!playback_stock_shuffle() || at >= size) {
-        heard.on = 0;
+        heard.n = 0;
         return;
     }
-    if (!heard.on || heard.loads != playback_loads) {
-        heard.on = 1, heard.loads = playback_loads, heard.count = 1;
+    if (!heard.n || heard.loads != playback_loads) {
+        heard.loads = playback_loads, heard.count = 1;
         heard.n = 1, heard.idx[0] = at;
     } else if (size != heard.size) {
         heard.n = 1, heard.idx[0] = at;
@@ -1916,7 +1915,7 @@ unsigned playback_place(unsigned at) {
         return s.shuffle && at < s.n && s.cursor < s.n && s.order[s.cursor].index == at ? s.cursor
                                                                                         : at;
     heard_step();
-    return heard.on && at == heard.idx[heard.n - 1] ? (heard.count - 1) % heard.size : at;
+    return heard.n && at == heard.idx[heard.n - 1] ? (heard.count - 1) % heard.size : at;
 }
 /* View Queue's rows before the playing one, the last max, oldest first: under advanced play the
  * tracks Previous would go back through, a song's own replays (Repeat Song) once; under the Shuffle
@@ -1925,7 +1924,7 @@ unsigned playback_played(unsigned *out, unsigned max) {
     unsigned at = (unsigned)M(MCL_POS), i = s.hn, k = 0, last = at;
     if (!s.active) {
         heard_step();
-        k = heard.on ? heard.n - 1 : 0;
+        k = heard.n ? heard.n - 1 : 0;
         i = k > max ? k - max : 0;
         memcpy(out, heard.idx + i, (k - i) * sizeof *out);
         return k - i;

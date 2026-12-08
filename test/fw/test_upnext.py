@@ -374,6 +374,21 @@ def test_a_hold_up_next_doesn_t_take_stays_stock_s_and_moves_nothing(fw, up):
     assert len(page.timers) == timers and page.toasts == [] and queue.played(len(before) - 1) == before[1:]
 
 
+def test_a_hold_moves_its_own_track_though_the_song_changes_before_the_move(fw, mcl):
+    low = Low(1 << 18)
+    queue, page = Queue(fw, mcl, low, names=[b'%03d Song.flac' % k for k in range(600)]), Page(fw)
+    queue.played(300)
+    page.open()  # 250 played rows: at each change the oldest goes, and every row moves up one
+    held = page.names[260]
+    page.props[C.addressof(page.view), SEL] = 260
+    assert page.un_hold() == 1
+    queue.played(1)  # the song changes in the pass before the move
+    page.follow()  # that pass's look keeps the rows the hold was on
+    page.run()
+    assert page.toasts == [] and queue.played(1) == [held]
+    low.close()
+
+
 def test_a_hold_whose_page_closed_before_the_next_pass_moves_nothing(fw, up):
     queue, page = up
     page.open()
