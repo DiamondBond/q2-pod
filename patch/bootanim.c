@@ -85,9 +85,8 @@ static int valid_preview(const unsigned char *b, unsigned n) {
                 if (!h || h > 4 || !v || v > 4 || p[10 + 3 * k] > 3) return 0;
             }
         } else if (marker == 0xda) {
-            if (!parts || len != 6 + 2 * parts || p[2] != parts || p[len - 3] ||
-                p[len - 2] != 63 || p[len - 1])
-                return 0;
+            if (!parts || len != 6 + 2 * parts || p[2] != parts) return 0;
+            if (p[len - 3] || p[len - 2] != 63 || p[len - 1]) return 0;
             i += len;
             unsigned start = i;
             while (i < n) {
