@@ -127,9 +127,8 @@ typedef struct {
     short name_px, artist_px, text_y, artist_y;
 } cf_style_t;
 typedef struct {
-    unsigned addr;
-    unsigned char group;
-} boot_site_t; /* one ipod.json immediate */
+    unsigned addr : 24, group : 8; /* stock's text is below 16 MB: a site is one word */
+} boot_site_t;                     /* one ipod.json immediate */
 typedef struct {
     const char *name;
     unsigned char sets;

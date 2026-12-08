@@ -411,7 +411,7 @@ def invalidated(q2):
 # into stock's text once, from the first window's load.
 
 class Site(C.Structure):
-    _fields_ = [('addr', C.c_uint), ('group', C.c_ubyte)]
+    _fields_ = [('addr', C.c_uint, 24), ('group', C.c_uint, 8)]
 
 
 def geometry(fw):
