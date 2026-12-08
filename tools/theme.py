@@ -1184,14 +1184,20 @@ def emit(themes, out, redirects={}):
             return '{%s}' % (', '.join(f'0x{c:08x}' for c in v) or '0')
         return list(CHOICES[k.path].values())[v] if k.type == 'enum' else v
     lines = ['/* tools/theme.py wrote this from assets/themes/<id>/theme.xml; edit those. */']
+    pooled = {}  # the stops (scheme_t's, theme_t's) and rows (theme.h: pointers): each distinct array once, all at it
+    def pool(decl, init):
+        if (decl, init) not in pooled:
+            pooled[decl, init] = name = f'theme_array{len(pooled)}'
+            lines.append(f'static const {decl.replace("@", name)} = {init};')
+        return pooled[decl, init]
     def rows(t, light):
         return [f'    {{ .tones = accents[{s.get("base", v)}], .flags = {s["card"] | s["raw_red"] << 1}, .fill = 0x{s["fill"]:06x}, '
                 f'.chevron = 0x{s["chevron"]:06x}, .muted = 0x{s["muted"]:06x}, .bar_light = 0x{s["bar_light"]:06x}, '
-                f'.sel = {stops_c(s["sel"])}, .sel_top = 0x{s["sel_top"]:06x}, .sel_edge = 0x{s["sel_edge"]:06x}, '
+                f'.sel = {pool("stops_t @[]", "{%s}" % stops_c(s["sel"]))}, .sel_top = 0x{s["sel_top"]:06x}, .sel_edge = 0x{s["sel_edge"]:06x}, '
                 f'.sel_tall_edge = 0x{s["sel_tall_edge"]:06x}, .sel_tall_line = 0x{s["sel_tall_line"]:06x}, .sel_tall_top = 0x{s["sel_tall_top"]:06x}, '
                 f'.sel_text = 0x{s["sel_text"]:06x}, .mode = {c(SCHEMA["scheme.mode"], s["mode"])}, '
                 f'.paper = 0x{s["paper"]:06x}, .ink = 0x{s["ink"]:06x}, '
-                f'.bar = {stops_c(s["bar"])}, .bar_line = 0x{s["bar_line"]:06x}, .bar_line2 = 0x{s["bar_line2"]:06x}'
+                f'.bar = {pool("stops_t @[]", "{%s}" % stops_c(s["bar"]))}, .bar_line = 0x{s["bar_line"]:06x}, .bar_line2 = 0x{s["bar_line2"]:06x}'
                 + (f', .label = {json.dumps(s["label"])}' if 'label' in s else '') + ' },'
                 for v, s in enumerate(scheme_half(s, light) for s in t['schemes'])]
     drawn, named = {}, {}  # a theme whose rows are an earlier one's points at its array (Classic Modern at Classic's)
@@ -1209,12 +1215,6 @@ def emit(themes, out, redirects={}):
         lines += [f'    {{ .setting = {setting(o)}, .def = {o["def"]}, .preset = {o["preset"]}, .keep = {o["keep"]}, '
                   f'.values = 0x{o["values"]:x} }},' for o in t['opts']]
         lines.append('};')
-    pooled = {}  # theme_t's stops and rows (theme.h: pointers): each distinct array once, its themes pointing at it
-    def pool(decl, init):
-        if (decl, init) not in pooled:
-            pooled[decl, init] = name = f'theme_array{len(pooled)}'
-            lines.append(f'static const {decl.replace("@", name)} = {init};')
-        return pooled[decl, init]
     np_rows = [k for k in SCHEMA.values() if k.type == 'rows']
     body = []
     for t in themes:

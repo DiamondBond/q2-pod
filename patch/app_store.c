@@ -131,7 +131,7 @@ static unsigned row_look(unsigned *ink, int *raw) {
     int stops = theme()->painter[PAINT_SELECTION] == SEL_STOPS, card = S->flags & SCHEME_CARD;
     *raw = stops || (!neutral(S->tones[0]) && !card);
     *ink = *raw ? sel_text(S) ? sel_text(S) : 0xffffff : card ? 0x171717 : 0xffffff;
-    return stops ? S->sel.rgb[S->sel.n / 2] : card ? S->fill : S->tones[0];
+    return stops ? S->sel->rgb[S->sel->n / 2] : card ? S->fill : S->tones[0];
 }
 
 /* A tab's count, ending at right: its part's far end, as beside the name it ran into "Games". On

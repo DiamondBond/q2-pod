@@ -57,14 +57,14 @@ typedef struct {
                            Both halves carry it; light_on() reads the dark row's */
     /* 0xRRGGBB; 0: role unused (ponytail: no black role) */
     unsigned fill, chevron, muted, bar_light;
-    stops_t sel;       /* the stops painter's band */
-    unsigned sel_top;  /* its first pixel row, a crisp line above the stops, 0 none */
-    unsigned sel_edge; /* its last pixel row, 0 none */
+    const stops_t *sel; /* the stops painter's band (as bar: into themes.inc's arrays, n 0 none) */
+    unsigned sel_top;   /* its first pixel row, a crisp line above the stops, 0 none */
+    unsigned sel_edge;  /* its last pixel row, 0 none */
     unsigned sel_tall_edge, sel_tall_line; /* a row taller than the set's pitch: its last two rows,
                                               0 sel_edge alone */
     unsigned sel_tall_top;                 /* ... and its second, 0 in both halves the stops */
     unsigned sel_text;                     /* text on it, 0: the row's own */
-    stops_t bar;                           /* BAR_GLOSS: the status bar's rows above its line */
+    const stops_t *bar;                    /* BAR_GLOSS: the status bar's rows above its line */
     unsigned bar_line;                     /* BAR_GLOSS: the bar's last pixel row */
     unsigned bar_line2;  /* BAR_GLOSS: the light half's row above it, final, 0 none */
     unsigned paper, ink; /* this half's, greys 0xRRGGBB: the light half's are the flip's ends

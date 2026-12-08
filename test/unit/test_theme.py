@@ -520,13 +520,13 @@ def test_resolve_takes_a_long_name():
     assert resolved('', f'id="t" name="{"é" * 24}" index="2" extends="minimal"')['name'] == 'é' * 24
 
 
-MINIMAL_FIELDS = [('name', '"Minimal"'), ('painter[PAINT_SELECTION]', 'SEL_CARD'), ('painter[PAINT_BAR]', 'BAR_FLAT'), ('painter[PAINT_BATTERY]', 'BATT_STOCK'), ('chevron_home', 0), ('chevron_sel', 0), ('art_x', 0), ('art_text_x', 0), ('art_text_end', 0), ('art_placeholder', 0), ('row_text_end', 0), ('sep', 'theme_array0'), ('font[ROLE_TALL]', 'FONT_DEFAULT'), ('font_px[ROLE_TALL]', 0), ('chevron_x', 0), ('home_chevron_x', 0), ('letter_raw', 0), ('letter_px', 0), ('caps_mark', 1),
+MINIMAL_FIELDS = [('name', '"Minimal"'), ('painter[PAINT_SELECTION]', 'SEL_CARD'), ('painter[PAINT_BAR]', 'BAR_FLAT'), ('painter[PAINT_BATTERY]', 'BATT_STOCK'), ('chevron_home', 0), ('chevron_sel', 0), ('art_x', 0), ('art_text_x', 0), ('art_text_end', 0), ('art_placeholder', 0), ('row_text_end', 0), ('sep', 'theme_array1'), ('font[ROLE_TALL]', 'FONT_DEFAULT'), ('font_px[ROLE_TALL]', 0), ('chevron_x', 0), ('home_chevron_x', 0), ('letter_raw', 0), ('letter_px', 0), ('caps_mark', 1),
                   ('caps_home', 1), ('caps_np', 1), ('icons_mono', 1), ('icons_badge_muted', 1), ('icons_addon_mono', 1), ('icons_badge_ink', 0),
                   ('font[ROLE_NP]', 'FONT_DEFAULT'), ('font_px[ROLE_NP]', 0), ('font[ROLE_INFO]', 'FONT_DEFAULT'), ('font_px[ROLE_INFO]', 0), ('np_info_value', '{0, 0}'), ('np_album_op', 0), ('np_state_op', 0), ('home_top', 8), ('home_full_row', 375),
-                  ('home_text_x', 39), ('home_label_end[0]', 8), ('home_label_end[1]', 33), ('font[ROLE_HOME]', 'FONT_DEFAULT'), ('font_px[ROLE_HOME]', 0), ('home_pane', 'theme_array0'), ('pane_shadow', 0), ('pane_shadow_w', 0), ('pane_shadow_a', '{0}'), ('pane_light_a', 0), ('pane_icon_x', 0), ('pane_icon_y', 0), ('pane_note_x', 0), ('pane_note_y', 0), ('pane_count_y', 0), ('pane_count_w', 0), ('pane_count_px', 0), ('pane_svc_x', 0), ('pane_svc_y', 0), ('pane_svc_px', 0), ('set_top', 8), ('set_text', 0), ('painter[PAINT_SCRUB]', 'SCRUB_STOCK'), ('painter[PAINT_VOLUME]', 'VOL_STOCK'), ('painter[PAINT_CONFIRM]', 'CONFIRM_STOCK'), ('painter[PAINT_PAGES]', 'PAGES_STOCK'), ('art_final', 0), ('page_fill', '{0, 0}'), ('qs_ground', 0), ('date_gap', 0), ('np_bar', 4),
-                  ('np_scrub', 8), ('np_track', 'theme_array0'), ('np_fill', 'theme_array1'), ('art_square', 0), ('card_colors', 1), ('font[ROLE_TITLE]', 'FONT_DEFAULT'), ('font[ROLE_META]', 'FONT_DEFAULT'),
+                  ('home_text_x', 39), ('home_label_end[0]', 8), ('home_label_end[1]', 33), ('font[ROLE_HOME]', 'FONT_DEFAULT'), ('font_px[ROLE_HOME]', 0), ('home_pane', 'theme_array1'), ('pane_shadow', 0), ('pane_shadow_w', 0), ('pane_shadow_a', '{0}'), ('pane_light_a', 0), ('pane_icon_x', 0), ('pane_icon_y', 0), ('pane_note_x', 0), ('pane_note_y', 0), ('pane_count_y', 0), ('pane_count_w', 0), ('pane_count_px', 0), ('pane_svc_x', 0), ('pane_svc_y', 0), ('pane_svc_px', 0), ('set_top', 8), ('set_text', 0), ('painter[PAINT_SCRUB]', 'SCRUB_STOCK'), ('painter[PAINT_VOLUME]', 'VOL_STOCK'), ('painter[PAINT_CONFIRM]', 'CONFIRM_STOCK'), ('painter[PAINT_PAGES]', 'PAGES_STOCK'), ('art_final', 0), ('page_fill', '{0, 0}'), ('qs_ground', 0), ('date_gap', 0), ('np_bar', 4),
+                  ('np_scrub', 8), ('np_track', 'theme_array1'), ('np_fill', 'theme_array0'), ('art_square', 0), ('card_colors', 1), ('font[ROLE_TITLE]', 'FONT_DEFAULT'), ('font[ROLE_META]', 'FONT_DEFAULT'),
                   ('font_px[ROLE_TITLE]', 0), ('font_px[ROLE_META]', 0), ('font[ROLE_BAR]', 'FONT_DEFAULT'), ('font_px[ROLE_BAR]', 0),
-                  ('batt', 'theme_array1'), ('batt_line', '{0, 0}'), ('batt_empty', 'theme_array1'), ('batt_low', 0), ('batt_low_w', 0), ('batt_edge', 0), ('batt_corner_a', 0), ('batt_foot_a', 0), ('batt_shade_a', 0), ('batt_soft_a', 0), ('batt_soft_top_a', 0), ('batt_emboss_a', 0), ('batt_emboss_nub_a', 0), ('bar_bt_dy', 0), ('bar_wifi_dy', 0), ('sb_w', 0), ('sb_right', 0), ('sb_top', 0), ('sb_bottom', 0), ('sb_min', 0), ('sb_thumb', '{0, 0}'),
+                  ('batt', 'theme_array0'), ('batt_line', '{0, 0}'), ('batt_empty', 'theme_array0'), ('batt_low', 0), ('batt_low_w', 0), ('batt_edge', 0), ('batt_corner_a', 0), ('batt_foot_a', 0), ('batt_shade_a', 0), ('batt_soft_a', 0), ('batt_soft_top_a', 0), ('batt_emboss_a', 0), ('batt_emboss_nub_a', 0), ('bar_bt_dy', 0), ('bar_wifi_dy', 0), ('sb_w', 0), ('sb_right', 0), ('sb_top', 0), ('sb_bottom', 0), ('sb_min', 0), ('sb_thumb', '{0, 0}'),
                   ('np_rows', 'theme_array2'), ('accent_slot', '&st.minimal_accent'), ('accent_key', '"MINIMAL_ACCENT"'),
                   ('schemes', 'minimal_schemes'), ('light', 'minimal_schemes'), ('n_schemes', 11), ('opts', 'minimal_opts'), ('n_opts', 10),
                   ('undeclared', 0), ('np_layout', 'NP_IPOD'),
@@ -543,10 +543,11 @@ def test_emit(tmp_path):
     flags = {1: 2, 7: 1}
     assert (tmp_path/'themes.inc').read_text().startswith('\n'.join([
         '/* tools/theme.py wrote this from assets/themes/<id>/theme.xml; edit those. */',
+        'static const stops_t theme_array0[] = {{0}};',  # each stops and rows array once, all pointing at it
         'static const scheme_t minimal_schemes[] = {',
         *(f'    {{ .tones = accents[{v}], .flags = {flags.get(v, 0)}, .fill = 0x{"000000" if v == 9 else "eeeeec"}, .chevron = 0x{"000000" if v == 9 else "777777"}, '
-          f'.muted = 0x{"000000" if v == 9 else "8c8c8c"}, .bar_light = 0x000000, .sel = {{0}}, .sel_top = 0x000000, .sel_edge = 0x000000, .sel_tall_edge = 0x000000, .sel_tall_line = 0x000000, .sel_tall_top = 0x000000, '
-          f'.sel_text = 0x000000, .mode = SCHEME_DERIVE, .paper = 0xf4f4f4, .ink = 0x161616, .bar = {{0}}, .bar_line = 0x000000, .bar_line2 = 0x000000 }},' for v in range(11)),
+          f'.muted = 0x{"000000" if v == 9 else "8c8c8c"}, .bar_light = 0x000000, .sel = theme_array0, .sel_top = 0x000000, .sel_edge = 0x000000, .sel_tall_edge = 0x000000, .sel_tall_line = 0x000000, .sel_tall_top = 0x000000, '
+          f'.sel_text = 0x000000, .mode = SCHEME_DERIVE, .paper = 0xf4f4f4, .ink = 0x161616, .bar = theme_array0, .bar_line = 0x000000, .bar_line2 = 0x000000 }},' for v in range(11)),
         '};',
         '_Static_assert(sizeof minimal_schemes / sizeof *minimal_schemes >= ACCENT_N, "one scheme per ACCENTS row, then the theme\'s own");',
         'static const option_t minimal_opts[] = {',
@@ -561,8 +562,7 @@ def test_emit(tmp_path):
         '    { .setting = SETTING_BATTERY, .def = -1, .preset = -1, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_NPCENTRED, .def = -1, .preset = 0, .keep = -1, .values = 0x0 },',
         '};',
-        'static const stops_t theme_array0[] = {{0}, {0}};',  # each stops and rows array once, the themes pointing at it
-        'static const stops_t theme_array1[] = {{0}};',
+        'static const stops_t theme_array1[] = {{0}, {0}};',
         'static const unsigned theme_array2[4][NP_ROWS] = {{0}, {0}, {0}, {0}};',
         'const theme_t themes[THEME_N] = {',
         '    {', *(f'        .{k} = {v},' for k, v in MINIMAL_FIELDS), '    },',
@@ -573,15 +573,15 @@ def test_emit_both(tmp_path):
     theme.emit(set0_builtins(), tmp_path)
     text = (tmp_path/'themes.inc').read_text()
     assert [l.split(' = ')[0] for l in text.splitlines() if l.startswith('static const')] == [
-        'static const scheme_t minimal_schemes[]', 'static const option_t minimal_opts[]',
+        'static const stops_t theme_array0[]', 'static const scheme_t minimal_schemes[]', 'static const option_t minimal_opts[]',
         'static const scheme_t modern_schemes[]', 'static const option_t modern_opts[]',
-        'static const stops_t theme_array0[]', 'static const stops_t theme_array1[]',
-        'static const unsigned theme_array2[4][NP_ROWS]', 'static const stops_t theme_array3[]',  # Modern's pane
+        'static const stops_t theme_array1[]', 'static const unsigned theme_array2[4][NP_ROWS]',
+        'static const stops_t theme_array3[]',  # Modern's pane
         'static const volatile short geom_vals[GEOM_N][V_N]']
     assert 'extern const theme_t themes[THEME_N];' in (tmp_path/'themes.h').read_text()  # navigation.c's picker
     assert ('    { .tones = accents[7], .flags = 0, .fill = 0x000000, .chevron = 0x000000, .muted = 0x000000, .bar_light = 0x000000, '
-            '.sel = {0}, .sel_top = 0x000000, .sel_edge = 0x000000, .sel_tall_edge = 0x000000, .sel_tall_line = 0x000000, .sel_tall_top = 0x000000, .sel_text = 0x000000, .mode = SCHEME_DERIVE, .paper = 0xf4f4f4, '
-            '.ink = 0x161616, .bar = {0}, .bar_line = 0x000000, .bar_line2 = 0x000000 },\n    { .tones = accents[8]') in text
+            '.sel = theme_array0, .sel_top = 0x000000, .sel_edge = 0x000000, .sel_tall_edge = 0x000000, .sel_tall_line = 0x000000, .sel_tall_top = 0x000000, .sel_text = 0x000000, .mode = SCHEME_DERIVE, .paper = 0xf4f4f4, '
+            '.ink = 0x161616, .bar = theme_array0, .bar_line = 0x000000, .bar_line2 = 0x000000 },\n    { .tones = accents[8]') in text
     assert '    { .setting = SETTING_ACCENT, .def = 0, .preset = 4, .keep = -1, .values = 0x57f },' in text
     assert '        .accent_slot = &st.accent,\n        .accent_key = "ACCENT",\n        .schemes = modern_schemes,' in text
     assert '    },\n};\nconst volatile unsigned short boot_values' in text
@@ -872,9 +872,10 @@ def test_stops_reject(stops, message):
 
 def test_emit_stops(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
-    # no closing ' }': later roles (the mode, the label) follow sel_text on the line
-    assert ('.sel = {6, {0, 17, 38, 58, 79, 100}, {0x08a6e7, 0x009ade, 0x008ade, 0x007dde, 0x006dd6, '
-            '0x0065d6}}, .sel_top = 0x94c7de, .sel_edge = 0x004184, .sel_tall_edge = 0x004aa3, .sel_tall_line = 0x688db3, .sel_tall_top = 0x27ade5, .sel_text = 0xffffff') in inc
+    # no closing ' }': later roles (the mode, the label) follow sel_text on the line; the band its own array
+    band = re.search(r'static const stops_t (\w+)\[\] = \{\{6, \{0, 17, 38, 58, 79, 100\}, \{0x08a6e7, 0x009ade, 0x008ade, 0x007dde, 0x006dd6, '
+                     r'0x0065d6\}\}\};', inc)
+    assert band and (f'.sel = {band[1]}, .sel_top = 0x94c7de, .sel_edge = 0x004184, .sel_tall_edge = 0x004aa3, .sel_tall_line = 0x688db3, .sel_tall_top = 0x27ade5, .sel_text = 0xffffff') in inc
     assert inc.count('.painter[PAINT_SELECTION] = SEL_STOPS,') == 2  # Classic's and Classic Modern's
 
 
@@ -1308,11 +1309,14 @@ def test_emit_shares_a_theme_s_rows_with_the_one_it_repeats(tmp_path):
 
 
 def test_emit_writes_each_stops_and_rows_array_once(tmp_path):
-    """theme_t's stops and rows point at arrays: one per distinct value, Classic Modern at Classic's, none at zeros."""
+    """A scheme's and a theme's stops and a theme's rows point at arrays: one per distinct value, Classic Modern at
+    Classic's, none at zeros."""
     theme.emit(theme.builtins(), tmp_path)
     inc = (tmp_path/'themes.inc').read_text()
     arrays = dict(re.findall(r'static const (?:stops_t|unsigned) (theme_array\d+)\S* = (.*);', inc))
     assert len(set(arrays.values())) == len(arrays)
+    sel = re.findall(r'\.sel = (\w+),', inc)
+    assert len(sel) == 44 and len(set(sel)) == 11 and arrays[sel[0]] == '{{0}}'  # none, and Classic's 10 bands, both halves
     rows, track = (re.findall(rf'\.{f} = (\w+),', inc) for f in ('np_rows', 'np_track'))
     assert rows[1] == rows[3] != rows[0] == rows[2] == rows[4] and arrays[rows[0]] == '{{0}, {0}, {0}, {0}}'
     assert track[1] == track[3] != track[0] and arrays[track[0]] == '{{0}, {0}}' and arrays[track[1]].startswith('{{13, ')
