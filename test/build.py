@@ -308,16 +308,20 @@ def logo_check():
                   .replace('/mnt/data/boot-logo.jpg', str(user)).replace('/mnt/data/config.ini', str(config))
                   .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
                   .replace(ANIM, str(anim)).replace('/usr/bin/ffmpeg', 'ffmpeg'))
-        # The synchronous splash owns playback and fallback; timeout cannot leave a late renderer.
+        # The synchronous splash owns playback and fallback; the watchdog reaps a stalled renderer.
         def played(ok):
-            fake = f'ffmpeg() {{ echo anim; return {0 if ok else 1}; }}; timeout() {{ shift 3; "$@"; }}; '
-            return subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split()
+            fake = f'ffmpeg() {{ echo anim; return {0 if ok else 1}; }}; '
+            return subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True, timeout=10).stdout.split()
         assert played(True) == [str(dark)]
         anim.write_bytes(b'GIF89a')
         assert played(True) == ['anim']
         assert played(False) == ['anim', str(dark)]
-        fake = 'timeout() { echo timed-out; return 137; }; '
-        assert subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split() == ['timed-out', str(dark)]
+        # Run a real stalled child; shorten polling sleeps without replacing kill or wait.
+        fake = ('ffmpeg() { exec sleep 60; }; '
+                'sleep() { echo poll; command sleep 0.02; }; '
+                'kill() { if [ "$1" = -KILL ]; then echo killed; fi; command kill "$@"; }; ')
+        out = subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True, timeout=10).stdout.split()
+        assert out == ['poll'] * 6 + ['killed', str(dark)]
         # An installed GIF suppresses the early background splash; only S90's synchronous call draws.
         hook = ANIM_HOOK[1].decode().replace(ANIM, str(anim)).replace('/dev/fb0', str(anim))
         assert subprocess.run(['sh', '-c', 'jpeg_display() { echo drawn; }; ' + hook], check=True, capture_output=True, text=True).stdout == ''
