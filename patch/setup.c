@@ -156,8 +156,13 @@ static int lang_click(void *ctx, event_t *event) {
     if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
     return 0;
 }
+/* With no link the pack cannot download: the Wi-Fi screen comes up instead, to join one. */
 static int more_click(void *ctx, event_t *event) {
     char s[96]; /* shelf_languages' */
+    if (get_wifisignal() <= 0) {
+        later(SU_WIFI);
+        return 0;
+    }
     shelf_languages(1, s);
     live();
     return 0;
@@ -208,23 +213,27 @@ static void screen_wifi(void) {
     su.live = widget_get_child(page_row_detail(view, 0, "", 0, wifi_click), 0);
     live();
     continue_row(view, 1);
-    /* the line above the rows, as Shuffle's note, the list moved down under it */
+    /* the two lines above the rows, as Shuffle's note, the list moved down under them */
     widget_t *list = P(view, W_PARENT);
     int y = I(list, W_Y);
-    widget_t *note = text(su.page, 20, y, 335, 24);
-    widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
-    widget_set_text_utf8(note, tr("Wi-Fi is needed to download more languages"));
-    theme_font(note, ROLE_INFO, FONT_ROW);
-    widget_set_prop_int(note, "style:normal:font_size", 16);
-    widget_move_resize(list, 0, y + 24, 375, I(list, W_H));
+    const char *notes[] = { tr("Wi-Fi is needed to download more languages"),
+                            tr("Select Wi-Fi, join a network, then push Return") };
+    for (int i = 0; i < 2; ++i) {
+        widget_t *note = text(su.page, 20, y + 24 * i, 335, 24);
+        widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
+        widget_set_text_utf8(note, notes[i]);
+        theme_font(note, ROLE_INFO, FONT_ROW);
+        widget_set_prop_int(note, "style:normal:font_size", 16);
+    }
+    widget_move_resize(list, 0, y + 48, 375, I(list, W_H));
 }
 static void lang_row(widget_t *view, int i, const char *name, int on) {
     page_row_detail(view, i + 1, name, 0, lang_click);
 }
-/* English and the card's languages, the one in use selected; More Languages… with a card, a link
- * and no language on the card yet. */
+/* English and the card's languages, the one in use selected; More Languages… with a card and no
+ * language on the card yet, link or not: with no link, its press leads to the Wi-Fi screen. */
 static void screen_language(void) {
-    int n = language_offered() + 1, more = n == 1 && card_mounted() && get_wifisignal() > 0;
+    int n = language_offered() + 1, more = n == 1 && card_mounted();
     widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_LANGUAGE]), n + more, 48);
     su.lang = language_rows(view, lang_row);
     if (more) su.live = widget_get_child(page_row_detail(view, n, "", 0, more_click), 0), live();
