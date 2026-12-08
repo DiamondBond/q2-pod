@@ -314,17 +314,18 @@ def logo_check():
         assert subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.split() == [str(dark)]
         anim.write_bytes(b'GIF89a')
         def played(body, late=False):
-            ffmpeg.write_text('#!/bin/sh\n[ -f "' + str(flag) + '.ready" ] || exit 99\n' + body + '\n')
+            ffmpeg.write_text('#!/bin/sh\n' + body + '\n')
             ffmpeg.chmod(0o755)
             fake = ('sleep() { command sleep 0.05; }; usleep() { command sleep 0.002; }; '
                     'jpeg_display() { ' + ('command sleep 1; ' if late else '') + script + '\n};\n')
-            out = subprocess.run(['sh', '-c', fake + hook + '\ncommand sleep 0.12\n' + handoff + '\necho player\nwait'],
+            out = subprocess.run(['sh', '-c', fake + hook + '\n' + handoff + '\necho player\nwait'],
                                  check=True, capture_output=True, text=True, timeout=10).stdout.split()
             assert not flag.exists()
             return out
-        assert played('echo anim; exit 0') == [str(dark), 'anim', 'player']
-        assert played('echo anim; exit 1') == [str(dark), 'anim', str(dark), 'player']
-        assert played('echo anim; exec sleep 60') == [str(dark), 'anim', str(dark), 'player']
+        assert played('echo anim; exit 0') == ['anim', 'player']
+        assert 'GIF exit 0' in (tmp/'q2-bootanim.log').read_text()
+        assert played('echo anim; exit 1') == ['anim', str(dark), 'player']
+        assert played('echo anim; exec sleep 60') == ['anim', str(dark), 'player']
         # A late framebuffer must not allow any draw once the player's bounded wait has expired.
         assert played('echo anim; exit 0', late=True) == ['player']
         anim.unlink()
