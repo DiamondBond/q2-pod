@@ -119,7 +119,7 @@ def test_english_without_a_copy(fw, lang):
 
 def test_lines_and_their_fallbacks(fw, lang):
     Config(fw, LANG='de')
-    lang.en |= {'local_genre': 'Genres', 'playset_noplay': 'Require Output (Beta)', 'album': 'Album'}
+    lang.en |= {'local_genre': 'Genres', 'playset_noplay': 'Require Output', 'album': 'Album'}
     lang.files[COPY] = lines(
         ('Shuffle Songs', 'Shuffle Songs', 'Titel mischen'),
         ('local_genre', 'Genres', 'Genres DE'),
@@ -133,7 +133,8 @@ def test_lines_and_their_fallbacks(fw, lang):
     )
     assert lang.tr('Shuffle Songs') == 'Titel mischen'
     assert lang.stock('local_genre') == 'Genres DE'
-    assert lang.stock('playset_noplay') == 'Require Output (Beta)'
+    assert lang.stock('playset_noplay') == 'Require Output'
+    assert (b'playset_noplay', b'Headphones required for playback', b'Require Output') in host.tools_build.LABELS
     assert lang.tr('%d songs') == '%d songs'
     assert lang.tr('Empty') == 'Empty'
     assert lang.tr('Two\nlines') == 'Zwei\nZeilen\tTab \\ \\x'
