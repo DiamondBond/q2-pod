@@ -349,7 +349,10 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # Keep takeover apps on the proven sequential path.
+        # Native animation runs after driver initialization, before demo.
+        if [ -f {ANIM} ]; then
+            /usr/bin/q2jpegboot > /tmp/q2-bootanim.log 2>&1 || :
+        fi
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
@@ -359,17 +362,7 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
                 usleep 200000
             done
             # a takeover app's, as addon.c's number() reads takeover=1 and the row lists it
-            if grep -qE '^takeover=0*1([^0-9]|$)' /mnt/mmc/.$t/q2app 2>/dev/null; then
-                [ ! -f {ANIM} ] || /usr/bin/q2jpegboot >/tmp/q2-bootanim.log 2>&1
-                app $t q2-$t
-                played=1
-            fi
-        fi
-        # Start only after the same driver initialization as the proven build.
-        # The UI paint hook holds drawing, not the event loop, during playback.
-        if [ -f {ANIM} ] && [ -z "$played" ]; then
-            : >{ANIM_FLAG}
-            ( /usr/bin/q2jpegboot >/tmp/q2-bootanim.log 2>&1; rm -f {ANIM_FLAG} ) &
+            grep -qE '^takeover=0*1([^0-9]|$)' /mnt/mmc/.$t/q2app 2>/dev/null && app $t q2-$t
         fi
         mkdir -m 700 -p /tmp/q2-bt  # btmeta.c's record for q2mpris (MPRIS)
         # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise
