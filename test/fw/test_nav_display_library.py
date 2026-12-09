@@ -794,6 +794,31 @@ def test_default_removes_the_animation_and_goes_back(fw):
     assert start.files == {} and start.back == 1 and not start.toasts and not fw.calls('fw_fork')
 
 
+@pytest.mark.parametrize('marker, errno, kept', [(True, 5, True), (True, 30, True), (False, 2, False)],
+                         ids=['EIO', 'EROFS', 'none set'])
+def test_default_keeps_the_frames_while_boot_gif_still_names_them(fw, marker, errno, kept):
+    """BOOT_GIF goes before the frames: a failed unlink leaves both as they were, told, on the page; none set
+    (ENOENT) clears what a cut job left."""
+    files = {**frames('b', 45), **frames('a', 3), **({BOOT_GIF: b'b\nwave.gif'} if marker else {})}
+    start = Startup(fw, ['wave.gif'], dict(files))
+    errno_at = fw.fn('fw___errno_location', C.POINTER(C.c_int))
+    def unlink(path, *_):
+        name = C.string_at(path).decode()
+        if name == BOOT_GIF:
+            errno_at().contents.value = errno
+            return -1
+        start.files.pop(name, None)
+        return 0
+    fw.mock('fw_unlink', unlink)
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pick(ui, page, 'Default')
+    if kept:
+        assert start.files == files and start.toasts == ['Could not save startup animation'] and start.back == 0
+    else:
+        assert start.files == {} and not start.toasts and start.back == 1
+
+
 def test_home_cycles_split_full_carousel(fw):
     ui = Ui(fw)
     page = appearance(fw, ui)

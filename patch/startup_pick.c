@@ -212,8 +212,10 @@ static int startup_convert(const char *name) {
 static int startup_pick(void *ctx, event_t *event) {
     int k = (int)(long)ctx;
     if (sp.step) return toast(tr("Preparing startup animation")), 0;
+    /* Default: BOOT_GIF first, as a save names its slot last; the frames only once it's gone */
     if (k < 0) {
-        unlink(BOOT_GIF);
+        if (unlink(BOOT_GIF) && *__errno_location() != 2) /* ENOENT: none was set */
+            return toast(tr("Could not save startup animation")), 0;
         slot_clear('a'), slot_clear('b');
     } else if (!startup_convert(sp.names[k]))
         return 0;
