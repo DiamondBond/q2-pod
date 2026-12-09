@@ -1101,9 +1101,12 @@ class Maps:
         return C.addressof(self.keep[-1])
 
 
-def statfs_free(fw, free):
-    """statfs answers 4 KB blocks, with free bytes of them free."""
+def statfs_free(fw, free, asked=None):
+    """statfs answers 4 KB blocks, with free bytes of them free; each path it is asked for goes on the list asked,
+    so what follows is the copy's own streams."""
     def statfs(path, out, *_):
+        if asked is not None:
+            asked.append(C.string_at(path))
         C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, free // 4096
         return 0
     fw.mock('fw_statfs', statfs)
@@ -1189,9 +1192,18 @@ def test_a_sync_takes_the_copies_a_power_loss_left_with_no_font_on_the_card(fw, 
 def test_a_cjk_font_past_16_MB_is_never_copied(fw, cjk):
     """map_font maps none past 16 MB, so such a file is not streamed to the flash at all."""
     Config(fw)
-    cjk_pack(cjk, sfnt() + bytes(16 * MB))
+    cjk_pack(cjk, sfnt(n=16 * MB + 1))
     fw.fn('language_sync', None)()
     assert not fw.calls('fw_fwrite') and CJK_COPY not in cjk.files
+
+
+@pytest.mark.parametrize('count, copied', [(64, True), (65, False)])
+def test_a_cjk_font_with_more_than_64_tables_is_never_copied(fw, cjk, count, copied):
+    """cjk_head reads the directory into CJK_HEAD bytes: 12 and 16 a table."""
+    Config(fw)
+    cjk_pack(cjk, sfnt(tables=TABLES + [(f'x{i:03d}', 4) for i in range(count - len(TABLES))]))
+    fw.fn('language_sync', None)()
+    assert (CJK_COPY in cjk.files) == copied
 
 
 def test_a_cjk_copy_that_would_leave_less_than_16_MB_on_data_is_skipped(fw, cjk):
@@ -1204,18 +1216,6 @@ def test_a_cjk_copy_that_would_leave_less_than_16_MB_on_data_is_skipped(fw, cjk)
     statfs_free(fw, 17 * MB)
     fw.fn('language_sync', None)()
     assert cjk.files[CJK_COPY] == sfnt()
-
-
-def asked_room(fw, free=64 * MB):
-    """statfs_free, and a list that fills as /mnt/data's room is asked: what follows is the copy's own streams."""
-    asked = []
-
-    def statfs(path, out, *_):
-        asked.append(C.string_at(path))
-        C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, free // 4096
-        return 0
-    fw.mock('fw_statfs', statfs)
-    return asked
 
 
 def test_a_cjk_copy_is_told_by_its_header_and_directory_and_no_byte_after_them(fw, cjk):
@@ -1261,7 +1261,8 @@ def test_a_short_read_ends_a_cjk_copy_at_that_piece(fw, cjk):
     Config(fw)
     cjk_pack(cjk, sfnt(n=3 << 16))
     old = cjk.files[CJK_COPY] = sfnt() + b'1'
-    asked, read, pieces = asked_room(fw), cjk.maps.io.fread, []
+    asked, read, pieces = [], cjk.maps.io.fread, []
+    statfs_free(fw, 64 * MB, asked)
 
     def fread(out, size, count, f, *_):
         got = read(out, size, count, f)
@@ -1295,7 +1296,8 @@ def test_a_cjk_copy_the_flash_fails_to_flush_or_close_leaves_the_old_copy_and_no
 def test_each_stream_a_cjk_copy_opens_is_closed_and_one_it_could_not_open_is_never_used(fw, cjk, refused):
     Config(fw)
     cjk_pack(cjk, sfnt() + b'c')
-    asked, opened = asked_room(fw), cjk.maps.io.fopen
+    asked, opened = [], cjk.maps.io.fopen
+    statfs_free(fw, 64 * MB, asked)
     fw.mock('fw_fopen', lambda name, mode, *_: 0 if asked and C.string_at(name).decode() == refused else opened(name, mode))
     fw.fn('language_sync', None)()
     assert (CJK_COPY in cjk.files) == (refused is None) and CJK_COPY + '.tmp' not in cjk.files
