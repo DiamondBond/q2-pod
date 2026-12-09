@@ -101,7 +101,10 @@ static void thumb_poll(void) {
     if (r & THUMB_CLICK) buzzeer_switch(1);
 }
 
+extern int startup_paint_hold(void);
+
 int ringnav_sleep(void *loop) {
+    (void)startup_paint_hold();
     stale_heal();
     quick_poll();
     headset_poll();

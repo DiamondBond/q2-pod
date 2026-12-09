@@ -4509,7 +4509,22 @@ void ringnav_sort_key(char *s) {
  * (vtable +0xc), except while a card game has the framebuffer (its poll repaints after it) and
  * while the screen is off, unless a window animates (AWTK steps it from the paint); the first lit
  * pass repaints the whole screen (ringnav_sleep; docs/internals.md Battery). */
+/* The S90 animation worker owns the LCD until its last JPEG has returned.
+ * Keep the UI event loop running; request a whole repaint at handover. */
+static int boot_paint_state __attribute__((section(".scratch")));
+int startup_paint_hold(void) {
+    if (boot_paint_state == 2) return 0;
+    if (!access("/tmp/q2-bootanim", 0)) {
+        boot_paint_state = 1;
+        return 1;
+    }
+    int was = boot_paint_state;
+    boot_paint_state = 2;
+    if (was && window_manager()) widget_invalidate_force(window_manager(), (void *)0);
+    return 0;
+}
 int ringnav_wm_paint(widget_t *wm) {
+    if (startup_paint_hold()) return 0;
     painted_rows = (void *)0;
     if (wm && !g_backlight_status && !window_manager_is_animating(wm)) return 0; /* RET_OK */
     np_update_poll(); /* before the paint, so the frame that shows it is right */
