@@ -61,7 +61,7 @@ enum {
 /* clang-format off */
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, /* these three open the picker, in picks[] order */
-       FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL };
+       FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -499,6 +499,63 @@ static void import_all(void) {
              kept, bad, full ? tr("; storage full") : "");
 }
 
+/* Every saved preset to the card's /EQ as the text Import reads back (peq_parse): the preamp, the
+ * balance as a side's Preamp, and every band, an off one as OFF, under a Channel line where its
+ * side changes. A name already on the card (FAT matches it case aside) is kept and counted; a
+ * file is written under .tmp and renamed, so a failed write leaves none. ponytail: Import makes
+ * every preamp Auto, so a picked one comes back as Auto with its value; the loop holds the UI
+ * thread as import_all's does. */
+static void export_all(void) {
+    ringnav_wdt_long();
+    unsigned made = 0, kept = 0, bad = 0;
+    mkdir(PEQ_SAVED, 0700); /* none saved yet: No presets found, as the list says */
+    list_files(PEQ_SAVED, ".peq");
+    if (!ui.count) return; /* list_files said why */
+    if (!card_mounted()) {
+        snprintf(ui.status, sizeof(ui.status), "%s", tr("Folder missing or unavailable"));
+        return;
+    }
+    mkdir(PEQ_IMPORT, 0777);
+    for (int i = 0; i < ui.count; ++i) {
+        char path[600], tmp[610], text[4096];
+        const char *name = ui.names[i];
+        peq_preset *p = &ui.candidate;
+        snprintf(path, sizeof(path), PEQ_IMPORT "/%.*s.txt", (int)strlen(name) - 4, name);
+        snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+        snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", name);
+        if (!access(path, 0)) {
+            ++kept;
+            continue;
+        }
+        if (!peq_load(ui.destination, p)) {
+            ++bad;
+            continue;
+        }
+        int n = snprintf(text, sizeof(text), "Preamp: %.15g dB\n", p->preamp), side = 1;
+        if (p->balance) { /* balance turns one side down: that side's own Preamp */
+            side = p->balance > 0 ? 2 : 3;
+            n += snprintf(text + n, sizeof(text) - n, "Channel: %s\nPreamp: %.15g dB\n",
+                          side == 2 ? "L" : "R", -__builtin_fabs(p->balance));
+        }
+        for (int k = 0; k < p->count; ++k) {
+            peq_band *b = &p->bands[k];
+            if (b->enabled && b->enabled != side)
+                n += snprintf(text + n, sizeof(text) - n, "Channel: %s\n",
+                              (const char *[]){ 0, "all", "L", "R" }[side = b->enabled]);
+            n += snprintf(
+                text + n, sizeof(text) - n, "Filter: %s %s Fc %.15g Hz Gain %.15g dB Q %.15g\n",
+                b->enabled ? "ON" : "OFF", (const char *[]){ "PK", "LSC", "HSC" }[b->type],
+                b->frequency, b->gain, b->q);
+        }
+        if (blob_io(path, tmp, text, n, 1))
+            ++made;
+        else
+            unlink(tmp), ++bad;
+    }
+    snprintf(ui.status, sizeof(ui.status), tr("Exported %u; %u already there; %u failed"), made,
+             kept, bad);
+}
+
 /* File name in ui.destination: sizeof skips PEQ_SAVED and its "/". */
 static const char *deleting(void) { return ui.destination + sizeof(PEQ_SAVED); }
 
@@ -770,6 +827,8 @@ static int action(void *ctx, event_t *event) {
         ui.screen = ui.previous;
     else if (id == IMPORT_ALL)
         import_all();
+    else if (id == EXPORT)
+        export_all();
     else if (id < 256) {
         int file = ui.file_page * FILE_PAGE + id;
         if (ui.screen == HOME && id < PEQ_BANDS) {
@@ -1036,6 +1095,7 @@ static int render(const void *unused) {
         if (ui.screen == PRESETS) {
             row_dim(view, n++, tr("Stock presets"), 0, STOCK, INTO);
             row_dim(view, n++, tr("Import from SD /EQ"), 0, IMPORT, INTO);
+            row(view, n++, tr("Export to SD /EQ"), EXPORT);
             row_dim(view, n++, tr("Save editor preset"), 0, SAVE, INTO);
             row_dim(view, n++, tr("Rename a preset"), 0, RENAME, INTO);
             row_dim(view, n++, tr("Delete a preset"), 0, DELETE, INTO);

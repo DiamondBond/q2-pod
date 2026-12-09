@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.0**:
+  - EQ: **Export to SD /EQ**, under **Import from SD /EQ** in Advanced's **Presets**, writes every saved preset to the card's `EQ` folder as a `.txt` file that **Import from SD /EQ** reads back. A file of the same name already there is kept.
   - Display: **Startup Screen**, under **Display → Appearance**, plays a GIF from the card's `Q2Pod/boot` folder at every start, after the logo, also when the Q2 starts again by itself (after **Restart to apply?** or an update). The GIF can be 375x320, up to 512 KB, 3 seconds long and up to 15 frames a second. **Default** turns it off.
   - Arabic: a word with لا, لأ, لإ or لآ, such as الإعدادات (Settings) or اللاسلكي (Wireless), no longer shows a gap after its first letters.
   - Playback: **Require Output** is no longer marked Beta.

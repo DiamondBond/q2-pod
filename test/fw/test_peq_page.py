@@ -853,21 +853,22 @@ def test_a_kept_screen_keeps_its_selection_and_scroll(fw):
 def test_the_presets_screen_lists_saved_presets_sorted(fw):
     p = page(fw, files={f'{SAVED}/b.peq': b'x', f'{SAVED}/a.peq': b'x', f'{SAVED}/notes.txt': b'x'}).advanced()
     p.click('Presets')
-    assert p.captions() == ['Stock presets', 'Import from SD /EQ', 'Save editor preset', 'Rename a preset', 'Delete a preset',
-                            'a.peq', 'b.peq']
+    assert p.captions() == ['Stock presets', 'Import from SD /EQ', 'Export to SD /EQ', 'Save editor preset', 'Rename a preset',
+                            'Delete a preset', 'a.peq', 'b.peq']
     assert p.title() == 'Presets' and not p.ui.graph and p.ui.bar is None
     rows = dict(p.rows())
-    assert all(p.chevron(rows[t]) for t in p.captions()[:5]) and not p.chevron(rows['a.peq'])
+    assert all(p.chevron(rows[t]) for t in p.captions()[:6] if t != 'Export to SD /EQ')  # Export opens no screen
+    assert not p.chevron(rows['Export to SD /EQ']) and not p.chevron(rows['a.peq'])
 
 
 def test_more_than_a_page_of_presets_pages(fw):
     files = {f'{SAVED}/{k:03}.peq': b'x' for k in range(130)}
     p = page(fw, files=files).advanced()
     p.click('Presets')
-    assert p.title() == 'Presets 1/2' and p.captions()[5:7] == ['Next page', '000.peq'] and p.captions()[-1] == '127.peq'
-    assert len(p.rows()) == 5 + 1 + 128
+    assert p.title() == 'Presets 1/2' and p.captions()[6:8] == ['Next page', '000.peq'] and p.captions()[-1] == '127.peq'
+    assert len(p.rows()) == 6 + 1 + 128
     p.click('Next page')
-    assert p.title() == 'Presets 2/2' and p.captions()[5:] == ['Previous page', '128.peq', '129.peq']
+    assert p.title() == 'Presets 2/2' and p.captions()[6:] == ['Previous page', '128.peq', '129.peq']
     p.click('Previous page')
     assert p.title() == 'Presets 1/2'
 
@@ -878,9 +879,9 @@ def test_a_page_the_card_no_longer_fills_is_its_last(fw):
     p.click('Presets')
     p.click('Next page')
     del p.card.files[f'{SAVED}/128.peq'], p.card.files[f'{SAVED}/129.peq']  # gone from the card meanwhile
-    p.props[(p.ui.view, '_ringnav_index')] = 7  # the wheel's row: 129.peq
+    p.props[(p.ui.view, '_ringnav_index')] = 8  # the wheel's row: 129.peq
     p.click('128.peq')
-    assert p.ui.file_page == 0 and p.title() == 'Cannot read preset; settings unchanged' and p.captions()[5] == '000.peq'
+    assert p.ui.file_page == 0 and p.title() == 'Cannot read preset; settings unchanged' and p.captions()[6] == '000.peq'
     assert p.props[(p.ui.view, 'offset')] == 0 and p.props[(p.ui.view, '_ringnav_index')] == 0
 
 
@@ -1042,6 +1043,57 @@ def test_no_imports_says_why(fw):
     p.click('Import from SD /EQ')
     assert p.captions() == [] and p.title() == 'Folder missing or unavailable'
 
+
+
+MOUNTED = {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'}  # the card in (card_mounted)
+
+
+def test_export_then_import_all_gives_the_presets_back(fw):
+    a = default(fw)
+    a.count, a.preamp, a.balance, a.automatic = 6, -4.5, 1.5, 1
+    for k, band in enumerate([(1, 0, 1000.0, -3.5, 0.7071067811865476), (2, 1, 105.0, 6.0, 0.7),
+                              (3, 2, 9000.0, -2.0, 1.41), (0, 0, 63.0, 0.0, 1.41),
+                              (1, 1, 31.0, 4.0, 0.5), (3, 0, 4000.0, 2.5, 3.0)]):
+        a.bands[k] = Band(*band)
+    b = default(fw)  # the editor's own: ten bands, off, with a balance to the other side
+    b.balance = -2.0
+    room(fw)
+    p = page(fw, files={**MOUNTED, f'{SAVED}/A.peq': b'Q2PEQ02\0' + bytes(a), f'{SAVED}/B.peq': b'Q2PEQ02\0' + bytes(b)}).advanced()
+    p.click('Presets')
+    p.click('Export to SD /EQ')
+    assert p.title() == 'Exported 2; 0 already there; 0 failed' and p.ui.screen == PRESETS
+    assert not [n for n in p.card.files if n.endswith('.tmp')]
+    assert p.card.files[f'{IMPORT}/A.txt'].startswith(b'Preamp: -4.5 dB\nChannel: L\nPreamp: -1.5 dB\nChannel: all\n')
+    del p.card.files[f'{SAVED}/A.peq'], p.card.files[f'{SAVED}/B.peq']  # an empty Q2
+    p.click('Import from SD /EQ')
+    p.click('Import all')
+    assert p.title() == 'Imported 2; 0 already saved; 0 failed'
+    for name, want in ('A', a), ('B', b):
+        got = Preset.from_buffer_copy(p.card.files[f'{SAVED}/{name}.peq'], 8)
+        assert (got.count, got.preamp, got.balance, got.automatic) == (want.count, want.preamp, want.balance, 1)
+        for g, w in zip(got.bands[:got.count], want.bands[:want.count]):
+            assert (g.enabled, g.type, g.gain) == (w.enabled, w.type, w.gain)
+            assert g.frequency == pytest.approx(w.frequency, rel=1e-14) and g.q == pytest.approx(w.q, rel=1e-14)
+
+
+def test_export_keeps_a_file_already_on_the_card(fw):
+    x = b'Q2PEQ02\0' + bytes(default(fw))
+    p = page(fw, files={**MOUNTED, f'{IMPORT}/a.txt': b'mine', f'{SAVED}/a.peq': x, f'{SAVED}/b.peq': x}).advanced()
+    p.click('Presets')
+    p.click('Export to SD /EQ')
+    assert p.title() == 'Exported 1; 1 already there; 0 failed'
+    assert p.card.files[f'{IMPORT}/a.txt'] == b'mine' and f'{IMPORT}/b.txt' in p.card.files
+
+
+def test_export_without_a_card_or_a_preset_says_why(fw):
+    p = page(fw, files={f'{SAVED}/a.peq': b'Q2PEQ02\0' + bytes(default(fw))}).advanced()
+    p.click('Presets')
+    p.click('Export to SD /EQ')
+    assert p.title() == 'Folder missing or unavailable' and not [n for n in p.card.files if n.startswith(IMPORT)]
+    p = page(fw, files=MOUNTED).advanced()
+    p.click('Presets')
+    p.click('Export to SD /EQ')
+    assert p.title() == 'No presets found' and not [n for n in p.card.files if n.startswith(IMPORT)]
 
 def test_renaming_opens_the_name_with_the_keyboard_up(fw):
     p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()
