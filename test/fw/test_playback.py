@@ -588,15 +588,10 @@ def test_repeat_song_repeats_automatically_and_next_moves_on(player):
 
 def advanced(player, order, history=(), cursor=0, shuffle=1):
     """Advanced play as it stands part way through this order, these tracks played before the one playing."""
-    fw, s, n = player.fw, player.s, len(order)
-    calloc = fw.fn('calloc', C.c_void_p, C.c_size_t, C.c_size_t)
-    s.order = C.cast(calloc(n + 1, C.sizeof(Entry)), C.POINTER(Entry))  # the sizes rebuild allocates
-    s.history = C.cast(calloc(4096, C.sizeof(C.c_uint)), C.POINTER(C.c_uint))
-    for i, index in enumerate(order):
-        s.order[i].index = index
+    plan(player, order, cursor=cursor, shuffle=shuffle)
     for i, index in enumerate(history):
-        s.history[i] = index
-    s.active, s.shuffle, s.n, s.cursor, s.hn = 1, shuffle, n, cursor, len(history)
+        player.s.history[i] = index
+    player.s.hn = len(history)
 
 
 def behind(player, most=64):
