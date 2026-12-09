@@ -491,8 +491,10 @@ def free(ui, w):
     C.memset(w.addr, 0, 0x78)
 
 
+@pytest.mark.parametrize('row, write', [('Accent', ('CLASSIC_LIGHT_ACCENT', ACCENT_VALUE['Tidal'])),
+                                        ('Show Sample Rate', ('SAMPLERATE', 1))])
 @in_fork  # a freed label's parent is 0: the Q2's crash (1.9.9, Classic) read address 0 here
-def test_accent_under_a_closed_second_appearance_writes_no_freed_row(fw):
+def test_a_row_under_a_closed_second_appearance_writes_no_freed_label(fw, row, write):
     ui = Ui(fw)
     page = display(fw, ui, THEME=b'1', CLASSIC_LIGHT_ACCENT=b'1')
     ui.click(button_of(page.view(), 'Appearance'))
@@ -500,8 +502,8 @@ def test_accent_under_a_closed_second_appearance_writes_no_freed_row(fw):
     first, second = page.pages[1:]
     ui.wm.children.remove(second)
     free(ui, second)
-    ui.click(button_of(first.find('scroll_view_display'), 'Accent'))  # Crimson to Tidal
-    assert writes(fw) == [('CLASSIC_LIGHT_ACCENT', ACCENT_VALUE['Tidal'])]
+    ui.click(button_of(first.find('scroll_view_display'), row))  # Accent: Crimson to Tidal
+    assert writes(fw) == [write]
 
 
 # The Shortcut row's picker: the fixed ones, then the card's apps by name, then its games by name.

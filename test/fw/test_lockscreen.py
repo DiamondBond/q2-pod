@@ -590,10 +590,11 @@ class Bitmaps:
 
 
 def handlers(fw, event):
-    """widget_on's handlers for event: [(widget, call)], call(ctx) running the handler."""
-    out = []
+    """widget_on's handlers for event: [(widget, call)], call(ctx) running the handler; a settings row's
+    setting_gone, which lets its label go, is not the page's."""
+    out, gone = [], C.cast(fw.lib.settings__setting_gone, C.c_void_p).value
     for _, (w, evt, fn, ctx, *_) in fw.calls('widget_on'):
-        if evt == event:
+        if evt == event and fn != gone:
             out.append((w, lambda c=ctx, f=fn: C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(f)(c, 0)))
     return out
 

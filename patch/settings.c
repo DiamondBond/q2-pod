@@ -450,6 +450,7 @@ static void pod_text(int i) {
         { N_("24-Hour") },
         { N_("Auto Reconnect") },
     };
+    if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
         widget_set_text_utf8(sg.pod_label[i], coverflow_sort_name());
@@ -548,20 +549,20 @@ int pod_click(void *ctx, event_t *event) {
     pod_text(i);
     return 0;
 }
-/* A row Setup builds (setup.c) for pod id i: its label is kept here as pod_rows keeps one, so
- * pod_text and pod_click write the row it shows. */
+static int setting_gone(void *label, event_t *event);
+/* A row pod_rows or Setup (setup.c) builds for pod id i: its label is kept here until the row is
+ * destroyed, so pod_text and pod_click write the row it shows. */
 void pod_label(widget_t *label, int i) {
     pod_settings();
+    widget_on(label, EVT_DESTROY, setting_gone, label);
     sg.pod_label[i] = label;
     pod_text(i);
 }
 void pod_rows(widget_t *win, const char *view_name, int first, int n, const char *const *icons) {
     widget_t *view = win ? widget_lookup(win, view_name, 1) : (void *)0;
     pod_settings();
-    for (int i = 0; view && i < n; ++i) {
-        sg.pod_label[first + i] = list_row(view, icons[i], pod_click, (void *)(long)(first + i));
-        pod_text(first + i);
-    }
+    for (int i = 0; view && i < n; ++i)
+        pod_label(list_row(view, icons[i], pod_click, (void *)(long)(first + i)), first + i);
 }
 
 /* systemset_powermanager_page_init and playset_playset_page_init: stock builds its rows, then
@@ -727,9 +728,9 @@ int to_page(void *ctx, event_t *event) {
  * and stock's Volume and Album Display (11): that page's four rows are here as they were, Max
  * Volume, Default Volume and Enlarged Album Art on Playback and Folder Album Cover on Library &
  * Folders, opening stock's pages and flipping stock's switches (pod_click). Each page builds only
- * its own rows, so a row's kept label is its page's. Setup's rows (setup.c) share these ids and
- * leave their labels kept when they go: Setup opens only over Home, and each page sets its rows'
- * labels again when it is built, before any click. */
+ * its own rows, so a row's kept label is its page's. Setup's rows (setup.c) share these ids; a
+ * row's label is let go as the row is destroyed (setting_gone), and each page sets its rows' labels
+ * again when it is built, before any click. */
 static int playset_sub __attribute__((section(".scratch")));
 static int library_open(void *ctx, event_t *event) {
     playset_sub = 1;
@@ -1019,13 +1020,15 @@ static int theme_pick(void *ctx, event_t *event) {
     return 0;
 }
 
-/* A row's label is let go as the row is destroyed, so setting_text never writes a freed one: a
- * click on a page whose labels a later page had replaced, that page since closed, read a freed
- * label's parent. ponytail: that row then keeps its old text; the click's value is saved and
+/* A row's label is let go as the row is destroyed, so setting_text and pod_text never write a freed
+ * one: a click on a page whose labels a later page had replaced, that page since closed, read a
+ * freed label's parent. ponytail: that row then keeps its old text; the click's value is saved and
  * applied all the same. */
 static int setting_gone(void *label, event_t *event) {
     for (unsigned i = 0; i < sizeof st.setting_label / sizeof *st.setting_label; ++i)
         if (st.setting_label[i] == label) st.setting_label[i] = (void *)0;
+    for (unsigned i = 0; i < POD_COUNT; ++i)
+        if (sg.pod_label[i] == label) sg.pod_label[i] = (void *)0;
     return 0;
 }
 
