@@ -294,6 +294,10 @@ MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
+# Startup Screen's GIF (patch/startup_pick.c, docs/boot.md#startup-animation): BOOT_GIF names its slot, BOOT_GIF-a or
+# -b, whose JPEG frames BOOT_HOOK shows at BOOT_GIF_FPS; the whole run is killed past BOOT_GIF_MAX_S.
+# ponytail: BOOT_GIF_MAX_S is a guess until a Q2 times display_logo's frame
+BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_MAX_S = '/mnt/data/boot-gif', 15, 8
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
 # every toggle. That covers a forced reset during the app too, and writing the config here would lose the user's choice.
@@ -352,6 +356,19 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
+        # Startup Screen's animation, with one built (BOOT_GIF): Play/Pause is read before it, as a hold at power-on
+        # can end while it plays. Each frame shows 1/BOOT_GIF_FPS s or as long as display_logo takes, and the whole run
+        # BOOT_GIF_MAX_S at most: past it the loop and its display_logo are killed and the boot goes on.
+        [ -f {BOOT_GIF} ] && {{
+            [ "$t" ] && /usr/bin/q2boot && t=
+            read s < {BOOT_GIF}
+            case $s in a|b)
+                (for f in {BOOT_GIF}-$s/*.jpg; do usleep {1000000 // BOOT_GIF_FPS} & /usr/bin/display_logo $f; wait $!; done) & p=$!
+                (usleep {BOOT_GIF_MAX_S * 1000000}; kill -STOP $p 2>/dev/null && killall -9 display_logo; kill -9 $p) 2>/dev/null & w=$!
+                wait $p
+                kill -9 $w 2>/dev/null ;;
+            esac
+        }}
         if [ "$t" ] && ! /usr/bin/q2boot; then
             for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
                 [ -e /tmp/mmc_add ] && break
@@ -2327,7 +2344,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (patch/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'theme_pick.c', 'theme_fonts.c', 'theme_pictures.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c']
+NAVIGATION = ['navigation.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'startup_pick.c', 'theme_pick.c', 'theme_fonts.c', 'theme_pictures.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c']
 
 def lastfm_app(out):
     """Q2 Pod's own Last.fm API pair, which scrobble.c takes for a card whose file has none, as
@@ -2506,6 +2523,7 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
     header.append(f'#define TAKEOVER_FLAG "{TAKEOVER_FLAG}"')  # a takeover app's id, for S90play
+    header += [f'#define BOOT_GIF "{BOOT_GIF}"', f'#define BOOT_GIF_FPS {BOOT_GIF_FPS}']  # startup_pick.c, for S90play
     header.append(f'#define APP_UID {APP_UID}')  # card apps' uid (app_user.c), the card's at each mount
     # About: the stock firmware's version on its own row, and this build's on the CFW. Version row.
     header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else f" beta {BETA}" if BETA else ""}"',

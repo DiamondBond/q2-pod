@@ -16,7 +16,7 @@ BusyBox `init` runs `/etc/init.d/rcS`, which starts the `S??*` scripts in order:
 2. `S11logo_display_shell`: in the background, polls every 20 ms for `/dev/fb0`, then runs `display_logo` on `/mnt/data/boot-logo.jpg` if it exists, else on the built-in splash ([Light Mode](#light-mode)).
 3. `S11module_driver_default`: `/module_driver/driver_default_init_script.sh` loads the drivers, among them `soc_fb.sh` (the framebuffer, so `/dev/fb0` appears and the splash is drawn) and the LCD panel.
 4. `S20urandom`, `S40network`.
-5. `S90play`: starts `dbus-daemon`, then the player: `/release/bin/demo`, or Boot to's app first when the card has it ([Rockbox](#rockbox)).
+5. `S90play`: starts `dbus-daemon`, then the player: `/release/bin/demo`, or Boot to's app first when the card has it ([Rockbox](#rockbox)). A startup animation, when one is set, plays first ([Startup animation](#startup-animation)).
 
 demo's `platform_init` starts `checkappprocess.sh &`, the watchdog: it checks with `pgrep` that `/release/bin/demo` runs and reboots if not. Stock checks every 2 s; Q2 Pod every 10 s ([internals.md](internals.md#battery)).
 
@@ -95,6 +95,15 @@ The default logo also ships `assets/boot-logo-light.jpg`, the same logo inverted
 magick assets/boot-logo.jpg -negate -colorspace sRGB -type TrueColor -strip -interlace none \
   -sampling-factor 4:4:4 -quality 92 assets/boot-logo-light.jpg
 ```
+
+## Startup animation
+
+**System settings → Display → Appearance → Startup Screen**, the row before **Hide**, plays a short GIF at power-on, after the splash and before Q2 Pod or Boot to's app. The page lists **Default**, then each `.gif` in the card's `Q2Pod/boot` folder by file name, up to 32, with the one in use ticked. **Default** removes the animation.
+
+- **The GIF: 375x320, upright, at most 512 KB, 3 s in all, each frame shown 1/15 s or longer.** `startup_fits` reads the file as it is picked (`patch/startup_pick.c`); one past a limit shows "Startup GIF must be 375x320, up to 512 KB, 3 s and 15 fps" and nothing changes. A frame's delay under 2 hundredths reads as 10, and a frame with none keeps the last one, as ffmpeg reads them.
+- **The frames.** The Q2's own `ffmpeg` turns the GIF into JPEGs at 15 a second, turned 90° clockwise as the splash is stored, in `/mnt/data/boot-gif-a` or `-b`: the slot not in use, so the animation in use stays until the new one is whole. `ffmpeg` is killed after 30 s. Then busybox `sync` puts the frames on flash, `/mnt/data/boot-gif` names the slot and the GIF (through a synced temporary file and rename), and the other slot's frames go. "Startup animation saved" says it worked; "Could not save startup animation" that it didn't, the old animation kept. The frames take at most 3 MB, and a pick needs 5 MB free on `/mnt/data` ("Not enough room for the startup animation"). A pick while one is being made shows "Preparing startup animation".
+- **At power-on.** With no `/mnt/data/boot-gif`, `S90play` runs one shell test and nothing else. With one, it reads Play/Pause first while Boot to names an app ([Rockbox](#rockbox)), so holding it at power-on still starts Q2 Pod. It then runs `display_logo` on each frame in order, at most one every 1/15 s. The whole run is bounded at 8 s: past that, the loop is stopped, `display_logo` killed, and the boot goes on. A `boot-gif` that names no slot plays nothing.
+- The card's GIF is read only when picked: changing or removing it later doesn't change the animation. Pick it again, or pick **Default**.
 
 ## Making a logo that works
 

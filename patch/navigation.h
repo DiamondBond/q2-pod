@@ -340,7 +340,8 @@ enum {
     DISPLAY_CONTROLS,
     DISPLAY_THEMES,
     DISPLAY_HIDE,
-    DISPLAY_SHORTCUT
+    DISPLAY_SHORTCUT,
+    DISPLAY_STARTUP
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas),
@@ -742,6 +743,9 @@ void battery_paint(widget_t *w, canvas_t *canvas);
  * written again (settings.c setting_text) */
 void shortcut_rows(widget_t *view);
 void setting_text(int i);
+
+/* startup_pick.c: Display's Startup Screen picker (settings.c ringnav_display) */
+void startup_rows(widget_t *view);
 
 /* system.c */
 void power_poll(void);
