@@ -9,7 +9,7 @@ import pytest
 
 import faults
 from conftest import O, claim
-from test_coverflow import COVERS, SORT_ARTIST, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
+from test_coverflow import COVERS, SORT_ARTIST, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
 from test_e2e_library import ALBUM, ALBUMS, int_of, key, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
 
 
@@ -459,7 +459,7 @@ def test_random_deals_each_album_one_draw_and_keeps_the_unknown_card_last(lib):
     q, _ = lib
     rng = q.fw.var('playback__rng', C.c_uint)
     now = load(q)
-    for seed in (1, 0x2545f491, 0xacd979ce):  # the last one's first draw is the largest but one
+    for seed in (1, 0x2545f491, 0xacd979ce):  # the last seed's first draw is the largest there can be
         rng.value, x, dealt = seed, seed, []
         for _ in now:  # rand_below's xorshift32, below ~0u
             x ^= x << 13 & 0xffffffff
@@ -657,19 +657,22 @@ def test_the_covers_with_no_memory_for_an_order_keep_stock_s_and_say_album(cover
 
 def test_an_order_made_again_holds_no_more_and_one_out_of_memory_nothing_of_its_own(lib):
     """ordered's rows, listens and stock rows go as each order is made, and its rows as one runs out of memory part
-    way: from an order to the same one again, or to one that fails, the firmware holds what it held. The orders
+    way: from an order to the same one again, or to one that fails, the firmware holds no block or list more. The orders
     that ask the library nothing are the ones made again: a query's rows are the model's, which frees none."""
     q, _ = lib
     first = load(q)
+    lists = len(q.deques.lists)
     again = q.fw.fn('coverflow_sort', C.c_int, C.c_void_p, C.c_int)
-    for by in 3, 4, 5:  # Most Played, Random, Rating
+    for by in SORT_PLAYED, SORT_RANDOM, SORT_RATING:
         assert again(q.showlist, by) == 1
         held = faults.held(q.fw)
         assert again(q.showlist, by) == 1 and faults.held(q.fw) == held, by
+        assert len(q.deques.lists) == lists, by
     failed = faults.failed(q.fw)
     faults.arm(q.fw, calloc_from=96 * len(first))  # ARTIST_KEY, a row: the names alone
-    assert again(q.showlist, 5) == 1 and faults.failed(q.fw) == failed  # Rating asks for no names
+    assert again(q.showlist, SORT_RATING) == 1 and faults.failed(q.fw) == failed  # Rating asks for no names
     assert again(q.showlist, SORT_ARTIST) == 0
+    assert len(q.deques.lists) == lists
     faults.arm(q.fw)
     assert faults.failed(q.fw) > failed and faults.held(q.fw) == held
 
