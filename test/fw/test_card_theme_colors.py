@@ -95,6 +95,60 @@ def test_a_stated_text_is_moved_until_it_reads_3_to_1_and_only_toward_black_or_w
             assert paler or deeper, (hex(c), hex(on))
 
 
+def lum(c):
+    """card_theme.c's luminance, in 1/10000 of 255^2: WCAG's weights over a channel's curve taken as 0.8 x^2 + 0.2 x^3."""
+    return sum(w * (v * v * (1020 + v) // 1275) for w, v in zip((2126, 7152, 722), (c >> 16 & 255, c >> 8 & 255, c & 255)))
+
+
+def toward(c, to):
+    """A step of 1/16 toward to, a channel at a time."""
+    return sum(((c >> s & 255) * 15 + (to >> s & 255)) // 16 << s for s in (0, 8, 16))
+
+
+def fitted(c, on):
+    """fit's header: toward white on a colour under 0.179, else toward black, until 3.3:1 with WCAG's 0.05 of flare."""
+    b = lum(on) // 65025 + 500
+    while 10 * max(lum(c) // 65025 + 500, b) < 33 * min(lum(c) // 65025 + 500, b):
+        c = toward(c, 0xffffff if b < 2290 else 0)
+    return c
+
+
+def test_luminance_is_wcag_s_weights_over_each_channel_s_curve(fw):
+    got = fw.fn('card_theme__lum', C.c_uint, C.c_uint)
+    assert [got(c) for c in (0, 0xff0000, 0xff00, 0xff, 0xffffff)] == [w * 65025 for w in (0, 2126, 7152, 722, 10000)]
+    assert got(0x808080) == 10000 * 14752 == got(0xab808080)  # 128 * 128 * 1148 / 1275; the high byte is no colour's
+    assert all(got(c) == lum(c) for c in GRID)
+
+
+def test_a_stated_text_is_fitted_a_sixteenth_at_a_time_to_3_3_to_1(fw):
+    """The rule itself, colour by colour; and either side of 0.179, where the step turns from white to black."""
+    fit = fw.fn('card_theme__fit', C.c_uint, C.c_uint, C.c_uint)
+    edge = [0x2e2e2e, 0x767676, 0x777777, 0xf0f0f0, 0x435c39, 0x110c10, 0x222266, 0xffffff, 0]
+    for on in GRID + edge:
+        for c in edge + GRID[::7]:
+            assert fit(c, on) == fitted(c, on), (hex(c), hex(on))
+    under, over = 0x197ba5, 0x0075cd
+    assert (lum(under) // 65025, lum(over) // 65025) == (1789, 1790)
+    assert fit(under, under) == fitted(under, under) > under and fit(over, over) == fitted(over, over) < over
+
+
+@pytest.mark.parametrize('to, limit', [(0, 2900), (0, 700), (0xffffff, 5830)])  # the accent's and the page's limits
+def test_a_colour_is_moved_a_sixteenth_at_a_time_to_its_luminance_limit(fw, to, limit):
+    readable = fw.fn('card_theme__readable', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
+    for c in GRID:
+        want = c
+        while lum(want) < limit * 65025 if to else lum(want) > limit * 65025:
+            want = toward(want, to)
+        assert readable(c, to, limit) == want, hex(c)
+
+
+def test_a_colour_at_its_luminance_limit_stays_and_one_just_past_it_moves_a_step(fw):
+    readable = fw.fn('card_theme__readable', C.c_uint, C.c_uint, C.c_uint, C.c_uint)
+    red = 0xff0000  # its luminance is 0.2126
+    assert readable(red, 0xffffff, 2126) == red == readable(red, 0, 2126)
+    assert readable(red, 0xffffff, 2127) == 0xff0f0f and readable(red, 0, 2125) == 0xef0000
+
+
 # The start: what load makes of them
 def test_every_stated_colour_is_kept_as_stated(fw, card, ct, st, scheme_at):
     load(fw, card, ALL_LINES)
