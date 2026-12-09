@@ -1044,7 +1044,6 @@ def test_no_imports_says_why(fw):
     assert p.captions() == [] and p.title() == 'Folder missing or unavailable'
 
 
-
 MOUNTED = {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'}  # the card in (card_mounted)
 
 
@@ -1085,6 +1084,15 @@ def test_export_keeps_a_file_already_on_the_card(fw):
     assert p.card.files[f'{IMPORT}/a.txt'] == b'mine' and f'{IMPORT}/b.txt' in p.card.files
 
 
+def test_export_counts_a_preset_that_does_not_load_as_failed(fw):
+    x = b'Q2PEQ02\0' + bytes(default(fw))
+    p = page(fw, files={**MOUNTED, f'{SAVED}/bad.peq': b'x', f'{SAVED}/good.peq': x}).advanced()
+    p.click('Presets')
+    p.click('Export to SD /EQ')
+    assert p.title() == 'Exported 1; 0 already there; 1 failed'
+    assert f'{IMPORT}/good.txt' in p.card.files and not [n for n in p.card.files if n.startswith(f'{IMPORT}/bad')]
+
+
 def test_export_without_a_card_or_a_preset_says_why(fw):
     p = page(fw, files={f'{SAVED}/a.peq': b'Q2PEQ02\0' + bytes(default(fw))}).advanced()
     p.click('Presets')
@@ -1094,6 +1102,7 @@ def test_export_without_a_card_or_a_preset_says_why(fw):
     p.click('Presets')
     p.click('Export to SD /EQ')
     assert p.title() == 'No presets found' and not [n for n in p.card.files if n.startswith(IMPORT)]
+
 
 def test_renaming_opens_the_name_with_the_keyboard_up(fw):
     p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()

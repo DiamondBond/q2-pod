@@ -502,9 +502,12 @@ static void import_all(void) {
 /* Every saved preset to the card's /EQ as the text Import reads back (peq_parse): the preamp, the
  * balance as a side's Preamp, and every band, an off one as OFF, under a Channel line where its
  * side changes. A name already on the card (FAT matches it case aside) is kept and counted; a
- * file is written under .tmp and renamed, so a failed write leaves none. ponytail: Import makes
- * every preamp Auto, so a picked one comes back as Auto with its value; the loop holds the UI
- * thread as import_all's does. */
+ * file is written under .tmp and renamed, so a failed write leaves none. Numbers go to 15
+ * significant digits (%.15g), so one that needs 16 or 17 comes back within 1e-15 of itself.
+ * ponytail: Import makes every preamp Auto, so a picked one comes back as Auto with its value; the
+ * loop holds the UI thread for every saved preset, a card write, fsync and rename each, with no
+ * page limit as import_all's has: past WDT_LONG_MS (15 min) the watchdog reboots the Q2, the files
+ * written kept. A worker would lift it. */
 static void export_all(void) {
     ringnav_wdt_long();
     unsigned made = 0, kept = 0, bad = 0;
