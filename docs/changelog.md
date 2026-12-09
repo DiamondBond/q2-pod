@@ -67,6 +67,7 @@
   - Display: an installed theme that sets the text size of Home's **Settings** row sets it for **Playback** and **System** too, the rows **Settings** opens. They stayed smaller.
   - Display: with an installed theme, a switch on the selected row has a smooth knob and no coloured edge, and **Off** is dimmer than **On**, so the two are easier to tell apart.
   - Display: a press on a row in **Display → Appearance** could crash Q2 Pod. It no longer does.
+  - Display: with an installed theme that sets its own colours, such as Zune or Paper, the App Store's tabs that aren't open are in the theme's quieter text colour and the open one in its selected row's colours, and the Updating library and USB pages show their text in the theme's own colours, not dimmer, so both can be read.
 - **1.9.9**:
   - Display: a new accent, **Pink**, in every theme. It comes after Green in the **Accent** row, under **Display → Appearance**.
   - Cover Flow: hold Play/Pause on a cover to change the order. **Sort**, the last row, lists Album, Artist, Year, Recently Added, Most Played and Random, and the cover stays in the middle (#513). The rated albums' covers have it too.
