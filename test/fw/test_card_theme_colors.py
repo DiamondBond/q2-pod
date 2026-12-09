@@ -252,14 +252,16 @@ def test_the_flat_pages_take_the_stated_text_and_muted(fw, card, ct, st, world, 
 
 @pytest.mark.parametrize('lines', [(b'color bg #000000', b'color text #8a8a8a', b'color muted #6e6e6e'),
                                    (b'color bg #f3efe6', b'color text #161513', b'color muted #47443e'),
-                                   (b'color bg #000000', b'color text #8a8a8a', b'color muted #707080')],
-                         ids=['zune', 'paper', 'tinted'])
+                                   (b'color bg #000000', b'color text #8a8a8a', b'color muted #707080'),
+                                   (b'color bg #e9dfc9', b'color text #2b1d12', b'color muted #5a4431'),
+                                   (b'color bg #000000', b'color text #b6b6b6', b'color muted #3b3b47')],
+                         ids=['zune', 'paper', 'tinted', 'cassette', 'sentinel'])
 def test_a_flat_message_page_draws_its_stated_text(fw, card, st, world, lines):
-    """What the style hook draws a message page's heading and line in, past the card page's flip: the stated text and
-    muted as fitted, as near as a flipped grey comes. The flip carries only greys, so a near-grey draws as the grey of
-    its mean (#707080's fitted #787887 as #7c7c7c, not near-white #ddddf9, which its channels unflipped apart would
-    leave outside the flip), within unflip's rounding. Zune's #8a8a8a heading came out #4a4a4a, flipped twice; Paper's
-    #161513 #313235."""
+    """What the style hook draws a message page's heading and line in: the stated text and muted as fitted, exactly,
+    since the hook passes text_ink's finals by on a card page, whose flip is no inverse of itself. On a dark page main
+    stored the colour as it was and the hook flipped it once (Zune's #8a8a8a heading drew #4a4a4a); Paper's was flipped
+    twice (#161513 drew #313235); Cassette's #2b1d12 went through red_map, and a line stored as #aaaaaa was taken for
+    stock's quieter grey."""
     from test_nav_painters import style_ink
     load(fw, card, theme_file(*lines))
     light = fw.fn('ipod_light', C.c_int)()
@@ -269,12 +271,14 @@ def test_a_flat_message_page_draws_its_stated_text(fw, card, st, world, lines):
     world.add(win, 'scrlabel_info', 'hscroll_label', box=(20, 200, 335, 30), text='USB Connected')
     ui_load(fw, st, b'usbmode_page', win)
     msg_paint(fw, win)
-    drawn = lambda n: style_ink(fw, world[named(world, win, n)].props['style:normal:text_color'] & 0xffffffff)
+
+    def drawn(n):
+        w = named(world, win, n)
+        st('paint_w', C.c_void_p).value = w
+        return style_ink(fw, world[w].props['style:normal:text_color'] & 0xffffffff)
+
     for name, want in (('msg_heading', ink[light]), ('msg_line', quiet[light])):
-        got, want = [drawn(name) >> s & 255 for s in (0, 8, 16)], [rgba(want) >> s & 255 for s in (0, 8, 16)]
-        assert abs(sum(got) - sum(want)) <= 6, name  # their means within 2
-        assert max(abs(g - w) for g, w in zip(got, want)) <= max(want) - min(want) + 1, name  # off by the tint at most
-    assert drawn('msg_heading') == rgba(ink[light]) or lines[0] != b'color bg #000000'  # #8a8a8a: exactly
+        assert drawn(name) == rgba(want), name
 
 
 def test_text_on_a_lit_control_is_the_stated_select_text(fw, card, scheme_at):

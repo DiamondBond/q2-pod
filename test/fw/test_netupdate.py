@@ -4207,14 +4207,14 @@ PAPER = (b'accent #161513', b'color bg #f3efe6', b'color text #161513', b'color 
                                                            (PAPER, 0xf3efe6, 0x161513, 0xf3efe6, 0x47443e),
                                                            ((), 0x000000, None, 0xffffff, None)], ids=['zune', 'paper', 'compact'])
 @pytest.mark.parametrize('tab', (0, 1))
-def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(fw, lines, page, band, ink, muted, tab):
+def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(fw, st, lines, page, band, ink, muted, tab):
     """A store theme on Compact: the switch is its stated select as stated, not flipped (Paper's dark part, not one
     near its page), the open name its select-text, and the other name its muted, as a row's second line, which reads
     on the page. Zune's select is its page: no rim or part shows, the open tab told by its brighter name. Compact with
-    no card theme keeps Modern's switch, the other name the row's colour."""
+    no card theme keeps Modern's switch, the other name the row's colour. The selected app's word is the select-text
+    too, final (Paper's was its select's own #161513)."""
     import test_nav_loop
     from test_card_theme import DST, INDEX, theme_file
-    from test_card_theme_colors import ratio
     from test_games import rgba, tone, words
     from test_nav_paint import strings
     test_nav_loop.Clock(fw)
@@ -4227,7 +4227,12 @@ def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(
     assert [(o.kind, o.rect, o.color) for o in ops if o.kind != 'text'] == boxes
     names = ['Apps', 'Games']
     assert {t: c for t, c, _ in words(ops)} == {names[tab]: rgba(ink), names[1 - tab]: rgba(muted) if lines else colour}
-    assert not lines or ratio(muted, page) >= 3
+    if lines:
+        view, row = block(fw, size=0x200), s.widget(fw.fn('page_h', C.c_int, C.c_int)(64))
+        C.c_void_p.from_address(row + O['W_PARENT']).value = view
+        st('sel_w', C.c_void_p).value, st('sel_row').value = view, 0
+        fw.fn('store_state', None, C.c_void_p, C.c_int)(row, ST_INSTALL)
+        assert [c for _, c, _ in words(s.paint(tab, (0, 0), row))] == [rgba(ink)]
 
 
 def test_light_mode_s_flip_is_given_back_after_the_strip_and_after_each_row(fw, st):

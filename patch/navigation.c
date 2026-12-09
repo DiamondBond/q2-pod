@@ -3095,10 +3095,9 @@ const char *style_key(char *key, const char *state, const char *name) {
  **************************************************************************************************/
 
 /* A label's final ink, 0xAARRGGBB in its first n states, stored as what Light Mode's style hook
- * turns into it, so stored for this half: on a card page, whose flip is no inverse of itself, a
- * grey as the grey its flip turns into the colour's mean (unflip): the flip carries only greys, and
- * a near-grey's channels unflipped apart would leave its range. text_inks writes it again when the
- * half changes. */
+ * turns into it, so stored for this half: on a card page, whose flip is no inverse of itself, as
+ * it is, which the style hook passes by (_final_n). text_inks writes it again when the half
+ * changes. */
 const char *const ink_state[] = { "normal",
                                   "pressed",
                                   "over",
@@ -3117,8 +3116,6 @@ const char *const ink_state[] = { "normal",
 void text_ink(widget_t *w, unsigned color, int n) {
     char key[STYLE_KEY];
     unsigned c = color & 0xffffffu, ink = st.card_page ? c : flip_if(ipod_light(), c);
-    if (st.card_page && neutral(c))
-        ink = unflip(((c >> 16) + (c >> 8 & 255) + (c & 255)) / 3) * 0x010101u;
     ink = (RGBA(ink) & 0xffffffu) | (color & 0xff000000u);
     widget_set_prop_int(w, "_final", (int)color);
     widget_set_prop_int(w, "_final_n", n);
@@ -3615,6 +3612,8 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
         return color;
     }
     if (st.paint_w && name && tk_str_end_with(name, "text_color")) {
+        if (st.card_page && widget_get_prop_int(st.paint_w, "_final_n", 0))
+            return color;         /* text_ink's final: a card page's flip is no inverse of itself */
         if (kb_key(st.paint_w)) { /* kb_paint_key draws it */
             *color &= 0xffffff;
             return color;
