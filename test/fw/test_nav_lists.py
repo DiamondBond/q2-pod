@@ -1782,6 +1782,41 @@ def test_homes_chevron_rides_its_selection_where_the_theme_has_one(fw, ui, st, i
     assert [y for _, _, y in drawn] == ([77] if shown else [])
 
 
+@pytest.mark.parametrize('index, home, box', [(4, '1', 302), (4, '0', None), (2, '1', None), (2, '0', None)])
+def test_compacts_full_home_chevron_sits_where_local_musics_does(fw, ui, st, index, home, box):
+    """Compact (the card themes' base) puts Full's `>`, and its Settings list's, where stock's Local Music has its
+    image: the box at 302, the glyph at 322. Split's keeps Modern's place beside its half-screen rows, as Modern does
+    in both."""
+    theme(fw, index, HOME=home)
+    page, canvas = Page(ui, titles(6), name='home_page'), Canvas(fw)  # rows 375 wide, at x 0
+    st('sel_w', C.c_void_p).value = page.view.at
+    st('sel_row').value, st('sel_y').value = 2, 77
+    (name, x, _), = chevrons(fw, page, canvas)
+    shift = O['HOME_FULL_CHEVRON_SHIFT'] if home == '1' else O['HOME_CHEVRON_SHIFT']
+    assert name == b'list_into' and x - 12 // 2 == (box or 375 - O['CHEVRON_W'] + shift)  # the image's left edge
+
+
+@pytest.mark.parametrize('index, box', [(4, 302), (2, 375 - O['CHEVRON_W'])])
+def test_compacts_playlist_chevrons_sit_where_local_musics_do(fw, ui, index, box):
+    """Playlists, the other drill list, whose rows span the screen under Compact's set: each row's `>` in the same
+    column; Modern's CHEVRON_W from the row's edge."""
+    theme(fw, index)
+    page, canvas = Page(ui, titles(3), name='playlist_page'), Canvas(fw)  # rows 375 wide, at x 0
+    assert [x - 12 // 2 for _, x, _ in chevrons(fw, page, canvas)] == [box] * 3
+
+
+@pytest.mark.parametrize('home, box', [('1', 317), ('0', 168)])
+def test_classics_home_chevron_keeps_its_own_image_and_columns(fw, ui, st, home, box):
+    """Classic's own white image, its box at list.chevron.x in Full and home.chevron.x in Split: a chevron_sel theme's,
+    which Compact's list.chevron.x leaves as it was."""
+    theme(fw, 1, HOME=home)
+    page, canvas = Page(ui, titles(6), name='home_page'), Canvas(fw)
+    st('sel_w', C.c_void_p).value = page.view.at
+    st('sel_row').value, st('sel_y').value = 2, 77
+    (name, x, _), = chevrons(fw, page, canvas)
+    assert name == b'classic_light_chevron' and x - 12 // 2 == box
+
+
 # Minimal's small capitals.
 TRACK = O['SUDO_TRACK']
 

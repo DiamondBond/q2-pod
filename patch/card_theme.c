@@ -243,9 +243,10 @@ static unsigned role(unsigned c) { return c & 0xffffff ? c & 0xffffff : 1; }
  * row's > as stock's image by path in its own text, in place of the plain one; paint_into and
  * paint_radio draw stock's image by path (the >, the radio's ring or ring and dot, the delete
  * mark, More's: the dots under Minimal and Modern, unselect's ring under Compact, as pl_row sets
- * it, and a switch, its white knob the select's) over the plain one, coloured as it loads
- * (navigation.c pale_chevron), so their soft edges keep a trace of the plain image's colour: the
- * text's, or the accent's for the checked dot. */
+ * it, and a switch, its white knob the select's, softly, and Off's track quieter: card_theme_knob)
+ * over the plain one, coloured as it loads (navigation.c pale_chevron), so their soft edges keep a
+ * trace of the plain image's colour: the text's, or the accent's for the checked dot; a switch's
+ * edge goes opaque over the select instead. */
 const scheme_t *card_theme_row(const scheme_t *s) {
     if (!(ct.accent | ct.bg)) return s;
     if (ct.base != s) {
@@ -265,14 +266,17 @@ const scheme_t *card_theme_row(const scheme_t *s) {
                ? &ct.bar
                : &ct.row;
 }
-/* ringnav_image_add's colour for a white pixel of an image it colours mark (pale_chevron's): on a
- * switch's stock image by path (paint_radio's, on the selected row) S's tone, so its knob shows on
- * the track; else mark. */
-unsigned card_theme_knob(const scheme_t *S, const char *name, unsigned mark) {
-    return !strncmp(name, LIST_INTO_WHITE, STOCK_XX) &&
-                   tk_str_start_with(name + STOCK_XX, "switch_")
-               ? S->tones[0]
-               : mark;
+/* ringnav_image_add's two colours for an image it colours (pale_chevron's mark in both): on a
+ * switch's stock image by path (paint_radio's, on the selected row), [1], a white pixel's, S's
+ * tone, the row's own, so its knob shows on the track, and on switch_off [0], the track's, half way
+ * to it, so Off reads quieter than On. paint_radio names the path by the widget's image, switch_on
+ * or switch_off, so its ninth letter tells them apart. 1 on a switch. */
+int card_theme_knob(const scheme_t *S, const char *name, unsigned tint[2]) {
+    if (strncmp(name, LIST_INTO_WHITE, STOCK_XX) || !tk_str_start_with(name + STOCK_XX, "switch_"))
+        return 0;
+    tint[1] = S->tones[0];
+    if (name[STOCK_XX + 8] == 'f') tint[0] = mix(tint[0], tint[1], 1, 2);
+    return 1;
 }
 /* paint_separators' rows, [0] dark, [1] light: line's while stated, else the theme's own. */
 const stops_t *card_theme_sep(const stops_t *own) { return ct.sep[0].n ? ct.sep : own; }

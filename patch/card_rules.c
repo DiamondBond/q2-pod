@@ -266,8 +266,15 @@ void card_rules_apply(widget_t *win, int page) {
  * Shortcut row's label and before home_width lays the labels out for their words: list's rows in
  * HOME_ROWS' order, then each hidden one last (Folder, the Shortcut and Streaming hidden there, or
  * by a rule), so the order holds across layouts; a rule's words and font on a row's label (its
- * first child), and its hide on the row. */
+ * first child), and its hide on the row. Settings' font (rows[ROWS - 1]) also sizes the list
+ * Settings opens, Playback and System, by their labels' names (the Carousel's cards share their
+ * rows'), in Home's window, list's parent. */
 void card_rules_home(widget_t *list) {
+    static const char *const sets[] = { "label_playback", "label_system" };
+    for (unsigned i = 0; cr.font[ROWS - 1] && i < 2; ++i) {
+        widget_t *label = widget_lookup(P(list, W_PARENT), sets[i], 1);
+        if (label) font(label, cr.font[ROWS - 1]);
+    }
     widget_t *row[ROWS - HOME];
     for (unsigned i = 0; i < ROWS - HOME; ++i) {
         unsigned f = cr.flags[HOME + i];

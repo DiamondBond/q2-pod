@@ -1633,8 +1633,9 @@ static int folder_into(const menu_t *m, int i) {
 /* The iPod `>` of each drill row, where stock rows place img_into, as stock hides its own
  * list_into: not in multi-select, and not on grid tiles. Home has none but a chevron_home theme's:
  * Modern's rides its selection bar alone, nudge included, Classic's sits at home_chevron_x. A
- * chevron_sel theme (Classic) draws only the selected row's, white. The image manager caches the
- * bitmap. */
+ * theme's chevron_x is the image's box on screen (Compact's: stock's, as Local Music's). A
+ * chevron_sel theme (Classic) draws only the selected row's, white, its own image. The image
+ * manager caches the bitmap. */
 static void paint_chevrons(widget_t *w, canvas_t *canvas) {
     unsigned bitmap[64], white[64]; /* bitmap_t */
     rect_t old;
@@ -1658,7 +1659,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
     int lit = (sel_only || (st.sel_accent && (scheme()->flags & SCHEME_SEL ||
                                               (ipod_light() && !bright_tone(tones()[0]))))) &&
               st.sel_w == w &&
-              !widget_load_image(w, box ? "classic_light_chevron" : LIST_INTO_WHITE, white);
+              !widget_load_image(w, sel_only ? "classic_light_chevron" : LIST_INTO_WHITE, white);
     for (int i = 0; i < g_menu.n; ++i) {
         rect_t r = bounds(&g_menu, i);
         /* the row's own tests last: an unmarked row under a selected-only chevron pays nothing */
@@ -2718,7 +2719,7 @@ static void paint_radio(widget_t *w, canvas_t *canvas) {
 static void paint_into(widget_t *w, canvas_t *canvas) {
     unsigned bitmap[64];                         /* bitmap_t: width @0, height @4 */
     int sel_only = w ? theme()->chevron_sel : 0; /* in either half: stock's own is empty */
-    int box = w ? theme()->chevron_x : 0;
+    int box = sel_only ? theme()->chevron_x : 0; /* else over stock's own, where it is */
     if (!w ||
         !(sel_only || scheme()->flags & SCHEME_SEL || (ipod_light() && !bright_tone(tones()[0]))) ||
         !st.sel_accent || !P(canvas, CANVAS_LCD) ||
@@ -3813,6 +3814,42 @@ static int pale_chevron(const scheme_t *S, const char *name, unsigned format) {
                ? (int)sel_text(S)
                : -1;
 }
+/* ringnav_image_add's colouring of an image in mark (pale_chevron's, or a codec badge's ink): one
+ * its locked pixels, o their channels' offsets. A switch's (card_theme_knob) white pixels take
+ * tint[1], the select's, the rest tint[0], and each pixel mixes the two by its whiteness, from its
+ * track's (lo: the least channel of its darkest opaque pixel, a first pass) to white, so the knob's
+ * edge stays soft; its soft rim goes opaque over the row's colour (the select), so stock's plain
+ * image under it doesn't show. ponytail: a select.png that isn't the select's colour behind the
+ * switch gets that rim in the select's; read the row's pixels if a theme needs it. Its own
+ * function, as ringnav_image_add is at tidy's complexity cap; noinline: 52 bytes smaller. */
+__attribute__((noinline)) static void mark_image(const scheme_t *sc, const char *name,
+                                                 unsigned mark, void *bitmap, unsigned char *one,
+                                                 const unsigned char *o) {
+    int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
+    unsigned tint[2] = { mark, mark }, lo = 255;
+    int knob = card_theme_knob(sc, name, tint);
+    for (int pass = !knob; pass < 2; ++pass)
+        for (int y = 0; y < I(bitmap, 4); ++y)
+            for (unsigned char *p = one + y * bitmap_get_line_length(bitmap),
+                               *end = p + 4 * I(bitmap, 0);
+                 p < end; p += 4) {
+                unsigned a = p[o[3]], c = tint[0], m = p[o[0]] < p[o[1]] ? p[o[0]] : p[o[1]];
+                if (p[o[2]] < m) m = p[o[2]]; /* the least channel */
+                if (!pass) {
+                    if (a == 255 && m < lo) lo = m;
+                    continue;
+                }
+                if (knob) {
+                    if (premul && a) m = m * 255 / a; /* straight: m is at most a */
+                    c = mix(c, tint[1], m > lo ? (int)((m - lo) * 255 / (255 - lo)) : 0, 255);
+                    if (a) c = mix(tint[1], c, (int)a, 255), p[o[3]] = 255, a = 255;
+                }
+                for (int k = 0; k < 3; ++k) {
+                    unsigned v = c >> (16 - 8 * k) & 255;
+                    p[o[k]] = (unsigned char)(premul ? v * a / 255 : v);
+                }
+            }
+}
 int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned format = bitmap ? *(unsigned short *)((char *)bitmap + 0xe) - 1u : 4,
@@ -4002,18 +4039,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         if (codec_badge(name)) mark = (int)sc->ink;
     unsigned char *one = mark >= 0 ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
     if (one) {
-        const unsigned char *o = at[format];
-        int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
-        /* [1] a white pixel's: a switch's knob the select's (card_theme_knob) */
-        const unsigned tint[2] = { (unsigned)mark, card_theme_knob(sc, name, (unsigned)mark) };
-        for (int y = 0; y < I(bitmap, 4); ++y)
-            for (unsigned char *p = one + y * bitmap_get_line_length(bitmap),
-                               *end = p + 4 * I(bitmap, 0);
-                 p < end; p += 4)
-                for (int c = 0, k = (p[o[0]] & p[o[1]] & p[o[2]]) == 255; c < 3; ++c) {
-                    unsigned v = tint[k] >> (16 - 8 * c) & 255;
-                    p[o[c]] = (unsigned char)(premul ? v * p[o[3]] / 255 : v);
-                }
+        mark_image(sc, name, (unsigned)mark, bitmap, one, at[format]);
         bitmap_unlock_buffer(bitmap);
         mapped = 1;
     }

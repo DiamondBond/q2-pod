@@ -181,8 +181,8 @@ typedef struct {
     short art_x, art_text_x, art_text_end;
     short row_text_end; /* a two-line row without art: its text's last column on screen */
     const stops_t *sep; /* [2] its last rows, one stop a row, final: [0] dark, [1] light; 0: none */
-    /* the theme's classic_light_chevron's box on screen: a full-width list's, Split's; 0: stock's
-     * list_into
+    /* the chevron's box on screen, a full-width list's and Split's: a chevron_sel theme's own
+     * classic_light_chevron, else stock's list_into (Compact's); 0: stock's place
      */
     short chevron_x, home_chevron_x, art_placeholder; /* stock's grey tiles (list_folder, list_song)
                                                          this size, centred, 0: as stock */

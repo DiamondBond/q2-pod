@@ -1638,6 +1638,15 @@ def test_light_modes_chevron_on_pink_is_stocks(fw, st):
     assert not canvas.icons and not canvas.boxes
 
 
+def test_compacts_white_chevron_goes_over_stocks_own_where_it_is(fw, st):
+    """Compact's chevron_x is where its rows put stock's image, which stays: the white one goes over it, as Modern's,
+    wherever the row has it (a settings page's 1 px left), not at the column in Classic's own image."""
+    mark = Mark(fw, st, next(i for i, t in enumerate(THEMES) if t['name'] == 'Compact'), 'list_into', LIGHT=b'1',
+                ACCENT=b'1')
+    mark.canvas.art[LIST_INTO_WHITE] = art = (50, 50)
+    assert mark.paint().icons == [(art, MIDDLE[0] // 2, MIDDLE[1] // 2)]
+
+
 @pytest.mark.parametrize('marked', [1, 0])
 def test_a_bold_marked_label_paints_its_text_again_one_pixel_right(fw, marked):
     """script.c font_weight_paint, through the border hook: stock's self painter once more, 1 px right and back."""

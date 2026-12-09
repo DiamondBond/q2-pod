@@ -98,7 +98,7 @@ SCHEMA = {k.path: k for k in (
     Key('list.separator.stops', 'sep', 'stops', 0, 0, (), 'live', True),  # ... its last rows, one stop a row, final
     key('list.row.tall_font', 'font[ROLE_TALL]', 'enum'),  # a two-line row's title
     key('list.row.tall_px', 'font_px[ROLE_TALL]', 'int', 64),
-    key('list.chevron.x', 'chevron_x', 'int', 375),  # the theme's own chevron's box on screen in a full-width list; 0: stock's
+    key('list.chevron.x', 'chevron_x', 'int', 375),  # the chevron's box on screen in a full-width list, its own under chevron_sel, else stock's image; 0: stock's
     key('home.chevron.x', 'home_chevron_x', 'int', 375),  # ... and in Split's list
     key('list.letter.raw', 'letter_raw', 'bool'),  # the fast-scroll letter's colours are final in both halves
     key('list.letter.px', 'letter_px', 'int', 64),  # ... and its size, 0: LETTER_PX

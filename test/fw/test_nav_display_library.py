@@ -2670,6 +2670,28 @@ def test_classics_one_line_row_with_stocks_chevron_ends_its_text_where_an_art_ro
     assert title.box[0] + title.box[2] == 335 - MARGIN - 50 - SPACING
 
 
+@pytest.mark.parametrize('geom, theme, moves', [('GEOM_COMPACT', b'4', True), ('GEOM_CLASSIC_LIGHT', b'1', False),
+                                                ('GEOM_CLASSIC_LIGHT', b'3', False), ('GEOM_IPOD', b'2', False),
+                                                ('GEOM_IPOD', b'0', False)])
+@pytest.mark.parametrize('kind', ['one line', 'art'])
+def test_compacts_rows_put_stocks_chevron_where_local_musics_sits(fw, st, geometry, default_layout, geom, theme, moves, kind):
+    """Artists, Folder (one line) and Albums (an art row): stock flows img_into after the text's box, which Compact's
+    columns end, so their `>` sat at 354, 368 (cut at the screen's edge) and 360. Under Compact it goes where Local
+    Music's is, its glyph (x 20 of the image) at 322; the other themes keep stock's place."""
+    ui = Ui(fw)
+    rows = Rows(fw, ui, st, geometry, geom=geom, theme=theme)
+    pitch = rows.rows['boot_values'][rows.names[geom]][rows.names['G_PITCH']]
+    h = pitch if kind == 'one line' else 52
+    text = ('hscroll_label', (MARGIN, 0, 200, h), 'scrlabel_name') if kind == 'one line' else \
+        ('view', (66, 0, 200, h), 'view_info', TWO_LINES)
+    item = rows.row(h, ('image', (MARGIN, 0, 52, h), 'img_icon'), text, ('image', (314, 0, 50, h), 'img_into'))
+    item.box = (20, 0, 335, h)  # stock's button in each row these layouts serve, in a 375 px list
+    into = item.children[-1]
+    into.props['image'] = b'list_into'
+    rows(item)
+    assert into.box == ((302 - 20) if moves else 314, 0, 50, h)
+
+
 @CLASSIC_ROWS
 def test_classics_art_row_puts_cover_and_text_on_the_themes_columns(fw, st, geometry, default_layout, geom, theme):
     ui = Ui(fw)

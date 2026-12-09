@@ -1359,7 +1359,9 @@ def test_compact_builtin():
     classic = ('font[ROLE_BAR]', 'font_px[ROLE_BAR]', 'row_text_end', 'art_x', 'art_text_x', 'art_text_end', 'art_placeholder',
                'page_row', 'page_detail', 'page_title_h', 'page_x', 'page_cap_y', 'page_cap_h', 'page_det_y', 'page_det_h')
     assert {k: c[k] for k in classic} == {k: n[k] for k in classic}
-    mine = ('id', 'name', 'index', 'line', 'geom_set', 'geoms', 'opts', *classic)
+    # its `>` where stock's Local Music has it (lists and Full's Home), Full's labels ending 5 px before it
+    assert (c['chevron_x'], c['home_label_end[1]'], c['home_chevron_x']) == (302, 52, 0)
+    mine = ('id', 'name', 'index', 'line', 'geom_set', 'geoms', 'opts', 'chevron_x', 'home_label_end[1]', *classic)
     assert {k: v for k, v in c.items() if k not in mine} == {k: v for k, v in modern.items() if k not in mine}
     assert c['opts'] == [dict(o, preset=0) if o['setting'] == 'SETTING_NPCENTRED' else o for o in modern['opts']]
     assert theme.theme_keys([c]) == theme.theme_keys([modern])

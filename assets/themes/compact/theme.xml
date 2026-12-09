@@ -31,7 +31,12 @@
   <view name="list">
     <element name="row" text_end="350"/>
     <element name="art" x="22" text_x="82" text_end="310" placeholder="38"/>
+    <!-- Stock's `>` where Local Music's sits, on the lists and on Home in Full: its 50 px image's box at x 302, the
+         glyph at 322. Split's Home keeps Modern's place -->
+    <element name="chevron" x="302"/>
   </view>
+  <!-- Full's labels end 5 px before that glyph, as Modern's before its own -->
+  <view name="home"><element name="rows" label_end_full="52"/></view>
   <view name="page">
     <element name="rows" height="32" detail_height="52" text_x="20" title_y="-1" title_h="28" detail_y="28" detail_h="18"/>
     <element name="title" height="0"/>

@@ -350,14 +350,20 @@ def test_caps_writes_what_fits_its_room_with_the_nul_and_only_the_capitals_state
 
 
 def test_a_stock_switch_s_knob_is_the_row_s_first_tone_and_another_image_keeps_its_mark(fw, scheme_at):
+    """A switch by path: its knob the row's first tone, Off's track half way to it; any other image keeps its mark."""
     fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
-    knob = fw.fn('card_theme_knob', C.c_uint, C.c_void_p, C.c_char_p, C.c_uint)
+    knob = fw.fn('card_theme_knob', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p)
     tones, s = (C.c_uint * 5)(0x111111, 0x222222, 0x333333, 0x444444, 0x555555), C.create_string_buffer(1024)
     C.c_void_p.from_address(C.addressof(s) + scheme_at['tones']).value = C.addressof(tones)
     folder = LIST_INTO_WHITE[:-len('list_into.png')].encode()
-    assert knob(s, folder + b'switch_on.png', 0xabcdef) == 0x111111
-    assert knob(s, folder + b'list_into.png', 0xabcdef) == 0xabcdef
-    assert knob(s, b'x' * len(folder) + b'switch_on.png', 0xabcdef) == 0xabcdef  # not stock's by path
+
+    def tints(name):
+        tint = (C.c_uint * 2)(0xabcdef, 0xabcdef)
+        return knob(s, name, tint), tint[:]
+    assert tints(folder + b'switch_on.png') == (1, [0xabcdef, 0x111111])
+    assert tints(folder + b'switch_off.png') == (1, [mix(0xabcdef, 0x111111, 1, 2), 0x111111])
+    assert tints(folder + b'list_into.png') == (0, [0xabcdef, 0xabcdef])
+    assert tints(b'x' * len(folder) + b'switch_on.png') == (0, [0xabcdef, 0xabcdef])  # not stock's by path
 
 
 # The guard
@@ -520,19 +526,36 @@ def test_stock_images_by_path_load_in_a_stated_selections_text(fw, card, scheme_
         glyph = bitmaps(fw, [[px(0xffffff), px(0x808080, 128)]])
         image_add(fw, name.encode(), glyph)
         assert glyph.rows() == [[px(sel_text), px(sel_text, 128)]]
-    for name in ('switch_off', 'switch_on'):  # the track the text's colour, the white knob the select's
-        switch = bitmaps(fw, [[px(0xffffff), px(0x777777), px(0xff1448, 128)]])
-        image_add(fw, f'{STOCK_XX}{name}.png'.encode(), switch)
-        assert switch.rows() == [[px(0x161513), px(sel_text), px(sel_text, 128)]]
 
 
-@pytest.mark.parametrize('theme', ['minimal', 'modern', 'compact'])
+@pytest.mark.parametrize('flags', [0, 16])  # straight; premultiplied (BITMAP_PREMULTI)
+@pytest.mark.parametrize('name, track, edge', [('switch_on', 0xff1448, 0x8a8a8a), ('switch_off', 0x777777, 0xbbbbbb)])
+def test_a_stated_selections_switch_has_a_soft_knob_a_quieter_off_and_no_plain_rim(fw, card, scheme_at, bitmaps, flags,
+                                                                                    name, track, edge):
+    """A switch by path on the selected row: each pixel the select-text and the select mixed by how white it is, from
+    its track's least channel (the darkest opaque pixel's) to white, so the knob's edge is soft; Off's track half way
+    to the select, On's the select-text itself; and the soft rim opaque over the select, the row's colour, so stock's
+    plain image (the accent's track) under it doesn't show. Stock's two pictures: On's track #ff1448, Off's #777777."""
+    load(fw, card, theme_file(b'color bg #f3efe6', b'color text #161513', b'color select #161513',
+                              b'color select-text #f3efe6'))
+    sel, (text,) = 0x161513, row(fw, scheme_at, 'sel_text')
+    lo = min(channels(track))
+    pre = (lambda c, a: (*(v * a // 255 for v in channels(c)), a)) if flags else px
+    switch = bitmaps(fw, [[px(0xffffff), px(track), px(edge), pre(track, 128)]], flags=flags)
+    image_add(fw, f'{STOCK_XX}{name}.png'.encode(), switch)
+    text = mix(text, sel, 1, 2) if name == 'switch_off' else text
+    between = mix(text, sel, (min(channels(edge)) - lo) * 255 // (255 - lo), 255)
+    assert switch.rows() == [[px(sel), px(text), px(between), px(mix(sel, text, 128, 255))]]
+    assert between not in (text, sel)
+
+
+@pytest.mark.parametrize('theme', ['minimal', 'modern', 'compact', 'classic-light', 'classic-modern'])
 @pytest.mark.parametrize('light', [0, 1])
 def test_with_no_card_theme_stock_images_by_path_load_as_they_are(fw, card, bitmaps, theme, light):
     """Light Mode's white chevron (LIST_INTO_WHITE) stays white under a built-in theme (pale_chevron's SCHEME_SEL)."""
     strings(fw)
     start(fw, THEME=INDEX[theme], LIGHT=light)
-    for name in (LIST_INTO_WHITE, f'{STOCK_XX}unselect.png', f'{STOCK_XX}switch_off.png'):
+    for name in (LIST_INTO_WHITE, f'{STOCK_XX}unselect.png', f'{STOCK_XX}switch_off.png', f'{STOCK_XX}switch_on.png'):
         glyph = bitmaps(fw, [[px(0xffffff), px(0xffffff, 128)]])
         image_add(fw, name.encode(), glyph)
         assert glyph.rows() == [[px(0xffffff), px(0xffffff, 128)]]
@@ -549,6 +572,21 @@ def test_a_stated_selections_home_chevron_is_its_texts(fw, card, st):
     paint_rows(fw, view, canvas)
     fw.fn('navigation__paint_chevrons', None, C.c_void_p, C.c_void_p)(view.addr, canvas.addr)
     assert [size for size, _, _ in canvas.icons] == [(50, 50)]
+
+
+def test_compacts_full_home_chevron_on_a_stated_selection_is_stocks_white_at_its_column(fw, card, st):
+    """Compact's chevron_x (Full's Home) places stock's image: on the selected row its white one, in the text's colour,
+    with its box there, not Classic's own image."""
+    load(fw, card, theme_file(b'color bg #ffe4ef', b'color text #6b2450', b'accent #ff5c9a', b'color select #ffb8d2',
+                              b'color select-text #6b2450'), HOME=1)
+    view, _ = library(fw, Ui(fw), name='home_page')
+    view.props.update({'_ringnav_count': 4, '_ringnav_scope': 0, '_ringnav_index': 2})
+    canvas = RowCanvas(fw)
+    canvas.art['list_into'], canvas.art[LIST_INTO_WHITE] = (12, 16), (50, 50)
+    paint_rows(fw, view, canvas)
+    fw.fn('navigation__paint_chevrons', None, C.c_void_p, C.c_void_p)(view.addr, canvas.addr)
+    # the box's left edge, the helper's rows at x 20
+    assert [(size, x - 25 - 20) for size, x, _ in canvas.icons] == [((50, 50), 302)]
 
 
 @pytest.mark.parametrize('lines, role', [((b'color muted #5a4431', b'color text #2b1d12'), 1),

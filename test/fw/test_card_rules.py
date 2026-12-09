@@ -512,6 +512,12 @@ class HomePage:
             self.labels[name] = ui.make(self.rows[name], 'hscroll_label', 20, 0, 150, 39, name='label_' + name[4:])
             ui[self.labels[name]].text = name
             ui.make(self.rows[name], 'image', 0, 0, 188, 39, name='img_' + name[4:])
+        sets = ui.make(ui.make(self.win, 'list_view', 0, 0, 188, 78, name='list_view_homeset'), 'scroll_view', 0, 0, 188, 78)
+        # the list Settings opens, Playback and System, its labels named as tools/ipod.py names them
+        for i, (name, label) in enumerate((('btn_playset', 'label_playback'), ('btn_sysset', 'label_system'))):
+            row = ui.make(sets, 'view', 0, 39 * i, 188, 39, name=name)
+            self.labels[name] = ui.make(row, 'hscroll_label', 20, 0, 150, 39, name=label)
+            ui.make(row, 'image', 0, 0, 188, 39, name='img_' + name[4:])
         ui.top = self.win
         fw.mock('stock_home_trampoline', lambda *_: 0)
         fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(self.win, 0)
@@ -596,6 +602,18 @@ def test_settings_takes_words_never_a_hide(fw, home, cr_fields):
     row = h.rows['btn_settings']
     assert h.ui[row].visible and h.ui[row].sensitive and h.text('btn_settings') == 'Setup'
     assert h.fonts('btn_settings') == dict.fromkeys(SIZES, 24) and state(fw, cr_fields)[ROWS.index(ROWS[-1])][0] == TEXT
+
+
+@pytest.mark.parametrize('lines, px', [((b'font btn_settings 24',), 24), ((b'font btn_settings 60',), 39),
+                                       ((b'font btn_settings 18',), None),  # the row's own: none
+                                       ((b'font btn_playing 24', b'text btn_settings Setup'), None)])
+def test_settings_font_sizes_the_list_settings_opens(fw, home, lines, px):
+    """Settings opens Playback and System, a second list on Home's window, which no rule names: Settings' font sizes
+    them too, held to their height, at each layout of Home; without it they keep their style's."""
+    h = home(*lines)
+    for _ in range(2):
+        assert h.fonts('btn_playset') == h.fonts('btn_sysset') == (dict.fromkeys(SIZES, px) if px else {})
+        fw.fn('coverflow_home_layout', None)()
 
 
 def test_the_shortcut_row_takes_no_words(fw, home, cr_fields):
