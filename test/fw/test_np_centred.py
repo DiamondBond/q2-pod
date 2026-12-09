@@ -238,3 +238,110 @@ def test_the_volume_over_centred_s_bar_papers_it_and_its_times_in_the_ground(fw,
     g, bar = ground(fw), (x, 245 + (20 - 4) // 2, 375 - 2 * x, 4)  # its NP_BAR_MINIMAL line
     assert {(*lo, g), (*hi, g), (*bar, g)} <= set(canvas.rects)
     assert rounded[0] == (bar, O['NP_CENT_TRACK'])
+
+
+# The rule, sample by sample
+
+def picture(fw, ui, page, rows, pad=0):
+    """img_cover's image from rows of (r, g, b, a) pixels, RGBA8888, each line pad bytes past its pixels."""
+    data = b''.join(b''.join(map(bytes, row)) + b'\xff' * pad for row in rows)
+    pixels = C.create_string_buffer(data, len(data))
+    ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
+    def load(owner, name, bitmap, *_):
+        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = len(rows[0]), len(rows)
+        C.c_ushort.from_address(bitmap + 14).value = 1
+        return 0
+    fw.mock('widget_load_image', load)
+    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: C.addressof(pixels))
+    fw.mock('bitmap_get_line_length', lambda bm, *_: len(rows[0]) * 4 + pad)
+    fw.fn('np_centred_cover', None)()
+
+
+def lattice(*parts):
+    """64 samples: n of each (colour, n) in turn, opaque unless the colour brings its alpha; the rest mid grey."""
+    px = [(*c, 255)[:4] for c, n in parts for _ in range(n)]
+    return px + [(128, 128, 128, 255)] * (64 - len(px))
+
+
+def main_colour(samples):
+    """np_centred.c's header, sample by sample: the ground, 0xRRGGBB."""
+    div = lambda a, b: a // b if a >= 0 else -(-a // b)  # C's
+    seen = [px[:3] for px in samples if px[3] >= 128]
+    vote, part = [0] * 12, [[0, 0, 0] for _ in range(12)]
+    for r, g, b in seen:
+        hi, lo = max(r, g, b), min(r, g, b)
+        s = (hi - lo) * 255 // hi if hi else 0
+        if hi <= 30 or s <= 40:  # too dark or too grey for a hue
+            continue
+        c = hi - lo
+        hue = div((g - b) * 256, c) if hi == r else 512 + div((b - r) * 256, c) if hi == g else 1024 + div((r - g) * 256, c)
+        k = hue % 1536 * 12 // 1536
+        vote[k] += s
+        part[k] = [t + v * s for t, v in zip(part[k], (r, g, b))]
+    if sum(vote) < 64 * 13:  # its own grey
+        return sum(sum(ch) // len(seen) * 61 // 255 << 16 - 8 * i for i, ch in enumerate(zip(*seen)))
+    best = max(range(12), key=lambda k: (2 * vote[k] + vote[k - 1] + vote[(k + 1) % 12], -k))
+    near = [(best + d) % 12 for d in (-1, 0, 1)]
+    c = [sum(part[k][i] for k in near) // sum(vote[k] for k in near) for i in range(3)]
+    c = [v * 61 // max(c) for v in c]
+    lo, floor = min(c), 61 - 166 * 61 // 255
+    if lo < floor:  # the saturation held
+        c = [floor + (v - lo) * (61 - floor) // (61 - lo) for v in c]
+    return c[0] << 16 | c[1] << 8 | c[2]
+
+
+RED, ROSE, AMBER, LIME = (255, 0, 0), (255, 0, 64), (255, 64, 0), (64, 255, 0)
+MINT, JADE, AZURE, VIOLET = (0, 255, 64), (0, 255, 128), (0, 64, 255), (64, 0, 255)
+RULE = {  # the samples, and the ground worked by hand where the rule is a threshold's
+    'a channel of 30 is too dark for a hue': (lattice(((30, 0, 0), 64)), 7 << 16),
+    'one of 31 has one': (lattice(((31, 0, 0), 64)), 61 << 16 | 22 << 8 | 22),
+    'a saturation of 40 is grey': (lattice(((102, 86, 86), 64)), 24 << 16 | 20 << 8 | 20),
+    'one of 41 is a colour': (lattice(((124, 104, 104), 64)), 61 << 16 | 51 << 8 | 51),
+    '831 votes in all are too few': (lattice((RED, 3), ((255, 189, 189), 1)), 32 << 16 | 29 << 8 | 29),
+    '832 are enough': (lattice((RED, 3), ((255, 188, 188), 1)), 61 << 16 | 22 << 8 | 22),
+    'the last row counts': (lattice(((128, 128, 128), 56), (RED, 8)), 61 << 16 | 22 << 8 | 22),
+    'the low channels stay where the saturation is under 166': (lattice(((200, 120, 100), 64)), 61 << 16 | 36 << 8 | 30),
+    'a sample votes its saturation': (lattice((RED, 32), ((200, 100, 100), 32)), None),
+    'the mean is taken before it is darkened': (lattice(((180, 90, 60), 16), ((250, 60, 20), 48)), 61 << 16 | 29 << 8 | 22),
+    'a pale colour has its own hue': (lattice(((240, 150, 60), 20), ((255, 255, 0), 18), (MINT, 25)), None),
+    'a neighbour counts half, red to rose': (lattice((AMBER, 20), (ROSE, 18), (MINT, 25)), None),
+    'rose to red, and no more than half': (lattice((ROSE, 19), (AMBER, 18), (MINT, 26)), None),
+    'lime to mint': (lattice((LIME, 20), (MINT, 18), (VIOLET, 25)), None),
+    'mint to lime': (lattice((MINT, 20), (LIME, 18), (VIOLET, 25)), None),
+    'azure to violet': (lattice((AZURE, 20), (VIOLET, 18), (AMBER, 25)), None),
+    'violet to azure': (lattice((VIOLET, 20), (AZURE, 18), (AMBER, 25)), None),
+    'both neighbours, the next the larger': (lattice((LIME, 10), (MINT, 20), (JADE, 14), (VIOLET, 19)), None),
+    'both, the one before the larger': (lattice((LIME, 14), (MINT, 20), (JADE, 10), (VIOLET, 19)), None),
+    'a sample under half opaque is none': (lattice(((250, 140, 20, 127), 32), ((20, 40, 110), 32)), 22 << 16 | 30 << 8 | 61),
+    'one half opaque is': (lattice(((250, 140, 20, 128), 32), ((20, 40, 110), 32)), None),
+    'nor in a grey cover': (lattice(((200, 200, 200, 127), 32), ((100, 100, 100), 32)), 23 << 16 | 23 << 8 | 23),
+    'one opaque sample is a cover': (lattice(((0, 0, 0, 0), 63), ((100, 100, 100), 1)), 23 << 16 | 23 << 8 | 23),
+}
+
+
+@pytest.mark.parametrize('samples, colour', RULE.values(), ids=RULE)
+def test_the_ground_by_the_rule(fw, ui, page, samples, colour):
+    """Each sample of the lattice counted as the header says: an 8 x 8 picture is its lattice."""
+    want = main_colour(samples)
+    assert colour in (None, want)
+    picture(fw, ui, page, [samples[i:i + 8] for i in range(0, 64, 8)])
+    assert ground(fw) == rgba(want)
+
+
+def test_the_lattice_is_the_middles_of_an_8_by_8_grid_whatever_the_picture_s_size_and_stride(fw, ui, page):
+    samples = lattice((AMBER, 20), (ROSE, 18), (MINT, 25))
+    rows = [[(0, 0, 255, 255)] * 24 for _ in range(40)]  # blue wherever no sample is read
+    for j in range(8):
+        for i in range(8):
+            rows[40 * (2 * j + 1) // 16][24 * (2 * i + 1) // 16] = samples[8 * j + i]
+    picture(fw, ui, page, rows, pad=5)
+    assert ground(fw) == rgba(main_colour(samples))
+
+
+def test_a_hue_is_256_a_sixth_of_the_way_round(fw):
+    hue = fw.fn('np_centred__hue', C.c_uint, *[C.c_int] * 5)
+    wheel = [(255, 0, 0), (255, 255, 0), (0, 255, 0), (0, 255, 255), (0, 0, 255), (255, 0, 255)]
+    assert [hue(r, g, b, 255, 255) for r, g, b in wheel] == [0, 256, 512, 768, 1024, 1280]
+    assert (hue(250, 150, 50, 250, 200), hue(50, 250, 150, 250, 200), hue(150, 50, 250, 250, 200)) == (128, 640, 1152)
+    assert hue(255, 0, 1, 255, 255) == 1535 and hue(0, 1, 0, 1, 1) == 512  # red wraps; the least range there is
+    assert hue(128, 128, 128, 128, 0) == 0  # a grey has none
