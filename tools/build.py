@@ -290,11 +290,9 @@ REMOTE = 'usr/bin/q2remote'
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
-# Play the installed GIF before the player takes the framebuffer.
-ANIM, ANIM_FLAG, ANIM_MAX_S = '/mnt/data/startup.gif', '/tmp/q2-bootanim', 3  # startup.c ANIM_CS
-ANIM_VF = 'format=bgra'
-ANIM_HOOK = (b'        jpeg_display &\n',
-             b'        [ -f %s ] && : >%s\n        jpeg_display &\n' % (ANIM.encode(), ANIM_FLAG.encode()))
+# Native JPEG sequence diagnostic: frames are prepared on the host.
+ANIM, ANIM_FLAG, ANIM_MAX_S = '/release/assets/q2boot-000.jpg', '/tmp/q2-bootanim', 3
+ANIM_HOOK = (b'        jpeg_display &\n', b'        jpeg_display &\n')
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
@@ -351,12 +349,10 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # the boot animation plays to its end before anything else takes the screen (ANIM_HOOK; S11logo removes the flag)
-        i=0; while [ -e {ANIM_FLAG} ] && [ $i -lt {ANIM_MAX_S * 10 + 30} ]; do usleep 100000; i=$((i+1)); done
-        # still playing (a slow Q2): the player takes the screen now, so the animation's ffmpeg (its pid is in the
-        # flag, LOGO_HOOK) stops; the flag goes first, so the splash hook doesn't draw the logo over the player as it
-        # would for a GIF ffmpeg can't play
-        [ -e {ANIM_FLAG} ] && {{ p=$(cat {ANIM_FLAG} 2>/dev/null); rm -f {ANIM_FLAG}; [ -n "$p" ] && kill -9 $p 2>/dev/null; }}
+        # Native animation runs after driver initialization, before demo.
+        if [ -f {ANIM} ]; then
+            /usr/bin/q2jpegboot > /tmp/q2-bootanim.log 2>&1 || :
+        fi
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
@@ -1779,11 +1775,8 @@ TIMEZONES = (
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \ta=%s; f=%s; { [ -f $a ] && { /usr/bin/ffmpeg -nostdin -v quiet -re -i $a -t %d -vf "%s" -f fbdev /dev/fb0 & echo $! >$f; wait $!; }; } || { [ -f $a ] && [ ! -e $f ]; } || { '
-             % (ANIM.encode(), ANIM_FLAG.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; }; rm -f %s\n'
-             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode(),
-                ANIM_FLAG.encode()))
+             b'   \t' + b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l\n'
+             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()
     return (1 if sign == '+' else -1) * (int(h) * 60 + int(m or 0))
@@ -2519,7 +2512,7 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     header.append(f'#define QS_LIT "{qs_lit()}"')  # quick_settings.c quick_page: Classic's buttons that are on
     return '\n'.join(header)+'\n'
 
-def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
+def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False, boot_animation=None):  # pragma: no mutate block
     check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
     version = TAG
     check(re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9._-]+', repo), f'{repo}: not a GitHub owner/name')  # a C string
@@ -3017,18 +3010,37 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
              ui+KANA_UI: (ui+'kb_default_t9.bin', english_ui(KANA_UI, cat(ui+'kb_default_t9.bin')))}
     added = []
     changed_assets = {}
+    boot_frames = {}
+    if boot_animation:
+        from PIL import Image
+        with Image.open(boot_animation) as gif:
+            check(gif.size == (375, 320) and gif.n_frames >= 2, 'Expected upright 375x320 animation')
+            elapsed = 0
+            for i in range(min(gif.n_frames, 30)):
+                gif.seek(i)
+                duration = gif.info.get('duration', 100)
+                check(duration == 100, 'Diagnostic requires 100 ms frames (10 FPS)')
+                frame = gif.convert('RGB').transpose(Image.Transpose.ROTATE_270)
+                buf = io.BytesIO()
+                frame.save(buf, format='JPEG', quality=80, progressive=False)
+                data = buf.getvalue()
+                check(jpeg_size(data) == (320, 375), 'Invalid converted frame')
+                boot_frames[f'release/assets/q2boot-{i:03d}.jpg'] = (xx+'list_tidal.png', data)
+                elapsed += duration
+            check(elapsed <= 3000, 'Animation too long')
     from art import images as theme_images
     drawn = {}
     for t in builtin_themes():  # a theme on another's art draws its names, as that one does
         for n, d in theme_images(t).items():
             check(drawn.setdefault(xx+n+'.png', (xx+'list_tidal.png', d))[1] == d, f'{t["id"]}: {n} is another theme\'s, drawn otherwise')
-    for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn,
+    for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn, **boot_frames,
                                'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'patch/usb_charge.sh').read_bytes()),
                                HELPER: (HELPER_LIKE, compile_helper(out, cat, 'video', 'q2video', HELPER_LIBS)),
                                MPRIS: (HELPER_LIKE, compile_helper(out, cat, 'mpris', 'q2mpris', MPRIS_LIBS)),
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
+                               'usr/bin/q2jpegboot': ('etc/init.d/S20urandom', (ROOT/'patch/jpegboot.sh').read_bytes()),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),
                                CLASSIC_LIGHT_TTF: (FONT, classic_light),
@@ -3138,6 +3150,7 @@ if __name__ == '__main__':
     ap.add_argument('--out',type=pathlib.Path,default=ROOT/'build')
     ap.add_argument('--logo',type=pathlib.Path,default=ROOT/'assets/boot-logo.jpg',
                     help='320x375 JPEG boot splash (default: assets/boot-logo.jpg)')
+    ap.add_argument('--boot-animation', type=pathlib.Path, help='Experimental 10 FPS GIF converted to JPEG frames on host')
     ap.add_argument('--dev', action='store_true',
                     help='development build: tag from the next build number (V001i, V002i...); never a release input')
     ap.add_argument('--stock-flac', action='store_true', help="stock FLAC decoder paths, not the fast paths")
@@ -3145,6 +3158,6 @@ if __name__ == '__main__':
                     help="GitHub repo whose latest release Network Update fetches (default: %(default)s), for a fork's test builds")
     a=ap.parse_args()
     try:
-        build(a.zip,a.out.resolve(),a.logo,a.dev,a.update_repo,a.stock_flac)
+        build(a.zip,a.out.resolve(),a.logo,a.dev,a.update_repo,a.stock_flac,a.boot_animation)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
         ap.error(str(exc))

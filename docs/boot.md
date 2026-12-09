@@ -65,7 +65,11 @@ Bluetooth survives the hand-over: demo starts `rtk_hciattach`, `bluetoothd` and 
 
 After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`, removes `/tmp/rtk_init_success` and `/tmp/bt_startup`, and drives `PD20` to `output0` before demo starts. Stock `closeBluetooth` supplies the daemon, Realtek readiness and GPIO steps: demo's `openBluetooth` drives the same pin high and starts the helpers again. The external BlueALSA also creates `/tmp/bt_startup` when it acquires `shanling.bluealsa`; demo normally consumes it, but a handover during asynchronous startup can leave it behind. Clearing both markers prevents the next startup from accepting the previous helpers' readiness. The cleanup runs inside `app()` for both entry paths, after recording Rockbox's exit status. It leaves the shared radio module loaded and preserves the saved Bluetooth preference and pairings. It adds no delay, as stock's Off has none.
 
-## Startup Screen
+## Experimental native JPEG animation
+
+Build with `--boot-animation path.gif` (375x320, 100 ms frames, up to 30). Pillow prepares rotated baseline JPEGs on the laptop; the stock display_logo executable presents each frame after driver initialization. This diagnostic build does not use the existing GIF picker for animation; the built-in sequence is fixed at build time. No FFmpeg is used in this playback path. Physical validation required.
+
+## Startup Screen (legacy picker)
 
 Display → Appearance → Startup Screen shows static JPEG preview tiles for GIFs in the card's `/.q2/bootanimations/` folder. Wallpapers supplies a matching basename .jpg (100x85 preview) alongside each .gif. Select an upright 375x320 GIF (512 KiB, 3 seconds, 15 fps maximum). The Q2 rotates it once using stock ffmpeg and atomically saves it as /mnt/data/startup.gif, with at least 4 MiB left free. Invalid files or failed conversion leave the previous GIF intact. Default removes the custom GIF; the existing JPEG boot logo remains the fallback. No card is needed at power-on.
 

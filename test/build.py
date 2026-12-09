@@ -308,22 +308,6 @@ def logo_check():
                   .replace('/mnt/data/boot-logo.jpg', str(user)).replace('/mnt/data/config.ini', str(config))
                   .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
                   .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/ffmpeg', 'ffmpeg'))
-        # The boot animation (ANIM_HOOK, LOGO_HOOK): played instead of the splash; one ffmpeg can't play shows the splash.
-        # Either way the flag S90play waits on is gone at the end.
-        def played(ok):
-            fake = f'ffmpeg() {{ echo anim; return {0 if ok else 1}; }}; '
-            flag.write_bytes(b'')
-            out = subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split()
-            return out, flag.exists()
-        assert played(True) == ([str(dark)], False)  # no GIF saved: the splash, and ffmpeg is never run
-        anim.write_bytes(b'GIF89a')
-        assert played(True) == (['anim'], False)  # the GIF plays and the splash isn't drawn
-        assert played(False) == (['anim', str(dark)], False)  # a GIF ffmpeg can't play: the splash
-        # S90play stopped it (BOOT_HOOK: the flag goes, then ffmpeg is killed): no splash over the player
-        fake = f'ffmpeg() {{ echo anim; sleep 0.3; rm -f {flag}; return 137; }}; '
-        flag.write_bytes(b'')
-        assert subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split() == ['anim']
-        anim.unlink()
         def shown(): return subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.strip()
         assert shown() == str(dark)  # no card logo, no config: the built-in splash
         config.write_text('[IPOD]\nLIGHT=1\n')
