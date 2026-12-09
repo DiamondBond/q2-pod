@@ -217,6 +217,108 @@ def test_no_ground_off_centred(fw, ui, mcl, st):
     assert ground(fw) == 0
 
 
+def decoded(fw, ui, page, fmt=1, size=(8, 8), refused=0, rgb=(30, 60, 160), alpha=255):
+    """img_cover's image all one colour, decoded to AWTK's 32-bit format fmt and said to be size (its buffer never
+    under 8 x 8), or refused by the image manager: the locks taken on its buffer."""
+    at = ((0, 1, 2, 3), (3, 2, 1, 0), (2, 1, 0, 3), (1, 2, 3, 0))[(fmt - 1) % 4]  # BITMAP_RGBA_AT: r, g, b, a's bytes
+    w, h = (max(n, 8) for n in size)
+    pixels, locks = C.create_string_buffer(bytes((*rgb, alpha)[at.index(k)] for k in range(4)) * (w * h), 4 * w * h), []
+    ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
+    def load(owner, name, bitmap, *_):
+        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = size
+        C.c_ushort.from_address(bitmap + 14).value = fmt
+        return refused
+    fw.mock('widget_load_image', load)
+    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: locks.append(bm) or C.addressof(pixels))
+    fw.mock('bitmap_get_line_length', lambda bm, *_: 4 * w)
+    fw.fn('np_centred_cover', None)()
+    return locks
+
+
+@pytest.mark.parametrize('fmt', [1, 2, 3, 4])
+def test_the_ground_reads_each_32_bit_format_s_channels(fw, ui, page, fmt):
+    assert len(decoded(fw, ui, page, fmt)) == len(fw.calls('bitmap_unlock_buffer')) == 1
+    assert ground(fw) == rgba(22 << 16 | 30 << 8 | 61)
+    decoded(fw, ui, page, fmt, rgb=(250, 140, 20), alpha=127)  # its alpha too: no sample, so no ground
+    assert ground(fw) == 0
+
+
+@pytest.mark.parametrize('fmt, size, refused', [(5, (8, 8), 0), (0, (8, 8), 0), (1, (0, 8), 0), (1, (8, 0), 0),
+                                              (1, (4097, 8), 0), (1, (8, 4097), 0), (1, (8, 8), 1)],
+                         ids=['16 bit', 'no format', 'no width', 'no height', 'too wide', 'too tall', 'refused'])
+def test_a_cover_that_cant_be_read_leaves_the_theme_s_ground(fw, ui, page, fmt, size, refused):
+    """After one that was: the last cover's colour goes with it."""
+    decoded(fw, ui, page)
+    assert ground(fw) != 0
+    assert decoded(fw, ui, page, fmt, size, refused) == [] and ground(fw) == 0  # not even locked
+
+
+@pytest.mark.parametrize('size', [(4096, 8), (8, 4096)])
+def test_a_cover_4096_px_a_side_is_read(fw, ui, page, size):
+    decoded(fw, ui, page, size=size)
+    assert ground(fw) == rgba(22 << 16 | 30 << 8 | 61)
+
+
+def test_no_cover_leaves_the_theme_s_ground(fw, ui, page):
+    decoded(fw, ui, page)
+    ui.set_str(page.cover, b'image', b'')
+    fw.fn('np_centred_cover', None)()
+    assert ground(fw) == 0 and len(fw.calls('widget_load_image')) == 1  # the first cover's load only
+
+
+def test_a_grey_cover_after_a_coloured_one_is_its_own_grey(fw, ui, page):
+    decoded(fw, ui, page)
+    decoded(fw, ui, page, rgb=(20, 20, 20))
+    assert ground(fw) == rgba(4 << 16 | 4 << 8 | 4)
+
+
+def test_the_page_is_painted_again_as_its_cover_is_read_and_off_centred_none_is(fw, ui, mcl, st, page):
+    ui.dirty.clear()
+    decoded(fw, ui, page)
+    assert ui.invalidated() == [page.win]
+    other = Page(fw, ui, mcl, st, centred=0)
+    assert decoded(fw, ui, other) == [] and len(fw.calls('widget_load_image')) == 1  # Centred's own
+
+
+def test_with_no_ground_nothing_is_painted(fw, ui, page):
+    canvas = Canvas(fw)
+    fw.fn('np_centred_paint', None, C.c_void_p, C.c_void_p)(page.win, canvas.p)
+    assert canvas.rects == [] and canvas.fill == 0xff123456
+
+
+def test_the_ground_is_under_full_screen_lyrics_column_too(fw, ui, page):
+    """np_full makes the column, the slide_view's parent, black: the ground is painted over that, and over no other
+    widget's ground, nor the column's while the lyrics are not full screen."""
+    decoded(fw, ui, page)
+    def rects(w):
+        canvas = Canvas(fw)
+        fw.fn('np_centred_paint', None, C.c_void_p, C.c_void_p)(w, canvas.p)
+        return canvas.rects
+    assert rects(page.col) == []
+    page.st.np_full = 1
+    assert rects(page.col) == [(0, 0, 225, 220, ground(fw))] and rects(page.slide) == [] and rects(page.title) == []
+
+
+def test_a_fill_is_the_ground_at_its_alpha_or_black_at_it_with_none(fw):
+    canvas = Canvas(fw)
+    fill = fw.fn('ground_fill', None, C.c_void_p, C.c_uint, C.c_uint)
+    fill(canvas.p, 0xff3d1e17, 0x80)
+    assert canvas.fill == 0x803d1e17
+    fill(canvas.p, 0, 0x60)
+    assert canvas.fill == 0x60000000
+
+
+@pytest.mark.parametrize('rgb, dark', [((200, 120, 100), (61, 36, 30)), ((255, 255, 255), (61, 61, 61)),
+                                       ((90, 200, 40), (33, 61, 22))])
+def test_light_mode_tints_the_paper_channel_by_channel(fw, ui, mcl, st, rgb, dark):
+    page = Page(fw, ui, mcl, st, light=1)
+    decoded(fw, ui, page, rgb=rgb)
+    paper = fw.fn(ui_name(fw.lib, 'flat_page'), C.c_uint)()
+    full = [v * 245 // 61 for v in dark]
+    want = [(p * (255 - 46) + f * 46) // 255 for p, f in zip((paper >> 16 & 255, paper >> 8 & 255, paper & 255), full)]
+    assert ground(fw) == rgba(want[0] << 16 | want[1] << 8 | want[2])
+
+
 def test_the_volume_over_centred_s_bar_papers_it_and_its_times_in_the_ground(fw, ui, page):
     """The times sit beside the bar, as Classic's: the volume takes their boxes and the bar's rows. The bar's track
     shows what is under it, so the progress is papered over first."""
