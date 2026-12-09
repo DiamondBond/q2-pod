@@ -22,7 +22,7 @@ def boot_check():
         r = pathlib.Path(tmp)
         def host(hook):
             script = hook.decode().replace(' &\n', '\n')
-            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
+            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2jpegboot', '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
@@ -77,6 +77,7 @@ def boot_check():
         def boot(held, card, code=81, shortcut=0, status=137):
             shortcuts.write_text(f'{shortcut}\n')
             (r/'code').write_text(''.join(f'{c}\n' for c in (status if isinstance(status, (list, tuple)) else [status])))
+            exe('usr/bin/q2jpegboot', 'exit 1')
             exe('usr/bin/q2boot', 'exit ' + ('0' if held else '1'))
             if card: exe(launcher, f'pwd >> {r}/ran; echo rockbox >> {r}/order; exit {code}'); manifest.write_text('name=Rockbox\ntakeover=1\n')
             else: launcher.unlink(missing_ok=True); manifest.unlink(missing_ok=True)

@@ -350,7 +350,7 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
         # Native animation runs after driver initialization, before demo.
-        if [ -f {ANIM} ]; then
+        if /usr/bin/q2jpegboot --ready; then
             /usr/bin/q2jpegboot > /tmp/q2-bootanim.log 2>&1 || :
         fi
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
@@ -3049,6 +3049,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False, boot_anim
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
+                               'usr/bin/q2animprep': (HELPER_LIKE, compile_helper(out, cat, 'animprep', 'q2animprep', HELPER_LIBS[:1])),
                                'usr/bin/q2jpegboot': ('etc/init.d/S20urandom', (ROOT/'patch/jpegboot.sh').read_bytes()),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),

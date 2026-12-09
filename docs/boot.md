@@ -69,9 +69,9 @@ After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`
 
 Build with `--boot-animation path.gif` (animated image, automatically fitted to the screen, resampled to 10 FPS, up to 30 frames; exact 320x375 inputs treated as already rotated). Pillow prepares rotated baseline JPEGs on the laptop; the stock display_logo executable presents each frame after driver initialization. This diagnostic build does not use the existing GIF picker for animation; the built-in sequence is fixed at build time. No FFmpeg is used in this playback path. Physical validation required.
 
-## Startup Screen (legacy picker)
+## Startup Screen
 
-Display → Startup Screen shows static JPEG preview tiles for GIFs in the card's `/.q2/bootanimations/` folder. Wallpapers supplies a matching basename .jpg (100x85 preview) alongside each .gif. Select an upright 375x320 GIF (512 KiB, 3 seconds, 15 fps maximum). The Q2 rotates it once using stock ffmpeg and atomically saves it as /mnt/data/startup.gif, with at least 4 MiB left free. Invalid files or failed conversion leave the previous GIF intact. Default removes the custom GIF; the existing JPEG boot logo remains the fallback. No card is needed at power-on.
+Display → Startup Screen presents a three-column GIF grid with upper-left selection checkmarks, matching Lock Screen. Browse GIFs in `/.q2/bootanimations/`, preview at 10 FPS, then Apply. The isolated q2animprep helper decodes GIFs and prepares baseline JPEGs at 10 FPS, up to 30 frames and three seconds, with bounded inputs (1 MiB, 90 source frames). Selected frames are stored in alternating internal slots; the selection marker changes only after successful save. Boot uses the stock display_logo sequentially before demo, without a persistent decoder or FFmpeg. Default disables the animation. Physical validation required.
 
 ## Custom boot logo
 
