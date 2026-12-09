@@ -27,7 +27,8 @@ _Static_assert(BOOT_GIF_FPS == 15, "-vf fps=15: BOOT_GIF_FPS");
 #define SP_BYTES (3u << 20) /* the frames in all: 45 busy ones are 1.3 MB */
 /* /mnt/data's room (17.7 MB in all) for the new frames beside the old: theme_pick.c's 2 */
 #define SP_ROOM_MB 5
-/* ffmpeg's time, killed past it; sync's is FF_WAIT_MS. ponytail: a guess until a Q2 is timed */
+/* ffmpeg's time for SP_FRAMES frames, killed past it; sync's is FF_WAIT_MS. ponytail: one
+ * constant for every GIF; scale it with the GIF's length if a longer one is ever allowed */
 #define SP_WAIT_MS 30000
 #define SP_POLL_MS 100
 
@@ -97,8 +98,8 @@ static void slot_clear(char s) {
     char path[48];
     for (int k = 1; k <= SP_FRAMES; ++k) slot_path(path, sizeof path, s, k), unlink(path);
 }
-/* Slot s's frames, 1 from the first, none missing between, under SP_BYTES in all: their count
- * (0: none, or too many bytes). */
+/* Slot s's frames, 1 from the first, none missing between: their count, 0 for none, -1 when
+ * they pass SP_BYTES in all. */
 static int slot_frames(char s) {
     char path[48];
     unsigned long total = 0;
@@ -106,7 +107,7 @@ static int slot_frames(char s) {
     for (long size;
          k < SP_FRAMES && (slot_path(path, sizeof path, s, k + 1), size = file_size(path)) > 0; ++k)
         total += (unsigned long)size;
-    return total <= SP_BYTES ? k : 0;
+    return total <= SP_BYTES ? k : -1;
 }
 
 /* The slot BOOT_GIF names, 0 for none; its GIF's name into name (SP_NAME), when given. */
@@ -119,13 +120,31 @@ static char mark_slot(char *name) {
     return s;
 }
 
+/* The toast, under durations_poll's conditions: AWTK's nested loops quit newest first, so a toast
+ * over a closing dialog would take its quit. A skipped toast is not queued. */
+static int can_toast(void) {
+    return !navigator_window_is_exist("updatemusic_dialog") &&
+           !navigator_window_is_exist("usbmode_page") && usable() && !g_poweroff_state &&
+           !st.toasts && !pointer_down();
+}
+
+/* USB mode (navigation.c ringnav_usbmode, where the card's other jobs end): the job ends before
+ * the card goes, its child killed, its slot cleared, no toast. */
+void startup_card_away(void) {
+    if (sp.step == SP_IDLE) return;
+    chapter_kill(sp.pid, 9);
+    stop_timer(&sp.timer);
+    sp.step = SP_IDLE, sp.pid = 0;
+    slot_clear(sp.slot);
+}
+
 static int startup_end(int ok) {
     static const char *const said[] = { N_("Could not save startup animation"),
                                         N_("Startup animation saved") };
     char s = sp.slot;
     sp.step = SP_IDLE, sp.pid = 0, sp.timer = 0; /* first: the toast's loop polls again */
     slot_clear(ok ? (s == 'a' ? 'b' : 'a') : s);
-    toast(tr(said[ok]));
+    if (can_toast()) toast(tr(said[ok]));
     return 0;
 }
 
@@ -137,13 +156,16 @@ static int startup_poll(const void *unused) {
     unsigned ran = time_now_ms() - sp.at;
     if (!got || (got < 0 && *__errno_location() == 4)) { /* running, or EINTR */
         if (sp.killed && ran >= FF_GRACE_MS) return startup_end(0);
-        if (!sp.killed && ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS))
+        /* ffmpeg's frames past SP_BYTES are killed at once, not after it ends: 166 KB of GIF
+         * made 7.4 MB. ponytail: every poll, up to SP_FRAMES stats; every few polls if slow */
+        if (!sp.killed && (ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS) ||
+                           (sp.step == SP_CONVERT && slot_frames(sp.slot) < 0)))
             chapter_kill(sp.pid, 9), sp.killed = 1, sp.at = time_now_ms();
         return 8; /* RET_REPEAT */
     }
     int ok = got == sp.pid && !status && !sp.killed;
     if (ok && sp.step == SP_CONVERT) {
-        int pid = slot_frames(sp.slot) ? fork() : -1;
+        int pid = slot_frames(sp.slot) > 0 ? fork() : -1;
         if (!pid) {
             execl("/bin/sync", "sync", (char *)0);
             child_exit(127);
@@ -176,6 +198,7 @@ static int startup_convert(const char *name) {
                            "-nostdin",
                            "-v",
                            "quiet",
+                           "-xerror",
                            "-f",
                            "gif",
                            "-i",
@@ -203,6 +226,12 @@ static int startup_convert(const char *name) {
     sp.step = SP_CONVERT, sp.pid = pid, sp.killed = 0, sp.at = time_now_ms();
     tk_snprintf(sp.name, sizeof sp.name, "%s", name);
     rearm(&sp.timer, startup_poll, SP_POLL_MS);
+    if (!sp.timer) { /* as coverflow_land.c ends its job: no poll, so none to end this one */
+        chapter_kill(pid, 9);
+        sp.step = SP_IDLE, sp.pid = 0;
+        slot_clear(sp.slot);
+        return toast(tr("Could not save startup animation")), 0;
+    }
     return 1;
 }
 
@@ -219,7 +248,7 @@ static int startup_pick(void *ctx, event_t *event) {
     return 0;
 }
 
-static int by_name(const void *a, const void *b) { return strcmp(a, b); }
+static int by_name(const void *a, const void *b) { return strcasecmp(a, b); }
 
 static void pick_row(widget_t *view, int on, const char *name, int ctx) {
     widget_set_text_utf8(

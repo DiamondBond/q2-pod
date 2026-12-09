@@ -746,6 +746,7 @@ void setting_text(int i);
 
 /* startup_pick.c: Display's Startup Screen picker (settings.c ringnav_display) */
 void startup_rows(widget_t *view);
+void startup_card_away(void); /* navigation.c ringnav_usbmode ends its job */
 
 /* system.c */
 void power_poll(void);

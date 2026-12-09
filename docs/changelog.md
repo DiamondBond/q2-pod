@@ -1,7 +1,7 @@
 # Changelog
 
 - **2.0.0**:
-  - Display: **Startup Screen**, under **Display → Appearance**, plays a GIF from the card's `Q2Pod/boot` folder when the Q2 starts, after the logo. The GIF can be 375x320, up to 512 KB and 3 seconds long. **Default** turns it off.
+  - Display: **Startup Screen**, under **Display → Appearance**, plays a GIF from the card's `Q2Pod/boot` folder when the Q2 starts, after the logo. The GIF can be 375x320, up to 512 KB, 3 seconds long and up to 15 frames a second. **Default** turns it off.
   - Arabic: a word with لا, لأ, لإ or لآ, such as الإعدادات (Settings) or اللاسلكي (Wireless), no longer shows a gap after its first letters.
   - Playback: **Require Output** is no longer marked Beta.
   - Display: in Modern, the selected row's second line, such as the line under a theme or a tip in Setup, or an app's owner in the App Store, is a soft white on the coloured bar, not grey, so it is easier to read. It stays a step below the white first line.

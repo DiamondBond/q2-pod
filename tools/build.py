@@ -296,7 +296,8 @@ S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # Startup Screen's GIF (patch/startup_pick.c, docs/boot.md#startup-animation): BOOT_GIF names its slot, BOOT_GIF-a or
 # -b, whose JPEG frames BOOT_HOOK shows at BOOT_GIF_FPS; the whole run is killed past BOOT_GIF_MAX_S.
-# ponytail: BOOT_GIF_MAX_S is a guess until a Q2 times display_logo's frame
+# BOOT_GIF_MAX_S covers the whole run: the frames at display_logo's cost, and the end of a frame that hangs.
+# ponytail: one constant for every GIF; derive it from the slot's frame count if a longer GIF is ever allowed
 BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_MAX_S = '/mnt/data/boot-gif', 15, 8
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
