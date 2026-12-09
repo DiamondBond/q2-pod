@@ -907,14 +907,14 @@ def timer(q, name):
     return C.cast(q.fw.fn(f'setup__{name}', C.c_int, C.c_void_p), C.c_void_p).value
 
 
-def test_the_live_row_is_read_each_second_and_a_screen_changes_at_the_next_pass(q2):
+def test_the_live_row_arms_a_one_second_tick_and_a_screen_change_a_zero_delay_step(q2):
     lit(q2)
     q2.tap('Get Started')
     armed = {a[0]: a[2] for _, a in q2.fw.calls('timer_add')}
     assert armed[timer(q2, 'live_tick')] == 1000 and armed[timer(q2, 'step')] == 0
 
 
-def test_return_alone_goes_back_and_stock_never_has_it(q2):
+def test_return_goes_back_a_screen_and_another_key_does_not(q2):
     lit(q2)
     q2.tap('Get Started')
     q2.run_timers()
@@ -934,7 +934,7 @@ def test_setup_shut_with_a_screen_change_pending_leaves_no_step_behind(q2):
     assert timer(q2, 'step') not in [fn for fn, _ in q2.timers.values()]
 
 
-def test_the_pack_s_end_on_another_screen_and_a_restart_with_setup_shut_on_theme_change_nothing(q2):
+def test_the_pack_s_end_on_another_screen_and_a_restart_with_setup_shut_change_nothing(q2):
     lit(q2)
     reach(q2, 'Playback')
     q2.fw.fn('setup_languages', None)()
