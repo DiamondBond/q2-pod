@@ -1206,6 +1206,103 @@ def test_a_cjk_copy_that_would_leave_less_than_16_MB_on_data_is_skipped(fw, cjk)
     assert cjk.files[CJK_COPY] == sfnt()
 
 
+def asked_room(fw, free=64 * MB):
+    """statfs_free, and a list that fills as /mnt/data's room is asked: what follows is the copy's own streams."""
+    asked = []
+
+    def statfs(path, out, *_):
+        asked.append(C.string_at(path))
+        C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, free // 4096
+        return 0
+    fw.mock('fw_statfs', statfs)
+    return asked
+
+
+def test_a_cjk_copy_is_told_by_its_header_and_directory_and_no_byte_after_them(fw, cjk):
+    Config(fw)
+    font = sfnt() + b'1'
+    cjk_pack(cjk, font)
+    other = bytearray(font)
+    other[12 + 16 * len(TABLES)] ^= 0xff  # the first table's first byte
+    cjk.files[CJK_COPY] = bytes(other)
+    fw.fn('language_sync', None)()
+    assert not fw.calls('fw_rename') and cjk.files[CJK_COPY] == bytes(other)
+    other = bytearray(font)
+    other[12 + 4] ^= 0xff  # the first table's checksum, in the directory
+    cjk.files[CJK_COPY] = bytes(other)
+    fw.fn('language_sync', None)()
+    assert fw.calls('fw_rename') and cjk.files[CJK_COPY] == font
+
+
+def test_an_apple_true_cjk_font_is_copied_and_each_copy_put_in_place_counted_once(fw, cjk):
+    Config(fw)
+    font = sfnt(b'true') + b'c'
+    cjk_pack(cjk, font)
+    gen = fw.var('cjk_gen', C.c_uint)
+    was = gen.value
+    fw.fn('language_sync', None)()
+    assert cjk.files[CJK_COPY] == font and gen.value == was + 1
+    fw.fn('language_sync', None)()  # the same font: none put in place
+    assert gen.value == was + 1
+
+
+@pytest.mark.parametrize('size, free', [(16 * MB, 64 * MB), (MB, 17 * MB), ((1 << 16) + 1, 64 * MB)],
+                         ids=['16 MB to the byte', '1 MB to the byte with 17 MB free', 'a byte past a 64 KB piece'])
+def test_a_cjk_font_at_each_limit_is_copied_whole(fw, cjk, size, free):
+    Config(fw)
+    font = sfnt(n=size)
+    cjk_pack(cjk, font)
+    statfs_free(fw, free)
+    fw.fn('language_sync', None)()
+    assert cjk.files.get(CJK_COPY) == font
+
+
+def test_a_short_read_ends_a_cjk_copy_at_that_piece(fw, cjk):
+    Config(fw)
+    cjk_pack(cjk, sfnt(n=3 << 16))
+    old = cjk.files[CJK_COPY] = sfnt() + b'1'
+    asked, read, pieces = asked_room(fw), cjk.maps.io.fread, []
+
+    def fread(out, size, count, f, *_):
+        got = read(out, size, count, f)
+        if not asked:
+            return got
+        pieces.append(count)
+        return got - 1  # the card gone part way
+    fw.mock('fw_fread', fread)
+    fw.fn('language_sync', None)()
+    assert pieces == [1 << 16] and not fw.calls('fw_fwrite')
+    assert cjk.files[CJK_COPY] == old and CJK_COPY + '.tmp' not in cjk.files
+
+
+@pytest.mark.parametrize('failing', ['fw_fflush', 'fw_fclose'])
+def test_a_cjk_copy_the_flash_fails_to_flush_or_close_leaves_the_old_copy_and_no_tmp(fw, cjk, failing):
+    Config(fw)
+    cjk_pack(cjk, sfnt() + b'22')
+    old = cjk.files[CJK_COPY] = sfnt() + b'1'
+    closed = cjk.maps.io.fclose
+
+    def fclose(f, *_):
+        tmp = cjk.maps.io.open[f][0].endswith('.tmp')
+        closed(f)
+        return -1 if tmp else 0  # the .tmp's alone: its last bytes never reached the flash
+    fw.mock(failing, fclose if failing == 'fw_fclose' else lambda *_: -1)
+    fw.fn('language_sync', None)()
+    assert cjk.files[CJK_COPY] == old and CJK_COPY + '.tmp' not in cjk.files and not fw.calls('fw_rename')
+
+
+@pytest.mark.parametrize('refused', [None, CJK_CARD, CJK_COPY + '.tmp'], ids=['copied', 'no card stream', 'no .tmp'])
+def test_each_stream_a_cjk_copy_opens_is_closed_and_one_it_could_not_open_is_never_used(fw, cjk, refused):
+    Config(fw)
+    cjk_pack(cjk, sfnt() + b'c')
+    asked, opened = asked_room(fw), cjk.maps.io.fopen
+    fw.mock('fw_fopen', lambda name, mode, *_: 0 if asked and C.string_at(name).decode() == refused else opened(name, mode))
+    fw.fn('language_sync', None)()
+    assert (CJK_COPY in cjk.files) == (refused is None) and CJK_COPY + '.tmp' not in cjk.files
+    assert cjk.maps.io.open == {}
+    assert all(args[0] for name in ('fw_fclose', 'fw_fflush', 'fw_fileno') for _, args in fw.calls(name))
+
+
 def test_an_app_without_a_cjk_font_leaves_the_copy_alone(fw, cjk):
     Config(fw)
     cjk.pack('langs', {})
