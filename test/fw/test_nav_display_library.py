@@ -524,7 +524,7 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
 # then BOOT_GIF names the slot and the GIF.
 BOOT_GIF, GIF_DIR = '/mnt/data/boot-gif', '/mnt/mmc/Q2Pod/boot'
 def ffmpeg_args(gif, out):
-    return ['-nostdin', '-v', 'quiet', '-f', 'gif', '-i', gif, '-vf', 'fps=15,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
+    return ['-nostdin', '-v', 'quiet', '-f', 'gif', '-i', gif, '-vf', 'fps=15,scale=375:320,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
             '-q:v', '2', '-f', 'image2', '-y', out]
 
 
@@ -682,6 +682,18 @@ def test_ffmpeg_turns_a_gif_that_fits_into_the_frames_display_logo_shows(fw, tmp
     assert [f.name for f in out] == [f'{k:03d}.jpg' for k in range(1, 46)]
     assert {host.tools_build.jpeg_size(f.read_bytes()) for f in out} == {(320, 375)}
     assert sum(f.stat().st_size for f in out) <= 3 << 20
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='needs ffmpeg')
+def test_ffmpeg_keeps_the_frames_320x375_for_a_gif_that_changed_after_the_check(tmp_path):
+    """The card file can change between startup_fits and ffmpeg: whatever ffmpeg reads, display_logo gets 320x375."""
+    made = tmp_path/'swapped.gif'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=500x200:rate=15:duration=1', '-vf',
+                    'format=rgb24,split[a][b];[a]palettegen[p];[b][p]paletteuse', str(made)], check=True)
+    subprocess.run(['ffmpeg', *ffmpeg_args(str(made), str(tmp_path/'%03d.jpg'))], check=True)
+    out = sorted(tmp_path.glob('*.jpg'))
+    assert len(out) == 15 and {host.tools_build.jpeg_size(f.read_bytes()) for f in out} == {(320, 375)}
+
 
 def test_the_second_child_runs_sync(fw):
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
