@@ -2,6 +2,7 @@
 # Only fixed, internally staged filenames. Never invoke a media player.
 i=0
 while [ "$i" -lt 30 ]; do
+    [ -e /tmp/q2-bootanim ] || exit 1
     f=$(printf '/release/assets/q2boot-%03d.jpg' "$i")
     [ -f "$f" ] || break
     /usr/bin/display_logo "$f" &
