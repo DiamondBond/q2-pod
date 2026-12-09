@@ -849,6 +849,7 @@ int rt_closed(void *ctx, event_t *event);
 int ratings_menu(void *ctx, event_t *event), rated_hold(widget_t *top);
 void ratings_copy_due(void);
 void ratings_copy_poll(void);
+int path_query(void *sql); /* library_lists.c: sql's songtable rows as records, for staged */
 int rt_play(void *ctx, event_t *event);
 void rate_fill_paint(widget_t *w, canvas_t *canvas);
 
@@ -899,6 +900,7 @@ int search_rows(widget_t *win, widget_t *view); /* library_lists.c: Search's tab
  * editor's number, to tune on a Q2. */
 #define PL_ADD_MAX 500
 void playlist_save_queue(void *queue);
+int pl_add_one(int cls, void *r, int into, int dest);
 int qm_playlist_gone(void *ctx, event_t *event);
 int qm_playlist_pick(void *ctx, event_t *event);
 int ple_key(unsigned key, int phase);

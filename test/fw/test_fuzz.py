@@ -36,9 +36,11 @@ CACHE = [  # no song yet; one; three, one tried with no length; the longest leng
 # The quickest first: the file's first test is timed with the library's build, and each has ten seconds.
 def test_fuzz_ratings_tsv(fw):
     """rc_read over the card's .ratings.tsv, against a copy of exactly the pass's bytes: its lines counted, and
-    the same only when it is that copy, byte for byte."""
+    the same only when it is that copy, byte for byte. Then rc_lines reads it as another Q2's copy, a page a call,
+    to its end, with no file left open."""
     files, rc = Files(fw), fw.var('ratings__rc', Rc)
     read = fw.fn('ratings__rc_read', C.c_uint, C.c_char_p, C.POINTER(C.c_int))
+    lines, end = fw.fn('ratings__rc_lines', None), fw.fn('ratings__rc_end', None)
     copies = [block(fw, seed, len(seed)) for seed in TSV]
     for i, data in enumerate(fuzz.cases('ratings_tsv', TSV)):
         copy = TSV[i % len(TSV)]  # the valid one this case was made from: alike up to where it was changed
@@ -46,6 +48,13 @@ def test_fuzz_ratings_tsv(fw):
         rc.out, rc.len, same = copies[i % len(TSV)], len(copy), C.c_int(-1)
         assert read(RC_FILE.encode(), C.byref(same)) == data.count(b'\n')
         assert same.value == (data == copy) and not files.open
+        rc.out, rc.len, rc.pos, rc.table, rc.skip = None, 0, 0, -1, 0
+        for _ in range(len(data) // 100 + 8):  # a page a call: RC_READ lines that name something, or 3,200 bytes
+            lines()
+            if rc.table != -1:
+                break
+        assert rc.table == 0 and rc.pos == len(data) and not files.open
+        end()
 
 
 def test_fuzz_durations_cache(fw, song):

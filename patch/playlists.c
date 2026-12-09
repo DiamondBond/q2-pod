@@ -32,10 +32,11 @@ static int ple_checked(void *ctx, int n, char **v, char **names) {
     c->seen++;
     return 0;
 }
-/* One song into playlist dest through stock's add (batch_add_file, 0x502d44), as class cls: in a
- * list of its own, since stock rewrites the added record's ID and cd_num, under ple_add_select.
- * 0 with no memory for the list. Stock's insert fails without a word. */
-static int pl_add_one(int cls, void *r, int dest) {
+/* One song into playlist dest (into 0xf00b; 0xf00a, My Fav, for ratings.c's card copy) through
+ * stock's add (batch_add_file, 0x502d44), as class cls: in a list of its own, since stock rewrites
+ * the added record's ID and cd_num, under ple_add_select. 0 with no memory for the list. Stock's
+ * insert fails without a word. */
+int pl_add_one(int cls, void *r, int into, int dest) {
     void *one = _create_deque("stSongInfo");
     if (!one) return 0;
     deque_init(one);
@@ -44,7 +45,7 @@ static int pl_add_one(int cls, void *r, int dest) {
         vector_init(ple_add_select);
         _vector_push_back(ple_add_select, 1);
     }
-    if (ple_add_select) batch_add_file(cls, 0xf00b, one, ple_add_select, dest);
+    if (ple_add_select) batch_add_file(cls, into, one, ple_add_select, dest);
     deque_destroy(one);
     return 1;
 }
@@ -261,7 +262,7 @@ static int ple_run(const void *unused) {
                 toast(tr("Already in playlist"));
             else {
                 int before = (int)deque_size(ple.songs);
-                if (!pl_add_one(0xf001, r, ple.dest)) {
+                if (!pl_add_one(0xf001, r, 0xf00b, ple.dest)) {
                     toast(tr("Could not save playlist"));
                     return 0;
                 }
@@ -769,7 +770,7 @@ static int pl_add_pass(const void *unused) {
     if (!songs) return 0; /* the picker went */
     while (!library_scanning() && pa.at < n) {
         void *t = deque_at(songs, pa.at++);
-        if (pl_song(t)) pl_add_one(pa.cls, t, pa.dest);
+        if (pl_song(t)) pl_add_one(pa.cls, t, 0xf00b, pa.dest);
         if ((unsigned)time_now_ms() - start >= PL_ADD_SLICE_MS) break;
     }
     /* nothing to add this pass: it waits for the scan's end, or the picker on top and still */
