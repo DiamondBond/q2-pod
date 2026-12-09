@@ -434,9 +434,17 @@ def validate_assets(directory):
     # Stock's other executables and libraries ship their .pdr zeroed too (build.py zero_pdr), each otherwise stock's;
     # hciplayer's, patched, too.
     from build import zero_pdr
-    for rel in ('usr/sbin/wpa_supplicant', 'release/bin/libawtk.so', 'usr/lib/libavcodec.so.58.54.100'):
+    for rel in ('usr/bin/shairport', 'release/bin/libawtk.so', 'usr/lib/libasound.so.2.0.0'):
         old = read('stock.squashfs', rel)
         assert read('rootfs.squashfs', rel) == zero_pdr(old, rel) != old, rel
+    # The rebuilt third-party components (tools/thirdparty.py, docs/third-party.md): every file it installs is the
+    # one the manifest records, in place of stock's.
+    import hashlib, thirdparty
+    rebuilt = manifest['thirdparty']['files']
+    assert set(rebuilt) == {path for entries in thirdparty.INSTALL.values() for path in entries}
+    for rel, record in rebuilt.items():
+        assert hashlib.sha256(read('rootfs.squashfs', rel)).hexdigest() == record['sha256'] != record['original_sha256'], rel
+        assert hashlib.sha256(read('stock.squashfs', rel)).hexdigest() == record['original_sha256'], rel
     player = read('rootfs.squashfs', 'usr/bin/hciplayer')
     assert zero_pdr(player, 'hciplayer') == player
     # Every stock UI asset with Chinese text is given in English (english_ui), the edited ones after their edit.

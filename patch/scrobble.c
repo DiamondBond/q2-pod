@@ -252,9 +252,9 @@ static unsigned got(const char *data, unsigned size, unsigned n, void *ctx) {
     return size * n;
 }
 
-/* A libcurl handle for url, verified against CA_FILE without date checks (tls_untimed), with no
- * signals (off the UI thread) and these timeouts in seconds; timeout_s 0 sets none. 0 when curl
- * can't make one. */
+/* A libcurl handle for url, verified against CA_FILE (the rootfs's libcurl checks no certificate's
+ * dates, docs/internals.md#2038), with no signals (off the UI thread) and these timeouts in
+ * seconds; timeout_s 0 sets none. 0 when curl can't make one. */
 void *tls_easy(const char *url, long connect_s, long timeout_s) {
     void *c = curl_easy_init();
     if (!c) return 0;
@@ -265,7 +265,6 @@ void *tls_easy(const char *url, long connect_s, long timeout_s) {
     curl_easy_setopt(c, 10065, CA_FILE);               /* CAINFO */
     curl_easy_setopt(c, 64, 1L);                       /* SSL_VERIFYPEER */
     curl_easy_setopt(c, 81, 2L);                       /* SSL_VERIFYHOST */
-    curl_easy_setopt(c, 20108, tls_untimed);           /* SSL_CTX_FUNCTION: no date checks */
     return c;
 }
 

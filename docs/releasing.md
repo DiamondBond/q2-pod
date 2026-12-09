@@ -12,7 +12,7 @@ python3 tools/release.py upload /tmp/q2-release
 python3 tools/release.py upload /tmp/q2-release --publish
 ```
 
-Packaging also rebuilds the user guide from `docs/manual/guide.html` as PDF, EPUB and Markdown (needs Chromium, `pdftotext` and `pandoc`). `upload --publish` puts them in the guide's own release, tagged `guide`, made once as a pre-release so it is never Latest, since the README links `releases/tag/guide` and `releases/download/guide/Q2-Pod-User-Guide.pdf`. A version's release carries update.tar alone.
+Packaging builds the third-party components on a machine that has not built them (the network, and about a quarter of an hour: [third-party.md](third-party.md#the-build-step)), and its suites include `test/thirdparty.py`, which needs bwrap, qemu-mipsel and the network. Packaging also rebuilds the user guide from `docs/manual/guide.html` as PDF, EPUB and Markdown (needs Chromium, `pdftotext` and `pandoc`). `upload --publish` puts them in the guide's own release, tagged `guide`, made once as a pre-release so it is never Latest, since the README links `releases/tag/guide` and `releases/download/guide/Q2-Pod-User-Guide.pdf`. A version's release carries update.tar alone.
 
 Packaging requires a fresh output directory, builds the update twice, runs the shared MIPS
 suite and asset checks on the first build, and compares the two builds' update.tar bytes. The checks
