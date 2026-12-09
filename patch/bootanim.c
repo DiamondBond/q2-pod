@@ -209,7 +209,7 @@ static int su_row_gone(void *ctx, event_t *event) {
     if (ctx == su.row) su.row = 0;
     return 0;
 }
-/* Display > Appearance's Startup Screen row. */
+/* Display's Startup Screen row, directly after Appearance. */
 void startup_row(void *win, void *view) {
     if (!view) return;
     su.row = list_row(view, "system_display", su_open, 0);

@@ -1050,7 +1050,7 @@ int ringnav_display(widget_t *win, void *ctx) {
                              *const tone_icon[] = { "system_keytone" },
                              *const lock_icon[] = { "system_keylock" },
                              *const home_icons[] = { "system_display", "system_display" };
-    static const unsigned char main_order[] = { 0, 1, 3, 4, 2, 5, 6 };
+    static const unsigned char main_order[] = { 0, 1, 3, 4, 2, 5, 7, 6 };
     int sub = display_sub, result = stock_display_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_display", 1) : (void *)0;
     if (!view) return result;
@@ -1061,6 +1061,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         for (int i = DISPLAY_APPEARANCE; i <= DISPLAY_COVERFLOW; ++i)
             widget_set_text_utf8(list_row_into(view, sub_icons[i], display_open, (void *)(long)i),
                                  tr(titles[i]));
+        startup_row(win, view); /* next to Appearance, before Cover Flow */
         reorder(view, main_order, sizeof main_order);
         return result;
     }
@@ -1112,7 +1113,6 @@ int ringnav_display(widget_t *win, void *ctx) {
         if (!rate) pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         widget_set_text_utf8(
             list_row_into(view, "system_display", display_open, (void *)DISPLAY_HIDE), tr("Hide"));
-        startup_row(win, view);
         return result;
     }
     if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's and the Library's hides */
