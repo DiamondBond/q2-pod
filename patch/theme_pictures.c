@@ -9,16 +9,18 @@
  * dropped) is turned to the screen's BGRA8888 in a bitmap flagged opaque (opaque_frame), which
  * lcd_mem copies a row at a time; one with alpha stays RGBA8888, blended. A frame of our own, not
  * the decoded bitmap swapped in place, costs a copy loop more but never meets a second decode.
+ * motion.png's frames go over playing.png, and select2.png takes select.png's place in a blink's
+ * off half (theme_motion.c).
  * ponytail: each one held for the run (docs/internals.md, Limits). */
 #include "navigation.h"
 
-enum { PIC_BAR, PIC_SELECT, PIC_PLAYING, PIC_BACKDROP, PIC_N };
-static const char *const urls[PIC_N] = { "file://" CT_BAR, "file://" CT_SELECT,
-                                         "file://" CT_PLAYING, "file://" CT_BACKDROP };
+enum { PIC_BAR, PIC_SELECT, PIC_PLAYING, PIC_BACKDROP, PIC_MOTION, PIC_SELECT2, PIC_N };
+static const char *const urls[PIC_N] = { "file://" CT_BAR,     "file://" CT_SELECT,
+                                         "file://" CT_PLAYING, "file://" CT_BACKDROP,
+                                         "file://" CT_MOTION,  "file://" CT_SELECT2 };
 /* each one's box, FORMAT.md's largest */
-static const unsigned short box[PIC_N][2] = {
-    { 375, 30 }, { 128, 64 }, { 375, 294 }, { 375, 320 }
-};
+static const unsigned short box[PIC_N][2] = { { 375, 30 },  { 128, 64 },  { 375, 294 },
+                                              { 375, 320 }, { 256, 128 }, { 128, 64 } };
 /* on: 0 none, 1 the pick's start with its pictures not read yet, 2 read; pic: each one, 0 none */
 static struct {
     int on;
@@ -34,19 +36,19 @@ void theme_pictures_on(int on) {
 }
 
 /* Slot k's copy as a bitmap of our own, w (a widget) loading it, or 0: a PNG of at most
- * CT_FILE_MAX bytes whose IHDR comes first, 8 bits a channel, RGB or RGBA (no palette), not
- * interlaced, within k's box (a tile 3 px at least each way), and decoded to that size in a 32-bit
- * format (BITMAP_RGBA_AT). */
+ * CT_FILE_MAX bytes (motion.png and select2.png CT_SMALL_MAX) whose IHDR comes first, 8 bits a
+ * channel, RGB or RGBA (no palette), not interlaced, within k's box (a tile 3 px at least each
+ * way), and decoded to that size in a 32-bit format (BITMAP_RGBA_AT). */
 static unsigned *tp_read(widget_t *w, int k) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned char h[29] = { 0 };
     unsigned bm[64]; /* bitmap_t */
     void *f = fopen(urls[k] + 7, "rb");
     int ok = f && fread(h, 1, sizeof h, f) == sizeof h && !fseek(f, 0, 2) &&
-             (unsigned long)ftell(f) <= CT_FILE_MAX;
+             (unsigned long)ftell(f) <= (k < PIC_MOTION ? CT_FILE_MAX : CT_SMALL_MAX);
     if (f) fclose(f);
     unsigned pw = (unsigned)h[18] << 8 | h[19], ph = (unsigned)h[22] << 8 | h[23],
-             least = k == PIC_SELECT ? 3 : 1;
+             least = k == PIC_SELECT || k == PIC_SELECT2 ? 3 : 1;
     if (!ok || memcmp(h, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0", 18) || h[20] || h[21] || pw < least ||
         ph < least || pw > box[k][0] || ph > box[k][1] || h[24] != 8 ||
         (h[25] != 2 && h[25] != 6) || h[28] || widget_load_image(w, urls[k], bm))
@@ -78,6 +80,8 @@ static unsigned *tp_pic(widget_t *w, int k) {
     if (tp.on == 1) {
         tp.on = 2;
         for (int j = 0; j < PIC_N; ++j) tp.pic[j] = tp_read(w, j);
+        theme_motion_pictures(tp.pic[PIC_MOTION], tp.pic[PIC_PLAYING],
+                              tp.pic[PIC_SELECT] && tp.pic[PIC_SELECT2]);
     }
     return tp.pic[k];
 }
@@ -97,7 +101,8 @@ void theme_pictures_bar(widget_t *bar, canvas_t *canvas) { tp_draw(bar, canvas, 
  * smaller of the tile and the row each way (canvas_draw_image_patch9), in place of the theme's own
  * bar, card or dot; 0 with none. */
 int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r) {
-    unsigned *b = tp_pic(w, PIC_SELECT);
+    unsigned *b = tp_pic(w, PIC_SELECT), *off = tp.pic[PIC_SELECT2];
+    if (off && theme_motion_off() > 0) b = off; /* theme_motion.c: a blink's off half */
     return b && (canvas_draw_image_patch9(canvas, b, r), 1);
 }
 /* 1 when window w shows the backdrop: a window (not a dialog or the bar) but Cover Flow, Photos and
@@ -118,8 +123,10 @@ void theme_pictures_paint(widget_t *w, canvas_t *canvas) {
     tp_pic(w, PIC_BAR);
     if (!(tp.pic[PIC_BACKDROP] || tp.pic[PIC_PLAYING]) || !tp_shown(w)) return;
     tp_draw(w, canvas, PIC_BACKDROP, 0);
-    if (w == st.np_win && !(st.np_slide && widget_get_prop_int(st.np_slide, "value", 0)))
+    if (w == st.np_win && !(st.np_slide && widget_get_prop_int(st.np_slide, "value", 0))) {
         tp_draw(w, canvas, PIC_PLAYING, 1);
+        theme_motion_paint(w, canvas); /* theme_motion.c: its frames over the picture */
+    }
 }
 /* visualizer.c's slid, Now Playing's slide_view on another page: playing.png, the art page's only,
  * reaches past the slide's box, so all of the window again. The slide's value changes as a slide

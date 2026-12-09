@@ -96,6 +96,7 @@ static void drop(int all) {
     memset(ct.col, 0, sizeof ct.col);
     if (all) ct.battery = ct.store = 0;
     card_rules_clear();
+    theme_motion_clear();
     theme_fonts(0);
 }
 

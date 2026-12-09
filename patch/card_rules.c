@@ -60,7 +60,7 @@ static int fit(int v, int lo, int hi) {
 }
 static int is(const char *w, unsigned n, const char *s) { return !strncmp(w, s, n) && !s[n]; }
 /* w's n bytes as -?[0-9]+, saturated at 30000 either way, into *v: 0 when they aren't one */
-static int whole(const char *w, unsigned n, int *v) {
+int card_whole(const char *w, unsigned n, int *v) {
     unsigned i = *w == '-', a = 0;
     if (i == n) return 0;
     for (; i < n; ++i) {
@@ -108,7 +108,8 @@ int card_words(char *to, const char *s, unsigned n) {
  * it; a move is kept as written, held to the box as it applies; WORDS, the rest of the line, are
  * the row's when clean, else it has none. And homeart SECONDS KINDS, on any page: SECONDS a whole
  * number held to 3..600, KINDS 1 to 24 of j (a JPEG) and g (a GIF, never read), the turns going
- * over the j letters, each keeping its number among them all. */
+ * over the j letters, each keeping its number among them all. Fade, blink and motion lines go to
+ * theme_motion_words first. */
 void card_rule_line(const char *q) {
     static const struct {
         char verb[5];
@@ -118,15 +119,16 @@ void card_rule_line(const char *q) {
                   { "size", 4, CR_SIZE },
                   { "font", 3, CR_FONT },
                   { "text", 3, CR_TEXT } };
-    const char *w[4] = { 0 };
-    unsigned n[4] = { 0 }, k = 0;
+    const char *w[8] = { 0 };
+    unsigned n[8] = { 0 }, k = 0;
     for (const char *p = q;; ++p) {
         int end = !*p || *p == '\n' || (*p == '\r' && p[1] == '\n');
         if (*p != ' ' && !end) continue;
-        if (k < 4) w[k] = q, n[k] = (unsigned)(p - q);
+        if (k < 8) w[k] = q, n[k] = (unsigned)(p - q);
         ++k, q = p + 1;
         if (end) break;
     }
+    if (theme_motion_words(w, n, k)) return; /* theme_motion.c: fade, blink and motion */
     if (is(w[0], n[0], "page")) {
         cr.page = 0;
         for (unsigned p = 0; k == 2 && p < sizeof pages / sizeof *pages; ++p)
@@ -137,7 +139,7 @@ void card_rule_line(const char *q) {
     if (k == 3 && is(w[0], n[0], "homeart")) {
         unsigned i = 0;
         while (i < n[2] && (w[2][i] == 'j' || w[2][i] == 'g')) ++i;
-        if (!i || i < n[2] || i > 24 || !whole(w[1], n[1], v)) return;
+        if (!i || i < n[2] || i > 24 || !card_whole(w[1], n[1], v)) return;
         cr.secs = (short)fit(v[0], 3, 600), cr.arts = 0;
         for (unsigned j = 0; j < i; ++j)
             if (w[2][j] == 'j') cr.art[cr.arts++] = (unsigned char)(j + 1);
@@ -158,7 +160,8 @@ void card_rule_line(const char *q) {
                 cr.flags[i] |= CR_TEXT;
             return;
         }
-        if ((k > 2 && !whole(w[2], n[2], v)) || (k > 3 && !whole(w[3], n[3], v + 1))) return;
+        if ((k > 2 && !card_whole(w[2], n[2], v)) || (k > 3 && !card_whole(w[3], n[3], v + 1)))
+            return;
         if (act == CR_FONT) {
             int px = v[0] ? fit(v[0], 8, 120) : 0;
             cr.font[i] = (unsigned char)(px == rows[i].font ? 0 : px);

@@ -860,9 +860,10 @@ STORE = theme_file(b'name Slate', b'version 3', b'author Q2 Pod', b'base compact
 THEME_DIR = '/mnt/mmc/Q2Pod/themes/slate/'
 MOUNTED = {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'}  # the card in (card_mounted)
 # The fonts and pictures a theme may have, and each file's copy beside the pick's theme.txt
-FILES = ('regular.ttf', 'bold.ttf', 'bar.png', 'select.png', 'playing.png', 'backdrop.png')
+FILES = ('regular.ttf', 'bold.ttf', 'bar.png', 'select.png', 'playing.png', 'backdrop.png', 'motion.png', 'select2.png')
 COPY = {'theme.txt': PICK} | {f: f'{PICK}.{f}' for f in FILES}
 CAP = 128 << 10  # CT_FILE_MAX, a font's or a picture's; theme.txt's is CT_MAX, 16 KB
+SMALL = {'motion.png': 64 << 10, 'select2.png': 64 << 10}  # CT_SMALL_MAX, the last two's
 
 
 def head(fw, data):
@@ -1040,7 +1041,7 @@ def unlink(card):
 
 @pytest.fixture
 def picks(fw, card):
-    """Room on /mnt/data, ember's seven copies from the pick before, and slate's theme.txt on the card."""
+    """Room on /mnt/data, ember's nine copies from the pick before, and slate's theme.txt on the card."""
     statfs_free(fw, 64 * MB)
     card.files.update(EARLIER | {THEME_DIR + 'theme.txt': STORE} | MOUNTED)
     return card
@@ -1072,13 +1073,14 @@ def eio(fw, card, path):
 @pytest.mark.parametrize('case', ['past its cap', 'empty', 'unreadable'])
 @pytest.mark.hostile('theme_pick.c:pick_copy')
 def test_a_file_past_its_cap_empty_or_unreadable_refuses_the_pick_and_keeps_every_copy(fw, picks, file, case):
-    """One byte past its cap (theme.txt's 16 KB, a font's or a picture's 128 KB; each at its cap is picked, below), no
-    byte, or a read that fails, access() too: only ENOENT is a file the theme hasn't."""
+    """One byte past its cap (theme.txt's 16 KB, a font's or a picture's 128 KB, motion.png's and select2.png's 64 KB;
+    each at its cap is picked, below), no byte, or a read that fails, access() too: only ENOENT is a file the theme
+    hasn't."""
     picks.files.update({THEME_DIR + f: b'slate ' + f.encode() for f in FILES})
     if case == 'unreadable':
         eio(fw, picks, THEME_DIR + file)
     else:
-        past = STORE.ljust(16385, b'\n') if file == 'theme.txt' else bytes(CAP + 1)
+        past = STORE.ljust(16385, b'\n') if file == 'theme.txt' else bytes(SMALL.get(file, CAP) + 1)
         picks.files[THEME_DIR + file] = past if case == 'past its cap' else b''
     assert pick_copy(fw) == -1
     assert copies(picks) == EARLIER and not staged(picks)
@@ -1098,10 +1100,10 @@ def test_a_write_that_fails_at_the_fourth_file_keeps_every_copy_as_it_was(fw, pi
 
 @pytest.mark.parametrize('free', [3 * MB - 4096, 3 * MB])
 def test_a_pick_wants_3_mb_free_before_any_write_and_then_copies_every_file_at_its_cap(fw, picks, free):
-    """card_room's whole MB: every file at its cap, 784 KB staged beside the copies, is 1 MB, then TP_KEEP_MB's 2 MB
+    """card_room's whole MB: every file at its cap, 912 KB staged beside the copies, is 1 MB, then TP_KEEP_MB's 2 MB
     free after it for database.db and config.ini."""
     statfs_free(fw, free)
-    full = {'theme.txt': STORE.ljust(16384, b'\n')} | {f: bytes([k]) * CAP for k, f in enumerate(FILES)}
+    full = {'theme.txt': STORE.ljust(16384, b'\n')} | {f: bytes([k]) * SMALL.get(f, CAP) for k, f in enumerate(FILES)}
     picks.files.update({THEME_DIR + f: data for f, data in full.items()})
     if free < 3 * MB:
         unlinked: list = []
@@ -1114,7 +1116,7 @@ def test_a_pick_wants_3_mb_free_before_any_write_and_then_copies_every_file_at_i
 
 
 def test_the_tmp_files_a_cut_left_go_before_the_room_is_counted(fw, picks):
-    """They hold up to 784 KB of /mnt/data: a pick refused for room deletes them too."""
+    """They hold up to 912 KB of /mnt/data: a pick refused for room deletes them too."""
     picks.files.update({THEME_DIR + 'theme.txt': STORE} | {COPY[f] + '.tmp': b'stale' for f in ('theme.txt', *FILES)})
     statfs_free(fw, 3 * MB - 4096)
     assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
@@ -1151,7 +1153,7 @@ def test_unpick_takes_every_copy(fw, picks):
 def test_an_update_of_the_picked_theme_is_copied_again_by_the_picks_rules(fw, store, case):
     """Version 4 drops bold.ttf and brings backdrop.png: that copy goes and this one comes. A file past its cap, or too
     little room, and every copy stays."""
-    v3 = {PICK: STORE} | {COPY[f]: b'v3 ' + f.encode() for f in FILES[:-1]}
+    v3 = {PICK: STORE} | {COPY[f]: b'v3 ' + f.encode() for f in FILES if f != 'backdrop.png'}
     v4 = {'theme.txt': STORE.replace(b'version 3', b'version 4')} | {f: b'v4 ' + f.encode() for f in FILES if f != 'bold.ttf'}
     store.files.update(v3 | {THEME_DIR + f: data for f, data in v4.items()})
     if case == 'past its cap':
@@ -1163,7 +1165,7 @@ def test_an_update_of_the_picked_theme_is_copied_again_by_the_picks_rules(fw, st
     assert not staged(store)
 
 
-@pytest.mark.parametrize('cut', range(24))
+@pytest.mark.parametrize('cut', range(30))
 def test_a_cut_leaves_no_pick_or_one_with_its_own_copies_and_the_next_pick_mends_it(fw, picks, cut):
     """The power cut after the pick's first `cut` renames and unlinks, nothing after it landing: CT_PICK is ember's with
     ember's copies (a cut while staging), none (among the moves), or slate's with slate's alone. Slate has no

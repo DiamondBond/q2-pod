@@ -634,15 +634,19 @@ extern int *const setting_values[];
 #define CT_PICK CT_DST ".pick" /* the picked installed theme's copy (theme_pick.c) */
 #define CT_TRY CT_DST ".try"   /* the starts that never got CT_TRY_MS into the copy, one digit */
 #define CT_MAX 16384
-/* The pick's copies of its theme's fonts and pictures, CT_FILE_MAX bytes at most: each there only
- * while that theme has the file, and the pick's only while CT_PICK is there (theme_pick.c) */
+/* The pick's copies of its theme's fonts and pictures, CT_FILE_MAX bytes at most (CT_SMALL_MAX for
+ * the last two, motion.png and select2.png): each there only while that theme has the file, and
+ * the pick's only while CT_PICK is there (theme_pick.c) */
 #define CT_REGULAR CT_PICK ".regular.ttf"
 #define CT_BOLD CT_PICK ".bold.ttf"
 #define CT_BAR CT_PICK ".bar.png"
 #define CT_SELECT CT_PICK ".select.png"
 #define CT_PLAYING CT_PICK ".playing.png"
 #define CT_BACKDROP CT_PICK ".backdrop.png"
+#define CT_MOTION CT_PICK ".motion.png"
+#define CT_SELECT2 CT_PICK ".select2.png"
 #define CT_FILE_MAX 131072
+#define CT_SMALL_MAX 65536
 #define CT_NAME 28 /* a name line's words: 24 characters, 27 bytes, and the NUL */
 void card_theme_load(void);
 const scheme_t *card_theme_row(const scheme_t *s);
@@ -669,6 +673,7 @@ int restart_confirm(int setting, int value); /* settings.c */
 void restart_into(int setting, int value);   /* settings.c: restart_confirm's writes, no reboot */
 /* card_rules.c (card_rules_apply: peq.h) */
 int card_words(char *to, const char *s, unsigned n);
+int card_whole(const char *w, unsigned n, int *v);
 void card_rule_line(const char *q);
 void card_rules_clear(void);
 int card_rules_used(void);
@@ -685,6 +690,15 @@ void theme_pictures_bar(widget_t *bar, canvas_t *canvas);
 int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r);
 void theme_pictures_paint(widget_t *w, canvas_t *canvas);
 int theme_pictures_ground(void);
+/* theme_motion.c: a picked theme's motion lines; theme_fade_at a fade's start, 0 none */
+extern unsigned theme_fade_at;
+int theme_motion_words(const char *const *w, const unsigned *n, unsigned k);
+void theme_motion_clear(void);
+void theme_motion_pictures(unsigned *motion, unsigned *playing, int select2);
+void theme_motion_paint(widget_t *w, canvas_t *canvas);
+void theme_motion_row(widget_t *w, canvas_t *canvas, const rect_t *r);
+int theme_motion_ink(unsigned *c, unsigned ink);
+int theme_motion_off(void);
 void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 
 static inline const unsigned *tones_of(int v) {

@@ -49,8 +49,8 @@ int shelf_n;
 #define TH_MAX 32 /* themes.list's most (its FORMAT.md) */
 #define TH_ROW (SH_MAX + 2)
 _Static_assert(TH_MAX <= SH_MAX, "sh.map and sh.row hold a tab of themes");
-#define TH_UNPACK_MAX (1u << 20) /* FORMAT.md's files come to 835,584 bytes at most */
-#define TH_FILES 8               /* FORMAT.md's files; its tools/pack.py writes no folder entry */
+#define TH_UNPACK_MAX (1u << 20) /* TH_FILES of FORMAT.md's files come to 868,352 bytes at most */
+#define TH_FILES 8 /* FORMAT.md's most files; its tools/pack.py writes no folder entry */
 typedef struct {
     char id[16], version[8], name[28];
 } shelf_theme;

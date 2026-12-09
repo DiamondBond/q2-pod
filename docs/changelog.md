@@ -19,6 +19,7 @@
   - Display: an installed theme can bring its own fonts, a regular one for the text and a bold one for titles. A letter a theme's font doesn't have shows in the Q2's own font.
   - Keyboard: with an installed theme's own fonts, the keys and the text you type stay in the Q2's own font, so capitals always look like capitals.
   - Display: an installed theme can have its own pictures: on the status bar, behind the selected row, under Now Playing and under the lists. Cover Flow, Photos, the lock screen and Centred Now Playing keep their own look.
+  - Display: an installed theme can move. Parts of its Now Playing picture can turn or twinkle while a song plays, the selected row's text can fade in at each turn of the wheel, and the mark on the selected row can blink.
   - Display: an installed theme can show the song's format, bit depth or bitrate, and sample rate on Now Playing, such as FLAC · 24-bit · 96 kHz.
   - Home: the **Shortcut** row, under **Display → Appearance**, can open the **Sleep Timer**, so you set it from Home, not from **System settings → Power** (#707).
   - Home: the **Shortcut** row starts at **Playlists**, not **Favourites**, and opens them as **Library → Playlists** does: as covers while **Playlist View** is **Cover Flow**. If you set **Shortcut** before, it stays as you set it. To have **Favourites** there again, pick it in **Display → Appearance → Shortcut**.

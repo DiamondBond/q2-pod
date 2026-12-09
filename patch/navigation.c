@@ -2556,6 +2556,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     st.sel_w = w;
     st.sel_row = i;
     st.sel_y = r.y + r.h / 2;
+    theme_motion_row(w, canvas, &r); /* theme_motion.c: the fade's and the blink's row */
     if (g_menu.at[i] != st.marq_row || g_menu.id[i] != st.marq_id) {
         st.marq_row = g_menu.at[i];
         st.marq_id = g_menu.id[i];
@@ -3629,6 +3630,8 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
          * theme's stated muted stays its own */
         int soft = !ink && (*color & 0xffffff) == 0xaaaaaa &&
                    T->painter[PAINT_SELECTION] == SEL_BAR && !card_theme_quiet();
+        if (ink && theme_fade_at && theme_motion_ink(color, ink)) /* theme_motion.c: a fade */
+            return color;
         if ((ipod_light() || ink || soft) && painting_in(st.sel_accent)) {
             if (ink) *color = (*color & 0xff000000u) | (RGBA(ink) & 0xffffff);
             if (soft)
