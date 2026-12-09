@@ -26,12 +26,10 @@ def boot_check():
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
-            # Startup Screen's animation (BOOT_GIF): a frame's pace is nothing here, the whole run's bound 1 s, and its
-            # kill of display_logo the stand-in's own (kill_logo), never the PC's killall
+            # Startup Screen's animation (BOOT_GIF): a frame's pace is nothing here and the whole run's bound 1 s. Its kill is
+            # the Q2's own, by parent pid: it reaches only the loop's children, so it runs here as it is.
             assert script.count(f'usleep {1000000 // BOOT_GIF_FPS} &') == script.count(f'usleep {BOOT_GIF_MAX_S * 1000000};') == 1
             script = script.replace(f'usleep {1000000 // BOOT_GIF_FPS} &', ': &').replace(f'usleep {BOOT_GIF_MAX_S * 1000000};', 'sleep 1;')
-            assert script.count('killall -9 display_logo') == 1
-            script = script.replace('killall -9 display_logo', 'kill_logo')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
@@ -151,11 +149,10 @@ def boot_check():
         target.write_text('q2pod'); assert order(False, True) == ['demo']; target.unlink()
         assert all(marker.exists() for marker in ready)  # no actual Rockbox execution: leave Bluetooth alone
         # Startup Screen's animation (startup_pick.c): BOOT_GIF names a slot whose frames display_logo shows in order before
-        # Q2 Pod or Boot to's app. display_logo's stand-in logs each frame, and hangs on a frame that reads hang (its pid
-        # for kill_logo); with no BOOT_GIF nothing of it runs.
+        # Q2 Pod or Boot to's app. display_logo's stand-in logs each frame; on a frame that reads hang it hangs as sleep,
+        # a name that isn't display_logo, as the loop's fork has before its exec. With no BOOT_GIF nothing of it runs.
         mark, logo_pid = pathlib.Path(f'{r}{BOOT_GIF}'), r/'logo.pid'
         exe('usr/bin/display_logo', f'echo logo:${{1##*/}} >> {r}/order; grep -q hang $1 && echo $$ > {logo_pid} && exec sleep 30; :')
-        exe('bin/kill_logo', f'kill -9 $(cat {logo_pid})')
         def frames(slot, *names):
             for d in ('a', 'b'): shutil.rmtree(f'{r}{BOOT_GIF}-{d}', ignore_errors=True)
             pathlib.Path(f'{r}{BOOT_GIF}-{slot}').mkdir()
@@ -173,13 +170,16 @@ def boot_check():
         assert order(True, True) == [*shown, 'demo']
         for bad in ('c\nwave.gif', '../x\n', ''):                 # a slot BOOT_GIF can't name: nothing shown
             mark.write_text(bad); assert order(False, True, 1) == session
-        # a display_logo that hangs: the whole run is killed at its bound (1 s here) and the boot goes on, the frames
-        # after it unshown
+        # a frame that hangs: the whole run is killed at its bound (1 s here) and the boot goes on, the frames after it
+        # unshown. Its process goes whatever its name, and a display_logo that isn't the loop's (S11's splash) stays.
         mark.write_text('a\nwave.gif'); frames('a', '001.jpg', '002.jpg', '003.jpg')
         pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
+        (r/'splash').mkdir(); exe('splash/display_logo', 'sleep 30')
+        splash = subprocess.Popen([r/'splash/display_logo'])
         started = time.monotonic()
         assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session] and time.monotonic() - started < 5
         assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
+        assert splash.poll() is None; splash.kill(); splash.wait()  # S11's stays
         mark.unlink(); target.unlink(); frames('a')
         (r/'bt-fail').touch()
         for held, shortcut_count in ((False, 0), (True, 1)):

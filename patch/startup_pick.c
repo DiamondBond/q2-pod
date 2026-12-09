@@ -7,7 +7,8 @@
  * slot and the GIF (blob_io: a .tmp, fsync, rename) and the other slot's frames go. S90play plays
  * the named slot at power-on (build.py BOOT_HOOK). Default removes BOOT_GIF, then both slots.
  * ponytail: the card file is read twice, by the check and by ffmpeg, so a file changed between them
- * is converted unchecked; the frames' count and bytes are checked before BOOT_GIF names them. */
+ * is converted unchecked, though only as a GIF (-f gif) and to SP_FRAMES frames at most; their
+ * bytes are checked before BOOT_GIF names them. */
 #include "navigation.h"
 
 #define SP_DIR "/mnt/mmc/Q2Pod/boot"
@@ -175,6 +176,8 @@ static int startup_convert(const char *name) {
                            "-nostdin",
                            "-v",
                            "quiet",
+                           "-f",
+                           "gif",
                            "-i",
                            path,
                            "-vf",

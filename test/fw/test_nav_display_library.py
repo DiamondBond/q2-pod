@@ -524,7 +524,7 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
 # then BOOT_GIF names the slot and the GIF.
 BOOT_GIF, GIF_DIR = '/mnt/data/boot-gif', '/mnt/mmc/Q2Pod/boot'
 def ffmpeg_args(gif, out):
-    return ['-nostdin', '-v', 'quiet', '-i', gif, '-vf', 'fps=15,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
+    return ['-nostdin', '-v', 'quiet', '-f', 'gif', '-i', gif, '-vf', 'fps=15,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
             '-q:v', '2', '-f', 'image2', '-y', out]
 
 

@@ -358,13 +358,14 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
         # Startup Screen's animation, with one built (BOOT_GIF): Play/Pause is read before it, as a hold at power-on
         # can end while it plays. Each frame shows 1/BOOT_GIF_FPS s or as long as display_logo takes, and the whole run
-        # BOOT_GIF_MAX_S at most: past it the loop and its display_logo are killed and the boot goes on.
+        # BOOT_GIF_MAX_S at most: past it the loop is stopped, its children killed by parent (its display_logo, or a fork
+        # not yet exec'd as one; S11's display_logo isn't one of them) and the boot goes on.
         [ -f {BOOT_GIF} ] && {{
             [ "$t" ] && /usr/bin/q2boot && t=
             read s < {BOOT_GIF}
             case $s in a|b)
                 (for f in {BOOT_GIF}-$s/*.jpg; do usleep {1000000 // BOOT_GIF_FPS} & /usr/bin/display_logo $f; wait $!; done) & p=$!
-                (usleep {BOOT_GIF_MAX_S * 1000000}; kill -STOP $p 2>/dev/null && killall -9 display_logo; kill -9 $p) 2>/dev/null & w=$!
+                (usleep {BOOT_GIF_MAX_S * 1000000}; kill -STOP $p 2>/dev/null && kill -9 $(pgrep -P $p); kill -9 $p) 2>/dev/null & w=$!
                 wait $p
                 kill -9 $w 2>/dev/null ;;
             esac
