@@ -4197,6 +4197,39 @@ def test_light_mode_with_a_neutral_accent_flips_the_strip_where_the_selected_row
     assert {t: c for t, c, _ in words(ops)} == texts
 
 
+ZUNE = (b'color bg #000000', b'accent #ec008c', b'color text #8a8a8a', b'color muted #6e6e6e', b'color select #000000',
+        b'color select-text #ffffff')  # q2-pod-themes' Zune and Paper, their colour lines
+PAPER = (b'accent #161513', b'color bg #f3efe6', b'color text #161513', b'color muted #47443e', b'color select #161513',
+         b'color select-text #f3efe6')
+
+
+@pytest.mark.parametrize('lines, page, band, ink, muted', [(ZUNE, 0x000000, 0x000000, 0xffffff, 0x6e6e6e),
+                                                           (PAPER, 0xf3efe6, 0x161513, 0xf3efe6, 0x47443e),
+                                                           ((), 0x000000, None, 0xffffff, None)], ids=['zune', 'paper', 'compact'])
+@pytest.mark.parametrize('tab', (0, 1))
+def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(fw, lines, page, band, ink, muted, tab):
+    """A store theme on Compact: the switch is its stated select as stated, not flipped (Paper's dark part, not one
+    near its page), the open name its select-text, and the other name its muted, as a row's second line, which reads
+    on the page. Zune's select is its page: no rim or part shows, the open tab told by its brighter name. Compact with
+    no card theme keeps Modern's switch, the other name the row's colour."""
+    import test_nav_loop
+    from test_card_theme import DST, INDEX, theme_file
+    from test_card_theme_colors import ratio
+    from test_games import rgba, tone, words
+    from test_nav_paint import strings
+    test_nav_loop.Clock(fw)
+    test_nav_loop.Card(fw, {DST: theme_file(*lines)} if lines else {})
+    strings(fw)
+    s = Strip(fw, str(INDEX['compact']).encode())
+    ops = s.paint(tab, (0, 0))
+    colour = rgba(band) if lines else tone(fw, 0)
+    boxes = switch(s, tab, colour, colour, rgba(page))
+    assert [(o.kind, o.rect, o.color) for o in ops if o.kind != 'text'] == boxes
+    names = ['Apps', 'Games']
+    assert {t: c for t, c, _ in words(ops)} == {names[tab]: rgba(ink), names[1 - tab]: rgba(muted) if lines else colour}
+    assert not lines or ratio(muted, page) >= 3
+
+
 def test_light_mode_s_flip_is_given_back_after_the_strip_and_after_each_row(fw, st):
     """What the strip or a row draws in its final colours is drawn raw (ui_ink_raw) and the flip is given back after it:
     every later colour on the screen goes through Light Mode again. The selected row's word is final (Classic's ink),
