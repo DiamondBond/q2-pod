@@ -579,6 +579,8 @@ void shim_theme_rows(int h) { shim_page_row = h; }
 int page_h(int h) { return h == 48 ? shim_page_row : h; }
 int page_x(void) { return shim_page_row == 48 ? 36 : 20; }
 int card_room(const char *dir, unsigned mb, unsigned pct) { return 1; }
+int card_mounted(void) { return 0; }
+int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write) { return 0; }
 void ringnav_wdt_long(void) {}
 int theme_font(void *x, int role, int was) { if (shim_page_row != 48) w[(long)x].px = 27; return 0; }
 /* The label starting with text on a row, or index i of the row reading it: x, px (0: the style's), height. */

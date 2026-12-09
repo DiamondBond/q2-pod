@@ -39,7 +39,6 @@ void child_oom_first(
 void ringnav_clean_end(
     void); /* a clean end begins: the watchdog stops, the state record goes (system.c) */
 void reboot_record(void *caller); /* a Bluetooth abnormal reboot's q2-crash.log (system.c) */
-int card_mounted(void);           /* /proc/mounts has the card (system.c) */
 /* The crash log's record of a long job's current file and demo's memory (tags.c) */
 void crash_note(const char *path, const char *file, const char *log, unsigned every, unsigned *n);
 /* The o32 syscall nr(a, b, c): its result, or -1 when the kernel reports an error
@@ -413,6 +412,7 @@ int thumb_within(const char *src, const char *dst, int w, int h, unsigned *left)
 extern volatile unsigned ff_kills; /* coverflow_art.c: ffmpeg runs killed or never started */
 int card_space(const char *dir);
 int card_room(const char *dir, unsigned mb, unsigned pct);
+int card_mounted(void); /* /proc/mounts has the card (system.c) */
 unsigned hash_bytes(unsigned h, const unsigned char *s, unsigned n);
 unsigned fnv(unsigned h, const unsigned char *s);
 void stop_timer(unsigned *timer), rearm(unsigned *timer, int (*fn)(const void *), unsigned ms);
