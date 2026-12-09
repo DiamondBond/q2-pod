@@ -11,7 +11,7 @@ from test_card_theme import DST, INDEX, THEMES, TRY, card, ct, ct_fields, lumina
 from test_coverflow import Home  # coverflow_home.c's home struct
 from test_nav_paint import Canvas, bitmaps, channels, image_add, msg_paint, named, paint_bg, px, selection, strings, style_color, system_bar, ui_load, world  # noqa: F401 (fixtures)
 from test_nav_painters import Canvas as RowCanvas
-from test_nav_painters import LIST_INTO_WHITE, Confirm, Ui, g, library
+from test_nav_painters import LIST_INTO_WHITE, Confirm, Ui, g, library, mix
 from test_nav_painters import paint_bg as paint_rows
 
 SCHEME_SEL = 4  # theme.h's scheme_t.flags bit: a card theme's own selection
@@ -100,16 +100,11 @@ def lum(c):
     return sum(w * (v * v * (1020 + v) // 1275) for w, v in zip((2126, 7152, 722), (c >> 16 & 255, c >> 8 & 255, c & 255)))
 
 
-def toward(c, to):
-    """A step of 1/16 toward to, a channel at a time."""
-    return sum(((c >> s & 255) * 15 + (to >> s & 255)) // 16 << s for s in (0, 8, 16))
-
-
 def fitted(c, on):
     """fit's header: toward white on a colour under 0.179, else toward black, until 3.3:1 with WCAG's 0.05 of flare."""
     b = lum(on) // 65025 + 500
     while 10 * max(lum(c) // 65025 + 500, b) < 33 * min(lum(c) // 65025 + 500, b):
-        c = toward(c, 0xffffff if b < 2290 else 0)
+        c = mix(c, 0xffffff if b < 2290 else 0, 1, 16)
     return c
 
 
@@ -127,7 +122,7 @@ def test_a_stated_text_is_fitted_a_sixteenth_at_a_time_to_3_3_to_1(fw):
     for on in GRID + edge:
         for c in edge + GRID[::7]:
             assert fit(c, on) == fitted(c, on), (hex(c), hex(on))
-    under, over = 0x197ba5, 0x0075cd
+    under, over = 0x197ba5, 0x0075cd  # luminance 1789, which steps toward white, and 1790, toward black: the switch is at 2290
     assert (lum(under) // 65025, lum(over) // 65025) == (1789, 1790)
     assert fit(under, under) == fitted(under, under) > under and fit(over, over) == fitted(over, over) < over
 
@@ -138,7 +133,7 @@ def test_a_colour_is_moved_a_sixteenth_at_a_time_to_its_luminance_limit(fw, to, 
     for c in GRID:
         want = c
         while lum(want) < limit * 65025 if to else lum(want) > limit * 65025:
-            want = toward(want, to)
+            want = mix(want, to, 1, 16)
         assert readable(c, to, limit) == want, hex(c)
 
 
@@ -300,7 +295,8 @@ def test_an_accent_on_a_page_with_no_select_muted_or_line_states_none_of_them(fw
     theme's."""
     load(fw, card, theme_file(b'color bg #101010', b'accent #1e3a5f'))
     names = 'muted', 'sel_text'
-    assert col(ct)[3] == 0 and row(fw, scheme_at, *names) == own(ct, scheme_at, *names)
+    mine = row(fw, scheme_at, *names)
+    assert col(ct)[3] == 0 and mine == own(ct, scheme_at, *names)
     assert C.c_ubyte.from_address(fw.fn('scheme', C.c_void_p)() + scheme_at['flags']).value == 0
     assert fw.fn('card_theme_sep', C.c_void_p, C.c_void_p)(0x1234) == 0x1234
 
@@ -308,11 +304,12 @@ def test_an_accent_on_a_page_with_no_select_muted_or_line_states_none_of_them(fw
 def test_an_accent_alone_leaves_the_row_s_paper_and_ink_the_theme_s(fw, card, ct, scheme_at):
     load(fw, card, theme_file(b'accent #c04a8a'))
     names = 'paper', 'ink', 'muted', 'sel_text'
-    assert row(fw, scheme_at, *names) == own(ct, scheme_at, *names) and ct('bg').value == 0
+    mine = row(fw, scheme_at, *names)
+    assert mine == own(ct, scheme_at, *names) and ct('bg').value == 0
 
 
 @pytest.mark.parametrize('page, clamped', [(0x0024e7, 0x0024e7), (0x003fe4, 0x0033ba), (0x00c0f6, 0x6dd8f6), (0x00abf9, 0x7ed2f9)],
-                         ids=['dark, within 0.07', 'dark, a step over it', 'light, at 0.583', 'light, a step under it'])
+                         ids=['dark, within the limit', 'dark, moved to the limit', 'light, paled to the limit', 'light, paled from far under'])
 def test_a_page_is_moved_to_its_half_s_luminance_limit_and_no_further(fw, card, ct, page, clamped):
     load(fw, card, theme_file(b'color bg #%06x' % page))
     assert ct('bg').value == 1 << 24 | clamped
@@ -320,9 +317,17 @@ def test_a_page_is_moved_to_its_half_s_luminance_limit_and_no_further(fw, card, 
 
 def test_the_bar_s_row_carries_the_stated_bar_and_its_text_to_the_bit(fw, card, ct, scheme_at):
     load(fw, card, theme_file(b'color bg #e9dfc9', b'color bar #432f23', b'color bar-text #f3ebdb'))
-    assert row(fw, scheme_at, 'paper') == [0xe9dfc9]  # scheme(): the rows are made
+    row(fw, scheme_at, 'paper')  # scheme() makes the rows, the bar's among them
     bar = C.addressof(ct('bar', C.c_char))
     assert [C.c_uint.from_address(bar + scheme_at[n]).value for n in ('paper', 'ink')] == [0x432f23, 0xf3ebdb]
+
+
+@pytest.mark.parametrize('lines, row_of', [((), 'row'), ((b'color bar #432f23',), 'bar')],  # a bar line gives the bar its text too (fit)
+                         ids=['no bar line: the page\'s row', 'a bar line: the bar\'s row'])
+def test_the_bar_paints_with_the_bar_s_row_only_where_the_theme_gives_the_bar_a_text(fw, card, ct, st, world, lines, row_of):
+    load(fw, card, theme_file(b'color bg #e9dfc9', *lines))
+    st('paint_w', C.c_void_p).value = bar_label(world, system_bar(fw, world))
+    assert fw.fn('scheme', C.c_void_p)() == C.addressof(ct(row_of, C.c_char))
 
 
 def test_a_colour_a_step_off_stock_s_quiet_grey_is_not_the_quiet_text(fw, card):
