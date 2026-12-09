@@ -284,6 +284,76 @@ def test_classic_modern_keeps_the_flat_pages_level_1s(fw, card):
     assert flat(fw) == (FLAT_INK, FLAT_QUIET)
 
 
+def own(ct, scheme_at, *names):
+    """The theme's own row, which a scheme() made the card theme's copy from."""
+    base = ct('base', C.c_void_p).value
+    return [C.c_uint.from_address(base + scheme_at[n]).value for n in names]
+
+
+def test_an_unstated_text_on_a_dark_selection_is_white_itself(fw, card, ct, scheme_at):
+    load(fw, card, theme_file(b'color bg #101010', b'accent #1e3a5f', b'color select #1e3a5f'))
+    assert col(ct)[3] == 1 << 24 | 0xffffff and row(fw, scheme_at, 'sel_text') == [0xffffff]
+
+
+def test_an_accent_on_a_page_with_no_select_muted_or_line_states_none_of_them(fw, card, ct, scheme_at):
+    """No selection text of the card theme's, so no selection of its own; the quiet text and the separators stay the
+    theme's."""
+    load(fw, card, theme_file(b'color bg #101010', b'accent #1e3a5f'))
+    names = 'muted', 'sel_text'
+    assert col(ct)[3] == 0 and row(fw, scheme_at, *names) == own(ct, scheme_at, *names)
+    assert C.c_ubyte.from_address(fw.fn('scheme', C.c_void_p)() + scheme_at['flags']).value == 0
+    assert fw.fn('card_theme_sep', C.c_void_p, C.c_void_p)(0x1234) == 0x1234
+
+
+def test_an_accent_alone_leaves_the_row_s_paper_and_ink_the_theme_s(fw, card, ct, scheme_at):
+    load(fw, card, theme_file(b'accent #c04a8a'))
+    names = 'paper', 'ink', 'muted', 'sel_text'
+    assert row(fw, scheme_at, *names) == own(ct, scheme_at, *names) and ct('bg').value == 0
+
+
+@pytest.mark.parametrize('page, clamped', [(0x0024e7, 0x0024e7), (0x003fe4, 0x0033ba), (0x00c0f6, 0x6dd8f6), (0x00abf9, 0x7ed2f9)],
+                         ids=['dark, within 0.07', 'dark, a step over it', 'light, at 0.583', 'light, a step under it'])
+def test_a_page_is_moved_to_its_half_s_luminance_limit_and_no_further(fw, card, ct, page, clamped):
+    load(fw, card, theme_file(b'color bg #%06x' % page))
+    assert ct('bg').value == 1 << 24 | clamped
+
+
+def test_the_bar_s_row_carries_the_stated_bar_and_its_text_to_the_bit(fw, card, ct, scheme_at):
+    load(fw, card, theme_file(b'color bg #e9dfc9', b'color bar #432f23', b'color bar-text #f3ebdb'))
+    assert row(fw, scheme_at, 'paper') == [0xe9dfc9]  # scheme(): the rows are made
+    bar = C.addressof(ct('bar', C.c_char))
+    assert [C.c_uint.from_address(bar + scheme_at[n]).value for n in ('paper', 'ink')] == [0x432f23, 0xf3ebdb]
+
+
+def test_a_colour_a_step_off_stock_s_quiet_grey_is_not_the_quiet_text(fw, card):
+    load(fw, card, theme_file(b'color bg #ffffff', b'color muted #5a4431'))
+    near = C.c_uint(rgba(0xabaaaa, 0x80))
+    assert fw.fn('card_theme_muted', C.c_int, C.POINTER(C.c_uint))(C.byref(near)) == 0
+    assert near.value == rgba(0xabaaaa, 0x80)
+
+
+@pytest.mark.parametrize('room, text, wrote', [(3, 'abcdef', 'AB\0'), (1, 'ab', '\0'), (0, 'ab', ''), (6, 'ab\0xy', 'AB\0')],
+                         ids=['more than fits', 'room for the NUL alone', 'no room', 'letters past its end'])
+def test_caps_writes_what_fits_its_room_with_the_nul_and_only_the_capitals_stated(fw, card, room, text, wrote):
+    load(fw, card, theme_file(b'caps home'))
+    caps = fw.fn('card_theme_caps', C.c_int, C.c_void_p, C.c_uint, C.c_void_p, C.c_int)
+    out, s = (C.c_uint * 12)(*[0xffffffff] * 12), (C.c_uint * 8)(*map(ord, text))
+    assert caps(out, room, s, 1) == 0 and out[:] == [0xffffffff] * 12  # caps bar: not stated
+    assert caps(out, room, s, 2) == 1
+    assert out[:] == [*map(ord, wrote)] + [0xffffffff] * (12 - len(wrote))
+
+
+def test_a_stock_switch_s_knob_is_the_row_s_first_tone_and_another_image_keeps_its_mark(fw, scheme_at):
+    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
+    knob = fw.fn('card_theme_knob', C.c_uint, C.c_void_p, C.c_char_p, C.c_uint)
+    tones, s = (C.c_uint * 5)(0x111111, 0x222222, 0x333333, 0x444444, 0x555555), C.create_string_buffer(1024)
+    C.c_void_p.from_address(C.addressof(s) + scheme_at['tones']).value = C.addressof(tones)
+    folder = LIST_INTO_WHITE[:-len('list_into.png')].encode()
+    assert knob(s, folder + b'switch_on.png', 0xabcdef) == 0x111111
+    assert knob(s, folder + b'list_into.png', 0xabcdef) == 0xabcdef
+    assert knob(s, b'x' * len(folder) + b'switch_on.png', 0xabcdef) == 0xabcdef  # not stock's by path
+
+
 # The guard
 @pytest.mark.parametrize('data', [theme_file(b'caps bar'), theme_file(b'color bg #101010', b'color text #20e020')])
 def test_level_2_alone_is_counted_and_two_failed_starts_set_it_aside(fw, card, ct, data):
