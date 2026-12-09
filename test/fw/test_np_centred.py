@@ -116,6 +116,68 @@ def test_a_return_mid_fade_shows_them_whole_again(page):
     assert page.after() == 1 and page.opacity[page.icons] == 255 and page.fade() == 2000
 
 
+@pytest.mark.parametrize('dx, dy, taps', [(10, 0, 1), (-10, 0, 1), (0, 10, 1), (0, -10, 1), (10, -10, 1),
+                                          (11, 0, 0), (-11, 0, 0), (0, 11, 0), (0, -11, 0)])
+def test_a_lift_within_10_px_of_its_touch_is_a_tap(page, dx, dy, taps):
+    """AWTK's drag threshold, each way along each axis."""
+    page.run()
+    page.tap(30, 285, 30 + dx, 285 + dy)
+    assert page.after() == taps and page.shown() == taps
+
+
+@pytest.mark.parametrize('of', ['cover', 'slider'])
+@pytest.mark.parametrize('fx, fy, taps', [(-1, 5, 1), (0, 5, 0), (1, 5, 0), (2, 5, 1), (5, -1, 1), (5, 0, 0), (5, 1, 0),
+                                          (5, 2, 1)],
+                         ids=['left of it', 'its left edge', 'its right edge', 'right of it', 'above it', 'its top edge',
+                              'its bottom edge', 'below it'])
+def test_the_art_s_and_the_bar_s_boxes_end_at_their_edges(page, of, fx, fy, taps):
+    """A tap a pixel outside either shows the icons; one on its edge is the art's or the bar's own."""
+    x, y, w, h = page.ui.box(getattr(page, of))
+    at = lambda lo, n, f: {-1: lo - 1, 0: lo, 1: lo + n - 1, 2: lo + n}.get(f, lo + n // 2)
+    page.run()
+    page.tap(at(x, w, fx), at(y, h, fy))
+    assert page.after() == taps and page.shown() == taps
+
+
+def test_a_touch_is_one_tap_and_an_ended_fade_leaves_no_timer_to_stop(fw, page):
+    """The lift uses the touch: another lift there with no touch of its own shows nothing. The fade's timer and the
+    lift's are each forgotten as they end, so a later show stops none: the id may be another's by then."""
+    page.run()
+    page.tap(5, 285)
+    assert page.after() == 1 and len(page.run()) == 10
+    tap(page.ui, page.win, UP, 5, 285)
+    assert page.after() == 0 and page.shown() == 0 and fw.calls('timer_remove') == []
+
+
+def test_an_older_page_s_slide_touch_and_end_leave_the_page_on_show_alone(fw, ui, mcl, st, page):
+    """Each handler knows its page by its window: only the one on show has the icons."""
+    newer = Page(fw, ui, mcl, st)
+    assert newer.fade() == 2000  # the one timer: the older page's hold was stopped as this one opened
+    newer.run()
+    page.page(0)  # the older page's slide, back on its art
+    page.tap(5, 285)
+    assert newer.after() == 0 and newer.shown() == 0 and not ui.due('icons_fade')
+    ui.emit(page.win, O['EVT_DESTROY'])
+    newer.tap(5, 285)
+    assert newer.after() == 1 and newer.shown() == 1
+
+
+def test_a_page_opened_again_has_no_touch_begun_and_the_theme_s_ground_until_its_cover_is_read(fw, ui, page):
+    Cover(fw, ui, page, (30, 60, 160))
+    assert ground(fw) != 0
+    tap(ui, page.win, DOWN, 5, 285)  # a touch whose lift the page it began on never has
+    fw.fn('np_centred_open', None, C.c_void_p)(page.win)  # as ringnav_playing opens it
+    assert ground(fw) == 0
+    tap(ui, page.win, UP, 5, 285)
+    assert page.after() == 0
+
+
+def test_a_page_off_centred_opened_over_it_leaves_the_centred_one_s_touch_nothing_to_show(fw, ui, mcl, st, page):
+    Page(fw, ui, mcl, st, centred=0)
+    page.tap(5, 285)
+    assert page.after() == 0 and not ui.due('icons_fade')
+
+
 @pytest.mark.parametrize('t, centred', [(MINIMAL, 0), (MODERN, 0), (CLASSIC, 0)])
 def test_the_ipod_layout_keeps_its_icons(fw, ui, mcl, st, t, centred):
     page = Page(fw, ui, mcl, st, t, centred)
