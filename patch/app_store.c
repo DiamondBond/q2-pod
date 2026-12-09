@@ -124,12 +124,13 @@ void store_state(widget_t *item, int state) {
 /* The selected row's look, as paint_selection and ringnav_style_color (st.sel_accent) give it: its
  * colour, flat (Classic's band its middle stop, Modern's bar its tone), and in *ink its labels':
  * sel_text (else white) on a band or a coloured bar or card, near-black on Minimal's
- * light card, else white. *raw: both final, else in the dark half's terms, which Light Mode flips.
+ * light card, else white. *raw: both final (a card theme's stated select too, as paint_selection
+ * has it), else in the dark half's terms, which Light Mode flips.
  */
 static unsigned row_look(unsigned *ink, int *raw) {
     const scheme_t *S = scheme();
     int stops = theme()->painter[PAINT_SELECTION] == SEL_STOPS, card = S->flags & SCHEME_CARD;
-    *raw = stops || (!neutral(S->tones[0]) && !card);
+    *raw = stops || S->flags & SCHEME_SEL || (!neutral(S->tones[0]) && !card);
     *ink = *raw ? sel_text(S) ? sel_text(S) : 0xffffff : card ? 0x171717 : 0xffffff;
     return stops ? S->sel->rgb[S->sel->n / 2] : card ? S->fill : S->tones[0];
 }
@@ -174,7 +175,7 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
      * under a hairline, Modern's the row's colour */
     int classic = T->painter[PAINT_SELECTION] == SEL_STOPS, y = (h - SEG_H) / 2,
         seg = (375 - 2 * SEG_X) / tab_n, last = tab == tab_n - 1, raw;
-    unsigned ink, band = row_look(&ink, &raw);
+    unsigned ink, band = row_look(&ink, &raw), quiet = card_theme_quiet();
     rect_t box = { SEG_X, y, 375 - 2 * SEG_X, SEG_H },
            in = { SEG_X + 1, y + 1, box.w - 2, SEG_H - 2 },
            open = { tab ? SEG_X + seg * tab : SEG_X + 1, y + 1, 0, SEG_H - 2 };
@@ -193,10 +194,15 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
     if (tab) canvas_fill_rect(canvas, open.x, open.y, 8, open.h); /* square inside */
     if (!last) canvas_fill_rect(canvas, open.x + open.w - 8, open.y, 8, open.h);
     ui_ink_raw(0);
+    /* on a card theme's page another name is quiet: its muted, as a row's detail, or paint_row's */
     for (int i = 0; i < tab_n; ++i) {
-        unsigned c = i == tab ? ink : classic ? 0xffffff : band;
+        int other = i != tab && st.card_page;
+        unsigned c = i == tab  ? ink
+                     : classic ? 0xffffff
+                     : other   ? quiet ? quiet & 0xffffff : SUDO_MUTED
+                               : band;
         tab_x[i] = SEG_X + seg * i + 1;
-        ui_ink_raw((i == tab || !classic) && raw);
+        ui_ink_raw(other ? quiet != 0 : (i == tab || !classic) && raw);
         /* with a count, centred in the part left of its disc */
         caption(canvas, tr(tab_names[i]), SEG_X + seg * i, y, n[i] ? seg - 10 - DISC_W(n[i]) : seg,
                 SEG_H, face_px(classic ? 17 : 16), rgba(c, 255));

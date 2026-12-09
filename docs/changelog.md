@@ -65,6 +65,7 @@
   - Display: with an installed theme, the **>** on Home with **Home: Full**, on Home's **Settings** list and in **Artists**, **Albums** and **Folder** sits where it is on **Local Songs**. It moved from screen to screen, and Folder's was cut off at the right edge.
   - Display: an installed theme that sets the text size of Home's **Settings** row sets it for **Playback** and **System** too, the rows **Settings** opens. They stayed smaller.
   - Display: with an installed theme, a switch on the selected row has a smooth knob and no coloured edge, and **Off** is dimmer than **On**, so the two are easier to tell apart.
+  - App Store: with an installed theme that sets its own colours, such as Zune or Paper, the tabs that aren't open are in the theme's quieter text colour and the open one in its selected row's colours, so all three can be read.
 - **1.9.9**:
   - Display: a new accent, **Pink**, in every theme. It comes after Green in the **Accent** row, under **Display → Appearance**.
   - Cover Flow: hold Play/Pause on a cover to change the order. **Sort**, the last row, lists Album, Artist, Year, Recently Added, Most Played and Random, and the cover stays in the middle (#513). The rated albums' covers have it too.
