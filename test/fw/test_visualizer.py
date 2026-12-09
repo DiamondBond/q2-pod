@@ -192,13 +192,14 @@ def test_one_channel_alone_reads_6_db_under_both(fw, side):
     assert bands(fw, v)[40] == pytest.approx(1 + 20 * math.log10(0.5) / FLOOR_DB, abs=2e-3)
 
 
-def test_digital_silence_reads_nothing_after_a_loud_frame(fw):
+@pytest.mark.parametrize('rate', [44100, 96000])  # at 96 kHz the lowest band starts at bin 0
+def test_digital_silence_reads_nothing_after_a_loud_frame(fw, rate):
     v = vz(fw)
     for i in range(N):
         v.pcm[i][0] = v.pcm[i][1] = 0.5  # DC: the last transform's bin 0 is large
-    bands(fw, v)
+    bands(fw, v, rate)
     silence(v)
-    assert max(bands(fw, v)) == 0
+    assert max(bands(fw, v, rate)) == 0
 
 
 def test_bands_past_half_the_rate_read_nothing(fw):
@@ -655,6 +656,7 @@ def test_the_tap_is_made_whole_under_another_name_first(fw):
     tap = Tap(fw, exists=False)
     assert capture(fw) == 44100
     assert tap.opened == [('/tmp/q2vis', 2), ('/tmp/q2vis.tmp', 0x302)]
+    assert fw.calls('fw_open')[1][1][2] == 0o644  # its owner reads and writes it, the rest only read
     assert [(C.string_at(a[0]), C.string_at(a[1])) for _, a in fw.calls('fw_rename')] == [(b'/tmp/q2vis.tmp', b'/tmp/q2vis')]
     assert capture(fw) == 44100
     assert len(tap.opened) == 2  # mapped once
@@ -928,6 +930,18 @@ def test_classic_s_centred_page_starts_where_its_lyrics_do(fw):
     assert page == (0, 18, 225, 186) and (now.v.w, now.v.oy) == (225, 78)
 
 
+@pytest.mark.parametrize('centred', [False, True])
+def test_on_centred_now_playing_the_cover_s_ground_shows_through_the_page(fw, st, centred):
+    """np_centred.c: the open Now Playing is Centred's. There the page's ground is clear, pressed or not; elsewhere
+    it is s_listitem_black's alone."""
+    if centred:
+        fw.var('np_centred__nc', C.c_void_p).value = st('np_win', C.c_void_p).value = 0x5000
+    v = Now(fw).v
+    props = [(a[0], C.string_at(a[1]), C.string_at(a[2])) for _, a in fw.calls('widget_set_prop_str')]
+    clear = [(v.page, b'style:normal:bg_color', b'#00000000'), (v.page, b'style:pressed:bg_color', b'#00000000')]
+    assert props == (clear if centred else [])
+
+
 @pytest.mark.parametrize('saved, style', [('3', HALO_STYLE), ('4', PULSAR), ('5', CONTOUR), ('1', SCOPE), ('7', SPECTRUM), ('x', SPECTRUM)])
 def test_the_style_is_ipod_vis(fw, saved, style):
     """The style saved as IPOD/VIS in config.ini (docs/ipod.md), read from that section and key alone."""
@@ -1150,6 +1164,19 @@ def test_the_halo_draws_64_bars_in_6_shades_dark_to_bright(fw):
     assert len(shades) == 6 and all(sum(channels(a)) < sum(channels(b)) for a, b in zip(shades, shades[1:]))
 
 
+@pytest.mark.parametrize('shade', range(6))
+def test_a_halo_bar_takes_the_shade_of_its_sixth_of_the_height(fw, shade):
+    """The six shades split the height evenly: bars halfway up one sixth are all in that sixth's stroke."""
+    now = Now(fw, style='3')
+    paint(fw, now.win, Canvas(fw))  # the first paint starts the timer, from rest
+    for b in range(HALO):
+        now.v.level[b] = (2 * shade + 1) / 12
+    pen = Pen(fw)
+    paint(fw, now.win, Canvas(fw))
+    bars = [len(path) for kind, path, _ in pen.marks()][2:]  # after the art's two rings
+    assert bars == [HALO if k == shade else 0 for k in range(6)]
+
+
 def axis(b):
     """The Pulsar's band b, 0 to 1 across: pulsr's axis."""
     return (b / (HALO - 1)) ** 0.75
@@ -1190,6 +1217,49 @@ def test_the_pulsar_draws_a_quiet_recording_as_tall_as_a_loud_one(fw):
     assert v.top == pytest.approx(0.9 - 3 / FLOOR_DB)
     analyze(fw, PULSAR, 0, dt=10)
     assert v.top == pytest.approx(1 - 40 / FLOOR_DB) and not any(v.ridge[v.row])
+
+
+def test_the_pulsar_s_bands_40_db_under_the_loudest_lie_flat(fw):
+    """Its lines span the 24 dB under the running peak: a band under that, though not silent, stays flat."""
+    v = vz(fw)
+    for b in range(HALO):
+        v.level[b] = 0.9 if b == 32 else 0.9 - 40 / FLOOR_DB
+    analyze(fw, PULSAR, 0)
+    line = list(v.ridge[v.row])
+    assert line[32] > 0.5 and line[:32] + line[33:] == [0] * (HALO - 1)
+
+
+@pytest.mark.parametrize('band', [8, 40])
+def test_the_pulsar_s_running_peak_is_its_loudest_band_tilted(fw, band):
+    """2 dB an octave about the middle (band 31.5): one band alone sets it, wherever it lies."""
+    v = vz(fw)
+    v.level[band] = 0.8
+    analyze(fw, PULSAR, 0)  # the level falls a tick's VIS_DECAY, to 0.736
+    assert v.top == pytest.approx(0.736 + 2 * 0.135 / FLOOR_DB * (band - 31.5))
+
+
+def test_the_pulsar_keeps_its_last_20_lines_in_order_round_its_ring(fw):
+    """25 ticks, each with one band up, a band further each tick: from the newest line back, each is the tick
+    before's."""
+    v = vz(fw)
+    for tick in range(25):
+        for b in range(HALO):
+            v.level[b] = 0.9 if b == 10 + tick else 0
+        analyze(fw, PULSAR, 0)
+    lines = [list(v.ridge[(v.row - r) % ROWS]) for r in range(ROWS)]
+    assert [line.index(max(line)) for line in lines] == [34 - r for r in range(ROWS)]
+
+
+def test_the_lowest_band_counts_towards_the_pulsar_s_running_peak(fw):
+    """The peak jumps to the loudest band, the lowest too, though the ends of the line lie flat: a loud 40 Hz lowers
+    the rest."""
+    def height(bass):
+        fw.fn('vis_reset', None)()
+        v = vz(fw)
+        v.level[0], v.level[32] = bass, 0.8
+        analyze(fw, PULSAR, 0)
+        return v.ridge[v.row][32]
+    assert height(1.0) < height(0.0)
 
 
 def test_the_pulsar_hides_a_line_behind_one_in_front(fw):
@@ -1307,11 +1377,12 @@ def test_a_line_behind_shows_only_2_px_clear_of_the_lines_in_front(fw, band, beh
     assert drawn(ys[0]) and not any(drawn(y) for y in ys[1:-1]) and drawn(ys[-1]) == shows
 
 
-def test_a_line_behind_is_cut_where_it_meets_the_one_in_front_2_px_clear(fw):
+@pytest.mark.parametrize('behind', [[0.0] * HALO, [min(1.0, b / 63) for b in range(HALO)]], ids=['flat', 'rising'])
+def test_a_line_behind_is_cut_where_it_meets_the_one_in_front_2_px_clear(fw, behind):
     """The floating horizon: the line behind a front line standing tall in the middle stops on that line's outline
     raised 2 px and starts again where it comes out from behind it: it neither crosses the front line nor leaves a
-    gap short of it."""
-    front, left, right = pulsar_lines(fw, [bands_up(24, 40)])[0][1][:3]
+    gap short of it, whether it lies flat or rises there itself."""
+    front, left, right = pulsar_lines(fw, [bands_up(24, 40), behind])[0][1][:3]
     xs, ys = zip(*front)
 
     def horizon(x):  # 2 px over the front line, between its points
@@ -1461,6 +1532,37 @@ def test_a_tap_into_the_contour_throws_no_kick(fw):
     assert cz(fw).kick < 0.1
 
 
+def kicks(fw, amps):
+    """The kick after each frame of an 86 Hz bass at each amplitude in turn, from rest."""
+    fw.fn('vis_reset', None)()
+    v, out = vz(fw), []
+    for tick, amp in enumerate(amps):
+        bass_hit(v, amp)
+        analyze(fw, CONTOUR, 44100, now=100 + 40 * tick)
+        out.append(cz(fw).kick)
+    return out
+
+
+@pytest.mark.parametrize('db, lift', [(8.5, 1.0), (4.25, 0.5)])
+def test_a_rise_of_8_5_db_over_the_bass_lifts_fully_and_holds_three_frames(fw, db, lift):
+    """A loud bass (the bass bands, 40 to 120 Hz, all lit), then db louder: the lift is its share of 8.5 dB, at once.
+    It holds while the quieter frames are among the last three, then falls away, not at once."""
+    got = kicks(fw, [0.9 / 10 ** (db / 20)] * 3 + [0.9] * 4)
+    assert got[:3] == [0] * 3 and got[3:6] == pytest.approx([lift] * 3, abs=0.005) and 0 < got[6] < lift
+
+
+def test_a_rise_counts_from_the_lowest_of_the_last_three_frames_the_latest_too(fw):
+    """The bass back from a 4.25 dB dip in the last frame lifts half way."""
+    got = kicks(fw, [0.9] * 3 + [0.9 / 10 ** (4.25 / 20), 0.9])
+    assert got[3] == 0 and got[4] == pytest.approx(0.5, abs=0.005)
+
+
+def test_bass_40_db_down_kicks_nothing(fw):
+    """Quiet music kicks less, and from about 39 dB down (a mean level of 0.35) not at all: a full 8.5 dB rise to
+    40 dB under full scale."""
+    assert kicks(fw, [0.01 / 10 ** (8.5 / 20)] * 3 + [0.01])[-1] == 0
+
+
 def test_a_kick_lifts_the_peak(fw):
     def peak(kick):  # the middle ridgeline's highest point
         contour_marks(fw, kick=kick, bass=0.5)
@@ -1520,7 +1622,7 @@ def test_the_contour_stays_on_its_page_clear_of_the_name(fw, width, loud):
         xs = [x for _, _, segs in marks for seg in segs for x, _ in seg]
         ys = [y for _, _, segs in marks for seg in segs for _, y in seg]
         assert min(xs) == pytest.approx(MARGIN) and max(xs) == pytest.approx(MARGIN + page)
-        assert 0 <= min(ys) and max(ys) <= PAGE_H - 24  # the style's and the track's name below
+        assert 2 <= min(ys) and max(ys) <= PAGE_H - 26  # 2 px under the top; the style's and the track's name below
 
 
 def test_the_highs_ripple_the_contour(fw):
@@ -1605,6 +1707,31 @@ def test_a_mound_is_high_in_one_place_and_falls_away_to_the_page_s_edges(fw, lou
     assert peak > 25
     assert max(max(rise[0]), max(rise[-1])) < 0.75 * peak
     assert max(most[0], most[-1]) < 0.75 * peak
+
+
+def test_the_contour_reads_the_mids_from_band_16_and_the_highs_from_band_40_each_whole(fw):
+    """Which band of the mids, or of the highs, is loud makes no difference, and the bands just under the mids move
+    nothing: the bass reaches the contour through its own level and its kick."""
+    def frame(band):
+        return contour_frame(fw, level=[float(b == band) for b in range(HALO)])[1]
+    still = contour_frame(fw)[1]
+    assert frame(13) == frame(15) == still
+    assert frame(16) == frame(39) != still
+    assert frame(40) == frame(63) != still
+
+
+def test_a_full_lift_runs_along_the_page_s_top_2_px_under_it(fw):
+    """A full kick over a full bass lifts the mound taller than its room: its summit is held at 2 px."""
+    full = contour_frame(fw, kick=1.0, bass=1.0, level=[1.0] * HALO)[1]
+    assert min(y for line in full for y in line) == 2
+
+
+def test_a_louder_bass_never_lowers_a_point(fw):
+    """Under a full kick, the bass from nothing to full: no point of any ridgeline falls, though the mound's height is
+    soft-limited."""
+    frames = [contour_frame(fw, kick=1.0, bass=k / 10, level=[0.5] * HALO)[1] for k in range(11)]
+    assert all(b <= a for p, q in zip(frames, frames[1:]) for a_line, b_line in zip(p, q)
+               for a, b in zip(a_line, b_line))
 
 
 # The drawing itself, as vgcanvas is given it, in the slide area's coordinates.
@@ -1989,6 +2116,17 @@ def test_at_rest_a_finger_held_on_the_page_still_gets_the_track_s_name(fw):
     assert now.v.quiet == 1 and now.invalidated() == count + 1
 
 
+def test_at_rest_a_slide_holds_the_track_s_name_until_it_ends(fw):
+    now, _ = ticking(fw, playing=False)
+    now.v.heard = now.v.named = 0
+    now.animating, count = 1, now.invalidated()
+    tick(now)
+    assert now.v.quiet == 0 and now.invalidated() == count
+    now.animating = 0
+    tick(now)
+    assert now.v.quiet == 1 and now.invalidated() == count + 1
+
+
 @pytest.mark.parametrize('which', ['heard', 'named'])
 def test_the_page_is_live_or_at_rest_never_both(fw, which):
     """Not playing: 1.5 s after the last audio, or after a style's name came up, the repaints stop and the track's
@@ -2145,6 +2283,12 @@ def test_a_title_too_long_alone_ends_in_an_ellipsis(fw):
     now = Now(fw)
     shown, = quiet_paint(fw, now, 'T' * 90, '')
     assert shown == 'T' * 48 + '…' and len(shown) * 7 <= W
+
+
+def test_a_title_and_artist_longer_than_the_text_s_room_are_cut_into_it(fw):
+    """300 characters each, past the text's 160: the title, cut to fit, as for a shorter one."""
+    shown, = quiet_paint(fw, Now(fw), 'T' * 300, 'A' * 300)
+    assert shown == 'T' * 48 + '…'
 
 
 def test_no_track_no_text(fw):
