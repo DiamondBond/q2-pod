@@ -527,6 +527,101 @@ def test_previous_under_the_shuffle_button_counts_back_one(fw, mcl, low):
     assert count(fw, mcl) == 3
 
 
+def played(fw, most=300):
+    """View Queue's rows before the playing one under the Shuffle button: the songs counted before it, oldest first."""
+    out = (C.c_uint * most)()
+    return out[:fw.fn('playback_played', C.c_uint, C.POINTER(C.c_uint), C.c_uint)(out, most)]
+
+
+def test_the_shuffle_button_counts_on_past_250_songs_and_keeps_the_last_250(fw, mcl, low):
+    deques, _ = stock(fw, mcl, low, pos=0)
+    deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value].extend(
+        low.record(b'%03d More.flac' % k, cue=k) for k in range(8, 300))
+    for pos in range(260):  # the playing song is still 1
+        mcl.pos = pos
+        assert count(fw, mcl) == pos + 1
+    assert played(fw) == list(range(10, 259)) and played(fw, 3) == [256, 257, 258]
+
+
+def test_a_queue_whose_size_changes_under_the_shuffle_button_keeps_the_count_and_the_playing_song_alone(fw, mcl, low):
+    deques, _ = stock(fw, mcl, low)
+    for k, pos in ((2, 6), (3, 0)):
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    del deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value][7]  # stock's View Queue delete, of a later row
+    assert count(fw, mcl) == 3 and played(fw) == []
+    mcl.pos = 4
+    assert count(fw, mcl) == 4 and played(fw) == [0]
+
+
+def test_a_position_past_the_queue_is_no_song_to_count(fw, mcl, low):
+    stock(fw, mcl, low)
+    mcl.pos = 6
+    assert count(fw, mcl) == 2
+    mcl.pos = 8  # the queue's size
+    assert count(fw, mcl) == 9 and played(fw) == []  # its index as it is, and nothing counted
+    mcl.pos = 6
+    assert count(fw, mcl) == 1  # from 1 again
+
+
+def test_only_previous_from_the_song_last_counted_to_where_it_landed_counts_back(fw, mcl, low):
+    back_to, back_at = fw.var('playback__back_to', C.c_int), fw.var('playback__back_at', C.c_int)
+    stock(fw, mcl, low)
+    mcl.pos = 6
+    assert count(fw, mcl) == 2
+    mcl.pos = 2  # a draw of the song before, not Previous back to it
+    assert count(fw, mcl) == 3 and played(fw) == [2, 6]
+    back_to.value, back_at.value, mcl.pos = 0 + 1, 4, 4  # Previous from a song no pass counted: a song like any other
+    assert count(fw, mcl) == 4
+    back_to.value, back_at.value, mcl.pos = 4 + 1, 1, 3  # Previous from the counted song landed on 1: this is a later change
+    assert count(fw, mcl) == 5
+
+
+def test_play_next_landing_on_a_counted_song_s_index_moves_it_on_with_the_rest(fw, mcl, low):
+    deques, _ = stock(fw, mcl, low)
+    for k, pos in ((2, 1), (3, 0)):
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    queue = fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value
+    add = deques.new([low.record(b'New.flac', cue=50)])
+    fw.fn('playback_queue_insert', C.c_uint, C.c_void_p, C.c_void_p, C.c_int)(queue, add, 1)  # lands at 1
+    assert played(fw) == [3, 2] and count(fw, mcl) == 3
+
+
+def test_the_shuffle_button_s_next_as_it_stands(fw, mcl, low, st):
+    """playback_held: a Play Next first, then Previous's way back, only from where it landed and to a song the queue
+    still has; none for a lone song, a position past the queue or advanced play, and no draw of its own."""
+    deques, _ = stock(fw, mcl, low, pos=7)
+    queue = deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value]
+    held, rng, active = fw.fn('playback_held', C.c_int), fw.var('playback__rng', C.c_uint), fw.var('playback__s', C.c_int)
+    back_to, back_at = fw.var('playback__back_to', C.c_int), fw.var('playback__back_at', C.c_int)
+    seed = rng.value
+    assert held() == -1 and rng.value == seed  # nothing drawn yet, and it draws nothing
+    previous(fw, mcl, 3)  # from the last song
+    assert held() == 7
+    for forced in (0, 2):  # queue_menu.c's Play Next
+        st('qm_forced', C.c_uint).value = forced + 1
+        st('qm_forced_hash', C.c_uint).value = fw.fn('rec_hash', C.c_uint, C.c_void_p)(queue[forced])
+        assert held() == forced
+    st('qm_forced', C.c_uint).value = 0
+    active.value = 1  # advanced play's own order
+    assert held() == -1
+    active.value = 0
+    mcl.pos = 5  # moved on from where Previous landed
+    assert held() == -1
+    del queue[5:]
+    mcl.pos = 3
+    assert held() == -1  # the song Previous left has gone
+    back_to.value, back_at.value, mcl.pos = 1 + 1, 5, 5  # past the queue
+    assert held() == -1
+    del queue[2:]
+    back_to.value, back_at.value, mcl.pos = 0 + 1, 1, 1
+    assert held() == 0  # two songs: the other one
+    del queue[1:]
+    back_to.value, back_at.value, mcl.pos = 0 + 1, 0, 0
+    assert held() == -1  # a lone song has no next
+
+
 @in_fork
 def test_more_s_queue_under_the_shuffle_button_lists_the_counted_the_playing_and_the_next_and_switches_nothing(fw, mcl, low):
     deques, pool = stock(fw, mcl, low)
