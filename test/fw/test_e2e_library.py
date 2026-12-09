@@ -480,9 +480,8 @@ class Q2:
 
     def query(self, sql, row):
         """A stock query function's body: toolsQueryDbTable, which the build hooks."""
-        sql = C.create_string_buffer(sql.encode())
-        return self.call('toolsQueryDbTable', C.addressof(C.create_string_buffer(b'/mnt/data/database.db')),
-                         C.addressof(sql), C.cast(row, C.c_void_p).value, 0)
+        db, sql = C.create_string_buffer(b'/mnt/data/database.db'), C.create_string_buffer(sql.encode())
+        return self.call('toolsQueryDbTable', C.addressof(db), C.addressof(sql), C.cast(row, C.c_void_p).value, 0)
 
     def all_music(self, sort, *_):
         return self.query('select * from songtable order by ' + ('id' if sort == 3 else 'title collate nocase'),
