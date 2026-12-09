@@ -49,7 +49,7 @@ def test_fuzz_ratings_tsv(fw):
         assert read(RC_FILE.encode(), C.byref(same)) == data.count(b'\n')
         assert same.value == (data == copy) and not files.open
         rc.out, rc.len, rc.pos, rc.table, rc.skip = None, 0, 0, -1, 0
-        for _ in range(len(data) // 100 + 8):  # a page a call: RC_READ lines that name something, or 3,200 bytes
+        for _ in range(len(data) // 16 + 8):  # a page a call: RC_READ lines that name something, a listing, or 3,200 bytes
             lines()
             if rc.table != -1:
                 break

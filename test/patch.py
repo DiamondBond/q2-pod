@@ -5057,6 +5057,7 @@ for failure in ('open','PRAGMA','select'):
 # The ratings' copy on the card (ratings.c rc_*): the tables' hashes named again from the library, a page a poll.
 RC_FILE='/mnt/mmc/.ratings.tsv'; RC_HEAD='#song\thearts\tpath\tcue_start\n#album\thearts\tname\talbum_artist\tfolder\n#artist\thearts\tname\n'
 class RatingsCopyMachine(FileMocks,EraMachine):
+    FILE_FNS=FileMocks.FILE_FNS+('fseek@GLIBC_2.0',)  # a page of another Q2's copy (rc_lines)
     def __init__(self,songs,favs=()):
         super().__init__(); self.budget=2_000_000; self.file_mocks('rc:',{'/proc/mounts':b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'}); self.writes=0
         self.db.execute('drop table songtable')

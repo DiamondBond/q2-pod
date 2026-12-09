@@ -849,7 +849,6 @@ int rt_closed(void *ctx, event_t *event);
 int ratings_menu(void *ctx, event_t *event), rated_hold(widget_t *top);
 void ratings_copy_due(void);
 void ratings_copy_poll(void);
-int path_query(void *sql); /* library_lists.c: sql's songtable rows as records, for staged */
 int rt_play(void *ctx, event_t *event);
 void rate_fill_paint(widget_t *w, canvas_t *canvas);
 

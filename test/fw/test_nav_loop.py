@@ -10,13 +10,14 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, claim, libc
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, claim, high_halves, libc
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY, KEY_RETURN = (O[k] for k in ('KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY', 'KEY_RETURN'))
 KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
 DOWN, UP, LONG = O['EVT_KEY_DOWN'], O['EVT_KEY_UP'], O['EVT_KEY_LONG']
 STOP = 11
 REC_ID, REC_PATH, REC_ALBUM, REC_ALBUM_ARTIST, REC_CUE_START = (O[k] for k in ('REC_ID', 'REC_PATH', 'REC_ALBUM', 'REC_ALBUM_ARTIST', 'REC_CUE_START'))
+REC_NAME, REC_TYPE = O['REC_NAME'], O['REC_TYPE']
 NAVIGATION_C = NAVIGATION_SOURCE
 
 
@@ -622,9 +623,11 @@ def record(keep, path=None, album=None, artist=None, cue=0, rid=0):
 
 class Library:
     """The ratings, kept by the firmware's own rate_keep, and stock's database as the copy queries it:
-    myfav and songtable rows (id, fileurl, time, album, albumsonger, songer), sqlite_master knowing songtable.
-    on_card holds the song files on the card; stock's batch add puts a record into My Fav as a row (adds logs
-    each, with the card's copy as it was then), and its query finds a CUE track's songtable row."""
+    myfav and songtable rows (id, fileurl, time, album, albumsonger, songer), sqlite_master knowing songtable;
+    a My Fav row also keeps its name and end. on_card holds the card's files as their folders' listings
+    (toolsLoadDirectory) have them, lists logs each folder listed; stock's batch add puts a song's record into My
+    Fav unless a row of its name, path, start and end is there (adds logs each, with the card's copy as it was then),
+    and nothing while locked, as checkFavExist then finds."""
     ROW = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.POINTER(C.c_char_p))
 
     def __init__(self, fw, files=None):
@@ -639,36 +642,60 @@ class Library:
         self.listen_key = fw.fn('listen_key', C.c_uint, C.c_void_p)
         self.album_id = fw.fn('album_id', C.c_uint, C.c_void_p)
         self.poll = fw.fn('ratings_copy_poll', None)
-        self.rows, self.adds, self.on_card = Rows(fw), [], set()
+        self.rows, self.adds, self.on_card, self.lists, self.locked = Rows(fw), [], [], [], False
         fw.mock('_create_vector', lambda *_: 0x7e)  # the add's own selection
         fw.mock('batch_add_file', self.add)
-        fw.mock('fw___xstat', self.stat)
+        fw.mock('checkFavExist', lambda r, *_: int(self.fav(r) in [f[1:3] + f[6:] for f in self.myfav]))
+        fw.mock('toolsLoadDirectory', self.listing)
         fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
-        fw.mock('stock_dbquery_trampoline', self.query)
+
+    @staticmethod
+    def fav(r):
+        """A record's (path, start, name, end), as checkFavExist matches it."""
+        path, name = (C.c_uint64.from_address(r + off).value for off in (REC_PATH, REC_NAME))
+        start, end = struct.unpack_from('<ii', C.string_at(r + REC_CUE_START, 8))
+        return (path and C.string_at(path), b'%d' % start, name and C.string_at(name), end)
 
     def add(self, cls, into, songs, select, dest, *_):
+        """Stock's add (0x50331c): a song (type 8) alone, and not one already there (checkFavExist)."""
         self.adds.append((cls, into, select & 0xffffffff, dest, self.copy()))
         for r in self.rows[songs]:
-            path, cue = C.string_at(C.c_uint64.from_address(r + REC_PATH).value), C.c_int.from_address(r + REC_CUE_START).value
-            if not [f for f in self.myfav if (f[1], int(f[2])) == (path, cue)]:  # checkFavExist
-                self.song(path, cue=cue, table=self.myfav)
+            path, cue, name, end = self.fav(r)
+            if C.c_int.from_address(r + REC_TYPE).value == 8 and not self.locked and \
+                    (path, cue, name, end) not in [f[1:3] + f[6:] for f in self.myfav]:
+                self.song(path, cue=int(cue), table=self.myfav, name=name, end=end)
         return 0
 
-    def stat(self, version, path, info, *_):
-        if C.string_at(path) not in self.on_card:
-            return -1
-        C.c_uint.from_address(info + 20).value = 0o40755 if C.string_at(path).endswith(b'/dir') else 0o100644  # st_mode
-        return 0
+    NAMES, PATHS, paths, used = 0, high_halves(0x40), {}, 0
 
-    def query(self, db, sql, row, ctx, *_):
-        q = C.string_at(sql)
-        self.sql.append(q.decode('latin-1'))
-        path, cue = re.findall(rb"fileurl='((?:[^']|'')*)' and time=(\d+)$", q)[0]
-        into = self.fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value
-        for r in self.songs:
-            if (r[1], int(r[2])) == (path.replace(b"''", b"'"), int(cue)):
-                self.rows.push(into, record(self.keep, r[1], r[3], r[4], int(r[2])))
-        return 0
+    def file(self, path, name=None, cue=0, end=0, kind=8):
+        """A file on the card, as its folder's listing has it: a CUE track with its own title, start and end. Stock's
+        record holds 4-byte pointers a word apart and P() reads 8 here, so REC_NAME's high half is REC_PATH's low
+        half: as test_addon.py's Songs, each name goes below 4 GB and each path on a page of its own at a multiple of
+        4 GB (conftest.high_halves), kept for the session."""
+        lib = Library
+        lib.NAMES = lib.NAMES or libc.mmap(0, 0x10000, 3, 0x62, -1, 0)  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT
+        if path not in lib.paths:
+            lib.paths[path] = lib.PATHS[len(lib.paths)] << 32
+            assert libc.mmap(lib.paths[path], 0x1000, 3, 0x100022, -1, 0) == lib.paths[path]  # MAP_FIXED_NOREPLACE
+            C.memmove(lib.paths[path], path + b'\0', len(path) + 1)
+        name, at = (name or path.rsplit(b'/', 1)[1]) + b'\0', lib.NAMES + lib.used
+        assert at + len(name) < lib.NAMES + 0x10000
+        C.memmove(at, name, len(name))
+        lib.used += len(name)
+        r = C.create_string_buffer(0x60)
+        struct.pack_into('<QI', r, REC_NAME, at, lib.paths[path] >> 32)  # the name; the path's high half
+        struct.pack_into('<i', r, REC_TYPE, kind)
+        struct.pack_into('<ii', r, REC_CUE_START, cue, end)
+        self.keep.append(r)
+        self.on_card.append((path.rsplit(b'/', 1)[0], C.addressof(r)))
+
+    def listing(self, folder, *_):
+        folder, into = C.string_at(folder), self.fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value
+        self.lists.append(folder)
+        for r in [r for f, r in self.on_card if f == folder]:
+            self.rows.push(into, r)
+        return len(self.rows[into])
 
     def open_db(self, path, out, *_):
         C.c_void_p.from_address(out).value = 0x5150
@@ -684,7 +711,7 @@ class Library:
         else:
             last, limit = int(q.split('id>')[1].split()[0]), int(q.split('limit ')[1])
             table = self.myfav if ' from myfav ' in q else self.songs
-            rows = [r for r in table if int(r[0]) > last][:limit]
+            rows = [r[:6] for r in table if int(r[0]) > last][:limit]
         call = self.ROW(row)
         for r in rows:
             values = (C.c_char_p * len(r))(*r)
@@ -692,9 +719,9 @@ class Library:
                 return 4  # SQLITE_ABORT
         return 0
 
-    def song(self, path, album=b'', artist=b'', cue=0, table=None, songer=b''):
+    def song(self, path, album=b'', artist=b'', cue=0, table=None, songer=b'', name=None, end=0):
         table = self.songs if table is None else table
-        table.append((b'%d' % (len(table) + 1), path, b'%d' % cue, album, artist, songer))
+        table.append((b'%d' % (len(table) + 1), path, b'%d' % cue, album, artist, songer, name or path.rsplit(b'/', 1)[1], end))
 
     def rate(self, path, hearts, cue=0):
         assert self.keep_fn(0, self.listen_key(record(self.keep, path, cue=cue)), hearts) == 1
@@ -1043,7 +1070,7 @@ def test_another_q2_s_copy_is_read_before_this_one_replaces_it(fw, st):
     theirs = RC_HEADER + (b'song\t5\t' + ain + b'\t\nsong\t2\t' + pes + b'\t\n'
                           b'album\t4\tGr\xc3\xbcn\tBand\t\nartist\t5\tBand\n')
     lib = Library(fw, {RC_FILE: theirs})
-    lib.on_card |= {ain, pes}
+    lib.file(ain), lib.file(pes)
     lib.song(b'/mnt/mmc/Mine/fav.flac', table=lib.myfav)
     lib.song(b'/mnt/mmc/Mine/a.flac', b'Mine', b'Me')
     lib.song(ain, b'Gr\xc3\xbcn', b'Band', songer=b'Band')
@@ -1087,7 +1114,9 @@ def test_a_q2_with_no_library_yet_reads_every_line_before_its_copy_replaces_them
     theirs = RC_HEADER + b''.join(b'song\t5\t' + f + b'\t\n' for f in favs) + (
         b'song\t3\t/mnt/mmc/r.flac\t\nalbum\t2\tSet\t\t/mnt/mmc/Disc Set\n')
     lib = Library(fw, {RC_FILE: theirs})
-    lib.scanned, lib.on_card = False, set(favs)
+    lib.scanned = False
+    for f in favs:
+        lib.file(f)
     assert lib.run()
     assert [a[4] for a in lib.adds] == [theirs] * 3 and [f[1] for f in lib.myfav] == favs
     assert lib.kept(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/r.flac'))) == 3
@@ -1096,20 +1125,70 @@ def test_a_q2_with_no_library_yet_reads_every_line_before_its_copy_replaces_them
     assert lib.card.files[RC_FILE + '.1'] == theirs
 
 
-def test_a_cue_favourite_waits_for_its_library_row(fw, st):
-    """A CUE track's favourite is its songtable row (the sheet's tags and end), found by filename, path and start:
-    with no row yet the read isn't finished, so nothing is written or kept as this Q2's; after the scan it is."""
-    cue = b'song\t5\t/mnt/mmc/Live/Set.flac\t245\n'
-    lib = Library(fw, {RC_FILE: RC_HEADER + cue})
-    lib.on_card.add(b'/mnt/mmc/Live/Set.flac')
-    assert lib.run() and not lib.myfav and RC_MINE not in lib.card.files and lib.copy() == RC_HEADER + cue
-    assert [q for q in lib.sql if q.startswith("select * from songtable where filename='Set.flac' and "
-                                               "fileurl='/mnt/mmc/Live/Set.flac' and time=245")]
-    lib.song(b'/mnt/mmc/Live/Set.flac', b'Live', b'Band', cue=245)
-    C.c_uint.in_dll(fw.lib, 'library_gen').value += 1
-    assert lib.run() and [(f[1], f[2]) for f in lib.myfav] == [(b'/mnt/mmc/Live/Set.flac', b'245')]
-    assert lib.adds[0][:2] == (1, 0xf00a) and lib.copy() == RC_HEADER + cue
+def test_a_favourite_goes_in_as_its_folder_lists_it(fw, st):
+    """No library yet: each favourite is its row in its folder's listing, a listing a poll. A CUE track is the
+    sheet's, with its title, start and end, and the image's track 1 is track 1, not the whole file; a file the
+    listing has no song for (a cover, a folder) is passed over, and the read still finishes."""
+    image = b'/mnt/mmc/Live/P\xc3\xaas Set.flac'
+    theirs = RC_HEADER + (b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n'
+                          b'song\t5\t/mnt/mmc/Live/cover.jpg\t\nsong\t5\t/mnt/mmc/Live/Extras\t\n')
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.scanned = False
+    lib.file(image, b'Intro', 0, 245), lib.file(image, b"Ain't It", 245, 512)
+    lib.file(b'/mnt/mmc/Live/Extras', kind=4)  # cover.jpg is on the card, but a listing has only songs and folders
+    assert lib.run()
+    assert [(f[1],) + f[6:] + (f[2],) for f in lib.myfav] == [(image, b"Ain't It", 512, b'245'), (image, b'Intro', 245, b'0')]
+    assert lib.lists == [b'/mnt/mmc/Live'] * 4 and len(lib.adds) == 2
+    assert lib.copy() == RC_HEADER + b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n'
     assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+
+
+def test_a_favourite_whose_add_left_no_row_keeps_the_card_s_copy(fw, st):
+    """My Fav's table locked (a repair's transaction, /mnt/data full): the add leaves no row, so the read isn't
+    finished, and the card's copy stays as it was, not this Q2's; the next pass adds it and writes."""
+    theirs = RC_HEADER + b'song\t5\t/mnt/mmc/A/x.flac\t\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.file(b'/mnt/mmc/A/x.flac')
+    lib.locked = True
+    assert lib.run() and len(lib.adds) == 1 and not lib.myfav
+    assert lib.copy() == theirs and RC_MINE not in lib.card.files
+    lib.locked = False
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run() and [f[1] for f in lib.myfav] == [b'/mnt/mmc/A/x.flac'] and lib.copy() == theirs
+    assert lib.card.files[RC_MINE] == fnv_mine(theirs)
+
+
+def test_a_pass_starts_only_on_a_quiet_poll(fw, st):
+    """The start reads the whole card file, so it waits for a second without input, as the pages do; it stays due,
+    and the next check starts it."""
+    lib = Library(fw, {RC_FILE: RC_HEADER + b'artist\t3\tBand\n'})
+    lib.poll()  # the first marks it due
+    lib.clock.now += 5000
+    st('last_input', C.c_uint).value = lib.clock.now - 500
+    opened = lambda: [c for c in fw.calls('fw_fopen') if C.string_at(c[1][0]) == RC_FILE.encode()]
+    lib.poll()
+    assert not lib.rc().db and not opened()
+    lib.clock.now += 1000
+    lib.poll()
+    assert not lib.rc().db
+    lib.clock.now += 4000
+    lib.poll()
+    assert lib.rc().db and opened()
+    assert lib.run() and lib.kept(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Band')) == 3
+
+
+@pytest.mark.parametrize('bom', [b'', b'\xef\xbb\xbf'])
+def test_a_computer_s_crlf_copy_reads_back(fw, st, bom):
+    """A copy a computer saved with CRLF line ends, with or without a UTF-8 BOM (its first comment line then an
+    unknown kind, passed over): every line's hearts are read."""
+    theirs = bom + (RC_HEADER + b'song\t5\t/mnt/mmc/A/x.flac\t\nsong\t3\t/mnt/mmc/A/y.flac\t\n'
+                    b'album\t4\tGr\xc3\xbcn\tBand\t\nartist\t2\tBand\n').replace(b'\n', b'\r\n')
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.file(b'/mnt/mmc/A/x.flac')
+    assert lib.run() and [f[1] for f in lib.myfav] == [b'/mnt/mmc/A/x.flac']
+    assert lib.kept(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/A/y.flac'))) == 3
+    assert lib.kept(1, lib.album_id(record(lib.keep, b'/mnt/mmc/A/y.flac', b'Gr\xc3\xbcn', b'Band'))) == 4
+    assert lib.kept(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Band')) == 2
 
 
 def test_a_copy_read_back_gives_the_same_tables(fw, st):
@@ -1123,7 +1202,7 @@ def test_a_copy_read_back_gives_the_same_tables(fw, st):
     lib.song(ain, b'Gr\xc3\xbcn', b'Ba\xc3\xb1d')
     lib.song(b'/mnt/mmc/x.flac')
     lib.song(pes, table=lib.myfav)
-    lib.on_card.add(pes)
+    lib.file(pes)
     artist_id = fw.fn('artist_id', C.c_uint, C.c_char_p)
     keys = [(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/Live/Set.flac', cue=245)), 2),
             (0, lib.listen_key(record(lib.keep, ain)), 1),
@@ -1150,7 +1229,7 @@ def test_this_q2_s_own_ratings_stay(fw, st):
     theirs = RC_HEADER + (b'song\t5\t/mnt/mmc/a.flac\t\nsong\t4\t/mnt/mmc/f.flac\t\n'
                           b'album\t5\tAlbum\tArtist\t\nartist\t1\tArtist\n')
     lib = Library(fw, {RC_FILE: theirs})
-    lib.on_card |= {b'/mnt/mmc/a.flac', b'/mnt/mmc/f.flac'}
+    lib.file(b'/mnt/mmc/a.flac'), lib.file(b'/mnt/mmc/f.flac')
     lib.song(b'/mnt/mmc/a.flac', b'Album', b'Artist', songer=b'Artist')
     lib.song(b'/mnt/mmc/f.flac', table=lib.myfav)
     lib.rate(b'/mnt/mmc/a.flac', 2)
@@ -1168,24 +1247,26 @@ def test_this_q2_s_own_ratings_stay(fw, st):
 def test_a_hostile_copy_is_read_a_bounded_page_a_poll(fw, st):
     """A copy from anyone: a line longer than a page, binary bytes and NULs, hearts out of range, a field too many,
     a CUE start that isn't digits, 100,000 junk lines, paths a favourite can't take (outside the card, a folder,
-    quotes stock's copy would overrun), and a last line with no newline. Each poll opens the file for one read of a
-    page at most and closes it, takes RC_READ lines that name something at most, and the lines around the junk are
-    read; each table is written once."""
+    a path or a listed name with quotes stock's copies would overrun, a file gone), and a last line with no newline.
+    Each poll opens the file for one read of a page at most and closes it, takes RC_READ lines that name something
+    or a folder's listing at most, and the lines around the junk are read; each table is written once."""
     artist_id = fw.fn('artist_id', C.c_uint, C.c_char_p)
     named = b''.join(b'artist\t3\tA%d\n' % i for i in range(100))
-    quotes = b"/mnt/mmc/" + b"'" * 600 + b'.flac'
+    quotes, named_quotes = b"/mnt/mmc/" + b"'" * 600 + b'.flac', b"/mnt/mmc/" + b"'" * 300 + b'.flac'
     data = (b'x' * 10000 + b'\nartist\t2\tAfter Long\n\xff\xfe\0\r\nsong\t9\t/mnt/mmc/a\t\nartist\t5\tA\0B\n'
             b'album\t1\tTwo\tFields\nsong\t2\t/mnt/mmc/a.flac\t12x\nartist\t4\tX\tY\n' + b'z\n' * 100000 + named +
             b'song\t5\t/mnt/mmc/../data/x.flac\t\nsong\t5\t/mnt/mmc/dir\t\nsong\t5\t' + quotes + b'\t\n'
-            b'song\t5\t/mnt/mmc/gone.flac\t\nartist\t4\tLast')
+            b'song\t5\t' + named_quotes + b'\t\nsong\t5\t/mnt/mmc/gone.flac\t\nartist\t4\tLast')
     lib = Library(fw, {RC_FILE: data})
-    lib.on_card |= {b'/mnt/mmc/../data/x.flac', b'/mnt/mmc/dir', quotes}
+    lib.file(b'/mnt/mmc/dir', kind=4), lib.file(quotes), lib.file(named_quotes)
+    lib.file(b'/mnt/mmc/../data/x.flac')
     reading, saves, log, started = 0, [], fw.var('fw_log_n', C.c_int), False  # the log of stub calls holds 8192
     for _ in range(5000):
         lib.clock.now += 1000
-        log.value = 0
+        log.value, lists = 0, len(lib.lists)
         lib.poll()
         calls, saves = fw.calls(), saves + lib.saves()
+        assert len(lib.lists) - lists <= 1
         reads = [a for n, a in calls if n == 'fw_fread']
         if [a for n, a in calls if n == 'fw_fseek']:  # a page of the copy
             reading += 1
@@ -1194,7 +1275,7 @@ def test_a_hostile_copy_is_read_a_bounded_page_a_poll(fw, st):
         started |= bool(lib.rc().db)
         if started and not lib.rc().db:
             break
-    assert not lib.rc().db and not lib.adds
+    assert not lib.rc().db and not lib.adds and lib.lists == [b'/mnt/mmc'] * 3
     assert reading >= len(data) // RC_LINE and reading >= 100 // RC_READ
     assert [lib.kept(2, artist_id(b'A%d' % i)) for i in range(100)] == [3] * 100
     assert (lib.kept(2, artist_id(b'After Long')), lib.kept(2, artist_id(b'Last'))) == (2, 4)

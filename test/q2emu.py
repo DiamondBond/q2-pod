@@ -2838,6 +2838,7 @@ class FileMocks:
             path,data,_=self.open_files.pop(a)
             if data: self.files[path]=data
         elif name=='rename': self.files[self.text(b)]=self.files.pop(self.text(a))
+        elif name=='fseek': self.open_files[a][2]=b  # SEEK_SET only
         return 0
 
 class UsbMachine(FileMocks,MsgMachine):

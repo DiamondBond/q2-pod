@@ -774,10 +774,10 @@ static struct {
     int table, last, rows, oom;
     unsigned gen;
     unsigned *artist, artists;
-    rate_ix_t *fav;            /* My Fav's listen_keys, sorted, while the card's lines are read */
-    unsigned favs, pos;        /* and the read's place in the card's file */
+    unsigned *fav;      /* My Fav's listen_keys | 7, sorted, while the card's lines are read */
+    unsigned favs, pos; /* and the read's place in the card's file */
     unsigned mine[2], file[2]; /* RC_MINE's hash and length, and the card file's (rc_read) */
-    int dirty, behind, skip;   /* tables changed, unsaved; a favourite not added; a long line */
+    int dirty, behind, skip;   /* tables changed, unsaved; a favourite's add failed; a long line */
 } rc __attribute__((section(".scratch")));
 static int rc_due __attribute__((section(".scratch")));
 
@@ -848,9 +848,9 @@ static int rc_row(void *ctx, int n, char **v, char **c) {
     P(rec, REC_PATH) = v[1], P(rec, REC_ALBUM) = v[3], P(rec, REC_ALBUM_ARTIST) = v[4];
     int cue = I(rec, REC_CUE_START) = v[2] ? atoi(v[2]) : 0, hearts;
     if (rc.table < 0) { /* My Fav's keys, for the card's lines */
-        rate_ix_t *f = realloc(rc.fav, (rc.favs + 1) * sizeof *f);
+        unsigned *f = realloc(rc.fav, (rc.favs + 1) * sizeof *f);
         if (!f) return rc.oom = 1;
-        rc.fav = f, f[rc.favs].key = listen_key(rec) & ~7u, f[rc.favs++].slot = 0;
+        rc.fav = f, f[rc.favs++] = listen_key(rec) | 7;
         return 0;
     }
     if (!rc.table) { /* My Fav's: 5, whatever is kept for it */
@@ -950,8 +950,9 @@ static void rc_begin(void) {
 /* A copy on the card that isn't the one this Q2 last left (another Q2's, a computer's, or one from
  * before this Q2 kept RC_MINE) is read before this Q2's replaces it; else this Q2's begins.
  * ponytail: a heart cleared on one Q2 comes back from another that still has it (clear it on
- * both); .1 is never read; the first pass after the update reads this Q2's own copy once; a CUE
- * favourite whose file the scan never takes keeps the copy from being written. */
+ * both); .1 is never read; the first pass after the update reads this Q2's own copy once; a line
+ * that meets a full table isn't kept, and a hand-made file can fill one (a song's 1-4 is kept for
+ * any path). */
 static void rc_start(void) {
     rc.last = rc.behind = rc.skip = 0, rc.pos = 0;
     if (lib_db_open(&rc.db, "PRAGMA cache_size=64")) {
@@ -975,39 +976,40 @@ static int rc_rate(int k, unsigned key, int hearts) {
     return 1;
 }
 
-/* A favourite from the card's copy into My Fav (pl_add_one into 0xf00a, a selection of its own) as
- * Folder view's batch Add does a file: class 1 reads its tags (get_songid3_info, toolsGetMusicInfo)
- * into the fields left NULL, then stock's checkFavExist and addMyFav. A CUE track goes in as its
- * library row, which has the sheet's tags and end; one with no row yet, or no memory for the add,
- * leaves the read unfinished (rc.behind). Passed over: a path that isn't a file on the card, and
- * one stock's quoted copies (toolsReplceQuote, ' doubled into 0x41a bytes, the name into 0x218)
- * would overrun. 2 for an add, which ends the page. */
-static int rc_fav(const char *path, int cue) {
-    unsigned info[36], q = 0, len = 0; /* stat is o32's: st_mode word 5 */
-    if (!card_path(path)) return 1;
-    for (; path[len]; len++) q += path[len] == '\'';
-    const char *name = strrchr(path, '/') + 1;
-    if (len + q >= 0x400 || strlen(name) + q >= 0x218 || __xstat(3, path, info) ||
-        (info[5] & 0170000) != 0100000)
-        return 1;
-    unsigned rec[REC_SIZE / 4] = { 0 }; /* a file as Folder view lists it: the add copies it */
-    P(rec, REC_NAME) = (void *)name, P(rec, REC_PATH) = (void *)path, I(rec, REC_TYPE) = 8;
-    void *t = 0, *r = rec;
-    if (cue) { /* songtable_filename finds it */
-        char sql[1800];
-        unsigned at =
-            (unsigned)tk_snprintf(sql, sizeof sql, "select * from songtable where filename=");
-        scan_quote(sql, sizeof sql, &at, name); /* fits: the bounds above */
-        at += (unsigned)tk_snprintf(sql + at, sizeof sql - at, " and fileurl=");
-        scan_quote(sql, sizeof sql, &at, path);
-        tk_snprintf(sql + at, sizeof sql - at, " and time=%d", cue);
-        int n;
-        t = staged(path_query, sql, &n);
-        r = t && deque_size(t) ? deque_at(t, 0) : 0;
-        rc.behind |= !r;
+/* s's length with each ' doubled, as stock's quoted copies (toolsReplceQuote) take it. */
+static unsigned rc_quoted(const char *s) {
+    unsigned n = 0;
+    for (; *s; s++) n += 1 + (*s == '\'');
+    return n;
+}
+
+/* A favourite from the card's copy into My Fav: the song with its path and CUE start in its
+ * folder's listing (toolsLoadDirectory, as Folder view lists it: a CUE track with the sheet's
+ * title, tags and end), added as Folder view's batch Add does (pl_add_one class 1 into 0xf00a, a
+ * selection of its own: a file's tags read into the fields left NULL, then checkFavExist and
+ * addMyFav). An add that leaves no My Fav row (its table locked, no memory) leaves the read
+ * unfinished (rc.behind). Passed over: a path off the card, one with no such song in its folder,
+ * and a path or name stock's quoted copies (0x41a bytes, the name 0x218) would overrun. 2 once the
+ * folder is listed, which ends the page: a listing a poll.
+ * ponytail: a listing per favourite, so a folder of thousands of files takes a while, a sheet in
+ * UTF-16 or GB18030 runs the parser's iconv shell, and a 5 line repeated is listed each time; the
+ * listing swaps tools_pdeq_directory (staged) under stock's multi-row add thread, if one runs. */
+static int rc_fav(char *path, int cue) {
+    if (!card_path(path) || rc_quoted(path) >= 0x400) return 1;
+    char *slash = strrchr(path, '/');
+    int n;
+    *slash = 0;
+    void *t = staged(directory, path, &n), *r = 0;
+    *slash = '/';
+    for (unsigned i = 0, size = deque_size(t); !r && i < size; i++) {
+        void *x = deque_at(t, i);
+        const char *name = P(x, REC_NAME), *p = P(x, REC_PATH);
+        if (I(x, REC_TYPE) == 8 && name && p && !strcmp(p, path) && I(x, REC_CUE_START) == cue &&
+            rc_quoted(name) < 0x218)
+            r = x;
     }
-    rc.behind |= r && !pl_add_one(1, r, 0xf00a, 0); /* no memory for its list */
-    if (t) deque_destroy(t);
+    rc.behind |= r && !(pl_add_one(1, r, 0xf00a, 0) && checkFavExist(r));
+    deque_destroy(t);
     return 2;
 }
 
@@ -1035,7 +1037,7 @@ static int rc_given(char *s, unsigned len) {
         if (*c || c - v[3] > 9) return 0;
         P(rec, REC_PATH) = v[2], I(rec, REC_CUE_START) = atoi(v[3]);
         key = listen_key(rec);
-        if (rate_find(rc.fav, rc.favs, key) >= 0 || rate_kept(RATE_SONGS, key)) return 1;
+        if (has_key(rc.fav, rc.favs, key | 7) || rate_kept(RATE_SONGS, key)) return 1;
         return hearts == 5 ? rc_fav(v[2], I(rec, REC_CUE_START)) : rc_rate(0, key, hearts);
     }
     if (album) { /* the folder as a path in it, for album_dir */
@@ -1052,7 +1054,7 @@ static int rc_given(char *s, unsigned len) {
 /* A page of the card's copy from rc.pos, read through a file opened for it alone: its lines in
  * turn, RC_READ of them that name something or up to a My Fav add. At its end the tables changed
  * are saved, then this Q2's copy begins. A read not finished (no card, a read error, a table not
- * saved, a CUE track not in the library yet) ends the pass unwritten, for the next one. */
+ * saved, a favourite's add failed) ends the pass unwritten, for the next one. */
 static void rc_lines(void) {
     char b[RC_LINE + 1];
     void *f = rc.pos < RC_MAX ? fopen(RC_FILE, "rb") : 0;
@@ -1118,7 +1120,7 @@ static void rc_page(void) {
     }
     if (rc.rows == RC_PAGE && (rc.table <= 0 || rc.songs || rc.albums || rc.artists)) return;
     if (rc.table < 0) { /* My Fav's keys read: the card's lines next, over the tables read in */
-        qsort(rc.fav, rc.favs, sizeof *rc.fav, rate_ix_cmp);
+        qsort(rc.fav, rc.favs, sizeof *rc.fav, key_cmp);
         rc.table = -1;
         for (int k = 0; rc.db && k < 3; k++)
             if (!rates_load(k, &ra.rate_fails[k])) rc_end();
@@ -1156,7 +1158,8 @@ void ratings_copy_poll(void) {
     if (now - rc.at < RC_WAIT_MS) return;
     rc.at = now;
     if (rc.gen != library_gen) rc.gen = library_gen, rc_due = 1;
-    if (!rc_due || library_scanning() || !card_mounted()) return;
+    if (!rc_due || library_scanning() || !card_mounted() || now - st.last_input < RC_QUIET_MS)
+        return;
     rc_due = 0;
     rc_start();
 }
