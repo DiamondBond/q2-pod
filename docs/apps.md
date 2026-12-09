@@ -258,11 +258,6 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Stream your PC's games and desktop over Wi-Fi from Apollo or Sunshine. Open <b>Streaming → Artemis</b> (<b>Library → Games</b> on older Q2 Pod firmware).</td>
     <td><a href="https://github.com/Carbon-66/Q2-Artemis/blob/main/card/README.txt">Guide</a></td>
   </tr>
-  <tr valign="top">
-    <td><b><a href="https://github.com/lampsonlnguyen/q2-quiiz">Music Quiz</a></b></td>
-    <td>Music quizzes made from your own library, with offline trivia packs, practice, daily challenges, survival and a two-player mode. In <b>Library → Games → QUIIZ</b>.</td>
-    <td></td>
-  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.

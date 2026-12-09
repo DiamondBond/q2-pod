@@ -991,12 +991,9 @@ def shuffle_albums(q):
 
 
 def up_next(q):
-    """View Queue in a shuffle: its rows after the playing one (the one marked ▶), each its title over its
-    artist."""
+    """View Queue in a shuffle: Up Next's rows, each its title over its artist."""
     q.fw.fn('up_next', None)()
-    rows = q.rows_of(q.last('scroll_view_create'))
-    playing, = [k for k, (title, _) in enumerate(rows) if title.startswith('\u25b6 ')]
-    return rows[playing + 1:]
+    return q.rows_of(q.last('scroll_view_create'))
 
 
 def test_shuffle_albums_plays_each_album_whole_in_turn_as_up_next_said(q2):
@@ -1027,9 +1024,9 @@ def test_a_pick_from_up_next_plays_it_and_previous_gives_back_what_it_jumped(q2)
     shuffle_albums(q)
     first = q.opened[0]
     q.hold_playing(QA['QUEUE'])  # View Queue: in a shuffle, Up Next
-    playing, *rows = q.rows_of(q.last('scroll_view_create'))
+    rows = q.rows_of(q.last('scroll_view_create'))
     page = q.pages[-1]
-    assert playing[0] == '\u25b6 ' + title_of(q, first) and len(rows) == 6  # nothing played before it
+    assert len(rows) == 6
     q.tap(rows[2][0])  # the third: two jumped
     assert title_of(q, q.opened[-1]) == rows[2][0] and page not in q.pages  # it plays, and Up Next closes
     q.play_for(3)

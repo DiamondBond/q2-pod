@@ -166,7 +166,7 @@ void slider_switch(widget_t *w, canvas_t *canvas, widget_t *sw) {
     paint_round_rows(canvas, &tray, &confirm_tray, 9);
     paint_round_rows(canvas, &track, &confirm_well, 6);
     paint_art(w, canvas, "classic_light_track_inset", 138, 37);
-    paint_round_rows(canvas, cell, scheme()->sel, 6);
+    paint_round_rows(canvas, cell, &scheme()->sel, 6);
     paint_art(w, canvas, "classic_light_lit_edge", cell->x - 1, 36);
     caption(canvas, tr("Off"), left.x, left.y, left.w, left.h, 21, white);
     caption(canvas, tr("On"), right.x, right.y, right.w, right.h, 21, white);

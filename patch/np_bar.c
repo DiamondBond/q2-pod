@@ -83,12 +83,12 @@ int np_sync(widget_t *top) {
     void *r = queue_now(&at, &n);
     const char *album = now_tag(r, REC_ALBUM);
     char s[48] = "";
-    unsigned pos[2] = { playback_place(at), n }; /* a shuffle's own count */
+    unsigned pos[2] = { at, n };
     unsigned h = hash_bytes(fnv(FNV_SEED, (const unsigned char *)album), (const unsigned char *)pos,
                             sizeof pos);
     if (h != st.np_hash) {
         st.np_hash = h;
-        if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), pos[0] + 1, n);
+        if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), at + 1, n);
         widget_set_text_utf8(st.np_pos, s);
         widget_set_text_utf8(st.np_album, album ? album : "");
         st.np_off = 0;
@@ -308,8 +308,8 @@ int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark) {
     unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), paper = scheme()->paper,
              line = track->rgb[track->n - 1];
     const stops_t side = { 2, { 0, 100 }, { line, line } };
-    bar_part(canvas, T->np_fill->n && T->schemes[accent()].label ? T->np_fill : scheme()->sel, x, y,
-             on, T->np_bar, paper);
+    bar_part(canvas, T->np_fill.n && T->schemes[accent()].label ? &T->np_fill : &scheme()->sel, x,
+             y, on, T->np_bar, paper);
     bar_part(canvas, track, x + on, y, bw - on, T->np_bar, paper);
     bar_part(canvas, &side, x, y, 1, T->np_bar, paper);
     bar_part(canvas, &side, x + bw - 1, y, 1, T->np_bar, paper);
@@ -343,7 +343,7 @@ void paint_scrubber(widget_t *w, canvas_t *canvas) {
 void paint_rows_bar(canvas_t *canvas, int x, int y, int w, int h, int fill_w) {
     const theme_t *T = theme();
     const unsigned (*rows)[NP_ROWS] = T->np_rows + 2 * ipod_light();
-    const stops_t *band = T->schemes[accent()].label ? (const stops_t *)0 : scheme()->sel;
+    const stops_t *band = T->schemes[accent()].label ? (const stops_t *)0 : &scheme()->sel;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     for (int j = 0; j < h && j < NP_ROWS; ++j) {
         scrub_row(canvas, rows[0][j], x, y + j, w);

@@ -22,7 +22,6 @@ static struct {
     int lang;           /* the Language screen's row selected as it was built */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
-    int alone;          /* Tips opened from About: Return closes it */
     int pods[3];        /* each row's Settings row (a POD_* id) on the screen, by index */
     unsigned go;        /* the timer that shows next */
     unsigned tick;      /* the timer that reads live again */
@@ -88,7 +87,6 @@ static int setup_closed(void *ctx, event_t *event) {
     stop_timer(&su.go);
     stop_timer(&su.tick);
     su.page = su.shutdown = su.live = 0;
-    su.alone = 0;
     return 0;
 }
 
@@ -118,11 +116,10 @@ static int setup_front(void *ctx, event_t *event) {
     live();
     return 0;
 }
-/* Return goes back a screen, and leaves Setup on the first one, as any page does. Tips opened from
- * About closes instead: the screen before it is Theme, which is not on show. */
+/* Return goes back a screen, and leaves Setup on the first one, as any page does. */
 static int setup_keyup(void *ctx, event_t *event) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
-    later(su.alone ? -1 : su.screen - 1);
+    later(su.screen - 1);
     return STOP;
 }
 
@@ -156,15 +153,8 @@ static int lang_click(void *ctx, event_t *event) {
     if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
     return 0;
 }
-/* With no link the pack cannot download: the Wi-Fi screen comes up instead, to join one. The pack's
- * job still running (the link lost under it) says to wait, as with a link. ponytail: Smart Wi-Fi's
- * radio off is no link too, which stock's Wi-Fi page wakes; smart_hold would download at once. */
 static int more_click(void *ctx, event_t *event) {
     char s[96]; /* shelf_languages' */
-    if (get_wifisignal() <= 0 && !shelf_languages(0, s)) {
-        later(SU_WIFI);
-        return 0;
-    }
     shelf_languages(1, s);
     live();
     return 0;
@@ -215,27 +205,23 @@ static void screen_wifi(void) {
     su.live = widget_get_child(page_row_detail(view, 0, "", 0, wifi_click), 0);
     live();
     continue_row(view, 1);
-    /* the two lines above the rows, as Shuffle's note, the list moved down under them */
+    /* the line above the rows, as Shuffle's note, the list moved down under it */
     widget_t *list = P(view, W_PARENT);
     int y = I(list, W_Y);
-    const char *notes[] = { tr("Wi-Fi is needed to download more languages"),
-                            tr("Select Wi-Fi, join a network, then push Return") };
-    for (int i = 0; i < 2; ++i) {
-        widget_t *note = text(su.page, 20, y + 24 * i, 335, 24);
-        widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
-        widget_set_text_utf8(note, notes[i]);
-        theme_font(note, ROLE_INFO, FONT_ROW);
-        widget_set_prop_int(note, "style:normal:font_size", 16);
-    }
-    widget_move_resize(list, 0, y + 48, 375, I(list, W_H));
+    widget_t *note = text(su.page, 20, y, 335, 24);
+    widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
+    widget_set_text_utf8(note, tr("Wi-Fi is needed to download more languages"));
+    theme_font(note, ROLE_INFO, FONT_ROW);
+    widget_set_prop_int(note, "style:normal:font_size", 16);
+    widget_move_resize(list, 0, y + 24, 375, I(list, W_H));
 }
 static void lang_row(widget_t *view, int i, const char *name, int on) {
     page_row_detail(view, i + 1, name, 0, lang_click);
 }
-/* English and the card's languages, the one in use selected; More Languages… with a card and no
- * language on the card yet, link or not: with no link, its press leads to the Wi-Fi screen. */
+/* English and the card's languages, the one in use selected; More Languages… with a card, a link
+ * and no language on the card yet. */
 static void screen_language(void) {
-    int n = language_offered() + 1, more = n == 1 && card_mounted();
+    int n = language_offered() + 1, more = n == 1 && card_mounted() && get_wifisignal() > 0;
     widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_LANGUAGE]), n + more, 48);
     su.lang = language_rows(view, lang_row);
     if (more) su.live = widget_get_child(page_row_detail(view, n, "", 0, more_click), 0), live();
@@ -302,32 +288,18 @@ void setup_restart(void) {
     if (su.page && su.screen == SU_THEME) write_int_config(SU_TIPS, "Q2POD", "SETUP");
 }
 
-/* Setup's window on screen: the page, its foreground and live timer, and the screen's rows. */
-static void page_open_at(int screen) {
-    su.page = page_open("setup_page", setup_closed, setup_keyup);
-    if (!su.page) return;
-    widget_on(su.page, EVT_WINDOW_FOREGROUND, setup_front, 0);
-    rearm(&su.tick, live_tick, 1000);
-    su.screen = screen;
-    screen_show();
-}
-
 /* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
  * after this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
 static void setup_open(int screen) {
     write_int_config(SU_WELCOME, "Q2POD", "SETUP");
     g_standbyflag = 0;
     write_int_config(0, "SYSSET", "STANDBYMODE");
-    page_open_at(screen);
-}
-
-/* About's Tips row (settings.c): the Tips screen over About, alone. Nothing is written and
- * Auto-standby stays as it is; Return or a tip's Centre closes it. Does nothing while Setup is
- * open. */
-void setup_tips(void) {
-    if (su.page) return;
-    su.alone = 1;
-    page_open_at(SU_TIPS);
+    su.page = page_open("setup_page", setup_closed, setup_keyup);
+    if (!su.page) return;
+    widget_on(su.page, EVT_WINDOW_FOREGROUND, setup_front, 0);
+    rearm(&su.tick, live_tick, 1000);
+    su.screen = screen;
+    screen_show();
 }
 
 /* power_poll, each UI pass: Setup opens on the first pass with Home on top and the screen lit, when

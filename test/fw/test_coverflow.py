@@ -1298,10 +1298,9 @@ def test_initial_any_bytes_stay_in_bounds(fw):
 
 def test_the_misc_table_is_sorted_and_is_numbers_punctuation_and_separators():
     source = (ROOT/'patch/coverflow_albums.c').read_text()
-    body = source[source.index('initial_misc[] = {'):source.index('/* Initial of the active')]
-    table = [(int(a, 16), int(b, 16)) for a, b in re.findall(r'MISC\((0x[0-9a-f]+), (0x[0-9a-f]+)\)', body)]
-    assert len(table) == body.count('MISC(') and all(a <= b < a + 256 for a, b in table)  # the span in a byte
-    assert all(x[1] < y[0] for x, y in zip(table, table[1:]))
+    body = source[source.index('initial_misc[][2] = {'):source.index('/* Initial of the active')]
+    table = [(int(a, 16), int(b, 16)) for a, b in re.findall(r'\{ (0x[0-9a-f]+), (0x[0-9a-f]+) \}', body)]
+    assert all(a <= b for a, b in table) and all(x[1] < y[0] for x, y in zip(table, table[1:]))
     listed = {c for a, b in table for c in range(a, b + 1)}
     for c in listed:
         assert unicodedata.category(chr(c))[0] in 'NPZCS', hex(c)  # Cn: newer than this python's Unicode

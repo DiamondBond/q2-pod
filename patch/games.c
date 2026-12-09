@@ -34,13 +34,13 @@ int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, u
 
 /* The pop-up's own panel needs the scheme's gloss and band: fewer than two stops are none. */
 static int pop_own(const theme_t *T, const scheme_t *S) {
-    return T->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT && S->bar->n > 1 && S->sel->n > 1;
+    return T->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT && S->bar.n > 1 && S->sel.n > 1;
 }
 /* the panel's chosen row, its row i of POP_ROW */
 static unsigned pop_band(const scheme_t *S, int i) {
     return i == 0 && S->sel_top              ? S->sel_top
            : i == POP_ROW - 1 && S->sel_edge ? S->sel_edge
-                                             : stops_row(S->sel, i, POP_ROW);
+                                             : stops_row(&S->sel, i, POP_ROW);
 }
 
 /* RRGGBB as the screen shows rgb through ui_ink, in either half */
@@ -83,7 +83,7 @@ void popup_env(char *out, unsigned size) {
                         c[0], c[1], c[2], c[3], c[4], c[5]);
     for (int i = 0; own && i < 2 * POP_ROW && n > 0 && (unsigned)n + 8 <= size; ++i)
         n += tk_snprintf(out + n, size - n, " %06x",
-                         i < POP_ROW ? stops_row(S->bar, i, POP_ROW) : pop_band(S, i - POP_ROW));
+                         i < POP_ROW ? stops_row(&S->bar, i, POP_ROW) : pop_band(S, i - POP_ROW));
 }
 
 /* The chooser's state: its timer for Return's leave, and whether its page is open. */

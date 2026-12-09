@@ -420,18 +420,18 @@ void drop_held(void) { ++held_drops; }
 int bar_title_fits(void *label) { return 1; }
 void list_value(void *l, const char *t, const char *v) { (void)l, (void)t, (void)v; }
 /* CF_STYLE0: main() passes Minimal's .cf from tools/theme.py ROLE_MACROS, thumb off: the tick cases' (Modern inherits it);
- * CF_STYLE1: Classic's, resolved; a theme's stops none (shim_none) but Classic's pane */
-static const stops_t shim_none[2], shim_pane[2] = { { 2, { 0, 100 }, { 0x1c1c1c, 0x1c1c1c } }, { 2, { 0, 100 }, { 0x63717b, 0x63717b } } };
+ * CF_STYLE1: Classic's, resolved */
 static theme_t shim_themes[3] = {
     { .page_row = 48, .page_detail = 64, .page_title_h = 48, .page_x = 36, .page_cap_y = 4, .page_cap_h = 32, .page_det_y = 36, .page_det_h = 24, .home_top = HOME_TOP, .home_full_row = HOME_FULL_ROW, .home_text_x = HOME_DOT_X + HOME_DOT + HOME_DOT_GAP,
-      .home_label_end = { HOME_SPLIT_LABEL_END, HOME_LABEL_END }, .sep = shim_none, .home_pane = shim_none, .cf = CF_STYLE0 },
+      .home_label_end = { HOME_SPLIT_LABEL_END, HOME_LABEL_END }, .cf = CF_STYLE0 },
     { .page_row = 32, .page_detail = 52, .page_title_h = 0, .page_x = 20, .page_cap_y = -1, .page_cap_h = 28, .page_det_y = 28, .page_det_h = 18, .home_label_end = { 20, 33 }, .home_text_x = 20, .home_full_row = 375,
-      .sep = shim_none, .home_pane = shim_pane, .pane_shadow = 0,
+      .home_pane =
+          { { 2, { 0, 100 }, { 0x1c1c1c, 0x1c1c1c } }, { 2, { 0, 100 }, { 0x63717b, 0x63717b } } }, .pane_shadow = 0,
       .pane_shadow_w = 0,
       .pane_shadow_a = { 116, 100, 93, 86, 79, 73, 68, 62, 56, 50, 44, 39, 34, 28, 24, 19, 16, 13, 10, 8, 6, 4, 3, 2, 1 }, .pane_light_a = 0, .pane_note_x = 40, .pane_note_y = 57, .pane_count_y = 185, .pane_count_w = 182,
       .pane_count_px = 27, .cf = CF_STYLE1 },
     { .page_row = 48, .page_detail = 64, .page_title_h = 48, .page_x = 36, .page_cap_y = 4, .page_cap_h = 32, .page_det_y = 36, .page_det_h = 24, .home_full_row = HOME_MODERN_ROW, .home_text_x = HOME_MODERN_TEXT_X,
-      .home_label_end = { HOME_MODERN_LABEL_END, HOME_MODERN_LABEL_END }, .sep = shim_none, .home_pane = shim_none, .cf = CF_STYLE0 } };
+      .home_label_end = { HOME_MODERN_LABEL_END, HOME_MODERN_LABEL_END }, .cf = CF_STYLE0 } };
 static short stub_bar_h = 30;
 const theme_t *theme(void) { return &shim_themes[classic]; }
 static unsigned card_page; /* a coloured paper (a card theme's page), 0 the theme's grey */
@@ -8765,7 +8765,7 @@ def main():
     # offsets.inc expressions tools/theme.py ROLE_MACROS gives it (0, unset in the shim, left out).
     from theme import ROLE_MACROS, builtins, stops_c, half, accent_default, validate, ThemeError
     def home_fields(text):
-        return [re.findall(r'\.(home_(?!pane)\w+) = (\{[^}]*\}|[^,{}\n]+)', t.split('.n_opts')[0]) for t in text]
+        return [re.findall(r'\.(home_\w+) = (\{[^}]*\}|[^,{}\n]+)', t.split('.n_opts')[0]) for t in text]
     nav = [[(k, v) for k, v in (('home_top', m['home_top']), ('home_full_row', m['home_full_row']),
                                 ('home_text_x', m['home_text_x']),
                                 ('home_label_end', f'{{ {m["home_label_end[0]"]}, {m["home_label_end[1]"]} }}')) if v != '0']
@@ -8780,8 +8780,7 @@ def main():
     assert classic_light['home_top'] == 0 and f"home_label_end={{{classic_light['home_label_end[0]']},{classic_light['home_label_end[1]']}}}" in tight
     d = classic_light['schemes'][max(accent_default(classic_light), 0)]  # the halves as emit() writes them
     panes = [half(classic_light, light, d['paper'], d['ink'])['home_pane'] for light in (False, True)]
-    assert 'shim_pane[2]={' + ','.join(stops_c(p).replace(' ', '') for p in panes) + '}' in re.sub(r'\s', '', TEST), 'shim_themes drifted from Classic'
-    assert '.home_pane=shim_pane,' in tight, 'shim_themes drifted from Classic'
+    assert 'home_pane={' + ','.join(stops_c(p).replace(' ', '') for p in panes) + '}' in tight, 'shim_themes drifted from Classic'
     assert 'pane_shadow_a={' + ','.join(map(str, classic_light['pane_shadow_a'])) in tight, 'shim_themes drifted from Classic'
     for field in ('home_text_x', 'home_full_row', 'pane_shadow', 'pane_shadow_w', 'pane_light_a', 'pane_note_x', 'pane_note_y', 'pane_count_y', 'pane_count_w', 'pane_count_px'):
         assert int(re.search(rf'\.{field}=(\w+)', tight)[1], 0) == classic_light[field], f'shim_themes drifted from Classic: {field}'

@@ -264,13 +264,10 @@ QUEUE_LEAF = ('main_loop_queue_event', 0x6603c8, 'ringnav_queue_event', (0x10800
 # get_glyph): every glyph drawn or measured. The payload does the whole of it, a language pack's font giving
 # GLYPH_FALLBACK's characters (script.c ringnav_font_glyph).
 FONT_GLYPH_LEAF = ('font_get_glyph', 0x658890, 'ringnav_font_glyph', (0x10800008, 0, 0x8c990024))
-# Right-to-left scripts (Hebrew to Arabic Extended-A, both blocks of presentation forms), which no face here
-# has (font_quotes checks default.ttf), so a language pack's font draws them; and U+E7E0-EFFF, its shaped
+# Right-to-left scripts (Hebrew to Arabic Extended-A, both blocks of presentation forms) and the zero-width,
+# joining and direction controls FriBidi leaves in a visual string (U+FEFF its lam-alef filler): no face here
+# has one (font_quotes checks default.ttf), so a language pack's font draws them; and U+E7E0-EFFF, its shaped
 # Tamil syllables (script.c tamil_cluster). Its Devanagari ones, from U+F0000, are script.c's DEVA_GLYPH.
-# The zero-width, joining and direction controls FriBidi leaves in a visual string (U+FEFF its lam-alef
-# filler) stay in the list for font_quotes, not the pack lookup: the build fails if stock's default.ttf maps
-# any listed character, which is what proves that answering them early (ringnav_font_glyph) loses no glyph
-# of stock's face.
 GLYPH_FALLBACK = ((0x0590, 0x08ff), (0x200b, 0x200f), (0x2066, 0x2069), (0xe7e0, 0xefff), (0xfb1d, 0xfdff), (0xfe70, 0xfeff))
 GLYPH_FALLBACK_MACRO = '#define GLYPH_FALLBACK_RANGES {' + ','.join(f'0x{u:x}' for r in GLYPH_FALLBACK for u in r) + '}'
 # Internet Radio's player and Spotify's sink (patch/video.c): a separate executable against the
@@ -293,28 +290,11 @@ REMOTE = 'usr/bin/q2remote'
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
-# Start playback from the stock early splash function, as in the original GIF implementation.
-ANIM, ANIM_MAX_S = '/mnt/data/startup.gif', 3
-ANIM_FLAG = '/tmp/q2-bootanim'
-ANIM_PID, ANIM_LOG = ANIM_FLAG + '.pid', ANIM_FLAG + '.log'
+# Play the installed GIF before the player takes the framebuffer.
+ANIM, ANIM_FLAG, ANIM_MAX_S = '/mnt/data/startup.gif', '/tmp/q2-bootanim', 3  # startup.c ANIM_CS
 ANIM_VF = 'format=bgra'
-# Publish the flag before launching the stock background function. Clear it only after its last draw.
 ANIM_HOOK = (b'        jpeg_display &\n',
-             f'''        if [ -f {ANIM} ] && : >{ANIM_FLAG}; then
-            rm -f {ANIM_PID} {ANIM_LOG}.progress
-            : >{ANIM_LOG}
-            q2_anim=1
-        fi
-        jpeg_display &
-'''.encode())
-# Cancel before killing the registered renderer: no late child can start once the flag is gone.
-ANIM_WAIT = f'''i=0; while [ -f {ANIM_FLAG} ] && [ "$i" -lt 14 ]; do sleep 1; i=$((i+1)); done
-        if [ -f {ANIM_FLAG} ]; then
-            rm -f {ANIM_FLAG}
-            p=$(cat {ANIM_PID} 2>/dev/null)
-            case "$p" in ''|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null;; esac
-            echo "splash handoff timeout" >>{ANIM_LOG}
-        fi'''
+             b'        [ -f %s ] && : >%s\n        jpeg_display &\n' % (ANIM.encode(), ANIM_FLAG.encode()))
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
@@ -371,8 +351,12 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # The early S11 splash owns the framebuffer until its renderer and fallback finish.
-        {ANIM_WAIT}
+        # the boot animation plays to its end before anything else takes the screen (ANIM_HOOK; S11logo removes the flag)
+        i=0; while [ -e {ANIM_FLAG} ] && [ $i -lt {ANIM_MAX_S * 10 + 30} ]; do usleep 100000; i=$((i+1)); done
+        # still playing (a slow Q2): the player takes the screen now, so the animation's ffmpeg (its pid is in the
+        # flag, LOGO_HOOK) stops; the flag goes first, so the splash hook doesn't draw the logo over the player as it
+        # would for a GIF ffmpeg can't play
+        [ -e {ANIM_FLAG} ] && {{ p=$(cat {ANIM_FLAG} 2>/dev/null); rm -f {ANIM_FLAG}; [ -n "$p" ] && kill -9 $p 2>/dev/null; }}
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
@@ -973,7 +957,7 @@ LABELS = tuple((k.encode(), o.encode(), n.encode()) for k, o, n in (
     ('playset_covermode', 'Enlarged album art(10s wait)', 'Enlarged Album Art'),
     ('playset_filter', 'Digital filters', 'Digital Filters'),
     ('playset_memplay', 'Memory playback', 'Memory Playback'),
-    ('playset_noplay', 'Headphones required for playback', 'Require Output'),
+    ('playset_noplay', 'Headphones required for playback', 'Require Output (Beta)'),
     ('replaygain_track', 'Audio', 'Song'),
     ('small_playset', 'Playback Setting', 'Playback'), ('small_sysset', 'System Setting', 'System'),
     ('system_wifiset', 'Wireless Setting', 'Wireless'), ('system_display', 'Display setting', 'Display'),
@@ -1543,8 +1527,7 @@ CJK_CODECS = (('gb2312', range(0xa1, 0xf8), range(0xa1, 0xff)), ('euc_jp', range
               ('euc_kr', range(0xa1, 0xfe), range(0xa1, 0xff)),
               ('big5', range(0xa4, 0xc7), [*range(0x40, 0x7f), *range(0xa1, 0xff)]))
 # The bitmap of the blocks' characters the cut drops (script.c cjk_dropped): bit c - CJK_DROP[0], LSB first, over
-# U+1100-U+FAFF, the blocks below U+10000, each distinct page of 256 stored once (cjk_drop_pages). Nothing at
-# U+10000 and up is kept, so the rest is a range test there.
+# U+1100-U+FAFF, the blocks below U+10000. Nothing at U+10000 and up is kept, so the rest is a range test there.
 CJK_DROP = (0x1100, 0xfb00)
 
 def in_cjk(c):
@@ -1614,10 +1597,8 @@ def cjk_fonts(post, strings):
     check(font_names(cut) == font_names(post) == font_names(pack), 'A cut changed the name table')
     base, end = CJK_DROP
     bits = cjk_drop_bits(lambda c: c not in cut_cmap)
-    index, pages = cjk_drop_pages(bits)
     for c in range(base, end):
-        d = c - base
-        check((pages[index[d >> 8]][d >> 3 & 31] >> (d & 7) & 1) == (in_cjk(c) and c not in cut_cmap), f'U+{c:04X}: CJK_DROPPED differs')
+        check((bits[(c - base) >> 3] >> ((c - base) & 7) & 1) == (in_cjk(c) and c not in cut_cmap), f'U+{c:04X}: CJK_DROPPED differs')
     return cut, pack, cjk_drop_macro(bits)
 
 def cjk_drop_bits(absent):
@@ -1628,17 +1609,8 @@ def cjk_drop_bits(absent):
         if in_cjk(c) and absent(c): bits[(c - base) >> 3] |= 1 << ((c - base) & 7)
     return bytes(bits)
 
-def cjk_drop_pages(bits):
-    """bits in pages of 256 characters (32 bytes): each page's index among the distinct pages, and those pages."""
-    pages = [bits[i:i + 32] for i in range(0, len(bits), 32)]
-    distinct = list(dict.fromkeys(pages))
-    return [distinct.index(p) for p in pages], distinct
-
 def cjk_drop_macro(bits):
-    """CJK_DROPPED, bits' distinct pages, and CJK_PAGES, each page's index in it (fewer than 256 pages: a byte)."""
-    index, pages = cjk_drop_pages(bits)
-    return ('#define CJK_DROPPED {' + ','.join('{' + ','.join(f'0x{b:x}' for b in p) + '}' for p in pages) + '}\n'
-            '#define CJK_PAGES {' + ','.join(map(str, index)) + '}')
+    return '#define CJK_DROPPED {' + ','.join(f'0x{b:x}' for b in bits) + '}'
 
 def relabel(data):
     """A strings/*.bin value replaced: after a u16 0 and a u16 pair count, a u32 offset to each key and
@@ -1806,32 +1778,12 @@ TIMEZONES = (
 # LIGHT=2 goes by the wall clock, as demo's Auto: the boot shell has no TZ, so the saved index picks it.
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
-# The child waits for its PID to be published before it can draw. S90 can revoke permission
-# even when the framebuffer appears late or a renderer has not yet registered its PID.
-ANIM_RENDER = f'''a={ANIM}; f={ANIM_FLAG}; r={ANIM_PID}; log={ANIM_LOG}
-    q2_render() {{
-        [ -f "$f" ] || return 1
-        rm -f "$r"
-        (while [ -f "$f" ] && [ ! -s "$r" ]; do usleep 20000; done; [ -f "$f" ] && [ -s "$r" ] && exec "$@") &
-        p=$!; printf '%s\\n' "$p" >"$r"
-        n=0; while kill -0 "$p" 2>/dev/null && [ -f "$f" ] && [ "$n" -lt 6 ]; do sleep 1; n=$((n+1)); done
-        if kill -0 "$p" 2>/dev/null; then kill -KILL "$p" 2>/dev/null; fi
-        wait "$p"; s=$?; rm -f "$r"; return "$s"
-    }}
-    '''.encode()
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \t' + ANIM_RENDER +
-             b'{ [ "$q2_anim" = 1 ] && [ -f "$f" ] && '
-             b'{ echo "GIF start $(cat /proc/uptime)" >>"$log"; '
-             b'q2_render /usr/bin/ffmpeg -nostdin -v error -progress "$log.progress" -re -i "$a" -t %d -vf "%s" -f fbdev /dev/fb0 2>>"$log"; '
-             b's=$?; echo "GIF exit $s $(cat /proc/uptime)" >>"$log"; [ "$s" = 0 ]; }; } || { '
-             % (ANIM_MAX_S, ANIM_VF.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; '
-             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()) +
-             b'if [ "$q2_anim" = 1 ]; then '
-             b'if [ -f "$f" ]; then echo "GIF failed; trying JPEG" >>"$log"; q2_render display_logo "$l"; fi; '
-             b'else display_logo "$l"; fi; }; '
-             b'if [ "$q2_anim" = 1 ]; then rm -f "$r" "$f"; fi;\n')
+             b'   \ta=%s; f=%s; { [ -f $a ] && { /usr/bin/ffmpeg -nostdin -v quiet -re -i $a -t %d -vf "%s" -f fbdev /dev/fb0 & echo $! >$f; wait $!; }; } || { [ -f $a ] && [ ! -e $f ]; } || { '
+             % (ANIM.encode(), ANIM_FLAG.encode(), ANIM_MAX_S, ANIM_VF.encode()) +
+             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l; }; rm -f %s\n'
+             % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode(),
+                ANIM_FLAG.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()
     return (1 if sign == '+' else -1) * (int(h) * 60 + int(m or 0))

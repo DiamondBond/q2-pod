@@ -51,11 +51,11 @@ static int face_has(int face, const unsigned *c, int n) {
     return 1;
 }
 
-/* A language pack's font draws the right-to-left scripts, which no face here has (build.py checks
- * stock's maps none), and the shaped Tamil and Devanagari syllables. ringnav_font_glyph answers the
- * zero-width controls itself. language.c copies it to the Q2; it is read at the first such
- * character drawn or measured, the UI thread's. Without it they stay as before: stock's
- * blank .notdef. */
+/* A language pack's font, for the characters GLYPH_FALLBACK_RANGES lists: right-to-left scripts and
+ * their joining and direction controls, which no face here has (build.py checks stock's maps none),
+ * and the shaped Tamil syllables; and for the shaped Devanagari ones. language.c copies it to the
+ * Q2; it is read at the first such character drawn or measured, the UI thread's. Without it they
+ * stay as before: stock's blank .notdef. */
 #define GLYPH_FONT PEQ_ROOT "/mnt/data/q2-font.ttf"
 #define GLYPH_FONT_BYTES (4u << 20)
 /* The shaped Devanagari syllables' codes (devanagari_cluster), past GLYPH_FALLBACK's 16 bits */
@@ -186,16 +186,15 @@ static font_t *pack_font(void) {
     return gf.font;
 }
 
-/* The CJK characters default.ttf doesn't keep (build.py CJK_KEEP), as a bitmap: bit c - 0x1100 for
- * U+1100-U+FAFF, LSB first, 1 where the cut lacks the character, in pages of 256 characters, each
- * distinct page once in CJK_DROPPED and CJK_PAGES naming each page's. Nothing at U+10000 and up is
- * kept, so the blocks there are one range. Constant time: every glyph drawn or measured asks. */
-static const unsigned char cjk_dropped_bits[][32] = CJK_DROPPED, cjk_pages[] = CJK_PAGES;
+/* The CJK characters default.ttf doesn't keep (build.py CJK_KEEP), as CJK_DROPPED's bitmap: bit c -
+ * 0x1100 for U+1100-U+FAFF, LSB first, 1 where the cut lacks the character. Nothing at U+10000 and
+ * up is kept, so the blocks there are one range. Constant time: every glyph drawn or measured asks.
+ */
+static const unsigned char cjk_dropped_bits[] = CJK_DROPPED;
 static int cjk_dropped(unsigned c) {
     if (c >= 0x10000) return c >= 0x20000 && c <= 0x3ffff;
     unsigned d = c - 0x1100; /* below U+1100 it wraps past the bitmap */
-    return d < sizeof cjk_pages * 256 &&
-           ((cjk_dropped_bits[cjk_pages[d >> 8]][d >> 3 & 31] >> (d & 7)) & 1);
+    return d < sizeof cjk_dropped_bits * 8 && ((cjk_dropped_bits[d >> 3] >> (d & 7)) & 1);
 }
 
 /* A language pack's cjk.ttf, copied to /mnt/data/q2-cjk.ttf by language.c, for those characters. It
@@ -425,29 +424,14 @@ unsigned devanagari_cluster(const unsigned *text, unsigned n, unsigned *used) {
     return text[0];
 }
 
-/* 1 for the zero-width controls GLYPH_FALLBACK lists: the Arabic letter mark, ZWSP to RLM, the
- * isolates and U+FEFF, FriBidi's lam-alef filler. stb's get_glyph answers RET_NOT_FOUND for a glyph
- * with no ink but a space's, so the pack's empty glyph for one counted as missing and moved the pen
- * on: a gap in every لا. */
-static int zero_width(unsigned c) {
-    return c == 0x61c || (c >= 0x200b && c <= 0x200f) || (c >= 0x2066 && c <= 0x2069) ||
-           c == 0xfeff;
-}
-
 /* font_get_glyph, which the build jumps here from (a leaf: FONT_GLYPH_LEAF), the whole of it: the
  * font's get_glyph, the pack's font's for a character it is for, a picked theme's face's for one
  * it has (picked_face), stock's default.ttf's for one a subset face lacks, the pack's cjk.ttf for a
  * CJK character default.ttf lacks (cjk_dropped), a combining mark placed over its letter
- * (mark_place). A zero-width control is found, with no ink, as stb answers a space, but with no
- * advance, whatever the font (zero_width). Bad params (0x10) as stock's for no font, no get_glyph
- * or no glyph. */
+ * (mark_place). Bad params (0x10) as stock's for no font, no get_glyph or no glyph. */
 int ringnav_font_glyph(font_t *font, unsigned chr, unsigned size, void *glyph) {
     const font_t *asked = font;
     font_t *own;
-    if (font && glyph && zero_width(chr)) {
-        *(glyph_t *)glyph = (glyph_t){ 0 };
-        return 0;
-    }
     if (chr - DEVA_GLYPH < DEVA_GLYPH_COUNT ||
         in_ranges(chr, glyph_ranges, sizeof glyph_ranges / sizeof *glyph_ranges)) {
         font_t *pack = pack_font();

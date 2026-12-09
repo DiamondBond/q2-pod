@@ -1493,8 +1493,8 @@ void paint_panel(widget_t *w, canvas_t *canvas, const rect_t *r, const char *sha
     paint_art(w, canvas, shadow, r->x - PANEL_PAD, r->y - PANEL_PAD + PANEL_DROP);
     rect_t out = { r->x - 1, r->y - 1, r->w + 2, r->h + 2 };
     round_fill(canvas, &out, S->bar_line, LETTER_RADIUS + 1);
-    stops_t even = { 2, { 0, 100 }, { S->bar->rgb[0], S->bar->rgb[0] } };
-    paint_round_rows(canvas, r, flat ? &even : S->bar, LETTER_RADIUS);
+    stops_t even = { 2, { 0, 100 }, { S->bar.rgb[0], S->bar.rgb[0] } };
+    paint_round_rows(canvas, r, flat ? &even : &S->bar, LETTER_RADIUS);
     stock_canvas_set_fill_color(canvas, fill);
 }
 /* A theme image at x, y at its size. */
@@ -2276,7 +2276,7 @@ static void confirm_track(widget_t *w, canvas_t *canvas, int form) {
  * ends named (round_row_ends). */
 void lit_rows(canvas_t *canvas, const rect_t *c, int ends) {
     for (int i = 0; i < c->h; ++i)
-        round_row_ends(canvas, c, 6, i, 0xff000000u | stops_row(scheme()->sel, i, c->h), ends);
+        round_row_ends(canvas, c, 6, i, 0xff000000u | stops_row(&scheme()->sel, i, c->h), ends);
     round_row_ends(canvas, c, 6, 0, 0x73ffffffu, ends);
     round_row_ends(canvas, c, 6, c->h - 1, 0x59000000u, ends);
 }
@@ -2505,7 +2505,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (painter == SEL_STOPS) { /* Classic's band: square and full width, the glass clips it */
             int lid = !!S->sel_top, tall = S->sel_tall_edge && r.h > geom(G_PITCH),
                 edge = tall ? 2 : !!S->sel_edge;
-            if (tall) paint_stops(canvas, r.x, r.y, r.w, r.h, S->sel); /* its lines go over them */
+            if (tall) paint_stops(canvas, r.x, r.y, r.w, r.h, &S->sel); /* its lines go over them */
             if (lid) {
                 stock_canvas_set_fill_color(canvas, RGBA(S->sel_top));
                 canvas_fill_rect(canvas, r.x, r.y, r.w, 1);
@@ -2514,7 +2514,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
                 stock_canvas_set_fill_color(canvas, RGBA(S->sel_tall_top));
                 canvas_fill_rect(canvas, r.x, r.y + lid, r.w, 1);
             }
-            if (!tall) paint_stops(canvas, r.x, r.y + lid, r.w, r.h - lid - edge, S->sel);
+            if (!tall) paint_stops(canvas, r.x, r.y + lid, r.w, r.h - lid - edge, &S->sel);
             if (tall) {
                 stock_canvas_set_fill_color(canvas, RGBA(S->sel_tall_edge));
                 canvas_fill_rect(canvas, r.x, r.y + r.h - 2, r.w, 1);
@@ -3151,7 +3151,7 @@ void dark_bar_rows(canvas_t *canvas, int y, int h) {
         bar_rect(canvas, RGBA(BAR_COLOR), 0, y, 375, h);
         return;
     }
-    paint_stops(canvas, 0, y, 375, h - 1, S->bar);
+    paint_stops(canvas, 0, y, 375, h - 1, &S->bar);
     bar_rect(canvas, RGBA(S->bar_line), 0, y + h - 1, 375, 1);
 }
 /* The info screen's dark tray: its rows, top light, ring and the light row under the ring. */
@@ -3524,7 +3524,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         const scheme_t *S = bar_scheme();
         if (T->painter[PAINT_BAR] == BAR_GLOSS) { /* Classic: the gloss rows over the line, final */
             int h = I(w, W_H) - 1;
-            paint_stops(canvas, 0, 0, I(w, W_W), h, S->bar);
+            paint_stops(canvas, 0, 0, I(w, W_W), h, &S->bar);
             if (S->bar_line2 && ipod_light()) {
                 stock_canvas_set_fill_color(canvas, RGBA(S->bar_line2));
                 canvas_fill_rect(canvas, 0, h - 1, I(w, W_W), 1);
@@ -4722,9 +4722,8 @@ int ringnav(void *ctx, event_t *event) {
     if (search_key(key)) return STOP;
     int result = usb_prompt() ? 0 : stock_keyup_trampoline(ctx, event);
     if (key == KEY_PLAY && hold_released()) return STOP;
-    /* Media controls follow the active source, including when local Now Playing is visible; while
-     * the Bluetooth receive page is open they are the phone's, so they go on to stock. */
-    if (!result && !media_receiving() && (media_focused() || media_owner() != 1) &&
+    /* Media controls follow the active source, including when local Now Playing is visible. */
+    if (!result && (media_focused() || media_owner() != 1) &&
         (key == KEY_PLAY || key == KEY_FWD_BTN || key == KEY_BACK_BTN)) {
         media_key(key);
         return STOP;

@@ -45,10 +45,6 @@ More from the App Store, right on the Q2: Jellyfin, Plex, Rockbox, Doom and doze
 - **Over Wi-Fi:** **System settings → System Update → Network update**.
 - **By hand:** repeat the [install steps](#install) with the newest release.
 
-## Custom startup animations
-
-Copy an upright 375x320 GIF (at most 512 KiB, 3 seconds and 15 fps) and its matching 100x85 JPEG preview into `/.q2/bootanimations/` on the card (for example `galaxy.gif` and `galaxy.jpg`). Open **System settings → Display → Appearance → Startup Screen**, select the animation, then restart. The selected GIF is saved internally and works without the card. **Default** removes only the GIF. See [Boot](docs/boot.md#startup-screen).
-
 ## Controls
 
 | Control                        | Action                                                                                   |

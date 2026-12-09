@@ -299,35 +299,30 @@ boot_check()
 def logo_check():
     """S11logo_display_shell's splash choice (build.py LOGO_HOOK) under the host sh."""
     import subprocess, tempfile, pathlib
-    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES, ANIM, ANIM_HOOK, ANIM_FLAG, ANIM_WAIT
+    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES, ANIM, ANIM_FLAG
     with tempfile.TemporaryDirectory(prefix='q2-logo-') as tmp:
         tmp = pathlib.Path(tmp)
         user, config, dark, light = tmp/'boot-logo.jpg', tmp/'config.ini', tmp/'logo.jpg', tmp/'logo-light.jpg'
-        anim, flag, ffmpeg = tmp/'startup.gif', tmp/'q2-bootanim', tmp/'ffmpeg'
+        anim, flag = tmp/'startup.gif', tmp/'q2-bootanim'
         script = (LOGO_HOOK[1].decode()
                   .replace('/mnt/data/boot-logo.jpg', str(user)).replace('/mnt/data/config.ini', str(config))
                   .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
-                  .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/ffmpeg', str(ffmpeg)))
-        # Exercise the early background launch and the actual S90 wait together, with a real child.
-        hook = ANIM_HOOK[1].decode().replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag))
-        handoff = ANIM_WAIT.replace(ANIM_FLAG, str(flag))
-        assert subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.split() == [str(dark)]
+                  .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/ffmpeg', 'ffmpeg'))
+        # The boot animation (ANIM_HOOK, LOGO_HOOK): played instead of the splash; one ffmpeg can't play shows the splash.
+        # Either way the flag S90play waits on is gone at the end.
+        def played(ok):
+            fake = f'ffmpeg() {{ echo anim; return {0 if ok else 1}; }}; '
+            flag.write_bytes(b'')
+            out = subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split()
+            return out, flag.exists()
+        assert played(True) == ([str(dark)], False)  # no GIF saved: the splash, and ffmpeg is never run
         anim.write_bytes(b'GIF89a')
-        def played(body, late=False):
-            ffmpeg.write_text('#!/bin/sh\n' + body + '\n')
-            ffmpeg.chmod(0o755)
-            fake = ('sleep() { command sleep 0.05; }; usleep() { command sleep 0.002; }; '
-                    'jpeg_display() { ' + ('command sleep 1; ' if late else '') + script + '\n};\n')
-            out = subprocess.run(['sh', '-c', fake + hook + '\n' + handoff + '\necho player\nwait'],
-                                 check=True, capture_output=True, text=True, timeout=10).stdout.split()
-            assert not flag.exists()
-            return out
-        assert played('echo anim; exit 0') == ['anim', 'player']
-        assert 'GIF exit 0' in (tmp/'q2-bootanim.log').read_text()
-        assert played('echo anim; exit 1') == ['anim', str(dark), 'player']
-        assert played('echo anim; exec sleep 60') == ['anim', str(dark), 'player']
-        # A late framebuffer must not allow any draw once the player's bounded wait has expired.
-        assert played('echo anim; exit 0', late=True) == ['player']
+        assert played(True) == (['anim'], False)  # the GIF plays and the splash isn't drawn
+        assert played(False) == (['anim', str(dark)], False)  # a GIF ffmpeg can't play: the splash
+        # S90play stopped it (BOOT_HOOK: the flag goes, then ffmpeg is killed): no splash over the player
+        fake = f'ffmpeg() {{ echo anim; sleep 0.3; rm -f {flag}; return 137; }}; '
+        flag.write_bytes(b'')
+        assert subprocess.run(['sh', '-c', fake + script], check=True, capture_output=True, text=True).stdout.split() == ['anim']
         anim.unlink()
         def shown(): return subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.strip()
         assert shown() == str(dark)  # no card logo, no config: the built-in splash

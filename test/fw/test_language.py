@@ -119,7 +119,7 @@ def test_english_without_a_copy(fw, lang):
 
 def test_lines_and_their_fallbacks(fw, lang):
     Config(fw, LANG='de')
-    lang.en |= {'local_genre': 'Genres', 'playset_noplay': 'Require Output', 'album': 'Album'}
+    lang.en |= {'local_genre': 'Genres', 'playset_noplay': 'Require Output (Beta)', 'album': 'Album'}
     lang.files[COPY] = lines(
         ('Shuffle Songs', 'Shuffle Songs', 'Titel mischen'),
         ('local_genre', 'Genres', 'Genres DE'),
@@ -133,8 +133,7 @@ def test_lines_and_their_fallbacks(fw, lang):
     )
     assert lang.tr('Shuffle Songs') == 'Titel mischen'
     assert lang.stock('local_genre') == 'Genres DE'
-    assert lang.stock('playset_noplay') == 'Require Output'
-    assert (b'playset_noplay', b'Headphones required for playback', b'Require Output') in host.tools_build.LABELS
+    assert lang.stock('playset_noplay') == 'Require Output (Beta)'
     assert lang.tr('%d songs') == '%d songs'
     assert lang.tr('Empty') == 'Empty'
     assert lang.tr('Two\nlines') == 'Zwei\nZeilen\tTab \\ \\x'
@@ -560,32 +559,12 @@ def test_a_packs_font_draws_what_no_face_has(fw, lang, copied):
     glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
     g = C.create_string_buffer(32)
     assert glyph(C.addressof(stock), ord('A'), 20, g) == 0 and made == []  # Latin: the font's, nothing read
-    for c, size in ((0x627, 20), (0xfefb, 18), (0x5d0, 20)):
+    for c, size in ((0x627, 20), (0xfefb, 18), (0x5d0, 20), (0x200f, 20)):
         assert glyph(C.addressof(stock), c, size, g) == 0
     to = 'pack' if copied else 'stock'
-    assert got == [('stock', 65, 20), (to, 0x627, 20), (to, 0xfefb, 18), (to, 0x5d0, 20)]
+    assert got == [('stock', 65, 20), (to, 0x627, 20), (to, 0xfefb, 18), (to, 0x5d0, 20), (to, 0x200f, 20)]
     assert made == ([(b'q2-font', b'\0\1\0\0')] if copied else [])  # read at the first, once
     assert glyph(None, 65, 20, g) == glyph(C.addressof(stock), 65, 20, None) == 0x10  # stock's bad params
-
-
-def test_a_zero_width_control_is_found_with_no_advance(fw, lang):
-    """script.c ringnav_font_glyph: FriBidi's lam-alef filler and the other zero-width controls are found,
-    with no ink, as stb answers a space, but with no advance, and ask no font (zero_width says why)."""
-    got: list = []
-    stock, pack = font(got, 'stock'), font(got, 'pack')
-    lang.files['/mnt/data/q2-font.ttf'] = sfnt()
-    fw.mock('font_stb_create', lambda *_: C.addressof(pack))
-    glyph = fw.fn('ringnav_font_glyph', C.c_int, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
-    for c in (*range(0x200b, 0x2010), *range(0x2066, 0x206a), 0x61c, 0xfeff):
-        g = C.create_string_buffer(b'\xff' * 32)  # glyph_t is 24 bytes on the host (its data pointer is 8)
-        assert glyph(C.addressof(stock), c, 20, g) == 0 and g.raw[:24] == bytes(24)
-    assert got == []
-    # not zero-width, still asked: the pack for U+061B and U+061D (in its range), stock for the rest
-    asked = [(0x61b, 'pack'), (0x61d, 'pack'), (0x200a, 'stock'), (0x206a, 'stock'), (0x2070, 'stock')]
-    for c, _ in asked:
-        assert glyph(C.addressof(stock), c, 20, C.create_string_buffer(32)) == 0
-    assert got == [(name, c, 20) for c, name in asked]
-    assert glyph(C.addressof(stock), 0xfeff, 20, None) == 0x10  # stock's bad params: no glyph to fill
 
 
 def marked(marker=True):
