@@ -309,7 +309,8 @@ def test_an_accent_alone_leaves_the_row_s_paper_and_ink_the_theme_s(fw, card, ct
 
 
 @pytest.mark.parametrize('page, clamped', [(0x0024e7, 0x0024e7), (0x003fe4, 0x0033ba), (0x00c0f6, 0x6dd8f6), (0x00abf9, 0x7ed2f9)],
-                         ids=['dark, within the limit', 'dark, moved to the limit', 'light, paled to the limit', 'light, paled from far under'])
+                         ids=['dark, within the limit', 'dark, moved to the limit',
+                              'light, a step short of the limit, so one more', 'light, paled to just past the limit'])
 def test_a_page_is_moved_to_its_half_s_luminance_limit_and_no_further(fw, card, ct, page, clamped):
     load(fw, card, theme_file(b'color bg #%06x' % page))
     assert ct('bg').value == 1 << 24 | clamped
