@@ -292,8 +292,7 @@ MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.s
 S90PLAY = 'etc/init.d/S90play'
 # Native JPEG sequence diagnostic: frames are prepared on the host.
 ANIM, ANIM_FLAG, ANIM_MAX_S = '/release/assets/q2boot-000.jpg', '/tmp/q2-bootanim', 3
-ANIM_HOOK = (b'        jpeg_display &\n',
-             b'        [ ! -f %s ] || : >%s\n        jpeg_display &\n' % (ANIM.encode(), ANIM_FLAG.encode()))
+ANIM_HOOK = (b'        jpeg_display &\n', b'        jpeg_display &\n')
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
@@ -350,17 +349,9 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             rm -f /tmp/rtk_init_success /tmp/bt_startup
             /usr/bin/cmd_gpio set_func PD20 output0
         }}
-        # S11 owns the display until its bounded native animation finishes.
+        # Native animation runs after driver initialization, before demo.
         if [ -f {ANIM} ]; then
-            i=0
-            while [ -e {ANIM_FLAG} ] && [ "$i" -lt 80 ]; do
-                usleep 100000
-                i=$((i+1))
-            done
-            # Revoke playback before demo starts; renderer checks this before every frame.
-            rm -f {ANIM_FLAG}
-            # A frame already in progress has a 200 ms watchdog.
-            [ "$i" -lt 80 ] || usleep 300000
+            /usr/bin/q2jpegboot > /tmp/q2-bootanim.log 2>&1 || :
         fi
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
@@ -1784,10 +1775,7 @@ TIMEZONES = (
 # One missing or out of range is config_init's: index 22.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             b'   \tif [ -f %s ]; then /usr/bin/q2jpegboot >/tmp/q2-bootanim.log 2>&1; r=$?; '
-             b'[ -e %s ] || return; rm -f %s; [ "$r" = 0 ] && return; fi; '
-             % (ANIM.encode(), ANIM_FLAG.encode(), ANIM_FLAG.encode()) +
-             b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l\n'
+             b'   \t' + b'l=/mnt/data/boot-logo.jpg; [ -f $l ] || { l=/%s; light=0; grep -qx LIGHT=1 /mnt/data/config.ini 2>/dev/null && light=1; grep -qx LIGHT=2 /mnt/data/config.ini 2>/dev/null && { case $(sed -n s/^TIMEZONE=//p /mnt/data/config.ini) in %s esac; case $(TZ=$z date +%%H) in 0[7-9]|1[0-8]) light=1;; esac; }; [ $light = 1 ] && [ -f /%s ] && l=/%s; }; display_logo $l\n'
              % (LOGO.encode(), LOGO_ZONES.encode(), LOGO_LIGHT.encode(), LOGO_LIGHT.encode()))
 def timezone_offset(label):
     sign, h, m = need(re.match(r'GMT([+-])(\d+)(?::(\d+))?', label), f'Unexpected time zone {label}').groups()

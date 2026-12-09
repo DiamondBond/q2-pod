@@ -307,7 +307,7 @@ def logo_check():
         script = (LOGO_HOOK[1].decode()
                   .replace('/mnt/data/boot-logo.jpg', str(user)).replace('/mnt/data/config.ini', str(config))
                   .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
-                  .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/q2jpegboot', 'true'))
+                  .replace(ANIM, str(anim)).replace(ANIM_FLAG, str(flag)).replace('/usr/bin/ffmpeg', 'ffmpeg'))
         def shown(): return subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.strip()
         assert shown() == str(dark)  # no card logo, no config: the built-in splash
         config.write_text('[IPOD]\nLIGHT=1\n')
