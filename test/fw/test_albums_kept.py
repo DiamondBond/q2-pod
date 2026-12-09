@@ -9,7 +9,7 @@ import pytest
 
 import faults
 from conftest import O, claim
-from test_coverflow import COVERS, SORT_ARTIST, SORT_YEAR, Cf
+from test_coverflow import COVERS, SORT_ARTIST, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
 from test_e2e_library import ALBUM, ALBUMS, int_of, key, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
 
 
@@ -438,6 +438,52 @@ def test_most_played_is_by_the_albums_listens(lib):
     assert rows(q)[-1][0] == -1
 
 
+def sort(q, order):
+    """coverflow_sort over the list on show, as album_sort.c and the covers call it: 1 as it orders it."""
+    return q.fw.fn('coverflow_sort', C.c_int, C.c_void_p, C.c_int)(q.showlist, order)
+
+
+def test_rating_is_by_the_albums_hearts_most_first(lib):
+    q, _ = lib
+    first = load(q)
+    album_id, keep = q.fw.fn('album_id', C.c_uint, C.c_void_p), q.fw.fn('rate_keep', C.c_int, C.c_int, C.c_uint, C.c_int)
+    for at, hearts in ((1, 2), (2, 5), (3, 1)):
+        assert keep(1, album_id(q.rows()[at]), hearts) == 1
+    lists = len(q.deques.lists)
+    assert sort(q, SORT_RATING) == 1 and len(q.deques.lists) == lists  # in place: the order's own list is not left behind
+    rest = first[:1] + first[4:]
+    assert rows(q) == [first[2], first[1], first[3]] + rest and rest[-1][0] == -1  # the unrated after, as they were
+
+
+def test_random_deals_each_album_one_draw_and_keeps_the_unknown_card_last(lib):
+    q, _ = lib
+    rng = q.fw.var('playback__rng', C.c_uint)
+    now = load(q)
+    for seed in (1, 0x2545f491, 0xacd979ce):  # the last one's first draw is the largest but one
+        rng.value, x, dealt = seed, seed, []
+        for _ in now:  # rand_below's xorshift32, below ~0u
+            x ^= x << 13 & 0xffffffff
+            x ^= x >> 17
+            x ^= x << 5 & 0xffffffff
+            dealt.append(x % 0xffffffff)
+        want = [r for _, r in sorted(zip(dealt, now), key=lambda d: (d[1][0] == -1, d[0]))]
+        assert sort(q, SORT_RANDOM) == 1 and rows(q) == want and rng.value == x
+        assert want != now and want[-1][0] == -1
+        now = want
+
+
+def test_artist_goes_by_the_name_less_its_article(lib):
+    q, _ = lib
+    q.library.tags['/mnt/mmc/Music/Zeta/Live/01 D.flac'].update(artist='The Aardvark', album_artist='The Aardvark')
+    q.library.tags['/mnt/mmc/Music/Eps/Live/01 C.flac'].update(artist='An Yeti')
+    q.update()
+    named_rows = [r for r in load(q) if r[0] != -1]
+    assert sort(q, SORT_ARTIST) == 1
+    by_artist = [r[6] for r in rows(q)[:len(named_rows)]]
+    assert by_artist == sorted((r[6] for r in named_rows), key=lambda a: a.lower().removeprefix('the ').removeprefix('an '))
+    assert by_artist[0] == 'The Aardvark' and by_artist[-1] != 'The Aardvark' and 'An Yeti' in by_artist[-2:]
+
+
 def test_a_load_with_no_albums_forgets_the_album_held(lib):
     q, _ = lib
     load(q)
@@ -565,6 +611,19 @@ def test_the_rated_covers_order_leaves_the_library_s_years(covers):
     assert out != c.stock and (C.c_ushort * n).from_address(years.value)[:] == list(range(1, n + 1))
     group = q.fw.fn('coverflow_group', C.c_uint, C.c_int)  # what the wheel's year letters go by
     assert [group(i) & 0xffff for i in range(n)] == list(range(1, n + 1))
+
+
+def test_year_s_groups_are_each_cover_s_year_and_none_for_the_undated(lib, request):
+    q, _ = lib
+    for path, year in (('Zeta/Live/01 D', '1999'), ('Delta/Live/CD1/01 A', '2005'), ('Delta/Live/CD2/01 B', '2005')):
+        q.library.tags[f'/mnt/mmc/Music/{path}.flac']['year'] = year
+    q.update()
+    q, c = request.getfixturevalue('covers')
+    pick(q, SORT_YEAR, named(q, c, 'Eps')[1])
+    q.run_timers()
+    group, n = q.fw.fn('coverflow_group', C.c_uint, C.c_int), len(q.deques[c.albums])
+    assert c.sort == SORT_YEAR and [text_of(r, 'artist') for r in q.deques[c.albums][:2]] == ['Delta', 'Zeta']
+    assert [group(i) & 0xffff for i in range(n)] == [2005, 1999] + [0] * (n - 2)  # what the wheel's year letters go by
 
 
 def test_the_rated_albums_sort_card_stays_at_the_centre(covers):
