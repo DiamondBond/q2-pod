@@ -140,8 +140,8 @@ def test_the_art_s_and_the_bar_s_boxes_end_at_their_edges(page, of, fx, fy, taps
 
 
 def test_a_touch_is_one_tap_and_an_ended_fade_leaves_no_timer_to_stop(fw, page):
-    """The lift uses the touch: another lift there with no touch of its own shows nothing. The fade's timer and the
-    lift's are each forgotten as they end, so a later show stops none: the id may be another's by then."""
+    """The lift uses the touch: a second lift there with no touch of its own is no tap and shows nothing. The fade's
+    timer and the lift's are each forgotten as they end, so none is stopped: the id may be another's by then."""
     page.run()
     page.tap(5, 285)
     assert page.after() == 1 and len(page.run()) == 10
@@ -166,7 +166,7 @@ def test_a_page_opened_again_has_no_touch_begun_and_the_theme_s_ground_until_its
     Cover(fw, ui, page, (30, 60, 160))
     assert ground(fw) != 0
     tap(ui, page.win, DOWN, 5, 285)  # a touch whose lift the page it began on never has
-    fw.fn('np_centred_open', None, C.c_void_p)(page.win)  # as ringnav_playing opens it
+    fw.fn('np_centred_open', None, C.c_void_p)(page.win)
     assert ground(fw) == 0
     tap(ui, page.win, UP, 5, 285)
     assert page.after() == 0
@@ -193,24 +193,33 @@ def test_the_page_gone_stops_the_fade(fw, ui, page):
 
 # The ground: the cover's main colour
 
+def picture(fw, ui, page, rows, pad=0, fmt=1, size=None, refused=0):
+    """img_cover's image from rows of (r, g, b, a) pixels in AWTK's 32-bit format fmt, each line pad bytes past its
+    pixels, said to be size (the rows' own by default), or refused by the image manager: the locks taken."""
+    at = ((0, 1, 2, 3), (3, 2, 1, 0), (2, 1, 0, 3), (1, 2, 3, 0))[(fmt - 1) % 4]  # BITMAP_RGBA_AT: r, g, b, a's bytes
+    data = b''.join(b''.join(bytes(px[at.index(k)] for k in range(4)) for px in row) + b'\xff' * pad for row in rows)
+    pixels, locks = C.create_string_buffer(data, len(data)), []
+    ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
+    def load(owner, name, bitmap, *_):
+        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = size or (len(rows[0]), len(rows))
+        C.c_ushort.from_address(bitmap + 14).value = fmt
+        return refused
+    fw.mock('widget_load_image', load)
+    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: locks.append(bm) or C.addressof(pixels))
+    fw.mock('bitmap_get_line_length', lambda bm, *_: len(rows[0]) * 4 + pad)
+    fw.fn('np_centred_cover', None)()
+    return locks
+
+
 class Cover:
     """img_cover's image, a 16 x 16 RGBA8888 picture: rgb, and over its first rows another, or others in turn."""
     def __init__(self, fw, ui, page, rgb, strip=None, rows=0):
         w = h = 16
-        px = [[*rgb, 255]] * (w * h)
+        px = [(*rgb, 255)] * (w * h)
         strips = strip if strip and isinstance(strip[0], tuple) else [strip]
         for i in range(rows * w):
-            px[i] = [*strips[i % len(strips)], 255]
-        self.pixels = (C.c_ubyte * (w * h * 4))(*sum(px, []))
-        ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
-        def load(owner, name, bitmap, *_):
-            C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = w, h
-            C.c_ushort.from_address(bitmap + 14).value = 1  # RGBA8888
-            return 0
-        fw.mock('widget_load_image', load)
-        fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: C.addressof(self.pixels))
-        fw.mock('bitmap_get_line_length', lambda bm, *_: w * 4)
-        fw.fn('np_centred_cover', None)()
+            px[i] = (*strips[i % len(strips)], 255)
+        picture(fw, ui, page, [px[i:i + w] for i in range(0, w * h, w)])
 
 
 def ground(fw):
@@ -254,15 +263,6 @@ def test_colour_spread_over_several_hues_counts(fw, ui, page):
     assert r == g == 61 and b < 61  # yellow: two samples, as green and blue, the first hue of the three
 
 
-def test_light_mode_tints_the_paper_with_it(fw, ui, mcl, st):
-    page = Page(fw, ui, mcl, st, light=1)
-    Cover(fw, ui, page, (30, 60, 160))
-    paper = fw.fn(ui_name(fw.lib, 'flat_page'), C.c_uint)()
-    full = [v * 245 // 61 for v in (22, 30, 61)]
-    want = [(p * (255 - 46) + f * 46) // 255 for p, f in zip((paper >> 16 & 255, paper >> 8 & 255, paper & 255), full)]
-    assert ground(fw) == rgba(want[0] << 16 | want[1] << 8 | want[2])
-
-
 def test_the_ground_is_painted_under_the_page_and_the_art_s_corners(fw, ui, page):
     Cover(fw, ui, page, (30, 60, 160))
     canvas = Canvas(fw)
@@ -282,19 +282,8 @@ def test_no_ground_off_centred(fw, ui, mcl, st):
 def decoded(fw, ui, page, fmt=1, size=(8, 8), refused=0, rgb=(30, 60, 160), alpha=255):
     """img_cover's image all one colour, decoded to AWTK's 32-bit format fmt and said to be size (its buffer never
     under 8 x 8), or refused by the image manager: the locks taken on its buffer."""
-    at = ((0, 1, 2, 3), (3, 2, 1, 0), (2, 1, 0, 3), (1, 2, 3, 0))[(fmt - 1) % 4]  # BITMAP_RGBA_AT: r, g, b, a's bytes
     w, h = (max(n, 8) for n in size)
-    pixels, locks = C.create_string_buffer(bytes((*rgb, alpha)[at.index(k)] for k in range(4)) * (w * h), 4 * w * h), []
-    ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
-    def load(owner, name, bitmap, *_):
-        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = size
-        C.c_ushort.from_address(bitmap + 14).value = fmt
-        return refused
-    fw.mock('widget_load_image', load)
-    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: locks.append(bm) or C.addressof(pixels))
-    fw.mock('bitmap_get_line_length', lambda bm, *_: 4 * w)
-    fw.fn('np_centred_cover', None)()
-    return locks
+    return picture(fw, ui, page, [[(*rgb, alpha)] * w] * h, fmt=fmt, size=size, refused=refused)
 
 
 @pytest.mark.parametrize('fmt', [1, 2, 3, 4])
@@ -330,8 +319,8 @@ def test_no_cover_leaves_the_theme_s_ground(fw, ui, page):
 
 def test_a_grey_cover_after_a_coloured_one_is_its_own_grey(fw, ui, page):
     decoded(fw, ui, page)
-    decoded(fw, ui, page, rgb=(20, 20, 20))
-    assert ground(fw) == rgba(4 << 16 | 4 << 8 | 4)
+    decoded(fw, ui, page, rgb=(128, 128, 128))
+    assert ground(fw) == rgba(30 << 16 | 30 << 8 | 30)
 
 
 def test_the_page_is_painted_again_as_its_cover_is_read_and_off_centred_none_is(fw, ui, mcl, st, page):
@@ -371,7 +360,7 @@ def test_a_fill_is_the_ground_at_its_alpha_or_black_at_it_with_none(fw):
 
 
 @pytest.mark.parametrize('rgb, dark', [((200, 120, 100), (61, 36, 30)), ((255, 255, 255), (61, 61, 61)),
-                                       ((90, 200, 40), (33, 61, 22))])
+                                       ((90, 200, 40), (33, 61, 22)), ((30, 60, 160), (22, 30, 61))])
 def test_light_mode_tints_the_paper_channel_by_channel(fw, ui, mcl, st, rgb, dark):
     page = Page(fw, ui, mcl, st, light=1)
     decoded(fw, ui, page, rgb=rgb)
@@ -405,21 +394,6 @@ def test_the_volume_over_centred_s_bar_papers_it_and_its_times_in_the_ground(fw,
 
 
 # The rule, sample by sample
-
-def picture(fw, ui, page, rows, pad=0):
-    """img_cover's image from rows of (r, g, b, a) pixels, RGBA8888, each line pad bytes past its pixels."""
-    data = b''.join(b''.join(map(bytes, row)) + b'\xff' * pad for row in rows)
-    pixels = C.create_string_buffer(data, len(data))
-    ui.set_str(page.cover, b'image', b'file:///tmp/cover.jpg')
-    def load(owner, name, bitmap, *_):
-        C.c_uint.from_address(bitmap).value, C.c_uint.from_address(bitmap + 4).value = len(rows[0]), len(rows)
-        C.c_ushort.from_address(bitmap + 14).value = 1
-        return 0
-    fw.mock('widget_load_image', load)
-    fw.mock('bitmap_lock_buffer_for_read', lambda bm, *_: C.addressof(pixels))
-    fw.mock('bitmap_get_line_length', lambda bm, *_: len(rows[0]) * 4 + pad)
-    fw.fn('np_centred_cover', None)()
-
 
 def lattice(*parts):
     """64 samples: n of each (colour, n) in turn, opaque unless the colour brings its alpha; the rest mid grey."""
@@ -465,7 +439,8 @@ RULE = {  # the samples, and the ground worked by hand where the rule is a thres
     '832 are enough': (lattice((RED, 3), ((255, 188, 188), 1)), 61 << 16 | 22 << 8 | 22),
     'the last row counts': (lattice(((128, 128, 128), 56), (RED, 8)), 61 << 16 | 22 << 8 | 22),
     'the low channels stay where the saturation is under 166': (lattice(((200, 120, 100), 64)), 61 << 16 | 36 << 8 | 30),
-    'a sample votes its saturation': (lattice((RED, 32), ((200, 100, 100), 32)), None),
+    'a sample votes its saturation': (lattice((RED, 20), ((180, 255, 200), 40)), None),  # fewer samples, more saturation
+    'the bin after the winner counts toward its score': (lattice((RED, 23), (MINT, 22), (JADE, 9)), None),
     'the mean is taken before it is darkened': (lattice(((180, 90, 60), 16), ((250, 60, 20), 48)), 61 << 16 | 29 << 8 | 22),
     'a pale colour has its own hue': (lattice(((240, 150, 60), 20), ((255, 255, 0), 18), (MINT, 25)), None),
     'a neighbour counts half, red to rose': (lattice((AMBER, 20), (ROSE, 18), (MINT, 25)), None),
@@ -485,7 +460,8 @@ RULE = {  # the samples, and the ground worked by hand where the rule is a thres
 
 @pytest.mark.parametrize('samples, colour', RULE.values(), ids=RULE)
 def test_the_ground_by_the_rule(fw, ui, page, samples, colour):
-    """Each sample of the lattice counted as the header says: an 8 x 8 picture is its lattice."""
+    """Each sample of the lattice counted as the header says: an 8 x 8 picture is its lattice. A row with a value is
+    hand-worked; a row with None is checked against main_colour, the rule written out again in Python."""
     want = main_colour(samples)
     assert colour in (None, want)
     picture(fw, ui, page, [samples[i:i + 8] for i in range(0, 64, 8)])
