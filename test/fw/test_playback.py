@@ -586,6 +586,48 @@ def test_repeat_song_repeats_automatically_and_next_moves_on(player):
     assert player.next(0) >= 0 and player.mcl.pos == player.order()[player.s.cursor] != at
 
 
+def advanced(player, order, history=(), cursor=0, shuffle=1):
+    """Advanced play as it stands part way through this order, these tracks played before the one playing."""
+    fw, s, n = player.fw, player.s, len(order)
+    calloc = fw.fn('calloc', C.c_void_p, C.c_size_t, C.c_size_t)
+    s.order = C.cast(calloc(n + 1, C.sizeof(Entry)), C.POINTER(Entry))  # the sizes rebuild allocates
+    s.history = C.cast(calloc(4096, C.sizeof(C.c_uint)), C.POINTER(C.c_uint))
+    for i, index in enumerate(order):
+        s.order[i].index = index
+    for i, index in enumerate(history):
+        s.history[i] = index
+    s.active, s.shuffle, s.n, s.cursor, s.hn = 1, shuffle, n, cursor, len(history)
+
+
+def behind(player, most=64):
+    """View Queue's rows before the playing one (playback_played), the last most of them."""
+    out = (C.c_uint * most)()
+    return out[:player.fw.fn('playback_played', C.c_uint, C.POINTER(C.c_uint), C.c_uint)(out, most)]
+
+
+def test_the_rows_behind_the_playing_track_are_the_tracks_previous_goes_back_through_oldest_first(player):
+    """A track's own replays once, the playing one not among them when it is the last one played, and none the
+    order no longer has."""
+    advanced(player, [0, 1, 2, 3, 4, 5], history=[4, 1, 1, 6, 3, 2])
+    player.mcl.pos = 2
+    assert behind(player) == [4, 1, 3] and behind(player, 2) == [1, 3]
+    player.mcl.pos = 0  # not the last one played: that one is a row too
+    assert behind(player) == [4, 1, 3, 2]
+    player.mcl.pos = 6  # past the order: no row
+    assert behind(player) == []
+
+
+def test_x_of_n_is_the_playing_track_s_place_in_a_shuffle_s_order_and_a_track_s_index_otherwise(player):
+    place = player.fw.fn('playback_place', C.c_uint, C.c_uint)
+    advanced(player, [3, 1, 0, 2], cursor=2)
+    assert place(0) == 2  # the third the shuffle plays
+    assert place(1) == 1 and place(3) == 3  # not the one at the cursor: its index
+    player.s.shuffle = 0
+    assert place(0) == 0  # in order: its index
+    player.s.shuffle, player.s.cursor = 1, 4  # the round played out: no track at the cursor
+    assert place(0) == 0
+
+
 def test_repeat_song_next_at_a_rounds_end_moves_on(player):
     """Shuffle Songs and Repeat Song, the round played out and the next one drawn to start with the playing song:
     Next starts that round, so the song plays once more, and the Next after it moves on, as under Repeat All."""
