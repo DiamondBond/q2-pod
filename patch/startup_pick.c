@@ -129,12 +129,21 @@ static int can_toast(void) {
 }
 
 /* USB mode (navigation.c ringnav_usbmode, where the card's other jobs end): the job ends before
- * the card goes, its child killed, its slot cleared, no toast. */
+ * the card goes, its child killed and waited for, up to FF_GRACE_MS, its slot cleared, no toast. */
 void startup_card_away(void) {
     if (sp.step == SP_IDLE) return;
-    chapter_kill(sp.pid, 9);
+    int pid = sp.pid, status;
+    chapter_kill(pid, 9);
     stop_timer(&sp.timer);
     sp.step = SP_IDLE, sp.pid = 0;
+    /* as bt_handover.c's grace: a kill is not death. ponytail: uninterruptible I/O can outlast
+     * FF_GRACE_MS, as in ff_reap; the child is then left, a zombie once its I/O ends */
+    for (unsigned n = 0; n < FF_GRACE_MS / 20; ++n) {
+        int got = waitpid(pid, &status, 1); /* WNOHANG */
+        if (got == pid || (got < 0 && *__errno_location() != 4))
+            break; /* reaped, or none to reap */
+        sleep_ms(20);
+    }
     slot_clear(sp.slot);
 }
 
@@ -157,7 +166,8 @@ static int startup_poll(const void *unused) {
     if (!got || (got < 0 && *__errno_location() == 4)) { /* running, or EINTR */
         if (sp.killed && ran >= FF_GRACE_MS) return startup_end(0);
         /* ffmpeg's frames past SP_BYTES are killed at once, not after it ends: 166 KB of GIF
-         * made 7.4 MB. ponytail: every poll, up to SP_FRAMES stats; every few polls if slow */
+         * made 7.4 MB. ponytail: every poll, up to SP_FRAMES opens (fopen, fseek, ftell, fclose
+         * each); every few polls if slow */
         if (!sp.killed && (ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS) ||
                            (sp.step == SP_CONVERT && slot_frames(sp.slot) < 0)))
             chapter_kill(sp.pid, 9), sp.killed = 1, sp.at = time_now_ms();
@@ -227,9 +237,7 @@ static int startup_convert(const char *name) {
     tk_snprintf(sp.name, sizeof sp.name, "%s", name);
     rearm(&sp.timer, startup_poll, SP_POLL_MS);
     if (!sp.timer) { /* as coverflow_land.c ends its job: no poll, so none to end this one */
-        chapter_kill(pid, 9);
-        sp.step = SP_IDLE, sp.pid = 0;
-        slot_clear(sp.slot);
+        startup_card_away();
         return toast(tr("Could not save startup animation")), 0;
     }
     return 1;
@@ -256,8 +264,14 @@ static void pick_row(widget_t *view, int on, const char *name, int ctx) {
 }
 
 void startup_rows(widget_t *view) {
-    char in_use[SP_NAME];
-    int on = mark_slot(in_use) != 0, k = 0;
+    char in_use[SP_NAME], mark = mark_slot(in_use);
+    int on = mark != 0, k = 0;
+    /* an orphaned ffmpeg's frames (demo ended mid-job) sit in the slot nobody names. ponytail: an
+     * orphan still running refills it until the next page open */
+    if (sp.step == SP_IDLE) {
+        if (mark != 'a') slot_clear('a');
+        if (mark != 'b') slot_clear('b');
+    }
     void *d = opendir(SP_DIR);
     for (struct dirent *e; d && k < SP_ROWS && (e = readdir(d));) {
         const char *dot = strrchr(e->d_name, '.');

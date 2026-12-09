@@ -765,9 +765,9 @@ def test_a_failed_timer_ends_the_job_and_kills_its_child(fw):
     assert start.toasts == ['Could not save startup animation'] and len(fw.calls('fw_fork')) == 2  # not "Preparing"
 
 
-@pytest.mark.parametrize('why', ['toast', 'touch', 'shut down?', 'updatemusic_dialog', 'usbmode_page'])
+@pytest.mark.parametrize('why', ['toast', 'touch', 'screen off', 'shut down?', 'updatemusic_dialog', 'usbmode_page'])
 def test_the_end_of_the_job_toasts_only_where_a_toast_is_safe(fw, st, why):
-    """As durations_poll: not over a toast, a touch, the power-off prompt, the Update Library dialog or USB mode. The
+    """As durations_poll: not over a toast, a touch, a screen that is off, the power-off prompt, the Update Library dialog or USB mode. The
     job still ends (the animation is named and a next pick is taken); the toast is dropped, not kept for later."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
     ui = Ui(fw)
@@ -779,6 +779,8 @@ def test_the_end_of_the_job_toasts_only_where_a_toast_is_safe(fw, st, why):
         st('toasts').value = 1
     elif why == 'touch':
         fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    elif why == 'screen off':
+        fw.var('g_backlight_status', C.c_ubyte).value = 0
     elif why == 'shut down?':
         fw.var('g_poweroff_state', C.c_ubyte).value = 1
         name = C.create_string_buffer(b'confirminfo_dialog')
@@ -808,6 +810,44 @@ def test_usb_mode_ends_the_job_without_a_toast(fw):
     start.pids = [102]
     start.pick(ui, start.page(ui), 'wave.gif')
     assert not start.toasts and len(fw.calls('fw_fork')) == 2
+
+
+def test_usb_mode_waits_for_the_killed_child_before_clearing_its_slot(fw):
+    """A child that is not yet gone is polled every 20 ms, FF_GRACE_MS / 20 (50) times, then given up; the slot is
+    emptied after the waits, not before, and the call returns."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    started(fw, ui, start)
+    start.files.update(frames('a', 12))
+    seen = []
+    fw.mock('fw_waitpid', lambda *_: 0)
+    fw.mock('sleep_ms', lambda ms, *_: seen.append((ms, len([p for p in start.files if p.startswith(f'{BOOT_GIF}-a/')]))))
+    fw.mock('stock_usbmode_trampoline', lambda *_: 3)
+    fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None)
+    assert seen == [(20, 12)] * 50 and start.ended == {100: 9}
+    assert not any(p.startswith(f'{BOOT_GIF}-a/') for p in start.files)
+
+
+def test_the_picker_clears_the_slot_no_one_names_when_it_opens(fw):
+    """Frames an orphaned ffmpeg left in the slot BOOT_GIF doesn't name go when the page opens; the named slot's stay.
+    With no marker both go. While a job runs nothing is cleared."""
+    start = Startup(fw, ['wave.gif'], {BOOT_GIF: b'a\nwave.gif', **frames('a', 5), **frames('b', 7)})
+    start.page(Ui(fw))
+    assert len(frames('a', 5).keys() & start.files.keys()) == 5
+    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
+    start = Startup(fw, ['wave.gif'], {**frames('a', 5), **frames('b', 7)})
+    start.page(Ui(fw))
+    assert not any(p.startswith(f'{BOOT_GIF}-') for p in start.files)
+
+
+def test_the_picker_leaves_the_slots_alone_while_a_job_runs(fw):
+    """The job's own slot is being written: opening the page again does not empty it."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    started(fw, ui, start)
+    start.files.update(frames('a', 6))
+    start.page(ui)
+    assert len(frames('a', 6).keys() & start.files.keys()) == 6
 
 
 def test_ffmpeg_is_killed_as_its_frames_pass_the_cap(fw):
