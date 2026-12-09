@@ -594,3 +594,39 @@ def test_the_covers_with_no_memory_for_an_order_keep_stock_s_and_say_album(cover
     q.run_timers()
     faults.arm(q.fw)
     assert c.sort == 0 and c.albums == c.stock and faults.failed(q.fw)
+
+
+def test_an_order_made_again_holds_no_more_and_one_out_of_memory_nothing_of_its_own(lib):
+    """ordered's rows, listens and stock rows go as each order is made, and its rows as one runs out of memory part
+    way: from an order to the same one again, or to one that fails, the firmware holds what it held. The orders
+    that ask the library nothing are the ones made again: a query's rows are the model's, which frees none."""
+    q, _ = lib
+    first = load(q)
+    again = q.fw.fn('coverflow_sort', C.c_int, C.c_void_p, C.c_int)
+    for by in 3, 4, 5:  # Most Played, Random, Rating
+        assert again(q.showlist, by) == 1
+        held = faults.held(q.fw)
+        assert again(q.showlist, by) == 1 and faults.held(q.fw) == held, by
+    failed = faults.failed(q.fw)
+    faults.arm(q.fw, calloc_from=96 * len(first))  # ARTIST_KEY, a row: the names alone
+    assert again(q.showlist, 5) == 1 and faults.failed(q.fw) == failed  # Rating asks for no names
+    assert again(q.showlist, SORT_ARTIST) == 0
+    faults.arm(q.fw)
+    assert faults.failed(q.fw) > failed and faults.held(q.fw) == held
+
+
+def test_an_order_that_is_not_year_s_makes_no_years(covers):
+    q, c = covers
+    pick(q, SORT_ARTIST, named(q, c, 'Eps')[1])
+    q.run_timers()
+    assert c.sort == SORT_ARTIST and not q.fw.var('coverflow_albums__years', C.c_void_p).value
+
+
+def test_most_played_ranks_the_list_s_first_album_by_its_listens_too(lib):
+    q, _ = lib
+    first = load(q)
+    plays = {first[0][3]: 3, first[2][3]: 9, first[3][3]: 1}  # each by its row's song
+    q.disk.files['/mnt/data/ringnav-plays'] = b''.join(
+        struct.pack('<2I', key(path), n) for path, n in plays.items()).ljust(8 * O['PLAYS_SLOTS'], b'\0')
+    order(q, 4)
+    assert whole(q)[:4] == [first[2], first[0], first[3], first[1]]  # 9, 3, 1, then the unplayed as they were
