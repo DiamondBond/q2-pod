@@ -14,7 +14,7 @@ libpng 1.2 and round-trips zlib; SQLite runs an FTS3 and an R*Tree query; ffmpeg
 encodes as the payload's art and photo paths do. Needs bwrap, unsquashfs, and the toolchain and
 component outputs tools/thirdparty.py caches (a build has made them).
 """
-import json, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
+import json, os, pathlib, re, shutil, ssl, subprocess, sys, tarfile, tempfile, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 import thirdparty
 
@@ -71,7 +71,10 @@ def main(argv):
         for name, rel in (('curl', 'usr/bin/curl'), ('openssl', 'usr/bin/openssl'), ('sqlite', 'usr/bin/sqlite3')):
             if name in versions:
                 shutil.copy(thirdparty.build(name)/rel, tools/pathlib.Path(rel).name)
-        shutil.copy('/etc/ssl/certs/ca-certificates.crt', tools/'host-ca.pem')
+        # The host's CA bundle, wherever this distribution keeps it
+        shutil.copy(next(p for p in (ssl.get_default_verify_paths().cafile, '/etc/ssl/certs/ca-certificates.crt',
+                                     '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/ca-bundle.pem') if p and os.path.exists(p)),
+                    tools/'host-ca.pem')
         if 'libpng' in versions:
             png, z = thirdparty.build('libpng'), thirdparty.build('zlib')
             (tmp/'png.c').write_text(PNG_TEST)

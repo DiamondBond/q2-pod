@@ -14,7 +14,7 @@
 - squashfs-tools 4.6 or later (tested with 4.6.1 and 4.7.5)
 - ImageMagick 6 or 7 for the iPod UI's settings icons (`convert` or `magick`; tested with 6.9.12)
 - The test dependencies: `pip install -r requirements.txt`
-- For the rebuilt third-party components ([third-party.md](third-party.md)): the network on the first build, which builds a MIPS toolchain and the pinned sources into `~/.cache/q2-thirdparty` (about a quarter of an hour, once; it needs a C and C++ compiler, make, autoconf, automake, libtool, bison, flex, texinfo, gawk, patch and xz); bwrap and qemu-mipsel for `test/thirdparty.py`
+- For the rebuilt third-party components ([third-party.md](third-party.md)): the network on the first build, which builds a MIPS toolchain and the pinned sources into `~/.cache/q2-thirdparty` (about a quarter of an hour with 16 jobs, once, and some 6 GB of disk meanwhile; it needs a C and C++ compiler, make, autoconf, automake, libtool, m4, bison, flex, texinfo, gawk, patch, perl, python3, pkg-config, the curses headers, and bzip2, xz, unzip, file and which); bwrap and qemu-mipsel for `test/thirdparty.py`
 - The original stock ZIP. Its SHA-256 is:
 
 ```text
