@@ -250,6 +250,27 @@ def test_the_flat_pages_take_the_stated_text_and_muted(fw, card, ct, st, world, 
     assert (final('msg_heading'), final('msg_line')) == (ink[light], quiet[light])
 
 
+@pytest.mark.parametrize('lines', [(b'color bg #000000', b'color text #8a8a8a', b'color muted #6e6e6e'),
+                                   (b'color bg #f3efe6', b'color text #161513', b'color muted #47443e')], ids=['zune', 'paper'])
+def test_a_flat_message_page_draws_its_stated_text(fw, card, st, world, lines):
+    """What the style hook draws a message page's heading and line in, past the card page's flip: the stated text and
+    muted as fitted, within unflip's rounding (it inverts by the page's and the ink's means, truncated: a step on a grey
+    page, 3 on Paper's tinted one). Zune's #8a8a8a heading came out #4a4a4a, flipped twice; Paper's #161513 #313235."""
+    from test_nav_painters import style_ink
+    load(fw, card, theme_file(*lines))
+    light = fw.fn('ipod_light', C.c_int)()
+    ink, quiet = flat(fw)
+    win = world.window('usbmode_page')
+    world.add(win, 'img_usbmode', 'image')
+    world.add(win, 'scrlabel_info', 'hscroll_label', box=(20, 200, 335, 30), text='USB Connected')
+    ui_load(fw, st, b'usbmode_page', win)
+    msg_paint(fw, win)
+    drawn = lambda n: style_ink(fw, world[named(world, win, n)].props['style:normal:text_color'] & 0xffffffff)
+    for name, want in (('msg_heading', ink[light]), ('msg_line', quiet[light])):
+        assert max(abs((drawn(name) >> s & 255) - (rgba(want) >> s & 255)) for s in (0, 8, 16)) <= 3, name
+    assert drawn('msg_heading') == rgba(ink[light]) or lines[0] != b'color bg #000000'  # Zune's: exactly
+
+
 def test_text_on_a_lit_control_is_the_stated_select_text(fw, card, scheme_at):
     """A lit control is the stated select (flat_on): the prompt's lit button and Set Time's lit field write on it what
     the lit rows do, the select-text as fitted, where white read 2.46:1 on this green."""
