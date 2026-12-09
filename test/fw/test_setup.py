@@ -814,6 +814,122 @@ def test_a_failed_copy_leaves_the_key_alone_and_setup_on_the_language_screen(q2)
     assert q2.flash.get('Q2POD', 'SETUP') == '0' and q2.flash.get('Q2POD', 'LANG') is None and 'Deutsch' in q2.rows()
 
 
+@pytest.mark.parametrize('bars', [0, 1])
+def test_one_bar_of_signal_is_a_link_and_none_is_none(q2, bars):
+    """The Wi-Fi row's Connected, the Wi-Fi screen passed over, and More Languages…' download all go by it."""
+    on_card(q2)
+    signal = [-1]
+    wifi_screen(q2, signal)
+    signal[0] = bars
+    q2.run_timers()  # a second on
+    assert q2.row('Wi-Fi:') == ('Wi-Fi: Connected' if bars else 'Wi-Fi: Off')
+    q2.tap('Continue')
+    q2.run_timers()
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert ('Get Started' if bars else NOTE) in q2.rows()  # back from Language: past the Wi-Fi screen with a link
+    q2.tap('Get Started' if bars else 'Continue')
+    q2.run_timers()
+    q2.tap('More Languages…')
+    q2.run_timers()
+    assert q2.fw.var('netupdate__sh', Sh).job == (JOB_LANG if bars else 0) and (NOTE in q2.rows()) == (not bars)
+
+
+def test_the_pack_s_download_says_so_before_its_first_percent(q2):
+    on_card(q2)
+    wifi_screen(q2, [3])
+    q2.tap('More Languages…')
+    q2.fw.var('netupdate__sh', Sh).stage = 1
+    q2.run_timers()  # a second on
+    assert q2.rows() == ['Language', 'English', 'Downloading']
+
+
+def test_a_screen_with_no_live_row_writes_none_as_setup_comes_to_the_front_or_a_second_passes(q2):
+    lit(q2)
+    front(q2)
+    q2.run_timers()
+    assert 'Get Started' in q2.rows() and all(a[0] for _, a in q2.fw.calls('widget_set_text_utf8'))
+
+
+def timer(q, name):
+    """setup.c's timer function name, as timer_add is handed it."""
+    return C.cast(q.fw.fn(f'setup__{name}', C.c_int, C.c_void_p), C.c_void_p).value
+
+
+def test_the_live_row_is_read_each_second_and_a_screen_changes_at_the_next_pass(q2):
+    lit(q2)
+    q2.tap('Get Started')
+    armed = {a[0]: a[2] for _, a in q2.fw.calls('timer_add')}
+    assert armed[timer(q2, 'live_tick')] == 1000 and armed[timer(q2, 'step')] == 0
+
+
+def test_return_alone_goes_back_and_stock_never_has_it(q2):
+    lit(q2)
+    q2.tap('Get Started')
+    q2.run_timers()
+    assert q2.key_up(KEY_RETURN + 1) == 0  # another key: stock's own
+    q2.run_timers()
+    assert 'Wi-Fi' in q2.rows()
+    assert q2.key_up(KEY_RETURN) == 11  # STOP
+    q2.run_timers()
+    assert 'Get Started' in q2.rows()
+
+
+def test_setup_shut_with_a_screen_change_pending_leaves_no_step_behind(q2):
+    lit(q2)
+    q2.tap('Get Started')
+    assert [fn for fn, _ in q2.timers.values()].count(timer(q2, 'step')) == 1
+    q2.shut(q2.screen.top)
+    assert timer(q2, 'step') not in [fn for fn, _ in q2.timers.values()]
+
+
+def test_the_pack_s_end_on_another_screen_and_a_restart_with_setup_shut_on_theme_change_nothing(q2):
+    lit(q2)
+    reach(q2, 'Playback')
+    q2.fw.fn('setup_languages', None)()
+    q2.run_timers()
+    assert 'Playback' in q2.rows()  # not the Language screen again
+    for _ in range(3):
+        q2.tap('Continue')
+        q2.run_timers()
+    assert 'Theme' in q2.rows()
+    q2.shut(q2.screen.top)
+    q2.fw.fn('setup_restart', None)()  # Appearance's, with no Setup under it
+    assert q2.flash.get('Q2POD', 'SETUP') == '0'
+
+
+def test_the_pack_s_end_with_setup_shut_on_language_arms_nothing(q2):
+    lit(q2)
+    reach(q2, 'Language')
+    q2.shut(q2.screen.top)
+    q2.fw.fn('setup_languages', None)()
+    assert timer(q2, 'step') not in [fn for fn, _ in q2.timers.values()]
+
+
+@pytest.mark.parametrize('ini, mode, text', [({}, 0, '10min'), ({'Q2POD_CHARGELIMIT': '1'}, 4, '30min')],
+                         ids=['charge limit off', 'from one time to the next'])
+def test_auto_shutdown_asks_nothing_with_charge_limit_off_or_from_one_time_to_the_next(fw, library, tmp_path, ini, mode, text):
+    q = arrive(fw, library, tmp_path, keyless(**ini))
+    q.var('g_savepower_mode').value = mode
+    reach(q, 'Power')
+    q.confirm = 0  # Cancel, were it asked
+    q.click('Auto-shutdown')
+    assert q.dialogs == [] and q.row('Auto-shutdown') == f'Auto-shutdown: {text}'
+    assert q.fw.calls('reset_poweroptions_timer')[-1][1][:3] == (1, 1, 0)
+
+
+def test_a_time_set_while_the_question_is_up_is_kept(fw, library, tmp_path):
+    q = arrive(fw, library, tmp_path, keyless(Q2POD_CHARGELIMIT='1'))
+    reach(q, 'Power')
+
+    def question(name):
+        q.var('g_savepower_mode').value = 8  # 30min, as the Standby page under it would set
+        return 10  # Accept
+    q.dialog = question
+    q.click('Auto-shutdown')
+    assert q.var('g_savepower_mode').value == 8 and q.flash.get('SYSSET', 'SAVEPOWERMODE') is None
+
+
 @pytest.mark.parametrize('key,title', [('3', 'Playback'), ('6', 'Theme'), ('7', 'Tips')])
 def test_a_screen_number_opens_setup_there_and_writes_0(fw, library, tmp_path, key, title):
     q = arrive(fw, library, tmp_path, Flash(Q2POD_SETUP=key))
