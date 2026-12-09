@@ -738,7 +738,7 @@ for f in update.tar.gz update.tarx 'my update.tar' update.zip firmware.bin updat
 done
 rm -rf /mnt/mmc/Keep
 
-echo; echo "############ DEVICE APPLET: no dependency on 'stat' (absent on device busybox 1.31.1)"
+echo; echo "############ DEVICE APPLET: no dependency on 'stat' (absent from the device's busybox, which has stock 1.31.1's applets)"
 grep -qE 'stat -c|busybox stat' "$CGI" && bad "q2cgi invokes the 'stat' applet, which the device busybox lacks" || ok "no 'stat' applet dependency (size via ls -ln, mtime via date -r)"
 
 echo; echo "############ FILESYSTEM BOUNDARY"

@@ -17,7 +17,7 @@ const char *netupdate_tag(const char *location) {
 /* Info-ZIP's takes the same options; quiet, as it warns of -x patterns nothing matched. */
 #define UNZIP "unzip 2>/dev/null"
 #else
-#define UNZIP "busybox unzip" /* stock busybox 1.31.1 */
+#define UNZIP "busybox unzip" /* lists as stock's 1.31.1 did (docs/third-party.md#busybox) */
 #endif
 #define CARD PEQ_ROOT "/mnt/mmc"
 #define SH_DIR CARD "/.q2"
