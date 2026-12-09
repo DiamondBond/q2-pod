@@ -13,6 +13,7 @@ from test_radio import Hs, Rd, Sp  # test_radio.py keeps the mirror
 KEY_PLAY, KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_PLAY'], O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
 NEXT, PLAYPAUSE, PREV, STOP, PAUSE, PLAYCD, PAUSECD, PLAYKEY = 163, 164, 165, 166, 119, 200, 201, 207
 PLAYING, PAUSED, STOPPED = 2, 3, 1
+HEADPHONE, BLUETOOTH, USB = 0, 1, 2  # mclGetOutputWay
 PAIRS, LINK_MAC, STOCK_STATUS = 0xa51cc0, 0xa51d18, 0x4ffb80  # pdeq_btpairlist, BTLINKMAC, stock's status callback
 
 
@@ -142,6 +143,16 @@ def test_playing_again_since_cancels_the_resume(fw):
     assert ears(fw, player, 3) == [1]
 
 
+@pytest.mark.parametrize('after, resumes', [(1500, True), (1501, False)])
+def test_playing_up_to_1_5_s_after_an_ear_pause_is_the_player_slow_to_report_it(fw, after, resumes):
+    player = Player(fw)
+    ears(fw, player, 3, 1)
+    player.status = PLAYING
+    ears(fw, player, 1, step=after)
+    player.status = PAUSED
+    assert ears(fw, player, 3) == [1 + resumes]
+
+
 def test_a_bud_back_long_after_still_resumes(fw):
     player = Player(fw)
     assert ears(fw, player, 3, 1) == [0, 1]
@@ -201,6 +212,15 @@ def test_a_headset_pause_long_before_a_bud_comes_out_is_the_user_s(fw):
     fw.fn('headset_command', None, C.c_int)(PAUSE)
     assert ears(fw, player, 1, step=2000) == [1]
     assert ears(fw, player, 3) == [1]
+
+
+@pytest.mark.parametrize('after, resumes', [(1499, True), (1500, False)])
+def test_a_headset_pause_is_the_bud_s_under_1_5_s_before_it_comes_out(fw, after, resumes):
+    player = Player(fw)
+    ears(fw, player, 3)
+    fw.fn('headset_command', None, C.c_int)(PAUSE)
+    ears(fw, player, 1, step=after)
+    assert ears(fw, player, 3) == [1 + resumes]
 
 
 def test_a_command_between_a_headset_pause_and_a_bud_coming_out_makes_the_pause_the_user_s(fw):
@@ -339,6 +359,17 @@ def test_a_pause_press_well_after_an_ear_pause_cancels_its_resume(fw):
     ears(fw, player, 3, 1)
     command(fw, player, PAUSE, step=2000)
     assert ears(fw, player, 3) == [1]
+
+
+@pytest.mark.parametrize('code, after, toggles', [
+    (PLAYPAUSE, 1499, [1, 2]), (PLAYPAUSE, 1500, [2, 2]),  # the echo, then the buds resume; a press plays
+    (PAUSE, 1499, [1, 2]), (PAUSE, 1500, [1, 1]),  # a press cancels the resume
+])
+def test_a_key_is_an_ear_pause_s_echo_under_1_5_s_after_it(fw, code, after, toggles):
+    player = Player(fw)
+    ears(fw, player, 3, 1)
+    command(fw, player, code, step=after)
+    assert [player.toggles(), *ears(fw, player, 3)] == toggles
 
 
 def link(fw, resume='0'):
@@ -500,6 +531,13 @@ def test_a_streaming_page_on_top_is_focused(fw, page, focused):
     assert fw.fn('media_focused', C.c_int)() == focused
 
 
+@pytest.mark.parametrize('flag, receiving', [(2, 1), (0, 0)])
+def test_the_bluetooth_receive_page_open_keeps_the_keys_for_the_phone(fw, flag, receiving):
+    """Stock's receive flag: its page's init sets 2, its close 0."""
+    fw.var('bt__recv_pageflag', C.c_ubyte).value = flag
+    assert fw.fn('media_receiving', C.c_int)() == receiving
+
+
 @pytest.mark.parametrize('page', ['spotify_page', 'radio_page'])
 def test_a_focused_page_whose_player_isn_t_running_leaves_the_key_to_stock(fw, page):
     player = Player(fw)
@@ -562,17 +600,20 @@ def test_headphones_required_with_none_lets_play_pause_only_pause(fw, status, fo
 @pytest.mark.parametrize('forbidden', [0, 1])
 def test_headphones_required_with_none_skips_no_track(fw, key, skip, forbidden):
     Player(fw)
-    fw.mock('check_forbid_play_no_headset', lambda *_: forbidden)
+    asked = []
+    fw.mock('check_forbid_play_no_headset', lambda quiet, *_: asked.append(quiet) or forbidden)
     fw.fn('media_key', None, C.c_uint)(key)
-    assert len(fw.calls(skip)) == (not forbidden)
+    assert len(fw.calls(skip)) == (not forbidden) and asked == [0]  # stock's message, as for Play/Pause
 
 
-def test_a_focused_spotify_page_takes_the_keys_from_a_radio(fw):
+@pytest.mark.parametrize('key, command', [(KEY_FWD_BTN, b'n'), (KEY_PLAY, b'p')])
+def test_a_focused_spotify_page_takes_the_keys_from_a_radio(fw, key, command):
+    """The radio plays on: Play/Pause would stop it."""
     player = Player(fw)
     players(fw, radio=9, spotify=1)
     top_window(fw, 'spotify_page')
-    fw.fn('media_key', None, C.c_uint)(KEY_FWD_BTN)
-    assert sent(fw) == [b'n'] and player.toggles() == 0
+    fw.fn('media_key', None, C.c_uint)(key)
+    assert sent(fw) == [command] and player.toggles() == 0
 
 
 def test_a_playing_radio_takes_the_keys(fw):
@@ -1233,6 +1274,12 @@ def test_a_connect_still_under_way_half_a_second_in_is_waited_for(fw):
     assert len(kernel.sockets) == 1 and kernel.delivered == 3
 
 
+def test_a_connect_completing_as_the_second_ends_is_still_used(fw):
+    kernel = Kernel(fw, connect=-1, connected=1000)
+    kernel.run()
+    assert len(kernel.sockets) == 1 and kernel.delivered == 3
+
+
 def test_a_connect_that_never_completes_is_given_up_within_a_second(fw):
     kernel = Kernel(fw, connect=-1, connected=None, passes=4)
     kernel.run()
@@ -1275,6 +1322,12 @@ def test_the_worker_drains_every_report_in_one_pass_and_keeps_the_last_ear_one(f
     kernel = Kernel(fw, packets=[OTHER, bytes([4, 0, 4, 0, 6, 0, 1, 0]), OTHER, EAR, OTHER])
     assert kernel.run().report == 4 | 3
     assert kernel.queued[:2] == [5, 0] and set(kernel.recvs) == {MSG_DONTWAIT}  # all read before the next select
+
+
+def test_a_one_byte_packet_neither_closes_the_socket_nor_ends_the_drain(fw):
+    kernel = Kernel(fw, packets=[b'\x04', EAR])
+    assert kernel.run().report == 4 | 3
+    assert kernel.queued[:2] == [2, 0] and kernel.closed.count(AAP) == 1  # read in one pass; closed at the end
 
 
 def test_a_pass_reads_64_reports_the_last_included(fw):
@@ -1554,6 +1607,10 @@ def test_bt_init_registers_the_lists_and_callbacks_first(fw):
     assert order == ['initBluetoothParam', 'btctl_set_prompt_callback', 'btctl_device_status_callback',
                      'btctl_set_a2dp_callback', 'btctl_create_daemon_thread']
     assert fw.calls('btctl_create_daemon_thread')[0][1][0] == 0x700
+    # stock's own prompt callback, and its A2DP one with the context openBluetooth gives it (0x4fe108)
+    assert fw.calls('btctl_set_prompt_callback')[0][1][:2] == (0x4fd720, 0)
+    a2dp = C.addressof(C.c_char.in_dll(fw.lib, 'btrecvA2dpFunc'))
+    assert fw.calls('btctl_set_a2dp_callback')[0][1][:2] == (a2dp, 0x01020304)
 
 
 def status_callback(fw):
@@ -1635,6 +1692,23 @@ def test_the_eq_output_is_what_plays(fw, way, output, bal, po, want):
     fw.var('g_bal_status', C.c_ubyte).value = bal
     fw.var('g_po_status', C.c_ubyte).value = po
     assert output_key(fw) == want
+
+
+@pytest.mark.parametrize('way, output, bal, po, lineout, want', [
+    (BLUETOOTH, 0, 0, 0, 0, 1),                     # Bluetooth: whatever the jacks say
+    (USB, 1, 1, 1, 0, 0),                           # the USB DAC: never
+    (HEADPHONE, 1, 1, 0, 0, 1), (HEADPHONE, 1, 0, 0, 0, 0),  # 4.4 mm, plugged in or out
+    (HEADPHONE, 0, 0, 1, 0, 1), (HEADPHONE, 0, 1, 0, 0, 0),  # 3.5 mm, plugged in or out
+    (HEADPHONE, 0, 0, 0, 0, 0),                     # no jack in
+    (HEADPHONE, 0, 0, 1, 1, 0), (HEADPHONE, 1, 1, 0, 1, 0),  # Line Out: never
+])
+def test_crossfeed_follows_headphones_and_bluetooth_only(fw, way, output, bal, po, lineout, want):
+    fw.mock('mclGetOutputWay', lambda *_: way)
+    fw.var('g_headset_output', C.c_ubyte).value = output
+    fw.var('g_bal_status', C.c_ubyte).value = bal
+    fw.var('g_po_status', C.c_ubyte).value = po
+    fw.var('g_output_way', C.c_ubyte).value = lineout
+    assert fw.fn('headset_headphones', C.c_int)() == want
 
 
 @pytest.mark.parametrize('items, want', [([(3, 'AA:BB:CC:DD:EE:FF')], 'AA:BB:CC:DD:EE:FF'), ([(5, 'AA:BB:CC:DD:EE:FF')], None),
