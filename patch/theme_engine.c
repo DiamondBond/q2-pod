@@ -67,6 +67,20 @@ unsigned unflip(unsigned v) {
     int p = mean(S->paper), d = mean(S->ink) - p, u = d ? ((int)v - p) * 255 / d : (int)v;
     return (unsigned)(u < 0 ? 0 : u > 255 ? 255 : u);
 }
+/* The grey whose flip is nearest c, a 0xRRGGBB, as 0xRRGGBB: c projected onto the flip's line from
+ * the paper to the ink, rounded, so it holds where the two means are close (a blue page under green
+ * text), which unflip's means alone don't. Only where the flip is on; text_ink's, on a card page.
+ */
+unsigned unflip_rgb(unsigned c) {
+    const scheme_t *S = light_row();
+    int n = 0, d = 0;
+    for (int s = 0; s < 24; s += 8) {
+        int p = (int)(S->paper >> s & 255), k = (int)(S->ink >> s & 255) - p;
+        n += ((int)(c >> s & 255) - p) * k, d += k * k;
+    }
+    int u = d ? (2 * n * 255 + d) / (2 * d) : 0;
+    return (unsigned)(u < 0 ? 0 : u > 255 ? 255 : u) * 0x010101u;
+}
 
 /* Every colour the payload draws passes here (peq.h wraps the canvas setters), as stock's pass
  * the style and image hooks: flipped in Light Mode. A clear colour stays 0: stock tests for it

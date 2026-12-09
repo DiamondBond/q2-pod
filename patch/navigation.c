@@ -3095,9 +3095,9 @@ const char *style_key(char *key, const char *state, const char *name) {
  **************************************************************************************************/
 
 /* A label's final ink, 0xAARRGGBB in its first n states, stored as what Light Mode's style hook
- * turns into it, so stored for this half: on a card page, whose flip is no inverse of itself, a
- * grey as the grey its flip turns into the colour's mean (unflip): the flip carries only greys, and
- * a near-grey's channels unflipped apart would leave its range. text_inks writes it again when the
+ * turns into it, so stored for this half: on a card page, whose flip is no inverse of itself, the
+ * grey whose flip is nearest the colour (unflip_rgb): the flip carries only greys, and a
+ * near-grey's channels unflipped apart would leave its range. text_inks writes it again when the
  * half changes. */
 const char *const ink_state[] = { "normal",
                                   "pressed",
@@ -3117,8 +3117,8 @@ const char *const ink_state[] = { "normal",
 void text_ink(widget_t *w, unsigned color, int n) {
     char key[STYLE_KEY];
     unsigned c = color & 0xffffffu, ink = st.card_page ? c : flip_if(ipod_light(), c);
-    if (st.card_page && neutral(c))
-        ink = unflip(((c >> 16) + (c >> 8 & 255) + (c & 255)) / 3) * 0x010101u;
+    if (st.card_page && neutral(c)) ink = unflip_rgb(c);
+    if (st.card_page && ink == 0xaaaaaau) ink = 0xababab; /* not stock's muted: the hook swaps it */
     ink = (RGBA(ink) & 0xffffffu) | (color & 0xff000000u);
     widget_set_prop_int(w, "_final", (int)color);
     widget_set_prop_int(w, "_final_n", n);
