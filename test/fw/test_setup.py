@@ -279,6 +279,57 @@ def test_skip_ends_setup_for_good(q2):
     assert q2.top() == 'home_page' and q2.flash.get('Q2POD', 'SETUP') == '0'
 
 
+THEME_LINES = ['Pill-shaped bars and rounded tiles', 'Full-width bars in the accent colour',
+               'The iPod look: a glossy bar, smaller rows', 'Classic with flat Quick Settings and prompts']
+# Each screen's rows in order (None: a Settings row, its label Settings' own), and the row its wheel is on
+LISTS: dict[str, tuple[list[str | None], int]] = {
+    'Welcome to Q2 Pod': (['Get Started', 'Skip'], 0), 'Wi-Fi': (['Wi-Fi: Off', 'Continue'], 1),
+    'Language': (['English', 'More Languages…'], 0), 'Playback': ([None, None, None, 'Continue'], 3),
+    'System': ([None, None, 'Continue'], 2), 'Power': (['Auto-shutdown: Off', None, None, 'Continue'], 3),
+    'Theme': ([None, None, None, None], 0), 'Tips': ([tip for tip, _ in TIPS], 0)}
+
+
+def listed(q):
+    """The top window's list as page_list and its rows lay it out: the list's item height, the height its rows scroll
+    over, the rows its wheel counts, and each row's labels' texts with its box."""
+    s = q.screen
+    (rows,) = [w for w in s.subtree(s.top) if s.types[w] == 'list_view']
+    (view,) = s.kids[rows]
+    items = [([s.texts.get(label) for label in s.kids[item]], s.at(item)) for item in s.kids[view]]
+    return s.props[rows]['item_height'], s.props[view]['virtual_h'], s.props[view]['_ringnav_count'], items
+
+
+@pytest.mark.parametrize('title', LISTS)
+def test_each_screen_is_its_rows_one_under_another_with_the_wheel_on_its_row(q2, title):
+    on_card(q2)  # More Languages…
+    q2.fw.mock('get_wifisignal', lambda *_: -1)
+    lit(q2)
+    if title != 'Welcome to Q2 Pod':
+        reach(q2, title)
+    captions, on = LISTS[title]
+    item, virtual, count, rows = listed(q2)
+    h = rows[0][1][3]
+    assert q2.rows()[0] == title and q2.selected() == on and (item, virtual, count) == (h, len(rows) * h, len(rows))
+    assert [box for _, box in rows] == [(0, i * h, 375, h) for i in range(len(captions))]
+    assert all(want in (None, texts[0]) for want, (texts, _) in zip(captions, rows))
+    if title == 'Theme':
+        assert [texts[1] for texts, _ in rows] == THEME_LINES and rows[on][0][0] == 'Minimal'
+    if title == 'Tips':
+        assert [texts[1] for texts, _ in rows] == [line for _, line in TIPS]
+
+
+def test_the_wifi_screen_s_notes_are_two_grey_16_px_lines_the_rows_full_width_under_them(q2):
+    wifi_screen(q2, [-1])
+    s = q2.screen
+    (rows,) = [w for w in s.subtree(s.top) if s.types[w] == 'list_view']
+    notes = [w for text in (NOTE, NOTE2) for w, said in s.labels(s.top) if said == text]
+    y = s.at(rows)[1] - 48  # where the rows were: under the title
+    assert [s.at(w) for w in notes] == [(20, y, 335, 24), (20, y + 24, 335, 24)] and s.at(rows)[::2] == (0, 375)
+    for w in notes:
+        assert s.props[w].get('style:normal:text_color') == C.c_int(0xffaaaaaa).value
+        assert s.props[w].get('style:normal:font_size') == 16
+
+
 @pytest.mark.parametrize('starts,section,key', [('Album View', 'PLAYSET', 'ALBUMTYPE'),
                                                 ('Artists', 'PLAYSET', 'ARTISTTYPE'),
                                                 ('Enlarged Album Art', 'PLAYSET', 'COVERMODE')])
