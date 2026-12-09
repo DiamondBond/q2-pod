@@ -22,7 +22,7 @@ static struct {
     int lang;           /* the Language screen's row selected as it was built */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
-    int alone;          /* Tips opened from About: Return closes it */
+    int alone;          /* Tips opened from System settings: Return closes it */
     int pods[3];        /* each row's Settings row (a POD_* id) on the screen, by index */
     unsigned go;        /* the timer that shows next */
     unsigned tick;      /* the timer that reads live again */
@@ -119,7 +119,7 @@ static int setup_front(void *ctx, event_t *event) {
     return 0;
 }
 /* Return goes back a screen, and leaves Setup on the first one, as any page does. Tips opened from
- * About closes instead: the screen before it is Theme, which is not on show. */
+ * System settings closes instead: the screen before it is Theme, which is not on show. */
 static int setup_keyup(void *ctx, event_t *event) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     later(su.alone ? -1 : su.screen - 1);
@@ -321,7 +321,7 @@ static void setup_open(int screen) {
     page_open_at(screen);
 }
 
-/* About's Tips row (settings.c): the Tips screen over About, alone. Nothing is written and
+/* System settings' Tips row (settings.c): the Tips screen over it, alone. Nothing is written and
  * Auto-standby stays as it is; Return or a tip's Centre closes it. Does nothing while Setup is
  * open. */
 void setup_tips(void) {

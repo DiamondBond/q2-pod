@@ -639,8 +639,8 @@ static const unsigned char library_order[] = {
     10 /* Disc Headings */, 6 /* Folder Root */,        0 /* Folder skip */,
     9 /* Album Skip */,     7 /* Folder art */,
 };
-/* Connections, personalisation and daily controls, then device maintenance and About, then stock's
- * Certification (its tenth row, the FCC ID page).
+/* Connections, personalisation and daily controls, then device maintenance, About and Tips, then
+ * stock's Certification (its tenth row, the FCC ID page).
  * Stock's Wheel Function, In-Vehicle, General and System stay hidden, its page left whole: the
  * wheel is Q2 Pod's (tools/build.py WHEEL_MODE), Power and Controls have In-Vehicle's, Key tone's
  * and Buttons lock's rows (pod_click, and the keylock page row), and the rows stock moved to System
@@ -660,6 +660,7 @@ static const unsigned char sysset_order[] = {
     7 /* General, hidden */,
     8 /* System, hidden */,
     14 /* About */,
+    15 /* Tips */,
     9 /* Certification */,
 };
 
@@ -1195,6 +1196,11 @@ static void boot_row(widget_t *view) {
     widget_on(button, EVT_CLICK, boot_click, label);
     boot_text(label);
 }
+/* System settings' Tips row, under About: the Tips screen of Setup, alone (setup.c setup_tips). */
+static int tips_click(void *ctx, event_t *event) {
+    setup_tips();
+    return 0;
+}
 int ringnav_systemset(widget_t *win, void *ctx) {
     int result = stock_systemset_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_sysset", 1) : (void *)0;
@@ -1210,6 +1216,7 @@ int ringnav_systemset(widget_t *win, void *ctx) {
         for (unsigned i = 0; i < 4; ++i)
             widget_set_tr_text(list_row_into(view, moved[i][0], to_page, (void *)moved[i][1]),
                                moved[i][0]);
+        widget_set_text_utf8(list_row_into(view, "system_about", tips_click, 0), tr("Tips"));
         for (unsigned i = 5; i <= 8; ++i) widget_set_visible(widget_get_child(view, i), 0, 0);
         /* Language: only while the card has a language pack's tables, which its page lists
          * (language.c); stock's own tables leave Q2 Pod's pages English. */
@@ -1392,14 +1399,7 @@ static int about_mac(void *label, event_t *event) {
     return 0;
 }
 
-/* About's Tips row, under Serial Number: the Tips screen of Setup, alone (setup.c setup_tips). */
-static int about_tips(void *ctx, event_t *event) {
-    setup_tips();
-    return 0;
-}
-
-/* Stock's About, its thanks dropped, with a CFW. Version row at 2 and the Tips row last
- * (about_tips). */
+/* Stock's About, its thanks dropped, with a CFW. Version row at 2. */
 int ringnav_about(widget_t *win, void *ctx) {
     int result = stock_about_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_about", 1) : (void *)0;
@@ -1413,9 +1413,6 @@ int ringnav_about(widget_t *win, void *ctx) {
         about_label(button, 10, 166, "s_scrlabel_white24l", tr("CFW. Version"));
         about_label(button, 176, 149, "s_scrlabel_white20r", Q2POD_VERSION);
         widget_restack(P(button, W_PARENT), 2);
-        button = list_button(view);
-        about_label(button, 10, 166, "s_scrlabel_white24l", tr("Tips"));
-        widget_on(button, EVT_CLICK, about_tips, 0);
     }
     return result;
 }

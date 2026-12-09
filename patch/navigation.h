@@ -771,7 +771,7 @@ extern const char *const shutdown_names[SHUTDOWN_TIMES];
 /* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
 void setup_poll(void);
 void setup_restart(void); /* restart_into: from Setup's Theme, Setup comes back on Tips */
-void setup_tips(void);    /* settings.c's About row: the Tips screen alone */
+void setup_tips(void);    /* settings.c's System settings row: the Tips screen alone */
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);
