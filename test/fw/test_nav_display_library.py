@@ -616,6 +616,9 @@ class Startup:
         return C.CFUNCTYPE(C.c_int, C.c_void_p)(self.timer)(None)
 
 
+FAILED, TOO_LARGE = 'Could not save startup animation', 'Startup animation is too large'
+
+
 def frames(slot, n, size=40 << 10):
     return {f'{BOOT_GIF}-{slot}/{k:03d}.jpg': b'\xff\xd8' + bytes(size - 2) for k in range(1, n + 1)}
 
@@ -708,12 +711,12 @@ def test_the_second_child_runs_sync(fw):
     assert [C.string_at(c[1][k]) for c in fw.calls('fw_execl') for k in (0, 1)] == [b'/bin/sync', b'sync']
     assert [c[1][0] for c in fw.calls('child_exit')] == [127]
 
-@pytest.mark.parametrize('ffmpeg, made, sync', [(1 << 8, 45, 0), (0, 0, 0), (0, 47, 0), (0, 45, 1 << 8),
-                                                (0, 45, None)])
-def test_a_failed_job_keeps_the_animation_there_was(fw, ffmpeg, made, sync):
+@pytest.mark.parametrize('ffmpeg, made, sync, said', [(1 << 8, 45, 0, FAILED), (0, 0, 0, FAILED), (0, 47, 0, TOO_LARGE),
+                                                     (0, 45, 1 << 8, FAILED), (0, 45, None, FAILED)])
+def test_a_failed_job_keeps_the_animation_there_was(fw, ffmpeg, made, sync, said):
     """ffmpeg failing, no frames or more than it may write (only the first SP_FRAMES are counted: past 46 they are
     over 3 MB here), sync failing or not starting: BOOT_GIF stays as it was, the new slot is emptied, and the toast
-    says so."""
+    says so: the frames over the cap as too large, the rest as not saved."""
     big = 80 << 10 if made > 46 else 40 << 10
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
     ui = Ui(fw)
@@ -728,7 +731,7 @@ def test_a_failed_job_keeps_the_animation_there_was(fw, ffmpeg, made, sync):
     assert start.poll() == 0
     assert start.files[BOOT_GIF] == b'a\nold.gif' and len(frames('a', 30).keys() & start.files.keys()) == 30
     assert not any(p.startswith(f'{BOOT_GIF}-b/') and int(p[-7:-4]) <= 46 for p in start.files)
-    assert start.toasts == ['Could not save startup animation']
+    assert start.toasts == [said]
 
 
 def test_a_hung_ffmpeg_is_killed_and_given_up(fw):
@@ -749,11 +752,26 @@ def test_a_hung_ffmpeg_is_killed_and_given_up(fw):
     assert start.poll() == 8
     start.now = 31_000
     assert start.poll() == 0 and BOOT_GIF not in start.files
-    assert start.toasts == ['Could not save startup animation']
+    assert start.toasts == [FAILED]
     start.pids = [102]
     page = start.page(ui)
     start.pick(ui, page, 'wave.gif')
     assert start.back == 2 and len(fw.calls('fw_fork')) == 2
+
+
+def test_a_failed_marker_write_is_not_saved(fw):
+    """The frames are whole and sync is done, but BOOT_GIF can't be written: the old animation stays, and the toast is
+    the failure's, not the cap's."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
+    fw.mock('fw_rename', lambda *_: -1)
+    ui = Ui(fw)
+    start.pids = [100, 101]
+    start.pick(ui, start.page(ui), 'wave.gif')
+    start.files.update(frames('b', 45))
+    start.ended[100] = start.ended[101] = 0
+    assert start.poll() == 8 and start.poll() == 0
+    assert start.toasts == [FAILED] and start.files[BOOT_GIF] == b'a\nold.gif'
+    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
 
 
 def started(fw, ui, start, name='wave.gif'):
@@ -873,7 +891,7 @@ def test_ffmpeg_is_killed_as_its_frames_pass_the_cap(fw):
     start.files.update(frames('b', 40, 80 << 10))  # 3.2 MB
     assert start.poll() == 8 and start.ended == {100: 9} and not start.toasts
     assert start.poll() == 0
-    assert start.toasts == ['Could not save startup animation'] and len(fw.calls('fw_fork')) == 1  # no sync
+    assert start.toasts == [TOO_LARGE] and len(fw.calls('fw_fork')) == 1  # no sync
     assert start.files[BOOT_GIF] == b'a\nold.gif' and not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
 
 

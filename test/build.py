@@ -17,7 +17,7 @@ print('Dev build tag checks passed.')
 def boot_check():
     """S90play's dual boot (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
     import os, subprocess, tempfile, pathlib, shutil, time
-    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_MAX_S
+    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_FRAME_MS, BOOT_GIF_MARGIN_MS
     with tempfile.TemporaryDirectory(prefix='q2-boot-') as tmp:
         r = pathlib.Path(tmp)
         def host(hook):
@@ -26,10 +26,11 @@ def boot_check():
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
-            # Startup Screen's animation (BOOT_GIF): a frame's pace is nothing here and the whole run's bound 1 s. Its kill is
-            # the Q2's own, by parent pid: it reaches only the loop's children, so it runs here as it is.
-            assert script.count(f'usleep {1000000 // BOOT_GIF_FPS} &') == script.count(f'usleep {BOOT_GIF_MAX_S * 1000000};') == 1
-            script = script.replace(f'usleep {1000000 // BOOT_GIF_FPS} &', ': &').replace(f'usleep {BOOT_GIF_MAX_S * 1000000};', 'sleep 1;')
+            # Startup Screen's animation (BOOT_GIF): a frame's pace is nothing here and the whole run's bound 0.1 s a frame plus
+            # 0.5 s. Its kill is the Q2's own, by parent pid: it reaches only the loop's children, so it runs here as it is.
+            bound = f'usleep $((($#*{BOOT_GIF_FRAME_MS}+{BOOT_GIF_MARGIN_MS})*1000));'
+            assert script.count(f'usleep {1000000 // BOOT_GIF_FPS} &') == script.count(bound) == 1
+            script = script.replace(f'usleep {1000000 // BOOT_GIF_FPS} &', ': &').replace(bound, bound.replace(f'*{BOOT_GIF_FRAME_MS}+{BOOT_GIF_MARGIN_MS})', '*100+500)'))
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
@@ -56,6 +57,7 @@ def boot_check():
         script = host(BOOT_HOOK[1])
         for d in ('proc', 'mnt/data', 'mnt/mmc/.rockbox', 'tmp', 'usr/bin', 'release/bin', 'bin'): (r/d).mkdir(parents=True)
         def exe(path, body): (r/path).write_text('#!/bin/sh\n' + body + '\n'); (r/path).chmod(0o755)
+        exe('bin/usleep', 'sleep $(printf %d.%06d $(($1/1000000)) $(($1%1000000)))')  # the bound's only one left: microseconds as seconds
         # Real host processes/GPIO must never be touched. A failed stand-in also checks that cleanup
         # cannot prevent demo from starting; reset observes whether both stale readiness files are gone.
         ready = (r/'tmp/rtk_init_success', r/'tmp/bt_startup')
@@ -170,14 +172,22 @@ def boot_check():
         assert order(True, True) == [*shown, 'demo']
         for bad in ('c\nwave.gif', '../x\n', ''):                 # a slot BOOT_GIF can't name: nothing shown
             mark.write_text(bad); assert order(False, True, 1) == session
-        # a frame that hangs: the whole run is killed at its bound (1 s here) and the boot goes on, the frames after it
-        # unshown. Its process goes whatever its name, and a display_logo that isn't the loop's (S11's splash) stays.
+        # a frame that hangs: the whole run is killed at its bound (0.1 s a frame in the slot plus 0.5 s here) and the boot
+        # goes on, the frames after it unshown. Its process goes whatever its name, and a display_logo that isn't the loop's
+        # (S11's splash) stays. The bound grows with the frames: 3 of them are killed after 0.8 s, 12 after 1.7 s.
         mark.write_text('a\nwave.gif'); frames('a', '001.jpg', '002.jpg', '003.jpg')
         pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
         (r/'splash').mkdir(); exe('splash/display_logo', 'sleep 30')
         splash = subprocess.Popen([r/'splash/display_logo'])
         started = time.monotonic()
-        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session] and time.monotonic() - started < 5
+        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session]
+        short = time.monotonic() - started
+        assert 0.75 <= short < 1.6
+        frames('a', *[f'{n:03d}.jpg' for n in range(1, 13)]); pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
+        started = time.monotonic()
+        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session]
+        took = time.monotonic() - started
+        assert 1.65 <= took < 5 and took - short > 0.6
         assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
         assert splash.poll() is None; splash.kill(); splash.wait()  # S11's stays
         mark.unlink(); target.unlink(); frames('a')

@@ -39,8 +39,8 @@ static struct {
     char names[SP_ROWS][SP_NAME]; /* the rows' GIFs, a row's ctx its place (-1 Default) */
     char name[SP_NAME];           /* the job's GIF, for BOOT_GIF */
     unsigned timer, at;           /* the job's poll; when its child started, or was killed */
-    int step, pid, killed;
-    char slot; /* the job's slot, 'a' or 'b' */
+    int step, pid, killed, big;   /* big: the frames passed SP_BYTES, said as its own failure */
+    char slot;                    /* the job's slot, 'a' or 'b' */
 } sp __attribute__((section(".scratch")));
 
 /* The GIF's sub-blocks from *i, which ends past their terminator: 0 when they run off its end. */
@@ -151,11 +151,12 @@ void startup_card_away(void) {
 
 static int startup_end(int ok) {
     static const char *const said[] = { N_("Could not save startup animation"),
-                                        N_("Startup animation saved") };
+                                        N_("Startup animation saved"),
+                                        N_("Startup animation is too large") };
     char s = sp.slot;
     sp.step = SP_IDLE, sp.pid = 0, sp.timer = 0; /* first: the toast's loop polls again */
     slot_clear(ok ? (s == 'a' ? 'b' : 'a') : s);
-    if (can_toast()) toast(tr(said[ok]));
+    if (can_toast()) toast(tr(said[ok ? 1 : sp.big ? 2 : 0]));
     return 0;
 }
 
@@ -170,14 +171,15 @@ static int startup_poll(const void *unused) {
         /* ffmpeg's frames past SP_BYTES are killed at once, not after it ends: 166 KB of GIF
          * made 7.4 MB. ponytail: every poll, up to SP_FRAMES opens (fopen, fseek, ftell, fclose
          * each); every few polls if slow */
-        if (!sp.killed && (ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS) ||
-                           (sp.step == SP_CONVERT && slot_frames(sp.slot) < 0)))
+        if (!sp.killed && sp.step == SP_CONVERT && slot_frames(sp.slot) < 0) sp.big = 1;
+        if (!sp.killed && (sp.big || ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS)))
             chapter_kill(sp.pid, 9), sp.killed = 1, sp.at = time_now_ms();
         return 8; /* RET_REPEAT */
     }
     int ok = got == sp.pid && !status && !sp.killed;
     if (ok && sp.step == SP_CONVERT) {
-        int pid = slot_frames(sp.slot) > 0 ? fork() : -1;
+        int frames = slot_frames(sp.slot), pid = frames > 0 ? fork() : -1;
+        sp.big = frames < 0;
         if (!pid) {
             execl("/bin/sync", "sync", (char *)0);
             child_exit(127);
@@ -235,7 +237,7 @@ static int startup_convert(const char *name) {
         child_exit(127);
     }
     if (pid < 0) return toast(tr("Could not save startup animation")), 0;
-    sp.step = SP_CONVERT, sp.pid = pid, sp.killed = 0, sp.at = time_now_ms();
+    sp.step = SP_CONVERT, sp.pid = pid, sp.killed = sp.big = 0, sp.at = time_now_ms();
     tk_snprintf(sp.name, sizeof sp.name, "%s", name);
     rearm(&sp.timer, startup_poll, SP_POLL_MS);
     if (!sp.timer) { /* as coverflow_land.c ends its job: no poll, so none to end this one */
