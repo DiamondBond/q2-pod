@@ -642,6 +642,9 @@ the stored accent.
 - `option_t`: the Appearance rows after Theme, in order. At the first read, a stored value outside
   `values` becomes `def`. Choosing a theme writes each option's `preset` unless the stored value is
   its `keep` (Light's Auto), and only values that change. The accent row cycles within `values`.
+  Each row's label is kept in `st.setting_label`, which `setting_text` writes after a click or a theme switch; the
+  label's `EVT_DESTROY` clears it (`setting_gone`) and `setting_text` skips a cleared one. So a row on a page whose
+  labels a later page replaced, that page since closed, keeps its old text after a click; the value is saved and applied.
 
 The table is generated. Each built-in theme is `assets/themes/<id>/theme.xml`. The format is a strict
 XML subset: elements with double-quoted attributes, self-closing tags and comments, only whitespace

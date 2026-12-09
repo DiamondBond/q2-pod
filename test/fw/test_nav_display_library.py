@@ -12,7 +12,7 @@ import threading
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, high_halves, libc, pod_value
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, high_halves, in_fork, libc, pod_value
 from test_coverflow import SONGTABLE  # stock's songtable, as demo's CREATE TABLE text has it
 from test_games import run
 from test_language import statfs_free
@@ -479,6 +479,29 @@ def test_a_saved_accent_keeps_its_name(fw, look, stored, name):
     page = appearance(fw, ui, THEME=look.encode(), **{key: stored.encode()})
     label = button_of(page.view(), 'Accent').labels()[0]
     assert (row_of(label)[1] or label.text.partition(': ')[2]) == name
+
+
+def free(ui, w):
+    """w destroyed as widget_destroy_sync does it: its EVT_DESTROY handlers, its children's, then its block zeroed."""
+    for h, evt, fn, ctx in ui.handlers:
+        if h == w.addr and evt == O['EVT_DESTROY']:
+            C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
+    for c in w.children:
+        free(ui, c)
+    C.memset(w.addr, 0, 0x78)
+
+
+@in_fork  # a freed label's parent is 0: the Q2's crash (1.9.9, Classic) read address 0 here
+def test_accent_under_a_closed_second_appearance_writes_no_freed_row(fw):
+    ui = Ui(fw)
+    page = display(fw, ui, THEME=b'1', CLASSIC_LIGHT_ACCENT=b'1')
+    ui.click(button_of(page.view(), 'Appearance'))
+    ui.click(button_of(page.pages[0].find('scroll_view_display'), 'Appearance'))  # a second over the first
+    first, second = page.pages[1:]
+    ui.wm.children.remove(second)
+    free(ui, second)
+    ui.click(button_of(first.find('scroll_view_display'), 'Accent'))  # Crimson to Tidal
+    assert writes(fw) == [('CLASSIC_LIGHT_ACCENT', ACCENT_VALUE['Tidal'])]
 
 
 # The Shortcut row's picker: the fixed ones, then the card's apps by name, then its games by name.

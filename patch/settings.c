@@ -507,7 +507,8 @@ int pod_click(void *ctx, event_t *event) {
         /* Click With Headphones, built just after this row on Controls, shows while it is on.
          * Setup's Key Tone has no such row: its click must not reach the one Controls left. */
         widget_t *top = window_manager_get_top_window(window_manager());
-        if (top && tk_strcmp(widget_get_prop_str(top, "name", ""), "setup_page")) {
+        if (st.setting_label[9] && top &&
+            tk_strcmp(widget_get_prop_str(top, "name", ""), "setup_page")) {
             widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
             widget_set_visible(item, g_keytone_flag != 0, 0);
             widget_layout(P(item, W_PARENT));
@@ -785,6 +786,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
 }
 
 void setting_text(int i) {
+    if (!st.setting_label[i]) return; /* its row has gone (setting_gone) */
     static const char *const home[] = { N_("Home: Split"), N_("Home: Full"), N_("Home: Carousel") },
                              *const battery[] = { N_("Battery: Icon"), N_("Battery: Percent"),
                                                   N_("Battery: Icon + Percent"),
@@ -1017,6 +1019,16 @@ static int theme_pick(void *ctx, event_t *event) {
     return 0;
 }
 
+/* A row's label is let go as the row is destroyed, so setting_text never writes a freed one: a
+ * click on a page whose labels a later page had replaced, that page since closed, read a freed
+ * label's parent. ponytail: that row then keeps its old text; the click's value is saved and
+ * applied all the same. */
+static int setting_gone(void *label, event_t *event) {
+    for (unsigned i = 0; i < sizeof st.setting_label / sizeof *st.setting_label; ++i)
+        if (st.setting_label[i] == label) st.setting_label[i] = (void *)0;
+    return 0;
+}
+
 static void setting_row(widget_t *view, int i) {
     static const char *const icons[] = {
         "system_display",    "playset_covermode", "system_powermanager", "system_display",
@@ -1024,8 +1036,10 @@ static void setting_row(widget_t *view, int i) {
         "playset_covermode", "system_keytone",    "playset_covermode",   "system_display"
     };
     const char *icon = i < SETTING_OWN ? icons[i] : "system_display";
-    st.setting_label[i] = list_row(view, icon, i == SETTING_THEME ? display_open : setting_click,
-                                   (void *)(long)(i == SETTING_THEME ? DISPLAY_THEMES : i));
+    widget_t *label = list_row(view, icon, i == SETTING_THEME ? display_open : setting_click,
+                               (void *)(long)(i == SETTING_THEME ? DISPLAY_THEMES : i));
+    widget_on(label, EVT_DESTROY, setting_gone, label);
+    st.setting_label[i] = label;
     setting_text(i);
 }
 
