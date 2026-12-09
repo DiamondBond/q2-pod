@@ -7,8 +7,9 @@
  * slot and the GIF (blob_io: a .tmp, fsync, rename) and the other slot's frames go. S90play plays
  * the named slot at power-on (build.py BOOT_HOOK). Default removes BOOT_GIF, then both slots.
  * ponytail: the card file is read twice, by the check and by ffmpeg, so a file changed between them
- * is converted unchecked, though only as a GIF (-f gif) and to SP_FRAMES frames at most; their
- * bytes are checked before BOOT_GIF names them. */
+ * is converted unchecked, though only as a GIF (-f gif), to SP_FRAMES frames at most and scaled
+ * to 375x320, so display_logo always gets 320x375; their bytes are checked before BOOT_GIF names
+ * them. */
 #include "navigation.h"
 
 #define SP_DIR "/mnt/mmc/Q2Pod/boot"
@@ -24,6 +25,7 @@
 #define SP_FRAMES 46
 _Static_assert(SP_FRAMES == SP_CS * BOOT_GIF_FPS / 100 + 1, "-frames:v 46: 3 s at BOOT_GIF_FPS");
 _Static_assert(BOOT_GIF_FPS == 15, "-vf fps=15: BOOT_GIF_FPS");
+_Static_assert(SP_W == 375 && SP_H == 320, "-vf scale=375:320: SP_W and SP_H");
 #define SP_BYTES (3u << 20) /* the frames in all: 45 busy ones are 1.3 MB */
 /* /mnt/data's room (17.7 MB in all) for the new frames beside the old: theme_pick.c's 2 */
 #define SP_ROOM_MB 5
@@ -214,7 +216,7 @@ static int startup_convert(const char *name) {
                            "-i",
                            path,
                            "-vf",
-                           "fps=15,transpose=1",
+                           "fps=15,scale=375:320,transpose=1",
                            "-frames:v",
                            "46",
                            "-pix_fmt",
@@ -247,8 +249,10 @@ static int startup_convert(const char *name) {
 static int startup_pick(void *ctx, event_t *event) {
     int k = (int)(long)ctx;
     if (sp.step) return toast(tr("Preparing startup animation")), 0;
+    /* Default: BOOT_GIF first, as a save names its slot last; the frames only once it's gone */
     if (k < 0) {
-        unlink(BOOT_GIF);
+        if (unlink(BOOT_GIF) && *__errno_location() != 2) /* ENOENT: none was set */
+            return toast(tr("Could not save startup animation")), 0;
         slot_clear('a'), slot_clear('b');
     } else if (!startup_convert(sp.names[k]))
         return 0;
