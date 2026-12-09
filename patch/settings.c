@@ -1042,7 +1042,7 @@ static void setting_row(widget_t *view, int i) {
 int ringnav_display(widget_t *win, void *ctx) {
     static const char *const
         titles[] = { 0,           N_("Appearance"), N_("Cover Flow"), N_("Controls"),
-                     N_("Theme"), N_("Hide"),       N_("Shortcut") },
+                     N_("Theme"), N_("Hide"),       N_("Shortcut"),   N_("Startup Screen") },
         *const sub_icons[] = { 0, "system_display", "playset_covermode", "playset_folderjump" };
     static const char *const cf_icons[] = { "playset_covermode", "playset_covermode",
                                             "system_update", "playset_covermode" };
@@ -1086,6 +1086,10 @@ int ringnav_display(widget_t *win, void *ctx) {
         theme_view = view;
         return result;
     }
+    if (sub == DISPLAY_STARTUP) { /* startup_pick.c's rows */
+        startup_rows(view);
+        return result;
+    }
     if (sub == DISPLAY_COVERFLOW) {
         pod_rows(win, "scroll_view_display", POD_ARTIST_CF, 1, cf_icons);
         pod_rows(win, "scroll_view_display", POD_PL_CF, 1, cf_icons);
@@ -1100,7 +1104,8 @@ int ringnav_display(widget_t *win, void *ctx) {
     }
     if (sub == DISPLAY_APPEARANCE) {
         /* Theme, then the active theme's options in order, Show Sample Rate after the bar's rows
-         * (Show Wordmark ends them; at the end for a theme without it), and Hide last */
+         * (Show Wordmark ends them; at the end for a theme without it), then Startup Screen and
+         * Hide last */
         const theme_t *T = theme();
         int rate = 0;
         setting_row(view, SETTING_THEME);
@@ -1110,6 +1115,9 @@ int ringnav_display(widget_t *win, void *ctx) {
                 pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         }
         if (!rate) pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
+        widget_set_text_utf8(
+            list_row_into(view, "system_display", display_open, (void *)DISPLAY_STARTUP),
+            tr("Startup Screen"));
         widget_set_text_utf8(
             list_row_into(view, "system_display", display_open, (void *)DISPLAY_HIDE), tr("Hide"));
         return result;

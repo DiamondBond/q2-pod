@@ -33,6 +33,7 @@ static inline void crash_note(const char *path, const char *file, const char *lo
 #define PEQ_ROOT "" /* host tests pass a scratch directory */
 void child_exit(int status) __attribute__((noreturn));
 int chapter_kill(int pid, int sig); /* chapters.c: kill(2), which demo does not import */
+int chapter_execv(const char *path, char *const *args); /* chapters.c: execve(2), the same */
 void child_oom_first(
     void); /* between fork and exec: the OOM killer takes this child, not demo (#169) */
 void ringnav_clean_end(

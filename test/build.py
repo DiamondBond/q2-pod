@@ -16,16 +16,20 @@ print('Dev build tag checks passed.')
 
 def boot_check():
     """S90play's dual boot (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
-    import os, subprocess, tempfile, pathlib, shutil
-    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF
+    import os, subprocess, tempfile, pathlib, shutil, time
+    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_MAX_S
     with tempfile.TemporaryDirectory(prefix='q2-boot-') as tmp:
         r = pathlib.Path(tmp)
         def host(hook):
             script = hook.decode().replace(' &\n', '\n')
-            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
+            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2boot', '/usr/bin/display_logo', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
+            # Startup Screen's animation (BOOT_GIF): a frame's pace is nothing here and the whole run's bound 1 s. Its kill is
+            # the Q2's own, by parent pid: it reaches only the loop's children, so it runs here as it is.
+            assert script.count(f'usleep {1000000 // BOOT_GIF_FPS} &') == script.count(f'usleep {BOOT_GIF_MAX_S * 1000000};') == 1
+            script = script.replace(f'usleep {1000000 // BOOT_GIF_FPS} &', ': &').replace(f'usleep {BOOT_GIF_MAX_S * 1000000};', 'sleep 1;')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
@@ -74,10 +78,10 @@ def boot_check():
         exe('usr/bin/q2mpris', f'echo mpris >> {mpris}; echo old > {record}')
         # Rockbox's card app: its launcher, which power-on's Boot to and a takeover run, and its q2app
         launcher, manifest, target = r/'mnt/mmc/.rockbox/q2-rockbox', r/'mnt/mmc/.rockbox/q2app', r/'mnt/data/boot-target'
-        def boot(held, card, code=81, shortcut=0, status=137):
+        def boot(held, card, code=81, shortcut=0, status=137, q2boot=None):
             shortcuts.write_text(f'{shortcut}\n')
             (r/'code').write_text(''.join(f'{c}\n' for c in (status if isinstance(status, (list, tuple)) else [status])))
-            exe('usr/bin/q2boot', 'exit ' + ('0' if held else '1'))
+            exe('usr/bin/q2boot', q2boot or 'exit ' + ('0' if held else '1'))
             if card: exe(launcher, f'pwd >> {r}/ran; echo rockbox >> {r}/order; exit {code}'); manifest.write_text('name=Rockbox\ntakeover=1\n')
             else: launcher.unlink(missing_ok=True); manifest.unlink(missing_ok=True)
             (r/'ran').write_text(''); (r/'order').write_text('')
@@ -131,7 +135,7 @@ def boot_check():
             assert boot(True, True, 81, 1) == (['demo', 'demo'], False) and not pathlib.Path(flag).exists()
         takeover.write_text('rockbox')
         # Wi-Fi goes off before every start of Rockbox and at no other time; demo follows Rockbox whatever its status
-        def order(*args): boot(*args); return (r/'order').read_text().split()
+        def order(*args, **kw): boot(*args, **kw); return (r/'order').read_text().split()
         session = ['gpio', 'wifi', 'rockbox', 'bt-stop', 'bt-reset', 'demo']  # Bluetooth goes off only after Rockbox
         target.write_text('rockbox')
         for code in (0, 1, 81, 137, 255): assert order(False, True, code) == session
@@ -144,6 +148,39 @@ def boot_check():
         assert order(True, True) == ['demo']                    # Play/Pause held
         target.write_text('q2pod'); assert order(False, True) == ['demo']; target.unlink()
         assert all(marker.exists() for marker in ready)  # no actual Rockbox execution: leave Bluetooth alone
+        # Startup Screen's animation (startup_pick.c): BOOT_GIF names a slot whose frames display_logo shows in order before
+        # Q2 Pod or Boot to's app. display_logo's stand-in logs each frame; on a frame that reads hang it hangs as sleep,
+        # a name that isn't display_logo, as the loop's fork has before its exec. With no BOOT_GIF nothing of it runs.
+        mark, logo_pid = pathlib.Path(f'{r}{BOOT_GIF}'), r/'logo.pid'
+        exe('usr/bin/display_logo', f'echo logo:${{1##*/}} >> {r}/order; grep -q hang $1 && echo $$ > {logo_pid} && exec sleep 30; :')
+        def frames(slot, *names):
+            for d in ('a', 'b'): shutil.rmtree(f'{r}{BOOT_GIF}-{d}', ignore_errors=True)
+            pathlib.Path(f'{r}{BOOT_GIF}-{slot}').mkdir()
+            for n in names: pathlib.Path(f'{r}{BOOT_GIF}-{slot}/{n}').write_bytes(b'\xff\xd8')
+        frames('b', '001.jpg', '002.jpg', '003.jpg')
+        shown = ['logo:001.jpg', 'logo:002.jpg', 'logo:003.jpg']
+        assert order(False, True) == ['demo'] and not mark.exists()  # frames but no BOOT_GIF: nothing shown
+        mark.write_text('b\nwave.gif')
+        assert order(False, False) == [*shown, 'demo']           # its frames in order, then Q2 Pod
+        target.write_text('rockbox')
+        assert order(False, True, 1) == [*shown, *session]        # then Boot to's app
+        # Play/Pause held at power-on and let go while the animation plays: read before it, Q2 Pod this session
+        assert order(False, True, 1, q2boot=f'[ -e {r}/released ] && exit 1; touch {r}/released; exit 0') == [*shown, 'demo']
+        (r/'released').unlink()
+        assert order(True, True) == [*shown, 'demo']
+        for bad in ('c\nwave.gif', '../x\n', ''):                 # a slot BOOT_GIF can't name: nothing shown
+            mark.write_text(bad); assert order(False, True, 1) == session
+        # a frame that hangs: the whole run is killed at its bound (1 s here) and the boot goes on, the frames after it
+        # unshown. Its process goes whatever its name, and a display_logo that isn't the loop's (S11's splash) stays.
+        mark.write_text('a\nwave.gif'); frames('a', '001.jpg', '002.jpg', '003.jpg')
+        pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
+        (r/'splash').mkdir(); exe('splash/display_logo', 'sleep 30')
+        splash = subprocess.Popen([r/'splash/display_logo'])
+        started = time.monotonic()
+        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session] and time.monotonic() - started < 5
+        assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
+        assert splash.poll() is None; splash.kill(); splash.wait()  # S11's stays
+        mark.unlink(); target.unlink(); frames('a')
         (r/'bt-fail').touch()
         for held, shortcut_count in ((False, 0), (True, 1)):
             target.write_text('rockbox')  # power-on's Rockbox, or a takeover's

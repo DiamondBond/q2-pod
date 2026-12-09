@@ -1,0 +1,244 @@
+/* Display → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
+ * Default, then the card's GIFs in Q2Pod/boot by file name, the one in use ticked. A GIF past the
+ * limits (startup_fits) is refused with a toast as it is picked; one within them goes to the Q2's
+ * ffmpeg, which writes BOOT_GIF_FPS frames a second, turned a quarter clockwise as the splash is
+ * stored, into the slot BOOT_GIF does not name. A UI timer watches the child (startup_poll): once
+ * the frames are whole a second child, busybox sync, puts them on flash; then BOOT_GIF names the
+ * slot and the GIF (blob_io: a .tmp, fsync, rename) and the other slot's frames go. S90play plays
+ * the named slot at power-on (build.py BOOT_HOOK). Default removes BOOT_GIF, then both slots.
+ * ponytail: the card file is read twice, by the check and by ffmpeg, so a file changed between them
+ * is converted unchecked, though only as a GIF (-f gif) and to SP_FRAMES frames at most; their
+ * bytes are checked before BOOT_GIF names them. */
+#include "navigation.h"
+
+#define SP_DIR "/mnt/mmc/Q2Pod/boot"
+#define SP_ROWS 32
+#define SP_NAME 96
+#define SP_GIF_MAX (512u << 10)
+#define SP_W 375
+#define SP_H 320
+#define SP_CS 300 /* 3 s in all, in a GIF's hundredths */
+/* Each frame shown 1/15 s or more: 6.67 hundredths, so a 15 fps GIF's 6s and 7s pass */
+#define SP_MIN_CS 6
+/* ffmpeg's frames: 3 s at BOOT_GIF_FPS, and one for its rounding. Its arguments spell both out. */
+#define SP_FRAMES 46
+_Static_assert(SP_FRAMES == SP_CS * BOOT_GIF_FPS / 100 + 1, "-frames:v 46: 3 s at BOOT_GIF_FPS");
+_Static_assert(BOOT_GIF_FPS == 15, "-vf fps=15: BOOT_GIF_FPS");
+#define SP_BYTES (3u << 20) /* the frames in all: 45 busy ones are 1.3 MB */
+/* /mnt/data's room (17.7 MB in all) for the new frames beside the old: theme_pick.c's 2 */
+#define SP_ROOM_MB 5
+/* ffmpeg's time, killed past it; sync's is FF_WAIT_MS. ponytail: a guess until a Q2 is timed */
+#define SP_WAIT_MS 30000
+#define SP_POLL_MS 100
+
+enum { SP_IDLE, SP_CONVERT, SP_SYNC };
+static struct {
+    char names[SP_ROWS][SP_NAME]; /* the rows' GIFs, a row's ctx its place (-1 Default) */
+    char name[SP_NAME];           /* the job's GIF, for BOOT_GIF */
+    unsigned timer, at;           /* the job's poll; when its child started, or was killed */
+    int step, pid, killed;
+    char slot; /* the job's slot, 'a' or 'b' */
+} sp __attribute__((section(".scratch")));
+
+/* The GIF's sub-blocks from *i, which ends past their terminator: 0 when they run off its end. */
+static int sub_blocks(const unsigned char *b, unsigned n, unsigned *i) {
+    while (*i < n) {
+        unsigned k = b[(*i)++];
+        if (!k) return 1;
+        if (k > n - *i) return 0;
+        *i += k;
+    }
+    return 0;
+}
+
+/* A GIF the picker takes: whole to its trailer, a 375x320 screen, every frame in it, each shown
+ * SP_MIN_CS or more and SP_CS in all. A delay under 2 hundredths reads as 10, and a frame without
+ * its own takes the last one's, as ffmpeg's GIF reader does. */
+static int startup_fits(const unsigned char *b, unsigned n) {
+    if (n < 13 || (memcmp(b, "GIF87a", 6) && memcmp(b, "GIF89a", 6)) ||
+        (b[6] | b[7] << 8) != SP_W || (b[8] | b[9] << 8) != SP_H)
+        return 0;
+    unsigned i = 13, frames = 0, total = 0, delay = 10;
+    if (b[10] & 0x80) i += 3u << ((b[10] & 7) + 1); /* the global colour table */
+    while (i < n) {
+        unsigned c = b[i++];
+        if (c == 0x3b) return frames > 0;
+        if (c == 0x21) { /* an extension: a graphic control's delay, the others passed */
+            if (i >= n) return 0;
+            if (b[i] == 0xf9 && n - i >= 6 && b[i + 1] == 4) delay = b[i + 3] | b[i + 4] << 8;
+            ++i;
+            if (!sub_blocks(b, n, &i)) return 0;
+            continue;
+        }
+        if (c != 0x2c || n - i < 10) return 0;
+        unsigned x = b[i] | b[i + 1] << 8, y = b[i + 2] | b[i + 3] << 8,
+                 w = b[i + 4] | b[i + 5] << 8, h = b[i + 6] | b[i + 7] << 8, flags = b[i + 8];
+        if (!w || !h || x + w > SP_W || y + h > SP_H) return 0;
+        i += 9;
+        if (flags & 0x80) i += 3u << ((flags & 7) + 1); /* a local colour table */
+        if (i >= n) return 0;
+        ++i; /* the LZW code size */
+        if (!sub_blocks(b, n, &i)) return 0;
+        unsigned shown = delay < 2 ? 10 : delay;
+        if (shown < SP_MIN_CS || (total += shown) > SP_CS) return 0;
+        ++frames;
+    }
+    return 0;
+}
+
+/* Slot s's folder, or with frame its frame (from 1, as ffmpeg numbers them). */
+static void slot_path(char *out, unsigned size, char s, int frame) {
+    if (frame)
+        tk_snprintf(out, size, BOOT_GIF "-%c/%03d.jpg", s, frame);
+    else
+        tk_snprintf(out, size, BOOT_GIF "-%c", s);
+}
+static void slot_clear(char s) {
+    char path[48];
+    for (int k = 1; k <= SP_FRAMES; ++k) slot_path(path, sizeof path, s, k), unlink(path);
+}
+/* Slot s's frames, 1 from the first, none missing between, under SP_BYTES in all: their count
+ * (0: none, or too many bytes). */
+static int slot_frames(char s) {
+    char path[48];
+    unsigned long total = 0;
+    int k = 0;
+    for (long size;
+         k < SP_FRAMES && (slot_path(path, sizeof path, s, k + 1), size = file_size(path)) > 0; ++k)
+        total += (unsigned long)size;
+    return total <= SP_BYTES ? k : 0;
+}
+
+/* The slot BOOT_GIF names, 0 for none; its GIF's name into name (SP_NAME), when given. */
+static char mark_slot(char *name) {
+    unsigned n = 0;
+    char *b = read_all(BOOT_GIF, SP_NAME + 1, &n), s = 0;
+    if (b && n >= 2 && (b[0] == 'a' || b[0] == 'b') && b[1] == '\n') s = b[0];
+    if (name) tk_snprintf(name, SP_NAME, "%s", s ? b + 2 : "");
+    free(b);
+    return s;
+}
+
+static int startup_end(int ok) {
+    static const char *const said[] = { N_("Could not save startup animation"),
+                                        N_("Startup animation saved") };
+    char s = sp.slot;
+    sp.step = SP_IDLE, sp.pid = 0, sp.timer = 0; /* first: the toast's loop polls again */
+    slot_clear(ok ? (s == 'a' ? 'b' : 'a') : s);
+    toast(tr(said[ok]));
+    return 0;
+}
+
+/* The job's child, every SP_POLL_MS: ffmpeg, then sync, then BOOT_GIF. A child past its time is
+ * killed; one not dead FF_GRACE_MS after is given up unreaped, as ff_reap gives one up. */
+static int startup_poll(const void *unused) {
+    if (sp.step == SP_IDLE) return 0;                  /* again inside the toast's loop */
+    int status = 0, got = waitpid(sp.pid, &status, 1); /* WNOHANG */
+    unsigned ran = time_now_ms() - sp.at;
+    if (!got || (got < 0 && *__errno_location() == 4)) { /* running, or EINTR */
+        if (sp.killed && ran >= FF_GRACE_MS) return startup_end(0);
+        if (!sp.killed && ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS))
+            chapter_kill(sp.pid, 9), sp.killed = 1, sp.at = time_now_ms();
+        return 8; /* RET_REPEAT */
+    }
+    int ok = got == sp.pid && !status && !sp.killed;
+    if (ok && sp.step == SP_CONVERT) {
+        int pid = slot_frames(sp.slot) ? fork() : -1;
+        if (!pid) {
+            execl("/bin/sync", "sync", (char *)0);
+            child_exit(127);
+        }
+        if (pid > 0) return sp.step = SP_SYNC, sp.pid = pid, sp.at = time_now_ms(), 8;
+        ok = 0;
+    }
+    char mark[2 + SP_NAME];
+    int n = tk_snprintf(mark, sizeof mark, "%c\n%s", sp.slot, sp.name);
+    return startup_end(ok && blob_io(BOOT_GIF, BOOT_GIF ".tmp", mark, (unsigned)n, 1));
+}
+
+static int startup_convert(const char *name) {
+    char path[sizeof SP_DIR + SP_NAME], dir[48], out[64];
+    unsigned n = 0;
+    tk_snprintf(path, sizeof path, SP_DIR "/%s", name);
+    unsigned char *b = read_all(path, SP_GIF_MAX, &n);
+    int fits = b && startup_fits(b, n);
+    free(b);
+    if (!fits) return toast(tr("Startup GIF must be 375x320, up to 512 KB, 3 s and 15 fps")), 0;
+    sp.slot = mark_slot(0) == 'a' ? 'b' : 'a';
+    slot_clear(sp.slot); /* a cut job's, before the room is counted */
+    if (!card_room("/mnt/data", SP_ROOM_MB, 0))
+        return toast(tr("Not enough room for the startup animation")), 0;
+    slot_path(dir, sizeof dir, sp.slot, 0);
+    mkdir(dir, 0755);
+    tk_snprintf(out, sizeof out, "%s/%s", dir, "%03d.jpg");
+    /* 4:4:4 as system.c's logo: a 4:2:0 JPEG's height is even, 374 */
+    char *const args[] = { "/usr/bin/ffmpeg",
+                           "-nostdin",
+                           "-v",
+                           "quiet",
+                           "-f",
+                           "gif",
+                           "-i",
+                           path,
+                           "-vf",
+                           "fps=15,transpose=1",
+                           "-frames:v",
+                           "46",
+                           "-pix_fmt",
+                           "yuvj444p",
+                           "-q:v",
+                           "2",
+                           "-f",
+                           "image2",
+                           "-y",
+                           out,
+                           0 };
+    int pid = fork();
+    if (!pid) {
+        child_oom_first();
+        chapter_execv(args[0], args);
+        child_exit(127);
+    }
+    if (pid < 0) return toast(tr("Could not save startup animation")), 0;
+    sp.step = SP_CONVERT, sp.pid = pid, sp.killed = 0, sp.at = time_now_ms();
+    tk_snprintf(sp.name, sizeof sp.name, "%s", name);
+    rearm(&sp.timer, startup_poll, SP_POLL_MS);
+    return 1;
+}
+
+/* A row's press: Default, or a GIF to convert; either goes back as Shortcut's does. */
+static int startup_pick(void *ctx, event_t *event) {
+    int k = (int)(long)ctx;
+    if (sp.step) return toast(tr("Preparing startup animation")), 0;
+    if (k < 0) {
+        unlink(BOOT_GIF);
+        slot_clear('a'), slot_clear('b');
+    } else if (!startup_convert(sp.names[k]))
+        return 0;
+    navigator_back();
+    return 0;
+}
+
+static int by_name(const void *a, const void *b) { return strcmp(a, b); }
+
+static void pick_row(widget_t *view, int on, const char *name, int ctx) {
+    widget_set_text_utf8(
+        list_row(view, on ? "select" : "unselect", startup_pick, (void *)(long)ctx), name);
+}
+
+void startup_rows(widget_t *view) {
+    char in_use[SP_NAME];
+    int on = mark_slot(in_use) != 0, k = 0;
+    void *d = opendir(SP_DIR);
+    for (struct dirent *e; d && k < SP_ROWS && (e = readdir(d));) {
+        const char *dot = strrchr(e->d_name, '.');
+        if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".gif") || strrchr(e->d_name, '\n') ||
+            strlen(e->d_name) >= SP_NAME)
+            continue; /* a name BOOT_GIF's line couldn't keep */
+        tk_snprintf(sp.names[k++], SP_NAME, "%s", e->d_name);
+    }
+    if (d) closedir(d);
+    qsort(sp.names, (unsigned)k, SP_NAME, by_name);
+    pick_row(view, !on, tr("Default"), -1);
+    for (int i = 0; i < k; ++i) pick_row(view, on && !strcmp(sp.names[i], in_use), sp.names[i], i);
+}

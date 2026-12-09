@@ -3,8 +3,10 @@ info page, touch and click dispatch, the settings and list rows' layouts, Hold R
 queue menu's checks and the Library's album and artist lists."""
 import ctypes as C
 import re
+import shutil
 import sqlite3
 import struct
+import subprocess
 import threading
 
 import pytest
@@ -327,10 +329,10 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 def appearance_titles(t):
     """Appearance's rows under theme t: Theme, t's options in its theme.xml's order with Show Sample Rate after Show
-    Wordmark (last for a theme without it), then the Hide page's row every theme has."""
+    Wordmark (last for a theme without it), then the Startup Screen and Hide pages' rows every theme has."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
-    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Hide']
+    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Startup Screen', 'Hide']
 
 
 def stored_key(t, o):
@@ -514,6 +516,270 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     put = [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')]
     assert put == ([(b'IPOD', b'SHORTCUT_APP', app)] if app else [])
     assert readings(page.pages[1].find('scroll_view_display'))['Shortcut'] == row
+
+
+
+# Appearance's Startup Screen (startup_pick.c): Default, then the card's GIFs in Q2Pod/boot by name, the one in use
+# ticked. A pick checks the GIF, ffmpeg makes its frames in the slot BOOT_GIF doesn't name, sync puts them on flash,
+# then BOOT_GIF names the slot and the GIF.
+BOOT_GIF, GIF_DIR = '/mnt/data/boot-gif', '/mnt/mmc/Q2Pod/boot'
+def ffmpeg_args(gif, out):
+    return ['-nostdin', '-v', 'quiet', '-f', 'gif', '-i', gif, '-vf', 'fps=15,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
+            '-q:v', '2', '-f', 'image2', '-y', out]
+
+
+def gif(size=(375, 320), delays=(7,) * 42, rect=(0, 0, 1, 1), trailer=True):
+    """A GIF89a of a frame a delay, each at rect after a graphic control giving its delay (None: no graphic control)."""
+    out = b'GIF89a' + struct.pack('<HHBBB', *size, 0x80, 0, 0) + bytes(6)  # a two-colour global table
+    for d in delays:
+        if d is not None:
+            out += b'\x21\xf9\x04\x00' + struct.pack('<H', d) + b'\x00\x00'
+        out += b'\x2c' + struct.pack('<HHHHB', *rect, 0) + b'\x02\x02\x44\x01\x00'  # one sub-block of LZW data
+    return out + (b'\x3b' if trailer else b'')
+
+
+@pytest.mark.parametrize('data', [gif(), gif(delays=(6, 7) * 23), gif(delays=(None,) * 30), gif(delays=(0,) * 30),
+                                  gif(delays=(1, 30, None)), gif(delays=(300,)), gif(rect=(374, 319, 1, 1)),
+                                  gif()[:19] + b'\x21\xfe\x03abc\x00' + gif()[19:]])  # a comment passed
+def test_a_gif_within_the_limits_fits(fw, data):
+    """375x320, every frame 1/15 s or more (a 15 fps GIF's 6s and 7s), 3 s in all; no delay, or one under 2, is 10."""
+    assert fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data)) == 1
+
+
+@pytest.mark.parametrize('data', [b'', b'GIF89a', gif(size=(320, 375)), gif(size=(376, 320)), gif(delays=(5,) * 10),
+                                  gif(delays=(10,) * 31), gif(delays=(301,)), gif(delays=(None,) * 31), gif(delays=()),
+                                  gif(trailer=False), gif()[:-3] + b'\x3b', gif(rect=(375, 0, 1, 1)), gif(rect=(0, 0, 0, 1)),
+                                  b'GIF87b' + gif()[6:], gif(delays=(29,) * 10 + (None,))])
+def test_a_gif_past_the_limits_or_broken_does_not_fit(fw, data):
+    """Another size, faster than 15 fps, over 3 s, no frame, cut short, a frame off the screen, not a GIF; a frame
+    without a graphic control of its own shows for the last one's 29, past 3 s (10 would be 3 s whole)."""
+    assert fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data)) == 0
+
+
+class Startup:
+    """Appearance's Startup Screen over a card of GIFs and /mnt/data, as Files: opendir lists names in GIF_DIR, fork
+    answers pids in turn (-1 when none is left), waitpid a pid once ended holds its status, mkdir's paths are kept,
+    timer_add keeps the poll (poll() runs it), time_now_ms is now, and the toasts and Returns are kept."""
+    def __init__(self, fw, names, files=None, free=64 << 20):
+        self.fw, self.names, self.files = fw, names, Files(fw, files).files
+        self.pids, self.ended, self.argv, self.timer, self.now, self.toasts, self.back = [], {}, [], None, 0, [], 0
+        self.ents, self.listing, self.made = [], [], []
+        fw.mock('fw_mkdir', lambda path, mode, *_: self.made.append(C.string_at(path).decode()))
+        fw.mock('fw_opendir', lambda path, *_: (self.listing.__setitem__(slice(None), list(self.names)), 0x55)[1]
+                if C.string_at(path).decode() == GIF_DIR else 0)
+        fw.mock('fw_readdir', self.readdir)
+        fw.mock('fw_fork', lambda *_: self.pids.pop(0) if self.pids else -1)
+        fw.mock('fw_waitpid', self.wait)
+        fw.mock('chapter_execv', lambda path, argv, *_: self.argv.append(self.strings(argv)))
+        fw.mock('timer_add', lambda fn, ctx, ms, *_: setattr(self, 'timer', fn) or 7)
+        fw.mock('time_now_ms', lambda *_: self.now)
+        fw.mock('navigator_to_with_context', lambda path, info, *_: self.toasts.append(C.string_at(info + 8).decode()))
+        fw.mock('navigator_back', lambda *_: setattr(self, 'back', self.back + 1))
+        fw.mock('chapter_kill', lambda pid, sig, *_: self.ended.setdefault(pid, sig) and 0)
+        statfs_free(fw, free)
+
+    def readdir(self, d, *_):
+        if not self.listing:
+            return 0
+        ent = C.create_string_buffer(268)  # host.py's struct dirent: d_name at 11
+        name = self.listing.pop(0).encode()
+        C.memmove(C.addressof(ent) + 11, name, len(name))
+        self.ents.append(ent)
+        return C.addressof(ent)
+
+    def wait(self, pid, status, *_):
+        if pid not in self.ended:
+            return 0
+        C.c_int.from_address(status).value = self.ended[pid]
+        return pid
+
+    @staticmethod
+    def strings(argv):
+        out, at = [], C.cast(argv, C.POINTER(C.c_char_p))
+        while at[len(out)]:
+            out.append(at[len(out)].decode())
+        return out
+
+    def page(self, ui):
+        page = appearance(self.fw, ui)
+        ui.click(button_of(page.view(), 'Startup Screen'))
+        return page
+
+    def pick(self, ui, page, row):
+        (item,) = [item for item in page.view().children if item.labels()[0].text == row]
+        ui.click(item.children[0])
+
+    def poll(self):
+        """The poll's answer: 8 to come again, 0 when it is done."""
+        assert self.timer is not None, 'no poll armed'
+        return C.CFUNCTYPE(C.c_int, C.c_void_p)(self.timer)(None)
+
+
+def frames(slot, n, size=40 << 10):
+    return {f'{BOOT_GIF}-{slot}/{k:03d}.jpg': b'\xff\xd8' + bytes(size - 2) for k in range(1, n + 1)}
+
+
+@pytest.mark.parametrize('mark, ticked', [(None, 'Default'), (b'a\nwave.gif', 'wave.gif'), (b'b\nZed.GIF', 'Zed.GIF'),
+                                          (b'b\ngone.gif', None), (b'c\nwave.gif', 'Default')])
+def test_the_startup_picker_lists_default_then_the_cards_gifs_by_name(fw, mark, ticked):
+    """Default, then each .gif (any case) by its file name, sorted; a dot file and other kinds are left out. The one
+    BOOT_GIF names is ticked, Default with none (or a slot it can't be); a GIF no longer on the card ticks nothing."""
+    start = Startup(fw, ['wave.gif', 'notes.txt', '.hidden.gif', 'Zed.GIF', 'alpha.gif', 'gif'],
+                    {BOOT_GIF: mark} if mark else {})
+    ui = Ui(fw)
+    page = start.page(ui)
+    assert len(page.pages) == 3 and page.title() == 'Startup Screen'
+    names = ['Default', 'Zed.GIF', 'alpha.gif', 'wave.gif']
+    assert picks(page.view()) == [(n, 'select' if n == ticked else 'unselect') for n in names]
+
+
+def test_a_gif_pick_makes_its_frames_then_names_them(fw):
+    """ffmpeg writes the GIF's frames in the slot BOOT_GIF doesn't name, sync follows, then BOOT_GIF names that slot
+    and the GIF, and the old slot's frames go. The pick goes back at once; the toast says when it's saved."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [100, 101]
+    start.pick(ui, page, 'wave.gif')
+    assert start.back == 1 and not start.toasts
+    assert start.made == [f'{BOOT_GIF}-b']
+    assert start.poll() == 8  # ffmpeg running
+    start.files.update(frames('b', 45))
+    start.ended[100] = 0
+    assert start.poll() == 8 and start.files[BOOT_GIF] == b'a\nold.gif'  # sync running: nothing named yet
+    assert len(fw.calls('fw_fork')) == 2
+    start.ended[101] = 0
+    assert start.poll() == 0
+    assert start.files[BOOT_GIF] == b'b\nwave.gif' and BOOT_GIF + '.tmp' not in start.files
+    assert not any(p.startswith(f'{BOOT_GIF}-a/') for p in start.files) and len(frames('b', 45).keys() & start.files.keys()) == 45
+    assert start.toasts == ['Startup animation saved']
+
+
+def test_the_child_runs_ffmpeg_into_the_slot(fw):
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [0]  # the child
+    start.pick(ui, page, 'wave.gif')
+    assert start.argv == [['/usr/bin/ffmpeg', *ffmpeg_args(f'{GIF_DIR}/wave.gif', f'{BOOT_GIF}-a/%03d.jpg')]]
+    assert [c[1][0] for c in fw.calls('child_exit')] == [127]
+    assert C.string_at(fw.calls('fw_open')[0][1][0]) == b'/proc/self/oom_score_adj'  # the OOM killer's first
+
+
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='needs ffmpeg')
+def test_ffmpeg_turns_a_gif_that_fits_into_the_frames_display_logo_shows(fw, tmp_path):
+    """The command the child runs, on a 3 s 15 fps GIF ffmpeg's own encoder writes: the picker takes the GIF, and the
+    frames are 45 baseline 320x375 JPEGs (4:4:4; a 4:2:0 one's height would be 374), as display_logo's splash is."""
+    made = tmp_path/'wave.gif'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=376x320:rate=15:duration=3', '-vf',
+                    'format=rgb24,crop=375:320:0:0,split[a][b];[a]palettegen[p];[b][p]paletteuse', str(made)], check=True)
+    data = made.read_bytes()
+    assert len(data) <= 512 << 10 and fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data))
+    subprocess.run(['ffmpeg', *ffmpeg_args(str(made), str(tmp_path/'%03d.jpg'))], check=True)
+    out = sorted(tmp_path.glob('*.jpg'))
+    assert [f.name for f in out] == [f'{k:03d}.jpg' for k in range(1, 46)]
+    assert {host.tools_build.jpeg_size(f.read_bytes()) for f in out} == {(320, 375)}
+    assert sum(f.stat().st_size for f in out) <= 3 << 20
+
+def test_the_second_child_runs_sync(fw):
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [100, 0]  # the second is the child
+    start.pick(ui, page, 'wave.gif')
+    start.files.update(frames('a', 45))
+    start.ended[100] = 0
+    start.poll()
+    assert [C.string_at(c[1][k]) for c in fw.calls('fw_execl') for k in (0, 1)] == [b'/bin/sync', b'sync']
+    assert [c[1][0] for c in fw.calls('child_exit')] == [127]
+
+@pytest.mark.parametrize('ffmpeg, made, sync', [(1 << 8, 45, 0), (0, 0, 0), (0, 47, 0), (0, 45, 1 << 8),
+                                                (0, 45, None)])
+def test_a_failed_job_keeps_the_animation_there_was(fw, ffmpeg, made, sync):
+    """ffmpeg failing, no frames or more than it may write (only the first SP_FRAMES are counted: past 46 they are
+    over 3 MB here), sync failing or not starting: BOOT_GIF stays as it was, the new slot is emptied, and the toast
+    says so."""
+    big = 80 << 10 if made > 46 else 40 << 10
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [100] + ([101] if sync is not None else [])
+    start.pick(ui, page, 'wave.gif')
+    start.files.update(frames('b', made, big))
+    start.ended[100] = ffmpeg
+    if sync is not None and ffmpeg == 0 and 0 < made <= 46:
+        assert start.poll() == 8
+        start.ended[101] = sync
+    assert start.poll() == 0
+    assert start.files[BOOT_GIF] == b'a\nold.gif' and len(frames('a', 30).keys() & start.files.keys()) == 30
+    assert not any(p.startswith(f'{BOOT_GIF}-b/') and int(p[-7:-4]) <= 46 for p in start.files)
+    assert start.toasts == ['Could not save startup animation']
+
+
+def test_a_hung_ffmpeg_is_killed_and_given_up(fw):
+    """Past SP_WAIT_MS (30 s) ffmpeg is killed; still not reaped FF_GRACE_MS (1 s) later it is given up: nothing is
+    named and a new pick is taken."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [100]
+    start.pick(ui, page, 'wave.gif')
+    kills = []
+    fw.mock('chapter_kill', lambda pid, sig, *_: kills.append((pid, sig)))
+    start.now = 29_999
+    assert start.poll() == 8 and not kills
+    start.now = 30_000
+    assert start.poll() == 8 and kills == [(100, 9)]
+    start.now = 30_999
+    assert start.poll() == 8
+    start.now = 31_000
+    assert start.poll() == 0 and BOOT_GIF not in start.files
+    assert start.toasts == ['Could not save startup animation']
+    start.pids = [102]
+    page = start.page(ui)
+    start.pick(ui, page, 'wave.gif')
+    assert start.back == 2 and len(fw.calls('fw_fork')) == 2
+
+
+@pytest.mark.parametrize('data', [gif(size=(320, 375)), gif(delays=(10,) * 31), b'\0' * (512 << 10), None])
+def test_a_gif_past_the_limits_is_refused_with_a_toast(fw, data):
+    """Checked as it is picked, before anything runs: the page stays, and so does the animation there was. A file over
+    512 KB, or one that can't be read, is refused the same way."""
+    start = Startup(fw, ['big.gif'], {**({f'{GIF_DIR}/big.gif': data + b'\0'} if data else {}), BOOT_GIF: b'a\nold.gif'})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pick(ui, page, 'big.gif')
+    assert start.toasts == ['Startup GIF must be 375x320, up to 512 KB, 3 s and 15 fps'] and not start.back
+    assert not fw.calls('fw_fork') and start.files[BOOT_GIF] == b'a\nold.gif'
+
+
+def test_a_pick_without_room_is_refused(fw):
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()}, free=4 << 20)
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pick(ui, page, 'wave.gif')
+    assert start.toasts == ['Not enough room for the startup animation'] and not fw.calls('fw_fork') and not start.back
+
+
+def test_a_pick_while_one_is_prepared_waits_for_it(fw):
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pids = [100, 101]
+    start.pick(ui, page, 'wave.gif')
+    page = start.page(ui)
+    start.pick(ui, page, 'Default')
+    assert start.toasts == ['Preparing startup animation'] and len(fw.calls('fw_fork')) == 1 and start.back == 1
+
+
+def test_default_removes_the_animation_and_goes_back(fw):
+    start = Startup(fw, ['wave.gif'], {BOOT_GIF: b'b\nwave.gif', **frames('b', 45), **frames('a', 3)})
+    ui = Ui(fw)
+    page = start.page(ui)
+    start.pick(ui, page, 'Default')
+    assert start.files == {} and start.back == 1 and not start.toasts and not fw.calls('fw_fork')
 
 
 def test_home_cycles_split_full_carousel(fw):
