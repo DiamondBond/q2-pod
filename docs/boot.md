@@ -67,7 +67,7 @@ After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`
 
 ## Experimental native JPEG animation
 
-Build with `--boot-animation path.gif` (375x320, 100 ms frames, up to 30). Pillow prepares rotated baseline JPEGs on the laptop; the stock display_logo executable presents each frame after driver initialization. This diagnostic build does not use the existing GIF picker for animation; the built-in sequence is fixed at build time. No FFmpeg is used in this playback path. Physical validation required.
+Build with `--boot-animation path.gif` (animated image, automatically fitted to the screen, resampled to 10 FPS, up to 30 frames; exact 320x375 inputs treated as already rotated). Pillow prepares rotated baseline JPEGs on the laptop; the stock display_logo executable presents each frame after driver initialization. This diagnostic build does not use the existing GIF picker for animation; the built-in sequence is fixed at build time. No FFmpeg is used in this playback path. Physical validation required.
 
 ## Startup Screen (legacy picker)
 

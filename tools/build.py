@@ -3012,22 +3012,31 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False, boot_anim
     changed_assets = {}
     boot_frames = {}
     if boot_animation:
-        from PIL import Image
+        from PIL import Image, ImageOps
         with Image.open(boot_animation) as gif:
-            check(gif.size == (375, 320) and gif.n_frames >= 2, 'Expected upright 375x320 animation')
-            elapsed = 0
-            for i in range(min(gif.n_frames, 30)):
+            check(gif.n_frames >= 2, 'Input has only one frame; select an animated image')
+            check(gif.width * gif.height <= 4000000, 'Animation dimensions too large')
+            elapsed, next_tick = 0, 0
+            for i in range(min(gif.n_frames, 300)):
                 gif.seek(i)
-                duration = gif.info.get('duration', 100)
-                check(duration == 100, 'Diagnostic requires 100 ms frames (10 FPS)')
-                frame = gif.convert('RGB').transpose(Image.Transpose.ROTATE_270)
+                elapsed += max(20, gif.info.get('duration', 100) or 100)
+                if next_tick >= elapsed:
+                    continue
+                rgba = gif.convert('RGBA')
+                frame = Image.new('RGB', rgba.size, 'black')
+                frame.paste(rgba, mask=rgba.getchannel('A'))
+                if frame.size != (320, 375):
+                    frame = ImageOps.pad(frame, (375, 320), color='black').transpose(Image.Transpose.ROTATE_270)
                 buf = io.BytesIO()
                 frame.save(buf, format='JPEG', quality=80, progressive=False)
                 data = buf.getvalue()
                 check(jpeg_size(data) == (320, 375), 'Invalid converted frame')
-                boot_frames[f'release/assets/q2boot-{i:03d}.jpg'] = (xx+'list_tidal.png', data)
-                elapsed += duration
-            check(elapsed <= 3000, 'Animation too long')
+                while next_tick < min(elapsed, 3000):
+                    boot_frames[f'release/assets/q2boot-{next_tick//100:03d}.jpg'] = (xx+'list_tidal.png', data)
+                    next_tick += 100
+                if next_tick >= 3000:
+                    break
+            check(len(boot_frames) >= 2, 'Animation is too short for 10 FPS playback')
     from art import images as theme_images
     drawn = {}
     for t in builtin_themes():  # a theme on another's art draws its names, as that one does
@@ -3150,7 +3159,7 @@ if __name__ == '__main__':
     ap.add_argument('--out',type=pathlib.Path,default=ROOT/'build')
     ap.add_argument('--logo',type=pathlib.Path,default=ROOT/'assets/boot-logo.jpg',
                     help='320x375 JPEG boot splash (default: assets/boot-logo.jpg)')
-    ap.add_argument('--boot-animation', type=pathlib.Path, help='Experimental 10 FPS GIF converted to JPEG frames on host')
+    ap.add_argument('--boot-animation', type=pathlib.Path, help='Experimental animated image converted to 10 FPS JPEG frames on host')
     ap.add_argument('--dev', action='store_true',
                     help='development build: tag from the next build number (V001i, V002i...); never a release input')
     ap.add_argument('--stock-flac', action='store_true', help="stock FLAC decoder paths, not the fast paths")
