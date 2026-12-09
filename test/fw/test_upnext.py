@@ -1,5 +1,7 @@
-"""upnext.c on its device path: Up Next's rows over a shuffled queue as playback.c orders it, a row's tap, a
-Play/Pause hold's move, and a queue changed under the page."""
+"""upnext.c on its device path: View Queue's rows over a shuffled queue as playback.c orders it (the played,
+the playing one marked, then the next), Now Playing's count in that order, a row's tap, a Play/Pause hold's
+move, the page following the playing track, a queue changed under the page, the ⋯ page's Queue row, and the Shuffle
+button's count and list."""
 import ctypes as C
 import itertools
 import mmap
@@ -7,12 +9,13 @@ import struct
 
 import pytest
 
-from conftest import O, Deques, libc
+from conftest import O, Deques, in_fork, libc, stock_stub
 
 PAGE = 0x7000
 EVT_CLICK, EVT_DESTROY, SEL, COUNT = O['EVT_CLICK'], O['EVT_DESTROY'], b'_ringnav_index', b'_ringnav_count'
 MAP_32BIT = 0x40
 NAMES = [b'%02d Song.flac' % k for k in range(8)]
+MARK = '\u25b6 '  # the playing row's, before its title
 
 
 class Low:
@@ -78,6 +81,15 @@ class Queue:
             out.append(self.name(self.mcl.pos))
         return out
 
+    def back(self):
+        """Previous: the track it plays, by name."""
+        self.fw.fn('ringnav_prev', C.c_int)()
+        return self.name(self.mcl.pos)
+
+    def count(self):
+        """Now Playing's and the lock screen's X of its "X of N"."""
+        return self.fw.fn('playback_place', C.c_uint, C.c_uint)(self.mcl.pos) + 1
+
 
 class Page:
     """Up Next's page on stubs: its labels by parent, their texts, the list's rows, the timers and the toasts."""
@@ -133,6 +145,15 @@ class Page:
         return [row[0] for row in self.rows]
 
     @property
+    def names(self):
+        """The rows' titles without the playing one's mark; and that row."""
+        return [c.removeprefix(MARK) for c in self.captions]
+
+    @property
+    def playing(self):
+        return [k for k, c in enumerate(self.captions) if c.startswith(MARK)]
+
+    @property
     def said(self):
         """What the page's own labels say (its title, or an empty list's message)."""
         return [self.texts.get(label) for label in self.children.get(PAGE, [])]
@@ -148,6 +169,10 @@ class Page:
     def run(self):
         """The timer last added, run from the next loop pass."""
         return C.CFUNCTYPE(C.c_int, C.c_void_p)(self.timers[-1])(None)
+
+    def follow(self):
+        """A UI pass's look at the playing track (playback_poll's up_next_poll)."""
+        self.fw.fn('up_next_poll', None)()
 
     def hold(self, row):
         """Play/Pause held on a row, and the move it defers, run from the next loop pass."""
@@ -167,74 +192,178 @@ def up(fw, mcl, low):
     return queue, Page(fw)
 
 
-def test_up_next_lists_what_then_plays_each_title_over_its_artist(fw, up):
+def test_view_queue_lists_the_played_the_playing_marked_and_selected_then_the_next(fw, up):
     queue, page = up
+    first = queue.name(queue.mcl.pos)
+    played = queue.played(3)
     page.open()
-    assert 'View Queue' in page.said and len(page.rows) == len(NAMES) - 1  # every track but the playing one
-    assert all(row[1] == ('Artist %d' % int(row[0][:2]) if int(row[0][:2]) % 2 else '') for row in page.rows)  # '' untagged
-    assert page.captions == queue.played(len(NAMES) - 1)
+    assert 'View Queue' in page.said and len(page.rows) == len(NAMES)
+    assert page.captions[:4] == [first, *played[:2], MARK + played[2]] and page.selected() == (3, len(NAMES))
+    assert all(row[1] == ('Artist %d' % int(name[:2]) if int(name[:2]) % 2 else '')  # '' untagged
+               for row, name in zip(page.rows, page.names))
+    assert queue.count() == 4  # "4 of 8": the playing row's place
+    assert page.names[4:] == queue.played(4)  # then the rows below, in order
 
 
-def test_up_next_stops_at_500_rows_of_a_longer_queue(fw, mcl):
+def test_a_shuffle_counts_from_1_in_the_order_it_plays(fw, up):
+    queue, _ = up
+    assert queue.count() == 1  # the playing track starts the order
+    for k in range(2, len(NAMES) + 1):
+        queue.played(1)
+        assert queue.count() == k
+
+
+def test_previous_plays_the_row_above_the_playing_one_and_next_the_row_below(fw, up):
+    queue, page = up
+    queue.played(3)
+    page.open()
+    names = page.names
+    assert queue.back() == names[2] and queue.count() == 3
+    assert queue.played(2) == names[3:5] and queue.count() == 5
+
+
+def test_an_edit_keeps_the_played_rows_in_the_order_they_played(fw, up, low):
+    queue, page = up
+    first = queue.name(queue.mcl.pos)
+    played = queue.played(3)
+    C.c_uint64.from_address(O['MCL_POOL']).value = queue.deques.new()  # stock's shuffle pool, which follows too
+    add = queue.deques.new([low.record(b'New.flac', cue=50)])
+    fw.fn('playback_queue_insert', C.c_uint, C.c_void_p, C.c_void_p, C.c_int)(queue.handle, add, 0)  # Add to Queue
+    page.open()  # the order is drawn again over the edit (rebuild(2)), the history stays as it played
+    assert page.captions[:4] == [first, *played[:2], MARK + played[2]] and 'New.flac' in page.names[4:]
+    assert queue.count() == 4 and queue.played(len(NAMES) - 3) == page.names[4:]
+
+
+def test_a_song_repeat_song_played_again_lists_once(fw, up):
+    queue, page = up
+    first = queue.name(queue.mcl.pos)
+    assert fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(1, 3) == 1  # Repeat Song
+    assert queue.played(2) == [first, first]  # its own replays
+    assert fw.fn('ringnav_next', C.c_int, C.c_int)(0) >= 0  # Next moves on
+    page.open()
+    assert page.captions == [first, MARK + queue.name(queue.mcl.pos)]  # nothing after it plays by itself
+
+
+def test_repeat_all_s_next_round_counts_from_1_again(fw, up):
+    queue, _ = up
+    assert fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(1, 5) == 1  # Repeat All
+    queue.played(len(NAMES) - 1)
+    assert queue.count() == len(NAMES)
+    queue.played(1)
+    assert queue.count() == 1
+
+
+def test_view_queue_takes_500_rows_around_the_playing_one_of_a_longer_queue(fw, mcl):
     low = Low(1 << 18)
     queue, page = Queue(fw, mcl, low, names=[b'%03d Song.flac' % k for k in range(600)]), Page(fw)
+    played = queue.played(300)
     page.open()
-    assert len(page.rows) == 500 and page.captions == queue.played(500)  # the next 500, in play order
+    assert len(page.rows) == 500 and page.playing == [250] and page.selected() == (250, 500)
+    assert page.names[:251] == played[-251:]  # the last 250 before it, oldest first
+    assert page.names[251:] == queue.played(249)
     low.close()
 
 
 def test_a_tapped_row_plays_its_own_track_and_the_page_closes(fw, up):
     queue, page = up
     page.open()
-    caption = page.captions[3]
+    name = page.names[3]
     assert page.tap(3) == 0
     (at, *_), = [a for _, a in fw.calls('player_start_queue')]
-    assert queue.name(at) == caption and fw.calls('navigator_back')
+    assert queue.name(at) == name and fw.calls('navigator_back')
 
 
-def test_a_hold_makes_its_row_s_track_play_next_and_takes_the_rows_again_with_it_first(fw, up):
+def test_a_tapped_played_row_plays_again_and_the_next_rows_still_follow(fw, up):
+    queue, page = up
+    queue.played(3)
+    page.open()
+    names = page.names
+    assert page.tap(1) == 0
+    (at, *_), = [a for _, a in fw.calls('player_start_queue')]
+    assert queue.name(at) == names[1]
+    assert fw.fn('playback_successor', C.c_int, C.c_int)(0) == at  # player_start_queue's hook commits it next
+    fw.fn('ringnav_start_queue', C.c_int, C.c_int)(at)
+    queue.mcl.pos = at  # stock's start (mclSetPlayPos)
+    assert queue.played(4) == names[4:]
+
+
+def test_a_hold_makes_its_row_s_track_play_next_and_takes_the_rows_again_with_it_after_the_playing_one(fw, up):
+    queue, page = up
+    page.open()
+    before = page.names
+    assert page.hold(5) == 0
+    assert page.names == before[:1] + [before[5]] + before[1:5] + before[6:] and page.selected() == (1, len(before))
+    assert page.toasts == [] and queue.played(2) == [before[5], before[1]]  # the order then plays it
+
+
+def test_a_hold_on_a_played_row_plays_it_next(fw, up):
+    queue, page = up
+    queue.played(3)
+    page.open()
+    names = page.names
+    page.hold(1)
+    assert page.toasts == [] and page.selected() == (4, len(page.rows)) and page.names[4] == names[1]
+    assert queue.played(2) == [names[1], names[4]]
+
+
+@pytest.mark.parametrize('row', [0, 1])  # the playing row, the one already next
+def test_a_hold_on_the_playing_row_or_the_next_keeps_the_order(fw, up, row):
     queue, page = up
     page.open()
     before = page.captions
-    assert page.hold(4) == 0
-    assert page.captions == [before[4]] + before[:4] + before[5:] and page.selected() == (0, len(before))
-    assert page.toasts == [] and queue.played(2) == [before[4], before[0]]  # the order then plays it
-
-
-def test_a_hold_on_the_row_already_next_keeps_the_order(fw, up):
-    queue, page = up
-    page.open()
-    before = page.captions
-    page.hold(0)
-    assert page.captions == before and page.toasts == [] and page.selected() == (0, len(before))
-    assert queue.played(len(before)) == before
+    page.hold(row)
+    assert page.captions == before and page.toasts == [] and page.selected() == (row, len(before))
+    assert queue.played(len(before) - 1) == page.names[1:]
 
 
 def test_a_hold_after_the_queue_changed_under_the_page_says_so_and_moves_nothing(fw, up, low):
     queue, page = up
     page.open()
-    before = page.captions
+    before = page.names
     last = NAMES.index(before[-1].encode())
     queue.deques[queue.handle][last] = low.record(b'Other.flac', cue=99)  # the queue replaced under the page
     page.hold(3)
-    assert page.toasts == ['Queue changed'] and page.selected()[0] == 0
-    assert queue.played(1) == [before[0]]  # not the held row's
+    assert page.toasts == ['Queue changed'] and page.selected()[0] == 0  # the playing row
+    assert queue.played(1) == [before[1]]  # not the held row's
 
 
-def test_a_hold_on_a_row_played_since_says_the_queue_changed(fw, up):
+def test_a_hold_on_a_row_no_longer_listed_says_the_queue_changed(fw, up, low):
     queue, page = up
     page.open()
-    before = page.captions
-    assert queue.played(1) == before[:1]
-    page.hold(0)
-    assert page.toasts == ['Queue changed'] and page.captions == before[1:]  # taken again, without it
+    before = page.names
+    queue.deques[queue.handle].append(low.record(b'Late.flac', cue=77))  # stock's own add: the order follows it
+    fw.fn('playback_poll', None)()
+    page.props[C.addressof(page.view), SEL] = len(before)  # a row past the snapshot's
+    assert page.un_hold() == 1 and page.run() == 0 and page.toasts == []  # out of range: nothing
+    page.hold(3)
+    assert page.toasts == ['Queue changed']
+
+
+def test_the_page_follows_the_playing_track(fw, up):
+    queue, page = up
+    page.open()
+    names, made = page.names, len(fw.calls('scroll_view_create'))
+    page.follow()
+    assert len(fw.calls('scroll_view_create')) == made  # nothing changed: the rows stay
+    queue.played(1)
+    page.follow()
+    assert page.names == names and page.playing == [1] and page.selected() == (1, len(names))
+    page.props[C.addressof(page.view), SEL] = 5  # the wheel moved off it: the selection stays there
+    queue.played(1)
+    page.follow()
+    assert page.playing == [2] and page.selected() == (5, len(names))
+    page.close()
+    made = len(fw.calls('scroll_view_create'))
+    queue.played(1)
+    page.follow()
+    assert len(fw.calls('scroll_view_create')) == made  # the page gone: nothing taken
 
 
 def test_a_hold_up_next_doesn_t_take_stays_stock_s_and_moves_nothing(fw, up):
     """Another page on top, no row selected, or no timer for the move: un_hold leaves the hold to stock."""
     queue, page = up
     page.open()
-    before = page.captions
+    before, timers = page.names, len(page.timers)
     page.props[C.addressof(page.view), SEL] = 4
     assert page.un_hold(0x7f00) == 0 and page.un_hold(None) == 0  # another page on top, or none
     del page.props[C.addressof(page.view), SEL]
@@ -242,23 +371,42 @@ def test_a_hold_up_next_doesn_t_take_stays_stock_s_and_moves_nothing(fw, up):
     page.props[C.addressof(page.view), SEL] = 4
     fw.mock('timer_add', lambda *_: 0)
     assert page.un_hold() == 0  # nowhere to defer the move to
-    assert page.timers == [] and page.toasts == [] and queue.played(len(before)) == before
+    assert len(page.timers) == timers and page.toasts == [] and queue.played(len(before) - 1) == before[1:]
+
+
+def test_a_hold_moves_its_own_track_though_the_song_changes_before_the_move(fw, mcl):
+    low = Low(1 << 18)
+    queue, page = Queue(fw, mcl, low, names=[b'%03d Song.flac' % k for k in range(600)]), Page(fw)
+    queue.played(300)
+    page.open()  # 250 played rows: at each change the oldest goes, and every row moves up one
+    held = page.names[260]
+    page.props[C.addressof(page.view), SEL] = 260
+    assert page.un_hold() == 1
+    queue.played(1)  # the song changes in the pass before the move
+    page.follow()  # that pass's look keeps the rows the hold was on
+    page.run()
+    assert page.toasts == [] and queue.played(1) == [held]
+    low.close()
 
 
 def test_a_hold_whose_page_closed_before_the_next_pass_moves_nothing(fw, up):
     queue, page = up
     page.open()
-    before = page.captions
+    before = page.names
     page.props[C.addressof(page.view), SEL] = 4
     assert page.un_hold() == 1
     page.close()
     page.run()
-    assert page.toasts == [] and queue.played(len(before)) == before
+    assert page.toasts == [] and queue.played(len(before) - 1) == before[1:]
 
 
-def test_nothing_to_play_next_says_so(fw, mcl, low):
-    Queue(fw, mcl, low, names=NAMES[:1], pos=0)
+def test_a_song_alone_lists_itself_and_no_song_says_nothing_to_play_next(fw, mcl, low):
+    queue = Queue(fw, mcl, low, names=NAMES[:1], pos=0)
     page = Page(fw)
+    page.open()
+    assert page.captions == [MARK + '00 Song.flac'] and page.selected() == (0, 1)
+    page.close()
+    mcl.pos = 1  # past the queue: nothing playing
     page.open()
     assert page.rows == [] and 'Nothing to play next' in page.said
 
@@ -270,4 +418,178 @@ def test_a_closed_page_lets_view_queue_open_a_new_one(fw, up):
     assert len(fw.calls('window_create')) == 1
     page.close()
     page.open()
-    assert len(fw.calls('window_create')) == 2 and len(page.rows) == len(NAMES) - 1
+    assert len(fw.calls('window_create')) == 2 and len(page.rows) == len(NAMES)
+
+
+def more_row(fw, page):
+    """Now Playing's ⋯ page as stock's init leaves it: the Queue row's button (PLAYMORE_ROWS' kind 2, first
+    here as on the Q2) bound to stock's row click with itself as ctx (an emitter item: ctx, then the handler at
+    12), and up_next_more run over it. The handler bound in its place."""
+    view, row, button = (C.create_string_buffer(0x100) for _ in range(3))
+    emitter, item = C.create_string_buffer(0x40), C.create_string_buffer(0x40)
+    struct.pack_into('<Q', emitter, 0, C.addressof(item))
+    struct.pack_into('<Q', item, 0, C.addressof(button))
+    struct.pack_into('<i', item, O['EMIT_TYPE'], EVT_CLICK)
+    struct.pack_into('<Q', item, 12, O['PLAYMORE_CLICK'])
+    C.c_void_p.from_address(C.addressof(button) + O['W_EMITTER']).value = C.addressof(emitter)
+    page.children[C.addressof(view)], page.children[C.addressof(row)] = [C.addressof(row)], [C.addressof(button)]
+    rows = O['PLAYMORE_ROWS']
+    C.memmove(rows, struct.pack('<8i', 2, 3, 4, 5, 6, 7, 0, 1), 32)
+    fw.fn('up_next_more', None, C.c_void_p)(C.addressof(view))
+    assert [a[:4] for _, a in fw.calls('widget_off_by_func')] == [(C.addressof(button), EVT_CLICK, O['PLAYMORE_CLICK'], C.addressof(button))]
+    (fn, ctx), = [(a[2], a[3]) for _, a in fw.calls('widget_on') if a[0] == C.addressof(button) and a[1] == EVT_CLICK]
+    assert ctx == C.addressof(button)
+    return C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn), ctx, (view, row, button, emitter, item)
+
+
+@in_fork
+def test_more_s_queue_row_opens_view_queue_s_list_under_a_shuffle_and_stock_s_page_otherwise(fw, up):
+    queue, page = up
+    click, ctx, keep = more_row(fw, page)
+    log = (C.c_long * 3)()
+    stock_stub(O['PLAYMORE_CLICK'], 0, log)
+    assert click(ctx, None) == 0 and len(fw.calls('window_create')) == 1 and log[0] == 0  # ours, not stock's
+    assert page.playing == [0]
+    page.close()
+    fw.fn('playback_clear', None)()  # no shuffle (stock's List Play): list order is play order
+    assert click(ctx, None) == 0 and log[0] == ctx and len(fw.calls('window_create')) == 1  # stock's own page
+
+
+class Peek(C.Structure):  # playback.c's peek: stock Shuffle's next, drawn ahead and held
+    _fields_ = [('at', C.c_uint), ('index', C.c_uint), ('now', C.c_void_p), ('next', C.c_void_p)]
+
+
+def stock(fw, mcl, low, n=8, pos=2):
+    """The Shuffle button's play: a library queue under stock Shuffle (MCL_MODE 2), advanced play off, its pool
+    (stock's unplayed indices, each a pointer to an int) all but the playing one, and a look that finds it on:
+    the playing song is 1. The deques and the pool."""
+    deques = Deques(fw)
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = deques.new([low.record(m, cue=k) for k, m in enumerate(NAMES[:n])])
+    mcl.pos, mcl.mode, mcl.type = pos, 2, 0xf001
+    cells = low.take(struct.pack('<%di' % n, *range(n)))
+    pool = deques.new([cells + 4 * k for k in range(n) if k != pos])
+    C.c_uint64.from_address(O['MCL_POOL']).value = pool
+    fw.var('playback__rng', C.c_uint).value = 0x2545f491  # rand_below's state, as Queue seeds it
+    fw.fn('playback_place', C.c_uint, C.c_uint)(pos)
+    return deques, pool
+
+
+def count(fw, mcl):
+    return fw.fn('playback_place', C.c_uint, C.c_uint)(mcl.pos) + 1
+
+
+def previous(fw, mcl, to):
+    """Stock Shuffle's Previous as ringnav_prev leaves it: back_to the song it left + 1, back_at where it landed."""
+    fw.var('playback__back_to', C.c_int).value = mcl.pos + 1
+    fw.var('playback__back_at', C.c_int).value = to
+    mcl.pos = to
+
+
+def name(k):
+    return NAMES[k].decode()
+
+
+def test_the_shuffle_button_counts_songs_as_they_play(fw, mcl, low):
+    stock(fw, mcl, low)
+    assert count(fw, mcl) == 1  # the song playing as Shuffle goes on
+    for k, pos in enumerate((6, 0, 4, 1, 7, 3, 5), 2):  # stock's draws
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    mcl.pos = 2
+    assert count(fw, mcl) == 1  # the 9th of 8: from 1 again
+    mcl.pos = 6
+    assert count(fw, mcl) == 2
+    fw.var('playback_loads', C.c_uint).value += 1  # a list loads: a pick, a restart's restore, the next folder
+    assert count(fw, mcl) == 1
+    mcl.pos = 0
+    assert count(fw, mcl) == 2
+    mcl.mode = 3
+    assert count(fw, mcl) == 1  # Repeat All: the queue index, 0 + 1
+    mcl.mode, mcl.pos = 2, 4
+    assert count(fw, mcl) == 1  # Shuffle on again: its song is 1
+    mcl.type = 0xf1
+    assert count(fw, mcl) == 5  # an online queue: its index, as before
+
+
+def test_previous_under_the_shuffle_button_counts_back_one(fw, mcl, low):
+    stock(fw, mcl, low)
+    previous(fw, mcl, 7)  # from the first song counted: the song before Shuffle, in its place
+    assert count(fw, mcl) == 1
+    for k, pos in ((2, 6), (3, 0)):
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    previous(fw, mcl, 6)
+    assert count(fw, mcl) == 2
+    previous(fw, mcl, 5)  # a second Previous in a row: stock's random song, in its place
+    assert count(fw, mcl) == 2
+    fw.var('playback__back_to', C.c_int).value = 0  # Next returns to the song Previous left (ringnav_shuffle)
+    mcl.pos = 6
+    assert count(fw, mcl) == 3
+
+
+@in_fork
+def test_more_s_queue_under_the_shuffle_button_lists_the_counted_the_playing_and_the_next_and_switches_nothing(fw, mcl, low):
+    deques, pool = stock(fw, mcl, low)
+    page, poll = Page(fw), fw.fn('playback_poll', None)
+    for pos in (6, 0):
+        mcl.pos = pos
+        poll()  # each pass counts the change and draws the next for Crossfade
+    held = fw.var('playback__peek', Peek)
+    state = lambda: (mcl.mode, fw.var('playback__s', C.c_int).value, list(deques[pool]),
+                     C.string_at(C.addressof(held), C.sizeof(Peek)), fw.var('playback__rng', C.c_uint).value)
+    before = state()
+    click, ctx, keep = more_row(fw, page)
+    log = (C.c_long * 3)()
+    stock_stub(O['PLAYMORE_CLICK'], 0, log)
+    assert click(ctx, None) == 0 and log[0] == 0  # ours, not stock's page
+    assert page.captions == [name(2), name(6), MARK + name(0), name(held.index)] and page.selected() == (2, 4)
+    poll()  # and a pass after it
+    assert state() == before and before[:2] == (2, 0)  # 89ae80dd's revert: Shuffle, no advanced play, pool, draw
+    mcl.pos = 4  # the next change: one pass counts it, draws its next, then takes the rows (P4's order)
+    poll()
+    assert held.at == 4 and page.captions[-2:] == [MARK + name(4), name(held.index)]
+
+
+@in_fork
+def test_the_shuffle_button_s_list_plays_a_row_as_stock_s_page_does_and_a_hold_moves_nothing(fw, mcl, low):
+    stock(fw, mcl, low)
+    page = Page(fw)
+    mcl.pos = 6
+    fw.fn('playback_poll', None)()
+    click, ctx, keep = more_row(fw, page)
+    assert click(ctx, None) == 0 and page.names[:2] == [name(2), name(6)]
+    page.props[C.addressof(page.view), SEL] = 0
+    timers = len(page.timers)
+    assert page.un_hold() == 1 and len(page.timers) == timers and page.toasts == []  # taken: nothing plays next
+    assert page.tap(0) == 0
+    (at, *_), = [a for _, a in fw.calls('player_start_queue')]
+    assert at == 2 and mcl.mode == 2 and fw.fn('playback_option', C.c_int, C.c_int)(0) == 0
+
+
+def test_the_shuffle_button_s_list_shows_previous_s_way_back_next_and_none_without_one(fw, mcl, low):
+    deques, _ = stock(fw, mcl, low)
+    page = Page(fw)
+    mcl.pos = 6
+    assert count(fw, mcl) == 2
+    previous(fw, mcl, 2)
+    page.open()
+    assert page.captions == [MARK + name(2), name(6)]  # Next goes back to the song Previous left
+    page.close()
+    fw.var('playback__back_to', C.c_int).value = 0  # that Next taken
+    C.c_uint64.from_address(O['MCL_POOL']).value = deques.new()  # under 2 in the pool: stock refills it at the change
+    fw.fn('playback_poll', None)()  # so the pass draws nothing ahead
+    page.open()
+    assert page.captions == [MARK + name(2)]
+
+
+def test_play_next_under_the_shuffle_button_keeps_the_counted_rows_and_the_count(fw, mcl, low):
+    deques, _ = stock(fw, mcl, low)
+    for k, pos in ((2, 6), (3, 0)):
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    add = deques.new([low.record(b'New.flac', cue=50)])
+    queue = fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value
+    fw.fn('playback_queue_insert', C.c_uint, C.c_void_p, C.c_void_p, C.c_int)(queue, add, 1)  # lands at 1
+    page = Page(fw)
+    page.open()
+    assert page.names[:3] == [name(2), name(6), name(0)] and count(fw, mcl) == 3

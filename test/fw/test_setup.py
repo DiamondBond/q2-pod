@@ -2,7 +2,7 @@
 config.ini and no SETUP key opens it on the first UI pass with Home on top and the screen lit. Its rows write their keys,
 Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, the Wi-Fi row follows the link, a
 language restarts into it and Setup goes on, a theme pick goes on to Tips (through a restart too), Tips' Centre ends it,
-and Return goes back a screen."""
+and Return goes back a screen. About's Tips row shows the tips alone, and Return closes them."""
 import ctypes as C
 
 import pytest
@@ -19,6 +19,7 @@ THEMES = [t['name'] for t in host.tools_theme.builtins()]  # by index: IPOD THEM
 SCREENS = ['Wi-Fi', 'Language', 'Playback', 'System', 'Power', 'Theme']
 ON = {'Language': 'English', 'Theme': 'Minimal'}  # the row that goes on where it isn't Continue: the language and theme in use
 NOTE = 'Wi-Fi is needed to download more languages'
+NOTE2 = 'Select Wi-Fi, join a network, then push Return'
 FROM_STOCK = {'SYSSET_STANDBYMODE': '1'}  # stock's config.ini: Auto-standby on
 FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': '1'}
 # The Tips screen's rows in order, each caption over its line (setup.c tips)
@@ -426,6 +427,31 @@ def test_return_on_tips_goes_back_to_theme(q2):
     assert q2.top() == 'setup_page' and 'Theme' in q2.rows() and q2.selected() == 0
 
 
+def test_about_s_tips_row_opens_the_tips_alone_and_writes_nothing(q2):
+    q2.var('g_standbyflag').value = 1
+    q2.flash.ini[(b'SYSSET', b'STANDBYMODE')] = b'1'
+    ini = dict(q2.flash.ini)
+    q2.fw.fn('setup_tips', None)()
+    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.selected() == 0
+    assert q2.flash.ini == ini and q2.var('g_standbyflag').value == 1 and q2.dialogs == []
+    q2.key_up(KEY_RETURN)  # alone, Return closes it: not Theme, which is the screen before Tips
+    q2.run_timers()
+    assert q2.top() == 'home_page' and q2.flash.ini == ini
+    lit(q2)  # Setup itself after it: its Return goes back a screen again
+    q2.tap('Get Started')
+    q2.run_timers()
+    q2.key_up(KEY_RETURN)
+    q2.run_timers()
+    assert q2.top() == 'setup_page' and 'Get Started' in q2.rows()
+
+
+def test_about_s_tips_row_does_nothing_while_setup_is_open(q2):
+    lit(q2)
+    before = q2.rows()
+    q2.fw.fn('setup_tips', None)()
+    assert q2.top() == 'setup_page' and q2.rows() == before and 'Get Started' in before
+
+
 def test_a_theme_pick_on_the_same_set_applies_live_and_goes_on_to_tips(q2):
     """Live, and Appearance's rows, left kept from an earlier visit, are not written: Setup's pick has no labels."""
     page = closed_to_home(q2, appearance)
@@ -532,10 +558,12 @@ def wifi_screen(q, signal):
 def test_the_wifi_row_opens_stocks_page_and_follows_the_link(q2):
     signal = [-1]
     wifi_screen(q2, signal)
-    assert q2.rows() == ['Wi-Fi', 'Wi-Fi: Off', 'Continue', NOTE] and q2.selected() == 1
+    assert q2.rows() == ['Wi-Fi', 'Wi-Fi: Off', 'Continue', NOTE, NOTE2] and q2.selected() == 1
     (note,) = [w for w, text in q2.screen.labels(q2.screen.top) if text == NOTE]
+    (note2,) = [w for w, text in q2.screen.labels(q2.screen.top) if text == NOTE2]
     (rows,) = [w for w in q2.screen.subtree(q2.screen.top) if q2.screen.types[w] == 'list_view']
-    assert q2.screen.at(rows)[1] == q2.screen.at(note)[1] + 24  # the rows under the line
+    assert q2.screen.at(note2)[1] == q2.screen.at(note)[1] + 24  # the second line under the first
+    assert q2.screen.at(rows)[1] == q2.screen.at(note)[1] + 48  # the rows under both
     q2.click('Wi-Fi:')
     assert q2.pages[-1] == 'systemset/wifi_page'
     q2.var('g_wififlag').value = q2.var('wifi_connectstatus').value = 1  # switched on there, a network picked
@@ -605,8 +633,8 @@ def on_card(q, **tables):
     return add
 
 
-@pytest.mark.parametrize('card,signal,more', [(1, 3, 1), (0, 3, 0), (1, -1, 0)], ids=['card and link', 'no card', 'no link'])
-def test_more_languages_shows_with_a_card_and_a_link(q2, card, signal, more):
+@pytest.mark.parametrize('card,signal,more', [(1, 3, 1), (0, 3, 0), (1, -1, 1)], ids=['card and link', 'no card', 'no link'])
+def test_more_languages_shows_with_a_card_link_or_not(q2, card, signal, more):
     if card:
         on_card(q2)
     wifi_screen(q2, [signal])
@@ -614,6 +642,29 @@ def test_more_languages_shows_with_a_card_and_a_link(q2, card, signal, more):
         q2.tap('Continue')
         q2.run_timers()
     assert q2.rows() == ['Language', 'English'] + ['More Languages…'] * more and q2.selected() == 0
+
+
+def test_more_languages_with_no_link_goes_to_the_wi_fi_screen_and_downloads_nothing(q2):
+    on_card(q2)
+    wifi_screen(q2, [-1])
+    q2.tap('Continue')
+    q2.run_timers()
+    q2.tap('More Languages…')
+    q2.run_timers()
+    assert q2.top() == 'setup_page' and 'Wi-Fi' in q2.rows() and NOTE in q2.rows()
+    assert q2.fw.var('netupdate__sh', Sh).job == 0 and q2.dialogs == []
+
+
+def test_more_languages_with_the_pack_s_job_running_and_the_link_lost_says_to_wait(q2):
+    on_card(q2)
+    wifi_screen(q2, [-1])
+    q2.tap('Continue')
+    q2.run_timers()
+    sh = q2.fw.var('netupdate__sh', Sh)
+    sh.job, sh.stage, sh.percent = JOB_LANG, 1, 42  # started with a link, which has gone since
+    q2.tap('More Languages…')
+    q2.run_timers()
+    assert q2.rows() == ['Language', 'English', 'Downloading 42%'] and q2.dialogs == [TOAST] and sh.job == JOB_LANG
 
 
 def test_more_languages_downloads_the_pack_and_its_end_fills_the_list(q2):

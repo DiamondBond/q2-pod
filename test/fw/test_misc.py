@@ -1454,7 +1454,8 @@ def test_a_touch_on_the_buttons_takes_the_nearest(fw, x, focus):
 # Up Next
 
 class Un(C.Structure):
-    _fields_ = [('page', C.c_void_p), ('idx', C.c_uint * 500), ('view', C.c_void_p), ('n', C.c_uint), ('hash', C.c_uint), ('row', C.c_uint)]
+    _fields_ = [('page', C.c_void_p), ('idx', C.c_uint * 500), ('view', C.c_void_p), ('n', C.c_uint), ('hash', C.c_uint), ('row', C.c_uint),
+                ('now', C.c_uint), ('pos', C.c_uint), ('held', C.c_int), ('kind', C.c_int)]
 
 
 def un(fw):
@@ -1507,11 +1508,17 @@ def test_a_move_with_the_page_gone_or_a_row_out_of_range_does_nothing(fw):
     u = un(fw)
     move = fw.fn('upnext__un_move', C.c_int, C.c_void_p)
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = 0x5000  # a 32-bit pointer's cell, as on the Q2
-    u.n, u.row = 2, 1
+    u.n, u.row = 2, 1  # a hold's row + 1
     move(None)  # no page
-    u.page, u.row = 0x7000, 2
+    u.page, u.row = 0x7000, 3
     move(None)  # past the rows
     assert not fw.calls('widget_destroy_children')
+
+
+def shuffle_songs(fw):
+    """Advanced play's Shuffle Songs on (playback.c's s: active, shuffle): Up Next's holds move rows."""
+    s = fw.var('playback__s', C.c_int * 2)
+    s[0] = s[1] = 1
 
 
 def test_a_hold_on_a_row_arms_the_move(fw):
@@ -1519,8 +1526,9 @@ def test_a_hold_on_a_row_arms_the_move(fw):
     u.page, u.view = 0x7000, 0x7100
     fw.mock('widget_get_prop_int', lambda *_: 4)
     fw.mock('timer_add', lambda *_: 1)
+    shuffle_songs(fw)
     hold = fw.fn('un_hold', C.c_int, C.c_void_p)
-    assert hold(0x7000) == 1 and u.row == 4
+    assert hold(0x7000) == 1 and u.row == 4 + 1 and len(fw.calls('timer_add')) == 1
 
 
 def test_a_hold_with_no_row_or_on_another_page_is_stock_s(fw):
@@ -1535,10 +1543,15 @@ def test_a_hold_with_no_row_or_on_another_page_is_stock_s(fw):
 
 
 def test_a_hold_that_can_t_arm_its_timer_is_stock_s(fw):
+    """Under Shuffle Songs only: the Shuffle button's list (no advanced shuffle) takes a hold and arms nothing."""
     u = un(fw)
     u.page, u.row = 0x7000, 9
     fw.mock('widget_get_prop_int', lambda *_: 4)
-    assert fw.fn('un_hold', C.c_int, C.c_void_p)(0x7000) == 0 and u.row == 9
+    hold = fw.fn('un_hold', C.c_int, C.c_void_p)
+    assert hold(0x7000) == 1 and not fw.calls('timer_add')
+    u.row = 9
+    shuffle_songs(fw)
+    assert hold(0x7000) == 0 and u.row == 9
 
 
 @pytest.mark.hostile('folder_delete.c:ringnav_folder_rm')

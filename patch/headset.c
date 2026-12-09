@@ -116,6 +116,9 @@ static int focus(void) {
                                                                                    : 0;
 }
 int media_focused(void) { return focus() != 0; }
+/* Stock's Bluetooth receive page is open (its init sets 2, its close 0): a phone plays to the Q2,
+ * and the page, as the top window, sends Play/Pause, Previous and Next to the phone. */
+int media_receiving(void) { return bt__recv_pageflag == 2; }
 void media_key(unsigned key) {
     headset_manual();
     if (addon_game_audio()) { /* a card game with the sound: stock's player must not retake it;

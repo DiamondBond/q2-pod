@@ -1385,6 +1385,14 @@ static int about_mac(void *label, event_t *event) {
     return 0;
 }
 
+/* About's Tips row, under Serial Number: the Tips screen of Setup, alone (setup.c setup_tips). */
+static int about_tips(void *ctx, event_t *event) {
+    setup_tips();
+    return 0;
+}
+
+/* Stock's About, its thanks dropped, with a CFW. Version row at 2 and the Tips row last
+ * (about_tips). */
 int ringnav_about(widget_t *win, void *ctx) {
     int result = stock_about_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_about", 1) : (void *)0;
@@ -1398,6 +1406,9 @@ int ringnav_about(widget_t *win, void *ctx) {
         about_label(button, 10, 166, "s_scrlabel_white24l", tr("CFW. Version"));
         about_label(button, 176, 149, "s_scrlabel_white20r", Q2POD_VERSION);
         widget_restack(P(button, W_PARENT), 2);
+        button = list_button(view);
+        about_label(button, 10, 166, "s_scrlabel_white24l", tr("Tips"));
+        widget_on(button, EVT_CLICK, about_tips, 0);
     }
     return result;
 }

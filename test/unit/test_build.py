@@ -1542,7 +1542,10 @@ def test_cjk_drop_bits_are_lsb_first_over_the_blocks_only():
     bits = build.cjk_drop_bits(lambda c: c in (0x1100, 0x1101, 0x1200, 0xfaff))
     assert bits[0] == 0b11 and bits[(0xfaff - 0x1100) >> 3] == 1 << ((0xfaff - 0x1100) & 7)
     assert sum(bin(b).count('1') for b in bits) == 3  # 0x1200 is no block: no bit
-    assert build.cjk_drop_macro(bits).startswith('#define CJK_DROPPED {0x3,')
+    index, pages = build.cjk_drop_pages(bits)  # the first and last pages have bits, the 232 between one empty page
+    assert len(index) == 234 and index[0] == 0 and index[1] == index[-2] == 1 and index[-1] == 2 and len(pages) == 3
+    assert build.cjk_drop_macro(bits).startswith('#define CJK_DROPPED {{0x3,')
+    assert build.cjk_drop_macro(bits).endswith('\n#define CJK_PAGES {0,1,' + '1,' * 231 + '2}')
 
 
 def cjk_test_font(chars):

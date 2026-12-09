@@ -325,7 +325,7 @@ static void song_lines(void) {
     tk_snprintf(s, sizeof s, "%d:%02d / %d:%02d", sec / 60, sec % 60, total / 60, total % 60);
     retext(gl.place, s);
     if (n)
-        tk_snprintf(s, sizeof s, tr("%u of %u"), pos + 1, n);
+        tk_snprintf(s, sizeof s, tr("%u of %u"), playback_place(pos) + 1, n);
     else
         *s = 0;
     retext(gl.count, s);

@@ -2185,7 +2185,7 @@ def test_a_play_next_stocks_shuffle_holds_goes_first_in_up_next(hold, recs, ui, 
     hold.hold()
     hold.menu()
     hold.pick('View Queue')
-    assert ui.nodes[ui.top()].name == 'upnext_page' and up_next_rows(ui)[0] == 'Song 0'
+    assert ui.nodes[ui.top()].name == 'upnext_page' and up_next_rows(ui)[:2] == ['\u25b6 Song 0', 'Song 0']  # playing, then next
 
 
 SHUFFLE = ['Off', 'All Songs', 'Songs in Album', 'Albums', 'Albums and Songs']  # stock's play modes, in its order

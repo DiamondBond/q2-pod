@@ -725,7 +725,7 @@ class Scheme:
         self.fill, self.muted, self.sel_text, self.ink = get('fill'), get('muted'), get('sel_text'), get('ink')
         self.sel_top, self.sel_edge, self.sel_tall_edge, self.sel_tall_line = (get('sel_top'), get('sel_edge'),
                                                                                get('sel_tall_edge'), get('sel_tall_line'))
-        sel = base + at['sel']
+        sel = C.c_void_p.from_address(base + at['sel']).value or 0  # a pointer to its stops
         n = C.c_ubyte.from_address(sel + stops['n']).value
         self.sel = [C.c_uint.from_address(sel + stops['rgb'] + 4 * i).value for i in range(n)]
         self.sel_pos = [C.c_ubyte.from_address(sel + stops['pos'] + i).value for i in range(n)]

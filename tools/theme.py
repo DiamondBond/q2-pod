@@ -962,6 +962,10 @@ def validate(t, name):
         err('card.theme.colors needs one scheme array for both halves')
     if t['painter[PAINT_BATTERY]'] == list(CHOICES['bar.battery.painter']).index('classic-light') and not t['batt']:
         err('battery: this painter needs stops')
+    if ((t['painter[PAINT_SCRUB]'] == list(CHOICES['playing.scrubber.painter']).index('rows') or
+         t['painter[PAINT_VOLUME]'] == list(CHOICES['volume.panel.painter']).index('classic-light')) and
+            not any(t[k.field] for k in SCHEMA.values() if k.type == 'rows')):  # paint_rows_bar's: emit writes none
+        err('playing.scrubber: painter rows and volume.panel classic-light need its rows')
     for n in sorted({t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())}):
         # the bar's own label is laid out at bar_px (tools/ipod.py status_metrics), its text drawn at font_size; the payload
         # reads a font_size as the set's bar holding the title (status_bar.c bar_sync)
@@ -1184,14 +1188,20 @@ def emit(themes, out, redirects={}):
             return '{%s}' % (', '.join(f'0x{c:08x}' for c in v) or '0')
         return list(CHOICES[k.path].values())[v] if k.type == 'enum' else v
     lines = ['/* tools/theme.py wrote this from assets/themes/<id>/theme.xml; edit those. */']
+    pooled = {}  # the stops (scheme_t's, theme_t's) and rows (theme.h: pointers): each distinct array once, all at it
+    def pool(decl, init):
+        if (decl, init) not in pooled:
+            pooled[decl, init] = name = f'theme_array{len(pooled)}'
+            lines.append(f'static const {decl.replace("@", name)} = {init};')
+        return pooled[decl, init]
     def rows(t, light):
         return [f'    {{ .tones = accents[{s.get("base", v)}], .flags = {s["card"] | s["raw_red"] << 1}, .fill = 0x{s["fill"]:06x}, '
                 f'.chevron = 0x{s["chevron"]:06x}, .muted = 0x{s["muted"]:06x}, .bar_light = 0x{s["bar_light"]:06x}, '
-                f'.sel = {stops_c(s["sel"])}, .sel_top = 0x{s["sel_top"]:06x}, .sel_edge = 0x{s["sel_edge"]:06x}, '
+                f'.sel = {pool("stops_t @[]", "{%s}" % stops_c(s["sel"]))}, .sel_top = 0x{s["sel_top"]:06x}, .sel_edge = 0x{s["sel_edge"]:06x}, '
                 f'.sel_tall_edge = 0x{s["sel_tall_edge"]:06x}, .sel_tall_line = 0x{s["sel_tall_line"]:06x}, .sel_tall_top = 0x{s["sel_tall_top"]:06x}, '
                 f'.sel_text = 0x{s["sel_text"]:06x}, .mode = {c(SCHEMA["scheme.mode"], s["mode"])}, '
                 f'.paper = 0x{s["paper"]:06x}, .ink = 0x{s["ink"]:06x}, '
-                f'.bar = {stops_c(s["bar"])}, .bar_line = 0x{s["bar_line"]:06x}, .bar_line2 = 0x{s["bar_line2"]:06x}'
+                f'.bar = {pool("stops_t @[]", "{%s}" % stops_c(s["bar"]))}, .bar_line = 0x{s["bar_line"]:06x}, .bar_line2 = 0x{s["bar_line2"]:06x}'
                 + (f', .label = {json.dumps(s["label"])}' if 'label' in s else '') + ' },'
                 for v, s in enumerate(scheme_half(s, light) for s in t['schemes'])]
     drawn, named = {}, {}  # a theme whose rows are an earlier one's points at its array (Classic Modern at Classic's)
@@ -1209,15 +1219,21 @@ def emit(themes, out, redirects={}):
         lines += [f'    {{ .setting = {setting(o)}, .def = {o["def"]}, .preset = {o["preset"]}, .keep = {o["keep"]}, '
                   f'.values = 0x{o["values"]:x} }},' for o in t['opts']]
         lines.append('};')
-    lines.append('const theme_t themes[THEME_N] = {')
+    np_rows = [k for k in SCHEMA.values() if k.type == 'rows']
+    body = []
     for t in themes:
         # a final field's halves {dark, light}, flipped between the default accent's light paper and ink
         d = t['schemes'][max(accent_default(t), 0)]
         halves = [half(t, light, d['paper'], d['ink']) for light in (False, True)]
-        def field(k): return '{%s, %s}' % tuple(c(k, h[k.field]) for h in halves) if k.final else c(k, t[k.field])
+        def field(k):
+            if k.type == 'stops':
+                return pool('stops_t @[]', '{%s}' % ', '.join(c(k, h[k.field]) for h in (halves if k.final else [t])))
+            return '{%s, %s}' % tuple(c(k, h[k.field]) for h in halves) if k.final else c(k, t[k.field])
         # theme_t order: the live element fields, the pointers and n_opts, then the 'open' fields.
         fields = [('name', json.dumps(t['name'])),
-                  *((k.field, field(k)) for k in SCHEMA.values() if k.cls == 'live' and view_attr(k.path)),
+                  *((k.field, field(k)) for k in SCHEMA.values() if k.cls == 'live' and view_attr(k.path) and k.type != 'rows'),
+                  ('np_rows', pool('unsigned @[4][NP_ROWS]', '{%s}' % ', '.join(c(k, t[k.field]) for k in np_rows))
+                   if any(t[k.field] for k in np_rows) else 0),  # 0: none, as validate keeps it to themes that don't paint rows
                   ('accent_slot', ACCENT_KEYS.get(t['accent_key']) or f'&st.own[{keys.index(t["accent_key"])}]'), ('accent_key', json.dumps(t['accent_key'])),
                   ('schemes', named[c_name(t)][0]), ('light', named[c_name(t)][1]),
                   ('n_schemes', len(t['schemes'])),
@@ -1225,8 +1241,8 @@ def emit(themes, out, redirects={}):
                   ('undeclared', ' | '.join(f'(1 << {m})' for m in t['undeclared']) or 0),
                   *((k.field, c(k, t[k.field])) for k in SCHEMA.values() if k.cls == 'open'),
                   ('geom', sets.index(geometry(t))), *motion_fields(t)]
-        lines += ['    {', *(f'        .{k} = {v},' for k, v in fields), '    },']
-    lines.append('};')
+        body += ['    {', *(f'        .{k} = {v},' for k, v in fields), '    },']
+    lines += ['const theme_t themes[THEME_N] = {', *body, '};']
     for name, bits in redirects.items():
         check(not bits & 1, f'{name}: SET0 never redirects')
         check(len(name) + 1 + max(len(g.name) for g in sets) < 64, f'{name}: its set path exceeds ringnav_ui_load\'s 64 bytes')
