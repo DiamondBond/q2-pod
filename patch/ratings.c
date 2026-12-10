@@ -996,8 +996,9 @@ static int rc_rate(int k, unsigned key, int hearts) {
 static void rc_note(int k, unsigned word) {
     unsigned n = rc.gots[k], *g = rc.got[k];
     if (rc.over || !rc.mine[1]) return;
-    if (n >= (k == 3 ? RC_FAVS : RATE_SLOTS) ||
-        (!(n & 1023) && !(g = realloc(g, (n + 1024) * sizeof *g)))) {
+    if (n < (k == 3 ? RC_FAVS : RATE_SLOTS) && !(n & 1023))
+        g = realloc(rc.got[k], (n + 1024) * sizeof *g);
+    if (n >= (k == 3 ? RC_FAVS : RATE_SLOTS) || !g) {
         rc.over = 1;
         return;
     }
