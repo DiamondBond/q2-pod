@@ -738,8 +738,6 @@ int ringnav_np_info(widget_t *win) {
         }
         if (strcmp(out, s)) widget_set_text_utf8(label, out);
     }
-    char was[sizeof q];
-    if (ql && (widget_get_text_utf8(ql, was, sizeof was) || strcmp(was, q)))
-        widget_set_text_utf8(ql, q);
+    if (ql && text_differs(ql, q)) widget_set_text_utf8(ql, q);
     return result;
 }
