@@ -540,6 +540,7 @@ static struct {
     long seen;       /* the folder's mtime at the last scan that came well after it */
     int m3u;         /* sm.dir is a playlist file */
     int urls;        /* sm.dir is the app's URL queue (tidal.c app_urls_play) */
+    int stations;    /* sm.dir is a source app's station list (radio.c radio_stations) */
     int next;        /* its entries passed so far */
     int more;        /* a batch filled, so the next poll goes on */
     char first[512]; /* the session's first song */
@@ -793,6 +794,11 @@ static int urls_start(const void *unused) {
     sm.timer = 0;
     if (playback_loads != sm.loads) sm.state = S_DONE; /* the user played a queue since */
     if (sm.state != S_WAIT || scanning()) return 0;    /* looked at again after the scan */
+    if (sm.stations) { /* URL mode: radio.c's player, no queue of stock's, nothing for qa or .now */
+        radio_stations(sm.dir);
+        sm.state = S_DONE;
+        return 0;
+    }
     press_natural = 1;
     if (app_urls_play(sm.dir)) {
         qa.app = sm.app, qa.loads = playback_loads;
@@ -837,12 +843,15 @@ static void stream_poll(app_t *a) {
         char own[40];
         tk_snprintf(own, sizeof own, "/tmp/q2-%s.urls", a->id);
         sm.urls = !strcmp(sm.dir, own); /* the app's own alone, in /tmp */
+        tk_snprintf(own, sizeof own, "/tmp/q2-%s.stations", a->id);
+        sm.stations = a->source && !strcmp(sm.dir, own); /* a source app's own alone */
         sm.next = sm.more = 0, sm.first[0] = sm.want[0] = 0;
         sm.loads = playback_loads;
-        /* a playlist on the card, or a hidden folder of it, as the app's own are, or its URL queue;
-         * whole in raw and in sm.dir, as a cut path names another */
+        /* a playlist on the card, or a hidden folder of it, as the app's own are, its URL queue or
+         * its station list; whole in raw and in sm.dir, as a cut path names another */
         sm.state = got < sizeof raw - 2 && dir && !dir[1 + k] && !dotdot(sm.dir) &&
-                           (sm.urls || tk_str_start_with(sm.dir, sm.m3u ? CARD "/" : CARD "/."))
+                           (sm.urls || sm.stations ||
+                            tk_str_start_with(sm.dir, sm.m3u ? CARD "/" : CARD "/."))
                        ? S_WAIT
                        : S_DONE;
         stop_timer(&sm.timer);
@@ -852,7 +861,8 @@ static void stream_poll(app_t *a) {
      * scan's thread fills too: none while one runs, the scan dialog's own loop included; and
      * play_folder would open Now Playing over the dialog, so nothing until it closes. */
     int scan = scanning();
-    if (sm.state == S_WAIT && sm.urls) { /* played whole at once, by stock's Tidal player */
+    if (sm.state == S_WAIT && (sm.urls || sm.stations)) { /* whole at once: stock's Tidal player,
+                                                           * or radio.c's */
         if (playback_loads != sm.loads)
             sm.state = S_DONE; /* the user played a queue before it started */
         else if (!sm.timer && !scan && !addon_game_audio()) /* not under a card game's sound */

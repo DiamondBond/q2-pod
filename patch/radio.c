@@ -821,6 +821,55 @@ static int station_click(void *ctx, event_t *event) {
     return 0;
 }
 
+/* A source app's URL mode (docs/internals.md#now-playing-sources), the file its .play names
+ * (addon.c stream_poll): "#Q2RADIO/1", "\tstart=<i>" optional, then a station a line, "url\tname",
+ * later fields passed over. A URL that isn't http(s) or is RADIO_URL bytes or more is no station;
+ * a name is cut on a character's start to under RADIO_NAME bytes, and none shows its URL. start
+ * counts the stations kept, out of range the first, which plays as a row's press here plays one.
+ * Whether one plays: else nothing changed. */
+#define RADIO_URL 512 /* a station's line in favourites.m3u fits m3u_write's */
+#define RADIO_NAME 256
+int radio_stations(const char *path) {
+    list_t l = { 0 };
+    char *raw = calloc(FETCH_MAX + 1, 1), *next, *end;
+    void *f = raw ? fopen(path, "rb") : 0;
+    unsigned got = f ? fread(raw, 1, FETCH_MAX, f) : 0, at = 0;
+    if (f) fclose(f);
+    if (got == FETCH_MAX) { /* a cut last line goes */
+        for (end = raw + got; end > raw && end[-1] != '\n' && end[-1] != '\r'; --end) {}
+        *end = 0;
+    }
+    if (!raw || strncmp(raw, "#Q2RADIO/1", 10) ||
+        (raw[10] && raw[10] != '\t' && raw[10] != '\r' && raw[10] != '\n') ||
+        !(l.buf = calloc(got + 2, 1)))
+        return free(raw), 0;
+    next = line(raw);
+    char *start = strstr(raw, "\tstart=");
+    long want = start ? strtol(start + 7, 0, 10) : 0;
+    for (char *s = next; *s && l.n < RADIO_MAX; s = next) {
+        next = line(s);
+        char *name = strstr(s, "\t"), *more;
+        if (name) *name++ = 0;
+        if (name && (more = strstr(name, "\t"))) *more = 0;
+        unsigned u = strlen(s), k = name ? strlen(name) : 0;
+        if (u >= RADIO_URL || (strncmp(s, "http://", 7) && strncmp(s, "https://", 8))) continue;
+        if (k >= RADIO_NAME)
+            for (k = RADIO_NAME - 1; k && ((unsigned char)name[k] & 0xc0) == 0x80; --k) {}
+        memcpy(l.buf + (l.url[l.n] = at), s, u), at += u + 1;
+        l.name[l.n] = k ? at : l.url[l.n];
+        if (k) memcpy(l.buf + at, name, k), at += k + 1;
+        ++l.n;
+    }
+    free(raw);
+    if (!l.n) return list_free(&l), 0;
+    l.len = at;
+    list_free(&rd.list);
+    rd.list = l;
+    radio_play(want >= 0 && want < l.n ? (int)want : 0);
+    np_open();
+    return 1;
+}
+
 /* ringnav_keylong: Play/Pause held on a station, or on Now Playing for the one playing, adds it to
  * favourites.m3u, or takes it out when it is there. The toast's text, or 0 when top is neither. */
 const char *radio_hold(widget_t *top) {

@@ -791,7 +791,7 @@ void source_open(int slot, const char *name), source_yield(void), media_yield(vo
 int source_status(void), source_media(unsigned key);
 unsigned source_session(void);
 void source_set_playing(int playing);
-int radio_start(const char *url); /* radio.c */
+int radio_start(const char *url), radio_stations(const char *path); /* radio.c */
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */
 #define EDIT_NAME "q2_edit"
