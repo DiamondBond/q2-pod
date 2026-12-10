@@ -334,6 +334,7 @@ void disc_caption(widget_t *item, void *r, int right, int centred);
 #define PANEL_X 40 /* the panel's first column: Cover Flow's axis less half of it */
 #define BACK_W 294 /* its width and its rows' */
 void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over);
+void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 /* The landing's path (coverflow_land.c): the cubic ease-out, and the face's four corners. */
 float land_ease(float x);
 void land_quad(const int from[4], const int to[3], int ms, int len, int travel, float q[8],

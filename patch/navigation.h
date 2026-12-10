@@ -697,7 +697,6 @@ void theme_motion_paint(widget_t *w, canvas_t *canvas);
 void theme_motion_row(widget_t *w, canvas_t *canvas, const rect_t *r);
 int theme_motion_ink(unsigned *c, unsigned ink);
 int theme_motion_off(void);
-void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 
 static inline const unsigned *tones_of(int v) {
     const theme_t *T = theme();

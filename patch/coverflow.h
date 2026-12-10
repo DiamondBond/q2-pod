@@ -286,7 +286,6 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
 int cf_floor(float x);
 int cf_round(float x);
 float cf_smooth(float x);
-void *opaque_frame(int w, int h, int format);
 int coverflow_hit(int frac, int x, int y);
 int fx_slots(void);
 void fx_close(void);
