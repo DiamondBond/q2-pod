@@ -7,7 +7,7 @@ import ctypes as C
 
 import pytest
 
-from record_sort_cases import CASES
+from record_sort_cases import CASES, fnv
 
 REC = 0x58  # REC_SIZE: an stSongInfo
 DEQUE_TYPE = 0x100  # offsets.inc: a libcstl deque's element type record (its size, then its name)
@@ -18,13 +18,6 @@ class It(C.Structure):
 
 
 LESS = C.CFUNCTYPE(None, C.c_void_p, C.c_void_p, C.POINTER(C.c_uint))
-
-
-def fnv(h, words):
-    for w in words:
-        for b in (w & 0xffffffff).to_bytes(4, 'little'):
-            h = ((h ^ b) * 16777619) & 0xffffffff
-    return h
 
 
 class Rows:
@@ -96,8 +89,8 @@ def test_the_same_questions_and_order_as_stocks_sort(fw, case):
     less, asked, others, kinds = asker(rows, RULES[case['cmp']])
     sort(fw, rows, less)
     assert len(asked) == case['count']
-    assert fnv(2166136261, [w for q in asked for w in q]) == case['trace']
-    assert fnv(2166136261, rows.serials()) == case['order']
+    assert fnv([w for q in asked for w in q]) == case['trace']
+    assert fnv(rows.serials()) == case['order']
     rows.whole()
     assert len(others) <= 1  # the row being placed, or the pivot: one spare, as stock's
     # stock's insertion sort asks with its spare first and a row second; nothing asks the spare of itself

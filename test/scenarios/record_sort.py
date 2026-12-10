@@ -8,7 +8,7 @@ moves. The three calls are named here, and stock's seven other algo_sort_if call
 from q2emu import *
 
 sys.path.append(str(ROOT/'test/fw'))  # record_sort_cases.py: stock's answers, recorded by its own libcstl
-from record_sort_cases import ALBUM_ORDER
+from record_sort_cases import ALBUM_ORDER, fnv
 from build import RECORD_SORTS
 
 SORT = payload_syms['ringnav_record_sort']
@@ -23,13 +23,6 @@ for at in NAME_SORTS:  # the algo_sort_if import's load, then the payload's call
 for at in OTHER_SORTS:
     assert struct.unpack_from('<I', demo, fileoff(demo, at))[0] == 0x0320f809, hex(at)  # jalr t9
 assert any(c['depth_limit'] for c in ALBUM_ORDER)
-
-
-def fnv(words):
-    h = 2166136261
-    for w in words:
-        for b in (w & 0xffffffff).to_bytes(4, 'little'): h = ((h ^ b) * 16777619) & 0xffffffff
-    return h
 
 
 class RowsMachine(Machine):

@@ -8,6 +8,14 @@ key: the first row is before the second when its key is smaller. skip: the same,
 word alone when the two serials agree in their last two bits, so stock's word, cleared once at each routine's entry,
 answers. killer: keys an adversary (McIlroy's) chose against stock's sort, which reach its depth limit."""
 
+
+def fnv(words):
+    h = 2166136261
+    for w in words:
+        for b in (w & 0xffffffff).to_bytes(4, 'little'): h = ((h ^ b) * 16777619) & 0xffffffff
+    return h
+
+
 CASES = [
     dict(cmp='key', n=2, count=1, trace=0x8539d5d5, depth_limit=0, order=0x3e801244,
          keys=[1, 0]),
