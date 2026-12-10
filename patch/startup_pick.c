@@ -122,14 +122,6 @@ static char mark_slot(char *name) {
     return s;
 }
 
-/* The toast, under durations_poll's conditions: AWTK's nested loops quit newest first, so a toast
- * over a closing dialog would take its quit. A skipped toast is not queued. */
-static int can_toast(void) {
-    return !navigator_window_is_exist("updatemusic_dialog") &&
-           !navigator_window_is_exist("usbmode_page") && usable() && !g_poweroff_state &&
-           !st.toasts && !pointer_down();
-}
-
 /* USB mode (navigation.c ringnav_usbmode, where the card's other jobs end): the job ends before
  * the card goes, its child killed and waited for, up to FF_GRACE_MS, its slot cleared, no toast. */
 void startup_card_away(void) {
@@ -156,7 +148,12 @@ static int startup_end(int ok) {
     char s = sp.slot;
     sp.step = SP_IDLE, sp.pid = 0, sp.timer = 0; /* first: the toast's loop polls again */
     slot_clear(ok ? (s == 'a' ? 'b' : 'a') : s);
-    if (can_toast()) toast(tr(said[ok ? 1 : sp.big ? 2 : 0]));
+    /* The toast, under durations_poll's conditions: AWTK's nested loops quit newest first, so a
+     * toast over a closing dialog would take its quit. A skipped toast is not queued. */
+    if (!navigator_window_is_exist("updatemusic_dialog") &&
+        !navigator_window_is_exist("usbmode_page") && usable() && !g_poweroff_state && !st.toasts &&
+        !pointer_down())
+        toast(tr(said[ok ? 1 : sp.big ? 2 : 0]));
     return 0;
 }
 

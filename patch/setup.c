@@ -312,15 +312,6 @@ static void page_open_at(int screen) {
     screen_show();
 }
 
-/* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so a stall
- * after this is not a loop. Writing needs config.ini, as stock's own defaults come from it. */
-static void setup_open(int screen) {
-    write_int_config(SU_WELCOME, "Q2POD", "SETUP");
-    g_standbyflag = 0;
-    write_int_config(0, "SYSSET", "STANDBYMODE");
-    page_open_at(screen);
-}
-
 /* System settings' Tips row (settings.c): the Tips screen over it, alone. Nothing is written and
  * Auto-standby stays as it is; Return or a tip's Centre closes it. Does nothing while Setup is
  * open. */
@@ -344,5 +335,13 @@ void setup_poll(void) {
     toolsReadConfig(SETUP_CONFIG, "Q2POD", "SETUP", v, "");
     su.checked = 1;
     unsigned at = (unsigned)atoi(v);
-    if (!*v || at - 1 < SU_TIPS) setup_open((int)at);
+    if (!*v || at - 1 < SU_TIPS) {
+        /* Setup opens over Home on screen: the key is written and Auto-standby turned off first, so
+         * a stall after this is not a loop. Writing needs config.ini, as stock's own defaults come
+         * from it. */
+        write_int_config(SU_WELCOME, "Q2POD", "SETUP");
+        g_standbyflag = 0;
+        write_int_config(0, "SYSSET", "STANDBYMODE");
+        page_open_at((int)at);
+    }
 }
