@@ -199,6 +199,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-cavestory">Cave Story</a></b></td>
+    <td>The 2004 freeware cave adventure: Previous and Next walk, Centre jumps and the wheel changes weapon, or play with a Bluetooth gamepad through Devices.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/Carbon-66/Q2-ClassiCube">ClassiCube</a></b></td>
     <td>Build and explore a world of blocks, saved on the card: the wheel turns, a touch stick walks.</td>
     <td></td>
