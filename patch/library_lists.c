@@ -586,8 +586,7 @@ static void *era_record(unsigned i, void **songs, int *n) {
  * ponytail: two queries an album, as Coverflow's All albums; one decade query split back into
  * albums if a large decade drags. */
 static void *era_songs(void) {
-    void *all = _create_deque("stSongInfo");
-    deque_init(all);
+    void *all = song_list();
     unsigned failed = 0;
     for (unsigned i = 0; i < era.m; ++i) {
         int n;
