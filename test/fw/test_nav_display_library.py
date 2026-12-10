@@ -506,6 +506,20 @@ def test_a_row_under_a_closed_second_appearance_writes_no_freed_label(fw, row, w
     assert writes(fw) == [write]
 
 
+@in_fork  # Key Tone shows Click With Headphones through slot 9's label: freed, its parent read address 0
+def test_key_tone_under_a_closed_second_controls_writes_and_shows_nothing_freed(fw):
+    ui = Ui(fw)
+    Config(fw)
+    settings, page = Settings(fw, ui), Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(settings.view, 'Controls'))  # a second over the first
+    first, second = page.pages
+    ui.wm.children.remove(second)
+    free(ui, second)
+    ui.click(button_of(first.find('scroll_view_display'), 'system_keytone'))
+    assert writes(fw) == [('KEYTONE', 1)]
+
+
 # The Shortcut row's picker: the fixed ones, then the card's apps by name, then its games by name.
 FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'Sleep Timer', 'None']
 

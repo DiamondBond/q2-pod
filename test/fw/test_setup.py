@@ -361,7 +361,8 @@ def test_a_power_row_writes_its_key(q2, starts, key):
 
 def closed_to_home(q, page):
     """page (System settings → Controls, or Display → Appearance) opened and closed again before the first lit pass:
-    its labels are left kept, as on a Q2 that opened it earlier. Returns its window."""
+    the harness runs no destroy handlers, so its labels stay set, as a Q2's did before a closed page let them go.
+    Returns its window."""
     page(q)
     win = q.screen.top
     while q.top() != 'home_page':
@@ -504,7 +505,8 @@ def test_system_settings_tips_row_does_nothing_while_setup_is_open(q2):
 
 
 def test_a_theme_pick_on_the_same_set_applies_live_and_goes_on_to_tips(q2):
-    """Live, and Appearance's rows, left kept from an earlier visit, are not written: Setup's pick has no labels."""
+    """Live, and Appearance's rows, still set from an earlier visit (no destroy handlers here), are not written:
+    Setup's pick has no labels."""
     page = closed_to_home(q2, appearance)
     kept = q2.screen.rows(page)
     assert 'Theme: Minimal' in kept
