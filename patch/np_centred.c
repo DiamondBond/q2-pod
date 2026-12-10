@@ -186,11 +186,6 @@ static void icons_show(void) {
     icons_set(1);
     nc.timer = timer_add(icons_fade, (void *)0, NP_ICONS_MS);
 }
-static void icons_hide(void) {
-    if (!nc.icons) return;
-    stop_timer(&nc.timer);
-    icons_set(0);
-}
 
 /* The icons back after a tap, once its lift has gone to the page: shown before, the icon under the
  * finger would take it as a click, since stock's image keeps its pressed flag after a release (only
@@ -211,10 +206,10 @@ static int inside(widget_t *w, int x, int y) {
 /* The art page again shows the icons, another hides them */
 static int slid(void *win, event_t *event) {
     if (win != nc.win || !st.np_slide) return 0;
-    if (widget_get_prop_int(st.np_slide, "value", 0))
-        icons_hide();
-    else
+    if (!widget_get_prop_int(st.np_slide, "value", 0))
         icons_show();
+    else if (nc.icons)
+        stop_timer(&nc.timer), icons_set(0);
     return 0;
 }
 
