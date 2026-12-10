@@ -117,7 +117,7 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold toolboxapply"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -1499,6 +1499,7 @@ static void game_volume(int due) {
 }
 
 static void screen_back(int slot);
+static int takeover(app_t *a);
 
 /* every UI loop pass: the wheel's travel, the screen held in front, standby held, the idle quit,
  * its end */
@@ -1526,6 +1527,18 @@ static void game_poll(void) {
          * not traced in a running demo */
         if (I(g_pressdown_y, 0) < QS_PULL_Y) I(g_pressdown_y, 0) = QS_PULL_Y;
         widget_invalidate_force(window_manager(), 0);
+        /* Toolbox exits with this reserved status only after the user saves a customization.
+         * Restrict the handover to the fixed companion app; never accept a path from the child. */
+        if (status == (82 << 8) && !strcmp(gm.id, "toolbox") && !gm.term) {
+            addon_scan();
+            app_t *helper = found("toolbox-apply");
+            if (helper && helper->present && helper->hidden && helper->takeover &&
+                !access(helper->bin, 0)) {
+                takeover(helper);
+                return;
+            }
+            toast(tr("Toolbox Apply isn't on the card"));
+        }
         if (gm.screen) screen_back(gm.screen - 1);
         if (status == 127 << 8) toast(tr("It couldn't start")); /* the child's execl failed */
         return;
