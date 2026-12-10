@@ -10,7 +10,7 @@ import pytest
 
 from conftest import Config, O, claim, pod_value
 from test_albums_kept import card
-from test_e2e_library import (ALBUM, ALPHA, BETA, QA, REPEAT_ALL, REPEAT_ONE, SHUFFLE, SONG, SONGS, STOPPED, int_of,  # noqa: F401
+from test_e2e_library import (ALBUM, BETA, QA, REPEAT_ALL, REPEAT_ONE, SHUFFLE, SONG, SONGS, STOPPED, int_of,  # noqa: F401
                               music_card, q2, text_of, title_of)
 
 GRID, GRID_SONGS = 0xff01, 0xff11  # an artist's albums, and the queue of one
