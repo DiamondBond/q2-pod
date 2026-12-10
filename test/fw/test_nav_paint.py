@@ -1110,7 +1110,7 @@ def paint_bg(fw, w, canvas, stock=0):
     return fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(w, canvas.p)
 
 
-PH_GREY = O['PH_GREY']
+PRESS_GREY = O['PRESS_GREY']
 
 
 def press_row(world, width=375, h=52, style='s_btn_listitem', state='pressed', tile=False):
@@ -1131,7 +1131,7 @@ def test_a_pressed_row_is_grey_in_the_selection_s_shape(fw, world, rounded, inse
     canvas = Canvas(fw)
     assert paint_bg(fw, row, canvas, stock=5) == 5  # the row's own (clear) background is still stock's
     _, _, w, h = world.at(row)
-    assert canvas.rounded == [((inset, 0, w - 2 * inset, h), PH_GREY, h // 2 if inset else 0)]
+    assert canvas.rounded == [((inset, 0, w - 2 * inset, h), PRESS_GREY, h // 2 if inset else 0)]
     assert paint_bg(fw, button, canvas, stock=5) == 0 and len(fw.calls('stock_paint_bg_trampoline')) == 1
 
 
@@ -1145,7 +1145,7 @@ def test_a_pressed_row_s_centred_button_is_the_row_s_body(fw, world, rounded, in
     button = world.add(row, 'btn', 'button', box=(20, 4, 335, 70), style='s_btn_listitem', state_for_style='pressed')
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
-    assert canvas.rounded == [((inset, 0, 375 - 2 * inset, 78), PH_GREY, 39 if inset else 0)]
+    assert canvas.rounded == [((inset, 0, 375 - 2 * inset, 78), PRESS_GREY, 39 if inset else 0)]
     assert paint_bg(fw, button, canvas, stock=5) == 0 and len(fw.calls('stock_paint_bg_trampoline')) == 1
 
 
@@ -1155,7 +1155,7 @@ def test_the_other_list_buttons_press_grey_too(fw, world, style):
     row, _ = press_row(world, style=style)
     canvas = Canvas(fw)
     paint_bg(fw, row, canvas)
-    assert [c for _, c, _ in canvas.rounded] == [PH_GREY]
+    assert [c for _, c, _ in canvas.rounded] == [PRESS_GREY]
 
 
 @pytest.mark.parametrize('style, state', [('s_btn_white', 'pressed'), ('s_btn_listitem', 'normal')])
@@ -1192,7 +1192,7 @@ def test_a_pressed_tile_is_grey_inside_its_card(fw, world, rounded, radius):
     assert canvas.rounded == []  # the tile draws its own
     assert paint_bg(fw, tile, canvas, stock=5) == 0
     inset = O['TILE_INSET']
-    assert canvas.rounded == [((inset, inset, 125 - 2 * inset, 52 - 2 * inset), PH_GREY, radius)]
+    assert canvas.rounded == [((inset, inset, 125 - 2 * inset, 52 - 2 * inset), PRESS_GREY, radius)]
 
 
 def test_a_row_its_own_target_draws_its_pill_as_its_background(fw, world):
@@ -1202,7 +1202,7 @@ def test_a_row_its_own_target_draws_its_pill_as_its_background(fw, world):
     row = world.add(surface, 'row', 'list_item', box=(0, 0, 375, 52), style='s_listitem_black', state_for_style='pressed')
     world.add(row, 'title', 'label', box=(20, 0, 300, 52))
     canvas = Canvas(fw)
-    assert paint_bg(fw, row, canvas, stock=5) == 0 and canvas.rounded == [((0, 0, 375, 52), PH_GREY, 0)]
+    assert paint_bg(fw, row, canvas, stock=5) == 0 and canvas.rounded == [((0, 0, 375, 52), PRESS_GREY, 0)]
 
 
 def test_a_childless_page_is_no_row(fw, world):

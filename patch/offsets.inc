@@ -343,6 +343,8 @@ static inline int arc_out(int r, int y) {
 /* Minimal's selection is a card SEL_INSET px in from each side of the row, corners SEL_RADIUS. */
 #define SEL_INSET 6
 #define SEL_RADIUS 6
+/* A pressed row's pill and a pressed tile's card (navigation.c pressed_pill). */
+#define PRESS_GREY 0xff333333 /* color_t #333333 */
 #define TILE_INSET 2 /* album cards stay inside their tile on all four sides */
 #define TILE_CLEARANCE 4 /* artwork and labels sit this far inside the card */
 #define EDIT_OK_PX 18 /* the date, time and sleep timer pages' OK label, on that card */
@@ -506,14 +508,13 @@ static inline int arc_out(int r, int y) {
  * its own end) per lock wait: Now Playing holds g_playcover_mutex B, and album_art waits for it
  * holding parse_cover_mutex, so the UI thread's own parse_cover_mutex takes wait B; a Cover Flow
  * join is that wait and its album's B, 22 s; a playlist join that wait and the album's or 2x2's B,
- * plus publish's stock decode waiting B again, 33 s;
- * Spotify's art B and UI_FF_WAIT_MS + FF_GRACE_MS, 15 s, once a track. All under 45 s, so the
- * workers check cancel between albums only. ponytail: fixed guesses (the chapter read's 10 s,
- * chapters.c), which a slow card's real decode times would tune; two Now Playing requests within
- * one wait (a track under 11 s) add B each. A timeout reads as a kernel kill, so a file that times
- * out every time is tried again at each ask: B on stock's list cover thread each time its row
- * shows, B at each start of its track, B at each Cover Flow open; telling a timeout from a kill in
- * ff_reap and remembering it would lift that. */
+ * plus publish's stock decode waiting B again, 33 s; Spotify's art B and UI_FF_WAIT_MS +
+ * FF_GRACE_MS, 15 s, once a track. All under 45 s, so the workers check cancel between albums only.
+ * ponytail: fixed guesses (the chapter read's 10 s, chapters.c), which a slow card's real decode
+ * times would tune; two Now Playing requests within one wait (a track under 11 s) add B each. A
+ * timeout reads as a kernel kill, so a file that times out every time is tried again at each ask: B
+ * on stock's list cover thread each time its row shows, B at each start of its track, B at each
+ * Cover Flow open; telling a timeout from a kill in ff_reap and remembering it would lift that. */
 #define FF_WAIT_MS 10000
 #define FF_GRACE_MS 1000
 /* Spotify's cover (spotify.c), sized on the UI thread: a track's every try shares it. */
@@ -849,8 +850,6 @@ static inline int arc_out(int r, int y) {
 #define CF_GLIDE_MAX 1400  /* ms, the longest glide */
 #define CF_SETTLE_MS 280   /* a release with no flick settles on the nearest cover */
 #define CF_TAP_MS 320      /* a tapped side cover's glide to the centre */
-/* A pressed row's pill and a pressed tile's card (navigation.c pressed_pill). */
-#define PH_GREY 0xff333333 /* color_t #333333 */
 /* PEQ editor (patch/peq_ui.c): on the main and band screens a PEQ_GRAPH_H view heads the Advanced
  * list and holds the response from PEQ_GRAPH_X to 375 - PEQ_GRAPH_X (20 Hz to 20 kHz, log),
  * +-PEQ_GRAPH_DB at its plot's top and bottom (rows PEQ_PLOT_TOP to PEQ_PLOT_BOTTOM), frequency

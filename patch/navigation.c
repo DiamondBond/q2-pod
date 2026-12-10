@@ -339,7 +339,7 @@ void rearm(unsigned *timer, int (*fn)(const void *), unsigned ms) {
     *timer = timer_add(fn, (void *)0, ms);
 }
 
-/* A page's keyup (Radio): Return runs its leave from the next loop pass. */
+/* A page's keyup: Return runs its leave from the next loop pass. */
 int return_key(event_t *event, unsigned *timer, int (*leave)(const void *)) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     rearm(timer, leave, 0);
@@ -3391,7 +3391,7 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
             return touch_target(row) == w && I(row, W_W) > 2 * SEL_INSET + I(row, W_H);
         rect_t card = { TILE_INSET, TILE_INSET, I(w, W_W) - 2 * TILE_INSET,
                         I(w, W_H) - 2 * TILE_INSET };
-        fill_box(canvas, &card, PH_GREY, setting(SETTING_ROUNDED) ? SEL_RADIUS : 0);
+        fill_box(canvas, &card, PRESS_GREY, setting(SETTING_ROUNDED) ? SEL_RADIUS : 0);
         return 1;
     }
     widget_t *b = touch_target(w);
@@ -3407,7 +3407,7 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
     st.press_row = w;
     int in = setting(SETTING_ROUNDED) ? SEL_INSET : 0;
     rect_t pill = { in, 0, I(w, W_W) - 2 * in, I(w, W_H) };
-    fill_box(canvas, &pill, PH_GREY, in ? pill_radius(b, pill.h, SEL_INSET) : 0);
+    fill_box(canvas, &pill, PRESS_GREY, in ? pill_radius(b, pill.h, SEL_INSET) : 0);
     return b == w; /* a page row's own (clear) background */
 }
 

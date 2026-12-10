@@ -569,7 +569,7 @@ int podcast(const char *path) {
 int spoken(const char *path) {
     const char *ext = path ? strrchr(path, '.') : 0;
     return (ext && !strcasecmp(ext, ".m4b")) ||
-           (path && tk_str_start_with(path, "/mnt/mmc/") && media_kind(path + 9) - 1u < AUDIOBOOKS);
+           (path && tk_str_start_with(path, "/mnt/mmc/") && media_kind(path + 9));
 }
 
 /* A spoken CUE track's book: the chapter of list (r's file's, the last starting at or before the

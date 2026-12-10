@@ -235,9 +235,8 @@ static int big_picture(const char *path) {
 }
 
 /* stock's thumbnailer, under the lock every stock caller holds, else ffmpeg within *left (ff_reap);
- * shared with spotify.c (UI_FF_WAIT_MS a track's art). A
- * picture stock would decode whole in demo goes to ffmpeg alone, whose child the kernel kills
- * first. */
+ * shared with spotify.c (UI_FF_WAIT_MS a track's art). A picture stock would decode whole in demo
+ * goes to ffmpeg alone, whose child the kernel kills first. */
 int thumb_within(const char *src, const char *dst, int w, int h, unsigned *left) {
     int ok = 0, exited;
     if (!big_picture(src)) {

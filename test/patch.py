@@ -215,7 +215,7 @@ for rounded in ('0','1'):
     for b in tiles:
         t.nodes[b]['state_for_style']='pressed'
         assert stock(row) and not t.rounded
-        assert not stock(b) and [(r['rect'],r['radius'],r['color']) for r in t.rounded]==[(card,O['SEL_RADIUS']*int(rounded),O['PH_GREY'])]
+        assert not stock(b) and [(r['rect'],r['radius'],r['color']) for r in t.rounded]==[(card,O['SEL_RADIUS']*int(rounded),O['PRESS_GREY'])]
         t.nodes[b]['state_for_style']=''
     passed()
 # The clock: local time as 12-hour h:mm AM/PM, written only when the minute shown changes, from a

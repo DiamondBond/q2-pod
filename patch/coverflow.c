@@ -256,8 +256,8 @@ static widget_t *rows_view(widget_t *parent, int y, int w, int h, int n, int ite
 
 /* The peq_ui.c page: a title bar (*title, unless 0: its caller writes it again, so it stays on
  * show) over n item_h rows (page_h) in body, down to the page's bottom (the last row's selection
- * meets the screen's edge) or shrunk so the list's white background never shows below a short list.
- */
+ * meets the screen's edge) or shrunk so the list's white background never shows below a short
+ * list. */
 widget_t *page_list(widget_t *page, widget_t *body, widget_t **title, const char *caption, int n,
                     int item_h) {
     int h = widget_get_prop_int(page, "h", client_h());
