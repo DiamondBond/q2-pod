@@ -847,13 +847,8 @@ def test_a_folder_scan_asks_stock(lib):
     assert lib.lookups == 1 and not lib.sqls
 
 
-class TestNoRoom:
+class TestNoRoom(faults.NoRoom):
     """Memory that runs out makes the scan full, or keeps no stamps; it never shortens it."""
-    @pytest.fixture(scope='class')
-    @classmethod
-    def library(cls, library, tmp_path_factory):
-        return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
-
     def test_for_the_first_or_a_larger_list_of_rows(self, lib):
         lib.card = {f'{ROOT}/{i:04}.mp3': [1, 1, 'a'] for i in range(1500)}
         for realloc in (1, 2):

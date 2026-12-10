@@ -599,12 +599,7 @@ def test_a_commit_that_fails_saves_nothing_and_says_so(fw, tmp_path, at):
 LIBRARY_PAGE = b'select id,fileurl,name,album,songer,time,time_end,track from songtable'  # a page of the library
 
 
-class TestNoRoom:
-    @pytest.fixture(scope='class')
-    @classmethod
-    def library(cls, library, tmp_path_factory):
-        return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
-
+class TestNoRoom(faults.NoRoom):
     def repair(self, fw, tmp_path, each=None, **fault):
         """The worker over build's library and CARD with fault armed: rp, whether the rows stayed as they were, and the
         blocks it left held."""

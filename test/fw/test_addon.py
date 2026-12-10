@@ -1471,15 +1471,10 @@ def test_no_list_ends(fw):
     assert sm(fw).next == 0 and sm(fw).want == b''
 
 
-class TestNoRoom:
+class TestNoRoom(faults.NoRoom):
     """A playlist with no room for its text, and what its read leaves held: the firmware's calloc, realloc, strdup and
     free through faults.py's shim, failing the call the firmware makes today. m3u_songs reads the list into a buffer it
     frees; without one it has no lines."""
-    @pytest.fixture(scope='class')
-    @classmethod
-    def library(cls, library, tmp_path_factory):
-        return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
-
     def test_a_playlist_with_no_room_for_its_text_is_an_empty_one(self, fw):
         world = World(fw)
         failed = faults.failed(fw)

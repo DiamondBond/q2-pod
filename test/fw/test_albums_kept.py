@@ -8,14 +8,10 @@ import struct
 import pytest
 
 import faults
+from faults import library  # noqa: F401 (a fixture, by name)
 from conftest import O, claim
 from test_coverflow import COVERS, SORT_ARTIST, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
 from test_e2e_library import ALBUM, ALBUMS, int_of, key, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
-
-
-@pytest.fixture(scope='module')
-def library(library, tmp_path_factory):
-    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 def card():

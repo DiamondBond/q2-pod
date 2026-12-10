@@ -5,13 +5,9 @@ import ctypes as C
 import pytest
 
 import faults
+from faults import library  # noqa: F401 (a fixture, by name)
 import host
 from conftest import libc
-
-
-@pytest.fixture(scope='module')
-def library(library, tmp_path_factory):
-    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 @pytest.fixture

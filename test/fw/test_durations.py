@@ -431,16 +431,11 @@ def test_a_thread_that_cannot_start_releases_its_jobs(fw, ui, song):
     assert not state.jobs and not state.running and not state.total
 
 
-class TestNoRoom:
+class TestNoRoom(faults.NoRoom):
     """An allocation that fails, and what a pass leaves held: the firmware's calloc, realloc, strdup and free through
     faults.py's shim, each test failing the call the firmware makes for it today. A job is "0 when there is no room"
     (duration_job), and start drops every job when one can't be made; the worker writes its table only if it has one,
     and a pass is joined (probe.run, on this thread: the thread is mocked) before its table replaces the cache."""
-    @pytest.fixture(scope='class')
-    @classmethod
-    def library(cls, library, tmp_path_factory):
-        return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
-
     def test_no_room_for_a_job_list_starts_no_pass_and_holds_nothing(self, fw, ui, song):
         Files(fw)
         probe = Probe(fw, {b'/m/a': 225})

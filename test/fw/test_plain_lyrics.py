@@ -7,14 +7,10 @@ import re
 import pytest
 
 import faults
+from faults import library  # noqa: F401 (a fixture, by name)
 from test_lyrics import FAR, Loader, lrc, state, stock_words, taglib  # noqa: F401 (fixtures)
 from test_onlinematch import (LJ_CARD, LJ_DONE, LRC_CANCELLED, LRC_CARD, LRC_NONE, LRC_OFFLINE, LRC_PLAIN, LRC_SAVED,
                               LRCLIB, Card, Net, Track, Written, album, keyinfo, lrclib, search)
-
-
-@pytest.fixture(scope='module')
-def library(library, tmp_path_factory):
-    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 BOM = b'\xef\xbb\xbf'

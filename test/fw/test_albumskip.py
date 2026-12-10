@@ -4,6 +4,7 @@ mclNextSong, and a clock that ends each song."""
 import ctypes as C
 
 import faults
+from faults import library  # noqa: F401 (a fixture, by name)
 import host
 import pytest
 
@@ -14,11 +15,6 @@ from test_e2e_library import (ALBUM, ALPHA, BETA, QA, REPEAT_ALL, REPEAT_ONE, SH
 
 GRID, GRID_SONGS = 0xff01, 0xff11  # an artist's albums, and the queue of one
 PLAY_ALL = 2  # Repeat's reading as it starts: the list once
-
-
-@pytest.fixture(scope='module')
-def library(library, tmp_path_factory):
-    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 def opened(q):

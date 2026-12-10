@@ -813,15 +813,10 @@ def test_every_list_made_for_a_request_is_destroyed(fw, player, cmd, songs):
     assert len(player.deques.lists) == lists
 
 
-class TestNoRoom:
+class TestNoRoom(faults.NoRoom):
     """A list with no room for its text, and what a list's read leaves held: the firmware's calloc, realloc, strdup and
     free through faults.py's shim, failing the call the firmware makes today. list_songs reads the list into a buffer
     it frees; without one it has no lines."""
-    @pytest.fixture(scope='class')
-    @classmethod
-    def library(cls, library, tmp_path_factory):
-        return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
-
     def test_a_list_with_no_room_for_its_text_is_answered_as_an_empty_one(self, fw, player):
         player.tmp.files[LIST] = b''
         empty = player.ask(b'w\nload 0\n')  # what a list with nothing in it answers

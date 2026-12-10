@@ -9,14 +9,10 @@ import ctypes as C
 import sqlite3
 
 import faults
+from faults import library  # noqa: F401 (a fixture, by name)
 import pytest
 
 from conftest import O, Config, Rows
-
-
-@pytest.fixture(scope='module')
-def library(library, tmp_path_factory):
-    return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
 
 
 @pytest.mark.parametrize('tag, name, artists, want', [

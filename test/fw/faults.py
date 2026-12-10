@@ -3,13 +3,10 @@ the firmware still holds: fw.so relinked from its own objects with ld --wrap, as
 pytest's and libc's own allocations never reach it. Of libc's calls that hand back memory to free (test_faults.py
 lists them), these four are the ones host.PURE lets the firmware make; any other libc call is a stub a test answers.
 
-A test class opts in by overriding conftest's library, and every fixture built on fw then loads the shim's:
+A test class opts in by subclassing NoRoom, a module by importing library by name, and every fixture built on fw
+there then loads the shim's:
 
-    class TestNoRoom:
-        @pytest.fixture(scope='class')
-        @classmethod
-        def library(cls, library, tmp_path_factory):
-            return faults.wrapped(library, tmp_path_factory.mktemp('faults'))
+    class TestNoRoom(faults.NoRoom):
 
 Each of the shim's switches at 0 is libc's own answer. Each test's load of the library is its own copy (host.Fw), so
 its counts start from nothing; a test still reads them as differences from where it starts. A test names the call
@@ -20,6 +17,7 @@ import pathlib
 import subprocess
 
 import host
+import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -64,3 +62,17 @@ def held(fw):
 def failed(fw):
     """The calls the shim has failed."""
     return fw.var('q2f_failed', C.c_long).value
+
+
+@pytest.fixture(scope='module')
+def library(library, tmp_path_factory):
+    """conftest's library wrapped, for a module that imports it by name."""
+    return wrapped(library, tmp_path_factory.mktemp('faults'))
+
+
+class NoRoom:
+    """conftest's library wrapped, for a test class that subclasses this: its own, for the class alone."""
+    @pytest.fixture(scope='class')
+    @classmethod
+    def library(cls, library, tmp_path_factory):
+        return wrapped(library, tmp_path_factory.mktemp('faults'))
