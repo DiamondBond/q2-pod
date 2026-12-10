@@ -986,8 +986,6 @@ static int th_state_in(const char *dir, int i) {
     return strcmp(version, shelf_themes[i - TH_ROW].version) ? ST_UPDATE : ST_INSTALLED;
 }
 
-static int th_state(int i) { return th_state_in(TH_DIR, i); }
-
 /* Theme row i's folder off the card (from 0); or, given from (the staged themes folder, holding
  * <id>), the card's moved aside into staging (install's end deletes it), from's renamed into its
  * place, the old one moved back if that fails, and the pick's copies taken again (theme_sync: none
@@ -1221,10 +1219,10 @@ static int sh_tagged(int i) {
     return *apps[i].latest && strcmp(tag + 1, apps[i].latest) ? ST_UPDATE : ST_INSTALLED;
 }
 
-/* sh_tagged's state, else ST_UPDATE for a manual install; a theme's, th_state's. */
+/* sh_tagged's state, else ST_UPDATE for a manual install; a theme's, th_state_in's on TH_DIR. */
 static int sh_state(int i) {
     char path[96];
-    if (i >= TH_ROW) return th_state(i);
+    if (i >= TH_ROW) return th_state_in(TH_DIR, i);
     int s = sh_tagged(i);
     if (s >= 0) return s;
     if (*apps[i].bin) {
