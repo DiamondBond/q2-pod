@@ -22,7 +22,7 @@ _n = int(TAG.replace(b'.', b'')) + 1
 NEWER = b'%d.%d.%d' % (_n // 100, _n // 10 % 10, _n % 10)
 OLDER = b'0.9.9'
 
-SH_MAX = 48
+SH_MAX = 64
 SH_CAP = 1 << 30
 SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY = range(8)
 NU_IDLE, NU_RUNNING, NU_DONE, NU_LATEST, NU_NET, NU_MISSING, NU_CARD, NU_CANCELLED, NU_BUSY, NU_SPACE, NU_BAD = range(11)
@@ -3782,13 +3782,15 @@ def test_the_cards_custom_sources_follow_the_list_and_never_reach_its_copy(fw, m
         assert s.run() == 0 and s.toasts[-1] == 'Mine is ready in Streaming' and card.files[CUSTOM] == mine
         assert card.files[SOURCES] == LISTED
 
-def test_a_list_of_33_keeps_them_all_and_the_cards_own_lines_after(fw):
-    """At 32 apps (the list's count in 1.9.1) a custom line got no slot, and a 33rd listed app was cut."""
+@pytest.mark.parametrize('full', [32, 48])
+def test_a_list_one_past_an_old_limit_keeps_them_all_and_the_cards_own_lines_after(fw, full):
+    """At 32 apps (the list's count in 1.9.1), and at 48 (2.0.0's), a custom line got no slot, and one more listed app
+    was cut."""
     Disk(fw, {CUSTOM: b'you/q2-mine Mine\n[Games]\nyou/q2-play Play\n'})
     out, own = (App * SH_MAX)(), C.c_int()
-    listed = b''.join(b'me/q2-a%02d\n' % i for i in range(33))
+    listed = b''.join(b'me/q2-a%02d\n' % i for i in range(full + 1))
     n = fw.fn('netupdate__custom_sources', C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_int))(listed, out, C.byref(own))
-    assert own.value == 33 and [a.id for a in out[32:n]] == [b'a32', b'mine', b'play'] and out[34].game == b'\x01'
+    assert own.value == full + 1 and [a.id for a in out[full:n]] == [b'a%02d' % full, b'mine', b'play'] and out[full + 2].game == b'\x01'
 
 
 # Setup's More Languages… (shelf_languages): the live list's own entry under [Languages], installed as any app.
