@@ -4443,7 +4443,7 @@ int ringnav_start_player(void) {
     if (addon_game_audio()) return -1;
     if (!playback_start_fits()) return -1;
     headset_manual();
-    spot_yield();
+    media_yield();
     radio_stop();
     playback_track_speed();
     return stock_start_player_trampoline();

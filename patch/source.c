@@ -2,11 +2,13 @@
  * source=1 plays its own sound through q2video -s and says what plays in its status file, as
  * librespot does for Spotify. One source at a time, the last to start playing: while it plays it
  * holds standby, auto power-off and the DAC, and the media keys are its until local music, Spotify,
- * a station or a game with the sound takes the output. Its Now Playing is Spotify's
+ * a station or a game with the sound takes the output (media_yield). Its Now Playing is Spotify's
  * layout with the app's name on top, or Classic's (stream_ipod), opened by a nowplaying row. */
 #include "navigation.h"
 
-#define SRC_ALIVE_MS 10000          /* while it plays, its socket is checked this often */
+#define SRC_RAW 1536       /* a status file as far as it is read, as addon.c's QR_RAW */
+#define SRC_YIELD_MS 1500  /* the output waits at most this long for the source to let it go */
+#define SRC_ALIVE_MS 10000 /* while it plays, its socket is checked this often */
 #define SRC_ART "/tmp/q2src.jpg"    /* the cover at the page's size */
 #define SRC_SINK "/tmp/q2sink.sock" /* q2video -s's (video.c SINK_SOCK) */
 
@@ -137,6 +139,24 @@ void source_poll(int slot, const char *id, const char *raw) {
         if (I(g_dacoff_time, 0) > 0) I(g_dacoff_time, 0) = 0;
     } else if (!playing && mclGetPlayStatus() == 2)
         src.local = 1; /* local music plays: the keys are its again */
+}
+
+/* media_yield: something else takes the output, and the keys with it, paused or playing. A playing
+ * source is told to stop and given up to SRC_YIELD_MS to say so, once: a second take before the
+ * next poll doesn't wait. May run on the player's thread: no widgets. */
+void source_yield(void) {
+    if (!source_status()) return;
+    src.local = 1;
+    if (!src.playing) return;
+    tell("s");
+    char path[48], raw[SRC_RAW], state[12] = "playing";
+    path_of(src.id, ".state", path, sizeof path);
+    unsigned start = time_now_ms();
+    while (!strcmp(state, "playing") && time_now_ms() - start < SRC_YIELD_MS) {
+        sleep_ms(20);
+        state_read(path, raw, sizeof raw);
+        field(raw, "state", state, sizeof state);
+    }
 }
 
 /* 2 playing, 3 paused, while the source owns the media keys; else 0. */

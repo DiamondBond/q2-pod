@@ -348,6 +348,7 @@ void spot_poll(void) {
          * even paused), then dac_take (radio.c). Bluetooth and USB outputs are left alone:
          * librespot's sink plays on them itself (spot_output). */
         headset_manual();
+        source_yield();
         radio_stop();                               /* Internet Radio's q2video holds the PCM */
         if (mclGetPlayStatus() != 1) player_stop(); /* 1 stopped */
         dac_take();

@@ -8,9 +8,9 @@ import re
 import pytest
 
 from conftest import O, ROOT, Config
-from test_addon import Page, ap, card, scan
+from test_addon import CardGame, Page, ap, card, scan
 from test_nav_loop import jpeg
-from test_radio import mixer  # noqa: F401  mixer: USB_MIXER, for a USB DAC's volume
+from test_radio import Rd, Sp, mixer  # noqa: F401  mixer: USB_MIXER, for a USB DAC's volume
 from test_spotify import Thumbs, Widgets, minutes, width
 
 KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN = O['KEY_PLAY'], O['KEY_FWD_BTN'], O['KEY_BACK_BTN']
@@ -135,6 +135,83 @@ def test_stopped_local_music_is_not_stopped_again(fw):
     assert not fw.calls('player_stop') and len(fw.calls('mclSetPcmMode')) == 1
 
 
+def test_a_local_track_starting_tells_the_source_to_stop_and_waits_till_it_says_paused(fw):
+    src = playing(fw, pause_after=100)
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.to(b'fm') == [b's'] and 100 <= src.world.ms - before < 120  # paused after 100 ms: read every 20
+    assert len(fw.calls('stock_start_player_trampoline')) == 1 and owner(fw) == 1
+    src.status = PLAYING
+    src.poll()
+    key(fw, KEY_PLAY)
+    assert owner(fw) == 1 and len(fw.calls('player_play_pause')) == 1 and src.to(b'fm') == [b's']
+
+
+def test_a_source_that_ignores_stop_is_waited_on_1_5_s_once_and_not_taken_back(fw):
+    """The hand-over's wait on the UI thread: at most SRC_YIELD_MS, once. A second start before the next poll (the
+    next track, a game) doesn't wait again, and the app's file still saying playing takes nothing back."""
+    src = playing(fw, pause_after=None)
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    waited = src.world.ms - before
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert 1500 <= waited <= 1520 and src.world.ms - before == waited and src.to(b'fm') == [b's']
+    assert len(fw.calls('stock_start_player_trampoline')) == 2 and owner(fw) == 1
+    src.status = PLAYING
+    holds = len(src.holds())
+    src.poll()
+    assert owner(fw) == 1 and len(fw.calls('player_stop')) == 0 and len(src.holds()) == holds
+
+
+def test_no_source_playing_no_wait(fw):
+    src = Source(fw)
+    src.state(b'fm', PAUSED_TRACK)
+    src.poll()
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.world.ms == before and not fw.calls('sleep_ms') and src.to(b'fm') == []
+
+
+def test_a_paused_source_gives_up_the_keys_at_once_with_no_wait(fw):
+    src = playing(fw)
+    src.state(b'fm', PAUSED_TRACK)
+    src.poll()
+    assert owner(fw) == 4
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.world.ms == before and not fw.calls('sleep_ms') and src.to(b'fm') == [] and owner(fw) == 1
+
+
+def test_the_source_and_spotify_take_the_output_from_each_other(fw):
+    src = Source(fw)
+    sp = fw.var('spotify__sp', Sp)
+    sp.launched, sp.playing = 1, 1
+    src.state(b'fm', TRACK)
+    src.poll()
+    assert (b'/tmp/q2-librespot.sock', b's') in [s[:2] for s in src.sent] and owner(fw) == 4
+    fw.mock('fw_access', lambda *_: 0)
+    sp.playing = sp.launched = 0
+    fw.fn('spotify__spot_launch', None)()
+    src.world.files[b'/tmp/q2-librespot.state'] = b'state=playing\ntrack=1\n'
+    src.world.ms += 500
+    fw.fn('spot_poll', None)()
+    assert src.to(b'fm') == [b's'] and owner(fw) == 2
+
+
+def test_the_source_and_a_station_take_the_output_from_each_other(fw):
+    src = Source(fw)
+    rd = fw.var('radio__rd', Rd)
+    rd.active = 1  # a station was the last thing played
+    src.state(b'fm', TRACK)
+    src.poll()
+    assert rd.active == 0 and owner(fw) == 4
+    stations = C.create_string_buffer(b'One\0http://one/a\0')
+    rd.list.buf, rd.list.n, rd.list.name[0], rd.list.url[0] = C.addressof(stations), 1, 0, 4
+    fw.mock('fw_fork', lambda *_: 4242)
+    fw.fn('radio__radio_play', None, C.c_int)(0)
+    assert src.to(b'fm') == [b's'] and rd.pid == 4242 and owner(fw) == 3
+
+
 def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
     src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)  # fm keeps saying playing
     np = Np(fw, src)
@@ -150,6 +227,21 @@ def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_pl
     src.state(b'fm', TRACK)
     src.poll()
     assert src_(fw).slot == src.slot[b'fm'] + 1 and src.to(b'other') == [b's']
+
+
+@pytest.mark.parametrize('game, asks', [(b'name=Snake\ngame=1\naudio=1\n', False), (b'name=Snake\ngame=1\naudio=2\n', True)],
+                         ids=['game_start', 'game_sound'])
+def test_a_card_game_taking_the_sound_tells_the_source_to_stop(fw, game, asks):
+    src = playing(fw, snake=game)
+    g = CardGame(fw, world=src.world)
+    fw.mock('fw_sendto', src.sendto)
+    fw.mock('check_forbid_play_no_headset', lambda *_: 0)
+    assert g.start() == 1
+    if asks:
+        assert src.to(b'fm') == []  # the music plays on under it
+        src.world.files[b'/tmp/q2-snake.audio'] = b'game\n'
+        src.poll()
+    assert src.to(b'fm') == [b's'] and fw.fn('addon_game_audio', C.c_int)() == 1 and owner(fw) == 1
 
 
 # A crash.
@@ -217,6 +309,28 @@ def test_a_nowplaying_row_opens_the_page_only_for_a_source(fw, manifest, opens):
     p.click(0)
     ui = fw.var('source__ui', Ui)
     assert (ui.slot, ui.name) == ((1, b'Foo') if opens else (0, b''))
+
+
+def test_only_the_source_s_own_files_are_opened_and_its_state_once_a_poll(fw):
+    """poll_one reads each running app's file once a poll and hands fm's to source.c (no second read); every path
+    source.c opens is fm's own, from its id."""
+    src = Source(fw, other=b'name=Other\nsource=1\n', pause_after=0)
+    opened = []
+    fopen = src.world.fopen
+    fw.mock('fw_fopen', lambda p, m, *_: opened.append(C.string_at(p)) or fopen(p, m))
+    src.state(b'other', PAUSED_TRACK)
+    src.state(b'fm', TRACK + b'cover=1\n')
+    src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD
+    src.poll()
+    src.poll()
+    assert opened.count(b'/tmp/q2-fm.state') == opened.count(b'/tmp/q2-other.state') == 2
+    assert [p for p in opened if b'.out' in p] == [b'/tmp/q2-fm.out.tmp', b'/tmp/q2-other.out.tmp']  # each its own, once
+    del opened[:]
+    Thumbs(fw)
+    np = Np(fw, src)
+    np.tick()
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert {p for p in opened if p.startswith(b'/tmp/q2-')} == {b'/tmp/q2-fm.state.jpg', b'/tmp/q2-fm.state'}
 
 
 # A malformed file.

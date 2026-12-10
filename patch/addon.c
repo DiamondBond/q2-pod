@@ -1307,7 +1307,7 @@ static void game_sound(void) {
     if (take) {
         gm.back = media_owner() == 1 ? mclGetPlayStatus() : 0;
         headset_manual();
-        spot_yield();
+        media_yield();
         radio_stop();
         if (gm.back == 2 || gm.back == 3) /* the place, as player_save_stop reads it */
             mclGetPlayTime(&gm.seek, &len), player_save_stop();
@@ -1366,7 +1366,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     /* the sound is its: hciplayer off the PCM, the jack readied */
     if (a->audio == 1) {
         headset_manual();
-        spot_yield();
+        media_yield();
         radio_stop();
         player_stop();
         dev = output_device(vol);

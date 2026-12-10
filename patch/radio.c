@@ -376,7 +376,7 @@ static void radio_play(int i) {
     if (!n) return;
     rd.at = (i % n + n) % n;
     radio_halt();
-    spot_yield();
+    media_yield();
     /* Smart Wi-Fi bringing the radio back: radio_poll starts the station once the link is up, and
      * the local track stops now, as radio_start would stop it */
     if ((rd.wait = smart_wifi_wait())) player_stop();

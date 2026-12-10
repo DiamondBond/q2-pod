@@ -86,6 +86,12 @@ int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : source_s
 int media_playing(void) {
     return (radio_status() ?: spot_status() ?: source_status() ?: mclGetPlayStatus()) == 2;
 }
+/* Local music, a station or a game is about to take the output: Spotify and a card app's source
+ * let it go first. */
+void media_yield(void) {
+    spot_yield();
+    source_yield();
+}
 static unsigned media_session(void) {
     int owner = media_owner();
     if (owner == 3) return radio_session();
