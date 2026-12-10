@@ -413,14 +413,18 @@ def test_a_drop_that_doesn_t_take_ends_the_child_before_anything_runs(fw, fails)
     assert os.waitpid(child, 0)[1] == 126 << 8  # the next drop (97) and the exec (99) never came
 
 
+def shelf(fw, repo):
+    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
+    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(repo, table, 1)
+
+
 def wake_with_needs(fw, apps, wake=b'a', files=(), replacing=None):
     """The runs (their /bin/sh lines) addon_wake(wake) starts on a card of apps (all root=1, so system() records them)."""
     world = card(fw, **apps)
     world.files.update({k: b'1' for k in files})
     scan(fw)
     if replacing:  # the App Store installing it
-        table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-        fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/' + replacing, table, 1)
+        shelf(fw, b'me/' + replacing)
         sh = fw.var('netupdate__sh', Sh)
         sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0
     assert fw.fn('addon_wake', C.c_int, C.c_char_p)(wake) == 1
@@ -504,8 +508,7 @@ def test_an_app_being_replaced_starts_nothing_it_needs(fw):
     """A wifi=1 app the App Store is updating isn't started, and neither is what it needs, at every Wi-Fi pass."""
     world = card(fw, a=b'root=1\nneeds=v\n', v=b'root=1\n')
     scan(fw)
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/a', table, 1)
+    shelf(fw, b'me/a')
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0
     fw.fn('addon_wake', C.c_int, C.c_char_p)(b'a')
@@ -2790,8 +2793,7 @@ def test_addon_stop_and_forget_clear_wifi_hold(fw):
 def test_the_app_store_forgets_a_running_app_only_once_its_job_replaced_it(fw, job, result, kept):
     # an update that fails or is cancelled leaves the app running: still tracked, its hold still honoured
     world, a = running(fw, b'hold=1\n')
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+    shelf(fw, b'me/foo')
     fw.mock('fw_pthread_create', lambda *_: 0)  # the worker not run: its end set below
     fw.mock('timer_add', lambda *_: 1)
     fw.fn('netupdate__sh_start', None, C.c_int, C.c_int)(job, 0)
@@ -4188,8 +4190,7 @@ def test_a_game_off_the_card_says_so(fw):
 @pytest.mark.parametrize('repo, waits', [(b'me/snake', 1), (b'me/other', 0)])  # the App Store's job is this game, or another app
 def test_a_game_the_app_store_is_replacing_waits_for_it(fw, repo, waits):
     g = CardGame(fw)
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(repo, table, 1)
+    shelf(fw, repo)
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0  # installing app 0
     assert g.start() == 1 - waits and g.toasts == [b'Wait until the App Store finishes'] * waits and len(fw.calls('fw_fork')) == 1 - waits
@@ -6031,8 +6032,7 @@ def test_a_screen_row_that_cannot_start_says_why_as_a_game_s_row_does(fw, why, s
     fw.mock('fw_fork', lambda *_: -1 if why == 'fork' else 77)
     gm = fw.var('addon__gm', Game)
     if why == 'store':
-        table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-        fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+        shelf(fw, b'me/foo')
         sh = fw.var('netupdate__sh', Sh)
         sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0  # installing app 0, foo
     elif why == 'gone':
@@ -6284,8 +6284,7 @@ def test_only_an_app_that_answered_and_ended_itself_is_started_again(fw, why):
     if why == 'USB storage starts it':  # addon_card_away stopped it: poll_one starts it once the card is back
         a.relaunch = 1
     elif why == 'the App Store has it':  # replacing its files: launch refuses
-        table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-        fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+        shelf(fw, b'me/foo')
         sh = fw.var('netupdate__sh', Sh)
         sh.running, sh.job, sh.app = 1, JOB_INSTALL, 0
     elif why == 'gone from the card':
@@ -6940,8 +6939,7 @@ def test_a_page_that_cant_open_leaves_nothing_behind(fw):
 def test_a_page_the_app_store_is_replacing_waits_for_it(fw, job, stage, running, opens):
     p = Page(fw, opens=False)
     ap(fw).a[0].launched = int(running)
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+    shelf(fw, b'me/foo')
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app, sh.stage = 1, job, 0, stage
     fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
@@ -6956,8 +6954,7 @@ def test_a_network_row_the_app_store_is_replacing_waits_for_it(fw):
     # Network's row presses as Streaming's does: a remove's files going, no page and the App Store's toast
     p = Page(fw, b'name=Foo\nrow=network\n', opens=False)
     assert fw.fn('addon_network', C.c_int)() == 1
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+    shelf(fw, b'me/foo')
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app, sh.stage = 1, JOB_REMOVE, 0, 4
     fw.fn('addon_network_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
@@ -7063,8 +7060,7 @@ def test_go_to_opens_the_apps_page_at_the_song(fw):
 def test_go_to_during_the_apps_remove_waits_and_stock_s_go_to_doesnt_run(fw):
     # Go to on a song of an app the App Store is removing toasts and returns 1, so stock's own Go to doesn't run
     p = Page(fw, b'name=Foo\ngoto=1\n', opens=False)
-    table = C.addressof(C.c_char.in_dll(fw.lib, 'shelf_apps'))
-    fw.var('shelf_n', C.c_int).value = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'me/foo', table, 1)
+    shelf(fw, b'me/foo')
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app, sh.stage = 1, JOB_REMOVE, 0, 4
     assert goto(fw, b'/mnt/mmc/.foo/a.flac') == 1
