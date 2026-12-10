@@ -378,7 +378,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Stream Spotify (Premium), AirPlay and Internet Radio, and install apps and updates through Wi-Fi</li>
     <li>Rate songs, albums and artists, edit playlists, shuffle by song, album or folder, and crossfade between albums</li>
     <li>Read synced lyrics, download lyrics and covers, and send your listens to Last.fm or ListenBrainz</li>
-    <li>Continue podcasts and audiobooks from where you stopped, and keep photos and games on the card</li>
+    <li>Continue podcasts and audiobooks from where you stopped, and keep games on the card</li>
     <li>Use AirPods stem controls, ear detection and two-way volume</li>
     <li>Help the battery with an 80% charge limit, a Standby limit and a sleep timer, and keep the clock correct through shutdown</li>
   </ul>
@@ -1027,7 +1027,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="pbv">Photos and videos</h2>
-  <p><b>Photos</b> is an app. To see the photos on the card, install it from Library → App Store (<a href="#apps">Install apps</a>).</p>
+  <p><b>Photos</b> is not part of Q2 Pod. A card app can show the photos on the card.</p>
   <p><b>Videos</b> is an app. Install it from Library → App Store (<a href="#apps">Install apps</a>), then open it from Library → Apps. It plays the videos in the card’s <code>Videos</code> folder and its subfolders.</p>
   <p>Videos plays <code>.mp4</code>, <code>.m4v</code>, <code>.mov</code>, <code>.mkv</code>, <code>.webm</code>, <code>.avi</code>, <code>.mpg</code>, <code>.mpeg</code>, <code>.wmv</code>, <code>.flv</code>, <code>.ts</code>, <code>.m2ts</code>, <code>.3gp</code> and <code>.ogv</code> files. It cannot play AV1. A 1080p or 10-bit video can be too large for the Q2. To make a video for the Q2’s screen, use this command:</p>
   <pre>ffmpeg -i film.mkv -vf scale=-2:320 -pix_fmt yuv420p -c:v libx264 film.mp4</pre>
