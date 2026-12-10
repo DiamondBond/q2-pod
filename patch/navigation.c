@@ -1804,7 +1804,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         w = widget_lookup(w, "img_bigcover", 1);
         if (!w) return;
         x = I(w, W_X), y0 = I(w, W_Y); /* after the title's shade, in the page's canvas */
-    } else if (w != st.np_cover && w != spot_art())
+    } else if (w != st.np_cover && w != spot_art() && w != source_art())
         return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              g = w == st.np_cover ? np_ground() : 0;
@@ -2811,6 +2811,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     edit_paint(w, canvas);
     rate_fill_paint(w, canvas);
     spot_paint(w, canvas);
+    source_paint(w, canvas);
     if (theme()->sb_w) {
         int table = 0;
         widget_t *bar = w ? list_bar(w, &table) : (void *)0;

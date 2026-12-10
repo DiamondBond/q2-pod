@@ -1957,11 +1957,12 @@ static void action(int i, const char *op, const char *ctx) {
 static int clicked(void *ctx, event_t *event);
 
 /* Whether row i opens a page (go()): a list (a sort row left as a row is one), the phone remote's
- * QR page or a folder on the card. Its row has a chevron. */
+ * QR page, a folder on the card or a source's Now Playing. Its row has a chevron. */
 static int opens(int i) {
     const char *kind = cell(i, 0), *uri = cell(i, 1);
     return !strcmp(kind, "list") || !strcmp(kind, "sort") || !strcmp(kind, "remote") ||
-           (!strcmp(kind, "local") && *uri && uri[strlen(uri) - 1] == '/');
+           (!strcmp(kind, "local") && *uri && uri[strlen(uri) - 1] == '/') ||
+           (!strcmp(kind, "nowplaying") && app()->source);
 }
 
 /* Whether the app may be running, so a Stop row can end it; never for one whose q2app says stop=0,
@@ -2892,6 +2893,8 @@ static int go(const void *unused) {
             qr_open(app()->state, app()->name);
         else if (!strcmp(kind, "screen")) /* its binary over the whole screen, as a game's row */
             game_start(app(), uri, ctx);
+        else if (!strcmp(kind, "nowplaying") && app()->source)
+            source_open((int)(app() - ap.a), app()->name);
         else if (!strcmp(kind, "local")) { /* a song, or a folder of them, on the card alone */
             if (card_path(uri)) songs_open(uri, cell(i, 2), !strcmp(ctx, "album"));
         } else if (!strcmp(kind, "search"))

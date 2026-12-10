@@ -786,6 +786,7 @@ unsigned spot_session(void), radio_session(void);
 void spot_set_playing(int playing), radio_set_playing(int playing);
 /* source.c: a card app with source=1 as Now Playing's source (media owner 4) */
 void source_poll(int slot, const char *id, const char *raw);
+void source_open(int slot, const char *name);
 int source_status(void);
 unsigned source_session(void);
 int radio_start(const char *url); /* radio.c */

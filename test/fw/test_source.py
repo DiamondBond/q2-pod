@@ -7,9 +7,11 @@ import re
 
 import pytest
 
-from conftest import O, ROOT
-from test_addon import ap, card, scan
+from conftest import O, ROOT, Config
+from test_addon import Page, ap, card, scan
+from test_nav_loop import jpeg
 from test_radio import mixer  # noqa: F401  mixer: USB_MIXER, for a USB DAC's volume
+from test_spotify import Thumbs, Widgets, minutes, width
 
 KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN = O['KEY_PLAY'], O['KEY_FWD_BTN'], O['KEY_BACK_BTN']
 STOPPED, PLAYING, PAUSED = 1, 2, 3  # mclGetPlayStatus
@@ -17,6 +19,7 @@ VOLUME = 40
 TRACK = b'state=playing\ntitle=Song\nartist=Singer\nalbum=Record\nduration=200000\nposition=5000\nat=1000000\n'
 PAUSED_TRACK = TRACK.replace(b'playing', b'paused')
 FM, FM_SOCK, SINK = b'/tmp/q2-fm', b'/tmp/q2-fm.sock', b'/tmp/q2sink.sock'
+GOOD = jpeg(600, 600)  # a cover stock's thumbnailer reads
 
 
 class Src(C.Structure):
@@ -25,6 +28,12 @@ class Src(C.Structure):
                 ('id', C.c_char * 16), ('track', C.c_char * 64),
                 ('title', C.c_char * 256), ('artist', C.c_char * 256), ('album', C.c_char * 256), ('codec', C.c_char * 16),
                 ('bitrate', C.c_char * 16)]
+
+
+class Ui(C.Structure):
+    _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph title artist album detail elapsed remain note'.split()),
+                *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left'.split()),
+                ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32)]
 
 
 class Source:
@@ -126,7 +135,38 @@ def test_stopped_local_music_is_not_stopped_again(fw):
     assert not fw.calls('player_stop') and len(fw.calls('mclSetPcmMode')) == 1
 
 
+def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
+    src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)  # fm keeps saying playing
+    np = Np(fw, src)
+    src.state(b'other', TRACK.replace(b'Song', b'Theirs'))
+    src.poll()
+    assert src.to(b'fm') == [b's'] and src_(fw).slot == src.slot[b'other'] + 1 and owner(fw) == 4
+    np.tick()
+    assert np.w.shown[np.ui.info] == 0 and np.w.text[np.ui.note] == 'Nothing playing'
+    src.poll()
+    assert src_(fw).slot == src.slot[b'other'] + 1 and src.to(b'other') == []  # told s: no new start of its own
+    src.state(b'fm', PAUSED_TRACK)
+    src.poll()
+    src.state(b'fm', TRACK)
+    src.poll()
+    assert src_(fw).slot == src.slot[b'fm'] + 1 and src.to(b'other') == [b's']
+
+
 # A crash.
+
+def test_a_source_whose_loop_is_gone_is_let_go_at_the_next_poll(fw):
+    """Its file still says playing: within one poll nothing is held, nothing is sent, the keys are local music's and
+    the page says so."""
+    src = playing(fw)
+    np = Np(fw, src)
+    holds = len(src.holds())
+    del src.world.files[FM]
+    src.poll()
+    key(fw, KEY_PLAY)
+    np.tick()
+    assert len(src.holds()) == holds and src.to(b'fm') == [] and owner(fw) == 1 and len(fw.calls('player_play_pause')) == 1
+    assert np.w.shown[np.ui.info] == 0 and np.w.text[np.ui.note] == 'Nothing playing'
+
 
 def test_a_source_whose_socket_refuses_is_let_go_at_its_check_and_not_taken_again(fw):
     """Its loop up, the app gone: the socket's check, every SRC_ALIVE_MS while it plays, lets it go; its file saying
@@ -168,7 +208,60 @@ def test_an_app_without_the_key_playing_is_never_a_source(fw):
     assert b'/tmp/q2-other.out' not in src.world.files and b'/tmp/q2-fm.out' in src.world.files
 
 
+@pytest.mark.parametrize('manifest, opens', [(b'name=Foo\nsource=1\n', 1), (b'name=Foo\n', 0)])
+def test_a_nowplaying_row_opens_the_page_only_for_a_source(fw, manifest, opens):
+    p = Page(fw, manifest)
+    Widgets(fw)
+    p.answer(rows=[(b'nowplaying', b'', b'Now Playing', b'', b'', b'')])
+    assert fw.fn('addon__opens', C.c_int, C.c_int)(0) == opens  # its chevron
+    p.click(0)
+    ui = fw.var('source__ui', Ui)
+    assert (ui.slot, ui.name) == ((1, b'Foo') if opens else (0, b''))
+
+
 # A malformed file.
+
+@pytest.mark.parametrize('raw, plays', [
+    (b'title=T\n', False),                                 # no state line
+    (b'state=PLAYING\ntitle=T\n', False),                  # its words are lower case
+    (b'title=A\0\nstate=playing\n', False),                # a NUL ends the file
+    (b'state=playing\ntitle=A\0B\n', True),                # ... the title with it
+    (b'state=playing\r\ntitle=T\r\n', False),              # lines end in LF alone
+    (b'state=playing', True),                              # no last newline
+    (b'state=playing\nduration=-5\nposition=99999999999999999999\nat=-1\ncover=x\n', True),
+    (b'', False),                                          # empty
+    (None, False),                                         # a directory, or anything else fopen can't read
+    (b'\xff\xfe\x00garbage', False),
+])
+def test_a_malformed_state_file_is_read_safely(fw, raw, plays):
+    src = Source(fw)
+    if raw is None:
+        src.world.dirs[b'/tmp/q2-fm.state'] = []
+    else:
+        src.state(b'fm', raw)
+    src.poll()
+    src.poll()
+    np = Np(fw, src)
+    np.tick()
+    assert (owner(fw) == 4) == plays and len(fw.calls('mclSetPcmMode')) == plays
+    title = np.w.text.get(np.ui.title, '')
+    assert len(title.encode()) < 256
+
+
+@pytest.mark.parametrize('fields, elapsed, remain', [
+    (b'duration=200000\nposition=5000\nat=1000000\n', '0:05', '-3:15'),
+    (b'duration=200000\nposition=5000\nat=1000000000\n', '0:05', '-3:15'),     # at in the future: the position as given
+    (b'duration=200000\nposition=300000\nat=1000000\n', '3:20', '-0:00'),      # past the end: held there
+    (b'position=5000\nat=999000\n', '0:06', ''),                               # live: no end, no time left
+])
+def test_the_position_is_moved_on_since_at_and_held_to_the_duration(fw, fields, elapsed, remain):
+    """now_ms is 1,000,000 here (World's clock_gettime)."""
+    src = Source(fw)
+    src.state(b'fm', b'state=playing\ntitle=T\n' + fields)
+    src.poll()
+    np = Np(fw, src)
+    assert (np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]) == (elapsed, remain)
+
 
 def test_an_oversized_state_file_is_read_to_its_cut(fw):
     """poll_one reads 1,534 bytes: a key past them is absent (Q2_FW_SANITIZE=1: nothing past the buffer read)."""
@@ -176,6 +269,59 @@ def test_an_oversized_state_file_is_read_to_its_cut(fw):
     src.state(b'fm', b'state=playing\nartist=Early\npad=' + b'x' * 1600 + b'\ntitle=Late\n')
     src.poll()
     assert owner(fw) == 4 and src_(fw).artist == b'Early' and src_(fw).title == b''
+
+
+def test_a_long_utf8_title_is_cut_on_a_character_at_its_field(fw):
+    src = Source(fw)
+    src.state(b'fm', b'state=playing\ntitle=' + 'é'.encode() * 400 + b'\n')
+    src.poll()
+    np = Np(fw, src)
+    assert np.w.text[np.ui.title] == 'é' * 127  # 254 bytes: the 255th would split one
+
+
+# The cover.
+
+class Covers(Thumbs):
+    """Stock's thumbnailer reading the file: a picture it decodes (GOOD, or any JPEG with a frame) or nothing.
+    ffmpeg, its fallback, never starts."""
+    def __init__(self, fw, world):
+        super().__init__(fw)
+        fw.mock('toolsThumbSpecCover', lambda src, dst, w, h, *_: self.asked.append(C.string_at(src)) or
+                int(world.files.get(C.string_at(src), b'').startswith(GOOD[:2])))
+        fw.mock('fw_fork', lambda *_: -1)
+
+
+@pytest.mark.parametrize('cover, shown, stock', [
+    (None, False, 1), (b'', False, 1), (b'GIF89a not a picture', False, 1), (GOOD, True, 1),
+    (jpeg(3000, 3000) + b'\0' * (5 << 20), False, 0),  # 5 MB over 1024 px: ffmpeg's, never decoded whole in demo
+])
+def test_the_cover_or_the_placeholder(fw, cover, shown, stock):
+    src = Source(fw)
+    if cover is not None:
+        src.world.files[b'/tmp/q2-fm.state.jpg'] = cover
+    src.state(b'fm', TRACK + b'cover=1\n')
+    src.poll()
+    covers = Covers(fw, src.world)
+    np = Np(fw, src, art=166)
+    assert np.images()[-1] == ('file:///tmp/q2src.jpg' if shown else 'default_album_flow')
+    assert len(covers.asked) == stock and len(fw.calls('fw_fork')) == (cover is not None and not shown)
+
+
+def test_a_new_cover_is_read_once_a_change(fw):
+    src = Source(fw)
+    src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD
+    src.state(b'fm', TRACK)
+    src.poll()
+    covers = Covers(fw, src.world)
+    np = Np(fw, src, art=166)
+    assert covers.asked == [] and np.images()[-1] == 'default_album_flow'  # no cover= yet
+    for raw in (TRACK + b'cover=1\n', TRACK + b'cover=1\n', TRACK + b'cover=2\n', TRACK.replace(b'Song', b'Next') + b'cover=2\n',
+                TRACK.replace(b'Song', b'Next') + b'track=7\ncover=2\n'):
+        src.state(b'fm', raw)
+        src.poll()
+        np.tick()
+        np.tick()
+    assert covers.asked == [b'/tmp/q2-fm.state.jpg'] * 4  # cover=, the title, the track: each a new picture
 
 
 # The output.
@@ -225,6 +371,76 @@ def test_standby_and_the_dac_are_held_only_while_it_plays(fw, state, held):
 
 
 # Now Playing.
+
+class Np:
+    """app's Now Playing (source_open, as its nowplaying row): Widgets' blocks, stock's m:ss, the page's tick."""
+    def __init__(self, fw, src, app=b'fm', name=b'FM Box', art=None):
+        self.w = Widgets(fw)
+        fw.mock('toolsTimeItoa', minutes)
+        fw.var('g_backlight_status', C.c_ubyte).value = 1
+        self.fw, self.src = fw, src
+        self.ui = fw.var('source__ui', Ui)
+        if art:
+            fw.mock('image_create', lambda parent, *_: self.sized(parent, art))
+        fw.fn('source_open', None, C.c_int, C.c_char_p)(src.slot[app], name)
+
+    def sized(self, parent, px):
+        w = self.w.image(parent)
+        width(w, px)
+        return w
+
+    def labels(self):
+        return [self.w.text.get(w) for w in (self.top(), self.ui.title, self.ui.artist, self.ui.album, self.ui.detail)]
+
+    def top(self):
+        return self.w.kids[self.ui.info][0]
+
+    def images(self):
+        return [C.string_at(a[1]).decode() for _, a in self.fw.calls('image_base_set_image') if a[0] == self.ui.art]
+
+    def tick(self):
+        self.fw.fn('source__tick', C.c_int, C.c_void_p)(None)
+
+
+def test_the_flat_page_names_the_app_and_shows_its_track(fw):
+    src = Source(fw)
+    src.state(b'fm', TRACK + b'codec=MP3\nbitrate=128\n')
+    src.poll()
+    np = Np(fw, src)
+    assert np.ui.ipod == 0 and np.w.shown[np.ui.info] == 1 and np.w.shown[np.ui.msg] == 0
+    assert np.labels() == ['FM Box', 'Song', 'Singer', 'Record', 'MP3 128 kbps']
+    assert (np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]) == ('0:05', '-3:15')
+    src.state(b'fm', TRACK.replace(b'duration=200000\n', b''))  # live
+    src.poll()
+    np.tick()
+    assert np.w.text[np.ui.remain] == '' and np.labels()[4] == ''
+
+
+def test_the_classic_page_takes_the_local_page_s_places_and_its_title_bar_names_the_app(fw):
+    Config(fw, THEME='1')
+    src = Source(fw)
+    src.state(b'fm', TRACK + b'codec=FLAC\n')
+    src.poll()
+    np = Np(fw, src)
+    assert np.ui.ipod == 1 and np.w.shown[np.top()] == 0 and np.w.shown[np.ui.glyph] == 0
+    assert np.labels()[1:] == ['Song', 'Singer', 'Record', 'FLAC']
+    moved = {a[0] for _, a in fw.calls('widget_move_resize')}
+    assert {np.ui.art, np.ui.title, np.ui.artist, np.ui.album, np.ui.detail, np.ui.elapsed, np.ui.remain, np.ui.bar} <= moved
+    name = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('widget_get_prop_str', lambda *_: C.addressof(name))
+    assert fw.fn('bar_title_of', C.c_char_p, C.c_void_p, C.c_void_p)(np.ui.page, None) == b'FM Box'
+
+
+def test_return_leaves_the_page_and_closing_it_forgets_it(fw):
+    src = playing(fw)
+    np = Np(fw, src)
+    fw.mock('navigator_back', lambda *_: None)
+    event = C.create_string_buffer(0x40)
+    C.c_int.from_address(C.addressof(event) + O['EVENT_KEY']).value = O['KEY_RETURN']
+    assert fw.fn('source__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, C.addressof(event)) == 11
+    fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert (np.ui.page, np.ui.slot) == (None, 0)
+
 
 def test_the_code_names_no_card_app():
     """source.c's strings name no app (its files are /tmp/q2-<id>.*, the id the card's), and nothing in patch/ names

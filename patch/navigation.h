@@ -995,4 +995,10 @@ void bc_fit(widget_t *win);
 /* carousel.c */
 void home_step(widget_t *w, int dir, unsigned now, int jump);
 
+/* source.c: its Now Playing's bar and glyph (ringnav_paint), cover (paint_cover) and name, for
+ * Classic's title bar (bar_title_of) */
+void source_paint(widget_t *w, canvas_t *canvas);
+widget_t *source_art(void);
+const char *source_name(void);
+
 #endif
