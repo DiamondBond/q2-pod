@@ -32,7 +32,7 @@ class Src(C.Structure):
 
 
 class Ui(C.Structure):
-    _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph top title artist album detail elapsed remain note heart'.split()),
+    _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph title artist album elapsed remain note top detail heart'.split()),
                 *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left faved'.split()),
                 ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32), ('station', C.c_void_p)]
 
@@ -224,7 +224,7 @@ def test_the_source_and_a_station_take_the_output_from_each_other(fw):
     src.state(b'fm', TRACK)
     src.poll()
     assert stn.active == 0 and owner(fw) == 4
-    src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2RADIO/1\nhttp://one/a\tOne\n'
+    src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
     fw.mock('fw_fork', lambda *_: 4242)
     assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
     assert src.to(b'fm') == [b's'] and stn.pid == 4242 and owner(fw) == 3

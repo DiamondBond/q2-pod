@@ -9324,7 +9324,7 @@ m.poll(1000); assert 'killall -9 librespot aplay' in m.systems[-1]; passed()
 
 # The station player (patch/station.c, docs/internals.md#station-player): a source app's station list (URL mode,
 # addon.c stream_poll) played by q2video -r, its tags from STATION_STATE, on the sources' Now Playing.
-RSTATE,RSOCK='/tmp/q2radio.state','/tmp/q2radio.sock'
+RSTATE,RSOCK='/tmp/q2station.state','/tmp/q2station.sock'
 # A station: local music stops, then q2video -r on the headphone DAC's PCM with the URL as plain argv, Now Playing
 # under the app's name. The page says it connects.
 m=NetMachine(); m.top=m.node('window','home_page'); home=m.top

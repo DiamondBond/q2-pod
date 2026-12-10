@@ -4302,7 +4302,7 @@ class NetMachine(SpotMachine):
         f,ctx=self.handler(w,O['EVT_DESTROY']); self.call(address=f,args=(ctx,self.event,0,0),gap=0)
     def worker(self):
         worker,arg=self.threads[-1]; assert self.call(address=worker,args=(arg,0,0,0),gap=0,count=5_000_000)==0; self.advance(250)
-STATIONS=b'#Q2RADIO/1\tstart=1\nhttp://one/a\tOne\nhttps://three/c?x=1\tThree\nhttp://two/b\n'
+STATIONS=b'#Q2STATIONS/1\tstart=1\nhttp://one/a\tOne\nhttps://three/c?x=1\tThree\nhttp://two/b\n'
 def stations(m,body=STATIONS,id='tuner',name='Tuner'):
     """A source app's station list played (station.c stations_play), then its Now Playing opened, as addon.c's
     urls_start does; stations_play's answer."""

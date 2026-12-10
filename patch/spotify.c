@@ -122,8 +122,8 @@ static struct {
 
 /* The page, while open. */
 static struct {
-    widget_t *page, *info, *msg, *art, *bar, *glyph, *title, *artist, *album, *elapsed, *remain,
-        *note, *sub;
+    stream_page_t n; /* the page's widgets, as a source's (stream_page) */
+    widget_t *sub;
     unsigned timer, leave, scrub_at, shown, playing, press, press_at,
         bar_drawn;             /* bar_drawn: its state + 1 */
     int scrub, scrub_ms, ipod; /* ipod: Classic's layout (stream_ipod) */
@@ -414,7 +414,7 @@ static int spot_single(const void *info) {
  * once, the wheel moves it SPOT_STEP_MS a tick, and SCRUB_MS without a tick seeks there
  * (spot_poll). Otherwise the wheel stays stock's volume. */
 int spot_key(widget_t *top, unsigned key) {
-    if (!ui.page || top != ui.page || sp.loading || sp.auth < 0 || !sp.track[0] || !sp.duration)
+    if (!ui.n.page || top != ui.n.page || sp.loading || sp.auth < 0 || !sp.track[0] || !sp.duration)
         return 0;
     if (key == KEY_CENTER) {
         int press = center_press(&ui.press, &ui.press_at, spot_single, ui.scrub);
@@ -436,10 +436,10 @@ int spot_key(widget_t *top, unsigned key) {
 static void times(unsigned ms) {
     char t[24];
     toolsTimeItoa(t, (int)(ms / 1000));
-    widget_set_text_utf8(ui.elapsed, t);
+    widget_set_text_utf8(ui.n.elapsed, t);
     t[0] = '-'; /* Now Playing's remaining time: whole seconds less whole seconds */
     toolsTimeItoa(t + 1, (int)(sp.duration / 1000 - ms / 1000));
-    widget_set_text_utf8(ui.remain, t);
+    widget_set_text_utf8(ui.n.remain, t);
 }
 
 /* The page from sp: the track, or why there is none. Labels are written only when they change. */
@@ -448,8 +448,8 @@ static void spot_refresh(void) {
     if (sp.loading == 2 && spot_started()) sp.loading = 0; /* a paused track writes no new state */
     int track = sp.auth >= 0 && !sp.loading && sp.track[0] && strcmp(sp.state, "none"),
         installed = sp.launched;
-    widget_set_visible(ui.info, track, 0);
-    widget_set_visible(ui.msg, !track, 0);
+    widget_set_visible(ui.n.info, track, 0);
+    widget_set_visible(ui.n.msg, !track, 0);
     if (!track) {
         const char *note = tr("Loading…"), *sub = tr("Waiting for Spotify");
         if (!installed)
@@ -466,11 +466,11 @@ static void spot_refresh(void) {
             note = tr("Update Spotify on the card"), sub = tr("See the Q2 Pod guide");
         else if (sp.auth > 0)
             note = tr("Nothing playing"), sub = tr("Choose music in Spotify");
-        widget_set_text_utf8(ui.note, note);
+        widget_set_text_utf8(ui.n.note, note);
         widget_set_text_utf8(ui.sub, sub);
         return;
     }
-    widget_t *fields[] = { ui.title, ui.artist, ui.album };
+    widget_t *fields[] = { ui.n.title, ui.n.artist, ui.n.album };
     const char *values[] = { sp.title, sp.artist, sp.album };
     for (unsigned i = 0; i < 3; ++i)
         if (text_differs(fields[i], values[i])) {
@@ -484,21 +484,22 @@ static void spot_refresh(void) {
      */
     if (tk_strcmp(ui.art_tried, sp.track)) ui.art_tries = 0, ui.art_left = UI_FF_WAIT_MS;
     if (sp.cover && tk_strcmp(ui.art_track, sp.track) && ui.art_tries < 4) {
-        int px = I(ui.art, W_W); /* Classic's slanted art is wider */
+        int px = I(ui.n.art, W_W); /* Classic's slanted art is wider */
         if (thumb_within(SPOT_COVER, SPOT_ART, px, px, &ui.art_left) &&
-            image_show(ui.art, "file://" SPOT_ART, 0))
+            image_show(ui.n.art, "file://" SPOT_ART, 0))
             tk_snprintf(ui.art_track, sizeof ui.art_track, "%s", sp.track);
         else {
             tk_snprintf(ui.art_tried, sizeof ui.art_tried, "%s", sp.track);
             ui.art_tries++;
-            image_base_set_image(ui.art, PLACEHOLDER);
+            image_base_set_image(ui.n.art, PLACEHOLDER);
         }
     } else if (!sp.cover && ui.art_track[0]) {
         ui.art_track[0] = 0;
-        image_base_set_image(ui.art, PLACEHOLDER);
+        image_base_set_image(ui.n.art, PLACEHOLDER);
     }
     if (ui.ipod)
-        ipod_times(ui.elapsed, ui.remain, ui.bar, (int)(sp.duration / 1000)); /* a new length */
+        ipod_times(ui.n.elapsed, ui.n.remain, ui.n.bar,
+                   (int)(sp.duration / 1000)); /* a new length */
     unsigned ms = ui.scrub ? (unsigned)ui.scrub_ms : spot_position();
     if (ms / 1000 + 1 != ui.shown) {
         ui.shown = ms / 1000 + 1;
@@ -506,15 +507,15 @@ static void spot_refresh(void) {
     }
     /* only when the drawn width (spot_paint's) or the scrub's colour moves: this runs every tick */
     /* Classic's fitted to the track (ipod_times), the others' SPOT_BAR_W */
-    unsigned bw = (unsigned)I(ui.bar, W_W);
+    unsigned bw = (unsigned)I(ui.n.bar, W_W);
     unsigned bar = (unsigned)((ms >> 4) * bw / ((sp.duration >> 4) | 1)) << 1 | (ui.scrub != 0);
     if (bar + 1 != ui.bar_drawn) {
         ui.bar_drawn = bar + 1;
-        widget_invalidate_force(ui.bar, 0);
+        widget_invalidate_force(ui.n.bar, 0);
     }
     if (ui.playing != (unsigned)sp.playing + 1) {
         ui.playing = (unsigned)sp.playing + 1;
-        widget_invalidate_force(ui.glyph, 0);
+        widget_invalidate_force(ui.n.glyph, 0);
     }
 }
 
@@ -523,29 +524,36 @@ static int tick(const void *unused) {
     return 8; /* RET_REPEAT */
 }
 
-/* ringnav_paint, every widget after stock painted it: the bar, as Now Playing's capsule (the
- * accent's light tone), and the play state in the top row. */
+/* ringnav_paint, every widget after stock painted it: the bar and the play state (stream_paint),
+ * at the scrub's place while it scrubs. */
 void spot_paint(widget_t *w, canvas_t *canvas) {
-    if (!ui.page || !w || !P(canvas, CANVAS_LCD) || (w != ui.bar && w != ui.glyph)) return;
+    if (!ui.n.page || (w != ui.n.bar && w != ui.n.glyph)) return;
+    stream_paint(&ui.n, w, canvas, ui.ipod, ui.scrub ? (unsigned)ui.scrub_ms : spot_position(),
+                 sp.duration, sp.playing, ui.scrub);
+}
+
+/* Spotify's and a source's bar, ms of len along (none without a len): Classic's (ipod_bar), or Now
+ * Playing's capsule in the accent's light tone, white while it scrubs; and the play state in the
+ * top row, a triangle playing, two bars otherwise. */
+void stream_paint(const stream_page_t *n, widget_t *w, canvas_t *canvas, int ipod, unsigned ms,
+                  unsigned len, int playing, int scrub) {
+    if (!P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    unsigned tone = rgba(accent_tone(2), 255);
-    if (w == ui.bar && ui.ipod) { /* Classic's, as the local page's, its scrub's cue on it */
-        int bw = I(w, W_W);
-        unsigned ms = ui.scrub ? (unsigned)ui.scrub_ms : spot_position();
-        ipod_bar(canvas, 0, 0, bw, (int)((ms >> 4) * (unsigned)bw / ((sp.duration >> 4) | 1)),
-                 ui.scrub);
-    } else if (w == ui.bar) {
-        unsigned ms = ui.scrub ? (unsigned)ui.scrub_ms : spot_position();
-        int x = (int)((ms >> 4) * SPOT_BAR_W / ((sp.duration >> 4) | 1)); /* 32-bit to 57 h */
-        /* Minimal's 4 px line, Modern's 8 px capsule: the view's height at most */
-        int h = theme()->np_bar < SPOT_BAR_H ? theme()->np_bar : SPOT_BAR_H;
-        fill_box(canvas, &(rect_t){ 0, 0, SPOT_BAR_W, h }, rgba(TRACK_COLOR, 255), h / 2);
-        if (x)
-            fill_box(canvas, &(rect_t){ 0, 0, x < h ? h : x, h }, ui.scrub ? 0xffffffffu : tone,
-                     h / 2);
-    } else { /* a triangle playing, two bars otherwise */
+    if (w == n->bar) {
+        int bw = ipod ? I(w, W_W) : SPOT_BAR_W, /* Classic's fitted to the track (ipod_times) */
+            x = len ? (int)((ms >> 4) * (unsigned)bw / ((len >> 4) | 1)) : 0; /* 32-bit to 57 h */
+        if (ipod) {
+            ipod_bar(canvas, 0, 0, bw, x, scrub);
+        } else { /* Minimal's 4 px line, Modern's 8 px capsule: the view's height at most */
+            int h = theme()->np_bar < SPOT_BAR_H ? theme()->np_bar : SPOT_BAR_H;
+            fill_box(canvas, &(rect_t){ 0, 0, SPOT_BAR_W, h }, rgba(TRACK_COLOR, 255), h / 2);
+            if (x)
+                fill_box(canvas, &(rect_t){ 0, 0, x < h ? h : x, h },
+                         scrub ? 0xffffffffu : rgba(accent_tone(2), 255), h / 2);
+        }
+    } else {
         canvas_set_fill_color(canvas, 0xffffffffu);
-        if (sp.playing)
+        if (playing)
             for (int i = 0; i < 7; ++i) canvas_fill_rect(canvas, 2 * i, i, 2, 14 - 2 * i);
         else
             canvas_fill_rect(canvas, 0, 0, 4, 14), canvas_fill_rect(canvas, 8, 0, 4, 14);
@@ -587,45 +595,60 @@ widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style,
     return l;
 }
 
+/* Spotify's Now Playing and a source's (source.c), built the same: the track (info) and the note
+ * when there is none (msg), the page's name top left (returned; 0: none opened), the play state's
+ * glyph top right, the art, the title's, artist's and album's rows, a source's codec row (detail,
+ * when asked), the bar and the times. Classic's places come after, from the caller (stream_ipod).
+ */
+widget_t *stream_page(stream_page_t *n, const char *name, int (*closed)(void *, event_t *),
+                      int (*keyup)(void *, event_t *), widget_t **detail) {
+    if (n->page || !(n->page = page_open(name, closed, keyup))) return 0;
+    widget_factory_t *f = widget_factory();
+    int h = widget_get_prop_int(n->page, "h", client_h());
+    n->info = widget_factory_create_widget(f, "view", n->page, 0, 0, 375, h);
+    n->msg = widget_factory_create_widget(f, "view", n->page, 0, 0, 375, h);
+    widget_t *top = label(n->info, 16, 12, 200, 16, "s_scrlabel_white20l", 16, SPOT_GREY);
+    n->glyph = widget_factory_create_widget(f, "view", n->info, 337, 13, 14, 14); /* NP's top row */
+    n->art = image_create(n->info, SPOT_ART_X, SPOT_ART_Y, SPOT_ART_PX, SPOT_ART_PX);
+    image_set_draw_type(n->art, 4); /* as Coverflow's covers */
+    image_base_set_image(n->art, PLACEHOLDER);
+    n->title = label(n->info, SPOT_TEXT_X, SPOT_ART_Y + 41, SPOT_TEXT_W, 28, "s_scrlabel_white20l",
+                     NP_TITLE_PX, 0xffffffffu);
+    n->artist = label(n->info, SPOT_TEXT_X, SPOT_ART_Y + 75, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
+                      NP_META_PX, 0xff000000u | NP_ARTIST_RGB);
+    n->album = label(n->info, SPOT_TEXT_X, SPOT_ART_Y + 103, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
+                     NP_META_PX, 0xff000000u | NP_ALBUM_RGB);
+    /* the codec and bitrate, short of a station's heart */
+    if (detail)
+        *detail = label(n->info, SPOT_TEXT_X, SPOT_ART_Y + 129, 303 - SPOT_TEXT_X, 20,
+                        "s_scrlabel_white20l", 14, SPOT_GREY);
+    widget_t *rows[] = { n->title, n->artist, n->album, detail ? *detail : 0 };
+    for (unsigned i = 0; i < 3u + !!detail; ++i) {
+        hscroll_label_set_only_focus(rows[i], 0);
+        hscroll_label_set_ellipses(rows[i], 0);
+    }
+    n->bar = widget_factory_create_widget(f, "view", n->info, SPOT_BAR_X, SPOT_BAR_Y, SPOT_BAR_W,
+                                          SPOT_BAR_H);
+    n->elapsed =
+        label(n->info, SPOT_TIME_X, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20l", 14, SPOT_GREY);
+    n->remain = label(n->info, 375 - SPOT_TIME_X - 80, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20r",
+                      14, SPOT_GREY);
+    n->note =
+        label(n->msg, CF_EDGE, 100, 375 - 2 * CF_EDGE, 30, "s_scrlabel_white20c", 20, 0xffffffffu);
+    return top;
+}
+
 /* The Now Playing page: the browser's row, a track it started, or without librespot on the card. */
 static void spot_np(void) {
-    if (ui.page || !(ui.page = page_open("spotify_page", closed, keyup))) return;
-    widget_factory_t *f = widget_factory();
-    widget_t *page = ui.page;
-    int h = widget_get_prop_int(page, "h", client_h());
-    ui.info = widget_factory_create_widget(f, "view", page, 0, 0, 375, h);
-    ui.msg = widget_factory_create_widget(f, "view", page, 0, 0, 375, h);
-    widget_t *name = label(ui.info, 16, 12, 200, 16, "s_scrlabel_white20l", 16, SPOT_GREY);
+    widget_t *name = stream_page(&ui.n, "spotify_page", closed, keyup, 0);
+    if (!name) return;
     widget_set_text_utf8(name, "Spotify");
-    ui.glyph = widget_factory_create_widget(f, "view", ui.info, 337, 13, 14, 14); /* NP's top row */
-    ui.art = image_create(ui.info, SPOT_ART_X, SPOT_ART_Y, SPOT_ART_PX, SPOT_ART_PX);
-    image_set_draw_type(ui.art, 4); /* as Coverflow's covers */
-    image_base_set_image(ui.art, PLACEHOLDER);
-    ui.title = label(ui.info, SPOT_TEXT_X, SPOT_ART_Y + 41, SPOT_TEXT_W, 28, "s_scrlabel_white20l",
-                     NP_TITLE_PX, 0xffffffffu);
-    ui.artist = label(ui.info, SPOT_TEXT_X, SPOT_ART_Y + 75, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
-                      NP_META_PX, 0xff000000u | NP_ARTIST_RGB);
-    ui.album = label(ui.info, SPOT_TEXT_X, SPOT_ART_Y + 103, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
-                     NP_META_PX, 0xff000000u | NP_ALBUM_RGB);
-    widget_t *fields[] = { ui.title, ui.artist, ui.album };
-    for (unsigned i = 0; i < 3; ++i) {
-        hscroll_label_set_only_focus(fields[i], 0);
-        hscroll_label_set_ellipses(fields[i], 0);
-    }
-    ui.bar = widget_factory_create_widget(f, "view", ui.info, SPOT_BAR_X, SPOT_BAR_Y, SPOT_BAR_W,
-                                          SPOT_BAR_H);
-    ui.elapsed =
-        label(ui.info, SPOT_TIME_X, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20l", 14, SPOT_GREY);
-    ui.remain = label(ui.info, 375 - SPOT_TIME_X - 80, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20r",
-                      14, SPOT_GREY);
     /* Classic: the local page's places, its title bar naming the page and showing the play state */
-    widget_t *rows[4] = { ui.title, ui.artist, ui.album, 0 };
-    ui.ipod = stream_ipod(ui.art, rows, ui.elapsed, ui.remain, ui.bar, 0);
-    if (ui.ipod) widget_set_visible(name, 0, 0), widget_set_visible(ui.glyph, 0, 0);
-    ui.note =
-        label(ui.msg, CF_EDGE, 100, 375 - 2 * CF_EDGE, 30, "s_scrlabel_white20c", 20, 0xffffffffu);
+    widget_t *rows[4] = { ui.n.title, ui.n.artist, ui.n.album, 0 };
+    ui.ipod = stream_ipod(ui.n.art, rows, ui.n.elapsed, ui.n.remain, ui.n.bar, 0);
+    if (ui.ipod) widget_set_visible(name, 0, 0), widget_set_visible(ui.n.glyph, 0, 0);
     ui.sub =
-        label(ui.msg, CF_EDGE, 134, 375 - 2 * CF_EDGE, 24, "s_scrlabel_white20c", 16, SPOT_GREY);
+        label(ui.n.msg, CF_EDGE, 134, 375 - 2 * CF_EDGE, 24, "s_scrlabel_white20c", 16, SPOT_GREY);
     ui.timer = timer_add(tick, 0, 250);
     spot_refresh();
 }
@@ -1345,7 +1368,7 @@ int spot_hold(widget_t *w) {
 int spot_running(void) { return sp.launched; }
 
 /* iPod's Now Playing corners (navigation.c paint_cover) round the art too. */
-widget_t *spot_art(void) { return ui.art; }
+widget_t *spot_art(void) { return ui.n.art; }
 
 static struct {
     unsigned until;

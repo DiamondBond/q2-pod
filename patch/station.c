@@ -7,8 +7,8 @@
  * as a URL queue's does (addon_fav). */
 #include "navigation.h"
 
-#define STATION_STATE "/tmp/q2radio.state" /* video.c's */
-#define STATION_SOCK "/tmp/q2radio.sock"
+#define STATION_STATE "/tmp/q2station.state" /* video.c's */
+#define STATION_SOCK "/tmp/q2station.sock"
 #define STATION_MAX 200              /* stations a list holds */
 #define STATION_FILE_MAX (256 << 10) /* a list's file read at most */
 #define STATION_URL 512              /* a station's URL's bytes, its NUL included */
@@ -223,7 +223,7 @@ const char *station_now(char *raw, unsigned n, unsigned long long *at) {
 const char *station_art(void) { return "stream_radio"; }
 
 /* A source app's URL mode (docs/internals.md#now-playing-sources), the file its .play names
- * (addon.c stream_poll), from app id named name: "#Q2RADIO/1", "\tstart=<i>" optional, then a
+ * (addon.c stream_poll), from app id named name: "#Q2STATIONS/1", "\tstart=<i>" optional, then a
  * station a line, "url\tname\tfav", fav "1" for a station the app has as a favourite, its heart's
  * start; later fields passed over. A URL that isn't http(s) or is
  * STATION_URL bytes or more is no station; a name is cut on a character's start to under
@@ -240,8 +240,8 @@ int stations_play(const char *path, const char *id, const char *name) {
         for (end = raw + got; end > raw && end[-1] != '\n' && end[-1] != '\r'; --end) {}
         *end = 0;
     }
-    if (!raw || strncmp(raw, "#Q2RADIO/1", 10) ||
-        (raw[10] && raw[10] != '\t' && raw[10] != '\r' && raw[10] != '\n') ||
+    if (!raw || strncmp(raw, "#Q2STATIONS/1", 13) ||
+        (raw[13] && raw[13] != '\t' && raw[13] != '\r' && raw[13] != '\n') ||
         !(l.buf = calloc(got + 2, 1)))
         return free(raw), 0;
     next = line(raw);

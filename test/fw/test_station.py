@@ -16,7 +16,7 @@ from test_spotify import minutes
 from test_streaming import Sp
 
 STATIONS = [('Alpha', 'http://a.example/live'), ('Beta', 'https://b.example/128.mp3'), ('Gamma', 'http://c.example/')]
-LIST, PLAY, STATE = b'/tmp/q2-a.stations', b'/tmp/q2-a.play', b'/tmp/q2radio.state'
+LIST, PLAY, STATE = b'/tmp/q2-a.stations', b'/tmp/q2-a.play', b'/tmp/q2station.state'
 FAVLOG = b'/mnt/mmc/.a/fav.log'
 Q2VIDEO = b'/usr/bin/q2video'
 SPOT_SOCK = b'/tmp/q2-librespot.sock'
@@ -49,12 +49,12 @@ def stn(fw):
     return fw.var('station__stn', Stn)
 
 
-def stations(rows, header=b'#Q2RADIO/1\tstart=1'):
+def stations(rows, header=b'#Q2STATIONS/1\tstart=1'):
     return header + b'\n' + b''.join(f'{u}\t{n}\n'.encode() for n, u in rows)
 
 
 def listed(start):
-    return stations(STATIONS, header=b'#Q2RADIO/1\tstart=%d' % start)
+    return stations(STATIONS, header=b'#Q2STATIONS/1\tstart=%d' % start)
 
 
 class Player:
@@ -87,7 +87,7 @@ class Player:
         return n
 
     def keys(self):
-        return [data for path, data in self.sent if path == b'/tmp/q2radio.sock']
+        return [data for path, data in self.sent if path == b'/tmp/q2station.sock']
 
 
 class Widgets:
@@ -196,7 +196,7 @@ class Url:
                                                                    'elapsed', 'remain')]
 
     def stream(self, raw, ms=500):
-        """q2video's q2radio.state, and station_poll's read of it ms on; then the page's tick."""
+        """q2video's q2station.state, and station_poll's read of it ms on; then the page's tick."""
         self.world.files[STATE] = raw
         self.world.ms += ms
         poll(self.fw)
@@ -399,7 +399,7 @@ def test_a_hostile_station_url_is_one_argument_of_q2video_and_no_shell_s(fw):
     -i, so there it is no option, device or volume. No shell runs for it."""
     urls = [f'http://r.example/{h}' for h in HOSTILE]
     rows = [(f'S{i}', u) for i, u in enumerate(HOSTILE + urls + [f'{h}://r.example/' for h in HOSTILE])]
-    u = Url(fw, stations(rows, header=b'#Q2RADIO/1\tstart=0'))
+    u = Url(fw, stations(rows, header=b'#Q2STATIONS/1\tstart=0'))
     fw.mock('fw_fork', lambda *_: 0)  # the child's side
     fw.mock('child_exit', lambda *_: 0)  # where the exec's return ends here
     calls = execl(fw)
@@ -496,7 +496,7 @@ def test_nothing_playing_no_poll(fw):
 def test_a_list_not_the_source_apps_own_is_refused_and_the_station_plays_on(fw, slot, play):
     u = Url(fw, stations(STATIONS))
     u.poll()
-    other = stations([('Delta', 'http://d.example/')], header=b'#Q2RADIO/1')
+    other = stations([('Delta', 'http://d.example/')], header=b'#Q2STATIONS/1')
     for path in (b'/tmp/q2-b.stations', b'/mnt/mmc/Radio/q2-a.stations'):
         u.world.files[path] = other
     u.world.files[b'/tmp/q2-%s.play' % ap(fw).a[slot].id] = play
@@ -508,18 +508,18 @@ def test_a_list_not_the_source_apps_own_is_refused_and_the_station_plays_on(fw, 
 # The file.
 
 @pytest.mark.parametrize('header, plays', [
-    (b'#Q2RADIO/1', True), (b'#Q2RADIO/1\tstart=0', True), (b'#Q2RADIO/1\r', True),  # LF, a tab, CRLF
-    (b'', False), (b'#Q2RADIO/10', False), (b'#Q2RADIO/2', False), (b'\xef\xbb\xbf#Q2RADIO/1', False),
-    (b'#q2radio/1', False), (b'#Q2RADIO/1 start=0', False), (b'#Q2URLS/1', False), (b'#EXTM3U', False),
-], ids=['lf', 'tab', 'crlf', 'missing', 'version 10', 'version 2', 'bom', 'lower case', 'a space', 'a url queue', 'm3u'])
-def test_the_header_is_exactly_q2radio_1_then_a_tab_a_line_end_or_the_end(fw, header, plays):
+    (b'#Q2STATIONS/1', True), (b'#Q2STATIONS/1\tstart=0', True), (b'#Q2STATIONS/1\r', True),  # LF, a tab, CRLF
+    (b'', False), (b'#Q2STATIONS/10', False), (b'#Q2RADIO/1', False), (b'\xef\xbb\xbf#Q2STATIONS/1', False),
+    (b'#q2stations/1', False), (b'#Q2STATIONS/1 start=0', False), (b'#Q2URLS/1', False), (b'#EXTM3U', False),
+], ids=['lf', 'tab', 'crlf', 'missing', 'version 10', 'the old name', 'bom', 'lower case', 'a space', 'a url queue', 'm3u'])
+def test_the_header_is_exactly_q2stations_1_then_a_tab_a_line_end_or_the_end(fw, header, plays):
     u = Url(fw, stations(STATIONS, header=header))
     assert u.poll()
     assert (u.player.started == [4242]) == plays and stn(fw).list.stations() == (STATIONS if plays else [])
 
 
 def test_a_header_alone_is_a_list_of_nothing(fw):
-    u = Url(fw, b'#Q2RADIO/1')
+    u = Url(fw, b'#Q2STATIONS/1')
     u.poll()
     assert u.player.started == [] and stn(fw).list.n == 0
 
@@ -529,14 +529,14 @@ def test_a_header_alone_is_a_list_of_nothing(fw):
                                        (b'\tstart=-99999999999999999999', 0), (b'\tstart=2\r', 2)],
                          ids=['none', 'the last', 'past the end', 'negative', 'no number', 'too big', 'too small', 'crlf'])
 def test_start_out_of_the_list_is_its_first(fw, start, at):
-    u = Url(fw, stations(STATIONS, header=b'#Q2RADIO/1' + start))
+    u = Url(fw, stations(STATIONS, header=b'#Q2STATIONS/1' + start))
     u.poll()
     assert stn(fw).at == at and u.player.started == [4242]
 
 
 def test_start_counts_the_stations_kept(fw):
     rows = [('File', 'file:///mnt/mmc/a.mp3'), ('Card', '/mnt/mmc/Music/a.flac'), *STATIONS]
-    u = Url(fw, stations(rows, header=b'#Q2RADIO/1\tstart=2'))
+    u = Url(fw, stations(rows, header=b'#Q2STATIONS/1\tstart=2'))
     u.poll()
     assert stn(fw).list.stations() == STATIONS and stn(fw).at == 2
 
@@ -547,7 +547,7 @@ def test_a_station_s_url_is_http_or_https_under_512_bytes(fw):
     rows = [('File', 'file:///mnt/mmc/a.mp3'), ('Card', '/mnt/mmc/Music/a.flac'), ('Rtsp', 'rtsp://r.example/'),
             ('Ftp', 'ftp://f.example/'), ('Caps', 'HTTP://h.example/'), ('Long', long_url), ('Fine', ok_url),
             ('Bare', 'http:/b.example/'), ('Empty', '')]
-    u = Url(fw, stations(rows, header=b'#Q2RADIO/1'))
+    u = Url(fw, stations(rows, header=b'#Q2STATIONS/1'))
     u.poll()
     assert stn(fw).list.stations() == [('Fine', ok_url)]
 
@@ -555,7 +555,7 @@ def test_a_station_s_url_is_http_or_https_under_512_bytes(fw):
 def test_a_nameless_station_shows_its_url_and_a_long_name_is_cut_on_a_character(fw):
     """A name is cut at 255 bytes, back to a character's start: 300 bytes of é keep 127 of them (254 bytes). The fields
     after the name are passed over; a name with no character's start in it is none."""
-    body = (b'#Q2RADIO/1\r\nhttp://a.example/\r\nhttp://b.example/\t' + 'é'.encode() * 150 + b'\textra\tfields\r\n'
+    body = (b'#Q2STATIONS/1\r\nhttp://a.example/\r\nhttp://b.example/\t' + 'é'.encode() * 150 + b'\textra\tfields\r\n'
             b'http://c.example/\t\tpast an empty name\n' + b'http://d.example/\t' + b'\x80' * 300 + b'\n'
             b'http://e.example/\t' + b'x' * 255 + b'\n' + b'http://f.example/\t' + b'y' * 256 + b'\n')
     u = Url(fw, body)
@@ -567,7 +567,7 @@ def test_a_nameless_station_shows_its_url_and_a_long_name_is_cut_on_a_character(
 
 def test_the_first_200_stations_are_kept(fw):
     rows = [(f'S{i}', f'http://s{i}.example/') for i in range(300)]
-    u = Url(fw, stations(rows, header=b'#Q2RADIO/1\tstart=250'))
+    u = Url(fw, stations(rows, header=b'#Q2STATIONS/1\tstart=250'))
     u.poll()
     assert stn(fw).list.stations() == rows[:200] and stn(fw).at == 0  # start counts in the list kept
 
@@ -577,17 +577,17 @@ def test_the_file_is_read_to_256_kb_and_the_line_cut_there_dropped(fw):
     it would still parse as a station), and that line goes."""
     rows = [(f'S{i}', f'http://s{i:03}.example/') for i in range(200)]
     lines = [f'{u}\t{n}\t'.encode().ljust(1499, b'p') + b'\n' for n, u in rows]
-    body = b'#Q2RADIO/1\n' + b''.join(lines)
+    body = b'#Q2STATIONS/1\n' + b''.join(lines)
     assert len(body) > 300_000
-    whole = (256 * 1024 - len(b'#Q2RADIO/1\n')) // 1500  # the lines wholly inside 256 KB
-    assert (256 * 1024 - len(b'#Q2RADIO/1\n')) % 1500  # and the cut inside the next
+    whole = (256 * 1024 - len(b'#Q2STATIONS/1\n')) // 1500  # the lines wholly inside 256 KB
+    assert (256 * 1024 - len(b'#Q2STATIONS/1\n')) % 1500  # and the cut inside the next
     u = Url(fw, body)
     u.poll()
     assert stn(fw).list.stations() == rows[:whole]
 
 
 @pytest.mark.parametrize('body', [stations([('File', 'file:///x'), ('Long', 'http://l.example/' + 'l' * 600)]),
-                                  b'#Q2RADIO/1\n', b'', None], ids=['no station playable', 'none', 'empty', 'no file'])
+                                  b'#Q2STATIONS/1\n', b'', None], ids=['no station playable', 'none', 'empty', 'no file'])
 def test_a_list_with_nothing_playable_leaves_the_station_playing(fw, body):
     u = Url(fw, stations(STATIONS))
     u.poll()
@@ -604,7 +604,7 @@ def test_the_same_play_again_starts_nothing_and_a_new_seq_starts_the_list_again(
     u = Url(fw, stations(STATIONS))
     assert u.poll()
     assert not u.poll() and u.player.started == [4242]
-    assert u.play(stations(STATIONS, header=b'#Q2RADIO/1\tstart=0')) and len(u.player.started) == 2
+    assert u.play(stations(STATIONS, header=b'#Q2STATIONS/1\tstart=0')) and len(u.player.started) == 2
     assert stn(fw).at == 0 and u.player.keys() == [b'q']  # the one before quit first
 
 
@@ -884,7 +884,7 @@ def test_nothing_read_is_kept(fw):
     seq = [0]
 
     def round_():
-        for body in (big, b'#Q2RADIO/1\n' + b'#' * (64 << 10), big):  # a list, one with nothing playable, a list
+        for body in (big, b'#Q2STATIONS/1\n' + b'#' * (64 << 10), big):  # a list, one with nothing playable, a list
             seq[0] += 1
             u.play(body, play=b'%d /tmp/q2-a.stations\n' % seq[0])
         fw.fn('station_fav', C.c_int)()
@@ -944,7 +944,7 @@ def test_each_station_has_its_own_heart_and_a_new_list_starts_them_empty(fw):
 def test_a_station_the_list_marks_a_favourite_starts_with_its_heart_filled(fw):
     """The app's favourites reach the heart through the list: <TAB>1 after the name fills it, anything else there
     or nothing leaves it empty, and a tap goes on from what it showed."""
-    u = Url(fw, b'#Q2RADIO/1\tstart=1\nhttp://a.example/live\tAlpha\t1\nhttps://b.example/128.mp3\tBeta\t1\textra\n'
+    u = Url(fw, b'#Q2STATIONS/1\tstart=1\nhttp://a.example/live\tAlpha\t1\nhttps://b.example/128.mp3\tBeta\t1\textra\n'
             b'http://c.example/\tGamma\t0\nhttp://d.example/\tDelta\t11\nhttp://e.example/\tEpsilon\n')
     assert u.poll()
     u.tick()
@@ -1054,7 +1054,7 @@ def test_one_owner_at_a_time_across_url_mode_an_apps_sound_spotify_and_local_mus
         assert stn(fw).active and stn(fw).name == b'Tuner' and owner(fw) == 3
 
     def quits():
-        return [d for p, d, _ in src.sent if p == b'/tmp/q2radio.sock'].count(b'q')
+        return [d for p, d, _ in src.sent if p == b'/tmp/q2station.sock'].count(b'q')
 
     src.state(b'fm', TRACK)
     src.poll()

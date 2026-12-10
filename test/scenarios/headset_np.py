@@ -74,7 +74,7 @@ assert m.toasts[-1][3]=="Spotify's login and cache erased" and KILL in m.systems
 assert m.labels()[2:4]==['Spotify Cache: 2 GB','Erase Spotify Data']; passed()
 # The wheel drives only allowlisted windows (patch/contexts.inc), so every runtime list page needs an
 # entry; the streaming Now Playing pages and a card app's QR code page (no list) handle their own keys.
-pages=set(re.findall(r'page_open\("(\w+)"',''.join(p.read_text() for p in (ROOT/'patch').glob('*.c'))))
+pages=set(re.findall(r'(?:page_open\(|stream_page\(&[\w.]+, )"(\w+)"',''.join(p.read_text() for p in (ROOT/'patch').glob('*.c'))))
 assert pages-set(re.findall(r'"(\w+)"',(ROOT/'patch/contexts.inc').read_text()))=={'spotify_page','sourcenp_page','qrcode_page'}; passed()
 # Stock Tidal shares the native queue controls and session cancellation.
 m=HeadsetMachine(); m.word(O['MCL_TYPE'],2); m.ears(3); m.ears(1); assert not m.playing

@@ -1,22 +1,22 @@
 /* q2video, the sound helper (docs/internals.md#q2video): /usr/bin/q2video -r DEVICE URL [VOLUME]
  * plays a source app's station (station.c), started by demo (station.c start). Stock ffmpeg decodes
  * URL to 48 kHz stereo on a pipe, restarted when it drops, and its report's ICY tags go to
- * RADIO_STATE; this plays the sound on ALSA DEVICE ("-" for none; VOLUME, Bluetooth's or a soft USB
- * volume's 0-100, scales it as hciplayer does there, and "h" before it marks a USB DAC that applies
- * the volume itself). demo sends keys as datagrams to RADIO_SOCK: v and a byte the volume set, q
- * quit. q2video -s DEVICE VOLUME is librespot's sink on Bluetooth or a USB DAC (spotify.c): stdin's
- * 44.1 kHz sound, v and q on SINK_SOCK. No MIPS sysroot: the declarations below are glibc 2.28's
- * and alsa-lib's, with MIPS o32 constants. */
+ * STATION_STATE; this plays the sound on ALSA DEVICE ("-" for none; VOLUME, Bluetooth's or a soft
+ * USB volume's 0-100, scales it as hciplayer does there, and "h" before it marks a USB DAC that
+ * applies the volume itself). demo sends keys as datagrams to STATION_SOCK: v and a byte the volume
+ * set, q quit. q2video -s DEVICE VOLUME is librespot's sink on Bluetooth or a USB DAC (spotify.c):
+ * stdin's 44.1 kHz sound, v and q on SINK_SOCK. No MIPS sysroot: the declarations below are
+ * glibc 2.28's and alsa-lib's, with MIPS o32 constants. */
 #define RATE 48000
 #define CHUNK 512      /* frames per ALSA write, about 11 ms */
 #define LATENCY 200000 /* ALSA buffer, us */
-#define RADIO_SOCK "/tmp/q2radio.sock"
+#define STATION_SOCK "/tmp/q2station.sock"
 #define SINK_SOCK "/tmp/q2sink.sock" /* spotify.c SPOT_SINK */
 #define SWAP_FILE "/tmp/q2swap"
-#define MONO_FILE "/tmp/q2mono"          /* peq.h's: an int, 1 for Mono Audio */
-#define RADIO_STATE "/tmp/q2radio.state" /* key=value lines, as spotify.c reads librespot's */
-#define RADIO_TRIES 5                    /* starts in a row without sound, then state=error */
-#define RADIO_SILENT_MS 20000 /* a start without a sound heard: the output is stuck, give up */
+#define MONO_FILE "/tmp/q2mono"              /* peq.h's: an int, 1 for Mono Audio */
+#define STATION_STATE "/tmp/q2station.state" /* key=value lines, as spotify.c reads librespot's */
+#define STATION_TRIES 5                      /* starts in a row without sound, then state=error */
+#define STATION_SILENT_MS 20000 /* a start without a sound heard: the output is stuck, give up */
 #define FFMPEG "/usr/bin/ffmpeg"
 #define DAC "/dev/shanling_dac"
 #define DAC_PCM 0xc0044d1bu  /* hciplayer sets it to 0 for each PCM track: undoes a DSD one */
@@ -146,7 +146,7 @@ static struct {
     int gain;             /* bt_gain's, 65536 on the DAC */
     volatile int done;    /* the sound ended */
     volatile long played; /* frames heard since this ffmpeg started */
-    char error[64]; /* why sound_open found no device, or the writer stopped, for RADIO_STATE */
+    char error[64]; /* why sound_open found no device, or the writer stopped, for STATION_STATE */
     unsigned long buffer; /* ALSA's ring, frames (sound_open) */
 } au;
 
@@ -302,16 +302,16 @@ static struct {
     long long at;               /* CLOCK_MONOTONIC ms the sound started, 0 before */
 } rs;
 
-/* RADIO_STATE, whole: written aside and renamed, so demo never reads half of it. */
+/* STATION_STATE, whole: written aside and renamed, so demo never reads half of it. */
 static void radio_state(const char *state) {
     char s[480];
     int n = snprintf(s, sizeof s, "state=%s\ntitle=%s\ncodec=%s\nbitrate=%s\nat=%lld\nerror=%s\n",
                      state, rs.title, rs.codec, rs.bitrate, rs.at, au.error),
-        fd = open(RADIO_STATE ".tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        fd = open(STATION_STATE ".tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) return;
     write(fd, s, (unsigned)n < sizeof s ? (unsigned)n : sizeof s - 1);
     close(fd);
-    rename(RADIO_STATE ".tmp", RADIO_STATE);
+    rename(STATION_STATE ".tmp", STATION_STATE);
 }
 
 /* A key from demo: v sets the soft gain, q quits. */
@@ -331,7 +331,7 @@ static void ogg_title(void) {
 }
 
 /* -r: ffmpeg reads URL (argv[2]) with its ICY tags and reconnects as it can; when it ends anyway
- * it starts again, after a second more each time, until RADIO_TRIES starts in a row bring no
+ * it starts again, after a second more each time, until STATION_TRIES starts in a row bring no
  * sound. Its report (stderr) gives the codec, bitrate and each StreamTitle, or the ARTIST and
  * TITLE an Ogg station's stream starts with. q quits, unlinking the state; giving up leaves
  * state=error. */
@@ -340,8 +340,8 @@ static int radio(int argc, char **argv) {
     int soft = argc > 3 && argv[3][0] != 'h',
         dac = sound_open(argv[1], argc > 3 ? argv[3] : 0, RATE);
     int on = 1, quit = 0, tries = 0;
-    int sock = dgram_listen(RADIO_SOCK);
-    while (au.pcm && !quit && tries++ < RADIO_TRIES) {
+    int sock = dgram_listen(STATION_SOCK);
+    while (au.pcm && !quit && tries++ < STATION_TRIES) {
         int ap[2], ep[2] = { -1, -1 }, len = 0;
         if (pipe2(ap, O_CLOEXEC) || pipe2(ep, O_CLOEXEC)) break;
         /* verbose: libavformat's http logs each StreamTitle there, not at info */
@@ -386,11 +386,11 @@ static int radio(int argc, char **argv) {
             poll(p, 2, 500);
             if (p[0].revents) radio_key(sock, soft, &quit);
             if (!rs.at && au.played > 0) rs.at = now_ms(), tries = 0, radio_state("playing");
-            if (!rs.at && now_ms() - started > RADIO_SILENT_MS && !au.played) {
+            if (!rs.at && now_ms() - started > STATION_SILENT_MS && !au.played) {
                 /* the writer may be blocked in ALSA, past joining: say so and end here */
                 if (!au.error[0]) snprintf(au.error, sizeof au.error, "no sound from the output");
                 radio_state("error");
-                unlink(RADIO_SOCK);
+                unlink(STATION_SOCK);
                 if (pid > 0) kill(pid, SIGKILL);
                 _exit(1);
             }
@@ -420,18 +420,18 @@ static int radio(int argc, char **argv) {
         snd_pcm_drop(au.pcm), snd_pcm_prepare(au.pcm);
         /* the wait before the next start, a key at a time */
         for (long long until = now_ms() + 1000 * tries;
-             !quit && tries < RADIO_TRIES && now_ms() < until;) {
+             !quit && tries < STATION_TRIES && now_ms() < until;) {
             struct pollfd p = { sock, 1, 0 };
             if (poll(&p, 1, 100) > 0) radio_key(sock, soft, &quit);
         }
     }
     if (quit)
-        unlink(RADIO_STATE);
+        unlink(STATION_STATE);
     else
         radio_state("error");
     if (au.pcm) snd_pcm_close(au.pcm);
     if (dac >= 0) ioctl(dac, DAC_MUTE, &on);
-    unlink(RADIO_SOCK);
+    unlink(STATION_SOCK);
     return 0;
 }
 

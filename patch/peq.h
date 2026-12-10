@@ -767,6 +767,15 @@ void dgram_send(int *sock, const char *path, const char *c, unsigned n);
 int hex(char c); /* a hex digit's value, -1 for any other character; headset.c's too */
 widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
                 unsigned color);
+/* spotify.c: Spotify's Now Playing and a source app's (source.c), built and painted the same */
+typedef struct {
+    widget_t *page, *info, *msg, *art, *bar, *glyph, *title, *artist, *album, *elapsed, *remain,
+        *note;
+} stream_page_t;
+widget_t *stream_page(stream_page_t *n, const char *name, int (*closed)(void *, event_t *),
+                      int (*keyup)(void *, event_t *), widget_t **detail);
+void stream_paint(const stream_page_t *n, widget_t *w, canvas_t *canvas, int ipod, unsigned ms,
+                  unsigned len, int playing, int scrub);
 void spot_yield(void), spot_stop(void), station_stop(void);
 void headset_volume_reset(void);
 void volume_save_flush(void); /* output_volume.c: a held volume save, written now */
