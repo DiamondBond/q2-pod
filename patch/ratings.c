@@ -764,7 +764,7 @@ int ratings_menu(void *ctx, event_t *event) {
 #define RC_LINE 3200    /* the fields' limits below, and room */
 #define RC_GROW 0x10000
 #define RC_QUIET_MS 1000 /* no pages this soon after input: a long walk stays off the wheel */
-#define RC_READ 16       /* the card's lines that name something, read a poll */
+#define RC_READ 16       /* the card's lines that name something, read a poll, or up to a listing */
 #define RC_MAX 0x800000  /* a copy's bytes read at most */
 static struct {
     void *db;
@@ -988,14 +988,16 @@ static unsigned rc_quoted(const char *s) {
  * title, tags and end), added as Folder view's batch Add does (pl_add_one class 1 into 0xf00a, a
  * selection of its own: a file's tags read into the fields left NULL, then checkFavExist and
  * addMyFav). An add that leaves no My Fav row (its table locked, no memory) leaves the read
- * unfinished (rc.behind). Passed over: a path off the card, one with no such song in its folder,
- * and a path or name stock's quoted copies (0x41a bytes, the name 0x218) would overrun. 2 once the
- * folder is listed, which ends the page: a listing a poll.
+ * unfinished (rc.behind). Passed over: a path off the card, a file not on it (no listing: stock's
+ * leaks its sheet-name list on a folder it can't open), one with no such song in its folder, and a
+ * path or name stock's quoted copies (0x41a bytes, the name 0x218) would overrun. 2 once the folder
+ * is listed, which ends the page: a listing a poll.
  * ponytail: a listing per favourite, so a folder of thousands of files takes a while, a sheet in
  * UTF-16 or GB18030 runs the parser's iconv shell, and a 5 line repeated is listed each time; the
- * listing swaps tools_pdeq_directory (staged) under stock's multi-row add thread, if one runs. */
+ * listing swaps tools_pdeq_directory (staged) under stock's touch multi-select threads (the Grid's
+ * add, 0x4b48c0; the album page's Delete and Add to My Fav, 0x4aa878, 0x4aa8ec), if one runs. */
 static int rc_fav(char *path, int cue) {
-    if (!card_path(path) || rc_quoted(path) >= 0x400) return 1;
+    if (!card_path(path) || rc_quoted(path) >= 0x400 || access(path, 0)) return 1;
     char *slash = strrchr(path, '/');
     int n;
     *slash = 0;
@@ -1016,8 +1018,8 @@ static int rc_fav(char *path, int cue) {
 /* One line of the card's copy (s, len bytes, no NUL in them): its hearts given to the song, album
  * or artist if this Q2 has none for it, as the writer keys them (rc_row, rc_album, rc_artist); a
  * song in My Fav here has 5. 0 for a line passed over: no known kind, its fields not the kind's,
- * hearts other than one digit 1 to 5, a CUE start not digits, a field over 1100 bytes. 2 for a My
- * Fav add (rc_fav), else 1. */
+ * hearts other than one digit 1 to 5, a CUE start not digits, a field over 1100 bytes. 2 for a
+ * folder listing (rc_fav), else 1. */
 static int rc_given(char *s, unsigned len) {
     char *v[6], dir[1104];
     int rec[REC_CUE_END / 4 + 1] = { 0 }, hearts;
@@ -1052,9 +1054,9 @@ static int rc_given(char *s, unsigned len) {
 }
 
 /* A page of the card's copy from rc.pos, read through a file opened for it alone: its lines in
- * turn, RC_READ of them that name something or up to a My Fav add. At its end the tables changed
- * are saved, then this Q2's copy begins. A read not finished (no card, a read error, a table not
- * saved, a favourite's add failed) ends the pass unwritten, for the next one. */
+ * turn, RC_READ of them that name something or up to a folder listing. At its end the tables
+ * changed are saved, then this Q2's copy begins. A read not finished (no card, a read error, a
+ * table not saved, a favourite's add failed) ends the pass unwritten, for the next one. */
 static void rc_lines(void) {
     char b[RC_LINE + 1];
     void *f = rc.pos < RC_MAX ? fopen(RC_FILE, "rb") : 0;

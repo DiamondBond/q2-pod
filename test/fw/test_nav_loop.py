@@ -625,7 +625,7 @@ class Library:
     """The ratings, kept by the firmware's own rate_keep, and stock's database as the copy queries it:
     myfav and songtable rows (id, fileurl, time, album, albumsonger, songer), sqlite_master knowing songtable;
     a My Fav row also keeps its name and end. on_card holds the card's files as their folders' listings
-    (toolsLoadDirectory) have them, lists logs each folder listed; stock's batch add puts a song's record into My
+    (toolsLoadDirectory) have them, which access finds with the card's other files, lists logs each folder listed; stock's batch add puts a song's record into My
     Fav unless a row of its name, path, start and end is there (adds logs each, with the card's copy as it was then),
     and nothing while locked, as checkFavExist then finds."""
     ROW = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.POINTER(C.c_char_p))
@@ -647,6 +647,8 @@ class Library:
         fw.mock('batch_add_file', self.add)
         fw.mock('checkFavExist', lambda r, *_: int(self.fav(r) in [f[1:3] + f[6:] for f in self.myfav]))
         fw.mock('toolsLoadDirectory', self.listing)
+        fw.mock('fw_access', lambda path, *_: C.string_at(path) not in
+                [self.fav(r)[0] for _, r in self.on_card] + [f.encode() for f in self.card.files])
         fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
 
     @staticmethod
@@ -1132,7 +1134,7 @@ def test_a_favourite_goes_in_as_its_folder_lists_it(fw, st):
     image = b'/mnt/mmc/Live/P\xc3\xaas Set.flac'
     theirs = RC_HEADER + (b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n'
                           b'song\t5\t/mnt/mmc/Live/cover.jpg\t\nsong\t5\t/mnt/mmc/Live/Extras\t\n')
-    lib = Library(fw, {RC_FILE: theirs})
+    lib = Library(fw, {RC_FILE: theirs, '/mnt/mmc/Live/cover.jpg': b''})
     lib.scanned = False
     lib.file(image, b'Intro', 0, 245), lib.file(image, b"Ain't It", 245, 512)
     lib.file(b'/mnt/mmc/Live/Extras', kind=4)  # cover.jpg is on the card, but a listing has only songs and folders
@@ -1140,6 +1142,16 @@ def test_a_favourite_goes_in_as_its_folder_lists_it(fw, st):
     assert [(f[1],) + f[6:] + (f[2],) for f in lib.myfav] == [(image, b"Ain't It", 512, b'245'), (image, b'Intro', 245, b'0')]
     assert lib.lists == [b'/mnt/mmc/Live'] * 4 and len(lib.adds) == 2
     assert lib.copy() == RC_HEADER + b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n'
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+
+
+def test_a_favourite_whose_file_is_gone_costs_no_listing(fw, st):
+    """Another Q2's favourite whose file, folder and all, is not on this card: passed over without listing its
+    folder (stock's listing of a folder it can't open leaks), and the read still finishes and writes."""
+    theirs = RC_HEADER + b'song\t5\t/mnt/mmc/Gone/x.flac\t\nartist\t3\tBand\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    assert lib.run() and not lib.lists and not lib.adds
+    assert lib.kept(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'band')) == 3
     assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
 
 
@@ -1275,7 +1287,7 @@ def test_a_hostile_copy_is_read_a_bounded_page_a_poll(fw, st):
         started |= bool(lib.rc().db)
         if started and not lib.rc().db:
             break
-    assert not lib.rc().db and not lib.adds and lib.lists == [b'/mnt/mmc'] * 3
+    assert not lib.rc().db and not lib.adds and lib.lists == [b'/mnt/mmc'] * 2
     assert reading >= len(data) // RC_LINE and reading >= 100 // RC_READ
     assert [lib.kept(2, artist_id(b'A%d' % i)) for i in range(100)] == [3] * 100
     assert (lib.kept(2, artist_id(b'After Long')), lib.kept(2, artist_id(b'Last'))) == (2, 4)
