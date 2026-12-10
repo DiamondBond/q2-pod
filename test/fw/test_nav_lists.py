@@ -936,9 +936,9 @@ ANIM_X_TO, ANIM_DURATION, SLIDE_OFFSET, SLIDE_INDEX = O['ANIM_X_TO'], O['ANIM_DU
 class Carousel:
     """Home's slide_menu of n cards on home_page, a card's width plus the spacer apart; its animator
     a block whose goal (ANIM_X_TO) and run (ANIM_DURATION) the C sets. The live offset is the test's."""
-    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True, name='home_page'):
+    def __init__(self, fw, ui, n=5, index=2, width=90, spacer=10, animates=True, binds=True):
         self.fw, self.ui, self.stride = fw, ui, width + spacer
-        self.win = ui.widget('window', ui.wm, (0, 30, 375, 290), name=name)
+        self.win = ui.widget('window', ui.wm, (0, 30, 375, 290), name='home_page')
         self.menu = ui.widget('slide_menu', self.win, (0, 0, 375, 200))
         self.cards = [ui.widget('button', self.menu, (0, 0, width, 150), click=True, text=f'Card {i}') for i in range(n)]
         self.menu.int(SLIDE_INDEX, index)

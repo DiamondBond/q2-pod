@@ -154,4 +154,3 @@ assert m.open()==('/mnt/mmc',2); passed()
 m=playing_menu(); m.dirs.add('/mnt/mmc/Music'); m.word(m.items(m.get(syms['mcl_pdeqplaylist']))[1]+O['REC_PATH'],m.string('/mnt/mmc/Music/B'))
 m.press(6000); assert m.hold()==11 and m.labels()==SONG_MENU[:2]+['View Queue', 'Save Queue as Playlist']+SONG_MENU[2:]+['Go to Folder','Shuffle','Repeat','Group by: Album']
 passed()
-
