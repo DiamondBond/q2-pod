@@ -364,11 +364,17 @@ static void set_row(widget_t *item) {
                 trail = I(c, W_X);
         }
         widget_move_resize(b, 0, 0, row_w, row_h);
-        for (unsigned j = 0; j < n; ++j)
-            set_child(widget_get_child(b, j), row_w, row_h,
-                      row_w - SET_EDGE - 50 - SET_STOCK_X - trail);
-        /* a marked row's text ends before the chevron's box, as row_into's; stock's box has no x */
         int chevron_x = theme()->chevron_x;
+        for (unsigned j = 0; j < n; ++j) {
+            widget_t *c = widget_get_child(b, j);
+            set_child(c, row_w, row_h, row_w - SET_EDGE - 50 - SET_STOCK_X - trail);
+            /* a theme that shows stock's > at its chevron_x (Compact's) puts it there, as on its
+             * lists, a pixel right of the trailing column */
+            if (chevron_x && !theme()->chevron_sel &&
+                !tk_strcmp(widget_get_prop_str(c, "image", ""), "list_into"))
+                widget_move_resize(c, chevron_x - I(item, W_X), I(c, W_Y), I(c, W_W), I(c, W_H));
+        }
+        /* a marked row's text ends before the chevron's box, as row_into's; stock's box has no x */
         if (chevron_x && into_mark(item))
             for (unsigned j = 0; j < n; ++j) {
                 widget_t *c = widget_get_child(b, j);

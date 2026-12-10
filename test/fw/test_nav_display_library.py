@@ -3099,6 +3099,22 @@ def test_classics_rows_drop_their_icons_and_keep_a_pickers_mark(fw, st, geometry
     assert mark.visible and mark.box == (375 - SET_EDGE - 50, 0, 50, row)  # in the column of stock's own marks
 
 
+@pytest.mark.parametrize('geom, theme, moves', [('GEOM_COMPACT', b'4', True), ('GEOM_CLASSIC_LIGHT', b'1', False),
+                                                ('GEOM_IPOD', b'2', False), ('GEOM_IPOD', b'0', False)])
+def test_compacts_settings_rows_put_stocks_chevron_in_its_lists_column(fw, st, geometry, stand_in, geom, theme, moves):
+    """Playback, System and Display: the trailing column ends SET_EDGE from the row's edge, its 50 px box at 301, a
+    pixel left of Compact's lists' `>` (chevron_x 302, the card themes' base). Under Compact stock's list_into goes
+    there, stock's row's and list_row_core's alike, and a switch keeps the trailing column; the others keep theirs."""
+    ui = Ui(fw)
+    lst = SettingsList(fw, ui, st, geometry, stand_in, geom=geom, theme=theme)
+    rows = [lst.row(STOCK_LABEL, STOCK_INTO), lst.row(STOCK_LABEL, ('image', (282, 0, 50, STOCK_BODY), 'into', b'list_into')),
+            lst.row(STOCK_LABEL, ('image', (282, 0, 50, STOCK_BODY), '_setting_switch', b'switch_on'))]
+    lst()
+    lst()  # once
+    trail = 375 - SET_EDGE - 50
+    assert [r.children[0].children[1].box[0] for r in rows] == [302 if moves else trail] * 2 + [trail]
+
+
 def test_an_icon_sized_image_goes_wherever_it_sits_in_a_set_without_icons(fw, st, geometry, stand_in):
     ui = Ui(fw)
     lst = SettingsList(fw, ui, st, geometry, stand_in, geom='GEOM_CLASSIC_LIGHT', theme=b'1')
