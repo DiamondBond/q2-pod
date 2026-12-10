@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from conftest import O, ROOT, Config
+from conftest import O, ROOT, Config, block
 from test_addon import CardGame, Page, ap, card, scan
 from test_nav_loop import jpeg
 from test_radio import Rd, Sp, mixer  # noqa: F401  mixer: USB_MIXER, for a USB DAC's volume
@@ -627,6 +627,16 @@ def test_return_leaves_the_page_and_closing_it_forgets_it(fw):
     assert fw.fn('source__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, C.addressof(event)) == 11
     fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert (np.ui.page, np.ui.slot) == (None, 0)
+
+
+def test_the_status_bar_and_the_player_file_follow_the_source(fw, mcl):
+    src = playing(fw)
+    text = block(fw, size=4096)
+    fw.fn('addon_player__state_text', C.c_uint, C.c_void_p, C.c_uint)(text, 4096)
+    assert fw.fn('bar_status', C.c_int)() == PLAYING and b'\nowner=source\n' in C.string_at(text)
+    src.state(b'fm', PAUSED_TRACK)
+    src.poll()
+    assert fw.fn('bar_status', C.c_int)() == PAUSED
 
 
 def test_the_code_names_no_card_app():

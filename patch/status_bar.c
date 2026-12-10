@@ -36,7 +36,7 @@ static int pct_width(unsigned level) {
 /* What the playing source reports: 2 playing, 3 paused. */
 int bar_status(void) {
     if (media_owner() == 1) return mclGetPlayStatus();
-    return radio_status() ?: spot_status();
+    return radio_status() ?: spot_status() ?: source_status();
 }
 /* img_state follows whichever player plays, stock's, Spotify's or radio's, and
  * label_idle shows when neither it nor label_eq does. Returns whether a state image changed. */
