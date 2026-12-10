@@ -164,8 +164,17 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
                 rect_t dot = { x - 14, h / 2 - 2, 5, 5 };
                 fill_box(canvas, &dot, rgba(0xffffff, 255), 3);
             }
+            /* on a card theme's page another name is quiet as the switch's below */
+            unsigned quiet = i != tab && st.card_page ? card_theme_quiet() : 0;
+            ui_ink_raw(quiet != 0);
             int tw = text_at(canvas, tr(tab_names[i]), x, 0, h, 17,
-                             rgba(i == tab ? 0xffffff : 0x5c5c5c, 255), LEFT);
+                             rgba(i == tab       ? 0xffffff
+                                  : quiet        ? quiet & 0xffffff
+                                  : st.card_page ? SUDO_MUTED
+                                                 : 0x5c5c5c,
+                                  255),
+                             LEFT);
+            ui_ink_raw(0);
             int next = x + tw + (tab_n > 2 ? NAMES_GAP : NAME_GAP);
             x = tab_n > 2 || next > GAMES_X ? next : GAMES_X;
         }

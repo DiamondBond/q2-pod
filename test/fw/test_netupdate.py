@@ -4235,6 +4235,22 @@ def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(
         assert [c for _, c, _ in words(s.paint(tab, (0, 0), row))] == [rgba(ink)]
 
 
+@pytest.mark.parametrize('lines, muted', [(ZUNE, 0x6e6e6e), (PAPER, 0x47443e)], ids=['zune', 'paper'])
+@pytest.mark.parametrize('tab', (0, 1))
+def test_a_card_theme_s_other_name_on_minimal_is_its_muted(fw, lines, muted, tab):
+    """A store theme on Minimal, whose strip is the names: the other name is its muted too, as the switch's, not
+    Minimal's #5c5c5c flipped (Zune's #313131 on black, Paper's #a4a19a on its #f3efe6)."""
+    import test_nav_loop
+    from test_card_theme import DST, INDEX, theme_file
+    from test_games import rgba, words
+    from test_nav_paint import strings
+    test_nav_loop.Clock(fw)
+    test_nav_loop.Card(fw, {DST: theme_file(*lines)})
+    strings(fw)
+    got = {t.lower(): c for t, c, _ in words(Strip(fw, str(INDEX['minimal']).encode()).paint(tab, (0, 0)))}
+    assert got[['apps', 'games'][1 - tab]] == rgba(muted)
+
+
 def test_light_mode_s_flip_is_given_back_after_the_strip_and_after_each_row(fw, st):
     """What the strip or a row draws in its final colours is drawn raw (ui_ink_raw) and the flip is given back after it:
     every later colour on the screen goes through Light Mode again. The selected row's word is final (Classic's ink),
