@@ -406,6 +406,12 @@ def ipod_home(root, g=SET0):
                   home_list('homestream', [], g, {'visible': 'false'}, 'streamsset')] if g.home_lib else []), *root[3]]
 
 
+def restyle(props, suffix, value):
+    """Each key of props ending in suffix takes value."""
+    for key in props:
+        if key.endswith(suffix): props[key] = value
+
+
 def style_props(data):
     """Yield (widget, style, state, prop, value offset, value) for each property of an AWTK style file."""
     magic, _, count = struct.unpack_from('<3I', data)
@@ -591,9 +597,8 @@ def plain_slider(props, track, fill, bar):
     payload clears the icon in every state (np_bar.c slider_knobless): stock then fills exactly to the value,
     and slide_with_bar keeps tap and drag."""
     props = {k: v for k, v in props.items() if not k.endswith((':bg_image', ':fg_image', ':icon', ':y_offset'))}
-    for key in props:
-        if key.endswith(':bg_color'): props[key] = track
-        if key.endswith(':fg_color'): props[key] = fill
+    restyle(props, ':bg_color', track)
+    restyle(props, ':fg_color', fill)
     props.update(style='s_ipod_progress', bar_size=str(bar))
     return props
 
@@ -607,8 +612,7 @@ def np_slider(slider, x, cy, w, h):
     for state in ('normal', 'pressed', 'over', 'disable', 'focused'):
         slider[2][f'style:{state}:border_color'] = '#00000000'
     # Stock draws small radii square; the four-pixel line deliberately has square ends.
-    for key in slider[2]:
-        if key.endswith(':round_radius'): slider[2][key] = str(h // 2)  # a capsule, track and fill
+    restyle(slider[2], ':round_radius', str(h // 2))  # a capsule, track and fill
 
 
 def np_buttons(named):
@@ -667,17 +671,14 @@ def playing_page(root, g=SET0):
     # every state: the labels are disabled (enable false), so a lone normal size would not apply
     title[2].update({'style': 's_scrlabel_white20l', **{f'style:{s}:font_size': str(NP_TITLE_PX) for s in ('normal', 'disable', 'focused')}})
     artist[1] = [text_x, top + 34, text_w, 22]
-    for key in artist[2]:
-        if key.endswith(':font_size'): artist[2][key] = str(NP_META_PX)
-        if key.endswith(':text_color'): artist[2][key] = NP_GREY
-        if key.endswith(':text_align_h'): artist[2][key] = 'left'
+    restyle(artist[2], ':font_size', str(NP_META_PX))
+    restyle(artist[2], ':text_color', NP_GREY)
+    restyle(artist[2], ':text_align_h', 'left')
     album = copy.deepcopy(artist)
     album[1] = [text_x, top + 62, text_w, 22]
     album[2].update(name='label_ipod_album', text='')
-    for key in album[2]:
-        if key.endswith(':text_color'): album[2][key] = f'#{inc("NP_ALBUM_RGB"):06X}'
-    for key in artist[2]:
-        if key.endswith(':text_color'): artist[2][key] = f'#{inc("NP_ARTIST_RGB"):06X}'
+    restyle(album[2], ':text_color', f'#{inc("NP_ALBUM_RGB"):06X}')
+    restyle(artist[2], ':text_color', f'#{inc("NP_ARTIST_RGB"):06X}')
     # a card theme's quality line (now_playing.c ringnav_np_info), styled as the album: hidden until a rule places it
     quality = copy.deepcopy(album)
     quality[1] = [text_x, top + 90, text_w, 22]
@@ -726,9 +727,8 @@ def playing_page(root, g=SET0):
     named['slide_view_view'][1] = [0, NP_TOP - lift, 375, max(NP_DOTS_Y + lift + 10, slide_h)]
     named['slide_view'][1] = [0, 0, 375, slide_h]
     dots = named['slide_indicator1']
-    for key in dots[2]:
-        if key.endswith(':selected_fg_color'): dots[2][key] = '#eeeeee'
-        elif key.endswith(':fg_color'): dots[2][key] = '#555555'
+    restyle(dots[2], ':selected_fg_color', '#eeeeee')
+    restyle(dots[2], ':fg_color', '#555555')
     dots[1][1] = NP_DOTS_Y + lift
     dots[2]['self_layout'] = f'default(x=0,y={NP_DOTS_Y + lift},w=100%,h=10)'
     # Without an anchor, stock's indicator centres its dots on the slide_view as widget_to_screen places it,
@@ -749,8 +749,7 @@ def playing_page(root, g=SET0):
     total[2]['visible'] = 'false'
     named['label_playtime'][1] = [geo.NP_TIME_X, NP_TIMES_Y, 80, 16]
     for n in (named['label_playtime'], remain):
-        for key in n[2]:
-            if key.endswith(':text_color'): n[2][key] = NP_GREY
+        restyle(n[2], ':text_color', NP_GREY)
     if g.np_ipod:  # an iPod classic's times: beside the bar, centred on its rows as stock centres them
         check(y + h // 2 == 255, 'Classic\'s times are centred on the bar at 255')
         check(time_widths(CLASSIC_LIGHT_FONT_SRC) == NP_IPOD_TIME_WS, 'NP_IPOD_TIME_W1, _W2, _W != the times\' measures')
@@ -841,17 +840,15 @@ def playing_stock(data):
     named['slide_view_view'][1] = [NP_CENT_COL, 0, 225, NP_CENT_DOTS_Y + 10]
     dots[1] = [0, NP_CENT_DOTS_Y, 225, 10]
     dots[2]['self_layout'] = f'default(x=0,y={NP_CENT_DOTS_Y},w=100%,h=10)'
-    for key in dots[2]:
-        if key.endswith(':selected_fg_color'): dots[2][key] = '#FFFFFF'
-        elif key.endswith(':fg_color'): dots[2][key] = NP_CENT_DOT_OFF
+    restyle(dots[2], ':selected_fg_color', '#FFFFFF')
+    restyle(dots[2], ':fg_color', NP_CENT_DOT_OFF)
     dots[2].update(size=str(NP_CENT_DOT), spacing=str(NP_CENT_DOT_PITCH))
     # The art, with the play-state badge and the wait centred on it; under a cover not square, the page's colour
     check(named['img_cover'][1] == [18, 0, 188, 188] and named['img_playstate'][1] == [52, 34, 120, 120],
           'Unexpected stock cover')
     cover = named['img_cover']
     cover[1] = [art_x, top, art, art]
-    for key in cover[2]:
-        if key.endswith(':bg_color'): cover[2][key] = '#00000000'
+    restyle(cover[2], ':bg_color', '#00000000')
     named['img_playstate'][1] = [art_x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
     named['image_wait'][1] = [bar_x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
     # Return and More over the art's top corners, the play mode and heart beside its foot, each centred in the margin
@@ -871,16 +868,14 @@ def playing_stock(data):
     title, artist = named['scrlabel_title'], named['scrlabel_artist']
     title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y, 375 - 2 * NP_CENT_TEXT_X, 24]
     artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y, 375 - 2 * NP_CENT_TEXT_X, 18]
-    for key in artist[2]:
-        if key.endswith(':text_color'): artist[2][key] = NP_CENT_ARTIST
+    restyle(artist[2], ':text_color', NP_CENT_ARTIST)
     # The progress bar is the iPod page's (np_slider), so it takes the accent, NP_BAR_MINIMAL high on the track's white
     # (np_bar.c np_theme), where stock's images drew theirs; the A-B markers on it
     bar = named['slider_play']
     check(bar[2]['style:normal:y_offset'] == '6', 'Unexpected stock progress bar')
     bw = 375 - 2 * bar_x
     np_slider(bar, bar_x, NP_CENT_BAR_Y, bw, inc('NP_BAR_MINIMAL'))
-    for key in bar[2]:
-        if key.endswith(':bg_color'): bar[2][key] = NP_CENT_TRACK
+    restyle(bar[2], ':bg_color', NP_CENT_TRACK)
     for name in ('img_repeata', 'img_repeatb'):
         named[name][1] = [bar_x, NP_CENT_BAR_Y - 5, 3, 10]
     # The elapsed and remaining times beside the bar in the "-9:59" boxes, which np_bar.c fits to the track; stock's
