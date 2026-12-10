@@ -102,15 +102,16 @@ static int net_page_open(void) {
  * that failed), a station playing, a card app running, Network Update's download or an Apps job,
  * Download Album Lyrics, a Tidal download or an action held for the link (smart_hold); music
  * playing with a card app on the card that asked for the radio then (q2app wifiplay=1,
- * addon_wifiplay); or a page above. A scrobble upload and a time sync pending on a link need it
- * too (smart_poll), and are an automatic upload's own. */
+ * addon_wifiplay); a running app asking via .state (wifi_hold=1, addon_wifi_hold); or a page
+ * above. A scrobble upload and a time sync pending on a link need it too (smart_poll), and are an
+ * automatic upload's own. */
 static int smart_needed(void) {
     unsigned type = (unsigned)mclGetPlayType();
     return g_usbdet_value || g_airplayflag || g_dlnaflag || g_synclinkflag == 2 ||
            g_syncLink_status || g_wifitransport_flag || airplayGetFlag() == 2 || type - 2 < 2 ||
            type - 0xf1 < 2 || spot_running() || radio_status() == 2 || addon_running() ||
            netupdate_busy() || album_lyrics_busy() || tidal_busy() || sw.hold_timer ||
-           addon_wifiplay() || net_page_open();
+           addon_wifiplay() || addon_wifi_hold() || net_page_open();
 }
 
 /* power_poll, every SMART_POLL_MS. The row off, or the user's Wi-Fi off: stock's, and a radio Smart

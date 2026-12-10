@@ -168,6 +168,12 @@ def link_app(q, page=False):
         q.fw.var('addon__pg', Pg).page = q.ui.window('addon_page').addr
 
 
+def hold_app(q, wifi_hold=1):
+    """A running wifi=1 app asking via .state (wifi_hold=1, caps word wifihold) to hold Smart Wi-Fi."""
+    link_app(q)
+    q.fw.var('addon__ap', Ap).a[0].wifi_hold = wifi_hold
+
+
 def play_app(status, **fields):
     """Music playing (2) or paused (3), and on the card an app whose q2app says wifi=1 and wifiplay=1, not started:
     Smart Wi-Fi's radio off stopped it."""
@@ -200,6 +206,9 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('its page open', lambda q: offline_app(q, page=True), False),
          ('its page open over Streaming', lambda q: (q.ui.window('stream_page'), offline_app(q, page=True)), True),
          ('a card app that says wifi=1 running', link_app, False),  # it follows the link; it doesn't hold it
+         ('a wifi=1 app holding Wi-Fi via .state', lambda q: hold_app(q, wifi_hold=1), True),
+         ('a wifi=1 app whose .state drops wifi_hold', lambda q: hold_app(q, wifi_hold=0), False),
+         ('a wifi=0 app whose .state has wifi_hold=1', lambda q: (offline_app(q), setattr(q.fw.var('addon__ap', Ap).a[0], 'wifi_hold', 1)), False),
          ("a wifi=1 app's page open", lambda q: link_app(q, page=True), True),  # its page uses the network
          ('music playing with a wifiplay=1 app on the card', play_app(2), True),  # there whenever the Q2 is in use
          ('music paused with one', play_app(3), False),

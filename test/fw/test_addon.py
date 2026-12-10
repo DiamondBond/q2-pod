@@ -45,7 +45,8 @@ class App(C.Structure):
                                          'nowifi', 'row', 'wifi', 'wifi_off')),
                 *((n, C.c_uint) for n in ('polled', 'launch_at', 'restart_at', 'play')), ('baricon', C.c_char * 56),
                 ('barword', C.c_char * 12), ('barw', C.c_int), ('root', C.c_int), ('takeover', C.c_int), ('player', C.c_int), ('lang', C.c_int),
-                ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int), ('wifiplay', C.c_int)]
+                ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int), ('wifiplay', C.c_int),
+                ('wifi_hold', C.c_int)]
 
 
 class Ap(C.Structure):
@@ -1251,7 +1252,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -2729,6 +2730,62 @@ def test_an_app_asking_to_hold_keeps_standby_and_power_off_away(fw):
     world.files[b'/tmp/q2-foo.state'] = b'hold=0\n'
     addon_poll(fw, world)
     assert a.hold == 0 and len(fw.calls('reset_poweroptions_timer')) == 1
+
+
+def test_an_app_asking_to_hold_wifi_keeps_smart_wifi_on_until_dropped_or_stopped(fw):
+    world, a = running(fw, b'wifi_hold=1\n')
+    a.wifi = 1
+    wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
+    addon_poll(fw, world)
+    assert a.wifi_hold == 1 and wifi_hold() == 1
+    a.nowifi = 1  # wifi=0 apps never hold Wi-Fi even if .state says wifi_hold=1
+    assert wifi_hold() == 0
+    a.nowifi = 0
+    a.wifi_off = 1
+    assert wifi_hold() == 0
+    a.wifi_off = 0
+    assert wifi_hold() == 1
+    world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=0\n'
+    addon_poll(fw, world)
+    assert a.wifi_hold == 0 and wifi_hold() == 0
+    world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=1\n'
+    addon_poll(fw, world)
+    assert a.wifi_hold == 1 and wifi_hold() == 1
+    del world.files[b'/tmp/q2-foo']  # loop exits: pid file gone past ADDON_START_MS
+    addon_poll(fw, world, ms=11000)
+    assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
+
+
+def test_addon_stop_and_forget_clear_wifi_hold(fw):
+    world, a = running(fw, b'wifi_hold=1\n')
+    a.wifi = 1
+    wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
+    addon_poll(fw, world)
+    assert a.wifi_hold == 1 and wifi_hold() == 1
+    fw.fn('addon_stop', None)()
+    assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
+    fw.fn('addon_forget', None, C.c_char_p)(b'.foo')
+    assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
+
+
+def test_relaunch_clears_wifi_off_and_stale_state(fw):
+    p = Page(fw, manifest=b'name=Foo\nwifi=1\n', opens=False)
+    a = p.ap.a[0]
+    wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
+    del p.world.files[b'/tmp/q2-foo']  # fresh launch: no loop running yet
+    p.world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=1\nhold=1\n'
+    a.wifi_off, a.wifi_hold, a.hold = 1, 1, 1
+    fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
+    assert a.launched == 1 and a.wifi_off == 0 and a.wifi_hold == 0 and a.hold == 0
+    assert b'/tmp/q2-foo.state' not in p.world.files and wifi_hold() == 0
+    # Once the new run establishes its loop and asks for wifi_hold, it takes effect.
+    p.world.files[b'/tmp/q2-foo'] = b'1234'
+    p.world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=1\n'
+    addon_poll(fw, p.world)
+    assert a.wifi_hold == 1 and wifi_hold() == 1
+    # Calling launch while the loop is alive must keep its current .state file intact.
+    fw.fn('addon__launch', None, C.POINTER(App))(C.pointer(a))
+    assert b'/tmp/q2-foo.state' in p.world.files and a.wifi_hold == 1 and wifi_hold() == 1
 
 
 @pytest.mark.parametrize('job, result, kept', [(JOB_INSTALL, SH_NET, 1), (JOB_INSTALL, SH_CANCELLED, 1), (JOB_INSTALL, SH_OK, 0), (JOB_REMOVE, SH_OK, 0), (JOB_REMOVE, SH_CARD, 1)])

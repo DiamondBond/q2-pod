@@ -117,7 +117,7 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places wifiplay"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -159,6 +159,7 @@ typedef struct {
     int secrets; /* q2app's secrets=1: it keeps Q2 Pod's scrobbling logins (secrets.c) */
     /* q2app's wifiplay=1 on a wifi=1 app: Smart Wi-Fi keeps the radio on while music plays */
     int wifiplay;
+    int wifi_hold; /* .state's wifi_hold=1: hold Smart Wi-Fi on while running */
 } app_t;
 enum { ROW_STREAMING, ROW_GAMES, ROW_LIBRARY, ROW_NETWORK }; /* as addon_scan's rows[] names them */
 
@@ -437,6 +438,9 @@ static void stop_cmd(const char *pid, char *cmd, unsigned n) {
 static void launch_one(app_t *a) {
     const char *busy = shelf_busy();
     if (busy && !strcmp(busy + 1, a->id)) return; /* the Apps page is replacing its files */
+    if (a->state[0] && (!a->pid[0] || access(a->pid, 0))) unlink(a->state);
+    a->wifi_off = 0; /* explicit launch clears any prior wifi=1 stop suppression */
+    if (!a->launched) a->hold = a->wifi_hold = 0;
     a->launched = 1;
     a->launch_at = time_now_ms();
     if (a->root) /* exits at once when the app runs already */
@@ -1098,6 +1102,7 @@ static void poll_one(app_t *a) {
     char raw[QR_RAW];
     state_read(a->state, raw, sizeof raw);
     a->hold = number(raw, "hold") == 1;
+    a->wifi_hold = number(raw, "wifi_hold") == 1;
     bar_read(a, raw);
     if (a->hold) reset_poweroptions_timer(1, 1, 0); /* standby, auto power-off; not the screen's */
     stream_poll(a);
@@ -1106,7 +1111,7 @@ static void poll_one(app_t *a) {
     addon_eq_poll((int)(a - ap.a), a->id);
     if (access(a->pid, 0) && now - a->launch_at > ADDON_START_MS) {
         if (a->launched) a->wifi_off = a->wifi | a->bt; /* ended by itself: held off (wifi_off) */
-        a->launched = a->hold = 0;
+        a->launched = a->hold = a->wifi_hold = 0;
     }
 }
 
@@ -1627,6 +1632,17 @@ int addon_wifiplay(void) {
     return 0;
 }
 
+/* Smart Wi-Fi (smart_wifi.c smart_needed): a launched app that doesn't refuse Wi-Fi (wifi=0)
+ * asked in /tmp/q2-<id>.state for the radio to stay on (wifi_hold=1, caps word "wifihold").
+ * Cleared automatically when the app stops or exits. */
+int addon_wifi_hold(void) {
+    for (int i = 0; i < ap.n; ++i) {
+        const app_t *a = &ap.a[i];
+        if (a->launched && a->wifi_hold && !a->nowifi && !a->wifi_off) return 1;
+    }
+    return 0;
+}
+
 void addon_poll(void) {
     if (!nw.swept) now_sweep();
     game_poll();
@@ -1658,7 +1674,7 @@ void addon_poll(void) {
 static void app_stop(app_t *a, int restart) {
     char cmd[96];
     stop_cmd(a->pid, cmd, sizeof cmd), system(cmd);
-    a->launched = a->hold = a->relaunch = 0;
+    a->launched = a->hold = a->wifi_hold = a->relaunch = 0;
     a->restart = restart, a->restart_at = time_now_ms();
 }
 
@@ -1669,7 +1685,7 @@ void addon_stop(void) {
     for (int i = 0; i < ap.n; ++i) {
         app_t *a = &ap.a[i];
         if (a->launched || !access(a->pid, 0)) stop_cmd(a->pid, cmd, sizeof cmd), system(cmd);
-        a->launched = a->hold = a->relaunch = a->restart = 0;
+        a->launched = a->hold = a->wifi_hold = a->relaunch = a->restart = 0;
         a->wifi_off = a->wifi | a->bt;
     }
     /* a takeover kills demo next, /tmp kept; Stop Streaming Services stops a URL queue too */
@@ -1731,7 +1747,7 @@ void addon_card_away(void) {
         app_t *a = &ap.a[i];
         int running = a->launched || a->restart || !access(a->pid, 0);
         if (!access(a->pid, 0)) stop_cmd(a->pid, cmd, sizeof cmd), system(cmd), left = 1;
-        a->launched = a->hold = a->restart = 0;
+        a->launched = a->hold = a->wifi_hold = a->restart = 0;
         a->relaunch = running;
     }
     for (unsigned start = time_now_ms(); left && time_now_ms() - start < AWAY_MS;) {
@@ -1750,7 +1766,7 @@ void addon_card_away(void) {
 void addon_forget(const char *dir) {
     app_t *a = dir && dir[0] == '.' ? found(dir + 1) : 0;
     /* wifi_off too: the App Store's stop isn't the user's, nor the app ending itself */
-    if (a) a->launched = a->hold = a->relaunch = a->restart = a->wifi_off = 0;
+    if (a) a->launched = a->hold = a->wifi_hold = a->relaunch = a->restart = a->wifi_off = 0;
 }
 void addon_quit(const char *dir) { /* addon_card_away's wait, libc's clock and sleep, one app */
     char pid[32], cmd[96];
@@ -2596,7 +2612,7 @@ static void got(void) {
         if (!strcmp(pg.aop, "stop"))
             pg.up = 0; /* asked to end: its level's reload starts nothing */
         if (ok && !strcmp(pg.aop, "stop")) {
-            app()->launched = app()->hold = 0;
+            app()->launched = app()->hold = app()->wifi_hold = 0;
             app()->wifi_off = app()->wifi | app()->bt;
             navigator_back();
         } else if (ok && l == top() && l->state == K_READY && l->live)

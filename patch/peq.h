@@ -949,6 +949,7 @@ int spot_running(void), scrobble_busy(void), tidal_busy(void), addon_running(voi
     netupdate_busy(void), album_lyrics_busy(void);
 int addon_offline(void);               /* addon.c: the card app's page open is a wifi=0 app's */
 int addon_wifiplay(void);              /* addon.c: music playing, a wifiplay=1 app on the card */
+int addon_wifi_hold(void);             /* addon.c: launched app holding Wi-Fi via .state */
 void netupdate_poll(void);             /* power_poll: a newer release told on Home (netupdate.c) */
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_home_layout(void);      /* coverflow_home.c: Home laid out for its HOME and rows */
