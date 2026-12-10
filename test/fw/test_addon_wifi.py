@@ -206,8 +206,9 @@ def test_card_away_and_back_launches_once(fw):
     link.poll(1)
     running(world, link)
     fw.mock('sleep_ms', lambda *_: world.files.pop(b'/tmp/q2-vpn', None))
+    vpn(fw).wifi_hold = 1
     fw.fn('addon_card_away', None)()
-    assert vpn(fw).relaunch == 1
+    assert vpn(fw).relaunch == 1 and vpn(fw).wifi_hold == 0
     link.poll(1, 500)  # the follower leaves it to the relaunch
     assert link.starts() == 1
     fw.mock('navigator_window_is_exist', lambda *_: 0)  # USB mode's page gone: the card is back
@@ -471,7 +472,9 @@ def test_an_app_waiting_on_retry_is_started_by_its_own_poll_alone(fw):
     world, link = vpn_app(fw)
     link.poll(1)
     running(world, link)
+    vpn(fw).wifi_hold = 1
     retry(fw, vpn(fw))
+    assert vpn(fw).wifi_hold == 0
     del world.files[b'/tmp/q2-vpn']  # the old loop gone
     link.poll(1, 500)
     world.ms += 500

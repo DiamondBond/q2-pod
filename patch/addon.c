@@ -438,9 +438,6 @@ static void stop_cmd(const char *pid, char *cmd, unsigned n) {
 static void launch_one(app_t *a) {
     const char *busy = shelf_busy();
     if (busy && !strcmp(busy + 1, a->id)) return; /* the Apps page is replacing its files */
-    if (a->state[0] && (!a->pid[0] || access(a->pid, 0))) unlink(a->state);
-    a->wifi_off = 0; /* explicit launch clears any prior wifi=1 stop suppression */
-    if (!a->launched) a->hold = a->wifi_hold = 0;
     a->launched = 1;
     a->launch_at = time_now_ms();
     if (a->root) /* exits at once when the app runs already */
@@ -1634,11 +1631,13 @@ int addon_wifiplay(void) {
 
 /* Smart Wi-Fi (smart_wifi.c smart_needed): a launched app that doesn't refuse Wi-Fi (wifi=0)
  * asked in /tmp/q2-<id>.state for the radio to stay on (wifi_hold=1, caps word "wifihold").
- * Cleared automatically when the app stops or exits. */
+ * Every stop and exit clears launched and the ask, so launched alone ends it.
+ * ponytail: holds with no link up too (an out-of-range Q2 keeps scanning while such an app
+ * runs); gate it on networkGetConnectStatus() if that costs battery. */
 int addon_wifi_hold(void) {
     for (int i = 0; i < ap.n; ++i) {
         const app_t *a = &ap.a[i];
-        if (a->launched && a->wifi_hold && !a->nowifi && !a->wifi_off) return 1;
+        if (a->launched && a->wifi_hold && !a->nowifi) return 1;
     }
     return 0;
 }

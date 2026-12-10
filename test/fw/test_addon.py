@@ -2733,6 +2733,8 @@ def test_an_app_asking_to_hold_keeps_standby_and_power_off_away(fw):
 
 
 def test_an_app_asking_to_hold_wifi_keeps_smart_wifi_on_until_dropped_or_stopped(fw):
+    """A launched app that writes wifi_hold=1 keeps Smart Wi-Fi on until it drops the line, stops,
+    or says wifi=0; an app the user stopped earlier and opened again still holds."""
     world, a = running(fw, b'wifi_hold=1\n')
     a.wifi = 1
     wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
@@ -2741,9 +2743,7 @@ def test_an_app_asking_to_hold_wifi_keeps_smart_wifi_on_until_dropped_or_stopped
     a.nowifi = 1  # wifi=0 apps never hold Wi-Fi even if .state says wifi_hold=1
     assert wifi_hold() == 0
     a.nowifi = 0
-    a.wifi_off = 1
-    assert wifi_hold() == 0
-    a.wifi_off = 0
+    a.wifi_off = 1  # stopped by the user earlier and opened again: the ask still holds
     assert wifi_hold() == 1
     world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=0\n'
     addon_poll(fw, world)
@@ -2757,6 +2757,7 @@ def test_an_app_asking_to_hold_wifi_keeps_smart_wifi_on_until_dropped_or_stopped
 
 
 def test_addon_stop_and_forget_clear_wifi_hold(fw):
+    """Stopping or forgetting an app ends its ask to hold Smart Wi-Fi."""
     world, a = running(fw, b'wifi_hold=1\n')
     a.wifi = 1
     wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
@@ -2766,26 +2767,6 @@ def test_addon_stop_and_forget_clear_wifi_hold(fw):
     assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
     fw.fn('addon_forget', None, C.c_char_p)(b'.foo')
     assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
-
-
-def test_relaunch_clears_wifi_off_and_stale_state(fw):
-    p = Page(fw, manifest=b'name=Foo\nwifi=1\n', opens=False)
-    a = p.ap.a[0]
-    wifi_hold = fw.fn('addon_wifi_hold', C.c_int)
-    del p.world.files[b'/tmp/q2-foo']  # fresh launch: no loop running yet
-    p.world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=1\nhold=1\n'
-    a.wifi_off, a.wifi_hold, a.hold = 1, 1, 1
-    fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
-    assert a.launched == 1 and a.wifi_off == 0 and a.wifi_hold == 0 and a.hold == 0
-    assert b'/tmp/q2-foo.state' not in p.world.files and wifi_hold() == 0
-    # Once the new run establishes its loop and asks for wifi_hold, it takes effect.
-    p.world.files[b'/tmp/q2-foo'] = b'1234'
-    p.world.files[b'/tmp/q2-foo.state'] = b'wifi_hold=1\n'
-    addon_poll(fw, p.world)
-    assert a.wifi_hold == 1 and wifi_hold() == 1
-    # Calling launch while the loop is alive must keep its current .state file intact.
-    fw.fn('addon__launch', None, C.POINTER(App))(C.pointer(a))
-    assert b'/tmp/q2-foo.state' in p.world.files and a.wifi_hold == 1 and wifi_hold() == 1
 
 
 @pytest.mark.parametrize('job, result, kept', [(JOB_INSTALL, SH_NET, 1), (JOB_INSTALL, SH_CANCELLED, 1), (JOB_INSTALL, SH_OK, 0), (JOB_REMOVE, SH_OK, 0), (JOB_REMOVE, SH_CARD, 1)])
