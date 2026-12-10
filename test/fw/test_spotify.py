@@ -4,11 +4,11 @@ scrub, Return and close) and the browser's search, Downloads hub, Storage Manage
 tick. The protocol, the state file's parse and the browser's core are test_streaming.py's, whose struct mirrors and
 enums these share."""
 import ctypes as C
+import struct
 
 import pytest
 
 from conftest import O, SPOT_NOSOCK, Config, Files
-from test_radio import Clock
 from test_streaming import (A_CAPS, A_DOWNLOAD, A_PLAY, A_PREVIEW, A_REMOVE, A_SIGNOUT, L_CONFIRM, L_DOWNLOADS, L_JOB,
                             L_LIST, L_REMOVE, L_SELECT, L_STORAGE, S_OLD, S_PAIR, S_WAIT, Br, Sp, Wk, track)
 
@@ -21,6 +21,19 @@ SPOT_BAR_W, DOUBLE_CLICK_MS, SCRUB_MS = O['SPOT_BAR_W'], O['DOUBLE_CLICK_MS'], O
 RET_REPEAT, RET_STOP = 8, 11
 STOPPED, PLAYING, PAUSED = 1, 2, 3
 ALL_CAPS = [b'download', b'collections', b'collection', b'playcollection', b'downloadliked', b'jobs', b'job', b'remove']
+
+
+class Clock:
+    """time_now_ms, sleep_ms passing it on, and clock_gettime's CLOCK_MONOTONIC (now_ms) in step."""
+    def __init__(self, fw, now=100000):
+        self.now = now
+        fw.mock('time_now_ms', lambda *_: self.now)
+        fw.mock('sleep_ms', lambda ms, *_: self.step(ms))
+        fw.mock('fw_clock_gettime', lambda which, t, *_: struct.pack_into('<qq', (C.c_char * 16).from_address(t), 0,
+                                                                          self.now // 1000, self.now % 1000 * 1000000))
+
+    def step(self, ms):
+        self.now += ms
 
 
 class Ui(C.Structure):

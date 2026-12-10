@@ -1,4 +1,4 @@
-"""patch/video.c, q2video (docs/internals.md#q2video): Internet Radio's sound (-r) and Spotify's sink (-s), run
+"""patch/video.c, q2video (docs/internals.md#q2video): a station's sound (-r, station.c) and Spotify's sink (-s), run
 whole as the program it is (video_host.py) on a Q2 made of its stubs (Q2 below).
 
 Each ffmpeg it starts runs video.c's own child's half up to its exec (video_host.py), so the command line and
@@ -19,7 +19,7 @@ import host
 import video_host
 
 URL = 'http://radio.example/stream'
-JACK, BT, USB = 'plughw:0,0', 'plug:bluealsa', 'usb'  # the outputs demo names (radio.c output_device)
+JACK, BT, USB = 'plughw:0,0', 'plug:bluealsa', 'usb'  # the outputs demo names (output_volume.c output_device)
 RADIO_STATE, RADIO_SOCK, SINK_SOCK = '/tmp/q2radio.state', '/tmp/q2radio.sock', '/tmp/q2sink.sock'
 MONO, SWAP = '/tmp/q2mono', '/tmp/q2swap'
 DEMO_FDS = (3, 5, 9)  # descriptors q2video inherits from demo, the first one past stdio's among them
@@ -739,7 +739,7 @@ def q2(q2video, tmp_path):
 
 
 def radio(q2, device=JACK, *volume):
-    """q2video -r DEVICE URL [VOLUME], as radio.c starts it."""
+    """q2video -r DEVICE URL [VOLUME], as station.c starts it."""
     return q2.run('-r', device, URL, *volume)
 
 
@@ -880,7 +880,7 @@ def test_the_pcm_is_s16_interleaved_stereo_at_the_sound_s_rate(q2, mode):
     assert q2.au.buffer == 9600  # the ring the writer floors its delay at
 
 
-# Internet Radio
+# The station player (-r)
 def test_a_station_connects_plays_and_follows_its_titles(q2):
     q2.stations[URL] = [Station(icy() + [update(5000, 'Next - Song')], sound=800)]
     q2.press(b'q', 7000)

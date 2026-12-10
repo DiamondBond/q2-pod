@@ -7,7 +7,7 @@ Each replaced program reports the version the manifest records; every stock prog
 replaced library still resolves all of its libraries; busybox prints what stock's printed for the
 commands the firmware reads back, and its shell finds a command along PATH; the curl tool built beside libcurl verifies
 every host the firmware's own requests go to (GitHub and its asset host, Last.fm, ListenBrainz,
-radio-browser, lyrics' and covers') against the firmware's CA bundle, refuses example.com (whose root
+lyrics' and covers') against the firmware's CA bundle, refuses example.com (whose root
 the bundle lacks), a wrong host and a self-signed certificate, and verifies example.com against the
 host's bundle (needs the network; --offline skips those); a small C program reads a stock PNG through
 libpng 1.2 and round-trips zlib; SQLite runs an FTS3 and an R*Tree query; ffmpeg decodes, stacks and
@@ -106,12 +106,12 @@ def main(argv):
                 ca = ['--cacert', '/etc/scrobble-ca.pem', '-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '60']
                 # The firmware's bundle pins the roots of the hosts it talks to (not example.com's): GitHub for
                 # Network Update, the App Store and the Theme Store, and the asset host a download is redirected
-                # to (-L, its first byte); Last.fm and ListenBrainz; radio-browser; lyrics' and covers' hosts.
+                # to (-L, its first byte); Last.fm and ListenBrainz; lyrics' and covers' hosts.
                 for url, *more in (('https://api.github.com/',), ('https://github.com/DiamondBond/q2-pod/releases/latest',),
                                    ('https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar', '-L', '-r', '0-0'),
                                    ('https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list',),
                                    ('https://ws.audioscrobbler.com/2.0/',), ('https://api.listenbrainz.org/1/submit-listens',),
-                                   ('https://all.api.radio-browser.info/json/stats',), ('https://lrclib.net/api/search?track_name=x',),
+                                   ('https://lrclib.net/api/search?track_name=x',),
                                    ('https://musicbrainz.org/ws/2/release/?fmt=json&limit=1&query=x',),
                                    ('https://itunes.apple.com/search?entity=album&limit=1&term=x',), ('https://coverartarchive.org/',)):
                     code, out = mips('/opt/q2test/curl', *ca, '--compressed', *more, url)

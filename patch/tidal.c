@@ -145,10 +145,9 @@ static void trim(void) {
 }
 
 /* Stops the transfer once another track starts (tidal_play counts each) or the player has stayed
- * stopped for TIDAL_STOP_MS: a skip drops the copy within a second, a Stop within a few, as
- * radio.c's fetch_progress. ponytail: Stop is inferred from stock's play status, not signalled, so
- * a stream that sits stopped longer than that before it plays drops its copy too. Hook stock's stop
- * if that bites. */
+ * stopped for TIDAL_STOP_MS: a skip drops the copy within a second, a Stop within a few.
+ * ponytail: Stop is inferred from stock's play status, not signalled, so a stream that sits stopped
+ * longer than that before it plays drops its copy too. Hook stock's stop if that bites. */
 static int progress(void *stopped_at, long long a, long long b, long long c, long long d) {
     unsigned *at = stopped_at,
              now = (unsigned)now_ms(); /* low 32 bits: the difference below wraps safely */
@@ -718,7 +717,7 @@ typedef struct {
     char url[];
 } au_job;
 
-/* Something other than stock's player plays: Spotify or a station (a paused one doesn't
+/* Something other than stock's player plays: Spotify, a station or a source app (paused doesn't
  * count), or a card game has the sound. The trampoline passes ringnav_start_player's checks, so a
  * job started meanwhile (the app's wait) mustn't take the PCM from it; one that didn't wait
  * goes as before. Stock's own player isn't asked: an earlier URL still inside stock's start lands

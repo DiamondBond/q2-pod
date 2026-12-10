@@ -753,7 +753,7 @@ void caption(canvas_t *canvas, const char *s, int x, int y, int w, int h, unsign
 /* s's characters into to, at most room - 1 and a 0; how many (lyrics.c; a painter's tr() text) */
 unsigned wide_text(unsigned *to, unsigned room, const char *s);
 void peq_paint(widget_t *w, canvas_t *canvas);
-/* spotify.c's, shared with radio.c */
+/* spotify.c's */
 void field(const char *raw, const char *key, char *out, unsigned n);
 unsigned long long number(const char *raw, const char *key);
 unsigned state_read(const char *path, char *raw, unsigned size);
@@ -767,7 +767,7 @@ void dgram_send(int *sock, const char *path, const char *c, unsigned n);
 int hex(char c); /* a hex digit's value, -1 for any other character; headset.c's too */
 widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
                 unsigned color);
-void spot_yield(void), spot_stop(void), radio_stop(void);
+void spot_yield(void), spot_stop(void), station_stop(void);
 void headset_volume_reset(void);
 void volume_save_flush(void); /* output_volume.c: a held volume save, written now */
 /* bt_volume.c: output way's saved level, in Max Volume; headset.c: the connected Bluetooth
@@ -779,11 +779,11 @@ int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a h
 void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
 int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
 void media_set_playing(int playing), media_key(unsigned key);
-int radio_media(unsigned key), spot_media(unsigned key);
+int station_media(unsigned key), spot_media(unsigned key);
 int headset_gain(void);
-int spot_status(void), radio_status(void);
-unsigned spot_session(void), radio_session(void);
-void spot_set_playing(int playing), radio_set_playing(int playing);
+int spot_status(void), station_status(void);
+unsigned spot_session(void), station_session(void);
+void spot_set_playing(int playing), station_set_playing(int playing);
 /* source.c: a card app with source=1 as Now Playing's source (media owner 4); headset.c's
  * media_yield hands the output over from it and from Spotify */
 void source_poll(int slot, const char *id, const char *raw);
@@ -791,20 +791,21 @@ void source_open(int slot, const char *name), source_yield(void), media_yield(vo
 int source_status(void), source_media(unsigned key);
 unsigned source_session(void);
 void source_set_playing(int playing);
-int radio_start(const char *url), radio_stations(const char *path, const char *owner); /* radio.c */
-/* radio.c, for source.c's Now Playing while radio has the keys: the station as a source's status
- * file, its art, whether favourites.m3u has it, and the heart's toggle */
-const char *radio_now(char *raw, unsigned n, unsigned long long *at), *radio_art(int ipod);
-const char *radio_fav(void);
-int radio_faved(void);
+/* station.c: a source app's list of stations (URL mode) played in q2video -r (media owner 3), and
+ * for source.c's Now Playing while it has the keys: the station as a source's status file, its art,
+ * its heart (to the app's fav.log) and whether that is set */
+void station_poll(void);
+int stations_play(const char *path, const char *id, const char *name);
+const char *station_now(char *raw, unsigned n, unsigned long long *at), *station_art(void);
+int station_fav(void), station_faved(void);
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */
 #define EDIT_NAME "q2_edit"
 widget_t *edit_create(widget_t *item, const char *input_type, int y, int h);
 void t9_box(widget_t *page, widget_t *edit,
             const char *tips);        /* classic_pages.c: a search box and its hint */
-const char *output_device(char *vol); /* radio.c */
-void dac_take(void);                  /* radio.c */
+const char *output_device(char *vol); /* output_volume.c */
+void dac_take(void);                  /* output_volume.c */
 /* navigation.c: the theme's font for role on w, or stock's */
 int theme_font(widget_t *w, int role, int was);
 int font_as(widget_t *w, int face, int px, int role, int was);
@@ -844,12 +845,12 @@ void bar_title_sync(widget_t *win); /* status_bar.c: Classic's bar title names w
 void bar_title_name(widget_t *win); /* status_bar.c: names win by its name, on top or not */
 void np_mark_add(widget_t *const *image, unsigned n); /* np_marks.c: the flat look takes them */
 int np_centred(void); /* np_centred.c: the open Now Playing is Centred's */
-/* now_playing.c: Classic's Spotify and Internet Radio Now Playing, laid out as the local page, 0
+/* now_playing.c: Classic's Spotify and sources' Now Playing, laid out as the local page, 0
  * under the other themes; Classic's bar on a canvas (its scrub cue with mark), 0 where none. */
 int stream_ipod(widget_t *art, widget_t *const text[4], widget_t *elapsed, widget_t *remain,
                 widget_t *bar, widget_t *heart);
-/* np_bar.c: Classic's times and bar fitted to a track sec long (the bar 0: the radio's); 1 when
- * they moved. Not in a paint. */
+/* np_bar.c: Classic's times and bar fitted to a track sec long; 1 when they moved. Not in a
+ * paint. */
 int ipod_times(widget_t *elapsed, widget_t *remain, widget_t *bar, int sec);
 int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark);
 /* navigation.c's and clock.c's painters for Classic's info screen (lockscreen.c); colours are
@@ -920,7 +921,6 @@ extern int card_home;
 void card_rules_home(widget_t *list);
 unsigned card_rules_art(const char **cover, unsigned key);
 #define SPOT_GREY 0xffaaaaaau
-void radio_search(void);      /* radio.c */
 void toast(const char *text); /* navigation.c */
 /* language.c: Q2 Pod's English in the language picked (the same pointer when it has no line; a
  * format keeps its checks), N_ marking a static table's English for the pack's list (translated

@@ -38,7 +38,7 @@ GATE = 0.005
 FLAKY = {'T1.branch_missed': 1}  # one branch of playlist_art.c is taken on some runs and not on others
 HOST_SUITES = 'library_scope mp3 peq coverflow coverflow_position chapters mp3_gapless remote build'.split()  # firmware.yml's
 PARSERS = ('id3', 'mp4_chapters', 'lrc', 'cue', 'm3u', 'flac_frame', 'mp3_gapless', 'ogg_tags', 'config_ini', 'ratings_tsv',
-    'durations_cache', 'lyrics_response', 'scrobble_response', 'radio_response', 'release_list')
+    'durations_cache', 'lyrics_response', 'scrobble_response', 'release_list')
 FUZZ_SECONDS = 10
 SINKS = r'\b(?:system|popen|execl|execlp|execle|execv|execvp|execve|posix_spawn|posix_spawnp)\s*\('
 # patch/'s shell-outs by function, each read once (S1). These, and this many in each, take no outside value, so no
@@ -279,7 +279,7 @@ def check(rows, base, skipped):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--only', help='one metric: T1, T2, R1, R2, P1, P2, P3, S1 or S2 (S1 and S2 run together); T2:NAME for one file')
-    parser.add_argument('--t2', default='', help="wired files to mutate, as lockscreen,radio, or all; a full run leaves T2's scores out without it")
+    parser.add_argument('--t2', default='', help="wired files to mutate, as lockscreen,headset, or all; a full run leaves T2's scores out without it")
     parser.add_argument('--build', type=Path, help='a build of this tree (tools/build.py --out), for P1 and P3')
     parser.add_argument('--check', type=Path, help='a saved run: exit 1 if anything is worse than it')
     args = parser.parse_args()

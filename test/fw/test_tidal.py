@@ -10,8 +10,7 @@ import pytest
 
 import host
 from conftest import O, Deques, Files, Game, claim, dir_readdir, high_halves, in_fork, libc, stock_stub
-from test_radio import Rd, Sp  # test_radio.py keeps the mirror
-from test_streaming import Td
+from test_streaming import Sp, Td
 
 TIDAL = '/mnt/mmc/.tidal'
 CACHE_SIZE = f'{TIDAL}/.cache-size'
@@ -589,17 +588,16 @@ def test_a_start_meanwhile_ends_the_wait_and_its_song_alone_plays(fw, queue, mcl
     assert w.played == [b'https://x/b.flac'] and w.ran == [b'/bin/sh /mnt/mmc/.a/run']
 
 
-# The URL goes to stock's player past ringnav_start_player, which moves Spotify and a station off the PCM and refuses
-# under a card game's sound: one started during the wait keeps it, and the song is dropped.
-@pytest.mark.parametrize('what', ['radio', 'game', 'spotify'])
+# The URL goes to stock's player past ringnav_start_player, which moves Spotify off the PCM and refuses under a card
+# game's sound: one started during the wait keeps it, and the song is dropped.
+@pytest.mark.parametrize('what', ['game', 'spotify'])
 @in_fork
 def test_something_else_started_during_the_wait_keeps_the_sound(fw, queue, mcl, what):
     w = Wake(fw, queue, mcl, running=False, answers_at=10 ** 6)
-    rd, gm, sp = fw.var('radio__rd', Rd), fw.var('addon__gm', Game), fw.var('spotify__sp', Sp)
-    on = {'radio': lambda: setattr(rd, 'active', 1) or setattr(rd, 'pid', 4321),
-          'game': lambda: setattr(gm, 'pid', 4321) or setattr(gm, 'audio', 1),
+    gm, sp = fw.var('addon__gm', Game), fw.var('spotify__sp', Sp)
+    on = {'game': lambda: setattr(gm, 'pid', 4321) or setattr(gm, 'audio', 1),
           'spotify': lambda: setattr(sp, 'active', 1) or setattr(sp, 'playing', 1)}
-    w.later = on[what]  # a station, a game with audio=1 or Spotify starts while the song waits
+    w.later = on[what]  # a game with audio=1 or Spotify starts while the song waits
     w.run(w.start(0))
     assert w.slept == 100000 and w.played == [] and w.ran == [b'/bin/sh /mnt/mmc/.a/run']
 
@@ -609,8 +607,8 @@ def test_something_else_started_during_the_wait_keeps_the_sound(fw, queue, mcl, 
 @in_fork
 def test_a_song_that_didn_t_wait_goes_whatever_else_plays(fw, queue, mcl):
     w = Wake(fw, queue, mcl, running=True)
-    rd = fw.var('radio__rd', Rd)
-    rd.active, rd.pid = 1, 4321
+    sp = fw.var('spotify__sp', Sp)
+    sp.active = sp.playing = 1
     for pos, url in (0, LOCAL), (1, b'https://x/b.flac'):
         w.run(w.start(pos))
         assert w.played[-1] == url
@@ -941,7 +939,7 @@ class All:
         fw.mock('navigator_to_with_context', lambda path, info, *_: self.toasts.append(C.string_at(info + 8).decode()))
         fw.mock('fw_sem_post', lambda gate, *_: self.posts.append(gate))
         fw.mock('networkGetConnectStatus', lambda *_: self.net)
-        fw.mock('time_now_ms', lambda *_: self.t.ms)  # the UI loop's clock, as radio_poll's
+        fw.mock('time_now_ms', lambda *_: self.t.ms)  # the UI loop's clock
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # AWTK's
         fw.mock('stock_tidaltrack_trampoline', lambda *_: self.stock_asks())
         fw.var('g_backlight_status', C.c_ubyte).value = 1

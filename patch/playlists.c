@@ -313,9 +313,9 @@ static int ple_pick(void *ctx, event_t *event) {
 /* That row opens the Search box, as row 0 does; picked by its own index, as a song's row is, it
  * would add the first match not listed. */
 static int ple_more(void *ctx, event_t *event) { return ple_pick(0, event); }
-/* The T9 box over the title, as Internet Radio's pull-down: page children go so the keyboard has
- * room. Its widget is named search_edit, so navigation.c's search_key closes the keyboard before
- * Return can destroy the edit under it. */
+/* The T9 box over the title: page children go so the keyboard has room. Its widget is named
+ * search_edit, so navigation.c's search_key closes the keyboard before Return can destroy the edit
+ * under it. */
 static int ple_searched(void *ctx, event_t *event) {
     widget_set_focused(ple.edit, 0);
     input_method_request(input_method(), 0); /* Detach the keyboard before rebuilding its owner. */

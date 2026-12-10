@@ -75,7 +75,7 @@ def test_more_names_no_image_and_is_drawn_by_its_state(fw, ui, mcl, st, state, g
 
 
 def test_another_image_that_names_none_yet_draws_nothing(fw, ui, mcl, st):
-    """Internet Radio's heart between the page's opening and its first state."""
+    """A station's heart between the page's opening and its first state."""
     page = Page(fw, ui, mcl, st, MODERN, images=(None, 'play_order', None))
     loads, draws = page.paint()
     assert sorted(loads) == ['flat_np_more_d', 'flat_np_order_d'] and len(draws) == 2
@@ -113,12 +113,12 @@ def add(fw, *images):
 
 
 def test_a_page_opened_over_one_that_stays_takes_all_its_marks(fw, ui, mcl, st):
-    """Two local pages' six and the radio's heart fit; a page past that keeps all of stock's, never half flat."""
+    """Two local pages' six and a station's heart fit; a page past that keeps all of stock's, never half flat."""
     first, opacity = Page(fw, ui, mcl, st, MODERN), {}
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     second = [ui.widget(ui.wm, f'm{i}', 0, 0, 40, 40) for i in range(3)]
     add(fw, *second)
-    heart = ui.widget(ui.wm, 'radio_heart', 0, 0, 50, 50)
+    heart = ui.widget(ui.wm, 'station_heart', 0, 0, 50, 50)
     add(fw, heart)
     assert [opacity.get(w) for w in second + [heart]] == [0, 0, 0, 0] and [first.opacity[w] for w in first.marks] == [0, 0, 0]
     third = [ui.widget(ui.wm, f'n{i}', 0, 0, 40, 40) for i in range(3)]

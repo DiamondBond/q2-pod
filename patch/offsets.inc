@@ -184,7 +184,7 @@
 #define NP_IPOD_TIME_W 56
 #define NP_IPOD_TIME_GAP 8
 #define NP_SCRUB_MARK 8 /* the scrub's diamond: 17 rows, one in from the bar's top line, two from its foot */
-/* Classic's Spotify and Internet Radio Now Playing take the local page's np_ipod places, in the
+/* Classic's Spotify and sources' Now Playing take the local page's np_ipod places, in the
  * window (now_playing.c stream_ipod; tools/ipod.py playing_page checks them): the art NP_IPOD_ART
  * square at SPOT_ART_X, NP_IPOD_ART_Y, its box its reflection's room taller; the title's row at
  * NP_IPOD_TEXT_X, NP_IPOD_TEXT_Y, the artist's, album's and "3 of 12"'s 34, 62 and 90 under it; the
@@ -357,7 +357,7 @@ static inline int arc_out(int r, int y) {
 #define HOME_SLIDE_MS 200 /* Cover Flow's and the carousel's wheel step */
 #define HOME_FAST_SLIDE_MS 120 /* ... and within HOME_FAST_WINDOW_MS of the last */
 #define NP_ARTIST_RGB 0xcccccc
-/* Now Playing's text (local, Spotify and Radio): the title over the artist and album, the album
+/* Now Playing's text (local, Spotify and sources'): the title over the artist and album, the album
  * lighter than the other grey text so it reads at a glance. */
 #define NP_TITLE_PX 22
 #define NP_META_PX 18
@@ -390,7 +390,7 @@ static inline int arc_out(int r, int y) {
 #define LYRIC_LIT 0xffffff
 #define LYRIC_DIM 0x808080
 #define LYRIC_REST 0x5f5f5f
-/* Spotify's and Internet Radio's Now Playing layout (tools/ipod.py NP_*, which checks they match):
+/* Spotify's and sources' Now Playing layout (tools/ipod.py NP_*, which checks they match):
  * the art and the text 16px from the sides, 12 apart, the bar and times clear of the glass's
  * corners. */
 #define SPOT_ART_X 16

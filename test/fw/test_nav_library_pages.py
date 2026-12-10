@@ -2341,14 +2341,14 @@ def switches(ui, page):
     return out
 
 
-SERVICES = ['TIDAL', 'Spotify', 'Tidal Downloads', 'Internet Radio', 'AirPlay']
+SERVICES = ['TIDAL', 'Spotify', 'Tidal Downloads', 'AirPlay']
 
 
 def test_configuration_lists_the_caches_erase_stop_and_each_service(fw, ui):
-    page, *_ = configuration(fw, ui, {f'{SPOT_DIR}/.cache-size': b'1024M'}, hide=b'RADIO')
+    page, *_ = configuration(fw, ui, {f'{SPOT_DIR}/.cache-size': b'1024M'}, hide=b'AIRPLAY')
     assert ui.name[page] == 'streamconf_page'
     assert ui.captions(page)[:5] == ['Tidal Cache: 2 GB', 'Spotify Cache: 1 GB', 'Erase Spotify Data', 'Stop Streaming Services', None]
-    assert switches(ui, page) == [(s, s != 'Internet Radio') for s in SERVICES]
+    assert switches(ui, page) == [(s, s != 'AirPlay') for s in SERVICES]
     call(fw, 'stream_config')
     assert ui.windows == [page]
 
@@ -2459,9 +2459,9 @@ def test_stop_streaming_ends_streams_and_leaves_local_music(fw, ui, mcl, kind, s
 def test_a_service_row_hides_it(fw, ui):
     page, _, config, written = configuration(fw, ui, hide=b'TIDAL')
     ui.click(page, 5 + 3)
-    assert written == [b'TIDAL,RADIO'] and switches(ui, page)[3] == ('Internet Radio', False)
+    assert written == [b'TIDAL,AIRPLAY'] and switches(ui, page)[3] == ('AirPlay', False)
     ui.click(page, 5)
-    assert written[-1] == b'RADIO' and switches(ui, page)[0] == ('TIDAL', True)
+    assert written[-1] == b'AIRPLAY' and switches(ui, page)[0] == ('TIDAL', True)
 
 
 # Stock's pages the payload rearranges: Streaming, the Library and About.
@@ -2513,8 +2513,8 @@ def deezer(name=b'Deezer'):
 
 def test_streaming_drops_baidu_and_adds_the_payload_s_services(fw, ui):
     win, view = streaming(fw, ui)
-    assert page_rows(ui, view) == [(c, True) for c in ('TIDAL', 'Qobuz', 'Spotify', 'Tidal Downloads', 'Internet Radio',
-                                                       'AirPlay', 'Configuration')]
+    assert page_rows(ui, view) == [(c, True) for c in ('TIDAL', 'Qobuz', 'Spotify', 'Tidal Downloads', 'AirPlay',
+                                                       'Configuration')]
 
 
 def test_streaming_lists_the_card_s_apps_after_spotify(fw, ui):
@@ -2541,10 +2541,10 @@ def test_a_service_hidden_on_configuration_goes_from_streaming_at_once(fw, ui):
     ui.handler(button, EVT_CLICK)()  # Configuration
     config = ui.top()
     assert ui.name[config] == 'streamconf_page'
-    ui.click(config, 5 + 3)  # Internet Radio's switch
-    assert dict(page_rows(ui, view))['Internet Radio'] is False
+    ui.click(config, 5 + 3)  # AirPlay's switch
+    assert dict(page_rows(ui, view))['AirPlay'] is False
     ui.click(config, 5 + 3)
-    assert dict(page_rows(ui, view))['Internet Radio'] is True
+    assert dict(page_rows(ui, view))['AirPlay'] is True
     ui.click(config, 5 + 0)  # stock's own TIDAL row too
     assert dict(page_rows(ui, view))['TIDAL'] is False
 
@@ -2566,7 +2566,7 @@ def home_pane(fw):
     return list(out)
 
 
-@pytest.mark.parametrize('hide, services', [(b'', 6), (b'RADIO,deez', 4)])
+@pytest.mark.parametrize('hide, services', [(b'', 5), (b'AIRPLAY,deez', 3)])
 def test_home_counts_the_shown_services(fw, hide, services):
     Disk(fw, {**deezer(), **BLOCKS})
     Config(fw, STREAMHIDE=hide)
@@ -3065,26 +3065,23 @@ def test_a_track_too_long_for_ram_does_not_start(fw, ui, song, mcl):
     assert fw.fn('ringnav_start_player', C.c_int)() == -1 and not fw.calls('stock_start_player_trampoline')
 
 
-def test_a_local_track_starts_once_the_streams_let_go(fw, ui, song, mcl):
-    """mclStartPlayer's hook: a playing librespot is told to pause (and says it has) and a radio station's
-    q2video to quit, both before stock opens the DAC's PCM, whose result is the hook's."""
-    files = Files(fw, {'/tmp/q2-librespot.state': b'state=paused\n', '/tmp/q2radio.state': b'state=playing\n'})
+def test_a_local_track_starts_once_spotify_lets_go(fw, ui, song, mcl):
+    """mclStartPlayer's hook: a playing librespot is told to pause (and says it has) before stock opens the DAC's PCM,
+    whose result is the hook's."""
+    Files(fw, {'/tmp/q2-librespot.state': b'state=paused\n'})
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = ui.deques.new([song(b'/m/a.flac')])
     sp = fw.var('spotify__sp', C.c_int * 8)  # launched, sock, playing, paused, local, active
     sp[2], sp[5] = 1, 1
-    rd = fw.var('radio__rd', C.c_int * 3)  # pid, sock, active
-    rd[0], rd[2] = 4242, 1
     clock = [0]
     fw.mock('time_now_ms', lambda *_: clock[0])
     fw.mock('sleep_ms', lambda ms, *_: clock.__setitem__(0, clock[0] + ms))
     fw.mock('fw_socket', lambda *_: 7)
     order: list[object] = []  # each datagram as (socket path, bytes), then stock's start
     fw.mock('fw_sendto', lambda s, data, n, flags, to, *_: order.append((C.string_at(to + 2), C.string_at(data, n))) or n)
-    fw.mock('fw_waitpid', lambda pid, *_: pid)  # q2video quits when told
     fw.mock('stock_start_player_trampoline', lambda *_: order.append('start') or 4)
     assert fw.fn('ringnav_start_player', C.c_int)() == 4
-    assert order == [(b'/tmp/q2-librespot.sock', b's'), (b'/tmp/q2radio.sock', b'q'), 'start']
-    assert (sp[2], sp[5], rd[0], rd[2]) == (0, 0, 0, 0) and '/tmp/q2radio.state' not in files.files
+    assert order == [(b'/tmp/q2-librespot.sock', b's'), 'start']
+    assert (sp[2], sp[5]) == (0, 0)
 
 
 # Era.

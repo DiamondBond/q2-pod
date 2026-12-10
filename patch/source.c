@@ -4,8 +4,8 @@
  * holds standby, auto power-off and the DAC, and the media keys are its until local music, Spotify,
  * a station or a game with the sound takes the output (media_yield). Its Now Playing is Spotify's
  * layout with the app's name on top, or Classic's (stream_ipod), opened by a nowplaying row. The
- * same page shows Internet Radio's station while radio has the keys (radio_now), an app's list
- * (URL mode) or radio.c's own, with a heart for it. */
+ * same page shows a station of an app's list (URL mode, station.c) while it has the keys, with a
+ * heart for it. */
 #include "navigation.h"
 
 #define SRC_RAW 1536       /* a status file as far as it is read, as addon.c's QR_RAW */
@@ -17,27 +17,27 @@
 /* A source as last read. slot: its app's slot + 1, 0 none; playing: its file says so; local:
  * something else took the output since it started, so it isn't the owner; gave: the slot + 1 of
  * one told to stop or found dead, which takes the source again only once its file has said
- * anything but playing. codec holds a station's error too (radio_now). */
+ * anything but playing. codec holds a station's error too (station_now). */
 typedef struct {
     int slot, sock, playing, paused, local, gave;
     unsigned alive_at, duration, position, cover;
     unsigned long long at;
     char id[16], track[64], title[256], artist[256], album[256], codec[128], bitrate[16];
 } src_t;
-/* src: the app's; rad: radio.c's station as the page last read it */
-static src_t src __attribute__((section(".scratch"))), rad __attribute__((section(".scratch")));
+/* src: the app's; sta: station.c's station as the page last read it */
+static src_t src __attribute__((section(".scratch"))), sta __attribute__((section(".scratch")));
 
 static unsigned outs[APPS_MAX] __attribute__((section(".scratch"))); /* each .out's hash | 1 */
 
-/* The page, while open: slot and name its app's (slot 0: radio.c's); radio: the name radio_now
- * gave while it shows the station, else 0; faved: radio_session + 1 when the heart was set. */
+/* The page, while open: slot and name its app's; station: the name station_now gave while it
+ * shows the station, else 0; faved: station_session + 1 when the heart was set. */
 static struct {
     widget_t *page, *info, *msg, *art, *bar, *glyph, *top, *title, *artist, *album, *detail,
         *elapsed, *remain, *note, *heart;
     unsigned timer, leave, shown, length, bar_drawn, playing, art_key, art_left, faved;
     int slot, ipod;
     char name[32];
-    const char *radio;
+    const char *station;
 } ui __attribute__((section(".scratch")));
 
 static void path_of(const char *id, const char *ext, char *out, unsigned n) {
@@ -142,7 +142,7 @@ void source_poll(int slot, const char *id, const char *raw) {
         src.local = 0;
         headset_manual();
         spot_yield();
-        radio_stop();                               /* q2video -r holds the PCM */
+        station_stop();                             /* q2video -r holds the PCM */
         if (mclGetPlayStatus() != 1) player_stop(); /* 1 stopped; hciplayer holds it paused too */
         dac_take();
     }
@@ -181,23 +181,23 @@ void source_set_playing(int playing) {
 }
 
 /* media_key: Play/Pause and the side buttons, to the source while it owns them, or on its own page
- * whoever owns them but a station (radio_media). */
+ * whoever owns them but a station (station_media). */
 int source_media(unsigned key) {
     const char *c = key == KEY_PLAY       ? "p"
                     : key == KEY_FWD_BTN  ? "n"
                     : key == KEY_BACK_BTN ? "b"
                                           : 0;
-    if (!c || !src.slot || radio_status() || (!source_status() && src.slot != ui.slot)) return 0;
+    if (!c || !src.slot || station_status() || (!source_status() && src.slot != ui.slot)) return 0;
     headset_manual();
     tell(c);
     return 1;
 }
 
-const char *source_name(void) { return ui.radio ? ui.radio : ui.name; }
+const char *source_name(void) { return ui.station ? ui.station : ui.name; }
 widget_t *source_art(void) { return ui.art; }
 
-/* What the page shows: the station while radio_now gave one, else the app's. */
-static const src_t *shown(void) { return ui.radio ? &rad : &src; }
+/* What the page shows: the station while station_now gave one, else the app's. */
+static const src_t *shown(void) { return ui.station ? &sta : &src; }
 
 /* The position now: moved on since at while playing, held to the duration when there is one. */
 static unsigned position(const src_t *s) {
@@ -210,23 +210,23 @@ static unsigned bar_on(const src_t *s, unsigned ms, unsigned bw) {
     return s->duration ? (unsigned)((ms >> 4) * bw / ((s->duration >> 4) | 1)) : 0;
 }
 
-/* The page from the station while radio has the keys, else from src while its app is the source;
+/* The page from the station while it has the keys, else from src while its app is the source;
  * labels written only when they change.
  * ponytail: the cover is sized on the UI thread, one decode a change, as Spotify's. */
 static void refresh(void) {
     char raw[SRC_RAW];
     unsigned long long at;
-    if ((ui.radio = radio_now(raw, sizeof raw, &at))) parse(&rad, raw), rad.at = at;
+    if ((ui.station = station_now(raw, sizeof raw, &at))) parse(&sta, raw), sta.at = at;
     const src_t *s = shown();
-    int on = ui.radio || (src.slot == ui.slot && (src.playing || src.paused));
+    int on = ui.station || (src.slot == ui.slot && (src.playing || src.paused));
     if (text_differs(ui.top, source_name())) widget_set_text_utf8(ui.top, source_name());
     widget_set_visible(ui.info, on, 0);
     widget_set_visible(ui.msg, !on, 0);
-    widget_set_visible(ui.heart, ui.radio != 0, 0);
+    widget_set_visible(ui.heart, ui.station != 0, 0);
     if (!on) return;
-    if (ui.radio && ui.faved != radio_session() + 1) { /* a new station, or its heart tapped */
-        ui.faved = radio_session() + 1;
-        image_base_set_image(ui.heart, radio_faved() ? "play_fav" : "play_unfav");
+    if (ui.station && ui.faved != station_session() + 1) { /* a new station, or its heart tapped */
+        ui.faved = station_session() + 1;
+        image_base_set_image(ui.heart, station_faved() ? "play_fav" : "play_unfav");
     }
     char detail[160] = "";
     if (s->codec[0] || s->bitrate[0])
@@ -242,8 +242,8 @@ static void refresh(void) {
             if (ui.ipod && !i)
                 theme_font(fields[i], ROLE_NP, FONT_ROW); /* the local page's title */
         }
-    /* a new track, title or cover= is a new picture, read once; the station, its icon unscaled */
-    unsigned key = ui.radio    ? 2
+    /* a new track, title or cover= is a new picture, read once; a station, its icon unscaled */
+    unsigned key = ui.station  ? 2
                    : src.cover ? fnv(fnv(src.cover, (const unsigned char *)src.track),
                                      (const unsigned char *)src.title) |
                                      1
@@ -253,10 +253,11 @@ static void refresh(void) {
         int px = I(ui.art, W_W); /* Classic's slanted art is wider */
         ui.art_key = key, ui.art_left = UI_FF_WAIT_MS;
         path_of(src.id, ".state.jpg", cover, sizeof cover);
-        image_set_draw_type(ui.art, ui.radio ? IMAGE_DRAW_SCALE_DOWN : 4); /* 4: Cover Flow's */
-        if (ui.radio)
-            image_base_set_image(ui.art, radio_art(ui.ipod));
-        else if (!key || !thumb_within(cover, SRC_ART, px, px, &ui.art_left) ||
+        int icon = ui.station && !ui.ipod; /* Classic's slanted box keeps the placeholder */
+        image_set_draw_type(ui.art, icon ? IMAGE_DRAW_SCALE_DOWN : 4); /* 4: Cover Flow's */
+        if (icon)
+            image_base_set_image(ui.art, station_art());
+        else if (ui.station || !key || !thumb_within(cover, SRC_ART, px, px, &ui.art_left) ||
                  !image_show(ui.art, "file://" SRC_ART, 0))
             image_base_set_image(ui.art, PLACEHOLDER);
     }
@@ -322,10 +323,10 @@ static int keyup(void *ctx, event_t *event) {
     return 11; /* RET_STOP */
 }
 
-/* The heart, on a station: it in or out of favourites.m3u (radio_fav), and a toast which. */
+/* The heart, on a station: the tap to its app's fav.log (station_fav), the heart flipped at the
+ * next refresh; a press the card didn't take says so, as a URL queue's does. */
 static int heart(void *ctx, event_t *event) {
-    const char *done = radio_fav();
-    if (done) toast(done);
+    if (!station_fav()) toast(tr("Favourite not saved"));
     return 0;
 }
 
@@ -337,8 +338,8 @@ static int closed(void *ctx, event_t *event) {
 }
 
 /* addon.c's nowplaying row: app slot's Now Playing, which shows its track while it is the source
- * and Nothing playing otherwise; while radio has the keys, the station. URL mode's start and
- * radio.c's lists open it too (slot -1 for radio.c's). */
+ * and Nothing playing otherwise; while a station has the keys, the station. URL mode's start opens
+ * it too. */
 void source_open(int slot, const char *name) {
     if (ui.page || !(ui.page = page_open("sourcenp_page", closed, keyup))) return;
     ui.slot = slot + 1;

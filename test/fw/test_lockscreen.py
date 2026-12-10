@@ -11,9 +11,8 @@ import pytest
 
 import art as tools_art  # tools/, which host puts on the path
 import ipod as tools_ipod
-from conftest import O, block, Config, channels_low_first, rgba
+from conftest import O, block, Config, channels_low_first, heap, rgba
 from conftest import channels_low_first as rgb
-from test_radio import heap
 
 WALLS = [b'q2pod:' + n for n in (b'aurora', b'sunrise', b'graphite', b'tide', b'ember', b'black')]
 AURORA, SUNRISE, GRAPHITE, TIDE, EMBER, BLACK = range(6)

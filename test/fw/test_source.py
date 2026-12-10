@@ -10,8 +10,8 @@ import pytest
 from conftest import O, ROOT, Config, block
 from test_addon import CardGame, Page, ap, card, scan
 from test_nav_loop import jpeg
-from test_radio import Rd, Sp, mixer  # noqa: F401  mixer: USB_MIXER, for a USB DAC's volume
 from test_spotify import Thumbs, Widgets, minutes, width
+from test_streaming import Sp
 
 KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN = O['KEY_PLAY'], O['KEY_FWD_BTN'], O['KEY_BACK_BTN']
 NEXT, PLAYPAUSE, PREV, PAUSE, PLAYCD, PAUSECD = 163, 164, 165, 119, 200, 201  # headset_command's codes
@@ -34,7 +34,7 @@ class Src(C.Structure):
 class Ui(C.Structure):
     _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph top title artist album detail elapsed remain note heart'.split()),
                 *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left faved'.split()),
-                ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32), ('radio', C.c_void_p)]
+                ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32), ('station', C.c_void_p)]
 
 
 class Source:
@@ -217,17 +217,17 @@ def test_the_source_and_spotify_take_the_output_from_each_other(fw):
 
 
 def test_the_source_and_a_station_take_the_output_from_each_other(fw):
+    from test_station import Stn  # it imports this file
     src = Source(fw)
-    rd = fw.var('radio__rd', Rd)
-    rd.active = 1  # a station was the last thing played
+    stn = fw.var('station__stn', Stn)
+    stn.active = 1  # a station was the last thing played
     src.state(b'fm', TRACK)
     src.poll()
-    assert rd.active == 0 and owner(fw) == 4
-    stations = C.create_string_buffer(b'One\0http://one/a\0')
-    rd.list.buf, rd.list.n, rd.list.name[0], rd.list.url[0] = C.addressof(stations), 1, 0, 4
+    assert stn.active == 0 and owner(fw) == 4
+    src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2RADIO/1\nhttp://one/a\tOne\n'
     fw.mock('fw_fork', lambda *_: 4242)
-    fw.fn('radio__radio_play', None, C.c_int)(0)
-    assert src.to(b'fm') == [b's'] and rd.pid == 4242 and owner(fw) == 3
+    assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
+    assert src.to(b'fm') == [b's'] and stn.pid == 4242 and owner(fw) == 3
 
 
 def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
@@ -283,7 +283,7 @@ def test_tidal_s_page_keeps_the_keys_local(fw):
 
 def test_on_its_own_page_the_keys_reach_the_source_whoever_owns_them(fw):
     """The focus fix: sourcenp_page is focus 4, so its keys reach the app even when it isn't the owner; off its page
-    they are the owner's. (While a station has them, the page is the station's: test_radio_app.py.)"""
+    they are the owner's. (While a station has them, the page is the station's: test_station.py.)"""
     src = playing(fw, pause_after=0)
     np = Np(fw, src)
     fw.fn('ringnav_start_player', C.c_int)()

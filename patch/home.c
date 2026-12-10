@@ -175,7 +175,7 @@ static int shows_image(widget_t *w, const char *name) {
 void home_pane_read(int *services, int *games, int *free_tenths) {
     char hide[SVC_HIDE];
     unsigned card[36], mnt[36], fs[32];
-    int n = 0, total = (st.svc_n = addon_scan()) + 5;
+    int n = 0, total = (st.svc_n = addon_scan()) + SVC_FIXED;
     svc_hidden(hide);
     for (int i = 0; i < total; ++i)
         if (!svc_find(hide, i)) ++n;
@@ -198,9 +198,8 @@ static void svc_row(widget_t *row, int i, char *hide) {
 /* stream_page_init: stock's rows but Baidu Netdisk (a Chinese cloud drive, signed in to from
  * Baidu's app: its row, the one with list_baidu's icon, removed), then Spotify (spotify.c), which
  * opens its browser, the card apps on the card (addon.c: Deezer, Soulseek, File Browser… as the
- * App Store or the user put them there), Tidal Downloads, Internet Radio (radio.c), AirPlay
- * and Configuration. Their buttons have no name, so stock's row click never sees them. Smart
- * Wi-Fi's radio comes back first. */
+ * App Store or the user put them there), Tidal Downloads, AirPlay and Configuration. Their buttons
+ * have no name, so stock's row click never sees them. Smart Wi-Fi's radio comes back first. */
 int ringnav_stream(widget_t *win, void *ctx) {
     smart_wake();
     int result = stock_stream_trampoline(win, ctx);
@@ -222,8 +221,6 @@ int ringnav_stream(widget_t *win, void *ctx) {
                                 addon_name(k), 1),
                     i++, hide);
         svc_row(library_row(view, "list_tidal", tidal_downloads, 0, tr("Tidal Downloads"), 1), i++,
-                hide);
-        svc_row(library_row(view, "stream_radio", radio_open, 0, tr("Internet Radio"), 1), i++,
                 hide);
         /* Streaming's AirPlay row: stock's own receiver (Shairport 1.1.1, AirPlay 1), whose switch
          * is on System settings' Network service page; that page, one press from Streaming. */

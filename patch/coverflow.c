@@ -1835,7 +1835,7 @@ void *queue_now(unsigned *pos, unsigned *n) {
 }
 /* 1 while the queue has a song at its place, playing, paused or stopped: what Now Playing shows
  * (np_sync), so Home lists its row (coverflow_home_layout) and the page opens to look
- * (ringnav_playing). Internet Radio, Spotify and stock's AirPlay receiver have their own pages. */
+ * (ringnav_playing). Spotify and stock's AirPlay receiver have their own pages. */
 int queue_loaded(void) {
     unsigned at, n;
     return queue_now(&at, &n) != 0;

@@ -82,9 +82,9 @@ int ringnav_play_pause(void) {
     if (status == 2) mute_stamp();  /* stock's next step is mclSetMute(2), then a pause */
     return stock_pause_trampoline();
 }
-int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : source_status() ? 4 : 1; }
+int media_owner(void) { return station_status() ? 3 : spot_status() ? 2 : source_status() ? 4 : 1; }
 int media_playing(void) {
-    return (radio_status() ?: spot_status() ?: source_status() ?: mclGetPlayStatus()) == 2;
+    return (station_status() ?: spot_status() ?: source_status() ?: mclGetPlayStatus()) == 2;
 }
 /* Local music, a station or a game is about to take the output: Spotify and a card app's source
  * let it go first. */
@@ -94,7 +94,7 @@ void media_yield(void) {
 }
 static unsigned media_session(void) {
     int owner = media_owner();
-    if (owner == 3) return radio_session();
+    if (owner == 3) return station_session();
     if (owner == 2) return spot_session();
     if (owner == 4) return source_session();
     /* Both local and stock Tidal queues: changing the queue or its position ends this session. */
@@ -108,7 +108,7 @@ void media_set_playing(int playing) {
     hs.automatic = 1;
     int owner = media_owner();
     if (owner == 3)
-        radio_set_playing(playing);
+        station_set_playing(playing);
     else if (owner == 2)
         spot_set_playing(playing);
     else if (owner == 4)
@@ -117,13 +117,12 @@ void media_set_playing(int playing) {
         player_play_pause();
     hs.automatic = 0;
 }
-/* The streaming page on top, which owns the playback keys: 1 Spotify, 2 radio, 3 Tidal, 4 a card
- * app's source; 0 none. */
+/* The streaming page on top, which owns the playback keys: 1 Spotify, 3 Tidal, 4 a card app's
+ * source; 0 none. */
 static int focus(void) {
     widget_t *top = window_manager_get_top_window(window_manager());
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
     return !tk_strcmp(name, "spotify_page") || !tk_strcmp(name, "spotbrowse_page") ? 1
-           : !tk_strcmp(name, "radio_page")                                        ? 2
            : tk_str_start_with(name, "tidal_")                                     ? 3
            : !tk_strcmp(name, "sourcenp_page")                                     ? 4
                                                                                    : 0;
@@ -139,13 +138,11 @@ void media_key(unsigned key) {
         if (key == KEY_PLAY && media_playing()) media_set_playing(0);
         return;
     }
-    /* a focused Spotify, radio or source that isn't running leaves them to the owner */
+    /* a focused Spotify or source that isn't running leaves them to the owner */
     int f = focus();
-    if ((f == 1 && spot_media(key)) || (f == 2 && radio_media(key)) ||
-        (f == 4 && source_media(key)))
-        return;
-    if (f != 3 && radio_status())
-        radio_media(key);
+    if ((f == 1 && spot_media(key)) || (f == 4 && source_media(key))) return;
+    if (f != 3 && station_status())
+        station_media(key);
     else if (f != 3 && spot_status())
         spot_media(key);
     else if (f != 3 && source_status())

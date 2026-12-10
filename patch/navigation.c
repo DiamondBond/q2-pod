@@ -174,7 +174,6 @@ extern void spot_paint(widget_t *w, canvas_t *canvas);
 extern widget_t *spot_art(void);
 extern int un_hold(widget_t *top);
 extern int eq_key(widget_t *top, unsigned key); /* peq_ui.c */
-extern const char *radio_hold(widget_t *top);
 /* Scope music detail loads too: spoken tracks can share all their tags with music. */
 void *staged_music(int (*query)(void *), void *arg, int *count) {
     int saved = library_music;
@@ -1263,12 +1262,7 @@ static int pull_event(void *page, event_t *event) {
     int ready = dy >= PULL_SEARCH_PX && dy > dx;
     if (release) {
         pull_cancel(); /* clear before stock search can navigate or destroy anything */
-        if (ready) {
-            if (!tk_strcmp(widget_get_prop_str(page, "name", ""), "radio_page"))
-                radio_search();
-            else
-                stock_search(page, event);
-        }
+        if (ready) stock_search(page, event);
         return STOP;
     }
     widget_t *prompt = widget_lookup(page, PULL_PROMPT, 1);
@@ -1285,11 +1279,11 @@ static void pull_begin(event_t *event) {
     if (!event || I(event, EVENT_Y) < QUICK_EDGE_PX) return;
     widget_t *page = window_manager_get_top_window(window_manager());
     if (!page) return;
-    /* Local Songs' is stock's search; Internet Radio's is its own. A set with home_lib shows the
-     * Library on Home's window, in Split, whose own lists take no pull. */
+    /* Local Songs' is stock's search. A set with home_lib shows the Library on Home's window, in
+     * Split, whose own lists take no pull. */
     const char *name = widget_get_prop_str(page, "name", "");
     int home = !tk_strcmp(name, "home_page");
-    if (!home && tk_strcmp(name, "radio_page") && tk_strcmp(name, "localmusic_page")) return;
+    if (!home && tk_strcmp(name, "localmusic_page")) return;
     widget_t *w = surface((void *)0, (void *)0);
     if (!w) return;
     if (home && tk_strcmp(widget_get_prop_str(w, "name", ""), "scroll_view_localmusic")) return;
@@ -4435,16 +4429,17 @@ int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     return stock_usbmode_trampoline(a, b, c, d);
 }
 
-/* mclStartPlayer, every local track's start: a playing librespot or radio station lets the DAC's
- * PCM go first. A track too long for RAM fails as stock's own checks do, with -1; so, silently,
- * does any start while a card game has the sound (addon.c): a jack or USB DAC change and a
- * Bluetooth drop come here through player_save_start, and the game keeps its PCM. */
+/* mclStartPlayer, every local track's start: a playing librespot, station or source app lets the
+ * DAC's PCM go first. A
+ * track too long for RAM fails as stock's own checks do, with -1; so, silently, does any start
+ * while a card game has the sound (addon.c): a jack or USB DAC change and a Bluetooth drop come
+ * here through player_save_start, and the game keeps its PCM. */
 int ringnav_start_player(void) {
     if (addon_game_audio()) return -1;
     if (!playback_start_fits()) return -1;
     headset_manual();
     media_yield();
-    radio_stop();
+    station_stop();
     playback_track_speed();
     return stock_start_player_trampoline();
 }
@@ -4469,8 +4464,7 @@ static int home_cf_hold(widget_t *top) {
     return 1;
 }
 /* Stock long-key callback: everything except a taken Play/Pause hold runs the stock body. On
- * Home's Cover Flow row it opens Cover Flow's settings, on an
- * Internet Radio station it is the favourite toggle, on a Spotify track Add to Queue (its reply
+ * Home's Cover Flow row it opens Cover Flow's settings, on a Spotify track Add to Queue (its reply
  * toasts), on a card app's row its hold op (addon_hold: a Deezer list downloaded whole), in Quick
  * Settings the wheel's brightness/volume switch, on View Queue's shuffle list
  * Play Next (un_hold), on a Ratings list's row Shuffle (rated_hold), the release latched as the
@@ -4489,15 +4483,14 @@ int ringnav_keylong(void *ctx, event_t *event) {
     }
     if (!event || I(event, EVENT_KEY) != KEY_PLAY) return stock_keylong_trampoline(ctx, event);
     widget_t *top = window_manager_get_top_window(window_manager());
-    const char *fav = radio_hold(top);
-    if (!fav) fav = quick_wheel_toggle(top);
-    int taken = fav || spot_hold(top) || addon_hold(top) || un_hold(top) || home_cf_hold(top) ||
+    const char *said = quick_wheel_toggle(top);
+    int taken = said || spot_hold(top) || addon_hold(top) || un_hold(top) || home_cf_hold(top) ||
                 rated_hold(top);
     if (!taken && qm_hold()) return STOP;
     /* Stock has no Play/Pause hold, so its release would play or pause: Classic's does nothing. */
     if (taken || (usable() && classic_pages())) {
         hold_taken(play_key());
-        if (fav) toast(fav);
+        if (said) toast(said);
         return STOP;
     }
     return stock_keylong_trampoline(ctx, event);

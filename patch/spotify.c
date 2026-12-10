@@ -1,10 +1,10 @@
 /* Spotify (docs/internals.md#spotify): librespot, built from the q2-librespot fork, runs from the
  * card's SPOT_DIR as a Spotify Connect receiver beside the stock player. It writes its state, the
  * track and position to SPOT_STATE (and the cover to SPOT_COVER), takes commands on SPOT_SOCK and
- * answers the browser on SPOT_BROWSE; this file is the other end. Like Internet Radio, while it
- * plays it holds the standby timers and the DAC, which it sets up as stock's AirPlay receiver does,
- * and it hands the DAC over with local music both ways. Streaming's Spotify row opens the browser,
- * whose Now Playing is the page for it. */
+ * answers the browser on SPOT_BROWSE; this file is the other end. While it plays it holds the
+ * standby timers and the DAC, which it sets up as stock's AirPlay receiver does, and it hands the
+ * DAC over with local music both ways. Streaming's Spotify row opens the browser, whose Now Playing
+ * is the page for it. */
 #include "offsets.inc"
 #include "peq.h"
 #ifndef PEQ_HOST
@@ -133,7 +133,7 @@ static struct {
     unsigned art_left; /* ms of ffmpeg its cover has left (UI_FF_WAIT_MS a track) */
 } ui __attribute__((section(".scratch")));
 
-/* c to the datagram socket at path, *sock opened on first use. Shared with radio.c. */
+/* c to the datagram socket at path, *sock opened on first use. */
 void dgram_send(int *sock, const char *path, const char *c, unsigned n) {
     if (*sock <= 0) *sock = socket(1, 1, 0); /* AF_UNIX, SOCK_DGRAM (MIPS numbering) */
     struct unix_addr to = { 1, { 0 } };
@@ -141,7 +141,7 @@ void dgram_send(int *sock, const char *path, const char *c, unsigned n) {
     sendto(*sock, c, n, 0x40, &to, sizeof to); /* MSG_DONTWAIT */
 }
 
-/* The value of key in raw into out (n bytes), "" without one. Shared with radio.c. */
+/* The value of key in raw into out (n bytes), "" without one. */
 void field(const char *raw, const char *key, char *out, unsigned n) {
     char k[16];
     tk_snprintf(k, sizeof k, "\n%s=", key);
@@ -162,8 +162,7 @@ unsigned long long number(const char *raw, const char *key) {
     return x;
 }
 
-/* path's bytes into raw behind a '\n', as field() reads; their count, 0 for no file. Shared
- * with radio.c. */
+/* path's bytes into raw behind a '\n', as field() reads; their count, 0 for no file. */
 unsigned state_read(const char *path, char *raw, unsigned size) {
     void *f = fopen(path, "rb");
     unsigned n = f ? fread(raw + 1, 1, size - 2, f) : 0;
@@ -205,9 +204,8 @@ static unsigned spot_position(void) {
  * holds output_device's device and volume for Bluetooth or a USB DAC (q2video -s plays there), and
  * is gone for the headphone DAC (aplay on plughw:0,0), except with Mono Audio on: q2video mixes it,
  * so the DAC is plughw:0,0 with an h volume (the DAC applies it). Written aside and renamed, when
- * it changes; a running q2video gets v and the volume, as radio's does. ponytail: a new device, or
- * Mono Audio's switch on the DAC, waits for the sink's next start (pause and play), as Internet
- * Radio keeps its own till it ends. */
+ * it changes; a running q2video gets v and the volume. ponytail: a new device, or Mono Audio's
+ * switch on the DAC, waits for the sink's next start (pause and play). */
 static void spot_output(void) {
     char vol[5], out[sizeof sp.out] = "", v[2] = { 'v', (char)headset_gain() };
     const char *dev = output_device(vol);
@@ -345,11 +343,11 @@ void spot_poll(void) {
         sp.playing = 1;
         /* librespot starts playing: what stock's AirPlay page (airplay_page_init,
          * on_airplayset_onclick) does for its receiver. Local music stops (hciplayer holds the PCM
-         * even paused), then dac_take (radio.c). Bluetooth and USB outputs are left alone:
+         * even paused), then dac_take. Bluetooth and USB outputs are left alone:
          * librespot's sink plays on them itself (spot_output). */
         headset_manual();
         source_yield();
-        radio_stop();                               /* Internet Radio's q2video holds the PCM */
+        station_stop();                             /* a station's q2video holds the PCM */
         if (mclGetPlayStatus() != 1) player_stop(); /* 1 stopped */
         dac_take();
     }

@@ -1,10 +1,10 @@
 /* q2video, the sound helper (docs/internals.md#q2video): /usr/bin/q2video -r DEVICE URL [VOLUME]
- * plays Internet Radio (radio.c), started by demo (radio.c radio_start). Stock ffmpeg decodes URL
- * to 48 kHz stereo on a pipe, restarted when it drops, and its report's ICY tags go to RADIO_STATE;
- * this plays the sound on ALSA DEVICE ("-" for none; VOLUME, Bluetooth's or a soft USB volume's
- * 0-100, scales it as hciplayer does there, and "h" before it marks a USB DAC that applies the
- * volume itself). demo sends keys as datagrams to RADIO_SOCK: v and a byte the volume set, q quit.
- * q2video -s DEVICE VOLUME is librespot's sink on Bluetooth or a USB DAC (spotify.c): stdin's
+ * plays a source app's station (station.c), started by demo (station.c start). Stock ffmpeg decodes
+ * URL to 48 kHz stereo on a pipe, restarted when it drops, and its report's ICY tags go to
+ * RADIO_STATE; this plays the sound on ALSA DEVICE ("-" for none; VOLUME, Bluetooth's or a soft USB
+ * volume's 0-100, scales it as hciplayer does there, and "h" before it marks a USB DAC that applies
+ * the volume itself). demo sends keys as datagrams to RADIO_SOCK: v and a byte the volume set, q
+ * quit. q2video -s DEVICE VOLUME is librespot's sink on Bluetooth or a USB DAC (spotify.c): stdin's
  * 44.1 kHz sound, v and q on SINK_SOCK. No MIPS sysroot: the declarations below are glibc 2.28's
  * and alsa-lib's, with MIPS o32 constants. */
 #define RATE 48000
@@ -322,8 +322,8 @@ static void radio_key(int sock, int soft, int *quit) {
     *quit |= k[0] == 'q';
 }
 
-/* An Ogg station's song as title, "ARTIST - TITLE" as an ICY StreamTitle reads (radio.c splits it),
- * or the one of them it has. */
+/* An Ogg station's song as title, "ARTIST - TITLE" as an ICY StreamTitle reads (station.c splits
+ * it), or the one of them it has. */
 static void ogg_title(void) {
     snprintf(rs.title, sizeof rs.title, "%s%s%s", rs.artist,
              rs.artist[0] && rs.song[0] ? " - " : "", rs.song);

@@ -36,9 +36,9 @@ static int pct_width(unsigned level) {
 /* What the playing source reports: 2 playing, 3 paused. */
 int bar_status(void) {
     if (media_owner() == 1) return mclGetPlayStatus();
-    return radio_status() ?: spot_status() ?: source_status();
+    return station_status() ?: spot_status() ?: source_status();
 }
-/* img_state follows whichever player plays, stock's, Spotify's or radio's, and
+/* img_state follows whichever player plays, stock's, Spotify's, a station's or a source's, and
  * label_idle shows when neither it nor label_eq does. Returns whether a state image changed. */
 static int bar_state_sync(widget_t *bar) {
     int changed = 0;
@@ -224,7 +224,7 @@ void bar_sync(widget_t *bar) {
 }
 
 /* systembar_showface, each second: stock hides img_state whenever its own player is stopped, so
- * with Spotify or radio playing it went off here and back on at the next paint, two
+ * with Spotify or a station playing it went off here and back on at the next paint, two
  * relayouts a second and a frame with EQ drawn in the play icon's place. Correct it before paint,
  * dark or not, so a wake never shows stock's hidden icon; the badge waits for paint. Stock writes
  * the battery into label_battery and img_battery, which bar_sync hides, so their writes repaint

@@ -743,17 +743,17 @@ def test_text_differs(fw, current, failed, s, differs):
 def test_csv_toggle_round_trip(fw, heap):
     toggle = fw.fn('csv_toggle', C.c_int, C.c_void_p, C.c_uint, C.c_char_p)
     items = heap.string(b'', 32)
-    for key in (b'TIDAL', b'deezer', b'RADIO'):
+    for key in (b'TIDAL', b'deezer', b'AIRPLAY'):
         assert toggle(items, 32, key) == 1
-    assert C.string_at(items) == b'TIDAL,deezer,RADIO'
-    for key in (b'deezer', b'RADIO', b'TIDAL'):
+    assert C.string_at(items) == b'TIDAL,deezer,AIRPLAY'
+    for key in (b'deezer', b'AIRPLAY', b'TIDAL'):
         assert toggle(items, 32, key) == 0
     assert C.string_at(items) == b''
 
 
 # Streaming's services.
 @pytest.mark.parametrize('i, key, label', [(0, b'TIDAL', b'TIDAL'), (1, b'SPOTIFY', b'Spotify'), (2, b'DOWNLOADS', b'Tidal Downloads'),
-                                           (3, b'RADIO', b'Internet Radio'), (4, b'AIRPLAY', b'AirPlay')])
+                                           (3, b'AIRPLAY', b'AirPlay')])
 def test_fixed_services(fw, i, key, label):
     svc = fw.fn('settings__svc', C.c_char_p, C.c_int, C.c_int)
     assert svc(i, 0) == key and svc(i, 1) == label
@@ -763,12 +763,12 @@ def test_card_apps_sit_between_spotify_and_the_rest(fw, st):
     svc = fw.fn('settings__svc', C.c_char_p, C.c_int, C.c_int)
     st('svc_n').value = 2
     assert svc(1, 0) == b'SPOTIFY' and svc(2, 0) is None and svc(3, 0) is None  # no apps on this card
-    assert svc(4, 0) == b'DOWNLOADS' and svc(6, 0) == b'AIRPLAY'
+    assert svc(4, 0) == b'DOWNLOADS' and svc(5, 0) == b'AIRPLAY'
 
 
 def test_svc_find(fw, st):
     find = fw.fn('svc_find', C.c_char_p, C.c_char_p, C.c_int)
-    assert find(b'TIDAL,RADIO', 3) == b'RADIO' and find(b'TIDAL,RADIO', 1) is None
+    assert find(b'TIDAL,AIRPLAY', 3) == b'AIRPLAY' and find(b'TIDAL,AIRPLAY', 1) is None
     st('svc_n').value = 1
     assert find(b'TIDAL', 2) is None  # an app gone from the card has no key
 
@@ -1994,17 +1994,17 @@ class Services:
 def test_a_service_hides_and_shows_again(fw, st, scratch):
     services = Services(fw, st, scratch, STREAMHIDE=b'TIDAL')
     services.toggle(3)
-    assert services.written == [b'TIDAL,RADIO']
-    services.config.values[b'STREAMHIDE'] = b'TIDAL,RADIO'
+    assert services.written == [b'TIDAL,AIRPLAY']
+    services.config.values[b'STREAMHIDE'] = b'TIDAL,AIRPLAY'
     services.toggle(0)
-    assert services.written[-1] == b'RADIO'
+    assert services.written[-1] == b'AIRPLAY'
 
 
 def test_a_full_list_refuses_with_a_toast(fw, st, scratch):
-    services = Services(fw, st, scratch, STREAMHIDE=b'x' * 194)
+    services = Services(fw, st, scratch, STREAMHIDE=b'x' * 192)
     seen = []
     fw.mock('navigator_to_with_context', lambda name, *_: seen.append(C.string_at(name)) and 0)
-    services.toggle(3)  # 194 + , + RADIO is ROOT_MAX: stock's config line can't keep more
+    services.toggle(3)  # 192 + , + AIRPLAY is ROOT_MAX: stock's config line can't keep more
     assert not services.written and seen == [b'dialog/msginfo_dialog']
 
 

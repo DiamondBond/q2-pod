@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
              'Now Playing / bright art / seeking', 'PEQ / focus and untouched plot', 'Media browser / multilingual names']
     cases += [f'{label} / {value}%' for label in ('Brightness','Balance','Maximum volume','Default volume')
               for value in (0,50,100)]
-    cases += ['System Settings / with Rockbox', 'System Settings / without Rockbox', 'Internet Radio / favourite']
+    cases += ['System Settings / with Rockbox', 'System Settings / without Rockbox']
     for accent, name in enumerate(() if classic_light else ('Graphite','Crimson','Tidal','Champagne','Cobalt')):
         tiles=[]
         for case, title in enumerate(cases):
@@ -207,15 +207,6 @@ with tempfile.TemporaryDirectory(prefix='q2-ui-preview-') as tmp:
                         y=38+i*68; p=asset(build,'images/xx/'+icon+'.png')
                         image(a,p if old else recolour(p),16,y+14,40,40)
                         text(a,label,72,y,245,68,24)
-                elif case==29:
-                    text(a,'Internet Radio',16,42,200,16,16)
-                    p=asset(build,'images/xx/stream_radio.png')
-                    image(a,p if old else recolour(p,luminance=True),16,80,166,166)
-                    text(a,'Station name',194,125,165,28,22)
-                    text(a,'Artist / Song',194,157,165,20,16,'#CCCCCC')
-                    nodes={n[2].get('name'):n for n in walk(decode((build/'ui/playing_page.bin').read_bytes()))}
-                    x,y,w,h=nodes['img_fav'][1]; p=asset(build,'images/xx/play_fav.png'); iw,ih=png_header(p.read_bytes())[:2]
-                    image(a,p,x+(w-iw)//2,70+y+(h-ih)//2,iw,ih)
                 elif case in (13,14):
                     if case==13:
                         text(a,'Parametric EQ',33,34,310,32,22)

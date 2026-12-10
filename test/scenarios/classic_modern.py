@@ -146,7 +146,7 @@ for light, line in (('0', 0x38383a), ('1', 0xd1d1d6)):
 # the half's colour, each row's icon flat in the half's ink at Classic's places, the caption quiet at 17 px in the system's face.
 P = sys.modules['__main__']  # test/patch.py's PaneMachine
 PANE_ROWS = [('note', '3 Songs'), ('note', '7 Songs'), ('icon_stack', '6 Albums'), ('icon_folder', None), ('icon_game', None),
-             ('icon_wave', '5 Services'), ('icon_gear', '4.0 GB Free')]
+             ('icon_wave', '4 Services'), ('icon_gear', '4.0 GB Free')]
 for light, pane, quiet in (('0', 0x1c1c1c, 0x98989d), ('1', 0xf2f2f7, 0x6e6e73)):
     with as_cm(light): m = P.pane_home(SHORTCUT='6')
     view = named(m, m.top, 'scroll_view_home'); pane_nocover(m); m.advance(1500); m.paint(view); k = '_l' if light == '1' else ''
@@ -187,12 +187,11 @@ for light in '01':
     drawn = list(zip(q.image_loads, [d[1][:2] for d in q.image_draws]))
     assert drawn == [(f'flat_np_{g}_{half}', (24 + 60 * i, 254)) for i, g in enumerate(('more', 'repeat1', 'heart_on'))], drawn; passed()
 
-# ... and Internet Radio's heart (source.c's Now Playing), under both flat themes: stock's image unseen, the flat heart drawn on the page.
+# ... and a station's heart (source.c's Now Playing), under both flat themes: stock's image unseen, the flat heart drawn on the page.
 for theme_, light in (('3', '0'), ('3', '1'), ('2', '0')):
     CONFIG.clear(); CONFIG.update(THEME=theme_, LIGHT=light, CLASSIC_LIGHT_ACCENT='9')
-    r = RadioMachine({'/mnt/mmc/Radio/favourites.m3u': bytearray(b'#EXTM3U\n#EXTINF:-1,One\nhttp://one/a\n')}); r.tree['/mnt/mmc/Radio'] = [('favourites.m3u', 8)]
-    r.top = r.node('window', 'home_page'); assert r.call(address=payload_syms['radio_open'], args=(0, r.event, 0, 0), gap=0, count=5_000_000) == 0
-    r.advance(0, clear=False); r.page = r.top; r.row(0); r.forked = 4343; r.row(0); rnp = r.top; assert r.nodes[rnp]['name'] == 'sourcenp_page'; r.advance(500)
+    r = NetMachine(); r.top = r.node('window', 'home_page'); r.forked = 4343; assert stations(r) == 1
+    rnp = r.top; assert r.nodes[rnp]['name'] == 'sourcenp_page'; r.advance(500)
     heart = next(w for w in r.nodes[rnp]['children'] if r.nodes[w].get('image') in ('play_fav', 'play_unfav'))
     assert r.get(heart + 0x34) & 255 == 0, theme_
     r.calls = []; r.call(address=payload_syms['np_marks'], args=(rnp, r.canvas, 0, 0), gap=0)

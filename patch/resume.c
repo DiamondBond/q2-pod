@@ -274,7 +274,7 @@ void ringnav_hand_over(void) {
     playback_save();
     save_memoryplay_info();
     player_stop();
-    radio_stop();
+    station_stop();
     addon_stop(); /* the card apps' loops run on past demo: each asked to end */
     bt_handover_quiet(quiet_bt);
     if (st.charge_held) switch_charge_enable(1);

@@ -1,4 +1,4 @@
-"""Smart Wi-Fi's radio waits, Internet Radio's directory, Boot to and System settings' rows."""
+"""Smart Wi-Fi's radio waits, the boot logo, Boot to, System settings' rows and Languages."""
 from q2emu import *
 
 # A radio that can't come back (stock's own gate shut: the first scan not taken) still runs the press
@@ -24,15 +24,10 @@ m.link=0; m.windows('home_page'); m.poll(SW_IDLE); m.poll(SW_IDLE); assert not m
 m=SmartBrowse(); m.poll(1); m.poll(SW_IDLE); button=m.add_on_row(); m.windows('stream_page'); m.click(button)
 m.advance(SW_CONNECT-500); assert not m.systems
 m.advance(500); assert m.systems==['/bin/sh /mnt/mmc/.spotify/run']; passed()
-# Internet Radio: a directory list waits for the link ("Connecting to Wi-Fi…"), then fetches; a station
-# started meanwhile waits for it too before q2video runs, the local track stopped at the press.
-m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); assert m.flag()==0
-page=radio_open(m); assert m.flag()==1
-m.row(2); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
-m.advance(250); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
-m.link=1; m.advance(250); assert m.labels()[-1]=='Loading…' and len(m.threads)==1; passed()
-m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); page=radio_open(m); m.row(1); m.forked=4343
-m.row(1); np=m.top; assert m.nodes[np]['name']=='sourcenp_page' and 'fork' not in [c[0] for c in m.calls]
+# A source app's station started before the link waits for it too before q2video runs, the local track stopped at
+# the press.
+m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); m.top=m.node('window','home_page'); m.forked=4343
+assert stations(m)==1; np=m.top; assert m.nodes[np]['name']=='sourcenp_page' and 'fork' not in [c[0] for c in m.calls]
 assert 'player_stop' in [c[0] for c in m.calls]  # the local track stops now, not once the station starts
 m.advance(500); assert m.labels(np)[4]=='Connecting…'
 m.poll(); assert 'fork' not in [c[0] for c in m.calls]

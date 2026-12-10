@@ -540,7 +540,7 @@ static struct {
     long seen;       /* the folder's mtime at the last scan that came well after it */
     int m3u;         /* sm.dir is a playlist file */
     int urls;        /* sm.dir is the app's URL queue (tidal.c app_urls_play) */
-    int stations;    /* sm.dir is a source app's station list (radio.c radio_stations) */
+    int stations;    /* sm.dir is a source app's station list (station.c stations_play) */
     int next;        /* its entries passed so far */
     int more;        /* a batch filled, so the next poll goes on */
     char first[512]; /* the session's first song */
@@ -794,8 +794,10 @@ static int urls_start(const void *unused) {
     sm.timer = 0;
     if (playback_loads != sm.loads) sm.state = S_DONE; /* the user played a queue since */
     if (sm.state != S_WAIT || scanning()) return 0;    /* looked at again after the scan */
-    if (sm.stations) { /* URL mode: radio.c's player, no queue of stock's, nothing for qa or .now */
-        if (radio_stations(sm.dir, sm.app->name)) source_open((int)(sm.app - ap.a), sm.app->name);
+    if (sm.stations) { /* URL mode: station.c's player, no queue of stock's, nothing for qa or .now
+                        */
+        if (stations_play(sm.dir, sm.app->id, sm.app->name))
+            source_open((int)(sm.app - ap.a), sm.app->name);
         sm.state = S_DONE;
         return 0;
     }
@@ -862,7 +864,7 @@ static void stream_poll(app_t *a) {
      * play_folder would open Now Playing over the dialog, so nothing until it closes. */
     int scan = scanning();
     if (sm.state == S_WAIT && (sm.urls || sm.stations)) { /* whole at once: stock's Tidal player,
-                                                           * or radio.c's */
+                                                           * or station.c's */
         if (playback_loads != sm.loads)
             sm.state = S_DONE; /* the user played a queue before it started */
         else if (!sm.timer && !scan && !addon_game_audio()) /* not under a card game's sound */
@@ -1139,8 +1141,8 @@ static void poll_one(app_t *a) {
  *   "v LEVEL", "v LEVEL ARG"          the volume, 0 to 100, to a game with the sound (game_volume)
  * Play/Pause and the side buttons stay the music's, as stock has them under the Games page, unless
  * the game's q2app says audio=1: the sound is then the game's (player_stop and dac_take before it
- * starts, as radio_start; the output device and, on Bluetooth or USB, the volume as its arguments,
- * as q2video gets them, and opened as q2video opens them, video.c sound_open; g_dacoff_time held
+ * starts; the output device and, on Bluetooth or USB, the volume as its arguments, as q2video
+ * gets them, and opened as q2video opens them, video.c sound_open; g_dacoff_time held
  * while it runs), those keys reach it as "k d|u 171", 222 and 223, a headset's buttons do nothing
  * (headset.c media_key, media_set_playing), and the idle quit below is left to the game, which
  * alone knows whether it is playing. Music stays stopped when it ends. The game
@@ -1282,9 +1284,9 @@ static void game_view(void) {
  * status and place kept at the take are put back first: a jack, USB or Bluetooth change under the
  * game ran stock's player_save_stop and player_save_start on the stopped player, the start refused
  * (ringnav_start_player), and that start's mclSetSavePlayStatus(1) would make this one return at
- * once. No player_stop before it: its mclClearSeekTime would drop the place. Spotify and a station
- * stay paused, as after an audio=1 game: spot_yield gave Spotify up (spot_set_playing then does
- * nothing) and radio_stop ended the station. */
+ * once. No player_stop before it: its mclClearSeekTime would drop the place. Spotify stays
+ * paused, as after an audio=1 game: spot_yield gave Spotify up (spot_set_playing then does
+ * nothing). */
 static void sound_back(void) {
     int back = gm.back;
     gm.audio = gm.back = 0;
@@ -1318,7 +1320,7 @@ static void game_sound(void) {
         gm.back = media_owner() == 1 ? mclGetPlayStatus() : 0;
         headset_manual();
         media_yield();
-        radio_stop();
+        station_stop();
         if (gm.back == 2 || gm.back == 3) /* the place, as player_save_stop reads it */
             mclGetPlayTime(&gm.seek, &len), player_save_stop();
         else
@@ -1377,7 +1379,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     if (a->audio == 1) {
         headset_manual();
         media_yield();
-        radio_stop();
+        station_stop();
         player_stop();
         dev = output_device(vol);
         if (!dev) dac_take();
@@ -1571,7 +1573,7 @@ static void game_poll(void) {
     /* behind Now Playing the screen sleeps and Auto power-off counts on their timers; standby,
      * which unmounts the card, waits while the game runs from it */
     reset_poweroptions_timer(1, !gm.native, !gm.native);
-    if (gm.audio) { /* the DAC kept on, as radio_poll; the idle quit is the game's own */
+    if (gm.audio) { /* the DAC kept on, as spot_poll; the idle quit is the game's own */
         if (I(g_dacoff_time, 0) > 0) I(g_dacoff_time, 0) = 0;
         return;
     }

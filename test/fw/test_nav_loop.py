@@ -10,7 +10,7 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, claim, fnv1a, high_halves, libc
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, block, claim, fnv1a, high_halves, libc
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY, KEY_RETURN = (O[k] for k in ('KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY', 'KEY_RETURN'))
 KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
@@ -1677,6 +1677,40 @@ def test_headset_gain_is_full_once_the_headset_holds_the_volume(fw, volume, gain
     assert fw.fn('headset_gain', C.c_int)() == gain
     fw.fn('headset_volume_reset', None)()
     assert fw.fn('headset_gain', C.c_int)() == volume
+
+
+# The output a helper outside hciplayer plays on (Spotify's sink, a card game with the sound), and the DAC readied.
+
+@pytest.mark.parametrize('way, usbvol, level, volume, device, vol', [
+    (0, 0, 0, 40, None, b'40'),               # the headphone DAC, which keeps the volume set
+    (1, 0, 0, 40, b'plug:bluealsa', b'40'),   # hciplayer's soft volume
+    (2, 1, -2, 40, b'usb', b'40'),            # a variable USB volume on a DAC with no control: soft
+    (2, 1, 0, 40, b'usb', b'h40'),            # the DAC's own control applies it: the helper leaves it alone
+    (2, 0, -2, 40, b'usb', b'h40'),           # a fixed USB volume
+    (2, 0, 0, 100, b'usb', b'h100'),          # the longest, in its 5 bytes
+])
+def test_the_output_a_sound_helper_plays_on(fw, mixer, way, usbvol, level, volume, device, vol):
+    fw.mock('mclGetOutputWay', lambda *_: way)
+    fw.var('g_volume', C.c_ubyte).value = volume
+    fw.var('g_usbvol_mode', C.c_ubyte).value = usbvol
+    mixer.value = level
+    out = block(fw, size=5)
+    assert fw.fn('output_device', C.c_char_p, C.c_void_p)(out) == device and C.string_at(out) == vol
+
+
+@pytest.mark.parametrize('output, dacoff, channel, power', [
+    (0, 0, [(0, 2)], []), (1, -1, [(1, 2)], []),  # a jack: headset mode, as player_start
+    (2, -1, [], [1]), (2, 0, [], []), (2, 5, [], []),  # Bluetooth's way left alone; the DAC powered when off (-1)
+])
+def test_the_dac_is_readied_as_stock_readies_it_for_a_track(fw, output, dacoff, channel, power):
+    fw.var('g_headset_output', C.c_ubyte).value = output
+    fw.var('fw_ctx_g_dacoff_time', C.c_int).value = dacoff
+    fw.var('g_volume', C.c_ubyte).value = 33
+    fw.fn('dac_take', None)()
+    assert [args[:2] for _, args in fw.calls('config_outputchannel')] == channel
+    assert [args[0] for _, args in fw.calls('mclSetDacPwr')] == power
+    assert fw.calls('mclSetPcmMode') and [args[0] for _, args in fw.calls('mclSetMute')] == [0]
+    assert [args[:2] for _, args in fw.calls('device_set_volume')] == [(33, 1)]
 
 
 class VolPoll:

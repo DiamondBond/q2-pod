@@ -662,3 +662,26 @@ def card_fread(owner, buf, size, n, f, *_):
     C.memmove(buf, piece, len(piece))
     owner.at[f] += len(piece)
     return len(piece) // size
+
+
+class Mallinfo2(C.Structure):
+    _fields_ = [(n, C.c_size_t) for n in 'arena ordblks smblks hblks hblkhd usmblks fsmblks uordblks fordblks keepcost'.split()]
+
+
+def heap():
+    """The bytes malloc has handed out and not had back (glibc's mallinfo2: its arena's and its mmapped blocks'). Under
+    ASan, whose allocator glibc doesn't see, it stays put."""
+    mallinfo2 = C.CDLL(None).mallinfo2
+    mallinfo2.restype = Mallinfo2
+    m = mallinfo2()
+    return m.uordblks + m.hblkhd
+
+
+@pytest.fixture
+def mixer():
+    """USB_MIXER at stock's address, put back after: conftest's map outlives a load."""
+    claim(O['USB_MIXER'])
+    cell = C.c_int.from_address(O['USB_MIXER'])
+    saved = cell.value
+    yield cell
+    cell.value = saved

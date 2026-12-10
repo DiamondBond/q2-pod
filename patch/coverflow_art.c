@@ -91,7 +91,7 @@ long file_size(const char *path) {
 volatile unsigned ff_kills __attribute__((section(".scratch")));
 /* Child pid's wait status, -1 when there is none to reap, what it ran taken from *left: the ms its
  * request (one picture, every ffmpeg tried for it) has left. One still running when that is spent
- * is killed (SIGKILL: status 9). Polled every 20 ms, radio_halt's way; the clock (time_now_ms,
+ * is killed (SIGKILL: status 9). Polled every 20 ms; the clock (time_now_ms,
  * stock's CLOCK_MONOTONIC) is read only once the child has not ended at the first look, and each
  * poll counts at least the 20 ms slept before it, so no clock makes the wait endless. A killed
  * child still not reaped after FF_GRACE_MS of polls (uninterruptible I/O on a failing card) is

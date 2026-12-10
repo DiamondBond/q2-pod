@@ -94,7 +94,7 @@ typedef struct {
     widget_t *sc_page, *sc_row[3]; /* Streaming's Configuration page, its cache rows and Erase's */
     int sc_armed;                  /* Erase Spotify Data pressed once: the next press erases */
 /* Streaming's services (svc): five fixed, and at most APPS_MAX card apps. */
-#define SVC_FIXED 5
+#define SVC_FIXED 4
 #define SVC_MAX (SVC_FIXED + APPS_MAX)
 #define SVC_HIDE 260 /* STREAMHIDE, "key,key" */
 #define SVC_PROP "ringnav_svc"
@@ -274,7 +274,6 @@ extern menu_t g_menu; /* the one row list load() fills */
 extern void *staged(int (*query)(void *), void *arg, int *count);
 extern int spot_key(widget_t *top, unsigned key), spot_open(void *ctx, event_t *event),
     spot_hold(widget_t *top);
-extern int radio_open(void *ctx, event_t *event);
 extern int games_open(void *ctx, event_t *event);
 extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(void *, event_t *),
     stock_output_trampoline(int), stock_write_config_trampoline(int, const char *, const char *),

@@ -2812,7 +2812,7 @@ def scrobble_check(tmp):
     print('Scrobble upload: config, batching, JSON and form escaping, Last.fm signatures, log rewrite and failures passed.')
 
 def video_check(tmp):
-    """q2video (video.c): the Bluetooth volume, Mono Audio and the swap on its samples, and radio's tags."""
+    """q2video (video.c): the Bluetooth volume, Mono Audio and the swap on its samples, and a station's tags."""
     lib = compile_host(tmp, 'q2video.so', ROOT/'patch/video.c')
     # Bluetooth: hciplayer's soft volume curve in 1/65536, clamped to 0-100, and the samples scaled by it.
     assert [lib.bt_gain(v) for v in (-5, 0, 1, 25, 49, 50, 75, 99, 100, 120)] == \
@@ -2827,7 +2827,7 @@ def video_check(tmp):
     pcm = (C.c_short * 4)(32767, -32768, 1000, -3000)
     lib.swap(pcm, 2); assert list(pcm) == [-32768, 32767, -3000, 1000]
     lib.mono(pcm, 2); lib.swap(pcm, 2); assert list(pcm) == [-1, -1, -1000, -1000]
-    # Internet Radio (-r): the ICY tags in stock ffmpeg 4.2's report, in its input dump or as updates.
+    # The station player (-r): the ICY tags in stock ffmpeg 4.2's report, in its input dump or as updates.
     out = C.create_string_buffer(16)
     def meta(line, key, n=16):
         return lib.meta(line, key, out, n) and out.value.decode()
@@ -2843,7 +2843,7 @@ def video_check(tmp):
     assert tag(b'      SUBTITLE        : Live', b'TITLE') == 0 and tag(b'      title           : x', b'TITLE') == 0
     assert tag(b'      TITLES          : x', b'TITLE') == 0 and tag(b'      TITLE', b'TITLE') == 0
     assert tag('      TITLE           : 夜の歌夜'.encode(), b'TITLE', 11) == '夜の歌'  # 10 bytes: not a third of 夜
-    print('q2video: Bluetooth volume, Mono Audio and swap passed; radio tags passed.')
+    print('q2video: Bluetooth volume, Mono Audio and swap passed; station tags passed.')
 
 
 def audio_writer_check(tmp):
@@ -2911,36 +2911,6 @@ int main(void) {
                     '-I',str(ROOT/'patch'),str(source),'-Wl,--gc-sections','-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
     print('Audio writer: partial frames retained, underrun retry, zero progress, output failures and end delay passed.')
-
-def radio_check(tmp):
-    """Internet Radio (radio.c): .m3u and .pls favourites, radio-browser's m3u and CSV, URL escaping."""
-    lib = compile_host(tmp, 'radio.so', ROOT/'patch/radio.c')
-    def parse(fn, text, *extra):
-        buf, a, b = C.create_string_buffer(text), (C.c_uint * 8)(), (C.c_uint * 8)()
-        n = fn(buf, a, b, *extra)
-        return [(C.string_at(C.addressof(buf) + a[i]).decode(), C.string_at(C.addressof(buf) + b[i]).decode()) for i in range(n)]
-    playlist = lambda text, max=8: parse(lib.playlist, text, max)
-    # #EXTINF names the next URL (CRLF, a BOM, radio-browser's extra tags); a bare URL names itself.
-    assert playlist(b'\xef\xbb\xbf#EXTM3U\r\n#RADIOBROWSERUUID:1\r\n#EXTINF:-1,A, B\r\nhttp://a/1?x=1\r\n\r\n'
-                    b'  https://b/2\n#EXTINF:1,\nhttp://c/3\n/local/file.mp3\n') == \
-        [('A, B', 'http://a/1?x=1'), ('https://b/2', 'https://b/2'), ('http://c/3', 'http://c/3')]
-    # .pls: FileN is a URL, TitleN names it; other keys are skipped. At most max.
-    assert playlist(b'[playlist]\nFile1=http://p/1\nTitle1=One\nLength1=-1\nfile2=http://p/2\nNumberOfEntries=2\n') == \
-        [('One', 'http://p/1'), ('http://p/2', 'http://p/2')]
-    assert playlist(b'http://a\nhttp://b\nhttp://c\n', 2) == [('http://a',) * 2, ('http://b',) * 2] and playlist(b'') == []
-    assert playlist(b'[playlist]\nTitle2=Two\nFile1=http://p/1\nFile2=http://p/2\nTitle1=One\n', 2) == \
-        [('One', 'http://p/1'), ('Two', 'http://p/2')]
-    assert playlist(b'File1=http://p/1\nTitle1=One\nFile2=http://p/2\nTitle2=Two\n', 1) == \
-        [('One', 'http://p/1')]
-    # The CSV after its header: a country's code, or the tag itself; a quoted name keeps its commas.
-    countries = b'name,iso_3166_1,stationcount\n"Taiwan, Republic Of China",TW,214\r\nGermany,DE,6496\n,XX,1\nbad\n'
-    assert parse(lib.choices, countries, 8, 1) == [('Taiwan, Republic Of China', 'TW'), ('Germany', 'DE')]
-    assert parse(lib.choices, b'name,stationcount\npop,6387\nclassic rock,3312\n', 8, 0) == \
-        [('pop', 'pop'), ('classic rock', 'classic rock')]
-    out = C.create_string_buffer(64)
-    lib.url_escape('drum & bass/é~'.encode(), out, 64); assert out.value == b'drum%20%26%20bass%2F%C3%A9~'
-    lib.url_escape(b'abc def', out, 6); assert out.value == b'abc'  # never a cut escape
-    print('Internet Radio: m3u and pls favourites, the directory\'s m3u and CSV, URL escaping passed.')
 
 def spotify_check(tmp):
     """Spotify's browser (spotify.c): Q2SPOT/1 replies cut in place and fields escaped."""
@@ -3576,7 +3546,6 @@ if __name__ == '__main__':
         scrobble_check(tmp)
         video_check(tmp)
         audio_writer_check(tmp)
-        radio_check(tmp)
         spotify_check(tmp)
         tidal_check(tmp)
         shelf_check(tmp, netupdate_check(tmp))
