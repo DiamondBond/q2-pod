@@ -247,11 +247,7 @@ int ringnav_keylock_rows(widget_t *win) {
     if (!view) return 0;
     widget_destroy_children(view);
     int choice = lock_choice();
-    for (int i = 0; i < 4; ++i) {
-        widget_t *label =
-            list_row(view, i == choice ? "select" : "unselect", lock_pick, (void *)(long)i);
-        widget_set_text_utf8(label, tr(lock_names[i]));
-    }
+    for (int i = 0; i < 4; ++i) pick_row(view, i == choice, tr(lock_names[i]), lock_pick, i);
     return 0;
 }
 
@@ -1092,10 +1088,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         accent();
         for (int i = 0; i < THEME_ROWS; ++i) {
             int t = theme_rows[i];
-            widget_set_text_utf8(list_row(view,
-                                          t == st.theme && !card_theme_on() ? "select" : "unselect",
-                                          theme_pick, (void *)(long)t),
-                                 themes[t].name);
+            pick_row(view, t == st.theme && !card_theme_on(), themes[t].name, theme_pick, t);
         }
         theme_pick_rows(view);
         theme_view = view;
