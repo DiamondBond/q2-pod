@@ -71,7 +71,7 @@
     <td></td>
   </tr>
   <tr valign="top">
-    <td><b><a href="https://github.com/lampsonlnguyen/q2-utilities-app">Utilities</a></b></td>
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-utilities">Utilities</a></b></td>
     <td>A stopwatch, a calendar, a to-do list, a calculator and the weather with a seven-day forecast, in <b>Library → Apps → Utilities</b>.</td>
     <td></td>
   </tr>

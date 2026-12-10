@@ -1,11 +1,11 @@
 /* Display → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
- * Default, then the card's GIFs in bootanimations by file name, the one in use ticked. A GIF past the
- * limits (startup_fits) is refused with a toast as it is picked; one within them goes to the Q2's
- * ffmpeg, which writes BOOT_GIF_FPS frames a second, turned a quarter clockwise as the splash is
- * stored, into the slot BOOT_GIF does not name. A UI timer watches the child (startup_poll): once
- * the frames are whole a second child, busybox sync, puts them on flash; then BOOT_GIF names the
- * slot and the GIF (blob_io: a .tmp, fsync, rename) and the other slot's frames go. S90play plays
- * the named slot at power-on (build.py BOOT_HOOK). Default removes BOOT_GIF, then both slots.
+ * Default, then the card's GIFs in bootanimations by file name, the one in use ticked. A GIF past
+ * the limits (startup_fits) is refused with a toast as it is picked; one within them goes to the
+ * Q2's ffmpeg, which writes BOOT_GIF_FPS frames a second, turned a quarter clockwise as the splash
+ * is stored, into the slot BOOT_GIF does not name. A UI timer watches the child (startup_poll):
+ * once the frames are whole a second child, busybox sync, puts them on flash; then BOOT_GIF names
+ * the slot and the GIF (blob_io: a .tmp, fsync, rename) and the other slot's frames go. S90play
+ * plays the named slot at power-on (build.py BOOT_HOOK). Default removes BOOT_GIF, then both slots.
  * ponytail: the card file is read twice, by the check and by ffmpeg, so a file changed between them
  * is converted unchecked, though only as a GIF (-f gif), to SP_FRAMES frames at most and scaled
  * to 375x320, so display_logo always gets 320x375; their bytes are checked before BOOT_GIF names
