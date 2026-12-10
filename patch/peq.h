@@ -788,8 +788,9 @@ void spot_set_playing(int playing), radio_set_playing(int playing);
  * media_yield hands the output over from it and from Spotify */
 void source_poll(int slot, const char *id, const char *raw);
 void source_open(int slot, const char *name), source_yield(void), media_yield(void);
-int source_status(void);
+int source_status(void), source_media(unsigned key);
 unsigned source_session(void);
+void source_set_playing(int playing);
 int radio_start(const char *url); /* radio.c */
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */

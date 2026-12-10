@@ -111,17 +111,21 @@ void media_set_playing(int playing) {
         radio_set_playing(playing);
     else if (owner == 2)
         spot_set_playing(playing);
+    else if (owner == 4)
+        source_set_playing(playing);
     else if (media_playing() != playing)
         player_play_pause();
     hs.automatic = 0;
 }
-/* The streaming page on top, which owns the playback keys: 1 Spotify, 2 radio, 3 Tidal; 0 none. */
+/* The streaming page on top, which owns the playback keys: 1 Spotify, 2 radio, 3 Tidal, 4 a card
+ * app's source; 0 none. */
 static int focus(void) {
     widget_t *top = window_manager_get_top_window(window_manager());
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
     return !tk_strcmp(name, "spotify_page") || !tk_strcmp(name, "spotbrowse_page") ? 1
            : !tk_strcmp(name, "radio_page") || !tk_strcmp(name, "radionp_page")    ? 2
            : tk_str_start_with(name, "tidal_")                                     ? 3
+           : !tk_strcmp(name, "sourcenp_page")                                     ? 4
                                                                                    : 0;
 }
 int media_focused(void) { return focus() != 0; }
@@ -135,12 +139,17 @@ void media_key(unsigned key) {
         if (key == KEY_PLAY && media_playing()) media_set_playing(0);
         return;
     }
-    int f = focus(); /* a focused Spotify or radio that isn't running leaves them to the owner */
-    if ((f == 1 && spot_media(key)) || (f == 2 && radio_media(key))) return;
+    /* a focused Spotify, radio or source that isn't running leaves them to the owner */
+    int f = focus();
+    if ((f == 1 && spot_media(key)) || (f == 2 && radio_media(key)) ||
+        (f == 4 && source_media(key)))
+        return;
     if (f != 3 && radio_status())
         radio_media(key);
     else if (f != 3 && spot_status())
         spot_media(key);
+    else if (f != 3 && source_status())
+        source_media(key);
     else if (key == KEY_PLAY)
         player_play_pause();
     else if (check_forbid_play_no_headset(0)) /* Require Output: as stock's skip keys */

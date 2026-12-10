@@ -164,6 +164,22 @@ int source_status(void) {
     return src.slot && !src.local && (src.playing || src.paused) ? 3 - src.playing : 0;
 }
 unsigned source_session(void) { return fnv((unsigned)src.slot, (const unsigned char *)src.track); }
+void source_set_playing(int playing) {
+    if (source_status() && playing != src.playing) tell(playing ? "P" : "s");
+}
+
+/* media_key: Play/Pause and the side buttons, to the source while it owns them, or on its own page
+ * whoever owns them. */
+int source_media(unsigned key) {
+    const char *c = key == KEY_PLAY       ? "p"
+                    : key == KEY_FWD_BTN  ? "n"
+                    : key == KEY_BACK_BTN ? "b"
+                                          : 0;
+    if (!c || !src.slot || (!source_status() && src.slot != ui.slot)) return 0;
+    headset_manual();
+    tell(c);
+    return 1;
+}
 
 const char *source_name(void) { return ui.name; }
 widget_t *source_art(void) { return ui.art; }

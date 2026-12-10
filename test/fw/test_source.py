@@ -14,6 +14,7 @@ from test_radio import Rd, Sp, mixer  # noqa: F401  mixer: USB_MIXER, for a USB 
 from test_spotify import Thumbs, Widgets, minutes, width
 
 KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN = O['KEY_PLAY'], O['KEY_FWD_BTN'], O['KEY_BACK_BTN']
+NEXT, PLAYPAUSE, PREV, PAUSE, PLAYCD, PAUSECD = 163, 164, 165, 119, 200, 201  # headset_command's codes
 STOPPED, PLAYING, PAUSED = 1, 2, 3  # mclGetPlayStatus
 VOLUME = 40
 TRACK = b'state=playing\ntitle=Song\nartist=Singer\nalbum=Record\nduration=200000\nposition=5000\nat=1000000\n'
@@ -106,6 +107,13 @@ def key(fw, k):
     fw.fn('media_key', None, C.c_uint)(k)
 
 
+def on_top(fw, name):
+    """name's window on top, as focus() reads it; the buffer kept as long as the test's fw."""
+    fw.top = C.create_string_buffer(name)
+    fw.mock('window_manager_get_top_window', lambda *_: 1)
+    fw.mock('widget_get_prop_str', lambda w, k, default, *_: C.addressof(fw.top) if C.string_at(k) == b'name' else default)
+
+
 def src_(fw):
     return fw.var('source__src', Src)
 
@@ -182,6 +190,16 @@ def test_a_paused_source_gives_up_the_keys_at_once_with_no_wait(fw):
     assert src.world.ms == before and not fw.calls('sleep_ms') and src.to(b'fm') == [] and owner(fw) == 1
 
 
+def test_nobody_reading_the_socket_blocks_nothing(fw):
+    """dgram_send never waits for a reader (MSG_DONTWAIT); the one wait is the hand-over's cap."""
+    src = playing(fw, pause_after=None)
+    fw.mock('fw_sendto', lambda s, data, n, flags, to, *_: src.sent.append((C.string_at(to + 2), C.string_at(data, n), flags)) or -1)
+    key(fw, KEY_FWD_BTN)
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.to(b'fm') == [b'n', b's'] and {f for _, _, f in src.sent} == {0x40} and src.world.ms - before <= 1520
+
+
 def test_the_source_and_spotify_take_the_output_from_each_other(fw):
     src = Source(fw)
     sp = fw.var('spotify__sp', Sp)
@@ -242,6 +260,61 @@ def test_a_card_game_taking_the_sound_tells_the_source_to_stop(fw, game, asks):
         src.world.files[b'/tmp/q2-snake.audio'] = b'game\n'
         src.poll()
     assert src.to(b'fm') == [b's'] and fw.fn('addon_game_audio', C.c_int)() == 1 and owner(fw) == 1
+
+
+# The keys.
+
+@pytest.mark.parametrize('top', [b'addon_page', b'home_page'])
+def test_the_keys_reach_the_source_under_another_page(fw, top):
+    src = playing(fw)
+    on_top(fw, top)
+    for k in (KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN):
+        key(fw, k)
+    assert src.to(b'fm') == [b'p', b'n', b'b'] and not fw.calls('player_play_pause') and not fw.calls('player_next_music')
+
+
+def test_tidal_s_page_keeps_the_keys_local(fw):
+    src = playing(fw)
+    on_top(fw, b'tidal_mymusic_page')
+    key(fw, KEY_PLAY)
+    key(fw, KEY_FWD_BTN)
+    assert src.to(b'fm') == [] and len(fw.calls('player_play_pause')) == len(fw.calls('player_next_music')) == 1
+
+
+@pytest.mark.parametrize('since', ['local music took over', 'a station was last'])
+def test_on_its_own_page_the_keys_reach_the_source_whoever_owns_them(fw, since):
+    """The focus fix: sourcenp_page is focus 4, so its keys reach the app even when it isn't the owner; off its page
+    they are the owner's."""
+    src = playing(fw, pause_after=0)
+    np = Np(fw, src)
+    fw.fn('ringnav_start_player', C.c_int)()
+    rd = fw.var('radio__rd', Rd)
+    if since == 'a station was last':
+        rd.active = 1
+    src.poll()
+    assert owner(fw) == (3 if rd.active else 1)
+    on_top(fw, b'home_page')
+    key(fw, KEY_FWD_BTN)
+    on_top(fw, b'sourcenp_page')
+    for k in (KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN):
+        key(fw, k)
+    assert src.to(b'fm') == [b's', b'p', b'n', b'b'] and not fw.calls('player_play_pause') and np.ui.page
+
+
+@pytest.mark.parametrize('code, sent', [(PLAYPAUSE, b'p'), (NEXT, b'n'), (PREV, b'b'), (PAUSE, b's'), (PAUSECD, b's')])
+def test_a_headset_s_buttons_reach_the_source(fw, code, sent):
+    """A wired headset's and a Bluetooth one's buttons both come as headset_command's codes."""
+    src = playing(fw)
+    fw.fn('headset_command', None, C.c_int)(code)
+    assert src.to(b'fm') == [sent]
+
+
+def test_a_headset_s_play_plays_a_paused_source(fw):
+    src = playing(fw)
+    src.state(b'fm', PAUSED_TRACK)
+    src.poll()
+    fw.fn('headset_command', None, C.c_int)(PLAYCD)
+    assert src.to(b'fm') == [b'P'] and owner(fw) == 4
 
 
 # A crash.
