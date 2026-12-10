@@ -7672,7 +7672,8 @@ m,view,rows=display({},setup=classic_light); f,ctx=m.handler(m.nodes[rows[0]]['c
 for value,name in ((0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(6,'Plum'),(8,'Green'),(10,'Pink'),(9,'Classic Blue')):
     m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
     assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'CLASSIC_LIGHT_ACCENT')] and row_text(rows[0])=='Accent: '+name
-    m.paint(view); top=NB_TOP if value==9 else int(turn(GLOSS_TOP,ACCENTS[value][0])[1:],16)  # the first row: the top line
+    a=ACCENTS[value][0]; m.paint(view)  # the first row: the top line, a pale accent's (Pink's) one rose line halfway to its edge
+    top=NB_TOP if value==9 else mix(int(derive_gloss(ACCENTS[value])[-1][1][1:],16),int(turn(GLOSS_EDGE,a)[1:],16)) if pale_tone(a) else int(turn(GLOSS_TOP,a)[1:],16)
     assert m.bands[0][4]==color_t(top),(name,hex(m.bands[0][4]))
 passed()
 # Row Art is Classic's own option (assets/themes/classic-light/theme.xml: key ROWART, values Off and On, each naming

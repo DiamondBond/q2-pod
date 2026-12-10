@@ -297,6 +297,16 @@ def turn(c, top):
     return '#' + ''.join(f'{round(255 * x):02x}' for x in rgb)
 
 
+def pale(tone):
+    """navigation.c bright_tone: a tone whose perceived brightness is over GLYPH_LIGHT_MAX."""
+    return ((tone >> 16) * 299 + (tone >> 8 & 255) * 587 + (tone & 255) * 114) // 1000 > int(O['GLYPH_LIGHT_MAX'])
+
+
+def mix(a, b):
+    """Halfway between colours a and b, 0xRRGGBB."""
+    return sum(((a >> s & 255) + (b >> s & 255)) // 2 << s for s in (16, 8, 0))
+
+
 def derive_gloss(tones):
     """Classic Blue's stops in the accent of tones, an ACCENTS row: derive="gloss"."""
     return [(p, turn(c, tones[0])) for p, c in GLOSS]
@@ -902,6 +912,8 @@ def resolve(root, by_id, seen=()):
                 s['sel_top'] = s['sel_top'] or s['sel'][0][1]
                 s['sel_tall_top'] = s['sel_tall_top'] or s['sel'][0][1]
                 s['sel_edge'] = s['sel_edge'] or int(turn(GLOSS_EDGE, top)[1:], 16)
+                if pale(top):  # Pink on Light Mode's paper: its rim turns white, its edge near black; one rose line, halfway
+                    s['light']['sel_top'] = s['light']['sel_edge'] = mix(s['sel'][-1][1], int(turn(GLOSS_EDGE, top)[1:], 16))
                 s['sel_tall_edge'] = s['sel_tall_edge'] or int(turn(GLOSS_TALL_EDGE, top)[1:], 16)
                 s['sel_tall_line'] = s['sel_tall_line'] or s['sel_tall_edge']
                 for f in ('sel', 'sel_top', 'sel_edge', 'sel_tall_edge', 'sel_tall_line', 'sel_tall_top'):  # the gloss is both halves' design (Graphite's grey band flipped would turn upside down)
