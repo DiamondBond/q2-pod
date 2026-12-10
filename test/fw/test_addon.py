@@ -4887,10 +4887,7 @@ def test_stop_0_still_offers_cancel_on_an_app_that_isnt_running(fw):
 
 
 def art_path(uri, ctx):
-    h = 2166136261
-    for c in uri + b'\t' + ctx:
-        h = ((h ^ c) * 16777619) & 0xffffffff
-    return b'/tmp/q2-foo.art/%08x.jpg' % h
+    return b'/tmp/q2-foo.art/%08x.jpg' % fnv1a(uri + b'\t' + ctx)
 
 
 def jpeg(w=64, h=64):
