@@ -66,6 +66,7 @@
   - Tidal: a download over 1 GB stops and is not kept in **Tidal Cache**. The song still plays.
   - Display: with an installed theme, the **>** on Home with **Home: Full**, on Home's **Settings** list, on **Playback**, **System** and **Display**, and in **Artists**, **Albums** and **Folder** sits where it is on **Local Songs**. It moved from screen to screen, and Folder's was cut off at the right edge.
   - Display: an installed theme that sets the text size of Home's **Settings** row sets it for **Playback** and **System** too, the rows **Settings** opens. They stayed smaller.
+  - Display: with an installed theme and **Time in Title** on, the status bar's title on the **Update Library** screen stops where the clock sits, as on every other screen. It ran into the box some themes draw for the clock.
   - Display: with an installed theme, a switch on the selected row has a smooth knob and no coloured edge, and **Off** is dimmer than **On**, so the two are easier to tell apart.
   - Display: a press on a row in **Display → Appearance** could crash Q2 Pod. It no longer does.
   - Display: with an installed theme that sets its own colours, such as Zune or Paper, the App Store's tabs that aren't open are in the theme's quieter text colour and the open one and the selected app's word in its selected row's colours, and the **Updating Library** and USB pages show their text in the theme's own colours, not dimmer, so both can be read.

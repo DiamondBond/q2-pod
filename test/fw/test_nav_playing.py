@@ -11,6 +11,7 @@ import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
 from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
 from test_nav_painters import bright
+from test_card_theme import ct, ct_fields  # noqa: F401 (fixtures)
 
 THEMES = host.tools_theme.builtins()
 SETS = host.tools_theme.geometry_sets(THEMES)
@@ -1268,7 +1269,24 @@ def test_set_time_and_update_library_give_their_title_the_clock_s_room(fw, st, u
     assert ui.box(bar.title) == box and st.bar_titled == 0
 
 
-def test_another_dialog_or_a_slider_page_keeps_the_clock(fw, st, ui):
+@pytest.mark.parametrize('store, timetitle, held', [(1, 1, True), (1, 0, False), (0, 1, False)])
+def test_an_installed_themes_update_library_title_keeps_to_the_room_before_the_clock(fw, st, ui, ct, store, timetitle,
+                                                                                    held):
+    """An installed theme's bar.png may draw a box where the clock sits (Winamp's): the scan's dialog still has no clock,
+    but with Time in Title on its title keeps the box it has beside the clock, cut short there as any page's, so it
+    doesn't run into the empty box. Time in Title off, every page's title takes the clock's room, this one's too."""
+    theme(fw, st, COMPACT, TIMETITLE=timetitle)
+    ct('store', C.c_int).value = store
+    bar = Bar(fw, ui, title=True, eq_x=-40)
+    st.bar_title, st.bar_eq = bar.title, bar.eq
+    ui.set_text(bar.title, 'UPDATE LIBRARY')
+    box = ui.box(bar.title)
+    top = window(ui, 'updatemusic_dialog')
+    ui.types[top] = b'dialog'
+    st.msg_win = top
+    bar_title(fw, bar, top)
+    assert ui.text(bar.clock) == '' and st.bar_titled == 1
+    assert (ui.box(bar.title) == box) == held
     theme(fw, st, CLASSIC)
     bar = Bar(fw, ui, title=True)
     st.bar_title = bar.title

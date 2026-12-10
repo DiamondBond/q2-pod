@@ -146,17 +146,20 @@ static int clock_room(widget_t *clock, int w) {
  * clock, with Time in Title on or off, in every theme and Status Bar look; nor has Classic's lock
  * screen, whose date and clock are its own. The own pages' Set Time and Update Library (Classic's,
  * Modern's) have no clock either, so their titles take its room as a title does with Time in Title
- * off. This runs in a paint, which drops the label's invalidate, so
- * bar_repaint follows; the clock waits for its timer. */
+ * off; under an installed theme with it on, Update Library's keeps its box beside the clock, as
+ * the theme's bar.png may draw a box there that the title would run into. This runs in a paint,
+ * which drops the label's invalidate, so bar_repaint follows; the clock waits for its timer. */
 void bar_title(widget_t *bar, widget_t *top) {
     static const unsigned none = 0;
     unsigned named[48]; /* Now Playing's, Cover Flow's or Home's title, read below its block */
     widget_t *page = page_of(top);
     static int bare; /* a page with no clock in front (above); the last one's with none found */
+    static int held; /* the scan's dialog in front, its title held to its box beside the clock */
     if (page) {
         const char *name = widget_get_prop_str(page, "name", "");
         bare = !tk_strcmp(name, "usbmode_page") || time_form(page) || page == st.msg_win ||
                (classic_pages() && !tk_strcmp(name, "saverscreen_page"));
+        held = page == st.msg_win && st.time_title && card_theme_on() > 1;
     }
     if (st.bar_title) { /* this bar names the page in its own label: off, the clock makes way */
         const unsigned *own = widget_get_text(st.bar_title);
@@ -184,7 +187,7 @@ void bar_title(widget_t *bar, widget_t *top) {
         void *eq = st.bar_eq ? P(st.bar_eq, W_PARENT) : (void *)0;
         int wide = eq ? I(eq, W_X) + I(st.bar_eq, W_X) - I(st.bar_title, W_X) : title_w;
         widget_resize(st.bar_title,
-                      !titled          ? beside
+                      !titled || held  ? beside
                       : wide > title_w ? wide
                                        : title_w,
                       I(st.bar_title, W_H));
