@@ -2592,13 +2592,6 @@ def test_a_scrubs_presses_are_doubles_and_the_next_waits_for_nothing(fw, ui):
     assert press(5000 + 2 * DOUBLE) == 1 and press.timer.value  # later: a first press again
 
 
-# Photos' viewer steps like Home's carousel.
-def test_photos_viewer_glides_a_photo_a_tick(fw, ui):
-    viewer = Carousel(fw, ui, name='photos_page')
-    key(fw, ui, KEY_NEXT)
-    assert viewer.started == [(-viewer.stride, viewer.duration)]
-
-
 def test_a_glide_that_cannot_hear_its_end_lands_at_once(fw, ui):
     home = Carousel(fw, ui, binds=False)
     key(fw, ui, KEY_NEXT)

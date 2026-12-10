@@ -74,7 +74,7 @@ stock's folder and song discs), keeping the white glyph and blending its edges b
 inks `list_into`'s glyph that grey too, as the image manager loads them (`ringnav_image_add`), so
 it is visible on both row surfaces. Built-in library discs use the same mapping; navigation,
 streaming and control icons become monochrome while retaining their light/dark glyphs and active
-states. Alpha stays intact. Artwork, photos, external images and battery warning colours stay
+states. Alpha stays intact. Artwork, external images and battery warning colours stay
 unchanged; Classic keeps the icons' colours.
 The pinned style edits in `patch/ipod.json` remove list fills and corners and make pressed
 feedback neutral grey. Playing titles keep the separate playing glyph.
@@ -94,7 +94,7 @@ input; the native pressed state remains visible. Under **Rounded Corners** on a 
 selection's inset pill instead (`pressed_pill`), and a pressed tile under half its row's width (the album
 grid's, the playlist page's pair) is the tile's selection card, `TILE_INSET` inside it with `SEL_RADIUS`
 corners (square under Square); other pressed widgets keep stock's box. The same hooks cover settings, streaming, dialogs, PEQ rows and media browser
-chrome. Photos, EQ plots and visualizers keep their own drawing.
+chrome. EQ plots and visualizers keep their own drawing.
 
 ## Home
 
@@ -115,7 +115,7 @@ System; Return restores the menu's previous selection, and a short Return on the
 its first row, Now Playing; a short Return with Now Playing selected opens it without changing playback. With no
 song loaded the first row is Library, and a short Return on it does nothing: every way that only looks at Now
 Playing (Home's row or card, the Return hold, Quick Settings, the lock screen, a card app's `now`) opens nothing then
-([internals](internals.md#now-playing-ipod)). Return there goes back to Home. The wheel bumps at either end of both lists and wraps after a pause, as every list does, settings, pickers and the Photos grid included; only a pop-up's buttons and a Tidal list that loads more at its end stop ([internals.md](internals.md#wheel-movement)).
+([internals](internals.md#now-playing-ipod)). Return there goes back to Home. The wheel bumps at either end of both lists and wraps after a pause, as every list does, settings and pickers included; only a pop-up's buttons and a Tidal list that loads more at its end stop ([internals.md](internals.md#wheel-movement)).
 Folder opens directly at the SD root when a card is in and no OTG drive is connected; Back at that root returns
 to Home. With OTG connected or no card in on entry, Folder keeps the storage selector. Nested folders and
 Library’s Podcasts/Audiobooks shortcuts keep their usual Back navigation.
@@ -204,7 +204,7 @@ the bar and writes the time into `label_clock` (see
 [internals.md](internals.md#status-bar-ipod)); the widest text, `12:59 PM`, is 69 pixels in the
 stock font at 16 pixels.
 
-**Time in Title.** Display → Appearance's **Time in Title** switch (`IPOD TIMETITLE`, on unless chosen; Minimal's and Classic's presets turn it on, Modern's off) is the iPod's own. Under Minimal and Modern, off, `label_clock` names the page in front instead of the time, as an iPod's title bar does (`bar_title`): "Now Playing" or "Cover Flow", Home by `coverflow_home_title` as Classic's bar names it ("Q2 Pod", or nothing with Show Wordmark off: Home has no clock either way), else stock's title in the page's hidden navbar (`scrlabel_title`, or a settings page's unnamed first child). A page showing its navbar and a page with no title keep the clock, and a pop-up or keyboard leaves the bar as it is. A title past the clock's width ends in an ellipsis. Classic's bar names the page in a title of its own, and the switch decides only its clock ([Theme](#theme)). ponytail: the payload's other pages (Games, Photos) have no navbar, so the bar stays on the clock there, most with a heading on the page; naming them means reading each page's caption.
+**Time in Title.** Display → Appearance's **Time in Title** switch (`IPOD TIMETITLE`, on unless chosen; Minimal's and Classic's presets turn it on, Modern's off) is the iPod's own. Under Minimal and Modern, off, `label_clock` names the page in front instead of the time, as an iPod's title bar does (`bar_title`): "Now Playing" or "Cover Flow", Home by `coverflow_home_title` as Classic's bar names it ("Q2 Pod", or nothing with Show Wordmark off: Home has no clock either way), else stock's title in the page's hidden navbar (`scrlabel_title`, or a settings page's unnamed first child). A page showing its navbar and a page with no title keep the clock, and a pop-up or keyboard leaves the bar as it is. A title past the clock's width ends in an ellipsis. Classic's bar names the page in a title of its own, and the switch decides only its clock ([Theme](#theme)). ponytail: the payload's other pages (Games) have no navbar, so the bar stays on the clock there, most with a heading on the page; naming them means reading each page's caption.
 
 **Show Sample Rate.** Display → Appearance's switch under Show Wordmark (`Q2POD SAMPLERATE`, off unless chosen) shows the rate the headphone jacks or a USB DAC are sent, as a USB DAC's display does: `44.1k`, `96k`, `192k`, `DSD64`. It takes only room nothing else in the bar uses, so it hides when the title, the clock or the icons need it, with nothing open, and over Bluetooth. Now Playing's info pane shows the song's own rate.
 
@@ -497,7 +497,7 @@ Classic's other pages open and close as Minimal's, with stock's slide or none, a
 confirms, add to playlist, the hold menu and every other dialog show at once, with no fade.
 Classic's own motion is inside a page: a level's list pushes in from the right over 120 ms, and
 Return's from the left: a card app's levels (when their rows arrive), an artist's text albums and
-their tracks, a Photos album and a folder and its sub-folders. A list that only refreshes stays
+their tracks, and a folder and its sub-folders. A list that only refreshes stays
 still, and keys and the wheel work during the push. Home's Settings list slides in over 120 ms. The
 selection jumps between rows with no glide or end bump, and a list shows its remembered row at once.
 
@@ -527,7 +527,7 @@ stock chevron or payload row layouter, so it has none.
 The payload's own pages (`page_list`) draw the same `list_into` at x 302 on every row
 that opens another page or screen: Spotify's menu, its Downloads hub and Storage Management, its
 albums, playlists, artists, saved playlists and download jobs, and Download Controls; a card app's
-lists, folders and phone-remote rows; Internet Radio's lists, Games, Photos, Ratings, Era's decades and
+lists, folders and phone-remote rows; Internet Radio's lists, Games, Ratings, Era's decades and
 albums; and the equalizer's Balance, Preamp, Presets, band, Frequency, Gain and Q rows and the
 Presets menu, the value moved left of it (`patch/peq_ui.c` `INTO`). A 64 px row with an empty detail
 centres its caption beside it. Rows that act in place (play, toggle, cycle a value) have none; on/off
@@ -928,8 +928,8 @@ selection staying on Theme.
 
 **Theme: Classic** takes its rows from its own geometry sets, so its lists, settings, Home and
 status bar have their own layout, and it has its own Now Playing, Cover Flow shelf, Quick Settings and
-dialogs. A screen it does not theme yet (Tidal's pages, which keep their navbars, its dialogs, and the card games' and
-photo pages' own drawing) keeps Minimal's layout under this theme's colours and font.
+dialogs. A screen it does not theme yet (Tidal's pages, which keep their navbars, its dialogs, and the card games'
+own drawing) keeps Minimal's layout under this theme's colours and font.
 
 - **The bar.** A gloss bar (the dark half's flat `#1c1c1c` over a hairline) with the page's title on the left, the clock centred, and Bluetooth, Wi-Fi, the play state and the battery on the right (no EQ mark), on every page, Home's own list included. The title and clock are 21 px, three quarters of a row's caps; the title has 105 px of text beside the clock, so the Library's Update Library page shows whole. Under this bar **Time in Title** decides the clock alone (on unless chosen, and choosing Classic turns it on): off, the clock makes way while the page has a title, so the bar names the page once, and the title takes the clock's room; on Home it makes way with Show Wordmark off too, though the title is then empty, and a pop-up over Home keeps that. The play state is a blue gloss triangle or pair of bars with a dark edge and no halo, as an iPod's. The battery has five states: low (a red sliver), part full, full, charging (a bolt) and full on power (a plug). **Battery** is Icon, Percent or Percent Inside (Icon by default); a stored Icon + Percent reads as Percent Inside.
 - **Lists.** 32 px rows, eight to a screen, the values on the right, the white chevron on the selected row only, no settings or Library icons; other icons keep their colours. The selection is the accent's gloss band, square and full width, over the whole row on a taller one; its light 1 px top line is the light half's, and on black the band starts on its first stop. Stock's grey placeholder tiles, Folder view's folders and songs (`list_folder`, `list_song`; Album info's rows use `list_song` too, so theirs is 38 px as well), are drawn 38 px in the middle of their 52 px row (`list.art.placeholder`, by the image hook), so they have room above and below; a real cover keeps the row's size. A long title on the selected row scrolls, as in Minimal. Songs are two lines at 52 px, title and artist; Play All and Sort are a plain row at the top of Songs, and Play All at the top of an album's songs, reached by touch, not the wheel.
@@ -976,8 +976,8 @@ chevrons, spinners and status icons turn dark, while a grey or dark disc keeps i
 Quick Settings' inactive discs (`drop_*`) flip whole, to light discs under dark glyphs, and the
 active ones keep the accent. An image the accent mapped is final, and `switch_off` keeps its white
 knob, as `switch_on` does. Cover Flow's frame composites over paper instead of black, its side covers and reflections fading to paper. The status bar's stock
-black border is cleared so it does not flip to a paper line; Minimal's bar is paper, Classic's its gloss's light half. Album art,
-photos and wallpapers are never changed.
+black border is cleared so it does not flip to a paper line; Minimal's bar is paper, Classic's its gloss's light half. Album art
+and wallpapers are never changed.
 
 ponytail: a non-square or transparent cover in Cover Flow keeps black bars and a black background
 inside its square (`cf_decode`).

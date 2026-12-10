@@ -105,13 +105,12 @@ int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r) {
     if (off && theme_motion_off() > 0) b = off; /* theme_motion.c: a blink's off half */
     return b && (canvas_draw_image_patch9(canvas, b, r), 1);
 }
-/* 1 when window w shows the backdrop: a window (not a dialog or the bar) but Cover Flow, Photos and
+/* 1 when window w shows the backdrop: a window (not a dialog or the bar) but Cover Flow and
  * the lock screen, which paint their own whole frame, and Centred Now Playing, whose ground
  * np_centred_paint paints next. */
 static int tp_shown(widget_t *w) {
     return w && !tk_strcmp(widget_get_type(w), "window") &&
-           !named_in("coverflow_page\0photos_page\0saverscreen_page\0",
-                     widget_get_prop_str(w, "name", "")) &&
+           !named_in("coverflow_page\0saverscreen_page\0", widget_get_prop_str(w, "name", "")) &&
            (w != st.np_win || np_layout() == NP_IPOD);
 }
 /* ringnav_paint_bg, any widget over stock's ground: the first, whatever it is, reads every picture,

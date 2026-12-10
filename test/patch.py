@@ -594,14 +594,13 @@ for start in (0,0xfffffff0):
             m.advance(200); settled=m.get(w+O['SLIDE_INDEX']); m.advance(500)
             assert m.get(w+O['SLIDE_INDEX'])==settled and not m.slides
             passed()
-# The theme's carousel and Photos viewer steps: a glide takes its kind's ms and easing, fast ticks too.
+# The theme's carousel steps: a glide takes its kind's ms and easing, fast ticks too.
 # Classic's are 200 and 120 ms, sin_inout; another theme's rows are read the same way.
 def step_ticks(m,w,*ticks):
     for gap,ms,e in ticks:
         m.slide_easing=e; assert m.call(gap=gap)==11 and slide(m,w)[3]==ms
         assert m.get(m.get(w+O['SLIDE_ANIMATOR'])+O['ANIM_EASING'])==m.call(address=syms['easing_get'],args=(e,0,0,0),gap=0)
 m=classic_light_new(Machine); w=m.page('home_page','slide_menu'); step_ticks(m,w,(0,200,8),(50,120,8))
-m=classic_light_new(Machine); w=m.page('photos_page','slide_menu'); step_ticks(m,w,(0,200,8),(50,120,8))
 m=Machine(); w=m.page('home_page','slide_menu'); set_motion(m,'step',250,2); set_motion(m,'step_fast',170,4)
 step_ticks(m,w,(0,250,2),(50,170,4)); passed()
 # A step's ms of 0 is an immediate move: no animator, a running one gone, the index there at once.
@@ -5250,7 +5249,7 @@ passed()
 for name in ('png_thumb','jpeg_thumb'):
     for path,head,stock in (('/tmp/.tmp_picture',png_head(1024,1024),1),('/tmp/.tmp_picture',png_head(1025,1024),0),
                             ('/tmp/.tmp_picture',frame_jpeg(0xc2,16,1025),0),('/mnt/mmc/a/cover.png',png_head(1025,1024),1)):
-        m=PhotosMachine({},{path:head}); m.handlers[HOOKS[name][0]+12]='stock_thumbnailer'
+        m=PictureMachine({},{path:head}); m.handlers[HOOKS[name][0]+12]='stock_thumbnailer'
         src,dst=m.string(path),m.string('/mnt/mmc/.sldp/x0.jpg')
         assert m.call(address=HOOKS[name][0],args=(src,dst,110,110),gap=0)==0 and m.forks==0,(name,path,m.forks)
         assert [c[:3] for c in m.calls if c[0]=='stock_thumbnailer']==([('stock_thumbnailer',src,dst)] if stock else []),(name,path,m.calls)
@@ -5260,7 +5259,7 @@ for name in ('png_thumb','jpeg_thumb'):
 # folder images, online thumbnails), the lock screen's reader and Now Playing cover's. One demo would hold whole (over
 # 1024 px: a PNG, or a JPEG read in passes or with one component) never gets 12 bytes in, to stock's body, and is no
 # picture; another goes on there with all six arguments, or five, those past four on the stack. No ffmpeg starts here.
-class ProbeMachine(PhotosMachine):
+class ProbeMachine(PictureMachine):
     def hook(self,u,address,size,unused):
         if self.handlers.get(address)=='stock_probe':
             sp=u.reg_read(UC_MIPS_REG_SP); self.probed.append((*[u.reg_read(r) for r in REGS],self.get(sp+16),self.get(sp+20)))
@@ -6423,7 +6422,7 @@ for name in ACTIVE:
     assert ratio(active[0][0],active[1][0])>=3
 passed()
 import subprocess
-for name in ('local_album','local_photos','list_folder','list_tidal','player_playlist',
+for name in ('local_album','list_folder','list_tidal','player_playlist',
              'small_stream','stream_spotify','stream_radio','tidal_fav_add','play_fav'):
     png=subprocess.check_output(['unsquashfs','-cat',str(B/'rootfs.squashfs'),
                                  'release/assets/default/raw/images/xx/'+name+'.png'])
@@ -8552,12 +8551,12 @@ assert pl.nodes[mt]['text']=='Measured 1/2' and pl.nodes[plbar]['text']=='Measur
 pf=classic_light_new(CoverflowMachine); assert classic_light_client(pf,fail=lambda page:True)==290
 pf.top=pf.node('window','games_page'); plist(pf,'Games',20,48)  # 20 rows: past the clamp to n * item_h
 pl2,=page_kids(pf,'list_view'); assert next(c[3] for c in pf.calls if c[0]=='list_view_create')+box(pf,pl2)[3]==290; passed()
-# The bar names the page from a hidden caption. Photos' two lists: the albums', then, the grid on show over them and the
-# source dropped (title_gone), the grid's; a list on show wins over a hidden one that comes first.
-pn=classic_light_new(CoverflowMachine); classic_light_client(pn); nbar=page_bar(pn); pn.top=pn.node('window','photos_page')
+# The bar names the page from a hidden caption. A page of two lists: the first's, then, the second on show over it and the
+# source dropped (title_gone), the second's; a list on show wins over a hidden one that comes first.
+pn=classic_light_new(CoverflowMachine); classic_light_client(pn); nbar=page_bar(pn); pn.top=pn.node('window','lists_page')
 pa=pn.node('view','albums'); pg_=pn.node('view','grid',visible=0); pn.nodes[pn.top]['children']=[pa,pg_]
 psync=lambda: pn.call(address=payload_syms['bar_title_sync'],args=(pn.top,0,0,0),gap=0)
-pn.call(address=payload_syms['page_title'],args=(pa,pn.string('Photos'),1,0),gap=0); psync(); assert pn.nodes[nbar]['text']=='Photos'
+pn.call(address=payload_syms['page_title'],args=(pa,pn.string('Albums'),1,0),gap=0); psync(); assert pn.nodes[nbar]['text']=='Albums'
 pn.call(address=payload_syms['page_title'],args=(pg_,pn.string('Summer'),1,0),gap=0); pn.nodes[pa]['visible']=0; pn.nodes[pg_]['visible']=1
 pn.call(address=payload_syms['title_gone'],args=(0,0,0,0),gap=0); psync(); assert pn.nodes[nbar]['text']=='Summer'; passed()
 # A page under Now Playing that writes its caption ("Preparing artwork" four times a second) leaves the bar alone; on top again, the bar reads it.
@@ -9040,122 +9039,23 @@ m.advance(600); assert m.toasts[-1][3]=='Nothing to upload' and m.joins==[77] an
 auto=lambda n: m.call(address=payload_syms['scrobble_auto_ms'],args=(n,0,0,0),gap=0)
 assert [auto(n)//60000 for n in (0,1,10,30,31,1000)]==[180,176,140,60,60,60]; passed()
 
-import scenarios.folders_photos
+import scenarios.folders
 
-# Local Music's last row opens the card's Photos folder (case aside) as albums: All Photos, then
-# each subfolder holding a photo, by name; hidden files, other types and empty folders are left out.
-R='/mnt/mmc/photos'
-tree={'/mnt/mmc':[('Music',4),('photos',4)],R:[('b.jpg',8),('A.png',8),('._b.jpg',8),('notes.txt',8),('Trip',4),('Empty',4),('.hidden',4)],
-      R+'/Trip':[('2.JPG',8),('1.jpg',0)],R+'/Empty':[('x.txt',8)],R+'/.hidden':[('h.jpg',8)]}
-data={R+'/b.jpg':exif(6),R+'/A.png':b'\x89PNG',R+'/Trip/1.jpg':b'corrupt',R+'/Trip/2.JPG':exif(1)}
-m=PhotosMachine(tree,data)
-view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)]); m.top=m.node('window','localmusic_page',[view])
-assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0,count=5_000_000)==0
-button=m.nodes[m.nodes[view]['children'][-4]]['children'][0]; icon,label,into=m.nodes[button]['children']
-assert m.nodes[icon]['image']=='local_photos' and m.nodes[label]['text']=='Photos' and len(m.nodes[view]['children'])==20
-f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0
-page=m.top; assert m.nodes[page]['name']=='photos_page' and m.nodes[page]['style:normal:bg_color']==-0x1000000
-albums,grid,viewer=m.nodes[page]['children']; assert not m.nodes[grid]['visible'] and not m.nodes[viewer]['visible']
-def labels(w): return [m.nodes[x].get('text') for x in m.nodes if m.nodes[x]['type']=='hscroll_label' and m.get(x+O['W_PARENT']) in m.nodes and x in m.nodes[m.get(x+O['W_PARENT'])]['children'] and under(x,w)]
-def under(x,w):
-    while x and x!=w: x=m.get(x+O['W_PARENT']) if m.get(x+O['W_PARENT']) in m.nodes else 0
-    return x==w
-assert labels(albums)==['Photos','All Photos','Trip']; passed()
-# All Photos: the folder's own, then Trip's, by name; four tiles of three whole rows' grid, each a
-# s_listitem_black list_item in a bare vertical scroll view, and the worker for the uncached ones.
-rows=m.find('scroll_view',albums); first=m.nodes[rows]['children'][0]
-f,ctx=m.handler(first,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.advance(0)
-assert not m.nodes[albums]['visible'] and m.nodes[grid]['visible'] and labels(grid)==['All Photos']
-tiles_view=m.find('scroll_view',grid); tiles=m.nodes[tiles_view]['children']
-assert m.nodes[tiles_view].get('yslidable')==1 and m.nodes[tiles_view].get('virtual_h')==O['PH_TILE_H']
-assert [wbox(m,t) for t in tiles]==[(O['PH_GRID_X']+i*O['PH_TILE_W'],0,O['PH_TILE_W'],O['PH_TILE_H']) for i in range(4)]
-assert all(m.nodes[t]['style']=='s_listitem_black' for t in tiles) and len(m.threads)==1
-paths=[R+'/A.png',R+'/b.jpg',R+'/Trip/1.jpg',R+'/Trip/2.JPG']; keys=[fnv(p) for p in paths]
-def cache(i,s): return f'/mnt/mmc/.photos/{keys[i]:08x}{s}'
-# Grey until made; the worker makes each photo's screen copy (sides swapped for a turned photo),
-# then its thumbnail from that copy, and marks the corrupt one bad.
-def border(w): return m.call(address=HOOKS['widget_on_paint_border'][0],args=(w,m.canvas,0,0),gap=0,clear=False,count=50_000_000)
-border(tiles[0]); assert m.bands[-1][:5]==((O['PH_TILE_W']-O['PH_THUMB_W'])//2,(O['PH_TILE_H']-O['PH_THUMB_H'])//2,O['PH_THUMB_W'],O['PH_THUMB_H'],O['PH_GREY'])
-m.ff_pid=99  # ffmpeg runs and fails too: the corrupt photo's marker (a refused or killed one leaves none)
-worker,arg=m.threads[0]; assert m.call(address=worker,args=(arg,0,0,0),gap=0,count=20_000_000)==0
-SW,SH,TW,TH=O['PH_SHOT_W'],O['PH_SHOT_H'],O['PH_THUMB_W'],O['PH_THUMB_H']
-assert m.thumbs==[(paths[0],cache(0,'.tmp'),SW,SH),(cache(0,'.jpg'),cache(0,'.tmp'),TW,TH),
-                  (paths[1],cache(1,'.tmp'),SH,SW),(cache(1,'.jpg'),cache(1,'.tmp'),TH,TW),
-                  (paths[2],cache(2,'.tmp'),SW,SH),
-                  (paths[3],cache(3,'.tmp'),SW,SH),(cache(3,'.jpg'),cache(3,'.tmp'),TW,TH)],m.thumbs
-assert m.forks==1 and m.bad=={cache(2,'.bad')} and cache(2,'.jpg') not in m.cache
-m.advance(250); assert m.joins==[77]; passed()
 # thumb reads the header first: a PNG over 1024 px, or a progressive JPEG over 1024 px, goes to ffmpeg alone, as
 # stock would decode it whole in demo (#216); a smaller one, or a baseline JPEG of any size, stays with stock.
-heads={R+'/a.png':(png_head(4000,4000),1),R+'/b.png':(png_head(1024,1024),0),R+'/c.jpg':(frame_jpeg(0xc2,3000,3000),1),
-       R+'/d.jpg':(frame_jpeg(0xc2,1024,1024),0),R+'/e.jpg':(frame_jpeg(0xc0,4000,4000),0)}
-thumb_m=PhotosMachine({},{p:d for p,(d,_) in heads.items()})
+heads={'/mnt/mmc/a/a.png':(png_head(4000,4000),1),'/mnt/mmc/a/b.png':(png_head(1024,1024),0),'/mnt/mmc/a/c.jpg':(frame_jpeg(0xc2,3000,3000),1),
+       '/mnt/mmc/a/d.jpg':(frame_jpeg(0xc2,1024,1024),0),'/mnt/mmc/a/e.jpg':(frame_jpeg(0xc0,4000,4000),0)}
+thumb_m=PictureMachine({},{p:d for p,(d,_) in heads.items()})
 for p,(_,ff) in heads.items():
     thumb_m.thumbs=[]; thumb_m.forks=0  # ffmpeg's fork refused, so thumb answers 0
     assert thumb_m.call(address=ps['thumb'],args=(thumb_m.string(p),thumb_m.string('/tmp/x.jpg'),160,160),gap=0,count=5_000_000)==1-ff,p
     assert (len(thumb_m.thumbs),thumb_m.forks)==(1-ff,ff),p
 passed()
-# The turned photo's thumbnail is drawn upright, centred in its tile; the bad one stays grey.
-border(tiles[1]); assert m.draws[-1]==((0,0,54,72),((O['PH_TILE_W']-54)//2,(O['PH_TILE_H']-O['PH_THUMB_H'])//2,54,72))
-border(tiles[2]); assert m.bands[-1][4]==O['PH_GREY']
-# Centre on a tile: the viewer, a slide_menu one photo per child, a screen wide per step, drawing
-# the photo fitted and centred; at rest its neighbours are decoded too.
-f,ctx=m.handler(tiles[1],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.advance(0)
-s=m.find('slide_menu',viewer); m.slide=s
-assert m.nodes[viewer]['visible'] and not m.nodes[grid]['visible'] and len(m.nodes[s]['children'])==4
-assert signed(m.get(s+O['SLIDE_SPACER']))+O['PH_SHOT_H']==375 and m.get(s+O['SLIDE_INDEX'])==1
-m.draws=[]; m.loads=[]; paint(m)
-assert m.draws==[((0,0,281,375),((375-217)//2,0,217,290))] and m.loads==['file://'+cache(1,'.jpg'),'file://'+cache(0,'.jpg')]
-# Mid-slide back to the first photo: this one moves right and the first follows a screen behind it.
-m.draws=[]; m.word(s+O['SLIDE_OFFSET'],375//4); paint(m)
-(_,a),(_,b)=m.draws; assert len(m.draws)==2 and a[0]-(375-217)//2==b[0]+375 and 0<a[0]-(375-217)//2<375//2 and b[1:]==(4,375,281)
-m.word(s+O['SLIDE_OFFSET'],0); passed()
-# Centre shows "2 of 4" and the name; a bad photo says so whatever.
-info=[x for x in m.nodes[viewer]['children'] if m.nodes[x]['type']=='hscroll_label'][0]
-x,y,bw,bh=wbox(m,info); inset=max(corner_inset(30+y),corner_inset(30+y+bh))
-assert not m.nodes[info]['visible'] and inset<=x and x+bw<=375-inset  # the whole rounded band clears the glass
-f,ctx=m.handler(m.nodes[s]['children'][1],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert m.nodes[info]['visible'] and m.nodes[info]['text']=='2 of 4  b.jpg' and m.nodes[info]['style:normal:bg_color']==signed(0xb3000000)
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert not m.nodes[info]['visible']
-m.word(s+O['SLIDE_INDEX'],2); f,ctx=m.handler(s,O['EVT_VALUE_CHANGED']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert m.nodes[info]['visible'] and m.nodes[info]['text']=="Can't open this photo"; passed()
-# The wheel steps the viewer a screen at a time, as Coverflow's covers.
-m.top=page; assert m.call()==11 and signed(m.get(m.get(s+O['SLIDE_ANIMATOR'])+O['ANIM_X_TO']))==-375; passed()
-# Return: the grid with the photo last shown selected, then the albums, then Local Music.
-m.page=page; assert m.key()==11 and m.nodes[grid]['visible'] and not m.nodes[viewer]['visible']
-assert m.nodes[tiles_view]['_ringnav_index']==2 and m.nodes[tiles_view]['_ringnav_count']==4
-assert m.key()==11 and m.nodes[albums]['visible'] and not m.nodes[grid]['visible']
-assert m.key()==11 and [c[0] for c in m.calls].count('navigator_back')==1
-m.close(); assert sorted(m.destroyed)==sorted(m.frames) and m.frames; passed()
-# The grid's height: 240 px under the title in Minimal; to the page's foot where the bar holds the title. Back from
-# the viewer the fifth row's photo (y 320 to 400) shows whole in that height.
-photo_tree={'/mnt/mmc':[('photos',4)],R:[(f'{i:02}.jpg',8) for i in range(20)]}; photo_data={f'{R}/{i:02}.jpg':exif(1) for i in range(20)}
-for t in ('0',):
-    CONFIG['THEME']=t; pm_=PhotosMachine(photo_tree,photo_data); del CONFIG['THEME']; page,tv,y,h=photo_grid(pm_)
-    assert (y,h)==(48,240) and photo_back(pm_,page,tv)==172,(t,y,h)
-pm_=classic_light_new(PhotosMachine,tree=photo_tree,data=photo_data); classic_light_on(pm_); page_bar(pm_); page,tv,y,h=photo_grid(pm_)
-assert (y,h)==(0,294); top=photo_back(pm_,page,tv); assert top<=320 and 400<=top+h,top
-pm_=classic_light_new(PhotosMachine,tree=photo_tree,data=photo_data); classic_light_on(pm_); assert photo_grid(pm_)[2:]==(32,262); passed()  # a title the bar can't hold: its own first line
-# Classic: an album's grid pushes in, Return pushes the albums back; the viewer doesn't push, and a
-# card with no albums opens on its grid unmoved.
-photo_albums={'/mnt/mmc':[('photos',4)],R:[('Trip',4)],R+'/Trip':[('1.jpg',8)]}; photo_trip={R+'/Trip/1.jpg':exif(1)}
-m=photos_at(photo_tree,photo_data); assert m.x_pushes()==[]; passed()
-m=photos_at(photo_albums,photo_trip); albums,grid,_=m.nodes[m.page]['children']; assert m.x_pushes()==[]
-f,ctx=m.handler(m.nodes[m.find('scroll_view',albums)]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.advance(0); assert m.x_pushes()==[(375,0)]
-f,ctx=m.handler(m.nodes[m.find('scroll_view',grid)]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.advance(0); assert m.x_pushes()==[(375,0)]  # the viewer
-assert m.key()==11 and m.x_pushes()==[(375,0)]  # back on its tiles
-assert m.key()==11 and m.x_pushes()==[(375,0),(-375,0)] and m.nodes[albums]['visible'] and not m.nodes[grid]['visible']; m.advance(120); assert m.get(albums+O['W_X'])==0; passed()
-# Failed key/state allocation releases the scanned paths too, so reopening Photos can recover.
-for fail_size in (5, 20):
-    m=PhotosMachine(tree,data); m.fail_size=fail_size
-    m.call(address=payload_syms['photos_open'],args=(m.string(R),0,0,0),gap=0,count=5_000_000)
-    m.page=m.top
-    rows=m.find('scroll_view'); first=m.nodes[rows]['children'][0]
-    f,ctx=m.handler(first,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-    m.advance(0); assert m.freed==4 and not m.threads
-    m.close(); assert m.freed==8
-passed()
 
+def labels(w): return [m.nodes[x].get('text') for x in m.nodes if m.nodes[x]['type']=='hscroll_label' and m.get(x+O['W_PARENT']) in m.nodes and x in m.nodes[m.get(x+O['W_PARENT'])]['children'] and under(x,w)]
+def under(x,w):
+    while x and x!=w: x=m.get(x+O['W_PARENT']) if m.get(x+O['W_PARENT']) in m.nodes else 0
+    return x==w
 # Games (patch/games.c, iPod): the Library's Games row shows while the card has a card game, and opens the chooser of
 # those games by name; Home's Shortcut at Games opens the same chooser. Return in the chooser goes back to the Library.
 CONFIG['SHORTCUT']='6'; m=CardMachine({},{}); del CONFIG['SHORTCUT']
@@ -12880,7 +12780,6 @@ for count,failed,title in ((0,False,'No embedded chapters'),(0,True,'Could not r
 # An empty page under Classic, one per module: the message stays as the first line, and the bar reads the page's name.
 for count_failed,title in (((0,False),'No embedded chapters'),((0,True),'Could not read chapters')):
     m=classic_light_new(ChapterMachine,count=count_failed[0],failed=count_failed[1]); ebar=page_bar(m); m.open_chapters(); m.advance(50); shows_empty(m,ebar,title,'Chapters'); passed()
-m=classic_light_new(PhotosMachine,tree={'/mnt/mmc':[('photos',4)],'/mnt/mmc/photos':[]},data={}); ebar=page_bar(m); empty_row(m,-4); shows_empty(m,ebar,'No photos','Photos'); passed()
 m=classic_light_new(ShuffleMachine); ebar=page_bar(m); empty_row(m,11); shows_empty(m,ebar,'No plays yet','Most Played'); passed()
 m=classic_light_new(SpotMachine,files={}); ebar=page_bar(m); erows=stream_rows(m); f,ctx=m.handler(erows['Tidal Downloads'],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000); shows_empty(m,ebar,'Download Playing Songs','Tidal Downloads'); passed()  # no songs: Download All's row alone, the bar the page's name
 m=classic_light_new(CoverflowMachine,page='playing_page',pos=0); ebar=page_bar(m); q=m.deque([m.song('A')]); m.word(syms['mcl_pdeqplaylist'],q); m.word(O['MCL_POOL'],m.deque([0],'int')); assert m.call(address=payload_syms['playback_set'],args=(0,1,0,0),gap=0)==1

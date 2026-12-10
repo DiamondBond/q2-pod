@@ -196,7 +196,7 @@ static int sort_next(int dir) {
     return i == n ? o[0] : o[(i + (unsigned)dir) % n];
 }
 
-widget_t *text(widget_t *parent, int x, int y, int w, int h) { /* shared with photos.c */
+widget_t *text(widget_t *parent, int x, int y, int w, int h) {
     widget_t *label = hscroll_label_create(parent, x, y, w, h);
     widget_use_style(label, "s_scrlabel_white20c");
     set_hscroll_label_attribute(label);
@@ -204,8 +204,7 @@ widget_t *text(widget_t *parent, int x, int y, int w, int h) { /* shared with ph
     return label;
 }
 
-/* A black page named name, with its destroy (given the page) and Return handlers; 0 when none.
- * Shared with photos.c. */
+/* A black page named name, with its destroy (given the page) and Return handlers; 0 when none. */
 widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
                     int (*keyup)(void *, event_t *)) {
     widget_t *page = window_create(0, 0, 0, 0, 0);
@@ -222,8 +221,7 @@ widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
 
 /* A page's title row, the theme's height. 0: the bar holds the caption, and this hidden label is
  * what it reads, unless the page also needs it as a first line, a row high: with no rows (n 0),
- * when it's all the page says, or when it doesn't fit the bar's box (bar_title_fits). Shared with
- * photos.c. */
+ * when it's all the page says, or when it doesn't fit the bar's box (bar_title_fits). */
 widget_t *page_title(widget_t *body, const char *caption, int n) {
     const theme_t *T = theme();
     int x = T->page_x, w = 375 - 2 * x;
@@ -259,7 +257,7 @@ static widget_t *rows_view(widget_t *parent, int y, int w, int h, int n, int ite
 /* The peq_ui.c page: a title bar (*title, unless 0: its caller writes it again, so it stays on
  * show) over n item_h rows (page_h) in body, down to the page's bottom (the last row's selection
  * meets the screen's edge) or shrunk so the list's white background never shows below a short list.
- * Shared with photos.c. */
+ */
 widget_t *page_list(widget_t *page, widget_t *body, widget_t **title, const char *caption, int n,
                     int item_h) {
     int h = widget_get_prop_int(page, "h", client_h());
@@ -306,7 +304,7 @@ static widget_t *list(const char *title, int n) {
  * Played), a taller one: the caption over the detail in 16px #AAAAAA, stock's s_scrlabel_gray24l
  * grey, in the theme's boxes and fonts. Under a theme's separators an empty detail centres the
  * caption above them, its label kept for whoever writes it. iPod left-aligns them, as every stock
- * list. Returns the row. Shared with photos.c. */
+ * list. Returns the row. */
 widget_t *page_row_detail(widget_t *view, int index, const char *caption, const char *detail,
                           int (*click)(void *, event_t *)) {
     const theme_t *T = theme();
@@ -433,7 +431,7 @@ static int floor_div(int a, int b) { /* floor division, b > 0 */ return a / b - 
 
 /* The visual position from the slide_menu's index and live offset (the wheel's animator): album c
  * (of n) at the centre and frac past it. Stock completion commits index - offset / stride. */
-int visual(widget_t *s, int n, int *c, int *frac) { /* shared with photos.c */
+int visual(widget_t *s, int n, int *c, int *frac) {
     int stride = slide_menu_item_width(s) + I(s, SLIDE_SPACER), d = -I(s, SLIDE_OFFSET);
     if (n <= 0 || stride <= 0) return 0;
     int q = floor_div(2 * d + stride, 2 * stride);
@@ -1317,7 +1315,7 @@ extern int music_records(void *list, int discovery); /* library_pages.c: spoken 
 static widget_t *page_under(void);
 /* ponytail: Classic's panel builds every row at once (about 3 KB each), so a longer playlist opens
  * in stock's list. 500, under navigation's MAX_ENTRIES (512) for the wheel to reach every row, as
- * Photos' and Up Next's; past it ringnav would need rows it doesn't build. */
+ * Up Next's; past it ringnav would need rows it doesn't build. */
 #define PANEL_ROWS 500
 static int to_tracks(const void *unused) {
     cf.timer = 0;
@@ -1882,7 +1880,7 @@ int page_push(widget_t *view, int dir) {
     if (!theme()->motion[MOTION_INPLACE].ms) return 0;
     widget_t *w = view ? P(view, W_PARENT) : (void *)0;
     if (!w || !dir) return 0;
-    /* A kept level (Photos', a folder's table) still sliding goes to its rest first. */
+    /* A kept level (a folder's table) still sliding goes to its rest first. */
     if (I(w, W_X)) widget_move_resize(w, 0, I(w, W_Y), I(w, W_W), I(w, W_H));
     return push_x(w, dir * I(w, W_W), &theme()->motion[MOTION_INPLACE]);
 }

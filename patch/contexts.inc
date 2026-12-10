@@ -18,7 +18,6 @@
 { "folder_page", CTX_FOLDER, 0 },
 { "home_page", CTX_DYNAMIC, DRILL },
 { "coverflow_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/coverflow.c) */
-{ "photos_page", CTX_DYNAMIC, 0 },    /* runtime window (patch/photos.c) */
 { "games_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/games.c) */
 { "cardapps_page", CTX_DYNAMIC, 0 }, /* runtime window (patch/addon.c): Library's Apps */
 { "mostplayed_page", CTX_FIXED, 0 }, /* runtime window (patch/library_lists.c); fixed: the hold menu */

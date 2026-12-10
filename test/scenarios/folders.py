@@ -1,4 +1,4 @@
-"""Podcasts and Audiobooks folders, Folder visits and the card going; Photos' names, orientation and placing."""
+"""Podcasts and Audiobooks folders, Folder visits and the card going."""
 from q2emu import *
 
 # Podcasts and Audiobooks: a row each, above upkeep, only for the card's top-level folder of that name (case
@@ -155,40 +155,3 @@ m=playing_menu(); m.dirs.add('/mnt/mmc/Music'); m.word(m.items(m.get(syms['mcl_p
 m.press(6000); assert m.hold()==11 and m.labels()==SONG_MENU[:2]+['View Queue', 'Save Queue as Playlist']+SONG_MENU[2:]+['Go to Folder','Shuffle','Repeat','Group by: Album']
 passed()
 
-# Photos (patch/photos.c): the helpers first. Names: .jpg, .jpeg and .png, case aside, not hidden.
-m=Machine(); m.mock('memcmp@GLIBC_2.0',prefix='cmp:')
-def ph_call(name,*args): return m.call(address=ps[name],args=(*args,0,0,0,0)[:4],gap=0,count=5_000_000)
-assert [ph_call('photo_file',m.string(n)) for n in ('a.JPG','b.jpeg','c.Png','d.gif','._e.jpg','.f.jpg','g','h.jpg.txt')]==[1,1,1,0,0,0,0,0]
-passed()
-# EXIF orientation: either byte order, after another segment, within the bytes read; else 1.
-
-def orientation(data): a=m.alloc(len(data)+4); m.u.mem_write(a,data); return ph_call('photo_orientation',a,len(data))
-assert [orientation(d) for d in (exif(6),exif(8,le=False),exif(3,pad=JFIF),exif(9),exif(6)[:30],b'\x89PNG\r\n\x1a\n',b'\xff\xd8\xff\xda')]==[6,8,3,1,1,1,1]
-passed()
-# Orientation: each of the eight against its EXIF meaning (PIL's exif_transpose), the channels from
-# the format's byte order, alpha over black, and a crop to the box.
-W,H=3,2
-def stored(x,y): return (10*x+y+1,100+x,200+y,255)
-def shown(o,x,y):  # the stored pixel shown at x, y
-    return {1:(x,y),2:(W-1-x,y),3:(W-1-x,H-1-y),4:(x,H-1-y),5:(y,x),6:(y,H-1-x),7:(W-1-y,H-1-x),8:(W-1-y,x)}[o]
-src=m.alloc(64); at=m.alloc(4); dst=m.alloc(256); size=m.alloc(8)
-for o in range(1,9):
-    for y in range(H):
-        for x in range(W): r,g,b,a=stored(x,y); m.u.mem_write(src+y*16+x*4,bytes([b,g,r,a]))  # BGRA, format 3
-    m.u.mem_write(at,bytes([2,1,0,3]))
-    m.call(address=ps['photo_orient'],args=(src,W,H,16),stack=(at,o,dst,4,size),gap=0,count=5_000_000)
-    sw,sh=(H,W) if o>=5 else (W,H)
-    assert (m.get(size),m.get(size+4))==(sw,sh),o
-    for y in range(sh):
-        for x in range(sw):
-            r,g,b,_=stored(*shown(o,x,y)); assert m.get(dst+(y*4+x)*4)==0xff000000|b<<16|g<<8|r,(o,x,y)
-m.u.mem_write(src,bytes([200,100,50,128]))  # half transparent, over black
-m.call(address=ps['photo_orient'],args=(src,W,H,16),stack=(at,1,dst,2,size),gap=0,count=5_000_000)
-assert (m.get(size),m.get(size+4))==(2,2) and m.get(dst)==0xff000000|(200*128//255)<<16|(100*128//255)<<8|50*128//255
-passed()
-# Placing: fitted into the box, centred, never enlarged.
-r=m.alloc(16)
-for (w,h,bw,bh),want in (((100,50,85,72),(0,15,85,42)),((40,30,85,72),(22,21,40,30)),((50,100,85,72),(24,0,36,72)),
-                         ((281,375,375,290),(79,0,217,290))):
-    m.call(address=ps['photo_place'],args=(w,h,0,0),stack=(bw,bh,r),gap=0); assert tuple(signed(m.get(r+4*i)) for i in range(4))==want,(w,h,want)
-passed()

@@ -344,8 +344,7 @@ enum {
     DISPLAY_STARTUP
 };
 extern int library_music, library_first;
-extern void coverflow_paint(widget_t *w, canvas_t *canvas),
-    photos_paint(widget_t *w, canvas_t *canvas), photos_open(const char *root);
+extern void coverflow_paint(widget_t *w, canvas_t *canvas);
 int drill(widget_t *w);
 int into_mark(widget_t *w);
 int tile_in(widget_t *b, widget_t *row);
@@ -592,7 +591,7 @@ enum {
 #define INK_EDIT 15
 #define INK_TAB 10
 #define INK_BUTTON 5
-enum { PODCASTS = 1, AUDIOBOOKS, PHOTOS };
+enum { PODCASTS = 1, AUDIOBOOKS };
 enum { TONE_LIGHT = 2, TONE_RED = 3 }; /* columns of ACCENTS */
 int geom_val(int v) __attribute__((pure));
 extern const char *const MEDIA[];

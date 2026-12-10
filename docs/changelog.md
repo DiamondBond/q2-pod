@@ -20,7 +20,7 @@
   - Display: a theme with a page colour can also set the colours of the text, the quieter text, the selected row and its text, the status bar and its text, and the lines between rows. A text colour that can't be read on what it lies on is made deeper or paler until it reads. A theme can also put the status bar's title and Home's rows in capitals.
   - Display: an installed theme can bring its own fonts, a regular one for the text and a bold one for titles. A letter a theme's font doesn't have shows in the Q2's own font.
   - Keyboard: with an installed theme's own fonts, the keys and the text you type stay in the Q2's own font, so capitals always look like capitals.
-  - Display: an installed theme can have its own pictures: on the status bar, behind the selected row, under Now Playing and under the lists. Cover Flow, Photos, the lock screen and Centred Now Playing keep their own look.
+  - Display: an installed theme can have its own pictures: on the status bar, behind the selected row, under Now Playing and under the lists. Cover Flow, the lock screen and Centred Now Playing keep their own look.
   - Display: an installed theme can move. Parts of its Now Playing picture can turn or twinkle while a song plays, the selected row's text can fade in at each turn of the wheel, and the mark on the selected row can blink.
   - Display: an installed theme can show the song's format, bit depth or bitrate, and sample rate on Now Playing, such as FLAC · 24-bit · 96 kHz.
   - Home: the **Shortcut** row, under **Display → Appearance**, can open the **Sleep Timer**, so you set it from Home, not from **System settings → Power** (#707).
@@ -51,7 +51,7 @@
   - Wi-Fi transfer: the page refuses an upload named `update.tar` or `update.tar.part` to the top of the card, so a firmware image can't come from a device on your network. Copy an update over USB, or use **Network Update**.
   - Covers: a very large picture in a song's tags no longer restarts the Q2 when the song plays or its row shows in **Albums** or **Folders**. A tag's PNG over 1024 pixels on a side, or a progressive JPEG that size, is now made into the small picture outside the player by ffmpeg, so **Albums** and **Folders** rows show it too.
   - Covers: a very large picture beside the music, such as `cover.jpg`, or a very large online or AirPlay cover no longer restarts the Q2 when it shows. A PNG or JPEG over 1024 pixels on a side that the player would hold whole, such as a progressive or greyscale JPEG, is now made into the small picture by ffmpeg on Now Playing and in **Albums** when it is named `cover` or `folder` (`.jpg` or `.png`). Otherwise the folder's next picture shows in its place, or in **Folders** a song's own, or none; an online or AirPlay cover that size shows none.
-  - Card apps: the Q2's own card folders (`.q2`, `.tidal`, `.coverflow`, `.downpic`, `.photos`, `.sldp`) are never read as a card app, whatever files they hold.
+  - Card apps: the Q2's own card folders (`.q2`, `.tidal`, `.coverflow`, `.downpic`, `.sldp`) are never read as a card app, whatever files they hold.
   - Tidal: a reply whose stream address is too long for the player is passed over as a track Tidal gave no address for, instead of restarting the Q2.
   - Playback: a song whose folder and file names hold so many `}` that its path is too long for the player is not played, instead of restarting the Q2.
   - Playlists: a playlist saved as UTF-16 or GB18030 now opens in **Folders** and comes in with **Import Playlists** whatever its folder and file are named.
@@ -70,6 +70,7 @@
   - Display: with an installed theme, a switch on the selected row has a smooth knob and no coloured edge, and **Off** is dimmer than **On**, so the two are easier to tell apart.
   - Display: a press on a row in **Display → Appearance** could crash Q2 Pod. It no longer does.
   - Display: with an installed theme that sets its own colours, such as Zune or Paper, the App Store's tabs that aren't open are in the theme's quieter text colour and the open one and the selected app's word in its selected row's colours, and the **Updating Library** and USB pages show their text in the theme's own colours, not dimmer, so both can be read.
+  - Photos: Photos is no longer built in. It is an app in the App Store (**Library → App Store**). The Library has no **Photos** row, and the card's `Photos` folder is a folder like any other. The built-in Photos kept its thumbnails in the card's `.photos` folder: to free that space, remove the folder before you install the app.
 - **1.9.9**:
   - Display: a new accent, **Pink**, in every theme. It comes after Green in the **Accent** row, under **Display → Appearance**.
   - Cover Flow: hold Play/Pause on a cover to change the order. **Sort**, the last row, lists Album, Artist, Year, Recently Added, Most Played and Random, and the cover stays in the middle (#513). The rated albums' covers have it too.

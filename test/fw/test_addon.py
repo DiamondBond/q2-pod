@@ -232,7 +232,7 @@ def test_an_id_goes_into_shell_commands(fw, s, ok):
     assert valid_id(fw, s) == ok
 
 
-@pytest.mark.parametrize('s,ok', [(b'coverflow', 0), (b'downpic', 0), (b'photos', 0), (b'q2', 0), (b'sldp', 0), (b'tidal', 0),
+@pytest.mark.parametrize('s,ok', [(b'coverflow', 0), (b'downpic', 0), (b'q2', 0), (b'sldp', 0), (b'tidal', 0),
                                   (b'downpics', 1), (b'q2-downpic', 1), (b'q', 1), (b'tida', 1)])
 def test_the_firmware_s_own_card_folders_are_no_app_s_id(fw, s, ok):
     assert valid_id(fw, s) == ok

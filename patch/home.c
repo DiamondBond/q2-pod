@@ -95,10 +95,10 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     if (pod_value(POD_HIDE_HIRES)) widget_set_visible(stock[L_HIRES], 0, 0); /* kept, as My Fav */
     widget_restack(stock[L_HIRES], n++);
     widget_restack(library_row(view, "local_longsongs", long_songs, 0, tr("Long Songs"), 1), n++);
-    /* Podcasts, Audiobooks and Photos, each only with its folder. */
-    static const char *const icons[] = { "local_podcasts", "local_audiobooks", "local_photos" };
+    /* Podcasts and Audiobooks, each only with its folder. */
+    static const char *const icons[] = { "local_podcasts", "local_audiobooks" };
     char path[sizeof st.media_root];
-    for (int k = 0; k < PHOTOS; k++)
+    for (int k = 0; k < AUDIOBOOKS; k++)
         if (media_find(k + 1, path))
             widget_restack(
                 library_row(view, icons[k], media_click, (void *)(long)(k + 1), tr(MEDIA[k]), 1),

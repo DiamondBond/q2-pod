@@ -506,8 +506,7 @@ static inline int arc_out(int r, int y) {
  * its own end) per lock wait: Now Playing holds g_playcover_mutex B, and album_art waits for it
  * holding parse_cover_mutex, so the UI thread's own parse_cover_mutex takes wait B; a Cover Flow
  * join is that wait and its album's B, 22 s; a playlist join that wait and the album's or 2x2's B,
- * plus publish's stock decode waiting B again, 33 s; a Photos join B, its copy's PH_FF_WAIT_MS +
- * FF_GRACE_MS, then its thumbnail's stock decode waiting B for the next track's request, 43 s;
+ * plus publish's stock decode waiting B again, 33 s;
  * Spotify's art B and UI_FF_WAIT_MS + FF_GRACE_MS, 15 s, once a track. All under 45 s, so the
  * workers check cancel between albums only. ponytail: fixed guesses (the chapter read's 10 s,
  * chapters.c), which a slow card's real decode times would tune; two Now Playing requests within
@@ -517,10 +516,6 @@ static inline int arc_out(int r, int y) {
  * ff_reap and remembering it would lift that. */
 #define FF_WAIT_MS 10000
 #define FF_GRACE_MS 1000
-/* Photos' (photos.c's build): a camera's JPEG over 6 MB or a large PNG, decoded whole, can take
- * ffmpeg past FF_WAIT_MS; its copy and thumbnail share it. ponytail: a guess, held to 20 s by the
- * join above, which a big photo's real decode time on a Q2 would tune. */
-#define PH_FF_WAIT_MS 20000
 /* Spotify's cover (spotify.c), sized on the UI thread: a track's every try shares it. */
 #define UI_FF_WAIT_MS 3000
 /* Standby limit (docs/internals.md#standby-limit): its three choices after Off, in hours of one
@@ -854,22 +849,8 @@ static inline int arc_out(int r, int y) {
 #define CF_GLIDE_MAX 1400  /* ms, the longest glide */
 #define CF_SETTLE_MS 280   /* a release with no flick settles on the nearest cover */
 #define CF_TAP_MS 320      /* a tapped side cover's glide to the centre */
-/* Photos (patch/photos.c, docs/internals.md#photos): under a 48px title, PH_COLS columns of
- * PH_TILE_W x PH_TILE_H tiles from x PH_GRID_X, three whole rows in the 240px below it (with the
- * title in the bar, the view runs to the page's foot), each a
- * thumbnail of at most PH_THUMB_W x PH_THUMB_H centred in its tile, so the selection shows round
- * it. The viewer's screen-size copy fits PH_SHOT_W x PH_SHOT_H (the client area). PH_GREY marks a
- * thumbnail not made yet or a file that will not open. */
-#define PH_COLS 4
-#define PH_GRID_X 1
-#define PH_TILE_W 93
-#define PH_TILE_H 80
-#define PH_THUMB_W 85
-#define PH_THUMB_H 72
-#define PH_SHOT_W 375
-#define PH_SHOT_H 290
+/* A pressed row's pill and a pressed tile's card (navigation.c pressed_pill). */
 #define PH_GREY 0xff333333 /* color_t #333333 */
-#define PHOTOS_MAX 500 /* ponytail: ringnav navigates at most MAX_ENTRIES (512) rows; page beyond */
 /* PEQ editor (patch/peq_ui.c): on the main and band screens a PEQ_GRAPH_H view heads the Advanced
  * list and holds the response from PEQ_GRAPH_X to 375 - PEQ_GRAPH_X (20 Hz to 20 kHz, log),
  * +-PEQ_GRAPH_DB at its plot's top and bottom (rows PEQ_PLOT_TOP to PEQ_PLOT_BOTTOM), frequency

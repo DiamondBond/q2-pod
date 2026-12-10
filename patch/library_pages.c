@@ -553,7 +553,7 @@ int ringnav_localclass(int cls) {
 
 /* 1 + the MEDIA folder s names (up to its end or a '/'), 0 for none. MEDIA is letters only. */
 static int media_kind(const char *s) {
-    for (int k = 0; k < PHOTOS; k++) {
+    for (int k = 0; k < AUDIOBOOKS; k++) {
         unsigned n = strlen(MEDIA[k]);
         if (!strncasecmp(s, MEDIA[k], n) && (!s[n] || s[n] == '/')) return k + 1;
     }
@@ -614,9 +614,7 @@ int media_click(void *ctx, event_t *event) {
         /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): every caller's kind is a MEDIA's */
         tk_snprintf(t, sizeof t, tr("No %s folder on the card"), MEDIA[kind - 1]);
         toast(t);
-    } else if (kind == PHOTOS)
-        photos_open(root);
-    else {
+    } else {
         memcpy(st.media_root, root, sizeof root);
         st.media_open = 1;
         navigator_to("folder_page");

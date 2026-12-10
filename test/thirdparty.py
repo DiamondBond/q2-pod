@@ -11,7 +11,7 @@ radio-browser, lyrics' and covers') against the firmware's CA bundle, refuses ex
 the bundle lacks), a wrong host and a self-signed certificate, and verifies example.com against the
 host's bundle (needs the network; --offline skips those); a small C program reads a stock PNG through
 libpng 1.2 and round-trips zlib; SQLite runs an FTS3 and an R*Tree query; ffmpeg decodes, stacks and
-encodes as the payload's art and photo paths do. Needs bwrap, unsquashfs, and the toolchain and
+encodes as the payload's art paths do. Needs bwrap, unsquashfs, and the toolchain and
 component outputs tools/thirdparty.py caches (a build has made them).
 """
 import json, os, pathlib, re, shutil, ssl, subprocess, sys, tarfile, tempfile, zipfile

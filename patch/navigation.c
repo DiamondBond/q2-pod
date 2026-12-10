@@ -339,7 +339,7 @@ void rearm(unsigned *timer, int (*fn)(const void *), unsigned ms) {
     *timer = timer_add(fn, (void *)0, ms);
 }
 
-/* A page's keyup (Photos, Radio): Return runs its leave from the next loop pass. */
+/* A page's keyup (Radio): Return runs its leave from the next loop pass. */
 int return_key(event_t *event, unsigned *timer, int (*leave)(const void *)) {
     if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
     rearm(timer, leave, 0);
@@ -398,8 +398,7 @@ void drop_input(void) {
  * ticks leave several fighting over the offset and committing the index twice. */
 static int carousel_page(widget_t *top) {
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
-    return !tk_strcmp(name, "home_page") || !tk_strcmp(name, "coverflow_page") ||
-           !tk_strcmp(name, "photos_page"); /* its viewer */
+    return !tk_strcmp(name, "home_page") || !tk_strcmp(name, "coverflow_page");
 }
 
 static int is_home(widget_t *top, widget_t *w) { return w && kind(w) == 3 && carousel_page(top); }
@@ -2810,7 +2809,6 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
     }
     edit_paint(w, canvas);
-    photos_paint(w, canvas);
     rate_fill_paint(w, canvas);
     spot_paint(w, canvas);
     if (theme()->sb_w) {

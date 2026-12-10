@@ -111,7 +111,6 @@ jobs:
           - {file: chapters, floor: 90}
           - {file: mp3_gapless, floor: 79}
           - {file: lockscreen, floor: 77}
-          - {file: photos, floor: 86}
           - {file: headset, floor: 92}
           - {file: radio, floor: 87}
           - {file: visualizer, floor: 87}

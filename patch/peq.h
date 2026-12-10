@@ -325,8 +325,7 @@ typedef struct {
     int id, fresh, ending;
 } player_state;
 
-/* The payload's shared helpers: coverflow.c's pages, hashes and worker, photos.c's, navigation.c's.
- */
+/* The payload's shared helpers: coverflow.c's pages, hashes and worker, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
 /* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
 int disc_head(void *list, unsigned i); /* 1 when row i starts a disc */
@@ -933,7 +932,7 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max);
 void language_keyboard(widget_t *kb);
 /* The firmware's own card folders, .<each>, never a card app's: the App Store lists no app by one
  * (a remove deletes .<id> whole), and a q2app in one is no manifest (valid_id). */
-#define CARD_RESERVED "coverflow", "downpic", "photos", "q2", "sldp", "tidal"
+#define CARD_RESERVED "coverflow", "downpic", "q2", "sldp", "tidal"
 int valid_id(const char *s); /* addon.c: a card app's id */
 #define NEEDS_MAX 4          /* the most apps a card app's q2app needs= may name */
 /* addon.c: raw's needs= ids, how many (16: its APP_ID) */

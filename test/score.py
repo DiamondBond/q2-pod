@@ -279,7 +279,7 @@ def check(rows, base, skipped):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--only', help='one metric: T1, T2, R1, R2, P1, P2, P3, S1 or S2 (S1 and S2 run together); T2:NAME for one file')
-    parser.add_argument('--t2', default='', help="wired files to mutate, as lockscreen,photos, or all; a full run leaves T2's scores out without it")
+    parser.add_argument('--t2', default='', help="wired files to mutate, as lockscreen,radio, or all; a full run leaves T2's scores out without it")
     parser.add_argument('--build', type=Path, help='a build of this tree (tools/build.py --out), for P1 and P3')
     parser.add_argument('--check', type=Path, help='a saved run: exit 1 if anything is worse than it')
     args = parser.parse_args()

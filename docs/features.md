@@ -58,10 +58,6 @@
     <td><code>.m4b</code> audiobooks, including ones split by a CUE sheet, and podcasts resume where you stopped. The Podcasts app subscribes to shows, downloads episodes and has a sleep timer.</td>
   </tr>
   <tr valign="top">
-    <td><b>Photos</b></td>
-    <td>A <code>Photos</code> folder at the card's root adds JPEG and PNG photo albums.</td>
-  </tr>
-  <tr valign="top">
     <td><b>Lock screen and boot logo</b></td>
     <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
   </tr>

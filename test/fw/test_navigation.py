@@ -728,6 +728,18 @@ def test_csv_any_list_against_a_model(fw, heap):
         heap.free(items), heap.free(needle)
 
 
+@pytest.mark.parametrize('current, failed, s, differs', [
+    (b'Loading', 0, b'Loading', 0), (b'Loading', 0, b'Loading\xe2\x80\xa6', 1), (b'', 0, b'', 0),
+    (b'x', 1, b'x', 1),  # stock wrote nothing: it didn't fit, so it differs
+])
+def test_text_differs(fw, current, failed, s, differs):
+    def get(w, out, n, *_):
+        C.memmove(out, current + b'\0', len(current) + 1)
+        return failed
+    fw.mock('widget_get_text_utf8', get)
+    assert fw.fn('text_differs', C.c_int, C.c_void_p, C.c_char_p)(0x40, s) == differs
+
+
 def test_csv_toggle_round_trip(fw, heap):
     toggle = fw.fn('csv_toggle', C.c_int, C.c_void_p, C.c_uint, C.c_char_p)
     items = heap.string(b'', 32)

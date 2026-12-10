@@ -17,7 +17,7 @@ import pytest
 
 import host
 from conftest import NAVIGATION_SOURCE, O, Deques, Dirent, high_halves, libc
-from test_photos import key
+from test_nav_library_pages import file_key
 
 FIXED = 0x100022  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE
 STRINGS = 'name path title album artist genre composer album_artist cover'.split()  # REC_NAME on, a word apart
@@ -871,8 +871,8 @@ def test_cover_flow_s_most_played_sums_each_album_as_the_whole_library_did(q2):
     q.library.db.execute("update songtable set albumsonger=null where fileurl=?", (dark,))
     plays = {'Alpha/First/01 Dawn.flac': 3, 'Beta/First/01 Other.flac': 4, 'Beta/Second/01 Rise.flac': 1,
              'Beta/Second/03 Dark.flac': 2, 'Junk/Demos/Demo.flac': 5, 'Junk/Keep/Gem.flac': 6, 'Gone.flac': 9}
-    table = [(key('/mnt/mmc/Music/' + path), n) for path, n in plays.items()]
-    table += [(key('/mnt/mmc/Audiobooks/Novel/Novel.m4b'), 7), (key('/mnt/mmc/Podcasts/Show/Episode 1.mp3'), 8)]
+    table = [(file_key(b'/mnt/mmc/Music/' + path.encode()), n) for path, n in plays.items()]
+    table += [(file_key(b'/mnt/mmc/Audiobooks/Novel/Novel.m4b'), 7), (file_key(b'/mnt/mmc/Podcasts/Show/Episode 1.mp3'), 8)]
     slots = b''.join(struct.pack('<2I', *t) for t in table)
     files['/mnt/data/ringnav-plays'] = slots.ljust(8 * O['PLAYS_SLOTS'], b'\0')
     albums = [('First', 'Alpha'), ('First', 'Beta'), ('Kept', 'Gamma'), ('Second', 'Beta'), ('Second', ''),
@@ -895,8 +895,8 @@ def test_cover_flow_s_most_played_sums_each_album_as_the_whole_library_did(q2):
     whole = q.deques[staged(C.cast(q.fw.lib.songs_unsorted, C.c_void_p), 1, C.byref(C.c_int()))]
     want = [0] * len(albums)
     for r in whole:
-        if count.get(key(text_of(r, 'path'))):
-            want[of(r)] += count[key(text_of(r, 'path'))]
+        if count.get(file_key(text_of(r, 'path').encode())):
+            want[of(r)] += count[file_key(text_of(r, 'path').encode())]
     assert len(whole) == 8 and list(sums) == want
 
 
@@ -1158,7 +1158,7 @@ def place(q, path):
     """The resume ring's saved place for path (resume.c spots: RESUME_SLOTS of key, seconds), None for none."""
     words = 2 * O['RESUME_SLOTS']
     ring = struct.unpack(f'<{words}I', q.disk.files.get(RESUME_FILE, bytes(4 * words)))
-    return next((ring[i + 1] for i in range(0, words, 2) if ring[i] == key(path)), None)
+    return next((ring[i + 1] for i in range(0, words, 2) if ring[i] == file_key(path.encode())), None)
 
 
 @pytest.mark.parametrize('path', [EPISODE, NOVEL])

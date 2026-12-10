@@ -11,7 +11,8 @@ import faults
 from faults import library  # noqa: F401 (a fixture, by name)
 from conftest import O, claim
 from test_coverflow import COVERS, SORT_ARTIST, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
-from test_e2e_library import ALBUM, ALBUMS, int_of, key, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
+from test_e2e_library import ALBUM, ALBUMS, int_of, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
+from test_nav_library_pages import file_key
 
 
 def card():
@@ -428,7 +429,7 @@ def test_most_played_is_by_the_albums_listens(lib):
     q, _ = lib
     plays = {'Beta/Second/01 Rise.flac': 2, 'Beta/Second/02 Fall.flac': 5, 'Junk/Keep/Gem.flac': 6, 'Zeta/Live/01 D.flac': 9}
     q.disk.files['/mnt/data/ringnav-plays'] = b''.join(
-        struct.pack('<2I', key('/mnt/mmc/Music/' + p), n) for p, n in plays.items()).ljust(8 * O['PLAYS_SLOTS'], b'\0')
+        struct.pack('<2I', file_key(b'/mnt/mmc/Music/' + p.encode()), n) for p, n in plays.items()).ljust(8 * O['PLAYS_SLOTS'], b'\0')
     order(q, 4)
     assert [r[5] for r in whole(q)][:3] == ['Live', 'Second', 'Kept']  # 9, 2 + 5, 6
     assert rows(q)[-1][0] == -1
@@ -685,6 +686,6 @@ def test_most_played_ranks_the_list_s_first_album_by_its_listens_too(lib):
     first = load(q)
     plays = {first[0][3]: 3, first[2][3]: 9, first[3][3]: 1}  # each by its row's song
     q.disk.files['/mnt/data/ringnav-plays'] = b''.join(
-        struct.pack('<2I', key(path), n) for path, n in plays.items()).ljust(8 * O['PLAYS_SLOTS'], b'\0')
+        struct.pack('<2I', file_key(path.encode()), n) for path, n in plays.items()).ljust(8 * O['PLAYS_SLOTS'], b'\0')
     order(q, 4)
     assert whole(q)[:4] == [first[2], first[0], first[3], first[1]]  # 9, 3, 1, then the unplayed as they were

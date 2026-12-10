@@ -3911,7 +3911,7 @@ def test_no_service_row_or_name_draws_no_service(fw):
     assert not canvas.images and not canvas.texts
 
 
-# The pages' pieces, shared with photos.c and navigation.c
+# The pages' pieces, shared with navigation.c
 
 def bar_title(fw, ui, scratch, width):
     """Classic's bar title, width px: a caption of n characters measures 10 n px."""
@@ -3957,11 +3957,11 @@ def test_an_empty_page_says_so_and_a_bar_still_reads_its_name(fw, theme):
     ui = Ui(fw)
     page = ui.make(0, 'window')
     body = ui.make(page, 'view')
-    page_list_or(fw, page, body, b'Photos', b'No photos', 0)
+    page_list_or(fw, page, body, b'Most Played', b'No plays yet', 0)
     labels = ui.of('hscroll_label', body)
-    assert [ui[w].text for w in labels if ui[w].visible] == ['No photos']
+    assert [ui[w].text for w in labels if ui[w].visible] == ['No plays yet']
     read = [ui[w].text for w in labels if ui[w].name == '_page_title' and not ui[w].visible]
-    assert read == (['Photos'] if theme == CLASSIC else [])
+    assert read == (['Most Played'] if theme == CLASSIC else [])
     assert ui.at(ui.of('list_view', body)[0])[3] == 0  # no rows
 
 

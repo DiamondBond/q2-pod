@@ -300,7 +300,7 @@ def test_now_playing_has_the_backdrop_then_its_picture(fw, card, st, world):
     assert pics.draws == [(1, (0, 0, 40, 30), (0, -26, 40, 30)), (0, (0, 0, 30, 20), (172, 137, 30, 20))]
 
 
-@pytest.mark.parametrize('name, kind, np, centred', [('coverflow_page', 'window', False, 0), ('photos_page', 'window', False, 0),
+@pytest.mark.parametrize('name, kind, np, centred', [('coverflow_page', 'window', False, 0),
                                                      ('saverscreen_page', 'window', False, 0), ('playing_page', 'window', True, 1),
                                                      ('sortselect_dialog', 'dialog', False, 0)])
 def test_a_page_painting_its_own_frame_or_a_dialog_has_no_backdrop(fw, card, st, world, name, kind, np, centred):

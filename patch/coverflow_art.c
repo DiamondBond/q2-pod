@@ -87,7 +87,7 @@ long file_size(const char *path) {
 }
 
 /* Runs that never reached ffmpeg's own exit, from any thread (counted atomically, so none is
- * lost); build_art and photos.c compare before and after. */
+ * lost); build_art compares before and after. */
 volatile unsigned ff_kills __attribute__((section(".scratch")));
 /* Child pid's wait status, -1 when there is none to reap, what it ran taken from *left: the ms its
  * request (one picture, every ffmpeg tried for it) has left. One still running when that is spent
@@ -235,7 +235,7 @@ static int big_picture(const char *path) {
 }
 
 /* stock's thumbnailer, under the lock every stock caller holds, else ffmpeg within *left (ff_reap);
- * shared with photos.c (PH_FF_WAIT_MS a photo) and spotify.c (UI_FF_WAIT_MS a track's art). A
+ * shared with spotify.c (UI_FF_WAIT_MS a track's art). A
  * picture stock would decode whole in demo goes to ffmpeg alone, whose child the kernel kills
  * first. */
 int thumb_within(const char *src, const char *dst, int w, int h, unsigned *left) {
@@ -650,8 +650,7 @@ void coverflow_clean_end(void) {
     playlist_art_clean_end();
 }
 
-/* A running worker cancelled and joined, and its poll timer stopped; 1 when one ran. Shared with
- * photos.c. */
+/* A running worker cancelled and joined, and its poll timer stopped; 1 when one ran. */
 int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsigned *timer) {
     int ran = *running;
     if (ran) {
@@ -672,5 +671,5 @@ int card_room(const char *dir, unsigned mb, unsigned pct) {
     return room >= (unsigned long long)mb << 20 &&
            room * 100 >= (unsigned long long)fs[3] * fs[1] * pct;
 }
-/* Whether dir's file system has MIN_FREE_MB free; shared with photos.c. */
+/* Whether dir's file system has MIN_FREE_MB free. */
 int card_space(const char *dir) { return card_room(dir, MIN_FREE_MB, 0); }
