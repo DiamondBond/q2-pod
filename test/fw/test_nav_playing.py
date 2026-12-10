@@ -10,6 +10,7 @@ import pytest
 import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
 from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
+from test_nav_painters import bright
 
 THEMES = host.tools_theme.builtins()
 SETS = host.tools_theme.geometry_sets(THEMES)
@@ -43,11 +44,6 @@ def read_wide(p):
     while p and C.c_uint.from_address(p + 4 * len(out)).value:
         out.append(chr(C.c_uint.from_address(p + 4 * len(out)).value))
     return ''.join(out)
-
-
-def lum(c):
-    """A colour's channels summed: which of two is lighter, in either byte order."""
-    return sum(c >> s & 255 for s in (0, 8, 16))
 
 
 def within(inner, outer, slack=0):
@@ -3034,7 +3030,7 @@ def label(canvas):
     """A key's label as drawn twice, its shadow then its ink: (text, shadow's offset down, shadow lighter, px)."""
     (text, shadow, _, under, _), (again, rect, (_, px), ink, _) = canvas.texts
     assert text == again and shadow[::2] == rect[::2]
-    return text, shadow[1] - rect[1], lum(under) > lum(ink), px
+    return text, shadow[1] - rect[1], bright(under) > bright(ink), px
 
 
 def test_the_keys_faces_and_labels(fw, st, ui):
@@ -3235,7 +3231,7 @@ def test_new_playlist_is_the_keyboards_page_with_a_field_and_its_name_on_the_bar
     ui.run(due)  # the next pass: stock's init has written its own hint
     assert ui.prop(edit, b'tips') == b'Playlist Name' and ui.text(bar.title) == 'New Playlist'
     hint, ink = (ui.ints[edit, key] & 0xffffffff for key in (b'style:empty:tips_text_color', b'style:normal:text_color'))
-    assert lum(hint) > lum(ink)  # a muted hint, lighter than the typed text on the white field
+    assert bright(hint) > bright(ink)  # a muted hint, lighter than the typed text on the white field
     ui.emit(win, O['EVT_DESTROY'], 0)
     assert st.pl_box == 0 and ui.run(ui.timer_add(ui.fn('classic_pages__pl_box_due'), 0, 0)) == 0
 
@@ -3255,7 +3251,7 @@ def test_rename_hints_the_playlists_own_name(fw, st, ui, rename_row, rows, at, t
     ui.run(ui.due('pl_box_due')[0])
     assert ui.prop(edit, b'tips') == tips
     hint, ink = (ui.ints[edit, key] & 0xffffffff for key in (b'style:empty_focus:tips_text_color', b'style:normal:text_color'))
-    assert lum(hint) < lum(ink)  # stored flipped, as the typed text's ink: Light Mode's hook turns both back
+    assert bright(hint) < bright(ink)  # stored flipped, as the typed text's ink: Light Mode's hook turns both back
 
 
 def test_a_playlist_dialog_missing_a_part_stays_stocks(fw, st, ui):

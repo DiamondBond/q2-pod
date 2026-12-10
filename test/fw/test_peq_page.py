@@ -9,7 +9,8 @@ import struct
 import pytest
 
 from conftest import Dirent, O
-from test_nav_painters import i32
+from test_nav_paint import rgb_of as rgb
+from test_nav_painters import bright, i32
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_RETURN = O['KEY_CENTER'], O['KEY_PREV'], O['KEY_NEXT'], O['KEY_RETURN']
 EVT_DESTROY, EVT_VALUE_CHANGED, EVT_CLICK, EVT_FOCUS, EVT_KEY_UP, EVT_IM_ACTION = (O[k] for k in (
@@ -359,16 +360,6 @@ class Canvas:
 
 def paint(fw, w, canvas):
     fw.fn('peq_paint', None, C.c_void_p, C.c_void_p)(w, canvas.p)
-
-
-def rgb(color):
-    """color_t (r, g, b, a bytes) as 0xRRGGBB."""
-    return (color & 255) << 16 | (color & 0xff00) | (color >> 16 & 255)
-
-
-def bright(color):
-    """r + g + b of a color_t or an 0xRRGGBB, either way round: the lighter of two, the larger."""
-    return sum(color >> s & 255 for s in (0, 8, 16))
 
 
 def grey(color):

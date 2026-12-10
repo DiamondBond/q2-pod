@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from conftest import block
+from conftest import block, box
 from fuzz import hostile
 
 MAX = 512
@@ -326,10 +326,6 @@ def test_the_child_runs_ffmpeg_on_the_path_with_its_stdout_on_the_pipe(fw):
     pipe.start(b'/mnt/mmc/a b.m4b', 0)
     assert argv == [b'/usr/bin/ffmpeg', b'-nostdin', b'-v', b'error', b'-i', b'/mnt/mmc/a b.m4b', b'-f', b'ffmetadata', b'pipe:1']
     assert (6, 1) in [c[1][:2] for c in fw.calls('fw_dup2')]
-
-
-def box(name, body=b''):
-    return struct.pack('>I', 8 + len(body)) + name + body
 
 
 def table(count, name=b'stsz'):

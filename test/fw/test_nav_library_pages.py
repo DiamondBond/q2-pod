@@ -13,7 +13,7 @@ import pytest
 
 import host
 import messy_playlists
-from conftest import FNV_PRIME, O, Deques, Files, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name, stock_stub
+from conftest import FNV_PRIME, O, Deques, Files, box, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name, stock_stub
 from conftest import Rows as HeldRows  # Rows here is Folder view's list
 from test_addon import Pg  # test_addon.py keeps the mirror
 from test_coverflow import SONGTABLE
@@ -1956,10 +1956,6 @@ def test_a_spoken_mp3_opens_chapters(fw, ui, song, mcl):
 def test_a_song_has_no_chapters(fw, ui, song, mcl):
     fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
     assert Book(fw, ui, song, mcl, path=b'/mnt/mmc/Music/song.mp3').open() is None and not fw.calls('fw_fork')
-
-
-def box(kind, payload):
-    return struct.pack('>I', 8 + len(payload)) + kind + payload
 
 
 def test_a_book_too_long_for_ram_says_so(fw, ui, song, mcl):

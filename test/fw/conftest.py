@@ -160,6 +160,10 @@ def block(fw, data=b'', size=None):
     C.memmove(p, data, len(data))
     return p
 
+def box(kind, payload=b''):
+    """An MP4 box: its size, its kind's four letters, its payload."""
+    return struct.pack('>I', 8 + len(payload)) + kind + payload
+
 def fake_lists(ui, fw):
     """A list page's widgets on ui (test_streaming's Browser, test_addon's Page): ui.page and ui.view as every
     widget, ui.timers counted, ui.drawn the rows since the last list, toasts' texts in ui.toasts, ui.sel the

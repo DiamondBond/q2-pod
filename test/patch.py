@@ -9259,9 +9259,9 @@ m.state('none',track=''); m.poll(); m.advance(250); assert m.nodes[msg]['visible
 m.close(); spot_open(m,button); assert len(m.systems)==1; m.close(); passed()
 # Until the row is opened nothing Spotify runs, a saved login on the card or not: no start, no
 # state read, no held timers.
-bare=SpotMachine({}); m=SpotMachine({BIN:bytearray(),'/mnt/mmc/.spotify/cache/credentials.json':bytearray()})
+nospot=SpotMachine({}); m=SpotMachine({BIN:bytearray(),'/mnt/mmc/.spotify/cache/credentials.json':bytearray()})
 m.state('playing')
-for _ in range(3): assert m.poll()==bare.poll()  # the same calls as a card without Spotify
+for _ in range(3): assert m.poll()==nospot.poll()  # the same calls as a card without Spotify
 assert not m.systems; passed()
 # Playing: local music stops and the headphone output is set up as stock's AirPlay page does it,
 # once; meanwhile standby and auto power-off (not the screen's timer) are held and the DAC kept on.
