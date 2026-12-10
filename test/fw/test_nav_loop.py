@@ -10,7 +10,7 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, claim, high_halves, libc
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, claim, fnv1a, high_halves, libc
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY, KEY_RETURN = (O[k] for k in ('KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY', 'KEY_RETURN'))
 KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
@@ -1057,10 +1057,7 @@ RC_LINE, RC_READ = define('RC_LINE'), define('RC_READ')
 
 def fnv_mine(copy):
     """RC_MINE's words for copy: its FNV-1a hash and its length."""
-    h = 2166136261
-    for b in copy:
-        h = (h ^ b) * 16777619 & 0xffffffff
-    return struct.pack('<II', h, len(copy))
+    return struct.pack('<II', fnv1a(copy), len(copy))
 
 
 def test_another_q2_s_copy_is_read_before_this_one_replaces_it(fw, st):
