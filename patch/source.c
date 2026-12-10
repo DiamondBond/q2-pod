@@ -98,6 +98,7 @@ static void parse(src_t *s, const char *raw) {
     s->duration = (unsigned)number(raw, "duration");
     s->position = (unsigned)number(raw, "position");
     s->at = number(raw, "at");
+    if (!s->at) s->at = now_ms(); /* none: position is as of this read */
     s->cover = (unsigned)number(raw, "cover");
 }
 

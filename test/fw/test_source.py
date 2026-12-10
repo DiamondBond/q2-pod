@@ -436,6 +436,7 @@ def test_a_malformed_state_file_is_read_safely(fw, raw, plays):
     (b'duration=200000\nposition=5000\nat=1000000000\n', '0:05', '-3:15'),     # at in the future: the position as given
     (b'duration=200000\nposition=300000\nat=1000000\n', '3:20', '-0:00'),      # past the end: held there
     (b'position=5000\nat=999000\n', '0:06', ''),                               # live: no end, no time left
+    (b'duration=200000\nposition=5000\n', '0:05', '-3:15'),                     # no at: as of the read
 ])
 def test_the_position_is_moved_on_since_at_and_held_to_the_duration(fw, fields, elapsed, remain):
     """now_ms is 1,000,000 here (World's clock_gettime)."""
