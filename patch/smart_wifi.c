@@ -78,7 +78,7 @@ int ringnav_wifi_page(widget_t *win, void *ctx) {
 static int net_page_open(void) {
     static const char *const pages[] = {
         "stream_page",         "spotify_page",    "spotbrowse_page",  "radio_page",
-        "radionp_page",        "addon_page",      "qrcode_page",      "apps_page",
+        "sourcenp_page",       "addon_page",      "qrcode_page",      "apps_page",
         "airplay_page",        "netservice_page", "synclink_page",    "wifi_page",
         "wifitransport_page",  "editwifi_dialog", "kbwifiadd_dialog", "kbwifipass_dialog",
         "onlinematching_page", "tidal_"

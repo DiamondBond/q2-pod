@@ -224,9 +224,8 @@ static struct {
 enum { MENU, PICK, STATIONS };
 enum { R_PLAYING, R_FAVS, R_FEATURED, R_TOP, R_COUNTRY, R_GENRE, A_PICK, A_SEARCH, A_SHOW };
 
-/* The lists page and the Now Playing page, while open. note: a caption over no rows (loading or a
- * failed fetch) stands in for level's list; want is the level a fetch fills, az whether it sorts it
- * A-Z. */
+/* The lists page, while open. note: a caption over no rows (loading or a failed fetch) stands in
+ * for level's list; want is the level a fetch fills, az whether it sorts it A-Z. */
 static struct {
     widget_t *page, *view, *edit; /* edit: the pull-down's search box */
     unsigned timer, go, leave;
@@ -235,12 +234,6 @@ static struct {
     list_t pick, list;
     char caption[64];
 } ui __attribute__((section(".scratch")));
-
-static struct {
-    widget_t *page, *station, *artist, *song, *info, *elapsed, *heart;
-    unsigned timer, leave, seen; /* seen: rd.serial the heart shows */
-    int ipod;                    /* Classic's layout (stream_ipod) */
-} np __attribute__((section(".scratch")));
 
 static void list_free(list_t *l) {
     free(l->buf);
@@ -442,11 +435,6 @@ int radio_media(unsigned key) {
     return 1;
 }
 
-/* A label's text, written only when it changes, so a scrolling one keeps its place. */
-static void set(widget_t *w, const char *s) {
-    if (text_differs(w, s)) widget_set_text_utf8(w, s);
-}
-
 static void later(int next, int arg);
 
 /* url's index in favs, else -1. */
@@ -519,105 +507,6 @@ const char *radio_now(char *raw, unsigned n, unsigned long long *at) {
 
 /* Now Playing's art for a station: the row's icon, or Classic's station cover. */
 const char *radio_art(int ipod) { return ipod ? "classic_light_station" : "stream_radio"; }
-
-/* The Now Playing page from rd: the station, the StreamTitle as artist - title, the stream, and the
- * heart, favourites.m3u read only when rd.serial says the station or the file changed. */
-static void np_refresh(void) {
-    char artist[256], t[128]; /* t: a translated "Can't play: %s" and q2video's reason */
-    const char *dash = strstr(rd.title, " - "), *song = dash ? dash + 3 : rd.title;
-    unsigned a = dash ? (unsigned)(dash - rd.title) : 0;
-    memcpy(artist, rd.title, a);
-    artist[a] = 0;
-    set(np.station, rd.list.n ? name_of(&rd.list, rd.at) : "");
-    if (np.ipod)
-        theme_font(np.station, ROLE_NP, FONT_ROW); /* the local page's title; by its text */
-    set(np.artist, artist);
-    if (np.seen != rd.serial && rd.list.n) {
-        list_t favs = { 0 };
-        favs_read(&favs, 0);
-        np.seen = rd.serial;
-        image_base_set_image(np.heart, fav_index(&favs, url_of(&rd.list, rd.at)) < 0 ? "play_unfav"
-                                                                                     : "play_fav");
-        list_free(&favs);
-    }
-    set(np.song, song);
-    if (!not_live(t, sizeof t))
-        tk_snprintf(t, sizeof t, rd.bitrate[0] ? "%s  %s kbps" : "%s", rd.codec, rd.bitrate);
-    set(np.info, t);
-    t[0] = 0;
-    int sec = rd.pid && rd.since ? (int)((unsigned)(now_ms() - rd.since) / 1000) : -1; /* 49 days */
-    if (sec >= 0) toolsTimeItoa(t, sec);
-    /* Classic: boxes for "-59:59" until the hour, then the hours': the running time only grows, so
-     * they never shrink while a stream plays; the next one starts on the minutes' again */
-    if (np.ipod) ipod_times(np.elapsed, 0, 0, sec < 3600 ? 600 : sec);
-    set(np.elapsed, t);
-}
-
-static int np_tick(const void *unused) {
-    if (g_backlight_status) np_refresh();
-    return 8; /* RET_REPEAT */
-}
-
-static int np_leave(const void *unused) {
-    np.leave = 0;
-    navigator_back();
-    return 0;
-}
-
-static int np_keyup(void *ctx, event_t *event) { return return_key(event, &np.leave, np_leave); }
-
-static int np_closed(void *ctx, event_t *event) {
-    stop_timer(&np.timer);
-    stop_timer(&np.leave);
-    memset(&np, 0, sizeof np);
-    return 0;
-}
-
-/* The heart: the station playing in or out of favourites.m3u. */
-static int np_heart(void *ctx, event_t *event) {
-    if (rd.list.n) toast(fav_toggle(&rd.list, rd.at));
-    return 0;
-}
-
-/* Spotify's Now Playing layout, the radio's icon for the art, and local Now Playing's heart. The
- * wheel and Centre stay stock's: the volume, and the screen. Under Classic the local page's
- * (stream_ipod), as an album: the build's station cover slanted, the station, artist and song in
- * the title's, artist's and album's rows, the stream in "3 of 12"'s, the running time left of a bar
- * that is always full, the heart. */
-static void np_open(void) {
-    if (np.page || !(np.page = page_open("radionp_page", np_closed, np_keyup))) return;
-    widget_t *page = np.page;
-    widget_t *name = label(page, 16, 12, 200, 16, "s_scrlabel_white20l", 16, SPOT_GREY);
-    widget_set_text_utf8(name, tr("Internet Radio"));
-    widget_t *art = image_create(page, SPOT_ART_X, SPOT_ART_Y, SPOT_ART_PX, SPOT_ART_PX);
-    image_set_draw_type(art, IMAGE_DRAW_SCALE_DOWN);
-    image_base_set_image(art, "stream_radio");
-    np.station = label(page, SPOT_TEXT_X, SPOT_ART_Y + 41, SPOT_TEXT_W, 28, "s_scrlabel_white20l",
-                       NP_TITLE_PX, 0xffffffffu);
-    np.artist = label(page, SPOT_TEXT_X, SPOT_ART_Y + 75, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
-                      NP_META_PX, 0xff000000u | NP_ARTIST_RGB);
-    np.song = label(page, SPOT_TEXT_X, SPOT_ART_Y + 103, SPOT_TEXT_W, 22, "s_scrlabel_white20l",
-                    NP_META_PX, 0xff000000u | NP_ALBUM_RGB);
-    np.info = label(page, SPOT_TIME_X, SPOT_TIMES_Y, 375 - 2 * SPOT_TIME_X - 80, 16,
-                    "s_scrlabel_white20l", 14, SPOT_GREY);
-    np.elapsed = label(page, 375 - SPOT_TIME_X - 80, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20r",
-                       14, SPOT_GREY);
-    /* local Now Playing's heart (tools/ipod.py img_fav) */
-    np.heart = image_create(page, 303, SPOT_ART_Y + SPOT_ART_PX - 50 + NP_ICON_PAD, 50, 50);
-    image_set_draw_type(np.heart, IMAGE_DRAW_CENTER);
-    widget_set_prop_str(np.heart, "clickable", "true");
-    widget_on(np.heart, EVT_CLICK, np_heart, 0);
-    np.seen = ~rd.serial;
-    widget_t *rows[4] = { np.station, np.artist, np.song, np.info };
-    np.ipod = stream_ipod(art, rows, np.elapsed, 0, 0, np.heart);
-    np_mark_add(&np.heart, 1); /* the flat look's heart */
-    if (np.ipod) {
-        widget_set_visible(name, 0, 0); /* the title bar names the page */
-        image_base_set_image(art, "classic_light_station");
-    }
-    np.timer = timer_add(np_tick, 0, 500);
-    np_refresh();
-}
 
 static void *fetch_worker(void *unused);
 static int menu_click(void *ctx, event_t *event), pick_click(void *ctx, event_t *event),
@@ -847,7 +736,7 @@ static int menu_click(void *ctx, event_t *event) {
         list_set(&rd.list, buf, n, 0, 0), rd.at = 0;
     }
     if (!rd.pid && !rd.wait) radio_play(rd.at);
-    np_open();
+    source_open(-1, tr("Internet Radio"));
     return 0;
 }
 
@@ -861,7 +750,7 @@ static int station_click(void *ctx, event_t *event) {
     list_copy(&rd.list, &ui.list);
     rd.owner[0] = 0;
     radio_play((int)(long)ctx);
-    np_open();
+    source_open(-1, tr("Internet Radio"));
     return 0;
 }
 
@@ -914,16 +803,15 @@ int radio_stations(const char *path, const char *owner) {
     return 1;
 }
 
-/* ringnav_keylong: Play/Pause held on a station, or on Now Playing for the one playing, adds it to
- * favourites.m3u, or takes it out when it is there. The toast's text, or 0 when top is neither. */
+/* ringnav_keylong: Play/Pause held on a station, or on Now Playing (source.c's) for the one
+ * playing, adds it to favourites.m3u, or takes it out when it is there. The toast's text, or 0 when
+ * top is neither. */
 const char *radio_hold(widget_t *top) {
     const list_t *l = &ui.list;
     int i = -1;
     if (top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "sourcenp_page"))
         return radio_fav();
-    if (np.page && top == np.page)
-        l = &rd.list, i = rd.at;
-    else if (ui.page && top == ui.page && !ui.note && ui.level == STATIONS && ui.view)
+    if (ui.page && top == ui.page && !ui.note && ui.level == STATIONS && ui.view)
         i = widget_get_prop_int(ui.view, "_ringnav_index", -1);
     if (i < 0 || i >= l->n) return 0;
     return fav_toggle(l, i);

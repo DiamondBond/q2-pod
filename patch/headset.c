@@ -123,7 +123,7 @@ static int focus(void) {
     widget_t *top = window_manager_get_top_window(window_manager());
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
     return !tk_strcmp(name, "spotify_page") || !tk_strcmp(name, "spotbrowse_page") ? 1
-           : !tk_strcmp(name, "radio_page") || !tk_strcmp(name, "radionp_page")    ? 2
+           : !tk_strcmp(name, "radio_page")                                        ? 2
            : tk_str_start_with(name, "tidal_")                                     ? 3
            : !tk_strcmp(name, "sourcenp_page")                                     ? 4
                                                                                    : 0;

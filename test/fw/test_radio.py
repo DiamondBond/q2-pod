@@ -63,11 +63,6 @@ class Ui(C.Structure):
                 ('rows', C.c_int * 6), ('sel', C.c_int * 3), ('wifi', C.c_int), ('pick', List), ('list', List), ('caption', C.c_char * 64)]
 
 
-class Np(C.Structure):
-    _fields_ = [*((k, C.c_void_p) for k in 'page station artist song info elapsed heart'.split()),
-                ('timer', C.c_uint), ('leave', C.c_uint), ('seen', C.c_uint), ('ipod', C.c_int)]
-
-
 def rd(fw):
     return fw.var('radio__rd', Rd)
 
@@ -77,7 +72,9 @@ def ui(fw):
 
 
 def np_(fw):
-    return fw.var('radio__np', Np)
+    """Now Playing: source.c's page, which shows the station while radio has the keys."""
+    from test_source import Ui  # test_source imports this file
+    return fw.var('source__ui', Ui)
 
 
 def fx(fw):
@@ -282,7 +279,8 @@ class Page:
         fw.fn('radio_open', C.c_int, C.c_void_p, C.c_void_p)(0, 0)
 
     def fn(self, name):
-        return C.cast(getattr(self.fw.lib, 'radio__' + name), C.c_void_p).value
+        """radio.c's static name, or another file's by its file__name."""
+        return C.cast(getattr(self.fw.lib, name if '__' in name else 'radio__' + name), C.c_void_p).value
 
     def live(self, name):
         """The ids of name's timers still armed."""
@@ -617,7 +615,7 @@ def test_the_next_station_shows_nothing_of_the_last(fw):
     poll(fw)
     media(fw, KEY_FWD_BTN)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p) == {'station': FEATURED[1], 'artist': '', 'song': '', 'info': 'Connecting…', 'elapsed': ''}
 
 
@@ -629,18 +627,18 @@ def test_a_station_s_error_is_its_own(fw):
     p.card.files[STATE] = b'state=error\nerror=open: Device or resource busy\n'
     rd(fw).polled -= 500
     poll(fw)
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == "Can't play: open: Device or resource busy"
     player.pid = 0  # the next can't start
     media(fw, KEY_FWD_BTN)
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == "Can't play this station"
     player.pid = 4243  # the one after starts, and fails with no reason
     media(fw, KEY_FWD_BTN)
     p.card.files[STATE] = b'state=error\n'
     rd(fw).polled -= 500
     poll(fw)
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == "Can't play this station"
 
 
@@ -677,18 +675,21 @@ def test_a_stream_with_no_bitrate_after_one_with_shows_its_codec_alone(fw):
     rd(fw).polled -= 500
     poll(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == 'AAC'
 
 
 def test_now_playing_with_no_station_to_play(fw):
-    """A .last cut short on the card: Now Playing opens on nothing, plays nothing, and its heart shows and saves
-    nothing."""
+    """A .last cut short on the card: Now Playing opens on Nothing playing, plays nothing, and its heart is unseen and
+    saves nothing."""
     p = page(fw, {LAST: b'#EXTM3U\n'})
     player = Player(fw)
     p.menu('Now Playing')
-    assert player.started == [] and np_(fw).page and now_playing(fw, p)['station'] == ''
-    p.handler(np_(fw).heart, EVT_CLICK)()
+    np = np_(fw)
+    assert player.started == [] and np.page and now_playing(fw, p)['station'] == ''
+    shown = {a[0]: a[1] for _, a in fw.calls('widget_set_visible')}
+    assert (shown[np.info], shown[np.msg], shown[np.heart]) == (0, 1, 0)
+    p.handler(np.heart, EVT_CLICK)()
     assert hearts(fw) == [] and p.toasts == [] and FAVS not in p.card.files
 
 
@@ -1745,8 +1746,11 @@ def test_the_longest_search_is_cut_at_a_whole_escape(fw, text):
 # Now Playing.
 
 def now_playing(fw, p):
+    """The station, the StreamTitle's artist and song, the stream and the running time: the page's title, artist,
+    album, detail and elapsed rows."""
     np = np_(fw)
-    return {k: p.w.text.get(getattr(np, k), '') for k in ('station', 'artist', 'song', 'info', 'elapsed')}
+    rows = {'station': 'title', 'artist': 'artist', 'song': 'album', 'info': 'detail', 'elapsed': 'elapsed'}
+    return {k: p.w.text.get(getattr(np, row), '') for k, row in rows.items()}
 
 
 def test_now_playing_shows_the_station_and_its_stream(fw):
@@ -1760,9 +1764,9 @@ def test_now_playing_shows_the_station_and_its_stream(fw):
     state.title, state.codec, state.bitrate, state.since = b'Air - La Femme d\'Argent', b'MP3', b'128', 100000 - 65000
     fw.mock('toolsTimeItoa', lambda out, sec, *_: C.memmove(out, b'%d\0' % sec, len(b'%d' % sec) + 1))
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    assert p.run('np_tick') == 8
+    assert p.run('source__tick') == 8
     assert now_playing(fw, p) == {'station': 'SomaFM Groove Salad', 'artist': 'Air', 'song': 'La Femme d\'Argent',
-                                  'info': 'MP3  128 kbps', 'elapsed': '65'}
+                                  'info': 'MP3 128 kbps', 'elapsed': '65'}
 
 
 @pytest.mark.parametrize('state, error, bitrate, info', [(b'stopped', b'', b'', 'Stopped'),
@@ -1774,7 +1778,7 @@ def test_now_playing_says_why_nothing_plays(fw, state, error, bitrate, info):
     r = rd(fw)
     r.pid, r.state, r.error = 0, state, error
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == info and now_playing(fw, p)['elapsed'] == ''
 
 
@@ -1784,7 +1788,7 @@ def test_a_stream_without_a_bitrate_shows_its_codec(fw):
     r = rd(fw)
     r.codec, r.since = b'AAC', 99000
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['info'] == 'AAC'
 
 
@@ -1793,7 +1797,7 @@ def test_the_screen_off_leaves_now_playing_alone(fw):
     play(fw, p)
     rd(fw).title = b'A - B'
     fw.var('g_backlight_status', C.c_ubyte).value = 0
-    assert p.run('np_tick') == 8 and now_playing(fw, p)['song'] == ''
+    assert p.run('source__tick') == 8 and now_playing(fw, p)['song'] == ''
 
 
 def hearts(fw):
@@ -1807,8 +1811,8 @@ def test_the_heart_is_the_station_in_favourites_and_a_tap_toggles_it(fw):
     p.handler(np_(fw).heart, EVT_CLICK)()
     assert p.toasts == ['Added to Favourites'] and p.card.files[FAVS] == m3u(('FIP', 'http://icecast.radiofrance.fr/fip-midfi.mp3'))
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
-    p.run('np_tick')  # favourites.m3u read again only when the serial moves
+    p.run('source__tick')
+    p.run('source__tick')  # favourites.m3u read again only when the serial moves
     assert hearts(fw) == ['play_unfav', 'play_fav']
 
 
@@ -1824,10 +1828,10 @@ def test_now_playing_from_the_menu_while_playing_just_opens(fw):
     p = page(fw)
     player = play(fw, p, 2)
     p.key(np_(fw).page)
-    p.run('np_leave')
+    p.run('source__leave')
     assert len(fw.calls('navigator_back')) == 1
     p.handler(np_(fw).page, EVT_DESTROY)()
-    assert bytes(np_(fw)) == bytes(C.sizeof(Np))
+    assert not np_(fw).page
     p.key(ui(fw).page)  # Featured back to the menu, which now has Now Playing
     p.run('leave')
     assert p.menu_rows() == MENU_ROWS
@@ -1838,6 +1842,7 @@ def test_now_playing_from_the_menu_while_playing_just_opens(fw):
 def test_the_session_moves_with_each_start_and_favourites_change(fw):
     """headset.c's resume is for the same session: another station, or the heart, is another."""
     p = page(fw)
+    on_page(fw)
     session = fw.fn('radio_session', C.c_uint)
     play(fw, p, 0)
     first = session()
@@ -1854,14 +1859,22 @@ def test_classic_s_now_playing_is_the_local_page_s(fw):
     fw.mock('toolsReadConfig', read)
     p = page(fw)
     play(fw, p, 0)
-    arts = [C.string_at(a[1]).decode() for _, a in fw.calls('image_base_set_image') if a[0] != np_(fw).heart]
-    assert np_(fw).ipod == 1 and arts[-2:] == ['stream_radio', 'classic_light_station']  # after the rows' arrows
-    name = [w for w, t in p.w.text.items() if t == 'Internet Radio'][-1]  # the page's, after the menu's title
-    assert (name, 0) in [a[:2] for _, a in fw.calls('widget_set_visible')]  # Classic's bar names the page
+    np = np_(fw)
+    assert np.ipod == 1 and [C.string_at(a[1]) for _, a in fw.calls('image_base_set_image') if a[0] == np.art][-1] == \
+        b'classic_light_station'
+    assert p.w.text[np.top] == 'Internet Radio' and (np.top, 0) in [a[:2] for _, a in fw.calls('widget_set_visible')]
+    assert fw.fn('source_name', C.c_char_p)() == b'Internet Radio'  # Classic's bar names the page
+
+
+def on_page(fw):
+    """ringnav_keylong's top window: anything with sourcenp_page's name."""
+    name = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('widget_get_prop_str', lambda w, key, default, *_: C.addressof(name) if C.string_at(key) == b'name' else default)
 
 
 def test_held_on_now_playing_toggles_the_station_playing(fw):
     p = page(fw)
+    on_page(fw)
     play(fw, p, 5)
     assert fw.fn('radio_hold', C.c_char_p, C.c_void_p)(np_(fw).page) == b'Added to Favourites'
     assert p.card.files[FAVS] == m3u(('NTS 1', 'https://stream-relay-geo.ntslive.net/stream'))
@@ -1872,7 +1885,7 @@ def test_a_stream_title_without_a_dash_is_the_song_alone(fw):
     play(fw, p).ends = False
     rd(fw).title = b'Station ID'
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert (now_playing(fw, p)['artist'], now_playing(fw, p)['song']) == ('', 'Station ID')
 
 
@@ -1889,7 +1902,7 @@ def test_the_running_time(fw, playing, for_s, elapsed):
     if not playing:
         media(fw, KEY_PLAY)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert now_playing(fw, p)['elapsed'] == elapsed
 
 
@@ -1898,11 +1911,11 @@ def test_a_refresh_writes_only_the_labels_that_changed(fw):
     p = page(fw)
     play(fw, p).ends = False
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     before = len(fw.calls('widget_set_text_utf8'))
     rd(fw).title = b'Air - Alpha'
-    p.run('np_tick')
-    assert {a[0] for _, a in fw.calls('widget_set_text_utf8')[before:]} == {np_(fw).artist, np_(fw).song}
+    p.run('source__tick')
+    assert {a[0] for _, a in fw.calls('widget_set_text_utf8')[before:]} == {np_(fw).artist, np_(fw).album}
 
 
 def look(p, w):
@@ -1911,43 +1924,24 @@ def look(p, w):
             p.w.ints.get((w, b'style:normal:text_color'), 0) & 0xffffffff)
 
 
-def test_now_playing_has_spotify_s_layout(fw):
-    """docs/internals.md: "Internet Radio" above, the art, the station, artist and song in Spotify's title, artist and
-    album rows, the stream from where its elapsed time starts to the running time, which is in its remaining time's
-    place."""
-    p = page(fw)
-    play(fw, p)
-    np = np_(fw)
-    radio = p.w.under(np.page, 'hscroll_label_create')
-    mark = len(p.w.made)
-    fw.fn('spotify__spot_np', None)()
-    spotify = [w for w in list(p.w.made)[mark:] if p.w.made[w][0] == 'hscroll_label_create']
-    name, track, artist, album, elapsed, remain = spotify[:6]
-    assert [look(p, w) for w in (radio[0], np.station, np.artist, np.song, np.elapsed)] == \
-        [look(p, w) for w in (name, track, artist, album, remain)]
-    (x, y, w, h), *rest = look(p, np.info)
-    (ex, ey, _, eh), *erest = look(p, elapsed)
-    assert ((x, y, h), *rest) == ((ex, ey, eh), *erest) and x + w == p.w.made[np.elapsed][2][0]
-    art = [w for w in p.w.under(np.page, 'image_create') if w != np.heart]
-    spot_art = [w for w in list(p.w.made)[mark:] if p.w.made[w][0] == 'image_create']
-    assert p.w.made[art[0]][2] == p.w.made[spot_art[0]][2]
-
-
 def test_the_art_and_the_heart_are_local_now_playing_s(fw):
     """The row's icon never scaled up in the art box; local Now Playing's heart (tools/ipod.py's img_fav): a stock
     50 px icon at the icons' row's end, its glyph's foot (NP_ICON_PAD above its box's) level with the art's, its image
-    centred, and clickable, as an image isn't by default. The page refreshes every 500 ms."""
+    centred, and clickable, as an image isn't by default; the stream's row ends short of it. The page refreshes every
+    250 ms."""
     p = page(fw)
     play(fw, p)
     np = np_(fw)
-    art = [w for w in p.w.under(np.page, 'image_create') if w != np.heart][0]
+    art = np.art
     draw = {a[0]: a[1] for _, a in fw.calls('image_set_draw_type')}
     assert draw[art] == O['IMAGE_DRAW_SCALE_DOWN'] and draw[np.heart] == O['IMAGE_DRAW_CENTER']
+    x, _, w, _ = p.w.made[np.detail][2]
+    assert x + w <= ipod.NP_ICONS_END - ipod.NP_ICON
     _, art_y, _, art_h = p.w.made[art][2]
     assert p.w.made[np.heart][2] == (ipod.NP_ICONS_END - ipod.NP_ICON, art_y + art_h + ipod.NP_ICON_PAD - ipod.NP_ICON,
                                      ipod.NP_ICON, ipod.NP_ICON)
     assert p.w.strs[(np.heart, b'clickable')] == b'true'
-    assert [ms for f, ms in p.timers if f == p.fn('np_tick')] == [500]
+    assert [ms for f, ms in p.timers if f == p.fn('source__tick')] == [250]
 
 
 @pytest.mark.parametrize('theme_, flat', [(b'0', False), (b'1', False), (b'2', True), (b'3', True)])
@@ -1974,7 +1968,7 @@ def test_classic_s_running_time_box(fw, for_s, box):
     p.clock.now = 10_000_000
     rd(fw).since = p.clock.now - for_s * 1000
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     assert [a[3] for _, a in fw.calls('widget_move_resize') if a[0] == np_(fw).elapsed][-1] == O[box]
 
 
@@ -1986,10 +1980,10 @@ def test_classic_s_rows_are_the_local_page_s_four(fw):
     play(fw, p)
     np = np_(fw)
     moved = {a[0]: a[1:5] for _, a in fw.calls('widget_move_resize')}
-    rows = [moved[w] for w in (np.station, np.artist, np.song, np.info)]
+    rows = [moved[w] for w in (np.title, np.artist, np.album, np.detail)]
     assert len({x for x, *_ in rows}) == 1
     assert all(y + h <= below for (_, y, _, h), (_, below, *_) in zip(rows, rows[1:]))
-    assert p.w.strs.get((np.station, b'style:normal:font_name'))
+    assert p.w.strs.get((np.title, b'style:normal:font_name'))
 
 
 def test_stock_s_now_playing_keeps_its_own_layout(fw):
@@ -1998,13 +1992,12 @@ def test_stock_s_now_playing_keeps_its_own_layout(fw):
     play(fw, p).ends = False
     rd(fw).since = p.clock.now - 65000
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    p.run('np_tick')
+    p.run('source__tick')
     np = np_(fw)
-    name = p.w.under(np.page, 'hscroll_label_create')[0]
-    art = [w for w in p.w.under(np.page, 'image_create') if w != np.heart][0]
-    assert not [a for _, a in fw.calls('widget_move_resize') if a[0] in p.w.under(np.page)]
-    assert (name, 0) not in [a[:2] for _, a in fw.calls('widget_set_visible')]
-    assert [C.string_at(a[1]) for _, a in fw.calls('image_base_set_image') if a[0] == art] == [b'stream_radio']
+    under = p.w.under(np.page) + p.w.under(np.info)
+    assert not [a for _, a in fw.calls('widget_move_resize') if a[0] in under]
+    assert p.w.text[np.top] == 'Internet Radio' and (np.top, 0) not in [a[:2] for _, a in fw.calls('widget_set_visible')]
+    assert [C.string_at(a[1]) for _, a in fw.calls('image_base_set_image') if a[0] == np.art][-1] == b'stream_radio'
 
 
 def test_a_second_station_tap_under_now_playing_opens_no_second_page(fw):
@@ -2020,14 +2013,14 @@ def test_now_playing_s_end_stops_its_timers(fw):
     p = page(fw)
     play(fw, p)
     p.key(np_(fw).page)  # Return, still to come
-    assert p.live('np_tick') and p.live('np_leave')
+    assert p.live('source__tick') and p.live('source__leave')
     p.handler(np_(fw).page, EVT_DESTROY)()
-    assert (p.live('np_tick'), p.live('np_leave')) == ([], [])
+    assert (p.live('source__tick'), p.live('source__leave')) == ([], [])
 
 
 def test_the_pages_go_by_the_names_the_firmware_knows_them_by(fw):
-    """headset.c's media keys: radio_page or radionp_page on top is a focused streaming page (test_headset.py), and
-    any other page is not. The title bar names Now Playing by its window's name."""
+    """headset.c's media keys: radio_page or Now Playing (sourcenp_page) on top is a focused streaming page
+    (test_headset.py), and any other page is not. The title bar names Now Playing by its window's name."""
     p = page(fw)
     play(fw, p)
     other = p.w.new(0, 'window_create')
@@ -2060,8 +2053,8 @@ def test_nothing_read_is_kept(fw):
     curl = Curl(fw)
     player = Player(fw)
     player.ends = False
-    click = {n: fw.fn('radio__' + n, C.c_int, C.c_void_p, C.c_void_p)
-             for n in ('menu_click', 'station_click', 'np_heart', 'np_closed', 'closed')}
+    click = {n: fw.fn(n if '__' in n else 'radio__' + n, C.c_int, C.c_void_p, C.c_void_p)
+             for n in ('menu_click', 'station_click', 'source__heart', 'source__closed', 'closed')}
     leave = fw.fn('radio__leave', C.c_int, C.c_void_p)
     def choose(r):
         click['menu_click'](list(ui(fw).rows).index(r), None)
@@ -2075,10 +2068,10 @@ def test_nothing_read_is_kept(fw):
         choose(R_FAVS)
         hold(fw, p, 0)
         click['station_click'](1, None)
-        click['np_heart'](None, None)
+        click['source__heart'](None, None)
         fw.var('g_backlight_status', C.c_ubyte).value = 1
-        p.run('np_tick')
-        click['np_closed'](None, None)
+        p.run('source__tick')
+        click['source__closed'](None, None)
         leave(None)
         choose(R_TOP)
         fetch(m3u(('A', 'http://a.example/')) + big)

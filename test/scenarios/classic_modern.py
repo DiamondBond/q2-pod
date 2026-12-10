@@ -187,12 +187,12 @@ for light in '01':
     drawn = list(zip(q.image_loads, [d[1][:2] for d in q.image_draws]))
     assert drawn == [(f'flat_np_{g}_{half}', (24 + 60 * i, 254)) for i, g in enumerate(('more', 'repeat1', 'heart_on'))], drawn; passed()
 
-# ... and Internet Radio's heart (radio.c np_open), under both flat themes: stock's image unseen, the flat heart drawn on the page.
+# ... and Internet Radio's heart (source.c's Now Playing), under both flat themes: stock's image unseen, the flat heart drawn on the page.
 for theme_, light in (('3', '0'), ('3', '1'), ('2', '0')):
     CONFIG.clear(); CONFIG.update(THEME=theme_, LIGHT=light, CLASSIC_LIGHT_ACCENT='9')
     r = RadioMachine({'/mnt/mmc/Radio/favourites.m3u': bytearray(b'#EXTM3U\n#EXTINF:-1,One\nhttp://one/a\n')}); r.tree['/mnt/mmc/Radio'] = [('favourites.m3u', 8)]
     r.top = r.node('window', 'home_page'); assert r.call(address=payload_syms['radio_open'], args=(0, r.event, 0, 0), gap=0, count=5_000_000) == 0
-    r.advance(0, clear=False); r.page = r.top; r.row(0); r.forked = 4343; r.row(0); rnp = r.top; assert r.nodes[rnp]['name'] == 'radionp_page'; r.advance(500)
+    r.advance(0, clear=False); r.page = r.top; r.row(0); r.forked = 4343; r.row(0); rnp = r.top; assert r.nodes[rnp]['name'] == 'sourcenp_page'; r.advance(500)
     heart = next(w for w in r.nodes[rnp]['children'] if r.nodes[w].get('image') in ('play_fav', 'play_unfav'))
     assert r.get(heart + 0x34) & 255 == 0, theme_
     r.calls = []; r.call(address=payload_syms['np_marks'], args=(rnp, r.canvas, 0, 0), gap=0)

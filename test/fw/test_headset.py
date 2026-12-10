@@ -525,7 +525,7 @@ def test_tidal_on_top_keeps_the_keys_with_stock_s_player(fw, page, running):
 
 
 @pytest.mark.parametrize('page, focused', [('spotify_page', 1), ('spotbrowse_page', 1), ('radio_page', 1),
-                                           ('radionp_page', 1), ('tidal_page', 1), ('playing_page', 0), ('', 0)])
+                                           ('sourcenp_page', 1), ('tidal_page', 1), ('playing_page', 0), ('', 0)])
 def test_a_streaming_page_on_top_is_focused(fw, page, focused):
     top_window(fw, page)
     assert fw.fn('media_focused', C.c_int)() == focused
@@ -630,7 +630,7 @@ def commands(fw):
     return out
 
 
-@pytest.mark.parametrize('page', [None, 'radio_page', 'radionp_page'])
+@pytest.mark.parametrize('page', [None, 'radio_page', 'sourcenp_page'])
 def test_a_radio_takes_the_keys_before_spotify(fw, page):
     """Wherever the user is, the Radio's own pages too: Play/Pause stops the station, once (a key handled twice
     would start it again), and Spotify hears nothing."""

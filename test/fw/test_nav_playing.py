@@ -2407,7 +2407,7 @@ def test_smart_awake_holds_the_screen_on_off_the_art_page_while_playing(fw, ui, 
 # Classic's Spotify and Internet Radio Now Playing (stream_ipod): the local page's places, and the art's frame
 # goes with the page that set it.
 def stream(fw, ui, with_bar=True):
-    page = ui.widget(ui.wm, 'radionp_page', 0, 0, 375, 320, kind='window')
+    page = ui.widget(ui.wm, 'sourcenp_page', 0, 0, 375, 320, kind='window')
     art = ui.widget(page, 'art', 0, 0, 166, 166)
     texts = (C.c_void_p * 4)(*[ui.widget(page, f't{i}') for i in range(4)])
     elapsed, remain = ui.widget(page, 'elapsed'), ui.widget(page, 'remain')

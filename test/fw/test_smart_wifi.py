@@ -229,7 +229,7 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('a time sync pending with no link', flag('g_syncnettime_flag', 1), False),
          ('a link with nothing to do', Q2.up, False),
          *((f'{name} open', pages(name), True) for name in (
-             'stream_page', 'spotify_page', 'spotbrowse_page', 'radio_page', 'radionp_page', 'addon_page', 'qrcode_page',
+             'stream_page', 'spotify_page', 'spotbrowse_page', 'radio_page', 'sourcenp_page', 'addon_page', 'qrcode_page',
              'apps_page', 'airplay_page', 'netservice_page', 'synclink_page', 'wifi_page', 'wifitransport_page',
              'editwifi_dialog', 'kbwifiadd_dialog', 'kbwifipass_dialog', 'onlinematching_page', 'tidal_main_page')),
          ('Streaming under Now Playing', pages('stream_page', 'playing_page'), True),

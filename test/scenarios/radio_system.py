@@ -32,7 +32,7 @@ m.row(2); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
 m.advance(250); assert m.labels()[-1]=='Connecting to Wi-Fi…' and not m.threads
 m.link=1; m.advance(250); assert m.labels()[-1]=='Loading…' and len(m.threads)==1; passed()
 m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); page=radio_open(m); m.row(1); m.forked=4343
-m.row(1); np=m.top; assert m.nodes[np]['name']=='radionp_page' and 'fork' not in [c[0] for c in m.calls]
+m.row(1); np=m.top; assert m.nodes[np]['name']=='sourcenp_page' and 'fork' not in [c[0] for c in m.calls]
 assert 'player_stop' in [c[0] for c in m.calls]  # the local track stops now, not once the station starts
 m.advance(500); assert m.labels(np)[4]=='Connecting…'
 m.poll(); assert 'fork' not in [c[0] for c in m.calls]
