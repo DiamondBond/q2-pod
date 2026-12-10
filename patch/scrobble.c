@@ -8,7 +8,7 @@
 
 #define LOG_FILE PEQ_ROOT "/mnt/mmc/.scrobbler.log"
 #define INI_FILE PEQ_ROOT "/mnt/mmc/.scrobble.ini"
-/* supplied by the firmware, no card setup; netupdate.c, radio.c and onlinematch.c verify by it too
+/* supplied by the firmware, no card setup; netupdate.c and onlinematch.c verify by it too
  * (tls_easy): ISRG, GTS Root R4, DigiCert G2 and github.com's roots */
 #define CA_FILE PEQ_ROOT "/etc/scrobble-ca.pem"
 #define BATCH 50 /* Last.fm's limit; ListenBrainz takes 100 */

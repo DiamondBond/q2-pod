@@ -1124,8 +1124,8 @@ static void poll_one(app_t *a) {
  *   "v LEVEL", "v LEVEL ARG"          the volume, 0 to 100, to a game with the sound (game_volume)
  * Play/Pause and the side buttons stay the music's, as stock has them under the Games page, unless
  * the game's q2app says audio=1: the sound is then the game's (player_stop and dac_take before it
- * starts, as radio_start; the output device and, on Bluetooth or USB, the volume as its arguments,
- * as q2video gets them, and opened as q2video opens them, video.c sound_open; g_dacoff_time held
+ * starts; the output device and, on Bluetooth or USB, the volume as its arguments, as q2video
+ * gets them, and opened as q2video opens them, video.c sound_open; g_dacoff_time held
  * while it runs), those keys reach it as "k d|u 171", 222 and 223, a headset's buttons do nothing
  * (headset.c media_key, media_set_playing), and the idle quit below is left to the game, which
  * alone knows whether it is playing. Music stays stopped when it ends. The game
@@ -1267,9 +1267,9 @@ static void game_view(void) {
  * status and place kept at the take are put back first: a jack, USB or Bluetooth change under the
  * game ran stock's player_save_stop and player_save_start on the stopped player, the start refused
  * (ringnav_start_player), and that start's mclSetSavePlayStatus(1) would make this one return at
- * once. No player_stop before it: its mclClearSeekTime would drop the place. Spotify and a station
- * stay paused, as after an audio=1 game: spot_yield gave Spotify up (spot_set_playing then does
- * nothing) and radio_stop ended the station. */
+ * once. No player_stop before it: its mclClearSeekTime would drop the place. Spotify stays
+ * paused, as after an audio=1 game: spot_yield gave Spotify up (spot_set_playing then does
+ * nothing). */
 static void sound_back(void) {
     int back = gm.back;
     gm.audio = gm.back = 0;
@@ -1303,7 +1303,6 @@ static void game_sound(void) {
         gm.back = media_owner() == 1 ? mclGetPlayStatus() : 0;
         headset_manual();
         spot_yield();
-        radio_stop();
         if (gm.back == 2 || gm.back == 3) /* the place, as player_save_stop reads it */
             mclGetPlayTime(&gm.seek, &len), player_save_stop();
         else
@@ -1362,7 +1361,6 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     if (a->audio == 1) {
         headset_manual();
         spot_yield();
-        radio_stop();
         player_stop();
         dev = output_device(vol);
         if (!dev) dac_take();
@@ -1556,7 +1554,7 @@ static void game_poll(void) {
     /* behind Now Playing the screen sleeps and Auto power-off counts on their timers; standby,
      * which unmounts the card, waits while the game runs from it */
     reset_poweroptions_timer(1, !gm.native, !gm.native);
-    if (gm.audio) { /* the DAC kept on, as radio_poll; the idle quit is the game's own */
+    if (gm.audio) { /* the DAC kept on, as spot_poll; the idle quit is the game's own */
         if (I(g_dacoff_time, 0) > 0) I(g_dacoff_time, 0) = 0;
         return;
     }

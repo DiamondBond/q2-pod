@@ -147,28 +147,27 @@ assert wm_event_type(0x5388d0)==O['EVT_KEY_UP']==0x114
 assert wm_event_type(0x538898)==O['EVT_KEY_UP_BEFORE']==0x115
 passed()
 
-for page_name in ('folder_page','localmusic_page','allmusic_page','radio_page'):
+for page_name in ('folder_page','localmusic_page','allmusic_page'):
     for empty in (False,True):
         for distance in (0,7,8,47,48,49):
-            m=PullMachine(); m.handlers[payload_syms['radio_search']]='stock_radio_search'  # a payload call: no t9
+            m=PullMachine()
             if page_name=='folder_page':
                 w,rows,es=m.table_page(name=page_name)
                 if empty:m.word(w+O['TABLE_ROWS'],0);m.nodes[w]['children']=[]
             else:w,es=m.page_list(0 if empty else 5,name=page_name)
             page=m.top;m.start_pull(page,w)
             m.emit(page,O['EVT_POINTER_MOVE_BEFORE'],y=60+distance)
-            # Local Songs' stock search is iPod's; Internet Radio's own search is in both.
-            enabled=page_name in ('radio_page','localmusic_page')
+            # Local Songs' stock search is iPod's.
+            enabled=page_name=='localmusic_page'
             assert bool(m.prompt(page)['visible'])==(enabled and distance>=8)
             if enabled and distance>=8:
                 assert m.prompt(page)['text']==('Release to search' if distance>=48 else 'Pull to search')
                 assert m.click(es[0])==11 if es else True
             # click() normally uses a one-second gap; gesture state still belongs to the page.
             m.emit(page,O['EVT_POINTER_UP_BEFORE'],y=60+distance)
-            radio=lambda: [c for c in m.calls if c[0]=='stock_radio_search']
-            assert len(m.searches()+radio())==(1 if enabled and distance>=48 else 0) and not (radio() and page_name!='radio_page')
+            assert len(m.searches())==(1 if enabled and distance>=48 else 0)
             m.emit(page,O['EVT_POINTER_UP_BEFORE'],y=120)
-            assert len(m.searches()+radio())==(1 if enabled and distance>=48 else 0)
+            assert len(m.searches())==(1 if enabled and distance>=48 else 0)
             assert not m.prompt(page)['visible']
             passed()
 
@@ -183,15 +182,15 @@ for boot,view,want in ((classic_light_boot,'scroll_view_localmusic',1),(classic_
 passed()
 # A failed registration leaves no partial page callbacks; retry binds each event once.
 for fail in ('EVT_WINDOW_BACKGROUND','EVT_POINTER_UP_BEFORE'):
-    m=PullMachine();m.handlers[payload_syms['radio_search']]='stock_radio_search'
-    w,es=m.page_list(5,name='radio_page');page=m.top
+    m=PullMachine()
+    w,es=m.page_list(5,name='localmusic_page');page=m.top
     before=list(m.nodes[page].get('handlers',[]));m.pull_bind_fail=O[fail]
     m.start_pull(page,w)
     assert m.nodes[page].get('handlers',[])==before and not m.nodes[page].get('_pull_bound',0)
     m.pull_bind_fail=None;m.start_pull(page,w)
     handlers=m.nodes[page]['handlers'];assert len(handlers)==len(before)+6 and len(handlers)==len(set(handlers))
     m.emit(page,O['EVT_POINTER_MOVE_BEFORE'],y=120);m.emit(page,O['EVT_POINTER_UP_BEFORE'],y=120)
-    assert len([c for c in m.calls if c[0]=='stock_radio_search'])==1
+    assert len(m.searches())==1
     passed()
 
 # Local Songs' virtual table keeps its rows and top offset across a search.

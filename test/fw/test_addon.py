@@ -15,7 +15,8 @@ from conftest import O, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, Config, Deques, Dirent,
 from fuzz import hostile
 from test_coverflow import png  # an icon's header
 from test_netupdate import JOB_INSTALL, JOB_REMOVE, SH_CANCELLED, SH_CARD, SH_NET, SH_OK, Sh, Store, needing  # test_netupdate.py keeps netupdate.c's App Store mirror
-from test_radio import SPOT_SOCK, Hs, Rd, Sp, execl, mixer  # noqa: F401  the mirrors; the child's execl calls; USB_MIXER, for a USB DAC's volume
+from test_headset import Hs  # each file keeps its own state's mirror
+from test_streaming import SPOT_SOCK, Sp
 from test_tidal import Au, Queue, free_stubbed  # test_tidal.py keeps tidal.c's au mirror
 from test_nav_loop import toasts
 
@@ -219,6 +220,21 @@ class World:
 
 def ap(fw):
     return fw.var('addon__ap', Ap)
+
+
+def execl(fw):
+    """The child's execl calls, each up to its NULL (the stub sees six arguments), read while its stack holds them."""
+    calls = []
+
+    def run(*args):
+        calls.append([])
+        for a in args:
+            if not a:
+                break
+            calls[-1].append(C.string_at(a))
+        return -1
+    fw.mock('fw_execl', run)
+    return calls
 
 
 def valid_id(fw, s):
@@ -2585,32 +2601,32 @@ def test_another_player_lets_end_go(fw, mcl):
     s, t = Sleep(fw), Track(fw, mcl)
     s.read(b'end')
     t.at(100)
-    rd = fw.var('radio__rd', Rd)
-    rd.pid, rd.active = 99, 1  # Internet Radio playing
+    sp = fw.var('spotify__sp', Sp)
+    sp.active = sp.playing = 1  # Spotify playing
     t.at(199)
     t.ends()
     assert sl(fw).end == 0 and s.paused() == 0
 
 
 def test_another_player_taking_over_as_the_track_ends_is_let_go_unpaused(fw, mcl):
-    """The "end" timer waits on the local player's track: with the Radio playing by the pass that sees the queue move on from
-    the track's last seconds, the timer is let go and the station plays on."""
+    """The "end" timer waits on the local player's track: with Spotify playing by the pass that sees the queue move on from
+    the track's last seconds, the timer is let go and Spotify plays on."""
     s, t = Sleep(fw), Track(fw, mcl)
-    fw.mock('fw_waitpid', lambda pid, *_: pid)  # a station asked to end does
     s.read(b'end')
     t.at(199)
-    rd = fw.var('radio__rd', Rd)
-    rd.pid, rd.active = 99, 1  # Internet Radio playing
+    sp = fw.var('spotify__sp', Sp)
+    sp.active = sp.playing = 1  # Spotify playing
     t.at(0, pos=4)
-    assert sl(fw).end == 0 and s.paused() == 0 and rd.pid == 99 and (b'/tmp/q2-foo.sleep',) in s.world.of('unlink')
+    assert sl(fw).end == 0 and s.paused() == 0 and sp.playing == 1 and (b'/tmp/q2-foo.sleep',) in s.world.of('unlink')
+    assert not fw.calls('fw_sendto')  # nothing told to librespot
 
 
-@pytest.mark.parametrize('status,radio,end', [(1, 0, 0), (2, 1, 0), (2, 0, 1), (3, 0, 1)])
-def test_end_needs_the_local_player_playing_or_paused(fw, mcl, status, radio, end):
+@pytest.mark.parametrize('status,spotify,end', [(1, 0, 0), (2, 1, 0), (2, 0, 1), (3, 0, 1)])
+def test_end_needs_the_local_player_playing_or_paused(fw, mcl, status, spotify, end):
     s = Sleep(fw)
     Track(fw, mcl)
     fw.mock('mclGetPlayStatus', lambda *_: status)
-    fw.var('radio__rd', Rd).active = radio
+    fw.var('spotify__sp', Sp).active = spotify
     s.read(b'end')
     assert sl(fw).end == end and sl(fw).owner == end and len(s.world.of('unlink')) == 1 - end
 
@@ -3598,15 +3614,15 @@ def test_the_game_has_the_sound_through_the_take(fw):
 
 
 @pytest.mark.parametrize('how', ['a game with the sound starts', 'a running game takes it'])
-def test_the_sound_going_to_a_game_ends_the_radio_s_station_pauses_spotify_and_is_a_manual_change(fw, how):
-    """The Radio's station ends, a playing Spotify is told to pause as before any local start (spot_yield), and the
-    headset counts a manual change (headset_manual)."""
+def test_the_sound_going_to_a_game_pauses_spotify_and_is_a_manual_change(fw, how):
+    """A playing Spotify is told to pause as before any local start (spot_yield), and the headset counts a manual
+    change (headset_manual)."""
     if how == 'a game with the sound starts':
         g = CardGame(fw, snake=b'name=Snake\ngame=1\naudio=1\n')
     else:
         g, _ = switched(fw)
-    rd, sp, ears = fw.var('radio__rd', Rd), fw.var('spotify__sp', Sp), fw.var('headset__hs', Hs)
-    rd.active = sp.active = sp.playing = 1
+    sp, ears = fw.var('spotify__sp', Sp), fw.var('headset__hs', Hs)
+    sp.active = sp.playing = 1
     fw.mock('sleep_ms', lambda ms, *_: setattr(g.world, 'ms', g.world.ms + ms))  # no state file: Spotify reads as not playing, so spot_yield returns after one 20 ms sleep
     epoch = ears.epoch
     if how == 'a game with the sound starts':
@@ -3615,7 +3631,7 @@ def test_the_sound_going_to_a_game_ends_the_radio_s_station_pauses_spotify_and_i
         g.world.files[SOUND] = b'game'
         g.poll(500)
     assert fw.fn('addon_game_audio', C.c_int)() == 1
-    assert (rd.active, sp.active) == (0, 0) and (SPOT_SOCK.encode(), b's') in g.sent and ears.epoch > epoch
+    assert sp.active == 0 and (SPOT_SOCK.encode(), b's') in g.sent and ears.epoch > epoch
 
 
 def test_a_game_taking_the_sound_over_bluetooth_is_told_the_device_and_its_volume_and_the_dac_is_left(fw):
@@ -3861,7 +3877,7 @@ def test_a_level_is_never_over_100_nor_the_maximum_volume(fw, most, asked, level
     assert volumes(fw) == ([(level, 1)], [(level, b'PLAYSET', b'VOLUME')])
 
 
-@pytest.mark.parametrize('left, kept', [(1, 0), (-1, -1)])  # -1: the DAC was off at the start; dac_take powered it on and left the flag, as radio_poll does
+@pytest.mark.parametrize('left, kept', [(1, 0), (-1, -1)])  # -1: the DAC was off at the start; dac_take powered it on and left the flag, as spot_poll does
 def test_a_game_with_the_sound_clears_a_dac_off_countdown_and_leaves_a_flag_of_minus_one_alone(fw, left, kept):
     g = loud(fw)
     dac = fw.var('fw_ctx_g_dacoff_time', C.c_int)
@@ -8748,15 +8764,15 @@ def test_a_pass_with_no_place_or_state_to_tell_writes_nothing_and_a_later_one_te
     assert n.now() == b'4\t1\tplaying\t0\t200\n'
 
 
-@pytest.mark.parametrize('other', ['local', 'tidal', 'older', 'radio'])
+@pytest.mark.parametrize('other', ['local', 'tidal', 'older', 'spotify'])
 def test_another_queue_playing_is_told_as_a_stop_at_once(fw, mcl, other):
     n = Now(fw, mcl, rows=('app:7:0', '12345', 'app:6:0'))
     n.start()
     n.step(sec=30)
     if other == 'local':
         mcl.type = 0xf001
-    elif other == 'radio':
-        fw.var('radio__rd', Rd).active = 1
+    elif other == 'spotify':
+        fw.var('spotify__sp', Sp).active = 1
     else:
         mcl.pos = 1 if other == 'tidal' else 2
     n.step()

@@ -1,11 +1,9 @@
-"""patch/video.c, q2video (docs/internals.md#q2video): Internet Radio's sound (-r) and Spotify's sink (-s), run
-whole as the program it is (video_host.py) on a Q2 made of its stubs (Q2 below).
+"""patch/video.c, q2video (docs/internals.md#q2video): Spotify's sink (-s), run whole as the program it is
+(video_host.py) on a Q2 made of its stubs (Q2 below).
 
-Each ffmpeg it starts runs video.c's own child's half up to its exec (video_host.py), so the command line and
-the descriptors it keeps across exec are the ones video.c gave it, and the stand-in ffmpeg answers from those
-alone: its report on its 2, and the sound on whatever it holds as the output's pipe:N. The sound thread is a model
-as the main loop sees it (au.played rising with the sound heard, au.done at the end); it runs for real on its own
-and as Spotify's sink. Expected values come from what video.c's comments and docs/internals.md say it does."""
+The sound thread is a model as the main loop sees it (au.done at the sound's end, au.error when the output is lost); it
+runs for real on its own and where a test says so. Expected values come from what video.c's comments and
+docs/internals.md say it does."""
 import ctypes as C
 import json
 import os
@@ -19,28 +17,22 @@ import host
 import video_host
 
 URL = 'http://radio.example/stream'
-JACK, BT, USB = 'plughw:0,0', 'plug:bluealsa', 'usb'  # the outputs demo names (radio.c output_device)
-RADIO_STATE, RADIO_SOCK, SINK_SOCK = '/tmp/q2radio.state', '/tmp/q2radio.sock', '/tmp/q2sink.sock'
+JACK, BT, USB = 'plughw:0,0', 'plug:bluealsa', 'usb'  # the outputs demo names (output_volume.c output_device)
+SINK_SOCK = '/tmp/q2sink.sock'
 MONO, SWAP = '/tmp/q2mono', '/tmp/q2swap'
 DEMO_FDS = (3, 5, 9)  # descriptors q2video inherits from demo, the first one past stdio's among them
-# MIPS o32's numbers, as video.c declares them
-O_CREAT, O_TRUNC, O_CLOEXEC = 0x100, 0x200, 0x80000
-F_SETFD, FD_CLOEXEC = 2, 1
-SIGKILL, SIGCHLD = 9, 18
+O_CLOEXEC = 0x80000  # MIPS o32's number, as video.c declares it
 EBUSY, ENODEV, EPIPE = 16, 19, 32
 DAC_PCM, DAC_MUTE = 0xc0044d1b, 0xc0044d1f  # /dev/shanling_dac's, as hciplayer sets them
 POLLIN, POLLHUP = 1, 0x10
 S16_LE, RW_INTERLEAVED = 2, 3  # alsa-lib's SND_PCM_FORMAT_ and SND_PCM_ACCESS_
 STRERROR = {EBUSY: b'Device or resource busy', ENODEV: b'No such device', EPIPE: b'Broken pipe'}
 CARDS = b' 0 [Codec          ]: Codec - Q2 Codec\n                      Q2 Codec\n'
-BANNER = ['ffmpeg version 4.2 Copyright (c) 2000-2019 the FFmpeg developers', '  built with gcc 7.3.0 (GCC)',
-          '  configuration: --enable-gpl --enable-small', '  libavutil      56. 31.100 / 56. 31.100']
 
 
 class Au(C.Structure):
     """video.c's au: the sound thread's state, shared with the main loop."""
-    _fields_ = [('pcm', C.c_void_p), ('fd', C.c_int), ('gain', C.c_int), ('done', C.c_int), ('played', C.c_long),
-                ('error', C.c_char * 64), ('buffer', C.c_ulong)]
+    _fields_ = [('pcm', C.c_void_p), ('gain', C.c_int), ('done', C.c_int), ('error', C.c_char * 64)]
 
 
 class PollFd(C.Structure):
@@ -58,24 +50,9 @@ def curve(v):
     return 65536 * (2 * v if v < 50 else 100 + 18 * (v - 50)) // 1000
 
 
-def outputs(argv):
-    """ffmpeg's outputs after its input: [(N of pipe:N, {option: value})]."""
-    out, opts, i = [], {}, argv.index('-i') + 2
-    while i < len(argv):
-        if argv[i].startswith('pipe:'):
-            out.append((int(argv[i][5:]), opts))
-            opts, i = {}, i + 1
-        elif argv[i] == '-vn':
-            opts['-vn'], i = '', i + 1
-        else:
-            opts[argv[i]], i = argv[i + 1], i + 2
-    return out
-
-
-def plan(begins, end=None, lost=None):
-    """The sound a pipe carries, for the sound thread's model (absolute ms): it begins (None: never), the pipe ends,
-    the output is lost."""
-    return {'begins': begins, 'end': end, 'lost': lost}
+def plan(end=None, lost=None):
+    """The sound a pipe carries, for the sound thread's model (absolute ms): the pipe ends, the output is lost."""
+    return {'end': end, 'lost': lost}
 
 
 def pcm(frames):
@@ -98,37 +75,20 @@ def mix(sound, mono, swap):
 
 
 class Pipe:
-    """A pipe from its read end: the pieces its writer sends, (time, bytes or a function making them), then EOF
-    once nothing holds the write end, neither q2video (until it closes its copy) nor an ffmpeg (until it ends)."""
+    """A pipe from its read end: the pieces its writer sends, (time, bytes or a function making them), then EOF."""
     def __init__(self):
         self.pieces: Iterator[tuple] = iter(())
         self.head: tuple | None = None
         self.buf = b''
-        self.held = 1
-        self.readers = 1
-        self.run: Run | None = None
         self.plan: dict | None = None
 
-    def feed(self, run, pieces):
-        self.run, self.pieces = run, iter(pieces)
+    def feed(self, pieces):
+        self.pieces = iter(pieces)
         self.head = next(self.pieces, None)
-        if run is not None:
-            run.pipes.append(self)
-
-    def unread(self):
-        return bool(self.buf) or self.head is not None
 
     def ready(self, now):
-        """When a read won't block: now (data or EOF), a later time, or None (not as things stand)."""
-        if self.buf:
-            return now
-        if self.head is not None:
-            return max(now, self.head[0])
-        if self.held:
-            return None
-        if self.run is not None and self.run.alive(now):
-            return self.run.end
-        return now
+        """When a read won't block: now (data or EOF) or a later time."""
+        return now if self.buf or self.head is None else max(now, self.head[0])
 
     def data(self, now):
         return self.ready(now) == now and (bool(self.buf) or self.head is not None)
@@ -151,82 +111,13 @@ class End:
 
 
 class OpenFile:
-    def __init__(self, path, writable):
-        self.path, self.writable, self.pos = path, writable, 0
-
-
-class Run:
-    """One ffmpeg: its pid, path and command line, the descriptors it kept across exec (n: what q2video had there,
-    and which of q2video's descriptors it came from), when it started and when its output ends."""
-    def __init__(self, pid, path, argv, fds, origins, start):
-        self.pid, self.path, self.argv, self.fds, self.origins, self.start = pid, path, argv, fds, origins, start
-        self.end: int | None = start
-        self.killed: int | None = None
-        self.reaped: int | None = None
-        self.pipes: list[Pipe] = []
-
-    def stop(self, now):
-        """It ends now, writing nothing more (a broken pipe)."""
-        self.end = now
-        for pipe in self.pipes:
-            pipe.pieces, pipe.head = iter(()), None
-
-    def alive(self, now):
-        """Not killed, and not done: its output unread (it blocks on a full pipe) or still to come."""
-        return self.killed is None and (self.end is None or now < self.end or any(p.unread() for p in self.pipes))
-
-    def opt(self, name):
-        return self.argv[self.argv.index(name) + 1] if name in self.argv else None
-
-    def writes(self, n):
-        """The pipe this ffmpeg holds as its n, if it holds one there."""
-        end = self.fds.get(n)
-        return end.pipe if isinstance(end, End) and end.write else None
-
-
-class Station:
-    """One ffmpeg start on a station: its report's lines (ms after the start, line), the ms its sound comes, the
-    stream ends and the output is lost (None: never)."""
-    def __init__(self, lines=(), sound=None, end=None, lost=None):
-        self.lines, self.sound, self.end, self.lost = list(lines), sound, end, lost
-
-
-def icy(title='Artist - Song', bitrate='128'):
-    """Stock ffmpeg 4.2's report on an MP3 station with -icy 1, at -loglevel verbose."""
-    return [(0, f"[http @ 0x6e4a20] Opening '{URL}' for reading"), (300, f"Input #0, mp3, from '{URL}':"),
-            (300, '  Metadata:'), (300, f'    icy-br          : {bitrate}'), (300, '    icy-genre       : Jazz'),
-            (300, '    icy-name        : Station'), (300, f'    StreamTitle     : {title}'),
-            (300, '  Duration: N/A, start: 0.000000, bitrate: 128 kb/s'),
-            (300, '    Stream #0:0: Audio: mp3 (mp3float), 44100 Hz, stereo, fltp, 128 kb/s'), (310, 'Stream mapping:'),
-            (310, '  Stream #0:0 -> #0:0 (mp3 (mp3float) -> pcm_s16le (native))'), (310, "Output #0, s16le, to 'pipe:4':"),
-            (310, '    Stream #0:0: Audio: pcm_s16le, 48000 Hz, stereo, s16, 1536 kb/s')]
-
-
-def update(at, title):
-    """A StreamTitle change, which libavformat's http logs at verbose."""
-    return at, f'[http @ 0x6e4a20] Metadata update for StreamTitle: {title}'
-
-
-def ogg(artist='Artist 1', title='Song 1', codec='vorbis'):
-    """Stock ffmpeg 4.2's report on an Ogg station (Icecast's, with no ICY tags), its first song's Vorbis comments under
-    its stream with their keys in capitals, and again under the sound's output."""
-    tags = [f'      {k:<16}: {v}' for k, v in (('ARTIST', artist), ('TITLE', title)) if v]
-    lines = [f"Input #0, ogg, from '{URL}':", '  Duration: N/A, start: 0.000000, bitrate: N/A',
-             f'    Stream #0:0: Audio: {codec}, 48000 Hz, stereo, fltp, 128 kb/s', '    Metadata:', *tags,
-             '      SUBTITLE        : Live', 'Stream mapping:',
-             f'  Stream #0:0 -> #0:0 ({codec} (native) -> pcm_s16le (native))',
-             "Output #0, s16le, to 'pipe:4':", '  Metadata:', '    encoder         : Lavf58.29.100',
-             '    Stream #0:0: Audio: pcm_s16le, 48000 Hz, stereo, s16, 1536 kb/s', '    Metadata:', *tags]
-    return [(300 + i, x) for i, x in enumerate(lines)]  # in order: the stand-in sorts a millisecond's lines
-
-
-REFUSED = [(0, '[tcp @ 0x6e4a20] Connection to tcp://radio.example:80 failed: Connection refused'),
-           (0, f'{URL}: Connection refused')]
+    def __init__(self, path):
+        self.path, self.pos = path, 0
 
 
 class Q2:
     """The Q2 around q2video: each call it makes is answered here. The clock (ms) moves only when it polls, sleeps
-    or blocks; files, pipes, the DAC, ALSA, demo's datagram keys, and ffmpeg."""
+    or blocks; files, stdin's pipe, the DAC, ALSA and demo's datagram keys."""
     def __init__(self, video):
         self.v = video
         self.au = video.var('video__au', Au)
@@ -234,72 +125,44 @@ class Q2:
         self.t0 = self.now = 3_600_000  # CLOCK_MONOTONIC: an hour after boot
         self.horizon = 120_000
         self.fds: dict[int, object] = {0: 'stdin', 1: 'stdout', 2: 'stderr', **{fd: 'demo' for fd in DEMO_FDS}}
-        self.cloexec: set[int] = set()
         self.closed: list[int] = []
         self.files: dict[str, bytes] = {'/proc/asound/cards': CARDS}
         self.maps: dict[str, C.c_int] = {}
-        self.renamed: list[tuple] = []
         self.unlinked: list[tuple] = []
         self.buffers: list[object] = []
         self.errors: list[str] = []
         self.sleeps: list[tuple] = []
         self.env: list[tuple] = []
-        self.signals: list[tuple] = []
         self.setenv_ok = True
-        self.stations: dict[str, list[Station]] = {}
-        self.runs: list[Run] = []
-        self.forks: list[int | None] = []  # a test's answers to the next forks: -1 refused, 0 this process the child
-        self.refuse_pipes: list[bool] = []
-        self.execs: list[dict] = []
-        self.exits: list[int] = []
-        self.kills: list[tuple] = []
-        self.child: Run | None = None  # the process whose child's half runs, until its exec
-        self.in_child = False
-        self.child_fds: dict[int, int] = {}
-        self.child_cloexec: set[int] = set()
-        self.read_pipes: list[Pipe] = []
         self.busy: dict[str, int] = {}  # a PCM's open says EBUSY until ms after t0: hciplayer still holds it
         self.params_busy: dict[str, int] = {}  # bluealsa claims its PCM at set_params
-        self.alsa_fds = 0
         self.pcm_name = ''
-        self.pcm_fds: list[int] = []
         self.pcm_log: list[tuple] = []
         self.rate = 0
         self.written = array('h')
         self.write_answers: list[int] = []
-        self.delay = self.delay_error = 0
-        self.filling = False  # ALSA before it starts: all that was written still in its buffer, the delay
-        self.buffer = self.avail = 0  # ALSA's ring and its free part, frames: by default nothing held in it
         self.strings: dict[int, int] = {}
         self.dac: list[tuple] = []
         self.real_writer = False  # the sound thread's body runs, whole, when it is started; else its model
         self.in_writer = False
-        self.threads: list[tuple] = []
-        self.thread_pipes: list[Pipe | None] = []
-        self.joins: list[int] = []
+        self.threads: list[int] = []
         self.sound: dict | None = None
         self.keys: list[tuple] = []
         self.listening = False
         self.bound: list[str] = []
         self.sockets: list[tuple] = []
-        mocks = {'setenv': self.setenv, 'close': self.close, 'signal': self.signal, 'open': self.open, 'read': self.read,
-                 'write': self.write, 'ioctl': self.ioctl, 'mmap': self.mmap,
-                 'socket': self.socket, 'bind': self.bind, 'recv': self.recv, 'unlink': self.unlink,
-                 'rename': self.rename, 'pipe2': self.pipe2, 'fcntl': self.fcntl, 'fork': self.fork, 'dup2': self.dup2,
-                 'execv': self.execv, '_exit': self.exit, 'kill': self.kill, 'waitpid': self.waitpid, 'poll': self.poll,
-                 'usleep': self.usleep, 'clock_gettime': self.clock, 'pthread_create': self.thread,
-                 'pthread_join': self.join,
+        mocks = {'setenv': self.setenv, 'close': self.close, 'open': self.open, 'read': self.read, 'ioctl': self.ioctl,
+                 'mmap': self.mmap, 'socket': self.socket, 'bind': self.bind, 'recv': self.recv, 'unlink': self.unlink,
+                 'poll': self.poll, 'usleep': self.usleep, 'pthread_create': self.thread,
                  'snd_pcm_open': self.pcm_open, 'snd_pcm_set_params': self.pcm_params, 'snd_pcm_close': self.pcm('close'),
-                 'snd_pcm_drop': self.pcm('drop'), 'snd_pcm_prepare': self.pcm('prepare'),
                  'snd_pcm_drain': self.pcm('drain'), 'snd_pcm_writei': self.writei, 'snd_pcm_recover': self.recover,
-                 'snd_pcm_delay': self.pcm_delay, 'snd_pcm_avail': lambda *_: self.avail,
-                 'snd_pcm_get_params': self.pcm_get_params, 'snd_strerror': self.strerror}
+                 'snd_strerror': self.strerror}
         for name, fn in mocks.items():
             video.mock(f'fw_{name}', fn)
 
     # What a test does
     def run(self, *args):
-        """q2video with args, to its end: main's status, or the one _exit was given."""
+        """q2video with args, to its end: main's status."""
         argv = [b'/usr/bin/q2video', *(a.encode() for a in args)]
         table = (C.c_char_p * (len(argv) + 1))(*argv)
         return self.v.fn('fw_video_run', C.c_int, C.c_int, C.POINTER(C.c_char_p))(len(argv), table)
@@ -319,7 +182,6 @@ class Q2:
     def stdin(self, data=b'', piece=2048, sound=None, hook=None):
         """librespot's sound on stdin, data in pieces then EOF (hook(i) before the i-th); sound: the model's plan."""
         pipe = Pipe()
-        pipe.held = 0
         def pieces():
             for i in range(0, len(data), piece):
                 def chunk(i=i):
@@ -327,17 +189,12 @@ class Q2:
                         hook(i // piece)
                     return data[i:i + piece]
                 yield self.t0, chunk
-        pipe.feed(None, pieces())
+        pipe.feed(pieces())
         pipe.plan = sound
         self.fds[0] = End(pipe, False)
         return pipe
 
     # What the test reads
-    def radio_states(self):
-        """Each RADIO_STATE demo could read, as key=value lines."""
-        return [{k: v for k, _, v in (line.partition('=') for line in data.decode().splitlines())}
-                for _, path, data in self.renamed if path == RADIO_STATE]
-
     def events(self, *what):
         return [e[0] for e in self.pcm_log if e[0] in what]
 
@@ -351,20 +208,13 @@ class Q2:
             self.stop.value = 1
 
     def hear(self, t):
-        """The sound thread from now to t: au.played rises with what is heard, until its plan's end."""
+        """The sound thread from now to t: its plan's end, or the output lost."""
         s = self.sound
         if s is None or self.au.done:
             return
-        p = s['plan']
-        if p is None:  # nothing on its pipe: EOF at once
-            self.au.done = 1
-            return
-        if p['begins'] is not None:
-            s['heard'] += max(0, t - max(self.now, p['begins']))
-            self.au.played = s['heard'] * self.rate // 1000
-        if p['lost'] is not None and t >= p['lost']:
+        if s['lost'] is not None and t >= s['lost']:
             self.au.error, self.au.done = b'write: No such device', 1
-        if p['end'] is not None and t >= p['end']:
+        if s['end'] is not None and t >= s['end']:
             self.au.done = 1
 
     # The system
@@ -373,43 +223,22 @@ class Q2:
         while fd in self.fds:
             fd += 1
         self.fds[fd] = obj
-        if cloexec:
-            self.cloexec.add(fd)
         return fd
 
     def setenv(self, name, value, overwrite, *_):
         self.env.append((C.string_at(name).decode(), C.string_at(value).decode(), i32(overwrite)))
         return 0 if self.setenv_ok else -1
 
-    def signal(self, sig, handler, *_):
-        self.signals.append((i32(sig), handler))
-        return 0
-
     def close(self, fd, *_):
         fd = i32(fd)
-        obj = self.fds.pop(fd, None)
-        if obj is None:
+        if self.fds.pop(fd, None) is None:
             return -1
-        self.cloexec.discard(fd)
         self.closed.append(fd)
-        if isinstance(obj, End) and obj.write:
-            obj.pipe.held -= 1
-        elif isinstance(obj, End):
-            obj.pipe.readers -= 1
-            run = obj.pipe.run
-            if not obj.pipe.readers and run is not None and run.alive(self.now):
-                run.stop(self.now)  # ffmpeg's next write there fails, and it ends
         return 0
 
     def open(self, path, flags, *_):
         path, flags = C.string_at(path).decode(), i32(flags)
-        obj: object = None
-        if path == '/dev/shanling_dac':
-            obj = 'dac'
-        else:
-            if flags & O_CREAT and (flags & O_TRUNC or path not in self.files):
-                self.files[path] = b''
-            obj = OpenFile(path, bool(flags & 3)) if path in self.files else None
+        obj: object = 'dac' if path == '/dev/shanling_dac' else OpenFile(path) if path in self.files else None
         return -1 if obj is None else self.alloc(obj, flags & O_CLOEXEC)
 
     def read(self, fd, buf, n, *_):
@@ -427,33 +256,16 @@ class Q2:
             if got is None:
                 self.errors.append(f'a read of {i32(fd)} that blocks for ever')
                 return -1
-            if not self.in_writer and obj.pipe not in self.read_pipes:
-                self.read_pipes.append(obj.pipe)
             data = got
         else:
             return -1
         C.memmove(buf, data, len(data))
         return len(data)
 
-    def write(self, fd, buf, n, *_):
-        obj = self.fds.get(i32(fd))
-        if not isinstance(obj, OpenFile) or not obj.writable:
-            return -1
-        self.files[obj.path] += C.string_at(buf, n)
-        return n
-
     def unlink(self, path, *_):
         path = C.string_at(path).decode()
         self.unlinked.append((self.now, path))
         return 0 if self.files.pop(path, None) is not None else -1
-
-    def rename(self, old, new, *_):
-        old, new = C.string_at(old).decode(), C.string_at(new).decode()
-        if old not in self.files:
-            return -1
-        self.files[new] = self.files.pop(old)
-        self.renamed.append((self.now, new, self.files[new]))
-        return 0
 
     def mmap(self, addr, length, prot, flags, fd, offset):
         obj = self.fds.get(i32(fd))
@@ -491,93 +303,6 @@ class Q2:
         C.memmove(buf, data, len(data))
         return len(data)
 
-    def pipe2(self, fds, flags, *_):
-        if self.refuse_pipes and self.refuse_pipes.pop(0):
-            return -1
-        pipe, pair, cloexec = Pipe(), (C.c_int * 2).from_address(fds), i32(flags) & O_CLOEXEC
-        pair[0] = self.alloc(End(pipe, False), cloexec)
-        pair[1] = self.alloc(End(pipe, True), cloexec)
-        return 0
-
-    def fcntl(self, fd, cmd, arg, *_):
-        fd, cmd, arg = i32(fd), i32(cmd), i32(arg)
-        if cmd != F_SETFD:
-            return -1
-        table = self.child_cloexec if self.in_child else self.cloexec
-        if arg & FD_CLOEXEC:
-            table.add(fd)
-        else:
-            table.discard(fd)
-        return 0
-
-    def fork(self, *_):
-        """A new process: the harness runs its child's half before the pid comes back (video_host.py); a test's
-        answer first, -1 refused or 0 (q2video itself the child)."""
-        answer = self.forks.pop(0) if self.forks else None
-        if answer is not None and answer <= 0:
-            if answer == 0:
-                self.become_child(None)
-            return answer
-        run = Run(4000 + len(self.runs), '', [], {}, {}, self.now)
-        self.runs.append(run)
-        self.become_child(run)
-        return run.pid
-
-    def become_child(self, run):
-        self.in_child, self.child = True, run
-        self.child_fds = {fd: fd for fd in self.fds}
-        self.child_cloexec = set(self.cloexec)
-
-    def dup2(self, old, new, *_):
-        old, new = i32(old), i32(new)
-        if not self.in_child:
-            self.errors.append('q2video moved its own descriptors')
-            return -1
-        if old not in self.child_fds:
-            return -1
-        if old != new:
-            self.child_fds[new] = self.child_fds[old]
-            self.child_cloexec.discard(new)
-        return new
-
-    def execv(self, path, argv, *_):
-        table, args = C.cast(argv, C.POINTER(C.c_char_p)), []
-        while (arg := table[len(args)]) is not None:
-            args.append(arg.decode())
-        path, kept = C.string_at(path).decode(), {n: fd for n, fd in self.child_fds.items() if n not in self.child_cloexec}
-        run, self.in_child, self.child = self.child, False, None
-        if run is None:  # q2video itself, as a test's fork made it: no ffmpeg here
-            self.execs.append({'path': path, 'argv': args, 'fds': kept})
-            return -1
-        run.path, run.argv, run.origins = path, args, kept
-        run.fds = {n: self.fds.get(fd) for n, fd in kept.items()}
-        if path == '/usr/bin/ffmpeg':
-            self.ffmpeg(run)
-        return -1  # ffmpeg runs; the child's _exit after it goes back to the parent (video_host.py)
-
-    def exit(self, status, *_):
-        self.exits.append(i32(status))
-
-    def kill(self, pid, sig, *_):
-        run = next((r for r in self.runs if r.pid == i32(pid)), None)
-        if run is None:
-            return -1
-        self.kills.append((self.now, run.pid, i32(sig)))
-        if i32(sig) == SIGKILL and run.killed is None:
-            run.killed = self.now
-        return 0
-
-    def waitpid(self, pid, status, options, *_):
-        run = next((r for r in self.runs if r.pid == i32(pid)), None)
-        if run is None or run.reaped is not None:
-            return -1
-        if run.alive(self.now):
-            self.errors.append(f'a wait for {run.pid}, still running')
-        run.reaped = self.now
-        if status:
-            C.c_int.from_address(status).value = SIGKILL if run.killed is not None else 0
-        return run.pid
-
     def poll(self, fds, n, timeout, *_):
         table, timeout = (PollFd * n).from_address(fds), i32(timeout)
         times = [t for t in (self.ready(p.fd) for p in table if p.fd >= 0) if t is not None]
@@ -613,33 +338,17 @@ class Q2:
         self.advance(self.now + (us & 0xffffffff) // 1000)
         return 0
 
-    def clock(self, which, ts, *_):
-        pair = (C.c_long * 2).from_address(ts)
-        if i32(which) != 1:
-            self.errors.append('a clock that is not CLOCK_MONOTONIC')
-        pair[0], pair[1] = self.now // 1000, self.now % 1000 * 1_000_000
-        return 0
-
     def thread(self, thread, attr, start, arg, *_):
         C.c_ulong.from_address(thread).value = 0x7100 + len(self.threads)
-        end = self.fds.get(self.au.fd)
-        pipe = end.pipe if isinstance(end, End) and not end.write else None
-        self.threads.append((self.now, self.au.fd))
-        self.thread_pipes.append(pipe)
+        end = self.fds.get(0)  # the sound is stdin's
+        self.threads.append(self.now)
         if self.real_writer:
             self.in_writer = True
             C.CFUNCTYPE(C.c_void_p, C.c_void_p)(start)(arg)
             self.in_writer = False
             return 0
-        self.sound = {'plan': pipe.plan if pipe else None, 'heard': 0}
+        self.sound = (end.pipe.plan if isinstance(end, End) else None) or plan(end=self.now)  # no sound: EOF at once
         self.hear(self.now)
-        return 0
-
-    def join(self, thread, ret, *_):
-        self.joins.append(self.now)
-        if not self.real_writer:
-            self.au.done = 1  # it reads to the end of a pipe no ffmpeg writes now
-        self.sound = None
         return 0
 
     # ALSA
@@ -649,7 +358,6 @@ class Q2:
         if self.now < self.t0 + self.busy.get(name, 0):
             return -EBUSY
         self.pcm_name = name
-        self.pcm_fds = [self.alloc(('alsa', name), True) for _ in range(self.alsa_fds)]
         C.c_void_p.from_address(out).value = 0x6600
         return 0
 
@@ -661,9 +369,6 @@ class Q2:
     def pcm(self, what):
         def call(pcm, *_):
             self.pcm_log.append((what, self.now))
-            if what == 'close':
-                for fd in self.pcm_fds:
-                    self.close(fd)
             return 0
         return call
 
@@ -677,48 +382,12 @@ class Q2:
         self.pcm_log.append(('recover', self.now, i32(err), i32(silent)))
         return 0 if i32(err) == -EPIPE else i32(err)
 
-    def pcm_delay(self, pcm, out, *_):
-        if self.delay_error:
-            return self.delay_error
-        C.c_long.from_address(out).value = len(self.written) // 2 if self.filling else self.delay
-        return 0
-
-    def pcm_get_params(self, pcm, buffer, period, *_):
-        self.pcm_log.append(('get_params', self.now))
-        C.c_ulong.from_address(buffer).value = self.buffer
-        return 0
-
     def strerror(self, err, *_):
         if i32(err) not in self.strings:
             text = C.create_string_buffer(STRERROR.get(-i32(err), b'Unknown error'))
             self.buffers.append(text)
             self.strings[i32(err)] = C.addressof(text)
         return self.strings[i32(err)]
-
-    # The stand-in ffmpeg
-    def ffmpeg(self, run):
-        """Stock ffmpeg 4.2 on run's command line, as far as q2video can tell: what it writes where, and when."""
-        report = run.writes(2)
-        lines = [] if '-hide_banner' in run.argv else [(0, x) for x in BANNER]
-        lines += self.station(run, run.opt('-i'))
-        if report is not None and run.opt('-loglevel') != 'quiet':
-            report.feed(run, sorted((run.start + t, (x + '\n').encode()) for t, x in lines))
-
-    def station(self, run, url):
-        tries = self.stations.get(url) or [Station(REFUSED, end=0)]
-        st = tries[min(sum(r.opt('-i') == url for r in self.runs), len(tries)) - 1]
-        verbose = run.opt('-loglevel') in ('verbose', 'debug', 'trace')
-        lines = [(t, x) for t, x in st.lines if verbose or 'Metadata update' not in x]
-        outs = outputs(run.argv)
-        sound = run.writes(outs[0][0]) if outs else None
-        run.end = None if st.end is None else run.start + st.end
-        if sound is None:
-            run.end = run.start
-            return lines + [(0, f'pipe:{outs[0][0] if outs else 4}: Bad file descriptor')]
-        sound.feed(run, ())
-        sound.plan = plan(None if st.sound is None else run.start + st.sound, end=run.end,
-                          lost=None if st.lost is None else run.start + st.lost)
-        return lines
 
 
 @pytest.fixture(scope='session')
@@ -738,11 +407,6 @@ def q2(q2video, tmp_path):
         pytest.fail(f'unmocked stubs with no known return type: {", ".join(unknown)}')
 
 
-def radio(q2, device=JACK, *volume):
-    """q2video -r DEVICE URL [VOLUME], as radio.c starts it."""
-    return q2.run('-r', device, URL, *volume)
-
-
 def sink(q2, device=BT, volume='h50'):
     """q2video -s DEVICE VOLUME, librespot's sink as spotify.c starts it."""
     return q2.run('-s', device, volume)
@@ -751,11 +415,12 @@ def sink(q2, device=BT, volume='h50'):
 # The build
 def test_everything_q2video_reaches_outside_itself_is_a_stub(q2video):
     types = json.loads((q2video.parent/'stubs.json').read_text())
-    effects = {'fork', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind',
-               'setenv', '_exit', 'snd_pcm_open', 'snd_pcm_writei', 'pthread_create'}
+    effects = {'unlink', 'open', 'ioctl', 'mmap', 'socket', 'bind', 'setenv', 'snd_pcm_open', 'snd_pcm_writei',
+               'pthread_create'}
     assert {f'fw_{name}' for name in effects} <= set(types)
     assert not {name[3:] for name in types} & video_host.PURE
     assert None not in types.values()  # each declared in video.c, so strict mode knows what it returns
+    assert not [name for name in types if 'fork' in name or 'exec' in name]  # it starts no process
 
 
 # Starting
@@ -764,65 +429,38 @@ def test_too_few_arguments_touch_nothing(q2):
     assert not q2.v.calls()
 
 
-def test_a_run_that_is_neither_radio_s_nor_the_sink_s_plays_nothing(q2):
-    assert q2.run(BT, '/mnt/mmc/Videos/a clip.mp4', '60') == 2
-    assert not q2.runs and not q2.pcm_log and not q2.sockets and not q2.renamed
-
-
-def tune(q2, quit_at=1000):
-    """A station that sounds 300 ms in, and demo's quit."""
-    q2.stations[URL] = [Station(icy(), sound=300)]
-    q2.press(b'q', quit_at)
+@pytest.mark.parametrize('args', [(BT, '/mnt/mmc/Videos/a clip.mp4', '60'), ('-r', JACK, URL), ('-r', BT, URL, '60')])
+def test_a_run_that_is_not_the_sink_s_plays_nothing(q2, args):
+    assert q2.run(*args) == 2
+    assert not q2.pcm_log and not q2.sockets and not q2.unlinked
 
 
 def test_alsa_s_lock_goes_and_demo_s_descriptors_close_before_anything_opens(q2):
-    tune(q2)
-    assert radio(q2) == 0
+    assert sink(q2) == 0
     calls = q2.v.calls()
     names = [name for name, _ in calls]
-    first = min(names.index(n) for n in ('fw_open', 'fw_socket', 'fw_pipe2', 'fw_snd_pcm_open'))
+    first = min(names.index(n) for n in ('fw_socket', 'fw_snd_pcm_open'))
     assert names.index('fw_setenv') < first and q2.env == [('LIBASOUND_THREAD_SAFE', '0', 1)]
     closed = {i32(args[0]) for name, args in calls[:first] if name == 'fw_close'}
     assert set(DEMO_FDS) <= closed and not closed & {0, 1, 2}  # demo's go; stdio stays, stdin being Spotify's sound
-    assert names.index('fw_signal') < names.index('fw_fork') and q2.signals == [(SIGCHLD, 0)]  # SIG_DFL: waitpid sees ffmpeg
 
 
 def test_if_alsa_s_lock_can_t_be_turned_off_it_plays_nothing(q2):
     q2.setenv_ok = False
-    assert radio(q2) == 1
-    assert not q2.runs and not q2.pcm_log and not q2.renamed
-
-
-def test_ffmpeg_keeps_its_stdio_and_its_pipes_and_nothing_else(q2):
-    tune(q2)
-    assert radio(q2) == 0
-    (run,) = q2.runs
-    assert run.path == '/usr/bin/ffmpeg' and '-nostdin' in run.argv and run.opt('-i') == URL
-    assert set(run.fds) == {0, 1, 2, 4}
-    assert run.writes(2) in q2.read_pipes and run.writes(4) is q2.thread_pipes[0]  # its report here, its sound there
-
-
-def test_a_child_whose_ffmpeg_won_t_start_exits_127(q2):
-    q2.forks = [0]  # q2video itself is ffmpeg's child
-    assert radio(q2) == 127 and q2.exits == [127]
-    (child,) = q2.execs
-    assert child['path'] == child['argv'][0] == '/usr/bin/ffmpeg' and URL in child['argv']
-    assert set(child['fds']) == {0, 1, 2, 4}
-    report = q2.fds[child['fds'][2]]
-    assert isinstance(report, End) and report.write
-    assert any(isinstance(o, End) and not o.write and o.pipe is report.pipe for o in q2.fds.values())
+    assert sink(q2) == 1
+    assert not q2.pcm_log and not q2.sockets
 
 
 def test_a_stale_socket_left_by_an_earlier_run_still_takes_keys(q2):
-    q2.files[RADIO_SOCK] = b''
-    tune(q2)
-    assert radio(q2) == 0
-    assert RADIO_SOCK in [path for _, path in q2.unlinked] and RADIO_STATE not in q2.files  # the quit came
+    q2.files[SINK_SOCK] = b''
+    q2.stdin(sound=plan())  # librespot's sound going on
+    q2.press(b'q', 600)
+    assert sink(q2) == 0
+    assert q2.unlinked[0][1] == SINK_SOCK and q2.bound == [SINK_SOCK] and not q2.keys  # the quit came
 
 
 def test_bluetooth_leaves_the_dac_alone(q2):
-    tune(q2)
-    assert radio(q2, BT, '60') == 0
+    assert sink(q2, BT, '60') == 0
     assert not q2.dac and q2.au.gain == curve(60)
 
 
@@ -850,7 +488,6 @@ def test_the_pcm_is_tried_again_while_its_last_user_lets_go(q2, device, busy, op
     else:  # given up at its last try before the limit: the headphone DAC's 2 s (docs/internals.md), Bluetooth's and USB's 5
         assert tries[-1] < (2000 if device == JACK else 5000) <= tries[-1] + step
         assert q2.au.error == b'open: Device or resource busy' and not q2.threads
-        assert not q2.events('get_params')  # no PCM to ask: libasound would fault on a null one
 
 
 @pytest.mark.parametrize('device, opens', [(BT, True), (JACK, False)])
@@ -862,126 +499,12 @@ def test_bluealsa_busy_at_its_params_is_waited_out_the_jack_is_not(q2, device, o
         assert len({b - a for a, b in zip(tries, tries[1:])}) == 1 and tries[-2] < 1500 <= tries[-1]  # once it is free
     else:
         assert tries == [0] and q2.au.error == b'params: Device or resource busy' and q2.events('close') == ['close']
-        assert not q2.events('get_params')  # closed: none left to ask
 
 
-@pytest.mark.parametrize('mode', ['radio', 'sink'])
-def test_the_pcm_is_s16_interleaved_stereo_at_the_sound_s_rate(q2, mode):
-    q2.buffer = 9600
-    if mode == 'radio':
-        tune(q2)
-        radio(q2)
-    else:
-        sink(q2)
+def test_the_pcm_is_s16_interleaved_stereo_at_librespot_s_rate(q2):
+    sink(q2)
     (params,) = [e[2] for e in q2.pcm_log if e[0] == 'params']
-    sound = [o for r in q2.runs for n, o in outputs(r.argv) if o.get('-f') == 's16le']
-    rate = int(sound[0]['-ar']) if mode != 'sink' else 44100  # ffmpeg's -ar, or librespot's 44.1 kHz
-    assert params == (S16_LE, RW_INTERLEAVED, 2, rate, 1) and all(o['-ac'] == '2' for o in sound)
-    assert q2.au.buffer == 9600  # the ring the writer floors its delay at
-
-
-# Internet Radio
-def test_a_station_connects_plays_and_follows_its_titles(q2):
-    q2.stations[URL] = [Station(icy() + [update(5000, 'Next - Song')], sound=800)]
-    q2.press(b'q', 7000)
-    assert radio(q2) == 0
-    names = [name for name, _ in q2.v.calls()]
-    assert names.index('fw_rename') < names.index('fw_snd_pcm_open')  # connecting at once, the PCM waited for after
-    states = q2.radio_states()
-    assert states[0]['state'] == 'connecting'
-    assert all(set(s) == {'state', 'title', 'codec', 'bitrate', 'at', 'error'} for s in states)  # each whole
-    playing = [s for s in states if s['state'] == 'playing']
-    sound = q2.runs[0].start + 800
-    assert sound <= int(playing[0]['at']) < sound + 500  # the sound's start, within one poll
-    assert (playing[0]['codec'], playing[0]['bitrate'], playing[0]['title']) == ('MP3', '128', 'Artist - Song')
-    assert playing[-1]['title'] == 'Next - Song' and playing[-1]['at'] == playing[0]['at']
-    assert RADIO_STATE not in q2.files and RADIO_SOCK not in q2.files  # a quit: demo sees it gone
-    assert all(r.killed is not None and r.reaped is not None for r in q2.runs)
-    assert [(r, v) for _, r, v in q2.dac] == [(DAC_PCM, 0), (DAC_MUTE, 0), (DAC_MUTE, 1)]
-
-
-def songs(q2):
-    """The titles demo read while the station played, each once, in order."""
-    titles = [s['title'] for s in q2.radio_states() if s['state'] == 'playing']
-    return [t for i, t in enumerate(titles) if not i or titles[i - 1] != t]
-
-
-@pytest.mark.parametrize('artist, title, codec, shown', [
-    ('Artist 1', 'Song 1', 'vorbis', 'Artist 1 - Song 1'),  # not SUBTITLE's
-    ('', 'Song 1', 'opus', 'Song 1'),  # an artist only if named
-    ('', '', 'opus', '')])  # a stream that names no song (LISTEN.moe's): the codec and bitrate alone
-def test_an_ogg_station_shows_the_song_its_stream_starts_with(q2, artist, title, codec, shown):
-    q2.stations[URL] = [Station(ogg(artist, title, codec), sound=500)]
-    q2.press(b'q', 3000)
-    assert radio(q2) == 0
-    assert songs(q2) == [shown]
-    assert {s['codec'] for s in q2.radio_states() if s['state'] == 'playing'} == {codec.upper()}
-    (run,) = q2.runs
-    assert [n for n, _ in outputs(run.argv)] == [4]  # the sound alone
-
-
-def test_a_dropped_stream_starts_again_at_once_then_a_second_later_each_silent_start(q2):
-    q2.stations[URL] = [Station(icy(), sound=500, end=3000), Station(REFUSED, end=0)]
-    assert radio(q2) == 0
-    starts = [r.start - q2.t0 for r in q2.runs]
-    assert starts[:2] == [0, 3000]
-    assert [b - a for a, b in zip(starts[1:], starts[2:])] == [1000, 2000, 3000, 4000]  # five in a row, no sound
-    assert q2.radio_states()[-1]['state'] == 'error' and RADIO_STATE in q2.files
-
-
-def test_a_station_that_never_sounds_gives_up_after_20_s(q2):
-    q2.stations[URL] = [Station(icy())]
-    assert radio(q2) == 1
-    last = q2.radio_states()[-1]
-    assert (last['state'], last['error']) == ('error', 'no sound from the output')
-    assert 20000 < q2.renamed[-1][0] - q2.t0 <= 20500
-    (run,) = q2.runs
-    assert run.killed is not None and RADIO_SOCK not in q2.files
-
-
-def test_a_quit_while_waiting_to_start_again_stops_at_once(q2):
-    q2.stations[URL] = [Station(REFUSED, end=0)]
-    q2.press(b'q', 1500)
-    assert radio(q2) == 0
-    assert [r.start - q2.t0 for r in q2.runs] == [0, 1000]
-    assert [t - q2.t0 for t, path in q2.unlinked if path == RADIO_STATE][-1] <= 1600
-
-
-@pytest.mark.parametrize('device, volume, gain', [
-    (BT, ('60',), curve(80)), (BT, ('h60',), 65536), (JACK, (), 65536)])  # the DAC applies its own
-def test_a_volume_key_sets_the_station_s_soft_gain(q2, device, volume, gain):
-    q2.press(b'v' + bytes([80]), 1000)
-    tune(q2, 1500)
-    assert radio(q2, device, *volume) == 0
-    assert q2.au.gain == gain
-
-
-def test_a_station_on_an_output_that_won_t_open_says_why(q2):
-    q2.busy[JACK] = 60000
-    assert radio(q2) == 0
-    last = q2.radio_states()[-1]
-    assert not q2.runs and (last['state'], last['error']) == ('error', 'open: Device or resource busy')
-
-
-def test_a_lost_output_ends_the_station_with_its_reason(q2):
-    q2.stations[URL] = [Station(icy(), sound=500, lost=2000), Station(icy(), lost=0)]
-    assert radio(q2, BT, '60') == 0
-    states = q2.radio_states()
-    assert 'playing' in [s['state'] for s in states] and len(q2.runs) == 6
-    assert (states[-1]['state'], states[-1]['error']) == ('error', 'write: No such device')
-
-
-def test_a_pipe_already_on_ffmpeg_s_number_still_reaches_ffmpeg(q2):
-    """Started without stdio, with ALSA's own descriptors open, the sound pipe's write end lands on 4 itself, which
-    dup2 leaves close-on-exec."""
-    q2.fds = {}
-    q2.alsa_fds = 2
-    q2.stations[URL] = [Station(icy(), sound=500)]
-    q2.press(b'q', 2000)
-    assert radio(q2, BT, '60') == 0
-    (run,) = q2.runs
-    assert run.origins[4] == 4 and run.writes(4) is not None
-    assert 'playing' in [s['state'] for s in q2.radio_states()]
+    assert params == (S16_LE, RW_INTERLEAVED, 2, 44100, 1)
 
 
 # Spotify's sink, its sound thread run whole
@@ -1037,7 +560,7 @@ def test_a_lost_device_ends_spotify_s_sink_without_a_drain(q2):
 
 @pytest.mark.parametrize('end', [None, 600])  # librespot's sound going on, or ending as the quit comes
 def test_a_quit_ends_spotify_s_sink_without_a_drain(q2, end):
-    q2.stdin(sound=plan(q2.t0, end=end and q2.t0 + end))
+    q2.stdin(sound=plan(end=end and q2.t0 + end))
     q2.press(b'v' + bytes([40]), 200)
     q2.press(b'q', 600)
     assert sink(q2, BT, '80') == 0
@@ -1049,10 +572,24 @@ def test_spotify_s_sink_without_a_device_exits_1(q2):
     assert sink(q2, BT, '50') == 1 and not q2.threads and SINK_SOCK not in q2.files
 
 
+def test_a_volume_key_leaves_an_output_that_applies_its_own_volume_alone(q2):
+    q2.stdin(sound=plan())
+    q2.press(b'v' + bytes([40]), 200)
+    q2.press(b'q', 600)
+    assert sink(q2, BT, 'h80') == 0
+    assert q2.au.gain == 65536
+
+
+def test_an_output_lost_under_the_sink_ends_it_without_a_drain(q2):
+    q2.stdin(sound=plan(lost=q2.t0 + 700))
+    assert sink(q2) == 0
+    assert q2.au.error == b'write: No such device' and not q2.events('drain') and SINK_SOCK not in q2.files
+
+
 # The sound thread on its own
 def writer(q2, data, gain=65536):
     q2.stdin(data)
-    q2.au.fd, q2.au.pcm, q2.au.gain = 0, 0x6600, gain
+    q2.au.pcm, q2.au.gain = 0x6600, gain
     return q2.writer_alone()
 
 
@@ -1073,25 +610,6 @@ def test_an_underrun_that_recovery_does_not_cure_ends_a_sink(q2):
     q2.write_answers = [-EPIPE, -EPIPE]
     assert writer(q2, pcm(1024).tobytes()) == 0
     assert q2.au.error == b'write: Broken pipe' and q2.au.done and not q2.written
-
-
-@pytest.mark.parametrize('delay, error, avail, heard', [
-    (300, 0, 9600, 1536 - 300), (0, 0, 9600, 1536), (0, -EPIPE, 9600, 1536), (-64, 0, 9600, 1536),
-    (2000, 0, 9600, 0),  # more than was written (Bluetooth adds the link's own delay): nothing heard yet
-    (300, 0, 9600 - 1536, 0),  # after a restart's drop bluealsa answers the link alone; the ring still holds it all
-    (300, 0, 9600 - 1000, 1536 - 1000), (300, 0, -EPIPE, 1536 - 300),  # the ring past the delay; an XRUN: the delay
-])
-def test_played_is_what_was_written_less_what_alsa_still_holds(q2, delay, error, avail, heard):
-    q2.delay, q2.delay_error, q2.avail = delay, error, avail
-    q2.au.buffer = 9600
-    writer(q2, pcm(1536).tobytes())
-    assert q2.au.played == heard
-
-
-def test_nothing_is_heard_while_alsa_still_holds_all_that_was_written(q2):
-    q2.filling = True
-    writer(q2, pcm(1536).tobytes())
-    assert q2.au.played == 0
 
 
 def test_a_short_last_block_plays_and_half_a_frame_does_not(q2):

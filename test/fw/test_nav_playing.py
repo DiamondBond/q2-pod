@@ -76,7 +76,7 @@ def has(runs, text):
 
 PTRS = set('''msg_win bar_bt bar_wifi bar_pct bar_slot bar_icon bar_idle bar_state bar_eq bar_title np_win np_pos
     np_album np_slider np_remain np_elapsed np_cover np_title np_slide np_lrc slider_win slider_w slider_sw slider_hint
-    t9_page t9_back kb_win search_win search_tabs pl_box stream_art stream_bar genre_label number_face'''.split())
+    t9_page t9_back kb_win search_win search_tabs pl_box stream_art genre_label number_face'''.split())
 BYTES = {'slider_kind'}
 UNSIGNED = set('''codec_timer batt_key bar_timer np_hash np_art np_marquee np_remain_timer np_fit_timer np_press
     np_press_at scrub_timer scrub_track settle_timer lyric_song lyric_rows_song
@@ -2007,14 +2007,6 @@ def test_a_scrubs_cue_is_a_diamond_at_the_fills_end_kept_in_the_bar(fw, ui, now,
     assert {r[0] + r[2] // 2 for r in ink} == {min(max(fill_end, mark), w - 1 - mark)}  # its widest row whole in the bar
 
 
-def test_the_radios_bar_paints_always_full(fw, ui, now, st):
-    bar = ui.widget(now.win, 'bar', 66, 245, 243, 26)
-    st.stream_bar = bar
-    canvas = Canvas(fw)
-    scrubber(fw, bar, canvas)
-    assert {r[2] for r in canvas.rects if r[3] == 1} == {243, 0, 1}  # the band across, none of the track, its end columns
-
-
 def test_a_theme_without_classics_track_paints_no_bar(fw, ui, mcl, st):
     theme(fw, st, MINIMAL)
     now = Now(fw, ui, mcl, st)
@@ -2404,32 +2396,30 @@ def test_smart_awake_holds_the_screen_on_off_the_art_page_while_playing(fw, ui, 
     assert fw.fn('ringnav_smart_awake', C.c_int)() == keep and st.np_slide == lyr.slide
 
 
-# Classic's Spotify and Internet Radio Now Playing (stream_ipod): the local page's places, and the art's frame
-# goes with the page that set it.
-def stream(fw, ui, with_bar=True):
-    page = ui.widget(ui.wm, 'radionp_page', 0, 0, 375, 320, kind='window')
+# Classic's Spotify Now Playing (stream_ipod): the local page's places, and the art's frame goes with the page that
+# set it.
+def stream(fw, ui):
+    page = ui.widget(ui.wm, 'spotify_page', 0, 0, 375, 320, kind='window')
     art = ui.widget(page, 'art', 0, 0, 166, 166)
-    texts = (C.c_void_p * 4)(*[ui.widget(page, f't{i}') for i in range(4)])
-    elapsed, remain = ui.widget(page, 'elapsed'), ui.widget(page, 'remain')
-    bar = ui.widget(page, 'bar') if with_bar else None
-    ipod = fw.fn('stream_ipod', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
-    return ipod(art, C.addressof(texts), elapsed, remain, bar, None), art, texts, elapsed, remain, bar
+    texts = (C.c_void_p * 3)(*[ui.widget(page, f't{i}') for i in range(3)])
+    elapsed, remain, bar = ui.widget(page, 'elapsed'), ui.widget(page, 'remain'), ui.widget(page, 'bar')
+    ipod = fw.fn('stream_ipod', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
+    return ipod(art, C.addressof(texts), elapsed, remain, bar), art, texts, elapsed, remain, bar
 
 
 def test_classics_stream_page_takes_the_local_pages_places(fw, ui, st):
     theme(fw, st, CLASSIC)
-    ok, art, texts, elapsed, remain, bar = stream(fw, ui, with_bar=False)
-    assert ok == 1 and st.stream_art == art and st.stream_bar
-    bar = st.stream_bar
+    ok, art, texts, elapsed, remain, bar = stream(fw, ui)
+    assert ok == 1 and st.stream_art == art
     bx, by, bw, bh = ui.box(bar)
     assert bx + bw == 375 - bx and bh == O['NP_BAR_IPOD'] + O['SCRUB_REFLECT_ROWS']
     ex, ey, ew, eh = ui.box(elapsed)
     rx, ry, rw, rh = ui.box(remain)
     gap = O['NP_IPOD_TIME_GAP']
     assert ex + ew + gap == bx and rx == bx + bw + gap and ey == ry and ew == rw
-    assert [ui.box(t)[0] for t in texts] == [O['NP_IPOD_TEXT_X']] * 4
+    assert [ui.box(t)[0] for t in texts] == [O['NP_IPOD_TEXT_X']] * 3
     ys = [ui.box(t)[1] for t in texts]
-    assert ys == sorted(ys) and len(set(ys)) == 4
+    assert ys == sorted(ys) and len(set(ys)) == 3
     ax, ay, aw, ah = ui.box(art)
     assert aw == O['NP_IPOD_ART'] < ah  # taller than wide: the reflection under it
     assert ui.prop(elapsed, b'style:normal:font_name') == b'classic-light'
@@ -2448,7 +2438,7 @@ def test_the_stream_arts_frame_goes_with_its_own_page_only(fw, ui, st):
     ui.emit(old, O['EVT_DESTROY'])
     assert st.stream_art == new
     ui.emit(new, O['EVT_DESTROY'])
-    assert st.stream_art == 0 and st.stream_bar == 0
+    assert st.stream_art == 0
 
 
 # The full-screen art (ringnav_bigcover): the song name and its shade fade out, the art takes its cover's shape.

@@ -392,7 +392,7 @@ void ringnav_read_artistype(void) {
 /* checkBluetoothStatus' player_save_start(0) once a headset's A2DP comes up (tools/build.py
  * BT_CONNECT_START): player_save_stop stopped the local or Tidal queue, and stock restarts it
  * unpaused, so a paused queue plays, and a stopped one starts over whatever owns playback
- * (mclStartPlayer's hook yields Spotify and Internet Radio). Resume on connect off (the default):
+ * (mclStartPlayer's hook yields Spotify). Resume on connect off (the default):
  * a queue that was playing goes on, a paused one comes back paused, and nothing else starts. A
  * card game with the sound (addon.c) keeps it either way. */
 int ringnav_bt_connect_start(int pause) {
@@ -1289,14 +1289,13 @@ void stream_erased(void) {
 }
 
 /* The services Streaming lists, each shown or hidden by a check row on its Configuration page:
- * 0 stock's Tidal, 1 Spotify, the card apps (addon.c's order), then Tidal Downloads, Internet
- * Radio and AirPlay. Q2POD STREAMHIDE in config.ini holds the hidden ones' keys, comma separated:
- * a fixed row's upper case one, a card app's id (lower case, so never one of those), so a hidden
- * app stays hidden whatever its place. Missing, every row shows. Configuration is never hidden. */
+ * 0 stock's Tidal, 1 Spotify, the card apps (addon.c's order), then Tidal Downloads and AirPlay.
+ * Q2POD STREAMHIDE in config.ini holds the hidden ones' keys, comma separated: a fixed row's upper
+ * case one, a card app's id (lower case, so never one of those), so a hidden app stays hidden
+ * whatever its place. Missing, every row shows. Configuration is never hidden. */
 static const char *const svc_fixed[][2] = { { "TIDAL", "TIDAL" },
                                             { "SPOTIFY", "Spotify" },
                                             { "DOWNLOADS", N_("Tidal Downloads") },
-                                            { "RADIO", N_("Internet Radio") },
                                             { "AIRPLAY", "AirPlay" } };
 /* Service i's key (label 0) or row label (1), as Streaming last listed them. */
 static const char *svc(int i, int label) {
@@ -1344,8 +1343,8 @@ static int svc_toggle(int i) {
 /* A cache row steps to the next size and saves it: Tidal's applies at the next download's trim,
  * Spotify's when librespot next starts. Erase Spotify Data wants a second press in a row, as the
  * App Store's Remove: any other row's press or leaving the page drops the first. Stop Streaming
- * Services ends librespot and its restart loop, a radio station, the card apps (addon.c) and a
- * stock stream (Tidal's) queue, so the keys and the output are local music's again; local music
+ * Services ends librespot and its restart loop, the card apps (addon.c) and a stock stream
+ * (Tidal's) queue, so the keys and the output are local music's again; local music
  * already stopped is left as it is. */
 static int sc_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
@@ -1357,7 +1356,6 @@ static int sc_click(void *ctx, event_t *event) {
     if (i == 3) {
         unsigned type = (unsigned)MCL(MCL_TYPE);
         spot_stop();
-        radio_stop();
         addon_stop();
         tidal_all_stop();
         if (type != 1 && (type & 0xf000) != 0xf000 && mclGetPlayStatus() != 1) player_stop();

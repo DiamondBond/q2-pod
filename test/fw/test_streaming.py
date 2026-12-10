@@ -1,5 +1,5 @@
-"""patch/spotify.c, tidal.c and radio.c: Q2SPOT/1, librespot's state file, the Spotify browser's replies,
-Tidal's cached names, and Internet Radio's lists and fetch."""
+"""patch/spotify.c and tidal.c: Q2SPOT/1, librespot's state file, the Spotify browser's replies and Tidal's cached
+names."""
 import ctypes as C
 import random
 
@@ -7,16 +7,24 @@ import pytest
 
 from conftest import Dirent, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, block, card_fread, fake_lists, text
 from fuzz import hostile
-from test_radio import Sp, fx
 
 REPLY_MAX = 64 << 10
-RADIO_MAX = 200
-FETCH_MAX = 256 << 10
 SPOT_DEPTH, SPOT_ROWS = 8, 50
 L_BASE, L_LIST, L_CATS, L_CONFIRM, L_DOWNLOADS, L_JOB, L_STORAGE, L_SELECT, L_REMOVE = range(9)
 S_LOAD, S_READY, S_ERROR, S_PAIR, S_OLD, S_WAIT = range(6)
 A_FETCH, A_PLAY, A_ENQUEUE, A_SET, A_SIGNOUT, A_DOWNLOAD, A_CAPS, A_REMOVE, A_PREVIEW = range(9)
 KEY_PLAY, KEY_BACK_BTN, KEY_FWD_BTN = 171, 222, 223
+SPOT_SOCK = '/tmp/q2-librespot.sock'
+
+
+class Sp(C.Structure):
+    """spotify.c's state: playing while librespot plays."""
+    _fields_ = [*((n, C.c_int) for n in ('launched', 'sock', 'playing', 'paused', 'local', 'active', 'played', 'dead')),
+                *((n, C.c_uint) for n in ('polled', 'idle_at', 'duration', 'position', 'cover', 'launch_at', 'alive_at')),
+                ('at', C.c_ulonglong), ('raw', C.c_char * 1536), ('state', C.c_char * 12), ('track', C.c_char * 64),
+                ('title', C.c_char * 256), ('artist', C.c_char * 256), ('album', C.c_char * 256), ('out', C.c_char * 24),
+                ('auth', C.c_int), ('loading', C.c_int), ('old', C.c_int), ('load_at', C.c_uint), ('log_from', C.c_long),
+                ('wanted', C.c_char * 64), ('from_', C.c_char * 64)]
 
 
 class Level(C.Structure):
@@ -1224,111 +1232,3 @@ def test_a_url_too_long_for_the_job_is_not_downloaded(fw):
     p = Play(fw)
     p.fn(b'https://cdn/' + b'a' * 2048 + b'.flac', b'1')
     assert len(p.played) == 1 and not fw.calls('fw_pthread_create')
-
-
-def fetch_got(fw, data, size=1):
-    return fw.fn('radio__fetch_got', C.c_uint, C.c_char_p, C.c_uint, C.c_uint, C.c_void_p)(data, size, len(data) // size, None)
-
-
-def test_a_fetch_collects_its_reply(fw):
-    f = fx(fw)
-    f.body = block(fw, size=FETCH_MAX)
-    assert fetch_got(fw, b'abc') == 3 and fetch_got(fw, b'defg', 2) == 4 and f.n == 7
-    assert C.string_at(f.body) == b'abcdefg'
-
-
-def test_a_fetch_keeps_room_for_its_nul(fw):
-    f = fx(fw)
-    f.body = block(fw, size=FETCH_MAX)
-    f.n = FETCH_MAX - 2
-    assert fetch_got(fw, b'ab') == 0 and f.n == FETCH_MAX - 2
-    assert fetch_got(fw, b'a') == 1 and f.n == FETCH_MAX - 1
-
-
-def test_a_cancel_stops_the_transfer(fw):
-    f = fx(fw)
-    f.body, f.cancel = block(fw, size=FETCH_MAX), 1
-    assert fetch_got(fw, b'abc') == 0 and f.n == 0
-    progress = fw.fn('radio__fetch_progress', C.c_int, C.c_void_p, C.c_longlong, C.c_longlong, C.c_longlong, C.c_longlong)
-    assert progress(None, 0, 0, 0, 0) == 1
-    f.cancel = 0
-    assert progress(None, 0, 0, 0, 0) == 0
-
-
-def stations(fw, raw, max=RADIO_MAX + 1):
-    fn = fw.fn('playlist', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
-    buf, name, url = block(fw, raw), block(fw, size=max * 4), block(fw, size=max * 4)
-    n = fn(buf, name, url, max)
-    names, urls = C.cast(name, C.POINTER(C.c_uint)), C.cast(url, C.POINTER(C.c_uint))
-    return [(C.string_at(buf + names[i]), C.string_at(buf + urls[i])) for i in range(n)]
-
-
-def test_a_name_goes_with_the_next_url_only(fw):
-    assert stations(fw, b'#EXTINF:-1,One\n#x\nhttp://a\nhttp://b\n') == [(b'One', b'http://a'), (b'http://b', b'http://b')]
-
-
-def test_a_title_with_no_number_or_value_names_nothing(fw):
-    assert stations(fw, b'File1=http://a\nTitle=x\nTitle1=\n') == [(b'http://a', b'http://a')]
-
-
-def test_a_title_names_every_file_of_its_number(fw):
-    assert stations(fw, b'File1=http://a\nFILE1=http://b\ntitle1=One\n') == [(b'One', b'http://a'), (b'One', b'http://b')]
-
-
-def test_a_title_key_is_no_prefix_of_another(fw):
-    assert stations(fw, b'File12=http://a\nTitle1=x\n') == [(b'http://a', b'http://a')]
-
-
-def test_lines_with_only_spaces(fw):
-    assert stations(fw, b'   \n\t\n  http://a  \n   ') == [(b'http://a  ', b'http://a  ')]
-
-
-def test_a_list_past_its_max_is_held_to_it(fw):
-    assert len(stations(fw, b'http://a\n' * 300)) == RADIO_MAX + 1
-    assert len(stations(fw, b'http://a\n' * 3, 2)) == 2
-
-
-def picks(fw, raw, coded, max=RADIO_MAX):
-    fn = fw.fn('choices', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)
-    buf, name, key = block(fw, raw), block(fw, size=max * 4), block(fw, size=max * 4)
-    n = fn(buf, name, key, max, coded)
-    names, keys = C.cast(name, C.POINTER(C.c_uint)), C.cast(key, C.POINTER(C.c_uint))
-    return [(C.string_at(buf + names[i]), C.string_at(buf + keys[i])) for i in range(n)]
-
-
-@pytest.mark.parametrize('raw,coded,rows', [
-    (b'', 1, []), (b'header', 1, []), (b'h\n', 1, []),
-    (b'h\nno commas\n', 1, []), (b'h\nName,3\n', 1, [(b'Name', b'Name')]),   # no code to take: the name
-    (b'h\n"a,b",3\n', 0, [(b'a,b', b'a,b')]), (b'h\n,3\n', 0, []),
-    (b'h\n"",UK,3\n', 1, []), (b'h\n"unclosed,UK,3\n', 1, [(b'"unclosed', b'UK')]),
-])
-def test_csv_edges(fw, raw, coded, rows):
-    assert picks(fw, raw, coded) == rows
-
-
-def test_the_csv_is_held_to_its_max(fw):
-    assert len(picks(fw, b'h\n' + b'pop,1\n' * 300, 0)) == RADIO_MAX
-
-
-def escaped(fw, s, n=128):
-    out = block(fw, size=n)
-    fw.fn('url_escape', None, C.c_char_p, C.c_void_p, C.c_uint)(s, out, n)
-    return C.string_at(out)
-
-
-def test_url_escape_stays_in_its_buffer_and_never_cuts_an_escape(fw):
-    assert escaped(fw, b'abcd', 4) == b'a'
-    assert escaped(fw, b'abcdef', 5) == b'ab' and escaped(fw, b'a b', 5) == b'a%20'
-    assert escaped(fw, b'', 1) == b'' and escaped(fw, b'abc', 3) == b'' and escaped(fw, b'  ', 7) == b'%20%20'
-
-
-RADIO = [b'#EXTM3U\n#EXTINF:-1,A, B\r\nhttp://a/1?x=1\r\n\r\n  https://b/2\n', b'[playlist]\nFile1=http://p/1\nTitle1=One\nfile2=x://y\n',
-         b'name,iso_3166_1,stationcount\n"Taiwan, X",TW,214\r\nGermany,DE,6496\n,XX,1\nbad\n']
-
-
-def test_hostile_radio_lists(fw):
-    for raw in hostile(8, RADIO, 1500, b'#=,:/"\n\r \t', 120):
-        raw = raw.split(b'\0')[0]
-        for name, value in stations(fw, raw, 8) + picks(fw, raw, 1, 8) + picks(fw, raw, 0, 8):
-            assert name is not None and value is not None
-        escaped(fw, raw, 64)

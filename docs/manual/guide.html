@@ -335,7 +335,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Cover Flow:</b> your albums as covers (<a href="#cf">Cover Flow</a>).</li>
     <li><b>Folder:</b> the folders on the card. If an OTG drive is connected, select SD or OTG first.</li>
     <li><b>Shortcut:</b> Playlists. To change it, use <b>Shortcut</b> in <a href="#appearance">Appearance</a>. It can also open a card app or game. <b>None</b> removes the row.</li>
-    <li><b>Streaming:</b> TIDAL, Spotify, your card apps, Tidal Downloads, Internet Radio, AirPlay and Configuration (<a href="#c6">Chapter 6</a>).</li>
+    <li><b>Streaming:</b> TIDAL, Spotify, your card apps, Tidal Downloads, AirPlay and Configuration (<a href="#c6">Chapter 6</a>).</li>
     <li><b>Settings:</b> shows <b>Playback</b> and <b>System</b> where the list was, as on an iPod.</li>
   </ul>
   <div class="sub">
@@ -375,7 +375,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Use an iPod-style Home, menus, Now Playing and Cover Flow, with your theme, accent colour and layout, Light Mode and Night Shift</li>
     <li>Scroll with a wheel that follows your finger, in menus that keep your position</li>
     <li>Change the sound with three tone sliders, or with a maximum of 30 EQ bands, a live curve and AutoEQ presets</li>
-    <li>Stream Spotify (Premium), AirPlay and Internet Radio, and install apps and updates through Wi-Fi</li>
+    <li>Stream Spotify (Premium) and AirPlay, and install apps and updates through Wi-Fi</li>
     <li>Rate songs, albums and artists, edit playlists, shuffle by song, album or folder, and crossfade between albums</li>
     <li>Read synced lyrics, download lyrics and covers, and send your listens to Last.fm or ListenBrainz</li>
     <li>Continue podcasts and audiobooks from where you stopped, and keep games on the card</li>
@@ -463,7 +463,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td><code>Podcasts/</code>, <code>Audiobooks/</code></td><td>A folder for each show or book. Files continue where you stopped and are not plays</td><td>You</td></tr>
       <tr><td><code>EQ/</code></td><td>AutoEQ and Equalizer APO presets to import</td><td>You</td></tr>
-      <tr><td><code>Radio/</code></td><td>Internet Radio playlists, <code>.m3u</code> and <code>.pls</code></td><td>Both</td></tr>
+      <tr><td><code>Radio/</code></td><td>Stations for an Internet Radio card app, <code>.m3u</code> and <code>.pls</code></td><td>Both</td></tr>
       <tr><td><code>lockscreenimage/</code></td><td>A maximum of 5 lock screen images</td><td>You</td></tr>
       <tr><td><code>_explaylist_data/</code></td><td>Playlists to import, and playlist pictures (<a href="#import">Import playlists</a>)</td><td>Both</td></tr>
       <tr><td><code>database.ignore</code></td><td>Hides a folder from the Library lists (<a href="#addmusic">Add music</a>)</td><td>You</td></tr>
@@ -813,7 +813,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Resume Songs</td><td>Songs of this length or longer continue where you stopped, as podcasts do: 20 to 120 minutes, 30 by default, or Off.</td></tr>
       <tr><td>Max Volume</td><td>Limits the volume: turn the wheel to set it, then push Centre. The volume bar shows a triangle at the limit.</td></tr>
       <tr><td>Mono Audio</td><td>Mixes the channels for each ear. DSD and AirPlay stay stereo.</td></tr>
-      <tr><td>Crossfeed</td><td>Mixes some of each channel into the other: Off (default), Low, Medium or High. Not for Line Out, a USB DAC, Internet Radio or Spotify.</td></tr>
+      <tr><td>Crossfeed</td><td>Mixes some of each channel into the other: Off (default), Low, Medium or High. Not for Line Out, a USB DAC or Spotify.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change. For Spotify on the jack, pause and play after the change.</td></tr>
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
       <tr><td>Enlarged Album Art</td><td>Fills the screen with the cover after 10 s on Now Playing.</td></tr>
@@ -828,7 +828,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 <!-- ============ 6 STREAMING ============ -->
 <section class="chapter" style="page: ch6">
   <div class="opener"><h1 id="c6">Streaming</h1><div class="num">6</div></div>
-  <p class="lead">Play Spotify, Internet Radio and AirPlay through Wi-Fi, and send your listens to Last.fm.</p>
+  <p class="lead">Play Spotify and AirPlay through Wi-Fi, and send your listens to Last.fm.</p>
   <p>These are all in <b>Streaming</b> on Home. A stream plays on the output in use when it starts: the headphone jack, Bluetooth or a USB DAC. It continues with the screen off. Until you play local music again, the playback buttons control the stream from all pages. When a phone plays to the Q2 over Bluetooth, they control the phone while the screen is on.</p>
   <p><b>TIDAL</b> is Shanling’s. In <b>Tidal Downloads</b>, <b>Download Playing Songs</b> saves the current album or playlist in the background, without saved songs. Push again to stop. Saved songs play offline, in the <b>Tidal Cache</b> size (<a href="#stream-config">Streaming Configuration</a>). <b>Clear All Downloads…</b> removes them.</p>
 
@@ -876,32 +876,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
-  <h2 id="radio"><img class="hicon" src="../../assets/icons/stream_radio.png" alt="">Internet Radio</h2>
-  <p>Play stations from the radio-browser.info directory, or your own stations.</p>
-  <ul>
-    <li><b>Search:</b> pull the list down with your finger, type part of a station name, then select OK.</li>
-    <li><b>Favourites:</b> the stations that you saved, and playlists in the card’s <code>Radio</code> folder.</li>
-    <li><b>Featured:</b> six well-known stations.</li>
-    <li><b>Top Stations:</b> the directory’s 100 most-voted stations. <b>By Country</b> and <b>By Genre</b> show the 60 largest, each with its 100 most-voted.</li>
-    <li><b>Now Playing:</b> the current station, or the last one after a restart.</li>
-  </ul>
-  <table>
-    <thead><tr><th>To</th><th>Do this</th></tr></thead>
-    <tbody>
-      <tr><td>Play a station</td><td>Push Centre on it.</td></tr>
-      <tr><td>Save it to Favourites, or remove it</td><td>Hold Play/Pause on it or on its Now Playing, or tap the heart.</td></tr>
-      <tr><td>Stop or start it</td><td>Push Play/Pause, on all pages.</td></tr>
-      <tr><td>Change the station</td><td>Push Next or Previous for the next station in the same list.</td></tr>
-    </tbody>
-  </table>
-  <p>Now Playing shows the station, the song if the station sends it, the format and the bitrate. A stream that stops connects again. After five tries, it shows <b>Can’t play this station</b>. If it shows <b>Can’t play:</b> with a cause, put that in a bug report. The Q2 has no FM tuner.</p>
-  <div class="sub">
-  <h3>Add your own stations</h3>
-  <p>Put <code>.m3u</code> or <code>.pls</code> files in the card’s <code>Radio</code> folder. They show in Favourites. An <code>.m3u</code> file has a name line, then the address:</p>
+  <h2 id="radio">Internet Radio</h2>
+  <p><b>Internet Radio</b> is not part of Q2 Pod. A card app can play radio stations.</p>
+  <p>The card’s <code>Radio</code> folder holds your stations for the app: your favourites in <code>favourites.m3u</code>, and your other <code>.m3u</code> and <code>.pls</code> files. An <code>.m3u</code> file has a name line, then the address:</p>
   <pre>#EXTM3U
 #EXTINF:-1,Radio Paradise
 http://stream.radioparadise.com/mp3-128</pre>
-  </div>
   </div>
 
   <div class="sec">
@@ -918,7 +898,7 @@ http://stream.radioparadise.com/mp3-128</pre>
     <tbody>
       <tr><td>Tidal Cache, Spotify Cache</td><td>Card space for each service: 512 MB to 8 GB, 2 GB by default. Push to change. Tidal removes its oldest songs after the next download. Spotify applies it when it next starts.</td></tr>
       <tr><td>Erase Spotify Data</td><td>Push two times to erase the Spotify login, cache and logs (they show your account and songs). Spotify Cache goes back to 2 GB.</td></tr>
-      <tr><td>Stop Streaming Services</td><td>Stops Spotify, Internet Radio, Tidal (also a Tidal download) and card apps immediately. Use it if your own music does not play correctly after a stream. To start Spotify again, open it.</td></tr>
+      <tr><td>Stop Streaming Services</td><td>Stops Spotify, Tidal (also a Tidal download) and card apps immediately. Use it if your own music does not play correctly after a stream. To start Spotify again, open it.</td></tr>
       <tr><td>The services</td><td>A switch for each service: Off hides it from Streaming.</td></tr>
     </tbody>
   </table>
@@ -1059,7 +1039,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="bt">Bluetooth headphones</h2>
-  <p>To pair headphones, hold Bluetooth in quick settings to open its settings. When they connect, the status bar shows the codec (AAC, LDAC…) for a short time. Music, Spotify and Internet Radio all play through Bluetooth. The Q2 keeps the volume of each device. A new device starts at the wired volume or lower.</p>
+  <p>To pair headphones, hold Bluetooth in quick settings to open its settings. When they connect, the status bar shows the codec (AAC, LDAC…) for a short time. Music and Spotify play through Bluetooth. The Q2 keeps the volume of each device. A new device starts at the wired volume or lower.</p>
   <table>
     <thead><tr><th>LDAC quality</th><th>Bitrate</th></tr></thead>
     <tbody>
@@ -1087,12 +1067,12 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
       <tr><td>Play or pause</td><td>Push the stem one time.</td></tr>
-      <tr><td>Go to the next or previous song</td><td>Push the stem two or three times. For Internet Radio, this changes the station.</td></tr>
+      <tr><td>Go to the next or previous song</td><td>Push the stem two or three times.</td></tr>
       <tr><td>Pause</td><td>Remove a bud from your ear. Put it back to continue.</td></tr>
     </tbody>
   </table>
   <ul>
-    <li><b>Ear detection</b> continues only the playback that it paused. A push on a control, a new song or player, or a disconnection cancels this. With the two buds out, playback stays paused. For Internet Radio, ear detection starts the station again.</li>
+    <li><b>Ear detection</b> continues only the playback that it paused. A push on a control, a new song or player, or a disconnection cancels this. With the two buds out, playback stays paused.</li>
     <li><b>Volume:</b> with <b>Control Device Volume</b> on (<a href="#bt">Bluetooth headphones</a>), the volume stays as set on the Q2 when they connect. After that, the AirPods volume and the Q2 volume move together, in the <b>Max Volume</b> limit. Headphones that cannot accept the volume use the Q2 volume.</li>
   </ul>
   </div>

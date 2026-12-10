@@ -99,12 +99,7 @@ static unsigned state_text(char *out, unsigned size) {
     if (track != pr.track) pr.track = track, pr.heart = r && LOCAL(type) && checkFavExist(r) != 0;
     if (r) player_playtime_and_length(&sec, &len);
     key(&t, "status", status == 2 ? "playing" : status == 3 ? "paused" : "stopped");
-    key(&t, "owner",
-        addon_game_audio() ? "game"
-        : owner == 3       ? "radio"
-        : owner == 2       ? "spotify"
-        : r                ? "player"
-                           : "none");
+    key(&t, "owner", addon_game_audio() ? "game" : owner == 2 ? "spotify" : r ? "player" : "none");
     num(&t, "kind", "%x", (int)type);
     key(&t, "path", r ? on_card(P(r, REC_PATH)) : "");
     key(&t, "title", r ? title(r) : "");

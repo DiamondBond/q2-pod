@@ -4217,11 +4217,11 @@ def stream_rows(m):
         b=m.nodes[r]['children'][0]; rows[m.nodes[m.nodes[b]['children'][1]]['text']]=b
     return rows
 def stream_page(m):
-    """Stock Streaming's one Tidal row, then the hook's Spotify, Tidal Downloads, Internet Radio and AirPlay
-    rows; returns Spotify's button."""
+    """Stock Streaming's one Tidal row, then the hook's Spotify, Tidal Downloads and AirPlay rows; returns
+    Spotify's button."""
     view=m.node('scroll_view','scroll_view_streamsset',[m.node('list_item')]); m.top=m.node('window','stream_page',[view])
     assert m.call(address=HOOKS['stream_page_init'][0],args=(m.top,5,0,0),gap=0,count=5_000_000)==0 and m.calls[0][0]=='stock_stream'
-    assert len(m.nodes[view]['children'])==6
+    assert len(m.nodes[view]['children'])==5
     # Tidal Downloads, after Spotify: the card's cached Tidal tracks, here none.
     tidal=m.nodes[m.nodes[view]['children'][2]]['children'][0]; icon,label=m.nodes[tidal]['children'][:2]
     assert m.nodes[icon]['image']=='list_tidal' and m.nodes[label]['text']=='Tidal Downloads'
@@ -4230,7 +4230,7 @@ def stream_page(m):
     assert m.nodes[m.top]['name']=='tidal_downloads' and 'Download Playing Songs' in [n.get('text') for n in m.nodes.values()]  # its first row, Download All's
     f,ctx=m.handler(m.top,O['EVT_DESTROY']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.top=top
     # AirPlay, last: stock's own receiver, its switch on System settings' Network service page, one press away.
-    airplay=m.nodes[m.nodes[view]['children'][4]]['children'][0]; icon,label=m.nodes[airplay]['children'][:2]
+    airplay=m.nodes[m.nodes[view]['children'][3]]['children'][0]; icon,label=m.nodes[airplay]['children'][:2]
     assert m.nodes[icon]['image']=='stream_airplay' and m.nodes[label]['text']=='AirPlay'
     top=m.top; f,ctx=m.handler(airplay,O['EVT_CLICK']); m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
     assert [m.text(c[1]) for c in m.calls if c[0]=='navigator_to']==['systemset/netservice_page']; m.top=top
@@ -4245,7 +4245,7 @@ def spot_open(m,button):
 
 BIN='/mnt/mmc/.spotify/librespot'
 
-class RadioMachine(SpotMachine):
+class NetMachine(SpotMachine):
     """SpotMachine's side, plus Wi-Fi and demo's libcurl: perform hands reply to the write callback."""
     def __init__(self,files=None):
         super().__init__(files or {})
@@ -4275,7 +4275,6 @@ class RadioMachine(SpotMachine):
     def stream(self):
         view=self.node('scroll_view','scroll_view_streamsset',[self.node('list_item')]); self.top=self.node('window','stream_page',[view])
         assert self.call(address=HOOKS['stream_page_init'][0],args=(self.top,5,0,0),gap=0,count=5_000_000)==0
-        return self.nodes[self.nodes[view]['children'][3]]['children'][0]
     def click(self,w):
         f,ctx=self.handler(w,O['EVT_CLICK']); assert self.call(address=f,args=(ctx,self.event,0,0),gap=0,count=5_000_000)==0
         self.advance(0,clear=False)
@@ -4295,7 +4294,7 @@ class RadioMachine(SpotMachine):
         w=w or self.page
         return [shown(x,n) for x,n in self.nodes.items() if n['type']=='hscroll_label' and linked(x,w)]  # a new label's text is ''
     def back(self,w=None):
-        """Return on page w (the radio list by default), and its timers."""
+        """Return on page w (self.page by default), and its timers."""
         w=w or self.page; f,ctx=self.handler(w,O['EVT_KEY_UP']); ev=self.alloc(0x40)
         self.word(ev,O['EVT_KEY_UP']); self.word(ev+O['EVENT_KEY'],O['KEY_RETURN'])
         assert self.call(address=f,args=(ctx,ev,0,0),gap=0,count=5_000_000)==11; self.advance(0,clear=False)
@@ -4303,12 +4302,7 @@ class RadioMachine(SpotMachine):
         f,ctx=self.handler(w,O['EVT_DESTROY']); self.call(address=f,args=(ctx,self.event,0,0),gap=0)
     def worker(self):
         worker,arg=self.threads[-1]; assert self.call(address=worker,args=(arg,0,0,0),gap=0,count=5_000_000)==0; self.advance(250)
-def radio_open(m):
-    button=m.stream(); icon,label=m.nodes[button]['children'][:2]
-    assert m.nodes[icon]['image']=='stream_radio' and m.nodes[label]['text']=='Internet Radio' and not m.nodes[button].get('name')
-    m.click(button); m.page=m.top; assert m.nodes[m.page]['name']=='radio_page'; return m.page
-
-class LyricSearchMachine(RadioMachine):
+class LyricSearchMachine(NetMachine):
     def __init__(self):
         super().__init__(); self.written={}; self.json={}
         for n in ('fopen@GLIBC_2.2','fputs@GLIBC_2.0','fclose@GLIBC_2.2','cJSON_Parse','cJSON_GetArraySize',
@@ -4386,8 +4380,8 @@ def cover_copy(m,src):
     return m.text(cmd)
 
 BROWSE='/tmp/q2-librespot.browse.sock'
-class BrowseMachine(RadioMachine):
-    """RadioMachine's helpers, librespot on the card and a fake backend on its browse socket: serve(op,
+class BrowseMachine(NetMachine):
+    """NetMachine's helpers, librespot on the card and a fake backend on its browse socket: serve(op,
     args) answers (status, message, cursor, rows), or raw bytes; no serve, no socket. A subclass names
     another app: its socket, its Streaming row and the page it opens."""
     browse,bin,page_name=BROWSE,BIN,'spotbrowse_page'
@@ -4429,7 +4423,7 @@ class BrowseMachine(RadioMachine):
         self.calls.append((name,a,b,c))
         self.returns(ret,clobber=True)
     def add_on_row(self):
-        """Its Streaming row, as RadioMachine.stream: Spotify's."""
+        """Its Streaming row: Spotify's."""
         return stream_rows(self)['Spotify']
     def open(self):
         if not getattr(self,'button',0): self.button=self.add_on_row()
@@ -4599,8 +4593,8 @@ def lib_machine():
     m.files[f'{EXP}/Mix.m3u']=bytearray(b'#EXTM3U\n'); windows(m)
     return m
 
-class UpdateMachine(RadioMachine):
-    """RadioMachine with the card in and GitHub's API: release answers the request for the tag's
+class UpdateMachine(NetMachine):
+    """NetMachine with the card in and GitHub's API: release answers the request for the tag's
     release in reply's place; a transfer carried on from a byte (RESUME_FROM, froms) gets reply from
     there; a file opened to append is written at its end."""
     def __init__(self):
@@ -4619,8 +4613,8 @@ class UpdateMachine(RadioMachine):
             return
         return super().hook(u,address,size,unused)
 
-class ShelfMachine(RadioMachine):
-    """RadioMachine with busybox's side scripted: unzip -l prints listing, unzip -o stages staged
+class ShelfMachine(NetMachine):
+    """NetMachine with busybox's side scripted: unzip -l prints listing, unzip -o stages staged
     ((path, bytes), in find's order), find lists them; statfs has free bytes; renames kept in order;
     listed, once set, answers every sources.list fetch (an install's first) in reply's place."""
     def __init__(self,files=None):
@@ -5207,7 +5201,7 @@ class SmartScrobble(SmartMixin,PowerMachine):
         if name=='s:flag': self.flags+=1; self.returns(int(self.on)); return
         return super().hook(u,address,size,unused)
 
-class SmartRadio(SmartMixin,RadioMachine): pass
+class SmartRadio(SmartMixin,NetMachine): pass
 
 def held_machine(page,smart='1',mock=True):
     """Smart Wi-Fi's radio off, and page on top with stock's rows: a list_item per index holding a button
@@ -5329,8 +5323,7 @@ class HeadsetMachine(Machine):
     def __init__(self,owner=1):
         super().__init__(); self.owner=owner; self.playing=True; self.session=42; self.actions=[]; self.saved=0
         self.handlers[syms['mclGetSavePlayStatus']]='hs:saved'
-        for name in ('spot_status','radio_status','spot_session','radio_session',
-                     'spot_set_playing','radio_set_playing','spot_media','radio_media'):
+        for name in ('spot_status','spot_session','spot_set_playing','spot_media'):
             self.handlers[payload_syms[name]]='hs:'+name
         self.handlers[syms['mclGetPlayStatus']]='hs:local_status'
         self.handlers[syms['player_play_pause']]='hs:local_toggle'
@@ -5340,7 +5333,7 @@ class HeadsetMachine(Machine):
         name=self.handlers.get(address,'')
         if not name.startswith('hs:'): return super().hook(u,address,size,unused)
         name=name[3:]; a=u.reg_read(REGS[0]); ret=0
-        owner=3 if name.startswith('radio') else 2 if name.startswith('spot') else 1
+        owner=2 if name.startswith('spot') else 1
         if name=='saved': ret=self.saved
         elif name.endswith('_status'): ret=(2 if self.playing else 3) if self.owner==owner else 0
         elif name.endswith('_session'): ret=self.session
@@ -5360,7 +5353,7 @@ def ready_gain(m,ready,volume):
 
 def conf_open(m):
     m.top=m.node('window','home_page'); m.stream(); view=m.nodes[m.top]['children'][0]
-    m.click(m.nodes[m.nodes[view]['children'][5]]['children'][0]); m.page=m.top
+    m.click(m.nodes[m.nodes[view]['children'][4]]['children'][0]); m.page=m.top
 
 GATE=syms['check_forbid_play_no_headset']
 def hp_on(m,**state):

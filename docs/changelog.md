@@ -73,6 +73,7 @@
   - Display: a press on a row in **Display → Appearance** could crash Q2 Pod. It no longer does.
   - Display: with an installed theme that sets its own colours, such as Zune or Paper, the App Store's tabs that aren't open are in the theme's quieter text colour and the open one and the selected app's word in its selected row's colours, and the **Updating Library** and USB pages show their text in the theme's own colours, not dimmer, so both can be read.
   - Photos: Photos is no longer built in: a card app shows the card's photos. The Library has no **Photos** row, and the card's `Photos` folder is a folder like any other. The built-in Photos kept its thumbnails in the card's `.photos` folder: to free that space, remove the folder while no app is installed in it.
+  - Internet Radio: Internet Radio is no longer built in: a card app plays stations. **Streaming** has no **Internet Radio** row, and its **Configuration** no switch for one. The card's `Radio` folder stays as it is: `favourites.m3u` and your other `.m3u` and `.pls` files there are the stations the app reads.
 - **1.9.9**:
   - Display: a new accent, **Pink**, in every theme. It comes after Green in the **Accent** row, under **Display → Appearance**.
   - Cover Flow: hold Play/Pause on a cover to change the order. **Sort**, the last row, lists Album, Artist, Year, Recently Added, Most Played and Random, and the cover stays in the middle (#513). The rated albums' covers have it too.

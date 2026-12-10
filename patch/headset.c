@@ -82,11 +82,10 @@ int ringnav_play_pause(void) {
     if (status == 2) mute_stamp();  /* stock's next step is mclSetMute(2), then a pause */
     return stock_pause_trampoline();
 }
-int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : 1; }
-int media_playing(void) { return (radio_status() ?: spot_status() ?: mclGetPlayStatus()) == 2; }
+int media_owner(void) { return spot_status() ? 2 : 1; }
+int media_playing(void) { return (spot_status() ?: mclGetPlayStatus()) == 2; }
 static unsigned media_session(void) {
     int owner = media_owner();
-    if (owner == 3) return radio_session();
     if (owner == 2) return spot_session();
     /* Both local and stock Tidal queues: changing the queue or its position ends this session. */
     return *(volatile unsigned *)MCL_POS ^ *(volatile unsigned *)MCL_TYPE ^
@@ -98,20 +97,17 @@ void media_set_playing(int playing) {
                    starts over its PCM; media_key too */
     hs.automatic = 1;
     int owner = media_owner();
-    if (owner == 3)
-        radio_set_playing(playing);
-    else if (owner == 2)
+    if (owner == 2)
         spot_set_playing(playing);
     else if (media_playing() != playing)
         player_play_pause();
     hs.automatic = 0;
 }
-/* The streaming page on top, which owns the playback keys: 1 Spotify, 2 radio, 3 Tidal; 0 none. */
+/* The streaming page on top, which owns the playback keys: 1 Spotify, 3 Tidal; 0 none. */
 static int focus(void) {
     widget_t *top = window_manager_get_top_window(window_manager());
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
     return !tk_strcmp(name, "spotify_page") || !tk_strcmp(name, "spotbrowse_page") ? 1
-           : !tk_strcmp(name, "radio_page") || !tk_strcmp(name, "radionp_page")    ? 2
            : tk_str_start_with(name, "tidal_")                                     ? 3
                                                                                    : 0;
 }
@@ -126,11 +122,9 @@ void media_key(unsigned key) {
         if (key == KEY_PLAY && media_playing()) media_set_playing(0);
         return;
     }
-    int f = focus(); /* a focused Spotify or radio that isn't running leaves them to the owner */
-    if ((f == 1 && spot_media(key)) || (f == 2 && radio_media(key))) return;
-    if (f != 3 && radio_status())
-        radio_media(key);
-    else if (f != 3 && spot_status())
+    int f = focus(); /* a focused Spotify that isn't running leaves them to the owner */
+    if (f == 1 && spot_media(key)) return;
+    if (f != 3 && spot_status())
         spot_media(key);
     else if (key == KEY_PLAY)
         player_play_pause();

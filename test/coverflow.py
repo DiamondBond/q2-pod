@@ -8472,8 +8472,8 @@ int main(void) {
                fr[49 * S] == 0xffffffffu);
 #undef CH
     }
-    /* Its one frame (coverflow_slant) serves local Now Playing and Classic's Spotify and Internet Radio
-       pages: keyed by the cover's url and pixels, so local, Spotify, local each show their own, drawn
+    /* Its one frame (coverflow_slant) serves local Now Playing and Classic's Spotify page: keyed by
+       the cover's url and pixels, so local, Spotify, local each show their own, drawn
        again at each change of page and not while one stays; a new size closes it. */
     extern void coverflow_slant(void *, void *, unsigned), coverflow_slant_close(void);
     {
