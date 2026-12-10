@@ -8,8 +8,9 @@ import pytest
 
 from conftest import O, Config, Game
 from test_addon import S_DONE, S_WAIT, World, ap, sm
-from test_radio import (FAVS, KEY_BACK_BTN, KEY_FWD_BTN, KEY_PLAY, LAST, Q2VIDEO, STATE, Player, Sp, Widgets, execl,
-                        m3u, rd)
+from test_radio import (FAVS, FEATURED, KEY_BACK_BTN, KEY_FWD_BTN, KEY_PLAY, LAST, Q2VIDEO, STATE, Player, Sp, Widgets,
+                        execl, m3u, page, rd)
+from test_radio import play as play_featured
 from test_source import TRACK, Source, Ui, owner
 from test_spotify import minutes
 
@@ -494,3 +495,50 @@ def test_one_owner_at_a_time_across_url_mode_an_apps_sound_spotify_and_local_mus
     assert owner(fw) == 1 and not rd(fw).active and quits() == 3
     tune()
     assert len(fw.calls('player_stop')) > stops and len(player.started) == 4
+
+
+def test_internet_radio_s_own_station_and_an_apps_list_take_over_from_each_other(fw):
+    """A Featured station, then an app's list (the station quit first), then a Featured row again: one station at a
+    time, each list's own side buttons, and the page named for whose list it is."""
+    p = page(fw)
+    player = play_featured(fw, p, 0)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+
+    def name():
+        p.run('source__tick')
+        return fw.fn('source_name', C.c_char_p)()
+    assert name() == b'Internet Radio' and rd(fw).owner == b''
+    a = ap(fw).a[0]
+    a.id, a.name, a.source = b'tuner', b'Tuner', 1
+    ap(fw).n = 1
+    p.card.files['/tmp/q2-tuner.stations'] = stations(STATIONS)
+    p.card.files['/tmp/q2-tuner.play'] = b'1 /tmp/q2-tuner.stations\n'
+    fw.fn('addon__stream_poll', None, C.c_void_p)(C.addressof(a))
+    p.run('addon__urls_start')
+    assert player.keys() == [b'q'] and player.started == [4242, 4242] and rd(fw).owner == b'Tuner'
+    assert name() == b'Tuner' and [n for n, _ in rd(fw).list.stations()] == [n for n, _ in STATIONS]
+    p.rows('station_click')[2]()  # Featured, still under the page
+    assert player.keys() == [b'q', b'q'] and len(player.started) == 3 and rd(fw).owner == b''
+    assert name() == b'Internet Radio' and [n for n, _ in rd(fw).list.stations()] == FEATURED and rd(fw).at == 2
+
+
+@pytest.mark.parametrize('after', [0, 1, 250, 499])
+def test_a_play_written_any_time_forks_q2video_within_one_poll(fw, after):
+    """The loop's pass every ADDON_POLL_MS (500) reads .play, and the start it asks for runs on the same UI loop pass:
+    from the write to the fork is at most 500 ms, whenever in the poll's period the app writes."""
+    u = Url(fw, stations(STATIONS), play=b'')
+    a = ap(fw).a[0]
+    a.launched = 1
+    u.world.files[a.pid] = b'1'
+    fw.fn('addon_poll', None)()  # polled, nothing to play
+    u.world.ms += after
+    u.world.files[b'/tmp/q2-a.play'] = b'1 /tmp/q2-a.stations\n'
+    wrote = u.world.ms
+    while not u.player.started:
+        u.world.ms += 10
+        fw.fn('addon_poll', None)()
+        for t in [t for t in u.timers if t == u.fn('addon__urls_start')]:
+            u.timers.remove(t)
+            C.CFUNCTYPE(C.c_int, C.c_void_p)(t)(None)
+        assert u.world.ms - wrote <= 500
+    assert u.world.ms - wrote == -((after - 500) // 10) * 10  # the first pass a period on, in 10 ms steps
