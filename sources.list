@@ -36,6 +36,8 @@ lampsonlnguyen/q2-photos Photos
 # Held until it has a full release (the App Store installs from a repo's latest one, from its first .zip).
 # Toolbox then replaces Wallpapers and Customizer; its release has to list toolbox.zip first:
 # lampsonlnguyen/q2-toolbox Toolbox
+# Internet Radio left the firmware in 2.0.0, and firmware before it has its own. Held until 2.0.0 is released:
+# DiamondBond/q2-radio Internet Radio
 [Games]
 DiamondBond/q2-fidget Buddy
 lampsonlnguyen/q2-arcade Arcade Games
