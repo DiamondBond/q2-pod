@@ -643,7 +643,7 @@ the stored accent.
   `values` becomes `def`. Choosing a theme writes each option's `preset` unless the stored value is
   its `keep` (Light's Auto), and only values that change. The accent row cycles within `values`.
   Each row's label is kept in `st.setting_label`, which `setting_text` writes after a click or a theme switch; the
-  label's `EVT_DESTROY` clears it (`setting_gone`) and `setting_text` skips a cleared one; `pod_text` does the same for a `pod_rows` row's label (`sg.pod_label`). So a row on a page whose
+  label's `EVT_DESTROY` clears it (`setting_gone`) and `setting_text` skips a cleared one; `pod_text` does the same for a `pod_rows` row's label (`sg.pod_label`), `root_text` for Folder Root's (`sg.root_label`) and `svc_toggle` for Streaming's Configuration switches (`sg.sc_check`), and crossfade.c's `opt_text` for Mono Audio's and Swap L/R's (`xf.opt_label`, cleared by `opt_gone`). So a row on a page whose
   labels a later page replaced, that page since closed, keeps its old text after a click; the value is saved and applied.
 
 The table is generated. Each built-in theme is `assets/themes/<id>/theme.xml`. The format is a strict

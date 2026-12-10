@@ -706,6 +706,7 @@ int root_dir(char *path) {
 }
 static void root_text(const char *name) {
     char t[320];
+    if (!sg.root_label) return; /* its row has gone (setting_gone) */
     if (name[0]) tk_snprintf(t, sizeof t, tr("Folder Root: %s"), name);
     widget_set_text_utf8(sg.root_label, name[0] ? t : tr("Folder Root: Card"));
 }
@@ -758,6 +759,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         char name[256];
         root_read(name);
         sg.root_label = list_row(view, "playset_folderjump", root_click, 0);
+        widget_on(sg.root_label, EVT_DESTROY, setting_gone, sg.root_label);
         root_text(name);
         pod_rows(win, "scroll_view_playset", POD_FOLDERCOVER, 1, cover_icons + 1);
         pod_rows(win, "scroll_view_playset", POD_ALBUM_GRID, 1, icons);     /* under Artists */
@@ -1027,6 +1029,9 @@ static int setting_gone(void *label, event_t *event) {
         if (st.setting_label[i] == label) st.setting_label[i] = (void *)0;
     for (unsigned i = 0; i < POD_COUNT; ++i)
         if (sg.pod_label[i] == label) sg.pod_label[i] = (void *)0;
+    for (unsigned i = 0; i < SVC_MAX; ++i)
+        if (sg.sc_check[i] == label) sg.sc_check[i] = (void *)0;
+    if (sg.root_label == label) sg.root_label = (void *)0;
     return 0;
 }
 
@@ -1315,7 +1320,7 @@ static int svc_toggle(int i) {
         return 0;
     }
     toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", hide);
-    list_toggle(sg.sc_check[i], svc(i, 1), !hidden);
+    if (sg.sc_check[i]) list_toggle(sg.sc_check[i], svc(i, 1), !hidden);
     /* The page's rows, and a set with home_lib's list on Home's window, by window: Home's comes
      * first and may be the empty one. */
     widget_t *wm = window_manager();
@@ -1379,6 +1384,7 @@ int stream_config(void *ctx, event_t *event) {
     svc_hidden(hide);
     for (int i = 0; i < n; ++i) {
         sg.sc_check[i] = widget_get_child(page_row_detail(view, 5 + i, "", 0, sc_click), 0);
+        widget_on(sg.sc_check[i], EVT_DESTROY, setting_gone, sg.sc_check[i]);
         list_toggle(sg.sc_check[i], svc(i, 1), !svc_find(hide, i));
     }
     return 0;

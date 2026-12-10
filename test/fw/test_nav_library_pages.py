@@ -2433,6 +2433,19 @@ def test_an_erase_s_end_with_the_page_gone_writes_nothing(fw, ui):
     assert len(fw.calls('widget_set_text_utf8')) == writes
 
 
+@in_fork  # a toggle wrote a gone label: the host crashed
+def test_a_service_switch_with_the_page_gone_saves_and_writes_no_label(fw, ui):
+    """The page opens once at a time (st.sc_page), so its switch labels are pinned here: a toggle after they went
+    saves, and touches none of them (setting_gone let them go)."""
+    page, _, _, written = configuration(fw, ui)
+    labels = {ui.kids[item][0] for item in ui.kids[ui.view(page)][5:]}
+    ui.close(page)
+    calls = len(fw.calls())
+    fw.fn('settings__svc_toggle', C.c_int, C.c_int)(0)
+    assert written == [b'TIDAL']
+    assert not [c for c in fw.calls()[calls:] if labels & set(c[1])]
+
+
 @pytest.mark.parametrize('kind, status, stops', [(0x2000, 2, 1), (0x2000, 1, 0), (LIBRARY, 2, 0), (FOLDER, 2, 0)])
 def test_stop_streaming_ends_streams_and_leaves_local_music(fw, ui, mcl, kind, status, stops):
     page, *_ = configuration(fw, ui)

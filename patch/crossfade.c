@@ -221,11 +221,19 @@ void crossfeed_sync(void) {
 }
 
 static void opt_text(int k) {
-    list_toggle(xf.opt_label[k], k ? tr("Swap L/R") : tr("Mono Audio"), opt_on(k));
+    if (xf.opt_label[k])
+        list_toggle(xf.opt_label[k], k ? tr("Swap L/R") : tr("Mono Audio"), opt_on(k));
 }
 
-/* Playback's rows (settings.c ringnav_audioset makes them): the label, kept for opt_click. */
+/* Playback's rows (settings.c ringnav_audioset makes them): the label, kept for opt_click and let
+ * go as it is destroyed, as settings.c's setting_gone does. */
+static int opt_gone(void *label, event_t *event) {
+    for (int k = 0; k < 2; ++k)
+        if (xf.opt_label[k] == label) xf.opt_label[k] = (void *)0;
+    return 0;
+}
 static void opt_row(widget_t *label, int k) {
+    widget_on(label, EVT_DESTROY, opt_gone, label);
     xf.opt_label[k] = label;
     opt_text(k);
 }

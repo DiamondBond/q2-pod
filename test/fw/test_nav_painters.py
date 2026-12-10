@@ -16,7 +16,7 @@ import typing
 import pytest
 
 import host
-from conftest import O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, libc, rgba, ui_name, opus
+from conftest import O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, in_fork, libc, rgba, ui_name, opus
 from test_nav_loop import key_event
 
 STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'patch/offsets.inc').read_text(), re.M))
@@ -2202,6 +2202,39 @@ def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw)
     assert seen == ['Crossfeed: Medium', 'Crossfeed: High', 'Crossfeed: Off', 'Crossfeed: Low', 'Crossfeed: Medium']
     assert settings.written == [('CROSSFEED', 3), ('CROSSFEED', 0), ('CROSSFEED', 1), ('CROSSFEED', 2)]
 
+
+
+def free(ui, node):
+    """node destroyed as AWTK does it: its EVT_DESTROY handlers, its children's, then its block zeroed."""
+    ui.fire(node, EVT_DESTROY)
+    for c in node.children:
+        free(ui, c)
+    C.memset(node.addr, 0, 0x200)
+
+
+@pytest.mark.parametrize('sub, title, key', [(1, 'Folder Root: Card', 'FOLDERROOT'), (0, 'Mono Audio', 'MONO')])
+@in_fork  # a freed label's parent is 0
+def test_a_row_under_a_closed_second_playback_page_writes_no_freed_label(fw, sub, title, key):
+    """Folder Root (Library & Folders) and Mono Audio (Playback) on a page a second copy replaced, that copy since
+    closed: the click saves, and writes none of the second's labels."""
+    ui, win, _, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    fw.var('settings__playset_sub', C.c_int).value = sub
+    pages = []
+    for _ in range(2):
+        page = ui.window('playset_page')
+        nav = ui.add('view', page, (0, 0, 375, 26), 'view_navbar')
+        ui.add('label', nav, (0, 0, 375, 26), 'title')
+        view = ui.add('scroll_view', page, (0, 26, 375, 294), 'scroll_view_playset')
+        playset(fw, ui, view)
+        fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(page.addr, None)
+        pages.append(view)
+    first, second = pages
+    gone = {n.addr for n in second.walk()}
+    free(ui, second.parent)
+    calls = len(fw.calls())
+    click(ui, row(ui, first, title))
+    assert [k for k, _ in settings.written] == [key]
+    assert not [c for c in fw.calls()[calls:] if gone & set(c[1])]
 
 def test_split_artists_split_genres_and_album_skip_rows_read_their_names(fw):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
