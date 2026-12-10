@@ -2765,6 +2765,7 @@ def test_addon_stop_and_forget_clear_wifi_hold(fw):
     assert a.wifi_hold == 1 and wifi_hold() == 1
     fw.fn('addon_stop', None)()
     assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
+    a.launched = a.wifi_hold = 1
     fw.fn('addon_forget', None, C.c_char_p)(b'.foo')
     assert a.launched == 0 and a.wifi_hold == 0 and wifi_hold() == 0
 
