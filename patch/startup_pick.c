@@ -1,5 +1,5 @@
 /* Display → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
- * Default, then the card's GIFs in Q2Pod/boot by file name, the one in use ticked. A GIF past the
+ * Default, then the card's GIFs in bootanimations by file name, the one in use ticked. A GIF past the
  * limits (startup_fits) is refused with a toast as it is picked; one within them goes to the Q2's
  * ffmpeg, which writes BOOT_GIF_FPS frames a second, turned a quarter clockwise as the splash is
  * stored, into the slot BOOT_GIF does not name. A UI timer watches the child (startup_poll): once
@@ -12,7 +12,7 @@
  * them. */
 #include "navigation.h"
 
-#define SP_DIR "/mnt/mmc/Q2Pod/boot"
+#define SP_DIR "/mnt/mmc/bootanimations"
 #define SP_ROWS 32
 #define SP_NAME 96
 #define SP_GIF_MAX (512u << 10)

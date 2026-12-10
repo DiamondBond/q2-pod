@@ -558,10 +558,10 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
 
 
 
-# Appearance's Startup Screen (startup_pick.c): Default, then the card's GIFs in Q2Pod/boot by name, the one in use
+# Appearance's Startup Screen (startup_pick.c): Default, then the card's GIFs in bootanimations by name, the one in use
 # ticked. A pick checks the GIF, ffmpeg makes its frames in the slot BOOT_GIF doesn't name, sync puts them on flash,
 # then BOOT_GIF names the slot and the GIF.
-BOOT_GIF, GIF_DIR = '/mnt/data/boot-gif', '/mnt/mmc/Q2Pod/boot'
+BOOT_GIF, GIF_DIR = '/mnt/data/boot-gif', '/mnt/mmc/bootanimations'
 def ffmpeg_args(gif, out):
     return ['-nostdin', '-v', 'quiet', '-xerror', '-f', 'gif', '-i', gif, '-vf', 'fps=15,scale=375:320,transpose=1', '-frames:v', '46', '-pix_fmt', 'yuvj444p',
             '-q:v', '2', '-f', 'image2', '-y', out]
