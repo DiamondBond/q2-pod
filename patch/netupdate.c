@@ -100,8 +100,7 @@ static int only(const char *s, unsigned n, int kind) {
 int shelf_sources(const char *text, shelf_app *out, int max) {
     int n = 0, game = 0, lang = 0;
     for (const char *p = text, *e; p && *p && n < max; p = *e ? e + 1 : e) {
-        e = strstr(p, "\n");
-        e = e ? e : p + strlen(p);
+        e = strstr(p, "\n") ?: p + strlen(p);
         while (p < e && (*p == ' ' || *p == '\t')) ++p;
         if (p < e && *p == '[') {
             game = e - p >= 7 && !memcmp(p, "[Games]", 7);
@@ -229,8 +228,7 @@ int shelf_unpacked(const char *listing, unsigned cap, unsigned *total) {
     int n = 0;
     for (const char *p = listing, *e; p && *p; p = *e ? e + 1 : e) {
         const char *s = p, *d;
-        e = strstr(p, "\n");
-        e = e ? e : p + strlen(p);
+        e = strstr(p, "\n") ?: p + strlen(p);
         while (*s == ' ') ++s;
         for (d = s; *d >= '0' && *d <= '9'; ++d) {}
         if (d == s || d[0] != ' ' || d[1] != ' ' || d[2] < '0' || d[2] > '9' || e - d <= 21)
@@ -942,8 +940,7 @@ static int custom_sources(const char *list, shelf_app *out, int *own) {
 int shelf_themes_read(const char *text, shelf_theme *out, int max) {
     int n = 0;
     for (const char *p = text, *e; p && *p && n < max; p = *e ? e + 1 : e) {
-        e = strstr(p, "\n");
-        e = e ? e : p + strlen(p);
+        e = strstr(p, "\n") ?: p + strlen(p);
         const char *end = e, *q = p, *w[3];
         unsigned len[3], bad = 0;
         while (end > p && (unsigned char)end[-1] <= ' ') --end; /* "\r" too */
