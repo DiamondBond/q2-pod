@@ -180,8 +180,8 @@ int station_fav(void) {
     return 1;
 }
 
-/* The heart as the station's last tap left it, empty before one: the app's own favourites are its
- * to know (docs/internals.md#station-player). */
+/* The heart as the station's last tap left it, before one as its line in the list said (the app's
+ * fav field; docs/internals.md#station-player). */
 int station_faved(void) { return stn.active && stn.list.n && stn.fav[stn.at]; }
 
 /* Stopped, an error or connecting, into t; 0 while the stream plays. */
@@ -224,12 +224,14 @@ const char *station_art(void) { return "stream_radio"; }
 
 /* A source app's URL mode (docs/internals.md#now-playing-sources), the file its .play names
  * (addon.c stream_poll), from app id named name: "#Q2RADIO/1", "\tstart=<i>" optional, then a
- * station a line, "url\tname", later fields passed over. A URL that isn't http(s) or is
+ * station a line, "url\tname\tfav", fav "1" for a station the app has as a favourite, its heart's
+ * start; later fields passed over. A URL that isn't http(s) or is
  * STATION_URL bytes or more is no station; a name is cut on a character's start to under
  * STATION_NAME bytes, and none shows its URL. start counts the stations kept, out of range the
  * first. Whether one plays: else nothing changed. */
 int stations_play(const char *path, const char *id, const char *name) {
     list_t l = { 0 };
+    unsigned char favs[STATION_MAX] = { 0 };
     char *raw = calloc(STATION_FILE_MAX + 1, 1), *next, *end;
     void *f = raw ? fopen(path, "rb") : 0;
     unsigned got = f ? fread(raw, 1, STATION_FILE_MAX, f) : 0, at = 0;
@@ -247,9 +249,9 @@ int stations_play(const char *path, const char *id, const char *name) {
     long want = first ? strtol(first + 7, 0, 10) : 0;
     for (char *s = next; *s && l.n < STATION_MAX; s = next) {
         next = line(s);
-        char *label = strstr(s, "\t"), *more;
+        char *label = strstr(s, "\t"), *more, *fav = 0;
         if (label) *label++ = 0;
-        if (label && (more = strstr(label, "\t"))) *more = 0;
+        if (label && (more = strstr(label, "\t"))) *more = 0, fav = more + 1;
         unsigned u = strlen(s), k = label ? strlen(label) : 0;
         if (u >= STATION_URL || (strncmp(s, "http://", 7) && strncmp(s, "https://", 8))) continue;
         if (k >= STATION_NAME)
@@ -257,13 +259,14 @@ int stations_play(const char *path, const char *id, const char *name) {
         memcpy(l.buf + (l.url[l.n] = at), s, u), at += u + 1;
         l.name[l.n] = k ? at : l.url[l.n];
         if (k) memcpy(l.buf + at, label, k), at += k + 1;
+        favs[l.n] = fav && fav[0] == '1' && (!fav[1] || fav[1] == '\t');
         ++l.n;
     }
     free(raw);
     if (!l.n) return list_free(&l), 0;
     list_free(&stn.list);
     stn.list = l;
-    memset(stn.fav, 0, sizeof stn.fav);
+    memcpy(stn.fav, favs, sizeof stn.fav);
     tk_snprintf(stn.id, sizeof stn.id, "%s", id);
     tk_snprintf(stn.name, sizeof stn.name, "%s", name);
     play(want >= 0 && want < l.n ? (int)want : 0);

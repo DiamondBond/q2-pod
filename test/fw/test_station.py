@@ -941,6 +941,25 @@ def test_each_station_has_its_own_heart_and_a_new_list_starts_them_empty(fw):
     assert hearts(u)[-1] == 'play_unfav' and fw.fn('station_faved', C.c_int)() == 0
 
 
+def test_a_station_the_list_marks_a_favourite_starts_with_its_heart_filled(fw):
+    """The app's favourites reach the heart through the list: <TAB>1 after the name fills it, anything else there
+    or nothing leaves it empty, and a tap goes on from what it showed."""
+    u = Url(fw, b'#Q2RADIO/1\tstart=1\nhttp://a.example/live\tAlpha\t1\nhttps://b.example/128.mp3\tBeta\t1\textra\n'
+            b'http://c.example/\tGamma\t0\nhttp://d.example/\tDelta\t11\nhttp://e.example/\tEpsilon\n')
+    assert u.poll()
+    u.tick()
+    assert hearts(u)[-1] == 'play_fav' and fw.fn('station_faved', C.c_int)() == 1
+    tap(u)
+    u.tick()
+    assert u.world.written[FAVLOG] == b'\nitem\t0\thttps://b.example/128.mp3\n' and hearts(u)[-1] == 'play_unfav'
+    seen = []
+    for key in (KEY_BACK_BTN, KEY_FWD_BTN, KEY_FWD_BTN, KEY_FWD_BTN, KEY_FWD_BTN):
+        media(fw, key)
+        u.tick()
+        seen.append(fw.fn('station_faved', C.c_int)())
+    assert seen == [1, 0, 0, 0, 0]  # Alpha 1; Beta tapped off; Gamma 0, Delta 11 and Epsilon none are empty
+
+
 def test_a_tap_the_card_doesn_t_take_says_so_and_leaves_the_heart(fw):
     u = url(fw)
     u.world.fail_write = lambda name: name == FAVLOG
