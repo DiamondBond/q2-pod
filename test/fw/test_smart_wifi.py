@@ -168,10 +168,13 @@ def link_app(q, page=False):
         q.fw.var('addon__pg', Pg).page = q.ui.window('addon_page').addr
 
 
-def hold_app(q, wifi_hold=1):
-    """A running wifi=1 app asking via .state (wifi_hold=1, caps word wifihold) to hold Smart Wi-Fi."""
+def hold_app(q, wifi_hold=1, up=True):
+    """A running wifi=1 app asking via .state (wifi_hold=1, caps word wifihold) to hold Smart Wi-Fi, the link up
+    or not."""
     link_app(q)
     q.fw.var('addon__ap', Ap).a[0].wifi_hold = wifi_hold
+    if up:
+        q.up()
 
 
 def play_app(status, **fields):
@@ -207,8 +210,9 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('its page open over Streaming', lambda q: (q.ui.window('stream_page'), offline_app(q, page=True)), True),
          ('a card app that says wifi=1 running', link_app, False),  # it follows the link; it doesn't hold it
          ('a wifi=1 app holding Wi-Fi via .state', lambda q: hold_app(q, wifi_hold=1), True),
+         ('one asking with no link', lambda q: hold_app(q, up=False), False),  # its ask keeps a link, no more
          ('a wifi=1 app whose .state drops wifi_hold', lambda q: hold_app(q, wifi_hold=0), False),
-         ('a wifi=0 app whose .state has wifi_hold=1', lambda q: (offline_app(q), setattr(q.fw.var('addon__ap', Ap).a[0], 'wifi_hold', 1)), False),
+         ('a wifi=0 app whose .state has wifi_hold=1', lambda q: (offline_app(q), setattr(q.fw.var('addon__ap', Ap).a[0], 'wifi_hold', 1), q.up()), False),
          ("a wifi=1 app's page open", lambda q: link_app(q, page=True), True),  # its page uses the network
          ('music playing with a wifiplay=1 app on the card', play_app(2), True),  # there whenever the Q2 is in use
          ('music paused with one', play_app(3), False),
@@ -273,9 +277,11 @@ def test_what_needs_the_network_keeps_the_radio_on_and_nothing_else_does(q2, use
 
 @pytest.mark.parametrize('use,wakes', [(pages('addon_page'), True), (flag('g_usbdet_value', 1), True),
                                        (pages('tidal_downloads'), False), (lambda q: offline_app(q, page=True), False),
-                                       (play_app(2), True), (play_app(3), False)],
+                                       (play_app(2), True), (play_app(3), False),
+                                       (lambda q: hold_app(q, up=False), False)],
                          ids=['a card app\'s page', 'a cable', 'Tidal Downloads', 'a wifi=0 app\'s page',
-                              'music starting with a wifiplay=1 app on the card', 'music paused with one'])
+                              'music starting with a wifiplay=1 app on the card', 'music paused with one',
+                              'an app asking to hold Wi-Fi'])
 def test_a_use_brings_the_radio_back_at_the_next_poll_unsaved(q2, use, wakes):
     q2.idle()
     use(q2)

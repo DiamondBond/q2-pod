@@ -1631,9 +1631,10 @@ int addon_wifiplay(void) {
 
 /* Smart Wi-Fi (smart_wifi.c smart_needed): a launched app that doesn't refuse Wi-Fi (wifi=0)
  * asked in /tmp/q2-<id>.state for the radio to stay on (wifi_hold=1, caps word "wifihold").
- * Every stop and exit clears launched and the ask, so launched alone ends it.
- * ponytail: holds with no link up too (an out-of-range Q2 keeps scanning while such an app
- * runs); gate it on networkGetConnectStatus() if that costs battery. */
+ * Every stop and exit clears launched and the ask, so launched alone ends it. Smart Wi-Fi counts
+ * it only while the link is up.
+ * ponytail: a loop killed with its pid file left keeps its last ask, as it keeps hold=1, until
+ * the app is stopped or the link goes; loop_alive here if that bites. */
 int addon_wifi_hold(void) {
     for (int i = 0; i < ap.n; ++i) {
         const app_t *a = &ap.a[i];
