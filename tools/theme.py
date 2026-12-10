@@ -1123,7 +1123,7 @@ def builtins(root=ROOT/'assets/themes'):
     for (_, _, t), (_, n, u) in itertools.combinations(found, 2):
         if t['accent_key'] == u['accent_key'] and (t['accents'], accent_default(t)) != (u['accents'], accent_default(u)):
             fail(n.file, n.line, f'accent key {u["accent_key"]} is {t["id"]}\'s, with other colorSchemes or default')
-    # Themes on one set switch live (theme_select), relabelling the booted one's Appearance rows: the same rows;
+    # Themes on one set switch live (theme_switch), relabelling the booted one's Appearance rows: the same rows;
     # and keeping the card theme's accent card_theme_load kept or dropped by the booted one's card_colors.
     def rows(t): return [o['key'] if o['setting'] == 'SETTING_OWN' else o['setting'] for o in t['opts']]
     def boots(t): return {t['geom_set'], *(s for o in t['opts'] for s in o.get('sets') or ())}

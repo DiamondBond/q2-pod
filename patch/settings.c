@@ -862,20 +862,18 @@ void setting_text(int i) {
 static void setting_put(int *value, int v, const char *key) {
     if (*value != v) write_int_config(*value = v, "IPOD", key);
 }
-/* A theme whose settings are another's (its accent key the same: Classic Modern's are Classic's)
- * keeps them on a switch between the two: only the presets that differ are set. */
-static int themes_share(const char *accent_key, const theme_t *T) {
-    return !tk_strcmp(accent_key, T->accent_key);
-}
 /* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). from
- * is the theme being left. */
+ * is the theme being left. A theme whose settings are another's (its accent key the same: Classic
+ * Modern's are Classic's) keeps them on a switch between the two: only the presets that differ are
+ * set. */
 static void theme_preset(const theme_t *T, const theme_t *from, int live) {
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
         int *v = option_slot(T, o->setting), was = *v;
-        const option_t *p = themes_share(from->accent_key, T) ? option_of(from, o->setting) : 0;
+        const option_t *p =
+            !tk_strcmp(from->accent_key, T->accent_key) ? option_of(from, o->setting) : 0;
         if (o->preset >= 0 && *v != o->keep && !(p && p->preset == o->preset))
             setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
     }
@@ -970,7 +968,6 @@ static void theme_switch(int t, int labels) {
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
 }
-void theme_select(int t) { theme_switch(t, 1); }
 int theme_restart(int t) { return geom_with(&themes[t], -1, 0, 1) != st.geom; }
 /* Setup's Theme pick (setup.c): 1 when Setup goes on to Tips, the running theme (nothing written)
  * or a live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
@@ -1015,7 +1012,7 @@ static int theme_pick(void *ctx, event_t *event) {
         restart_confirm(SETTING_THEME, t);
         return 0;
     }
-    theme_select(t);
+    theme_switch(t, 1);
     widget_t *win = window_manager_get_top_window(window_manager());
     widget_t *view = win ? widget_lookup(win, "scroll_view_display", 1) : (void *)0;
     for (unsigned i = 0;
