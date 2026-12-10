@@ -173,7 +173,7 @@ LIBC = {
     'MD5_Update': ('int', 'void *, const void *, unsigned'), 'MD5_Final': ('int', 'unsigned char *, void *'),
     'dup2': ('int', 'int, int'),
     '__udivdi3': ('unsigned long long', 'unsigned long long, unsigned long long'),
-    # a child started and waited for (addon.c's games, coverflow_art.c's ffmpeg), and a key socket
+    # a child started and waited for (station.c's q2video, addon.c's games, coverflow_art.c's ffmpeg), and a key socket
     'fork': ('int', 'void'), 'execl': ('int', 'const char *, const char *, ...'), 'exit': ('void', 'int'),
     'setenv': ('int', 'const char *, const char *, int'),  # addon.c: a card game's Q2_POPUP, in the child
     # a takeover app's hand-over (resume.c ringnav_hand_over)

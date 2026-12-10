@@ -117,7 +117,7 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -160,6 +160,7 @@ typedef struct {
     /* q2app's wifiplay=1 on a wifi=1 app: Smart Wi-Fi keeps the radio on while music plays */
     int wifiplay;
     int wifi_hold; /* .state's wifi_hold=1: hold Smart Wi-Fi on while running */
+    int source;    /* q2app's source=1: Now Playing's source when it plays (source.c) */
 } app_t;
 enum { ROW_STREAMING, ROW_GAMES, ROW_LIBRARY, ROW_NETWORK }; /* as addon_scan's rows[] names them */
 
@@ -267,6 +268,7 @@ static void slots_read(void) {
         a->root = number(raw, "root") == 1;
         a->takeover = number(raw, "takeover") == 1;
         a->player = number(raw, "player") == 1;
+        a->source = number(raw, "source") == 1;
         a->lang = number(raw, "lang") == 1;
         a->nneeds = needs_ids(raw, a->needs);
         a->bt = number(raw, "bt") == 1;
@@ -538,6 +540,7 @@ static struct {
     long seen;       /* the folder's mtime at the last scan that came well after it */
     int m3u;         /* sm.dir is a playlist file */
     int urls;        /* sm.dir is the app's URL queue (tidal.c app_urls_play) */
+    int stations;    /* sm.dir is a source app's station list (station.c stations_play) */
     int next;        /* its entries passed so far */
     int more;        /* a batch filled, so the next poll goes on */
     char first[512]; /* the session's first song */
@@ -791,6 +794,13 @@ static int urls_start(const void *unused) {
     sm.timer = 0;
     if (playback_loads != sm.loads) sm.state = S_DONE; /* the user played a queue since */
     if (sm.state != S_WAIT || scanning()) return 0;    /* looked at again after the scan */
+    if (sm.stations) { /* URL mode: station.c's player, no queue of stock's, nothing for qa or .now
+                        */
+        if (stations_play(sm.dir, sm.app->id, sm.app->name))
+            source_open((int)(sm.app - ap.a), sm.app->name);
+        sm.state = S_DONE;
+        return 0;
+    }
     press_natural = 1;
     if (app_urls_play(sm.dir)) {
         qa.app = sm.app, qa.loads = playback_loads;
@@ -835,12 +845,15 @@ static void stream_poll(app_t *a) {
         char own[40];
         tk_snprintf(own, sizeof own, "/tmp/q2-%s.urls", a->id);
         sm.urls = !strcmp(sm.dir, own); /* the app's own alone, in /tmp */
+        tk_snprintf(own, sizeof own, "/tmp/q2-%s.stations", a->id);
+        sm.stations = a->source && !strcmp(sm.dir, own); /* a source app's own alone */
         sm.next = sm.more = 0, sm.first[0] = sm.want[0] = 0;
         sm.loads = playback_loads;
-        /* a playlist on the card, or a hidden folder of it, as the app's own are, or its URL queue;
-         * whole in raw and in sm.dir, as a cut path names another */
+        /* a playlist on the card, or a hidden folder of it, as the app's own are, its URL queue or
+         * its station list; whole in raw and in sm.dir, as a cut path names another */
         sm.state = got < sizeof raw - 2 && dir && !dir[1 + k] && !dotdot(sm.dir) &&
-                           (sm.urls || tk_str_start_with(sm.dir, sm.m3u ? CARD "/" : CARD "/."))
+                           (sm.urls || sm.stations ||
+                            tk_str_start_with(sm.dir, sm.m3u ? CARD "/" : CARD "/."))
                        ? S_WAIT
                        : S_DONE;
         stop_timer(&sm.timer);
@@ -850,7 +863,8 @@ static void stream_poll(app_t *a) {
      * scan's thread fills too: none while one runs, the scan dialog's own loop included; and
      * play_folder would open Now Playing over the dialog, so nothing until it closes. */
     int scan = scanning();
-    if (sm.state == S_WAIT && sm.urls) { /* played whole at once, by stock's Tidal player */
+    if (sm.state == S_WAIT && (sm.urls || sm.stations)) { /* whole at once: stock's Tidal player,
+                                                           * or station.c's */
         if (playback_loads != sm.loads)
             sm.state = S_DONE; /* the user played a queue before it started */
         else if (!sm.timer && !scan && !addon_game_audio()) /* not under a card game's sound */
@@ -1082,6 +1096,7 @@ static void bar_read(app_t *a, const char *raw) {
 
 static void poll_one(app_t *a) {
     unsigned now = time_now_ms();
+    if (a->source && !a->launched) source_poll((int)(a - ap.a), a->id, 0); /* no source */
     if ((!a->launched && !a->relaunch && !a->restart) || now - a->polled < ADDON_POLL_MS) return;
     a->polled = now;
     if (a->restart) { /* its loop gone (the launcher kills a frozen app 15 s after its TERM) */
@@ -1101,6 +1116,8 @@ static void poll_one(app_t *a) {
     a->hold = number(raw, "hold") == 1;
     a->wifi_hold = number(raw, "wifi_hold") == 1;
     bar_read(a, raw);
+    if (a->source) /* running while its loop's pid file is there */
+        source_poll((int)(a - ap.a), a->id, access(a->pid, 0) ? 0 : raw);
     if (a->hold) reset_poweroptions_timer(1, 1, 0); /* standby, auto power-off; not the screen's */
     stream_poll(a);
     sleep_read(a);
@@ -1302,7 +1319,8 @@ static void game_sound(void) {
     if (take) {
         gm.back = media_owner() == 1 ? mclGetPlayStatus() : 0;
         headset_manual();
-        spot_yield();
+        media_yield();
+        station_stop();
         if (gm.back == 2 || gm.back == 3) /* the place, as player_save_stop reads it */
             mclGetPlayTime(&gm.seek, &len), player_save_stop();
         else
@@ -1360,7 +1378,8 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     /* the sound is its: hciplayer off the PCM, the jack readied */
     if (a->audio == 1) {
         headset_manual();
-        spot_yield();
+        media_yield();
+        station_stop();
         player_stop();
         dev = output_device(vol);
         if (!dev) dac_take();
@@ -1950,11 +1969,12 @@ static void action(int i, const char *op, const char *ctx) {
 static int clicked(void *ctx, event_t *event);
 
 /* Whether row i opens a page (go()): a list (a sort row left as a row is one), the phone remote's
- * QR page or a folder on the card. Its row has a chevron. */
+ * QR page, a folder on the card or a source's Now Playing. Its row has a chevron. */
 static int opens(int i) {
     const char *kind = cell(i, 0), *uri = cell(i, 1);
     return !strcmp(kind, "list") || !strcmp(kind, "sort") || !strcmp(kind, "remote") ||
-           (!strcmp(kind, "local") && *uri && uri[strlen(uri) - 1] == '/');
+           (!strcmp(kind, "local") && *uri && uri[strlen(uri) - 1] == '/') ||
+           (!strcmp(kind, "nowplaying") && app()->source);
 }
 
 /* Whether the app may be running, so a Stop row can end it; never for one whose q2app says stop=0,
@@ -2885,6 +2905,8 @@ static int go(const void *unused) {
             qr_open(app()->state, app()->name);
         else if (!strcmp(kind, "screen")) /* its binary over the whole screen, as a game's row */
             game_start(app(), uri, ctx);
+        else if (!strcmp(kind, "nowplaying") && app()->source)
+            source_open((int)(app() - ap.a), app()->name);
         else if (!strcmp(kind, "local")) { /* a song, or a folder of them, on the card alone */
             if (card_path(uri)) songs_open(uri, cell(i, 2), !strcmp(ctx, "album"));
         } else if (!strcmp(kind, "search"))

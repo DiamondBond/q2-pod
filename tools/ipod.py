@@ -769,11 +769,11 @@ def playing_page(root, g=SET0):
         root[3][at:at] = [named['label_playtime'], remain]
         buttons[3].remove(named['img_more'])
         root[3].append(named['img_more'])
-        # Spotify's page takes these places (now_playing.c stream_ipod), in the window
+        # Spotify's and a source's pages take these places (now_playing.c stream_ipod), in the window
         dy = NP_TOP - lift
-        check([NP_MARGIN, dy + art_y, art, text_x, dy + title[1][1], x, NP_IPOD_TIME_Y + (NP_IPOD_TIME_H - inc('NP_BAR_IPOD') + 1) // 2,
-               *(n[1][1] - title[1][1] for n in (artist, album))] ==
-              [inc('SPOT_ART_X'), *(inc('NP_IPOD_' + k) for k in 'ART_Y ART TEXT_X TEXT_Y BAR_X BAR_Y'.split()), 34, 62],
+        check([NP_MARGIN, dy + art_y, art, text_x, dy + title[1][1], fav_x, dy + icons_y, x, NP_IPOD_TIME_Y + (NP_IPOD_TIME_H - inc('NP_BAR_IPOD') + 1) // 2,
+               *(n[1][1] - title[1][1] for n in (artist, album, pos))] ==
+              [inc('SPOT_ART_X'), *(inc('NP_IPOD_' + k) for k in 'ART_Y ART TEXT_X TEXT_Y FAV_X FAV_Y BAR_X BAR_Y'.split()), 34, 62, 90],
               "NP_IPOD_* != Classic's Now Playing")
 
 

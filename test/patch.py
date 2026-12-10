@@ -8648,7 +8648,7 @@ passed()
 # Queue, More and Go to, a page with no slide, and the payload's own pages stay instant in every theme, over Home too.
 for t in '01':
     m=motion_machine(t); assert all('anim_hint' not in m.nodes[motion_load(m,n)] for n in (*EXTRA,'wifi_page')),t
-    for name in (*PAYLOAD,'addon_page','spotify_page','chapters_page'):
+    for name in (*PAYLOAD,'addon_page','spotify_page','sourcenp_page','chapters_page'):
         m=motion_machine(t); assert 'anim_hint' not in m.nodes[motion_open(m,name)],(t,name)
         motion_over(m,'home_page'); assert 'anim_hint' not in m.nodes[motion_open(m,name)],(t,name)
 passed()
@@ -9260,9 +9260,9 @@ c.state('playing',position=10000,at=c.now+500,cover=1,track='t1'); c.poll(); c.a
 c.call(address=HOOKS['widget_on_paint_border'][0],args=(cart,c.canvas,0,0),gap=0)
 assert [c.text(x[2]) for x in c.calls if x[0]=='widget_load_image']==['file:///tmp/q2spot.jpg']
 # An old page's art destroyed after a new page set its own: the new page keeps its slant.
-old,rows3=c.node('image'),c.alloc(12)
-for i in range(3): c.word(rows3+4*i,c.node('hscroll_label'))
-for art in (old,cart): assert c.call(address=payload_syms['stream_ipod'],args=(art,rows3,c.node('hscroll_label'),c.node('hscroll_label')),stack=(cbar,),gap=0)==1
+old,rows4=c.node('image'),c.alloc(16)
+for i in range(4): c.word(rows4+4*i,0)
+for art in (old,cart): assert c.call(address=payload_syms['stream_ipod'],args=(art,rows4,0,0),stack=(cbar,0),gap=0)==1
 f,ctx=next((f,x) for t,f,x in c.nodes[old]['handlers'] if t==O['EVT_DESTROY']); c.call(address=f,args=(ctx,c.event,0,0),gap=0)
 c.call(address=HOOKS['widget_on_paint_border'][0],args=(cart,c.canvas,0,0),gap=0)
 assert [c.text(x[2]) for x in c.calls if x[0]=='widget_load_image']==['file:///tmp/q2spot.jpg']; c.close(); passed()
@@ -9322,6 +9322,89 @@ m.close(); m.page=m.browser; m.close(); m.top=m.node('window','home_page')
 m.poll(149000); assert len(m.systems)==1
 m.poll(1000); assert 'killall -9 librespot aplay' in m.systems[-1]; passed()
 
+# The station player (patch/station.c, docs/internals.md#station-player): a source app's station list (URL mode,
+# addon.c stream_poll) played by q2video -r, its tags from STATION_STATE, on the sources' Now Playing.
+RSTATE,RSOCK='/tmp/q2radio.state','/tmp/q2radio.sock'
+# A station: local music stops, then q2video -r on the headphone DAC's PCM with the URL as plain argv, Now Playing
+# under the app's name. The page says it connects.
+m=NetMachine(); m.top=m.node('window','home_page'); home=m.top
+m.forked=0; stations(m)  # the child, which execs and never returns
+names=[c[0] for c in m.calls]; assert names.index('player_stop')<names.index('config_outputchannel')<names.index('mclSetMute')<names.index('fork')
+assert m.execs==[('/usr/bin/q2video','/usr/bin/q2video','-r','plughw:0,0',('https://three/c?x=1',0))]
+m.forked=4343; assert stations(m)==1; np=m.top; assert m.nodes[np]['name']=='sourcenp_page'
+m.advance(500); assert m.labels(np)==['Tuner','Three','','','Connecting…','','','Nothing playing']
+# The heart, at local Now Playing's place, empty: the app's favourites are its own to know.
+heart=next(w for w in m.nodes[np]['children'] if m.nodes[w].get('image') in ('play_fav','play_unfav'))
+heart_y=O['NP_ART_TOP']+O['SPOT_ART_PX']-50+O['NP_ICON_PAD']
+from ipod import NP_ICONS_END, NP_ICON
+heart_x=NP_ICONS_END-NP_ICON
+assert m.nodes[heart]['image']=='play_unfav' and [m.get(heart+O[k]) for k in ('W_X','W_Y','W_W','W_H')]==[heart_x,heart_y,50,50]; passed()
+# Classic (stream_ipod): the local page's places: the placeholder in the slanted art's box, the station, artist and song
+# in the title's, artist's and album's rows, the stream in "3 of 12"'s, the heart at local Now Playing's, the running
+# time left of the page's bar; the app's name in the bar.
+CONFIG.clear(); CONFIG.update(THEME='1',LIGHT='0')
+r=NetMachine(); r.top=r.node('window','home_page'); r.forked=4343; assert stations(r,STATIONS.replace(b'start=1',b'start=0'))==1
+rnp=r.top; assert r.nodes[rnp]['name']=='sourcenp_page'; r.advance(500)
+rinfo=r.nodes[rnp]['children'][0]  # the page's track view
+rart=next(w for w in r.nodes[rinfo]['children'] if r.nodes[w]['type']=='image' and r.nodes[w].get('image')=='default_album_flow')  # PLACEHOLDER
+assert wbox(r,rart)==(O['SPOT_ART_X'],O['NP_IPOD_ART_Y'],A,A+R)
+rl={r.nodes[w].get('text'):w for w in r.nodes[rinfo]['children'] if r.nodes[w]['type']=='hscroll_label'}
+assert wbox(r,rl['One'])==(O['NP_IPOD_TEXT_X'],O['NP_IPOD_TEXT_Y'],375-16-O['NP_IPOD_TEXT_X'],28) and r.nodes[rl['Tuner']]['visible']==0
+assert wbox(r,rl['Connecting…'])==(O['NP_IPOD_TEXT_X'],O['NP_IPOD_TEXT_Y']+90,375-16-O['NP_IPOD_TEXT_X'],20) and r.nodes[rl['Connecting…']]['style:normal:font_size']==16
+rheart=next(w for w in r.nodes[rnp]['children'] if r.nodes[w].get('image') in ('play_fav','play_unfav'))
+assert wbox(r,rheart)==(O['NP_IPOD_FAV_X'],O['NP_IPOD_FAV_Y'],50,50) and r.nodes[rheart]['image']=='play_unfav'
+# the running time in "-59:59"'s box until the hour (ipod_times), the bar between it and its mirror
+W2=O['NP_IPOD_TIME_W2']; bx,bw=edge+W2+GAP,375-2*(edge+W2+GAP)
+relapsed=next(w for w in r.nodes[rinfo]['children'] if r.nodes[w]['type']=='hscroll_label' and wbox(r,w)[0]==edge)
+assert wbox(r,relapsed)==(edge,by-TO,W2,O['NP_IPOD_TIME_H']) and r.nodes[relapsed]['style:normal:font_size']==O['NP_IPOD_TIME_PX']
+rbar=next(w for w in r.nodes[rinfo]['children'] if r.nodes[w]['type']=='view' and wbox(r,w)[0]==bx)
+assert wbox(r,rbar)==(bx,by,bw,O['NP_BAR_IPOD']+O['SCRUB_REFLECT_ROWS']) and bw==227
+r.destroy(rnp); passed()
+CONFIG.clear()
+# Playing: its tags (the StreamTitle as artist - title), the stream and the time since the sound
+# started; standby and auto power-off held (not the screen's timer) and the DAC kept on.
+m.word(syms['g_dacoff_time'],5)
+m.files[RSTATE]=bytearray(f'state=playing\ntitle=Some Artist - A Song\ncodec=MP3\nbitrate=128\nat={m.now}\n'.encode())
+m.poll(); assert ('reset_poweroptions_timer',1,1,0) in [c[:4] for c in m.calls] and m.get(syms['g_dacoff_time'])==0
+m.advance(3000); assert m.labels(np)==['Tuner','Three','Some Artist','A Song','MP3 128 kbps','0:03','','Nothing playing']
+# The volume reaches q2video for Bluetooth's and USB's soft volume, once a change.
+m.byte(syms['g_volume'],44); m.poll(); assert m.sent==[(m.sent[0][0],'v,',2,0x40,1,RSOCK,110)]; m.poll(); assert not m.sent; passed()
+# The heart: a tap is a line in the app's fav.log, the station's URL as a URL queue's item, and the heart flips;
+# again, and the line says it no longer is.
+FAVLOG='/mnt/mmc/.tuner/fav.log'
+f,ctx=m.handler(heart,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0
+m.advance(500); assert m.files[FAVLOG]==b'\nitem\t1\thttps://three/c?x=1\n' and m.nodes[heart]['image']=='play_fav'
+m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000); m.advance(500)
+assert m.files[FAVLOG]==b'\nitem\t1\thttps://three/c?x=1\n\nitem\t0\thttps://three/c?x=1\n' and m.nodes[heart]['image']=='play_unfav'
+assert '/mnt/mmc/Radio/favourites.m3u' not in m.files and not m.toasts; passed()
+# Play/Pause stops it (q, then its end) and starts it again; the side buttons step through the
+# app's list, round the ends; on any page.
+def forks(): return [c[0] for c in m.calls].count('fork')
+def station(): m.advance(500); return m.labels(np)[1]
+m.top=home; m.waited=4343
+assert m.key(O['KEY_PLAY'])==11 and m.sent[0][1]=='q' and RSTATE not in m.files and not forks()
+assert m.key(O['KEY_PLAY'])==11 and forks()==1 and station()=='Three'
+assert m.key(O['KEY_FWD_BTN'])==11 and m.sent[0][1]=='q' and forks()==1 and station()=='http://two/b'
+assert m.key(O['KEY_FWD_BTN'])==11 and station()=='One'
+assert m.key(O['KEY_BACK_BTN'])==11 and station()=='http://two/b'; passed()
+# Media keys reach the station even with local Now Playing visible.
+m.top=m.node('window','playing_page')
+assert m.key(O['KEY_FWD_BTN'])==11 and forks()==1
+m.top=home; passed()
+# Local music starting takes the output: q2video quits first, and the keys are local music's again.
+names=start(); assert m.sent[0][1]=='q' and names.index('waitpid')<names.index('stock_start_player')
+assert m.key(O['KEY_PLAY'])!=11 and not forks(); passed()
+# A q2video that does not quit within STATION_QUIT_MS is killed.
+assert stations(m)==1; m.waited=0; m.top=home
+m.handlers[syms['waitpid@GLIBC_2.0']]='s:waitpid'  # WNOHANG polls say running; the blocking wait reaps
+m.record_syscalls(); t0=m.now; assert m.key(O['KEY_PLAY'])==11 and 1500<=m.now-t0<=1540 and m.syscalls[-1][:3]==(4037,m.forked,9)  # kill(2)
+m.handlers[syms['waitpid@GLIBC_2.0']]='b:waitpid@GLIBC_2.0'; passed()
+# One that gives up says so.
+assert m.key(O['KEY_PLAY'])==11; m.files[RSTATE]=bytearray(b'state=error\n'); m.waited=4343; m.poll()
+m.advance(500); assert m.labels(np)[4]=="Can't play this station" and 'reset_poweroptions_timer' not in [c[0] for c in m.calls]
+# Its ALSA reason, when it had no device, is shown.
+assert m.key(O['KEY_PLAY'])==11; m.files[RSTATE]=bytearray(b'state=error\nerror=open: Device or resource busy\n'); m.waited=4343; m.poll()
+m.advance(500); assert m.labels(np)[4]=="Can't play: open: Device or resource busy"; passed()
 # Download Cover & Lyrics' lyrics (onlinematch.c ringnav_lyric_search, at kugou_obtainlyric's entry): LRCLIB
 # alone. keyinfo's title and artist are searched; the first result with synced lyrics goes to out with a BOM,
 # less its opening credits. None found, the names without accents are searched, if that changes them; a busy
@@ -9797,7 +9880,7 @@ passed()
 CAPS='/tmp/q2-addon.caps'
 m=AppMachine(); stream_rows(m); caps=bytes(m.files[CAPS])
 assert caps.endswith(b'\n') and caps.count(b'\n')==1,caps
-assert set(caps.split())=={b'playlist',b'progress',b'pages',b'library',b'goto',b'sleep',b'game',b'audio',b'sections',b'art',b'window',b'urls',b'sort',b'field',b'more',b'fav',b'now',b'fieldtext',b'wake',b'audio2',b'dim',b'gameview',b'eq',b'screen',b'volume',b'wifi',b'network',b'bar',b'switch',b'playkept',b'playing',b'takeover',b'player',b'input',b'needs',b'bt',b'seen',b'secrets',b'places',b'wifiplay',b'wifihold'},caps
+assert set(caps.split())=={b'playlist',b'progress',b'pages',b'library',b'goto',b'sleep',b'game',b'audio',b'sections',b'art',b'window',b'urls',b'sort',b'field',b'more',b'fav',b'now',b'fieldtext',b'wake',b'audio2',b'dim',b'gameview',b'eq',b'screen',b'volume',b'wifi',b'network',b'bar',b'switch',b'playkept',b'playing',b'takeover',b'player',b'input',b'needs',b'bt',b'seen',b'secrets',b'places',b'wifiplay',b'wifihold',b'source'},caps
 m.files[CAPS]=bytearray(b'stale\n'); stream_rows(m); assert m.files[CAPS]==caps; passed()
 # Classic, Home's Split: the Streaming row slides Streaming's rows in, as the Library's: the page's own constructor fills the
 # list, what it sets on a window goes again, every row (stock's 70 px Tidal row and the added ones) takes Home's width and height,
@@ -12438,6 +12521,7 @@ al_press(); assert m.toasts[-1][3]==SW_WAIT and not m.threads
 m.advance(500); m.link=1; al_press(); assert m.toasts[-1][3]==SW_WAIT and not m.threads
 m.advance(500,clear=False); assert len(m.threads)==1 and m.nodes[label]['text']=='Downloading 1 of 2'; passed()
 import scenarios.wifi_system
+import scenarios.source_page
 
 # M4B is spoken audio anywhere, at short duration; persistence and CUE rules stay shared.
 for path in ('/mnt/mmc/Novel.m4b','/mnt/mmc/Music/Novel.M4B','/mnt/mmc/Novel.m4B'):

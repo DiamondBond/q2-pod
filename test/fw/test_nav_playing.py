@@ -2396,15 +2396,16 @@ def test_smart_awake_holds_the_screen_on_off_the_art_page_while_playing(fw, ui, 
     assert fw.fn('ringnav_smart_awake', C.c_int)() == keep and st.np_slide == lyr.slide
 
 
-# Classic's Spotify Now Playing (stream_ipod): the local page's places, and the art's frame goes with the page that
-# set it.
+# Classic's Spotify and sources' Now Playing (stream_ipod): the local page's places, and the art's frame
+# goes with the page that set it.
 def stream(fw, ui):
-    page = ui.widget(ui.wm, 'spotify_page', 0, 0, 375, 320, kind='window')
+    page = ui.widget(ui.wm, 'sourcenp_page', 0, 0, 375, 320, kind='window')
     art = ui.widget(page, 'art', 0, 0, 166, 166)
-    texts = (C.c_void_p * 3)(*[ui.widget(page, f't{i}') for i in range(3)])
-    elapsed, remain, bar = ui.widget(page, 'elapsed'), ui.widget(page, 'remain'), ui.widget(page, 'bar')
-    ipod = fw.fn('stream_ipod', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
-    return ipod(art, C.addressof(texts), elapsed, remain, bar), art, texts, elapsed, remain, bar
+    texts = (C.c_void_p * 4)(*[ui.widget(page, f't{i}') for i in range(4)])
+    elapsed, remain = ui.widget(page, 'elapsed'), ui.widget(page, 'remain')
+    bar = ui.widget(page, 'bar')
+    ipod = fw.fn('stream_ipod', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
+    return ipod(art, C.addressof(texts), elapsed, remain, bar, None), art, texts, elapsed, remain, bar
 
 
 def test_classics_stream_page_takes_the_local_pages_places(fw, ui, st):
@@ -2417,9 +2418,9 @@ def test_classics_stream_page_takes_the_local_pages_places(fw, ui, st):
     rx, ry, rw, rh = ui.box(remain)
     gap = O['NP_IPOD_TIME_GAP']
     assert ex + ew + gap == bx and rx == bx + bw + gap and ey == ry and ew == rw
-    assert [ui.box(t)[0] for t in texts] == [O['NP_IPOD_TEXT_X']] * 3
+    assert [ui.box(t)[0] for t in texts] == [O['NP_IPOD_TEXT_X']] * 4
     ys = [ui.box(t)[1] for t in texts]
-    assert ys == sorted(ys) and len(set(ys)) == 3
+    assert ys == sorted(ys) and len(set(ys)) == 4
     ax, ay, aw, ah = ui.box(art)
     assert aw == O['NP_IPOD_ART'] < ah  # taller than wide: the reflection under it
     assert ui.prop(elapsed, b'style:normal:font_name') == b'classic-light'

@@ -347,7 +347,7 @@ int ringnav_np_tick(widget_t *win, int force) {
     return ret;
 }
 
-/* Classic's Spotify Now Playing closing: its art's slanted frame goes with it.
+/* Classic's Spotify or a source's Now Playing closing: its art's slanted frame goes with it.
  * Only the latest page's art: an old page destroyed after a new one set its own leaves that be. */
 static int stream_gone(void *ctx, event_t *event) {
     if (ctx != st.stream_art) return 0;
@@ -355,26 +355,29 @@ static int stream_gone(void *ctx, event_t *event) {
     coverflow_slant_close();
     return 0;
 }
-/* Classic's Spotify Now Playing (spotify.c) takes the local page's places (NP_IPOD_*): the art,
- * its box taller than wide, so paint_cover slants the image it shows over its reflection
- * (coverflow_slant, whose one frame is keyed by the image's url and pixels, so the local page and
- * this one never show each other's); the title's, artist's and album's rows (text); the times in
- * "-9:59"'s boxes beside the bar, in Classic's face, until the page fits them to its track
- * (ipod_times); the bar, which the page paints with ipod_bar. 0 under the other themes, whose
- * pages keep their own layout. */
-int stream_ipod(widget_t *art, widget_t *const text[3], widget_t *elapsed, widget_t *remain,
-                widget_t *bar) {
-    static const unsigned char dy[] = { 0, 34, 62 }, h[] = { 28, 22, 22 };
+/* Classic's Spotify and sources' Now Playing (spotify.c, source.c) take the local page's
+ * places (NP_IPOD_*): the art, its box taller than wide, so paint_cover slants the image it shows
+ * over its reflection (coverflow_slant, whose one frame is keyed by the image's url and pixels, so
+ * the local page and this one never show each other's); the title's, artist's, album's and "3 of
+ * 12"'s rows (text, any 0 left out); the times in "-9:59"'s boxes beside the bar, in Classic's
+ * face, until the page fits them to its track (ipod_times); the bar, which the page paints with
+ * ipod_bar; the heart. 0 under the other themes, whose pages keep their own layout. */
+int stream_ipod(widget_t *art, widget_t *const text[4], widget_t *elapsed, widget_t *remain,
+                widget_t *bar, widget_t *heart) {
+    static const unsigned char dy[] = { 0, 34, 62, 90 }, h[] = { 28, 22, 22, 20 };
     if (theme()->np_track[0].n < 2) return 0;
     int reflect = (NP_IPOD_ART * SLANT_REFLECT_PCT + 99) / 100, bw = 375 - 2 * NP_IPOD_BAR_X;
     widget_move_resize(art, SPOT_ART_X, NP_IPOD_ART_Y, NP_IPOD_ART, NP_IPOD_ART + reflect);
     st.stream_art = art;
     widget_on(art, EVT_DESTROY, stream_gone, art);
-    for (unsigned i = 0; i < 3; ++i)
-        widget_move_resize(text[i], NP_IPOD_TEXT_X, NP_IPOD_TEXT_Y + dy[i],
-                           375 - SPOT_ART_X - NP_IPOD_TEXT_X, h[i]);
+    for (unsigned i = 0; i < 4; ++i)
+        if (text[i])
+            widget_move_resize(text[i], NP_IPOD_TEXT_X, NP_IPOD_TEXT_Y + dy[i],
+                               375 - SPOT_ART_X - NP_IPOD_TEXT_X, h[i]);
+    if (text[3]) widget_set_prop_int(text[3], "style:normal:font_size", 16); /* "3 of 12"'s */
     widget_t *times[] = { elapsed, remain };
     for (unsigned i = 0; i < 2; ++i) {
+        if (!times[i]) continue;
         widget_move_resize(times[i],
                            i ? NP_IPOD_BAR_X + bw + NP_IPOD_TIME_GAP
                              : NP_IPOD_BAR_X - NP_IPOD_TIME_GAP - NP_IPOD_TIME_W1,
@@ -386,6 +389,7 @@ int stream_ipod(widget_t *art, widget_t *const text[3], widget_t *elapsed, widge
         widget_set_prop_int(times[i], "style:normal:text_color", (int)0xffffffffu);
     }
     widget_move_resize(bar, NP_IPOD_BAR_X, NP_IPOD_BAR_Y, bw, NP_BAR_IPOD + SCRUB_REFLECT_ROWS);
+    if (heart) widget_move_resize(heart, NP_IPOD_FAV_X, NP_IPOD_FAV_Y, 50, 50); /* local NP's */
     return 1;
 }
 

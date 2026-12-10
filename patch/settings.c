@@ -392,7 +392,7 @@ void ringnav_read_artistype(void) {
 /* checkBluetoothStatus' player_save_start(0) once a headset's A2DP comes up (tools/build.py
  * BT_CONNECT_START): player_save_stop stopped the local or Tidal queue, and stock restarts it
  * unpaused, so a paused queue plays, and a stopped one starts over whatever owns playback
- * (mclStartPlayer's hook yields Spotify). Resume on connect off (the default):
+ * (mclStartPlayer's hook yields Spotify and a station). Resume on connect off (the default):
  * a queue that was playing goes on, a paused one comes back paused, and nothing else starts. A
  * card game with the sound (addon.c) keeps it either way. */
 int ringnav_bt_connect_start(int pause) {
@@ -1343,8 +1343,8 @@ static int svc_toggle(int i) {
 /* A cache row steps to the next size and saves it: Tidal's applies at the next download's trim,
  * Spotify's when librespot next starts. Erase Spotify Data wants a second press in a row, as the
  * App Store's Remove: any other row's press or leaving the page drops the first. Stop Streaming
- * Services ends librespot and its restart loop, the card apps (addon.c) and a stock stream
- * (Tidal's) queue, so the keys and the output are local music's again; local music
+ * Services ends librespot and its restart loop, a station, the card apps (addon.c) and a stock
+ * stream (Tidal's) queue, so the keys and the output are local music's again; local music
  * already stopped is left as it is. */
 static int sc_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
@@ -1356,6 +1356,7 @@ static int sc_click(void *ctx, event_t *event) {
     if (i == 3) {
         unsigned type = (unsigned)MCL(MCL_TYPE);
         spot_stop();
+        station_stop();
         addon_stop();
         tidal_all_stop();
         if (type != 1 && (type & 0xf000) != 0xf000 && mclGetPlayStatus() != 1) player_stop();

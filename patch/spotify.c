@@ -346,6 +346,8 @@ void spot_poll(void) {
          * even paused), then dac_take. Bluetooth and USB outputs are left alone:
          * librespot's sink plays on them itself (spot_output). */
         headset_manual();
+        source_yield();
+        station_stop();                             /* a station's q2video holds the PCM */
         if (mclGetPlayStatus() != 1) player_stop(); /* 1 stopped */
         dac_take();
     }
@@ -617,8 +619,8 @@ static void spot_np(void) {
     ui.remain = label(ui.info, 375 - SPOT_TIME_X - 80, SPOT_TIMES_Y, 80, 16, "s_scrlabel_white20r",
                       14, SPOT_GREY);
     /* Classic: the local page's places, its title bar naming the page and showing the play state */
-    widget_t *rows[3] = { ui.title, ui.artist, ui.album };
-    ui.ipod = stream_ipod(ui.art, rows, ui.elapsed, ui.remain, ui.bar);
+    widget_t *rows[4] = { ui.title, ui.artist, ui.album, 0 };
+    ui.ipod = stream_ipod(ui.art, rows, ui.elapsed, ui.remain, ui.bar, 0);
     if (ui.ipod) widget_set_visible(name, 0, 0), widget_set_visible(ui.glyph, 0, 0);
     ui.note =
         label(ui.msg, CF_EDGE, 100, 375 - 2 * CF_EDGE, 30, "s_scrlabel_white20c", 20, 0xffffffffu);

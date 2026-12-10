@@ -2812,7 +2812,7 @@ def scrobble_check(tmp):
     print('Scrobble upload: config, batching, JSON and form escaping, Last.fm signatures, log rewrite and failures passed.')
 
 def video_check(tmp):
-    """q2video (video.c): the Bluetooth volume, Mono Audio and the swap on its samples."""
+    """q2video (video.c): the Bluetooth volume, Mono Audio and the swap on its samples, and a station's tags."""
     lib = compile_host(tmp, 'q2video.so', ROOT/'patch/video.c')
     # Bluetooth: hciplayer's soft volume curve in 1/65536, clamped to 0-100, and the samples scaled by it.
     assert [lib.bt_gain(v) for v in (-5, 0, 1, 25, 49, 50, 75, 99, 100, 120)] == \
@@ -2827,7 +2827,23 @@ def video_check(tmp):
     pcm = (C.c_short * 4)(32767, -32768, 1000, -3000)
     lib.swap(pcm, 2); assert list(pcm) == [-32768, 32767, -3000, 1000]
     lib.mono(pcm, 2); lib.swap(pcm, 2); assert list(pcm) == [-1, -1, -1000, -1000]
-    print('q2video: Bluetooth volume, Mono Audio and swap passed.')
+    # The station player (-r): the ICY tags in stock ffmpeg 4.2's report, in its input dump or as updates.
+    out = C.create_string_buffer(16)
+    def meta(line, key, n=16):
+        return lib.meta(line, key, out, n) and out.value.decode()
+    assert meta(b'    icy-br          : 128\n', b'icy-br') == '128' and meta(b'    icy-name   : X', b'icy-br') == 0
+    assert meta(b'[http @ 0x7f] Metadata update for StreamTitle: A - B\r', b'StreamTitle') == 'A - B'
+    assert meta(b'    StreamTitle     : ', b'StreamTitle') == '' and meta(b'StreamTitle=x', b'StreamTitle') == 0
+    assert meta(b'  Stream #0:0: Audio: mp3 (mp3float), 44100 Hz', b'Audio') == 'mp3 (mp3float),'
+    assert meta(b'StreamTitle: a long title past the buffer', b'StreamTitle', 8) == 'a long '
+    # An Ogg station's: a Vorbis comment's own line (its key in capitals), cut at a whole UTF-8 character.
+    def tag(line, key, n=16):
+        return lib.tag_line(line, key, out, n) and out.value.decode()
+    assert tag(b'      TITLE           : Song', b'TITLE') == 'Song' and tag(b'  TITLE: x', b'TITLE') == 'x'
+    assert tag(b'      SUBTITLE        : Live', b'TITLE') == 0 and tag(b'      title           : x', b'TITLE') == 0
+    assert tag(b'      TITLES          : x', b'TITLE') == 0 and tag(b'      TITLE', b'TITLE') == 0
+    assert tag('      TITLE           : 夜の歌夜'.encode(), b'TITLE', 11) == '夜の歌'  # 10 bytes: not a third of 夜
+    print('q2video: Bluetooth volume, Mono Audio and swap passed; station tags passed.')
 
 
 def audio_writer_check(tmp):
@@ -2837,6 +2853,8 @@ def audio_writer_check(tmp):
 #define read mock_read
 #define snd_pcm_writei mock_write
 #define snd_pcm_recover mock_recover
+#define snd_pcm_delay mock_delay
+#define snd_pcm_avail mock_avail
 #define usleep mock_sleep
 #include "video.c"
 #undef main
@@ -2868,12 +2886,14 @@ int mock_recover(void *pcm, int err, int silent) {
     ++recoveries;
     return err==-19 ? err : 0;
 }
+int mock_delay(void *pcm, long *delay) { *delay=mode==3 ? 100 : 0; return 0; }
+long mock_avail(void *pcm) { return 0; } /* au.buffer 0: nothing held in the ring */
 const char *snd_strerror(int err) { return "mock error"; }
 int mock_sleep(unsigned n) { CHECK(n==1000); ++sleeps; return 0; }
 int main(void) {
     au.gain=65536;
     writer(0);
-    CHECK(au.done && calls==4 && recoveries==1 && sleeps==1);
+    CHECK(au.done && au.played==512 && calls==4 && recoveries==1 && sleeps==1);
     for (mode=1; mode<=2; ++mode) {
         reads=calls=recoveries=0; au.done=0;
         writer(0);
@@ -2882,7 +2902,7 @@ int main(void) {
     }
     reads=0; au.done=0; mode=3;
     writer(0);
-    CHECK(au.done && tail_out==768); /* the short last block too */
+    CHECK(au.done && tail_out==768 && au.played==668); /* still behind the buffer at the end */
     return 0;
 }
 ''')
@@ -2890,7 +2910,7 @@ int main(void) {
     subprocess.run(['cc','-m32','-fno-builtin','-ffunction-sections','-fdata-sections',
                     '-I',str(ROOT/'patch'),str(source),'-Wl,--gc-sections','-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
-    print('Audio writer: partial frames retained, underrun retry, zero progress, output failures and a short last block passed.')
+    print('Audio writer: partial frames retained, underrun retry, zero progress, output failures and end delay passed.')
 
 def spotify_check(tmp):
     """Spotify's browser (spotify.c): Q2SPOT/1 replies cut in place and fields escaped."""

@@ -109,6 +109,7 @@ int ringnav_sleep(void *loop) {
     bt_volume_poll();
     volume_save_poll();
     spot_poll();
+    station_poll();
     tidal_poll();
     addon_poll();
     airplay_poll();

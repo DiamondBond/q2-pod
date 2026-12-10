@@ -24,6 +24,14 @@ m.link=0; m.windows('home_page'); m.poll(SW_IDLE); m.poll(SW_IDLE); assert not m
 m=SmartBrowse(); m.poll(1); m.poll(SW_IDLE); button=m.add_on_row(); m.windows('stream_page'); m.click(button)
 m.advance(SW_CONNECT-500); assert not m.systems
 m.advance(500); assert m.systems==['/bin/sh /mnt/mmc/.spotify/run']; passed()
+# A source app's station started before the link waits for it too before q2video runs, the local track stopped at
+# the press.
+m=SmartRadio(); m.poll(1); m.poll(SW_IDLE); m.top=m.node('window','home_page'); m.forked=4343
+assert stations(m)==1; np=m.top; assert m.nodes[np]['name']=='sourcenp_page' and 'fork' not in [c[0] for c in m.calls]
+assert 'player_stop' in [c[0] for c in m.calls]  # the local track stops now, not once the station starts
+m.advance(500); assert m.labels(np)[4]=='Connecting…'
+m.poll(); assert 'fork' not in [c[0] for c in m.calls]
+m.link=1; m.poll(); assert [c[0] for c in m.calls].count('fork')==1; passed()
 
 # Boot logo: a card mount (boot, USB storage's end) starts a thread that keeps the card's logo as the
 # splash's /mnt/data copy; the poll toasts its failure. The thread is run here once the poll starts it.

@@ -12,6 +12,7 @@ from test_nav_painters import Ui, strings  # noqa: F401  the window stack
 from test_navigation import Sa
 from test_netupdate import JOB_INSTALL, NU_RUNNING, Nu, Sh
 from test_onlinematch import Al
+from test_station import Stn
 from test_streaming import Sp, Td
 
 IDLE, POLL, CONNECT = O['SMART_IDLE_MS'], O['SMART_POLL_MS'], O['SMART_CONNECT_MS']
@@ -201,6 +202,8 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          *((f'a stream queue of type {t:#x}', has(queue=t), True) for t in (2, 3, 0xf1, 0xf2)),
          *((f'a local queue of type {t:#x}', has(queue=t), False) for t in (1, 0xf001)),  # a folder's, the library's
          ('Spotify running', state('spotify__sp', Sp, launched=1), True),
+         ('a station playing', state('station__stn', Stn, active=1, pid=77), True),
+         ('a station stopped', state('station__stn', Stn, active=1), False),
          ('a card app running', card_app, True),
          ('a card app that says wifi=0 running', offline_app, False),
          ('its page open', lambda q: offline_app(q, page=True), False),
@@ -226,9 +229,9 @@ NEEDS = [('a USB cable in', flag('g_usbdet_value', 1), True),
          ('a time sync pending with no link', flag('g_syncnettime_flag', 1), False),
          ('a link with nothing to do', Q2.up, False),
          *((f'{name} open', pages(name), True) for name in (
-             'stream_page', 'spotify_page', 'spotbrowse_page', 'addon_page', 'qrcode_page', 'apps_page', 'airplay_page',
-             'netservice_page', 'synclink_page', 'wifi_page', 'wifitransport_page', 'editwifi_dialog', 'kbwifiadd_dialog',
-             'kbwifipass_dialog', 'onlinematching_page', 'tidal_main_page')),
+             'stream_page', 'spotify_page', 'spotbrowse_page', 'sourcenp_page', 'addon_page', 'qrcode_page', 'apps_page',
+             'airplay_page', 'netservice_page', 'synclink_page', 'wifi_page', 'wifitransport_page', 'editwifi_dialog',
+             'kbwifiadd_dialog', 'kbwifipass_dialog', 'onlinematching_page', 'tidal_main_page')),
          ('Streaming under Now Playing', pages('stream_page', 'playing_page'), True),
          *((f'{name} open', pages(name), False) for name in ('tidal_downloads', 'streamconf_page', 'playermore_page', 'sysset_page'))]
 

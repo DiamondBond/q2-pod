@@ -200,7 +200,7 @@ typedef struct {
     unsigned np_marquee;
     unsigned np_remain_timer; /* remain_due */
     unsigned np_fit_timer;    /* np_fit_due */
-    /* Classic's Spotify Now Playing (stream_ipod): its slanted art's widget */
+    /* Classic's Spotify or a source's Now Playing (stream_ipod): its slanted art's widget */
     widget_t *stream_art;
     /* The selected row's marquee (marq_moved); Time in Title off (bar_title). */
     widget_t *marq_row, *marq_label;
@@ -992,5 +992,11 @@ void bc_fit(widget_t *win);
 
 /* carousel.c */
 void home_step(widget_t *w, int dir, unsigned now, int jump);
+
+/* source.c: its Now Playing's bar and glyph (ringnav_paint), cover (paint_cover) and name, for
+ * Classic's title bar (bar_title_of) */
+void source_paint(widget_t *w, canvas_t *canvas);
+widget_t *source_art(void);
+const char *source_name(void);
 
 #endif

@@ -47,7 +47,7 @@ class App(C.Structure):
                 *((n, C.c_uint) for n in ('polled', 'launch_at', 'restart_at', 'play')), ('baricon', C.c_char * 56),
                 ('barword', C.c_char * 12), ('barw', C.c_int), ('root', C.c_int), ('takeover', C.c_int), ('player', C.c_int), ('lang', C.c_int),
                 ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int), ('wifiplay', C.c_int),
-                ('wifi_hold', C.c_int)]
+                ('wifi_hold', C.c_int), ('source', C.c_int)]
 
 
 class Ap(C.Structure):
@@ -56,7 +56,7 @@ class Ap(C.Structure):
 
 class Sm(C.Structure):
     _fields_ = [('app', C.c_void_p), ('dir', C.c_char * 160), ('last', C.c_char * 192), ('playing', C.c_char * 512), ('state', C.c_int),
-                ('timer', C.c_uint), ('seen', C.c_long), ('m3u', C.c_int), ('urls', C.c_int), ('next', C.c_int), ('more', C.c_int), ('first', C.c_char * 512),
+                ('timer', C.c_uint), ('seen', C.c_long), ('m3u', C.c_int), ('urls', C.c_int), ('stations', C.c_int), ('next', C.c_int), ('more', C.c_int), ('first', C.c_char * 512),
                 ('want', C.c_char * 512), ('loads', C.c_uint), ('seq', C.c_char * 24)]
 
 
@@ -1268,7 +1268,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -8563,7 +8563,7 @@ def test_the_game_with_the_sound_ending_clears_a_pause_stuck_on_nothing(fw, stat
 def test_a_url_queue_waiting_leaves_a_queue_loaded_since(fw, how):
     world = World(fw, {b'/tmp/q2-a.play': b'1 /tmp/q2-a.urls\n', b'/tmp/q2-a.urls': b'#Q2URLS/1\n'}, now=500)
     fw.mock('timer_add', lambda *_: 5)
-    app = block(fw, size=512)  # an app_t, its id first
+    app = block(fw, size=C.sizeof(App))  # an app_t, its id first
     C.memmove(app, b'a\0', 2)
     poll = fw.fn('addon__stream_poll', None, C.c_void_p)
     poll(app)
@@ -8920,7 +8920,7 @@ def test_a_card_apps_first_song_waits_while_a_game_has_the_sound(fw, audio, time
     gm = fw.var('addon__gm', Game)
     gm.pid, gm.audio = 77, audio
     fw.mock('timer_add', lambda *_: 5)
-    app = block(fw, size=512)  # an app_t, its id first
+    app = block(fw, size=C.sizeof(App))  # an app_t, its id first
     C.memmove(app, b'a\0', 2)
     fw.fn('addon__stream_poll', None, C.c_void_p)(app)
     s = sm(fw)

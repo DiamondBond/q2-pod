@@ -3,12 +3,12 @@
  * their parent, under its children (the heart's rating fill stays over it), in the flat look's
  * glyphs (tools/art.py np_*), plain in the half's ink. An image with no glyph of its own is drawn
  * as it is. np_theme hands a local page's over (np_marks_page) as the page opens and at a theme
- * change, and navigation.c's background paint draws them. */
+ * change, source.c a station's heart, and navigation.c's background paint draws them. */
 #include "navigation.h"
 
-/* two local pages' three (one opens over another that stays); past it a page's marks all stay
- * stock's, so no page is half flat */
-#define NP_MARKS 6
+/* two local pages' three (one opens over another that stays) and a station's heart; past it a
+ * page's marks all stay stock's, so no page is half flat */
+#define NP_MARKS 7
 static widget_t *np_mark[NP_MARKS];
 static unsigned np_marked; /* how many: with none a paint looks no further */
 static int np_mark_gone(void *w, event_t *event) {
@@ -22,7 +22,7 @@ static int np_held(const widget_t *image) {
     return 0;
 }
 /* A page's images, n of them, all or none: those not held yet, if they all fit */
-static void np_mark_add(widget_t *const *image, unsigned n) {
+void np_mark_add(widget_t *const *image, unsigned n) {
     unsigned fresh = 0;
     if (!flat_pages()) return;
     for (unsigned k = 0; k < n; ++k) fresh += image[k] && !np_held(image[k]);
@@ -64,8 +64,8 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         char name[40];
         unsigned bitmap[64]; /* bitmap_t: width @0, height @4 */
         /* An image that names none answers null, not the default. More is one: stock draws it as
-         * its style's background, play_more or, pressed, play_moredown. Another has nothing to
-         * draw. */
+         * its style's background, play_more or, pressed, play_moredown. Another, a station's heart
+         * before its first state, has nothing to draw. */
         if (!image || !*image) {
             if (tk_strcmp(widget_get_prop_str(m, "name", ""), "img_more")) continue;
             image = tk_strcmp(widget_get_prop_str(m, "state_for_style", ""), "pressed")

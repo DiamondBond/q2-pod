@@ -72,15 +72,17 @@ int ringnav_wifi_page(widget_t *win, void *ctx) {
 }
 
 /* A page that uses the network, open anywhere in the window stack: Streaming and its services'
- * pages (Spotify's, a card app's and its QR code, Tidal's but Tidal Downloads),
+ * pages (Spotify's, a card app's, its QR code and a station's Now Playing, Tidal's but Tidal
+ * Downloads),
  * Library's App Store, AirPlay's, Network service, SyncLink, the Wi-Fi page, Wi-Fi transfer and
  * their dialogs, and the online lyrics and cover search. */
 static int net_page_open(void) {
     static const char *const pages[] = {
-        "stream_page",      "spotify_page",      "spotbrowse_page",     "addon_page",
-        "qrcode_page",      "apps_page",         "airplay_page",        "netservice_page",
-        "synclink_page",    "wifi_page",         "wifitransport_page",  "editwifi_dialog",
-        "kbwifiadd_dialog", "kbwifipass_dialog", "onlinematching_page", "tidal_"
+        "stream_page",     "spotify_page",     "spotbrowse_page",   "sourcenp_page",
+        "addon_page",      "qrcode_page",      "apps_page",         "airplay_page",
+        "netservice_page", "synclink_page",    "wifi_page",         "wifitransport_page",
+        "editwifi_dialog", "kbwifiadd_dialog", "kbwifipass_dialog", "onlinematching_page",
+        "tidal_"
     };
     widget_t *wm = window_manager();
     for (unsigned i = 0, n = widget_count_children(wm); i < n; ++i) {
@@ -98,7 +100,7 @@ static int net_page_open(void) {
  * Wi-Fi or a SyncLink session, Wi-Fi transfer; a stock stream queue (Tidal's: the types
  * on_wm_timer_networkstatus stops once offline, whatever it is doing, as Play must fetch its URL at
  * once), Spotify's librespot running or waiting to start (it never retries a Connect login or mDNS
- * that failed), a card app running, Network Update's download or an Apps job,
+ * that failed), a station playing, a card app running, Network Update's download or an Apps job,
  * Download Album Lyrics, a Tidal download or an action held for the link (smart_hold); music
  * playing with a card app on the card that asked for the radio then (q2app wifiplay=1,
  * addon_wifiplay); a running app asking via .state (wifi_hold=1, addon_wifi_hold), while the link
@@ -109,9 +111,9 @@ static int smart_needed(void) {
     unsigned type = (unsigned)mclGetPlayType();
     return g_usbdet_value || g_airplayflag || g_dlnaflag || g_synclinkflag == 2 ||
            g_syncLink_status || g_wifitransport_flag || airplayGetFlag() == 2 || type - 2 < 2 ||
-           type - 0xf1 < 2 || spot_running() || addon_running() || netupdate_busy() ||
-           album_lyrics_busy() || tidal_busy() || sw.hold_timer || addon_wifiplay() ||
-           (sw.up && addon_wifi_hold()) || net_page_open();
+           type - 0xf1 < 2 || spot_running() || station_status() == 2 || addon_running() ||
+           netupdate_busy() || album_lyrics_busy() || tidal_busy() || sw.hold_timer ||
+           addon_wifiplay() || (sw.up && addon_wifi_hold()) || net_page_open();
 }
 
 /* power_poll, every SMART_POLL_MS. The row off, or the user's Wi-Fi off: stock's, and a radio Smart
@@ -149,14 +151,14 @@ void smart_poll(void) {
 /* Smart Wi-Fi has the radio off (the user's switch is on). */
 int smart_wifi_off(void) { return sw.off; }
 
-/* Something that needs the link starting (Spotify's launch, a press held for it, an automatic
- * scrobble upload through smart_wifi_auto): Smart Wi-Fi's radio woken now if it is off, and 1
- * while that wake's link is not up yet, SMART_CONNECT_MS at most, so the caller waits for it;
- * then, or with the radio as the user left it, 0, and the caller goes on as stock's would. Up is
- * both the status bar's bars, which the payload's own actions check (get_wifisignal), and the
- * monitor thread's connect status, which stock's check (networkGetConnectStatus): each comes from
- * its own poll, about a second apart. Each ask is a use: the radio is no automatic upload's alone
- * (lone) after it. */
+/* Something that needs the link starting (Spotify's launch, a station, a press held
+ * for it, an automatic scrobble upload through smart_wifi_auto): Smart Wi-Fi's radio woken now if
+ * it is off, and 1 while that wake's link is not up yet, SMART_CONNECT_MS at most, so the caller
+ * waits for it; then, or with the radio as the user left it, 0, and the caller goes on as stock's
+ * would. Up is both the status bar's bars, which the payload's own actions check (get_wifisignal),
+ * and the monitor thread's connect status, which stock's check (networkGetConnectStatus): each
+ * comes from its own poll, about a second apart. Each ask is a use: the radio is no automatic
+ * upload's alone (lone) after it. */
 int smart_wifi_wait(void) {
     sw.lone = 0;
     if (!sw.off && !sw.woke_at) return 0;

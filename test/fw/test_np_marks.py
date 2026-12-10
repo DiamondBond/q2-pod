@@ -75,7 +75,7 @@ def test_more_names_no_image_and_is_drawn_by_its_state(fw, ui, mcl, st, state, g
 
 
 def test_another_image_that_names_none_yet_draws_nothing(fw, ui, mcl, st):
-    """A mark that names no image yet and isn't More has nothing to draw."""
+    """A station's heart between the page's opening and its first state."""
     page = Page(fw, ui, mcl, st, MODERN, images=(None, 'play_order', None))
     loads, draws = page.paint()
     assert sorted(loads) == ['flat_np_more_d', 'flat_np_order_d'] and len(draws) == 2
@@ -109,16 +109,18 @@ def test_another_theme_picked_with_the_page_open_gives_stock_its_images_back(fw,
 def add(fw, *images):
     """np_mark_add on these widgets, as one page's."""
     arr = (C.c_void_p * len(images))(*images)
-    fw.fn('np_marks__np_mark_add', None, C.c_void_p, C.c_uint)(C.addressof(arr), len(images))
+    fw.fn('np_mark_add', None, C.c_void_p, C.c_uint)(C.addressof(arr), len(images))
 
 
 def test_a_page_opened_over_one_that_stays_takes_all_its_marks(fw, ui, mcl, st):
-    """Two local pages' six fit; a page past that keeps all of stock's, never half flat."""
+    """Two local pages' six and a station's heart fit; a page past that keeps all of stock's, never half flat."""
     first, opacity = Page(fw, ui, mcl, st, MODERN), {}
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     second = [ui.widget(ui.wm, f'm{i}', 0, 0, 40, 40) for i in range(3)]
     add(fw, *second)
-    assert [opacity.get(w) for w in second] == [0, 0, 0] and [first.opacity[w] for w in first.marks] == [0, 0, 0]
+    heart = ui.widget(ui.wm, 'station_heart', 0, 0, 50, 50)
+    add(fw, heart)
+    assert [opacity.get(w) for w in second + [heart]] == [0, 0, 0, 0] and [first.opacity[w] for w in first.marks] == [0, 0, 0]
     third = [ui.widget(ui.wm, f'n{i}', 0, 0, 40, 40) for i in range(3)]
     add(fw, *third)
     assert not opacity.keys() & set(third)  # no room for all three: none taken
@@ -128,7 +130,7 @@ def test_a_page_opened_over_one_that_stays_takes_all_its_marks(fw, ui, mcl, st):
 
 def test_a_page_s_marks_go_with_it_and_free_their_room(fw, ui, mcl, st):
     first, opacity = Page(fw, ui, mcl, st, MODERN), {}
-    add(fw, *[ui.widget(ui.wm, f'm{i}', 0, 0, 40, 40) for i in range(3)])
+    add(fw, *[ui.widget(ui.wm, f'm{i}', 0, 0, 40, 40) for i in range(4)])
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))
     late = [ui.widget(ui.wm, f'n{i}', 0, 0, 40, 40) for i in range(3)]
     add(fw, *late)
@@ -149,9 +151,9 @@ def test_a_flat_theme_picked_with_the_page_open_takes_its_marks(fw, ui, mcl, st,
     assert [page.opacity.get(w) for w in page.marks] == [0, 0, 0] and len(page.paint()[1]) == 3
 
 
-@pytest.mark.parametrize('held', [4, 5])
+@pytest.mark.parametrize('held', [5, 6])
 def test_a_page_that_doesn_t_fit_whole_takes_none_with_the_table_part_full(fw, ui, mcl, st, held):
-    """Four or five held: a page's three don't all fit in six, so it takes none and keeps stock's three; one fits."""
+    """Five or six held: a page's three don't all fit in seven, so it takes none and keeps stock's three; one fits."""
     first, opacity = Page(fw, ui, mcl, st, MODERN), {}
     add(fw, *[ui.widget(ui.wm, f'm{i}', 0, 0, 40, 40) for i in range(held - 3)])
     fw.mock('widget_set_opacity', lambda w, v, *_: opacity.__setitem__(w, v))

@@ -1798,7 +1798,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         w = widget_lookup(w, "img_bigcover", 1);
         if (!w) return;
         x = I(w, W_X), y0 = I(w, W_Y); /* after the title's shade, in the page's canvas */
-    } else if (w != st.np_cover && w != spot_art())
+    } else if (w != st.np_cover && w != spot_art() && w != source_art())
         return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              g = w == st.np_cover ? np_ground() : 0;
@@ -2805,6 +2805,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     edit_paint(w, canvas);
     rate_fill_paint(w, canvas);
     spot_paint(w, canvas);
+    source_paint(w, canvas);
     if (theme()->sb_w) {
         int table = 0;
         widget_t *bar = w ? list_bar(w, &table) : (void *)0;
@@ -4428,7 +4429,8 @@ int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     return stock_usbmode_trampoline(a, b, c, d);
 }
 
-/* mclStartPlayer, every local track's start: a playing librespot lets the DAC's PCM go first. A
+/* mclStartPlayer, every local track's start: a playing librespot, station or source app lets the
+ * DAC's PCM go first. A
  * track too long for RAM fails as stock's own checks do, with -1; so, silently, does any start
  * while a card game has the sound (addon.c): a jack or USB DAC change and a Bluetooth drop come
  * here through player_save_start, and the game keeps its PCM. */
@@ -4436,7 +4438,8 @@ int ringnav_start_player(void) {
     if (addon_game_audio()) return -1;
     if (!playback_start_fits()) return -1;
     headset_manual();
-    spot_yield();
+    media_yield();
+    station_stop();
     playback_track_speed();
     return stock_start_player_trampoline();
 }

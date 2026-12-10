@@ -4091,8 +4091,8 @@ class CardMachine(DepthMachine):
         elif name=='fopen':
             path,mode=self.text(a),self.text(b)
             if self.on_fopen: self.on_fopen(path)
-            if 'w' in mode: self.files[path]=bytearray()
-            if path in self.files: ret=self.alloc(4); self.handles[ret]=[path,0]
+            if 'w' in mode or 'a' in mode and path not in self.files: self.files[path]=bytearray()
+            if path in self.files: ret=self.alloc(4); self.handles[ret]=[path,len(self.files[path]) if 'a' in mode else 0]
         elif name in ('fread','fwrite'):
             path,pos=self.handles[d]; f=self.files[path]
             if name=='fread': chunk=bytes(f[pos:pos+b*c]); self.u.mem_write(a,chunk)
@@ -4302,6 +4302,15 @@ class NetMachine(SpotMachine):
         f,ctx=self.handler(w,O['EVT_DESTROY']); self.call(address=f,args=(ctx,self.event,0,0),gap=0)
     def worker(self):
         worker,arg=self.threads[-1]; assert self.call(address=worker,args=(arg,0,0,0),gap=0,count=5_000_000)==0; self.advance(250)
+STATIONS=b'#Q2RADIO/1\tstart=1\nhttp://one/a\tOne\nhttps://three/c?x=1\tThree\nhttp://two/b\n'
+def stations(m,body=STATIONS,id='tuner',name='Tuner'):
+    """A source app's station list played (station.c stations_play), then its Now Playing opened, as addon.c's
+    urls_start does; stations_play's answer."""
+    m.files[f'/tmp/q2-{id}.stations']=bytearray(body)
+    ok=m.call(address=payload_syms['stations_play'],args=(m.string(f'/tmp/q2-{id}.stations'),m.string(id),m.string(name),0),gap=0,count=5_000_000)
+    if ok: m.call(address=payload_syms['source_open'],args=(0,m.string(name),0,0),gap=0,count=5_000_000,clear=False)
+    return ok
+
 class LyricSearchMachine(NetMachine):
     def __init__(self):
         super().__init__(); self.written={}; self.json={}
@@ -5323,7 +5332,8 @@ class HeadsetMachine(Machine):
     def __init__(self,owner=1):
         super().__init__(); self.owner=owner; self.playing=True; self.session=42; self.actions=[]; self.saved=0
         self.handlers[syms['mclGetSavePlayStatus']]='hs:saved'
-        for name in ('spot_status','spot_session','spot_set_playing','spot_media'):
+        for name in ('spot_status','station_status','spot_session','station_session',
+                     'spot_set_playing','station_set_playing','spot_media','station_media'):
             self.handlers[payload_syms[name]]='hs:'+name
         self.handlers[syms['mclGetPlayStatus']]='hs:local_status'
         self.handlers[syms['player_play_pause']]='hs:local_toggle'
@@ -5333,7 +5343,7 @@ class HeadsetMachine(Machine):
         name=self.handlers.get(address,'')
         if not name.startswith('hs:'): return super().hook(u,address,size,unused)
         name=name[3:]; a=u.reg_read(REGS[0]); ret=0
-        owner=2 if name.startswith('spot') else 1
+        owner=3 if name.startswith('station') else 2 if name.startswith('spot') else 1
         if name=='saved': ret=self.saved
         elif name.endswith('_status'): ret=(2 if self.playing else 3) if self.owner==owner else 0
         elif name.endswith('_session'): ret=self.session

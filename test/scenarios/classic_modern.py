@@ -186,6 +186,18 @@ for light in '01':
     assert [q.get(w + 0x34) & 255 for w in marks] == [0, 0, 0]
     drawn = list(zip(q.image_loads, [d[1][:2] for d in q.image_draws]))
     assert drawn == [(f'flat_np_{g}_{half}', (24 + 60 * i, 254)) for i, g in enumerate(('more', 'repeat1', 'heart_on'))], drawn; passed()
+
+# ... and a station's heart (source.c's Now Playing), under both flat themes: stock's image unseen, the flat heart drawn on the page.
+for theme_, light in (('3', '0'), ('3', '1'), ('2', '0')):
+    CONFIG.clear(); CONFIG.update(THEME=theme_, LIGHT=light, CLASSIC_LIGHT_ACCENT='9')
+    r = NetMachine(); r.top = r.node('window', 'home_page'); r.forked = 4343; assert stations(r) == 1
+    rnp = r.top; assert r.nodes[rnp]['name'] == 'sourcenp_page'; r.advance(500)
+    heart = next(w for w in r.nodes[rnp]['children'] if r.nodes[w].get('image') in ('play_fav', 'play_unfav'))
+    assert r.get(heart + 0x34) & 255 == 0, theme_
+    r.calls = []; r.call(address=payload_syms['np_marks'], args=(rnp, r.canvas, 0, 0), gap=0)
+    drawn = [r.text(c[2]) if c[0] == 'widget_load_image' else c[0] for c in r.calls if c[0] in ('widget_load_image', 'canvas_draw_image')]
+    assert drawn == [f'flat_np_{r.nodes[heart]["image"][5:].replace("unfav", "heart_off").replace("fav", "heart_on")}_{"dl"[int(light)]}', 'canvas_draw_image'], drawn
+    r.destroy(rnp); passed()
 CONFIG.clear()
 
 

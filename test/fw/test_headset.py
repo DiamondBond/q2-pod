@@ -502,8 +502,8 @@ def test_tidal_on_top_keeps_the_keys_with_stock_s_player(fw, page):
     assert len(fw.calls('player_next_music')) == 1 and sent(fw) == []
 
 
-@pytest.mark.parametrize('page, focused', [('spotify_page', 1), ('spotbrowse_page', 1), ('tidal_page', 1),
-                                           ('playing_page', 0), ('', 0)])
+@pytest.mark.parametrize('page, focused', [('spotify_page', 1), ('spotbrowse_page', 1), ('sourcenp_page', 1),
+                                           ('tidal_page', 1), ('playing_page', 0), ('', 0)])
 def test_a_streaming_page_on_top_is_focused(fw, page, focused):
     top_window(fw, page)
     assert fw.fn('media_focused', C.c_int)() == focused

@@ -184,6 +184,16 @@ def test_the_owner_is_a_card_game_with_the_sound_then_spotify(fw, player, word, 
     assert player.state()['owner'] == word
 
 
+def test_a_station_is_the_radio_s(fw, player):
+    """A source app's station (station.c) holds the sound under the word Internet Radio's had, so a player app that knew
+    it still does; before Spotify."""
+    from test_station import Stn
+    stn = fw.var('station__stn', Stn)
+    stn.active, stn.pid = 1, 9
+    players(fw, spotify=1)
+    assert player.state()['owner'] == 'radio'
+
+
 def test_leaving_a_song_for_nothing_loaded_clears_its_numbers_and_its_heart(fw, mcl, records):
     p, keys = Player(fw, mcl, records), ('track', 'disc', 'cuestart', 'cueend', 'heart')
     p.deques[p.queue][0] = records.song(b'/mnt/mmc/A/x.cue.flac', title=b'T', cue=(30, 95), track=3, disc=2, genre=b'')
