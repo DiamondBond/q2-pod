@@ -2250,6 +2250,20 @@ def test_each_song_s_hearts_are_those_every_rated_key_gave_it(fw, seed):
     assert list(hearts[:len(rows)]) == want and set(want) == {0, 1, 2, 3, 4, 5}
 
 
+def test_favourites_of_keeps_the_songs_in_my_fav_in_their_order(fw):
+    """An artist's Favourites card (coverflow_artist): of its songs, those in My Fav, in the songs' order; none, 0."""
+    keep, deques = [], Deques(fw)
+    Files(fw)
+    paths = [b'/m/%d.flac' % i for i in range(6)]
+    favs = [paths[4], paths[1], b'/x/elsewhere.flac']
+    fw.mock('getAllFav', lambda *_: deques[directory(fw)].extend(record(keep, p) for p in favs) or len(favs))
+    of = fw.fn('favourites_of', C.c_void_p, C.c_void_p)
+    out = of(deques.new(record(keep, p, id_=i) for i, p in enumerate(paths)))
+    assert [struct.unpack_from('<i', C.string_at(r, 8), O['REC_ID'])[0] for r in deques[out]] == [1, 4]
+    fw.mock('getAllFav', lambda *_: 0)
+    assert not of(deques.new(record(keep, p) for p in paths))
+
+
 # Era's Shuffle.
 def test_era_shuffle_is_its_query_s_records_alone(fw, heap):
     """Shuffle's songs are the records stock's select * fill makes of its one query's rows, in the query's order; the

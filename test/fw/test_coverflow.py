@@ -33,7 +33,8 @@ class Cf(C.Structure):
                 ('jobs', C.c_void_p), ('thread', C.c_ulong), ('timer', C.c_uint), ('title_timer', C.c_uint), ('titled', C.c_int),
                 ('saved_album', C.c_uint), ('albums_gen', C.c_uint),
                 *((k, C.c_int) for k in 'screen album running text_albums done total cancel scoped all_sort'.split()),
-                *((k, C.c_void_p) for k in 'all_albums all_stock also'.split()), ('appearing', C.c_int)]
+                *((k, C.c_void_p) for k in 'all_albums all_stock also'.split()), ('appearing', C.c_int),
+                ('favs', C.c_void_p), ('faving', C.c_int)]
 
 
 class Touch(C.Structure):
@@ -4073,15 +4074,15 @@ class Th(C.Structure):
                 ('hold_k', C.c_int), ('arch', C.c_float), ('seen_arch', C.c_float)]
 
 
-def captions(fw, theme, scoped=0, albums=(('Abbey', 'Beatles'), ('Help', 'Beatles')), also=0, appearing=0):
+def captions(fw, theme, scoped=0, albums=(('Abbey', 'Beatles'), ('Help', 'Beatles')), also=0, appearing=0, favs=0):
     t = themed(fw, theme)
     ui = Ui(fw)
     recs = [Rec(n, artist=a) for n, a in albums]
     deque_of(fw, recs)
     c = cf(fw)
-    c.albums, c.scoped, c.screen, c.also, c.appearing = 0x5000, scoped, COVERS, also, appearing
+    c.albums, c.scoped, c.screen, c.also, c.appearing, c.favs = 0x5000, scoped, COVERS, also, appearing, favs
     c.slide = ui.make(0, 'slide_menu')
-    cards = (bool(also) and not appearing) + (len(recs) > 1) if scoped == ARTIST_ALBUMS else scoped != 0
+    cards = (bool(also) and not appearing) + (bool(favs) and not appearing) + (len(recs) > 1) if scoped == ARTIST_ALBUMS else scoped != 0
     for _ in range(len(recs) + cards):
         ui.make(c.slide, 'image')
     c.name, c.artist = ui.make(0, 'hscroll_label'), ui.make(0, 'hscroll_label')
@@ -4110,6 +4111,20 @@ def test_the_card_after_the_albums_is_named_for_what_it_does(fw, scoped, also, a
     c.sort = SORT_RATING
     titles(at)
     assert (ui[c.name].text, ui[c.artist].text) == (card, '')
+
+
+# An artist with songs in My Fav: Favourites after Also Appears On… (when it has one), before All albums; none while
+# the albums it appears on show.
+@pytest.mark.parametrize('also, appearing, cards', ((0x6000, 0, ['Also Appears On\u2026', 'Favourites', 'All albums']),
+                                                   (0, 0, ['Favourites', 'All albums']),
+                                                   (0x6000, 1, ['All albums'])))
+def test_an_artist_s_favourites_have_a_card_of_their_own(fw, also, appearing, cards):
+    _, ui, c, titles = captions(fw, MINIMAL, ARTIST_ALBUMS, also=also, appearing=appearing, favs=0x7000)
+    named = []
+    for at in range(2, 2 + len(cards)):
+        titles(at)
+        named.append(ui[c.name].text)
+    assert named == cards
 
 
 def test_classic_s_captions_are_in_now_playing_s_face(fw):

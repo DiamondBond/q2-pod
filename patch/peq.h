@@ -396,6 +396,7 @@ int rate_kept(int k, unsigned key); /* ratings.c: the kept hearts of row key in 
 int tag_split_artists(void);
 int tag_split_has(const char *tag, const char *name, int artists);
 void *song_list(void);                /* coverflow_albums.c: an empty stSongInfo deque */
+void *favourites_of(void *songs);     /* ratings.c: songs' My Fav ones, 0 for none */
 long file_size(const char *path);     /* coverflow_art.c: -1 when it can't be opened */
 int ff_reap(int pid, unsigned *left); /* coverflow_art.c: a child reaped within *left */
 int picture_size(const char *path, int *w, int *h);             /* coverflow_art.c */

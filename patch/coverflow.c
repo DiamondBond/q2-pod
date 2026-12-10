@@ -693,7 +693,9 @@ void titles(unsigned c) {
     if (r && cf.scoped == PLAYLISTS)
         name = P(r, REC_TITLE),
         by = songs_text(songs, sizeof songs, playlist_songs(I(r, REC_DISC)));
-    const char *card = ALSO_CARD && c == deque_size(cf.albums) ? N_("Also Appears On\xe2\x80\xa6")
+    unsigned k = c - deque_size(cf.albums); /* a card's place among the cards */
+    const char *card = k < (unsigned)ALSO_CARD                 ? N_("Also Appears On\xe2\x80\xa6")
+                       : k < (unsigned)(ALSO_CARD + FAVS_CARD) ? N_("Favourites")
                                                                : N_("All albums");
     widget_set_text_utf8(cf.name, r                            ? name ?: ""
                                   : cf.scoped == ARTIST_ALBUMS ? tr(card)
@@ -787,6 +789,7 @@ static int playlists_again(const void *unused);
 static unsigned pl_again __attribute__((section(".scratch"))); /* playlists_again's own */
 static int to_covers(const void *unused) {
     cf.timer = 0;
+    cf.faving = 0;
     stop();
     covers(-1); /* the text list's only way back here is from its tracks */
     if (cf.scoped == PLAYLISTS) rearm(&pl_again, playlists_again, 0); /* edits from the panel */
@@ -1016,7 +1019,7 @@ static unsigned cover_load __attribute__((section(".scratch"))); /* playback_loa
  * was there at the press); play_folder's copy is made before the filtered deque goes. */
 extern void albumskip_browsed(int, void *, void *); /* albumskip.c */
 void coverflow_play(int row) {
-    int cls = cf.scoped == PLAYLISTS ? 0xf001 : 0xff10, at = row;
+    int cls = cf.scoped == PLAYLISTS || cf.faving ? 0xf001 : 0xff10, at = row;
     void *q = gone ? song_list() : cf.tracks;
     for (int i = 0, n = gone ? (int)deque_size(cf.tracks) : 0; i < n; ++i)
         if (gone[i] && i != row)
@@ -1024,7 +1027,7 @@ void coverflow_play(int row) {
         else
             _deque_push_back(q, deque_at(cf.tracks, (unsigned)i));
     /* Album Skip's order: the covers' */
-    if (cf.scoped != PLAYLISTS && cf.scoped != ALBUM_TRACKS && cf.albums &&
+    if (cf.scoped != PLAYLISTS && cf.scoped != ALBUM_TRACKS && !cf.faving && cf.albums &&
         (unsigned)cf.album < deque_size(cf.albums))
         albumskip_browsed(0xff10, cf.albums, deque_at(cf.albums, (unsigned)cf.album));
     play_folder(q, at, cls);
@@ -1321,11 +1324,17 @@ static int to_tracks(const void *unused) {
     cf.timer = 0;
     int n = 0;
     char name[512];
-    void *r = deque_at(cf.albums, (unsigned)cf.album);
+    void *r =
+        cf.faving ? 0 : deque_at(cf.albums, (unsigned)cf.album); /* 0: the Favourites card's */
     widget_t *under;
     if (cf.tracks) deque_destroy(cf.tracks), cf.tracks = 0;
     free(gone), gone = 0;
-    if (cf.scoped == PLAYLISTS) {
+    if (!r) { /* the Favourites card's songs */
+        cf.tracks = song_list();
+        for (unsigned i = 0; i < deque_size(cf.favs); ++i)
+            _deque_push_back(cf.tracks, deque_at(cf.favs, i));
+        n = (int)deque_size(cf.tracks);
+    } else if (cf.scoped == PLAYLISTS) {
         /* Classic's turn: the songs as the playlist's own list shows them, spoken ones left out.
          * Minimal's and Modern's Centre, or a longer playlist (by its count, or, not read yet, by
          * the songs loaded), opens the playlist's own list over the covers, as its row on the
@@ -1351,14 +1360,14 @@ static int to_tracks(const void *unused) {
         n = (int)deque_size(cf.tracks);
     }
     cf.screen = TRACKS;
-    if (flip_open(r, n)) return 0;
+    if (r && flip_open(r, n)) return 0; /* the Favourites card's go straight to their list */
     /* none in the text list; stock's hit test skips insensitive, not hidden, widgets, and the
      * covers' view over the list would take its taps and swipes */
     if (cf.covers) home_show(cf.covers, 0);
     /* the album over its tracks, all centred, but under a theme's own rows; there, in a list with
      * lengths, each track's artist (the album artist when the album has one) leads its line */
     int centred = theme()->page_title_h;
-    const char *aa = centred ? P(r, REC_ALBUM_ARTIST) : "";
+    const char *aa = centred && r ? P(r, REC_ALBUM_ARTIST) : "";
     if (!aa) aa = "";
     /* one row height a list, as stock's layouter forces item_height on every row: 64 px with a
      * line under each title once any track has a length, an unknown's left empty but for its
@@ -1367,7 +1376,8 @@ static int to_tracks(const void *unused) {
     for (int i = 0; i < n && !tall; ++i)
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse): only tested for 0, an empty text */
         tall = *row_time(name, sizeof name, i);
-    const char *title = P(r, cf.scoped == PLAYLISTS ? REC_TITLE : REC_ALBUM);
+    const char *title =
+        !r ? tr("Favourites") : P(r, cf.scoped == PLAYLISTS ? REC_TITLE : REC_ALBUM);
     widget_t *view = tall ? page_list(cf.page, cf.body, &cf.title, title, n, 64) : list(title, n);
     if (centred) widget_set_prop_int(cf.title, "style:normal:font_size", cfs.name_px);
     title_rules();
@@ -1391,7 +1401,7 @@ static int to_tracks(const void *unused) {
         if (centred) widget_use_style(widget_get_child(row, 0), "s_scrlabel_white20c");
         if (centred && tall)
             widget_set_prop_str(widget_get_child(row, 1), "style:normal:text_align_h", "center");
-        if (cf.scoped != PLAYLISTS && disc_head(cf.tracks, (unsigned)i))
+        if (r && cf.scoped != PLAYLISTS && disc_head(cf.tracks, (unsigned)i))
             disc_caption(row, song, 355, centred);
     }
     page_push(view, cf.text_albums && cf.scoped == ARTIST_ALBUMS); /* from a list, not the covers */
@@ -1520,8 +1530,12 @@ void coverflow_sort_pick(int sort, void *r) {
 static int pick(void *ctx, event_t *event) {
     if (cf.held_id) return 0; /* a Sort picked loads first, on the same timer */
     int i = (int)(long)ctx, n = (int)deque_size(cf.albums);
-    if (i >= n && cf.scoped == ARTIST_ALBUMS)
-        rearm(&cf.timer, i == n && ALSO_CARD ? appears : play_all, 0);
+    if (i >= n && cf.scoped == ARTIST_ALBUMS && i - n < ALSO_CARD)
+        rearm(&cf.timer, appears, 0);
+    else if (i >= n && cf.scoped == ARTIST_ALBUMS && i - n < ALSO_CARD + FAVS_CARD)
+        cf.faving = 1, rearm(&cf.timer, to_tracks, 0);
+    else if (i >= n && cf.scoped == ARTIST_ALBUMS)
+        rearm(&cf.timer, play_all, 0);
     else if (i == n)
         rearm(&cf.timer, resort, 0);
     else {
@@ -1610,7 +1624,8 @@ static int closed(void *ctx, event_t *event) {
     } else if (cf.scoped)
         deque_destroy(cf.albums);
     if (cf.also) deque_destroy(cf.also), cf.also = 0;
-    cf.appearing = 0;
+    if (cf.favs) deque_destroy(cf.favs), cf.favs = 0;
+    cf.appearing = cf.faving = 0;
     if (cf.scoped) cf.albums = cf.all_albums;
     if (cf.scoped == PLAYLISTS && playlist_art_ready == playlist_ready) playlist_art_ready = 0;
     cf.scoped = 0;
@@ -1683,6 +1698,7 @@ int coverflow_artist(void *albums, void *guests) {
     else
         cut_in();
     cf.also = appearances(guests, albums);
+    cf.favs = favourites_of(albums);
     deque_destroy(albums);
     albums = music;
     cf.all_albums = cf.albums;

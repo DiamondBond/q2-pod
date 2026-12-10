@@ -17,11 +17,12 @@
 enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS }; /* cf.scoped */
 /* an artist's covers, its own, with albums it appears on: the Also Appears On… card, first */
 #define ALSO_CARD (cf.also && !cf.appearing)
+#define FAVS_CARD (cf.favs && !cf.appearing) /* the artist's Favourites card */
 /* after the albums: an artist's Also Appears On… and All albums (two or more), the rated albums'
  * Sort; none after the library's, whose Sort and Refresh are Cover Flow settings' Sort and Refresh
  * Cover Flow (coverflow_sort_step, coverflow_refresh_art), nor after the playlists */
 #define CARDS                                                                                      \
-    (cf.scoped == ARTIST_ALBUMS ? ALSO_CARD + (deque_size(cf.albums) > 1)                          \
+    (cf.scoped == ARTIST_ALBUMS ? ALSO_CARD + FAVS_CARD + (deque_size(cf.albums) > 1)              \
                                 : cf.scoped && cf.scoped != PLAYLISTS)
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
@@ -58,6 +59,10 @@ typedef struct {
      * other (appears); 0 when it appears on none. */
     void *also;
     int appearing;
+    /* An artist's songs in My Fav (favourites_of), its Favourites card's, 0 for none; faving: the
+     * tracks shown are those. */
+    void *favs;
+    int faving;
 } cf_page_t;
 enum { PREPARING, COVERS, TRACKS };
 extern cf_page_t cf;

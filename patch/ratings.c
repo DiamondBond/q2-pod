@@ -566,6 +566,22 @@ static void rate_all(void *songs, unsigned char *h) {
     deque_destroy(favs);
 }
 
+/* coverflow.c's artist Favourites card: songs' My Fav ones, in songs' order, as a new list; 0 for
+ * none. */
+void *favourites_of(void *songs) {
+    unsigned n = deque_size(songs);
+    unsigned char *h = calloc(n + 1, 1);
+    void *out = 0;
+    if (h) rate_all(songs, h);
+    for (unsigned i = 0; h && i < n; i++)
+        if (h[i] == 5) {
+            if (!out) out = song_list();
+            _deque_push_back(out, deque_at(songs, i));
+        }
+    free(h);
+    return out;
+}
+
 /* Top Rated (4-5 hearts), Loved (5), All Rated (1-5) and Disliked (1): most hearts first, then
  * the library's title order, each row's hearts under its title. */
 static const char *const rt_names[] = { N_("Top Rated"), N_("Loved"), N_("All Rated"),
