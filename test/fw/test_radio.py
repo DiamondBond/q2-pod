@@ -49,7 +49,7 @@ class Rd(C.Structure):
     _fields_ = [('pid', C.c_int), ('sock', C.c_int), ('active', C.c_int), ('at', C.c_int), ('wait', C.c_int), ('polled', C.c_uint),
                 ('volume', C.c_uint), ('list', List), ('state', C.c_char * 12), ('title', C.c_char * 256),
                 ('codec', C.c_char * 16), ('bitrate', C.c_char * 16), ('error', C.c_char * 64),
-                ('since', C.c_ulonglong), ('serial', C.c_uint)]
+                ('since', C.c_ulonglong), ('serial', C.c_uint), ('owner', C.c_char * 32)]
 
 
 class Fx(C.Structure):

@@ -27,14 +27,14 @@ class Src(C.Structure):
     _fields_ = [*((n, C.c_int) for n in 'slot sock playing paused local gave'.split()),
                 *((n, C.c_uint) for n in 'alive_at duration position cover'.split()), ('at', C.c_ulonglong),
                 ('id', C.c_char * 16), ('track', C.c_char * 64),
-                ('title', C.c_char * 256), ('artist', C.c_char * 256), ('album', C.c_char * 256), ('codec', C.c_char * 16),
+                ('title', C.c_char * 256), ('artist', C.c_char * 256), ('album', C.c_char * 256), ('codec', C.c_char * 128),
                 ('bitrate', C.c_char * 16)]
 
 
 class Ui(C.Structure):
-    _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph title artist album detail elapsed remain note'.split()),
-                *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left'.split()),
-                ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32)]
+    _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph top title artist album detail elapsed remain note heart'.split()),
+                *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left faved'.split()),
+                ('slot', C.c_int), ('ipod', C.c_int), ('name', C.c_char * 32), ('radio', C.c_void_p)]
 
 
 class Source:
@@ -281,18 +281,14 @@ def test_tidal_s_page_keeps_the_keys_local(fw):
     assert src.to(b'fm') == [] and len(fw.calls('player_play_pause')) == len(fw.calls('player_next_music')) == 1
 
 
-@pytest.mark.parametrize('since', ['local music took over', 'a station was last'])
-def test_on_its_own_page_the_keys_reach_the_source_whoever_owns_them(fw, since):
+def test_on_its_own_page_the_keys_reach_the_source_whoever_owns_them(fw):
     """The focus fix: sourcenp_page is focus 4, so its keys reach the app even when it isn't the owner; off its page
-    they are the owner's."""
+    they are the owner's. (While a station has them, the page is the station's: test_radio_app.py.)"""
     src = playing(fw, pause_after=0)
     np = Np(fw, src)
     fw.fn('ringnav_start_player', C.c_int)()
-    rd = fw.var('radio__rd', Rd)
-    if since == 'a station was last':
-        rd.active = 1
     src.poll()
-    assert owner(fw) == (3 if rd.active else 1)
+    assert owner(fw) == 1
     on_top(fw, b'home_page')
     key(fw, KEY_FWD_BTN)
     on_top(fw, b'sourcenp_page')

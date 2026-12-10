@@ -791,7 +791,12 @@ void source_open(int slot, const char *name), source_yield(void), media_yield(vo
 int source_status(void), source_media(unsigned key);
 unsigned source_session(void);
 void source_set_playing(int playing);
-int radio_start(const char *url), radio_stations(const char *path); /* radio.c */
+int radio_start(const char *url), radio_stations(const char *path, const char *owner); /* radio.c */
+/* radio.c, for source.c's Now Playing while radio has the keys: the station as a source's status
+ * file, its art, whether favourites.m3u has it, and the heart's toggle */
+const char *radio_now(char *raw, unsigned n, unsigned long long *at), *radio_art(int ipod);
+const char *radio_fav(void);
+int radio_faved(void);
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */
 #define EDIT_NAME "q2_edit"

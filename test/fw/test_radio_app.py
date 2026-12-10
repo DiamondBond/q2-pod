@@ -1,13 +1,17 @@
 """A source app's URL mode (docs/internals.md#now-playing-sources): a card app with q2app source=1 names its own
 /tmp/q2-<id>.stations in its .play (addon.c stream_poll), and radio.c's player plays the list (radio_stations,
-radio_play, q2video -r) as a list of Internet Radio's own."""
+radio_play, q2video -r) as a list of Internet Radio's own; the generic Now Playing (source.c) shows it under the app's
+name while radio has the keys (radio_now), with the station's heart."""
 import ctypes as C
 
 import pytest
 
-from conftest import Game
+from conftest import O, Config, Game
 from test_addon import S_DONE, S_WAIT, World, ap, sm
-from test_radio import KEY_BACK_BTN, KEY_FWD_BTN, KEY_PLAY, LAST, Q2VIDEO, Player, execl, m3u, rd
+from test_radio import (FAVS, KEY_BACK_BTN, KEY_FWD_BTN, KEY_PLAY, LAST, Q2VIDEO, STATE, Player, Sp, Widgets, execl,
+                        m3u, rd)
+from test_source import TRACK, Source, Ui, owner
+from test_spotify import minutes
 
 STATIONS = [('Alpha', 'http://a.example/live'), ('Beta', 'https://b.example/128.mp3'), ('Gamma', 'http://c.example/')]
 LIST, PLAY = b'/tmp/q2-a.stations', b'/tmp/q2-a.play'
@@ -33,6 +37,9 @@ class Url:
             a.id, a.name, a.source = app, name, src
         ap(fw).n = 2
         self.player = Player(fw, pid)
+        self.w, self.toasts, self.ui = Widgets(fw), [], fw.var('source__ui', Ui)
+        fw.mock('navigator_to_with_context', lambda name, info, *_: self.toasts.append(C.string_at(info + 8).decode()))
+        fw.mock('toolsTimeItoa', minutes)
 
     def fn(self, name):
         return C.cast(getattr(self.fw.lib, name), C.c_void_p).value
@@ -51,6 +58,32 @@ class Url:
         self.world.files[LIST] = body
         self.world.files[b'/tmp/q2-%s.play' % ap(self.fw).a[slot].id] = play
         return self.poll(slot)
+
+
+    def tick(self):
+        """The page's timer, the screen on."""
+        self.fw.var('g_backlight_status', C.c_ubyte).value = 1
+        assert self.fn('source__tick') in self.timers
+        return C.CFUNCTYPE(C.c_int, C.c_void_p)(self.fn('source__tick'))(None)
+
+    def shown(self):
+        """The page's name, title, artist, album, detail and times, as a station: name, station, artist, song,
+        stream."""
+        return [self.w.text.get(getattr(self.ui, k), '') for k in ('top', 'title', 'artist', 'album', 'detail',
+                                                                   'elapsed', 'remain')]
+
+    def stream(self, raw, ms=500):
+        """q2video's q2radio.state, and radio_poll's read of it ms on; then the page's tick."""
+        self.world.files[STATE.encode()] = raw
+        self.world.ms += ms
+        self.fw.fn('radio_poll', None)()
+        self.tick()
+
+    def visible(self, w):
+        return [a[1] for _, a in self.fw.calls('widget_set_visible') if a[0] == w][-1]
+
+    def images(self, w):
+        return [C.string_at(a[1]).decode() for _, a in self.fw.calls('image_base_set_image') if a[0] == w]
 
 
 def media(fw, key):
@@ -262,3 +295,202 @@ def test_the_station_plays_on_when_the_app_ends(fw):
     fw.fn('addon_poll', None)()  # no pid file: not running
     assert rd(fw).pid == 4242 and fw.fn('radio_status', C.c_int)() == 2
     assert media(fw, KEY_FWD_BTN) == 1 and rd(fw).at == 2
+
+
+# Now Playing: the generic page, the station on it.
+
+PLAYING = b'state=playing\ntitle=Air - Highway Song\ncodec=MP3\nbitrate=128\nat=440000\nerror=\n'  # at: 60 s ago
+
+
+def test_the_page_opens_under_the_apps_name_on_its_station(fw):
+    u = Url(fw, stations(STATIONS))
+    u.player.ends = False
+    assert u.poll() and u.ui.page and u.ui.slot == 1 and u.ui.name == b'Radio App'
+    assert u.shown() == ['Radio App', 'Beta', '', '', 'Connecting…', '', '']
+    u.stream(PLAYING)
+    assert u.shown() == ['Radio App', 'Beta', 'Air', 'Highway Song', 'MP3 128 kbps', '1:00', '']
+    assert fw.fn('source_name', C.c_char_p)() == b'Radio App'  # Classic's title bar (bar_title_of)
+
+
+def test_the_page_shows_connecting_the_song_a_reconnect_and_an_error_each_in_turn(fw):
+    """q2video's state as it goes: connecting (no at=), the sound (at=), a StreamTitle, ffmpeg's next try (at= 0
+    again), the sound back, then giving up (state=error, the process gone): the error's reason, no running time."""
+    u = Url(fw, stations(STATIONS))
+    u.player.ends = False
+    u.poll()
+    steps = [(b'state=connecting\ntitle=\ncodec=\nbitrate=\nat=0\nerror=\n', ['', '', 'Connecting…', '']),
+             (b'state=playing\ntitle=\ncodec=AAC\nbitrate=\nat=440000\nerror=\n', ['', '', 'AAC', '1:00']),
+             (PLAYING, ['Air', 'Highway Song', 'MP3 128 kbps', '1:00']),
+             (b'state=connecting\ntitle=Air - Highway Song\ncodec=MP3\nbitrate=128\nat=0\nerror=\n',
+              ['Air', 'Highway Song', 'Connecting…', '']),
+             (PLAYING.replace(b'440000', b'499000').replace(b'Air - Highway Song', b'Station ID'),
+              ['', 'Station ID', 'MP3 128 kbps', '0:01'])]
+    for raw, want in steps:
+        u.stream(raw)
+        assert [u.shown()[k] for k in (2, 3, 4, 5)] == want, raw
+    u.player.ends = True  # q2video gave up
+    u.stream(b'state=error\ntitle=\ncodec=MP3\nbitrate=128\nat=0\nerror=open: Device or resource busy\n')
+    assert u.shown()[1:] == ['Beta', '', '', "Can't play: open: Device or resource busy", '', '']
+    assert media(fw, KEY_PLAY) == 1 and len(u.player.started) == 2  # Play/Pause: the station again
+    u.tick()
+    assert u.shown()[4] == 'Connecting…'
+
+
+@pytest.mark.parametrize('key, then', [(KEY_FWD_BTN, 2), (KEY_BACK_BTN, 0)])
+def test_the_page_follows_the_side_buttons_and_play_pause(fw, key, then):
+    u = Url(fw, stations(STATIONS))
+    u.poll()
+    media(fw, key)
+    u.tick()
+    assert u.shown()[1] == STATIONS[then][0]
+    media(fw, KEY_PLAY)
+    u.tick()
+    assert u.shown()[1:5] == [STATIONS[then][0], '', '', 'Stopped']
+
+
+@pytest.mark.parametrize('theme, art', [('0', 'stream_radio'), ('1', 'classic_light_station')])
+def test_flat_and_classic_show_the_station_its_icon_and_its_heart(fw, theme, art):
+    """The station, the song as artist and title, the stream, and the heart, in either layout; the art the row's icon
+    never scaled up (flat) or Classic's station cover, slanted."""
+    Config(fw, THEME=theme)
+    u = Url(fw, stations(STATIONS))
+    u.player.ends = False
+    u.poll()
+    u.stream(PLAYING)
+    assert u.ui.ipod == int(theme) and u.shown()[1:5] == ['Beta', 'Air', 'Highway Song', 'MP3 128 kbps']
+    assert u.images(u.ui.art)[-1] == art and u.visible(u.ui.heart) == 1 and u.images(u.ui.heart) == ['play_unfav']
+    draw = [a[1] for _, a in fw.calls('image_set_draw_type') if a[0] == u.ui.art]
+    assert draw[-1] == O['IMAGE_DRAW_SCALE_DOWN']
+
+
+def test_the_heart_tapped_or_play_pause_held_adds_the_station_then_takes_it_out(fw):
+    u = Url(fw, stations(STATIONS))
+    u.poll()
+    name = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('widget_get_prop_str', lambda w, key, default, *_: C.addressof(name) if w == u.ui.page else default)
+    tap = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(u.fn('source__heart'))
+    hold = fw.fn('radio_hold', C.c_char_p, C.c_void_p)
+    tap(None, None)
+    assert u.toasts == ['Added to Favourites'] and u.world.files[FAVS.encode()] == m3u(STATIONS[1])
+    u.tick()
+    u.tick()  # favourites.m3u read again only when the serial moves
+    assert u.images(u.ui.heart) == ['play_unfav', 'play_fav']
+    assert hold(u.ui.page) == b'Removed from Favourites' and u.world.files[FAVS.encode()] == b'#EXTM3U\n'
+    u.tick()
+    assert u.images(u.ui.heart)[-1] == 'play_unfav'
+    assert hold(u.ui.page) == b'Added to Favourites'
+
+
+def test_the_heart_rewrites_favourites_whole_so_a_reader_sees_old_or_new(fw):
+    """m3u_write: the list goes to favourites.m3u.tmp, synced, then renamed over it; favourites.m3u itself is never
+    opened to write."""
+    u = Url(fw, stations(STATIONS))
+    u.world.files[FAVS.encode()] = m3u(STATIONS[0])
+    u.poll()
+    assert fw.fn('radio_fav', C.c_char_p)() == b'Added to Favourites'
+    assert FAVS.encode() not in u.world.written and u.world.written[FAVS.encode() + b'.tmp'] == m3u(*STATIONS[:2])
+    assert u.world.of('rename')[-1] == (FAVS.encode() + b'.tmp', FAVS.encode())
+    assert fw.calls('fw_fsync')
+
+
+def test_the_heart_is_the_station_s_alone(fw):
+    """A page showing an app's own sound has no heart, and holding Play/Pause on it saves nothing."""
+    src = Source(fw)
+    src.state(b'fm', TRACK)
+    src.poll()
+    w = Widgets(fw)
+    fw.fn('source_open', None, C.c_int, C.c_char_p)(src.slot[b'fm'], b'FM Box')
+    ui = fw.var('source__ui', Ui)
+    assert [a[1] for _, a in fw.calls('widget_set_visible') if a[0] == ui.heart][-1] == 0 and w.text[ui.title] == 'Song'
+    name = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('widget_get_prop_str', lambda *_: C.addressof(name))
+    assert fw.fn('radio_hold', C.c_char_p, C.c_void_p)(ui.page) is None and fw.fn('radio_fav', C.c_char_p)() is None
+
+
+def test_the_page_and_its_keys_work_on_after_the_app_ends(fw):
+    u = Url(fw, stations(STATIONS))
+    u.player.ends = False
+    u.poll()
+    ap(fw).a[0].launched = 1
+    fw.fn('addon_poll', None)()  # its loop gone
+    u.stream(PLAYING)
+    assert u.shown()[:5] == ['Radio App', 'Beta', 'Air', 'Highway Song', 'MP3 128 kbps']
+    on_top = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('window_manager_get_top_window', lambda *_: 1)
+    fw.mock('widget_get_prop_str', lambda w, k, default, *_: C.addressof(on_top) if C.string_at(k) == b'name' else default)
+    u.player.ends = True  # q2video quits when told
+    fw.fn('media_key', None, C.c_uint)(KEY_FWD_BTN)
+    assert rd(fw).at == 2 and u.player.keys() == [b'q']
+
+
+def test_on_the_page_the_keys_are_the_station_s_not_the_app_s_whose_page_it_is(fw):
+    """An app both plays its own sound and hands over stations: once its station plays, the page shows the station and
+    Play/Pause and the side buttons on it are radio's (radio_media), none sent to the app."""
+    src = Source(fw)
+    src.state(b'fm', TRACK)
+    src.poll()
+    Widgets(fw)
+    fw.fn('source_open', None, C.c_int, C.c_char_p)(src.slot[b'fm'], b'FM Box')
+    player = Player(fw, ends=False)
+    fw.mock('fw_sendto', src.sendto)
+    src.world.files[b'/tmp/q2-fm.stations'] = stations(STATIONS)
+    src.world.files[b'/tmp/q2-fm.play'] = b'1 /tmp/q2-fm.stations\n'
+    src.poll()
+    fw.fn('addon__urls_start', C.c_int, C.c_void_p)(None)
+    assert player.started == [4242] and src.to(b'fm') == [b's'] and owner(fw) == 3
+    assert fw.fn('source_name', C.c_char_p)() == b'FM Box'
+    on_top = C.create_string_buffer(b'sourcenp_page')
+    fw.mock('window_manager_get_top_window', lambda *_: 1)
+    fw.mock('widget_get_prop_str', lambda w, k, default, *_: C.addressof(on_top) if C.string_at(k) == b'name' else default)
+    for k in (KEY_FWD_BTN, KEY_BACK_BTN):
+        fw.fn('media_key', None, C.c_uint)(k)
+    assert src.to(b'fm') == [b's'] and rd(fw).at == 1 and len(player.started) == 3
+
+
+def test_one_owner_at_a_time_across_url_mode_an_apps_sound_spotify_and_local_music(fw):
+    """Each start stops the one before: an app's stations (tuner), another app's own sound (fm), Spotify and a local
+    track, round and back."""
+    src = Source(fw, tuner=b'name=Tuner\nsource=1\n')
+    a = ap(fw).a[src.slot[b'tuner']]
+    src.world.files[a.pid] = b'1'
+    a.launched = 1
+    player = Player(fw, ends=False)
+    fw.mock('fw_sendto', src.sendto)
+    seq = [0]
+
+    def tune():
+        seq[0] += 1
+        src.world.files[b'/tmp/q2-tuner.stations'] = stations(STATIONS)
+        src.world.files[b'/tmp/q2-tuner.play'] = b'%d /tmp/q2-tuner.stations\n' % seq[0]
+        src.poll()
+        fw.fn('addon__urls_start', C.c_int, C.c_void_p)(None)
+        assert rd(fw).active and rd(fw).owner == b'Tuner' and owner(fw) == 3
+
+    def quits():
+        return [d for p, d, _ in src.sent if p == b'/tmp/q2radio.sock'].count(b'q')
+
+    src.state(b'fm', TRACK)
+    src.poll()
+    assert owner(fw) == 4
+    tune()
+    assert src.to(b'fm') == [b's'] and len(player.started) == 1  # the app's sound let go first
+    src.poll()  # it says paused
+    src.state(b'fm', TRACK)  # and plays again
+    src.poll()
+    assert owner(fw) == 4 and not rd(fw).active and quits() == 1
+    tune()
+    assert src.to(b'fm') == [b's', b's']
+    sp = fw.var('spotify__sp', Sp)
+    fw.mock('fw_access', lambda *_: 0)
+    fw.fn('spotify__spot_launch', None)()
+    src.world.files[b'/tmp/q2-librespot.state'] = b'state=playing\ntrack=1\n'
+    src.world.ms += 500
+    fw.fn('spot_poll', None)()
+    assert owner(fw) == 2 and not rd(fw).active and quits() == 2
+    tune()
+    assert (b'/tmp/q2-librespot.sock', b's') in [s[:2] for s in src.sent] and sp.local
+    stops = len(fw.calls('player_stop'))
+    fw.fn('ringnav_start_player', C.c_int)()  # a local track
+    assert owner(fw) == 1 and not rd(fw).active and quits() == 3
+    tune()
+    assert len(fw.calls('player_stop')) > stops and len(player.started) == 4

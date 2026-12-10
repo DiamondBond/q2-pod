@@ -207,6 +207,7 @@ static struct {
         error[64];            /* error: q2video's ALSA reason */
     unsigned long long since; /* q2video's at=: when the sound started, 0 before */
     unsigned serial;          /* bumped by each start and favourites change: Now Playing's heart */
+    char owner[32];           /* the source app whose list plays (radio_stations), else "" */
 } rd __attribute__((section(".scratch")));
 
 /* The directory fetch, on its pthread. */
@@ -469,6 +470,56 @@ static const char *fav_toggle(const list_t *l, int i) {
                        : tr("Removed from Favourites");
 }
 
+/* The station playing in or out of favourites.m3u while radio has the keys: Now Playing's heart
+ * (source.c) and Play/Pause held there. The toast's text, or 0 with none. */
+const char *radio_fav(void) { return rd.active && rd.list.n ? fav_toggle(&rd.list, rd.at) : 0; }
+
+/* Whether favourites.m3u has the station playing: the heart, read when radio_session moves. */
+int radio_faved(void) {
+    list_t favs = { 0 };
+    favs_read(&favs, 0);
+    int in = rd.list.n && fav_index(&favs, url_of(&rd.list, rd.at)) >= 0;
+    list_free(&favs);
+    return in;
+}
+
+/* Stopped, an error or connecting, into t; 0 while the stream plays. */
+static int not_live(char *t, unsigned n) {
+    if (!rd.pid && !rd.wait)
+        tk_snprintf(t, n,
+                    tk_strcmp(rd.state, "error") ? tr("Stopped")
+                    : rd.error[0]                ? tr("Can't play: %s")
+                                                 : tr("Can't play this station"),
+                    rd.error);
+    else if (!rd.since)
+        tk_snprintf(t, n, "%s", tr("Connecting…"));
+    else
+        return 0;
+    return 1;
+}
+
+/* Now Playing (source.c) while radio has the keys: the station as a source's status file in raw
+ * (n bytes), its StreamTitle as artist - song, the stream's codec and bitrate or, in codec's place,
+ * why it doesn't play; *at when its sound started. The name to show, the app's whose list plays or
+ * Internet Radio; 0 while radio doesn't have the keys. */
+const char *radio_now(char *raw, unsigned n, unsigned long long *at) {
+    if (!rd.active) return 0;
+    char artist[256], t[128]; /* t: a translated "Can't play: %s" and q2video's reason */
+    const char *dash = strstr(rd.title, " - "), *song = dash ? dash + 3 : rd.title;
+    unsigned a = dash ? (unsigned)(dash - rd.title) : 0;
+    memcpy(artist, rd.title, a);
+    artist[a] = 0;
+    int live = !not_live(t, sizeof t);
+    tk_snprintf(raw, n, "\nstate=%s\ntitle=%s\nartist=%s\nalbum=%s\ncodec=%s\nbitrate=%s\n",
+                live ? "playing" : "paused", rd.list.n ? name_of(&rd.list, rd.at) : "", artist,
+                song, live ? rd.codec : t, live ? rd.bitrate : "");
+    *at = rd.since;
+    return rd.owner[0] ? rd.owner : tr("Internet Radio");
+}
+
+/* Now Playing's art for a station: the row's icon, or Classic's station cover. */
+const char *radio_art(int ipod) { return ipod ? "classic_light_station" : "stream_radio"; }
+
 /* The Now Playing page from rd: the station, the StreamTitle as artist - title, the stream, and the
  * heart, favourites.m3u read only when rd.serial says the station or the file changed. */
 static void np_refresh(void) {
@@ -490,15 +541,7 @@ static void np_refresh(void) {
         list_free(&favs);
     }
     set(np.song, song);
-    if (!rd.pid && !rd.wait)
-        tk_snprintf(t, sizeof t,
-                    tk_strcmp(rd.state, "error") ? tr("Stopped")
-                    : rd.error[0]                ? tr("Can't play: %s")
-                                                 : tr("Can't play this station"),
-                    rd.error);
-    else if (!rd.since)
-        tk_snprintf(t, sizeof t, "%s", tr("Connecting…"));
-    else
+    if (!not_live(t, sizeof t))
         tk_snprintf(t, sizeof t, rd.bitrate[0] ? "%s  %s kbps" : "%s", rd.codec, rd.bitrate);
     set(np.info, t);
     t[0] = 0;
@@ -816,6 +859,7 @@ static int pick_click(void *ctx, event_t *event) {
 
 static int station_click(void *ctx, event_t *event) {
     list_copy(&rd.list, &ui.list);
+    rd.owner[0] = 0;
     radio_play((int)(long)ctx);
     np_open();
     return 0;
@@ -829,7 +873,7 @@ static int station_click(void *ctx, event_t *event) {
  * Whether one plays: else nothing changed. */
 #define RADIO_URL 512 /* a station's line in favourites.m3u fits m3u_write's */
 #define RADIO_NAME 256
-int radio_stations(const char *path) {
+int radio_stations(const char *path, const char *owner) {
     list_t l = { 0 };
     char *raw = calloc(FETCH_MAX + 1, 1), *next, *end;
     void *f = raw ? fopen(path, "rb") : 0;
@@ -865,8 +909,8 @@ int radio_stations(const char *path) {
     l.len = at;
     list_free(&rd.list);
     rd.list = l;
+    tk_snprintf(rd.owner, sizeof rd.owner, "%s", owner);
     radio_play(want >= 0 && want < l.n ? (int)want : 0);
-    np_open();
     return 1;
 }
 
@@ -875,6 +919,8 @@ int radio_stations(const char *path) {
 const char *radio_hold(widget_t *top) {
     const list_t *l = &ui.list;
     int i = -1;
+    if (top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "sourcenp_page"))
+        return radio_fav();
     if (np.page && top == np.page)
         l = &rd.list, i = rd.at;
     else if (ui.page && top == ui.page && !ui.note && ui.level == STATIONS && ui.view)

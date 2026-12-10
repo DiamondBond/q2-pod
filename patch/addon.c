@@ -795,7 +795,7 @@ static int urls_start(const void *unused) {
     if (playback_loads != sm.loads) sm.state = S_DONE; /* the user played a queue since */
     if (sm.state != S_WAIT || scanning()) return 0;    /* looked at again after the scan */
     if (sm.stations) { /* URL mode: radio.c's player, no queue of stock's, nothing for qa or .now */
-        radio_stations(sm.dir);
+        if (radio_stations(sm.dir, sm.app->name)) source_open((int)(sm.app - ap.a), sm.app->name);
         sm.state = S_DONE;
         return 0;
     }
