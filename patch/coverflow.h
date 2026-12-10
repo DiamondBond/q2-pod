@@ -14,7 +14,7 @@
 #include "playback.h"
 #include "xiph.h"
 
-enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS }; /* cf.scoped */
+enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS, APP_COVERS }; /* cf.scoped */
 /* an artist's covers, its own, with albums it appears on: the Also Appears On… card, first */
 #define ALSO_CARD (cf.also && !cf.appearing)
 #define FAVS_CARD (cf.favs && !cf.appearing) /* the artist's Favourites card */
@@ -23,7 +23,7 @@ enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS }; /* cf.scoped 
  * Cover Flow (coverflow_sort_step, coverflow_refresh_art), nor after the playlists */
 #define CARDS                                                                                      \
     (cf.scoped == ARTIST_ALBUMS ? ALSO_CARD + FAVS_CARD + (deque_size(cf.albums) > 1)              \
-                                : cf.scoped && cf.scoped != PLAYLISTS)
+                                : cf.scoped && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS)
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
 typedef struct {

@@ -71,7 +71,7 @@ class Req(C.Structure):
 
 
 class Lv(C.Structure):
-    _fields_ = [*((n, C.c_int) for n in ('state', 'n', 'sel', 'live', 'retry', 'nosock', 'slow', 'art', 'find', 'sort')),
+    _fields_ = [*((n, C.c_int) for n in ('state', 'n', 'sel', 'live', 'retry', 'nosock', 'slow', 'art', 'find', 'sort', 'covers')),
                 *((n, C.c_uint) for n in ('since', 'base', 'id', 'hash', 'key')),
                 ('title', C.c_char * 128), ('note', C.c_char * 128), ('op', C.c_char * 16), ('args', C.c_char * 400)]
 
@@ -1271,7 +1271,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source covers\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -8956,3 +8956,34 @@ def test_a_theme_icon_alone_is_taken_too(fw, settings_read):
     card(fw, vpn=(b'name=Tunnel\nrow=network\n', ('icon.png', 'icon-40-minimal.png')))
     assert fw.fn('addon_network', C.c_int)() == 1
     assert fw.fn('addon_network_icon', C.c_char_p, C.c_int)(0) == b'file:///mnt/mmc/.vpn/icon-40-minimal.png'
+
+
+# Covers (docs/internals.md#card-apps): a level whose reply says covers opens Cover Flow over the page (coverflow_app,
+# its empty records a deque made then) once its pages are in, each row a cover named by its title and subtitle;
+# Centre there is the row's press, Return the page's.
+def test_a_covers_level_opens_cover_flow_over_its_page_once_its_pages_are_in(fw):
+    p = Page(fw)
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    opened = lambda: len(fw.calls('fw__create_deque'))
+    before = opened()
+    p.answer(msg=b'covers', cursor=b'c0', rows=rows_of(0, ADDON_ROWS))
+    assert p.pg.paging == 1 and opened() == before  # its next page first, as pages'
+    p.answer(msg=b'covers', rows=[item(ADDON_ROWS, kind=b'list'), item(ADDON_ROWS + 1)])
+    assert opened() == before + 1 and p.top.n == ADDON_ROWS + 2
+    text = fw.fn('addon_cover_text', C.c_char_p, C.c_uint, C.c_int)
+    assert (text(1, 0), text(1, 1), text(ADDON_ROWS + 2, 0)) == (b'Row 1', b'sub', b'')
+    press = fw.fn('addon_cover_press', None, C.c_int)
+    press(ADDON_ROWS)
+    p.fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.pg.depth == 2 and p.top.op == b'op%d' % ADDON_ROWS  # the row's list
+    press(-1)
+    assert p.pg.leave
+
+
+@pytest.mark.parametrize('msg', (b'', b'pages', b'refresh'))
+def test_a_list_without_covers_opens_no_cover_flow(fw, msg):
+    p = Page(fw)
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    before = len(fw.calls('fw__create_deque'))
+    p.answer(msg=msg, rows=rows_of(0, 3))
+    assert len(fw.calls('fw__create_deque')) == before

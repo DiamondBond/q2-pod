@@ -117,15 +117,18 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold "       \
+    "source "                                                                                      \
+    "covers"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
 #define ART_ROW_H 78      /* a row with a cover: stock Tidal's list_view default_item_height */
 #define ART_PX 64         /* its cover, square, centred in the row's height */
-#define ART_MAX 128 /* the most a cover's or an icon's file may be, either way; larger is none */
-#define ART_KEEP 24 /* the rows' covers kept decoded around the list's scroll position */
-#define ART_URIS 8  /* a cover list's uris with a cover told apart (art_tall); more: all tall */
+#define ART_MAX 128   /* the most a cover's or an icon's file may be, either way; larger is none */
+#define COVER_MAX 160 /* and a picture in a level shown as covers (addon_cover_art) */
+#define ART_KEEP 24   /* the rows' covers kept decoded around the list's scroll position */
+#define ART_URIS 8    /* a cover list's uris with a cover told apart (art_tall); more: all tall */
 #define ART_URL (APP_ID + 32) /* art_file's file:// URL, its NUL included */
 #define BAR_ICON_W 40 /* the most an app's status bar icon may be: wider or higher is none */
 #define BAR_ICON_H 20
@@ -1903,6 +1906,7 @@ typedef struct {
     int art;           /* its rows are drawn with covers (art_row): how many have one, 0 none */
     int find;          /* its first row, a search, is the title bar's search icon (take_find) */
     int sort;          /* and its next, a sort, the sort icon left of it (take_sort) */
+    int covers;        /* its reply said "covers": shown as Cover Flow over the list (covers_up) */
     unsigned since;    /* when it began loading or waiting, 0 once done */
     unsigned base;     /* args' bytes before a More…'s cursor: the list's own */
     unsigned id, hash; /* id: the fetch whose reply this level takes; hash: its rows' bytes */
@@ -2595,6 +2599,7 @@ static int revive(void) {
 }
 
 /* The finished request: an action's toast, or the top level's rows. */
+static void covers_up(lv_t *l);
 static void got(void) {
     lv_t *l = top();
     char id[12], *head[4], *g[4 + 6 * ADDON_ROWS], *reply = req.buf, *fit;
@@ -2646,9 +2651,11 @@ static void got(void) {
             pg.buf[pg.pages++] = reply, reply = 0;
             memcpy(pg.f + 4 + 6 * from, g + 4, 6 * (unsigned)n * sizeof *g);
             pg.f[3] = g[3], l->n += n;
-            if (!strcmp(g[2], "pages") && g[3][0] && pg.pages < ADDON_PAGES) page_next(l);
+            if ((!strcmp(g[2], "pages") || l->covers) && g[3][0] && pg.pages < ADDON_PAGES)
+                page_next(l);
         }
         append(l, from);
+        covers_up(l);
     } else if (req.fail == SPOT_NOSOCK &&
                !req.field && /* a field's text: its error, never resent */
                (app()->restart || now - app()->launch_at < ADDON_START_MS || revive())) {
@@ -2668,6 +2675,7 @@ static void got(void) {
     } else {
         l->since = l->slow = 0;
         l->live = !strcmp(f[2], "refresh");
+        l->covers = !strcmp(f[2], "covers");
         pg.again = now + ADDON_LIVE_MS;
         if (l->state != K_READY || hash != l->hash) {
             int find = take_find(g, &n), sort = find && take_sort(g, &n);
@@ -2686,11 +2694,11 @@ static void got(void) {
             l->hash = hash;
             l->state = K_READY;
             /* an app opts in; older ones' lists keep More… */
-            if (!strcmp(f[2], "pages") && f[3][0]) page_next(l);
+            if ((!strcmp(f[2], "pages") || l->covers) && f[3][0]) page_next(l);
             if (same)
                 relabel(l); /* only texts and bars moved: the rows stay */
             else
-                find_sel(l), show();
+                find_sel(l), show(), covers_up(l);
         } else if (l->live && pg.view && pg.pages == 1 && art_rows(l->n) != l->art)
             /* the shown reply again, and a cover's file came or went since the list was drawn (an
              * app that fetches art after it answers): drawn again, its row kept.
@@ -2711,6 +2719,34 @@ static int leave(const void *unused);
 static void later(int next, int arg) {
     pg.next = next, pg.arg = arg;
     if (pg.page) rearm(&pg.go, go, 0); /* not once closed: the box's blur can come after */
+}
+
+/* A level whose reply said "covers" (caps word covers), once all its pages are in: Cover Flow over
+ * the list (coverflow_app), each row a cover. Centre there is the row's press, Return the page's
+ * (addon_cover_press); the Play/Pause hold the row's (addon_hold). */
+static void covers_up(lv_t *l) {
+    if (l->covers && l == top() && l->state == K_READY && l->n && !pg.paging &&
+        window_manager_get_top_window(window_manager()) == pg.page)
+        coverflow_app(l->n);
+}
+const char *addon_cover_text(unsigned i, int sub) {
+    return pg.page && pg.f && i < (unsigned)top()->n ? cell((int)i, sub ? 3 : 2) : "";
+}
+/* Row i's picture for its cover: art_url's file, at most COVER_MAX px either way (Cover Flow's
+ * own size; a cover that isn't square is fitted in, keeping its shape). */
+int addon_cover_art(unsigned i, char *url) {
+    int w = 0, h = 0;
+    if (!pg.page || !pg.f || i >= (unsigned)top()->n) return 0;
+    art_url((int)i, url);
+    return picture_size(url + 7, &w, &h) && w && h && w <= COVER_MAX && h <= COVER_MAX;
+}
+/* The covers closed on row i (coverflow.c app_pressed): its press, as the row's click; -1 their
+ * Return, the page's. */
+void addon_cover_press(int i) {
+    if (i < 0)
+        rearm(&pg.leave, leave, 0);
+    else
+        later(G_ROW, i);
 }
 
 static int clicked(void *ctx, event_t *event) {
@@ -3285,9 +3321,13 @@ int addon_more(void) {
 /* ringnav_keylong: Play/Pause held on a row with a hold op (a list: all of it downloaded) sends it;
  * 1 when it was one. A progress row's position is its bar, a field row's its box's text. */
 int addon_hold(widget_t *w) {
-    lv_t *l = pg.page && w == pg.page ? top() : 0;
-    int i = l && l->state == K_READY && pg.view ? widget_get_prop_int(pg.view, "_ringnav_index", -1)
-                                                : -1;
+    int c = coverflow_app_at(w); /* its covers over the page: the centre's row */
+    lv_t *l = pg.page && (w == pg.page || c >= 0) ? top() : 0;
+    int i = c >= 0 ? c
+            : l && l->state == K_READY && pg.view
+                ? widget_get_prop_int(pg.view, "_ringnav_index", -1)
+                : -1;
+    if (c >= 0 && (!l || l->state != K_READY)) return 0;
     if (i < 0 || i >= l->n || !cell(i, 5)[0] || !strcmp(cell(i, 0), "progress") ||
         !strcmp(cell(i, 0), "field"))
         return 0;

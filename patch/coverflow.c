@@ -10,6 +10,7 @@
 cf_page_t cf __attribute__((section(".scratch")));
 
 static int pick(void *ctx, event_t *event);
+static int app_pressed(const void *unused);
 
 /* The album list is kept across opens until songtable changes. Only these three stock functions
  * write it; each moves the generation before and after it runs, so a list queried meanwhile is
@@ -90,7 +91,7 @@ void *coverflow_tracks(widget_t *page) {
  * with a screen change due */
 static void *centred(widget_t *page, int playlists) {
     if (page != cf.page || cf.screen != COVERS || !cf.slide || cf.timer ||
-        (cf.scoped == PLAYLISTS) != playlists)
+        (cf.scoped == PLAYLISTS) != playlists || cf.scoped == APP_COVERS)
         return 0;
     unsigned i = (unsigned)I(cf.slide, SLIDE_INDEX);
     return cf.albums && i < deque_size(cf.albums) ? deque_at(cf.albums, i) : 0;
@@ -443,7 +444,8 @@ int visual(widget_t *s, int n, int *c, int *frac) {
 /* An artist's albums and the playlists stop at both ends (home_step bounces there): a ring of one
  * or two would otherwise repeat round the shelf. */
 int coverflow_bounded(widget_t *w) {
-    return w && w == cf.slide && (cf.scoped == ARTIST_ALBUMS || cf.scoped == PLAYLISTS);
+    return w && w == cf.slide &&
+           (cf.scoped == ARTIST_ALBUMS || cf.scoped == PLAYLISTS || cf.scoped == APP_COVERS);
 }
 int coverflow_slide(widget_t *w) { return w && w == cf.slide; }
 
@@ -687,8 +689,10 @@ void titles(unsigned c) {
     unsigned n = widget_count_children(cf.slide);
     if ((int)c + 1 == cf.titled) return;
     cf.titled = (int)c + 1;
-    void *r = c + CARDS < n ? deque_at(cf.albums, c) : (void *)0;
+    int app = cf.scoped == APP_COVERS; /* an app's: its row's title and subtitle, no record */
+    void *r = c + CARDS < n && !app ? deque_at(cf.albums, c) : (void *)0;
     const char *name = r ? P(r, REC_ALBUM) : 0, *by = r ? cover_artist(r) : "";
+    if (app) name = addon_cover_text(c, 0), by = addon_cover_text(c, 1);
     char songs[64];
     if (r && cf.scoped == PLAYLISTS)
         name = P(r, REC_TITLE),
@@ -697,7 +701,7 @@ void titles(unsigned c) {
     const char *card = k < (unsigned)ALSO_CARD                 ? N_("Also Appears On\xe2\x80\xa6")
                        : k < (unsigned)(ALSO_CARD + FAVS_CARD) ? N_("Favourites")
                                                                : N_("All albums");
-    widget_set_text_utf8(cf.name, r                            ? name ?: ""
+    widget_set_text_utf8(cf.name, r || app                     ? name ?: ""
                                   : cf.scoped == ARTIST_ALBUMS ? tr(card)
                                                                : tr(sort_names[cf.sort]));
     widget_set_text_utf8(cf.artist, by); /* NULL leaves the old one */
@@ -916,8 +920,9 @@ static void load_albums(unsigned t0) {
         return;
     }
     unsigned count = deque_size(cf.albums);
-    if (cf.text_albums || cf.scoped == PLAYLISTS) {
-        covers(0); /* a text list needs no art; playlist_art.c builds a playlist's */
+    if (cf.text_albums || cf.scoped == PLAYLISTS || cf.scoped == APP_COVERS) {
+        covers(
+            0); /* a text list needs no art; playlist_art.c builds a playlist's, an app its own */
         return;
     }
     if (!cf.saved_album) BLOB_IO(LAST_ALBUM, cf.saved_album, 0); /* outlives a reboot */
@@ -1530,7 +1535,9 @@ void coverflow_sort_pick(int sort, void *r) {
 static int pick(void *ctx, event_t *event) {
     if (cf.held_id) return 0; /* a Sort picked loads first, on the same timer */
     int i = (int)(long)ctx, n = (int)deque_size(cf.albums);
-    if (i >= n && cf.scoped == ARTIST_ALBUMS && i - n < ALSO_CARD)
+    if (cf.scoped == APP_COVERS)
+        cf.album = i, rearm(&cf.timer, app_pressed, 0);
+    else if (i >= n && cf.scoped == ARTIST_ALBUMS && i - n < ALSO_CARD)
         rearm(&cf.timer, appears, 0);
     else if (i >= n && cf.scoped == ARTIST_ALBUMS && i - n < ALSO_CARD + FAVS_CARD)
         cf.faving = 1, rearm(&cf.timer, to_tracks, 0);
@@ -1576,6 +1583,8 @@ static int keyup(void *ctx, event_t *event) {
     }
     if ((cf.screen == TRACKS && cf.scoped != ALBUM_TRACKS) || cf.screen == PREPARING)
         rearm(&cf.timer, to_covers, 0);
+    else if (cf.scoped == APP_COVERS)
+        cf.album = -1, rearm(&cf.timer, app_pressed, 0);
     else if (cf.appearing)
         rearm(&cf.timer, appears, 0);
     else if (cf.scoped) {
@@ -1832,6 +1841,42 @@ int coverflow_playlists(void *lists) {
     playlist_art_ready = playlist_ready;
     load(); /* the songs' hashes and counts: playlists.c asked for them as the list was built */
     return 1;
+}
+
+/* A card app's covers (addon.c, docs/internals.md#card-apps): its list level's n rows over its
+ * page, each a cover from the row's picture, title and subtitle (addon_cover_art,
+ * addon_cover_text), no cards. The records are empty: only their count is read. Centre on one
+ * (cf.album), or Return (-1), closes them and the page under does the row's press, or goes back
+ * (addon_cover_press). */
+static int app_pressed(const void *unused) {
+    int row = cf.album;
+    cf.timer = 0;
+    window_manager_close_window_force(window_manager(), cf.page);
+    addon_cover_press(row);
+    return 0;
+}
+int coverflow_app(int n) {
+    static const char none[REC_SIZE];
+    void *mine = n > 0 ? song_list() : 0;
+    for (int i = 0; mine && i < n; ++i) _deque_push_back(mine, (void *)none);
+    if (!mine || !scoped_open()) {
+        if (mine) deque_destroy(mine);
+        return 0;
+    }
+    cut_in();
+    cf.all_albums = cf.albums;
+    cf.albums = mine;
+    cf.scoped = APP_COVERS;
+    cf.album = 0;
+    load();
+    return 1;
+}
+/* The centre cover's row while an app's covers are up on w, for its Play/Pause hold; else -1. */
+int coverflow_app_at(widget_t *w) {
+    return w && w == cf.page && cf.scoped == APP_COVERS && cf.screen == COVERS && cf.slide &&
+                   !cf.timer
+               ? I(cf.slide, SLIDE_INDEX)
+               : -1;
 }
 
 /* The playlists' covers closed, unanimated, for their hold's New Playlist, Select Playlists… and

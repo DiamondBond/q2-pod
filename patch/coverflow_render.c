@@ -499,6 +499,7 @@ int fx_open(void) {
 int art_url(char *url, unsigned a) {
     void *r = a < deque_size(cf.albums) ? deque_at(cf.albums, a) : 0;
     if (!r) return 0;
+    if (cf.scoped == APP_COVERS) return addon_cover_art(a, url); /* the app's file */
     if (cf.scoped == PLAYLISTS) return playlist_art(I(r, REC_DISC), P(r, REC_TITLE), 0, url, 600);
     art_path(url + 7, album_key(r), "");
     /* Asks the image cache for a cover only once its file exists, the worker having written it.
@@ -515,7 +516,7 @@ void fx_fill(int i, int a, int half) {
     char url[600] = "file://";
     fx.art[i] = FX_PLACEHOLDER, fx.half[i] = 0;
     if ((unsigned)a >= deque_size(cf.albums)) return;
-    if (half && cf.scoped != PLAYLISTS &&
+    if (half && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS &&
         half_read(album_key(deque_at(cf.albums, (unsigned)a)), buf))
         fx.art[i] = buf, fx.half[i] = 1;
     else if (art_url(url, (unsigned)a) && cf_decode(url, buf, 1, 0))

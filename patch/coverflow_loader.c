@@ -226,7 +226,7 @@ void coverflow_halves(void) {
     unsigned now = (unsigned)time_now_ms();
     char url[600] = "file://", path[512];
     if (fx.halves >= n || !pod_value(POD_BIG_LIB) || cf.scoped == PLAYLISTS ||
-        (fx.half_at && (int)(now - fx.half_at) < HALF_GAP_MS) ||
+        cf.scoped == APP_COVERS || (fx.half_at && (int)(now - fx.half_at) < HALF_GAP_MS) ||
         !card_room(ART_DIR, HALF_KEEP_MB, HALF_KEEP_PCT))
         return;
     for (int look = 0; fx.halves < n && look < HALF_LOOK; ++look) {
