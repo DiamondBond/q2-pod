@@ -252,17 +252,21 @@ def test_tags_past_the_limit_are_matched_by_the_name_within_them(fw, songs):
         assert len(titles(songs, sql)) == 1201 and len(sql) < 400
 
 
-def test_out_of_memory_for_the_tags_matches_the_name_within_them(fw, songs):
-    Config(fw, SPLITARTISTS=1)
-    orchestra(songs, 90, more=OTHER)
-    sql, answer = "select * from songtable where songer like 'London Symphony Orchestra'", songs_run(songs)
-
-    def short(*args):  # the memory is short only while the tags are read
+def short_for(fw, answer):
+    """answer, the memory short only while the tags are read."""
+    def short(*args):
         faults.arm(fw, realloc=2)
         got = answer(*args)
         faults.arm(fw)
         return got
-    fw.mock('sqlite3_exec', short)
+    return short
+
+
+def test_out_of_memory_for_the_tags_matches_the_name_within_them(fw, songs):
+    Config(fw, SPLITARTISTS=1)
+    orchestra(songs, 90, more=OTHER)
+    sql, answer = "select * from songtable where songer like 'London Symphony Orchestra'", songs_run(songs)
+    fw.mock('sqlite3_exec', short_for(fw, answer))
     assert len(titles(songs, widen(fw, sql))) == 91 and faults.failed(fw)
     fw.mock('sqlite3_exec', answer)
     assert len(titles(songs, widen(fw, sql))) == 90  # nothing was kept
@@ -273,13 +277,7 @@ def test_out_of_memory_for_the_tags_matches_the_name_anywhere_in_the_tags(fw, so
     Config(fw, SPLITARTISTS=1)
     songs.executemany('insert into songtable (title, songer) values (?,?)', [('ten', 'Ava; Bo'), ('eleven', 'Nirvana'), ('twelve', 'Avalanches')])
     answer = songs_run(songs)
-
-    def short(*args):  # the memory is short only while the tags are read
-        faults.arm(fw, realloc=2)
-        got = answer(*args)
-        faults.arm(fw)
-        return got
-    fw.mock('sqlite3_exec', short)
+    fw.mock('sqlite3_exec', short_for(fw, answer))
     sql = widen(fw, "select * from songtable where songer like 'Ava'")
     assert faults.failed(fw) and sql and titles(songs, sql) == ['ten', 'twelve']
 
