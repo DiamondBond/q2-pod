@@ -597,7 +597,15 @@ def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails,
 # The card's copy of the ratings (docs/internals.md#ratings).
 RC_FILE, RC_MINE = '/mnt/mmc/.ratings.tsv', '/mnt/data/ringnav-ratings-card'
 RC_HEADER = b'#song\thearts\tpath\tcue_start\n#album\thearts\tname\talbum_artist\tfolder\n#artist\thearts\tname\n'
-RC_END = b'#end\n'  # the last line of a copy that names every rating its Q2 has
+
+
+def rc_end(read=None):
+    """The last line of a copy that names every rating its Q2 has: the mark, then the hash of the last copy that Q2
+    read to its end (read), zeros with none."""
+    return b'#end %08x\n' % (0 if read is None else fnv1a(read))
+
+
+RC_END = rc_end()
 MOUNTED = b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'
 
 
@@ -606,7 +614,7 @@ class Rc(C.Structure):
                 *((k, C.c_uint) for k in 'songs albums len cap at'.split()), ('out', C.c_void_p),
                 *((k, C.c_int) for k in 'table last rows oom'.split()), ('gen', C.c_uint), ('artist', C.c_void_p),
                 ('artists', C.c_uint), ('fav', C.c_void_p), ('favs', C.c_uint), ('pos', C.c_uint),
-                ('mine', C.c_uint * 2), ('file', C.c_uint * 2), *((k, C.c_int) for k in 'dirty behind skip'.split()),
+                ('mine', C.c_uint * 4), ('file', C.c_uint * 2), *((k, C.c_int) for k in 'dirty behind skip'.split()),
                 ('got', C.c_void_p * 4), ('gots', C.c_uint * 4), *((k, C.c_int) for k in 'mark over apply'.split())]
 
 
@@ -631,7 +639,7 @@ class Library:
     Fav unless a row of its name, path, start and end is there (adds logs each, with the card's copy as it was then),
     and nothing while locked, as checkFavExist then finds. Stock's query of My Fav's rows by id (path_query) gives
     each as a record, and its delete takes out the row of a record's name, path, start and end (deletes logs each,
-    with the adds made by then), unless kept."""
+    with the adds made by then), unless kept; the pass's look for the row by its id finds it, or fails with cant_ask."""
     ROW = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.POINTER(C.c_char_p), C.POINTER(C.c_char_p))
 
     def __init__(self, fw, files=None):
@@ -647,7 +655,7 @@ class Library:
         self.album_id = fw.fn('album_id', C.c_uint, C.c_void_p)
         self.poll = fw.fn('ratings_copy_poll', None)
         self.rows, self.adds, self.on_card, self.lists, self.locked = Rows(fw), [], [], [], False
-        self.deletes, self.kept_rows, self.recs = [], False, {}
+        self.deletes, self.kept_rows, self.cant_ask, self.recs = [], False, False, {}
         fw.mock('stock_dbquery_trampoline', self.fav_page)
         fw.mock('deleteMusicFromFav', self.unfav)
         fw.mock('_create_vector', lambda *_: 0x7e)  # the add's own selection
@@ -738,6 +746,10 @@ class Library:
             return 0
         if 'sqlite_master' in q:
             rows = [(b'1',)] if self.scanned else []
+        elif ' id=' in q:  # the look after a delete
+            if self.cant_ask:
+                return 1
+            rows = [(b'1',)] * (q.split('id=')[1].encode() in [f[0] for f in self.myfav])
         else:
             last, limit = int(q.split('id>')[1].split()[0]), int(q.split('limit ')[1])
             table = self.myfav if ' from myfav ' in q else self.songs
@@ -909,14 +921,15 @@ def test_a_dot_1_with_more_lines_still_is_kept(fw, st):
     lib.song(b'/mnt/mmc/a.flac')
     lib.rate(b'/mnt/mmc/a.flac', 3)
     assert lib.run() and lib.card.files[RC_FILE + '.1'] == longest
-    assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
+    assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + rc_end(longer)
 
 
 def test_a_longer_copy_replaces_without_a_dot_1(fw, st):
     lib = Library(fw, {RC_FILE: RC_HEADER})
     lib.song(b'/mnt/mmc/a.flac')
     lib.rate(b'/mnt/mmc/a.flac', 3)
-    assert lib.run() and RC_FILE + '.1' not in lib.card.files and lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
+    assert lib.run() and RC_FILE + '.1' not in lib.card.files
+    assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + rc_end(RC_HEADER)
 
 
 def test_a_copy_that_cant_be_written_leaves_the_old_one(fw, st):
@@ -946,7 +959,7 @@ def test_a_dot_1_with_as_many_lines_gives_way_to_the_longer_copy(fw, st):
     lib.song(b'/mnt/mmc/a.flac')
     lib.rate(b'/mnt/mmc/a.flac', 3)
     assert lib.run() and lib.card.files[RC_FILE + '.1'] == longer
-    assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
+    assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + rc_end(longer)
 
 
 @pytest.mark.parametrize('rated', ['favourites', 'an album', 'an artist'])
@@ -1083,16 +1096,18 @@ def test_no_database_no_pass(fw, st):
 RC_LINE, RC_READ = define('RC_LINE'), define('RC_READ')
 
 
-def fnv_mine(copy):
-    """RC_MINE's words for copy: its FNV-1a hash and its length."""
-    return struct.pack('<II', fnv1a(copy), len(copy))
+def fnv_mine(copy, read=None, whole=None):
+    """RC_MINE's words for copy, this Q2's own: its FNV-1a hash and its length, the hash of the last copy this Q2
+    read to its end (read; none is 0), and whether copy ends with the mark (whole says otherwise)."""
+    whole = copy.endswith(rc_end(read)) if whole is None else whole
+    return struct.pack('<IIII', fnv1a(copy), len(copy), 0 if read is None else fnv1a(read), whole)
 
 
 def test_another_q2_s_copy_is_read_before_this_one_replaces_it(fw, st):
     """A copy this Q2 didn't leave (another Q2's) is read first: its favourite joins My Fav as Folder view's batch
     Add takes a file (class 1 into 0xf00a, a selection of its own, the copy still on the card), its ratings join the
     tables, each table written once, and no other pass is asked; then the card's copy names both
-    Q2s' ratings and is this Q2's."""
+    Q2s' ratings and is this Q2's, its last line naming the copy it read."""
     ain, pes = b"/mnt/mmc/Their/Ain't It.flac", b'/mnt/mmc/Their/P\xc3\xaas.flac'
     theirs = RC_HEADER + (b'song\t5\t' + ain + b'\t\nsong\t2\t' + pes + b'\t\n'
                           b'album\t4\tGr\xc3\xbcn\tBand\t\nartist\t5\tBand\n')
@@ -1114,24 +1129,25 @@ def test_another_q2_s_copy_is_read_before_this_one_replaces_it(fw, st):
                                  '/mnt/data/ringnav-ratings.tmp'] and saves[3:] == [RC_MINE + '.tmp']
     assert lib.copy() == RC_HEADER + (b'song\t5\t/mnt/mmc/Mine/fav.flac\t\nsong\t5\t' + ain + b'\t\n'
                                       b'song\t3\t/mnt/mmc/Mine/a.flac\t\nalbum\t4\tGr\xc3\xbcn\tBand\t\nartist\t5\tBand\n'
-                                      b'song\t2\t' + pes + b'\t\n' + RC_END)
-    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy()) and fw.var('ratings__rc_due', C.c_int).value == 0
+                                      b'song\t2\t' + pes + b'\t\n' + rc_end(theirs))
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs) and fw.var('ratings__rc_due', C.c_int).value == 0
 
 
 def test_this_q2_s_own_copy_is_not_read_back(fw, st):
-    """The first pass after the update has no RC_MINE, so it reads this Q2's own copy once, which changes nothing;
-    from then on the copy is this Q2's, and a heart cleared here stays cleared."""
-    mine = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\nsong\t2\t/mnt/mmc/b.flac\t\n' + RC_END
+    """The first pass after the update has no RC_MINE, so it reads this Q2's own copy once, which changes no rating:
+    the copy gains its last line, naming the one read. From then on the copy is this Q2's, and a heart cleared here
+    stays cleared."""
+    mine = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\nsong\t2\t/mnt/mmc/b.flac\t\n'
     lib = Library(fw, {RC_FILE: mine})
     for path, hearts in ((b'/mnt/mmc/a.flac', 3), (b'/mnt/mmc/b.flac', 2)):
         lib.song(path)
         lib.rate(path, hearts)
     since = len(fw.calls('fw_fopen'))
-    assert lib.run() and lib.copy() == mine and lib.saves(since) == [RC_MINE + '.tmp']
+    assert lib.run() and lib.copy() == mine + rc_end(mine) and lib.saves(since) == [RC_MINE + '.tmp']
     lib.rate(b'/mnt/mmc/a.flac', 0)
-    assert lib.run() and lib.copy() == RC_HEADER + b'song\t2\t/mnt/mmc/b.flac\t\n' + RC_END
+    assert lib.run() and lib.copy() == RC_HEADER + b'song\t2\t/mnt/mmc/b.flac\t\n' + rc_end(mine)
     assert lib.kept(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/a.flac'))) == 0
-    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), mine)
 
 
 def test_a_q2_with_no_library_yet_reads_every_line_before_its_copy_replaces_them(fw, st):
@@ -1166,8 +1182,8 @@ def test_a_favourite_goes_in_as_its_folder_lists_it(fw, st):
     assert lib.run()
     assert [(f[1],) + f[6:] + (f[2],) for f in lib.myfav] == [(image, b"Ain't It", 512, b'245'), (image, b'Intro', 245, b'0')]
     assert lib.lists == [b'/mnt/mmc/Live'] * 4 and len(lib.adds) == 2
-    assert lib.copy() == RC_HEADER + b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n' + RC_END
-    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert lib.copy() == RC_HEADER + b'song\t5\t' + image + b'\t245\nsong\t5\t' + image + b'\t\n' + rc_end(theirs)
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
 
 
 def test_a_favourite_whose_file_is_gone_costs_no_listing(fw, st):
@@ -1177,7 +1193,7 @@ def test_a_favourite_whose_file_is_gone_costs_no_listing(fw, st):
     lib = Library(fw, {RC_FILE: theirs})
     assert lib.run() and not lib.lists and not lib.adds
     assert lib.kept(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'band')) == 3
-    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
 
 
 def test_a_favourite_whose_add_left_no_row_keeps_the_card_s_copy(fw, st):
@@ -1191,8 +1207,8 @@ def test_a_favourite_whose_add_left_no_row_keeps_the_card_s_copy(fw, st):
     assert lib.copy() == theirs and RC_MINE not in lib.card.files
     lib.locked = False
     fw.fn('ratings_copy_due', None)()
-    assert lib.run() and [f[1] for f in lib.myfav] == [b'/mnt/mmc/A/x.flac'] and lib.copy() == theirs + RC_END
-    assert lib.card.files[RC_MINE] == fnv_mine(theirs + RC_END)
+    assert lib.run() and [f[1] for f in lib.myfav] == [b'/mnt/mmc/A/x.flac'] and lib.copy() == theirs + rc_end(theirs)
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
 
 
 def test_a_pass_starts_only_on_a_quiet_poll(fw, st):
@@ -1257,7 +1273,7 @@ def test_a_copy_read_back_gives_the_same_tables(fw, st):
     del lib.card.files[RC_MINE]  # this Q2 lost its tables: the copy is another's to it
     assert not any(lib.words(k) for k in range(3))
     assert lib.run() and [lib.words(k) for k in range(3)] == tables and [f[1] for f in lib.myfav] == [pes]
-    assert lib.copy() == copy
+    assert lib.copy() == copy[:-len(RC_END)] + rc_end(copy)
 
 
 def test_this_q2_s_own_ratings_stay(fw, st):
@@ -1281,14 +1297,6 @@ def test_this_q2_s_own_ratings_stay(fw, st):
     assert lib.kept(2, artist) == 3
 
 
-@pytest.mark.parametrize('mine,differs,marked', [(a, b, c) for a in (0, 1) for b in (0, 1) for c in (0, 1)])
-def test_the_card_s_copy_wins_only_with_rc_mine_another_copy_and_its_end_line(fw, mine, differs, marked):
-    """rc_wins, each row: the card's copy wins only when this Q2 kept RC_MINE, the copy isn't that one and RC_END is
-    its last line; in every other case it only adds."""
-    wins = fw.fn('ratings__rc_wins', C.c_int, C.c_int, C.c_int, C.c_int)
-    assert wins(mine, differs, marked) == (mine and differs and marked)
-
-
 M = b'/mnt/mmc/M/'
 THEIRS = RC_HEADER + (b'song\t5\t' + M + b'both.flac\t\nsong\t5\t' + M + b'up.flac\t\nsong\t3\t' + M + b'down.flac\t\n'
                       b'song\t2\t' + M + b'new.flac\t\nalbum\t4\tTheirs\tBand\t\nartist\t5\tBand\n')
@@ -1297,15 +1305,19 @@ ADDED = ({'both': 5, 'up': 3, 'down': 5, 'new': 2, 'gone': 2, 'mine': 5}, [4, 2]
 THEIRS_WON = ({'both': 5, 'up': 5, 'down': 3, 'new': 2, 'gone': 0, 'mine': 0}, [4, 0], [5, 0])
 
 
-def two_q2s(fw, theirs, mine=True):
+OLDER = b'an older copy'  # the copy this Q2 last left on the card, which named every rating it had
+
+
+def two_q2s(fw, theirs, mine=fnv_mine(OLDER, whole=True)):
     """Another Q2's copy on the card, theirs, and this Q2's ratings (BEFORE): My Fav both, down and mine; 3 hearts on up
-    and 2 on gone; the album Mine by Me 2 hearts, the artist Me 3. With mine, RC_MINE kept from an older copy."""
-    lib = Library(fw, {RC_FILE: theirs, **({RC_MINE: fnv_mine(b'an older copy')} if mine else {})})
+    and 2 on gone; the album Mine by Me 2 hearts, the artist Me 3. mine is RC_MINE: OLDER's, or none kept."""
+    lib = Library(fw, {RC_FILE: theirs, **({RC_MINE: mine} if mine else {})})
     for name in (b'both', b'up', b'down', b'new', b'gone'):
         lib.song(M + name + b'.flac', b'Theirs', b'Band', songer=b'Band')
     lib.song(M + b'mine.flac', b'Mine', b'Me', songer=b'Me')
     for name in (b'both', b'down', b'mine'):
         lib.song(M + name + b'.flac', table=lib.myfav)
+        lib.file(M + name + b'.flac')
     lib.file(M + b'up.flac')
     lib.rate(M + b'up.flac', 3), lib.rate(M + b'gone.flac', 2)
     lib.rate_album(b'Mine', b'Me', M + b'mine.flac', 2)
@@ -1323,58 +1335,151 @@ def hearts(lib):
     return songs, albums, [lib.kept(2, artist_id(a)) for a in (b'Band', b'Me')]
 
 
-def test_another_q2_s_marked_copy_wins(fw, st):
-    """RC_MINE kept and another Q2's copy ending with RC_END: once it is read to its end, this Q2's ratings are the
-    copy's. 5 there over 3 here joins My Fav and the 3 goes; 3 there over 5 here leaves My Fav and keeps the 3; a song,
-    album or artist rated only here loses its hearts, and a favourite only here leaves My Fav, through stock's delete,
-    after every add. The copy this Q2 then writes names the same ratings, and is this Q2's."""
-    lib = two_q2s(fw, THEIRS + RC_END)
+def test_a_copy_whose_writer_read_this_q2_s_last_one_wins(fw, st):
+    """This Q2's last copy named every rating it had (RC_MINE), and the card's ends with the mark and that copy's
+    hash: its writer read it. Once the card's is read to its end, this Q2's ratings are its lines. 5 there over 3 here
+    joins My Fav and the 3 goes; 3 there over 5 here leaves My Fav and keeps the 3; a song, album or artist rated only
+    here loses its hearts, and a favourite only here leaves My Fav, through stock's delete, after every add. The copy
+    this Q2 then writes names the same ratings and the copy it read, so the next from the other Q2 wins too."""
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs)
     assert lib.run(100) and hearts(lib) == THEIRS_WON
     assert lib.kept(0, lib.listen_key(record(lib.keep, M + b'up.flac'))) == 0
     assert [d[0][0] for d in lib.deletes] == [M + b'down.flac', M + b'mine.flac']
     assert all(n == len(lib.adds) == 1 for _, n in lib.deletes)
-    assert sorted(lib.copy().split(b'\n')) == sorted((THEIRS + RC_END).split(b'\n'))
-    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert sorted(lib.copy().split(b'\n')) == sorted((THEIRS + rc_end(theirs)).split(b'\n'))
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+    lib.card.files[RC_FILE] = RC_HEADER + b'song\t5\t' + M + b'both.flac\t\nsong\t3\t' + M + b'down.flac\t\n' + rc_end(lib.copy())
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and hearts(lib) == ({'both': 5, 'up': 0, 'down': 3, 'new': 0, 'gone': 0, 'mine': 0}, [0, 0], [0, 0])
 
 
-@pytest.mark.parametrize('end', [b'', RC_END + b'song\t1\t/mnt/mmc/M/z.flac\t\n', RC_END + b'y' * RC_LINE],
-                         ids=['older firmware', 'not last', 'a page-long last line'])
-def test_a_copy_without_its_end_line_only_adds(fw, st, end):
-    """A copy whose last line isn't RC_END (an older firmware's, which never reads the card's, or one cut short or
-    added to, by a line however long) only adds with RC_MINE kept: nothing here is lowered or removed."""
+@pytest.mark.parametrize('end', [b'', rc_end(OLDER) + b'song\t1\t/mnt/mmc/M/z.flac\t\n', rc_end(OLDER) + b'y' * RC_LINE,
+                                 b'#end\n', rc_end(), rc_end(RC_HEADER + b'song\t5\t' + M + b'new.flac\t\n')],
+                         ids=['older firmware', 'not last', 'a page-long last line', 'a mark with no hash',
+                              'its writer read no copy', 'its writer read another copy'])
+def test_a_copy_whose_writer_didnt_read_this_q2_s_last_one_only_adds(fw, st, end):
+    """A copy whose last line isn't the mark with the hash of this Q2's last copy only adds: nothing here is lowered
+    or removed. An older firmware's, which never reads the card's; one cut short or added to, by a line however long;
+    and one whose writer read no copy, or another: a second Q2 just updated, whose first copy names its own old one
+    (a few lines against this Q2's many), this Q2's own copy from another card or a backup, a third Q2's."""
     lib = two_q2s(fw, THEIRS + end)
     assert lib.run(100) and hearts(lib) == ADDED and not lib.deletes
 
 
-def test_with_no_rc_mine_a_marked_copy_only_adds_and_this_q2_s_ends_with_the_line(fw, st):
-    """A Q2 with no RC_MINE yet (the first pass after the update, or tables lost) only adds, and the copy it then
-    writes, naming every rating it has, ends with RC_END."""
-    lib = two_q2s(fw, THEIRS + RC_END, mine=False)
+@pytest.mark.parametrize('mine', [None, fnv_mine(OLDER, whole=False), struct.pack('<II', fnv1a(OLDER), len(OLDER))],
+                         ids=['none kept', 'a rating left out', 'two words'])
+def test_a_q2_whose_last_copy_wasnt_whole_only_adds_and_names_the_copy_it_read(fw, st, mine):
+    """A Q2 with no RC_MINE yet (the first pass after the update, or tables lost), one whose last copy left a rating
+    out, and one with RC_MINE as it was before the mark had a hash: the card's copy only adds, though its mark names
+    this Q2's. The copy this Q2 then writes, naming every rating it has, ends with the mark and the hash of the copy
+    it read."""
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs, mine=mine)
     assert lib.run(100) and hearts(lib) == ADDED and not lib.deletes
-    assert lib.copy().endswith(b'\n' + RC_END) and lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert lib.copy().endswith(b'\n' + rc_end(theirs)) and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+def test_a_rating_this_q2_cant_name_is_never_lost_to_a_copy(fw, st):
+    """A rating whose song left the library is in no copy this Q2 writes, so no other Q2 has seen it: this Q2's copy
+    has no mark, and a copy whose writer read it, with every line cleared, only adds here."""
+    lib = Library(fw)
+    lib.song(b'/mnt/mmc/a.flac')
+    lib.rate(b'/mnt/mmc/a.flac', 3), lib.rate(b'/mnt/mmc/left.flac', 2)
+    assert lib.run() and lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n'
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), whole=False)
+    lib.card.files[RC_FILE] = RC_HEADER + rc_end(lib.copy())
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run() and not lib.deletes
+    assert [lib.kept(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/%s.flac' % n))) for n in (b'a', b'left')] == [3, 2]
+
+
+def test_a_favourite_whose_file_isnt_on_the_card_stays_after_a_win(fw, st):
+    """A My Fav row the copy's writer couldn't have added (its file on another card, or gone) is not the copy's to
+    clear: it stays, and this Q2's copy lists it again."""
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs)
+    lib.on_card[:] = [(folder, r) for folder, r in lib.on_card if lib.fav(r)[0] != M + b'mine.flac']
+    assert lib.run(100) and hearts(lib) == (dict(THEIRS_WON[0], mine=5), *THEIRS_WON[1:])
+    assert [d[0][0] for d in lib.deletes] == [M + b'down.flac']
+    assert b'song\t5\t' + M + b'mine.flac\t\n' in lib.copy() and lib.copy().endswith(rc_end(theirs))
+
+
+def rename_fails_onto(lib, path):
+    """rename fails onto path alone (None: onto none)."""
+    lib.fw.mock('fw_rename', lambda old, new, *_: -1 if C.string_at(new).decode() == path else lib.card.rename(old, new))
 
 
 def test_a_copy_that_wins_removes_nothing_until_every_step_finishes(fw, st):
     """A read that can't finish (up's add left no My Fav row) removes nothing and writes nothing; nor does a delete
-    that leaves its row, which also leaves the tables as they were. The next pass that finishes wins."""
-    theirs = THEIRS + RC_END
+    that leaves its row, which also leaves the tables as they were, nor one whose row can't be looked for after
+    (gone or not). The next pass that finishes wins."""
+    theirs = THEIRS + rc_end(OLDER)
     lib = two_q2s(fw, theirs)
     lib.locked = True
     assert lib.run(100) and hearts(lib) == ADDED and not lib.deletes
-    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(b'an older copy')
+    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
     lib.locked, lib.kept_rows = False, True
     fw.fn('ratings_copy_due', None)()
     assert lib.run(100) and len(lib.deletes) == 1 and hearts(lib) == (dict(ADDED[0], up=5), *ADDED[1:])
-    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(b'an older copy')
+    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
+    lib.cant_ask = True
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and len(lib.deletes) == 2 and hearts(lib) == (dict(ADDED[0], up=5), *ADDED[1:])
     lib.kept_rows = False
     fw.fn('ratings_copy_due', None)()
-    assert lib.run(100) and hearts(lib) == THEIRS_WON and lib.card.files[RC_MINE] == fnv_mine(lib.copy())
+    assert lib.run(100) and len(lib.deletes) == 3 and hearts(lib) == (dict(ADDED[0], up=5, down=0), *ADDED[1:])  # down's 3 comes with the tables
+    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
+    lib.cant_ask = False
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and hearts(lib) == THEIRS_WON and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+def test_a_win_whose_rc_mine_cant_be_kept_writes_no_copy_and_wins_again(fw, st):
+    """RC_MINE not kept after the tables are the copy's: this Q2's copy is not written over the card's (it would read
+    as another Q2's at the next pass), and the next pass takes the card's in again, to the same ratings."""
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs)
+    rename_fails_onto(lib, RC_MINE)
+    assert lib.run(100) and hearts(lib) == THEIRS_WON and len(lib.deletes) == 2
+    assert lib.copy() == theirs and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
+    rename_fails_onto(lib, None)
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and hearts(lib) == THEIRS_WON and len(lib.deletes) == 2
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+TAKEN_IN = lambda copy: struct.pack('<IIII', fnv1a(copy), len(copy), fnv1a(copy), 0)  # RC_MINE after a win, before this Q2's copy
+
+
+def test_a_copy_taken_in_doesnt_win_again_and_nor_does_this_q2_s_own_after_it(fw, st):
+    """After a win RC_MINE is the copy's, so a write of this Q2's own that fails leaves a card copy that is not read
+    again: a rating given since stays. And this Q2's own copy on the card with RC_MINE still the taken-in one's (the
+    write cut before RC_MINE was kept), its mark naming that hash, only adds over ratings given since."""
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs)
+    rename_fails_onto(lib, RC_FILE)
+    assert lib.run(100) and hearts(lib) == THEIRS_WON and lib.copy() == theirs
+    assert lib.card.files[RC_MINE] == TAKEN_IN(theirs)
+    rename_fails_onto(lib, None)
+    lib.rate(M + b'gone.flac', 4)
+    deletes = len(lib.deletes)
+    assert lib.run(100) and hearts(lib) == (dict(THEIRS_WON[0], gone=4), *THEIRS_WON[1:]) and len(lib.deletes) == deletes
+    assert lib.copy().endswith(rc_end(theirs)) and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+def test_this_q2_s_own_copy_after_a_cut_write_only_adds(fw, st):
+    """This Q2's own copy reached the card and RC_MINE didn't: RC_MINE is still the taken-in copy's, whose hash this
+    copy's mark names. It only adds, so the ratings given since stay."""
+    taken = RC_HEADER + b'song\t5\t' + M + b'both.flac\t\n' + rc_end(OLDER)
+    lib = two_q2s(fw, THEIRS + rc_end(taken), mine=TAKEN_IN(taken))
+    assert lib.run(100) and hearts(lib) == ADDED and not lib.deletes
 
 
 def test_a_marked_copy_past_its_bound_only_adds(fw, st):
     """A copy listing more than a table holds (RATE_SLOTS lines of artists, the same one over and over here) only adds:
     the lines it would have to keep in memory are bounded."""
-    lib = two_q2s(fw, THEIRS + b'artist\t4\tBand\n' * O['RATE_SLOTS'] + RC_END)
+    lib = two_q2s(fw, THEIRS + b'artist\t4\tBand\n' * O['RATE_SLOTS'] + rc_end(OLDER))
     assert lib.run(600) and hearts(lib) == ADDED and not lib.deletes
 
 
@@ -1385,19 +1490,19 @@ def test_a_hostile_copy_is_read_a_bounded_page_a_poll(fw, st, marked):
     a path or a listed name with quotes stock's copies would overrun, a file gone), and a last line with no newline.
     Each poll opens the file for one read of a page at most and closes it, takes RC_READ lines that name something
     or a folder's listing at most, and the lines around the junk are read; each table is written once. Marked with
-    RC_END and RC_MINE kept, it wins: it is read twice, the lines it keeps stay within their bounds, and My Fav's rows
-    it doesn't list go one a poll."""
+    the hash of this Q2's last copy, it wins: it is read twice, the lines it keeps stay within their bounds, and My
+    Fav's rows it doesn't list go one a poll, those whose file is on the card."""
     artist_id = fw.fn('artist_id', C.c_uint, C.c_char_p)
     named = b''.join(b'artist\t3\tA%d\n' % i for i in range(100))
     quotes, named_quotes = b"/mnt/mmc/" + b"'" * 600 + b'.flac', b"/mnt/mmc/" + b"'" * 300 + b'.flac'
     data = (b'x' * 10000 + b'\nartist\t2\tAfter Long\n\xff\xfe\0\r\nsong\t9\t/mnt/mmc/a\t\nartist\t5\tA\0B\n'
             b'album\t1\tTwo\tFields\nsong\t2\t/mnt/mmc/a.flac\t12x\nartist\t4\tX\tY\n' + b'z\n' * 100000 + named +
             b'song\t5\t/mnt/mmc/../data/x.flac\t\nsong\t5\t/mnt/mmc/dir\t\nsong\t5\t' + quotes + b'\t\n'
-            b'song\t5\t' + named_quotes + b'\t\nsong\t5\t/mnt/mmc/gone.flac\t\nartist\t4\tLast') + (b'\n#end' if marked else b'')
-    lib = Library(fw, {RC_FILE: data, **({RC_MINE: fnv_mine(b'an older copy')} if marked else {})})
+            b'song\t5\t' + named_quotes + b'\t\nsong\t5\t/mnt/mmc/gone.flac\t\nartist\t4\tLast') + (b'\n' + rc_end(OLDER)[:-1] if marked else b'')
+    lib = Library(fw, {RC_FILE: data, **({RC_MINE: fnv_mine(OLDER, whole=True)} if marked else {})})
     lib.file(b'/mnt/mmc/dir', kind=4), lib.file(quotes), lib.file(named_quotes)
-    lib.file(b'/mnt/mmc/../data/x.flac')
-    for f in (b'/mnt/mmc/f0.flac', b'/mnt/mmc/f1.flac', b'/mnt/mmc/gone.flac'):
+    lib.file(b'/mnt/mmc/../data/x.flac'), lib.file(b'/mnt/mmc/f0.flac'), lib.file(b'/mnt/mmc/f1.flac')
+    for f in (b'/mnt/mmc/f0.flac', b'/mnt/mmc/f1.flac', b'/mnt/mmc/gone.flac', b'/mnt/mmc/away.flac'):
         lib.song(f, table=lib.myfav)
     reading, saves, log, started = 0, [], fw.var('fw_log_n', C.c_int), False  # the log of stub calls holds 8192
     for _ in range(5000):
@@ -1423,7 +1528,7 @@ def test_a_hostile_copy_is_read_a_bounded_page_a_poll(fw, st, marked):
     assert not lib.words(0) and not lib.words(1)
     assert saves == (['/mnt/data/ringnav-ratings.tmp', '/mnt/data/ringnav-album-ratings.tmp'] if marked else []) + [
         '/mnt/data/ringnav-artist-ratings.tmp', RC_MINE + '.tmp'] + [RC_MINE + '.tmp'] * marked
-    favs = [b'/mnt/mmc/gone.flac'] if marked else [b'/mnt/mmc/f0.flac', b'/mnt/mmc/f1.flac', b'/mnt/mmc/gone.flac']
+    favs = ([] if marked else [b'/mnt/mmc/f0.flac', b'/mnt/mmc/f1.flac']) + [b'/mnt/mmc/gone.flac', b'/mnt/mmc/away.flac']
     assert [f[1] for f in lib.myfav] == favs and len(lib.deletes) == 2 * marked
     assert lib.copy() == RC_HEADER + b''.join(b'song\t5\t' + f + b'\t\n' for f in favs)
     assert lib.card.files[RC_FILE + '.1'] == data

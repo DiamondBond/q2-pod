@@ -750,17 +750,20 @@ int ratings_menu(void *ctx, event_t *event) {
  * thread (stock's shared connection waits only 500 ms for a reader, so a worker's longer read lock
  * could still make stock's own My Fav writes fail), and writes the card once at the end, only if
  * the file would change; the longest copy so far is kept as .1, the one way back from a lost table.
- * A copy this Q2 didn't leave (RC_MINE) is read first and adds, or wins (rc_wins).
+ * A copy this Q2 didn't leave (RC_MINE) is read first and adds, or wins (rc_lines).
  * ponytail: every row against every rated one still to find; a rating whose song, album or artist
  * has left the library has no name to write, and stays out until it is back. */
 #define RC_FILE "/mnt/mmc/.ratings.tsv"
-/* The hash and length of the copy this Q2 last left on the card, or none. */
+/* Four words, zeros with none: the hash and length of the copy this Q2 last left on the card, or
+ * took in from it (rc_unfav); the hash of the last copy it read to its end that wasn't that one;
+ * and 1 when the first two are a copy of its own that ends with RC_MARK. */
 #define RC_MINE "/mnt/data/ringnav-ratings-card"
 #define RC_HEADER                                                                                  \
     "#song\thearts\tpath\tcue_start\n#album\thearts\tname\talbum_artist\tfolder\n"                 \
     "#artist\thearts\tname\n"
-/* A copy's last line when it names every rating its Q2 has, so it can win: a copy cut short, or
- * with a rating left out (its song not in that Q2's library), lacks it. */
+/* A copy's last line when it names every rating its Q2 has, then the hash of the last copy that
+ * Q2 read to its end (8 hex digits, RC_MINE's third word), so it can win on the Q2 that left that
+ * one: a copy cut short, or with a rating left out (its song not in the library), lacks it. */
 #define RC_MARK "#end"
 #define RC_FAVS 65000 /* the card's 5 lines noted at most: the library's songs */
 #define RC_PAGE 64
@@ -780,10 +783,10 @@ static struct {
     unsigned *artist, artists;
     unsigned *fav;      /* My Fav's listen_keys | 7, sorted, while the card's lines are read */
     unsigned favs, pos; /* and the read's place in the card's file */
-    unsigned mine[2], file[2]; /* RC_MINE's hash and length, and the card file's (rc_read) */
+    unsigned mine[4], file[2]; /* RC_MINE's words, and the card file's hash and length (rc_read) */
     int dirty, behind, skip;   /* tables changed, unsaved; a favourite's add failed; a long line */
     unsigned *got[4], gots[4]; /* the card's lines as words (rc_note) */
-    int mark, over, apply;     /* the last line read is RC_MARK; got over its bound; reads done */
+    int mark, over, apply; /* the last line read wins (rc_lines); got over its bound; reads done */
 } rc __attribute__((section(".scratch")));
 static int rc_due __attribute__((section(".scratch")));
 
@@ -909,8 +912,9 @@ static unsigned rc_read(const char *path, int *same) {
 
 /* The card's copy replaced, unless it is this one already. Once the new one is safely written, a
  * copy with more lines goes to .1, unless .1 has more still: a rating given and cleared after a
- * lost table must not take the way back. The copy on the card then is this Q2's (RC_MINE). */
-static void rc_write(void) {
+ * lost table must not take the way back. The copy on the card then is this Q2's (RC_MINE), whole
+ * when it ends with RC_MARK. */
+static void rc_write(int whole) {
     int same;
     unsigned lines = rc_read(RC_FILE, &same), now = 0;
     if (!same) {
@@ -925,7 +929,8 @@ static void rc_write(void) {
             return;
         }
     }
-    unsigned mine[2] = { hash_bytes(FNV_SEED, (const unsigned char *)rc.out, rc.len), rc.len };
+    unsigned mine[4] = { hash_bytes(FNV_SEED, (const unsigned char *)rc.out, rc.len), rc.len,
+                         rc.mine[2], (unsigned)whole };
     if (memcmp(mine, rc.mine, sizeof mine)) blob_io(RC_MINE, RC_MINE ".tmp", mine, sizeof mine, 1);
 }
 
@@ -954,19 +959,12 @@ static void rc_begin(void) {
         rc_album("Unknown Album", "", (const char *)0, hearts);
 }
 
-/* Whether a copy read to its end wins, this Q2's ratings becoming the copy's, or only adds: it wins
- * only when this Q2 has left a copy before (RC_MINE: else the card's may be this Q2's own from
- * before the update, or the way back for lost tables), the card's isn't that one, and the card's
- * ends with RC_MARK (a Q2 that reads copies wrote it, whole, naming every rating it had). */
-static int rc_wins(int mine, int differs, int marked) { return mine && differs && marked; }
-
 /* A copy on the card that isn't the one this Q2 last left (another Q2's, a computer's, or one from
  * before this Q2 kept RC_MINE) is read before this Q2's replaces it; else this Q2's begins.
  * ponytail: a heart cleared on one Q2 comes back from another that still has it when the copy
  * only adds; .1 is never read; the first pass after the update reads this Q2's own copy once; a
  * line that meets a full table isn't kept, and a hand-made file can fill one (a song's 1-4 is kept
- * for any path); a copy this Q2 left on another card, or whose RC_MINE wasn't stored, wins as
- * another Q2's would. */
+ * for any path). */
 static void rc_start(void) {
     rc.last = rc.behind = rc.skip = rc.mark = rc.over = rc.apply = 0, rc.pos = 0;
     if (lib_db_open(&rc.db, "PRAGMA cache_size=64")) {
@@ -975,7 +973,7 @@ static void rc_start(void) {
     }
     blob_load(RC_MINE, rc.mine, sizeof rc.mine, 0); /* zeros: none kept */
     rc_read(RC_FILE, 0);
-    if (rc.file[1] && memcmp(rc.file, rc.mine, sizeof rc.mine))
+    if (rc.file[1] && memcmp(rc.file, rc.mine, sizeof rc.file))
         rc.table = -2; /* My Fav's keys first, then the card's lines */
     else
         rc_begin();
@@ -990,12 +988,12 @@ static int rc_rate(int k, unsigned key, int hearts) {
     return 1;
 }
 
-/* A line's word kept in list k while this Q2 has left a copy before, for a read that wins
+/* A line's word kept in list k while this Q2's last copy was whole (RC_MINE), for a read that wins
  * (rc_unfav): the songs' 1-4, the albums', the artists', My Fav's 5s (key | 7). A list past its
  * bound (a table's slots, RC_FAVS) or no memory leaves the read only adding. */
 static void rc_note(int k, unsigned word) {
     unsigned n = rc.gots[k], *g = rc.got[k];
-    if (rc.over || !rc.mine[1]) return;
+    if (rc.over || !rc.mine[3]) return;
     if (n < (k == 3 ? RC_FAVS : RATE_SLOTS) && !(n & 1023))
         g = realloc(rc.got[k], (n + 1024) * sizeof *g);
     if (n >= (k == 3 ? RC_FAVS : RATE_SLOTS) || !g) {
@@ -1096,11 +1094,20 @@ static int rc_given(char *s, unsigned len) {
 
 /* A page of the card's copy from rc.pos, read through a file opened for it alone: its lines in
  * turn, RC_READ of them that name something or up to a folder listing. At its end the tables
- * changed are saved, then this Q2's copy begins; a copy that wins (rc_wins) goes on to rc_unfav
- * instead, its tables saved there. A read not finished (no card, a read error, a table not saved,
- * a favourite's add failed) ends the pass unwritten, for the next one, having removed nothing. */
+ * changed are saved, then this Q2's copy begins, its mark naming this one; a copy that wins goes on
+ * to rc_unfav instead, its tables saved there. A read not finished (no card, a read error, a table
+ * not saved, a favourite's add failed) ends the pass unwritten, for the next one, having removed
+ * nothing.
+ * A copy wins, this Q2's ratings becoming its lines, only when its last line is RC_MARK with the
+ * hash of the copy this Q2 last left, and that one was whole (RC_MINE's fourth word): its writer
+ * read every rating this Q2 had named before it wrote. So the first copy from another Q2, one from
+ * a Q2 that never read this Q2's, this Q2's own from another card, a backup or a write cut before
+ * RC_MINE was kept, an older firmware's and one cut short all only add.
+ * ponytail: a third Q2 in the round only adds, as does a Q2 with a rating its library can't name
+ * (it never leaves a whole copy) or with two cards in turn; a rating given here after this Q2's
+ * last copy and before the other Q2 read it is the copy's after a win. */
 static void rc_lines(void) {
-    char b[RC_LINE + 1];
+    char b[RC_LINE + 1], mark[16];
     void *f = rc.pos < RC_MAX ? fopen(RC_FILE, "rb") : 0;
     int bad = rc.pos < RC_MAX && (!f || fseek(f, (long)rc.pos, 0));
     unsigned n = f && !bad ? (unsigned)fread(b, 1, RC_LINE, f) : 0, at = 0, named = 0;
@@ -1112,7 +1119,8 @@ static void rc_lines(void) {
         return;
     }
     b[n] = 0;
-    rc.mark &= !n; /* RC_MARK only as the last line */
+    tk_snprintf(mark, sizeof mark, RC_MARK " %08x", rc.mine[0]);
+    rc.mark &= !n; /* the mark only as the last line */
     while (at < n && named < RC_READ) {
         char *s = b + at;
         unsigned len = 0;
@@ -1123,7 +1131,7 @@ static void rc_lines(void) {
         }
         s[len] = 0;
         at += len + 1;
-        rc.mark = !rc.skip && !strcmp(s, RC_MARK);
+        rc.mark = !rc.skip && !strcmp(s, mark);
         int r = rc.skip || strlen(s) != len ? 0 : rc_given(s, len);
         rc.skip = 0, named += r != 0;
         if (r > 1) break;
@@ -1131,16 +1139,18 @@ static void rc_lines(void) {
     rc.pos += at < n ? at : n;
     if (at < n || (n == RC_LINE && rc.pos < RC_MAX)) return;
     /* read to its end, as long as at the start: a copy that wins is read again, then My Fav's */
-    if (!rc.behind && !rc.over && rc.pos == rc.file[1] && rc.pos < RC_MAX &&
-        rc_wins(rc.mine[1] != 0, memcmp(rc.file, rc.mine, sizeof rc.mine) != 0, rc.mark)) {
+    if (!rc.behind && !rc.over && rc.pos == rc.file[1] && rc.pos < RC_MAX && rc.mine[3] &&
+        rc.mark) {
         rc.table = rc.apply++ ? -3 : -1, rc.pos = 0, rc.last = 0;
         return;
     }
     free(rc.fav), rc.fav = 0, rc.favs = 0;
-    if (!rc_saved() || rc.behind)
+    if (!rc_saved() || rc.behind) {
         rc_end();
-    else
-        rc_begin();
+        return;
+    }
+    rc.mine[2] = rc.file[0]; /* read to its end: this Q2's next copy says so */
+    rc_begin();
 }
 
 static int rc_exists(void *ctx, int n, char **v, char **c) {
@@ -1151,10 +1161,15 @@ static int rc_exists(void *ctx, int n, char **v, char **c) {
 /* The step after a copy that wins is read: My Fav's rows a page a poll, as stock reads them (its
  * own query on its shared connection, getAllFav's row callback), and the first the copy doesn't
  * give 5 taken out on this thread, as an album's 5 taken off does (deleteMusicFromFav matches its
- * name, path, start and end; no card app is told). A row still there after ends the pass unwritten.
- * Then each table becomes the copy's lines, written once; the copy counts as taken in (RC_MINE),
- * so a write of this Q2's that fails doesn't make the next pass take it in again over newer
- * ratings; and this Q2's copy begins.
+ * name, path, start and end; no card app is told). Only a row the copy's writer could have added
+ * (rc_fav): one whose file isn't on this card (another card's, a file since gone) stays, as the
+ * copy can't speak for it. A row still there after, or a look that fails (stock's delete answers 1
+ * whatever happened, and checkFavExist 0 when it can't ask), ends the pass unwritten.
+ * Then each table becomes the copy's lines, written once; the copy counts as taken in (RC_MINE's
+ * first three words its hash and length, and no copy of this Q2's own), so a write of this Q2's
+ * that fails doesn't make the next pass take it in again over newer ratings, and a write cut
+ * before RC_MINE is kept can't win as another Q2's; and this Q2's copy begins. RC_MINE not kept
+ * ends the pass before that copy is written: the card's wins again at the next.
  * ponytail: a row whose name or path stock's quoted copies would overrun stays; a rating given here
  * while a copy that wins is read or this runs is the copy's after it; staged swaps
  * tools_pdeq_directory under stock's touch multi-select threads, as rc_fav's listing does. */
@@ -1172,9 +1187,12 @@ static void rc_unfav(void) {
         const char *name = P(r, REC_NAME), *path = P(r, REC_PATH);
         rc.last = I(r, REC_ID);
         if (!has_key(rc.got[3], rc.gots[3], listen_key(r) | 7) && name && path &&
-            rc_quoted(name) < 0x218 && rc_quoted(path) < 0x400) {
+            rc_quoted(name) < 0x218 && rc_quoted(path) < 0x400 && card_path(path) &&
+            !access(path, 0)) {
             deleteMusicFromFav(r);
-            rc.behind = checkFavExist(r) != 0;
+            tk_snprintf(sql, sizeof sql, "select 1 from myfav where id=%d", rc.last);
+            rc.rows = 0;
+            rc.behind = sqlite3_exec(rc.db, sql, rc_exists, 0, 0) || rc.rows;
             break;
         }
     }
@@ -1192,12 +1210,11 @@ static void rc_unfav(void) {
         free(ra.ix[k]), ra.ix[k] = 0;
     }
     rc.dirty = 7;
-    if (!rc_saved()) {
+    rc.mine[0] = rc.mine[2] = rc.file[0], rc.mine[1] = rc.file[1], rc.mine[3] = 0;
+    if (!rc_saved() || !blob_io(RC_MINE, RC_MINE ".tmp", rc.mine, sizeof rc.mine, 1)) {
         rc_end();
         return;
     }
-    memcpy(rc.mine, rc.file, sizeof rc.mine);
-    blob_io(RC_MINE, RC_MINE ".tmp", rc.mine, sizeof rc.mine, 1);
     free(rc.fav), rc.fav = 0, rc.favs = 0;
     rc_begin();
 }
@@ -1242,12 +1259,13 @@ static void rc_page(void) {
         }
         if (rc.rows) return;
     }
-    if (!rc.songs && !rc.albums && !rc.artists) /* every rating named: a copy that can win */
-        rc.len += (unsigned)tk_snprintf(rc.out + rc.len, 8, RC_MARK "\n");
+    int whole =
+        !rc.songs && !rc.albums && !rc.artists; /* every rating named: a copy that can win */
+    if (whole) rc.len += (unsigned)tk_snprintf(rc.out + rc.len, 16, RC_MARK " %08x\n", rc.mine[2]);
     if (!card_mounted())
         rc_due = 1; /* shared over USB meanwhile */
     else
-        rc_write();
+        rc_write(whole);
     rc_end();
 }
 
