@@ -147,6 +147,11 @@ int duration_seconds(void *song) { return song == dur_skip ? -1 : dur_sec; }
 void toolsTimeItoa(char *out, int sec) { sprintf(out, "%d:%02d", sec / 60, sec % 60); }
 void durations_scanned(void) {}
 void favourites_scanned(void) {}
+void *favourites_of(void *songs) { (void)songs; return 0; } /* ratings.c: no artist's Favourites card here */
+/* addon.c: an app's covers, none here */
+const char *addon_cover_text(unsigned i, int sub) { (void)i; (void)sub; return ""; }
+int addon_cover_art(unsigned i, char *url) { (void)i; (void)url; return 0; }
+void addon_cover_press(int i) { (void)i; }
 const char *duration_text(char *text, unsigned size, void *song) {
     if (size) text[0] = 0;
     if (dur_scan && duration_seconds(song) > 0) toolsTimeItoa(text, duration_seconds(song));
