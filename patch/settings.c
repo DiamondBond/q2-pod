@@ -1423,7 +1423,36 @@ static int about_mac(void *label, event_t *event) {
     return 0;
 }
 
-/* Stock's About, its thanks dropped, with a CFW. Version row at 2. */
+/* About's Credits row, last: a page of thanks, the text in one wrapped label under the bar's title
+ * (the names as they are, the rest through tr). Return leaves (page_keyup). */
+static widget_t *credits;
+static int credits_closed(void *ctx, event_t *event) {
+    credits = 0;
+    return 0;
+}
+static int about_credits(void *ctx, event_t *event) {
+    if (credits || !(credits = page_open("credits_page", credits_closed, page_keyup))) return 0;
+    char t[640];
+    tk_snprintf(
+        t, sizeof t, "%s\n\n%s\n%s\n\n%s\n%s",
+        tr("Thank you to Shanling, Shanling's software team and Frankie, for the Q2 and the "
+           "firmware & foundation Q2 Pod is built on."),
+        tr("Code"), "Diamond, karanthakakr04, tyleree, js-surya & lampson.", tr("Apps and games"),
+        "lampsonlnguyen, Carbon-66, js-surya & tyleree.");
+    widget_t *title = page_title(credits, tr("Credits"), 1);
+    int x = page_x(), y = I(title, W_Y) + I(title, W_H) + 8;
+    widget_t *body = label_create(credits, x, y, 375 - 2 * x, client_h() - y);
+    widget_use_style(body, "s_label_white20l");
+    widget_set_prop_int(body, "line_wrap", 1);
+    widget_set_prop_int(body, "word_wrap", 1);
+    widget_set_text_utf8(body, t);
+    theme_font(body, ROLE_INFO, FONT_ROW);
+    widget_set_prop_int(body, "style:normal:font_size", 18);
+    if (!theme()->page_title_h) bar_title_sync(credits);
+    return 0;
+}
+
+/* Stock's About, its thanks dropped, with a CFW. Version row at 2 and a Credits row last. */
 int ringnav_about(widget_t *win, void *ctx) {
     int result = stock_about_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_about", 1) : (void *)0;
@@ -1437,6 +1466,9 @@ int ringnav_about(widget_t *win, void *ctx) {
         about_label(button, 10, 166, "s_scrlabel_white24l", tr("CFW. Version"));
         about_label(button, 176, 149, "s_scrlabel_white20r", Q2POD_VERSION);
         widget_restack(P(button, W_PARENT), 2);
+        button = list_button(view);
+        about_label(button, 10, 166, "s_scrlabel_white24l", tr("Credits"));
+        widget_on(button, EVT_CLICK, about_credits, 0);
     }
     return result;
 }

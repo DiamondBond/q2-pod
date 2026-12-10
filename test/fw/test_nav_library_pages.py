@@ -3026,7 +3026,23 @@ def test_about_shows_stock_s_version_and_the_payload_s_after_it_without_stock_s_
     assert fw.fn('ringnav_about', C.c_int, C.c_void_p, C.c_void_p)(win, None) == 5
     version, beta = host.tools_build.VERSION, host.tools_build.BETA
     assert about_rows(ui, view) == [ABOUT[0], ('FW. Version', host.tools_build.STOCK_VERSION), ('CFW. Version', version + (f' beta {beta}' if beta else '')),
-                                    *ABOUT[2:]]
+                                    *ABOUT[2:], ('Credits',)]
+
+
+CREDITS = ("Thank you to Shanling, Shanling's software team and Frankie, for the Q2 and the firmware & foundation Q2 Pod "
+           "is built on.\n\nCode\nDiamond, karanthakakr04, tyleree, js-surya & lampson.\n\n"
+           "Apps and games\nlampsonlnguyen, Carbon-66, js-surya & tyleree.")
+
+
+def test_credits_last_in_about_opens_one_page_of_thanks(fw, ui):
+    win, view = about(ui, ABOUT)
+    fw.mock('stock_about_trampoline', lambda *_: 5)
+    fw.fn('ringnav_about', C.c_int, C.c_void_p, C.c_void_p)(win, None)
+    button = ui.kids[ui.kids[view][-1]][0]
+    assert ui.handler(button, EVT_CLICK)() == 0
+    assert [t for t in ui.text.values() if 'Frankie' in t] == [CREDITS]
+    ui.handler(button, EVT_CLICK)()  # again while it is open: no second page
+    assert [t for t in ui.text.values() if 'Frankie' in t] == [CREDITS]
 
 
 @pytest.mark.parametrize('mac, toasts', [('a0:b1:c2:d3:e4:f5', ['a0:b1:c2:d3:e4:f5']), ('', [])])
