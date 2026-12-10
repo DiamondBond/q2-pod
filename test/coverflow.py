@@ -932,6 +932,7 @@ static void open_page(void) {
 static void key(int k) { int e[16] = {0}; e[EVENT_KEY / 4] = k; w[16382].click(0, e); run(); }
 static void close_page(void) { w[16383].click(w[16383].ctx, 0); }
 static void mid_write(void) { open_page(); close_page(); }
+static void open_classic(void) { classic = 1, frame_fail = 0, square_art = 1, pressed = 0; open_page(); }
 unsigned fnv(unsigned h, const unsigned char *s);
 static int last_album(int i) { /* the card holds album i's key as the one to reopen on */
     unsigned key = 0;
@@ -2739,8 +2740,7 @@ static int col_top(const unsigned *f, int x) {
 static void thumb_wheel(void) {
     const unsigned *wide[15], **ring = wide + 4;
     static unsigned f[300 * PITCH], g2[300 * PITCH], tex[15][160 * 160];
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     char *raw = s->raw;
     int n = s->nkids, canvas[16] = { 0 }, H = shim_themes[1].cf.view_h;
@@ -3971,8 +3971,7 @@ static void thumb_shipped(void) {
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     shim_themes[1].cf.jump_ticks = 0; /* letters off for the cap: its spin outlasts jump_ms */
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     top_window = page;
@@ -4220,8 +4219,7 @@ static void letters_176(void) {
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     big_library = 0;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     top_window = page;
@@ -4841,8 +4839,7 @@ static void thumb_letters_held(void) {
     static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     top_window = page;
@@ -4960,8 +4957,7 @@ static void letters_slide(void) {
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     float near = (float)shipped.fold_near / 100; /* folding from as far out as it goes: at a speed worth measuring */
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX), canvas[16] = { 0 };
     top_window = page;
@@ -5078,8 +5074,7 @@ static void lift_handoff(void) {
         snprintf(nm[i], 32, "%c lift %03d", i < 40 ? '0' + i : i < 100 ? 'X' : 'Y', i), album(nm[i], 0);
     rescan();
     shim_themes[1].cf = shipped[1];
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     top_window = page;
@@ -5128,8 +5123,7 @@ static void letters_entry(void) {
     static unsigned before[CF_VIEW_H * CF_VIEW_W];
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX), *offset = (int *)(s->raw + SLIDE_OFFSET);
     int canvas[16] = { 0 };
@@ -5231,8 +5225,7 @@ static void entry_handover(void) {
     for (int i = 0; i < 200; ++i) snprintf(nm[i], 32, "%c handover %03d", 'A' + i / 8, i), album(nm[i], 0);
     rescan();
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     #define WRAP(a) ((((a) % n) + n) % n)
@@ -5351,8 +5344,7 @@ static void real_spins(void) {
     for (int i = 0; i < nlib; ++i) snprintf(nm[i], 32, "%c spin %03d", lib[i] == '#' ? '0' : lib[i], i), album(nm[i], 0);
     rescan();
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide();
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     assert(n == nlib);
@@ -5449,8 +5441,7 @@ static void letters_turn_back(void) {
         for (int k = 0; k < sizes[l]; ++k, ++i) snprintf(nm[i], 32, "%c turn %03d", 'A' + l, i), album(nm[i], 0);
     rescan();
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide();
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     float least = CF_ENTER_SPEED / 1000.f, grow = expf(17.f / shipped.slide_ms) * 1.01f;
@@ -5497,8 +5488,7 @@ static void fold_flow(void) {
     static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX), *offset = (int *)(s->raw + SLIDE_OFFSET);
     top_window = page;
@@ -5675,8 +5665,7 @@ static void unlettered_sorts(void) {
     static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     assert(saved_sort() == 0);
     big_library = 0; /* Fast Navigation off: Year at the cap, far past jump_ms, stays albums (Album: letters_176) */
     while (saved_sort() != 6) press_sort();
@@ -5727,8 +5716,7 @@ static void short_letters(void) {
     for (int i = 0; i < nlib; ++i) snprintf(nm[i], 32, "%c short %02d", lib[i], i), album(nm[i], 0);
     rescan();
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
     assert(n == nlib);
@@ -5792,8 +5780,7 @@ static void by_years(int old) {
     order_is(order[old]);
     close_page();
     shim_themes[1].cf = shipped;
-    classic = 1, frame_fail = 0, square_art = 1, pressed = 0;
-    open_page();
+    open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int *index = (int *)(s->raw + SLIDE_INDEX), *offset = (int *)(s->raw + SLIDE_OFFSET), n = s->nkids;
     #define NAMED(a) (!strcmp(album_caption(covers_view), order[old][a]))
