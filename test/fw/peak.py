@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True  # nothing written into the checkout
 import conftest  # noqa: E402
 import host  # noqa: E402
 import test_e2e_library as e2e  # noqa: E402
+from test_nav_library_pages import file_key  # noqa: E402
 
 O, libc = conftest.O, conftest.libc
 B0, NB = 0x2000, 0x3000  # the string blocks' high halves, and each string's offset in its block: the same numbers
@@ -171,7 +172,7 @@ def counted(q, n):
     """A full play-count table (ringnav-plays): 512 songs spread over the card, 1 to 7 plays each."""
     paths = [path for path in q.disk.files if path.startswith('/mnt/mmc/Music/')]  # card()'s order
     q.disk.files['/mnt/data/ringnav-plays'] = b''.join(
-        struct.pack('<2I', e2e.key(paths[i * len(paths) // 512]), i % 7 + 1) for i in range(512))
+        struct.pack('<2I', file_key(paths[i * len(paths) // 512].encode()), i % 7 + 1) for i in range(512))
 
 
 def most_played(q, n):
