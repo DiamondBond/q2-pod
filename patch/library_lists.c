@@ -22,8 +22,8 @@ extern int stock_dbquery_trampoline(const char *, const char *, void *, int);
  * without memory for the SQL. One IN list: one table scan (`not indexed`: songtable_time_create's
  * order would cost a row seek per song) for any n. A snapshot's 999 paths make at most about 2 MB
  * of SQL, which stock's SQLite 3.19.3 runs. Straight to stock's query, as library_query's rewrites
- * fit 2 KB. */
-static int path_query(void *sql) {
+ * fit 2 KB. Shared with ratings.c's My Fav pages (rc_unfav). */
+int path_query(void *sql) {
     return stock_dbquery_trampoline("/mnt/data/database.db", sql, (void *)db_song_row_callback, 0);
 }
 void *songs_by_path(const char *const *paths, unsigned n) {

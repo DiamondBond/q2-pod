@@ -807,6 +807,7 @@ int era_menu(void *ctx, event_t *event);
 int era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 int long_songs(void *ctx, event_t *event);
 void *songs_by_path(const char *const *paths, unsigned n);
+int path_query(void *sql);
 /* library_scan.c: Update Library's walk, a song's answer and its row's UPDATE (tags.c
  * tags_refresh); the page's Full scan row */
 void scan_untagged(void);
