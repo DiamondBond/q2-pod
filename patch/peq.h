@@ -784,6 +784,10 @@ int headset_gain(void);
 int spot_status(void), radio_status(void);
 unsigned spot_session(void), radio_session(void);
 void spot_set_playing(int playing), radio_set_playing(int playing);
+/* source.c: a card app with source=1 as Now Playing's source (media owner 4) */
+void source_poll(int slot, const char *id, const char *raw);
+int source_status(void);
+unsigned source_session(void);
 int radio_start(const char *url); /* radio.c */
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */

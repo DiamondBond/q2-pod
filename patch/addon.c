@@ -117,7 +117,7 @@
 #define ADDON_CAPS                                                                                 \
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
-    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold"
+    "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -160,6 +160,7 @@ typedef struct {
     /* q2app's wifiplay=1 on a wifi=1 app: Smart Wi-Fi keeps the radio on while music plays */
     int wifiplay;
     int wifi_hold; /* .state's wifi_hold=1: hold Smart Wi-Fi on while running */
+    int source;    /* q2app's source=1: Now Playing's source when it plays (source.c) */
 } app_t;
 enum { ROW_STREAMING, ROW_GAMES, ROW_LIBRARY, ROW_NETWORK }; /* as addon_scan's rows[] names them */
 
@@ -267,6 +268,7 @@ static void slots_read(void) {
         a->root = number(raw, "root") == 1;
         a->takeover = number(raw, "takeover") == 1;
         a->player = number(raw, "player") == 1;
+        a->source = number(raw, "source") == 1;
         a->lang = number(raw, "lang") == 1;
         a->nneeds = needs_ids(raw, a->needs);
         a->bt = number(raw, "bt") == 1;
@@ -1082,6 +1084,7 @@ static void bar_read(app_t *a, const char *raw) {
 
 static void poll_one(app_t *a) {
     unsigned now = time_now_ms();
+    if (a->source && !a->launched) source_poll((int)(a - ap.a), a->id, 0); /* no source */
     if ((!a->launched && !a->relaunch && !a->restart) || now - a->polled < ADDON_POLL_MS) return;
     a->polled = now;
     if (a->restart) { /* its loop gone (the launcher kills a frozen app 15 s after its TERM) */
@@ -1101,6 +1104,8 @@ static void poll_one(app_t *a) {
     a->hold = number(raw, "hold") == 1;
     a->wifi_hold = number(raw, "wifi_hold") == 1;
     bar_read(a, raw);
+    if (a->source) /* running while its loop's pid file is there */
+        source_poll((int)(a - ap.a), a->id, access(a->pid, 0) ? 0 : raw);
     if (a->hold) reset_poweroptions_timer(1, 1, 0); /* standby, auto power-off; not the screen's */
     stream_poll(a);
     sleep_read(a);

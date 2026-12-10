@@ -82,12 +82,15 @@ int ringnav_play_pause(void) {
     if (status == 2) mute_stamp();  /* stock's next step is mclSetMute(2), then a pause */
     return stock_pause_trampoline();
 }
-int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : 1; }
-int media_playing(void) { return (radio_status() ?: spot_status() ?: mclGetPlayStatus()) == 2; }
+int media_owner(void) { return radio_status() ? 3 : spot_status() ? 2 : source_status() ? 4 : 1; }
+int media_playing(void) {
+    return (radio_status() ?: spot_status() ?: source_status() ?: mclGetPlayStatus()) == 2;
+}
 static unsigned media_session(void) {
     int owner = media_owner();
     if (owner == 3) return radio_session();
     if (owner == 2) return spot_session();
+    if (owner == 4) return source_session();
     /* Both local and stock Tidal queues: changing the queue or its position ends this session. */
     return *(volatile unsigned *)MCL_POS ^ *(volatile unsigned *)MCL_TYPE ^
            *(volatile unsigned *)mcl_pdeqplaylist;
