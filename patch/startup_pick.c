@@ -264,11 +264,6 @@ static int startup_pick(void *ctx, event_t *event) {
 
 static int by_name(const void *a, const void *b) { return strcasecmp(a, b); }
 
-static void pick_row(widget_t *view, int on, const char *name, int ctx) {
-    widget_set_text_utf8(
-        list_row(view, on ? "select" : "unselect", startup_pick, (void *)(long)ctx), name);
-}
-
 void startup_rows(widget_t *view) {
     char in_use[SP_NAME], mark = mark_slot(in_use);
     int on = mark != 0, k = 0;
@@ -288,6 +283,7 @@ void startup_rows(widget_t *view) {
     }
     if (d) closedir(d);
     qsort(sp.names, (unsigned)k, SP_NAME, by_name);
-    pick_row(view, !on, tr("Default"), -1);
-    for (int i = 0; i < k; ++i) pick_row(view, on && !strcmp(sp.names[i], in_use), sp.names[i], i);
+    pick_row(view, !on, tr("Default"), startup_pick, -1);
+    for (int i = 0; i < k; ++i)
+        pick_row(view, on && !strcmp(sp.names[i], in_use), sp.names[i], startup_pick, i);
 }

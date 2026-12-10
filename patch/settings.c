@@ -56,6 +56,11 @@ widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_
     return list_row_core(view, icon, click, ctx, 260, 0);
 }
 
+/* A pick page's row: ticked when on, its click given ctx. */
+void pick_row(widget_t *view, int on, const char *name, int (*fn)(void *, event_t *), int ctx) {
+    widget_set_text_utf8(list_row(view, on ? "select" : "unselect", fn, (void *)(long)ctx), name);
+}
+
 /* A settings row that opens a page, its label clear of the chevron. */
 static widget_t *list_row_into(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                                void *ctx) {

@@ -145,10 +145,6 @@ static int studio_pick(void *ctx, event_t *event) {
     return 0;
 }
 
-static void pick_row(widget_t *view, int on, const char *name, int (*fn)(void *, event_t *),
-                     int i) {
-    widget_set_text_utf8(list_row(view, on ? "select" : "unselect", fn, (void *)(long)i), name);
-}
 void theme_pick_rows(widget_t *view) {
     char was[256] = "", path[64], name[CT_NAME];
     int on = card_theme_on(), k = 0;

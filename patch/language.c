@@ -406,8 +406,7 @@ int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int
 }
 
 static void page_row(widget_t *view, int i, const char *name, int on) {
-    widget_set_text_utf8(list_row(view, on ? "select" : "unselect", lang_pick, (void *)(long)i),
-                         name);
+    pick_row(view, on, name, lang_pick, i);
 }
 
 /* systemset_language_page_init: stock's list of its own tables gives way to English and the

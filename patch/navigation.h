@@ -383,6 +383,7 @@ void bar_rate_room(int used);
 void bar_rate_paint(widget_t *bar, canvas_t *canvas);
 void clock_text(widget_t *label, int negative, int t);
 widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_t *), void *ctx);
+void pick_row(widget_t *view, int on, const char *name, int (*fn)(void *, event_t *), int ctx);
 int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
