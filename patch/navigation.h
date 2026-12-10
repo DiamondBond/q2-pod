@@ -200,9 +200,8 @@ typedef struct {
     unsigned np_marquee;
     unsigned np_remain_timer; /* remain_due */
     unsigned np_fit_timer;    /* np_fit_due */
-    /* Classic's Spotify or Internet Radio Now Playing (stream_ipod): its slanted art's widget, and
-     * the radio's bar, always full */
-    widget_t *stream_art, *stream_bar;
+    /* Classic's Spotify or a source's Now Playing (stream_ipod): its slanted art's widget */
+    widget_t *stream_art;
     /* The selected row's marquee (marq_moved); Time in Title off (bar_title). */
     widget_t *marq_row, *marq_label;
     unsigned marq_timer;

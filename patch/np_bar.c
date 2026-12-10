@@ -19,16 +19,16 @@ static int ipod_bar_x(int sec) {
     return bar_x0[c] - w[0] + w[sec < 600 ? 0 : sec < 3600 ? 1 : 2];
 }
 
-/* Classic's elapsed and remaining times and bar (with none, the radio's own) fitted to a track sec
- * long (ipod_bar_x); unknown (0 or less) leaves them, so the page keeps the build's "-9:59" boxes
- * and widest bar, or the last track's, whose times hold the 0:00 an unknown length shows. Each
- * keeps its y and height and repaints where it was and where it goes, so the caller is outside a
- * paint, which loses its invalidates (#116). 1 when any moved. */
+/* Classic's elapsed and remaining times and bar fitted to a track sec long (ipod_bar_x); unknown
+ * (0 or less) leaves them, so the page keeps the build's "-9:59" boxes and widest bar, or the last
+ * track's, whose times hold the 0:00 an unknown length shows. Each keeps its y and height and
+ * repaints where it was and where it goes, so the caller is outside a paint, which loses its
+ * invalidates (#116). 1 when any moved. */
 int ipod_times(widget_t *elapsed, widget_t *remain, widget_t *bar, int sec) {
     if (sec <= 0) return 0;
     const int c = np_centred();
     int x = ipod_bar_x(sec), tw = x - (bar_x0[c] - time_w[c][0]), bw = 375 - 2 * x, moved = 0;
-    widget_t *w[] = { elapsed, remain, bar ? bar : st.stream_bar };
+    widget_t *w[] = { elapsed, remain, bar };
     const int to[3][2] = { { x - NP_IPOD_TIME_GAP - tw, tw },
                            { x + bw + NP_IPOD_TIME_GAP, tw },
                            { x, bw } };
@@ -331,8 +331,6 @@ int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark) {
 /* Classic's progress bar over stock's plain one, centred in the slider as stock's, the scrub's cue
  * on it while a scrub runs; the times sit beside it (tools/ipod.py np_ipod). */
 void paint_scrubber(widget_t *w, canvas_t *canvas) {
-    if (w && w == st.stream_bar && P(canvas, CANVAS_LCD))
-        ipod_bar(canvas, 0, 0, I(w, W_W), I(w, W_W), 0);
     if (!w || w != st.np_slider || !P(canvas, CANVAS_LCD)) return;
     int bw = I(w, W_W), lo = widget_get_prop_int(w, "min", 0),
         n = widget_get_prop_int(w, "max", 100) - lo,
