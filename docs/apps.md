@@ -142,7 +142,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-radio">Internet Radio</a></b></td>
-    <td>Radio stations in <b>Streaming → Internet Radio</b>: the lists in the card's <code>Radio</code> folder, and radio-browser.info's directory by country, by genre and by search. In the App Store from Q2 Pod 2.0; until then, unzip its release's <code>radio.zip</code> at the card's root.</td>
+    <td>Radio stations in <b>Streaming → Internet Radio</b>: the lists in the card's <code>Radio</code> folder, and radio-browser.info's directory by country, by genre and by search. In the App Store from Q2 Pod 2.0.</td>
     <td></td>
   </tr>
   <tr valign="top">
