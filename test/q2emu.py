@@ -865,6 +865,10 @@ def classic_light_new(cls,**kw):  # a Classic cls machine: THEME is stored befor
     SETUP[:]=[classic_light]
     try: return cls(**kw)
     finally: SETUP.clear()
+def built_with(make,config,*a,**kw):  # make(*a,**kw), with config stored before its constructor reads it (SETUP)
+    SETUP[:]=[lambda k:(k.config.update(config),k)]
+    try: return make(*a,**kw)
+    finally: SETUP.clear()
 def classic_light_boot(m,rowart=None,fail=None):  # ... then the first system_bar load writes its set; the names stock loaded
     classic_light(m)  # rowart: the ROWART config value; fail(page): RWX mprotects it picks answer EACCES
     if rowart is not None: m.config['ROWART']=rowart
@@ -2892,9 +2896,7 @@ def hold_pick(m,row):
     m.pick(row); m.advance(0); blink_out(m)
     return m.toasts[-1][3] if len(m.toasts)>n else None
 def classic_half(machine,light,**kw):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]
-    try: fm=machine(**kw)
-    finally: SETUP.clear()
+    fm=built_with(machine,dict(THEME='1',LIGHT=light),**kw)
     fm.mock('strstr@GLIBC_2.0'); return fm
 
 def bare_hold(m,row=None):
@@ -3774,9 +3776,7 @@ def buzzes(m): return sum(c[0]=='system@GLIBC_2.0' and m.text(c[1])=='cmd_mcu wr
 def long_list(n=40,m=None):
     m=m or Machine(); w,es=m.page_list(n,extent=n*48,name='allmusic_page'); m.paint(w); return m,w,es
 
-def fnv(s,h=2166136261):
-    for c in s.encode(): h=((h^c)*16777619)&0xffffffff
-    return (h*16777619)&0xffffffff
+def fnv(s): return (fnv1a(s.encode())*16777619)&0xffffffff
 
 class ShuffleMachine(CoverflowMachine):
     dbquery=int(manifest['patch_symbols']['stock_dbquery_trampoline'],16)
@@ -3885,9 +3885,7 @@ HINT_PROPS=('anim_hint','open_anim_hint','close_anim_hint','highlight')
 
 class MotionMachine(UiLoad,CoverflowMachine): pass
 def motion_machine(t):
-    SETUP[:]=[lambda k:(k.config.update(THEME=t,LIGHT='1'),k)]
-    try: m=MotionMachine()
-    finally: SETUP.clear()
+    m=built_with(MotionMachine,dict(THEME=t,LIGHT='1'))
     m.handlers[syms['widget_set_prop_str']]='widget_set_prop_str'; return m
 def hint_writes(m): return sum(c[0]=='widget_set_prop_str' and m.text(c[2]) in HINT_PROPS for c in m.calls)
 def motion_load(m,name,kind='window',**props):  # as stock's loader hands it over; ui_loaded's call clears m.calls
@@ -4526,8 +4524,7 @@ def sec_aborts(m):  # the rows told the touch is gone: an abort event made, and 
     return [c[3] for c in m.calls if c[0]=='pointer_event_init' and c[2]==O['EVT_POINTER_ABORT']],[c[1] for c in m.calls if c[0]=='widget_dispatch_event_to_target_recursive']
 
 def art_file(uri,ctx):
-    h=2166136261
-    for c in f'{uri}\t{ctx}'.encode(): h=((h^c)*16777619)&0xffffffff
+    h=fnv1a(f'{uri}\t{ctx}'.encode())
     return f'/tmp/q2-soulseek.art/{h:08x}.jpg'
 
 def heights(c): return [c.get(r+O['W_H']) for r in c.rows()]

@@ -520,11 +520,11 @@ def validate_assets(directory):
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     for name, size in ART_PLACEHOLDERS.items():
         old, new = read('stock.squashfs', xx+name), read('rootfs.squashfs', xx+name)
-        assert png_header(new)[:2] == (size if isinstance(size, tuple) else (size, size)), name
+        assert png_header(new)[:2] == (size, size), name
         assert new == sized_art(master, size), name
         assert changed[xx+name] == dict(original_sha256=sha(old), sha256=sha(new))
-        if not isinstance(size, tuple):  # transparent corners, not black, over a selected row
-            assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=new) == b'0', name
+        # transparent corners, not black, over a selected row
+        assert imagemagick('png:-', '-format', '%[fx:p{0,0}.a]', 'info:', data=new) == b'0', name
     games = read('rootfs.squashfs', xx+'local_games.png')
     assert games == (ROOT/'assets/icons/local_games.png').read_bytes()
     assert png_header(games) == (52, 52, 8, 6)
