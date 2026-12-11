@@ -5092,11 +5092,13 @@ m.rate([(m.key('listen_key','/mnt/mmc/m/cue.flac',cue=30),3),(m.key('listen_key'
 band=m.call(address=payload_syms['artist_id'],args=(m.string('band'),0,0,0),gap=0)&0xffffffff  # an artist, by its name
 m.files['/mnt/data/ringnav-artist-ratings']=struct.pack('<I',(band&~7)|4).ljust(4*O['RATE_SLOTS'],b'\0')
 # Five seconds after boot: My Fav's as 5 whatever is kept, the songs with a CUE start, an album once, the folder only where
-# no album artist tells it apart, an artist once, tabs and newlines as spaces, a song no longer in the library left out.
+# no album artist tells it apart, an artist once; a path with a tab and a song no longer in the library by their keys,
+# so every rating is named and the copy ends with its mark.
 m.poll(0); assert RC_FILE not in m.files; m.poll(4999); assert RC_FILE not in m.files
 m.poll(1); text=m.copy_text()
+ktab,kgone=m.key('listen_key','/mnt/mmc/m/t\tab.flac'),m.key('listen_key','/mnt/mmc/gone.flac')
 assert text==RC_HEAD+'album\t1\tUnknown Album\t\t\nsong\t5\t/mnt/mmc/m/fav.flac\t\nalbum\t5\tAlpha\tBand\t\nartist\t4\tBand\nsong\t3\t/mnt/mmc/m/cue.flac\t30\n' \
-    'album\t2\tSolo\t\t/mnt/mmc\nsong\t1\t/mnt/mmc/m/t ab.flac\t\n',text
+    'album\t2\tSolo\t\t/mnt/mmc\n'+f'key\t1\t0\t{ktab&~7:08x}\nkey\t4\t0\t{kgone&~7:08x}\n#end 00000000\n',text
 assert m.writes==1 and m.closed_db==1 and not m.get(payload_syms['rc']+4) and '/mnt/mmc/.ratings.tsv.tmp' not in m.files; passed()
 # Nothing due, nothing read; the same copy again isn't written; a change is, 5 s after the last of a run.
 sql=len(m.sql); m.poll(); m.poll(); assert len(m.sql)==sql
