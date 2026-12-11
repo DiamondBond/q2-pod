@@ -56,11 +56,8 @@ static void unescape(char *s) {
     *o = 0;
 }
 
-static int in(const char *set, char c) {
-    for (; *set; ++set)
-        if (*set == c) return 1;
-    return 0;
-}
+/* NUL is in no set: strrchr would find the terminator */
+static int in(const char *set, char c) { return c && strrchr(set, c) != 0; }
 static const char *num(const char *e) {
     while (*e >= '0' && *e <= '9') ++e;
     return e;

@@ -817,7 +817,7 @@ int station_fav(void), station_faved(void);
 /* peq_ui.c's T9 edit, named EDIT_NAME: navigation.c's search_key cancels it on Return while its
  * keyboard is up. */
 #define EDIT_NAME "q2_edit"
-widget_t *edit_create(widget_t *item, const char *input_type, int y, int h);
+widget_t *edit_create(widget_t *item);
 void t9_box(widget_t *page, widget_t *edit,
             const char *tips);        /* classic_pages.c: a search box and its hint */
 const char *output_device(char *vol); /* output_volume.c */

@@ -325,7 +325,7 @@ static int ple_searched(void *ctx, event_t *event) {
 static void ple_search_show(void) {
     widget_destroy_children(ple.page);
     ple.view = 0;
-    ple.edit = edit_create(ple.page, "text", 2, 26);
+    ple.edit = edit_create(ple.page);
     widget_set_name(ple.edit, "search_edit");
     t9_box(ple.page, ple.edit, tr("Search songs"));
     if (*ple.query) widget_set_text_utf8(ple.edit, ple.query);

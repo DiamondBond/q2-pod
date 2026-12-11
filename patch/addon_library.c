@@ -207,15 +207,6 @@ static char *taken(const char *id) {
     return 0;
 }
 
-/* A request that never runs, its seq missing or too long, answered why once: written only while
- * .done doesn't hold that answer. */
-static void library_refuse(const char *seq, const char *why) {
-    char line[96], old[sizeof line];
-    int k = tk_snprintf(line, sizeof line, "%s error %s\n", seq, why);
-    state_read(libup.done, old, sizeof old);
-    if (strcmp(old + 1, line)) blob_io(libup.done, LIB_TMP, line, k, 1);
-}
-
 /* App id's request, if it has a new one: taken, or answered at once. Every poll reads its first
  * line alone; a new seq there reads the whole file, once, and that read's own first line must be
  * the seq: a file gone since, or replaced by a newer seq, is looked at again next poll, so no seq
@@ -227,7 +218,12 @@ static void library_take(const char *id) {
     line_end(seq); /* the whole file when it has no newline */
     tk_snprintf(libup.done, sizeof libup.done, "%s.done", path);
     if (!*seq || strlen(seq) >= sizeof libup.seq) { /* can't be kept: never run, answered once */
-        library_refuse(seq, *seq ? "Seq too long" : "Missing seq");
+        /* written only while .done doesn't hold that answer */
+        char line[96], old[sizeof line];
+        int k = tk_snprintf(line, sizeof line, "%s error %s\n", seq,
+                            *seq ? "Seq too long" : "Missing seq");
+        state_read(libup.done, old, sizeof old);
+        if (strcmp(old + 1, line)) blob_io(libup.done, LIB_TMP, line, k, 1);
         return;
     }
     if (!strcmp(seq, last)) return; /* the one taken last is done already */

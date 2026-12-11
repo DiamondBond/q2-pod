@@ -625,29 +625,28 @@ static void load_draft(peq_preset *p, const char *name, int length) {
 }
 
 /* Search fits above T9's screen y=60 (page y=30), so opening the keyboard won't shift the page. */
-widget_t *edit_create(widget_t *item, const char *input_type, int y, int h) {
-    widget_t *edit = widget_factory_create_widget(widget_factory(), "edit", item, 12, y, 351, h);
+widget_t *edit_create(widget_t *item) {
+    widget_t *edit = widget_factory_create_widget(widget_factory(), "edit", item, 12, 2, 351, 26);
     static const char *const props[][2] = { { "keyboard", "kb_default_t9" },
-                                            { "input_type", 0 },
+                                            { "input_type", "text" },
                                             { "action_text", "done" },
                                             { "bg_color", "#2B2B2B" },
                                             { "border_color", "#2B2B2B00" },
                                             { "text_color", "#FFFFFF" },
-                                            { "round_radius", 0 },
+                                            { "round_radius", "13" },
                                             { "margin_left", "12" },
                                             { "font_size", "22" } };
     static const char *const states[] = { "normal",  "focused", "empty", "empty_focus",
                                           "changed", "error",   "over",  "empty_over" };
-    char name[48], radius[12];
-    snprintf(radius, sizeof(radius), "%d", h / 2);
+    char name[48];
     for (unsigned i = 0; i < sizeof(props) / sizeof(props[0]); ++i) {
         if (i < 3) {
-            widget_set_prop_str(edit, props[i][0], i == 1 ? input_type : props[i][1]);
+            widget_set_prop_str(edit, props[i][0], props[i][1]);
             continue;
         }
         for (unsigned j = 0; j < sizeof(states) / sizeof(states[0]); ++j) {
             snprintf(name, sizeof(name), "style:%s:%s", states[j], props[i][0]);
-            widget_set_prop_str(edit, name, props[i][1] ? props[i][1] : radius);
+            widget_set_prop_str(edit, name, props[i][1]);
         }
     }
     widget_set_name(edit, EDIT_NAME);
@@ -1164,7 +1163,7 @@ static int render(const void *unused) {
     if (ui.screen == ADJUST || ui.screen == NAMING) {
         peq_band *b = &ui.draft.bands[ui.band];
         char s[256]; /* a whole name, as rename_preset reads it */
-        ui.edit = edit_create(ui.page, "text", 2, 26);
+        ui.edit = edit_create(ui.page);
         if (ui.screen == NAMING)
             snprintf(s, sizeof s, "%.*s", (int)strlen(deleting()) - 4, deleting());
         else
