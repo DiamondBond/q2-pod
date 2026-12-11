@@ -207,10 +207,6 @@ static unsigned position(const src_t *s) {
     return !s->duration || p < s->duration ? p : s->duration;
 }
 
-static unsigned bar_on(const src_t *s, unsigned ms, unsigned bw) {
-    return s->duration ? (unsigned)((ms >> 4) * bw / ((s->duration >> 4) | 1)) : 0;
-}
-
 /* The page from the station while it has the keys, else from src while its app is the source;
  * labels written only when they change.
  * ponytail: the cover is sized on the UI thread, one decode a change, as Spotify's. */
@@ -275,7 +271,9 @@ static void refresh(void) {
         if (s->duration) t[0] = '-', toolsTimeItoa(t + 1, (int)(s->duration / 1000 - ms / 1000));
         widget_set_text_utf8(ui.n.remain, t);
     }
-    unsigned bar = bar_on(s, ms, (unsigned)I(ui.n.bar, W_W));
+    unsigned bar =
+        s->duration ? (unsigned)((ms >> 4) * (unsigned)I(ui.n.bar, W_W) / ((s->duration >> 4) | 1))
+                    : 0;
     if (bar + 1 != ui.bar_drawn) ui.bar_drawn = bar + 1, widget_invalidate_force(ui.n.bar, 0);
     if (ui.playing != (unsigned)s->playing + 1) {
         ui.playing = (unsigned)s->playing + 1;

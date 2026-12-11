@@ -184,21 +184,6 @@ int station_fav(void) {
  * fav field; docs/internals.md#station-player). */
 int station_faved(void) { return stn.active && stn.list.n && stn.fav[stn.at]; }
 
-/* Stopped, an error or connecting, into t; 0 while the stream plays. */
-static int not_live(char *t, unsigned n) {
-    if (!stn.pid && !stn.wait)
-        tk_snprintf(t, n,
-                    tk_strcmp(stn.state, "error") ? tr("Stopped")
-                    : stn.error[0]                ? tr("Can't play: %s")
-                                                  : tr("Can't play this station"),
-                    stn.error);
-    else if (!stn.since)
-        tk_snprintf(t, n, "%s", tr("Connecting…"));
-    else
-        return 0;
-    return 1;
-}
-
 /* Now Playing (source.c) while a station has the keys: the station as a source's status file in
  * raw (n bytes), its StreamTitle as artist - song, the stream's codec and bitrate or, in codec's
  * place, why it doesn't play; *at when its sound started. The name of the app whose list plays; 0
@@ -210,7 +195,16 @@ const char *station_now(char *raw, unsigned n, unsigned long long *at) {
     unsigned a = dash ? (unsigned)(dash - stn.title) : 0;
     memcpy(artist, stn.title, a);
     artist[a] = 0;
-    int live = !not_live(t, sizeof t);
+    /* Stopped, an error or connecting, into t; live while the stream plays. */
+    int live = (stn.pid || stn.wait) && stn.since;
+    if (!stn.pid && !stn.wait)
+        tk_snprintf(t, sizeof t,
+                    tk_strcmp(stn.state, "error") ? tr("Stopped")
+                    : stn.error[0]                ? tr("Can't play: %s")
+                                                  : tr("Can't play this station"),
+                    stn.error);
+    else if (!live)
+        tk_snprintf(t, sizeof t, "%s", tr("Connecting…"));
     tk_snprintf(raw, n, "\nstate=%s\ntitle=%s\nartist=%s\nalbum=%s\ncodec=%s\nbitrate=%s\n",
                 live ? "playing" : "paused", stn.list.n ? name_of(&stn.list, stn.at) : "", artist,
                 song, live ? stn.codec : t, live ? stn.bitrate : "");

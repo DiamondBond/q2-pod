@@ -1216,22 +1216,6 @@ static int pull_live(void) {
     return scope == st.pull_scope;
 }
 
-/* A white-on-black line across page, floating, that touches and keys pass through; 0 if it can't be
- * made. */
-static widget_t *band_create(widget_t *page, const char *name, int y, int h) {
-    widget_t *band = label_create(page, 0, y, I(page, W_W), h);
-    if (band) {
-        widget_set_name(band, name);
-        widget_use_style(band, "s_label_white18c");
-        widget_set_enable(band, 0);
-        widget_set_sensitive(band, 0);
-        prop(band, "floating", 1);
-        prop(band, "style:disable:bg_color", (int)0xff000000u);
-        prop(band, "style:disable:text_color", (int)0xffffffffu);
-    }
-    return band;
-}
-
 static int pull_event(void *page, event_t *event) {
     if (page != st.pull_page) return 0;
     unsigned type = I(event, EVENT_TYPE);
@@ -1266,7 +1250,17 @@ static int pull_event(void *page, event_t *event) {
         return STOP;
     }
     widget_t *prompt = widget_lookup(page, PULL_PROMPT, 1);
-    if (!prompt) prompt = band_create(page, PULL_PROMPT, 0, 44);
+    /* A white-on-black line across page, floating, that touches and keys pass through; NULL if it
+     * can't be made. */
+    if (!prompt && (prompt = label_create(page, 0, 0, I(page, W_W), 44))) {
+        widget_set_name(prompt, PULL_PROMPT);
+        widget_use_style(prompt, "s_label_white18c");
+        widget_set_enable(prompt, 0);
+        widget_set_sensitive(prompt, 0);
+        prop(prompt, "floating", 1);
+        prop(prompt, "style:disable:bg_color", (int)0xff000000u);
+        prop(prompt, "style:disable:text_color", (int)0xffffffffu);
+    }
     if (prompt) {
         widget_set_text_utf8(prompt, ready ? tr("Release to search") : tr("Pull to search"));
         widget_set_visible(prompt, dy > 0, 0);
