@@ -301,11 +301,7 @@ static int leave(const void *unused) {
     return 0;
 }
 
-static int keyup(void *ctx, event_t *event) {
-    if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
-    rearm(&ui.leave, leave, 0);
-    return 11; /* RET_STOP */
-}
+static int keyup(void *ctx, event_t *event) { return return_key(event, &ui.leave, leave); }
 
 /* The heart, on a station: the tap to its app's fav.log (station_fav), the heart flipped at the
  * next refresh; a press the card didn't take says so, as a URL queue's does. */

@@ -322,14 +322,6 @@ static void radio_key(int sock, int soft, int *quit) {
     *quit |= k[0] == 'q';
 }
 
-/* An Ogg station's song as title, "ARTIST - TITLE" as an ICY StreamTitle reads (station.c splits
- * it), or the one of them it has. */
-static void ogg_title(void) {
-    snprintf(rs.title, sizeof rs.title, "%s%s%s", rs.artist,
-             rs.artist[0] && rs.song[0] ? " - " : "", rs.song);
-    radio_state(rs.at ? "playing" : "connecting");
-}
-
 /* -r: ffmpeg reads URL (argv[2]) with its ICY tags and reconnects as it can; when it ends anyway
  * it starts again, after a second more each time, until STATION_TRIES starts in a row bring no
  * sound. Its report (stderr) gives the codec, bitrate and each StreamTitle, or the ARTIST and
@@ -411,8 +403,13 @@ static int radio(int argc, char **argv) {
                 meta(line, "icy-br", rs.bitrate, sizeof rs.bitrate))
                 radio_state(rs.at ? "playing" : "connecting");
             else if (tag_line(line, "ARTIST", rs.artist, sizeof rs.artist) ||
-                     tag_line(line, "TITLE", rs.song, sizeof rs.song))
-                ogg_title();
+                     tag_line(line, "TITLE", rs.song, sizeof rs.song)) {
+                /* An Ogg station's song as title, "ARTIST - TITLE" as an ICY StreamTitle reads
+                 * (station.c splits it), or the one of them it has. */
+                snprintf(rs.title, sizeof rs.title, "%s%s%s", rs.artist,
+                         rs.artist[0] && rs.song[0] ? " - " : "", rs.song);
+                radio_state(rs.at ? "playing" : "connecting");
+            }
         }
         if (pid > 0) kill(pid, SIGKILL), waitpid(pid, 0, 0);
         if (thread) pthread_join(thread, 0);

@@ -83,9 +83,7 @@ int ringnav_play_pause(void) {
     return stock_pause_trampoline();
 }
 int media_owner(void) { return station_status() ? 3 : spot_status() ? 2 : source_status() ? 4 : 1; }
-int media_playing(void) {
-    return (station_status() ?: spot_status() ?: source_status() ?: mclGetPlayStatus()) == 2;
-}
+int media_playing(void) { return bar_status() == 2; }
 /* Local music, a station or a game is about to take the output: Spotify and a card app's source
  * let it go first. */
 void media_yield(void) {
