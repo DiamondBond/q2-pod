@@ -9,6 +9,7 @@
   - Playback: **Require Output** is no longer marked Beta.
   - Display: in Classic with the Pink accent and Light Mode, the selected row has a soft rose line above and below it. It had no line above and a near-black one below.
   - Display: in Modern, the selected row's second line, such as the line under a theme or a tip in Setup, or an app's owner in the App Store, is a soft white on the coloured bar, not grey, so it is easier to read. It stays a step below the white first line.
+  - Cover Flow: **Scan Song Durations**, **Hide Duplicate Albums** and **Hide Duplicate Songs**, under **Display → Cover Flow**, are on by default. If you set them before, they stay as you set them.
   - Lock screen: a song changed while the lock screen is up, by a skip from the side buttons, a headset or a car, or at a song's end, shows its own title and artist. The lock screen kept the last song's.
   - Lock screen: the battery percentage turns green while the Q2 charges, as it does in the status bar. This is with **Layout: At a Glance** in every theme, and with **Default** in Minimal and Modern (#719).
   - Bluetooth: **Auto Reconnect**, on the Bluetooth page, turned off stops the Q2 connecting to the last device when it starts or Bluetooth comes on. Select the device on the Bluetooth page to connect. A headset that connects to the Q2 by itself still connects. On, as before, is the default.

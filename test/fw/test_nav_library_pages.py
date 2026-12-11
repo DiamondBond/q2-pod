@@ -340,7 +340,7 @@ def test_hide_duplicate_songs_lists_a_title_and_artist_once(fw, song, on):
     """A cover's tracks in album order (disc, number, path); on (CFDUPSONGS), a track with an earlier one's title tag and
     artist, ASCII case aside, goes, whatever its disc and number. Untitled songs are never copies (disc folders'
     01.flac), and the Unknown card, every untagged song in the library, is left as it is."""
-    Config(fw, **({'CFDUPSONGS': b'1'} if on else {}))
+    Config(fw, CFDUPSONGS=b'1' if on else b'0')
     q = Deques(fw)
     t = [song(b'/m/A/01 One.mp3', b'one', album=b'A', track=1), song(b'/m/A/01 One.flac', b'One', album=b'A', track=1),
          song(b'/m/A/02 Two.flac', b'Two', album=b'A', track=2), song(b'/m/A/CD1/01.flac', album=b'A'),

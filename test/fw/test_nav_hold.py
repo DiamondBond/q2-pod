@@ -2528,6 +2528,7 @@ def test_a_row_of_songs_adds_the_songs_play_next_would_queue(hold, recs, ui, st,
 @pytest.mark.parametrize('kind', ROWS_OF_SONGS + ('cover',))
 @pytest.mark.parametrize('count, toast', [(0, 'No songs yet'), (500, None), (501, 'Too many songs to add')])
 def test_add_to_playlist_is_refused_before_the_picker_for_no_songs_or_too_many(hold, recs, ui, st, fw, kind, count, toast):
+    Config(fw, CFDUPSONGS=0)  # one song, count times: Hide Duplicate Songs would keep one
     songs = [song(recs, 0)] * count
     rows, headers = picker(hold, recs, ui, fw)
     lists = Lists(hold, fw)

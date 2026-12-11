@@ -6470,7 +6470,7 @@ assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==('sys
 # Hide Duplicate Albums, Hide Duplicate Songs, Log Failed Artwork; Controls, System's
 # row: the wheel, the buttons and what they do.
 cfv=display_page(m,2); cf,cf_pl,cf_sort,cf_refresh,cf_big,cf_durations,cf_position,cf_dup_albums,cf_dup_songs,cf_art_log=m.nodes[cfv]['children']
-assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations: SEED's on
+assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations and the Hide Duplicates: on by default
 ctl=display_page(m,3); wheel,hold,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
 assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single Press Scrub']; passed()
 # Appearance's Hide page: Home's and the Library's hide switches, each off.
@@ -11673,14 +11673,14 @@ for v,on in (('1',1),('2',0),('0',0)):
     assert position_on(pm)==on,v
 passed()
 # Hide Duplicate Albums and Hide Duplicate Songs (Cover Flow's third and second rows from its end; music_albums and
-# coverflow_cover_tracks): off by default, each saves its key, read at once; a stored value other than 1 is off.
+# coverflow_cover_tracks): on by default, each saves its key, read at once; a stored value other than 0 is on.
 dup=lambda um,pod: um.call(address=payload_syms['pod_value'],args=(POD[pod],0,0,0),gap=0)
 for k,row,key,pod in ((3,'Hide Duplicate Albums','CFDUPALBUMS','POD_CF_DUP_ALBUMS'),(2,'Hide Duplicate Songs','CFDUPSONGS','POD_CF_DUP_SONGS')):
     um,urows,utexts,uicons,uclick=settings_page('display','scroll_view_display',stock_rows=3,sub=2)
     assert utexts()[-k]==row and uicons[-k]=='playset_covermode',(utexts(),uicons)
-    assert dup(um,pod)==0 and uclick(len(urows)-k)==[(1,'Q2POD',key)] and dup(um,pod)==1
-    assert uclick(len(urows)-k)==[(0,'Q2POD',key)] and dup(um,pod)==0
-    for v,on in (('1',1),('2',0),('0',0)):
+    assert dup(um,pod)==1 and uclick(len(urows)-k)==[(0,'Q2POD',key)] and dup(um,pod)==0
+    assert uclick(len(urows)-k)==[(1,'Q2POD',key)] and dup(um,pod)==1
+    for v,on in (('1',1),('2',1),('0',0)):
         um,*_=settings_page('display','scroll_view_display',{key:v},stock_rows=3,sub=2)
         assert dup(um,pod)==on,(key,v)
 passed()

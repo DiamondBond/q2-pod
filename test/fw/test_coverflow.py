@@ -2725,7 +2725,7 @@ def test_split_makes_a_name_s_row_one_card_per_album_in_its_place(fw):
 def test_hide_duplicate_albums_keeps_the_first_card_of_a_name_and_artist(fw, on):
     """album_cmp keeps a name's albums in other folders apart, each a card; on (CFDUPALBUMS), a card named as one before
     it by the same artist, ASCII case aside, goes: the first stays where it was."""
-    Config(fw, **({'CFDUPALBUMS': '1'} if on else {}))
+    Config(fw, CFDUPALBUMS=str(on))
     q = Deques(fw)
     albums = [(1, 'Abbey', 'Beatles', '/m/A/1.flac'), (2, 'abbey', 'BEATLES', '/m/B/1.mp3'), (3, 'Abbey', 'Other', '/m/C/1.flac'),
               (4, 'Help', 'Beatles', '/m/H/1.flac'), (5, 'Abbey', 'Beatles', '/m/D/1.flac')]

@@ -1639,8 +1639,8 @@ def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, store
 
 @pytest.mark.parametrize('row, key, pod', [('Hide Duplicate Albums', 'CFDUPALBUMS', 'POD_CF_DUP_ALBUMS'),
                                            ('Hide Duplicate Songs', 'CFDUPSONGS', 'POD_CF_DUP_SONGS')])
-@pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])
-def test_the_hide_duplicate_switches_are_off_unless_1_and_save_their_key(fw, row, key, pod, stored, on):
+@pytest.mark.parametrize('stored, on', [(None, 1), (b'0', 0), (b'1', 1), (b'2', 1)])
+def test_the_hide_duplicate_switches_are_on_unless_0_and_save_their_key(fw, row, key, pod, stored, on):
     ui = Ui(fw)
     page = display(fw, ui, **({key: stored} if stored else {}))
     ui.click(button_of(page.view(), 'Cover Flow'))

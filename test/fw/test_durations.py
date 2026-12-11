@@ -92,6 +92,7 @@ def test_a_label_reads_the_switch_itself(fw, song, stock_clock):
 
 
 def test_no_label_with_the_switch_off_though_long_songs_measured(fw, song, stock_clock):
+    Config(fw, SCANDURATIONS=b'0')
     Files(fw, {LENGTHS: lengths((b'/m/a', 225))})
     out = C.create_string_buffer(b'junk', 24)
     fw.fn('duration_text', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a'))
@@ -1010,7 +1011,7 @@ def test_a_centred_album_list_shows_each_song_s_artist_and_length(fw, ui, song, 
 
 @pytest.mark.parametrize('theme', [0, 2])
 def test_a_centred_album_list_with_no_artist_or_length_keeps_single_rows(fw, ui, song, stock_clock, st, theme):
-    st('scan_durations').value = 0
+    st('scan_durations').value, st('pod_read').value = 0, 1
     page, rows, heights, _ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', end=200)], theme)
     assert rows == [('One', None)] and heights == {fw.fn('page_h', C.c_int, C.c_int)(48)}
 
@@ -1026,7 +1027,7 @@ def test_a_song_with_no_artist_shows_its_length_alone(fw, ui, song, stock_clock,
 # Without lengths the rows stay one line, as many songs on a screen as before: no artist, the rules still drawn.
 @pytest.mark.parametrize('theme', [0, 2])
 def test_without_lengths_the_rows_stay_one_line_with_no_artist(fw, ui, song, stock_clock, st, theme):
-    st('scan_durations').value = 0
+    st('scan_durations').value, st('pod_read').value = 0, 1
     tracks = [song(b'/m/a.flac', b'One', b'Band', end=200), song(b'/m/b.flac', b'Two', b'Band')]
     page, rows, heights, _ = album_list(fw, ui, song, tracks, theme, b'Band')
     assert rows == [('One', None), ('Two', None)] and heights == {fw.fn('page_h', C.c_int, C.c_int)(48)}
@@ -1043,7 +1044,7 @@ def test_a_compilation_shows_each_song_s_artist_unless_the_album_has_one(fw, ui,
 
 @pytest.mark.parametrize('title,canvas', [(b'A' * 34, True), (b'Blue', False)])  # scrolls, or no canvas: no rules
 def test_no_title_rules_for_a_name_that_scrolls_or_no_canvas(fw, ui, song, stock_clock, st, title, canvas):
-    st('scan_durations').value = 0
+    st('scan_durations').value, st('pod_read').value = 0, 1
     page, *_ = album_list(fw, ui, song, [song(b'/m/a.flac', b'One', b'X')], 2, title=title, canvas=canvas)
     assert not rules(fw, ui, page)
 
