@@ -4,13 +4,12 @@
  * the chooser (addon_game_start). The chooser's state is in the scratch. */
 #include "navigation.h" /* the theme, its scheme and the final-colour rows */
 
-/* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from y: from x, centred on
+/* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from 0: from x, centred on
  * it or ending at it. A theme with capitals on Home (Minimal) takes them here too, SUDO_TRACK
  * apart. Returns its width. Shared with app_store.c.
  * ponytail: capitals of a to z alone; a translation's other letters stay as written.
  */
-int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
-            int align) {
+int text_at(canvas_t *canvas, const char *s, int x, int h, unsigned px, unsigned color, int align) {
     unsigned wide[41], n = wide_text(wide, 41, s);
     int cw[40], w = 0, caps = theme()->caps_home, fpx = (int)px;
     for (unsigned k = 0; caps && k < n; ++k)
@@ -24,7 +23,7 @@ int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, u
     w -= track;
     x -= w * align / 2;
     for (unsigned k = 0; k < n; x += cw[k], k += step) {
-        int r[4] = { x - 1, y, cw[k] - track + 2, h };
+        int r[4] = { x - 1, 0, cw[k] - track + 2, h };
         draw_centred(canvas, &wide[k], step, r, px, color);
     }
     return w;

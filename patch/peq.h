@@ -1013,10 +1013,9 @@ int store_tabs_key(widget_t *top, unsigned key);
 void store_tabs_set(widget_t *strip, int tab, const int *updates);
 void store_state(widget_t *item, int state);
 void store_paint(widget_t *w, canvas_t *canvas);
-/* games.c: s in the theme's face at px, h rows from y: align 0 from x, 1 centred on it, 2 ending at
+/* games.c: s in the theme's face at px, h rows from 0: align 0 from x, 1 centred on it, 2 ending at
  * it; Minimal's capitals spaced. Its width. */
-int text_at(canvas_t *canvas, const char *s, int x, int y, int h, unsigned px, unsigned color,
-            int align);
+int text_at(canvas_t *canvas, const char *s, int x, int h, unsigned px, unsigned color, int align);
 enum { LEFT, MID, RIGHT };      /* text_at's align */
 const char *shelf_busy(void);   /* netupdate.c: the app folder a job replaces */
 const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved into */

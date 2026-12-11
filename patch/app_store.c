@@ -167,7 +167,7 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
             /* on a card theme's page another name is quiet as the switch's below */
             unsigned quiet = i != tab && st.card_page ? card_theme_quiet() : 0;
             ui_ink_raw(quiet != 0);
-            int tw = text_at(canvas, tr(tab_names[i]), x, 0, h, 17,
+            int tw = text_at(canvas, tr(tab_names[i]), x, h, 17,
                              rgba(i == tab       ? 0xffffff
                                   : quiet        ? quiet & 0xffffff
                                   : st.card_page ? SUDO_MUTED
@@ -230,7 +230,7 @@ static void paint_row(widget_t *w, canvas_t *canvas, int state) {
     unsigned ink = state != 1 ? SUDO_MUTED : card ? 0xffffff : accent_tone(0);
     if (lit) row_look(&ink, &raw);
     if (raw) ui_ink_raw(1);
-    text_at(canvas, tr(words[state]), card ? 375 - 16 : 375 - 20, 0, h, face_px(12), rgba(ink, 255),
+    text_at(canvas, tr(words[state]), card ? 375 - 16 : 375 - 20, h, face_px(12), rgba(ink, 255),
             RIGHT);
     if (raw) ui_ink_raw(0);
 }
