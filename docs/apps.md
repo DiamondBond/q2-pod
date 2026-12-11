@@ -126,13 +126,8 @@
     <td></td>
   </tr>
   <tr valign="top">
-    <td><b><a href="https://github.com/lampsonlnguyen/q2-wallpapers">Wallpapers</a></b></td>
-    <td>Browse and download wallpaper collections, which Ambient shows behind its music, in <b>Library → Apps → Wallpapers</b>.</td>
-    <td></td>
-  </tr>
-  <tr valign="top">
     <td><b><a href="https://github.com/lampsonlnguyen/q2-toolbox">Toolbox</a></b></td>
-    <td>Wallpapers, Lock Screen pictures, fonts, the Now Playing background, default album art and the startup screen in one place, in <b>Library → Apps → Toolbox</b>. <b>Library → Apps → Apply Toolbox Changes</b> applies the picks; set it in <b>System settings → Power → Boot to</b> to keep them after a restart.</td>
+    <td>Wallpaper collections (Ambient shows them behind its music), Lock Screen pictures, fonts, the Now Playing background, default album art and the startup screen in one place, in <b>Library → Apps → Toolbox</b>. <b>Library → Apps → Apply Toolbox Changes</b> applies the picks; set it in <b>System settings → Power → Boot to</b> to keep them after a restart.</td>
     <td></td>
   </tr>
   <tr valign="top">

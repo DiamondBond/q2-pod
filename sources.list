@@ -29,7 +29,6 @@ DiamondBond/q2-videos Videos
 js-surya/q2-tailscale Tailscale
 js-surya/q2-vault Vault
 DiamondBond/q2-devices Devices
-lampsonlnguyen/q2-wallpapers Wallpapers
 lampsonlnguyen/q2-toolbox Toolbox
 # Photos shows the pictures on the card. Firmware that still has its own Photos skips the id photos.
 lampsonlnguyen/q2-photos Photos
