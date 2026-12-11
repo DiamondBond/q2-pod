@@ -1500,8 +1500,6 @@ Q2 Pod has no games of its own: the card games are all there is. **Games** is th
 - **Modern** (`modern`): where the selection is a band (`painter[PAINT_SELECTION]`, Modern): the chosen row on the accent's bar.
 - **Minimal** (`minimal`): otherwise a dark box, with a dot beside the chosen row where the selection is a card (Minimal).
 
-**Saves.** Saved games and best scores are not carried over. Q2 Pod does not read or write `/mnt/data/ringnav-sudoku`, `-solitaire`, `-vortex` or `-snake`, and does not delete them: they stay on the card.
-
 ## Spotify
 
 **Spotify** is Streaming's row after stock's (`ringnav_stream`, after `stream_page_init`'s rows in `scroll_view_streamsset`, a `library_into` row with `assets/icons/stream_spotify.png`, Spotify's logo as a 52 px palette PNG with `list_tidal`'s inode metadata). It opens the browser (below; without `librespot` on the card, `spotify_page` saying so), a runtime window (`patch/spotify.c`), for librespot, a Spotify Connect receiver built from the [q2-librespot](https://github.com/DiamondBond/q2-librespot) fork (branch `shanlingq2`; hard-float, linked against the stock glibc, 19.5 MB, so it stays on the card). Nothing of it is in the firmware: the card's `/mnt/mmc/.spotify/` holds `librespot`, its launcher `run`, the sink `aplay.sh`, the saved login `cache/` and the logs.
