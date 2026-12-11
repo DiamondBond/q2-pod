@@ -1332,6 +1332,11 @@ def english_ui(rel, data):
 FONT = 'release/assets/default/raw/fonts/default.ttf'
 QUOTES = {0x2018: 0x27, 0x2019: 0x27, 0x201c: 0x22, 0x201d: 0x22}
 
+def font_bytes(font):
+    out = io.BytesIO()
+    font.save(out, reorderTables=False)
+    return out.getvalue()
+
 def font_quotes(data):
     """Only cmap is decompiled; fontTools copies every other table's bytes as they are, and head keeps
     its stock timestamp so the build is reproducible."""
@@ -1351,9 +1356,7 @@ def font_quotes(data):
     empty.coordinates.toInt()
     empty.recalcBounds(glyf)
     hmtx[cmap[0x2661]] = hmtx[cmap[0x2665]] = (hmtx[cmap[0x2665]][0] + 32, full.xMin)  # a gap between hearts
-    out = io.BytesIO()
-    font.save(out, reorderTables=False)
-    return out.getvalue()
+    return font_bytes(font)
 
 FACE_RANGES = (       # what the two bundled faces keep of their sources: a row per script
     (0x20, 0x52f),    # Latin, Greek, Cyrillic
@@ -1433,9 +1436,7 @@ def font_letters(data):
             if table.isUnicode(): table.cmap[cp] = letter
     check(all(u in font.getBestCmap() for lo, hi in STOCK_LETTERS for u in range(lo, hi + 1)), "Font without its letters' parts")
     font['post'].formatType = 3.0
-    out = io.BytesIO()
-    font.save(out, reorderTables=False)
-    return out.getvalue()
+    return font_bytes(font)
 
 PLAY_MARK = 0x25b6
 
@@ -1501,13 +1502,11 @@ def subset_font(src, family, ranges_macro, notice=None):
         for key in ('FullName', 'FamilyName'):
             setattr(top, key, getattr(top, key).replace(old, family).replace(old.replace(' ', ''), family.replace(' ', '')))
         check(old.split()[0] not in ''.join(cff.fontNames + [top.FullName, top.FamilyName]), f'{label} font CFF name keeps {old.split()[0]}')
-    out = io.BytesIO()
-    font.save(out, reorderTables=False)
     runs = []
     for u in have:
         if runs and runs[-1][1] + 1 == u: runs[-1][1] = u
         else: runs.append([u, u])
-    return out.getvalue(), f'#define {ranges_macro} {{' + ','.join(f'0x{u:x}' for r in runs for u in r) + '}'
+    return font_bytes(font), f'#define {ranges_macro} {{' + ','.join(f'0x{u:x}' for r in runs for u in r) + '}'
 
 # The bold face (navigation.c theme_font; Modern's Now Playing title, Classic's fallback where its own lacks a character): Liberation Sans Bold (OFL, assets/fonts), cut to its Latin
 # (Vietnamese's letters with tone marks too), Greek, Cyrillic and punctuation, with a play mark (play_mark). BOLD_RANGES, from the same cmap, lists exactly what it keeps, so a
@@ -1587,9 +1586,7 @@ def cut_font(data, keep):
     sub = subset.Subsetter(options)
     sub.populate(unicodes=[c for c in font.getBestCmap() if keep(c)])
     sub.subset(font)
-    out = io.BytesIO()
-    font.save(out, reorderTables=False)
-    return out.getvalue()
+    return font_bytes(font)
 
 def font_names(data):
     from fontTools.ttLib import TTFont

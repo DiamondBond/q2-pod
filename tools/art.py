@@ -11,13 +11,13 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 from build import ROOT, need
-from ipod import CLASSIC_LIGHT_FONT_SRC, STATE_W, inc
+from ipod import CLASSIC_LIGHT_FONT_SRC, STATE_W
 from theme import CHOICES
 
 SUB = 8  # sub-rows per pixel; columns are exact within a sub-row
 
 
-def _arc(p0, rx, ry, phi, large, sweep, p1, steps=48):
+def _arc(p0, rx, ry, phi, large, sweep, p1):
     """SVG's endpoint arc as points after p0."""
     c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
     dx, dy = (p0[0] - p1[0]) / 2, (p0[1] - p1[1]) / 2
@@ -37,8 +37,8 @@ def _arc(p0, rx, ry, phi, large, sweep, p1, steps=48):
     elif not sweep and d > 0:
         d -= 2 * math.pi
     out = []
-    for i in range(1, steps + 1):
-        a = a0 + d * i / steps
+    for i in range(1, 49):
+        a = a0 + d * i / 48
         x, y = rx * math.cos(a), ry * math.sin(a)
         out.append((c * x - s * y + cx, s * x + c * y + cy))
     return out

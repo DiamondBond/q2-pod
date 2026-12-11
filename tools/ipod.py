@@ -537,15 +537,15 @@ def status_bar(root, g=SET0):
         check('xm=50,s=5)' in layout, 'Unexpected status bar layout')
         view[2]['children_layout'] = layout.replace('xm=50,s=5', f'xm={x},s={inc("STATUS_GAP")}')
     room = int(375 - xm - (375 / 2 + (m['clock_text'] if m else CLOCK_TEXT) / 2 + (CLASSIC_LIGHT_CLOCK_GAP if m else CLOCK_GAP)))
+    # bar_sync's gate reads BATT_ROOM, the built-in bar's, past this room: Classic offers only the modes the gate
+    # exempts (test_theme); Compact, with the stock battery, offers all four, a group reaching BATT_ROOM kept
+    for name in STATUS_HIDDEN:
+        box = widgets[name][1]
+        box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
+        root[3].append(widgets[name])
     if m:  # every icon, and the battery with the column of soft edge left of it
         reach = BT_REACH + 2 * inc('STATUS_GAP') + widgets['img_wifi'][1][2] + 1 + g.batt_w + inc('BATT_NUB_W')
         check(reach <= room, f'Status bar battery needs {reach}px of {room}px')
-        # bar_sync's gate reads BATT_ROOM, the built-in bar's, past this room: Classic offers only the modes the gate
-        # exempts (test_theme); Compact, with the stock battery, offers all four, a group reaching BATT_ROOM kept
-        for name in STATUS_HIDDEN:
-            box = widgets[name][1]
-            box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
-            root[3].append(widgets[name])
         face = {f'style:{s}:{k}': v for s in ('normal', 'disable', 'focused')
                 for k, v in (('font_size', str(g.bar_px)), ('font_name', CLASSIC_LIGHT_FONT_NAME))}
         # Classic shows no EQ: stock still updates it, drawn above the bar, floating at the room's left edge, where
@@ -570,10 +570,6 @@ def status_bar(root, g=SET0):
     check(width >= CLOCK_MIN and right[1][0] + right[1][2] == 375, f'Status bar clock {width}px, too narrow')
     reach = BT_REACH + 2 * inc('STATUS_GAP') + widgets['img_wifi'][1][2] + max(BATT_PCT_W, BATT_H_W, inc('BATT_INSIDE_W') + inc('BATT_NUB_W'))
     check(BATT_ROOM == room and reach <= room, f'Status bar battery needs {reach}px of {room}px')
-    for name in STATUS_HIDDEN:
-        box = widgets[name][1]
-        box[0], box[3] = -200, g.bar  # still updated by stock, drawn off-screen
-        root[3].append(widgets[name])
     root[3].append(['label', [STATUS_MARGIN, 0, 28, g.bar], {
         'name': 'label_idle', 'text': 'Q2', 'visible': 'false',
         'style:normal:font_size': '18', 'style:normal:text_color': '#FFFFFF',
@@ -591,14 +587,14 @@ def status_bar(root, g=SET0):
 PLAYING_PAGE = 'playing_page.bin'
 
 
-def plain_slider(props, track, fill, bar):
+def plain_slider(props, bar):
     """A slider's props drawn in plain colour (stock slider paint uses bg/fg_color without images). The
     style has no theme entry, but stock still reads its default slider style's thumb icon for it, so the
     payload clears the icon in every state (np_bar.c slider_knobless): stock then fills exactly to the value,
     and slide_with_bar keeps tap and drag."""
     props = {k: v for k, v in props.items() if not k.endswith((':bg_image', ':fg_image', ':icon', ':y_offset'))}
-    restyle(props, ':bg_color', track)
-    restyle(props, ':fg_color', fill)
+    restyle(props, ':bg_color', NP_TRACK)
+    restyle(props, ':fg_color', NP_FILL)
     props.update(style='s_ipod_progress', bar_size=str(bar))
     return props
 
@@ -607,7 +603,7 @@ def np_slider(slider, x, cy, w, h):
     """Now Playing's progress bar: an h-high plain track centred on row cy in an NP_TOUCH-high slider,
     the accent's fill and the Theme's height set at runtime (np_bar.c np_fill, np_theme)."""
     slider[1] = [x, cy - NP_TOUCH // 2, w, NP_TOUCH]
-    slider[2] = plain_slider(slider[2], NP_TRACK, NP_FILL, h)
+    slider[2] = plain_slider(slider[2], h)
     # No thumb: stock skips the dragger only when border_color is clear and there is no icon (slider_knobless).
     for state in ('normal', 'pressed', 'over', 'disable', 'focused'):
         slider[2][f'style:{state}:border_color'] = '#00000000'
@@ -958,7 +954,7 @@ def quick_settings(root):
     bright[1] = [375 - QS_EDGE - QS_SUN, (QS_TOUCH - QS_SUN) // 2, QS_SUN, QS_SUN]
     track = [QS_EDGE + QS_SUN + 12, 0, 375 - 2 * (QS_EDGE + QS_SUN + 12), QS_TOUCH]
     check(slider[2].get('slide_with_bar') == 'true', 'Unexpected brightness slider')
-    props = plain_slider(slider[2], NP_TRACK, NP_FILL, QS_BAR)  # Now Playing's; the accent at runtime (quick_fill)
+    props = plain_slider(slider[2], QS_BAR)  # Now Playing's; the accent at runtime (quick_fill)
     props.update(self_layout='default(x={},y=0,w={},h={})'.format(*track[::2], QS_TOUCH), dragger_size=str(QS_TOUCH))
     slider[1], slider[2] = track, props
 
@@ -1141,10 +1137,8 @@ ART_PLACEHOLDERS = {'default_album_big.png': 110 - 2 * (inc('TILE_INSET') + inc(
 
 
 def sized_art(data, size):
-    w, h = size if isinstance(size, tuple) else (size, size)
-    px = min(w, h)
-    return imagemagick('png:-', '-filter', 'Lanczos', '-resize', f'{px}x{px}!', '-background', 'black' if w != h else 'none',
-                       '-gravity', 'center', '-extent', f'{w}x{h}', *PNG_OUT, data=data)
+    return imagemagick('png:-', '-filter', 'Lanczos', '-resize', f'{size}x{size}!', '-background', 'none',
+                       '-gravity', 'center', '-extent', f'{size}x{size}', *PNG_OUT, data=data)
 
 
 def settings_icon(name, data):
@@ -1173,7 +1167,7 @@ def slider_plain(path, root):
     if path not in SETTINGS_SLIDERS:
         return
     slider, = [n for n in walk(root) if n[0] == 'slider']
-    slider[2] = plain_slider(slider[2], NP_TRACK, NP_FILL, 8)
+    slider[2] = plain_slider(slider[2], 8)
     for state in ('normal', 'pressed', 'over', 'disable', 'focused'):
         slider[2].update({f'style:{state}:round_radius': '4',
                           f'style:{state}:border_color': '#00000000'})
