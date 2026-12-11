@@ -136,6 +136,9 @@ TEST = r"""
 #undef pthread_create
 #undef sem_post
 #undef memcpy
+/* the shipped styles: shipped (CF_SHIPPED), and shipped3[ti] for theme ti (CF_SHIPPED0..2) */
+static const cf_style_t shipped = CF_SHIPPED;
+static const cf_style_t shipped3[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
 int coverflow_home(void *, void *), coverflow_player_cover(const char *, const char *, int, int);
 int coverflow_artist(void *albums, void *guests);
 const char *track_name(char *, unsigned, void *);
@@ -3200,14 +3203,13 @@ static int quad_cols(const int *q) { /* whether draw_quad draws any column of q:
 }
 static void held_row(void) {
     static unsigned f[300 * PITCH], g[300 * PITCH], art[43][160 * 160];
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     const cf_style_t fixture = shim_themes[1].cf;
     #define ART(a) (abs(a) <= 21 ? art[(a) + 21] : 0) /* album a */
     for (int i = 0; i < 43; ++i)
         for (int k = 0; k < 160 * 160; ++k) art[i][k % 160 * 160 + k / 160] = 0xff000000u | ((unsigned)(i * 160 * 160 + k) * 2654435761u >> 8 & 0xffffff);
     square_art = 1, classic = 1;
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page();
         const cf_style_t *cs = &shim_themes[1].cf;
         int mirror[2][43][6] = { { { 0 } } };
@@ -3341,11 +3343,10 @@ static int fold_x(int xc, int zc, int c, int s, int eye, int u) { /* project()'s
     return (xc + (u * c >> 16)) * eye / (eye + zc - (u * s >> 16));
 }
 static void fold_clearance(void) {
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     const cf_style_t fixture = shim_themes[1].cf;
     classic = 1;
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         const cf_style_t *cs = &shim_themes[1].cf;
         for (int lean = -1; lean <= 1; lean += 2) {
             hold_formed(lean);
@@ -3424,7 +3425,6 @@ static void fold_clearance(void) {
 void cf_shelf_still(int still);
 static void fold_frames(void) {
     static unsigned f[300 * PITCH], g[300 * PITCH], one_f[300 * PITCH], art[15][160 * 160], line[15][CF_VIEW_W];
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     const cf_style_t fixture = shim_themes[1].cf;
     const unsigned *ring[15];
     for (int i = 0; i < 15; ++i) {
@@ -3433,7 +3433,7 @@ static void fold_frames(void) {
     }
     square_art = 1, classic = 1;
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page();
         const cf_style_t *cs = &shim_themes[1].cf;
         int H = cs->view_h, hz = cs->top + 160 * cs->horizon / 100;
@@ -3559,14 +3559,13 @@ static int turned_on(int frac, float lead, float enter, int lean, float at) { /*
 }
 static void enter_frames(void) {
     static unsigned f[300 * PITCH], g[300 * PITCH], one_f[300 * PITCH], last_f[300 * PITCH], art[43][160 * 160], line[15][CF_VIEW_W];
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     const cf_style_t fixture = shim_themes[1].cf;
     #define ART(a) (abs(a) <= 21 ? art[(a) + 21] : 0) /* album a from frac's centre */
     for (int i = 0; i < 43; ++i)
         for (int k = 0; k < 160 * 160; ++k) art[i][k % 160 * 160 + k / 160] = 0xff000000u | ((unsigned)(i * 160 * 160 + k) * 2654435761u >> 8 & 0xffffff);
     square_art = 1, classic = 1;
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page(); /* cf_restyle's */
         const cf_style_t *cs = &shim_themes[1].cf;
         int H = cs->view_h, hz = cs->top + 160 * cs->horizon / 100;
@@ -3776,7 +3775,6 @@ static void enter_frames(void) {
    the cover coming in at the edge. ---- */
 void cf_shelf_still(int still);
 static void rest_pinned(void) {
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     static const unsigned pinned[3] = { 0x09b59e69u, 0x40a22303u, 0x09b59e69u };
     static unsigned f[300 * PITCH], art[15][160 * 160];
     const cf_style_t fixture = shim_themes[1].cf;
@@ -3787,14 +3785,14 @@ static void rest_pinned(void) {
     classic = 1;
     cf_shelf_still(1); /* nothing moving, as coverflow_paint has it */
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page();
         unsigned hash = 2166136261u;
         for (light = 0; light < 2; ++light)
             for (square_art = 0; square_art < 2; ++square_art) {
                 for (unsigned i = 0; i < sizeof f / 4; ++i) f[i] = 0;
                 coverflow_render(f, PITCH, 0, ring + 4);
-                for (int i = 0; i < shipped[ti].view_h * PITCH; ++i) hash = (hash ^ f[i]) * 16777619u;
+                for (int i = 0; i < shipped3[ti].view_h * PITCH; ++i) hash = (hash ^ f[i]) * 16777619u;
             }
         if (hash != pinned[ti]) fprintf(stderr, "rest_pinned: theme %d 0x%08xu\n", ti, hash);
         assert(hash == pinned[ti]);
@@ -3849,7 +3847,6 @@ static int edge_levels(const unsigned *a, const unsigned *b, int h) { /* the mos
 }
 static void edge_drawn(void) {
     static unsigned f[300 * PITCH], last[300 * PITCH], g[300 * PITCH];
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     static const float leads[] = { 0, .05f, .3f, 1, 2, 3.2f, 5 };
     static const int row_out_min[3] = CF_ROW_OUT_MIN; /* tools/theme.py's, each theme's */
     const cf_style_t fixture = shim_themes[1].cf;
@@ -3857,7 +3854,7 @@ static void edge_drawn(void) {
         for (int k = 0; k < 160 * 160; ++k) edge_art[i][k % 160 * 160 + k / 160] = 0xff000000u | ((unsigned)(i * 160 * 160 + k) * 2654435761u >> 8 & 0xffffff);
     square_art = 1, classic = 1;
     for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page(); /* cf_restyle's */
         const cf_style_t *cs = &shim_themes[1].cf;
         for (int t = 2 * ONE; t <= 15 * ONE / 2; t += ONE / 16) assert(cf_pose_bright(t) == cs->bright2);
@@ -3865,7 +3862,7 @@ static void edge_drawn(void) {
             for (int dir = -1, c = v % 9; dir <= 1; dir += 2) { /* c 0: at rest; 1-6: the row at speed at leads[c]; 7, 8: held, 8 at row_out_min */
                 int look = v < 9 ? 1 : c % 3 ? 1 + c % 3 : 0; /* light << 1 | square */
                 light = look >> 1, square_art = look & 1;
-                shim_themes[1].cf.row_out = c == 8 ? row_out_min[ti] : shipped[ti].row_out;
+                shim_themes[1].cf.row_out = c == 8 ? row_out_min[ti] : shipped3[ti].row_out;
                 if (c < 7) cf_thumb_enter(0, 0, 0), cf_thumb_lead(c ? dir * leads[c] : -1);
                 else hold_formed(-dir), cf_thumb_enter(-dir, 0, 0);
                 /* half an album on from one cover is half an album back from the next: no cover cut
@@ -3903,7 +3900,7 @@ static void edge_drawn(void) {
                     memcpy(last, f, sizeof last), last_at = at, last_mid = mid, last_frac = frac;
                 }
             }
-        light = 0, shim_themes[1].cf.row_out = shipped[ti].row_out;
+        light = 0, shim_themes[1].cf.row_out = shipped3[ti].row_out;
         /* The shelf moving, a tenth to nine tenths (odd) of a touch glide's or a step's album either way:
            both edges' covers whole, each side shows as many covers in their bodies (reflections out
            of the frame, reflect_top 0; rounded corners) as the other, give or take the one the
@@ -3938,7 +3935,7 @@ static void edge_drawn(void) {
                     assert(0);
                 }
             }
-        shim_themes[1].cf = shipped[ti], square_art = 1;
+        shim_themes[1].cf = shipped3[ti], square_art = 1;
         cf_thumb_enter(0, 0, 0), cf_thumb_lead(-1), cf_thumb_lean(0);
         edge_frame(f, 0, 0, 1 << 30); /* cf_corners' table square again (the flip's frames draw with it) */
         close_page();
@@ -3969,7 +3966,6 @@ static int th_step(int dir) { /* one letter on (1) or back (-1): under one's tra
     return r;
 }
 static void thumb_shipped(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     shim_themes[1].cf.jump_ticks = 0; /* letters off for the cap: its spin outlasts jump_ms */
@@ -4215,7 +4211,6 @@ static int named_album(widget *covers_view, int n) {
     return i < n ? i : -1;
 }
 static void letters_176(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     big_library = 0;
@@ -4424,14 +4419,13 @@ static void letters_176(void) {
    second, gone by the landing, and none with Fast Navigation on, which keeps the row at speed. ---- */
 void cf_thumb_arch(float arch), cf_arch_pose(int t, float arch, int *out);
 static void arch(void) {
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     static unsigned f[300 * PITCH];
     const cf_style_t fixture = shim_themes[1].cf;
     const unsigned *wide[15], **ring = flat_ring(wide);
     classic = 1, frame_fail = 0, square_art = 1, pressed = 0, big_library = 0;
     for (int ti = 0; ti < 3; ++ti) {
         const cf_style_t *cs = &shim_themes[1].cf;
-        shim_themes[1].cf = shipped[ti];
+        shim_themes[1].cf = shipped3[ti];
         open_page();
         int span = cs->arch_span * ONE / 100, sine = 0;
         assert(span >= ONE && cs->arch_full > cs->arch_at && cs->arch_tau && cs->swing == 2);
@@ -4458,7 +4452,7 @@ static void arch(void) {
         assert(abs(col_top(f, CF_CX) - top) <= 1 && slot_of(f[(top + h / 2) * PITCH + CF_CX]) == 3);
         close_page();
     }
-    shim_themes[1].cf = shipped[1];
+    shim_themes[1].cf = shipped3[1];
     open_page();
     widget *s = slide();
     int *offset = (int *)(s->raw + SLIDE_OFFSET);
@@ -4832,7 +4826,6 @@ static void cancel_build(void) {
 /* Letters last until the lift: a slow turn, a still thumb and a turn back keep them, the row leaning
    the way they began, each letter re-centring it on that letter's first album, the letter held. */
 static void thumb_letters_held(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     open_classic();
@@ -4946,7 +4939,6 @@ static int target_x(int *index, int n, int to) { /* the letter's cover's middle 
     return cf_cover_x(th[T_FOLD] ? 0 : o, (int)((th[T_POS] - (float)q) * ONE));
 }
 static void letters_slide(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static unsigned before[CF_VIEW_H * CF_VIEW_W];
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
@@ -5056,16 +5048,15 @@ static void letters_slide(void) {
    there. In every theme (Classic and Modern take Minimal's by extends) fold_near is the same and at
    most 50, and the sweep reaches a hand-off over a third of an album out. ---- */
 static void lift_handoff(void) {
-    static const cf_style_t shipped[3] = { CF_SHIPPED0, CF_SHIPPED, CF_SHIPPED2 };
     static char nm[101][32];
     const cf_style_t fixture = shim_themes[1].cf;
     int keep = albums, starts[3] = { keep + 5, keep + 30, keep + 45 }, runs = 0;
     float far = 0;
-    for (int t = 0; t < 3; ++t) assert(shipped[t].fold_near == shipped[1].fold_near && shipped[t].fold_near <= 50);
+    for (int t = 0; t < 3; ++t) assert(shipped3[t].fold_near == shipped3[1].fold_near && shipped3[t].fold_near <= 50);
     for (int i = 0; i < 101; ++i) /* 40 letters of one album ('0' to 'W'), one of 60, one of one */
         snprintf(nm[i], 32, "%c lift %03d", i < 40 ? '0' + i : i < 100 ? 'X' : 'Y', i), album(nm[i], 0);
     rescan();
-    shim_themes[1].cf = shipped[1];
+    shim_themes[1].cf = shipped3[1];
     open_classic();
     widget *s = slide(), *covers_view = &w[s->parent];
     int n = s->nkids, *index = (int *)(s->raw + SLIDE_INDEX);
@@ -5109,7 +5100,6 @@ static void lift_handoff(void) {
    lift on the way in lets the entry end and the row come near, then folds onto that letter's first
    album. ---- */
 static void letters_entry(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static unsigned before[CF_VIEW_H * CF_VIEW_W];
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
@@ -5205,7 +5195,6 @@ static void letters_entry(void) {
    entry's speed v lands with no overshoot) and past the caption's own letter, either way. (CF_HANDOVER_LOG
    set: each pass's median move and the row's spacing, px.) ---- */
 static void entry_handover(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static char nm[200][32];
     const cf_style_t fixture = shim_themes[1].cf;
     int keep = albums;
@@ -5313,7 +5302,6 @@ static void entry_handover(void) {
    the median cover's speed never grows more than 1.6x from a pass to the next. Each lands on the
    first album of the letter its letters went to. (CF_SPINS_LOG set: each run's numbers.) ---- */
 static void real_spins(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static char nm[600][32], lib[600], keep_rec[64][0x60], keep_nm[64][64], keep_pa[64][600];
     static float med[600], top[600];
     static int ms_of[600], mode[600];
@@ -5417,7 +5405,6 @@ static void real_spins(void) {
    row never turns round at many times the spin's speed; and the lift lands on the letter the steps
    went to. Swept over where in the slide the turn comes. ---- */
 static void letters_turn_back(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static char nm[184][32];
     const cf_style_t fixture = shim_themes[1].cf;
     int keep = albums, sizes[5] = { 8, 80, 8, 80, 8 }, reversed = 0;
@@ -5467,7 +5454,6 @@ static void letters_turn_back(void) {
    steering nothing meanwhile; then the thumb lets go there. Centre, Return, a touch or leaving the
    page, in letters or folding, land at once on the caption's album, with no fold. */
 static void fold_flow(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     open_classic();
@@ -5642,7 +5628,6 @@ static void at_cap(int by_letters) {
     assert(by_letters ? CAPTION(*index) : !strcmp(album_caption(covers_view), named));
 }
 static void unlettered_sorts(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     shim_themes[1].cf = shipped;
     open_classic();
@@ -5685,7 +5670,6 @@ static void unlettered_sorts(void) {
    from where it is. A spin fast enough to step a letter a pass, and a slow one; then a lift lands on
    the last letter shown. ---- */
 static void short_letters(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static const char lib[] = "ABBCDDEFFGH"; /* 8 letters of one or two albums */
     static char nm[sizeof lib][32], keep_rec[64][0x60], keep_nm[64][64], keep_pa[64][600];
     const cf_style_t fixture = shim_themes[1].cf;
@@ -5748,7 +5732,6 @@ static void by_years(int old) {
     };
     static const int year[2][9] = { { 2001, 2001, 1994, 1994, 1987 }, { 1987, 1994, 1994, 2001, 2001 } };
     static const int firsts[2][4] = { { 0, 2, 4, 5 }, { 0, 1, 3, 5 } }; /* each year's first album */
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     year_old = old;
     for (int i = 0; i < 6; ++i) ranked[i] = order[old][i], rank_year[i] = year[old][i];
@@ -5856,7 +5839,6 @@ static int read_half(int a, unsigned *half) { /* album a's half copy, 80 x 80 */
     return ok;
 }
 static void half_art(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     static unsigned tex[160 * 160], half[80 * 80], wide[15][160 * 160], f[300 * PITCH];
     const cf_style_t fixture = shim_themes[1].cf;
     char path[600], name[8];
@@ -6185,7 +6167,6 @@ static double wall_ms(void) {
 }
 #define FILL_FRAMES 2 /* the frames after a letter step with a cover drawn waiting, at most */
 static void loader_test(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     char path[600];
     int n = albums, canvas[16] = { 0 }, *index;
@@ -6486,7 +6467,6 @@ static void loader_test(void) {
    end: they don't ask again (loader_test), the next letters ask once again, and with the memory
    back they get them. */
 static void no_more_reset(void) {
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     int n = albums, canvas[16] = { 0 }, *index;
     widget *s;
@@ -7472,7 +7452,6 @@ static void rows_hear(int cd_num) { rows_heard = cd_num; }
 static void land_playlist(void);
 static void playlist_covers(void) {
     static char lists[2][0x60];
-    static const cf_style_t shipped = CF_SHIPPED;
     const cf_style_t fixture = shim_themes[1].cf;
     char url[600];
     unsigned kept = saved_key(), was[5] = { classic, frame_fail, square_art, pressed, embedded_fails };
@@ -7786,7 +7765,6 @@ static int land_canvas[32];
 static char land_lcd[0x200];
 static void *land_mcl; /* MCL_POS's page, mapped for the queue's position */
 static void land_values(int on) {
-    static const cf_style_t shipped = CF_SHIPPED;
     cf_style_t *c = &shim_themes[1].cf;
     assert(shipped.land_press == 0 && shipped.land_ms == 400 && shipped.land_hold == 2000 && shipped.land_np_at == 90);
     c->land_press = on ? shipped.land_press : 0, c->land_ms = on ? shipped.land_ms : 0;

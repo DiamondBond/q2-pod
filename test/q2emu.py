@@ -20,12 +20,13 @@ for name,key in (('demo','demo_sha256'),('stock-demo','stock_demo_sha256'),('pat
 assert manifest['version'] == (dev_tag(manifest['dev']) if manifest.get('dev') else TAG), 'Wrong version'
 assert manifest.get('compact_code')
 from ipod import INC, O  # patch/offsets.inc and its integer #defines
-from theme import MOTION_WIDGET, MOTION_WINDOW, SCHEME_MODE_OFF, THEME_GEOM_OFF, THEME_MOTION_OFF, builtins as theme_builtins, geometry_sets
+from theme import MOTION_WIDGET, MOTION_WINDOW, SCHEME_MODE_OFF, THEME_GEOM_OFF, THEME_MOTION_OFF, builtins as theme_builtins, geometry_sets, ACCENT_TONES
 from theme import turn, GLOSS_TOP, GLOSS_EDGE, derive_gloss, pale as pale_tone, mix  # tools/theme.py: the derived accents' bands
+from rebase import s16  # tools/rebase.py: a 16-bit word read as signed
 GEOMS=[g.name for g in geometry_sets(theme_builtins())]; GEOM_CLASSIC_LIGHT,GEOM_CLASSIC_LIGHT_TEXT=GEOMS.index('classic-light'),GEOMS.index('classic-light-text')
 DC=O['DOUBLE_CLICK_MS']  # centre double-press window
 # iPod accent presets: {gradient top, bottom, light tone, red tone, highlight} per Accent setting value.
-ACCENTS=[tuple(int(v,16) for v in g) for g in re.findall(r'\{ 0x(\w+), 0x(\w+), 0x(\w+), 0x(\w+), 0x(\w+) \}',INC)]
+ACCENTS=[tuple(r) for r in ACCENT_TONES]
 # MINIMAL_ACCENT's row (Minimal only, Ivory) draws as Graphite.
 assert ACCENTS[O['MINIMAL_ACCENT']]==ACCENTS[0]
 CLASSIC=[p for p in range(len(ACCENTS)) if p not in (O['MINIMAL_ACCENT'],9)]  # the values Classic's and Modern's Accent rows both take
@@ -1005,11 +1006,13 @@ def asset_node(m,n,parent):
     m.nodes[w]['children']=[asset_node(m,c,w) for c in children]
     return w
 
-def album_row(boot):
-    m=Machine(); boot(m); w=m.page('folder_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
+ROW_MOCKS=('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
            'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
            'set_hscroll_label_attribute','widget_set_visible')
+
+def album_row(boot):
+    m=Machine(); boot(m); w=m.page('folder_page','table_client')
+    m.mock(*ROW_MOCKS)
     assert m.call(address=0x4a6a80,args=(w,w,1,0))==0
     return m,m.nodes[m.nodes[w]['children'][0]]['children'][0]
 
@@ -2126,8 +2129,7 @@ def hscroll_label(m,text_w=300,w=200,speed=0.1,delay=0,lull=2000,loop=1,yoyo=0,o
 def named_near(at):
     """The names stock gives widgets within 0x30 bytes of at: addiu $a1, $a1, a string's low half."""
     words=struct.unpack_from('<25I',demo,fileoff(demo,at-0x30))
-    return {demo[o:demo.index(b'\0',o)].decode() for o in (fileoff(demo,0x780000+signed16(w&0xffff)) for w in words if w>>16==0x24a5)}
-def signed16(x): return x-0x10000 if x&0x8000 else x
+    return {demo[o:demo.index(b'\0',o)].decode() for o in (fileoff(demo,0x780000+s16(w&0xffff)) for w in words if w>>16==0x24a5)}
 
 def falls(m,start,stops):
     sp=m.alloc(0x100); m.word(sp+0x10,0xa40120); reached=[]
@@ -3528,6 +3530,8 @@ def mapped(c,preset,tone=3): return Machine().call(address=ps['accent_map'],args
 def close(x,y): return x>>24==y>>24 and all(abs((x>>s&255)-(y>>s&255))<=2 for s in (0,8,16))
 
 def begin(m,w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0),gap=0)
+def place(m,w,*g):
+    for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
 
 S=O['CONFIRM_SURFACE']
 
@@ -3687,9 +3691,7 @@ def action_page(nm,sorts=True):
 SEP={'1':(0xfcfcfc,0xe2e3e2,0xf7f7f7),'0':(0x000000,0x2c2c2c,0x000000)}
 def song_list(boot,address=0x4ac6f8,n=7):
     m=Machine(); boot(m); w=m.page('allmusic_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-           'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-           'set_hscroll_label_attribute','widget_set_visible')
+    m.mock(*ROW_MOCKS)
     assert m.call(address=address,args=(w,w,n,0))==0
     m.word(w+O['ROW_HEIGHT'],52); m.word(w+O['TABLE_ROWS'],n); m.word(w+O['W_H'],266); m.word(w+O['W_W'],375)
     for i,row in enumerate(m.nodes[w]['children']):

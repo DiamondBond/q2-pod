@@ -10,8 +10,6 @@ CARD = {'0': 0x1c1c1e, '1': 0xffffff}  # quick_settings.c qs_card
 REST = {'0': 0x3a3a3c, '1': 0xe9e9ec}  # qs_rest
 
 
-def place(m, w, *g):
-    for k, v in zip(('W_X', 'W_Y', 'W_W', 'W_H'), g): m.word(w + O[k], v)
 def bg(m, w): m.call(address=HOOKS['widget_on_paint_background'][0], args=(w, m.canvas, 0, 0), gap=0)
 
 

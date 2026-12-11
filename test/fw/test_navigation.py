@@ -2442,7 +2442,7 @@ def test_a_playlist_goes_with_its_songs(fw):
     assert len(fw.calls('navigator_back')) == 1 and fw.var('g_delete_flag', C.c_ubyte).value == 1
 
 
-BUSY = b'PRAGMA busy_timeout=500'  # playlists.c's pl_db: a write waits out one playlist_art read
+BUSY = b'PRAGMA busy_timeout=500'  # playlists.c's lib_db_open: a write waits out one playlist_art read
 
 
 def test_each_playlist_writer_waits_for_a_reader_before_its_write(fw):

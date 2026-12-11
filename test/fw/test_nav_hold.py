@@ -508,7 +508,7 @@ class Table:
                 self.saved = dict(self.rows)
             elif s == 'rollback':
                 self.rows = self.saved
-            elif s in ('commit', 'PRAGMA busy_timeout=500'):  # pl_db's wait for a reader
+            elif s in ('commit', 'PRAGMA busy_timeout=500'):  # lib_db_open's wait for a reader
                 pass
             elif m := re.fullmatch(r'select id,fileurl,time,time_end from playlist where cd_num=(-?\d+) and id in \((-?\d+),(-?\d+)\)', s):
                 dest, a, b = map(int, m.groups())

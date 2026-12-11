@@ -2856,8 +2856,6 @@ m.nodes[slider]['max']=700; paint(win); m.advance(0); assert {w:wbox(m,w) for w 
 CONFIG.clear()
 
 # Classic's volume, slider pages and rating: windows as stock's loader hands them over.
-def place(m,w,*g):
-    for k,v in zip(('W_X','W_Y','W_W','W_H'),g): m.word(w+O[k],v)
 def bg(m,w): m.call(address=HOOKS['widget_on_paint_background'][0],args=(w,m.canvas,0,0),gap=0)
 CAPTION=('Press Centre When Finished',(0,229,375,32),('classic-light',31),0x59000000)
 def vol_np(light='1',remain=1,theme='1',**config):

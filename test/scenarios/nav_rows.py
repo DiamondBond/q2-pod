@@ -107,9 +107,7 @@ passed()
 # and the second line hide, and the title sits centred in the row.
 for address in (0x4b3b64,):
     m=Machine(); classic_light_boot(m); w=m.page('folder_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-           'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-           'set_hscroll_label_attribute','widget_set_visible')
+    m.mock(*ROW_MOCKS)
     assert m.call(address=address,args=(w,w,4,0))==0
     rows=m.nodes[w]['children']; button=m.nodes[rows[0]]['children'][0]
     assert {m.get(r+O['W_H']) for r in rows}=={32} and m.get(button+O['W_H'])==32
@@ -145,9 +143,7 @@ passed()
 # at its full width as well. In multi-select stock's box keeps its place and the text its own, inside the row.
 for rowart in ('1','0'):
     m=Machine(); classic_light_boot(m,rowart); w=m.page('allmusic_page','table_client')
-    m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-           'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-           'set_hscroll_label_attribute','widget_set_visible')
+    m.mock(*ROW_MOCKS)
     assert m.call(address=0x4ac6f8,args=(w,w,4,0))==0
     rows=m.nodes[w]['children']; button=m.nodes[rows[0]]['children'][0]
     assert {m.get(r+O['W_H']) for r in rows}=={52} and m.get(button+O['W_H'])==52
@@ -172,9 +168,7 @@ for rowart in ('1','0'):
 passed()
 # Classic's Songs rows stay stock's 72 px rows with their art.
 m=Machine(); m.config.update(THEME='1'); w=m.page('allmusic_page','table_client')
-m.mock('table_row_create','button_create','image_create','view_create','hscroll_label_create','gif_image_create',
-       'widget_use_style','widget_set_name','widget_set_children_layout','image_set_draw_type','image_base_set_image',
-       'set_hscroll_label_attribute','widget_set_visible')
+m.mock(*ROW_MOCKS)
 assert m.call(address=0x4ac6f8,args=(w,w,1,0))==0
 button=m.nodes[m.nodes[w]['children'][0]]['children'][0]; assert m.get(button+O['W_H'])==68
 native_row_layout(m,button); assert [m.nodes[c]['visible'] for c in m.nodes[button]['children']][1]; passed()

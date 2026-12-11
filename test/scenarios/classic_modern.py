@@ -1,7 +1,7 @@
 """Classic Modern (THEME 3): the flat look's Quick Settings, Set Date, prompts, volume, hold card, Home pane and Now Playing marks
 over Classic's own pages."""
 from q2emu import *
-from scenarios.flat_pages import CARD, FLAT_AT, FLAT_REST, REST, bare, bg, boot_flat, confirm_flat, place, qs_flat, scrub_bands, slider_flat, time_flat
+from scenarios.flat_pages import CARD, FLAT_AT, FLAT_REST, REST, bare, bg, boot_flat, confirm_flat, qs_flat, scrub_bands, slider_flat, time_flat
 
 CM = {'THEME': '3', 'CLASSIC_LIGHT_ACCENT': '9'}  # Classic Blue, its preset
 BLUE = 0x207cde  # Classic's lit tile under Classic Blue (flat.c flat_on)
