@@ -11566,11 +11566,7 @@ for radio,page in (('wifiswitch','systemset/wifi_page'),('btswitch','systemset/b
         win=m.node('dialog','statusbar_dialog',[icon,m.node('image','img_lock'),m.node('label','label_lock')])
         m.top=win
         m.call(address=HOOKS['dialog_statusbar_dialog_init'][0],args=(win,0,0,0),gap=0)
-        def down():
-            m.pressed=1
-            m.word(m.event+O['EVENT_X'],30); m.word(m.event+O['EVENT_Y'],40)
-            f,ctx=m.handler(icon,O['EVT_POINTER_DOWN'])
-            m.call(key=30,address=f,args=(ctx,m.event,0,0),event_type=O['EVT_POINTER_DOWN'],gap=0)
+        def down(): qs_down(m,icon)
         def dispatch(kind,x=30):
             m.word(m.event+O['EVENT_X'],x); m.word(m.event+O['EVENT_Y'],40)
             return m.call(key=x,address=HOOKS['widget_dispatch'][0],args=(icon,m.event,0,0),event_type=kind,gap=0)
