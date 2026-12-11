@@ -19,7 +19,7 @@ import struct
 import pytest
 
 import host
-from conftest import O, Deques, Dirent, block, high_halves, libc
+from conftest import O, CJson, Deques, Dirent, block, high_halves, libc
 from test_lyrics import Ly
 
 TAG = host.tools_build.VERSION
@@ -1840,36 +1840,6 @@ def test_a_skipped_tidal_track_drops_its_copy_and_the_next_one_is_kept(w, low):
 
 
 # Online match: lyrics for the playing song, found, saved beside it and loaded; the cover search
-
-class CJson:
-    """demo's cJSON over json.loads: items laid out as the Q2's (valuestring at +16)."""
-    def __init__(self, w):
-        self.nodes, self.keep = {}, []
-        w.mock('cJSON_Parse', self.parse)
-        w.mock('cJSON_GetArraySize', lambda n, *_: len(self.nodes[n]))
-        w.mock('cJSON_GetArrayItem', lambda n, i, *_: self.node(self.nodes[n][i]))
-        w.mock('cJSON_GetObjectItem', self.member)
-
-    def node(self, value):
-        raw = C.create_string_buffer(32)
-        if isinstance(value, str):
-            text = C.create_string_buffer(value.encode())
-            self.keep.append(text)
-            C.c_void_p.from_buffer(raw, 16).value = C.addressof(text)
-        self.keep.append(raw)
-        self.nodes[C.addressof(raw)] = value
-        return C.addressof(raw)
-
-    def parse(self, text, *_):
-        try:
-            return self.node(json.loads(C.string_at(text)))
-        except ValueError:
-            return 0
-
-    def member(self, n, key, *_):
-        value, name = self.nodes.get(n), s(key)
-        return self.node(value[name]) if isinstance(value, dict) and name in value else 0
-
 
 def keywords(w, title, album, artist):
     """Stock's lyric and cover keywords (online_getkeyword_info): title at 0x200, album 0x400, artist 0x500."""

@@ -10,6 +10,7 @@ import ctypes as C
 import fcntl
 import functools
 import hashlib
+import json
 import os
 import pathlib
 import re
@@ -171,6 +172,35 @@ def key_event(key, kind=0, at=0):
 def box(kind, payload=b''):
     """An MP4 box: its size, its kind's four letters, its payload."""
     return struct.pack('>I', 8 + len(payload)) + kind + payload
+
+class CJson:
+    """demo's cJSON over json.loads: items laid out as the Q2's (valuestring at +16)."""
+    def __init__(self, w):
+        self.nodes, self.keep = {}, []
+        w.mock('cJSON_Parse', self.parse)
+        w.mock('cJSON_GetArraySize', lambda n, *_: len(self.nodes[n]))
+        w.mock('cJSON_GetArrayItem', lambda n, i, *_: self.node(self.nodes[n][i]))
+        w.mock('cJSON_GetObjectItem', self.member)
+
+    def node(self, value):
+        raw = C.create_string_buffer(32)
+        if isinstance(value, str):
+            text = C.create_string_buffer(value.encode())
+            self.keep.append(text)
+            C.c_void_p.from_buffer(raw, 16).value = C.addressof(text)
+        self.keep.append(raw)
+        self.nodes[C.addressof(raw)] = value
+        return C.addressof(raw)
+
+    def parse(self, text, *_):
+        try:
+            return self.node(json.loads(C.string_at(text)))
+        except ValueError:
+            return 0
+
+    def member(self, n, key, *_):
+        value, name = self.nodes.get(n), C.string_at(key).decode('utf-8', 'surrogateescape')
+        return self.node(value[name]) if isinstance(value, dict) and name in value else 0
 
 def fake_lists(ui, fw):
     """A list page's widgets on ui (test_streaming's Browser, test_addon's Page): ui.page and ui.view as every

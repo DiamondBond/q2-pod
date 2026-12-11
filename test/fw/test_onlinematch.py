@@ -9,7 +9,7 @@ import urllib.parse
 
 import pytest
 
-from conftest import O, Deques, Files, block, high_halves, libc
+from conftest import O, CJson, Deques, Files, block, high_halves, libc
 
 LRC_CANCELLED, LRC_CARD, LRC_OFFLINE, LRC_BUSY, LRC_NONE, LRC_SAVED, LRC_PLAIN = -4, -3, -2, -1, 0, 1, 2
 LJ_DONE, LJ_OFFLINE, LJ_CARD, LJ_CANCELLED = range(4)
@@ -552,7 +552,7 @@ class Net:
     """libcurl and cJSON: a transfer answers from replies by URL, and cJSON_Parse is json.loads over
     nodes laid out as the Q2's cJSON (valuestring at +16)."""
     def __init__(self, fw, replies=()):
-        self.replies, self.urls, self.nodes, self.keep = dict(replies), [], {}, []
+        self.replies, self.urls, self.keep = dict(replies), [], []
         self.opts, self.info = {}, {}
         def setopt(c, opt, value, *_):
             self.opts[opt] = value
@@ -571,38 +571,13 @@ class Net:
         fw.mock('fw_curl_easy_init', lambda *_: self.opts.clear() or 1)
         fw.mock('fw_curl_easy_setopt', setopt)
         fw.mock('fw_curl_easy_perform', perform)
-        fw.mock('cJSON_Parse', self.parse)
-        fw.mock('cJSON_GetArraySize', lambda n, *_: len(self.nodes[n]))
-        fw.mock('cJSON_GetArrayItem', lambda n, i, *_: self.node(self.nodes[n][i]))
-        fw.mock('cJSON_GetObjectItem', self.member)
+        CJson(fw)
 
     def reply(self, url):
         for prefix, reply in self.replies.items():
             if url.startswith(prefix):
                 return reply[0](url) if isinstance(reply, tuple) else reply
         return None
-
-    def node(self, value):
-        """A cJSON item: valuestring at byte 16, 0 unless a string."""
-        raw = C.create_string_buffer(32)
-        if isinstance(value, str):
-            s = C.create_string_buffer(value.encode())
-            self.keep.append(s)
-            C.c_void_p.from_buffer(raw, 16).value = C.addressof(s)
-        self.keep.append(raw)
-        self.nodes[C.addressof(raw)] = value
-        return C.addressof(raw)
-
-    def parse(self, text, *_):
-        try:
-            return self.node(json.loads(C.string_at(text)))
-        except ValueError:
-            return 0
-
-    def member(self, n, key, *_):
-        value = self.nodes[n]
-        name = C.string_at(key).decode()
-        return self.node(value[name]) if isinstance(value, dict) and name in value else 0
 
 
 class Written:

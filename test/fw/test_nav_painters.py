@@ -184,18 +184,17 @@ class Ui:
         return value if isinstance(value, int) else i32(default)
 
     def lookup_by_type(self, w, kind, recursive, *_):
-        node, key = self.nodes.get(w), C.string_at(kind).decode()
-        if node is None:
-            return 0
-        found = node.walk() if i32(recursive) else iter(node.children)
-        return next((c.addr for c in found if c.kind == key), 0)
+        return self.find(w, kind, recursive, 'kind')
 
     def lookup(self, w, name, recursive, *_):
-        node, key = self.nodes.get(w), C.string_at(name).decode()
+        return self.find(w, name, recursive, 'name')
+
+    def find(self, w, arg, recursive, field):
+        node, key = self.nodes.get(w), C.string_at(arg).decode()
         if node is None:
             return 0
         found = node.walk() if i32(recursive) else iter(node.children)
-        return next((c.addr for c in found if c.name == key), 0)
+        return next((c.addr for c in found if getattr(c, field) == key), 0)
 
     def set_text(self, node, s):
         node.text = wide(s)

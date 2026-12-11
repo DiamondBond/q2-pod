@@ -2165,6 +2165,7 @@ class CoverflowMachine(QueueMachine):
         self.albums=[self.song('T0') for _ in range(albums)]
         for i,r in enumerate(self.albums): self.word(r+O['REC_ALBUM'],self.string(f'Album {i}'))
         self.found=[self.song('T1'),self.song('T2')]
+    def caption(self): return self.nodes[self.nodes[self.panel()]['children'][0]]['text']
     def art_names(self):
         if self.cover_files is not None: return list(self.cover_files)
         return [(f'{self.nested(payload_syms["album_key"],r)&0xffffffff:08x}.jpg',8) for r in self.albums] if self.cached else []
@@ -2866,7 +2867,6 @@ class AlbumRateMachine(FileMocks,CoverflowMachine):
     def panel(self):
         p=[w for w in self.nodes[self.page]['children'] if self.nodes[w].get('name')=='rate_panel']
         return p[0] if p and self.nodes[p[0]].get('visible',1) else None
-    def caption(self): return self.nodes[self.nodes[self.panel()]['children'][0]]['text']
     def hearts(self): return [self.nodes[h]['image'] for h in self.nodes[self.panel()]['children'][1:]]
     def menu(self):  # the hold's rows, then Return closes the dialog
         self.t=getattr(self,'t',7000)+1; self.press(self.t); assert self.hold()==11 and self.release()==0
@@ -3971,7 +3971,6 @@ class RateMachine(FileMocks,ShuffleMachine):
         return p[0] if p and self.nodes[p[0]]['visible'] else None
     def hearts(self):
         p=self.panel(); return [self.nodes[h]['image'] for h in self.nodes[p]['children'] if self.nodes[h]['type']=='image']
-    def caption(self): return self.nodes[self.nodes[self.panel()]['children'][0]]['text']
     def tap(self,press=True):  # a press, then its click
         if press: f,ctx=self.handler(self.fav,O['EVT_POINTER_DOWN']); self.call(address=f,args=(ctx,self.event,0,0),gap=0)
         f,ctx=self.handler(self.fav,O['EVT_CLICK']); return self.call(address=f,args=(ctx,self.event,0,0),gap=0)
