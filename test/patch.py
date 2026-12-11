@@ -6456,8 +6456,8 @@ ctl=display_page(m,3); wheel,hold,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]
 assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single Press Scrub']; passed()
 # Appearance's Hide page: Home's and the Library's hide switches, each off.
 hv=display_page(m,5)
-assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Streaming','Hide Folder','Hide Apps','Hide Games','Hide App Store','Hide Hi-Res']
-assert m.icons_set==['system_display','switch_off']*6,m.icons_set; passed()
+assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Streaming','Hide Folder','Hide Genres','Hide Era','Hide Ratings','Hide Recently Added','Hide Recent','Hide Most Played','Hide Hi-Res','Hide Long Songs','Hide Podcasts','Hide Audiobooks','Hide Apps','Hide Games','Hide App Store','Hide Upload Scrobbles']
+assert m.icons_set==['system_display','switch_off']*16,m.icons_set; passed()
 view=display_page(m,1); rows=setting_rows(m,view)
 kids=m.nodes[view]['children']; status_row,time_title,show_q2,rate,light,corners,shortcut,centred,startup,hide=kids[1],kids[2],kids[3],kids[4],kids[5],kids[7],kids[9],kids[11],kids[12],kids[13]
 assert row_text(shortcut)=='Shortcut: Playlists'

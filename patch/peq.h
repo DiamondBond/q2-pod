@@ -497,6 +497,19 @@ enum {
     POD_DISC_HEADS, /* Library & Folders' Disc Headings: discs.c disc_head, on by default */
     POD_TIME24H,    /* Date & Time's 24-Hour: stock's g_time24h_flag (SYSSET TIME24H), clock.c */
     POD_BT_AUTO,    /* Bluetooth's Auto Reconnect (headset_bt_autolink), on unless the key is 0 */
+    /* Appearance's Hide Genres to Hide Upload Scrobbles: the Library's other rows (home.c
+     * ringnav_localmusic); Search, Shuffle, Artists, Albums, Songs, Playlists and Update Library
+     * always show. Podcasts and Audiobooks in MEDIA's order. */
+    POD_HIDE_GENRES,
+    POD_HIDE_ERA,
+    POD_HIDE_RATINGS,
+    POD_HIDE_ADDED,
+    POD_HIDE_RECENT,
+    POD_HIDE_PLAYED,
+    POD_HIDE_LONG,
+    POD_HIDE_PODCASTS,
+    POD_HIDE_AUDIOBOOKS,
+    POD_HIDE_SCROBBLES,
     POD_COUNT
 };
 int pod_value(int i);

@@ -284,8 +284,9 @@ static int bt_receive __attribute__((section(".scratch")));
 /* Bluetooth's Auto Reconnect (BTAUTO), on unless the key is 0: headset.c headset_bt_autolink. */
 static int bt_auto __attribute__((section(".scratch")));
 /* Appearance's Hide Apps, Hide Games, Hide App Store and Hide Hi-Res (HIDEAPPS, HIDEGAMES,
- * HIDESTORE, HIDEHIRES): Library's rows, gone at its next open (home.c ringnav_localmusic). */
-static int hide_lib[4] __attribute__((section(".scratch")));
+ * HIDESTORE, HIDEHIRES), then Hide Genres to Hide Upload Scrobbles: Library's rows, gone at its
+ * next open (home.c ringnav_localmusic). */
+static int hide_lib[14] __attribute__((section(".scratch")));
 /* Display's Log Failed Artwork (CFARTLOG): coverflow_art.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
 /* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
@@ -350,7 +351,17 @@ static const struct {
              { &st.album_skip, "ALBUMSKIP" },
              { &disc_heads, "DISCHEADINGS" },
              { 0, 0 },
-             { &bt_auto, "BTAUTO" } };
+             { &bt_auto, "BTAUTO" },
+             { &hide_lib[4], "HIDEGENRES" },
+             { &hide_lib[5], "HIDEERA" },
+             { &hide_lib[6], "HIDERATINGS" },
+             { &hide_lib[7], "HIDEADDED" },
+             { &hide_lib[8], "HIDERECENT" },
+             { &hide_lib[9], "HIDEPLAYED" },
+             { &hide_lib[10], "HIDELONG" },
+             { &hide_lib[11], "HIDEPODCASTS" },
+             { &hide_lib[12], "HIDEAUDIOBOOKS" },
+             { &hide_lib[13], "HIDESCROBBLES" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* a row's choices: Artist albums and the lock screen's Background and Slider three, Standby limit
  * and Crossfeed four, every other row two */
@@ -459,6 +470,16 @@ static void pod_text(int i) {
         { N_("Disc Headings") },
         { N_("24-Hour") },
         { N_("Auto Reconnect") },
+        { N_("Hide Genres") },
+        { N_("Hide Era") },
+        { N_("Hide Ratings") },
+        { N_("Hide Recently Added") },
+        { N_("Hide Recent") },
+        { N_("Hide Most Played") },
+        { N_("Hide Long Songs") },
+        { N_("Hide Podcasts") },
+        { N_("Hide Audiobooks") },
+        { N_("Hide Upload Scrobbles") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -1149,10 +1170,16 @@ int ringnav_display(widget_t *win, void *ctx) {
             list_row_into(view, "system_display", display_open, (void *)DISPLAY_HIDE), tr("Hide"));
         return result;
     }
-    if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's and the Library's hides */
-        pod_rows(win, "scroll_view_display", POD_HIDE_STREAM, 2, home_icons);
-        pod_rows(win, "scroll_view_display", POD_HIDE_APPS, 2, home_icons);
-        pod_rows(win, "scroll_view_display", POD_HIDE_STORE, 2, home_icons);
+    if (sub == DISPLAY_HIDE) { /* Appearance's Hide page: Home's hides, then the Library's in its
+                                * rows' order */
+        static const unsigned char hides[] = {
+            POD_HIDE_STREAM,  POD_HIDE_FOLDER, POD_HIDE_GENRES,   POD_HIDE_ERA,
+            POD_HIDE_RATINGS, POD_HIDE_ADDED,  POD_HIDE_RECENT,   POD_HIDE_PLAYED,
+            POD_HIDE_HIRES,   POD_HIDE_LONG,   POD_HIDE_PODCASTS, POD_HIDE_AUDIOBOOKS,
+            POD_HIDE_APPS,    POD_HIDE_GAMES,  POD_HIDE_STORE,    POD_HIDE_SCROBBLES
+        };
+        for (unsigned i = 0; i < sizeof hides; ++i)
+            pod_rows(win, "scroll_view_display", hides[i], 1, home_icons);
         return result;
     }
     wheel_row(list_row_into(view, "system_display", xfade_open, (void *)1));

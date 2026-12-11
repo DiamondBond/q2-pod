@@ -2829,6 +2829,20 @@ def test_hide_hi_res_hides_stock_s_row_and_leaves_the_others_in_order(fw, ui, co
     assert names['Hi-Res'] == '5' and names['Playlist'] == '10'  # stock's click reads the name, not the place
 
 
+def test_every_library_hide_leaves_the_rows_that_always_show(fw, ui):
+    """Hide's Library switches all on: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
+    rows stay in the page, hidden, named for stock's click."""
+    keys = ('HIDEGENRES', 'HIDEERA', 'HIDERATINGS', 'HIDEADDED', 'HIDERECENT', 'HIDEPLAYED', 'HIDEHIRES', 'HIDELONG',
+            'HIDEPODCASTS', 'HIDEAUDIOBOOKS', 'HIDEAPPS', 'HIDEGAMES', 'HIDESTORE', 'HIDESCROBBLES')
+    win, view = library(fw, ui, folders=['/mnt/mmc/Podcasts', '/mnt/mmc/Audiobooks'], token=b'x',
+                        files={**TAPE, **BLOCKS}, **{k: b'1' for k in keys})
+    rows = page_rows(ui, view)
+    assert [c for c, shown in rows if shown] == ['Shuffle', 'Artist', 'Album', 'All Songs', 'Playlist', 'Update Library']
+    assert sorted(c for c, _ in rows if c in LIBRARY_STOCK) == sorted(LIBRARY_STOCK)
+    names = {row_text(ui, i): ui.name[ui.kids[i][0]] for i in ui.kids[view] if row_text(ui, i) in LIBRARY_STOCK}
+    assert names['Genre'] == '4' and names['Playlist'] == '10'
+
+
 def test_the_app_store_row_opens_the_store_s_page_and_games_its_chooser(fw, ui):
     win, view = library(fw, ui)
     assert row_click(ui, view, 'App Store') == [(ui.fn('shelf_open'), 0)]

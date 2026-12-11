@@ -305,7 +305,9 @@ def appearance(fw, ui, **config):
     return page
 
 
-HIDES = ['Hide Streaming', 'Hide Folder', 'Hide Apps', 'Hide Games', 'Hide App Store', 'Hide Hi-Res']
+HIDES = ['Hide Streaming', 'Hide Folder', 'Hide Genres', 'Hide Era', 'Hide Ratings', 'Hide Recently Added', 'Hide Recent',
+         'Hide Most Played', 'Hide Hi-Res', 'Hide Long Songs', 'Hide Podcasts', 'Hide Audiobooks', 'Hide Apps', 'Hide Games',
+         'Hide App Store', 'Hide Upload Scrobbles']
 
 
 def hide_page(fw, ui, **config):
@@ -405,11 +407,17 @@ def test_appearances_hide_row_opens_the_hide_switches_all_off(fw):
     page = hide_page(fw, ui)
     assert len(page.pages) == 3 and page.title() == 'Hide'
     assert titles(page.view()) == HIDES and [row[0] for row in rows(page.view()) if row[1] is not None] == HIDES
-    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * 6
+    assert [readings(page.view())[t] for t in HIDES] == ['Off'] * len(HIDES)
 
 
 @pytest.mark.parametrize('title, key', [('Hide Apps', 'HIDEAPPS'), ('Hide Games', 'HIDEGAMES'),
-                                        ('Hide App Store', 'HIDESTORE'), ('Hide Hi-Res', 'HIDEHIRES')])
+                                        ('Hide App Store', 'HIDESTORE'), ('Hide Hi-Res', 'HIDEHIRES'),
+                                        ('Hide Genres', 'HIDEGENRES'), ('Hide Era', 'HIDEERA'),
+                                        ('Hide Ratings', 'HIDERATINGS'), ('Hide Recently Added', 'HIDEADDED'),
+                                        ('Hide Recent', 'HIDERECENT'), ('Hide Most Played', 'HIDEPLAYED'),
+                                        ('Hide Long Songs', 'HIDELONG'), ('Hide Podcasts', 'HIDEPODCASTS'),
+                                        ('Hide Audiobooks', 'HIDEAUDIOBOOKS'),
+                                        ('Hide Upload Scrobbles', 'HIDESCROBBLES')])
 def test_a_library_hide_switch_saves_its_key(fw, title, key):
     ui = Ui(fw)
     page = hide_page(fw, ui)

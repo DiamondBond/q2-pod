@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.1**:
+  - Library: **Display → Appearance → Hide** can now hide every Library row but Search, Shuffle, Artists, Albums, Songs, Playlists and Update Library. The new switches are off, so the Library is as it was until you turn one on.
   - Display: in Minimal and Modern, the **>** on **Playback**, **System** and **Display** sits where it is on **Local Songs**, a pixel further right than before.
 - **2.0.0**:
   - App Store: room for more apps, so apps you list yourself in `custom-sources.list` still show after the App Store's own as its list grows.

@@ -62,7 +62,8 @@ static void library_look(widget_t *view) {
 /* The Library: Search (library_search), one Shuffle row opening its menu, browsing, the user's own
  * lists, listening history, the card's other media, Apps (the card apps whose q2app says
  * row=library, addon.c addon_apps), Games (the card games, addon_games) and App Store
- * (netupdate.c), each unless Appearance hides it, then upkeep. Apps and Games show while the card
+ * (netupdate.c), then upkeep; Appearance's Hide leaves out all but Search, Shuffle, Artists,
+ * Albums, Songs, Playlists and Update Library. Apps and Games show while the card
  * has one: addon_apps_sync finds them by name, as the page comes back on top (one handler, should
  * stock build the page twice) or an App Store job ends. The added rows' buttons have no name, so
  * stock's row click (atoi of the name, 0x538c2c) never sees them. */
@@ -76,30 +77,42 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     if (library_search())
         widget_restack(library_row(view, (void *)0, stock_search, 0, tr("Search"), 1), n++);
     widget_restack(library_row(view, "local_shuffle", shuffle_menu, 0, tr("Shuffle"), 1), n++);
+    /* stock's rows Hide hides: kept, hidden in place as My Fav, so stock's click keeps its index */
+    static const unsigned char hidden[][2] = { { L_GENRES, POD_HIDE_GENRES },
+                                               { L_ADDED, POD_HIDE_ADDED },
+                                               { L_RECENT, POD_HIDE_RECENT },
+                                               { L_HIRES, POD_HIDE_HIRES } };
+    for (unsigned i = 0; i < sizeof hidden / sizeof *hidden; i++)
+        if (pod_value(hidden[i][1])) widget_set_visible(stock[hidden[i][0]], 0, 0);
     static const unsigned char middle[] = { L_ARTISTS,   L_ALBUMS, L_SONGS, L_GENRES,
                                             L_PLAYLISTS, L_FAV,    L_ADDED, L_RECENT };
     for (unsigned i = 0; i < sizeof middle; i++)
         if (middle[i] == L_GENRES) { /* browsing by a tag, as Genre */
             widget_restack(stock[L_GENRES], n++);
-            widget_restack(library_row(view, "local_era", era_menu, 0, tr("Era"), 1), n++);
+            if (!pod_value(POD_HIDE_ERA))
+                widget_restack(library_row(view, "local_era", era_menu, 0, tr("Era"), 1), n++);
         } else if (middle[i] == L_FAV) { /* My Fav is Ratings' Loved, its row kept hidden */
-            widget_restack(library_row(view, "local_fav", ratings_menu, 0, tr("Ratings"), 1), n++);
+            if (!pod_value(POD_HIDE_RATINGS))
+                widget_restack(library_row(view, "local_fav", ratings_menu, 0, tr("Ratings"), 1),
+                               n++);
             widget_set_visible(stock[L_FAV], 0, 0);
             widget_restack(stock[L_FAV], n++);
         } else
             widget_restack(stock[middle[i]], n++);
-    widget_restack(library_row(view, "local_frequentplay", most_played, 0, tr("Most Played"), 1),
-                   n++);
+    if (!pod_value(POD_HIDE_PLAYED))
+        widget_restack(
+            library_row(view, "local_frequentplay", most_played, 0, tr("Most Played"), 1), n++);
     widget_set_visible(stock[L_FREQUENT], 0, 0); /* Most Played is its list, from every listen */
     widget_restack(stock[L_FREQUENT], n++);
-    if (pod_value(POD_HIDE_HIRES)) widget_set_visible(stock[L_HIRES], 0, 0); /* kept, as My Fav */
     widget_restack(stock[L_HIRES], n++);
-    widget_restack(library_row(view, "local_longsongs", long_songs, 0, tr("Long Songs"), 1), n++);
+    if (!pod_value(POD_HIDE_LONG))
+        widget_restack(library_row(view, "local_longsongs", long_songs, 0, tr("Long Songs"), 1),
+                       n++);
     /* Podcasts and Audiobooks, each only with its folder. */
     static const char *const icons[] = { "local_podcasts", "local_audiobooks" };
     char path[sizeof st.media_root];
     for (int k = 0; k < AUDIOBOOKS; k++)
-        if (media_find(k + 1, path))
+        if (!pod_value(POD_HIDE_PODCASTS + k) && media_find(k + 1, path))
             widget_restack(
                 library_row(view, icons[k], media_click, (void *)(long)(k + 1), tr(MEDIA[k]), 1),
                 n++);
@@ -123,7 +136,7 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     /* Link Last.fm is System settings → Network's row (netservice.c) */
     int linkable, ready = scrobble_ready(&linkable);
     /* not with only Q2 Pod's API pair: Network's Link Last.fm is where that starts */
-    if (ready || linkable == 1)
+    if ((ready || linkable == 1) && !pod_value(POD_HIDE_SCROBBLES))
         widget_restack(
             library_row(view, "local_scrobble", upload_scrobbles, 0, tr("Upload Scrobbles"), 0),
             n++);
