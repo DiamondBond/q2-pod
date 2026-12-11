@@ -441,12 +441,12 @@ class Files:
 
 class Card:
     """A card's files as a dict, written through: fopen creates the entry, fwrite appends to it, fclose is a flag.
-    fail_write, fail_rename, fail_sync, fail_close and fail_ferror make those calls fail; unlinked lists the paths removed.
+    fail_rename, fail_sync, fail_close and fail_ferror make those calls fail; unlinked lists the paths removed.
     A read open of a missing file fails with ENOENT; fail_open, an errno, fails every read open with it.
     access=False leaves fw_access to the test (games' listing asks the real one)."""
     def __init__(self, fw, files=None, access=True):
         self.files, self.open, self.unlinked = dict(files or {}), {}, []
-        self.fail_write = self.fail_rename = self.fail_sync = self.fail_close = self.fail_ferror = False
+        self.fail_rename = self.fail_sync = self.fail_close = self.fail_ferror = False
         self.fail_open, self.errno = 0, fw.fn('fw___errno_location', C.POINTER(C.c_int))
         for name in 'fopen fread fwrite fseek ftell rename unlink'.split():
             fw.mock('fw_' + name, getattr(self, name))
@@ -479,8 +479,6 @@ class Card:
         return len(data) // size
 
     def fwrite(self, buf, size, n, f, *_):
-        if self.fail_write:
-            return 0
         self.files[self.open[f][0]] += C.string_at(buf, size * n)
         return n if size else 0  # glibc: no item of size 0 is written
 
@@ -519,11 +517,7 @@ def favdir_card(fw, files, app='jf', folder='Jellyfin'):
     def readdir(d, *_):
         if not names:
             return 0
-        name = names.pop(0)
-        ent = C.create_string_buffer(268)
-        C.memmove(C.addressof(ent) + 11, name, len(name))
-        keep.append(ent)
-        return C.addressof(ent)
+        return dirent_at(names.pop(0), keep)
     fw.mock('fw_opendir', opendir)
     fw.mock('fw_readdir', readdir)
     fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
@@ -645,15 +639,19 @@ class Dirent(C.Structure):  # host.py's struct dirent
     _fields_ = [('ino', C.c_uint), ('off', C.c_uint), ('reclen', C.c_ushort), ('d_type', C.c_ubyte), ('d_name', C.c_char * 256)]
 
 
+def dirent_at(name, keep):
+    """A struct dirent named name (host.py's struct dirent: d_name at 11), kept alive in keep; its address."""
+    ent = C.create_string_buffer(268)
+    C.memmove(C.addressof(ent) + 11, name, len(name))
+    keep.append(ent)
+    return C.addressof(ent)
+
+
 def dir_readdir(self, d, *_):
     """A test card's readdir: the next name of self.dirs[d] as a dirent, 0 once it is spent."""
     if not self.dirs[d]:
         return 0
-    ent = C.create_string_buffer(268)  # host.py's struct dirent: d_name at 11
-    name = self.dirs[d].pop(0).encode()
-    C.memmove(C.addressof(ent) + 11, name, len(name))
-    self.ents.append(ent)
-    return C.addressof(ent)
+    return dirent_at(self.dirs[d].pop(0).encode(), self.ents)
 
 
 def card_fread(owner, buf, size, n, f, *_):

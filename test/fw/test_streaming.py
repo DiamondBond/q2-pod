@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from conftest import Dirent, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, block, card_fread, fake_lists, text
+from conftest import Card, Dirent, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, block, fake_lists, text
 from fuzz import hostile
 
 REPLY_MAX = 64 << 10
@@ -225,28 +225,8 @@ def test_a_number_too_long_for_its_field_keeps_its_first_digits(fw):
     assert number(fw, b'\nn=' + b'1' * 40 + b'\n', b'n') == int('1' * 23) % 2**64
 
 
-class Files:
-    """fopen, fread, fseek, ftell and fclose over a dict of bytes."""
-    def __init__(self, fw, files):
-        self.files, self.at, self.names = files, {}, {}
-        def fopen(path, mode, *_):
-            name = C.string_at(path)
-            if name not in self.files:
-                return 0
-            f = len(self.names) + 1
-            self.names[f], self.at[f] = name, 0
-            return f
-        fread = lambda *a: card_fread(self, *a)
-        def fseek(f, at, whence, *_):
-            self.at[f] = len(self.files[self.names[f]]) if whence == 2 else at
-        fw.mock('fw_fopen', fopen)
-        fw.mock('fw_fread', fread)
-        fw.mock('fw_fseek', fseek)
-        fw.mock('fw_ftell', lambda f, *_: self.at[f])
-
-
 def state_read(fw, data, size=32, path=b'/tmp/x'):
-    Files(fw, {} if data is None else {path: data})
+    Card(fw, {} if data is None else {path.decode(): data}, access=False)
     raw = block(fw, size=size)
     n = fw.fn('state_read', C.c_uint, C.c_char_p, C.c_void_p, C.c_uint)(path, raw, size)
     return n, C.string_at(raw)
@@ -342,7 +322,7 @@ def test_a_load_ends_when_its_track_shows(fw):
 
 def test_a_change_in_the_state_file_is_seen(fw):
     s = Spot(fw)
-    Files(fw, {b'/tmp/q2-librespot.state': b'state=none\n'})
+    Card(fw, {'/tmp/q2-librespot.state': b'state=none\n'}, access=False)
     read = fw.fn('spotify__spot_read', C.c_int, C.c_void_p, C.c_uint)
     raw = block(fw, size=1536)
     assert read(raw, 1536) == 1
@@ -355,7 +335,7 @@ REFUSED = b'error audio key'
 
 
 def refused(fw, log, log_from=0):
-    Files(fw, {LOG: log})
+    Card(fw, {LOG.decode(): log}, access=False)
     sp = fw.var('spotify__sp', Sp)
     sp.log_from = log_from
     return fw.fn('spotify__spot_refused', C.c_int)(), sp.log_from
@@ -391,7 +371,7 @@ def test_only_the_last_4k_are_read(fw):
 
 
 def test_no_log_refuses_nothing(fw):
-    Files(fw, {})
+    Card(fw, {}, access=False)
     assert fw.fn('spotify__spot_refused', C.c_int)() == 0
 
 
@@ -448,11 +428,11 @@ def yielded(fw, states, playing=1):
     """spot_yield with the state file saying each of states in turn."""
     sp = fw.var('spotify__sp', Sp)
     sp.playing, sp.active = playing, 1
-    files = Files(fw, {b'/tmp/q2-librespot.state': b''})
+    files = Card(fw, {'/tmp/q2-librespot.state': b''}, access=False)
     clock, sent = [0], []
     def sleep(ms, *_):
         clock[0] += ms
-        files.files[b'/tmp/q2-librespot.state'] = states.pop(0) if states else b'state=playing\n'
+        files.files['/tmp/q2-librespot.state'] = states.pop(0) if states else b'state=playing\n'
     fw.mock('sleep_ms', sleep)
     fw.mock('time_now_ms', lambda *_: clock[0])
     fw.mock('fw_sendto', lambda fd, data, n, *_: sent.append(C.string_at(data, n)))

@@ -1131,7 +1131,6 @@ def output_check(tmp):
     ui.eq_load_from.argtypes = [C.c_char_p, C.POINTER(State)]
     ui.eq3_bands.argtypes = [C.POINTER(Preset), C.POINTER(C.c_double * 3)]
     data = tmp/'root/mnt/data'; data.mkdir(parents=True); slots = data/'peq-outputs'
-    A, B = b'AA:AA:AA:AA:AA:AA', b'BB:BB:BB:BB:BB:BB'
     def state(gain, mode=EQ_3):
         s = State(); ui.eq_load(C.byref(s))
         ui.eq3_bands(C.byref(s.eq3), C.byref((C.c_double * 3)(gain, 0, 0))); s.mode, s.hold = mode, 0

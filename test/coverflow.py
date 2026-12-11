@@ -2722,6 +2722,7 @@ static void th_spin(float ticks, int ms) {
     }
 }
 static void th_down(void) { wheel_held = 1; th_pass(0, 50); th_pass(0, 50); }
+static void leave_page(void) { close_page(); top_window = 0; th_pass(0, 17); }
 static void th_rest(void) {
     wheel_held = 0;
     for (int i = 0; i < 400 && (i < 8 || th[T_ON]); ++i) th_pass(0, 17);
@@ -3143,9 +3144,7 @@ static void thumb_wheel(void) {
         th_rest();
         assert(*index == end && !*(int *)(s->raw + SLIDE_OFFSET));
     }
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
 
     /* Minimal and Modern, as shipped (Minimal's theme.xml): their covers are the thumb's too, and
        give the wheel back as Classic's do. */
@@ -3173,9 +3172,7 @@ static void thumb_wheel(void) {
             assert(differ < shipped0.view_h * 8);
         }
         cf_thumb_lead(-1);
-        close_page();
-        top_window = 0;
-        th_pass(0, 17);
+        leave_page();
         assert(!wheel_raw);
     }
     shim_themes[0].cf = shim_themes[2].cf = ticks;
@@ -4194,9 +4191,7 @@ static void thumb_shipped(void) {
     assert(th[T_JUMP] && tl < 204 + 102 + shipped.big_jump_ms);
     th_rest();
 
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
     #undef AT
 }
@@ -4415,9 +4410,7 @@ static void letters_176(void) {
     th_rest();
     assert(PLAIN());
 
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
     big_library = 1;
     #undef PLAIN
@@ -4496,9 +4489,7 @@ static void arch(void) {
     for (int i = 0; i < 60; ++i) th_spin(72, 17), assert(!th[T_ARCH]);
     assert(th[T_LEAD] > 1);
     th_rest();
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
 }
 
@@ -4940,9 +4931,7 @@ static void thumb_letters_held(void) {
     for (int i = 0; i < albums; ++i) names[i][0] = first[i];
     #undef LANDED
     #undef GOING
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
 }
 
@@ -5053,9 +5042,7 @@ static void letters_slide(void) {
     assert(*index == second && th[T_POS] == 0 && CAPTION(second));
     th_rest();
     #undef WRAP
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
 }
 
@@ -5106,9 +5093,7 @@ static void lift_handoff(void) {
                 ++runs;
             }
     assert(runs == 240 && far > 1.f / 3);
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     albums = keep;
     rescan();
     shim_themes[1].cf = fixture;
@@ -5206,9 +5191,7 @@ static void letters_entry(void) {
                 assert(!th[T_ON] && *index == at && CAPTION(at) && !*offset);
             }
         }
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
 }
 
@@ -5316,9 +5299,7 @@ static void entry_handover(void) {
             th_rest();
         }
     #undef WRAP
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     albums = keep;
     rescan();
     shim_themes[1].cf = fixture;
@@ -5423,9 +5404,7 @@ static void real_spins(void) {
     }
     assert(runs == 7);
     fclose(in);
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     memcpy(records, keep_rec, sizeof keep_rec), memcpy(names, keep_nm, sizeof keep_nm), memcpy(paths, keep_pa, sizeof keep_pa);
     albums = keep;
     rescan();
@@ -5478,9 +5457,7 @@ static void letters_turn_back(void) {
             assert(*index == to && FIRST(to));
         }
     assert(reversed);
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     albums = keep;
     rescan();
     shim_themes[1].cf = fixture;
@@ -5626,9 +5603,7 @@ static void fold_flow(void) {
     #undef LETTERS
     #undef LIFT
     #undef LANDED_AT
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
 }
 
@@ -5755,9 +5730,7 @@ static void short_letters(void) {
         th_rest();
         assert(!th[T_ON] && *index == at && CAPTION(at));
     }
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     memcpy(records, keep_rec, sizeof keep_rec), memcpy(names, keep_nm, sizeof keep_nm), memcpy(paths, keep_pa, sizeof keep_pa);
     albums = keep;
     rescan();
@@ -6192,9 +6165,7 @@ static void half_art(void) {
     #undef TO_LETTER
     #undef AHEAD
     #undef CAT
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     /* Refresh Coverflow empties the cache, the half copies with it. */
     coverflow_refresh_art();
     assert(!halves(0));
@@ -7617,9 +7588,7 @@ static void playlist_covers(void) {
     for (int t = 0; t < 2500; t += 17) th_spin(150, 17);
     assert(letters == letters0);
     th_rest();
-    close_page();
-    top_window = 0;
-    th_pass(0, 17);
+    leave_page();
     shim_themes[1].cf = fixture;
     flip_playlist();
     land_playlist();
@@ -8860,15 +8829,13 @@ def main():
         (tmp/'test.c').write_text(TEST)
         (tmp/'ffmpeg').write_text(FFMPEG_STUB)
         (tmp/'ffmpeg').chmod(0o755)
-        builds = {'coverflow_test': ()}  # each build's own flags; its card is <name>-root
-        def cc(name, src):  # each source on its own, so they compile at once
-            return subprocess.Popen(['cc', '-m32', '-pthread', '-DPEQ_HOST', f'-DPEQ_ROOT="{tmp}/{name}-root"',
+        def cc(src):  # each source on its own, so they compile at once
+            return subprocess.Popen(['cc', '-m32', '-pthread', '-DPEQ_HOST', f'-DPEQ_ROOT="{tmp}/coverflow_test-root"',
                         f'-DART_FFMPEG="{tmp}/ffmpeg"', '-D_GNU_SOURCE', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-Wno-unused-parameter', '-Wno-unused-function',
-                        *builds[name], *cf_style, '-I', str(ROOT/'patch'), '-include', str(tmp/'shim.h'), '-c', str(tmp/src), '-o', str(tmp/f'{name}-{src}.o')])
-        objects = [cc(name, src) for name in builds for src in ('coverflow_all.c', 'test.c')]
+                        *cf_style, '-I', str(ROOT/'patch'), '-include', str(tmp/'shim.h'), '-c', str(tmp/src), '-o', str(tmp/f'coverflow_test-{src}.o')])
+        objects = [cc(src) for src in ('coverflow_all.c', 'test.c')]
         assert all(o.wait() == 0 for o in objects), 'the host tests did not build'
-        for name in builds:
-            subprocess.run(['cc', '-m32', '-pthread', str(tmp/f'{name}-coverflow_all.c.o'), str(tmp/f'{name}-test.c.o'), '-lm', '-Wl,--wrap=fopen', '-o', str(tmp/name)], check=True)
+        subprocess.run(['cc', '-m32', '-pthread', str(tmp/'coverflow_test-coverflow_all.c.o'), str(tmp/'coverflow_test-test.c.o'), '-lm', '-Wl,--wrap=fopen', '-o', str(tmp/'coverflow_test')], check=True)
         binary = tmp/'coverflow_test'
         env = dict(os.environ)
         spins = json.loads((ROOT/'test/fixtures/coverflow_spins.json').read_text())  # real_spins' input
