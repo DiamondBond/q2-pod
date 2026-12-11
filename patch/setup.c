@@ -204,6 +204,20 @@ static void continue_row(widget_t *view, int index) {
     ringnav_select(view, index, index + 1);
 }
 
+/* Grey lines above a screen's rows, as Shuffle's note, the list moved down under them. */
+static void notes(widget_t *view, const char *const *lines, int n) {
+    widget_t *list = P(view, W_PARENT);
+    int y = I(list, W_Y);
+    for (int i = 0; i < n; ++i) {
+        widget_t *note = text(su.page, 20, y + 24 * i, 335, 24);
+        widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
+        widget_set_text_utf8(note, lines[i]);
+        theme_font(note, ROLE_INFO, FONT_ROW);
+        widget_set_prop_int(note, "style:normal:font_size", 16);
+    }
+    widget_move_resize(list, 0, y + 24 * n, 375, I(list, W_H) - 24 * n);
+}
+
 static void screen_welcome(void) {
     widget_t *view = page_list(su.page, su.page, 0, tr("Welcome to Q2 Pod"), 2, 48);
     page_row_detail(view, 0, tr("Get Started"), 0, next_click);
@@ -215,19 +229,9 @@ static void screen_wifi(void) {
     su.live = widget_get_child(page_row_detail(view, 0, "", 0, wifi_click), 0);
     live();
     continue_row(view, 1);
-    /* the two lines above the rows, as Shuffle's note, the list moved down under them */
-    widget_t *list = P(view, W_PARENT);
-    int y = I(list, W_Y);
-    const char *notes[] = { tr("Wi-Fi is needed to download more languages"),
+    const char *lines[] = { tr("Wi-Fi is needed to download more languages"),
                             tr("Select Wi-Fi, join a network, then push Return") };
-    for (int i = 0; i < 2; ++i) {
-        widget_t *note = text(su.page, 20, y + 24 * i, 335, 24);
-        widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
-        widget_set_text_utf8(note, notes[i]);
-        theme_font(note, ROLE_INFO, FONT_ROW);
-        widget_set_prop_int(note, "style:normal:font_size", 16);
-    }
-    widget_move_resize(list, 0, y + 48, 375, I(list, W_H));
+    notes(view, lines, 2);
 }
 static void lang_row(widget_t *view, int i, const char *name, int on) {
     page_row_detail(view, i + 1, name, 0, lang_click);
@@ -271,12 +275,14 @@ static void screen_theme(void) {
     }
     ringnav_select(view, running, THEME_ROWS);
 }
-/* Every row's Centre ends Setup. */
+/* Every row's Centre ends Setup. In Setup, a line above them says where they are kept. */
 static void screen_tips(void) {
     int n = sizeof tips / sizeof *tips;
     widget_t *view = page_list(su.page, su.page, 0, tr("Tips"), n, 64);
     for (int i = 0; i < n; ++i)
         page_row_detail(view, i, tr(tips[i][0]), tr(tips[i][1]), leave_click);
+    const char *line = tr("Tips are also in System settings → About");
+    if (!su.alone) notes(view, &line, 1);
     ringnav_select(view, 0, n);
 }
 static void (*const screens[])(void) = { screen_welcome,  screen_wifi,   screen_language,
@@ -312,7 +318,7 @@ static void page_open_at(int screen) {
     screen_show();
 }
 
-/* System settings' Tips row (settings.c): the Tips screen over it, alone. Nothing is written and
+/* About's Tips row (settings.c): the Tips screen over it, alone. Nothing is written and
  * Auto-standby stays as it is; Return or a tip's Centre closes it. Does nothing while Setup is
  * open. */
 void setup_tips(void) {

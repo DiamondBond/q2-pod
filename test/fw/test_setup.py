@@ -2,7 +2,7 @@
 config.ini and no SETUP key opens it on the first UI pass with Home on top and the screen lit. Its rows write their keys,
 Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, the Wi-Fi row follows the link, a
 language restarts into it and Setup goes on, a theme pick goes on to Tips (through a restart too), Tips' Centre ends it,
-and Return goes back a screen. System settings' Tips row shows the tips alone, and Return closes them."""
+and Return goes back a screen. About's Tips row shows the tips alone, and Return closes them."""
 import ctypes as C
 
 import pytest
@@ -34,6 +34,8 @@ TIPS = [('Hold Play/Pause', 'Options for a song, album or playlist.'),
         ('Controls → Wake: Double Press', 'A bump in a pocket leaves the screen off.'),
         ('Hold Next or Previous', 'Screen off: move forward or back in the song.')]
 TIPS_ROWS = ['Tips'] + [text for tip in TIPS for text in tip]
+# Setup's Tips screen: its line above the rows says where they are kept (none when About's Tips row opens them alone)
+SETUP_TIPS = TIPS_ROWS + ['Tips are also in System settings → About']
 
 
 # Stock's en_US table for the keys Setup shows: its locale_info_tr answers the key itself for any other key, and for
@@ -456,14 +458,14 @@ def test_a_theme_pick_of_the_running_theme_goes_on_to_tips_and_writes_nothing(q2
     ini = dict(q2.flash.ini)
     q2.tap('Minimal')
     q2.run_timers()
-    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.flash.ini == ini and q2.dialogs == []
+    assert q2.top() == 'setup_page' and q2.rows() == SETUP_TIPS and q2.flash.ini == ini and q2.dialogs == []
 
 
 @pytest.mark.parametrize('tip', [0, len(TIPS) - 1])
 def test_centre_on_any_tip_ends_setup_on_home_and_writes_nothing(q2, tip):
     lit(q2)
     reach(q2, 'Tips')
-    assert q2.rows() == TIPS_ROWS and q2.selected() == 0
+    assert q2.rows() == SETUP_TIPS and q2.selected() == 0
     ini = dict(q2.flash.ini)
     q2.tap(TIPS[tip][0])
     q2.run_timers()
@@ -478,7 +480,7 @@ def test_return_on_tips_goes_back_to_theme(q2):
     assert q2.top() == 'setup_page' and 'Theme' in q2.rows() and q2.selected() == 0
 
 
-def test_system_settings_tips_row_opens_the_tips_alone_and_writes_nothing(q2):
+def test_about_s_tips_row_opens_the_tips_alone_and_writes_nothing(q2):
     q2.var('g_standbyflag').value = 1
     q2.flash.ini[(b'SYSSET', b'STANDBYMODE')] = b'1'
     ini = dict(q2.flash.ini)
@@ -514,7 +516,7 @@ def test_a_theme_pick_on_the_same_set_applies_live_and_goes_on_to_tips(q2):
     q2.tap('Modern')
     q2.run_timers()
     assert q2.dialogs == [] and q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Modern'))
-    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and not q2.fw.calls('stock_reboot_trampoline')
+    assert q2.top() == 'setup_page' and q2.rows() == SETUP_TIPS and not q2.fw.calls('stock_reboot_trampoline')
     assert q2.screen.rows(page) == kept
 
 
@@ -555,7 +557,7 @@ def test_a_theme_pick_that_restarts_is_accepted_and_setup_comes_back_at_tips(q2)
     q2.power_on()
     q2.home()
     lit(q2)
-    assert q2.top() == 'setup_page' and q2.rows() == TIPS_ROWS and q2.flash.get('Q2POD', 'SETUP') == '0'
+    assert q2.top() == 'setup_page' and q2.rows() == SETUP_TIPS and q2.flash.get('Q2POD', 'SETUP') == '0'
     q2.key_up(KEY_RETURN)
     q2.run_timers()
     assert 'Theme' in q2.rows()
@@ -589,7 +591,7 @@ def test_picking_the_running_classic_with_row_art_off_asks_nothing_and_writes_no
     ini = dict(q.flash.ini)
     q.tap('Classic')
     q.run_timers()
-    assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'setup_page' and q.rows() == TIPS_ROWS
+    assert q.dialogs == [] and q.flash.ini == ini and q.top() == 'setup_page' and q.rows() == SETUP_TIPS
 
 
 def front(q):

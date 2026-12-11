@@ -672,7 +672,7 @@ static const unsigned char library_order[] = {
     10 /* Disc Headings */, 6 /* Folder Root */,        0 /* Folder skip */,
     9 /* Album Skip */,     7 /* Folder art */,
 };
-/* Connections, personalisation and daily controls, then device maintenance, About and Tips, then
+/* Connections, personalisation and daily controls, then device maintenance and About, then
  * stock's Certification (its tenth row, the FCC ID page).
  * Stock's Wheel Function, In-Vehicle, General and System stay hidden, its page left whole: the
  * wheel is Q2 Pod's (tools/build.py WHEEL_MODE), Power and Controls have In-Vehicle's, Key tone's
@@ -693,7 +693,6 @@ static const unsigned char sysset_order[] = {
     7 /* General, hidden */,
     8 /* System, hidden */,
     14 /* About */,
-    15 /* Tips */,
     9 /* Certification */,
 };
 
@@ -1152,8 +1151,8 @@ int ringnav_display(widget_t *win, void *ctx) {
     }
     if (sub == DISPLAY_APPEARANCE) {
         /* Theme, then the active theme's options in order, Show Sample Rate after the bar's rows
-         * (Show Wordmark ends them; at the end for a theme without it), then Startup Screen and
-         * Hide last */
+         * (Show Wordmark ends them; at the end for a theme without it), then Startup Screen (while
+         * there is a GIF to pick or one in use) and Hide last */
         const theme_t *T = theme();
         int rate = 0;
         setting_row(view, SETTING_THEME);
@@ -1163,9 +1162,10 @@ int ringnav_display(widget_t *win, void *ctx) {
                 pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         }
         if (!rate) pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
-        widget_set_text_utf8(
-            list_row_into(view, "system_display", display_open, (void *)DISPLAY_STARTUP),
-            tr("Startup Screen"));
+        if (startup_offered())
+            widget_set_text_utf8(
+                list_row_into(view, "system_display", display_open, (void *)DISPLAY_STARTUP),
+                tr("Startup Screen"));
         widget_set_text_utf8(
             list_row_into(view, "system_display", display_open, (void *)DISPLAY_HIDE), tr("Hide"));
         return result;
@@ -1249,7 +1249,7 @@ static void boot_row(widget_t *view) {
     widget_on(button, EVT_CLICK, boot_click, label);
     boot_text(label);
 }
-/* System settings' Tips row, under About: the Tips screen of Setup, alone (setup.c setup_tips). */
+/* About's Tips row, under Credits: the Tips screen of Setup, alone (setup.c setup_tips). */
 static int tips_click(void *ctx, event_t *event) {
     setup_tips();
     return 0;
@@ -1269,7 +1269,6 @@ int ringnav_systemset(widget_t *win, void *ctx) {
         for (unsigned i = 0; i < 4; ++i)
             widget_set_tr_text(list_row_into(view, moved[i][0], to_page, (void *)moved[i][1]),
                                moved[i][0]);
-        widget_set_text_utf8(list_row_into(view, "system_about", tips_click, 0), tr("Tips"));
         for (unsigned i = 5; i <= 8; ++i) widget_set_visible(widget_get_child(view, i), 0, 0);
         /* Language: only while the card has a language pack's tables, which its page lists
          * (language.c); stock's own tables leave Q2 Pod's pages English. */
@@ -1452,8 +1451,8 @@ static int about_mac(void *label, event_t *event) {
     return 0;
 }
 
-/* About's Credits row, last: a page of thanks, the text in one wrapped label under the bar's title
- * (the names as they are, the rest through tr). Return leaves (page_keyup). */
+/* About's Credits row, before Tips: a page of thanks, the text in one wrapped label under the bar's
+ * title (the names as they are, the rest through tr). Return leaves (page_keyup). */
 static widget_t *credits;
 static int credits_closed(void *ctx, event_t *event) {
     credits = 0;
@@ -1481,7 +1480,7 @@ static int about_credits(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Stock's About, its thanks dropped, with a CFW. Version row at 2 and a Credits row last. */
+/* Stock's About, its thanks dropped, with a CFW. Version row at 2 and Credits and Tips last. */
 int ringnav_about(widget_t *win, void *ctx) {
     int result = stock_about_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_about", 1) : (void *)0;
@@ -1498,6 +1497,9 @@ int ringnav_about(widget_t *win, void *ctx) {
         button = list_button(view);
         about_label(button, 10, 166, "s_scrlabel_white24l", tr("Credits"));
         widget_on(button, EVT_CLICK, about_credits, 0);
+        button = list_button(view);
+        about_label(button, 10, 166, "s_scrlabel_white24l", tr("Tips"));
+        widget_on(button, EVT_CLICK, tips_click, 0);
     }
     return result;
 }

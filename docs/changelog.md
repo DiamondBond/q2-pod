@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.0.1**:
+  - System settings: **Tips** is in **About**, under **Credits**. Setup's Tips screen says so in a line above the tips.
+  - Display: **Startup Screen** in **Appearance** shows only when the card's `bootanimations` folder has a GIF, or one is in use.
   - Display: **Accent: Red**, after Pink, is the red of the red Q2, in every theme.
   - Library: **Display → Appearance → Hide** can now hide every Library row but Search, Shuffle, Artists, Albums, Songs, Playlists and Update Library. The new switches are off, so the Library is as it was until you turn one on.
   - Display: in Minimal and Modern, the **>** on **Playback**, **System** and **Display** sits where it is on **Local Songs**, a pixel further right than before.

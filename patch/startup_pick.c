@@ -261,6 +261,24 @@ static int startup_pick(void *ctx, event_t *event) {
 
 static int by_name(const void *a, const void *b) { return strcasecmp(a, b); }
 
+/* A file the picker lists: a .gif, not hidden, a name BOOT_GIF's line can keep. */
+static int listed(const char *name) {
+    const char *dot = strrchr(name, '.');
+    return name[0] != '.' && dot && !strcasecmp(dot, ".gif") && !strrchr(name, '\n') &&
+           strlen(name) < SP_NAME;
+}
+
+/* Appearance's Startup Screen row shows while there is a pick: a GIF in the card's folder, or one
+ * in use, which Default takes away. */
+int startup_offered(void) {
+    if (mark_slot(0)) return 1;
+    int found = 0;
+    void *d = opendir(SP_DIR);
+    for (struct dirent *e; d && !found && (e = readdir(d));) found = listed(e->d_name);
+    if (d) closedir(d);
+    return found;
+}
+
 void startup_rows(widget_t *view) {
     char in_use[SP_NAME], mark = mark_slot(in_use);
     int on = mark != 0, k = 0;
@@ -272,10 +290,7 @@ void startup_rows(widget_t *view) {
     }
     void *d = opendir(SP_DIR);
     for (struct dirent *e; d && k < SP_ROWS && (e = readdir(d));) {
-        const char *dot = strrchr(e->d_name, '.');
-        if (e->d_name[0] == '.' || !dot || strcasecmp(dot, ".gif") || strrchr(e->d_name, '\n') ||
-            strlen(e->d_name) >= SP_NAME)
-            continue; /* a name BOOT_GIF's line couldn't keep */
+        if (!listed(e->d_name)) continue;
         tk_snprintf(sp.names[k++], SP_NAME, "%s", e->d_name);
     }
     if (d) closedir(d);

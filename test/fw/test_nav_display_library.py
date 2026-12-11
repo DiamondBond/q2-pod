@@ -331,10 +331,11 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 def appearance_titles(t):
     """Appearance's rows under theme t: Theme, t's options in its theme.xml's order with Show Sample Rate after Show
-    Wordmark (last for a theme without it), then the Startup Screen and Hide pages' rows every theme has."""
+    Wordmark (last for a theme without it), then the Hide page's row every theme has (Startup Screen's shows only with a
+    GIF to pick or one in use)."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
-    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Startup Screen', 'Hide']
+    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Hide']
 
 
 def stored_key(t, o):
@@ -1425,7 +1426,8 @@ def test_32_themes_at_most(fw):
     ThemeCard(fw, [(f't{i}', theme_txt(name=b'T%d' % i)) for i in range(33)])
     _, page, _ = theme_picker(fw)
     assert [name for name, _ in picks(page.view())] == BUILT_INS + [f'T{i}' for i in range(32)]
-    assert len(fw.calls('fw_closedir')) == len(fw.calls('fw_opendir')) == 1  # left at the cap, closed
+    dirs = [C.string_at(args[0]).decode() for _, args in fw.calls('fw_opendir')]
+    assert dirs.count(THEMES_DIR) == len(fw.calls('fw_closedir')) == 1  # left at the cap, closed
 
 
 def test_the_pick_is_ticked_and_named_on_the_theme_row(fw):
@@ -1675,7 +1677,7 @@ def test_system_settings_adds_its_rows_and_hides_five(fw):
     Config(fw)
     page = Settings(fw, ui)
     assert titles(page.view) == ['stock_1', 'stock_2', 'stock_3', 'Controls', 'stock_4', 'system_time', 'stock_0',
-                                 'system_update', 'system_reset', 'stock_5', 'stock_6', 'stock_7', 'stock_8', 'system_about', 'Tips', 'stock_9']
+                                 'system_update', 'system_reset', 'stock_5', 'stock_6', 'stock_7', 'stock_8', 'system_about', 'stock_9']
     # stock's Language (English only for now), Wheel Function, In-Vehicle, General and System
     assert [item.name for item in page.view.children if not item.visible] == ['stock_0', 'stock_5', 'stock_6', 'stock_7', 'stock_8']
     # the rows stock moved to its System page open stock's pages from here
@@ -1684,15 +1686,6 @@ def test_system_settings_adds_its_rows_and_hides_five(fw):
     for key in ('system_time', 'system_update', 'system_reset', 'system_about'):
         ui.click(button_of(page.view, key))
     assert opened == ['systemset/datetime_page', 'systemset/fwupdate_page', 'systemset/reset_page', 'systemset/about_page']
-
-
-def test_system_settings_tips_row_under_about_opens_setup_s_tips_alone(fw):
-    ui = Ui(fw)
-    Config(fw)
-    page = Settings(fw, ui)
-    fw.mock('window_create', lambda *_: ui.new('window', ui.wm.addr, 0, 0, 375, 320))
-    ui.click(button_of(page.view, 'Tips'))
-    assert ui.wm.children[-1].name == 'setup_page'
 
 
 class Network:
