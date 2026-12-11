@@ -207,6 +207,27 @@ def test_the_album_is_written_again_only_when_it_changes(fw, mcl, now):
     assert len(writes()) == 2 and g.text('album') == 'Giant Steps'
 
 
+def test_a_new_song_s_title_and_artist_reach_the_lock_window(fw, mcl, now):
+    """Stock writes them only as the window opens: a skip under it kept the last song's (lockscreen.c lock_titles)."""
+    g = Glance(fw, mcl, queue=2)
+    fw.var('g_lockscreen_pageflag', C.c_ubyte).value = 1
+    fw.mock('window_manager_get_top_window', lambda *_: 0x7700)
+    name, artist = fw.var('fw_ctx_g_song_name', C.c_char * 512), fw.var('fw_ctx_g_song_artist', C.c_char * 256)
+    writes = lambda: [args for _, args in fw.calls('widget_set_text_utf8') if args[0] in (g['scrlabel_title'], g['scrlabel_artist'])]
+    name.value, artist.value = b'So What', b'Miles Davis'
+    poll(fw)
+    assert (g.text('scrlabel_title'), g.text('scrlabel_artist')) == ('So What', 'Miles Davis')
+    poll(fw)
+    assert len(writes()) == 2  # once a song
+    name.value = b'Freddie Freeloader'
+    poll(fw)
+    assert g.text('scrlabel_title') == 'Freddie Freeloader' and len(writes()) == 3
+    fw.var('g_backlight_status', C.c_ubyte).value = 0
+    name.value = b'Blue in Green'
+    poll(fw)
+    assert g.text('scrlabel_title') == 'Freddie Freeloader'  # dark: at the next lit pass
+
+
 def test_time_show_off_leaves_the_clock_out(fw, mcl, now):
     """Stock's init hid view_timeinfo for Time show off: no time, AM, weekday or date."""
     g = Glance(fw, mcl, queue=1, info=0)

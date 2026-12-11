@@ -7,7 +7,9 @@
   - Display: **Startup Screen**, under **Display → Appearance**, plays a GIF from the card's `bootanimations` folder at every start, after the logo, also when the Q2 starts again by itself (after **Restart to apply?** or an update). The GIF can be 375x320, up to 512 KB, 3 seconds long and up to 15 frames a second. **Default** turns it off.
   - Arabic: a word with لا, لأ, لإ or لآ, such as الإعدادات (Settings) or اللاسلكي (Wireless), no longer shows a gap after its first letters.
   - Playback: **Require Output** is no longer marked Beta.
+  - Display: in Classic with the Pink accent and Light Mode, the selected row has a soft rose line above and below it. It had no line above and a near-black one below.
   - Display: in Modern, the selected row's second line, such as the line under a theme or a tip in Setup, or an app's owner in the App Store, is a soft white on the coloured bar, not grey, so it is easier to read. It stays a step below the white first line.
+  - Lock screen: a song changed while the lock screen is up, by a skip from the side buttons, a headset or a car, or at a song's end, shows its own title and artist. The lock screen kept the last song's.
   - Lock screen: the battery percentage turns green while the Q2 charges, as it does in the status bar. This is with **Layout: At a Glance** in every theme, and with **Default** in Minimal and Modern (#719).
   - Bluetooth: **Auto Reconnect**, on the Bluetooth page, turned off stops the Q2 connecting to the last device when it starts or Bluetooth comes on. Select the device on the Bluetooth page to connect. A headset that connects to the Q2 by itself still connects. On, as before, is the default.
   - Bluetooth: on the Bluetooth receive screen, Play/Pause, Previous and Next go to the phone again after a radio station or Spotify was played.

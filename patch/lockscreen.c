@@ -161,6 +161,7 @@ static struct {
     int clock;                              /* Show Time on: the clock's tray and face paint */
     unsigned timer, shown;
     unsigned full_key; /* full's id, width and height, kept between windows */
+    unsigned titles;   /* the song's title and artist last written to a lock window (lock_titles) */
     widget_t *thumb[WALLS];
     void *small[WALLS]; /* the picker's built-in thumbnails and theirs */
 } lk __attribute__((section(".scratch")));
@@ -331,7 +332,26 @@ int lockscreen_input(widget_t *wm, event_t *e) {
     return keyed && key == KEY_RETURN && !pod_value(POD_LOCKRETURN) && (vol || lock);
 }
 
+/* The lock window's title and artist, as Now Playing's update draws them (g_song_name,
+ * g_song_artist): stock writes them only as the window opens, so a song changed under it (a skip
+ * from the side buttons, a headset or a car, a song's end) kept the last one's. Each loop pass with
+ * the lock page lit, they are written again once the song's tags change. */
+static void lock_titles(void) {
+    if (!g_lockscreen_pageflag || !g_backlight_status) return;
+    unsigned key = hash_bytes(hash_bytes(FNV_SEED, g_song_name, 512), g_song_artist, 256);
+    widget_t *top = key != lk.titles ? window_manager_get_top_window(window_manager()) : 0;
+    widget_t *t = top ? widget_lookup(top, "scrlabel_title", 1) : 0,
+             *a = top ? widget_lookup(top, "scrlabel_artist", 1) : 0;
+    if (!t && !a) return; /* not the lock window on top (a pop-up over it): the next pass */
+    lk.titles = key;
+    if (t && text_differs(t, (const char *)g_song_name))
+        widget_set_text_utf8(t, (const char *)g_song_name);
+    if (a && text_differs(a, (const char *)g_song_artist))
+        widget_set_text_utf8(a, (const char *)g_song_artist);
+}
+
 void info_poll(void) {
+    lock_titles();
     glance_poll();
     if (!lk.info || lk.timer || !g_backlight_status) return;
     lk.shown = info_state();
