@@ -2030,7 +2030,7 @@ def test_root_click_saves_the_next_folder(fw):
 
 
 # The queue menu's last step.
-QM_SONG, QM_FOLDER, QM_COVERFLOW = 1, 4, 5
+QM_SONG, QM_FOLDER = 1, 4
 
 
 def qm_apply(fw, qm, deques, add, next_, kind, cls=0xf00a):

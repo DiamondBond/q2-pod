@@ -21,7 +21,7 @@ from conftest import O, POD, c_enum, pod_value, Deques, Files, claim, high_halve
 STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'patch/offsets.inc').read_text(), re.M))
 LIST_INTO_WHITE, BT_GLYPH = STRINGS['LIST_INTO_WHITE'], STRINGS['BT_GLYPH']
 
-W_X, W_Y, W_W, W_H, W_PARENT, W_EMITTER = O['W_X'], O['W_Y'], O['W_W'], O['W_H'], O['W_PARENT'], O['W_EMITTER']
+W_X, W_PARENT, W_EMITTER = O['W_X'], O['W_PARENT'], O['W_EMITTER']
 EVT_CLICK, EVT_DESTROY = O['EVT_CLICK'], O['EVT_DESTROY']
 CANVAS_X, CANVAS_Y, CANVAS_LCD = O['CANVAS_X'], O['CANVAS_Y'], O['CANVAS_LCD']
 LCD_FILL, LCD_STROKE = O['LCD_FILL_COLOR'], O['LCD_STROKE_COLOR']
@@ -813,10 +813,10 @@ def style_ink(fw, color=0xffffffff):
     return c.value
 
 
-def text_ink(fw, st, w, color=0xffffffff):
+def text_ink(fw, st, w):
     """style_ink while w paints (stock's paint of w under way, as ringnav_paint_bg marks it)."""
     st('paint_w', C.c_void_p).value = w.addr
-    return style_ink(fw, color)
+    return style_ink(fw, 0xffffffff)
 
 
 def test_modern_bars_the_selected_row_full_width(fw, st, layout):
@@ -2055,10 +2055,10 @@ def test_device_volume_off_gives_stock_its_gain_back_at_once(fw, way, sent):
     assert [c[1][:2] for c in fw.calls('device_set_volume')] == [(37, 0)] * sent
 
 
-def playset(fw, ui, view, stock_rows=13):
+def playset(fw, ui, view):
     """Stock's Playback rows, s0-s12: s8 Require Output, s11 Volume and Album Display, s12 Folder skip."""
     def build(*_):
-        for i in range(stock_rows):
+        for i in range(13):
             item = ui.add('list_item', view, (0, 0, 375, 70), f's{i}')
             ui.add('button', item, (20, 0, 335, 70)).clickable()
         return 0
@@ -2606,13 +2606,13 @@ def test_closing_quick_settings_forgets_the_press(fw, st):
 
 
 # A page's switch as a row, under a set without stock's toolbars.
-def sleep_page(fw, st, image='switch_off', geom=CLASSIC_SET, which=CLASSIC):
-    theme(fw, which)
+def sleep_page(fw, st, geom=CLASSIC_SET):
+    theme(fw, CLASSIC)
     st('geom').value = geom
     ui = Ui(fw)
     win = ui.window('sleeptimer_page')
     toolbar = ui.add('view', win, (0, 270, 375, 50), 'view_toolbar')
-    sw = ui.add('image', toolbar, (300, 0, 50, 50), 'img_switch', image=image)
+    sw = ui.add('image', toolbar, (300, 0, 50, 50), 'img_switch', image='switch_off')
     ui.add('view', win, (0, 60, 375, 200), 'view_sleep')
     timers = []
     fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 1)
@@ -2980,13 +2980,13 @@ def test_a_headset_resumes_only_what_was_going(fw, resume, saved, start):
 
 
 # The lyrics' follow (LYRIC_FOLLOW) and the page's rebuild of its rows (LYRIC_ROWS).
-def lyrics(fw, st, ui, rows=20, row_h=20, h=178, np=False, page=1):
+def lyrics(fw, st, ui, np=False, page=1):
     g(fw, 'g_backlight_status', 1)
     win = ui.window('playing_page')
-    lrc = ui.add('scroll_view', win, (0, 60, 375, h), 'scroll_lrc')
-    for i in range(rows):
-        ui.add('label', lrc, (0, i * row_h, 375, row_h))
-    lrc.int_at(O['VIEW_CONTENT_H']).value = rows * row_h
+    lrc = ui.add('scroll_view', win, (0, 60, 375, 178), 'scroll_lrc')
+    for i in range(20):
+        ui.add('label', lrc, (0, i * 20, 375, 20))
+    lrc.int_at(O['VIEW_CONTENT_H']).value = 20 * 20
     if np:
         slide = ui.add('slide_view', win, (0, 0, 375, 320), 'slide', value=page)
         st('np_lrc', C.c_void_p).value, st('np_slide', C.c_void_p).value, st('np_win', C.c_void_p).value = lrc.addr, slide.addr, win.addr
@@ -3030,14 +3030,14 @@ def clock(fw, start=1000):
     return now
 
 
-def glided(fw, lrc, now, passes=60, ms=16):
+def glided(fw, lrc, now):
     """The offsets the glide's steps (lyric_step, each UI pass, ms apart on the clock now) move the
     lyrics through, the view taking each one as stock's setter does."""
     fw.mock('scroll_view_set_offset', lambda w, x, y, *_: struct.pack_into('<i', lrc.block, O['SCROLL_Y'], i32(y)))
     step = fw.fn('np_lyrics__lyric_step', None, C.c_void_p)
     seen = []
-    for _ in range(passes):
-        now[0] += ms
+    for _ in range(60):
+        now[0] += 16
         step(lrc.addr)
         seen.append(lrc.int_at(O['SCROLL_Y']).value)
     return seen

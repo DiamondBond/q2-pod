@@ -13,7 +13,7 @@ from conftest import O, CJson, Deques, Files, block, high_halves, libc
 
 LRC_CANCELLED, LRC_CARD, LRC_OFFLINE, LRC_BUSY, LRC_NONE, LRC_SAVED, LRC_PLAIN = -4, -3, -2, -1, 0, 1, 2
 LJ_DONE, LJ_OFFLINE, LJ_CARD, LJ_CANCELLED = range(4)
-LRCLIB_MAX, COVER_MAX = 512 << 10, 256 << 10
+LRCLIB_MAX = 512 << 10
 LRCLIB = 'https://lrclib.net/api/search?track_name='
 MUSICBRAINZ = 'https://musicbrainz.org/ws/2/release/?fmt=json&limit=10&query=release%3A%22'
 ITUNES = 'https://itunes.apple.com/search?entity=album&limit=5&term='

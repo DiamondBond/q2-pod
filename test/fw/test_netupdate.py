@@ -4058,7 +4058,7 @@ def test_the_strip_s_switch_is_drawn_whole(fw, theme, tab, counts):
     assert s.fill == LCD_FILL
 
 
-def three_names(fw, s):
+def three_names(s):
     """Apps, Games and Themes as the strip's names, kept alive with s."""
     s.kept = [C.create_string_buffer(n) for n in (b'Apps', b'Games', b'Themes')]
     s.table = (C.c_void_p * 3)(*map(C.addressof, s.kept))
@@ -4074,7 +4074,7 @@ def test_three_tabs_split_the_switch_in_three(fw, theme, tab):
     so the disc stays clear of a name up to 89 px (83 beside two digits), Classic's "Themes" 61."""
     from test_games import rgba, tone, words
     s = Strip(fw, theme, n=3)
-    three_names(fw, s)
+    three_names(s)
     classic = theme == b'1'
     band = rgba(0x007dde) if classic else tone(fw, 0)
     y = (s.h - 30) // 2
@@ -4103,7 +4103,7 @@ def test_minimal_s_three_names_are_24_px_apart_and_its_taps_follow_them(fw, tab)
     open one dotted; no count of updates. A tap picks a name from 20 px before it."""
     from test_games import words
     s = Strip(fw, b'0', n=3)
-    three_names(fw, s)
+    three_names(s)
     ops = s.paint(tab, (1, 2, 3))
     boxes = [r for _, _, r in words(ops)]
     starts = [36] + [r[0] + r[2] - 1 + 24 for r in boxes[:2]]

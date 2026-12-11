@@ -3485,9 +3485,7 @@ passed()
 # Minimal: confirm rows, QM_ROW 66, the toast and the press as today, no images.
 for theme_ in '0':
     def on(k): k.config.update(THEME=theme_)
-    SETUP[:]=[on]
-    try: qm=QueueMachine()
-    finally: SETUP.clear()
+    qm=built_with(QueueMachine,dict(THEME=theme_))
     qm.press(6000); assert qm.hold()==11; its=qm.nodes[qm.view]['children']; assert [wbox(qm,i)[3] for i in its]==[66]*len(its) and qm.nodes[named(qm,qm.top,'view_navbar')]['visible']==1 and 'highlight' not in qm.nodes[qm.top]
     fm=Machine(); fm.config['THEME']=theme_; fd=fm.node('dialog','confirminfo_dialog'); fm.word(fd+O['W_PARENT'],fm.wm); place(fm,fd,0,0,375,320); fm.top=fd; fm.clip=(0,0,375,320); fc=cl_cells(fm,fd); fm.nodes[fd]['children']=fc; parents(fm,fd); fm.paint(fd)
     assert not fm.image_draws and wbox(fm,fc[1])[1]==O['CONFIRM_TOP']+48 and 'style:normal:bg_color' not in fm.nodes[fd] and not fm.letters
@@ -5328,7 +5326,7 @@ assert host_render(ring_tex,[(0,(1<<15)-1)],still=True)[0]==m.draws[0][5]; passe
 # the payload as the host renders it, on the scheme's paper; Classic's own frame stays as it was.
 cl_style={k:v for k,v in next(t for t in theme_builtins() if t['id']=='classic-light').items() if k.startswith('cf.')}
 for light,paper in (('0',0),('1',0xff)):
-    SETUP[:]=[lambda k:(k.config.update(THEME='1',LIGHT=light),k)]; c=DepthMachine(); SETUP.clear()
+    c=built_with(DepthMachine,dict(THEME='1',LIGHT=light))
     view,c.imgs=home_list(c); c.img=c.imgs[2]; c.home=c.top; c.stack=[c.top]  # as open(), from the row's own click: no list painted
     assert c.call(address=home_hook[0],args=(c.top,0,0,0),gap=0)==0
     f,ctx=c.handler(c.img,O['EVT_CLICK']); assert c.call(address=f,args=(ctx,c.event,0,0),gap=0)==0
@@ -6648,9 +6646,7 @@ for bt_text,bt_face in (('Навстречу Ветру','bold'),('日本語','d
 passed()
 # Actual Now Playing init/np_sync, across themes and text changes; preserve each theme's intent.
 for theme_id in ('0','1','2'):
-    SETUP[:]=[lambda machine: machine.config.update(THEME=theme_id)]
-    try: q=LoadQueue(queue=3,pos=1)
-    finally: SETUP.clear()
+    q=built_with(LoadQueue,dict(THEME=theme_id),queue=3,pos=1)
     ph=HOOKS['playing_page_init'][0]; q.handlers[ph+12]='stock_playing'
     title=q.node('hscroll_label','scrlabel_title',text='Your Song')
     slider=q.node('slider','slider_play',max=225,value=1)
@@ -8505,7 +8501,7 @@ passed()
 # Minimal keeps every box: a 48 px title in the column over 48 px rows and 64 px detail rows, the 290 fallback, no name
 # and no font written, the chevron's image on show, and nothing asked of the bar.
 for pt_ in ('0',):
-    SETUP[:]=[lambda k:k.config.update(THEME=pt_)]; pe=CoverflowMachine(); SETUP.clear()
+    pe=built_with(CoverflowMachine,dict(THEME=pt_))
     pe.top=pe.node('window','era_page'); ev=plist(pe,'Era',3,64)
     et,=page_kids(pe,'hscroll_label'); el,=page_kids(pe,'list_view')
     assert box(pe,et)==[36,0,303,48] and pe.nodes[et]['name']=='' and pe.nodes[et]['visible'] and next(c[3] for c in pe.calls if c[0]=='list_view_create')==48

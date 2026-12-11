@@ -813,10 +813,10 @@ def test_a_failed_marker_write_is_not_saved(fw):
     assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
 
 
-def started(fw, ui, start, name='wave.gif'):
-    """A pick of name under way: ffmpeg is pid 100, and the sync after it 101."""
+def started(ui, start):
+    """A pick of wave.gif under way: ffmpeg is pid 100, and the sync after it 101."""
     start.pids = [100, 101]
-    start.pick(ui, start.page(ui), name)
+    start.pick(ui, start.page(ui), 'wave.gif')
 
 
 def test_a_failed_timer_ends_the_job_and_kills_its_child(fw):
@@ -825,7 +825,7 @@ def test_a_failed_timer_ends_the_job_and_kills_its_child(fw):
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif'})
     fw.mock('timer_add', lambda *_: 0)
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     assert start.ended == {100: 9} and start.toasts == ['Could not save startup animation'] and not start.back
     assert start.files[BOOT_GIF] == b'a\nold.gif'
     start.toasts.clear()
@@ -840,7 +840,7 @@ def test_the_end_of_the_job_toasts_only_where_a_toast_is_safe(fw, st, why):
     job still ends (the animation is named and a next pick is taken); the toast is dropped, not kept for later."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('a', 45))
     start.ended[100] = 0
     assert start.poll() == 8
@@ -868,7 +868,7 @@ def test_usb_mode_ends_the_job_without_a_toast(fw):
     toast, and the next pick is taken."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('b', 12))
     fw.mock('stock_usbmode_trampoline', lambda *_: 3)
     fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None)
@@ -886,7 +886,7 @@ def test_usb_mode_waits_for_the_killed_child_before_clearing_its_slot(fw):
     emptied after the waits, not before, and the call returns."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('a', 12))
     seen = []
     fw.mock('fw_waitpid', lambda *_: 0)
@@ -913,7 +913,7 @@ def test_the_picker_leaves_the_slots_alone_while_a_job_runs(fw):
     """The job's own slot is being written: opening the page again does not empty it."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('a', 6))
     start.page(ui)
     assert len(frames('a', 6).keys() & start.files.keys()) == 6
@@ -924,7 +924,7 @@ def test_ffmpeg_is_killed_as_its_frames_pass_the_cap(fw):
     at once and the job ends as a failed run does, the old animation kept; under the cap ffmpeg is left alone."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('b', 40, 70 << 10))  # 2.8 MB
     assert start.poll() == 8 and not start.ended
     start.files.update(frames('b', 40, 80 << 10))  # 3.2 MB
@@ -967,7 +967,7 @@ def test_sync_is_given_its_own_time_not_ffmpegs(fw):
     """Past FF_WAIT_MS (10 s) a hung sync is killed, not past SP_WAIT_MS (30 s) as ffmpeg is."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()})
     ui = Ui(fw)
-    started(fw, ui, start)
+    started(ui, start)
     start.files.update(frames('a', 45))
     start.ended[100] = 0
     assert start.poll() == 8 and len(fw.calls('fw_fork')) == 2
@@ -1160,7 +1160,7 @@ def test_row_art_needs_a_restart_into_its_other_set(fw, st, geometry, answer):
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10)
 
 
-def themes_page(fw, ui, page):
+def themes_page(ui, page):
     """Appearance's Theme row: the picker over it."""
     ui.click(button_of(page.view(), 'Theme'))
     return page.pages[-1]
@@ -1174,7 +1174,7 @@ def test_the_theme_picker_lists_minimal_modern_classic_classic_modern_marking_th
     Card(fw)  # no theme on it
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'2')
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     assert page.title() == 'Theme'
     assert picks(page.view()) == [('Minimal', 'unselect'), ('Modern', 'select'), ('Classic', 'unselect'), ('Classic Modern', 'unselect')]
 
@@ -1192,7 +1192,7 @@ def test_the_theme_picker_leaves_out_compact_even_running(fw):
     Card(fw)
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'4')
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     assert picks(page.view()) == [('Minimal', 'unselect'), ('Modern', 'unselect'), ('Classic', 'unselect'), ('Classic Modern', 'unselect')]
 
 
@@ -1205,7 +1205,7 @@ def pick(ui, page, t):
 def test_choosing_a_theme_puts_status_bar_back_on_theme(fw, st):
     ui = Ui(fw)
     page = appearance(fw, ui, STATUSBAR=b'3')
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, theme_of(MODERN))
     assert ('STATUSBAR', 0) in writes(fw) and st('own', i=KEYS.index('STATUSBAR')).value == 0
 
@@ -1218,7 +1218,7 @@ def test_picking_modern_applies_its_preset_live(fw, st):
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
     under = page.view()
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, modern)
     saved = writes(fw)
     # THEME, then Modern's preset where it changes what is stored: only what differs is saved
@@ -1239,7 +1239,7 @@ def test_picking_modern_applies_its_preset_live(fw, st):
 def test_picking_the_running_theme_changes_nothing(fw):
     ui = Ui(fw)
     page = appearance(fw, ui)
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, theme_of(MINIMAL))
     assert writes(fw) == [] and not fw.calls('image_manager_unload_all')
 
@@ -1251,7 +1251,7 @@ def test_picking_classic_asks_to_restart_and_saves_its_preset_alone(fw, st, answ
     stored = {'LIGHT': 2, 'HOME': 2, 'TIMETITLE': 1} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     prompts = Prompts(fw, answer, st)
     pick(ui, page, classic)
     assert [p[3] for p in prompts.seen] == ['Restart to apply?'] and prompts.verbs == ['Restart']
@@ -1275,7 +1275,7 @@ def test_classic_and_classic_modern_switch_live(fw, st):
         if not restart(CLASSIC):
             break
     assert not restart(cm['index']) and restart(MINIMAL)
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     prompts = Prompts(fw, 0)
     pick(ui, page, cm)
     assert prompts.seen == [] and writes(fw)[0] == ('THEME', cm['index']) and st('theme').value == cm['index']
@@ -1297,7 +1297,7 @@ def test_classic_and_classic_modern_set_only_what_differs(fw, st, frm):
         st('geom').value = g
         if not restart(there):
             break
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, to)
     assert writes(fw) == [('THEME', to['index']), ('STATUSBAR', 1 - bar)] == [('THEME', to['index'])] + preset_writes(
         to, stored, theme_of(there))
@@ -1311,7 +1311,7 @@ def test_a_pair_that_does_not_share_sets_every_preset_that_differs(fw):
               'NPCENTRED': 1}
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, minimal)
     saved = writes(fw)
     assert saved == [('THEME', MINIMAL)] + preset_writes(minimal, stored, theme_of(MODERN)) and ('NPCENTRED', 0) in saved
@@ -1323,7 +1323,7 @@ def test_minimal_to_classic_modern_saves_classic_s_preset(fw):
     stored = {'LIGHT': 0, 'HOME': 2, 'TIMETITLE': 0} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     Prompts(fw, 10)
     pick(ui, page, cm)
     saved = writes(fw)
@@ -1373,7 +1373,7 @@ def theme_picker(fw, **config):
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: v if isinstance(v, bytes) else b'%d' % v for k, v in config.items()})
     under = page.view()
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     return ui, page, under
 
 
@@ -1611,7 +1611,7 @@ def test_a_new_theme_moves_a_cached_settings_list_to_its_top(fw, st, geometry):
     other = ui.add('list_view', page.pages[0], (0, tops[MINIMAL], 375, 290))
     struct.pack_into('<i', other.block, O['LIST_DEFAULT_ITEM_HEIGHT'], set_row + 4)
     assert tops[MINIMAL] != tops[MODERN]
-    themes_page(fw, ui, page)
+    themes_page(ui, page)
     pick(ui, page, theme_of(MODERN))
     assert cached.box[1] == tops[MODERN] and other.box[1] == tops[MINIMAL]
 
@@ -2845,7 +2845,7 @@ def test_a_row_with_no_title_is_stocks(fw, st, geometry, default_layout):
     assert rows(item) == 4 and [c.visible for c in item.children] == [1, 1] and item.children[1].box == (66, 0, 200, 32)
 
 
-def layout_of(fw, row):
+def layout_of(row):
     """A row with stock's children layout object at W_CHILDREN_LAYOUT."""
     lay = C.create_string_buffer(0x40)
     C.c_void_p.from_address(row.addr + O['W_CHILDREN_LAYOUT']).value = C.addressof(lay)
@@ -2855,7 +2855,7 @@ def layout_of(fw, row):
 def test_a_compact_rows_layout_is_stocks_with_ours_in_its_slot(fw, default_layout):
     ui = Ui(fw)
     rows = [ui.add('list_item', ui.window('localmusic_page')) for _ in range(2)]
-    lays = [layout_of(fw, r) for r in rows]
+    lays = [layout_of(r) for r in rows]
     install = fw.fn('compact_set_row_layout', C.c_int, C.c_void_p, C.c_char_p)
     assert [install(r.addr, b'default(h=72)') for r in rows] == [0, 0]
     vtables = [C.c_void_p.from_buffer(lay, O['CHILDREN_LAYOUT_VTABLE']).value or 0 for lay in lays]
@@ -2869,7 +2869,7 @@ def test_a_compact_rows_layout_is_stocks_with_ours_in_its_slot(fw, default_layou
 def test_a_row_stock_refused_a_layout_keeps_its_own(fw, default_layout):
     ui = Ui(fw)
     row = ui.add('list_item', ui.window('localmusic_page'))
-    lay = layout_of(fw, row)
+    lay = layout_of(row)
     fw.mock('widget_set_children_layout', lambda *_: 3)
     assert fw.fn('compact_set_row_layout', C.c_int, C.c_void_p, C.c_char_p)(row.addr, b'x') == 3
     assert not C.c_void_p.from_buffer(lay, O['CHILDREN_LAYOUT_VTABLE']).value
@@ -2881,7 +2881,7 @@ def test_stocks_table_rows_take_ours_only_under_a_set_that_repitches_them(fw, st
     st('geom').value = names[geom]
     ui = Ui(fw)
     row = ui.add('list_item', ui.window('localmusic_page'))
-    lay = layout_of(fw, row)
+    lay = layout_of(row)
     assert fw.fn('stock_set_row_layout', C.c_int, C.c_void_p, C.c_char_p)(row.addr, b'x') == 0
     assert bool(C.c_void_p.from_buffer(lay, O['CHILDREN_LAYOUT_VTABLE']).value) == bool(ours)
 

@@ -17,9 +17,7 @@ def bg(m, w): m.call(address=HOOKS['widget_on_paint_background'][0], args=(w, m.
 
 def qs_flat(light='0', accent='4', **config):
     """Quick Settings under Modern, as Classic's qs_new lays it out: the dialog as its asset leaves it, through stock's init."""
-    SETUP[:] = [lambda k: (k.config.update({'THEME': '2', 'LIGHT': light, 'ACCENT': accent, **config}), k)]
-    try: q = LoadQueue()
-    finally: SETUP.clear()
+    q = built_with(LoadQueue, {'THEME': '2', 'LIGHT': light, 'ACCENT': accent, **config})
     q.mock('dialog_quit', 'widget_dispatch_event_to_target_recursive'); q.image_size = (54, 54)
     q.budget = 900000  # as Classic's page: two cards and eight discs, row by row, each row's corners a pixel at a time
     q.handlers[int(manifest['patch_symbols']['stock_quicksettings_trampoline'], 16)] = 'stock_quicksettings'
@@ -153,9 +151,7 @@ scrub_bands(m); assert not m.image_draws; passed()
 
 def boot_flat(light='0', on=1, **config):
     """test/patch.py's boot_page under Modern."""
-    SETUP[:] = [lambda k: (k.config.update({'THEME': '2', 'LIGHT': light, 'ACCENT': '4', **config}), k)]
-    try: q = LoadQueue(queue=1)
-    finally: SETUP.clear()
+    q = built_with(LoadQueue, {'THEME': '2', 'LIGHT': light, 'ACCENT': '4', **config}, queue=1)
     win = q.ready = QueueMachine.bootvol(q); parents(q, win); q.word(win + O['W_PARENT'], q.wm); place(q, win, 0, 26, 375, 294)
     q.bar_title = q.node('hscroll_label', 'label_title'); q.word(syms['system_bar'], q.node('window', 'system_bar', [q.bar_title]))
     q.view = named(q, win, 'view_bootvol'); q.nav = named(q, win, 'view_navbar'); place(q, q.view, 0, 50, 375, 240); place(q, q.slider, 31, 60, 313, 70)
@@ -266,9 +262,7 @@ for light in '01':
 # centred under the bar: the 44 px header, the theme's 48 px rows, four at most so its ring clears the glass with
 # HOLD_FOOT of paper under them, the rest scrolling; flat and opaque on the half's paper, a line under the header.
 def hold_flat(light='0', **kw):
-    SETUP[:] = [lambda k: (k.config.update(THEME='2', LIGHT=light, ACCENT='4'), k)]
-    try: m = QueueMachine(**kw)
-    finally: SETUP.clear()
+    m = built_with(QueueMachine, dict(THEME='2', LIGHT=light, ACCENT='4'), **kw)
     m.press(6000); assert m.hold() == 11; d = m.top; m.word(d + O['W_PARENT'], m.wm); place(m, d, 0, 0, 375, 320); parents(m, d); m.clip = (0, 0, 375, 320)
     return m, d, named(m, d, 'list_view'), named(m, d, 'view_navbar')
 for light, paper, line in (('0', 0, 0x38383a), ('1', O['LIGHT_PAPER'] * 0x010101, 0xd1d1d6)):
@@ -289,9 +283,7 @@ top = m.get(m.view + O['SCROLL_Y']); assert m.selected(m.view) == n - 1 and 0 <=
 # Home's Split under Modern where no cover shows (coverflow_home.c home_pane_paint): the pane flat in the half's colour, the
 # flat look's note, the queue's count quiet in the system's face; Now Playing's on every row.
 for light, pane, note, quiet in (('0', 0x1c1c1c, 'flat_pane_note', 0x98989d), ('1', 0xf2f2f7, 'flat_pane_note_l', 0x6e6e73)):
-    SETUP[:] = [lambda k: (k.config.update(THEME='2', LIGHT=light, ACCENT='4'), k)]
-    try: m = QueueMachine(queue=3)
-    finally: SETUP.clear()
+    m = built_with(QueueMachine, dict(THEME='2', LIGHT=light, ACCENT='4'), queue=3)
     m.top = home = asset_tree(m, HOME_PAGE); m.handlers[HOOKS['home_page_init'][0] + 12] = 'stock_home'
     m.call(address=HOOKS['home_page_init'][0], args=(home, 0, 0, 0), gap=0); pane_nocover(m)
     art = named(m, home, 'img_homeart'); bare(m); m.call(address=payload_syms['coverflow_home_clip'], args=(art, m.canvas, 0, 0), gap=0)
@@ -303,9 +295,7 @@ for light, pane, note, quiet in (('0', 0x1c1c1c, 'flat_pane_note', 0x98989d), ('
 # Now Playing's marks under Modern (np_marks.c): stock's More, play mode and heart left as their state and touch but
 # unseen (opacity 0), and drawn on the page in the flat look's glyphs, the half's ink; stock's under Minimal.
 for theme_, light in (('2', '0'), ('2', '1'), ('0', '0')):
-    SETUP[:] = [lambda k: (k.config.update(THEME=theme_, LIGHT=light, ACCENT='4'), k)]
-    try: q = LoadQueue(queue=3, pos=1)
-    finally: SETUP.clear()
+    q = built_with(LoadQueue, dict(THEME=theme_, LIGHT=light, ACCENT='4'), queue=3, pos=1)
     q.handlers[HOOKS['playing_page_init'][0] + 12] = 'stock_playing'; q.image_size = (32, 32)
     marks = [q.node('image', n, image=i) for n, i in (('img_more', ''), ('img_playmode', 'play_cycle1'), ('img_fav', 'play_fav'))]  # More names no image: stock draws its style's
     q.win = q.top = q.node('window', 'playing_page', marks); q.word(q.win + O['W_PARENT'], q.wm); parents(q, q.win); place(q, q.win, 0, 26, 375, 294)

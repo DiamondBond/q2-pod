@@ -101,9 +101,9 @@ class Player:
     def history(self):
         return list(self.s.history[:self.s.hn])
 
-    def up_next(self, limit=64):
-        out = (C.c_uint * limit)()
-        return list(out[:self.upcoming(out, limit)])
+    def up_next(self):
+        out = (C.c_uint * 64)()
+        return list(out[:self.upcoming(out, 64)])
 
     def run(self, limit):
         """The tracks automatic nexts play, until the queue stops or limit of them."""
@@ -586,9 +586,9 @@ def test_repeat_song_repeats_automatically_and_next_moves_on(player):
     assert player.next(0) >= 0 and player.mcl.pos == player.order()[player.s.cursor] != at
 
 
-def advanced(player, order, history=(), cursor=0, shuffle=1):
+def advanced(player, order, history=(), cursor=0):
     """Advanced play as it stands part way through this order, these tracks played before the one playing."""
-    plan(player, order, cursor=cursor, shuffle=shuffle)
+    plan(player, order, cursor=cursor, shuffle=1)
     for i, index in enumerate(history):
         player.s.history[i] = index
     player.s.hn = len(history)
@@ -2282,13 +2282,13 @@ def saved(fw, mcl):
     return Saved(fw, mcl)
 
 
-def full_queue(saved, shuffle=1, repeat=REPEAT_ALL, n=9):
+def full_queue(saved, n=9):
     rows = saved.load([saved.song(b'/m/%c/%02d.flac' % (65 + i % 3, i), b'%c' % (65 + i % 3), track=i, cue=(i, i * 2))
                        for i in range(n)], 4)
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = rows
     saved.rng(0xbeef)
-    assert saved.set(0, shuffle) == 1 and saved.set(1, repeat) == 1
+    assert saved.set(0, 1) == 1 and saved.set(1, REPEAT_ALL) == 1
     saved.run(2)
     saved.s.pend[:2], saved.s.npend = saved.up_next()[-2:], 2
     return rows

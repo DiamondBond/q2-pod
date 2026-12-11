@@ -16,7 +16,6 @@ from test_peq_page import Band, E3, EqState, Preset, Ui
 pytestmark = pytest.mark.usefixtures('stock_gapless')  # Crossfade's page has stock's Gapless on, as stock's default
 
 CENTER, PREV, NEXT, PLAY = 218, 172, 173, 171
-FNV = 2166136261
 r = C.byref
 
 
@@ -651,8 +650,6 @@ def test_a_mono_click_saves_and_tells_the_player(fw):
 
 
 # The EQ page: its files and rules
-
-BANDS = 30
 
 
 def ui(fw):

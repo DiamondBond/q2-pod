@@ -24,8 +24,8 @@ W_PARENT = O['W_PARENT']
 CANVAS_LCD, LCD_FILL, LCD_TEXT = O['CANVAS_LCD'], O['LCD_FILL_COLOR'], O['LCD_TEXT_COLOR']
 SCROLL_X, SCROLL_Y, CONTENT_H = O['SCROLL_X'], O['SCROLL_Y'], O['VIEW_CONTENT_H']
 KEY_NEXT, KEY_PREV, KEY_CENTER = O['KEY_NEXT'], O['KEY_PREV'], O['KEY_CENTER']
-PCT_W, BODY_W, BODY_H, NUB_W, NUB_H, GAP = (O[k] for k in ('BATT_PCT_W', 'BATT_BODY_W', 'BATT_BODY_H', 'BATT_NUB_W',
-                                                           'BATT_NUB_H', 'BATT_GAP'))
+PCT_W, BODY_W, BODY_H, NUB_W, GAP = (O[k] for k in ('BATT_PCT_W', 'BATT_BODY_W', 'BATT_BODY_H', 'BATT_NUB_W',
+                                                           'BATT_GAP'))
 INSIDE_W, INSIDE_H, ROOM, STATUS_GAP, BT_REACH = (O[k] for k in ('BATT_INSIDE_W', 'BATT_INSIDE_H', 'BATT_ROOM',
                                                                  'STATUS_GAP', 'BT_REACH'))
 CODECS = re.findall(r'"(\w+)"', host.ROOT.joinpath('patch/offsets.inc').read_text().split('#define BT_CODECS', 1)[1].split('\n')[0])

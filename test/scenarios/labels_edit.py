@@ -186,10 +186,7 @@ for text,face,extra in (('Joe Hisaishi','classic-light',False),('佐咲紗花','
     passed()
 # Shared font intent, including Now Playing's role, cached labels, panel headings and track rows.
 for theme_id in ('0','1','2'):
-    def weight_setup(machine): machine.config.update(THEME=theme_id)
-    SETUP[:]=[weight_setup]
-    try: m=CaptionWeightMachine()
-    finally: SETUP.clear()
+    m=built_with(CaptionWeightMachine,dict(THEME=theme_id))
     w=m.node('hscroll_label',text='Your Song')
     english=m.call(address=payload_syms['theme_font'],args=(w,3,0xffffffff,0),gap=0)
     wanted=theme_id!='0'  # ROLE_NP: Classic and Modern ask for a bold face, Minimal for stock's
@@ -222,10 +219,7 @@ for title in ('小城故事','もののけ姫','日本語 English','한국어','
 def position_checks():
     for theme_id in ('0','1','2'):
         for light in ('0','1'):
-            def position_setup(machine): machine.config.update(THEME=theme_id,LIGHT=light,CFPOSITION='1')
-            SETUP[:]=[position_setup]
-            try: m=CoverflowMachine()
-            finally: SETUP.clear()
+            m=built_with(CoverflowMachine,dict(THEME=theme_id,LIGHT=light,CFPOSITION='1'))
             m.open()
             covers=m.get(m.slide+O['W_PARENT'])
             paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)
@@ -252,10 +246,7 @@ position_checks()
 # near), the held thumb fills the strip, and the lift lets go.
 def scrub_checks():
     for theme_id in ('0','1','2'):
-        def scrub_setup(machine): machine.config.update(THEME=theme_id,CFPOSITION='1')
-        SETUP[:]=[scrub_setup]
-        try: m=CoverflowMachine(albums=8)
-        finally: SETUP.clear()
+        m=built_with(CoverflowMachine,dict(THEME=theme_id,CFPOSITION='1'),albums=8)
         m.open(); m.slide_easing=O['SLIDE_EASING']  # a scrub glides as a tap does, in every theme
         covers=m.get(m.slide+O['W_PARENT']); n=len(m.nodes[m.slide]['children'])
         paint_position=lambda w: m.call(address=payload_syms['coverflow_position_paint'],args=(w,m.canvas,0,0),gap=0)

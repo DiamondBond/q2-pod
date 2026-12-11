@@ -17,7 +17,7 @@ from conftest import channels_low_first as rgb
 WALLS = [b'q2pod:' + n for n in (b'aurora', b'sunrise', b'graphite', b'tide', b'ember', b'black')]
 AURORA, SUNRISE, GRAPHITE, TIDE, EMBER, BLACK = range(6)
 EVT_DESTROY, EVT_CLICK = O['EVT_DESTROY'], O['EVT_CLICK']
-W_Y, W_W, W_PARENT = O['W_Y'], O['W_W'], O['W_PARENT']
+W_W, W_PARENT = O['W_W'], O['W_PARENT']
 RET_OK, RET_REPEAT = 0, 8
 # The 4x4 ordered-dither (Bayer) index matrix: each value's place in the order a fraction fills a 4x4 tile
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]

@@ -4215,12 +4215,12 @@ def test_a_second_next_on_the_restart_toast_skips(fw, keys, age, skipped):
     assert not fw.calls('prev_quick_click')
 
 
-def slides_page(ui, name='games_page', n=3, at=1):
-    top = ui.window(name)
+def slides_page(ui):
+    top = ui.window('games_page')
     menu = top.add(W(ui, 'slide_menu', 'menu', h=200))
-    for i in range(n):
+    for i in range(3):
         menu.add(W(ui, 'button', 'slide%d' % i, w=100, h=100, click=True))
-    menu.int(O['SLIDE_INDEX'], at)
+    menu.int(O['SLIDE_INDEX'], 1)
     return menu
 
 
@@ -4425,9 +4425,9 @@ def test_a_key_line_gives_its_table_the_rating_and_a_bad_one_is_passed_over(fw, 
     assert lib.words(0) == {song | 3}  # none of the bad lines kept
 
 
-def many_favs(fw, kept, n=12):
+def many_favs(fw, kept):
     """This Q2 with n favourites on the card, and a copy marked to win that keeps the first `kept` of them."""
-    favs = [b'/mnt/mmc/F/%02d.flac' % i for i in range(n)]
+    favs = [b'/mnt/mmc/F/%02d.flac' % i for i in range(12)]
     theirs = RC_HEADER + b''.join(b'song\t5\t' + f + b'\t\n' for f in favs[:kept]) + rc_end(OLDER)
     lib = Library(fw, {RC_FILE: theirs, RC_MINE: fnv_mine(OLDER, whole=True)})
     for f in favs:

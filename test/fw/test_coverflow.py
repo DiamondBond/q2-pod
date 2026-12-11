@@ -4278,7 +4278,7 @@ def test_a_gone_playlist_song_says_why_it_doesn_t_play(fw, card, said):
 from test_nav_loop import Clock, Flip, Land  # noqa: E402
 import test_nav_paint  # noqa: E402  its theme(): the settings the C reads
 
-W_W, W_H, CANVAS_LCD, LCD_FILL_COLOR, REC_PATH = O['W_W'], O['W_H'], O['CANVAS_LCD'], O['LCD_FILL_COLOR'], O['REC_PATH']
+W_W, CANVAS_LCD, LCD_FILL_COLOR, REC_PATH = O['W_W'], O['CANVAS_LCD'], O['LCD_FILL_COLOR'], O['REC_PATH']
 FLIP_H, BACK_W, BACK_H = 294, 294, 285
 RET_REPEAT = 8
 
