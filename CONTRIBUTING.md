@@ -15,7 +15,7 @@ Ideas go in a feature request issue or on Discord. Security problems go through 
 
 ## Adding an app
 
-Apps live in their own repos, not in the firmware. The quickest start is to point Claude, or the assistant you use, at the app closest to yours and at [internals.md's Card apps](docs/internals.md#card-apps), and ask for a new app made the same way:
+Apps live in their own repos, not in the firmware. [docs/design.md](docs/design.md) says how an app looks and behaves on the Q2. The quickest start is to point Claude, or the assistant you use, at the app closest to yours and at [internals.md's Card apps](docs/internals.md#card-apps), and ask for a new app made the same way:
 
 - **Menus Q2 Pod draws** (lists, search, actions, settings rows, in the user's theme): [Mixtape](https://github.com/DiamondBond/q2-mixtape) in C; [Deck](https://github.com/DiamondBond/q2-deck) and [EQ Studio](https://github.com/DiamondBond/q2-eq-studio) in Go, which add a phone page through a QR code.
 - **Logging in to an online service:** [Plex](https://github.com/lampsonlnguyen/q2-plex), and [Vault](https://github.com/js-surya/q2-vault) to keep the login sealed on the card.
