@@ -2964,7 +2964,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'config.ini').write_bytes(default_config(cat(DEFAULT_CONFIG)))
     (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
-    (out/'bluetoothd').write_bytes(zero_pdr(once(cat(BLUETOOTHD), *BT_GRACE, 'Unexpected bluetoothd'), BLUETOOTHD))
+    (out/'bluetoothd').write_bytes(zero_pdr(once(cat(BLUETOOTHD), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
     for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
