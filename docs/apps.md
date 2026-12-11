@@ -141,6 +141,11 @@
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/hadad95/q2-attune">Attune</a></b></td>
+    <td>Tunes the EQ to your ears and IEMs: a short listening test makes a correction, then eight sliders named for what you hear, such as Dark ↔ Bright and Body, change it live on a song. In <b>Library → Apps → Attune</b>. Needs Q2 Pod 2.0.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>

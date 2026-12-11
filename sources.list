@@ -34,6 +34,7 @@ lampsonlnguyen/q2-toolbox Toolbox
 lampsonlnguyen/q2-photos Photos
 # Internet Radio left the firmware in 2.0.0, and firmware before it has its own.
 DiamondBond/q2-radio Internet Radio
+hadad95/q2-attune Attune
 [Games]
 DiamondBond/q2-fidget Buddy
 lampsonlnguyen/q2-arcade Arcade Games
