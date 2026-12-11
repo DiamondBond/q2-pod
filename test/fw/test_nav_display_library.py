@@ -456,31 +456,32 @@ def clicks_of(fw, ui, page, title, n):
 ACCENT_VALUE = {name.capitalize(): i for i, name in enumerate(host.tools_theme.ACCENT_NAMES)}
 
 
-def test_minimal_accent_runs_graphite_to_pink_then_its_ivory(fw):
+def test_minimal_accent_runs_graphite_to_red_then_its_ivory(fw):
     ui = Ui(fw)
     page = appearance(fw, ui, MINIMAL_ACCENT=b'0')
-    seen = clicks_of(fw, ui, page, 'Accent', 10)
-    order = ['Crimson', 'Tidal', 'Champagne', 'Cobalt', 'Tangerine', 'Plum', 'Green', 'Pink', 'Ivory', 'Graphite']
+    seen = clicks_of(fw, ui, page, 'Accent', 11)
+    order = ['Crimson', 'Tidal', 'Champagne', 'Cobalt', 'Tangerine', 'Plum', 'Green', 'Pink', 'Red', 'Ivory', 'Graphite']
     assert seen == [(v, [('MINIMAL_ACCENT', ACCENT_VALUE[v])]) for v in order]
 
 
 def test_modern_accent_skips_ivory(fw):
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'2', ACCENT=b'5')
-    assert [v for v, _ in clicks_of(fw, ui, page, 'Accent', 5)] == ['Plum', 'Green', 'Pink', 'Graphite', 'Crimson']
-    assert [k for k, _ in writes(fw)] == ['ACCENT'] * 5
+    assert [v for v, _ in clicks_of(fw, ui, page, 'Accent', 6)] == ['Plum', 'Green', 'Pink', 'Red', 'Graphite', 'Crimson']
+    assert [k for k, _ in writes(fw)] == ['ACCENT'] * 6
 
 
-def test_classic_accent_takes_classic_blue_after_pink_and_skips_ivory(fw):
+def test_classic_accent_takes_classic_blue_after_red_and_skips_ivory(fw):
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'1', CLASSIC_LIGHT_ACCENT=b'6')
-    assert [v for v, _ in clicks_of(fw, ui, page, 'Accent', 5)] == ['Green', 'Pink', 'Classic Blue', 'Graphite', 'Crimson']
-    assert [k for k, _ in writes(fw)] == ['CLASSIC_LIGHT_ACCENT'] * 5
+    assert [v for v, _ in clicks_of(fw, ui, page, 'Accent', 6)] == ['Green', 'Pink', 'Red', 'Classic Blue', 'Graphite', 'Crimson']
+    assert [k for k, _ in writes(fw)] == ['CLASSIC_LIGHT_ACCENT'] * 6
 
 
 @pytest.mark.parametrize('look, stored, name', [
-    ('1', '9', 'Classic Blue'), ('1', '7', 'Classic Blue'), ('1', '8', 'Green'), ('1', '10', 'Pink'), ('1', '11', 'Classic Blue'),
-    ('0', '7', 'Ivory'), ('0', '8', 'Green'), ('0', '9', 'Graphite'), ('0', '10', 'Pink'), ('2', '9', 'Graphite'), ('2', '10', 'Pink')])
+    ('1', '9', 'Classic Blue'), ('1', '7', 'Classic Blue'), ('1', '8', 'Green'), ('1', '10', 'Pink'), ('1', '11', 'Red'),
+    ('1', '12', 'Classic Blue'), ('0', '7', 'Ivory'), ('0', '8', 'Green'), ('0', '9', 'Graphite'), ('0', '10', 'Pink'), ('0', '11', 'Red'),
+    ('2', '9', 'Graphite'), ('2', '10', 'Pink'), ('2', '11', 'Red')])
 def test_a_saved_accent_keeps_its_name(fw, look, stored, name):
     ui = Ui(fw)
     key = {'0': 'MINIMAL_ACCENT', '1': 'CLASSIC_LIGHT_ACCENT', '2': 'ACCENT'}[look]

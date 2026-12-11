@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.1**:
+  - Display: **Accent: Red**, after Pink, is the red of the red Q2, in every theme.
   - Library: **Display → Appearance → Hide** can now hide every Library row but Search, Shuffle, Artists, Albums, Songs, Playlists and Update Library. The new switches are off, so the Library is as it was until you turn one on.
   - Display: in Minimal and Modern, the **>** on **Playback**, **System** and **Display** sits where it is on **Local Songs**, a pixel further right than before.
 - **2.0.0**:

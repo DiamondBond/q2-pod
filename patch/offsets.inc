@@ -123,7 +123,8 @@
                 { 0x424242, 0x424242, 0x6e6e6e, 0xd8d8d8, 0x555555 }, /* Ivory: Graphite, MINIMAL_FILL fills */ \
                 { 0x647f34, 0x647f34, 0x778e4c, 0x778e4c, 0x778e4c }, /* Green, the green Q2 (#119: the shell's sage, darkened for white text); after Ivory so saved values keep */ \
                 { 0x2a6ad8, 0x2a6ad8, 0x447cdd, 0x447cdd, 0x447cdd }, /* Classic-Blue: Cobalt, Classic's own band fills */ \
-                { 0xffbbdd, 0xffbbdd, 0xc96396, 0xffb6de, 0xffbbdd }  /* Pink, pale; a new accent goes last, so saved values keep */
+                { 0xffbbdd, 0xffbbdd, 0xc96396, 0xffb6de, 0xffbbdd }, /* Pink, pale */ \
+                { 0xc3281c, 0xc3281c, 0xca4237, 0xca4237, 0xca4237 }  /* Red, the red Q2 (Shanling's Chinese red); a new accent goes last, so saved values keep */
 #define CRIMSON 1
 #define MINIMAL_ACCENT 7 /* Ivory: Minimal theme only */
 /* The confirm pop-up's stock red discs (confirm_ok, confirm_cancel and their pressed images) take

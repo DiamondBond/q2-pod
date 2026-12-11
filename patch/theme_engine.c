@@ -97,7 +97,7 @@ const char *const accent_names[] = {
     N_("Accent: Cobalt"),   N_("Accent: Tangerine"),
     N_("Accent: Plum"),     N_("Accent: Ivory"),
     N_("Accent: Green"),    "", /* Classic Blue: its scheme's label */
-    N_("Accent: Pink")
+    N_("Accent: Pink"),     N_("Accent: Red")
 };
 _Static_assert(sizeof accent_names / sizeof *accent_names == ACCENT_N, "one name per ACCENTS row");
 _Static_assert(sizeof st.setting_label / sizeof *st.setting_label == SETTING_OWN + THEME_KEYS,
