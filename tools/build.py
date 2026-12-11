@@ -2560,6 +2560,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(info[:2] == ['Shanling Q2', STOCK_VERSION], 'Wrong model/version')
     sq = out/'stock.squashfs'; sq.write_bytes(blobs['recovery-update/rootfs.squashfs'])
     def cat(path): return subprocess.check_output(['unsquashfs', '-cat', str(sq), path])
+    def once(data, old, new, message): check(data.count(old) == 1, message); return data.replace(old, new)
     raw_demo = cat('release/bin/demo')
     check(raw_demo.count(b'\0/tmp/.tmp_picture\0') == 1, "covers: stock's embedded picture is no longer /tmp/.tmp_picture, which embedded_big names")
     check(word(raw_demo, 0x5c3cdc) == word(raw_demo, 0x5beb90) == 0x24060600,  # addiu a2, zero, 0x600: the memset of each
@@ -2922,13 +2923,10 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # Single shared version literal: the updater refuses an equal firmware_v20.info version (update_firmware
     # 0x5065f4, check_otginfo 0x506b1c), so it carries the build tag and stock V1.39 can be flashed back.
     # About's FW. Version row reads it too (0x4c1220); ringnav_about shows STOCK_VERSION there instead.
-    check(patched.count(b'V1.39\0') == 1, 'Version literal is not unique')
-    patched = patched.replace(b'V1.39\0', version.encode()+b'\0')
+    patched = once(patched, b'V1.39\0', version.encode()+b'\0', 'Version literal is not unique')
     patched = patched.replace(*RTC_WRITE)
-    check(patched.count(RTC_READ[0]) == 1, 'Unexpected RTC read command')
-    patched = patched.replace(*RTC_READ)
-    check(patched.count(WIFI_LPS[0]) == 1, 'Unexpected Wi-Fi power save command')
-    patched = patched.replace(*WIFI_LPS)
+    patched = once(patched, *RTC_READ, 'Unexpected RTC read command')
+    patched = once(patched, *WIFI_LPS, 'Unexpected Wi-Fi power save command')
     check(re.search(r'\.pdr +PROGBITS +0+ +0*%x +0*%x ' % PDR, run('readelf', '-SW', demo)) and
           all(p[1]+p[4] <= PDR[0] for _,p in segments(patched) if p[0] == 1), '.pdr: not the audited section')
     patched[PDR[0]:PDR[0]+PDR[1]] = bytes(PDR[1])
@@ -2964,19 +2962,11 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(s90play.count(WHEEL_LOG_HOOK[0]) == 1, 'Unexpected card path')
     (out/'S90play').write_bytes(s90play.replace(*REMOTE_HOOK).replace(*LOG_HOOK).replace(*WHEEL_LOG_HOOK) if dev else s90play)
     (out/'config.ini').write_bytes(default_config(cat(DEFAULT_CONFIG)))
-    s11logo = cat(S11LOGO)
-    check(s11logo.count(LOGO_HOOK[0]) == 1, 'Unexpected S11logo_display_shell')
-    (out/'S11logo').write_bytes(s11logo.replace(*LOGO_HOOK))
-    bluealsa2 = cat(BLUEALSA2)
-    check(bluealsa2.count(BT_KEEPALIVE[0]) == 1, 'Unexpected bluealsa2')
-    (out/'bluealsa2').write_bytes(bluealsa2.replace(*BT_KEEPALIVE))
-    bluetoothd = cat(BLUETOOTHD)
-    check(bluetoothd.count(BT_GRACE[0]) == 1, 'Unexpected bluetoothd')
-    (out/'bluetoothd').write_bytes(zero_pdr(bluetoothd.replace(*BT_GRACE), BLUETOOTHD))
+    (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
+    (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
+    (out/'bluetoothd').write_bytes(zero_pdr(once(cat(BLUETOOTHD), *BT_GRACE, 'Unexpected bluetoothd'), BLUETOOTHD))
     for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
-        script = cat(path)
-        check(script.count(hook[0]) == 1, f'Unexpected {path}')
-        (out/path.rsplit('/', 1)[-1]).write_bytes(script.replace(*hook))
+        (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
     check(jpeg_size(logo_data) == (320, 375), 'Logo must be 320x375 like the stock splash')
     # Package exactly the validated bytes, even if the input is edited during compression.
