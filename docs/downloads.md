@@ -1,6 +1,6 @@
 # Saved downloads: UX and Q2SPOT/1 contract
 
-This contract describes Spotify's saved collections and gives Deezer and Qobuz maintainers the same user experience to implement in their own integrations. It requires no shared daemon, storage implementation or credentials. Tidal Downloads ends with the same **Clear All Downloads…** and **Remove Downloads?** confirmation for its own cache.
+This contract describes Spotify's saved collections. It requires no shared daemon, storage implementation or credentials. Tidal Downloads ends with the same **Clear All Downloads…** and **Remove Downloads?** confirmation for its own cache.
 
 ## User experience and storage
 
@@ -103,14 +103,6 @@ restart: queued/listing/downloading/waiting -> paused
 `completed`/`failed` count entry positions, not unique files. `listing_pending` means the old manifest applies until a full refresh commits. Never mix source revisions. Rename a collection only on successful listing commit.
 
 Retain HTTP status and filesystem causes in errors/logs. `storage` means check card space/write access and Resume; distinguish `refused`/`login`, `unavailable`, `offline`, and `throttled`. Honor shared cooldowns including Retry-After and provider reset headers. Waiting never adds failed tracks. Temporary network/server errors receive at most three retries (2, 4, 8 seconds), then retain the job paused for manual recovery. Waits are cancelable and release keep-awake. Spotify's atomic `/tmp/q2-librespot.download` uses `downloading=1` for active work, `0` during cooldown/backoff/pause/completion. Shutdown may interrupt a wait; the next start offers Resume.
-
-## Deezer and Qobuz mapping
-
-Use each service's existing daemon/browser, account identity, metadata and offline decoder. Add stable playlist IDs and an account-scoped favorites/Liked Songs source. Keep provider order and duplicate positions independently of metadata hydration; local-only/unavailable entries still occupy positions. Follow all provider pages and check consistent source revisions where available. Expiring stream URLs belong only in the transfer path, never in manifests.
-
-For Deezer, put manifests/jobs beside its account/download records, exclude explicitly saved audio from cache eviction, and feed manifest entry positions to its offline queue. Map favorite tracks to Download Liked Songs and existing authentication/API errors to the shared states. Advertise capabilities only after implementing the controls and storage semantics.
-
-For Qobuz, reuse complete-file FLAC metadata, ffmpeg/output and quality settings. Add manifests/protected references beside its cache. Playlist/favorite-track APIs supply ordering; keep fresh `track/getFileUrl` and Range recovery in transfers. Exclude protected referenced audio from eviction rather than treating every played song as an explicit download. These are maintainer instructions, not a claim either integration already implements this extension.
 
 ## Conformance
 
