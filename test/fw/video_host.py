@@ -27,7 +27,6 @@ import subprocess
 import host
 
 SOURCE = host.ROOT/'patch'/'video.c'
-PURE = host.PURE
 # The calls the harness answers first: each goes on to its stub, fw_<name>.
 HARNESS = {'_exit': 'fw_video_exit', 'poll': 'fw_video_poll', 'usleep': 'fw_video_usleep', 'fork': 'fw_video_fork'}
 # video.c's ffmpeg(), whose child's half the harness runs: its parameters and their types, in order.
@@ -97,9 +96,6 @@ int fw_video_writer(void) {
 '''
 
 
-flags = host.flags  # conftest.py's extra cc flags for fw.so: the same ones, so both libraries build alike
-
-
 def declared(aux):
     """{name: C return type} for each function gcc's -aux-info lists as declared."""
     return {m[2]: m[1].strip() for m in re.finditer(r'extern (.*?)\b(\w+) \((?!\*)', aux)}  # signal's: void (*signal (
@@ -125,8 +121,7 @@ def build(out, extra=()):
     subprocess.run(['cc', *host.FLAGS, *extra, '-aux-info', str(aux), '-c', str(SOURCE), '-o', str(obj)], check=True)
     rows = host.nm(obj)
     undefined = {r[-1] for r in rows if len(r) == 2 and r[0] == 'U'}
-    local = [r[-1] for r in rows if len(r) == 3 and r[1] in 'tdbr' and re.fullmatch(r'[A-Za-z_]\w*', r[-1])]
-    system = {'__stack_chk_fail', '_GLOBAL_OFFSET_TABLE_', *PURE}
+    system = {'__stack_chk_fail', '_GLOBAL_OFFSET_TABLE_', *host.PURE}
     system |= {n for n in undefined if n.startswith(('__gcov', '__asan', '__ubsan', '__lsan'))}
     if [n for n in system if 'fork' in n or 'exec' in n]:  # gcov's __gcov_fork would start a real process
         raise RuntimeError(f'{SOURCE.name}: a process call reaches no stub: {sorted(system)}')
@@ -134,8 +129,8 @@ def build(out, extra=()):
     function, args = CHILD
     offsets = parameters(obj, function)
     child = ', '.join(f'*({kind} *)(cfa + {offsets[arg]})' for arg, kind in args)
-    renames = [f for name in local for f in ('--redefine-sym', f'{name}=video__{name}', '--globalize-symbol', f'video__{name}')]
-    renames += [f for name in calls for f in ('--redefine-sym', f'{name}={HARNESS.get(name, "fw_" + name)}')]
+    host.globalize(obj)  # the statics, each video__<name>, as fw.so's
+    renames = [f for name in calls for f in ('--redefine-sym', f'{name}={HARNESS.get(name, "fw_" + name)}')]
     subprocess.run(['objcopy', *renames, '--redefine-sym', 'main=video_main', str(obj)], check=True)
     stubs = [f'fw_{name}' for name in calls]
     (out/'fw_stubs.c').write_text(host.stubs_source(stubs, {}) + HARNESS_SOURCE.replace('CHILD_ARGS', child))

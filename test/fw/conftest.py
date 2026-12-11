@@ -160,6 +160,14 @@ def block(fw, data=b'', size=None):
     C.memmove(p, data, len(data))
     return p
 
+def key_event(key, kind=0, at=0):
+    """A key event as the firmware reads it: its type, key and the low word of its time stamp; the rest zero."""
+    event = C.create_string_buffer(0x40)
+    struct.pack_into('<i', event, O['EVENT_TYPE'], kind)
+    struct.pack_into('<i', event, O['EVENT_KEY'], key)
+    struct.pack_into('<I', event, O['EVENT_TIME'], at & 0xffffffff)
+    return event
+
 def box(kind, payload=b''):
     """An MP4 box: its size, its kind's four letters, its payload."""
     return struct.pack('>I', 8 + len(payload)) + kind + payload

@@ -606,12 +606,12 @@ def with_q2dv(table):
     return sfnt(tables=TABLES + [('q2DV', len(table))])[:-len(table)] + table
 
 
-def q2dv(keys, codes=None):
-    """A q2DV v1 table of these keys (bytes, sorted), glyph indices 0 up unless given."""
+def q2dv(keys):
+    """A q2DV v1 table of these keys (bytes, sorted), glyph indices 0 up."""
     offsets = [0]
     for k in keys:
         offsets.append(offsets[-1] + len(k))
-    codes = list(range(len(keys))) if codes is None else codes
+    codes = list(range(len(keys)))
     return struct.pack(f'>{2 + len(offsets) + len(codes)}H', 1, len(keys), *offsets, *codes) + b''.join(keys)
 
 

@@ -723,7 +723,7 @@ class Q2:
 
 @pytest.fixture(scope='session')
 def q2video(tmp_path_factory):
-    return video_host.build(tmp_path_factory.mktemp('q2video'), video_host.flags())
+    return video_host.build(tmp_path_factory.mktemp('q2video'), host.flags())
 
 
 @pytest.fixture
@@ -754,7 +754,7 @@ def test_everything_q2video_reaches_outside_itself_is_a_stub(q2video):
     effects = {'fork', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind',
                'setenv', '_exit', 'snd_pcm_open', 'snd_pcm_writei', 'pthread_create'}
     assert {f'fw_{name}' for name in effects} <= set(types)
-    assert not {name[3:] for name in types} & video_host.PURE
+    assert not {name[3:] for name in types} & host.PURE
     assert None not in types.values()  # each declared in video.c, so strict mode knows what it returns
 
 

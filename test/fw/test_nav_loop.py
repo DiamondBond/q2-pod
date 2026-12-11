@@ -10,7 +10,7 @@ import struct
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, block, claim, fnv1a, high_halves, libc
+from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Game, Rows, block, claim, fnv1a, high_halves, key_event, libc
 
 KEY_CENTER, KEY_PREV, KEY_NEXT, KEY_PLAY, KEY_RETURN = (O[k] for k in ('KEY_CENTER', 'KEY_PREV', 'KEY_NEXT', 'KEY_PLAY', 'KEY_RETURN'))
 KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
@@ -2457,13 +2457,6 @@ class Ui:
         return top
 
 
-def key_event(key, kind=UP):
-    e = C.create_string_buffer(0x40)
-    struct.pack_into('<i', e, EVENT_TYPE, kind)
-    struct.pack_into('<i', e, EVENT_KEY, key)
-    return e
-
-
 def list_page(ui, name='sysset_page', rows=5, row_h=40, height=200):
     """A settings page as stock builds one: a list_view holding a vertical scroll_view of clickable rows
     (and its scroll bar)."""
@@ -2499,7 +2492,7 @@ class Keys:
 
     def __call__(self, key, after=0):
         self.clock.now += after
-        return self.ringnav(None, key_event(key))
+        return self.ringnav(None, key_event(key, UP))
 
     def press(self, key, after=0):
         self.clock.now += after

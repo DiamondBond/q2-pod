@@ -144,11 +144,10 @@ class Page(Q2):
         raise AssertionError('no selected row on the top window')
 
 
-def arrive(fw, library, tmp_path, flash, config=True):
+def arrive(fw, library, tmp_path, flash):
     """A Q2 with home on top and the screen lit: the first UI pass of a start."""
     q = Page(fw, library, tmp_path, flash)
-    if config:
-        q.flash.files[CONFIG] = b''
+    q.flash.files[CONFIG] = b''
     q.home()
     lit(q)
     return q

@@ -204,32 +204,17 @@ assert not [k for n in m.nodes.values() for k in n if str(k).startswith('style:'
 # These use distinct title/container names and must receive the same native layout behavior;
 # only a drill window (playlist_page) reserves the chevron's space.
 for address,page in ((0x4a80b4,'artistinfo_page'),(0x4afa1c,'artistinfo_page'),(0x4b5058,'artistinfo_page'),(0x4b5058,'playlist_page')):
-    for reopen in range(2):
-        m=Machine(); w=m.page(page,'scroll_view')
-        m.word(w+O['W_PARENT'],m.top); m.word(m.top+O['W_PARENT'],m.wm)
-        m.nodes[w]['name']='scroll_view_track'
-        m.row_record=m.alloc(0x80)
-        for off in (8,12,16,24): m.word(m.row_record+off,m.string('日本語 Title'))
-        m.word(m.row_record+0x48,1)
-        m.mock('button_create','list_item_create','image_create','view_create','hscroll_label_create',
-               'gif_image_create','widget_use_style','widget_set_name','widget_set_text_utf8',
-               'widget_set_visible','widget_on','widget_destroy_children','image_set_draw_type',
-               'image_base_set_image','set_hscroll_label_attribute','hscroll_label_set_only_focus',
-               'hscroll_label_set_ellipses','hscroll_label_set_speed','gif_image_play','deque_at',
-               'deque_size','tk_snprintf','batch_get_selectitem','file_is_playing','getFormatString',
-               'getMusicByPlayList','get_albumcover_listsize','mclGetPlayStatus','list_get_img_pic',
-               'strcmp@GLIBC_2.0','toolsTrimLeft','toolsTrimRight')
-        m.handlers[0x4ad190]='row_toolbar'
-        assert m.call(address=address,args=(w,0,0,0))==0
-        buttons=[n for n,v in m.nodes.items() if v['type']=='button']
-        assert len(buttons)==1
-        check_title_bounds(m,buttons[0],drill=page=='playlist_page')
-        if address==0x4b5058:
-            button=buttons[0]
-            more=next(c for c in m.nodes[button]['children'] if m.nodes[c]['name'].startswith('img_more'))
-            native_row_layout(m,button)
-            # Stock opens More for pointer x >= 286: the dots must keep that trailing position.
-            assert m.get(button+O['W_X'])+m.get(more+O['W_X'])>=286
+    m,w=artist_row('日本語 Title',page)
+    assert m.call(address=address,args=(w,0,0,0))==0
+    buttons=[n for n,v in m.nodes.items() if v['type']=='button']
+    assert len(buttons)==1
+    check_title_bounds(m,buttons[0],drill=page=='playlist_page')
+    if address==0x4b5058:
+        button=buttons[0]
+        more=next(c for c in m.nodes[button]['children'] if m.nodes[c]['name'].startswith('img_more'))
+        native_row_layout(m,button)
+        # Stock opens More for pointer x >= 286: the dots must keep that trailing position.
+        assert m.get(button+O['W_X'])+m.get(more+O['W_X'])>=286
 passed()
 
 for page in ('home_page', 'folder_page', 'playing_page', 'sysset_page'):

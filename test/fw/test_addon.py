@@ -11,7 +11,7 @@ import pytest
 
 import faults
 import host
-from conftest import O, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, Config, Deques, Dirent, Game, block, card_fread, claim, fake_lists, fnv1a, high_halves, libc, text
+from conftest import O, SPOT_FAIL, SPOT_NOSOCK, SPOT_OK, Config, Deques, Dirent, Game, block, card_fread, claim, fake_lists, fnv1a, high_halves, key_event, libc, text
 from fuzz import hostile
 from test_coverflow import png  # an icon's header
 from test_netupdate import JOB_INSTALL, JOB_REMOVE, SH_CANCELLED, SH_CARD, SH_NET, SH_OK, Sh, Store, needing  # test_netupdate.py keeps netupdate.c's App Store mirror
@@ -6861,12 +6861,6 @@ def test_a_short_first_page_is_drawn_again_with_the_next(fw, first, lists):
     assert len(fw.calls('widget_destroy')) == 2 - lists
 
 
-def key_event(fw, code):
-    e = block(fw, size=0x40)
-    C.c_int.from_address(e + 0x18).value = code  # EVENT_KEY
-    return e
-
-
 def search_box(fw):
     """A page whose first row is a search, its box open from the title bar's icon, and the rows its level drew."""
     p = Page(fw)
@@ -6900,8 +6894,8 @@ def test_return_in_the_search_box_empties_it_and_stays(fw):
     p, edit, _ = search_box(fw)
     keyup = fw.fn('addon__keyup', C.c_int, C.c_void_p, C.c_void_p)
     timers = p.timers
-    assert keyup(None, key_event(fw, CENTRE)) == 0 and p.timers == timers  # stock's
-    assert keyup(None, key_event(fw, RETURN)) == 11 and p.timers == timers + 1  # RET_STOP: its leave, next pass
+    assert keyup(None, key_event(CENTRE)) == 0 and p.timers == timers  # stock's
+    assert keyup(None, key_event(RETURN)) == 11 and p.timers == timers + 1  # RET_STOP: its leave, next pass
     p.back()
     texts = [C.string_at(a[1]) for _, a in fw.calls('widget_set_text_utf8') if a[0] == edit]
     assert texts[-1] == b'' and (edit, 0) in [a[:2] for _, a in fw.calls('widget_set_focused')]
@@ -7400,8 +7394,8 @@ def test_return_on_the_code_goes_back(fw):
     timers = []
     fw.mock('timer_add', lambda fn, *_: timers.append(fn) or len(timers))
     keyup = fw.fn('addon__qr_keyup', C.c_int, C.c_void_p, C.c_void_p)
-    assert keyup(None, key_event(fw, CENTRE)) == 0 and timers == []
-    assert keyup(None, key_event(fw, RETURN)) == 11 and len(timers) == 1  # RET_STOP: its leave, next pass
+    assert keyup(None, key_event(CENTRE)) == 0 and timers == []
+    assert keyup(None, key_event(RETURN)) == 11 and len(timers) == 1  # RET_STOP: its leave, next pass
     assert not fw.calls('navigator_back')
     C.CFUNCTYPE(C.c_int, C.c_void_p)(timers[0])(None)
     assert len(fw.calls('navigator_back')) == 1 and q.qp.leave == 0

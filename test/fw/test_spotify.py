@@ -8,7 +8,7 @@ import struct
 
 import pytest
 
-from conftest import O, SPOT_NOSOCK, Config, Files
+from conftest import O, SPOT_NOSOCK, Config, Files, key_event
 from test_streaming import (A_CAPS, A_DOWNLOAD, A_PLAY, A_PREVIEW, A_REMOVE, A_SIGNOUT, L_CONFIRM, L_DOWNLOADS, L_JOB,
                             L_LIST, L_REMOVE, L_SELECT, L_STORAGE, S_OLD, S_PAIR, S_WAIT, Br, Sp, Wk, track)
 
@@ -104,12 +104,6 @@ def handler(fw, w, event):
     """The newest handler w has for event, as AWTK would call it."""
     fn, ctx = [(a[2], a[3]) for _, a in fw.calls('widget_on') if a[0] == w and C.c_int(a[1]).value == event][-1]
     return lambda e=None: C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, e)
-
-
-def key_event(key):
-    event = C.create_string_buffer(0x40)
-    C.c_int.from_address(C.addressof(event) + O['EVENT_KEY']).value = key
-    return event
 
 
 class Timers:

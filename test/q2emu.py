@@ -3722,10 +3722,11 @@ class RestartMachine(QueueMachine):
             self.prompts.append(self.text(u.reg_read(REGS[1])+8)); self.returns(self.answer); return
         super().hook(u,address,size,unused)
 
-def font_row(setup,text):
+def artist_row(text,page='artistinfo_page',setup=None):
+    """A row of text in page's scroll_view, for a pooled row constructor the caller runs at its address: (machine, the view)."""
     k=Machine()
     if setup: setup(k)
-    w=k.page('artistinfo_page','scroll_view'); k.word(w+O['W_PARENT'],k.top); k.word(k.top+O['W_PARENT'],k.wm)
+    w=k.page(page,'scroll_view'); k.word(w+O['W_PARENT'],k.top); k.word(k.top+O['W_PARENT'],k.wm)
     k.nodes[w]['name']='scroll_view_track'; k.row_record=k.alloc(0x80)
     for off in (8,12,16,24): k.word(k.row_record+off,k.string(text))
     k.word(k.row_record+0x48,1)
@@ -3738,6 +3739,10 @@ def font_row(setup,text):
            'getMusicByPlayList','get_albumcover_listsize','mclGetPlayStatus','list_get_img_pic',
            'strcmp@GLIBC_2.0','toolsTrimLeft','toolsTrimRight')
     k.handlers[0x4ad190]='row_toolbar'
+    return k,w
+
+def font_row(setup,text):
+    k,w=artist_row(text,setup=setup)
     assert k.call(address=0x4a80b4,args=(w,0,0,0))==0
     button,=[n for n,v in k.nodes.items() if v['type']=='button']
     native_row_layout(k,button)
@@ -4533,8 +4538,6 @@ def cover_images(c): return [k for r in c.rows() for k in c.nodes[r]['children']
 # A list's first row of kind search is the title bar's search icon instead (Tidal's s_img_search, addon.c
 # take_find), the title narrowed before it; a tap opens the T9 box as the row did.
 def find_icon(s): return next((w for w in s.nodes[s.page]['children'] if s.nodes[w].get('style')=='s_img_search'),0)
-def find_tap(s,w):
-    f,ctx=s.handler(w,O['EVT_CLICK']); assert s.call(address=f,args=(ctx,s.event,0,0),gap=0,count=5_000_000)==0; s.advance(0,clear=False)
 
 code=[[(x*7+y*3)%5<2 for x in range(21)] for y in range(21)]
 hexed=''.join(''.join('%x'%sum(8>>b for b in range(4) if d*4+b<21 and row[d*4+b]) for d in range(6)) for row in code)

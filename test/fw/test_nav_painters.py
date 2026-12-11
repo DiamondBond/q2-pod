@@ -16,8 +16,7 @@ import typing
 import pytest
 
 import host
-from conftest import O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, in_fork, libc, rgba, ui_name, opus
-from test_nav_loop import key_event
+from conftest import O, POD, c_enum, pod_value, Deques, Files, claim, high_halves, in_fork, key_event, libc, rgba, ui_name, opus
 
 STRINGS = dict(re.findall(r'^#define (\w+) "([^"]*)"', (host.ROOT/'patch/offsets.inc').read_text(), re.M))
 LIST_INTO_WHITE, BT_GLYPH = STRINGS['LIST_INTO_WHITE'], STRINGS['BT_GLYPH']

@@ -8,8 +8,8 @@ import struct
 import pytest
 
 import host
-from conftest import POD, text, Game, opus, pod_value, stock_stub
-from test_nav_painters import mapped, strings
+from conftest import POD, text, Game, key_event, opus, pod_value, stock_stub
+from test_nav_painters import comments, mapped, strings
 from conftest import FNV_PRIME, O, Deques, Files, channels_low_first, claim, fnv1a, in_fork, rgba  # noqa: F401
 
 STOCK_RED = O['STOCK_RED']
@@ -1144,11 +1144,6 @@ def test_scrobble_tag_of_nothing_is_an_empty_field(fw):
 # FLAC's album artist.
 def block(kind, body, last=False):
     return bytes([kind | 0x80 * last]) + struct.pack('>I', len(body))[1:] + body
-
-
-def comments(*items, vendor=b'libFLAC'):
-    return (struct.pack('<I', len(vendor)) + vendor + struct.pack('<I', len(items)) +
-            b''.join(struct.pack('<I', len(c)) + c for c in items))
 
 
 def flac(*blocks):
@@ -2873,13 +2868,6 @@ def test_a_passing_dark_press_clears_the_resume_guard(fw, st):
     assert cleared == b'\0' and st('woke_at', C.c_uint).value == 5000 and st('dark').value == 3
 
 
-def key_event(key, at):
-    event = C.create_string_buffer(0x40)
-    struct.pack_into('<I', event, O['EVENT_KEY'], key)
-    struct.pack_into('<I', event, O['EVENT_TIME'], at & 0xffffffff)
-    return event
-
-
 @pytest.fixture
 def post(fw):
     now = {'t': 1000}
@@ -2892,7 +2880,7 @@ def post(fw):
 
 
 def remote_key(fw, key, at):
-    return fw.fn('input_gates__remote_key', C.c_int, C.c_void_p)(key_event(key, at))
+    return fw.fn('input_gates__remote_key', C.c_int, C.c_void_p)(key_event(key, at=at))
 
 
 def test_a_remote_key_is_known_by_its_stamp(fw, post):
