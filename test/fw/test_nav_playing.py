@@ -1272,9 +1272,9 @@ def test_set_time_and_update_library_give_their_title_the_clock_s_room(fw, st, u
 @pytest.mark.parametrize('store, timetitle, held', [(1, 1, True), (1, 0, False), (0, 1, False)])
 def test_an_installed_themes_update_library_title_keeps_to_the_room_before_the_clock(fw, st, ui, ct, store, timetitle,
                                                                                     held):
-    """An installed theme's bar.png may draw a box where the clock sits (Winamp's): the scan's dialog still has no clock,
-    but with Time in Title on its title keeps the box it has beside the clock, cut short there as any page's, so it
-    doesn't run into the empty box. Time in Title off, every page's title takes the clock's room, this one's too."""
+    """An installed theme's bar.png may draw a box where the clock sits (Winamp's): with Time in Title on, the scan's
+    dialog keeps its clock there and its title keeps the box beside it, cut short as any page's, so the box is never
+    left empty. Time in Title off, every page's title takes the clock's room, this one's too."""
     theme(fw, st, COMPACT, TIMETITLE=timetitle)
     ct('store', C.c_int).value = store
     bar = Bar(fw, ui, title=True, eq_x=-40)
@@ -1285,7 +1285,7 @@ def test_an_installed_themes_update_library_title_keeps_to_the_room_before_the_c
     ui.types[top] = b'dialog'
     st.msg_win = top
     bar_title(fw, bar, top)
-    assert ui.text(bar.clock) == '' and st.bar_titled == 1
+    assert st.bar_titled == (not held) and (held or ui.text(bar.clock) == '')
     assert (ui.box(bar.title) == box) == held
     theme(fw, st, CLASSIC)
     bar = Bar(fw, ui, title=True)
