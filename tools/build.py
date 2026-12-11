@@ -1560,11 +1560,8 @@ def cjk_codec_chars():
 def string_chars(data):
     """The code points of a strings/*.bin's keys and texts, in relabel's layout: a u16 0, a u16 pair count, then a u32
     offset to each key and text, each a NUL-terminated UTF-8 string."""
-    count = struct.unpack_from('<H', data, 2)[0]
-    chars = set()
-    for at in struct.unpack_from(f'<{2 * count}I', data, 4):
-        chars.update(map(ord, data[at:data.index(b'\0', at)].decode('utf-8')))
-    return chars
+    from langpack import read_table  # not at the top: test/unit/conftest.py loads build before langpack
+    return {ord(c) for k, v in read_table(data) for c in k + v}
 
 def cjk_keep(strings):
     """A predicate: whether the firmware's default.ttf keeps character c, for CJK_KEEP. strings is string_chars of
