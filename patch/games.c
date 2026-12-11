@@ -31,10 +31,6 @@ int text_at(canvas_t *canvas, const char *s, int x, int h, unsigned px, unsigned
 
 #define POP_ROW 32 /* the title's rows, and a choice's */
 
-/* The pop-up's own panel needs the scheme's gloss and band: fewer than two stops are none. */
-static int pop_own(const theme_t *T, const scheme_t *S) {
-    return T->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT && S->bar->n > 1 && S->sel->n > 1;
-}
 /* the panel's chosen row, its row i of POP_ROW */
 static unsigned pop_band(const scheme_t *S, int i) {
     return i == 0 && S->sel_top              ? S->sel_top
@@ -57,7 +53,9 @@ static unsigned drawn(unsigned rgb) {
 void popup_env(char *out, unsigned size) {
     const theme_t *T = theme();
     const scheme_t *S = scheme();
-    int own = pop_own(T, S), band = T->painter[PAINT_SELECTION] != SEL_CARD;
+    /* The pop-up's own panel needs the scheme's gloss and band: fewer than two stops are none. */
+    int own = T->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT && S->bar->n > 1 && S->sel->n > 1,
+        band = T->painter[PAINT_SELECTION] != SEL_CARD;
     unsigned paper = ipod_light() ? S->paper : 0, ink = ipod_light() ? S->ink : 0xffffff;
     /* the band's stops are read only under own: a scheme without them divides by zero */
     const unsigned *c =

@@ -3092,17 +3092,19 @@ int addon_open(void *ctx, event_t *event) {
 int addon_game_start(int k) {
     return k >= 0 && k < ap.cnt[ROW_GAMES] ? press(ap.rows[ROW_GAMES][k]) : 0;
 }
+/* A card row's press (ctx: its place by name at the last scan): the app in that row, if any. */
+static int row_press(int row, void *ctx) {
+    int k = (int)(long)ctx;
+    if (k >= 0 && k < ap.cnt[row]) press(ap.rows[row][k]);
+    return 0;
+}
 /* An app's row on Library's Apps page (addon_apps; ctx: its place by name at the last scan). It
  * opens at once, with no wait for Smart Wi-Fi's link, as a Games row does: what such an app lists
  * is on the card, and the radio comes back for an app with a page once it runs (addon_running).
  * ponytail: a request it makes over the network in its first seconds can fail for want of the
  * link; holding the row as Streaming's (smart_hold) would cost every open up to SMART_CONNECT_MS
  * wherever there is no network. A q2app key for the wait, if an app ever needs the link first. */
-int addon_lib_open(void *ctx, event_t *event) {
-    int k = (int)(long)ctx;
-    if (k >= 0 && k < ap.cnt[ROW_LIBRARY]) press(ap.rows[ROW_LIBRARY][k]);
-    return 0;
-}
+int addon_lib_open(void *ctx, event_t *event) { return row_press(ROW_LIBRARY, ctx); }
 
 /* Library's Apps page: its apps' rows by name, Games' chooser's (games.c), "No apps" with none. Its
  * rows are built again when their count changes (addon_apps_sync). ponytail: a count, not the
@@ -3145,11 +3147,7 @@ int addon_apps_sync(void *win, event_t *event) {
     return 0;
 }
 /* An app's Network row (ctx: its place by name at the last scan): as a Library row's. */
-int addon_network_open(void *ctx, event_t *event) {
-    int k = (int)(long)ctx;
-    if (k >= 0 && k < ap.cnt[ROW_NETWORK]) press(ap.rows[ROW_NETWORK][k]);
-    return 0;
-}
+int addon_network_open(void *ctx, event_t *event) { return row_press(ROW_NETWORK, ctx); }
 
 /* The page of the app with this id, hidden or not, found on the card again first, over any app's
  * page left open under Now Playing, as addon_more's. */

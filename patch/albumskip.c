@@ -122,14 +122,6 @@ static void *songs_of(void *r) {
     if (t && cls == CLASS_ALBUMS) album_only(t, r, 0);
     return t;
 }
-/* View Queue open over the queue just replaced: stock counts its rows once, as it opens, and binds
- * any row under that count, past a shorter queue's end too. */
-static void queue_rows(unsigned n) {
-    widget_t *page = widget_lookup(window_manager(), "playerqueue_page", 0),
-             *table = page ? widget_lookup(page, "table_client", 1) : 0;
-    if (table) table_client_set_rows(table, n);
-}
-
 /* The queue's natural end in List Play (playback.c next_song): with the queue still the album that
  * was loaded, the order's next album with a file on the card replaces it, from its first such
  * song, and 1 has the caller start it. 0 stops, as the end does. A try is one keyed read and one
@@ -152,7 +144,11 @@ int albumskip_next(void) {
             mclLoadPlayList(t, (int)k, queue_class(o));
             joining = 0;
             live.at = i, live.key = key_of(o, r), live_hash = queue_hash(t);
-            queue_rows(n);
+            /* View Queue open over the queue just replaced: stock counts its rows once, as it
+             * opens, and binds any row under that count, past a shorter queue's end too. */
+            widget_t *page = widget_lookup(window_manager(), "playerqueue_page", 0),
+                     *table = page ? widget_lookup(page, "table_client", 1) : 0;
+            if (table) table_client_set_rows(table, n);
             ok = 1;
         }
         if (t) deque_destroy(t);
