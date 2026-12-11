@@ -232,13 +232,7 @@ static void refresh(void) {
                     s->bitrate[0] ? " kbps" : "");
     widget_t *fields[] = { ui.n.title, ui.n.artist, ui.n.album, ui.detail };
     const char *values[] = { s->title, s->artist, s->album, detail };
-    for (unsigned i = 0; i < 4; ++i)
-        if (text_differs(fields[i], values[i])) {
-            widget_set_text_utf8(fields[i], values[i]);
-            widget_set_prop_int(fields[i], "xoffset", 0);
-            if (ui.ipod && !i)
-                theme_font(fields[i], ROLE_NP, FONT_ROW); /* the local page's title */
-        }
+    for (unsigned i = 0; i < 4; ++i) stream_field(fields[i], values[i], ui.ipod && !i);
     /* a new track, title or cover= is a new picture, read once; a station, its icon unscaled */
     unsigned key = ui.station  ? 2
                    : src.cover ? fnv(fnv(src.cover, (const unsigned char *)src.track),

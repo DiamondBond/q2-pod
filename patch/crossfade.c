@@ -65,16 +65,12 @@ void xfade_row(widget_t *label) {
     row_text(label);
 }
 
-static void wheel_text(widget_t *label) {
-    char t[96];
-    tk_snprintf(t, sizeof t, tr("Wheel Sensitivity: %d%%"), wheel_pct());
-    widget_set_text_utf8(label, t);
-}
-
 /* Display's row (settings.c ringnav_display makes it): the label, named for refresh(). */
 void wheel_row(widget_t *label) {
+    char t[96];
     widget_set_name(label, WHEEL_ROW);
-    wheel_text(label);
+    tk_snprintf(t, sizeof t, tr("Wheel Sensitivity: %d%%"), wheel_pct());
+    widget_set_text_utf8(label, t);
 }
 
 /* Q2POD RESUMEMIN in config.ini, read once: 0 (Off) or RS_MIN..RS_MAX in fives, else RS_DEFAULT. */
@@ -91,30 +87,22 @@ int resume_min(void) {
     return xf.rs_min;
 }
 
-static void rs_text(widget_t *label) {
+/* Playback's row (settings.c ringnav_audioset makes it): the label, named for refresh(). */
+void resume_row(widget_t *label) {
     char t[96];
+    widget_set_name(label, RS_ROW);
     tk_snprintf(t, sizeof t, tr("Resume Songs: %d min"), resume_min());
     widget_set_text_utf8(label, resume_min() ? t : tr("Resume Songs: Off"));
 }
 
-/* Playback's row (settings.c ringnav_audioset makes it): the label, named for refresh(). */
-void resume_row(widget_t *label) {
-    widget_set_name(label, RS_ROW);
-    rs_text(label);
-}
-
-static void night_text(widget_t *label) {
+/* Display's row (settings.c ringnav_display makes it): the label, named for refresh(). */
+void night_row(widget_t *label) {
     char t[96];
+    widget_set_name(label, NS_ROW);
     tk_snprintf(t, sizeof t, tr("Night Shift: %dK"), night_kelvin());
     widget_set_text_utf8(label, night_on() == 2 ? tr("Night Shift: Auto")
                                 : night_on()    ? t
                                                 : tr("Night Shift: Off"));
-}
-
-/* Display's row (settings.c ringnav_display makes it): the label, named for refresh(). */
-void night_row(widget_t *label) {
-    widget_set_name(label, NS_ROW);
-    night_text(label);
 }
 
 /* An int shared with hciplayer's filter (and q2video): made whole under tmp and renamed, as the
@@ -325,9 +313,9 @@ static void refresh(void) {
     if (!xf.ctx) gapless_on(); /* at once, a drag too: a drag plays its value */
     widget_t *row = widget_lookup(window_manager(), XF_ROW, 1);
     if (row) row_text(row);
-    if ((row = widget_lookup(window_manager(), WHEEL_ROW, 1))) wheel_text(row);
-    if ((row = widget_lookup(window_manager(), RS_ROW, 1))) rs_text(row);
-    if ((row = widget_lookup(window_manager(), NS_ROW, 1))) night_text(row);
+    if ((row = widget_lookup(window_manager(), WHEEL_ROW, 1))) wheel_row(row);
+    if ((row = widget_lookup(window_manager(), RS_ROW, 1))) resume_row(row);
+    if ((row = widget_lookup(window_manager(), NS_ROW, 1))) night_row(row);
     if (!xf.page) return;
     char t[16];
     const char *shown = t; /* a number, or a word translated */

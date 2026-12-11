@@ -472,13 +472,7 @@ static void spot_refresh(void) {
     }
     widget_t *fields[] = { ui.n.title, ui.n.artist, ui.n.album };
     const char *values[] = { sp.title, sp.artist, sp.album };
-    for (unsigned i = 0; i < 3; ++i)
-        if (text_differs(fields[i], values[i])) {
-            widget_set_text_utf8(fields[i], values[i]);
-            widget_set_prop_int(fields[i], "xoffset", 0);
-            if (ui.ipod && !i)
-                theme_font(fields[i], ROLE_NP, FONT_ROW); /* the local page's title */
-        }
+    for (unsigned i = 0; i < 3; ++i) stream_field(fields[i], values[i], ui.ipod && !i);
     /* ponytail: the cover is sized on the UI thread, one decode a track; a worker if it stutters */
     /* A cover that fails (written after its state line, or bad) is tried again on the next 3 ticks.
      */
@@ -593,6 +587,15 @@ widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style,
     widget_set_prop_int(l, "style:normal:font_size", px);
     widget_set_prop_int(l, "style:normal:text_color", (int)color);
     return l;
+}
+
+/* A Now Playing field's text, set only when it differs; title (the local page's first row) takes
+ * ROLE_NP's font. */
+void stream_field(widget_t *w, const char *s, int title) {
+    if (!text_differs(w, s)) return;
+    widget_set_text_utf8(w, s);
+    widget_set_prop_int(w, "xoffset", 0);
+    if (title) theme_font(w, ROLE_NP, FONT_ROW);
 }
 
 /* Spotify's Now Playing and a source's (source.c), built the same: the track (info) and the note

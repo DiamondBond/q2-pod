@@ -783,6 +783,7 @@ widget_t *stream_page(stream_page_t *n, const char *name, int (*closed)(void *, 
                       int (*keyup)(void *, event_t *), widget_t **detail);
 void stream_paint(const stream_page_t *n, widget_t *w, canvas_t *canvas, int ipod, unsigned ms,
                   unsigned len, int playing, int scrub);
+void stream_field(widget_t *w, const char *s, int title);
 void spot_yield(void), spot_stop(void), station_stop(void);
 void headset_volume_reset(void);
 void volume_save_flush(void); /* output_volume.c: a held volume save, written now */

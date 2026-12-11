@@ -59,10 +59,10 @@ static int ple_number(void *ctx, int n, char **v, char **names) {
 }
 
 /* Stock's shared connection, opened lazily and again after any error (0x5ccb00's jalr
- * sqlite3_open, tools/build.py), and ours (pl_db): the same wait, so Import, Add to Playlist and
- * Rename don't fail (stock's writers drop songs silently) while the art worker reads.
- * ponytail: a stock write that meets Home's or the update dialog's count (a read of the whole
- * songtable) now holds the UI up to 500 ms per statement before it fails as before; a shorter
+ * sqlite3_open, tools/build.py), and ours (lib_db_open, the same pragma): the same wait, so Import,
+ * Add to Playlist and Rename don't fail (stock's writers drop songs silently) while the art worker
+ * reads. ponytail: a stock write that meets Home's or the update dialog's count (a read of the
+ * whole songtable) now holds the UI up to 500 ms per statement before it fails as before; a shorter
  * timeout is the knob if that shows. */
 int stock_db_open(const char *path, void **db) {
     int bad = sqlite3_open(path, db);
@@ -74,9 +74,6 @@ int stock_db_open(const char *path, void **db) {
 int lib_db_open(void **db, const char *pragmas) {
     return sqlite3_open("/mnt/data/database.db", db) || sqlite3_exec(*db, pragmas, 0, 0, 0);
 }
-/* The database for a write that waits out a reader, playlist_art.c's worker reading the table,
- * instead of failing with SQLITE_BUSY; nonzero when it won't open. */
-static int pl_db(void **db) { return stock_db_open("/mnt/data/database.db", db); }
 
 /* Revalidate under the write lock; the temporary ID is above every occupied ID. */
 static int ple_mutate(int dest, void *a, void *b) {
@@ -87,7 +84,7 @@ static int ple_mutate(int dest, void *a, void *b) {
     if (dest < 0 || dest >= 100 || !a || I(a, REC_ID) <= 100 ||
         (b && (I(b, REC_ID) <= 100 || I(a, REC_ID) == I(b, REC_ID))))
         return 0;
-    if (pl_db(&db)) goto done;
+    if (lib_db_open(&db, "PRAGMA busy_timeout=500")) goto done;
     if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) goto done;
     tk_snprintf(sql, sizeof sql,
                 "select id,fileurl,time,time_end from playlist where cd_num=%d and id in (%d,%d)",
@@ -451,7 +448,8 @@ static int pl_create(void *db, const char *name) {
 int ringnav_playlist_create(void *list, const char *name) {
     void *db = 0;
     int id = -1;
-    if (list && !pl_db(&db) && !sqlite3_exec(db, "begin immediate", 0, 0, 0)) {
+    if (list && !lib_db_open(&db, "PRAGMA busy_timeout=500") &&
+        !sqlite3_exec(db, "begin immediate", 0, 0, 0)) {
         id = pl_create(db, name);
         if (id >= 0 && sqlite3_exec(db, "commit", 0, 0, 0)) id = -1;
         if (id < 0) sqlite3_exec(db, "rollback", 0, 0, 0);
@@ -542,7 +540,7 @@ void playlist_save_queue(void *queue) {
     void *db = 0;
     int dest = -2, last = 0, ok = 0;
     char name[64];
-    if (!count || library_scanning() || pl_db(&db)) goto done;
+    if (!count || library_scanning() || lib_db_open(&db, "PRAGMA busy_timeout=500")) goto done;
     if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) goto done;
     /* A free slot implies fewer than 101 existing headers, including stock's slot 100. */
     for (int i = 1; i <= 101 && dest == -2; ++i) {
@@ -606,7 +604,7 @@ int ringnav_playlist_delete(widget_t *win, event_t *event) {
     if (id < 0 || id >= 100) return 0;
     if (confirm_over(tr("Delete Playlist?"), tr("Delete"), 1) != 10) return 0;
     char sql[256];
-    if (pl_db(&db)) goto done;
+    if (lib_db_open(&db, "PRAGMA busy_timeout=500")) goto done;
     if (sqlite3_exec(db, "begin immediate", 0, 0, 0)) goto done;
     tk_snprintf(sql, sizeof sql,
                 "delete from playlist where id=%d;select changes();"
