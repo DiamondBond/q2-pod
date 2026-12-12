@@ -103,11 +103,11 @@ for mode in (0o100755,0):
     view=m.node('scroll_view','scroll_view_sysset',entries.copy())
     m.top=m.node('window','sysset_page',[m.node('list_view','list_view_sysset',[view])])
     assert m.call(address=HOOKS['systemset_sysset_page_init'][0],args=(m.top,5,0,0),gap=0)==0
-    kids=m.nodes[view]['children']; assert len(kids)==16
-    assert [kids.index(e) for e in entries]==[6,0,1,2,4,9,10,11,12,15]  # Language, hidden, after Date and Time; the hidden four before About; Certification last
+    kids=m.nodes[view]['children']; assert len(kids)==15
+    assert [kids.index(e) for e in entries]==[6,0,1,2,4,9,10,11,12,14]  # Language, hidden, after Date and Time; the hidden four before About; Certification last
     assert [m.nodes[e]['visible'] for e in entries]==[0,1,1,1,1,0,0,0,0,1]
-    controls,date,update,reset,about,tips=(m.nodes[kids[i]]['children'][0] for i in (3,5,7,8,13,14))
-    assert m.nodes[m.nodes[controls]['children'][1]]['text']=='Controls' and m.nodes[m.nodes[tips]['children'][1]]['text']=='Tips'  # Tips under About
+    controls,date,update,reset,about=(m.nodes[kids[i]]['children'][0] for i in (3,5,7,8,13))
+    assert m.nodes[m.nodes[controls]['children'][1]]['text']=='Controls'  # Tips is About's own row now
     f,ctx=m.handler(controls,O['EVT_CLICK']); assert f==payload_syms['display_open'] and ctx==3
     for b,key,page in ((date,'system_time','systemset/datetime_page'),(update,'system_update','systemset/fwupdate_page'),(reset,'system_reset','systemset/reset_page'),(about,'system_about','systemset/about_page')):
         f,ctx=m.handler(b,O['EVT_CLICK']); assert m.nodes[m.nodes[b]['children'][1]]['text']==key and m.nodes[m.nodes[b]['children'][0]]['image']==key
