@@ -833,7 +833,6 @@ FLAT_QUIET = {'_ql': 0x6e6e73, '_qd': 0x98989d}
 MSG_BOX, MSG_SCALE = 84, 2.8
 MSG_INK = {'l': 0x1c1c1e, 'd': 0xffffff}
 # Set Time's face: a flat disc in the half's resting grey, its numerals quiet. The hands are the payload's.
-CLOCK_PX = 110
 CLOCK_FACE = {'l': (0xe9e9ec, 0x6e6e73), 'd': (0x2c2c2e, 0x98989d)}
 # Now Playing's marks: a glyph on an NP_BOX px square in the half's ink (MSG_INK); More, pressed, in its quiet grey; the
 # heart the rating panel's at NP_HEART of its size, stock's own, so its rating fill sits where it did, filled when on.

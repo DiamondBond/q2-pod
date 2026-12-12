@@ -668,7 +668,6 @@ def playing_page(root, g=SET0):
     title[2].update({'style': 's_scrlabel_white20l', **{f'style:{s}:font_size': str(NP_TITLE_PX) for s in ('normal', 'disable', 'focused')}})
     artist[1] = [text_x, top + 34, text_w, 22]
     restyle(artist[2], ':font_size', str(NP_META_PX))
-    restyle(artist[2], ':text_color', NP_GREY)
     restyle(artist[2], ':text_align_h', 'left')
     album = copy.deepcopy(artist)
     album[1] = [text_x, top + 62, text_w, 22]
