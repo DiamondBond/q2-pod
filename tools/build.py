@@ -1878,7 +1878,6 @@ FUNCTIONS = {
  'widget_get_visible': ('int', 'widget_t *'),
  'widget_get_prop_bool': ('int', 'widget_t *, const char *, int'),
  'widget_get_prop_int': ('int', 'widget_t *, const char *, int'),
- 'style_get_int': ('int', 'void *, const char *, int'),
  'widget_get_prop_str': ('const char *', 'widget_t *, const char *, const char *'),
  'widget_get_text': ('const unsigned *', 'widget_t *'),
  'widget_get_text_utf8': ('int', 'widget_t *, char *, unsigned'),
