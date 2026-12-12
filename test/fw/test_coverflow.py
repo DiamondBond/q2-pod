@@ -2989,9 +2989,7 @@ class Ui:
         return C.string_at(s).decode() if s else ''
 
     def cstr(self, s):
-        if s not in self.cstrs:
-            self.cstrs[s] = C.create_string_buffer(s.encode())
-        return C.addressof(self.cstrs[s])
+        return C.addressof(self.cstrs.setdefault(s, C.create_string_buffer(s.encode())))
 
     def wide(self, text):
         if text is None:

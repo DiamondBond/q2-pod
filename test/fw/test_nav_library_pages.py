@@ -89,9 +89,7 @@ class Ui:
 
     def cstr(self, value):
         """A NUL-terminated copy of value the C may keep: one buffer per distinct string."""
-        if value not in self.cstrings:
-            self.cstrings[value] = C.create_string_buffer(value.encode())
-        return C.addressof(self.cstrings[value])
+        return C.addressof(self.cstrings.setdefault(value, C.create_string_buffer(value.encode())))
 
     def new(self, kind, parent, x, y, w, h):
         block = C.create_string_buffer(0x200)

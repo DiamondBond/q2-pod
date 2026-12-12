@@ -814,9 +814,7 @@ class World:
             struct.pack_into('<iiii', self.nodes[w].block, W_X, *(C.c_int(v).value for v in (x, y, ww, h)))
 
     def cstr(self, s):
-        if s not in self.strs:
-            self.strs[s] = C.create_string_buffer(s.encode())
-        return C.addressof(self.strs[s])
+        return C.addressof(self.strs.setdefault(s, C.create_string_buffer(s.encode())))
 
     def find(self, parent, name, deep=True):
         for child in self.nodes[parent].children:

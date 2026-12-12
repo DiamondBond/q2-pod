@@ -45,6 +45,13 @@ def running(world, link):
     world.files[b'/tmp/q2-vpn'] = b'1234'
 
 
+def running_vpn(fw):
+    world, link = vpn_app(fw)
+    link.poll(1)
+    running(world, link)
+    return world, link
+
+
 def test_link_up_launches(fw):
     world, link = vpn_app(fw)
     link.poll(0)
@@ -95,9 +102,7 @@ def test_while_the_card_is_out_the_mounts_are_read_once_a_second_then_not_at_all
 
 
 def test_a_short_drop_keeps_the_app(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.poll(0, 100)
     link.poll(0, DOWN_MS - 101)
     link.poll(1, 500)
@@ -105,9 +110,7 @@ def test_a_short_drop_keeps_the_app(fw):
 
 
 def test_a_long_drop_stops_once(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.poll(0, 100)
     link.poll(0, DOWN_MS - 1)
     assert link.stops() == 0
@@ -122,9 +125,7 @@ def test_a_long_drop_stops_once(fw):
 
 
 def test_a_user_stop_holds_until_wifi_is_back_after_a_long_drop(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     fw.fn('addon_stop', None)()  # Stop Streaming Services
     del world.files[b'/tmp/q2-vpn']
     for _ in range(4):
@@ -140,9 +141,7 @@ def test_a_user_stop_holds_until_wifi_is_back_after_a_long_drop(fw):
 
 
 def test_a_blip_doesnt_scan_the_card_again(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     del world.files[b'/mnt/mmc/.vpn/q2-vpn']  # a scan now would find it gone
     link.poll(0, 100)
     link.poll(1, 500)
@@ -166,9 +165,7 @@ def test_an_app_that_ended_itself_stays_off_until_wifi_is_back_after_a_long_drop
 
 def test_an_app_gone_from_the_card_since_the_scan_isnt_started(fw):
     # an App Store remove with the link up scans nothing: the follower checks the binary itself
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.poll(0, 100)
     link.poll(0, DOWN_MS)
     del world.files[b'/tmp/q2-vpn'], world.files[b'/mnt/mmc/.vpn/q2-vpn']
@@ -179,9 +176,7 @@ def test_an_app_gone_from_the_card_since_the_scan_isnt_started(fw):
 
 def test_an_app_whose_q2app_is_gone_isnt_started_by_the_next_link(fw):
     # a folder without its q2app is no app, its binary there or not: the next link's scan finds it gone
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.poll(0, 100)
     link.poll(0, DOWN_MS)
     del world.files[b'/tmp/q2-vpn'], world.files[b'/mnt/mmc/.vpn/q2app']  # deleted by hand meanwhile
@@ -190,9 +185,7 @@ def test_an_app_whose_q2app_is_gone_isnt_started_by_the_next_link(fw):
 
 
 def test_a_long_drop_during_usb_storage_stops_the_app_waiting_to_start_again(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     fw.mock('sleep_ms', lambda *_: world.files.pop(b'/tmp/q2-vpn', None))
     fw.fn('addon_card_away', None)()
     assert vpn(fw).relaunch == 1
@@ -202,9 +195,7 @@ def test_a_long_drop_during_usb_storage_stops_the_app_waiting_to_start_again(fw)
 
 
 def test_card_away_and_back_launches_once(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     fw.mock('sleep_ms', lambda *_: world.files.pop(b'/tmp/q2-vpn', None))
     vpn(fw).wifi_hold = 1
     fw.fn('addon_card_away', None)()
@@ -276,9 +267,7 @@ def test_a_plain_app_is_not_stopped_by_a_drop(fw):
 
 
 def test_a_signal_dip_while_connected_is_no_drop(fw):
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.signal = 0  # the bars at 0 for a poll, the connect status still up
     link.poll(1, DOWN_MS + 1)
     assert (link.starts(), link.stops()) == (1, 0)
@@ -300,9 +289,7 @@ def test_an_app_store_update_doesnt_hold_the_app_off(fw):
 def test_a_link_back_while_the_app_is_still_ending_waits_for_it(fw):
     # stopped after a long drop, its loop still saving on its TERM (pid file there) when the link returns:
     # run would exit at once and the app end later as if by itself; the start waits for the loop to go
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     link.poll(0, 100)
     link.poll(0, DOWN_MS)
     assert link.stops() == 1
@@ -469,9 +456,7 @@ def test_an_app_that_says_wifi_and_bt_is_bluetooth_s_alone(fw):
 
 def test_an_app_waiting_on_retry_is_started_by_its_own_poll_alone(fw):
     """A Retry-pending app is its own poll_one's to start once its old loop has gone, not the link's as well."""
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     vpn(fw).wifi_hold = 1
     retry(fw, vpn(fw))
     assert vpn(fw).wifi_hold == 0
@@ -486,9 +471,7 @@ def test_an_app_waiting_on_retry_is_started_by_its_own_poll_alone(fw):
 def test_a_long_drop_also_stops_an_app_waiting_on_retry(fw):
     """An app about to start again (Retry, its old loop still there) is stopped by a long drop as a running one is: once
     its loop goes it is not started again."""
-    world, link = vpn_app(fw)
-    link.poll(1)
-    running(world, link)
+    world, link = running_vpn(fw)
     retry(fw, vpn(fw))
     link.poll(0, 100)
     link.poll(0, DOWN_MS)

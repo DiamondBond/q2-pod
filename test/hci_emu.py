@@ -61,7 +61,6 @@ class PCM:
         self.state = 2  # PREPARED
         self.fill = 0   # frames in the ring at clock self.t
         self.t = 0
-        self.xruns = 0
         self.nonblock = 0
         self.total = 0
         self.start_threshold = 1
@@ -78,7 +77,6 @@ class PCM:
                     # underrun: the gap is what's heard
                     gap = (done - self.fill) * 10**9 // self.rate
                     self.os.event('xrun', gap_ms=gap / 1e6, total=self.total)
-                    self.xruns += 1
                     self.state = 4  # XRUN
                 self.fill = 0
             else:
@@ -146,12 +144,10 @@ class Emu:
         self.timers = []
         self.pending = []   # (virtual ns, callable) script events
         self.events = []
-        self.listen_fd = None
         self.accept_q = []
         self.out = open(log or os.devnull, 'w', errors='replace', buffering=1)
         self.pcm = None
         self.on_write = None
-        self.stop_flag = False
         self.alsa_active = False
         self.tmp = pathlib.Path(work) / 'tmp'
         self.tmp.mkdir(parents=True, exist_ok=True)
@@ -229,7 +225,6 @@ class Emu:
         b = self.exe.read_bytes()
         top = self.load_elf(b)
         self.brk = (top + PAGE - 1) & ~(PAGE - 1)
-        self.brk0 = self.brk
         ld = (self.root / 'lib/ld-2.28.so').read_bytes()
         self.ld_base = 0x77e00000
         self.load_elf(ld, self.ld_base)
@@ -377,7 +372,6 @@ class Emu:
         if n == 'snd_pcm_status':
             p.sync()
             self.w32(a(1), p.state, 0)
-            self.status_ptr = a(1)
             return 0
         if n == 'snd_pcm_status_get_avail': p.sync(); return p.buffer_frames - p.fill
         if n == 'snd_pcm_status_get_delay': p.sync(); return p.fill

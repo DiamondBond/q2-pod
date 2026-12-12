@@ -116,9 +116,7 @@ class Ui:
         return w
 
     def cstr(self, value):
-        if value not in self.strings:
-            self.strings[value] = C.create_string_buffer(value)
-        return C.addressof(self.strings[value])
+        return C.addressof(self.strings.setdefault(value, C.create_string_buffer(value)))
 
     def prop_str(self, w, name, default, *_):
         value = self.by[w].props.get(C.string_at(name)) if w in self.by else None

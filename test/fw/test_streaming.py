@@ -548,6 +548,14 @@ class Browser:
         self.answer(rows=[(b'op', c, b'', b'', b'', b'') for c in caps])
 
 
+def liked(fw):
+    """A Browser on Liked Songs, the menu's first row."""
+    b = Browser(fw)
+    b.menu()
+    b.click(0)
+    return b
+
+
 def track(n, ctx=b'spotify:playlist:1'):
     return (b'track', b'spotify:track:%d' % n, b'Song %d' % n, b'Artist', ctx, b'%d' % n)
 
@@ -586,18 +594,14 @@ def test_a_failed_caps_is_asked_again_later(fw):
 
 
 def test_a_row_opens_its_list(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)  # Liked Songs
+    b = liked(fw)
     assert b.br.depth == 2 and b.top.op == b'liked' and b.request().endswith(b'\tliked\n')
     b.answer(cursor=b'c1', rows=[track(1), track(2)])
     assert (b.top.state, b.top.n, b.top.f[3], b.drawn) == (S_READY, 2, b'c1', 3)  # the rows and More…
 
 
 def test_a_track_plays_in_its_context(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1), track(2)])
     b.click(1)
     assert b.request() == b'Q2SPOT/1\n%d\tplay\tspotify:playlist:1\t2\tspotify:track:2\n' % b.wk.id
@@ -605,18 +609,14 @@ def test_a_track_plays_in_its_context(fw):
 
 
 def test_a_track_alone_plays_by_its_uri(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1, b'')])
     b.click(0)
     assert b.request().endswith(b'\tplay\tspotify:track:1\n')
 
 
 def test_a_play_accepted_waits_for_the_track(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1)])
     b.click(0)
     b.answer()
@@ -624,9 +624,7 @@ def test_a_play_accepted_waits_for_the_track(fw):
 
 
 def test_an_album_opens_with_its_uri(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[album(1)])
     b.click(0)
     assert b.top.op == b'album' and b.top.args == b'\tspotify:album:1' and b.top.title == b'Album 1'
@@ -643,17 +641,13 @@ def test_more_asks_the_same_list_at_its_cursor(fw):
 
 
 def test_a_reply_to_another_request_is_dropped(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(id=b.wk.id + 1, rows=[track(1)])
     assert b.top.n == 0 and b.top.state == S_ERROR  # as a reply that didn't parse: Retry
 
 
 def test_an_error_offers_retry(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(status=b'error', msg=b'Spotify says no')
     assert b.top.state == S_ERROR and b.top.note == b'Spotify says no' and b.top.retry == 1 and b.drawn == 1
     b.click(0)
@@ -661,17 +655,13 @@ def test_an_error_offers_retry(fw):
 
 
 def test_a_malformed_reply_says_it_didnt_answer(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(raw=b'Q2SPOT/1\nnot a reply\n')
     assert b.top.state == S_ERROR and b.top.note == b"Spotify didn't answer"
 
 
 def test_login_goes_back_to_the_pairing_prompt(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(status=b'login')
     assert b.br.depth == 1 and b.top.state == S_PAIR and b.sp.auth == -1
 
@@ -693,9 +683,7 @@ def test_an_old_add_on_has_a_state_file_but_no_socket(fw):
 
 
 def test_an_arg_too_long_for_its_level_sends_nothing(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[(b'album', b'u' * 319, b'T', b'S', b'', b''), (b'album', b'u' * 318, b'T', b'S', b'', b'')])
     b.click(0)
     assert b.br.depth == 2
@@ -704,9 +692,7 @@ def test_an_arg_too_long_for_its_level_sends_nothing(fw):
 
 
 def test_a_cursor_too_long_for_its_level_does_nothing(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(cursor=b'c' * 1099, rows=[track(1)])
     depth = b.br.depth
     b.click(1)
@@ -723,9 +709,7 @@ def test_an_oversized_request_is_never_sent(fw):
 
 
 def test_levels_past_the_depth_forget_the_oldest(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[album(0)])
     for n in range(1, 12):
         b.click(0)
@@ -736,9 +720,7 @@ def test_levels_past_the_depth_forget_the_oldest(fw):
 
 
 def test_levels_well_below_the_top_let_their_rows_go_and_fetch_them_back(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[album(0)])
     b.click(0)
     b.answer(rows=[album(1)])
@@ -775,9 +757,7 @@ def test_a_refreshing_level_keeps_its_rows_when_the_refresh_fails(fw):
 
 
 def test_a_refresh_drops_a_click_on_its_old_rows(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1)])
     fw.fn('spotify__clicked', C.c_int, C.c_void_p, C.c_void_p)(0, None)
     assert b.br.go
@@ -803,9 +783,7 @@ def test_settings_toggle(fw):
 
 
 def test_a_held_play_queues_a_track_and_downloads_a_playlist(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1), (b'playlist', b'spotify:playlist:9', b'P', b'', b'', b''), album(3)])
     hold = fw.fn('spot_hold', C.c_int, C.c_void_p)
     b.sel = 0
@@ -837,9 +815,7 @@ def test_put_fits_to_the_byte(fw):
 
 
 def test_top_and_cell(fw):
-    b = Browser(fw)
-    b.menu()
-    b.click(0)
+    b = liked(fw)
     b.answer(rows=[track(1), track(2)])
     top = fw.fn('spotify__top', C.POINTER(Level))
     cell = fw.fn('spotify__cell', C.c_char_p, C.POINTER(Level), C.c_int, C.c_int)

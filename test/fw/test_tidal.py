@@ -313,6 +313,13 @@ def card_log(fw, card):
     return log
 
 
+def played(fw, card):
+    t = Tidal(fw, card)
+    t.play(URL, '123')
+    t.run()
+    return t
+
+
 @pytest.mark.parametrize('titled', [True, False])
 def test_a_kept_copy_is_on_the_card_under_its_name_when_its_job_ends(fw, queue, titled):
     """FAT (Linux's vfat) gives a renamed file's new name its size and first cluster only when the file itself is
@@ -325,9 +332,7 @@ def test_a_kept_copy_is_on_the_card_under_its_name_when_its_job_ends(fw, queue, 
         queue.row('123', 'Song', 'Artist', 'Album', '')
         Ffmpeg(fw, card)
     log = card_log(fw, card)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     name = cached('123-0 Artist - Song.flac' if titled else '123-0.flac')
     tmp = name + '.tmp'
     remux = [('fsync', tmp + '.tag.tmp'), ('rename', tmp + '.tag.tmp', tmp)] if titled else []
@@ -346,9 +351,7 @@ def test_a_sync_the_card_refuses(fw, queue, refused, kept):
     Ffmpeg(fw, card)
     card_log(fw, card)
     fw.mock('fw_fsync', lambda fd, *_: -1 if card.open[fd][0].endswith(refused) else 0)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert card.listing() == ['123-0 Artist - Song.flac'] and card.files[cached('123-0 Artist - Song.flac')] == kept
 
 
@@ -729,9 +732,7 @@ def test_a_row_without_a_cover_file_gets_no_picture(fw, queue):
     Cdn(fw, {URL: b'fLaC'})
     queue.row('123', 'Song', '', '', 'https://resources.example/cover.jpg')
     Ffmpeg(fw, card)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert not fw.calls('toolsThumbSpecCover') and card.listing() == ['123-0 Song.flac']
 
 
@@ -741,9 +742,7 @@ def test_a_track_no_row_titles_is_named_by_its_key_alone_and_not_remuxed(fw, que
     Cdn(fw, {URL: b'fLaC'})
     for tidal_id, title in rows:
         queue.row(tidal_id, title)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert [tag.value for tag in t.td.tags] == [b'title=', b'artist=', b'album=']
     assert not fw.calls('fw_fork') and card.listing() == ['123-0.flac'] and card.files[cached('123-0.flac')] == b'fLaC'
 
@@ -754,9 +753,7 @@ def test_a_failed_remux_keeps_the_copy_as_downloaded_and_nothing_beside_it(fw, q
     Cdn(fw, {URL: b'fLaC'})
     queue.row('123', 'Song', 'Artist', 'Album', '')
     Ffmpeg(fw, card, status, out)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert card.listing() == ['123-0 Artist - Song.flac'] and card.files[cached('123-0 Artist - Song.flac')] == b'fLaC'
 
 
@@ -776,9 +773,7 @@ def test_a_hung_remux_is_killed_at_the_limit_and_the_copy_kept_as_downloaded(fw,
         ffmpeg.status = 9 if killed else 0
         return ffmpeg.wait(pid, status, options)
     fw.mock('fw_waitpid', wait)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert killed == ([] if tagged else [(4242, 9)]) and now[0] <= 300000 + 20
     assert card.listing() == ['123-0 Artist - Song.flac']
     assert card.files[cached('123-0 Artist - Song.flac')] == (b'TAGGED' if tagged else b'fLaC')
@@ -797,9 +792,7 @@ def test_a_signal_while_waiting_for_ffmpeg_waits_again(fw, queue, errno, tagged)
         tries.append(a[0])
         return -1 if len(tries) == 1 else ffmpeg.wait(*a)
     fw.mock('fw_waitpid', wait)
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert len(tries) == (2 if tagged else 1) and ffmpeg.waits == tagged
     assert card.files[cached('123-0 Artist - Song.flac')] == (b'TAGGED' if tagged else b'fLaC')
 
@@ -814,9 +807,7 @@ def test_a_long_label_leaves_room_for_the_copy_s_tmp_and_its_remux_on_the_card(f
     Ffmpeg(fw, card)
     fat = card.fopen
     fw.mock('fw_fopen', lambda path, mode, *_: 0 if len(C.string_at(path).rsplit(b'/', 1)[-1]) > 255 else fat(path, mode))
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     names = card.listing()
     assert len(names) == 1 and len(names[0] + '.tmp.tag.tmp') <= 255 and card.files[cached(names[0])] == b'TAGGED'
     assert names[0].startswith('123-0 Artist - xxx') and names[0].endswith('.flac') and len(names[0]) == 243
@@ -829,9 +820,7 @@ def test_clear_all_while_a_finished_download_is_tagged_leaves_nothing_behind(fw,
     Cdn(fw, {URL: b'fLaC'})
     queue.row('123', 'Song', 'Artist', 'Album', '')
     Ffmpeg(fw, card, then=fw.fn('tidal_clear', None))
-    t = Tidal(fw, card)
-    t.play(URL, '123')
-    t.run()
+    t = played(fw, card)
     assert card.listing() == [] and CACHE_SIZE in card.files  # .cache-size stays
 
 
@@ -957,6 +946,10 @@ class All:
             self.t.ms += 1000
             self.fw.fn('tidal_poll', None)()
 
+    def press(self):
+        self.row(press=1)
+        self.poll()
+
     def asked(self):
         """The song stock's thread has been asked for, as it finds it: its flag up, the id where it copies it from."""
         return self.songid.value.decode() if self.flag.value and self.t.td.asked else None
@@ -1061,8 +1054,7 @@ def test_download_all_thumbnails_an_album_s_cover_once_until_it_changes(fw, queu
 def test_download_all_s_songs_share_one_libcurl_handle_until_the_run_ends(fw, queue, mcl):
     card, cdn = Card(fw), Cdn(fw, {URL: b'fLaC-1', NEXT: b'fLaC-2'})
     a = All(fw, queue, mcl, card, ['11', '22'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.answer(URL, '11') == 1
     a.t.run()  # each song's download is a thread of its own, the run's handle serves both
     a.poll()
@@ -1078,8 +1070,7 @@ def test_download_all_s_songs_share_one_libcurl_handle_until_the_run_ends(fw, qu
 def test_download_all_passes_the_songs_already_on_the_card_at_the_streaming_quality(fw, queue, mcl):
     card = Card(fw, {cached('11-3 A - One.flac'): b'', cached('22-3.m4a'): b'', cached('33-3 C.flac.tmp'): b'', cached('33-1 C.flac'): b''})
     a = All(fw, queue, mcl, card, ['11', '22', '33'], level=5)  # HiRes and above is asked for as 3, as stock's thread does
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.asked() == '33' and a.row() == 'Downloading 3 of 3. Press to stop' and a.t.td.saved == 2
     assert not fw.calls('fw_curl_easy_init')
 
@@ -1127,8 +1118,7 @@ def test_a_transfer_that_fails_is_a_song_passed(fw, queue, mcl):
     card = Card(fw)
     Cdn(fw, {URL: b'<html>', NEXT: b'fLaC'}, code=403)
     a = All(fw, queue, mcl, card, ['1', '2'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.answer(URL, '1')
     a.t.run()
     a.poll()
@@ -1142,8 +1132,7 @@ def test_a_song_to_play_comes_before_download_all_s_and_its_dropped_answer_start
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC', NEXT: b'fLaC-played'})
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.asked() == '11'
     a.play_asked()
     assert a.songid.value == b'900' and a.flag.value == 1 and len(a.posts) == 2
@@ -1163,8 +1152,7 @@ def test_an_ask_the_thread_never_took_is_over_at_the_played_song_s_answer(fw, qu
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC', NEXT: b'fLaC-played'})
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.play_asked()  # before the thread woke: it copies the song to play's id, never 11
     assert a.answer(NEXT, '900') == 0 and a.t.played == [NEXT] and a.t.td.asked == b''
     a.t.run()
@@ -1176,8 +1164,7 @@ def test_the_song_download_all_asked_for_played_meanwhile_plays(fw, queue, mcl):
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC'})
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.ask_id = '11'
     a.play_asked()
     assert a.answer(URL, '11') == 1 and a.t.played == []  # the dropped fetch's
@@ -1211,8 +1198,7 @@ def test_a_card_app_s_song_starting_drops_download_all_s_fetch_too(fw, queue, mc
     back after, as conftest's map outlives a load)."""
     card = Card(fw)
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     queue.deques[queue.handle][:] = []
     queue.row('app:1:0')
     mcl.pos, a.net = 0, 0  # offline: app_track gives up once the fetch is dropped
@@ -1236,8 +1222,7 @@ def test_a_played_song_s_download_and_download_all_s_take_turns(fw, queue, mcl):
     running is asked for again; a song played while Download All's transfer runs waits as the thread's next job."""
     card, cdn = Card(fw), Cdn(fw, {URL: b'fLaC-all', NEXT: b'fLaC-played'})
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.t.play(NEXT, '900')  # a song starts, the thread's answer for 11 still to come
     assert a.answer(URL, '11') == 1 and len(a.t.threads) == 1 and a.t.td.tried == 0
     a.poll()
@@ -1257,8 +1242,7 @@ def test_a_played_song_s_download_and_download_all_s_take_turns(fw, queue, mcl):
 def test_a_second_press_ends_download_all_and_its_transfer(fw, queue, mcl):
     card, cdn = Card(fw), Cdn(fw, {URL: b'a' * 4000})
     a = All(fw, queue, mcl, card, ['11', '22'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.answer(URL, '11')
     cdn.on_chunk = lambda i: a.row(press=1) if i == 0 else None
     a.t.run()
@@ -1271,8 +1255,7 @@ def test_an_answer_after_download_all_ended_starts_nothing_and_a_new_one_goes_on
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC', NEXT: b'fLaC-2'})
     a = All(fw, queue, mcl, card, ['11', '22'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.row(press=1)  # ended, the thread still fetching 11
     assert a.row(press=1) == 'Downloading 1 of 2. Press to stop'  # and started again
     a.poll()
@@ -1300,8 +1283,7 @@ def test_stop_streaming_services_ends_download_all(fw, queue, mcl):
 def test_clear_all_downloads_ends_download_all_and_says_nothing(fw, queue, mcl):
     card = Card(fw, {cached('11-0.flac'): b''})
     a = All(fw, queue, mcl, card, ['11', '22'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     fw.fn('tidal_clear', None)()
     assert not a.busy() and a.row() == ALL_ROW and card.listing() == []
     a.poll(3)
@@ -1332,8 +1314,7 @@ def test_download_all_on_a_card_without_the_cache_folder_makes_it_and_goes_on(fw
     fw.mock('fw_mkdir', lambda path, mode, *_: made.append(C.string_at(path).decode()) or 0)
     fw.mock('fw_statfs', lambda path, buf, *_: card.statfs(path, buf) if TIDAL in made else -1)
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert made == [TIDAL] and a.asked() == '11'
     a.poll()
     assert a.busy() and a.toasts == []
@@ -1396,8 +1377,7 @@ def test_usb_storage_drops_download_all_s_waiting_song_and_waits_for_its_worker(
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC'})
     a = All(fw, queue, mcl, card, ['11', '22'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     a.answer(URL, '11')  # its worker not yet at the job
     sleeps, stock = [], []
     fw.mock('sleep_ms', lambda *_: sleeps.append(a.t.run()) and 0)  # the worker runs meanwhile
@@ -1413,8 +1393,7 @@ def test_usb_storage_ends_a_running_transfer_and_waits_three_seconds_at_most(fw,
     card, cdn = Card(fw), Cdn(fw, {URL: b'a' * 4000})
     a = All(fw, queue, mcl, card, ['11'])
     if all_run:
-        a.row(press=1)
-        a.poll()
+        a.press()
         a.answer(URL, '11')
     else:
         a.t.play(URL, '11')
@@ -1461,8 +1440,7 @@ def test_download_all_keeps_the_songs_it_passes_as_saved_and_counts_them_true(fw
         card.sizes[cached(f'{tidal_id}-0.flac')], card.ages[cached(f'{tidal_id}-0.flac')] = 200 * MB, age
     Cdn(fw, {URL: b'fLaC'})
     a = All(fw, queue, mcl, card, ['11', '22', '33', '44'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.asked() == '33'  # 11 and 22 passed
     a.answer(URL, '33')
     a.t.run()
@@ -1497,8 +1475,7 @@ def test_a_run_the_cache_fills_passes_the_rest_already_saved_and_says_downloaded
         card.sizes[cached(f'{i}-0.flac')], card.ages[cached(f'{i}-0.flac')] = 50 * MB, 100 if i == '2' else 50 + k
     Cdn(fw, {URL: b'fLaC'})
     a = All(fw, queue, mcl, card, ids)
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.asked() == '2'
     a.answer(URL, '2')
     a.t.run()
@@ -1525,8 +1502,7 @@ def test_an_offline_press_leaves_download_all_s_dropped_fetch_nothing_to_start(f
     card = Card(fw)
     Cdn(fw, {URL: b'fLaC'})
     a = All(fw, queue, mcl, card, ['11'])
-    a.row(press=1)
-    a.poll()
+    a.press()
     assert a.asked() == '11'
     a.net = 0
     fw.mock('stock_tidaltrack_trampoline', lambda *_: 0)

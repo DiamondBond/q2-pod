@@ -2385,9 +2385,7 @@ class Ui:
         fw.var('g_backlight_status', C.c_ubyte).value = lit
 
     def cstr(self, s):
-        if s not in self.strings:
-            self.strings[s] = C.create_string_buffer(s)
-        return C.addressof(self.strings[s])
+        return C.addressof(self.strings.setdefault(s, C.create_string_buffer(s)))
 
     def get_str(self, w, key, default, *_):
         node, key = self.by.get(w), C.string_at(key)
@@ -2471,6 +2469,11 @@ def list_page(ui, name='sysset_page', rows=5, row_h=40, height=200):
     return sv
 
 
+def list_ui(fw):
+    ui = Ui(fw)
+    return ui, list_page(ui)
+
+
 def select(fw, sv, row):
     """The list as its page left it, row selected and in view (ringnav_select, a page's own row)."""
     fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(sv.p, row, len(sv.children))
@@ -2505,8 +2508,7 @@ def keys(fw, stock_bytes):
 
 
 def test_the_wheel_moves_the_selection_a_row_a_tick(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 0)  # the page as its first paint left it
     assert keys(KEY_NEXT) == STOP and sv.ints[SEL] == 1
     assert keys(KEY_NEXT, 200) == STOP and sv.ints[SEL] == 2
@@ -2535,8 +2537,7 @@ class Flip(C.Structure):  # coverflow_render.c's cf_flip_t, fl
 def test_cover_flow_s_landing_takes_centre_and_ends_on_the_wheel_or_return(fw, keys):
     """From the click until its motion ends (coverflow_turning, land_key): Centre does nothing; a turn of the wheel
     or Return ends the landing and goes on as with no landing, once Now Playing takes keys."""
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     assert ui.top
     C.c_void_p.from_address(ui.wm.p + O['W_KEY_TARGET']).value = ui.top.p  # opened: its keys' target
@@ -2559,8 +2560,7 @@ def test_cover_flow_s_landing_takes_centre_and_ends_on_the_wheel_or_return(fw, k
 
 
 def test_cover_flow_s_flip_takes_centre_and_return_but_not_the_wheel(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     fw.var('fl', Flip).dir = 1
     assert keys(KEY_CENTER) == STOP and keys(KEY_RETURN, 200) == STOP and not fw.calls('stock_keyup_trampoline')
@@ -2591,8 +2591,7 @@ def test_a_row_lit_as_its_page_goes_stays_where_it_is(fw):
 
 def test_a_row_lit_as_its_page_goes_ends_touch_mode(fw, st):
     """coverflow_land.c's landing lights the picked row, though a tap's touch mode hid the selection."""
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     st('touch_mode').value, st('untouch_timer', C.c_uint).value = 1, 5
     fw.fn('ringnav_light', None, C.c_void_p, C.c_int)(sv.p, 3)
     assert sv.ints[SEL] == 3 and st('touch_mode').value == 0 and st('untouch_timer', C.c_uint).value == 0
@@ -2600,8 +2599,7 @@ def test_a_row_lit_as_its_page_goes_ends_touch_mode(fw, st):
 
 
 def test_a_ring_list_bumps_at_its_end_then_carries_over_after_a_pause(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 4)
     keys(KEY_NEXT)
     assert sv.ints[SEL] == 4 and ui.due('navigation__fx_expire')  # the bump repaints
@@ -2663,8 +2661,7 @@ def test_the_wheel_scrolls_the_selected_row_into_view(fw, keys):
 
 
 def test_centre_clicks_the_row_once_its_double_press_window_passes(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 2)
     assert keys(KEY_CENTER) == STOP and ui.clicks == []
     assert [ui.timers[t][2] for t in ui.due('navigation__confirm_center')] == [O['DOUBLE_CLICK_MS']]
@@ -2674,8 +2671,7 @@ def test_centre_clicks_the_row_once_its_double_press_window_passes(fw, keys):
 
 
 def test_a_double_centre_is_stocks_screen_off_and_clicks_nothing(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 2)
     keys(KEY_CENTER)
     assert keys(KEY_CENTER, 100) == 0  # stock's downstream short press turns the screen off
@@ -2683,8 +2679,7 @@ def test_a_double_centre_is_stocks_screen_off_and_clicks_nothing(fw, keys):
 
 
 def test_a_row_changed_under_a_pending_centre_clicks_nothing(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 2)
     keys(KEY_CENTER)
     timer = ui.due('navigation__confirm_center')[0]
@@ -2695,8 +2690,7 @@ def test_a_row_changed_under_a_pending_centre_clicks_nothing(fw, keys):
 
 
 def test_a_wheel_tick_ends_a_pending_centre(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 2)
     keys(KEY_CENTER)
     keys(KEY_NEXT, 50)
@@ -2711,8 +2705,7 @@ def test_a_page_outside_the_allowlist_keeps_stocks_keys(fw, keys):
 
 
 def test_a_tick_while_a_page_slides_is_held_and_replayed(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 0)
     ui.animating = 1
     assert keys(KEY_NEXT) == STOP and keys(KEY_NEXT, 10) == STOP and sv.ints[SEL] == 0
@@ -2728,8 +2721,7 @@ def test_a_tick_while_a_page_slides_is_held_and_replayed(fw, keys):
 def test_a_landing_drops_the_held_ticks(fw, keys, st):
     """drop_held, from land_start: ticks held before a tap's pick on Cover Flow's panel are not replayed into the
     landing, where land_key would read one as a fresh turn and end it."""
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 0)
     ui.animating = 1
     keys(KEY_NEXT, 5)
@@ -2790,8 +2782,7 @@ def test_hold_max_ticks_all_play_into_a_list_that_loads_late(fw, keys, st):
 
 
 def test_held_ticks_too_old_are_dropped(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 0)
     ui.animating = 1
     keys(KEY_NEXT)
@@ -2878,8 +2869,7 @@ def test_coverflows_wheel_press_stops_short_of_the_list_under_it(fw, keys, name,
 
 
 def test_no_event_drops_the_pending_press(fw, keys, st):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     keys(KEY_CENTER)
     assert fw.fn('ringnav', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 0
@@ -2994,24 +2984,21 @@ def test_a_key_stock_takes_is_stocks_and_ends_the_run(fw, keys, st):
 
 
 def test_a_long_power_press_release_clicks_nothing(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     fw.var('g_power_longkey', C.c_ubyte).value = 1
     assert keys(KEY_CENTER) == 0 and not ui.due('navigation__confirm_center')
 
 
 def test_a_centre_with_no_timer_to_spare_clicks_nothing(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     fw.mock('timer_add', lambda *_: 0)
     assert keys(KEY_CENTER) == STOP and ui.clicks == []
 
 
 def test_an_overdue_centre_clicks_before_the_next_key(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     keys(KEY_CENTER)
     keys(KEY_CENTER, O['DOUBLE_CLICK_MS'] + 50)  # its timer never ran (a stalled loop)
@@ -3027,8 +3014,7 @@ def test_a_double_centre_off_a_list_turns_the_screen_off(fw, keys):
 
 
 def test_a_touch_scroll_under_the_wheel_is_stopped_and_forgotten(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     sv.ints[b'_ringnav_touch'] = 1
     keys(KEY_NEXT)
@@ -3910,8 +3896,7 @@ def test_a_finger_is_noted_for_stale_heal(fw, stock_bytes, st, kind):
 # A finger's lift shows the selection it hid (untouch, a loop pass on); a tap's click keeps it hidden.
 @pytest.mark.parametrize('lit, tap, relit', [(1, 0, 1), (0, 0, 0), (1, 1, 0)])
 def test_a_touch_shows_the_selection_again_as_it_lifts(fw, stock_bytes, st, lit, tap, relit):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     keys = Input(fw, stock_bytes, ui)
     st('touch_mode').value = not lit
     keys(O['EVT_POINTER_FIRST'], 0)
@@ -4232,8 +4217,7 @@ def test_a_slide_menu_page_steps_its_slides(fw, keys, key, stub):
 
 
 def test_an_overdue_click_that_locks_the_screen_drops_the_next_centre(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     keys(KEY_CENTER)
     def lock(target, event, *_):
@@ -4256,8 +4240,7 @@ def test_a_lone_centre_on_now_playing_turns_the_screen_off(fw, keys, st):
 
 
 def test_a_wheel_tick_after_an_overdue_centre_drops_its_click(fw, keys):
-    ui = Ui(fw)
-    sv = list_page(ui)
+    ui, sv = list_ui(fw)
     select(fw, sv, 1)
     keys(KEY_CENTER)
     keys(KEY_NEXT, O['DOUBLE_CLICK_MS'] + 50)
