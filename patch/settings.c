@@ -707,7 +707,6 @@ static void q2pod_read(const char *key, char *s) {
     s[0] = 0;
     toolsReadConfig("/mnt/data/config.ini", "Q2POD", key, s, "");
 }
-static void root_read(char *name) { q2pod_read("FOLDERROOT", name); }
 /* The card's next top-level folder after name, in name order (case aside, as FAT and exFAT hold
  * no two names differing only so; no dot-folders): the first after "", "" (the card) after the
  * last. d_type 0: as media_find. */
@@ -729,11 +728,9 @@ static void root_next(char *name) {
 /* The saved root's folder into path (265 bytes), 0 when there is none to open. */
 int root_dir(char *path) {
     char name[256];
-    unsigned info[36];
-    root_read(name);
+    q2pod_read("FOLDERROOT", name);
     tk_snprintf(path, 265, "/mnt/mmc/%s", name);
-    return name[0] && name[0] != '.' && !strrchr(name, '/') && !__xstat(3, path, info) &&
-           (info[5] & 0170000) == 0040000;
+    return name[0] && name[0] != '.' && !strrchr(name, '/') && file_mode(path) == 0040000;
 }
 static void root_text(const char *name) {
     char t[320];
@@ -744,7 +741,7 @@ static void root_text(const char *name) {
 /* Centre or tap: the next root, saved; Folder opens there from its next visit. */
 static int root_click(void *ctx, event_t *event) {
     char name[256];
-    root_read(name);
+    q2pod_read("FOLDERROOT", name);
     root_next(name);
     toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "FOLDERROOT", name);
     root_text(name);
@@ -788,7 +785,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         pod_rows(win, "scroll_view_playset", POD_SPLIT_ARTISTS, 2, split_icons); /* under Artists */
         pod_rows(win, "scroll_view_playset", POD_ARTIST_AZ, 1, icons);
         char name[256];
-        root_read(name);
+        q2pod_read("FOLDERROOT", name);
         sg.root_label = list_row(view, "playset_folderjump", root_click, 0);
         widget_on(sg.root_label, EVT_DESTROY, setting_gone, sg.root_label);
         root_text(name);
@@ -840,9 +837,7 @@ void setting_text(int i) {
         (const char *)0,
         (const char *)0,
         (const char *)0,
-        card_theme_sets(SETTING_LIGHT) ? N_("Light Mode: Card Theme") : light[st.light],
-        (const char *)0,
-        (const char *)0
+        card_theme_sets(SETTING_LIGHT) ? N_("Light Mode: Card Theme") : light[st.light]
     };
     char text[192];
     if (i == 0 && S->label) {
@@ -1143,12 +1138,11 @@ int ringnav_display(widget_t *win, void *ctx) {
         pod_rows(win, "scroll_view_display", POD_ARTIST_CF, 1, cf_icons);
         pod_rows(win, "scroll_view_display", POD_PL_CF, 1, cf_icons);
         pod_rows(win, "scroll_view_display", POD_CF_SORT, 2, cf_icons + 1);
-        pod_rows(win, "scroll_view_display", POD_BIG_LIB, 1, cf_icons + 3);
-        pod_rows(win, "scroll_view_display", POD_SCAN_DURATIONS, 1, cf_icons + 3);
-        pod_rows(win, "scroll_view_display", POD_CF_POSITION, 1, cf_icons + 3);
-        pod_rows(win, "scroll_view_display", POD_CF_DUP_ALBUMS, 1, cf_icons + 3);
-        pod_rows(win, "scroll_view_display", POD_CF_DUP_SONGS, 1, cf_icons + 3);
-        pod_rows(win, "scroll_view_display", POD_CF_ART_LOG, 1, cf_icons + 3);
+        static const unsigned char more[] = { POD_BIG_LIB,      POD_SCAN_DURATIONS,
+                                              POD_CF_POSITION,  POD_CF_DUP_ALBUMS,
+                                              POD_CF_DUP_SONGS, POD_CF_ART_LOG };
+        for (unsigned i = 0; i < sizeof more; ++i)
+            pod_rows(win, "scroll_view_display", more[i], 1, cf_icons + 3);
         return result;
     }
     if (sub == DISPLAY_APPEARANCE) {

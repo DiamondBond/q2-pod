@@ -15,11 +15,8 @@ int config_value(const char *section, const char *key, int n, int def) {
 }
 
 #define ROCKBOX_BIN "/mnt/mmc/.rockbox/rockbox"
-/* glibc 2.28 MIPS o32 stat v3: st_mode at byte 20, as stock's fs stat reads it. */
-static int bin_available(const char *path) {
-    unsigned info[36];
-    return !__xstat(3, path, info) && (info[5] & 0170000) == 0100000;
-}
+/* 1 for a regular file at path. */
+static int bin_available(const char *path) { return file_mode(path) == 0100000; }
 int rockbox_available(void) { return bin_available(ROCKBOX_BIN); }
 /* Shortcut's card app (SHORTCUT_APP): its id, as settings_read found it or the picker set it. */
 static char shortcut_id[16] __attribute__((section(".scratch")));
@@ -228,10 +225,7 @@ int accent(void) {
     if (!st.settings_read) settings_read();
     return *themes[st.theme].accent_slot;
 }
-const theme_t *theme(void) {
-    accent();
-    return &themes[st.theme];
-}
+const theme_t *theme(void) { return accent(), &themes[st.theme]; }
 /* 1 for scheme v's light half: its mode, else a card theme's page (its half, Light Mode aside),
  * else Light Mode (Auto: light_day), which reads 0 where the theme does not declare it (setting()'s
  * rule). The dark row's mode: both carry it. */
@@ -308,10 +302,7 @@ int shortcut_app_there(void) {
     tk_snprintf(bin, sizeof bin, "/mnt/mmc/.%s/q2-%s", shortcut_app(), shortcut_app());
     return bin_available(bin);
 }
-int ipod_home(void) {
-    accent();
-    return st.home;
-}
+int ipod_home(void) { return accent(), st.home; }
 int ipod_light(void) {
     int v = accent();
     return light_on(&themes[st.theme], v);
@@ -338,10 +329,7 @@ int bar_geom_val(int v) {
     const theme_t *B = bar_theme();
     return B == theme() ? geom_val(v) : geom_vals[theme_geom(B)][v];
 }
-int ipod_battery(void) {
-    accent();
-    return st.battery;
-} /* lockscreen.c's Large clock */
+int ipod_battery(void) { return accent(), st.battery; } /* lockscreen.c's Large clock */
 /* 1 when Home shows its Shortcut row (coverflow_home_layout): any target but None, and a card app
  * while the card has it. */
 int ipod_home_shown(void) {

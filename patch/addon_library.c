@@ -71,7 +71,7 @@ static void library_done(const char *why) {
 }
 
 /* s's first line ended at its "\n", or a "\r\n"; the next line's start. */
-static char *line_end(char *s) {
+char *line_end(char *s) {
     char *next = strstr(s, "\n");
     if (next)
         *next++ = 0;

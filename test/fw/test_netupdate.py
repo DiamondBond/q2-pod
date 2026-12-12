@@ -1479,7 +1479,7 @@ def test_a_tag_file_too_long_is_held_to_its_buffer(fw):
 
 
 def test_file_mode_is_its_type_bits(fw):
-    mode = fw.fn('netupdate__file_mode', C.c_uint, C.c_char_p)
+    mode = fw.fn('file_mode', C.c_uint, C.c_char_p)
     Card(fw, {b'/f': b''})
     assert mode(b'/f') == 0o100000 and mode(b'/missing') == 0
 

@@ -668,6 +668,8 @@ const char *addon_where(const char *id);
 void ringnav_wdt_long(void);   /* system.c: the watchdog's long count for a long pass */
 int ringnav_smart_awake(void); /* now_playing.c: Smart Awake (IPOD KEEPLIT) is on */
 void library_poll(void); /* addon_library.c: an app's library update request, once per addon_poll */
+/* addon_library.c: s's first line ended at its "\n" or "\r\n"; the next line's start */
+char *line_end(char *s);
 void addon_eq_poll(int slot, const char *id); /* addon_eq.c: app id's EQ request, in its poll */
 /* addon_player.c, from addon_poll: a running player=1 app's request (every pass, at most every
  * 30 ms an app), then the state files, kept while such an app runs (on) and removed otherwise */
@@ -757,6 +759,7 @@ typedef struct {
     int x, y, w, h;
 } rect_t;
 void screen_off(void); /* now_playing.c: Centre's release replayed to stock, the screen off */
+void vol_set(int v);   /* now_playing.c: an open volume dialog's bar to v */
 void theme_pictures_page(widget_t *win); /* theme_pictures.c: Now Playing's slide paged */
 /* navigation.c: a rounded box in color, or a square one when the canvas declines to round it */
 void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
@@ -1041,6 +1044,8 @@ void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before U
 void setup_languages(void);     /* setup.c: the Language screen follows the pack's install */
 /* netupdate.c: Setup's language pack, started, and its stage while it runs */
 const char *shelf_languages(int start, char *s);
+/* netupdate.c: path's type bits (st_mode & 0170000), 0 when it is missing */
+unsigned file_mode(const char *path);
 /* netupdate.c: a restart held while a job writes the card (1, the user told to wait), and a clean
  * end's wait for the job, cancelled */
 int shelf_hold_restart(void);

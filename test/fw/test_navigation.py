@@ -2011,7 +2011,7 @@ def test_a_gone_app_has_nothing_to_toggle(fw, st, scratch):
 
 
 def test_no_streamhide_key_hides_nothing(fw):
-    """Stock leaves out alone for a missing key with an empty default (root_read's note): svc_hidden
+    """Stock leaves out alone for a missing key with an empty default (q2pod_read's note): svc_hidden
     empties it first, whatever the stack held."""
     seen = []
     fw.mock('toolsReadConfig', lambda path, section, key, out, *_: seen.append(C.string_at(out)))  # no key: out kept

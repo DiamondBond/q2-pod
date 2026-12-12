@@ -260,14 +260,11 @@ void stock_more_speed(widget_t *win) {
         widget_t *c = widget_get_child(button, i);
         if (I(c, W_W) == SET_STOCK_ICON) widget_set_visible(c, 0, 0);
         if (tk_strcmp(widget_get_type(c), "hscroll_label")) continue;
-        if (!labels++) {
+        if (!labels++)
             widget_move_resize(c, x, 8, I(first, W_X) - x - 2, 28);
-            theme_font(c, ROLE_META,
-                       FONT_ROW); /* the row's 27 px wouldn't fit before the buttons */
-        } else {
+        else
             widget_move_resize(c, x, 43, I(c, W_W), 18);
-            theme_font(c, ROLE_META, FONT_ROW);
-        }
+        theme_font(c, ROLE_META, FONT_ROW); /* the row's 27 px wouldn't fit before the buttons */
     }
 }
 /* More's rows that open a screen, under a selected-only chevron: page_into's mark on the list item.

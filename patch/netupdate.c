@@ -893,7 +893,7 @@ static const char *sh_name(int i) {
 const char *shelf_moving(void) { return sh.stage >= 3 ? shelf_busy() : 0; }
 
 /* glibc 2.28 MIPS o32 stat v3: st_mode at byte 20; 0 when path is missing. */
-static unsigned file_mode(const char *path) {
+unsigned file_mode(const char *path) {
     unsigned info[36];
     return __xstat(3, path, info) ? 0 : info[5] & 0170000;
 }

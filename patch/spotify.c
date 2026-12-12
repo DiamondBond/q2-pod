@@ -562,12 +562,8 @@ static int leave(const void *unused) {
 
 /* Return: a scrub seeks first, as on Now Playing; then back to the browser. */
 static int keyup(void *ctx, event_t *event) {
-    if (I(event, EVENT_KEY) != KEY_RETURN) return 0;
-    if (ui.scrub)
-        scrub_commit();
-    else
-        rearm(&ui.leave, leave, 0);
-    return 11; /* RET_STOP */
+    if (ui.scrub && I(event, EVENT_KEY) == KEY_RETURN) return scrub_commit(), 11; /* RET_STOP */
+    return return_key(event, &ui.leave, leave);
 }
 
 static int closed(void *ctx, event_t *event) {

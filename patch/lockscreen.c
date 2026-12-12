@@ -1,6 +1,5 @@
 /* Lock screen (docs/internals.md#lock-screen): six built-in wallpapers, drawn here since the rootfs
- * has no room for image files, and the Large clock. wall_render is plain C, so test/patch.py also
- * builds it on the host (PEQ_HOST) to check it and write previews. */
+ * has no room for image files, and the Large clock. */
 #include "peq.h"
 
 #define WALLS 6
@@ -134,7 +133,6 @@ int wall_render(unsigned *dst, int stride, int w, int h, int id) {
     return 1;
 }
 
-#ifndef PEQ_HOST
 #include "offsets.inc"
 #include "playback.h"
 #include "stock.h"
@@ -628,4 +626,3 @@ void lockscreen_paint(widget_t *w, canvas_t *canvas) {
     }
     if (w == lk.img && lk.info) info_paint(w, canvas);
 }
-#endif

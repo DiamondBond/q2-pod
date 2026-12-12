@@ -181,9 +181,5 @@ void bt_volume_poll(void) {
     *(volatile signed char *)0xa527f5u = (signed char)v; /* stock responseSetVolume's level */
     device_set_volume(v, 1);
     write_int_config(v, "PLAYSET", "VOLUME");
-    widget_t *top = vol_top();
-    if (top) {
-        widget_t *slider = widget_lookup(top, "slider_vol", 1);
-        if (slider) widget_set_prop_int(slider, "value", v);
-    }
+    vol_set(v);
 }

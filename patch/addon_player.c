@@ -218,12 +218,8 @@ static void *list_songs(const char *id, unsigned *at) {
     *at = ~0u;
     if (raw && raw[1]) ringnav_wdt_long();
     for (char *l = raw ? raw + 1 : 0, *e; l && *l && entry < QUEUE_LINES; l = e) {
-        if ((e = strstr(l, "\n")))
-            *e++ = 0;
-        else
-            e = l + strlen(l);
+        e = line_end(l);
         unsigned k = strlen(l);
-        if (k && l[k - 1] == '\r') l[--k] = 0;
         if (!k) continue;
         if (entry++ == want) *at = deque_size(out);
         if (!card_path(l) || k >= sizeof dir) continue;
@@ -442,12 +438,8 @@ void addon_player_ask(int slot, const char *id) {
     const char *why = 0;
     int line = 0;
     for (char *l = raw + 2 + k, *e; *l && !why; l = e) {
-        if ((e = strstr(l, "\n")))
-            *e++ = 0;
-        else
-            e = l + strlen(l);
+        e = line_end(l);
         unsigned m = strlen(l);
-        if (m && l[m - 1] == '\r') l[--m] = 0;
         ++line;
         if (m) why = line > REQ_LINES ? BAD : run(l, id);
     }

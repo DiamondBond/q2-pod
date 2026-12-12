@@ -53,15 +53,6 @@ static cast_tap *air_map(void) {
 
 int airplay_on(void) { return air.on; }
 
-/* An open volume dialog's bar to v, as Bluetooth's volume poll sets it. */
-static void air_dialog(int v) {
-    widget_t *top = window_manager_get_top_window(window_manager());
-    widget_t *slider = top && !tk_strcmp(widget_get_prop_str(top, "name", ""), "volume_dialog")
-                           ? widget_lookup(top, "slider_vol", 1)
-                           : (void *)0;
-    if (slider) widget_set_prop_int(slider, "value", v);
-}
-
 /* The speaker's volume, from the app: its own as it said, or the one it last had from the Q2. */
 static int air_speaker(cast_tap *t) {
     air.spk_seq = t ? t->spk_seq : 0;
@@ -99,7 +90,7 @@ static void air_volume(cast_tap *t, int on) {
         device_set_volume(v, 1);
         write_int_config(v, "PLAYSET", "VOLUME");
     }
-    air_dialog(v);
+    vol_set(v);
 }
 
 /* Require Output is the earphones' too, so it is cleared in RAM from a speaker's pick: the app
@@ -174,7 +165,7 @@ void airplay_poll(void) {
         air_volume(t, s == CAST_ON);
     else if (air.on && t &&
              t->spk_seq != air.spk_seq) /* the app reconnected: the speaker's again */
-        air_dialog(g_volume = (unsigned char)air_speaker(t));
+        vol_set(g_volume = (unsigned char)air_speaker(t));
     if ((s != CAST_OFF) != air.picked) air_required(s != CAST_OFF);
 }
 

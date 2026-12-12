@@ -604,10 +604,9 @@ static void *m3u_songs(void) {
     sm.want[0] = 0, sm.more = 0; /* at its end, unless a missing song or a full batch stops it */
     int entry = 0, lists = 0;
     for (line = raw ? raw + 1 : 0; line && *line; line = end) {
-        if ((end = strstr(line, "\n"))) *end++ = 0;
+        end = line_end(line);
         if (tk_str_start_with(line, "\xEF\xBB\xBF")) line += 3; /* a BOM */
         unsigned k = strlen(line);
-        if (k && line[k - 1] == '\r') line[--k] = 0;
         if (!k || line[0] == '#' || entry++ < sm.next) continue;
         if (!card_path(line) || k >= sizeof sm.want) {
             ++sm.next;

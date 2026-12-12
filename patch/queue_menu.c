@@ -454,18 +454,15 @@ static int qm_run(const void *unused) {
     } else if (r && a == QA_SORT) {
         qm.qm_choice = QM_SORTS;
         qm_open(0);
-    } else if (r && a == QA_FAV) { /* tags a folder file as batch-select's Add to My Fav does */
-        qm_select();
-        batch_add_file(cls, 0xf00a, qm_list(), P(p_vector_select_record, 0), 0);
+    } else if (r && (a == QA_FAV || a == QA_UNFAV)) {
+        if (a == QA_FAV) /* tags a folder file as batch-select's Add to My Fav does */
+            qm_select(), batch_add_file(cls, 0xf00a, qm_list(), P(p_vector_select_record, 0), 0);
+        else
+            deleteMusicFromFav(r);
         ratings_copy_due();
-        fav_told(r, 1);
+        fav_told(r, a == QA_FAV);
         st.np_seen = 0; /* the menu's close drew Now Playing's heart before the change: again */
-    } else if (r && a == QA_UNFAV) {
-        deleteMusicFromFav(r);
-        ratings_copy_due();
-        fav_told(r, 0);
-        st.np_seen = 0;
-        if (cls == 0xf00a)
+        if (a == QA_UNFAV && cls == 0xf00a)
             g_delete_flag = 1;          /* My Fav reloads, as Now Playing's heart (0x54061c) */
     } else if (r && a == QA_PLAYLIST) { /* the playlist page's add mode adds the selected row */
         unsigned n = 1;

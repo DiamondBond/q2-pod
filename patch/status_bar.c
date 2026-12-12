@@ -114,7 +114,8 @@ void bar_place(widget_t *w, int y, int h) {
  * status 2 and stock's cable flag, memory both, as stock shows the plain icon then), charging
  * (the bar's icon) and low (bar_lowcharge, or under 15% on a cable that charges nothing), as stock
  * picks the icon. Reads stock's widgets, no I/O. */
-static unsigned battery_now(int classic_light) {
+static unsigned battery_now(void) {
+    int classic_light = bar_theme()->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT;
     const char *icon = widget_get_prop_str(st.bar_icon, "image", "");
     const unsigned *t = widget_get_text(st.bar_pct);
     /* Charging, as the bar says it: stock's icon is bar_charge whenever a cable is in, the charge
@@ -130,11 +131,7 @@ static unsigned battery_now(int classic_light) {
            (unsigned)((icon && !tk_strcmp(icon, "bar_lowcharge")) || (held && level < 15));
 }
 /* That key now, for a screen that repaints itself when it changes (the lock screen's tick). */
-unsigned bar_battery_key(void) {
-    return st.bar_icon && st.bar_pct
-               ? battery_now(bar_theme()->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT)
-               : 0;
-}
+unsigned bar_battery_key(void) { return st.bar_icon && st.bar_pct ? battery_now() : 0; }
 void bar_sync(widget_t *bar) {
     if (bar_state_sync(bar) && !st.bar_timer) st.bar_timer = timer_add(bar_repaint, (void *)0, 0);
     if (!st.bar_bt || !st.bar_wifi || !st.bar_pct || !st.bar_slot || !st.bar_icon) return;
@@ -201,7 +198,7 @@ void bar_sync(widget_t *bar) {
     widget_set_visible(st.bar_pct, 0, 0);
     widget_set_visible(st.bar_slot, 1, 0);
 
-    unsigned key = battery_now(classic_light);
+    unsigned key = battery_now();
     int pct = pct_width(key >> 3);
     int width = mode == 1
                     ? pct
@@ -233,7 +230,7 @@ int ringnav_showface(widget_t *bar) {
     int result = stock_showface_trampoline(bar);
     bar_state_sync(bar); /* no I/O, and a relayout waits for a paint */
     if (st.bar_pct && st.bar_icon && g_backlight_status) {
-        unsigned key = battery_now(bar_theme()->painter[PAINT_BATTERY] == BATT_CLASSIC_LIGHT);
+        unsigned key = battery_now();
         if (key != st.batt_key) {
             st.batt_key = key; /* what this repaint shows: bar_sync has nothing more to repaint */
             widget_invalidate_force(bar, (void *)0);

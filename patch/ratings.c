@@ -1320,11 +1320,9 @@ static void rc_page(void) {
         if (rc.rows) return;
     }
     /* the ratings no row named, by their keys: every rating then named, a copy that can win */
-    for (unsigned i = 0; i < rc.songs; i++) rc_key(RATE_SONGS, rc.song[i], (int)(rc.song[i] & 7));
-    for (unsigned i = 0; i < rc.albums; i++)
-        rc_key(RATE_ALBUMS, rc.album[i], (int)(rc.album[i] & 7));
-    for (unsigned i = 0; i < rc.artists; i++)
-        rc_key(RATE_ARTISTS, rc.artist[i], (int)(rc.artist[i] & 7));
+    unsigned *w[] = { rc.song, rc.album, rc.artist }, n[] = { rc.songs, rc.albums, rc.artists };
+    for (int k = 0; k < 3; k++) /* RATE_SONGS, RATE_ALBUMS, RATE_ARTISTS */
+        for (unsigned i = 0; i < n[k]; i++) rc_key(k, w[k][i], (int)(w[k][i] & 7));
     int whole = !rc.oom;
     if (whole) rc.len += (unsigned)tk_snprintf(rc.out + rc.len, 16, RC_MARK " %08x\n", rc.mine[2]);
     if (!card_mounted())

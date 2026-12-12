@@ -122,6 +122,11 @@ widget_t *vol_top(void) {
     if (!top || tk_strcmp(widget_get_prop_str(top, "name", ""), "volume_dialog")) return (void *)0;
     return top;
 }
+/* An open volume dialog's bar to v (AirPlay's speaker, Bluetooth's volume poll). */
+void vol_set(int v) {
+    widget_t *top = vol_top(), *slider = top ? widget_lookup(top, "slider_vol", 1) : (void *)0;
+    if (slider) widget_set_prop_int(slider, "value", v);
+}
 
 /* The volume dialog on top with Now Playing directly under it (where vol_paint draws its band,
  * given the slider and times), else 0. */

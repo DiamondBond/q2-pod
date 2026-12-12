@@ -7609,7 +7609,7 @@ def test_spotify_and_the_apps_make_the_same_exchange(fw, replies, sent, connect)
 
 def line_end(fw, s):
     buf = block(fw, s)
-    next_ = fw.fn('addon_library__line_end', C.c_void_p, C.c_void_p)(buf)
+    next_ = fw.fn('line_end', C.c_void_p, C.c_void_p)(buf)
     return C.string_at(buf), next_ - buf
 
 

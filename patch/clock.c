@@ -265,10 +265,7 @@ void time_wheel(widget_t *top, int f, int dir) {
     time_title(top);
     field_set(top, f);
 }
-static int time_ampm(void *win, event_t *event) {
-    time_wheel(win, TIME_AMPM, 1);
-    return 0;
-}
+static int time_ampm(void *win, event_t *event) { return time_wheel(win, TIME_AMPM, 1), 0; }
 
 /* Stock's window as it loads, before its init, so that init's own setting of the selectors places
  * them at this size. */
