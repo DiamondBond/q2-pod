@@ -1271,7 +1271,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source covers\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source handover covers\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -8844,3 +8844,60 @@ def test_a_list_without_covers_opens_no_cover_flow(fw, msg):
     before = len(fw.calls('fw__create_deque'))
     p.answer(msg=msg, rows=rows_of(0, 3))
     assert len(fw.calls('fw__create_deque')) == before
+
+
+# handover (docs/internals.md, Card games): a game's end hands over to its own takeover app when it asked.
+HELPER = b'name=Apply\nrow=library\ntakeover=1\nhidden=1\n'
+
+
+def ended_game(fw, world, ask, status=0):
+    gm = fw.var('addon__gm', Game)
+    gm.pid, gm.id = 77, b'tool'
+    if ask is not None:
+        world.files[b'/tmp/q2-tool.handover'] = ask
+    fw.mock('fw_waitpid', lambda pid, st, *_: (C.c_int.from_address(st).__setattr__('value', status) if st else 0) or 77)
+    fw.fn('addon_poll', None)()
+    return gm
+
+
+def test_a_game_ending_after_asking_hands_over_to_its_own_takeover_app(fw):
+    world = card(fw, tool=b'name=Tool\ngame=1\n', **{'tool-apply': HELPER})
+    scan(fw)
+    gm = ended_game(fw, world, b'tool-apply\n')
+    assert gm.pid == 0 and world.files[host.tools_build.TAKEOVER_FLAG.encode()] == b'tool-apply'
+    assert fw.calls('save_memoryplay_info') and b'kill -9 $PPID' in world.of('system')[-1][0]
+    assert b'/tmp/q2-tool.handover' not in world.files
+
+
+@pytest.mark.parametrize('ask', [b'rockbox', b'tool', b'tool-', b'toolx-apply', b'tool-gone', b'tool-plain', b'tool-Apply', b'tool-apply-and-a-name-too-long'])
+def test_a_game_s_hand_over_to_anything_but_its_own_takeover_app_is_dropped(fw, ask):
+    world = card(fw, tool=b'name=Tool\ngame=1\n', rockbox=b'name=Rockbox\ntakeover=1\n', **{'tool-plain': b'name=P\ngame=1\n'})
+    scan(fw)
+    ended_game(fw, world, ask)
+    assert host.tools_build.TAKEOVER_FLAG.encode() not in world.files and not fw.calls('save_memoryplay_info')
+    assert b'/tmp/q2-tool.handover' not in world.files
+
+
+def test_a_game_ending_without_asking_or_failing_to_start_hands_over_nothing(fw):
+    world = card(fw, tool=b'name=Tool\ngame=1\n', **{'tool-apply': HELPER})
+    scan(fw)
+    ended_game(fw, world, None)
+    assert host.tools_build.TAKEOVER_FLAG.encode() not in world.files
+    ended_game(fw, world, b'tool-apply', status=127 << 8)
+    assert host.tools_build.TAKEOVER_FLAG.encode() not in world.files and not fw.calls('save_memoryplay_info')
+
+
+def test_a_game_s_start_clears_an_earlier_run_s_hand_over(fw):
+    world = card(fw, tool=b'name=Tool\ngame=1\n', **{'tool-apply': HELPER})
+    world.files[b'/tmp/q2-tool.handover'] = b'tool-apply'
+    fw.mock('fw_fork', lambda *_: 77)
+    fw.mock('fw_socket', lambda *_: 9)
+    scan(fw)
+    fw.fn('addon__game_start', C.c_int, C.c_void_p, C.c_char_p, C.c_char_p)(fw.fn('addon__found', C.c_void_p, C.c_char_p)(b'tool'), None, None)
+    assert b'/tmp/q2-tool.handover' not in world.files
+
+
+def test_caps_has_handover(fw):
+    world = card(fw, one=b'name=N\n')
+    scan(fw)
+    assert b'handover' in world.files[b'/tmp/q2-addon.caps'].split()

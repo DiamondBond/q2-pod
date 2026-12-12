@@ -117,7 +117,7 @@
     "playlist progress pages library goto sleep game audio sections art window urls sort field "   \
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
     "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold "       \
-    "source "                                                                                      \
+    "source handover "                                                                             \
     "covers"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
@@ -1363,6 +1363,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     tk_snprintf(gm.id, sizeof gm.id, "%s", a->id);
     game_unlink("dim"); /* an earlier run's */
     game_unlink("volume");
+    game_unlink("handover");
     if (a->audio == 2) game_unlink("audio");
     if (a->view) game_unlink("view"), game_unlink("quit");
     /* the sound is its: hciplayer off the PCM, the jack readied */
@@ -1506,6 +1507,27 @@ static void game_volume(int due) {
 }
 
 static void screen_back(int slot);
+static int takeover(app_t *a);
+
+/* A game's hand-over (caps word handover): a game that ends having left /tmp/q2-<id>.handover
+ * naming a takeover app of its own, whose id is the game's, a '-' and more (a settings app's
+ * helper that needs root and a fresh demo), has that app run as its row runs it (takeover). Any
+ * other id, one not on the card or not takeover=1, is dropped, as is a file over its id's length.
+ * The file goes either way, so a later end of the game hands over only when asked again. */
+static void game_handover(void) {
+    char path[32], raw[APP_ID + 3];
+    game_file(path, "handover");
+    unsigned n = state_read(path, raw, sizeof raw);
+    unlink(path);
+    char *id = raw + 1;
+    while (n && (id[n - 1] == '\n' || id[n - 1] == '\r')) id[--n] = 0;
+    unsigned k = strlen(gm.id);
+    if (!n || n >= APP_ID || strncmp(id, gm.id, k) || id[k] != '-' || !id[k + 1] || !valid_id(id))
+        return;
+    slots_read();
+    app_t *a = found(id);
+    if (a && a->present && a->takeover) takeover(a);
+}
 
 /* every UI loop pass: the wheel's travel, the screen held in front, standby held, the idle quit,
  * its end */
@@ -1534,7 +1556,10 @@ static void game_poll(void) {
         if (I(g_pressdown_y, 0) < QS_PULL_Y) I(g_pressdown_y, 0) = QS_PULL_Y;
         widget_invalidate_force(window_manager(), 0);
         if (gm.screen) screen_back(gm.screen - 1);
-        if (status == 127 << 8) toast(tr("It couldn't start")); /* the child's execl failed */
+        if (status == 127 << 8)
+            toast(tr("It couldn't start")); /* the child's execl failed */
+        else
+            game_handover();
         return;
     }
     unsigned now = (unsigned)time_now_ms();
