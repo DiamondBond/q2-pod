@@ -3136,6 +3136,10 @@ SHELF_SHIM = r"""
 #include <stdio.h>
 #include <stdlib.h>
 int card_path(const char *path) { return 1; } /* addon.c's */
+/* remove_extra's reads (spotify.c's, addon.c's): no q2app here; test/fw's test_netupdate.py checks it */
+unsigned state_read(const char *path, char *raw, unsigned size) { return 0; }
+void field(const char *raw, const char *key, char *out, unsigned n) { *out = 0; }
+int valid_id(const char *s) { return 0; }
 void *read_all(const char *path, unsigned max, unsigned *size) { /* scrobble.c's */
     FILE *f = fopen(path, "rb");
     char *p = 0;
