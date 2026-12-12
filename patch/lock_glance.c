@@ -533,8 +533,7 @@ static void paint_picture(canvas_t *canvas) {
  * words brighter inside its bands, the innermost brightest, on the words alone. */
 static void paint_slider(canvas_t *canvas) {
     const unsigned *words = gl.words ? widget_get_text(gl.words) : 0;
-    unsigned n = 0, ink = flip_if(ipod_light(), 0xffffffu), on = flat_on();
-    while (words && words[n]) ++n;
+    unsigned n = wide_len(words), ink = flip_if(ipod_light(), 0xffffffu), on = flat_on();
     int tw = G.right - G.x, th = G.track_h, kw = G.knob_w, kh = G.knob_h;
     int x = G.knob_in + gl.knob, y = (th - kh) / 2;
     if (gl.shiny) {
@@ -603,8 +602,7 @@ int glance_paint(widget_t *w, canvas_t *canvas) {
         paint_slider(canvas);
     else if (gl.fade > 0) { /* stock's setter: Light Mode's ink held off */
         unsigned a = (unsigned)(gl.fade > 255 ? 255 : gl.fade) << 24;
-        stock_canvas_set_fill_color(canvas, (RGBA(flat_page()) & 0xffffffu) | a);
-        canvas_fill_rect(canvas, 0, 0, GL_W, GL_H);
+        bar_rect(canvas, (RGBA(flat_page()) & 0xffffffu) | a, 0, 0, GL_W, GL_H);
     }
     ui_ink_raw(raw);
     stock_canvas_set_fill_color(canvas, fill);
@@ -653,8 +651,7 @@ static int turn(const void *info) {
     gl.fade_at = time_now_ms();
     gl.turned = 0;
     gl.fade = 1;
-    stop_timer(&gl.fade_timer);
-    gl.fade_timer = timer_add(fade_step, (void *)0, 16);
+    rearm(&gl.fade_timer, fade_step, 16);
     return 0;
 }
 /* Unlock: stock's own handler for its lock window's slide (saver_unlock: it ends the window's timer

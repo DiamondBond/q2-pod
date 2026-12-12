@@ -504,7 +504,6 @@ static int progress(void *xfer, long long total, long long now, long long c, lon
 static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned n, long *code,
                     volatile int *xfer, long from) {
     void *c = keep && *keep ? *keep : tls_easy(url, 15, file ? 0 : 30); /* header-only: 30 s */
-    int err = 1;
     char *location = 0;
     if (!c) return 1;
     curl_easy_setopt(c, 10002, url);     /* URL: a kept handle has the last one */
@@ -530,7 +529,7 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         curl_easy_setopt(c, 44, 1L); /* NOBODY */
     }
     /* curl itself fails a body shorter than its Content-Length (PARTIAL_FILE). */
-    err = curl_easy_perform(c);
+    int err = curl_easy_perform(c);
     if (!err) err = curl_easy_getinfo(c, 0x200002, code);            /* RESPONSE_CODE */
     if (!err && tag && !curl_easy_getinfo(c, 0x10001f, &location)) { /* REDIRECT_URL */
         const char *t = netupdate_tag(location);

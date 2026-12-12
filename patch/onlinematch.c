@@ -403,10 +403,8 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
             plain_put(f, text);
         else
             fputs(text, f);
-        if (fclose(f)) /* a failed write shows at close */
-            found = LRC_CARD;
-        else
-            found = is_plain ? LRC_PLAIN : LRC_SAVED;
+        /* a failed write shows at close */
+        found = fclose(f) ? LRC_CARD : is_plain ? LRC_PLAIN : LRC_SAVED;
     }
     cJSON_Delete(json);
     free(body);

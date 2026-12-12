@@ -5723,7 +5723,7 @@ def test_a_live_level_is_not_asked_while_a_run_is_in_front(fw, row, manifest):
     fw.var('g_backlight_status', C.c_ubyte).value = 1
     g = CardGame(fw, world=p.world)
     if row is None:  # the game's own page, as Now Playing's ⋯ opens it
-        assert fw.fn('addon__page_at', C.c_int, C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_int)(0, b'menu', b'', b'Foo', 0) == 1
+        assert fw.fn('addon__page_at', C.c_int, C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_int, C.c_int)(0, b'menu', b'', b'Foo', 0, 0) == 1
     p.answer(msg=b'refresh', rows=[item(1), SCREEN])
     assert g.start() == 1 if row is None else p.click(row) is None and g.on() == g.PID
     asked = p.req.id
@@ -5892,7 +5892,7 @@ def test_a_game_s_end_asks_nothing_of_the_app_s_page_open(fw):
     p = Page(fw, b'name=Foo\ngame=1\nrow=games\n', opens=False)
     g = CardGame(fw, world=p.world)
     assert g.start() == 1 and fw.var('addon__gm', Game).screen == 0
-    assert fw.fn('addon__page_at', C.c_int, C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_int)(0, b'menu', b'', b'Foo', 0) == 1
+    assert fw.fn('addon__page_at', C.c_int, C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_int, C.c_int)(0, b'menu', b'', b'Foo', 0, 0) == 1
     p.answer(rows=[item(1)])
     asked = p.req.id
     ended(g)
