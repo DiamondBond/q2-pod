@@ -2469,9 +2469,12 @@ def list_page(ui, name='sysset_page', rows=5, row_h=40, height=200):
     return sv
 
 
-def list_ui(fw):
+def list_ui(fw, row=None):
     ui = Ui(fw)
-    return ui, list_page(ui)
+    sv = list_page(ui)
+    if row is not None:
+        select(fw, sv, row)
+    return ui, sv
 
 
 def select(fw, sv, row):
@@ -2508,8 +2511,7 @@ def keys(fw, stock_bytes):
 
 
 def test_the_wheel_moves_the_selection_a_row_a_tick(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 0)  # the page as its first paint left it
+    ui, sv = list_ui(fw, 0)  # the page as its first paint left it
     assert keys(KEY_NEXT) == STOP and sv.ints[SEL] == 1
     assert keys(KEY_NEXT, 200) == STOP and sv.ints[SEL] == 2
     assert keys(KEY_PREV, 200) == STOP and sv.ints[SEL] == 1
@@ -2537,8 +2539,7 @@ class Flip(C.Structure):  # coverflow_render.c's cf_flip_t, fl
 def test_cover_flow_s_landing_takes_centre_and_ends_on_the_wheel_or_return(fw, keys):
     """From the click until its motion ends (coverflow_turning, land_key): Centre does nothing; a turn of the wheel
     or Return ends the landing and goes on as with no landing, once Now Playing takes keys."""
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     assert ui.top
     C.c_void_p.from_address(ui.wm.p + O['W_KEY_TARGET']).value = ui.top.p  # opened: its keys' target
     land = fw.var('coverflow_land__land', Land)
@@ -2560,8 +2561,7 @@ def test_cover_flow_s_landing_takes_centre_and_ends_on_the_wheel_or_return(fw, k
 
 
 def test_cover_flow_s_flip_takes_centre_and_return_but_not_the_wheel(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     fw.var('fl', Flip).dir = 1
     assert keys(KEY_CENTER) == STOP and keys(KEY_RETURN, 200) == STOP and not fw.calls('stock_keyup_trampoline')
     keys(KEY_NEXT, 200)
@@ -2599,8 +2599,7 @@ def test_a_row_lit_as_its_page_goes_ends_touch_mode(fw, st):
 
 
 def test_a_ring_list_bumps_at_its_end_then_carries_over_after_a_pause(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 4)
+    ui, sv = list_ui(fw, 4)
     keys(KEY_NEXT)
     assert sv.ints[SEL] == 4 and ui.due('navigation__fx_expire')  # the bump repaints
     keys(KEY_NEXT, 100)
@@ -2661,8 +2660,7 @@ def test_the_wheel_scrolls_the_selected_row_into_view(fw, keys):
 
 
 def test_centre_clicks_the_row_once_its_double_press_window_passes(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 2)
+    ui, sv = list_ui(fw, 2)
     assert keys(KEY_CENTER) == STOP and ui.clicks == []
     assert [ui.timers[t][2] for t in ui.due('navigation__confirm_center')] == [O['DOUBLE_CLICK_MS']]
     keys.clock.now += O['DOUBLE_CLICK_MS']
@@ -2671,16 +2669,14 @@ def test_centre_clicks_the_row_once_its_double_press_window_passes(fw, keys):
 
 
 def test_a_double_centre_is_stocks_screen_off_and_clicks_nothing(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 2)
+    ui, sv = list_ui(fw, 2)
     keys(KEY_CENTER)
     assert keys(KEY_CENTER, 100) == 0  # stock's downstream short press turns the screen off
     assert not ui.due('navigation__confirm_center') and ui.clicks == []
 
 
 def test_a_row_changed_under_a_pending_centre_clicks_nothing(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 2)
+    ui, sv = list_ui(fw, 2)
     keys(KEY_CENTER)
     timer = ui.due('navigation__confirm_center')[0]
     sv.children[2].set_text('Another row')  # the list rebound under it
@@ -2690,8 +2686,7 @@ def test_a_row_changed_under_a_pending_centre_clicks_nothing(fw, keys):
 
 
 def test_a_wheel_tick_ends_a_pending_centre(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 2)
+    ui, sv = list_ui(fw, 2)
     keys(KEY_CENTER)
     keys(KEY_NEXT, 50)
     assert not ui.due('navigation__confirm_center') and sv.ints[SEL] == 3
@@ -2705,8 +2700,7 @@ def test_a_page_outside_the_allowlist_keeps_stocks_keys(fw, keys):
 
 
 def test_a_tick_while_a_page_slides_is_held_and_replayed(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 0)
+    ui, sv = list_ui(fw, 0)
     ui.animating = 1
     assert keys(KEY_NEXT) == STOP and keys(KEY_NEXT, 10) == STOP and sv.ints[SEL] == 0
     timers = ui.due('navigation__replay_wheel')
@@ -2721,8 +2715,7 @@ def test_a_tick_while_a_page_slides_is_held_and_replayed(fw, keys):
 def test_a_landing_drops_the_held_ticks(fw, keys, st):
     """drop_held, from land_start: ticks held before a tap's pick on Cover Flow's panel are not replayed into the
     landing, where land_key would read one as a fresh turn and end it."""
-    ui, sv = list_ui(fw)
-    select(fw, sv, 0)
+    ui, sv = list_ui(fw, 0)
     ui.animating = 1
     keys(KEY_NEXT, 5)
     keys(KEY_NEXT, 5)
@@ -2782,8 +2775,7 @@ def test_hold_max_ticks_all_play_into_a_list_that_loads_late(fw, keys, st):
 
 
 def test_held_ticks_too_old_are_dropped(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 0)
+    ui, sv = list_ui(fw, 0)
     ui.animating = 1
     keys(KEY_NEXT)
     ui.animating = 0
@@ -2869,8 +2861,7 @@ def test_coverflows_wheel_press_stops_short_of_the_list_under_it(fw, keys, name,
 
 
 def test_no_event_drops_the_pending_press(fw, keys, st):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     keys(KEY_CENTER)
     assert fw.fn('ringnav', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 0
     assert not ui.due('navigation__confirm_center') and st('center_timer', C.c_uint).value == 0
@@ -2984,22 +2975,19 @@ def test_a_key_stock_takes_is_stocks_and_ends_the_run(fw, keys, st):
 
 
 def test_a_long_power_press_release_clicks_nothing(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     fw.var('g_power_longkey', C.c_ubyte).value = 1
     assert keys(KEY_CENTER) == 0 and not ui.due('navigation__confirm_center')
 
 
 def test_a_centre_with_no_timer_to_spare_clicks_nothing(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     fw.mock('timer_add', lambda *_: 0)
     assert keys(KEY_CENTER) == STOP and ui.clicks == []
 
 
 def test_an_overdue_centre_clicks_before_the_next_key(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     keys(KEY_CENTER)
     keys(KEY_CENTER, O['DOUBLE_CLICK_MS'] + 50)  # its timer never ran (a stalled loop)
     assert ui.clicks[:1] == [(b'row1', EVT_CLICK)]
@@ -3014,8 +3002,7 @@ def test_a_double_centre_off_a_list_turns_the_screen_off(fw, keys):
 
 
 def test_a_touch_scroll_under_the_wheel_is_stopped_and_forgotten(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     sv.ints[b'_ringnav_touch'] = 1
     keys(KEY_NEXT)
     assert sv.ints[b'_ringnav_touch'] == 0 and sv.ints[SEL] == 2
@@ -4217,8 +4204,7 @@ def test_a_slide_menu_page_steps_its_slides(fw, keys, key, stub):
 
 
 def test_an_overdue_click_that_locks_the_screen_drops_the_next_centre(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     keys(KEY_CENTER)
     def lock(target, event, *_):
         ui.dispatch(target, event)
@@ -4240,8 +4226,7 @@ def test_a_lone_centre_on_now_playing_turns_the_screen_off(fw, keys, st):
 
 
 def test_a_wheel_tick_after_an_overdue_centre_drops_its_click(fw, keys):
-    ui, sv = list_ui(fw)
-    select(fw, sv, 1)
+    ui, sv = list_ui(fw, 1)
     keys(KEY_CENTER)
     keys(KEY_NEXT, O['DOUBLE_CLICK_MS'] + 50)
     assert ui.clicks == [] and sv.ints[SEL] == 2

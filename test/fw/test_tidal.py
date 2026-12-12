@@ -313,6 +313,13 @@ def card_log(fw, card):
     return log
 
 
+def fetched(fw):
+    """A Card, and a CDN that serves URL."""
+    card = Card(fw)
+    Cdn(fw, {URL: b'fLaC'})
+    return card
+
+
 def played(fw, card):
     t = Tidal(fw, card)
     t.play(URL, '123')
@@ -326,8 +333,7 @@ def test_a_kept_copy_is_on_the_card_under_its_name_when_its_job_ends(fw, queue, 
     written back, so a power cut up to a minute after the rename left the song on the card at 0 bytes, its data in
     clusters no name pointed at. The download and its remux are each synced before their rename; after the last,
     the folder (its names), then the file (its size)."""
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     if titled:
         queue.row('123', 'Song', 'Artist', 'Album', '')
         Ffmpeg(fw, card)
@@ -345,8 +351,7 @@ def test_a_kept_copy_is_on_the_card_under_its_name_when_its_job_ends(fw, queue, 
 def test_a_sync_the_card_refuses(fw, queue, refused, kept):
     """A remux the card won't sync is dropped, the synced download kept as any failed remux leaves it; a sync after
     the last rename that fails keeps the copy, its data synced before."""
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', 'Artist', 'Album', '')
     Ffmpeg(fw, card)
     card_log(fw, card)
@@ -728,8 +733,7 @@ def test_the_queue_row_names_the_copy_and_ffmpeg_tags_it(fw, queue):
 
 
 def test_a_row_without_a_cover_file_gets_no_picture(fw, queue):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', '', '', 'https://resources.example/cover.jpg')
     Ffmpeg(fw, card)
     t = played(fw, card)
@@ -738,8 +742,7 @@ def test_a_row_without_a_cover_file_gets_no_picture(fw, queue):
 
 @pytest.mark.parametrize('rows', [[], [('5', 'Other')], [('123', None)]])
 def test_a_track_no_row_titles_is_named_by_its_key_alone_and_not_remuxed(fw, queue, rows):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     for tidal_id, title in rows:
         queue.row(tidal_id, title)
     t = played(fw, card)
@@ -749,8 +752,7 @@ def test_a_track_no_row_titles_is_named_by_its_key_alone_and_not_remuxed(fw, que
 
 @pytest.mark.parametrize('status, out', [(1 << 8, b'partial'), (0, b''), (0, None), (9, b'TAGGED')])
 def test_a_failed_remux_keeps_the_copy_as_downloaded_and_nothing_beside_it(fw, queue, status, out):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', 'Artist', 'Album', '')
     Ffmpeg(fw, card, status, out)
     t = played(fw, card)
@@ -759,8 +761,7 @@ def test_a_failed_remux_keeps_the_copy_as_downloaded_and_nothing_beside_it(fw, q
 
 @pytest.mark.parametrize('ends_at, tagged', [(300000 - 20, True), (None, False)])  # TIDAL_TAG_MS
 def test_a_hung_remux_is_killed_at_the_limit_and_the_copy_kept_as_downloaded(fw, queue, ends_at, tagged):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', 'Artist', 'Album', '')
     ffmpeg, now, killed = Ffmpeg(fw, card, out=b'TAGGED' if tagged else b'partial'), [0], []
     fw.mock('time_now_ms', lambda *_: now[0])
@@ -781,8 +782,7 @@ def test_a_hung_remux_is_killed_at_the_limit_and_the_copy_kept_as_downloaded(fw,
 
 @pytest.mark.parametrize('errno, tagged', [(EINTR, True), (10, False)])  # ECHILD: no child to wait for
 def test_a_signal_while_waiting_for_ffmpeg_waits_again(fw, queue, errno, tagged):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', 'Artist', 'Album', '')
     ffmpeg = Ffmpeg(fw, card)
     error = C.c_int(errno)
@@ -801,8 +801,7 @@ def test_a_signal_while_waiting_for_ffmpeg_waits_again(fw, queue, errno, tagged)
 # for the longer title, and for the shorter its remux's .tmp.tag.tmp would have been over.
 @pytest.mark.parametrize('length', [300, 228])
 def test_a_long_label_leaves_room_for_the_copy_s_tmp_and_its_remux_on_the_card(fw, queue, length):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'x' * length, 'Artist', 'Album', '')
     Ffmpeg(fw, card)
     fat = card.fopen
@@ -1007,8 +1006,7 @@ def test_download_all_saves_the_queue_s_tidal_songs_one_after_another_without_pl
 
 
 def test_download_all_names_and_tags_a_song_from_its_own_copy_of_the_queue(fw, queue, mcl):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     queue.row('123', 'Song', 'Artist', 'Album', '')
     Ffmpeg(fw, card)
     a = All(fw, queue, mcl, card, [])
@@ -1100,8 +1098,7 @@ def test_a_song_tidal_gives_no_url_for_is_passed_and_three_in_a_row_end_it(fw, q
 
 
 def test_a_saved_song_between_two_that_werent_keeps_download_all_going(fw, queue, mcl):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     a = All(fw, queue, mcl, card, ['1', '2', '3', '4', '5', '6'])
     a.row(press=1)
     for tidal_id, url in ('1', ''), ('2', ''), ('3', URL), ('4', ''), ('5', ''):
@@ -1161,8 +1158,7 @@ def test_an_ask_the_thread_never_took_is_over_at_the_played_song_s_answer(fw, qu
 
 
 def test_the_song_download_all_asked_for_played_meanwhile_plays(fw, queue, mcl):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     a = All(fw, queue, mcl, card, ['11'])
     a.press()
     a.ask_id = '11'
@@ -1374,8 +1370,7 @@ def usb_storage(fw, a, stock):
 
 
 def test_usb_storage_drops_download_all_s_waiting_song_and_waits_for_its_worker(fw, queue, mcl):
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     a = All(fw, queue, mcl, card, ['11', '22'])
     a.press()
     a.answer(URL, '11')  # its worker not yet at the job
@@ -1499,8 +1494,7 @@ def test_tidal_poll_passes_at_most_8_saved_songs_a_second(fw, queue, mcl):
 def test_an_offline_press_leaves_download_all_s_dropped_fetch_nothing_to_start(fw, queue, mcl):
     """Offline, stock's get_tidal_trackurl gives up before it sets the id or the flag (0x4840d4): the flag Download
     All raised comes down at the press, so the dropped fetch's thread doesn't fetch that song again to play it."""
-    card = Card(fw)
-    Cdn(fw, {URL: b'fLaC'})
+    card = fetched(fw)
     a = All(fw, queue, mcl, card, ['11'])
     a.press()
     assert a.asked() == '11'

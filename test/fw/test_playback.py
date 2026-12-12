@@ -51,6 +51,10 @@ class Player:
         self.prev = fw.fn('ringnav_prev', C.c_int)
         self.clear = fw.fn('playback_clear', None)
         self.upcoming = fw.fn('playback_upcoming', C.c_uint, C.POINTER(C.c_uint), C.c_uint)
+        self.group_skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
+        self.start_queue = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
+        self.successor = fw.fn('playback_successor', C.c_int, C.c_int)
+        self.ringnav_load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
 
     def song(self, path, album=b'', artist=b'', disc=0, track=0, cue=(0, 0), kind=8):
         record = C.create_string_buffer(0x60)
@@ -268,42 +272,37 @@ def test_upcoming_writes_at_most_its_room(fw, player, limit):
 
 
 def test_a_manual_next_skips_the_single_song_rules(fw, player):
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     plan(player, [0, 1, 2], repeat=ONE_SONG, seen=(0,))
-    assert successor(0) == 1 and successor(1) == -1
+    assert player.successor(0) == 1 and player.successor(1) == -1
     plan(player, [0, 1, 2], repeat=REPEAT_SONG, seen=(0,))
     player.s.next_valid = 0
-    assert successor(0) == 1 and successor(1) == 0
+    assert player.successor(0) == 1 and player.successor(1) == 0
 
 
 def test_a_natural_end_at_the_last_track_stops(fw, player):
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     plan(player, [2, 0, 1], cursor=2, seen=(2, 0, 1))
-    assert successor(1) == -1 and successor(0) == -1
+    assert player.successor(1) == -1 and player.successor(0) == -1
 
 
 def test_successor_without_advanced_play(fw, player):
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     plan(player, [0, 1, 2], repeat=REPEAT_SONG)
     player.s.active = 0
-    assert successor(1) == -1 and successor(0) == -1
+    assert player.successor(1) == -1 and player.successor(0) == -1
 
 
 def test_the_automatic_answer_is_kept_until_the_track_changes(fw, player):
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     plan(player, [0, 1, 2, 3], seen=(0,))
-    assert successor(1) == 1
+    assert player.successor(1) == 1
     player.s.order[1].index, player.s.order[2].index = 2, 1
-    assert successor(1) == 1  # the preload's answer, while this track plays
+    assert player.successor(1) == 1  # the preload's answer, while this track plays
     player.mcl.pos = 3
-    assert successor(1) == 2 and player.s.next_pos == 3
+    assert player.successor(1) == 2 and player.s.next_pos == 3
 
 
 def test_peeking_changes_nothing(fw, player):
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     plan(player, [2, 0, 3, 1], cursor=1, seen=(2, 0), pend=(1,), repeat=REPEAT_ALL)
     before = player.order(), player.cycle(), player.seen(), player.pending(), player.history(), player.s.cursor
-    player.up_next(), successor(0), successor(1)
+    player.up_next(), player.successor(0), player.successor(1)
     assert (player.order(), player.cycle(), player.seen(), player.pending(), player.history(), player.s.cursor) == before
     assert not fw.calls('toolsRandnum')
 
@@ -777,11 +776,10 @@ def test_a_change_after_the_player_asked_for_its_next_is_what_then_plays(fw, pla
     """The player asks ahead for the track after this one (Crossfade's ask each UI pass, the preload's). A change made
     after the ask is what then plays: Play One Song stops after the song (docs/manual/guide.html), Repeat Song plays it
     again, a Play Next song comes next. A and B take turns in the queue, so Shuffle Off's next is not the next row."""
-    successor = fw.fn('playback_successor', C.c_int, C.c_int)
     a, b = album_songs(player, b'A', (1, 2)), album_songs(player, b'B', (1, 2))
     player.load([a[0], b[0], a[1], b[1]], 0)
     assert player.set(0, 0) == 1 and player.set(1, ONE_PASS) == 1
-    assert successor(1) == 2  # asked: A's second song, the queue's third row
+    assert player.successor(1) == 2  # asked: A's second song, the queue's third row
     if change == 'play one song':
         assert player.set(1, ONE_SONG) == 1
         assert player.next(1) == -1 and len(fw.calls('mclStop')) == 1
@@ -863,7 +861,6 @@ def test_previous_at_an_ordered_rounds_start_keeps_the_last_song_for_the_loop(pl
 
 def test_a_group_skip_back_at_an_ordered_rounds_start_keeps_the_last_album_for_the_loop(fw, player):
     """Shuffle Off and Repeat All, as Previous: the group skip leaves the round's order as it was."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(2, 2), 0)
     assert player.set(0, 0) == 1 and player.set(1, REPEAT_ALL) == 1
     round_ = player.order()
@@ -871,7 +868,7 @@ def test_a_group_skip_back_at_an_ordered_rounds_start_keeps_the_last_album_for_t
     player.clear()
     assert player.set(0, 0) == 1 and player.set(1, REPEAT_ALL) == 1
     assert player.run(4) == round_[1:] + round_[:1]
-    assert skip(0) == 1 and player.mcl.pos == round_[2]
+    assert player.group_skip(0) == 1 and player.mcl.pos == round_[2]
     heard = []
     for _ in range(5):
         assert player.next(0) >= 0
@@ -895,14 +892,13 @@ def test_history_keeps_the_last_4096(fw, player):
 
 
 def test_a_pick_in_a_shuffle_plays_on_and_comes_no_more(fw, player):
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     fw.mock('stock_start_queue_trampoline', lambda at, *_: 20 + at)
     player.load(player.albums(4, 4))
     player.rng(5)
     assert player.set(0, 1) == 1 and player.set(1, ONE_PASS) == 1
     pos, order = player.mcl.pos, player.order()
     pick = order[-2]
-    assert start(pick) == 20 + pick
+    assert player.start_queue(pick) == 20 + pick
     player.mcl.pos = pick
     rest = player.run(20)
     assert sorted([pick, pos] + rest) == list(range(8))
@@ -910,43 +906,39 @@ def test_a_pick_in_a_shuffle_plays_on_and_comes_no_more(fw, player):
 
 
 def test_a_pick_in_an_ordered_queue_goes_on_from_there(fw, player):
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     player.load(player.albums(6))
     assert player.set(0, 0) == 1
     order = player.order()
-    start(order[3])
+    player.start_queue(order[3])
     player.mcl.pos = order[3]
     assert player.run(9) == order[4:]
 
 
 def test_a_pick_inside_play_next_takes_only_its_entry(fw, player):
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     player.load(player.albums(6))
     assert player.set(0, 1) == 1
     player.mcl.pos = player.order()[player.s.cursor]
     order = player.order()
     player.s.pend[:3], player.s.npend = [order[3], order[4], order[5]], 3
-    start(order[4])
+    player.start_queue(order[4])
     assert player.pending() == [order[3], order[5]]
 
 
 @pytest.mark.parametrize('at', [-1, 6, 3])
 def test_stock_picks_it_cannot_follow_change_nothing(fw, player, at):
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     player.load(player.albums(6), 3)
     assert player.set(0, 1) == 1
     order, history = player.order(), player.history()
-    start(at)
+    player.start_queue(at)
     assert player.order() == order and player.history() == history
     assert len(fw.calls('stock_start_queue_trampoline')) == 1
 
 
 def test_a_pick_after_stocks_delete_plays_on_over_the_queue_left(fw, player):
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     player.load(player.albums(6))
     assert player.set(0, 1) == 1 and player.set(1, ONE_PASS) == 1
     player.deques[player.handle].pop()
-    start(2)
+    player.start_queue(2)
     assert player.s.n == 5 and player.history() == [0, 2]
     player.mcl.pos = 2
     assert sorted(player.run(10)) == [1, 3, 4]
@@ -1031,14 +1023,13 @@ def test_stocks_delete_of_the_last_row_while_it_plays(fw, player, key):
 def test_a_pick_after_deleting_the_playing_last_row_plays_on(fw, player):
     """The cursor stays inside the order after the playing last row is deleted: Next ends the queue, and a pick
     plays the rows after it."""
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     album(player, 4)
-    start(3)
+    player.start_queue(3)
     player.mcl.pos = 3
     delete(player, 3)
     fw.fn('playback_poll', None)()
     assert player.s.cursor < player.s.n and player.next(0) == -1
-    start(1)
+    player.start_queue(1)
     player.mcl.pos = 1
     assert tracks(player, player.run(4)) == [3]
 
@@ -1047,17 +1038,16 @@ def test_deletes_after_the_playing_last_row_keep_the_cursor_inside_the_order(fw,
     """Play Next X, then the last row picked and deleted while it plays, then two rows more: the cursor stays
     inside the shrinking order, where a pick of X makes play_now shift its entries (it shifted them up to a cursor
     past the order's end, writing past its allocation)."""
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     album(player, 4)
     queue_insert(fw, player, [player.song(b'/m/X/01.flac', b'X', track=1)], 1)
-    start(4)
+    player.start_queue(4)
     player.mcl.pos = 4
     for row in (4, 3, 2):
         delete(player, row)
         fw.fn('playback_poll', None)()
         assert player.s.cursor < player.s.n
     assert player.pending() == [1]
-    start(1)
+    player.start_queue(1)
     player.mcl.pos = 1
     assert player.run(4) == []
     assert player.pending() == [] and player.s.cursor == 1
@@ -1112,14 +1102,12 @@ def test_a_move_is_what_the_player_is_given_next_and_is_saved(saved):
     snapshot, so neither the song after this one nor a restart goes by the list as it was."""
     full_queue(saved)
     saved.s.npend = 0
-    saved.s.dirty = 1
-    saved.save()
-    successor = saved.fw.fn('playback_successor', C.c_int, C.c_int)
+    saved.checkpoint()
     move = saved.fw.fn('playback_move', C.c_int, C.c_uint)
     was, pick = saved.up_next()[:2]
-    assert successor(1) == was
+    assert saved.successor(1) == was
     old = saved.queue_file()
-    assert move(pick) == pick and successor(1) == pick
+    assert move(pick) == pick and saved.successor(1) == pick
     assert saved.queue_file() != old and snapshot(saved.queue_file())['pending'] == [pick]
 
 
@@ -1193,11 +1181,10 @@ def test_an_edit_while_a_play_next_song_plays_keeps_the_album_it_came_into(fw, p
 @pytest.mark.parametrize('shuffle', [0, 2])  # Off, Songs in Album
 def test_an_edit_after_a_queue_jump_leaves_the_songs_it_jumped_over_skipped(fw, player, shuffle):
     """A jump to a later queue row skips the entries between; an edit draws the order again and they stay skipped."""
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     fw.mock('stock_start_queue_trampoline', lambda at, *_: 20 + at)
     player.load(album_songs(player, b'A', (1, 2)) + album_songs(player, b'B', (1, 2)) + album_songs(player, b'C', (1, 2)))
     assert player.set(0, shuffle) == 1
-    start(4)
+    player.start_queue(4)
     player.mcl.pos = 4
     queue_insert(fw, player, album_songs(player, b'Z', (1,)), 0)
     assert not {1, 2, 3} & set(player.up_next())
@@ -1206,11 +1193,10 @@ def test_an_edit_after_a_queue_jump_leaves_the_songs_it_jumped_over_skipped(fw, 
 @pytest.mark.parametrize('shuffle', [0, 2])  # Off, Songs in Album
 def test_an_edit_after_a_queue_jump_back_does_not_replay_the_songs_before_the_target(fw, player, shuffle):
     """A jump back to an earlier row starts a new round; what the new order draws ahead of the pick stays skipped."""
-    start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     fw.mock('stock_start_queue_trampoline', lambda at, *_: 20 + at)
     player.load(album_songs(player, b'A', (1, 2)) + album_songs(player, b'B', (1, 2)) + album_songs(player, b'C', (1, 2)), 4)
     assert player.set(0, shuffle) == 1
-    start(1)
+    player.start_queue(1)
     player.mcl.pos = 1
     queue_insert(fw, player, album_songs(player, b'Z', (1,)), 6)
     up = player.up_next()
@@ -1327,31 +1313,28 @@ def test_queue_insert_closes_only_a_preload_it_makes_stale(fw, player, mcl):
 
 
 def test_group_skip_forward_goes_to_the_next_album(fw, player):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(3, 3, 3))
     assert player.set(0, 0) == 1
     order = player.order()
     player.clear(), player.load(player.deques[player.handle], order[0])
     assert player.set(0, 0) == 1
     group = player.s.groups[player.mcl.pos]
-    assert skip(1) == 1 and player.s.groups[player.mcl.pos] != group
+    assert player.group_skip(1) == 1 and player.s.groups[player.mcl.pos] != group
     assert player.mcl.pos == order[3] and player.track(player.mcl.pos) == 1
 
 
 def test_group_skip_forward_at_the_last_album(fw, player):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = player.load(player.albums(2, 2))
     assert player.set(0, 0) == 1
     last = player.order()[-1]
     player.clear(), player.load(rows, last)
     assert player.set(0, 0) == 1
-    assert skip(1) == 0 and player.mcl.pos == last
+    assert player.group_skip(1) == 0 and player.mcl.pos == last
     assert player.set(1, REPEAT_ALL) == 1
-    assert skip(1) == 1 and player.s.groups[player.mcl.pos] != player.s.groups[last]
+    assert player.group_skip(1) == 1 and player.s.groups[player.mcl.pos] != player.s.groups[last]
 
 
 def test_group_skip_back_returns_to_the_last_albums_start(fw, player):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = player.load(player.albums(3, 3))
     assert player.set(0, 0) == 1
     order = player.order()
@@ -1359,27 +1342,24 @@ def test_group_skip_back_returns_to_the_last_albums_start(fw, player):
     assert player.set(0, 0) == 1
     player.run(4)
     assert player.mcl.pos == order[4]
-    assert skip(0) == 1 and player.mcl.pos == order[0] and player.seen() >= {order[0]}
+    assert player.group_skip(0) == 1 and player.mcl.pos == order[0] and player.seen() >= {order[0]}
     assert not player.seen() & set(order[1:3]) and player.history()[-1] == order[0]
 
 
 def test_group_skip_back_with_nothing_before(fw, player):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(3, 3))
     assert player.set(0, 0) == 1
-    assert skip(0) == 0
+    assert player.group_skip(0) == 0
 
 
 def test_group_skip_starts_advanced_play_when_off(fw, player):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(2, 2))
-    assert skip(1) == 1 and player.s.active == 1
+    assert player.group_skip(1) == 1 and player.s.active == 1
 
 
 def test_a_group_skip_forward_plays_where_it_lands(fw, player):
     """A skip is a start, not the place moved alone: the player is told, the song it had preloaded and Play Next's
     list go, and the album left counts as played whole, so the pass doesn't come back to it."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(3, 3, 3))
     assert player.set(0, 0) == 1
     order = player.order()
@@ -1388,7 +1368,7 @@ def test_a_group_skip_forward_plays_where_it_lands(fw, player):
     left, started = set(order[:3]), len(fw.calls('mclStartPlayer'))
     player.s.pend[0], player.s.npend = order[8], 1
     player.mcl.preload, player.mcl.prepos, player.mcl.fd = 1, order[1], 9
-    assert skip(1) == 1 and player.mcl.pos == order[3]
+    assert player.group_skip(1) == 1 and player.mcl.pos == order[3]
     assert len(fw.calls('mclStartPlayer')) == started + 1
     assert player.mcl.preload == 0 and [c[1][0] for c in fw.calls('fw_send')] == [9]
     assert player.pending() == [] and player.seen() == left | {order[3]}
@@ -1398,7 +1378,6 @@ def test_a_group_skip_forward_plays_where_it_lands(fw, player):
 def test_a_group_skip_back_plays_where_it_lands(fw, player):
     """Back to the album before: started too, Play Next's list gone, and the history cut back to where that album
     was left, so a second skip back goes on from there."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = player.load(player.albums(3, 3))
     assert player.set(0, 0) == 1
     order = player.order()
@@ -1408,7 +1387,7 @@ def test_a_group_skip_back_plays_where_it_lands(fw, player):
     before, started = player.history(), len(fw.calls('mclStartPlayer'))
     player.s.pend[0], player.s.npend = order[5], 1
     player.mcl.preload, player.mcl.prepos, player.mcl.fd = 1, order[5], 9
-    assert skip(0) == 1 and player.mcl.pos == order[0]
+    assert player.group_skip(0) == 1 and player.mcl.pos == order[0]
     assert len(fw.calls('mclStartPlayer')) == started + 1 and player.mcl.preload == 0
     assert player.pending() == [] and player.history() == before[:before.index(order[3])] + [order[0]]
 
@@ -1416,14 +1395,13 @@ def test_a_group_skip_back_plays_where_it_lands(fw, player):
 def test_a_group_skip_back_at_a_rounds_start_leaves_no_album_behind(fw, player):
     """Shuffle Albums and Repeat All: Previous Album at a new round's first album goes back to the last round's last
     album, which plays on, and the new round's other albums still play after it."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = player.load(player.albums(2, 2, 2))
     start = next(i for i in range(6) if player.track(i) == 1)
     for seed in range(1, 9):
         player.clear(), player.load(rows, start), player.rng(seed)
         assert player.set(0, 3) == 1 and player.set(1, REPEAT_ALL) == 1
         player.run(6)
-        assert skip(0) == 1 and not left_behind(player)
+        assert player.group_skip(0) == 1 and not left_behind(player)
         landed = player.mcl.pos
         assert player.album(player.run(1)[0]) == player.album(landed)
 
@@ -1443,14 +1421,13 @@ def test_next_album_under_the_album_shuffles_lands_on_up_next_s_next_album(fw, p
     """With no Play Next waiting, Next Album plays the first song Up Next lists that isn't of the album playing, and
     is a press. The album left counts as played whole: the rest of the pass is every other song not yet heard, as Up
     Next then lists it, also after an Add to Queue redraws the order. Under Repeat All it is this pass's next album."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(next_album_rows(player), 4)  # A's first song playing
     player.mcl.type = LIBRARY
     player.rng(seed)
     assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL if then == 'repeat all' else ONE_PASS) == 1
     album = {0, 4, 9}
     want = next(i for i in player.up_next() if i not in album)
-    assert skip(1) == 1 and player.mcl.pos == want and press.value == 5001
+    assert player.group_skip(1) == 1 and player.mcl.pos == want and press.value == 5001
     if then == 'add to queue':
         queue_insert(fw, player, album_songs(player, b'Z', (1,)), 0)
     rest = set(range(len(player.deques[player.handle]))) - album - {want}
@@ -1466,20 +1443,19 @@ def test_next_album_at_a_pass_s_last_album(fw, player, shuffle, repeat):
     of another album, in the next pass, whose album then plays on. Under Repeat Song it goes round too (the code's
     s.repeat >= 3, as Next does) to another album, which Next stays in. Some draws start the next pass with the album
     playing, which the skip has to pass over."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = player.load(player.albums(2, 2, 2))
     start, wrapped = next(i for i in range(6) if player.track(i) == 1), 0
     for seed in range(1, 31):  # about a third of the draws start the next pass with the album playing
         player.clear(), player.load(rows, start), player.rng(seed)
-        assert player.set(0, shuffle) == 1 and player.set(1, repeat) == 1 and skip(1) == 1
-        assert skip(1) == 1  # to the last album, the pass's last
+        assert player.set(0, shuffle) == 1 and player.set(1, repeat) == 1 and player.group_skip(1) == 1
+        assert player.group_skip(1) == 1  # to the last album, the pass's last
         album, ahead = player.album(player.mcl.pos), player.up_next()
         state = (player.mcl.pos, player.order(), player.seen(), player.history())
         if repeat == ONE_PASS:
-            assert skip(1) == 0 and (player.mcl.pos, player.order(), player.seen(), player.history()) == state
+            assert player.group_skip(1) == 0 and (player.mcl.pos, player.order(), player.seen(), player.history()) == state
             continue
         wrapped += player.album(player.cycle()[0]) == album
-        assert skip(1) == 1 and player.album(player.mcl.pos) != album
+        assert player.group_skip(1) == 1 and player.album(player.mcl.pos) != album
         assert repeat != REPEAT_ALL or player.mcl.pos == next(i for i in ahead if player.album(i) != album)
         landed = player.album(player.mcl.pos)
         assert player.next(0) >= 0 and player.album(player.mcl.pos) == landed
@@ -1488,11 +1464,10 @@ def test_next_album_at_a_pass_s_last_album(fw, player, shuffle, repeat):
 
 @pytest.mark.parametrize('shuffle', [3, 4])
 def test_next_and_previous_album_in_a_one_album_queue_move_nothing(fw, player, shuffle):
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     player.load(player.albums(3), 0)
     assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
     state = (player.mcl.pos, player.order(), player.seen(), player.history())
-    assert skip(1) == 0 and skip(0) == 0
+    assert player.group_skip(1) == 0 and player.group_skip(0) == 0
     assert (player.mcl.pos, player.order(), player.seen(), player.history()) == state
 
 
@@ -1501,15 +1476,14 @@ def test_previous_album_under_shuffle_off_brings_back_the_album_left_after_it(fw
     first song with nothing left behind: when Off's order puts C after the album left, Previous Album moves C in front
     of the song left (docs/internals.md, Manual skip; only a plain ordered Repeat All round is left as it was). C's
     other song plays next, then the album left's other song, and the song heard there doesn't come again this pass."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = [r for name in (b'A', b'B', b'C', b'D') for r in album_songs(player, name, (1, 2))]
     tried = 0
     for seed in range(1, 17):
         player.clear(), player.load(rows, 4), player.rng(seed)
-        assert player.set(0, 3) == 1 and player.set(1, ONE_PASS) == 1 and skip(1) == 1
+        assert player.set(0, 3) == 1 and player.set(1, ONE_PASS) == 1 and player.group_skip(1) == 1
         left = player.mcl.pos  # the album left's first song, heard
         tried += left < 6  # A or B, which Off sorts before C: C moves; D after C leaves nothing to move
-        assert player.set(0, 0) == 1 and skip(0) == 1
+        assert player.set(0, 0) == 1 and player.group_skip(0) == 1
         assert player.mcl.pos == 4 and not left_behind(player)
         rest = player.run(8)
         assert rest[:2] == [5, left + 1] and left not in rest
@@ -1522,19 +1496,18 @@ def test_previous_album_after_a_change_plays_that_album_then_the_one_left(fw, pl
     with the album playing first: Previous Album moves A in front of the song left, a whole order still; A plays on,
     then the album left's other song; the song heard there doesn't come again this pass; and Next Album then plays Up
     Next's first song of another album."""
-    skip = fw.fn('playback_group_skip', C.c_int, C.c_int)
     rows = [r for name in (b'A', b'B', b'C', b'D') for r in album_songs(player, name, (1, 2))]
     for seed in range(1, 11):
         player.clear(), player.load(rows, 0), player.rng(seed)
-        assert player.set(0, first) == 1 and player.set(1, ONE_PASS) == 1 and skip(1) == 1
+        assert player.set(0, first) == 1 and player.set(1, ONE_PASS) == 1 and player.group_skip(1) == 1
         left = player.mcl.pos
-        assert player.set(*change) == 1 and skip(0) == 1
+        assert player.set(*change) == 1 and player.group_skip(0) == 1
         at = player.mcl.pos
         assert at in (0, 1)
         check_order(player, player.s.shuffle, at)
         ahead = player.up_next()
         assert ahead[:2] == [1 - at, left ^ 1] and left not in ahead[:6]
-        assert skip(1) == 1 and player.mcl.pos == left ^ 1
+        assert player.group_skip(1) == 1 and player.mcl.pos == left ^ 1
 
 
 # A load.
@@ -1600,11 +1573,10 @@ def test_a_speed_file_any_bytes(saved, fw):
 
 
 def test_a_load_ends_advanced_play_and_counts(fw, player):
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     rows = player.load(player.albums(3))
     assert player.set(0, 3) == 1
     fw.mock('stock_load_trampoline', lambda q, at, kind, *_: 11)
-    assert load(player.handle, 0, 2) == 11
+    assert player.ringnav_load(player.handle, 0, 2) == 11
     assert player.s.active == 0 and fw.var('playback_loads', C.c_uint).value == 1
 
 
@@ -1612,34 +1584,31 @@ def test_a_library_load_keeps_a_repeat_or_track_shuffle(fw, player):
     """A library pick keeps advanced play's song shuffle (ringnav_load) and drops Play Next. It starts a new pass, as a
     new load does: only the pick counts as played, so the pass then plays each other song once (docs/manual/guide.html:
     a shuffle plays all songs one time)."""
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     player.load(player.albums(3))
     assert player.set(0, 1) == 1 and player.set(1, ONE_PASS) == 1 and len(player.run(2)) == 2  # the pass heard
     player.mcl.pos = 0  # the list's first row picked again: the default stock load stub leaves the queue as it is
     player.s.pend[0], player.s.npend = 1, 1
-    assert load(player.handle, 0, LIBRARY) == 0
+    assert player.ringnav_load(player.handle, 0, LIBRARY) == 0
     assert player.s.active == 1 and player.s.npend == 0 and player.s.shuffle == 1
     assert player.history() == [0] and sorted([0] + player.run(10)) == [0, 1, 2]
 
 
 @pytest.mark.parametrize('shuffle, grouping, active', [(3, 0, 0), (4, 0, 0), (3, 1, 1)])
 def test_shuffle_albums_end_with_another_queue(fw, player, shuffle, grouping, active):
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     player.load(player.albums(3))
     assert player.set(0, shuffle) == 1
     player.s.grouping = grouping
-    load(player.handle, 0, FOLDER)
+    player.ringnav_load(player.handle, 0, FOLDER)
     assert player.s.active == active
 
 
 def test_a_restored_load_keeps_its_type_and_its_state(fw, player, mcl):
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     player.load(player.albums(3))
     assert player.set(0, 1) == 1
     mcl.type, player.s.restoring = 0xf00a, 2
     seen = []
     fw.mock('stock_load_trampoline', lambda q, at, kind, *_: seen.append(kind & 0xffffffff))
-    load(player.handle, 0, 5)
+    player.ringnav_load(player.handle, 0, 5)
     assert seen == [0xf00a] and player.s.active == 1 and player.s.restoring == 0
 
 
@@ -2241,6 +2210,13 @@ class Saved(Player):
         fw.mock('stock_dbquery_trampoline', self.by_path)
         self.out = self.deques.new()
 
+    def checkpoint(self, sec=None):
+        """The state marked changed (at sec, if given) and saved."""
+        if sec is not None:
+            self.sec = sec
+        self.s.dirty = 1
+        self.save()
+
     def by_path(self, db, sql, row, sort, *_):
         """songs_by_path's SQL on stock's toolsQueryDbTable (select * rows, db_song_row_callback, unsorted), run by
         SQLite over the library: the rows it picks, in library order."""
@@ -2297,8 +2273,7 @@ def full_queue(saved, n=9):
 def test_a_snapshot_holds_the_whole_play_state(saved):
     rows = full_queue(saved)
     saved.sec = 61
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     h = snapshot(saved.queue_file())
     assert (h['magic'], h['version'], h['n'], h['pos'], h['elapsed']) == (MAGIC, 3, 9, saved.mcl.pos, 61)
     assert (h['shuffle'], h['repeat'], h['folder'], h['cursor'], h['type']) == (1, REPEAT_ALL, 0, saved.s.cursor, LIBRARY)
@@ -2311,24 +2286,19 @@ def test_a_snapshot_holds_the_whole_play_state(saved):
 
 def test_a_resume_not_yet_playing_keeps_its_second(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 33, 1
-    saved.save()
+    saved.checkpoint(33)
     pos = saved.mcl.pos
     assert restore(saved) == pos
-    saved.sec, saved.s.dirty = 0, 1
-    saved.save()
+    saved.checkpoint(0)
     assert snapshot(saved.queue_file())['elapsed'] == 33
-    saved.sec, saved.s.dirty = 4, 1
-    saved.save()
-    saved.sec, saved.s.dirty = 0, 1
-    saved.save()
+    saved.checkpoint(4)
+    saved.checkpoint(0)
     assert snapshot(saved.queue_file())['elapsed'] == 0  # it played: 0 now means 0
 
 
 def test_a_snapshots_elapsed_second_goes_to_its_own_file(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     body = saved.queue_file()
     saved.sec = 11
     saved.save()
@@ -2340,8 +2310,7 @@ def test_a_snapshots_elapsed_second_goes_to_its_own_file(saved):
 
 def test_nothing_changed_writes_nothing(saved):
     full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     saved.disk.files.clear()
     saved.save()
     assert not saved.disk.files
@@ -2383,8 +2352,7 @@ def test_a_snapshot_restores_only_at_a_size_the_save_keeps(saved, n):
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = rows
     assert saved.set(0, 1) == 1
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     kept = QUEUE_FILE in saved.disk.files
     saved.disk.files[QUEUE_FILE] = plain_snapshot(paths)
     assert restore(saved) == (0 if kept else -7)
@@ -2491,8 +2459,7 @@ def test_a_plain_queues_track_change_writes_only_the_checkpoint(saved):
 def test_advanced_plays_track_change_writes_the_snapshot(saved):
     """Its order's cursor, played marks and history move with the track: the checkpoint's track alone is not enough."""
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     body, pos = saved.queue_file(), saved.mcl.pos
     assert saved.next(0) >= 0 and saved.mcl.pos != pos
     saved.save()
@@ -2512,8 +2479,7 @@ def test_a_change_while_a_song_plays_is_in_the_snapshot_by_the_next_clean_end(fw
     size, position and order equal the live ones (docs/manual/guide.html: options come back after a restart), after a
     failed write too."""
     full_queue(saved)
-    saved.sec, saved.s.dirty = 20, 1
-    saved.save()  # written; the song plays on at 20 s
+    saved.checkpoint(20)  # written; the song plays on at 20 s
     saved.disk.fail_rename = change == 'its save failed'
     if change in ('shuffle', 'its save failed'):
         assert saved.set(0, 3) == 1
@@ -2577,8 +2543,7 @@ def test_a_plain_track_change_is_one_checkpoint_then_every_30_s(fw, mcl):
 
 def test_advanced_plays_checkpoint_of_another_track_gives_no_second(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     pos = saved.mcl.pos
     other = struct.pack('<3I', struct.unpack_from('<I', saved.queue_file(), 12)[0], (pos + 1) % 9, 77)
     saved.disk.files[CHECKPOINT] = struct.pack('<I', fnv1a(other)) + other
@@ -2624,8 +2589,7 @@ def restore(saved):
 
 def test_a_snapshot_restores_what_it_saved(saved):
     rows = full_queue(saved)
-    saved.sec, saved.s.dirty = 33, 1
-    saved.save()
+    saved.checkpoint(33)
     before = (saved.order(), saved.cycle(), saved.seen(), saved.history(), saved.pending(), saved.s.cursor)
     pos, shuffle, repeat = saved.mcl.pos, saved.s.shuffle, saved.s.repeat
     assert restore(saved) == pos
@@ -2637,8 +2601,7 @@ def test_a_snapshot_restores_what_it_saved(saved):
 
 def test_restored_play_carries_on_as_it_would_have(saved):
     full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     expected = saved.up_next()
     pos = saved.mcl.pos
     assert restore(saved) == pos
@@ -2652,15 +2615,13 @@ def test_a_boot_restore_and_its_start_keep_the_play_state(fw, saved, press, at):
     state zeroed, as at boot, the order, cycle, seen marks, history, Play Next, cursor and the three options come back
     as saved; both snapshot files stay; neither load is a press (ringnav_load stamps one outside a restore);
     playback_resumed names the restored song; and a mode choice then ends advanced play."""
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     rows = saved.load(saved.albums(3, 3, 3), at)
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = rows
     saved.rng(0xbeef)
     assert saved.set(0, 3) == 1 and saved.set(1, REPEAT_ALL) == 1 and saved.set(2, 1) == 1
     saved.s.pend[0], saved.s.npend = (at + 1) % 9, 1  # a Play Next song waiting
-    saved.sec, saved.s.dirty = 30, 1
-    saved.save()
+    saved.checkpoint(30)
     state = lambda: (saved.order(), saved.cycle(), saved.seen(), saved.history(), saved.pending(), saved.s.cursor,
                      saved.s.shuffle, saved.s.repeat, saved.s.folder)
     want, files = state(), dict(saved.disk.files)
@@ -2669,11 +2630,11 @@ def test_a_boot_restore_and_its_start_keep_the_play_state(fw, saved, press, at):
     saved.disk.files['/tmp/q2press.tmp'] = b''  # the press fixture's file, so a stamp's rename lands in press
     C.memset(C.addressof(saved.s), 0, C.sizeof(State))  # a boot's RAM: .scratch starts zeroed
     fw.mock('stock_load_trampoline', saved.stock_load)
-    fw.mock('mclLoadPlayList', lambda q, i, kind, *_: load(q, i, kind))  # stock's load runs through the hook
+    fw.mock('mclLoadPlayList', lambda q, i, kind, *_: saved.ringnav_load(q, i, kind))  # stock's load runs through the hook
     info = fw.var('fw_ctx_g_memory_info', C.c_int)
     info.value = 0
     assert saved.memory(saved.out) == at and info.value == LIBRARY
-    load(saved.out, at, info.value)  # Home's start of it: ringnav_boot's player_start
+    saved.ringnav_load(saved.out, at, info.value)  # Home's start of it: ringnav_boot's player_start
     assert state() == want and {QUEUE_FILE, CHECKPOINT} <= set(saved.disk.files) and press.value == 0
     assert fw.fn('playback_resumed', C.c_int, C.c_void_p)(saved.deques[saved.handle][at]) == 1
     fw.fn('ringnav_mode', C.c_int, C.c_int)(0)
@@ -2685,16 +2646,14 @@ def test_a_restore_keeps_the_history_previous_walks_back_along(saved, gone):
     """Previous follows the songs played, and the history comes back after a restart without missing files
     (docs/manual/guide.html). The history here is Shuffle Songs', no prefix of the order Shuffle Off then sorts,
     and queue row 0 is among the songs heard, not the one playing."""
-    start = saved.fw.fn('ringnav_start_queue', C.c_int, C.c_int)
     full_queue(saved)  # Shuffle Songs, Repeat All: three songs heard
     if 0 not in saved.seen():
-        start(0)
+        saved.start_queue(0)
         saved.mcl.pos = 0
         saved.run(1)
     assert saved.set(0, 0) == 1
     assert saved.history() != saved.order()[:saved.s.hn] and 0 in saved.seen() and saved.mcl.pos != 0
-    saved.sec, saved.s.dirty = 20, 1
-    saved.save()
+    saved.checkpoint(20)
     name = lambda i: paths([saved.deques[saved.handle][i]])[0]
     heard, seen = [name(i) for i in saved.history()], {name(i) for i in saved.seen()}
     lost = {None: None, 'a song heard': heard[1], 'the song playing': heard[-1]}[gone]
@@ -2709,8 +2668,7 @@ def test_a_restore_keeps_the_history_previous_walks_back_along(saved, gone):
 
 def test_the_checkpoint_elapsed_wins_when_it_matches(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     saved.sec = 90
     saved.save()
     restore(saved)
@@ -2719,8 +2677,7 @@ def test_the_checkpoint_elapsed_wins_when_it_matches(saved):
 
 def test_a_stale_checkpoint_is_ignored(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     check = bytearray(saved.disk.files[CHECKPOINT])
     check[12:16] = struct.pack('<I', 500)  # elapsed changed, its checksum not
     saved.disk.files[CHECKPOINT] = bytes(check)
@@ -2730,8 +2687,7 @@ def test_a_stale_checkpoint_is_ignored(saved):
 
 def test_memory_playback_off_seeks_nowhere(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     saved.fw.var('g_memory_play', C.c_ubyte).value = 1
     restore(saved)
     assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 0
@@ -2745,8 +2701,7 @@ def test_in_vehicle_mode_alone_restores_the_queue_at_its_second(fw, saved, queue
     fw.var('g_memory_play', C.c_ubyte).value = 0
     fw.var('g_carmode', C.c_ubyte).value = 1
     (full_queue if queue == 'advanced' else plain_queue)(saved)
-    saved.sec, saved.s.dirty = 33, 1
-    saved.save()
+    saved.checkpoint(33)
     pos = saved.mcl.pos
     assert restore(saved) == pos and fw.calls('mclSetStartSeekTime')[-1][1][0] == 33
     assert fw.fn('playback_resumed', C.c_int, C.c_void_p)(saved.deques[saved.handle][pos]) == 1
@@ -2781,8 +2736,7 @@ def test_the_same_song_twice_restores_twice(saved):
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = [a, b]
     assert saved.set(1, ONE_PASS) == 1
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     assert restore(saved) == 0 and saved.deques[saved.handle] == [a, b, a]
 
 
@@ -2792,15 +2746,13 @@ def test_cue_tracks_of_one_file_restore_apart(saved):
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = rows[::-1]
     assert saved.set(1, ONE_PASS) == 1
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     assert restore(saved) == 2 and saved.deques[saved.handle] == rows
 
 
 def test_a_missing_file_drops_its_song_and_the_rest_play(saved):
     rows = full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     pos = saved.mcl.pos
     gone = (pos + 1) % 9
     saved.fw.mock('fw_access', lambda path, *_: b'/%02d.' % gone in C.string_at(path))
@@ -2811,8 +2763,7 @@ def test_a_missing_file_drops_its_song_and_the_rest_play(saved):
 
 def test_a_lost_current_track_starts_the_next_from_the_top(saved):
     rows = full_queue(saved)
-    saved.sec, saved.s.dirty = 44, 1
-    saved.save()
+    saved.checkpoint(44)
     order, cursor, pos = saved.order(), saved.s.cursor, saved.mcl.pos
     saved.fw.mock('fw_access', lambda path, *_: b'/%02d.' % pos in C.string_at(path))
     at = restore(saved)
@@ -2822,16 +2773,14 @@ def test_a_lost_current_track_starts_the_next_from_the_top(saved):
 
 def test_all_lost_is_stocks(saved):
     full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     saved.fw.mock('fw_access', lambda *_: -1)
     assert restore(saved) == -7
 
 
 def test_a_song_off_the_library_comes_from_its_folder(saved):
     rows = full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     pos = saved.mcl.pos
     saved.deques[saved.library][:] = rows[:8]
     folder, asked = saved.deques.new(rows), []
@@ -2842,8 +2791,7 @@ def test_a_song_off_the_library_comes_from_its_folder(saved):
 
 def snapshot_words(saved, n=9):
     full_queue(saved, n=n)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     return bytearray(saved.queue_file())
 
 
@@ -2970,12 +2918,10 @@ def test_a_checkpoint_with_its_own_sum_right_is_still_ignored_when_it_is(saved, 
     """A cut between the two files' writes leaves the snapshot before's checkpoint beside the new snapshot, its own
     checksum right: it names another snapshot, so the snapshot's own second stands."""
     full_queue(saved)
-    saved.sec, saved.s.dirty = 10, 1
-    saved.save()
+    saved.checkpoint(10)
     before = saved.disk.files[CHECKPOINT]
     assert saved.set(1, REPEAT_GROUP) == 1  # another snapshot of the same track
-    saved.sec, saved.s.dirty = 61, 1
-    saved.save()
+    saved.checkpoint(61)
     now = struct.unpack('<4I', saved.disk.files[CHECKPOINT])
     assert struct.unpack('<4I', before)[1] != now[1] and struct.unpack('<4I', before)[2] == now[2]
     past = struct.pack('<3I', now[1], now[2], 0x80000000)
@@ -2986,8 +2932,7 @@ def test_a_checkpoint_with_its_own_sum_right_is_still_ignored_when_it_is(saved, 
 
 def test_a_lost_current_track_with_none_left_after_it_starts_the_queue_s_first(saved):
     full_queue(saved)
-    saved.sec, saved.s.dirty = 44, 1
-    saved.save()
+    saved.checkpoint(44)
     order, cursor = saved.order(), saved.s.cursor
     lost = order[cursor:]  # the current track and every one after it in the order
     assert 0 < cursor
@@ -3285,8 +3230,7 @@ def test_ten_quick_skips_write_counts(skips):
 def test_resumed_is_the_snapshots_track_once(saved):
     resumed = saved.fw.fn('playback_resumed', C.c_int, C.c_void_p)
     full_queue(saved)
-    saved.sec, saved.s.dirty = 33, 1  # a place to resume: a song at 0 s just starts
-    saved.save()
+    saved.checkpoint(33)  # a place to resume: a song at 0 s just starts
     pos = saved.mcl.pos
     assert restore(saved) == pos
     record = saved.deques[saved.handle][pos]
@@ -3296,8 +3240,7 @@ def test_resumed_is_the_snapshots_track_once(saved):
 def test_resumed_refuses_another_track(saved):
     resumed = saved.fw.fn('playback_resumed', C.c_int, C.c_void_p)
     rows = full_queue(saved)
-    saved.s.dirty = 1
-    saved.save()
+    saved.checkpoint()
     pos = saved.mcl.pos
     assert restore(saved) == pos
     assert resumed(rows[(pos + 1) % 9]) == 0
@@ -3532,11 +3475,10 @@ def shuffle_pick(saved, rows, folder, own=None):
     playing_page, at the order's first track), both through ringnav_load. Returns the tables that second load found;
     own, if given, gets the tables the pick's own load left."""
     fw, found = saved.fw, []
-    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
     fw.mock('stock_load_trampoline', saved.stock_load)
 
     def pick_load(q, at, kind, *_):
-        load(q, at, kind)
+        saved.ringnav_load(q, at, kind)
         if own is not None:
             own.append(tables(saved))
     fw.mock('mclLoadPlayList', pick_load)
@@ -3544,7 +3486,7 @@ def shuffle_pick(saved, rows, folder, own=None):
     def now_playing(name, context, *_):
         q, at = struct.unpack_from('<Qi', C.string_at(context, 12))
         found.append(tables(saved))
-        load(q, at, 0xf001)
+        saved.ringnav_load(q, at, 0xf001)
     fw.mock('navigator_to_with_context', now_playing)
     assert fw.fn('playback_groups', C.c_int, C.c_void_p, C.c_int)(saved.deques.new(rows), folder) == 1
     return found

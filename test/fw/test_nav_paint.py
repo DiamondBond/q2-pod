@@ -1108,6 +1108,13 @@ def paint_bg(fw, w, canvas, stock=0):
     return fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(w, canvas.p)
 
 
+def bg_canvas(fw, w):
+    """paint_bg's over stock's 0 on a new canvas: the canvas."""
+    canvas = Canvas(fw)
+    paint_bg(fw, w, canvas)
+    return canvas
+
+
 PRESS_GREY = O['PRESS_GREY']
 
 
@@ -1141,8 +1148,7 @@ def test_a_pressed_row_s_centred_button_is_the_row_s_body(fw, world, rounded, in
     surface = world.add(world.window('screensaver_page'), 'list', 'scroll_view')
     row = world.add(surface, 'row', 'list_item', box=(0, 0, 375, 78))
     button = world.add(row, 'btn', 'button', box=(20, 4, 335, 70), style='s_btn_listitem', state_for_style='pressed')
-    canvas = Canvas(fw)
-    paint_bg(fw, row, canvas)
+    canvas = bg_canvas(fw, row)
     assert canvas.rounded == [((inset, 0, 375 - 2 * inset, 78), PRESS_GREY, 39 if inset else 0)]
     assert paint_bg(fw, button, canvas, stock=5) == 0 and len(fw.calls('stock_paint_bg_trampoline')) == 1
 
@@ -1151,8 +1157,7 @@ def test_a_pressed_row_s_centred_button_is_the_row_s_body(fw, world, rounded, in
 def test_the_other_list_buttons_press_grey_too(fw, world, style):
     theme(fw, MINIMAL)
     row, _ = press_row(world, style=style)
-    canvas = Canvas(fw)
-    paint_bg(fw, row, canvas)
+    canvas = bg_canvas(fw, row)
     assert [c for _, c, _ in canvas.rounded] == [PRESS_GREY]
 
 
@@ -1160,8 +1165,7 @@ def test_the_other_list_buttons_press_grey_too(fw, world, style):
 def test_an_unpressed_or_other_button_is_stock_s(fw, world, style, state):
     theme(fw, MINIMAL)
     row, button = press_row(world, style=style, state=state)
-    canvas = Canvas(fw)
-    paint_bg(fw, row, canvas)
+    canvas = bg_canvas(fw, row)
     paint_bg(fw, button, canvas)
     assert canvas.rounded == [] and len(fw.calls('stock_paint_bg_trampoline')) == 2
 
@@ -1171,8 +1175,7 @@ def test_a_released_row_repaints_its_edges_once_after(fw, world):
     repaint of the top window, once."""
     theme(fw, MINIMAL)
     row, button = press_row(world)
-    canvas = Canvas(fw)
-    paint_bg(fw, row, canvas)
+    canvas = bg_canvas(fw, row)
     world.set(button, 'state_for_style', 'normal')
     paint_bg(fw, row, canvas)
     (fn, _, ms), = world.timers
@@ -1185,8 +1188,7 @@ def test_a_released_row_repaints_its_edges_once_after(fw, world):
 def test_a_pressed_tile_is_grey_inside_its_card(fw, world, rounded, radius):
     theme(fw, MINIMAL, ROUNDED=rounded)
     row, tile = press_row(world, tile=True)
-    canvas = Canvas(fw)
-    paint_bg(fw, row, canvas)
+    canvas = bg_canvas(fw, row)
     assert canvas.rounded == []  # the tile draws its own
     assert paint_bg(fw, tile, canvas, stock=5) == 0
     inset = O['TILE_INSET']
@@ -1207,8 +1209,7 @@ def test_a_childless_page_is_no_row(fw, world):
     theme(fw, MINIMAL)
     surface = world.add(world.window('playing_page'), 'list', 'scroll_view')
     page = world.add(surface, 'vis', 'list_item', box=(0, 0, 375, 52), style='s_listitem_black', state_for_style='pressed')
-    canvas = Canvas(fw)
-    paint_bg(fw, page, canvas)
+    canvas = bg_canvas(fw, page)
     assert canvas.rounded == []
 
 
@@ -1406,8 +1407,7 @@ def quick_page(fw, world, images, light='0', pressed=None, number=CLASSIC, size=
         world.add(win, LABELS[name], 'label', box=(0, 0, 80, 18), text='Label')
     if pressed:
         fw.var('quick_settings__quick', Quick).pressed = icons[pressed]
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
+    canvas = bg_canvas(fw, win)
     return win, icons, canvas
 
 
@@ -1481,8 +1481,7 @@ def test_quick_settings_outside_classic_is_stock_s(fw, world):
     theme(fw, MINIMAL)
     win = world.window('statusbar_dialog', 'dialog')
     world.add(win, 'img_wifiswitch', 'image', box=(30, 40, 60, 60), image='drop_wifi')
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
+    canvas = bg_canvas(fw, win)
     assert canvas.fills == [] and canvas.arts == []
 
 
@@ -1817,8 +1816,7 @@ def test_the_action_bar_has_the_rows_lines_under_it(fw, world, st):
     theme(fw, CLASSIC)
     view, _ = action_view(world, 2)
     st('action_view', C.c_void_p).value = view
-    canvas = Canvas(fw)
-    paint_bg(fw, view, canvas)
+    canvas = bg_canvas(fw, view)
     lines = {y: c for x, y, w, h, c in canvas.fills if (x, w, h) == (0, 375, 1)}
     assert lines and max(lines) == 39 and sorted(lines) == list(range(40 - len(lines), 40))
     assert canvas.fill == 0xff123456
@@ -1874,16 +1872,14 @@ def system_bar(fw, world, **props):
 def test_a_flat_bar_is_black_or_its_light_half(fw, world, number, light, color):
     theme(fw, number, LIGHT=light)
     bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
+    canvas = bg_canvas(fw, bar)
     assert canvas.fills[0] == (0, 0, 375, 26, rgba(color)) and canvas.fill == 0xff123456
 
 
 def test_modern_s_light_bar_is_an_ipod_s_grey(fw, world, scheme):
     theme(fw, MODERN, LIGHT='1')
     bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
+    canvas = bg_canvas(fw, bar)
     assert canvas.fills[0] == (0, 0, 375, 26, rgba(scheme('bar_light'))) and scheme('bar_light')
 
 
@@ -1891,8 +1887,7 @@ def test_modern_s_light_bar_is_an_ipod_s_grey(fw, world, scheme):
 def test_classic_s_bar_is_its_gloss_over_its_line(fw, world, scheme, light):
     theme(fw, CLASSIC, LIGHT=light)
     bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
+    canvas = bg_canvas(fw, bar)
     rows = canvas.rows(x=0, w=375, tall=True)
     assert sorted(rows) == list(range(26))
     assert len(canvas.rows(x=0, w=375)) == (1 if light == '0' else 26)  # the dark gloss is one colour: one fill
@@ -1910,8 +1905,7 @@ def test_no_page_swaps_the_bar_for_a_dark_one(fw, world, name, light, look):
     has the bar every page has, the theme's or Status Bar's look in the half shown."""
     def painted(top):
         world.top = world.window(top)
-        canvas = Canvas(fw)
-        paint_bg(fw, bar, canvas)
+        canvas = bg_canvas(fw, bar)
         return [f for f in canvas.fills if f[2] == 375]  # the bar's own rows
     theme(fw, CLASSIC, LIGHT=light, STATUSBAR=look)
     bar = system_bar(fw, world)
@@ -1927,8 +1921,7 @@ def test_status_bar_paints_the_bar_of_the_theme_it_names(fw, world, number, look
 
     def painted(t, **keys):
         theme(fw, t, **keys)
-        canvas = Canvas(fw)
-        paint_bg(fw, bar, canvas)
+        canvas = bg_canvas(fw, bar)
         assert canvas.fill == 0xff123456
         return canvas.fills
     assert painted(number, STATUSBAR=look) == painted(LOOKS[look])
@@ -1939,8 +1932,7 @@ def test_status_bar_at_theme_is_the_theme_s_own(fw, world):
 
     def painted(**keys):
         theme(fw, CLASSIC, **keys)
-        canvas = Canvas(fw)
-        paint_bg(fw, bar, canvas)
+        canvas = bg_canvas(fw, bar)
         return canvas.fills
     assert painted(STATUSBAR='0') == painted()
 
@@ -1948,8 +1940,7 @@ def test_status_bar_at_theme_is_the_theme_s_own(fw, world):
 def test_status_bar_goes_by_the_light_half_of_the_theme_shown(fw, world, scheme):
     theme(fw, MINIMAL, LIGHT='1', STATUSBAR='3')  # Classic's gloss on Minimal's Light Mode: its light rows
     bar = system_bar(fw, world)
-    canvas = Canvas(fw)
-    paint_bg(fw, bar, canvas)
+    canvas = bg_canvas(fw, bar)
     rows = canvas.rows(x=0, w=375)
     assert sorted(rows) == list(range(26)) and luma(rgb_of(rows[0])) > luma(rgb_of(rows[23]))
 
@@ -2018,8 +2009,7 @@ def test_the_t9_page_has_the_dark_strip_and_its_field(fw, world, st):
     page = world.window('t9_page')
     edit = world.add(page, 'edit', 'edit', box=(0, 0, 300, 30))
     fw.fn('t9_box', None, C.c_void_p, C.c_void_p, C.c_char_p)(page, edit, b'Search Songs')
-    canvas = Canvas(fw)
-    paint_bg(fw, page, canvas)
+    canvas = bg_canvas(fw, page)
     rows = sorted(canvas.rows(x=0, w=375, tall=True))
     x, y, w, h = field_image(canvas)
     ex, ey, ew, eh = world.at(edit)
@@ -2034,8 +2024,7 @@ def test_the_keyboard_is_a_ramp_darkening_down_its_window(fw, world, st):
     theme(fw, CLASSIC)
     kb = world.window('kb_default_t9', box=(0, 60, 375, 260))
     st('kb_win', C.c_void_p).value = kb
-    canvas = Canvas(fw)
-    paint_bg(fw, kb, canvas)
+    canvas = bg_canvas(fw, kb)
     rows = canvas.rows(x=0, w=375)
     assert sorted(rows) == list(range(260))  # screen rows 60 to 319, in the window's
     shades = [luma(rgb_of(rows[y])) for y in range(260)]
@@ -2046,8 +2035,7 @@ def test_the_rating_box_is_classic_s_panel(fw, world, st):
     theme(fw, CLASSIC)
     box = world.add(world.window('rate_dialog', 'dialog'), 'box', 'view', box=(30, 100, 320, 126))
     st('rate_box', C.c_void_p).value = box
-    canvas = Canvas(fw)
-    paint_bg(fw, box, canvas)
+    canvas = bg_canvas(fw, box)
     (shadow,) = canvas.art('classic_light_rate_shadow')
     pad, drop = 8, 2  # the shadow image reaches PANEL_PAD past its box, PANEL_DROP below the panel
     panel = (pad, pad - drop, 304, 110)
@@ -2077,16 +2065,18 @@ def volume(fw, world, st, level=37, maximum=100, under='home_page', np=False, be
     return dialog, vol, label
 
 
-def vol_paint(fw, dialog, canvas):
+def vol_paint(fw, dialog, canvas=None):
+    if canvas is None:
+        canvas = Canvas(fw)
     fw.fn('vol_paint', None, C.c_void_p, C.c_void_p)(dialog, canvas.p)
+    return canvas
 
 
 @pytest.mark.parametrize('level, fill', [(37, 231 * 37 // 100), (100, 231), (1, 10), (0, None)])
 def test_away_from_now_playing_the_volume_is_a_pill_and_its_number_on_a_panel(fw, world, st, level, fill):
     theme(fw, MINIMAL)
     dialog, vol, label = volume(fw, world, st, level)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     x, y, w, h = O['VOL_PANEL_X'], O['VOL_PANEL_Y'], 375 - 2 * O['VOL_PANEL_X'], O['VOL_PANEL_H']
     pad, bar, room = O['VOL_PANEL_PAD'], O['VOL_PANEL_BAR'], O['VOL_PANEL_TEXT']
     track = (x + pad, y + (h - bar) // 2, w - 2 * pad - room, bar)
@@ -2101,8 +2091,7 @@ def test_away_from_now_playing_the_volume_is_a_pill_and_its_number_on_a_panel(fw
 def test_the_volume_with_no_range_is_empty(fw, world, st):
     theme(fw, MINIMAL)
     dialog, *_ = volume(fw, world, st, 5, maximum=0)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert len(canvas.rounded) == 2 and canvas.texts[0][0] == '5'
 
 
@@ -2180,8 +2169,7 @@ def test_the_volume_with_no_limit_draws_no_mark(fw, world, st):
     """The limit at the slider's max (none set, or AirPlay's 100 while a speaker plays) marks nothing."""
     theme(fw, MINIMAL)
     dialog, *_ = volume(fw, world, st, 40, maximum=80, limit=80)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert canvas.fills == []
 
 
@@ -2200,8 +2188,7 @@ def volume_bar(fw, world, dialog, vol, level):
     silent = Canvas(fw)
     vol_paint(fw, dialog, silent)
     world.set(vol, 'value', level)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     lit = added(canvas, silent)
     (x, w), = {(f[0], f[2]) for f in lit}
     rows = {f[1] for f in lit}
@@ -2224,8 +2211,7 @@ def test_classic_s_volume_is_its_bar_between_two_speakers_and_no_number(fw, worl
 def test_over_now_playing_the_volume_takes_the_times_band(fw, world, st):
     theme(fw, MINIMAL)
     dialog, *_ = volume(fw, world, st, 37, under='playing_page', np=True)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     band = (0, 245, 375, 270 + 16 - 245)  # from the progress bar's top to the times' foot
     assert (*band, 0xff000000) in canvas.fills
     bar = (66, 245 + (20 - 4) // 2, 243, 4)
@@ -2238,8 +2224,7 @@ def test_over_now_playing_the_volume_takes_the_times_band(fw, world, st):
 def test_over_classic_s_now_playing_speakers_take_the_times_places(fw, world, st, level):
     theme(fw, CLASSIC)
     dialog, *_ = volume(fw, world, st, level, under='playing_page', np=True, beside=True)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert (16, 247, 46, 16, 0xff000000) in canvas.fills and (313, 247, 46, 16, 0xff000000) in canvas.fills
     (lo,), (hi,) = canvas.art('classic_light_vol_lo'), canvas.art('classic_light_vol_hi')
     assert lo[0] + lo[2] == 16 + 46 and hi[0] == 313  # ending where the elapsed time ended, from the remaining's
@@ -2260,8 +2245,7 @@ def test_classic_s_volume_percentage_is_the_speakers_ink_in_either_half(fw, worl
     world.add(world.add(page, 'slide_view_view', box=(0, 8, 375, 200)), 'slide_indicator1', 'slide_indicator',
               box=(0, 182, 375, 10))
     vol_paint(fw, dialog, Canvas(fw))  # hides the dots; the number is the next paint's
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     ((text, _, color, _),) = canvas.texts
     ink = fw.fn('ui_ink', C.c_uint, C.c_uint)(rgba(0xffffff))  # white, as the setter shows it in this half
     assert text == '40%' and color == ink
@@ -2274,12 +2258,10 @@ def test_over_classic_s_now_playing_the_volume_s_percentage_takes_the_page_dots_
     page = st('np_win', C.c_void_p).value
     column = world.add(page, 'slide_view_view', box=(0, 8, 375, 200))
     dots = world.add(column, 'slide_indicator1', 'slide_indicator', box=(0, 182, 375, 10))
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert not world[dots].visible and canvas.texts == []  # hidden first: the number is the next paint's
     assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     px = O['VOL_PCT_PX']
     assert px > O['NP_TIMES_PX']  # larger than the times it sits above
     assert [(t, r, f[1]) for t, r, _, f in canvas.texts] == [('25%', (0, 8 + 182 + 5 - px // 2 - 2, 375, px + 4), px)]
@@ -2304,14 +2286,12 @@ def test_dots_hidden_by_another_or_a_volume_without_its_poll_keep_the_dots(fw, w
     dots = world.add(st('np_win', C.c_void_p).value, 'slide_indicator1', 'slide_indicator', box=(0, 182, 375, 10))
     fw.mock('timer_add', lambda *_: 0)  # no poll to bring them back
     for _ in range(2):
-        canvas = Canvas(fw)
-        vol_paint(fw, dialog, canvas)
+        canvas = vol_paint(fw, dialog)
         assert world[dots].visible and canvas.texts == []
     vd('vol_timer', C.c_uint).value = 1
     world[dots].visible = 0
     for _ in range(2):
-        canvas = Canvas(fw)
-        vol_paint(fw, dialog, canvas)
+        canvas = vol_paint(fw, dialog)
         assert canvas.texts == [] and vd('vol_dots', C.c_void_p).value is None
 
 
@@ -2350,8 +2330,7 @@ def test_no_volume_dialog_no_volume(fw, world, st, name, below):
         world.window('below')
     dialog = world.window(name, 'dialog')
     world.add(dialog, 'slider_vol', 'slider', value=50)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert canvas.rounded == [] and world.timers == []
 
 
@@ -2360,8 +2339,7 @@ def test_the_bar_s_paint_with_the_volume_on_top_draws_it(fw, world, st):
     theme(fw, CLASSIC)
     system_bar(fw, world)
     dialog, *_ = volume(fw, world, st, 50)
-    canvas = Canvas(fw)
-    paint_bg(fw, dialog, canvas)
+    canvas = bg_canvas(fw, dialog)
     alone = Canvas(fw)
     vol_paint(fw, dialog, alone)
     assert alone.fills and alone.arts
@@ -2373,8 +2351,7 @@ def test_the_volume_panel_s_colour_is_defined(fw, world, st):
     """The panel away from Now Playing: its fill is the fast-scroll letter's, 85% of the dark surface."""
     theme(fw, MINIMAL)
     dialog, *_ = volume(fw, world, st, 50)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     assert canvas.rounded[0][1] == O['LETTER_ALPHA'] << 24 | O['FILL_RGB']
 
 
@@ -2667,8 +2644,7 @@ def test_the_lit_tab_fills_its_own_slot(fw, world, st, lit, light):
     plain = Canvas(fw)
     paint_bg(fw, group, plain)
     world.set(named(world, win, TABS[lit]), 'value', 1)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
+    canvas = bg_canvas(fw, group)
     extra = added(canvas, plain)  # all the plain track's, and more
     x, _, w, _ = world.at(named(world, win, TABS[lit]))
     assert extra and all(x <= fx and fx + fw_ <= x + w for fx, _, fw_, _, _ in extra)
@@ -2679,8 +2655,7 @@ def test_the_lit_tab_fills_its_own_slot(fw, world, st, lit, light):
 def test_the_tab_track_takes_the_half_s_ground(fw, world, st, scheme, light):
     """Nearer the half's paper than its ink: a light track in the light half, a dark one in the dark."""
     win, group = tabs(fw, world, st, light)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
+    canvas = bg_canvas(fw, group)
     _, _, _, h = world.at(group)
     middle = max((f for f in canvas.fills if f[1] == h // 2), key=lambda f: f[2])  # its middle row, across it
     tone, paper, ink = luma(rgb_of(middle[4])), luma(scheme('paper')), luma(scheme('ink'))
@@ -2689,8 +2664,7 @@ def test_the_tab_track_takes_the_half_s_ground(fw, world, st, scheme, light):
 
 def test_each_tab_s_label_has_a_shadow_a_pixel_above_it(fw, world, st):
     win, group = tabs(fw, world, st)
-    canvas = Canvas(fw)
-    paint_bg(fw, group, canvas)
+    canvas = bg_canvas(fw, group)
     boxes = [world.at(named(world, win, n)) for n in TABS]
     assert [(t, r) for t, r, *_ in canvas.texts] == [(world[named(world, win, n)].text, (x, y - 1, w, h))
                                                      for n, (x, y, w, h) in zip(TABS, boxes)]
@@ -2808,8 +2782,7 @@ def slider_page(fw, world, st, kind, value=50, band=True, number=None, look=CLAS
 
 
 def slider_paint(fw, win):
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
+    canvas = bg_canvas(fw, win)
     return canvas
 
 
@@ -3290,8 +3263,7 @@ def test_a_set_date_page_is_painted_as_the_time_form(fw, world, st):
     theme(fw, CLASSIC)
     win = world.window('manualtime_page')
     st('slider_win', C.c_void_p).value = win
-    canvas = Canvas(fw)
-    paint_bg(fw, win, canvas)
+    canvas = bg_canvas(fw, win)
     assert 'Save' in [t for t, *_ in canvas.texts] and canvas.art('classic_light_band_top') == []
 
 

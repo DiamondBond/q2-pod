@@ -325,10 +325,11 @@ class Page:
     def chevron(self, item):
         return any(self.images.get(c) == 'list_into' for c in self.children(item))
 
-    def click(self, text):
-        (item,) = [item for t, item in self.rows() if t.startswith(text)][:1]
-        self.handler(item, EVT_CLICK)()
-        self.settle()
+    def click(self, *texts):
+        for text in texts:
+            (item,) = [item for t, item in self.rows() if t.startswith(text)][:1]
+            self.handler(item, EVT_CLICK)()
+            self.settle()
 
     def edit(self):
         return [w for w in self.alive if self.kind[w] == 'edit'][-1]
@@ -485,9 +486,7 @@ def test_nothing_to_apply_is_display_only_until_an_edit(fw):
     before = dict(p.card.files)
     p.click('Nothing to apply')
     assert p.ui.screen == HOME and p.card.files == before
-    p.click('1  ')
-    p.click('Gain')
-    p.click('+6.0 dB')
+    p.click('1  ', 'Gain', '+6.0 dB')
     p.ret()
     assert p.captions()[0] == 'Apply changes'
     p.click('Apply changes')
@@ -510,8 +509,7 @@ def test_a_preset_s_name_and_a_picked_preamp_show_as_set(fw):
     s.peq.automatic, s.peq.preamp = 2, -4.5
     files = {f'{SAVED}/Rock.peq': b'Q2PEQ02\0' + bytes(s.peq)}
     p = page(fw, s, files).advanced()
-    p.click('Presets')
-    p.click('Rock.peq')
+    p.click('Presets', 'Rock.peq')
     assert 'Presets Rock' in p.captions() and 'Preamp -4.5 dB' in p.captions()
     assert p.title() == 'Preset loaded; choose Apply to activate'
 
@@ -541,8 +539,7 @@ def test_a_file_s_name_too_long_for_its_row_ellipsises_in_the_box_a_plain_row_s_
     fw.mock('widget_use_style', lambda w, name, *_: style.__setitem__(w, C.string_at(name).decode()))
     name = 'LETSHUOER DEFIANT-to-iBASSO Exemplar'
     p = page(fw, files={f'{SAVED}/{name}.peq': b'x', f'{IMPORT}/{name}.txt': b'Preamp: -3 dB\n'}).advanced()
-    p.click('Presets')
-    p.click('Save editor preset')
+    p.click('Presets', 'Save editor preset')
     plain = p.children(p.rows()[0][1])[0]  # Save as Manual 01: a row's plain label
     x, _, w, _ = struct.unpack_from('<4i', p.blocks[plain], 0)
     assert style[plain] == 's_label_white20l'
@@ -654,8 +651,7 @@ def test_a_band_s_screen(fw):
     p.click('1  ')
     assert p.captions() == ['Band On', 'Channels Both', 'Type Peaking', 'Frequency 1000 Hz', 'Gain +6.0 dB', 'Q 1.00']
     assert p.title() == 'Band 1' and p.ui.graph and p.ui.bar is None
-    p.click('Channels')
-    p.click('Type')
+    p.click('Channels', 'Type')
     assert 'Channels Left' in p.captions() and 'Type Low shelf' in p.captions()
     p.click('Band')
     assert p.captions()[:2] == ['Band Off', 'Type Low shelf']  # an off band has no channels
@@ -665,12 +661,9 @@ def test_a_band_s_screen(fw):
 
 def test_a_band_turned_off_and_on_keeps_its_channels(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
-    p.click('1  ')
-    p.click('Channels')
-    p.click('Channels')
+    p.click('1  ', 'Channels', 'Channels')
     assert 'Channels Right' in p.captions()
-    p.click('Band')
-    p.click('Band')
+    p.click('Band', 'Band')
     assert p.captions()[:2] == ['Band On', 'Channels Right'] and p.ui.draft.bands[0].enabled == 3
     p.click('Band')
     p.ret()
@@ -681,21 +674,13 @@ def test_a_band_turned_off_and_on_keeps_its_channels(fw):
 
 def test_a_gain_picked_for_an_off_band_turns_it_on_with_its_channels(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
-    p.click('1  ')
-    p.click('Channels')
-    p.click('Channels')
-    p.click('Band')
-    p.click('Gain')
-    p.click('+3.0 dB')
+    p.click('1  ', 'Channels', 'Channels', 'Band', 'Gain', '+3.0 dB')
     assert p.captions()[:2] == ['Band On', 'Channels Right']
 
 
 def test_a_card_app_s_preset_under_an_open_band_takes_none_of_its_channels(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
-    p.click('1  ')
-    p.click('Channels')
-    p.click('Channels')
-    p.click('Band')
+    p.click('1  ', 'Channels', 'Channels', 'Band')
     assert ask(fw, p.card, b'a1\nFilter 1: OFF PK Fc 2000 Hz Gain 6 dB Q 1\n').startswith(b'a1 ok')
     p.settle()
     p.click('Band')
@@ -721,8 +706,7 @@ def test_the_frequency_menu_and_its_edit(fw):
     edit = p.edit()
     assert p.parent[edit] == p.page and p.text[edit] == '1000' and p.ui.edit == edit
     assert p.handlers(edit, EVT_FOCUS) and not p.handlers(edit, EVT_IM_ACTION)
-    p.click('Step')
-    p.click('Raise')
+    p.click('Step', 'Raise')
     assert p.ui.draft.bands[0].frequency == 1010 and p.text[p.edit()] == '1010' and 'Step 10 Hz' in p.captions()
 
 
@@ -819,8 +803,7 @@ def test_a_picked_preamp_at_its_top_opens_on_its_row_not_auto(fw):
 
 def test_the_gain_picker_is_the_band_s(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
-    p.click('1  ')
-    p.click('Gain')
+    p.click('1  ', 'Gain')
     assert p.title() == 'Band 1 Gain' and len(p.rows()) == 97 and p.props[(p.ui.view, '_ringnav_index')] == 36
     p.ret()
     assert p.ui.screen == BAND
@@ -832,8 +815,7 @@ def test_a_kept_screen_keeps_its_selection_and_scroll(fw):
     p.props[(view, '_ringnav_index')], p.props[(view, 'yoffset')] = 5, 96
     p.click('Enabled On')
     assert p.props[(p.ui.view, '_ringnav_index')] == 5 and p.props[(p.ui.view, 'offset')] == 96
-    p.click('Reset to defaults')
-    p.click('Reset all bands? Confirm')
+    p.click('Reset to defaults', 'Reset all bands? Confirm')
     p.props[(p.ui.view, '_ringnav_index')], p.props[(p.ui.view, 'yoffset')] = 5, 96
     p.click('Apply changes')  # a status message in the title, the rows kept
     assert p.title() == 'Applied' and p.props[(p.ui.view, '_ringnav_index')] == 5 and p.props[(p.ui.view, 'offset')] == 96
@@ -867,8 +849,7 @@ def test_more_than_a_page_of_presets_pages(fw):
 def test_a_page_the_card_no_longer_fills_is_its_last(fw):
     files = {f'{SAVED}/{k:03}.peq': b'x' for k in range(130)}
     p = page(fw, files=files).advanced()
-    p.click('Presets')
-    p.click('Next page')
+    p.click('Presets', 'Next page')
     del p.card.files[f'{SAVED}/128.peq'], p.card.files[f'{SAVED}/129.peq']  # gone from the card meanwhile
     p.props[(p.ui.view, '_ringnav_index')] = 8  # the wheel's row: 129.peq
     p.click('128.peq')
@@ -878,8 +859,7 @@ def test_a_page_the_card_no_longer_fills_is_its_last(fw):
 
 def test_saving_offers_ten_slots_and_asks_before_replacing(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
-    p.click('Presets')
-    p.click('Save editor preset')
+    p.click('Presets', 'Save editor preset')
     assert p.captions() == [f'Save as Manual {k:02}' for k in range(1, 11)] and p.title() == 'Presets'
     p.click('Save as Manual 03')
     assert f'{SAVED}/Manual 03.peq' in p.card.files and p.title() == 'Preset saved; active EQ unchanged'
@@ -893,8 +873,7 @@ def test_saving_offers_ten_slots_and_asks_before_replacing(fw):
 
 def test_a_failed_save_says_so(fw):
     p = page(fw).advanced()
-    p.click('Presets')
-    p.click('Save editor preset')
+    p.click('Presets', 'Save editor preset')
     p.card.fail_writes = True
     p.click('Save as Manual 01')
     assert p.title() == 'Save failed; settings unchanged' and f'{SAVED}/Manual 01.peq' not in p.card.files
@@ -902,9 +881,7 @@ def test_a_failed_save_says_so(fw):
 
 def test_deleting_asks_then_deletes(fw):
     p = page(fw, files={f'{SAVED}/a.peq': b'x'}).advanced()
-    p.click('Presets')
-    p.click('Delete a preset')
-    p.click('a.peq')
+    p.click('Presets', 'Delete a preset', 'a.peq')
     assert p.captions() == ['Delete a.peq? Confirm', 'Cancel']
     assert p.props[(p.ui.view, '_ringnav_index')] == 1  # it opens on Cancel: a second Centre deletes nothing
     assert p.props[(p.ui.view, '_ringnav_count')] == 2  # which the list keeps only on a view it knows the rows of
@@ -931,8 +908,7 @@ def test_resetting_asks_first_and_opens_on_cancel(fw):
     p.ret()
     assert p.ui.screen == HOME and p.ui.draft.bands[0].gain != 0 and not p.ui.dirty
     assert p.props[(p.ui.view, '_ringnav_index')] == 1
-    p.click('Reset to defaults')
-    p.click('Reset all bands? Confirm')
+    p.click('Reset to defaults', 'Reset all bands? Confirm')
     assert p.props[(p.ui.view, '_ringnav_index')] == 1
     assert p.ui.screen == HOME and p.ui.draft.bands[0].gain == 0 and p.ui.dirty
     assert p.title() == 'Reset; choose Apply to activate'
@@ -940,9 +916,7 @@ def test_resetting_asks_first_and_opens_on_cancel(fw):
 
 def test_a_failed_delete_says_so(fw):
     p = page(fw, files={f'{SAVED}/a.peq': b'x'}).advanced()
-    p.click('Presets')
-    p.click('Delete a preset')
-    p.click('a.peq')
+    p.click('Presets', 'Delete a preset', 'a.peq')
     fw.mock('fw_unlink', lambda *_: -1)
     p.click('Delete a.peq? Confirm')
     assert p.title() == 'Delete failed; preset kept'
@@ -950,8 +924,7 @@ def test_a_failed_delete_says_so(fw):
 
 def test_the_stock_presets(fw):
     p = page(fw).advanced()
-    p.click('Presets')
-    p.click('Stock presets')
+    p.click('Presets', 'Stock presets')
     assert p.captions() == ['Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz']
     p.click('Jazz')
     assert p.ui.screen == HOME and 'Presets Jazz' in p.captions() and p.captions()[0] == 'Apply changes'
@@ -959,8 +932,7 @@ def test_the_stock_presets(fw):
 
 def test_an_import_with_a_bad_line_says_which(fw):
     p = page(fw, files={f'{IMPORT}/x.txt': b'Preamp: -3 dB\nnonsense\n'}).advanced()
-    p.click('Presets')
-    p.click('Import from SD /EQ')
+    p.click('Presets', 'Import from SD /EQ')
     assert p.captions() == ['Import all', 'x.txt'] and p.title() == 'Presets'
     p.click('x.txt')
     assert p.title() == 'Line 2: unsupported command' and f'{SAVED}/x.peq' not in p.card.files
@@ -968,8 +940,7 @@ def test_an_import_with_a_bad_line_says_which(fw):
 
 def test_an_import_list_leaves_out_macos_sidecar_files(fw):
     p = page(fw, files={f'{IMPORT}/x.txt': b'Preamp: -3 dB\n', f'{IMPORT}/._x.txt': b'\x00\x05\x16\x07'}).advanced()
-    p.click('Presets')
-    p.click('Import from SD /EQ')
+    p.click('Presets', 'Import from SD /EQ')
     assert p.captions() == ['Import all', 'x.txt']
 
 
@@ -981,8 +952,7 @@ def room(fw, free=64 << 20):
 def importing(fw, files):
     room(fw)
     p = page(fw, files={f'{IMPORT}/{n}': b for n, b in files.items()}).advanced()
-    p.click('Presets')
-    p.click('Import from SD /EQ')
+    p.click('Presets', 'Import from SD /EQ')
     return p
 
 
@@ -992,8 +962,7 @@ def test_import_all_saves_the_new_names_and_counts_the_rest(fw):
                         f'{SAVED}/c.peq': b'mine'})
     room(fw)
     p = p.advanced()
-    p.click('Presets')
-    p.click('Import from SD /EQ')
+    p.click('Presets', 'Import from SD /EQ')
     assert p.captions()[0] == 'Import all'
     p.click('Import all')
     assert f'{SAVED}/a.peq' in p.card.files and f'{SAVED}/b.peq' not in p.card.files
@@ -1030,8 +999,7 @@ def test_import_all_stops_when_the_card_is_nearly_full(fw):
 
 def test_no_imports_says_why(fw):
     p = page(fw).advanced()
-    p.click('Presets')
-    p.click('Import from SD /EQ')
+    p.click('Presets', 'Import from SD /EQ')
     assert p.captions() == [] and p.title() == 'Folder missing or unavailable'
 
 
@@ -1049,14 +1017,12 @@ def test_export_then_import_all_gives_the_presets_back(fw):
     b.balance = -2.0
     room(fw)
     p = page(fw, files={**MOUNTED, f'{SAVED}/A.peq': b'Q2PEQ02\0' + bytes(a), f'{SAVED}/B.peq': b'Q2PEQ02\0' + bytes(b)}).advanced()
-    p.click('Presets')
-    p.click('Export to SD /EQ')
+    p.click('Presets', 'Export to SD /EQ')
     assert p.title() == 'Exported 2; 0 already there; 0 failed' and p.ui.screen == PRESETS
     assert not [n for n in p.card.files if n.endswith('.tmp')]
     assert p.card.files[f'{IMPORT}/A.txt'].startswith(b'Preamp: -4.5 dB\nChannel: L\nPreamp: -1.5 dB\nChannel: all\n')
     del p.card.files[f'{SAVED}/A.peq'], p.card.files[f'{SAVED}/B.peq']  # an empty Q2
-    p.click('Import from SD /EQ')
-    p.click('Import all')
+    p.click('Import from SD /EQ', 'Import all')
     assert p.title() == 'Imported 2; 0 already saved; 0 failed'
     for name, want in ('A', a), ('B', b):
         got = Preset.from_buffer_copy(p.card.files[f'{SAVED}/{name}.peq'], 8)
@@ -1069,8 +1035,7 @@ def test_export_then_import_all_gives_the_presets_back(fw):
 def test_export_keeps_a_file_already_on_the_card(fw):
     x = b'Q2PEQ02\0' + bytes(default(fw))
     p = page(fw, files={**MOUNTED, f'{IMPORT}/a.txt': b'mine', f'{SAVED}/a.peq': x, f'{SAVED}/b.peq': x}).advanced()
-    p.click('Presets')
-    p.click('Export to SD /EQ')
+    p.click('Presets', 'Export to SD /EQ')
     assert p.title() == 'Exported 1; 1 already there; 0 failed'
     assert p.card.files[f'{IMPORT}/a.txt'] == b'mine' and f'{IMPORT}/b.txt' in p.card.files
 
@@ -1078,28 +1043,23 @@ def test_export_keeps_a_file_already_on_the_card(fw):
 def test_export_counts_a_preset_that_does_not_load_as_failed(fw):
     x = b'Q2PEQ02\0' + bytes(default(fw))
     p = page(fw, files={**MOUNTED, f'{SAVED}/bad.peq': b'x', f'{SAVED}/good.peq': x}).advanced()
-    p.click('Presets')
-    p.click('Export to SD /EQ')
+    p.click('Presets', 'Export to SD /EQ')
     assert p.title() == 'Exported 1; 0 already there; 1 failed'
     assert f'{IMPORT}/good.txt' in p.card.files and not [n for n in p.card.files if n.startswith(f'{IMPORT}/bad')]
 
 
 def test_export_without_a_card_or_a_preset_says_why(fw):
     p = page(fw, files={f'{SAVED}/a.peq': b'Q2PEQ02\0' + bytes(default(fw))}).advanced()
-    p.click('Presets')
-    p.click('Export to SD /EQ')
+    p.click('Presets', 'Export to SD /EQ')
     assert p.title() == 'Folder missing or unavailable' and not [n for n in p.card.files if n.startswith(IMPORT)]
     p = page(fw, files=MOUNTED).advanced()
-    p.click('Presets')
-    p.click('Export to SD /EQ')
+    p.click('Presets', 'Export to SD /EQ')
     assert p.title() == 'No presets found' and not [n for n in p.card.files if n.startswith(IMPORT)]
 
 
 def test_renaming_opens_the_name_with_the_keyboard_up(fw):
     p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()
-    p.click('Presets')
-    p.click('Rename a preset')
-    p.click('Rock.peq')
+    p.click('Presets', 'Rename a preset', 'Rock.peq')
     edit = p.edit()
     assert p.ui.screen == NAMING and p.captions() == ['Rename'] and p.text[edit] == 'Rock' and p.title() == ''
     assert p.props[(edit, 'select_none_when_focused')] == 1 and p.focused[-1] == (edit, 1)
@@ -1113,18 +1073,14 @@ def test_renaming_opens_the_name_with_the_keyboard_up(fw):
 
 def test_return_from_the_name_goes_back_to_the_list(fw):
     p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()
-    p.click('Presets')
-    p.click('Rename a preset')
-    p.click('Rock.peq')
+    p.click('Presets', 'Rename a preset', 'Rock.peq')
     p.ret()
     assert p.ui.screen == RENAMES and p.captions() == ['Rock.peq'] and p.card.files[f'{SAVED}/Rock.peq'] == b'x'
 
 
 def test_a_tap_on_the_row_renames_through_the_edit_s_blur_once(fw):
     p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()
-    p.click('Presets')
-    p.click('Rename a preset')
-    p.click('Rock.peq')
+    p.click('Presets', 'Rename a preset', 'Rock.peq')
     p.text[p.edit()] = 'Jazz'
     row = p.rows()[0][1]
     p.handler(p.edit(), EVT_VALUE_CHANGED)()  # the blur, as the touch leaves the edit
@@ -1135,8 +1091,7 @@ def test_a_tap_on_the_row_renames_through_the_edit_s_blur_once(fw):
 
 def test_return_steps_back_and_leaves_from_the_main_screen(fw):
     p = page(fw).advanced()
-    p.click('Presets')
-    p.click('Stock presets')
+    p.click('Presets', 'Stock presets')
     p.ret()
     assert p.ui.screen == PRESETS
     p.ret()
@@ -1579,8 +1534,7 @@ def test_unapplied_advanced_edits_follow_to_the_new_output(fw):
     p = Page(fw, card)
     fw.fn('eq_output', None, C.c_char_p)(b'3.5mm')
     p.advanced()
-    p.click('Reset to defaults')
-    p.click('Reset all bands? Confirm')
+    p.click('Reset to defaults', 'Reset all bands? Confirm')
     fw.fn('eq_output', None, C.c_char_p)(b'usb')
     p.settle()
     assert p.ui.draft.bands[0].gain == 0 and p.ui.dirty and p.captions()[0] == 'Apply changes' and p.captions()[2] == 'Enabled Off'
@@ -1706,13 +1660,11 @@ def test_auto_with_a_balance_reads_back_picked_at_its_48_khz_cut(fw):
 def test_a_card_app_s_preset_replaces_the_open_page_s_unapplied_edits_and_its_switch_keeps_them(fw):
     card = Card(fw, {ACTIVE: saved(state(fw, EQ_PEQ, peq=peak(fw, 6)))})
     p = Page(fw, card).advanced()
-    p.click('Reset to defaults')
-    p.click('Reset all bands? Confirm')
+    p.click('Reset to defaults', 'Reset all bands? Confirm')
     ask(fw, card, b'e1\nFilter 1: ON PK Fc 500 Hz Gain -3 dB Q 2\n')
     p.settle()
     assert not p.ui.dirty and p.ui.draft.bands[0].frequency == 500 and p.captions()[0] == 'Nothing to apply'
-    p.click('Reset to defaults')
-    p.click('Reset all bands? Confirm')
+    p.click('Reset to defaults', 'Reset all bands? Confirm')
     ask(fw, card, b'e2\noff')
     p.settle()
     assert p.ui.dirty and p.ui.draft.bands[0].gain == 0 and p.captions()[2] == 'Enabled Off'

@@ -77,6 +77,11 @@ class Tap:
         self.ms += ms
         self.fw.fn('airplay_poll', None)()
 
+    def shown(self, **fields):
+        """What the app writes, then a UI pass."""
+        self.app(**fields)
+        self.poll()
+
     def settle(self):
         """The volume left alone until its held save is written (output_volume.c's VOLUME_SAVE_MS)."""
         self.ms += 60000
@@ -134,8 +139,7 @@ def test_the_app_running_puts_the_filter_in_the_chain_with_the_eq_off_once_somet
     tap, chained = Tap(fw), fw.var('peq_chained', C.c_int)
     tap.poll()  # the app idle: no speaker asked for
     tap.status = STOPPED
-    tap.app(state=CAST_CONNECTING, spk=45)
-    tap.poll()  # nothing plays: an attach might not stick (crossfade.c peq_chain)
+    tap.shown(state=CAST_CONNECTING, spk=45)  # nothing plays: an attach might not stick (crossfade.c peq_chain)
     assert chained.value == 0
     assert tap.volume.value == 60 and not tap.saved()  # no speaker plays yet: the earphones' level stays
     tap.status = PLAYING
@@ -179,8 +183,7 @@ def test_tags_past_the_track_file_s_buffer_are_cut_inside_it_with_a_newline_last
     title = b'T' * (size - len(head) - {'in a tag': 303, 'in a key': 5, 'after a key': 8}[cut])
     Queue(fw, mcl, [records.song(b'/m/a.flac', title=title, artist=b'One\r\nTwo' + b'A' * 400, album=b'Al')])
     fw.mock('player_playtime_and_length', lambda sec, total, *_: C.memmove(total, struct.pack('<i', 200), 4) and 0)
-    tap.app(state=CAST_CONNECTING)
-    tap.poll()
+    tap.shown(state=CAST_CONNECTING)
     lines = head + title + b'\nartist=One  Two' + b'A' * 400 + b'\nalbum=Al\nlength=200\n'
     assert lines[:size - 1].endswith({'in a tag': b'AAAA', 'in a key': b'\nart', 'after a key': b'\nartist'}[cut])  # the fixture
     out = files.files[TRACK]
@@ -193,8 +196,7 @@ def test_a_negative_length_is_written_as_0(fw, mcl, records):
     tap, files = Tap(fw), Files(fw)
     Queue(fw, mcl, [records.song(b'/m/b.flac')])
     fw.mock('player_playtime_and_length', lambda sec, total, *_: C.memmove(total, struct.pack('<i', -1), 4) and 0)
-    tap.app(state=CAST_CONNECTING)
-    tap.poll()
+    tap.shown(state=CAST_CONNECTING)
     assert files.files[TRACK] == b'path=/m/b.flac\ntitle=b.flac\nartist=\nalbum=\nlength=0\n'
 
 
@@ -202,8 +204,7 @@ def test_a_negative_length_is_written_as_0(fw, mcl, records):
 @pytest.mark.parametrize('end', ['stopped', 'the app gone'])
 def test_a_speaker_takes_its_own_volume_and_the_earphones_level_and_limit_come_back(fw, end):
     tap = Tap(fw)
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     assert (tap.volume.value, tap.limit.value) == (20, 100)  # the limit is the earphones'
     assert tap.saved() == [(60, b'PLAYSET', b'VOLUME')]
     assert not tap.set()  # the output keeps the earphones' level: its last half second plays through it
@@ -236,12 +237,10 @@ def test_a_speaker_plays_with_headphones_required_and_none_connected_then_the_sw
     tap = Tap(fw)
     switch, pauses = required(fw, 1)
     tap.status = PAUSED
-    tap.app(state=CAST_CONNECTING)  # a speaker picked: the app starts it once the Q2 plays
-    tap.poll()
+    tap.shown(state=CAST_CONNECTING)  # a speaker picked: the app starts it once the Q2 plays
     assert switch.value == 0  # so the Play stock's check refuses with none connected goes through
     tap.status = PLAYING
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     assert switch.value == 0
     if end == 'stopped':
         tap.app(state=CAST_OFF)
@@ -261,22 +260,18 @@ def test_a_speaker_stopping_pauses_only_with_the_switch_on_none_connected_and_pl
     tap = Tap(fw)
     switch, pauses = required(fw, on, jack)
     tap.way = way
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     tap.status = status
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     assert switch.value == on and pauses() == 0
 
 
 def test_the_switch_turned_on_while_a_speaker_plays_stays_on(fw):
     tap = Tap(fw)
     switch, _ = required(fw, 0, jack=1)
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     switch.value = 1  # Playback's row
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     assert switch.value == 1
 
 
@@ -284,12 +279,10 @@ def test_the_switch_turned_on_while_a_speaker_plays_stays_on(fw):
 def test_a_volume_saved_while_a_speaker_plays_is_the_speaker_s_never_the_earphones(fw, way, key):
     tap = Tap(fw)
     tap.way = way
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     tap.save(25, b'PLAYSET', b'VOLUME')  # the wheel
     tap.settle()
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     tap.settle()
     tap.save(61, b'PLAYSET', b'VOLUME')
     tap.settle()
@@ -301,8 +294,7 @@ def test_a_volume_saved_while_a_speaker_plays_is_the_speaker_s_never_the_earphon
 def test_a_speaker_s_volume_still_to_save_as_it_stops_lands_under_its_own_key(fw, way, key):
     tap = Tap(fw)
     tap.way = way
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     for v in (21, 22, 23):  # the wheel, a tick a pass
         tap.volume.value = v
         tap.save(v, b'PLAYSET', b'VOLUME')
@@ -316,8 +308,7 @@ def test_a_speaker_s_volume_still_to_save_as_it_stops_lands_under_its_own_key(fw
 def test_an_app_back_with_no_volume_of_its_own_finds_the_wheel_s_last_level_not_the_one_before(fw):
     tap, config = Tap(fw), Config(fw, AIRVOL=b'40')
     fw.mock('stock_write_config_trampoline', lambda v, s, k, *_: config.values.__setitem__(C.string_at(k), b'%d' % v))
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     tap.volume.value = 25  # the wheel, its save still held
     tap.save(25, b'PLAYSET', b'VOLUME')
     tap.t.spk, tap.t.spk_seq = -1, tap.t.spk_seq + 1  # the app reconnected and names no level
@@ -331,13 +322,11 @@ def test_an_output_changed_meanwhile_gets_its_own_saved_level_within_the_limit(f
     tap.way = began
     bt_device(fw, A_MAC)
     Config(fw, **{key: b'90'})
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     fw.fn('ringnav_output', C.c_int, C.c_int)(became)  # Bluetooth earphones come or go: stock's mclSetOutputWay, hooked
     tap.way = became
     assert tap.volume.value == 20 and tap.saved() == [(60, b'PLAYSET', b'BT_VOLUME' if began else b'VOLUME')]  # the speaker's level is no earphones'
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     assert tap.volume.value == 80 and tap.set()[-1] == (80, 1)  # that output's 90, held to the limit
 
 
@@ -347,14 +336,12 @@ def test_a_bluetooth_device_changed_while_a_speaker_plays_gets_its_own_level_aft
     Config(fw, BTVAABBCCDDEEFF=b'30')
     fw.fn('ringnav_output', C.c_int, C.c_int)(1)  # A connects: none of its own, the wired 60
     tap.way = 1
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     bt_device(fw, B_MAC)
     look = fw.fn('bt_device_poll', None)
     look()
     assert tap.volume.value == 20  # the speaker's, still
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     assert tap.volume.value == 60  # A's, from RAM
     look()
     assert tap.volume.value == 30 and tap.set()[-1] == (30, 1)  # then B's own
@@ -371,20 +358,17 @@ def test_the_speaker_s_volume_is_the_app_s_word_or_the_one_it_last_had(fw, seq, 
     tap = Tap(fw)
     Config(fw, **({'AIRVOL': last} if last else {}))
     tap.t.spk, tap.t.spk_seq = spk, seq
-    tap.app(state=CAST_ON)
-    tap.poll()
+    tap.shown(state=CAST_ON)
     assert tap.volume.value == want
 
 
 def test_a_volume_the_app_says_anew_is_taken_while_the_speaker_plays(fw):
     tap = Tap(fw)
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     tap.volume.value = 30  # the wheel, since
     tap.poll()
     assert tap.volume.value == 30
-    tap.app(spk=45)  # set on the speaker itself, or the app reconnected
-    tap.poll()
+    tap.shown(spk=45)  # set on the speaker itself, or the app reconnected
     assert tap.volume.value == 45 and tap.limit.value == 100
 
 
@@ -413,13 +397,11 @@ def test_the_row_names_the_speaker_while_one_plays(fw):
     tap, more = Tap(fw), More(fw)
     tap.files.add(BIN)
     more.open()
-    tap.app(state=CAST_ON, spk=20)
-    tap.poll()
+    tap.shown(state=CAST_ON, spk=20)
     more.open()  # a speaker with no name yet
     tap.app(speaker=b'Kitchen')
     more.open()
-    tap.app(state=CAST_OFF)
-    tap.poll()
+    tap.shown(state=CAST_OFF)
     more.open()  # stopped: the name stays in the file
     assert more.texts == ['AirPlay', 'AirPlay', 'AirPlay: Kitchen', 'AirPlay']
 

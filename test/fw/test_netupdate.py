@@ -2283,6 +2283,13 @@ class UpdateRow:
         return self.text.get(self.LABEL)
 
 
+def pressed(fw):
+    """An UpdateRow, pressed."""
+    row = UpdateRow(fw)
+    row.press()
+    return row
+
+
 def test_system_update_s_second_row_becomes_the_online_update(fw):
     row = UpdateRow(fw)
     assert row.result == 7 and row.names == {row.BUTTON: b'2'}  # a name stock's own click ignores
@@ -2298,8 +2305,7 @@ def test_a_page_laid_out_otherwise_stays_stock_s(fw, children, win):
 
 def test_a_press_downloads_a_newer_release_and_hands_it_to_stock_s_card_update(fw):
     card = slot(fw, {TAR: b'old'})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     assert row.nu.state == NU_RUNNING and row.label() == 'Checking…' and row.wait() == RET_REPEAT
     seen = []
     Net(fw, replies(), during=lambda k: seen.append((row.wait(), row.label())), only=GET)
@@ -2317,8 +2323,7 @@ def test_a_press_downloads_a_newer_release_and_hands_it_to_stock_s_card_update(f
 
 def test_the_release_is_read_under_checking_not_a_percentage(fw):
     slot(fw)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     seen = []
     Net(fw, replies(api=(0, 200, None, tar_json() + b' ' * 4096)), during=lambda k: seen.append(row.wait() and row.label()), only=API)
     row.run()
@@ -2327,8 +2332,7 @@ def test_the_release_is_read_under_checking_not_a_percentage(fw):
 
 def test_a_second_press_cancels_mid_download_and_keeps_the_old_tar(fw):
     card = slot(fw, {TAR: b'old'})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     seen = []
 
     def during(k):
@@ -2344,8 +2348,7 @@ def test_a_second_press_cancels_mid_download_and_keeps_the_old_tar(fw):
 
 def test_leaving_the_page_mid_download_cancels_it_and_keeps_the_part(fw):
     card = slot(fw, {TAR: b'old'})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, replies(), during=lambda k: k == 1 and row.leave(), only=GET)
     row.run()
     assert row.wait() == 0 and row.toasts == ['Download cancelled'] and row.tr == {} and not row.flashed
@@ -2354,8 +2357,7 @@ def test_leaving_the_page_mid_download_cancels_it_and_keeps_the_part(fw):
 
 def test_a_press_carries_on_from_the_part_and_says_how_far_the_whole_is(fw):
     card = slot(fw, {TAR: b'old', PART: BODY[:HALF]})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     seen = []
     net = Net(fw, replies(), during=lambda k: seen.append(row.wait() and row.label()), only=GET)
     row.run()
@@ -2366,8 +2368,7 @@ def test_a_press_carries_on_from_the_part_and_says_how_far_the_whole_is(fw):
 
 def test_the_row_says_how_far_it_was_and_then_that_it_is_reconnecting(fw):
     card = slot(fw, {PART: BODY[:HALF]})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     seen = []
     fw.mock('fw_usleep', lambda us, *_: seen.append(row.wait() and row.label()))
     Net(fw, replies(asset=[(7, 0, None), (0, 200, None, BODY)]))
@@ -2378,8 +2379,7 @@ def test_the_row_says_how_far_it_was_and_then_that_it_is_reconnecting(fw):
 @pytest.mark.parametrize('how', ['press', 'leave'])
 def test_a_cancel_after_the_last_byte_still_keeps_the_old_tar(fw, how):
     card = slot(fw, {TAR: b'old'})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, replies(), during=lambda k: k == CHUNKS - 1 and getattr(row, how)(), only=GET)
     row.run()
     assert card.written[PART] == BODY  # no progress call left to end it: the transfer itself came whole
@@ -2391,8 +2391,7 @@ def test_a_cancel_after_the_last_byte_still_keeps_the_old_tar(fw, how):
 def test_a_part_the_card_can_t_sync_never_replaces_the_tar(fw):
     card = slot(fw, {TAR: b'old'})
     fw.mock('fw_fsync', lambda fd, *_: -1 if card.names[fd - 100] == PART else 0)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, replies())
     row.run()
     assert row.wait() == 0 and row.toasts == ["Can't write to the card"] and not row.flashed
@@ -2401,8 +2400,7 @@ def test_a_part_the_card_can_t_sync_never_replaces_the_tar(fw):
 
 def test_a_download_finished_off_the_page_waits_for_the_card_update(fw):
     card = slot(fw)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, replies())
     row.run()
     row.leave()
@@ -2422,8 +2420,7 @@ def test_a_download_finished_off_the_page_waits_for_the_card_update(fw):
 ])
 def test_each_ending_says_why_and_keeps_the_old_tar(fw, answers, said):
     card = slot(fw, {TAR: b'old'})
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, answers)
     row.run()
     assert row.wait() == 0 and row.toasts == [said] and not row.flashed and row.tr == {row.LABEL: 'update_online'}
@@ -2432,8 +2429,7 @@ def test_each_ending_says_why_and_keeps_the_old_tar(fw, answers, said):
 
 def test_a_card_without_the_room_says_how_much_more(fw):
     card = slot(fw, {TAR: b'old'}, free=RESERVE)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     net = Net(fw, replies())
     row.run()
     assert row.wait() == 0 and row.toasts == ['Needs 1 MB more space'] and ASSET not in net.urls  # 2 x 256 KB short
@@ -2449,8 +2445,7 @@ def test_a_full_card_fails_the_write_and_says_so(fw):
         return n
     fw.mock('fw_fwrite', fwrite)
     fw.mock('fw_ferror', lambda f, *_: card.names[f] == PART)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     net = Net(fw, replies())
     row.run()
     assert net.urls == [LATEST, API + NEWER, ASSET] and row.wait() == 0 and row.toasts == ["Can't write to the card"]
@@ -2479,8 +2474,7 @@ def test_a_press_without_wifi_or_a_thread_starts_nothing(fw):
 
 def test_presses_between_the_end_and_the_join_do_nothing(fw):
     Disk(fw)
-    row = UpdateRow(fw)
-    row.press()
+    row = pressed(fw)
     Net(fw, {LATEST: (0, 302, TAG_URL + TAG)})
     row.run()
     row.press()
@@ -2788,6 +2782,16 @@ class Store:
         rows = app_rows(self.sh)
         self.fw.fn('netupdate__sh_click', C.c_int, C.c_void_p, C.c_void_p)(rows[r] if r < len(rows) else r, None)
 
+    def online_click(self, r=1):
+        """Wi-Fi up, then row r's click."""
+        self.wifi = 1
+        self.click(r)
+
+    def run_click(self):
+        """The job run to its end, then row 1's click."""
+        self.run()
+        self.click(1)
+
     def click_all(self):
         self.fw.fn('netupdate__sh_click', C.c_int, C.c_void_p, C.c_void_p)(list(self.sh.map).index(ROW_ALL), None)
 
@@ -2985,8 +2989,7 @@ def test_an_app_dropped_since_the_cards_list_is_not_installed_with_no_check_run(
     net = store_net(fw, listed=b'me/q2-bar Bar\n')
     s = Store(fw, card, wifi=0)
     assert s.sh.job == 0 and s.labels() == ['Install']
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.sh.job == JOB_INSTALL and s.check_label().strip() == '' and s.labels() == ['Checking…']
     assert s.run() == 0 and s.toasts == ['No update for this build']
     assert net.urls == [LIST_URL] and FOO_APP not in card.files and not card.of('mkdir')
@@ -3023,8 +3026,7 @@ def test_an_app_installs_only_from_the_repo_the_list_names_now(fw, listed):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     net = store_net(fw, listed=listed)
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ['No update for this build']
     assert net.urls == [LIST_URL] and FOO_APP not in card.files
 
@@ -3033,8 +3035,7 @@ def test_an_install_asks_for_the_list_then_the_release_and_its_zip(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     net = store_net(fw, listed=b'# apps\nme/q2-bar Bar\nme/q2-foo Foo renamed\n')
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ['Foo is ready in Streaming'] and card.files[FOO_APP] == FOO['.foo/q2-foo']
     assert [u.split(b'/')[2] for u in net.urls] == [b'raw.githubusercontent.com', b'api.github.com', b'h']
     assert card.files[SOURCES] == b'me/q2-foo Foo\n' and s.labels() == ['Installed']  # the page's list is the check's to change
@@ -3044,8 +3045,7 @@ def test_an_install_cancelled_while_it_asks_for_the_list_installs_nothing(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     net = store_net(fw)
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     s.click()  # the same row again, before the list is in
     assert s.sh.cancel == 1 and s.run() == 0 and s.toasts == ['Download cancelled']
     assert net.urls == [LIST_URL] and FOO_APP not in card.files
@@ -3111,8 +3111,7 @@ def needing(fw, plex=b'needs=vault\n', vault=b'', x=b'', installed=(), listed=NE
 
 def test_an_install_brings_what_it_needs(fw):
     s, card = needing(fw)
-    s.run()
-    s.click(1)
+    s.run_click()
     assert s.run() == 0 and s.toasts[-2:] == ['Plex is ready in Streaming', 'Also installing Vault, which Plex needs']
     assert s.sh.job == JOB_INSTALL and s.sh.app == 1 and s.sh.chained == 1
     assert s.run() == 0 and s.sh.job == 0 and s.toasts[-1] == 'Vault is ready in Streaming'
@@ -3123,8 +3122,7 @@ def test_an_update_brings_the_needs_it_adds(fw):
     s, card = needing(fw, plex=b'needs=vault\n', installed=[b'plex'])
     card.files[b'/mnt/mmc/.plex/q2app'] = b'name=Plex\n'  # the installed Plex needs nothing yet
     card.files[b'/mnt/mmc/.q2/apps/plex.tag'] = b'1.0'  # listed at 2.0: an update
-    s.run()
-    s.click(1)
+    s.run_click()
     assert s.run() == 0 and s.toasts[-2:] == ['Plex is ready in Streaming', 'Also installing Vault, which Plex needs']
     assert s.sh.job == JOB_INSTALL and s.sh.app == 1 and s.sh.chained == 1
     assert s.run() == 0 and s.sh.job == 0 and b'/mnt/mmc/.vault/q2-vault' in card.files
@@ -3132,23 +3130,20 @@ def test_an_update_brings_the_needs_it_adds(fw):
 
 def test_a_needed_app_already_installed_isn_t_installed_again(fw):
     s, card = needing(fw, installed=[b'vault'])
-    s.run()
-    s.click(1)
+    s.run_click()
     assert s.run() == 0 and s.sh.job == 0 and s.toasts[-1] == 'Plex is ready in Streaming'
 
 
 def test_a_needed_app_not_listed_is_skipped(fw):
     s, card = needing(fw, plex=b'needs=nothere\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     assert s.run() == 0 and s.sh.job == 0 and s.toasts[-1] == 'Plex is ready in Streaming'
 
 
 @pytest.mark.parametrize('how', ['no network', 'cancelled'])
 def test_a_failed_or_cancelled_install_brings_nothing(fw, how):
     s, card = needing(fw)
-    s.run()
-    s.click(1)
+    s.run_click()
     if how == 'cancelled':
         s.click(1)
     else:
@@ -3159,8 +3154,7 @@ def test_a_failed_or_cancelled_install_brings_nothing(fw, how):
 
 def test_a_chained_install_doesn_t_chain_further(fw):
     s, card = needing(fw, vault=b'needs=x\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.job == JOB_INSTALL and s.sh.app == 1
     assert s.run() == 0 and s.sh.job == 0 and s.toasts[-1] == 'Vault is ready in Streaming'
@@ -3169,8 +3163,7 @@ def test_a_chained_install_doesn_t_chain_further(fw):
 
 def test_an_app_naming_a_need_twice_installs_it_once(fw):
     s, card = needing(fw, plex=b'needs=vault, vault ,vault\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.queued == 0 and s.sh.job == JOB_INSTALL
     s.run()
@@ -3179,8 +3172,7 @@ def test_an_app_naming_a_need_twice_installs_it_once(fw):
 
 def test_a_need_installed_while_the_first_ends_is_skipped(fw):
     s, card = needing(fw, plex=b'needs=vault,x\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.app == 1 and s.sh.queued == 1
     card.files[b'/mnt/mmc/.q2/apps/x.tag'] = b'2.0'  # Vault's end finds X installed by now
@@ -3190,8 +3182,7 @@ def test_a_need_installed_while_the_first_ends_is_skipped(fw):
 
 def test_two_apps_needing_one_install_it_once(fw):
     s, card = needing(fw, x=b'needs=vault\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     s.run()
     assert s.sh.job == 0 and s.labels() == ['Installed', 'Installed', 'Install']
@@ -3203,15 +3194,13 @@ def test_two_apps_needing_one_install_it_once(fw):
 
 def test_a_dropped_needed_app_isn_t_brought_along(fw):
     s, card = needing(fw, listed=b'me/q2-plex Plex\n-me/q2-vault Vault\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     assert s.run() == 0 and s.sh.job == 0 and s.toasts[-1] == 'Plex is ready in Streaming'
 
 
 def test_cancelling_a_chained_install_stops_the_chain(fw):
     s, card = needing(fw, plex=b'needs=vault,x\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.app == 1 and s.sh.chained == 1 and s.sh.queued == 1
     s.click(2)  # Vault's row
@@ -3232,8 +3221,7 @@ def test_an_install_that_fails_part_way_brings_nothing(fw):
                                               (b'https://api', (0, 403, None, b'{}'), 'GitHub is busy, try later')])
 def test_a_chained_install_without_wifi_or_with_github_busy_doesn_t_start_the_next(fw, url, reply, said):
     s, card = needing(fw, plex=b'needs=vault,x\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.app == 1 and s.sh.queued == 1
     s.net.replies[url] = reply
@@ -3251,8 +3239,7 @@ def test_a_press_with_no_job_running_clears_the_queue(fw):
 
 def test_a_failed_chained_install_is_followed_by_the_next(fw):
     s, card = needing(fw, plex=b'needs=vault,x\n')
-    s.run()
-    s.click(1)
+    s.run_click()
     s.run()
     assert s.sh.app == 1 and s.sh.queued == 1
     card.unpack_fails = 1
@@ -3443,8 +3430,7 @@ def test_an_install_that_fails_says_why_and_leaves_the_card_alone(fw, case, said
     card.unpack_fails = case.get('unpack', 0)
     store_net(fw, case.get('files', FOO), **{k: v for k, v in case.items() if k in ('api', 'zip', 'size')})
     s = Store(fw, card, wifi=0, free=case.get('free', 1 << 30))
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == [said] and s.labels() == ['Install']
     assert sorted(card.files) == [SOURCES, MOUNTS]
 
@@ -3457,8 +3443,7 @@ def test_a_zip_that_isnt_the_one_the_release_s_digest_names_is_never_unpacked(fw
     assert len(other) == len(app_zip(FOO))
     store_net(fw, zip=(0, 200, None, other))
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ['The download is not a usable app'] and s.labels() == ['Install']
     assert sorted(card.files) == [SOURCES, MOUNTS] and not [c for c, in card.of('system') if b'unzip' in c]
 
@@ -3469,8 +3454,7 @@ def test_a_zip_the_card_cant_give_back_is_a_card_error(fw):
     fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(path) == part and b'r' in C.string_at(mode) else card.fopen(path, mode))
     store_net(fw)
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ["Can't write to the card"] and sorted(card.files) == [SOURCES, MOUNTS]
 
 
@@ -3479,8 +3463,7 @@ def test_a_release_whose_zip_has_no_digest_installs_as_before(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     store_net(fw, api=(0, 200, None, github('2.0', ('app.zip', len(app_zip(FOO))))))
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ['Foo is ready in Streaming'] and card.files[FOO_APP] == FOO['.foo/q2-foo']
 
 
@@ -3489,8 +3472,7 @@ def test_rockbox_installs_keeping_its_config_and_says_where_its_row_is(fw):
     store_net(fw, {'.rockbox/rockbox': b'bin', '.rockbox/config.cfg': b'defaults', '.rockbox/fonts/a.fnt': b'font'},
               listed=b'x/q2-rockbox Rockbox\n')
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     # its q2app (row=library) isn't in this zip: the generic toast's place is Streaming's, as for any app without one
     assert s.run() == 0 and s.toasts == ['Rockbox is ready in Streaming'] and s.labels() == ['Installed']
     assert card.files[b'/mnt/mmc/.rockbox/config.cfg'] == b'mine' and card.files[b'/mnt/mmc/.rockbox/rockbox'] == b'bin'
@@ -3505,8 +3487,7 @@ def test_the_themes_come_with_rockbox_and_go_before_it(fw):
     store_net(fw, {'.rockbox/wps/a.wps': b'wps', '.rockbox/fonts/a.fnt': b'font'}, listed=card.files[SOURCES])
     s = Store(fw, card, wifi=0)
     assert s.labels() == ['Installed', 'Install']
-    s.wifi = 1
-    s.click(2)
+    s.online_click(2)
     assert s.run() == 0 and s.toasts == ["Rockbox Themes are ready in Rockbox's Theme Settings"]
     assert s.labels() == ['Installed', 'Installed'] and card.files[b'/mnt/mmc/.rockbox/wps/a.wps'] == b'wps'
     s.click(1)
@@ -3539,8 +3520,7 @@ def test_the_themes_pressed_once_rockbox_left_the_card_ask_for_it(fw):
     s = Store(fw, card, wifi=0)
     assert len(s.labels()) == 2  # Rockbox and its themes
     del card.files[b'/mnt/mmc/.rockbox/rockbox']
-    s.wifi = 1
-    s.click(2)
+    s.online_click(2)
     assert s.toasts == ['Install Rockbox first'] and s.sh.job == 0
 
 
@@ -3550,8 +3530,7 @@ def test_spotify_installs_with_librespot_stopped_and_its_cache_kept(fw):
     store_net(fw, {'.spotify/librespot': b'bin', '.spotify/run': b'sh', '.spotify/cache/x': b'theirs', '.spotify/.cache-size': b'0'},
               listed=b'x/q2-librespot Spotify\n')
     s = Store(fw, card, wifi=0)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.run() == 0 and s.toasts == ['Spotify is ready in Streaming']
     assert card.files[b'/mnt/mmc/.spotify/cache/x'] == b'mine' and card.files[b'/mnt/mmc/.spotify/.cache-size'] == b'2G'
     assert card.files[b'/mnt/mmc/.spotify/librespot'] == b'bin'
@@ -3633,8 +3612,7 @@ def test_asking_whether_an_erase_runs_starts_and_stops_nothing(fw, running):
 def test_a_job_that_can_t_start_says_so_and_the_row_stays(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     s = Store(fw, card, wifi=0, thread=11)
-    s.wifi = 1
-    s.click()
+    s.online_click()
     assert s.toasts == ["Can't start the download"] and s.sh.job == 0 and not s.sh.running and s.labels() == ['Install']
 
 
@@ -4749,8 +4727,7 @@ def test_a_theme_installs_into_its_folder_and_removes_without_a_trace(fw):
     s = theme_store(fw)
     s.card.files[PICK] = theme_txt(b'1')  # after the page's start, which ends a pick of another base
     before = on_card(s.card)
-    s.wifi = 1
-    s.click(1)  # Chalk's Install
+    s.online_click(1)  # Chalk's Install
     assert s.sh.job == JOB_INSTALL and s.sh.app == TH_ROW and fw.fn('shelf_busy', C.c_char_p)() is None
     assert s.run() == 0 and s.toasts[-1] == 'Card theme saved. Restart to apply' and s.labels() == ['Installed', 'Install']
     assert s.net.urls == [TH_GET + b'chalk-2/chalk.zip']
@@ -4777,8 +4754,7 @@ def test_an_update_of_the_theme_in_use_whose_copy_fails_says_so(fw):
     no_base = b'q2theme 1\nname Chalk\nversion 2\nend\n'
     s = theme_store(fw, {CHALK: theme_txt(b'1')}, zip_=theme_zip(files={'Q2Pod/themes/chalk/theme.txt': no_base}))
     s.card.files[PICK] = theme_txt(b'1')
-    s.wifi = 1
-    s.click(1)
+    s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Could not save card theme' and s.labels()[0] == 'Installed'
     assert s.card.files[CHALK] == no_base and s.card.files[PICK] == theme_txt(b'1')
 
@@ -4808,8 +4784,7 @@ def test_a_theme_update_that_fails_leaves_the_folder_there(fw, case, said):
     s.card.unpack_fails = case == 'unpack fails'
     if case == '404':
         s.net.replies[TH_GET] = (0, 404, None, b'')
-    s.wifi = 1
-    s.click(1)
+    s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == said and s.labels()[0] == 'Update' and s.card.files[CHALK] == theme_txt(b'1')
     assert [k for k in s.card.files if k.startswith(b'/mnt/mmc/Q2Pod/')] == [CHALK] and not [k for k in s.card.files if b'staging' in k]
 
@@ -4818,8 +4793,7 @@ def test_a_theme_update_replaces_its_folder_whole(fw):
     """An update's folder takes the old one's place whole: a file the new version dropped goes with the old folder,
     moved aside into staging and deleted with it."""
     s = theme_store(fw, {CHALK: theme_txt(b'1'), b'/mnt/mmc/Q2Pod/themes/chalk/bar.png': b'old'})
-    s.wifi = 1
-    s.click(1)
+    s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
     assert {k: v for k, v in s.card.files.items() if b'/Q2Pod/' in k} == {
         CHALK: theme_txt(), b'/mnt/mmc/Q2Pod/themes/chalk/LICENSE.txt': b'MIT'}
@@ -4831,8 +4805,7 @@ def test_a_theme_of_formats_eight_files_installs(fw):
     files = {f'Q2Pod/themes/chalk/{n}': b'x' for n in ('LICENSE.txt', 'regular.ttf', 'bold.ttf', 'bar.png', 'select.png',
                                                        'playing.png', 'backdrop.png')}
     s = theme_store(fw, zip_=theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(), **files}))
-    s.wifi = 1
-    s.click(1)
+    s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
     assert {k for k in s.card.files if b'/Q2Pod/themes/' in k} == {CHALK, *(b'/mnt/mmc/' + k.encode() for k in files)}
 
@@ -4847,8 +4820,7 @@ def test_a_theme_that_cant_move_into_place_says_so(fw, installed):
     s.card.files[PICK] = theme_txt(b'1')
     rename = s.card.rename
     fw.mock('fw_rename', lambda a, b, *_: -1 if re.search(rb'/staging/.*/Q2Pod/themes/', C.string_at(a)) else rename(a, b))
-    s.wifi = 1
-    s.click(1)
+    s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == "Can't write to the card" and s.labels()[0] == ('Update' if installed else 'Install')
     assert s.card.files[PICK] == theme_txt(b'1') and not [k for k in s.card.files if b'staging' in k]
     assert {k: v for k, v in s.card.files.items() if b'/Q2Pod/' in k} == old
@@ -4885,8 +4857,7 @@ def test_a_theme_pressed_during_a_job_waits_its_turn_inside_the_queue(fw):
     """Pressed while another installs, a theme waits and installs at its turn, as an app does; with the queue full
     (SH_MAX) it is told to wait, as Update All adds nothing more."""
     s = theme_store(fw, listed=LISTED_THEMES + b'quill  1  1  Quill\n')
-    s.wifi = 1
-    s.click(1)  # Chalk
+    s.online_click(1)  # Chalk
     s.click(2)  # Slate, meanwhile
     assert s.labels() == ['Checking…', 'Waiting…', 'Install'] and list(s.sh.wait)[:s.sh.waiting] == [TH_ROW + 1]
     assert s.run() == 0 and s.sh.job == JOB_INSTALL and s.sh.app == TH_ROW + 1  # Slate's turn

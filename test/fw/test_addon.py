@@ -2988,6 +2988,16 @@ class CardGame:
     def poll(self, ms=16):
         addon_poll(self.fw, self.world, ms)
 
+    def feed(self, path, body, ms=16):
+        """path written as the game writes it, then a poll ms on."""
+        self.world.files[path] = body
+        self.poll(ms)
+
+    def finish(self):
+        """The game's process gone, then a poll."""
+        self.exited = True
+        self.poll()
+
     def kills(self):
         return self.world.of('chapter_kill')
 
@@ -3079,8 +3089,7 @@ def test_game_can_give_now_playing_the_screen_and_keys(fw, how):
         fw.var('g_backlight_status', C.c_ubyte).value = 1
         g.poll(500)
     else:
-        g.exited = True
-        g.poll()
+        g.finish()
     assert current[0] == (3 if how == 'home' else 1) and VIEW not in g.world.files
     assert game_front() == (how != 'crash') and fw.var('wheel_raw', C.c_int).value == (how != 'crash')
     if how != 'crash':
@@ -3093,11 +3102,9 @@ def test_game_view_waits_for_the_game_to_give_back_the_audio(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1
     g.world.files[SOUND] = b'game'
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert current[0] == 1 and g.world.files[VIEW] == b'now'
-    g.world.files[SOUND] = b'music'
-    g.poll(500)
+    g.feed(SOUND, b'music', 500)
     assert current[0] == 2 and g.world.files[VIEW] == b'open' and SOUND not in g.world.files
 
 
@@ -3106,8 +3113,7 @@ def test_a_key_held_into_now_playings_open_is_no_pages(fw, code):
     g, current = game_with_view(fw)
     assert g.start() == 1
     assert g.key(KEY_DOWN, code) == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert current[0] == 2
     sent = len(g.sent)
     assert g.key(KEY_DOWN, code) == 1 and g.key(KEY_UP, code) == 1 and len(g.sent) == sent
@@ -3116,8 +3122,7 @@ def test_a_key_held_into_now_playings_open_is_no_pages(fw, code):
 
 def now_playing_opened(g, current):
     """A gameview game's .view asks for Now Playing: it opens over the game."""
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert current[0] == 2
 
 
@@ -3133,8 +3138,7 @@ def test_a_key_held_into_now_playing_stays_eaten_when_the_game_ends_there(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1 and g.key(KEY_DOWN, CENTRE) == 1
     now_playing_opened(g, current)
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.key(KEY_UP, CENTRE) == 1  # the held key's release: eaten
     assert g.key(KEY_DOWN, RETURN) == 0 and g.key(KEY_UP, RETURN) == 0  # Return is stock's again
 
@@ -3236,8 +3240,7 @@ def test_return_held_s_release_while_the_game_ends_is_eaten_and_the_next_press_i
     held(g)
     assert g.key(KEY_UP, RETURN) == 1
     g.poll()  # still ending
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.key(KEY_DOWN, RETURN) == 0
 
 
@@ -3265,8 +3268,7 @@ def test_game_force_close_uses_both_buttons_and_can_be_disabled(fw, off):
     g.poll(1)
     assert g.kills() == ([] if off else [(4242, 15)])
     if not off:
-        g.exited = True
-        g.poll()
+        g.finish()
         assert g.key(KEY_UP, RETURN) == g.key(KEY_UP, CENTRE) == 1
 
 
@@ -3309,8 +3311,7 @@ def test_keys_pressed_on_now_playing_are_its_to_their_releases(fw):
     again or not. It pins addon_game_input's own answer: the input gates before it are not run here."""
     g, current = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     sent = len(g.sent)
     assert g.key(KEY_DOWN, RETURN) == g.key(KEY_UP, RETURN) == 0
     assert g.key(KEY_DOWN, CENTRE) == g.key(KEY_DOWN, RETURN) == 0
@@ -3341,8 +3342,7 @@ def test_a_view_game_s_view_and_quit_files_go_at_its_end(fw, view):
     g = game_with_view(fw)[0] if view else CardGame(fw, switch=SWITCH)
     assert g.start() == 1
     g.world.files[VIEW], g.world.files[QUIT] = b'later', b''
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.on() == 0 and (VIEW in g.world.files, QUIT in g.world.files) == (not view, not view)
 
 
@@ -3371,8 +3371,7 @@ def test_a_dimmed_game_s_view_is_read_every_half_second_only(fw):
     """Dimmed, game_files runs every pass for the dim file, but the view is still read every ADDON_POLL_MS."""
     g, current = game_with_view(fw)  # its panel is on (g_backlight_status 1), so the dim file dims it
     assert g.start() == 1
-    g.world.files[b'/tmp/q2-switch.dim'] = b''
-    g.poll(500)
+    g.feed(b'/tmp/q2-switch.dim', b'', 500)
     g.world.files[VIEW] = b'now'
     for _ in range(3):
         g.poll(16)
@@ -3385,11 +3384,9 @@ def test_a_game_s_sound_request_waits_while_now_playing_is_over_it(fw):
     """A sound request made under Now Playing waits: the game takes no sound and stock's player is left alone."""
     g, current = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert current[0] == 2
-    g.world.files[SOUND] = b'game'
-    g.poll(500)
+    g.feed(SOUND, b'game', 500)
     assert fw.var('addon__gm', Game).audio == 0 and g.world.files[SOUND] == b'game'
     assert not fw.calls('player_stop') and not fw.calls('player_save_stop')
 
@@ -3397,8 +3394,7 @@ def test_a_game_s_sound_request_waits_while_now_playing_is_over_it(fw):
 def test_a_centre_dropped_on_now_playing_stays_dropped_after_the_hand_back(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     sent = len(g.sent)
     g.world.ms += 1
     ringnav_key(fw, KEY_DOWN, RETURN)
@@ -3418,8 +3414,7 @@ def test_a_gameview_game_s_centre_with_return_held_skips_the_rim_s_drop_only_in_
     g, current = game_with_view(fw)
     assert g.start() == 1
     if under:
-        g.world.files[VIEW] = b'now'
-        g.poll(500)
+        g.feed(VIEW, b'now', 500)
         assert current[0] == 2
     codes = []
     fw.mock('stock_input_trampoline', lambda ctx, e, *_: codes.append(C.c_int.from_address(e + 0x18).value) or 0)
@@ -3455,8 +3450,7 @@ def test_an_eaten_centre_pressed_with_return_held_is_eaten_once_and_the_next_pre
     assert g.start() == 1
     g.world.ms += 1
     ringnav_key(fw, KEY_DOWN, CENTRE)  # the game's; its release lost
-    g.exited = True
-    g.poll()
+    g.finish()
     codes = []
     fw.mock('stock_input_trampoline', lambda ctx, e, *_: codes.append(C.c_int.from_address(e + 0x18).value) or 0)
     g.world.ms += 1000
@@ -3473,8 +3467,7 @@ def test_an_eaten_centre_pressed_with_return_held_is_eaten_once_and_the_next_pre
 def test_now_playing_over_a_game_is_no_idle_and_its_back_restarts_the_count(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     g.poll(130000)
     assert not g.kills()
     current[0] = 1
@@ -3485,11 +3478,9 @@ def test_now_playing_over_a_game_is_no_idle_and_its_back_restarts_the_count(fw):
 def test_a_return_held_on_now_playing_as_the_game_ends_is_not_the_next_games(fw):
     g, _ = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert g.key(KEY_DOWN, RETURN) == 0
-    g.exited = True
-    g.poll()
+    g.finish()
     g.exited = False
     assert g.start() == 1 and g.key(KEY_DOWN, RETURN) == 1
 
@@ -3502,15 +3493,13 @@ def test_a_view_is_answered_through_its_tmp_file_and_stays_up_while_its_file_is_
     g, current = game_with_view(fw)
     fw.mock('window_manager', lambda *_: 0x9000)
     assert g.start() == 1
-    g.world.files[VIEW] = asked
-    g.poll(500)
+    g.feed(VIEW, asked, 500)
     assert g.world.files[VIEW] == b'open' and current[0] == 2 and [old for old, new in g.world.of('rename') if new == VIEW] == [VIEW + b'.tmp']
     assert [a[0] for _, a in fw.calls('widget_invalidate_force')] == [0x9000]
     g.poll(500)
     g.poll(500)
     assert fw.fn('addon_game_front', C.c_int)() == 0 and len(g.switched) == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert len(g.switched) == 1 and g.world.files[VIEW] == b'now'
 
 
@@ -3518,8 +3507,7 @@ def test_a_view_answer_that_can_t_be_written_opens_nothing(fw):
     g, current = game_with_view(fw)
     assert g.start() == 1
     g.world.fail_write = lambda name: name == VIEW + b'.tmp'
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     assert fw.fn('addon_game_front', C.c_int)() == 1 and g.switched == [] and current[0] == 1
 
 
@@ -3545,15 +3533,13 @@ def test_a_game_that_can_switch_the_sound_starts_without_it_the_music_left_playi
 @pytest.mark.parametrize('playing, kept, resumed', [(2, 1, [(0,)]), (3, 1, [(1,)]), (1, 0, [])])
 def test_a_game_takes_the_sound_and_gives_it_back_the_music_where_it_was(fw, playing, kept, resumed):
     g, gm = switched(fw, playing)
-    g.world.files[SOUND] = b'game'
-    g.poll(500)
+    g.feed(SOUND, b'game', 500)
     assert gm.audio == 1 and len(fw.calls('player_save_stop')) == kept and len(fw.calls('player_stop')) == 1 - kept
     assert g.world.files[SOUND] == b'plughw:0,0\n' and fw.calls('mclSetMute')  # the jack readied, dac_take
     assert g.key(KEY_DOWN, O['KEY_PLAY']) == 1 and g.sent[-1] == (b'/tmp/q2-switch.input.sock', b'k d %d' % O['KEY_PLAY'])
     g.poll(500)
     assert len(fw.calls('player_save_stop')) == kept and g.world.files[SOUND] == b'plughw:0,0\n'  # its answer, left
-    g.world.files[SOUND] = b'music\n'
-    g.poll(500)
+    g.feed(SOUND, b'music\n', 500)
     assert gm.audio == 0 and SOUND not in g.world.files
     assert [a[:1] for _, a in fw.calls('player_save_start')] == resumed
     assert g.key(KEY_DOWN, O['KEY_PLAY']) == 0
@@ -3571,8 +3557,7 @@ def test_a_switching_game_that_never_took_the_sound_leaves_paused_music_paused_a
 
 def test_a_game_that_ends_with_the_sound_gives_it_back(fw):
     g, gm = switched(fw, 3)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     g.status, g.exited = 11, True  # SIGSEGV
     g.poll()
     assert (gm.pid, gm.audio) == (0, 0) and [a[:1] for _, a in fw.calls('player_save_start')] == [(1,)]
@@ -3591,13 +3576,11 @@ def test_an_output_change_under_the_game_still_leaves_the_music_to_resume(fw, ho
     stopped player: the start is refused and stock's mclSetSavePlayStatus(1) would leave player_save_start nothing."""
     g, gm = switched(fw, 2)
     played_at(fw, 95)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     fw.mock('mclGetSavePlayStatus', lambda *_: 1)  # what the output change left
     fw.mock('mclGetPlayStatus', lambda *_: 3)  # its refused start, paused on nothing
     if how == 'music':
-        g.world.files[SOUND] = b'music\n'
-        g.poll(500)
+        g.feed(SOUND, b'music\n', 500)
     else:
         g.status, g.exited = (0 if how == 'end' else 11), True
         g.poll()
@@ -3610,8 +3593,7 @@ def test_the_game_has_the_sound_through_the_take(fw):
     g, gm = switched(fw)
     seen = []
     fw.mock('player_save_stop', lambda *_: seen.append(fw.fn('addon_game_audio', C.c_int)()) or 0)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     assert seen == [1]
 
 
@@ -3630,8 +3612,7 @@ def test_the_sound_going_to_a_game_pauses_spotify_and_is_a_manual_change(fw, how
     if how == 'a game with the sound starts':
         assert g.start() == 1
     else:
-        g.world.files[SOUND] = b'game'
-        g.poll(500)
+        g.feed(SOUND, b'game', 500)
     assert fw.fn('addon_game_audio', C.c_int)() == 1
     assert sp.active == 0 and (SPOT_SOCK.encode(), b's') in g.sent and ears.epoch > epoch
 
@@ -3641,8 +3622,7 @@ def test_a_game_taking_the_sound_over_bluetooth_is_told_the_device_and_its_volum
     g, gm = switched(fw)
     fw.mock('mclGetOutputWay', lambda *_: 1)
     fw.var('g_volume', C.c_ubyte).value = 40
-    g.world.files[SOUND] = b'game'
-    g.poll(500)
+    g.feed(SOUND, b'game', 500)
     assert g.world.files[SOUND] == b'plug:bluealsa 40\n' and not fw.calls('mclSetMute')  # no DAC to ready: that is the jack's
 
 
@@ -3651,8 +3631,7 @@ def test_a_game_gives_now_playing_the_screen_the_way_stock_s_own_button_opens_it
     game's switch and playback_np's, seen through the same stand-in, are the same page with the same context."""
     g, current = game_with_view(fw)
     assert g.start() == 1
-    g.world.files[VIEW] = b'now'
-    g.poll(500)
+    g.feed(VIEW, b'now', 500)
     fw.fn('playback_np', None)()
     assert g.switched == [(b'playing_page', [0, 0, 0xff, 2])] * 2
 
@@ -3660,8 +3639,7 @@ def test_a_game_gives_now_playing_the_screen_the_way_stock_s_own_button_opens_it
 def test_a_dimmed_game_reads_its_sound_request_every_500_ms_still(fw):
     g, gm = switched(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
-    g.world.files[b'/tmp/q2-switch.dim'] = b'1'
-    g.poll(500)
+    g.feed(b'/tmp/q2-switch.dim', b'1', 500)
     opened = []
     real = g.world.fopen
     fw.mock('fw_fopen', lambda path, mode, *_: opened.append(C.string_at(path)) or real(path, mode))
@@ -3674,28 +3652,23 @@ def test_a_dimmed_game_reads_its_sound_request_every_500_ms_still(fw):
 
 def test_music_asked_with_no_take_leaves_a_paused_queue_alone(fw):
     g, gm = switched(fw, 3)
-    g.world.files[SOUND] = b'music\n'
-    g.poll(500)
+    g.feed(SOUND, b'music\n', 500)
     assert not fw.calls('player_stop') and not fw.calls('player_save_start') and SOUND not in g.world.files
 
 
 def test_nothing_to_resume_clears_a_pause_stuck_on_nothing(fw):
     g, gm = switched(fw, 1)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     fw.mock('mclGetPlayStatus', lambda *_: 3)
-    g.world.files[SOUND] = b'music\n'
-    g.poll(500)
+    g.feed(SOUND, b'music\n', 500)
     assert len(fw.calls('player_stop')) == 2 and not fw.calls('player_save_start')  # the take's, then the stuck pause
 
 
 def test_a_second_game_request_answers_without_readying_the_jack_again(fw):
     g, gm = switched(fw)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     mutes = len(fw.calls('mclSetMute'))
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
     assert len(fw.calls('mclSetMute')) == mutes and len(fw.calls('player_save_stop')) == 1
     assert g.world.files[SOUND] == b'plughw:0,0\n'
 
@@ -3705,10 +3678,8 @@ def test_headphones_required_is_left_to_stock_s_resume(fw):
     stock's no-headset page under the game."""
     g, gm = switched(fw)
     fw.mock('check_forbid_play_no_headset', lambda *_: 1)
-    g.world.files[SOUND] = b'game\n'
-    g.poll(500)
-    g.world.files[SOUND] = b'music\n'
-    g.poll(500)
+    g.feed(SOUND, b'game\n', 500)
+    g.feed(SOUND, b'music\n', 500)
     assert not fw.calls('check_forbid_play_no_headset') and [a[:1] for _, a in fw.calls('player_save_start')] == [(0,)]
 
 
@@ -3755,8 +3726,7 @@ def backlight(fw):
 
 def test_a_game_dims_the_panel_and_brings_it_back_the_setting_untouched(fw):
     g = dimmable(fw)
-    g.world.files[DIM] = b'1'
-    g.poll(499)
+    g.feed(DIM, b'1', 499)
     assert backlight(fw) == []  # looked at every ADDON_POLL_MS
     g.poll(1)
     assert backlight(fw) == [1] and fw.var('addon__gm', Game).dim == 1
@@ -3771,8 +3741,7 @@ def test_a_game_dims_the_panel_and_brings_it_back_the_setting_untouched(fw):
 @pytest.mark.parametrize('status', [0, 11])  # its own end, a SIGSEGV
 def test_a_game_that_ends_dimmed_gives_the_panel_back(fw, status):
     g = dimmable(fw, 7)
-    g.world.files[DIM] = b'1'
-    g.poll(500)
+    g.feed(DIM, b'1', 500)
     g.status, g.exited = status, True
     g.poll()
     assert backlight(fw) == [1, 8] and DIM not in g.world.files
@@ -3780,8 +3749,7 @@ def test_a_game_that_ends_dimmed_gives_the_panel_back(fw, status):
 
 def test_a_game_that_ends_dimmed_with_the_screen_off_leaves_the_panel_to_stock(fw):
     g = dimmable(fw)
-    g.world.files[DIM] = b'1'
-    g.poll(500)
+    g.feed(DIM, b'1', 500)
     fw.var('g_backlight_status', C.c_ubyte).value = 0
     g.status, g.exited = 0, True
     g.poll()
@@ -3790,13 +3758,11 @@ def test_a_game_that_ends_dimmed_with_the_screen_off_leaves_the_panel_to_stock(f
 
 def test_the_screen_turned_off_ends_the_dim_and_stock_relights_it(fw):
     g = dimmable(fw)
-    g.world.files[DIM] = b'1'
-    g.poll(500)
+    g.feed(DIM, b'1', 500)
     fw.var('g_backlight_status', C.c_ubyte).value = 0
     g.poll()
     assert backlight(fw) == [1] and DIM not in g.world.files and fw.var('addon__gm', Game).dim == 0
-    g.world.files[DIM] = b'1'  # asked in the dark: let go
-    g.poll(500)
+    g.feed(DIM, b'1', 500)  # asked in the dark: let go
     assert backlight(fw) == [1] and DIM not in g.world.files
     fw.var('g_backlight_status', C.c_ubyte).value = 1
     g.status, g.exited = 0, True
@@ -3821,8 +3787,7 @@ def test_a_game_that_never_dims_costs_one_unlink_at_its_start_lit_or_dark(fw):
     fw.var('g_backlight_status', C.c_ubyte).value = 0
     for _ in range(3):
         g.poll(500)
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.world.of('unlink').count((DIM,)) == 1
 
 
@@ -3852,8 +3817,7 @@ def volumes(fw):
 
 def test_a_game_with_the_sound_asks_for_the_volume(fw):
     g = loud(fw)
-    g.world.files[VOLUME] = b'?\n'
-    g.poll()  # every pass, not every ADDON_POLL_MS
+    g.feed(VOLUME, b'?\n')  # every pass, not every ADDON_POLL_MS
     assert g.sent == [(SNAKE_SOCK, b'v 30')] and volumes(fw) == ([], [])
     g.poll(500)
     assert len(g.sent) == 1 and g.world.files[VOLUME] == b'?\n'  # answered once, the file left
@@ -3862,8 +3826,7 @@ def test_a_game_with_the_sound_asks_for_the_volume(fw):
 @pytest.mark.parametrize('text', [b'41', b'41\n', b'41\r\n'])
 def test_a_game_with_the_sound_sets_the_volume_as_the_wheel_does(fw, text):
     g = loud(fw)
-    g.world.files[VOLUME] = text
-    g.poll()
+    g.feed(VOLUME, text)
     assert fw.var('g_volume', C.c_ubyte).value == 41 and g.sent == [(SNAKE_SOCK, b'v 41')]
     assert volumes(fw) == ([(41, 1)], [(41, b'PLAYSET', b'VOLUME')])
 
@@ -3873,8 +3836,7 @@ def test_a_game_with_the_sound_sets_the_volume_as_the_wheel_does(fw, text):
                                                 (120, b'101', 100)])
 def test_a_level_is_never_over_100_nor_the_maximum_volume(fw, most, asked, level):
     g = loud(fw, most=most)
-    g.world.files[VOLUME] = asked
-    g.poll()
+    g.feed(VOLUME, asked)
     assert fw.var('g_volume', C.c_ubyte).value == level and g.sent == [(SNAKE_SOCK, b'v %d' % level)]
     assert volumes(fw) == ([(level, 1)], [(level, b'PLAYSET', b'VOLUME')])
 
@@ -3892,8 +3854,7 @@ def test_a_game_with_the_sound_clears_a_dac_off_countdown_and_leaves_a_flag_of_m
 def test_a_volume_request_that_means_nothing_is_ignored(fw, text):
     """Six bytes are read: a longer file is cut there, and what follows a number's digits makes it none."""
     g = loud(fw)
-    g.world.files[VOLUME] = text
-    g.poll()
+    g.feed(VOLUME, text)
     g.poll(500)
     ignored = text != b'1234567'  # its first six digits: a number over the limit, clamped
     assert (g.sent == []) == ignored and (volumes(fw) == ([], [])) == ignored and g.world.files[VOLUME] == text
@@ -3904,8 +3865,7 @@ def test_a_volume_file_is_read_to_its_sixth_byte(fw, text, level):
     """state_read, six bytes at most: a sixth byte after a level's digits makes it no level, and a seventh is never
     read."""
     g = loud(fw)
-    g.world.files[VOLUME] = text
-    g.poll()
+    g.feed(VOLUME, text)
     assert fw.var('g_volume', C.c_ubyte).value == level and (g.sent == [(SNAKE_SOCK, b'v 41')]) == (level == 41)
 
 
@@ -3913,10 +3873,8 @@ def test_a_volume_file_is_read_to_its_sixth_byte(fw, text, level):
 def test_a_volume_file_emptied_after_a_level_sets_nothing(fw, text):
     """Not the request already acted on, and no number: the level stays where the request put it."""
     g = loud(fw)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
-    g.world.files[VOLUME] = text
-    g.poll()
+    g.feed(VOLUME, b'41')
+    g.feed(VOLUME, text)
     g.poll(500)
     assert fw.var('g_volume', C.c_ubyte).value == 41 and volumes(fw) == ([(41, 1)], [(41, b'PLAYSET', b'VOLUME')])
     assert g.sent == [(SNAKE_SOCK, b'v 41')]
@@ -3927,20 +3885,16 @@ def test_the_same_volume_request_is_acted_on_once(fw):
     g.world.files[VOLUME] = b'41'
     for _ in range(40):  # past ADDON_POLL_MS too
         g.poll()
-    g.world.files[VOLUME] = b'41\n'  # written again, the same level
-    g.poll()
+    g.feed(VOLUME, b'41\n')  # written again, the same level
     assert volumes(fw)[0] == [(41, 1)] and len(g.sent) == 1
-    g.world.files[VOLUME] = b'40'
-    g.poll()
-    g.world.files[VOLUME] = b'41'  # another since: asked for again
-    g.poll()
+    g.feed(VOLUME, b'40')
+    g.feed(VOLUME, b'41')  # another since: asked for again
     assert volumes(fw)[0] == [(41, 1), (40, 1), (41, 1)] and [m for _, m in g.sent] == [b'v 41', b'v 40', b'v 41']
 
 
 def ended_and_started_again(g):
     """The game ended (its child reaped), then started again: its second run."""
-    g.exited = True
-    g.poll()
+    g.finish()
     g.exited = False
     assert g.on() == 0 and g.start() == 1
 
@@ -3950,11 +3904,9 @@ def test_a_game_ended_dimmed_leaves_the_next_run_s_panel_alone(fw):
     g = CardGame(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
     assert g.start() == 1
-    g.world.files[b'/tmp/q2-snake.dim'] = b''
-    g.poll(500)
+    g.feed(b'/tmp/q2-snake.dim', b'', 500)
     assert fw.calls('toolSetBackLight')
-    g.exited = True
-    g.poll()
+    g.finish()
     g.exited = False
     g.world.files[b'/tmp/q2-snake.dim'] = b''  # left over from the last run
     assert g.on() == 0 and g.start() == 1
@@ -3968,12 +3920,10 @@ def test_a_second_run_s_request_is_acted_on_though_it_is_the_last_run_s_text(fw)
     """game_start forgets the last run's request (gm.vreq): a second run that asks for the same level as the last one's,
     after the level has moved, is answered."""
     g = loud(fw)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     ended_and_started_again(g)
     fw.var('g_volume', C.c_ubyte).value = 20  # the wheel, between the runs
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     assert fw.var('g_volume', C.c_ubyte).value == 41
 
 
@@ -3981,8 +3931,7 @@ def test_a_second_run_is_told_nothing_of_a_level_that_moved_between_the_runs(fw)
     """The first due pass records the level the run starts at (gm.vsent, emptied by game_start), and tells nothing: the
     last run's record is not compared with it."""
     g = loud(fw)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     ended_and_started_again(g)
     g.sent.clear()
     fw.var('g_volume', C.c_ubyte).value = 35  # the wheel, between the runs
@@ -3994,12 +3943,10 @@ def test_after_the_level_moves_by_other_means_the_game_s_next_request_is_acted_o
     """A level moved by other means is told, the game's request file removed and its request forgotten whole
     (gm.vreq emptied): the next request is acted on, the same level as before."""
     g = loud(fw)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     fw.var('g_volume', C.c_ubyte).value = 20  # the wheel moves it
     g.poll(500)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     assert fw.var('g_volume', C.c_ubyte).value == 41
 
 
@@ -4014,11 +3961,9 @@ def test_the_volume_s_datagram_says_what_the_second_argument_would_be_now(fw, mi
     fw.var('g_usbvol_mode', C.c_ubyte).value = usbvol
     mixer.value = control
     g = loud(fw, way=way)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     assert g.sent == [(SNAKE_SOCK, told)]
-    g.world.files[VOLUME] = b'?'
-    g.poll()
+    g.feed(VOLUME, b'?')
     assert g.sent[1:] == [(SNAKE_SOCK, told)]
 
 
@@ -4040,15 +3985,13 @@ def test_a_volume_change_by_other_means_is_told_every_half_second(fw):
 def test_a_change_by_other_means_removes_the_request_so_its_level_can_be_asked_again(fw):
     g = loud(fw)
     level = fw.var('g_volume', C.c_ubyte)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     g.poll(500)
     assert VOLUME in g.world.files  # nothing changed since: it stands
     level.value = 42
     g.poll(500)
     assert g.sent[-1] == (SNAKE_SOCK, b'v 42') and VOLUME not in g.world.files and level.value == 42  # not set back
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     assert level.value == 41 and g.sent[-1] == (SNAKE_SOCK, b'v 41') and volumes(fw)[0] == [(41, 1), (41, 1)]
 
 
@@ -4065,14 +4008,11 @@ def test_a_game_without_the_sound_never_has_its_volume_file_read(fw, manifest):
     g.poll(500)
     assert VOLUME not in opened and g.sent == [] and fw.var('g_volume', C.c_ubyte).value == 30
     if manifest.endswith(b'audio=2\n'):  # once it holds the sound, as an audio=1 game
-        g.world.files[b'/tmp/q2-snake.audio'] = b'game'
-        g.poll(500)
+        g.feed(b'/tmp/q2-snake.audio', b'game', 500)
         g.poll()
         assert fw.var('g_volume', C.c_ubyte).value == 41 and g.sent == [(SNAKE_SOCK, b'v 41')]
-        g.world.files[b'/tmp/q2-snake.audio'] = b'music'
-        g.poll(500)
-        g.world.files[VOLUME] = b'50'  # the music's again: left unread
-        g.poll(500)
+        g.feed(b'/tmp/q2-snake.audio', b'music', 500)
+        g.feed(VOLUME, b'50', 500)  # the music's again: left unread
         assert fw.var('g_volume', C.c_ubyte).value == 41 and len(g.sent) == 1
     g.status, g.exited = 0, True
     g.poll()
@@ -4082,8 +4022,7 @@ def test_a_game_without_the_sound_never_has_its_volume_file_read(fw, manifest):
 @pytest.mark.parametrize('status', [0, 11])  # its own end, a SIGSEGV
 def test_a_game_s_volume_file_goes_at_its_end(fw, status):
     g = loud(fw)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     g.status, g.exited = status, True
     g.poll()
     assert VOLUME not in g.world.files and fw.var('g_volume', C.c_ubyte).value == 41  # the level stays
@@ -4093,8 +4032,7 @@ def test_a_game_s_volume_file_goes_at_its_end(fw, status):
 def test_a_game_s_next_run_starts_with_nothing_asked_or_told(fw, asks):
     g = loud(fw)
     level = fw.var('g_volume', C.c_ubyte)
-    g.world.files[VOLUME] = b'41'
-    g.poll()
+    g.feed(VOLUME, b'41')
     g.status, g.exited = 0, True
     g.poll()
     level.value, g.exited = 30, False  # turned down on Now Playing meanwhile
@@ -4290,8 +4228,7 @@ def test_an_eaten_return_s_release_frees_return_alone(fw):
     n = len(g.sent)
     assert g.key(KEY_DOWN, CENTRE) == 1 and g.sent[n:] == [(SNAKE_SOCK, b'k d %d' % CENTRE)]  # the game's: never eaten
     assert g.key(KEY_UP, RETURN) == 1
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.on() == 0 and g.key(KEY_UP, CENTRE) == 1 and g.key(KEY_DOWN, CENTRE) == 0 and g.key(KEY_DOWN, RETURN) == 0
 
 
@@ -4305,8 +4242,7 @@ def test_play_stays_now_playing_s_while_return_is_eaten(fw):
 def test_the_held_returns_release_after_the_game_has_gone_stays_out_of_stocks_games(fw):
     g = CardGame(fw)
     held(g)
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.on() == 0 and g.key(KEY_UP, RETURN) == 1 and g.key(KEY_DOWN, RETURN) == 0
 
 
@@ -4351,8 +4287,7 @@ def test_a_game_started_after_one_told_to_end_is_not_killed_for_it(fw):
     """A game's start clears the time of the last one's TERM: three seconds on from it, nothing is killed."""
     g = CardGame(fw)
     held(g)
-    g.exited = True
-    g.poll()
+    g.finish()
     assert g.on() == 0
     g.exited = False
     assert g.start() == 1
@@ -4499,8 +4434,7 @@ def test_the_screen_and_standby_stay_on_while_a_game_runs(fw):
     g.start()
     g.poll()
     assert [c[1][:3] for c in fw.calls('reset_poweroptions_timer')] == [(1, 1, 1)]
-    g.exited = True
-    g.poll()
+    g.finish()
     g.poll()
     assert len(fw.calls('reset_poweroptions_timer')) == 1
 
@@ -4588,8 +4522,7 @@ def test_a_page_opened_on_a_running_app_starts_nothing(fw):
 
 
 def test_rows_show_with_a_trailing_more_when_theres_a_cursor(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1), item(2)])
+    p = answered(fw, rows=[item(1), item(2)])
     assert p.top.state == K_READY and p.top.n == 2 and p.drawn == 2
     p.back()
     p.fw.fn('addon__fetch', None, C.POINTER(Lv))(p.pg.lv)
@@ -4598,16 +4531,14 @@ def test_rows_show_with_a_trailing_more_when_theres_a_cursor(fw):
 
 
 def test_a_list_row_opens_its_level_with_its_context(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list', b'c ctx')])
+    p = answered(fw, rows=[item(1, b'list', b'c ctx')])
     p.click(0)
     assert p.pg.depth == 2 and p.top.op == b'op1' and p.top.args == b'\tc ctx' and p.top.title == b'Row 1'
     assert p.request().endswith(b'\top1\tc ctx\n')
 
 
 def test_a_level_under_another_lets_its_reply_go_and_asks_again_on_back(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list')])
+    p = answered(fw, rows=[item(1, b'list')])
     p.click(0)
     assert p.pg.lv[0].state == K_LOAD and p.pg.lv[0].n == 0 and p.pg.pages == 0
     p.answer(rows=[item(2)])
@@ -4616,8 +4547,7 @@ def test_a_level_under_another_lets_its_reply_go_and_asks_again_on_back(fw):
 
 
 def test_an_action_sends_its_context_toasts_and_asks_again(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'action', b'a%25b')])
+    p = answered(fw, rows=[item(1, b'action', b'a%25b')])
     assert p.cell(0, 4) == b'a%b'
     p.click(0)
     assert p.request().endswith(b'\top1\ta%25b\n') and p.pg.act == 1
@@ -4628,8 +4558,7 @@ def test_an_action_sends_its_context_toasts_and_asks_again(fw):
 def test_a_switch_row_draws_settings_switch_and_presses_as_an_action(fw):
     # kind switch: the title with the settings rows' switch (settings.c list_toggle), on while its
     # subtitle is "on"; a press sends its op and context as an action's does
-    p = Page(fw)
-    p.answer(rows=[(b'switch', b'power', b'Tunnel', b'on', b'', b''), (b'switch', b'auto', b'Start with Wi-Fi', b'off', b'x', b'')])
+    p = answered(fw, rows=[(b'switch', b'power', b'Tunnel', b'on', b'', b''), (b'switch', b'auto', b'Start with Wi-Fi', b'off', b'x', b'')])
     images = [C.string_at(a[1]) for _, a in fw.calls('image_base_set_image')]
     assert images == [b'switch_on', b'switch_off']
     texts = [C.string_at(a[1]) for _, a in fw.calls('widget_set_text_utf8')]
@@ -4661,8 +4590,7 @@ def test_a_classic_switch_row_reads_on_or_off_and_says_working_on_its_title(fw, 
     # the title, the state never written as text
     boot(fw, settings_read, b'1')
     rows = [(b'switch', b'power', b'Tunnel', b'on', b'', b''), (b'switch', b'auto', b'Start with Wi-Fi', b'off', b'', b'')]
-    p = Page(fw)
-    p.answer(msg=b'refresh', rows=rows)
+    p = answered(fw, msg=b'refresh', rows=rows)
     texts = [C.string_at(a[1]) for _, a in fw.calls('widget_set_text_utf8')]
     assert texts[-2:] == [b'Start with Wi-Fi', b'Off'] and b'On' in texts and not {b'on', b'off'} & set(texts)
     assert fw.calls('image_base_set_image') == []  # no switch image
@@ -4676,8 +4604,7 @@ def test_a_classic_switch_row_reads_on_or_off_and_says_working_on_its_title(fw, 
 
 
 def test_an_action_refused_toasts_why(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1)])
+    p = answered(fw, rows=[item(1)])
     p.click(0)
     p.answer(status=b'error')
     assert p.toasts == [b"Foo didn't answer"]
@@ -4686,8 +4613,7 @@ def test_an_action_refused_toasts_why(fw):
 def test_a_second_action_press_while_one_is_in_flight_sends_nothing(fw):
     """A toggle pressed twice: the app has usually done the first, so a second would undo it and drop the first's
     reply. Only another action row's press waits for the reply."""
-    p = Page(fw)
-    p.answer(rows=[item(1), item(2)])
+    p = answered(fw, rows=[item(1), item(2)])
     p.click(0)
     sent, req = len(fw.calls('fw_pthread_create')), p.req.id
     p.click(0)
@@ -4702,24 +4628,21 @@ def test_a_second_action_press_while_one_is_in_flight_sends_nothing(fw):
 
 def test_a_list_row_while_an_action_is_in_flight_opens_as_before(fw):
     """Only action rows wait: a list row opens its level at once, its request in the action's place."""
-    p = Page(fw)
-    p.answer(rows=[item(1), item(2, b'list')])
+    p = answered(fw, rows=[item(1), item(2, b'list')])
     p.click(0)
     p.click(1)
     assert p.pg.depth == 2 and p.pg.act == 0 and p.request().endswith(b'\top2\n')
 
 
 def test_a_held_play_pause_while_an_action_is_in_flight_sends_its_op_as_before(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1), item(2, hold=b'h')])
+    p = answered(fw, rows=[item(1), item(2, hold=b'h')])
     p.click(0)
     p.sel = 1
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 1 and p.request().endswith(b'\th\n')
 
 
 def test_return_while_an_action_is_in_flight_still_leaves(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list')])
+    p = answered(fw, rows=[item(1, b'list')])
     p.click(0)
     p.answer(rows=[item(2)])
     p.click(0)
@@ -4734,8 +4657,7 @@ def test_an_unanswered_action_says_working_on_its_row_until_the_reply(fw, detail
     """As the App Store's rows say Installing…: after BUSY_MS the pressed row's detail, or its title when it has
     none, says Working…; the reply puts its text back before its toast."""
     rows = [row_of(b'a', b'One', b'one'), row_of(b'b', b'Add to Sync', detail)]
-    p = Page(fw)
-    p.answer(msg=b'refresh', rows=rows)
+    p = answered(fw, msg=b'refresh', rows=rows)
     items, kids, written, _ = row_walk(p, rows)
     p.click(1)
     p.world.ms += 399
@@ -4752,8 +4674,7 @@ def test_an_unanswered_action_says_working_on_its_row_until_the_reply(fw, detail
 def test_working_comes_back_on_a_list_drawn_again_while_the_action_waits(fw):
     """The search box opened and closed over it draws the list anew, its own texts: the tick says Working… again."""
     rows = [row_of(b'a', b'One', b'one')]
-    p = Page(fw)
-    p.answer(msg=b'refresh', rows=rows)
+    p = answered(fw, msg=b'refresh', rows=rows)
     items, kids, written, _ = row_walk(p, rows)
     p.click(0)
     p.world.ms += 400
@@ -4767,8 +4688,7 @@ def test_working_comes_back_on_a_list_drawn_again_while_the_action_waits(fw):
 
 def test_an_action_that_fails_puts_its_row_back_with_the_toast(fw):
     rows = [row_of(b'a', b'One', b'one')]
-    p = Page(fw)
-    p.answer(msg=b'refresh', rows=rows)
+    p = answered(fw, msg=b'refresh', rows=rows)
     items, kids, written, _ = row_walk(p, rows)
     p.click(0)
     p.world.ms += 400
@@ -4780,8 +4700,7 @@ def test_an_action_that_fails_puts_its_row_back_with_the_toast(fw):
 
 def test_an_action_answered_at_once_says_nothing_on_its_row(fw):
     rows = [row_of(b'a', b'One', b'one')]
-    p = Page(fw)
-    p.answer(msg=b'refresh', rows=rows)
+    p = answered(fw, msg=b'refresh', rows=rows)
     _, _, written, _ = row_walk(p, rows)
     p.click(0)
     p.world.ms += 100
@@ -4790,32 +4709,28 @@ def test_an_action_answered_at_once_says_nothing_on_its_row(fw):
 
 
 def test_the_stop_action_leaves_the_page(fw):
-    p = Page(fw)
-    p.answer(rows=[(b'action', b'stop', b'Stop', b'', b'', b'')])
+    p = answered(fw, rows=[(b'action', b'stop', b'Stop', b'', b'', b'')])
     p.click(0)
     p.answer()
     assert p.ap.a[0].launched == 0 and p.backs == 1
 
 
 def test_an_action_reply_with_rows_is_malformed(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1)])
+    p = answered(fw, rows=[item(1)])
     p.click(0)
     p.answer(rows=[item(2)])
     assert p.toasts == [b"Foo didn't answer"]
 
 
 def test_info_rows_do_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'info')])
+    p = answered(fw, rows=[item(1, b'info')])
     calls = len(fw.calls('fw_pthread_create'))
     p.click(0)
     assert len(fw.calls('fw_pthread_create')) == calls and p.pg.depth == 1
 
 
 def test_an_arg_too_long_for_its_level_opens_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list', b'c' * 399), item(2, b'list', b'c' * 398)])
+    p = answered(fw, rows=[item(1, b'list', b'c' * 399), item(2, b'list', b'c' * 398)])
     p.click(0)
     assert p.pg.depth == 1
     p.click(1)
@@ -4830,16 +4745,14 @@ def test_a_request_too_long_is_never_sent(fw):
 
 
 def test_an_error_offers_retry_and_a_stop(fw):
-    p = Page(fw)
-    p.answer(status=b'error', msg=b'Nope')
+    p = answered(fw, status=b'error', msg=b'Nope')
     assert p.top.state == K_ERROR and p.top.note == b'Nope' and p.drawn == 2
     p.click(0)
     assert p.top.state == K_LOAD
 
 
 def test_a_malformed_reply_is_an_error_naming_the_app(fw):
-    p = Page(fw)
-    p.answer(raw=b'nonsense')
+    p = answered(fw, raw=b'nonsense')
     assert p.top.state == K_ERROR and p.top.note == b"Foo didn't answer"
 
 
@@ -4879,8 +4792,7 @@ def test_a_slow_start_offers_to_stop_it(fw):
 
 
 def test_a_stop_on_an_error_page_is_its_second_row(fw):
-    p = Page(fw)
-    p.answer(status=b'error')
+    p = answered(fw, status=b'error')
     p.click(1)
     assert p.backs == 1 and p.ap.a[0].launched == 0
 
@@ -5101,8 +5013,7 @@ def test_a_more_row_under_a_section_is_named_for_the_section(fw):
 def test_a_next_window_selects_the_first_content_row(fw, kind, sel):
     """addon.c page_to: past Previous page, and past a Search or Sort row left as a row (here a sole one), as the
     reply has."""
-    p = Page(fw)
-    p.answer(rows=[(kind, b'op', b'Row', b'', b'', b'')])
+    p = answered(fw, rows=[(kind, b'op', b'Row', b'', b'', b'')])
     fw.fn('addon__page_to', None, C.c_void_p, C.c_char_p, C.c_int)(C.addressof(p.top), b'c', 1)
     assert p.top.sel == sel
 
@@ -5149,8 +5060,7 @@ NEXT = (b'page', b'next', b'Next page', b'', b'c200', b'')
 
 def windowed(fw):
     """A level whose list (op1, its own argument ctx) is on show, as a window's page row presses."""
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list', b'ctx')])
+    p = answered(fw, rows=[item(1, b'list', b'ctx')])
     p.click(0)
     return p
 
@@ -5232,8 +5142,7 @@ def test_a_row_without_a_cover_is_plain_unless_a_row_of_its_uri_has_one(fw):
 
 
 def test_more_is_a_level_of_its_own_at_the_newest_cursor(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list', b'x')])
+    p = answered(fw, rows=[item(1, b'list', b'x')])
     p.click(0)
     p.answer(cursor=b'c1', rows=[item(2)])
     p.click(1)
@@ -5248,8 +5157,7 @@ def rows_of(start, count):
 
 
 def test_pages_are_followed_and_appended_up_to_their_limit(fw):
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c0', rows=rows_of(0, ADDON_ROWS))
+    p = answered(fw, msg=b'pages', cursor=b'c0', rows=rows_of(0, ADDON_ROWS))
     for page in range(1, ADDON_PAGES):
         assert p.pg.paging == 1 and p.request().endswith(b'\tmenu\tc%d\n' % (page - 1))
         p.answer(msg=b'pages', cursor=b'c%d' % page, rows=rows_of(page * ADDON_ROWS, ADDON_ROWS))
@@ -5259,26 +5167,29 @@ def test_pages_are_followed_and_appended_up_to_their_limit(fw):
 
 
 def test_a_failed_page_keeps_the_rows_and_their_more(fw):
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c0', rows=rows_of(0, 2))
+    p = answered(fw, msg=b'pages', cursor=b'c0', rows=rows_of(0, 2))
     p.answer(status=b'error')
     assert p.top.state == K_READY and p.top.n == 2 and p.pg.paging == 0 and p.pg.f[3] == b'c0'
 
 
 def test_loading_does_nothing_and_a_press_on_it_is_dropped(fw):
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c0', rows=rows_of(0, 2))
+    p = answered(fw, msg=b'pages', cursor=b'c0', rows=rows_of(0, 2))
     p.press(2)
     assert p.pg.go == 0
 
 
 def test_a_list_without_pages_keeps_more(fw):
-    p = Page(fw)
-    p.answer(msg=b'', cursor=b'c0', rows=rows_of(0, 2))
+    p = answered(fw, msg=b'', cursor=b'c0', rows=rows_of(0, 2))
     assert p.pg.paging == 0 and p.drawn == 3
 
 
 SEARCH = (b'search', b'', b'Search', b'', b'', b'')
+
+
+def answered(fw, **reply):
+    p = Page(fw)
+    p.answer(**reply)
+    return p
 
 
 def live(fw, rows, covers=()):
@@ -5610,8 +5521,7 @@ def test_a_search_box_s_redraw_stays_queued_over_a_refresh(fw):
 
 
 def test_a_held_play_sends_a_rows_hold_op(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list', b'c', b'dl'), item(2), (b'progress', b'u', b't', b's', b'', b'500')])
+    p = answered(fw, rows=[item(1, b'list', b'c', b'dl'), item(2), (b'progress', b'u', b't', b's', b'', b'500')])
     hold = fw.fn('addon_hold', C.c_int, C.c_void_p)
     p.sel = 0
     assert hold(p.page) == 1 and p.request().endswith(b'\tdl\tc\n')
@@ -5673,8 +5583,7 @@ def test_a_screen_row_runs_as_a_game_does_its_page_left_as_it_was(fw):
 
 
 def test_a_screen_row_with_empty_fields_sets_both_empty_and_is_asked_again(fw):
-    p = Page(fw)
-    p.answer(rows=[(b'screen', b'', b'Resume', b'', b'', b'')])
+    p = answered(fw, rows=[(b'screen', b'', b'Resume', b'', b'', b'')])
     env = []
     fw.mock('fw_setenv', lambda name, value, over, *_: env.append((C.string_at(name), C.string_at(value), over)) or 0)
     calls = execl(fw)
@@ -5690,8 +5599,7 @@ def test_a_screen_row_with_empty_fields_sets_both_empty_and_is_asked_again(fw):
 
 
 def test_a_held_play_on_a_screen_row_still_sends_its_op(fw):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 1
     assert p.request().endswith(b'\tmark\tfilms%09new\n') and p.pg.act == 1 and not fw.calls('fw_fork')
 
@@ -5738,8 +5646,7 @@ def test_a_live_level_is_not_asked_while_a_run_is_in_front(fw, row, manifest):
 
 @pytest.mark.parametrize('status', [11, 15, 9, 127 << 8])  # a crash, Return's hold, its kill, a failed exec
 def test_a_screen_run_s_end_asks_however_it_ended(fw, status):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     asked = p.req.id
@@ -5757,8 +5664,7 @@ def test_a_live_level_showing_an_error_is_reloaded_not_asked_in_place(fw):
 
 
 def test_a_screen_run_s_end_reloads_any_other_level_with_its_row_kept(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list')])
+    p = answered(fw, rows=[item(1, b'list')])
     p.click(0)  # a level of its own
     p.answer(rows=[item(2), item(3), SCREEN])
     g = CardGame(fw, world=p.world)
@@ -5774,8 +5680,7 @@ def test_a_screen_run_s_end_reloads_any_other_level_with_its_row_kept(fw):
 
 
 def test_a_screen_run_s_end_asks_for_the_first_page_not_the_one_on_its_way(fw):
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c1', rows=[SCREEN])
+    p = answered(fw, msg=b'pages', cursor=b'c1', rows=[SCREEN])
     assert p.pg.paging == 1 and p.request().endswith(b'\tmenu\tc1\n')
     g = CardGame(fw, world=p.world)
     p.click(0)
@@ -5801,8 +5706,7 @@ def test_a_screen_run_s_end_puts_back_the_row_an_unanswered_action_wrote_over(fw
 
 @pytest.mark.parametrize('after', ['closed', 'another app'])
 def test_a_screen_run_whose_page_has_gone_asks_nothing_at_its_end(fw, after):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     assert g.on() == g.PID
@@ -5821,8 +5725,7 @@ def test_a_screen_run_whose_page_has_gone_asks_nothing_at_its_end(fw, after):
 
 
 def test_a_screen_run_s_end_starts_an_app_that_ended_itself_under_it(fw):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     gone_idle(p)
@@ -5838,8 +5741,7 @@ def test_a_screen_run_s_end_starts_an_app_that_ended_itself_under_it(fw):
 
 @pytest.mark.parametrize('code', [RETURN, CENTRE])
 def test_the_release_of_a_press_that_ended_a_screen_run_is_not_the_page_s(fw, code):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     assert g.key(KEY_DOWN, code) == 1  # "k d CODE": the run leaves on the press
@@ -5852,8 +5754,7 @@ def test_the_release_of_a_press_that_ended_a_screen_run_is_not_the_page_s(fw, co
 @pytest.mark.parametrize('began, after', [(12, 31), (30, 31), (31, 31), (200, 200)])
 def test_a_finger_down_at_a_run_s_end_pulls_nothing_down(fw, began, after):
     """Stock's pull-down goes by the last press it saw (g_pressdown_y), which a touch under the run never was."""
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     start = C.c_int.from_address(C.addressof(fw.var('fw_ctx_g_pressdown_y', C.c_char)))
@@ -5865,8 +5766,7 @@ def test_a_finger_down_at_a_run_s_end_pulls_nothing_down(fw, began, after):
 
 @pytest.mark.parametrize('code', [RETURN, CENTRE])
 def test_a_key_released_before_the_run_s_end_leaves_nothing_to_eat(fw, code):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     assert g.key(KEY_DOWN, code) == 1 and g.key(KEY_UP, code) == 1
@@ -5876,8 +5776,7 @@ def test_a_key_released_before_the_run_s_end_leaves_nothing_to_eat(fw, code):
 
 def test_return_s_hold_released_before_the_run_s_end_leaves_nothing_to_eat(fw):
     """The hold's own eaten release clears the key too, so the end finds nothing down."""
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     g = CardGame(fw, world=p.world)
     p.click(0)
     assert g.key(KEY_DOWN, RETURN) == 1
@@ -5976,8 +5875,7 @@ def test_an_action_s_reload_selects_the_row_pressed_wherever_it_is_now(fw, livel
 
 
 def test_back_selects_the_row_that_opened_the_level_wherever_it_is_now(fw):
-    p = Page(fw)
-    p.answer(rows=[item(0), item(1, b'list')])
+    p = answered(fw, rows=[item(0), item(1, b'list')])
     p.sel = 1
     p.click(1)
     p.answer(rows=[item(5)])
@@ -5987,8 +5885,7 @@ def test_back_selects_the_row_that_opened_the_level_wherever_it_is_now(fw):
 
 
 def test_the_trailing_row_is_kept_by_its_index_alone(fw):
-    p = Page(fw)
-    p.answer(cursor=b'c', rows=rows_of(0, 2))
+    p = answered(fw, cursor=b'c', rows=rows_of(0, 2))
     p.sel = 2  # More…
     p.click(2)
     assert p.pg.depth == 2 and (p.pg.lv[0].sel, p.pg.lv[0].key) == (2, 0)
@@ -5999,8 +5896,7 @@ def test_the_trailing_row_is_kept_by_its_index_alone(fw):
 
 def test_a_row_of_a_later_page_waits_for_its_page_not_an_equal_row_of_the_first(fw):
     """addon.c find_sel: an index past the first page of a list with more to come stays append's to select."""
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c', rows=[item(0), item(1, b'list')])
+    p = answered(fw, msg=b'pages', cursor=b'c', rows=[item(0), item(1, b'list')])
     p.answer(msg=b'pages', rows=[item(1, b'list'), item(2)])
     assert p.top.n == 4
     p.sel = 2  # the second page's, equal to the first's
@@ -6027,8 +5923,7 @@ def test_a_window_selects_its_own_row_not_the_one_kept(fw):
 @pytest.mark.parametrize('why, said', [('store', [b'Wait until the App Store finishes']), ('gone', [b"It isn't on the card"]),
                                        ('fork', [b"It couldn't start"]), ('running', [])])
 def test_a_screen_row_that_cannot_start_says_why_as_a_game_s_row_does(fw, why, said):
-    p = Page(fw)
-    p.answer(rows=[SCREEN])
+    p = answered(fw, rows=[SCREEN])
     fw.mock('fw_fork', lambda *_: -1 if why == 'fork' else 77)
     gm = fw.var('addon__gm', Game)
     if why == 'store':
@@ -6060,8 +5955,7 @@ def tap_find(p):
 
 
 def test_the_search_box_opens_a_level_for_its_text(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, item(0, b'list')])
+    p = answered(fw, rows=[SEARCH, item(0, b'list')])
     tap_find(p)
     def typed(w, out, n, *_):
         C.memmove(out, b'a b\0', 4)
@@ -6072,8 +5966,7 @@ def test_the_search_box_opens_a_level_for_its_text(fw):
 
 
 def test_an_empty_search_goes_back_to_the_menu(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, item(0, b'list')])  # a first search row: the title bar's icon
+    p = answered(fw, rows=[SEARCH, item(0, b'list')])  # a first search row: the title bar's icon
     tap_find(p)
     fw.fn('addon__searched', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     fw.fn('addon__go', C.c_int, C.c_void_p)(None)
@@ -6124,30 +6017,26 @@ def letters(fw):
 
 def test_a_field_box_keeps_the_letters(fw):
     """A sign-in's name, password or address: letters with a Chinese pack too (q2app has no password mark)."""
-    p = Page(fw)
-    p.answer(rows=[USER, PASSWORD])
+    p = answered(fw, rows=[USER, PASSWORD])
     box = edit_box(fw)
     p.click(1)
     assert p.pg.edit == box and letters(fw) == [box]
 
 
 def test_a_search_box_takes_a_chinese_packs_pinyin(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, item(0, b'list')])
+    p = answered(fw, rows=[SEARCH, item(0, b'list')])
     tap_find(p)
     assert p.pg.field == 0 and letters(fw) == []
 
 def test_a_field_text_of_63_bytes_is_sent_whole(fw):
-    p = Page(fw)
-    p.answer(rows=[USER])
+    p = answered(fw, rows=[USER])
     field(p, 0, b'a' * 63)
     assert p.request().endswith(b'\tuser\t' + b'a' * 63 + b'\n')
 
 
 @pytest.mark.parametrize('n', [64, 100, 255])
 def test_a_field_text_too_long_to_send_whole_is_dropped_and_says_so(fw, n):
-    p = Page(fw)
-    p.answer(rows=[USER])
+    p = answered(fw, rows=[USER])
     calls = len(fw.calls('fw_pthread_create'))
     field(p, 0, b'a' * n)  # searched runs twice, as stock's Done sends both events
     assert len(fw.calls('fw_pthread_create')) == calls and p.toasts == [b'Too long']
@@ -6155,8 +6044,7 @@ def test_a_field_text_too_long_to_send_whole_is_dropped_and_says_so(fw, n):
 
 
 def test_a_search_text_too_long_to_send_whole_is_dropped_and_says_so(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, item(0, b'list')])
+    p = answered(fw, rows=[SEARCH, item(0, b'list')])
     tap_find(p)
     calls = len(fw.calls('fw_pthread_create'))
     text = b'a' * 99 + b'\xc3\xa9'
@@ -6221,8 +6109,7 @@ def test_a_level_that_finds_its_app_ended_starts_it_again_and_waits_as_for_a_sta
 
 def test_an_app_gone_since_its_last_poll_is_started_again_too(fw):
     """Still launched until poll_one's next look: its loop's pid file gone is what says it ended."""
-    p = Page(fw)
-    p.answer(rows=[item(1, b'list')])
+    p = answered(fw, rows=[item(1, b'list')])
     del p.world.files[b'/tmp/q2-foo']
     p.world.ms += 20000
     p.click(0)
@@ -6335,8 +6222,7 @@ def test_a_request_with_no_worker_is_wiped_before_it_is_let_go(fw):
 
 
 def test_a_field_row_with_no_context_sends_the_text_alone(fw):
-    p = Page(fw)
-    p.answer(rows=[USER])
+    p = answered(fw, rows=[USER])
     field(p, 0, b'alice')
     assert p.request().endswith(b'\tuser\talice\n')
 
@@ -6374,8 +6260,7 @@ def test_a_field_row_with_no_position_opens_an_empty_box(fw):
 
 def test_a_held_play_on_a_field_row_sends_nothing(fw):
     # its position is the box's text, not a hold op
-    p = Page(fw)
-    p.answer(rows=[SERVER])
+    p = answered(fw, rows=[SERVER])
     calls = len(fw.calls('fw_pthread_create'))
     p.sel = 0
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 0
@@ -6393,16 +6278,14 @@ def test_a_fields_failure_is_its_levels_error_and_retry_never_sends_the_text_aga
 
 
 def test_an_empty_fields_box_sends_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[USER])
+    p = answered(fw, rows=[USER])
     calls = len(fw.calls('fw_pthread_create'))
     field(p, 0, b'')
     assert len(fw.calls('fw_pthread_create')) == calls and p.top.state == K_READY
 
 
 def test_a_field_whose_row_changed_under_the_box_sends_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[USER])
+    p = answered(fw, rows=[USER])
     box = edit_box(fw)
     p.click(0)
     p.fw.fn('addon__fetch', None, C.POINTER(Lv))(p.pg.lv)
@@ -6420,8 +6303,7 @@ def test_the_worker_keeps_none_of_a_requests_bytes_past_its_reply(fw):
 
 
 def test_a_sole_search_row_stays_a_row(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH])
+    p = answered(fw, rows=[SEARCH])
     assert p.top.n == 1 and not p.top.find
     box = edit_box(fw)
     p.click(0)
@@ -6432,8 +6314,7 @@ SORT = (b'sort', b'sorts', b'Sort', b'', b'by', b'')
 
 
 def test_a_sort_row_after_a_taken_search_is_the_title_bar_s_sort_icon(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, SORT, item(0)])
+    p = answered(fw, rows=[SEARCH, SORT, item(0)])
     assert p.top.find == 1 and p.top.sort == 1 and p.top.n == 1 and p.cell(0, 1) == b'op0'
     assert p.pg.sort[0] == b'sort' and p.pg.sort[1] == b'sorts' and p.pg.sort[4] == b'by'
 
@@ -6444,15 +6325,13 @@ def test_a_sort_row_after_a_taken_search_is_the_title_bar_s_sort_icon(fw):
     ([SEARCH, item(0), SORT], 1, 2),  # not the row after the search
 ])
 def test_a_sort_row_stays_a_row(fw, rows, find, n):
-    p = Page(fw)
-    p.answer(rows=rows)
+    p = answered(fw, rows=rows)
     assert p.top.find == find and not p.top.sort and p.top.n == n
 
 
 def test_a_sort_row_stays_a_row_without_a_title_bar(fw, settings_read):
     boot(fw, settings_read, b'1')  # Classic: the name is in the status bar
-    p = Page(fw)
-    p.answer(rows=[SEARCH, SORT, item(0)])
+    p = answered(fw, rows=[SEARCH, SORT, item(0)])
     assert not p.top.find and not p.top.sort and p.top.n == 3 and p.cell(1, 0) == b'sort'
 
 
@@ -6460,16 +6339,14 @@ def test_under_classic_a_next_window_selects_past_a_search_and_a_sort_row(fw, se
     """addon.c page_to: both kept as rows (no title bar), the window's first content row is 3, past them and
     Previous page."""
     boot(fw, settings_read, b'1')
-    p = Page(fw)
-    p.answer(rows=[SEARCH, SORT, item(0)])
+    p = answered(fw, rows=[SEARCH, SORT, item(0)])
     fw.fn('addon__page_to', None, C.c_void_p, C.c_char_p, C.c_int)(C.addressof(p.top), b'c', 1)
     assert p.top.sel == 3
 
 
 def test_a_sort_row_left_as_a_row_is_a_list_row(fw):
     """addon.c opens and go: its chevron, and a press opens its uri with its context, titled with its title."""
-    p = Page(fw)
-    p.answer(rows=[SORT, item(0)])
+    p = answered(fw, rows=[SORT, item(0)])
     assert fw.fn('addon__opens', C.c_int, C.c_int)(0) == 1
     p.click(0)
     assert p.pg.depth == 2 and p.top.op == b'sorts' and p.top.args == b'\tby' and p.top.title == b'Sort'
@@ -6481,8 +6358,7 @@ def tap_sort(p):
 
 
 def test_the_sort_icon_s_tap_opens_its_row_s_level(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, SORT, item(0)])
+    p = answered(fw, rows=[SEARCH, SORT, item(0)])
     tap_sort(p)
     assert p.pg.depth == 2 and p.top.op == b'sorts' and p.top.args == b'\tby' and p.top.title == b'Sort'
     p.answer(rows=[item(1)])  # a level without one: a tap does nothing
@@ -6491,8 +6367,7 @@ def test_the_sort_icon_s_tap_opens_its_row_s_level(fw):
 
 
 def test_a_sort_tap_on_a_level_that_isn_t_ready_does_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[SEARCH, SORT, item(0)])
+    p = answered(fw, rows=[SEARCH, SORT, item(0)])
     p.top.state = K_LOAD
     tap_sort(p)
     assert p.pg.depth == 1
@@ -6552,8 +6427,7 @@ def test_after_a_refresh_written_in_place_the_sort_icon_opens_the_new_reply_s_ro
 
 
 def test_levels_past_the_depth_forget_the_oldest(fw):
-    p = Page(fw)
-    p.answer(rows=[item(0, b'list')])
+    p = answered(fw, rows=[item(0, b'list')])
     for n in range(1, 12):
         p.click(0)
         assert p.pg.depth <= ADDON_DEPTH
@@ -6563,8 +6437,7 @@ def test_levels_past_the_depth_forget_the_oldest(fw):
 
 
 def test_closing_frees_it_all(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1)])
+    p = answered(fw, rows=[item(1)])
     fw.fn('addon__closed', C.c_int, C.c_void_p, C.c_void_p)(p.page, None)
     assert not p.pg.page and p.pg.depth == 0 and p.pg.pages == 0
 
@@ -6576,8 +6449,7 @@ def test_a_replaced_pages_close_is_ignored(fw):
 
 
 def test_a_cursor_too_long_for_its_level_opens_nothing(fw):
-    p = Page(fw)
-    p.answer(cursor=b'c' * 395, rows=[item(1)])
+    p = answered(fw, cursor=b'c' * 395, rows=[item(1)])
     p.click(1)
     assert p.pg.depth == 2                # fits: the base is empty
     p.answer(cursor=b'c' * 399, rows=[item(1)])
@@ -6586,8 +6458,7 @@ def test_a_cursor_too_long_for_its_level_opens_nothing(fw):
 
 
 def test_top_app_and_cell(fw):
-    p = Page(fw)
-    p.answer(rows=[item(1)])
+    p = answered(fw, rows=[item(1)])
     assert fw.fn('addon__top', C.POINTER(Lv))().contents.op == b'menu'
     assert fw.fn('addon__app', C.POINTER(App))().contents.id == b'foo'
     assert p.cell(0, 2) == b'Row 1' and p.cell(0, 3) == b'sub'
@@ -6598,8 +6469,7 @@ def test_top_app_and_cell(fw):
     (b'action', b'x/', 0), (b'info', b'', 0), (b'', b'', 0), (b'screen', b'/mnt/mmc/a/', 0),
 ])
 def test_a_row_that_opens(fw, kind, uri, yes):
-    p = Page(fw)
-    p.answer(rows=[(kind, uri, b't', b's', b'', b'')])
+    p = answered(fw, rows=[(kind, uri, b't', b's', b'', b'')])
     assert fw.fn('addon__opens', C.c_int, C.c_int)(0) == yes
 
 
@@ -6607,8 +6477,7 @@ def test_a_row_that_opens(fw, kind, uri, yes):
 def test_a_local_row_opens_only_a_card_path(fw, uri, listed):
     """A folder a server named lists nothing off the card: songs_open (library_lists.c) bounds only the length, so
     the row's uri is checked here as a playlist's lines are."""
-    p = Page(fw)
-    p.answer(rows=[(b'local', uri, b't', b's', b'', b'')])
+    p = answered(fw, rows=[(b'local', uri, b't', b's', b'', b'')])
     p.click(0)
     assert len(fw.calls('toolsLoadDirectory')) == listed
 
@@ -6624,8 +6493,7 @@ def test_sections_are_a_first_replys_list_rows_up_to_eight(fw):
 
 
 def test_a_reply_without_list_rows_is_no_sections(fw):
-    p = Page(fw)
-    p.answer(msg=b'sections', rows=[item(0)])
+    p = answered(fw, msg=b'sections', rows=[item(0)])
     assert p.pg.nsec == 0 and p.top.n == 1 and p.top.title == b'Foo'
 
 
@@ -6639,8 +6507,7 @@ def touch(p, kind, x, y):
 def sections(fw, n=3):
     """A page showing the first of n sections, its request in flight; the abort comes back to swipe, as the real
     dispatch's does (the emulator's mock doesn't)."""
-    p = Page(fw)
-    p.answer(msg=b'sections', rows=[(b'list', b'sec%d' % i, b'S%d' % i, b'', b'', b'') for i in range(n)])
+    p = answered(fw, msg=b'sections', rows=[(b'list', b'sec%d' % i, b'S%d' % i, b'', b'', b'') for i in range(n)])
     fw.mock('pointer_event_init', lambda *_: 0)
     def dispatch(*_):
         p.aborts.append((p.pg.sdown, p.pg.sclaim))
@@ -6718,8 +6585,7 @@ def test_a_diagonal_move_up_or_down_is_the_lists_however_far_sideways(fw):
 
 def test_a_section_keeps_its_selection_context_and_title(fw):
     long_ctx, long_name = b'c' * 300, b'N' * 100
-    p = Page(fw)
-    p.answer(msg=b'sections', rows=[(b'list', b'a', long_name, b'', long_ctx, b''), (b'list', b'b', b'B', b'', b'', b'')])
+    p = answered(fw, msg=b'sections', rows=[(b'list', b'a', long_name, b'', long_ctx, b''), (b'list', b'b', b'B', b'', b'', b'')])
     assert p.top.title == long_name + b' 1/2' and p.request().endswith(b'\ta\t' + long_ctx + b'\n')
     fw.mock('pointer_event_init', lambda *_: 0)
     fw.mock('widget_dispatch_event_to_target_recursive', lambda *_: 0)
@@ -6739,14 +6605,12 @@ def test_a_section_keeps_its_selection_context_and_title(fw):
 
 
 def test_one_section_has_no_position(fw):
-    p = Page(fw)
-    p.answer(msg=b'sections', rows=[(b'list', b'a', b'Only', b'', b'', b'')])
+    p = answered(fw, msg=b'sections', rows=[(b'list', b'a', b'Only', b'', b'', b'')])
     assert p.pg.nsec == 1 and p.top.title == b'Only'
 
 
 def test_drop_frees_every_page(fw):
-    p = Page(fw)
-    p.answer(msg=b'pages', cursor=b'c', rows=rows_of(0, 1))
+    p = answered(fw, msg=b'pages', cursor=b'c', rows=rows_of(0, 1))
     p.answer(rows=rows_of(1, 1))
     assert p.pg.pages == 2
     p.pg.paging = 1
@@ -6765,8 +6629,7 @@ def test_a_progress_rows_bar_is_clamped(fw, position, permille):
 
 
 def test_a_progress_row_does_nothing(fw):
-    p = Page(fw)
-    p.answer(rows=[(b'progress', b'u', b't', b's', b'', b'5')])
+    p = answered(fw, rows=[(b'progress', b'u', b't', b's', b'', b'5')])
     calls = len(fw.calls('fw_pthread_create'))
     p.click(0)
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 0

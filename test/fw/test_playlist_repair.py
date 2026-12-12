@@ -61,6 +61,11 @@ ROWS = [(101, 2, '/mnt/mmc/Old/a.flac', 'ALPHA', 'album', 'band', 0, 0),
         (201, 3, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0)]
 
 
+@pytest.fixture
+def path(tmp_path):
+    return tmp_path / 'database.db'
+
+
 def build(path, songs=(), rows=()):
     db = sqlite3.connect(path)
     db.execute(PLAYLIST)
@@ -113,8 +118,7 @@ def test_keys_ignore_case_and_name_the_file(fw):
     assert folder(b'01.flac') == folder(b'/01.flac')  # no folder: no name, and nothing before the path read
 
 
-def test_each_missing_song_with_its_twin_is_repointed_and_the_rest_stay(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_each_missing_song_with_its_twin_is_repointed_and_the_rest_stay(fw, path):
     build(path)
     Card(fw, files={p: b'' for p in CARD})
     real_sqlite(fw, path)
@@ -181,8 +185,7 @@ GONE = '/mnt/mmc/Old/01.mp3'
     (('Intro', 'Album', 'Band', 1), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 2)], None),
     (('Intro', 'Album', 'Band', 2), [('/mnt/mmc/New/07.mp3', 'Intro', 'Album', 'Band', 1)], None),
 ])
-def test_which_song_takes_a_missing_ones_place(fw, tmp_path, row, songs, want):
-    path = tmp_path / 'database.db'
+def test_which_song_takes_a_missing_ones_place(fw, path, row, songs, want):
     tags = lambda t: (*t[:3], 0, 0, *t[3:])
     build(path, [(i + 1, s[0], *tags(s[1:])) for i, s in enumerate(songs)], [(101, 2, GONE, *tags(row))])
     Card(fw, files={s[0]: b'' for s in songs})
@@ -200,9 +203,8 @@ def test_every_ascii_letter_folds_and_no_other_byte(fw):
     assert all(tag(path, bytes([c]), b'Band', b'Album') != tag(path, bytes([c + 32]), b'Band', b'Album') for c in b'@[')
 
 
-def test_words_split_otherwise_between_title_and_artist_are_another_song(fw, tmp_path):
+def test_words_split_otherwise_between_title_and_artist_are_another_song(fw, path):
     """The title "Song A" by Band is not "Song" by A Band."""
-    path = tmp_path / 'database.db'
     build(path, [(1, '/mnt/mmc/New/01.mp3', 'Song', 'Album', 'A Band', 0, 0)],
           [(101, 2, GONE, 'Song A', 'Album', 'Band', 0, 0)])
     Card(fw, files={'/mnt/mmc/New/01.mp3': b''})
@@ -218,8 +220,7 @@ def test_words_split_otherwise_between_title_and_artist_are_another_song(fw, tmp
     ([(101, 2, '/mnt/mmc/Old/x.flac', 'Alpha', '', '', 0, 0), (102, 2, '/mnt/mmc/Old/y.flac', 'Alpha', '', '', 0, 0),
       (103, 2, '/mnt/mmc/Old/b.flac', 'Beta', 'Album', 'Band', 0, 0)], set()),
 ])
-def test_rows_of_one_song_are_each_matched_for_themselves(fw, tmp_path, rows, want):
-    path = tmp_path / 'database.db'
+def test_rows_of_one_song_are_each_matched_for_themselves(fw, path, rows, want):
     build(path, [(1, '/mnt/mmc/New/z.flac', 'Alpha', '', '', 0, 0)],
           rows + [(110, 2, '/mnt/mmc/R/d.flac', 'Delta', 'Album', 'Band', 0, 0)])  # and a song that is there
     Card(fw, files={'/mnt/mmc/New/z.flac': b'', '/mnt/mmc/R/d.flac': b''})
@@ -229,9 +230,8 @@ def test_rows_of_one_song_are_each_matched_for_themselves(fw, tmp_path, rows, wa
     assert {i for i in got if got[i][0] == '/mnt/mmc/New/z.flac'} == want and r.repaired == len(want)
 
 
-def test_a_row_stored_with_no_cue_times_or_track_is_a_whole_file(fw, tmp_path):
+def test_a_row_stored_with_no_cue_times_or_track_is_a_whole_file(fw, path):
     """time, time_end and track NULL, as a row written without them: no CUE track, no number."""
-    path = tmp_path / 'database.db'
     build(path, [(1, '/mnt/mmc/New/a.flac', 'Alpha', 'Album', 'Band', 0, 0, 5)],
           [(101, 2, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0, 5)])
     db = sqlite3.connect(path)
@@ -244,9 +244,8 @@ def test_a_row_stored_with_no_cue_times_or_track_is_a_whole_file(fw, tmp_path):
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac'
 
 
-def test_a_cue_track_needs_its_start_too(fw, tmp_path):
+def test_a_cue_track_needs_its_start_too(fw, path):
     """A CUE sheet's last track starts and has no end: the whole file, start and end 0, is another song."""
-    path = tmp_path / 'database.db'
     build(path, [(1, '/mnt/mmc/W/rest.flac', 'Track 9', 'Album', 'Band', 0, 0)],
           [(101, 2, '/mnt/mmc/Old/rest.flac', 'Track 9', 'Album', 'Band', 300, 0)])
     Card(fw, files={'/mnt/mmc/W/rest.flac': b''})
@@ -254,8 +253,7 @@ def test_a_cue_track_needs_its_start_too(fw, tmp_path):
     assert run_worker(fw, cd=2).repaired == 0
 
 
-def test_a_cue_track_needs_its_end_too(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_cue_track_needs_its_end_too(fw, path):
     build(path, [(1, '/mnt/mmc/New/album.flac', 'Track 2', 'Album', 'Band', 120, 180)],
           [(101, 2, '/mnt/mmc/Old/album.flac', 'Track 2', 'Album', 'Band', 120, 190)])
     Card(fw, files={'/mnt/mmc/New/album.flac': b''})
@@ -275,9 +273,8 @@ def test_every_page_of_a_long_playlist_and_library_is_read(fw, tmp_path):
     assert all(got[0] == f'/mnt/mmc/New/{(i - 101) // 3}.mp3' for i, got in rows_of(path).items())
 
 
-def test_a_page_of_songs_of_one_name_is_queued_once_a_row(fw, tmp_path):
+def test_a_page_of_songs_of_one_name_is_queued_once_a_row(fw, path):
     """Not once a missing row: 999 of them and a page of 512 would be half a million paths held."""
-    path = tmp_path / 'database.db'
     songs = [(i + 1, f'/mnt/mmc/New{i}/01.flac', '', '', '', 0, 0) for i in range(600)]
     build(path, songs, [(101 + i, 2, f'/mnt/mmc/Old{i}/01.flac', '', '', '', 0, 0) for i in range(999)])
     looks, card = [], {s[1] for s in songs}
@@ -319,9 +316,8 @@ def test_a_song_added_to_the_playlist_meanwhile_gets_no_second_copy(fw, tmp_path
     assert got[106][0] == '/mnt/mmc/Z/album.flac'
 
 
-def test_two_rows_of_one_song_take_it_once(fw, tmp_path):
+def test_two_rows_of_one_song_take_it_once(fw, path):
     """The first row takes it; the second would be a copy, and stays."""
-    path = tmp_path / 'database.db'
     build(path, [(1, '/mnt/mmc/New/a.flac', 'Alpha', 'Album', 'Band', 0, 0)],
           [(101, 2, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0),
            (102, 2, '/mnt/mmc/Older/a.flac', 'Alpha', 'Album', 'Band', 0, 0),
@@ -338,9 +334,8 @@ LIVE = [(1, '/mnt/mmc/New/live.flac', 'Intro', 'Live', 'Band', 0, 120),
         (2, '/mnt/mmc/New/live.flac', 'Outro', 'Live', 'Band', 300, 0)]
 
 
-def test_the_whole_file_in_the_playlist_is_no_copy_of_its_tracks(fw, tmp_path):
+def test_the_whole_file_in_the_playlist_is_no_copy_of_its_tracks(fw, path):
     """The file whole starts as its first track does and ends as its last: a copy is its path and both times."""
-    path = tmp_path / 'database.db'
     build(path, LIVE, [(101, 2, '/mnt/mmc/Old/live.flac', 'Intro', 'Live', 'Band', 0, 120),
                        (102, 2, '/mnt/mmc/Old/live.flac', 'Outro', 'Live', 'Band', 300, 0),
                        (103, 2, '/mnt/mmc/New/live.flac', 'Live', 'Live', 'Band', 0, 0)])
@@ -350,9 +345,8 @@ def test_the_whole_file_in_the_playlist_is_no_copy_of_its_tracks(fw, tmp_path):
 
 
 @pytest.mark.parametrize('moved', [101, 102])
-def test_a_track_moved_where_its_whole_file_was_is_not_written_over(fw, tmp_path, moved):
+def test_a_track_moved_where_its_whole_file_was_is_not_written_over(fw, path, moved):
     """A reorder swaps a track's row with the whole file's, of the same path and start or end: another song."""
-    path = tmp_path / 'database.db'
     build(path, LIVE, [(101, 2, '/mnt/mmc/Old/live.flac', 'Intro', 'Live', 'Band', 0, 120),
                        (102, 2, '/mnt/mmc/Old/live.flac', 'Outro', 'Live', 'Band', 300, 0),
                        (103, 2, '/mnt/mmc/Old/live.flac', 'Live', 'Live', 'Band', 0, 0)])
@@ -370,8 +364,7 @@ def test_a_track_moved_where_its_whole_file_was_is_not_written_over(fw, tmp_path
     assert rows_of(path)[moved][:2] == ('/mnt/mmc/Old/live.flac', 'Live')
 
 
-def test_a_usb_song_in_the_library_or_a_row_with_no_path_stops_nothing(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_usb_song_in_the_library_or_a_row_with_no_path_stops_nothing(fw, path):
     build(path, SONGS + [(14, '/usb/z.flac', 'Zulu', 'Album', 'Band', 0, 0)])
     db = sqlite3.connect(path)
     db.executemany('insert into playlist(id,fileurl,cd_num) values(?,?,2)', [(113, ''), (114, None)])
@@ -383,8 +376,7 @@ def test_a_usb_song_in_the_library_or_a_row_with_no_path_stops_nothing(fw, tmp_p
     assert (r.failed, r.missing, r.repaired) == (0, 10, 4)
 
 
-def test_an_empty_playlist_has_no_missing_songs_and_reads_no_library(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_an_empty_playlist_has_no_missing_songs_and_reads_no_library(fw, path):
     build(path, rows=[(201, 3, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0)])
     Card(fw, files={p: b'' for p in CARD})
     _, sqls = real_sqlite(fw, path)
@@ -392,9 +384,8 @@ def test_an_empty_playlist_has_no_missing_songs_and_reads_no_library(fw, tmp_pat
     assert (r.done, r.failed, r.missing) == (1, 0, 0) and not any(b'songtable' in s for s in sqls)
 
 
-def test_only_a_missing_rows_twins_are_looked_for(fw, tmp_path):
+def test_only_a_missing_rows_twins_are_looked_for(fw, path):
     """Not a song no missing row has the tags or the file name of, nor one only a row still there has."""
-    path = tmp_path / 'database.db'
     build(path, SONGS + [(14, '/mnt/mmc/U/z.flac', 'Zulu', 'Album', 'Band', 0, 0),
                          (15, '/mnt/mmc/U/y.flac', 'Yankee', 'Album', 'Band', 0, 0)],
           ROWS + [(113, 2, '/mnt/mmc/U/z.flac', 'Zulu', 'Album', 'Band', 0, 0)])
@@ -409,8 +400,7 @@ def test_only_a_missing_rows_twins_are_looked_for(fw, tmp_path):
     assert looks.count('/mnt/mmc/U/z.flac') == 1 and '/mnt/mmc/U/y.flac' not in looks
 
 
-def test_an_error_at_a_row_saves_none_and_says_so(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_an_error_at_a_row_saves_none_and_says_so(fw, path):
     build(path)
     db = sqlite3.connect(path)
     db.execute("create trigger t before update on playlist when old.id=102 begin select raise(abort, 'no'); end")
@@ -437,9 +427,8 @@ def test_what_was_saved_is_said_while_the_page_is_open(fw, cancel, written, repa
     assert len(toasts) == said and r.running == 0
 
 
-def test_a_song_off_the_card_is_not_missing(fw, tmp_path):
+def test_a_song_off_the_card_is_not_missing(fw, path):
     """USB's and a stream's: their files are not looked for, and no library row off the card takes a place."""
-    path = tmp_path / 'database.db'
     build(path, [(1, '/usb/x.flac', 'Song', 'Album', 'Band', 0, 0)],
           [(101, 2, '/mnt/mmc/Old/x.flac', 'Song', 'Album', 'Band', 0, 0)])
     Card(fw, files={'/usb/x.flac': b''})
@@ -490,8 +479,7 @@ def test_the_toast_counts_what_it_did(fw, missing, repaired, line):
     assert said == [line]
 
 
-def test_a_stop_before_the_read_writes_nothing(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_stop_before_the_read_writes_nothing(fw, path):
     build(path)
     before = rows_of(path)
     Card(fw, files={p: b'' for p in CARD})
@@ -501,9 +489,8 @@ def test_a_stop_before_the_read_writes_nothing(fw, tmp_path):
     assert rows_of(path) == before
 
 
-def test_a_row_moved_while_it_works_is_not_written_over(fw, tmp_path):
+def test_a_row_moved_while_it_works_is_not_written_over(fw, path):
     """A reorder swaps two rows' ids (ple_move): the id read for a missing song is then another song's."""
-    path = tmp_path / 'database.db'
     build(path)
     Card(fw, files={p: b'' for p in CARD})
     moved = []
@@ -524,9 +511,8 @@ def test_a_row_moved_while_it_works_is_not_written_over(fw, tmp_path):
     assert got[101][0] == '/usb/x.flac' and got[110][0] == '/mnt/mmc/Old/a.flac'
 
 
-def test_the_write_lock_is_taken_once_for_all_the_rows(fw, tmp_path):
+def test_the_write_lock_is_taken_once_for_all_the_rows(fw, path):
     """Once a row, it was taken back before a reorder that waits for it could come in."""
-    path = tmp_path / 'database.db'
     build(path)
     Card(fw, files={p: b'' for p in CARD})
     _, sqls = real_sqlite(fw, path)
@@ -535,8 +521,7 @@ def test_the_write_lock_is_taken_once_for_all_the_rows(fw, tmp_path):
         b'begin update update update update commit'
 
 
-def test_a_stop_keeps_the_rows_written(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_stop_keeps_the_rows_written(fw, path):
     build(path)
     Card(fw, files={p: b'' for p in CARD})
 
@@ -548,9 +533,8 @@ def test_a_stop_keeps_the_rows_written(fw, tmp_path):
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac' and rows_of(path)[102][0] == '/mnt/mmc/Old/b.flac'
 
 
-def test_a_library_written_since_the_read_stops_it(fw, tmp_path):
+def test_a_library_written_since_the_read_stops_it(fw, path):
     """A scan that came and went before the write: its ids are other songs'."""
-    path = tmp_path / 'database.db'
     build(path)
     before = rows_of(path)
     Card(fw, files={p: b'' for p in CARD})
@@ -642,8 +626,7 @@ class TestNoRoom(faults.NoRoom):
     (b'begin immediate', 5),  # SQLITE_BUSY: a writer kept the lock past the wait
     (b'select fileurl,time,time_end from playlist where id=102', 10),  # SQLITE_IOERR at the second row's look
 ])
-def test_a_statement_that_fails_saves_nothing_and_says_so(fw, tmp_path, at, code):
-    path = tmp_path / 'database.db'
+def test_a_statement_that_fails_saves_nothing_and_says_so(fw, path, at, code):
     build(path)
     before = rows_of(path)
     Card(fw, files={p: b'' for p in CARD})
@@ -654,8 +637,7 @@ def test_a_statement_that_fails_saves_nothing_and_says_so(fw, tmp_path, at, code
     assert (r.done, r.failed, r.repaired) == (1, 1, 0) and rows_of(path) == before
 
 
-def test_a_stop_while_the_files_are_looked_for_looks_no_further(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_stop_while_the_files_are_looked_for_looks_no_further(fw, path):
     build(path)
     before = rows_of(path)
     r, looked = fw.var('playlist_repair__rp', Repair), []
@@ -670,8 +652,7 @@ def test_a_stop_while_the_files_are_looked_for_looks_no_further(fw, tmp_path):
     assert looked == ['/mnt/mmc/Old/a.flac'] and rows_of(path) == before and (r.failed, r.repaired) == (0, 0)
 
 
-def test_a_stop_as_the_library_is_read_looks_for_no_twin_and_begins_no_write(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_stop_as_the_library_is_read_looks_for_no_twin_and_begins_no_write(fw, path):
     build(path)
     r, looked = fw.var('playlist_repair__rp', Repair), []
     fw.mock('fw_access', lambda p, *_: looked.append(C.string_at(p).decode()) or -1)
@@ -732,9 +713,8 @@ class Run:
             C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
 
 
-def test_a_repair_after_update_library_repairs(fw, tmp_path):
+def test_a_repair_after_update_library_repairs(fw, path):
     """Update Library first, as the changelog says: a library written before the repair starts doesn't stop it."""
-    path = tmp_path / 'database.db'
     build(path)
     fw.var('library_gen', C.c_uint).value += 3
     run = Run(fw, path)
@@ -744,8 +724,7 @@ def test_a_repair_after_update_library_repairs(fw, tmp_path):
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac'
 
 
-def test_the_playlists_title_reads_working_until_it_is_done(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_the_playlists_title_reads_working_until_it_is_done(fw, path):
     build(path)
     run = Run(fw, path)
     run.start()
@@ -755,8 +734,7 @@ def test_the_playlists_title_reads_working_until_it_is_done(fw, tmp_path):
     assert run.titles() == ['Working…', 'tr:local_playlist']
 
 
-def test_the_art_is_asked_again_after_a_repair(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_the_art_is_asked_again_after_a_repair(fw, path):
     build(path)
     run = Run(fw, path)
     run.start()
@@ -765,8 +743,7 @@ def test_the_art_is_asked_again_after_a_repair(fw, tmp_path):
     assert run.threads[1:] == [C.cast(fw.lib.playlist_art__pl_worker, C.c_void_p).value]
 
 
-def test_return_before_the_first_write_saves_nothing_and_says_nothing(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_return_before_the_first_write_saves_nothing_and_says_nothing(fw, path):
     build(path)
     before = rows_of(path)
     run = Run(fw, path)
@@ -778,8 +755,7 @@ def test_return_before_the_first_write_saves_nothing_and_says_nothing(fw, tmp_pa
 
 
 @pytest.mark.parametrize('cd', [0, 100])
-def test_the_first_and_last_user_playlists_are_repaired(fw, tmp_path, cd):
-    path = tmp_path / 'database.db'
+def test_the_first_and_last_user_playlists_are_repaired(fw, path, cd):
     build(path, rows=[(101, cd, '/mnt/mmc/Old/a.flac', 'Alpha', 'Album', 'Band', 0, 0)])
     run = Run(fw, path)
     run.start(cd)
@@ -806,9 +782,8 @@ def test_a_failed_repair_says_so_in_place_of_the_counts(fw):
     assert said == [b'Could not save playlist']
 
 
-def test_the_worker_is_lowered_as_the_art_worker_is(fw, tmp_path):
+def test_the_worker_is_lowered_as_the_art_worker_is(fw, path):
     """Nice 19 and best effort's lowest I/O level, not the idle class: its write lock is one stock's writers wait on."""
-    path = tmp_path / 'database.db'
     build(path)
     Card(fw, files={p: b'' for p in CARD})
     real_sqlite(fw, path)
@@ -843,8 +818,7 @@ def favs_of(path):
     return got
 
 
-def test_favourites_are_repaired_and_the_playlists_left(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_favourites_are_repaired_and_the_playlists_left(fw, path):
     build_favs(path)
     playlists = rows_of(path)
     Card(fw, files={p: b'' for p in CARD})
@@ -860,8 +834,7 @@ def test_favourites_are_repaired_and_the_playlists_left(fw, tmp_path):
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac' and favs_of(path) == favs
 
 
-def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, path):
     build_favs(path)
     run = Run(fw, path)
     poll = fw.fn('favourites_poll', None)
@@ -883,8 +856,7 @@ def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, tmp
     assert run.threads[1:] == []  # no playlist art asked for
 
 
-def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, tmp_path):
-    path = tmp_path / 'database.db'
+def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, path):
     build_favs(path)
     run = Run(fw, path)
     fw.fn('favourites_scanned', None)()

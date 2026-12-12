@@ -84,6 +84,11 @@ class Source:
         self.world.ms += ms
         self.fw.fn('addon_poll', None)()
 
+    def heard(self, app, raw):
+        """app's state file, then a poll."""
+        self.state(app, raw)
+        self.poll()
+
     def to(self, app):
         return [d for p, d, _ in self.sent if p == b'/tmp/q2-%s.sock' % app]
 
@@ -94,8 +99,7 @@ class Source:
 def playing(fw, **kw):
     """fm the source, playing TRACK."""
     src = Source(fw, **kw)
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     return src
 
 
@@ -128,8 +132,7 @@ def test_the_caps_name_the_feature(fw):
 def test_an_app_playing_over_local_music_stops_it_readies_the_dac_and_owns_the_keys(fw):
     src = Source(fw, status=PAUSED)
     fw.var('g_headset_output', C.c_ubyte).value = 1
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     take = [n for n, _ in fw.calls() if n in ('player_stop', 'config_outputchannel', 'mclSetPcmMode', 'mclSetMute')]
     assert take == ['player_stop', 'config_outputchannel', 'mclSetPcmMode', 'mclSetMute']  # hciplayer holds it paused
     assert [a[:2] for _, a in fw.calls('config_outputchannel')] == [(1, 2)] and [a[0] for _, a in fw.calls('mclSetMute')] == [0]
@@ -173,8 +176,7 @@ def test_a_source_that_ignores_stop_is_waited_on_1_5_s_once_and_not_taken_back(f
 
 def test_no_source_playing_no_wait(fw):
     src = Source(fw)
-    src.state(b'fm', PAUSED_TRACK)
-    src.poll()
+    src.heard(b'fm', PAUSED_TRACK)
     before = src.world.ms
     fw.fn('ringnav_start_player', C.c_int)()
     assert src.world.ms == before and not fw.calls('sleep_ms') and src.to(b'fm') == []
@@ -182,8 +184,7 @@ def test_no_source_playing_no_wait(fw):
 
 def test_a_paused_source_gives_up_the_keys_at_once_with_no_wait(fw):
     src = playing(fw)
-    src.state(b'fm', PAUSED_TRACK)
-    src.poll()
+    src.heard(b'fm', PAUSED_TRACK)
     assert owner(fw) == 4
     before = src.world.ms
     fw.fn('ringnav_start_player', C.c_int)()
@@ -204,8 +205,7 @@ def test_the_source_and_spotify_take_the_output_from_each_other(fw):
     src = Source(fw)
     sp = fw.var('spotify__sp', Sp)
     sp.launched, sp.playing = 1, 1
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     assert (b'/tmp/q2-librespot.sock', b's') in [s[:2] for s in src.sent] and owner(fw) == 4
     fw.mock('fw_access', lambda *_: 0)
     sp.playing = sp.launched = 0
@@ -221,8 +221,7 @@ def test_the_source_and_a_station_take_the_output_from_each_other(fw):
     src = Source(fw)
     stn = fw.var('station__stn', Stn)
     stn.active = 1  # a station was the last thing played
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     assert stn.active == 0 and owner(fw) == 4
     src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
     fw.mock('fw_fork', lambda *_: 4242)
@@ -233,17 +232,14 @@ def test_the_source_and_a_station_take_the_output_from_each_other(fw):
 def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
     src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)  # fm keeps saying playing
     np = Np(fw, src)
-    src.state(b'other', TRACK.replace(b'Song', b'Theirs'))
-    src.poll()
+    src.heard(b'other', TRACK.replace(b'Song', b'Theirs'))
     assert src.to(b'fm') == [b's'] and src_(fw).slot == src.slot[b'other'] + 1 and owner(fw) == 4
     np.tick()
     assert np.w.shown[np.ui.info] == 0 and np.w.text[np.ui.note] == 'Nothing playing'
     src.poll()
     assert src_(fw).slot == src.slot[b'other'] + 1 and src.to(b'other') == []  # told s: no new start of its own
-    src.state(b'fm', PAUSED_TRACK)
-    src.poll()
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', PAUSED_TRACK)
+    src.heard(b'fm', TRACK)
     assert src_(fw).slot == src.slot[b'fm'] + 1 and src.to(b'other') == [b's']
 
 
@@ -307,8 +303,7 @@ def test_a_headset_s_buttons_reach_the_source(fw, code, sent):
 
 def test_a_headset_s_play_plays_a_paused_source(fw):
     src = playing(fw)
-    src.state(b'fm', PAUSED_TRACK)
-    src.poll()
+    src.heard(b'fm', PAUSED_TRACK)
     fw.fn('headset_command', None, C.c_int)(PLAYCD)
     assert src.to(b'fm') == [b'P'] and owner(fw) == 4
 
@@ -343,18 +338,15 @@ def test_a_source_whose_socket_refuses_is_let_go_at_its_check_and_not_taken_agai
     src.alive[FM_SOCK] = True
     src.poll()
     assert owner(fw) == 1 and len(src.holds()) == holds and len(fw.calls('mclSetPcmMode')) == stops
-    src.state(b'fm', b'state=stopped\n')
-    src.poll()
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', b'state=stopped\n')
+    src.heard(b'fm', TRACK)
     assert owner(fw) == 4
 
 
 def test_a_stale_playing_file_whose_socket_refuses_takes_nothing(fw):
     src = Source(fw, status=PLAYING)
     src.alive[FM_SOCK] = False
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     assert owner(fw) == 1 and not fw.calls('player_stop') and src.holds() == []
 
 
@@ -362,8 +354,7 @@ def test_a_stale_playing_file_whose_socket_refuses_takes_nothing(fw):
 
 def test_an_app_without_the_key_playing_is_never_a_source(fw):
     src = Source(fw)
-    src.state(b'other', TRACK)
-    src.poll()
+    src.heard(b'other', TRACK)
     key(fw, KEY_PLAY)
     assert owner(fw) == 1 and not fw.calls('mclSetPcmMode') and src.holds() == [] and src.to(b'other') == []
     assert b'/tmp/q2-other.out' not in src.world.files and b'/tmp/q2-fm.out' in src.world.files
@@ -441,8 +432,7 @@ def test_a_malformed_state_file_is_read_safely(fw, raw, plays):
 def test_the_position_is_moved_on_since_at_and_held_to_the_duration(fw, fields, elapsed, remain):
     """now_ms is 1,000,000 here (World's clock_gettime)."""
     src = Source(fw)
-    src.state(b'fm', b'state=playing\ntitle=T\n' + fields)
-    src.poll()
+    src.heard(b'fm', b'state=playing\ntitle=T\n' + fields)
     np = Np(fw, src)
     assert (np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]) == (elapsed, remain)
 
@@ -450,15 +440,13 @@ def test_the_position_is_moved_on_since_at_and_held_to_the_duration(fw, fields, 
 def test_an_oversized_state_file_is_read_to_its_cut(fw):
     """poll_one reads 1,534 bytes: a key past them is absent (Q2_FW_SANITIZE=1: nothing past the buffer read)."""
     src = Source(fw)
-    src.state(b'fm', b'state=playing\nartist=Early\npad=' + b'x' * 1600 + b'\ntitle=Late\n')
-    src.poll()
+    src.heard(b'fm', b'state=playing\nartist=Early\npad=' + b'x' * 1600 + b'\ntitle=Late\n')
     assert owner(fw) == 4 and src_(fw).artist == b'Early' and src_(fw).title == b''
 
 
 def test_a_long_utf8_title_is_cut_on_a_character_at_its_field(fw):
     src = Source(fw)
-    src.state(b'fm', b'state=playing\ntitle=' + 'é'.encode() * 400 + b'\n')
-    src.poll()
+    src.heard(b'fm', b'state=playing\ntitle=' + 'é'.encode() * 400 + b'\n')
     np = Np(fw, src)
     assert np.w.text[np.ui.title] == 'é' * 127  # 254 bytes: the 255th would split one
 
@@ -483,8 +471,7 @@ def test_the_cover_or_the_placeholder(fw, cover, shown, stock):
     src = Source(fw)
     if cover is not None:
         src.world.files[b'/tmp/q2-fm.state.jpg'] = cover
-    src.state(b'fm', TRACK + b'cover=1\n')
-    src.poll()
+    src.heard(b'fm', TRACK + b'cover=1\n')
     covers = Covers(fw, src.world)
     np = Np(fw, src, art=166)
     assert np.images()[-1] == ('file:///tmp/q2src.jpg' if shown else 'default_album_flow')
@@ -494,15 +481,13 @@ def test_the_cover_or_the_placeholder(fw, cover, shown, stock):
 def test_a_new_cover_is_read_once_a_change(fw):
     src = Source(fw)
     src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     covers = Covers(fw, src.world)
     np = Np(fw, src, art=166)
     assert covers.asked == [] and np.images()[-1] == 'default_album_flow'  # no cover= yet
     for raw in (TRACK + b'cover=1\n', TRACK + b'cover=1\n', TRACK + b'cover=2\n', TRACK.replace(b'Song', b'Next') + b'cover=2\n',
                 TRACK.replace(b'Song', b'Next') + b'track=7\ncover=2\n'):
-        src.state(b'fm', raw)
-        src.poll()
+        src.heard(b'fm', raw)
         np.tick()
         np.tick()
     assert covers.asked == [b'/tmp/q2-fm.state.jpg'] * 4  # cover=, the title, the track: each a new picture
@@ -543,8 +528,7 @@ def test_an_output_change_while_it_plays_rewrites_the_out_file_once_and_tells_th
 def test_standby_and_the_dac_are_held_only_while_it_plays(fw, state, held):
     src = Source(fw)
     dacoff = fw.var('fw_ctx_g_dacoff_time', C.c_int)
-    src.state(b'fm', TRACK)
-    src.poll()
+    src.heard(b'fm', TRACK)
     src.state(b'fm', TRACK.replace(b'playing', state))
     holds = len(src.holds())
     dacoff.value = 25
@@ -588,14 +572,12 @@ class Np:
 
 def test_the_flat_page_names_the_app_and_shows_its_track(fw):
     src = Source(fw)
-    src.state(b'fm', TRACK + b'codec=MP3\nbitrate=128\n')
-    src.poll()
+    src.heard(b'fm', TRACK + b'codec=MP3\nbitrate=128\n')
     np = Np(fw, src)
     assert np.ui.ipod == 0 and np.w.shown[np.ui.info] == 1 and np.w.shown[np.ui.msg] == 0
     assert np.labels() == ['FM Box', 'Song', 'Singer', 'Record', 'MP3 128 kbps']
     assert (np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]) == ('0:05', '-3:15')
-    src.state(b'fm', TRACK.replace(b'duration=200000\n', b''))  # live
-    src.poll()
+    src.heard(b'fm', TRACK.replace(b'duration=200000\n', b''))  # live
     np.tick()
     assert np.w.text[np.ui.remain] == '' and np.labels()[4] == ''
 
@@ -603,8 +585,7 @@ def test_the_flat_page_names_the_app_and_shows_its_track(fw):
 def test_the_classic_page_takes_the_local_page_s_places_and_its_title_bar_names_the_app(fw):
     Config(fw, THEME='1')
     src = Source(fw)
-    src.state(b'fm', TRACK + b'codec=FLAC\n')
-    src.poll()
+    src.heard(b'fm', TRACK + b'codec=FLAC\n')
     np = Np(fw, src)
     assert np.ui.ipod == 1 and np.w.shown[np.top()] == 0 and np.w.shown[np.ui.glyph] == 0
     assert np.labels()[1:] == ['Song', 'Singer', 'Record', 'FLAC']
@@ -631,8 +612,7 @@ def test_the_status_bar_and_the_player_file_follow_the_source(fw, mcl):
     text = block(fw, size=4096)
     fw.fn('addon_player__state_text', C.c_uint, C.c_void_p, C.c_uint)(text, 4096)
     assert fw.fn('bar_status', C.c_int)() == PLAYING and b'\nowner=source\n' in C.string_at(text)
-    src.state(b'fm', PAUSED_TRACK)
-    src.poll()
+    src.heard(b'fm', PAUSED_TRACK)
     assert fw.fn('bar_status', C.c_int)() == PAUSED
 
 

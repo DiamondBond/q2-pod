@@ -250,8 +250,7 @@ def test_over_the_flat_quick_settings_the_volume_is_the_bar_s_card(fw, world, st
     between the speakers, no number; stock's slider moved onto the card for its repaints."""
     theme(fw, MODERN, ACCENT=str(TIDAL))
     dialog, vol, label = volume(fw, world, st, level, under='statusbar_dialog')
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     card = (18, 226, 339, 62)
     assert world.at(vol) == card and world[vol].visible == world[label].visible == 0
     assert min(f[1] for f in canvas.fills) == card[1] and max(f[1] + f[3] for f in canvas.fills) == card[1] + card[3]
@@ -266,8 +265,7 @@ def test_the_flat_volume_in_the_light_half_is_final(fw, world, st, accent):
     """The card white, the bar's rest the light half's grey and its fill what is on, as Quick Settings' own bar."""
     theme(fw, MODERN, ACCENT=str(accent), LIGHT='1')
     dialog, vol, label = volume(fw, world, st, 50, under='statusbar_dialog')
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     lit, rest = lit_of(fw, canvas)
     card = [f for f in rest if f[1] == 232 and f[2] > 1]  # a row of the card above the bar, its corners aside
     bar = [f for f in rest if f[1] == 239 + 18 and 33 <= f[0] < 342 and f[2] > 1]
@@ -286,8 +284,7 @@ def test_over_the_flat_quick_settings_max_volume_is_marked_where_its_fill_would_
     lit, _ = lit_of(fw, free)
     end = max(f[0] + f[2] for f in lit)  # the fill's end at 60
     fw.var('g_maxvolume', C.c_ubyte).value = 60
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     extra = list(canvas.fills)
     for f in free.fills:
         extra.remove(f)
@@ -303,8 +300,7 @@ def test_over_modern_s_other_windows_the_volume_is_the_flat_panel(fw, world, st,
     level / maximum of the track (never less than its round ends) between the white speakers, and no number."""
     theme(fw, MODERN, ACCENT=str(TIDAL), LIGHT=light)
     dialog, vol, label = volume(fw, world, st, level, maximum)
-    canvas = Canvas(fw)
-    vol_paint(fw, dialog, canvas)
+    canvas = vol_paint(fw, dialog)
     x, y, w, h = 28, O['VOL_PANEL_Y'], 375 - 56, O['VOL_PANEL_H']
     assert world.at(vol) == (x, y, w, h) and world[vol].visible == world[label].visible == 0
     assert canvas.rounded == [((x, y, w, h), 0xee2b2b2b, 12)]
