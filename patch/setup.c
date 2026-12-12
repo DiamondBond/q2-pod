@@ -205,13 +205,13 @@ static void continue_row(widget_t *view, int index) {
 }
 
 /* Grey lines above a screen's rows, as Shuffle's note, the list moved down under them. */
-static void notes(widget_t *view, const char *const *lines, int n) {
+static void notes(widget_t *view, const char *const *said, int n) {
     widget_t *list = P(view, W_PARENT);
     int y = I(list, W_Y);
     for (int i = 0; i < n; ++i) {
         widget_t *note = text(su.page, 20, y + 24 * i, 335, 24);
         widget_set_prop_int(note, "style:normal:text_color", (int)0xffaaaaaau);
-        widget_set_text_utf8(note, lines[i]);
+        widget_set_text_utf8(note, said[i]);
         theme_font(note, ROLE_INFO, FONT_ROW);
         widget_set_prop_int(note, "style:normal:font_size", 16);
     }
@@ -229,9 +229,9 @@ static void screen_wifi(void) {
     su.live = widget_get_child(page_row_detail(view, 0, "", 0, wifi_click), 0);
     live();
     continue_row(view, 1);
-    const char *lines[] = { tr("Wi-Fi is needed to download more languages"),
-                            tr("Select Wi-Fi, join a network, then push Return") };
-    notes(view, lines, 2);
+    const char *said[] = { tr("Wi-Fi is needed to download more languages"),
+                           tr("Select Wi-Fi, join a network, then push Return") };
+    notes(view, said, 2);
 }
 static void lang_row(widget_t *view, int i, const char *name, int on) {
     page_row_detail(view, i + 1, name, 0, lang_click);
