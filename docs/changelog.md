@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.1**:
+  - Themes: a theme from the App Store can make Home's selected row bigger as you turn the wheel (`grow` in its `theme.txt`). Zune's grows.
   - App Store: **Remove** also deletes a folder an app made for itself, when the app names it (`removes=` in its `q2app`), such as Toolbox's apply folder.
   - System settings: **Tips** is in **About**, under **Credits**. Setup's Tips screen says so in a line above the tips.
   - Display: **Startup Screen** in **Appearance** shows only when the card's `bootanimations` folder has a GIF, or one is in use.

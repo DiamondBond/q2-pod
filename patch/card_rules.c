@@ -298,6 +298,20 @@ int card_rule_px(widget_t *w, int def) {
     if (!st.card_rules) return def;
     return widget_get_visible(w) ? widget_get_prop_int(w, "_card_px", def) : 0;
 }
+/* theme_motion_row, at each paint of Home's lists under a grow line: row's label at its font line's
+ * px plus add, held to its height as font() holds it, written only when that changes. A row that
+ * isn't one of Home's main list, or has no font line, keeps its size. */
+void card_rules_grow(widget_t *row, int add) {
+    widget_t *label = widget_get_child(row, 0);
+    const char *name = widget_get_prop_str(row, "name", "");
+    for (unsigned i = HOME; label && i < ROWS; ++i) {
+        int px = cr.font[i] + add, h = I(label, W_H);
+        if (cr.font[i] && !tk_strcmp(name, rows[i].name) &&
+            widget_get_prop_int(label, "_card_px", 0) != (px < h ? px : h))
+            font(label, px);
+    }
+}
+
 /* np_theme, as Now Playing opens and at a Theme change: 1 while a rule hides the open page's art,
  * so its glyph stays clear; not on Centred's page, whose art shows. */
 int card_rules_art_hidden(void) {

@@ -676,6 +676,7 @@ void card_rule_line(const char *q);
 void card_rules_clear(void);
 int card_rules_used(void);
 int card_rule_px(widget_t *w, int def);
+void card_rules_grow(widget_t *row, int add);
 int card_rules_art_hidden(void);
 /* theme_fonts.c: a picked theme's regular.ttf and bold.ttf, and the face script.c's glyph hook
  * draws a character in; face_file: script.c */

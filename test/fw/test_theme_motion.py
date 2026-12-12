@@ -447,6 +447,70 @@ def test_each_fade_tick_repaints_the_surface_and_it_ends(fw, card, st, lit):
     assert rows.ink(rows.rows[2]) == SELECT_TEXT and rows.ink(rows.rows[1]) == TEXT
 
 
+# The grow: Home's selected row's text
+HOME_FONTS = (b'page home_page', b'font btn_playing 28', b'font btn_localmusic 28', b'font btn_coverflow 28')
+
+
+def home_rows(fw, card, st, lines, name='home_page', label_h=32, theme='compact'):
+    """Rows on name shaped as tools/ipod.py lays out Home's first four: each a view named for its row holding its label
+    (label_h high) first and its tap image (the button, img_*) after; the last, btn_folder, has no font line. Painted
+    on row 1 first, so the grow's first paint is a step to row 2."""
+    rows = Rows(fw, card, st, (*COLOURS, *HOME_FONTS, *lines), name=name, scope=0, theme=theme)
+    labels = []
+    for tap, row_name in zip(rows.rows, ('btn_playing', 'btn_localmusic', 'btn_coverflow', 'btn_folder')):
+        row = tap.parent
+        row.name, tap.name = row_name, 'img_' + row_name[4:]
+        labels.append(rows.ui.add('hscroll_label', row, (15, 8, 300, label_h)))
+        row.children.insert(0, row.children.pop())  # the label is the row's child 0, as card_rules_home reads it
+    rows.paint(1)
+    return rows, labels
+
+
+def px(labels):
+    return [label.props.get('_card_px') for label in labels]
+
+
+@pytest.mark.parametrize('line, taken', [(b'grow 1', 1), (b'grow 16', 16), (b'grow 0', 0), (b'grow 17', 0),
+                                         (b'grow 3 3', 0), (b'grow', 0), (b'grow x', 0)])
+@pytest.mark.hostile('theme_motion.c:theme_motion_words')
+def test_a_grow_is_1_to_16_px(fw, card, st, line, taken):
+    """No fade line: the selected row is that much bigger at once, on every state the label paints in."""
+    rows, labels = home_rows(fw, card, st, (line,), label_h=48)
+    rows.paint(2)
+    assert px(labels) == ([28, 28, 28 + taken, None] if taken else [None] * 4)
+    if taken:
+        assert {labels[2].props[f'style:{s}:font_size'] for s in ('normal', 'focused', 'disable')} == {28 + taken}
+
+
+@pytest.mark.parametrize('theme', ['compact', 'modern'])
+def test_the_grow_follows_the_fade_and_the_row_left_shrinks(fw, card, st, theme):
+    """At 0 ms the new row is its font line's size and the row it left is grown; at the end the other way round, and
+    half way the new row's share is rounded down to a whole px. A row with no font line is never written."""
+    rows, labels = home_rows(fw, card, st, (b'fade 120', b'grow 3'), theme=theme)
+    rows.paint(2)
+    seen = [px(labels)]
+    for ms in (60, 60):
+        rows.clock.now += ms
+        rows.paint()
+        seen.append(px(labels))
+    assert seen == [[28, 31, 28, None], [28, 30, 29, None], [28, 28, 31, None]]
+
+
+def test_the_grow_is_held_to_the_labels_height_and_written_only_on_a_change(fw, card, st):
+    rows, labels = home_rows(fw, card, st, (b'grow 8',), label_h=30)
+    rows.paint(2)
+    writes = len(fw.calls('widget_set_prop_int'))
+    rows.paint(2)
+    assert px(labels) == [28, 28, 30, None] and len(fw.calls('widget_set_prop_int')) == writes
+
+
+def test_the_grow_is_homes_alone(fw, card, st):
+    """A list on another page whose rows have Home's names keeps its sizes."""
+    rows, labels = home_rows(fw, card, st, (b'grow 3',), name='localmusic_page')
+    rows.paint(2)
+    assert px(labels) == [None] * 4
+
+
 def test_the_blink_is_solid_after_input_then_alternates_and_stops_after_15_s(fw, card, st):
     """select.png from 0 to 529 ms after the last input, select2.png from 530 to 1059, select.png from 1060; from 15 s
     on select.png, the timer ending. Each half change repaints the selected row, in its window's coordinates."""

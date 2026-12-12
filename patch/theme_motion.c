@@ -20,10 +20,10 @@
  * last repainted; busy: a once row's run under way (np_tick's). list, win: the selected row's
  * surface and window; sel its id, left the id a fade takes back, left_w that id's widget in this
  * paint (all compared, never read). sel_r, list_r: the selected row and its surface, in the
- * window's coordinates. */
+ * window's coordinates. l.grow: the grow line's px. */
 static struct {
     struct {
-        unsigned short fade, blink;
+        unsigned short fade, blink, grow;
         unsigned char cell, frames[TM_ROWS], once[TM_ROWS], places[TM_ROWS];
         short xy[TM_ROWS][4];
     } l;
@@ -36,11 +36,11 @@ static struct {
 } tm __attribute__((section(".scratch")));
 unsigned theme_fade_at __attribute__((section(".scratch")));
 
-/* w's n bytes as one of the lines' words: 0 fade, 1 blink, 2 motion, 3 cell, 4 loop, 5 once; else
- * -1 */
+/* w's n bytes as one of the lines' words: 0 fade, 1 blink, 2 grow, 3 motion, 4 cell, 5 loop,
+ * 6 once; else -1 */
 static int word(const char *w, unsigned n) {
-    static const char words[][7] = { "fade", "blink", "motion", "cell", "loop", "once" };
-    for (int i = 0; i < 6; ++i)
+    static const char words[][7] = { "fade", "blink", "grow", "motion", "cell", "loop", "once" };
+    for (int i = 0; i < 7; ++i)
         if (!strncmp(w, words[i], n) && !words[i][n]) return i;
     return -1;
 }
@@ -48,22 +48,23 @@ static int word(const char *w, unsigned n) {
  * numbers (card_whole): fade MS (40 to 200), blink MS (200 to 2000), motion cell N (8 to 48) and
  * motion R loop|once N X Y [X Y] (R under TM_ROWS; N 2 to 16, a once row's 2 to 9; X 0 to 374,
  * Y 0 to 293) into tm.l, the last of each, and of each row, winning; a line out of shape or bounds
- * is skipped. 1 for one of the three verbs, taken or not; 0 else. */
+ * is skipped. And grow PX, 1 to 16. 1 for one of the four verbs, taken or not; 0 else. */
 int theme_motion_words(const char *const *w, const unsigned *n, unsigned k) {
     int v[8], verb = word(w[0], n[0]);
-    if ((unsigned)verb > 2) return 0;
+    if ((unsigned)verb > 3) return 0;
     for (unsigned i = 1; i < 8; ++i)
         if (i >= k || !card_whole(w[i], n[i], v + i)) v[i] = -1;
-    if (verb < 2) { /* fade MS, blink MS */
-        if (k == 2 && v[1] >= (verb ? 200 : 40) && v[1] <= (verb ? 2000 : 200))
-            *(verb ? &tm.l.blink : &tm.l.fade) = (unsigned short)v[1];
+    if (verb < 3) { /* fade MS, blink MS, grow PX */
+        static const short lo[] = { 40, 200, 1 }, hi[] = { 200, 2000, 16 };
+        unsigned short *to[] = { &tm.l.fade, &tm.l.blink, &tm.l.grow };
+        if (k == 2 && v[1] >= lo[verb] && v[1] <= hi[verb]) *to[verb] = (unsigned short)v[1];
         return 1;
     }
-    if (k == 3 && word(w[1], n[1]) == 3) {
+    if (k == 3 && word(w[1], n[1]) == 4) {
         if (v[2] >= 8 && v[2] <= 48) tm.l.cell = (unsigned char)v[2];
         return 1;
     }
-    int r = v[1], once = k == 6 || k == 8 ? word(w[2], n[2]) - 4 : -1;
+    int r = v[1], once = k == 6 || k == 8 ? word(w[2], n[2]) - 5 : -1;
     if ((unsigned)r >= TM_ROWS || (unsigned)once > 1 || v[3] < 2 || v[3] > (once ? 9 : 16))
         return 1;
     for (unsigned i = 4; i < k; i += 2)
@@ -177,7 +178,7 @@ int theme_motion_off(void) {
  * a freed one's address reads as the same surface, so its first paint can fade a row in; a blink
  * runs the timer on a surface that draws no tile too (a grid, Minimal's Home). */
 void theme_motion_row(widget_t *w, canvas_t *canvas, const rect_t *r) {
-    if (!(tm.l.fade | tm.blink)) return;
+    if (!(tm.l.fade | tm.blink | tm.l.grow)) return;
     widget_t *win = window_of(w), *at = g_menu.at[st.sel_row];
     if (!win) return;
     /* the canvas's origin is on the screen: the rects are kept in the window's coordinates */
@@ -194,6 +195,16 @@ void theme_motion_row(widget_t *w, canvas_t *canvas, const rect_t *r) {
     tm.sel_r = (rect_t){ x + r->x, y + r->y, r->w, r->h };
     tm.list_r = (rect_t){ x, y, I(w, W_W), I(w, W_H) };
     if (theme_motion_off() >= 0) arm(); /* a blink: the tick ends it unless lit and in front */
+    /* grow: on Home, the selected row grow px up by the fade's time gone (at once with no fade),
+     * the row it takes back as much down, every other row at its size (card_rules_grow); each the
+     * row its ink follows, as left_w: on Home's lists the tap image's parent, holding its label */
+    unsigned f = tm.l.fade, t = theme_fade_at ? (time_now_ms() | 1) - theme_fade_at : f;
+    int g = tm.l.grow, up = t < f ? g * (int)t / (int)f : g;
+    for (int k = 0; g && home_menu(win) && k < g_menu.n; ++k)
+        card_rules_grow(st.sel_accent == at ? g_menu.at[k] : P(g_menu.at[k], W_PARENT),
+                        k == st.sel_row                            ? up
+                        : theme_fade_at && g_menu.id[k] == tm.left ? g - up
+                                                                   : 0);
 }
 /* ringnav_style_color while a fade runs, stock's text colour *c (a color_t) in the row it brings in
  * or the row it takes back: mixed between the colour that text has on a row not selected and ink
