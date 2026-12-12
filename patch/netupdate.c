@@ -342,6 +342,25 @@ int shelf_place(int i) {
     return err ? SH_CARD : SH_OK;
 }
 
+/* q2app's removes=: one more card folder of app i's own, ".<id>-<word>", deleted with it, as a
+ * helper folder the app makes itself (Toolbox's .toolbox-apply). A name not under the app's id
+ * and a dash, not one valid_id passes, or a listed app's is ignored, so no app names Music or
+ * another app. Boot to's app gone, S90play starts Q2 Pod (build.py BOOT_HOOK). */
+static void remove_extra(int i) {
+    char path[96], raw[512], name[32];
+    snprintf(path, sizeof path, CARD "/%s/q2app", apps[i].dir);
+    if (!state_read(path, raw, sizeof raw)) return;
+    field(raw, "removes", name, sizeof name);
+    for (char *c = name; *c; ++c)
+        if (*c == '\r') *c = 0; /* a CRLF line's */
+    unsigned n = strlen(apps[i].id);
+    if (!valid_id(name) || strncmp(name, apps[i].id, n) || name[n] != '-') return;
+    for (int j = 0; j < shelf_n; ++j)
+        if (!strcmp(apps[j].dir + 1, name)) return;
+    snprintf(path, sizeof path, "rm -rf '" CARD "/.%s'", name);
+    system(path);
+}
+
 /* Remove: app i's listed files, but those another app lists too (two fonts are both Rockbox's and
  * the themes'), then the folders that left empty, up to and with its own; then its list and tag.
  * A card app's folder goes whole, with what the app saved there (a login among it). A listed path
@@ -375,6 +394,7 @@ void shelf_remove(int i) {
     /* dir is shelf_sources' checked ".<id>". ponytail: addon_quit waits QUIT_MS (20 s), so an app
      * still saving on its TERM past that can write files back. */
     if (!special_id(apps[i].id)) {
+        remove_extra(i); /* first: its q2app goes with the folder */
         snprintf(path, sizeof path, "rm -rf '" CARD "/%s'", apps[i].dir);
         system(path);
     }

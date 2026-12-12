@@ -778,6 +778,19 @@ def test_a_card_app_goes_whole_with_its_list_and_tag(fw):
     assert (b'/mnt/mmc/.q2/apps/foo.files',) in card.of('unlink') and (b'/mnt/mmc/.q2/apps/foo.tag',) in card.of('unlink')
 
 
+@pytest.mark.parametrize('removes, gone', [(b'foo-apply', b'.foo-apply'), (b'foo-apply\r', b'.foo-apply'),
+                                           (b'Music', None), (b'bar', None), (b'foo', None), (b'foo-../x', None),
+                                           (b'foo-bar', None)])  # foo-bar: a listed app's folder
+def test_removes_takes_one_folder_of_the_app_s_own_with_it(fw, removes, gone):
+    apps(fw, b'me/foo', b'me/foo-bar')
+    files = {b'/mnt/mmc/.q2/apps/foo.files': b'.foo/q2-foo\n', b'/mnt/mmc/.foo/q2-foo': b'',
+             b'/mnt/mmc/.foo/q2app': b'name=Foo\nremoves=' + removes + b'\n'}
+    card = Card(fw, files)
+    remove(fw, 0)
+    rms = [c[0] for c in card.of('system') if c[0].startswith(b'rm')]
+    assert rms == ([b"rm -rf '/mnt/mmc/" + gone + b"'"] if gone else []) + [b"rm -rf '/mnt/mmc/.foo'"]
+
+
 def test_a_file_two_apps_list_stays_and_q2_pods_own_folder_is_never_deleted_whole(fw):
     apps(fw, b'x/q2-rockbox', b'x/q2-rockbox-themes')
     files = {b'/mnt/mmc/.q2/apps/rockbox.files': b'.rockbox/rockbox\n.rockbox/fonts/a.fnt\n',
