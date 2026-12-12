@@ -278,6 +278,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Music quizzes made from your own library, with offline trivia packs, practice, daily challenges, survival and a two-player mode. In <b>Library → Games → QUIIZ</b>.</td>
     <td></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-dailyred">Daily Red</a></b></td>
+    <td>One battle a day against RED with six random level-100 Pokémon, the same team for everyone that day. Brings no game: patch your own English Pokémon FireRed v1.0 ROM on the <a href="https://lampsonlnguyen.github.io/q2-dailyred/">patcher page</a> and copy the result into <b>.dailyred</b>.</td>
+    <td><a href="https://github.com/lampsonlnguyen/q2-dailyred/blob/main/USER_GUIDE.md">Guide</a></td>
+  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.
