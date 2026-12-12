@@ -11,7 +11,7 @@
 #define CHUNK 512      /* frames per ALSA write, about 11 ms */
 #define LATENCY 200000 /* ALSA buffer, us */
 #define STATION_SOCK "/tmp/q2station.sock"
-#define SINK_SOCK "/tmp/q2sink.sock" /* spotify.c SPOT_SINK */
+#define SINK_SOCK "/tmp/q2sink.sock" /* as peq.h's, which video.c does not include */
 #define SWAP_FILE "/tmp/q2swap"
 #define MONO_FILE "/tmp/q2mono"              /* peq.h's: an int, 1 for Mono Audio */
 #define STATION_STATE "/tmp/q2station.state" /* key=value lines, as spotify.c reads librespot's */

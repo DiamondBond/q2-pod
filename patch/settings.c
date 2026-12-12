@@ -702,10 +702,12 @@ static const unsigned char sysset_order[] = {
  * line (toolsWriteConfig's 257-byte sprintf, toolsReadConfig's 255-byte fgets, then trimmed) can't
  * keep them. */
 #define ROOT_MAX 200
-static void root_read(char *name) {
-    name[0] = 0;
-    toolsReadConfig("/mnt/data/config.ini", "Q2POD", "FOLDERROOT", name, "");
+/* Q2POD's key into s, "" without one (toolsReadConfig leaves s as it was then). */
+static void q2pod_read(const char *key, char *s) {
+    s[0] = 0;
+    toolsReadConfig("/mnt/data/config.ini", "Q2POD", key, s, "");
 }
+static void root_read(char *name) { q2pod_read("FOLDERROOT", name); }
 /* The card's next top-level folder after name, in name order (case aside, as FAT and exFAT hold
  * no two names differing only so; no dot-folders): the first after "", "" (the card) after the
  * last. d_type 0: as media_find. */
@@ -1331,10 +1333,7 @@ static const char *svc(int i, int label) {
     const char *s = svc_fixed[i < 2 ? i : i - st.svc_n][label];
     return label ? tr(s) : s;
 }
-void svc_hidden(char *s) {
-    s[0] = 0; /* as root_read: a missing key leaves s alone */
-    toolsReadConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", s, "");
-}
+void svc_hidden(char *s) { q2pod_read("STREAMHIDE", s); }
 char *svc_find(char *hide, int i) {
     const char *key = svc(i, 0);
     return key ? csv_find(hide, key) : 0;

@@ -108,7 +108,6 @@
 #define QR_PX 186        /* the code's white plate: 5 px modules up to a 33-module code */
 #define QR_COL 214       /* the text beside it */
 #define QR_LIGHT_PX 166  /* Classic's plate: 5 px modules up to 29, 4 up to 37 */
-#define QR_RAW 1536      /* an app's status file as far as it is read (poll_one, qr_refresh) */
 #define PLACES_MAX 4096  /* an app's .places read this far: some dozen songs' places */
 #define CARD "/mnt/mmc"
 #define CAPS_FILE "/tmp/q2-addon.caps"
@@ -358,15 +357,13 @@ int addon_secrets(char *id, char *name, int scan) {
     return 0;
 }
 
-const char *addon_name(int k) {
-    return k >= 0 && k < ap.cnt[ROW_STREAMING] ? ap.a[ap.rows[ROW_STREAMING][k]].name : 0;
-}
-const char *addon_id(int k) {
-    return k >= 0 && k < ap.cnt[ROW_STREAMING] ? ap.a[ap.rows[ROW_STREAMING][k]].id : 0;
-}
-const char *addon_icon(int k) {
-    return k >= 0 && k < ap.cnt[ROW_STREAMING] ? ap.a[ap.rows[ROW_STREAMING][k]].icon : 0;
-}
+/* An app row's accessor: row k's app's field, 0 past the row's end (Streaming's, the Library's,
+ * Network's and Games' rows). */
+#define ROW_FIELD(fn, row, field)                                                                  \
+    const char *fn(int k) { return k >= 0 && k < ap.cnt[row] ? ap.a[ap.rows[row][k]].field : 0; }
+ROW_FIELD(addon_name, ROW_STREAMING, name)
+ROW_FIELD(addon_id, ROW_STREAMING, id)
+ROW_FIELD(addon_icon, ROW_STREAMING, icon)
 /* Streaming's row k, as the last scan sorted them: its app's slot, which stays that app's, or -1
  * (home.c ringnav_stream gives it to the row). */
 int addon_slot(int k) {
@@ -379,18 +376,12 @@ const char *addon_slot_id(int i) {
 }
 /* Library's Apps rows (addon_apps): how many, the card read again, then one's name. */
 int addon_libs(void) { return addon_scan(), ap.cnt[ROW_LIBRARY]; }
-const char *addon_lib_name(int k) {
-    return k >= 0 && k < ap.cnt[ROW_LIBRARY] ? ap.a[ap.rows[ROW_LIBRARY][k]].name : 0;
-}
+ROW_FIELD(addon_lib_name, ROW_LIBRARY, name)
 /* System settings → Network's card rows (netservice.c ringnav_netservice, row=network): how many,
  * the card read again, then one's name and icon. */
 int addon_network(void) { return addon_scan(), ap.cnt[ROW_NETWORK]; }
-const char *addon_network_name(int k) {
-    return k >= 0 && k < ap.cnt[ROW_NETWORK] ? ap.a[ap.rows[ROW_NETWORK][k]].name : 0;
-}
-const char *addon_network_icon(int k) {
-    return k >= 0 && k < ap.cnt[ROW_NETWORK] ? ap.a[ap.rows[ROW_NETWORK][k]].icon : 0;
-}
+ROW_FIELD(addon_network_name, ROW_NETWORK, name)
+ROW_FIELD(addon_network_icon, ROW_NETWORK, icon)
 
 /* Power's Boot to (settings.c boot_row): how many takeover apps the card has, read again, by name
  * as the rows are, hidden ones too; then one's id and name, 0 past them. */
@@ -1200,9 +1191,7 @@ static struct {
 
 int addon_games(void) { return addon_scan(), ap.cnt[ROW_GAMES]; }
 int addon_games_last(void) { return ap.cnt[ROW_GAMES]; }
-const char *addon_game_name(int k) {
-    return k >= 0 && k < ap.cnt[ROW_GAMES] ? ap.a[ap.rows[ROW_GAMES][k]].name : 0;
-}
+ROW_FIELD(addon_game_name, ROW_GAMES, name)
 int addon_game_front(void) { return gm.pid && !gm.native; }
 /* chord_gate's Centre drop skipped: a gameview game in front, or an eaten Centre, whose repeats and
  * release it would otherwise drop within CHORD_MS of an edge press, leaving the eat bit set */

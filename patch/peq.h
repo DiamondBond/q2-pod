@@ -282,6 +282,7 @@ void mute_stamp(void);
  * stop and a takeover app's row, which lets ALSA go too. A q2video sink ends with librespot's pipe.
  */
 #define SPOT_OUT "/tmp/q2-librespot.out" /* the output for the card's aplay.sh, none on the DAC */
+#define SINK_SOCK "/tmp/q2sink.sock"     /* q2video -s's sink off the DAC (video.c's own too) */
 #define SPOT_DOWNLOAD                                                                              \
     "/tmp/q2-librespot.download" /* backend download progress, independent of playback */
 #define SPOT_KILL_REST                                                                             \
@@ -977,6 +978,7 @@ void language_keyboard(widget_t *kb);
 #define CARD_RESERVED "coverflow", "downpic", "q2", "sldp", "tidal"
 int valid_id(const char *s); /* addon.c: a card app's id */
 #define NEEDS_MAX 4          /* the most apps a card app's q2app needs= may name */
+#define QR_RAW 1536          /* an app's status file as far as it is read (addon.c, source.c) */
 /* addon.c: raw's needs= ids, how many (16: its APP_ID) */
 int needs_ids(const char *raw, char ids[][16]);
 /* smart_wifi.c: its radio woken, 1 while its link comes up; its radio off; an action

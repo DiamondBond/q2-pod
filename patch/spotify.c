@@ -81,7 +81,6 @@ int spot_reply(char *buf, unsigned len, char **f, int max) {
 #define SPOT_STATE "/tmp/q2-librespot.state" /* the fork's --status-file */
 #define SPOT_COVER SPOT_STATE ".jpg"
 #define SPOT_SOCK "/tmp/q2-librespot.sock" /* its --control-socket */
-#define SPOT_SINK "/tmp/q2sink.sock"       /* q2video -s, its sink off the DAC: video.c SINK_SOCK */
 #define SPOT_ART "/tmp/q2spot.jpg"         /* the cover at the page's size */
 #define SPOT_POLL_MS 500
 /* clang-format off */
@@ -218,7 +217,7 @@ static void spot_output(void) {
     void *f = out[0] ? fopen(SPOT_OUT ".tmp", "w") : 0;
     if (f) fwrite(out, 1, strlen(out), f), fclose(f), rename(SPOT_OUT ".tmp", SPOT_OUT);
     if (!out[0]) unlink(SPOT_OUT);
-    dgram_send(&sp.sock, SPOT_SINK, v, 2);
+    dgram_send(&sp.sock, SINK_SOCK, v, 2);
 }
 
 static int spot_started(void);

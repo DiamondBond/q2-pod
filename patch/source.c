@@ -8,11 +8,9 @@
  * heart for it. */
 #include "navigation.h"
 
-#define SRC_RAW 1536       /* a status file as far as it is read, as addon.c's QR_RAW */
 #define SRC_YIELD_MS 1500  /* the output waits at most this long for the source to let it go */
 #define SRC_ALIVE_MS 10000 /* while it plays, its socket is checked this often */
-#define SRC_ART "/tmp/q2src.jpg"    /* the cover at the page's size */
-#define SRC_SINK "/tmp/q2sink.sock" /* q2video -s's (video.c SINK_SOCK) */
+#define SRC_ART "/tmp/q2src.jpg" /* the cover at the page's size */
 
 /* A source as last read. slot: its app's slot + 1, 0 none; playing: its file says so; local:
  * something else took the output since it started, so it isn't the owner; gave: the slot + 1 of
@@ -81,7 +79,7 @@ static void output(int slot, const char *id) {
     if (!f) return;
     fwrite(out, 1, strlen(out), f), fclose(f), rename(tmp, path);
     outs[slot] = h;
-    if (src.slot == slot + 1 && source_status()) dgram_send(&src.sock, SRC_SINK, v, 2);
+    if (src.slot == slot + 1 && source_status()) dgram_send(&src.sock, SINK_SOCK, v, 2);
 }
 
 /* A status file's state and track into s. */
@@ -162,7 +160,7 @@ void source_yield(void) {
     src.local = 1;
     if (!src.playing) return;
     tell("s");
-    char path[48], raw[SRC_RAW], state[12] = "playing";
+    char path[48], raw[QR_RAW], state[12] = "playing";
     path_of(src.id, ".state", path, sizeof path);
     unsigned start = time_now_ms();
     while (!strcmp(state, "playing") && time_now_ms() - start < SRC_YIELD_MS) {
@@ -211,7 +209,7 @@ static unsigned position(const src_t *s) {
  * labels written only when they change.
  * ponytail: the cover is sized on the UI thread, one decode a change, as Spotify's. */
 static void refresh(void) {
-    char raw[SRC_RAW];
+    char raw[QR_RAW];
     unsigned long long at;
     if ((ui.station = station_now(raw, sizeof raw, &at))) parse(&sta, raw), sta.at = at;
     const src_t *s = shown();
