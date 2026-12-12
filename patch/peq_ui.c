@@ -1212,6 +1212,11 @@ static void path(vgcanvas_t *vg, const float *y) {
     for (int x = 1; x < GRAPH_W; ++x) vgcanvas_line_to(vg, PEQ_GRAPH_X + x, y[x]);
 }
 
+static void e3_box(canvas_t *canvas, int x, int y, int w, int h, unsigned rgb) {
+    canvas_set_fill_color(canvas, rgba(rgb, 255));
+    canvas_fill_rect(canvas, x, y, w, h);
+}
+
 /* The graph view (ringnav_paint, after stock): a faint grid at 0, +-6 and +-12 dB and 100 Hz, 1 kHz
  * and 10 kHz, labelled in grey; the response as a 2px line in the accent's light tone,
  * fading to clear toward 0 dB, the other channel's dimmer when the two differ; a ring on each
@@ -1226,14 +1231,11 @@ void peq_paint(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     unsigned tone = ui.draft.bypass ? 0x666666 : TONE;
     float zero = graph_y(0);
-    for (int i = 0; i < 5; ++i) {
-        canvas_set_fill_color(canvas, rgba(i ? 0x262626 : 0x4a4a4a, 255));
-        canvas_fill_rect(canvas, PEQ_GRAPH_X, (int)graph_y(lines[i]), GRAPH_W, 1);
-    }
+    for (int i = 0; i < 5; ++i)
+        e3_box(canvas, PEQ_GRAPH_X, (int)graph_y(lines[i]), GRAPH_W, 1, i ? 0x262626 : 0x4a4a4a);
     for (int i = 0; i < 3; ++i) {
         int x = (int)graph_x(ticks[i]);
-        canvas_set_fill_color(canvas, rgba(0x262626, 255));
-        canvas_fill_rect(canvas, x, PEQ_PLOT_TOP, 1, PEQ_PLOT_BOTTOM - PEQ_PLOT_TOP);
+        e3_box(canvas, x, PEQ_PLOT_TOP, 1, PEQ_PLOT_BOTTOM - PEQ_PLOT_TOP, 0x262626);
         caption(canvas, labels[i], x - 16, PEQ_PLOT_BOTTOM + 2, 32,
                 PEQ_GRAPH_H - PEQ_PLOT_BOTTOM - 2, 12, CF_GREY);
     }
@@ -1663,11 +1665,6 @@ static int e3_touch(void *ctx, event_t *event) {
     }
     e3_show();
     return 0;
-}
-
-static void e3_box(canvas_t *canvas, int x, int y, int w, int h, unsigned rgb) {
-    canvas_set_fill_color(canvas, rgba(rgb, 255));
-    canvas_fill_rect(canvas, x, y, w, h);
 }
 
 /* The switch's bar and the gains' bars in the accent's light tone (white in Minimal), grey

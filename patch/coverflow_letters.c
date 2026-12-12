@@ -438,6 +438,10 @@ void draw_fold(shelf_t *f, const unsigned *const *ring, int t16, int lean, int o
 }
 
 #ifdef PEQ_HOST /* host build only: the host tests' reach into this file's statics */
+/* A test's row for a cover: its album a, then q's xl, xr, hl, hr, bright. */
+static void quad_out(int *o, int a, const cf_quad_t *q) {
+    o[0] = a, o[1] = q->xl, o[2] = q->xr, o[3] = q->hl, o[4] = q->hr, o[5] = q->bright;
+}
 /* For test/coverflow.py: the entry's covers, as entry_quads, each a, xl, xr, hl, hr, bright. */
 int cf_enter_quads(int frac, float lead, float enter, int lean, int *centre, int (*out)[6]) {
     cf_quad_t q[CF_WIDE];
@@ -446,9 +450,7 @@ int cf_enter_quads(int frac, float lead, float enter, int lean, int *centre, int
     entry_t e;
     entry_at(&e, frac, lead, enter, lean);
     n = entry_quads(&e, centre, q, album);
-    for (int i = 0; i < n; ++i)
-        out[i][0] = album[i], out[i][1] = q[i].xl, out[i][2] = q[i].xr, out[i][3] = q[i].hl,
-        out[i][4] = q[i].hr, out[i][5] = q[i].bright;
+    for (int i = 0; i < n; ++i) quad_out(out[i], album[i], &q[i]);
     return n;
 }
 /* For test/coverflow.py: any one cover a of the entry, in or out of the window. */
@@ -458,7 +460,7 @@ void cf_enter_quad(int frac, float lead, float enter, int lean, int a, int *out)
     cf_restyle();
     entry_at(&e, frac, lead, enter, lean);
     entry_quad(&e, a, &q);
-    out[0] = a, out[1] = q.xl, out[2] = q.xr, out[3] = q.hl, out[4] = q.hr, out[5] = q.bright;
+    quad_out(out, a, &q);
 }
 /* For test/coverflow.py: the entry's facing point, albums from frac's centre; its x on the screen
  * (1/16 px). */
@@ -504,9 +506,7 @@ int cf_frame_quads(int frac, int (*out)[6]) {
     } else
         for (int o = -CF_WIDE_REACH; o <= CF_WIDE_REACH; ++o, ++n)
             album[n] = o, row_quad_run(frac, 0, 0, 0, o, &q[n]);
-    for (int i = 0; i < n; ++i)
-        out[i][0] = album[i], out[i][1] = q[i].xl, out[i][2] = q[i].xr, out[i][3] = q[i].hl,
-        out[i][4] = q[i].hr, out[i][5] = q[i].bright;
+    for (int i = 0; i < n; ++i) quad_out(out[i], album[i], &q[i]);
     return n;
 }
 /* For test/coverflow.py: any one cover a (from frac's centre) of the frame at frac as drawn now, in
@@ -519,7 +519,7 @@ void cf_frame_quad(int frac, int a, int *out) {
         row_at(&e, frac), entry_quad(&e, a, &q);
     else
         row_quad_run(frac, 0, 0, 0, a, &q);
-    out[0] = a, out[1] = q.xl, out[2] = q.xr, out[3] = q.hl, out[4] = q.hr, out[5] = q.bright;
+    quad_out(out, a, &q);
 }
 /* For test/coverflow.py: the window's middle, from the album at the screen's middle, of the frame
  * at frac as drawn now (coverflow_paint's). */
@@ -541,9 +541,7 @@ int cf_fold_order(int t16, int lean, signed char *order, int (*out)[6]) {
     cf_quad_t q;
     cf_restyle();
     int n = fold_order(t16, lean, 0, order, p);
-    for (int i = 0; out && i < n; ++i)
-        pose_quad(&p[i], &q), out[i][0] = order[i], out[i][1] = q.xl, out[i][2] = q.xr,
-                              out[i][3] = q.hl, out[i][4] = q.hr, out[i][5] = q.bright;
+    for (int i = 0; out && i < n; ++i) pose_quad(&p[i], &q), quad_out(out[i], order[i], &q);
     return n;
 }
 /* For test/coverflow.py: cover o from the ring's middle as the held row (at frac) or the fold
