@@ -1,0 +1,28 @@
+<svg class="controls" viewBox="0 0 620 398" role="img" aria-label="The touchscreen is above the wheel. Return is at the top of the wheel, Next on the right, Play/Pause at the bottom and Previous on the left. Centre is the button in the middle." xmlns="http://www.w3.org/2000/svg">
+  <rect x="194" y="14" width="232" height="370" rx="31" fill="#36363a" stroke="#77777c" stroke-width="2"/>
+  <rect x="206" y="26" width="208" height="180" rx="18" fill="black"/>
+  <image x="216" y="36" width="188" height="160" href="img/home-split.png"/>
+  <circle cx="310" cy="295" r="72" fill="#171719"/>
+  <circle cx="310" cy="295" r="25" fill="#3e3e40"/>
+  <g fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M307 231l-5 5 5 5M302 236h10a5 5 0 0 1 0 10h-4"/>
+    <path d="M251 290l-5 5 5 5M259 290l-5 5 5 5M361 290l5 5-5 5M369 290l5 5-5 5"/>
+    <path d="M313 346v11m5-11v11"/>
+  </g>
+  <path d="M301 345v13l10-6.5z" fill="white"/>
+  <g fill="none" stroke="#5289c5" stroke-width="1.8">
+    <path d="M152 100h102M152 232h98l27 8h16M152 295h87M152 360h105l33-9h4"/>
+    <path d="M468 241h-66l-53 21M468 295h-88M468 345h-78l-80-50"/>
+  </g>
+  <g fill="#5289c5" stroke="white" stroke-width="1.5">
+    <circle cx="254" cy="100" r="4"/><circle cx="293" cy="240" r="4"/><circle cx="239" cy="295" r="4"/>
+    <circle cx="294" cy="351" r="4"/><circle cx="349" cy="262" r="4"/><circle cx="380" cy="295" r="4"/><circle cx="310" cy="295" r="4"/>
+  </g>
+  <g fill="currentColor" font-size="21" font-weight="500">
+    <g text-anchor="end">
+      <text x="142" y="107">Touchscreen</text><text x="142" y="239">Return</text>
+      <text x="142" y="302">Previous</text><text x="142" y="367">Play/Pause</text>
+    </g>
+    <text x="478" y="248">Wheel</text><text x="478" y="302">Next</text><text x="478" y="352">Centre</text>
+  </g>
+</svg>
