@@ -415,7 +415,7 @@ function release() {
 
 // The App Store's list is sources.list in the firmware's repo: "owner/repo Name"; [Games] starts the games.
 function apps() {
-  const lists = { Apps: $('#apps-list'), Games: $('#games-list') };
+  const lists = { Apps: [], Games: [] };
   fetch('https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list')
     .then((r) => (r.ok ? r.text() : Promise.reject()))
     .then((t) => {
@@ -431,8 +431,12 @@ function apps() {
         a.dataset.repo = repo;
         a.textContent = name.join(' ') || repo.split('/')[1].replace(/^q2-/, '');
         li.appendChild(a);
-        (lists[sec] || lists.Apps).appendChild(li);
+        (lists[sec] || lists.Apps).push(li);
       }
+      const names = new Intl.Collator('en', { sensitivity: 'base' });
+      const byName = (a, b) => names.compare(a.textContent, b.textContent);
+      $('#apps-list').append(...lists.Apps.sort(byName));
+      $('#games-list').append(...lists.Games.sort(byName));
     })
     .catch(() => {
       document.querySelectorAll('.store h3, .store .chips').forEach((e) => (e.hidden = true));
