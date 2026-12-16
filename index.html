@@ -179,6 +179,10 @@ ol.steps li::before { content: counter(s); display: block; font-size: 44px; font
 .first-song img { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
 .first-song figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; }
 @media (max-width: 760px) { .first-song { grid-template-columns: 1fr; gap: 28px; } }
+.no-js .guide-search { display: none; }
+.guide-search { display: flex; gap: 10px; max-width: 32rem; margin-top: 24px; }
+.guide-search input { flex: 1; min-width: 0; background: var(--soft); color: var(--text); font: inherit; border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; }
+.guide-search button { border: 0; cursor: pointer; font-family: inherit; }
 .help { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .help a.card { display: block; color: var(--text); }
 .help a.card:hover { text-decoration: none; background: color-mix(in srgb, var(--soft) 80%, var(--line)); }
@@ -360,7 +364,13 @@ footer a { color: var(--muted); text-decoration: underline; }
   </section>
 
   <section id="help">
-    <div class="head reveal"><h2>Help.</h2></div>
+    <div class="head reveal">
+      <h2>Help.</h2>
+      <form class="guide-search" role="search" action="guide/">
+        <input type="search" name="q" aria-label="Search the guide" placeholder="Search the guide" required>
+        <button class="btn">Search</button>
+      </form>
+    </div>
     <div class="help">
       <a class="card reveal" style="--i:0" href="guide/#trouble"><h3>Troubleshooting</h3><span>Power, music and sound</span></a>
       <a class="card reveal" style="--i:1" href="https://discord.gg/MY3FTNuAdG"><h3>Discord</h3><span>Ask other Q2 Pod users</span></a>
