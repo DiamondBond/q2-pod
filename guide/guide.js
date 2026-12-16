@@ -94,7 +94,7 @@ const topics = Array.from(document.querySelectorAll('main .chapter :is(h2,h3)[id
     ? heading.closest('.chapter').querySelectorAll(':scope > p')
     : heading.parentElement.querySelectorAll('p, li, tr, h4, pre');
   const paragraphs = Array.from(rows, row => {
-    const line = (row.matches('tr') ? Array.from(row.cells, cell => cell.textContent).join(' — ') : row.textContent)
+    const line = (row.matches('tr') ? Array.from(row.cells, cell => cell.textContent).join(' · ') : row.textContent)
       .replace(/\s+/g, ' ').trim();
     return {line, text: plain(line), keys: ''};
   });
