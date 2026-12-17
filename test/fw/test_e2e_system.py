@@ -1201,6 +1201,29 @@ def test_a_state_record_not_written_whole_leaves_the_last_one(q2):
 
 # The headset (docs/internals.md#headset-controls-and-volume).
 
+def test_a_car_connects_sends_play_and_takes_a_dashboard_press_on_each_trip(q2):
+    from test_headset import PLAYKEY, PLAYPAUSE, hs, queue
+
+    q2.status, q2.way = PAUSED, 1
+    q2.var('g_bluetoothflag').value = 1
+    link = q2.var('bt_linkstatus')
+    for trip in range(2):
+        link.value = 1
+        q2.loop()
+        queue(q2.fw, PLAYKEY)  # the car sends Play automatically
+        q2.loop(ms=500)
+        assert q2.status == PAUSED and len(q2.fw.calls('stock_pause_trampoline')) == 2 * trip
+        queue(q2.fw, PLAYKEY)  # the driver presses Play well before five seconds
+        q2.loop(ms=300)
+        assert q2.status == PLAYING
+        queue(q2.fw, PLAYPAUSE)
+        q2.loop(ms=300)
+        assert q2.status == PAUSED
+        link.value = 0
+        q2.loop()
+        hs(q2.fw).running = 0  # the old worker exits on seeing its generation change
+
+
 @pytest.mark.parametrize('status, after', [(PLAYING, PAUSED), (PAUSED, PAUSED), (STOPPED, STOPPED)])
 def test_a_bluetooth_headset_going_pauses_what_plays_and_coming_back_resumes_nothing(q2, status, after):
     q2.var('g_bluetoothflag').value = q2.var('bt_linkstatus').value = 1

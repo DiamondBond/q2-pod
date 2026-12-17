@@ -2,6 +2,7 @@
 
 - **2.0.5**:
   - **Memory Playback** restores long queues faster when the songs are on the card but outside the library.
+  - With **Resume on Connect** off, the Q2 ignores the Play command a car sends as it connects. You can press Play on the dashboard straight away without waiting five seconds.
   - For songs on the card, **Now Playing → ⋯ → Song Options** opens the same menu as holding Play/Pause. Choose **Go to Artist** there. The separate **Look up Artist** shortcut is gone, and **Return** takes you straight back to Now Playing (#765).
   - The App Store now lists **Yandex Music**. Open **Streaming → Yandex Music** to listen to My Wave, search for music and save songs, albums and playlists to the card.
   - An installed theme can bring its own accent colours. **Display → Appearance → Accent** then lists them by name instead of reading **Accent: Theme**, and the one you pick is kept across restarts.

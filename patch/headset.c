@@ -63,6 +63,7 @@ static struct {
     unsigned char address[14];
     int airpods;
     unsigned pods, request;
+    int ignore_play;
 } hs __attribute__((section(".scratch")));
 
 void headset_manual(void) {
@@ -392,13 +393,16 @@ void headset_ears(unsigned report) {
         if (!hs.paused) hs.want = 0; /* first report never grants auto-resume */
     }
 }
-/* Resume on connect off (navigation.c, the default): AirPods send AVRCP PLAY as their link comes
- * up. The worker finds the AVRCP input within about a second of the link (retried every fifth
- * 200 ms pass), and the headset's PLAY follows A2DP setup by a second or two, so a start within
- * CONNECT_HOLD_MS of the link is dropped; a deliberate press after that plays. */
+/* Resume on Connect off: a car can send PLAY as soon as A2DP comes up. Drop the first start
+ * only, so the driver's next press works even inside the window. Keep the full window for
+ * AirPods, which can send more than one start. A Play/Pause that pauses is never a start. */
 #define CONNECT_HOLD_MS 5000
-static int connect_hold(unsigned now) {
-    return hs.linked && now - hs.linked_at < CONNECT_HOLD_MS && !pod_value(POD_RESUME);
+static int ignore_connect_play(int code, unsigned now) {
+    if (!hs.ignore_play || now - hs.linked_at >= CONNECT_HOLD_MS || pod_value(POD_RESUME) ||
+        (code == 164 && media_playing()))
+        return 0;
+    hs.ignore_play = hs.airpods;
+    return 1;
 }
 void headset_command(int code) {
     unsigned now = time_now_ms();
@@ -409,7 +413,7 @@ void headset_command(int code) {
         media_key(code == 163 ? KEY_FWD_BTN : KEY_BACK_BTN);
     else if (code == 164) {
         if (hs.paused && now - hs.paused_at < 1500) return;
-        if (connect_hold(now) && !media_playing()) return;
+        if (ignore_connect_play(code, now)) return;
         media_key(KEY_PLAY);
     } else if (code == 119 || code == 201 || code == 166) {
         if (hs.paused && now - hs.paused_at < 1500) return;
@@ -421,7 +425,8 @@ void headset_command(int code) {
             media_set_playing(0);
         }
     } else if (code == 200 || code == 207) {
-        if (hs.paused || connect_hold(now)) return; /* insertion is governed by the ear count */
+        if (hs.paused || ignore_connect_play(code, now))
+            return; /* the ear count governs insertion */
         headset_manual();
         if (!hs.known || hs.ears) media_set_playing(1);
     }
@@ -478,6 +483,8 @@ void headset_poll(void) {
         hs.known = hs.paused = hs.recent_owner = 0;
         hs.linked = on;
         hs.linked_at = now;
+        hs.ignore_play = on;
+        hs.last_key = 0; /* a new link's first key cannot be a repeat of the old one's */
         if (!on && media_playing()) media_set_playing(0);
     }
     if (!on) return;

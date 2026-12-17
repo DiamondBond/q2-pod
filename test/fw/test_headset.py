@@ -22,7 +22,8 @@ class Hs(C.Structure):
                 *((n, C.c_uint) for n in ('worker_generation checked epoch paused_epoch paused_at recent_at recent_owner '
                                           'recent_session last_at session linked_at eq_checked').split()),
                 *((n, C.c_int) for n in 'linked known ears want paused owner automatic last_key'.split()),
-                ('address', C.c_ubyte * 14), ('airpods', C.c_int), ('pods', C.c_ubyte * 4), ('request', C.c_uint)]
+                ('address', C.c_ubyte * 14), ('airpods', C.c_int), ('pods', C.c_ubyte * 4), ('request', C.c_uint),
+                ('ignore_play', C.c_int)]
 
 
 def hs(fw):
@@ -413,9 +414,10 @@ def link(fw, resume='0'):
     fw.fn('headset_poll', None)()
 
 
-def test_play_as_the_link_comes_up_is_dropped(fw):
+def test_airpods_keep_the_full_hold_even_for_a_second_start(fw):
     player = Player(fw, status=PAUSED)
     link(fw)
+    hs(fw).airpods = 1
     command(fw, player, PLAYPAUSE, step=1500)  # AirPods send PLAY with A2DP's setup
     command(fw, player, PLAYKEY, step=1500)
     assert player.toggles() == 0
@@ -423,14 +425,57 @@ def test_play_as_the_link_comes_up_is_dropped(fw):
     assert player.toggles() == 1
 
 
-def test_the_hold_on_play_is_the_link_s_first_5_s(fw):
-    """docs/internals.md#resume-on-connect: PLAY within CONNECT_HOLD_MS (5 s) of the link is dropped."""
+@pytest.mark.parametrize('first, second', [(PLAYCD, PLAYKEY), (PLAYKEY, PLAYPAUSE), (PLAYPAUSE, PLAYCD)])
+def test_the_first_start_is_shared_by_all_play_keys_on_a_link(fw, first, second):
     player = Player(fw, status=PAUSED)
     link(fw)
-    command(fw, player, PLAYKEY, step=4999)
+    command(fw, player, first)
     assert player.toggles() == 0
-    command(fw, player, PLAYPAUSE, step=1)
+    command(fw, player, second)
     assert player.toggles() == 1
+
+
+@pytest.mark.parametrize('delay, toggles', [(4999, 0), (5000, 1)])
+def test_the_first_play_is_only_ignored_in_the_first_five_seconds(fw, delay, toggles):
+    player = Player(fw, status=PAUSED)
+    link(fw)
+    command(fw, player, PLAYKEY, step=delay)
+    assert player.toggles() == toggles
+
+
+def test_a_repeat_of_the_ignored_play_is_still_debounced(fw):
+    player = Player(fw, status=PAUSED)
+    link(fw)
+    command(fw, player, PLAYKEY)
+    command(fw, player, PLAYKEY, step=149)
+    assert player.toggles() == 0
+    command(fw, player, PLAYKEY, step=1)
+    assert player.toggles() == 1
+
+
+def test_the_last_key_on_the_old_link_does_not_debounce_the_new_links_play(fw):
+    player = Player(fw, status=PAUSED)
+    link(fw)
+    command(fw, player, PLAYKEY)
+    flags(fw, link=0)
+    poll(fw, player, step=1)
+    hs(fw).running = 0
+    flags(fw)
+    poll(fw, player)
+    command(fw, player, PLAYKEY, step=1)  # only 102 ms after the old link's key
+    assert player.status == PAUSED
+    command(fw, player, PLAYKEY)
+    assert player.status == PLAYING
+
+
+def test_only_the_drivers_play_reaches_a_paused_source_app(fw):
+    player = Player(fw, status=STOPPED)
+    source(fw, playing=0)
+    link(fw)
+    command(fw, player, PLAYCD)
+    assert sent(fw) == [] and player.toggles() == 0
+    command(fw, player, PLAYKEY)
+    assert sent(fw) == [b'P'] and player.toggles() == 0
 
 
 def test_pause_as_the_link_comes_up_still_pauses(fw):
@@ -438,6 +483,10 @@ def test_pause_as_the_link_comes_up_still_pauses(fw):
     link(fw)
     command(fw, player, PLAYPAUSE, step=1000)
     assert player.toggles() == 1
+    command(fw, player, PLAYKEY)
+    assert player.status == PAUSED  # the toggle paused, so this is the first Play
+    command(fw, player, PLAYKEY)
+    assert player.status == PLAYING
 
 
 def test_with_resume_on_connect_play_on_the_link_plays(fw):
