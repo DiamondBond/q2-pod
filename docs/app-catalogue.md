@@ -176,6 +176,11 @@
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/hadad95/q2-musicsync">Music Sync</a></b></td>
+    <td>Mirror a music folder from your computer or NAS to the card over Wi-Fi using SMB, SFTP or WebDAV. In <b>Library → Apps → Music Sync</b>, choose <b>Check for changes</b> before <b>Sync now</b>. Files in the destination folder that are missing from the server will be deleted. The app stores the password in plain text on the card.</td>
+    <td><a href="https://github.com/hadad95/q2-musicsync#settings">Setup</a></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
