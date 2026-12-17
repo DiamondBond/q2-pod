@@ -910,7 +910,7 @@ static int paused_songs(void *all) {
     }
     if (!count) goto bad;
     free(ids);
-    return deque_size(all) == count;
+    return (unsigned)deque_size(all) == count;
 bad:
     free(ids);
     unlink(PAUSED_IDS); /* a damaged list must not block the normal download row */
