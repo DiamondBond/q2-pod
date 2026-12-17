@@ -1976,6 +1976,52 @@ class Marquee:
         self.moved = fw.fn('marquee__marq_moved', C.c_int, C.c_void_p)
 
 
+def draw_title(fw, label, text, width, ellipses=1):
+    drawn = []
+    def draw(w, c, s, n, r, dots):
+        drawn.append((''.join(map(chr, (C.c_uint * n).from_address(s))), dots))
+        return 17
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: float(n * 10))
+    fw.mock('widget_draw_text_in_rect', draw)
+    paint = fw.fn('ringnav_marquee_text', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_void_p, C.c_int)
+    title = wide(text)
+    rect = (C.c_int * 4)(2, 0, width, 20)
+    assert paint(label.at, 1, title, len(text), rect, ellipses) == 17
+    assert list(title) == list(wide(text))
+    assert len(drawn) == 1
+    return drawn[0]
+
+
+@pytest.mark.parametrize('text, width, preview', [
+    ('Song from the long album Remastered', 150, 'Song…Remastered'),
+    ('Symphony recorded in Paris Live', 130, 'Symphony…Live'),
+    ('  夜曲 played in Paris Live    ', 70, '夜曲…Live'),
+    ('abcdefghij.flac', 90, 'abcd…flac'),
+    ('abcde\u0301fghijklmnop', 110, 'abcd…klmnop'),
+])
+def test_a_long_row_shows_both_ends_in_the_space_stock_allows(fw, ui, st, text, width, preview):
+    m = Marquee(fw, ui, st, len(text) * 10)
+    assert draw_title(fw, m.label, text, width) == (preview, 0)
+
+
+def test_the_preview_gives_way_to_the_full_title_as_the_selected_row_moves(fw, ui, st):
+    m = Marquee(fw, ui, st, 400)
+    text = 'Song from the concert in London Live'
+    assert draw_title(fw, m.label, text, 90, 0) == (text, 0)  # another scroller
+    m.moved(None)
+    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0)
+    m.label.int(O['HSCROLL_XOFFSET'], 1)
+    assert draw_title(fw, m.label, text, 90, 0) == (text, 0)
+    m.label.int(O['HSCROLL_XOFFSET'], 0)
+    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0)
+
+
+@pytest.mark.parametrize('width, focus', [(90, 1), (20, 1), (50, 0)])
+def test_fitting_tiny_or_unrelated_labels_keep_stocks_text_and_ellipsis(fw, ui, st, width, focus):
+    m = Marquee(fw, ui, st, 90, only_focus=focus)
+    assert draw_title(fw, m.label, 'A B C End', width) == ('A B C End', 1)
+
+
 def test_the_selected_rows_long_title_scrolls(fw, ui, st):
     marquee = Marquee(fw, ui, st, 400)
     marquee.moved(None)

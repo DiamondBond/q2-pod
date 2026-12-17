@@ -128,6 +128,10 @@ passed()
 # that fits or stock scrolls by itself is left alone; in a table's pool, a new row in the same
 # widget counts as a move.
 
+from build import HSCROLL_DRAW
+for _,call in HSCROLL_DRAW:
+    assert struct.unpack_from('<I',demo,fileoff(demo,call))[0]==jal(payload_syms['ringnav_marquee_text'])
+passed()
 running=lambda m,labels: [t for t in labels if m.get(t+O['HSCROLL_TIMER'])]
 focus_only=lambda m,t: m.u.mem_read(t+O['HSCROLL_ONLY_FOCUS'],1)[0]
 m,w,labels=marquee_list(); sel=m.selected(w); assert sel>=0
