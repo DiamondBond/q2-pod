@@ -273,14 +273,30 @@ for cls in (*range(0xf001,0xf00c),*range(0xff01,0xff15),0xff20):
 class LibraryRowMachine(Machine):
     def __init__(self, patched):
         super().__init__(patched)
-        for name in ('db_song_row_callback', 'album_row'): self.handlers.pop(syms[name])
+        for name in ('db_song_row_callback', 'album_row', 'tools_fix_kana_combining_marks'):
+            self.handlers.pop(syms[name])
         self.word(0xa3f74c, 0x1000014)  # malloc and free after lazy binding
         self.handlers[0x1000014] = 'row:malloc'
         self.handlers[0x1000010] = 'row:free'
         self.handlers[syms['strcpy@GLIBC_2.0']] = 'row:strcpy'
+        self.handlers[syms['strcat@GLIBC_2.0']] = 'row:strcat'
         self.handlers[syms['strdup@GLIBC_2.0']] = 'row:strdup'
+        self.handlers[syms['_deque_push_front']] = 'row:front'
         self.handlers[syms['_deque_push_back']] = 'row:push'
         self.word(syms['tools_pdeq_directory'], 42)
+
+    def reset_rows(self, fail=False):
+        self.live, self.rows, self.frees, self.duplicates = set(), [], 0, 0
+        self.fail_copy = fail
+        self.lookups = self.counts = 0
+
+    def run_loop(self, begin, end, sp, regs):
+        for r, value in zip(SAVED, regs): self.u.reg_write(r, value)
+        self.u.reg_write(UC_MIPS_REG_SP, sp)
+        self.u.reg_write(UC_MIPS_REG_GP, 0xa40120)
+        self.handlers[end] = 'row:end'
+        self.u.emu_start(begin, 0x1000000, count=self.budget)
+        assert self.u.reg_read(UC_MIPS_REG_PC) == end
 
     def hook(self, u, address, size, unused):
         name = self.handlers.get(address, '')
@@ -288,34 +304,43 @@ class LibraryRowMachine(Machine):
         a, b = (u.reg_read(r) for r in REGS[:2])
         result = 0
         if name in ('row:malloc', 'row:strdup'):
+            if self.fail_copy:
+                assert name == 'row:strdup' and not self.live
+                return self.returns(0, clobber=True)
             result = self.alloc(a) if name == 'row:malloc' else self.string(self.text(a))
             self.duplicates += name == 'row:strdup'
             self.live.add(result)
         elif name == 'row:free':
             self.live.remove(a)
             self.frees += 1
-        elif name == 'row:strcpy':
-            u.mem_write(a, self.raw(b) + b'\0')
+        elif name in ('row:strcpy', 'row:strcat'):
+            u.mem_write(a + (len(self.raw(a)) if name == 'row:strcat' else 0), self.raw(b) + b'\0')
             result = a
         elif name == 'row:end':
             return u.emu_stop()
         elif name == 'row:at':
-            assert (a, b) == (17, 0)
+            assert a == 17
             self.lookups += 1
-            result = self.source
+            result = self.sources[b]
         elif name == 'row:size':
-            assert a == 42 and self.row
-            result = 3
+            if a == 17:
+                self.counts += 1
+                result = len(self.sources)
+            else:
+                assert a == 42 and self.rows
+                result = len(self.rows)
         else:
-            assert a == 42 and not self.row
-            self.row = self.alloc(O['REC_SIZE'])
+            assert a == 42
+            self.front = name == 'row:front'
+            row = self.alloc(O['REC_SIZE'])
+            self.rows.append(row)
             ok = self.alloc(4)
-            self.nested(0x5ca0ec, self.row, b, ok)
+            self.nested(0x5ca0ec, row, b, ok)
             assert self.get(ok) == 1
         self.returns(result, clobber=True)
 
     def read(self, callback, values):
-        self.live, self.row, self.frees, self.duplicates = set(), 0, 0, 0
+        self.reset_rows()
         args = self.alloc(4 * len(values))
         strings = [self.string(v) if v is not None else 0 for v in values]
         for i, s in enumerate(strings): self.word(args + 4*i, s)
@@ -324,14 +349,17 @@ class LibraryRowMachine(Machine):
             if s: self.byte(s, 0)
         return self.copied_row()
 
+    def copied_rows(self):
+        rows = [list(struct.unpack('<22I', self.u.mem_read(row, O['REC_SIZE']))) for row in self.rows]
+        assert sorted(self.live) == sorted(s for words in rows for s in words[1:12] if s)
+        for words in rows:
+            words[1:12] = [self.raw(s) if s else None for s in words[1:12]]
+        return rows
+
     def copied_row(self):
-        if not self.row:
-            assert not self.live
-            return None
-        words = list(struct.unpack('<22I', self.u.mem_read(self.row, O['REC_SIZE'])))
-        assert sorted(self.live) == sorted(s for s in words[1:12] if s)
-        words[1:12] = [self.raw(s) if s else None for s in words[1:12]]
-        return words
+        rows = self.copied_rows()
+        assert len(rows) <= 1
+        return rows[0] if rows else None
 
 stock_rows, new_rows = LibraryRowMachine(False), LibraryRowMachine(True)
 song = ['92', 'song.flac', '/m/song.flac', 'Album', 'Éva', 'Rock', 'Title', 'Writer', 'Band',
@@ -352,47 +380,85 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
 passed()
 
-# One iteration of each stock queue builder, from the type check's deque_at to the
-# loop back. Include the name/CUE or name/path match that follows the push.
-def queue_row(m, begin, end, kind, sparse):
-    m.live, m.row, m.frees, m.duplicates, m.lookups = set(), 0, 0, 0, 0
+# Run a directory or playlist entry from its row clear up to the next readdir.
+# Spoil the stack and dirent before reading what the deque kept.
+def listing_row(m, kind, directory, filename, fail=False):
+    m.reset_rows(fail)
+    sp, entry, dest = 0x7000e000, m.alloc(280), m.alloc(4)
+    m.u.mem_write(sp, b'\xff' * 3608)
+    m.u.mem_write(entry + 11, filename.encode() + b'\0')
+    m.word(dest, 42)
+    if kind == 0:  # toolsGetDirectoryM3u8
+        begin, end = 0x5d99fc, 0x5d9984
+        regs = (0, entry + 11, 0, 42, m.string(directory), 0, m.string('/'), m.string('%s') + 1180)
+        m.word(sp + 16, 0xa40120)
+    else:
+        begin, end = (0x5d92d8 if kind == 1 else 0x5d8ccc), 0x5d8a0c
+        m.byte(entry + 10, kind)
+        regs = (entry + 11, m.string(directory), entry, dest)
+        m.word(sp + 64, 0xa40120)
+    m.run_loop(begin, end, sp, regs)
+    assert m.raw(entry + 11) == filename.encode()
+    m.u.mem_write(sp, bytes(3608))
+    m.byte(entry + 11, 0)
+    if m.rows: assert m.front == (kind == 4)
+    return m.copied_row()
+
+for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub'), (1, '/m', 'cover.jpg'),
+                                  (8, '/' + 'a'*1019, 'x'), (4, '/' + 'a'*1020, 'x'),
+                                  (0, '/m', '歌.live.m3u8')):
+    original = listing_row(stock_rows, kind, directory, filename)
+    current = listing_row(new_rows, kind, directory, filename)
+    assert current and current == original
+    assert new_rows.frees == 1 and stock_rows.frees == len(new_rows.live)
+    assert new_rows.duplicates == len(new_rows.live) + 1
+    if kind == 0: assert current[2:4] == ['歌.live'.encode(), '/m/歌.live.m3u8'.encode()]
+    if kind == 8 and directory == '/m': assert current[2:4] == ['が.flac'.encode(), ('/m/' + filename).encode()]
+    if filename == 'x': assert bool(current[3]) == (len(directory) == 1020)
+    assert listing_row(new_rows, kind, directory, filename, fail=True) is None and not new_rows.frees
+passed()
+
+# Each entire queue loop, including non-songs on both sides of the selected song.
+# The name/CUE or name/path match uses the destination's size after the push.
+def queue_rows(m, begin, kinds, sparse):
+    m.reset_rows()
     m.handlers[syms['deque_at']] = 'row:at'
     m.handlers[syms['deque_size']] = 'row:size'
-    m.source = m.alloc(O['REC_SIZE'])
-    m.u.mem_write(m.source, struct.pack('<22I', *range(100, 122)))
-    m.word(m.source + O['REC_TYPE'], kind)
     name, path, title = m.string('歌.flac'), m.string('/m/歌.flac'), m.string('Title')
     strings = [title, name, path, title] + [0 if sparse else m.string(str(i)) for i in range(7)]
-    for i, value in enumerate(strings, 1): m.word(m.source + 4*i, value)
+    m.sources = [m.alloc(O['REC_SIZE']) for _ in kinds]
+    for source, kind in zip(m.sources, kinds):
+        m.u.mem_write(source, struct.pack('<22I', *range(100, 122)))
+        m.word(source + O['REC_TYPE'], kind)
+        for i, value in enumerate(strings, 1): m.word(source + 4*i, value)
+    # With several songs only the last matches. Their other strings share source pointers.
+    previous = m.string('Earlier.flac')
+    for source, kind in zip(m.sources[:-1], kinds):
+        if kind == 8: m.word(source + O['REC_NAME'], previous)
     sp, src = 0x7000e000, m.alloc(4)
     m.word(src, 17)
     m.u.mem_write(sp, b'\xff' * 3600)
     m.word(sp + 16, 0xa40120)
     m.word(sp + 24, 0xf001)
     # s1..s7, s8. Start with no selected position (-1) in s3 or s1.
-    if begin == 0x5223bc: regs = (42, 0, 0xf001, 0, src, sp + 24, 0, 0)
-    elif begin == 0x5250d8: regs = (-1, 42, 0, src, 0, sp + 3500, name, path)
-    elif begin == 0x5299ac: regs = (-1, 0, 42, src, name, 118, 0xf001, sp + 24)
+    if begin == 0x522314: regs = (42, 0, 0xf001, 0, src, sp + 24, 0, 0)
+    elif begin == 0x524dfc: regs = (-1, 42, 0, src, 0, sp + 3500, name, path)
+    elif begin == 0x529960: regs = (-1, 0, 42, src, name, 118, 0xf001, sp + 24)
     else: regs = (0xf001, 0, -1, 42, src, name, 118, sp + 24)
-    for r, value in zip(SAVED[1:], regs): m.u.reg_write(r, value)
-    m.u.reg_write(UC_MIPS_REG_SP, sp)
-    m.u.reg_write(UC_MIPS_REG_GP, 0xa40120)
-    m.handlers[end] = 'row:end'
-    m.u.emu_start(begin, 0x1000000, count=m.budget)
-    assert m.u.reg_read(UC_MIPS_REG_PC) == end
-    if kind == 8 and begin != 0x5223bc:
-        assert m.u.reg_read(SAVED[3 if regs[2] == -1 else 1]) == 2
-    for s in strings:
+    m.run_loop(begin, begin + 24, sp, (0, *regs))
+    if 8 in kinds and begin != 0x522314:
+        assert m.u.reg_read(SAVED[3 if regs[2] == -1 else 1]) == kinds.count(8) - 1
+    for s in [*strings, previous]:
         if s: m.byte(s, 0)
-    return m.copied_row()
+    return m.copied_rows()
 
-for begin, end in ((0x517df8, 0x5181b4), (0x521ea4, 0x522260), (0x5223bc, 0x52273c),
-                   (0x5250d8, 0x5254a4), (0x5299ac, 0x529d68)):
-    for kind, sparse in ((8, False), (8, True), (4, False)):
-        original = queue_row(stock_rows, begin, end, kind, sparse)
-        current = queue_row(new_rows, begin, end, kind, sparse)
-        assert current == original and bool(current) == (kind == 8), hex(begin)
-        assert new_rows.lookups == 1 and stock_rows.lookups == 1 + (kind == 8)
+for begin in (0x517d18, 0x521dc4, 0x522314, 0x524dfc, 0x529960):
+    for kinds, sparse in (([4, 8, 1, 4, 8], False), ([8], True), ([4], False), ([], False)):
+        original = queue_rows(stock_rows, begin, kinds, sparse)
+        current = queue_rows(new_rows, begin, kinds, sparse)
+        assert current == original and len(current) == kinds.count(8), hex(begin)
+        assert new_rows.counts == 1 and stock_rows.counts == len(kinds) + 1
+        assert new_rows.lookups == len(kinds) and stock_rows.lookups == len(kinds) + kinds.count(8)
         assert new_rows.frees == 0 and new_rows.duplicates == len(new_rows.live) == stock_rows.frees
 passed()
 

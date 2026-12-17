@@ -887,19 +887,23 @@ RECORD_SORTS = {
     4: (0x5dee40, 0x5df078, 0x5df444, 0x5d9510),
     36: (0x50d894, 0x50df44, 0x50e198, 0x50e464, 0x50e730, 0x50e9fc),
 }
-# V1.39's queue builders: second deque_at load, toolsFreeStSongInfo call and the
+# V1.39's queue builders: source size load, second deque_at load, toolsFreeStSongInfo call and the
 # registers for the source deque's address, index and temporary stSongInfo,
 # followed by that row's stack offset.
 QUEUE_ROWS = (
-    (0x517e18, 0x5181a8, 21, 18, 30, 24),  # load_searchsong_list
-    (0x521ec4, 0x522254, 21, 18, 30, 24),  # player_load_songlist
-    (0x5223dc, 0x522730, 21, 18, 22, 24),  # player_refresh_playqueue
-    (0x5250f8, 0x525498, 20, 21, 22, 3500),  # memeory_startplayer
-    (0x5299cc, 0x529d5c, 20, 18, 30, 24),  # synclinkLoadSongList
+    (0x517d18, 0x517e18, 0x5181a8, 21, 18, 30, 24),  # load_searchsong_list
+    (0x521dc4, 0x521ec4, 0x522254, 21, 18, 30, 24),  # player_load_songlist
+    (0x522314, 0x5223dc, 0x522730, 21, 18, 22, 24),  # player_refresh_playqueue
+    (0x524dfc, 0x5250f8, 0x525498, 20, 21, 22, 3500),  # memeory_startplayer
+    (0x529960, 0x5299cc, 0x529d5c, 20, 18, 30, 24),  # synclinkLoadSongList
 )
 # First strlen load and number of consecutive string fields, starting at +4.
 DEQUE_STRINGS = ((0x5ca244, 11),  # stsonginfo_copy
                  (0x5c9f5c, 2))   # albumcover_task_copy
+# toolsLoadDirectory: name copy, path buffer clear, path copy and buffer register.
+DIRECTORY_STRINGS = ((0x5d8ce8, 0x5d8d68, 0x5d8de4, 21), (0x5d92f4, 0x5d9374, 0x5d93f0, 18))
+DIRECTORY_FREE = 0x5d8e58  # both branches
+M3U_STRINGS = (0x5d9a70, 0x5d9af8, 0x5d9b48)  # toolsGetDirectoryM3u8: path, name, release
 # V1.39's SQLite row callbacks: the branch or strlen call with the id store in its delay
 # slot, where the text copies end, the toolsFreeStSongInfo call, the register holding argv
 # ($s0 or $s2), and the column for each stSongInfo string from REC_NAME to REC_ALBUM_ARTIST.
@@ -2763,6 +2767,82 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     header.append(f'#define QS_LIT "{qs_lit()}"')  # quick_settings.c quick_page: Classic's buttons that are on
     return '\n'.join(header)+'\n'
 
+def check_words(data, start, expected, purpose):
+    check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, start)) == expected,
+          f'{start:#x}: unexpected {purpose}')
+
+def patch_listing_strings(data, lw, syms):  # pragma: no mutate block
+    """Keep one mutable copy per listing row. The other string lasts through the push on the stack."""
+    from ipod import branch, patch_word
+    call = 0x0320f809
+
+    def copy(start, src, field, gp, release_at=None):
+        expected = (lw['strlen'], call, src << 21 | 0x2025, gp, lw['malloc'], call, 0x24440001,
+                    src << 21 | 0x2825, gp, 0x00402025, lw['strcpy'], call, 0xafa20000 | field)
+        check_words(data, start, expected, 'listing string copy')
+        resume = start + 4 * len(expected)
+        if release_at is None:
+            patch_word(data, start, lw['strlen'], j(resume), 'borrow the listing buffer')
+            patch_word(data, start + 4, call, 0xafa00000 | src << 16 | field, 'store the borrowed string')
+        else:
+            patch_word(data, start, lw['strlen'], lw['strdup'], 'duplicate the listing string')
+            # No other field owns anything yet. On failure take the loop back before
+            # passing a null name to kana composition or pushing a playlist without a path.
+            patch_word(data, start + 16, lw['malloc'], branch(0x10400000, start + 16, release_at + 8),
+                       'skip a listing entry on allocation failure')
+            patch_word(data, start + 20, call, 0xafa20000 | field, 'store the duplicate')
+            patch_word(data, start + 24, 0x24440001, j(resume), 'skip the second string walk')
+            patch_word(data, start + 28, src << 21 | 0x2825, 0, 'listing jump delay slot')
+
+    def release(at, field, slot, back, gp):
+        # Both rows start empty and fill only name and path. Free just the private copy.
+        check_words(data, at + 8, (back, gp), 'listing loop back')
+        patch_word(data, at - 4, lw['toolsFreeStSongInfo'], lw['free'], 'release the owned listing string')
+        patch_word(data, at, branch(0x04110000, at, syms['toolsFreeStSongInfo']), call, 'call free')
+        patch_word(data, at + 4, slot, 0x8fa40000 | field, 'load the owned listing string')
+
+    # Stock composes kana in the name, while the path needs the original dirent bytes.
+    # strcpy writes the entire path prefix and its NUL, so the 1 KiB clear is redundant.
+    gp = 0x8fbc0040
+    for name, clear, path, reg in DIRECTORY_STRINGS:
+        check(word(data, name + 64) == branch(0x04110000, name + 64, syms['tools_fix_kana_combining_marks'])
+              and word(data, name + 68) == 0x00402025, 'listing: expected kana composition on the copy')
+        expected = (lw['memset'], 0x27a00048 | reg << 16, 0x24060400, 0x00002825, call,
+                    reg << 21 | 0x2025, 0x02202825, gp, lw['strcpy'], call, reg << 21 | 0x2025)
+        check_words(data, clear, expected, 'listing path setup')
+        patch_word(data, clear + 16, call, 0, 'the directory copy terminates the path')
+        copy(name, 16, 3152, gp, DIRECTORY_FREE)
+        copy(path, reg, 3156, gp)
+    check_words(data, DIRECTORY_FREE - 24, (lw['_deque_push_front'], call, 0, 0x02e02025, gp),
+                'folder push')
+    song, file = 0x5d92b0, 0x5d9428
+    check_words(data, song, (branch(0x10000000, song, DIRECTORY_FREE - 20), lw['_deque_push_back']), 'song push')
+    check_words(data, file, (lw['_deque_push_back'], 0x24020001, 0x8e640000, 0x02a02825,
+                             0xafa20c7c, 0xafa00c90, call, 0xafa00c94, 0x02a02025,
+                             branch(0x10000000, file + 36, DIRECTORY_FREE - 4), gp), 'file push')
+    release(DIRECTORY_FREE, 3152, 0, 0x1000feea, gp)
+
+    # Playlist import reuses the path buffer for the name without its extension.
+    path, name, at = M3U_STRINGS
+    gp = 0x8fbc0010
+    check_words(data, name + 52, (0x03c02825, gp, lw['_deque_push_back'], call, 0x02602025, gp),
+                'playlist push')
+    copy(path, 16, 548, gp, at)
+    copy(name, 16, 544, gp)
+    release(at, 548, 0x03c02025, 0x1000ff8c, gp)
+
+def patch_row_count(data, lw, size, body, back, slot, arg, index, saved):  # pragma: no mutate block
+    """Only the destination grows. Save the source size once, then loop to the comparison."""
+    from ipod import branch, patch_word
+    check((word(data, size), word(data, size + 4), word(data, size + 8)) == (lw['deque_size'], 0x0320f809, arg)
+          and word(data, size + 20) == 0x8fbc0010 and word(data, body) == lw['deque_at']
+          and word(data, back + 4) == slot, f'{size:#x}: unexpected source loop')
+    patch_word(data, size + 12, index << 21 | 0x0002102b, 0x00400025 | saved << 11, 'save the source count')
+    test = size + 16
+    patch_word(data, test, branch(0x14400000, test, body),
+               branch(0x14000000 | index << 21 | saved << 16, test, body), 'compare index with source count')
+    patch_word(data, back, branch(0x10000000, back, size), branch(0x10000000, back, test), 'reuse the source count')
+
 def patch_deque_strings(data, lw):  # pragma: no mutate block
     """V1.39's temporary queue rows borrow strings. Only the deque copies own them."""
     from ipod import branch, patch_word
@@ -2781,8 +2861,7 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
                         *((gp,) if not i else ()), lw['strlen'], call, 0, gp, lw['malloc'], call,
                         0x24440001, gp, 0x00402025, 0xac020000 | dst << 21 | (stack + field),
                         lw['strcpy'], call, 0x8c050000 | src << 21 | field, *((gp,) if restore else ()))
-            check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, test - 4)) == expected,
-                  f'{start:#x}: unexpected deque string copy')
+            check_words(data, test - 4, expected, 'deque string copy')
             if not stack:
                 # Owning rows keep their null checks and old fields' frees. Store
                 # strdup's result in the delay slot of the jump past malloc/strcpy.
@@ -2791,23 +2870,26 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
                 patch_word(data, start + 20, call, 0xae020000 | field, 'store the duplicate in the row')
         return resume
 
-    for at, release, source, index, row, stack in QUEUE_ROWS:
+    for size, at, release, source, index, row, stack in QUEUE_ROWS:
         # The first deque_at already returned the record in v0. Compare its type against
         # t0 instead of overwriting v0. Stock skips non-songs and fills +48..84 itself,
         # including the queue's own class at +56. Clear the id and the flag's padding.
         load = (lw['deque_at'], index << 21 | 0x2825, call, 0x8c040000 | source << 21)
         first = at + 56  # first strlen after the second deque_at and memset
         resume = string_copies(first, 11, stack)
-        check(struct.unpack_from('<5I', data, fileoff(data, at - 32)) == (*load, 0x8c430034) and
-              word(data, resume) == 0x8e020030 and word(data, resume + 4) == row << 21 | 0x2825 and
-              word(data, resume + 8) == lw['_deque_push_back'] and
-              word(data, release - 4) == lw['toolsFreeStSongInfo'] and
-              word(data, release + 4) == row << 21 | 0x2025, f'{at:#x}: unexpected queue row')
+        check_words(data, at - 32, (*load, 0x8c430034), 'queue row lookup')
+        check_words(data, resume, (0x8e020030, row << 21 | 0x2825, lw['_deque_push_back']), 'queue push')
+        check_words(data, release - 4, (lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025, gp), 'queue release')
+        # Address the temporary row from sp, leaving its saved register (s6 or s8)
+        # for the loop bound. The selected position still uses the destination size.
+        increment = 0x24000001 | index << 21 | index << 16
+        patch_row_count(data, lw, size, at - 32, release + 12, increment, load[3], index, row)
+        patch_word(data, resume + 4, row << 21 | 0x2825, 0x27a50000 | stack, 'pass the stack row to the push')
         before = (0x24020008, branch(0x14620000, at - 8, release + 12), gp, *load,
                   0x24060058, gp, 0x00408025, 0x00002825, lw['memset'], call, row << 21 | 0x2025)
         after = (0x24080008, branch(0x14680000, at - 8, release + 12), gp,
-                 0x00408025, 0x24450004, 0x24040004 | row << 21,  # s0=v0, a1=v0+4, a0=row+4
-                 lw['memcpy'], 0xac000000 | row << 21, 0xac000054 | row << 21,
+                 0x00408025, 0x24450004, 0x27a40000 | (stack + 4),  # s0=v0, a1=v0+4, a0=row+4
+                 lw['memcpy'], 0xafa00000 | stack, 0xafa00000 | (stack + 84),
                  call, 0x2406002c, j(resume), gp, 0)
         for i, (old, new) in enumerate(zip(before, after, strict=True)):
             patch_word(data, at - 12 + 4*i, old, new, 'queue row borrows the source strings')
@@ -2822,14 +2904,7 @@ def patch_cover_rows(patched, lw):  # pragma: no mutate block
     for size, start, field, test, push, back, slot in COVER_ROWS:
         # Only the cover list grows. The skipped string copies were the only users
         # of saved s3, so keep the source count there across deque_at and the push.
-        check(word(patched, size) == lw['deque_size'] and word(patched, size + 4) == 0x0320f809 and
-              word(patched, size + 8) == 0x02202025 and word(patched, size + 20) == 0x8fbc0010 and
-              word(patched, size + 72) == lw['deque_at'] and word(patched, back + 4) == slot,
-              f'{size:#x}: unexpected cover loop')
-        patch_word(patched, size + 12, 0x0202102b, 0x00409825, 'save the cover row count in s3')
-        patch_word(patched, size + 16, 0x1440000d, 0x1613000d, 'compare the row index to s3')
-        patch_word(patched, back, branch(0x10000000, back, size), branch(0x10000000, back, size + 16),
-                   'reuse the cover row count')
+        patch_row_count(patched, lw, size, size + 72, back, slot, 0x02202025, 16, 19)
         if field == 'REC_NAME':
             # Folder view reads the type first. Test both 4 and 8 against t0,
             # keeping that first deque_at result in v0 through the task's setup.
@@ -3220,6 +3295,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, PLAYLIST_ADD_THREAD-4) == lw['tk_thread_create'] and word(raw_demo, PLAYLIST_ADD_THREAD+4) == 0x248448c0,
           'playlist add: expected tk_thread_create(localmusic_playlist_add_selected)')  # addiu a0, a0, 0x4750
     patch_word(patched, PLAYLIST_ADD_THREAD, 0x0320f809, jal(ps['ringnav_playlist_add']), "one song's add runs on the UI thread")
+    patch_listing_strings(patched, lw, syms)
     patch_deque_strings(patched, lw)
     # SQLite's strings live through the callback. Borrow them for the row at sp+24:
     # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's

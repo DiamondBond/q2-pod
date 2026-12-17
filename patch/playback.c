@@ -591,23 +591,23 @@ static int group_queue(void *q, int keep) {
         playback_clear();
         return 0;
     }
-    unsigned char *oldseen = s.seen;
-    unsigned *oldhistory = s.history;
-    unsigned oldn = s.n, oldhn = s.hn;
     /* The cycle's storage holds the grouping sort first. A queue_row fits in an entry on
      * the Q2, but may be larger on a 64-bit host. */
     entry *order = calloc(n + 1, sizeof *order),
           *cycle =
               calloc(n + 1, sizeof(queue_row) > sizeof(entry) ? sizeof(queue_row) : sizeof(entry));
     unsigned short *groups = calloc(n + 1, 2 * sizeof *groups);
-    unsigned char *seen = calloc(n + 1, sizeof *seen);
-    unsigned *hist = calloc(HISTORY_LIMIT, sizeof *hist), *id = calloc(n + 1, sizeof *id);
-    if (!order || !cycle || !groups || !seen || !hist || !id) {
+    /* Inserts and deletes already remapped the played marks to the new size. The history
+     * has a fixed capacity, even when changing queues. */
+    int reuse = keep && n == s.n;
+    unsigned char *seen = reuse ? s.seen : calloc(n + 1, sizeof *seen);
+    if (!s.history) s.history = calloc(HISTORY_LIMIT, sizeof *s.history);
+    unsigned *id = calloc(n + 1, sizeof *id);
+    if (!order || !cycle || !groups || !seen || !s.history || !id) {
         free(order);
         free(cycle);
         free(groups);
-        free(seen);
-        free(hist);
+        if (!reuse) free(seen);
         free(id);
         playback_clear(); /* every caller ends advanced play: no older queue's snapshot stays */
         return 0;
@@ -621,16 +621,13 @@ static int group_queue(void *q, int keep) {
     s.cycle = cycle;
     s.groups = groups;
     s.ranks = groups + n;
-    s.seen = seen;
-    s.history = hist;
-    s.n = n;
-    s.hn = keep ? oldhn : 0;
-    if (keep) {
-        memcpy(hist, oldhistory, oldhn * sizeof *hist);
-        memcpy(seen, oldseen, (oldn < n ? oldn : n) * sizeof *seen);
+    if (!reuse) {
+        if (keep) memcpy(seen, s.seen, (s.n < n ? s.n : n) * sizeof *seen);
+        free(s.seen);
+        s.seen = seen;
     }
-    free(oldseen);
-    free(oldhistory);
+    s.n = n;
+    if (!keep) s.hn = 0;
     /* Shuffle Songs needs groups only for group repeat. Otherwise borrow both empty orders
      * for the group lookup and the records. Only modes that keep track order need a sort. */
     queue_row *rows = s.shuffle == 1 && !category_repeat() ? 0 : (void *)cycle;
@@ -647,6 +644,24 @@ static int group_queue(void *q, int keep) {
     s.dirty = 1;
     return 1;
 }
+/* The first order entry from i on that plays queue index x; s.n when none does. */
+static unsigned order_find(unsigned i, unsigned x) {
+    while (i < s.n && s.order[i].index != x) ++i;
+    return i;
+}
+/* Order entry i moves back to place to, the entries from to on one place later. */
+static void move_back(unsigned i, unsigned to) {
+    if (i <= to) return;
+    entry t = s.order[i];
+    memmove(s.order + to + 1, s.order + to, (i - to) * sizeof t);
+    s.order[to] = t;
+}
+/* The next draw overwrites the previous order, so exchange buffers without copying it. */
+static void swap_orders(void) {
+    entry *old = s.order;
+    s.order = s.cycle;
+    s.cycle = old;
+}
 static int rebuild(int keep) {
     if (!group_queue(queue(), keep)) return 0;
     entry *order = s.order, *cycle = s.cycle;
@@ -654,32 +669,40 @@ static int rebuild(int keep) {
     unsigned char *seen = s.seen;
     unsigned short *groups = s.groups;
     make_order(order);
-    unsigned at = (unsigned)M(MCL_POS), k = 0;
+    unsigned at = (unsigned)M(MCL_POS);
     if (at < n) {
         if (!keep) history(at);
-        if (s.shuffle >= 3) {
-            /* Finish the current category before the other shuffled categories; keep its
-             * track order, even when the playing track is halfway through that category. */
-            for (unsigned i = 0; i < n; ++i)
-                if (groups[order[i].index] == groups[at]) cycle[k++] = order[i];
-            for (unsigned i = 0; i < n; ++i)
-                /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): order permutes 0..n-1 */
-                if (groups[order[i].index] != groups[at]) cycle[k++] = order[i];
-            memcpy(order, cycle, n * sizeof *order);
+        int pin = keep == 2 || (keep && s.shuffle == 1);
+        unsigned current = pin && s.shuffle < 2 ? 0 : order_find(0, at);
+        if (s.shuffle >= 2) {
+            /* make_order leaves each category in one run. Move only that run and the
+             * tracks before it to finish the current category first in a group shuffle. */
+            unsigned first = current;
+            while (first && groups[order[first - 1].index] == groups[at]) --first;
+            if (s.shuffle >= 3 && first) {
+                unsigned end = current + 1;
+                while (end < n && groups[order[end].index] == groups[at]) ++end;
+                unsigned count = end - first;
+                memcpy(cycle, order + first, count * sizeof *order);
+                memmove(order + count, order, first * sizeof *order);
+                memcpy(order, cycle, count * sizeof *order);
+                current -= first;
+                first = 0;
+            }
+            if (s.shuffle == 2 || s.shuffle == 4) {
+                move_back(current, first);
+                current = first;
+            }
         }
-        if (s.shuffle == 2 || s.shuffle == 4) {
-            unsigned first = 0, current = 0;
-            while (first < n && groups[order[first].index] != groups[at]) ++first;
-            while (current < n && order[current].index != at) ++current;
-            entry playing = order[current];
-            for (; current > first; --current) order[current] = order[current - 1];
-            order[first] = playing;
-        }
-        if (s.shuffle == 1 || keep == 2) {
+        if (s.shuffle == 1 && !keep) {
+            /* A fresh Shuffle Songs has no played entries to partition. */
+            move_back(current, 0);
+            s.cursor = 0;
+        } else if (pin) {
             /* Shuffle All, and an edit's new order (keep 2: Add to Queue, Play Next, a delete),
              * pin the current occurrence between visited and remaining entries, so nothing
              * unplayed is left behind the cursor. */
-            k = 0;
+            unsigned k = 0;
             for (unsigned i = 0; i < n; ++i)
                 if (order[i].index != at && seen[order[i].index]) cycle[k++] = order[i];
             s.cursor = k;
@@ -687,14 +710,10 @@ static int rebuild(int keep) {
             for (unsigned i = 0; i < n; ++i)
                 /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): order permutes 0..n-1 */
                 if (order[i].index != at && !seen[order[i].index]) cycle[k++] = order[i];
-            memcpy(order, cycle, n * sizeof *order);
+            swap_orders();
         } else {
-            for (unsigned i = 0; i < n; ++i)
-                if (order[i].index == at) {
-                    s.cursor = i;
-                    break;
-                }
-            for (unsigned i = 0; i < s.cursor; ++i) seen[order[i].index] = 1;
+            s.cursor = current;
+            for (unsigned i = 0; i < current; ++i) seen[order[i].index] = 1;
         }
         seen[at] = 1;
     } else if (s.cursor >= n) /* the playing last row deleted: the cursor stays inside the order */
@@ -702,9 +721,9 @@ static int rebuild(int keep) {
     /* Draw the following cycle on commit, never in the preload/peek path. With Shuffle Off
      * only an edit's pin (keep 2) has changed the order since the draw. */
     if (s.shuffle || keep == 2)
-        make_order(cycle);
+        make_order(s.cycle);
     else
-        memcpy(cycle, order, n * sizeof *cycle);
+        memcpy(s.cycle, s.order, n * sizeof *s.cycle);
     return 1;
 }
 /* Stock's own queue edit (View Queue's delete) takes entries out behind advanced play, so its
@@ -720,11 +739,19 @@ static int follow_queue(void) {
     if (m == s.n) return 0;
     if (pthread_self() != ui_thread) return 1;
     close_preload();
-    unsigned *map = ids && m < s.n ? calloc(s.n + 1, sizeof *map) : 0;
-    for (unsigned i = 0; map && i < s.n; ++i)
-        map[i] = j < m && rec_id(deque_at(queue(), j)) == ids[i] ? j++ : ~0u;
+    /* Either rebuild replaces ids. Reuse each slot as soon as its old key is consumed. */
+    unsigned *map = m < s.n ? ids : 0;
+    if (map) {
+        unsigned key = m ? rec_id(deque_at(queue(), 0)) : 0;
+        for (unsigned i = 0; i < s.n; ++i) {
+            if (j < m && key == map[i]) {
+                map[i] = j++;
+                if (j < m) key = rec_id(deque_at(queue(), j));
+            } else
+                map[i] = ~0u;
+        }
+    }
     if (!map || j != m) {
-        free(map);
         s.npend = 0;
         s.active = rebuild(0);
         return 0;
@@ -739,7 +766,6 @@ static int follow_queue(void) {
     for (unsigned i = 0; i < s.npend; ++i)
         if (s.pend[i] < s.n && map[s.pend[i]] != ~0u) s.pend[k++] = map[s.pend[i]];
     s.npend = k;
-    free(map);
     s.n = m;
     unsigned at = (unsigned)M(MCL_POS);
     /* the playing entry gone, stock's position names the one after it: Previous comes back here */
@@ -896,25 +922,14 @@ int playback_successor(int automatic) {
     }
     return s.next_value;
 }
-/* The first order entry from i on that plays queue index x; s.n when none does. */
-static unsigned order_find(unsigned i, unsigned x) {
-    while (i < s.n && s.order[i].index != x) ++i;
-    return i;
-}
-/* Order entry i moves back to place to, the entries from to on one place later. */
-static void move_back(unsigned i, unsigned to) {
-    entry t = s.order[i];
-    for (; i > to; --i) s.order[i] = s.order[i - 1];
-    s.order[to] = t;
-}
 /* A Play Next pick plays now: its order entry moves immediately after the cursor, leaving other
  * order intact, even when the order sorted it before the cursor (already marked seen). */
 static void play_now(unsigned next) {
     unsigned i = order_find(0, next);
     if (i < s.cursor) {
         entry t = s.order[i];
-        for (; i < s.cursor; ++i) s.order[i] = s.order[i + 1];
-        s.order[i] = t;
+        memmove(s.order + i, s.order + i + 1, (s.cursor - i) * sizeof t);
+        s.order[s.cursor] = t;
         --s.cursor;
     } else if (i > s.cursor && i < s.n) {
         move_back(i, s.cursor + 1);
@@ -930,7 +945,7 @@ static void commit(unsigned next, int replay) {
     if (pend_take(next)) play_now(next);
     unsigned i = order_find(s.cursor + 1, next), from = s.cursor + 1;
     if ((i == s.n || s.seen[next]) && !replay) {
-        memcpy(s.order, s.cycle, s.n * sizeof *s.order);
+        swap_orders();
         memset(s.seen, 0, s.n * sizeof *s.seen);
         make_order(s.cycle);
         i = order_find(0, next);

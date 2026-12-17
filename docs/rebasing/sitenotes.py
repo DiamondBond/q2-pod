@@ -14,7 +14,7 @@ import bisect, pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import rebase
-from build import COVER_ROWS
+from build import COVER_ROWS, DIRECTORY_STRINGS, M3U_STRINGS, QUEUE_ROWS
 
 SITES = rebase.STOCK_SITES
 HEAD = ("# How to find each stock code address our files name again, at stock {}'s addresses. docs/rebasing.md\n"
@@ -158,9 +158,16 @@ def table(stock, work):
             y = lits[n].value
             if b in bins and bins[b].e.text <= y < bins[b].e.end and not y & 3 and y not in bins[b].v.starts and owner(rel, lines, lits[n].line) not in NOT_SITES:
                 users.setdefault((list(bins).index(b), y), []).append(owner(rel, lines, lits[n].line))
-    # carry_stock_map checks every instruction in a site's span. Keep the six
-    # words patch_cover_rows replaces together when regenerating the table.
+    # carry_stock_map checks every instruction in a site's span. Keep the loop
+    # tests and the complete string copy sequences together across rebases.
     spans = {('demo', start): 6 * 4 for _, start, *_ in COVER_ROWS}
+    for size, *_ in (*COVER_ROWS, *QUEUE_ROWS):
+        spans['demo', size] = 6 * 4
+    for name, clear, path, _ in DIRECTORY_STRINGS:
+        spans['demo', name] = spans['demo', path] = 13 * 4
+        spans['demo', clear] = 11 * 4
+    for start in M3U_STRINGS[:2]:
+        spans['demo', start] = 13 * 4
     rows, loose = [], []
     for (i, y), used in sorted(users.items()):
         b = list(bins)[i]

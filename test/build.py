@@ -482,6 +482,31 @@ def mount_check():
     print('Card mount: for the card apps\' uid, else as stock mounts it, and stock\'s own lines after a failed q2mount, passed.')
 mount_check()
 
+def row_guards(path, stock):
+    """Reject a changed delay slot, skipped copy or cleanup even on an otherwise matching player."""
+    import build
+    syms = build.symbols(path) | build.PRIVATE_FUNCTIONS
+    lw = {name: 0x8f990000 | offset & 0xffff for name, offset in build.got(path, syms).items()}
+
+    def rejects(patch, sites, *args):
+        patch(bytearray(stock), lw, *args)
+        for site in sites:
+            image = bytearray(stock)
+            image[build.fileoff(image, site)] ^= 1
+            try:
+                patch(image, lw, *args)
+            except ValueError as error:
+                assert 'unexpected' in str(error)
+            else:
+                raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
+
+    rejects(build.patch_deque_strings, [site for size, at, release, *_ in build.QUEUE_ROWS
+                                        for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
+    rejects(build.patch_cover_rows, [back + 4 for *_, back, slot in build.COVER_ROWS])
+    rejects(build.patch_listing_strings, [site for name, clear, path_copy, _ in build.DIRECTORY_STRINGS
+                                          for site in (name + 48, clear + 40, path_copy + 48)]
+            + [build.DIRECTORY_FREE, *build.M3U_STRINGS], syms)
+
 def library_queries(stock, demo):
     """V1.39's format strings in place. Its existence callback wants 18 columns and only needs one row."""
     import sqlite3
@@ -627,6 +652,7 @@ def validate_assets(directory):
     assert manifest['payload_room'] == SCRATCH - BASE - (directory/'patch.bin').stat().st_size
     assert manifest['state_room'] == SCRATCH + SCRATCH_MAX - payload_symbols['__scratch_end']
     assert manifest['rootfs_room'] == (directory/'stock.squashfs').stat().st_size - (directory/'rootfs.squashfs').stat().st_size - ROOTFS_FREE_MIN
+    row_guards(directory/'stock-demo', stock)
     library_queries(stock, demo)
     from build import patch_timezones, TIMEZONES, CJK, english_ui
     zones = bytearray(stock)

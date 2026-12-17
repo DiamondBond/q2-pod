@@ -494,6 +494,19 @@ def test_draw_matches_group_and_track_rank_order(fw, player, shuffle, seed):
     fw.fn('playback__make_order', None, C.POINTER(Entry))(player.s.order)
     assert player.order() == expected and fw.var('playback__rng', C.c_uint).value == rng
 
+    # Starting on a specific track preserves the draw outside the moved song or group.
+    player.clear()
+    player.mcl.pos = at = n // 2
+    player.rng(seed)
+    assert player.set(0, shuffle)
+    if shuffle >= 3:
+        expected.sort(key=lambda i: groups[i] != groups[at])
+    if shuffle in (1, 2, 4):
+        first = 0 if shuffle == 1 else next(i for i, x in enumerate(expected) if groups[x] == groups[at])
+        expected.remove(at)
+        expected.insert(first, at)
+    assert player.order() == expected and player.s.cursor == expected.index(at)
+
 
 def test_one_group_can_fill_the_queue(player):
     player.load([player.song(b'/m/A')] * 65536)
@@ -1096,6 +1109,21 @@ def test_stocks_delete_of_a_middle_row_keeps_play_next_and_previous(fw, player):
     assert player.next(0) >= 0 and player.track(player.mcl.pos) == 6
     assert player.prev() == 0 and player.track(player.mcl.pos) == 3
     assert player.prev() == 0 and player.track(player.mcl.pos) == 1
+
+
+def test_deleting_a_run_reads_each_survivor_once_for_the_map_and_once_for_grouping(fw, player):
+    album(player, 12)
+    player.run(2)
+    seen, history = C.addressof(player.s.seen.contents), C.addressof(player.s.history.contents)
+    for _ in range(7):
+        delete(player, 3)
+    reads = []
+    fw.mock('fw_deque_at', lambda q, i, *_: reads.append(i) or player.deques[q][i])
+    assert fw.fn('playback__follow_queue', C.c_int)() == 0
+    assert reads == list(range(5)) * 2
+    assert (C.addressof(player.s.seen.contents), C.addressof(player.s.history.contents)) == (seen, history)
+    assert player.history() == [0, 1, 2] and player.seen() == {0, 1, 2}
+    assert tracks(player, player.run(5)) == [11, 12]
 
 
 def test_stocks_delete_of_the_playing_row_goes_back_to_the_one_before(fw, player):

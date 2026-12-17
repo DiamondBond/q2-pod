@@ -295,6 +295,20 @@ def test_timezone_offset(label, minutes):
     assert build.timezone_offset(label) == minutes
 
 
+def test_instruction_guard_checks_the_whole_sequence_including_the_delay_slot():
+    demo = image(size=64)
+    start = 0x400008
+    words = (0x8f99f69c, 0x0320f809, 0x8ea40000)
+    offset = build.fileoff(demo, start)
+    struct.pack_into('<3I', demo, offset, *words)
+    build.check_words(demo, start, words, 'queue size')
+    for i in range(len(words)):
+        demo[offset + 4*i] ^= 1
+        with pytest.raises(ValueError, match='^0x400008: unexpected queue size$'):
+            build.check_words(demo, start, words, 'queue size')
+        demo[offset + 4*i] ^= 1
+
+
 def test_filter_page_keeps_the_four_keys_and_accepts_nos_at_boot():
     demo = image()
     start = build.fileoff(demo, 0x781f20)

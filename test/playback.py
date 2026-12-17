@@ -197,9 +197,9 @@ was=m.fn('playback_unshuffle'); mode(2,1); m.fn('ringnav_load',m.deque([m.song('
 m.fn('ringnav_load',m.deque([m.song('album')]),0,0xff10)
 assert m.mcl('MCL_MODE')==3 and m.fn('playback_option',0)==0; checks+=1
 # Shuffle Albums straight after restores it too, and keeps its groups.
-m=PlaybackMachine(); m.handlers.pop(syms['config_playmode'],None); all=m.deque(list(m.items(m.get(syms['mcl_pdeqplaylist'])))); mode(3)
+m=PlaybackMachine(); m.handlers.pop(syms['config_playmode'],None); songs=m.deque(list(m.items(m.get(syms['mcl_pdeqplaylist'])))); mode(3)
 was=m.fn('playback_unshuffle'); mode(2,1); m.fn('ringnav_load',m.deque([m.song('a'),m.song('b')]),0,0xf001); m.fn('playback_shuffle',was)
-assert m.fn('playback_groups',all,0)==1 and m.mcl('MCL_MODE')==3 and m.fn('playback_option',0)==3; checks+=1
+assert m.fn('playback_groups',songs,0)==1 and m.mcl('MCL_MODE')==3 and m.fn('playback_option',0)==3; checks+=1
 
 # A card app's playnext (playback_listable): stock Shuffle (MCL_MODE 2, no advanced play) becomes Shuffle
 # Songs, keeping no mode to restore; any other stock mode lists stock's queue. Advanced play keeps
@@ -579,8 +579,8 @@ for mode,want in ((1,6),(3,0)):
 
 # The Library's grouped shuffles are library queues, including when grouping by folders.
 for folder in (0,1):
-    m=PlaybackMachine(); all=m.deque(list(m.items(m.get(syms['mcl_pdeqplaylist']))))
-    assert m.fn('playback_groups',all,folder)==1
+    m=PlaybackMachine(); songs=m.deque(list(m.items(m.get(syms['mcl_pdeqplaylist']))))
+    assert m.fn('playback_groups',songs,folder)==1
     assert m.mcl('MCL_TYPE')==0xf001 and m.opened[-1][3]==0xf001
     assert m.get(ps['playback_loads'])==1 and m.mcl('MCL_POS')==m.opened[-1][2]
     checks+=1
@@ -1579,8 +1579,9 @@ for n in (8,128):
         m.install([(str(i),'/a/'+str(i),'A' if i==0 else 'B',0,i,0,0) for i in range(n)],0)
         m.options(0,repeat,0)
         cost=[0]; visits=[0]
-        # playback's o32 layout: order/cycle follow 88 words (scalar state, then Play Next's list).
-        tables=[m.get(ps['s']+352),m.get(ps['s']+356)]
+        # playback's o32 layout: 12 words, Play Next's 64 slots and 13 more words through resume_pos.
+        tables=[m.get(ps['s']+356),m.get(ps['s']+360)]
+        assert all(tables) and tables[0]!=tables[1]
         def count_traversal(u,access,address,size,value,unused):
             if any(start<=address<start+n*8 for start in tables): visits[0]+=1
         read_hook=m.u.hook_add(UC_HOOK_MEM_READ,count_traversal)
