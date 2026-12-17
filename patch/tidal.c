@@ -2,11 +2,13 @@
  * downloaded to the card, and a track already there plays from the card instead. */
 #include "peq.h"
 
-/* The file's extension from the URL's path, without the query: ".flac", ".mp4"; 0 without one, and
- * for ".tmp": a copy named so would pass for a download still being written (unfinished), which
- * trim neither counts nor removes. */
+/* Take the extension (".flac", ".mp4") from the path, before any query or fragment. Return 0 for
+ * a missing extension or ".tmp". A copy ending in ".tmp" would look like an unfinished download,
+ * which trim neither counts nor removes. */
 const char *tidal_ext(const char *url, char *out, unsigned n) {
-    const char *q = strstr(url, "?"), *end = q ? q : url + strlen(url), *dot = end;
+    const char *end = url;
+    while (*end && *end != '?' && *end != '#') ++end;
+    const char *dot = end;
     while (dot > url && *dot != '.' && *dot != '/') --dot;
     if (*dot != '.' || end - dot >= (int)n || end - dot < 2) return 0;
     memcpy(out, dot, end - dot);
