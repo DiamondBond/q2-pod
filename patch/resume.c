@@ -227,6 +227,8 @@ void resume_poll(void) {
             st.ls_pct = pct >= 1 && pct <= 100 ? pct : 0;
         }
         int d = sec - st.ls_sec;
+        /* Keep this listen out of the log even if the session ends before the threshold. */
+        if (st.private_session) st.ls_sent = 1;
         if (d > 0 && d <= 2) st.ls_heard += d;
         st.ls_sec = sec;
         int listen = total / 2 < LISTEN_MAX_S ? total / 2 : LISTEN_MAX_S;

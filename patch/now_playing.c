@@ -464,6 +464,14 @@ int ringnav_playing(widget_t *win, void *ctx) {
     theme_cover_clear();
     st.np_win = win;
     st.np_pos = widget_lookup(win, "label_ipod_pos", 1);
+    /* The centred layouts have no queue count. Show the reminder between the left controls. */
+    if (!st.np_pos && st.private_session) {
+        widget_t *buttons = widget_lookup(win, "view_buttons", 1);
+        if (buttons) {
+            st.np_pos = hscroll_label_create(buttons, 5, 85, 70, 22);
+            widget_use_style(st.np_pos, "s_scrlabel_white16c");
+        }
+    }
     st.np_album = widget_lookup(win, "label_ipod_album", 1);
     st.np_slider = widget_lookup(win, "slider_play", 1);
     st.np_remain = widget_lookup(win, "label_ipod_remain", 1);

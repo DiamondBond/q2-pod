@@ -87,7 +87,7 @@ int np_sync(widget_t *top) {
     if (h != st.np_hash) {
         st.np_hash = h;
         if (r) tk_snprintf(s, sizeof s, tr("%d of %d"), pos[0] + 1, n);
-        widget_set_text_utf8(st.np_pos, s);
+        widget_set_text_utf8(st.np_pos, st.private_session ? tr("Private") : s);
         widget_set_text_utf8(st.np_album, album ? album : "");
         st.np_off = 0;
         stop_timer(&st.np_marquee); /* the next paint restarts it if the album overflows */

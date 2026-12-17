@@ -1572,6 +1572,22 @@ def test_the_page_shows_its_tracks_place_album_and_time_left(fw, ui, now):
     assert now.value() == 50 and ui.ints[now.slider, b'max'] == 200
 
 
+@pytest.mark.parametrize('centred', [False, True])
+def test_private_session_shows_a_reminder_on_now_playing(fw, ui, mcl, st, centred):
+    theme(fw, st, MINIMAL)
+    now = Now(fw, ui, mcl, st, opened=False)
+    if centred:
+        ui.rename(now.pos, 'unused')
+        buttons = ui.widget(now.win, 'view_buttons', 0, 0, 375, 221)
+    st.private_session = 1
+    now.open()
+    assert ui.text(st.np_pos) == 'Private'
+    assert ui.parent(st.np_pos) == (buttons if centred else now.win)
+    mcl.pos = 4
+    fw.fn('np_sync', C.c_int, C.c_void_p)(now.win)
+    assert ui.text(st.np_pos) == 'Private'
+
+
 def test_the_labels_are_written_only_when_their_source_changes(fw, ui, mcl, now, st):
     sync = fw.fn('np_sync', C.c_int, C.c_void_p)
     writes = len(fw.calls('widget_set_text_utf8'))

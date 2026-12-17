@@ -258,6 +258,7 @@ typedef struct {
     unsigned art_n;
     int charge_once;
     unsigned charge_unplugs; /* USB disconnect count when Full Charge Once was chosen */
+    int private_session;     /* Skip new scrobbles until switched off or the player restarts. */
 } scratch_t;
 
 typedef struct {

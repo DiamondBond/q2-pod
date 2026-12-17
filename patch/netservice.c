@@ -23,9 +23,9 @@ static int auto_shown(void *label, event_t *event) {
 }
 
 /* Stock's DLNA, AirPlay and Wi-Fi File Transfer, then Link Last.fm while .scrobble.ini has
- * Last.fm's API pair or the build has Q2 Pod's own (lastfm_link.c), and Automatic Uploads, then
- * card apps whose q2app says row=network, by name, such as a VPN. A Q2 with neither shows stock's
- * page as is. Hooked on stock's systemset_netservice_page_init (tools/build.py). */
+ * Last.fm's API pair or the build has Q2 Pod's own (lastfm_link.c), and Automatic Uploads.
+ * Private Session applies even without an account: the card log can be uploaded later.
+ * Card apps whose q2app says row=network follow by name. */
 int ringnav_netservice(void *win, void *ctx) {
     int result = stock_netservice_trampoline(win, ctx), linkable = 0, ready = 0;
     void *view = win ? widget_lookup(win, "scroll_view_netservice", 1) : (void *)0;
@@ -40,6 +40,7 @@ int ringnav_netservice(void *win, void *ctx) {
         auto_text(label);
         widget_set_visible(P(P(label, W_PARENT), W_PARENT), ready != 0, 0);
     }
+    pod_rows(win, "scroll_view_netservice", POD_PRIVATE, 1, (const char *[]){ "local_scrobble" });
     for (int k = 0, n = view ? addon_network() : 0; k < n; ++k)
         widget_set_text_utf8(
             /* settings.c list_row_into's settings row, its label clear of the chevron */

@@ -1743,7 +1743,7 @@ def test_card_apps_with_a_network_row_follow_stocks_network_rows(fw):
     Config(fw)
     card(fw, zeta=b'name=Zeta\nrow=network\n', alpha=b'name=Alpha\nrow=network\n', foo=b'name=Foo\n')
     page = Network(fw, ui)
-    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Alpha', 'Zeta']
+    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Private Session', 'Alpha', 'Zeta']
     # each opens its app's page by its place (test_addon.py PRESSES: the press itself)
     open_fn = C.cast(fw.lib.addon_network_open, C.c_void_p).value
     for k, title in enumerate(('Alpha', 'Zeta')):
@@ -1757,7 +1757,7 @@ def test_link_last_fm_follows_stocks_network_rows_while_the_api_pair_is_there(fw
     ui = Ui(fw)
     Config(fw, API_KEY='key', API_SECRET='secret')  # .scrobble.ini's [LASTFM]
     page = Network(fw, ui)
-    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Link Last.fm', 'Automatic Uploads']
+    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Link Last.fm', 'Automatic Uploads', 'Private Session']
     link = C.cast(fw.lib.lastfm_link, C.c_void_p).value
     assert [fn for w, evt, fn, ctx in ui.handlers if w == button_of(page.view, 'Link Last.fm').addr] == [link]
 
@@ -1767,7 +1767,7 @@ def test_link_last_fm_shows_with_only_q2_pods_own_api_pair(fw):
     ui = Ui(fw)
     Config(fw)
     app_pair(fw)
-    assert titles(Network(fw, ui).view) == ['stock_0', 'stock_1', 'stock_2', 'Link Last.fm', 'Automatic Uploads']
+    assert titles(Network(fw, ui).view) == ['stock_0', 'stock_1', 'stock_2', 'Link Last.fm', 'Automatic Uploads', 'Private Session']
 
 
 def test_automatic_uploads_shows_once_linked_and_its_switch_is_what_the_card_saved(fw):
@@ -1808,15 +1808,25 @@ def test_automatic_uploads_shows_with_listenbrainz_alone(fw):
     ui = Ui(fw)
     Config(fw, TOKEN='tok', AUTO=1)  # .scrobble.ini's [LISTENBRAINZ], no Last.fm pair in this build
     page = Network(fw, ui)
-    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Automatic Uploads']
+    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Automatic Uploads', 'Private Session']
     button = button_of(page.view, 'Automatic Uploads')
     assert button.parent.visible and row_of(button.labels()[0]) == ('Automatic Uploads', 'On')
 
 
-def test_network_without_card_apps_is_stocks(fw):
+def test_private_session_works_without_an_account_and_is_never_saved(fw):
     ui = Ui(fw)
     Config(fw)
-    assert titles(Network(fw, ui).view) == ['stock_0', 'stock_1', 'stock_2']
+    page = Network(fw, ui)
+    assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Private Session']
+    button = button_of(page.view, 'Private Session')
+    assert row_of(button.labels()[0]) == ('Private Session', 'Off')
+    ui.click(button)
+    assert row_of(button.labels()[0]) == ('Private Session', 'On')
+    button = button_of(Network(fw, ui).view, 'Private Session')
+    assert row_of(button.labels()[0]) == ('Private Session', 'On')
+    ui.click(button)
+    assert row_of(button.labels()[0]) == ('Private Session', 'Off')
+    assert not writes(fw) and not fw.calls('toolsWriteConfig')
 
 
 @pytest.mark.parametrize('keytone', [0, 1])

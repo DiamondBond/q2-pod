@@ -374,7 +374,8 @@ static const struct {
              { &added_albums, "ADDEDALBUMS" },
              { &tidal_title, "TIDALTITLE" },
              { &np_anim, "NPANIM" },
-             { &st.charge_once, 0 } };
+             { &st.charge_once, 0 },
+             { &st.private_session, 0 } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -509,6 +510,7 @@ void pod_text(int i) {
         { N_("Tidal Downloads: Newest"), N_("Tidal Downloads: Title") },
         { N_("Animate Now Playing") },
         { N_("Full Charge Once") },
+        { N_("Private Session") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -613,6 +615,10 @@ int pod_click(void *ctx, event_t *event) {
         int *value = pods[i].value;
         *value = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
         if (pods[i].key) write_int_config(*value, "Q2POD", pods[i].key);
+        if (i == POD_PRIVATE) {
+            if (*value) st.ls_sent = 1; /* include the current listen even between polls */
+            st.np_hash = 0;
+        }
         if (i == POD_CHARGE && st.charge_once) {
             st.charge_once = 0;
             pod_text(POD_FULL_ONCE);
