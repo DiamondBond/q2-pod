@@ -464,7 +464,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="card">Files on the microSD card</h2>
-  <p>Put these folders at the card’s root, with capital letters or not. Each adds its Library row. The Q2 ignores other names, such as <code>Images/</code>.</p>
+  <p>The root is the first level you see when you open the card. Put these folders there. Capital letters are optional. Keep your music, covers, lyrics and CUE sheets together.</p>
   <table class="paths">
     <thead><tr><th>Path</th><th>What it is</th><th>Made by</th></tr></thead>
     <tbody>
@@ -474,16 +474,41 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td><code>lockscreenimage/</code></td><td>A maximum of 5 lock screen images</td><td>You</td></tr>
       <tr><td><code>_explaylist_data/</code></td><td>Playlists to import, and playlist pictures (<a href="#import">Import playlists</a>)</td><td>Both</td></tr>
       <tr><td><code>database.ignore</code></td><td>Hides a folder from the Library lists (<a href="#addmusic">Add music</a>)</td><td>You</td></tr>
-      <tr><td><code>.scrobble.ini</code></td><td>Scrobble accounts (<a href="#scrobble">Last.fm and ListenBrainz</a>)</td><td>You</td></tr>
-      <tr><td><code>.scrobbler.log</code>, <code>.sent</code></td><td>All your listens, in Rockbox format, and those uploaded</td><td>Q2 Pod</td></tr>
-      <tr><td><code>.ratings.tsv</code></td><td>A copy of your ratings, to read on a computer</td><td>Q2 Pod</td></tr>
-      <tr><td><code>.coverflow/</code></td><td>Cover Flow artwork, and playlist pictures</td><td>Q2 Pod</td></tr>
-      <tr><td><code>.sldp/</code></td><td>The Shanling cover cache</td><td>Stock</td></tr>
-      <tr><td><code>.librespot/</code></td><td>The Spotify card app. <code>cache/</code> keeps your login and downloads</td><td>You</td></tr>
-      <tr><td><code>.tidal/</code></td><td>Tidal songs you downloaded or played, to play offline</td><td>Q2 Pod</td></tr>
+      <tr><td><code>Q2Pod/</code></td><td>Installed themes in <code>themes/</code> and your boot logo in <code>boot/</code></td><td>Both</td></tr>
     </tbody>
   </table>
-  <p>For free space, remove <code>.coverflow/</code>: Q2 Pod makes it again. Cover Flow must have 16 MB free. Do not remove <code>.librespot/cache/</code> or <code>.tidal/</code>: this signs you out or removes offline songs. Set their size in <a href="#stream-config">Streaming Configuration</a>.</p>
+  <h3>Hidden folders and files</h3>
+  <p>Show hidden files on your computer to see names that start with a dot. Wi-Fi File Transfer hides them. The folders you see depend on what you use.</p>
+  <pre>Card root
+├── .coverflow/          Q2 Pod rebuilds album and playlist art
+├── .sldp/               Shanling rebuilds Library artwork
+├── .downpic/            Keep the player’s saved covers and lyrics
+├── .tidal/              Q2 Pod saves TIDAL music here. Keep it.
+├── .q2/                 App Store
+│   ├── apps/            Keep installed versions and file lists
+│   ├── custom-sources.list  Keep your own list of apps
+│   ├── sources.list     The store fetches this again on Wi-Fi
+│   ├── themes.list      The store fetches this again on Wi-Fi
+│   └── staging/         Temporary files during installation
+├── .q2upload/           Wi-Fi File Transfer’s temporary files
+├── .rockbox/            You or the store install Rockbox. Keep it.
+├── .librespot/          Spotify, installed by you or the App Store
+│   └── cache/           Keep the app’s login and downloads
+├── .ratings.tsv         Q2 Pod’s copy of ratings and favourites
+├── .scrobble.ini        Your account keys, entered or linked
+├── .scrobbler.log       Q2 Pod’s listens waiting to upload
+└── .scrobbler.log.sent  History saved by Upload Scrobbles</pre>
+  <p>Each <a href="#apps">card app</a> or game has its own hidden folder, like <code>.librespot/</code>. Copy it whole, including any saves. Keep an older <code>.spotify/cache/</code> until Spotify moves it. Keep logins and backups private.</p>
+  </div>
+
+  <div class="sec">
+  <h3>Move to a larger card</h3>
+  <ol class="steps">
+    <li>Finish transfers and close apps. Shut down the Q2 fully before removing or inserting a card. Use a card reader to copy the old card to your computer, including hidden files.</li>
+    <li>Copy the contents to the new card’s root. Keep the same folder names so playlists and ratings still find your songs. Include <code>Q2 Pod Settings.q2</code> if you <a href="#reset">exported settings</a>.</li>
+    <li>Eject the card, put it in the Q2 and start the player. Run <b>Library → Update Library → Scan music now</b>. Try a playlist, check your ratings and play a download before reusing the old card.</li>
+  </ol>
+  <p>To save space you can skip <code>.coverflow/</code> and <code>.sldp/</code>. Keep Rockbox settings in <code>.rockbox/</code> and original playlist pictures in <code>_explaylist_data/</code>. <b>Refresh Cover Flow</b> rebuilds artwork as you browse. Leave at least 16 MB free for Cover Flow. Set download limits in <a href="#stream-config">Streaming Configuration</a>.</p>
   </div>
 
 </section>
