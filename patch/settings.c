@@ -14,6 +14,8 @@ static struct {
     widget_t *root_label; /* Playback settings' Folder Root row */
     widget_t *listening;
     airpods_t airpods;
+    widget_t *button_test;
+    unsigned presses;
 } sg __attribute__((section(".scratch")));
 
 /***************************************************************************************************
@@ -730,6 +732,37 @@ void airpods_update(airpods_t report) {
             navigator_back();
     }
 }
+static int button_test_click(void *label, event_t *event) {
+    sg.button_test = sg.button_test == label ? (void *)0 : label;
+    sg.presses = 0;
+    widget_set_text_utf8(label,
+                         sg.button_test ? tr("Press a headset button") : tr("Headset Button Test"));
+    return 0;
+}
+
+/* The row exists only on a connected output. Count even identical presses before the repeat
+ * filter, without sending them to a player. A rebuild or leaving Bluetooth drops the row. */
+int headset_button_test(int code) {
+    if (!sg.button_test) return 0;
+    if (window_of(sg.button_test) != window_manager_get_top_window(window_manager())) {
+        button_test_click(sg.button_test, 0);
+        return 0;
+    }
+    const char *name = code == 163                  ? tr("Next")
+                       : code == 165                ? tr("Previous")
+                       : code == 164                ? tr("Play/Pause")
+                       : code == 200 || code == 207 ? tr("Play")
+                       : code == 119 || code == 201 ? tr("Pause")
+                       : code == 166                ? tr("Stop")
+                       : code == 115                ? tr("Volume up")
+                       : code == 114                ? tr("Volume down")
+                                                    : tr("Key");
+    char text[96];
+    tk_snprintf(text, sizeof text, "%u · %s (%d)", ++sg.presses, name, code);
+    widget_set_text_utf8(sg.button_test, text);
+    return 1;
+}
+
 /* The Bluetooth page's list (stock's local builder, btmenu_rows), rebuilt whole on every search and
  * link change: its rows, five with Bluetooth on (one, the switch, off), then the device lists.
  * With Bluetooth on, Resume on connect, Control Device Volume, Receive Audio and Auto Reconnect
@@ -751,7 +784,16 @@ int ringnav_btrows(widget_t *win, void *ctx) {
         widget_resize(row, I(row, W_W), 78);
         widget_restack(row, 4 + k);
     }
-    if (bt_linkstatus && !bt__recv_pageflag && sg.airpods.word) airpods_rows(view);
+    if (bt_linkstatus && !bt__recv_pageflag) {
+        widget_t *label = list_row_core(view, 0, 0, 0, 315, 0);
+        widget_t *button = P(label, W_PARENT), *item = P(button, W_PARENT);
+        widget_set_text_utf8(label, tr("Headset Button Test"));
+        widget_on(button, EVT_CLICK, button_test_click, label);
+        widget_on(label, EVT_DESTROY, setting_gone, label);
+        widget_resize(item, I(item, W_W), 78);
+        widget_restack(item, 8);
+        if (sg.airpods.word) airpods_rows(view);
+    }
     return result;
 }
 /* A settings list's rows, stock's (in its table's order, each button named by its place there,
@@ -1195,6 +1237,7 @@ static int setting_gone(void *label, event_t *event) {
         if (sg.sc_check[i] == label) sg.sc_check[i] = (void *)0;
     if (sg.root_label == label) sg.root_label = (void *)0;
     if (sg.listening == label) sg.listening = (void *)0;
+    if (sg.button_test == label) sg.button_test = (void *)0;
     return 0;
 }
 

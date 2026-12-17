@@ -110,10 +110,10 @@ def test_bluetooth_shows_only_reported_airpods_features_and_tracks_the_stem(fw):
     player, state = Player(fw), hs(fw)
     state.running = state.linked = state.airpods = 1
     fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    assert len(view.children) == 11
+    assert len(view.children) == 12
     parse(fw, BATTERY)
     poll(fw, player)
-    assert len(view.children) == 12
+    assert len(view.children) == 13
     battery = view.children[8]
     assert ui.text(label_of(battery)) == 'L 99%  R 100%  Case 17%'
     parse(fw, bytes.fromhex('04 00 04 00 04 00 01 08 01 ff 04 01'))  # case disconnected
@@ -808,6 +808,37 @@ def queue(fw, *codes):
     for code in codes:
         state.keys[state.head % 16] = code
         state.head += 1
+
+
+@pytest.mark.parametrize('end', ['click', 'close', 'another window'])
+def test_headset_button_test_counts_commands_without_acting_on_them(fw, end):
+    from test_nav_painters import MINIMAL, click, free, label_of, row, settings_page
+    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
+    fw.mock('stock_btrows_trampoline', build)
+    flags(fw)
+    player = Player(fw)
+    hs(fw).running = hs(fw).linked = 1
+    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    item = row(ui, view, 'Headset Button Test')
+    click(ui, item)
+    assert ui.text(label_of(item)) == 'Press a headset button'
+    for n, (key, name) in enumerate([(NEXT, 'Next'), (NEXT, 'Next'), (PREV, 'Previous'), (PAUSE, 'Pause'),
+                                     (PLAYPAUSE, 'Play/Pause'), (PLAYKEY, 'Play'), (STOP, 'Stop'), (99, 'Key')], 1):
+        queue(fw, key)
+        poll(fw, player)
+        assert ui.text(label_of(item)) == f'{n} · {name} ({key})'
+    assert not player.toggles() and not fw.calls('player_next_music') and not fw.calls('player_prev_music')
+    assert not settings.written and not hs(fw).last_key
+    if end == 'click':
+        click(ui, item)
+        assert ui.text(label_of(item)) == 'Headset Button Test'
+    elif end == 'close':
+        free(ui, win)
+    else:
+        ui.window('home_page')
+    queue(fw, NEXT)
+    poll(fw, player)
+    assert len(fw.calls('player_next_music')) == 1
 
 
 def test_queued_keys_are_dispatched_in_order(fw):

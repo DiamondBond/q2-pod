@@ -405,6 +405,7 @@ static int ignore_connect_play(int code, unsigned now) {
     return 1;
 }
 void headset_command(int code) {
+    if (headset_button_test(code)) return;
     unsigned now = time_now_ms();
     if (hs.last_key == code && now - hs.last_at < 150) return;
     hs.last_key = code;

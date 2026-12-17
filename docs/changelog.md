@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - **System settings → Bluetooth → Headset Button Test** shows which button presses reach the Q2 without changing playback.
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.

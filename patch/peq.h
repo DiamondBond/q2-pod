@@ -849,6 +849,7 @@ int output_volume(int way, int def);
 void output_volume_save(void);
 void headset_volume_key(char *key);
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
+int headset_button_test(int code);
 /* headset.c publishes one word to Bluetooth settings. Zero means unreported, including for
  * levels (left, right, case), stored as percent plus one. */
 typedef union {
