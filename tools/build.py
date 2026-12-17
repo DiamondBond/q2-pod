@@ -766,6 +766,9 @@ BT_PARAMS = (0x501be4, 0x0411f5ef)  # config_bt_init's reset moves before the co
 # autoLinkBluetooth's bal checkPairDev also skips while the link list holds a connected link.
 BT_STATUS = (0x4fe100, 0x0320f809)
 BT_AUTOLINK = (0x4ff92c, 0x0411fd04)
+# sendBtHeadsetPlayInfo's jalr btctl_notify_track_changed, the only one: jal ringnav_bt_track, which gives a
+# device with Hide Track Info on no track (btmeta.c).
+BT_TRACK = (0x4feab8, 0x0320f809)
 # checkBluetoothStatus' two bal getBtService, after the Q2's link and after the other side's: jal headset_bt_service,
 # which with Receive Audio off makes a device that plays and sends one the Q2 sends to (docs/internals.md).
 BT_SERVICE = ((0x501164, 0x0411f6a0), (0x5013fc, 0x0411f5fa))
@@ -2324,6 +2327,8 @@ FUNCTIONS = {
  'updateBtLinkStatus': ('int', 'int, char *'), 'checkPairDev': ('int', 'char *'),
  'getBtService': ('int', 'char *'),
  'btctl_create_daemon_thread': ('int', 'void *'),
+ 'btctl_notify_track_changed': ('void', 'const void *'),  # the track to bluetoothd over D-Bus, waiting for its answer
+ 'sendBtHeadsetPlayInfo': ('int', 'void'),  # the playing track to a linked device (btmeta.c), nothing when stopped
  'initBluetoothParam': ('void', 'void'),
  'btctl_set_prompt_callback': ('void', 'void *, void *'),
  'btctl_device_status_callback': ('void', 'void *, void *'),
@@ -2575,7 +2580,7 @@ def compile_payload(out):  # pragma: no mutate block
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
-        '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
+        '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=ringnav_bt_track', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary',out/'patch.elf',out/'patch.bin')
@@ -3095,6 +3100,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
           (lw['btctl_device_status_callback'], 0x0320f809, 0x2484fb80), 'Bluetooth status: expected btctl_device_status_callback(0x4ffb80)')
     patch_word(patched, *BT_STATUS, jal(ps['headset_status_register']), 'Bluetooth: incoming link during a connect')
     patch_word(patched, *BT_AUTOLINK, jal(ps['headset_bt_autolink']), 'Bluetooth: auto-link keeps an incoming link')
+    check(word(raw_demo, BT_TRACK[0] - 4) == lw['btctl_notify_track_changed'],
+          'Bluetooth track: expected btctl_notify_track_changed')
+    patch_word(patched, *BT_TRACK, jal(ps['ringnav_bt_track']), 'Bluetooth: Hide Track Info')
     for site in BT_SERVICE:
         patch_word(patched, *site, jal(ps['headset_bt_service']), 'Bluetooth: Receive Audio off sends')
     patch_word(patched, *SCAN_REFRESH, jal(ps['ringnav_scan_refresh']), 'folder scan refreshes existing tags')

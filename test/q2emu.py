@@ -1739,6 +1739,31 @@ class BtLinkMachine(Machine):
         self.returns(ret,clobber=True)
 a_mac,b_mac='AA:AA:AA:AA:AA:AA','BB:BB:BB:BB:BB:BB'
 
+class BtTrackMachine(BtLinkMachine):
+    """Stock's own sendBtHeadsetPlayInfo over a song in g_play_id3_info; sent: each track libbtctl was given."""
+    def __init__(self,links):
+        super().__init__(links); self.handlers.pop(syms['sendBtHeadsetPlayInfo']); self.sent=[]
+        self.mock('btctl_notify_track_changed','mclGetPlayPos','mclGetPlayStatus','deque_size','deque_at','player_playtime_and_length',
+                  'strcpy@GLIBC_2.0')
+        self.word(0xa3f74c,0x1000014); self.handlers[0x1000014]='malloc'  # lazy-bound, as RolloverMachine's
+        self.byte(syms['bt_linkstatus'],1); self.word(syms['bt_showcoding'],1)
+        for off,text in ((O['ID3_TITLE'],b'Song'),(O['ID3_ARTIST'],b'Artist'),(O['ID3_ALBUM'],b'Album'),(0x604,b'Genre')):
+            self.u.mem_write(syms['g_play_id3_info']+off,text+b'\0')
+    def hook(self,u,addr,size,_):
+        name=self.handlers.get(addr); a,b=[u.reg_read(r) for r in REGS[:2]]
+        if name=='btctl_notify_track_changed':
+            words=[self.get(a+4*i) for i in range(7)]
+            self.sent.append((*map(signed,words[:3]),*(self.text(w) if w else None for w in words[3:]))); return self.returns(0,clobber=True)
+        if name=='malloc': return self.returns(self.alloc(a),clobber=True)
+        if name=='strcpy@GLIBC_2.0': u.mem_write(a,self.raw(b)+b'\0'); return self.returns(a,clobber=True)
+        if name=='player_playtime_and_length': self.word(b,200); return self.returns(0,clobber=True)
+        fixed={'mclGetPlayPos':3,'mclGetPlayStatus':2,'deque_size':12,'deque_at':0}
+        if name in fixed: return self.returns(fixed[name],clobber=True)
+        super().hook(u,addr,size,_)
+    def send(self):
+        self.sent=[]; assert self.call(address=syms['sendBtHeadsetPlayInfo'],args=(0,0,0,0),gap=0)==1
+        return self.sent
+
 # Bluetooth volume runs through the shared hook. Mock only headset I/O
 # and stock gain; device_set_volume itself executes its native output routing.
 class OutputVolumeMachine(Machine):

@@ -894,6 +894,7 @@ void row_label(widget_t *label, const char *text); /* settings.c: a settings row
 int ringnav_usb_config(void), ringnav_usb_detect(void), ringnav_usb_status(void);
 int stock_usb_config_trampoline(void), stock_usb_detect_trampoline(void);
 int stock_usb_status_trampoline(void);
+void btmeta_row(widget_t *view); /* btmeta.c: the Bluetooth page's Hide Track Info */
 
 /* album_sort.c: Library -> Albums' order (SORT_*), the hold menu's orders and a pick of one, and an
  * Albums list put in it */
