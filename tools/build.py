@@ -8,7 +8,7 @@ from typing import TypeVar
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZIP_SHA = 'e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d'
 DEMO_SHA = '64f6ffbeb8690bda210f32c8d16204fe16bb80fe0b7c10c3926703ac7352b04a'
-VERSION = '2.0.5'  # major.minor.patch, single digits, shown as is (About and release tag)
+VERSION = '2.0.6'  # major.minor.patch, single digits, shown as is (About and release tag)
 BETA = 0  # a pre-release's beta number (1-9), 0 for the release itself
 REPO = 'DiamondBond/q2-pod'  # whose releases Network Update fetches (--update-repo) and release.py publishes
 # The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
@@ -1197,8 +1197,10 @@ WEB = {
     ('"没有权限添加内容到\\""', '"Not allowed to add to \\""'), ('"新建文件夹"', '"New Folder"'),
     ('"没有权限移动内容到此目录 - \\""', '"Not allowed to move to \\""'), ('"当前已是顶级目录"', '"Already at the top folder"'),
     ('//去掉后面的/', '// drop the trailing /'), ('//得到上一级目录，/结束', '// the parent folder, ending in /')],
-  # A dropped folder's entries: Chromium's readEntries gives at most 100 a call, so read until it gives none.
   'usr/share/web/js/jquery.fileupload.js': [
+    # q2cgi saves the multipart filename as sent. encodeURI turns spaces into literal %20 on the card.
+    ('encodeURI(file.uploadName || file.name)', 'file.uploadName || file.name'),
+    # A dropped folder's entries: Chromium's readEntries gives at most 100 a call, so read until it gives none.
     ('''                dirReader.readEntries(function (entries) {
                     that._handleFileTreeEntries(
                         entries,

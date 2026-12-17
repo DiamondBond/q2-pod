@@ -1,5 +1,7 @@
 # Changelog
 
+- **2.0.6**:
+  - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
 - **2.0.5**:
   - **Memory Playback** restores long queues faster when the songs are on the card but outside the library.
   - For songs on the card, **Now Playing → ⋯ → Song Options** opens the same menu as holding Play/Pause. Choose **Go to Artist** there. The separate **Look up Artist** shortcut is gone, and **Return** takes you straight back to Now Playing (#765).

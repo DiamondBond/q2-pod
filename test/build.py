@@ -757,6 +757,8 @@ def validate_assets(directory):
     for path in WEB:  # Wi-Fi transfer's page: English, folder uploads
         old, new = read('stock.squashfs', path), read('rootfs.squashfs', path)
         assert new == patch_web(path, old)
+        if path.endswith('/jquery.fileupload.js'):
+            assert re.search(rb'\bfile,\s*file\.uploadName \|\| file\.name\s*\);', new)  # raw filename in FormData.append
         assert changed[path] == dict(original_sha256=sha(old), sha256=sha(new))
     q2cgi = (ROOT/'assets/web/q2cgi').read_bytes()  # the safe file-manager CGI replaces all five stock CGIs
     for n in ('create', 'delete', 'list', 'download', 'upload'):
