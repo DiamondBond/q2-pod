@@ -27,7 +27,46 @@ static struct {
     int read, cable; /* cable: in at the last tick */
     int stale;       /* a row the open page doesn't show yet: it came while the screen was off */
     widget_t *page, *graph, *view;
+    unsigned minutes, target;
 } bh __attribute__((section(".scratch")));
+
+/* Percentage steps, not the many equal readings between them. Keep the last four on
+ * this cable in RAM. A pause, a falling gauge or 15 minutes without a rise starts over. */
+static struct {
+    unsigned at[4], count, unplugs;
+    int level[4];
+} charge __attribute__((section(".scratch")));
+
+static unsigned charge_minutes(int level, int cable, int target) {
+    if (!cable || g_last_otgid || I(g_power_chargestate, 0) != 1 || st.charge_held ||
+        usb_charge_held() || level <= 0 || level >= target) {
+        charge.count = 0;
+        return 0;
+    }
+    unsigned now = time_now_ms(), unplugs = usb_unplugs(), n = charge.count;
+    if (n && (unplugs != charge.unplugs || level < charge.level[n - 1] ||
+              now - charge.at[n - 1] >= 15 * 60000))
+        n = 0;
+    charge.unplugs = unplugs;
+    if (!n || level != charge.level[n - 1]) {
+        if (n == 4) {
+            for (unsigned i = 1; i < n; ++i) {
+                charge.at[i - 1] = charge.at[i];
+                charge.level[i - 1] = charge.level[i];
+            }
+            --n;
+        }
+        charge.at[n] = now;
+        charge.level[n] = level;
+        charge.count = ++n;
+    }
+    if (n < 3) return 0;
+    unsigned elapsed = charge.at[n - 1] - charge.at[0];
+    if (elapsed < 60000) return 0;
+    /* At most three intervals under 15 minutes each, so the product fits in 32 bits. */
+    unsigned per_minute = 60000 * (level - charge.level[0]);
+    return (elapsed * (target - level) + per_minute - 1) / per_minute;
+}
 
 /* A missing or damaged voltage leaves the level and time intact. */
 static unsigned short bh_mv(unsigned mv) {
@@ -75,11 +114,19 @@ static unsigned short bh_voltage(void) {
     return bh_mv(mv);
 }
 void battery_tick(int level, int cable) {
-    if (bh.stale && bh_live()) bh_fill();
+    unsigned target = st.charge_limit && !st.charge_once ? CHARGE_STOP : 100;
+    unsigned minutes = charge_minutes(level, cable, target);
+    if (minutes != bh.minutes || (minutes && target != bh.target)) {
+        bh.minutes = minutes;
+        bh.target = target;
+        bh.stale = 1;
+    }
+    /* An unplug below will replace the whole graph. Refresh only once. */
+    int unplugged = bh.cable && !cable;
+    if (bh.stale && (!unplugged || level <= 0 || level > 100) && bh_live()) bh_fill();
     if (level <= 0 || level > 100) return; /* not read yet */
     bh_load();
     unsigned n = bh.rec.n;
-    int unplugged = bh.cable && !cable;
     bh.cable = cable;
     if (cable) return;
     if (unplugged || !n || level > (int)bh.rec.row[n - 1].pct + BH_REBOUND)
@@ -191,8 +238,12 @@ static void bh_fill(void) {
         offset = bh.view ? widget_get_prop_int(bh.view, "yoffset", 0) : 0;
     bh.stale = 0;
     bh.graph = 0;
-    widget_t *view = bh.view = page_list_or(bh.page, bh.page, tr("Battery History"),
-                                            tr("Unplug to start"), n ? (int)n + 1 : 0, 48);
+    char estimate[64];
+    if (bh.minutes)
+        tk_snprintf(estimate, sizeof estimate, tr("About %u min to %u%%"), bh.minutes, bh.target);
+    widget_t *view = bh.view =
+        page_list_or(bh.page, bh.page, n && bh.minutes ? estimate : tr("Battery History"),
+                     bh.minutes ? estimate : tr("Unplug to start"), n ? (int)n + 1 : 0, 48);
     if (!n) return;
     widget_t *list = P(view, W_PARENT);
     int rh = page_h(48), head = 2 * rh, y = I(list, W_Y),
