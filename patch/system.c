@@ -65,12 +65,21 @@ int ringnav_dialog_close(void *close, void *dialog) { return (int)idle_add(dialo
  * until the level falls to CHARGE_RESUME; then, or with the limit off, charging is handed back as
  * stock would have it: USB mode's and AirPlay's own choice while their page is open, else on. */
 static void charge_poll(void) {
+    /* Check the cable every UI pass, even between battery readings. A full battery or a
+     * paused USB DAC charge still belongs to this connection. */
+    if (st.charge_once &&
+        (g_usbdet_value != 1 || g_last_otgid || st.charge_unplugs != usb_unplugs())) {
+        st.charge_once = 0;
+        st.charge_at = 0;
+        pod_text(POD_FULL_ONCE);
+    }
     unsigned now = time_now_ms();
     if (st.charge_at && now - st.charge_at < CHARGE_POLL_MS) return;
     st.charge_at =
         now | !now; /* never 0, no poll yet; |1 would eat a millisecond when now is even */
     int level = I(g_power_capacity, 0), charging = (unsigned)I(g_power_chargestate, 0) - 1 < 2;
-    int hold = st.charge_limit && level > CHARGE_RESUME && (st.charge_held || level >= CHARGE_STOP);
+    int hold = st.charge_limit && !st.charge_once && level > CHARGE_RESUME &&
+               (st.charge_held || level >= CHARGE_STOP);
     if (hold && (!st.charge_held || charging))
         switch_charge_enable(0);
     else if (!hold && st.charge_held)

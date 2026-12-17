@@ -1799,15 +1799,16 @@ def test_power_adds_standby_charge_and_in_vehicle_rows_after_stocks(fw):
     fw.mock('stock_power_trampoline', build)
     assert fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
     stock, ours = view.children[:2], view.children[2:]
-    assert [s.name for s in stock] == ['s0', 's1'] and len(ours) == 6
+    assert [s.name for s in stock] == ['s0', 's1'] and len(ours) == 7
     icons = [next(c.props['image'] for c in r.walk() if c.kind == 'image') for r in ours]
-    # Standby, Charge, USB DAC Charging, Smart Wi-Fi, In-Vehicle, Battery History
-    assert icons == ['system_powermanager', 'usb_chargeswitch', 'usb_chargeswitch', 'wifiset_wifi', 'system_carmode',
-                     'system_powermanager']
-    standby, charge, *_, history = (ui.text(label_of(r)) for r in ours)
+    # Standby, Charge Limit, Full Charge Once, USB DAC Charging, Smart Wi-Fi, In-Vehicle, Battery History
+    assert icons == ['system_powermanager', 'usb_chargeswitch', 'usb_chargeswitch', 'usb_chargeswitch',
+                     'wifiset_wifi', 'system_carmode', 'system_powermanager']
+    standby, charge, once, *_, history = (ui.text(label_of(r)) for r in ours)
+    assert once == 'Full Charge Once'
     assert standby.endswith('Off') and f'{O["CHARGE_STOP"]}%' in charge  # Standby off; where Charge stops
     assert history == 'Battery History' and 'list_into' in [c.props.get('image') for c in ours[-1].walk()]  # opens a page
-    assert [switch(r) for r in ours] == [None, 'switch_off', None, 'switch_off', 'switch_off', None]  # USB DAC Charging: a value
+    assert [switch(r) for r in ours] == [None, 'switch_off', 'switch_off', None, 'switch_off', 'switch_off', None]
     for r in ours:  # stock's settings row: its button, the title clear of the icon, both the row's height
         button, label = r.children[0], label_of(r)
         icon = next(c for c in r.walk() if c.kind == 'image')
@@ -1939,6 +1940,50 @@ def test_charge_limit_switches_and_takes_effect_on_the_next_pass(fw, st):
     assert switch(charge) == 'switch_off' and settings.written[-1] == ('CHARGELIMIT', 0)
 
 
+@pytest.mark.parametrize('limit, cable, otg, message', [
+    (0, 1, 0, b'Turn on Charge Limit first'),
+    (1, 0, 0, b'Connect a charger first'),
+    (1, 1, 1, b'Connect a charger first'),  # powering a USB device
+])
+def test_full_charge_once_needs_the_limit_and_a_charger(fw, limit, cable, otg, message):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager',
+                                               CHARGELIMIT=b'%d' % limit)
+    fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    g(fw, 'g_usbdet_value', cable)
+    g(fw, 'g_last_otgid', otg)
+    once, said = row(ui, view, 'Full Charge Once'), []
+    fw.mock('navigator_to_with_context', lambda name, info, *_: said.append(C.string_at(info + 8)) and 0)
+    click(ui, once)
+    assert said == [message] and switch(once) == 'switch_off' and not settings.written
+
+
+@in_fork  # a freed label's parent is 0
+def test_unplug_after_leaving_power_restores_the_limit_without_touching_the_closed_page(fw, st):
+    from test_nav_hold import Battery, STOP_AT
+
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager',
+                                               CHARGELIMIT=b'1')
+    power = fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)
+    power(win.addr, None)
+    battery = Battery(fw, ui, st)
+    g(fw, 'g_usbdet_value', 1)
+    click(ui, row(ui, view, 'Full Charge Once'))
+    gone = {n.addr for n in win.walk()}
+    free(ui, win)
+    calls = len(fw.calls())
+    battery.poll(STOP_AT)
+    assert battery.switches() == []  # leaving Power did not cancel the exception
+    g(fw, 'g_usbdet_value', 0)
+    battery.poll(STOP_AT, state=0)
+    assert battery.switches() == [0] and not settings.written
+    assert not [c for c in fw.calls()[calls:] if gone & set(c[1])]
+
+    page = ui.window('powermanager_page')
+    view = ui.add('scroll_view', page, (0, 26, 375, 294), 'scroll_view_powermanager')
+    power(page.addr, None)
+    assert switch(row(ui, view, 'Full Charge Once')) == 'switch_off'
+
+
 def dac_power(fw, **charging):
     """The Power page over usb_charge.c's guard, its settings loaded (test_usb_charge.Charging); its USB DAC
     Charging row."""
@@ -1947,9 +1992,36 @@ def dac_power(fw, **charging):
     q = Charging(fw, **charging)
     q.config()
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    dac = view.children[2]
+    dac = view.children[3]
     assert ui.text(label_of(dac)).startswith('USB DAC Charging: ')
     return ui, win, dac, q
+
+
+@pytest.mark.parametrize('never, page, pin', [
+    (0, b'home_page', 0), (1, b'home_page', 1), (0, b'usbmode_page', 1), (0, b'airplay_page', 1),
+])
+def test_full_charge_once_respects_the_usb_guard_and_ends_even_on_a_quick_reconnect(fw, st, never, page, pin):
+    from test_nav_hold import Battery, STOP_AT
+
+    ui, win, _, usb = dac_power(fw, pref=0, cable=1, never=never)
+    once = row(ui, win.children[0], 'Full Charge Once')
+    battery = Battery(fw, ui, st)
+    g(fw, 'g_usbdet_value', 1)
+    fw.mock('switch_charge_enable', lambda on, *_: usb.charge(on))  # as hooked by tools/build.py
+    battery.poll(STOP_AT)
+    assert usb.gpio == 1
+    click(ui, once)
+    fw.mock('navigator_window_is_exist', lambda name, *_: C.string_at(name) == page)
+    battery.poll(STOP_AT, state=0)
+    assert usb.gpio == pin and switch(once) == 'switch_on'  # PE22 low enables charging
+
+    # Both detections before the next UI pass, so the UI still sees the cable in.
+    usb.cable = 0
+    usb.detect()
+    usb.cable = 1
+    usb.detect()
+    battery.poll(STOP_AT)
+    assert usb.gpio == 1 and switch(once) == 'switch_off'
 
 
 def test_usb_dac_charging_cycles_off_on_never_and_drives_the_pin_at_once(fw):
@@ -2006,7 +2078,7 @@ def test_in_vehicle_mode_is_stocks_byte_and_key(fw):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     g(fw, 'g_carmode_state', 4)
-    standby, charge, dac, smart, car, history = view.children
+    standby, charge, once, dac, smart, car, history = view.children
     click(ui, car)
     assert (g(fw, 'g_carmode'), g(fw, 'g_carmode_state')) == (1, 0) and settings.written == [('CARMODE', 1)]
     assert switch(car) == 'switch_on'
@@ -2016,7 +2088,7 @@ def test_smart_wifi_switches_and_saves_its_own_key(fw, st):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     car_mode = g(fw, 'g_carmode')
-    standby, charge, dac, smart, car, history = view.children
+    standby, charge, once, dac, smart, car, history = view.children
     click(ui, smart)
     assert switch(smart) == 'switch_on' and settings.written == [('SMARTWIFI', 1)] and st('smart_wifi').value == 1
     assert switch(charge) == switch(car) == 'switch_off' and g(fw, 'g_carmode') == car_mode  # the other rows as they were
@@ -2027,7 +2099,7 @@ def test_smart_wifi_switches_and_saves_its_own_key(fw, st):
 def test_classic_shows_a_switch_as_its_value(fw, st):
     ui, win, view, settings, build = settings_page(fw, CLASSIC, 'powermanager_page', 'scroll_view_powermanager', CHARGELIMIT=b'1')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    standby, charge, dac, smart, car, history = view.children
+    standby, charge, once, dac, smart, car, history = view.children
     assert value(ui, charge) == 'On' and value(ui, smart) == value(ui, car) == 'Off' and switch(charge) is None
     assert f'{O["CHARGE_STOP"]}%' in ui.text(label_of(charge))
     v = next(c for c in charge.walk() if c.name == '_setting_value')
@@ -2035,7 +2107,11 @@ def test_classic_shows_a_switch_as_its_value(fw, st):
     # the value in the trailing column to the row's end, the title's box ending where it starts
     assert title.box[0] + title.box[2] == v.box[0] and width // 2 < v.box[0] and v.box[0] + v.box[2] >= width
     assert ui.text(label_of(standby)).endswith('Off') and value(ui, standby) is None  # not a switch: its text whole
+    g(fw, 'g_usbdet_value', 1)
+    click(ui, once)
+    assert value(ui, once) == value(ui, charge) == 'On' and not settings.written
     click(ui, charge)
+    assert value(ui, once) == 'Off' and settings.written == [('CHARGELIMIT', 0)]
     assert value(ui, charge) == 'Off' and len([c for c in charge.walk() if c.name == '_setting_value']) == 1
 
 

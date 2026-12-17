@@ -5310,10 +5310,10 @@ def boot_row(value=None,app=True):
     assert m.calls[0][:3]==('stock_power',m.top,5)
     kids=m.nodes[view]['children']
     if not app:  # no Boot to
-        assert len(kids)==8  # stock's two, then Standby Limit, Charge Limit, USB DAC Charging, Smart Wi-Fi, In-Vehicle and Battery History
+        assert len(kids)==9  # stock's two, then Standby Limit, Charge Limit, Full Charge Once, USB DAC Charging, Smart Wi-Fi, In-Vehicle and Battery History
         return m,None,None
-    assert len(kids)==9
-    button=m.nodes[kids[8]]['children'][0]
+    assert len(kids)==10
+    button=m.nodes[kids[9]]['children'][0]
     label=m.nodes[button]['children'][1]
     return m,button,label
 def toggle_boot(m,button):

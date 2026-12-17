@@ -1105,6 +1105,64 @@ def test_without_a_limit_a_clock_or_an_alarm_standby_is_stocks(q2, limit, rtc, a
 
 # Power: the charge limit, the watchdog and the state record (docs/internals.md#charge-limit, #watchdog).
 
+def test_full_charge_once_can_be_chosen_before_the_limit_and_only_for_this_cable(q2):
+    level = q2.var('fw_ctx_g_power_capacity', C.c_int)
+    cable = q2.var('g_usbdet_value')
+    cable.value, level.value = 1, O['CHARGE_STOP'] - 1
+    q2.var('fw_ctx_g_power_chargestate', C.c_int).value = 1
+    q2.open('systemset/powermanager_page')
+    q2.screen.click('Charge Limit')
+    q2.screen.click('Full Charge Once')
+    q2.loop()
+    level.value += 1
+    q2.loop(ms=O['CHARGE_POLL_MS'])
+    assert not q2.fw.calls('switch_charge_enable')  # already charging, keep going
+
+    cable.value = 0
+    q2.loop(ms=1)
+    cable.value = 1
+    q2.loop(ms=O['CHARGE_POLL_MS'])
+    assert q2.screen.switch('Full Charge Once') == 'switch_off'
+    assert q2.fw.calls('switch_charge_enable')[-1][1][0] == 0
+
+
+@pytest.mark.parametrize('end', ['unplug', 'cancel', 'restart'])
+def test_full_charge_once_leaves_the_saved_limit_on(q2, end):
+    stop, poll = O['CHARGE_STOP'], O['CHARGE_POLL_MS']
+    cable = q2.var('g_usbdet_value')
+    level = q2.var('fw_ctx_g_power_capacity', C.c_int)
+    state = q2.var('fw_ctx_g_power_chargestate', C.c_int)
+    cable.value, level.value, state.value = 1, stop, 1
+    q2.open('systemset/powermanager_page')
+    q2.screen.click('Charge Limit')
+    q2.loop()
+    assert q2.fw.calls('switch_charge_enable')[-1][1][0] == 0
+
+    state.value = 0  # the limit has stopped charging
+    q2.screen.click('Full Charge Once')
+    q2.loop()
+    assert q2.fw.calls('switch_charge_enable')[-1][1][0] == 1
+    level.value, state.value = 100, 2  # Full, still on the same cable
+    q2.loop(ms=poll)
+    assert q2.screen.switch('Full Charge Once') == 'switch_on'
+    assert [args[0] for _, args in q2.fw.calls('switch_charge_enable')] == [0, 1]
+    assert q2.flash.get('Q2POD', 'CHARGELIMIT') == '1'
+
+    if end == 'unplug':
+        cable.value = 0
+    elif end == 'cancel':
+        q2.screen.click('Full Charge Once')
+    else:
+        q2.power_on()
+        q2.var('g_usbdet_value').value = 1
+        q2.var('fw_ctx_g_power_capacity', C.c_int).value = stop + 1
+        q2.open('systemset/powermanager_page')
+    q2.loop(ms=1)  # don't wait another five seconds for the limit
+    assert q2.screen.switch('Charge Limit') == 'switch_on'
+    assert q2.screen.switch('Full Charge Once') == 'switch_off'
+    assert q2.fw.calls('switch_charge_enable')[-1][1][0] == 0
+
+
 def test_a_charge_limit_chosen_on_power_holds_charging_between_its_resume_and_stop_levels_after_a_restart(q2):
     stop, resume, poll = O['CHARGE_STOP'], O['CHARGE_RESUME'], O['CHARGE_POLL_MS']
     enable = lambda: [args[0] for _, args in q2.fw.calls('switch_charge_enable')]  # noqa: E731
