@@ -367,6 +367,16 @@
   <p>After the first scan, <b>Scan music now</b> reads only the songs that are new or changed. It removes the songs that are not on the card. If a change to a song does not show, select <b>Library → Update Library → Full scan</b>, which reads all the songs again.</p>
   <p>The Library shows all the songs that the scan finds. The Q2 keeps settings, ratings, play counts and resume points in its own memory. They stay when you change the card.</p>
   <div class="sub">
+  <h4>Sync a folder over Wi-Fi</h4>
+  <ol class="steps">
+    <li>Share a music folder from your computer or NAS over SMB, SFTP or WebDAV. Install <b>Music Sync</b> from the <a href="#apps">App Store</a>.</li>
+    <li>Open <b>Library → Apps → Music Sync</b> once. On your computer, fill in <a class="web" href="https://github.com/hadad95/q2-musicsync#settings"><code>.musicsync/settings.ini</code></a> on the card. Use a separate password because the app saves it in plain text.</li>
+    <li>Choose a dedicated folder on the card. <b>Sync now</b> deletes files in that folder that are missing from the server. The server’s files stay unchanged.</li>
+    <li>Back on the Q2, open <b>Music Sync → Check for changes</b>. Review the copies and deletions before you select <b>Sync now</b>.</li>
+    <li>After a sync changes the card, select <b>Library → Update Library → Scan music now</b>.</li>
+  </ol>
+  </div>
+  <div class="sub">
   <h4>Add more albums</h4>
   <p>Select <b>Library → Update Library → Scan specified folders</b>. Tick the folders that you copied to, then select <b>Scan</b>. To tick the folders in a folder such as <code>Music</code>, open it. Ticks stay when you move between folders. If you tick a full folder, the scan reads all its songs again, as <b>Full scan</b> does.</p>
   </div>
@@ -1252,7 +1262,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li>A theme can have its own fonts and pictures: pictures on the status bar, behind the selected row, under Now Playing and under the lists. Cover Flow, the lock screen and Centred Now Playing keep their own look.</li>
     <li><b>Rockbox</b> shows in Library → Apps. Its themes show when Rockbox is installed, and go with it.</li>
     <li><b>When you remove Spotify</b>, its login and downloads go too.</li>
-    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops them until it ends: close a game first. An app that syncs music updates your library when nothing plays. If one does not start, select <b>Stop</b> and its name, then open it.</li>
+    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops them until it ends: close a game first. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#addmusic">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
     <li><b>Space:</b> the card must have space for the download, the unpacked files, and 64 MB more.</li>
   </ul>
   </div>
