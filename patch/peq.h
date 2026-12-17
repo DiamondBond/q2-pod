@@ -627,6 +627,8 @@ void loop_wake(
     void); /* playback.c: ends that idle; any thread's, once its input is where a pass finds it */
 #define TIDAL_DIR "/mnt/mmc/.tidal" /* tidal.c's cache, Tidal Downloads' list */
 void tidal_clear(void);
+void tidal_pause_downloads(void);
+int tidal_paused(void);
 /* Download All (tidal.c): Tidal Downloads' first row's caption, a press starting or ending it; its
  * once-a-second step (ringnav_sleep); its end (Stop Streaming Services); the row written again
  * (library_lists.c); every transfer ended for USB Storage (ringnav_usbmode) */

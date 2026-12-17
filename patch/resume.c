@@ -139,6 +139,20 @@ static void spot_save(int sec) {
         spot_keep(st.rs_file, st.rs_cue + sec, st.rs_end ? 0x7fffffff : st.rs_cue + st.rs_total);
 }
 
+/* The final battery warning can come between the ordinary minute saves. Do not replace
+ * an outstanding resume seek or file a new song's second against the previous song. */
+void resume_checkpoint(void) {
+    if (!st.rs_long || st.rs_pending) return;
+    unsigned at, n;
+    int sec, total;
+    void *r = queue_now(&at, &n);
+    if (!r || listen_key(r) != st.rs_key) return;
+    if (player_playtime_and_length(&sec, &total) >= 0 && total > 0)
+        spot_save(sec);
+    else if (mclGetPlayStatus() == 1)
+        spot_save(st.rs_sec);
+}
+
 /* Would starting the polled track again lose a place worth keeping? spot_keep keeps none near
  * either end, and spot_save leaves a CUE book's place alone at a chapter's start. */
 int resume_held(void) {

@@ -3540,6 +3540,22 @@ def test_a_long_tracks_place_is_kept_each_minute_of_play(player, recs):
     assert player.places() == [(key_of(LONG), SAVE_S + 1)]
 
 
+@pytest.mark.parametrize('change', ['playing', 'stopped', 'next', 'pending'])
+def test_low_battery_keeps_only_the_settled_long_tracks_place(player, recs, fw, st, change):
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    player.poll(100), player.poll(101), player.poll(120)
+    player.sec = 129
+    if change == 'next':
+        player.mcl.pos = 1
+    if change == 'pending':
+        st('rs_pending').value = 220
+    if change == 'stopped':
+        player.status, player.total = 1, 0
+    fw.fn('resume_checkpoint', None)()
+    want = {'playing': 129, 'stopped': 120}.get(change)
+    assert player.places() == ([(key_of(LONG), want)] if want else [])
+
+
 def test_a_pause_keeps_the_place_after_two_still_polls(player, recs):
     player.play([recs(path=LONG)])
     player.poll(100), player.poll(101), player.poll(140)

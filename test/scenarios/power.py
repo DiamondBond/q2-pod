@@ -1,5 +1,9 @@
 """Power: idle sleep by screen and playback state, the dark wheel, the watchdog record and Smart Wi-Fi."""
 from q2emu import *
+from build import LOW_BATTERY
+
+assert struct.unpack_from('<I',demo,fileoff(demo,LOW_BATTERY[0]))[0]==jal(payload_syms['ringnav_low_battery'])
+passed()
 
 # The screen-off pass idles SCREEN_OFF_SLEEP_MS, and a screen-on pass with no input or animation for
 # IDLE_MS idles IDLE_SLEEP_MS. No file is touched.

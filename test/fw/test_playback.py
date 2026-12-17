@@ -2555,6 +2555,22 @@ def test_a_plain_queue_restores_without_advanced_play(saved):
     assert saved.s.active == 0 and saved.deques[saved.handle] == rows and saved.deques[saved.out] == rows
 
 
+def test_the_last_battery_warning_checkpoints_before_stock_and_restores_the_queue(fw, saved):
+    plain_queue(saved)
+    saved.sec = 11
+    saved.save()
+    saved.mcl.pos, saved.sec = 2, 48  # no playback poll before the warning
+    seen = []
+    def warning(page, ctx, *_):
+        seen.append((C.string_at(page), ctx, struct.unpack('<4I', saved.disk.files[CHECKPOINT])[2:]))
+        return 7
+    fw.mock('navigator_to_with_context', warning)
+    warn = fw.fn('ringnav_low_battery', C.c_int, C.c_char_p, C.c_void_p)
+    assert warn(b'dialog/msginfo_dialog', 123) == 7
+    assert seen == [(b'dialog/msginfo_dialog', 123, (2, 48))]
+    assert restore(saved) == 2 and fw.calls('mclSetStartSeekTime')[-1][1][0] == 48
+
+
 def test_a_plain_queues_track_change_writes_only_the_checkpoint(saved):
     """The snapshot holds the queue and is written when that changes; a new track is the checkpoint's 16 bytes,
     which the restore takes for the track, while it names one of the queue's, and the second."""

@@ -1040,6 +1040,7 @@ int plays_load(unsigned *fails);
 char *scrobble_tag(char *o, char *end, const char *s);
 int spot_at(unsigned key);
 void resume_poll(void);
+void resume_checkpoint(void);
 
 /* row_layout.c */
 void row_meta(widget_t *w);

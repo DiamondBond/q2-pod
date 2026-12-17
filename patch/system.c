@@ -817,6 +817,28 @@ static void logo_poll(void) {
     pw.logo_mounted = mounted != 0;
 }
 
+/* V1.39 calls this dialog only after confirming a critically low battery. The next
+ * page powers off. Keep the watchdog running and let stock finish its own shutdown. */
+int ringnav_low_battery(const char *page, const void *ctx) {
+    playback_save();
+    resume_checkpoint();
+    tidal_pause_downloads();
+    return navigator_to_with_context(page, ctx);
+}
+
+/* The pending list is on the card, so a new boot on the charger can offer it too.
+ * Leave the decision to the listener on Tidal Downloads, without starting Wi-Fi. */
+static void offer_downloads(void) {
+    static int offered;
+    if (g_usbdet_value != 1 || g_last_otgid || !pw.logo_mounted || g_usblink_status == 2) {
+        offered = 0;
+    } else if (!offered && !pw.ended && !g_poweroff_state && !st.confirm_win &&
+               !addon_game_front() && usable()) {
+        offered = 1;
+        if (tidal_paused()) toast(tr("Finish paused downloads in Tidal Downloads"));
+    }
+}
+
 /* Every UI loop pass (ui_loop.c ringnav_sleep): Power's settings, then each poll. */
 void power_poll(void) {
     pod_settings();
@@ -827,6 +849,7 @@ void power_poll(void) {
     standby_poll();
     card_theme_poll();
     logo_poll();
+    offer_downloads();
     ratings_copy_poll();
     wdt_poll();
     state_poll();

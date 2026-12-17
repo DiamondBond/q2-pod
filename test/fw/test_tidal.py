@@ -1244,6 +1244,89 @@ def test_a_played_song_s_download_and_download_all_s_take_turns(fw, queue, mcl):
     assert card.listing() == ['11-0.flac', '900-0.flac', '901-0.flac'] and len(a.t.threads) == 2
 
 
+PAUSED_IDS = cached('.paused')
+
+
+def test_low_battery_interrupts_a_copy_and_an_explicit_press_finishes_the_list(fw, queue, mcl):
+    card, cdn = Card(fw), Cdn(fw, {URL: b'a' * 4000, NEXT: b'fLaC'})
+    card.files[cached('10-0.flac')] = b'already saved'
+    a = All(fw, queue, mcl, card, ['10', '11', '22'])
+    a.press()
+    assert a.asked() == '11'
+    a.answer(URL, '11')
+    pause = fw.fn('tidal_pause_downloads', None)
+    cdn.on_chunk = lambda i: pause() if i == 0 else None
+    a.t.run()
+    assert not a.busy() and card.listing() == ['10-0.flac']
+    assert card.files[PAUSED_IDS] == b'11\n22\n'
+
+    # A new boot, with no playing queue. Stock copies the strings into its private deque.
+    C.memset(C.addressof(a.t.td), 0, fw.sizes['tidal__td'])
+    queue.deques[queue.handle].clear()
+    def copy(q, r, *_):
+        id_ = C.string_at(C.c_void_p.from_address(r + O['REC_TIDAL_ID']).value)
+        row = C.create_string_buffer(0x60)
+        queue.keep.append(row)
+        C.c_void_p.from_address(C.addressof(row) + O['REC_TIDAL_ID']).value = queue.string(id_.decode())
+        queue.deques[q].append(C.addressof(row))
+    fw.mock('fw__deque_push_back', copy)
+    cdn.on_chunk = lambda i: None
+    a.poll()
+    assert a.row() == 'Finish Paused Downloads' and not a.busy() and len(a.posts) == 1
+    a.press()
+    assert PAUSED_IDS not in card.files
+    for song in ('11', '22'):
+        assert a.asked() == song
+        assert a.answer(NEXT, song) == 1
+        a.t.run()
+        a.poll()
+    assert not a.busy() and not a.t.played and not queue.deques[queue.handle]
+    assert card.listing() == ['10-0.flac', '11-0.flac', '22-0.flac']
+
+
+def test_a_late_url_after_the_warning_neither_plays_nor_starts_a_job(fw, queue, mcl):
+    card = Card(fw)
+    a = All(fw, queue, mcl, card, ['11', '22'])
+    a.press()
+    fw.fn('tidal_pause_downloads', None)()
+    assert a.answer(URL, '11') == 1 and not a.t.played and not a.t.threads
+    assert card.files[PAUSED_IDS] == b'11\n22\n'
+    fw.fn('tidal_card_away', None)()
+    assert PAUSED_IDS in card.files
+    fw.fn('tidal_clear', None)()
+    assert PAUSED_IDS not in card.files and a.row() == ALL_ROW
+
+
+@pytest.mark.parametrize('previous', [None, b'11\n22\n'])
+def test_a_single_cache_transfer_does_not_replace_an_unclaimed_batch(fw, previous):
+    card = Card(fw, {PAUSED_IDS: previous} if previous else {})
+    t = Tidal(fw, card)
+    t.play(URL, '77')
+    fw.fn('tidal_pause_downloads', None)()
+    t.run()
+    assert card.files[PAUSED_IDS] == (previous or b'77\n')
+    assert not card.listing()
+
+
+@pytest.mark.parametrize('bad', [b'11\n22', b'11\napp:1:2\n', b'1' * 41 + b'\n', b'',
+                                 pytest.param(b'1' * 82001, id='oversized')])
+def test_a_damaged_paused_list_starts_nothing_and_frees_the_row(fw, queue, mcl, bad):
+    card = Card(fw, {PAUSED_IDS: bad})
+    a = All(fw, queue, mcl, card, ['99'])
+    a.press()
+    assert not a.posts and not a.busy() and a.row() == ALL_ROW
+    assert a.toasts == ['Could not read paused downloads']
+
+
+def test_a_failed_pause_write_still_stops_the_batch_and_removes_the_temporary_file(fw, queue, mcl):
+    card = Card(fw)
+    a = All(fw, queue, mcl, card, ['11'])
+    a.press()
+    card.fail_rename = True
+    fw.fn('tidal_pause_downloads', None)()
+    assert not a.busy() and PAUSED_IDS not in card.files and PAUSED_IDS + '.tmp' not in card.files
+
+
 def test_a_second_press_ends_download_all_and_its_transfer(fw, queue, mcl):
     card, cdn = Card(fw), Cdn(fw, {URL: b'a' * 4000})
     a = All(fw, queue, mcl, card, ['11', '22'])
