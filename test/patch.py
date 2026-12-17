@@ -5893,7 +5893,7 @@ assert m.face(m.row_labels(0)[0])==('default',21)
 m=classic_light_new(FlipMachine); m.open(); m.found=[m.song('T')]; m.word(m.found[0]+O['REC_TITLE'],m.string('Выход')); m.tracks(0); m.advance(300)
 assert m.face(m.row_labels(0)[0])==('bold',21); passed()
 
-m=classic_light_new(FlipLengths); m.open(); paths=[m.text(m.get(r+O['REC_PATH'])) for r in m.found]; m.lengths=dict.fromkeys(paths,60); m.lengths[paths[0]]=3725
+m=built_with(FlipLengths,dict(THEME='1',LIGHT='1',HIDELONG='0')); m.open(); paths=[m.text(m.get(r+O['REC_PATH'])) for r in m.found]; m.lengths=dict.fromkeys(paths,60); m.lengths[paths[0]]=3725
 cached=duration_cache((paths[1],294)); m.files[DUR_CACHE]=cached
 m.threads=[]; flip_click(m); text=lambda i: m.nodes[m.row_labels(i)[1]].get('text','') if len(m.row_labels(i))>1 else ''
 assert text(0)=='' and text(1)=='4:54'; m.advance(300); assert m.nodes[m.panel()]['visible'] and text(0)=='' and text(1)=='4:54'
@@ -6538,10 +6538,12 @@ cfv=display_page(m,2); cf,cf_pl,cf_sort,cf_refresh,cf_big,cf_durations,cf_positi
 assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations and the Hide Duplicates: on by default
 ctl=display_page(m,3); wheel,hold,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
 assert [row_text(r) for r in (hold,scrub_one)]==['Hold Return: Recent','Single Press Scrub']; passed()
-# Appearance's Hide page: Home's and the Library's hide switches, each off.
+# Appearance's Hide page: Favourites, Hi-Res and Long Songs hidden by default.
 hv=display_page(m,5)
-assert [row_text(r) for r in m.nodes[hv]['children']]==['Hide Streaming','Hide Folder','Hide Genres','Hide Era','Hide Ratings','Hide Recently Added','Hide Recently Played','Hide Most Played','Hide Hi-Res','Hide Long Songs','Hide Podcasts','Hide Audiobooks','Hide Apps','Hide Games','Hide App Store','Hide Upload Scrobbles']
-assert m.icons_set==['system_display','switch_off']*16,m.icons_set; passed()
+hides=[row_text(r) for r in m.nodes[hv]['children']]
+assert hides==['Hide Streaming','Hide Folder','Hide Genres','Hide Era','Hide Favourites','Hide Ratings','Hide Recently Added','Hide Recently Played','Hide Most Played','Hide Hi-Res','Hide Long Songs','Hide Podcasts','Hide Audiobooks','Hide Apps','Hide Games','Hide App Store','Hide Upload Scrobbles']
+assert m.icons_set[::2]==['system_display']*len(hides)
+assert m.icons_set[1::2]==['switch_on' if r in ('Hide Favourites','Hide Hi-Res','Hide Long Songs') else 'switch_off' for r in hides]; passed()
 view=display_page(m,1); rows=setting_rows(m,view)
 kids=m.nodes[view]['children']; status_row,time_title,show_q2,rate,light,corners,shortcut,centred,anim,hide=kids[1],kids[2],kids[3],kids[4],kids[5],kids[7],kids[9],kids[11],kids[12],kids[13]
 assert row_text(shortcut)=='Shortcut: Playlists'
@@ -8218,15 +8220,15 @@ CONFIG.clear()
 # play-mode setting does and plays every song (library class 0xf001) from a random track, leaving the staging deque
 # as it was. Picks leave the page open; an empty library only says so. Most Played plays the
 # counted songs, most played first, and leaves the play mode alone.
-m=ShuffleMachine(); stock=[m.node('list_item') for _ in range(11)]
+m=built_with(ShuffleMachine,dict(HIDEFAV='0',HIDEHIRES='0',HIDELONG='0',SHORTCUT='3')); stock=[m.node('list_item') for _ in range(11)]
 view=m.node('scroll_view','scroll_view_localmusic',stock); m.top=m.node('window','localmusic_page',[view])
 assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0
 assert m.calls[0][:3]==('stock_localmusic',m.top,5)
-# Library order: Shuffle; Artist, Album, All Songs, Genre, Era, Playlist, Ratings (in My Fav's place, hidden);
+# Library order: Shuffle; Artist, Album, All Songs, Genre, Era, Playlist, Favourites, Ratings;
 # Recently Added, Recent, Most Played, Frequent (hidden: Most Played is its list), Hi-Res, Long Songs; Apps (hidden: no
 # card app for it), Games (hidden: no card game), App Store; then Update Library, last (stock rows by get_localmusic_showinfo index).
-kids=m.nodes[view]['children']; row,era,rated,top,long=kids[0],kids[5],kids[7],kids[11],kids[14]
-assert [kids[i] for i in (*range(1,5),6,8,9,10,12,13,18)]==[stock[i] for i in (3,2,1,4,10,6,9,8,7,5,0)] and m.nodes[row]['style']=='s_listitem_black'
+kids=m.nodes[view]['children']; row,era,rated,top,long=kids[0],kids[5],kids[8],kids[11],kids[14]
+assert [kids[i] for i in (*range(1,5),6,7,9,10,12,13,18)]==[stock[i] for i in (3,2,1,4,10,6,9,8,7,5,0)] and m.nodes[row]['style']=='s_listitem_black'
 icon,label,into=m.nodes[m.nodes[era]['children'][0]]['children']
 assert m.nodes[icon]['image']=='local_era' and m.nodes[label]['text']=='Era' and m.nodes[into]['image']=='list_into'
 icon,label,into=m.nodes[m.nodes[kids[16]]['children'][0]]['children']
@@ -8236,7 +8238,14 @@ for k,image,text,fn in ((15,'local_apps','Apps','addon_apps'),(17,'local_store',
     assert m.nodes[icon]['image']==image and m.nodes[label]['text']==text and m.handler(button,O['EVT_CLICK'])[0]==payload_syms[fn]
 icon,label,into=m.nodes[m.nodes[long]['children'][0]]['children']
 assert m.nodes[icon]['image']=='local_longsongs' and m.nodes[label]['text']=='Long Songs'
-assert [k for k in kids if not m.nodes[k].get('visible',1)]==[stock[6],stock[7],kids[15],kids[16]]  # My Fav, Frequent, and Apps and Games with no card app or game for them
+assert [k for k in kids if not m.nodes[k].get('visible',1)]==[stock[7],kids[15],kids[16]]  # Frequent, and Apps and Games with no card app or game for them
+# The stock click reads the button's original name. It opens Home's Favourites list.
+fav=m.node('button','6'); m.word(fav+0x10,m.string('6')); m.nodes[stock[6]]['children']=[fav]
+nav=m.handlers[syms['navigator_to_with_context']]; m.mock('navigator_to_with_context')
+for click in (0x538c2c,payload_syms['home_shortcut_open']):
+    assert m.call(address=click,args=(fav,m.event,0,0),gap=0)==0
+    assert [(m.text(c[1]),c[2]) for c in m.calls if c[0]=='navigator_to_with_context']==[('localmusic/allmusic_page',0xf00a)]
+m.handlers[syms['navigator_to_with_context']]=nav
 icon,label,into=m.nodes[m.nodes[top]['children'][0]]['children']
 assert m.nodes[icon]['image']=='local_frequentplay' and m.nodes[label]['text']=='Most Played'
 icon,label,into=m.nodes[m.nodes[rated]['children'][0]]['children']
@@ -8312,7 +8321,7 @@ cm=classic_light_on(classic_light_new(ShuffleMachine))  # its own names: the cas
 cview=cm.node('scroll_view','scroll_view_localmusic',[cm.node('list_item') for _ in range(11)]); cm.top=cm.node('window','localmusic_page',[cview])
 assert cm.call(address=HOOKS['localmusic_page_init'][0],args=(cm.top,5,0,0),gap=0)==0
 ckids=cm.nodes[cview]['children']; cbutton=cm.nodes[ckids[0]]['children'][0]; clabel=cm.nodes[cbutton]['children'][0]
-assert len(ckids)==20 and cm.nodes[clabel]['text']=='Search' and cm.nodes[cm.nodes[cm.nodes[ckids[1]]['children'][0]]['children'][1]]['text']=='Shuffle'
+assert len(ckids)==19 and cm.nodes[clabel]['text']=='Search' and cm.nodes[cm.nodes[cm.nodes[ckids[1]]['children'][0]]['children'][1]]['text']=='Shuffle'
 assert cm.handler(cbutton,O['EVT_CLICK'])==(syms['stock_search'],0); passed()
 def home_settings(full,modern=0):
         # Home's Rockbox row shows only while the card has Rockbox: hidden, it moves after Settings, so the
@@ -8408,7 +8417,7 @@ f,ctx=m.handler(named(m,m.top,'img_settings'),O['EVT_CLICK']); m.call(address=f,
 m.call(O['KEY_RETURN']); assert ltitled()=='Q2 Pod'
 # Open it again: the list comes back with the same rows (the real constructor rebuilds them, the mock keeps them; stock's constructor runs, its count no longer stock's; Classic's Search first), in Home's shape.
 lbefore=list(m.nodes[lview]['children']); m.calls=[]; f,ctx=m.handler(named(m,m.top,'img_library'),O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-assert m.nodes[lview]['children']==lbefore and len(lbefore)==20 and any(c[0]=='stock_localmusic' for c in m.calls) and not any(c[0]=='widget_restack' for c in m.calls)
+assert m.nodes[lview]['children']==lbefore and len(lbefore)==19 and any(c[0]=='stock_localmusic' for c in m.calls) and not any(c[0]=='widget_restack' for c in m.calls)
 assert m.nodes[lib]['visible'] and ltitled()=='Library'
 for r in lbefore:
     lb=m.nodes[r]['children'][0]; assert m.get(lb+O['W_X'])==0 and m.get(lb+O['W_W'])==O['HOME_SPLIT_W'],lb
@@ -9045,7 +9054,7 @@ m.word(m.found[2]+O['REC_PATH'],m.string('/mnt/mmc/Audiobooks/C.m4b'))
 m.word(m.found[4]+O['REC_PATH'],m.string('/mnt/mmc/Podcasts/E.mp3'))
 m.top=m.node('window','localmusic_page'); view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)])
 m.nodes[m.top]['children']=[view]; m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)
-f,ctx=m.handler(m.nodes[m.nodes[view]['children'][7]]['children'][0],O['EVT_CLICK'])
+f,ctx=m.handler(m.nodes[m.nodes[view]['children'][8]]['children'][0],O['EVT_CLICK'])
 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0; menu=m.top; m.page=menu
 assert m.nodes[menu]['name']=='ratings_page' and m.texts()==['Ratings','Top Rated','Loved','Albums','Artists','All Rated','Disliked']
 want={0:['D','C'],1:['D'],2:['D','C','E','A'],3:['A']}
@@ -9081,7 +9090,7 @@ cost_line('ratings list 1000 songs 500 rated',cost[0]); passed()
 # one whose signature the cache lacks probed once by TagLib (a CUE track with both ends among them: the file's length
 # serves its other tracks), kept by path key in the shared duration cache; 0 for an unreadable file.
 cached=duration_cache(('/p/E',1200))
-m=RateMachine(); m.files[DUR_CACHE]=cached
+m=built_with(RateMachine,dict(HIDELONG='0')); m.files[DUR_CACHE]=cached
 m.found=[m.song(n) for n in 'ABCDE']; m.word(m.found[2]+O['REC_CUE_END'],900)
 m.lengths={'/p/A':700,'/p/B':300}
 m.top=m.node('window','localmusic_page'); view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)])
@@ -9099,7 +9108,7 @@ assert m.call(address=g,args=(c,m.event,0,0),gap=0)==0 and m.queued==['E','C','A
 # Again: a whole pass covered this library, so no worker: the list at once. Cancel keeps what was measured.
 m.close(); m.probed=[]; m.threads=[]; m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.page=m.top
 assert not m.threads and not m.probed and m.texts()==want; m.close(); passed()
-m=RateMachine(); m.found=[m.song(n) for n in 'AB']; m.lengths={'/p/A':700,'/p/B':900}
+m=built_with(RateMachine,dict(HIDELONG='0')); m.found=[m.song(n) for n in 'AB']; m.lengths={'/p/A':700,'/p/B':900}
 m.top=m.node('window','localmusic_page'); view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)])
 m.nodes[m.top]['children']=[view]; m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)
 f,ctx=m.handler(m.nodes[m.nodes[view]['children'][14]]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.page=m.top
@@ -9107,7 +9116,7 @@ cancel=m.nodes[m.find('scroll_view')]['children'][0]; g,c=m.handler(cancel,O['EV
 worker,arg=m.threads[0]; m.call(address=worker,args=(arg,0,0,0),gap=0); assert m.probed==[]  # cancelled before the first
 m.advance(250); assert m.texts()==['Long Songs','No songs over 10 minutes'] and m.joins==[77]; passed()
 # Two CUE tracks to the end of one file probe it once and keep one cache entry.
-m=RateMachine(); m.found=[m.song('A'),m.song('A')]; m.lengths={'/p/A':1300}; m.word(m.found[1]+O['REC_CUE_START'],600)
+m=built_with(RateMachine,dict(HIDELONG='0')); m.found=[m.song('A'),m.song('A')]; m.lengths={'/p/A':1300}; m.word(m.found[1]+O['REC_CUE_START'],600)
 m.top=m.node('window','localmusic_page'); view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)])
 m.nodes[m.top]['children']=[view]; m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)
 f,ctx=m.handler(m.nodes[m.nodes[view]['children'][14]]['children'][0],O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); m.page=m.top
@@ -9120,10 +9129,10 @@ assert m.texts()==['Long Songs','A','Artist · 21:40','A','Artist · 11:40']; pa
 # starts, a second press finds it running, and a timer reports the result once the thread ends.
 m=ShuffleMachine(); m.config.update(USER='u',PASSWORD='p',API_KEY='k')  # no API_SECRET: no row
 view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)]); m.top=m.node('window','localmusic_page',[view])
-assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0 and len(m.nodes[view]['children'])==19
+assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0 and len(m.nodes[view]['children'])==18
 assert ('/mnt/mmc/.q2/data/scrobble.ini','LASTFM','API_SECRET','') in m.config_reads
 m.config['TOKEN']='tok'; m.nodes[view]['children']=[m.node('list_item') for _ in range(11)]
-assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0 and len(m.nodes[view]['children'])==20
+assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0 and len(m.nodes[view]['children'])==19
 button=m.nodes[m.nodes[view]['children'][-2]]['children'][0]; icon,label=m.nodes[button]['children']
 assert m.nodes[icon]['image']=='local_scrobble' and m.nodes[label]['text']=='Upload Scrobbles' and not m.nodes[button].get('name')
 library_geometry(m,m.nodes[view]['children'][-2])

@@ -313,9 +313,10 @@ def appearance(fw, ui, **config):
     return page
 
 
-HIDES = ['Hide Streaming', 'Hide Folder', 'Hide Genres', 'Hide Era', 'Hide Ratings', 'Hide Recently Added', 'Hide Recently Played',
-         'Hide Most Played', 'Hide Hi-Res', 'Hide Long Songs', 'Hide Podcasts', 'Hide Audiobooks', 'Hide Apps', 'Hide Games',
-         'Hide App Store', 'Hide Upload Scrobbles']
+HIDES = ['Hide Streaming', 'Hide Folder', 'Hide Genres', 'Hide Era', 'Hide Favourites', 'Hide Ratings', 'Hide Recently Added',
+         'Hide Recently Played', 'Hide Most Played', 'Hide Hi-Res', 'Hide Long Songs', 'Hide Podcasts', 'Hide Audiobooks',
+         'Hide Apps', 'Hide Games', 'Hide App Store', 'Hide Upload Scrobbles']
+HIDDEN_BY_DEFAULT = ('Hide Favourites', 'Hide Hi-Res', 'Hide Long Songs')
 
 
 def hide_page(fw, ui, **config):
@@ -422,16 +423,18 @@ def test_appearances_hide_rows_use_system_switches(fw, theme):
     for title in HIDES:
         button = button_of(page.view(), title)
         switch = button.find('_setting_switch')
-        assert switch and switch.props['image'] == b'switch_off'
+        initial, toggled = (b'switch_on', b'switch_off') if title in HIDDEN_BY_DEFAULT else (b'switch_off', b'switch_on')
+        assert switch and switch.props['image'] == initial
         ui.click(button)
-        assert switch.props['image'] == b'switch_on' and not button.find('_setting_value')
+        assert switch.props['image'] == toggled and not button.find('_setting_value')
         ui.click(button)
-        assert switch.props['image'] == b'switch_off'
+        assert switch.props['image'] == initial
 
 
 @pytest.mark.parametrize('title, key', [('Hide Apps', 'HIDEAPPS'), ('Hide Games', 'HIDEGAMES'),
                                         ('Hide App Store', 'HIDESTORE'), ('Hide Hi-Res', 'HIDEHIRES'),
                                         ('Hide Genres', 'HIDEGENRES'), ('Hide Era', 'HIDEERA'),
+                                        ('Hide Favourites', 'HIDEFAV'),
                                         ('Hide Ratings', 'HIDERATINGS'), ('Hide Recently Added', 'HIDEADDED'),
                                         ('Hide Recently Played', 'HIDERECENT'), ('Hide Most Played', 'HIDEPLAYED'),
                                         ('Hide Long Songs', 'HIDELONG'), ('Hide Podcasts', 'HIDEPODCASTS'),
@@ -441,7 +444,8 @@ def test_a_library_hide_switch_saves_its_key(fw, title, key):
     ui = Ui(fw)
     page = hide_page(fw, ui)
     ui.click(button_of(page.view(), title))
-    assert readings(page.view())[title] == 'On' and writes(fw) == [(key, 1)]
+    value = int(title not in HIDDEN_BY_DEFAULT)
+    assert readings(page.view())[title] == ('On' if value else 'Off') and writes(fw) == [(key, value)]
 
 
 def test_classic_appearance_rows_read_title_and_value_and_its_own_options(fw):

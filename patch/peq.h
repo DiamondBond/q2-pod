@@ -535,6 +535,7 @@ enum {
     POD_NP_ANIM,
     POD_FULL_ONCE, /* Power: bypass Charge Limit for the connected cable, never saved */
     POD_PRIVATE,
+    POD_HIDE_FAV,
     POD_COUNT
 };
 int pod_value(int i);

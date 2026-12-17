@@ -2676,11 +2676,10 @@ LEADS = [(None, []), (b'1', ['Search'])]
 def test_the_library_s_rows_in_their_order(fw, ui, st, theme, lead):
     boot(fw, st, theme)
     win, view = library(fw, ui)
-    # My Fav and Frequent hidden, kept in the page for stock's index: Ratings and Most Played list theirs; Apps
-    # and Games hidden with no app or card game for them
-    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent', 'Apps', 'Games')) for c in lead + [
-        'Shuffle', 'Artist', 'Album', 'All Songs', 'Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added', 'Recently Played',
-        'Most Played', 'Frequent', 'Hi-Res', 'Long Songs', 'Apps', 'Games', 'App Store', 'Update Library']]
+    # Hidden stock rows keep their indices. Long Songs is omitted, Apps and Games await a card app or game.
+    assert page_rows(ui, view) == [(c, c not in ('My Fav', 'Frequent', 'Hi-Res', 'Apps', 'Games')) for c in lead + [
+        'Shuffle', 'Artist', 'Album', 'All Songs', 'Genre', 'Era', 'Playlist', 'My Fav', 'Ratings', 'Recently Added', 'Recently Played',
+        'Most Played', 'Frequent', 'Hi-Res', 'Apps', 'Games', 'App Store', 'Update Library']]
 
 
 @pytest.mark.parametrize('hide, count', [(b'0', 1), (b'1', 0)])
@@ -2692,7 +2691,7 @@ def test_recently_added_albums_replaces_the_song_row_and_respects_hide(fw, ui, h
 def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
     # Books and Photos have no row: their folders are folders like any other
     win, view = library(fw, ui, folders=['/mnt/mmc/podcasts', '/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Books', '/mnt/mmc/Photos',
-                                         '/mnt/mmc/Music'], token=b'x')
+                                         '/mnt/mmc/Music'], token=b'x', HIDELONG=b'0')
     rows = [c for c, _ in page_rows(ui, view)]
     assert rows[rows.index('Long Songs'):] == ['Long Songs', 'Podcasts', 'Audiobooks', 'Apps', 'Games', 'App Store',
                                                'Upload Scrobbles', 'Update Library']
@@ -2722,7 +2721,7 @@ def row_click(ui, view, caption):
 def test_apps_lists_the_card_apps_whose_row_is_the_library_s_by_name_above_games(fw, ui):
     """row=library puts an app on Library's Apps page, not at the Library's root; each row presses as the app's
     Library row did."""
-    win, view = library(fw, ui, folders=['/mnt/mmc/Podcasts'], token=b'x', files={**deezer(), **BLOCKS, **TOOLS, **TAPE})
+    win, view = library(fw, ui, folders=['/mnt/mmc/Podcasts'], token=b'x', HIDELONG=b'0', files={**deezer(), **BLOCKS, **TOOLS, **TAPE})
     assert page_rows(ui, view)[-7:] == [(c, True) for c in ('Long Songs', 'Podcasts', 'Apps', 'Games', 'App Store',
                                                              'Upload Scrobbles', 'Update Library')]
     item, = [item for item in ui.kids[view] if row_text(ui, item) == 'Apps']
@@ -2831,10 +2830,10 @@ def test_a_return_to_the_library_reads_the_card_only_after_a_store_job_or_usb_st
     assert opened() == before + 2 and ('Apps', False) in page_rows(ui, view)
 
 
-@pytest.mark.parametrize('sel, shown, after', [(14, True, 15), (3, True, 3), (13, True, 14), (15, False, 14), (13, False, 13)])
+@pytest.mark.parametrize('sel, shown, after', [(12, True, 13), (3, True, 3), (11, True, 12), (13, False, 12), (11, False, 11)])
 def test_the_library_s_highlight_stays_on_its_row_as_apps_shows_or_goes(fw, ui, sel, shown, after):
     """navigation.c's load drops a live list's selection when its count changes: the index and count it keeps move
-    with Apps. Shown rows before it: Shuffle to Long Songs, 13 (My Fav and Frequent hidden); App Store is 14 or 15,
+    with Apps. Shown rows before it: Shuffle to Most Played, 11. App Store is 12 or 13,
     and Apps' own highlight goes to Games."""
     disk, win, view = apps_library(fw, ui, {} if shown else TAPE)
     count = len([1 for _, v in page_rows(ui, view) if v])
@@ -2854,27 +2853,37 @@ def test_the_library_s_apps_handler_is_set_once(fw, ui):
 
 @pytest.mark.parametrize('key, gone', [('HIDEAPPS', 'Apps'), ('HIDEGAMES', 'Games'), ('HIDESTORE', 'App Store')])
 def test_each_hide_switch_takes_its_row_off_the_library(fw, ui, key, gone):
-    win, view = library(fw, ui, files={**TAPE, **BLOCKS}, **{key: b'1'})
+    win, view = library(fw, ui, files={**TAPE, **BLOCKS}, HIDELONG=b'0', **{key: b'1'})
     rows = [c for c, shown in page_rows(ui, view) if shown]
     assert rows[rows.index('Long Songs'):] == [c for c in ('Long Songs', 'Apps', 'Games', 'App Store', 'Update Library')
                                                if c != gone]
 
 
-@pytest.mark.parametrize('config, shown', [({}, True), ({'HIDEHIRES': b'1'}, False)])
+@pytest.mark.parametrize('config, shown', [({}, False), ({'HIDEHIRES': b'0'}, True), ({'HIDEHIRES': b'1'}, False)])
 def test_hide_hi_res_hides_stock_s_row_and_leaves_the_others_in_order(fw, ui, config, shown):
     win, view = library(fw, ui, files=TAPE, **config)
     rows = page_rows(ui, view)
     assert [(c, v) for c, v in rows if c == 'Hi-Res'] == [('Hi-Res', shown)]
-    assert [c for c, _ in rows][rows.index(('Genre', True)):][:6] == ['Genre', 'Era', 'Playlist', 'Ratings', 'My Fav', 'Recently Added']
+    assert [c for c, _ in rows][rows.index(('Genre', True)):][:6] == ['Genre', 'Era', 'Playlist', 'My Fav', 'Ratings', 'Recently Added']
     assert rows[[c for c, _ in rows].index('Frequent') + 1] == ('Hi-Res', shown)
     names = {row_text(ui, i): ui.name[ui.kids[i][0]] for i in ui.kids[view] if row_text(ui, i) in LIBRARY_STOCK}
     assert names['Hi-Res'] == '5' and names['Playlist'] == '10'  # stock's click reads the name, not the place
 
 
+@pytest.mark.parametrize('hide_ratings', [b'0', b'1'])
+def test_favourites_opens_from_its_stock_row_after_playlists_even_with_ratings_hidden(fw, ui, hide_ratings):
+    _, view = library(fw, ui, HIDEFAV=b'0', HIDERATINGS=hide_ratings, SHORTCUT=b'7')
+    rows = [c for c, shown in page_rows(ui, view) if shown]
+    assert rows[rows.index('Playlist'):rows.index('Recently Added')] == (
+        ['Playlist', 'My Fav', 'Ratings'] if hide_ratings == b'0' else ['Playlist', 'My Fav'])
+    item, = [i for i in ui.kids[view] if row_text(ui, i) == 'My Fav']
+    assert ui.name[ui.kids[item][0]] == '6'
+
+
 def test_every_library_hide_leaves_the_rows_that_always_show(fw, ui):
     """Hide's Library switches all on: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
     rows stay in the page, hidden, named for stock's click."""
-    keys = ('HIDEGENRES', 'HIDEERA', 'HIDERATINGS', 'HIDEADDED', 'HIDERECENT', 'HIDEPLAYED', 'HIDEHIRES', 'HIDELONG',
+    keys = ('HIDEGENRES', 'HIDEERA', 'HIDEFAV', 'HIDERATINGS', 'HIDEADDED', 'HIDERECENT', 'HIDEPLAYED', 'HIDEHIRES', 'HIDELONG',
             'HIDEPODCASTS', 'HIDEAUDIOBOOKS', 'HIDEAPPS', 'HIDEGAMES', 'HIDESTORE', 'HIDESCROBBLES')
     win, view = library(fw, ui, folders=['/mnt/mmc/Podcasts', '/mnt/mmc/Audiobooks'], token=b'x',
                         files={**TAPE, **BLOCKS}, **{k: b'1' for k in keys})
@@ -2894,7 +2903,7 @@ def test_the_app_store_row_opens_the_store_s_page_and_games_its_chooser(fw, ui):
 
 
 def test_the_library_s_added_rows_have_no_name_for_stock_s_click(fw, ui):
-    win, view = library(fw, ui)
+    win, view = library(fw, ui, HIDELONG=b'0')
     stock = {ui.kids[item][0] for item in ui.kids[view] if row_text(ui, item) in LIBRARY_STOCK}
     added = [ui.kids[item][0] for item in ui.kids[view] if row_text(ui, item) not in LIBRARY_STOCK]
     assert all(b in ui.name for b in stock) and not any(b in ui.name for b in added)
@@ -2929,11 +2938,12 @@ def test_home_s_library_list_is_the_library_s_rows(fw, ui, st, theme, lead):
     log = (C.c_long * 3)()
     stock_stub(O['LOCALMUSIC_BG'], 0, log)
     boot(fw, st, theme)
-    _, page = library(fw, ui, files=TAPE, HIDEGAMES=b'1')  # the Library page's own rows
+    _, page = library(fw, ui, files=TAPE, HIDEGAMES=b'1', HIDEFAV=b'0', HIDELONG=b'0')  # the Library page's own rows
     win, view = stock_page(ui, 'scroll_view_localmusic', *[(c, None, str(i)) for i, c in enumerate(LIBRARY_STOCK)])
     fw.fn('library_rows', None, C.c_void_p)(win)
     rows = [c for c, _ in page_rows(ui, view)]
     assert page_rows(ui, view) == page_rows(ui, page) and rows[:len(lead) + 2] == lead + ['Shuffle', 'Artist']
+    assert ('My Fav', True) in page_rows(ui, view)
     assert rows[-4:] == ['Long Songs', 'Apps', 'App Store', 'Update Library'] and ('Apps', True) in page_rows(ui, view)
     assert log[0] == win  # its play gif's timer stopped, as the page's background does
     assert [c[1][:2] for c in fw.calls('widget_off_by_ctx')] == [(win, win)]

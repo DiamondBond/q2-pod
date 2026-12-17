@@ -291,10 +291,8 @@ static int bt_vol_link __attribute__((section(".scratch")));
 static int bt_receive __attribute__((section(".scratch")));
 /* Bluetooth's Auto Reconnect (BTAUTO), on unless the key is 0: headset.c headset_bt_autolink. */
 static int bt_auto __attribute__((section(".scratch")));
-/* Appearance's Hide Apps, Hide Games, Hide App Store and Hide Hi-Res (HIDEAPPS, HIDEGAMES,
- * HIDESTORE, HIDEHIRES), then Hide Genres to Hide Upload Scrobbles: Library's rows, gone at its
- * next open (home.c ringnav_localmusic). */
-static int hide_lib[14] __attribute__((section(".scratch")));
+/* Appearance's Hide switches for the Library, applied at its next open (ringnav_localmusic). */
+static int hide_lib[15] __attribute__((section(".scratch")));
 /* Display's Log Failed Artwork (CFARTLOG): coverflow_art.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
 /* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
@@ -377,7 +375,8 @@ static const struct {
              { &tidal_title, "TIDALTITLE" },
              { &np_anim, "NPANIM" },
              { &st.charge_once, 0 },
-             { &st.private_session, 0 } };
+             { &st.private_session, 0 },
+             { &hide_lib[14], "HIDEFAV" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -397,13 +396,14 @@ void pod_settings(void) {
         if (pods[i].key) /* Artist albums and Playlist View default to Coverflow, Update
                             Notifications, Receive Audio, Return Unlocks, Disc Headings, Auto
                             Reconnect, Scan Song Durations, Hide Duplicate Albums and Songs,
-                            and Animate Now Playing to On */
+                            Animate Now Playing and Hide Favourites, Hi-Res and Long Songs to On */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
                              i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
                                  i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO ||
                                  i == POD_PL_CF || i == POD_SCAN_DURATIONS || i == POD_NP_ANIM ||
-                                 i == POD_CF_DUP_ALBUMS || i == POD_CF_DUP_SONGS);
+                                 i == POD_CF_DUP_ALBUMS || i == POD_CF_DUP_SONGS ||
+                                 i == POD_HIDE_FAV || i == POD_HIDE_HIRES || i == POD_HIDE_LONG);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -438,12 +438,12 @@ int ringnav_bt_connect_start(int pause) {
 }
 /* Appearance's Hide page uses system switches in every theme, Home first, then Library in row
  * order. */
-static const unsigned char hides[] = { POD_HIDE_STREAM,   POD_HIDE_FOLDER,   POD_HIDE_GENRES,
-                                       POD_HIDE_ERA,      POD_HIDE_RATINGS,  POD_HIDE_ADDED,
-                                       POD_HIDE_RECENT,   POD_HIDE_PLAYED,   POD_HIDE_HIRES,
-                                       POD_HIDE_LONG,     POD_HIDE_PODCASTS, POD_HIDE_AUDIOBOOKS,
-                                       POD_HIDE_APPS,     POD_HIDE_GAMES,    POD_HIDE_STORE,
-                                       POD_HIDE_SCROBBLES };
+static const unsigned char hides[] = { POD_HIDE_STREAM,     POD_HIDE_FOLDER,   POD_HIDE_GENRES,
+                                       POD_HIDE_ERA,        POD_HIDE_FAV,      POD_HIDE_RATINGS,
+                                       POD_HIDE_ADDED,      POD_HIDE_RECENT,   POD_HIDE_PLAYED,
+                                       POD_HIDE_HIRES,      POD_HIDE_LONG,     POD_HIDE_PODCASTS,
+                                       POD_HIDE_AUDIOBOOKS, POD_HIDE_APPS,     POD_HIDE_GAMES,
+                                       POD_HIDE_STORE,      POD_HIDE_SCROBBLES };
 
 void pod_text(int i) {
     static const char *const names[][4] = {
@@ -513,6 +513,7 @@ void pod_text(int i) {
         { N_("Animate Now Playing") },
         { N_("Full Charge Once") },
         { N_("Private Session") },
+        { N_("Hide Favourites") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");

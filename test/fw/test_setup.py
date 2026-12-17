@@ -1165,6 +1165,22 @@ def test_settings_move_all_three_custom_swatches_including_inactive_ones(saved):
     assert b'ACCENT_G=123\n' not in files[CONFIG] and len(q.fw.calls('stock_reboot_trampoline')) == 1
 
 
+def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
+    q, said = saved
+    files = q.flash.files
+    # This firmware's last slot was padding in the 97-slot export of PREFS.
+    previous = bytes.fromhex('51325331f7f68238') + files[BACKUP][8:202] + b'\x01\x00'
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'HIDEFAV=0')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert b'HIDEFAV=0\n' in files[CONFIG]
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'HIDEFAV' not in files[CONFIG] and b'HIDEAPPS=1\n' in files[CONFIG]
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+
+
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
     q, said = saved
     files = q.flash.files

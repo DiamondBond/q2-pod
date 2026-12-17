@@ -86,7 +86,8 @@ int saved_rgb(const theme_t *T) {
 enum {
     EXTRA = sizeof extra / sizeof *extra,
     OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS,
-    SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels
+    RGB_SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels,
+    SLOTS = RGB_SLOTS + 1
 };
 /* A zero slot means the key was absent, otherwise the value plus one. Include the ordered key
  * names in the checksum so a build with a different table cannot apply a value to the wrong row. */
@@ -95,7 +96,7 @@ typedef struct {
     unsigned short value[SLOTS];
 } backup;
 
-static unsigned options(option *keys, unsigned *old) {
+static unsigned options(option *keys, unsigned *old, unsigned *rgb) {
     memcpy(keys, extra, sizeof extra);
     int n = EXTRA;
     for (unsigned i = 0; i < sizeof portable; ++i) {
@@ -108,9 +109,11 @@ static unsigned options(option *keys, unsigned *old) {
         keys[n++] = (option){ theme_keys[i].key, IPOD, theme_keys[i].n };
     for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
+    keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         if (i == OLD_SLOTS) *old = h;
+        if (i == RGB_SLOTS) *rgb = h;
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
         h = fnv(h, (const unsigned char *)keys[i].key);
     }
@@ -254,22 +257,25 @@ int save_accent(const theme_t *T, int value, unsigned rgb) {
     return config_transfer(keys, &b, 1);
 }
 
-static int load_backup(backup *b, const option *keys, unsigned schema, unsigned legacy) {
+static int load_backup(backup *b, const option *keys, unsigned schema, unsigned legacy,
+                       unsigned rgb) {
     if (file_mode(BACKUP) != 0100000) return 0;
     void *f = fopen(BACKUP, "rb");
     if (!f) return 0;
     char extra_byte;
     unsigned bytes = fread(b, 1, sizeof *b, f);
     int ok = !fread(&extra_byte, 1, 1, f) && !ferror(f);
-    /* Q2S1 before Custom ended at the theme keys, padded to four bytes. Its missing
-     * channels clear any local swatches. Check its own length, keys and value bounds. */
+    /* Q2S1 pads to four bytes. Hide Favourites occupies the RGB layout's padding,
+     * so only the checksum distinguishes those two. Ignore any old padding. */
     int old = bytes == 8 + ((OLD_SLOTS + 1) & ~1) * 2;
     int n = old ? OLD_SLOTS : SLOTS;
-    if (fclose(f) || !ok || (!old && bytes != sizeof *b) || b->magic != BACKUP_MAGIC ||
-        b->checksum != hash_bytes(old ? legacy : schema, (const unsigned char *)b->value,
-                                  n * sizeof *b->value))
-        return 0;
-    if (old) memset(b->value + OLD_SLOTS, 0, sizeof b->value - OLD_SLOTS * sizeof *b->value);
+    if (fclose(f) || !ok || (!old && bytes != sizeof *b) || b->magic != BACKUP_MAGIC) return 0;
+    const unsigned char *values = (const unsigned char *)b->value;
+    if (b->checksum != hash_bytes(old ? legacy : schema, values, n * sizeof *b->value)) {
+        if (old || b->checksum != hash_bytes(rgb, values, RGB_SLOTS * sizeof *b->value)) return 0;
+        n = RGB_SLOTS;
+    }
+    if (n < SLOTS) memset(b->value + n, 0, sizeof b->value - n * sizeof *b->value);
     for (int i = 0; i < n; ++i)
         if (b->value[i] && (!valid(&keys[i], b->value[i] - 1) ||
                             (old && keys[i].count == ACCENT_N && b->value[i] > 12)))
@@ -283,11 +289,11 @@ int settings_transfer(void *ctx, event_t *event) {
         return 0;
     }
     option keys[SLOTS + 1] = { 0 };
-    unsigned legacy = 0, schema = options(keys, &legacy);
+    unsigned legacy = 0, rgb = 0, schema = options(keys, &legacy, &rgb);
     backup b = { .magic = BACKUP_MAGIC };
     if (ctx) {
         if (shelf_hold_restart()) return 0;
-        if (!load_backup(&b, keys, schema, legacy)) {
+        if (!load_backup(&b, keys, schema, legacy, rgb)) {
             toast(tr("No valid settings backup"));
             return 0;
         }

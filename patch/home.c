@@ -77,8 +77,9 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     if (library_search())
         widget_restack(library_row(view, (void *)0, stock_search, 0, tr("Search"), 1), n++);
     widget_restack(library_row(view, "local_shuffle", shuffle_menu, 0, tr("Shuffle"), 1), n++);
-    /* stock's rows Hide hides: kept, hidden in place as My Fav, so stock's click keeps its index */
+    /* Keep hidden stock rows in place so stock's click keeps its index. */
     static const unsigned char hidden[][2] = { { L_GENRES, POD_HIDE_GENRES },
+                                               { L_FAV, POD_HIDE_FAV },
                                                { L_ADDED, POD_HIDE_ADDED },
                                                { L_RECENT, POD_HIDE_RECENT },
                                                { L_HIRES, POD_HIDE_HIRES } };
@@ -91,12 +92,11 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
             widget_restack(stock[L_GENRES], n++);
             if (!pod_value(POD_HIDE_ERA))
                 widget_restack(library_row(view, "local_era", era_menu, 0, tr("Era"), 1), n++);
-        } else if (middle[i] == L_FAV) { /* My Fav is Ratings' Loved, its row kept hidden */
+        } else if (middle[i] == L_FAV) { /* stock's My Fav opens the same list as Home */
+            widget_restack(stock[L_FAV], n++);
             if (!pod_value(POD_HIDE_RATINGS))
                 widget_restack(library_row(view, "local_fav", ratings_menu, 0, tr("Ratings"), 1),
                                n++);
-            widget_set_visible(stock[L_FAV], 0, 0);
-            widget_restack(stock[L_FAV], n++);
         } else if (middle[i] == L_ADDED && pod_value(POD_ADDED_ALBUMS) &&
                    !pod_value(POD_HIDE_ADDED)) {
             widget_set_visible(stock[L_ADDED], 0, 0);
