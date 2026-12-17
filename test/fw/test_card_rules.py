@@ -762,6 +762,14 @@ def art(fw, home):
     return lambda line, pictures, **keys: Art(fw, home, line, pictures, **keys)
 
 
+@pytest.mark.parametrize('new,folder', [(picture(), '.q2'), (b'cut', 'Q2Pod')])
+def test_studio_prefers_a_usable_moved_picture(fw, art, new, folder):
+    a = art(b'homeart 5 j', {1: picture()})
+    a.h.card.files['/mnt/mmc/.q2/images/art01.jpg'] = new
+    a.paint(0)
+    assert f'file:///mnt/mmc/{folder}/images/art01.jpg' in a.bitmaps.loads
+
+
 def test_homeart_keeps_positional_numbers_over_jpegs(fw, art, cr_fields):
     """Each j keeps its number among all the letters; a g is never opened."""
     a = art(b'homeart 5 jgjg', {1: picture(), 2: picture(), 3: picture()})

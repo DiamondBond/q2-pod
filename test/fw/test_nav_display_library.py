@@ -1451,6 +1451,13 @@ def test_installed_themes_follow_the_built_ins_in_the_cards_order(fw, n, studio)
                                   [(m.decode(), 'unselect') for m in names])
 
 
+@pytest.mark.parametrize('new,name', [(theme_txt(name=b'New'), 'New'), (b'broken', 'Slate')])
+def test_a_theme_in_both_layouts_gets_one_usable_row(fw, new, name):
+    ThemeCard(fw, [('slate', theme_txt())], {'/mnt/mmc/.q2/themes/slate/theme.txt': new})
+    _, page, _ = theme_picker(fw)
+    assert [label for label, _ in picks(page.view())] == BUILT_INS + [name]
+
+
 def test_a_folder_without_a_theme_to_pick_is_left_out(fw):
     ThemeCard(fw, [('Slate', theme_txt()), ('.slate', theme_txt()), ('a-sixteen-chars', theme_txt()),
                    ('a-seventeen-chars', theme_txt()), ('big', theme_txt().ljust(16385, b'\n')), ('cut', theme_txt()[:-4]),

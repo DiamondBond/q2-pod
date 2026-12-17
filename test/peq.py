@@ -2579,7 +2579,7 @@ static const char *cfg[7]; /* TOKEN, USER, PASSWORD, API_KEY, API_SECRET, ALBUM_
 int toolsReadConfig(const char *path, const char *section, const char *key, char *out, const char *def) {
     static const char *const keys[] = { "TOKEN", "USER", "PASSWORD", "API_KEY", "API_SECRET", "ALBUM_ARTIST", "AUTO" };
     static const char *const sections[] = { "LISTENBRAINZ", "LASTFM", "LASTFM", "LASTFM", "LASTFM", "SCROBBLE", "SCROBBLE" };
-    assert(strstr(path, "/mnt/mmc/.scrobble.ini"));
+    assert(strstr(path, "/mnt/mmc/.q2/data/scrobble.ini"));
     for (int i = 0; i < 7; i++)
         if (!strcmp(key, keys[i]) && !strcmp(section, sections[i]) && cfg[i]) { strcpy(out, cfg[i]); return 1; }
     return -1; /* stock leaves out alone for a missing file or key */
@@ -3193,7 +3193,7 @@ def shelf_check(tmp, lib):
     assert listed(b'.rockbox/a\0.rockbox/fonts/b\0', b'.rockbox/fonts/b') and not listed(b'.rockbox/a\0', b'.rockbox/') and not listed(None, b'x')
 
     # Install and remove on a scratch card, from zips laid out as the releases are.
-    card = tmp/'root/mnt/mmc'; staging = card/'.q2/staging'
+    card = tmp/'root/mnt/mmc'; staging = card/'.q2/store/staging'
     def zip_of(path, entries):
         with zipfile.ZipFile(path, 'w') as z:
             for name, data in entries: z.writestr(name, data)
@@ -3232,7 +3232,7 @@ def shelf_check(tmp, lib):
     ids = [a.id.decode() for a in apps[:7]]
     assert ids == ['rockbox', 'themes', 'rockwheel', 'librespot', 'deezer', 'soulseek', 'filebrowser'], ids
     def install(i, zip_path):
-        shutil.rmtree(staging, ignore_errors=True); staging.mkdir(parents=True); (card/'.q2/apps').mkdir(exist_ok=True)
+        shutil.rmtree(staging, ignore_errors=True); staging.mkdir(parents=True); (card/'.q2/store/apps').mkdir(exist_ok=True)
         shutil.copy(zip_path, staging/f'{ids[i]}.part')
         total = C.c_uint(); r = lib.shelf_list(i, C.byref(total))
         if r: return r
@@ -3240,7 +3240,7 @@ def shelf_check(tmp, lib):
         r = lib.shelf_place(i); shutil.rmtree(staging); return r
     def tree():
         return sorted(str(f.relative_to(card)) for f in card.rglob('*') if f.is_file() and '.q2' not in f.parts)
-    def files(i): return (card/f'.q2/apps/{ids[i]}.files').read_text().split('\n')[:-1]
+    def files(i): return (card/f'.q2/store/apps/{ids[i]}.files').read_text().split('\n')[:-1]
     shutil.rmtree(card, ignore_errors=True); (card/'.rockbox').mkdir(parents=True); (card/'.librespot/cache').mkdir(parents=True)
     (card/'.rockbox/config.cfg').write_bytes(b'mine'); (card/'.librespot/cache/credentials.json').write_bytes(b'login')
     (card/'Music').mkdir(); (card/'Music/a.flac').write_bytes(b'song')
@@ -3255,18 +3255,18 @@ def shelf_check(tmp, lib):
     assert font in files(0) and font in files(1)
     assert install(0, synthetic[0]) == 0 and tree() == have  # an update: the same files again
     lib.shelf_remove(1)  # the themes: the font Rockbox lists stays, and so does Rockbox
-    assert font in tree() and '.rockbox/rockbox' in tree() and not set(files(1) if (card/'.q2/apps/themes.files').exists() else []) and \
+    assert font in tree() and '.rockbox/rockbox' in tree() and not set(files(1) if (card/'.q2/store/apps/themes.files').exists() else []) and \
         not [f for f in tree() if f in set(have) - set(files(0)) and f.startswith('.rockbox/') and f != '.rockbox/config.cfg']
     lib.shelf_remove(0); lib.shelf_remove(3)
     assert tree() == ['.rockbox/config.cfg', 'Music/a.flac']  # a card app's folder goes whole, its login too
-    assert [d.name for d in (card/'.rockbox').iterdir()] == ['config.cfg'] and not list((card/'.q2/apps').iterdir())
+    assert [d.name for d in (card/'.rockbox').iterdir()] == ['config.cfg'] and not list((card/'.q2/store/apps').iterdir())
     # A failed codec replacement must leave the old binary and installed file list intact.
     (card/'.rockbox/rockbox').write_bytes(b'old')
     (card/'.rockbox/codecs').mkdir(); (card/'.rockbox/codecs/flac.codec').mkdir()
-    (card/'.q2/apps/rockbox.files').write_bytes(b'old list')
+    (card/'.q2/store/apps/rockbox.files').write_bytes(b'old list')
     assert install(0, synthetic[0]) == 3  # SH_CARD: a directory blocks the codec's rename
     assert (card/'.rockbox/rockbox').read_bytes() == b'old'
-    assert (card/'.q2/apps/rockbox.files').read_bytes() == b'old list'
+    assert (card/'.q2/store/apps/rockbox.files').read_bytes() == b'old list'
     evil = zip_of(tmp/'evil.zip', [('.rockbox/ok', b'x'), ('.rockbox/../../../escaped', b'x')])
     assert install(0, evil) == 5 and not (tmp/'escaped').exists() and not (card.parent/'escaped').exists()  # SH_BAD, nothing unpacked
     assert install(1, zip_of(tmp/'empty.zip', [('INSTALL.txt', b'readme')])) == 5  # nothing for the app's folder
@@ -3291,7 +3291,7 @@ def shelf_check(tmp, lib):
         (card/d/'stream').mkdir(); (card/d/'stream/01.flac').write_bytes(b'song')
         (card/f'{d}2').mkdir(); (card/f'{d}2/x').write_bytes(b'other')
         lib.shelf_remove(i)
-        assert not (card/d).exists() and not (card/f'.q2/apps/{ids[i]}.tag').exists(), i
+        assert not (card/d).exists() and not (card/f'.q2/store/apps/{ids[i]}.tag').exists(), i
         assert (card/'Music/a.flac').exists() and (card/f'{d}2/x').exists(), i
     print("Q2 Shelf: release JSON, unzip listing checks, install, update, failed move, remove and card apps passed.")
 

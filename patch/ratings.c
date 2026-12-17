@@ -1,5 +1,6 @@
 /* Ratings: a song's, album's or artist's hearts, Now Playing's heart and its picker, the Library's
  * Ratings lists, and the card's copy of the ratings. */
+#include "card_paths.h"
 #include "navigation.h"
 
 /* A table's kept word and its slot, sorted by the word without its hearts, then slot (rate_index).
@@ -774,7 +775,6 @@ int ratings_menu(void *ctx, event_t *event) {
  * the file would change; the longest copy so far is kept as .1, the one way back from a lost table.
  * A copy this Q2 didn't leave (RC_MINE) is read first and adds, or wins (rc_lines).
  * A rating whose song, album or artist has left the library is written by key (rc_key). */
-#define RC_FILE "/mnt/mmc/.ratings.tsv"
 /* Four words, zeros with none: the hash and length of the copy this Q2 last left on the card, or
  * took in from it (rc_unfav); the hash of the last copy it read to its end that wasn't that one;
  * and 1 when the first two are a copy of its own that ends with RC_MARK. */
@@ -982,25 +982,34 @@ static int rc_read(const char *path, int *same) {
  * lost table must not take the way back. The copy on the card then is this Q2's (RC_MINE), whole
  * when it ends with RC_MARK. */
 static void rc_write(int whole) {
-    int same, lines = rc_read(RC_FILE, &same), now = 0;
+    const card_files *paths = card_ratings();
+    int same, lines = rc_read(paths->file, &same), now = 0;
     if (lines < 0) {
         rc_due = 1;
         return;
     }
     if (!same) {
         for (unsigned i = 0; i < rc.len; i++) now += rc.out[i] == '\n';
-        int saved = lines > now ? rc_read(RC_FILE ".1", 0) : 0;
+        /* A power cut can strand the only backup across the two directories. Don't rotate
+         * a second one into existence before a mount can reunite the pair. */
+        if (lines > now && card_absent(paths->backup) &&
+            (!access(SD_DATA "/ratings.tsv.1", 0) || !access(SD_ROOT "/.ratings.tsv.1", 0))) {
+            rc_due = 1;
+            return;
+        }
+        int saved = lines > now ? rc_read(paths->backup, 0) : 0;
         if (saved < 0) {
             rc_due = 1;
             return;
         }
         int backup = lines > now && lines >= saved;
-        if (!blob_io(RC_FILE ".tmp", RC_FILE ".tmp", rc.out, rc.len, 1) ||
-            (backup && rename(RC_FILE, RC_FILE ".1")))
+        data_parent(paths);
+        if (!blob_io(paths->tmp, paths->tmp, rc.out, rc.len, 1) ||
+            (backup && rename(paths->file, paths->backup)))
             goto failed;
-        if (rename(RC_FILE ".tmp", RC_FILE)) {
+        if (rename(paths->tmp, paths->file)) {
             /* Restore only the copy just moved. If that fails too, it stays in .1. */
-            if (backup) rename(RC_FILE ".1", RC_FILE);
+            if (backup) rename(paths->backup, paths->file);
             goto failed;
         }
     }
@@ -1009,7 +1018,7 @@ static void rc_write(int whole) {
     if (memcmp(mine, rc.mine, sizeof mine)) blob_io(RC_MINE, RC_MINE ".tmp", mine, sizeof mine, 1);
     return;
 failed:
-    unlink(RC_FILE ".tmp");
+    unlink(paths->tmp);
     rc_due = 1;
 }
 
@@ -1061,7 +1070,7 @@ static void rc_start(void) {
         return;
     }
     blob_load(RC_MINE, rc.mine, sizeof rc.mine, 0); /* zeros: none kept */
-    if (rc_read(RC_FILE, 0) < 0) {
+    if (rc_read(card_ratings()->file, 0) < 0) {
         rc_due = 1;
         rc_end();
         return;
@@ -1236,7 +1245,7 @@ static void rc_added(void) {
  * last copy and before the other Q2 read it is the copy's after a win. */
 static void rc_lines(void) {
     char b[RC_LINE + 1], mark[16];
-    void *f = rc.pos < RC_MAX ? fopen(RC_FILE, "rb") : 0;
+    void *f = rc.pos < RC_MAX ? fopen(card_ratings()->file, "rb") : 0;
     int bad = rc.pos < RC_MAX && (!f || fseek(f, (long)rc.pos, 0));
     unsigned n = f && !bad ? (unsigned)fread(b, 1, RC_LINE, f) : 0, at = 0, named = 0;
     bad = bad || (f && ferror(f));
@@ -1405,6 +1414,12 @@ static void rc_page(void) {
     else
         rc_write(whole);
     rc_end();
+}
+
+/* A partial read belongs to the card that just left, including the decision to replace it. */
+void ratings_card_away(void) {
+    if (rc.db) rc_end();
+    rc_due = 1;
 }
 
 /* Every RC_WAIT_MS: a change, the boot (stock's own My Fav rows change it unseen) or the library

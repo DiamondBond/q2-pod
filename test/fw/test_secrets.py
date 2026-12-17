@@ -112,7 +112,7 @@ def test_without_a_secrets_app_the_upload_is_main_s(fw, values, reads):
     read = config(fw, values)
     card, net = Card(fw, {LOG: HEADER + line()}), Net(fw)
     assert Upload(fw).run() == (1, 1, 1)
-    names = [n for n, _ in fw.calls() if n not in ('tk_snprintf',) and not n.startswith(('fw_curl', 'fw_MD5'))]
+    names = [n for n, _ in fw.calls() if n not in ('tk_snprintf', 'fw_access') and not n.startswith(('fw_curl', 'fw_MD5'))]
     assert names == ['toolsReadConfig'] * reads + ['fw_pthread_create'] + CALL + RETIRE
     assert len(read) == reads and card.opened == [(LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab')]
     assert len(net.to('listenbrainz')) == 1 and fw.var('scrobble__up', Up).app == b''
@@ -230,7 +230,7 @@ def test_remove_takes_every_line_stock_reads_off_the_card(fw, file):
     assert left.count(b'SECRETS=1') == 2 and b'u' in left
 
 
-@pytest.mark.parametrize('fail', ['write:/mnt/mmc/.scrobble.ini.tmp', 'sync', 'rename'])
+@pytest.mark.parametrize('fail', ['write:/mnt/mmc/.q2/data/scrobble.ini.tmp', 'sync', 'rename'])
 def test_a_remove_that_fails_leaves_the_file(fw, fail):
     result, card, net, vault = run(fw, FILE)
     card.fail.add(fail)
@@ -277,7 +277,7 @@ def test_the_app_is_woken_on_the_ui_thread(fw):
     ini(fw, card)
     App(fw, COPY)
     ap = fw.var('addon__ap', Ap)
-    ap.a[0].bin, ap.a[0].run, ap.a[0].pid = b'/mnt/mmc/.vault/q2-vault', b'/bin/sh /mnt/mmc/.vault/run', b'/tmp/q2-vault'
+    ap.a[0].bin, ap.a[0].run, ap.a[0].pid = b'/mnt/mmc/.vault/q2-vault', b'Q2_APP_DIR=/mnt/mmc/.vault /bin/sh /mnt/mmc/.vault/run', b'/tmp/q2-vault'
     fw.mock('fw_system', lambda *_: 0)
     assert fw.fn('scrobble_start', C.c_int)() == 1
     names = [n for n, _ in fw.calls() if n in ('fw_system', 'fw_pthread_create')]

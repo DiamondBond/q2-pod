@@ -47,11 +47,11 @@ def playing_source(fw):
 
 
 class App(C.Structure):
-    _fields_ = [('id', C.c_char * 16), ('name', C.c_char * 32), ('tips', C.c_char * 32), ('bin', C.c_char * 48), ('run', C.c_char * 48),
-                ('pid', C.c_char * 32), ('state', C.c_char * 40), ('browse', C.c_char * 48), ('icon', C.c_char * 64), ('more', C.c_char * 48),
+    _fields_ = [('id', C.c_char * 16), ('name', C.c_char * 32), ('tips', C.c_char * 32), ('bin', C.c_char * 56), ('run', C.c_char * 96),
+                ('pid', C.c_char * 32), ('state', C.c_char * 40), ('browse', C.c_char * 48), ('icon', C.c_char * 72), ('more', C.c_char * 48),
                 *((n, C.c_int) for n in ('qr', 'game', 'audio', 'view', 'hidden', 'present', 'launched', 'hold', 'relaunch', 'restart', 'nostop',
                                          'nowifi', 'row', 'wifi', 'wifi_off')),
-                *((n, C.c_uint) for n in ('polled', 'launch_at', 'restart_at', 'play')), ('baricon', C.c_char * 56),
+                *((n, C.c_uint) for n in ('polled', 'launch_at', 'restart_at', 'play')), ('baricon', C.c_char * 64),
                 ('barword', C.c_char * 12), ('barw', C.c_int), ('root', C.c_int), ('takeover', C.c_int), ('player', C.c_int), ('lang', C.c_int),
                 ('needs', (C.c_char * 16) * 4), ('nneeds', C.c_int), ('bt', C.c_int), ('secrets', C.c_int), ('wifiplay', C.c_int),
                 ('wifi_hold', C.c_int), ('source', C.c_int), ('seek', C.c_int)]
@@ -290,11 +290,11 @@ def slots(fw, *ids):
 def test_a_slots_paths(fw):
     (a,), _ = slots(fw, b'foo')
     a = a.contents
-    assert (a.id, a.bin, a.run, a.pid, a.state, a.browse) == (b'foo', b'/mnt/mmc/.foo/q2-foo', b'/bin/sh /mnt/mmc/.foo/run', b'/tmp/q2-foo',
+    assert (a.id, a.bin, a.run, a.pid, a.state, a.browse) == (b'foo', b'/mnt/mmc/.foo/q2-foo', b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run', b'/tmp/q2-foo',
                                                               b'/tmp/q2-foo.state', b'/tmp/q2-foo.browse.sock')
 
 
-APP_BIN, APP_PID, RUN = b'/mnt/mmc/.a/q2-a', b'/tmp/q2-a', (b'/bin/sh /mnt/mmc/.a/run',)
+APP_BIN, APP_PID, RUN = b'/mnt/mmc/.a/q2-a', b'/tmp/q2-a', (b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run',)
 
 
 # A URL queue's song on the app's own server (tidal.c app_track): its app, not running, starts as its page starts it,
@@ -464,7 +464,7 @@ def test_a_needed_app_the_user_stopped_still_starts(fw):
     scan(fw)
     ap(fw).a[1].wifi_off = 1
     assert fw.fn('addon_wake', C.c_int, C.c_char_p)(b'a') == 1
-    assert [r[0] for r in world.of('system')] == [b'/bin/sh /mnt/mmc/.v/run', b'/bin/sh /mnt/mmc/.a/run']
+    assert [r[0] for r in world.of('system')] == [b'Q2_APP_DIR=/mnt/mmc/.v /bin/sh /mnt/mmc/.v/run', b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
     assert ap(fw).a[1].launched == 1
 
 
@@ -480,7 +480,7 @@ def test_a_needed_app_starts_when_its_app_is_relaunched_after_usb_storage(fw):
     fw.mock('navigator_window_is_exist', lambda *_: 0)
     world.ms = 2000
     fw.fn('addon__poll_one', None, C.POINTER(App))(C.pointer(a))
-    assert [r[0] for r in world.of('system')] == [b'/bin/sh /mnt/mmc/.v/run', b'/bin/sh /mnt/mmc/.a/run']
+    assert [r[0] for r in world.of('system')] == [b'Q2_APP_DIR=/mnt/mmc/.v /bin/sh /mnt/mmc/.v/run', b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
 
 
 def test_a_needed_app_whose_binary_has_gone_since_the_scan_is_skipped(fw):
@@ -488,7 +488,7 @@ def test_a_needed_app_whose_binary_has_gone_since_the_scan_is_skipped(fw):
     scan(fw)
     del world.files[b'/mnt/mmc/.v/q2-v']
     assert fw.fn('addon_wake', C.c_int, C.c_char_p)(b'a') == 1
-    assert [r[0] for r in world.of('system')] == [b'/bin/sh /mnt/mmc/.a/run']
+    assert [r[0] for r in world.of('system')] == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
 
 
 def test_a_needed_app_being_replaced_isn_t_started_but_the_app_is(fw):
@@ -508,7 +508,7 @@ def test_after_usb_storage_a_needed_app_starts_once(fw):
     poll(C.pointer(a))
     poll(C.pointer(v))
     runs = [r[0] for r in world.of('system')]
-    assert runs.count(b'/bin/sh /mnt/mmc/.v/run') == 1 and runs.count(b'/bin/sh /mnt/mmc/.a/run') == 1
+    assert runs.count(b'Q2_APP_DIR=/mnt/mmc/.v /bin/sh /mnt/mmc/.v/run') == 1 and runs.count(b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run') == 1
 
 
 def test_an_app_being_replaced_starts_nothing_it_needs(fw):
@@ -622,8 +622,8 @@ def user_installs_a_needed_app(fw, installed):
     """Plex (needs=vault) installed and running, the user's own install of Vault from its row (an update when
     `installed` has it): Vault's runs after the install ends."""
     from test_netupdate import Disk, NEEDS_LIST, SOURCES, app_zip, github, one_app, store_net
-    tags = {b'/mnt/mmc/.q2/apps/%s.tag' % n: b'1.0' for n in installed}
-    bins = {b'/mnt/mmc/.q2/apps/%s.files' % n: b'.%s/q2-%s\n' % (n, n) for n in installed}
+    tags = {b'/mnt/mmc/.q2/store/apps/%s.tag' % n: b'1.0' for n in installed}
+    bins = {b'/mnt/mmc/.q2/store/apps/%s.files' % n: b'.%s/q2-%s\n' % (n, n) for n in installed}
     bins.update({b'/mnt/mmc/.%s/q2-%s' % (n, n): b'ELF' for n in installed})
     card = Disk(fw, {SOURCES: NEEDS_LIST, **tags, **bins, b'/mnt/mmc/.plex/q2app': b'name=Plex\nneeds=vault\n'})
     z = app_zip(one_app('vault', b''))  # 2.0: an update over an installed 1.0
@@ -719,7 +719,8 @@ def names(fw, fn):
 
 
 def test_a_scan_closes_the_card_s_folder(fw):
-    card(fw, a=b'name=A\n')
+    world = card(fw, a=b'name=A\n')
+    world.dirs[b'/mnt/mmc/.q2/apps'] = []
     scan(fw)
     assert len(fw.calls('fw_closedir')) == len(fw.calls('fw_opendir')) > 0
 
@@ -988,7 +989,7 @@ def test_a_wifi_app_does_not_hold_the_radio(fw):
     running = fw.fn('addon_running', C.c_int)
     fw.fn('addon_follow_start', None, C.c_int)(0)
     vpn = [ap(fw).a[i] for i in range(2) if ap(fw).a[i].id == b'vpn'][0]
-    assert vpn.launched == 1 and world.of('system') == [(b'/bin/sh /mnt/mmc/.vpn/run',)]
+    assert vpn.launched == 1 and world.of('system') == [(b'Q2_APP_DIR=/mnt/mmc/.vpn /bin/sh /mnt/mmc/.vpn/run',)]
     assert running() == 0
     fw.fn('addon_follow_start', None, C.c_int)(0)  # already running: no second start
     assert len(world.of('system')) == 1
@@ -4191,8 +4192,9 @@ def test_the_child_runs_the_game_first_for_the_oom_killer_and_with_none_of_demos
     binary = b'/mnt/mmc/.snake/q2-snake'
     assert [C.string_at(p) if p else p for p in calls[execl][1][:3]] == [binary, binary, 0]
     assert order[execl + 1] == 'child_exit' and calls[execl + 1][1][0] == 127  # its exec failed
-    (name, value, over), = env  # the child's own, after demo's files: the theme's pop-up (test_games)
-    assert order.index('fw_setenv') == execl - 1 and name == b'Q2_POPUP' and over == 1
+    assert env[0] == (b'Q2_APP_DIR', b'/mnt/mmc/.snake', 1)
+    (name, value, over), = env[1:]  # the child's own, after demo's files: the theme's pop-up (test_games)
+    assert order.index('fw_setenv') == execl - 2 and name == b'Q2_POPUP' and over == 1
     assert value.split()[0] in (b'minimal', b'modern', b'classic') and len(value.split()) in (7, 71)
 
 
@@ -4485,7 +4487,12 @@ def test_the_seen_file_is_statted_once_each_idle_time(fw):
     Config(fw, KEEPLIT=b'1')
     g = CardGame(fw)
     g.start()
-    looks = lambda: sum(C.string_at(a[1]) == SEEN_FILE for _, a in fw.calls('fw___xstat'))
+    paths = []
+    def stat(version, path, info, *_):
+        paths.append(C.string_at(path))  # an app lookup can pass a temporary buffer
+        return g.world.stat(version, path, info)
+    fw.mock('fw___xstat', stat)
+    looks = lambda: paths.count(SEEN_FILE)
     g.poll(120000)
     assert looks() == 1
     g.poll(16)
@@ -4587,7 +4594,7 @@ def test_a_page_opens_on_the_apps_menu_and_starts_it(fw):
     p = Page(fw)
     assert p.request() == b'Q2SPOT/1\n1\tmenu\n' and C.string_at(p.req.path) == b'/tmp/q2-foo.browse.sock'
     assert p.ap.a[0].launched == 1 and p.top.title == b'Foo'
-    assert p.world.of('system') == [(b'/bin/sh /mnt/mmc/.foo/run',)]
+    assert p.world.of('system') == [(b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)]
 
 
 def test_a_page_opened_on_a_running_app_starts_nothing(fw):
@@ -4595,7 +4602,7 @@ def test_a_page_opened_on_a_running_app_starts_nothing(fw):
     fw.fn('addon__closed', C.c_int, C.c_void_p, C.c_void_p)(p.page, None)
     fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
     assert p.pg.page == p.page and p.request().endswith(b'\tmenu\n')
-    assert p.world.of('system') == [(b'/bin/sh /mnt/mmc/.foo/run',)]  # its one start
+    assert p.world.of('system') == [(b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)]  # its one start
 
 
 def test_rows_show_with_a_trailing_more_when_theres_a_cursor(fw):
@@ -5648,7 +5655,7 @@ def test_a_screen_row_s_child_runs_the_app_s_binary_with_the_row_s_uri_and_conte
     assert calls == [argv] and len(fw.calls('player_stop')) == handed and len(fw.calls('mclSetMute')) == (handed and not way)
     order = [n for n, _ in fw.calls()]
     assert not handed or order.index('player_stop') < order.index('fw_fork')  # handed over before the fork
-    assert env[0][0] == b'Q2_POPUP' and env[1:] == [(b'Q2_URI', b'file% 1.mkv', 1), (b'Q2_CONTEXT', b'films\tnew', 1)]  # as sent, unescaped
+    assert env[1][0] == b'Q2_POPUP' and env[2:] == [(b'Q2_URI', b'file% 1.mkv', 1), (b'Q2_CONTEXT', b'films\tnew', 1)]  # as sent, unescaped
     assert order.index('fw_setenv') > order.index('fw_close') and order.index('fw_execl') > len(order) - 1 - order[::-1].index('fw_setenv')
 
 
@@ -5678,7 +5685,7 @@ def test_a_screen_row_with_empty_fields_sets_both_empty_and_is_asked_again(fw):
     calls = execl(fw)
     fw.mock('fw_fork', lambda *_: 0)  # the child
     p.click(0)
-    assert env[1:] == [(b'Q2_URI', b'', 1), (b'Q2_CONTEXT', b'', 1)] and len(calls) == 1
+    assert env[2:] == [(b'Q2_URI', b'', 1), (b'Q2_CONTEXT', b'', 1)] and len(calls) == 1
     g = CardGame(fw, world=p.world)  # the parent's side
     p.click(0)
     assert fw.var('addon__gm', Game).screen == 1
@@ -6163,7 +6170,7 @@ def test_a_level_asked_while_the_app_restarts_still_waits(fw):
 
 
 # An app that ended itself under its page (idle) is started again by the page's next request for a level (revive).
-FOO_RUN = (b'/bin/sh /mnt/mmc/.foo/run',)
+FOO_RUN = (b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)
 NONE = dict(fail=SPOT_NOSOCK, raw=b'')  # a request that found no socket
 
 
@@ -7166,7 +7173,7 @@ def test_an_app_s_library_or_games_row_opens_its_page(fw, row):
         PRESSES[row](fw, k)
         assert bool(p.pg.page) == (k == 0)
     assert p.pg.page == p.page and (p.top.op, p.top.title) == (b'menu', b'Foo') and not fw.calls('fw_fork')
-    assert p.world.of('system') == [(b'/bin/sh /mnt/mmc/.foo/run',)]  # the app started, as from Streaming
+    assert p.world.of('system') == [(b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)]  # the app started, as from Streaming
 
 
 @pytest.mark.parametrize('row', [b'streaming', *PRESSES])
@@ -8113,7 +8120,7 @@ def test_addon_poll_runs_the_wifi_follower(fw):
     poll()
     world.ms += 500
     poll()
-    assert world.of('system').count((b'/bin/sh /mnt/mmc/.vpn/run',)) == 1
+    assert world.of('system').count((b'Q2_APP_DIR=/mnt/mmc/.vpn /bin/sh /mnt/mmc/.vpn/run',)) == 1
 
 
 def test_addon_poll_takes_a_crashed_run_s_playing_file_away(fw):

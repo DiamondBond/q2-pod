@@ -1,5 +1,5 @@
 /* Appearance → Theme's installed themes (settings.c ringnav_display, after the built-ins): each
- * folder Q2Pod/themes/<id> on the card (id as a card app's, valid_id) whose theme.txt is one to
+ * folder .q2/themes/<id> on the card (id as a card app's, valid_id) whose theme.txt is one to
  * pick (card_theme_head: whole, a name, and a base that takes a card theme's colours), by its name;
  * then "Theme" while the Studio's file applies, or is on the card beside a pick. The row ticked
  * is what this start runs (card_theme_on): the pick (IPOD THEME_ID names it), else "Theme", else
@@ -8,10 +8,10 @@
  * (card_theme_load reads the copy). "Theme" ends a pick and restarts. The App Store's worker
  * keeps the pick's copies in step with its theme (theme_sync, theme_removing).
  * ponytail: rows in readdir's order, unsorted, as the Language page's. */
+#include "card_paths.h"
 #include "navigation.h"
 extern int ringnav_reboot(void);
 
-#define TP_DIR "/mnt/mmc/Q2Pod/themes"
 #define TP_MAX 32
 /* A pick's files, the theme folder's name and its copy: theme.txt, the one checked, the only one
  * required and CT_MAX at most, first, then the fonts and pictures, CT_FILE_MAX each but the last
@@ -57,6 +57,7 @@ static void discard(int set) {
  * pick, or leaves the new one without that file. */
 static int copy_set(const char *id, const char *partner, int half, int theme) {
     int set = partner ? 2 : 1;
+    const char *dir = card_theme_dir(id);
     char path[64], tmp[TP_FILES][64], name[CT_NAME];
     int base = -1;
     /* a cut's, gone before the room is counted, and never to move in for a file not there */
@@ -69,7 +70,7 @@ static int copy_set(const char *id, const char *partner, int half, int theme) {
     for (; k < TP_FILES; ++k) {
         if (!copies[k][set]) continue;
         unsigned n = 0;
-        tk_snprintf(path, sizeof path, TP_DIR "/%s/%s", id, copies[k][0]);
+        tk_snprintf(path, sizeof path, "%s/%s/%s", dir, id, copies[k][0]);
         if (k && access(path, 0) && *__errno_location() == 2) continue; /* ENOENT */
         unsigned cap = k <= TP_LARGE ? CT_FILE_MAX : CT_SMALL_MAX;
         char *b = read_all(path, k ? cap : CT_MAX, &n);
@@ -212,26 +213,29 @@ void theme_pick_rows(widget_t *view) {
     int on = card_theme_on(), k = 0;
     if (on == 2) theme_id(was);
     tp.on = -1;
-    void *d = opendir(TP_DIR);
-    for (struct dirent *e; d && k < TP_MAX && (e = readdir(d));) {
-        unsigned n = 0;
-        if (!valid_id(e->d_name)) continue;
-        tk_snprintf(path, sizeof path, TP_DIR "/%s/theme.txt", e->d_name);
-        char *b = read_all(path, CT_MAX, &n);
-        int base = b ? card_theme_head(b, n, name) : -1;
-        free(b);
-        if (base < 0) continue;
-        tk_snprintf(tp.id[k], sizeof tp.id[k], "%s", e->d_name);
-        if (!strcmp(was, tp.id[k])) tp.on = k;
-        pick_row(view, tp.on == k, name, store_pick, k);
-        ++k;
+    static const char *const dirs[] = { SD_THEMES, OLD_THEMES };
+    for (int pass = 0; pass < 2 && k < TP_MAX; ++pass) {
+        void *d = opendir(dirs[pass]);
+        for (struct dirent *e; d && k < TP_MAX && (e = readdir(d));) {
+            unsigned n = 0;
+            if (!valid_id(e->d_name) || strcmp(card_theme_dir(e->d_name), dirs[pass])) continue;
+            tk_snprintf(path, sizeof path, "%s/%s/theme.txt", dirs[pass], e->d_name);
+            char *b = read_all(path, CT_MAX, &n);
+            int base = b ? card_theme_head(b, n, name) : -1;
+            free(b);
+            if (base < 0) continue;
+            tk_snprintf(tp.id[k], sizeof tp.id[k], "%s", e->d_name);
+            if (!strcmp(was, tp.id[k])) tp.on = k;
+            pick_row(view, tp.on == k, name, store_pick, k);
+            ++k;
+        }
+        if (d) closedir(d);
     }
-    if (d) closedir(d);
     /* What runs is ticked with no row listed too (the card out, its folder gone): the pick by its
      * name, a row a press leaves (ctx -1, tp.on's), and "Theme" while the Studio file applies. Show
      * "Theme" otherwise only beside a running pick while the Studio's file is on the card, where a
      * press ends the pick (elsewhere a press would do nothing). */
     if (on == 2 && tp.on < 0) pick_row(view, 1, card_theme_name(), store_pick, -1);
-    if (on == 1 || (on == 2 && !access(CT_SRC, 0)))
+    if (on == 1 || (on == 2 && !access(studio_file(), 0)))
         pick_row(view, on == 1, tr("Theme"), studio_pick, 0);
 }

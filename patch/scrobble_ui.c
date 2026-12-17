@@ -104,7 +104,7 @@ static int upload_wait(const void *unused) {
         tk_snprintf(s, sizeof s, done < 0 ? tr("Upload failed, %d sent") : tr("Scrobbles sent: %d"),
                     sent);
     toast(done > 0 && !sent ? tr("Nothing to upload")
-          : missing == 1    ? tr("Logins missing: add them back to .scrobble.ini")
+          : missing == 1    ? tr("Add your logins back to scrobble settings")
                             : s);
     /* the logins now in a secrets app (scrobble.c secrets_save), after an upload that sent some:
      * Remove takes them off the card; any other answer asks again after the next one */
@@ -113,7 +113,7 @@ static int upload_wait(const void *unused) {
         tk_snprintf(ask, sizeof ask, tr("Logins saved in %s.\nRemove them from the card?"), app);
         if (confirm_over(ask, tr("Remove"), 0) == 10)
             toast(scrobble_strip() ? tr("Logins removed from the card")
-                                   : tr("Couldn't change .scrobble.ini"));
+                                   : tr("Couldn't save scrobble settings"));
     }
     return 0;
 }

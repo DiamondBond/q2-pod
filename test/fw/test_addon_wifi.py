@@ -7,7 +7,7 @@ from test_addon import MOUNTED, App, ap, card
 from test_netupdate import JOB_INSTALL, Sh, apps
 
 DOWN_MS = 10000
-RUN = (b'/bin/sh /mnt/mmc/.vpn/run',)
+RUN = (b'Q2_APP_DIR=/mnt/mmc/.vpn /bin/sh /mnt/mmc/.vpn/run',)
 
 
 class Link:
@@ -169,8 +169,11 @@ def test_an_app_gone_from_the_card_since_the_scan_isnt_started(fw):
     link.poll(0, 100)
     link.poll(0, DOWN_MS)
     del world.files[b'/tmp/q2-vpn'], world.files[b'/mnt/mmc/.vpn/q2-vpn']
-    world.files[b'/proc/mounts'] = b''  # the next link's scan can't run yet: present is the old scan's
+    world.files[b'/proc/mounts'] = b''  # the next link waits for the remount before trusting any paths
     link.poll(1, 500)
+    assert link.starts() == 1
+    world.files[b'/proc/mounts'] = MOUNTED
+    link.poll(1, 1000)
     assert link.starts() == 1 and vpn(fw).present == 0
 
 
@@ -310,7 +313,7 @@ def test_a_stale_pid_file_from_before_a_restart_doesnt_hold_the_start(fw):
 
 
 # bt=1: the same follower on Bluetooth's switch (g_bluetoothflag), stopped at the next pass once it is off
-PAD = (b'/bin/sh /mnt/mmc/.pad/run',)
+PAD = (b'Q2_APP_DIR=/mnt/mmc/.pad /bin/sh /mnt/mmc/.pad/run',)
 
 
 class Bt(Link):
@@ -444,7 +447,7 @@ def test_an_app_that_says_wifi_and_bt_is_bluetooth_s_alone(fw):
     world = card(fw, both=b'name=Both\nwifi=1\nbt=1\n')
     bt = Bt(fw, world)
     bt.poll(1)
-    starts = lambda: world.of('system').count((b'/bin/sh /mnt/mmc/.both/run',))
+    starts = lambda: world.of('system').count((b'Q2_APP_DIR=/mnt/mmc/.both /bin/sh /mnt/mmc/.both/run',))
     assert starts() == 1
     world.files[b'/tmp/q2-both'] = b'1234'
     bt.up = 1

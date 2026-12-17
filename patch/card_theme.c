@@ -1,10 +1,11 @@
-/* Card themes (docs/internals.md, Themes: Card themes): /Q2Pod/theme.txt, a Q2 Theme Studio file,
+/* Card themes (docs/internals.md, Themes: Card themes): /.q2/theme.txt, a Q2 Theme Studio file,
  * checked whole and copied to /mnt/data at a card mount (card_theme_sync, the boot logo's thread),
  * read from there once at the start, before the first frame: its accent, page colour, the colours
  * of level 2 and capitals, widget rules and Home's pictures (card_rules.c), under a theme that
  * takes a card theme's colours, and its battery style. An installed theme picked in Appearance →
  * Theme (theme_pick.c) has its own copy, read first and kept only under its base. A pair switches
  * colours and pictures with Light Mode, keeping the picked layout and fonts. */
+#include "card_paths.h"
 #include "navigation.h"
 
 #define CT_BAD CT_DST ".bad"   /* a copy that took two starts down: the card's bytes stay out */
@@ -576,6 +577,19 @@ int file_holds(const char *path, const void *b, unsigned n, unsigned max) {
     free(old);
     return is;
 }
+int studio_valid(const char *path) {
+    unsigned n;
+    char *b = read_all(path, CT_MAX, &n);
+    int ok = b && whole(b, n);
+    free(b);
+    return ok;
+}
+const char *studio_file(void) {
+    const char *pod = SD_POD "/theme.txt", *old = SD_OLD "/theme.txt";
+    if (card_absent(pod)) return old;
+    return !access(old, 0) && !studio_valid(pod) && studio_valid(old) ? old : pod;
+}
+
 /* logo_sync's thread at a card mount: the card's file copied whole to CT_DST, unless the copy or
  * the set-aside one holds the same bytes, a copy ending a pick (the last action wins); no file, and
  * the copy and its marks go, the count kept while a pick's copy is there (it counts the pick's
@@ -583,7 +597,8 @@ int file_holds(const char *path, const void *b, unsigned n, unsigned max) {
  * card. */
 void card_theme_sync(void) {
     const char *note = 0;
-    if (access(CT_SRC, 0)) {
+    const char *src = studio_file();
+    if (access(src, 0)) {
         /* ENOENT on a mounted card only: another error, or a card gone since the mount, keeps it */
         if (*__errno_location() != 2 || !card_mounted()) return;
         /* told only with no pick's copy: the pick runs on, the restart changes nothing */
@@ -593,9 +608,9 @@ void card_theme_sync(void) {
         if (access(CT_PICK, 0)) unlink(CT_TRY);
     } else {
         unsigned n = 0;
-        char *b = read_all(CT_SRC, CT_MAX, &n);
+        char *b = read_all(src, CT_MAX, &n);
         if (!b || !whole(b, n)) {
-            note = told_once(CT_SRC, CT_SEEN, CT_SEEN ".tmp") ? 0 : N_("Theme file can't be used");
+            note = told_once(src, CT_SEEN, CT_SEEN ".tmp") ? 0 : N_("Theme file can't be used");
         } else {
             unlink(CT_SEEN);
             /* the same bytes are not written again each mount */

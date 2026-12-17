@@ -1,0 +1,287 @@
+"""Card mounts, manual installs and Store updates across the two layouts."""
+import ctypes as C
+
+import pytest
+
+from conftest import Config
+from test_addon import ap, scan
+from test_card_theme import DARK, LIGHT, PAIR, PICK
+from test_language import MB, statfs_free
+from test_nav_loop import jpeg
+from test_netupdate import Disk, FOO, MOUNTS, SOURCES, Store, store_net, theme_store, theme_txt
+from test_scrobble import HEADER, LB_ONLY, LOG, Card, Net, Upload, config, line
+
+ROOT = b'/mnt/mmc/'
+POD = ROOT + b'.q2/'
+APP = POD + b'apps/foo/'
+OLD = ROOT + b'.foo/'
+PORTABLE = b'name=Portable\nrelocatable=1\r\nroot=1\r\n'
+RW = b'/dev/mmcblk4p1 /mnt/mmc exfat rw 0 0\n'
+
+
+class Volume(Disk):
+    """A Disk whose implicit directories also answer stat and access, with a switch for a full card."""
+    def __init__(self, fw, files=None):
+        super().__init__(fw, {MOUNTS: RW, **(files or {})})
+        self.blocked = set()
+        errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
+
+        def access(path, *_):
+            name = C.string_at(path)
+            if name in self.files or self.folder(name):
+                return 0
+            errno()[0] = 2
+            return -1
+
+        def stat(version, path, out, *_):
+            if access(path):
+                return -1
+            C.cast(out, C.POINTER(C.c_uint))[5] = 0o100644 if C.string_at(path) in self.files else 0o040755
+            return 0
+
+        fw.mock('fw_access', access)
+        fw.mock('fw___xstat', stat)
+        self.mount = fw.fn('card_prepare', None)
+        self.away = fw.fn('addon_card_away', None)
+
+    def rename(self, a, b, *_):
+        if C.string_at(a) in self.blocked:
+            return -1
+        return super().rename(a, b)
+
+    def again(self):
+        self.away()
+        self.log.clear()
+        self.mount()
+
+
+def test_empty_card_and_second_mount_need_no_files(fw):
+    card = Volume(fw)
+    card.mount()
+    card.again()
+    assert card.files == {MOUNTS: RW} and not card.of('mkdir') and not card.of('rename')
+
+
+def test_an_existing_card_moves_only_known_files_once(fw):
+    keep = {ROOT + k: b'personal' for k in (b'Books/book', b'Music/song', b'Radio/live', b'EQ/bass', b'.other',
+            b'update.tar', b'Q2Pod/images/original.jpg', b'Q2Pod/images/art25.jpg', b'Q2Pod/notes',
+            b'Q2Pod/themes/sketch/theme.txt', b'.q2/custom-sources.list', b'.q2/apps/extra.txt',
+            b'.rockbox/rockbox', b'.rockbox/q2-rockbox', b'.old/q2-old', b'.scrobbler.log', b'.scrobbler.log.sent')}
+    keep.update({ROOT + b'.rockbox/q2app': PORTABLE, ROOT + b'.old/q2app': b'name=Old\n'})
+    moves = {b'Q2Pod/theme.txt': (b'theme.txt', b'q2theme 1\nend\n'),
+             b'Q2Pod/themes/slate/theme.txt': (b'themes/slate/theme.txt', LIGHT),
+             b'Q2Pod/themes/slate/bar.png': (b'themes/slate/bar.png', b'bar'),
+             b'Q2Pod/images/art02.jpg': (b'images/art02.jpg', jpeg(64, 64)),
+             b'Q2Pod/images/art01.gif': (b'images/art01.gif', b'GIF89a'),
+             b'Q2Pod/boot/boot-logo.jpg': (b'boot/boot-logo.jpg', jpeg(320, 375)),
+             b'.scrobble.ini': (b'data/scrobble.ini', b'[SCROBBLE]\n'),
+             b'.ratings.tsv': (b'data/ratings.tsv', b'rated'), b'.ratings.tsv.1': (b'data/ratings.tsv.1', b'backup'),
+             b'.q2/apps/foo.files': (b'store/apps/foo.files', b'.foo/q2-foo\n'),
+             b'.q2/apps/foo.tag': (b'store/apps/foo.tag', b'1'), b'.q2/sources.list': (b'store/sources.list', b'me/q2-foo Foo\n'),
+             b'.q2/themes.list': (b'store/themes.list', b'slate  1  1  Slate\n'),
+             b'.q2/staging/foo.part': (b'store/staging/foo.part', b'cut'),
+             b'.foo/q2app': (b'apps/foo/q2app', PORTABLE), b'.foo/q2-foo': (b'apps/foo/q2-foo', b'app'),
+             b'.foo/userdata/save': (b'apps/foo/userdata/save', b'mine')}
+    card = Volume(fw, {**keep, **{ROOT + k: v for k, (_, v) in moves.items()}})
+    card.mount()
+    want = {**keep, MOUNTS: RW, **{POD + k: v for k, v in moves.values()}}
+    assert card.files == want
+    card.again()
+    assert card.files == want and not card.of('rename')
+    fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
+    assert card.files[b'/mnt/data/boot-logo.jpg'] == want[POD + b'boot/boot-logo.jpg']
+    assert card.files[b'/mnt/data/q2pod-theme'] == want[POD + b'theme.txt']
+
+
+def test_read_only_busy_full_then_swapped_over_usb(fw):
+    files = {OLD + b'q2app': PORTABLE, OLD + b'q2-foo': b'first', ROOT + b'.ratings.tsv': b'first',
+             ROOT + b'.ratings.tsv.1': b'backup'}
+    card = Volume(fw, {**files, MOUNTS: RW.replace(b' rw ', b' ro ')})
+    assert scan(fw) == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+    assert not any(p.startswith(ROOT) for p, _ in card.of('rename')) and not card.of('mkdir')
+    card.files[MOUNTS] = RW
+    card.blocked = {ROOT + b'.ratings.tsv', OLD[:-1]}
+    card.again()
+    assert card.files[ROOT + b'.ratings.tsv.1'] == b'backup' and card.files[ROOT + b'.ratings.tsv'] == b'first'
+    # A power cut immediately after the first rename leaves the backup at the destination.
+    card.files[POD + b'data/ratings.tsv.1'] = card.files.pop(ROOT + b'.ratings.tsv.1')
+    assert scan(fw) == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+    card.blocked.clear()
+    card.files[b'/tmp/q2-foo'] = b'123'
+    fw.fn('card_away', None)()
+    card.mount()
+    assert card.files[OLD + b'q2-foo'] == b'first' and card.files[POD + b'data/ratings.tsv'] == b'first'
+    del card.files[b'/tmp/q2-foo']
+    card.again()
+    assert scan(fw) == 1 and ap(fw).a[0].bin == APP + b'q2-foo'
+    card.away()
+    card.files = {MOUNTS: RW, OLD + b'q2app': b'name=Other\n', OLD + b'q2-foo': b'other'}
+    assert scan(fw) == 1 and ap(fw).n == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+
+
+@pytest.mark.parametrize('flag', [b'', b'relocatable=0', b'relocatable=10', b'relocatable=1x', b'otherrelocatable=1'])
+def test_only_an_explicit_opt_in_can_move(fw, flag):
+    card = Volume(fw, {OLD + b'q2app': b'name=Root\n' + flag, OLD + b'q2-foo': b'app'})
+    assert scan(fw) == 1 and ap(fw).a[0].name == b'Root'
+    assert not any(p.startswith(ROOT) for p, _ in card.of('rename')) and not card.of('mkdir')
+
+
+def test_both_installations_one_slot_and_only_the_active_copy_removed(fw):
+    keep = {OLD + b'q2app': b'name=Root\n', OLD + b'q2-foo': b'old', OLD + b'userdata/save': b'mine',
+            ROOT + b'Music/song': b'music'}
+    card = Volume(fw, {**keep, APP + b'q2app': PORTABLE + b'scrobble=0\n', APP + b'q2-foo': b'new',
+                       POD + b'apps/foo.files': b'.foo/q2-foo\n.foo/q2app\nMusic/song\n.foo/../Music/song\n',
+                       POD + b'apps/foo.tag': b'1.0', POD + b'sources.list': b'me/q2-foo Foo\n'})
+    assert scan(fw) == 1 and ap(fw).a[0].name == b'Portable'
+    assert not fw.fn('addon_scrobbles', C.c_int, C.c_char_p)(APP + b'play/01.flac')
+    assert fw.fn('addon_fav', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_int)(b'foo', b'item', b'x', 1)
+    assert card.files[APP + b'fav.log'] == b'\nitem\t1\tx\n'
+    s = Store(fw, card, wifi=0)
+    assert s.labels() == ['Installed']
+    s.click()
+    s.click()
+    assert s.run() == 0 and s.toasts[-1] == 'Foo removed'
+    assert {k: v for k, v in card.files.items() if k.startswith(ROOT)} == {**keep, SOURCES: b'me/q2-foo Foo\n'}
+    assert scan(fw) == 1 and ap(fw).a[0].name == b'Root'
+
+
+@pytest.mark.parametrize('upgrade', [False, True])
+def test_unchanged_zip_layout_fresh_or_over_existing_then_launch_and_remove(fw, upgrade):
+    card = Volume(fw)
+    store_net(fw, {**FOO, '.foo/q2app': PORTABLE, '.foo/run': b'run'})
+    s = Store(fw, card)
+    s.run()
+    if upgrade:
+        card.files.update({OLD + b'q2app': b'name=Foo\n', OLD + b'q2-foo': b'old', OLD + b'userdata/login': b'keep'})
+        assert scan(fw) == 1
+    s.click()
+    assert s.run() == 0 and s.labels() == ['Installed']
+    if upgrade:
+        assert card.files[APP + b'userdata/login'] == b'keep'
+        assert card.moves(OLD) and card.moves(APP[:-1])[-1] == APP[:-1]
+    else:
+        assert not card.moves(OLD)
+    assert card.files[APP + b'q2app'] == PORTABLE and not card.folder(OLD[:-1])
+    card.again()
+    assert scan(fw) == 1
+    fw.fn('addon_wake', C.c_int, C.c_char_p)(b'foo')
+    assert (b'Q2_APP_DIR=' + APP[:-1] + b' /bin/sh ' + APP + b'run',) in card.of('system')
+    s.click()
+    s.click()
+    assert s.run() == 0 and not card.folder(APP[:-1]) and not card.folder(OLD[:-1])
+
+
+@pytest.mark.parametrize('collision', [False, True])
+def test_update_that_drops_support_needs_a_free_root_directory(fw, collision):
+    card = Volume(fw, {APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'keep',
+                       SOURCES: b'me/q2-foo Foo\n'})
+    if collision:
+        card.files[OLD + b'other'] = b'original'
+    store_net(fw)
+    s = Store(fw, card, wifi=0)
+    s.online_click()
+    s.run()
+    if collision:
+        assert card.files[OLD + b'other'] == b'original' and card.files[APP + b'q2-foo'] == b'old'
+        assert card.files[APP + b'q2app'] == PORTABLE
+    else:
+        assert card.files[OLD + b'q2-foo'] == FOO['.foo/q2-foo'] and not card.folder(APP[:-1])
+    assert card.files[(APP if collision else OLD) + b'userdata/save'] == b'keep'
+
+
+def test_a_picked_pair_survives_migration_and_refreshes_from_both_layouts(fw):
+    card = Volume(fw, {ROOT + b'Q2Pod/themes/slate/theme.txt': LIGHT, ROOT + b'Q2Pod/themes/ink/theme.txt': DARK,
+                       PICK.encode(): LIGHT, PAIR.encode(): DARK})
+    card.blocked.add(ROOT + b'Q2Pod/themes/ink')
+    Config(fw, THEME_ID=b'slate')
+    statfs_free(fw, 64 * MB)
+    card.mount()
+    assert card.files[PICK.encode()] == LIGHT and card.files[PAIR.encode()] == DARK
+    newer = LIGHT.replace(b'name Slate', b'name Day')
+    card.files[POD + b'themes/slate/theme.txt'] = newer
+    fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate')
+    assert card.files[PICK.encode()] == newer and card.files[PAIR.encode()] == DARK
+
+
+def test_removing_a_duplicate_theme_leaves_the_legacy_folder(fw):
+    old = ROOT + b'Q2Pod/themes/chalk/theme.txt'
+    s = theme_store(fw, {old: theme_txt(b'1'), POD + b'themes/chalk/theme.txt': theme_txt()})
+    assert s.labels()[0] == 'Installed'
+    s.click(1)
+    s.click(1)
+    assert s.run() == 0 and s.card.files[old] == theme_txt(b'1') and s.labels()[0] == 'Update'
+
+
+def test_the_desktop_log_stays_the_only_live_queue(fw):
+    root = '/mnt/mmc/.scrobbler.log'
+    config(fw, LB_ONLY)
+    card = Card(fw, {root: HEADER + line(), root + '.sent': b'earlier\n', LOG: HEADER + line('Other')})
+    net = Net(fw)
+    assert Upload(fw).run() == (1, 1, 1)
+    assert Upload(fw).run() == (1, 1, 0)
+    assert card.files[root + '.sent'] == b'earlier\n' + line() and card.files[LOG] == HEADER + line('Other')
+    assert len(net.to('listenbrainz')) == 1 and LOG + '.sent' not in card.files
+
+
+def test_an_upload_cannot_retire_a_different_cards_listens(fw):
+    config(fw, LB_ONLY)
+    card = Card(fw, {LOG: HEADER + line('One')})
+    second = {LOG: HEADER + line('Two'), LOG + '.sent': b'history\n'}
+
+    def swap(url, body):
+        fw.fn('card_away', None)()
+        card.files = second.copy()
+        return Net.ok(url, body)
+
+    Net(fw, swap)
+    assert Upload(fw).run()[1] != 1
+    assert card.files == second
+
+
+def test_interrupted_companions_rejoin_without_replacing_a_second_set(fw):
+    old, new = ROOT + b'.ratings.tsv', POD + b'data/ratings.tsv'
+    card = Volume(fw, {old + b'.1': b'longest', new: b'main', ROOT + b'.scrobbler.log.sent': b'history'})
+    card.mount()
+    assert card.files == {MOUNTS: RW, new: b'main', new + b'.1': b'longest', LOG.encode() + b'.sent': b'history'}
+    card.files.update({old: b'other', old + b'.1': b'other backup'})
+    before = card.files.copy()
+    card.again()
+    assert card.files == before and not card.of('rename')
+
+
+def test_language_and_dependency_follow_the_installation(fw):
+    from test_language import COPY, lines
+    table = lines(('a', 'a', 'neu'))
+    card = Volume(fw, {OLD + b'q2app': PORTABLE + b'lang=1\n', OLD + b'q2-foo': b'app',
+                       OLD + b'lang/de.tsv': table, ROOT + b'.main/q2app': b'name=Main\nroot=1\nneeds=foo\n',
+                       ROOT + b'.main/q2-main': b'other'})
+    card.files[COPY.encode()] = lines(('a', 'a', 'alt'))
+    Config(fw, LANG='de')
+    statfs_free(fw, 64 * MB)
+    assert scan(fw) == 2
+    fw.fn('language_sync', None)()
+    assert card.files[COPY.encode()] == table
+    fw.fn('addon_wake', C.c_int, C.c_char_p)(b'main')
+    assert card.of('system')[-2:] == [(b'Q2_APP_DIR=' + APP[:-1] + b' /bin/sh ' + APP + b'run',),
+                                      (b'Q2_APP_DIR=/mnt/mmc/.main /bin/sh /mnt/mmc/.main/run',)]
+
+
+def test_bad_new_files_do_not_hide_the_usable_logo_studio_or_app(fw):
+    good = jpeg(320, 375)
+    studio = b'q2theme 1\nend\n'
+    files = {ROOT + b'Q2Pod/boot/boot-logo.jpg': good, POD + b'boot/boot-logo.jpg': b'bad',
+             ROOT + b'Q2Pod/theme.txt': studio, POD + b'theme.txt': b'bad',
+             OLD + b'q2app': PORTABLE, OLD + b'q2-foo': b'old', APP + b'q2app': PORTABLE}
+    card = Volume(fw, files)
+    assert scan(fw) == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+    fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
+    assert card.files[b'/mnt/data/boot-logo.jpg'] == good and card.files[b'/mnt/data/q2pod-theme'] == studio
+    assert all(card.files[k] == v for k, v in files.items())
+
+
+def test_empty_hidden_cache_and_tag_leave_the_offline_store_usable(fw):
+    old = POD + b'sources.list'
+    legacy_tag = POD + b'apps/foo.tag'
+    card = Volume(fw, {old: b'me/q2-foo Foo\n', SOURCES: b'cut', legacy_tag: b'v1', POD + b'store/apps/foo.tag': b''})
+    assert Store(fw, card, wifi=0).labels() == ['Installed']
+    assert card.files[old] == b'me/q2-foo Foo\n' and card.files[legacy_tag] == b'v1'

@@ -1357,7 +1357,7 @@ def test_three_failed_automatic_uploads_in_a_row_turn_auto_off(fw, ui, usb):
     if usb:
         assert not writes and not ui.toasts and scrobbler.sa.failed == 3
     else:
-        assert writes == [(b'/mnt/mmc/.scrobble.ini', b'SCROBBLE', b'AUTO', b'0')]
+        assert writes == [(b'/mnt/mmc/.q2/data/scrobble.ini', b'SCROBBLE', b'AUTO', b'0')]
         assert ui.toasts == ['3 uploads failed: automatic uploads off'] and scrobbler.sa.failed == 0
 
 
@@ -2811,7 +2811,7 @@ def test_the_apps_page_opens_once_and_again_after_return(fw, ui):
 def test_a_return_to_the_library_reads_the_card_only_after_a_store_job_or_usb_storage(fw, ui):
     disk, win, view = apps_library(fw, ui, deezer())
     sync = lambda w: CLICK(ui.fn('addon_apps_sync'))(w, 0)
-    opened = lambda: len(fw.calls('fw_opendir'))
+    opened = lambda: sum(C.string_at(a[0]) == b'/mnt/mmc' for _, a in fw.calls('fw_opendir'))
     disk.update(TAPE)
     before = opened()
     sync(win)  # back from Artists: the last scan's count, no read
@@ -4027,7 +4027,7 @@ def asked(fw, ui, answer, ask=3, ok=1, sent=1):
 def test_remove_is_offered_once_the_app_keeps_the_logins(fw, ui):
     seen, saved = asked(fw, ui, 10)
     assert seen.count(PROMPT) == 1 and saved == []
-    assert seen[-1] == "Couldn't change .scrobble.ini"  # no file here: scrobble_strip fails
+    assert seen[-1] == "Couldn't save scrobble settings"  # no file here: scrobble_strip fails
 
 
 def test_any_other_answer_does_nothing(fw, ui):
@@ -4042,7 +4042,7 @@ def test_remove_isn_t_offered(fw, ui, why):
     assert PROMPT not in seen and saved == []
 
 
-@pytest.mark.parametrize('missing, says', [(1, 'Logins missing: add them back to .scrobble.ini'),
+@pytest.mark.parametrize('missing, says', [(1, 'Add your logins back to scrobble settings'),
                                            (2, "Vault didn't answer: try again")])
 def test_logins_the_app_can_t_fill_say_so(fw, ui, missing, says):
     """1: the app answered without them; 2: it didn't answer (secrets.c), so the copy may well be there."""

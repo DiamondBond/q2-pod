@@ -88,9 +88,9 @@ static void play_count(void *r, unsigned key) {
     ringnav_places_save();
 }
 
-/* Scrobbling (docs/internals.md#scrobbling): a Rockbox-style AudioScrobbler 1.1 log at the card's
- * root, for any .scrobbler.log uploader or Upload Scrobbles (scrobble.c). Artist, album and title
- * are the player's parsed tags when it has parsed this track (now_tag), or with .scrobble.ini's
+/* Scrobbling (docs/internals.md#scrobbling): a Rockbox-style AudioScrobbler 1.1 log on the card,
+ * for a desktop uploader or Upload Scrobbles (scrobble.c). Artist, album and title
+ * are the player's parsed tags when it has parsed this track (now_tag), or with scrobble.ini's
  * ALBUM_ARTIST the song's album artist when it has one (parsed too: folder queues' records have
  * none); untagged (artist-less) tracks are skipped, as scrobblers reject them. */
 char *scrobble_tag(char *o, char *end, const char *s) {

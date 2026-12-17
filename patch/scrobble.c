@@ -1,13 +1,12 @@
-/* Scrobble upload (docs/internals.md#scrobbling): the card's .scrobbler.log goes to ListenBrainz
- * and Last.fm, with the accounts in /mnt/mmc/.scrobble.ini, on one pthread through demo's libcurl.
+/* Scrobble upload (docs/internals.md#scrobbling): the card's scrobble log goes to ListenBrainz
+ * and Last.fm, with the accounts in scrobble.ini, on one pthread through demo's libcurl.
  * A batch leaves the log only once every configured service took it. */
+#include "card_paths.h"
 #include "peq.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif
 
-#define LOG_FILE PEQ_ROOT "/mnt/mmc/.scrobbler.log"
-#define INI_FILE PEQ_ROOT "/mnt/mmc/.scrobble.ini"
 /* supplied by the firmware, no card setup; netupdate.c and onlinematch.c verify by it too
  * (tls_easy): ISRG, GTS Root R4, DigiCert G2 and github.com's roots */
 #define CA_FILE PEQ_ROOT "/etc/scrobble-ca.pem"
@@ -86,9 +85,10 @@ static int fm_ready(char c[][256]) {
  * has its own API pair; a file with neither half takes Q2 Pod's, which signs only a session key: a
  * password without a pair of the file's own was no Last.fm before it, and stays none. */
 static int read_config(char c[][256], int *marks, int *own) {
+    const card_files *ini = card_ini();
     for (int i = 0; i < CONFIG_N; i++) {
         c[i][0] = 0;
-        toolsReadConfig(INI_FILE, i ? "LASTFM" : "LISTENBRAINZ", keys[i], c[i], "");
+        toolsReadConfig(ini->file, i ? "LASTFM" : "LISTENBRAINZ", keys[i], c[i], "");
     }
     *own = c[FM_KEY][0] && c[FM_SECRET][0];
     if (!c[FM_KEY][0] && !c[FM_SECRET][0]) {
@@ -101,7 +101,7 @@ static int read_config(char c[][256], int *marks, int *own) {
     *marks = 0;
     for (int bit = 1; bit < 4; bit <<= 1) {
         char v[256] = "";
-        if (!(on & bit)) toolsReadConfig(INI_FILE, SECTION(bit >> 1), "SECRETS", v, "");
+        if (!(on & bit)) toolsReadConfig(ini->file, SECTION(bit >> 1), "SECRETS", v, "");
         if (!strcmp(v, "1")) *marks |= bit;
     }
     return on | *marks;
@@ -129,7 +129,7 @@ void scrobble_pair(char *key, char *secret) {
  * (resume.c's resume_poll). */
 int scrobble_value(const char *key) {
     char v[256] = "";
-    toolsReadConfig(INI_FILE, "SCROBBLE", key, v, "");
+    toolsReadConfig(card_ini()->file, "SCROBBLE", key, v, "");
     return atoi(v);
 }
 
@@ -141,7 +141,9 @@ int scrobble_flag(const char *key) { return scrobble_value(key) == 1; }
 /* [SCROBBLE] AUTO: Network's Automatic Uploads (netservice.c), and 0 when automatic uploads failed
  * too often (scrobble_ui.c); 1 once written. */
 int scrobble_auto_set(int on) {
-    return !toolsWriteConfig(INI_FILE, "SCROBBLE", "AUTO", on ? "1" : "0");
+    const card_files *ini = card_ini();
+    data_parent(ini);
+    return !toolsWriteConfig(ini->file, "SCROBBLE", "AUTO", on ? "1" : "0");
 }
 
 /* The UI thread's listen; the upload's rewrite holds the same lock. 0 when the card didn't take
@@ -149,15 +151,17 @@ int scrobble_auto_set(int on) {
  * line joins the next listen. Cut after the close, which may still write the buffer's rest. */
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
-    int fresh = access(LOG_FILE, 0) != 0;
-    void *f = fopen(LOG_FILE, "ab");
+    const card_files *paths = card_log();
+    int fresh = access(paths->file, 0) != 0;
+    if (fresh) data_parent(paths);
+    void *f = fopen(paths->file, "ab");
     long at = f && !fseek(f, 0, 2) ? ftell(f) : -1;
     int ok = at >= 0 && (!fresh || fwrite(header, sizeof header - 1, 1, f) == 1) &&
              fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
-    if (!ok && fresh)
-        unlink(LOG_FILE); /* a headerless log would stay so */
-    else if (!ok && at >= 0 && (f = fopen(LOG_FILE, "r+b"))) {
+    if (!ok && fresh && f)
+        unlink(paths->file); /* a headerless log would stay so */
+    else if (!ok && at >= 0 && (f = fopen(paths->file, "r+b"))) {
         /* ponytail: a failed cut leaves the torn line, which the next listen joins */
         if (ftruncate(fileno(f), at)) {}
         fclose(f);
@@ -409,16 +413,27 @@ static int scrobble_lastfm(const entry_t *e, int n, const char *sk, buf_t *b, re
     return lastfm(p, m, b, r);
 }
 
+/* An upload may be waiting for a server when USB storage takes the card. Never retire its
+ * prefix from the next card, even when the two logs have the same name. */
+static volatile int away __attribute__((section(".scratch")));
+static const card_files *upload_log __attribute__((section(".scratch")));
+void scrobble_card_away(void) {
+    pthread_mutex_lock(up.lock);
+    away = 1;
+    pthread_mutex_unlock(up.lock);
+}
+
 /* Moves the first done bytes' scrobbles to .sent and keeps the rest under the header. The log is
  * only appended to meanwhile, so those bytes are the ones uploaded. The new log is written first,
  * so a full card fails before .sent gains anything; .sent is synced before the rename drops them.
  * Copied through a small buffer, so a long backlog holds no memory. */
 static int retire(unsigned done) {
     pthread_mutex_lock(up.lock);
+    const card_files *paths = upload_log ? upload_log : card_log();
     char chunk[4096];
-    void *in = fopen(LOG_FILE, "rb");
+    void *in = away || paths != card_log() ? 0 : fopen(paths->file, "rb");
     long size = in && !fseek(in, 0, 2) ? ftell(in) : -1;
-    void *f = size >= (long)done && !fseek(in, (long)done, 0) ? fopen(LOG_FILE ".tmp", "wb") : 0;
+    void *f = size >= (long)done && !fseek(in, (long)done, 0) ? fopen(paths->tmp, "wb") : 0;
     int ok = f != 0;
     if (f) {
         ok = fwrite(header, sizeof header - 1, 1, f) == 1;
@@ -427,7 +442,7 @@ static int retire(unsigned done) {
         if (ferror(in) || fflush(f) || fsync(fileno(f))) ok = 0;
         if (fclose(f)) ok = 0;
     }
-    void *sent = ok && !fseek(in, 0, 0) ? fopen(LOG_FILE ".sent", "ab") : 0;
+    void *sent = ok && !fseek(in, 0, 0) ? fopen(paths->backup, "ab") : 0;
     ok = sent != 0;
     int start = 1, skip = 0; /* a line may end in a later piece: a comment's rest is dropped too */
     for (unsigned left = done, k; ok && left; left -= k) {
@@ -445,8 +460,8 @@ static int retire(unsigned done) {
         if (fflush(sent) || fsync(fileno(sent))) ok = 0;
         if (fclose(sent)) ok = 0;
     }
-    if (ok) ok = !rename(LOG_FILE ".tmp", LOG_FILE);
-    if (!ok) unlink(LOG_FILE ".tmp"); /* a full card gets its room back */
+    if (ok) ok = !rename(paths->tmp, paths->file);
+    if (!ok && f) unlink(paths->tmp); /* a full card gets its room back */
     pthread_mutex_unlock(up.lock);
     return ok;
 }
@@ -518,8 +533,9 @@ static void secrets_save(const char *got) {
 int scrobble_strip(void) {
     if (!up.ask) return 0; /* an automatic upload started under the prompt */
     unsigned size;
-    char *p = read_all(INI_FILE, 64 << 10, &size);
-    void *f = p ? fopen(INI_FILE ".tmp", "wb") : 0;
+    const card_files *ini = card_ini();
+    char *p = read_all(ini->file, 64 << 10, &size);
+    void *f = p ? fopen(ini->tmp, "wb") : 0;
     int ok = f != 0, in = 0; /* the section's bit, 0 another */
     for (unsigned at = 0, end; ok && at < size; at = end) {
         for (end = at; end < size && p[end++] != '\n';) {}
@@ -556,16 +572,16 @@ int scrobble_strip(void) {
     }
     for (int i = 0; ok && i < CONFIG_N; i++) {
         char v[256] = "";
-        toolsReadConfig(INI_FILE ".tmp", SECTION(i), keys[i], v, "");
+        toolsReadConfig(ini->tmp, SECTION(i), keys[i], v, "");
         ok = !(BIT(i) & up.ask && KEPT(i) && v[0]);
     }
     for (int bit = 1; ok && bit < 4; bit <<= 1) { /* and each section it took them from marked */
         char v[256] = "";
-        if (bit & up.ask) toolsReadConfig(INI_FILE ".tmp", SECTION(bit >> 1), "SECRETS", v, "");
+        if (bit & up.ask) toolsReadConfig(ini->tmp, SECTION(bit >> 1), "SECRETS", v, "");
         ok = !(bit & up.ask) || !strcmp(v, "1");
     }
-    if (ok) ok = !rename(INI_FILE ".tmp", INI_FILE);
-    if (f && !ok) unlink(INI_FILE ".tmp");
+    if (ok) ok = !rename(ini->tmp, ini->file);
+    if (f && !ok) unlink(ini->tmp);
     if (p) memset(p, 0, size), free(p);
     if (ok) up.ask = 0;
     return ok;
@@ -596,7 +612,9 @@ static void *worker(void *unused) {
     for (int more = 1; ok && more;) {
         unsigned done = 0;
         pthread_mutex_lock(up.lock);
-        char *log = read_head(LOG_FILE, LOG_HEAD, &size);
+        size = 0;
+        char *log = away ? 0 : read_head(upload_log->file, LOG_HEAD, &size);
+        if (away) ok = 0;
         pthread_mutex_unlock(up.lock);
         for (unsigned at = 0; ok && log;) {
             int n = 0;
@@ -639,6 +657,8 @@ int scrobble_start(void) {
     if (!(on & 2) && own) return -2;
     if (!on) return -1;
     if (!(on & 2)) up.cfg[FM_KEY][0] = 0; /* an incomplete Last.fm is off */
+    away = 0;
+    upload_log = card_log();
     up.done = 0;
     /* with no secrets app on the card and no SECRETS=1, none of secrets.c runs: the upload as ever
      */

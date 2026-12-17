@@ -13,8 +13,8 @@ def test_update_all_keeps_completed_apps_and_retries_only_the_outstanding_ones(w
     for app in ('bar', 'baz'):
         path = f'.{app}/q2-{app}'
         w.card.put('/mnt/mmc/' + path, b'binary 1', count=False)
-        w.card.put(f'/mnt/mmc/.q2/apps/{app}.files', (path + '\n').encode(), count=False)
-        w.card.put(f'/mnt/mmc/.q2/apps/{app}.tag', b'1.0', count=False)
+        w.card.put(f'/mnt/mmc/.q2/store/apps/{app}.files', (path + '\n').encode(), count=False)
+        w.card.put(f'/mnt/mmc/.q2/store/apps/{app}.tag', b'1.0', count=False)
 
     hub = GitHub(w, sources)
     foo, _ = hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
@@ -31,9 +31,9 @@ def test_update_all_keeps_completed_apps_and_retries_only_the_outstanding_ones(w
         assert {path: card[path] for path in saved} == saved
         for app in ('foo', 'bar', 'baz'):
             assert card[f'.{app}/q2-{app}'] == (b'binary 1' if app in pending else b'binary 2')
-            assert card[f'.q2/apps/{app}.tag'] == (b'1.0' if app in pending else b'1.1')
+            assert card[f'.q2/store/apps/{app}.tag'] == (b'1.0' if app in pending else b'1.1')
             if app in pending:
-                assert card[f'.q2/apps/{app}.files'] == f'.{app}/q2-{app}\n'.encode()
+                assert card[f'.q2/store/apps/{app}.files'] == f'.{app}/q2-{app}\n'.encode()
             assert store.detail(app.title()) == ('Update' if app in pending else 'Installed')
 
     store = AppStore(w)

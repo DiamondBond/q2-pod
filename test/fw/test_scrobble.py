@@ -10,7 +10,7 @@ import pytest
 
 from conftest import O
 
-LOG, INI, CA = '/mnt/mmc/.scrobbler.log', '/mnt/mmc/.scrobble.ini', '/etc/scrobble-ca.pem'
+LOG, INI, CA = '/mnt/mmc/.q2/data/scrobbler.log', '/mnt/mmc/.q2/data/scrobble.ini', '/etc/scrobble-ca.pem'
 HEADER = b'#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/Q2 Pod\n'
 LB_URL, FM_URL = 'https://api.listenbrainz.org/1/submit-listens', 'https://ws.audioscrobbler.com/2.0/'
 BODY_MAX = 384 << 10
@@ -24,7 +24,7 @@ libc.free.argtypes = [C.c_void_p]
 
 
 def config(fw, values):
-    """/mnt/mmc/.scrobble.ini by (section, key); stock leaves out alone for a key it hasn't."""
+    """/mnt/mmc/.q2/data/scrobble.ini by (section, key); stock leaves out alone for a key it hasn't."""
     read = []
 
     def lookup(path, section, key, out, default, *_):
@@ -481,7 +481,7 @@ def test_linking_a_card_without_the_file_writes_its_section_first(fw):
     fw.mock('fw_fclose', lambda f, *_: 0)
     link = Link(fw, {})
     assert link.poll() == 0 and link.writes == SAVED and link.linked()
-    assert made[0] == [b'/mnt/mmc/.scrobble.ini', b'wb', b'[LASTFM]\n']
+    assert made[0] == [b'/mnt/mmc/.q2/data/scrobble.ini', b'wb', b'[LASTFM]\n']
 
 
 def test_link_signs_both_calls_and_only_the_exchange_sends_the_token(fw):

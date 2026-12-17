@@ -472,7 +472,6 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td><code>lockscreenimage/</code></td><td>A maximum of 5 lock screen images</td><td>You</td></tr>
       <tr><td><code>_explaylist_data/</code></td><td>Playlists to import, and playlist pictures (<a href="#import">Import playlists</a>)</td><td>Both</td></tr>
       <tr><td><code>database.ignore</code></td><td>Hides a folder from the Library lists (<a href="#addmusic">Add music</a>)</td><td>You</td></tr>
-      <tr><td><code>Q2Pod/</code></td><td>Installed themes in <code>themes/</code> and your boot logo in <code>boot/</code></td><td>Both</td></tr>
     </tbody>
   </table>
   <h3>Hidden folders and files</h3>
@@ -482,21 +481,23 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 ├── .sldp/               Shanling rebuilds Library artwork
 ├── .downpic/            Keep the player’s saved covers and lyrics
 ├── .tidal/              Q2 Pod saves TIDAL music here. Keep it.
-├── .q2/                 App Store
-│   ├── apps/            Keep installed versions and file lists
-│   ├── custom-sources.list  Keep your own list of apps
-│   ├── sources.list     The store fetches this again on Wi-Fi
-│   ├── themes.list      The store fetches this again on Wi-Fi
-│   └── staging/         Temporary files during installation
+├── .q2/
+│   ├── apps/            Compatible apps and their saved data
+│   ├── themes/          Installed themes
+│   ├── theme.txt        Your Theme Studio export
+│   ├── images/          Your Theme Studio pictures
+│   ├── boot/            Your boot-logo.jpg
+│   ├── custom-sources.list  Your own list of apps
+│   ├── store/           Catalogues, app versions and file lists
+│   └── data/
+│       ├── ratings.tsv  Ratings and favourites, with a .1 backup
+│       ├── scrobble.ini Account keys
+│       ├── scrobbler.log       Listens waiting to upload
+│       └── scrobbler.log.sent  Uploaded listens
 ├── .q2upload/           Wi-Fi File Transfer’s temporary files
-├── .rockbox/            You or the store install Rockbox. Keep it.
-├── .librespot/          Spotify, installed by you or the App Store
-│   └── cache/           Keep the app’s login and downloads
-├── .ratings.tsv         Q2 Pod’s copy of ratings and favourites
-├── .scrobble.ini        Your account keys, entered or linked
-├── .scrobbler.log       Q2 Pod’s listens waiting to upload
-└── .scrobbler.log.sent  History saved by Upload Scrobbles</pre>
-  <p>Each <a href="#apps">card app</a> or game has its own hidden folder, like <code>.librespot/</code>. Copy it whole, including any saves. Keep an older <code>.spotify/cache/</code> until Spotify moves it. Keep logins and backups private.</p>
+└── .rockbox/            Rockbox and its settings</pre>
+  <p>Q2 Pod moves files automatically at startup and after USB storage. Keep any app folders still at the root. An existing <code>.scrobbler.log</code> and its sent history stay there for desktop uploaders. Keep logins and backups private.</p>
+  <p><b>Before downgrading</b>, back up the card with hidden files included. Older firmware may only find files in their original locations.</p>
   </div>
 
   <div class="sec">
@@ -649,7 +650,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Library → Ratings → Albums</b> shows your rated albums in Cover Flow. Its <b>Sort</b> card changes between Rating, Album, Artist, Year and Most Played.</li>
     <li><b>Library → Ratings → Artists</b> lists your rated artists, most hearts first. Select one to open it.</li>
     <li>Update Library keeps ratings. A move, rename or retag of the file or album does not.</li>
-    <li>The card keeps a copy as <code>.ratings.tsv</code>, to read on a computer. Put the card in another Q2 with Q2 Pod and that Q2 gets the ratings and favourites in the copy. The first time, the copy only adds ratings, and a rating that the Q2 already has does not change. When you then move the card between the two Q2s, the ratings in the copy replace the ratings of the Q2: a heart that you clear on one Q2 is also clear on the other. A favourite for a song that is not on the card stays. A copy from an older version only adds ratings.</li>
+    <li>The card keeps a copy as <code>.q2/data/ratings.tsv</code>, to read on a computer. Put the card in another Q2 with Q2 Pod and that Q2 gets the ratings and favourites in the copy. The first time, the copy only adds ratings, and a rating that the Q2 already has does not change. When you then move the card between the two Q2s, the ratings in the copy replace the ratings of the Q2: a heart that you clear on one Q2 is also clear on the other. A favourite for a song that is not on the card stays. A copy from an older version only adds ratings.</li>
     <li>In a card app such as Jellyfin, the heart also adds the song to the app’s favourites.</li>
   </ul>
   </div>
@@ -960,13 +961,13 @@ http://stream.radioparadise.com/mp3-128</pre>
   <ol class="steps">
     <li>Connect the Q2 to Wi-Fi, then open <b>System settings → Network → Link Last.fm</b>.</li>
     <li>Scan the code with your phone, then approve access on Last.fm.</li>
-    <li>Select <b>Done</b> on the Q2. It saves your session key in <code>.scrobble.ini</code> and uploads your listens.</li>
+    <li>Select <b>Done</b> on the Q2. It saves your session key in <code>.q2/data/scrobble.ini</code> and uploads your listens.</li>
     <li>To upload automatically, turn on <b>Automatic Uploads</b> below <b>Link Last.fm</b>.</li>
   </ol>
   </div>
   <div class="sub">
   <h3>ListenBrainz</h3>
-  <p>Save a plain-text file named <code>.scrobble.ini</code> (with the dot, no <code>.txt</code>) at the card’s root, with this section. Use your token from listenbrainz.org/settings:</p>
+  <p>Add this section to <code>.q2/data/scrobble.ini</code> on the card. Create the folders and plain-text file if needed. Use your token from listenbrainz.org/settings.</p>
   <pre>[LISTENBRAINZ]
 TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   </div>
@@ -1005,7 +1006,7 @@ API_SECRET=fedcba9876543210fedcba9876543210</pre>
   <p>To get a session key with your key, use <b>Link Last.fm</b>.</p>
   <p>A <code>PASSWORD</code> line works only with your own key. If Last.fm refuses it, <b>Upload Scrobbles</b> opens <b>Link Last.fm</b>. After you link, remove the line. To use the Q2’s key, remove <code>API_KEY</code> and <code>API_SECRET</code>, then link again.</p>
   </div>
-  <div class="note important"><p><span class="label">Caution:</span> Keep the card safe. <code>.scrobble.ini</code> contains your credentials in plain text. If you lose the card, revoke the app in <b>Settings → Applications</b> on Last.fm. A password previously stored on the card may still be recoverable. If you install an app that keeps logins, <b>Upload Scrobbles</b> moves your session key, password and token into the app. Then it asks if it can remove them from the card. Your own API key and secret stay in the file.</p></div>
+  <div class="note important"><p><span class="label">Caution:</span> Keep the card safe. <code>.q2/data/scrobble.ini</code> contains your credentials in plain text. If you lose the card, revoke the app in <b>Settings → Applications</b> on Last.fm. A password previously stored on the card may still be recoverable. If you install an app that keeps logins, <b>Upload Scrobbles</b> moves your session key, password and token into the app. Then it asks if it can remove them from the card. Your own API key and secret stay in the file.</p></div>
   </div>
 
 </section>
@@ -1389,7 +1390,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <div class="sec">
   <h2 id="custom-logo">Custom boot logo</h2>
   <p>In Q2 Pod 2.0.5 and later, a card theme can show the dark startup logo even in Light Mode. This leaves your Light Mode schedule unchanged. A custom logo takes priority.</p>
-  <p>Put <code>boot-logo.jpg</code> in <code>Q2Pod/boot</code> on the card: a baseline RGB JPEG, 512 KB maximum, 375 × 320, or 320 × 375 turned 90° clockwise. Progressive, grayscale and CMYK JPEGs, and PNGs, do not operate. Start Q2 Pod with the card in, or go out of USB storage mode. The logo then shows from the next start. A start directly into Rockbox does not read it. To go back, delete the file and start Q2 Pod one time.</p>
+  <p>Put <code>boot-logo.jpg</code> in <code>.q2/boot</code> on the card: a baseline RGB JPEG, 512 KB maximum, 375 × 320, or 320 × 375 turned 90° clockwise. Progressive, grayscale and CMYK JPEGs, and PNGs, do not operate. Start Q2 Pod with the card in, or go out of USB storage mode. The logo then shows from the next start. A start directly into Rockbox does not read it. To go back, delete the file and start Q2 Pod one time.</p>
   </div>
 
   <div class="sec">
@@ -1491,7 +1492,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li>All error messages, word for word.</li>
     <li>If the Q2 started again by itself: <code>q2-crash.log</code> from the card, with <code>.1</code> and <code>.2</code> if there.</li>
   </ol>
-  <p>Do not include passwords, tokens or keys. Do not post <code>.scrobble.ini</code> or <code>.librespot/cache</code>.</p>
+  <p>Do not include passwords, tokens or keys. Do not post <code>.q2/data/scrobble.ini</code> or <code>.librespot/cache</code>.</p>
 
   <div class="legal">
     <p>Q2 Pod is an independent project and is not affiliated with, endorsed by or sponsored by Shanling, Apple or Google. Shanling and Q2 are trademarks of Shanling. Cover Flow, iPod, iPhone, AirPods and AirPlay are trademarks of Apple Inc. Spotify is a trademark of Spotify AB. The Shanling firmware included in release images remains Shanling’s. Q2 Pod’s code and documentation are released under the GNU General Public License, version 3.</p>

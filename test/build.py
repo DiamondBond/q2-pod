@@ -129,6 +129,22 @@ def boot_check():
         assert (beat/'q2-beat.log').read_text() == 'exit 0\n'
         for bad in ('x/../beat', 'Beat', 'a b', '.beat', 'beat;x'):  # an id valid_id would refuse runs nothing
             target.write_text(bad); assert boot(False, False) == (['demo'], bad.strip())
+        # A Boot to app can move before the player starts. Its working directory and environment
+        # agree on both paths, even with an older installation alongside it.
+        target.write_text('beat')
+        (beat/'q2app').write_text('takeover=1\nrelocatable=1\r\n')
+        exe(beat/'q2-beat', f'[ "$PWD" = "$Q2_APP_DIR" ] && pwd >> {r}/ran; exit 0')
+        assert boot(False, False) == ([str(beat), 'demo'], 'beat')
+        (r/'proc/mounts').write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n')
+        nested = r/'mnt/mmc/.q2/apps/beat'
+        assert boot(False, False) == ([str(nested), 'demo'], 'beat') and not beat.exists()
+        beat.mkdir()
+        exe(beat/'q2-beat', f'pwd >> {r}/ran')
+        (beat/'q2app').write_text('takeover=1\n')
+        assert boot(False, False) == ([str(nested), 'demo'], 'beat')
+        (nested/'q2app').write_text('takeover=1\nrelocatable=0\n')
+        assert boot(False, False) == ([str(beat), 'demo'], 'beat')
+        (r/'proc/mounts').write_text('')
         shutil.rmtree(beat)
         target.unlink()
         # a takeover app's row: the app, then Q2 Pod again, as often as it is taken; the flag is gone after

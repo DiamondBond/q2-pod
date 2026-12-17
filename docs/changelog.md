@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
   - **System settings → Bluetooth → Headset Button Test** shows which button presses reach the Q2 without changing playback.
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.

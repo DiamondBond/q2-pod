@@ -661,7 +661,6 @@ extern const char *const setting_keys[];
 extern const int setting_counts[];
 extern int *const setting_values[];
 /* card_theme.c */
-#define CT_SRC "/mnt/mmc/Q2Pod/theme.txt"
 #define CT_DST "/mnt/data/q2pod-theme"
 #define CT_PICK CT_DST ".pick"  /* the picked installed theme's copy (theme_pick.c) */
 #define CT_PAIR CT_PICK ".pair" /* the other palette and its pictures */

@@ -197,7 +197,7 @@
   </tr>
   <tr valign="top">
     <td><b>Boot logo</b></td>
-    <td>Put your own JPEG at <code>/Q2Pod/boot/boot-logo.jpg</code> on the card. It shows from the next power-on.</td>
+    <td>Put your own JPEG at <code>/.q2/boot/boot-logo.jpg</code> on the card. It shows from the next power-on.</td>
   </tr>
 </table>
 

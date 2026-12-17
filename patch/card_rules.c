@@ -4,6 +4,7 @@
  * (its iPod layout) and the lock screen open, and at each layout of Home, under a theme that takes
  * a card theme's look (card_theme_load drops them under any other). And its homeart line, Home's
  * pictures in Split. */
+#include "card_paths.h"
 #include "navigation.h"
 
 enum {
@@ -38,8 +39,8 @@ static const short *box_of(unsigned i) {
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
 #define HOME (ROWS - 7)
-/* a homeart picture, its number at sizeof - 7 */
-#define ART_URL "file://" PEQ_ROOT "/mnt/mmc/Q2Pod/images/art00.jpg"
+/* Room for either layout's Home picture. */
+#define ART_URL "file://" SD_OLD "/images/art00.jpg"
 
 /* Each row's rules, the last line of each kind winning: flags its CR_* rules, font its px (0:
  * none), ink its final text colour, box a move's x and y and a size's w and h, words a Home row's
@@ -333,14 +334,18 @@ int card_rules_art_hidden(void) {
 unsigned card_rules_art(const char **cover, unsigned key) {
     unsigned slot = time_now_ms() / 1000 / (unsigned)cr.secs, item = cr.art[slot % cr.arts];
     if (slot + 1 != cr.slot) {
-        char url[sizeof ART_URL] = ART_URL;
-        int w = 0, h = 0;
-        url[sizeof url - 7] = (char)('0' + item / 10);
-        url[sizeof url - 6] = (char)('0' + item % 10);
-        if (!(picture_size(url + 7, &w, &h) >> 4 == 0xc && w && h && w <= 1024 && h <= 1024 &&
-              (unsigned long)file_size(url + 7) <= 1 << 20))
-            item = 0;
-        if (cr.shown && cr.shown != item)
+        char url[sizeof ART_URL];
+        static const char *const dirs[] = { SD_POD, SD_OLD };
+        int pass;
+        for (pass = 0; pass < 2; ++pass) {
+            int w = 0, h = 0;
+            snprintf(url, sizeof url, "file://%s/images/art%02u.jpg", dirs[pass], item);
+            if (picture_size(url + 7, &w, &h) >> 4 == 0xc && w && h && w <= 1024 && h <= 1024 &&
+                (unsigned long)file_size(url + 7) <= 1 << 20)
+                break;
+        }
+        if (pass == 2) item = 0;
+        if (cr.shown && (cr.shown != item || strcmp(cr.url, url)))
             image_manager_unload_bitmap_by_name(image_manager(), cr.url);
         memcpy(cr.url, url, sizeof url);
         cr.slot = slot + 1, cr.shown = (unsigned char)item;

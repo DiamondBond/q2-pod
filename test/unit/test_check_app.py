@@ -33,6 +33,12 @@ def test_direct_launch_and_language_packs_need_no_run(key, disclosure):
     assert check_app.check('example', package(f'{key}=1\n'.encode(), run=False)) == disclosure
 
 
+def test_movable_releases_keep_the_same_zip_and_privileges():
+    assert check_app.check('q2-example', package(b'relocatable=1\r\n')) == []
+    with pytest.raises(ValueError, match='0 or 1 for relocatable'):
+        check_app.check('q2-example', package(b'relocatable=yes\n'))
+
+
 def test_root_is_reported_even_with_windows_line_endings():
     assert check_app.check('q2-example', package(b'game=0\r\nroot=1\r\n')) == ['root']
 

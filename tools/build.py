@@ -286,10 +286,10 @@ HELPER_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libasound.
 # when the card has it, its q2app still saying takeover=1, as the row lists them. Play/Pause held at power-on
 # (patch/boot.c reads the key) or the app's exit (Rockbox's Boot stock OS) starts Q2 Pod for that session only.
 # ponytail: the card's mount is awaited (up to 3 s without a card) once an app was asked for, as the card probe can't
-# tell "no card" from "not yet". The app runs as a takeover does, its .<id>/q2-<id>; demo starts when it exits, or
+# tell "no card" from "not yet". The app runs as a takeover does, its q2-<id> in its folder; demo starts when it exits, or
 # when the card has none. demo keeps its argv[0], which checkappprocess.sh pgreps for. A takeover card app's row
 # (addon.c takeover, docs/boot.md#apps-that-take-over-the-device) leaves its id in TAKEOVER_FLAG and kills demo:
-# app() runs its .<id>/q2-<id>, the watchdog stopped in case demo's kill was not reached, then demo once more. Any
+# app() runs its q2-<id>, the watchdog stopped in case demo's kill was not reached, then demo once more. Any
 # other end of demo ends the loop, so the watchdog reboots as stock's would. Wi-Fi is off while an app runs (WIFI_OFF).
 BOOT = 'usr/bin/q2boot'
 REMOTE = 'usr/bin/q2remote'
@@ -363,13 +363,32 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             mv -f $l.new $l && sync && rm -f $c
         ) &
         # card folder .$1's binary $2 in demo's place, its log $2.log beside it
+        portable() {{
+            [ -f "$1/$2" ] && [ -f "$1/q2app" ] || return 1
+            head -c 510 "$1/q2app" | grep -m1 '^relocatable=' | grep -qE "^relocatable=1$(printf '\\r')?$"
+        }}
         app() {{
+            [ ${{#1}} -le 15 ] || return
             d=/mnt/mmc/.$1
+            n=/mnt/mmc/.q2/apps/$1
+            case $d in
+                */.coverflow|*/.downpic|*/.q2|*/.sldp|*/.tidal) return ;;
+                */.rockbox) n= ;;  # fixed directory, shared with the themes
+                *) if portable "$n" "$2"; then d=$n; fi ;;
+            esac
             [ -f $d/$2 ] || return
+            if [ "$3" = boot ]; then
+                grep -qE '^takeover=0*1([^0-9]|$)' "$d/q2app" 2>/dev/null || return
+                # Boot to runs before demo's first mount check. Move only this app, on a writable card.
+                if [ "$n" ] && [ ! -e "$n" ] && [ ! -e /tmp/q2-$1 ] && portable "$d" "$2" &&
+                   grep -q ' /mnt/mmc [^ ]* rw' /proc/mounts; then
+                    mkdir -p /mnt/mmc/.q2/apps && mv "$d" "$n" && d=$n
+                fi
+            fi
             /usr/bin/cmd_gpio set_func PE22 output0  # nothing drives the charge pin with demo gone, so the S12 inhibit would stay on
             # an app only starts here, so power-on and a takeover both lose Wi-Fi (build.py WIFI_OFF)
             {WIFI_OFF}
-            (cd $d && exec ./$2) > $d/$2.log 2>&1
+            (cd $d && export Q2_APP_DIR=$d && exec ./$2) > $d/$2.log 2>&1
             echo "exit $?" >> $d/$2.log
             # demo starts Bluetooth afresh: stock closeBluetooth's daemon/ready-file cleanup and PD20 low,
             # without switchBluetooth's settings writes. Keep the radio module loaded: it also supplies Wi-Fi.
@@ -408,7 +427,7 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
                 usleep 200000
             done
             # a takeover app's, as addon.c's number() reads takeover=1 and the row lists it
-            grep -qE '^takeover=0*1([^0-9]|$)' /mnt/mmc/.$t/q2app 2>/dev/null && app $t q2-$t
+            app $t q2-$t boot
         fi
         mkdir -m 700 -p /tmp/q2-bt  # btmeta.c's record for q2mpris (MPRIS)
         # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise
@@ -2509,7 +2528,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (patch/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'dialogs.c', 'marquee.c', 'theme_images.c', 'library_query.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'settings_backup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'accent_pick.c', 'startup_pick.c', 'theme_pick.c', 'theme_fonts.c', 'theme_pictures.c', 'theme_motion.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c', 'source.c', 'station.c']
+NAVIGATION = ['navigation.c', 'dialogs.c', 'marquee.c', 'theme_images.c', 'library_query.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'card_layout.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'settings_backup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'accent_pick.c', 'startup_pick.c', 'theme_pick.c', 'theme_fonts.c', 'theme_pictures.c', 'theme_motion.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c', 'source.c', 'station.c']
 
 def lastfm_app(out):
     """Q2 Pod's own Last.fm API pair, which scrobble.c takes for a card whose file has none, as

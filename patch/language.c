@@ -9,10 +9,10 @@
  * through tr(), its key the English itself. A line counts only for the English it was written
  * for, with the same printf conversions and a text: a relabelled row, a changed sentence or a key
  * the pack hasn't caught up with shows English. */
+#include "card_paths.h"
 #include "navigation.h"
 
-#define LANG_DATA PEQ_ROOT "/mnt/data" /* the copy, q2-lang-<code>.tsv */
-#define LANG_CARD PEQ_ROOT "/mnt/mmc"
+#define LANG_DATA PEQ_ROOT "/mnt/data"     /* the copy, q2-lang-<code>.tsv */
 #define LANG_BYTES (1u << 20)              /* a table's most */
 #define LANG_FONT LANG_DATA "/q2-font.ttf" /* script.c's GLYPH_FONT, a pack's lang/font.ttf */
 #define LANG_FONT_BYTES (4u << 20)
@@ -301,16 +301,16 @@ static int active(char *code, char *copy, unsigned n) {
 
 /* Each card app whose q2app says lang=1: fn(its lang folder, ctx), until fn says stop (nonzero). */
 static void lang_apps(int (*fn)(const char *dir, void *ctx), void *ctx) {
-    char raw[512], path[96];
-    void *d = opendir(LANG_CARD);
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (e->d_name[0] != '.' || !valid_id(e->d_name + 1)) continue;
-        tk_snprintf(path, sizeof path, LANG_CARD "/%s/q2app", e->d_name);
-        if (!state_read(path, raw, sizeof raw) || number(raw, "lang") != 1) continue;
-        tk_snprintf(path, sizeof path, LANG_CARD "/%s/lang", e->d_name);
-        if (fn(path, ctx)) break;
+    char path[96];
+    card_apps it = { 0 };
+    while (card_app_next(&it)) {
+        if (number(it.raw, "lang") != 1) continue;
+        tk_snprintf(path, sizeof path, "%s/lang", it.dir);
+        if (fn(path, ctx)) {
+            closedir(it.folder);
+            break;
+        }
     }
-    if (d) closedir(d);
 }
 
 /* A lang folder's tables into lg's picks (the UI thread's: the page's rows), a code once, the
@@ -525,7 +525,10 @@ void language_sync(void) {
  * English. */
 void language_removing(const char *dir) {
     char raw[512], path[128];
-    tk_snprintf(path, sizeof path, LANG_CARD "/%s/q2app", dir);
+    char app[APP_DIR_SIZE];
+    if (!dir || dir[0] != '.' || !valid_id(dir + 1)) return;
+    card_app_dir(app, dir + 1);
+    tk_snprintf(path, sizeof path, "%s/q2app", app);
     if (!state_read(path, raw, sizeof raw) || number(raw, "lang") != 1) return;
     pthread_mutex_lock(sync_lock); /* a sync running finishes first, so it can't publish after */
     unlink(LANG_FONT);

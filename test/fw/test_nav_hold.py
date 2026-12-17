@@ -3862,14 +3862,14 @@ def test_half_a_song_heard_counts_a_play_and_scrobbles_it(player, recs):
     assert PLAYS_FILE not in player.card.files
     player.poll(101)
     assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 1)]
-    log = player.card.files['/mnt/mmc/.scrobbler.log'].decode()
+    log = player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode()
     assert log.startswith('#AUDIOSCROBBLER/1.1\n#TZ/UTC\n') and log.count('#AUDIOSCROBBLER') == 1
     assert log.splitlines()[-1] == f'The Beatles\tHelp!\tHelp!\t1\t200\tL\t{1700000000 - 100}\t'  # started: now less heard
 
 
 @pytest.mark.parametrize('takes', (True, False))
 def test_only_a_listen_the_card_takes_counts_for_an_upload(fw, player, recs, takes):
-    log = '/mnt/mmc/.scrobbler.log'
+    log = '/mnt/mmc/.q2/data/scrobbler.log'
 
     def fclose(f, *_):  # a full card: the log's close fails
         refused = not takes and player.card.open[f][0] == log
@@ -3908,7 +3908,7 @@ def test_a_podcast_is_never_counted(player, recs, ui):
     player.play([recs(path='/mnt/mmc/Podcasts/ep.mp3', artist='A')], total=200)
     for s in range(150):
         player.poll(s)
-    assert PLAYS_FILE not in player.card.files and '/mnt/mmc/.scrobbler.log' not in player.card.files
+    assert PLAYS_FILE not in player.card.files and '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
 
 
 def counted(player, path):
@@ -3951,7 +3951,7 @@ def test_a_short_counts_file_keeps_what_it_holds(player, recs):
 
 @pytest.mark.parametrize('start, end', [(0, 60), (0, 10), (35, 45)])
 def test_a_private_listen_never_enters_the_upload_log_but_a_later_repeat_can(player, recs, fw, st, start, end):
-    log = '/mnt/mmc/.scrobbler.log'
+    log = '/mnt/mmc/.q2/data/scrobbler.log'
     player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
     for sec in range(60):
         st('private_session').value = start <= sec < end
@@ -3978,16 +3978,16 @@ def test_scrobble_percent_sends_at_its_share(player, recs, fw):
     player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=202)
     for s in range(0, 181):
         player.poll(s)
-    assert '/mnt/mmc/.scrobbler.log' not in player.card.files and PLAYS_FILE in player.card.files
+    assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files and PLAYS_FILE in player.card.files
     player.poll(181)
-    assert '/mnt/mmc/.scrobbler.log' in player.card.files  # 90% of all but its last 2 s
+    assert '/mnt/mmc/.q2/data/scrobbler.log' in player.card.files  # 90% of all but its last 2 s
 
 
 def test_an_untagged_song_counts_but_isnt_scrobbled(player, recs):
     player.play([recs(path='/mnt/mmc/Music/a.flac')], total=100)
     for s in range(60):
         player.poll(s)
-    assert PLAYS_FILE in player.card.files and '/mnt/mmc/.scrobbler.log' not in player.card.files
+    assert PLAYS_FILE in player.card.files and '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
 
 
 def test_a_clock_never_set_isnt_scrobbled(player, recs, fw):
@@ -3995,7 +3995,7 @@ def test_a_clock_never_set_isnt_scrobbled(player, recs, fw):
     player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
     for s in range(60):
         player.poll(s)
-    assert '/mnt/mmc/.scrobbler.log' not in player.card.files
+    assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
 
 
 def test_album_artist_scrobbles_in_the_artists_place_when_asked(player, recs, fw):
@@ -4003,7 +4003,7 @@ def test_album_artist_scrobbles_in_the_artists_place_when_asked(player, recs, fw
     player.play([recs(path='/mnt/mmc/Music/a.flac', title='T', artist='A feat. B', album_artist='A')], total=100)
     for s in range(60):
         player.poll(s)
-    assert player.card.files['/mnt/mmc/.scrobbler.log'].decode().splitlines()[-1].startswith('A\t')
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('A\t')
 
 
 CREDIT = '、'.join(['高坂穂乃果(CV.新田恵海)'] * 9).encode()  # 312 bytes: stock keeps 255 of a tag, inside 乃
@@ -4018,7 +4018,7 @@ def test_a_name_cut_inside_a_character_is_logged_without_it(player, recs, artist
     player.play([recs(path='/mnt/mmc/Music/a.flac', title=title, artist=artist, album=album)], total=100)
     for s in range(60):
         player.poll(s)
-    line = player.card.files['/mnt/mmc/.scrobbler.log'].splitlines()[-1]
+    line = player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].splitlines()[-1]
     assert line.split(b'\t')[:3] == logged
     line.decode('utf-8')  # the whole line: AudioScrobbler's log is UTF-8, for any uploader
 
@@ -4027,7 +4027,7 @@ def test_a_tab_in_a_tag_stays_one_field(player, recs):
     player.play([recs(path='/mnt/mmc/Music/a.flac', title='a\tb', artist='x\ny')], total=100)
     for s in range(60):
         player.poll(s)
-    assert player.card.files['/mnt/mmc/.scrobbler.log'].decode().splitlines()[-1].split('\t')[:3] == ['x y', '', 'a b']
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].split('\t')[:3] == ['x y', '', 'a b']
 
 
 def test_a_counted_song_joins_most_played_kept_tracks_unless_its_page_shows(player, recs, st, fw, lists):

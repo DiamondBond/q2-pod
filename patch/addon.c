@@ -1,7 +1,7 @@
 /* Card apps: programs that run from the card beside Q2 Pod, installed by Library's
  * App Store from their own GitHub releases (netupdate.c) or unzipped to the card by hand. Q2 Pod
  * knows none of them by name, except its own builds in
- * netupdate.c's special[]: each is a card folder .<id> holding
+ * netupdate.c's special[]: each is a card folder .<id> or .q2/apps/<id> holding
  *   q2app    its manifest, key=value lines: name (its Streaming row's), search (the search box's
  *            hint), qr (1: its row turns it on and shows its QR code once it answers), scrobble
  *            (0: its songs stay out of the scrobble log, addon_scrobbles), stop (0: its page has no
@@ -79,6 +79,7 @@
  *
  * The card-app features this firmware has are words in /tmp/q2-addon.caps (ADDON_CAPS), written at
  * every Streaming scan. */
+#include "card_paths.h"
 #include "offsets.inc"
 #include "peq.h"
 #include "playback.h"
@@ -136,7 +137,7 @@
  * last scan; relaunch: stopped for USB storage, to start again; restart: stopped by Retry (its
  * socket gone), to start again once its loop is gone. */
 typedef struct {
-    char id[APP_ID], name[32], tips[32], bin[48], run[48], pid[32], state[40], browse[48], icon[64];
+    char id[APP_ID], name[32], tips[32], bin[56], run[96], pid[32], state[40], browse[48], icon[72];
     char more[48]; /* q2app's more: an op, a space and a title (addon_more) */
     int qr, game, audio, view, hidden, present, launched, hold, relaunch, restart;
     int nostop;   /* q2app's stop=0: no Stop row on its page */
@@ -149,7 +150,7 @@ typedef struct {
     unsigned polled, launch_at, restart_at, play; /* play: its .play as read last (play_read) */
     /* its status file's bar= (bar_read): the word as read last, and file:// of the icon it names
      * (bar.png for 1, bar-<word>.png else) if one fits BAR_ICON_W x BAR_ICON_H; else "" */
-    char baricon[56], barword[12];
+    char baricon[64], barword[12];
     int barw;     /* the icon's width, for its slot in the bar */
     int root;     /* q2app's root=1: it runs as root, not as APP_UID (app_user.c) */
     int takeover; /* q2app's takeover=1: it runs in demo's place (takeover) */
@@ -226,6 +227,12 @@ static app_t *found(const char *id) {
     return 0;
 }
 
+/* A slot's id survives an upgrade or a different card. Refresh its paths on each scan. */
+static void app_paths(app_t *a, const char *dir) {
+    tk_snprintf(a->bin, sizeof a->bin, "%s/q2-%s", dir, a->id);
+    tk_snprintf(a->run, sizeof a->run, "Q2_APP_DIR=%s /bin/sh %s/run", dir, dir);
+}
+
 static app_t *slot(const char *id) {
     app_t *had = found(id);
     if (had) return had;
@@ -239,8 +246,9 @@ static app_t *slot(const char *id) {
      * taken as seen too; telling them apart needs the file's mtime against demo's start. */
     char raw[PLAY_RAW];
     play_read(id, raw, &a->play);
-    tk_snprintf(a->bin, sizeof a->bin, CARD "/.%s/q2-%s", id, id);
-    tk_snprintf(a->run, sizeof a->run, "/bin/sh " CARD "/.%s/run", id);
+    char dir[APP_DIR_SIZE];
+    card_app_dir(dir, id);
+    app_paths(a, dir);
     tk_snprintf(a->pid, sizeof a->pid, "/tmp/q2-%s", id);
     tk_snprintf(a->state, sizeof a->state, "/tmp/q2-%s.state", id);
     tk_snprintf(a->browse, sizeof a->browse, "/tmp/q2-%s.browse.sock", id);
@@ -250,14 +258,15 @@ static app_t *slot(const char *id) {
 /* The card's apps found again, their names read. A slot keeps its app (and its running state) from
  * scan to scan. */
 static void slots_read(void) {
-    char raw[512], path[64];
-    void *d = opendir(CARD);
+    char path[72];
+    card_prepare();
+    card_apps it = { 0 };
     for (int i = 0; i < ap.n; ++i) ap.a[i].present = 0;
-    for (struct dirent *e; d && (e = readdir(d));) {
-        app_t *a;
-        if (e->d_name[0] != '.' || !valid_id(e->d_name + 1)) continue;
-        tk_snprintf(path, sizeof path, CARD "/%s/q2app", e->d_name);
-        if (!state_read(path, raw, sizeof raw) || !(a = slot(e->d_name + 1))) continue;
+    while (card_app_next(&it)) {
+        app_t *a = slot(it.id);
+        if (!a) continue;
+        app_paths(a, it.dir);
+        const char *raw = it.raw;
         field(raw, "name", a->name, sizeof a->name);
         if (!a->name[0]) tk_snprintf(a->name, sizeof a->name, "%s", a->id);
         field(raw, "search", a->tips, sizeof a->tips);
@@ -317,14 +326,13 @@ static void slots_read(void) {
         for (int t = 0; t < 2; ++t)
             for (int i = 1; i >= 0; --i) {
                 int w = 0, h = 0;
-                tk_snprintf(path, sizeof path, CARD "/%s/%s%s%s.png", e->d_name,
+                tk_snprintf(path, sizeof path, "%s/%s%s%s.png", it.dir,
                             icons[a->row == ROW_NETWORK ? 1 - i : i], t ? "-" : "", t ? look : "");
                 if ((!t || n) && picture_size(path, &w, &h) && w && h && w <= ART_MAX &&
                     h <= ART_MAX)
                     tk_snprintf(a->icon, sizeof a->icon, "file://%s", path);
             }
     }
-    if (d) closedir(d);
 }
 
 /* App i put into order's first k slots by name: an insertion, APPS_MAX at most. */
@@ -1078,10 +1086,12 @@ static void bar_read(app_t *a, const char *raw) {
     for (unsigned i = 0; ok && i < n; ++i)
         ok = (word[i] >= 'a' && word[i] <= 'z') || (word[i] >= '0' && word[i] <= '9');
     if (!ok || !strcmp(word, "0")) return;
+    char dir[APP_DIR_SIZE];
+    card_app_dir(dir, a->id);
     if (!strcmp(word, "1"))
-        tk_snprintf(path, sizeof path, CARD "/.%s/bar.png", a->id);
+        tk_snprintf(path, sizeof path, "%s/bar.png", dir);
     else
-        tk_snprintf(path, sizeof path, CARD "/.%s/bar-%s.png", a->id, word);
+        tk_snprintf(path, sizeof path, "%s/bar-%s.png", dir, word);
     int w = 0, h = 0;
     if (picture_size(path, &w, &h) && w && h && w <= BAR_ICON_W && h <= BAR_ICON_H) {
         tk_snprintf(a->baricon, sizeof a->baricon, "file://%s", path);
@@ -1376,6 +1386,9 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
         dev = output_device(vol);
         if (!dev) dac_take();
     }
+    char dir[APP_DIR_SIZE];
+    const char *slash = strrchr(a->bin, '/');
+    snprintf(dir, sizeof dir, "%.*s", slash ? (int)(slash - a->bin) : 0, a->bin);
     int user = !a->root && app_card(), pid = fork();
     if (!pid) {
         child_oom_first();
@@ -1384,6 +1397,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
         /* the child's alone: demo's environment stays as it was. ponytail: a fork while another
          * thread holds libc's environment lock (stock's toolsSetTimeZone) hangs the child here;
          * Return's hold ends it */
+        setenv("Q2_APP_DIR", dir, 1);
         setenv("Q2_POPUP", pop, 1);
         if (uri) setenv("Q2_URI", uri, 1), setenv("Q2_CONTEXT", ctx, 1);
         if (a->audio == 1) /* q2video's arguments: the device, then a soft output's volume */
@@ -1652,10 +1666,30 @@ int addon_wifi_hold(void) {
     return 0;
 }
 
+int addon_busy(const char *id) {
+    char pid[32];
+    snprintf(pid, sizeof pid, "/tmp/q2-%s", id);
+    app_t *a = found(id);
+    return !access(pid, 0) || (a && a->launched) || (gm.pid && !strcmp(id, gm.id));
+}
+
+static int reread __attribute__((section(".scratch")));
+static unsigned check_at __attribute__((section(".scratch")));
 void addon_poll(void) {
+    if (reread && g_usblink_status != 2 && !navigator_window_is_exist("usbmode_page") &&
+        (!check_at || (unsigned)time_now_ms() - check_at >= 1000)) {
+        check_at = (unsigned)time_now_ms() | 1;
+        if (card_ready()) {
+            reread = 0;
+            addon_scan(); /* before poll_one sees any of the old paths */
+            for (int i = 0; i < ap.n; ++i)
+                if (!ap.a[i].present) ap.a[i].relaunch = 0;
+        }
+    }
     if (!nw.swept) now_sweep();
     game_poll();
-    for (int i = 0; i < ap.n; ++i) poll_one(&ap.a[i]);
+    for (int i = 0; i < ap.n; ++i)
+        if (!reread || !ap.a[i].relaunch) poll_one(&ap.a[i]);
     sleep_check();
     now_poll();
     library_poll();
@@ -1749,7 +1783,9 @@ void addon_follow_release(int bt) {
 static int apps_stale __attribute__((section(".scratch"))); /* addon_apps_sync scans again */
 void addon_card_away(void) {
     char cmd[96];
-    apps_stale = 1; /* what the card holds after USB storage */
+    card_away();
+    check_at = 0;
+    reread = apps_stale = 1; /* what the card holds after USB storage */
     addon_wifi_reread();
     int left = 0;
     for (int i = 0; i < ap.n; ++i) {
@@ -1757,6 +1793,7 @@ void addon_card_away(void) {
         int running = a->launched || a->restart || !access(a->pid, 0);
         if (!access(a->pid, 0)) stop_cmd(a->pid, cmd, sizeof cmd), system(cmd), left = 1;
         a->launched = a->hold = a->wifi_hold = a->restart = 0;
+        a->barword[0] = a->baricon[0] = 0;
         a->relaunch = running;
     }
     for (unsigned start = time_now_ms(); left && time_now_ms() - start < AWAY_MS;) {
@@ -1775,17 +1812,24 @@ void addon_card_away(void) {
 void addon_forget(const char *dir) {
     app_t *a = dir && dir[0] == '.' ? found(dir + 1) : 0;
     /* wifi_off too: the App Store's stop isn't the user's, nor the app ending itself */
-    if (a) a->launched = a->hold = a->wifi_hold = a->relaunch = a->restart = a->wifi_off = 0;
+    if (a) {
+        char path[APP_DIR_SIZE];
+        card_app_dir(path, a->id);
+        app_paths(a, path);
+        a->barword[0] = a->baricon[0] = 0;
+        a->launched = a->hold = a->wifi_hold = a->relaunch = a->restart = a->wifi_off = 0;
+    }
 }
-void addon_quit(const char *dir) { /* addon_card_away's wait, libc's clock and sleep, one app */
+int addon_quit(const char *dir) { /* addon_card_away's wait, libc's clock and sleep, one app */
     char pid[32], cmd[96];
-    if (!dir || dir[0] != '.' || !valid_id(dir + 1)) return;
+    if (!dir || dir[0] != '.' || !valid_id(dir + 1)) return 0;
     snprintf(pid, sizeof pid, "/tmp/q2-%s", dir + 1);
-    if (access(pid, 0)) return;
+    if (access(pid, 0)) return 1;
     stop_cmd(pid, cmd, sizeof cmd);
     system(cmd);
     for (unsigned long long end = now_ms() + QUIT_MS; !access(pid, 0) && now_ms() < end;)
         usleep(50000);
+    return access(pid, 0) != 0;
 }
 
 /* A Q2SPOT/1 request in flight on its pthread: written from buf, the reply then read into it, one
@@ -3249,9 +3293,10 @@ int addon_sorted(int game, int *slots) {
     return n;
 }
 
-/* Whether path is in an app's folder, CARD/.<id>/, and id the app's. */
+/* An app's id from a path under either installation root. */
 static int card_id(const char *path, char *id) {
     const char *p = path && tk_str_start_with(path, CARD "/.") ? path + sizeof CARD "/." - 1 : 0;
+    if (p && !strncmp(path, SD_APPS "/", sizeof SD_APPS)) p = path + sizeof SD_APPS;
     unsigned k = 0;
     while (p && p[k] && p[k] != '/' && k < APP_ID - 1) ++k; /* an id fits id with its NUL */
     if (!p || p[k] != '/') return 0;
@@ -3262,7 +3307,9 @@ static int card_id(const char *path, char *id) {
 static app_t *goto_app(const char *path) {
     char id[APP_ID], raw[512], file[64];
     if (!card_id(path, id)) return 0;
-    tk_snprintf(file, sizeof file, CARD "/.%s/q2app", id);
+    char dir[APP_DIR_SIZE];
+    card_app_dir(dir, id);
+    tk_snprintf(file, sizeof file, "%s/q2app", dir);
     if (!state_read(file, raw, sizeof raw) || number(raw, "goto") != 1) return 0;
     app_t *a = slot(id);
     if (a && !a->name[0]) addon_scan(); /* not listed by Streaming since boot: its name read */
@@ -3282,7 +3329,9 @@ int addon_goes(const char *path) {
 int addon_scrobbles(const char *path) {
     char id[APP_ID], raw[512], file[64], v[4];
     if (!card_id(path, id)) return 1;
-    tk_snprintf(file, sizeof file, CARD "/.%s/q2app", id);
+    char dir[APP_DIR_SIZE];
+    card_app_dir(dir, id);
+    tk_snprintf(file, sizeof file, "%s/q2app", dir);
     state_read(file, raw, sizeof raw);
     field(raw, "scrobble", v, sizeof v);
     return strcmp(v, "0") && strcmp(v, "0\r");
@@ -3299,7 +3348,9 @@ int addon_fav(const char *id, const char *kind, const char *key, int on) {
     char path[64], line[600];
     unsigned n = (unsigned)tk_snprintf(line, sizeof line, "\n%s\t%d\t%s\n", kind, on != 0, key);
     if (!valid_id(id) || n >= sizeof line) return 0; /* cut, it would name another song */
-    tk_snprintf(path, sizeof path, CARD "/.%s/fav.log", id);
+    char dir[APP_DIR_SIZE];
+    card_app_dir(dir, id);
+    tk_snprintf(path, sizeof path, "%s/fav.log", dir);
     void *f = fopen(path, "ab");
     int ok = f && fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
@@ -3311,23 +3362,21 @@ int addon_fav(const char *id, const char *kind, const char *key, int on) {
  * name, its line maybe ending in a Windows editor's \r. Every app's q2app is read at each change,
  * so no scan is needed first: a press is rare. 0 when that app's card didn't take it. */
 int addon_fav_path(const char *path, int on) {
-    char raw[512], file[64], dir[64];
+    if (!path || !card_path(path)) return 1;
+    char dir[64];
     int ok = 1;
-    void *d = path && card_path(path) ? opendir(CARD) : 0;
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (e->d_name[0] != '.' || !valid_id(e->d_name + 1)) continue;
-        tk_snprintf(file, sizeof file, CARD "/%s/q2app", e->d_name);
-        if (!state_read(file, raw, sizeof raw)) continue;
-        field(raw, "favdir", dir, sizeof dir);
+    card_apps it = { 0 };
+    while (card_app_next(&it)) {
+        field(it.raw, "favdir", dir, sizeof dir);
         unsigned k = strlen(dir);
         if (k && dir[k - 1] == '\r') dir[--k] = 0;
         if (k && !strstr(dir, "/") && strcmp(dir, ".") && strcmp(dir, "..") &&
             !strncmp(path + sizeof CARD, dir, k) && path[sizeof CARD + k] == '/') {
-            ok = addon_fav(e->d_name + 1, "path", path, on);
+            ok = addon_fav(it.id, "path", path, on);
+            closedir(it.folder);
             break;
         }
     }
-    if (d) closedir(d);
     return ok;
 }
 

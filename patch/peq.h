@@ -632,7 +632,7 @@ void tidal_clear(void);
  * (library_lists.c); every transfer ended for USB Storage (ringnav_usbmode) */
 void tidal_all(int press, char *out, unsigned size), tidal_poll(void), tidal_all_stop(void),
     tidal_all_show(void), tidal_card_away(void);
-/* addon.c: card apps, each a card folder .<id> holding its manifest q2app, its
+/* addon.c: card apps, each a folder .<id> or .q2/apps/<id> holding its manifest q2app, its
  * launcher run, its binary q2-<id> and its icons. addon_scan finds them again (how many rows: a
  * slot's index stays its app's), addon_name, addon_id and addon_icon (an image name: file://… or
  * the shared stream_app) are one's while it is on the card (else 0), addon_slot its slot (else -1),
@@ -680,7 +680,8 @@ int addon_is_icon(const char *name);     /* a card app's Streaming icon, by its 
 int addon_is_bar_icon(const char *name); /* and its status bar icon */
 void addon_poll(void), addon_stop(void), addon_paint(widget_t *w, canvas_t *canvas),
     addon_card_away(void);
-void addon_forget(const char *dir), addon_quit(const char *dir);
+void addon_forget(const char *dir);
+int addon_quit(const char *dir); /* 1 once the app has stopped */
 /* addon.c's card games (q2app game=1, or any app whose row=games), Games' rows after its own: how
  * many (a scan), one's name, its press (a game's start over the screen, another app's page: 1 when
  * it runs or opened), whether it is in front (addon_game_front: not behind Now Playing), whether
@@ -1016,7 +1017,7 @@ const char *tr(const char *en) __attribute__((format_arg(1)));
 #define N_(en) en
 void language_sync(void);
 void language_removing(const char *dir);
-/* An installed theme, the card's Q2Pod/themes/<id> (theme_pick.c), for the App Store's worker: the
+/* An installed theme, the card's .q2/themes/<id> (theme_pick.c), for the App Store's worker: the
  * pick's copies taken again after id's install or update, and gone before id's remove, while id is
  * the pick, each answering the toast that says so (0 when id isn't the pick); a theme.txt line's
  * words (card_theme.c: "version ", the update check's). THEME_LEVEL: the theme file's lines and

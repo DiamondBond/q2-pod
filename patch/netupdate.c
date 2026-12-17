@@ -1,6 +1,7 @@
 /* Network Update (docs/internals.md#network-update): System Update's second row fetches the latest
  * Q2 Pod release from GitHub to the card's update.tar, then hands over to stock's TF card update.
  */
+#include "card_paths.h"
 #include "peq.h"
 
 /* The tag in a releases/latest redirect, ".../releases/tag/1.3.4": what follows the last '/'. */
@@ -20,7 +21,7 @@ const char *netupdate_tag(const char *location) {
 #define UNZIP "busybox unzip" /* lists as stock's 1.31.1 did (docs/third-party.md#busybox) */
 #endif
 #define CARD PEQ_ROOT "/mnt/mmc"
-#define SH_DIR CARD "/.q2"
+#define SH_DIR SD_STORE
 #define STAGING SH_DIR "/staging"
 #define SH_CAP (1u << 30) /* the most an install may unpack */
 /* The list and the card have independent limits. Each slot takes 224 bytes in shelf_apps and
@@ -72,6 +73,39 @@ static const struct {
     { "q2-rockbox-themes", "themes", ".rockbox", ".rockbox/config.cfg", "" },
 };
 static const char *const reserved[] = { CARD_RESERVED };
+
+/* A fixed installation directory remains at the root even with a stray manifest. */
+int shelf_fixed(const char *id) {
+    for (unsigned k = 0; k < sizeof special / sizeof *special; ++k)
+        if (!strcmp(special[k].dir + 1, id)) return 1;
+    return 0;
+}
+
+/* A manifest alone can be left by a failed install. A nested app also needs its binary. */
+static int relocatable(const char *raw) {
+    char v[4];
+    field(raw, "relocatable", v, sizeof v);
+    return !strcmp(v, "1") || !strcmp(v, "1\r");
+}
+int card_app_at(const char *dir, const char *id, char raw[512]) {
+    char path[sizeof SD_ROOT + 104];
+    snprintf(path, sizeof path, "%s/q2-%s", dir, id);
+#ifdef PEQ_HOST
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode)) return 0;
+#else
+    if (file_mode(path) != 0100000) return 0;
+#endif
+    snprintf(path, sizeof path, "%s/q2app", dir);
+    return state_read(path, raw, 512) && relocatable(raw);
+}
+int card_app_dir(char *dir, const char *id) {
+    char raw[512];
+    snprintf(dir, APP_DIR_SIZE, SD_APPS "/%s", id);
+    if (!shelf_fixed(id) && card_app_at(dir, id, raw)) return 1;
+    snprintf(dir, APP_DIR_SIZE, SD_ROOT "/.%s", id);
+    return 0;
+}
 
 /* Whether id is a special[] app's, which a remove never deletes whole. */
 static int special_id(const char *id) {
@@ -305,16 +339,34 @@ int shelf_unpack(int i) {
 }
 
 static void app_file(char *out, unsigned n, const char *id, const char *ext) {
+    char old[sizeof CARD + 48];
     snprintf(out, n, SH_DIR "/apps/%s%s", id, ext);
+    snprintf(old, sizeof old, SD_APPS "/%s%s", id, ext);
+    if (access(old, 0)) return;
+    char first[3];
+    if (!state_read(out, first, sizeof first)) snprintf(out, n, "%s", old);
 }
 
-/* One staged file (rel, from the card's root) renamed over the card's, its folders made.
+/* Keep the ZIP names in the file list. Only the checked folder prefix can be remapped. */
+static int installed_dir(int i, char *dir) {
+    if (!special_id(apps[i].id)) return card_app_dir(dir, apps[i].id);
+    snprintf(dir, APP_DIR_SIZE, CARD "/%s", apps[i].dir);
+    return 0;
+}
+static const char *inside(int i, const char *rel) {
+    unsigned n = strlen(apps[i].dir);
+    return !strncmp(rel, apps[i].dir, n) && rel[n] == '/' && rel[n + 1] ? rel + n + 1 : 0;
+}
+
+/* One staged file (rel, from the ZIP) renamed over the card's, its folders made.
  * 0 when moved. */
-static int move(int i, const char *rel) {
+static int move(int i, const char *rel, const char *dir) {
+    const char *name = inside(i, rel);
+    if (!name) return 1;
     char from[512], to[512];
     int at = (int)strlen(CARD "/"),
         a = snprintf(from, sizeof from, STAGING "/%s/%s", apps[i].id, rel),
-        b = snprintf(to, sizeof to, CARD "/%s", rel);
+        b = snprintf(to, sizeof to, "%s/%s", dir, name);
     /* rel is a line of the staged list, a card file an app can write: nothing made off the card */
     if (a < 0 || a >= (int)sizeof from || b < 0 || b >= (int)sizeof to || !card_path(to)) return 1;
     for (char *s = to + at; (s = strstr(s, "/")); *s++ = '/') *s = 0, mkdir(to, 0755);
@@ -322,25 +374,62 @@ static int move(int i, const char *rel) {
 }
 
 /* Every staged file into place, the binary last (a rename: never half there), then the list of them
- * as .q2/apps/<id>.files. ponytail: a power cut part way leaves the files moved so far, the old tag
- * and list; a release that drops a file leaves the old one on the card and off the list. */
+ * as .q2/store/apps/<id>.files. ponytail: a power cut part way leaves the files moved so far, the
+ * old tag and list; a release that drops a file leaves the old one on the card and off the list. */
 int shelf_place(int i) {
     char cmd[256], list[96], files[96];
     unsigned n = 0;
     int err = 0;
     if ((unsigned)i >= SH_MAX) return SH_BAD; /* an app's row only: install's */
+    char dir[APP_DIR_SIZE], nested[APP_DIR_SIZE], stage[sizeof CARD + 80];
+    int moved = installed_dir(i, dir);
+    snprintf(nested, sizeof nested, SD_APPS "/%s", apps[i].id);
+    snprintf(stage, sizeof stage, STAGING "/%s/%s", apps[i].id, apps[i].dir);
+    char raw[512];
+    int compatible = !special_id(apps[i].id) && card_app_at(stage, apps[i].id, raw);
     staged(list, sizeof list, i, ".files");
     app_file(files, sizeof files, apps[i].id, ".files");
     snprintf(cmd, sizeof cmd, "cd " STAGING "/%s && find %s -type f > %s", apps[i].id, apps[i].dir,
              list);
-    char *rel = system(cmd) ? 0 : lines(list, &n);                /* FAT names hold no newline */
-    for (int last = 0; rel && last < 2 && !(last && err); ++last) /* no new binary by a part set */
-        for (const char *p = rel; p < rel + n; p += strlen(p) + 1) {
-            int bin = *apps[i].bin && !strcmp(p, apps[i].bin);
-            if (bin == last) err |= move(i, p);
+    char *rel = system(cmd) ? 0 : lines(list, &n); /* FAT names hold no newline */
+    if (!rel || !n) {
+        free(rel);
+        return SH_CARD;
+    }
+    int relocate = compatible && !moved && card_absent(nested);
+    if (relocate && card_absent(dir)) {
+        /* A fresh app has no saves to preserve. Publish the checked ZIP folder whole. */
+        card_mkdir(SD_APPS);
+        err = rename(stage, nested);
+        relocate = 0;
+    } else {
+        /* A portable app can run at the root too. Only move it back if that name is free and
+         * the replacement contains both the binary and the manifest. */
+        if (moved && !compatible) {
+            char file[sizeof stage + 32];
+            snprintf(file, sizeof file, "%s/q2app", stage);
+            if (!state_read(file, raw, sizeof raw) || !shelf_listed(rel, n, apps[i].bin)) {
+                free(rel);
+                return SH_BAD;
+            }
+            snprintf(dir, sizeof dir, CARD "/%s", apps[i].dir);
+            err = !card_absent(dir) || rename(nested, dir);
         }
+        /* Publish a new opt-in only after the compatible binary reached the old location. */
+        for (int last = 0; last < 2 + relocate && !err; ++last)
+            for (const char *p = rel; p < rel + n; p += strlen(p) + 1) {
+                int bin = *apps[i].bin && !strcmp(p, apps[i].bin);
+                const char *name = inside(i, p);
+                int order = relocate && name && !strcmp(name, "q2app") ? 2 : bin;
+                if (order == last) err |= move(i, p, dir);
+            }
+    }
     free(rel);
-    err = !rel || !n || err || rename(list, files);
+    err = err || rename(list, files);
+    if (!err && relocate && card_absent(nested)) {
+        card_mkdir(SD_APPS);
+        rename(dir, nested); /* on failure this release still works in place */
+    }
     system("sync");
     return err ? SH_CARD : SH_OK;
 }
@@ -349,9 +438,9 @@ int shelf_place(int i) {
  * helper folder the app makes itself (Toolbox's .toolbox-apply). A name not under the app's id
  * and a dash, not one valid_id passes, or a listed app's is ignored, so no app names Music or
  * another app. Boot to's app gone, S90play starts Q2 Pod (build.py BOOT_HOOK). */
-static void remove_extra(int i) {
+static void remove_extra(int i, const char *dir) {
     char path[96], raw[512], name[32];
-    snprintf(path, sizeof path, CARD "/%s/q2app", apps[i].dir);
+    snprintf(path, sizeof path, "%s/q2app", dir);
     if (!state_read(path, raw, sizeof raw)) return;
     field(raw, "removes", name, sizeof name);
     for (char *c = name; *c; ++c)
@@ -369,14 +458,16 @@ static void remove_extra(int i) {
  * A card app's folder goes whole, with what the app saved there (a login among it). A listed path
  * with a ".." segment is skipped: it can name a file off the card, and this runs as root. */
 void shelf_remove(int i) {
-    char path[512];
+    char path[512], dir[APP_DIR_SIZE];
+    int nested = installed_dir(i, dir); /* pin it before unlinking the binary */
     unsigned n = 0, m[SH_MAX] = { 0 };
     char *other[SH_MAX] = { 0 };
     for (int j = 0; j < shelf_n; ++j)
         if (j != i)
             app_file(path, sizeof path, apps[j].id, ".files"), other[j] = lines(path, &m[j]);
+    if (!nested && !special_id(apps[i].id)) remove_extra(i, dir); /* before q2app goes */
     if (*apps[i].bin) { /* first: a part remove still boots Q2 Pod */
-        snprintf(path, sizeof path, CARD "/%s", apps[i].bin);
+        snprintf(path, sizeof path, "%s/%s", dir, inside(i, apps[i].bin));
         unlink(path);
     }
     app_file(path, sizeof path, apps[i].id, ".files");
@@ -384,22 +475,20 @@ void shelf_remove(int i) {
     for (const char *p = list; p && p < list + n; p += strlen(p) + 1) {
         int shared = 0;
         for (int j = 0; j < shelf_n; ++j) shared |= shelf_listed(other[j], m[j], p);
-        snprintf(path, sizeof path, CARD "/%s", p);
-        if (!*p || !card_path(path))
+        const char *name = inside(i, p);
+        if (!name || (unsigned)snprintf(path, sizeof path, "%s/%s", dir, name) >= sizeof path ||
+            !card_path(path))
             continue; /* the list is a card file, an app's to write: nothing off the card */
         if (!shared) unlink(path);
-        for (char *s; (s = strrchr(path, '/')) > path + strlen(CARD);) {
+        for (char *s; (s = strrchr(path, '/')) >= path + strlen(dir);) {
             *s = 0;
             if (rmdir(path)) break; /* not empty: nor is any folder above */
         }
     }
     free(list);
     for (int j = 0; j < shelf_n; ++j) free(other[j]);
-    /* dir is shelf_sources' checked ".<id>". ponytail: addon_quit waits QUIT_MS (20 s), so an app
-     * still saving on its TERM past that can write files back. */
     if (!special_id(apps[i].id)) {
-        remove_extra(i); /* first: its q2app goes with the folder */
-        snprintf(path, sizeof path, "rm -rf '" CARD "/%s'", apps[i].dir);
+        snprintf(path, sizeof path, "rm -rf '%s'", dir);
         system(path);
     }
     app_file(path, sizeof path, apps[i].id, ".files");
@@ -833,13 +922,12 @@ void netupdate_poll(void) {
 #define SH_JSON "/tmp/q2-shelf.json"
 #define SH_LIST SH_DIR "/sources.list" /* the last list fetched, for the page offline */
 #define SH_LIST_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list"
-#define SH_CUSTOM SH_DIR "/custom-sources.list" /* the user's own, never fetched or copied */
+#define SH_CUSTOM SD_POD "/custom-sources.list" /* the user's own, never fetched or copied */
 #define TH_REPO "DiamondBond/q2-pod-themes"     /* the themes' list and their releases */
 #define TH_URL "https://raw.githubusercontent.com/" TH_REPO "/main/themes.list"
 #define TH_GET "https://github.com/" TH_REPO "/releases/download/"
 #define TH_LIST SH_DIR "/themes.list" /* the last list fetched with a theme in it */
 #define TH_CAP (1u << 16)             /* the most of it kept or read */
-#define TH_DIR CARD "/Q2Pod/themes"
 #define SH_STALE_MS (10 * 60 * 1000ull)
 #define SH_RECHECK_MS (60 * 1000ull) /* Check for Updates' least gap: a request per tagged app */
 #define SH_LOST 2 /* apps in a row with no answer from GitHub: a check ends there */
@@ -877,6 +965,12 @@ static int sh_find(const char *id) {
     for (int i = 0; i < shelf_n; ++i)
         if (is(i, id)) return i;
     return -1;
+}
+
+int shelf_working(void) { return sh.running; }
+void shelf_card_away(void) {
+    if (!sh.job && !sh.page) shelf_n = shelf_tn = 0;
+    sh.checked = 0;
 }
 
 /* The folder (".<id>") an install or remove is replacing, else 0: addon.c starts no app there. The
@@ -983,18 +1077,39 @@ int shelf_themes_read(const char *text, shelf_theme *out, int max) {
     return n;
 }
 
+static const char *cache_path(const char *pod, const char *old) {
+    if (access(old, 0)) return pod;
+    if (access(pod, 0)) return old;
+    /* A truncated catalogue mustn't hide a usable older one on an offline card. */
+    unsigned n;
+    char *list = read_all(pod, TH_CAP, &n);
+    shelf_theme theme;
+    shelf_app app;
+    int usable =
+        !strcmp(pod, TH_LIST) ? shelf_themes_read(list, &theme, 1) : shelf_sources(list, &app, 1);
+    free(list);
+    return usable ? pod : old;
+}
+static void cache_save(const char *pod, const char *old, char *text, unsigned n) {
+    char tmp[64];
+    const char *path = cache_path(pod, old);
+    if (path == pod) card_mkdir(SD_STORE);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    blob_io(path, tmp, text, n, 1);
+}
+
 /* The card's copy of themes.list into the Themes tab's rows, on the UI thread with no theme's job
  * running (the page opened with none, a check's end). */
 static void th_load(void) {
     unsigned n = 0;
-    char *text = read_all(TH_LIST, TH_CAP, &n);
+    char *text = read_all(cache_path(TH_LIST, SD_POD "/themes.list"), TH_CAP, &n);
     shelf_tn = shelf_themes_read(text, shelf_themes, TH_MAX);
     free(text);
 }
 
-/* Theme row i's state in dir (the card's TH_DIR, or a staged one): INSTALL without <id>/theme.txt
- * there, else INSTALLED when its version line (in the file's first 510 bytes, as FORMAT.md keeps
- * it) is the list's and UPDATE when it isn't or has none. */
+/* Theme row i's state in dir (the installed folder's parent, or a staged one): INSTALL without
+ * <id>/theme.txt there, else INSTALLED when its version line (in the file's first 510 bytes, as
+ * FORMAT.md keeps it) is the list's and UPDATE when it isn't or has none. */
 static int th_state_in(const char *dir, int i) {
     char path[96], text[512], version[8];
     snprintf(path, sizeof path, "%s/%s/theme.txt", dir, sh_id(i));
@@ -1011,15 +1126,17 @@ static int th_state_in(const char *dir, int i) {
  * SH_CARD when the rename fails. */
 static int th_move(int i, const char *from) {
     char cmd[64], old[64], staged_dir[96];
+    const char *dir = card_theme_dir(sh_id(i));
     if (!from) {
-        snprintf(cmd, sizeof cmd, "rm -rf '" TH_DIR "/%s'", sh_id(i));
+        snprintf(cmd, sizeof cmd, "rm -rf '%s/%s'", dir, sh_id(i));
         return system(cmd), SH_OK;
     }
     if (th_state_in(from, i) != ST_INSTALLED) return SH_BAD;
-    mkdir(CARD "/Q2Pod", 0755), mkdir(TH_DIR, 0755);
+    if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(staged_dir, sizeof staged_dir, "%s/%s", from, sh_id(i));
     snprintf(old, sizeof old, STAGING "/%s.old", sh_id(i));
-    snprintf(cmd, sizeof cmd, TH_DIR "/%s", sh_id(i));
+    snprintf(cmd, sizeof cmd, "%s/%s", dir, sh_id(i));
+    if (!access(cmd, 0) && th_state_in(dir, i) == ST_INSTALL) return SH_CARD;
     rename(cmd, old); /* none on a first install */
     int r = rename(staged_dir, cmd) ? (rename(old, cmd), SH_CARD) : SH_OK;
     system("sync");
@@ -1072,14 +1189,14 @@ static int check(void) {
                 m += snprintf(text + m, sizeof text - m, "%s%s%s %s\n",
                               g && !said++ ? "[Games]\n" : "", sh.next[k].dropped ? "-" : "",
                               sh.next[k].repo, sh.next[k].name);
-    if (fresh) mkdir(SH_DIR, 0755), blob_io(SH_LIST, SH_LIST ".tmp", text, m, 1);
+    if (fresh) cache_save(SH_LIST, SD_POD "/sources.list", text, m);
     /* then the themes' list, kept as fetched when a line of it is a theme's (a bad list never
      * replaces one), for the UI thread to read at the check's end (th_load) */
     char *themes = fresh ? get(TH_URL, &code) : 0;
     shelf_theme one;
     m = themes ? strlen(themes) : 0;
     if (m < TH_CAP && shelf_themes_read(themes, &one, 1))
-        blob_io(TH_LIST, TH_LIST ".tmp", themes, m, 1);
+        cache_save(TH_LIST, SD_POD "/themes.list", themes, m);
     free(themes);
     sh.n = n;
     /* one handle for the apps' requests, all to github.com */
@@ -1138,7 +1255,9 @@ static int install(int i) {
     if (sh.cancel) return SH_CANCELLED;
     if (r) return r;
     system("rm -rf " STAGING); /* an interrupted install's, too */
-    mkdir(SH_DIR, 0755), mkdir(STAGING, 0755), mkdir(SH_DIR "/apps", 0755);
+    card_mkdir(SH_DIR);
+    mkdir(STAGING, 0755);
+    if (!th) mkdir(SH_DIR "/apps", 0755);
     if ((r = room(size, &sh.need))) return r;
     staged(part, sizeof part, i, ".part");
     void *f = fopen(part, "wb");
@@ -1162,9 +1281,9 @@ static int install(int i) {
         r = th_move(i, path);
     } else if (!r) {
         sh.stage = 3;
-        addon_quit(apps[i].dir); /* a card app: its files closed first */
+        if (!addon_quit(apps[i].dir)) r = SH_CARD;
         app_file(path, sizeof path, apps[i].id, ".tag");
-        r = shelf_place(i);
+        if (!r) r = shelf_place(i);
         char tmp[100];
         snprintf(tmp, sizeof tmp, "%s.tmp", path);
         if (!r && !blob_io(path, tmp, tag, strlen(tag), 1)) r = SH_CARD;
@@ -1199,10 +1318,10 @@ static void *sh_worker(void *unused) {
     } else if (sh.job == JOB_LANG) {
         sh.result = languages();
     } else {
-        if (i < TH_ROW) addon_quit(apps[i].dir); /* USB storage may take the card meanwhile */
+        int stopped = i >= TH_ROW || addon_quit(apps[i].dir);
         /* ponytail: read once; USB storage taking the card during the unlinks still says
          * removed */
-        if (card_mounted()) {
+        if (stopped && card_mounted()) {
             if (i >= TH_ROW) { /* the pick's copies first, if it is the pick */
                 sh.note = theme_removing(sh_id(i));
                 th_move(i, 0);
@@ -1220,14 +1339,16 @@ static void *sh_worker(void *unused) {
     return 0;
 }
 
-/* sh_tagged's state, else ST_UPDATE for a manual install; a theme's, th_state_in's on TH_DIR. */
+/* sh_tagged's state, else ST_UPDATE for a manual install; a theme's, th_state_in's on the card. */
 static int sh_state(int i) {
     char path[96];
-    if (i >= TH_ROW) return th_state_in(TH_DIR, i);
+    if (i >= TH_ROW) return th_state_in(card_theme_dir(sh_id(i)), i);
     int s = sh_tagged(&apps[i]);
     if (s >= 0) return s;
     if (*apps[i].bin) {
-        snprintf(path, sizeof path, CARD "/%s", apps[i].bin);
+        char dir[APP_DIR_SIZE];
+        installed_dir(i, dir);
+        snprintf(path, sizeof path, "%s/%s", dir, inside(i, apps[i].bin));
         if (file_mode(path) == 0100000) return ST_UPDATE;
     }
     return ST_INSTALL;
@@ -1324,7 +1445,9 @@ static void sh_start(int job, int i);
 static int needs_missing(int i, int *out) {
     char path[96], raw[512], ids[NEEDS_MAX][16]; /* 16: addon.c's APP_ID */
     int n = 0;
-    snprintf(path, sizeof path, CARD "/%s/q2app", apps[i].dir);
+    char dir[APP_DIR_SIZE];
+    installed_dir(i, dir);
+    snprintf(path, sizeof path, "%s/q2app", dir);
     if (!state_read(path, raw, sizeof raw)) return 0;
     for (int k = 0, found = needs_ids(raw, ids); k < found; ++k) {
         int j = sh_find(ids[k]), seen = 0;
@@ -1610,13 +1733,14 @@ static int sh_check(void *ctx, event_t *event) {
  * when the last whole check is over SH_STALE_MS old (or none), a request per tagged app; while
  * Smart Wi-Fi brings the radio back, once its link is up. */
 int shelf_open(void *ctx, event_t *event) {
+    card_prepare();
     if (sh.page || !(sh.page = page_open("apps_page", sh_closed, page_keyup))) return 0;
     /* an erase can run from Configuration before it opens; a check and the language pack's job
      * load the list themselves */
     if (sh.job != JOB_CHECK && sh.job != JOB_LANG && !shelf_n) {
         unsigned n = 0;
         int own;
-        char *list = read_all(SH_LIST, 1u << 16, &n);
+        char *list = read_all(cache_path(SH_LIST, SD_POD "/sources.list"), 1u << 16, &n);
         shelf_n = custom_sources(list, apps, &own);
         free(list);
     }

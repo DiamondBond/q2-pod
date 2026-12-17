@@ -559,7 +559,7 @@ class Wake:
 def test_a_song_on_the_app_s_own_server_starts_the_app_and_waits_for_it(fw, queue, mcl):
     w = Wake(fw, queue, mcl, running=False, answers_at=4)
     w.run(w.start(0))
-    assert w.ran == [b'/bin/sh /mnt/mmc/.a/run'] and w.tries == 4 and w.slept == 3 * 100000 and w.played == [LOCAL]
+    assert w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run'] and w.tries == 4 and w.slept == 3 * 100000 and w.played == [LOCAL]
 
 
 @in_fork
@@ -594,7 +594,7 @@ def test_a_start_meanwhile_ends_the_wait_and_its_song_alone_plays(fw, queue, mcl
     w.run(first)
     assert w.slept == 100000 and w.played == []
     w.run(w.jobs[-1])
-    assert w.played == [b'https://x/b.flac'] and w.ran == [b'/bin/sh /mnt/mmc/.a/run']
+    assert w.played == [b'https://x/b.flac'] and w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
 
 
 # The URL goes to stock's player past ringnav_start_player, which moves a source app off the PCM and refuses under a
@@ -607,7 +607,7 @@ def test_something_else_started_during_the_wait_keeps_the_sound(fw, queue, mcl, 
     on = {'game': lambda: setattr(gm, 'pid', 4321) or setattr(gm, 'audio', 1), 'source': lambda: source(fw)}
     w.later = on[what]  # a game with audio=1 or a source app starts while the song waits
     w.run(w.start(0))
-    assert w.slept == 100000 and w.played == [] and w.ran == [b'/bin/sh /mnt/mmc/.a/run']
+    assert w.slept == 100000 and w.played == [] and w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
 
 
 # A song that didn't wait for its app goes to the player as before, whatever else reads as playing: ringnav_start_player
@@ -628,7 +628,7 @@ def test_a_second_song_while_the_app_starts_waits_without_starting_it_again(fw, 
     w.start(0)
     w.ms += 1000
     w.run(w.start(3))  # its loop's pid file not there yet: still starting
-    assert w.ran == [b'/bin/sh /mnt/mmc/.a/run'] and w.slept == 100000 and w.played == [b'http://127.0.0.1/d.flac']
+    assert w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run'] and w.slept == 100000 and w.played == [b'http://127.0.0.1/d.flac']
 
 
 def test_a_url_queue_takes_web_urls_and_card_paths_alone(fw):

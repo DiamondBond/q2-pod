@@ -1,5 +1,6 @@
 /* Home (docs/ipod.md): its art and the pan, the pane beside the list, its lists and their layout;
  * and Classic's Now Playing art, slanted, which shares the pan's filter. */
+#include "card_paths.h"
 #include "coverflow.h"
 
 /* Home's without a theme's pane (home_pane_paint), at 290px (stock's: 110) */
@@ -671,13 +672,15 @@ static int pane_tint(void *bitmap, int look) {
 static int pane_app(canvas_t *canvas, int x, int y) {
     const theme_t *T = theme();
     int flat = flat_pages(), look = flat ? 1 + ipod_light() : 0, w = 0, h = 0;
-    unsigned bitmap[64]; /* bitmap_t */
-    char name[72];
+    unsigned bitmap[64];                   /* bitmap_t */
     if (flat && !T->pane_icon_x) return 0; /* a flat pane that doesn't follow the rows */
-    tk_snprintf(name, sizeof name, "file:///mnt/mmc/.%s/pane.png", shortcut_app());
-    if (tk_strcmp(home.app_name, name) || (home.app_look != look && home.app_look >= 0)) {
+    const char *id = shortcut_app();
+    if (tk_strcmp(home.app_name, id) || (home.app_look != look && home.app_look >= 0)) {
+        char dir[APP_DIR_SIZE], name[APP_DIR_SIZE + 16];
+        card_app_dir(dir, id);
+        tk_snprintf(name, sizeof name, "file://%s/pane.png", dir);
         home.app_look = -1;
-        tk_snprintf(home.app_name, sizeof home.app_name, "%s", name);
+        tk_snprintf(home.app_name, sizeof home.app_name, "%s", id);
         if (picture_size(name + 7, &w, &h) && w && h && w <= PANE_APP_PX && h <= PANE_APP_PX &&
             !widget_load_image(home.art, name, bitmap)) {
             if (pane_tint(bitmap, look)) home.app_look = look;

@@ -4,12 +4,25 @@ You'll need a charged Shanling Q2, a microSD card, a USB-C cable and a computer 
 
 ## 1. Install Q2 Pod
 
+**Before updating an existing card**, make a backup that includes hidden files if you might go back to older firmware. Older versions may miss apps, themes, ratings and scrobble settings after the move. Restore the backup if you downgrade.
+
 1. Download `update.tar` from the [latest release](https://github.com/DiamondBond/q2-pod/releases/latest).
 2. Turn on the Q2 and connect it to your computer. Open the card drive.
 3. Copy `update.tar` to the card's top level. Leave it packed. Eject the drive and unplug the Q2.
 4. On the Q2, select **System settings → System Update → TF card update**. Leave the card in until the Q2 restarts.
 
 Home appears. The first time, Setup opens over it. Select **Get Started** to choose Wi-Fi, language, playback, system, power and theme settings, or **Skip** to go straight to Home. Press Centre to close Tips. You can see them again under **System settings → About → Tips**.
+
+### Where Q2 Pod keeps its files
+
+At startup and after USB storage disconnects, Q2 Pod moves its files into the hidden `.q2/` folder. Turn on **Show Hidden Files** in your file manager to see it. Keep `update.tar` at the card’s top level. Your music, books, EQ presets and radio stations stay where you put them.
+
+- `.q2/apps/` holds apps that support the move, including their saved data. Leave other app folders and `.rockbox/` in place. You can keep using the same release ZIPs.
+- `.q2/themes/` holds installed themes. Theme Studio uses `.q2/theme.txt` and `.q2/images/`. The [boot logo](boot.md) goes in `.q2/boot/`. Older `Q2Pod/` exports still work.
+- `.q2/data/` holds ratings, scrobble settings and new scrobble logs. If you already have a `.scrobbler.log` at the root, the player keeps using it and its `.sent` history there for desktop uploaders.
+- `.q2/store/` holds the App Store’s records. Your own list stays at `.q2/custom-sources.list`.
+
+A busy app or a full or read-only card can delay a move. Q2 Pod keeps using the old location and tries again on the next mount. If both copies exist, it keeps them separate. An app or theme left at the root can appear again after you remove the copy in `.q2/`.
 
 ### Play your first song
 

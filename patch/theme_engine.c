@@ -1,5 +1,6 @@
 /* The theme engine: Light Mode's flip, the themes table, the settings it reads, accent(), theme(),
  * scheme() and the accent's tones. */
+#include "card_paths.h"
 #include "navigation.h"
 
 /* A setting under section in the stock config.ini, a decimal 0 to n - 1 (write_int_config writes
@@ -415,8 +416,9 @@ static int shortcut_target(void) {
 int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP; }
 /* Whether the Shortcut's card app's binary is on the card, a stat (bar_sync asks it). */
 int shortcut_app_there(void) {
-    char bin[64];
-    tk_snprintf(bin, sizeof bin, "/mnt/mmc/.%s/q2-%s", shortcut_app(), shortcut_app());
+    char bin[64], dir[APP_DIR_SIZE];
+    card_app_dir(dir, shortcut_app());
+    tk_snprintf(bin, sizeof bin, "%s/q2-%s", dir, shortcut_app());
     return bin_available(bin);
 }
 int ipod_home(void) { return accent(), st.home; }

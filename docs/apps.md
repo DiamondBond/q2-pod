@@ -31,6 +31,7 @@ Use one `key=value` per line. The scanner reads the first 510 bytes. Keep the ma
 
 | Purpose | Keys and behaviour |
 | --- | --- |
+| Storage | Set `relocatable=1` only if the launcher, helpers and saved data work from either app directory. Without it the app stays at the root. |
 | Placement | `row=streaming` (default), `library`, `games` or `network`. A game defaults to Games. `hidden=1` omits the row. |
 | Menu | `name=` sets the title, `search=` the search hint, `qr=1` opens a pairing page and `stop=0` hides Stop. |
 | Startup | Omit `wifi` for on-demand network use. `wifi=0` means offline. `wifi=1` follows the Wi-Fi link. `bt=1` follows Bluetooth and takes precedence. `needs=a,b` lists up to four dependency ids. |
@@ -40,9 +41,22 @@ Use one `key=value` per line. The scanner reads the first 510 bytes. Keep the ma
 
 See [manifest, icons and launcher details](internals.md#card-app-manifest) and [scrobbling](internals.md#scrobbling).
 
+### App directory
+
+Keep shipping `.example/` at the root of the ZIP. With `relocatable=1`, the Store installs a new app in `.q2/apps/example/`. For an upgrade it stops the old app, updates it in place and moves its whole folder before restarting it. A compatible manual install moves on the next mount. Keep the same id so shortcuts, boot selection and dependencies still work.
+
+Q2 Pod sets `Q2_APP_DIR` to the absolute directory when starting a launcher, game or takeover app. Use it for assets, saved files and helpers. On older firmware a shell launcher can find its own directory from `$0`.
+
+```sh
+if [ -z "$Q2_APP_DIR" ]; then
+    Q2_APP_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd) || exit 1
+    export Q2_APP_DIR
+fi
+```
+
 ## Start and stop
 
-- The player waits for `/bin/sh /mnt/mmc/.example/run` on the UI thread. Return immediately if the loop already runs. Otherwise start it in the background and do slow work there. Games and takeover apps launch `q2-example` directly.
+- The player waits for `/bin/sh "$Q2_APP_DIR/run"` on the UI thread. Return immediately if the loop already runs. Otherwise start it in the background and do slow work there. Games and takeover apps launch `q2-example` directly.
 - Write the loop’s decimal PID to `/tmp/q2-example`. On TERM, stop child processes, release audio, finish writes, close card files and remove the PID file last. USB storage waits up to three seconds for all apps together. An update or removal waits up to 20 seconds. Keep shutdown short enough for USB storage.
 - Write status to `/tmp/q2-example.state` by renaming a complete temporary file. Set `hold=1` only while you need to prevent standby and auto power-off. Clear holds when work ends. Expect temporary files to disappear on reboot.
 

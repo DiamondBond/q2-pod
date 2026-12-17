@@ -34,7 +34,7 @@ Q2 Pod can share the device with [Rockbox](https://github.com/DiamondBond/q2-roc
 | What       | Where                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------ |
 | Key check  | `/usr/bin/q2boot` (`patch/boot.c`): exits 0 while Play/Pause (`md-gpio-keys`, 108) is held |
-| App        | `/mnt/mmc/.<id>/q2-<id>`, run from that folder, its output in `q2-<id>.log` there          |
+| App        | `q2-<id>` in `.q2/apps/<id>/` or `.<id>/`, with `Q2_APP_DIR` set and `q2-<id>.log` alongside |
 | Started by | `S90play`, in place of `/release/bin/demo &`                                               |
 
 When the saved choice is an app and Play/Pause is not held, `S90play` waits up to 3 s for the card (`/tmp/mmc_add`); the card's driver polls for it, so it can't tell an empty slot from a card still being read. If the card has the app and its `q2app` says `takeover=1`, it runs the app as a takeover does and appends `exit N` to `q2-<id>.log`; any exit, including 0x51 (81) from Rockbox's **Boot stock OS**, falls through to demo, which starts with its usual name so the watchdog finds it. Install Rockbox from the App Store or by unzipping its `rockbox.zip` to the card's root. An app that hangs keeps Q2 Pod away: hold Play/Pause at the next power-on, or remove its `/.<id>/q2-<id>` with a card reader.
@@ -49,7 +49,7 @@ A card app whose `q2app` says `takeover=1` (caps word `takeover`, [internals.md]
 
 demo cannot start such an app itself, as it takes the screen, the keys and ALSA, so it hands over to `S90play` (addon.c `takeover`, then resume.c `ringnav_hand_over`):
 
-1. With no `/mnt/mmc/.<id>/q2-<id>` it shows "It isn't on the card" and stays.
+1. With no `q2-<id>` in the app directory it shows "It isn't on the card" and stays.
 2. It writes the app's id to `/tmp/q2pod-takeover` (`TAKEOVER_FLAG`), saves Memory Playback's queue and position with stock `save_memoryplay_info` (what power-off does), stops the player and the card apps, and hands back charging (Charge Limit) as at power-on.
 3. `system("killall checkappprocess.sh; killall -9 hciplayer; sync; kill -9 $PPID")`: the watchdog would reboot once demo is gone, and hciplayer holds the DAC's PCM. demo is killed outright, so none of its exit handlers can hang.
 
@@ -69,7 +69,7 @@ After Rockbox exits, the hook stops `bluetoothd`, `bluealsa` and `rtk_hciattach`
 
 ### From the card
 
-Put your logo on the microSD card as `/Q2Pod/boot/boot-logo.jpg`. While Q2 Pod is running, it checks the file on each card mount (including startup and leaving USB storage mode) and copies it to `/mnt/data/boot-logo.jpg`, through a synced temporary file and rename; the splash is drawn before the card is read, so the new logo shows from the next power-on after synchronization. Booting directly into Rockbox does not import a new card logo; start Q2 Pod once first.
+Put your logo on the microSD card as `/.q2/boot/boot-logo.jpg`. Q2 Pod also recognises the old `/Q2Pod/boot/boot-logo.jpg` and moves it on mount when the destination is free. While Q2 Pod is running, it checks the file on each card mount (including startup and leaving USB storage mode) and copies it to `/mnt/data/boot-logo.jpg`, through a synced temporary file and rename; the splash is drawn before the card is read, so the new logo shows from the next power-on after synchronization. Booting directly into Rockbox does not import a new card logo; start Q2 Pod once first.
 
 - **Size: 320x375, stored turned 90° clockwise as the stock splash is, or upright at 375x320**, which Q2 Pod turns itself with the Q2's own `ffmpeg` (killed after 10 s, `FF_WAIT_MS`: the current logo stays and nothing is shown, as the file was not refused).
 - **Format: 8-bit, three-component baseline JPEG, at most 512 KB** ([Making a logo that works](#making-a-logo-that-works)).

@@ -50,7 +50,7 @@ def check(repo, path, keep=()):
         flags = set()
         for line in text.split('\n'):
             key, _, value = line.rstrip('\r').partition('=')
-            if key in ('root', 'takeover', 'game', 'lang'):
+            if key in ('root', 'takeover', 'game', 'lang', 'relocatable'):
                 if value not in ('0', '1'):
                     raise ValueError(f'Use 0 or 1 for {key}')
                 if value == '1':

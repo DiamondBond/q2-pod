@@ -4644,8 +4644,8 @@ class ShelfMachine(NetMachine):
             elif 'unzip -o' in cmd:
                 for path,data in self.staged: self.files[cmd.split('-d ')[1].split(' ')[0]+'/'+path]=bytearray(data)
             elif ' find ' in cmd: self.files[out]=bytearray(''.join(path+'\n' for path,_ in self.staged).encode())
-            elif cmd.startswith('rm -rf /mnt/mmc/.q2/staging'):
-                for f in [f for f in self.files if f.startswith('/mnt/mmc/.q2/staging')]: del self.files[f]
+            elif cmd.startswith('rm -rf /mnt/mmc/.q2/store/staging'):
+                for f in [f for f in self.files if f.startswith('/mnt/mmc/.q2/store/staging')]: del self.files[f]
         return super().hook(u,address,size,unused)
 def apps_open(m):
     assert m.call(address=payload_syms['shelf_open'],args=(0,m.event,0,0),gap=0,count=5_000_000)==0
@@ -4666,7 +4666,7 @@ class ResumeMachine(QueueMachine):
         self.handlers[payload_syms['stock_seek_time_trampoline']]='r:player_seek_time'
         self.epoch=1700000000
         self.mock('tk_snprintf','strstr@GLIBC_2.0')
-        self.mock('pthread_mutex_lock@GLIBC_2.0','pthread_mutex_unlock@GLIBC_2.0')  # scrobble.c's log lock
+        self.mock('mkdir@GLIBC_2.0','pthread_mutex_lock@GLIBC_2.0','pthread_mutex_unlock@GLIBC_2.0')  # scrobble.c's data folder and log lock
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
         if not name.startswith('r:'): return super().hook(u,address,size,unused)
@@ -4712,7 +4712,7 @@ def chapter(m,r,start,end,path=book):
 
 def counts(m): return [(k,n) for k,n in struct.iter_unpack('<II',m.files.get('/mnt/data/ringnav-plays',b'')) if k]
 
-def logged(m): return len(m.files.get('/mnt/mmc/.scrobbler.log',b'').split(b'\n'))-4
+def logged(m): return len(m.files.get('/mnt/mmc/.q2/data/scrobbler.log',b'').split(b'\n'))-4
 
 def settings_page(hook,view_name,config={},stock_rows=2,bt=1,boot=False,cls=QueueMachine,sub=0):
     m=cls(); m.config.update(config); m.restack=True

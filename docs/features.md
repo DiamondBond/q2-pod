@@ -27,7 +27,7 @@
   </tr>
   <tr valign="top">
     <td><b>Ratings</b></td>
-    <td>Rate songs, albums and artists from 0 to 5 hearts, then browse Top Rated, Loved, rated albums and rated artists. Five hearts is a favourite. A copy stays on the card as <code>.ratings.tsv</code>.</td>
+    <td>Rate songs, albums and artists from 0 to 5 hearts, then browse Top Rated, Loved, rated albums and rated artists. Five hearts is a favourite. A copy stays on the card as <code>.q2/data/ratings.tsv</code>.</td>
   </tr>
   <tr valign="top">
     <td><b>Playback</b></td>
