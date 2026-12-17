@@ -3,6 +3,7 @@ before stock's decoder sees it, read once at the first draw of a start the faile
 bitmap of our own and drawn: bar.png over the flat status bar, select.png behind the selected row, playing.png under
 Now Playing and backdrop.png under the lists."""
 import ctypes as C
+import math
 import struct
 import zlib
 
@@ -174,10 +175,10 @@ def test_the_pictures_are_read_once_and_a_bad_one_not_again(fw, card, world):
 
 
 # The selection
-def selection(fw, card, files, theme='compact', base=None, width=375):
+def selection(fw, card, files, theme='compact', base=None, width=375, lines=(), **config):
     """A lit list of four rows (width wide: a grid's tiles under half the list's) on a pick's start, its second
     selected and painted: (Pictures, canvas)."""
-    picked(fw, card, files, theme, base=base)
+    picked(fw, card, files, theme, lines, base, **config)
     ui = Ui(fw)
     for flag, value in (('g_backlight_status', 1), ('g_usblink_status', 0), ('g_poweroff_state', 0)):
         g(fw, flag, value)
@@ -206,6 +207,31 @@ def test_a_picks_tile_is_the_selected_rows_ground_by_nine_patch(fw, card, theme)
 def test_with_no_tile_or_on_a_grid_the_selection_is_the_themes_own(fw, card, theme, files, width):
     pics, canvas = selection(fw, card, files, theme, width=width)
     assert not pics.nine and (canvas.fills or canvas.rounded)
+
+
+@pytest.mark.parametrize('lines, x, y, radius', [((), 6, 0, 24), ((b'corners 8 10 2',), 10, 2, 8), ((b'corners 30 10 2',), 10, 2, 22)])
+def test_under_rounded_corners_a_corners_line_shapes_the_selected_rows_bar(fw, card, lines, x, y, radius):
+    """Compact's bar: SEL_INSET in and a pill without the line; with it, in by its X and Y, its corners its radius,
+    a pill's at most. Each end's part pixels reach as far in as the corner's arc."""
+    _, canvas = selection(fw, card, {}, lines=(b'accent #336699', *lines), ROUNDED=1)
+    rows = {}
+    for fx, fy, w, h, color in canvas.fills:
+        rows.setdefault(fy, []).append((fx, w, color))
+    assert sorted(rows) == list(range(48 + y, 96 - y))
+    whole = {fy: [(fx, w) for fx, w, _ in row if w > 1] for fy, row in rows.items()}
+    assert all(len(v) == 1 for v in whole.values())
+    corner = {*range(48 + y, 48 + y + radius), *range(96 - y - radius, 96 - y)}
+    for fy, row in rows.items():  # between the corners, and at a pill's middle: the bar's whole width, one fill
+        assert fy in corner or row == [(x, 375 - 2 * x, row[0][2])]
+    assert whole[72] == [(x, 375 - 2 * x)] and len(rows[72]) == 1
+    top = radius - math.sqrt(radius / 4 - 1 / 64)  # how far in the arc is an eighth of a pixel down the corner
+    assert whole[48 + y] == whole[95 - y] and abs(whole[48 + y][0][0] - x - top) <= 1
+
+
+@pytest.mark.parametrize('rounded, box', [(0, ((0, 48, 375, 48), 0)), (1, ((10, 50, 355, 44), 8))])
+def test_minimals_card_takes_a_corners_line_under_rounded_corners_alone(fw, card, rounded, box):
+    _, canvas = selection(fw, card, {}, 'minimal', lines=(b'accent #336699', b'corners 8 10 2'), ROUNDED=rounded)
+    assert [(r, radius) for r, _, radius in canvas.rounded] == [box] and not canvas.fills
 
 
 @pytest.mark.parametrize('theme', ['modern', 'compact'])

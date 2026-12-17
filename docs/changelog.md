@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.0.5**:
+  - An installed theme can bring its own accent colours. **Display → Appearance → Accent** then lists them by name instead of reading **Accent: Theme**, and the one you pick is kept across restarts.
+  - With **Rounded Corners** on, the selected row's round ends in Modern and in installed themes are smooth curves instead of steps. An installed theme can also set how round its selected row is and how far it sits in from the row's edges.
   - Library lists and search results load faster on large music collections. Sorting albums and hiding duplicates use less memory.
   - **Shuffle Albums** and **Shuffle Folders** start faster. If the output disconnects before Now Playing opens, the old queue stays in place.
   - Import Settings now replaces old choices such as Rounded Corners even when the other player saved their names with different spacing or capital letters.

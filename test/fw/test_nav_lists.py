@@ -2125,11 +2125,35 @@ def test_a_pill_gradient_rounds_both_ends_alike(fw):
     insets = [inset(y) for y in range(h)]
     assert insets == insets[::-1] and insets[0] > h // 4 and insets[h // 2 - 1] <= 1
     assert insets[:h // 2] == sorted(insets[:h // 2], reverse=True)
-    for y in range(h):  # an end's part pixel sits just outside the band, both sides alike
-        edge = [(color >> 24, x) for color, x, w in rows[y] if w == 1]
-        if edge:
-            assert [a for a, _ in edge] == [edge[0][0]] * 2 and 0 < edge[0][0] <= 255
-            assert sorted(x for _, x in edge) == [inset(y) - 1, 120 - inset(y)]
+    for y in range(h):  # an end's part pixels run up to the band, fuller toward it, both sides alike
+        left = [(x, color >> 24) for color, x, w in rows[y] if w == 1 and x < 60]
+        right = [(119 - x, color >> 24) for color, x, w in rows[y] if w == 1 and x >= 60]
+        assert left == right and [x for x, _ in left] == list(range(inset(y) - len(left), inset(y)))
+        alphas = [a for _, a in left]
+        assert alphas == sorted(alphas) and all(0 < a < 255 for a in alphas)
+
+
+@pytest.mark.parametrize('h, radius', [(32, 16), (28, 8), (39, 19), (48, 24)])
+def test_a_pill_s_end_pixels_take_the_arc_s_coverage(fw, h, radius):
+    """Each pixel of a round end is the band's colour at the share of it inside the arc, within 20 of 255 (four
+    heights a band stand for its area): where the arc runs shallow, at the end's top and bottom, a row shades over
+    every pixel it crosses, so the end reads as a curve."""
+    canvas = Canvas(fw)
+    rows = gradient(fw, canvas, (0, 0, 120, h), 0x404040, 0x404040, 0x404040, radius)
+    def inside(x, y, n=16):  # the share of pixel (x, y) in a box of rows h whose left end is rounded by radius
+        hits = 0
+        for a in range(n):
+            for b in range(n):
+                px, py = x + (a + .5) / n, y + (b + .5) / n
+                cy = min(max(py, radius), h - radius)
+                hits += px >= radius or math.hypot(radius - px, cy - py) <= radius
+        return hits * 255 / n ** 2
+    for y in range(h):
+        alpha = dict.fromkeys(range(radius), 0)
+        for color, x, w in rows[y]:
+            alpha.update((k, color >> 24) for k in range(x, min(x + w, radius)))
+        assert all(abs(alpha[x] - inside(x, y)) <= 20 for x in range(radius)), y
+    assert sum(w == 1 for _, _, w in rows[0]) >= 6  # the top row's arc crosses three pixels or more at each end
 
 
 def pill(fw, ui, h, children, inset=0):
