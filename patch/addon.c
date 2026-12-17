@@ -1204,6 +1204,7 @@ int addon_games(void) { return addon_scan(), ap.cnt[ROW_GAMES]; }
 int addon_games_last(void) { return ap.cnt[ROW_GAMES]; }
 ROW_FIELD(addon_game_name, ROW_GAMES, name)
 int addon_game_front(void) { return gm.pid && !gm.native; }
+int addon_game_dimmed(void) { return gm.pid && gm.dim; }
 /* chord_gate's Centre drop skipped: a gameview game in front, or an eaten Centre, whose repeats and
  * release it would otherwise drop within CHORD_MS of an edge press, leaving the eat bit set */
 int addon_game_keys(void) { return (gm.view && addon_game_front()) || (gm.eat & GAME_CENTER); }

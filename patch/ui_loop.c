@@ -142,6 +142,7 @@ int ringnav_sleep(void *loop) {
     thumb_poll();
     lyric_poll();
     keep_lit_poll();
+    dim_poll();
     info_poll();
     np_art_poll();
     if ((st.np_slide && widget_get_prop_int(st.np_slide, "value", 0)) || /* off the art page */

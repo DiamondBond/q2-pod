@@ -280,7 +280,45 @@ void vol_step(unsigned key) {
     device_set_volume(value, 1);
     write_int_config(value, "PLAYSET", "VOLUME");
 }
+/* check_to_poweroption counts the screen's seconds down to zero. Follow that timer so a
+ * page keeping the display awake (or a wheel turn) also cancels the warning. Only the
+ * panel changes, never the saved brightness. Stock restores it on waking from dark. */
+static int dimmed, dim_touch;
+
+static void undim(void) {
+    if (dimmed && g_backlight_status) toolSetBackLight(g_lightness + 1);
+    dimmed = 0;
+}
+
+void dim_poll(void) {
+    int left = I(g_backlight_time, 0);
+    if (addon_game_dimmed()) {
+        dimmed = 0; /* the game owns the panel, even behind Now Playing */
+        return;
+    }
+    if (!g_backlight_status || left <= 0 || left > 3 || !g_lightness || addon_game_front()) {
+        undim();
+    } else if (!dimmed) {
+        toolSetBackLight(1);
+        dimmed = 1;
+    }
+}
+
+/* Consume the whole waking gesture, including a drag off the row. A new down starts
+ * afresh even if the preceding up was lost. Physical controls still perform their action. */
+static int dim_input(unsigned type) {
+    if (type == EVT_POINTER_FIRST) dim_touch = dimmed && g_backlight_status;
+    if (dimmed && (type == EVT_POINTER_FIRST || type == EVT_KEY_DOWN)) {
+        undim();
+        if (g_backlight_status) reset_poweroptions_timer(1, 1, 1);
+    }
+    if (!dim_touch || type < EVT_POINTER_FIRST || type > EVT_POINTER_ABORT) return 0;
+    if (type == EVT_POINTER_UP_BEFORE - 1 || type == EVT_POINTER_ABORT) dim_touch = 0;
+    return 1;
+}
+
 int ringnav_input(widget_t *wm, event_t *e) {
+    if (e && dim_input((unsigned)I(e, EVENT_TYPE))) return 0;
     if (e && tick_gate(e)) return 0;
     if (e && (chord_gate(e) || wake_gate(e))) return 0;
     st.last_input = time_now_ms();

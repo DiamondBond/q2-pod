@@ -3802,6 +3802,19 @@ def backlight(fw):
     return [a[0] for _, a in fw.calls('toolSetBackLight')]
 
 
+def test_the_screen_timeout_leaves_a_games_dim_request_alone_behind_now_playing(fw):
+    g = dimmable(fw)
+    g.feed(DIM, b'1', 500)
+    fw.var('addon__gm', Game).native = 1
+    seconds = fw.var('fw_ctx_g_backlight_time', C.c_int)
+    poll = fw.fn('dim_poll', None)
+    seconds.value = 3
+    poll()
+    seconds.value = 30
+    poll()
+    assert backlight(fw) == [1]
+
+
 def test_a_game_dims_the_panel_and_brings_it_back_the_setting_untouched(fw):
     g = dimmable(fw)
     g.feed(DIM, b'1', 499)
