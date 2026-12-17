@@ -122,6 +122,36 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .themes figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
 .themes figcaption b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
 
+.more-themes { margin-top: 32px; }
+.more-themes summary { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: var(--soft); border-radius: 16px; cursor: pointer; font-weight: 600; }
+.more-themes summary::-webkit-details-marker { display: none; }
+.more-themes summary::before { content: ""; flex: none; width: 18px; height: 18px; margin-right: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
+.more-themes summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 3px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.more-themes[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
+.more-themes summary:hover::after { border-color: var(--text); }
+.more-themes p { color: var(--muted); font-size: 15px; margin: 24px 0 0; }
+.more-themes p b { color: var(--text); font-weight: 500; }
+.more-themes h3 { margin: 28px 0 16px; }
+.more-themes .themes { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 18px 20px; }
+.more-themes .themes:last-child { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.more-themes .themes p { grid-column: 1 / -1; margin: 0; }
+.more-themes figcaption { margin-top: 8px; }
+/* Each preview pairs Home and Now Playing with an 8px gap. */
+.more-themes img { aspect-ratio: 375 / 320; object-fit: cover; object-position: right; }
+.more-themes:has(#preview-home:checked) img { object-position: left; }
+.preview-screen { position: sticky; top: 53px; padding: 12px 0; margin: 8px 0 -12px; background: var(--bg); }
+.preview-screen > div { display: flex; width: fit-content; padding: 3px; border-radius: 12px; background: var(--soft); font-size: 15px; }
+.preview-screen label { position: relative; cursor: pointer; padding: 7px 18px; border-radius: 9px; }
+.preview-screen input { position: absolute; opacity: 0; }
+.preview-screen label:has(:checked) { background: var(--accent); color: var(--on-accent); }
+.preview-screen label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (max-width: 743px) {
+  .more-themes .themes, .more-themes .themes:last-child { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .more-themes .themes p { grid-column: auto; align-self: stretch; }
+  .more-themes .themes a { display: grid; place-items: center; text-align: center; background: var(--soft); aspect-ratio: 375 / 320; border-radius: 10px; padding: 12px; }
+  .more-themes summary { padding: 16px; font-size: 16px; }
+}
+
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
 .store h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; padding: 0; list-style: none; }
@@ -264,7 +294,7 @@ footer a { color: var(--muted); text-decoration: underline; }
 
   <section id="themes">
     <div class="head minor reveal"><p class="kick">Themes</p>
-      <h2>Four handcrafted themes.</h2>
+      <h2>Four built-in themes.</h2>
       <p>Light and dark modes with an auto schedule and Night Shift.</p>
     </div>
     <div class="themes">
@@ -273,6 +303,39 @@ footer a { color: var(--muted); text-decoration: underline; }
       <figure class="reveal" style="--i:2"><img src="img/classic-now-playing.png" width="375" height="320" loading="lazy" alt="Classic theme: Now Playing, with the cover turned at an angle over its reflection"><figcaption><b>Classic</b>The iPod Classic experience.</figcaption></figure>
       <figure class="reveal" style="--i:3"><img src="img/theme-classic-modern.png" width="375" height="320" loading="lazy" alt="Classic Modern theme: flat Quick Settings"><figcaption><b>Classic Modern</b>The classic experience, faithfully upgraded for a new era.</figcaption></figure>
     </div>
+    <details class="more-themes">
+      <summary>13 more themes</summary>
+      <p>Install a theme in <b>Library → App Store → Themes</b>. Choose it in <b>System settings → Display → Appearance → Theme</b>.</p>
+      <div class="preview-screen">
+        <div role="radiogroup" aria-label="Theme preview screen">
+          <label><input type="radio" name="preview" id="preview-home">Home</label>
+          <label><input type="radio" name="preview" checked>Now Playing</label>
+        </div>
+      </div>
+      <h3>Light and dark pairs</h3>
+      <div class="themes">
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/neo.png" width="758" height="320" loading="lazy" alt="Rounded blue selection on charcoal"><figcaption><b>Neo</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/neo-light.png" width="758" height="320" loading="lazy" alt="Rounded blue selection on white"><figcaption><b>Neo Light</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/dial-ink.png" width="758" height="320" loading="lazy" alt="Orange dial markings on black"><figcaption><b>Dial Ink</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/dial.png" width="758" height="320" loading="lazy" alt="Orange dial markings on ivory"><figcaption><b>Dial</b></figcaption></figure>
+      </div>
+      <h3>Type and colour</h3>
+      <div class="themes">
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/oled.png" width="758" height="320" loading="lazy" alt="White lettering on pure black"><figcaption><b>OLED</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/terminus.png" width="758" height="320" loading="lazy" alt="Monochrome pixel lettering"><figcaption><b>Terminus</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/paper.png" width="758" height="320" loading="lazy" alt="Black serif type on cream"><figcaption><b>Paper</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/bunny-bow.png" width="758" height="320" loading="lazy" alt="Pink pixel art and a rabbit with a bow"><figcaption><b>Bunny Bow</b></figcaption></figure>
+      </div>
+      <h3>Retro favourites</h3>
+      <div class="themes">
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/walkman.png" width="758" height="320" loading="lazy" alt="Orange accents on black"><figcaption><b>Walkman</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/zune.png" width="758" height="320" loading="lazy" alt="Oversized lowercase lettering"><figcaption><b>Zune</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/winamp.png" width="758" height="320" loading="lazy" alt="Green text in a dark blue frame"><figcaption><b>Winamp</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/luna-xp.png" width="758" height="320" loading="lazy" alt="Blue title bar on white"><figcaption><b>Luna XP</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cassette.png" width="758" height="320" loading="lazy" alt="Cream and brown tape deck"><figcaption><b>Cassette</b></figcaption></figure>
+        <p><a href="https://github.com/DiamondBond/q2-pod-themes#themes">Full-size previews and credits</a></p>
+      </div>
+    </details>
   </section>
 
   <section id="apps">
