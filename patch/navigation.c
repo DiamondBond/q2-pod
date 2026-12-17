@@ -2649,6 +2649,7 @@ widget_t *ringnav_ui_load(const char *name, widget_t *parent) {
             pl_box_open(root);
         if (time_form(root)) time_open(root);
     }
+    if (root) kb_cursor(root);
     if (root && g_usbmode != 1 && !tk_strcmp(widget_get_prop_str(root, "name", ""), "usbmode_page"))
         st.usb_lun = 0, usb_cover(root), widget_add_timer(root, usb_poll, 500);
     if (root) motion_load(root, np);
