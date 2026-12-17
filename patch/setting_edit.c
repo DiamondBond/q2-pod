@@ -183,6 +183,8 @@ int slider_page(widget_t *top) {
 }
 
 int fields(widget_t *top) {
+    if (accent_editor && top == window_of(accent_editor))
+        return 3; /* Hue, Strength, Hex, then Apply */
     const char *name = top ? widget_get_prop_str(top, "name", "") : "";
     return !tk_strcmp(name, "manualtime_page")      ? 5 + (time_form(top) && !g_time24h_flag)
            : !tk_strcmp(name, "sleepshutdown_page") ? 2
@@ -193,6 +195,7 @@ widget_t *field_widget(widget_t *top, int f) {
     static const char *const names[] = { "tselector_year", "tselector_month", "tselector_day",
                                          "tselector_hour", "tselector_min",   "btn_enter" };
     int n = fields(top);
+    if (n == 3) return 0;                   /* drawn together by accent_preview */
     if (n == 6 && f == 5) return (void *)0; /* AM/PM */
     /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): f is 0..n (field_at, time_rows) */
     return n ? widget_lookup(top, names[f == n ? 5 : n == 2 ? f + 3 : f], 1) : (void *)0;
@@ -217,7 +220,7 @@ void field_set(widget_t *top, int f) {
  * at the ends. */
 int field_key(widget_t *top, unsigned key) {
     int n = fields(top);
-    if (!n || (key != KEY_FWD_BTN && key != KEY_BACK_BTN)) return 0;
+    if (!n || n == 3 || (key != KEY_FWD_BTN && key != KEY_BACK_BTN)) return 0;
     /* a pending Centre would step (or press OK) again. ponytail: it's dropped, not run, so under
      * Classic it can be the switched-off Sleep Timer's flip */
     stop_timer(&ed.edit_press);
@@ -232,7 +235,9 @@ static int edit_single(const void *info) {
     *(volatile unsigned char *)KEY_LOCKOUT = 0; /* stock's wheel lockout after the centre key */
     int n = fields(top), f = field_at(top);
     widget_t *hidden = n && !geom_val(V_TOOLBAR) ? widget_lookup(top, "view_sleep", 1) : (void *)0;
-    if (hidden && !widget_get_visible(hidden)) /* the switch's off: only its row is showing */
+    if (n == 3)
+        accent_turn(top, 0);
+    else if (hidden && !widget_get_visible(hidden)) /* the switch's off: only its row is showing */
         switch_click(0, 0);
     else if (!n) {
         if (slider_page(top)) navigator_back();
@@ -276,6 +281,8 @@ int edit_key(widget_t *top, unsigned key) {
             max = widget_get_prop_int(slider, "max", 100);
         int next = min + clamp_step(value - min, max - min, dir);
         if (next != value) widget_set_prop_int(slider, "value", next);
+    } else if (n == 3) {
+        accent_turn(top, dir);
     } else if (!n) {
         widget_t *button = widget_lookup(top, dir > 0 ? "img_add" : "img_dec", 1);
         char click[0x30];

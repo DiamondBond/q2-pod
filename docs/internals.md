@@ -22,7 +22,7 @@ For the path from a stock ZIP to a playing album, see [How Q2 Pod works](archite
 
 ## Hooks
 
-Checked MIPS prologues redirect into a payload at `0xb00000`, using the final unused `PT_NULL` program header. demo's `.pdr` section, outside every segment, is zeroed for rootfs space ([building.md](building.md)). Trampolines restore the stock GOT base and resume each original function after its PIC setup. Writable input and position state is mapped at `0xbf0000`, a `NOLOAD` section (with any stray `.bss`): the segment's memory size covers it, the file does not.
+Checked MIPS prologues redirect into a payload at `0xb00000`, using the final unused `PT_NULL` program header. demo's `.pdr` section, outside every segment, is zeroed for rootfs space ([building.md](building.md)). Trampolines restore the stock GOT base and resume each original function after its PIC setup. Writable input and position state is mapped at `0xc00000`, a `NOLOAD` section (with any stray `.bss`): the segment's memory size covers it, the file does not.
 
 `HOOKS`, `GRADIENT_LEAF` and `WM_PAINT_LEAF` in `tools/build.py` are the hooked entry points.
 
@@ -614,6 +614,14 @@ The iPod border hook also draws the fast-scroll letter over the list. A step of 
 **The flush.** The UI is drawn landscape (375 x 320) and the panel is portrait, so every flush turns the changed rectangle by 270 degrees into the framebuffer page shown next: `image_rotate` (`0x68cefc`), `soft_rotate_image`, `rotate_bgra8888_image` (`0x6e5150`), whose worker (`0x6e4ee0`) copies each pixel by a 4-byte `memcpy` call, about 45 instructions a pixel, walking the framebuffer down its columns. AWTK keeps two pages, so the rectangle is what changed since that page last showed, this frame's and the last frame's changes. `ringnav_rotate` (`patch/rotate.c`) copies the same pixels to the same places with word loads and stores along the framebuffer's rows, about 6 instructions a pixel; another turn, an empty rectangle, lines or pixels that aren't whole words, or a lock that fails go to stock's body. It writes in another order than stock, which leaves the same page while page and canvas are two buffers, as a flush's are; like stock's, it checks no bounds. On a lock that fails it unlocks both bitmaps before stock's body runs, which stock's doesn't: the graphic buffer's unlock (`0x6a1a10`) does nothing. `test/scenarios/rotate.py` checks it against stock's body byte for byte; `test/fw/test_rotate.py`, which needs no stock firmware and runs on every pull request, checks the same turn pixel by pixel and the cases it leaves to stock.
 
 ## Accent
+
+The built-in picker in `patch/accent_pick.c` maps stored values to visible rows. Custom keeps
+the requested RGB in three decimal keys with suffixes `_R`, `_G` and `_B` on each accent key.
+`save_accent` commits the choice and the channels in one replacement using the settings
+transfer writer. Opening the editor, previewing a colour and cancelling make no writes.
+`custom_cache` in `patch/theme_engine.c` builds both halves from that input. The selection uses
+the first mix toward black or white with 4.5 to 1 text contrast. Separate tones keep the marks
+and progress bars readable on their surfaces. An Auto change selects the other cached half.
 
 iPod's accent ([ipod.md](ipod.md#display-settings); each theme keeps its own; Minimal's own accent uses Graphite's) replaces Shanling red wherever it is drawn:
 the theme's style colors, inline `style:*` colors (a mutable style answers through the same
@@ -1872,7 +1880,10 @@ The writer adds a new section as `[section]\nkey=value\n` straight after the fil
 
 Import merges the approved choices into the current config in one pass. Like stock's `toolsReadConfig`, both directions ignore case and surrounding whitespace in section and key names. This keeps an earlier spelling of a setting on the receiving player from taking precedence at boot. The reader rejects NULs, overlong lines and duplicate settings sections. A missing key in the backup returns that choice to its default. Both import and export sync a temporary file and rename it into place. Only a successful import calls `ringnav_reboot`. Standby and shutdown stay local so importing cannot bypass their warnings.
 
-ponytail: the merged config must fit in 32 KiB, allocated only while importing. A larger file needs a streaming merge. A change to the portable key table needs a reader for the old layout to keep accepting older backups.
+The nine RGB channels follow the original Q2S1 slots. The reader also recognises the preceding
+layout by its length and checksum, restores its accent numbers and clears local RGB keys.
+
+ponytail: the merged config must fit in 32 KiB, allocated only during import or an accent save. A larger file needs a streaming merge. A change to the portable key table needs a reader for the old layout to keep accepting older backups.
 
 ## PNG errors
 

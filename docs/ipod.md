@@ -868,17 +868,25 @@ card from 1.0.1 or earlier, which has no `THEME`, keeps 1.0.1's look, and a Mini
 | Classic Blue (9) | `#447CDD` (Cobalt's)                 | `#447CDD`        |
 | Pink (10)        | `#C96396`                            | `#FFB6DE`        |
 | Red (11)         | `#CA4237`                            | `#CA4237`        |
+| Burgundy (12)    | `#9C6C6C`                            | `#9C6C6C`        |
+| Mountain Green (13) | `#71886E`                         | `#71886E`        |
+| Custom (14)      | Fitted to the track                  | Fitted to the page and white controls |
 
-The selection colours (Minimal's card under that accent, and the tone Classic's gloss band is
-turned to) are Graphite `#424242`, Crimson `#E8123F`, Tidal `#13838D`, Champagne `#8C732C`, Cobalt
-`#2A6AD8`, Tangerine `#C45400` (the orange Q2), Plum `#903868` (the purple Q2), Green `#647F34`
-(the green Q2), Pink `#FFBBDD` and Red `#C3281C` (the red Q2, Shanling's Chinese red). Tangerine, Plum and Green are as close to the shells as white text at 4.5:1 allows,
-and no shade of theirs reads as stock red to the mapper, so a second map would change nothing. Red's darkest blends do read as stock red, which is harmless as no colour is mapped twice: images as they decode, colours in the style hooks. Ivory (7) is
-Minimal's only, and Graphite its default: Classic's cycle goes from Plum to Green, Pink and Red, and a stored `CLASSIC_LIGHT_ACCENT` of 7
-reads as Classic Blue. Green is row 8, after Ivory, so cards that saved 7 keep Ivory. Classic Blue
-(9) is Classic's own and its default: Cobalt's tones under its own gloss band. Pink is row 10, after it: a new accent goes last, so saved values keep. It is the one pale accent
-(`bright_tone`): the selected row's text, chevron and marks are dark on it, progress fills are `#FFBBDD`, and its light tone is
-for what is under white, such as a switch, and for every mark on Light Mode's paper. Red is row 11, after Pink.
+**Appearance → Accent** opens on the checked colour. Custom comes first, followed by Graphite
+`#424242`, Crimson `#E8123F`, Tidal `#13838D`, Champagne `#8C732C`, Cobalt `#2A6AD8`, Tangerine
+`#C45400`, Burgundy `#8F5958` and Mountain Green `#5E785B`. Minimal adds Ivory at the end.
+Classic and Classic Modern add Classic Blue there. A card theme with its own colours keeps its list.
+
+A preset applies immediately. **Custom** opens the saved colour, or the current selection the first
+time. Turn the wheel between rows and press Centre to edit. Hue wraps in 6° steps. Strength runs
+from pastel to vivid in ten steps. In Hex, turn through 0–9 and A–F and press Centre to advance
+through the six digits. You can also tap either strip or a digit. **Apply** previews the actual
+selection and text. If white and near-black text both fall short of 4.5 to 1 contrast, the button
+also shows the adjusted colour. Apply saves the original input. Return discards the draft.
+
+An older choice of Plum `#903868`, Green `#647F34`, Pink `#FFBBDD` or Red `#C3281C` appears as
+Custom and keeps its original rendering until you change it. Choosing a preset keeps that colour
+available in Custom. The numbers in the table are stored values, independent of picker order.
 
 Existing accent preference values and the red-tone mapping stay compatible; greys and artwork
 remain unchanged by the live accent mapper. See [internals.md](internals.md#accent) for the mapping.
@@ -899,18 +907,15 @@ Classic and Classic Modern share their sets, so a change between them applies at
 
 Rounded Corners starts on in Minimal and off in Modern, Classic and Classic Modern. Every theme insets an album grid's cover inside the tile (`album_children`), so the selection card frames it; Classic and Modern use the accent colour for the card.
 
-Each theme keeps its own accent, and the Accent row follows Theme in each. Minimal's
-(`MINIMAL_ACCENT`) cycles Ivory, Graphite, Crimson, Tidal, Champagne, Cobalt, Tangerine, Plum, Green, Pink, Red;
-its default is Graphite, as its preset, and Rounded Corners is on until chosen off; Ivory draws Graphite's greys with its own fills (the progress bars, a source app's, the
+Minimal (`MINIMAL_ACCENT`) starts on Graphite with Rounded Corners on. Ivory draws Graphite's greys with its own fills (the progress bars, a source app's, the
 PEQ curve and the visualizer) in `MINIMAL_FILL`, white on the dark track; a scrub's fill is pure
 white. Another accent colours the selection card, those fills and every mapped red, as in Classic,
 and the card keeps the rows' own ink and stock's `#AAAAAA` metadata. Minimal's grey icons and
 codec badges stay grey, but `list_into`, the Bluetooth marks and `list_delete` stay white, as
 their grey copies were only for the off-white card; the edit pages' OK stays off-white in every
-theme. Classic's (`CLASSIC_LIGHT_ACCENT`) is Classic Blue, its own scheme and the default, then
-Graphite, Crimson, Tidal, Champagne, Cobalt, Tangerine, Plum, Green, Pink and Red, each a gloss band turned to
-the accent's colour; Ivory is Minimal's only. Modern's (`ACCENT`, 1.6.5's Classic's key) skips
-Ivory too, and choosing Modern starts it on Cobalt. Now Playing's bar has no thumb:
+theme. Classic and Classic Modern share `CLASSIC_LIGHT_ACCENT` and start on Classic Blue.
+Their presets use Classic's bands. Custom draws a flat selection in every theme.
+Choosing Modern (`ACCENT`) starts it on Cobalt. Now Playing's bar has no thumb:
 stock draws its dragger (a box and knob, the stock theme's blue) unless `border_color` is clear
 and the style has no `icon`, so `playing_page` clears the first in every state and `slider_knobless`
 the second, which stock's default slider style would otherwise supply. 1.3.9 first painted it white, which drew the box at rest.
@@ -952,7 +957,7 @@ own drawing) keeps Minimal's layout under this theme's colours and font.
 
 #### Classic Modern
 
-**Theme: Classic Modern** is Classic in everything, its rows, bar, Home, Now Playing, Cover Flow, accents (`CLASSIC_LIGHT_ACCENT`, Classic Blue first), options, lock screen, toast and the pop-up a card game is given, but for the screens Modern draws flat ([Modern](#modern)): Quick Settings, the slider pages (Brightness, Max Volume, Balance and Default Volume), Update Library and USB mode, the confirm prompts, Set Date and Set Time, the volume panel, the hold menu (a round card on Classic's rows, six before it scrolls) and Cover Flow's flip panel (the same card, six songs showing), Now Playing's More, play mode and heart, and Home's pane where no cover shows: a flat pale grey (`#f2f2f7`, `#1c1c1c` in the dark half) that still follows the rows, each row's icon flat in the half's ink, the caption smaller and grey. The lock screen's info page keeps Classic's colours. Those are Modern's flat screens on Classic's paper, with Classic's typeface for their words and what is on in the colour of Classic's lit Quick Settings tiles: `#207cde` under Classic Blue, another accent's red tone. In the light half Quick Settings' cards sit on a pale grey (`#f2f2f7`), and Set Date's year and month are 6 px apart left of the day. Max Volume's and Default Volume's speakers are Classic's: white on the fill, the far one Classic's grey until the fill reaches it.
+**Theme: Classic Modern** is Classic in everything, its rows, bar, Home, Now Playing, Cover Flow, accents (`CLASSIC_LIGHT_ACCENT`, Classic Blue last), options, lock screen, toast and the pop-up a card game is given, but for the screens Modern draws flat ([Modern](#modern)): Quick Settings, the slider pages (Brightness, Max Volume, Balance and Default Volume), Update Library and USB mode, the confirm prompts, Set Date and Set Time, the volume panel, the hold menu (a round card on Classic's rows, six before it scrolls) and Cover Flow's flip panel (the same card, six songs showing), Now Playing's More, play mode and heart, and Home's pane where no cover shows: a flat pale grey (`#f2f2f7`, `#1c1c1c` in the dark half) that still follows the rows, each row's icon flat in the half's ink, the caption smaller and grey. The lock screen's info page keeps Classic's colours. Those are Modern's flat screens on Classic's paper, with Classic's typeface for their words and what is on in the colour of Classic's lit Quick Settings tiles: `#207cde` under Classic Blue, another accent's red tone. In the light half Quick Settings' cards sit on a pale grey (`#f2f2f7`), and Set Date's year and month are 6 px apart left of the day. Max Volume's and Default Volume's speakers are Classic's: white on the fill, the far one Classic's grey until the fill reaches it.
 
 ### Light Mode
 

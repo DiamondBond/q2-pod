@@ -1971,7 +1971,9 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (speed) st.sel_accent = speed;
         rect_t bar = r;
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
-        if (painter == SEL_STOPS && pill) {
+        if (S->flags & SCHEME_CUSTOM)
+            custom_selection(canvas, S, &bar, pill, pressed);
+        else if (painter == SEL_STOPS && pill) {
             ui_ink_raw(1); /* As on the square band, Graphite stays dark on paper. */
             fill_box(canvas, &bar, RGBA(S->tones[0]), pill);
         } else if (painter == SEL_STOPS) { /* Classic's full-width band */
@@ -2000,7 +2002,10 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         rect_t card = { r.x + in, r.y + vertical, r.w - 2 * in, r.h - 2 * vertical };
         int radius = !corners ? 0 : tile ? SEL_RADIUS : sel_shape(g_menu.at[i], &card);
         unsigned color = S->flags & SCHEME_CARD ? S->fill : S->tones[0];
-        fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
+        if (S->flags & SCHEME_CUSTOM)
+            custom_selection(canvas, S, &card, radius, pressed);
+        else
+            fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
     }
     if (home) {
         if (mark == HOME_MARK_DOT || (!mark && !band)) {
@@ -2278,6 +2283,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     }
     edit_paint(w, canvas);
     rate_fill_paint(w, canvas);
+    if (w && w == accent_editor) accent_preview(canvas);
     if (theme_view && w && P(w, W_PARENT) == theme_view) accent_paint(w, canvas);
     source_paint(w, canvas);
     if (theme()->sb_w) {

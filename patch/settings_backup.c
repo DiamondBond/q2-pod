@@ -61,9 +61,32 @@ static const unsigned char portable[] = {
     POD_HIDE_PODCASTS, POD_HIDE_AUDIOBOOKS, POD_HIDE_SCROBBLES, POD_ADDED_ALBUMS,
     POD_TIDAL_TITLE,   POD_NP_ANIM,
 };
+/* Keep the original channels, even when the selection needs a slightly different fill. */
+static const char *const channels[][3] = {
+    { "ACCENT_R", "ACCENT_G", "ACCENT_B" },
+    { "MINIMAL_ACCENT_R", "MINIMAL_ACCENT_G", "MINIMAL_ACCENT_B" },
+    { "CLASSIC_LIGHT_ACCENT_R", "CLASSIC_LIGHT_ACCENT_G", "CLASSIC_LIGHT_ACCENT_B" }
+};
+static const char *const *rgb_keys(const theme_t *T) {
+    return channels[T->accent_slot == &st.accent           ? 0
+                    : T->accent_slot == &st.minimal_accent ? 1
+                                                           : 2];
+}
+int saved_rgb(const theme_t *T) {
+    const char *const *keys = rgb_keys(T);
+    int rgb = 0;
+    for (int i = 0; i < 3; ++i) {
+        int c = config_value("IPOD", keys[i], 256, -1);
+        if (c < 0) return -1;
+        rgb = rgb * 256 + c;
+    }
+    return rgb;
+}
+
 enum {
     EXTRA = sizeof extra / sizeof *extra,
-    SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS
+    OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS,
+    SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels
 };
 /* A zero slot means the key was absent, otherwise the value plus one. Include the ordered key
  * names in the checksum so a build with a different table cannot apply a value to the wrong row. */
@@ -72,7 +95,7 @@ typedef struct {
     unsigned short value[SLOTS];
 } backup;
 
-static unsigned options(option *keys) {
+static unsigned options(option *keys, unsigned *old) {
     memcpy(keys, extra, sizeof extra);
     int n = EXTRA;
     for (unsigned i = 0; i < sizeof portable; ++i) {
@@ -83,8 +106,11 @@ static unsigned options(option *keys) {
         if (i != SETTING_SHORTCUT) keys[n++] = (option){ setting_keys[i], IPOD, setting_counts[i] };
     for (int i = 0; i < THEME_KEYS; ++i)
         keys[n++] = (option){ theme_keys[i].key, IPOD, theme_keys[i].n };
+    for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
+        for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
+        if (i == OLD_SLOTS) *old = h;
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
         h = fnv(h, (const unsigned char *)keys[i].key);
     }
@@ -105,7 +131,7 @@ static int valid(const option *k, int v) {
  * returns to its default. A section this player hasn't used yet is added only if needed. */
 static int section_write(char *out, int at, int section, const option *keys, const backup *b) {
     int header = 0;
-    for (int i = 0; i < SLOTS; ++i) {
+    for (int i = 0; keys[i].key; ++i) {
         if (!b->value[i] || keys[i].section != section) continue;
         int n = snprintf(out + at, CONFIG_MAX - at, "%s%s%s=%u\n", header ? "" : headers[section],
                          header ? "" : "\n", keys[i].key, (unsigned)b->value[i] - 1);
@@ -140,7 +166,7 @@ static int lookup(const option *keys, int section, const char *line, const char 
     *value = eq + 1;
     while (eq > line && blank(eq[-1])) --eq;
     unsigned len = (unsigned)(eq - line);
-    for (int i = 0; i < SLOTS; ++i)
+    for (int i = 0; keys[i].key; ++i)
         if (keys[i].section == section && strlen(keys[i].key) == len &&
             !strncasecmp(line, keys[i].key, len))
             return i;
@@ -215,17 +241,39 @@ static int config_transfer(const option *keys, backup *b, int restore) {
     return ok;
 }
 
-static int load_backup(backup *b, const option *keys, unsigned schema) {
+/* One replacement under the settings lock. A failed write cannot change even one channel
+ * of a previously active Custom, or leave the preset without the retired colour it replaced. */
+int save_accent(const theme_t *T, int value, unsigned rgb) {
+    const char *const *names = rgb_keys(T);
+    option keys[5] = { { T->accent_key, IPOD, ACCENT_N } };
+    backup b = { .value = { (unsigned short)(value + 1) } };
+    for (int i = 0; i < 3; ++i) {
+        keys[i + 1] = (option){ names[i], IPOD, 256 };
+        b.value[i + 1] = (unsigned short)((rgb >> (16 - 8 * i) & 255) + 1);
+    }
+    return config_transfer(keys, &b, 1);
+}
+
+static int load_backup(backup *b, const option *keys, unsigned schema, unsigned legacy) {
     if (file_mode(BACKUP) != 0100000) return 0;
     void *f = fopen(BACKUP, "rb");
     if (!f) return 0;
     char extra_byte;
-    int ok = fread(b, 1, sizeof *b, f) == sizeof *b && !fread(&extra_byte, 1, 1, f) && !ferror(f);
-    if (fclose(f) || !ok || b->magic != BACKUP_MAGIC ||
-        b->checksum != hash_bytes(schema, (const unsigned char *)b->value, sizeof b->value))
+    unsigned bytes = fread(b, 1, sizeof *b, f);
+    int ok = !fread(&extra_byte, 1, 1, f) && !ferror(f);
+    /* Q2S1 before Custom ended at the theme keys, padded to four bytes. Its missing
+     * channels clear any local swatches. Check its own length, keys and value bounds. */
+    int old = bytes == 8 + ((OLD_SLOTS + 1) & ~1) * 2;
+    int n = old ? OLD_SLOTS : SLOTS;
+    if (fclose(f) || !ok || (!old && bytes != sizeof *b) || b->magic != BACKUP_MAGIC ||
+        b->checksum != hash_bytes(old ? legacy : schema, (const unsigned char *)b->value,
+                                  n * sizeof *b->value))
         return 0;
-    for (int i = 0; i < SLOTS; ++i)
-        if (b->value[i] && !valid(&keys[i], b->value[i] - 1)) return 0;
+    if (old) memset(b->value + OLD_SLOTS, 0, sizeof b->value - OLD_SLOTS * sizeof *b->value);
+    for (int i = 0; i < n; ++i)
+        if (b->value[i] && (!valid(&keys[i], b->value[i] - 1) ||
+                            (old && keys[i].count == ACCENT_N && b->value[i] > 12)))
+            return 0;
     return 1;
 }
 
@@ -234,12 +282,12 @@ int settings_transfer(void *ctx, event_t *event) {
         toast(tr("SD card unavailable"));
         return 0;
     }
-    option keys[SLOTS] = { 0 };
-    unsigned schema = options(keys);
+    option keys[SLOTS + 1] = { 0 };
+    unsigned legacy = 0, schema = options(keys, &legacy);
     backup b = { .magic = BACKUP_MAGIC };
     if (ctx) {
         if (shelf_hold_restart()) return 0;
-        if (!load_backup(&b, keys, schema)) {
+        if (!load_backup(&b, keys, schema, legacy)) {
             toast(tr("No valid settings backup"));
             return 0;
         }

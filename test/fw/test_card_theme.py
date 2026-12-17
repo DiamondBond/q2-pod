@@ -455,7 +455,8 @@ def test_a_grey_accents_silver_still_flips_in_the_light_half(fw, card):
     assert got == fw.fn('ui_ink', C.c_uint, C.c_uint)(rgba(0xd8d8d8)) != rgba(0xd8d8d8)
 
 
-@pytest.mark.parametrize('stored', [dict(MINIMAL_ACCENT=IVORY), dict(MINIMAL_ACCENT=CRIMSON), dict(THEME=2, ACCENT=CRIMSON)])
+@pytest.mark.parametrize('stored', [dict(MINIMAL_ACCENT=IVORY), dict(MINIMAL_ACCENT=CRIMSON), dict(THEME=2, ACCENT=CRIMSON),
+                                    dict(THEME=2, ACCENT=O['CUSTOM_ACCENT'], ACCENT_R=255, ACCENT_G=187, ACCENT_B=221)])
 def test_ivorys_card_and_crimsons_reds_give_way_to_the_accent(fw, card, stored):
     card_start(fw, card, **stored)
     assert scheme(fw)[1] == 0
@@ -1446,11 +1447,12 @@ def test_a_pick_recolours_both_halves_of_a_pair(fw, card, st):
     assert scheme(fw)[0] == tones(0x883344)
 
 
-def test_appearances_accent_names_the_pick_and_its_picker_lists_the_themes_own(fw, card):
+@pytest.mark.parametrize('stored', [{}, dict(ACCENT=O['CUSTOM_ACCENT'], ACCENT_R=255, ACCENT_G=255, ACCENT_B=255)])
+def test_appearances_accent_names_the_pick_and_its_picker_lists_the_themes_own(fw, card, stored):
     card.files[DST] = OWN
     ui = Ui(fw)
     seen = toasts(fw)
-    page = appearance(fw, ui, THEME=str(INDEX['compact']).encode())
+    page = appearance(fw, ui, THEME=str(INDEX['compact']).encode(), **stored)
     parent = page.view()
     assert labels(page, 'Accent') == ['Accent: Blue']
     ui.click(button_of(parent, 'Accent'))

@@ -477,14 +477,14 @@ ACCENT_VALUE = {name.capitalize(): i for i, name in enumerate(host.tools_theme.A
 
 
 @pytest.mark.parametrize('look, key, extra', [(b'0', 'MINIMAL_ACCENT', ['Ivory']), (b'1', 'CLASSIC_LIGHT_ACCENT', ['Classic Blue']),
-                                             (b'2', 'ACCENT', [])])
+                                             (b'2', 'ACCENT', []), (b'3', 'CLASSIC_LIGHT_ACCENT', ['Classic Blue'])])
 def test_accent_picker_marks_the_active_colour_and_updates_the_appearance_row(fw, look, key, extra):
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=look, **{key: b'0'})
     parent = page.view()
     ui.click(button_of(parent, 'Accent'))
     assert page.title() == 'Accent'
-    order = ['Graphite', 'Crimson', 'Tidal', 'Champagne', 'Cobalt', 'Tangerine', 'Plum', 'Green', 'Pink', 'Red'] + extra
+    order = ['Custom', 'Graphite', 'Crimson', 'Tidal', 'Champagne', 'Cobalt', 'Tangerine', 'Burgundy', 'Mountain Green'] + extra
     assert picks(page.view()) == [(name, 'select' if name == 'Graphite' else 'unselect') for name in order]
     ui.click(button_of(page.view(), 'Tidal'))
     ui.click(button_of(page.view(), 'Tidal'))
@@ -494,10 +494,10 @@ def test_accent_picker_marks_the_active_colour_and_updates_the_appearance_row(fw
 
 
 @pytest.mark.parametrize('look, stored, name', [
-    ('1', '9', 'Classic Blue'), ('1', '7', 'Classic Blue'), ('1', '8', 'Green'), ('1', '10', 'Pink'), ('1', '11', 'Red'),
-    ('1', '12', 'Classic Blue'), ('0', '7', 'Ivory'), ('0', '8', 'Green'), ('0', '9', 'Graphite'), ('0', '10', 'Pink'), ('0', '11', 'Red'),
-    ('2', '9', 'Graphite'), ('2', '10', 'Pink'), ('2', '11', 'Red')])
-def test_a_saved_accent_keeps_its_name(fw, look, stored, name):
+    ('1', '9', 'Classic Blue'), ('1', '7', 'Classic Blue'), ('1', '15', 'Classic Blue'), ('1', '12', 'Burgundy'),
+    ('0', '7', 'Ivory'), ('0', '9', 'Graphite'), ('2', '9', 'Graphite'), ('2', '13', 'Mountain Green'),
+    *((look, value, 'Custom') for look in '012' for value in ('6', '8', '10', '11'))])
+def test_a_saved_accent_in_appearance(fw, look, stored, name):
     ui = Ui(fw)
     key = {'0': 'MINIMAL_ACCENT', '1': 'CLASSIC_LIGHT_ACCENT', '2': 'ACCENT'}[look]
     page = appearance(fw, ui, THEME=look.encode(), **{key: stored.encode()})

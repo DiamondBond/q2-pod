@@ -6011,7 +6011,7 @@ print(f'Home pan on MIPS: {frame_cost} instructions a frame (every DRIFT_TICK_MS
 ps=payload_syms; RED=(0xff,0x14,0x48)
 # WCAG contrast of each preset: white text on the bar's top, the progress fill on its track, and
 # white on the red tone (Graphite's silver is chosen for its lit look instead; Crimson is stock).
-for i,(top,bottom,light,tone,_) in enumerate(ACCENTS):
+for i,(top,bottom,light,tone,_) in enumerate(ACCENTS[:O['CUSTOM_ACCENT']]):
     pale=perceived(top)>O['GLYPH_LIGHT_MAX']  # Pink: near-black text on it, white on its light tone alone
     assert ratio(0x171717 if pale else 0xffffff,top)>=4.5 and ratio(light,O['TRACK_COLOR'])>=3,i
     assert i in (0,O['CRIMSON'],O['MINIMAL_ACCENT']) or ratio(0xffffff,light if pale else tone)>=3,i
@@ -6021,15 +6021,16 @@ assert ratio(O['NP_ARTIST_RGB'], 0) > ratio(0xaaaaaa, 0) >= 7
 passed()
 def rgba(r,g,b,a=255): return r|g<<8|b<<16|a<<24
 def blend(t,k,to,a=255): return rgba(*(round(t*x+k) for x in to),a)
-for (preset,accent),column in ((p,c) for p in enumerate(ACCENTS) for c in (2,3)):  # light and red tones
+for (preset,accent),column in ((p,c) for p in enumerate(ACCENTS[:O['CUSTOM_ACCENT']]) for c in (2,3)):  # light and red tones
     hi=(accent[column]>>16,accent[column]>>8&255,accent[column]&255)
     same=preset==O['CRIMSON']
-    # Red's tones sit near stock red, so its darkest blends would map again; nothing maps a colour
-    # twice (images as they decode, colours in the style hooks), so it alone may.
-    again=accent[0]!=0xc3281c
+    # Red and Burgundy overlap stock red's blends. Image edges are only mapped once,
+    # but a slider's final tone passes the style hook again and must stay exact.
+    again=accent[0] not in (0xc3281c,0x8f5958)
+    assert mapped(color_t(accent[column]),preset,column)==color_t(accent[column])
     for c in (rgba(0,0,0),rgba(255,255,255),rgba(0x80,0x80,0x80),rgba(0x2b,0x2b,0x2b,0x40),  # greys
               rgba(0xff,0x9f,0x0a),rgba(0x16,0x9a,0xa6),rgba(0xff,0,0xff),rgba(0x0a,0x84,0xff),  # other hues
-              *(color_t(c) for a in ACCENTS for c in a if a is not ACCENTS[1])):  # accents never map again
+              *(color_t(c) for a in ACCENTS for c in a if a not in (ACCENTS[1],ACCENTS[12]))):  # outside stock red blends
         assert mapped(c,preset,column)==c,(preset,hex(c))
     table=[(rgba(*RED),blend(1,0,hi)),                         # pure red
            (rgba(*RED,0x40),blend(1,0,hi,0x40)),               # translucent #FF144840: alpha kept
@@ -6063,11 +6064,11 @@ Machine.hook=hook
 C={'THEME':'1'}; K='CLASSIC_LIGHT_ACCENT'; BLUE=9  # Classic Blue's row
 M={'THEME':'2'}
 for config,preset in (({},0),({**C,K:'1'},1),({**C,K:'2'},2),({**C,K:'3','HOME':'1'},3),({**C,K:'7'},BLUE),({**C},BLUE),
-                      ({**C,K:'12'},BLUE),({**C,K:'4'},4),({**C,K:'5'},5),({**C,K:'6'},6),({**C,K:'9'},BLUE),({'ACCENT':'1'},0),
+                      ({**C,K:'15'},BLUE),({**C,K:'4'},4),({**C,K:'5'},5),({**C,K:'6'},6),({**C,K:'9'},BLUE),({'ACCENT':'1'},0),
                       ({'MINIMAL_ACCENT':'1'},1),({'MINIMAL_ACCENT':'6'},6),({'MINIMAL_ACCENT':'7'},0),({'MINIMAL_ACCENT':'8'},8),({**C,K:'8'},8),
                       ({**C,'MINIMAL_ACCENT':'2'},BLUE),({**C,'ACCENT':'2'},BLUE),({'ACCENT':'2','THEME':'0'},0),({'MINIMAL_ACCENT':'2','THEME':'9'},2),  # 9: past the themes, Minimal
                       ({**M,'ACCENT':'1'},1),({**M,'ACCENT':'2'},2),({**M,'ACCENT':'3','HOME':'1'},3),({**M,'ACCENT':'7'},0),({**M},0),
-                      ({**M,'ACCENT':'12'},0),({**M,'ACCENT':'10'},10),({**C,K:'10'},10),({'MINIMAL_ACCENT':'10'},10),({**M,'ACCENT':'4'},4),({**M,'ACCENT':'8'},8),({**M,'MINIMAL_ACCENT':'2'},0),({**M,K:'2'},0)):
+                      ({**M,'ACCENT':'15'},0),({**M,'ACCENT':'10'},10),({**C,K:'10'},10),({'MINIMAL_ACCENT':'10'},10),({**M,'ACCENT':'4'},4),({**M,'ACCENT':'8'},8),({**M,'MINIMAL_ACCENT':'2'},0),({**M,K:'2'},0)):
     m=Machine(); m.config=config
     ret,got,out=style_color(m,red)
     assert ret==out and got==(red if preset==O['CRIMSON'] else color_t(ACCENTS[preset][3])),(config,hex(got))
@@ -6155,9 +6156,9 @@ assert m.config_reads==[('/mnt/data/config.ini','IPOD',key,'0') for key in ('ACC
 # the card (flags 1); Crimson is raw red (flags 2) in each.
 K,BLUE='CLASSIC_LIGHT_ACCENT',9  # Classic Blue's row
 for config,name,want in (({},'Minimal',0),({'MINIMAL_ACCENT':'7'},'Minimal',7),({'THEME':'1'},'Classic',BLUE),({'THEME':'9','MINIMAL_ACCENT':'3'},'Minimal',3),
-                         ({'THEME':'1',K:'7'},'Classic',BLUE),({'THEME':'1',K:'12'},'Classic',BLUE),
+                         ({'THEME':'1',K:'7'},'Classic',BLUE),({'THEME':'1',K:'15'},'Classic',BLUE),
                          ({'THEME':'1',K:'1'},'Classic',1),({'MINIMAL_ACCENT':'1'},'Minimal',1),({'THEME':'1',K:'8'},'Classic',8),
-                         ({'THEME':'2'},'Modern',0),({'THEME':'2','ACCENT':'7'},'Modern',0),({'THEME':'2','ACCENT':'12'},'Modern',0),
+                         ({'THEME':'2'},'Modern',0),({'THEME':'2','ACCENT':'7'},'Modern',0),({'THEME':'2','ACCENT':'15'},'Modern',0),
                          ({'THEME':'2','ACCENT':'1'},'Modern',1),({'THEME':'2','ACCENT':'8'},'Modern',8)):
     k=Machine(); k.config=dict(config); k.seed={}
     t=k.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
@@ -6174,7 +6175,7 @@ k.paint(kw); assert len(k.config_reads)==20 and [k.bands[i][4] for i in (0,1,47)
 k=Machine(); k.config={}; kw,_=k.page_list(5,extent=1000); k.paint(kw)
 assert not k.bands and k.rounded[-1]['color']==color_t(O['MINIMAL_FILL']); passed()
 # THEME=1 is Classic, on its own CLASSIC_LIGHT_ACCENT, whose stored value outside
-# Classic's colours (12: none, 7: Ivory) is its default, Classic Blue (Cobalt's tones); Modern's ACCENT is not Classic's.
+# Classic's colours (15: none, 7: Ivory) is its default, Classic Blue (Cobalt's tones); Modern's ACCENT is not Classic's.
 for config,want in (({},9),({'CLASSIC_LIGHT_ACCENT':'2'},2),({'CLASSIC_LIGHT_ACCENT':'7'},9),({'CLASSIC_LIGHT_ACCENT':'10'},10),({'ACCENT':'2'},9)):
     k=classic_light(Machine()); k.config.update(config)
     t=k.call(address=payload_syms['theme'],args=(0,0,0,0),gap=0)&0xffffffff
@@ -7040,7 +7041,7 @@ click(1); home_bounds(False,True); carousel(False); passed()
 # The preset's rows are the user's after it: Light Mode back off (On, Auto, Off) stays off.
 for _ in range(2): m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0)
 assert m.nodes[light_label]['text']=='Light Mode: Off'
-for value,name in ((5,'Tangerine'),(6,'Plum'),(8,'Green'),(10,'Pink'),(11,'Red'),(0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine')):  # Ivory skipped
+for value,name in ((5,'Tangerine'),(12,'Burgundy'),(13,'Mountain Green'),(0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine')):  # Ivory skipped
     writes=pick_accent(value)
     assert len(writes)==1 and writes[0][0]==value and m.text(writes[0][1])=='IPOD' and m.text(writes[0][2])=='ACCENT'
     assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
@@ -7062,7 +7063,7 @@ for t in (2,0):
     writes=pick_theme(t); assert 'LIGHT' not in [m.text(w[2]) for w in writes] and m.nodes[light_label]['text']=='Light Mode: Auto'
 m.call(address=f_light,args=(ctx_light,m.event,0,0),gap=0); assert m.nodes[light_label]['text']=='Light Mode: Off'; passed()
 # Minimal's accents (MINIMAL_ACCENT): Ivory, then Modern's; a coloured one is the card's fill.
-for value,name in ((1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(6,'Plum'),(8,'Green'),(10,'Pink'),(11,'Red'),(7,'Ivory'),(0,'Graphite')):
+for value,name in ((1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(12,'Burgundy'),(13,'Mountain Green'),(7,'Ivory'),(0,'Graphite')):
     writes=pick_accent(value); assert [(w[0],m.text(w[2])) for w in writes]==[(value,'MINIMAL_ACCENT')] and texts()[0]=='Accent: '+name
     m.paint(view); assert not m.bands and m.rounded[0]['color']==color_t(0xeeeeec if value==7 else ACCENTS[value][0])
 passed()
@@ -7362,11 +7363,11 @@ m.paint(view); assert m.selected(view)==1,m.selected(view)
 m,view=settings('display',sub=4,boot=lambda k:k.config.update(THEME='2')); lay(m,view); m.pressed=1
 m.paint(view); assert m.selected(view)==1,m.selected(view); passed()
 # Accent opens on the saved choice. The right-hand swatch is painted on the row after its children.
-for boot in (lambda k:k.config.update(THEME='2',ACCENT='2'), classic_light_on):
+for boot,chosen in ((lambda k:k.config.update(THEME='2',ACCENT='2'),'Tidal'), (classic_light_on,'Classic Blue')):
     m,view=settings('display',sub=8,boot=boot); lay(m,view)
     rows=m.nodes[view]['children']
     m.paint(view)
-    assert m.selected(view)==(len(rows)-1 if len(rows)==11 else 2)
+    assert row_text(rows[m.selected(view)])==chosen
     for r in rows:
         m.paint(r)
         assert m.rounded[-1]['rect'][2:]==(18,18) and m.rounded[-1]['radius']==9
@@ -7753,13 +7754,13 @@ passed()
 m,view,rows=display({'THEME':'1'},setup=classic_light)
 assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Animate Now Playing: On','Hide']; passed()
 # Classic's Accent is Classic Blue (its own row) by default and for a stored value
-# Classic does not offer (Ivory, 7) or cannot read (12). The picker offers the shared colours,
+# Classic does not offer (Ivory, 7) or cannot read (15). The picker offers the shared colours,
 # then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
-for stored,name in ((None,'Classic Blue'),('7','Classic Blue'),('12','Classic Blue'),('4','Cobalt')):
+for stored,name in ((None,'Classic Blue'),('7','Classic Blue'),('15','Classic Blue'),('4','Cobalt')):
     m,view,rows=display({} if stored is None else {'CLASSIC_LIGHT_ACCENT':stored},setup=classic_light)
     assert row_text(rows[0])=='Accent: '+name,stored
 m,view,rows=display({},setup=classic_light)
-for value,name in ((0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(6,'Plum'),(8,'Green'),(10,'Pink'),(11,'Red'),(9,'Classic Blue')):
+for value,name in ((0,'Graphite'),(1,'Crimson'),(2,'Tidal'),(3,'Champagne'),(4,'Cobalt'),(5,'Tangerine'),(12,'Burgundy'),(13,'Mountain Green'),(9,'Classic Blue')):
     pick_accent(value)
     assert [(c[1],m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'CLASSIC_LIGHT_ACCENT')] and row_text(rows[0])=='Accent: '+name
     a=ACCENTS[value][0]; m.paint(view)  # the first row: the top line, a pale accent's (Pink's) one rose line halfway to its edge

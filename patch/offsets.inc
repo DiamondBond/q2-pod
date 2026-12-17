@@ -103,7 +103,7 @@
 #define FONT_GET_GLYPH 0x24     /* font_t's get_glyph, font_get_glyph @0x658890 calls it */
 #define STB_INFO 0x3c /* font_stb_t's stbtt_fontinfo: its get_glyph @0x68c054 passes it at 0x68c070 */
 #define FILL_RGB 0x2b2b2b /* the stock dark surface, under the letter and volume overlays */
-/* iPod accents, in the order of the Accent setting (IPOD/ACCENT in config.ini; 0 is the default):
+/* iPod accents, in stored order (IPOD/ACCENT in config.ini; 0 is the default):
  * { selection top, bottom, light tone, red tone, highlight }, 0xRRGGBB. Equal stops keep
  * selection flat on the Q2 panel; retain the fine top highlight. White text holds
  * 4.5:1 on every top. The light tone, the top lightened 12% toward white (Graphite keeps #6E6E6E),
@@ -124,7 +124,11 @@
                 { 0x647f34, 0x647f34, 0x778e4c, 0x778e4c, 0x778e4c }, /* Green, the green Q2 (#119: the shell's sage, darkened for white text); after Ivory so saved values keep */ \
                 { 0x2a6ad8, 0x2a6ad8, 0x447cdd, 0x447cdd, 0x447cdd }, /* Classic-Blue: Cobalt, Classic's own band fills */ \
                 { 0xffbbdd, 0xffbbdd, 0xc96396, 0xffb6de, 0xffbbdd }, /* Pink, pale */ \
-                { 0xc3281c, 0xc3281c, 0xca4237, 0xca4237, 0xca4237 }  /* Red, the red Q2 (Shanling's Chinese red); a new accent goes last, so saved values keep */
+                { 0xc3281c, 0xc3281c, 0xca4237, 0xca4237, 0xca4237 }, /* Red */ \
+                { 0x8f5958, 0x8f5958, 0x9c6c6c, 0x9c6c6c, 0x9c6c6c }, /* Burgundy */ \
+                { 0x5e785b, 0x5e785b, 0x71886e, 0x71886e, 0x71886e }, /* Mountain-Green */ \
+                { 0x424242, 0x424242, 0x6e6e6e, 0xd8d8d8, 0x555555 }  /* Custom: Graphite until set */
+#define CUSTOM_ACCENT 14
 #define CRIMSON 1
 #define MINIMAL_ACCENT 7 /* Ivory: Minimal theme only */
 /* The confirm pop-up's stock red discs (confirm_ok, confirm_cancel and their pressed images) take

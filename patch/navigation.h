@@ -343,7 +343,8 @@ enum {
     DISPLAY_ACCENT,
     DISPLAY_NIGHT,
     DISPLAY_LIGHT,
-    DISPLAY_LISTENING
+    DISPLAY_LISTENING,
+    DISPLAY_CUSTOM
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -620,6 +621,12 @@ int geom_val(int v) __attribute__((pure));
 extern const char *const MEDIA[];
 unsigned flip_if(int on, unsigned c) __attribute__((pure));
 int accent(void);
+int accent_choice(int v);
+unsigned accent_input(const theme_t *T);
+unsigned custom_fill(unsigned rgb, unsigned *ink);
+void custom_cache(const theme_t *T, unsigned rgb);
+const stops_t *progress_band(void);
+unsigned custom_mark(unsigned rgb, int light, int progress);
 void theme_fallback(void);
 unsigned accent_map(unsigned c, int preset, int tone);
 const int *clock_now(int *buf);
@@ -777,7 +784,7 @@ int theme_motion_off(void);
 
 static inline const unsigned *tones_of(int v) {
     const theme_t *T = theme();
-    return card_theme_row(&T->schemes[v])->tones;
+    return (v == CUSTOM_ACCENT ? scheme() : card_theme_row(&T->schemes[v]))->tones;
 }
 static inline const unsigned *tones(void) { return tones_of(accent()); }
 
@@ -834,6 +841,11 @@ void setting_text(int i);
 
 /* accent_pick.c */
 void accent_rows(widget_t *view);
+extern widget_t *accent_editor;
+void accent_edit(widget_t *win, widget_t *view);
+void accent_turn(widget_t *win, int dir);
+void accent_preview(canvas_t *canvas);
+void custom_selection(canvas_t *canvas, const scheme_t *s, rect_t *r, int radius, int pressed);
 void accent_paint(widget_t *row, canvas_t *canvas);
 
 /* startup_pick.c: Display's Startup Screen picker (settings.c ringnav_display) */
@@ -859,6 +871,8 @@ extern const char *const shutdown_names[SHUTDOWN_TIMES];
 
 /* settings_backup.c: Reset Settings' card backup */
 int settings_transfer(void *ctx, event_t *event);
+int saved_rgb(const theme_t *T);
+int save_accent(const theme_t *T, int value, unsigned rgb);
 
 /* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
 void setup_poll(void);

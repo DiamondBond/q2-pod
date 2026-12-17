@@ -200,6 +200,14 @@ static unsigned readable(unsigned c, unsigned to, unsigned limit) {
     while (to ? lum(c) < limit * 255 * 255 : lum(c) > limit * 255 * 255) c = mix(c, to, 1, 16);
     return c;
 }
+/* Custom's controls use the same curve with room for its error. A switch needs its
+ * white knob to stand out as well as its track. Progress also lies on Classic's
+ * #585758 and #cecece tracks. These are final colours in each half. */
+unsigned custom_mark(unsigned rgb, int light, int progress) {
+    if (light) return readable(rgb, 0, progress ? 1600 : 1900);
+    return progress ? readable(rgb, 0xffffff, 4100)
+                    : readable(readable(rgb, 0xffffff, 2000), 0, 2850);
+}
 /* Text c (its 0xRRGGBB) on on: mixed 1/16 a step toward white on a dark on (luminance under 0.179,
  * where white and black read as well), else toward black, until the two read 3.3:1 by lum (3:1 by
  * WCAG's curve: lum's error is widest on dark colours). Either way it ends: black reads 4.5:1 on
@@ -428,7 +436,8 @@ static unsigned role(unsigned c) { return c & 0xffffff ? c & 0xffffff : 1; }
 const scheme_t *card_theme_row(const scheme_t *s) {
     struct card_theme *p = palette();
     if (!(p->accent | p->bg)) return s;
-    if (p->base != s) {
+    if (p->accent && (s->flags & SCHEME_CUSTOM)) s = &theme()->schemes[CUSTOM_ACCENT];
+    if (p->base != s || ((s->flags & SCHEME_CUSTOM) && p->row.sel_text != s->sel_text)) {
         p->row = *s;
         if (p->accent) p->row.tones = p->tones, p->row.flags = p->col[C_SEL_TEXT] ? SCHEME_SEL : 0;
         if (p->listed) p->row.label = p->names[listed_at(p)]; /* setting_text: "Accent: NAME" */

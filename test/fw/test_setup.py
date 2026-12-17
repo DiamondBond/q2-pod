@@ -1149,3 +1149,32 @@ def test_cancel_and_failed_saves_keep_both_old_files(saved, action, fault):
     else:
         assert said[-1] in ('No valid settings backup', 'Could not import settings', 'Could not export settings')
     assert files == before and not q.disk.open and not q.fw.calls('stock_reboot_trampoline')
+
+
+def test_settings_move_all_three_custom_swatches_including_inactive_ones(saved):
+    q, said = saved
+    files = q.flash.files
+    rgb = (b'ACCENT=14\nACCENT_R=0\nACCENT_G=255\nACCENT_B=128\n'
+           b'MINIMAL_ACCENT=3\nMINIMAL_ACCENT_R=1\nMINIMAL_ACCENT_G=2\nMINIMAL_ACCENT_B=3\n'
+           b'CLASSIC_LIGHT_ACCENT=14\nCLASSIC_LIGHT_ACCENT_R=119\nCLASSIC_LIGHT_ACCENT_G=119\nCLASSIC_LIGHT_ACCENT_B=119\n')
+    files[CONFIG] = PREFS + rgb
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS + b'ACCENT_G=123\n'
+    q.tap('Import Settings')
+    assert all(files[CONFIG].splitlines().count(line) == 1 for line in rgb.splitlines())
+    assert b'ACCENT_G=123\n' not in files[CONFIG] and len(q.fw.calls('stock_reboot_trampoline')) == 1
+
+
+def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
+    q, said = saved
+    files = q.flash.files
+    old = b'CLASSIC_LIGHT_ACCENT=10\nACCENT=6\nMINIMAL_ACCENT=8\n'
+    files[CONFIG] = PREFS + old
+    q.tap('Export Settings')
+    # Header from the previous firmware's export of these preferences, followed by its 88 slots.
+    files[BACKUP] = bytes.fromhex('513253312cfa0d0c') + files[BACKUP][8:184]
+    files[CONFIG] = PREFS + b'ACCENT=14\nACCENT_R=0\nACCENT_G=0\nACCENT_B=0\n'
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert all(line in files[CONFIG].splitlines() for line in old.splitlines())
+    assert b'ACCENT_' not in files[CONFIG]

@@ -989,7 +989,7 @@ void setting_text(int i) {
     const char *const names[] = {
         card_theme_sets(SETTING_ACCENT) ? N_("Accent: Theme")
         : S->label                      ? (const char *)0
-                                        : accent_names[a],
+                                        : accent_names[accent_choice(a)],
         home[st.home],
         card_theme_sets(SETTING_BATTERY) ? N_("Battery: Theme") : battery[st.battery],
         (const char *)0,
@@ -1074,8 +1074,13 @@ static void theme_preset(const theme_t *T, const theme_t *from, int live) {
         const option_t *p =
             !tk_strcmp(from->accent_key, T->accent_key) ? option_of(from, o->setting) : 0;
         if (o->preset >= 0 && *v != o->keep &&
-            (o->setting == SETTING_ROUNDED || !p || p->preset != o->preset))
-            setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
+            (o->setting == SETTING_ROUNDED || !p || p->preset != o->preset)) {
+            if (o->setting == SETTING_ACCENT && accent_choice(was) != was) {
+                if (save_accent(T, o->preset, accent_input(T)) && live)
+                    *v = (unsigned char)o->preset;
+            } else
+                setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
+        }
     }
 }
 
@@ -1283,7 +1288,8 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Accent"),
                                           N_("Night Shift"),
                                           N_("Light Mode"),
-                                          N_("Listening Mode") },
+                                          N_("Listening Mode"),
+                                          N_("Custom") },
                              *const sub_icons[] = { 0, "system_display", "playset_covermode",
                                                     "playset_folderjump" };
     static const char *const cf_icons[] = { "playset_covermode", "playset_covermode",
@@ -1311,6 +1317,10 @@ int ringnav_display(widget_t *win, void *ctx) {
     widget_t *nav = widget_lookup(win, "view_navbar", 1),
              *title = nav ? widget_get_child(nav, 0) : 0;
     if (title) widget_set_text_utf8(title, tr(titles[sub]));
+    if (sub == DISPLAY_CUSTOM) {
+        accent_edit(win, view);
+        return result;
+    }
     if (sub == DISPLAY_THEMES) { /* the built-ins, then theme_pick.c's */
         accent();
         for (int i = 0; i < THEME_ROWS; ++i) {

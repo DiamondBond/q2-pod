@@ -94,7 +94,9 @@ const char *const accent_names[] = {
     N_("Accent: Cobalt"),   N_("Accent: Tangerine"),
     N_("Accent: Plum"),     N_("Accent: Ivory"),
     N_("Accent: Green"),    "", /* Classic Blue: its scheme's label */
-    N_("Accent: Pink"),     N_("Accent: Red")
+    N_("Accent: Pink"),     N_("Accent: Red"),
+    N_("Accent: Burgundy"), N_("Accent: Mountain Green"),
+    N_("Accent: Custom")
 };
 _Static_assert(sizeof accent_names / sizeof *accent_names == ACCENT_N, "one name per ACCENTS row");
 _Static_assert(sizeof st.setting_label / sizeof *st.setting_label == SETTING_OWN + THEME_KEYS,
@@ -152,6 +154,89 @@ const option_t *option_of(const theme_t *T, int setting) {
     for (int k = 0; k < T->n_opts; ++k)
         if (T->opts[k].setting == setting) return &T->opts[k];
     return (void *)0;
+}
+
+/* Plum, Green, Pink and Red keep their original schemes until a choice is saved. */
+int accent_choice(int v) { return v == 6 || v == 8 || v == 10 || v == 11 ? CUSTOM_ACCENT : v; }
+unsigned accent_input(const theme_t *T) {
+    int v = *T->accent_slot;
+    if (accent_choice(v) != v) return accents[v][0];
+    int saved = saved_rgb(T);
+    if (saved >= 0) return (unsigned)saved;
+    const scheme_t *s = &T->schemes[v];
+    return s->flags & SCHEME_CARD            ? s->fill
+           : s->sel->n && v != CUSTOM_ACCENT ? s->sel->rgb[s->sel->n / 2]
+                                             : s->tones[0];
+}
+
+/* The narrow gap between 4.5:1 on white and on #171717 needs a closer curve than
+ * the marks. Linear sRGB x 50000, sampled every four codes and interpolated.
+ * The weighted sum fits in 32 bits even before division by four. */
+static unsigned selection_lum(unsigned rgb) {
+    static const unsigned short linear[] = {
+        0,     61,    121,   184,   259,   350,   457,   581,   722,   882,   1061,  1259,  1478,
+        1717,  1977,  2259,  2563,  2890,  3240,  3614,  4011,  4433,  4879,  5351,  5849,  6372,
+        6922,  7498,  8101,  8732,  9391,  10078, 10793, 11537, 12310, 13113, 13945, 14807, 15699,
+        16623, 17577, 18562, 19579, 20627, 21708, 22821, 23966, 25144, 26356, 27601, 28879, 30191,
+        31538, 32919, 34334, 35785, 37270, 38791, 40348, 41940, 43568, 45233, 46934, 48672, 50447
+    };
+    unsigned l = 0;
+    for (int k = 0; k < 3; ++k) {
+        unsigned v = rgb >> (16 - 8 * k) & 255, i = v / 4, f = v % 4;
+        l += (const unsigned short[]){ 2126, 7152, 722 }[k] *
+             (linear[i] * (4 - f) + linear[i + 1] * f);
+    }
+    return l / 40000;
+}
+
+/* The editor, swatch and both cached rows all start here, at the unadjusted input.
+ * Try both inks before mixing, then take the first 1/255 step that works. */
+unsigned custom_fill(unsigned rgb, unsigned *ink) {
+    for (int i = 0;; ++i) {
+        unsigned dark = mix(rgb, 0, i, 255), pale = mix(rgb, 0xffffff, i, 255);
+        if (selection_lum(dark) <= 9165) {
+            *ink = 0xffffff;
+            return dark;
+        }
+        if (selection_lum(pale) >= 10684) {
+            *ink = 0x171717;
+            return pale;
+        }
+    }
+}
+
+/* Keep the base row's layout, page and status bar. Even the stops painter gets a
+ * flat selection and a separate progress colour. Auto only picks a half. */
+static struct custom_row {
+    scheme_t row;
+    unsigned tones[5];
+    stops_t band, progress;
+} custom[THEME_N][2] __attribute__((section(".scratch")));
+
+void custom_cache(const theme_t *T, unsigned rgb) {
+    unsigned ink, fill = custom_fill(rgb, &ink);
+    for (int light = 0; light < 2; ++light) {
+        struct custom_row *c = &custom[T - themes][light];
+        scheme_t *s = &c->row;
+        *s = (light ? T->light : T->schemes)[CUSTOM_ACCENT];
+        s->flags = SCHEME_SEL | SCHEME_CUSTOM;
+        s->tones = c->tones;
+        c->tones[0] = c->tones[1] = c->tones[4] = fill;
+        unsigned progress = c->tones[TONE_LIGHT] = custom_mark(rgb, light, 1);
+        c->tones[TONE_RED] = custom_mark(rgb, light, 0);
+        c->band = (stops_t){ 2, { 0, 100 }, { fill, fill } };
+        c->progress = (stops_t){ 2, { 0, 100 }, { progress, progress } };
+        s->sel = &c->band;
+        s->sel_top = s->sel_edge = s->sel_tall_edge = s->sel_tall_line = s->sel_tall_top = 0;
+        s->sel_text = ink;
+        /* If the page and fill are close, the ink also outlines the row. */
+        unsigned l = selection_lum(fill);
+        if (light ? l > 13200 : l < 5000) s->sel_edge = ink;
+    }
+}
+
+const stops_t *progress_band(void) {
+    return accent() == CUSTOM_ACCENT ? &custom[st.theme][ipod_light()].progress : scheme()->sel;
 }
 /* The local time now into buf (struct tm: tm_sec @0, tm_min @4, tm_hour @8), or 0 when the clock
  * cannot be read. */
@@ -235,6 +320,16 @@ __attribute__((noinline)) static void settings_read(void) {
                 /* NOLINTNEXTLINE(bugprone-signed-char-misuse): def >= 0 is tested */
                 *v = o->def;
         }
+    for (int t = 0; t < THEME_N; ++t) {
+        const theme_t *T = &themes[t];
+        if (*T->accent_slot != CUSTOM_ACCENT) continue;
+        int rgb = saved_rgb(T);
+        if (rgb < 0) {
+            int def = (unsigned char)option_of(T, SETTING_ACCENT)->def;
+            *T->accent_slot = def < T->n_schemes && def != CUSTOM_ACCENT ? def : 0;
+        } else
+            custom_cache(T, (unsigned)rgb);
+    }
     st.settings_read = 1;
 }
 int accent(void) {
@@ -256,7 +351,9 @@ static int light_on(const theme_t *T, int v) {
 const scheme_t *scheme(void) {
     int v = accent();
     const theme_t *T = &themes[st.theme];
-    return card_theme_row(&(light_on(T, v) ? T->light : T->schemes)[v]);
+    int light = light_on(T, v);
+    return card_theme_row(v == CUSTOM_ACCENT ? &custom[st.theme][light].row
+                                             : &(light ? T->light : T->schemes)[v]);
 }
 /* scheme() for code that runs only where the flip is on (flip, red_map's light term), so after
  * ipod_light()'s accent(): the light row, or the card theme's copy of it while it sets a page
@@ -343,6 +440,7 @@ const theme_t *bar_theme(void) {
 /* Its row for its own stored accent, in the half this theme's Light Mode picks. */
 const scheme_t *bar_scheme(void) {
     const theme_t *B = bar_theme();
+    if (*B->accent_slot == CUSTOM_ACCENT) return &custom[B - themes][ipod_light()].row;
     return &(ipod_light() ? B->light : B->schemes)[*B->accent_slot];
 }
 int bar_geom_val(int v) {
@@ -417,6 +515,11 @@ unsigned tone_of(const unsigned *a, int tone) {
 }
 unsigned accent_tone(int tone) {
     const scheme_t *S = scheme();
+    if (S->flags & SCHEME_CUSTOM) {
+        unsigned c = S->tones[tone];
+        if (!tone || !ipod_paper() || !neutral(c)) return c;
+        return (unsigned)clamp_step((int)unflip(mean(c)), 255, 0) * 0x010101;
+    }
     if (tone == TONE_LIGHT && S->flags & SCHEME_CARD) return S->fill;
     /* a pale accent's fills, with nothing white on them, are the accent itself */
     return tone_of(S->tones, tone == TONE_LIGHT && bright_tone(S->tones[0]) ? 0 : tone);
@@ -463,14 +566,13 @@ unsigned red_map(unsigned c, unsigned tone, unsigned glyph, int light) {
 }
 unsigned accent_map(unsigned c, int preset, int tone) {
     const theme_t *T = theme(); /* once: this runs per colour */
-    const scheme_t *S = card_theme_row(&T->schemes[preset]);
+    const scheme_t *S = preset == CUSTOM_ACCENT ? scheme() : card_theme_row(&T->schemes[preset]);
     const unsigned *a = S->tones;
     int light = ipod_paper();
     if (light && (!(c >> 24) || neutral(c))) return ui_ink(c);
-    unsigned to = light ? flip_rgb(tone_of(a, tone)) : a[tone];
-    /* Crimson's reds; a card accent's own tone, itself a blend of stock red, stays */
-    if ((!light && S->flags & SCHEME_RAW_RED) ||
-        (a != T->schemes[preset].tones && !((c ^ RGBA(to)) & 0xffffff)))
-        return c;
+    unsigned to = light && !(S->flags & SCHEME_CUSTOM) ? flip_rgb(tone_of(a, tone)) : a[tone];
+    /* Crimson keeps stock red's blends on paper. Other final tones, including
+     * Burgundy and a card accent, may themselves look like a stock red blend. */
+    if (S->flags & SCHEME_RAW_RED ? !light : !((c ^ RGBA(to)) & 0xffffff)) return c;
     return red_map(c, to, 0xffffff, light);
 }
