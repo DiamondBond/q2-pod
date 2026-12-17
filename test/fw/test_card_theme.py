@@ -1371,31 +1371,67 @@ def test_a_pick_fits_the_selected_rows_text_again_from_the_stated_one(fw, card, 
     assert text() == (0x112233, 4, 0x888888)
 
 
+@pytest.mark.parametrize('pick', [0, 1, 2])
+def test_a_list_gives_the_selected_row_white_text_and_marks_of_its_own_on_a_page(fw, card, scheme_at, pick):
+    """Neither select nor select-text is stated: with a list and a page colour the selected row still takes white, as
+    it is (every accent is drawn for white to read on it, the pale one too), so its marks are the text's and the
+    picker's checked dot is not the accent on itself. Without a list, or without a page, it is as it was."""
+    def text():
+        tone, flags, s = scheme(fw)
+        return flags, C.c_uint.from_address(s + scheme_at['sel_text']).value
+    card.files[DST] = OWN.replace(b'end\n', b'color bg #191819\nend\n')
+    strings(fw)
+    start(fw, THEME=INDEX['compact'], THEME_ACCENT=pick)
+    assert text() == (4, 0xffffff)  # SCHEME_SEL
+    for other in (2, 0, 1):  # and after a pick
+        fw.fn('card_theme_accent_pick', None, C.c_int)(other)
+        assert text() == (4, 0xffffff)
+
+
+@pytest.mark.parametrize('lines', [(b'accent #c04a8a', b'color bg #191819'), (b'accent #c04a8a Rose',)])
+def test_without_a_list_or_without_a_page_the_selected_row_keeps_the_rows_own_text(fw, card, lines):
+    card.files[DST] = theme_file(*lines)
+    strings(fw)
+    start(fw, THEME=INDEX['compact'])
+    assert scheme(fw)[:2] == (tones(0xc04a8a), 0)
+    if fw.fn('card_theme_accents', C.c_int)():
+        fw.fn('card_theme_accent_pick', None, C.c_int)(0)
+        assert scheme(fw)[:2] == (tones(0xc04a8a), 0)
+
+
 PAIRED = (theme_file(b'name Slate', b'base compact', b'pair ink', b'color bg #f4ecd8', b'accent #336699 Blue', b'accent #883344 Wine'),
           theme_file(b'name Ink', b'base compact', b'pair slate', b'color bg #121212', b'accent #224488 Blue', b'accent #aa3355 Wine',
                      b'accent #445566 Steel'))
 
 
-@pytest.mark.parametrize('saved, light, dark', [(0, 0x336699, 0x224488), (1, 0x883344, 0xaa3355), (2, 0x336699, 0x445566)])
+@pytest.mark.parametrize('saved, light, dark', [(0, 0x336699, 0x224488), (1, 0x883344, 0xaa3355), (2, 0x336699, 0x224488)])
 def test_a_pairs_halves_each_take_the_pick_from_their_own_list(fw, card, st, saved, light, dark):
-    """One saved pick for both: each half's accent at it, a shorter list's first past its end."""
+    """One saved pick for both: each half's accent at it. The longer list is cut to the shorter (the dark half's
+    third goes), so a pick is in both and Accent's rows, built in one half, hold when Auto shows the other."""
     card.files.update({PICK: PAIRED[0], PAIR: PAIRED[1]})
     strings(fw)
     start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=0, THEME_ACCENT=saved)
-    assert scheme(fw)[0][0] == dark and own(fw)[1] == saved
+    at = saved if saved < 2 else 0
+    assert scheme(fw)[0][0] == dark and [name for name, _ in own(fw)[0]] == ['Blue', 'Wine'] and own(fw)[1] == at
     st('light').value = 1
     fw.fn('card_theme_light', None)()
-    assert scheme(fw)[0][0] == light and own(fw)[1] == (saved if saved < 2 else 0)
+    assert scheme(fw)[0][0] == light and [name for name, _ in own(fw)[0]] == ['Blue', 'Wine'] and own(fw)[1] == at
 
 
-def test_a_partners_list_alone_still_takes_the_saved_pick(fw, card):
-    """The pick lists none (its plain accent stands, and sets Accent in its half); its partner's list is read at the
-    saved pick all the same."""
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_pair_with_a_list_in_one_half_alone_has_none(fw, card, st, reverse):
+    """The shorter list is none: the half with a plain accent keeps it and sets Accent there, and the saved pick of
+    another theme's list is not read."""
     plain = PAIRED[0].replace(b'accent #336699 Blue\naccent #883344 Wine', b'accent #336699')
-    card.files.update({PICK: plain, PAIR: PAIRED[1]})
+    listed_half = PAIRED[1].replace(b'color bg #121212', b'color bg #121212\naccent #445566')
+    card.files.update({PICK: listed_half, PAIR: plain} if reverse else {PICK: plain, PAIR: listed_half})
     strings(fw)
-    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=0, THEME_ACCENT=1)
-    assert scheme(fw)[0][0] == 0xaa3355 and own(fw)[1] == 1
+    start(fw, THEME=INDEX['compact'], THEME_ID='ink' if reverse else 'slate', LIGHT=0, THEME_ACCENT=1)
+    assert own(fw) == ([], 0) and scheme(fw)[0][0] == 0x445566 and fw.fn('card_theme_sets', C.c_int, C.c_int)(0)
+    st('light').value = 1
+    fw.fn('card_theme_light', None)()
+    assert own(fw) == ([], 0) and scheme(fw)[0][0] == 0x336699 and fw.fn('card_theme_sets', C.c_int, C.c_int)(0)
+    assert not [a for _, a in fw.calls('toolsReadConfig') if C.string_at(a[2]) == b'THEME_ACCENT']
 
 
 def test_a_pick_recolours_both_halves_of_a_pair(fw, card, st):

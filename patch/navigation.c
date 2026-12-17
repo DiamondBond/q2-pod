@@ -1195,12 +1195,13 @@ static void pull_begin(event_t *event) {
  * Paint primitives
  **************************************************************************************************/
 
-/* A pill's end radius on a list row (h tall, its card inset px from the row's left): h / 2, less
- * where the round end would cut across a leading cover's square corner (search results' art, which
- * sits closer to the edge than the Library's), so the cover stays inside the card.
+/* A pill's end radius on a list row (h tall, its card inset px from the row's left and up px from
+ * its top): h / 2, less where the round end would cut across a leading cover's square corner
+ * (search results' art, which sits closer to the edge than the Library's), so the cover stays
+ * inside the card.
  * ponytail: only the row's direct, non-centred image children on the left; nested or right-hand
  * art is not checked. */
-static int pill_radius(widget_t *row, int h, int inset) {
+static int pill_radius(widget_t *row, int h, int inset, int up) {
     int r = h / 2;
     for (unsigned i = 0; row && i < widget_count_children(row); ++i) {
         widget_t *c = widget_get_child(row, i);
@@ -1208,7 +1209,7 @@ static int pill_radius(widget_t *row, int h, int inset) {
         if (tk_strcmp(widget_get_type(c), "image") || !widget_get_visible(c) ||
             widget_get_prop_int(c, "draw_type", 0) == IMAGE_DRAW_CENTER)
             continue;
-        int x = I(c, W_X) - inset, y = I(c, W_Y), ch = I(c, W_H);
+        int x = I(c, W_X) - inset, y = I(c, W_Y) - up, ch = I(c, W_H);
         if (I(c, W_W) <= 0 || ch <= 0 || x < 0 || x >= r) continue;
         if (h - y - ch < y) y = h - y - ch; /* the nearer of its top and bottom corners */
         while (r > 2 && y >= 0 && y < r && (r - x) * (r - x) + (r - y) * (r - y) > r * r) --r;
@@ -1222,7 +1223,7 @@ static int pill_radius(widget_t *row, int h, int inset) {
 static int sel_shape(widget_t *row, rect_t *r) {
     int in = SEL_INSET, up = 0, own = card_theme_round(&in, &up);
     r->x += in, r->w -= 2 * in, r->y += up, r->h -= 2 * up;
-    int pill = pill_radius(row, r->h, in);
+    int pill = pill_radius(row, r->h, in, up);
     return own && own < pill ? own : pill;
 }
 

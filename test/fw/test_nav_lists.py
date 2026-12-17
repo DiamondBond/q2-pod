@@ -2156,16 +2156,25 @@ def test_a_pill_s_end_pixels_take_the_arc_s_coverage(fw, h, radius):
     assert sum(w == 1 for _, _, w in rows[0]) >= 6  # the top row's arc crosses three pixels or more at each end
 
 
-def pill(fw, ui, h, children, inset=0):
+def pill(fw, ui, h, children, inset=0, up=0):
     row = ui.widget('list_item', None, (0, 0, 300, h))
     for box, kind, props, visible in children:
         c = ui.widget(kind, row, box, visible=visible)
         c.props.update(props)
-    return fw.fn('navigation__pill_radius', C.c_int, C.c_void_p, C.c_int, C.c_int)(row.at, h, inset)
+    return fw.fn('navigation__pill_radius', C.c_int, C.c_void_p, C.c_int, C.c_int, C.c_int)(row.at, h, inset, up)
 
 
 def test_a_pill_without_art_is_half_its_height(fw, ui):
     assert pill(fw, ui, 40, []) == 20
+
+
+@pytest.mark.parametrize('h, up, radius', [(40, 0, 10), (36, 2, 4), (36, 0, 18)])
+def test_a_pill_inset_from_the_rows_top_measures_a_cover_from_its_own_top(fw, ui, h, up, radius):
+    """A cover at 10, 2, 36 x 36 in a 40 px row, the bar 6 px in from the side: the whole row's pill clears its corner
+    at 10. A bar 2 px in from the top and bottom is 36 px, and the cover's corner is on its top edge, 4 px in: the
+    radius is 4. Measured from the row's top, 2 px too low, the cover would seem to hang past the bar's foot and
+    the radius would stay 18, its round end across the cover."""
+    assert pill(fw, ui, h, [((10, 2, 36, 36), 'image', {}, True)], inset=6, up=up) == radius
 
 
 @pytest.mark.parametrize('box', [(4, 4, 32, 32), (10, 2, 36, 36), (2, 8, 30, 24)])

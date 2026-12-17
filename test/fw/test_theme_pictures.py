@@ -228,6 +228,17 @@ def test_under_rounded_corners_a_corners_line_shapes_the_selected_rows_bar(fw, c
     assert whole[48 + y] == whole[95 - y] and abs(whole[48 + y][0][0] - x - top) <= 1
 
 
+def test_a_corners_lines_bar_keeps_a_leading_cover_inside_it(fw, card):
+    """sel_shape: the bar's box, and its radius held to what keeps the cover's corner in, measured in that box."""
+    picked(fw, card, {}, lines=(b'accent #336699', b'corners 32 6 2'))
+    ui = Ui(fw)
+    row = ui.add('list_item', ui.window('localmusic_page'), (0, 0, 300, 40))
+    ui.add('image', row, (10, 2, 36, 36))
+    box = (C.c_int * 4)(0, 0, 300, 40)
+    assert fw.fn('navigation__sel_shape', C.c_int, C.c_void_p, C.c_void_p)(row.addr, box) == 4
+    assert list(box) == [6, 2, 288, 36]
+
+
 @pytest.mark.parametrize('rounded, box', [(0, ((0, 48, 375, 48), 0)), (1, ((10, 50, 355, 44), 8))])
 def test_minimals_card_takes_a_corners_line_under_rounded_corners_alone(fw, card, rounded, box):
     _, canvas = selection(fw, card, {}, 'minimal', lines=(b'accent #336699', b'corners 8 10 2'), ROUNDED=rounded)

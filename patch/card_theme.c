@@ -223,14 +223,19 @@ static unsigned fit(unsigned c, unsigned on) {
  * ponytail: flat_ink[1], the ink over a bright lit fill that isn't the stated select (that takes
  * select-text: flat_over), is a light page's text, fitted on the page and flat_rest, not on it. */
 /* The selected row's: a stated select as the accent's top tones, and its text fitted on it,
- * near-black on a pale selection and white on another unless stated (sel_text). */
+ * near-black on a pale selection and white on another unless stated (sel_text). With neither
+ * stated, a theme with its own accents still has white there, which every accent is drawn to
+ * read under (drawn): the row's marks are then the text's (SCHEME_SEL), where the checked dot of
+ * the accent's own picker would be the accent on itself. */
 static void selected(struct card_theme *p) {
     unsigned *k = p->col;
     if (k[C_SELECT]) p->tones[0] = p->tones[1] = p->tones[4] = k[C_SELECT] & 0xffffff;
     unsigned on = p->tones[0], text = bright_tone(on) ? 0x171717 : 0xffffff;
-    k[C_SEL_TEXT] = p->accent && (k[C_SELECT] | p->sel_text)
-                        ? 1u << 24 | fit(p->sel_text ? p->sel_text : text, on)
-                        : 0;
+    k[C_SEL_TEXT] = 0;
+    if (p->accent && (k[C_SELECT] | p->sel_text))
+        k[C_SEL_TEXT] = 1u << 24 | fit(p->sel_text ? p->sel_text : text, on);
+    else if (p->accent && p->listed)
+        k[C_SEL_TEXT] = 1u << 24 | 0xffffff;
 }
 static void level2(struct card_theme *p, unsigned page, int light) {
     unsigned *k = p->col, ink = light ? LIGHT_INK * 0x010101u : 0xffffff;
@@ -286,14 +291,17 @@ void card_theme_accent_first(void) {
 }
 /* accent_pick: accent i of the list, saved, and both halves' tones and selected row's text fitted
  * to it, their rows made again (card_theme_row).
- * ponytail: one THEME_ACCENT for both halves of a pair, which tools/check.py in q2-pod-themes
- * holds to the same names in the same order; a key each would let them differ. */
+ * ponytail: one THEME_ACCENT for both halves of a pair, whose lists load cuts to the shorter;
+ * tools/check.py in q2-pod-themes holds them to the same names in the same order, and a half's
+ * own names show in the picker only once it is opened again. A key each would let them differ.
+ * A theme with no page colour has no level 2, so no selected row's text of its own: its checked
+ * dot on the selected row stays the accent's. */
 void card_theme_accent_pick(int i) {
     write_int_config(accent_at = i, "IPOD", "THEME_ACCENT");
     for (struct card_theme *p = &ct; p; p = p == &ct && alt_page ? &alt : 0) {
         listed_accent(p);
         accent_tones(p);
-        selected(p);
+        if (p->bg) selected(p); /* level 2's, which rides the page */
         p->base = 0;
     }
 }
@@ -352,8 +360,10 @@ void card_theme_load(void) {
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);
-    if (ct.listed || (alt_page && alt.listed))
-        accent_at = config_value("IPOD", "THEME_ACCENT", CT_ACCENTS, 0);
+    /* One pick is both halves' of a pair: their lists are as long as the shorter, so Accent's
+     * rows, built in one half, are the other's too when Light Mode's Auto changes it under them */
+    if (alt_page) ct.listed = alt.listed = ct.listed < alt.listed ? ct.listed : alt.listed;
+    if (ct.listed) accent_at = config_value("IPOD", "THEME_ACCENT", CT_ACCENTS, 0);
     listed_accent(&ct);
     if (alt_page) listed_accent(&alt);
     if (!ct.accent) ct.accent = ct.col[C_SELECT];
