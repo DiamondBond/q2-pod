@@ -91,8 +91,8 @@ assert hp_keys('KEY_PLAY',True)==([(1,'pause')],0) and hp_keys('KEY_FWD_BTN',Tru
 
 assert np_opens()==(11,['window_close'],False,1) and np_opens(0xff)==(0,[],True,0)
 assert np_opens(g_po_status=1)==np_opens(g_block_withoutphone_flag=0)==(0,['player_start'],True,0); passed()
-# Resume on connect (docs/internals.md#resume-on-connect), local music and a source app. Off (default): a
-# headset's PLAY within CONNECT_HOLD_MS (5 s) of the link starts nothing, a later one plays. On: it plays.
+# Resume on Connect, local music and a source app. Off: the car's first PLAY starts nothing,
+# the driver's next press works inside the same five seconds. On: the first PLAY works.
 for owner in (1,4):
     for off in (0,1):
         m=HeadsetMachine(owner); m.playing=False
@@ -100,8 +100,8 @@ for owner in (1,4):
         for name in ('g_bluetoothflag','bt_linkstatus'): m.byte(syms[name],1)
         m.fn('headset_poll',gap=200); m.command(200)
         if not off: assert m.playing; passed(); continue
-        m.command(164); m.command(207); assert not m.playing and not m.actions
-        m.command(200,gap=5000); assert m.playing and m.actions==[(owner,'play')]; passed()
+        assert not m.playing and not m.actions
+        m.command(207); assert m.playing and m.actions==[(owner,'play')]; passed()
 # Stock's restart once A2DP comes up (BT_CONNECT_START): on, player_save_start(0) as stock. Off (default): a
 # playing queue goes on, a paused one comes back paused, a stopped one or a stream's turn starts nothing.
 from build import BT_CONNECT_START
