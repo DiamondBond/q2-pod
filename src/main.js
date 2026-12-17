@@ -444,13 +444,13 @@ function apps() {
   if (matchMedia('(hover: hover)').matches) peek();
 }
 
-// With a mouse, an app's name shows its icon, README line, its README's first picture and its release.
+// With a mouse, an app's name shows its icon, catalogue description, its README's first picture and its release.
 // ponytail: GitHub's API allows 60 requests an hour without a key, two per app; past that the card shows less.
 function peek() {
   const raw = 'https://raw.githubusercontent.com/';
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-  const said = fetch(raw + 'DiamondBond/q2-pod/main/docs/apps.md').then((r) => r.text()).then((t) => {
+  const said = fetch(raw + 'DiamondBond/q2-pod/main/docs/app-catalogue.md').then((r) => r.text()).then((t) => {
     const m = {};
     for (const tr of new DOMParser().parseFromString(t, 'text/html').querySelectorAll('tr')) {
       const a = tr.querySelector('a[href^="https://github.com/"]');
