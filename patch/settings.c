@@ -373,7 +373,8 @@ static const struct {
              { &hide_lib[13], "HIDESCROBBLES" },
              { &added_albums, "ADDEDALBUMS" },
              { &tidal_title, "TIDALTITLE" },
-             { &np_anim, "NPANIM" } };
+             { &np_anim, "NPANIM" },
+             { &st.charge_once, 0 } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -507,6 +508,7 @@ void pod_text(int i) {
         { N_("Recently Added: Songs"), N_("Recently Added: Albums") },
         { N_("Tidal Downloads: Newest"), N_("Tidal Downloads: Title") },
         { N_("Animate Now Playing") },
+        { N_("Full Charge Once") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -560,6 +562,17 @@ int pod_click(void *ctx, event_t *event) {
         toast(tr("Turn on Auto-standby first"));
         return 0;
     }
+    if (i == POD_FULL_ONCE && !st.charge_once) {
+        st.charge_unplugs = usb_unplugs();
+        if (!st.charge_limit) {
+            toast(tr("Turn on Charge Limit first"));
+            return 0;
+        }
+        if (g_usbdet_value != 1 || g_last_otgid) {
+            toast(tr("Connect a charger first"));
+            return 0;
+        }
+    }
     if (i == POD_CF_SORT)
         coverflow_sort_step();
     else if (i == POD_CF_REFRESH) {
@@ -599,7 +612,11 @@ int pod_click(void *ctx, event_t *event) {
     } else {
         int *value = pods[i].value;
         *value = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
-        write_int_config(*value, "Q2POD", pods[i].key);
+        if (pods[i].key) write_int_config(*value, "Q2POD", pods[i].key);
+        if (i == POD_CHARGE && st.charge_once) {
+            st.charge_once = 0;
+            pod_text(POD_FULL_ONCE);
+        }
         if (i == POD_SCAN_DURATIONS && !*value) durations_cancel();
         if (i == POD_CF_POSITION) coverflow_position_reset();
         if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
@@ -644,6 +661,7 @@ int ringnav_powermanager(widget_t *win, void *ctx) {
     pod_rows(win, "scroll_view_powermanager", POD_STANDBY, 1,
              icons + 1); /* beside stock's Standby */
     pod_rows(win, "scroll_view_powermanager", POD_CHARGE, 1, icons);
+    pod_rows(win, "scroll_view_powermanager", POD_FULL_ONCE, 1, icons);
     widget_t *view = win ? widget_lookup(win, "scroll_view_powermanager", 1) : (void *)0;
     usb_charge_row(win, view);
     sleep_row(win); /* stock's Sleep Timer row, its time left */

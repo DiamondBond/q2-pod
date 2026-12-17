@@ -256,6 +256,8 @@ typedef struct {
                              (ringnav_artist_list) */
     unsigned *art_ids;    /* and its rows' album_id, 0 for an album not found */
     unsigned art_n;
+    int charge_once;
+    unsigned charge_unplugs; /* USB disconnect count when Full Charge Once was chosen */
 } scratch_t;
 
 typedef struct {
@@ -871,6 +873,7 @@ void window_split_register(void);
 
 /* usb_charge.c: wrappers for charging, configuration loading and USB gadget dispatch. */
 int ringnav_usb_charge(int on), usb_charge_held(void), usb_charge_wanted(void);
+unsigned usb_unplugs(void);
 void usb_charge_row(widget_t *win, widget_t *view); /* Power's USB DAC Charging */
 void sleep_row(widget_t *win); /* sleep_row.c: Power's Sleep Timer row, its time left */
 void row_label(widget_t *label, const char *text); /* settings.c: a settings row's "Title: value" */
