@@ -38,8 +38,9 @@ static struct {
 } charge __attribute__((section(".scratch")));
 
 static unsigned charge_minutes(int level, int cable, int target) {
-    if (!cable || g_last_otgid || I(g_power_chargestate, 0) != 1 || st.charge_held ||
-        usb_charge_held() || level <= 0 || level >= target) {
+    /* Stock leaves g_power_chargestate unchanged on a Discharging read (-1). */
+    if (!cable || g_last_otgid || st.charge_held || usb_charge_held() || level <= 0 ||
+        level >= target || toolsGetChargeStatus() != 1) {
         charge.count = 0;
         return 0;
     }
