@@ -306,6 +306,8 @@ def tidal_ext(fw, url, n=8):
     (b'https://x/a.flac', b'.flac'), (b'https://x/a.flac?t=1.2', b'.flac'), (b'https://x/0.b.mp4?x', b'.mp4'),
     (b'a.b', b'.b'), (b'', None), (b'.', None), (b'a', None), (b'/', None), (b'?', None), (b'https://x/a', None),
     (b'https://x/a.?q', None), (b'https://x.y/a', None), (b'https://x/a?b.c', None),
+    # ".tmp" alone: a copy named so is taken for a download still being written (tidal.c's unfinished)
+    (b'https://x/a.tmp', None), (b'https://x/a.tmp?f=b.flac', None), (b'https://x/a.tmpx', b'.tmpx'), (b'https://x/a.tmp.flac', b'.flac'),
 ])
 def test_tidal_ext(fw, url, ext):
     assert tidal_ext(fw, url) == ext

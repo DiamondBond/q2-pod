@@ -702,6 +702,16 @@ def test_a_full_card_streams_without_a_download(fw):
     assert t.played == [URL] and t.threads == [] and t.td.job == 0
 
 
+def test_a_url_ending_tmp_streams_without_a_download(fw):
+    """Its copy would be named as a download still being written, which trim neither counts nor removes."""
+    url = 'https://cdn.example/a/0.tmp?token=1'
+    card = Card(fw)
+    Cdn(fw, {url: b'a'})
+    t = Tidal(fw, card)
+    t.play(url, '1')
+    assert t.played == [url] and t.threads == [] and t.td.job == 0 and card.listing() == []
+
+
 # Tags from the queue row.
 
 def test_the_queue_row_names_the_copy_and_ffmpeg_tags_it(fw, queue):
