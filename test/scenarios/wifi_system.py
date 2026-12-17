@@ -76,7 +76,7 @@ assert m.nodes[label]['text']=='Boot to: Q2 Pod' and '/mnt/data/boot-target' not
 # Wheel centre reaches Boot to through the existing selection/dispatch path.
 m,button,label=boot_row(); view=m.nodes[m.top]['children'][0]; view=m.nodes[view]['children'][0]
 m.paint(view)
-for _ in range(8): m.call()  # stock's two, our six, then Boot to
+for _ in range(9): m.call()  # stock's two, our seven, then Boot to
 assert m.confirm()==11 and m.dispatched()[0][1]==button; passed()
 # System settings: stock V1.39's ten rows, its Language (English only for now), Wheel Function, In-Vehicle, General and System hidden, which the wheel
 # skips; Controls added, and the four rows stock moved to its System page, opening stock's pages, so the
