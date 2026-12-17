@@ -1957,6 +1957,33 @@ def test_full_charge_once_needs_the_limit_and_a_charger(fw, limit, cable, otg, m
     assert said == [message] and switch(once) == 'switch_off' and not settings.written
 
 
+@in_fork  # a freed label's parent is 0
+def test_unplug_after_leaving_power_restores_the_limit_without_touching_the_closed_page(fw, st):
+    from test_nav_hold import Battery, STOP_AT
+
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager',
+                                               CHARGELIMIT=b'1')
+    power = fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)
+    power(win.addr, None)
+    battery = Battery(fw, ui, st)
+    g(fw, 'g_usbdet_value', 1)
+    click(ui, row(ui, view, 'Full Charge Once'))
+    gone = {n.addr for n in win.walk()}
+    free(ui, win)
+    calls = len(fw.calls())
+    battery.poll(STOP_AT)
+    assert battery.switches() == []  # leaving Power did not cancel the exception
+    g(fw, 'g_usbdet_value', 0)
+    battery.poll(STOP_AT, state=0)
+    assert battery.switches() == [0] and not settings.written
+    assert not [c for c in fw.calls()[calls:] if gone & set(c[1])]
+
+    page = ui.window('powermanager_page')
+    view = ui.add('scroll_view', page, (0, 26, 375, 294), 'scroll_view_powermanager')
+    power(page.addr, None)
+    assert switch(row(ui, view, 'Full Charge Once')) == 'switch_off'
+
+
 def dac_power(fw, **charging):
     """The Power page over usb_charge.c's guard, its settings loaded (test_usb_charge.Charging); its USB DAC
     Charging row."""
