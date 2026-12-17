@@ -46,15 +46,19 @@ def test_the_first_album_after_setup_resumes_on_the_right_disc(fw, library, tmp_
     home.power_on()
     try:
         home.home()
-        lit(home)
-        assert home.top() == 'home_page' and home.setup_reads == 1
         q = player(q.library)
-        queue = q.boot_resume()
+        queue = q.boot_resume()  # Home restores playback before Setup's first lit UI pass
         assert [text_of(r, 'path') for r in q.deques[queue]] == paths
         assert q.status == PAUSED and q.opened == [paths[1]]
+        lit(home)
+        q.play_for(2)
+        assert home.top() == 'home_page' and not q.fw.calls('window_create')
+        offset = 11 if memory_play == LOCATION else 0
+        assert q.status == PAUSED and q.elapsed() == offset
         q.call('player_play_pause')
-        assert q.elapsed() == (11 if memory_play == LOCATION else 0)
-        q.play_for(2 * SONG)
+        q.play_for(SONG - offset)
+        assert q.opened == paths[1:] and q.elapsed() == 0
+        q.play_for(SONG)
         assert q.opened == paths[1:] and q.status == STOPPED
     finally:
         home.close()
