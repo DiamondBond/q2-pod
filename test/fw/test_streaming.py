@@ -492,14 +492,14 @@ def test_the_clock_wrapping_32_bits_still_measures_the_stop(fw):
     assert s.poll(1500) == 1
 
 
-def test_clear_all_removes_all_but_dot_files_and_stops_the_download(fw):
+def test_clear_all_removes_the_paused_list_but_keeps_cache_settings_and_stops_the_download(fw):
     td = fw.var('tidal__td', Td)
     td.job = 1
-    directory(fw, [b'.cache-size', b'a.flac', b'b.flac.tmp'])
+    directory(fw, [b'.cache-size', b'.paused', b'.paused.tmp', b'a.flac', b'b.flac.tmp'])
     gone = []
     fw.mock('fw_unlink', lambda p, *_: gone.append(C.string_at(p)))
     fw.fn('tidal_clear', None)()
-    assert gone == [b'/mnt/mmc/.tidal/a.flac', b'/mnt/mmc/.tidal/b.flac.tmp']
+    assert gone == [b'/mnt/mmc/.tidal/' + name for name in (b'.paused', b'.paused.tmp', b'a.flac', b'b.flac.tmp')]
     assert td.cleared == 1 and td.job == 0 and td.gen == 1
 
 

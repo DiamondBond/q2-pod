@@ -3551,7 +3551,7 @@ def test_low_battery_keeps_only_the_settled_long_tracks_place(player, recs, fw, 
         st('rs_pending').value = 220
     if change == 'stopped':
         player.status, player.total = 1, 0
-    fw.fn('resume_checkpoint', None)()
+    fw.fn('ringnav_low_battery', C.c_int, C.c_char_p, C.c_void_p)(b'dialog/msginfo_dialog', None)
     want = {'playing': 129, 'stopped': 120}.get(change)
     assert player.places() == ([(key_of(LONG), want)] if want else [])
 

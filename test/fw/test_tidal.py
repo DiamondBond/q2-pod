@@ -1264,7 +1264,8 @@ def test_low_battery_interrupts_a_copy_and_an_explicit_press_finishes_the_list(f
     C.memset(C.addressof(a.t.td), 0, fw.sizes['tidal__td'])
     queue.deques[queue.handle].clear()
     def copy(q, r, *_):
-        id_ = C.string_at(C.c_void_p.from_address(r + O['REC_TIDAL_ID']).value)
+        id_ = C.c_char_p.from_address(r + O['REC_TIDAL_ID']).value
+        assert id_ is not None
         row = C.create_string_buffer(0x60)
         queue.keep.append(row)
         C.c_void_p.from_address(C.addressof(row) + O['REC_TIDAL_ID']).value = queue.string(id_.decode())
@@ -1288,7 +1289,9 @@ def test_a_late_url_after_the_warning_neither_plays_nor_starts_a_job(fw, queue, 
     card = Card(fw)
     a = All(fw, queue, mcl, card, ['11', '22'])
     a.press()
-    fw.fn('tidal_pause_downloads', None)()
+    fw.mock('navigator_to_with_context', lambda *_: int(PAUSED_IDS in card.files))
+    warn = fw.fn('ringnav_low_battery', C.c_int, C.c_char_p, C.c_void_p)
+    assert warn(b'dialog/msginfo_dialog', None) == 1
     assert a.answer(URL, '11') == 1 and not a.t.played and not a.t.threads
     assert card.files[PAUSED_IDS] == b'11\n22\n'
     fw.fn('tidal_card_away', None)()

@@ -324,7 +324,8 @@ static void all_drop(void) {
     if (!td.busy && dl_curl) curl_easy_cleanup(dl_curl), dl_curl = 0;
 }
 
-#define PAUSED_IDS TIDAL_DIR "/.paused"
+#define PAUSED_NAME ".paused"
+#define PAUSED_IDS TIDAL_DIR "/" PAUSED_NAME
 
 int tidal_paused(void) {
     void *f = fopen(PAUSED_IDS, "rb");
@@ -344,10 +345,10 @@ void tidal_clear(void) {
     pthread_mutex_lock(td.lock);
     ++td.cleared, td.job = 0, ++td.gen; /* gen: the running transfer stops (progress) */
     all_drop();
-    unlink(PAUSED_IDS);
     void *d = opendir(TIDAL_DIR);
     for (struct dirent *e; d && (e = readdir(d));)
-        if (e->d_name[0] != '.')
+        if (e->d_name[0] != '.' || !strcmp(e->d_name, PAUSED_NAME) ||
+            !strcmp(e->d_name, PAUSED_NAME ".tmp"))
             tk_snprintf(path, sizeof path, TIDAL_DIR "/%s", e->d_name), unlink(path);
     if (d) closedir(d);
     pthread_mutex_unlock(td.lock);
@@ -877,9 +878,7 @@ void tidal_pause_downloads(void) {
     for (unsigned i = 0; ids && i < left; ++i) {
         const char *id = td.all ? P(deque_at(td.all, td.at + i), REC_TIDAL_ID) : td.id;
         if (!track_id(id)) continue;
-        unsigned k = strlen(id);
-        memcpy(ids + len, id, k);
-        len += k;
+        while (*id) ids[len++] = *id++;
         ids[len++] = '\n';
     }
     ++td.cleared, ++td.gen, td.job = 0;
