@@ -982,7 +982,7 @@ def test_a_screen_number_setup_has_no_screen_for_opens_nothing(fw, library, tmp_
 BACKUP = '/mnt/mmc/Q2 Pod Settings.q2'
 PREFS = (b'[PLAYSET]\nMEMORYPLAY=2\nGAPLESS=1\nVOLUME=35\nMAXVOLUME=60\nGAIN=1\n'
          b'[SYSSET]\nTIME24H=1\nSTANDBYMODE=1\nWIFI=0\n[Q2POD]\nSETUP=0\nWHEELSENSITIVITY=90\n'
-         b'PLAYLISTCF=0\nHIDEAPPS=1\nVOLGUARD=1\n[IPOD]\nTHEME=1\nROWART=0\nTIMETITLE=2\n')
+         b'MONO=3\nPLAYLISTCF=0\nHIDEAPPS=1\nVOLGUARD=1\n[IPOD]\nTHEME=1\nROWART=0\nTIMETITLE=2\n')
 PERSONAL = b'[ACCOUNT]\nPASSWORD=private account\n[Q2POD BTV]\n123ABCDEF456=73\n'
 
 
@@ -1079,7 +1079,7 @@ def test_import_restores_portable_values_and_preserves_other_keys(saved):
     assert PERSONAL in text and b'VOLUME=12\nMAXVOLUME=42\nGAIN=0\n' in text and b'WIFI=1\n' in text
     assert b'SETUP=0\nEQOUTPUT=1\n' in text and b'SMARTWIFI' not in text
     for value in (b'GAPLESS=1', b'MEMORYPLAY=2', b'TIME24H=1', b'STANDBYMODE=0', b'WHEELSENSITIVITY=90',
-                  b'PLAYLISTCF=0', b'HIDEAPPS=1', b'VOLGUARD=1', b'THEME=1', b'ROWART=0', b'TIMETITLE=2'):
+                  b'MONO=3', b'PLAYLISTCF=0', b'HIDEAPPS=1', b'VOLGUARD=1', b'THEME=1', b'ROWART=0', b'TIMETITLE=2'):
         assert text.count(value + b'\n') == 1
     assert b'GAPLESS=0' not in text and not q.disk.open
 

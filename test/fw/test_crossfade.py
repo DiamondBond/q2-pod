@@ -858,10 +858,9 @@ def test_a_change_left_on_the_page_after_reset_settings_removed_config_ini_is_dr
     assert not page.config.written
 
 
-@pytest.mark.parametrize('key', ['MONO', 'SWAPLR'])
-def test_mono_or_swap_set_past_1_is_off(fw, key):
-    """config_value's count, 2: a switch is 0 or 1, any other value its default."""
-    Config(fw, {key: 2})
+@pytest.mark.parametrize('key, invalid', [('MONO', 4), ('SWAPLR', 2)])
+def test_mono_or_swap_out_of_range_is_off(fw, key, invalid):
+    Config(fw, {key: invalid})
     assert fw.fn('opt_on', C.c_int, C.c_int)(key == 'SWAPLR') == 0
 
 
@@ -1299,6 +1298,12 @@ def test_swap_click_saves_and_tells_the_player(fw, kind, word, key):
     click = fw.fn(kind + '_click', C.c_int, C.c_void_p, C.c_void_p)
     click(None, None)
     assert config.written == [(key, 1)] and shared[word] == 1 and shared.apart(word) and row.state() != off
+    if kind == 'mono':
+        assert row.state()['value'] == b'Both'
+        for mode, label in [(2, b'Left'), (3, b'Right')]:
+            click(None, None)
+            assert config.written[-1] == (key, mode) and shared[word] == mode
+            assert row.state()['value'] == label
     click(None, None)
     assert config.written[-1] == (key, 0) and shared[word] == 0 and row.state() == off and len(shared.made) == 1
 
@@ -1311,7 +1316,7 @@ def test_mono_and_swap_are_read_and_saved_under_q2pod(fw, k, key, kind):
     Row(fw, kind + '_row')
     assert fw.fn('opt_on', C.c_int, C.c_int)(k) == 1
     fw.fn(kind + '_click', C.c_int, C.c_void_p, C.c_void_p)(None, None)
-    assert ini.written == [(0, b'Q2POD', key)]
+    assert ini.written == [(2 if kind == 'mono' else 0, b'Q2POD', key)]
 
 
 @pytest.mark.parametrize('maker, click, key', [('mono_row', 'mono_click', 'MONO'), ('swap_row', 'swap_click', 'SWAPLR')])
@@ -1344,14 +1349,14 @@ def test_with_stock_s_eq_on_mono_or_swap_puts_no_filter_in(fw, maker, click):
 
 def test_mono_turned_off_puts_no_filter_in_for_a_new_player(fw):
     """Mono's own call for the filter is made only while Mono is on: off, a new hciplayer (the filter out) gets none."""
-    Config(fw)
+    Config(fw, {'MONO': 3})
     Shared(fw)
     fw.var('g_equalizer_flag', C.c_ubyte).value = 0
     fw.mock('mclGetPlayStatus', lambda *_: 2)
-    Row(fw, 'mono_row')
+    assert Row(fw, 'mono_row').state()['value'] == b'Right'
     click = fw.fn('mono_click', C.c_int, C.c_void_p, C.c_void_p)
-    click(None, None)
-    click(None, None)  # on, then off
+    fw.fn('mono_sync', None)()
+    click(None, None)  # right to off
     fw.var('peq_chained', C.c_int).value = 0  # a new hciplayer: no filter
     fw.fn('mono_sync', None)()
     assert len(fw.calls('stock_eq_trampoline')) == 1

@@ -13,7 +13,7 @@
 #define STATION_SOCK "/tmp/q2station.sock"
 #define SINK_SOCK "/tmp/q2sink.sock" /* as peq.h's, which video.c does not include */
 #define SWAP_FILE "/tmp/q2swap"
-#define MONO_FILE "/tmp/q2mono"              /* peq.h's: an int, 1 for Mono Audio */
+#define MONO_FILE "/tmp/q2mono"              /* peq.h's Mono Audio mode */
 #define STATION_STATE "/tmp/q2station.state" /* key=value lines, as source.c reads an app's */
 #define STATION_TRIES 5                      /* starts in a row without sound, then state=error */
 #define STATION_SILENT_MS 20000 /* a start without a sound heard: the output is stuck, give up */
@@ -45,9 +45,11 @@ void scale(short *s, unsigned n, int g) {
     for (unsigned i = 0; i < n; ++i) s[i] = (short)(s[i] * g >> 16);
 }
 
-/* Mono Audio: each of n stereo frames' channels their mean. */
-void mono(short *s, unsigned n) {
-    for (unsigned i = 0; i < 2 * n; i += 2) s[i] = s[i + 1] = (short)((s[i] + s[i + 1]) >> 1);
+/* Mono Audio: both channels mixed, or one channel in both ears. */
+void mono(short *s, unsigned n, int mode) {
+    if (mode <= 0) return;
+    for (unsigned i = 0; i < 2 * n; i += 2)
+        s[i] = s[i + 1] = mode == 2 ? s[i] : mode == 3 ? s[i + 1] : (short)((s[i] + s[i + 1]) >> 1);
 }
 
 void swap(short *s, unsigned n) {
@@ -187,7 +189,7 @@ static void *writer(void *unused) {
         unsigned frames = got / 4;
         if (!frames) break;
         if (au.gain < 65536) scale(buf, 2 * frames, au.gain);
-        if (mono_on && *mono_on > 0) mono(buf, frames);
+        if (mono_on) mono(buf, frames, *mono_on);
         if (swap_on && *swap_on > 0) swap(buf, frames);
         int recovered = 0;
         for (unsigned sent = 0; sent < frames;) {

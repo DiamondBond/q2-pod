@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
   - With **Charge Limit** on, plug in the charger and choose **System settings → Power → Full Charge Once** to charge past 80%. The limit returns when you unplug.
   - With **Resume on Connect** off, the Q2 ignores the Play command a car sends as it connects. You can press Play on the dashboard straight away without waiting five seconds.

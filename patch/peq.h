@@ -210,7 +210,7 @@ unsigned long long now_ms_on(int clock);
                              */
 #define XF_MS 0xffff
 #define XF_STOPS 16
-/* Mono Audio: demo writes an int, 1 to mix both channels into each; hciplayer's filter and q2video
+/* Mono Audio: 0 stereo, 1 mean, 2 left, 3 right in both ears. hciplayer's filter and q2video
  * map it read-only (video.c keeps its own copy of the path). */
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"

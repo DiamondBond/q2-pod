@@ -735,14 +735,13 @@ def test_a_mono_click_saves_and_tells_the_player(fw):
     _, cells = int_files(fw)
     label, button = C.create_string_buffer(0x60), C.create_string_buffer(0x60)
     struct.pack_into('<Q', label, 0x48, C.addressof(button))
-    fw.mock('widget_lookup', lambda *_: 0x7300)  # its switch, made
+    fw.mock('widget_lookup', lambda *_: 0x7300)  # its value, made
     fw.fn('mono_row', None, C.c_void_p)(label)
     written.clear()
     click = fw.fn('mono_click', C.c_int, C.c_void_p, C.c_void_p)
-    click(None, None)
-    assert written == [('MONO', 1)] and cells[0].value == 1
-    click(None, None)
-    assert written == [('MONO', 1), ('MONO', 0)] and cells[0].value == 0
+    for mode in (1, 2, 3, 0):
+        click(None, None)
+        assert written[-1] == ('MONO', mode) and cells[0].value == mode
 
 
 # The EQ page: its files and rules

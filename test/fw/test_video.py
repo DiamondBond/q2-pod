@@ -87,10 +87,12 @@ def pcm(frames):
 
 
 def mix(sound, mono, swap):
-    """Mono Audio (each frame's channels their mean) then the channel swap, as the sound thread applies them."""
+    """Mono Audio then the channel swap, as the sound thread applies them."""
     out = array('h', sound)
     for i in range(0, len(out), 2):
-        if mono:
+        if mono in (2, 3):
+            out[i] = out[i + 1] = sound[i + mono - 2]
+        elif mono:
             out[i] = out[i + 1] = (out[i] + out[i + 1]) >> 1
         if swap:
             out[i], out[i + 1] = out[i + 1], out[i]
@@ -995,7 +997,7 @@ def test_a_source_s_sound_reaches_alsa_at_the_soft_volume_then_drains(q2, volume
     assert [e[0] for e in q2.pcm_log[-2:]] == ['drain', 'close'] and SINK_SOCK not in q2.files  # the buffer's last 200 ms still play
 
 
-@pytest.mark.parametrize('mono, swap', [(1, 0), (0, 1), (1, 1)])
+@pytest.mark.parametrize('mono, swap', [(1, 0), (0, 1), (1, 1), (2, 0), (3, 1)])
 def test_a_source_on_the_jack_follows_mono_audio_and_the_channel_swap(q2, mono, swap):
     sound = pcm(2048)
     q2.files[MONO], q2.files[SWAP] = struct.pack('<i', mono), struct.pack('<i', swap)

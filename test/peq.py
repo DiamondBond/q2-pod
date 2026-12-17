@@ -1910,7 +1910,7 @@ static void crossfade_check(void) {
 }
 
 /* Mono Audio (peq_player.c play): demo's MONO_FILE, looked for once a second of audio; set, each
- * stereo frame is its channels' mean, live; cleared, the block plays exactly. */
+ * stereo frame plays the mean or the selected channel in both ears, even with Swap L/R. */
 static void mono_check(void) {
     static float buf[2 * 1024];
     af_instance a;
@@ -1922,6 +1922,15 @@ static void mono_check(void) {
     unsigned n = 0, k = 0;
     for (int i = 0; i < 60; ++i) k = block(&a, buf, 1024, &n, -1, 48000); /* found within a second */
     for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == buf[2 * i + 1] && buf[2 * i] == (n - k + i - 1.0f) * 0.5f);
+    for (int mode = 2; mode <= 3; ++mode) {
+        *f = mode;
+        k = block(&a, buf, 1024, &n, -1, 48000);
+        assert(k == 1024);
+        for (unsigned i = 0; i < k; ++i) {
+            float want = mode == 2 ? (float)(n - k + i) : -1;
+            assert(buf[2 * i] == want && buf[2 * i + 1] == want);
+        }
+    }
     *f = 0;
     k = block(&a, buf, 1024, &n, -1, 48000);
     for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == -1 && buf[2 * i + 1] == (float)(n - k + i));
@@ -2801,10 +2810,10 @@ def video_check(tmp):
     lib.scale(pcm, 6, 0); assert list(pcm) == [0] * 6
     # Mono Audio: each frame's mean in both channels, never clipping at the ends.
     pcm = (C.c_short * 8)(32767, 32767, -32768, -32768, 1000, -3000, 7, 0)
-    lib.mono(pcm, 4); assert list(pcm) == [32767, 32767, -32768, -32768, -1000, -1000, 3, 3]
+    lib.mono(pcm, 4, 1); assert list(pcm) == [32767, 32767, -32768, -32768, -1000, -1000, 3, 3]
     pcm = (C.c_short * 4)(32767, -32768, 1000, -3000)
     lib.swap(pcm, 2); assert list(pcm) == [-32768, 32767, -3000, 1000]
-    lib.mono(pcm, 2); lib.swap(pcm, 2); assert list(pcm) == [-1, -1, -1000, -1000]
+    lib.mono(pcm, 2, 1); lib.swap(pcm, 2); assert list(pcm) == [-1, -1, -1000, -1000]
     # The station player (-r): the ICY tags in stock ffmpeg 4.2's report, in its input dump or as updates.
     out = C.create_string_buffer(16)
     def meta(line, key, n=16):

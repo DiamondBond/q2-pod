@@ -230,8 +230,13 @@ void peq_chain(void) {
  * Audio for hciplayer's filter and q2video, which map it (peq_player.c, video.c), so a change is
  * heard at once. The filter mixes after the EQ. */
 static const char *const opt_key[2] = { "MONO", "SWAPLR" };
+static const char *const mono_modes[] = { N_("Off"), N_("Both"), N_("Left"), N_("Right") };
+static const int opt_count[] = { 4, 2 };
 int opt_on(int k) {
-    if (!xf.opt_read[k]) xf.opt[k] = config_value("Q2POD", opt_key[k], 2, 0), xf.opt_read[k] = 1;
+    if (!xf.opt_read[k]) {
+        xf.opt[k] = config_value("Q2POD", opt_key[k], opt_count[k], 0);
+        xf.opt_read[k] = 1;
+    }
     return xf.opt[k];
 }
 void mono_sync(void) {
@@ -260,8 +265,11 @@ void crossfeed_sync(void) {
 }
 
 static void opt_text(int k) {
-    if (xf.opt_label[k])
-        list_toggle(xf.opt_label[k], k ? tr("Swap L/R") : tr("Mono Audio"), opt_on(k));
+    if (!xf.opt_label[k]) return;
+    if (k)
+        list_toggle(xf.opt_label[k], tr("Swap L/R"), opt_on(k));
+    else
+        list_value(xf.opt_label[k], tr("Mono Audio"), tr(mono_modes[opt_on(k)]));
 }
 
 /* Playback's rows (settings.c ringnav_audioset makes them): the label, kept for opt_click and let
@@ -277,7 +285,7 @@ static void opt_row(widget_t *label, int k) {
     opt_text(k);
 }
 static int opt_click(int k) {
-    xf.opt[k] = !opt_on(k);
+    xf.opt[k] = (opt_on(k) + 1) % opt_count[k];
     write_int_config(xf.opt[k], "Q2POD", opt_key[k]);
     mono_sync();
     opt_text(k);

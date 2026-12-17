@@ -521,10 +521,10 @@ static af_data *play(af_instance *af, af_data *data) {
         static watched mono = {
             0, ~0u
         }; /* Mono Audio (crossfade.c mono_sync), after the EQ's sides */
-        int mixed = data->nch == 2 && watch(&mono, MONO_FILE, data->rate, frames);
+        int mixed = data->nch == 2 ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
         if (mixed)
             for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2)
-                a[0] = a[1] = (a[0] + a[1]) * 0.5f;
+                a[0] = a[1] = mixed == 2 ? a[0] : mixed == 3 ? a[1] : (a[0] + a[1]) * 0.5f;
         static watched swap = { 0, ~0u };
         if (data->nch == 2 && watch(&swap, SWAP_FILE, data->rate, frames))
             for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2) {

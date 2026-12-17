@@ -35,7 +35,7 @@ static const option extra[] = {
     { "RESUMEMIN", POD, 121 },
     { "XFADE", POD, 2 },
     { "XFADESEC", POD, 16 },
-    { "MONO", POD, 2 },
+    { "MONO", POD, 4 },
     { "SWAPLR", POD, 2 },
     { "NIGHTSHIFT", POD, 3 },
     { "NIGHTK", POD, NS_COOL + 1 },
