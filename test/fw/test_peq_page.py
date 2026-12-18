@@ -69,10 +69,17 @@ class Card:
         fw.mock('fw_fclose', self.fclose)
         fw.mock('fw_rename', lambda old, new, *_: self.files.__setitem__(C.string_at(new).decode(), self.files.pop(C.string_at(old).decode())))
         fw.mock('fw_unlink', lambda path, *_: 0 if self.files.pop(C.string_at(path).decode(), None) is not None else -1)
-        fw.mock('fw_access', lambda path, *_: 0 if C.string_at(path).decode() in self.files else -1)
+        self.errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
+        fw.mock('fw_access', self.access)
         fw.mock('fw_opendir', self.opendir)
         fw.mock('fw_readdir', lambda d, *_: next(self.dirs[d], 0))
         fw.mock('fw_mkdir', lambda path, *_: self.folders.add(C.string_at(path).decode()))
+
+    def access(self, path, *_):
+        if C.string_at(path).decode() in self.files:
+            return 0
+        self.errno()[0] = 2  # ENOENT
+        return -1
 
     def fopen(self, path, mode, *_):
         path, mode = C.string_at(path).decode(), C.string_at(mode).decode()
