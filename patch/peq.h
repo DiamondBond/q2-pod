@@ -322,8 +322,7 @@ typedef struct {
     float gain;       /* what the last frame got */
     int on;
 } night_dsp;
-void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level,
-               float before);
+void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level);
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
 typedef struct {

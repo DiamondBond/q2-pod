@@ -757,53 +757,32 @@ for way in (0, 2):
     assert written(pcm.chunks) == written(clean.chunks), (way, 'a frame lost or moved')
 print('A stream stalled 3 s mid-song, on the jack and USB: it resumes where it stopped, no frame lost behind hw_ptr.')
 
-# Night Listening over soft volume. Stock's volume filter starts each song after the PEQ filter, but at 100 it goes, and
-# the next turn down puts it ahead for the rest of the song: the lift must be the music's, whatever the volume.
-for name, rate in (('night.flac', 48000), ('night192.flac', 192000)):  # 5 s at -43 dBFS, then 2 s at -13
+# Night Listening: 5 s at -43 dBFS, then 2 s at -13, on each output. The quiet part is lifted, the loud one is not.
+for name, rate in (('night.flac', 48000), ('night192.flac', 192000)):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f"aevalsrc='if(lt(t,5),0.01,0.316)*1.414*sin(2*PI*1000*t)':s={rate}:d=7",
                     '-ac', '2', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-c:a', 'flac', aud/name], check=True)
-def filters(p):
-    """The names in the player's filter chain, in order."""
-    e, names = p.e, []
-    f = e.r32(e.r32(e.r32(0xafb270) + 0x44))
-    while f:
-        at = e.r32(e.r32(f) + 4)
-        text = bytes(e.u.mem_read(at, 16))
-        names.append(text[:text.index(0)].decode())
-        f = e.r32(f + 24)
-    return names
-def night(way, level, name='night.flac', volume=40, trip=False):
-    """What plays: its quiet and loud parts' levels in dB, and whether the volume is ahead of the PEQ filter."""
+def night(way, level, name):
+    """What plays: its quiet and loud parts' levels in dB."""
     p = Player(way)
     (p.e.tmp/'tmp_q2nightlisten').write_bytes(struct.pack('<i', level))
-    turn = lambda v: p.e.send_cmd('{mcl-setvol\\%d}' % (v | v << 8))
-    turn(volume)
+    p.e.send_cmd('{mcl-setvol\\%d}' % (40 | 40 << 8))
     if way: p.e.send_cmd('{mcl-softvolflag\\1}')
     p.e.send_cmd('{mcl-seteq\\0|0|0|0|0|0|0|0|0|0|1}')
     p.run(0.05)
     p.song(name)
-    p.run(0.5)
-    if trip:
-        turn(100); p.run(0.1); turn(volume)
-    p.run(1)
-    names = filters(p)
-    ahead = 'volume' in names and names.index('volume') < names.index('equalizer')
-    p.run(6)
+    p.run(7.5)
     s, rate = p.e.streams[-1].samples(), p.e.streams[-1].rate
     end = len(s) - 1
     while abs(s[end]) < 1e-5: end -= 1
     part = lambda a, b: 10 * math.log10(sum(v * v for v in s[end - int(a * rate):end - int(b * rate)]) / (int(a * rate) - int(b * rate)))
-    return part(3, 2.2), part(1.5, 0.2), ahead
+    return part(3, 2.2), part(1.5, 0.2)
 for way, name in ((0, 'night.flac'), (1, 'night.flac'), (2, 'night.flac'), (2, 'night192.flac')):
-    quiet, loud, _ = night(way, 0, name)
-    assert abs(loud - quiet - 30) < 0.3, (way, name, quiet, loud)
+    off = night(way, 0, name)
+    assert abs(off[1] - off[0] - 30) < 0.3, (way, name, off)
     for level, lift in ((1, 6), (2, 11)):  # -43 dBFS in each channel: 11.5 dB on High, still on its way up
-        for volume, trip in ((40, False), (40, True), (15, True)):
-            off = night(way, 0, name, volume, trip)
-            on = night(way, level, name, volume, trip)
-            assert on[2] == off[2] == bool(way and trip), (way, name, volume, trip, on, off)
-            assert abs(on[0] - off[0] - lift) < 0.6 and abs(on[1] - off[1]) < 0.15, (way, name, level, volume, trip, on, off)
-print('Night Listening on the jack, Bluetooth and USB at 48 and 192 kHz: the same lift at any volume, with the volume filter after it or ahead, and the loud part as it was.')
+        on = night(way, level, name)
+        assert abs(on[0] - off[0] - lift) < 0.6 and abs(on[1] - off[1]) < 0.15, (way, name, level, on, off)
+print('Night Listening on the jack, Bluetooth and USB at 48 and 192 kHz: the quiet part lifted, the loud part as it was.')
 def plain(name, level, way=0):
     p = Player(way)
     if level is not None: (p.e.tmp/'tmp_q2nightlisten').write_bytes(struct.pack('<i', level))

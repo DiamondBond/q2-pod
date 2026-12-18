@@ -28,7 +28,7 @@
 /* The most each level lifts: Off, Low 6 dB, High 12 dB. */
 static const float most[NL_LEVELS] = { 1, 1.99526f, 3.98107f };
 
-/* The lift for the mean square the listener's volume hasn't touched. */
+/* The lift for a mean square. */
 static double lift_for(double heard, int level) {
     if (!level || heard >= NL_KNEE) return 1;
     double lift = pow(heard / NL_KNEE, -0.25); /* a fourth root of a power: 2:1 */
@@ -37,8 +37,7 @@ static double lift_for(double heard, int level) {
 
 /* One step's level into d, m frames of a; returns the highest gain its peak allows. A sample that
  * isn't a number, or is past any sound, goes to 0. */
-static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, double part,
-                    float before) {
+static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, double part) {
     float peak = 0;
     double sum = 0;
     for (float *end = a + m * nch; a < end; ++a) {
@@ -47,34 +46,27 @@ static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, doub
         if (x > peak) peak = x;
         sum += x * x;
     }
-    if (before > 0) {
-        peak /= before;
-        /* two channels' worth, so a surround file's silent ones don't make it quieter */
-        double now = sum / (m * (nch > 1 ? 2 : 1)) / (before * before);
-        double t = part / (now > d->heard ? NL_ONSET_S : NL_HEAR_S);
-        d->heard += (now - d->heard) * (t / (1 + t));
-        if (d->heard < 1e-12) d->heard = 1e-12;
-        double want = lift_for(d->heard, level);
-        if (want < d->lift)
-            t = part / (d->lift > most[level] ? NL_OFF_S : NL_DOWN_S);
-        else
-            t = d->heard > NL_QUIET ? part / NL_UP_S : 0;
-        d->lift += (float)((want - d->lift) * (t / (1 + t)));
-    }
+    /* two channels' worth, so a surround file's silent ones don't make it quieter */
+    double now = sum / (m * (nch > 1 ? 2 : 1));
+    double t = part / (now > d->heard ? NL_ONSET_S : NL_HEAR_S);
+    d->heard += (now - d->heard) * (t / (1 + t));
+    if (d->heard < 1e-12) d->heard = 1e-12;
+    double want = lift_for(d->heard, level);
+    if (want < d->lift)
+        t = part / (d->lift > most[level] ? NL_OFF_S : NL_DOWN_S);
+    else
+        t = d->heard > NL_QUIET ? part / NL_UP_S : 0;
+    d->lift += (float)((want - d->lift) * (t / (1 + t)));
     float cap = most[NL_LEVELS - 1];
     if (peak * cap > NL_LOUD) cap = peak < NL_LOUD ? NL_LOUD / peak : 1;
-    double t = part / NL_PEAK_S;
+    t = part / NL_PEAK_S;
     d->room += (float)((most[NL_LEVELS - 1] - d->room) * (t / (1 + t)));
     if (d->room > cap) d->room = cap;
     return cap;
 }
 
-/* One block at the level asked (0 Off, 1 Low, 2 High). before is the gain a volume filter ahead of
- * this one has put on it (1 with none), 0 for silence: the level and peaks are judged without it,
- * or a volume turned down would be lifted as a quiet passage is. Playback loop, from play() in
- * peq_player.c. */
-void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int level,
-               float before) {
+/* One block at the level asked (0 Off, 1 Low, 2 High), from play() in peq_player.c. */
+void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int level) {
     if (!a || nch < 1 || rate < 1) return;
     if (level < 0 || level >= NL_LEVELS) level = 0;
     if (!d->on) {
@@ -82,7 +74,6 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
         d->heard = NL_KNEE, d->lift = d->gain = 1, d->on = 1;
         d->room = most[NL_LEVELS - 1];
     }
-    float loud = before > 0 ? NL_LOUD * before : NL_LOUD;
     unsigned step = 8;
     while (step * 750 < (unsigned)rate) step *= 2; /* 64 at 44.1 and 48 kHz, 256 at 192 */
     while (frames) {
@@ -91,7 +82,7 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
         gain[0] = d->gain;
         for (unsigned at = 0; at < n; at += step, ++k) {
             unsigned m = n - at < step ? n - at : step;
-            cap[k] = listen(d, a + at * nch, m, nch, level, (double)m / rate, before);
+            cap[k] = listen(d, a + at * nch, m, nch, level, (double)m / rate);
             gain[k + 1] = d->lift < d->room ? d->lift : d->room;
         }
         for (unsigned i = k; i; --i) { /* gain[i] is between steps i - 1 and i: under both caps */
@@ -108,9 +99,9 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
                 g += slide;
                 for (int c = 0; c < nch; ++c, ++a) {
                     float x = *a * g;
-                    if (limit && (x > loud || x < -loud)) {
+                    if (limit && (x > NL_LOUD || x < -NL_LOUD)) {
                         float top = __builtin_fabsf(*a);
-                        if (top < loud) top = loud;
+                        if (top < NL_LOUD) top = NL_LOUD;
                         x = x > top ? top : x < -top ? -top : x;
                     }
                     *a = x;

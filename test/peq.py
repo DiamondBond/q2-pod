@@ -1482,7 +1482,6 @@ int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
 int peq_open(af_instance *af);
 
-const char peq_volume_info = 0; /* what a volume filter's info points at */
 char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
@@ -1732,69 +1731,43 @@ static void feed_check(void) {
 }
 
 /* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
- * (night_check holds that to its curve) at the level in the file, one filter for every instance; a soft volume ahead of it
- * is allowed for, one after it or another filter is not its business; mute slides it out; Crossfade comes after it. */
+ * (night_check holds that to its curve) at the level in the file, one filter for every instance, and Crossfade comes after
+ * it. */
 static volatile int *lift_file;
 static night_dsp lift_want;
-static float lift_block(af_instance *af, unsigned *n, int rate, int level, float volume, float before) {
+static float lift_block(af_instance *af, unsigned *n, int rate, int level) {
     static float in[2048], want[2048], out[2048];
     float top = 0;
-    for (int i = 0; i < 2048; ++i) in[i] = 0.01f * volume * sinf(0.1f * (*n + i / 2));
+    for (int i = 0; i < 2048; ++i) in[i] = 0.01f * sinf(0.1f * (*n + i / 2));
     *n += 1024;
     memcpy(out, in, sizeof in), memcpy(want, in, sizeof in);
-    night_run(&lift_want, want, 1024, 2, rate, level, before);
+    night_run(&lift_want, want, 1024, 2, rate, level);
     assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
     for (int i = 0; i < 2048; ++i) if (fabsf(out[i]) > top) top = fabsf(out[i]);
     return top;
 }
 static void lift_check(void) {
     static float out[2048], want[2048];
-    static float setup[11] = {0, 1, 1}, loud[11] = {0, 9, 9}; /* stock's: each channel's gain from the second word */
-    static const char other = 0;
-    /* z is as free() leaves a filter the command thread took away: its first words are the heap's */
-    af_instance a, b, v = {.info = &peq_volume_info, .setup = setup}, r = {.info = &other, .setup = loud}, z = {.info = (void *)1, .setup = loud};
+    af_instance a, b;
     unsigned n = 0;
     unlink(PEQ_ACTIVE);
     xfade_view(0);
     peq_length = 1000;
     track(&a, 48000);
-    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0, 1, 1); /* no file: exact */
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0); /* no file: exact */
     lift_file = mapped_file(NIGHT_LISTENING_FILE, sizeof(int));
     *lift_file = 0;
-    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0, 1, 1); /* found within a second, and still Off */
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0); /* found within a second, and still Off */
     assert(!lift_want.on);
     float was = 0, got;
     for (int level = 1; level < 3; ++level) {
         *lift_file = level;
-        for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, level, 1, 1);
+        for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, level);
         assert(got > was * 1.5f && got > 0.0195f), was = got;
     }
-    /* a soft volume goes ahead of it, behind another filter and one just freed: the same lift at once, and back */
-    a.prev = &r, r.prev = &z, z.prev = &v;
-    float volume = 0.04f;
-    setup[1] = 0, setup[2] = volume; /* Balance all to the right: the louder side says the volume */
-    for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, 2, volume, volume);
-    assert(fabsf(got / volume / was - 1) < 0.01f);
-    setup[1] = volume, setup[2] = 0; /* and to the left */
-    for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, 2, volume, volume);
-    assert(fabsf(got / volume / was - 1) < 0.01f);
-    /* what free() or the heap leaves there is no gain: taken as none, or as silence, never worked with */
-    setup[1] = INFINITY, setup[2] = 1e20f, lift_block(&a, &n, 48000, 2, 1, 1);
-    setup[1] = setup[2] = NAN, lift_block(&a, &n, 48000, 2, 1, 0);
-    setup[1] = setup[2] = 1e-44f, lift_block(&a, &n, 48000, 2, 1, 0);
-
-    setup[1] = setup[2] = 0; /* volume 0: silence, and the lift waits for it */
-    night_dsp held = lift_want;
-    for (int i = 0; i < 100; ++i) lift_block(&a, &n, 48000, 2, 0, 0);
-    assert(held.lift == lift_want.lift && held.heard == lift_want.heard);
-    *lift_file = 0;
-    lift_block(&a, &n, 48000, 0, 1, 1);
-    *lift_file = 2;
-    a.prev = 0;
-    for (int i = 0; i < 400; ++i) lift_block(&a, &n, 48000, 2, 1, 1);
-    /* the next track, at another rate, carries on from the same lift, and so does this one again */
+    /* the next track, at another rate, carries on from the same lift */
     track(&b, 44100);
-    got = lift_block(&b, &n, 44100, 2, 1, 1);
+    got = lift_block(&b, &n, 44100, 2);
     assert(got > 0.99f * was && was > 0.037f);
     a.uninit(&a), b.uninit(&b);
     /* Crossfade holds what was lifted: the hold's first frames come out as the filter made them */
@@ -1804,18 +1777,18 @@ static void lift_check(void) {
     n = 7 * 48000;
     for (int i = 0; i < 1024; ++i) want[2 * i] = want[2 * i + 1] = 0.01f * sinf(0.1f * i);
     memcpy(out, want, sizeof out);
-    night_run(&lift_want, want, 1024, 2, 48000, 2, 1);
+    night_run(&lift_want, want, 1024, 2, 48000, 2);
     assert(feed_play(&a, out, n + 1024, 48000) == 512 && !memcmp(out, want, 512 * 8));
     a.uninit(&a);
     xfade_view(0);
     *lift_file = 0;
     clock_skew += 31; /* the held tail has gone stale */
     track(&a, 48000);
-    for (int i = 0; i < 60; ++i) lift_block(&a, &n, 48000, 0, 1, 1);
+    for (int i = 0; i < 60; ++i) lift_block(&a, &n, 48000, 0);
     assert(!lift_want.on);
     a.uninit(&a);
     peq_length = peq_pts = clock_skew = 0;
-    puts("PEQ night listening: each level, a soft volume ahead, one lift across tracks, Crossfade after it");
+    puts("PEQ night listening: each level, one lift across tracks, Crossfade after it");
 }
 
 static void crossfade_check(void) {
@@ -2597,17 +2570,16 @@ class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
 
 def night_check(tmp):
     """night_listening.c: Off is bit-exact, the lift's curve, loud passages left alone, no sample lifted past -10 dBFS
-    wherever a hit lands in a block, no jump, one gain for every channel, a volume ahead of it allowed for, the same
-    result however the sound is cut into blocks, every rate and channel count, and NaN, infinity and silence."""
+    wherever a hit lands in a block, no jump, one gain for every channel, the same result however the sound is cut into blocks, every rate and channel count, and NaN, infinity and silence."""
     so = compile_host(tmp, 'night.so', ROOT/'patch/night_listening.c')
-    so.night_run.argtypes = [C.POINTER(Night), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_int, C.c_int, C.c_float]
+    so.night_run.argtypes = [C.POINTER(Night), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_int, C.c_int]
     so.night_run.restype = None
-    def run(d, values, level, rate=48000, nch=2, block=1152, before=1.0):
+    def run(d, values, level, rate=48000, nch=2, block=1152):
         out = array.array('f', values)
         whole = (C.c_float * len(out)).from_buffer(out)
         for at in range(0, len(out) // nch, block):
             part = C.cast(C.byref(whole, 4 * at * nch), C.POINTER(C.c_float))
-            so.night_run(C.byref(d), part, min(block, len(out) // nch - at), nch, rate, level, before)
+            so.night_run(C.byref(d), part, min(block, len(out) // nch - at), nch, rate, level)
         return out
     def sine(db, frames, rate=48000, f=1000, nch=2):  # its mean square at db, on every channel
         top = math.sqrt(2) * 10 ** (db / 20)
@@ -2638,8 +2610,8 @@ def night_check(tmp):
     was = d.lift
     assert not any(run(d, [0.0] * 2 * 48000 * 2, 2)) and d.lift == was and d.heard == 1e-12  # never a denormal
 
-    def loudest(x, y, before=1.0):  # the most a sample came out over the louder of itself and -10 dBFS at the volume ahead
-        return max(abs(b) - max(abs(a), 0.31623 * before) for a, b in zip(x, y)) / before
+    def loudest(x, y):  # the most a sample came out over the louder of itself and -10 dBFS
+        return max(abs(b) - max(abs(a), 0.31623) for a, b in zip(x, y))
     # a hit after a quiet passage, at every place in a block: no louder than it was, and no click before it
     quiet = Night(); run(quiet, sine(-45, 8 * 48000), 2); assert quiet.lift > 3.9
     for block in (1, 7, 64, 576, 1024, 1152, 4096, 9000):
@@ -2650,15 +2622,13 @@ def night_check(tmp):
             assert loudest(part, out) < 1e-6, (block, hit, loudest(part, out))
             head = out[:2 * hit:2]
             assert all(abs(y - x) < 0.0055 for x, y in zip(head, head[1:])), (block, hit)
-    # in a block's first step too, unseen before it: at any volume ahead, a rise stays one, and what is under -10 dBFS goes
-    # up as far as that
-    for before in (1.0, 0.1):
-        for top, most in ((0.9, 0.9), (0.2, 0.31623)):
-            d = Night.from_buffer_copy(quiet)
-            part = array.array('f', [before * top * min(1, i / 32) for i in range(1152) for _ in (0, 1)])
-            out = run(d, part, 2, before=before)
-            assert loudest(part, out, before) < 1e-6 and all(y >= x - 1e-6 for x, y in zip(out[:64:2], out[2:64:2])), (before, top)
-            assert abs(max(out) / before - most) < 1e-4, (before, top, max(out) / before)
+    # in a block's first step too, unseen before it: a rise stays one, and what is under -10 dBFS goes up as far as that
+    for top, most in ((0.9, 0.9), (0.2, 0.31623)):
+        d = Night.from_buffer_copy(quiet)
+        part = array.array('f', [top * min(1, i / 32) for i in range(1152) for _ in (0, 1)])
+        out = run(d, part, 2)
+        assert loudest(part, out) < 1e-6 and all(y >= x - 1e-6 for x, y in zip(out[:64:2], out[2:64:2])), top
+        assert abs(max(out) - most) < 1e-4, (top, max(out))
     # what the EQ already took past full scale is not lifted, nor pulled back
     d = Night.from_buffer_copy(quiet)
     over = sine(3, 4800); out = run(d, over, 2)
@@ -2695,18 +2665,8 @@ def night_check(tmp):
     six = array.array('f', [v for x in sine(-30, 6 * 48000, nch=1) for v in (x, x, 0, 0, 0, 0)])
     assert abs(db(run(Night(), six, 2, nch=6)[-6 * 4800::6]) - db(run(Night(), sine(-30, 6 * 48000), 2)[-2 * 4800::2])) < 0.01
 
-    # a volume filter ahead: the same lift as without it, at any volume; silence (0) leaves the lift alone
     program = array.array('f', [v * 10 ** (g / 20) for g in (-45, -10, -30) for v in sine(0, 2 * 48000)])
     want = run(Night(), program, 2)
-    for before in (0.5, 0.08, 0.002):
-        out = run(Night(), [v * before for v in program], 2, before=before)
-        assert abs(db(out[2 * 48000:2 * 96000]) - db(want[2 * 48000:2 * 96000]) - 20 * math.log10(before)) < 0.05, before
-        assert abs(db(out[-2 * 48000:]) - db(want[-2 * 48000:]) - 20 * math.log10(before)) < 0.05, before
-        assert max(abs(a - b / before) for a, b in zip(want, out)) < 1e-5, before  # peaks and all: where the loud part enters too
-        assert loudest([v * before for v in program], out, before) < 1e-5, before
-    d = Night.from_buffer_copy(quiet); run(d, [0.0] * 2 * 48000, 2, before=0.0)
-    assert d.lift == quiet.lift and d.heard == quiet.heard
-
     # however it is cut into blocks: but where the loud part enters, which a long block sees coming
     for block in (100, 577, 1153, 9000):
         out = run(Night(), program, 2, block=block)
@@ -2723,9 +2683,9 @@ def night_check(tmp):
             assert math.isfinite(d.lift) and 1 <= d.lift < 3.99 and math.isfinite(d.heard), (rate, nch)
     at = [run(Night(), sine(-45, rate * 2, rate, nch=1), 2, rate, 1)[-1000:] for rate in (44100, 192000)]
     assert abs(db(at[0]) - db(at[1])) < 0.6  # as fast at any rate
-    so.night_run(C.byref(Night()), None, 100, 2, 48000, 2, 1)  # no audio, no frames: nothing
-    d = Night(); so.night_run(C.byref(d), (C.c_float * 2)(), 0, 2, 48000, 2, 1); assert d.lift == 1
-    print('night listening: Off bit-exact, the curve, no hit lifted, a volume ahead, blocks, rates and bad samples')
+    so.night_run(C.byref(Night()), None, 100, 2, 48000, 2)  # no audio, no frames: nothing
+    d = Night(); so.night_run(C.byref(d), (C.c_float * 2)(), 0, 2, 48000, 2); assert d.lift == 1
+    print('night listening: Off bit-exact, the curve, no hit lifted, blocks, rates and bad samples')
 
 
 def player_check(tmp):
