@@ -5,6 +5,7 @@
   - The wheel reaches every row in Ratings, Long Songs, Era album lists and Edit Playlist. After a move or removal in a long playlist, Centre acts on the highlighted song.
   - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
+  - **Home Tunnel** is in the App Store. Use your home music servers on other Wi-Fi networks. Set it up in **System settings → Network → Home Tunnel**.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.
   - The player now asks the card to finish saving downloaded updates, lyrics, scrobble files and settings backups under their final names.
   - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).

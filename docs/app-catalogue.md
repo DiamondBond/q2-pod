@@ -182,7 +182,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/YoYoGavri/q2-tunnel">Home Tunnel</a></b></td>
-    <td>Reaches your home servers from any Wi-Fi through the tunnel server you run at home (wg-easy, PiVPN or your router's): apps such as Snapify, Jellyfin and Plex keep their home addresses, and on your home Wi-Fi it stands aside. Runs as root, to put those addresses on the Q2 while away. In <b>System settings → Network → Home Tunnel</b>.</td>
+    <td>Use Snapify, Jellyfin or Plex away from home with the same server addresses. You need a tunnel server at home. The app runs as root to set up those addresses on the Q2 and connects directly on your home Wi-Fi. Open <b>System settings → Network → Home Tunnel</b> to get started.</td>
     <td><a href="https://github.com/YoYoGavri/q2-tunnel#set-up">Setup</a></td>
   </tr>
   <tr valign="top">
