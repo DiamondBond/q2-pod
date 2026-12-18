@@ -1,7 +1,7 @@
 /* Night Listening (docs/internals.md#night-listening): quiet passages are lifted towards the loud
- * ones, which stay as they are, so a solo is heard at a volume where the orchestra doesn't wake the
- * house. Nothing is turned down, so what can't be filtered (DSD, a station, a source app) is never
- * suddenly louder than a song that was.
+ * ones, which stay as they are but for their first moment, so a solo is heard at a volume where the
+ * orchestra doesn't wake the house. Nothing is turned down, so what can't be filtered (DSD, a
+ * station, a source app) is never suddenly louder than a song that was.
  *
  * Under NL_KNEE the lift is 2:1 (half of what is missing), up to the level's most. One gain goes to
  * every channel, so the stereo image stays. It is worked out once a step, about 1.4 ms, and slides
