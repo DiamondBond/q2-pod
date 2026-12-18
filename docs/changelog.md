@@ -1,7 +1,7 @@
 # Changelog
 
 - **2.0.6**:
-  - When **Smart Wi-Fi** wakes for a single enabled network, it tries the last channel first. If it misses, it scans the other channels straight away.
+  - With one network enabled, **Smart Wi-Fi** can try the last channel first when it wakes automatically. A miss starts a full scan straight away. Opening the Wi-Fi page skips this shortcut, and explicit scan lists take precedence.
   - Cover Flow, Centred Now Playing and At a Glance skip cover art with incomplete pixel rows. Square placeholders need less work to draw.
   - Wi-Fi bars now handle spaces before the driver’s signal reading.
   - **Night Shift** can tint four pixels at a time on wide redraws. The colours stay the same.

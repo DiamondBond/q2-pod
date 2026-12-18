@@ -83,7 +83,7 @@ Q2 Nova’s [hardware inventory](https://github.com/q2-nova/q2-os/blob/d5c45577a
 
 The controller numbers in V1.39’s `module_driver/soc_msc.sh` match the [device tree aliases](https://github.com/DiamondBond/q2-kernel/blob/b684b8707f17dada0f5e5513bb9782cc1c27a421/stock/q2-v9.1S.dts#L25-L27). Linux assigns its own host and block device numbers.
 
-- **MSC1** at `0x13460000` carries four-bit SDIO to the RTL8733BS. Stock marks the slot non-removable and keeps it powered in suspend. Bluetooth uses UART0. The loader assigns PD01 to Wi-Fi and PD20 to Bluetooth. [Q2 Nova’s board measurements](https://github.com/q2-nova/q2-os/blob/d5c45577a085db2c8a209a0393326fdf5cb2975d/docs/hardware.md#wi-fi-and-bluetooth) tie the SDIO response to the state of the shared supply. [Smart Wi-Fi](internals.md#smart-wi-fi) uses the stock network switch and leaves those rails alone.
+- **MSC1** at `0x13460000` carries four-bit SDIO to the RTL8733BS. Stock marks the slot non-removable and sets `msc1_keep_power_in_suspend=y`, but [standby](internals.md#standby-limit) unloads `soc_msc` before suspend. Bluetooth uses UART0. The loader assigns PD01 to Wi-Fi and PD20 to Bluetooth. [Q2 Nova’s board measurements](https://github.com/q2-nova/q2-os/blob/d5c45577a085db2c8a209a0393326fdf5cb2975d/docs/hardware.md#wi-fi-and-bluetooth) show that SDIO needs the 1.8 V ALDO1 supply to respond. [Smart Wi-Fi](internals.md#smart-wi-fi) uses the stock network switch without controlling ALDO1 directly.
 - **MSC2** at `0x13490000` serves the removable card on PE00–PE05, powered via PA12. Its stock Linux block device is `mmcblk4`. The module allows a 200 MHz controller clock and lists no voltage-switch GPIO. The observed 50 MHz SD High Speed bus is the negotiated card mode.
 
 ### Wired audio and idle power
@@ -92,7 +92,7 @@ The [V1.39 sound card](https://github.com/DiamondBond/q2-kernel/blob/b684b8707f1
 
 Closing the PCM and switching off its clock are separate events. [Q2 Nova observed](https://github.com/q2-nova/q2-os/blob/d5c45577a085db2c8a209a0393326fdf5cb2975d/docs/stock-firmware.md#audio) the `gate_i2s1` enable count rise from 36 to 39 over three opens and closes with no samples written. In the [supplied AIC source](https://github.com/DiamondBond/q2-kernel/blob/b684b8707f17dada0f5e5513bb9782cc1c27a421/module_driver/soc/x2000/aic/aic.c#L300-L347), startup takes a direction clock and the gate. Shutdown releases only the direction clock. The V1.39 `soc_aic.ko` has the same imbalance. Pod keeps this module with the stock kernel.
 
-To check idle power, compare the same player before playback, after stopping and waiting past [Pod’s 31-second close](internals.md#battery), and after several open/close cycles. Record the PCM state, the clock enable count in `clk_summary` where available and the measured power together. A positive count can keep a clock on. A rising count alone tells us neither the power cost nor the effect on continuous playback time.
+To check idle power, compare the same player before playback, after stopping and waiting past [Pod’s 31-second close](internals.md#hciplayer-off-the-pcm), and after several open/close cycles. Record the PCM state, the clock enable count in `clk_summary` where available and the measured power together. A positive count can keep a clock on. A rising count alone tells us neither the power cost nor the effect on continuous playback time.
 
 ### Flash layout
 
