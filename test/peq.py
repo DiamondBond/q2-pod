@@ -2034,11 +2034,13 @@ static void cast_check(void) {
     }
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][0] == 8192 && !t->ring[(t->seq - i) & (CAST_RING - 1)][1]);
     *feed_file = 0;
-    *lift_file = 2; /* nor lifted: 0.02 stays */
+    *lift_file = 2; /* nor lifted, from the block the mute starts in: 0.02 stays */
     for (int i = 0; i < 100; ++i) {
         for (unsigned j = 0; j < 2048; ++j) buf[j] = 0.0200042725f;
+        t->mute = i == 99, t->volume = -1; /* until then the Q2 plays too, its lift up */
         t->want = CAST_CLOCK(now_ns());
         feed_play(&a, buf, n += 1024, CAST_RATE);
+        assert(i != 98 || buf[0] > 0.03f);
     }
     assert(t->ring[(t->seq - 1) & (CAST_RING - 1)][0] >= 655 && t->ring[(t->seq - 1) & (CAST_RING - 1)][0] <= 656);
     *lift_file = 0;
@@ -2635,6 +2637,9 @@ def night_check(tmp):
     run(d, sine(-35, 6 * 48000), 2); was = d.lift
     assert not any(run(d, [0.0] * 2 * 4800, 2))
     run(d, sine(-80, 10 * 48000), 2); assert d.lift - was < 0.6, (was, d.lift)
+    # an EQ's tail (peq.c lets 2e-34 through) is squared as a double: a float's square would be a denormal, which a MIPS FPU traps on
+    fenv = C.CDLL('libm.so.6'); fenv.feclearexcept(0x10)  # FE_UNDERFLOW on x86
+    run(d, [1e-25] * 2 * 4800, 2); assert not fenv.fetestexcept(0x10)
     print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
 
 

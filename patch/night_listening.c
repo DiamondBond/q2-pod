@@ -41,7 +41,7 @@ static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, doub
         float x = __builtin_fabsf(*a);
         if (!(x < 1e6f)) x = *a = 0;
         if (x > peak) peak = x;
-        sum += x * x;
+        sum += (double)x * x; /* a float's would be a denormal in an EQ's tail: a MIPS FPU trap */
     }
     /* two channels' worth, so a surround file's silent ones don't make it quieter */
     double now = sum / (m * (nch > 1 ? 2 : 1));
