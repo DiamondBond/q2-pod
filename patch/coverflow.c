@@ -135,6 +135,10 @@ unsigned coverflow_scope(widget_t *page) {
 static unsigned art_counts[2]; /* crash_note's, every 50th album */
 static void *worker(void *unused) {
     while (cf.done < cf.total && !cf.cancel) {
+        if (!card_space(ART_DIR)) { /* the card filled: build_art would mark each album "no art" */
+            cf.done = cf.total;     /* poll's end; the rest build at the next open with room */
+            break;
+        }
         crash_note(cf.jobs[cf.done].track, "/tmp/q2-art-file", "/tmp/q2-art.log", 50, art_counts);
         art_note(BUILDING, cf.jobs[cf.done].key, cf.jobs[cf.done].track);
         if (cf.cancel) break; /* a clean end since the loop's head: its note goes with the exit */

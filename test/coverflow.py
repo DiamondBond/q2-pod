@@ -4855,6 +4855,31 @@ static void cancel_build(void) {
     rescan();
 }
 
+/* The card fills mid-build: the album in hand finishes and the build ends there, so no album is left
+   with a "no art" marker for a picture that only lacked room; the next open with room builds the rest. */
+static void card_fills_mid_build(void) {
+    album("Fits", "cover.jpg"), album("Later", "cover.jpg");
+    rescan();
+    block_at = calls;
+    widget home;
+    memset(&home, 0, sizeof(home));
+    coverflow_home(&home, 0);
+    page = &w[nw + 1];
+    home.click(home.ctx, 0);
+    while (!blocked) usleep(1000);
+    free_blocks = 4000; /* under 16 MB of 4 KB blocks */
+    block_at = -1, blocked = 0;
+    run();
+    assert(size("Fits") == 9 && size("Later") == -1 && !tmp_files() && slide() && slide()->visible);
+    close_page();
+    free_blocks = 1 << 20;
+    open_page();
+    close_page();
+    assert(size("Later") == 9);
+    albums -= 2;
+    rescan();
+}
+
 /* Letters last until the lift: a slow turn, a still thumb and a turn back keep them, the row leaning
    the way they began, each letter re-centring it on that letter's first album, the letter held. */
 static void thumb_letters_held(void) {
@@ -8405,6 +8430,7 @@ int main(void) {
     scoped_pages();
     also_appears();
     cancel_build();
+    card_fills_mid_build();
     unknown_resume();
     playlist_art_files();
     playlist_art_crash();
@@ -8882,7 +8908,7 @@ def main():
           ' Sort by artist, year, recently added, most played and random, kept across opens, passed; an artist\'s albums alone passed;'
           ' Home art sources, fit, clip, cache and Split/Full layout in every theme, and Classic\'s pane, passed; Classic\'s slanted art and its one frame\'s key passed;'
           ' playlist art (own picture, 2x2, bad picture, songs changed mid-build, card full or gone) passed; playlists as covers (captions, art filling in, no letters, Centre, the Classic turn-over, Return) passed;'
-          ' Classic\'s flip into an album\'s panel and back, the scoped pages\' cards, Go to Album, the Cancel row and the Unknown Album card\'s resume after a restart passed.')
+          ' Classic\'s flip into an album\'s panel and back, the scoped pages\' cards, Go to Album, the Cancel row, a card that fills mid-build and the Unknown Album card\'s resume after a restart passed.')
 
 
 if __name__ == '__main__':
