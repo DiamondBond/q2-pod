@@ -138,11 +138,11 @@ void np_centred_cover(void) {
     memset(bitmap, 0, sizeof bitmap);
     if (!widget_load_image(st.np_cover, name, bitmap)) {
         unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
-        const unsigned char *data = format < 4 && w && h && w <= 4096 && h <= 4096
-                                        ? bitmap_lock_buffer_for_read(bitmap)
-                                        : 0;
+        unsigned stride = bitmap_get_line_length(bitmap);
+        const unsigned char *data =
+            format < 4 && cover_rows(w, h, stride) ? bitmap_lock_buffer_for_read(bitmap) : 0;
         if (data) {
-            ground_of(data, at[format], w, h, bitmap_get_line_length(bitmap));
+            ground_of(data, at[format], w, h, stride);
             bitmap_unlock_buffer(bitmap);
         }
     }

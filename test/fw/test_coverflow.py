@@ -701,6 +701,13 @@ def test_decode_refuses_what_it_can_t_read(fw, w, h, format):
     assert decoded(fw)[0] == 0 and fw.calls('widget_unload_image')
 
 
+@pytest.mark.parametrize('stride', [7, 0x40000004, 0xffffffff])
+def test_decode_refuses_a_short_or_wrapping_cover_stride_before_locking(fw, stride):
+    bitmap(fw, 2, 4, (C.c_ubyte * 32)(), stride=stride)
+    assert decoded(fw)[0] == 0 and fw.calls('widget_unload_image')
+    assert not fw.calls('bitmap_lock_buffer_for_read')
+
+
 def test_decode_of_no_image_or_a_kept_one(fw):
     pixels = rgba(ART, ART, lambda x, y: (1, 2, 3, 255))
     bitmap(fw, ART, ART, pixels, loads=False)

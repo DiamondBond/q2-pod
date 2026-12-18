@@ -225,11 +225,12 @@ static void sample(void) {
     image_manager_unload_bitmap_by_name(image_manager(), name);
     if (widget_load_image(gl.cover, name, bitmap)) return;
     unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+    unsigned stride = bitmap_get_line_length(bitmap);
     const unsigned char *data =
-        format < 4 && w && h && w <= 4096 && h <= 4096 ? bitmap_lock_buffer_for_read(bitmap) : 0;
+        format < 4 && cover_rows(w, h, stride) ? bitmap_lock_buffer_for_read(bitmap) : 0;
     if (data) {
         const unsigned char *o = at[format];
-        unsigned stride = bitmap_get_line_length(bitmap), paper = flat_page(), sum[3] = { 0 };
+        unsigned paper = flat_page(), sum[3] = { 0 };
         for (unsigned j = 0; j < 8; ++j)
             for (unsigned i = 0; i < 8; ++i) {
                 const unsigned char *p =

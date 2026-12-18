@@ -81,6 +81,8 @@ curl needs OpenSSL 3 now (`lib/vtls/openssl.c` refuses an older one), and the ro
 
 2.12.2, with the features stock 2.9's strings and its `-h` show: nl80211, wext and wired drivers, WPA2 and WPA3 (SAE, OWE), WEP, the common EAP methods over OpenSSL, WPS, 802.11r, Hotspot 2.0, AP and mesh modes, TDLS, FILS, autoscan and bgscan, a debug file and matched interfaces (`WPA_CONFIG`). No D-Bus, P2P or DPP, which stock did not have either. `wifi_connect.sh` starts it with `-Dnl80211 -i -c -B`; demo talks to it through its control socket (its own copy of `wpa_ctrl`) and `wpa_cli`, both stable across releases. It links stock's libnl 3 (`libnl-3.so.200`, `libnl-genl-3.so.200`); libnl 3.5.0 is built only to compile and link against.
 
+`WPA_RECONNECT` in `tools/thirdparty.py` adds [Smart Wi-Fi’s first scan](internals.md#smart-wi-fi) to the pinned source. Each insertion must match exactly once. The channel stays in RAM because `SAVE_CONFIG` can write `initial_freq_list` into the shared network file, which stock 2.9 cannot parse.
+
 ### FFmpeg
 
 4.2.11, the last 4.2 point release, with stock's configuration (`FFMPEG_CONFIG`, buildroot's). A 4.2 point release keeps every library's version (libavcodec 58.54.100 and the rest), so their exports match. In the rootfs only `/usr/bin/ffmpeg` and the FFmpeg libraries themselves use them; the payload runs `/usr/bin/ffmpeg` to decode cover art, playlist mosaics, the boot logo and chapters, and a card app may link the libraries.

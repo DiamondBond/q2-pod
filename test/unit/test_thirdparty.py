@@ -1,6 +1,7 @@
 """tools/thirdparty.py with no toolchain, network or stock rootfs: the build commands go to a recorder, downloads to
 in-memory stand-ins, readelf's output is canned, and the cache is the test's tmp_path."""
 import ast
+import ctypes
 import hashlib
 import io
 import json
@@ -448,7 +449,15 @@ def test_wpa_supplicant(env, calls, tmp_path):
     d.mkdir(parents=True)
     for f in ('wpa_supplicant', 'wpa_cli', 'libwpa_client.so'):
         (d/f).write_text(f)
+    for file, (old, _) in thirdparty.WPA_RECONNECT.items():
+        (d/file).write_text(old)
     thirdparty.build_wpa_supplicant(src, stage, env, log)
+    for file, (_, new) in thirdparty.WPA_RECONNECT.items():
+        assert (d/file).read_text() == new
+    for copies in (0, 2):
+        (d/'wpa_supplicant.c').write_text(thirdparty.WPA_RECONNECT['wpa_supplicant.c'][0] * copies)
+        with pytest.raises(SystemExit, match='unexpected wpa_supplicant/wpa_supplicant.c'):
+            thirdparty.build_wpa_supplicant(src, stage, env, log)
     assert (d/'.config').read_text() == (thirdparty.WPA_CONFIG + 'CFLAGS += -I/dep/openssl/usr/include -I/dep/libnl/usr/include/libnl3\n'
                                          'LIBS += -L/dep/openssl/usr/lib -L/dep/libnl/usr/lib\n')
     assert 'CONFIG_DRIVER_WIRED=y\nCONFIG_DEBUG_FILE=y\nCONFIG_MATCH_IFACE=y\n' in thirdparty.WPA_CONFIG
@@ -459,6 +468,75 @@ def test_wpa_supplicant(env, calls, tmp_path):
     assert make == dict(expected, PKG_CONFIG='false', CFLAGS='-O2 -pipe -MMD')
     for f in ('usr/sbin/wpa_supplicant', 'usr/sbin/wpa_cli', 'usr/lib/libwpa_client.so'):
         assert (stage/f).read_text() == pathlib.Path(f).name
+
+
+def test_wpa_first_scan(tmp_path):
+    """The supplicant's C inserts, with just its scan parameters, the enabled network count and the retry timer."""
+    code = {file: new.replace('/run/q2-', f'{tmp_path}/q2-') for file, (_, new) in thirdparty.WPA_RECONNECT.items()}
+    source = """
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#define os_strcmp strcmp
+#define INITIAL_SCAN_REQ 1
+#define wpa_supplicant_enabled_networks(w) enabled
+#define wpa_supplicant_req_new_scan(w, sec, usec) (delay = (sec))
+#define wpa_supplicant_req_sched_scan(w) 1
+static void *os_memdup(void *v, size_t n) { return memcpy(malloc(n), v, n); }
+static struct { int scan_cur_freq; } conf;
+static struct {
+    const char *ifname;
+    int last_scan_req, new_connection;
+    unsigned assoc_freq;
+    typeof(conf) *conf;
+    %s
+} radio = { .ifname = "wlan0", .conf = &conf }, *wpa_s = &radio;
+void joined(unsigned freq) {
+    radio.assoc_freq = freq;
+    %s
+}
+int scan(int request, int channel, int enabled) {
+    int list[] = { channel, 0 };
+    struct { int *freqs; } params = { channel ? list : NULL };
+    radio.last_scan_req = request;
+    %s
+    int result = params.freqs ? (params.freqs[1] ? -1 : params.freqs[0]) : 0;
+    if (params.freqs != list) free(params.freqs);
+    return result;
+}
+int miss(void) {
+    int delay = -1;
+    %s
+        delay = 5;
+    return delay;
+}
+""" % (code['wpa_supplicant_i.h'], code['wpa_supplicant.c'], code['scan.c'], code['events.c'])
+    so = tmp_path/'scan.so'
+    subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=source, text=True, check=True)
+    radio = ctypes.CDLL(str(so))
+    radio.joined.restype = None
+    joined, first = tmp_path/'q2-wifi-joined', tmp_path/'q2-wifi-first'
+    for freq in (2412, 5180):
+        radio.joined(freq)
+        joined.rename(first)
+        assert radio.scan(1, 0, 1) == freq and not first.exists()
+        assert radio.miss() == 0 and radio.miss() == 5
+        assert radio.scan(1, 0, 1) == 0 and radio.miss() == 5
+    for enabled in (0, 2):  # discovery or a choice between saved networks
+        radio.joined(5180)
+        joined.rename(first)
+        assert radio.scan(1, 0, enabled) == 0 and radio.miss() == 5 and not first.exists()
+    for freq in (0, 9999):
+        radio.joined(freq)
+        joined.rename(first)
+        assert radio.scan(1, 0, 1) == 0 and radio.miss() == 5
+    radio.joined(5180)
+    joined.rename(first)
+    assert radio.scan(2, 0, 1) == 0 and radio.miss() == 5  # manual
+    assert radio.scan(1, 2437, 1) == 2437 and radio.miss() == 5  # configured list
+    assert not first.exists()
 
 
 def test_ffmpeg(env, calls, cache, tmp_path):

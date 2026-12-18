@@ -182,9 +182,12 @@ int ringnav_wifi_signal(void) {
     text[n > 0 ? n : 0] = 0;
     const char *s = strstr(text, "signal_strength:");
     int pct = 0;
-    if (s)
-        for (s += 16; *s >= '0' && *s <= '9'; ++s) pct = pct * 10 + *s - '0';
-    wifi.dbm = s ? pct - 100 : 0;
+    if (s) {
+        s += sizeof "signal_strength:" - 1;
+        while (*s == ' ' || *s == '\t') ++s;
+        while (pct <= 100 && *s >= '0' && *s <= '9') pct = pct * 10 + *s++ - '0';
+    }
+    wifi.dbm = s && pct <= 100 ? pct - 100 : 0;
     wifi.at = now | !now; /* never 0, not read yet */
     return wifi.dbm;
 }

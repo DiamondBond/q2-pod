@@ -362,8 +362,55 @@ CONFIG_BUILD_WPA_CLIENT_SO=y
 '''
 
 
+# Smart Wi-Fi hands the last association's MHz back to one initial scan (patch/smart_wifi.c).
+# /run is root-owned tmpfs. Keep this out of initial_freq_list: SAVE_CONFIG would write it
+# to the shared network file, which stock's 2.9 could no longer read. Normal scans, manual
+# requests and the configured frequency lists take precedence. On a miss let the supplicant
+# itself start the full scan immediately, without another poller or a race with a new join.
+WPA_RECONNECT = {
+    'wpa_supplicant.c': ('wpa_s->new_connection = 0;', """wpa_s->new_connection = 0;
+        if (os_strcmp(wpa_s->ifname, "wlan0") == 0) {
+            FILE *f = fopen("/run/q2-wifi-joined", "wb");
+            if (f) {
+                fwrite(&wpa_s->assoc_freq, sizeof(wpa_s->assoc_freq), 1, f);
+                fclose(f);
+            }
+        }"""),
+    'wpa_supplicant_i.h': ('int *last_scan_freqs;', 'bool q2_short_scan;\n\tint *last_scan_freqs;'),
+    'scan.c': ('/* Use current associated channel? */', """wpa_s->q2_short_scan = false;
+    if (wpa_s->last_scan_req == INITIAL_SCAN_REQ && os_strcmp(wpa_s->ifname, "wlan0") == 0) {
+        FILE *f = fopen("/run/q2-wifi-first", "rb");
+        if (f) {
+            int mhz[2] = { 0, 0 };
+            unlink("/run/q2-wifi-first");
+            if (!params.freqs && !wpa_s->conf->scan_cur_freq &&
+                wpa_supplicant_enabled_networks(wpa_s) == 1 &&
+                fread(mhz, sizeof(int), 1, f) == 1 &&
+                ((mhz[0] >= 2412 && mhz[0] <= 2484) ||
+                 (mhz[0] >= 5000 && mhz[0] <= 5885))) {
+                params.freqs = os_memdup(mhz, sizeof(mhz));
+                wpa_s->q2_short_scan = params.freqs != NULL;
+            }
+            fclose(f);
+        }
+    }
+
+    /* Use current associated channel? */"""),
+    'events.c': ('if (wpa_supplicant_req_sched_scan(wpa_s))', """if (wpa_s->q2_short_scan &&
+                wpa_s->last_scan_req == INITIAL_SCAN_REQ) {
+                wpa_s->q2_short_scan = false;
+                wpa_supplicant_req_new_scan(wpa_s, 0, 0);
+            } else if (wpa_supplicant_req_sched_scan(wpa_s))"""),
+}
+
+
 def build_wpa_supplicant(src, stage, env, log):
     d = src/'wpa_supplicant'
+    for file, (old, new) in WPA_RECONNECT.items():
+        source = (d/file).read_text()
+        if source.count(old) != 1:
+            sys.exit(f'thirdparty: unexpected wpa_supplicant/{file} for Smart Wi-Fi')
+        (d/file).write_text(source.replace(old, new))
     ssl, nl = env.deps['openssl'], env.deps['libnl']
     (d/'.config').write_text(WPA_CONFIG + f'CFLAGS += -I{ssl}/usr/include -I{nl}/usr/include/libnl3\n'
                              f'LIBS += -L{ssl}/usr/lib -L{nl}/usr/lib\n')

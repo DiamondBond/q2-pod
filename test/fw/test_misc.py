@@ -43,7 +43,7 @@ class Card(BaseCard):
 
 class Ns(C.Structure):
     _fields_ = [*((k, C.c_int) for k in 'read on kelvin built dark saved_on saved_kelvin at0 at1 at2 at3 saved0 saved1 saved2 saved3'.split()),
-                ('lcd', C.c_void_p), ('end', C.c_void_p), ('g', C.c_ubyte * 256), ('b', C.c_ubyte * 256)]
+                ('lcd', C.c_void_p), ('end', C.c_void_p), ('g', C.c_ubyte * 256), ('b', C.c_ubyte * 256), ('msa', C.c_int)]
 
 
 class Lcd:
@@ -141,6 +141,7 @@ def test_only_the_frame_s_rect_is_touched(fw):
 
 
 @pytest.mark.parametrize('rect, want', (
+    ((2, 1, 2**31 - 1, 2**31 - 1), [6, 7, 10, 11]), ((-2**31, 1, -1, 1), []),
     ((-2, -1, 3, 2), [0]), ((3, 2, 9, 9), [11]), ((0, 0, 99, 99), list(range(12))), ((3, 2, 1, 1), [11]),
     ((4, 0, 1, 1), []), ((0, 3, 1, 1), []), ((0, 0, 0, 3), []), ((0, 0, 3, 0), []), ((-5, 0, 3, 3), []), ((2, 1, -1, 1), [])))
 def test_a_rect_past_the_screen_is_clipped(fw, rect, want):
@@ -148,6 +149,39 @@ def test_a_rect_past_the_screen_is_clipped(fw, rect, want):
     lcd.pixels(0xffffffff)
     out = warm(fw, lcd)
     assert [i for i in range(12) if out[i] != 0xffffffff] == want
+
+
+@pytest.mark.parametrize('caps, want', [(b'', -1), (struct.pack('<II', 16, 0), -1),
+                                        (struct.pack('<III', 6, 4096, 16), -1), (struct.pack('<IIII', 6, 4096, 16, 3), 1)])
+def test_wide_paint_checks_linux_msa_support_just_once(fw, caps, want):
+    paths: list = []
+    fw.mock('fw_open', lambda path, *_: paths.append(C.string_at(path)) or 7)
+    fw.mock('fw_read', lambda fd, buf, *_: C.memmove(buf, caps, len(caps)) and len(caps))
+    lcd = Lcd(375, 1, rect=(0, 0, 31, 1))
+    warm(fw, lcd)
+    assert paths == []
+    lcd.dirty(0, 0, 375, 1)
+    warm(fw, lcd)
+    warm(fw, lcd)
+    assert ns(fw).msa == want and paths == [b'/proc/self/auxv']
+
+
+def test_four_pixels_match_the_tables_at_every_temperature_and_row_alignment(fw):
+    # A 375-pixel stride rotates the alignment on every row. Mix fresh and marked pixels.
+    lcd = Lcd(375, 4)
+    rng = random.Random(17)
+    pixels = [rng.getrandbits(32) if i % 5 else 0xf7123456 for i in range(375 * 4)]
+    s = ns(fw)
+    for k in range(2000, 5001, 100):
+        for x, width in ((0, 375), (1, 32), (2, 33), (3, 34)):
+            lcd.dirty(x, 0, width, 4)
+            s.msa = -1
+            lcd.fb[:] = pixels
+            ref = warm(fw, lcd, k)
+            s.msa = 1
+            lcd.fb[:] = pixels
+            assert warm(fw, lcd, k) == ref
+            assert warm(fw, lcd, k) == ref
 
 
 def test_another_layout_is_left_as_drawn(fw):

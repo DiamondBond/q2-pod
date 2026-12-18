@@ -44,14 +44,18 @@ static void square_disc(const char *name, void *bitmap, const unsigned char at[4
     while (i < sizeof discs / sizeof *discs && tk_strcmp(name, discs[i])) ++i;
     if (i == sizeof discs / sizeof *discs) return;
     int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
-    unsigned char *px =
-        w > 0 && h > 0 && stride >= w * 4 ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
+    unsigned char *px = cover_rows(w, h, stride) ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
     if (!px) return;
     const unsigned char *edge = px + 4 * (w / 2);
     if (edge[at[3]] == 255) {
         for (int y = 0; y < h; ++y)
             for (unsigned char *p = px + y * stride, *end = p + 4 * w; p < end; p += 4) {
                 unsigned a = p[at[3]];
+                if (a == 255) continue; /* the whole interior */
+                if (!a) {
+                    for (int c = 0; c < 4; ++c) p[c] = edge[c];
+                    continue;
+                }
                 for (int c = 0; c < 3; ++c)
                     p[at[c]] =
                         (unsigned char)((p[at[c]] * a + edge[at[c]] * (255 - a) + 127) / 255);
@@ -197,7 +201,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
          (tk_str_start_with(name, "file:///mnt/mmc/.coverflow/pl") &&
           tk_str_end_with(name, "_s.jpg")))) {
         int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
-        if (w > 0 && h > 0 && w <= 4096 && h <= 4096 && stride >= w * 4) {
+        if (cover_rows(w, h, stride)) {
             unsigned char *px = bitmap_lock_buffer_for_write(bitmap);
             if (px) {
                 round_corners(px, w, h, stride, at[format][3]);

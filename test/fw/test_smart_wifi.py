@@ -5,7 +5,7 @@ import ctypes as C
 
 import pytest
 
-from conftest import O
+from conftest import Files, O
 from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
 from test_nav_library_pages import Up
 from test_nav_painters import Ui, strings  # noqa: F401  the window stack
@@ -247,6 +247,33 @@ def test_the_radio_goes_off_after_five_idle_minutes_associated_or_not_and_unsave
     assert q2.saved == []  # config.ini keeps the user's On: a reboot starts with Wi-Fi
     q2.pass_(2 * IDLE)
     assert q2.switched == ['off']  # once, not a toggle each poll
+
+
+@pytest.mark.parametrize('link', [False, True])
+def test_only_a_connected_sleep_hands_the_channel_to_one_automatic_wake(q2, link):
+    joined, first = '/run/q2-wifi-joined', '/run/q2-wifi-first'
+    files = Files(q2.fw, {joined: b'last', first: b'stale'}).files
+    if link:
+        q2.up()
+    q2.idle()
+    q2.wake()
+    assert files == ({first: b'last'} if link else {joined: b'last'})
+    q2.pass_(POLL + IDLE)  # even if the supplicant never started
+    assert q2.off()
+    q2.wake()
+    assert first not in files
+
+
+def test_user_switch_drops_a_pending_short_scan(q2):
+    first = '/run/q2-wifi-first'
+    files = Files(q2.fw, {'/run/q2-wifi-joined': b'last'}).files
+    q2.up()
+    q2.idle()
+    q2.wake()
+    assert first in files
+    q2.switch()
+    q2.switch()
+    assert first not in files
 
 
 def test_with_the_row_off_the_radio_is_never_switched(q2):
@@ -544,16 +571,22 @@ def test_the_idle_time_is_counted_across_the_clocks_wrap(q2):
 
 
 # The Wi-Fi page, and the wait for a woken radio's link.
-@pytest.mark.parametrize('radio', ['off for Smart Wi-Fi', 'on', 'off by the user'])
+@pytest.mark.parametrize('radio', ['off for Smart Wi-Fi', 'waking', 'on', 'off by the user'])
 def test_the_wifi_page_shows_the_users_setting_the_radio_back_before_stock_reads_it(fw, q2, radio):
-    if radio == 'off for Smart Wi-Fi':
+    first = '/run/q2-wifi-first'
+    files = Files(fw, {'/run/q2-wifi-joined': b'last'}).files
+    if radio in ('off for Smart Wi-Fi', 'waking'):
+        q2.up()
         q2.idle()
+    if radio == 'waking':
+        q2.wake()
+        assert first in files
     if radio == 'off by the user':
         q2.switch()
     switched, saved, seen = len(q2.switched), list(q2.saved), []
-    fw.mock('stock_wifi_page_trampoline', lambda win, ctx, *_: seen.append((win, ctx, q2.wifi.value)) or 55)
+    fw.mock('stock_wifi_page_trampoline', lambda win, ctx, *_: seen.append((win, ctx, q2.wifi.value, first in files)) or 55)
     assert fw.fn('ringnav_wifi_page', C.c_int, C.c_void_p, C.c_void_p)(0x11, 0x22) == 55
-    assert seen == [(0x11, 0x22, radio != 'off by the user')]
+    assert seen == [(0x11, 0x22, radio != 'off by the user', False)]  # the network picker needs every channel
     assert q2.switched[switched:] == (['on'] if radio == 'off for Smart Wi-Fi' else []) and q2.saved == saved
 
 

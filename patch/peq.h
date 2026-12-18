@@ -983,6 +983,11 @@ int lockscreen_input(widget_t *wm, event_t *e);
 void lockscreen_layout_turned(widget_t *win);
 void lock_face(widget_t *w, const char *face, int px);
 void lock_battery_ink(widget_t *w, unsigned a);
+/* A decoded 32-bit cover: the row holds every pixel and the last row's end fits a
+ * signed byte offset on the Q2. Padding after the pixels is fine. */
+static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
+    return w && h && w <= 4096 && h <= 4096 && stride >= 4 * w && stride <= 0x7fffffffu / h;
+}
 /* now_playing.c */
 unsigned np_art_key(void);    /* the playing track and its cover file, 0 none */
 unsigned np_titles_key(void); /* the title and artist the two windows draw */
