@@ -4662,6 +4662,9 @@ class ShelfMachine(NetMachine):
             finally: self.code,self.location,self.codes=saved
         if name=='c:statfs@GLIBC_2.0':
             b=u.reg_read(UC_MIPS_REG_A1); self.word(b+4,4096); self.word(b+28,self.free>>12); self.returns(0,clobber=True); return
+        if name=='rockbox_stat' and self.text(u.reg_read(UC_MIPS_REG_A1)) in self.files:
+            assert u.reg_read(UC_MIPS_REG_A0)==3
+            self.word(u.reg_read(UC_MIPS_REG_A2)+20,0o100644); self.returns(0,clobber=True); return
         if name=='b:rename@GLIBC_2.0': self.moves.append(self.text(u.reg_read(UC_MIPS_REG_A1)))
         if name=='s:system@GLIBC_2.0':
             cmd=self.text(u.reg_read(UC_MIPS_REG_A0)); out=cmd.split(' > ')[-1]
