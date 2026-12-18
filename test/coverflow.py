@@ -7294,6 +7294,35 @@ int coverflow_playlists(void *lists), lettered(void *w), coverflow_bounded(void 
 void *coverflow_album(void *page), *coverflow_tracks(void *page), *coverflow_playlist(void *page);
 void *coverflow_playlists_close(void);
 unsigned coverflow_scope(void *page);
+void coverflow_play(int row);
+
+static void favourites_after_guests(void) {
+    rescan();
+    deque *d = _create_deque(0), *guests = _create_deque(0), *favs = _create_deque(0);
+    d->at[d->n++] = records[6], d->at[d->n++] = records[8];
+    guests->at[guests->n++] = records[0];
+    favs->at[favs->n++] = records[8];
+    page = &w[nw + 1];
+    assert(coverflow_artist(d, guests, favs, 1));
+    free(guests);
+    run();
+    widget *s = slide();
+    assert(s->nkids == 5);
+    w[s->kids[2]].click(w[s->kids[2]].ctx, 0); /* Also Appears On */
+    run();
+    key(KEY_RETURN);
+    s = slide();
+    assert(*(int *)(s->raw + SLIDE_INDEX) == 2);
+    w[s->kids[3]].click(w[s->kids[3]].ctx, 0); /* Favourites */
+    run();
+    void *tracks = coverflow_tracks(page);
+    assert(tracks && deque_size(tracks) == 1 && deque_at(tracks, 0) == records[8]);
+    assert(!coverflow_scope(page));
+    navs = 0;
+    coverflow_play(0);
+    assert(navs == 1 && nav_ctx.cls == 0xf001 && nav_n == 1 && !memcmp(nav_queue[0], records[8], REC_SIZE));
+    close_page();
+}
 static void *list_win;
 static int list_cd = -1;
 void playlist_open(void *win, int cd_num) { list_win = win, list_cd = cd_num; } /* playlists.c's */
@@ -8404,6 +8433,7 @@ int main(void) {
     land_fallbacks();
     scoped_pages();
     also_appears();
+    favourites_after_guests();
     cancel_build();
     unknown_resume();
     playlist_art_files();
