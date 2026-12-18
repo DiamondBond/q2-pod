@@ -61,6 +61,47 @@ def q2(fw):
     return Q2(fw)
 
 
+@pytest.fixture
+def estimate(fw):
+    fw.var('fw_ctx_g_power_chargestate', C.c_int).value = 1
+    fw.mock('toolsGetChargeStatus', lambda *_: 1)
+    minutes = fw.fn('battery__charge_minutes', C.c_uint, C.c_int, C.c_int, C.c_int)
+    now = 0xffff0000  # the monotonic millisecond counter will wrap
+    fw.mock('time_now_ms', lambda *_: now & 0xffffffff)
+
+    def sample(level, seconds=60, cable=1, target=80):
+        nonlocal now
+        now += seconds * 1000
+        return minutes(level, cable, target)
+    return sample
+
+
+def test_the_estimate_needs_two_rises_and_uses_only_the_last_four_steps(estimate):
+    assert estimate(70, 0) == estimate(71, 20) == estimate(72, 39) == 0
+    assert estimate(73, 1) == 3  # 7% left at 3% a minute, rounded up
+    assert estimate(73, 30) == 3  # a repeated level does not advance the window
+    assert estimate(74, 30) == 4  # 71 to 74 took 100 seconds
+    assert estimate(76, 60) == 3  # 72 to 76 took 121 seconds
+    assert estimate(80) == 0
+
+
+@pytest.mark.parametrize('reason', ['unplug', 'held', 'otg', 'full', 'invalid', 'fall', 'stall',
+                                    'discharging', 'unreadable'])
+def test_an_interrupted_charge_needs_fresh_readings(fw, st, estimate, reason):
+    assert [estimate(i) for i in (60, 61, 62)] == [0, 0, 18]
+    # Stock can leave its cached state at Charging while the charger reports Discharging.
+    status = {'full': 2, 'discharging': -1, 'unreadable': 0}.get(reason, 1)
+    fw.mock('toolsGetChargeStatus', lambda *_: status)
+    otg = fw.var('g_last_otgid', C.c_ubyte)
+    st('charge_held').value = reason == 'held'
+    otg.value = reason == 'otg'
+    assert estimate({'fall': 61, 'invalid': 0}.get(reason, 62),
+                    900 if reason == 'stall' else 60, cable=reason != 'unplug') == 0
+    status, st('charge_held').value, otg.value = 1, 0, 0
+    assert estimate(63) == 0
+    assert estimate(64) == (16 if reason == 'stall' else 11 if reason == 'fall' else 0)
+
+
 def test_each_fall_of_a_percent_is_a_row_and_one_write(fw, q2):
     q2.poll(90)
     q2.poll(90, minutes=5)
@@ -449,6 +490,41 @@ def test_every_row_takes_the_wheel(fw, q2):
 
 def lit(fw, on):
     fw.var('g_backlight_status', C.c_ubyte).value = on
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, q2, interrupted):
+    lit(fw, 1)
+    cable = fw.var('g_usbdet_value', C.c_ubyte)
+    level = fw.var('fw_ctx_g_power_capacity', C.c_int)
+    fw.var('fw_ctx_g_power_chargestate', C.c_int).value = 1
+    fw.mock('toolsGetChargeStatus', lambda *_: 1)
+    fw.mock('time_now_ms', lambda *_: (q2.now - NOON) * 1000)
+    poll = fw.fn('system__charge_poll', None)
+    cable.value = st('charge_limit').value = 1
+    page = Page(fw)
+    page.open()
+    for pct in (70, 71, 72):
+        q2.now += 60
+        level.value = pct
+        poll()
+    assert 'About 8 min to 80%' in page.texts.values()
+    st('charge_once').value = 1
+    q2.now += 5
+    poll()
+    assert 'About 28 min to 100%' in page.texts.values() and RECORD not in q2.files.files
+    if interrupted:
+        fw.mock('toolsGetChargeStatus', lambda *_: -1)
+        page.texts.clear()
+        q2.now += 5
+        poll()
+        assert 'Unplug to start' in page.texts.values() and RECORD not in q2.files.files
+    builds = len(page.lists)
+    cable.value = 0
+    q2.now += 5
+    poll()
+    assert page.captions[0] == 'Export Log' and q2.rows() == [(q2.now, 72)]
+    assert len(page.lists) == builds + 1
 
 
 def test_a_new_row_shows_on_the_open_page_where_the_wheel_left_it(fw, q2):
