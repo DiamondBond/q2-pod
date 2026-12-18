@@ -372,6 +372,16 @@ def test_a_playlist_s_own_read_pages_every_row(fw, messy):
 ART = '/mnt/mmc/.coverflow'
 
 
+def test_a_refresh_makes_the_art_folder_before_its_worker_starts(fw):
+    """Cover Flow's build makes .coverflow too, but a card that never opened Cover Flow has it from here alone: the
+    worker ends at once where the folder is missing."""
+    order = []
+    fw.mock('fw_mkdir', lambda path, *_: order.append(C.string_at(path).decode()) or 0)
+    fw.mock('fw_pthread_create', lambda *_: order.append('worker') or 0)
+    fw.fn('playlist_art_refresh', None)()
+    assert order == [ART, 'worker']
+
+
 def waiting(fw, *cds):
     """Queue before the worker starts. Missing tracks leave an empty marker for each finished read."""
     pl = fw.var('playlist_art__pl', Pl)
