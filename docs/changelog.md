@@ -14,6 +14,7 @@
   - Long list titles show both ends before they scroll, so you can tell a live recording from a remaster at a glance.
   - Choose a car or speaker that should see only **Q2 Pod**, not your songs. With it connected, turn on **System settings → Bluetooth → Hide Track Info**. Its playback buttons still work.
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
+  - Lock Screen: **At a Glance** shows a CUE track's own time and length, as Now Playing does. It showed the place in the whole album file.
   - The screen dims three seconds before it turns off. Touch once to restore brightness without opening the row under your finger.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - Renaming an EQ preset no longer replaces another preset whose name differs only in capital letters.

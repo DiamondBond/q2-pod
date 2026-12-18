@@ -319,7 +319,7 @@ static void song_lines(void) {
     const char *album = r ? now_tag(r, REC_ALBUM) : 0;
     retext(gl.album, album && strcmp(album, "(null)") ? album : "");
     int sec = 0, total = 0;
-    mclGetPlayTime(&sec, &total);
+    player_playtime_and_length(&sec, &total); /* Now Playing's: a CUE track's own, not its file's */
     if (sec < 0) sec = 0;
     if (total < 0) total = 0;
     tk_snprintf(s, sizeof s, "%d:%02d / %d:%02d", sec / 60, sec % 60, total / 60, total % 60);

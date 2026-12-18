@@ -50,7 +50,7 @@ class Glance:
         self.deques, self.album = Deques(fw), album
         self.queue(queue, pos)
         self.played = played
-        fw.mock('mclGetPlayTime', self.play_time)
+        fw.mock('player_playtime_and_length', self.play_time)
         fw.mock('stock_saver_trampoline', lambda *_: 31)
         self.win = Window(fw, STOCK)
         self.shown = {}  # what widget_set_visible set; every widget is shown until then
@@ -194,6 +194,14 @@ def test_the_song_s_lines_and_the_clock(fw, mcl, now):
     assert (g.text('album'), g.text('place'), g.text('count')) == ('Blue Train', '1:05 / 3:20', '2 of 3')
     assert (g.text('time'), g.text('ampm'), g.text('day'), g.text('date')) == ('7:05', 'AM', 'Thursday', 'Jan 1')
     assert g.text('words') == 'slide to unlock'
+
+
+def test_a_cue_track_s_time_is_its_own_not_its_file_s(fw, mcl, now):
+    """Now Playing's times (player_playtime_and_length): mclGetPlayTime's place in the file, less the CUE track's start."""
+    def in_the_file(sec, total, *_):
+        C.c_int.from_address(sec).value, C.c_int.from_address(total).value = 1805, 2400
+    fw.mock('mclGetPlayTime', in_the_file)
+    assert Glance(fw, mcl, queue=1, played=(5, 220)).text('place') == '0:05 / 3:40'
 
 
 def test_the_album_is_written_again_only_when_it_changes(fw, mcl, now):
