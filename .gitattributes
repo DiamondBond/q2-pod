@@ -1,0 +1,4 @@
+# Run by sh, on the Q2 or where the firmware is built: a CRLF checkout (Git for Windows) breaks them.
+*.sh text eol=lf
+assets/web/q2cgi text eol=lf
+test/coverage/cc text eol=lf
