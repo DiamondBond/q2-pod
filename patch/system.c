@@ -507,8 +507,8 @@ static int config_matches(config_reader *old, config_reader *copy, const char *s
         }
         if (!have) break;
         if (boundary) inside = !strncmp(old->line, header, strlen(header));
-        int got = config_line(copy); /* config_end_line's newline makes a last line's 2 a 1 */
-        if ((got != have && (have != 2 || got != 1)) || strcmp(old->line, copy->line)) return 0;
+        int got = config_line(copy); /* at old's end, config_end_line's newline makes its 2 a 1 */
+        if ((got != have && (old->end || got != 1)) || strcmp(old->line, copy->line)) return 0;
     }
     if (!written && (config_line(copy) != 1 || strcmp(copy->line, header) ||
                      config_line(copy) != 1 || strcmp(copy->line, entry)))

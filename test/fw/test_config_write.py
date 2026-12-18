@@ -222,6 +222,22 @@ def test_a_save_after_a_last_line_without_its_newline(fw, whole, expected):
     assert flash.depth == 0 and not flash.fds
 
 
+def test_a_long_line_broken_in_two_is_refused(fw):
+    """Only the file's last line may gain a newline: one 255 characters into a longer line changes its value."""
+    long = b'NOTE=' + b'x' * 250
+    whole = b'[OTHER]\n' + long + b'y\n[SYSSET]\nBLUETOOTH=0\n'
+    flash = Flash(fw, {INI: whole})
+    assert saved(flash) == 0 and flash.files == {INI: whole.replace(b'BLUETOOTH=0', b'BLUETOOTH=1')}
+    flash = Flash(fw, {INI: whole})
+
+    def split(path, *args):
+        flash.stock(path, *args)
+        flash.files[NEW] = flash.files[NEW].replace(long, long + b'\n')
+        return 0
+    fw.mock('stock_config_write_trampoline', split)
+    assert saved(flash) == -1 and flash.files == {INI: whole}
+
+
 def test_an_empty_file_takes_a_save(fw):
     """A config.ini an earlier firmware left empty fills again from its first save, unless that comes out empty."""
     flash = Flash(fw, {INI: b''})
