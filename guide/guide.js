@@ -23,6 +23,8 @@ const keywords = [
   ['trouble-sound', 'Bluetooth breaks up', 'bluetooth stuttering skipping dropouts cutting out'],
   ['trouble-sound', 'Spotify does not pair', 'spotify pairing failed device showing found'],
   ['bt', 'pair headphones', 'bluetooth pair pairing paired connect connecting airpods earbuds headset'],
+  ['apps', 'Home Tunnel', 'wireguard vpn remote home servers'],
+  ['bt-settings', 'Hide Track Info', 'bluetooth privacy car song titles metadata'],
   ['bt-settings', 'auto reconnect', 'automatic connection auto connect stop disable reconnecting switching devices'],
   ['bt-settings', 'control device volume', 'low volume quiet speaker absolute volume'],
   ['bt-settings', 'receive audio', 'echo show receiver phone speaker'],

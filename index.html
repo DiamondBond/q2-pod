@@ -132,6 +132,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .more-themes p { color: var(--muted); font-size: 15px; margin: 24px 0 0; }
 .more-themes p b { color: var(--text); font-weight: 500; }
 .more-themes h3 { margin: 28px 0 16px; }
+.more-themes h3 + p { margin: 0 0 16px; }
 .more-themes .themes { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 18px 20px; }
 .more-themes .themes:last-child { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .more-themes .themes p { grid-column: 1 / -1; margin: 0; }
@@ -286,7 +287,7 @@ footer a { color: var(--muted); text-decoration: underline; }
       <div class="card reveal" style="--i:0"><h3>Equalizer</h3><p>30-band parametric EQ: 10 for L, 10 for R, 10 for Stereo. Imports AutoEQ and APO presets.</p></div>
       <div class="card reveal" style="--i:1"><h3>Lyrics and covers</h3><p>Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p></div>
       <div class="card reveal" style="--i:2"><h3>Your library</h3><p>Search, Era, Most Played, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. <b>Scan music now</b> reads only new or changed songs.</p></div>
-      <div class="card reveal" style="--i:0"><h3>Streaming</h3><p>Streaming services from the App Store, AirPlay from your iPhone, and Internet Radio.</p></div>
+      <div class="card reveal" style="--i:0"><h3>Streaming</h3><p>Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p></div>
       <div class="card reveal" style="--i:1"><h3>Bluetooth and AirPods</h3><p>AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p></div>
       <div class="card reveal" style="--i:2"><h3>Podcasts and audiobooks</h3><p>Podcasts and <code>.m4b</code> audiobooks resume where you stopped. For podcasts on the card, Next skips 30 seconds ahead and Previous skips 15 seconds back. Scrobble to Last.fm or ListenBrainz.</p></div>
     </div>
@@ -304,13 +305,21 @@ footer a { color: var(--muted); text-decoration: underline; }
       <figure class="reveal" style="--i:3"><img src="img/theme-classic-modern.png" width="375" height="320" loading="lazy" alt="Classic Modern theme: flat Quick Settings"><figcaption><b>Classic Modern</b>The classic experience, faithfully upgraded for a new era.</figcaption></figure>
     </div>
     <details class="more-themes">
-      <summary>13 more themes</summary>
+      <summary>17 more themes</summary>
       <p>Install a theme in <b>Library → App Store → Themes</b>. Choose it in <b>System settings → Display → Appearance → Theme</b>.</p>
       <div class="preview-screen">
         <div role="radiogroup" aria-label="Theme preview screen">
           <label><input type="radio" name="preview" id="preview-home">Home</label>
           <label><input type="radio" name="preview" checked>Now Playing</label>
         </div>
+      </div>
+      <h3>Records and CDs</h3>
+      <p>Set <b>Now Playing</b> to <b>Left</b> to see the cover spin. Install both halves of a pair to switch with <b>Light Mode</b>.</p>
+      <div class="themes">
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/vinyl-strobe.png" width="758" height="320" loading="lazy" alt="Black record on a charcoal turntable with orange controls"><figcaption><b>Vinyl Strobe</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/vinyl-light.png" width="758" height="320" loading="lazy" alt="Black record on an ivory turntable with orange controls"><figcaption><b>Vinyl Light</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cd-noir.png" width="758" height="320" loading="lazy" alt="Gunmetal CD player with a dark track display"><figcaption><b>CD Noir</b></figcaption></figure>
+        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cd-discman.png" width="758" height="320" loading="lazy" alt="Cream CD player with a pale green track display"><figcaption><b>CD Discman</b></figcaption></figure>
       </div>
       <h3>Light and dark pairs</h3>
       <div class="themes">
