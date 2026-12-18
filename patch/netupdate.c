@@ -404,12 +404,21 @@ int shelf_place(int i) {
         err = rename(stage, nested);
         relocate = 0;
     } else {
+        /* find preserves the spelling in the ZIP. Match the binary as the card does, both
+         * for moving back to the root and for placing it after its assets. */
+        const char *binary = 0;
+        if (*apps[i].bin)
+            for (const char *p = rel; p < rel + n; p += strlen(p) + 1)
+                if (!strcasecmp(p, apps[i].bin)) {
+                    binary = p;
+                    break;
+                }
         /* A portable app can run at the root too. Only move it back if that name is free and
          * the replacement contains both the binary and the manifest. */
         if (moved && !compatible) {
             char file[sizeof stage + 32];
             snprintf(file, sizeof file, "%s/q2app", stage);
-            if (!state_read(file, raw, sizeof raw) || !shelf_listed(rel, n, apps[i].bin)) {
+            if (!state_read(file, raw, sizeof raw) || !binary) {
                 free(rel);
                 return SH_BAD;
             }
@@ -419,9 +428,8 @@ int shelf_place(int i) {
         /* Publish a new opt-in only after the compatible binary reached the old location. */
         for (int last = 0; last < 2 + relocate && !err; ++last)
             for (const char *p = rel; p < rel + n; p += strlen(p) + 1) {
-                int bin = *apps[i].bin && !strcmp(p, apps[i].bin);
                 const char *name = inside(i, p);
-                int order = relocate && name && !strcmp(name, "q2app") ? 2 : bin;
+                int order = relocate && name && !strcmp(name, "q2app") ? 2 : p == binary;
                 if (order == last) err |= move(i, p, dir);
             }
     }

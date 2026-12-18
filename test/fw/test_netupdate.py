@@ -495,6 +495,7 @@ def test_a_path_in_a_list_of_lines(fw):
     lines = b'.a/b\0.a/c d\0.e\0'
     assert listed(fw, lines, b'.a/b') == 1 and listed(fw, lines, b'.a/c d') == 1 and listed(fw, lines, b'.e') == 1
     assert listed(fw, lines, b'.a') == 0 and listed(fw, lines, b'.a/c') == 0 and listed(fw, lines, b'') == 0
+    assert listed(fw, lines, b'.a/B') == 0  # shared-file ownership still requires the exact path
 
 
 def test_a_last_line_without_its_nul_is_read_to_the_end(fw):
@@ -740,16 +741,17 @@ def test_files_are_placed_with_the_binary_last_then_listed(fw):
     assert card.of('system')[-1] == (b'sync',)
 
 
-def test_a_failed_move_keeps_the_old_binary(fw):
+@pytest.mark.parametrize('binary', ['.foo/q2-foo', '.foo/Q2-Foo'])
+def test_a_failed_move_keeps_the_old_binary(fw, binary):
     apps(fw, b'me/foo')
-    card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list('.foo/q2-foo', '.foo/a')})
+    card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list(binary, '.foo/a')})
     tried = []
     def rename(a, b, *_):
         tried.append(C.string_at(a))
         return -1 if tried[-1].endswith(b'/.foo/a') else 0
     fw.mock('fw_rename', rename)
     assert place(fw) == SH_CARD
-    assert not [p for p in tried if p.endswith(b'q2-foo')]
+    assert tried == [f'{STAGING}/foo/.foo/a'.encode()]
 
 
 def test_nothing_to_place_is_a_failure(fw):
