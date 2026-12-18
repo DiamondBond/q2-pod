@@ -68,6 +68,8 @@ static int above_expire(const void *unused) {
 }
 
 void new_above(widget_t *w, int count, int y) {
+    /* Downloads can evict rows above the song on a later save. The rebuilt view repaints. */
+    if (count < 0) stop_timer(&notice.timer);
     if (count <= 0) return;
     notice.view = w;
     notice.count = count;

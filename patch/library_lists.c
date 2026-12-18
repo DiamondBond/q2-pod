@@ -372,11 +372,17 @@ static int td_all(void *ctx, event_t *event) {
 void tidal_all_show(void) { td_all_text(0); }
 /* The same order for the page and playback. */
 enum { TD_NEWEST, TD_ALBUM, TD_TITLE };
-static void *card_songs(const char *dir, int order) {
+static void *card_songs(const char *dir, int order, int refreshing) {
     int n = 0;
     void *rows = staged(directory, (void *)dir, &n);
     unsigned size = deque_size(rows), info[36];
     td_row *v = calloc(size + 1, sizeof *v);
+    /* A live page can keep its rows and retry. A genuinely empty folder still replaces them. */
+    if (refreshing && (n < 0 || (size && !v))) {
+        free(v);
+        deque_destroy(rows);
+        return 0;
+    }
     n = 0;
     for (unsigned i = 0; v && i < size; i++) { /* songs only: .tmp, .part, folders aren't audio */
         void *r = deque_at(rows, i);
@@ -396,7 +402,7 @@ static void *card_songs(const char *dir, int order) {
 }
 /* A card app's stream folder's songs in play order (addon.c stream_poll), a deque the caller
  * destroys. */
-void *app_album_songs(const char *dir) { return card_songs(dir, TD_ALBUM); }
+void *app_album_songs(const char *dir) { return card_songs(dir, TD_ALBUM, 0); }
 
 /* A song's label from its file: Tidal's after its "<id>-<quality> ", a card app's before a
  * trailing " [<id>]" (q2-deezer's, as OpenDeezer names them), either less its extension. */
@@ -420,9 +426,12 @@ static int td_clear(void *ctx, event_t *event) {
 /* The page's songs, read again; Tidal's (tidal 1) start with Download All's row and end with Clear
  * All Downloads…. Returns the list. */
 static widget_t *songs_rows(const char *dir, const char *title, int tidal, int album) {
-    if (tidal) ll.td_revision = __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE);
+    unsigned revision = __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE);
+    void *next =
+        card_songs(dir, tidal && pod_value(POD_TIDAL_TITLE) ? TD_TITLE : album, tidal && ll.td_all);
+    if (!next) return 0;
     if (ll.td_list) deque_destroy(ll.td_list);
-    ll.td_list = card_songs(dir, tidal && pod_value(POD_TIDAL_TITLE) ? TD_TITLE : album);
+    ll.td_list = next;
     int n = (int)deque_size(ll.td_list);
     widget_t *view =
         tidal ? long_list(ll.td_page, title, n ? n + 2 : 1, 48)
@@ -438,7 +447,14 @@ static widget_t *songs_rows(const char *dir, const char *title, int tidal, int a
         page_row_detail(view, i + tidal, name, 0, td_play);
     }
     if (tidal && n) page_row_detail(view, n + 1, tr("Clear All Downloads…"), 0, td_clear);
+    ll.td_revision = revision; /* another save during the read still needs a refresh */
     return view;
+}
+
+/* Don't retry a failed directory read on every UI pass. Clear or closing cancels the wait. */
+static int td_retry(const void *unused) {
+    ll.td_timer = 0;
+    return 0;
 }
 
 /* A completed save, on the UI thread. Wait until the list owns the screen and a press or
@@ -455,6 +471,10 @@ void tidal_refresh(void) {
     int top = I(view, SCROLL_Y), pitch = page_h(48);
     unsigned key = id > 0 && id <= old ? listen_key(deque_at(ll.td_list, (unsigned)id - 1)) : 0;
     view = songs_rows(TIDAL_DIR, tr("Tidal Downloads"), 1, 0);
+    if (!view) {
+        rearm(&ll.td_timer, td_retry, 1000);
+        return;
+    }
     int n = (int)deque_size(ll.td_list), rows = n ? n + 2 : 1;
     /* Trimming can evict an older download on the same save, leaving the count unchanged. */
     int found = key ? song_find(ll.td_list, key, 0, n) : -1;
@@ -538,7 +558,7 @@ int songs_open(const char *path, const char *title, int album) {
     char *slash = strrchr(dir, '/');
     if (!slash || slash == dir) return 0;
     *slash = 0;
-    void *songs = card_songs(dir, album);
+    void *songs = card_songs(dir, album, 0);
     int at = -1;
     for (unsigned i = 0; at < 0 && i < deque_size(songs); i++) {
         const char *p = P(deque_at(songs, i), REC_PATH);

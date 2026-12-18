@@ -2245,6 +2245,59 @@ def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(f
         assert card.paths(queue)[at] == b'/mnt/mmc/.tidal/6-HIGH Song 6.m4a'
 
 
+class TestDownloadRefresh(faults.NoRoom):
+    def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song):
+        card = Card(fw, ui, song, TIDAL_SONGS)
+        newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
+        del card.files[newest]
+        call(fw, 'tidal_downloads')
+        page = ui.top()
+        view = ui.view(page)
+        ui.props[view, '_ringnav_index'] = 1
+        card.files[newest] = b'new'
+        fw.var('tidal_revision', C.c_uint).value += 1
+        refresh = fw.fn('tidal_refresh', None)
+        failed = faults.failed(fw)
+        faults.arm(fw, calloc_from=1)
+        refresh()
+        assert faults.failed(fw) == failed + 1
+        faults.arm(fw)
+        refresh()  # no retry on every loop pass
+        assert ui.view(page) == view and ui.captions(page)[1] == 'Middle'
+        ui.click(page, 1)
+        (queue, at, _), = ui.played
+        assert card.paths(queue)[at].endswith(b'Middle.m4a')
+        assert ui.pending('td_retry')[0][1] == 1000
+        ui.fire('td_retry')
+        refresh()
+        assert ui.captions(page)[1:3] == ['New One', 'Middle']
+        assert ui.props[ui.view(page), '_ringnav_index'] == 2 and ui.pending('above_expire')
+
+
+def test_trimming_above_the_download_clears_the_count_and_an_empty_cache_replaces_the_list(fw, ui, song):
+    card = Card(fw, ui, song, TIDAL_SONGS)
+    newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
+    del card.files[newest]
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    ui.props[ui.view(page), '_ringnav_index'] = 1
+    revision = fw.var('tidal_revision', C.c_uint)
+    refresh = fw.fn('tidal_refresh', None)
+    card.files[newest] = b'new'
+    revision.value += 1
+    refresh()
+    assert ui.pending('above_expire') and ui.props[ui.view(page), '_ringnav_index'] == 2
+    del card.files[newest]
+    revision.value += 1
+    refresh()
+    assert not ui.pending('above_expire') and ui.props[ui.view(page), '_ringnav_index'] == 1
+    assert ui.captions(page)[1] == 'Middle'
+    card.files.clear()
+    revision.value += 1
+    refresh()
+    assert ui.captions(page) == [DOWNLOAD_ALL] and not ui.pending('td_retry')
+
+
 def test_tidal_downloads_by_title_puts_the_queue_in_the_same_order(fw, ui, song):
     Config(fw, TIDALTITLE=b'1')
     files = [b'/mnt/mmc/.tidal/30-HIGH Zed - apple.m4a', b'/mnt/mmc/.tidal/10-HIGH Apple Pie.m4a',
