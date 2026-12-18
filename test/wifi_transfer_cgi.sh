@@ -716,9 +716,14 @@ fw_up /mnt/mmc/ update.tar; { refused && [ "$(cat /mnt/mmc/update.tar)" = OWNER 
 fw_up /mnt/mmc/ update.tar.part; { refused && [ "$(cat /mnt/mmc/update.tar.part)" = PART ]; } && ok "Network Update's download is not replaced" || bad "update.tar.part replaced ($(status), now '$(cat /mnt/mmc/update.tar.part)')"
 fw_up /mnt/mmc update.tar; { refused && [ "$(cat /mnt/mmc/update.tar)" = OWNER ]; } && ok "nor with the root named without its slash" || bad "update.tar by /mnt/mmc ($(status))"
 # a card with symlinks (FAT has none): the root reached through one is still the root
-ln -s /mnt/mmc /mnt/mmc/Keep/root 2>/dev/null
-fw_up /mnt/mmc/Keep/root update.tar; { refused && [ "$(cat /mnt/mmc/update.tar)" = OWNER ]; } && ok "update.tar through a symlink to the root refused" || bad "update.tar through a symlink ($(status), now '$(cat /mnt/mmc/update.tar)')"
-rm -f /mnt/mmc/Keep/root
+if ln -s /mnt/mmc /mnt/mmc/Keep/root 2>/dev/null; then
+  fw_up /mnt/mmc/Keep/root update.tar; { refused && [ "$(cat /mnt/mmc/update.tar)" = OWNER ]; } && ok "update.tar through a symlink to the root refused" || bad "update.tar through a symlink ($(status), now '$(cat /mnt/mmc/update.tar)')"
+  rm -f /mnt/mmc/Keep/root
+elif [ "$FS" = vfat ]; then
+  echo "  SKIP: FAT has no symlinks to the card root"
+else
+  bad "cannot create the symlink to the root on tmpfs"
+fi
 # The card's other name for the part is refused as well. On FAT that is its short name (the FAT section's
 # case); here a link beside it stands in, which firmware() refuses the same way.
 if ln /mnt/mmc/update.tar.part /mnt/mmc/Second.bin 2>/dev/null; then
