@@ -802,6 +802,9 @@ int ringnav_btrows(widget_t *win, void *ctx) {
         widget_on(label, EVT_DESTROY, setting_gone, label);
         widget_resize(item, I(item, W_W), 78);
         widget_restack(item, 8);
+    }
+    /* A declined phone is still connected and has its own Hide Track Info setting. */
+    if (bt_linkstatus && !bt__recv_pageflag) {
         btmeta_row(view);
         if (sg.airpods.word) airpods_rows(view);
     }
