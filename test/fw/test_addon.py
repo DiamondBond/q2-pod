@@ -262,6 +262,13 @@ def test_the_firmware_s_own_card_folders_are_no_app_s_id(fw, s, ok):
     assert valid_id(fw, s) == ok
 
 
+@pytest.mark.parametrize('s,ok', [(b'art-file', 0), (b'bt', 0), (b'log', 0), (b'player', 0), (b'playing', 0), (b'scan-file', 0),
+                                  (b'players', 1), (b'play', 1), (b'q2-bt', 1), (b'scan', 1)])
+def test_the_firmware_s_own_tmp_files_are_no_app_s_id(fw, s, ok):
+    """An app keeps its pid in /tmp/q2-<id>: the firmware's /tmp/q2-player and the rest are not one."""
+    assert valid_id(fw, s) == ok
+
+
 def test_every_byte_an_id_may_hold(fw):
     allowed = set(b'abcdefghijklmnopqrstuvwxyz0123456789-')
     for c in range(1, 256):

@@ -1,7 +1,9 @@
 """Card app releases checked in memory. No extraction and no GitHub access."""
 import io
+import re
 import stat
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -47,6 +49,11 @@ def test_root_is_reported_even_with_windows_line_endings():
 def test_bad_or_reserved_id(repo):
     with pytest.raises(ValueError, match='app id'):
         check_app.check(repo, package())
+
+
+def test_every_id_the_firmware_reserves_is_refused():
+    define = re.findall(r'#define CARD_RESERVED((?:.*\\\n)*.*)', (Path(__file__).parents[2]/'patch/peq.h').read_text())
+    assert {'q2', 'player'} <= set(re.findall('"([a-z0-9-]+)"', define[0])) <= check_app.RESERVED
 
 
 @pytest.mark.parametrize('args,reason', [

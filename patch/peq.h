@@ -1034,8 +1034,11 @@ int card_theme_home_mark(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);
 /* The firmware's own card folders, .<each>, never a card app's: the App Store lists no app by one
- * (a remove deletes .<id> whole), and a q2app in one is no manifest (valid_id). */
-#define CARD_RESERVED "coverflow", "downpic", "q2", "sldp", "tidal"
+ * (a remove deletes .<id> whole), and a q2app in one is no manifest (valid_id). Then its own files
+ * in /tmp, q2-<each>, which an app of that id would take for its pid file (addon.c). */
+#define CARD_RESERVED                                                                              \
+    "coverflow", "downpic", "q2", "sldp", "tidal", "art-file", "bt", "log", "player", "playing",   \
+        "scan-file"
 int valid_id(const char *s); /* addon.c: a card app's id */
 #define NEEDS_MAX 4          /* the most apps a card app's q2app needs= may name */
 #define QR_RAW 1536          /* an app's status file as far as it is read (addon.c, source.c) */

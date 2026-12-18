@@ -10,7 +10,7 @@ Start with [a working app](../CONTRIBUTING.md#adding-an-app) and the [design gui
 
 ## Package an app
 
-For a repository named `q2-example`, use the id `example`. Use 1 to 15 lower-case letters, digits or hyphens. Choose an unused id. It determines the card folder, executable, temporary files and update history, even if the GitHub owner changes.
+For a repository named `q2-example`, use the id `example`. Use 1 to 15 lower-case letters, digits or hyphens. Choose an unused id. The Q2 keeps a few for its own folders and temporary files, `player`, `playing`, `bt` and `log` among them, and `tools/check_app.py` refuses those. The id determines the card folder, executable, temporary files and update history, even if the GitHub owner changes.
 
 ```text
 .example/
