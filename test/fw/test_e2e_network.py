@@ -1218,13 +1218,16 @@ def test_an_update_whose_zip_isnt_the_release_s_leaves_the_app_as_it_was(w):
 
 
 @pytest.mark.parametrize('upgrade', [False, True])
+@pytest.mark.parametrize('asset', ['.foo/lib.so', '.foo/q2-foo/lib.so'])
 @pytest.mark.refusal('addon:nobinary')
-def test_a_release_without_a_binary_keeps_the_app_files_and_tag_unchanged(w, upgrade):
+def test_a_release_without_a_binary_keeps_the_app_files_and_tag_unchanged(w, upgrade, asset):
+    """The binary is missing or its name belongs to a directory."""
     w.ui.wifi = 3
     if upgrade:
         installed(w)
+        w.card.put('/tmp/q2-foo', b'321')
     hub = GitHub(w, 'me/q2-foo Foo\n')
-    hub.release('me/q2-foo', '1.1', {'.foo/q2app': 'name=New Foo\n', '.foo/lib.so': 'new'})
+    hub.release('me/q2-foo', '1.1', {'.foo/q2app': 'name=New Foo\n', asset: 'new'})
     store = AppStore(w)
     w.ui.run(500)
     before = w.card.tree()
@@ -1233,6 +1236,8 @@ def test_a_release_without_a_binary_keeps_the_app_files_and_tag_unchanged(w, upg
     assert w.ui.toasts[-1] == 'The download is not a usable app'
     assert store.rows() == [('Foo', 'Update' if upgrade else 'Install')]
     assert w.card.tree() == before and STAGING not in w.card.dirs
+    if upgrade:
+        assert w.card.files['/tmp/q2-foo'] == b'321'
 
 
 @pytest.mark.refusal('addon:truncated')

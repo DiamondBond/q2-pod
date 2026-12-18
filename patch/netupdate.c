@@ -1275,11 +1275,10 @@ static int install(int i) {
     if (!r) r = room(total, &sh.need);
     if (!r) r = shelf_unpack(i);
     if (!r && !th && *apps[i].bin) {
-        /* A release without the app's binary would be tagged installed with no app to open. Asked
-         * before the app on the card is stopped, and of the card, which finds it in any case. */
+        /* Require a regular file before stopping the installed app. Let the card match the case. */
         char bin[sizeof STAGING + 64];
         snprintf(bin, sizeof bin, STAGING "/%s/%s", apps[i].id, apps[i].bin);
-        if (access(bin, 0)) r = SH_BAD;
+        if (file_mode(bin) != 0100000) r = SH_BAD;
     }
     if (!r && sh.cancel) r = SH_CANCELLED;
     if (!r && th) { /* its folder whole, as unzip staged it */
