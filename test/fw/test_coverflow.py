@@ -1847,10 +1847,17 @@ BUILDING = '/mnt/mmc/.coverflow/building'
 CRASH_LOG = '/mnt/mmc/q2-crash.log'
 
 
+def room(path, fs, *_):
+    """statfs: 256 MB free on the card, so the worker goes on to its next album."""
+    words = (C.c_uint * 32).from_address(fs)
+    words[1], words[7] = 4096, 65536
+
+
 def test_the_worker_notes_each_album_before_its_build_and_drops_the_note_after_the_last(fw):
     g = api(fw)
     card = Card(fw, {'/m/a.mp3': b'', '/m/b.mp3': b''})
     builder(fw, card, ff=0)
+    fw.mock('fw_statfs', room)
     noted = []
     fw.mock('toolsGetAlbumCover', lambda *_: noted.append(card.files.get(BUILDING)) or 0)
     jobs = (Job * 2)(Job(b'/m/a.mp3', 0xa, 0), Job(b'/m/b.mp3', 0xb, 0))
@@ -1898,6 +1905,7 @@ def test_a_clean_end_mid_build_stops_the_worker_before_the_next_album_s_note(fw,
     g = api(fw)
     card = Card(fw, {'/m/a.mp3': b'', '/m/b.mp3': b''})
     builder(fw, card, ff=0)
+    fw.mock('fw_statfs', room)
     if during == 'cover':
         fw.mock('toolsGetAlbumCover', lambda *_: g.coverflow_clean_end() or 0)
     else:

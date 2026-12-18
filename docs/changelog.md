@@ -19,6 +19,7 @@
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - Renaming an EQ preset no longer replaces another preset whose name differs only in capital letters.
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
+  - Cover Flow: if the card fills up while artwork is being prepared, the Q2 stops there and prepares the rest once there is room. Those albums used to stay without a cover until **Refresh Cover Flow**.
   - At the final battery warning the Q2 saves your playback position and pauses Tidal downloads. When power returns, choose **Finish Paused Downloads** in **Tidal Downloads**.
   - With **Charge Limit** on, plug in the charger and choose **System settings → Power → Full Charge Once** to charge past 80%. The limit returns when you unplug.
   - **Power → Battery History** estimates the minutes left to 80% or a full charge once the battery has risen twice on the charger.
