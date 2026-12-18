@@ -19,6 +19,8 @@
 typedef struct {
     int ctx, id; /* logical row + 1; 0 = unused */
     unsigned scope, hash, hash2;
+    unsigned song; /* path and CUE start in a local table */
+    int rows, y;
 } position_t;
 
 /* Writable state lives in the zero-filled page the builder maps past the payload text.
@@ -429,6 +431,8 @@ int search_key(unsigned key);
 int geom(int group);
 int load_rows(menu_t *m, widget_t *w);
 void reveal(menu_t *m, int id, int immediate);
+void wheel_offset(menu_t *m, int top);
+int sel_height(menu_t *m);
 int usable(void);
 int all_songs(void *music);
 void text_inks(widget_t *w);
@@ -947,6 +951,14 @@ int most_played(void *ctx, event_t *event);
 int shuffle_menu(void *ctx, event_t *event);
 int shuffle_play(void *all);
 int tidal_downloads(void *ctx, event_t *event);
+void tidal_refresh(void);
+
+/* list_position.c */
+void song_remember(menu_t *m, position_t *p);
+int song_restore(menu_t *m, position_t *p);
+int song_find(void *list, unsigned key, int first, int end);
+void new_above(widget_t *w, int count, int y);
+void paint_new_above(widget_t *w, canvas_t *canvas);
 
 /* tags.c */
 int scan_quote(char *sql, unsigned cap, unsigned *n, const char *s);

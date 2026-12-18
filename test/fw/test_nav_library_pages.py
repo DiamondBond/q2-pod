@@ -2203,6 +2203,48 @@ def test_tidal_downloads_lists_newest_first_then_clear(fw, ui, song):
     assert card.paths(queue) == sorted(TIDAL_SONGS, key=lambda p: -TIDAL_SONGS[p]) and at == 1 and cls == LIBRARY
 
 
+@pytest.mark.parametrize('trim, clear', [(False, False), (True, False), (False, True)])
+def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(fw, ui, song, trim, clear):
+    tracks = {f'/mnt/mmc/.tidal/{i}-HIGH Song {i}.m4a'.encode(): i for i in range(1, 16)}
+    newest = max(tracks, key=tracks.get)
+    card = Card(fw, ui, song, tracks)
+    del card.files[newest.decode()]
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    view = ui.view(page)
+    pitch = fw.fn('page_h', C.c_int, C.c_int)(48)
+    row = 15 if clear else 9
+    top = (row - 3) * pitch
+    ui.props[view, '_ringnav_index'] = row
+    C.c_int.from_address(view + O['SCROLL_Y']).value = top
+    offsets = []
+    fw.mock('scroll_view_set_offset', lambda w, x, y, *_: offsets.append((w, y)))
+    card.files[newest.decode()] = b'new'
+    if trim:
+        del card.files[min(tracks, key=tracks.get).decode()]
+    fw.var('tidal_revision', C.c_uint).value += 1
+    refresh = fw.fn('tidal_refresh', None)
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    refresh()
+    assert ui.view(page) == view and not offsets  # never replace a row under a finger
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 0)
+    refresh()
+    current = ui.view(page)
+    assert current != view and ui.props[current, '_ringnav_index'] == row + 1
+    assert ui.captions(page)[1] == 'Song 15'
+    height = C.c_int.from_address(current + O['W_H']).value
+    assert offsets == [(current, min(top + pitch, (17 - trim) * pitch - height))]
+    assert bool(ui.pending('above_expire')) == (not clear)
+    refresh()
+    assert ui.view(page) == current  # the same completion is consumed only once
+    ui.click(page, row + 1)
+    if clear:
+        assert ui.pending('td_show') and not ui.played
+    else:
+        (queue, at, cls), = ui.played
+        assert card.paths(queue)[at] == b'/mnt/mmc/.tidal/6-HIGH Song 6.m4a'
+
+
 def test_tidal_downloads_by_title_puts_the_queue_in_the_same_order(fw, ui, song):
     Config(fw, TIDALTITLE=b'1')
     files = [b'/mnt/mmc/.tidal/30-HIGH Zed - apple.m4a', b'/mnt/mmc/.tidal/10-HIGH Apple Pie.m4a',

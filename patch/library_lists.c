@@ -9,7 +9,8 @@
 static struct {
     widget_t *td_page;
     void *td_list;
-    widget_t *td_all;
+    widget_t *td_all, *td_view;
+    unsigned td_revision;
     unsigned td_timer;
     int td_asking;
     unsigned mp_gen;
@@ -419,13 +420,16 @@ static int td_clear(void *ctx, event_t *event) {
 /* The page's songs, read again; Tidal's (tidal 1) start with Download All's row and end with Clear
  * All Downloads…. Returns the list. */
 static widget_t *songs_rows(const char *dir, const char *title, int tidal, int album) {
+    if (tidal) ll.td_revision = __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE);
     if (ll.td_list) deque_destroy(ll.td_list);
     ll.td_list = card_songs(dir, tidal && pod_value(POD_TIDAL_TITLE) ? TD_TITLE : album);
     int n = (int)deque_size(ll.td_list);
-    widget_t *view = page_list_or(ll.td_page, ll.td_page, title, tr("No downloads yet"),
-                                  n + tidal + (tidal && n), 48);
+    widget_t *view =
+        tidal ? long_list(ll.td_page, title, n ? n + 2 : 1, 48)
+              : page_list_or(ll.td_page, ll.td_page, title, tr("No downloads yet"), n, 48);
     char name[256];
     if (tidal) {
+        ll.td_view = view;
         ll.td_all = widget_get_child(page_row_detail(view, 0, "", 0, td_all), 0);
         tidal_all_show();
     }
@@ -436,6 +440,42 @@ static widget_t *songs_rows(const char *dir, const char *title, int tidal, int a
     if (tidal && n) page_row_detail(view, n + 1, tr("Clear All Downloads…"), 0, td_clear);
     return view;
 }
+
+/* A completed save, on the UI thread. Wait until the list owns the screen and a press or
+ * fling has finished before replacing the widgets. Row zero and the last row are actions. */
+void tidal_refresh(void) {
+    if (!ll.td_all || ll.td_asking || ll.td_timer ||
+        ll.td_revision == __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE))
+        return;
+    widget_t *wm = window_manager(), *view = ll.td_view;
+    if (window_manager_get_top_window(wm) != ll.td_page || window_manager_is_animating(wm) ||
+        pointer_down() || st.center_timer || P(view, VIEW_ANIMATOR) || library_scanning())
+        return;
+    int old = (int)deque_size(ll.td_list), id = widget_get_prop_int(view, SEL, -1);
+    int top = I(view, SCROLL_Y), pitch = page_h(48);
+    unsigned key = id > 0 && id <= old ? listen_key(deque_at(ll.td_list, (unsigned)id - 1)) : 0;
+    view = songs_rows(TIDAL_DIR, tr("Tidal Downloads"), 1, 0);
+    int n = (int)deque_size(ll.td_list), rows = n ? n + 2 : 1;
+    /* Trimming can evict an older download on the same save, leaving the count unchanged. */
+    int found = key ? song_find(ll.td_list, key, 0, n) : -1;
+    int shift = found < 0 ? 0 : found + 1 - id;
+    if (found >= 0) {
+        id += shift;
+        top += shift * pitch;
+    } else if (old && id == old + 1) {
+        top += (rows - 1 - id) * pitch;
+        id = rows - 1;
+    } else if (key)
+        id = -1; /* the song itself was evicted */
+    top = clamp_step(top, rows * pitch - I(view, W_H), 0);
+    if (id >= 0 && id < rows) {
+        prop(view, COUNT, rows);
+        prop(view, SEL, id);
+    }
+    scroll_view_set_offset(view, 0, top);
+    new_above(view, shift, id * pitch - top);
+}
+
 /* Clear All Downloads' confirmation in the list's place, on Cancel;
  * or the list again, on its Clear row. */
 static int td_show(const void *unused) {
@@ -459,6 +499,7 @@ static int td_show(const void *unused) {
 }
 static int td_closed(void *ctx, event_t *event) {
     ll.td_page = 0;
+    ll.td_view = 0;
     ll.td_all = 0;
     ll.td_asking = 0;
     stop_timer(&ll.td_timer);
