@@ -5,7 +5,7 @@ import ctypes as C
 
 import pytest
 
-from conftest import O
+from conftest import Files, O
 from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
 from test_nav_library_pages import Up
 from test_nav_painters import Ui, strings  # noqa: F401  the window stack
@@ -247,6 +247,33 @@ def test_the_radio_goes_off_after_five_idle_minutes_associated_or_not_and_unsave
     assert q2.saved == []  # config.ini keeps the user's On: a reboot starts with Wi-Fi
     q2.pass_(2 * IDLE)
     assert q2.switched == ['off']  # once, not a toggle each poll
+
+
+@pytest.mark.parametrize('link', [False, True])
+def test_only_a_connected_sleep_hands_the_channel_to_one_automatic_wake(q2, link):
+    joined, first = '/run/q2-wifi-joined', '/run/q2-wifi-first'
+    files = Files(q2.fw, {joined: b'last', first: b'stale'}).files
+    if link:
+        q2.up()
+    q2.idle()
+    q2.wake()
+    assert files == ({first: b'last'} if link else {joined: b'last'})
+    q2.pass_(POLL + IDLE)  # even if the supplicant never started
+    assert q2.off()
+    q2.wake()
+    assert first not in files
+
+
+def test_user_switch_drops_a_pending_short_scan(q2):
+    first = '/run/q2-wifi-first'
+    files = Files(q2.fw, {'/run/q2-wifi-joined': b'last'}).files
+    q2.up()
+    q2.idle()
+    q2.wake()
+    assert first in files
+    q2.switch()
+    q2.switch()
+    assert first not in files
 
 
 def test_with_the_row_off_the_radio_is_never_switched(q2):

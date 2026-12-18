@@ -22,6 +22,7 @@ static struct {
     void *hold_ctx;
     widget_t *hold_win;
     char hold_name[32];
+    int linked_at_sleep;
 } sw __attribute__((section(".scratch")));
 
 /* Stock's own conditions for its switch: the network module up for Wi-Fi (NET_TYPE 2; networkStart
@@ -37,6 +38,15 @@ static int smart_ready(void) {
 /* wifi_switch(1) for Smart Wi-Fi: the radio off when g_wififlag is set, else back on. */
 static void smart_switch(unsigned now) {
     int wake = !g_wififlag;
+    /* The supplicant records the MHz of a completed join in /run. Only hand them to
+     * the next automatic start, after switching off a working link. A failed wake
+     * must not leave a hint for a second attempt. */
+    if (wake) {
+        unlink("/run/q2-wifi-first");
+        if (sw.linked_at_sleep) rename("/run/q2-wifi-joined", "/run/q2-wifi-first");
+        sw.linked_at_sleep = 0;
+    } else
+        sw.linked_at_sleep = sw.up;
     sw.quiet = 1;
     wifi_switch(1);
     sw.quiet = 0;
@@ -57,7 +67,8 @@ void smart_wake(void) {
 int smart_config(const char *section, const char *key) {
     if (tk_strcmp(section, "SYSSET") || tk_strcmp(key, "WIFI")) return 0;
     if (sw.quiet) return 1;
-    sw.off = 0;
+    sw.off = sw.linked_at_sleep = 0;
+    unlink("/run/q2-wifi-first");
     sw.woke_at = 0;
     sw.busy_at = time_now_ms();
     sw.lone = 0;
