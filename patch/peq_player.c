@@ -788,7 +788,12 @@ static int bt_margin(int rate) {
     if (*(volatile int *)0xb1209cu == 2 && *(volatile int *)0xb11fb4u == 0x18) return 0;
     return AO_BUFFERSIZE - ao_free >= (unsigned)rate * BT_STAY_MS / 1000 * AO_BYTES;
 }
+/* ao_data already holds the next request at entry. Keep the last negotiated USB
+ * rate separately: ao_got caches a mismatched request across other opens. */
+#define USB_LEAD_MS 150
+static int pcm_lead(void *pcm, unsigned ms, unsigned *lead);
 int ao_init(int rate, int channels, int format, int flags) {
+    static int usb_rate;
     int asked[2] = { rate, format }, was_open = ALSA_PCM != 0;
     int held = OUTPUT_WAY == ao_way && rate == ao_asked[0] && format == ao_asked[1];
     if (OUTPUT_WAY && was_open && held && (rate != ao_got[0] || format != ao_got[1]) &&
@@ -830,8 +835,17 @@ int ao_init(int rate, int channels, int format, int flags) {
     }
     int r = ((int (*)(int, int, int, int))0x4389b8u)(rate, channels, format, flags);
     ao_wait = 0;
+    int before = usb_rate;
+    usb_rate = 0;
     if (r > 0 && ALSA_PCM) {
         int got[2] = { AO_RATE, AO_FORMAT };
+        if (OUTPUT_WAY == 2 && !DSD_FILE && !dsd()) {
+            usb_rate = got[0];
+            if (was_open && before && before != usb_rate) {
+                unsigned lead = 0;
+                pcm_lead(ALSA_PCM, USB_LEAD_MS, &lead);
+            }
+        }
         if (!was_open || held || OUTPUT_WAY != ao_way || asked[0] != got[0] || asked[1] != got[1])
             ao_asked[0] = asked[0], ao_asked[1] = asked[1], ao_got[0] = got[0], ao_got[1] = got[1],
             ao_way = OUTPUT_WAY;
@@ -941,32 +955,33 @@ static struct {
     int rate;
 } ps; /* at: the next byte's place; fill: bytes held; lead: silent frames before them */
 
-/* Only a freshly prepared jack PCM. A short write advances by what ALSA took. If it stalls
- * or fails, leave recovery to stock's next write and still allow the line time to open. */
-static void dac_preroll(void *pcm, unsigned ms) {
+/* Only a freshly prepared PCM. Advance by what ALSA took. A stall or failure
+ * leaves recovery to stock's next write. */
+static int pcm_lead(void *pcm, unsigned ms, unsigned *lead) {
     static unsigned char silence[4096] __attribute__((aligned(8)));
     unsigned frame = AO_BYTES, rate = AO_RATE, fmt = AO_FORMAT, w = (fmt >> 3 & 3) + 1;
-    dac_seek = 0;
-    ps.fill = ps.lead = 0;
     if (!pcm || PCM_STATE(pcm) != PCM_PREPARED || !frame || frame > sizeof silence || frame % w ||
-        rate < 8000 || rate > 768000 || (fmt & ~63u) || DSD_FILE || dsd()) {
-        usleep(DAC_RELEASE_MS * 1000);
-        return;
-    }
+        rate < 8000 || rate > 768000 || (fmt & ~63u) || DSD_FILE || dsd())
+        return 0;
     memset(silence, 0, sizeof silence);
     if (fmt & 2) /* unsigned PCM has its midpoint's high bit set */
         for (unsigned b = fmt & 1 ? w - 1 : 0; b < sizeof silence; b += w) silence[b] = 0x80;
     unsigned step = sizeof silence / frame, total = rate * ms / 1000;
-    while (ps.lead < total) {
-        unsigned n = total - ps.lead;
+    while (*lead < total) {
+        unsigned n = total - *lead;
         if (n > step) n = step;
         long r = PCM_WRITEI(pcm, silence, n);
-        if (r <= 0 || (unsigned)r > n) {
-            usleep(DAC_RELEASE_MS * 1000);
-            return;
-        }
-        ps.lead += (unsigned)r;
+        if (r <= 0 || (unsigned)r > n) return 0;
+        *lead += (unsigned)r;
     }
+    return 1;
+}
+
+/* The jacks also need time for the mute line to open if the write failed. */
+static void dac_preroll(void *pcm, unsigned ms) {
+    dac_seek = 0;
+    ps.fill = ps.lead = 0;
+    if (!pcm_lead(pcm, ms, &ps.lead)) usleep(DAC_RELEASE_MS * 1000);
 }
 
 /* ao_alsa's play (0x43b47c), its one writei. A kept PCM can still run dry while the new track's
