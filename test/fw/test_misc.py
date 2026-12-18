@@ -887,12 +887,13 @@ def typed(fw, text):
     fw.mock('widget_get_text_utf8', lambda w, out, n, *_: (C.memmove(out, text + b'\0', min(len(text) + 1, n)), 0)[1])
 
 
-def renamer(fw, text, old='Rock', others=()):
+def renamer(fw, text, old='Rock', others=(), lookup_error=2):
     u = ui(fw)
     u.edit, u.screen = 0x7000, 11
     u.destination = f'{SAVED}/{old}.peq'.encode()
     u.name, u.applied = old.encode(), b'Other'
     card = Card(fw, {f'{SAVED}/{old}.peq': b'p', **{f'{SAVED}/{n}.peq': b'q' for n in others}})
+    card.errno()[0] = lookup_error  # errno when the fake access fails, normally ENOENT
     typed(fw, text)
     fw.fn('peq_ui__rename_preset', None)()
     return u, card
@@ -944,6 +945,12 @@ def test_a_case_change_can_only_replace_the_same_file(fw, target):
         assert not fw.calls('fw_rename')
 
 
+def test_a_failed_lookup_does_not_make_the_new_name_available(fw):
+    u, card = renamer(fw, b'Jazz', lookup_error=5)  # EIO
+    assert not fw.calls('fw_rename') and u.name == b'Rock'
+    assert card.files == {f'{SAVED}/Rock.peq': b'p'}
+
+
 def test_a_case_change_to_an_unused_spelling_is_allowed(fw):
     u, card = renamer(fw, b'rock')
     assert u.name == b'rock' and card.files == {f'{SAVED}/rock.peq': b'p'}
@@ -959,6 +966,7 @@ def test_a_failed_rename_says_so(fw):
     u.edit, u.destination = 0x7000, f'{SAVED}/Rock.peq'.encode()
     card = Card(fw, {f'{SAVED}/Rock.peq': b'p'})
     card.fail_rename = True
+    card.errno()[0] = 2
     typed(fw, b'Jazz')
     fw.fn('peq_ui__rename_preset', None)()
     assert u.status == b'Rename failed; preset kept'

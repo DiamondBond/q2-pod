@@ -1,4 +1,5 @@
 #include "peq.h"
+#include "card_paths.h"
 #include "offsets.inc"
 
 extern int stock_eq_trampoline(int mode);
@@ -601,7 +602,7 @@ checked:
     else if (!strcmp(t, old))
         return;
     else if (snprintf(to, sizeof to, PEQ_SAVED "/%s.peq", t),
-             !access(to, 0) && (strcasecmp(t, old) || !same_preset(ui.destination, to)))
+             !card_absent(to) && (strcasecmp(t, old) || !same_preset(ui.destination, to)))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Name taken; preset kept"));
     else if (rename(ui.destination, to))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Rename failed; preset kept"));
