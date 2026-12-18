@@ -5,9 +5,8 @@
  *
  * Under NL_KNEE the lift is 2:1 (half of what is missing), up to the level's most. One gain goes to
  * every channel, so the stereo image stays. It is worked out once a step, about 1.4 ms, and slides
- * between steps. No sample is lifted past NL_LOUD, so a sudden hit after a quiet passage is no
- * louder than it was. The peaks of a whole block are known before it plays, so the gain comes down
- * ahead of one; only a peak in a block's first step, which can't be seen coming, is limited.
+ * between steps. No sample is lifted past NL_LOUD: in the step a hit lands in, while the gain still
+ * slides down, each frame is limited to it, and from the next on the gain is under the peak's.
  *
  * Built into hciplayer's payload with peq_player.c (tools/peq.py), whose play() runs it; demo
  * writes the level, see crossfade.c's night_listening_sync. */
@@ -21,9 +20,7 @@
 #define NL_UP_S 1.5      /* and comes back */
 #define NL_PEAK_S 0.2    /* what one sharp peak took comes back */
 #define NL_OFF_S 0.05    /* a lower level, or Off */
-#define NL_SLOPE 1.19f   /* 1.5 dB: the most a step comes down ahead of a peak */
 #define NL_LOUD 0.31623f /* -10 dBFS: no peak is lifted past it, nor one over it at all */
-#define NL_STEPS 128     /* steps looked at together: 8192 frames at 44.1 kHz */
 
 /* The most each level lifts: Off, Low 6 dB, High 12 dB. */
 static const float most[NL_LEVELS] = { 1, 1.99526f, 3.98107f };
@@ -35,8 +32,8 @@ static double lift_for(double heard, int level) {
     return lift > most[level] ? most[level] : lift;
 }
 
-/* One step's level into d, m frames of a; returns the highest gain its peak allows. A sample that
- * isn't a number, or is past any sound, goes to 0. */
+/* One step's level into d, m frames of a; returns its peak. A sample that isn't a number, or is
+ * past any sound, goes to 0. */
 static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, double part) {
     float peak = 0;
     double sum = 0;
@@ -62,7 +59,7 @@ static float listen(night_dsp *d, float *a, unsigned m, int nch, int level, doub
     t = part / NL_PEAK_S;
     d->room += (float)((most[NL_LEVELS - 1] - d->room) * (t / (1 + t)));
     if (d->room > cap) d->room = cap;
-    return cap;
+    return peak;
 }
 
 /* One block at the level asked (0 Off, 1 Low, 2 High), from play() in peq_player.c. */
@@ -77,39 +74,22 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
     unsigned step = 8;
     while (step * 750 < (unsigned)rate) step *= 2; /* 64 at 44.1 and 48 kHz, 256 at 192 */
     while (frames) {
-        float gain[NL_STEPS + 1], cap[NL_STEPS];
-        unsigned n = frames < step * NL_STEPS ? frames : step * NL_STEPS, k = 0;
-        gain[0] = d->gain;
-        for (unsigned at = 0; at < n; at += step, ++k) {
-            unsigned m = n - at < step ? n - at : step;
-            cap[k] = listen(d, a + at * nch, m, nch, level, (double)m / rate);
-            gain[k + 1] = d->lift < d->room ? d->lift : d->room;
-        }
-        for (unsigned i = k; i; --i) { /* gain[i] is between steps i - 1 and i: under both caps */
-            float top = cap[i - 1];
-            if (i < k && cap[i] < top) top = cap[i];
-            if (i < k && gain[i + 1] * NL_SLOPE < top) top = gain[i + 1] * NL_SLOPE;
-            if (gain[i] > top) gain[i] = top;
-        }
-        int limit = gain[0] > cap[0];
-        for (unsigned i = 0; i < k; ++i, limit = 0) {
-            unsigned m = n < step ? n : step;
-            float g = gain[i], slide = (gain[i + 1] - g) / m;
-            for (float *end = a + m * nch; a < end;) {
-                g += slide;
-                for (int c = 0; c < nch; ++c, ++a) {
-                    float x = *a * g;
-                    if (limit && (x > NL_LOUD || x < -NL_LOUD)) {
-                        float top = __builtin_fabsf(*a);
-                        if (top < NL_LOUD) top = NL_LOUD;
-                        x = x > top ? top : x < -top ? -top : x;
-                    }
-                    *a = x;
-                }
+        unsigned m = frames < step ? frames : step;
+        float peak = listen(d, a, m, nch, level, (double)m / rate), g = d->gain;
+        int limit = peak * g > NL_LOUD;
+        d->gain = d->lift < d->room ? d->lift : d->room;
+        float slide = (d->gain - g) / m;
+        for (float *end = a + m * nch; a < end; a += nch) {
+            float now = g += slide;
+            if (limit) { /* by its loudest channel */
+                float top = 0;
+                for (int c = 0; c < nch; ++c)
+                    if (__builtin_fabsf(a[c]) > top) top = __builtin_fabsf(a[c]);
+                if (top * now > NL_LOUD) now = top < NL_LOUD ? NL_LOUD / top : 1;
             }
-            n -= m, frames -= m;
+            for (int c = 0; c < nch; ++c) a[c] *= now;
         }
-        d->gain = gain[k];
+        frames -= m;
     }
     if (!level && d->gain < 1.0005f) d->on = 0;
 }
