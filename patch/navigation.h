@@ -356,6 +356,14 @@ extern int xfade_open(void *ctx, event_t *event), xfade_key(widget_t *top, unsig
 extern const char *const ink_state[];
 #define COUNT "_ringnav_count"
 #define SEL "_ringnav_index"
+/* A page_list with one clickable child per row, in order, all the same height.
+ * Give the wheel its actual row pitch when the whole list won't fit in menu_t. */
+#define PAGE_PITCH "_ringnav_pitch"
+static inline widget_t *long_list(widget_t *page, const char *title, int n, int h) {
+    widget_t *view = page_list(page, page, 0, title, n, h);
+    if (n > MAX_ENTRIES) widget_set_prop_int(view, PAGE_PITCH, page_h(h));
+    return view;
+}
 /* library_query's rewrite of albumsonger: an Artists row's name under Album Artist */
 #define ALBUM_ARTIST_OR_ARTIST "ifnull(nullif(albumsonger,''),songer)"
 enum { SLIDER_LIGHT, SLIDER_MAX, SLIDER_BALANCE, SLIDER_BOOT }; /* st.slider_kind */

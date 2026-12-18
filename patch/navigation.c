@@ -182,7 +182,7 @@ typedef struct {
 } entries_t;
 
 /* Visible, enabled tap targets in pre-order; a target's descendants belong to it.
- * ponytail: capped walk; raise MAX_ENTRIES if a real list outgrows 512. */
+ * ponytail: capped walk for mixed widgets. A long uniform list gives load_rows its pitch. */
 static void collect(widget_t *w, entries_t *s, int depth) {
     if (!w || !widget_get_visible(w) || !widget_get_prop_bool(w, "enable", 1)) return;
     if (depth == 16 || s->n == s->cap || --s->budget < 0) return;
@@ -635,7 +635,18 @@ int load_rows(menu_t *m, widget_t *w) {
     if (m->kind == 2 && (m->row <= 0 || m->rows < 0 || m->rows > 0x7fffffff / m->row)) return 0;
     unsigned n = widget_count_children(w);
     if (m->kind == 1 && I(w, VIEW_CONTENT_H) < 0) return 0;
-    if (m->kind == 1 || m->kind == 4) {
+    if (m->kind == 1 && n > MAX_ENTRIES && (m->row = widget_get_prop_int(w, PAGE_PITCH, 0)) > 0) {
+        /* long_list's children already have absolute ids. Keep only those in view,
+         * including a cut row at either edge, as a table keeps its live rows. */
+        if (n > 0x7fffffffu / (unsigned)m->row) return 0;
+        m->rows = (int)n;
+        int first = clamp_step(I(w, SCROLL_Y) / m->row, m->rows - 1, 0);
+        int last = clamp_step(first, m->rows - 1, (m->height - 1) / m->row + 1);
+        for (int i = first; i <= last && m->n < MAX_ENTRIES; ++i) {
+            m->at[m->n] = widget_get_child(w, i);
+            m->id[m->n++] = i;
+        }
+    } else if (m->kind == 1 || m->kind == 4) {
         entries_t s = { m->at, 0, MAX_ENTRIES, 4096 };
         for (unsigned i = 0; i < n && s.n < s.cap && s.budget >= 0; ++i)
             collect(widget_get_child(w, i), &s, 1);
@@ -762,8 +773,8 @@ int load(menu_t *m, widget_t *w, int recall) {
             reveal(m, id, slides(window_manager_get_top_window(window_manager())));
             st.reveal_surface = m->w;
             st.reveal_id = id;
-            /* A synchronous table rebind changes the row pool; discard the pre-scroll snapshot. */
-            if (m->kind == 2) return load_rows(m, w);
+            /* A table or long list may now have a different set of visible rows. */
+            if (m->row > 0) return load_rows(m, w);
         }
     }
     return 1;
@@ -872,7 +883,7 @@ static void wheel_offset(menu_t *m, int top) {
 void reveal(menu_t *m, int id, int immediate) {
     int top = view_top(m);
     int y, h;
-    if (m->kind == 2) {
+    if (m->row > 0) { /* table or long_list: the target may be outside the loaded rows */
         y = id / m->cols * m->row;
         h = m->row;
     } else {
@@ -981,7 +992,7 @@ int reconcile(menu_t *m, int settle) {
     if (st.reveal_surface == m->w && st.reveal_id == id) {
         st.reveal_surface = (void *)0;
         reveal(m, id, 0);
-        if (m->kind == 2) return load_rows(m, m->w) ? index_of(m, id) : -1;
+        if (m->row > 0) return load_rows(m, m->w) ? index_of(m, id) : -1;
         return cur;
     }
     int best = -1, best_dist = 0, partial = -1, partial_dist = 0, had = id >= 0;

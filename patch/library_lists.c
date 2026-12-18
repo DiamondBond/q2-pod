@@ -717,7 +717,7 @@ static void era_open(int from, int to, int count, const char *name) {
         era_free();
         return;
     }
-    widget_t *view = page_list(era.albums, era.albums, 0, name, (int)era.m + 2, 64);
+    widget_t *view = long_list(era.albums, name, (int)era.m + 2, 64);
     tk_snprintf(detail, sizeof detail, era.m == 1 ? tr("%u album") : tr("%u albums"), era.m);
     page_row_detail(view, 0, tr("Play All"), detail, era_pick);
     page_row_detail(view, 1, tr("Shuffle"), tr("Every song, shuffled"), era_pick);
@@ -808,7 +808,7 @@ static void ls_show(void) {
     if (n) qsort(v, n, sizeof *v, by_length);
     for (unsigned i = 0; i < n; i++) _deque_push_back(list, deque_at(songs, v[i].key));
     st.rt_list = list;
-    widget_t *view = page_list(st.rt_page, st.rt_page, 0, tr("Long Songs"), n ? (int)n : 1, 64);
+    widget_t *view = long_list(st.rt_page, tr("Long Songs"), n ? (int)n : 1, 64);
     char name[512], detail[300], t[16];
     for (unsigned i = 0; i < n; i++) {
         void *r = deque_at(list, i);

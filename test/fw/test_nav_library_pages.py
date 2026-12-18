@@ -1048,6 +1048,25 @@ def clock_text(fw):
     fw.mock('toolsTimeItoa', lambda out, sec, *_: C.memmove(out, b'%d:%02d\0' % (sec // 60, sec % 60), 8) and 0)
 
 
+@pytest.mark.parametrize('page_name', ['Loved', 'Long Songs'])
+def test_a_long_song_list_keeps_the_last_row_and_plays_the_whole_queue(fw, ui, song, clock_text, page_name):
+    if page_name == 'Loved':
+        rated = Rated(fw, ui, song)
+        track = rated.fav
+        rated.library.songs = [track] * 600
+        call(fw, 'rated_open', 1)
+    else:
+        track = song(b'/m/a.flac', b'A')
+        Library(fw, ui, [track] * 600)
+        Files(fw, {LENGTHS: lengths((b'/m/a.flac', 700))})
+        call(fw, 'long_songs')
+    page = ui.top()
+    view = ui.view(page)
+    assert ui.props[view, '_ringnav_pitch'] * 600 == ui.props[view, 'virtual_h']
+    ui.click(page, 599)
+    assert ui.played == [([track] * 600, 599, LIBRARY)]
+
+
 def test_long_songs_lists_those_over_ten_minutes_longest_first(fw, ui, song, clock_text):
     """The songs longer than ten minutes, longest first, from four in the library's order that is sorted neither way;
     one of exactly ten minutes is left out."""
@@ -3459,6 +3478,17 @@ class Albums:
             .extend(self.songs.get(C.string_at(name), [])) or 0
         fw.mock('getMusicByAlbum', lambda name, *_: self.load(name))
         fw.mock('fw_access', lambda p, *_: -1 if C.string_at(p) in gone else 0)
+
+
+def test_era_counts_both_controls_and_play_all_includes_albums_beyond_row_512(fw, ui, song):
+    Albums(fw, ui, song)
+    _, page = era_decade(fw, ui, [ERA_ALBUMS[1]] * 510 + [ERA_ALBUMS[2]])
+    view = ui.view(page)
+    assert ui.props[view, '_ringnav_pitch'] * 513 == ui.props[view, 'virtual_h']
+    assert ui.captions(page)[512] == 'Red'
+    ui.click(page, 0)
+    (queue, at, cls), = ui.played
+    assert len(queue) == 511 and field(queue[-1], 'title') == b'R1' and at == 0 and cls == LIBRARY
 
 
 def test_play_all_plays_the_decade_s_albums_in_order(fw, ui, song):

@@ -2,6 +2,7 @@
 
 - **2.0.6**:
   - **Library → Favourites** opens the same list as the Home shortcut. **Favourites**, **Hi-Res** and **Long Songs** are hidden by default. To show one, turn off its switch in **System settings → Display → Appearance → Hide**. Saved choices carry over.
+  - The wheel reaches every row in Ratings, Long Songs, Era album lists and Edit Playlist. After a move or removal in a long playlist, Centre acts on the highlighted song.
   - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.

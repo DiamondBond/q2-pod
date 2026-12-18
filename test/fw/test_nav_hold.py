@@ -611,6 +611,45 @@ def test_move_down_saves_the_new_order_and_follows_the_song(editor, ui):
     assert ui.nodes[editor.view()].props['_ringnav_index'] == 4 and editor.table.log[-1] == 'commit'
 
 
+def test_move_and_remove_keep_the_highlight_on_the_right_song_past_row_512(fw, ui, recs, st):
+    use_set(st, MINIMAL)
+    e = Editor(fw, ui, recs, songs=('a',) * 510 + ('b', 'c', 'd'))
+    # The repeated lead-in shares one record. Only the three trailing songs are edited.
+    first = e.table.library[0]
+    e.table.recs = lambda path, title, id_: first if title == 'One' else recs(path=path, title=title, id_=id_)
+
+    def set_prop(w, key, value, *_):
+        name = cstr(key)
+        if name == 'yslidable':
+            C.c_ubyte.from_address(w + O['VIEW_VERTICAL']).value = value
+        if name == 'virtual_h':
+            C.c_int.from_address(w + O['VIEW_CONTENT_H']).value = value
+        return ui.set(w, name, C.c_int(value).value)
+
+    fw.mock('widget_set_prop_int', ui.guard(set_prop))
+    fw.mock('scroll_view_set_offset', lambda w, x, y, *_: setattr(C.c_int.from_address(w + O['SCROLL_Y']), 'value', y))
+    e.open(1, None)
+    e.pick('Two')
+    e.pick('Move Down')
+    assert e.rows()[-3:] == ['Three', 'Two', 'Twenty']
+    m = fw.var('g_menu', Menu)
+
+    def selected():
+        assert fw.fn('load', C.c_int, C.POINTER(Menu), C.c_void_p, C.c_int)(m, e.view(), 1)
+        cur = fw.fn('reconcile', C.c_int, C.POINTER(Menu), C.c_int)(m, 1)
+        assert 0 <= cur < m.n and m.rows == len(e.rows()) and m.id[cur] == 513
+        return m.at[cur]
+
+    target = selected()
+    assert ui.label(target) == 'Two'
+    ui.click(target)
+    ui.due('ple_run')
+    e.pick('Remove from Playlist')
+    e.pick('Remove from Playlist')
+    assert e.table.songs(3) == ['One'] * 510 + ['Three', 'Twenty']
+    assert ui.label(selected()) == 'Twenty'
+
+
 def test_move_up_saves_the_new_order(editor):
     editor.pick('Three')
     editor.pick('Move Up')
