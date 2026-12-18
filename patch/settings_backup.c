@@ -89,10 +89,11 @@ enum {
     OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS,
     RGB_SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels,
     FAV_SLOTS = RGB_SLOTS + 1,
-    SLOTS = FAV_SLOTS + 1
+    NIGHT_SLOTS = FAV_SLOTS + 1,
+    SLOTS = NIGHT_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS, RGB_SLOTS, FAV_SLOTS, SLOTS };
+static const unsigned char layouts[] = { OLD_SLOTS, RGB_SLOTS, FAV_SLOTS, NIGHT_SLOTS, SLOTS };
 enum { LAYOUTS = sizeof layouts };
 /* A zero slot means the key was absent, otherwise the value plus one. Include the ordered key
  * names in the checksum so a build with a different table cannot apply a value to the wrong row. */
@@ -117,6 +118,7 @@ static void options(option *keys, unsigned *sum) {
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
     keys[n++] = (option){ pod_key(POD_NIGHT_LISTENING), POD, pod_choices(POD_NIGHT_LISTENING) };
+    keys[n++] = (option){ pod_key(POD_REDUCE_MOTION), POD, pod_choices(POD_REDUCE_MOTION) };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);

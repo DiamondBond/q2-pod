@@ -550,6 +550,7 @@ enum {
     POD_PRIVATE,
     POD_HIDE_FAV,
     POD_NIGHT_LISTENING, /* Playback: 0 Off, 1 Low, 2 High (night_listening.c) */
+    POD_REDUCE_MOTION, /* Appearance: nothing moves by itself (docs/internals.md, Reduce Motion) */
     POD_COUNT
 };
 int pod_value(int i);

@@ -1242,6 +1242,24 @@ def test_settings_restore_night_listening_and_the_layout_before_it(saved):
         assert said[-1] == 'No valid settings backup'
 
 
+def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
+    q, _ = saved
+    files = q.flash.files
+    # The 99-slot export of these preferences, before Reduce Motion (and its padding).
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'NIGHTLISTEN=2')
+    q.tap('Export Settings')
+    previous = bytes.fromhex('51325331869a044b') + files[BACKUP][8:206] + bytes(2)
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'REDUCEMOTION=1')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert files[CONFIG].count(b'REDUCEMOTION=1\n') == 1
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'REDUCEMOTION' not in files[CONFIG] and b'NIGHTLISTEN=2\n' in files[CONFIG]
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+
+
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
     q, said = saved
     files = q.flash.files

@@ -344,7 +344,7 @@ def appearance_titles(t):
     GIF to pick or one in use)."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
-    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Animate Now Playing', 'Hide']
+    return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Animate Now Playing', 'Reduce Motion', 'Hide']
 
 
 def stored_key(t, o):
@@ -398,7 +398,7 @@ def test_appearance_lists_theme_then_minimals_options_in_its_order(fw):
     assert titles(page.view()) == appearance_titles(t)
     # no set_text: a row reads "Title: value", a switch its On or Off
     switches = [PAYLOAD[o['setting']][0] for o in t['opts'] if o['setting'] in PAYLOAD and PAYLOAD[o['setting']][2]]
-    switches = [r for r in appearance_titles(t) if r in switches or r in ('Show Sample Rate', 'Animate Now Playing')]
+    switches = [r for r in appearance_titles(t) if r in switches or r in ('Show Sample Rate', 'Animate Now Playing', 'Reduce Motion')]
     assert switches and [row[0] for row in rows(page.view()) if row[1] is not None] == switches
     read = readings(page.view())
     # the running theme's name, and Accent at Minimal's own default, under its own key
@@ -407,7 +407,7 @@ def test_appearance_lists_theme_then_minimals_options_in_its_order(fw):
     assert (read['Light Mode'], read['Rounded Corners'], read['Home'], read['Shortcut'], read['Time in Title']) == \
         ('Off', 'On' if t['name'] == 'Minimal' else 'Off', 'Split', 'Playlists', 'Only on Home')
     assert read['Show Wordmark'] == 'Off' and read['Animate Now Playing'] == 'On'
-    assert read['Show Sample Rate'] == 'Off'
+    assert read['Show Sample Rate'] == 'Off' and read['Reduce Motion'] == 'Off'
     ui.click(button_of(page.view(), 'Show Sample Rate'))
     assert readings(page.view())['Show Sample Rate'] == 'On' and writes(fw) == [('SAMPLERATE', 1)]
     ui.click(button_of(page.view(), 'Animate Now Playing'))
