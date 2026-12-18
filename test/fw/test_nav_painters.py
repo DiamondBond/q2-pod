@@ -2424,14 +2424,20 @@ def test_cover_flow_sort_steps_and_refresh_says_when(fw):
 
 
 
-def test_scan_song_durations_turned_off_cancels_a_pass(fw):
+@pytest.mark.parametrize('refused', [True, False])
+def test_scan_song_durations_only_cancels_a_pass_after_the_setting_is_saved(fw, refused):
     from test_durations import Ds
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'display_page', 'scroll_view_display', SCANDURATIONS=b'1')
     pod_rows(fw, win, 'scroll_view_display', POD['POD_SCAN_DURATIONS'], 1)
     state = fw.var('durations__ds', Ds)
     state.due = 1  # an update's end, its paths not read yet
+    if refused:
+        fw.mock('write_int_config', lambda *_: -1)
     click(ui, view.children[0])
-    assert settings.written == [('SCANDURATIONS', 0)] and state.cancel and not state.due
+    if refused:
+        assert state.due and not state.cancel
+    else:
+        assert settings.written == [('SCANDURATIONS', 0)] and state.cancel and not state.due
 
 
 @pytest.mark.parametrize('was', [0, 1])
