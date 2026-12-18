@@ -27,7 +27,7 @@ class Volume(Disk):
         errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
 
         def access(path, *_):
-            name = C.string_at(path)
+            name = self.lookup(C.string_at(path))
             if name in self.files or self.folder(name):
                 return 0
             errno()[0] = 2
@@ -36,13 +36,16 @@ class Volume(Disk):
         def stat(version, path, out, *_):
             if access(path):
                 return -1
-            C.cast(out, C.POINTER(C.c_uint))[5] = 0o100644 if C.string_at(path) in self.files else 0o040755
+            C.cast(out, C.POINTER(C.c_uint))[5] = 0o100644 if self.lookup(C.string_at(path)) in self.files else 0o040755
             return 0
 
         fw.mock('fw_access', access)
         fw.mock('fw___xstat', stat)
         self.mount = fw.fn('card_prepare', None)
         self.away = fw.fn('addon_card_away', None)
+
+    def lookup(self, path):
+        return path
 
     def rename(self, a, b, *_):
         if C.string_at(a) in self.blocked:
@@ -187,6 +190,29 @@ def test_update_that_drops_support_needs_a_free_root_directory(fw, collision):
     else:
         assert card.files[OLD + b'q2-foo'] == FOO['.foo/q2-foo'] and not card.folder(APP[:-1])
     assert card.files[(APP if collision else OLD) + b'userdata/save'] == b'keep'
+
+
+def test_a_mixed_case_binary_moves_back_to_the_root_after_its_assets(fw):
+    class Fat(Volume):
+        # stat and a rename over an existing file ignore case. find keeps the stored spelling.
+        def lookup(self, path):
+            return next((p for p in self.files if p.lower() == path.lower()), path)
+
+        def rename(self, a, b, *_):
+            return super().rename(a, self.lookup(C.string_at(b)))
+
+    card = Fat(fw, {APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'keep',
+                    SOURCES: b'me/q2-foo Foo\n', POD + b'store/apps/foo.tag': b'1.0'})
+    store_net(fw, {'.foo/Q2-Foo': b'new', '.foo/q2app': b'name=Foo\n', '.foo/run': b'launcher'})
+    s = Store(fw, card)
+    assert s.run() == 0 and s.labels() == ['Update']
+    s.click()
+    assert s.run() == 0 and s.labels() == ['Installed']
+    assert card.files[OLD + b'q2-foo'] == b'new' and not card.folder(APP[:-1])
+    assert card.files[OLD + b'userdata/save'] == b'keep' and card.files[OLD + b'run'] == b'launcher'
+    assert card.moves(OLD)[-1] == OLD + b'q2-foo'
+    assert card.files[POD + b'store/apps/foo.tag'] == b'2.0'
+    assert b'.foo/Q2-Foo' in card.files[POD + b'store/apps/foo.files'].splitlines()
 
 
 def test_a_picked_pair_survives_migration_and_refreshes_from_both_layouts(fw):
