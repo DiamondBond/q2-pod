@@ -781,7 +781,10 @@ def test_a_card_app_goes_whole_with_its_list_and_tag(fw):
 
 @pytest.mark.parametrize('removes, gone', [(b'foo-apply', b'.foo-apply'), (b'foo-apply\r', b'.foo-apply'),
                                            (b'Music', None), (b'bar', None), (b'foo', None), (b'foo-../x', None),
-                                           (b'foo-bar', None)])  # foo-bar: a listed app's folder
+                                           (b'foo-bar', None),  # foo-bar: a listed app's folder
+                                           (b"foo-a';touch x;'", None), (b'foo-$(reboot)', None), (b'foo-`reboot`', None),
+                                           (b'foo-a b', None), (b'foo-' + b'a' * 12, None)])  # a shell's own bytes; 16 long
+@pytest.mark.hostile('netupdate.c:remove_extra')
 def test_removes_takes_one_folder_of_the_app_s_own_with_it(fw, removes, gone):
     apps(fw, b'me/foo', b'me/foo-bar')
     files = {b'/mnt/mmc/.q2/store/apps/foo.files': b'.foo/q2-foo\n', b'/mnt/mmc/.foo/q2-foo': b'',
