@@ -2206,7 +2206,7 @@ def test_tidal_downloads_lists_newest_first_then_clear(fw, ui, song):
 @pytest.mark.parametrize('trim, clear', [(False, False), (True, False), (False, True)])
 def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(fw, ui, song, trim, clear):
     tracks = {f'/mnt/mmc/.tidal/{i}-HIGH Song {i}.m4a'.encode(): i for i in range(1, 16)}
-    newest = max(tracks, key=tracks.get)
+    newest = max(tracks, key=tracks.__getitem__)
     card = Card(fw, ui, song, tracks)
     del card.files[newest.decode()]
     call(fw, 'tidal_downloads')
@@ -2221,7 +2221,7 @@ def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(f
     fw.mock('scroll_view_set_offset', lambda w, x, y, *_: offsets.append((w, y)))
     card.files[newest.decode()] = b'new'
     if trim:
-        del card.files[min(tracks, key=tracks.get).decode()]
+        del card.files[min(tracks, key=tracks.__getitem__).decode()]
     fw.var('tidal_revision', C.c_uint).value += 1
     refresh = fw.fn('tidal_refresh', None)
     fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
