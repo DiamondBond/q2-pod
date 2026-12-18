@@ -350,8 +350,8 @@ static void ple_show(void) {
                             : tr("Remove song?: %s"),
                 ple.name);
     /* a bar that holds captions has room for the task's name alone, and no first line for it */
-    ple.view = page_list(ple.page, ple.page, 0,
-                         mode == 1 && !theme()->page_title_h ? tr("Add Songs") : title, n, 48);
+    ple.view =
+        long_list(ple.page, mode == 1 && !theme()->page_title_h ? tr("Add Songs") : title, n, 48);
     static const char *const actions[] = { N_("Move Up"), N_("Move Down"),
                                            N_("Remove from Playlist") };
     if (mode == 1) {

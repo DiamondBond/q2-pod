@@ -628,7 +628,7 @@ static int rated_open(void *ctx, event_t *event) {
     unsigned char *of;
     void *list = st.rt_list = rated_songs(k, &of);
     int count = (int)deque_size(list);
-    widget_t *view = page_list(st.rt_page, st.rt_page, 0, tr(rt_names[k]), count ? count : 1, 64);
+    widget_t *view = long_list(st.rt_page, tr(rt_names[k]), count ? count : 1, 64);
     char name[512], detail[300], hs[16];
     for (int i = 0; i < count; i++) {
         void *t = deque_at(list, (unsigned)i);
@@ -744,7 +744,7 @@ int rated_artists(void *ctx, event_t *event) {
         ar_closed(0, 0);
         return 0;
     }
-    widget_t *view = page_list(ra.ar_page, ra.ar_page, 0, tr("Artists"), (int)ra.ar_n, 64);
+    widget_t *view = long_list(ra.ar_page, tr("Artists"), (int)ra.ar_n, 64);
     char hs[16];
     for (unsigned i = 0; i < ra.ar_n; i++)
         page_row_detail(view, (int)i, ra.ar_names[i] + 1, hearts_text(hs, ra.ar_names[i][0] - '0'),

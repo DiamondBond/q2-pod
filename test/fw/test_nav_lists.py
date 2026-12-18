@@ -409,6 +409,31 @@ def test_a_ring_list_bumps_at_its_end_and_wraps_after_a_pause(fw, ui):
     assert page.selected == 0 and page.offset == 0  # a detent after a pause carries over
 
 
+def test_the_wheel_and_centre_cross_the_512_row_boundary_in_a_long_list(fw, ui):
+    page = Page(ui, titles(600), name='rated_page')
+    page.view.props[b'_ringnav_pitch'] = ROW_H
+    page.scroll(510 * ROW_H + 5)
+    paint(fw, page)
+    assert page.selected == 511
+    key(fw, ui, KEY_NEXT, ui.now + SLOW)
+    assert page.selected == 512 and page.shows(512)
+    clicks = Clicks(fw)
+    key(fw, ui, KEY_CENTER, ui.now + SLOW)
+    (confirm,) = ui.due('confirm_center')
+    ui.fire(confirm)
+    assert clicks.seen == [(page.rows[512].at, EVT_CLICK)]
+
+
+def test_a_long_list_wraps_to_the_real_end_then_back_to_the_start(fw, ui):
+    page = Page(ui, titles(600), name='longsongs_page')
+    page.view.props[b'_ringnav_pitch'] = ROW_H
+    paint(fw, page)
+    for direction, end in [(KEY_PREV, 599), (KEY_NEXT, 0)]:
+        key(fw, ui, direction, ui.now + SLOW)
+        key(fw, ui, direction, ui.now + O['EDGE_PAUSE_MS'])
+        assert page.selected == end and page.shows(end)
+
+
 def test_a_ring_list_wraps_from_its_top_to_its_last_row(fw, ui):
     page = Page(ui, titles(30))
     paint(fw, page)
