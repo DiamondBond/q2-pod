@@ -1745,6 +1745,22 @@ def test_a_phone_dropping_during_a2dp_setup_is_not_a_headset_disconnect(fw, inco
     assert not started and player.toggles() == 0
 
 
+def test_bluetooth_settings_offer_the_button_test_only_for_a_headset(fw, incoming):
+    from test_btmeta import bluetooth_page
+    _, flag, _, timer = incoming
+    def rows():
+        ui, win, view = bluetooth_page(fw)
+        fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+        return [ui.text(c) for c in view.walk() if c.kind == 'hscroll_label']
+    fw.mock('navigator_to_with_context', lambda *_: 4)
+    assert timer() == 0 and flag.value == 0
+    declined = rows()
+    assert 'Receive Audio' in declined and 'Headset Button Test' not in declined
+    fw.mock('getBtService', lambda *_: 2)
+    assert fw.fn('headset_bt_service', C.c_int, C.c_char_p)(b'11:22:33:44:55:66') == 2
+    assert 'Headset Button Test' in rows()
+
+
 def test_declining_a_phone_keeps_the_song_and_the_next_headset_works(fw, incoming):
     player, flag, opened, timer = incoming
     started = threads(fw)

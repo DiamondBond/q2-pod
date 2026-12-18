@@ -43,6 +43,12 @@ static struct {
     int phone, asking;
 } receive __attribute__((section(".scratch")));
 
+/* A2DP direction 2 during setup, then pageflag 1 when ready. A declined phone stays
+ * connected, but can't supply headset keys or run the settings page's button test. */
+int headset_phone_link(void) {
+    return *(const volatile int *)bt_a2dp_direction == 2 || bt__recv_pageflag || receive.phone;
+}
+
 /* checkBluetoothStatus' two getBtService calls (tools/build.py BT_SERVICE): 1 the device only sends
  * (the Q2 receives), 2 it only plays (the Q2 sends), 3 both, judged by /mnt/data/bta2dpfile or by
  * who connected first. Receive Audio off: both is plays and sends-only is neither, so the receiver
@@ -515,9 +521,8 @@ void headset_poll(void) {
     if (now - hs.checked < 100 && !hs_woke) return;
     hs.checked = now;
     hs_woke = 0;
-    /* Direction 2 while A2DP comes up, then pageflag 1 when ready. Neither the request
-     * nor its cancellation is a headset disconnect, even if we saw the link first. */
-    int phone = *(const volatile int *)bt_a2dp_direction == 2 || bt__recv_pageflag || receive.phone;
+    /* A phone request isn't a headset disconnect, even if we saw the link first. */
+    int phone = headset_phone_link();
     int on = g_bluetoothflag && bt_linkstatus && !phone;
     if (on != hs.linked) {
         ++hs.generation;

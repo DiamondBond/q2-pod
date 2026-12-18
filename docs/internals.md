@@ -1113,7 +1113,7 @@ Stock decides for each device whether the Q2 sends it audio or receives from it,
 
 When a phone is ready to play, `on_wm_idle_status` sets `bt__recv_pageflag` to 1. `BT_RECEIVE_OPEN` replaces the call to `navigator_to("bluetoothrecv_page")` in `on_wm_timer_dialog` at `0x4f5104`. The page's init stops the player and sets the flag to 2. With a local folder or library queue playing, `headset_bt_receive` waits for any other confirmation to finish, clears the request before entering the modal loop and opens the page only on **Accept**. It checks the connected address again and drops the answer if stock judged a new link in the meantime, even to the same phone.
 
-`headset_poll` skips a receiving link from A2DP setup (`bt_a2dp_direction` 2) through the request and after a refusal. The next `headset_bt_service` clears that decision. A link that becomes a phone after the worker started retires the worker without pausing the song.
+`headset_poll` and the Bluetooth settings list skip headset controls on a receiving link from A2DP setup (`bt_a2dp_direction` 2) through the request and after a refusal. The next `headset_bt_service` clears that decision. A link that becomes a phone after the worker started retires the worker without pausing the song.
 
 ## Bluetooth track information
 

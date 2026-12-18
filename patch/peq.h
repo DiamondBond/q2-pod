@@ -855,6 +855,7 @@ void output_volume_save(void);
 void headset_volume_key(char *key);
 void btmeta_link_changed(void); /* btmeta.c: refresh the receiver's privacy setting on wake */
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
+int headset_phone_link(void);
 int headset_button_test(int code);
 /* headset.c publishes one word to Bluetooth settings. Zero means unreported, including for
  * levels (left, right, case), stored as percent plus one. */
