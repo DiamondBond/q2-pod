@@ -1690,6 +1690,8 @@ def test_a_paired_device_connecting_while_the_target_s_connect_runs_is_adopted(f
     status_callback(fw)(3, b'11:22:33:44:55:66', C.addressof(name), None)
     assert changes == [('add', b'11:22:33:44:55:66', 3), ('update', 4, b'AA:BB:CC:DD:EE:FF')]  # the wait's, now 4
     assert list(stock_status) == [0, 0, 0]  # stock never saw it
+    fw.fn('loop_wait', None, C.c_uint)(1000)
+    assert not fw.calls('sleep_ms')
 
 
 @pytest.mark.parametrize('event, status, linked, paired, thread, target', [
@@ -1707,6 +1709,8 @@ def test_any_other_status_is_stock_s(fw, stock_status, event, status, linked, pa
     name = C.create_string_buffer(b'Speaker')
     status_callback(fw)(event, b'11:22:33:44:55:66', C.addressof(name), None)
     assert changes == [] and stock_status[0] == event and stock_status[2] == C.addressof(name)
+    fw.fn('loop_wait', None, C.c_uint)(1000)
+    assert not fw.calls('sleep_ms')
 
 
 # EQ per Output's key.

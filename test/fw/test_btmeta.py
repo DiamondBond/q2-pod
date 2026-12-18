@@ -3,8 +3,10 @@ test/mpris.py writes the same lines), written whole when the track, the status o
 import ctypes as C
 import struct
 
+import pytest
+
 from conftest import O, Config, Files
-from test_headset import links
+from test_headset import links, status_callback, stock_status  # noqa: F401
 from test_onlinematch import Queue, records  # noqa: F401  the play queue and its songs
 
 FILE = '/tmp/q2-bt/nowplaying'
@@ -95,10 +97,10 @@ class Receiver:
         song = Track(*SONG)
         self.fw.fn('ringnav_bt_track', None, C.c_void_p)(C.addressof(song))
 
-    def poll(self):
+    def poll(self, ms=250):
         """One pass: what was sent to bluetoothd in it, and q2mpris's record if it was written."""
         self.sent.clear()
-        self.now += 250
+        self.now += ms
         self.fw.fn('btmeta_poll', None)()
         return self.sent[:], self.files.files.pop(FILE, None)
 
@@ -135,7 +137,7 @@ def test_another_device_is_sent_its_own_answer_without_waiting_for_a_track(fw):
     r.track_starts()  # before the poll has seen the car
     assert r.sent == [NOBODY]
     sent, record = r.poll()
-    assert sent == [NOBODY] and not named(record)
+    assert sent == [] and not named(record)  # the track hook already hid the title
     links(fw, (3, HOME))
     r.codec.value = 0  # stock's send does nothing yet
     assert r.poll() == ([], None)
@@ -154,12 +156,41 @@ def test_the_last_device_s_answer_holds_while_none_is_connected(fw):
     assert r.sent == [NOBODY]
 
 
+def test_a_link_change_refreshes_both_senders_even_during_the_poll_delay(fw, stock_status):
+    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
+    links(fw, (3, HOME))
+    assert named(r.poll()[1])
+    links(fw, (3, CAR))
+    status_callback(fw)(3, CAR.encode(), None, None)
+    sent, record = r.poll(ms=1)
+    assert sent == [NOBODY] and not named(record)
+    assert r.poll(ms=1) == ([], None)
+
+
 def bluetooth_page(fw):
     from test_nav_painters import MINIMAL, settings_page
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
     fw.mock('stock_btrows_trampoline', build)
     fw.var('bt_linkstatus', C.c_ubyte).value = 1
     return ui, win, view
+
+
+@pytest.mark.parametrize('hidden', [True, False])
+def test_a_track_start_between_two_clicks_does_not_leave_the_wrong_title(fw, hidden):
+    from test_nav_painters import click
+    ui, win, view = bluetooth_page(fw)
+    r = Receiver(fw, BTH1A2B3C4D5E6F=int(hidden))
+    links(fw, (3, CAR))
+    r.poll()
+    fw.mock('write_int_config', lambda v, section, key, *_: r.config.values.update({C.string_at(key): str(v).encode()}) or 0)
+    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    item = view.children[8]
+    click(ui, item)
+    r.track_starts()
+    assert r.sent[-1] == (SONG if hidden else NOBODY)
+    click(ui, item)
+    assert r.poll(ms=1) == ([NOBODY if hidden else SONG], None)
+    assert r.poll() == ([], None)
 
 
 def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):

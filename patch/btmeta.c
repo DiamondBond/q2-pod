@@ -1,6 +1,7 @@
 /* Bluetooth track information (docs/internals.md#bluetooth-track-information): the record q2mpris
- * (patch/mpris.c) sends to bluetoothd. With Bluetooth on, each UI pass, at most four a second,
- * reads what stock's own send reads: the play status, g_play_id3_info's tags (the file's name for
+ * (patch/mpris.c) sends to bluetoothd. The UI loop polls at most four times a second with
+ * Bluetooth on, plus an immediate poll on link or privacy changes. It reads the same fields
+ * as stock's send: the play status, g_play_id3_info's tags (the file's name for
  * an empty title), the queue place and the play time. A change, or a position away from the one
  * expected (a seek), writes the record whole. Between records q2mpris runs the clock on from the
  * record's CLOCK_MONOTONIC stamp.
@@ -20,7 +21,7 @@ static struct {
     unsigned seek_track; /* np_track() at a seek, 0 none */
     int seek_to, seek_pending, seek_paused;
     char device[16]; /* the last device's hide_key, "" to read its setting again */
-    int hide;        /* that device's Hide Track Info, as last sent */
+    int hide;        /* that device's Hide Track Info for the record */
 } bm;
 
 /* What stock's sendBtHeadsetPlayInfo hands libbtctl, which copies it to bluetoothd. A number under
@@ -38,31 +39,46 @@ static void hide_key(char *key) {
 }
 static int hide_on(const char *key) { return config_value("Q2POD", key, 2, 0); }
 
+/* The link callback can run during a long idle or just after a poll. Refresh on the next UI
+ * pass even when the usual 250 ms has not elapsed. */
+static int refresh;
+void btmeta_link_changed(void) {
+    __atomic_store_n(&refresh, 1, __ATOMIC_RELEASE);
+    loop_wake();
+}
+
+/* A track can start on another thread between two clicks, changing bluetoothd's answer
+ * even when the UI sees the same setting at both polls. */
+static int sent_hidden;
+static void send_track(const bt_track *track, int hide) {
+    btctl_notify_track_changed(hide ? &hidden : track);
+    __atomic_store_n(&sent_hidden, hide, __ATOMIC_RELAXED);
+}
+
 /* sendBtHeadsetPlayInfo's one btctl_notify_track_changed, at each track's start, on whichever
  * thread started it. It reads the setting itself, as a track can start before the poll has seen a
  * new device. While a device is still connecting, the last one's answer holds. */
 void ringnav_bt_track(const bt_track *track) {
     char key[16];
     hide_key(key);
-    btctl_notify_track_changed((*key ? hide_on(key) : bm.hide) ? &hidden : track);
+    send_track(track, *key ? hide_on(key) : __atomic_load_n(&sent_hidden, __ATOMIC_RELAXED));
 }
 
 /* Another device, or the row's click: bluetoothd keeps the last track it was sent, so a change of
- * answer is sent now, not at the next track.
- * ponytail: a device that hides, connecting after one that doesn't, could read the old title until
- * this pass, at most 250 ms after the link; sending from stock's link callback would close that. */
+ * answer is sent on this pass. */
 static void hide_sync(void) {
     char key[16];
     hide_key(key);
-    if (!*key || !strcmp(key, bm.device)) return;
-    int hide = hide_on(key);
+    if (!*key) return;
+    int sent = __atomic_load_n(&sent_hidden, __ATOMIC_RELAXED);
+    int hide = !strcmp(key, bm.device) ? bm.hide : hide_on(key);
     /* stock's send does nothing until the codec is known */
-    if (bm.hide && !hide && *(const volatile int *)bt_showcoding <= 0) return;
+    if (sent && !hide && *(const volatile int *)bt_showcoding <= 0) return;
     memcpy(bm.device, key, sizeof key);
-    if (hide == bm.hide) return;
     bm.hide = hide;
+    if (hide == sent) return;
     if (hide)
-        btctl_notify_track_changed(&hidden);
+        send_track(&hidden, 1);
     else
         sendBtHeadsetPlayInfo(); /* nothing while stopped, as stock */
 }
@@ -78,6 +94,7 @@ static int hide_click(void *label, event_t *event) {
         return 0;
     }
     *bm.device = 0;
+    __atomic_store_n(&refresh, 1, __ATOMIC_RELEASE);
     hide_text(label, on);
     return 0;
 }
@@ -122,7 +139,7 @@ void btmeta_poll(void) {
         return;
     }
     unsigned t = time_now_ms(), at, n;
-    if ((int)(t - next) < 0) return;
+    if (!__atomic_exchange_n(&refresh, 0, __ATOMIC_ACQUIRE) && (int)(t - next) < 0) return;
     next = t + 250;
     hide_sync();
     int status = mclGetPlayStatus(); /* 1 stopped, 2 playing, 3 paused */

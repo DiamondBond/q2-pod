@@ -36,7 +36,8 @@ link=BtLinkMachine([]); link.call(address=payload_syms['headset_status_register'
 assert [c[:3] for c in link.calls]==[('btctl_device_status_callback',payload_syms['headset_bt_status'],0)]
 link=BtLinkMachine([(a_mac,5)])  # 5 while the thread's Connect runs
 link.call(address=payload_syms['headset_bt_status'],args=(3,link.string(b_mac),0,0),gap=0)
-assert link.links==[[a_mac,4],[b_mac,3]] and 'device_status' not in [c[0] for c in link.calls]; passed()
+assert link.links==[[a_mac,4],[b_mac,3]] and 'device_status' not in [c[0] for c in link.calls]
+assert link.calls[-1][0]=='stock_loop_futex' and link.calls[-1][2:]==(129,1); passed()
 # Otherwise stock's callback gets the event as libbtctl sent it: not connecting, thread ended or judged,
 # already listed, unpaired, empty list, target connected or not yet taken by the thread (1), a thread
 # for another device, other events.
@@ -46,7 +47,8 @@ for event,links,paired,connecting,saved in ((3,[(a_mac,5)],True,0,a_mac),(3,[(a_
         (4,[(a_mac,5)],True,1,a_mac)):
     link=BtLinkMachine(links,paired,connecting,saved); addr=link.string(b_mac)
     link.call(address=payload_syms['headset_bt_status'],args=(event,addr,0x1234,0x5678),gap=0)
-    assert link.links==[list(x) for x in links] and link.calls[-1]==('device_status',event,addr,0x1234,0x5678)
+    assert link.links==[list(x) for x in links] and link.calls[-2]==('device_status',event,addr,0x1234,0x5678)
+    assert link.calls[-1][0]=='stock_loop_futex' and link.calls[-1][2:]==(129,1)
     passed()
 for links,paired,want in (([],True,1),([],False,0),([(b_mac,3)],True,0),([(b_mac,4)],True,1),
                           ([(b_mac,5)],True,1),([(b_mac,3),(a_mac,5)],True,0)):
