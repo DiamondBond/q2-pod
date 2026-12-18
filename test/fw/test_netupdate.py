@@ -740,13 +740,6 @@ def test_files_are_placed_with_the_binary_last_then_listed(fw):
     assert card.of('system')[-1] == (b'sync',)
 
 
-@pytest.mark.refusal('addon:nobinary')
-def test_a_release_without_the_app_s_binary_is_refused_with_nothing_placed(fw):
-    apps(fw, b'me/foo')
-    card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list('.foo/q2app', '.foo/a', '.foo/sub/q2-foo')})
-    assert place(fw) == SH_BAD and not card.of('rename')
-
-
 def test_a_failed_move_keeps_the_old_binary(fw):
     apps(fw, b'me/foo')
     card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list('.foo/q2-foo', '.foo/a')})
@@ -1405,7 +1398,8 @@ def install(fw, card, net=None, size=5, blocks=1 << 24):
 
 
 def installing(fw):
-    card = Card(fw, {f'{STAGING}/foo.list'.encode(): row(5, '.foo/q2-foo'), f'{STAGING}/foo.files'.encode(): b'.foo/q2-foo\n'})
+    card = Card(fw, {f'{STAGING}/foo.list'.encode(): row(5, '.foo/q2-foo'), f'{STAGING}/foo.files'.encode(): b'.foo/q2-foo\n',
+                     f'{STAGING}/foo/.foo/q2-foo'.encode(): b''})  # as unzip (a mock here) leaves the binary
     return card
 
 
@@ -1430,6 +1424,19 @@ def test_no_release_stops_it(fw):
     card = installing(fw)
     net = Net(fw, {b'https://api': (0, 404, None)})
     assert install(fw, card, net)[0] == SH_MISSING and not card.of('system')
+
+
+@pytest.mark.refusal('addon:nobinary')
+def test_a_release_without_the_app_s_binary_is_refused_before_the_app_is_stopped(fw):
+    """Its folder, a manifest and a q2-foo a level down, but no .foo/q2-foo: nothing is placed or tagged, and the app
+    on the card is not asked to stop (addon_quit looks for its pid file first)."""
+    staged = {f'{STAGING}/foo/.foo/{name}'.encode(): b'' for name in ('q2app', 'sub/q2-foo')}
+    card = Card(fw, {f'{STAGING}/foo.list'.encode(): row(5, '.foo/q2app'), f'{STAGING}/foo.files'.encode(): b'.foo/q2app\n',
+                     **staged})
+    asked = []
+    fw.mock('fw_access', lambda p, *_: asked.append(C.string_at(p)) or (0 if asked[-1] in card.files else -1))
+    assert install(fw, card)[0] == SH_BAD
+    assert b'/tmp/q2-foo' not in asked and not card.of('rename') and b'/mnt/mmc/.q2/store/apps/foo.tag' not in card.files
 
 
 @pytest.mark.refusal('addon:traversal')
