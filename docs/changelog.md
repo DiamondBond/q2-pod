@@ -19,6 +19,7 @@
   - The player now asks the card to finish saving downloaded updates, lyrics, scrobble files and settings backups under their final names.
   - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
   - If a setting such as Key Tone or 24-Hour cannot be saved, the row keeps its previous value and shows a message.
+  - **Link Last.fm** no longer says **Could not save to this card** when the last line of a hand-edited `scrobble.ini` has no line break after it.
   - Fix a typo without deleting back to it: hold the keyboard's space bar until the keys fade, then slide to move the cursor through a name, search or password.
   - **System settings → Bluetooth → Headset Button Test** shows which button presses reach the Q2 without changing playback.
   - Long list titles show both ends before they scroll, so you can tell a live recording from a remaster at a glance.

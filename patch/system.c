@@ -507,6 +507,8 @@ static int config_matches(config_reader *old, config_reader *copy, const char *s
         }
         if (!have) break;
         if (boundary) inside = !strncmp(old->line, header, strlen(header));
+        /* Only EOF gets a newline. A full buffer in the middle of a line stays intact. */
+        if (have == 2 && !old->end) have = 1;
         if (config_line(copy) != have || strcmp(old->line, copy->line)) return 0;
     }
     if (!written && (config_line(copy) != 1 || strcmp(copy->line, header) ||
@@ -523,6 +525,18 @@ static int config_whole(const char *path, const char *fresh, const char *section
     if (old.f && fclose(old.f)) ok = 0;
     if (copy.f && fclose(copy.f)) ok = 0;
     return ok;
+}
+/* Stock adds a key or section straight after the last byte: a last line without its newline
+ * (a scrobble.ini written by hand) would run into it, and config_matches refuse every save. */
+static int config_end_line(const char *path) {
+    char last;
+    void *f = fopen(path, "rb+");
+    if (!f) return 0;
+    long size = fseek(f, 0, 2) ? -1 : ftell(f);
+    int ok = size == 0;
+    if (size > 0 && !fseek(f, -1, 2) && fread(&last, 1, 1, f) == 1)
+        ok = last == '\n' || (!fseek(f, 0, 2) && fwrite("\n", 1, 1, f) == 1);
+    return !fclose(f) && ok;
 }
 void sync_directory(const char *path) {
     void *dir = fopen(path, "rb");
@@ -541,7 +555,7 @@ int ringnav_config_write(const char *path, const char *section, const char *key,
         if (*__errno_location() == 2 /* ENOENT */)
             result = stock_config_write_trampoline(path, section, key, value);
     } else if ((unsigned)snprintf(fresh, sizeof fresh, "%s.new", path) < sizeof fresh) {
-        if (toolsCopyFile(path, fresh) >= 0 &&
+        if (toolsCopyFile(path, fresh) >= 0 && config_end_line(fresh) &&
             !stock_config_write_trampoline(fresh, section, key, value) &&
             config_whole(path, fresh, section, key, value) && !rename(fresh, path)) {
             char *slash = strrchr(fresh, '/');
