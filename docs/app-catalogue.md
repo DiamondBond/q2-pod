@@ -182,7 +182,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/YoYoGavri/q2-tunnel">Home Tunnel</a></b></td>
-    <td>Use Snapify, Jellyfin or Plex away from home with the same server addresses. You need a tunnel server at home. The app runs as root to set up those addresses on the Q2 and connects directly on your home Wi-Fi. Open <b>System settings → Network → Home Tunnel</b> to get started.</td>
+    <td>Use Snapify, Jellyfin or Plex away from home with the same server addresses. You need a tunnel server at home. Open <b>System settings → Network → Home Tunnel</b>. It runs as root to set up those addresses. If internal storage is unavailable, the private key can remain on the card and setup may fail to reload.</td>
     <td><a href="https://github.com/YoYoGavri/q2-tunnel#set-up">Setup</a></td>
   </tr>
   <tr valign="top">
