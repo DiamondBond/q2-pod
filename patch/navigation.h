@@ -495,6 +495,7 @@ extern int tone_dark;
 
 /* input_gates.c */
 void stale_heal(void);
+void dim_poll(void);
 int rim_centre(unsigned key);
 void vol_step(unsigned key);
 

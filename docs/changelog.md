@@ -9,6 +9,7 @@
   - Long list titles show both ends before they scroll, so you can tell a live recording from a remaster at a glance.
   - Choose a car or speaker that should see only **Q2 Pod**, not your songs. With it connected, turn on **System settings → Bluetooth → Hide Track Info**. Its playback buttons still work.
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
+  - The screen dims three seconds before it turns off. Touch once to restore brightness without opening the row under your finger.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
   - With **Charge Limit** on, plug in the charger and choose **System settings → Power → Full Charge Once** to charge past 80%. The limit returns when you unplug.

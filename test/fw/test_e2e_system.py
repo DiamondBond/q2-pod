@@ -992,6 +992,69 @@ def test_a_lit_screen_idles_only_once_input_has_been_still_for_a_while(q2):
     assert len(q2.fw.calls('stock_sleep_trampoline')) == 4  # stock's own pacing follows each of the four passes
 
 
+# Screen Off Time. Stock counts down the seconds and restores the panel on wake.
+
+def panel_levels(q2):
+    return [a[0] for _, a in q2.fw.calls('toolSetBackLight')]
+
+
+def test_the_last_three_seconds_dim_once_and_a_timeout_never_relights_the_panel(q2):
+    left = q2.var('fw_ctx_g_backlight_time', C.c_int)
+    q2.var('g_lightness').value = 42
+    left.value = 4
+    lit(q2)
+    assert panel_levels(q2) == []
+    for left.value in (3, 3, 2, 1):
+        q2.loop()
+    assert panel_levels(q2) == [1] and q2.var('g_lightness').value == 42
+    left.value = 0
+    dark(q2)
+    left.value = 15
+    lit(q2)
+    assert panel_levels(q2) == [1]
+
+
+@pytest.mark.parametrize('end', [O['EVT_POINTER_UP_BEFORE'] - 1, O['EVT_POINTER_ABORT'], None])
+def test_a_touch_during_the_warning_wakes_without_dispatching_the_gesture(q2, end):
+    left = q2.var('fw_ctx_g_backlight_time', C.c_int)
+    q2.var('g_lightness').value = 67
+    left.value = 2
+    lit(q2)
+    down = O['EVT_POINTER_FIRST']
+    assert not q2.key(0, down)
+    assert panel_levels(q2) == [1, 68]
+    assert q2.fw.calls('reset_poweroptions_timer')[-1][1][:3] == (1, 1, 1)
+    left.value = 30  # the reset above
+    q2.loop()
+    assert not q2.key(0, O['EVT_POINTER_MOVE_BEFORE'] - 1)
+    if end is not None:
+        assert not q2.key(0, end)
+    assert q2.key(0, down) and q2.key(0, O['EVT_POINTER_UP_BEFORE'] - 1)
+    assert panel_levels(q2) == [1, 68]
+
+
+def test_a_button_still_acts_and_a_keep_awake_reset_cancels_a_later_warning(q2):
+    left = q2.var('fw_ctx_g_backlight_time', C.c_int)
+    left.value = 1
+    q2.var('g_lightness').value = 49
+    lit(q2)
+    assert q2.press(KEY_PLAY) == (True, True)
+    assert panel_levels(q2) == [1, 50]
+    left.value = 3
+    q2.loop()
+    left.value = 60
+    q2.loop()
+    assert panel_levels(q2) == [1, 50, 1, 50]
+
+
+@pytest.mark.parametrize('seconds, brightness', [(0, 42), (-1, 42), (3, 0)])
+def test_no_warning_means_no_extra_tap(q2, seconds, brightness):
+    q2.var('fw_ctx_g_backlight_time', C.c_int).value = seconds
+    q2.var('g_lightness').value = brightness
+    lit(q2)
+    assert q2.key(0, O['EVT_POINTER_FIRST']) and not panel_levels(q2)
+
+
 # Waking (docs/internals.md#wake).
 
 def test_wake_double_press_chosen_on_controls_wakes_only_on_a_second_press_after_a_restart(q2):
