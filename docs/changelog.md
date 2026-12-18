@@ -2,6 +2,7 @@
 
 - **2.0.6**:
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.
+  - When a library rescan or a Tidal download adds songs above the one you selected, it stays in place. A brief count shows how many appeared above it.
   - With one network enabled, **Smart Wi-Fi** can try the last channel first when it wakes automatically. A miss starts a full scan straight away. Opening the Wi-Fi page skips this shortcut, and explicit scan lists take precedence.
   - Cover Flow, Centred Now Playing and At a Glance skip cover art with incomplete pixel rows. Square placeholders need less work to draw.
   - Wi-Fi bars now handle spaces before the driver’s signal reading.

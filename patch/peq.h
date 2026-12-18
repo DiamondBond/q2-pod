@@ -627,6 +627,7 @@ void loop_wait(unsigned ms); /* playback.c: the UI loop's idle, ended early by a
 void loop_wake(
     void); /* playback.c: ends that idle; any thread's, once its input is where a pass finds it */
 #define TIDAL_DIR "/mnt/mmc/.tidal" /* tidal.c's cache, Tidal Downloads' list */
+extern unsigned tidal_revision;     /* after a completed save and any cache trimming */
 void tidal_clear(void);
 void tidal_pause_downloads(void);
 int tidal_paused(void);

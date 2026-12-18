@@ -610,7 +610,8 @@ static void select(menu_t *m, int id) {
             int p = position(m);
             if (p < 0) p = POS_MEM - 1;
             for (; p > 0; --p) st.pos[p] = st.pos[p - 1];
-            st.pos[0] = (position_t){ ctx, id + 1, m->scope, hash, hash2 };
+            st.pos[0] = (position_t){ ctx, id + 1, m->scope, hash, hash2, 0, 0, 0 };
+            if (m->kind == 2) song_remember(m, &st.pos[0]);
         }
     }
     prop(m->w, SEL, id);
@@ -729,13 +730,22 @@ int load(menu_t *m, widget_t *w, int recall) {
     if (st.fx_surface && (st.fx_surface != w || scope != m->scope || count != m->rows)) fx_cancel();
     if (count != m->rows) {
         if (st.wheel_surface == w) drop_wheel();
+        int before = widget_get_prop_int(w, SEL, -1);
         prop(w, SEL, -1);
         prop(w, COUNT, m->rows);
+        /* A live reload and the first paint after a rescan can both have new rows above us.
+         * Never rebind the row under a finger or during synchronous click delivery. */
+        if (recall && m->kind == 2 && m->rows > count && !pointer_down()) {
+            int p = position(m);
+            if (p >= 0 && (count < 0 || (before == st.pos[p].id - 1 && count == st.pos[p].rows)) &&
+                song_restore(m, &st.pos[p]))
+                return 1;
+        }
     }
     /* A recreated page has never seen this surface (COUNT unset) and lost its selection: put the
-     * user back where they left off. A live page whose count changed resets the selection but
-     * keeps its viewport, so it does not re-read the table. A non-virtual list prefers the
-     * remembered first text, breaks ties by the second text and then by the remembered index,
+     * user back where they left off. Other live count changes keep the viewport.
+     * A non-virtual list prefers the remembered first text, breaks ties by the second text
+     * and then by the remembered index,
      * and falls back to the index when no text matches. */
     if (m->kind != 3 && count < 0 && (recall || theme()->set_text || w == theme_view)) {
         /* A picker opens on its current option rather than the row last chosen; the Theme picker
@@ -793,7 +803,7 @@ static int view_top(menu_t *m) {
 /* The height a selected row scrolls in: the surface's, cut at the set's list_end, a row of the
  * client under the bar (W_Y summed up to the window), where the rows below draw on to the glass but
  * a selected one's text would not show. */
-static int sel_height(menu_t *m) {
+int sel_height(menu_t *m) {
     int y = 0, end = geom_val(V_LIST_END);
     if (!end || m->kind == 3 || m->kind == 4) return m->height;
     widget_t *wm = window_manager();
@@ -862,7 +872,7 @@ void list_stop_scroll(widget_t *w) {
 
 /* Wheel offsets are synchronous; table setters can replace the recycled row pool. Scroll end
  * loads the covers in view, as after a touch scroll. */
-static void wheel_offset(menu_t *m, int top) {
+void wheel_offset(menu_t *m, int top) {
     stop_scroll(m);
     if (m->kind == 2) {
         table_client_set_yoffset(m->w, top);
@@ -983,6 +993,13 @@ int reconcile(menu_t *m, int settle) {
     if (cur >= 0) {
         rect_t r = bounds(m, cur);
         if (r.y < m->height && r.y + r.h > 0) {
+            if (settle && m->kind == 2 && m->ctx >= 0) {
+                /* Recall doesn't promote an entry, so the arriving row needn't be pos[0]. */
+                int p = st.reveal_surface == m->w ? position(m) : 0;
+                if (p >= 0 && st.pos[p].ctx == m->ctx && st.pos[p].scope == m->scope &&
+                    st.pos[p].id == id + 1)
+                    st.pos[p].y = r.y;
+            }
             st.reveal_surface = (void *)0; /* the glide arrived, or the user brought it back */
             return cur;
         }
@@ -2317,6 +2334,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
     paint_radio(w, canvas);
     paint_into(w, canvas);
     paint_letter(w, canvas);
+    paint_new_above(w, canvas);
     paint_cover(w, canvas);
     if (w && w == st.np_cover) theme_cover_overlay(w, canvas);
     paint_scrubber(w, canvas);
@@ -3907,6 +3925,8 @@ static int wheel_move(widget_t *top, widget_t *w, int cur, int dir, unsigned now
         select(&g_menu, next);
         /* Stop momentum even when the selected row already fits the viewport. */
         reveal(&g_menu, next, 1);
+        if (g_menu.kind == 2 && g_menu.ctx >= 0 && st.pos[0].song && st.pos[0].ctx == g_menu.ctx)
+            st.pos[0].y = next * g_menu.row - view_top(&g_menu);
         /* Home's pane repaints in this frame, with the row. */
         if (home_menu(top) && index_of(&g_menu, next) >= 0)
             coverflow_home_row(w, g_menu.at[index_of(&g_menu, next)], next, 0);

@@ -85,6 +85,9 @@ static struct {
     unsigned char full;
 } td __attribute__((section(".scratch")));
 
+/* The UI samples this only while Tidal Downloads is open. */
+unsigned tidal_revision __attribute__((section(".scratch")));
+
 /* mcl_tidalStartPlayer's only caller, the stream-URL thread (0x487ca8), keeps its own copy of the
  * song id it fetched in $s2 from 0x48739c until it frees it after the call, so a skip that has
  * already rewritten tidalsongid can't file one track's stream under another's id. $s4 is its first
@@ -284,9 +287,10 @@ static void *download(void *unused) {
         /* The rename onto the card: FAT gives the new name its size and first cluster only when the
          * file is written back, so the folder's sync alone would leave it there at 0 bytes. Neither
          * result changes what is kept: the data was synced before the rename. */
-        if (ok)
+        if (ok) {
             sync_file(TIDAL_DIR), sync_file(path), trim();
-        else
+            __atomic_fetch_add(&tidal_revision, 1, __ATOMIC_RELEASE);
+        } else
             unlink(tmp);
     }
 }

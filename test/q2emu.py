@@ -1137,6 +1137,7 @@ def disturb(m,w,change,n):
 class GridMachine(Machine):
     def __init__(self,**kw):
         super().__init__(**kw); self.handlers[syms['deque_size']]='grid:deque_size'
+        self.mock('deque_at'); self.row_record=self.alloc(0x60)  # an album row, not a song
     def hook(self,u,address,size,unused):
         if self.handlers.get(address)=='grid:deque_size':
             assert u.reg_read(REGS[0])==self.showlist; return self.returns(self.albums)

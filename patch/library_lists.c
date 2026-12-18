@@ -9,7 +9,8 @@
 static struct {
     widget_t *td_page;
     void *td_list;
-    widget_t *td_all;
+    widget_t *td_all, *td_view;
+    unsigned td_revision;
     unsigned td_timer;
     int td_asking;
     unsigned mp_gen;
@@ -371,31 +372,39 @@ static int td_all(void *ctx, event_t *event) {
 void tidal_all_show(void) { td_all_text(0); }
 /* The same order for the page and playback. */
 enum { TD_NEWEST, TD_ALBUM, TD_TITLE };
-static void *card_songs(const char *dir, int order) {
+static void *card_songs(const char *dir, int order, int refreshing) {
     int n = 0;
-    void *rows = staged(directory, (void *)dir, &n);
+    void *rows = staged(directory, (void *)dir, &n), *songs = 0;
     unsigned size = deque_size(rows), info[36];
     td_row *v = calloc(size + 1, sizeof *v);
+    /* Stock can also return no rows for a missing directory. Keep the live page on an
+     * incomplete read, but allow a genuinely empty directory to replace it. */
+    if (refreshing && (n < 0 || (size ? !v : access(dir, 0)))) goto done;
     n = 0;
     for (unsigned i = 0; v && i < size; i++) { /* songs only: .tmp, .part, folders aren't audio */
         void *r = deque_at(rows, i);
-        if (I(r, REC_TYPE) == 8 && P(r, REC_PATH) && !__xstat(3, P(r, REC_PATH), info))
-            v[n++] = (td_row){ (long)info[16], r };
+        if (I(r, REC_TYPE) != 8 || !P(r, REC_PATH)) continue;
+        if (__xstat(3, P(r, REC_PATH), info)) {
+            if (refreshing) goto done;
+            continue;
+        }
+        v[n++] = (td_row){ (long)info[16], r };
     }
     if (n)
         qsort(v, (unsigned)n, sizeof *v,
               order == TD_ALBUM   ? td_named
               : order == TD_TITLE ? td_by_title
                                   : td_newer);
-    void *songs = song_list();
+    songs = song_list();
     for (int i = 0; i < n; i++) _deque_push_back(songs, v[i].r);
+done:
     free(v);
     deque_destroy(rows);
     return songs;
 }
 /* A card app's stream folder's songs in play order (addon.c stream_poll), a deque the caller
  * destroys. */
-void *app_album_songs(const char *dir) { return card_songs(dir, TD_ALBUM); }
+void *app_album_songs(const char *dir) { return card_songs(dir, TD_ALBUM, 0); }
 
 /* A song's label from its file: Tidal's after its "<id>-<quality> ", a card app's before a
  * trailing " [<id>]" (q2-deezer's, as OpenDeezer names them), either less its extension. */
@@ -419,13 +428,19 @@ static int td_clear(void *ctx, event_t *event) {
 /* The page's songs, read again; Tidal's (tidal 1) start with Download All's row and end with Clear
  * All Downloads…. Returns the list. */
 static widget_t *songs_rows(const char *dir, const char *title, int tidal, int album) {
+    unsigned revision = __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE);
+    void *next =
+        card_songs(dir, tidal && pod_value(POD_TIDAL_TITLE) ? TD_TITLE : album, tidal && ll.td_all);
+    if (!next) return 0;
     if (ll.td_list) deque_destroy(ll.td_list);
-    ll.td_list = card_songs(dir, tidal && pod_value(POD_TIDAL_TITLE) ? TD_TITLE : album);
+    ll.td_list = next;
     int n = (int)deque_size(ll.td_list);
-    widget_t *view = page_list_or(ll.td_page, ll.td_page, title, tr("No downloads yet"),
-                                  n + tidal + (tidal && n), 48);
+    widget_t *view =
+        tidal ? long_list(ll.td_page, title, n ? n + 2 : 1, 48)
+              : page_list_or(ll.td_page, ll.td_page, title, tr("No downloads yet"), n, 48);
     char name[256];
     if (tidal) {
+        ll.td_view = view;
         ll.td_all = widget_get_child(page_row_detail(view, 0, "", 0, td_all), 0);
         tidal_all_show();
     }
@@ -434,8 +449,55 @@ static widget_t *songs_rows(const char *dir, const char *title, int tidal, int a
         page_row_detail(view, i + tidal, name, 0, td_play);
     }
     if (tidal && n) page_row_detail(view, n + 1, tr("Clear All Downloads…"), 0, td_clear);
+    ll.td_revision = revision; /* another save during the read still needs a refresh */
     return view;
 }
+
+/* Don't retry a failed directory read on every UI pass. Clear or closing cancels the wait. */
+static int td_retry(const void *unused) {
+    ll.td_timer = 0;
+    return 0;
+}
+
+/* A completed save, on the UI thread. Wait until the list owns the screen and a press or
+ * fling has finished before replacing the widgets. Row zero and the last row are actions. */
+void tidal_refresh(void) {
+    if (!ll.td_all || ll.td_asking || ll.td_timer ||
+        ll.td_revision == __atomic_load_n(&tidal_revision, __ATOMIC_ACQUIRE))
+        return;
+    widget_t *wm = window_manager(), *view = ll.td_view;
+    if (window_manager_get_top_window(wm) != ll.td_page || window_manager_is_animating(wm) ||
+        pointer_down() || st.center_timer || P(view, VIEW_ANIMATOR) || library_scanning())
+        return;
+    int old = (int)deque_size(ll.td_list), id = widget_get_prop_int(view, SEL, -1);
+    int top = I(view, SCROLL_Y), pitch = page_h(48);
+    unsigned key = id > 0 && id <= old ? listen_key(deque_at(ll.td_list, (unsigned)id - 1)) : 0;
+    view = songs_rows(TIDAL_DIR, tr("Tidal Downloads"), 1, 0);
+    if (!view) {
+        rearm(&ll.td_timer, td_retry, 1000);
+        return;
+    }
+    int n = (int)deque_size(ll.td_list), rows = n ? n + 2 : 1;
+    /* Trimming can evict an older download on the same save, leaving the count unchanged. */
+    int found = key ? song_find(ll.td_list, key, 0, n) : -1;
+    int shift = found < 0 ? 0 : found + 1 - id;
+    if (found >= 0) {
+        id += shift;
+        top += shift * pitch;
+    } else if (old && id == old + 1) {
+        top += (rows - 1 - id) * pitch;
+        id = rows - 1;
+    } else if (key)
+        id = -1; /* the song itself was evicted */
+    top = clamp_step(top, rows * pitch - I(view, W_H), 0);
+    if (id >= 0 && id < rows) {
+        prop(view, COUNT, rows);
+        prop(view, SEL, id);
+    }
+    scroll_view_set_offset(view, 0, top);
+    new_above(view, shift, id * pitch - top);
+}
+
 /* Clear All Downloads' confirmation in the list's place, on Cancel;
  * or the list again, on its Clear row. */
 static int td_show(const void *unused) {
@@ -459,6 +521,7 @@ static int td_show(const void *unused) {
 }
 static int td_closed(void *ctx, event_t *event) {
     ll.td_page = 0;
+    ll.td_view = 0;
     ll.td_all = 0;
     ll.td_asking = 0;
     stop_timer(&ll.td_timer);
@@ -497,7 +560,7 @@ int songs_open(const char *path, const char *title, int album) {
     char *slash = strrchr(dir, '/');
     if (!slash || slash == dir) return 0;
     *slash = 0;
-    void *songs = card_songs(dir, album);
+    void *songs = card_songs(dir, album, 0);
     int at = -1;
     for (unsigned i = 0; at < 0 && i < deque_size(songs); i++) {
         const char *p = P(deque_at(songs, i), REC_PATH);

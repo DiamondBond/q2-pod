@@ -944,6 +944,70 @@ class Table:
         return row
 
 
+def show_songs(fw, records):
+    fw.var('fw_ctx_p_deque_showlist', C.c_ulong).value = Deques(fw).new(records)
+
+
+def above_text(fw, view):
+    canvas = Canvas(fw)
+    fw.fn('paint_new_above', None, C.c_void_p, C.c_void_p)(view.at, canvas.at)
+    if canvas.boxes:
+        assert canvas.clips[-1] == canvas.clip
+    return [text for text, _, _ in canvas.boxes]
+
+
+@pytest.mark.parametrize('reopen, above, below', [(False, 13, 2), (True, 1, 0), (False, 0, 4)])
+def test_songs_added_during_browsing_keep_the_row_and_centre_on_the_same_cue_track(fw, ui, reopen, above, below):
+    from test_nav_library_pages import Songs
+    song = Songs()
+    records = [song(b'/mnt/mmc/album.flac', cue=i * 60) for i in range(30)]
+    show_songs(fw, records)
+    table = chosen(fw, ui, Table(fw, ui, len(records)), 12)
+    top = table.client.int(O['TABLE_TOP'])
+    assert top > 0
+    # The rescan returns new records. Every song has the same title and file, but a different CUE start.
+    fresh = [song(b'/mnt/mmc/album.flac', cue=i * 60) for i in range(-above, 30 + below)]
+    show_songs(fw, fresh)
+    if reopen:
+        table = Table(fw, ui, len(fresh))
+    else:
+        table.n, table.names = len(fresh), titles(len(fresh))
+        table.client.int(O['TABLE_ROWS'], table.n)
+        table.bind(0)  # a stock reload can reset the viewport and recycle all the rows
+    paint(fw, table)
+    assert table.selected == 12 + above and table.client.int(O['TABLE_TOP']) == top + above * ROW_H
+    assert above_text(fw, table.view) == ([f'{above} new above'] if above else [])
+    if above:
+        ui.fire(ui.due('above_expire')[0])
+    paint(fw, table)
+    assert not ui.due('above_expire') and not above_text(fw, table.view)
+    clicks = Clicks(fw)
+    key(fw, ui, KEY_CENTER, ui.now + SLOW)
+    ui.fire(ui.due('confirm_center')[0])
+    assert clicks.seen == [(table.holder(12 + above).at, EVT_CLICK)]
+
+
+@pytest.mark.parametrize('change', ['other query', 'gone', 'mismatched count', 'touch'])
+def test_a_reload_never_follows_an_unverified_song_or_moves_a_row_under_a_finger(fw, ui, change):
+    from test_nav_library_pages import Songs
+    song = Songs()
+    tracks = [song(f'/mnt/mmc/{i}.flac'.encode()) for i in range(20)]
+    show_songs(fw, tracks)
+    table = chosen(fw, ui, Table(fw, ui, len(tracks)), 10)
+    if change == 'other query':
+        fw.var('fw_ctx_g_local_classinfo_save', C.c_ubyte * 912)[16] = 7
+    if change == 'gone':
+        tracks[10] = song(b'/mnt/mmc/other.flac')
+    if change != 'mismatched count':
+        show_songs(fw, [song(b'/mnt/mmc/new.flac'), *tracks])
+    ui.pressed = int(change == 'touch')
+    table.n, table.names = 21, titles(21)
+    table.client.int(O['TABLE_ROWS'], 21)
+    table.bind(0)
+    paint(fw, table)
+    assert table.client.int(O['TABLE_TOP']) == 0 and not ui.due('above_expire')
+
+
 def test_the_wheel_walks_a_virtual_tables_logical_rows(fw, ui):
     table = Table(fw, ui, 100)
     seen = []

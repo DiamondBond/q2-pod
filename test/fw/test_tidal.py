@@ -205,6 +205,7 @@ def test_a_streamed_track_is_kept_on_the_card_and_plays_from_it_next_time(fw):
     assert t.played == [URL] and len(t.threads) == 1
     t.run()
     assert card.listing() == ['123-0.flac'] and card.files[cached('123-0.flac')] == cdn.bodies[URL]
+    assert fw.var('tidal_revision', C.c_uint).value == 1
     assert t.td.busy == 0 and len(fw.calls('fw_pthread_detach')) == 1  # it ended: the next track starts one
     # libcurl follows the CDN's redirects, raises no signal off the UI thread, gives up on a stalled transfer and
     # asks the progress callback, which can stop it
@@ -277,6 +278,7 @@ def test_a_card_that_wont_take_the_file_downloads_nothing(fw):
     t.play(URL, '1')
     t.run()
     assert cdn.fetched == [] and not fw.calls('fw_curl_easy_init') and card.listing() == []
+    assert fw.var('tidal_revision', C.c_uint).value == 0
 
 
 def test_a_libcurl_that_wont_start_leaves_no_empty_file(fw):

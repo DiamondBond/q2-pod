@@ -2203,6 +2203,111 @@ def test_tidal_downloads_lists_newest_first_then_clear(fw, ui, song):
     assert card.paths(queue) == sorted(TIDAL_SONGS, key=lambda p: -TIDAL_SONGS[p]) and at == 1 and cls == LIBRARY
 
 
+@pytest.mark.parametrize('trim, clear', [(False, False), (True, False), (False, True)])
+def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(fw, ui, song, trim, clear):
+    tracks = {f'/mnt/mmc/.tidal/{i}-HIGH Song {i}.m4a'.encode(): i for i in range(1, 16)}
+    newest = max(tracks, key=tracks.__getitem__)
+    card = Card(fw, ui, song, tracks)
+    del card.files[newest.decode()]
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    view = ui.view(page)
+    pitch = fw.fn('page_h', C.c_int, C.c_int)(48)
+    row = 15 if clear else 9
+    top = (row - 3) * pitch
+    ui.props[view, '_ringnav_index'] = row
+    C.c_int.from_address(view + O['SCROLL_Y']).value = top
+    offsets = []
+    fw.mock('scroll_view_set_offset', lambda w, x, y, *_: offsets.append((w, y)))
+    card.files[newest.decode()] = b'new'
+    if trim:
+        del card.files[min(tracks, key=tracks.__getitem__).decode()]
+    fw.var('tidal_revision', C.c_uint).value += 1
+    refresh = fw.fn('tidal_refresh', None)
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    refresh()
+    assert ui.view(page) == view and not offsets  # never replace a row under a finger
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 0)
+    refresh()
+    current = ui.view(page)
+    assert current != view and ui.props[current, '_ringnav_index'] == row + 1
+    assert ui.captions(page)[1] == 'Song 15'
+    height = C.c_int.from_address(current + O['W_H']).value
+    assert offsets == [(current, min(top + pitch, (17 - trim) * pitch - height))]
+    assert bool(ui.pending('above_expire')) == (not clear)
+    refresh()
+    assert ui.view(page) == current  # the same completion is consumed only once
+    ui.click(page, row + 1)
+    if clear:
+        assert ui.pending('td_show') and not ui.played
+    else:
+        (queue, at, cls), = ui.played
+        assert card.paths(queue)[at] == b'/mnt/mmc/.tidal/6-HIGH Song 6.m4a'
+
+
+class TestDownloadRefresh(faults.NoRoom):
+    @pytest.mark.parametrize('failure', ['allocation', 'stat', 'missing folder'])
+    def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song, failure):
+        card = Card(fw, ui, song, TIDAL_SONGS)
+        newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
+        del card.files[newest]
+        call(fw, 'tidal_downloads')
+        page = ui.top()
+        view = ui.view(page)
+        ui.props[view, '_ringnav_index'] = 1
+        card.files[newest] = b'new'
+        fw.var('tidal_revision', C.c_uint).value += 1
+        refresh = fw.fn('tidal_refresh', None)
+        failed = faults.failed(fw)
+        if failure == 'allocation':
+            faults.arm(fw, calloc_from=1)
+        elif failure == 'stat':
+            fw.mock('fw___xstat', lambda v, p, info, *_: -1 if C.string_at(p).endswith(b'Middle.m4a') else card.stat(v, p, info))
+        else:
+            fw.mock('toolsLoadDirectory', lambda *_: 0)  # no rows and the folder itself is missing
+        refresh()
+        assert faults.failed(fw) == failed + (failure == 'allocation')
+        faults.arm(fw)
+        fw.mock('fw___xstat', card.stat)
+        fw.mock('toolsLoadDirectory', card.listing)
+        refresh()  # no retry on every loop pass
+        assert ui.view(page) == view and ui.captions(page)[1] == 'Middle'
+        ui.click(page, 1)
+        (queue, at, _), = ui.played
+        assert card.paths(queue)[at].endswith(b'Middle.m4a')
+        assert ui.pending('td_retry')[0][1] == 1000
+        ui.fire('td_retry')
+        refresh()
+        assert ui.captions(page)[1:3] == ['New One', 'Middle']
+        assert ui.props[ui.view(page), '_ringnav_index'] == 2 and ui.pending('above_expire')
+
+
+def test_trimming_above_the_download_clears_the_count_and_an_empty_cache_replaces_the_list(fw, ui, song):
+    card = Card(fw, ui, song, TIDAL_SONGS)
+    newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
+    del card.files[newest]
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    ui.props[ui.view(page), '_ringnav_index'] = 1
+    revision = fw.var('tidal_revision', C.c_uint)
+    refresh = fw.fn('tidal_refresh', None)
+    card.files[newest] = b'new'
+    revision.value += 1
+    refresh()
+    assert ui.pending('above_expire') and ui.props[ui.view(page), '_ringnav_index'] == 2
+    del card.files[newest]
+    revision.value += 1
+    refresh()
+    assert not ui.pending('above_expire') and ui.props[ui.view(page), '_ringnav_index'] == 1
+    assert ui.captions(page)[1] == 'Middle'
+    card.files.clear()
+    fw.mock('toolsLoadDirectory', lambda *_: 0)
+    fw.mock('fw_access', lambda p, *_: 0 if C.string_at(p) == TIDAL_DIR.encode() else -1)
+    revision.value += 1
+    refresh()
+    assert ui.captions(page) == [DOWNLOAD_ALL] and not ui.pending('td_retry')
+
+
 def test_tidal_downloads_by_title_puts_the_queue_in_the_same_order(fw, ui, song):
     Config(fw, TIDALTITLE=b'1')
     files = [b'/mnt/mmc/.tidal/30-HIGH Zed - apple.m4a', b'/mnt/mmc/.tidal/10-HIGH Apple Pie.m4a',
