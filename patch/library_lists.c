@@ -881,13 +881,14 @@ int long_songs(void *ctx, event_t *event) {
  * PLAYSET ALBUMTYPE and rebuilds the table at the other row height from its top. It does nothing
  * without its button (the toolbar's batch-select state), and with no page open there is none to
  * rebuild: the value and the key alone, which Albums' next open builds from. */
-void album_view_toggle(void) {
+int album_view_toggle(void) {
     int was = I(album_modetype, 0);
     widget_t *page = widget_lookup(window_manager(), "album_page", 0);
     if (page) album_covermode(page, (void *)0);
-    if (I(album_modetype, 0) != was) return;
+    if (I(album_modetype, 0) != was) return 0;
+    if (write_int_config(!was, "PLAYSET", "ALBUMTYPE")) return -1;
     I(album_modetype, 0) = !was;
-    write_int_config(!was, "PLAYSET", "ALBUMTYPE");
+    return 0;
 }
 
 /* Library -> Albums as its last whole load made it (library_pages.c ringnav_localclass), with the

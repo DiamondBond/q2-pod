@@ -585,13 +585,14 @@ int pod_click(void *ctx, event_t *event) {
         toast(tr("Cover Flow rebuilds artwork next time"));
     } else if (i == POD_ARTISTS) {
         int v = I(artist_type, 0) != 1;
+        if (write_int_config(v, "PLAYSET", "ARTISTTYPE")) goto refused;
         I(artist_type, 0) = v;
-        write_int_config(v, "PLAYSET", "ARTISTTYPE");
     } else if (i == POD_ALBUM_GRID) {
-        album_view_toggle();
+        if (album_view_toggle()) goto refused;
     } else if (i == POD_KEYTONE) {
-        g_keytone_flag = !g_keytone_flag;
-        write_int_config(g_keytone_flag, "SYSSET", "KEYTONE");
+        unsigned char v = !g_keytone_flag;
+        if (write_int_config(v, "SYSSET", "KEYTONE")) goto refused;
+        g_keytone_flag = v;
         /* Click With Headphones, built just after this row on Controls, shows while it is on.
          * Setup's Key Tone has no such row: its click must not reach the one Controls left. */
         widget_t *top = window_manager_get_top_window(window_manager());
@@ -602,22 +603,27 @@ int pod_click(void *ctx, event_t *event) {
             widget_layout(P(item, W_PARENT));
         }
     } else if (i == POD_CARMODE) {
-        g_carmode = !g_carmode;
-        write_int_config(g_carmode, "SYSSET", "CARMODE");
+        unsigned char v = !g_carmode;
+        if (write_int_config(v, "SYSSET", "CARMODE")) goto refused;
+        g_carmode = v;
         g_carmode_state = 0;         /* as stock's row (0x4d3bd0) */
     } else if (i == POD_COVERMODE) { /* these two as stock's rows (0x4c0884) */
-        g_bigcovermode = g_bigcovermode != 1;
-        write_int_config(g_bigcovermode, "PLAYSET", "COVERMODE");
+        unsigned char v = g_bigcovermode != 1;
+        if (write_int_config(v, "PLAYSET", "COVERMODE")) goto refused;
+        g_bigcovermode = v;
     } else if (i == POD_FOLDERCOVER) {
-        g_foldercover_flag = !g_foldercover_flag;
-        write_int_config(g_foldercover_flag, "PLAYSET", "FOLDERCOVER");
+        unsigned char v = !g_foldercover_flag;
+        if (write_int_config(v, "PLAYSET", "FOLDERCOVER")) goto refused;
+        g_foldercover_flag = v;
     } else if (i == POD_TIME24H) { /* the status bar's clock_show sees the flag change itself */
-        g_time24h_flag = !g_time24h_flag;
-        write_int_config(g_time24h_flag, "SYSSET", "TIME24H");
+        unsigned char v = !g_time24h_flag;
+        if (write_int_config(v, "SYSSET", "TIME24H")) goto refused;
+        g_time24h_flag = v;
     } else {
         int *value = pods[i].value;
-        *value = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
-        if (pods[i].key) write_int_config(*value, "Q2POD", pods[i].key);
+        int next = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
+        if (pods[i].key && write_int_config(next, "Q2POD", pods[i].key)) goto refused;
+        *value = next;
         if (i == POD_PRIVATE) {
             if (*value) st.ls_sent = 1; /* include the current listen even between polls */
             st.np_hash = 0;
@@ -642,6 +648,9 @@ int pod_click(void *ctx, event_t *event) {
         if (i == POD_BT_RECEIVE) toast(tr("Turn Bluetooth off and on to apply"));
     }
     pod_text(i);
+    return 0;
+refused:
+    toast(tr("Could not save setting"));
     return 0;
 }
 static int setting_gone(void *label, event_t *event);

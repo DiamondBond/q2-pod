@@ -364,6 +364,29 @@ def test_a_power_row_writes_its_key(q2, starts, key):
     assert q2.flash.get('Q2POD', key) is not None
 
 
+@pytest.mark.parametrize('screen,starts,section,key', [
+    ('System', 'Key Tone', 'SYSSET', 'KEYTONE'), ('Power', 'Charge Limit', 'Q2POD', 'CHARGELIMIT')])
+def test_refusing_a_setting_then_retrying_saves_the_original_choice(q2, screen, starts, section, key):
+    lit(q2)
+    reach(q2, screen)
+    said = toasts(q2)
+    before = q2.row(starts), q2.screen.switch(starts)
+    writes = []
+
+    def write(value, group, name, *_):
+        writes.append(value)
+        return 1 if len(writes) == 1 else q2.put(group, name, b'%d' % value)
+
+    q2.fw.mock('stock_write_config_trampoline', write)
+    q2.click(starts)
+    assert said == ['Could not save setting'] and q2.flash.get(section, key) is None
+    assert (q2.row(starts), q2.screen.switch(starts)) == before
+    q2.click(starts)
+    assert len(writes) == 2 and writes[0] == writes[1]
+    assert q2.flash.get(section, key) == str(writes[0]) and len(said) == 1
+    assert (q2.row(starts), q2.screen.switch(starts)) != before
+
+
 def closed_to_home(q, page):
     """page (System settings → Controls, or Display → Appearance) opened and closed again before the first lit pass:
     the harness runs no destroy handlers, so its labels stay set, as a Q2's did before a closed page let them go.
