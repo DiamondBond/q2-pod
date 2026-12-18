@@ -54,7 +54,7 @@ HOOKS = ('folder_delete.c:ringnav_folder_rm', 'onlinematch.c:ringnav_lyric_save'
 # Each install path's refusals (S2): Network Update, and the Apps list's install (both netupdate.c). update:traversal
 # is left out: update.tar goes to one fixed path and only stock's updater unpacks it.
 REFUSALS = ('update:hash', 'update:truncated', 'update:oversize', 'update:changed',
-    'addon:hash', 'addon:truncated', 'addon:oversize', 'addon:traversal', 'addon:changed')
+    'addon:hash', 'addon:truncated', 'addon:oversize', 'addon:traversal', 'addon:changed', 'addon:nobinary')
 
 
 def run(name, cmd, env=None, private_tmp=False):
