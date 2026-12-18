@@ -13,7 +13,7 @@ Q2 Pod's firmware is a music player. Other features belong in card apps with the
 - the output in use (wired, Bluetooth with the codec, or USB), for sound problems
 - `q2-crash.log` from the card's root, if there is one, and `q2-crash.log.1` and `.2` beside it (the two before it)
 
-Ideas go in a feature request issue or on Discord. Security problems go through [SECURITY.md](SECURITY.md), not an issue.
+Ideas go in a feature request issue, not on Discord. Security problems go through [SECURITY.md](SECURITY.md), not an issue.
 
 ## Adding an app
 

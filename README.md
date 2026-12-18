@@ -72,8 +72,8 @@ The [user guide][guide] covers every control, EQ, Cover Flow and more tips.
 ## Help
 
 - **Something isn't working?** [Find your symptom](docs/troubleshooting.md).
-- **Question or suggestion?** Join the [Discord](https://discord.gg/MY3FTNuAdG).
-- **Found a bug?** [Open an issue](https://github.com/DiamondBond/q2-pod/issues).
+- **Question?** Ask other owners on the [Discord](https://discord.gg/MY3FTNuAdG).
+- **Found a bug or have an idea?** [Open an issue](https://github.com/DiamondBond/q2-pod/issues/new/choose).
 - **Security problem?** Report it privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Documentation
