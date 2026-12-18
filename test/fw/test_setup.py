@@ -1207,7 +1207,7 @@ def test_settings_move_all_three_custom_swatches_including_inactive_ones(saved):
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
     q, said = saved
     files = q.flash.files
-    # This firmware's last slot was padding in the 97-slot export of PREFS.
+    # Hide Favourites' slot was padding in the 97-slot export of PREFS.
     previous = bytes.fromhex('51325331f7f68238') + files[BACKUP][8:202] + b'\x01\x00'
     files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'HIDEFAV=0')
     q.tap('Export Settings')
@@ -1218,6 +1218,28 @@ def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(sav
     q.tap('Import Settings')
     assert b'HIDEFAV' not in files[CONFIG] and b'HIDEAPPS=1\n' in files[CONFIG]
     assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+
+
+def test_settings_restore_night_listening_and_the_layout_before_it(saved):
+    q, said = saved
+    files = q.flash.files
+    # The 98-slot export of these preferences, before Night Listening.
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'HIDEFAV=0')
+    q.tap('Export Settings')
+    previous = bytes.fromhex('513253311741952a') + files[BACKUP][8:204]
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'NIGHTLISTEN=2')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert files[CONFIG].count(b'NIGHTLISTEN=2\n') == 1
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'NIGHTLISTEN' not in files[CONFIG] and b'HIDEFAV=0\n' in files[CONFIG]
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+    for bad in (previous[:-2], previous + bytes(4), previous[:8] + b'\1' + previous[9:]):
+        files[BACKUP] = bad
+        q.tap('Import Settings')
+        assert said[-1] == 'No valid settings backup'
 
 
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):

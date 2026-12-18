@@ -33,8 +33,12 @@
 #define RS_MAX 120
 #define RS_DEFAULT 30
 
-static int feed_level;          /* Crossfeed: the level demo last wrote to CROSSFEED_FILE */
-static volatile int *feed_flag; /* its shared int, made on the first change */
+/* A level hciplayer's filter maps: what demo last wrote, and its shared int, made on the first
+ * change */
+typedef struct {
+    int last;
+    volatile int *flag;
+} level_file;
 static struct {
     int read, on, seconds, done, key[8], stops, counted;
     /* 0 Crossfade, 1 Wheel sensitivity, 2 Resume Songs, 3 Night Shift, 4 and 5 its Auto times,
@@ -250,18 +254,33 @@ void mono_sync(void) {
     if (opt_on(0)) peq_chain();
 }
 
+/* A level for hciplayer's filter, put in the chain while it is on, as Mono Audio's. The file is
+ * written only when the level changes, and not made until one is on; one a demo before this left in
+ * /tmp is written over. */
+static void level_sync(level_file *f, int level, const char *tmp, const char *path) {
+    if (level) peq_chain();
+    if (level == f->last && (f->flag || access(path, 0) != 0)) return;
+    if (!f->flag && !(f->flag = shared_int(tmp, path)))
+        return; /* nothing made yet: tried again at the next poll */
+    *f->flag = f->last = level;
+}
+
 /* Crossfeed (crossfeed.c): the level for the output playing, which hciplayer's filter mixes:
  * Playback's setting (POD_CROSSFEED) on a headphone output, 0 on Line Out, USB and with nothing
- * plugged in. Called from the 500 ms output poll (headset_eq_poll), so a change is within a second;
- * the file is written only when the level changes, and not made until a level is on; one a demo
- * before this left in /tmp is written over. */
+ * plugged in. Called from the 500 ms output poll (headset_eq_poll), so a change is within a second.
+ */
 void crossfeed_sync(void) {
-    int setting = pod_value(POD_CROSSFEED), level = setting && headset_headphones() ? setting : 0;
-    if (level) peq_chain(); /* as Mono Audio's: the filter in the chain while it is on */
-    if (level == feed_level && (feed_flag || access(CROSSFEED_FILE, 0) != 0)) return;
-    if (!feed_flag && !(feed_flag = shared_int(CROSSFEED_FILE ".tmp", CROSSFEED_FILE)))
-        return; /* nothing made yet: tried again at the next poll */
-    *feed_flag = feed_level = level;
+    static level_file feed;
+    int setting = pod_value(POD_CROSSFEED);
+    level_sync(&feed, setting && headset_headphones() ? setting : 0, CROSSFEED_FILE ".tmp",
+               CROSSFEED_FILE);
+}
+/* Night Listening (night_listening.c): Playback's setting (POD_NIGHT_LISTENING) on every output, at
+ * the same poll. */
+void night_listening_sync(void) {
+    static level_file night;
+    level_sync(&night, pod_value(POD_NIGHT_LISTENING), NIGHT_LISTENING_FILE ".tmp",
+               NIGHT_LISTENING_FILE);
 }
 
 static void opt_text(int k) {

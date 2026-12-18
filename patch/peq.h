@@ -550,6 +550,7 @@ enum {
     POD_FULL_ONCE, /* Power: bypass Charge Limit for the connected cable, never saved */
     POD_PRIVATE,
     POD_HIDE_FAV,
+    POD_NIGHT_LISTENING, /* Playback: 0 Off, 1 Low, 2 High (night_listening.c) */
     POD_COUNT
 };
 int pod_value(int i);
@@ -881,8 +882,9 @@ typedef union {
     };
 } airpods_t;
 void airpods_update(airpods_t pods), headset_listen(int mode);
-int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
-void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
+void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
 int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
 void media_set_playing(int playing), media_key(unsigned key);
 int station_media(unsigned key);

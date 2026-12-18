@@ -120,7 +120,8 @@ typedef struct {
         charge_held, artist_cf, year_old, resume, lock_clock, artist_az, hold_home, standby_limit,
         eq_output, smart_wifi, big_library, playlist_cf, scan_durations, cf_position, hide_stream,
         hide_folder, remind_daily, album_skip,
-        crossfeed;    /* crossfeed: Playback's level, 0 Off .. 3 High */
+        crossfeed,       /* crossfeed: Playback's level, 0 Off .. 3 High */
+        night_listening; /* 0 Off, 1 Low, 2 High */
     unsigned wake_at; /* Wake: Double press, the screen-off centre press a second one must follow */
     unsigned woke_at; /* the centre press that woke the screen, then its first lit loop pass */
     unsigned return_at;          /* chord_gate: Return's press while held, else 0 */

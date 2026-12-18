@@ -65,7 +65,7 @@ def test_the_level_file_is_made_once_and_each_level_lands_where_hciplayer_mapped
         if mapped is None:
             mapped = shared.files['/tmp/q2crossfeed']  # as the file first appears
         levels.append(mapped.value)
-    assert levels == [2, 0, 2] and len(shared.made) == 1 and shared.apart('/tmp/q2crossfeed')
+    assert levels == [2, 0, 2] and [path for path, _ in shared.made.values()].count('/tmp/q2crossfeed.tmp') == 1 and shared.apart('/tmp/q2crossfeed')
 
 
 def test_a_level_an_earlier_demo_left_is_found_by_the_file_being_there(fw):
