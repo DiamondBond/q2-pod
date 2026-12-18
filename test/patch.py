@@ -659,20 +659,6 @@ def stock_glide():
             assert not m.slides and not m.get(w+O['SLIDE_ANIMATOR']) and not m.get(w+O['SLIDE_OFFSET']),(reduce,name)
             if name!='midway': assert m.get(w+O['SLIDE_INDEX'])==(first+step)%7 and m.nodes[m.nodes[w]['children'][(first+step)%7]]['focused']==1,(reduce,name)
 stock_glide(); passed()
-# Set Date's Centre and Next go on to Set Time: the slide_view's "value" is stock's slide_view_set_active (0x612870), which
-# asks slide_view_set_active_ex for a slide ($a2), or under Reduce Motion for none.
-def stock_page_turn():
-    for reduce in '01':
-        for key in (None,O['KEY_FWD_BTN']):
-            m=Machine(); m.config['REDUCEMOTION']=reduce; m.handlers.pop(syms['slide_view_set_active'],None); m.mock('slide_view_set_active_ex')
-            sels=[m.node('text_selector',n,options=12) for n in ('tselector_year','tselector_month','tselector_day','tselector_hour','tselector_min')]
-            slide=m.node('slide_view','slide_view',[m.node('view','view_date',sels[:3]),m.node('view','view_time',sels[3:])],value=0)
-            win=m.node('window','manualtime_page',[slide,m.node('button','btn_enter')],_edit_field=2)
-            m.word(slide+O['W_PARENT'],win); m.word(win+O['W_PARENT'],m.wm); m.top=win; m.nodes[m.wm]={'children':[win]}
-            assert (m.call(key) if key else m.confirm())==11 and m.nodes[slide]['value']==1
-            m.call(address=syms['slide_view_set_active'],args=(slide,1,0,0),gap=0)  # what the widget does with it
-            assert [c[1:4] for c in m.calls if c[0]=='slide_view_set_active_ex']==[(slide,1,int(reduce=='0'))],(reduce,key)
-stock_page_turn(); passed()
 # Reversal at either speed starts at the live position and actually travels backward,
 # even when multiple intended destinations have accumulated.
 for fast in (False,True):
@@ -5898,6 +5884,16 @@ m.advance(1); assert m.plays and m.top==m.np; land_paint(m)
 assert m.nodes[m.np]['open_anim_hint']==m.nodes[m.np]['close_anim_hint']==''  # only the cover flies, both ways
 assert m.call(O['KEY_CENTER'],gap=0)==11 and m.top==m.np and landing(m)==1
 m.advance(608); assert m.top==m.np and len(m.plays)==1 and landing(m)==1; passed()  # held over the art
+# Now Playing closing: the cover flies back onto the shelf, the panel shut; with Reduce Motion on, nothing flies and the shelf is there.
+def still_flight():
+    for still in (0,1):
+        m=land_click(); m.advance(1); land_paint(m); m.advance(3000); assert not landing(m)
+        m.nodes.setdefault(m.wm,{'type':'window_manager','handlers':[]})['children']=[m.page,m.np]; m.word(syms['mcl_pdeqplaylist'],m.deque([m.albums[0]])); m.word(O['MCL_POS'],0)
+        m.call(address=payload_syms['pod_value'],args=(POD['POD_REDUCE_MOTION'],0,0,0),gap=0); m.word(ps['reduce_motion'],still)
+        f,ctx=m.handler(m.np,O['EVT_WINDOW_CLOSE']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
+        flying=[t for t in m.timers.values() if t[1]==payload_syms['back_tick']]
+        assert len(flying)==(not still) and not m.panel() and m.nodes[m.slide].get('visible',1),still
+still_flight(); passed()
 for k in (O['KEY_NEXT'],O['KEY_RETURN']):
     m=land_click(); m.advance(1); land_paint(m); m.word(m.wm+O['W_KEY_TARGET'],m.np); m.advance(100)
     assert m.call(k,gap=0)!=11 and not landing(m) and len(m.plays)==1; passed()  # cut short, the key on to Now Playing

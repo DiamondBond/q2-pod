@@ -198,7 +198,7 @@ static void th_turn(widget_t *s, int travel, unsigned now, int n, int ms) {
         float g = th.goal < lo ? lo : th.goal > hi ? hi : th.goal;
         if (g != th.goal) {
             th.goal = g;
-            if (!th.bounced && ABS(th.pos - g) < .02f)
+            if (!th.bounced && ABS(th.pos - g) < .02f && !pod_value(POD_REDUCE_MOTION))
                 th.pos = g + (float)dir / CF_BOUNCE, th.vel = 0, th.bounced = 1;
         } else
             th.bounced = 0;
@@ -293,6 +293,9 @@ static void th_beat(widget_t *s, int n, int travel, unsigned now, int ms, int si
     }
 }
 
+/* The covers on the goal, with nothing left to move. */
+static void th_stop(void) { th.pos = th.goal, th.vel = th.lead = th.lead_v = th.arch = 0; }
+
 /* usable: navigation.c's; gated: travel is to be dropped (ui_loop.c's gates). Answers THUMB_*. */
 int coverflow_wheel_poll(int usable, int gated) {
     widget_t *s = cf.slide, *wm = window_manager();
@@ -337,6 +340,8 @@ int coverflow_wheel_poll(int usable, int gated) {
         if (held) th.early += travel;
         travel = 0;
     }
+    /* let go under Reduce Motion: this pass lands where the coast, entry or fold would have */
+    int still = !th.finger && pod_value(POD_REDUCE_MOTION);
     /* Into letters (enter_albums): the row goes on at the speed it had, CF_ENTER_SPEED albums
      * a second at least, the wheel's travel the entry's own, the facing point running on ahead of
      * it off the screen; then the first letter, which always shows, as a change of art. */
@@ -344,7 +349,7 @@ int coverflow_wheel_poll(int usable, int gated) {
     float follow = (float)ms; /* the letters' follow this pass */
     if (th.on && th.jump && th.enter > 0) {
         float v = coverflow_enter_v();
-        th.enter -= v * (float)ms;
+        th.enter = still ? 0 : th.enter - v * (float)ms;
         if (th.enter > 0) {
             widget_invalidate_force(s, 0);
             return THUMB_MOVED;
@@ -355,7 +360,7 @@ int coverflow_wheel_poll(int usable, int gated) {
         entered = th_letter(s, n, 1) ? THUMB_CLICK : 0;
     }
     if (th.on && th.fold) { /* not after a load or a close dropped the covers mid-fold */
-        if ((int)(now - th.fold_at) >= CF_FOLD_MS)
+        if (still || (int)(now - th.fold_at) >= CF_FOLD_MS)
             th.early = 0, th_commit(0); /* a touch while folding steered nothing: it lands too */
         else
             widget_invalidate_force(s, 0); /* a frame each pass, so the loop never idles */
@@ -417,6 +422,7 @@ int coverflow_wheel_poll(int usable, int gated) {
         if (ABS(th.vel) > most)
             th.vel = th.vel > 0 ? most : -most, th.pos = p0 + (v0 + th.vel) / 2 * follow;
         if (ABS(th.pos - th.goal) * cfs.row_out < .5f) th.pos = th.goal, th.vel = 0;
+        if (still) th_stop();
         /* The lift: once the row is within fold_near of the letter's first album, it folds back
          * out onto it for CF_FOLD_MS, from where it is and at the speed it has (fold_off,
          * fold_vel), so the follower's slow tail doesn't hold it back; the wheel steers nothing
@@ -426,12 +432,14 @@ int coverflow_wheel_poll(int usable, int gated) {
         if (!th.finger && ABS(left) * 100 <= cfs.fold_near) {
             th_rebase(s, cf_round(th.goal), n);
             th.fold_off = th.pos, th.fold_vel = th.vel, th.pos = th.vel = 0;
-            th.jump = 0, th.fold = 1, th.fold_at = now;
+            th.jump = 0, th.fold = !still, th.fold_at = now;
             coverflow_letter(s, 0, now);
         } else if (!left && th.goal)
             th_rebase(s, cf_round(th.goal), n); /* at rest on it */
-    } else
+    } else {
         th_albums(s, n, since, ms);
+        if (still) th_stop();
+    }
     int q = cf_round(th.pos);
     if (q >= TH_REBASE || q <= -TH_REBASE) th_rebase(s, q, n);
     I(s, SLIDE_OFFSET) = -cf_round(th.pos * (float)stride_of(s));
@@ -447,8 +455,10 @@ int coverflow_wheel_poll(int usable, int gated) {
         th.clicked = cf_round(th.goal);
         r |= THUMB_CLICK;
     }
+    /* still, at rest: th_beat's count drains before the rest is committed, as in a coast, so short
+     * arcs with a lift each still add up to its letters */
     if (!th.jump && !th.beat && !th.fold && !th.lead && !th.arch && th.pos == th.goal &&
-        th.goal == (float)cf_round(th.goal))
+        th.goal == (float)cf_round(th.goal) && !(still && th.capped))
         th_commit(cf_round(th.goal));
     return r;
 }

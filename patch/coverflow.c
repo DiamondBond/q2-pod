@@ -1169,7 +1169,8 @@ static int flip_tick(const void *unused);
 static void flip_start(int dir) {
     fl.dir = dir, fl.drawn = -1;
     fl.t0 = (unsigned)time_now_ms();
-    if (!(fl.timer = timer_add(flip_tick, 0, FLIP_TICK_MS))) flip_done();
+    if (pod_value(POD_REDUCE_MOTION) || !(fl.timer = timer_add(flip_tick, 0, FLIP_TICK_MS)))
+        flip_done();
     widget_invalidate_force(cf.covers, 0);
 }
 

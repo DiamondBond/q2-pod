@@ -808,10 +808,11 @@ static int year_old;
 static int big_library;
 static int artist_view;
 static int cf_position; /* Cover Flow's Position Bar */
+static int reduce_motion;
 /* settings.c's: those above, the rest (Artist Album Order, Hide ... on Home) off */
 int pod_value(int i) {
     return i == POD_YEAR_OLD ? year_old : i == POD_BIG_LIB ? big_library : i == POD_ARTIST_CF ? artist_view
-           : i == POD_CF_POSITION ? cf_position : 0;
+           : i == POD_CF_POSITION ? cf_position : i == POD_REDUCE_MOTION ? reduce_motion : 0;
 }
 /* Stock's row maker for a ranking query (split_row's first four columns): the album named by v[1]
    as a row of its own, added to the staged deque. */
@@ -3142,9 +3143,10 @@ static void thumb_wheel(void) {
     run();
     s = slide(), top_window = page;
     index = (int *)(s->raw + SLIDE_INDEX), n = s->nkids;
-    for (int dir = 1; dir >= -1; dir -= 2) {
+    for (int still = 0; still < 2; ++still) for (int dir = 1; dir >= -1; dir -= 2) { /* Reduce Motion: no kick */
         int end = dir > 0 ? n - 1 : 0;
         float past = 0;
+        reduce_motion = still;
         wheel_held = 1, wheel_travel = 0;
         th_pass(0, 50); th_pass(0, 50);
         for (int i = 0; i < 300; ++i) {
@@ -3153,8 +3155,9 @@ static void thumb_wheel(void) {
             past = (th[T_POS] - e) * (float)dir > past ? (th[T_POS] - e) * (float)dir : past;
             assert(th[T_ON] ? th[T_GOAL] * (float)dir <= e * (float)dir : 1);
         }
-        assert(past > .1f && past <= .21f);
+        assert(still ? past < 1e-3f : past > .1f && past <= .21f);
         th_rest();
+        reduce_motion = 0;
         assert(*index == end && !*(int *)(s->raw + SLIDE_OFFSET));
     }
     leave_page();
@@ -8265,6 +8268,135 @@ static void land_fallbacks(void) {
     land_setup(0);
 }
 
+/* Reduce Motion: Centre on a cover shows its album's panel at once and Return the covers; a track plays with Now Playing
+   open at once, the panel standing as it was. Turned on or off while a turn or a landing runs, what runs ends by itself. */
+static void reduced_motion(void) {
+    land_setup(1);
+    for (int mid = 0; mid < 2; ++mid) { /* on before the page opens; on with the panel turning */
+        reduce_motion = !mid;
+        open_page();
+        widget *s = slide(), *cv = &w[s->parent];
+        int a = 0;
+        while (strcmp(names[a], "Folder")) ++a;
+        *(int *)(s->raw + SLIDE_INDEX) = a, *(int *)(s->raw + SLIDE_OFFSET) = 0;
+        w[s->kids[a]].click(w[s->kids[a]].ctx, 0);
+        int (*f)(const void *) = timer_fn;
+        timer_fn = 0, f(0);
+        if (mid) {
+            assert(coverflow_turning() && timer_fn);
+            reduce_motion = 1, f = timer_fn, clock_ms += 270;
+            assert(f(0) == 0);
+            timer_fn = 0;
+        }
+        widget *panel = panel_of();
+        assert(!coverflow_turning() && !timer_fn && panel && panel->visible && frames == 1 && !s->visible);
+        static int canvas[32];
+        static char lcd[0x200];
+        *(void **)((char *)canvas + CANVAS_LCD) = lcd;
+        moves = 0;
+        coverflow_paint(cv, canvas);
+        assert(moves == 2); /* the shelf parted around it, as at rest */
+        top_window = page, navs = 0;
+        widget *row = row_under(panel, 0);
+        unsigned asks = mem_asks;
+        row->click(row->ctx, 0);
+        assert(navs == 1 && !strcmp(nav_to, "playing_page") && !coverflow_landing() && !land_tex && !land_back);
+        assert(frames == 1 && panel->visible && mem_asks == asks && !timer_fn);
+        top_window = page;
+        key(KEY_RETURN);
+        assert(!coverflow_turning() && !timer_fn && s->visible && cv->visible && !cv->numb && frames == 1);
+        close_page();
+        assert(!frames);
+    }
+    /* Off again: the turn and the landing. On with the cover in flight: it lands all the same. */
+    reduce_motion = 0;
+    widget *panel = land_panel("Folder"), *row = row_under(panel, 0);
+    row->click(row->ctx, 0);
+    int (*press)(const void *) = timer_fn;
+    assert(coverflow_landing() && press);
+    press(0);
+    int (*tick)(const void *) = timer_fn;
+    land_paint_now();
+    reduce_motion = 1;
+    land_run(tick, clock_ms + shipped.land_ms);
+    assert(coverflow_landing() && !coverflow_turning());
+    np_ready = 1, clock_ms += 50;
+    assert(tick(0) == 0);
+    np_ready = 0;
+    land_gone_all(panel);
+    close_page();
+    reduce_motion = 0;
+    land_setup(0);
+}
+
+/* Reduce Motion and the thumb: the covers follow the finger, and the pass that sees it lift lands them on the album they'd
+   have come to rest on without it: from part-way, a fast turn, the way into letters, letters held or (Fast Navigation off)
+   named as the covers go, and either way round. late: turned on only with the coast or the fold under way. */
+static void reduced_thumb(void) {
+    const cf_style_t fixture = shim_themes[1].cf;
+    shim_themes[1].cf = shipped;
+    int seen[5] = { 0 }; /* albums, the entry, letters, Fast Navigation off's, a fold */
+    for (int big = 0; big < 2; ++big) {
+        big_library = big;
+        open_classic();
+        widget *s = slide(), *cv = &w[s->parent];
+        int *index = (int *)(s->raw + SLIDE_INDEX), *offset = (int *)(s->raw + SLIDE_OFFSET);
+        top_window = page;
+        th_pass(0, 17);
+        for (int rate = 20; rate <= 190; rate += 17)
+            for (int ms = 100; ms <= 2600; ms += 230)
+                for (int k = 0; k < 8; ++k) { /* on, back, late */
+                    static int rest, lit;
+                    int on = k & 1, back = k >> 1 & 1, late = k >> 2;
+                    reduce_motion = 0, *index = 3, clock_ms += 3000;
+                    th_rest();
+                    reduce_motion = on && !late;
+                    unsigned was = letter_shown;
+                    letter_shown = 0;
+                    th_down();
+                    for (int t = 0, u = 0; t < ms; t += 17) {
+                        int to = (int)(rate * 200 / 36.f * (float)(t + 17) / 1000);
+                        th_pass(back ? to - u : u - to, 17), u = to;
+                    }
+                    int jump = th[T_JUMP] != 0, entry = jump && th[T_ENTER] > 0;
+                    wheel_held = 0, th_pass(0, 17); /* under contact_ms: still the finger's */
+                    if (late) for (int i = 0; i < 400 && th[T_ON] && (jump ? !th[T_FOLD] : i < 4); ++i) th_pass(0, 17);
+                    if (!on) {
+                        lit = letter_shown != 0, letter_shown = was;
+                        th_rest(), rest = *index;
+                        continue;
+                    }
+                    seen[entry ? 1 : jump ? 2 : lit ? 3 : 0] = 1, seen[4] |= th[T_FOLD] != 0;
+                    letter_shown = was;
+                    reduce_motion = 1;
+                    for (int i = 0; i <= shipped.contact_ms / 17; ++i) th_pass(0, 17); /* as th_rest's passes */
+                    assert(*offset == -(int)th[T_GOAL] * shipped.stride && th[T_POS] == th[T_GOAL] && !th[T_FOLD] && !th[T_JUMP] && !th[T_VEL] && !th[T_LEAD] && !th[T_ARCH]);
+                    char named[64];
+                    snprintf(named, sizeof named, "%s", album_caption(cv));
+                    th_rest();
+                    assert(*index == rest && !strcmp(named, names[rest]) && !strcmp(album_caption(cv), named));
+                }
+        /* Fast Navigation off: arcs with a short lift each add up to letters, on as off. */
+        for (int on = 0; !big && on < 2; ++on) {
+            reduce_motion = on, *index = 3, clock_ms += 3000;
+            int l0 = letters;
+            for (int arc = 0; arc < 6; ++arc) {
+                th_down();
+                th_spin(100, 725);
+                wheel_held = 0;
+                for (int i = 0; i < 5; ++i) th_pass(0, 17);
+            }
+            assert(letters > l0);
+            th_rest();
+            assert(!*offset);
+        }
+        leave_page();
+    }
+    for (int i = 0; i < 5; ++i) assert(seen[i]);
+    reduce_motion = 0, big_library = 1;
+    shim_themes[1].cf = fixture;
+}
+
 int main(void) {
     big_library = 1; /* every test of letters, years and half copies; off: unlettered_sorts, half_art */
     /* Titles come from tags, unchanged; missing tags retain filename/CUE fallbacks. */
@@ -8456,6 +8588,7 @@ int main(void) {
     land_lifecycle();
     land_clock();
     land_fallbacks();
+    reduced_motion();
     scoped_pages();
     also_appears();
     favourites_after_guests();
@@ -8769,6 +8902,7 @@ int main(void) {
     loader_test();
     no_more_reset();
     playlist_art_refresh_cf(); /* last: Refresh empties the cache the tests above share */
+    reduced_thumb();
     return 0;
 }
 """
