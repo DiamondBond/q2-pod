@@ -3072,6 +3072,7 @@ static int renamed(const char *a, const char *b) { int r = rename(a, b); ++ended
 static int unlinked(const char *p) { int r = unlink(p); ++ended; return r; }
 #define rename renamed
 #define unlink unlinked
+#include "card_sync.h"
 TIDAL_SOURCE
 static void wait_for(_Atomic int *v, int want) { for (int i = 0; i < 3000 && *v != want; i++) usleep(1000); assert(*v == want); }
 static int has(const char *id) { char p[300]; snprintf(p, sizeof p, TIDAL_DIR "/%s-27.flac", id); return !access(p, 0); }
@@ -3516,7 +3517,7 @@ int main(void) {
     (tmp/'tidal_dl.c').write_text(TIDAL_DL.replace('TIDAL_SOURCE', body))
     binary = tmp/'tidal_dl'
     subprocess.run(['cc', '-pthread', '-D_GNU_SOURCE', f'-DTIDAL_DIR="{tmp}/tidal"', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
-                    str(tmp/'tidal_dl.c'), '-o', str(binary)], check=True)
+                    '-I', ROOT/'patch', str(tmp/'tidal_dl.c'), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True, timeout=30)
     print('Tidal cache: stream file extensions, eviction at the chosen cap, failed deletion, Stop, re-fetch and skip downloads, Clear All under a download, Tidal lists paged to the end passed.')
 

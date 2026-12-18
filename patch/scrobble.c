@@ -3,6 +3,7 @@
  * A batch leaves the log only once every configured service took it. */
 #include "card_paths.h"
 #include "peq.h"
+#include "card_sync.h"
 #ifndef PEQ_HOST
 #include "stock.h"
 #endif
@@ -461,6 +462,8 @@ static int retire(unsigned done) {
         if (fclose(sent)) ok = 0;
     }
     if (ok) ok = !rename(paths->tmp, paths->file);
+    if (ok)
+        sync_file(paths->file); /* already submitted and committed, never resend on a late error */
     if (!ok && f) unlink(paths->tmp); /* a full card gets its room back */
     pthread_mutex_unlock(up.lock);
     return ok;
@@ -581,6 +584,7 @@ int scrobble_strip(void) {
         ok = !(bit & up.ask) || !strcmp(v, "1");
     }
     if (ok) ok = !rename(ini->tmp, ini->file);
+    if (ok) sync_file(ini->file);
     if (f && !ok) unlink(ini->tmp);
     if (p) memset(p, 0, size), free(p);
     if (ok) up.ask = 0;

@@ -2310,8 +2310,8 @@ def test_a_press_downloads_a_newer_release_and_hands_it_to_stock_s_card_update(f
     assert checked == [(RET_REPEAT, 'Verifying…')]
     assert {args[:3] for _, args in fw.calls('reset_poweroptions_timer')} == {(1, 1, 0)}  # standby held, not the screen
     assert card.files[TAR] == BODY and PART not in card.files
-    # the part on the card before it replaces the old tar, then the rename's own entry before stock flashes it
-    assert [e for e in card.log if e[0] in ('rename', 'fsync')] == [('fsync', PART), ('rename', PART, TAR), ('fsync', b'/mnt/mmc')]
+    assert [e for e in card.log if e[0] in ('rename', 'fsync')] == [
+        ('fsync', PART), ('rename', PART, TAR), ('fsync', TAR), ('fsync', b'/mnt/mmc')]
     assert row.wait() == 0 and row.flashed == 1 and row.toasts == [] and row.tr == {row.LABEL: 'update_online'}
     assert row.nu.state == NU_IDLE
 
@@ -2391,6 +2391,16 @@ def test_a_part_the_card_can_t_sync_never_replaces_the_tar(fw):
     row.run()
     assert row.wait() == 0 and row.toasts == ["Can't write to the card"] and not row.flashed
     assert card.files[TAR] == b'old' and PART not in card.files and not card.of('rename')
+
+
+def test_the_updater_never_flashes_a_tar_that_failed_its_final_sync(fw):
+    card = slot(fw, {TAR: b'old'})
+    fw.mock('fw_fsync', lambda fd, *_: -1 if card.names[fd - 100] == TAR else 0)
+    row = pressed(fw)
+    Net(fw, replies())
+    row.run()
+    assert row.wait() == 0 and row.toasts == ["Can't write to the card"] and not row.flashed
+    assert PART not in card.files and card.files[TAR] == BODY
 
 
 def test_a_download_finished_off_the_page_waits_for_the_card_update(fw):

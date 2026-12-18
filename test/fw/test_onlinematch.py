@@ -355,9 +355,15 @@ def album(fw, card, paths, answers, shadow=b''):
 
 def test_a_track_written_goes_through_its_part_file(fw):
     card = Card(fw, b'/a/1.flac')
+    opened = []
+    fw.mock('fw_fopen', lambda p, *_: opened.append(C.string_at(p)) or 17)
+    fw.mock('fw_fileno', lambda f, *_: f)
     state, job, asked = album(fw, card, [b'/a/1.flac'], [LRC_SAVED])
     assert state == LJ_DONE and job.saved == 1 and asked == [(b'1.flac', b'/a/1.lrc.part')]
     assert card.log == [('rename', b'/a/1.lrc.part', b'/a/1.lrc')]
+    assert opened == [b'/a/1.lrc']
+    assert [n for n, _ in fw.calls() if n in ('fw_rename', 'fw_fsync', 'fw_fclose')] == ['fw_rename', 'fw_fsync', 'fw_fclose']
+    assert fw.calls('fw_fsync')[-1][1][0] == 17
 
 
 def test_a_saved_track_removes_its_shadow_copy_after_the_rename(fw):
@@ -853,9 +859,10 @@ class Copy:
 
 
 def test_a_copy_goes_through_a_part_file(fw):
-    copy = Copy(fw, b'x' * 10000)
+    copy = Copy(fw, b'x' * 10000, opens=3)
     assert copy.fn(b'/tmp/oslyric_1', b'/a/1.lrc') == 1
-    assert copy.opened == [b'/tmp/oslyric_1', b'/a/1.lrc.part'] and copy.written == b'x' * 10000
+    assert copy.opened == [b'/tmp/oslyric_1', b'/a/1.lrc.part', b'/a/1.lrc'] and copy.written == b'x' * 10000
+    assert [n for n, _ in fw.calls() if n in ('fw_rename', 'fw_fsync')] == ['fw_rename', 'fw_fsync']
     assert copy.card.log == [('unlink', b'/a/1.lrc.part'), ('rename', b'/a/1.lrc.part', b'/a/1.lrc')]  # cleared first
 
 

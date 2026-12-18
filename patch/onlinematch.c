@@ -2,6 +2,7 @@
  * LRCLIB alone (no Kugou or NetEase), and its cover match MusicBrainz's Cover Art Archive and
  * iTunes before stock's Kugou search. */
 #include "peq.h"
+#include "card_sync.h"
 
 /* part joined into out, the odd ones percent-encoded and, with lucene, a backslash before each "
  * and \ (MusicBrainz's query syntax); 0 if it does not fit in n. */
@@ -233,6 +234,7 @@ int album_lyrics(lyr_job *job, const lyr_track *t, int n,
             continue;
         }
         if ((got == LRC_SAVED || got == LRC_PLAIN) && !rename(part, lrc)) {
+            sync_file(lrc);
             if (*t[i].shadow) unlink(t[i].shadow);
             ++job->saved, answered = 1, unanswered = 0;
             continue;
@@ -481,7 +483,10 @@ static int lrc_copy(const char *tmp, const char *lrc) {
     while (ok && (got = fread(buf, 1, sizeof buf, in))) ok = fwrite(buf, 1, got, out) == got;
     if (in) fclose(in);
     if (out && fclose(out)) ok = 0; /* a failed write shows at close */
-    if (ok && !rename(part, lrc)) return 1;
+    if (ok && !rename(part, lrc)) {
+        sync_file(lrc);
+        return 1;
+    }
     unlink(part);
     return 0;
 }

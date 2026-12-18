@@ -1045,6 +1045,22 @@ def saved(reset):
     return q, said
 
 
+def test_a_failed_final_sync_does_not_report_a_successful_settings_export(saved):
+    q, said = saved
+    syncs = []
+    q.fw.mock('fw_fileno', lambda f, *_: f)
+
+    def sync(fd, *_):
+        syncs.append(q.disk.open[fd][0])
+        return -1 if syncs[-1] == BACKUP else 0
+
+    q.fw.mock('fw_fsync', sync)
+    q.tap('Export Settings')
+    assert syncs == [BACKUP + '.tmp', BACKUP]
+    assert said[-1] == 'Could not export settings' and not q.disk.open
+    assert BACKUP in q.flash.files and BACKUP + '.tmp' not in q.flash.files
+
+
 def test_local_preferences_and_accounts_do_not_change_the_backup(saved):
     q, said = saved
     files = q.flash.files

@@ -3,6 +3,7 @@
  */
 #include "card_paths.h"
 #include "peq.h"
+#include "card_sync.h"
 
 /* The tag in a releases/latest redirect, ".../releases/tag/1.3.4": what follows the last '/'. */
 const char *netupdate_tag(const char *location) {
@@ -737,9 +738,8 @@ static int update(void) {
      * cancel too, not "Can't write". */
     if (nu.cancel) state = NU_CANCELLED;
     if (state == NU_DONE) {
-        if (rename(NU_FILE ".part", NU_FILE)) state = NU_CARD;
-        void *dir = fopen("/mnt/mmc", "r"); /* the rename's directory entry, before stock flashes */
-        if (dir) fsync(fileno(dir)), fclose(dir);
+        if (rename(NU_FILE ".part", NU_FILE) || !sync_file(NU_FILE)) state = NU_CARD;
+        sync_file("/mnt/mmc"); /* the rename's directory entry, before stock flashes */
     }
     /* Kept for the next press to carry on from: what the network left, and what leaving the page
      * did (nu.cancel 2). A press's own cancel, a card error and a damaged part delete it. */

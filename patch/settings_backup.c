@@ -1,6 +1,7 @@
 /* Reset Settings: take player preferences to another Q2. The card supplies only bounded numbers.
  * All section and key names come from the firmware, all other lines from this player's config. */
 #include "navigation.h"
+#include "card_sync.h"
 
 #define CONFIG "/mnt/data/config.ini"
 #define BACKUP "/mnt/mmc/Q2 Pod Settings.q2"
@@ -311,8 +312,9 @@ int settings_transfer(void *ctx, event_t *event) {
         b.checksum = hash_bytes(schema, (const unsigned char *)b.value, sizeof b.value);
         if (ok && card_mounted() && g_usblink_status != 2) {
             if (BLOB_IO(BACKUP, b, 1)) {
+                int synced = sync_file(BACKUP);
                 sync_directory("/mnt/mmc");
-                toast(tr("Settings saved to SD card"));
+                toast(synced ? tr("Settings saved to SD card") : tr("Could not export settings"));
                 return 0;
             }
             unlink(BACKUP ".tmp");
