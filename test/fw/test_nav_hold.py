@@ -3693,7 +3693,8 @@ def test_resume_checks_the_current_files_end_before_seeking(player, recs, saved)
     old = places_file((key_of(LONG), saved))
     player.card.files[RESUME_FILE] = old
     player.play([recs(path=LONG)], total=3600)
-    player.poll(0), player.poll(1), player.poll(2)
+    player.poll(0), player.poll(1)
+    player.poll(saved + 1 if saved < 3600 - EDGE else 2)  # the clock follows a successful seek
     assert player.seeks == ([saved] if saved < 3600 - EDGE else [])
     assert player.card.files[RESUME_FILE] == old
 
