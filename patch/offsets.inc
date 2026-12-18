@@ -15,6 +15,8 @@
 #define IM_WIDGET 0x04 /* input_method_t's editing target, input_method_request @0x65cc78 */
 #define IM_KEYBOARD                                                                                \
     0x0c /* the default input method's open keyboard window, 0 once it closes (@0x6a314c) */
+#define KB_LETTER_TIMER 0x104 /* keyboard_t: an opt: key's letter is open to its next press, keyboard_on_key */
+#define EDIT_MODEL 0xc8       /* edit_t's text_edit_t, edit_set_cursor */
 #define W_EMITTER 0x60
 #define W_ASTYLE 0x64 /* widget_update_style reads it at 0x675750; 0x74 is the vtable */
 #define ALIGN_H_LEFT 2 /* stock's align_h_t, in a style's text_align_h */

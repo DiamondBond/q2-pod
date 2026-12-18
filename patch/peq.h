@@ -1036,6 +1036,7 @@ enum { HOME_MARK_DEFAULT, HOME_MARK_DOT, HOME_MARK_CHEVRON, HOME_MARK_NONE };
 int card_theme_home_mark(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);
+void kb_cursor(widget_t *kb); /* kb_cursor.c: a held space bar slides the cursor */
 /* The firmware's own card folders, .<each>, never a card app's: the App Store lists no app by one
  * (a remove deletes .<id> whole), and a q2app in one is no manifest (valid_id). */
 #define CARD_RESERVED "coverflow", "downpic", "q2", "sldp", "tidal"

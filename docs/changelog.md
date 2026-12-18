@@ -5,6 +5,7 @@
   - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.
   - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
+  - Fix a typo without deleting back to it: hold the keyboard's space bar until the keys fade, then slide to move the cursor through a name, search or password.
   - **System settings → Bluetooth → Headset Button Test** shows which button presses reach the Q2 without changing playback.
   - Long list titles show both ends before they scroll, so you can tell a live recording from a remaster at a glance.
   - Choose a car or speaker that should see only **Q2 Pod**, not your songs. With it connected, turn on **System settings → Bluetooth → Hide Track Info**. Its playback buttons still work.
