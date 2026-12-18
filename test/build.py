@@ -582,6 +582,64 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
+def aic_clocks(module):
+    """Run the packaged aic_startup and aic_shutdown with the kernel clock calls recorded."""
+    import struct
+    from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0
+
+    text, data, dai, stream = 0x10000, 0x20000, 0x30000, 0x31000
+    u = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32)
+    u.mem_map(text, 0x50000)
+    u.mem_write(text, module[0x70:0x70+0x2330])
+    # V1.39 .rel.text. Resolve the HI16 and LO16 of each clock call and aic_datas.
+    rate, prepare, enable, disable, unprepare = range(0x40000, 0x40050, 16)
+    symbols = {139: rate, 146: prepare, 153: data, 181: disable, 192: enable, 196: unprepare}
+    for off, info in struct.iter_unpack('<II', module[0x4d58:0x5db0]):
+        if (0x540 <= off < 0x5cc or 0x13c0 <= off < 0x1574) and info >> 8 in symbols:
+            base = symbols[info >> 8]
+            u.mem_write(text+off, struct.pack('<H', {5: base >> 16, 6: base & 0xffff}[info & 255]))
+    calls = []
+    def call(cpu, address, size, ctx):
+        calls.append((address, cpu.reg_read(UC_MIPS_REG_A0)))
+        cpu.reg_write(UC_MIPS_REG_V0, -5 if calls[-1] == fail else 0)
+        cpu.reg_write(UC_MIPS_REG_A0, 0)  # caller-saved
+    for address in (rate, prepare, enable, disable, unprepare):
+        u.mem_write(address, struct.pack('<II', 0x03e00008, 0))  # jr ra; nop
+        u.hook_add(UC_HOOK_CODE, call, begin=address, end=address)
+    def run(entry):
+        u.reg_write(UC_MIPS_REG_A0, stream)
+        u.reg_write(UC_MIPS_REG_A1, dai)
+        u.reg_write(UC_MIPS_REG_RA, 0x50000)
+        u.reg_write(UC_MIPS_REG_SP, 0x5fff0)
+        u.emu_start(text+entry, 0x50000, count=300)
+        assert u.reg_read(UC_MIPS_REG_SP) == 0x5fff0
+        return u.reg_read(UC_MIPS_REG_V0)
+    gate, rx, tx = 1, 2, 3
+    u.mem_write(dai+4, struct.pack('<I', 1))
+    u.mem_write(data+256+212, struct.pack('<3I', gate, rx, tx))
+    for direction, clk in enumerate((tx, rx)):
+        u.mem_write(stream+48, struct.pack('<I', direction))
+        take = [(prepare, clk), (enable, clk), (prepare, gate), (enable, gate)]
+        drop = [(disable, clk), (unprepare, clk)]
+        fail = None
+        for freq in (0, 44100):
+            # Stock changes rate on playback with sys_freq set, capture with it clear.
+            u.mem_write(data+256+232+16*direction, struct.pack('<I', freq))
+            before = [(rate, clk)] if bool(freq) != direction else []
+            calls.clear()
+            assert run(0x13c0) == 0
+            assert calls == before + take
+            calls.clear()
+            run(0x540)
+            assert calls == [(disable, gate), (unprepare, gate)] + drop
+        u.mem_write(data+256+232+16*direction, struct.pack('<I', direction))
+        for i, cleanup in enumerate(([], [(unprepare, clk)], drop, [(unprepare, gate)] + drop)):
+            fail = take[i]
+            calls.clear()
+            assert run(0x13c0) == 0xfffffffb  # -EIO
+            assert calls == take[:i+1] + cleanup
+
 def dac_filter(module):
     """Run V1.39's relocated dac_set_filter with I²C transfers and msleep recorded."""
     import struct
@@ -715,7 +773,7 @@ def validate_assets(directory):
         return pages[key]
     # Stock's other executables and libraries ship their .pdr zeroed too (build.py zero_pdr), each otherwise stock's;
     # hciplayer's, patched, too.
-    from build import zero_pdr, DAC_CODEC, patch_dac_filter, PTHRES, patch_pthres
+    from build import zero_pdr, DAC_CODEC, patch_dac_filter, AIC, patch_aic_clocks, PTHRES, patch_pthres
     for rel in ('usr/bin/shairport', 'release/bin/libawtk.so', 'usr/lib/libasound.so.2.0.0'):
         old = read('stock.squashfs', rel)
         assert read('rootfs.squashfs', rel) == zero_pdr(old, rel) != old, rel
@@ -750,7 +808,7 @@ def validate_assets(directory):
     patched_ui = set(UI_ASSETS)
     assert set(changed) == {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
-        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, PTHRES, *WEB} | {
+        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, PTHRES, *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
         xx+n for n in STOCK_NAMED_ICONS}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
@@ -784,6 +842,10 @@ def validate_assets(directory):
     assert changed[DAC_CODEC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_dac_filter(old) and len(new) == len(old)
     dac_filter(new)
+    old, new = read('stock.squashfs', AIC), read('rootfs.squashfs', AIC)
+    assert changed[AIC] == dict(original_sha256=sha(old), sha256=sha(new))
+    assert new == patch_aic_clocks(old) and len(new) == len(old)
+    aic_clocks(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)

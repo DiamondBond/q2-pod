@@ -604,6 +604,7 @@ BT_SILENCE_SITES = ((0x41463c, 0x8e460030, 'j', 'timeout'), (0x414664, 0x0000282
 # platform_init's crash watchdog forks pgrep every 2 s; 10 s is still quick to reboot a dead UI.
 WATCHDOG = 'usr/bin/checkappprocess.sh'
 DAC_CODEC = 'module_driver/codec_cs43131.ko'
+AIC = 'module_driver/soc_aic.ko'
 PTHRES = 'usr/lib/ts/pthres.so'
 WATCHDOG_SLEEP = (b'\tsleep 2\n', b'\tsleep 10\n')
 # The config a reset copies to /mnt/data: Enlarged Album Art (10 s wait) and Standby start off. So does stock's Wheel Function: Q2 Pod runs stock in Volume Mode whatever the key holds (WHEEL_MODE), and a Q2 reset here and returned to stock gets Menu Mode, the default stock's changelog names and a missing key gives (the shipped file says 1).
@@ -2721,6 +2722,27 @@ def patch_dac_filter(raw):
     image[0x6294+len(pairs)*16:0x633c] = bytes((21-2*len(pairs))*8)
     return bytes(image)
 
+def patch_aic_clocks(raw):
+    """Balance the V1.39 AIC's gate and direction clocks, including failed opens."""
+    check(sha(raw) == '97b141982aa39a0551aa0505cbf041ab4001d4a136bc3b5637ca11a1292d591c',
+          'Unexpected AIC module')
+    code, syms = assemble('aic_clocks', 0x10000)
+    check(len(code) == 0x1504, 'Unexpected AIC clock patch size')
+    image = bytearray(raw)
+    # Keep shutdown's final clk_disable_unprepare, startup's epilogue and
+    # clk_set_rate. The two callers of acquire share the same relocations.
+    for start, end in ((0x540, 0x5a4), (0x1410, 0x1448), (0x1464, 0x14a8), (0x14c4, len(code))):
+        image[0x70+start:0x70+end] = code[start:end]
+    # .rel.text: keep aic_datas at 0x55c and the calls at 0x5a4 and 0x5b4.
+    # Replace startup's pairs with R_MIPS_HI16/LO16, unused slots with R_MIPS_NONE.
+    image[0x4f08:0x4f38] = bytes(0x30)
+    image[0x55c0:0x55f8] = bytes(0x38)
+    image[0x5608:0x5638] = bytes(0x30)
+    for i, (label, symbol) in enumerate((('prepare', 146), ('enable', 192), ('undo', 196))):
+        at = syms[label] - 0x10000
+        struct.pack_into('<4I', image, 0x55c0+i*16, at, symbol<<8 | 5, at+4, symbol<<8 | 6)
+    return bytes(image)
+
 def bt_silence():
     """tools/bt_silence.S linked at BT_SILENCE: its bytes and symbols."""
     return assemble('bt_silence', BT_SILENCE, f'-DBUDGET={BT_SILENCE_SAMPLES}')
@@ -3516,6 +3538,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         p = p[:line.start()]+p[line.end():]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (DAC_CODEC, patch_dac_filter, 'codec_cs43131.ko'),
+                            (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),
                             *((p, lambda d, p=p: patch_web(p, d), p.rsplit('/', 1)[-1]) for p in WEB)):
         original = cat(path)

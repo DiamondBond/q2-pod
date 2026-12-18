@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - When the wired audio stream closes, the Q2 now releases its hold on the audio clock.
   - With one network enabled, **Smart Wi-Fi** can try the last channel first when it wakes automatically. A miss starts a full scan straight away. Opening the Wi-Fi page skips this shortcut, and explicit scan lists take precedence.
   - Cover Flow, Centred Now Playing and At a Glance skip cover art with incomplete pixel rows. Square placeholders need less work to draw.
   - Wi-Fi bars now handle spaces before the driver’s signal reading.

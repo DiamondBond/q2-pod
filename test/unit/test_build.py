@@ -350,6 +350,22 @@ def test_dac_filter_refuses_an_unknown_module_or_a_function_that_would_not_fit(m
     assert struct.unpack_from('<4I', patched, 0x6294) == (0x12ec, 0x1205, 0x12f0, 0x1206)
 
 
+def test_aic_clocks_require_the_stock_module_and_layout(monkeypatch):
+    raw = bytes(0x6800)
+    with pytest.raises(ValueError, match='Unexpected AIC module'):
+        build.patch_aic_clocks(raw)
+    monkeypatch.setattr(build, 'sha', lambda _: '97b141982aa39a0551aa0505cbf041ab4001d4a136bc3b5637ca11a1292d591c')
+    monkeypatch.setattr(build, 'assemble', lambda *_: (bytes(0x1508), {}))
+    with pytest.raises(ValueError, match='Unexpected AIC clock patch size'):
+        build.patch_aic_clocks(raw)
+    labels = dict(prepare=0x1146c, enable=0x11484, undo=0x114cc)
+    monkeypatch.setattr(build, 'assemble', lambda *_: (b'x' * 0x1504, labels))
+    patched = build.patch_aic_clocks(raw)
+    assert len(patched) == len(raw)
+    assert patched[0x70+0x5a4:0x70+0x5cc] == bytes(0x28)
+    assert struct.unpack_from('<4I', patched, 0x55c0) == (0x146c, 0x9205, 0x1470, 0x9206)
+
+
 def zones():
     demo = image()
     start = build.fileoff(demo, 0x782f90)
