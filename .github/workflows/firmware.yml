@@ -28,6 +28,11 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib clang lld llvm unzip ffmpeg lame
           libavcodec-dev libavutil-dev libmad0-dev libssl-dev pkg-config busybox-static
       - run: pip install -r requirements.txt -r test/unit/requirements.txt gcovr==8.4
+      - name: Compile the MPRIS helper  # its host and Q2 libc declarations differ
+        run: |
+          cc -std=gnu99 -Wall -Wextra -Werror -c patch/mpris.c -o "$RUNNER_TEMP/mpris-host.o"
+          clang --target=mipsel-linux-gnu -march=mips32r2 -mfp64 -mnan=2008 -ffreestanding \
+            -Wall -Wextra -Werror -c patch/mpris.c -o "$RUNNER_TEMP/mpris-q2.o"
       - run: mkdir -p "$RUNNER_TEMP/c-coverage" && echo "Q2_COV=$RUNNER_TEMP/c-coverage" >> "$GITHUB_ENV"
       - name: Firmware tests  # test/unit runs in tests.yml; on every CPU here and under ASan (docs/building.md#firmware-tests)
         run: pip install pytest-xdist==3.8.0 && PATH="$PWD/test/coverage:$PATH" python3 -m pytest test/fw -q -n logical --dist loadfile --max-worker-restart 0
