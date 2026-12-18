@@ -60,7 +60,10 @@ enum {
     QA_IMPORT_PLAYLISTS,
     QA_REPAIR_PLAYLIST,
     QA_SORT,
-    QA_SAVE_QUEUE
+    QA_SAVE_QUEUE,
+    QA_START_RANGE,
+    QA_ADD_RANGE,
+    QA_CANCEL_RANGE
 };
 #define QM_SORTS 4 /* qm_choice: the held row's list's orders, after the play modes */
 #define QM_APP 5   /* and a card app's options (addon.c): addon_menu_text's rows, none ticked */
@@ -92,6 +95,7 @@ static widget_t *qm_under(void) {
  * add reads them (0x503318), any other row's 0xf001. 0 for a song's own row, in a list or
  * playing, whose add stays stock's; but a Search song's is its own: stock's reads the showlist. */
 int qm_own_songs(void) {
+    if (qm.qm_action == QA_ADD_RANGE) return qm.qm_kind == QM_SONG && qm.qm_cls == 1 ? 1 : 0xf001;
     return (qm.qm_kind == QM_SONG && !qm.qm_search) || qm.qm_kind == QM_PLAYING ? 0
            : qm.qm_kind == QM_FOLDER                                            ? 1
                                                                                 : 0xf001;
@@ -469,13 +473,21 @@ static int qm_run(const void *unused) {
         fav_told(r, a == QA_FAV);
         st.np_seen = 0; /* the menu's close drew Now Playing's heart before the change: again */
         if (a == QA_UNFAV && cls == 0xf00a)
-            g_delete_flag = 1;          /* My Fav reloads, as Now Playing's heart (0x54061c) */
-    } else if (r && a == QA_PLAYLIST) { /* the playlist page's add mode adds the selected row */
+            g_delete_flag = 1; /* My Fav reloads, as Now Playing's heart (0x54061c) */
+    } else if (a == QA_START_RANGE || a == QA_CANCEL_RANGE) {
+        if (r && qm_under() == qm.qm_page)
+            range_mark(qm.qm_page, qm_list(), qm.qm_browse, a == QA_START_RANGE);
+    } else if (r && (a == QA_PLAYLIST || a == QA_ADD_RANGE)) {
         unsigned n = 1;
         qm_songs_free();
         /* a row of songs' own now: the picker covers its page, so its row can't be read at the
          * pick. None, or more than one add writes (PL_ADD_MAX), is refused before the picker. */
-        if (qm_own_songs())
+        if (a == QA_ADD_RANGE) {
+            if (qm_under() != qm.qm_page) return 0;
+            qm.qm_songs = range_songs(qm.qm_page, qm_list(), qm.qm_browse);
+            if (!qm.qm_songs) return 0;
+            n = deque_size(qm.qm_songs);
+        } else if (qm_own_songs())
             n = deque_size(qm.qm_songs = qm_collect(r));
         else
             qm_select();
@@ -488,7 +500,7 @@ static int qm_run(const void *unused) {
             "localmusic/playlist_page",
             (void *)(long)((qm.qm_kind == QM_PLAYING ? 0x20000 : 0x10000) | cls));
         widget_t *top = window_manager_get_top_window(window_manager());
-        if ((qm.qm_kind != QM_SONG || qm.qm_search) &&
+        if ((qm.qm_kind != QM_SONG || qm.qm_search || a == QA_ADD_RANGE) &&
             !tk_strcmp(widget_get_prop_str(top, "name", ""), "playlist_page")) {
             st.qm_playlist = top;
             qm_playlist_bind(top, 0, qm_playlist_pick);
@@ -621,6 +633,9 @@ static int qm_open(const void *info) {
         page = window_manager_get_top_window(wm);
         if (page != st.np_win) return 0;
     }
+    int range =
+        !qm.qm_choice && (qm.qm_kind == QM_SONG || qm.qm_kind == QM_COVERFLOW) && st.qm_rows > 1;
+    int marked = range && range_marked(page, qm_list(), qm.qm_browse);
     navigator_to("dialog/sortselect_dialog");
     widget_t *dialog = window_manager_get_top_window(wm);
     if (dialog == page) return 0;
@@ -773,6 +788,10 @@ static int qm_open(const void *info) {
         acts[n++] = QA_NEW_PLAYLIST;
         acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
     }
+    if (marked)
+        acts[n++] = QA_ADD_RANGE, acts[n++] = QA_CANCEL_RANGE;
+    else if (range)
+        acts[n++] = QA_START_RANGE;
     unsigned orders_n;
     int order;
     if (qm_orders(&orders_n, &order)) acts[n++] = QA_SORT; /* last: the list's, not the album's */
@@ -800,7 +819,10 @@ static int qm_open(const void *info) {
                                         N_("Import Playlists"),
                                         N_("Repair Playlist"),
                                         0,
-                                        N_("Save Queue as Playlist") };
+                                        N_("Save Queue as Playlist"),
+                                        N_("Start Range"),
+                                        N_("Add Range to Playlist"),
+                                        N_("Cancel Range") };
     char rated[128];
     /* stock sortselect row styles */
     int painted = own_hold(), pitch = painted ? theme()->page_row : QM_ROW;
