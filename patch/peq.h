@@ -310,6 +310,17 @@ typedef struct {
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
+/* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
+ * lift. */
+#define NL_LEVELS 3 /* Off, Low, High */
+typedef struct {
+    double heard;     /* the level heard, as mean square */
+    float lift, room; /* what it asks for, and the most the peaks allow */
+    float gain;       /* what the last frame got */
+    int on;
+} night_dsp;
+void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level,
+               float before);
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
 typedef struct {
