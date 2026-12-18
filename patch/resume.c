@@ -305,7 +305,7 @@ void ringnav_hand_over(void) {
     if (st.charge_held) switch_charge_enable(1);
     /* An app's software mixer would be capped by the headset's absolute volume, left at the Q2's:
      * open it to the maximum volume limit. Demo syncs it back on return. */
-    if (pod_value(POD_BT_LINK) && g_bluetoothflag && bt_linkstatus &&
+    if (pod_value(POD_BT_LINK) && g_bluetoothflag && bt_linkstatus && !headset_phone_link() &&
         (unsigned)btctl_transport_get_volume() <= 127)
         btctl_transport_set_volume(((g_maxvolume < 100 ? g_maxvolume : 100) * 127 + 50) / 100);
     ringnav_clean_end(); /* the watchdog would outlive demo's kill; nothing to report */

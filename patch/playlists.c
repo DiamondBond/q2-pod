@@ -576,6 +576,13 @@ done:
         toast(tr("Could not save playlist"));
 }
 
+/* A volume window can cover our modal dialog while its UI loop is running. */
+int confirm_active(void) {
+    if (st.confirm_verb) return 1;
+    widget_t *top = window_manager_get_top_window(window_manager());
+    return top && !strcmp(widget_get_prop_str(top, "name", ""), "confirminfo_dialog");
+}
+
 /* A confirm whose second cell says verb, under a theme that dresses it the tray (a row action's:
  * the prompt's own text isn't read) or the page. A newline in text starts a second line: stock's
  * two-line prompt, kind 2, which reads that line at its context's 0x208. */

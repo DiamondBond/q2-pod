@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.
   - When a library rescan or a Tidal download adds songs above the one you selected, it stays in place. A brief count shows how many appeared above it.
   - When the wired audio stream closes, the Q2 now releases its hold on the audio clock.

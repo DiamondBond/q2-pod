@@ -1636,6 +1636,191 @@ def test_receive_audio_off_makes_a_two_way_device_one_the_q2_sends_to(fw, receiv
     assert asked == [b'AA:BB:CC:DD:EE:FF'] * 4  # getBtService answers 0, 1, 2, 3 in turn
 
 
+PHONE = 'AA:BB:CC:DD:EE:FF'
+RECEIVER = b'bluetoothrecv_page'
+
+
+@pytest.fixture
+def incoming(fw, mcl):
+    """Stock has settled on receiving A2DP. The timer opens the page at 1, its init stops playback and sets 2."""
+    Config(fw)
+    flags(fw, receiving=1)
+    links(fw, (3, PHONE))
+    mcl.type = 1
+    player, opened = Player(fw), []
+    flag = fw.var('bt__recv_pageflag', C.c_ubyte)
+    def enter(page, *_):
+        opened.append(C.string_at(page))
+        player.status, flag.value = STOPPED, 2
+        return 23
+    fw.mock('navigator_to', enter)
+    timer = fw.fn('headset_bt_receive', C.c_int, C.c_char_p)
+    return player, flag, opened, lambda: timer(RECEIVER)
+
+
+@pytest.mark.parametrize('kind, answer', [(1, 10), (0xf001, 10), (1, 4), (0xf001, 0), (1, -1)])
+def test_only_accept_lets_the_receiver_stop_local_music(fw, mcl, st, incoming, kind, answer):
+    player, flag, opened, timer = incoming
+    mcl.type = kind
+    asked = []
+    def confirm(name, prompt, *_):
+        asked.append((C.string_at(name), C.string_at(prompt + 8), st('confirm_verb', C.c_char_p).value,
+                      flag.value, player.status, list(opened)))
+        return answer
+    fw.mock('navigator_to_with_context', confirm)
+    assert timer() == (23 if answer == 10 else 0)
+    if answer != 10:
+        assert flag.value == 0
+        flag.value = 1  # stock reporting the same link again must not ask twice
+    assert timer() == 0
+    assert asked == [(b'dialog/confirminfo_dialog', b'Receive Bluetooth audio?', b'Accept', 0, PLAYING, [])]
+    assert (opened, player.status, flag.value) == (([RECEIVER], STOPPED, 2) if answer == 10 else ([], PLAYING, 0))
+    assert player.toggles() == 0
+
+
+@pytest.mark.parametrize('status, kind, app', [(PAUSED, 1, False), (STOPPED, 1, False),
+                                               (PLAYING, 0xf1, False), (PLAYING, 1, True)])
+def test_receiving_without_active_local_music_keeps_the_stock_path(fw, mcl, incoming, status, kind, app):
+    player, flag, opened, timer = incoming
+    player.status, mcl.type = status, kind
+    if app:
+        source(fw)
+    assert timer() == 23 and opened == [RECEIVER] and flag.value == 2
+    assert not fw.calls('navigator_to_with_context')
+
+
+@pytest.mark.parametrize('state', ['disabled', 'gone', 'incomplete'])
+def test_a_stale_request_cannot_interrupt_a_song(fw, incoming, state):
+    player, flag, opened, timer = incoming
+    if state == 'disabled':
+        Config(fw, BTRECEIVE='0')
+    elif state == 'gone':
+        links(fw, (4, PHONE))
+    else:
+        links(fw, (3, 'AA:BB'))
+    assert timer() == 0 and flag.value == 0 and not fw.calls('navigator_to_with_context')
+    assert not opened and player.status == PLAYING
+
+
+@pytest.mark.parametrize('change', ['disconnect', 'replacement', 'reconnect', 'usb', 'airplay', 'new request'])
+def test_accept_is_for_the_link_that_asked(fw, incoming, change):
+    player, flag, opened, timer = incoming
+    asked = []
+    def confirm(*_):
+        asked.append(flag.value)
+        if change == 'disconnect':
+            flags(fw, link=0)
+        elif change == 'replacement':
+            links(fw, (3, '11:22:33:44:55:66'))
+        elif change == 'reconnect':  # even the same MAC, judged afresh
+            fw.fn('headset_bt_service', C.c_int, C.c_char_p)(PHONE.encode())
+        elif change == 'usb':
+            fw.var('g_usblink_status', C.c_ubyte).value = 2
+        elif change == 'airplay':
+            fw.mock('airplayGetFlag', lambda *_: 2)
+        elif len(asked) == 1:
+            flag.value = 1
+            timer()  # a fresh request in the modal loop waits for its own answer
+        return 10
+    fw.mock('navigator_to_with_context', confirm)
+    assert timer() == 0 and opened == [] and player.status == PLAYING
+    assert asked == [0] and flag.value == (change == 'new request')
+
+
+def test_a_phone_waits_for_an_existing_confirmation(fw, incoming, st):
+    player, flag, opened, timer = incoming
+    top_window(fw, 'confirminfo_dialog')
+    assert timer() == 0 and flag.value == 1 and not fw.calls('navigator_to_with_context')
+    top_window(fw, 'volume_dialog')
+    st('confirm_verb', C.c_char_p).value = b'Delete'
+    assert timer() == 0 and flag.value == 1 and not fw.calls('navigator_to_with_context')
+    st('confirm_verb', C.c_char_p).value = None
+    top_window(fw, 'playing_page')
+    assert timer() == 0 and flag.value == 0 and len(fw.calls('navigator_to_with_context')) == 1
+    assert opened == [] and player.status == PLAYING
+
+
+def test_a_phone_dropping_during_a2dp_setup_is_not_a_headset_disconnect(fw, incoming):
+    player, flag, _, _ = incoming
+    started = threads(fw)
+    direction = fw.var('fw_ctx_bt_a2dp_direction', C.c_int)
+    flag.value, direction.value = 0, 2
+    poll(fw, player)
+    direction.value = 0
+    flags(fw, link=0)
+    poll(fw, player)
+    assert not started and player.toggles() == 0
+
+
+def test_bluetooth_settings_offer_the_button_test_only_for_a_headset(fw, incoming):
+    from test_btmeta import bluetooth_page
+    from test_nav_painters import click, row, switch
+    _, flag, _, timer = incoming
+    def rows():
+        ui, win, view = bluetooth_page(fw)
+        fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+        return ui, view
+    fw.mock('navigator_to_with_context', lambda *_: 4)
+    assert timer() == 0 and flag.value == 0
+    ui, view = rows()
+    assert not any(ui.text(c) == 'Headset Button Test' for c in view.walk())
+    privacy = row(ui, view, 'Hide Track Info')
+    assert switch(privacy) == 'switch_off'
+    click(ui, privacy)
+    assert switch(privacy) == 'switch_on'
+    fw.mock('getBtService', lambda *_: 2)
+    assert fw.fn('headset_bt_service', C.c_int, C.c_char_p)(b'11:22:33:44:55:66') == 2
+    links(fw, (3, '11:22:33:44:55:66'))
+    ui, view = rows()
+    assert row(ui, view, 'Headset Button Test') and switch(row(ui, view, 'Hide Track Info')) == 'switch_off'
+
+
+def test_a_declined_phone_is_not_an_output_for_volume_or_app_handover(fw, incoming, power):
+    from test_nav_loop import Headset, bt_link, hand_over
+    _, flag, _, timer = incoming
+    assert timer() == 0 and flag.value == 0
+    bt_link(fw)  # codec ready, output still set to Bluetooth and Control Device Volume on
+    headset = Headset(fw, 30)
+    headset.btvol(40, 20)
+    assert headset.gains == [(40, 20)]
+    hand_over(fw)
+    assert not fw.calls('fw_fork') and not fw.calls('btctl_transport_get_volume')
+    assert not fw.calls('btctl_transport_set_volume') and power('ended').value == 1
+
+
+def test_declining_a_phone_keeps_the_song_and_the_next_headset_works(fw, incoming):
+    player, flag, opened, timer = incoming
+    started = threads(fw)
+    service = fw.fn('headset_bt_service', C.c_int, C.c_char_p)
+    fw.mock('getBtService', lambda *_: 3)
+    assert service(PHONE.encode()) == 3  # a two-way device, direction not yet known
+    flag.value = 0
+    poll(fw, player)
+    assert len(started) == 1
+    flag.value = 1
+    poll(fw, player)
+    assert not hs(fw).linked and player.toggles() == 0
+    hs(fw).running = 0  # the first worker has retired
+    def decline(*_):
+        poll(fw, player)
+        return 4
+    fw.mock('navigator_to_with_context', decline)
+    assert timer() == 0 and not opened
+    poll(fw, player)
+    flags(fw, link=0)
+    poll(fw, player)
+    assert len(started) == 1 and player.status == PLAYING and player.toggles() == 0
+    assert not fw.fn('headset_phone_link', C.c_int)()
+    fw.mock('getBtService', lambda *_: 2)
+    assert service(b'11:22:33:44:55:66') == 2
+    flags(fw)
+    poll(fw, player)
+    assert len(started) == 2 and hs(fw).linked
+    flags(fw, link=0)
+    poll(fw, player)
+    assert player.toggles() == 1 and player.status == PAUSED
+
+
 def test_bt_init_registers_the_lists_and_callbacks_first(fw):
     fw.mock('btctl_create_daemon_thread', lambda *_: 23)
     assert fw.fn('headset_bt_init', C.c_int, C.c_void_p)(0x700) == 23

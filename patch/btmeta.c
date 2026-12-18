@@ -98,7 +98,7 @@ static int hide_click(void *label, event_t *event) {
     hide_text(label, on);
     return 0;
 }
-/* settings.c ringnav_btrows, with a device the Q2 plays to connected: 78 high, as stock's rows. */
+/* Privacy applies to any connected device, including a phone the user declined. */
 void btmeta_row(widget_t *view) {
     char key[16];
     hide_key(key);

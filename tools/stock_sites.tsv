@@ -249,6 +249,7 @@ demo	0x4f4218	0x4	check_cardmount_status	`lw $2, -0x77f0($18)`, before the only 
 demo	0x4f4aa8	0x4	on_wm_idle_status	1st of 2 calls to device_reboot, after "dialog/msginfo_dialog"; patch/system.c BT_ABNORMAL
 demo	0x4f4ac4	0x4	on_wm_idle_status	the only call to player_mainscheduling, after "dialog/msginfo_dialog"; tools/build.py MAINSCHEDULING_CALL
 demo	0x4f4cbc	0x4	on_wm_idle_status	2nd of 2 calls to device_reboot, after "dialog/msginfo_dialog"; patch/system.c BT_ABNORMAL
+demo	0x4f5104	0x4	on_wm_timer_dialog	call to navigator_to with "bluetoothrecv_page"; tools/build.py BT_RECEIVE_OPEN
 demo	0x4f54a0	0x4	on_wm_timer_dialog	`addiu $4, $17, 0x63d4, forming "/tmp/notfile"`, the delay slot of 1st of 2 calls to access, after "dialog/msginfo_dialog"; patch/crossfade.c fades_into
 demo	0x4f5564	0x4	on_wm_timer_dialog	`b +185 words` (1st of 13 such), before 2nd of 3 calls to navigator_window_is_exist, after "dialog/msginfo_dialog"; patch/playback.c UNPLAYABLE_NEXT_RET
 demo	0x4f5c54	0x4	navigator_create_page_by_name	`lw $25, GOT[dialog_modal]` (8th of 265 such), after "to_modal"; patch/library_scan.c full_click

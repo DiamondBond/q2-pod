@@ -794,7 +794,8 @@ int ringnav_btrows(widget_t *win, void *ctx) {
         widget_resize(row, I(row, W_W), 78);
         widget_restack(row, 4 + k);
     }
-    if (bt_linkstatus && !bt__recv_pageflag) {
+    if (!bt_linkstatus || bt__recv_pageflag) return result;
+    if (!headset_phone_link()) {
         widget_t *label = list_row_core(view, 0, 0, 0, 315, 0);
         widget_t *button = P(label, W_PARENT), *item = P(button, W_PARENT);
         widget_set_text_utf8(label, tr("Headset Button Test"));
@@ -802,9 +803,9 @@ int ringnav_btrows(widget_t *win, void *ctx) {
         widget_on(label, EVT_DESTROY, setting_gone, label);
         widget_resize(item, I(item, W_W), 78);
         widget_restack(item, 8);
-        btmeta_row(view);
-        if (sg.airpods.word) airpods_rows(view);
     }
+    btmeta_row(view);
+    if (sg.airpods.word) airpods_rows(view);
     return result;
 }
 /* A settings list's rows, stock's (in its table's order, each button named by its place there,

@@ -28,9 +28,11 @@ for result in (0,-7):
     passed()
 # An incoming link while a link thread waits for the saved device (BT_STATUS) is adopted; auto-link
 # skips while a listed one is connected (BT_AUTOLINK).
-from build import BT_STATUS, BT_AUTOLINK
+from build import BT_STATUS, BT_AUTOLINK, BT_RECEIVE_OPEN
 assert struct.unpack_from('<I',demo,fileoff(demo,BT_STATUS[0]))[0]==jal(payload_syms['headset_status_register'])
 assert struct.unpack_from('<I',demo,fileoff(demo,BT_AUTOLINK[0]))[0]==jal(payload_syms['headset_bt_autolink'])
+# The timer must ask before the receiver page can stop the player. Keep its page argument.
+assert struct.unpack_from('<II',demo,fileoff(demo,BT_RECEIVE_OPEN[0]))==(jal(payload_syms['headset_bt_receive']),0x248460f0)
 
 link=BtLinkMachine([]); link.call(address=payload_syms['headset_status_register'],args=(0,0,0,0),gap=0)
 assert [c[:3] for c in link.calls]==[('btctl_device_status_callback',payload_syms['headset_bt_status'],0)]

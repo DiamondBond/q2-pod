@@ -855,6 +855,7 @@ int output_volume(int way, int def);
 void output_volume_save(void);
 void headset_volume_key(char *key);
 void btmeta_link_changed(void); /* btmeta.c: refresh the receiver's privacy setting on wake */
+int headset_phone_link(void);
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
 int headset_button_test(int code);
 /* headset.c publishes one word to Bluetooth settings. Zero means unreported, including for
@@ -1021,6 +1022,10 @@ void card_rules_home(widget_t *list);
 unsigned card_rules_art(const char **cover, unsigned key);
 #define SPOT_GREY 0xffaaaaaau
 void toast(const char *text); /* navigation.c */
+/* playlists.c: a confirm whose second cell says verb; tray 1 the row action's tray, 0 the page; a
+ * newline in text starts its second line */
+int confirm_active(void);
+int confirm_over(const char *text, const char *verb, int tray);
 /* language.c: Q2 Pod's English in the language picked (the same pointer when it has no line; a
  * format keeps its checks), N_ marking a static table's English for the pack's list (translated
  * where it is shown), and the card's languages kept in step */
