@@ -13,7 +13,8 @@ SOCK = b'/tmp/q2-vault.sock'
 S_IFSOCK, S_IFLNK = 0o140000, 0o120000
 CALL = 'fw_pthread_mutex_lock fw_fopen fw_fseek fw_ftell fw_fseek fw_fread fw_fclose fw_pthread_mutex_unlock'.split()
 RETIRE = ('fw_pthread_mutex_lock fw_fopen fw_fseek fw_ftell fw_fseek fw_fopen fw_fwrite fw_fread fw_ferror fw_fflush fw_fileno fw_fsync '
-          'fw_fclose fw_fseek fw_fopen fw_fread fw_fwrite fw_fclose fw_fflush fw_fileno fw_fsync fw_fclose fw_rename fw_pthread_mutex_unlock '
+          'fw_fclose fw_fseek fw_fopen fw_fread fw_fwrite fw_fclose fw_fflush fw_fileno fw_fsync fw_fclose fw_rename '
+          'fw_fopen fw_fileno fw_fsync fw_fclose fw_pthread_mutex_unlock '
           'fw_pthread_join').split()
 
 
@@ -114,7 +115,8 @@ def test_without_a_secrets_app_the_upload_is_main_s(fw, values, reads):
     assert Upload(fw).run() == (1, 1, 1)
     names = [n for n, _ in fw.calls() if n not in ('tk_snprintf', 'fw_access') and not n.startswith(('fw_curl', 'fw_MD5'))]
     assert names == ['toolsReadConfig'] * reads + ['fw_pthread_create'] + CALL + RETIRE
-    assert len(read) == reads and card.opened == [(LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab')]
+    assert len(read) == reads and card.opened == [
+        (LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab'), (LOG, 'r')]
     assert len(net.to('listenbrainz')) == 1 and fw.var('scrobble__up', Up).app == b''
 
 
@@ -224,6 +226,8 @@ def test_only_a_socket_root_owns_is_asked(fw, mode, uid):
 def test_remove_takes_every_line_stock_reads_off_the_card(fw, file):
     result, card, net, vault = run(fw, file)
     assert result == (1, 1, 1) and strip(fw) == 1
+    assert card.opened[-1][0] == INI
+    assert [name for name, _ in fw.calls() if name in ('fw_rename', 'fw_fsync')][-2:] == ['fw_rename', 'fw_fsync']
     left = card.files[INI]
     assert b'tok' not in left and b'p&w' not in left and b'SK123' not in left
     assert b'key' in left and b'sec' in left  # the API pair stays
@@ -235,6 +239,13 @@ def test_a_remove_that_fails_leaves_the_file(fw, fail):
     result, card, net, vault = run(fw, FILE)
     card.fail.add(fail)
     assert strip(fw) == 0 and card.files[INI] == FILE and INI + '.tmp' not in card.files
+
+
+def test_remove_does_not_confirm_the_rewrite_after_a_failed_final_sync(fw):
+    _, card, _, _ = run(fw, FILE)
+    fw.mock('fw_fsync', lambda fd, *_: -1 if card.open[fd][0] == INI else 0)
+    assert strip(fw) == 0 and INI in card.files and INI + '.tmp' not in card.files
+    assert card.files[INI] != FILE  # already renamed, so no claim that the old file survived
 
 
 def test_remove_fails_when_stock_still_reads_a_login_there(fw):

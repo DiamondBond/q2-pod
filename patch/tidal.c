@@ -1,6 +1,7 @@
 /* Tidal cache (docs/internals.md#tidal-cache): each stream stock's Tidal thread plays is also
  * downloaded to the card, and a track already there plays from the card instead. */
 #include "peq.h"
+#include "card_sync.h"
 
 /* Take the extension (".flac", ".mp4") from the path, before any query or fragment. Return 0 for
  * a missing extension or ".tmp". A copy ending in ".tmp" would look like an unfinished download,
@@ -164,14 +165,6 @@ static int progress(void *stopped_at, long long a, long long b, long long c, lon
     return td.gen != td.want || (*at && (int)(now - *at) >= TIDAL_STOP_MS);
 }
 
-/* path on the card, synced (a folder: the names in it); 0 when it can't be opened or synced. */
-static int synced(const char *path) {
-    void *f = fopen(path, "r");
-    int ok = f && !fsync(fileno(f));
-    if (f) fclose(f);
-    return ok;
-}
-
 /* tmp remuxed by stock ffmpeg with the queue row's tags and, into a FLAC, its cover: Tidal's files
  * carry none, so played from the card (Tidal Downloads) a copy showed Unknown Artist and no art.
  * The remux is synced before it replaces tmp, as tmp was. On any failure, a sync too, tmp stays as
@@ -197,7 +190,7 @@ static void tag(const char *tmp, char (*tags)[TIDAL_TAG], int pic) {
         child_exit(127);
     }
     unsigned left = TIDAL_TAG_MS; /* a hung remux is killed: a failure, as any */
-    if (!ff_reap(pid, &left) && file_size(out) > 0 && synced(out) && !rename(out, tmp)) return;
+    if (!ff_reap(pid, &left) && file_size(out) > 0 && sync_file(out) && !rename(out, tmp)) return;
     if (!access(out, 0)) unlink(out);
 }
 
@@ -292,7 +285,7 @@ static void *download(void *unused) {
          * file is written back, so the folder's sync alone would leave it there at 0 bytes. Neither
          * result changes what is kept: the data was synced before the rename. */
         if (ok)
-            synced(TIDAL_DIR), synced(path), trim();
+            sync_file(TIDAL_DIR), sync_file(path), trim();
         else
             unlink(tmp);
     }

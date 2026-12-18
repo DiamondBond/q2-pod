@@ -716,10 +716,10 @@ def test_the_rewrite_holds_the_lock_and_writes_the_new_log_before_sent(fw):
     upload(fw, log)
     names = [(n, C.string_at(a[0]).decode() if n == 'fw_fopen' else '') for n, a in fw.calls()
              if n in ('fw_pthread_mutex_lock', 'fw_pthread_mutex_unlock', 'fw_fopen', 'fw_rename')]
-    assert names[-6:] == [('fw_pthread_mutex_lock', ''), ('fw_fopen', LOG), ('fw_fopen', LOG + '.tmp'), ('fw_fopen', LOG + '.sent'),
-                          ('fw_rename', ''), ('fw_pthread_mutex_unlock', '')]
+    assert names[-7:] == [('fw_pthread_mutex_lock', ''), ('fw_fopen', LOG), ('fw_fopen', LOG + '.tmp'), ('fw_fopen', LOG + '.sent'),
+                          ('fw_rename', ''), ('fw_fopen', LOG), ('fw_pthread_mutex_unlock', '')]
     syncs = [n for n, _ in fw.calls() if n in ('fw_fsync', 'fw_rename')]
-    assert syncs == ['fw_fsync', 'fw_fsync', 'fw_rename']  # both files on the card before the old log goes
+    assert syncs == ['fw_fsync', 'fw_fsync', 'fw_rename', 'fw_fsync']
 
 
 def test_a_second_start_while_one_runs_is_refused(fw):

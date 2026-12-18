@@ -6,6 +6,7 @@
   - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.
+  - The player now asks the card to finish saving downloaded updates, lyrics, scrobble files and settings backups under their final names.
   - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
   - If a setting such as Key Tone or 24-Hour cannot be saved, the row keeps its previous value and shows a message.
   - Fix a typo without deleting back to it: hold the keyboard's space bar until the keys fade, then slide to move the cursor through a name, search or password.
