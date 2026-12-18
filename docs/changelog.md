@@ -21,6 +21,7 @@
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
   - Lock Screen: **At a Glance** shows a CUE track's own time and length, as Now Playing does. It showed the place in the whole album file.
   - The screen dims three seconds before it turns off. Touch once to restore brightness without opening the row under your finger.
+  - A USB DAC gets 150 ms of silence when its sample rate changes, giving it time to lock before the first note.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - Renaming an EQ preset no longer replaces another preset whose name differs only in capital letters.
   - App Store: a release that lacks the app's program says **The download is not a usable app**. It used to show as installed, with nothing to open.
