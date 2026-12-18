@@ -276,6 +276,7 @@ demo	0x4fe464	0x4	switchBtPriority	`addu $4, $2, $4`, before the only call to bt
 demo	0x4fe468	0x4	switchBtPriority	`lw $2, 0x0($4)`, before the only call to btctl_set_codec_priority; tools/build.py LDAC_HQ
 demo	0x4fe474	0x4	switchBtPriority	`nop` (1st of 4 such), before the only call to btctl_set_codec_priority; tools/build.py LDAC_HQ
 demo	0x4fe480	0x4	switchBtPriority	`addiu $4, $zero, 0x16`, before 1st of 2 calls to btctl_set_ldac_quality; tools/build.py LDAC_HQ
+demo	0x4feab8	0x4	sendBtHeadsetPlayInfo	the only call to btctl_notify_track_changed; tools/build.py BT_TRACK
 demo	0x4ff92c	0x4	autoLinkBluetooth	the only call to checkPairDev; tools/build.py BT_AUTOLINK
 demo	0x501164	0x4	checkBluetoothStatus	1st of 2 calls to getBtService, after "hciconfig -a hci0 noauth"; tools/build.py BT_SERVICE
 demo	0x5013fc	0x4	checkBluetoothStatus	2nd of 2 calls to getBtService, after "[%s]"; tools/build.py BT_SERVICE

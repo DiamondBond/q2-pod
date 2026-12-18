@@ -3,7 +3,10 @@
  * reads what stock's own send reads: the play status, g_play_id3_info's tags (the file's name for
  * an empty title), the queue place and the play time. A change, or a position away from the one
  * expected (a seek), writes the record whole. Between records q2mpris runs the clock on from the
- * record's CLOCK_MONOTONIC stamp. */
+ * record's CLOCK_MONOTONIC stamp.
+ *
+ * Hide Track Info, a row on the Bluetooth page for the device connected, gives it only "Q2 Pod", in
+ * the record and in stock's own send. bluetoothd reads a track's text from the second. */
 #include "navigation.h"
 
 #define RECORD "/tmp/q2-bt/nowplaying" /* S90play makes the folder (tools/build.py BOOT_HOOK) */
@@ -16,7 +19,80 @@ static struct {
     int sec, playing;    /* the position it gave, and whether it was playing */
     unsigned seek_track; /* np_track() at a seek, 0 none */
     int seek_to, seek_pending, seek_paused;
+    char device[16]; /* the last device's hide_key, "" to read its setting again */
+    int hide;        /* that device's Hide Track Info, as last sent */
 } bm;
+
+/* What stock's sendBtHeadsetPlayInfo hands libbtctl, which copies it to bluetoothd. A number under
+ * 0 or a null text is left out of the receiver's answer. */
+typedef struct {
+    int track, tracks, length;
+    const char *title, *artist, *album, *genre;
+} bt_track;
+static const bt_track hidden = { -1, -1, -1, "Q2 Pod", 0, 0, 0 };
+
+/* Q2POD BTH and the connected device's address (as its volume's BTV), "" with none. */
+static void hide_key(char *key) {
+    headset_volume_key(key);
+    if (*key) key[2] = 'H';
+}
+static int hide_on(const char *key) { return config_value("Q2POD", key, 2, 0); }
+
+/* sendBtHeadsetPlayInfo's one btctl_notify_track_changed, at each track's start, on whichever
+ * thread started it. It reads the setting itself, as a track can start before the poll has seen a
+ * new device. While a device is still connecting, the last one's answer holds. */
+void ringnav_bt_track(const bt_track *track) {
+    char key[16];
+    hide_key(key);
+    btctl_notify_track_changed((*key ? hide_on(key) : bm.hide) ? &hidden : track);
+}
+
+/* Another device, or the row's click: bluetoothd keeps the last track it was sent, so a change of
+ * answer is sent now, not at the next track.
+ * ponytail: a device that hides, connecting after one that doesn't, could read the old title until
+ * this pass, at most 250 ms after the link; sending from stock's link callback would close that. */
+static void hide_sync(void) {
+    char key[16];
+    hide_key(key);
+    if (!*key || !strcmp(key, bm.device)) return;
+    int hide = hide_on(key);
+    /* stock's send does nothing until the codec is known */
+    if (bm.hide && !hide && *(const volatile int *)bt_showcoding <= 0) return;
+    memcpy(bm.device, key, sizeof key);
+    if (hide == bm.hide) return;
+    bm.hide = hide;
+    if (hide)
+        btctl_notify_track_changed(&hidden);
+    else
+        sendBtHeadsetPlayInfo(); /* nothing while stopped, as stock */
+}
+
+static void hide_text(void *label, int on) { list_toggle(label, tr("Hide Track Info"), on); }
+static int hide_click(void *label, event_t *event) {
+    char key[16];
+    hide_key(key);
+    if (!*key) return 0; /* gone since the row was built */
+    int on = !hide_on(key);
+    if (write_int_config(on, "Q2POD", key)) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    *bm.device = 0;
+    hide_text(label, on);
+    return 0;
+}
+/* settings.c ringnav_btrows, with a device the Q2 plays to connected: 78 high, as stock's rows. */
+void btmeta_row(widget_t *view) {
+    char key[16];
+    hide_key(key);
+    if (!*key) return;
+    widget_t *label = list_row(view, 0, 0, 0), *button = P(label, W_PARENT),
+             *item = P(button, W_PARENT);
+    hide_text(label, hide_on(key));
+    widget_on(button, EVT_CLICK, hide_click, label);
+    widget_resize(item, I(item, W_W), 78);
+    widget_restack(item, 8);
+}
 
 /* Stock reports the old position until Play: a seek while paused gives its target until then, or
  * until another track. */
@@ -48,6 +124,7 @@ void btmeta_poll(void) {
     unsigned t = time_now_ms(), at, n;
     if ((int)(t - next) < 0) return;
     next = t + 250;
+    hide_sync();
     int status = mclGetPlayStatus(); /* 1 stopped, 2 playing, 3 paused */
     const char *id3 = (const char *)g_play_id3_info, *name = 0;
     void *r = queue_now(&at, &n);
@@ -65,6 +142,13 @@ void btmeta_poll(void) {
     }
     if (status != 3) bm.seek_paused = 0;
     if (bm.seek_pending || bm.seek_paused) sec = bm.seek_to;
+    unsigned place = playback_place(at) + 1;
+    if (bm.hide) {
+        memcpy(title, hidden.title, strlen(hidden.title) + 1);
+        *artist = *album = *genre = 0;
+        total = 0;
+        place = 0;
+    }
     char text[2048]; /* mpris.c RECORD_MAX: four fields and the numbers fit with room to spare */
     int k =
         tk_snprintf(text, sizeof text,
@@ -72,7 +156,7 @@ void btmeta_poll(void) {
                     status == 2   ? "Playing"
                     : status == 3 ? "Paused"
                                   : "Stopped",
-                    title, artist, album, genre, total * 1000, playback_place(at) + 1);
+                    title, artist, album, genre, total * 1000, place);
     unsigned key = fnv(FNV_SEED, (const unsigned char *)text);
     int expected = bm.sec + (bm.playing ? (int)((t - bm.at) / 1000) : 0);
     if (key == bm.key && sec <= expected + SEEK_S && sec + SEEK_S >= expected && !bm.seek_pending)
