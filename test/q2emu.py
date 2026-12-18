@@ -4392,7 +4392,7 @@ class LyricSaveMachine(AlbumLyricsMachine):
         name=name[3:].split('@')[0]; a,b,c,d=[u.reg_read(r) for r in REGS]; ret=0
         if name=='fopen':
             path,mode=self.text(a),self.text(b)
-            if mode=='rb' and path in self.files or mode in ('wb','wbx') and not self.fail_write and not ('x' in mode and path in self.files):
+            if mode in ('r','rb') and path in self.files or mode in ('wb','wbx') and not self.fail_write and not ('x' in mode and path in self.files):
                 ret=0x2000000+16*len(self.open_files); self.open_files[ret]=[path,mode,0,b'']
         elif name=='fread':
             f=self.open_files[d]; data=self.files[f[0]][f[2]:f[2]+b*c]; f[2]+=len(data); u.mem_write(a,data); ret=len(data)//b
