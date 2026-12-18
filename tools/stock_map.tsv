@@ -285,6 +285,7 @@ demo	0x4e6bf4	0x480	tidal_genres_rows	Builds the genres list's rows (list_view_t
 demo	0x4e7ff4	0x480	tidal_main_rows	Builds Tidal's main list (list_view_tidalmain, scroll_view_tidalmain) once /tmp/josnfile is in.
 demo	0x4ec0cc	0x744	tidal_music_rows	Builds list_view_tidalmusic's rows (track_%d, imgcover_%d) for a Tidal music class.
 demo	0x4f0388	0xad4	tidal_viewall_rows	Builds a Tidal View All list (list_view_tidalviewall in scroll_view_tidalall) from parseTidalAlbumsJson's result, or shows Load Failure.
+demo	0x4f20e4	0x10c	low_battery_warning	Shows msg_autoshutdown and closes a USB mode, AirPlay or Bluetooth receiver page before power-off.
 demo	0x4f5b60	0x1bb8	navigator_create_page_by_name	Opens the named window and dispatches by page-name string to the matching page or dialog init.
 demo	0x4fd720	0x88	btctl_prompt_callback	Bluetooth prompt callback: on prompt 5 stores the formatted text in the prompt info and returns 1; others return 0.
 demo	0x4ffb80	0x200	openbluetooth_device_status_cb	Bluetooth device-status callback registered by openBluetooth: events 3 to 9 update the link list and set the link-ready flag.

@@ -684,6 +684,8 @@ KEY_EMITTED = (0x6b7a78, 0x24020001, 0x8ea20000)
 # device_standby's bal awake_screen after the resume from Standby becomes li $v0, 1: the screen stays dark,
 # so the resuming key acts as it does dark (Play plays, centre wakes).
 STANDBY_WAKE = (0x505ed8, 0x0411ff1d, 0x24020001)
+# check_lowbattery_state's final msg_autoshutdown, just before stock opens poweroff_page.
+LOW_BATTERY = (0x4f214c, 0x04111572)  # bal navigator_to_with_context
 # Auto-shutdown's times past stock's four (docs/internals.md#auto-shutdown-times, SHUTDOWN_TIMES): config_init keeps a
 # saved SAVEPOWERMODE only below 5 (sltiu $v1, $v0, 5), systemset_standby_rows makes time rows 2 to 5 (li $v0, 6 ends its
 # loop), and systemset_standby_row strcpy's a row's label from six 64-byte keys on its stack ($s4) by the row ($s2 << 6):
@@ -3103,6 +3105,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *KEY_ABORTED, 'A press the window changed under stays ended until its release')
     patch_word(patched, *KEY_EMITTED, 'A hold released inside its own dispatch leaves no mark')
     patch_word(patched, *STANDBY_WAKE, 'Standby resume stays dark')
+    patch_word(patched, *LOW_BATTERY, jal(ps['ringnav_low_battery']), 'save before the final battery warning')
     patch_word(patched, *SHUTDOWN_KEEP, 0x2c430001 + inc('SHUTDOWN_TIMES'), "a saved Auto-shutdown time past stock's four stays")
     patch_word(patched, *SHUTDOWN_ROWS, 0x24020002 + inc('SHUTDOWN_TIMES'), 'the Standby page lists every Auto-shutdown time')
     for address, old, new in SHUTDOWN_LABEL:

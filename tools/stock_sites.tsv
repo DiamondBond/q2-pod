@@ -236,6 +236,7 @@ demo	0x4eda98	0x4	tidal_tidal_mycollection_page_init	the load of $25 for the onl
 demo	0x4ee358	0x4	tidal_tidal_playmore_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_tidalplaymore"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x4eec24	0x4	tidal_tidal_user_loginout_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_tidal_out"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x4f078c	0x4	tidal_viewall_rows	the load of $25 for the only call to widget_move_resize, after "s_listitem_black"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
+demo	0x4f214c	0x4	low_battery_warning	the only call to navigator_to_with_context, after "msg_autoshutdown"; tools/build.py LOW_BATTERY
 demo	0x4f25dc	0x4	set_hscroll_label_attribute	the only call to widget_set_prop_int; tools/build.py HSCROLL_GAP
 demo	0x4f2db8	0x4	on_wm_keyup_before_fun	`beqz $2, +17 words` (2nd of 3 such); tools/build.py KEYLOCK_LIT
 demo	0x4f305c	0x4	on_wm_keylong_fun	the only call to navigator_back_to_home, after "bluetoothrecv_page"; tools/build.py HOLD_RETURN

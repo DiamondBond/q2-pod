@@ -324,6 +324,16 @@ static void all_drop(void) {
     if (!td.busy && dl_curl) curl_easy_cleanup(dl_curl), dl_curl = 0;
 }
 
+#define PAUSED_NAME ".paused"
+#define PAUSED_IDS TIDAL_DIR "/" PAUSED_NAME
+
+int tidal_paused(void) {
+    void *f = fopen(PAUSED_IDS, "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+
 /* Tidal Downloads' Clear All Downloads: every file in TIDAL_DIR, finished copies and .tmp ones;
  * .cache-size (a dot file, as trim and cached skip them) stays. There is no index: the list is the
  * folder. Under td.lock, with cleared counted: a download running or queued now renames nothing
@@ -337,7 +347,8 @@ void tidal_clear(void) {
     all_drop();
     void *d = opendir(TIDAL_DIR);
     for (struct dirent *e; d && (e = readdir(d));)
-        if (e->d_name[0] != '.')
+        if (e->d_name[0] != '.' || !strcmp(e->d_name, PAUSED_NAME) ||
+            !strcmp(e->d_name, PAUSED_NAME ".tmp"))
             tk_snprintf(path, sizeof path, TIDAL_DIR "/%s", e->d_name), unlink(path);
     if (d) closedir(d);
     pthread_mutex_unlock(td.lock);
@@ -847,6 +858,65 @@ int ringnav_tidal_track(void *a, void *b, void *c, void *d) {
     return ret;
 }
 
+/* Power can go away immediately after the final warning. Save only track IDs on this
+ * card, never URLs or credentials. The current song may finish during the save: the
+ * normal cache check on resume skips it. Stop the worker as Clear All does, leaving
+ * completed files alone. */
+static int track_id(const char *id) {
+    unsigned n = 0;
+    while (id && n < 40 && id[n] >= '0' && id[n] <= '9') ++n;
+    return n && !id[n];
+}
+
+void tidal_pause_downloads(void) {
+    pthread_mutex_lock(td.lock);
+    unsigned n = td.all ? deque_size(td.all) : 0;
+    unsigned left = n > td.at ? n - td.at : 0;
+    if (!td.all && td.busy && !tidal_paused()) left = 1;
+    char *ids = left && left <= TIDAL_MAX_TRACKS ? calloc(left, 41) : 0;
+    unsigned len = 0;
+    for (unsigned i = 0; ids && i < left; ++i) {
+        const char *id = td.all ? P(deque_at(td.all, td.at + i), REC_TIDAL_ID) : td.id;
+        if (!track_id(id)) continue;
+        while (*id) ids[len++] = *id++;
+        ids[len++] = '\n';
+    }
+    ++td.cleared, ++td.gen, td.job = 0;
+    all_drop();
+    pthread_mutex_unlock(td.lock);
+    if (len && !blob_io(PAUSED_IDS, PAUSED_IDS ".tmp", ids, len, 1)) unlink(PAUSED_IDS ".tmp");
+    free(ids);
+}
+
+/* Rebuild Download All's private list, not the playing queue. As for app_urls_play,
+ * the deque copies each record, including its strings. Reject a partial list as a unit. */
+static int paused_songs(void *all) {
+    unsigned size;
+    char *ids = read_all(PAUSED_IDS, TIDAL_MAX_TRACKS * 41, &size);
+    if (!ids) {
+        /* Keep the list after a transient read failure, but never offer an oversized one again. */
+        if (file_size(PAUSED_IDS) > TIDAL_MAX_TRACKS * 41) unlink(PAUSED_IDS);
+        return 0;
+    }
+    unsigned count = 0;
+    for (char *p = ids, *end; p < ids + size; p = end + 1) {
+        end = strstr(p, "\n");
+        if (!end || ++count > TIDAL_MAX_TRACKS) goto bad;
+        *end = 0;
+        if (!track_id(p)) goto bad;
+        unsigned rec[0x58 / 4] = { 0 };
+        P(rec, REC_TIDAL_ID) = p;
+        _deque_push_back(all, rec);
+    }
+    if (!count) goto bad;
+    free(ids);
+    return (unsigned)deque_size(all) == count;
+bad:
+    free(ids);
+    unlink(PAUSED_IDS); /* a damaged list must not block the normal download row */
+    return 0;
+}
+
 /* Download All (docs/internals.md#tidal-download-all) ends, on the UI thread: its count is told
  * once the screen is on (tidal_poll). */
 static void all_end(void) {
@@ -860,6 +930,7 @@ static void all_end(void) {
 /* Stop Streaming Services (settings.c sc_click). */
 void tidal_all_stop(void) {
     if (td.all) all_end();
+    unlink(PAUSED_IDS);
 }
 
 /* USB Storage takes the card (navigation.c ringnav_usbmode): every transfer ends, Download All's
@@ -868,7 +939,7 @@ void tidal_all_stop(void) {
  * remux 3 s after USB Storage starts writes as USB takes the card: the remux, then its renames and
  * trim; kill the child if that bites. */
 void tidal_card_away(void) {
-    tidal_all_stop();
+    if (td.all) all_end(); /* leave a paused list on the card */
     pthread_mutex_lock(td.lock);
     ++td.gen, td.job = 0;
     pthread_mutex_unlock(td.lock);
@@ -880,11 +951,23 @@ void tidal_card_away(void) {
  * "app:"), kept as a copy, so another queue played meanwhile changes nothing; or ends it. */
 void tidal_all(int press, char *out, unsigned size) {
     void *q = I(MCL_TYPE, 0) == 0xf1 ? P(mcl_pdeqplaylist, 0) : 0;
+    int paused = !td.all && tidal_paused();
     if (press && td.all)
         all_end();
     else if (press) {
         void *all = song_list();
-        for (unsigned i = 0, n = q ? deque_size(q) : 0; i < n; ++i) {
+        if (paused) {
+            if (!paused_songs(all)) {
+                deque_destroy(all);
+                toast(tr("Could not read paused downloads"));
+                tk_snprintf(out, size, "%s",
+                            tidal_paused() ? tr("Finish Paused Downloads")
+                                           : tr("Download Playing Songs"));
+                return;
+            }
+            unlink(PAUSED_IDS);
+        }
+        for (unsigned i = 0, n = !paused && q ? deque_size(q) : 0; i < n; ++i) {
             void *r = deque_at(q, i);
             const char *id = P(r, REC_TIDAL_ID);
             if (id && *id && strlen(id) < sizeof td.asked && !tk_str_start_with(id, "app:"))
@@ -906,7 +989,8 @@ void tidal_all(int press, char *out, unsigned size) {
         tk_snprintf(out, size, tr("Downloading %u of %u. Press to stop"), td.at < n ? td.at + 1 : n,
                     n);
     else
-        tk_snprintf(out, size, "%s", tr("Download Playing Songs"));
+        tk_snprintf(out, size, "%s",
+                    paused ? tr("Finish Paused Downloads") : tr("Download Playing Songs"));
 }
 
 /* ringnav_sleep, every UI loop pass, paced to a second while Download All runs or has its count to
