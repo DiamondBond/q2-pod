@@ -598,7 +598,8 @@ void build_art(const job_t *j) {
             crash_log("== cover flow art stopped\n", j->track);
         return;
     }
-    if (access(j->track, 0)) return;
+    /* Space may have run out since the worker started this album. Leave it for the next open. */
+    if (access(j->track, 0) || !card_space(ART_DIR)) return;
     void *f = fopen(dst, "w");
     if (f) fclose(f);
 }

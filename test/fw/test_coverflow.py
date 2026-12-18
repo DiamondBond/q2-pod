@@ -1732,6 +1732,7 @@ def job(track, key=0xabc, shared=0):
 
 def builder(fw, card, cover=False, thumb=False, ff=None):
     """The art calls: stock's cover read, stock's thumbnailer, and ffmpeg's exit status (None: a refused fork)."""
+    fw.mock('fw_statfs', room)
     fw.mock('toolsGetAlbumCover', lambda t, dst, *_: (card.files.update({C.string_at(dst).decode(): b'art'}), 1)[1] if cover else 0)
     fw.mock('toolsThumbSpecCover', lambda src, dst, *_: (card.files.update({C.string_at(dst).decode(): b'art'}), 1)[1] if thumb else 0)
     if ff is None:
@@ -1784,6 +1785,20 @@ def test_build_art_no_art_leaves_an_empty_marker(fw):
     j = job(b'/m/a.mp3')
     g.build_art(r(j))
     assert card.files[art(0xabc)] == b'' and art(0xabc, '.tmp') not in card.files
+
+
+def test_space_lost_during_an_album_write_leaves_it_for_the_next_open(fw):
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b''})
+    builder(fw, card, cover=True)
+    card.fail_rename = True
+    fw.mock('fw_statfs', lambda *_: 0)  # no blocks left
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert set(card.files) == {'/m/a.mp3'}
+    card.fail_rename = False
+    fw.mock('fw_statfs', room)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert card.files[art(0xabc)] == b'art'
 
 
 def test_build_art_a_killed_ffmpeg_leaves_no_marker_so_the_next_open_retries(fw):
