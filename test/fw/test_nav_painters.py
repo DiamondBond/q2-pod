@@ -2074,6 +2074,28 @@ def test_charge_limits_hold_wins_over_usb_dac_charging_on(fw, st):
     assert q.gpio == 0
 
 
+@pytest.mark.parametrize('pod,flag', [
+    ('POD_KEYTONE', 'g_keytone_flag'), ('POD_TIME24H', 'g_time24h_flag'),
+    ('POD_CARMODE', 'g_carmode'), ('POD_COVERMODE', 'g_bigcovermode'),
+    ('POD_FOLDERCOVER', 'g_foldercover_flag'), ('POD_ARTISTS', 'fw_ctx_artist_type'),
+    ('POD_ALBUM_GRID', 'fw_ctx_album_modetype')])
+def test_a_refused_setting_keeps_the_row_and_its_live_value(fw, pod, flag):
+    ui, win, view, _, _ = settings_page(fw, MINIMAL, 'display_page', 'scroll_view_display')
+    live = fw.var(flag, C.c_int if flag.startswith('fw_ctx') else C.c_ubyte)
+    live.value = 1
+    g(fw, 'g_carmode_state', 4)
+    pod_rows(fw, win, 'scroll_view_display', POD[pod], 1)
+    row, = view.children
+    before = ui.text(label_of(row)), switch(row)
+    said = []
+    fw.mock('navigator_to_with_context', lambda name, info, *_: said.append(C.string_at(info + 8)))
+    fw.mock('write_int_config', lambda *_: -1)
+    click(ui, row)
+    assert said == [b'Could not save setting']
+    assert live.value == 1 and g(fw, 'g_carmode_state') == 4
+    assert (ui.text(label_of(row)), switch(row)) == before
+
+
 def test_in_vehicle_mode_is_stocks_byte_and_key(fw):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'powermanager_page', 'scroll_view_powermanager')
     fw.fn('ringnav_powermanager', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)

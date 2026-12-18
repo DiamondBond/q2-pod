@@ -907,7 +907,7 @@ void *coverflow_artist_albums(void *all, void *songs);
 
 /* library_lists.c */
 int count_row(void *ctx, int n, char **v, char **c); /* a one-number row into *ctx */
-void album_view_toggle(void);
+int album_view_toggle(void);
 /* ringnav_localclass's: Albums' kept list for a load of cls (its size, else 0), and after an Albums
  * load from library_gen gen, whole when no read failed */
 int albums_again(int cls);
