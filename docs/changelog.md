@@ -11,6 +11,7 @@
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
   - With **Charge Limit** on, plug in the charger and choose **System settings → Power → Full Charge Once** to charge past 80%. The limit returns when you unplug.
   - With **Resume on Connect** off, the Q2 ignores the Play command a car sends as it connects. You can press Play on the dashboard straight away without waiting five seconds.
+  - If you replace a long track with a shorter recording, it starts from the beginning when the old listening position is too close to the new end.
 - **2.0.5**:
   - **Memory Playback** restores long queues faster when the songs are on the card but outside the library.
   - For songs on the card, **Now Playing → ⋯ → Song Options** opens the same menu as holding Play/Pause. Choose **Go to Artist** there. The separate **Look up Artist** shortcut is gone, and **Return** takes you straight back to Now Playing (#765).

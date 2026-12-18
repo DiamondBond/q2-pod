@@ -3688,6 +3688,25 @@ def test_a_short_track_keeps_no_place(player, recs):
     assert player.places() == [] and RESUME_FILE not in player.card.files
 
 
+@pytest.mark.parametrize('saved', [3600 - EDGE - 1, 3600 - EDGE, 3600, 4200])
+def test_resume_checks_the_current_files_end_before_seeking(player, recs, saved):
+    old = places_file((key_of(LONG), saved))
+    player.card.files[RESUME_FILE] = old
+    player.play([recs(path=LONG)], total=3600)
+    player.poll(0), player.poll(1), player.poll(2)
+    assert player.seeks == ([saved] if saved < 3600 - EDGE else [])
+    assert player.card.files[RESUME_FILE] == old
+
+
+def test_a_paused_resume_rechecks_the_length_when_play_starts(player, recs):
+    player.card.files[RESUME_FILE] = places_file((key_of(LONG), 4100))
+    player.play([recs(path=LONG)], total=5000)
+    player.poll(0), player.poll(0)
+    player.total = 3600
+    player.poll(1), player.poll(2)
+    assert player.seeks == []
+
+
 def test_a_stopped_long_track_started_again_goes_back_to_where_it_stopped(player, recs):
     player.play([recs(path=LONG)])
     player.poll(0), player.poll(1), player.poll(400)

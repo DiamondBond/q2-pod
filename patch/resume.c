@@ -211,6 +211,9 @@ void resume_poll(void) {
             st.rs_sec >= RESUME_EDGE_S && st.rs_sec < st.rs_total - RESUME_EDGE_S)
             st.rs_pending = st.rs_sec;
     }
+    /* A file may have been replaced at the same path. Check even while waiting for Play,
+     * as the reported length can settle after the saved place was read. */
+    if (st.rs_pending < 0 || st.rs_pending >= total - RESUME_EDGE_S) st.rs_pending = 0;
     if (st.ch_key == key)
         st.rs_pending = 0;
     else
