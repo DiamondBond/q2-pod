@@ -1716,3 +1716,12 @@ def test_cjk_fonts_full_cuts_nothing_above_u_ffff_either(monkeypatch):
     monkeypatch.setattr(build, 'CJK_KEEP', 'full')
     cut, pack, macro = build.cjk_fonts(cjk_test_font([0x41, 0x4e02, 0x20000]), set())
     assert set(TTFont(io.BytesIO(cut)).getBestCmap()) == {0x41, 0x4e02, 0x20000}
+
+
+@pytest.mark.skipif(not shutil.which('llvm-objcopy'), reason='no LLVM')
+def test_bluetooth_player(tmp_path, monkeypatch):
+    raw = bytes(image(0x130000, 0, null=True))
+    with pytest.raises(ValueError, match='Unexpected bluetoothd'):
+        build.btitem(tmp_path, raw)
+    monkeypatch.setattr(build, 'sha', lambda _: '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee')
+    assert build.btitem(tmp_path, raw)[0x3bf74:0x3c260] != raw[0x3bf74:0x3c260]
