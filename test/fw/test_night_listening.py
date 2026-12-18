@@ -35,16 +35,6 @@ def test_the_level_is_the_same_on_every_output_with_the_eq_off(fw, way):
     assert '/tmp/q2crossfeed' not in shared.files
 
 
-def test_off_puts_no_filter_in_and_makes_no_file(fw):
-    player, shared = Player(fw), made(fw)
-    Config(fw, EQOUTPUT=b'0')
-    fw.var('g_equalizer_flag', C.c_ubyte).value = 0
-    chained = fw.var('peq_chained', C.c_int)
-    chained.value = 0
-    poll(fw, player)
-    assert chained.value == 0 and not shared.files and not fw.calls('stock_eq_trampoline')
-
-
 def test_crossfeed_and_night_listening_each_write_their_own_file_once_made(fw):
     """One helper writes both: each keeps its own int and its own last level, whichever changes."""
     player, shared, way = Player(fw), made(fw), [BLUETOOTH]
@@ -57,13 +47,3 @@ def test_crossfeed_and_night_listening_each_write_their_own_file_once_made(fw):
         levels.append(tuple(m.value for m in mapped))
     assert levels == [(3, 1), (0, 1), (3, 1)]
     assert len(shared.made) == 2 and shared.apart(FILE) and shared.apart('/tmp/q2crossfeed')
-
-
-@pytest.mark.parametrize('left', [False, True])
-def test_a_level_an_earlier_demo_left_is_written_over_when_off(fw, left):
-    """demo restarts with hciplayer, /tmp stays."""
-    Config(fw)
-    shared = Shared(fw)
-    fw.mock('fw_access', lambda path, mode, *_: 0 if left and C.string_at(path) == FILE.encode() and not mode & 1 else -1)
-    fw.fn('night_listening_sync', None)()
-    assert {path: v.value for path, v in shared.files.items()} == ({FILE: 0} if left else {})

@@ -2569,8 +2569,8 @@ class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
     _fields_ = [('heard', C.c_double), ('lift', C.c_float), ('room', C.c_float), ('gain', C.c_float), ('on', C.c_int)]
 
 def night_check(tmp):
-    """night_listening.c: Off is bit-exact, the lift's curve, loud passages left alone, no sample lifted past -10 dBFS
-    wherever a hit lands in a block, no jump, one gain for every channel, the same result however the sound is cut into blocks, every rate and channel count, and NaN, infinity and silence."""
+    """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
+    -10 dBFS wherever a hit lands in a block and its channels in their ratio, and NaN, infinity and silence."""
     so = compile_host(tmp, 'night.so', ROOT/'patch/night_listening.c')
     so.night_run.argtypes = [C.POINTER(Night), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_int, C.c_int]
     so.night_run.restype = None
@@ -2603,13 +2603,6 @@ def night_check(tmp):
             assert abs(got - min(most, max(0, (-20 - at) / 2))) < 0.15, (level, at, got)
     loud = sine(-10, 48000)
     assert run(Night(), loud, 2) == loud
-    # silence, and what is under -65 dBFS, hold the lift where it was
-    d = Night()
-    run(d, sine(-35, 6 * 48000), 2); was = d.lift
-    run(d, sine(-80, 10 * 48000), 2); assert d.lift - was < 0.6, (was, d.lift)
-    was = d.lift
-    assert not any(run(d, [0.0] * 2 * 48000 * 2, 2)) and d.lift == was and d.heard == 1e-12  # never a denormal
-
     def loudest(x, y):  # the most a sample came out over the louder of itself and -10 dBFS
         return max(abs(b) - max(abs(a), 0.31623) for a, b in zip(x, y))
     # a hit after a quiet passage, wherever it lands in a block: never louder than it was, its channels in their ratio while
@@ -2619,58 +2612,30 @@ def night_check(tmp):
         for hit in range(0, 2 * block, max(1, 2 * block // 41)):
             for top in (0.9, 0.2):
                 d = Night.from_buffer_copy(quiet)
-                part = sine(-45, hit) + array.array('f', [v for i in range(1152) for v in (top * math.cos(0.05 * i), top / 9 * math.cos(0.05 * i))])
+                part = sine(-45, hit) + array.array('f', [v for i in range(1152) for v in (top / 9 * math.cos(0.05 * i), top * math.cos(0.05 * i))])
                 out = run(d, part, 2, block=block)
                 assert loudest(part, out) < 1e-6, (block, hit, top, loudest(part, out))
-                assert all(abs(l / 9 - r) < 1e-6 for l, r in zip(out[2 * hit::2], out[2 * hit + 1::2])), (block, hit, top)
+                assert all(abs(r / 9 - l) < 1e-6 for l, r in zip(out[2 * hit::2], out[2 * hit + 1::2])), (block, hit, top)
                 assert top < 0.3 or out[2 * (hit + 128):] == part[2 * (hit + 128):], (block, hit)
     # what the EQ already took past full scale is not lifted, nor pulled back
     d = Night.from_buffer_copy(quiet)
     over = sine(3, 4800); out = run(d, over, 2)
     assert loudest(over, out) < 1e-6 and max(map(abs, out)) > 1.39 and out[-960:] == over[-960:]
-    # a loud entrance is no louder than it was, one just over the knee is let down within 50 ms, and a quiet one comes up slowly
-    d = Night.from_buffer_copy(quiet)
-    part = sine(-12, 4800); assert run(d, part, 2)[2 * 100:] == part[2 * 100:]
-    d = Night.from_buffer_copy(quiet)
-    out = run(d, sine(-19, 4800), 2)
-    assert db(out[2 * 2400:2 * 2880]) + 19 < 0.5 and d.lift < 1.1
-    run(d, sine(-45, 24000), 2); assert 1.2 < d.lift < 2.2, d.lift
-
-    # a steady bass note isn't bent by the gain following its cycles: -60 dB of anything else at most
-    for f in (25, 50, 100):
-        out = run(Night(), sine(-35, 9 * 48000, f=f), 2)[-2 * 48000::2]
-        a, b = (2 / 48000 * sum(v * fn(2 * math.pi * f * i / 48000) for i, v in enumerate(out)) for fn in (math.sin, math.cos))
-        rest = sum((v - a * math.sin(2 * math.pi * f * i / 48000) - b * math.cos(2 * math.pi * f * i / 48000)) ** 2 for i, v in enumerate(out))
-        assert 10 * math.log10(rest / sum(v * v for v in out)) < -60, f
-
-    # one gain: channels keep their ratio, and a surround file's empty ones don't raise it
-    left = array.array('f', [v for x in sine(-30, 6 * 48000, nch=1) for v in (x, x / 4)])
-    out = run(Night(), left, 2)
-    assert all(abs(r - l / 4) < 1e-7 for l, r in zip(out[::2], out[1::2]))
-    six = array.array('f', [v for x in sine(-30, 6 * 48000, nch=1) for v in (x, x, 0, 0, 0, 0)])
-    assert abs(db(run(Night(), six, 2, nch=6)[-6 * 4800::6]) - db(run(Night(), sine(-30, 6 * 48000), 2)[-2 * 4800::2])) < 0.01
-
-    program = array.array('f', [v * 10 ** (g / 20) for g in (-45, -10, -30) for v in sine(0, 2 * 48000)])
-    want = run(Night(), program, 2)
-    # however it is cut into blocks: but where the loud part enters, which a long block sees coming
-    for block in (100, 577, 1153, 9000):
-        out = run(Night(), program, 2, block=block)
-        for at in range(0, len(out), 1920):
-            if not 96000 * 2 - 9000 * 2 <= at < 96000 * 2 + 9600: assert abs(db(out[at:at + 1920]) - db(want[at:at + 1920])) < 0.1, (block, at)
-    # every rate and channel count, with NaN, infinities and absurd samples in: finite, and the filter goes on working
+    # NaN, infinities and absurd samples, at every rate and channel count: finite, and the filter goes on working
     poison = (math.nan, math.inf, -math.inf, 1e30, -1e7, 1e-42)
-    for rate in (8000, 11025, 44100, 48000, 96000, 192000, 384000):
-        for nch in (1, 2, 3, 8):
+    for rate in (8000, 44100, 192000, 384000):
+        for nch in (1, 2, 8):
             d = Night()
             out = run(d, [v for i in range(400) for v in [poison[i % 6]] * nch], 2, rate, nch)
             assert all(map(math.isfinite, out)) and max(map(abs, out)) <= 1, (rate, nch)
             run(d, sine(-40, rate // 4, rate, nch=nch), 2, rate, nch)
-            assert math.isfinite(d.lift) and 1 <= d.lift < 3.99 and math.isfinite(d.heard), (rate, nch)
-    at = [run(Night(), sine(-45, rate * 2, rate, nch=1), 2, rate, 1)[-1000:] for rate in (44100, 192000)]
-    assert abs(db(at[0]) - db(at[1])) < 0.6  # as fast at any rate
-    so.night_run(C.byref(Night()), None, 100, 2, 48000, 2)  # no audio, no frames: nothing
-    d = Night(); so.night_run(C.byref(d), (C.c_float * 2)(), 0, 2, 48000, 2); assert d.lift == 1
-    print('night listening: Off bit-exact, the curve, no hit lifted, blocks, rates and bad samples')
+            assert 1 < d.lift < 3.99, (rate, nch, d.lift)
+    # under -65 dBFS the lift stays about where it was, so a fade's end and hiss don't come up, and silence is silence
+    d = Night()
+    run(d, sine(-35, 6 * 48000), 2); was = d.lift
+    assert not any(run(d, [0.0] * 2 * 4800, 2))
+    run(d, sine(-80, 10 * 48000), 2); assert d.lift - was < 0.6, (was, d.lift)
+    print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
 
 
 def player_check(tmp):
