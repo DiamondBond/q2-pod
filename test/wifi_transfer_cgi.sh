@@ -22,9 +22,13 @@ command -v busybox >/dev/null || skip "busybox not found"
 if [ "${1:-}" = --fat ]; then
   grep -q ' /mnt/mmc ' /proc/mounts 2>/dev/null && { echo "ERROR: --fat mounts its own image, and /mnt/mmc is already a mount"; exit 2; }
   IMG=$(mktemp /tmp/q2fat.XXXXXX); truncate -s 96M "$IMG"; mkdir -p /mnt/mmc 2>/dev/null
-  { busybox mkdosfs "$IMG" >/dev/null 2>&1 && mount -o loop -t vfat "$IMG" /mnt/mmc 2>/dev/null; } || {  # busybox mkdosfs makes FAT32
-    rm -f "$IMG"; echo "ERROR: cannot make and mount a FAT32 image at /mnt/mmc (--fat needs a privileged container)"; exit 2; }
-  trap 'umount /mnt/mmc 2>/dev/null; rm -f "$IMG"' EXIT
+  # Keep both runs and their /tmp fixtures under the runner's uid. Only the mount needs root.
+  root=()
+  if [ -n "${CI:-}" ] && [ "$EUID" -ne 0 ]; then root=(sudo); fi
+  if command -v mkfs.fat >/dev/null; then mkfs.fat -F 32 "$IMG"; else busybox mkdosfs "$IMG"; fi &&
+    "${root[@]}" mount -t vfat -o "loop,uid=$EUID,gid=$(id -g)" "$IMG" /mnt/mmc || {
+    rm -f "$IMG"; echo "ERROR: cannot make and mount a FAT32 image at /mnt/mmc"; exit 2; }
+  trap '"${root[@]}" umount /mnt/mmc; rm -f "$IMG"' EXIT
 elif ! grep -q ' /mnt/mmc ' /proc/mounts 2>/dev/null; then
   mkdir -p /mnt/mmc 2>/dev/null
   mount -t tmpfs tmpfs /mnt/mmc 2>/dev/null || skip "nothing is mounted at /mnt/mmc, and a tmpfs can't be (need root)"
@@ -32,7 +36,9 @@ elif ! grep -q ' /mnt/mmc ' /proc/mounts 2>/dev/null; then
 fi
 FS=$(awk '$2=="/mnt/mmc"{t=$3} END{print t}' /proc/mounts)
 echo "=== /mnt/mmc is a $FS"
-[ "${1:-}" = --fat ] || [ "$FS" = tmpfs ] || { echo "ERROR: /mnt/mmc is a $FS: the suite empties it, so it runs only on a scratch tmpfs"; exit 2; }
+expected=tmpfs
+if [ "${1:-}" = --fat ]; then expected=vfat; fi
+[ "$FS" = "$expected" ] || { echo "ERROR: the suite empties /mnt/mmc, expected a scratch $expected mount"; exit 2; }
 rm -rf /mnt/mmc/* /mnt/mmc/.[!.]* 2>/dev/null
 # Reproduce the Q2's applet set: a PATH with ONLY the applets the stock rootfs symlinks to busybox
 # (notably NO bare `stat`), so a reliance on a tool the device lacks fails here too.
@@ -616,6 +622,7 @@ echo; echo "############ FAT 8.3 SHORT NAMES: a hidden entry is refused by its s
 # rule alone let .scrobble.ini be read, replaced and deleted as SCROBB~1.INI. q2cgi's hidden()
 # compares files, not names. Only a FAT mount has such names: run with --fat (see the header).
 if [ "$FS" = vfat ]; then
+  before=$pass
   rm -rf /mnt/mmc/.scrobble.ini /mnt/mmc/.spotify
   printf 'SECRETKEY' > /mnt/mmc/.scrobble.ini; printf 'LISTENS' > /mnt/mmc/.scrobbler.log
   mkdir -p /mnt/mmc/.spotify/cache /mnt/mmc/Albums/.private
@@ -688,6 +695,7 @@ if [ "$FS" = vfat ]; then
     bad "no short name found for update.tar.part, so its case can't run"
   fi
   rm -f /mnt/mmc/update.tar.part
+  echo "  FAT short-name cases passed: $((pass - before))"
 else
   echo "  SKIP: /mnt/mmc is a $FS, which keeps no short names: run with --fat (see the header) for these 18 cases"
 fi
