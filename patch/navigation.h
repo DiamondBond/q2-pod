@@ -996,6 +996,11 @@ int restart_asked(void); /* settings.c: the Restart to apply? confirm, yes or no
  * newline in text starts its second line */
 int confirm_over(const char *text, const char *verb, int tray);
 
+/* playlist_range.c */
+int range_marked(widget_t *page, void *list, unsigned scope);
+void range_mark(widget_t *page, void *list, unsigned scope, int start);
+void *range_songs(widget_t *page, void *list, unsigned scope);
+
 /* playlists.c */
 void pl_title(widget_t *win, int adding); /* the title Working… while adding, else stock's */
 /* Classic's Playlists (pl_dress): a page's add mode (ringnav_playlist), the button of a row that
