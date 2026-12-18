@@ -1898,7 +1898,7 @@ Every setting, stock's and Q2 Pod's, is saved by stock's `toolsWriteConfig` (`0x
 
 A `config.ini` already emptied by an earlier firmware can't be brought back: its settings are gone, and it fills again from the next save. When `/tmp/tmp.cfg` can't be opened, stock's writer returns without closing the file it was given (`0x5d4408`), so the removed copy stays open, and its space taken, until demo ends.
 
-The writer adds a new section as `[section]\nkey=value\n` straight after the file's last byte, so the file must end with a newline; stock's default `config.ini` does (`test/build.py`). `test/fw/test_config_write.py` runs the wrapper over stand-ins for stock's writer and the flash.
+The writer adds a new section as `[section]\nkey=value\n` straight after the file's last byte, and a new key in the last section the same way. Stock's default `config.ini` ends with a newline (`test/build.py`); a card's `scrobble.ini` written by hand may not, so `config_end_line` gives the copy one first. Without it the two lines ran together, the copy was refused, and Link Last.fm said "Could not save to this card" at every try. `test/fw/test_config_write.py` runs the wrapper over stand-ins for stock's writer and the flash.
 
 ## Settings backup
 

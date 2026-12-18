@@ -31,6 +31,8 @@ class Flash:
         fw.mock('fw_fileno', lambda f, *_: f)
         fw.mock('fw_fsync', self.sync)
         fw.mock('fw_fread', self.read)
+        fw.mock('fw_fseek', self.seek)
+        fw.mock('fw_fwrite', self.append)
         fw.mock('fw_ferror', lambda f, *_: self.fault == ('read', self.fds[f][0]))
         fw.mock('fw_fclose', lambda f, *_: self.fds.pop(f) and 0)
         fw.mock('fw_rename', self.rename)
@@ -103,6 +105,22 @@ class Flash:
         C.memmove(buf, data, len(data))
         self.fds[f][1] += len(data)
         return len(data) // size
+
+    def seek(self, f, offset, whence, *_):
+        assert whence == 2
+        at = len(self.files[self.fds[f][0]]) + offset
+        if at < 0:
+            return -1
+        self.fds[f][1] = at
+        return 0
+
+    def append(self, buf, size, count, f, *_):
+        path = self.fds[f][0]
+        assert path.endswith('.new')  # never the file itself
+        if self.fault == 'append':
+            return 0
+        self.files[path] += C.string_at(buf, size * count)
+        return count
 
     def rename(self, old, new, *_):
         old, new = name(old), name(new)
@@ -183,7 +201,25 @@ def test_a_last_line_without_its_newline_is_a_line(fw):
     flash = Flash(fw, {INI: whole}, ('keep', whole.rindex(b'NAVHIDE')))
     assert saved(flash) == -1 and flash.files == {INI: whole}
     flash = Flash(fw, {INI: whole})
-    assert saved(flash) == 0 and flash.files == {INI: whole.replace(b'BLUETOOTH=0', b'BLUETOOTH=1')}
+    assert saved(flash) == 0 and flash.files == {INI: whole.replace(b'BLUETOOTH=0', b'BLUETOOTH=1') + b'\n'}
+
+
+@pytest.mark.parametrize('whole, expected', [
+    (b'[OTHER]\nA=1', b'[OTHER]\nA=1\n[SYSSET]\nBLUETOOTH=1\n'),  # a new section
+    (b'[OTHER]\r\nA=1', b'[OTHER]\r\nA=1\n[SYSSET]\nBLUETOOTH=1\n'),
+    (b'[SYSSET]\nA=1', b'[SYSSET]\nA=1\nBLUETOOTH=1\n'),  # a new key in the last section
+    (b'[SYSSET]', b'[SYSSET]\nBLUETOOTH=1\n'),
+    (b'[SYSSET]\nBLUETOOTH=0', b'[SYSSET]\nBLUETOOTH=1\n'),  # the last line itself
+])
+def test_a_save_after_a_last_line_without_its_newline(fw, whole, expected):
+    """A scrobble.ini written by hand: the line stock adds doesn't run into the last one. A newline that can't be
+    written fails the save and leaves the file as it was."""
+    flash = Flash(fw, {INI: whole})
+    assert saved(flash) == 0 and flash.files == {INI: expected}
+    assert flash.depth == 0 and not flash.fds
+    flash = Flash(fw, {INI: whole}, 'append')
+    assert saved(flash) == -1 and flash.files == {INI: whole}
+    assert flash.depth == 0 and not flash.fds
 
 
 def test_an_empty_file_takes_a_save(fw):
