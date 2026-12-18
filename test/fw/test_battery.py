@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from conftest import O, Files
+from conftest import O, Config, Files
 from test_peq_page import Canvas  # the EQ graph's canvas: the rectangles filled and the texts drawn
 
 RECORD, LOG = '/mnt/data/q2-battery', '/mnt/mmc/battery-log.txt'
@@ -501,7 +501,8 @@ def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, 
     fw.mock('toolsGetChargeStatus', lambda *_: 1)
     fw.mock('time_now_ms', lambda *_: (q2.now - NOON) * 1000)
     poll = fw.fn('system__charge_poll', None)
-    cable.value = st('charge_limit').value = 1
+    Config(fw, CHARGELIMIT=b'1')
+    cable.value = 1
     page = Page(fw)
     page.open()
     for pct in (70, 71, 72):

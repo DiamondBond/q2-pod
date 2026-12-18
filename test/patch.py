@@ -638,6 +638,41 @@ assert m.call(gap=500)==11 and not m.slides and m.get(w+O['SLIDE_ANIMATOR'])==0 
 assert 'widget_animator_scroll_create' not in [c[0] for c in m.calls]
 set_motion(m,'step',250,8); assert m.call(gap=500)==11 and slide(m,w)[3]==250
 set_motion(m,'step_fast',0,0); assert m.call(gap=50)==11 and m.get(w+O['SLIDE_ANIMATOR'])==0 and m.get(w+O['SLIDE_OFFSET'])==0; passed()
+# Stock's own glide of Home's cards: its arrows' (slide_menu_scroll_to_next and _prev) and a swipe's let-go, which calls
+# slide_menu_scroll_to (0x60a240). Reduce Motion lands it in the same call, over a glide already running too.
+def stock_glide():
+    for reduce in '01':
+        for name,step in (('slide_menu_scroll_to_next',1),('slide_menu_scroll_to_prev',-1),(0x60a240,1),('midway',1)):
+            m=Machine(); w=m.page('home_page','slide_menu')
+            for a in ('slide_menu_scroll_to_next','slide_menu_scroll_to_prev'): m.handlers.pop(syms[a],None)
+            m.config['REDUCEMOTION']='0' if name=='midway' else reduce; first=m.get(w+O['SLIDE_INDEX'])
+            if name=='midway':
+                m.call(address=syms['slide_menu_scroll_to_next'],args=(w,0,0,0),gap=0); m.advance(50); assert m.get(w+O['SLIDE_OFFSET'])
+                m.word(payload_syms['reduce_motion'],int(reduce))
+            at=0x60a240 if name==0x60a240 else syms['slide_menu_scroll_to_next' if name=='midway' else name]
+            m.call(address=at,args=(w,-240&0xffffffff if at==0x60a240 else 0,0,0),gap=0)
+            if reduce=='0':
+                assert m.slides and m.get(w+O['SLIDE_INDEX'])==first,name
+                m.advance(600)
+            elif name!='midway': assert not m.slides and not m.get(w+O['SLIDE_ANIMATOR']),name
+            m.advance(600)
+            assert not m.slides and not m.get(w+O['SLIDE_ANIMATOR']) and not m.get(w+O['SLIDE_OFFSET']),(reduce,name)
+            if name!='midway': assert m.get(w+O['SLIDE_INDEX'])==(first+step)%7 and m.nodes[m.nodes[w]['children'][(first+step)%7]]['focused']==1,(reduce,name)
+stock_glide(); passed()
+# Set Date's Centre and Next go on to Set Time: the slide_view's "value" is stock's slide_view_set_active (0x612870), which
+# asks slide_view_set_active_ex for a slide ($a2), or under Reduce Motion for none.
+def stock_page_turn():
+    for reduce in '01':
+        for key in (None,O['KEY_FWD_BTN']):
+            m=Machine(); m.config['REDUCEMOTION']=reduce; m.handlers.pop(syms['slide_view_set_active'],None); m.mock('slide_view_set_active_ex')
+            sels=[m.node('text_selector',n,options=12) for n in ('tselector_year','tselector_month','tselector_day','tselector_hour','tselector_min')]
+            slide=m.node('slide_view','slide_view',[m.node('view','view_date',sels[:3]),m.node('view','view_time',sels[3:])],value=0)
+            win=m.node('window','manualtime_page',[slide,m.node('button','btn_enter')],_edit_field=2)
+            m.word(slide+O['W_PARENT'],win); m.word(win+O['W_PARENT'],m.wm); m.top=win; m.nodes[m.wm]={'children':[win]}
+            assert (m.call(key) if key else m.confirm())==11 and m.nodes[slide]['value']==1
+            m.call(address=syms['slide_view_set_active'],args=(slide,1,0,0),gap=0)  # what the widget does with it
+            assert [c[1:4] for c in m.calls if c[0]=='slide_view_set_active_ex']==[(slide,1,int(reduce=='0'))],(reduce,key)
+stock_page_turn(); passed()
 # Reversal at either speed starts at the live position and actually travels backward,
 # even when multiple intended destinations have accumulated.
 for fast in (False,True):
@@ -8845,6 +8880,25 @@ for name in DIALOGS:
     m=motion_machine('1'); d=motion_load(m,name,'dialog',highlight='default(alpha=200)')
     assert 'anim_hint' not in m.nodes[d] and m.nodes[d]['highlight']=='default(alpha=200)' and hint_writes(m)==0,name
 passed()
+LOCK_CLOSE='slide_left(duration=200,easing=cubic_out)'  # saverscreen_page's, stock's
+# Reduce Motion: a page's own slide goes at its load, Now Playing and Cover Flow take none, and a page that has none is not touched.
+def still_windows():
+    for t in '0123':
+        m=motion_machine(t); m.config['REDUCEMOTION']='1'; motion_over(m,'home_page')
+        assert m.nodes[motion_load(m,'localmusic/albuminfo_page',anim_hint=ASSET_HINT)]['anim_hint']=='',t
+        assert not any('anim_hint' in m.nodes[w] for w in (motion_load(m,'playing_page'),motion_load(m,'wifi_page'),motion_open(m,'coverflow_page'),motion_open(m,'shuffle_page'))),t
+        # the lock screen slides away by a close hint of its own, and has no other
+        for on in '10':
+            m=motion_machine(t); m.config['REDUCEMOTION']=on; lock=m.nodes[motion_load(m,'saverscreen_page',close_anim_hint=LOCK_CLOSE)]
+            assert lock['close_anim_hint']==('' if on=='1' else LOCK_CLOSE) and 'anim_hint' not in lock,(t,on)
+    # An artist's covers then cut in with no hint to take back, and Return closes them at once.
+    m=at_theme('1',CoverflowMachine); m.handlers[syms['widget_set_prop_str']]='widget_set_prop_str'; m.config.update(ARTISTCF='1',REDUCEMOTION='1')
+    dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
+    assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1
+    for t,f,ctx in m.nodes[m.top]['handlers']:
+        if t==O['EVT_WINDOW_OPEN']: m.call(address=f,args=(ctx,m.event,0,0),gap=0)
+    assert not any(m.nodes[m.top].get(k) for k in ('anim_hint','open_anim_hint','close_anim_hint'))
+still_windows(); passed()
 # The volume dialog is no window slide, and a dialog not named here stays as it is.
 m=motion_machine('1'); d=motion_load(m,'dialog/volume_dialog','dialog'); assert 'anim_hint' not in m.nodes[d]
 m=motion_machine('1'); d=motion_load(m,'dialog/other_dialog','dialog',highlight='default(alpha=200)'); assert 'anim_hint' not in m.nodes[d] and m.nodes[d]['highlight']=='default(alpha=200)'; passed()

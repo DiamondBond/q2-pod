@@ -1929,10 +1929,10 @@ const char *now_tag(void *r, int field) {
     return P(r, field);
 }
 
-/* w from x+dx to its x over m's ms and easing. Returns 0 without touching w when m->ms is 0;
- * returns 0 with w back at its x when no animator can be made; else 1. */
+/* w from x+dx to its x over m's ms and easing. Returns 0 without touching w when m->ms is 0 or
+ * Reduce Motion is on; returns 0 with w back at its x when no animator can be made; else 1. */
 int push_x(widget_t *w, int dx, const motion_t *m) {
-    if (!m->ms) return 0;
+    if (!m->ms || pod_value(POD_REDUCE_MOTION)) return 0;
     int x = I(w, W_X);
     widget_move_resize(w, x + dx, I(w, W_Y), I(w, W_W), I(w, W_H));
     widget_animator_t *a = widget_animator_prop_create(w, m->ms, 0, m->easing, "x");

@@ -165,6 +165,8 @@ class Ui:
         if name == 'name':
             return self.cstr(widget.name) if widget.name else default
         value = widget.props.get(name)
+        if name in ('anim_hint', 'open_anim_hint', 'close_anim_hint') and value is None:
+            return 0  # a window's hint never set, whatever the default
         return self.cstr(value) if isinstance(value, (bytes, str)) else default
 
     def get_text(self, w, out, n, *_):

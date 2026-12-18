@@ -624,6 +624,8 @@ demo	0x6011e4	0x4	children_layouter_list_view_layout	`lw $25, GOT[scroll_view_se
 demo	0x601434	0x4	children_layouter_list_view_layout	`bgtz $21, +5 words`, before the only call to widget_resize, after "animate:animating_time"; patch/peq_ui.c render
 demo	0x60689c	0x4	scroll_view_on_scroll	`lw $25, 0x100($4)`, before the only call to a pointer; patch/offsets.inc VIEW_ON_SCROLL
 demo	0x607778	0x4	scroll_view_on_event	`lbu $2, 0xa4($16)` (5th of 11 such); patch/peq_ui.c DRAG_PX
+demo	0x60a328	0x4	slide_menu_scroll_to	the load of $25 for the only call to widget_animator_start; tools/build.py SLIDE_START
+demo	0x60a32c	0x4	slide_menu_scroll_to	the only call to widget_animator_start; tools/build.py SLIDE_START
 demo	0x62afd8	0x4	edit_set_text_from_value	the load of $25 for the only call to text_edit_set_cursor; patch/addon.c search_box, patch/peq_ui.c render
 demo	0x62aff4	0x4	edit_set_text_from_value	the only call to sub_625f68; patch/addon.c search_box
 demo	0x63c9fc	0x4	slidebar_run	the only call to ts_read, after "slidebar_run"; tools/build.py WHEEL_TS_READ

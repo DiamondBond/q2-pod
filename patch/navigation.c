@@ -328,6 +328,13 @@ static void motion_hint(widget_t *win, int kind) {
 }
 /* A window as it loads. Themes with no window hints read nothing. */
 static void motion_load(widget_t *root, int np) {
+    if (pod_value(POD_REDUCE_MOTION)) { /* stock's own slide goes too */
+        if (slides(root)) widget_set_prop_str(root, "anim_hint", "");
+        /* the lock screen's, its only one; a window with none answers 0, whatever the default */
+        const char *hint = widget_get_prop_str(root, "close_anim_hint", (void *)0);
+        if (hint && *hint) widget_set_prop_str(root, "close_anim_hint", "");
+        return;
+    }
     const motion_t *M = theme()->motion;
     if (!M[MOTION_PAGE].hint && !M[MOTION_PLAYING].hint) return;
     if (np) {
@@ -337,7 +344,17 @@ static void motion_load(widget_t *root, int np) {
 }
 /* page_open's page: Cover Flow's takes the theme's hint, if it has one. */
 void motion_open(widget_t *page, const char *name) {
-    if (!tk_strcmp(name, "coverflow_page")) motion_hint(page, MOTION_COVERFLOW);
+    if (!pod_value(POD_REDUCE_MOTION) && !tk_strcmp(name, "coverflow_page"))
+        motion_hint(page, MOTION_COVERFLOW);
+}
+/* Reduce Motion turned on: the windows already open close at once too. An empty anim_hint is both
+ * hints. Turned off again, they stay so until they next open. */
+void motion_cut(void) {
+    widget_t *wm = window_manager();
+    for (unsigned i = 0; i < widget_count_children(wm); ++i) {
+        widget_t *win = widget_get_child(wm, i);
+        if (!tk_strcmp(widget_get_type(win), "window")) widget_set_prop_str(win, "anim_hint", "");
+    }
 }
 
 /* The animator's destination is the intended icon, even before stock commits its index.
@@ -919,7 +936,7 @@ void reveal(menu_t *m, int id, int immediate) {
     if (m->kind == 1 && id == 0 && y + h + margin <= height) want = 0;
     want = clamp_step(want, scroll_end(m, sel_height(m)), 0);
     const theme_t *T = theme();
-    if (immediate || !T->recall_ms) {
+    if (immediate || !T->recall_ms || pod_value(POD_REDUCE_MOTION)) {
         wheel_offset(m, want);
         return;
     }
@@ -1923,7 +1940,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     if (i < 0 || (!shown && !home && g_menu.kind != 4)) return;
     rect_t r = bounds(&g_menu, i), old;
     /* A boundary detent nudges the selection against the end until it springs back. */
-    if (fx_live(w) && st.bump_dir) r.y -= st.bump_dir * theme()->bump_px;
+    if (fx_live(w) && st.bump_dir && !pod_value(POD_REDUCE_MOTION))
+        r.y -= st.bump_dir * theme()->bump_px;
     if (r.w < 5 || r.h < 5 || !P(canvas, CANVAS_LCD)) return;
     void *lcd = P(canvas, CANVAS_LCD);
     unsigned fill_color = (unsigned)I(lcd, LCD_FILL_COLOR);

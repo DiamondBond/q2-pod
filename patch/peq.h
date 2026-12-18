@@ -362,6 +362,7 @@ widget_t *page_open(const char *name, int (*closed)(void *, event_t *),
                     int (*keyup)(void *, event_t *));
 void motion_open(widget_t *page,
                  const char *name); /* navigation.c: page_open's page takes the theme's hint */
+void motion_cut(void);              /* navigation.c: Reduce Motion turned on over open windows */
 widget_t *page_title(widget_t *body, const char *caption, int n);
 void page_empty(widget_t *body, const char *name);
 #define PAGE_TITLE "_page_title" /* the caption the bar reads (status_bar.c page_caption) */

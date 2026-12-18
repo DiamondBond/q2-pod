@@ -120,6 +120,8 @@ class Ui:
 
     def prop_str(self, w, name, default, *_):
         value = self.by[w].props.get(C.string_at(name)) if w in self.by else None
+        if C.string_at(name) in (b'anim_hint', b'open_anim_hint', b'close_anim_hint') and value is None:
+            return 0  # a window's hint never set, whatever the default
         return self.cstr(value) if isinstance(value, bytes) else default
 
     def prop_int(self, w, name, default, *_):

@@ -662,6 +662,7 @@ static inline int arc_out(int r, int y) {
 #define SLIDE_SPACER 0x84
 #define SLIDE_OFFSET 0x94
 #define SLIDE_ANIMATOR 0xc8
+#define ANIM_WIDGET 0x04
 #define ANIM_ELAPSED 0x10
 #define ANIM_START_TIME 0x18
 #define ANIM_DURATION 0x20
