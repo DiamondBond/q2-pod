@@ -790,6 +790,8 @@ LYRIC_FOLLOW = (0x541204, 0x0320f809)
 # 0x5ff904): jal ringnav_hscroll_lull, which holds the end MARQUEE_HOLD_MS and snaps the label back to its
 # start when the lull ends, so the start's delay (ringnav_hscroll_start) holds there instead of at the end.
 HSCROLL_LULL = (0x5ff908, 0x0320f809)
+# hscroll_label's two widget_draw_text_in_rect calls: stopped with ellipses, then running.
+HSCROLL_DRAW = ((0x600010, 0x600024), (0x600144, 0x600148))
 # A pass of a label that doesn't loop ends at once, its timer removed (bnez loop at 0x5ff820 falls through), so
 # stock paints its start with the ellipsis the moment it reaches its end. The branch goes to the lull for
 # every label (b 0x5ff8e0): ringnav_hscroll_lull holds the end, and its end stops a single pass there.
@@ -2097,6 +2099,7 @@ FUNCTIONS = {
  'canvas_draw_text_in_rect': ('int', 'canvas_t *, const unsigned *, unsigned, const void *'),
  'canvas_draw_text': ('int', 'canvas_t *, const unsigned *, unsigned, int, int'),  # lyrics.c, navigation.c
  'canvas_measure_text': ('float', 'canvas_t *, const unsigned *, unsigned'),
+ 'widget_draw_text_in_rect': ('int', 'widget_t *, canvas_t *, const unsigned *, unsigned, const void *, int'),
  # AWTK's bidi, as its widgets draw text (bidi_text.c, navigation.c draw_in_face)
  'canvas_draw_text_bidi_in_rect': ('int', 'canvas_t *, const unsigned *, unsigned, const void *, const char *, int'),
  'bidi_type_from_name': ('int', 'const char *'),
@@ -3138,6 +3141,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, 0x5ff904) == lw['widget_add_timer'],
           'hscroll lull: expected widget_add_timer import')
     patch_word(patched, *HSCROLL_LULL, jal(ps['ringnav_hscroll_lull']), 'a scrolling label holds at its start')
+    for load, call in HSCROLL_DRAW:
+        check(word(raw_demo, load) == lw['widget_draw_text_in_rect'], 'unexpected scrolling label text call')
+        patch_word(patched, call, 0x0320f809, jal(ps['ringnav_marquee_text']), 'both ends of a long title')
     patch_word(patched, *HSCROLL_ONCE, 'a single pass holds its end')
     check(word(raw_demo, HSCROLL_GAP[0] - 4) == lw['widget_set_prop_int'],
           'hscroll gap: expected widget_set_prop_int')

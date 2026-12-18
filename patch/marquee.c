@@ -7,6 +7,66 @@ static struct {
     int marq_id, marq_passes;
 } mq __attribute__((section(".scratch")));
 
+/* Fit a prefix or suffix in the label's own font. Prefer whole words, but a file name
+ * without spaces can still show its extension. Bound the work even on a very long tag. */
+#define EDGE_CHARS 64
+static unsigned edge_chars(canvas_t *c, const unsigned *s, unsigned n, float room, int tail) {
+    unsigned lo = 0, hi = n - 1 < EDGE_CHARS ? n - 1 : EDGE_CHARS;
+    while (lo < hi) {
+        unsigned k = (lo + hi + 1) / 2;
+        if (canvas_measure_text(c, tail ? s + n - k : s, k) <= room)
+            lo = k;
+        else
+            hi = k - 1;
+    }
+    for (unsigned k = lo; k; --k)
+        if (s[tail ? n - k - 1 : k] == ' ' && s[tail ? n - k : k - 1] != ' ') return k;
+    /* Don't cut between a letter and its combining accent (script.c). */
+    while (lo) {
+        unsigned cut = tail ? n - lo : lo;
+        if (s[cut] - 0x300u > 0x6f && s[cut] != 0xfe0f && s[cut] != 0x200d && s[cut - 1] != 0x200d)
+            break;
+        --lo;
+    }
+    return lo;
+}
+
+/* Stock has measured the unabridged title and set the canvas font and clip. Change only
+ * this draw, never the widget's text, range or the string a recycled row passes to a click. */
+int ringnav_marquee_text(widget_t *w, canvas_t *c, const unsigned *text, unsigned length,
+                         const rect_t *r, int ellipses) {
+    if (length >= 4 && (w == mq.marq_label || (ellipses && B(w, HSCROLL_ONLY_FOCUS))) &&
+        !I(w, HSCROLL_XOFFSET) && I(w, HSCROLL_TEXT_W) > r->w) {
+        const unsigned *s = text;
+        unsigned n = length;
+        while (n && *s == ' ') ++s, --n;
+        while (n && s[n - 1] == ' ') --n;
+        if (n < 4) return widget_draw_text_in_rect(w, c, text, length, r, ellipses);
+        unsigned title[2 * EDGE_CHARS + 2] = { 0x2026 };
+        float room = r->w - canvas_measure_text(c, title, 1);
+        /* Let either end word take more than half if both words fit together. */
+        unsigned first = 0, last = 0;
+        while (first < n && first < EDGE_CHARS && s[first] != ' ') ++first;
+        while (last < n && last < EDGE_CHARS && s[n - 1 - last] != ' ') ++last;
+        float head = room / 2;
+        if (first && last && first + last < n) {
+            float start = canvas_measure_text(c, s, first);
+            float end = canvas_measure_text(c, s + n - last, last);
+            if (start + end <= room) head = start > head ? start : end > head ? room - end : head;
+        }
+        unsigned a = edge_chars(c, s, n, head, 0);
+        unsigned b = a ? edge_chars(c, s, n, room - canvas_measure_text(c, s, a), 1) : 0;
+        if (a && b && a + b < n) {
+            memcpy(title, s, a * sizeof *s);
+            title[a] = 0x2026;
+            memcpy(title + a + 1, s + n - b, b * sizeof *s);
+            if (canvas_measure_text(c, title, a + b + 1) <= r->w)
+                return widget_draw_text_in_rect(w, c, title, a + b + 1, r, 0);
+        }
+    }
+    return widget_draw_text_in_rect(w, c, text, length, r, ellipses);
+}
+
 /* The selected row's long title scrolls, as an iPod's does, MARQUEE_PASSES times as soon as the
  * selection settles, through stock's scroller with every label's holds and pace
  * (ringnav_hscroll_start); every other row keeps its ellipsis. Only a title stock would scroll on

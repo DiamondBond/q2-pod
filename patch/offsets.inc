@@ -377,6 +377,7 @@ static inline int arc_out(int r, int y) {
 #define HSCROLL_YOYO 0x7b       /* a char: it scrolls back instead of snapping (0x5ff838) */
 #define HSCROLL_DELAY 0x88      /* ms its start waits before the first step (hscroll_label_start) */
 #define HSCROLL_SPEED 0x8c      /* a float, px per ms; 0 runs a pass in its duration (0x5ff344) */
+#define HSCROLL_XOFFSET 0x90    /* hscroll_label_set_xoffset: 0 before the first step */
 #define HSCROLL_TEXT_W 0x94     /* its measured text width: hscroll_label_get_range */
 #define HSCROLL_TIMER 0xa4      /* its running timer's id; 0 stopped (stock paints the ellipsis) */
 /* Every pass's fastest pace, 0.05f px per ms: stock Now Playing's title and artist (0x540c08); its
