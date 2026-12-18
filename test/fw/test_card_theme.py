@@ -1261,7 +1261,7 @@ def test_picking_or_updating_a_pair_copies_both_sets_of_pictures_but_only_the_pi
 def test_picking_a_pair_starts_on_the_picked_half_unless_auto(fw, store, st, mode):
     store.files.update({PICK: LIGHT, PAIR: DARK})
     st('light').value = mode
-    fw.fn('theme_pick__pick_lines', None)()
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
     assert writes(fw) == ([] if mode == 2 else [('LIGHT', 1)])
 
 
@@ -1487,7 +1487,7 @@ def test_a_pick_of_a_theme_starts_on_the_first_of_its_accents(fw, store, st, sav
     if saved is not None:
         Config(fw, THEME_ID=b'slate', THEME_ACCENT=str(saved).encode())
     st('light').value = 2  # Auto: the pick writes no half
-    fw.fn('theme_pick__pick_lines', None)()
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
     assert writes(fw) == written
 
 
@@ -1522,5 +1522,5 @@ def test_a_pick_with_a_corners_line_turns_rounded_corners_on(fw, store, st, line
     """As Home's and the clock's lines: the last one, written at the pick whatever the base's preset left."""
     store.files[PICK] = theme_file(b'name Slate', b'base compact', *lines)
     st('light').value = 2
-    fw.fn('theme_pick__pick_lines', None)()
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
     assert writes(fw) == written

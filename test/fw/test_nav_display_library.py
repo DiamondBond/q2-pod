@@ -1291,6 +1291,30 @@ def test_picking_modern_applies_its_preset_live(fw, st):
     assert not fw.calls('navigator_to_with_context')
 
 
+def remember_looks(fw, **values):
+    config = Config(fw, **values)
+    fw.mock('toolsWriteConfig', lambda path, section, key, value, *_:
+            config.values.__setitem__(C.string_at(key), C.string_at(value)) or 0)
+    return config.values
+
+
+def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
+    ui, page, _ = theme_picker(fw, HOME=1, ROUNDED=0, MINIMAL_ACCENT=3, NPCENTRED=2, LIGHT=2)
+    remember_looks(fw)
+    pick(ui, page, theme_of(MODERN))
+    assert st('home').value == 0
+    pick(ui, page, theme_of(MINIMAL))
+    assert (st('home').value, st('rounded').value, st('np_centred').value) == (1, 0, 2)
+    assert fw.fn('accent', C.c_int)() == 3 and st('light').value == 2
+
+
+def test_a_bad_saved_layout_falls_back_to_the_preset(fw, st):
+    ui, page, _ = theme_picker(fw, ROUNDED=1, HOME=1)
+    remember_looks(fw, **{f'LOOK_{MODERN}_': b'99' + b'0' * 26})
+    pick(ui, page, theme_of(MODERN))
+    assert (st('rounded').value, st('home').value, st('np_centred').value) == (0, 0, 1)
+
+
 def test_picking_the_running_theme_changes_nothing(fw):
     ui = Ui(fw)
     page = appearance(fw, ui)
@@ -1535,16 +1559,37 @@ def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, an
     ember = theme_txt(b'accent #ff00aa', name=b'Ember Glow', base=theme_of(base)['name'].encode())
     card = ThemeCard(fw, [('ember', ember)], {TRY: b'1'})
     ui, page, _ = theme_picker(fw)
+    saved = remember_looks(fw)
     prompts = Prompts(fw, answer, st)
     tap(ui, page, 'Ember Glow')
     assert [p[3] for p in prompts.seen] == ['Restart to apply?']
     assert (card.files.get(PICK), TRY in card.files) == ((ember, False) if answer else (None, True))
-    assert config_writes(fw) == ([('THEME_ID', 'ember')] if answer else [])
-    # THEME_ID before the reboot, which on a Q2 never returns
+    assert list(saved) == ([f'LOOK_{MINIMAL}_'.encode(), b'THEME_ID'] if answer else [])
+    if answer:
+        assert saved[b'THEME_ID'] == b'ember'
+    # Save the running look before replacing THEME_ID and rebooting.
     assert [n for n, _ in fw.calls() if n in ('toolsWriteConfig', 'stock_reboot_trampoline')] == (
-        ['toolsWriteConfig', 'stock_reboot_trampoline'] if answer else [])
+        ['toolsWriteConfig', 'toolsWriteConfig', 'stock_reboot_trampoline'] if answer else [])
     assert writes(fw)[:1] == ([('THEME', base)] if answer and base != MINIMAL else [])
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and st('theme').value == MINIMAL
+
+
+def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw, st):
+    lines = (b'home split', b'clock off', b'corners 8 2 2', b'accent #ff0022 Red', b'accent #007733 Green')
+    theme = theme_txt(*lines)
+    ThemeCard(fw, [('slate', theme), ('other', theme_txt(name=b'Other'))], {PICK: theme})
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', HOME=1, ROUNDED=0, TIMETITLE=1, THEME_ACCENT=1)
+    saved = remember_looks(fw, THEME_ID=b'slate', THEME_ACCENT=1)
+    fw.fn('theme_remember', None)()
+    assert f'LOOK_{COMPACT}_slate'.encode() in saved
+    assert f'LOOK_{COMPACT}_other'.encode() not in saved
+    # Choosing the saved theme again after another theme has changed the live keys.
+    st('home').value, st('rounded').value, st('time_title').value = 0, 1, 0
+    saved[b'THEME_ACCENT'] = b'0'
+    palette = fw.fn('restart_into', C.c_int, C.c_int, C.c_int, C.c_char_p)(3, COMPACT, b'slate')
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
+    written = dict(writes(fw))
+    assert [written[k] for k in ('HOME', 'ROUNDED', 'TIMETITLE', 'THEME_ACCENT')] == [1, 0, 1, 1]
 
 
 def test_a_pick_that_cant_be_copied_says_so_and_changes_nothing(fw, st):
@@ -1599,7 +1644,7 @@ def test_from_a_theme_sharing_its_settings_the_line_is_saved_all_the_same(fw, st
                                         ((b'home\tfull',), []), ((b'clock 1',), []), ((b'Clock on',), [])])
 def test_the_last_home_and_clock_lines_count_as_the_base_line_does(fw, lines, own):
     ThemeCard(fw, [], {PICK: theme_txt(*lines)})
-    fw.fn('theme_pick__pick_lines', None)()
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
     assert writes(fw) == own
 
 
