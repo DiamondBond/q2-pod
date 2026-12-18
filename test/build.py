@@ -718,10 +718,10 @@ def dac_filter(module):
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
 def check_avrcp(daemon):
-    """The packaged browsing handler reads the active player, including an empty field."""
+    """The packaged handlers, one live player and a long position subscription."""
     import struct
     from unicorn import UC_HOOK_CODE
-    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0
     from mips import player, helpers
     u = player(daemon)
     w, r, arg, _, _, call = helpers(u)
@@ -730,8 +730,11 @@ def check_avrcp(daemon):
     w(target, target + 64)
     w(link + 0x24, channel)
     w(channel + 16, 672 << 16)
+    w(session + 0x2c, 32)
+    timers, sent = {}, []
 
     def stub(u, pc, size, _):
+        sp = u.reg_read(UC_MIPS_REG_SP)
         result = 0
         if pc == r(0x137570):  # g_list_prepend
             result = arg(1)
@@ -740,6 +743,20 @@ def check_avrcp(daemon):
             field = bytes.fromhex('00000001006a000158' if arg(1) == 1 else '00000002006a0000')
             u.mem_write(arg(2), field)
             u.mem_write(arg(3), struct.pack('<H', len(field)))
+        elif pc == 0x37324:  # GetPlayStatus
+            u.mem_write(arg(1) + 7, struct.pack('>IIB', length, now, 1))
+            result = 12
+        elif pc == r(0x13749c):
+            assert not timers and arg(2) == session
+            timers[arg(0)] = arg(1)
+            result = 9
+        elif pc == r(0x137604):
+            assert arg(0) == 9
+            timers.clear()
+        elif pc == 0x351f0:
+            sent.append((arg(1), bytes(u.mem_read(r(sp + 16), 12))))
+            if failing:
+                result = 0xffffffff
         else:
             return
         u.reg_write(UC_MIPS_REG_V0, result)
@@ -752,6 +769,28 @@ def check_avrcp(daemon):
     u.mem_write(pdu, bytes.fromhex('73001003' + '00'*10 + '0100000002'))
     call(0x3bf74, session, pdu, 1, 19)
     assert bytes(u.mem_read(pdu, 13)) == bytes.fromhex('73000a040100000002006a0000')
+    for length, event in ((200000, 1), (0xffffffff, 3), (0, 3)):  # normal, unknown, hidden
+        sent.clear()
+        now, failing = 4000, False
+        u.mem_write(pdu, bytes.fromhex('001958310000050500418937'))
+        assert call(r(0x12f6dc), session, pdu, 7) == 15
+        assert (196000 if length == 200000 else 0x418937 * 1000) in timers
+        now = 84000
+        call(0x14ed20, session, event)
+        call(0x14ed20, session, event)
+        assert call(timers.pop(50), session) == 0 and not timers
+        assert sent == [(7, bytes.fromhex('0019583100000505') + struct.pack('>I', now))]
+
+    # An ordinary one-second subscription. On send failure wait for a player event.
+    failing = True
+    u.mem_write(pdu, bytes.fromhex('001958310000050500000001'))
+    assert call(r(0x12f6dc), session, pdu, 7) == 15
+    now += 1000
+    assert call(timers.pop(1000), session) == 0 and not timers
+    failing = False
+    call(0x14ed20, session, 1)
+    assert call(timers.pop(50), session) == 0 and not timers
+    assert sent[-1] == (7, bytes.fromhex('0019583100000505') + struct.pack('>I', now))
 
 
 def validate_assets(directory):
@@ -1009,10 +1048,10 @@ def validate_assets(directory):
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
-    from build import btitem
+    from build import patch_avrcp
     import tempfile, pathlib
     with tempfile.TemporaryDirectory() as tmp:
-        expected = zero_pdr(btitem(pathlib.Path(tmp), daemon).replace(*BT_GRACE), BLUETOOTHD)
+        expected = zero_pdr(patch_avrcp(pathlib.Path(tmp), daemon).replace(*BT_GRACE), BLUETOOTHD)
         installed = read('rootfs.squashfs', BLUETOOTHD)
         assert installed == expected and BT_GRACE[1] in installed
     check_avrcp(installed)
