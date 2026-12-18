@@ -376,9 +376,7 @@ static int move(int i, const char *rel, const char *dir) {
 
 /* Every staged file into place, the binary last (a rename: never half there), then the list of them
  * as .q2/store/apps/<id>.files. ponytail: a power cut part way leaves the files moved so far, the
- * old tag and list; a release that drops a file leaves the old one on the card and off the list.
- * A release without the app's binary is SH_BAD with nothing moved: it would be tagged installed
- * with no app to open. */
+ * old tag and list; a release that drops a file leaves the old one on the card and off the list. */
 int shelf_place(int i) {
     char cmd[256], list[96], files[96];
     unsigned n = 0;
@@ -399,10 +397,6 @@ int shelf_place(int i) {
         free(rel);
         return SH_CARD;
     }
-    if (*apps[i].bin && !shelf_listed(rel, n, apps[i].bin)) { /* no program: not an app */
-        free(rel);
-        return SH_BAD;
-    }
     int relocate = compatible && !moved && card_absent(nested);
     if (relocate && card_absent(dir)) {
         /* A fresh app has no saves to preserve. Publish the checked ZIP folder whole. */
@@ -411,11 +405,11 @@ int shelf_place(int i) {
         relocate = 0;
     } else {
         /* A portable app can run at the root too. Only move it back if that name is free and
-         * the replacement contains the manifest too. */
+         * the replacement contains both the binary and the manifest. */
         if (moved && !compatible) {
             char file[sizeof stage + 32];
             snprintf(file, sizeof file, "%s/q2app", stage);
-            if (!state_read(file, raw, sizeof raw)) {
+            if (!state_read(file, raw, sizeof raw) || !shelf_listed(rel, n, apps[i].bin)) {
                 free(rel);
                 return SH_BAD;
             }
@@ -1280,6 +1274,13 @@ static int install(int i) {
     if (!r) r = shelf_list(i, &total);
     if (!r) r = room(total, &sh.need);
     if (!r) r = shelf_unpack(i);
+    if (!r && !th && *apps[i].bin) {
+        /* A release without the app's binary would be tagged installed with no app to open. Asked
+         * before the app on the card is stopped, and of the card, which finds it in any case. */
+        char bin[sizeof STAGING + 64];
+        snprintf(bin, sizeof bin, STAGING "/%s/%s", apps[i].id, apps[i].bin);
+        if (access(bin, 0)) r = SH_BAD;
+    }
     if (!r && sh.cancel) r = SH_CANCELLED;
     if (!r && th) { /* its folder whole, as unzip staged it */
         sh.stage = 3;
