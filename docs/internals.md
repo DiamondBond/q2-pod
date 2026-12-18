@@ -735,6 +735,8 @@ values still select **Left** (0, the theme's layout) and **Centred** (1, `playin
 **Centred 1.x** (2, `playing_page_original`) uses the 1.x positions below the status bar, the
 theme's progress bar and stock's elapsed and total times. Only the full-screen page starts
 `np_centred.c`'s cover sampling and icon timer. Both centred pages use the same lyrics column.
+`playing_stock` makes `view_info` a `clip_view` in both layouts. This keeps long labels inside the
+225-pixel column that `slide_view` repaints on a swipe, so no letters remain in the margins.
 Classic and Classic Modern omit the option and keep their own page.
 If `write_int_config` fails, `setting_click` restores the previous choice before showing
 “Could not save setting”. The row and the next Now Playing page keep the same layout.

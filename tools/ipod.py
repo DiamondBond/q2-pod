@@ -825,6 +825,9 @@ def playing_stock(data, *, original=False):
     check(named['slide_view'][1] == [0, 0, 225, 198] and
           view['self_layout'] == 'default(x=0,y=0,w=100%,h=178)' and msg[1] == [0, 73, 225, 28] and
           'self_layout' not in msg[2], 'Unexpected stock lyrics page')
+    # A long centred label can draw into the margins, which a swipe leaves untouched. Keep the
+    # info page's text inside the 225 px column on both layouts.
+    named['view_info'][0] = 'clip_view'
     if original:
         # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode.
         boxes = {'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60],

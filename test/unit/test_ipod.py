@@ -640,6 +640,7 @@ def test_playing_original(audited):
     n = named(root)
     assert root[2].get('fullscreen') != 'true'
     assert n['slide_view_view'][1] == [80, 0, 225, 290] and n['img_cover'][1] == [22, 8, 180, 180]
+    assert n['view_info'][0] == 'clip_view'
     assert n['img_fav'][1] == [2, 132, 86, 73] and n['img_playmode'][1] == [287, 129, 86, 73]
     assert n['img_return'][1] == [3, 0, 85, 60] and n['img_more'][1] == [295, 0, 70, 60]
     assert n['img_playstate'][1] == [52, 38, 120, 120] and n['image_wait'][1] == [165, 70, 54, 54]
@@ -668,6 +669,7 @@ def test_playing_stock(audited):
     y = (n['slide_view'][1][3] - 28) // 2
     assert n['label_lyricmsg'][1] == [0, y, 225, 28]
     assert n['label_lyricmsg'][2]['self_layout'] == f'default(x=0,y={y},w=100%,h=28)'
+    assert n['view_info'][0] == 'clip_view'
     assert n['label_album'][1][1] == top and n['label_genre'][1][1] == 16 + top
     dots = n['slide_indicator1']
     assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, 225, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
