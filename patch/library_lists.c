@@ -374,28 +374,30 @@ void tidal_all_show(void) { td_all_text(0); }
 enum { TD_NEWEST, TD_ALBUM, TD_TITLE };
 static void *card_songs(const char *dir, int order, int refreshing) {
     int n = 0;
-    void *rows = staged(directory, (void *)dir, &n);
+    void *rows = staged(directory, (void *)dir, &n), *songs = 0;
     unsigned size = deque_size(rows), info[36];
     td_row *v = calloc(size + 1, sizeof *v);
-    /* A live page can keep its rows and retry. A genuinely empty folder still replaces them. */
-    if (refreshing && (n < 0 || (size && !v))) {
-        free(v);
-        deque_destroy(rows);
-        return 0;
-    }
+    /* Stock can also return no rows for a missing directory. Keep the live page on an
+     * incomplete read, but allow a genuinely empty directory to replace it. */
+    if (refreshing && (n < 0 || (size ? !v : access(dir, 0)))) goto done;
     n = 0;
     for (unsigned i = 0; v && i < size; i++) { /* songs only: .tmp, .part, folders aren't audio */
         void *r = deque_at(rows, i);
-        if (I(r, REC_TYPE) == 8 && P(r, REC_PATH) && !__xstat(3, P(r, REC_PATH), info))
-            v[n++] = (td_row){ (long)info[16], r };
+        if (I(r, REC_TYPE) != 8 || !P(r, REC_PATH)) continue;
+        if (__xstat(3, P(r, REC_PATH), info)) {
+            if (refreshing) goto done;
+            continue;
+        }
+        v[n++] = (td_row){ (long)info[16], r };
     }
     if (n)
         qsort(v, (unsigned)n, sizeof *v,
               order == TD_ALBUM   ? td_named
               : order == TD_TITLE ? td_by_title
                                   : td_newer);
-    void *songs = song_list();
+    songs = song_list();
     for (int i = 0; i < n; i++) _deque_push_back(songs, v[i].r);
+done:
     free(v);
     deque_destroy(rows);
     return songs;

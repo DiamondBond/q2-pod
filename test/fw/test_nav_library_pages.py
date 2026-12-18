@@ -2246,7 +2246,8 @@ def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(f
 
 
 class TestDownloadRefresh(faults.NoRoom):
-    def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song):
+    @pytest.mark.parametrize('failure', ['allocation', 'stat', 'missing folder'])
+    def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song, failure):
         card = Card(fw, ui, song, TIDAL_SONGS)
         newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
         del card.files[newest]
@@ -2258,10 +2259,17 @@ class TestDownloadRefresh(faults.NoRoom):
         fw.var('tidal_revision', C.c_uint).value += 1
         refresh = fw.fn('tidal_refresh', None)
         failed = faults.failed(fw)
-        faults.arm(fw, calloc_from=1)
+        if failure == 'allocation':
+            faults.arm(fw, calloc_from=1)
+        elif failure == 'stat':
+            fw.mock('fw___xstat', lambda v, p, info, *_: -1 if C.string_at(p).endswith(b'Middle.m4a') else card.stat(v, p, info))
+        else:
+            fw.mock('toolsLoadDirectory', lambda *_: 0)  # no rows and the folder itself is missing
         refresh()
-        assert faults.failed(fw) == failed + 1
+        assert faults.failed(fw) == failed + (failure == 'allocation')
         faults.arm(fw)
+        fw.mock('fw___xstat', card.stat)
+        fw.mock('toolsLoadDirectory', card.listing)
         refresh()  # no retry on every loop pass
         assert ui.view(page) == view and ui.captions(page)[1] == 'Middle'
         ui.click(page, 1)
@@ -2293,6 +2301,8 @@ def test_trimming_above_the_download_clears_the_count_and_an_empty_cache_replace
     assert not ui.pending('above_expire') and ui.props[ui.view(page), '_ringnav_index'] == 1
     assert ui.captions(page)[1] == 'Middle'
     card.files.clear()
+    fw.mock('toolsLoadDirectory', lambda *_: 0)
+    fw.mock('fw_access', lambda p, *_: 0 if C.string_at(p) == TIDAL_DIR.encode() else -1)
     revision.value += 1
     refresh()
     assert ui.captions(page) == [DOWNLOAD_ALL] and not ui.pending('td_retry')
