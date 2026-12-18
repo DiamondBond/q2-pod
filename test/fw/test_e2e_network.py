@@ -1217,6 +1217,24 @@ def test_an_update_whose_zip_isnt_the_release_s_leaves_the_app_as_it_was(w):
     assert w.card.tree() == before and before['.foo/q2-foo'] == b'binary 1' and STAGING not in w.card.dirs
 
 
+@pytest.mark.parametrize('upgrade', [False, True])
+@pytest.mark.refusal('addon:nobinary')
+def test_a_release_without_a_binary_keeps_the_app_files_and_tag_unchanged(w, upgrade):
+    w.ui.wifi = 3
+    if upgrade:
+        installed(w)
+    hub = GitHub(w, 'me/q2-foo Foo\n')
+    hub.release('me/q2-foo', '1.1', {'.foo/q2app': 'name=New Foo\n', '.foo/lib.so': 'new'})
+    store = AppStore(w)
+    w.ui.run(500)
+    before = w.card.tree()
+    store.press('Foo')
+    w.ui.run(500)
+    assert w.ui.toasts[-1] == 'The download is not a usable app'
+    assert store.rows() == [('Foo', 'Update' if upgrade else 'Install')]
+    assert w.card.tree() == before and STAGING not in w.card.dirs
+
+
 @pytest.mark.refusal('addon:truncated')
 def test_an_install_cut_off_midway_leaves_the_card_as_it_was(w):
     w.ui.wifi = 3
