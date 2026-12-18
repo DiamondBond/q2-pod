@@ -202,3 +202,206 @@ def test_a_carousel_gliding_as_it_turns_on_lands_at_the_next_step_and_glides_aga
     switch(fw, 0)
     started = len(home.started)
     assert glide(home.menu.at, -home.stride, 250, 0) == 1 and len(home.started) == started + 1
+
+
+# A card theme's Now Playing
+def test_a_spinning_cover_stays_upright_and_stands_up_if_it_had_turned(fw, card, st, world, poll):
+    clock = Clock(fw)
+    fw.mock('mclGetPlayStatus', lambda *_: PLAYING)
+    g(fw, 'g_backlight_status', 1)
+    _, pics, _, _, paint = cover_page(fw, card, st, world, {'mask.png': png(8, 8, 6)}, lines=(b'cover spin',))
+    shown = []
+    fw.mock('widget_invalidate_force', lambda w, r, *_: shown.append(rect(r)) or 0)
+
+    def turn(steps):
+        for _ in range(steps):
+            clock.now += 33
+            poll()
+            paint()
+        return pics.picture(len(pics.made) - 1)[4]
+    paint()
+    upright = pics.picture(len(pics.made) - 1)[4]
+    assert turn(45) != upright and len(shown) == 45
+    switch(fw, 1)
+    paint()  # Now Playing back on top
+    shown.clear()
+    assert turn(5) == upright and not shown
+    switch(fw, 0)
+    assert turn(45) != upright and len(shown) == 45
+
+
+@pytest.mark.parametrize('lines', [HUBS, TWINKLES])
+def test_moving_pictures_rest_on_their_first_frame_with_no_timer_left(fw, card, st, world, lines):
+    np = Np(fw, card, st, world, lines, REDUCEMOTION=1)
+    first = np.frames()
+    assert set(first.values()) == {0}
+    world.invalid.clear()
+    assert np.fire() == 7  # the tick a paint starts ends at once
+    assert not world.invalid and np.frames() == first
+
+
+@pytest.mark.parametrize('lines, ms', [(HUBS, 240), (TWINKLES, 120)])
+def test_moving_pictures_mid_run_go_to_their_first_frame_and_run_again_off(fw, card, st, world, lines, ms):
+    np = Np(fw, card, st, world, lines)
+    for _ in range(ms // 40):
+        np.fire()
+    assert any(np.frames().values())
+    switch(fw, 1)
+    world.invalid.clear()
+    assert np.fire() == 7 and world.invalid  # the tick that was running puts the cells back
+    assert not any(np.frames().values())
+    switch(fw, 0)
+    np.paint()
+    seen = [np.fire() and any(np.frames().values()) for _ in range(80)]
+    assert any(seen)
+
+
+def test_a_two_frame_row_turned_still_while_paused_is_never_drawn_past_its_frames(fw, card, st, world):
+    np = Np(fw, card, st, world, (b'motion cell 22', b'motion 0 loop 2 0 0'))
+    np.fire(), np.fire()
+    np.player.status = PAUSED
+    np.fire()
+    assert np.frames() == {0: 1}
+    switch(fw, 1)
+    assert np.frames() == {0: 0}
+    switch(fw, 0)
+    assert np.frames() == {0: 0}
+
+
+def test_a_play_pause_picture_still_follows_playback(fw, card, st, world):
+    """state rows tell what is playing, so they and their timer stay, beside a loop row that rests."""
+    np = Np(fw, card, st, world, (*HUBS, b'motion 1 state 2 0 0'), REDUCEMOTION=1)
+    assert np.frames() == {0: 0, 1: 1}
+    assert all(np.fire() == 8 for _ in range(10)) and np.frames() == {0: 0, 1: 1}
+    np.player.status = PAUSED
+    world.invalid.clear()
+    assert np.fire() == 7 and world.invalid == [(np.win, (X0, Y0, CELL, CELL))]
+    assert np.frames() == {0: 0, 1: 0}
+
+
+# A card theme's lists
+def test_the_selections_text_does_not_fade_in(fw, card, st):
+    rows = Rows(fw, card, st, (*COLOURS, b'fade 120'), REDUCEMOTION=1)
+    rows.paint(2)
+    assert not rows.ours() and not fade_at(fw).value
+    assert rows.ink(rows.rows[2]) == SELECT_TEXT and rows.ink(rows.rows[1]) == TEXT
+
+
+def test_homes_selected_row_is_its_full_size_at_once(fw, card, st):
+    rows, labels = home_rows(fw, card, st, (b'fade 120', b'grow 3'))
+    switch(fw, 1)
+    rows.clock.now += 1000
+    while rows.ours() and rows.fire() == 8:
+        pass
+    rows.paint(2)
+    assert px(labels) == [28, 28, 31, None] and not fade_at(fw).value  # full size at once, the row left at its own
+
+
+def test_a_fade_running_as_it_turns_on_still_ends(fw, card, st):
+    rows = Rows(fw, card, st, (*COLOURS, b'fade 120'))
+    rows.paint(2)
+    assert fade_at(fw).value
+    switch(fw, 1)
+    assert [rows.fire() for _ in range(3)] == [8, 8, 7] and not fade_at(fw).value
+    assert rows.ink(rows.rows[2]) == SELECT_TEXT and rows.ink(rows.rows[1]) == TEXT
+    switch(fw, 0)
+    rows.paint(1)
+    assert fade_at(fw).value
+
+
+def test_the_selection_does_not_blink(fw, card, st):
+    rows = Rows(fw, card, st, (b'blink 530',), TILES, REDUCEMOTION=1)
+    start = rows.clock.now
+    assert not rows.ours()
+    for at in (0, 530, 1590, 15000):
+        rows.clock.now = start + at
+        assert rows.paint()[0] == 0  # select.png
+    switch(fw, 0)
+    rows.clock.now = start + 530
+    assert rows.paint()[0] == 1 and len(rows.ours()) == 1
+
+
+def test_a_blink_on_its_other_half_as_it_turns_on_goes_steady(fw, card, st):
+    rows = Rows(fw, card, st, (b'blink 530',), TILES)
+    rows.fire(530)
+    assert rows.paint()[0] == 1
+    switch(fw, 1)
+    rows.invalid.clear()
+    answer = rows.fire()
+    assert rows.invalid and answer == 7 and rows.paint()[0] == 0
+
+
+# At a Glance's lock screen
+def test_the_classic_sliders_shine_never_starts(fw, mcl, now):
+    def look(glance):
+        lcd = Lcd(fw)
+        lcd.paint(fw, glance['slider'])
+        return lcd.boxes, lcd.texts
+    still = Glance(fw, mcl, queue=1, LOCKSLIDER='1', REDUCEMOTION='1')
+    for lit in (0, 1):  # the screen dark, then lit again
+        fw.var('g_backlight_status', C.c_ubyte).value = lit
+        lock_poll(fw)
+    assert not still.timers.of(fw, 'shine')
+    grey = look(still)
+    switch(fw, 0)
+    assert look(Glance(fw, mcl, queue=1, LOCKSLIDER='1')) == grey  # Classic's slider as ever, no band on its words
+
+
+def test_the_clock_held_turns_the_view_at_once(fw, mcl, now):
+    LockClock(fw, 5000)
+    Bitmaps(fw)
+    glance = Glance(fw, mcl, picture=WALLS[AURORA], queue=1, REDUCEMOTION='1')
+    fronted(fw)
+    touch(fw, DOWN, 100, 40)
+    assert run(fw, glance, 'turn') == 0 and not glance.timers.of(fw, 'fade_step')
+    seen, _ = ground(fw, glance)
+    assert len(seen) == 1 and glance.boxes()['time'][:2] == (36, 16)  # the picture, the large clock
+
+
+# Home's album art
+def test_homes_art_stops_where_it_is_and_drifts_on_from_there(fw, mcl):
+    _, ui, h, _ = CF.home_open(fw)
+    home = CF.drifting(fw)
+    fw.mock('time_now_ms', lambda *_: 4321)
+    art = fw.fn('coverflow_home_art', None, C.c_void_p)
+    drift = fw.fn('coverflow_home__home_drift', C.c_int, C.c_void_p)
+    art(h.win)
+    home.tw, home.pane, home.drift_ms = 300, 0, 5000  # a paint with no cover to load takes them
+    assert home.drift
+    switch(fw, 1)
+    ui.dirty.clear()
+    assert drift(None) == 0 and not home.drift and not ui.dirty and home.drift_ms == 5000
+    home.tw, home.pane = 300, 0
+    art(h.win)
+    assert not home.drift
+    switch(fw, 0)
+    home.tw, home.pane = 300, 0
+    art(h.win)
+    assert home.drift and home.drift_ms == 5000
+
+
+# What it leaves moving: each motion's own test again, with the switch on (the Centred controls' and song name's: test_np_centred.py)
+def test_an_album_title_on_now_playing_still_scrolls(fw, ui, st):
+    switch(fw, 1)
+    L.test_the_album_marquee_holds_scrolls_holds_and_comes_back(fw, ui, st)
+    assert pod_value(fw, 'POD_REDUCE_MOTION')
+
+
+def test_a_selected_rows_long_title_still_scrolls(fw, ui, st):
+    switch(fw, 1)
+    L.test_the_selected_rows_long_title_scrolls(fw, ui, st)
+    assert pod_value(fw, 'POD_REDUCE_MOTION')
+
+
+@pytest.mark.parametrize('test', [V.test_painting_the_window_on_the_page_starts_its_timer_once, CF.test_a_drag_moves_the_covers_after_the_slop])
+def test_the_visualizer_and_covers_under_a_finger_still_move(fw, test):
+    switch(fw, 1)
+    test(fw)
+    assert pod_value(fw, 'POD_REDUCE_MOTION')
+
+
+@pytest.mark.parametrize('test', [P.test_on_the_lyrics_page_the_follow_glides, P.test_a_codec_badge_fades_out_into_the_glyph_and_the_glyph_fades_in])
+def test_lyrics_still_scroll_and_the_codec_badge_still_fades(fw, st, test):
+    switch(fw, 1)
+    test(fw, st)
+    assert pod_value(fw, 'POD_REDUCE_MOTION')

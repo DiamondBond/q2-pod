@@ -151,8 +151,9 @@ static const char *pane_art(unsigned kind, char *to, unsigned size) {
  * that shows it. */
 static int drift_live(void) {
     widget_t *wm = window_manager();
-    return home.tw && pane_covers() && g_backlight_status && !g_lockscreen_pageflag &&
-           window_manager_get_top_window(wm) == home.win && !window_manager_is_animating(wm);
+    return !pod_value(POD_REDUCE_MOTION) && home.tw && pane_covers() && g_backlight_status &&
+           !g_lockscreen_pageflag && window_manager_get_top_window(wm) == home.win &&
+           !window_manager_is_animating(wm);
 }
 
 /* The pan's step; once it no longer shows the timer goes, and the next Home paint arms it again

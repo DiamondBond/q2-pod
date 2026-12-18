@@ -410,7 +410,8 @@ static int tick(const void *info) {
  * screen still dark, and the shine's first step can end it while the slower tick lives on. */
 void glance_poll(void) {
     if (!gl.img || !g_backlight_status) return;
-    if (gl.shiny && !gl.shine_timer) rearm(&gl.shine_timer, shine, GL_SHINE_MS);
+    if (gl.shiny && !gl.shine_timer && !pod_value(POD_REDUCE_MOTION))
+        rearm(&gl.shine_timer, shine, GL_SHINE_MS);
     if (gl.timer) return;
     sync(0);
     rearm(&gl.timer, tick, 1000);
@@ -482,7 +483,7 @@ void glance_init(widget_t *win, widget_t *img, int picture, void *full) {
     /* gl.flip stays: the view the clock's hold left is the next lock's, until demo restarts */
     gl.wheel_at = 0, gl.knob = gl.shine = gl.words_w = gl.drag = gl.step = gl.hold = gl.fade = 0;
     gl.mode = -1, gl.queue = -1, gl.resample = 1;
-    if (gl.shiny) rearm(&gl.shine_timer, shine, GL_SHINE_MS);
+    if (gl.shiny && !pod_value(POD_REDUCE_MOTION)) rearm(&gl.shine_timer, shine, GL_SHINE_MS);
     sync(1);
     rearm(&gl.timer, tick, 1000);
 }
@@ -644,7 +645,7 @@ static int turn(const void *info) {
     gl.hold_timer = 0;
     if (!gl.hold || !gl.img || gl.queue != 1) return 0;
     gl.hold = 0;
-    if (!gl.veil) { /* no veil: the turn alone */
+    if (!gl.veil || pod_value(POD_REDUCE_MOTION)) { /* no veil: the turn alone */
         gl.flip = !gl.flip;
         sync(1);
         return 0;

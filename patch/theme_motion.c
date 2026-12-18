@@ -130,7 +130,8 @@ static rect_t place(widget_t *w, int r, int k) {
  * even on the last tick at Pause. Repaint only changed cells. 1 while something must move. */
 static int np_tick(widget_t *top, unsigned dt) {
     if (!tm.pic || !on_art(top)) return 0;
-    int playing = mclGetPlayStatus() == 2, moving = playing || tm.busy;
+    int playing = mclGetPlayStatus() == 2, still = pod_value(POD_REDUCE_MOTION), state = 0,
+        moving = playing || tm.busy;
     if (playing) tm.loop += dt;
     if (moving) tm.once += dt;
     tm.busy = 0;
@@ -138,7 +139,9 @@ static int np_tick(widget_t *top, unsigned dt) {
         int n = tm.l.frames[r], f;
         if (!tm.places[r]) continue;
         if (tm.l.mode[r] == TM_STATE)
-            f = playing;
+            f = playing, state = 1;
+        else if (still) /* Reduce Motion: the first frame */
+            f = 0;
         else if (tm.l.mode[r] == TM_LOOP)
             f = (int)(tm.loop / TM_LOOP_MS % (unsigned)n);
         else {
@@ -154,7 +157,7 @@ static int np_tick(widget_t *top, unsigned dt) {
             widget_invalidate_force(top, &d);
         }
     }
-    return moving;
+    return moving && (!still || state);
 }
 /* theme_pictures_paint, Now Playing's art page after playing.png: each row's frame at its places,
  * so a stopped row shows where it stopped; and the timer started while a row must move (Play, a
@@ -167,6 +170,7 @@ void theme_motion_paint(widget_t *w, canvas_t *canvas, int page, int shift) {
             /* Show the live state even before the first tick. A partial paint can reach only
              * part of a cell, so mark it for the tick (2 matches neither state), even if
              * playback switches back before then. */
+            if (tm.l.mode[r] != TM_STATE && pod_value(POD_REDUCE_MOTION)) tm.frame[r] = 0;
             int f = tm.l.mode[r] == TM_STATE ? playing : tm.frame[r];
             if (f != tm.frame[r]) tm.frame[r] = 2;
             rect_t src = { f * c, r * c, c, c }, dst = place(w, r, k);
@@ -189,7 +193,7 @@ void theme_motion_paint(widget_t *w, canvas_t *canvas, int page, int shift) {
  * gone. */
 int theme_motion_off(void) {
     unsigned b = tm.blink, t = time_now_ms() - st.last_input;
-    return !b || t >= TM_IDLE_MS ? -1 : t >= b && (t / b & 1);
+    return !b || t >= TM_IDLE_MS || pod_value(POD_REDUCE_MOTION) ? -1 : t >= b && (t / b & 1);
 }
 /* paint_selection, the selected row painted (r on w's canvas; st.sel_row its index in g_menu,
  * st.sel_accent the widget its ink follows): where it is, for the blink and the fade. On the same
@@ -209,7 +213,7 @@ void theme_motion_row(widget_t *w, canvas_t *canvas, const rect_t *r) {
         id = g_menu.id[st.sel_row];
     if (w != tm.list)
         theme_fade_at = 0;
-    else if (tm.l.fade && st.sel_accent && id != tm.sel)
+    else if (tm.l.fade && st.sel_accent && id != tm.sel && !pod_value(POD_REDUCE_MOTION))
         tm.left = tm.sel, theme_fade_at = time_now_ms() | 1, arm();
     tm.list = w, tm.win = win, tm.sel = id, tm.left_w = (void *)0;
     for (int k = 0; theme_fade_at && k < g_menu.n; ++k)
