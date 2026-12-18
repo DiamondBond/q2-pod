@@ -5,6 +5,7 @@
   - With one network enabled, **Smart Wi-Fi** can try the last channel first when it wakes automatically. A miss starts a full scan straight away. Opening the Wi-Fi page skips this shortcut, and explicit scan lists take precedence.
   - Cover Flow, Centred Now Playing and At a Glance skip cover art with incomplete pixel rows. Square placeholders need less work to draw.
   - Wi-Fi bars now handle spaces before the driver’s signal reading.
+  - Each theme remembers its accent, rounded corners and layout. Switch back to pick up where you left off, even with two installed themes that share a base.
   - **Night Shift** can tint four pixels at a time on wide redraws. The colours stay the same.
   - **Library → Favourites** opens the same list as the Home shortcut. **Favourites**, **Hi-Res** and **Long Songs** are hidden by default. To show one, turn off its switch in **System settings → Display → Appearance → Hide**. Saved choices carry over.
   - Add a run of songs to a playlist. Hold Play/Pause on the first song and choose **Start Range**, then turn the wheel to the last song, hold Play/Pause and choose **Add Range to Playlist**.

@@ -161,14 +161,14 @@ const char *theme_removing(const char *id) {
 /* After its base's preset, a pick's own (FORMAT.md): its copy's last "home split|full" line as Home
  * and "clock off|on" as Time in Title, written whatever the preset left (it compares with the
  * running values); a last line out of shape, or none, writes nothing. A last "corners R X Y" line
- * turns Rounded Corners on, which its shape shows under. And the pick starts on the first of its
- * own accents (THEME_ACCENT), whatever the last pick's was. */
-static void pick_lines(void) {
+ * turns Rounded Corners on, which its shape shows under. A returning pick (palette >= 0)
+ * already has its saved layout and starts on its own saved accent. */
+static void pick_lines(int palette) {
     static const char *const says[][3] = { { "home ", "split", "full" },
                                            { "clock ", "off", "on" } };
     unsigned n = 0;
     char *b = read_all(CT_PICK, CT_MAX, &n), w[6];
-    for (int k = 0; b && k < 2; ++k) {
+    for (int k = 0; palette < 0 && b && k < 2; ++k) {
         card_theme_words(b, says[k][0], w, sizeof w);
         for (int v = 0; v < 2; ++v)
             if (!strcmp(w, says[k][1 + v]))
@@ -177,10 +177,10 @@ static void pick_lines(void) {
     }
     char words[12];
     unsigned char round[3];
-    if (b && card_theme_words(b, "corners ", words, sizeof words) &&
+    if (palette < 0 && b && card_theme_words(b, "corners ", words, sizeof words) &&
         card_theme_corners(words, round))
         write_int_config(1, "IPOD", option_key(theme(), SETTING_ROUNDED));
-    card_theme_accent_first();
+    card_theme_accent_restore(palette < 0 ? 0 : palette);
     /* A manual pick shows the selected half. Auto keeps the owner's schedule. */
     char other[16];
     int half = b && st.light != 2 && !access(CT_PAIR, 0) ? card_theme_pair(b, other) : 0;
@@ -197,9 +197,9 @@ static int store_pick(void *ctx, event_t *event) {
         toast(tr("Could not save theme"));
         return 0;
     }
+    theme_remember(); /* still the running pick's THEME_ID */
     toolsWriteConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", tp.id[i]);
-    restart_into(SETTING_THEME, base);
-    pick_lines();
+    pick_lines(restart_into(SETTING_THEME, base, tp.id[i]));
     ringnav_reboot();
     return 0;
 }

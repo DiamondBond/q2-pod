@@ -669,7 +669,17 @@ extern const char *const np_pages[];
 extern const char *const setting_keys[];
 extern const int setting_counts[];
 extern int *const setting_values[];
+/* theme_memory.c */
+typedef struct {
+    int value[SETTING_OWN + THEME_KEYS]; /* -1 for options outside the saved layout */
+    unsigned rgb;
+    int palette;
+} theme_look;
+void theme_remember(void);
+int theme_recall(const theme_t *T, const char *id, theme_look *look);
+
 /* card_theme.c */
+#define CT_ACCENTS 16 /* a theme's own accents at most */
 #define CT_DST "/mnt/data/q2pod-theme"
 #define CT_PICK CT_DST ".pick"  /* the picked installed theme's copy (theme_pick.c) */
 #define CT_PAIR CT_PICK ".pair" /* the other palette and its pictures */
@@ -738,7 +748,7 @@ int card_theme_accent(void);
 const char *card_theme_accent_name(int i);
 unsigned card_theme_accent_rgb(int i);
 void card_theme_accent_pick(int i);
-void card_theme_accent_first(void);
+void card_theme_accent_restore(int value);
 /* A card theme's corners line: the selected row's radius and insets under Rounded Corners */
 int card_theme_corners(const char *s, unsigned char v[3]);
 int card_theme_round(int *x, int *y);
@@ -748,7 +758,8 @@ void theme_pick_rows(widget_t *view);
 void theme_unpick(void);
 int theme_id(char *id);
 int restart_confirm(int setting, int value); /* settings.c */
-void restart_into(int setting, int value);   /* settings.c: restart_confirm's writes, no reboot */
+/* settings.c: restart_confirm's writes, no reboot. Returns the saved palette index or -1. */
+int restart_into(int setting, int value, const char *id);
 /* card_rules.c (card_rules_apply: peq.h) */
 int card_words(char *to, const char *s, unsigned n);
 int card_whole(const char *w, unsigned n, int *v);

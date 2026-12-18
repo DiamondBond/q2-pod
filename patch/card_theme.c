@@ -11,7 +11,6 @@
 #define CT_BAD CT_DST ".bad"   /* a copy that took two starts down: the card's bytes stay out */
 #define CT_SEEN CT_DST ".seen" /* the card file last refused: size, mtime (told_once) */
 #define CT_TRY_MS 15000
-#define CT_ACCENTS 16     /* a theme's own accents at most */
 #define CT_ACCENT_NAME 16 /* an accent's name with its NUL */
 /* accent, bg (the page colour; its half is st.card_page) and col (level 2's, C_*): 1 << 24 | its
  * 0xRRGGBB, 0 none, then load's final colours; caps: CAPS_* bits; battery: 1 + st.battery's value,
@@ -293,10 +292,11 @@ int card_theme_accents(void) { return palette()->listed; }
 int card_theme_accent(void) { return listed_at(palette()); }
 const char *card_theme_accent_name(int i) { return palette()->names[i]; }
 unsigned card_theme_accent_rgb(int i) { return drawn(palette()->list[i]); }
-/* theme_pick.c, a pick: it starts on the first of its accents, whatever the last pick's was. */
-void card_theme_accent_first(void) {
-    if (config_value("IPOD", "THEME_ACCENT", CT_ACCENTS, 0))
-        write_int_config(0, "IPOD", "THEME_ACCENT");
+/* A pick's saved palette row, or the first on a new pick. listed_at also checks
+ * against the actual palette when the copy loads. */
+void card_theme_accent_restore(int value) {
+    if (config_value("IPOD", "THEME_ACCENT", CT_ACCENTS, 0) != value)
+        write_int_config(value, "IPOD", "THEME_ACCENT");
 }
 /* accent_pick: accent i of the list, saved, and both halves' tones and selected row's text fitted
  * to it, their rows made again (card_theme_row).

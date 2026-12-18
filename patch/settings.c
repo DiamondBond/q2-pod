@@ -1073,26 +1073,43 @@ void setting_text(int i) {
 static void setting_put(int *value, int v, const char *key) {
     if (*value != v) write_int_config(*value = v, "IPOD", key);
 }
-/* live 0 saves the preset alone (restart_confirm: the running state keeps the booted theme). from
+/* Restore the theme's layout and accent, falling back to presets on a first pick.
+ * live 0 writes only the config: the running state keeps the booted theme. from
  * is the theme being left. A theme whose settings are another's (its accent key the same: Classic
  * Modern's are Classic's) keeps matching presets, except that both start with square corners. */
-static void theme_preset(const theme_t *T, const theme_t *from, int live) {
+static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
+    theme_look look;
+    int saved = theme_recall(T, id, &look);
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
         int *v = option_slot(T, o->setting), was = *v;
-        const option_t *p =
-            !tk_strcmp(from->accent_key, T->accent_key) ? option_of(from, o->setting) : 0;
-        if (o->preset >= 0 && *v != o->keep &&
-            (o->setting == SETTING_ROUNDED || !p || p->preset != o->preset)) {
-            if (o->setting == SETTING_ACCENT && accent_choice(was) != was) {
-                if (save_accent(T, o->preset, accent_input(T)) && live)
-                    *v = (unsigned char)o->preset;
-            } else
-                setting_put(live ? v : &was, o->preset, option_key(T, o->setting));
+        int next = saved ? look.value[o->setting] : -1;
+        if (next < 0) {
+            const option_t *p =
+                !tk_strcmp(from->accent_key, T->accent_key) ? option_of(from, o->setting) : 0;
+            if (o->preset < 0 || *v == o->keep ||
+                (o->setting != SETTING_ROUNDED && p && p->preset == o->preset))
+                continue;
+            next = (unsigned char)o->preset;
         }
+        if (o->setting == SETTING_ACCENT && next == CUSTOM_ACCENT && saved) {
+            if (!save_accent(T, next, look.rgb)) {
+                toast(tr("Could not save setting"));
+                continue;
+            }
+            if (live) {
+                *v = next;
+                for (int t = 0; t < THEME_N; ++t)
+                    if (themes[t].accent_slot == v) custom_cache(&themes[t], look.rgb);
+            }
+        } else if (o->setting == SETTING_ACCENT && accent_choice(was) != was) {
+            if (save_accent(T, next, accent_input(T)) && live) *v = next;
+        } else
+            setting_put(live ? v : &was, next, option_key(T, o->setting));
     }
+    return saved ? look.palette : -1;
 }
 
 static int display_sub __attribute__((section(".scratch")));
@@ -1170,8 +1187,9 @@ static int setting_click(void *ctx, event_t *event) {
  * has none to write), the per-theme caches dropped and everything repainted. */
 static void theme_switch(int t, int labels) {
     const theme_t *was = theme();
+    theme_remember();
     setting_put(&st.theme, t, "THEME");
-    theme_preset(theme(), was, 1);
+    theme_preset(theme(), was, 1, 0);
     coverflow_home_layout();
     settings_layout(window_manager());
     np_theme();
@@ -1185,7 +1203,15 @@ static void theme_switch(int t, int labels) {
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
 }
-int theme_restart(int t) { return geom_with(&themes[t], -1, 0, 1) != st.geom; }
+int theme_restart(int t) {
+    const theme_t *T = &themes[t];
+    theme_look look;
+    /* A saved Row Art choice can require a different set even between the two Classics. */
+    int row = SETTING_OWN + OWN_ROWART;
+    if (option_of(T, row) && theme_recall(T, 0, &look))
+        return geom_with(T, row, look.value[row], 0) != st.geom;
+    return geom_with(T, -1, 0, 1) != st.geom;
+}
 /* Setup's Theme pick (setup.c): 1 when Setup goes on to Tips, the running theme (nothing written)
  * or a live switch; a restart asked for is restart_confirm's answer, 1 when it went ahead. */
 int theme_setup(int t) {
@@ -1205,19 +1231,23 @@ int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Resta
  * restart went ahead, else 0. */
 int restart_confirm(int setting, int value) {
     if (shelf_hold_restart() || !restart_asked()) return 0;
-    if (setting == SETTING_THEME) theme_unpick(); /* a built-in ends a pick */
-    restart_into(setting, value);
+    if (setting == SETTING_THEME) {
+        theme_remember();
+        theme_unpick(); /* a built-in ends a pick */
+    }
+    restart_into(setting, value, 0);
     ringnav_reboot();
     return 1;
 }
 /* What the restart goes into: value as setting's, a theme with its preset, and Setup's screen
  * (setup_restart); the caller reboots. */
-void restart_into(int setting, int value) {
+int restart_into(int setting, int value, const char *id) {
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
     setting_put(&was, value, option_key(T, setting));
-    if (setting == SETTING_THEME) theme_preset(&themes[value], T, 0);
+    int palette = setting == SETTING_THEME ? theme_preset(&themes[value], T, 0, id) : -1;
     setup_restart();
+    return palette;
 }
 /* A built-in theme; a restart whenever a pick runs (theme_pick.c: its copy goes). */
 static int theme_pick(void *ctx, event_t *event) {
