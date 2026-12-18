@@ -23,6 +23,7 @@
   - Cover Flow: if the card fills up while artwork is being prepared, the Q2 stops there and prepares the rest once there is room. Those albums used to stay without a cover until **Refresh Cover Flow**.
   - At the final battery warning the Q2 saves your playback position and pauses Tidal downloads. When power returns, choose **Finish Paused Downloads** in **Tidal Downloads**.
   - With **Charge Limit** on, plug in the charger and choose **System settings → Power → Full Charge Once** to charge past 80%. The limit returns when you unplug.
+  - Card apps: an app can no longer take the id `art-file`, `bt`, `log`, `player`, `playing` or `scan-file`. The Q2 keeps its own files under those names, and such an app would have shared them.
   - **Power → Battery History** estimates the minutes left to 80% or a full charge once the battery has risen twice on the charger.
   - With **Resume on Connect** off, the Q2 ignores the Play command a car sends as it connects. You can press Play on the dashboard straight away without waiting five seconds.
   - If you replace a long track with a shorter recording, it starts from the beginning when the old listening position is too close to the new end.

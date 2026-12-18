@@ -6,7 +6,8 @@ import stat
 import zipfile
 
 # CARD_RESERVED in patch/peq.h, and the two special ids in patch/netupdate.c.
-RESERVED = {'coverflow', 'downpic', 'q2', 'sldp', 'tidal', 'rockbox', 'themes'}
+RESERVED = {'coverflow', 'downpic', 'q2', 'sldp', 'tidal', 'art-file', 'bt', 'log', 'player', 'playing', 'scan-file',
+            'rockbox', 'themes'}
 PERSONAL = {'userdata', 'settings', 'login', 'credentials', 'token', 'tokens'}
 
 

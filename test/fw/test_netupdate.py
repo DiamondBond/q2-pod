@@ -158,6 +158,7 @@ def test_q2_pods_own_repos_by_any_owner(fw):
     b'me/q2-x ' + b'n' * 32,                 # a name, 31
     b'me/rockbox', b'me/themes',                           # another repo's "rockbox" isn't Q2 Pod's
     b'me/coverflow', b'me/q2-downpic', b'me/q2', b'me/sldp', b'me/q2-tidal',
+    b'me/q2-art-file', b'me/bt', b'me/q2-log', b'me/q2-player', b'me/playing', b'me/q2-scan-file',  # /tmp/q2-<each> is the firmware's
 ])
 def test_a_bad_line_is_passed_over_and_the_next_read(fw, line):
     assert [a[2] for a in sources(fw, line + b'\nme/good\n')] == [b'good']
