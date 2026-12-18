@@ -573,7 +573,9 @@ def test_the_idle_time_is_counted_across_the_clocks_wrap(q2):
 # The Wi-Fi page, and the wait for a woken radio's link.
 @pytest.mark.parametrize('radio', ['off for Smart Wi-Fi', 'on', 'off by the user'])
 def test_the_wifi_page_shows_the_users_setting_the_radio_back_before_stock_reads_it(fw, q2, radio):
+    files = Files(fw, {'/run/q2-wifi-joined': b'last'}).files
     if radio == 'off for Smart Wi-Fi':
+        q2.up()
         q2.idle()
     if radio == 'off by the user':
         q2.switch()
@@ -581,6 +583,7 @@ def test_the_wifi_page_shows_the_users_setting_the_radio_back_before_stock_reads
     fw.mock('stock_wifi_page_trampoline', lambda win, ctx, *_: seen.append((win, ctx, q2.wifi.value)) or 55)
     assert fw.fn('ringnav_wifi_page', C.c_int, C.c_void_p, C.c_void_p)(0x11, 0x22) == 55
     assert seen == [(0x11, 0x22, radio != 'off by the user')]
+    assert '/run/q2-wifi-first' not in files  # the network picker needs every channel
     assert q2.switched[switched:] == (['on'] if radio == 'off for Smart Wi-Fi' else []) and q2.saved == saved
 
 

@@ -384,6 +384,7 @@ WPA_RECONNECT = {
             int mhz[2] = { 0, 0 };
             unlink("/run/q2-wifi-first");
             if (!params.freqs && !wpa_s->conf->scan_cur_freq &&
+                wpa_supplicant_enabled_networks(wpa_s) == 1 &&
                 fread(mhz, sizeof(int), 1, f) == 1 &&
                 ((mhz[0] >= 2412 && mhz[0] <= 2484) ||
                  (mhz[0] >= 5000 && mhz[0] <= 5885))) {

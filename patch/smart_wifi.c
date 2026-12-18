@@ -78,6 +78,7 @@ int smart_config(const char *section, const char *key) {
 /* systemset_wifi_page_init: the Wi-Fi page builds its switch from g_wififlag, so the radio comes
  * back first and the page shows the user's setting. */
 int ringnav_wifi_page(widget_t *win, void *ctx) {
+    sw.linked_at_sleep = 0; /* the network picker needs the full first scan */
     smart_wake();
     return stock_wifi_page_trampoline(win, ctx);
 }

@@ -471,7 +471,7 @@ def test_wpa_supplicant(env, calls, tmp_path):
 
 
 def test_wpa_first_scan(tmp_path):
-    """The supplicant's C inserts, with just its scan parameters, an enabled network and the retry timer."""
+    """The supplicant's C inserts, with just its scan parameters, the enabled network count and the retry timer."""
     code = {file: new.replace('/run/q2-', f'{tmp_path}/q2-') for file, (_, new) in thirdparty.WPA_RECONNECT.items()}
     source = """
 #include <stdbool.h>
@@ -481,6 +481,7 @@ def test_wpa_first_scan(tmp_path):
 #include <unistd.h>
 #define os_strcmp strcmp
 #define INITIAL_SCAN_REQ 1
+#define wpa_supplicant_enabled_networks(w) enabled
 #define wpa_supplicant_req_new_scan(w, sec, usec) (delay = (sec))
 #define wpa_supplicant_req_sched_scan(w) 1
 static void *os_memdup(void *v, size_t n) { return memcpy(malloc(n), v, n); }
@@ -496,7 +497,7 @@ void joined(unsigned freq) {
     radio.assoc_freq = freq;
     %s
 }
-int scan(int request, int channel) {
+int scan(int request, int channel, int enabled) {
     int list[] = { channel, 0 };
     struct { int *freqs; } params = { channel ? list : NULL };
     radio.last_scan_req = request;
@@ -520,17 +521,21 @@ int miss(void) {
     for freq in (2412, 5180):
         radio.joined(freq)
         joined.rename(first)
-        assert radio.scan(1, 0) == freq and not first.exists()
+        assert radio.scan(1, 0, 1) == freq and not first.exists()
         assert radio.miss() == 0 and radio.miss() == 5
-        assert radio.scan(1, 0) == 0 and radio.miss() == 5
+        assert radio.scan(1, 0, 1) == 0 and radio.miss() == 5
+    for enabled in (0, 2):  # discovery or a choice between saved networks
+        radio.joined(5180)
+        joined.rename(first)
+        assert radio.scan(1, 0, enabled) == 0 and radio.miss() == 5 and not first.exists()
     for freq in (0, 9999):
         radio.joined(freq)
         joined.rename(first)
-        assert radio.scan(1, 0) == 0 and radio.miss() == 5
+        assert radio.scan(1, 0, 1) == 0 and radio.miss() == 5
     radio.joined(5180)
     joined.rename(first)
-    assert radio.scan(2, 0) == 0 and radio.miss() == 5  # manual
-    assert radio.scan(1, 2437) == 2437 and radio.miss() == 5  # configured list
+    assert radio.scan(2, 0, 1) == 0 and radio.miss() == 5  # manual
+    assert radio.scan(1, 2437, 1) == 2437 and radio.miss() == 5  # configured list
     assert not first.exists()
 
 
