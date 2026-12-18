@@ -416,11 +416,12 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     unsigned bitmap[64]; /* bitmap_t */
     if (widget_load_image(cf.page, url, bitmap)) return 0;
     unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+    unsigned stride = bitmap_get_line_length(bitmap);
     const unsigned char *data =
-        format < 4 && w && h && w <= 4096 && h <= 4096 ? bitmap_lock_buffer_for_read(bitmap) : 0;
+        format < 4 && cover_rows(w, h, stride) ? bitmap_lock_buffer_for_read(bitmap) : 0;
     if (data) {
         const unsigned char *o = at[format];
-        unsigned stride = bitmap_get_line_length(bitmap), side = w > h ? w : h, xoff[ART_SIZE];
+        unsigned side = w > h ? w : h, xoff[ART_SIZE];
         unsigned paper = RGBA(flat_page());
         for (unsigned x = 0; x < ART_SIZE; ++x) { /* ~0u: a bar; left of the image wraps to one */
             unsigned sx = x * side / ART_SIZE - (side - w) / 2;

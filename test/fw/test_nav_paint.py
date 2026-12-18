@@ -581,6 +581,18 @@ def test_square_art_fills_a_disc_placeholder_s_corners_with_its_edge(fw, bitmaps
     assert bm.flags & OPAQUE
 
 
+@pytest.mark.parametrize('fmt', [1, 2, 3, 4])
+def test_a_square_disc_blends_only_the_translucent_rim(fw, bitmaps, fmt):
+    theme(fw, MODERN, ROUNDED='0')
+    edge = (120, 130, 140, 255)
+    original = [(45, 52, 27, a) for a in range(256)]
+    bm = bitmaps(fw, [[edge] * 256, original], fmt=fmt)
+    image_add(fw, b'play_defaultcover', bm)
+    assert bm.rows()[1] == [tuple((p[c] * a + edge[c] * (255 - a) + 127) // 255 for c in range(3)) + (255,)
+                            for a, p in enumerate(original)]
+    assert bm.padding() == {b'\x5a' * 8}
+
+
 def test_a_disc_with_a_clear_edge_stays_round(fw, bitmaps):
     theme(fw, MODERN, ROUNDED='0')
     bm = bitmaps(fw, disc(10, (0x70, 0x70, 0x70, 0)))
