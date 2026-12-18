@@ -2679,6 +2679,18 @@ def test_the_track_list_and_its_scope_are_the_open_album_s(fw):
     assert tracks(0x7000) is None and scope(0x7000) == 0
 
 
+@pytest.mark.parametrize('remembered', [0, 2])
+def test_artist_favourites_never_borrow_the_previous_albums_position(fw, remembered):
+    c = cf(fw)
+    c.page, c.albums, c.tracks, c.screen = 0x7000, 0x5000, 0x5100, TRACKS
+    c.scoped, c.faving, c.album = ARTIST_ALBUMS, 1, remembered
+    fw.mock('fw_deque_size', lambda *_: 2)
+    rec = Rec('Help', artist='Beatles')
+    fw.mock('fw_deque_at', lambda *_: rec.p)
+    assert fw.fn('coverflow_scope', C.c_uint, C.c_void_p)(c.page) == 0
+    assert not fw.calls('fw_deque_at')
+
+
 def test_which_slide_menu_is_the_covers_and_which_stops_at_its_ends(fw):
     c = cf(fw)
     slide, bounded = fw.fn('coverflow_slide', C.c_int, C.c_void_p), fw.fn('coverflow_bounded', C.c_int, C.c_void_p)

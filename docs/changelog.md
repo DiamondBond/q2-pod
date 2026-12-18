@@ -3,6 +3,7 @@
 - **2.0.6**:
   - **Library → Favourites** opens the same list as the Home shortcut. **Favourites**, **Hi-Res** and **Long Songs** are hidden by default. To show one, turn off its switch in **System settings → Display → Appearance → Hide**. Saved choices carry over.
   - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
+  - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.
   - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
   - **System settings → Bluetooth → Headset Button Test** shows which button presses reach the Q2 without changing playback.

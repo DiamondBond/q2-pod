@@ -124,10 +124,10 @@ unsigned tags_key(const char *artist, const char *album) {
 
 unsigned album_key(void *r) { return tags_key(P(r, REC_ARTIST), P(r, REC_ALBUM)); }
 
-/* Track selection uses ringnav's existing position memory, keyed by this album; a playlist's has
- * none. */
+/* Playlists and artist Favourites have no album key. After Also Appears On, cf.album can
+ * still be the card index just past the last album. */
 unsigned coverflow_scope(widget_t *page) {
-    return coverflow_tracks(page) && cf.scoped != PLAYLISTS
+    return coverflow_tracks(page) && cf.scoped != PLAYLISTS && !cf.faving
                ? album_key(deque_at(cf.albums, (unsigned)cf.album))
                : 0;
 }
