@@ -925,13 +925,28 @@ def test_a_name_taken_keeps_the_preset(fw):
     assert u.status == b'Name taken; preset kept' and card.files[f'{SAVED}/Rock.peq'] == b'p'
 
 
-def test_a_case_change_is_a_rename_though_fat_finds_the_name(fw):
-    u = ui(fw)
-    u.edit, u.destination, u.name = 0x7000, f'{SAVED}/Rock.peq'.encode(), b'Rock'
-    typed(fw, b'ROCK')
-    fw.mock('fw_access', lambda *_: 0)  # FAT: ROCK.peq "exists"
-    fw.fn('peq_ui__rename_preset', None)()
-    assert u.status == b'Renamed to ROCK' and u.name == b'ROCK'
+@pytest.mark.parametrize('target', [(1, 9), (1, 10), (2, 9), None])
+def test_a_case_change_can_only_replace_the_same_file(fw, target):
+    def stat(version, path, buf, *_):
+        identity = (1, 9) if C.string_at(path).endswith(b'/Rock.peq') else target
+        if identity is None:
+            return -1
+        words = C.cast(buf, C.POINTER(C.c_uint))
+        words[0], words[4] = identity
+        return 0
+    fw.mock('fw___xstat', stat)
+    u, card = renamer(fw, b'ROCK', others=('ROCK',))
+    if target == (1, 9):  # FAT resolves both spellings to one file
+        assert u.status == b'Renamed to ROCK' and u.name == b'ROCK'
+    else:
+        assert u.status == b'Name taken; preset kept' and u.name == b'Rock'
+        assert card.files == {f'{SAVED}/Rock.peq': b'p', f'{SAVED}/ROCK.peq': b'q'}
+        assert not fw.calls('fw_rename')
+
+
+def test_a_case_change_to_an_unused_spelling_is_allowed(fw):
+    u, card = renamer(fw, b'rock')
+    assert u.name == b'rock' and card.files == {f'{SAVED}/rock.peq': b'p'}
 
 
 def test_the_same_name_does_nothing(fw):
