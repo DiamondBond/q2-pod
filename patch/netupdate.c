@@ -376,7 +376,9 @@ static int move(int i, const char *rel, const char *dir) {
 
 /* Every staged file into place, the binary last (a rename: never half there), then the list of them
  * as .q2/store/apps/<id>.files. ponytail: a power cut part way leaves the files moved so far, the
- * old tag and list; a release that drops a file leaves the old one on the card and off the list. */
+ * old tag and list; a release that drops a file leaves the old one on the card and off the list.
+ * A release without the app's binary is SH_BAD with nothing moved: it would be tagged installed
+ * with no app to open. */
 int shelf_place(int i) {
     char cmd[256], list[96], files[96];
     unsigned n = 0;
@@ -397,6 +399,10 @@ int shelf_place(int i) {
         free(rel);
         return SH_CARD;
     }
+    if (*apps[i].bin && !shelf_listed(rel, n, apps[i].bin)) { /* no program: not an app */
+        free(rel);
+        return SH_BAD;
+    }
     int relocate = compatible && !moved && card_absent(nested);
     if (relocate && card_absent(dir)) {
         /* A fresh app has no saves to preserve. Publish the checked ZIP folder whole. */
@@ -405,11 +411,11 @@ int shelf_place(int i) {
         relocate = 0;
     } else {
         /* A portable app can run at the root too. Only move it back if that name is free and
-         * the replacement contains both the binary and the manifest. */
+         * the replacement contains the manifest too. */
         if (moved && !compatible) {
             char file[sizeof stage + 32];
             snprintf(file, sizeof file, "%s/q2app", stage);
-            if (!state_read(file, raw, sizeof raw) || !shelf_listed(rel, n, apps[i].bin)) {
+            if (!state_read(file, raw, sizeof raw)) {
                 free(rel);
                 return SH_BAD;
             }

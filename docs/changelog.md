@@ -19,6 +19,7 @@
   - The screen dims three seconds before it turns off. Touch once to restore brightness without opening the row under your finger.
   - In **Playback → Mono Audio**, choose **Left** or **Right** to hear one side of a stereo recording in both ears. **Both** keeps the original mono mix.
   - Renaming an EQ preset no longer replaces another preset whose name differs only in capital letters.
+  - App Store: a release that lacks the app's program says **The download is not a usable app**. It used to show as installed, with nothing to open.
   - **Wi-Fi Transfer** keeps spaces and accented letters in uploaded filenames. A space used to appear as `%20` on the card.
   - Cover Flow: if the card fills up while artwork is being prepared, the Q2 stops there and prepares the rest once there is room. Those albums used to stay without a cover until **Refresh Cover Flow**.
   - At the final battery warning the Q2 saves your playback position and pauses Tidal downloads. When power returns, choose **Finish Paused Downloads** in **Tidal Downloads**.

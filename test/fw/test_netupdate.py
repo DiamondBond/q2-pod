@@ -740,6 +740,13 @@ def test_files_are_placed_with_the_binary_last_then_listed(fw):
     assert card.of('system')[-1] == (b'sync',)
 
 
+@pytest.mark.refusal('addon:nobinary')
+def test_a_release_without_the_app_s_binary_is_refused_with_nothing_placed(fw):
+    apps(fw, b'me/foo')
+    card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list('.foo/q2app', '.foo/a', '.foo/sub/q2-foo')})
+    assert place(fw) == SH_BAD and not card.of('rename')
+
+
 def test_a_failed_move_keeps_the_old_binary(fw):
     apps(fw, b'me/foo')
     card = Card(fw, {f'{STAGING}/foo.files'.encode(): staged_list('.foo/q2-foo', '.foo/a')})
