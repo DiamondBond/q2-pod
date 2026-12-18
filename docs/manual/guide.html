@@ -671,6 +671,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <div class="sec">
   <h2 id="playlists">Playlists</h2>
   <p>In <b>Library → Playlists</b>, select <b>New Playlist</b>. <b>Touch required</b> to type names and searches. To skip typing, use <a href="#queue">Save Queue as Playlist</a>. To add songs, hold Play/Pause on a song, album or artist, then add it to a playlist. A playlist’s <b>More</b> menu (its three dots, or hold Play/Pause and select <b>More…</b>) has <b>Rename</b>, <b>Delete Playlist</b> and <b>Edit Playlist</b>.</p>
+  <p>To <a href="#queue">shuffle a playlist</a> and go back several songs with Previous, hold Play/Pause on the playlist’s name or cover and select <b>Shuffle</b>.</p>
   <p class="task">When you edit a playlist:</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
@@ -767,7 +768,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="queue">The queue, shuffle and repeat</h2>
-  <p>On Now Playing, hold Play/Pause and select <b>View Queue</b>. With shuffle on, the list shows up to 500 songs in play order. The current song is selected and marked ▶. If you set shuffle in the hold menu, hold Play/Pause on a song in the list to play it next. If you tapped Shuffle on Now Playing (<b>touch required</b>), the Q2 picks one song at a time. You see the songs played since you turned on Shuffle, the current song and the next song once chosen. Opening the list keeps that choice, and holding Play/Pause on a row has no effect.</p>
+  <p>To replay a song during shuffle, hold Play/Pause on Now Playing and select <b>View Queue</b>. The list shows up to 500 songs in play order. The current song is selected and marked ▶. Scroll up and select the song you want to hear again.</p>
+  <ul>
+    <li>If you tap the <b>Shuffle</b> button on Now Playing (<b>touch required</b>), <b>Previous</b> goes back one song. Go back again and the Q2 picks a song at random. The Q2 chooses one song at a time, so <b>View Queue</b> shows the songs played since you turned on Shuffle, the current song and the next song once chosen. Opening the list keeps that choice. Holding Play/Pause on a row has no effect.</li>
+    <li>With <b>Shuffle</b> from the Play/Pause menu, each push of <b>Previous</b> takes you one song further back through your listening history. To shuffle a playlist this way, open <b>Library → Playlists</b>, hold Play/Pause on the playlist and select <b>Shuffle</b>. In <b>View Queue</b>, hold Play/Pause on a song to play it next.</li>
+  </ul>
+  <p>In either mode, if the song has played for more than 10 seconds, Previous restarts it. Push Previous again to go back.</p>
   <p><b>Save Queue as Playlist</b>, below <b>View Queue</b>, saves up to 500 songs from the card in queue order as <b>Queue 1</b>, <b>Queue 2</b>, and so on under <b>Library → Playlists</b>. The menu also sets <b>Shuffle</b>, <b>Repeat</b> and <b>Group by: Album / Folder</b>. Changes do not move the current song.</p>
   <table>
     <thead><tr><th>Shuffle</th><th>How the queue plays</th></tr></thead>
@@ -794,8 +800,8 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h3>How the queue changes during shuffle</h3>
   <ul>
     <li><b>A shuffle plays all songs one time</b> before a song plays again. Each new cycle has a new shuffle.</li>
-    <li><b>With shuffle, Now Playing counts the songs in play order</b> (1 of 600, 2 of 600, and so on). Each new cycle starts at 1. With <b>Shuffle</b> from the button on Now Playing, the count starts at 1 when you set Shuffle, start a list or start the Q2. <b>Previous</b> counts back one.</li>
-    <li><b>Next</b> always goes to the next song, also in Play One Song and Repeat Song. In the album modes, it stays in the album. <b>Previous</b> follows the songs that you played.</li>
+    <li><b>With shuffle, Now Playing counts the songs in play order</b> (1 of 600, 2 of 600, and so on). Each new cycle starts at 1. With <b>Shuffle</b> from the button on Now Playing, the count starts at 1 when you set Shuffle, start a list or start the Q2. Going back one song lowers the count by one. A random pick with Previous leaves the count unchanged.</li>
+    <li><b>Next</b> always goes to the next song, also in Play One Song and Repeat Song. In the album modes, it stays in the album.</li>
     <li><b>Albums</b> are the same as in Cover Flow (<a href="#tagging">Music tags</a>). With <b>Group by: Folder</b>, each folder is a group, and the menu shows Folder, not Album.</li>
     <li><b>Next Album</b> and <b>Previous Album</b> are at the top of the menu when Shuffle is Albums, or Albums and Songs.</li>
     <li>A play mode selected with the button on Now Playing clears these options, but not during Shuffle Albums or Folders.</li>
