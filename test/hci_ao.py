@@ -172,7 +172,7 @@ class Player:
         KernelEmu.transport = transport
         KernelEmu.reads = 0
         self.e = e = KernelEmu(player, root, work, log=work/'player.log', fsmap={'/mnt/mmc': str(aud)}, auth_off=True)
-        for name in 'mnt_data_peq-active', 'tmp_q2xfade', 'tmp_q2press':
+        for name in 'mnt_data_peq-active', 'tmp_q2xfade', 'tmp_q2press', 'tmp_q2nightlisten':
             (e.tmp/name).unlink(missing_ok=True)
         self.excess, self.jumped, self.looks = None, 0, 0
         e.watch_fn(ps['ao_write'], self.first_write)
@@ -756,4 +756,41 @@ for way in (0, 2):
     assert hit and pcm.lost == 0 and pcm.forwards, (way, hit, pcm.lost, pcm.forwards)
     assert written(pcm.chunks) == written(clean.chunks), (way, 'a frame lost or moved')
 print('A stream stalled 3 s mid-song, on the jack and USB: it resumes where it stopped, no frame lost behind hw_ptr.')
+
+# Night Listening: 5 s at -43 dBFS, then 2 s at -13, on each output. The quiet part is lifted, the loud one is not.
+for name, rate in (('night.flac', 48000), ('night192.flac', 192000)):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f"aevalsrc='if(lt(t,5),0.01,0.316)*1.414*sin(2*PI*1000*t)':s={rate}:d=7",
+                    '-ac', '2', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-c:a', 'flac', aud/name], check=True)
+def night(way, level, name):
+    """What plays: its quiet and loud parts' levels in dB."""
+    p = Player(way)
+    (p.e.tmp/'tmp_q2nightlisten').write_bytes(struct.pack('<i', level))
+    p.e.send_cmd('{mcl-setvol\\%d}' % (40 | 40 << 8))
+    if way: p.e.send_cmd('{mcl-softvolflag\\1}')
+    p.e.send_cmd('{mcl-seteq\\0|0|0|0|0|0|0|0|0|0|1}')
+    p.run(0.05)
+    p.song(name)
+    p.run(7.5)
+    s, rate = p.e.streams[-1].samples(), p.e.streams[-1].rate
+    end = len(s) - 1
+    while abs(s[end]) < 1e-5: end -= 1
+    part = lambda a, b: 10 * math.log10(sum(v * v for v in s[end - int(a * rate):end - int(b * rate)]) / (int(a * rate) - int(b * rate)))
+    return part(3, 2.2), part(1.5, 0.2)
+for way, name in ((0, 'night.flac'), (1, 'night.flac'), (2, 'night.flac'), (2, 'night192.flac')):
+    off = night(way, 0, name)
+    assert abs(off[1] - off[0] - 30) < 0.3, (way, name, off)
+    for level, lift in ((1, 6), (2, 11)):  # -43 dBFS in each channel: 11.5 dB on High, still on its way up
+        on = night(way, level, name)
+        assert abs(on[0] - off[0] - lift) < 0.6 and abs(on[1] - off[1]) < 0.15, (way, name, level, on, off)
+print('Night Listening on the jack, Bluetooth and USB at 48 and 192 kHz: the quiet part lifted, the loud part as it was.')
+def plain(name, level, way=0):
+    p = Player(way)
+    if level is not None: (p.e.tmp/'tmp_q2nightlisten').write_bytes(struct.pack('<i', level))
+    p.e.send_cmd('{mcl-seteq\\0|0|0|0|0|0|0|0|0|0|1}')
+    p.song(name)
+    p.run(2)
+    return written(p.e.pcm.chunks)
+for name in ('n1.flac', 'a192.flac', 'a44.mp3'): assert plain(name, None) == plain(name, 0) and any(plain(name, 0)), name
+for name in ('z.dsf', '256.dsf'): assert plain(name, 0) == plain(name, 2) and any(plain(name, 2)), name
+print('Night Listening off leaves every byte, and on, DSD\'s.')
 shutil.rmtree(work, ignore_errors=True)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the actual C parser/storage and PCM DSP checks."""
+import array
 import cmath
 import ctypes as C
 import math
@@ -1729,6 +1730,67 @@ static void feed_check(void) {
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
+/* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
+ * (night_check holds that to its curve) at the level in the file, one filter for every instance, and Crossfade comes after
+ * it. */
+static volatile int *lift_file;
+static night_dsp lift_want;
+static float lift_block(af_instance *af, unsigned *n, int rate, int level) {
+    static float in[2048], want[2048], out[2048];
+    float top = 0;
+    for (int i = 0; i < 2048; ++i) in[i] = 0.01f * sinf(0.1f * (*n + i / 2));
+    *n += 1024;
+    memcpy(out, in, sizeof in), memcpy(want, in, sizeof in);
+    night_run(&lift_want, want, 1024, 2, rate, level);
+    assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
+    for (int i = 0; i < 2048; ++i) if (fabsf(out[i]) > top) top = fabsf(out[i]);
+    return top;
+}
+static void lift_check(void) {
+    static float out[2048], want[2048];
+    af_instance a, b;
+    unsigned n = 0;
+    unlink(PEQ_ACTIVE);
+    xfade_view(0);
+    peq_length = 1000;
+    track(&a, 48000);
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0); /* no file: exact */
+    lift_file = mapped_file(NIGHT_LISTENING_FILE, sizeof(int));
+    *lift_file = 0;
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0); /* found within a second, and still Off */
+    assert(!lift_want.on);
+    float was = 0, got;
+    for (int level = 1; level < 3; ++level) {
+        *lift_file = level;
+        for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, level);
+        assert(got > was * 1.5f && got > 0.0195f), was = got;
+    }
+    /* the next track, at another rate, carries on from the same lift */
+    track(&b, 44100);
+    got = lift_block(&b, &n, 44100, 2);
+    assert(got > 0.99f * was && was > 0.037f);
+    a.uninit(&a), b.uninit(&b);
+    /* Crossfade holds what was lifted: the hold's first frames come out as the filter made them */
+    xfade_view(1000);
+    peq_length = 10;
+    track(&a, 48000);
+    n = 7 * 48000;
+    for (int i = 0; i < 1024; ++i) want[2 * i] = want[2 * i + 1] = 0.01f * sinf(0.1f * i);
+    memcpy(out, want, sizeof out);
+    night_run(&lift_want, want, 1024, 2, 48000, 2);
+    assert(feed_play(&a, out, n + 1024, 48000) == 512 && !memcmp(out, want, 512 * 8));
+    a.uninit(&a);
+    xfade_view(0);
+    *lift_file = 0;
+    clock_skew += 31; /* the held tail has gone stale */
+    track(&a, 48000);
+    for (int i = 0; i < 60; ++i) lift_block(&a, &n, 48000, 0);
+    assert(!lift_want.on);
+    a.uninit(&a);
+    peq_length = peq_pts = clock_skew = 0;
+    puts("PEQ night listening: each level, one lift across tracks, Crossfade after it");
+}
+
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -1972,6 +2034,14 @@ static void cast_check(void) {
     }
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][0] == 8192 && !t->ring[(t->seq - i) & (CAST_RING - 1)][1]);
     *feed_file = 0;
+    *lift_file = 2; /* nor lifted: 0.02 stays */
+    for (int i = 0; i < 100; ++i) {
+        for (unsigned j = 0; j < 2048; ++j) buf[j] = 0.0200042725f;
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+    }
+    assert(t->ring[(t->seq - 1) & (CAST_RING - 1)][0] >= 655 && t->ring[(t->seq - 1) & (CAST_RING - 1)][0] <= 656);
+    *lift_file = 0;
     unsigned seq = t->seq;
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the app stopped beating */
     t->volume = 40; /* demo still at the speaker's level: silent */
@@ -2373,6 +2443,7 @@ int main(void) {
 
     af.uninit(&af);
     assert(!af.data && !af.setup);
+    lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     crossfade_check();
     midmix_check();
@@ -2494,6 +2565,79 @@ def crossfeed_check(tmp):
     print('crossfeed: Off bit-exact, bs2b impulse response, slide with no jump, carry, 8-384 kHz and a NaN burst')
 
 
+class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
+    _fields_ = [('heard', C.c_double), ('lift', C.c_float), ('room', C.c_float), ('gain', C.c_float), ('on', C.c_int)]
+
+def night_check(tmp):
+    """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
+    -10 dBFS wherever a hit lands in a block and its channels in their ratio, and NaN, infinity and silence."""
+    so = compile_host(tmp, 'night.so', ROOT/'patch/night_listening.c')
+    so.night_run.argtypes = [C.POINTER(Night), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_int, C.c_int]
+    so.night_run.restype = None
+    def run(d, values, level, rate=48000, nch=2, block=1152):
+        out = array.array('f', values)
+        whole = (C.c_float * len(out)).from_buffer(out)
+        for at in range(0, len(out) // nch, block):
+            part = C.cast(C.byref(whole, 4 * at * nch), C.POINTER(C.c_float))
+            so.night_run(C.byref(d), part, min(block, len(out) // nch - at), nch, rate, level)
+        return out
+    def sine(db, frames, rate=48000, f=1000, nch=2):  # its mean square at db, on every channel
+        top = math.sqrt(2) * 10 ** (db / 20)
+        return array.array('f', [v for i in range(frames) for v in [top * math.sin(2 * math.pi * f * i / rate)] * nch])
+    def db(values): return 10 * math.log10(sum(v * v for v in values) / len(values))
+    rng = random.Random(4)
+    noise = array.array('f', [rng.uniform(-1, 1) for _ in range(2 * 4800)])
+
+    # Off, a level that isn't one, and Off again once the lift has gone: bit for bit
+    soft = sine(-45, 48000)
+    for level in (0, -1, 3, 1 << 30): assert run(Night(), noise, level) == noise and run(Night(), soft, level) == soft, level
+    d = Night()
+    assert run(d, sine(-45, 3 * 48000), 2) != sine(-45, 3 * 48000) and d.lift > 2
+    run(d, sine(-45, 48000), 0)
+    assert not d.on and run(d, noise, 0) == noise
+
+    # 2:1 under -20 dBFS, up to 6 and 12 dB; nothing above it is touched
+    for level, most in ((1, 6), (2, 12)):
+        for at in (-55, -45, -36, -30, -24, -15, -6):
+            got = db(run(Night(), sine(at, 8 * 48000), level)[-2 * 4800:]) - at
+            assert abs(got - min(most, max(0, (-20 - at) / 2))) < 0.15, (level, at, got)
+    loud = sine(-10, 48000)
+    assert run(Night(), loud, 2) == loud
+    def loudest(x, y):  # the most a sample came out over the louder of itself and -10 dBFS
+        return max(abs(b) - max(abs(a), 0.31623) for a, b in zip(x, y))
+    # a hit after a quiet passage, wherever it lands in a block: never louder than it was, its channels in their ratio while
+    # it is limited, and as it was within two steps
+    quiet = Night(); run(quiet, sine(-45, 8 * 48000), 2); assert quiet.lift > 3.9
+    for block in (64, 1152, 4096):
+        for hit in range(0, 2 * block, max(1, 2 * block // 41)):
+            for top in (0.9, 0.2):
+                d = Night.from_buffer_copy(quiet)
+                part = sine(-45, hit) + array.array('f', [v for i in range(1152) for v in (top / 9 * math.cos(0.05 * i), top * math.cos(0.05 * i))])
+                out = run(d, part, 2, block=block)
+                assert loudest(part, out) < 1e-6, (block, hit, top, loudest(part, out))
+                assert all(abs(r / 9 - l) < 1e-6 for l, r in zip(out[2 * hit::2], out[2 * hit + 1::2])), (block, hit, top)
+                assert top < 0.3 or out[2 * (hit + 128):] == part[2 * (hit + 128):], (block, hit)
+    # what the EQ already took past full scale is not lifted, nor pulled back
+    d = Night.from_buffer_copy(quiet)
+    over = sine(3, 4800); out = run(d, over, 2)
+    assert loudest(over, out) < 1e-6 and max(map(abs, out)) > 1.39 and out[-960:] == over[-960:]
+    # NaN, infinities and absurd samples, at every rate and channel count: finite, and the filter goes on working
+    poison = (math.nan, math.inf, -math.inf, 1e30, -1e7, 1e-42)
+    for rate in (8000, 44100, 192000, 384000):
+        for nch in (1, 2, 8):
+            d = Night()
+            out = run(d, [v for i in range(400) for v in [poison[i % 6]] * nch], 2, rate, nch)
+            assert all(map(math.isfinite, out)) and max(map(abs, out)) <= 1, (rate, nch)
+            run(d, sine(-40, rate // 4, rate, nch=nch), 2, rate, nch)
+            assert 1 < d.lift < 3.99, (rate, nch, d.lift)
+    # under -65 dBFS the lift stays about where it was, so a fade's end and hiss don't come up, and silence is silence
+    d = Night()
+    run(d, sine(-35, 6 * 48000), 2); was = d.lift
+    assert not any(run(d, [0.0] * 2 * 4800, 2))
+    run(d, sine(-80, 10 * 48000), 2); assert d.lift - was < 0.6, (was, d.lift)
+    print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
+
+
 def player_check(tmp):
     """hciplayer's filter: negotiation, track changes, live updates and cleanup."""
     root = tmp/'player'
@@ -2501,7 +2645,7 @@ def player_check(tmp):
     (root/'tmp').mkdir()
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', tmp/'player_test.c']
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
@@ -3541,6 +3685,7 @@ if __name__ == '__main__':
         parser_check(lib, tmp)
         dsp_check(lib)
         crossfeed_check(tmp)
+        night_check(tmp)
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
         output_check(tmp)

@@ -376,7 +376,8 @@ static const struct {
              { &np_anim, "NPANIM" },
              { &st.charge_once, 0 },
              { &st.private_session, 0 },
-             { &hide_lib[14], "HIDEFAV" } };
+             { &hide_lib[14], "HIDEFAV" },
+             { &st.night_listening, "NIGHTLISTEN" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -388,6 +389,7 @@ const char *pod_key(unsigned i) { return pods[i].key; }
 int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
+    if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
 }
 void pod_settings(void) {
@@ -514,6 +516,7 @@ void pod_text(int i) {
         { N_("Full Charge Once") },
         { N_("Private Session") },
         { N_("Hide Favourites") },
+        { N_("Night Listening: Off"), N_("Night Listening: Low"), N_("Night Listening: High") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -822,16 +825,27 @@ static void reorder(widget_t *view, const unsigned char *order, unsigned n) {
  * puts Library & Folders one detent from the top. Stock's rows 0-10 (ringnav_audioset drops its
  * Volume and Album Display and Folder skip), then ours as built. */
 static const unsigned char playset_order[] = {
-    3 /* Play Mode */,      2 /* EQ */,
-    7 /* Gapless */,        11 /* Crossfade */,
-    6 /* Memory play */,    12 /* Resume Songs */,
-    8 /* Require Output */, 0 /* Gain */,
-    9 /* ReplayGain */,     16 /* Max Volume */,
-    17 /* Default Vol */,   10 /* Balance */,
-    13 /* Mono Audio */,    19 /* Crossfeed */,
-    14 /* Swap L/R */,      18 /* Enlarged art */,
-    1 /* Filters */,        4 /* DSD Output */,
-    5 /* USB Audio */,      15 /* Library & Folders */,
+    3 /* Play Mode */,
+    2 /* EQ */,
+    7 /* Gapless */,
+    11 /* Crossfade */,
+    6 /* Memory play */,
+    12 /* Resume Songs */,
+    8 /* Require Output */,
+    0 /* Gain */,
+    9 /* ReplayGain */,
+    20 /* Night Listening */,
+    16 /* Max Volume */,
+    17 /* Default Vol */,
+    10 /* Balance */,
+    13 /* Mono Audio */,
+    19 /* Crossfeed */,
+    14 /* Swap L/R */,
+    18 /* Enlarged art */,
+    1 /* Filters */,
+    4 /* DSD Output */,
+    5 /* USB Audio */,
+    15 /* Library & Folders */,
 };
 /* Library & Folders: stock's Folder skip (0), then ours as built. */
 static const unsigned char library_order[] = {
@@ -979,9 +993,12 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         list_row_into(view, "playset_bootvol", to_page, (void *)"playset/bootvol_page"),
         "playset_bootvol");
     pod_rows(win, "scroll_view_playset", POD_COVERMODE, 1, cover_icons);
-    /* Crossfeed, last so the ids above stay; the balance icon as Mono Audio's and Swap L/R's */
+    /* Crossfeed and Night Listening, last so the ids above stay; the balance icon as Mono Audio's
+     * and Swap L/R's */
     static const char *const feed_icons[] = { "playset_balance" };
     pod_rows(win, "scroll_view_playset", POD_CROSSFEED, 1, feed_icons);
+    static const char *const night_icons[] = { "playset_replaygain" }; /* a level too */
+    pod_rows(win, "scroll_view_playset", POD_NIGHT_LISTENING, 1, night_icons);
     reorder(view, playset_order, sizeof playset_order);
     return result;
 }

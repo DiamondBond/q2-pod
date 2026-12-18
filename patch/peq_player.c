@@ -540,6 +540,15 @@ static af_data *play(af_instance *af, af_data *data) {
         static watched feed = { 0, ~0u };
         int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
         if (data->nch == 2) xfeed_run(&s->feed, data->audio, frames, mixed || mute ? 0 : level);
+        /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
+         * tail isn't lifted twice. One lift for every instance: a gapless join carries on. Mute
+         * slides it out, as Crossfeed. ponytail: as Crossfeed, a station and a source app (q2video)
+         * get none, nor do DSD and DoP; their loud parts play no louder than a filtered song's. */
+        static watched lift = { 0, ~0u };
+        static night_dsp night;
+        int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
+        if (mute) quiet = 0;
+        night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         frames = crossfade(s, data->audio, frames, data->nch, data->rate);
         data->len = (int)(frames * 4 * data->nch);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);

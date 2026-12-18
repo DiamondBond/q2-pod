@@ -217,6 +217,9 @@ unsigned long long now_ms_on(int clock);
 /* Crossfeed (crossfeed.c, docs/internals.md#crossfeed): demo writes an int, the level for the
  * output playing (0 Off, 1 Low, 2 Medium, 3 High); hciplayer's filter maps it read-only. */
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
+/* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
+ * level (0 Off, 1 Low, 2 High); hciplayer's filter maps it read-only. */
+#define NIGHT_LISTENING_FILE PEQ_ROOT "/tmp/q2nightlisten"
 /* AirPlay (docs/internals.md#airplay-sender): the q2-airplay card app makes CAST_FILE, a cast_tap,
  * whole under another name and renames it, and keeps it. While the app reads (want, its CAST_CLOCK,
  * less than CAST_STALE old) hciplayer's filter puts what plays into ring[seq % CAST_RING] at
@@ -310,6 +313,16 @@ typedef struct {
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
+/* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
+ * lift. */
+#define NL_LEVELS 3 /* Off, Low, High */
+typedef struct {
+    double heard;     /* the level heard, as mean square */
+    float lift, room; /* what it asks for, and the most the peaks allow */
+    float gain;       /* what the last frame got */
+    int on;
+} night_dsp;
+void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level);
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
 typedef struct {
@@ -536,6 +549,7 @@ enum {
     POD_FULL_ONCE, /* Power: bypass Charge Limit for the connected cable, never saved */
     POD_PRIVATE,
     POD_HIDE_FAV,
+    POD_NIGHT_LISTENING, /* Playback: 0 Off, 1 Low, 2 High (night_listening.c) */
     POD_COUNT
 };
 int pod_value(int i);
@@ -867,8 +881,9 @@ typedef union {
     };
 } airpods_t;
 void airpods_update(airpods_t pods), headset_listen(int mode);
-int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
-void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
+void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
 int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
 void media_set_playing(int playing), media_key(unsigned key);
 int station_media(unsigned key);

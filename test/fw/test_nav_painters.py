@@ -2197,7 +2197,7 @@ def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
     rows = view.children
     ids = [r.name for r in rows]
     # stock's Volume and Album Display is not offered; Folder skip is Library & Folders'
-    assert len(rows) == 20 and 's11' not in ids and 's12' not in ids
+    assert len(rows) == 21 and 's11' not in ids and 's12' not in ids
     at = {r.name or icon(r): k for k, r in enumerate(rows)}
     assert rows[-1] is row(ui, view, 'Library & Folders') and 'list_into' in [c.props.get('image') for c in rows[-1].walk()]
     assert (at['s3'], at['s2']) == (0, 1)  # Play Mode, then EQ
@@ -2205,9 +2205,10 @@ def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
     assert at['s8'] == at['playset_memplay'] + 1  # Require Output, after Resume Songs
     balance = [k for k, r in enumerate(rows) if icon(r) == 'playset_balance']
     assert balance == [at['s10'] + 1, at['s10'] + 2, at['s10'] + 3]  # Mono Audio, Crossfeed, then Swap L/R
-    assert at['s5'] == at['s4'] + 1 == 18  # DSD Output, then USB Audio last but one
+    assert at['s5'] == at['s4'] + 1 == 19  # DSD Output, then USB Audio last but one
+    assert at['playset_replaygain'] == at['s9'] + 1  # Night Listening, after ReplayGain
     # that page's rows, where V1.32 had them: the two volumes before Balance, Enlarged Album Art after Swap L/R
-    assert [at['playset_maxvol'], at['playset_bootvol'], at['s10']] == list(range(at['s9'] + 1, at['s9'] + 4))
+    assert [at['playset_maxvol'], at['playset_bootvol'], at['s10']] == list(range(at['s9'] + 2, at['s9'] + 5))
     assert at['playset_covermode'] == balance[2] + 1
 
 
@@ -2297,7 +2298,7 @@ def test_library_and_folders_is_stocks_page_again_with_the_library_rows(fw, st):
     again = ui.add('scroll_view', ui.window('playset_page'), (0, 26, 375, 294), 'scroll_view_playset')
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
-    assert len(again.children) == 20  # the next open is the main page again
+    assert len(again.children) == 21  # the next open is the main page again
 
 
 def test_artists_toggles_stocks_artist_type(fw):
@@ -2321,6 +2322,18 @@ def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw)
         seen.append(ui.text(label_of(feed)))
     assert seen == ['Crossfeed: Medium', 'Crossfeed: High', 'Crossfeed: Off', 'Crossfeed: Low', 'Crossfeed: Medium']
     assert settings.written == [('CROSSFEED', 3), ('CROSSFEED', 0), ('CROSSFEED', 1), ('CROSSFEED', 2)]
+
+
+def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+    pod_rows(fw, win, 'scroll_view_playset', POD['POD_NIGHT_LISTENING'], 1)
+    night = view.children[0]
+    seen = [ui.text(label_of(night))]
+    for _ in range(3):
+        click(ui, night)
+        seen.append(ui.text(label_of(night)))
+    assert seen == ['Night Listening: Off', 'Night Listening: Low', 'Night Listening: High', 'Night Listening: Off']
+    assert settings.written == [('NIGHTLISTEN', 1), ('NIGHTLISTEN', 2), ('NIGHTLISTEN', 0)]
 
 
 

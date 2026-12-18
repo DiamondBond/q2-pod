@@ -506,6 +506,7 @@ void headset_eq_poll(void) {
     if (now - hs.eq_checked < 500) return;
     hs.eq_checked = now;
     crossfeed_sync(); /* the output it follows, at this poll too */
+    night_listening_sync();
     if (!pod_value(POD_EQ_OUTPUT)) return;
     char mac[32] = { 0 };
     const char *key = eq_output_key(mac);
