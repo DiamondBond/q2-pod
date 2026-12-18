@@ -497,6 +497,32 @@ static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigne
     t->seq = seq;
 }
 
+/* The gain a soft volume ahead of af in the chain has put on its sound: 1 with none, 0 for silence.
+ * Bluetooth's and a USB DAC's are a volume filter (af_info at 0x899960), which af_add (0x44d588)
+ * puts first. At a file's start it goes in before this filter, so it ends up after it, but at
+ * volume 100 stock takes it out (mixer_setvolume, 0x4287a4), and the next turn down puts it back
+ * ahead of this one for the rest of the file. Its setup (0x45c0f0) has each channel's gain from 4
+ * on; Balance leaves the louder side at the volume.
+ *
+ * Stock does that on the command thread, with no lock, so the filter can be freed under this walk.
+ * free leaves next, prev and setup as they were, all that stock's own walk needs of them, but not
+ * info: it is compared, never followed, and a gain that can't be one is taken as none. */
+#ifdef PEQ_HOST
+extern const char peq_volume_info;
+#define VOLUME_INFO ((const void *)&peq_volume_info)
+#else
+#define VOLUME_INFO ((const void *)0x899960u)
+#endif
+static float volume_ahead(af_instance *af) {
+    for (af_instance *p = af->prev; p; p = p->prev) {
+        if (p->info != VOLUME_INFO) continue;
+        const float *gain = (const float *)p->setup + 1;
+        float most = gain[0] > gain[1] ? gain[0] : gain[1];
+        return most > 1e-5f ? most < 16 ? most : 1 : 0;
+    }
+    return 1;
+}
+
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
     if (data && data->len > 0 && data->format == 0x1d && data->bps == 4 &&
@@ -540,6 +566,16 @@ static af_data *play(af_instance *af, af_data *data) {
         static watched feed = { 0, ~0u };
         int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
         if (data->nch == 2) xfeed_run(&s->feed, data->audio, frames, mixed || mute ? 0 : level);
+        /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
+         * tail isn't lifted twice. One lift for every instance: a gapless join carries on. Mute
+         * slides it out, as Crossfeed. ponytail: as Crossfeed, a station and a source app (q2video)
+         * get none, nor do DSD and DoP; their loud parts play no louder than a filtered song's. */
+        static watched lift = { 0, ~0u };
+        static night_dsp night;
+        int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
+        if (mute) quiet = 0;
+        night_run(&night, data->audio, frames, data->nch, data->rate, quiet,
+                  quiet ? volume_ahead(af) : 1);
         frames = crossfade(s, data->audio, frames, data->nch, data->rate);
         data->len = (int)(frames * 4 * data->nch);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);

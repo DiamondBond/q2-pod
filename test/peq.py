@@ -1482,6 +1482,7 @@ int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
 int peq_open(af_instance *af);
 
+const char peq_volume_info = 0; /* what a volume filter's info points at */
 char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
@@ -1730,6 +1731,93 @@ static void feed_check(void) {
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
+/* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
+ * (night_check holds that to its curve) at the level in the file, one filter for every instance; a soft volume ahead of it
+ * is allowed for, one after it or another filter is not its business; mute slides it out; Crossfade comes after it. */
+static volatile int *lift_file;
+static night_dsp lift_want;
+static float lift_block(af_instance *af, unsigned *n, int rate, int level, float volume, float before) {
+    static float in[2048], want[2048], out[2048];
+    float top = 0;
+    for (int i = 0; i < 2048; ++i) in[i] = 0.01f * volume * sinf(0.1f * (*n + i / 2));
+    *n += 1024;
+    memcpy(out, in, sizeof in), memcpy(want, in, sizeof in);
+    night_run(&lift_want, want, 1024, 2, rate, level, before);
+    assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
+    for (int i = 0; i < 2048; ++i) if (fabsf(out[i]) > top) top = fabsf(out[i]);
+    return top;
+}
+static void lift_check(void) {
+    static float out[2048], want[2048];
+    static float setup[11] = {0, 1, 1}, loud[11] = {0, 9, 9}; /* stock's: each channel's gain from the second word */
+    static const char other = 0;
+    /* z is as free() leaves a filter the command thread took away: its first words are the heap's */
+    af_instance a, b, v = {.info = &peq_volume_info, .setup = setup}, r = {.info = &other, .setup = loud}, z = {.info = (void *)1, .setup = loud};
+    unsigned n = 0;
+    unlink(PEQ_ACTIVE);
+    xfade_view(0);
+    peq_length = 1000;
+    track(&a, 48000);
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0, 1, 1); /* no file: exact */
+    lift_file = mapped_file(NIGHT_LISTENING_FILE, sizeof(int));
+    *lift_file = 0;
+    for (int i = 0; i < 50; ++i) lift_block(&a, &n, 48000, 0, 1, 1); /* found within a second, and still Off */
+    assert(!lift_want.on);
+    float was = 0, got;
+    for (int level = 1; level < 3; ++level) {
+        *lift_file = level;
+        for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, level, 1, 1);
+        assert(got > was * 1.5f && got > 0.0195f), was = got;
+    }
+    /* a soft volume goes ahead of it, behind another filter and one just freed: the same lift at once, and back */
+    a.prev = &r, r.prev = &z, z.prev = &v;
+    float volume = 0.04f;
+    setup[1] = 0, setup[2] = volume; /* Balance all to the right: the louder side says the volume */
+    for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, 2, volume, volume);
+    assert(fabsf(got / volume / was - 1) < 0.01f);
+    setup[1] = volume, setup[2] = 0; /* and to the left */
+    for (int i = 0; i < 400; ++i) got = lift_block(&a, &n, 48000, 2, volume, volume);
+    assert(fabsf(got / volume / was - 1) < 0.01f);
+    /* what free() or the heap leaves there is no gain: taken as none, or as silence, never worked with */
+    setup[1] = INFINITY, setup[2] = 1e20f, lift_block(&a, &n, 48000, 2, 1, 1);
+    setup[1] = setup[2] = NAN, lift_block(&a, &n, 48000, 2, 1, 0);
+    setup[1] = setup[2] = 1e-44f, lift_block(&a, &n, 48000, 2, 1, 0);
+
+    setup[1] = setup[2] = 0; /* volume 0: silence, and the lift waits for it */
+    night_dsp held = lift_want;
+    for (int i = 0; i < 100; ++i) lift_block(&a, &n, 48000, 2, 0, 0);
+    assert(held.lift == lift_want.lift && held.heard == lift_want.heard);
+    *lift_file = 0;
+    lift_block(&a, &n, 48000, 0, 1, 1);
+    *lift_file = 2;
+    a.prev = 0;
+    for (int i = 0; i < 400; ++i) lift_block(&a, &n, 48000, 2, 1, 1);
+    /* the next track, at another rate, carries on from the same lift, and so does this one again */
+    track(&b, 44100);
+    got = lift_block(&b, &n, 44100, 2, 1, 1);
+    assert(got > 0.99f * was && was > 0.037f);
+    a.uninit(&a), b.uninit(&b);
+    /* Crossfade holds what was lifted: the hold's first frames come out as the filter made them */
+    xfade_view(1000);
+    peq_length = 10;
+    track(&a, 48000);
+    n = 7 * 48000;
+    for (int i = 0; i < 1024; ++i) want[2 * i] = want[2 * i + 1] = 0.01f * sinf(0.1f * i);
+    memcpy(out, want, sizeof out);
+    night_run(&lift_want, want, 1024, 2, 48000, 2, 1);
+    assert(feed_play(&a, out, n + 1024, 48000) == 512 && !memcmp(out, want, 512 * 8));
+    a.uninit(&a);
+    xfade_view(0);
+    *lift_file = 0;
+    clock_skew += 31; /* the held tail has gone stale */
+    track(&a, 48000);
+    for (int i = 0; i < 60; ++i) lift_block(&a, &n, 48000, 0, 1, 1);
+    assert(!lift_want.on);
+    a.uninit(&a);
+    peq_length = peq_pts = clock_skew = 0;
+    puts("PEQ night listening: each level, a soft volume ahead, one lift across tracks, Crossfade after it");
+}
+
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -1973,6 +2061,14 @@ static void cast_check(void) {
     }
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][0] == 8192 && !t->ring[(t->seq - i) & (CAST_RING - 1)][1]);
     *feed_file = 0;
+    *lift_file = 2; /* nor lifted: 0.02 stays */
+    for (int i = 0; i < 100; ++i) {
+        for (unsigned j = 0; j < 2048; ++j) buf[j] = 0.0200042725f;
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+    }
+    assert(t->ring[(t->seq - 1) & (CAST_RING - 1)][0] >= 655 && t->ring[(t->seq - 1) & (CAST_RING - 1)][0] <= 656);
+    *lift_file = 0;
     unsigned seq = t->seq;
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the app stopped beating */
     t->volume = 40; /* demo still at the speaker's level: silent */
@@ -2374,6 +2470,7 @@ int main(void) {
 
     af.uninit(&af);
     assert(!af.data && !af.setup);
+    lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     crossfade_check();
     midmix_check();
@@ -2638,7 +2735,7 @@ def player_check(tmp):
     (root/'tmp').mkdir()
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', tmp/'player_test.c']
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)

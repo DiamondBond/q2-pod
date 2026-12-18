@@ -217,6 +217,9 @@ unsigned long long now_ms_on(int clock);
 /* Crossfeed (crossfeed.c, docs/internals.md#crossfeed): demo writes an int, the level for the
  * output playing (0 Off, 1 Low, 2 Medium, 3 High); hciplayer's filter maps it read-only. */
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
+/* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
+ * level (0 Off, 1 Low, 2 High); hciplayer's filter maps it read-only. */
+#define NIGHT_LISTENING_FILE PEQ_ROOT "/tmp/q2nightlisten"
 /* AirPlay (docs/internals.md#airplay-sender): the q2-airplay card app makes CAST_FILE, a cast_tap,
  * whole under another name and renames it, and keeps it. While the app reads (want, its CAST_CLOCK,
  * less than CAST_STALE old) hciplayer's filter puts what plays into ring[seq % CAST_RING] at
