@@ -404,7 +404,8 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # most) or, in a slot saved before, its JPEG frames (BOOT_PLAY, at BOOT_GIF_FPS, the whole run
         # BOOT_GIF_FRAME_MS a frame, $# counting them, plus BOOT_GIF_MARGIN_MS at most): past it ffmpeg is killed by
         # its own pid (S11's display_logo is left) and the boot goes on.
-        [ -f {BOOT_GIF} ] && {{
+        # Reduce Motion on (settings.c REDUCEMOTION): none of it, so the splash stays.
+        [ -f {BOOT_GIF} ] && ! grep -qx REDUCEMOTION=1 /mnt/data/config.ini 2>/dev/null && {{
             [ "$t" ] && /usr/bin/q2boot && t=
             read s < {BOOT_GIF}
             case $s in a|b)
