@@ -2,6 +2,8 @@
 
 - **2.0.6**:
   - When **Smart Wi-Fi** wakes a connection, it tries the last channel first. If the network has moved, it scans the other channels straight away.
+  - Cover Flow, Centred Now Playing and At a Glance skip cover art with incomplete pixel rows. Square placeholders need less work to draw.
+  - Wi-Fi bars now handle spaces before the driver’s signal reading.
   - **Night Shift** can tint four pixels at a time on wide redraws. The colours stay the same.
   - **Library → Favourites** opens the same list as the Home shortcut. **Favourites**, **Hi-Res** and **Long Songs** are hidden by default. To show one, turn off its switch in **System settings → Display → Appearance → Hide**. Saved choices carry over.
   - The wheel reaches every row in Ratings, Long Songs, Era album lists and Edit Playlist. After a move or removal in a long playlist, Centre acts on the highlighted song.

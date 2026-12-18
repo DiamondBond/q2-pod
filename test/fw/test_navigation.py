@@ -1629,6 +1629,7 @@ class Wifi:
 
 @pytest.mark.parametrize('data, dbm', [
     (b'signal_strength:75\n', -25), (b'x\nsignal_strength:0\n', -100), (b'signal_strength:100', 0), (b'signal_strength:', -100),
+    (b'signal_strength: \t75 \n', -25), (b'signal_strength: 101', 0), (b'signal_strength:' + b'9' * 400, 0),
     (b'no such line', 0), (b'', 0), (b'x' * 600 + b'signal_strength:9', 0), (b'x' * 490 + b'signal_strength:9', -91),
     (b'x' * 494 + b'signal_strength:9', -91), (b'x' * 495 + b'signal_strength:9', -100),  # read cut after the colon
 ])

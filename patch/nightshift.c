@@ -133,7 +133,7 @@ static void warm_four(unsigned *p, unsigned *end, unsigned g, unsigned b) {
     }
 }
 
-static void warm_pixel(unsigned *p) {
+static inline __attribute__((always_inline)) void warm_pixel(unsigned *p) {
     unsigned c = *p;
     if (c >> 24 != NS_DONE)
         *p = NS_DONE << 24 | (c & 0xff0000) | ns.g[c >> 8 & 255] << 8 | ns.b[c & 255];

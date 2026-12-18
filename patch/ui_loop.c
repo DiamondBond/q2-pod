@@ -152,13 +152,14 @@ int ringnav_sleep(void *loop) {
         theme_pictures_poll();
     if (st.bc[0] && np_track() != st.bc_track) bc_show();
     if (!g_backlight_status) {
+        unsigned now = time_now_ms();
         st.dark |= 1;
         int calm = airplayGetFlag() != 2 && (signed char)bt__recv_pageflag != 2 &&
-                   time_now_ms() - st.wake_at >= WAKE_MS;
+                   now - st.wake_at >= WAKE_MS;
         int quiet = calm && I(g_dacoff_time, 0) < 0 && !media_playing();
         dark_quiet = quiet;
-        int still = time_now_ms() - st.last_input >= IDLE_MS || st.last_input == st.touch_at;
-        if ((unsigned)time_now_ms() - st.tick_at >= DARK_TURN_MS)
+        int still = now - st.last_input >= IDLE_MS || st.last_input == st.touch_at;
+        if (now - st.tick_at >= DARK_TURN_MS)
             loop_wait(!still                                           ? SCREEN_OFF_SLEEP_MS
                       : quiet                                          ? DARK_IDLE_SLEEP_MS
                       : calm && !addon_player_live() && far_in_track() ? DARK_PLAY_SLEEP_MS
