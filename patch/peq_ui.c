@@ -1,4 +1,5 @@
 #include "peq.h"
+#include "card_paths.h"
 #include "offsets.inc"
 
 extern int stock_eq_trampoline(int mode);
@@ -562,6 +563,18 @@ static void export_all(void) {
 /* File name in ui.destination: sizeof skips PEQ_SAVED and its "/". */
 static const char *deleting(void) { return ui.destination + sizeof(PEQ_SAVED); }
 
+/* On a case-insensitive volume the new spelling can already name the source. On internal
+ * storage two such names can be separate presets. An unreadable identity proves nothing. */
+static int same_preset(const char *from, const char *to) {
+#ifdef PEQ_HOST
+    struct stat a, b;
+    return !stat(from, &a) && !stat(to, &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+#else
+    unsigned a[40], b[40]; /* MIPS o32 stat: st_dev at 0, st_ino at 16 */
+    return !__xstat(3, from, a) && !__xstat(3, to, b) && a[0] == b[0] && a[4] == b[4];
+#endif
+}
+
 /* ui.destination (a saved preset's path) renamed to the edit's text, kept if that starts with a
  * dot, holds a character the card's FAT cannot, names another preset or is too long to read back
  * (stock's conversion leaves it empty, 0x72e130); an empty one, as Return's cancel leaves it
@@ -588,7 +601,8 @@ checked:
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Name not allowed; preset kept"));
     else if (!strcmp(t, old))
         return;
-    else if (snprintf(to, sizeof to, PEQ_SAVED "/%s.peq", t), strcasecmp(t, old) && !access(to, 0))
+    else if (snprintf(to, sizeof to, PEQ_SAVED "/%s.peq", t),
+             !card_absent(to) && (strcasecmp(t, old) || !same_preset(ui.destination, to)))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Name taken; preset kept"));
     else if (rename(ui.destination, to))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Rename failed; preset kept"));

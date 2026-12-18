@@ -877,6 +877,13 @@ def editor_check(lib, tmp):
     for _ in range(3): ui.shim_key(b'\b')
     ui.shim_blur(); click('Rename')
     assert title() == 'Renamed to HD650' and (saved/'HD650.peq').exists()
+    # The internal preset directory can hold two independent spellings.
+    original = (saved/'HD650.peq').read_bytes()
+    (saved/'hd650.peq').write_bytes(b'other curve')
+    click('Rename a preset'); click('HD650.peq'); ui.shim_type(b'hd650')
+    assert title() == 'Name taken; preset kept'
+    assert (saved/'HD650.peq').read_bytes() == original and (saved/'hd650.peq').read_bytes() == b'other curve'
+    (saved/'hd650.peq').unlink()
     # A name of any length a list shows (to 255 bytes) opens whole, so Done keeps it; one too long
     # to read back is refused, not taken as a cancel.
     long = 'L' * 250
