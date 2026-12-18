@@ -316,6 +316,7 @@ class Card:
     """access, rename and unlink on a set of paths; each call's order kept."""
     def __init__(self, fw, *files):
         self.files, self.log = set(files), []
+        self.opened: list[bytes] = []
         def access(p, mode, *_):
             return 0 if C.string_at(p) in self.files else -1
         def rename(a, b, *_):
@@ -336,7 +337,6 @@ FETCH = C.CFUNCTYPE(C.c_int, C.POINTER(Track), C.c_char_p, C.POINTER(C.c_int))
 
 def album(fw, card, paths, answers, shadow=b''):
     """album_lyrics over paths, each fetch taking the next of answers; (state, job, [(title, part)])."""
-    card.opened = []
     fw.mock('fw_fopen', lambda p, *_: card.opened.append(C.string_at(p)) or 17)
     fw.mock('fw_fileno', lambda f, *_: f)
     tracks = (Track * len(paths))()

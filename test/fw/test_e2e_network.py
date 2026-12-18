@@ -820,9 +820,9 @@ def test_network_update_checks_downloads_and_hands_the_tar_to_stocks_tf_update(w
     assert seen == ['Downloading 25%', 'Downloading 50%', 'Downloading 75%', 'Downloading 100%']
     assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files
     assert page.text == 'tr:update_online' and not w.ui.toasts
-    # the part whole on the card, renamed, and the rename's entry on the card, before stock flashes it
+    # The whole part, the final file and its directory entry precede the stock handoff.
     steps = [e for e in w.log if e[0] in ('fsync', 'rename', 'fwupdate_tf')]
-    assert steps == [('fsync', PART), ('rename', PART, TAR), ('fsync', '/mnt/mmc'), ('fwupdate_tf',)]
+    assert steps == [('fsync', PART), ('rename', PART, TAR), ('fsync', TAR), ('fsync', '/mnt/mmc'), ('fwupdate_tf',)]
     assert w.net.asked == [LATEST, API + NEWER, ASSET]
     assert w.card.reads[PART] == 3 and '/tmp/q2-update.json' not in w.card.files  # sized for the room, sized to carry on (none yet), then read back once
     held = w.calls('reset_poweroptions_timer')

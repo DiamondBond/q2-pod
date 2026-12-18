@@ -115,7 +115,8 @@ def test_without_a_secrets_app_the_upload_is_main_s(fw, values, reads):
     assert Upload(fw).run() == (1, 1, 1)
     names = [n for n, _ in fw.calls() if n not in ('tk_snprintf', 'fw_access') and not n.startswith(('fw_curl', 'fw_MD5'))]
     assert names == ['toolsReadConfig'] * reads + ['fw_pthread_create'] + CALL + RETIRE
-    assert len(read) == reads and card.opened == [(LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab')]
+    assert len(read) == reads and card.opened == [
+        (LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab'), (LOG, 'r')]
     assert len(net.to('listenbrainz')) == 1 and fw.var('scrobble__up', Up).app == b''
 
 
