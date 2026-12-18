@@ -12,6 +12,15 @@
 
 Run commands from the repository root. Start with the [test closest to your change](../CONTRIBUTING.md#find-the-code-and-tests).
 
+### Existing Windows checkouts
+
+Run `git ls-files --eol -- assets/web/q2cgi patch/usb_charge.sh`. If either script shows `w/crlf`, save any local edits first. Check that `git status --short -- assets/web/q2cgi patch/usb_charge.sh` prints nothing. Move both scripts outside the checkout as a backup, then run these commands from the repository root. Both scripts should now show `w/lf`.
+
+```sh
+git restore --worktree -- assets/web/q2cgi patch/usb_charge.sh
+git ls-files --eol -- assets/web/q2cgi patch/usb_charge.sh
+```
+
 ### Without a Q2 or stock ZIP
 
 In a Python virtual environment, install the dependencies and run the Python tool tests.
