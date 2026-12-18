@@ -336,6 +336,9 @@ FETCH = C.CFUNCTYPE(C.c_int, C.POINTER(Track), C.c_char_p, C.POINTER(C.c_int))
 
 def album(fw, card, paths, answers, shadow=b''):
     """album_lyrics over paths, each fetch taking the next of answers; (state, job, [(title, part)])."""
+    card.opened = []
+    fw.mock('fw_fopen', lambda p, *_: card.opened.append(C.string_at(p)) or 17)
+    fw.mock('fw_fileno', lambda f, *_: f)
     tracks = (Track * len(paths))()
     for t, p in zip(tracks, paths):
         t.path, t.title, t.artist, t.shadow = p, p.rsplit(b'/')[-1], b'Artist', shadow
@@ -355,15 +358,20 @@ def album(fw, card, paths, answers, shadow=b''):
 
 def test_a_track_written_goes_through_its_part_file(fw):
     card = Card(fw, b'/a/1.flac')
-    opened = []
-    fw.mock('fw_fopen', lambda p, *_: opened.append(C.string_at(p)) or 17)
-    fw.mock('fw_fileno', lambda f, *_: f)
     state, job, asked = album(fw, card, [b'/a/1.flac'], [LRC_SAVED])
     assert state == LJ_DONE and job.saved == 1 and asked == [(b'1.flac', b'/a/1.lrc.part')]
     assert card.log == [('rename', b'/a/1.lrc.part', b'/a/1.lrc')]
-    assert opened == [b'/a/1.lrc']
+    assert card.opened == [b'/a/1.lrc']
     assert [n for n, _ in fw.calls() if n in ('fw_rename', 'fw_fsync', 'fw_fclose')] == ['fw_rename', 'fw_fsync', 'fw_fclose']
     assert fw.calls('fw_fsync')[-1][1][0] == 17
+
+
+def test_a_failed_sync_keeps_the_shadow_and_stops_the_album_job(fw):
+    shadow = b'/mnt/mmc/.downpic/1.lrc'
+    card = Card(fw, b'/a/1.flac', shadow)
+    fw.mock('fw_fsync', lambda *_: -1)
+    state, job, _ = album(fw, card, [b'/a/1.flac'], [LRC_SAVED], shadow=shadow)
+    assert state == LJ_CARD and not job.saved and shadow in card.files
 
 
 def test_a_saved_track_removes_its_shadow_copy_after_the_rename(fw):
@@ -986,6 +994,7 @@ def test_now_playing_copies_a_picked_cover_and_leaves_the_shell_nothing(fw):
     cmd = block(fw, size=0x600)
     assert copy(cmd, 0x600, b'cp -f "%s" \'%s\'', src.encode(), b'/tmp/externpic.jpg') == 1 and C.string_at(cmd) == b':'
     assert disk.files == {src: b'jpeg', '/tmp/externpic.jpg': b'jpeg'}
+    assert not fw.calls('fw_fsync')
 
 
 @pytest.mark.hostile('onlinematch.c:ringnav_cover_copy')
@@ -1050,6 +1059,15 @@ def test_an_accepted_match_goes_beside_the_playing_song_and_its_hiding_copy_goes
     disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics', '/mnt/mmc/.downpic/song.lrc': b'stock'})
     assert save(fw, b'song.lrc') == (1, ':')  # system() runs nothing
     assert disk.files == {'/tmp/oslyric_1': b'lyrics', '/m/Y/song.lrc': b'lyrics'}
+
+
+def test_an_accepted_match_keeps_the_old_shadow_when_the_final_sync_fails(fw, mcl, records):
+    Queue(fw, mcl, [records.song(b'/m/song.flac')])
+    shadow = '/mnt/mmc/.downpic/song.lrc'
+    disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics', shadow: b'previous'})
+    fw.mock('fw_fsync', lambda *_: -1)
+    assert save(fw, b'song.lrc') == (1, ':')
+    assert disk.files[shadow] == b'previous' and disk.files['/m/song.lrc'] == b'lyrics'
 
 
 def test_an_accepted_match_for_another_queued_song_goes_beside_it(fw, mcl, records):

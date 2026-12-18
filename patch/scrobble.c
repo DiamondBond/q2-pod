@@ -584,7 +584,7 @@ int scrobble_strip(void) {
         ok = !(bit & up.ask) || !strcmp(v, "1");
     }
     if (ok) ok = !rename(ini->tmp, ini->file);
-    if (ok) sync_file(ini->file);
+    if (ok) ok = sync_file(ini->file);
     if (f && !ok) unlink(ini->tmp);
     if (p) memset(p, 0, size), free(p);
     if (ok) up.ask = 0;

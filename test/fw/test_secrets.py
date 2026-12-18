@@ -240,6 +240,13 @@ def test_a_remove_that_fails_leaves_the_file(fw, fail):
     assert strip(fw) == 0 and card.files[INI] == FILE and INI + '.tmp' not in card.files
 
 
+def test_remove_does_not_confirm_the_rewrite_after_a_failed_final_sync(fw):
+    _, card, _, _ = run(fw, FILE)
+    fw.mock('fw_fsync', lambda fd, *_: -1 if card.open[fd][0] == INI else 0)
+    assert strip(fw) == 0 and INI in card.files and INI + '.tmp' not in card.files
+    assert card.files[INI] != FILE  # already renamed, so no claim that the old file survived
+
+
 def test_remove_fails_when_stock_still_reads_a_login_there(fw):
     """The read-back: a login the rewrite left (here, stock's reader shown one the rewrite can't see) fails it."""
     result, card, net, vault = run(fw, FILE)
