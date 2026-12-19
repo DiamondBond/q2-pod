@@ -328,6 +328,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Drag or use the buttons to steer each bounce onto the next platform. Unlock a hero every 100 floors. Your best floor and unlocked heroes stay on the card until you remove the game.</td>
     <td></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-magic8">Magic 8 Ball</a></b></td>
+    <td>Think of a yes-or-no question and press Centre to shake the ball. One of 20 answers floats into view.</td>
+    <td></td>
+  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.
