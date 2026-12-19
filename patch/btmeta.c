@@ -1,13 +1,12 @@
 /* Bluetooth track information (docs/internals.md#bluetooth-track-information): the record q2mpris
  * (patch/mpris.c) sends to bluetoothd. The UI loop polls at most four times a second with
- * Bluetooth on, plus an immediate poll on link or privacy changes. It reads the same fields
+ * Bluetooth on, plus an immediate poll on track, link or privacy changes. It reads the same fields
  * as stock's send: the play status, g_play_id3_info's tags (the file's name for
  * an empty title), the queue place and the play time. A change, or a position away from the one
  * expected (a seek), writes the record whole. Between records q2mpris runs the clock on from the
  * record's CLOCK_MONOTONIC stamp.
  *
- * Hide Track Info, a row on the Bluetooth page for the device connected, gives it only "Q2 Pod", in
- * the record and in stock's own send. bluetoothd reads a track's text from the second. */
+ * Both AVRCP paths read the same player. Apply Hide Track Info once, on the UI thread. */
 #include "navigation.h"
 
 #define RECORD "/tmp/q2-bt/nowplaying" /* S90play makes the folder (tools/build.py BOOT_HOOK) */
@@ -24,14 +23,6 @@ static struct {
     int hide;        /* that device's Hide Track Info for the record */
 } bm;
 
-/* What stock's sendBtHeadsetPlayInfo hands libbtctl, which copies it to bluetoothd. A number under
- * 0 or a null text is left out of the receiver's answer. */
-typedef struct {
-    int track, tracks, length;
-    const char *title, *artist, *album, *genre;
-} bt_track;
-static const bt_track hidden = { -1, -1, -1, "Q2 Pod", 0, 0, 0 };
-
 /* Q2POD BTH and the connected device's address (as its volume's BTV), "" with none. */
 static void hide_key(char *key) {
     headset_volume_key(key);
@@ -39,48 +30,20 @@ static void hide_key(char *key) {
 }
 static int hide_on(const char *key) { return config_value("Q2POD", key, 2, 0); }
 
-/* The link callback can run during a long idle or just after a poll. Refresh on the next UI
+/* Track and link callbacks can run during a long idle or just after a poll. Refresh on the next UI
  * pass even when the usual 250 ms has not elapsed. */
 static int refresh;
-void btmeta_link_changed(void) {
+void btmeta_refresh(void) {
     __atomic_store_n(&refresh, 1, __ATOMIC_RELEASE);
     loop_wake();
 }
 
-/* A track can start on another thread between two clicks, changing bluetoothd's answer
- * even when the UI sees the same setting at both polls. */
-static int sent_hidden;
-static void send_track(const bt_track *track, int hide) {
-    btctl_notify_track_changed(hide ? &hidden : track);
-    __atomic_store_n(&sent_hidden, hide, __ATOMIC_RELAXED);
-}
-
-/* sendBtHeadsetPlayInfo's one btctl_notify_track_changed, at each track's start, on whichever
- * thread started it. It reads the setting itself, as a track can start before the poll has seen a
- * new device. While a device is still connecting, the last one's answer holds. */
-void ringnav_bt_track(const bt_track *track) {
-    char key[16];
-    hide_key(key);
-    send_track(track, *key ? hide_on(key) : __atomic_load_n(&sent_hidden, __ATOMIC_RELAXED));
-}
-
-/* Another device, or the row's click: bluetoothd keeps the last track it was sent, so a change of
- * answer is sent on this pass. */
 static void hide_sync(void) {
     char key[16];
     hide_key(key);
-    if (!*key) return;
-    int sent = __atomic_load_n(&sent_hidden, __ATOMIC_RELAXED);
-    int hide = !strcmp(key, bm.device) ? bm.hide : hide_on(key);
-    /* stock's send does nothing until the codec is known */
-    if (sent && !hide && *(const volatile int *)bt_showcoding <= 0) return;
+    if (!*key || !strcmp(key, bm.device)) return;
     memcpy(bm.device, key, sizeof key);
-    bm.hide = hide;
-    if (hide == sent) return;
-    if (hide)
-        send_track(&hidden, 1);
-    else
-        sendBtHeadsetPlayInfo(); /* nothing while stopped, as stock */
+    bm.hide = hide_on(key);
 }
 
 static void hide_text(void *label, int on) { list_toggle(label, tr("Hide Track Info"), on); }
@@ -139,7 +102,8 @@ void btmeta_poll(void) {
         return;
     }
     unsigned t = time_now_ms(), at, n;
-    if (!__atomic_exchange_n(&refresh, 0, __ATOMIC_ACQUIRE) && (int)(t - next) < 0) return;
+    int refreshed = __atomic_exchange_n(&refresh, 0, __ATOMIC_ACQUIRE);
+    if (!refreshed && (int)(t - next) < 0) return;
     next = t + 250;
     hide_sync();
     int status = mclGetPlayStatus(); /* 1 stopped, 2 playing, 3 paused */
@@ -161,7 +125,7 @@ void btmeta_poll(void) {
     if (bm.seek_pending || bm.seek_paused) sec = bm.seek_to;
     unsigned place = playback_place(at) + 1;
     if (bm.hide) {
-        memcpy(title, hidden.title, strlen(hidden.title) + 1);
+        memcpy(title, "Q2 Pod", sizeof "Q2 Pod");
         *artist = *album = *genre = 0;
         total = 0;
         place = 0;
@@ -176,10 +140,14 @@ void btmeta_poll(void) {
                     title, artist, album, genre, total * 1000, place);
     unsigned key = fnv(FNV_SEED, (const unsigned char *)text);
     int expected = bm.sec + (bm.playing ? (int)((t - bm.at) / 1000) : 0);
+    /* A quick skip between hidden songs can change only the clock. Keep the
+     * old key invalid until the write succeeds, even inside the seek tolerance. */
+    if (refreshed && sec < expected) bm.key = 0;
     if (key == bm.key && sec <= expected + SEEK_S && sec + SEEK_S >= expected && !bm.seek_pending)
         return;
     tk_snprintf(text + k, sizeof text - (unsigned)k, "position=%d\nnow=%u\n", sec * 1000,
                 (unsigned)now_ms());
+    if (__atomic_load_n(&refresh, __ATOMIC_ACQUIRE)) return; /* link changed during this pass */
     if (!blob_io(RECORD, RECORD ".tmp", text, strlen(text), 1)) return; /* again next pass */
     bm.key = key;
     bm.seek_pending = 0;

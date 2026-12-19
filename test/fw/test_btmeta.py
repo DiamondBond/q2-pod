@@ -62,109 +62,58 @@ def test_the_record_is_written_whole_on_a_change(fw, mcl, records):
     assert look() == record('Playing', 0, 19500, title='02 Moment.flac', track=2)  # written again on Bluetooth's return
 
 
-TRACK_FIELDS = ('track', 'tracks', 'length', 'title', 'artist', 'album', 'genre')
-
-
-class Track(C.Structure):  # btctl_notify_track_changed's
-    _fields_ = [(n, C.c_int if i < 3 else C.c_char_p) for i, n in enumerate(TRACK_FIELDS)]
-
-
-NOBODY = (-1, -1, -1, b'Q2 Pod', None, None, None)
-SONG = (3, 12, 200, b'Moment s Notice', b'John Coltrane', b'Blue Train', b'Jazz')
 CAR, HOME = '1A:2B:3C:4D:5E:6F', 'AA:BB:CC:DD:EE:FF'
 
 
 class Receiver:
-    """What bluetoothd was last sent, through stock's sendBtHeadsetPlayInfo (its call hooked) or the payload's own."""
+    """Read the shared record published by the UI for both AVRCP paths."""
     def __init__(self, fw, **config):
-        self.fw, self.sent, self.now = fw, [], 10000
+        self.fw, self.now = fw, 10000
         self.config, self.files = Config(fw, **config), Files(fw)
         fw.mock('time_now_ms', lambda *_: self.now)
         fw.mock('mclGetPlayStatus', lambda *_: PLAYING)
         fw.mock('player_playtime_and_length', lambda s, t, *_: C.memmove(t, struct.pack('<i', 200), 4) and 0)
-        fw.mock('btctl_notify_track_changed', lambda t, *_: self.sent.append(
-            tuple(getattr(Track.from_address(t), n) for n in TRACK_FIELDS)))
-        fw.mock('sendBtHeadsetPlayInfo', lambda *_: self.track_starts() or 1)
         info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
         for field, text in ((O['ID3_TITLE'], b'Moment s Notice'), (O['ID3_ARTIST'], b'John Coltrane'),
                             (O['ID3_ALBUM'], b'Blue Train'), (0x604, b'Jazz')):
             C.memmove(C.addressof(info) + field, text + b'\0', len(text) + 1)
         fw.var('g_bluetoothflag', C.c_ubyte).value = 1
-        self.codec = fw.var('fw_ctx_bt_showcoding', C.c_int)
-        self.codec.value = 1
 
     def track_starts(self):
-        song = Track(*SONG)
-        self.fw.fn('ringnav_bt_track', None, C.c_void_p)(C.addressof(song))
+        self.fw.fn('btmeta_refresh', None)()
+        assert FILE not in self.files.files
 
     def poll(self, ms=250):
-        """One pass: what was sent to bluetoothd in it, and q2mpris's record if it was written."""
-        self.sent.clear()
         self.now += ms
         self.fw.fn('btmeta_poll', None)()
-        return self.sent[:], self.files.files.pop(FILE, None)
+        return self.files.files.pop(FILE, None)
 
 
 def named(record):
     return any(word in record for word in (b'Moment', b'Coltrane', b'Blue Train', b'Jazz', b'200000'))
 
 
-def test_a_device_with_hide_track_info_on_gets_q2_pod_alone_from_both_senders(fw):
+def test_hide_track_info_on_switch_seek_and_skip(fw, mcl, records, stock_status):
     r = Receiver(fw, BTH1A2B3C4D5E6F=1)
+    Queue(fw, mcl, [records.song(b'/mnt/mmc/First.flac'), records.song(b'/mnt/mmc/Private.flac')])
+    links(fw, (3, HOME))
+    assert named(r.poll())
     links(fw, (3, CAR))
-    sent, record = r.poll()  # bluetoothd may hold a track from before the link
-    assert sent == [NOBODY]
-    assert record.startswith(b'status=Playing\ntitle=Q2 Pod\nartist=\nalbum=\ngenre=\nduration=0\ntrack=0\n')
-    assert r.poll() == ([], None)  # sent once
+    notify = status_callback(fw)
+    notify(3, CAR.encode(), None, None)
+    hidden = b'status=Playing\ntitle=Q2 Pod\nartist=\nalbum=\ngenre=\nduration=0\ntrack=0\n'
+    assert r.poll(ms=1).startswith(hidden)
+    fw.fn('btmeta_seek', None, C.c_int)(42)
+    assert r.poll().startswith(hidden + b'position=42000\n')
+    mcl.pos = 1
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Private\0', 8)
     r.track_starts()
-    assert r.sent == [NOBODY]
-
-
-def test_any_other_device_gets_the_track_as_stock_sent_it_and_nothing_more(fw):
-    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
+    r.track_starts()  # coalesced, no write until the next UI pass
+    assert r.poll(ms=1).startswith(hidden + b'position=0\n')
     links(fw, (3, HOME))
-    sent, record = r.poll()
-    assert sent == [] and named(record)
-    r.track_starts()
-    assert r.sent == [SONG]
-
-
-def test_another_device_is_sent_its_own_answer_without_waiting_for_a_track(fw):
-    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
-    links(fw, (3, HOME))
-    r.poll()
-    links(fw, (3, CAR))
-    r.track_starts()  # before the poll has seen the car
-    assert r.sent == [NOBODY]
-    sent, record = r.poll()
-    assert sent == [] and not named(record)  # the track hook already hid the title
-    links(fw, (3, HOME))
-    r.codec.value = 0  # stock's send does nothing yet
-    assert r.poll() == ([], None)
-    r.codec.value = 1
-    sent, record = r.poll()
-    assert sent == [SONG] and named(record)
-
-
-def test_the_last_device_s_answer_holds_while_none_is_connected(fw):
-    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
-    links(fw, (3, CAR))
-    r.poll()
-    links(fw, (5, CAR))  # connecting again
-    assert r.poll() == ([], None)
-    r.track_starts()
-    assert r.sent == [NOBODY]
-
-
-def test_a_link_change_refreshes_both_senders_even_during_the_poll_delay(fw, stock_status):
-    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
-    links(fw, (3, HOME))
-    assert named(r.poll()[1])
-    links(fw, (3, CAR))
-    status_callback(fw)(3, CAR.encode(), None, None)
-    sent, record = r.poll(ms=1)
-    assert sent == [NOBODY] and not named(record)
-    assert r.poll(ms=1) == ([], None)
+    notify(3, HOME.encode(), None, None)
+    assert b'title=Private\n' in r.poll(ms=1)
 
 
 def bluetooth_page(fw):
@@ -176,7 +125,8 @@ def bluetooth_page(fw):
 
 
 @pytest.mark.parametrize('hidden', [True, False])
-def test_a_track_start_between_two_clicks_does_not_leave_the_wrong_title(fw, hidden):
+@pytest.mark.parametrize('fail_rename', [False, True])
+def test_a_quick_skip_between_two_clicks_uses_the_final_setting(fw, hidden, fail_rename):
     from test_nav_painters import click
     ui, win, view = bluetooth_page(fw)
     r = Receiver(fw, BTH1A2B3C4D5E6F=int(hidden))
@@ -185,12 +135,23 @@ def test_a_track_start_between_two_clicks_does_not_leave_the_wrong_title(fw, hid
     fw.mock('write_int_config', lambda v, section, key, *_: r.config.values.update({C.string_at(key): str(v).encode()}) or 0)
     fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     item = view.children[8]
+    # Two seconds into the first song, inside the usual three-second tolerance.
+    assert r.poll(ms=2000) is None
     click(ui, item)
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Second\0', 7)
     r.track_starts()
-    assert r.sent[-1] == (SONG if hidden else NOBODY)
     click(ui, item)
-    assert r.poll(ms=1) == ([NOBODY if hidden else SONG], None)
-    assert r.poll() == ([], None)
+    r.files.fail_rename = fail_rename
+    update = r.poll(ms=1)
+    if fail_rename:
+        assert update is None
+        r.files.fail_rename = False
+        assert r.poll(ms=1) is None  # no extra poll on failure
+        update = r.poll()
+    assert (b'title=Q2 Pod\n' if hidden else b'title=Second\n') in update
+    assert b'position=0\n' in update
+    assert r.poll() is None
 
 
 def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):
@@ -207,15 +168,13 @@ def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):
     assert ui.text(label_of(view.children[9])) == 'Headset Button Test'
     click(ui, item)
     assert switch(item) == 'switch_on' and r.config.values[b'BTH1A2B3C4D5E6F'] == b'1'
-    sent, record = r.poll()
-    assert sent == [NOBODY] and not named(record)
+    assert not named(r.poll(ms=1))
     click(ui, item)
     assert switch(item) == 'switch_off' and r.config.values[b'BTH1A2B3C4D5E6F'] == b'0'
-    sent, record = r.poll()
-    assert sent == [SONG] and named(record)
+    assert named(r.poll(ms=1))
     fw.mock('write_int_config', lambda *_: -1)  # the switch never says more than was saved
     click(ui, item)
-    assert switch(item) == 'switch_off' and r.poll() == ([], None)
+    assert switch(item) == 'switch_off' and r.poll() is None
     links(fw)  # gone with the page still open
     fw.mock('write_int_config', write)
     click(ui, item)
