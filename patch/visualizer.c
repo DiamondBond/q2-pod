@@ -10,7 +10,7 @@
 #define VIS_HALO 64          /* log-spaced bands, 40 Hz to 16 kHz: the Halo's bars, pairs the spectrum's */
 #define VIS_X 16             /* tools/ipod.py NP_MARGIN */
 #define VIS_W (375 - 2 * VIS_X) /* the widest page's drawing, its buffers' size */
-#define PAGE_W (vz.w - 2 * VIS_X) /* this page's: the slide's width, 375 or the centred page's 225 */
+#define PAGE_W (vz.w - 2 * VIS_X) /* this page's: the slide's width, 375 or a centred page's column */
 #define VIS_H 186            /* tools/ipod.py NP_SLIDE_H, the page's height, from the lyrics' top */
 #define VIS_ART 88           /* the Halo's centre */
 #define VIS_ROWS 20          /* the Pulsar's lines, a tick each */

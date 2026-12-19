@@ -801,10 +801,22 @@ NP_CENT_DOT, NP_CENT_DOT_PITCH = 6, 12
 NP_CENT_BAR_Y = 298                              # the bar's middle row, the times' 16 px boxes centred on it
 NP_CENT_ICON_Y = 34                              # Return's and More's middle; the heart's and play mode's NP_CENT_FOOT up the art
 NP_CENT_FOOT = 26
+NP_CENT_INFO_Y = 36                              # the info page's first row: its last ends at the page's foot
+NP_ORIG_COL_W = 240                              # Centred 1.x's slide column, about its art
 # White at a share, which Light Mode's style hook turns into the ink at it: the artist, the times, the dots off and
 # the bar's track
 NP_CENT_ARTIST, NP_CENT_TIMES, NP_CENT_DOT_OFF = '#FFFFFFA8', '#FFFFFF9E', '#FFFFFF4D'
 NP_CENT_TRACK = f"#FFFFFF{inc('NP_CENT_TRACK') >> 24:02X}"  # the volume's track over the bar, the same
+
+
+def np_column_clear(named):
+    """The slide column is a later child of the window than view_buttons, and stock's hit test (widget_find_target_default)
+    walks the children last to first, so the column takes every touch where the two overlap. It stays off the icons'
+    28 px images: any wider and a tap on one is the column's."""
+    x, _, w, _ = named['slide_view_view'][1]
+    for name in ('img_return', 'img_more', 'img_fav', 'img_playmode'):
+        icon = named[name][1]
+        check(abs(2 * icon[0] + icon[2] - 2 * x - w) >= w + 28, f'The slide column covers {name}')
 
 
 def playing_stock(data, *, original=False):
@@ -821,27 +833,34 @@ def playing_stock(data, *, original=False):
     lrc = named['scroll_lrc'][2]
     check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,'), 'Unexpected lyrics scroll view')
     lrc['self_layout'] = 'default(x=0,y=0,w=100%,h=100%)'
-    # The lyrics and the info from the art's top. Full-screen lyrics (np_lyrics.c np_full) take the column and its page
+    # The lyrics from the art's top, the info NP_CENT_INFO_Y down. Full-screen lyrics (np_lyrics.c np_full) take the column and its page
     # to the window's width: the lyrics end 20 px above the page's foot there too, and "No lyrics" stays centred.
     view, msg, dots = named['view_lrc'][2], named['label_lyricmsg'], named['slide_indicator1']
     check(named['slide_view'][1] == [0, 0, 225, 198] and
           view['self_layout'] == 'default(x=0,y=0,w=100%,h=178)' and msg[1] == [0, 73, 225, 28] and
           'self_layout' not in msg[2], 'Unexpected stock lyrics page')
     # A long centred label can draw into the margins, which a swipe leaves untouched. Keep the
-    # info page's text inside the 225 px column on both layouts.
+    # info page's text inside the column on both layouts.
     named['view_info'][0] = 'clip_view'
     if original:
-        # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode.
+        # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode. The slide
+        # column is NP_ORIG_COL_W wide about the art, which stays 102 px into the window, the info's labels centred in it.
+        col_w = NP_ORIG_COL_W
+        art_x = (col_w - 180) // 2  # in the column
         boxes = {'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60],
                  'img_fav': [2, 132, 86, 73], 'img_playmode': [287, 129, 86, 73],
                  'label_playtime': [52, 266, 48, 14], 'label_playlen': [288, 266, 48, 14],
-                 'slide_view_view': [80, 0, 225, 290], 'img_cover': [22, 8, 180, 180],
-                 'img_playstate': [52, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
+                 'slide_view_view': [102 - art_x, 0, col_w, 290], 'slide_view': [0, 0, col_w, 198],
+                 'img_cover': [art_x, 8, 180, 180],
+                 'img_playstate': [art_x + 30, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
                  'img_repeata': [50, 250, 3, 10], 'img_repeatb': [50, 250, 3, 10]}
         for name, box in boxes.items():
             named[name][1] = box
+        np_column_clear(named)
         view['self_layout'] = 'default(x=0,y=0,w=100%,h=-20)'
         msg[2]['self_layout'] = 'default(x=0,y=73,w=100%,h=28)'
+        for n in named['view_info'][3]:
+            n[1][0] += (col_w - 225) // 2
         np_slider(named['slider_play'], 50, 255, 290, NP_BAR[3])
         return encode(root)
     root[2]['fullscreen'] = 'true'
@@ -850,7 +869,8 @@ def playing_stock(data, *, original=False):
     msg[1] = [0, (slide_h - 28) // 2, 225, 28]
     msg[2]['self_layout'] = f'default(x=0,y={msg[1][1]},w=100%,h=28)'
     for n in named['view_info'][3]:
-        n[1][1] += top
+        n[1][1] += NP_CENT_INFO_Y
+        check(n[1][1] + n[1][3] <= slide_h, "Centred's info runs past its page")
     named['slide_view'][1] = [0, 0, 225, slide_h]
     named['slide_view_view'][1] = [NP_CENT_COL, 0, 225, NP_CENT_DOTS_Y + 10]
     dots[1] = [0, NP_CENT_DOTS_Y, 225, 10]
@@ -880,6 +900,7 @@ def playing_stock(data, *, original=False):
     named['img_more'][1] = [375 - bar_x, NP_CENT_ICON_Y - 30, bar_x, 60]
     mode[1] = [375 - bar_x, foot - 30, bar_x, 60]
     fav[1] = [0, foot - 30 + 3, bar_x, 60]
+    np_column_clear(named)
     title, artist = named['scrlabel_title'], named['scrlabel_artist']
     title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y, 375 - 2 * NP_CENT_TEXT_X, 24]
     artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y, 375 - 2 * NP_CENT_TEXT_X, 18]
