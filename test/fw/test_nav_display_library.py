@@ -1382,21 +1382,29 @@ def test_classic_and_classic_modern_switch_live(fw, st):
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
     restart = fw.fn('theme_restart', C.c_int, C.c_int)
     ui = Ui(fw)
-    page = appearance(fw, ui, THEME=b'%d' % CLASSIC)
+    page = appearance(fw, ui, THEME=b'%d' % CLASSIC, TIMETITLE=b'0')
     for g in range(len(host.tools_theme.geometry_sets(THEMES))):  # Classic's booted set
         st('geom').value = g
         if not restart(CLASSIC):
             break
     assert not restart(cm['index']) and restart(MINIMAL)
+    under = page.view()
     themes_page(ui, page)
+    remember_looks(fw)
     prompts = Prompts(fw, 0)
     pick(ui, page, cm)
     assert prompts.seen == [] and writes(fw)[0] == ('THEME', cm['index']) and st('theme').value == cm['index']
+    assert readings(under)['Time in Title'] == 'Only on Home'
+    st('time_title').value = 1  # the user chooses On in Classic Modern
+    pick(ui, page, theme_of(CLASSIC))
+    assert prompts.seen == [] and readings(under)['Time in Title'] == 'Off'
+    pick(ui, page, cm)
+    assert readings(under)['Time in Title'] == 'On'
 
 
-@pytest.mark.parametrize('frm', ['Classic', 'Classic Modern'])
-def test_classic_and_classic_modern_reset_corners_and_status_bar(fw, st, frm):
-    """A switch either way sets the status bar and squares the corners, keeping the other shared choices."""
+@pytest.mark.parametrize('frm, clock', [('Classic', 2), ('Classic Modern', 1)])
+def test_classic_and_classic_modern_preset_corners_status_bar_and_clock(fw, st, frm, clock):
+    """The first pick sets the status bar, clock and corners, keeping the other shared choices."""
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
     there, to = (CLASSIC, cm) if frm == 'Classic' else (cm['index'], theme_of(CLASSIC))
     bar = 0 if frm == 'Classic' else 1
@@ -1410,9 +1418,8 @@ def test_classic_and_classic_modern_reset_corners_and_status_bar(fw, st, frm):
             break
     themes_page(ui, page)
     pick(ui, page, to)
-    assert writes(fw) == [('THEME', to['index']), ('STATUSBAR', 1 - bar), ('ROUNDED', 0)] == [('THEME', to['index'])] + preset_writes(
-        to, stored, theme_of(there))
-    assert (st('light').value, st('time_title').value, st('rounded').value) == (0, 0, 0)
+    assert writes(fw) == [('THEME', to['index']), ('STATUSBAR', 1 - bar), ('TIMETITLE', clock), ('ROUNDED', 0)]
+    assert (st('light').value, st('time_title').value, st('rounded').value) == (0, clock, 0)
     assert st('np_centred').value == 1
 
 
@@ -1429,8 +1436,7 @@ def test_a_pair_that_does_not_share_sets_every_preset_that_differs(fw):
     assert saved == [('THEME', MINIMAL)] + preset_writes(minimal, stored, theme_of(MODERN)) and ('NPCENTRED', 0) in saved
 
 
-def test_minimal_to_classic_modern_saves_classic_s_preset(fw):
-    """Settings Classic Modern doesn't share: Classic's preset, as picking Classic saves it."""
+def test_minimal_to_classic_modern_saves_its_bar_and_home_clock_before_restart(fw):
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
     stored = {'LIGHT': 0, 'HOME': 2, 'TIMETITLE': 0, 'ROUNDED': 1, 'NPCENTRED': 0} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
     ui = Ui(fw)
@@ -1440,9 +1446,8 @@ def test_minimal_to_classic_modern_saves_classic_s_preset(fw):
     pick(ui, page, cm)
     saved = writes(fw)
     assert saved == [('THEME', cm['index'])] + preset_writes(cm, stored) and saved[1:]
-    # Classic's preset, and Status Bar: Minimal
-    assert ('STATUSBAR', 1) in saved
-    assert [w for w in preset_writes(cm, stored) if w[0] != 'STATUSBAR'] == preset_writes(theme_of(CLASSIC), stored)
+    assert saved[1:3] == [('STATUSBAR', 1), ('TIMETITLE', 2)]
+    assert saved[3:] == [w for w in preset_writes(theme_of(CLASSIC), stored) if w[0] != 'TIMETITLE']
 
 
 # Installed themes (theme_pick.c): the card's Q2Pod/themes/<id> after the built-ins, by name, then "Theme" while the
