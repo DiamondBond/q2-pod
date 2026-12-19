@@ -12,7 +12,7 @@ const keywords = [
   ['check-card', 'fsck', 'fsck.vfat dosfsck file system'],
   ['check-card', 'chkdsk', 'checkdisk scandisk found.000'],
   ['restore', 'recovery package', 'unbrick bricked bootloop boot loop stuck logo recover recovery mode'],
-  ['restore', 'Shanling firmware', 'uninstall downgrade rollback revert original stock firmware'],
+  ['restore', 'Shanling Q2 firmware', 'uninstall downgrade rollback revert original stock firmware 1.39'],
   ['trouble', 'frozen', 'freeze freezes frozen crash crashed hung black screen dead hard reset force restart boot turn on charging'],
   ['trouble', 'song is missing', 'missing songs tracks music disappeared showing'],
   ['trouble', 'update does not install', 'update failed installation error'],
