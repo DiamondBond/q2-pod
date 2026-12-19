@@ -674,7 +674,7 @@ def test_playing_stock(audited):
     assert n['label_lyricmsg'][1] == [0, y, col_w, 28]
     assert n['label_lyricmsg'][2]['self_layout'] == f'default(x=0,y={y},w=100%,h=28)'
     info_dx = (col_w - 225) // 2
-    assert n['label_album'][1][:2] == [info_dx, top] and n['label_genre'][1][:2] == [2 + info_dx, 16 + top]
+    assert n['label_album'][1][:2] == [info_dx, ipod.NP_CENT_INFO_Y] and n['label_genre'][1][:2] == [2 + info_dx, 16 + ipod.NP_CENT_INFO_Y]
     dots = n['slide_indicator1']
     assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, col_w, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
     assert dots[2]['self_layout'] == f'default(x=0,y={dots[1][1]},w=100%,h=10)'

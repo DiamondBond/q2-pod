@@ -800,9 +800,10 @@ NP_CENT_DOT, NP_CENT_DOT_PITCH = 6, 12
 NP_CENT_BAR_Y = 298                              # the bar's middle row, the times' 16 px boxes centred on it
 NP_CENT_ICON_Y = 34                              # Return's and More's middle; the heart's and play mode's NP_CENT_FOOT up the art
 NP_CENT_FOOT = 26
+NP_CENT_INFO_Y = 36                               # Centred view_info top y (centred in 0..225 above title)
 NP_ORIG_COL_W = 250                              # Centred 1.x widened between ♡ (..59) and ⇄ (316..)
 NP_ORIG_COL = (375 - NP_ORIG_COL_W) // 2         # x=62..311 (centred on 375)
-NP_ORIG_INFO_Y = 18                              # Centred 1.x view_info top clearance below the status bar
+NP_ORIG_INFO_Y = 20                              # Centred 1.x view_info top clearance below the status bar
 # White at a share, which Light Mode's style hook turns into the ink at it: the artist, the times, the dots off and
 # the bar's track
 NP_CENT_ARTIST, NP_CENT_TIMES, NP_CENT_DOT_OFF = '#FFFFFFA8', '#FFFFFF9E', '#FFFFFF4D'
@@ -861,7 +862,7 @@ def playing_stock(data, *, original=False):
     info_dx = (col_w - 225) // 2
     for n in named['view_info'][3]:
         n[1][0] += info_dx
-        n[1][1] += top
+        n[1][1] += NP_CENT_INFO_Y
     named['slide_view'][1] = [0, 0, col_w, slide_h]
     named['slide_view_view'][1] = [NP_CENT_COL, 0, col_w, NP_CENT_DOTS_Y + 10]
     dots[1] = [0, NP_CENT_DOTS_Y, col_w, 10]
