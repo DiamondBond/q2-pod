@@ -662,6 +662,20 @@ def test_idle_stays_hidden_under_eq(fw):
     assert bar.w['label_eq'].visible and not bar.w['label_idle'].visible
 
 
+@pytest.mark.parametrize('index, keys, lit, hidden', [
+    (MODERN, {'SHOWEQ': b'0'}, 1, 1), (MINIMAL, {'SHOWEQ': b'0'}, 1, 1), (MODERN, {}, 1, 0), (MODERN, {'SHOWEQ': b'1'}, 1, 0),
+    (MODERN, {'SHOWEQ': b'0'}, 0, 0),  # dark: as stock left it, so no write each second
+    (CLASSIC, {'SHOWEQ': b'0'}, 1, 0)])  # no row: its bar keeps the label off-screen, stock's left alone
+def test_show_eq_off_hides_the_eq_mark_each_second_and_the_wordmark_takes_its_place(fw, index, keys, lit, hidden):
+    theme(fw, index, TIMETITLE=b'1', **keys)
+    g(fw, 'g_backlight_status', lit)
+    bar = Bar(fw, 0)
+    for _ in range(2):
+        bar.w['label_eq'].visible = 1  # stock shows it again each second the EQ is on
+        bar.sync()
+        assert (bar.w['label_eq'].visible, bar.w['label_idle'].visible) == (not hidden, hidden)
+
+
 def test_a_second_sync_with_nothing_new_sets_no_image(fw):
     """The image is set only when it changes (a set image is a relayout and a repaint); visibility
     writes are stock's no-ops when unchanged."""

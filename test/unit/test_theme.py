@@ -121,6 +121,7 @@ def own(key, label, names, sets, default=-1, preset=-1):  # a theme's own option
 HOMELIB, ROWPREVIEW = (own(k, label, ('Off', 'On'), None, default=1, preset=1) for k, label in (('HOMELIB', 'Library on Home'), ('ROWPREVIEW', 'Row Preview')))
 STATUSBAR = own('STATUSBAR', 'Status Bar', ('Theme', 'Minimal', 'Modern', 'Classic'), None, default=0, preset=0)
 SHOWQ2POD = own('SHOWQ2POD', 'Show Wordmark', ('Off', 'On'), None, default=1)
+SHOWEQ = own('SHOWEQ', 'Show EQ', ('Off', 'On'), None, default=1)  # Minimal's and Modern's alone: their rows hold the EQ mark
 
 
 CLASSIC_THUMB = dict(thumb=1, ticks_turn=36, ticks_album=7, fast_at=23, fast_full=90, top_speed=20, track=30, snap=25, spin=130, far_left=250,
@@ -157,7 +158,7 @@ MINIMAL = {
     'home_pane': (), 'pane_shadow': 0, 'pane_shadow_w': 0, 'pane_shadow_a': (), 'pane_light_a': 0, 'pane_icon_x': 0, 'pane_icon_y': 0, 'pane_note_x': 0, 'pane_note_y': 0, 'pane_count_y': 0, 'pane_count_w': 0, 'pane_count_px': 0, 'pane_svc_x': 0, 'pane_svc_y': 0, 'pane_svc_px': 0,
     'set_top': 8, 'set_text': 0, 'painter[PAINT_SCRUB]': 0, 'painter[PAINT_VOLUME]': 0, 'painter[PAINT_CONFIRM]': 0, 'painter[PAINT_PAGES]': 0, 'np_rows[0]': (), 'np_rows[1]': (), 'np_rows[2]': (), 'np_rows[3]': (), 'np_bar': 4, 'np_scrub': 8, 'np_track': (), 'np_fill': (), 'font[ROLE_TITLE]': 0, 'font[ROLE_META]': 0, 'font_px[ROLE_TITLE]': 0, 'font_px[ROLE_META]': 0, 'font_px[ROLE_NP]': 0, 'font[ROLE_HOME]': 0, 'font_px[ROLE_HOME]': 0, 'font[ROLE_BAR]': 0, 'font_px[ROLE_BAR]': 0, 'art_square': 0, 'card_colors': 1, 'art_x': 0, 'art_text_x': 0, 'art_text_end': 0, 'art_placeholder': 0, 'row_text_end': 0, 'sep': (), 'font[ROLE_TALL]': 0, 'font_px[ROLE_TALL]': 0, 'chevron_x': 0, 'home_chevron_x': 0, 'letter_raw': 0, 'letter_px': 0, 'batt': (), 'batt_empty': (), 'batt_low': 0, 'batt_low_w': 0, 'batt_line': 0, 'batt_edge': 0, 'batt_corner_a': 0, 'batt_foot_a': 0, 'batt_shade_a': 0, 'batt_soft_a': 0, 'batt_soft_top_a': 0, 'batt_emboss_a': 0, 'batt_emboss_nub_a': 0, 'bar_bt_dy': 0, 'bar_wifi_dy': 0, 'sb_w': 0, 'sb_right': 0, 'sb_top': 0, 'sb_bottom': 0, 'sb_min': 0, 'sb_thumb': 0, 'bolt': 0, 'bolt_halo_a': 0, 'state_stops': (), 'state_edge': (), 'state_halo_light': 0, 'state_halo_dark': 0, 'light': {}, 'np_layout': 0, 'geom_set': 'ipod', 'geoms': {},
     'schemes': [ZERO if v == 9 else {**MINIMAL_ROLES, 'raw_red': int(v == 1), 'card': int(v == 7)} for v in range(15)],
-    'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=1), SHOWQ2POD, opt('SETTING_LIGHT', preset=0, keep=2),
+    'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=1), SHOWEQ, SHOWQ2POD, opt('SETTING_LIGHT', preset=0, keep=2),
              opt('SETTING_ACCENT', default=0, preset=0, values=0x7dff), opt('SETTING_ROUNDED', preset=1), opt('SETTING_HOME', preset=0),
              opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED', preset=0)], 'undeclared': [], **CF_TODAY}
 # Modern: the hand-written table's Classic, before Classic took Classic Light's look.
@@ -170,7 +171,7 @@ MODERN = {
     'home_pane': ((0, 0x1c1c1c), (100, 0x1c1c1c)), 'light': {'home_pane': ((0, 0xf2f2f7), (100, 0xf2f2f7))},
     'pane_note_x': 40, 'pane_note_y': 57, 'pane_count_y': 185, 'pane_count_w': 182, 'pane_count_px': 17,
     'schemes': [ZERO if v in (7, 9) else {**MODERN_ROLES, 'raw_red': int(v == 1)} for v in range(15)],
-    'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=0), SHOWQ2POD, opt('SETTING_LIGHT', preset=1, keep=2),
+    'opts': [STATUSBAR, opt('SETTING_TIMETITLE', preset=0), SHOWEQ, SHOWQ2POD, opt('SETTING_LIGHT', preset=1, keep=2),
              opt('SETTING_ACCENT', default=0, preset=4, values=0x7d7f), opt('SETTING_ROUNDED', preset=0), opt('SETTING_HOME', preset=0),
              opt('SETTING_SHORTCUT'), opt('SETTING_BATTERY'), opt('SETTING_NPCENTRED', preset=1)], 'undeclared': []}
 
@@ -553,7 +554,7 @@ MINIMAL_FIELDS = [('name', '"Minimal"'), ('painter[PAINT_SELECTION]', 'SEL_CARD'
                   ('font_px[ROLE_TITLE]', 0), ('font_px[ROLE_META]', 0), ('font[ROLE_BAR]', 'FONT_DEFAULT'), ('font_px[ROLE_BAR]', 0),
                   ('batt', 'theme_array0'), ('batt_line', '{0, 0}'), ('batt_empty', 'theme_array0'), ('batt_low', 0), ('batt_low_w', 0), ('batt_edge', 0), ('batt_corner_a', 0), ('batt_foot_a', 0), ('batt_shade_a', 0), ('batt_soft_a', 0), ('batt_soft_top_a', 0), ('batt_emboss_a', 0), ('batt_emboss_nub_a', 0), ('bar_bt_dy', 0), ('bar_wifi_dy', 0), ('sb_w', 0), ('sb_right', 0), ('sb_top', 0), ('sb_bottom', 0), ('sb_min', 0), ('sb_thumb', '{0, 0}'),
                   ('np_rows', 0), ('accent_slot', '&st.minimal_accent'), ('accent_key', '"MINIMAL_ACCENT"'),
-                  ('schemes', 'minimal_schemes'), ('light', 'minimal_schemes'), ('n_schemes', 15), ('opts', 'minimal_opts'), ('n_opts', 10),
+                  ('schemes', 'minimal_schemes'), ('light', 'minimal_schemes'), ('n_schemes', 15), ('opts', 'minimal_opts'), ('n_opts', 11),
                   ('undeclared', 0), ('np_layout', 'NP_IPOD'),
                   *CF_TODAY.items(), ('page_row', 48), ('page_detail', 64), ('page_title_h', 48), ('page_x', 36), ('page_cap_y', 4), ('page_cap_h', 32), ('page_det_y', 36), ('page_det_h', 24), ('geom', 0),
                   ('motion[MOTION_PAGE].hint', 0), ('motion[MOTION_PLAYING].hint', '"htranslate(duration=200,easing=sin_inout)"'),
@@ -579,6 +580,7 @@ def test_emit(tmp_path):
         '    { .setting = SETTING_OWN + 0, .def = 0, .preset = 0, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_TIMETITLE, .def = -1, .preset = 1, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_OWN + 1, .def = 1, .preset = -1, .keep = -1, .values = 0x0 },',
+        '    { .setting = SETTING_OWN + 2, .def = 1, .preset = -1, .keep = -1, .values = 0x0 },',
         '    { .setting = SETTING_LIGHT, .def = -1, .preset = 0, .keep = 2, .values = 0x0 },',
         '    { .setting = SETTING_ACCENT, .def = 0, .preset = 0, .keep = -1, .values = 0x7dff },',
         '    { .setting = SETTING_ROUNDED, .def = -1, .preset = 1, .keep = -1, .values = 0x0 },',
@@ -1211,10 +1213,10 @@ def test_emit_own_scheme(tmp_path):
 def test_own_option():
     m, n, c, *_ = theme.builtins()
     row_art = own('ROWART', 'Row Art', ('Off', 'On'), ('classic-light-text', 'classic-light'), default=1, preset=1)
-    assert row_art in n['opts'] and [o['key'] for o in m['opts'] + c['opts'] if o.get('key')] == ['STATUSBAR', 'SHOWQ2POD', 'STATUSBAR', 'SHOWQ2POD']
+    assert row_art in n['opts'] and [o['key'] for o in m['opts'] + c['opts'] if o.get('key')] == ['STATUSBAR', 'SHOWEQ', 'SHOWQ2POD', 'STATUSBAR', 'SHOWEQ', 'SHOWQ2POD']
     assert theme.geometry(n) == CLASSIC_LIGHT and theme.geometry(n, {'ROWART': 'Off'}) == CLASSIC_LIGHT_TEXT
     assert theme.geometry(n, {'ROWART': 'On'}) == CLASSIC_LIGHT and theme.geometry(m, {'ROWART': 'Off'}) is SET0
-    assert theme.theme_keys([m, n]) == {'STATUSBAR': (4, 0, STATUSBAR), 'SHOWQ2POD': (2, 1, SHOWQ2POD), 'CLASSIC_LIGHT_ACCENT': (15, 9, None), 'HOMELIB': (2, 1, HOMELIB), 'ROWPREVIEW': (2, 1, ROWPREVIEW), 'ROWART': (2, 1, row_art)}
+    assert theme.theme_keys([m, n]) == {'STATUSBAR': (4, 0, STATUSBAR), 'SHOWEQ': (2, 1, SHOWEQ), 'SHOWQ2POD': (2, 1, SHOWQ2POD), 'CLASSIC_LIGHT_ACCENT': (15, 9, None), 'HOMELIB': (2, 1, HOMELIB), 'ROWPREVIEW': (2, 1, ROWPREVIEW), 'ROWART': (2, 1, row_art)}
     assert {'ACCENT', 'MINIMAL_ACCENT', 'HOME', 'BATTERY', 'THEME', 'LIGHT', 'VIS'} <= theme.PAYLOAD_KEYS
     assert not {'ROWART', 'CLASSIC_LIGHT_ACCENT'} & theme.PAYLOAD_KEYS and set(theme.ACCENT_KEYS) == {'ACCENT', 'MINIMAL_ACCENT'}
     assert not hasattr(theme, 'ROW_ART_OFF')
@@ -1278,7 +1280,7 @@ def test_builtins_rejects_a_shared_own_key(tmp_path):
             '<view name="card"><element name="theme" colors="0"/></view>'
             f'<option setting="accent" key="ACCENT" default="graphite"/><option key="ART" label="{label}"{presets}>{V.replace("ipod", "pico")}</option></theme>')
     put('a', 2, 'Art', ' preset="On"'); put('b', 3, 'Art', ' preset="Off" keep="On"')
-    assert list(theme.theme_keys(theme.builtins(tmp_path))) == ['STATUSBAR', 'SHOWQ2POD', 'ART']  # one key, one slot each
+    assert list(theme.theme_keys(theme.builtins(tmp_path))) == ['STATUSBAR', 'SHOWEQ', 'SHOWQ2POD', 'ART']  # one key, one slot each
     assert {t['id']: (t['opts'][-1]['preset'], t['opts'][-1]['keep']) for t in theme.builtins(tmp_path)[2:]} == {'a': (1, -1), 'b': (0, 1)}
     put('b', 3, 'Row Art')
     assert error(theme.builtins, tmp_path) == "b/theme.xml:1: ART is a's, with other values or default"
@@ -1287,10 +1289,11 @@ def test_builtins_rejects_a_shared_own_key(tmp_path):
 def test_emit_own_options(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
     classic_light_opts = inc.split('static const option_t classic_light_opts[] = {\n')[1].split('};')[0].splitlines()
-    assert '    { .setting = SETTING_OWN + 5, .def = 1, .preset = 1, .keep = -1, .values = 0x0 },' in classic_light_opts
-    assert inc.count('.accent_slot = &st.own[2],') == 2 and 'classic_light_accent' not in inc  # Classic's key, Classic Modern's too
+    assert '    { .setting = SETTING_OWN + 6, .def = 1, .preset = 1, .keep = -1, .values = 0x0 },' in classic_light_opts
+    assert inc.count('.accent_slot = &st.own[3],') == 2 and 'classic_light_accent' not in inc  # Classic's key, Classic Modern's too
     assert ('const theme_key_t theme_keys[THEME_KEYS] = {\n'
             '    { .key = "STATUSBAR", .label = "Status Bar", .names = (const char *const[]){"Theme", "Minimal", "Modern", "Classic"}, .sets = 0, .n = 4, .def = 0 },\n'
+            '    { .key = "SHOWEQ", .label = "Show EQ", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "SHOWQ2POD", .label = "Show Wordmark", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "CLASSIC_LIGHT_ACCENT", .label = 0, .names = 0, .sets = 0, .n = 15, .def = 9 },\n'
             '    { .key = "HOMELIB", .label = "Library on Home", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
@@ -1298,7 +1301,7 @@ def test_emit_own_options(tmp_path):
             '    { .key = "ROWART", .label = "Row Art", .names = (const char *const[]){"Off", "On"}, '
             '.sets = (const unsigned char[]){GEOM_CLASSIC_LIGHT_TEXT, GEOM_CLASSIC_LIGHT}, .n = 2, .def = 1 },\n};') in inc
     assert inc.index('const theme_key_t theme_keys') > inc.index('enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_COMPACT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };')
-    assert '#define OWN_STATUSBAR 0\n#define OWN_SHOWQ2POD 1\n#define OWN_CLASSIC_LIGHT_ACCENT 2\n#define OWN_HOMELIB 3\n#define OWN_ROWPREVIEW 4\n#define OWN_ROWART 5\n' in inc
+    assert '#define OWN_STATUSBAR 0\n#define OWN_SHOWEQ 1\n#define OWN_SHOWQ2POD 2\n#define OWN_CLASSIC_LIGHT_ACCENT 3\n#define OWN_HOMELIB 4\n#define OWN_ROWPREVIEW 5\n#define OWN_ROWART 6\n' in inc
 
 
 def test_classic_light_sets_from_its_theme_file():
@@ -1496,8 +1499,9 @@ def test_compact_builtin():
     assert (c['chevron_x'], c['home_label_end[1]'], c['home_chevron_x']) == (302, 52, 0)
     mine = ('id', 'name', 'index', 'line', 'geom_set', 'geoms', 'opts', 'chevron_x', 'home_label_end[1]', *classic)
     assert {k: v for k, v in c.items() if k not in mine} == {k: v for k, v in modern.items() if k not in mine}
-    assert c['opts'] == [dict(o, preset=0) if o['setting'] == 'SETTING_NPCENTRED' else o for o in modern['opts']]
-    assert theme.theme_keys([c]) == theme.theme_keys([modern])
+    # no Show EQ: its bar holds the title, and that row shows no EQ mark (tools/ipod.py)
+    assert c['opts'] == [dict(o, preset=0) if o['setting'] == 'SETTING_NPCENTRED' else o for o in modern['opts'] if o != SHOWEQ]
+    assert theme.theme_keys([c]) == {k: v for k, v in theme.theme_keys([modern]).items() if k != 'SHOWEQ'}
 
 
 def test_bar_font_size_without_bar_px(tmp_path):
@@ -1514,7 +1518,7 @@ def test_emit_classic_light_sets(tmp_path):
     inc = boot_inc(tmp_path, theme.builtins())
     assert 'enum { GEOM_IPOD, GEOM_CLASSIC_LIGHT, GEOM_COMPACT, GEOM_CLASSIC_LIGHT_TEXT, GEOM_N };' in inc and '#define CLIENT_H_MAX 294' in inc
     assert 'const char *const geom_names[GEOM_N] = {"ipod", "classic-light", "compact", "classic-light-text"};' in inc
-    assert re.findall(r'\.geom = (\d+)', inc) == ['0', '1', '0', '1', '2'] and '.accent_slot = &st.own[2],' in inc
+    assert re.findall(r'\.geom = (\d+)', inc) == ['0', '1', '0', '1', '2'] and '.accent_slot = &st.own[3],' in inc
 
 
 def test_rows_key():

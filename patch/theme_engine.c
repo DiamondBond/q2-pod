@@ -382,6 +382,9 @@ int home_lib_on(void) { return theme_own(OWN_HOMELIB); }
 int row_preview_on(void) { return theme_own(OWN_ROWPREVIEW); }
 /* Show Wordmark: Home's title in Classic's bar, on unless chosen (coverflow_home_title) */
 int show_q2pod(void) { return theme_own(OWN_SHOWQ2POD) && st.time_title != TIME_HOME; }
+/* Show EQ, the row of a theme whose bar shows stock's EQ mark (Minimal, Modern), is off. A theme
+ * without the row reads 0: its bar keeps the mark off-screen (tools/ipod.py) as stock set it. */
+int eq_hidden(void) { return option_of(theme(), SETTING_OWN + OWN_SHOWEQ) && !st.own[OWN_SHOWEQ]; }
 const char *const np_pages[] = { "playing_page", "playing_page_stock", "playing_page_original" };
 _Static_assert(sizeof np_pages / sizeof *np_pages == NP_N, "one page per NP_* layout");
 _Static_assert(SETTING_N_NP_LAYOUT == NP_N, "one Appearance choice per layout");

@@ -633,6 +633,7 @@ enum { PODCASTS = 1, AUDIOBOOKS };
 enum { TIME_OFF, TIME_ON, TIME_HOME };
 enum { TONE_LIGHT = 2, TONE_RED = 3 }; /* columns of ACCENTS */
 int show_q2pod(void);
+int eq_hidden(void);
 int geom_val(int v) __attribute__((pure));
 extern const char *const MEDIA[];
 unsigned flip_if(int on, unsigned c) __attribute__((pure));

@@ -1256,10 +1256,11 @@ def test_the_theme_picker_lists_minimal_modern_classic_classic_modern_marking_th
 
 
 def test_compacts_appearance_rows_are_moderns(fw):
-    """Compact runs Modern's options: its rows are Modern's, read as Modern's (no set_text), under its own name."""
+    """Compact runs Modern's options: its rows are Modern's, read as Modern's (no set_text), under its own name. But
+    Show EQ: its bar holds the title, and that row shows no EQ mark."""
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'4')
-    assert titles(page.view()) == appearance_titles(theme_of(4)) == appearance_titles(theme_of(MODERN))
+    assert titles(page.view()) == appearance_titles(theme_of(4)) == [t for t in appearance_titles(theme_of(MODERN)) if t != 'Show EQ']
     assert readings(page.view())['Theme'] == 'Compact' and not theme_of(4)['set_text']
 
 

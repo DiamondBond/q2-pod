@@ -86,7 +86,7 @@ int saved_rgb(const theme_t *T) {
 
 enum {
     EXTRA = sizeof extra / sizeof *extra,
-    OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS,
+    OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS - 1,
     RGB_SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels,
     FAV_SLOTS = RGB_SLOTS + 1,
     NIGHT_SLOTS = FAV_SLOTS + 1,
@@ -115,8 +115,10 @@ static void options(option *keys, unsigned *sum) {
     }
     for (int i = 0; i < SETTING_OWN; ++i)
         if (i != SETTING_SHORTCUT) keys[n++] = (option){ setting_keys[i], IPOD, setting_counts[i] };
+    /* ponytail: Show EQ stays on this player, as the shortcut does: a key here would move every
+     * slot after it. To carry it, add it at the end as a layout of its own. */
     for (int i = 0; i < THEME_KEYS; ++i)
-        keys[n++] = (option){ theme_keys[i].key, IPOD, theme_keys[i].n };
+        if (i != OWN_SHOWEQ) keys[n++] = (option){ theme_keys[i].key, IPOD, theme_keys[i].n };
     for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };

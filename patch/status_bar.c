@@ -36,7 +36,8 @@ static int pct_width(unsigned level) {
 /* What the playing source reports: 2 playing, 3 paused. */
 int bar_status(void) { return station_status() ?: source_status() ?: mclGetPlayStatus(); }
 /* img_state follows whichever player plays, stock's, a station's or a source's, and
- * label_idle shows when neither it nor label_eq does. Returns whether a state image changed. */
+ * label_idle shows when neither it nor label_eq does. Returns whether a state image changed, or
+ * Show EQ's hide took the label off. */
 static int bar_state_sync(widget_t *bar) {
     int changed = 0;
     if (!st.bar_bt && bar) {
@@ -73,6 +74,14 @@ static int bar_state_sync(widget_t *bar) {
                 changed = 1;
             }
         }
+    }
+    /* Show EQ off: stock shows label_eq again each second the EQ is on, so it goes again after
+     * each, before a paint. Lit only: dark, the label stays as stock left it and the wake's paint
+     * hides it before it draws. ponytail: the pair of writes repaints the bar once a second
+     * while lit; a hook on stock's write would not. */
+    if (st.bar_eq && g_backlight_status && eq_hidden() && widget_get_visible(st.bar_eq)) {
+        widget_set_visible(st.bar_eq, 0, 0);
+        changed = 1;
     }
     if (st.bar_idle && st.bar_state && st.bar_eq)
         widget_set_visible(
