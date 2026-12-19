@@ -756,13 +756,15 @@ unless the **Now Playing** row in Appearance selects a centred page. The existin
 values still select **Left** (0, the theme's layout) and **Centred** (1, `playing_page_stock`).
 **Centred 1.x** (2, `playing_page_original`) uses the 1.x positions below the status bar, the
 theme's progress bar and stock's elapsed and total times. Only the full-screen page starts
-`np_centred.c`'s cover sampling and icon timer. Centred's slide column is stock's 225 pixels and
-Centred 1.x's is 240 (`NP_ORIG_COL_W`), each about its art. The column is a later child of the
-window than `view_buttons`, and stock's hit test (`widget_find_target_default`) walks the children
-last to first, so the column takes every touch where the two overlap. `np_column_clear` fails the
-build if a column reaches an icon's 28-pixel image. Centred's info rows start `NP_CENT_INFO_Y` down
-the page, which puts the last at its foot; 1.x's stay at the top of its 198-pixel page, where the
-last ends 10 pixels above the title.
+`np_centred.c`'s cover sampling and icon timer. Centred's slide column spans the window, so its
+lyrics, info and visualizer fill it as the Left page's do. Its buttons are the art page's alone:
+`playing_stock` makes `view_buttons` the first child of `view_album`, under the art, so it leaves
+with that page. Centred 1.x keeps `view_buttons` in the window, shown on every page, and its column
+is stock's 225 pixels between the icons. There the column is a later child of the window than
+`view_buttons`, and stock's hit test (`widget_find_target_default`) walks the children last to
+first, so the column takes every touch where the two overlap: `np_column_clear` fails the build if
+1.x's column reaches an icon's 28-pixel image. Centred's info rows start `NP_CENT_INFO_Y` down the
+page, which puts the last at its foot.
 `playing_stock` makes `view_info` a `clip_view` in both layouts. This keeps long labels inside the
 column that `slide_view` repaints on a swipe, so no letters remain in the margins.
 Classic and Classic Modern default to **Left**. On both centred pages the title uses Classic's

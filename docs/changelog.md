@@ -8,7 +8,7 @@
   - Choose **Display → Appearance → Pinned App** to add an app or game below Shortcut on the Split or Full Home screen. The row hides while the app is missing and returns when the app is back on the card.
   - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.
-  - **Centred 1.x** Now Playing gives the lyrics and visualizer a wider column. In **Centred**, track info starts lower on its page (#876).
+  - In **Centred** Now Playing, the lyrics and visualizer use the full width of the screen instead of a narrow column, and track info starts lower on its page (#876). Return, More, the heart and the play mode stay on the first page.
   - When a library rescan or a Tidal download adds songs above the one you selected, it stays in place. A brief count shows how many appeared above it.
   - When the wired audio stream closes, the Q2 now releases its hold on the audio clock.
   - **System settings → Playback → Night Listening** brings quiet passages up towards the loud ones, so a solo stays audible at a low volume. Loud passages stay as they are, though one can start louder for a moment after a quiet passage. Choose **Low** or **High**; it is off by default and does not work on DSD, Internet Radio, AirPlay or Spotify.

@@ -779,8 +779,10 @@ def playing_page(root, g=SET0):
 # NP_CENT_ART square and centred, under it the title, the artist and the page dots, then the progress bar with the
 # times beside it (offsets.inc NP_CENT_*), on the cover's colour (np_centred.c). Return and More above the art's
 # corners and the heart and play mode beside its foot stay in view_buttons, which np_centred.c shows on the art page a
-# moment, then fades. The title and artist hold at their start as every scrolling label does, and the lyrics span
-# their column, as the iPod page's span the screen (patch/lyrics.c wraps at the rows' width).
+# moment, then fades. They are that page's alone, so view_buttons is its child and leaves with it, and the slide
+# column spans the window: the lyrics, the info and the visualizer fill it, as the iPod page's do (patch/lyrics.c
+# wraps at the rows' width). The title and artist hold at their start as every scrolling label does.
+# Centred 1.x (PLAYING_ORIGINAL) keeps its buttons on every page, in the window, so its column stays between them.
 PLAYING_STOCK = 'playing_page_stock.bin'
 PLAYING_ORIGINAL = 'playing_page_original.bin'
 # Stock V1.39's boxes, checked before the page is laid out again
@@ -792,7 +794,6 @@ PLAYING_STOCK_BOXES = {
 NP_CENT_ART, NP_CENT_ART_Y, NP_CENT_BAR_X = inc('NP_CENT_ART'), inc('NP_CENT_ART_Y'), inc('NP_CENT_BAR_X')
 NP_CENT_TIME_WS = [inc('NP_CENT_TIME_W1'), inc('NP_CENT_TIME_W2'), inc('NP_CENT_TIME_W')]  # "-9:59", "-59:59", "-9:59:59"
 NP_TIMES_PX = inc('NP_TIMES_PX')
-NP_CENT_COL = (375 - 225) // 2                   # the slide column, stock's 225 wide, centred
 NP_CENT_SLIDE_H = NP_CENT_ART_Y + NP_CENT_ART + 4  # the pages: the art's down to just under it
 NP_CENT_TEXT_X = 20                              # the title's and artist's boxes, this far in
 NP_CENT_TITLE_Y, NP_CENT_ARTIST_Y = NP_CENT_SLIDE_H + 4, NP_CENT_SLIDE_H + 29
@@ -802,7 +803,6 @@ NP_CENT_BAR_Y = 298                              # the bar's middle row, the tim
 NP_CENT_ICON_Y = 34                              # Return's and More's middle; the heart's and play mode's NP_CENT_FOOT up the art
 NP_CENT_FOOT = 26
 NP_CENT_INFO_Y = 36                              # the info page's first row: its last ends at the page's foot
-NP_ORIG_COL_W = 240                              # Centred 1.x's slide column, about its art
 # White at a share, which Light Mode's style hook turns into the ink at it: the artist, the times, the dots off and
 # the bar's track
 NP_CENT_ARTIST, NP_CENT_TIMES, NP_CENT_DOT_OFF = '#FFFFFFA8', '#FFFFFF9E', '#FFFFFF4D'
@@ -810,9 +810,9 @@ NP_CENT_TRACK = f"#FFFFFF{inc('NP_CENT_TRACK') >> 24:02X}"  # the volume's track
 
 
 def np_column_clear(named):
-    """The slide column is a later child of the window than view_buttons, and stock's hit test (widget_find_target_default)
-    walks the children last to first, so the column takes every touch where the two overlap. It stays off the icons'
-    28 px images: any wider and a tap on one is the column's."""
+    """Centred 1.x's slide column is a later child of the window than view_buttons, and stock's hit test
+    (widget_find_target_default) walks the children last to first, so the column takes every touch where the two
+    overlap. It stays off the icons' 28 px images: any wider and a tap on one is the column's."""
     x, _, w, _ = named['slide_view_view'][1]
     for name in ('img_return', 'img_more', 'img_fav', 'img_playmode'):
         icon = named[name][1]
@@ -828,13 +828,13 @@ def playing_stock(data, *, original=False):
     for name, stock in PLAYING_STOCK_BOXES.items():
         check(named[name][1] == stock, f'Unexpected stock {name}')
     art, top, slide_h, bar_x = NP_CENT_ART, NP_CENT_ART_Y, NP_CENT_SLIDE_H, NP_CENT_BAR_X
-    art_x = (225 - art) // 2  # in the column
-    check(NP_CENT_COL + art_x == bar_x == (375 - art) // 2 and art % 2, 'NP_CENT_BAR_X != the art\'s edge, or the art is off centre')
+    check(bar_x == (375 - art) // 2 and art % 2, 'NP_CENT_BAR_X != the art\'s edge, or the art is off centre')
     lrc = named['scroll_lrc'][2]
     check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,'), 'Unexpected lyrics scroll view')
     lrc['self_layout'] = 'default(x=0,y=0,w=100%,h=100%)'
-    # The lyrics from the art's top, the info NP_CENT_INFO_Y down. Full-screen lyrics (np_lyrics.c np_full) take the column and its page
-    # to the window's width: the lyrics end 20 px above the page's foot there too, and "No lyrics" stays centred.
+    # The lyrics from the art's top, the info NP_CENT_INFO_Y down. Full-screen lyrics (np_lyrics.c np_full) take 1.x's
+    # column and its page to the window's width, and Centred's down to the dots: the lyrics end 20 px above the page's
+    # foot there too, and "No lyrics" stays centred.
     view, msg, dots = named['view_lrc'][2], named['label_lyricmsg'], named['slide_indicator1']
     check(named['slide_view'][1] == [0, 0, 225, 198] and
           view['self_layout'] == 'default(x=0,y=0,w=100%,h=178)' and msg[1] == [0, 73, 225, 28] and
@@ -843,37 +843,32 @@ def playing_stock(data, *, original=False):
     # info page's text inside the column on both layouts.
     named['view_info'][0] = 'clip_view'
     if original:
-        # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode. The slide
-        # column is NP_ORIG_COL_W wide about the art, which stays 102 px into the window, the info's labels centred in it.
-        col_w = NP_ORIG_COL_W
-        art_x = (col_w - 180) // 2  # in the column
+        # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode.
         boxes = {'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60],
                  'img_fav': [2, 132, 86, 73], 'img_playmode': [287, 129, 86, 73],
                  'label_playtime': [52, 266, 48, 14], 'label_playlen': [288, 266, 48, 14],
-                 'slide_view_view': [102 - art_x, 0, col_w, 290], 'slide_view': [0, 0, col_w, 198],
-                 'img_cover': [art_x, 8, 180, 180],
-                 'img_playstate': [art_x + 30, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
+                 'slide_view_view': [80, 0, 225, 290], 'img_cover': [22, 8, 180, 180],
+                 'img_playstate': [52, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
                  'img_repeata': [50, 250, 3, 10], 'img_repeatb': [50, 250, 3, 10]}
         for name, box in boxes.items():
             named[name][1] = box
         np_column_clear(named)
         view['self_layout'] = 'default(x=0,y=0,w=100%,h=-20)'
         msg[2]['self_layout'] = 'default(x=0,y=73,w=100%,h=28)'
-        for n in named['view_info'][3]:
-            n[1][0] += (col_w - 225) // 2
         np_slider(named['slider_play'], 50, 255, 290, NP_BAR[3])
         return encode(root)
     root[2]['fullscreen'] = 'true'
     check(dots[2].get('self_layout') == 'default(x=0,y=270,w=100%,h=10)', 'Unexpected stock page dots')
     view['self_layout'] = f'default(x=0,y={top},w=100%,h=-20)'
-    msg[1] = [0, (slide_h - 28) // 2, 225, 28]
+    msg[1] = [0, (slide_h - 28) // 2, 375, 28]
     msg[2]['self_layout'] = f'default(x=0,y={msg[1][1]},w=100%,h=28)'
-    for n in named['view_info'][3]:
+    for n in named['view_info'][3]:  # stock's 225 px labels, centred as they were
+        n[1][0] += (375 - 225) // 2
         n[1][1] += NP_CENT_INFO_Y
         check(n[1][1] + n[1][3] <= slide_h, "Centred's info runs past its page")
-    named['slide_view'][1] = [0, 0, 225, slide_h]
-    named['slide_view_view'][1] = [NP_CENT_COL, 0, 225, NP_CENT_DOTS_Y + 10]
-    dots[1] = [0, NP_CENT_DOTS_Y, 225, 10]
+    named['slide_view'][1] = [0, 0, 375, slide_h]
+    named['slide_view_view'][1] = [0, 0, 375, NP_CENT_DOTS_Y + 10]
+    dots[1] = [0, NP_CENT_DOTS_Y, 375, 10]
     dots[2]['self_layout'] = f'default(x=0,y={NP_CENT_DOTS_Y},w=100%,h=10)'
     restyle(dots[2], ':selected_fg_color', '#FFFFFF')
     restyle(dots[2], ':fg_color', NP_CENT_DOT_OFF)
@@ -882,25 +877,29 @@ def playing_stock(data, *, original=False):
     check(named['img_cover'][1] == [18, 0, 188, 188] and named['img_playstate'][1] == [52, 34, 120, 120],
           'Unexpected stock cover')
     cover = named['img_cover']
-    cover[1] = [art_x, top, art, art]
+    cover[1] = [bar_x, top, art, art]
     restyle(cover[2], ':bg_color', '#00000000')
-    named['img_playstate'][1] = [art_x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
+    named['img_playstate'][1] = [bar_x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
     named['image_wait'][1] = [bar_x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
     # Return and More over the art's top corners, the play mode and heart beside its foot, each centred in the margin
     # beside the art. The heart mirrors the play mode, icon centred as its is (stock's own since V1.34); its ink sits
     # high in its bitmap (weighted centre 11 px of 28, the play modes' 13-14), so it drops 3 px to sit level by eye.
-    # Return's style draws its image 5 px up.
+    # Return's style draws its image 5 px up. view_buttons is the art page's first child, under the art: stock's hit
+    # test takes the last child under a touch, so the art keeps its own and the icons theirs, where in the window the
+    # column over them would take every one.
     fav, mode = named['img_fav'], named['img_playmode']
     check(fav[2]['draw_type'] == 'center' and mode[2]['draw_type'] == 'center' and
           not [k for k in mode[2] if k.endswith(('x_offset', 'y_offset'))], 'Unexpected stock heart or play mode')
     check(named['img_return'][2].get('style:normal:y_offset') == '-5', 'Unexpected stock Return')
     foot = top + art - NP_CENT_FOOT
-    named['view_buttons'][1] = [0, 0, 375, slide_h]
+    buttons = named['view_buttons']
+    buttons[1] = [0, 0, 375, slide_h]
+    root[3].remove(buttons)
+    named['view_album'][3].insert(0, buttons)
     named['img_return'][1] = [0, NP_CENT_ICON_Y + 5 - 30, bar_x, 60]
     named['img_more'][1] = [375 - bar_x, NP_CENT_ICON_Y - 30, bar_x, 60]
     mode[1] = [375 - bar_x, foot - 30, bar_x, 60]
     fav[1] = [0, foot - 30 + 3, bar_x, 60]
-    np_column_clear(named)
     title, artist = named['scrlabel_title'], named['scrlabel_artist']
     title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y, 375 - 2 * NP_CENT_TEXT_X, 24]
     artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y, 375 - 2 * NP_CENT_TEXT_X, 18]

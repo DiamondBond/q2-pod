@@ -639,13 +639,11 @@ def test_playing_original(audited):
     root = ipod.decode(ipod.playing_stock(audited(stock_page()), original=True))
     n = named(root)
     assert root[2].get('fullscreen') != 'true'
-    col, cover = n['slide_view_view'][1], n['img_cover'][1]
-    assert col == [72, 0, ipod.NP_ORIG_COL_W, 290] and n['slide_view'][1] == [0, 0, col[2], 198] and cover[1:] == [8, 180, 180]
-    assert col[0] + cover[0] == 102 and 2 * cover[0] + 180 == col[2]  # the art where 1.x had it, the column about it
-    assert n['view_info'][0] == 'clip_view' and n['label_album'][1][:2] == [(col[2] - 225) // 2, 0]
+    assert n['slide_view_view'][1] == [80, 0, 225, 290] and n['img_cover'][1] == [22, 8, 180, 180]
+    assert n['view_info'][0] == 'clip_view'
     assert n['img_fav'][1] == [2, 132, 86, 73] and n['img_playmode'][1] == [287, 129, 86, 73]
     assert n['img_return'][1] == [3, 0, 85, 60] and n['img_more'][1] == [295, 0, 70, 60]
-    assert n['img_playstate'][1] == [cover[0] + 30, 38, 120, 120] and n['image_wait'][1] == [165, 70, 54, 54]
+    assert n['img_playstate'][1] == [52, 38, 120, 120] and n['image_wait'][1] == [165, 70, 54, 54]
     assert n['slider_play'][1] == [50, 255 - ipod.NP_TOUCH // 2, 290, ipod.NP_TOUCH]
     assert n['img_repeata'][1] == n['img_repeatb'][1] == [50, 250, 3, 10]
     assert n['label_playtime'][1] == [52, 266, 48, 14]
@@ -654,16 +652,14 @@ def test_playing_original(audited):
     assert n['label_lyricmsg'][2]['self_layout'] == 'default(x=0,y=73,w=100%,h=28)'
 
 
-def test_the_slide_column_stays_off_the_icons(audited, monkeypatch):
-    """The column is over view_buttons and takes the touch where they overlap: from 20 to 354 it took all four
-    icons' taps on Centred, and 250 wide about 1.x's art it reaches More's and the play mode's images."""
-    n = named(ipod.decode(ipod.playing_stock(audited(stock_page()))))
+def test_the_slide_column_stays_off_the_1x_icons(audited):
+    """1.x's column is over view_buttons in the window and takes the touch where they overlap: from 20 to 354 it
+    would take all four icons' taps."""
+    n = named(ipod.decode(ipod.playing_stock(audited(stock_page()), original=True)))
+    ipod.np_column_clear(n)
     n['slide_view_view'][1][::2] = 20, 335
     with pytest.raises(ValueError, match='^The slide column covers img_return$'):
         ipod.np_column_clear(n)
-    monkeypatch.setattr(ipod, 'NP_ORIG_COL_W', 250)
-    with pytest.raises(ValueError, match='^The slide column covers img_more$'):
-        ipod.playing_stock(audited(stock_page()), original=True)
 
 
 def test_playing_stock(audited):
@@ -673,20 +669,24 @@ def test_playing_stock(audited):
     n = named(root)
     art, top, x = ipod.NP_CENT_ART, ipod.NP_CENT_ART_Y, ipod.NP_CENT_BAR_X
     assert root[2]['fullscreen'] == 'true'
-    assert x == (375 - art) // 2 == 75 + (225 - art) // 2  # the art's left edge, in the window and the column
-    assert n['img_cover'][1] == [(225 - art) // 2, top, art, art] and n['img_cover'][2]['style:normal:bg_color'] == '#00000000'
-    assert n['img_playstate'][1] == [(225 - art) // 2 + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
+    assert x == (375 - art) // 2  # the art's left edge, in the window and in the column, which spans it
+    assert n['img_cover'][1] == [x, top, art, art] and n['img_cover'][2]['style:normal:bg_color'] == '#00000000'
+    assert n['img_playstate'][1] == [x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
     assert n['image_wait'][1] == [x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
-    assert n['slide_view'][1] == [0, 0, 225, top + art + 4] and n['slide_view_view'][1] == [75, 0, 225, ipod.NP_CENT_DOTS_Y + 10]
+    assert n['slide_view'][1] == [0, 0, 375, top + art + 4] and n['slide_view_view'][1] == [0, 0, 375, ipod.NP_CENT_DOTS_Y + 10]
+    # The icons are the art page's, under the art, and out of the window, where the column would be over them
+    assert n['view_album'][3][0] is n['view_buttons'] and n['view_buttons'] not in root[3]
+    assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_fav', 'img_more', 'img_playmode']
+    assert all(c[1][0] + c[1][2] <= x or c[1][0] >= x + art for c in n['view_buttons'][3])  # beside the art, not on it
     assert n['scroll_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=100%)'
     assert n['view_lrc'][2]['self_layout'] == f'default(x=0,y={top},w=100%,h=-20)'
     y = (n['slide_view'][1][3] - 28) // 2
-    assert n['label_lyricmsg'][1] == [0, y, 225, 28]
+    assert n['label_lyricmsg'][1] == [0, y, 375, 28]
     assert n['label_lyricmsg'][2]['self_layout'] == f'default(x=0,y={y},w=100%,h=28)'
     assert n['view_info'][0] == 'clip_view'
-    assert n['label_album'][1][1] == ipod.NP_CENT_INFO_Y and n['label_genre'][1][1] == 16 + ipod.NP_CENT_INFO_Y
+    assert n['label_album'][1][:2] == [75, ipod.NP_CENT_INFO_Y] and n['label_genre'][1][:2] == [77, 16 + ipod.NP_CENT_INFO_Y]
     dots = n['slide_indicator1']
-    assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, 225, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
+    assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, 375, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
     assert dots[2]['self_layout'] == f'default(x=0,y={dots[1][1]},w=100%,h=10)'
     assert n['view_buttons'][1] == [0, 0, 375, n['slide_view'][1][3]]
     assert (dots[2]['style:normal:selected_fg_color'], dots[2]['style:normal:fg_color']) == ('#FFFFFF', ipod.NP_CENT_DOT_OFF)
@@ -721,7 +721,7 @@ def test_playing_stock_centres_no_lyrics_on_an_even_page(audited, monkeypatch):
     monkeypatch.setattr(ipod, 'NP_CENT_SLIDE_H', ipod.NP_CENT_ART_Y + ipod.NP_CENT_ART + 4)
     n = named(ipod.decode(ipod.playing_stock(audited(stock_page()))))
     msg = n['label_lyricmsg']
-    assert n['slide_view'][1][3] == 224 and msg[1] == [0, 98, 225, 28]
+    assert n['slide_view'][1][3] == 224 and msg[1] == [0, 98, 375, 28]
     assert msg[2]['self_layout'] == 'default(x=0,y=98,w=100%,h=28)'
 
 
