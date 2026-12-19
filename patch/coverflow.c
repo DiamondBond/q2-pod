@@ -599,6 +599,8 @@ static int touch(void *ctx, event_t *event) {
     if (type == EVT_POINTER_DOWN) {
         lift(1, 0); /* a release the input queue dropped */
         coverflow_position_lift();
+        /* Reduce Motion: they look settled already (th_beat's count draining), so they are */
+        if (th.on && pod_value(POD_REDUCE_MOTION)) coverflow_wheel_land();
         if (!covers_live() || th.on) return 0;        /* the thumb's covers settle first */
         if (coverflow_position_press(x, y)) return 0; /* the position bar's scrub */
         widget_animator_t *a = P(cf.slide, SLIDE_ANIMATOR);

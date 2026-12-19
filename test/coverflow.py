@@ -8390,6 +8390,21 @@ static void reduced_thumb(void) {
             th_rest();
             assert(!*offset);
         }
+        /* A tap on the cover beside once a flick has let go: with Reduce Motion the covers are there, so it is taken,
+           the count still draining or not; without, they are still coasting, and it isn't. */
+        for (int on = 0; !big && on < 2; ++on) {
+            reduce_motion = on, *index = 3, clock_ms += 3000;
+            th_down();
+            th_spin(100, 400);
+            wheel_held = 0;
+            for (int i = 0; i < 5; ++i) th_pass(0, 17);
+            assert(th[T_ON]);
+            int at = *index, side = CF_CX + CF_X1 * CF_EYE / (CF_EYE + CF_Z1), mid = CF_TOP + 80;
+            touch_at(EVT_POINTER_DOWN, side, mid, 0), touch_at(EVT_POINTER_UP_BEFORE, side, mid, 80);
+            cf_thumb(th);
+            assert(on ? !th[T_ON] && *index != at : th[T_ON] && *index == at);
+            th_rest();
+        }
         leave_page();
     }
     for (int i = 0; i < 5; ++i) assert(seen[i]);
