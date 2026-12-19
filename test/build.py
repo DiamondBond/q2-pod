@@ -491,7 +491,7 @@ def mount_check():
     print('Card mount: for the card apps\' uid, else as stock mounts it, and stock\'s own lines after a failed q2mount, passed.')
 mount_check()
 
-def row_guards(path, stock):
+def row_guards(path, stock, numbers):
     """Reject a changed delay slot, skipped copy or cleanup even on an otherwise matching player."""
     import build
     syms = build.symbols(path) | build.PRIVATE_FUNCTIONS
@@ -509,10 +509,22 @@ def row_guards(path, stock):
             else:
                 raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
 
-    rejects(build.patch_sort_digits, [start + offset for start, clear, *_ in build.SORT_DIGITS
-                                      for offset in (-clear, *range(0, 268, 4))])
-    rejects(build.patch_deque_strings, [site for size, at, release, *_ in build.QUEUE_ROWS
-                                        for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
+    sort_sites = [build.word(stock, build.GP - 32736) - 1180]  # snprintf's "%s"
+    for start, clear, _, _, key, jp in build.SORT_DIGITS:
+        sort_sites.append(start - clear)
+        if key != 'title':
+            sort_sites.extend(range(start - 160, start - 32, 4))
+            sort_sites.extend(start - d for d in ((164,) if key == 'folder' else (252, 228, 224, 220, 216)))
+        sort_sites.extend(range(start, start + (352 if key == 'folder' and not jp else 348), 4))
+    rejects(build.patch_sort_digits, sort_sites, numbers)
+    pin = syms['utf8_to_pinyin']
+    rejects(build.patch_pinyin, [*range(pin + 24, pin + 40, 4),
+                                 *(at + i for at in build.PINYIN_APPENDS
+                                   for i in range(0, 44 if at == build.PINYIN_APPENDS[-1] else 48, 4))], syms)
+    # Include every owned field's null test, copy and delay slots in both deque types.
+    owned = [site for first, count in build.DEQUE_STRINGS for site in range(first - 12, first + count*64 - 12, 4)]
+    rejects(build.patch_deque_strings, owned + [site for size, at, release, *_ in build.QUEUE_ROWS
+                                                for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
     rejects(build.patch_cover_rows, [back + 4 for *_, back, slot in build.COVER_ROWS])
     rejects(build.patch_listing_strings, [site for name, clear, path_copy, _ in build.DIRECTORY_STRINGS
                                           for site in (name + 48, clear + 40, path_copy + 48)]
@@ -721,7 +733,7 @@ def validate_assets(directory):
     assert manifest['payload_room'] == SCRATCH - BASE - (directory/'patch.bin').stat().st_size
     assert manifest['state_room'] == SCRATCH + SCRATCH_MAX - payload_symbols['__scratch_end']
     assert manifest['rootfs_room'] == (directory/'stock.squashfs').stat().st_size - (directory/'rootfs.squashfs').stat().st_size - ROOTFS_FREE_MIN
-    row_guards(directory/'stock-demo', stock)
+    row_guards(directory/'stock-demo', stock, payload_symbols['ringnav_sort_numbers'])
     library_queries(stock, demo)
     from build import patch_timezones, TIMEZONES, CJK, english_ui
     zones = bytearray(stock)

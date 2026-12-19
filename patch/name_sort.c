@@ -97,21 +97,46 @@ static const unsigned char *name_key(void *row, const char **initial) {
     return valid ? (const unsigned char *)file : 0;
 }
 
-/* Stock passes the first ten digits to the Q2's 32-bit atoi, saturating at INT_MAX. */
+/* Stock passes the first ten digits to the Q2's 32-bit atoi. Only a tenth
+ * digit can overflow, so check for saturation once. */
 static unsigned name_number(const unsigned char *s) {
     const unsigned limit = 0x7fffffff;
-    unsigned v = 0;
-    for (unsigned i = 0; i < 10 && DIGIT(s[i]); ++i) {
+    unsigned v = s[0] - '0'; /* numbers_at checked the first digit */
+    for (unsigned i = 1; i < 9; ++i) {
         unsigned digit = s[i] - '0';
-        if (v > limit / 10 || (v == limit / 10 && digit > limit % 10)) return limit;
+        if (digit >= 10) return v;
         v = v * 10 + digit;
     }
-    return v;
+    unsigned last = s[9] - '0';
+    if (last >= 10) return v;
+    if (v > limit / 10 || (v == limit / 10 && last > limit % 10)) return limit;
+    return v * 10 + last;
 }
 
-/* Stock copies both names into cleared 1 KB buffers and looks for a number with a strlen for
- * every byte. Read the records' strings up to the first difference instead. Keep the two entries'
- * frames small under stock's 5,832-byte one when handing a pair to stock's body. */
+/* A number matters only after identical, nonempty text. Stop at the first
+ * difference or digit, even when the rest of both names is long. */
+static inline __attribute__((always_inline)) unsigned
+name_prefix(const unsigned char *a, const unsigned char *b, unsigned limit) {
+    unsigned i = 0;
+    while (i < limit && a[i] == b[i] && a[i] && !DIGIT(a[i])) ++i;
+    return i;
+}
+static inline __attribute__((always_inline)) int
+numbers_at(const unsigned char *a, const unsigned char *b, unsigned i, unsigned *pair) {
+    if (!i || !DIGIT(a[i]) || !DIGIT(b[i])) return 0;
+    pair[0] = name_number(a + i);
+    pair[1] = name_number(b + i);
+    return 1;
+}
+
+/* V1.39's six comparators pass their NUL-terminated local copies and reuse
+ * the digit buffer for the two integers. Stock still breaks a numeric tie. */
+int ringnav_sort_numbers(const unsigned char *a, const unsigned char *b, unsigned *pair) {
+    return numbers_at(a, b, name_prefix(a, b, 1023), pair);
+}
+
+/* Keep the two entries' frames small under stock's 5,832-byte one when handing
+ * a pair to stock's body. */
 enum { JAPANESE = 1, CJK_LAST = 2 };
 __attribute__((noinline)) static void name_less(void *ra, void *rb, unsigned *less, int order) {
     const char *x, *y;
@@ -125,7 +150,6 @@ __attribute__((noinline)) static void name_less(void *ra, void *rb, unsigned *le
     }
     int jp = order & JAPANESE;
     unsigned ta = (unsigned)I(ra, REC_TYPE), tb = (unsigned)I(rb, REC_TYPE);
-    unsigned i = 0;
     if ((ta == 4 && tb == 8) || (ta == 8 && tb == 4)) { /* record types 4 and 8: 4 first */
         *less = ta == 4;
         return;
@@ -136,13 +160,11 @@ __attribute__((noinline)) static void name_less(void *ra, void *rb, unsigned *le
     unsigned ca = *(unsigned char *)P(ra, REC_TITLE) - 0xe3u;
     unsigned cb = *(unsigned char *)P(rb, REC_TITLE) - 0xe3u;
     if (ca < 7 && cb < 7 && (jp ? !ca == !cb : ca && cb)) goto stock;
-    while (i < NEAR && a[i] == b[i] && a[i] && !DIGIT(a[i])) ++i;
+    unsigned i = name_prefix(a, b, NEAR), pair[2];
     if (i == NEAR) goto stock;
-    if (i && DIGIT(a[i]) && DIGIT(b[i])) {
-        /* the same text up to a number in each: by the numbers, "Track 2" before "Track 10" */
-        unsigned na = name_number(a + i), nb = name_number(b + i);
-        if (na != nb) {
-            *less = na < nb;
+    if (numbers_at(a, b, i, pair)) {
+        if (pair[0] != pair[1]) {
+            *less = pair[0] < pair[1];
             return;
         }
     } else {

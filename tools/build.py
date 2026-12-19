@@ -894,16 +894,18 @@ COPY_CALLS = ((0x5bfda4, 0x24c6fb5c), (0x5cdc24, 0x24c606ac), (0x5cf378, 0x24c60
 # marked rows: jal ringnav_playlist_add (playlists.c), which adds one marked song on the UI thread.
 PLAYLIST_ADD_THREAD = 0x4b4cd0
 SORT_TRIMS = (0x5d0900, 0x5d096c, 0x5d1218, 0x5d1284)
+# utf8_to_pinyin's three appends: ASCII, DEL and a table lookup.
+PINYIN_APPENDS = (0x7740dc, 0x774144, 0x77423c)
 # V1.39's two number scans per comparator. First strlen load, bytes back to
 # the left index clear, then each loop's registers (index, digit count,
-# position of the first digit, destination buffer).
+# position of the first digit, destination buffer), key and Japanese order.
 SORT_DIGITS = (
-    (0x5caf50, 40, (19, 20, 21, 22), (20, 22, 19, 23)),  # folders
-    (0x5ce244, 40, (19, 20, 21, 22), (20, 22, 19, 23)),
-    (0x5cb66c, 52, (20, 21, 19, 22), (21, 22, 20, 23)),  # file names
-    (0x5ceab0, 52, (20, 21, 19, 22), (21, 22, 20, 23)),
-    (0x5d09cc, 40, (21, 22, 19, 20), (21, 22, 20, 23)),  # library titles
-    (0x5d12e4, 40, (21, 22, 19, 20), (21, 22, 20, 23)),
+    (0x5caf50, 40, (19, 20, 21, 22), (20, 22, 19, 23), 'folder', False),
+    (0x5ce244, 40, (19, 20, 21, 22), (20, 22, 19, 23), 'folder', True),
+    (0x5cb66c, 52, (20, 21, 19, 22), (21, 22, 20, 23), 'file', False),
+    (0x5ceab0, 52, (20, 21, 19, 22), (21, 22, 20, 23), 'file', True),
+    (0x5d09cc, 40, (21, 22, 19, 20), (21, 22, 20, 23), 'title', False),
+    (0x5d12e4, 40, (21, 22, 19, 20), (21, 22, 20, 23), 'title', True),
 )
 # Every jalr algo_sort_if on a list just read becomes jal ringnav_record_sort (patch/record_sort.c).
 # The query helpers and toolsLoadDirectory load t9 immediately before the call. getAllOftenRecord
@@ -2610,6 +2612,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('clang',*FLAGS,'-c',out/'trampoline.S','-o',out/'trampoline.o')
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
+        '--undefined=ringnav_sort_numbers',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -2826,14 +2829,52 @@ def check_words(data, start, expected, purpose):
     check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, start)) == expected,
           f'{start:#x}: unexpected {purpose}')
 
-def patch_sort_digits(data, lw):  # pragma: no mutate block
-    """Read the current name byte once instead of taking strlen and asking libc for its digit class."""
+def patch_pinyin(data, lw, syms):  # pragma: no mutate block
+    """Keep the last output position in utf8_to_pinyin's saved second argument."""
+    from ipod import branch
+    check_words(data, syms['utf8_to_pinyin'] + 24,
+                (0x03a0f025, 0xafbc0010, 0xafc40030, 0xafc50034), 'pinyin arguments')
+    for at in PINYIN_APPENDS:
+        source = (0x93c30020,) if at == PINYIN_APPENDS[-1] else (0x8fc30018, 0x80630000)
+        check_words(data, at, (0x8fc40034, 0x8f820000 | (lw['strlen'] & 0xffff), 0x0040c825,
+                               0x0320f809, 0, 0x8fdc0010, 0x00401825, 0x8fc20034, 0x00431021,
+                               *source, 0xa0430000), 'pinyin output append')
+        # Find the next NUL starting at the previous store. A zero table
+        # byte leaves that same position free. Keep stock's source and store.
+        code = (0x8fc20034, 0x90430000, branch(0x14600000, at + 8, at + 4), 0x24420001,
+                0x2442ffff, branch(0x10000000, at + 20, at + 36), 0xafc20034)
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
+
+def patch_sort_digits(data, lw, numbers):  # pragma: no mutate block
+    """Check both V1.39 scans and their consumers before sharing name_sort.c's prefix test."""
     from ipod import branch, patch_word
     def step(reg): return 0x24000001 | reg << 21 | reg << 16  # addiu reg,reg,1
 
-    for start, clear, left, right in SORT_DIGITS:
-        # Testing the current byte for NUL requires both walks to start at
-        # zero and never skip a byte, including in the loop back delay slots.
+    # lw s4,-32736(gp) and addiu a2,s4,-1180 in both file name copies.
+    fmt = fileoff(data, word(data, GP - 32736) - 1180)
+    check(data[fmt:fmt+3] == b'%s\0', 'unexpected file name sort format')
+    for start, clear, left, right, key, jp in SORT_DIGITS:
+        folder = key == 'folder'
+        if key != 'title':
+            # Both file names go straight to snprintf(buf, 1024, "%s", name).
+            # Only the terminated strings are used. Leave the pinyin output clears alone.
+            if folder:
+                check_words(data, start - 164, (lw['memset'],), 'folder sort clear')
+            else:
+                check_words(data, start - 252, (lw['memset'],), 'file sort clear')
+                check_words(data, start - 228, (lw['memset'], 0x8ca30034, 0x1462000f, 0x27b01060),
+                            'file sort clear for songs')
+            check_words(data, start - 160, (
+                0x27b01060, 0x24060400, 0x00002825, 0x0320f809, 0x02002025, 0x24050400, 0x8fbc0020,
+                0x02002025, 0x8e270008, 0x27b10c60, 0x2415ffff if folder else 0x0000a825, 0x27b60028,
+                0x8f948020, lw['snprintf'], 0x0320f809, 0x2686fb64, 0x24060400, 0x8fbc0020, 0x00002825,
+                lw['memset'], 0x0320f809, 0x02202025, 0x2686fb64, 0x8fbc0020, 0x24050400, 0x8e670008,
+                0x02202025, 0x0000a025, lw['snprintf'], 0x0320f809, 0x00009825 if folder else 0x2413ffff,
+                0x8fbc0020), 'sort file name buffers')
+            for at in (start - 148, start - 80):
+                patch_word(data, at, 0x0320f809, 0, 'snprintf terminates the sort key')
+
+        # Guard the entire original block, including the two loop backs and their slots.
         x, _, first, _ = left
         y, _, second, _ = right
         check_words(data, start - clear, (x << 11 | 0x25,), 'left sort index')
@@ -2844,8 +2885,7 @@ def patch_sort_digits(data, lw):  # pragma: no mutate block
         check_words(data, start + 204, (step(y),), 'right sort step')
         check_words(data, start + 244, (0x10000005, 0, 0x2402ffff, 0x1002fff3 | second << 21,
                                         step(y), step(y) | 0xffff), 'right sort loop back')
-        # The left loop's digit test follows its bounds check. The right one's
-        # precedes it. Keep both loops' index updates and ten-digit copies.
+        # The left digit test follows the bounds check. The right one precedes it.
         for at, base, regs, test, end, offset in (
                 (start, 16, left, start + 36, start + 120, 0x1668),
                 (start + 208, 17, right, start + 140, start + 268, 0x1658)):
@@ -2853,8 +2893,9 @@ def patch_sort_digits(data, lw):  # pragma: no mutate block
             address = base << 21 | index << 16 | 0x1821  # addu v1, name, index
             limit = 0x2802000a | digits << 21  # slti v0, digits, 10
             gate = branch(0x10400000, at + 28, end) if base == 16 else branch(0x14400000, at + 28, test)
-            old = (lw['strlen'], 0x0320f809, base << 21 | 0x2025, index << 21 | 0x2102b,
-                   branch(0x10400000, at + 16, end), 0x8fbc0020, limit, gate, lw['__ctype_b_loc'])
+            check_words(data, at, (lw['strlen'], 0x0320f809, base << 21 | 0x2025, index << 21 | 0x2102b,
+                                   branch(0x10400000, at + 16, end), 0x8fbc0020, limit, gate, lw['__ctype_b_loc']),
+                        'sort digit bounds')
             check_words(data, test, (0x0320f809, 0, address, 0x8c420000, 0x80630000, 0x00032040,
                                      0x00441021, 0x94420000, 0x30420800,
                                      0x10400008 if base == 16 else 0x10400012, 0x8fbc0020),
@@ -2862,13 +2903,26 @@ def patch_sort_digits(data, lw):  # pragma: no mutate block
             check_words(data, test + 44, (pos << 16 | 0x1027, index << 21 | pos << 11 | 0x2000a,
                                           buf << 21 | digits << 16 | 0x1021, step(digits),
                                           0xa0430000 | offset), 'sort digit copy')
-            # Indices start at zero and advance one byte at a time. Stop at NUL
-            # or ten digits. Stock's isdigit is true for bytes '0' through '9'.
-            new = (address, 0x90630000, limit, branch(0x10600000, at + 12, end),  # lbu v1,0(v1)
-                   0x2468ffd0, branch(0x10400000, at + 20, end), 0x2d02000a,  # v0 = (unsigned)(v1-'0') < 10
-                   branch(0x10000000, at + 28, test + 36), 0)
-            for i, (before, after) in enumerate(zip(old, new, strict=True)):
-                patch_word(data, at + i*4, before, after, 'scan a sort key for its first number')
+
+        # No common prefix before a number: resume at blez first with first = 0.
+        # Otherwise skip strncmp and both atoi calls. Stock compares s3 and v0
+        # and handles ties separately in each order.
+        skip = (28 if folder else 32) - jp
+        slots = (0x93a21060, 0x93a30c60) if folder else (0x93a51060, 0x93a20c60)
+        if jp: slots = (0x93a31060, 0x2404ffdf)
+        unequal = 0x16750000 if folder else 0x16740000  # bne s3,s5 or bne s3,s4
+        convert = (0x00409825, lw['atoi'], 0x0320f809, 0) if folder and not jp else (
+            lw['atoi'], 0x0320f809, 0x00409825)
+        check_words(data, start + 268, (
+            0x18000000 | first << 21 | skip, slots[0], unequal | (skip - 1), slots[1],
+            lw['strncmp'], 0x02603025, 0x02202825, 0x0320f809, 0x02002025, 0x14400000 | (skip - 10),
+            0x8fbc0020, lw['atoi'], 0x0320f809, 0x27a41690, 0x27a41680, 0x8fbc0020, *convert, 0x0053182a),
+            'sort prefix and number comparison')
+        compare = start + 332 + 4 * len(convert)
+        code = (0x02002025, 0x02202825, jal(numbers), 0x27a61680,  # a0=s0, a1=s1, a2=old digit buffer
+                0x8fbc0020, branch(0x10400000, start + 20, start + 268), first << 11 | 0x25,
+                0x8fb31680, j(compare), 0x8fa21684)  # s3=left number, v0=right number
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
 
 def patch_listing_strings(data, lw, syms):  # pragma: no mutate block
     """Keep one mutable copy per listing row. The other string lasts through the push on the stack."""
@@ -3406,7 +3460,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, PLAYLIST_ADD_THREAD, 0x0320f809, jal(ps['ringnav_playlist_add']), "one song's add runs on the UI thread")
     patch_listing_strings(patched, lw, syms)
     patch_deque_strings(patched, lw)
-    patch_sort_digits(patched, lw)
+    patch_sort_digits(patched, lw, ps['ringnav_sort_numbers'])
+    patch_pinyin(patched, lw, syms)
     # SQLite's strings live through the callback. Borrow them for the row at sp+24:
     # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's
     # validation, number conversions and push in place, and skip freeing borrowed text.

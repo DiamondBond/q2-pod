@@ -74,20 +74,32 @@ m = NameMachine()
 # against the unmodified V1.39 comparator. Avoid articles here so the title
 # trampolines and the original entries trim the same text.
 original = NameMachine(False)
+digits = random.Random(0x5caf50)
+number_pairs = [(b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac',
+                 b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac') for n in range(1, 13)]
 for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510),
                  (0x5ce954, 0x5ce954), *zip(ENTRY, STOCK)):
     for a, b in ((b'', b'x'), (b'1', b'2'), (b'X2', b'X10'), (b'x02', b'x2'),
                  (b'X2', b'x10'), (b'XYZ', b'XY9'), (b'X1y3', b'X1y12'),
+                 (b'X2147483646', b'X2147483647'), (b'x2147483648', b'x2147483647'),
+                 (b'x999999999', b'x1000000000'), (b'x00000000001', b'x00000000009'),
                  (b'x2147483648', b'x99999999999'), (b'x00000000009', b'x9'),
-                 ('音楽 2'.encode(), '音楽 10'.encode()), (b'x'*1022 + b'2', b'x'*1022 + b'10')):
+                 ('音楽 2'.encode(), '音楽 10'.encode()), (b'x'*1022 + b'2', b'x'*1022 + b'10'),
+                 (b'x'*1023, b'y'*1023), *number_pairs):
         pair = ((a, a, 8), (b, b, 8))
         x, y = original.records(*pair)
         p, q = m.records(*pair)
         for first, second, left, right in ((x, y, p, q), (y, x, q, p)):
+            # A shorter name may reuse a stack buffer that held a much longer name.
+            m.u.mem_write(0x7000f000 - 5832 + 3168, b'9' * 2048)
+            before = m.insns
             assert original.less(old, first, second) == m.less(new, left, right), (hex(old), a, b)
+            if old not in ENTRY:
+                assert not any(c[0] == 'memset' and c[3] == 1024 for c in m.calls)
             if len(a) == 1023:
                 assert sum(c[0].startswith('strlen@') for c in original.calls) >= 2048
                 assert sum(c[0].startswith('strlen@') for c in m.calls) <= 2
+                if a[0] != b[0]: assert m.insns - before < 1000  # stop at the first difference
 passed()
 assert len(CASES) > 60
 for label, a, b, default, japanese, handed in CASES:
@@ -169,3 +181,23 @@ passed()
 x, y = m.records(record('Midnight City (Extended Mix) Live 2019 A', F), record('Midnight City (Extended Mix) Live 2019 B', G))
 n = m.insns; m.less(ENTRY[0], x, y); n = m.insns - n
 cost_line('name order pair 40 bytes', n); passed()
+
+# Run the real first-letter converter, including its Han table. A caller
+# can have text already in the output, even beyond its first NUL.
+pinyin = syms['utf8_to_pinyin']
+for machine in (original, m): del machine.handlers[pinyin]
+for src in (b'', b'AB\x7fxyz', '春の音楽 ABC 月'.encode(), b'A\xe4', b'B\xe4\xb8',
+            b'ABC' * 200, '中文'.encode() * 100):
+    for prefix in (b'', b'old\0x\0yz'):
+        outputs = []
+        for machine in (original, m):
+            text, out = machine.strs[:2]
+            machine.u.mem_write(text, src + b'\0')
+            machine.u.mem_write(out, prefix.ljust(1024, b'\0') + b'END')
+            machine.call(address=pinyin, args=(text, out, 0, 0), gap=0)
+            outputs.append(machine.u.mem_read(out, 1027))
+        assert outputs[0] == outputs[1] and outputs[1].endswith(b'END')
+        assert not any(c[0].startswith('strlen@') for c in m.calls)
+        if len(src) == 600 and src.startswith(b'ABC'):
+            assert sum(c[0].startswith('strlen@') for c in original.calls) == 600
+passed()

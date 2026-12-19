@@ -14,7 +14,7 @@ import bisect, pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import rebase
-from build import COVER_ROWS, DIRECTORY_STRINGS, M3U_STRINGS, QUEUE_ROWS, SORT_DIGITS
+from build import COVER_ROWS, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, SORT_DIGITS
 
 SITES = rebase.STOCK_SITES
 HEAD = ("# How to find each stock code address our files name again, at stock {}'s addresses. docs/rebasing.md\n"
@@ -161,8 +161,10 @@ def table(stock, work):
     # carry_stock_map checks every instruction in a site's span. Keep the loop
     # tests and the complete string copy sequences together across rebases.
     spans = {('demo', start): 6 * 4 for _, start, *_ in COVER_ROWS}
-    for start, *_ in SORT_DIGITS:
-        spans['demo', start] = 268  # both loops through the right index adjustment
+    for at in PINYIN_APPENDS:
+        spans['demo', at] = 44 if at == PINYIN_APPENDS[-1] else 48
+    for start, _, _, _, key, jp in SORT_DIGITS:
+        spans['demo', start] = 352 if key == 'folder' and not jp else 348  # through the integer comparison
     for size, *_ in (*COVER_ROWS, *QUEUE_ROWS):
         spans['demo', size] = 6 * 4
     for name, clear, path, _ in DIRECTORY_STRINGS:
