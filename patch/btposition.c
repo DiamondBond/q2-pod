@@ -1,5 +1,5 @@
 /* V1.39 bluetoothd target. The GLib loop owns at most one source per
- * controller, from RegisterNotification until CHANGED or disconnect. */
+ * controller, from RegisterNotification until CHANGED, reset or teardown. */
 typedef unsigned char byte;
 typedef unsigned word;
 typedef int (*handler)(byte *, byte *, word);
@@ -23,17 +23,14 @@ static inline __attribute__((always_inline)) void store(byte *p, word v) {
 }
 
 /* Ask the same live player as GetPlayStatus. Stock reports zero without a player. */
-static inline __attribute__((always_inline)) word current(word base, byte *session, word *length,
-                                                          byte *status) {
+static inline __attribute__((always_inline)) word current(word base, byte *session, byte *status) {
     byte reply[16];
     reply[5] = reply[6] = 0;
     byte **target = *(byte ***)(session + 12);
     if (!target || !*target || ((handler)(base + 0x37324))(session, reply, 0) != 12) {
-        *length = ~0u;
         *status = 0;
         return ~0u;
     }
-    *length = load(reply + 7);
     *status = reply[15];
     return load(reply + 11);
 }
@@ -43,15 +40,7 @@ static inline __attribute__((always_inline)) word current(word base, byte *sessi
 static inline __attribute__((always_inline)) void arm(struct position *p, byte *session, word ms) {
     if (p->timer) (*(remove_fn *)(p->base + 0x137604))(p->timer);
     p->timer =
-        (*(add_fn *)(p->base + 0x13749c))(ms, (int (*)(byte *))(p->base + 0x14e920), session);
-}
-
-/* Ordinary playback reaches the interval or the end. A paused player needs no timer. */
-static inline __attribute__((always_inline)) void
-schedule(struct position *p, byte *session, word now, word length, byte status, word remaining) {
-    if (status != 1 || now == ~0u) return;
-    if (length != ~0u && length > now && length - now < remaining) remaining = length - now;
-    arm(p, session, remaining);
+        (*(add_fn *)(p->base + 0x13749c))(ms, (int (*)(byte *))(p->base + 0x140500), session);
 }
 
 __attribute__((section(".change"))) void change(byte *session, word event) {
@@ -63,31 +52,28 @@ __attribute__((section(".change"))) void change(byte *session, word event) {
         if (p->timer) (*(remove_fn *)(p->base + 0x137604))(p->timer);
         p->timer = p->interval = 0;
     } else if (!p->event) {
-        /* Tesla requested 4294967 s. Stock reports a seek as a status change.
+        /* Stock reports a seek as a status change.
          * Status, track and either boundary all need the position after dispatch. */
         arm(p, session, 50);
         p->event = 1;
     }
 }
 
-/* Replaces the disconnect call to the continuation cleanup. Its argument
- * points to the final field of the original 0x44-byte session. */
-__attribute__((section(".disconnect"))) int disconnect(byte *pending) {
+/* Both the disconnect tail call and the adapter's g_slist_free_full callback
+ * release a session here. Cancel its timeout before passing it to g_free. */
+__attribute__((section(".disconnect"))) void disconnect(byte *session) {
     word entry;
     __asm__ volatile("move %0, $25" : "=r"(entry));
-    word base = entry - 0x14e420;
-    struct position *p = (void *)(pending + 4);
-    if (p->timer) {
-        (*(remove_fn *)(base + 0x137604))(p->timer);
-        p->timer = 0;
-    }
-    return ((int (*)(byte *))(base + 0x39350))(pending);
+    word base = entry - 0x140000;
+    struct position *p = (void *)(session + 0x44);
+    if (p->timer) (*(remove_fn *)(base + 0x137604))(p->timer);
+    (*(void (**)(void *))(base + 0x1379d0))(session);
 }
 
 __attribute__((section(".subscribe"))) int subscribe(byte *session, byte *packet, word label) {
     word entry;
     __asm__ volatile("move %0, $25" : "=r"(entry));
-    word base = entry - 0x14e520;
+    word base = entry - 0x140100;
     if (packet[5] || packet[6] != 5 || packet[7] != 5 || !(session[0x2c] & 32))
         return ((handler)(base + 0x38c14))(session, packet, label);
 
@@ -101,11 +87,10 @@ __attribute__((section(".subscribe"))) int subscribe(byte *session, byte *packet
     if (p->timer) (*(remove_fn *)(base + 0x137604))(p->timer);
     p->base = base;
     p->timer = p->event = 0;
-    word length;
     byte status;
-    p->start = current(base, session, &length, &status);
+    p->start = current(base, session, &status);
     p->interval = seconds > ~0u / 1000 ? ~0u : seconds * 1000;
-    schedule(p, session, p->start, length, status, p->interval);
+    if (status == 1 && p->start != ~0u) arm(p, session, p->interval);
     /* Stock clears this bit and rejects the original label on addressed-player reset. */
     session[0x36] = (byte)label;
     session[0x2e] |= 32;
@@ -117,12 +102,11 @@ __attribute__((section(".tick"))) int tick(byte *session) {
     struct position *p = (void *)(session + 0x44);
     p->timer = 0;
     if (!(session[0x2e] & 32)) return 0;
-    word length;
     byte status;
-    word now = current(p->base, session, &length, &status);
+    word now = current(p->base, session, &status);
     word distance = now > p->start ? now - p->start : p->start - now;
-    if (!p->event && distance < p->interval && !(length && length != ~0u && now >= length)) {
-        schedule(p, session, now, length, status, p->interval - distance);
+    if (!p->event && distance < p->interval) {
+        if (status == 1 && now != ~0u) arm(p, session, p->interval - distance);
         return 0;
     }
     p->event = 0;
