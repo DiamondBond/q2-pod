@@ -455,10 +455,10 @@ int coverflow_wheel_poll(int usable, int gated) {
         th.clicked = cf_round(th.goal);
         r |= THUMB_CLICK;
     }
-    /* still, at rest: th_beat's count drains before the rest is committed, as in a coast, so short
-     * arcs with a lift each still add up to its letters */
+    /* Reduce Motion, landed: th_beat's count drains before the rest is committed, as in a coast, so
+     * short arcs with a lift each still add up to its letters */
     if (!th.jump && !th.beat && !th.fold && !th.lead && !th.arch && th.pos == th.goal &&
-        th.goal == (float)cf_round(th.goal) && !(still && th.capped))
+        th.goal == (float)cf_round(th.goal) && !(th.capped && pod_value(POD_REDUCE_MOTION)))
         th_commit(cf_round(th.goal));
     return r;
 }
