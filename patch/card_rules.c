@@ -38,7 +38,7 @@ static const short *box_of(unsigned i) {
 }
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
-#define HOME (ROWS - 7)
+#define HOME (ROWS - 8)
 /* Room for either layout's Home picture. */
 #define ART_URL "file://" SD_OLD "/images/art00.jpg"
 
@@ -270,9 +270,9 @@ void card_rules_apply(widget_t *win, int page) {
 }
 
 /* coverflow_home_layout, while a Home row has a rule (card_home), after its own hides and the
- * Shortcut row's label and before home_width lays the labels out for their words: list's rows in
- * HOME_ROWS' order, then each hidden one last (Folder, the Shortcut and Streaming hidden there, or
- * by a rule), so the order holds across layouts; a rule's words and font on a row's label (its
+ * shortcut labels and before home_width lays the labels out for their words: list's rows in
+ * HOME_ROWS' order, then each hidden one last (Folder, either shortcut and Streaming hidden there,
+ * or by a rule), so the order holds across layouts; a rule's words and font on a row's label (its
  * first child), and its hide on the row. Settings' font (rows[ROWS - 1]) also sizes the list
  * Settings opens, Playback and System, by their labels' names (the Carousel's cards share their
  * rows'), in Home's window, list's parent. */

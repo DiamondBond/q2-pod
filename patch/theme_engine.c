@@ -21,6 +21,7 @@ static int bin_available(const char *path) { return file_mode(path) == 0100000; 
 int rockbox_available(void) { return bin_available(ROCKBOX_BIN); }
 /* Shortcut's card app (SHORTCUT_APP): its id, as settings_read found it or the picker set it. */
 static char shortcut_id[16] __attribute__((section(".scratch")));
+static char pinned_id[16] __attribute__((section(".scratch"))); /* empty for None */
 
 /* Light Mode (docs/ipod.md#light-mode): a neutral colour, its channels within LIGHT_SPREAD, flipped
  * per channel from black to the light half's paper and white to its ink (LIGHT_PAPER and LIGHT_INK
@@ -301,6 +302,9 @@ __attribute__((noinline)) static void settings_read(void) {
     else
         toolsReadConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", id, "rockbox");
     tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", valid_id(id) ? id : "rockbox");
+    id[0] = 0;
+    toolsReadConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", id, "");
+    tk_snprintf(pinned_id, sizeof pinned_id, "%s", valid_id(id) ? id : "");
     /* the themes' own keys, after the thirteen, in table order */
     for (int k = 0; k < THEME_KEYS; ++k)
         st.own[k] = config_value("IPOD", theme_keys[k].key, theme_keys[k].n, theme_keys[k].def);
@@ -395,6 +399,12 @@ int shortcut(void) {
     return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut : 7;
 }
 const char *shortcut_app(void) { return accent(), shortcut_id; }
+const char *pinned_app(void) { return accent(), pinned_id; }
+void pinned_set(const char *id) {
+    accent();
+    tk_snprintf(pinned_id, sizeof pinned_id, "%s", id && valid_id(id) ? id : "");
+    toolsWriteConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", pinned_id);
+}
 /* The picker's choice: v, and for SHORTCUT_APP the app's id, saved. */
 void shortcut_set(int v, const char *id) {
     accent();
@@ -414,11 +424,12 @@ static int shortcut_target(void) {
 /* Whether the Shortcut opens a card app (coverflow_home.c's pane: its pane.png, else the Games
  * icon). */
 int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP; }
-/* Whether the Shortcut's card app's binary is on the card, a stat (bar_sync asks it). */
-int shortcut_app_there(void) {
+/* Whether a Home app's binary is on the card, a stat (bar_sync asks it). */
+int shortcut_app_there(const char *id) {
+    if (!*id) return 0;
     char bin[64], dir[APP_DIR_SIZE];
-    card_app_dir(dir, shortcut_app());
-    tk_snprintf(bin, sizeof bin, "%s/q2-%s", dir, shortcut_app());
+    card_app_dir(dir, id);
+    tk_snprintf(bin, sizeof bin, "%s/q2-%s", dir, id);
     return bin_available(bin);
 }
 int ipod_home(void) { return accent(), st.home; }
@@ -454,8 +465,14 @@ int ipod_battery(void) { return accent(), st.battery; } /* lockscreen.c's Large 
  * while the card has it. */
 int ipod_home_shown(void) {
     int s = shortcut();
-    st.home_app = s == SHORTCUT_APP && shortcut_app_there();
+    st.home_app = s == SHORTCUT_APP && shortcut_app_there(shortcut_id);
     return s == SHORTCUT_NONE ? 0 : s != SHORTCUT_APP || st.home_app;
+}
+int pinned_shown(void) {
+    int shown = shortcut_app_there(pinned_app());
+    if (shown && !st.home_pin) addon_scan(); /* its name on a newly inserted card */
+    st.home_pin = shown;
+    return shown;
 }
 /* The Shortcut's values' names, in English, a card app's (SHORTCUT_APP) its own. */
 const char *const shortcut_names[SETTING_N_SHORTCUT] = {
@@ -476,15 +493,18 @@ const char *ipod_home_shortcut(void) {
  * folders of these names, case aside, browsed in folder_page from there.
  * The Library's rows (home.c) show them translated. */
 const char *const MEDIA[] = { N_("Podcasts"), N_("Audiobooks") };
+static int home_app_open(const char *id) {
+    char said[96];
+    if (addon_open_app(id) < 0) {
+        tk_snprintf(said, sizeof said, tr("%s is not on the card"), addon_name_of(id));
+        toast(said);
+    }
+    return 0;
+}
+int home_pinned_open(void *ctx, event_t *event) { return home_app_open(pinned_app()); }
 int home_shortcut_open(void *ctx, event_t *event) {
     int s = shortcut_target();
-    if (s == SHORTCUT_APP) { /* the app's row pressed, wherever it is */
-        char said[96];
-        if (addon_open_app(shortcut_app()) < 0)
-            tk_snprintf(said, sizeof said, tr("%s is not on the card"), ipod_home_shortcut()),
-                toast(said);
-        return 0;
-    }
+    if (s == SHORTCUT_APP) return home_app_open(shortcut_app());
     if (s == 4) return rated_albums(ctx, event);
     if (s == SHORTCUT_RATED_ARTISTS) return rated_artists(ctx, event);
     if (s == SHORTCUT_SLEEP) /* stock's Sleep Timer page, Power's first row */

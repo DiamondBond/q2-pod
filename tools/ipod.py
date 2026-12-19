@@ -336,13 +336,13 @@ def home_card(menu, at, row, text):
 
 
 # Home becomes a list of the stock cards' names, in stock order with Coverflow third,
-# Rockbox before Streaming and one Settings row for Playback and System settings.
+# Shortcut and Pinned App before Streaming and one Settings row for Playback and System settings.
 # home_page_init (0x53866c) looks up no widget: its widget_foreach visitor (0x538250) binds img_*
 # clicks and translates label_* by name, and only img_left/img_right reach the slide_menu. Each row's transparent image covers the row, on top of its label, so it takes the
-# tap and is the row's click target for the wheel. The payload binds Coverflow, Rockbox (shown
-# only while the card has it) and Settings, which slides list_view_homeset, hidden until then and
+# tap and is the row's click target for the wheel. The payload binds Coverflow, Shortcut, Pinned
+# App and Settings, which slides list_view_homeset, hidden until then and
 # holding stock's own Playback and System setting rows (labelled Playback and System), into the list's place.
-HOME_ROWS = ['playing', 'localmusic', 'coverflow', 'folder', 'rockbox', 'stream', 'settings']
+HOME_ROWS = ['playing', 'localmusic', 'coverflow', 'folder', 'rockbox', 'pinned', 'stream', 'settings']
 HOME_SETS = ['playset', 'sysset']
 HOME_LITERAL = {'coverflow': 'Cover Flow', 'rockbox': 'Rockbox', 'settings': 'Settings'}
 # Stock's visitor translates label_localmusic, label_playset and label_sysset by name; renamed, they keep
@@ -378,7 +378,9 @@ def home_list(name, rows, g, extra=None, view_name=None):
     # The list_view's layout (0x6011e4) makes its scroll view vertical only for a mobile scroll bar,
     # which Home has none of, and scroll_view_create leaves it off; the payload navigates only
     # vertical scroll views.
-    h = g.home_row * len(views) or 320 - g.bar
+    # Only whole rows in the viewport. The eighth scrolls into view on the taller rows.
+    fit = (g.list_end or 320 - g.bar - HOME_TOP) // g.home_row
+    h = g.home_row * min(len(views), fit) if views else 320 - g.bar
     view = ['scroll_view', [0, 0, HOME_LIST_W, h],
             {'name': 'scroll_view_' + (view_name or name), 'self_layout': 'default(x=0,y=0,w=100%,h=100%)', 'yslidable': 'true'}, views]
     return ['list_view', [0, HOME_TOP, HOME_LIST_W, h],

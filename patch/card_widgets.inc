@@ -8,7 +8,7 @@
  * hide (its rating fill would stay), icon sizes (Modern's marks draw at their own), the times' and
  * the bar's moves (np_beside reads their rows), the dots' (np_full and the visualizer lay them out),
  * the lock clock's size and font (big_clock lays it out), img_more (Tidal's only way to More),
- * tint, the status bar, the Shortcut row's text (its label is the Shortcut's, written at each
+ * tint, the status bar, both shortcut rows' text (their labels are written at each
  * layout) and the Settings row's hide (Home's way to Settings). */
 CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 186)
@@ -41,5 +41,6 @@ CARD_WIDGET(CARD_HOME, "btn_localmusic", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_coverflow", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_folder", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_rockbox", CR_HIDE | CR_FONT, 18, 0, 0)
+CARD_WIDGET(CARD_HOME, "btn_pinned", CR_HIDE | CR_FONT, 18, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_stream", CR_HIDE | CR_FONT | CR_TEXT, 18, 0, 0)
 CARD_WIDGET(CARD_HOME, "btn_settings", CR_FONT | CR_TEXT, 18, 0, 0)

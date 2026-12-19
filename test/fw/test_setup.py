@@ -1089,7 +1089,7 @@ def test_local_preferences_and_accounts_do_not_change_the_backup(saved):
     files = q.flash.files
     original = files[BACKUP]
     files[CONFIG] = (PREFS.replace(b'VOLUME=35', b'VOLUME=12').replace(b'GAIN=1', b'GAIN=0')
-                     .replace(b'STANDBYMODE=1', b'STANDBYMODE=0') + b'SHORTCUT=2\n')
+                     .replace(b'STANDBYMODE=1', b'STANDBYMODE=0') + b'SHORTCUT=2\nPINNED_APP=alpha\n')
     q.tap('Export Settings')
     assert CONFIRM in q.dialogs and said == ['Settings saved to SD card'] * 2
     assert files[BACKUP] == original

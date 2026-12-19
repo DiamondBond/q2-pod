@@ -75,7 +75,7 @@ canvas_fill_rect getAllAlbum getMusicByAlbum toolsQueryDbTable toolsUpdateDbTabl
 deque_init _deque_push_back deque_pop_back
 deque_assign deque_destroy deque_size deque_at window_create widget_factory
 widget_factory_create_widget image_create hscroll_label_create set_hscroll_label_attribute
-slide_menu_set_value slide_menu_item_width list_view_create scroll_view_create list_item_create image_set_draw_type
+slide_menu_set_value slide_menu_item_width list_view_create scroll_view_create scroll_view_set_offset list_item_create image_set_draw_type
 image_base_set_image widget_load_image widget_unload_image widget_set_name widget_use_style
 widget_set_text_utf8 widget_restack widget_animator_prop_create widget_animator_prop_set_params widget_animator_start widget_set_visible widget_get_prop_int widget_set_prop_int
 widget_get_prop_str widget_on widget_destroy_children widget_invalidate_force
@@ -485,6 +485,12 @@ void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over) {} /* flat
 static int square_art;
 int ipod_square_art(void) { return square_art; }
 int ipod_home_shown(void) { return 0; }
+int pinned_shown(void) { return 0; }
+const char *pinned_app(void) { return ""; }
+const char *addon_name_of(const char *id) { return id; }
+int home_pinned_open(void *x, void *e) { return 0; }
+void view_still(void *view) {}
+int scroll_view_set_offset(void *view, int x, int y) { return 0; }
 int shortcut_is_app(void) { return 1; }
 const char *shortcut_app(void) { return "rockbox"; } /* no pane.png on this card */
 int card_app_dir(char *dir, const char *id) { sprintf(dir, PEQ_ROOT "/mnt/mmc/.%s", id); return 0; }

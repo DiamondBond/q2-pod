@@ -162,7 +162,9 @@ void bar_sync(widget_t *bar) {
     accent(); /* reads the settings */
     /* Now Playing's row on Home, as a song loads or the last goes */
     coverflow_home_sync();
-    if (shortcut() == SHORTCUT_APP && st.home_app != shortcut_app_there()) coverflow_home_layout();
+    if ((shortcut() == SHORTCUT_APP && st.home_app != shortcut_app_there(shortcut_app())) ||
+        st.home_pin != shortcut_app_there(pinned_app()))
+        coverflow_home_layout();
     /* Classic's battery: the set's body, which Percent Inside keeps */
     const theme_t *T = theme(), *B = bar_theme();
     /* The look's rows off the row layout's, y 0 in every set's row. A relayout puts them back

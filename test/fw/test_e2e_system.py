@@ -9,6 +9,7 @@ import pytest
 
 import host
 from conftest import NAVIGATION_SOURCE, O, Files, in_fork
+from test_addon import card
 from test_navigation import A_KEY, A_MAC, B_KEY, B_MAC, bt_device
 
 W_PARENT, EVT_CLICK, TIMER_CTX = O['W_PARENT'], O['EVT_CLICK'], O['TIMER_CTX']
@@ -602,10 +603,11 @@ def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_resta
 def home(q2):
     """Home (home_page_init, hooked: coverflow_home) with its list, art panel, carousel and Shortcut row."""
     win = q2.screen.window('home_page', 'img_homeart', 'list_view_home', 'slide_menu', 'img_left', 'img_right',
-                           ('btn_rockbox', 'button', 'list_view_home'), 'label_rockbox')
+                           ('btn_rockbox', 'button', 'list_view_home'), 'label_rockbox',
+                           ('btn_pinned', 'button', 'list_view_home'), ('label_pinned', 'label', 'btn_pinned'))
     q2.fw.fn('coverflow_home', C.c_int, C.c_void_p, C.c_void_p)(win, 0)
     return {name: q2.screen.lookup(win, name)
-            for name in ('img_homeart', 'list_view_home', 'slide_menu', 'label_rockbox')}
+            for name in ('img_homeart', 'list_view_home', 'slide_menu', 'label_rockbox', 'btn_pinned', 'label_pinned')}
 
 
 def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
@@ -641,6 +643,35 @@ def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     q2.power_on()
     w = home(q2)
     assert q2.screen.texts[w['label_rockbox']] == after
+
+
+def test_pinned_app_keeps_its_own_choice_across_restarts(q2):
+    apps = dict(alpha=b'name=Alpha\n', beats=b'name=Beats\ngame=1\n')
+    def insert(fw):
+        card(fw, **apps)
+        fw.mock('fw_fclose', lambda *_: 0)  # card's files have their own handles
+    insert(q2.fw)
+    w = home(q2)
+    assert not q2.screen.shown[w['btn_pinned']]
+    appearance(q2)
+    for pick in ('Alpha', 'Beats'):
+        q2.screen.click('Pinned App')
+        q2.screen.click(pick)
+        assert q2.screen.texts[w['label_pinned']] == pick and q2.screen.shown[w['btn_pinned']]
+        assert q2.screen.texts[w['label_rockbox']] == 'Playlists'
+    q2.screen.click('Shortcut')
+    q2.screen.click('Alpha')
+    assert q2.flash.get('IPOD', 'PINNED_APP') == 'beats' and q2.flash.get('IPOD', 'SHORTCUT_APP') == 'alpha'
+    insert(q2.power_on())
+    w = home(q2)
+    assert [q2.screen.texts[w[k]] for k in ('label_rockbox', 'label_pinned')] == ['Alpha', 'Beats']
+    appearance(q2)
+    q2.screen.click('Pinned App')
+    q2.screen.click('None')
+    assert not q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_rockbox']] == 'Alpha'
+    insert(q2.power_on())
+    w = home(q2)
+    assert not q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_rockbox']] == 'Alpha'
 
 
 # Display settings saved and read back after a restart.

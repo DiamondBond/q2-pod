@@ -8419,18 +8419,22 @@ def test_hostile_rules_files(fw):
         hidden(fw, b'/mnt/mmc/A/x')
 
 
-def shortcut(fw, app):
-    """IPOD SHORTCUT the card app with id app, every other key its default; Home's shortcut row's click."""
+def shortcut(fw, app, pinned=False):
+    """Home's shortcut row or pinned app with id app, clicked."""
+    if pinned:
+        Config(fw, SHORTCUT=b'0', SHORTCUT_APP=b'other', PINNED_APP=app)
+        return fw.fn('home_pinned_open', C.c_int, C.c_void_p, C.c_void_p)
     Config(fw, SHORTCUT=b'0', SHORTCUT_APP=app)
     return fw.fn('home_shortcut_open', C.c_int, C.c_void_p, C.c_void_p)
 
 
-def test_a_card_game_shortcut_starts_it_with_the_sound(fw):
+@pytest.mark.parametrize('pinned', [False, True])
+def test_a_card_game_shortcut_starts_it_with_the_sound(fw, pinned):
     card(fw, beats=b'name=Beats\ngame=1\naudio=1\n')
     fw.mock('fw_fork', lambda *_: 77)
     fw.mock('fw_socket', lambda *_: 9)
     seen = toasts(fw)
-    assert shortcut(fw, b'beats')(None, None) == 0 and seen == []
+    assert shortcut(fw, b'beats', pinned)(None, None) == 0 and seen == []
     gm = fw.var('addon__gm', Game)
     assert (gm.pid, gm.audio, gm.sock, gm.path) == (77, 1, 9, b'/tmp/q2-beats.input.sock')
     assert fw.calls('player_stop') and fw.calls('mclSetMute') and fw.calls('device_set_volume')  # the jack readied, dac_take
@@ -8447,8 +8451,9 @@ def test_a_card_app_shortcut_says_when_the_card_has_no_such_app(fw, folder, said
     assert seen == [said] and not fw.calls('fw_fork')
 
 
-def test_a_card_app_shortcut_opens_its_page(fw):
-    opened = shortcut(fw, b'foo')  # the settings read before the page's theme() reads them
+@pytest.mark.parametrize('pinned', [False, True])
+def test_a_card_app_shortcut_opens_its_page(fw, pinned):
+    opened = shortcut(fw, b'foo', pinned)  # the settings read before the page's theme() reads them
     fw.fn('accent', C.c_int)()
     p = Page(fw, b'name=Foo\nrow=library\n', opens=False)
     assert opened(None, None) == 0

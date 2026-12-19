@@ -1008,6 +1008,18 @@ int ringnav_audioset(widget_t *win, void *ctx) {
 }
 
 static widget_t *light_row; /* Light Mode's row on its own page (DISPLAY_LIGHT), while it is open */
+static widget_t *pinned_label;
+void pinned_text(void) {
+    if (!pinned_label) return;
+    const char *id = pinned_app(), *value = *id ? addon_name_of(id) : tr("None");
+    if (theme()->set_text) {
+        list_value(pinned_label, tr("Pinned App"), value);
+        return;
+    }
+    char text[192];
+    tk_snprintf(text, sizeof text, tr("Pinned App: %s"), value);
+    widget_set_text_utf8(pinned_label, text);
+}
 void setting_text(int i) {
     if (!st.setting_label[i]) return; /* its row has gone (setting_gone) */
     static const char *const home[] = { N_("Home: Split"), N_("Home: Full"), N_("Home: Carousel") },
@@ -1299,6 +1311,7 @@ static int setting_gone(void *label, event_t *event) {
     for (unsigned i = 0; i < sizeof st.setting_label / sizeof *st.setting_label; ++i)
         if (st.setting_label[i] == label) st.setting_label[i] = (void *)0;
     if (light_row == label) light_row = (void *)0;
+    if (pinned_label == label) pinned_label = (void *)0;
     for (unsigned i = 0; i < POD_COUNT; ++i)
         if (sg.pod_label[i] == label) sg.pod_label[i] = (void *)0;
     for (unsigned i = 0; i < SVC_MAX; ++i)
@@ -1334,11 +1347,11 @@ static void setting_row(widget_t *view, int i) {
  * opening a page of its slider page's row and its Auto's two hours', crossfade.c) join them, then
  * Appearance and Coverflow, each opening
  * stock's page again (display_open) with its stock rows dropped and its own instead: Theme, Light
- * Mode, Accent, Corners, Home, Shortcut, Battery, Time in Title, Centred Now Playing; Artist View,
- * Sort and Refresh Cover Flow. Controls is System settings' row (ringnav_systemset) on the
- * same page: the wheel, the buttons and what the buttons do. The value rows show it in the label
- * and have no chevron, since they change in place. ponytail: stock's page opened over itself; its
- * own rows' state is never touched on a sub-page. */
+ * Mode, Accent, Corners, Home, Shortcut, Pinned App, Battery, Time in Title, Centred Now Playing;
+ * Artist View, Sort and Refresh Cover Flow. Controls is System settings' row (ringnav_systemset) on
+ * the same page: the wheel, the buttons and what the buttons do. The value rows show it in the
+ * label and have no chevron, since they change in place. ponytail: stock's page opened over itself;
+ * its own rows' state is never touched on a sub-page. */
 int ringnav_display(widget_t *win, void *ctx) {
     static const char *const titles[] = { 0,
                                           N_("Appearance"),
@@ -1352,7 +1365,8 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Night Shift"),
                                           N_("Light Mode"),
                                           N_("Listening Mode"),
-                                          N_("Custom") },
+                                          N_("Custom"),
+                                          N_("Pinned App") },
                              *const sub_icons[] = { 0, "system_display", "playset_covermode",
                                                     "playset_folderjump" };
     static const char *const cf_icons[] = { "playset_covermode", "playset_covermode",
@@ -1394,7 +1408,8 @@ int ringnav_display(widget_t *win, void *ctx) {
         theme_view = view;
         return result;
     }
-    if (sub == DISPLAY_SHORTCUT || sub == DISPLAY_ACCENT || sub == DISPLAY_LISTENING) {
+    if (sub == DISPLAY_SHORTCUT || sub == DISPLAY_PINNED || sub == DISPLAY_ACCENT ||
+        sub == DISPLAY_LISTENING) {
         if (sub == DISPLAY_LISTENING) {
             sg.listening = view;
             widget_on(view, EVT_DESTROY, setting_gone, view);
@@ -1404,7 +1419,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         } else if (sub == DISPLAY_ACCENT)
             accent_rows(view);
         else
-            shortcut_rows(view);
+            shortcut_rows(view, sub == DISPLAY_PINNED);
         theme_view = view;
         return result;
     }
@@ -1446,6 +1461,12 @@ int ringnav_display(widget_t *win, void *ctx) {
         setting_row(view, SETTING_THEME);
         for (int k = 0; k < T->n_opts; ++k) {
             setting_row(view, T->opts[k].setting);
+            if (T->opts[k].setting == SETTING_SHORTCUT) {
+                pinned_label =
+                    list_row(view, "playset_covermode", display_open, (void *)DISPLAY_PINNED);
+                widget_on(pinned_label, EVT_DESTROY, setting_gone, pinned_label);
+                pinned_text();
+            }
             if (T->opts[k].setting == SETTING_OWN + OWN_SHOWQ2POD && !rate++)
                 pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         }

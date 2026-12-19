@@ -326,12 +326,13 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <figure><img src="../../assets/screenshots/home-split.png" alt="Home in the Split layout: the menu on the left, the playing album’s cover on the right">Home (Minimal theme)</figure>
     <figure><img src="../../assets/screenshots/home-classic.png" alt="Home in the Classic theme, with a glossy title bar">Home (Classic theme)</figure>
   </div>
-  <p><b>Home</b> shows Now Playing (while a song is loaded), Library, Cover Flow, Folder, a shortcut, Streaming and Settings, adjacent to the current song’s cover. The list goes around at the two ends. On Home, push Return one time to select Now Playing. Push it again to open Now Playing. Playback does not change.</p>
+  <p><b>Home</b> shows Now Playing (while a song is loaded), Library, Cover Flow, Folder, a shortcut, an optional pinned app, Streaming and Settings, adjacent to the current song’s cover. The list goes around at the two ends. On Home, push Return one time to select Now Playing. Push it again to open Now Playing. Playback does not change.</p>
   <ul>
     <li><b>Library:</b> your music in Artists, Albums, Songs, Genres, Era and other lists, plus Playlists, Ratings, Shuffle and Games (<a href="#browse">The Library</a>). Games shows when a card game is installed.</li>
     <li><b>Cover Flow:</b> your albums as covers (<a href="#cf">Cover Flow</a>).</li>
     <li><b>Folder:</b> the folders on the card. If an OTG drive is connected, select SD or OTG first.</li>
     <li><b>Shortcut:</b> Playlists. To change it, use <b>Shortcut</b> in <a href="#appearance">Appearance</a>. It can also open a card app or game. <b>None</b> removes the row.</li>
+    <li>Use <b>Pinned App</b> in Appearance to add an app or game below Shortcut in Split and Full. The row hides while the app is missing and returns when the app is back on the card.</li>
     <li><b>Streaming:</b> TIDAL, your card apps (Spotify is one), Tidal Downloads, AirPlay and Configuration (<a href="#c6">Chapter 6</a>).</li>
     <li><b>Settings:</b> shows <b>Playback</b> and <b>System</b> where the list was, as on an iPod.</li>
   </ul>
@@ -1201,6 +1202,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Switching to Classic or Classic Modern turns it off, even when switching between the two.</td></tr>
       <tr><td>Home</td><td>Split (default): the menu adjacent to the cover. Full: only the menu. Carousel: the Shanling home carousel of eight cards. The wheel moves between them, and Centre opens one.</td></tr>
       <tr><td>Shortcut</td><td>The shortcut row on Home. Push it to see a list: Favourites, Shuffle, Rated Albums, Rated Artists, Playlists (default), Artists, Albums, Games, Podcasts, Audiobooks, Sleep Timer and None, then the card apps, then the card games. Select one.</td></tr>
+      <tr><td>Pinned App</td><td>Keep your Shortcut and add a second Home row for an app or game. Choose from the installed apps, then the games, each group in alphabetical order. Choose <b>None</b> (default) to remove the row. Carousel stays the same.</td></tr>
       <tr><td>Battery</td><td>Icon (default), Percent, Icon + Percent (not Classic) or Percent Inside.</td></tr>
       <tr><td>Time in Title</td><td><b>Only on Home</b> shows the clock on the left of the status bar in place of the wordmark on the main menu. This is the default until you choose a theme or change the setting. <b>On</b> shows the clock on other pages too. <b>Off</b> gives page titles the space.</td></tr>
       <tr><td>Show Wordmark</td><td>Shows Q2 Pod on Home. Only on Home turns this off. Turning it back on switches Time in Title to Off.</td></tr>

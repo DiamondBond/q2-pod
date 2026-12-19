@@ -345,6 +345,7 @@ def appearance_titles(t):
     Wordmark (last for a theme without it), then the Hide page's row every theme has (Startup Screen's shows only with a
     GIF to pick or one in use)."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
+    rows.insert(rows.index('Shortcut') + 1, 'Pinned App')
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
     return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Animate Now Playing', 'Reduce Motion', 'Hide']
 
@@ -556,12 +557,12 @@ def test_key_tone_under_a_closed_second_controls_writes_and_shows_nothing_freed(
 FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'Sleep Timer', 'None']
 
 
-def shortcut_page(fw, ui, **config):
-    """A card of apps and games, then Appearance's Shortcut row: the picker over it."""
+def shortcut_page(fw, ui, row='Shortcut', **config):
+    """A card of apps and games, then Appearance's picker over the row."""
     card(fw, zed=b'name=Zed\n', beats=b'name=Beats\ngame=1\n', alpha=b'name=alpha\nrow=library\n',
          snake=b'name=Snake\ngame=1\nrow=library\n', secret=b'name=Secret\nhidden=1\n')
     page = appearance(fw, ui, **config)
-    ui.click(button_of(page.view(), 'Shortcut'))
+    ui.click(button_of(page.view(), row))
     return page
 
 
@@ -587,6 +588,23 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     put = [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')]
     assert put == ([(b'IPOD', b'SHORTCUT_APP', app)] if app else [])
     assert readings(page.pages[1].find('scroll_view_display'))['Shortcut'] == row
+
+
+@pytest.mark.parametrize('pin, chosen', [(b'', 'None'), (b'../alpha', 'None'), (b'alpha', 'alpha'), (b'snake', 'Snake')])
+def test_pinned_app_offers_none_then_apps_then_games_and_keeps_the_other_pick(fw, pin, chosen):
+    ui = Ui(fw)
+    page = shortcut_page(fw, ui, 'Pinned App', SHORTCUT=b'0', SHORTCUT_APP=b'zed', PINNED_APP=pin)
+    assert page.title() == 'Pinned App'
+    names = ['None', 'alpha', 'Zed', 'Beats', 'Snake']
+    assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in names]
+    parent = page.pages[1].find('scroll_view_display')
+    assert readings(parent)['Pinned App'] == chosen
+    row, saved = ('None', b'') if pin == b'snake' else ('Zed', b'zed')
+    ui.click(button_of(page.view(), row))
+    assert readings(parent)['Pinned App'] == row and readings(parent)['Shortcut'] == 'Zed'
+    assert not writes(fw) and fw.calls('navigator_back')
+    assert [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')] == [
+        (b'IPOD', b'PINNED_APP', saved)]
 
 
 

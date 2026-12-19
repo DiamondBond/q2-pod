@@ -357,15 +357,15 @@ def test_card_widgets_match_the_layout(col):
     parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
     lock = (ipod.ROOT/'patch/lockscreen.c').read_text()
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
-    assert len(CARD_WIDGETS) == 28 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
-    assert [name for page_id, name, *_ in CARD_WIDGETS[-7:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
+    assert len(CARD_WIDGETS) == 29 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
+    assert [name for page_id, name, *_ in CARD_WIDGETS[-8:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
     for page_id, name, acts, font, box in CARD_WIDGETS:
         box = OTHER_POS if col and name == 'label_ipod_pos' else box
         assert (box != [0] * 2) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
         if page_id == 'CARD_HOME':
             assert home[name][3][0][0] == 'hscroll_label' and font == ipod.O['HOME_CAPS_PX'], name
             # the Shortcut row's label is the Shortcut's; Settings is always there
-            assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_rockbox': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
+            assert acts == {'CR_HIDE', 'CR_FONT', 'CR_TEXT'} - {{'btn_rockbox': 'CR_TEXT', 'btn_pinned': 'CR_TEXT', 'btn_settings': 'CR_HIDE'}.get(name)}, name
             continue
         if page_id == 'CARD_LOCK':
             assert f'"{name}"' in lock and box in ([0] * 2, [375, 320]), name
@@ -974,9 +974,9 @@ def test_ipod_home_art_fills_the_client_height():
 
 def test_classic_light_home_rows_are_32():
     root = home(); ipod.ipod_home(root, g=CLASSIC_LIGHT); n = named(root)
-    assert n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 7 * 32] and n['list_view_home'][2]['item_height'] == '32'
+    assert n['list_view_home'][1] == [0, ipod.HOME_TOP, 375, 8 * 32] and n['list_view_home'][2]['item_height'] == '32'
     rows = named(n['list_view_home'])  # the carousel's cards take the same names
-    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, 32 * i, 375, 32] for i in range(7)]
+    assert [rows['btn_' + r][1] for r in ipod.HOME_ROWS] == [[0, 32 * i, 375, 32] for i in range(8)]
     assert n['list_view_homeset'][1] == [0, ipod.HOME_TOP, 375, 2 * 32] and n['list_view_homeset'][2]['item_height'] == '32'
     root = home(); ipod.ipod_home(root); assert named(root)['list_view_home'][2]['item_height'] == '39'
 

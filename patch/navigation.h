@@ -219,8 +219,8 @@ typedef struct {
     unsigned lyric_song, lyric_rows_song;
     /* The Display settings, read from config.ini on first use, and the display page's value labels.
      */
-    int settings_read, accent, minimal_accent, home, battery, home_app,
-        theme,                               /* home_app: as last laid out */
+    int settings_read, accent, minimal_accent, home, battery, home_app, home_pin,
+        theme,                               /* app rows as last laid out */
         shortcut, rounded, light, light_day, /* light_day: Auto's answer for now (LIGHT=2) */
         keep_lit,                            /* Smart Awake (#57, keep_lit_poll) */
         np_centred,                          /* Centred Now Playing (ringnav_ui_load) */
@@ -347,7 +347,8 @@ enum {
     DISPLAY_NIGHT,
     DISPLAY_LIGHT,
     DISPLAY_LISTENING,
-    DISPLAY_CUSTOM
+    DISPLAY_CUSTOM,
+    DISPLAY_PINNED
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -665,9 +666,11 @@ unsigned red_map(unsigned c, unsigned tone, unsigned glyph, int light);
 int setting(int i);
 int shortcut(void);
 const char *shortcut_app(void);
+const char *pinned_app(void);
+void pinned_set(const char *id);
 extern const char *const shortcut_names[];
 void shortcut_set(int v, const char *id);
-int shortcut_app_there(void);
+int shortcut_app_there(const char *id);
 unsigned tone_of(const unsigned *a, int tone);
 extern const char *const accent_names[];
 extern const char *const np_pages[];
@@ -858,9 +861,9 @@ unsigned battery_log(char *out, unsigned size);
 int battery_history(void *ctx, event_t *event);
 void battery_paint(widget_t *w, canvas_t *canvas);
 
-/* shortcut_pick.c: Display's Shortcut picker (settings.c ringnav_display), and its row's label
- * written again (settings.c setting_text) */
-void shortcut_rows(widget_t *view);
+/* shortcut_pick.c: Display's Shortcut and Pinned App pickers, their labels in settings.c */
+void shortcut_rows(widget_t *view, int pinned);
+void pinned_text(void);
 void setting_text(int i);
 
 /* accent_pick.c */

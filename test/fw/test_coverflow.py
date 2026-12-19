@@ -49,7 +49,8 @@ class Home(C.Structure):
                 ('app', C.c_void_p), ('app_name', C.c_char * 72), ('app_look', C.c_int),
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
-                ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int)]
+                ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
+                ('view', C.c_void_p), ('content', C.c_int)]
 
 
 class Row(C.Structure):
@@ -3178,7 +3179,7 @@ class Ui:
 class Homes:
     """A Home window as the asset lays it out: the art, the main list's rows, the Settings, Library and Streaming lists
     (hidden, two rows each: a button with its label and icon), and Carousel's slide_menu and arrows."""
-    ROWS = ('img_playing', 'img_library', 'img_cover_flow', 'img_folder', 'img_rockbox', 'img_services', 'img_settings')
+    ROWS = ('img_playing', 'img_library', 'img_cover_flow', 'img_folder', 'img_rockbox', 'img_pinned', 'img_services', 'img_settings')
 
     def __init__(self, ui, carousel=False, rockbox=False):
         self.ui = ui
@@ -3234,6 +3235,7 @@ def test_home_binds_its_cards_and_lists_and_asks_the_pane_s_counts_after_boot(fw
     assert list(home.carousel) == h.carousel
     assert not any(ui[w].sensitive for w in (h.art, h.sets, h.lib, h.stream))  # taps find the shown list's rows
     want = {'img_cover_flow': ('coverflow_open', 0), 'img_rockbox': ('home_shortcut_open', 0),
+            'img_pinned': ('home_pinned_open', 0),
             'img_settings': ('coverflow_home__home_settings', 0), 'img_library': ('coverflow_home__home_library', h.win),
             'img_services': ('coverflow_home__home_streaming', h.win)}
     for row, (fn, ctx) in want.items():
@@ -3457,14 +3459,14 @@ def test_the_row_going_moves_the_selection_with_its_rows(fw, mcl, sel, after):
     # selection goes to the row that takes its place
     ui, h = now_playing_home(fw, 1)
     h.open(fw)
-    ui[h.view].props.update({'_ringnav_count': 7, '_ringnav_index': sel})
+    ui[h.view].props.update({'_ringnav_count': 8, '_ringnav_index': sel})
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = 0
     fw.fn('coverflow_home_layout', None)()
-    assert ui[h.view].props == {'_ringnav_count': 6, '_ringnav_index': after}
+    assert ui[h.view].props == {'_ringnav_count': 7, '_ringnav_index': after}
     assert ui[h.view].kids[-1] == h.rows['img_playing'] and not ui[h.rows['img_playing']].visible
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = Deques(fw).new([1])
     fw.fn('coverflow_home_layout', None)()  # loaded again: back first, the selection on the same row (Library)
-    assert ui[h.view].props == {'_ringnav_count': 7, '_ringnav_index': after + 1 if after >= 0 else -1}
+    assert ui[h.view].props == {'_ringnav_count': 8, '_ringnav_index': after + 1 if after >= 0 else -1}
     assert ui[h.view].kids[0] == h.rows['img_playing'] and ui[h.rows['img_playing']].visible
 
 
@@ -3942,6 +3944,24 @@ def app_rig(fw, theme=CLASSIC, w=10, h=6, light=0, files=True):
         canvas.images.clear()
         fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 5, -3, HOME_PW, 294)
     return t, home, bitmaps, canvas, paint
+
+
+@pytest.mark.parametrize('theme', (CLASSIC, CLASSIC_MODERN))
+def test_split_repaints_between_two_apps_and_falls_back_to_games(fw, theme):
+    _, ui, h, home = home_open(fw, theme, SHORTCUT='0', SHORTCUT_APP='mixtape', PINNED_APP='beats')
+    other = 'file:///mnt/mmc/.beats/pane.png'
+    files = {path[7:]: png_head(8, 8) for path in (PANE, other)}
+    Files(fw, files)
+    bitmaps = Bitmaps(fw, {path: (8, 8, rgba(8, 8, lambda x, y: (255, 255, 255, 255))) for path in (PANE, other)})
+    canvas = Canvas(fw)
+    for name, path in [('img_rockbox', PANE), ('img_pinned', other), ('img_rockbox', PANE), ('img_pinned', None)]:
+        ui.dirty.clear()
+        home_row(fw, h.view, h.rows[name])
+        assert ui.dirty == [pane_rect(fw, h)]
+        if not path:
+            Files(fw, {})
+        fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 0, 0, HOME_PW, 294)
+        assert bitmaps.loads[-1] == (path or ('classic_light_icon_game' if theme == CLASSIC else 'flat_pane_icon_game'))
 
 
 def test_a_card_app_s_pane_png_takes_the_games_icon_s_place_in_classic_s_look(fw):
