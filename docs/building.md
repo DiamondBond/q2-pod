@@ -63,7 +63,7 @@ Try the affected controls, themes and audio outputs on the player. A [developmen
 - ImageMagick 6 or 7 for the iPod UI's settings icons (`convert` or `magick`; tested with 6.9.12)
 - The test dependencies: `pip install -r requirements.txt`
 - For the rebuilt third-party components ([third-party.md](third-party.md)): the network on the first build, which builds a MIPS toolchain and the pinned sources into `~/.cache/q2-thirdparty` (about a quarter of an hour with 16 jobs, once, and some 6 GB of disk meanwhile; it needs a C and C++ compiler, make, autoconf, automake, libtool, m4, bison, flex, texinfo, gawk, patch, perl, python3, pkg-config, the curses headers, and bzip2, xz, unzip, file and which); bwrap and qemu-mipsel for `test/thirdparty.py`
-- The original stock ZIP. Its SHA-256 is:
+- [Q2 Firmware V1.39.zip](https://drive.google.com/file/d/1RkrLMuJQR3_6w4qNDK8skdnY4yVoc1zP/view?usp=drive_link) from Shanling. Keep the ZIP intact. The build checks it against the SHA-256 hash below.
 
 ```text
 e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d

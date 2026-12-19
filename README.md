@@ -66,7 +66,7 @@ The [user guide][guide] covers every control, EQ, Cover Flow and more tips.
 
 ## Restoring stock firmware
 
-- **Back to Shanling's firmware:** install the [official Shanling firmware](https://en.shanling.com/download/150) the same way.
+- Download [Shanling Q2 firmware V1.39 (ZIP)](https://drive.google.com/file/d/1RkrLMuJQR3_6w4qNDK8skdnY4yVoc1zP/view?usp=drive_link) and extract `update.tar`. Use that file in [installation steps 2–4](#installing).
 - **If the Q2 won't start up:** copy the `recovery-update` folder from [Shanling's recovery package](https://drive.google.com/file/d/1aINQfJu6n0JTQ4hOzzD1uSpSj3TS_NJj/view?usp=drive_link) to the card, then hold **Previous** and power on with **Centre**.
 
 ## Help
