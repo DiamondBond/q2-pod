@@ -639,16 +639,20 @@ def test_playing_original(audited):
     root = ipod.decode(ipod.playing_stock(audited(stock_page()), original=True))
     n = named(root)
     assert root[2].get('fullscreen') != 'true'
-    assert n['slide_view_view'][1] == [80, 0, 225, 290] and n['img_cover'][1] == [22, 8, 180, 180]
+    assert n['slide_view_view'][1] == [ipod.NP_ORIG_COL, 0, ipod.NP_ORIG_COL_W, 290] and n['img_cover'][1] == [35, 8, 180, 180]
+    assert n['slide_view'][1] == [0, 0, ipod.NP_ORIG_COL_W, 198]
     assert n['img_fav'][1] == [2, 132, 86, 73] and n['img_playmode'][1] == [287, 129, 86, 73]
     assert n['img_return'][1] == [3, 0, 85, 60] and n['img_more'][1] == [295, 0, 70, 60]
-    assert n['img_playstate'][1] == [52, 38, 120, 120] and n['image_wait'][1] == [165, 70, 54, 54]
+    assert n['img_playstate'][1] == [65, 38, 120, 120] and n['image_wait'][1] == [165, 70, 54, 54]
     assert n['slider_play'][1] == [50, 255 - ipod.NP_TOUCH // 2, 290, ipod.NP_TOUCH]
     assert n['img_repeata'][1] == n['img_repeatb'][1] == [50, 250, 3, 10]
     assert n['label_playtime'][1] == [52, 266, 48, 14]
     assert 'label_ipod_remain' not in n and n['label_playlen'][1] == [288, 266, 48, 14]
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=-20)'
+    assert n['label_lyricmsg'][1] == [0, 73, ipod.NP_ORIG_COL_W, 28]
     assert n['label_lyricmsg'][2]['self_layout'] == 'default(x=0,y=73,w=100%,h=28)'
+    orig_dx = (ipod.NP_ORIG_COL_W - 225) // 2
+    assert n['label_album'][1][:2] == [orig_dx, ipod.NP_ORIG_INFO_Y] and n['label_genre'][1][:2] == [2 + orig_dx, 16 + ipod.NP_ORIG_INFO_Y]
 
 
 def test_playing_stock(audited):
@@ -657,20 +661,22 @@ def test_playing_stock(audited):
     root = ipod.decode(ipod.playing_stock(audited(stock_page())))
     n = named(root)
     art, top, x = ipod.NP_CENT_ART, ipod.NP_CENT_ART_Y, ipod.NP_CENT_BAR_X
+    col_w, col_x = ipod.NP_CENT_COL_W, ipod.NP_CENT_COL
     assert root[2]['fullscreen'] == 'true'
-    assert x == (375 - art) // 2 == 75 + (225 - art) // 2  # the art's left edge, in the window and the column
-    assert n['img_cover'][1] == [(225 - art) // 2, top, art, art] and n['img_cover'][2]['style:normal:bg_color'] == '#00000000'
-    assert n['img_playstate'][1] == [(225 - art) // 2 + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
+    assert x == (375 - art) // 2 == col_x + (col_w - art) // 2  # the art's left edge, in the window and the column
+    assert n['img_cover'][1] == [(col_w - art) // 2, top, art, art] and n['img_cover'][2]['style:normal:bg_color'] == '#00000000'
+    assert n['img_playstate'][1] == [(col_w - art) // 2 + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
     assert n['image_wait'][1] == [x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
-    assert n['slide_view'][1] == [0, 0, 225, top + art + 4] and n['slide_view_view'][1] == [75, 0, 225, ipod.NP_CENT_DOTS_Y + 10]
+    assert n['slide_view'][1] == [0, 0, col_w, top + art + 4] and n['slide_view_view'][1] == [col_x, 0, col_w, ipod.NP_CENT_DOTS_Y + 10]
     assert n['scroll_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=100%)'
     assert n['view_lrc'][2]['self_layout'] == f'default(x=0,y={top},w=100%,h=-20)'
     y = (n['slide_view'][1][3] - 28) // 2
-    assert n['label_lyricmsg'][1] == [0, y, 225, 28]
+    assert n['label_lyricmsg'][1] == [0, y, col_w, 28]
     assert n['label_lyricmsg'][2]['self_layout'] == f'default(x=0,y={y},w=100%,h=28)'
-    assert n['label_album'][1][1] == top and n['label_genre'][1][1] == 16 + top
+    info_dx = (col_w - 225) // 2
+    assert n['label_album'][1][:2] == [info_dx, top] and n['label_genre'][1][:2] == [2 + info_dx, 16 + top]
     dots = n['slide_indicator1']
-    assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, 225, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
+    assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, col_w, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
     assert dots[2]['self_layout'] == f'default(x=0,y={dots[1][1]},w=100%,h=10)'
     assert n['view_buttons'][1] == [0, 0, 375, n['slide_view'][1][3]]
     assert (dots[2]['style:normal:selected_fg_color'], dots[2]['style:normal:fg_color']) == ('#FFFFFF', ipod.NP_CENT_DOT_OFF)
@@ -705,7 +711,7 @@ def test_playing_stock_centres_no_lyrics_on_an_even_page(audited, monkeypatch):
     monkeypatch.setattr(ipod, 'NP_CENT_SLIDE_H', ipod.NP_CENT_ART_Y + ipod.NP_CENT_ART + 4)
     n = named(ipod.decode(ipod.playing_stock(audited(stock_page()))))
     msg = n['label_lyricmsg']
-    assert n['slide_view'][1][3] == 224 and msg[1] == [0, 98, 225, 28]
+    assert n['slide_view'][1][3] == 224 and msg[1] == [0, 98, ipod.NP_CENT_COL_W, 28]
     assert msg[2]['self_layout'] == 'default(x=0,y=98,w=100%,h=28)'
 
 

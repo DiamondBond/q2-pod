@@ -790,7 +790,8 @@ PLAYING_STOCK_BOXES = {
 NP_CENT_ART, NP_CENT_ART_Y, NP_CENT_BAR_X = inc('NP_CENT_ART'), inc('NP_CENT_ART_Y'), inc('NP_CENT_BAR_X')
 NP_CENT_TIME_WS = [inc('NP_CENT_TIME_W1'), inc('NP_CENT_TIME_W2'), inc('NP_CENT_TIME_W')]  # "-9:59", "-59:59", "-9:59:59"
 NP_TIMES_PX = inc('NP_TIMES_PX')
-NP_CENT_COL = (375 - 225) // 2                   # the slide column, stock's 225 wide, centred
+NP_CENT_COL_W = 335                              # widened from stock's 225 (matches NP_CENT_TEXT_X=20 each side)
+NP_CENT_COL = (375 - NP_CENT_COL_W) // 2         # centred column x=20..354
 NP_CENT_SLIDE_H = NP_CENT_ART_Y + NP_CENT_ART + 4  # the pages: the art's down to just under it
 NP_CENT_TEXT_X = 20                              # the title's and artist's boxes, this far in
 NP_CENT_TITLE_Y, NP_CENT_ARTIST_Y = NP_CENT_SLIDE_H + 4, NP_CENT_SLIDE_H + 29
@@ -799,6 +800,9 @@ NP_CENT_DOT, NP_CENT_DOT_PITCH = 6, 12
 NP_CENT_BAR_Y = 298                              # the bar's middle row, the times' 16 px boxes centred on it
 NP_CENT_ICON_Y = 34                              # Return's and More's middle; the heart's and play mode's NP_CENT_FOOT up the art
 NP_CENT_FOOT = 26
+NP_ORIG_COL_W = 250                              # Centred 1.x widened between ♡ (..59) and ⇄ (316..)
+NP_ORIG_COL = (375 - NP_ORIG_COL_W) // 2         # x=62..311 (centred on 375)
+NP_ORIG_INFO_Y = 18                              # Centred 1.x view_info top clearance below the status bar
 # White at a share, which Light Mode's style hook turns into the ink at it: the artist, the times, the dots off and
 # the bar's track
 NP_CENT_ARTIST, NP_CENT_TIMES, NP_CENT_DOT_OFF = '#FFFFFFA8', '#FFFFFF9E', '#FFFFFF4D'
@@ -814,7 +818,8 @@ def playing_stock(data, *, original=False):
     for name, stock in PLAYING_STOCK_BOXES.items():
         check(named[name][1] == stock, f'Unexpected stock {name}')
     art, top, slide_h, bar_x = NP_CENT_ART, NP_CENT_ART_Y, NP_CENT_SLIDE_H, NP_CENT_BAR_X
-    art_x = (225 - art) // 2  # in the column
+    col_w = NP_CENT_COL_W
+    art_x = (col_w - art) // 2  # in the widened column
     check(NP_CENT_COL + art_x == bar_x == (375 - art) // 2 and art % 2, 'NP_CENT_BAR_X != the art\'s edge, or the art is off centre')
     lrc = named['scroll_lrc'][2]
     check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,'), 'Unexpected lyrics scroll view')
@@ -827,28 +832,39 @@ def playing_stock(data, *, original=False):
           'self_layout' not in msg[2], 'Unexpected stock lyrics page')
     if original:
         # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode.
+        # Widen the slide column to NP_ORIG_COL_W (clear of ♡ and ⇄ glyphs) while keeping the cover centred.
+        orig_art_x = (NP_ORIG_COL_W - 180) // 2
         boxes = {'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60],
                  'img_fav': [2, 132, 86, 73], 'img_playmode': [287, 129, 86, 73],
                  'label_playtime': [52, 266, 48, 14], 'label_playlen': [288, 266, 48, 14],
-                 'slide_view_view': [80, 0, 225, 290], 'img_cover': [22, 8, 180, 180],
-                 'img_playstate': [52, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
+                 'slide_view_view': [NP_ORIG_COL, 0, NP_ORIG_COL_W, 290],
+                 'slide_view': [0, 0, NP_ORIG_COL_W, 198],
+                 'img_cover': [orig_art_x, 8, 180, 180],
+                 'img_playstate': [orig_art_x + 30, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
                  'img_repeata': [50, 250, 3, 10], 'img_repeatb': [50, 250, 3, 10]}
         for name, box in boxes.items():
             named[name][1] = box
         view['self_layout'] = 'default(x=0,y=0,w=100%,h=-20)'
+        msg[1] = [0, 73, NP_ORIG_COL_W, 28]
         msg[2]['self_layout'] = 'default(x=0,y=73,w=100%,h=28)'
+        orig_info_dx = (NP_ORIG_COL_W - 225) // 2
+        for n in named['view_info'][3]:
+            n[1][0] += orig_info_dx
+            n[1][1] += NP_ORIG_INFO_Y
         np_slider(named['slider_play'], 50, 255, 290, NP_BAR[3])
         return encode(root)
     root[2]['fullscreen'] = 'true'
     check(dots[2].get('self_layout') == 'default(x=0,y=270,w=100%,h=10)', 'Unexpected stock page dots')
     view['self_layout'] = f'default(x=0,y={top},w=100%,h=-20)'
-    msg[1] = [0, (slide_h - 28) // 2, 225, 28]
+    msg[1] = [0, (slide_h - 28) // 2, col_w, 28]
     msg[2]['self_layout'] = f'default(x=0,y={msg[1][1]},w=100%,h=28)'
+    info_dx = (col_w - 225) // 2
     for n in named['view_info'][3]:
+        n[1][0] += info_dx
         n[1][1] += top
-    named['slide_view'][1] = [0, 0, 225, slide_h]
-    named['slide_view_view'][1] = [NP_CENT_COL, 0, 225, NP_CENT_DOTS_Y + 10]
-    dots[1] = [0, NP_CENT_DOTS_Y, 225, 10]
+    named['slide_view'][1] = [0, 0, col_w, slide_h]
+    named['slide_view_view'][1] = [NP_CENT_COL, 0, col_w, NP_CENT_DOTS_Y + 10]
+    dots[1] = [0, NP_CENT_DOTS_Y, col_w, 10]
     dots[2]['self_layout'] = f'default(x=0,y={NP_CENT_DOTS_Y},w=100%,h=10)'
     restyle(dots[2], ':selected_fg_color', '#FFFFFF')
     restyle(dots[2], ':fg_color', NP_CENT_DOT_OFF)
