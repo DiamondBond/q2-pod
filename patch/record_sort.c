@@ -51,20 +51,18 @@ static void swap(struct rows *s, unsigned a, unsigned b) {
     memcpy(y, s->swap, REC_SIZE);
 }
 
-/* Shift [first, last) right one row, from the end. A block's first row
- * takes the preceding block's last row in a separate copy. */
+/* Shift [first, last) right one row. Work backwards, filling each block's
+ * gap from the previous block until we reach first. */
 static void shift(struct rows *s, unsigned first, unsigned last) {
     while (last > first) {
         unsigned n = (s->start + last) % BLOCK_ROWS;
-        if (!n) {
-            move(s, last, last - 1);
-            --last;
-        } else {
-            if (n > last - first) n = last - first;
-            char *src = row(s, last - n);
-            memmove(src + REC_SIZE, src, n * REC_SIZE);
-            last -= n;
-        }
+        if (n > last - first) n = last - first;
+        last -= n;
+        char *gap = row(s, last);
+        if (n) memmove(gap + REC_SIZE, gap, n * REC_SIZE);
+        if (last == first) break;
+        --last;
+        memcpy(gap, row(s, last), REC_SIZE);
     }
 }
 
