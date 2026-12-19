@@ -610,10 +610,12 @@ PTHRES = 'usr/lib/ts/pthres.so'
 WATCHDOG_SLEEP = (b'\tsleep 2\n', b'\tsleep 10\n')
 # The config a reset copies to /mnt/data: Enlarged Album Art (10 s wait) and Standby start off. So does stock's Wheel Function: Q2 Pod runs stock in Volume Mode whatever the key holds (WHEEL_MODE), and a Q2 reset here and returned to stock gets Menu Mode, the default stock's changelog names and a missing key gives (the shipped file says 1).
 DEFAULT_CONFIG = 'release/assets/default/raw/config.ini'
-DEFAULT_CONFIG_OFF = (b'COVERMODE', b'STANDBYMODE', b'WHEELMODE')
+# Auto-shutdown mode 4 is 10 minutes. Only a new config.ini gets these defaults.
+DEFAULT_CONFIG_EDITS = ((b'COVERMODE=1', b'COVERMODE=0'), (b'STANDBYMODE=1', b'STANDBYMODE=0'),
+                        (b'WHEELMODE=1', b'WHEELMODE=0'), (b'SAVEPOWERMODE=0', b'SAVEPOWERMODE=4'))
 def default_config(config):
-    for key in DEFAULT_CONFIG_OFF:
-        config, n = re.subn(rb'(?m)^%s=1$' % key, b'%s=0' % key, config)
+    for old, new in DEFAULT_CONFIG_EDITS:
+        config, n = re.subn(rb'(?m)^%s$' % old, new, config)
         check(n == 1, 'Unexpected default config.ini')
     return config
 # toolsSetRtcTime's command, with its padding; -u keeps the RTC in UTC. See docs/internals.md#clock.

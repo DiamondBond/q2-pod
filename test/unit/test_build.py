@@ -186,23 +186,23 @@ def test_zero_pdr_refuses_anything_but_a_pdr_of_its_own_outside_every_segment(da
 # Stock's shape: sections of KEY=value lines. Only a key's own line counts, not one whose
 # name ends or starts with the key's.
 RESET_CONFIG = (b'[SYSTEM]\nLANGUAGE=1\nCOVERMODE=1\nXCOVERMODE=1\nSTANDBYMODE=1\nSTANDBYMODE2=1\n'
+                b'SAVEPOWERMODE=0\nXSAVEPOWERMODE=0\n'
                 b'[PLAY]\nWHEELMODE=1\nPLAYMODE=1\nNAVHIDE=0')
 
 
 def test_default_config():
-    # Enlarged Album Art, Standby and the Wheel Function start off and every other byte stays
+    # Auto-shutdown starts at 10 minutes. Enlarged Album Art, Standby and the Wheel Function start off.
     assert build.default_config(RESET_CONFIG) == (b'[SYSTEM]\nLANGUAGE=1\nCOVERMODE=0\nXCOVERMODE=1\nSTANDBYMODE=0\nSTANDBYMODE2=1\n'
+                                                  b'SAVEPOWERMODE=4\nXSAVEPOWERMODE=0\n'
                                                   b'[PLAY]\nWHEELMODE=0\nPLAYMODE=1\nNAVHIDE=0')
 
 
-@pytest.mark.parametrize('key', [b'COVERMODE', b'STANDBYMODE', b'WHEELMODE'])
-@pytest.mark.parametrize('wrong', ['gone', 'off already', 'twice'])
-def test_default_config_refuses_a_config_without_each_key_on_once(key, wrong):
-    # One key's line gone, off already or there a second time, on the next line, the other two as stock has them: the
-    # build stops
-    line = b'\n%s=1\n' % key
-    config = {'gone': RESET_CONFIG.replace(line, b'\n'), 'off already': RESET_CONFIG.replace(line, b'\n%s=0\n' % key),
-              'twice': RESET_CONFIG.replace(line, line + line[1:])}[wrong]
+@pytest.mark.parametrize('setting', [b'COVERMODE=1', b'STANDBYMODE=1', b'WHEELMODE=1', b'SAVEPOWERMODE=0'])
+@pytest.mark.parametrize('wrong', ['gone', 'changed', 'twice'])
+def test_default_config_requires_each_stock_setting_once(setting, wrong):
+    line = b'\n%s\n' % setting
+    replacement = {'gone': b'\n', 'changed': b'\n%s2\n' % setting[:-1], 'twice': line + line[1:]}[wrong]
+    config = RESET_CONFIG.replace(line, replacement)
     assert config != RESET_CONFIG
     with pytest.raises(ValueError, match=r'^Unexpected default config\.ini$'):
         build.default_config(config)

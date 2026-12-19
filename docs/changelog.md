@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - On a fresh install or after a factory reset, the Q2 shuts down after 10 minutes without playback. Updates keep your **Auto-shutdown** setting, including **Off**. Change it under **System settings → Power → Standby**.
   - Classic and Classic Modern now offer **Centred** and **Centred 1.x** under **Display → Appearance → Now Playing**. The queue number appears beside the cover with the controls.
   - Choose **Display → Appearance → Pinned App** to add an app or game below Shortcut on the Split or Full Home screen. The row hides while the app is missing and returns when the app is back on the card.
   - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.

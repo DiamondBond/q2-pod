@@ -253,6 +253,16 @@ def test_auto_standby_is_off_after_setup_whatever_it_was(q2):
     assert q2.flash.get('SYSSET', 'STANDBYMODE') == '0'
 
 
+@pytest.mark.parametrize('mode,text', [(0, 'Off'), (4, '10min'), (6, '20min')])
+def test_first_setup_keeps_the_auto_shutdown_setting(q2, mode, text):
+    q2.var('g_savepower_mode').value = mode
+    q2.flash.ini[b'SYSSET', b'SAVEPOWERMODE'] = b'%d' % mode
+    lit(q2)
+    reach(q2, 'Power')
+    assert q2.row('Auto-shutdown') == f'Auto-shutdown: {text}'
+    assert q2.flash.get('SYSSET', 'SAVEPOWERMODE') == str(mode)
+
+
 def test_stocks_guide_is_off_when_home_is_built(q2):
     guide = q2.var('g_guideflag')
     seen = []
