@@ -5,7 +5,8 @@ import struct
 
 import pytest
 
-from conftest import O, ui_name
+import test_nav_playing as NP
+from conftest import O, pod_value, ui_name
 from test_nav_playing import CLASSIC, MINIMAL, MODERN, RET_REPEAT, Canvas, Now, rgba, tap, theme, ui, st  # noqa: F401 (fixtures)
 
 DOWN, UP, ABORT = O['EVT_POINTER_DOWN'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POINTER_ABORT']
@@ -106,6 +107,14 @@ def test_another_page_hides_them_at_once_and_the_art_s_shows_them(page):
     assert page.shown() == 0 and not page.ui.due('icons_fade')
     page.page(0)
     assert page.shown() == 1 and page.opacity[page.icons] == 255 and page.fade() == 2000
+
+
+def test_reduce_motion_leaves_the_icons_and_the_song_name_their_fades(fw, ui, mcl, st):
+    fw.fn('pod_settings', None)()
+    fw.var('settings__reduce_motion', C.c_int).value = 1
+    test_the_icons_show_as_the_page_opens_then_fade_and_hide(Page(fw, ui, mcl, st))
+    NP.test_the_song_name_and_its_shade_show_then_fade_out_together(fw, ui, mcl, st)
+    assert pod_value(fw, 'POD_REDUCE_MOTION')
 
 
 def test_a_return_mid_fade_shows_them_whole_again(page):

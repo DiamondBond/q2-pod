@@ -302,6 +302,7 @@ static int cf_dups[2] __attribute__((section(".scratch")));
 static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
+static int reduce_motion __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Library & Folders' Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
 static int disc_heads __attribute__((section(".scratch")));
@@ -377,7 +378,8 @@ static const struct {
              { &st.charge_once, 0 },
              { &st.private_session, 0 },
              { &hide_lib[14], "HIDEFAV" },
-             { &st.night_listening, "NIGHTLISTEN" } };
+             { &st.night_listening, "NIGHTLISTEN" },
+             { &reduce_motion, "REDUCEMOTION" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -517,6 +519,7 @@ void pod_text(int i) {
         { N_("Private Session") },
         { N_("Hide Favourites") },
         { N_("Night Listening: Off"), N_("Night Listening: Low"), N_("Night Listening: High") },
+        { N_("Reduce Motion") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -637,6 +640,7 @@ int pod_click(void *ctx, event_t *event) {
         }
         if (i == POD_SCAN_DURATIONS && !*value) durations_cancel();
         if (i == POD_CF_POSITION) coverflow_position_reset();
+        if (i == POD_REDUCE_MOTION && *value) motion_cut();
         if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
         if (i == POD_SAMPLERATE && bar_rate_stale()) bar_repaint(0); /* the tick's read, now */
         /* Layout: the Lock Screen page's rows again (Clock is Default's); the next lock window
@@ -1447,6 +1451,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         }
         if (!rate) pod_rows(win, "scroll_view_display", POD_SAMPLERATE, 1, home_icons);
         pod_rows(win, "scroll_view_display", POD_NP_ANIM, 1, home_icons);
+        pod_rows(win, "scroll_view_display", POD_REDUCE_MOTION, 1, home_icons);
         if (startup_offered())
             widget_set_text_utf8(
                 list_row_into(view, "system_display", display_open, (void *)DISPLAY_STARTUP),

@@ -599,6 +599,8 @@ static int touch(void *ctx, event_t *event) {
     if (type == EVT_POINTER_DOWN) {
         lift(1, 0); /* a release the input queue dropped */
         coverflow_position_lift();
+        /* Only after the lift are the covers still while th_beat's count drains. */
+        if (th.on && !th.finger && pod_value(POD_REDUCE_MOTION)) coverflow_wheel_land();
         if (!covers_live() || th.on) return 0;        /* the thumb's covers settle first */
         if (coverflow_position_press(x, y)) return 0; /* the position bar's scrub */
         widget_animator_t *a = P(cf.slide, SLIDE_ANIMATOR);
@@ -1225,7 +1227,9 @@ static const char *row_time(char *buf, unsigned size, int i) {
  * over its count, and each song's artist under its title, as a playlist mixes artists. */
 static int flip_open(void *r, int n) {
     if (fl.panel) return 1; /* Centre before flip_close's timer: the panel stands */
-    if (!classic_pages() || !cf.covers || !fx.frame || !flip_alloc()) return 0;
+    if (!classic_pages() || !cf.covers || !fx.frame) return 0;
+    int still = pod_value(POD_REDUCE_MOTION);
+    if (!still && !flip_alloc()) return 0;
     widget_factory_t *f = widget_factory();
     fl.panel = widget_factory_create_widget(f, "view", cf.page, PANEL_X, PANEL_Y, BACK_W, BACK_H);
     fl.sheet = widget_factory_create_widget(f, "view", fl.panel, 0, 0, BACK_W, BACK_H);
@@ -1284,15 +1288,21 @@ static int flip_open(void *r, int n) {
     widget_set_sensitive(cf.covers, 0);
     flip_shelf(0);
     flip_sides();
-    flip_capture();
-    flip_start(1);
+    if (still) {
+        widget_layout(fl.panel); /* normally done by flip_capture */
+        fl.dir = 1;
+        flip_done();
+    } else {
+        flip_capture();
+        flip_start(1);
+    }
     return 1;
 }
 
 /* Return on the panel, once a click's handling is over: its selection and scroll as they stand. */
 static int flip_close(const void *unused) {
     cf.timer = 0;
-    if (!flip_alloc()) { /* no room to turn back: straight to the covers */
+    if (pod_value(POD_REDUCE_MOTION) || !flip_alloc()) { /* straight to the covers */
         flip_done();
         return 0;
     }
@@ -1929,10 +1939,10 @@ const char *now_tag(void *r, int field) {
     return P(r, field);
 }
 
-/* w from x+dx to its x over m's ms and easing. Returns 0 without touching w when m->ms is 0;
- * returns 0 with w back at its x when no animator can be made; else 1. */
+/* w from x+dx to its x over m's ms and easing. Returns 0 without touching w when m->ms is 0 or
+ * Reduce Motion is on; returns 0 with w back at its x when no animator can be made; else 1. */
 int push_x(widget_t *w, int dx, const motion_t *m) {
-    if (!m->ms) return 0;
+    if (!m->ms || pod_value(POD_REDUCE_MOTION)) return 0;
     int x = I(w, W_X);
     widget_move_resize(w, x + dx, I(w, W_Y), I(w, W_W), I(w, W_H));
     widget_animator_t *a = widget_animator_prop_create(w, m->ms, 0, m->easing, "x");

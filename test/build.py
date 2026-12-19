@@ -95,7 +95,7 @@ def boot_check():
             (r/'ran').write_text(''); (r/'order').write_text('')
             for marker in ready: marker.write_text('left by the preceding Bluetooth helpers\n')
             subprocess.run(['sh', '-c', script], check=True, env=dict(os.environ, PATH=f'{r}/bin:' + os.environ['PATH']))
-            assert config.read_bytes() == saved_config
+            assert (config.read_bytes() if config.exists() else None) == saved_config
             ran = (r/'ran').read_text().split()
             assert all(not marker.exists() if any(p.startswith(f'{r}/mnt/mmc/.') for p in ran) else marker.exists() for marker in ready)
             return ran, target.exists() and target.read_text().strip()
@@ -197,6 +197,15 @@ def boot_check():
         assert order(False, True, 1, q2boot=f'[ -e {r}/released ] && exit 1; touch {r}/released; exit 0') == [*shown, 'demo']
         (r/'released').unlink()
         assert order(True, True) == [*shown, 'demo']
+        # Reduce Motion (config.ini's REDUCEMOTION=1 alone): nothing of it, and Play/Pause held is read as with no GIF
+        for line, plays in (('REDUCEMOTION=1', False), ('REDUCEMOTION=0', True), ('#REDUCEMOTION=1', True), ('REDUCEMOTION=10', True)):
+            was = saved_config; saved_config = was + f'{line}\nNPANIM=1\n'.encode(); config.write_bytes(saved_config)
+            assert order(False, True, 1) == [*(shown if plays else []), *session], line
+            assert order(True, True) == [*(shown if plays else []), 'demo'], line
+            config.write_bytes(was); saved_config = was
+        config.unlink(); saved_config = None                      # no config.ini yet: as off
+        assert order(False, True, 1) == [*shown, *session]
+        saved_config = was; config.write_bytes(was)
         for bad in ('c\nwave.gif', '../x\n', ''):                 # a slot BOOT_GIF can't name: nothing shown
             mark.write_text(bad); assert order(False, True, 1) == session
         # a frame that hangs: the whole run is killed at its bound (0.1 s a frame in the slot plus 0.5 s here) and the boot

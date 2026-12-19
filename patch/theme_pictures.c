@@ -261,6 +261,7 @@ static int isin180(int s) {
  * on the first pass due, never waking the loop early or catching up after a stall. */
 void theme_pictures_poll(void) {
     unsigned now = time_now_ms();
+    if (pod_value(POD_REDUCE_MOTION)) return;
     if (now - tp.spin_at < (unsigned)tp.spin) return;
     tp.spin_at = now;
     widget_t *c = st.np_cover;
@@ -379,6 +380,7 @@ static void paint_mask(widget_t *w, canvas_t *canvas, const struct cover_mask *m
         return;
     }
     unsigned key = fnv(np_track(), (const unsigned char *)name);
+    if (pod_value(POD_REDUCE_MOTION)) tp.spin_step = 0; /* upright */
     if (tp.cover &&
         (key != tp.cover_key || tp.cover[0] != (unsigned)ww || tp.cover[1] != (unsigned)wh))
         theme_cover_clear();

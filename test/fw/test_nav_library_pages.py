@@ -1172,6 +1172,7 @@ def test_long_songs_closed_while_measuring_keeps_what_was_measured(fw, ui, song,
 def test_long_songs_closed_with_the_switch_off_stops_its_pass(fw, ui, song, clock_text):
     Library(fw, ui, [song(b'/m/a.flac', b'A'), song(b'/m/b.flac', b'B'), song(b'/m/c.flac', b'C')])
     files = Files(fw, {LENGTHS: lengths((b'/m/a.flac', 700))})
+    Config(fw, SCANDURATIONS=b'0')
     seconds = {b'/m/b.flac': 800, b'/m/c.flac': 900}
     probe = Probe(fw, seconds)
     call(fw, 'long_songs')

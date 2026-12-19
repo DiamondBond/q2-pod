@@ -89,11 +89,15 @@ enum {
     OLD_SLOTS = EXTRA + sizeof portable + SETTING_OWN - 1 + THEME_KEYS,
     RGB_SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels,
     FAV_SLOTS = RGB_SLOTS + 1,
-    SLOTS = FAV_SLOTS + 1
+    NIGHT_SLOTS = FAV_SLOTS + 1,
+    SLOTS = NIGHT_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS, RGB_SLOTS, FAV_SLOTS, SLOTS };
+static const unsigned char layouts[] = { OLD_SLOTS, RGB_SLOTS, FAV_SLOTS, NIGHT_SLOTS, SLOTS };
 enum { LAYOUTS = sizeof layouts };
+/* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
+ * "RM" there so an older Q2 can still restore every setting it knows. */
+enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
 /* A zero slot means the key was absent, otherwise the value plus one. Include the ordered key
  * names in the checksum so a build with a different table cannot apply a value to the wrong row. */
 typedef struct {
@@ -117,6 +121,7 @@ static void options(option *keys, unsigned *sum) {
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
     keys[n++] = (option){ pod_key(POD_NIGHT_LISTENING), POD, pod_choices(POD_NIGHT_LISTENING) };
+    keys[n++] = (option){ pod_key(POD_REDUCE_MOTION), POD, pod_choices(POD_REDUCE_MOTION) };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -280,6 +285,10 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
             n = layouts[l];
     if (fclose(f) || !ok || !n || b->magic != BACKUP_MAGIC) return 0;
     int old = n == OLD_SLOTS;
+    if (n == NIGHT_SLOTS) {
+        unsigned tag = b->value[n];
+        if (tag == MOTION_OFF || tag == MOTION_ON) b->value[n++] = tag == MOTION_ON ? 2 : 1;
+    }
     if (n < SLOTS) memset(b->value + n, 0, sizeof b->value - n * sizeof *b->value);
     for (int i = 0; i < n; ++i)
         if (b->value[i] && (!valid(&keys[i], b->value[i] - 1) ||
@@ -314,7 +323,10 @@ int settings_transfer(void *ctx, event_t *event) {
             return 0;
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
-        b.checksum = hash_bytes(sum[LAYOUTS - 1], (const unsigned char *)b.value, sizeof b.value);
+        b.checksum = hash_bytes(sum[LAYOUTS - 2], (const unsigned char *)b.value,
+                                NIGHT_SLOTS * sizeof *b.value);
+        if (b.value[NIGHT_SLOTS])
+            b.value[NIGHT_SLOTS] = b.value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
         if (ok && card_mounted() && g_usblink_status != 2) {
             if (BLOB_IO(BACKUP, b, 1)) {
                 int synced = sync_file(BACKUP);

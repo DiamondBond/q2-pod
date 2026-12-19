@@ -222,6 +222,7 @@ unsigned tags_key(const char *artist, const char *album);
 int coverflow_bounded(widget_t *w);
 int covers_live(void);
 float ff_decay(float s);
+void coverflow_wheel_land(void); /* coverflow_thumb.c */
 int stride_of(widget_t *s);
 void titles(unsigned c);
 int push_x(widget_t *w, int dx, const motion_t *m);

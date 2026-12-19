@@ -1242,6 +1242,39 @@ def test_settings_restore_night_listening_and_the_layout_before_it(saved):
         assert said[-1] == 'No valid settings backup'
 
 
+@pytest.mark.parametrize('motion', [b'', b'REDUCEMOTION=0\n', b'REDUCEMOTION=1\n'])
+def test_reduce_motion_exports_still_open_on_a_player_with_night_listening(saved, motion):
+    q, _ = saved
+    files = q.flash.files
+    prefs = PREFS.replace(b'HIDEAPPS=1', b'NIGHTLISTEN=2')
+    files[CONFIG] = prefs.replace(b'[IPOD]', motion + b'[IPOD]')
+    q.tap('Export Settings')
+    data = files[BACKUP]
+    # The old reader checks the file length and the checksum of its 99 slots, ignoring the tail.
+    assert len(data) == 208 and data[:8] == bytes.fromhex('51325331869a044b')
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'REDUCEMOTION=1')
+    q.tap('Import Settings')
+    assert b'NIGHTLISTEN=2\n' in files[CONFIG]
+    assert [line for line in files[CONFIG].splitlines() if line.startswith(b'REDUCEMOTION=')] == motion.splitlines()
+
+
+def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
+    q, _ = saved
+    files = q.flash.files
+    # A 99-slot export with nonzero padding and the full 100-slot layout.
+    files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'NIGHTLISTEN=2')
+    q.tap('Export Settings')
+    previous = files[BACKUP][:206] + b'\x02\x00'
+    files[BACKUP] = bytes.fromhex('5132533130db2fe9') + previous[8:]
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert files[CONFIG].count(b'REDUCEMOTION=1\n') == 1
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'REDUCEMOTION' not in files[CONFIG] and b'NIGHTLISTEN=2\n' in files[CONFIG]
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+
+
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
     q, said = saved
     files = q.flash.files

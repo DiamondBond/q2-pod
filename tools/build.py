@@ -404,7 +404,8 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # most) or, in a slot saved before, its JPEG frames (BOOT_PLAY, at BOOT_GIF_FPS, the whole run
         # BOOT_GIF_FRAME_MS a frame, $# counting them, plus BOOT_GIF_MARGIN_MS at most): past it ffmpeg is killed by
         # its own pid (S11's display_logo is left) and the boot goes on.
-        [ -f {BOOT_GIF} ] && {{
+        # Reduce Motion on (settings.c REDUCEMOTION): none of it, so the splash stays.
+        [ -f {BOOT_GIF} ] && ! grep -qx REDUCEMOTION=1 /mnt/data/config.ini 2>/dev/null && {{
             [ "$t" ] && /usr/bin/q2boot && t=
             read s < {BOOT_GIF}
             case $s in a|b)
@@ -795,6 +796,9 @@ LYRIC_FOLLOW = (0x541204, 0x0320f809)
 # 0x5ff904): jal ringnav_hscroll_lull, which holds the end MARQUEE_HOLD_MS and snaps the label back to its
 # start when the lull ends, so the start's delay (ringnav_hscroll_start) holds there instead of at the end.
 HSCROLL_LULL = (0x5ff908, 0x0320f809)
+# slide_menu_scroll_to starts its glide with jalr widget_animator_start (lw $t9 at 0x60a328): jal ringnav_slide_start,
+# which lands it at once under Reduce Motion. Nothing after the call reads its answer or $gp.
+SLIDE_START = (0x60a32c, 0x0320f809)
 # hscroll_label's two widget_draw_text_in_rect calls: stopped with ellipses, then running.
 HSCROLL_DRAW = ((0x600010, 0x600024), (0x600144, 0x600148))
 # A pass of a label that doesn't loop ends at once, its timer removed (bnez loop at 0x5ff820 falls through), so
@@ -3172,6 +3176,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *LYRIC_FOLLOW, jal(ps['ringnav_lyric_follow']), 'lyric rows whole at the top')
     check(word(raw_demo, 0x5ff904) == lw['widget_add_timer'],
           'hscroll lull: expected widget_add_timer import')
+    patch_word(patched, *SLIDE_START, jal(ps['ringnav_slide_start']), "Home's arrows and swipes under Reduce Motion")
     patch_word(patched, *HSCROLL_LULL, jal(ps['ringnav_hscroll_lull']), 'a scrolling label holds at its start')
     for load, call in HSCROLL_DRAW:
         check(word(raw_demo, load) == lw['widget_draw_text_in_rect'], 'unexpected scrolling label text call')

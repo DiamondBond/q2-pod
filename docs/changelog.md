@@ -27,6 +27,7 @@
   - Long list titles show both ends before they scroll, so you can tell a live recording from a remaster at a glance.
   - Choose a car or speaker that should see only **Q2 Pod**, not your songs. With it connected, turn on **System settings → Bluetooth → Hide Track Info**. Its playback buttons still work.
   - **System settings → Network → Private Session** keeps new listens out of the scrobble log until you switch it off or restart. Now Playing shows **Private**.
+  - **System settings → Display → Appearance → Reduce Motion** stops movement you didn't make: page slides, gliding lists, flying and spinning covers, moving theme pictures and the startup animation. It is off by default.
   - Lock Screen: **At a Glance** shows a CUE track's own time and length, as Now Playing does. It showed the place in the whole album file.
   - The screen dims three seconds before it turns off. Touch once to restore brightness without opening the row under your finger.
   - A USB DAC gets 150 ms of silence when its sample rate changes, giving it time to lock before the first note.
