@@ -1956,7 +1956,9 @@ The writer adds a new section as `[section]\nkey=value\n` straight after the fil
 
 Import merges the approved choices into the current config in one pass. Like stock's `toolsReadConfig`, both directions ignore case and surrounding whitespace in section and key names. This keeps an earlier spelling of a setting on the receiving player from taking precedence at boot. The reader rejects NULs, overlong lines and duplicate settings sections. A missing key in the backup returns that choice to its default. Both import and export sync a temporary file and rename it into place. Only a successful import calls `ringnav_reboot`. Standby and shutdown stay local so importing cannot bypass their warnings.
 
-The nine RGB channels follow the original Q2S1 slots. Hide Favourites follows the channels in the two bytes that padded the RGB layout. Night Listening takes a slot after that, and Reduce Motion the two bytes that padded it. The reader checks both length and checksum to tell the five layouts apart (`layouts`). It ignores old padding and resets missing choices to their defaults.
+The nine RGB channels follow the original Q2S1 slots. Hide Favourites follows the channels in the two bytes that padded the RGB layout. Night Listening takes slot 99. Export keeps that layout's length and checksum so a Q2 with Night Listening can restore all 99 settings. The reader also accepts the 100-slot layout with Reduce Motion covered by the checksum.
+
+Reduce Motion uses the two padding bytes after slot 99, outside that checksum. Only the exact bytes `rm` (off) and `RM` (on) count. Other padding, including the two zero bytes written for an absent key, restores the default. Older readers ignore both bytes.
 
 ponytail: the merged config must fit in 32 KiB, allocated only during import or an accent save. A larger file needs a streaming merge. A change to the portable key table needs a reader for the old layout to keep accepting older backups.
 
