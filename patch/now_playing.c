@@ -463,12 +463,15 @@ int ringnav_playing(widget_t *win, void *ctx) {
     ng.genre_label = (void *)0;
     theme_cover_clear();
     st.np_win = win;
+    st.np_open_layout = np_layout();
     st.np_pos = widget_lookup(win, "label_ipod_pos", 1);
-    /* The centred layouts have no queue count. Show the reminder between the left controls. */
-    if (!st.np_pos && st.private_session) {
+    /* Between Return and the heart, Classic's count goes with the controls. Private takes
+     * its place on every theme. */
+    if (!st.np_pos && (st.private_session || classic_pages())) {
         widget_t *buttons = widget_lookup(win, "view_buttons", 1);
         if (buttons) {
-            st.np_pos = hscroll_label_create(buttons, 5, 85, 70, 22);
+            int y = st.np_open_layout == NP_CENTRED ? 105 : 85;
+            st.np_pos = hscroll_label_create(buttons, 6, y, 70, 22);
             widget_use_style(st.np_pos, "s_scrlabel_white16c");
         }
     }

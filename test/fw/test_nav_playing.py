@@ -1572,6 +1572,29 @@ def test_the_page_shows_its_tracks_place_album_and_time_left(fw, ui, now):
     assert now.value() == 50 and ui.ints[now.slider, b'max'] == 200
 
 
+@pytest.mark.parametrize('t', [CLASSIC, THEMES[3]], ids=['Classic', 'Classic Modern'])
+@pytest.mark.parametrize('layout, height', [(1, 24), (2, 20)])
+def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout, height):
+    theme(fw, st, t, NPCENTRED=layout)
+    page = Now(fw, ui, mcl, st, opened=False)
+    buttons = ui.widget(page.win, 'view_buttons', 0, 0, 375, 225)
+    ui.rename(page.pos, 'unused')
+    ui.rename(page.album, 'unused')
+    ui.resize(page.title, 335, height)
+    if layout == 2:
+        ui.rename(page.remain, 'unused')
+    assert page.open() == 41
+    assert ui.parent(st.np_pos) == buttons and ui.text(st.np_pos) == '3 of 12'
+    assert label_font(ui, page.title) == (b'classic-light', height)
+    theme(fw, st, t, NPCENTRED=0)  # picking Left only changes the next page
+    canvas = Canvas(fw)
+    scrubber(fw, page.slider, canvas)
+    assert not canvas.rects
+    for scrub, size in [(0, O['NP_BAR_MINIMAL']), (1, O['NP_BAR_CLASSIC'])]:
+        fw.fn('np_fill', None, C.c_int)(scrub)
+        assert ui.ints[page.slider, b'bar_size'] == size
+
+
 @pytest.mark.parametrize('centred', [False, True])
 def test_private_session_shows_a_reminder_on_now_playing(fw, ui, mcl, st, centred):
     theme(fw, st, MINIMAL)
@@ -2367,9 +2390,10 @@ def tap_line(ui, lyr, y):
     return tap(ui, lyr.lyric, O['EVT_POINTER_UP_BEFORE'], 100, at)
 
 
+@pytest.mark.parametrize('t', [MINIMAL, CLASSIC], ids=['Minimal', 'Classic'])
 @pytest.mark.parametrize('layout', [1, 2])
-def test_centreds_tap_on_the_lyrics_takes_them_full_screen_and_back(fw, ui, mcl, st, layout):
-    theme(fw, st, MINIMAL, NPCENTRED=layout)  # Classic has no Centred layout
+def test_centreds_tap_on_the_lyrics_takes_them_full_screen_and_back(fw, ui, mcl, st, layout, t):
+    theme(fw, st, t, NPCENTRED=layout)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
     col, slide, at = ui.box(lyr.col), ui.box(lyr.slide), ui.kids[lyr.win].index(lyr.col)
     tap(ui, lyr.lyric, O['EVT_POINTER_DOWN'], 100, 100)
@@ -2447,7 +2471,7 @@ def test_a_lyric_cannot_seek_in_the_next_song(fw, ui, mcl, st):
 
 @pytest.mark.parametrize('end', ['far', 'abort', 'page', 'reopen'])
 def test_full_screen_lyrics_end_with_a_swipe_or_off_their_page(fw, ui, mcl, st, end):
-    theme(fw, st, MINIMAL, NPCENTRED=1)  # Classic has no Centred layout
+    theme(fw, st, MINIMAL, NPCENTRED=1)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
     tap(ui, lyr.lyric, O['EVT_POINTER_DOWN'], 100, 100)
     tap(ui, lyr.lyric, O['EVT_POINTER_UP_BEFORE'], 100, 100)
@@ -2470,16 +2494,16 @@ def test_full_screen_lyrics_end_with_a_swipe_or_off_their_page(fw, ui, mcl, st, 
 
 
 def test_without_lyrics_a_tap_stays_in_the_column(fw, ui, mcl, st):
-    theme(fw, st, MINIMAL, NPCENTRED=1)  # Classic has no Centred layout
+    theme(fw, st, MINIMAL, NPCENTRED=1)
     lyr = Lyrics(fw, ui, mcl, st, lyrics=())
     tap(ui, lyr.lyric, O['EVT_POINTER_DOWN'], 100, 100)
     tap(ui, lyr.lyric, O['EVT_POINTER_UP_BEFORE'], 100, 100)
     assert st.np_full == 0 and fw.calls('widget_restack') == []
 
 
-@pytest.mark.parametrize('t, centred, switch', [(CLASSIC, 1, 0), (MINIMAL, 0, 0), (MINIMAL, 0, 1)])
-def test_the_ipod_pages_tap_takes_the_lyrics_over_the_whole_window_and_back(fw, ui, mcl, st, t, centred, switch):
-    theme(fw, st, t, NPCENTRED=centred)  # Classic leaves the option undeclared: it reads 0
+@pytest.mark.parametrize('t, switch', [(CLASSIC, 1), (MINIMAL, 0), (MINIMAL, 1)])
+def test_the_ipod_pages_tap_takes_the_lyrics_over_the_whole_window_and_back(fw, ui, mcl, st, t, switch):
+    theme(fw, st, t)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
     places = []  # widget_set_self_layout_params' x, y, w and h, as the C passes them
     fw.mock('widget_set_self_layout_params',

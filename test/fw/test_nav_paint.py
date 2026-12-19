@@ -3236,6 +3236,22 @@ def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, c
     assert asked[0].endswith(page)  # the set's own copy, if it has one, of that page
 
 
+@pytest.mark.parametrize('number', [CLASSIC, '3'], ids=['Classic', 'Classic Modern'])
+@pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_original')])
+def test_only_left_prepares_the_cover_flow_landing_and_return(fw, world, st, number, layout, page):
+    theme(fw, number, NPCENTRED=layout)
+    fw.var('fl', Flip).panel = world.window('coverflow_page')
+    # Left checks the memory for its landing. Refuse it there, before any cover is read.
+    Files(fw, {'/proc/meminfo': b'MemAvailable: 0 kB\n'})
+    start = fw.fn('land_start', C.c_int, C.c_void_p, C.c_int, C.c_uint)
+    assert not start(None, 0, 100)
+    assert any(C.string_at(a[0]) == b'/proc/meminfo' for _, a in fw.calls('fw_fopen')) == (layout == '0')
+    win = world.window('playing_page')
+    assert ui_load(fw, st, b'playing_page', win)[1][0].endswith(page)
+    fw.fn('back_arm', None)()
+    assert ('close_anim_hint' in world[win].props) == (layout == '0')
+
+
 @pytest.mark.parametrize('name', ['showsn_dialog', 'checkfw_dialog'])
 @pytest.mark.parametrize('number, cleared', [(CLASSIC, 1), (MINIMAL, 0)])
 def test_the_small_dialogs_don_t_dim_what_is_under_them(fw, world, st, name, number, cleared):

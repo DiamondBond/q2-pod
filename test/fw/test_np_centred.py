@@ -380,9 +380,11 @@ def test_light_mode_tints_the_paper_channel_by_channel(fw, ui, mcl, st, rgb, dar
     assert ground(fw) == rgba(want[0] << 16 | want[1] << 8 | want[2])
 
 
-def test_the_volume_over_centred_s_bar_papers_it_and_its_times_in_the_ground(fw, ui, page):
+@pytest.mark.parametrize('t', [MINIMAL, CLASSIC], ids=['Minimal', 'Classic'])
+def test_the_volume_over_centred_s_bar_papers_it_and_its_times_in_the_ground(fw, ui, mcl, st, t):
     """The times sit beside the bar, as Classic's: the volume takes their boxes and the bar's rows. The bar's track
     shows what is under it, so the progress is papered over first."""
+    page = Page(fw, ui, mcl, st, t)
     Cover(fw, ui, page, (30, 60, 160))
     dialog = ui.widget(ui.wm, 'volume_dialog', 0, 0, 375, 320)
     vol = ui.widget(dialog, 'slider_vol', 0, 100, 375, 40)

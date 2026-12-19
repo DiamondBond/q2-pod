@@ -6912,7 +6912,7 @@ def title_value(r):  # (title, value) of a value row, or None
     return (kids[1]['text'],v[0]) if v else None
 assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Status Bar','Theme'),('Time in Title','Only on Home'),('Show Wordmark','Off'),('Show Sample Rate','Off'),('Light Mode','On'),
                                                            ('Accent','Classic Blue'),('Rounded Corners','Off'),('Home','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Battery','Icon'),('Library on Home','On'),('Row Preview','On'),('Row Art','On'),
-                                                           ('Animate Now Playing','On'),('Reduce Motion','Off'),None]  # Hide opens its page: no value (Startup Screen: no GIF)
+                                                           ('Now Playing','Left'),('Animate Now Playing','On'),('Reduce Motion','Off'),None]  # Hide opens its page: no value (Startup Screen: no GIF)
 assert not {'switch_on','switch_off'} & set(dm.icons_set); passed()
 # Controls' switches read On/Off as values under Classic.
 dm,dv=classic_light_display(sub=3)
@@ -7743,7 +7743,7 @@ for mlight,mwant in (('1',0xff6b6d6b),('0',0xff949294)):
     end(sk,slabels[0]); end(sk,srows[0]); end(sk,sw)
 passed()
 # Classic's halves. With ROUNDED=1 and NPCENTRED=1 stored, the band is a pill and Now Playing
-# stays Classic's own page. LIGHT=0 is
+# opens Centred. LIGHT=0 is
 # its dark half (no flip: stock's black and white), LIGHT=1 its light half on #ffffff and #000000, each
 # its own scheme row. Modern, booted on the same keys, takes all three. Minimal and Modern keep one
 # row for both halves: their Light Mode is the run-time flip.
@@ -7756,7 +7756,7 @@ hidden=dict(LIGHT='0',ROUNDED='1',NPCENTRED='1')
 nk=Machine(); classic_light(nk); nk.config.update(hidden)
 assert lit(nk)==0 and style_color(nk,0xff000000,'bg_color')[1]==0xff000000 and style_color(nk,0xffffffff)[1]==0xffffffff
 nw,_=nk.page_list(5,extent=1000); nk.paint(nw); inset=O['SEL_INSET']
-assert [(c['rect'],c['radius']) for c in nk.rounded]==[((inset,0,240-2*inset,48),24)] and np_loaded(nk)==['playing_page']
+assert [(c['rect'],c['radius']) for c in nk.rounded]==[((inset,0,240-2*inset,48),24)] and np_loaded(nk)==['playing_page_stock']
 nl=Machine(); classic_light(nl); nl.config.update(hidden,LIGHT='1')
 assert lit(nl)==1 and half_of(nl)!=half_of(nk)
 assert style_color(nl,0xff000000,'bg_color')[1]==0xffffffff and style_color(nl,0xffffffff)[1]==0xff000000
@@ -7790,7 +7790,7 @@ for mode,stored,want in ((1,'0',light_row),(2,'1',dark_row)):
 passed()
 # THEME=1: its Appearance is Theme and Classic's own options.
 m,view,rows=display({'THEME':'1'},setup=classic_light)
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Animate Now Playing: On','Reduce Motion: Off','Hide']; passed()
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Animate Now Playing: On','Reduce Motion: Off','Hide']; passed()
 # Classic's Accent is Classic Blue (its own row) by default and for a stored value
 # Classic does not offer (Ivory, 7) or cannot read (15). The picker offers the shared colours,
 # then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
@@ -7810,7 +7810,7 @@ passed()
 # key is read 15th, after CLASSIC_LIGHT_ACCENT, on unless chosen; Centre writes the next value under the theme's
 # key; the stored value picks the set the first system_bar boots: Off classic-light-text, On (or unreadable) classic-light.
 m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][14]
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Animate Now Playing: On','Reduce Motion: Off','Hide']
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Animate Now Playing: On','Reduce Motion: Off','Hide']
 assert m.config_reads[15:21]==[('/mnt/data/config.ini','IPOD',k,v) for k,v in (('STATUSBAR','0'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]
 assert art_boot({})==art_boot({'ROWART':'1'})==art_boot({'ROWART':'2'})==['classic-light_system_bar']
 assert art_boot({'ROWART':'0'})==['classic-light-text_system_bar']

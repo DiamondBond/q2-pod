@@ -32,5 +32,6 @@
     <value label="Off" set="classic-light-text"/>
     <value label="On" set="classic-light"/>
   </option>
+  <option setting="np_layout" preset="ipod"/>
   <!-- the Lock Screen's At a Glance: the shine across slide to unlock (patch/lock_glance.c), Classic's alone, not here -->
 </theme>

@@ -248,7 +248,7 @@ void np_centred_open(widget_t *win) {
     stop_timer(&nc.timer);
     nc.win = nc.icons = (void *)0;
     nc.read = 0;
-    if (!win || np_layout() != NP_CENTRED) return;
+    if (!win || st.np_open_layout != NP_CENTRED) return;
     nc.win = win;
     nc.icons = widget_lookup(win, "view_buttons", 1);
     nc.x0 = 1 << 20;

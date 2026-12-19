@@ -160,6 +160,7 @@
     <value label="Off" set="classic-light-text"/>
     <value label="On" set="classic-light"/>
   </option>
+  <option setting="np_layout" preset="ipod"/>
   <!-- How things move. A window kind with no ms keeps its asset's hint, or none: pages open as Minimal's do. The selection jumps, with no glide and no bump. Cover Flow's step follows its goal: under easing="follow",
        ms is the follow's time constant, not the run's length. Cover Flow opens and closes as an iPod classic's does:
        the page underneath splits between Home's list and its art and slides apart (patch/window_split.c). -->

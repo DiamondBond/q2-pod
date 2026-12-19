@@ -187,7 +187,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     }
     /* Pills, like the progress capsule: a non-zero fill is at least round, never a sliver. Over
      * Classic's Now Playing, its own bar. */
-    if (!np || !ipod_bar(canvas, bar.x, bar.y, bar.w, w, 0)) {
+    if (!np || st.np_open_layout != NP_IPOD || !ipod_bar(canvas, bar.x, bar.y, bar.w, w, 0)) {
         fill_box(canvas, &bar,
                  np && np_centred() ? NP_CENT_TRACK : RGBA(np ? TRACK_COLOR : VOL_PANEL_TRACK),
                  bar.h / 2);

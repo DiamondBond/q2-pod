@@ -173,6 +173,7 @@ typedef struct {
     widget_t *np_win, *np_pos, *np_album, *np_slider, *np_remain, *np_elapsed, *np_cover, *np_title;
     int np_bold;                 /* the title's font: theme_font's face | px << 2, -1 not set yet */
     widget_t *np_slide, *np_lrc; /* the art/lyrics/info pages and the lyric lines' scroll_view */
+    int np_open_layout;          /* NP_* on this page. Appearance changes the next one. */
     int np_full; /* Now Playing's full-screen lyrics (np_lyrics.c np_full): 2 the iPod page's */
     unsigned *np_spin; /* theme_pictures.c's cropped source, only while a cover can turn */
     /* The full-screen art's song name, its shade and its window, the fade's step and timer
