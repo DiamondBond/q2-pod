@@ -388,7 +388,8 @@ int library_count(const char *sql) {
 }
 int on_home_music_onclick(void *ctx, void *e) { return 0; }
 int on_home_stream_onclick(void *ctx, void *e) { return 0; }
-int widget_layout(void *w) { return 0; }
+static void *laid_out;
+int widget_layout(void *w) { laid_out = w; return 0; }
 void list_row_show(void *row, int on) {}
 int widget_paint(void *w, void *c) { return 0; }
 int widget_set_prop_str(void *x, const char *k, const char *v) {
@@ -398,10 +399,11 @@ int widget_set_prop_str(void *x, const char *k, const char *v) {
 int widget_destroy(void *w) { return 0; }
 int canvas_translate(void *c, int x, int y) { return 0; }
 /* Stock's off-screen canvas, when offline_ok: the screen's size and BGRA8888 format, its pixels offline[] */
-static int offline_ok;
+static int offline_ok, offline_asks;
 static unsigned offline[320 * 375];
 static char offline_lcd[0x200], offline_canvas[0x100];
 void *canvas_offline_create(unsigned ww, unsigned h, unsigned f) {
+    ++offline_asks;
     if (!offline_ok) return 0;
     assert(ww == 375 && h == 320 && f == LCD_BGRA8888);
     *(void **)(offline_canvas + CANVAS_LCD) = offline_lcd;
@@ -547,7 +549,7 @@ static unsigned texel(unsigned p) { return (p & 0xff00ff00u) | (p & 255u) << 16 
    textures' order. */
 static unsigned drawn_format; /* the last frame drawn's: 3, the screen's BGRA8888, is copied */
 static int alpha_ok, drawn_opaque; /* a frame of straight alpha may be drawn (the landing's); the last was opaque */
-static int frames, frame_fail, tex_fail, locks, draws, drawn[4];
+static int frames, frame_fail, frame_asks, tex_fail, locks, draws, drawn[4];
 static unsigned shown[CF_VIEW_H * CF_VIEW_W];
 #undef calloc /* the payload's calloc is this shim; the tests' own is libc's */
 void *calloc(size_t, size_t);
@@ -615,6 +617,7 @@ int shim_wake(sem_t *s) {
 }
 void shim_install(void) { clock_ms += half_ms; }
 void *bitmap_create_ex(unsigned ww, unsigned h, unsigned line, unsigned format) {
+    ++frame_asks;
     if (frame_fail) return 0;
     unsigned *b = calloc(1, 0x48);
     b[0] = ww, b[1] = h, b[2] = line, ((unsigned short *)b)[7] = format;
@@ -8275,6 +8278,9 @@ static void reduced_motion(void) {
     for (int mid = 0; mid < 2; ++mid) { /* on before the page opens; on with the panel turning */
         reduce_motion = !mid;
         open_page();
+        int created = frame_asks, captured = offline_asks;
+        frame_fail = !mid; /* no room for a turn, still room for the panel */
+        laid_out = 0;
         widget *s = slide(), *cv = &w[s->parent];
         int a = 0;
         while (strcmp(names[a], "Folder")) ++a;
@@ -8290,6 +8296,8 @@ static void reduced_motion(void) {
         }
         widget *panel = panel_of();
         assert(!coverflow_turning() && !timer_fn && panel && panel->visible && frames == 1 && !s->visible);
+        assert(laid_out == panel);
+        frame_fail = 0;
         static int canvas[32];
         static char lcd[0x200];
         *(void **)((char *)canvas + CANVAS_LCD) = lcd;
@@ -8305,6 +8313,7 @@ static void reduced_motion(void) {
         top_window = page;
         key(KEY_RETURN);
         assert(!coverflow_turning() && !timer_fn && s->visible && cv->visible && !cv->numb && frames == 1);
+        assert(frame_asks == created + mid && offline_asks == captured + mid); /* only the animated open */
         close_page();
         assert(!frames);
     }
@@ -8390,19 +8399,28 @@ static void reduced_thumb(void) {
             th_rest();
             assert(!*offset);
         }
-        /* A tap on the cover beside once a flick has let go: with Reduce Motion the covers are there, so it is taken,
-           the count still draining or not; without, they are still coasting, and it isn't. */
+        /* A tap before the lift registers mustn't open the album named ahead of the moving covers.
+           Once landed, the next tap steps one cover even while the count towards letters drains. */
         for (int on = 0; !big && on < 2; ++on) {
             reduce_motion = on, *index = 3, clock_ms += 3000;
             th_down();
-            th_spin(100, 400);
+            for (int i = 0; i < 24; ++i) th_pass(-9, 17);
             wheel_held = 0;
-            for (int i = 0; i < 5; ++i) th_pass(0, 17);
+            th_pass(0, 17);
+            assert(th[T_ON] && th[T_POS] != th[T_GOAL]);
+            int at = *index, from = *offset, mid = CF_TOP + 80, g = glides;
+            touch_at(EVT_POINTER_DOWN, CF_CX, mid, clock_ms);
+            assert(*index == at && *offset == from);
+            touch_at(EVT_POINTER_UP_BEFORE, CF_CX, mid, clock_ms + 80);
+            assert(!timer_fn && glides == g);
+            for (int i = 0; i < 4; ++i) th_pass(0, 17);
             assert(th[T_ON]);
-            int at = *index, side = CF_CX + CF_X1 * CF_EYE / (CF_EYE + CF_Z1), mid = CF_TOP + 80;
-            touch_at(EVT_POINTER_DOWN, side, mid, 0), touch_at(EVT_POINTER_UP_BEFORE, side, mid, 80);
+            int side = CF_CX + CF_X1 * CF_EYE / (CF_EYE + CF_Z1);
+            touch_at(EVT_POINTER_DOWN, side, mid, clock_ms);
+            touch_at(EVT_POINTER_UP_BEFORE, side, mid, clock_ms + 80);
             cf_thumb(th);
-            assert(on ? !th[T_ON] && *index != at : th[T_ON] && *index == at);
+            assert(on ? !th[T_ON] && glides == g + 1 && glide_goal == -shipped.stride
+                      : th[T_ON] && glides == g && *index == at);
             th_rest();
         }
         leave_page();
