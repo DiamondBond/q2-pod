@@ -102,7 +102,8 @@ void btmeta_poll(void) {
         return;
     }
     unsigned t = time_now_ms(), at, n;
-    if (!__atomic_exchange_n(&refresh, 0, __ATOMIC_ACQUIRE) && (int)(t - next) < 0) return;
+    int refreshed = __atomic_exchange_n(&refresh, 0, __ATOMIC_ACQUIRE);
+    if (!refreshed && (int)(t - next) < 0) return;
     next = t + 250;
     hide_sync();
     int status = mclGetPlayStatus(); /* 1 stopped, 2 playing, 3 paused */
@@ -139,6 +140,9 @@ void btmeta_poll(void) {
                     title, artist, album, genre, total * 1000, place);
     unsigned key = fnv(FNV_SEED, (const unsigned char *)text);
     int expected = bm.sec + (bm.playing ? (int)((t - bm.at) / 1000) : 0);
+    /* A quick skip between hidden songs can change only the clock. Keep the
+     * old key invalid until the write succeeds, even inside the seek tolerance. */
+    if (refreshed && sec < expected) bm.key = 0;
     if (key == bm.key && sec <= expected + SEEK_S && sec + SEEK_S >= expected && !bm.seek_pending)
         return;
     tk_snprintf(text + k, sizeof text - (unsigned)k, "position=%d\nnow=%u\n", sec * 1000,

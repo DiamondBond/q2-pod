@@ -125,7 +125,8 @@ def bluetooth_page(fw):
 
 
 @pytest.mark.parametrize('hidden', [True, False])
-def test_a_track_start_between_two_clicks_does_not_leave_the_wrong_title(fw, hidden):
+@pytest.mark.parametrize('fail_rename', [False, True])
+def test_a_quick_skip_between_two_clicks_uses_the_final_setting(fw, hidden, fail_rename):
     from test_nav_painters import click
     ui, win, view = bluetooth_page(fw)
     r = Receiver(fw, BTH1A2B3C4D5E6F=int(hidden))
@@ -134,10 +135,22 @@ def test_a_track_start_between_two_clicks_does_not_leave_the_wrong_title(fw, hid
     fw.mock('write_int_config', lambda v, section, key, *_: r.config.values.update({C.string_at(key): str(v).encode()}) or 0)
     fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     item = view.children[8]
+    # Two seconds into the first song, inside the usual three-second tolerance.
+    assert r.poll(ms=2000) is None
     click(ui, item)
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Second\0', 7)
     r.track_starts()
     click(ui, item)
-    assert r.poll(ms=1) is None
+    r.files.fail_rename = fail_rename
+    update = r.poll(ms=1)
+    if fail_rename:
+        assert update is None
+        r.files.fail_rename = False
+        assert r.poll(ms=1) is None  # no extra poll on failure
+        update = r.poll()
+    assert (b'title=Q2 Pod\n' if hidden else b'title=Second\n') in update
+    assert b'position=0\n' in update
     assert r.poll() is None
 
 

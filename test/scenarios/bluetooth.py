@@ -64,10 +64,9 @@ assert 'checkPairDev' not in [c[0] for c in link.calls]; passed()
 # The stock track-start call only signals the UI. No libbtctl send can bypass privacy.
 from build import BT_TRACK
 assert struct.unpack_from('<I',demo,fileoff(demo,BT_TRACK[0]))[0]==jal(payload_syms['btmeta_refresh'])
-track=BtTrackMachine([(a_mac,3)]); track.present.add('/mnt/data/config.ini')
+track=BtTrackMachine([(a_mac,3)])
 assert track.send()==[]
-track.config['BTHAAAAAAAAAAAA']='1'; assert track.send()==[]
-track.links=[[b_mac,3]]; assert track.send()==[]; passed()
+assert [c[2:] for c in track.calls if c[0]=='stock_loop_futex']==[(129,1)]; passed()
 
 ov=OutputVolumeMachine(); assert ov.output(1)==20  # first connection inherits the current level
 ov.save(65)

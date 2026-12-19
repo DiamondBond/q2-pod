@@ -2648,12 +2648,12 @@ def btitem(out, daemon):
     run('llvm-objcopy', '-O', 'binary', '--only-section=.text', obj, out/'btitem.bin')
     code = (out/'btitem.bin').read_bytes()
     check(0 < len(code) <= end - start, 'GetItemAttributes outgrew its handler')
-    # Debug logging uses a3, the incoming length. Save it in the free word
-    # above the dispatcher's gp spill and restore it after the log call.
     data = bytearray(daemon)
     data[start:start + len(code)] = code
     def jump(pc, dest, op=0x10000000):
         return op | (((dest - pc - 4) // 4) & 0xffff)
+    # Debug logging uses a3, the incoming length. Save it in the free word
+    # above the dispatcher's gp spill and restore it after the log call.
     struct.pack_into('<I', data, 0x3ec44, jump(0x3ec44, 0x3c298, 0x14400000))
     struct.pack_into('<I', data, 0x3ed30, jump(0x3ed30, 0x3c2a0))
     struct.pack_into('<4I', data, 0x3c298, jump(0x3c298, 0x3ece8), 0xafa7001c,
