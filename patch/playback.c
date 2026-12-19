@@ -35,7 +35,7 @@ extern void albumskip_loaded(void *, int); /* albumskip.c */
 _Static_assert(QUEUE_LIMIT <= 65536, "group and rank must fit in 16 bits");
 typedef struct {
     unsigned index;
-    unsigned short group, track; /* scratch for make_order */
+    unsigned short group, track; /* scratch for make_order and moving a group */
 } entry;
 typedef struct {
     void *record;
@@ -638,7 +638,12 @@ static int group_queue(void *q, int keep) {
         if (rows) rows[i] = (queue_row){ r, i };
     }
     if (rows && (!s.shuffle || s.shuffle == 3)) {
-        qsort(rows, n, sizeof *rows, group_before);
+        /* An album or folder already in play order needs only the adjacent checks. */
+        for (unsigned i = 1; i < n; ++i)
+            if (group_before(rows + i - 1, rows + i) > 0) {
+                qsort(rows, n, sizeof *rows, group_before);
+                break;
+            }
         for (unsigned i = 0; i < n; ++i) s.ranks[rows[i].ordinal] = (unsigned short)i;
     }
     s.dirty = 1;
@@ -1363,8 +1368,21 @@ int playback_group_skip(int forward) {
          * past the track left; it moves in front of it, so the groups between still play. A plain
          * ordered Repeat All round is left as it was. */
         if (s.cursor > left && (s.shuffle || s.repeat != 5)) {
-            for (unsigned i = s.cursor, to = left; i < s.n; ++i)
-                if (s.groups[s.order[i].index] == group) move_back(i, to++);
+            /* A queue edit can split a group. Collect its tracks in the spare half
+             * of the order, then the displaced tracks, preserving both orders. */
+            unsigned to = left, end = s.cursor;
+            for (unsigned i = s.cursor; i < s.n; ++i) {
+                unsigned x = s.order[i].index;
+                if (s.groups[x] == group) {
+                    s.order[to++].track = (unsigned short)x;
+                    end = i + 1;
+                }
+            }
+            for (unsigned i = left; i < end; ++i) {
+                unsigned x = s.order[i].index;
+                if (s.groups[x] != group) s.order[to++].track = (unsigned short)x;
+            }
+            for (unsigned i = left; i < end; ++i) s.order[i].index = s.order[i].track;
             s.cursor = left;
         }
         for (unsigned i = 0; i < s.n; ++i)

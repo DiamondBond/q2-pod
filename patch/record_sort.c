@@ -51,18 +51,34 @@ static void swap(struct rows *s, unsigned a, unsigned b) {
     memcpy(y, s->swap, REC_SIZE);
 }
 
+/* Shift [first, last) right one row, from the end. A block's first row
+ * takes the preceding block's last row in a separate copy. */
+static void shift(struct rows *s, unsigned first, unsigned last) {
+    while (last > first) {
+        unsigned n = (s->start + last) % BLOCK_ROWS;
+        if (!n) {
+            move(s, last, last - 1);
+            --last;
+        } else {
+            if (n > last - first) n = last - first;
+            char *src = row(s, last - n);
+            memmove(src + REC_SIZE, src, n * REC_SIZE);
+            last -= n;
+        }
+    }
+}
+
 /* _algo_insertion_sort_if, for 200 rows or fewer */
 static void insertion(struct rows *s, unsigned n) {
     unsigned r = 0;
     for (unsigned b = 1; b < n; ++b) {
         move(s, SPARE, b);
-        int front = before(s, SPARE, 0, &r);
-        unsigned at = b;
-        while (at && (front || before(s, SPARE, at - 1, &r))) {
-            move(s, at, at - 1);
-            --at;
+        unsigned at = before(s, SPARE, 0, &r) ? 0 : b;
+        while (at && before(s, SPARE, at - 1, &r)) --at;
+        if (at != b) {
+            shift(s, at, b);
+            move(s, at, SPARE);
         }
-        if (at != b) move(s, at, SPARE);
     }
 }
 

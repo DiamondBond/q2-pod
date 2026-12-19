@@ -509,6 +509,8 @@ def row_guards(path, stock):
             else:
                 raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
 
+    rejects(build.patch_sort_digits, [start + offset for start, clear, *_ in build.SORT_DIGITS
+                                      for offset in (-clear, *range(0, 268, 4))])
     rejects(build.patch_deque_strings, [site for size, at, release, *_ in build.QUEUE_ROWS
                                         for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
     rejects(build.patch_cover_rows, [back + 4 for *_, back, slot in build.COVER_ROWS])

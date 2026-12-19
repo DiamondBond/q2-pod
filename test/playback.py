@@ -218,6 +218,17 @@ for shuffle in (1,2,3,4):
     checks+=1
 m=PlaybackMachine(); m.options(0,5,0); assert m.fn('playback_place',m.current())==m.current(); checks+=1
 
+# Only a queue out of group and track order needs the sort, even if the
+# first inversion comes at the last track.
+for tracks in ((1, 2, 3, 4), (1, 2, 4, 3)):
+    m=PlaybackMachine()
+    m.install([(str(i),f'/L/{i}.flac','L',1,i,0,0) for i in tracks])
+    sorts=[]
+    m.u.hook_add(UC_HOOK_CODE, lambda *_: sorts.append(1), begin=syms['qsort@GLIBC_2.0'], end=syms['qsort@GLIBC_2.0'])
+    assert m.fn('playback_set',0,0)==1 and len(sorts)==int(tracks[-1]==3)
+    assert [tracks[i] for i in m.sequence()]==[1,2,3,4]
+    checks+=1
+
 # Over SAVE_LIMIT (999) tracks nothing is saved, and an older snapshot goes.
 for n,kept in ((999,True),(1000,False)):
     m=PlaybackMachine({'/mnt/data/ringnav-queue':b'old'}); m.budget=100000000; m.install([(f't{i}',f'/L/{i}.flac','L',1,i,0,0) for i in range(n)])

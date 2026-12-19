@@ -1536,6 +1536,17 @@ def test_a_group_skip_back_plays_where_it_lands(fw, player):
     assert player.pending() == [] and player.history() == before[:before.index(order[3])] + [order[0]]
 
 
+def test_previous_album_regroups_split_tracks_without_reordering_the_rest(player):
+    order = [6, 1, 7, 5, 3, 4, 0, 2]
+    cycle = order[::-1]
+    plan(player, order, cursor=1, groups=[0, 1, 2, 1, 0, 0, 6, 7], cycle=cycle, shuffle=3)
+    player.load(player.albums(8), 1)
+    player.s.hn = 2
+    player.s.history[0], player.s.history[1] = 4, 1
+    assert player.group_skip(0) == 1 and player.mcl.pos == 5 and player.s.cursor == 1
+    assert player.order() == [6, 5, 4, 0, 1, 7, 3, 2] and player.cycle() == cycle
+
+
 def test_a_group_skip_back_at_a_rounds_start_leaves_no_album_behind(fw, player):
     """Shuffle Albums and Repeat All: Previous Album at a new round's first album goes back to the last round's last
     album, which plays on, and the new round's other albums still play after it."""

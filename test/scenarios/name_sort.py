@@ -23,8 +23,8 @@ class NameMachine(SortMachine):
     are (no pointer as "(null)"), atoi stops at 32 bits; stock's two pinyin calls copy their input, a stand-in, so a
     pair the hook leaves to stock is answered by stock's own body both ways. Records and strings stay where they are,
     rewritten for each pair; entries to stock's bodies and instructions are counted."""
-    def __init__(self):
-        super().__init__()
+    def __init__(self, patched=True):
+        super().__init__(patched)
         for n in ('snprintf@GLIBC_2.0', 'atoi@GLIBC_2.0', 'utf8_to_pinyin', 'utf8_2_pinyin'): self.handlers[syms[n]] = 'n:' + n
         self.stock_runs = self.insns = 0
         for at in STOCK: self.u.hook_add(UC_HOOK_CODE, lambda *_: setattr(self, 'stock_runs', self.stock_runs + 1), begin=at, end=at)
@@ -70,6 +70,25 @@ class NameMachine(SortMachine):
 
 
 m = NameMachine()
+# Exercise both file name orders, both folder orders and the two title bodies
+# against the unmodified V1.39 comparator. Avoid articles here so the title
+# trampolines and the original entries trim the same text.
+original = NameMachine(False)
+for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510),
+                 (0x5ce954, 0x5ce954), *zip(ENTRY, STOCK)):
+    for a, b in ((b'', b'x'), (b'1', b'2'), (b'X2', b'X10'), (b'x02', b'x2'),
+                 (b'X2', b'x10'), (b'XYZ', b'XY9'), (b'X1y3', b'X1y12'),
+                 (b'x2147483648', b'x99999999999'), (b'x00000000009', b'x9'),
+                 ('音楽 2'.encode(), '音楽 10'.encode()), (b'x'*1022 + b'2', b'x'*1022 + b'10')):
+        pair = ((a, a, 8), (b, b, 8))
+        x, y = original.records(*pair)
+        p, q = m.records(*pair)
+        for first, second, left, right in ((x, y, p, q), (y, x, q, p)):
+            assert original.less(old, first, second) == m.less(new, left, right), (hex(old), a, b)
+            if len(a) == 1023:
+                assert sum(c[0].startswith('strlen@') for c in original.calls) >= 2048
+                assert sum(c[0].startswith('strlen@') for c in m.calls) <= 2
+passed()
 assert len(CASES) > 60
 for label, a, b, default, japanese, handed in CASES:
     for jp in (0, 1):

@@ -894,6 +894,17 @@ COPY_CALLS = ((0x5bfda4, 0x24c6fb5c), (0x5cdc24, 0x24c606ac), (0x5cf378, 0x24c60
 # marked rows: jal ringnav_playlist_add (playlists.c), which adds one marked song on the UI thread.
 PLAYLIST_ADD_THREAD = 0x4b4cd0
 SORT_TRIMS = (0x5d0900, 0x5d096c, 0x5d1218, 0x5d1284)
+# V1.39's two number scans per comparator. First strlen load, bytes back to
+# the left index clear, then each loop's registers (index, digit count,
+# position of the first digit, destination buffer).
+SORT_DIGITS = (
+    (0x5caf50, 40, (19, 20, 21, 22), (20, 22, 19, 23)),  # folders
+    (0x5ce244, 40, (19, 20, 21, 22), (20, 22, 19, 23)),
+    (0x5cb66c, 52, (20, 21, 19, 22), (21, 22, 20, 23)),  # file names
+    (0x5ceab0, 52, (20, 21, 19, 22), (21, 22, 20, 23)),
+    (0x5d09cc, 40, (21, 22, 19, 20), (21, 22, 20, 23)),  # library titles
+    (0x5d12e4, 40, (21, 22, 19, 20), (21, 22, 20, 23)),
+)
 # Every jalr algo_sort_if on a list just read becomes jal ringnav_record_sort (patch/record_sort.c).
 # The query helpers and toolsLoadDirectory load t9 immediately before the call. getAllOftenRecord
 # and the five getMusicByAlbum variants load it before setting up the first iterator.
@@ -2815,6 +2826,50 @@ def check_words(data, start, expected, purpose):
     check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, start)) == expected,
           f'{start:#x}: unexpected {purpose}')
 
+def patch_sort_digits(data, lw):  # pragma: no mutate block
+    """Read the current name byte once instead of taking strlen and asking libc for its digit class."""
+    from ipod import branch, patch_word
+    def step(reg): return 0x24000001 | reg << 21 | reg << 16  # addiu reg,reg,1
+
+    for start, clear, left, right in SORT_DIGITS:
+        # Testing the current byte for NUL requires both walks to start at
+        # zero and never skip a byte, including in the loop back delay slots.
+        x, _, first, _ = left
+        y, _, second, _ = right
+        check_words(data, start - clear, (x << 11 | 0x25,), 'left sort index')
+        check_words(data, start + 100, (0x1000ffe6, step(x), 0x2402ffff, 0x1002fffc | first << 21, 0),
+                    'left sort loop back')
+        check_words(data, start + 120, (0x0000b025, y << 11 | 0x25, 0x2400ffff | second << 16,
+                                        0x10000012, 0x27b70028), 'right sort index')
+        check_words(data, start + 204, (step(y),), 'right sort step')
+        check_words(data, start + 244, (0x10000005, 0, 0x2402ffff, 0x1002fff3 | second << 21,
+                                        step(y), step(y) | 0xffff), 'right sort loop back')
+        # The left loop's digit test follows its bounds check. The right one's
+        # precedes it. Keep both loops' index updates and ten-digit copies.
+        for at, base, regs, test, end, offset in (
+                (start, 16, left, start + 36, start + 120, 0x1668),
+                (start + 208, 17, right, start + 140, start + 268, 0x1658)):
+            index, digits, pos, buf = regs
+            address = base << 21 | index << 16 | 0x1821  # addu v1, name, index
+            limit = 0x2802000a | digits << 21  # slti v0, digits, 10
+            gate = branch(0x10400000, at + 28, end) if base == 16 else branch(0x14400000, at + 28, test)
+            old = (lw['strlen'], 0x0320f809, base << 21 | 0x2025, index << 21 | 0x2102b,
+                   branch(0x10400000, at + 16, end), 0x8fbc0020, limit, gate, lw['__ctype_b_loc'])
+            check_words(data, test, (0x0320f809, 0, address, 0x8c420000, 0x80630000, 0x00032040,
+                                     0x00441021, 0x94420000, 0x30420800,
+                                     0x10400008 if base == 16 else 0x10400012, 0x8fbc0020),
+                        'sort digit test')
+            check_words(data, test + 44, (pos << 16 | 0x1027, index << 21 | pos << 11 | 0x2000a,
+                                          buf << 21 | digits << 16 | 0x1021, step(digits),
+                                          0xa0430000 | offset), 'sort digit copy')
+            # Indices start at zero and advance one byte at a time. Stop at NUL
+            # or ten digits. Stock's isdigit is true for bytes '0' through '9'.
+            new = (address, 0x90630000, limit, branch(0x10600000, at + 12, end),  # lbu v1,0(v1)
+                   0x2468ffd0, branch(0x10400000, at + 20, end), 0x2d02000a,  # v0 = (unsigned)(v1-'0') < 10
+                   branch(0x10000000, at + 28, test + 36), 0)
+            for i, (before, after) in enumerate(zip(old, new, strict=True)):
+                patch_word(data, at + i*4, before, after, 'scan a sort key for its first number')
+
 def patch_listing_strings(data, lw, syms):  # pragma: no mutate block
     """Keep one mutable copy per listing row. The other string lasts through the push on the stack."""
     from ipod import branch, patch_word
@@ -3351,6 +3406,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, PLAYLIST_ADD_THREAD, 0x0320f809, jal(ps['ringnav_playlist_add']), "one song's add runs on the UI thread")
     patch_listing_strings(patched, lw, syms)
     patch_deque_strings(patched, lw)
+    patch_sort_digits(patched, lw)
     # SQLite's strings live through the callback. Borrow them for the row at sp+24:
     # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's
     # validation, number conversions and push in place, and skip freeing borrowed text.

@@ -1898,8 +1898,8 @@ class SongBindMachine(Machine):
         return super().hook(u,address,size,unused)
 
 class SortMachine(Machine):
-    def __init__(self):
-        super().__init__(); self.handlers.pop(syms['toolsTrimLeft']); self.mock('strlen@GLIBC_2.0','snprintf@GLIBC_2.0')
+    def __init__(self, patched=True):
+        super().__init__(patched); self.handlers.pop(syms['toolsTrimLeft']); self.mock('strlen@GLIBC_2.0','snprintf@GLIBC_2.0')
         for n in ('__ctype_b_loc@GLIBC_2.3','__ctype_tolower_loc@GLIBC_2.3','strncmp@GLIBC_2.0','atoi@GLIBC_2.0',
                   'strcasecmp@GLIBC_2.0','strcmp@GLIBC_2.0','strncpy@GLIBC_2.0'): self.handlers[syms[n]]='s:'+n
         b=self.alloc(0x400); t=self.alloc(0x600)  # glibc's tables from -128 to 255: the digit class, ASCII lowercase

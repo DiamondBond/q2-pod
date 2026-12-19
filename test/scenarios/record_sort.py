@@ -78,6 +78,15 @@ for case in ALBUM_ORDER:  # stock's questions and order, every row whole, nothin
     m.sort()
     assert m.asked == case['count'] and fnv(m.serials()) == case['order'] and not m.stock, (case['n'], m.asked)
     m.whole()
+# Inserting at the front of a reverse-sorted list shifts 19,900 rows.
+# Move each contiguous part together, including across several block boundaries.
+m = RowsMachine(range(200, 0, -1), [0] * 200)
+m.sort()
+assert m.serials() == list(range(199, -1, -1)) and m.asked == 199
+m.whole()
+copies = [c for c in m.calls if c[0] in ('memcpy', 'memmove')]
+assert len(copies) < 3500 and any(c[3] == 15 * 0x58 for c in copies)
+passed()
 m = RowsMachine([2, 9, 1, 9], [0] * 4)
 m.sort(less=OFTEN_LESS)
 assert m.serials() == [1, 3, 0, 2] and not m.stock
