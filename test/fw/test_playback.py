@@ -1418,17 +1418,30 @@ def play_next(fw, player, mcl, size, pos, n):
 
 
 @pytest.mark.parametrize('pos', [0, 3, 5, 6])  # the first of 7, the middle, the one before the last, the last
-@pytest.mark.parametrize('n', [1, 2, 9])
+@pytest.mark.parametrize('n', [0, 1, 2, 6, 9])
 def test_play_next_lands_after_the_song_playing(fw, player, mcl, pos, n):
     queue, at, _ = play_next(fw, player, mcl, 7, pos, n)
     old, new = [b'/q/%d' % i for i in range(7)], [b'/n/%d' % i for i in range(n)]
     assert at == pos + 1 and queue == old[:pos + 1] + new + old[pos + 1:]
+    if not n: assert not fw.calls('fw_deque_at') and not player.s.dirty
 
 
 def test_play_next_copies_only_the_new_rows(fw, player, mcl):
     """The queue is never held twice: a library-wide one twice over got demo OOM-killed (staged_into)."""
     queue, _, rows = play_next(fw, player, mcl, 50, 10, 3)
     assert len(queue) == 53 and rows.peak == 53 == rows.live()
+    reads = [args[1] for _, args in fw.calls('fw_deque_at')]
+    assert reads[:3] == [0, 1, 2] and sorted(reads[3:]) == list(range(11, 53))
+
+
+def test_remove_moves_whole_rows_once_and_pops_only_the_rejected_song(fw, player):
+    queue = player.load(player.albums(50))
+    before = [C.string_at(r, O['REC_SIZE']) for r in queue]
+    C.c_uint64.from_address(O['MCL_POOL']).value = player.deques.new()
+    assert fw.fn('playback_queue_remove', C.c_int, C.c_uint)(7)
+    assert [C.string_at(r, O['REC_SIZE']) for r in queue] == before[:7] + before[8:] + [before[7]]
+    assert sorted(args[1] for _, args in fw.calls('fw_deque_at')) == list(range(7, 50))
+    assert player.deques[player.handle] == queue[:-1]
 
 
 def test_queue_add_goes_to_the_end(fw, player, mcl):

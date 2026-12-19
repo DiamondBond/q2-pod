@@ -270,6 +270,21 @@ for folder,want in ((0,[1,0]),(1,[1])):
     assert m.sequence()==want
 m=PlaybackMachine(); m.install([('a','/a/1','A',0,0,0,0),('b','/b/1','B',0,0,0,0),('c','/c/1','C',0,0,0,0)],1)
 m.options(0,2,0); assert m.sequence()==[1,2]
+# Play Next rotates the tail in place. One song makes a single cycle, twelve
+# make twelve. Every slot is looked up once, and only whole records move.
+for n in (1, 12):
+    m=PlaybackMachine()
+    m.install([(str(i),f'/L/{i}.flac','L',1,i,0,0) for i in range(97)])
+    q=m.get(syms['mcl_pdeqplaylist'])
+    add=m.deque([m.song(f'new {i}') for i in range(n)])
+    def records(d): return [bytes(m.u.mem_read(r,O['REC_SIZE'])) for r in m.items(d)]
+    old, new=records(q), records(add)
+    assert m.fn('playback_queue_insert',q,add,1)==1
+    assert records(q)==old[:1]+new+old[1:] and records(add)==new
+    assert sorted(c[2] for c in m.calls if c[:2]==('deque_at',q))==list(range(1,97+n))
+    assert sum(c[0]=='memcpy' and c[3]==O['REC_SIZE'] for c in m.calls)==96+2*n
+    checks+=1
+
 # Play Next of an album track the order sorts before the cursor plays next, then the album goes on;
 # a second Play Next before the first plays goes first and keeps the first.
 album=[(f't{k}',f'/a/0{k}','A',1,k,0,0) for k in range(1,7)]

@@ -48,16 +48,19 @@ void *song_swap(void *list, unsigned at, void *row) {
     memcpy(row, tmp, REC_SIZE);
     return dst;
 }
-/* Move each row to its one-based destination. Swapping the displaced row back to i lets
- * us finish the cycle there, without duplicating any strings or allocating another deque. */
+/* Move each row to its one-based destination. The list never grows, so the same
+ * slot holds each displaced row until its cycle is complete. */
 void songs_order(void *list, unsigned *to, unsigned n) {
-    for (unsigned i = 0; i < n; ++i)
-        while (to[i] != i + 1) {
+    for (unsigned i = 0; i < n; ++i) {
+        if (to[i] == i + 1) continue;
+        void *slot = deque_at(list, i);
+        do {
             unsigned j = to[i] - 1;
-            song_swap(list, j, deque_at(list, i));
+            song_swap(list, j, slot);
             to[i] = to[j];
             to[j] = j + 1;
-        }
+        } while (to[i] != i + 1);
+    }
 }
 /* Its rows (*count its result) in a deque of their own; shared with queue_menu.c. */
 void *staged(int (*query)(void *), void *arg, int *count) {

@@ -1438,9 +1438,27 @@ void playback_insert(unsigned at, unsigned n, int next) {
         for (unsigned i = n < PEND_LIMIT ? n : PEND_LIMIT; i-- > 0;) pend_front(at + i);
     playback_save();
 }
-/* Reverses the queue's rows [from, to). */
-static void reverse_rows(void *queue, unsigned from, unsigned to) {
-    while (from + 1 < to) song_swap(queue, from++, deque_at(queue, --to));
+/* Exchange two adjacent runs in place. Save one whole owning row, then fill the gap
+ * from the row left positions ahead, wrapping at the end. Each cycle visits one
+ * residue class modulo gcd(left, right), so consecutive starts cover every row. */
+static void rotate_rows(void *queue, unsigned at, unsigned left, unsigned right) {
+    if (!left || !right) return;
+    char saved[REC_SIZE];
+    unsigned remaining = left + right;
+    for (unsigned start = 0; remaining; ++start) {
+        unsigned i = start;
+        void *gap = deque_at(queue, at + i);
+        memcpy(saved, gap, REC_SIZE);
+        for (;;) {
+            --remaining;
+            i = i < right ? i + left : i - right;
+            if (i == start) break;
+            void *row = deque_at(queue, at + i);
+            memcpy(gap, row, REC_SIZE);
+            gap = row;
+        }
+        memcpy(gap, saved, REC_SIZE);
+    }
 }
 /* Play Next or Add: the tracks land at pos+1 (next) or the end, and every queue index moves with
  * them. The stock side (deque, shuffle pool, last pick, previous index, gapless preload) is kept
@@ -1449,14 +1467,13 @@ static void reverse_rows(void *queue, unsigned from, unsigned to) {
 unsigned playback_queue_insert(void *queue, void *add, int next) {
     unsigned size = deque_size(queue), n = deque_size(add), pos = (unsigned)M(MCL_POS);
     unsigned at = next && pos < size ? pos + 1 : size;
+    if (!n) return at;
     void *pool = P(MCL_POOL, 0);
     for (unsigned i = 0; i < n; ++i) _deque_push_back(queue, deque_at(add, i));
     /* Play Next turns the new rows, the only copies, from the end to at in place: rebuilding the
      * deque held a library-wide queue twice, and two copies of 47,283 songs got demo OOM-killed. */
     if (at < size) {
-        reverse_rows(queue, at, size);
-        reverse_rows(queue, size, size + n);
-        reverse_rows(queue, at, size + n);
+        rotate_rows(queue, at, size - at, n);
         /* An append leaves every old index in place, even with a full shuffle pool. */
         for (unsigned i = 0, count = deque_size(pool); i < count; ++i) {
             int *index = deque_at(pool, i);
@@ -1491,8 +1508,7 @@ int playback_queue_remove(unsigned at) {
     unsigned size = q ? deque_size(q) : 0, pos = (unsigned)M(MCL_POS), k = 0;
     if (at >= size || at == pos) return 0;
     close_preload();
-    reverse_rows(q, at, size);
-    reverse_rows(q, at, size - 1);
+    rotate_rows(q, at, 1, size - at - 1);
     deque_pop_back(q);
     unsigned n = pool ? deque_size(pool) : 0;
     for (unsigned i = 0; i < n; ++i) {

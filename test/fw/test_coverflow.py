@@ -2834,6 +2834,17 @@ def test_filtering_a_unique_list_leaves_the_original_records_in_place(fw):
     assert not fw.calls('fw__create_deque') and not fw.calls('fw_deque_assign')
 
 
+def test_song_order_looks_up_only_moved_rows_once_per_slot(fw):
+    q = Rows(fw)
+    recs = [Rec('A', f'/m/A/{i}.flac') for i in range(7)]
+    tracks = q.rows(r.p for r in recs)
+    before = [C.string_at(r, O['REC_SIZE']) for r in q[tracks]]
+    to = (C.c_uint * 7)(4, 2, 7, 5, 1, 3, 6)
+    fw.fn('songs_order', None, C.c_void_p, C.POINTER(C.c_uint), C.c_uint)(tracks, to, len(to))
+    assert [C.string_at(r, O['REC_SIZE']) for r in q[tracks]] == [before[i] for i in (4, 1, 5, 0, 3, 6, 2)]
+    assert sorted(args[1] for _, args in fw.calls('fw_deque_at')) == [0, 2, 3, 4, 5, 6]
+
+
 def test_order_album_tracks_borrows_a_row_from_the_same_list_and_never_copies_it(fw):
     q = Rows(fw)
     recs = [Rec('B', '/m/B/1.flac'), Rec('A', '/m/A/2.flac'), Rec('A', '/m/A/1.flac'), Rec('B', '/m/B/2.flac')]
