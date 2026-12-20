@@ -174,9 +174,10 @@ B-spline blurs every phase about alike but is soft, so `home_tex` sharpens the f
 once, `[-1,6,-1]/4` across and down (`home_sharpen`), and keeps it inside a border of its edges (a
 texel left and above, two right and below) for the filter's reads past the panel. The art is about
 twice as sharp as a `[1,2,1]/4` softening with bilinear, and its sharpness changes with the phase by
-about a tenth on a photo and a fifth on lettering. A frame costs about 4.8 million instructions,
-2.3 times the bilinear's, five a second while Home shows. Both sharpening passes together take
-about 10.4 million instructions once per 319 × 319 cover. They process red and blue in parallel.
+about a tenth on a photo and a fifth on lettering. A frame costs about 3.65 million instructions,
+five frames a second while Home shows. Each step across a row reuses three of its four texels.
+Both sharpening passes together take about 8.2 million instructions once per 319 × 319 cover.
+They process red and blue in parallel.
 A cover whose zoomed fit passes `DRIFT_TEXELS` (four panels: wider
 than about 2:1, or taller than 5:1), a decode that is not 32-bit, the placeholder and Full stay still and unzoomed,
 drawn by the stock fill. Nothing is stored: the pan's phase counts only time shown, so leaving

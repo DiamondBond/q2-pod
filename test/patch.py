@@ -6048,7 +6048,8 @@ instructions[0]=0; paint_home(); filter_cost=instructions[0]; c=tex_of(638,638)
 assert drawn()==framed(c,t) and len(drifts())==1
 m.art_size=(1914,1914); m.pixels.clear(); m.byte(syms['g_playcover_type'],1)
 instructions[0]=0; paint_home(); big_cost=instructions[0]; m.u.hook_del(pan_counter); c=tex_of(1914,1914); assert drawn()==framed(c,t); passed()
-assert filter_cost < 30_000_000 and big_cost < 42_000_000, (filter_cost, big_cost)
+assert frame_cost < 4_200_000, frame_cost
+assert filter_cost < 25_000_000 and big_cost < 36_000_000, (filter_cost, big_cost)
 # A player cover too long for DRIFT_TEXELS stays still, even with a Coverflow thumbnail that
 # could pan; neither arms the timer.
 m.art_sizes={'externpic.jpg':(4000,100)}; m.byte(syms['g_playcover_type'],2); m.advance(TICK); paint_home(); m.advance(TICK); paint_home()

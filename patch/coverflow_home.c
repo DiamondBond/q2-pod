@@ -202,22 +202,29 @@ HOT unsigned sharpen_rb(unsigned prev, unsigned c, unsigned next) {
     return ((v >> 2 & (keep - (keep >> 10))) | (high - (high >> 11))) & mask;
 }
 
+HOT unsigned sharpen_pixel(unsigned prev, unsigned c, unsigned next) {
+    return 0xff000000u | sharpen_rb(prev, c, next) | sharpened(prev >> 8, c >> 8, next >> 8) << 8;
+}
+
 /* [-1,6,-1]/4 along n opaque texels step apart, in place, rounded and clamped a channel; the ends
  * are their own neighbours. Bilinear kept a whole-pixel frame's texels and mixed a half-pixel
  * one's 50/50, so the pan's sharpness pulsed as its phase turned. home_render's cubic B-spline
  * blurs every phase about alike but is soft on its own; this brings the detail back, about twice
  * the old [1,2,1]/4 and bilinear's, and the pulse stays small (a tenth of the sharpness on a
  * photo, a fifth on lettering).
- * ponytail: the frame costs about 2.3x the bilinear's, five a second while Home is lit; an exact
+ * ponytail: the frame costs more than bilinear, five a second while Home is lit. An exact
  * cubic-spline prefilter (an IIR each way) sharpens no more than this does here. */
 void home_sharpen(unsigned *t, int n, int step) { /* test/coverflow.py */
-    unsigned prev = t[0], c = prev;
-    for (int i = 0; i < n; ++i) {
-        unsigned next = i + 1 < n ? t[(i + 1) * step] : c;
-        t[i * step] =
-            0xff000000u | sharpen_rb(prev, c, next) | sharpened(prev >> 8, c >> 8, next >> 8) << 8;
+    if (n <= 0) return;
+    unsigned prev = *t, c = prev;
+#pragma GCC unroll 2
+    while (--n) {
+        unsigned next = t[step];
+        *t = sharpen_pixel(prev, c, next);
         prev = c, c = next;
+        t += step;
     }
+    *t = sharpen_pixel(prev, c, c);
 }
 
 /* The high word of sum * ceil(2^32 / n) gives sum / n exactly. The rounding adds
@@ -244,24 +251,32 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
         for (int x = 0; x < aw; ++x) {
             unsigned next = (unsigned)(x + 1) * w / (unsigned)aw, x1 = next + (next == x0);
             unsigned r = 0, g = 0, b = 0, a = 0, n = 0, xs = (x1 - x0 + 3) / 4;
-            for (unsigned sy = y0; sy < y1; sy += ys) {
+            /* Even when enlarging, x1 > x0 and y1 > y0. */
+            unsigned sy = y0;
+            do {
                 const unsigned char *row = data + sy * stride + first;
-                for (unsigned sx = x0; sx < x1; sx += xs) {
+                unsigned sx = x0;
+                do {
                     const unsigned char *px = row + sx * 4;
                     unsigned k = px[alpha];
                     r += px[0] * k, g += px[1] * k, b += px[2] * k, a += k, n += 255;
-                }
-            }
+                    sx += xs;
+                } while (sx < x1);
+                sy += ys;
+            } while (sy < y1);
             x0 = next; /* when enlarging, adjacent boxes can start at the same pixel */
             if (reverse) {
                 unsigned tmp = r;
                 r = b, b = tmp;
             }
-            /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): each box has at least one sample */
             unsigned m = n - a, inv = ~0u / n + 1;
-            *px_out++ = 0xff000000u | box_mean(r + (paper & 255) * m, inv) |
-                        box_mean(g + (paper >> 8 & 255) * m, inv) << 8 |
-                        box_mean(b + (paper >> 16 & 255) * m, inv) << 16;
+            if (m) {
+                r += (paper & 255) * m;
+                g += (paper >> 8 & 255) * m;
+                b += (paper >> 16 & 255) * m;
+            }
+            *px_out++ =
+                0xff000000u | box_mean(r, inv) | box_mean(g, inv) << 8 | box_mean(b, inv) << 16;
         }
     }
 }
@@ -323,13 +338,13 @@ static void bspline_w(unsigned t, unsigned *w) {
 }
 
 /* Four opaque texels weighted w, rounded. Weights >= 0 summing to 256 keep each channel within
- * its 16 bits, so red and blue blend in one word. */
+ * its 16 bits, so red and blue blend in one word. Subtract their unrounded sum from the
+ * weighted pixels to leave green in bits 8..23. Alpha and unsigned wrap affect only higher bits. */
 HOT unsigned tap4(unsigned a, unsigned b, unsigned c, unsigned e, const unsigned *w) {
     unsigned rb = (a & 0xff00ffu) * w[0] + (b & 0xff00ffu) * w[1] + (c & 0xff00ffu) * w[2] +
-                  (e & 0xff00ffu) * w[3] + 0x800080u,
-             g = (a & 0xff00u) * w[0] + (b & 0xff00u) * w[1] + (c & 0xff00u) * w[2] +
-                 (e & 0xff00u) * w[3] + 0x8000u;
-    return 0xff000000u | (rb >> 8 & 0xff00ffu) | (g >> 8 & 0xff00u);
+                  (e & 0xff00ffu) * w[3];
+    unsigned g = a * w[0] + b * w[1] + c * w[2] + e * w[3] - rb;
+    return 0xff000000u | ((rb + 0x800080u) >> 8 & 0xff00ffu) | ((g + 0x8000u) >> 8 & 0xff00u);
 }
 
 /* The panel from the zoomed cover at u, v (1/256 px), so the pan moves by fractions of a pixel:
@@ -343,10 +358,17 @@ static void home_render(unsigned *d, int pitch, int u, int v) {
     const unsigned *s = home.tex + (v >> 8) * ts + (u >> 8); /* texel -1, -1 from u, v */
     for (int y = -3, h = client_h(); y < h; ++y, s += ts) {
         unsigned *o = home.ring[(y + 3) & 3];
-        for (int x = 0; x < HOME_PW; ++x) o[x] = tap4(s[x], s[x + 1], s[x + 2], s[x + 3], wx);
+        unsigned a = s[0], b = s[1], c = s[2];
+#pragma GCC unroll 4
+        for (int x = 0; x < HOME_PW; ++x) {
+            unsigned e = s[x + 3];
+            o[x] = tap4(a, b, c, e, wx);
+            a = b, b = c, c = e;
+        }
         if (y < 0) continue;
         const unsigned *r0 = home.ring[y & 3], *r1 = home.ring[(y + 1) & 3],
                        *r2 = home.ring[(y + 2) & 3], *r3 = home.ring[(y + 3) & 3];
+#pragma GCC unroll 4
         for (int x = 0; x < HOME_PW; ++x) d[x] = tap4(r0[x], r1[x], r2[x], r3[x], wy);
         d += pitch;
     }
@@ -364,6 +386,10 @@ static void home_paint(canvas_t *canvas) {
     }
     canvas_draw_image(canvas, home.frame, r, r);
 }
+
+/* Two opaque samples, halfway, rounding up. In each byte, OR minus half the differing
+ * bits gives the rounded average without a carry or borrow between colours. */
+HOT unsigned average(unsigned a, unsigned b) { return (a | b) - (((a ^ b) >> 1) & 0x7f7f7fu); }
 
 /* a to b by k of 256, per channel */
 HOT unsigned lerp(unsigned a, unsigned b, unsigned k) {
@@ -401,24 +427,31 @@ void slant_render(unsigned *d, int pitch, int side, int rows, const unsigned *te
                   u = t * (near - h) * far / (h * (near - far)), k = t / h;
             for (int y = 0; y < rows; ++y) {
                 /* the pixel's shares of the cover, the reflection and the paper, of 256 */
-                unsigned cover = bg, mirror = bg, w[4] = { 0, 0, 256, 0 };
+                unsigned out, cover = bg, cw = 0;
                 float a = y > top ? y : top, b = y + 1 < bot ? y + 1 : bot, q = (b - a) / 4;
                 if (b > a) {
-                    cover = lerp(bilerp(tex, t, u, (a + q - top) * k),
-                                 bilerp(tex, t, u, (b - q - top) * k), 128);
-                    w[0] = (unsigned)((b - a) * 256);
+                    cover = average(bilerp(tex, t, u, (a + q - top) * k),
+                                    bilerp(tex, t, u, (b - q - top) * k));
+                    cw = (unsigned)((b - a) * 256);
                 }
-                a = y > bot ? y : bot, b = y + 1 < bot + fade ? y + 1 : bot + fade, q = (b - a) / 4;
-                if (b > a) {
-                    unsigned s = lerp(bilerp(tex, t, u, t - (a + q - bot) * k),
-                                      bilerp(tex, t, u, t - (b - q - bot) * k), 128);
-                    mirror =
-                        lerp(bg, s, (unsigned)(SLANT_REFLECT_A * (1 - ((a + b) / 2 - bot) / fade)));
-                    w[1] = (unsigned)((b - a) * 256);
+                if (cw == 256)
+                    out = cover;
+                else {
+                    unsigned mirror = bg, mw = 0;
+                    a = y > bot ? y : bot, b = y + 1 < bot + fade ? y + 1 : bot + fade;
+                    if (b > a) {
+                        q = (b - a) / 4;
+                        unsigned s = average(bilerp(tex, t, u, t - (a + q - bot) * k),
+                                             bilerp(tex, t, u, t - (b - q - bot) * k));
+                        mirror = lerp(
+                            bg, s, (unsigned)(SLANT_REFLECT_A * (1 - ((a + b) / 2 - bot) / fade)));
+                        mw = (unsigned)((b - a) * 256);
+                    }
+                    const unsigned w[4] = { cw, mw, 256 - cw - mw, 0 };
+                    out = mw == 256 ? mirror : tap4(cover, mirror, bg, bg, w);
                 }
-                w[2] = 256 - w[0] - w[1];
-                unsigned out = tap4(cover, mirror, bg, bg, w), *px = d + y * pitch + x;
-                *px = half ? lerp(*px, out, 128) : out;
+                unsigned *px = d + y * pitch + x;
+                *px = half ? average(*px, out) : out;
             }
         }
 }
@@ -473,7 +506,8 @@ void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
     if (d) { /* fitted whole and centred on the paper */
         unsigned fit = bw > bh ? bw : bh;
         int aw = (int)(t * bw / fit), ah = (int)(t * bh / fit);
-        for (int i = 0; i < t * t; ++i) tex[i] = 0xff000000u | paper * 0x010101u;
+        if (aw != t || ah != t)
+            for (int i = 0; i < t * t; ++i) tex[i] = 0xff000000u | paper * 0x010101u;
         box_filter(data, stride, at[format], bw, bh, tex + (t - ah) / 2 * t + (t - aw) / 2, t, aw,
                    ah, paper * 0x010101u);
         slant_render(d, (int)(bitmap_get_line_length(slant.frame) / 4), side, rows, tex, t, paper);
