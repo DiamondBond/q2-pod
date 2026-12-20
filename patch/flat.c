@@ -49,7 +49,7 @@ void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius) {
  * fill, white, or dark on a bright fill, and the far one quiet until the fill reaches it, then the
  * near one's ink. */
 void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks,
-                 unsigned on) {
+                 unsigned on, int custom_rest) {
     static const struct {
         const char *near, *far;
         signed char nx, ny, fx, fy; /* the near one's place from r's corner, the far one's in */
@@ -74,12 +74,13 @@ void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsig
     tk_snprintf(name, sizeof name, "%s%s%s", classic ? "classic_light_" : FLAT_ART, mark[marks].far,
                 reached        ? on_ink
                 : classic      ? (ipod_light() ? "_l" : "_d")
+                : custom_rest  ? (bright_tone(rest) ? "_l" : "")
                 : ipod_light() ? "_ql"
                                : "_qd");
     paint_art(w, canvas, name, r->x + r->w - mark[marks].fx, r->y + mark[marks].fy);
 }
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks) {
-    flat_bar_on(w, canvas, r, part, rest, marks, flat_on());
+    flat_bar_on(w, canvas, r, part, rest, marks, flat_on(), 0);
 }
 /* A page's label on the half's paper: slider_label's box and face, its ink the dark half's
  * 0xRRGGBB, no longer final, so Light Mode's style hook turns it with the page. */

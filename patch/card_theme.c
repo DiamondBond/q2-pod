@@ -26,9 +26,10 @@ static struct card_theme {
     unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text,
         panel_col[QS_COL_N];
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed, panel_style;
+    int battery, store, caps, home_mark, listed;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3];
+    int panel_style; /* 1 + PAGES_*, 0 follows the base */
     const char *note;
     const scheme_t *base;
     stops_t sep[2];
@@ -170,9 +171,9 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.home_mark = HOME_MARK_NONE, ct.home_mark_color = 0;
         if (!strncmp(q, "panel ", 6)) {
             if (line(q, "panel minimal"))
-                ct.panel_style = 1;
+                ct.panel_style = 1 + PAGES_STOCK;
             else if (line(q, "panel modern"))
-                ct.panel_style = 2;
+                ct.panel_style = 1 + PAGES_FLAT;
             else
                 for (int k = 0; k < QS_COL_N; ++k)
                     if ((a = card_colour(q, panels[k]))) ct.panel_col[k] = a;
@@ -186,7 +187,8 @@ static int card_theme_parse(char *text, unsigned n) {
  * battery style stays), or all of it (all, a start the guard runs without it). */
 static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = 0;
-    ct.home_mark = ct.listed = ct.panel_style = 0;
+    ct.home_mark = ct.listed = 0;
+    ct.panel_style = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -353,6 +355,12 @@ static void load_pair(const char *text, const char *id) {
     free(b);
 }
 
+static int panel_used(void) {
+    if (ct.panel_style) return 1;
+    for (int k = 0; k < QS_COL_N; ++k)
+        if (ct.panel_col[k]) return 1;
+    return 0;
+}
 /* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
  * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
  * another Theme since), else the Studio's; a pick's set aside is deleted, its theme left on the
@@ -390,10 +398,8 @@ void card_theme_load(void) {
     if (alt_page) listed_accent(&alt);
     if (!ct.accent) ct.accent = ct.col[C_SELECT];
     if (alt_page && !alt.accent) alt.accent = alt.col[C_SELECT];
-    unsigned any_panel = ct.panel_style != 0;
-    for (int k = 0; k < QS_COL_N; ++k) any_panel |= ct.panel_col[k];
     if (!(ct.store | ct.accent | ct.bg | ct.battery | ct.caps | ct.icon_tint | ct.home_mark |
-          any_panel | card_rules_used()))
+          panel_used() | card_rules_used()))
         return;
     char raw[4];
     char starts = state_read(CT_TRY, raw, sizeof raw) ? raw[1] : '0';
@@ -553,11 +559,15 @@ int card_theme_round(int *x, int *y) {
 int card_theme_home_mark(void) { return palette()->home_mark; }
 /* 1 << 24 | 0xRRGGBB when home mark dot|chevron #rrggbb colours Home's mark; else 0. */
 unsigned card_theme_home_mark_color(void) { return palette()->home_mark_color; }
-/* Quick Settings style override: 0 theme default, 1 minimal (stock), 2 modern (flat). */
-int card_theme_panel_style(void) { return palette()->panel_style; }
-/* 1 << 24 | 0xRRGGBB when panel bg|tile|tile-on|text|accent #rrggbb is set; else 0. */
-unsigned card_theme_panel_color(int role) {
-    return role >= 0 && role < QS_COL_N ? palette()->panel_col[role] : 0;
+/* A pair shares the picked layout, including the stock widgets hidden when the
+ * panel opens. Auto Light Mode can change the colours while it is open. */
+int quick_style(void) {
+    const theme_t *T = theme();
+    return ct.panel_style ? ct.panel_style - 1 : T->painter[PAINT_PAGES];
+}
+unsigned panel_color(int role, unsigned fallback) {
+    unsigned c = palette()->panel_col[role];
+    return c ? c & 0xffffff : fallback;
 }
 /* 1 while the card theme says caps for what (CAPS_*), and s's letters as capitals (script_upper)
  * into to, room characters with its NUL (0: none written; to may be s); else 0. */
@@ -681,8 +691,8 @@ int card_theme_head(char *text, unsigned n, char *name) {
  * capitals or rules kept, as load left them), 0 the built-in. */
 int card_theme_on(void) {
     return ct.store ? 2
-                    : (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | st.card_rules |
-                       card_home) != 0;
+                    : (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | panel_used() |
+                       st.card_rules | card_home) != 0;
 }
 /* The Theme row's: the pick's name, else the theme's. */
 const char *card_theme_name(void) { return ct.store ? ct.name : theme()->name; }

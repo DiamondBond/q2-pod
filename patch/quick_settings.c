@@ -311,9 +311,8 @@ static void quick_line_flat(canvas_t *canvas, const unsigned *s, unsigned n, int
     if (n > sizeof line / sizeof *line - 1) n = sizeof line / sizeof *line - 1;
     for (unsigned i = 0; i < n; ++i) line[i] = s[i];
     line[n] = 0;
-    unsigned pt = card_theme_panel_color(QS_COL_TEXT);
     final_text(canvas, (void *)0, line, &r, QS_FLAT_PX,
-               0xff000000u | (pt ? pt & 0xffffff : flat_quiet[ipod_light()]));
+               0xff000000u | panel_color(QS_COL_TEXT, flat_quiet[ipod_light()]));
 }
 /* quick_label's, flat: a label under its button, x, y its first line's box, a second line when it
  * is wider than the box. */
@@ -345,13 +344,11 @@ static void quick_label_flat(canvas_t *canvas, widget_t *label, int x, int y) {
  */
 static void quick_page_flat(widget_t *win, canvas_t *canvas) {
     int light = ipod_light();
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), on = flat_on();
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     unsigned ground = light && theme()->qs_ground ? theme()->qs_ground : flat_page();
-    unsigned pbg = card_theme_panel_color(QS_COL_BG), ptile = card_theme_panel_color(QS_COL_TILE),
-             pon = card_theme_panel_color(QS_COL_TILE_ON);
-    unsigned card = pbg ? pbg & 0xffffff : qs_card[light];
-    unsigned rest = ptile ? ptile & 0xffffff : qs_rest[light];
-    if (pon) on = pon & 0xffffff;
+    unsigned card = panel_color(QS_COL_BG, qs_card[light]);
+    unsigned rest = panel_color(QS_COL_TILE, qs_rest[light]);
+    unsigned on = panel_color(QS_COL_TILE_ON, flat_on());
     rect_t buttons = { 18, 20, 339, 196 }, bar = qs_bar_card;
     bar_rect(canvas, RGBA(ground), 0, 0, I(win, W_W), I(win, W_H));
     round_fill(canvas, &buttons, card, 26);
@@ -364,7 +361,7 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         const char *image = widget_get_prop_str(icon, "image", "");
         int lit = named_in(QS_LIT, image);
         unsigned c = lit ? on : rest;
-        const char *ink = (lit || ptile ? bright_tone(c) : light) ? "_l" : "";
+        const char *ink = bright_tone(c) ? "_l" : "";
         if (icon == quick.pressed) c = mix(c, 0, 1, 6);
         rect_t r = { I(icon, W_X), I(icon, W_Y), 54, 54 };
         round_fill(canvas, &r, c, 27);
@@ -373,6 +370,12 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         if (label) quick_label_flat(canvas, label, r.x - (QS_FLAT_W - 54) / 2, r.y + 57);
     }
     stock_canvas_set_fill_color(canvas, fill);
+}
+/* The wheel's volume replaces brightness in the same panel. */
+static void panel_bar(widget_t *w, canvas_t *canvas, rect_t *r, int part, int marks) {
+    unsigned base = qs_rest[ipod_light()], rest = panel_color(QS_COL_TILE, base);
+    flat_bar_on(w, canvas, r, part, rest, marks, panel_color(QS_COL_ACCENT, flat_on()),
+                rest != base);
 }
 /* quick_scrub's, flat: the bar, its fill never less than its own round end, the suns in it; in the
  * window's coordinates less the slider's. */
@@ -386,10 +389,7 @@ static void quick_scrub_flat(widget_t *w, canvas_t *canvas) {
         part += (QS_BAR_W - QS_BAR_H) *
                 clamp_step(0, max - min, widget_get_prop_int(w, "value", 0) - min) / (max - min);
     rect_t r = { QS_BAR_X + ox, QS_BAR_Y + oy, QS_BAR_W, QS_BAR_H };
-    unsigned ptile = card_theme_panel_color(QS_COL_TILE),
-             pacc = card_theme_panel_color(QS_COL_ACCENT);
-    flat_bar_on(w, canvas, &r, part, ptile ? ptile & 0xffffff : qs_rest[ipod_light()], BAR_SUNS,
-                pacc ? pacc & 0xffffff : flat_on());
+    panel_bar(w, canvas, &r, part, BAR_SUNS);
     stock_canvas_set_fill_color(canvas, fill);
 }
 /* The volume over the flat page (vol_paint, the wheel on stock's volume), dy down the screen from
@@ -397,17 +397,11 @@ static void quick_scrub_flat(widget_t *w, canvas_t *canvas) {
  * is half covered; Max Volume's mark under it in the half's ink. */
 void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max) {
     rect_t card = qs_bar_card, r = { QS_BAR_X, QS_BAR_Y + dy, QS_BAR_W, QS_BAR_H };
-    unsigned pbg = card_theme_panel_color(QS_COL_BG), ptile = card_theme_panel_color(QS_COL_TILE),
-             pacc = card_theme_panel_color(QS_COL_ACCENT),
-             ptxt = card_theme_panel_color(QS_COL_TEXT);
     card.y += dy;
-    round_fill(canvas, &card, pbg ? pbg & 0xffffff : qs_card[ipod_light()], 26);
-    flat_bar_on(
-        w, canvas, &r,
-        QS_BAR_H + (max > 0 ? (QS_BAR_W - QS_BAR_H) * clamp_step(0, max, level) / max : 0),
-        ptile ? ptile & 0xffffff : qs_rest[ipod_light()], BAR_SPEAKERS,
-        pacc ? pacc & 0xffffff : flat_on());
-    limit_mark(canvas, RGBA(ptxt ? ptxt & 0xffffff : flat_ink[ipod_light()]), r.x + r.h, r.w - r.h,
+    round_fill(canvas, &card, panel_color(QS_COL_BG, qs_card[ipod_light()]), 26);
+    int part = QS_BAR_H + (max > 0 ? (QS_BAR_W - QS_BAR_H) * clamp_step(0, max, level) / max : 0);
+    panel_bar(w, canvas, &r, part, BAR_SPEAKERS);
+    limit_mark(canvas, RGBA(panel_color(QS_COL_TEXT, flat_ink[ipod_light()])), r.x + r.h, r.w - r.h,
                r.y + r.h, max);
 }
 
