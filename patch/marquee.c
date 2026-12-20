@@ -147,6 +147,20 @@ void marq_select(widget_t *row, int id) {
     rearm(&mq.marq_timer, marq_moved, 0);
 }
 
+/* A scrolling label tags focus and blur handlers on its parent and grandparent with its
+ * address. When Search replaces a history row, stock detaches the row first. By the time
+ * the label detaches it can no longer reach the list to remove those two handlers. */
+extern int stock_detach_parent_trampoline(widget_t *, widget_t *);
+int ringnav_detach_parent(widget_t *w, widget_t *parent) {
+    if (w && parent && P(parent, W_EMITTER)) {
+        for (unsigned i = 0, n = widget_count_children(w); i < n; ++i) {
+            widget_t *child = widget_get_child(w, i);
+            if (hscroll_label_cast(child)) widget_off_by_tag(parent, (unsigned)child);
+        }
+    }
+    return stock_detach_parent_trampoline(w, parent);
+}
+
 /* Every hscroll_label's holds and pace. Stock's start (hscroll_label_start, which its focus, its
  * paint on a new text, its lull and the payload all call) waits the label's delay, 0 unless set,
  * before the first step, and a looping label ends a pass on its lull (2000 or 3000 ms) with its end

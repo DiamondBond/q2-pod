@@ -235,6 +235,8 @@ HOOKS = {
     'list_get_img_pic': (0x5100ac, 'ringnav_badge', None),
     # Every scrolling label's start: its delay and pace (marquee.c ringnav_hscroll_start)
     'hscroll_label_start': (0x5ff45c, 'ringnav_hscroll_start', 'hscroll_start'),
+    # Drop a row's scrolling labels from the list's focus handlers before the row loses its parent.
+    'widget_vtable_on_detach_parent': (0x67f7cc, 'ringnav_detach_parent', 'detach_parent'),
     # Smart Wi-Fi (smart_wifi.c smart_poll): the Wi-Fi page wakes the radio before it reads g_wififlag
     'systemset_wifi_page_init': (0x4d6e3c, 'ringnav_wifi_page', 'wifi_page'),
     # Smart Wi-Fi (smart_wifi.c smart_hold): stock actions that check the link once, held while the
@@ -2183,6 +2185,7 @@ FUNCTIONS = {
  'widget_destroy': ('int', 'widget_t *'),  # Streaming's Baidu Netdisk row (home.c ringnav_stream)
  'list_item_create': ('widget_t *', 'widget_t *, int, int, int, int'),
  'hscroll_label_create': ('widget_t *', 'widget_t *, int, int, int, int'),
+ 'hscroll_label_cast': ('widget_t *', 'widget_t *'),
  'set_hscroll_label_attribute': ('void', 'widget_t *'),
  'hscroll_label_set_only_focus': ('int', 'widget_t *, int'),
  'hscroll_label_set_only_parent_focus': ('int', 'widget_t *, int'),
@@ -2193,6 +2196,7 @@ FUNCTIONS = {
  'widget_add_timer': ('unsigned', 'widget_t *, int (*)(const void *), unsigned'),
  'widget_set_text': ('int', 'widget_t *, const unsigned *'),
  'widget_off_by_func': ('int', 'widget_t *, unsigned, void *, void *'),
+ 'widget_off_by_tag': ('int', 'widget_t *, unsigned'),
  'widget_off_by_ctx': ('int', 'widget_t *, void *'),  # Home's Library list (home.c library_rows)
  'on_home_music_onclick': ('int', 'void *, event_t *'),  # stock's Library card, which Home's Full keeps (coverflow_home.c home_library)
  'on_home_stream_onclick': ('int', 'void *, event_t *'),  # stock's Streaming card, the same (coverflow_home.c home_streaming)
