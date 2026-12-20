@@ -1369,7 +1369,7 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Shortcut"),
                                           N_("Startup Screen"),
                                           N_("Accent"),
-                                          N_("Centre + Return"),
+                                          N_("Centre+Return"),
                                           N_("Night Shift"),
                                           N_("Light Mode"),
                                           N_("Listening Mode"),

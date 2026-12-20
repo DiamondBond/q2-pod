@@ -571,7 +571,7 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
     ui.click(button_of(settings.view, 'Controls'))
     ui.click(button_of(page.view(), 'Shortcut Gesture'))
     names = ['Quick Settings', 'System Settings', 'Playback Settings'] + FIXED + ['alpha', 'Snake']
-    assert page.title() == 'Centre + Return'
+    assert page.title() == 'Centre+Return'
     assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
     assert fw.fn('shortcut', C.c_int)() == 2
 
