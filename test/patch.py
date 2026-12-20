@@ -7408,8 +7408,14 @@ m.paint(w); assert m.selected(w)==2,m.selected(w)
 m=classic_light_on(Machine()); m.pressed=1; w,es=m.page_list(4,name='display_page'); m.paint(w); assert m.selected(w)==0,m.selected(w)
 m=Machine(); m.pressed=1; w,es=m.page_list(4,name='language_page'); m.nodes[es[2]]['children']=[m.node('image',image='select')]
 m.paint(w); assert m.selected(w)==0,m.selected(w)
-m,view=settings('display',default=32,sub=1,boot=classic_light_on); lay(m,view)
-assert not any(m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][0]]['visible'] for r in m.nodes[view]['children'])
+# Stock skips hidden rows. Centred shows Fade Buttons and Coloured Background, so check their icons there too.
+for layout in ('0','1'):
+    m,view=settings('display',default=32,sub=1,boot=lambda k:(k.config.update(CLASSIC_NP=layout),classic_light_on(k)))
+    lay(m,view)
+    for r in m.nodes[view]['children']:
+        if m.nodes[r]['visible']:
+            button=m.nodes[r]['children'][0]
+            assert not m.nodes[m.nodes[button]['children'][0]]['visible'],row_text(r)
 passed()
 # Under Modern the picker keeps its leading mark and its place, and opens on the stored theme, by a tap too, or a Centre there
 # would take Minimal, whose presets overwrite Light Mode, accent and corners.
@@ -11462,7 +11468,8 @@ def eaten():  # blind presses and their repeats stay dropped with the release
 assert eaten() and wake(DOWN,gap=O['WAKE_MS']) and wake(UP)  # a blind double press only wakes
 m.byte(syms['g_backlight_status'],1); assert not wake(DOWN,gap=100) and not wake(UP,gap=50); m.byte(syms['g_backlight_status'],0)
 assert wake(DOWN,gap=1000) and wake(UP)  # a new press does not inherit the dropped press's flag
-assert click(7)==[(1,'Q2POD','WAKEDOUBLE')] and texts()[7]=='Wake: Double Press' and back_dark()
+wake_row=texts().index('Wake: Single Press')
+assert click(wake_row)==[(1,'Q2POD','WAKEDOUBLE')] and texts()[wake_row]=='Wake: Double Press' and back_dark()
 assert not wake(DOWN,gap=1000) and not wake(UP,gap=50)  # a pocket bump
 assert wake(DOWN,gap=100) and wake(UP,gap=50) and eaten()  # the double press; a third only wakes
 assert not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP) and not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP)  # too slow
@@ -11543,7 +11550,7 @@ assert struct.unpack_from('<I',demo,fileoff(demo,STANDBY_WAKE[0]))[0]==STANDBY_W
 m.byte(syms['g_backlight_status'],0)
 m.byte(O['BOOT_KEY_GUARD'],1); assert not wake(DOWN,gap=1000) and not wake(UP,gap=50) and m.u.mem_read(O['BOOT_KEY_GUARD'],1)==b'\0'
 assert wake(DOWN,gap=100) and m.u.mem_read(O['BOOT_KEY_GUARD'],1)==b'\0' and wake(UP,gap=50)
-assert click(6)==[(0,'Q2POD','WAKEDOUBLE')]; passed()
+assert click(wake_row)==[(0,'Q2POD','WAKEDOUBLE')] and texts()[wake_row]=='Wake: Single Press'; passed()
 # Stock V1.39's Show Navigation Bar and Wheel Function stay where Q2 Pod's themes and wheel need them (build.py
 # NAV_SHOWN, WHEEL_MODE): config_init's own code, from its NAVHIDE read to past its WHEELMODE store, leaves the bar
 # shown and Volume Mode whatever the keys hold, missing included (stock reads a missing WHEELMODE as 0). Neither is written.
