@@ -530,6 +530,11 @@ def row_guards(path, stock, payload):
         deque.extend(range(at - 32, at + 56 + 10*64 + 56 + 12, 4))  # both lookups through the push load
         deque.extend(range(release - 4, release + 20, 4))
     rejects(build.patch_deque_strings, deque)
+    library = []
+    for start, _, release, _, columns in build.ROW_STRINGS:
+        # From the row's memset load to the free's delay slot, including skipped copies.
+        library.extend(range(start - (68 if columns[0] else 60), release + 8, 4))
+    rejects(build.patch_library_rows, library)
     # Folder view's name copy follows the loop back. Check every skipped instruction too.
     covers = []
     for size, _, field, _, _, back, _ in build.COVER_ROWS:

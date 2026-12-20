@@ -14,7 +14,7 @@ import bisect, pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import rebase
-from build import COVER_ROWS, CUE_SORT_PATHS, DEQUE_STRINGS, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, SORT_DIGITS
+from build import COVER_ROWS, CUE_SORT_PATHS, DEQUE_STRINGS, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, ROW_STRINGS, SORT_DIGITS
 
 SITES = rebase.STOCK_SITES
 HEAD = ("# How to find each stock code address our files name again, at stock {}'s addresses. docs/rebasing.md\n"
@@ -178,6 +178,10 @@ def table(stock, work):
         spans['demo', release] = 20  # through the loop's delay slot
     for start, size, count in DEQUE_STRINGS:
         spans['demo', start] = 20 + count*64 + (96 if size == 88 else 24)  # through the flag stores
+    for start, resume, release, *_ in ROW_STRINGS:
+        spans['demo', start] = resume - start
+        spans['demo', resume] = release - resume
+        spans['demo', release] = 8  # through the free's delay slot
     for name, start, path, _ in DIRECTORY_STRINGS:
         spans['demo', name] = start - name  # private name through kana composition and the gp restore
         spans['demo', start] = path - start

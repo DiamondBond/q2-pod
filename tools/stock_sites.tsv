@@ -302,32 +302,32 @@ demo	0x5087d0	0x4	config_init	4th of 5 calls to access, after "SCREENSAVERPATH";
 demo	0x5088d4	0x4	config_init	`sltiu $3, $2, 0x5` (1st of 2 such), before 44th of 52 calls to memset, after "SAVEPOWERMODE"; tools/build.py SHUTDOWN_KEEP
 demo	0x508998	0x4	config_init	`sltiu $3, $2, 0x1b`, before the only call to select_timezone, after "TIMEZONE"; tools/build.py patch_timezones
 demo	0x5091d0	0x4	get_screensaver_image	the only call to access, after "screensaver_default"; tools/build.py build
-demo	0x509f38	0x4	db_song_row_callback	`beqz $5, +17 words` (1st of 8 such), before 1st of 8 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a154	0x4	db_song_row_callback	`lw $gp, 0x10($sp)` (26th of 35 such), before 2nd of 9 calls to atoi; tools/build.py ROW_STRINGS
-demo	0x50a220	0x4	db_song_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50a2c8	0x4	db_albumartist_row_callback	1st of 3 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a368	0x4	db_albumartist_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50a388	0x4	db_albumartist_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50a434	0x4	db_artist_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a49c	0x4	db_artist_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50a4bc	0x4	db_artist_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50a568	0x4	db_genre_album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a690	0x4	db_genre_album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50a6b0	0x4	db_genre_album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50a75c	0x4	db_composer_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a7c4	0x4	db_composer_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50a7e4	0x4	db_composer_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50a890	0x4	db_genre_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50a8f8	0x4	db_genre_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50a918	0x4	db_genre_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
-demo	0x50aa08	0x4	album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50ab24	0x4	album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50ab44	0x4	album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x509f38	0x21c	db_song_row_callback	`beqz $5, +17 words` (1st of 8 such), before 1st of 8 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a154	0xcc	db_song_row_callback	`lw $gp, 0x10($sp)` (26th of 35 such), before 2nd of 9 calls to atoi; tools/build.py ROW_STRINGS
+demo	0x50a220	0x8	db_song_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50a2c8	0xa0	db_albumartist_row_callback	1st of 3 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a368	0x20	db_albumartist_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50a388	0x8	db_albumartist_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50a434	0x68	db_artist_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a49c	0x20	db_artist_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50a4bc	0x8	db_artist_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50a568	0x128	db_genre_album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a690	0x20	db_genre_album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50a6b0	0x8	db_genre_album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50a75c	0x68	db_composer_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a7c4	0x20	db_composer_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50a7e4	0x8	db_composer_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50a890	0x68	db_genre_row_callback	1st of 2 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50a8f8	0x20	db_genre_row_callback	`move $5, $17`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50a918	0x8	db_genre_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50aa08	0x11c	album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50ab24	0x20	album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50ab44	0x8	album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
 demo	0x50abe4	0x4	db_album_artist_album_row	the load of $25 for the only call to strcmp; tools/build.py ARTIST_ALBUM_MATCH
 demo	0x50abe8	0x4	db_album_artist_album_row	the only call to strcmp; patch/library_query.c library_query
-demo	0x50ac34	0x4	db_album_artist_album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
-demo	0x50ad5c	0x4	db_album_artist_album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
-demo	0x50ad7c	0x4	db_album_artist_album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
+demo	0x50ac34	0x128	db_album_artist_album_row	1st of 5 calls to strlen; tools/build.py ROW_STRINGS
+demo	0x50ad5c	0x20	db_album_artist_album_row	`move $5, $18`, before the only call to _deque_push_back; tools/build.py ROW_STRINGS
+demo	0x50ad7c	0x8	db_album_artist_album_row	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS
 demo	0x50c074	0x4	getAlbumByArtist	3rd of 4 calls to strlen, after "Unknown Artist"; tools/build.py QUOTE_SIZES
 demo	0x50c498	0x4	getAlbumByAlbumArtist	3rd of 4 calls to strlen, after "Unknown Artist"; tools/build.py QUOTE_SIZES
 demo	0x50c8d8	0x4	getAlbumByComposer	3rd of 5 calls to strlen, after "Unknown Composer"; tools/build.py QUOTE_SIZES

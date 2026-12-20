@@ -3278,6 +3278,88 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         check(start + len(code)*4 <= resume, 'deque string copies overrun their block')
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
 
+def patch_library_rows(data, lw):  # pragma: no mutate block
+    """Borrow SQLite's text until _deque_push_back copies the row at sp+24."""
+    from ipod import inc
+    call, gp, store_id = 0x0320f809, 0x8fbc0010, 0xafa20018
+    first = 24 + inc('REC_NAME')
+    for start, resume, release, reg, columns in ROW_STRINGS:
+        song = columns[0] != 0
+        row = 17 if song or reg == 18 else 18
+        name = 16 if reg == 18 else 17
+        # Pin the setup, all the old copies in their original order and the push.
+        # The song has eight nullable columns. Grouped rows keep a repeated value
+        # in s0 or s1 and spill a one-off value at sp+112 across strlen and malloc.
+        if song:
+            save = (0xafb10080, 0x27b10018, 0xafb0007c, 0x00c08025)
+            get_id = (lw['atoi'], call, 0x8e040000)
+            setup = (lw['memset'], 0x00002825, *save, 0x24060058, 0xafbc0010, 0xafbf0084,
+                     call, 0x02202025, gp, *get_id, 0x8e050004, gp)
+            order = (0, 1, 3, 4, 5, 2, 6, 7)
+            # Every other word is stored in full, including NULL column pointers.
+            # Clear the unused fields and the padding of the flag at +84.
+            at = start - 4*len(setup)
+            code = [*save, 0xafbc0010, 0xafbf0084, *get_id]
+            code.extend(0xafa00000 | (24 + off) for off in (4, 40, 44, 56, 84))
+        else:
+            setup = (lw['memset'], 0x27a00018 | row << 16, 0x24060058, 0x00002825, call,
+                     row << 21 | 0x2025, 0x24020004, gp, 0x8c040000 | reg << 21,
+                     lw['atoi'], call, 0xafa2004c, name << 21 | 0x2025, gp, lw['strlen'])
+            if reg == 16:  # album, title, metadata and finally path
+                order = (3, 2, 4, 5, 6, 1)
+            else:
+                order = (7, 2, 4) if columns[7] else (4, 5, 6, 2)
+            at = start - 12  # just after atoi's delay slot
+            code = []
+        check_words(data, start - 4*len(setup), setup, 'library row setup')
+        copies = []
+        previous = 0
+        for i in order:
+            col = columns[i]
+            if not col: continue
+            store = 0xafa20000 | (first + 4*i)
+            if not song and columns.count(col) > 1:
+                if not previous:
+                    copies += [call, store_id]
+                else:
+                    copies += [gp]
+                    if col != previous: copies += [0x8e000000 | name << 16 | col*4]
+                    copies += [lw['strlen'], call, name << 21 | 0x2025]
+                copies += [gp, lw['malloc'], call, 0x24440001, name << 21 | 0x2825, gp,
+                           0x00402025, lw['strcpy'], call, store]
+            else:
+                if not previous:
+                    copies += [0x10a00010, store_id]
+                else:
+                    copies += [gp, 0x8e050000 | col*4]
+                    if song: copies += [0x10a0000f]
+                copies += [lw['strlen'], 0x00a02025, call, 0xafa50070, gp, lw['malloc'], call,
+                           0x24440001, gp, 0x00402025, 0x8fa50070, lw['strcpy'], call, store]
+            previous = col
+        check(start + 4*len(copies) == resume, 'unexpected library row copy length')
+        check_words(data, start, tuple(copies), 'library row copies')
+        tail = [row << 21 | 0x2825, gp]
+        if song:
+            numbers = [gp, lw['atoi'], call, 0x8e040024]
+            for col, store in enumerate((0xafa20048, 0xafa20054, 0xafa20058, 0xafa20060,
+                                         0xafa20064, 0xafa20068, 0xa3a2006c), 10):
+                numbers += [gp, 0x8e040000 | col*4, lw['atoi'], call, store]
+            tail = [*numbers, *tail, 0x7c420200, 0xafa2005c, 0x24020008, 0xafa2004c]
+        tail += [0x8f82a95c, lw['_deque_push_back'], call, 0x8c440000, gp,
+                 lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025]
+        check(resume + 4*len(tail) == release + 8, 'unexpected library row tail length')
+        check_words(data, resume, tuple(tail), 'library row numbers, push and release')
+
+        # One load per distinct column. The deque still duplicates each field separately.
+        code.append(store_id)
+        for col in sorted(set(columns) - {0}):
+            code.append(0x8c080000 | reg << 21 | col*4)
+            code.extend(0xafa80000 | (first + 4*i) for i, c in enumerate(columns) if c == col)
+        code.insert(-1, j(resume))  # final store in the delay slot
+        check(at + len(code)*4 <= resume, 'library row copies overrun their block')
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
+        struct.pack_into('<II', data, fileoff(data, release - 8), j(release + 8), gp)
+
 def patch_cover_rows(patched, lw):  # pragma: no mutate block
     """Read each source row once. Only the pushed cover task owns its strings."""
     from ipod import branch, inc
@@ -3708,23 +3790,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_deque_strings(patched, lw)
     patch_sort_digits(patched, lw, syms, ps)
     patch_pinyin(patched, lw, syms)
-    # SQLite's strings live through the callback. Borrow them for the row at sp+24:
-    # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's
-    # validation, number conversions and push in place, and skip freeing borrowed text.
-    for start, resume, release, reg, columns in ROW_STRINGS:
-        check(word(patched, start) in (0x10a00010, 0x0320f809) and word(patched, start + 4) == 0xafa20018 and
-              word(patched, resume) in (0x8fbc0010, 0x02202825, 0x02402825) and  # restore gp or move row to a1
-              word(patched, release - 20) == lw['_deque_push_back'] and
-              word(patched, release - 4) == lw['toolsFreeStSongInfo'], f'{start:#x}: unexpected library row')
-        code = [0xafa20018]  # sw v0,24(sp): id
-        for i, col in enumerate(columns):
-            if col:
-                code += [0x8c080000 | reg << 21 | col * 4,  # lw t0,col*4(argv)
-                         0xafa80000 | (24 + inc('REC_NAME') + i * 4)]  # sw t0,field(sp)
-        code += [j(resume), 0]
-        check(start + len(code)*4 <= resume, 'library row copies overrun their block')
-        struct.pack_into(f'<{len(code)}I', patched, fileoff(patched, start), *code)
-        patch_word(patched, release, 0x0320f809, 0, "library row borrows SQLite's strings")
+    patch_library_rows(patched, lw)
     for distance, calls in RECORD_SORTS.items():
         for address in calls:
             check(word(raw_demo, address-distance) == lw['algo_sort_if'], 'record sort: expected the algo_sort_if import')

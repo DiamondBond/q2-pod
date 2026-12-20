@@ -358,12 +358,16 @@ class LibraryRowMachine(Machine):
             assert self.get(ok) == 1
         self.returns(result, clobber=True)
 
-    def read(self, callback, values):
+    def read(self, callback, values, fail_column=None, artist=None):
         self.reset_rows()
+        # A preceding call can leave any bytes in the stack row, including the flag's padding.
+        self.u.mem_write(0x7000f000 - 136, b'\xa5' * 136)
         args = self.alloc(4 * len(values))
         strings = [self.string(v) if v is not None else 0 for v in values]
+        if fail_column is not None: self.fail_copy = strings[fail_column]
         for i, s in enumerate(strings): self.word(args + 4*i, s)
-        assert self.call(address=callback, args=(0, len(values), args, 0), gap=0) == 0
+        context = self.string(artist) if artist is not None else 0
+        assert self.call(address=callback, args=(context, len(values), args, 0), gap=0) == 0
         for s in strings:
             if s: self.byte(s, 0)
         return self.copied_row()
@@ -400,6 +404,7 @@ for raw in (b'', b'Track 01.flac', voiced, semi + voiced, b'x' + voiced + semi, 
 song = ['92', 'song.flac', '/m/song.flac', 'Album', 'Éva', 'Rock', 'Title', 'Writer', 'Band',
         '20000102', '7', '2', '301', '412', '1760000000', '82', '280', '96000']
 for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None, '歌', '', None] + song[9:]),
+                         (0x509ed8, [song[0], *([None] * 8), *song[9:]]),
                          (0x50a248, ['19', 'Band']), (0x50a3b4, ['20', 'Singer']),
                          (0x50a4e8, ['21', 'Album', 'Singer', 'Genre', '/path']),
                          (0x50a6dc, ['22', 'Composer']), (0x50a810, ['23', 'Genre']),
@@ -410,9 +415,21 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
     assert current and current == original, hex(callback)
     assert stock_rows.frees == len(stock_rows.live) and new_rows.frees == 0, hex(callback)
     assert new_rows.duplicates == len(new_rows.live)
+    if callback == 0x509ed8:
+        assert not any(c[0] == 'memset' and c[3] == O['REC_SIZE'] for c in new_rows.calls)
     assert new_rows.read(callback, values[:-1]) is None
     if len(values) != 18:
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
+# Album and title share one column and artist and composer another. A failed strdup
+# leaves only its fields empty, and the other copies survive SQLite reusing the columns.
+album_values = ['24', 'Album', 'Singer', '/path']
+for col, fields in ((1, (4, 5)), (2, (6, 8)), (3, (3,))):
+    expected = stock_rows.read(0x50a944, album_values)
+    for field in fields: expected[field] = None
+    assert new_rows.read(0x50a944, album_values, fail_column=col) == expected
+for callback, values, artist in ((0x50a944, album_values, 'Singer'), (0x50ab70, album_values + ['Band'], 'Band')):
+    assert new_rows.read(callback, values, artist=artist) == stock_rows.read(callback, values, artist=artist)
+    assert new_rows.read(callback, values, artist='Other') is None
 passed()
 
 # Run a directory or playlist entry up to the next readdir.
