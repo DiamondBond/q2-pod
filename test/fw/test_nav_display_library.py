@@ -569,7 +569,7 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
     Config(fw, SHORTCUT=2, CENTRERETURN_APP=app, **({} if saved is None else {'CENTRERETURN': saved}))
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
-    ui.click(button_of(page.view(), 'Centre + Return'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
     names = ['Quick Settings', 'System Settings', 'Playback Settings'] + FIXED + ['alpha', 'Snake']
     assert page.title() == 'Centre + Return'
     assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
@@ -585,7 +585,7 @@ def test_centre_return_saves_the_chosen_destination_or_app_id(fw, pick, value, a
     Config(fw, SHORTCUT=5)
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
-    ui.click(button_of(page.view(), 'Centre + Return'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
     ui.click(button_of(page.view(), pick))
     assert writes(fw) == [('CENTRERETURN', value)] and fw.calls('navigator_back')
     put = [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')]
@@ -599,7 +599,7 @@ def test_centre_return_stays_in_the_picker_if_the_card_app_choice_cannot_be_save
     Config(fw)
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
-    ui.click(button_of(page.view(), 'Centre + Return'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
     fw.mock('toolsWriteConfig', lambda *_: -1)
     ui.click(button_of(page.view(), 'alpha'))
     assert not fw.calls('navigator_back') and not writes(fw)
@@ -2021,7 +2021,7 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     ui.click(button_of(settings.view, 'Controls'))
     assert page.title() == 'Controls'
     found = titles(page.view())
-    assert found[:4] == ['Wheel Sensitivity', 'Hold Return', 'Centre + Return', 'Single Press Scrub']
+    assert found[:4] == ['Wheel Sensitivity', 'Hold Return', 'Shortcut Gesture', 'Single Press Scrub']
     assert 'Click With Headphones' in found and 'system_keylock' in found
     # Click With Headphones shows only while Key Tone is on
     assert button_of(page.view(), 'Click With Headphones').parent.visible == keytone

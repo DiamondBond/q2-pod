@@ -6585,7 +6585,7 @@ assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==('sys
 cfv=display_page(m,2); cf,cf_pl,cf_sort,cf_refresh,cf_big,cf_durations,cf_position,cf_dup_albums,cf_dup_songs,cf_art_log=m.nodes[cfv]['children']
 assert m.icons_set==['playset_covermode']*3+['system_update','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_off','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_off'],m.icons_set  # Scan Song Durations and the Hide Duplicates: on by default
 ctl=display_page(m,3); wheel,hold,gesture,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
-assert [row_text(r) for r in (hold,gesture,scrub_one)]==['Hold Return: Recent','Centre + Return','Single Press Scrub']; passed()
+assert [row_text(r) for r in (hold,gesture,scrub_one)]==['Hold Return: Recent','Shortcut Gesture','Single Press Scrub']; passed()
 # Appearance's Hide page: Favourites, Hi-Res and Long Songs hidden by default.
 hv=display_page(m,5)
 hides=[row_text(r) for r in m.nodes[hv]['children']]
@@ -11281,7 +11281,7 @@ passed()
 # Volume guard (#46; its wheel engine in test/playback.py): off by default, the dark wheel as stock;
 # the row saves VOLGUARD and sets wheel_guard, which the encoder thread reads.
 m,rows,texts,icons,click=settings_page('display','scroll_view_display',stock_rows=3,sub=3)
-assert texts()==['Wheel Sensitivity: 50%','Hold Return: Recent','Centre + Return','Single Press Scrub','system_keytone','Click With Headphones','system_keylock','Wake: Single Press','Volume Guard']  # stock's two by key, for their translations
+assert texts()==['Wheel Sensitivity: 50%','Hold Return: Recent','Shortcut Gesture','Single Press Scrub','system_keytone','Click With Headphones','system_keylock','Wake: Single Press','Volume Guard']  # stock's two by key, for their translations
 assert icons==['system_display','playset_folderjump','playset_folderjump','playset_covermode','system_keytone','system_keytone','system_keylock','system_keylock','system_keylock']
 guard=lambda: m.get(payload_syms['wheel_guard'])
 assert guard()==0 and click(8)==[(1,'Q2POD','VOLGUARD')] and texts()[8]=='Volume Guard' and guard()==1

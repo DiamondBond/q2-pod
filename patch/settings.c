@@ -1512,7 +1512,7 @@ int ringnav_display(widget_t *win, void *ctx) {
     pod_rows(win, "scroll_view_display", POD_HOLD_HOME, 1, hold_icon);
     widget_set_text_utf8(
         list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
-        tr("Centre + Return"));
+        tr("Shortcut Gesture"));
     setting_row(view, 10);
     pod_rows(win, "scroll_view_display", POD_KEYTONE, 1, tone_icon);
     setting_row(view, 9); /* Click With Headphones shows while Key Tone is on */
