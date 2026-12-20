@@ -99,10 +99,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (n < 2 || !vol) return;
     widget_t *under = widget_get_child(wm, n - 2);
     int np = under == st.np_win && st.np_slider && st.np_elapsed;
+    int art = under && under == st.bc[2]; /* full-screen art always gets the numbered panel */
     const theme_t *T = theme();
-    int gloss = !np && T->painter[PAINT_VOLUME] == VOL_CLASSIC_LIGHT,
+    int gloss = !np && !art && T->painter[PAINT_VOLUME] == VOL_CLASSIC_LIGHT,
         /* On either lock layout use the numbered panel instead of the flat speakers. */
-        flat = !np && T->painter[PAINT_VOLUME] == VOL_FLAT &&
+        flat = !np && !art && T->painter[PAINT_VOLUME] == VOL_FLAT &&
                (!under || tk_strcmp(widget_get_prop_str(under, "name", ""), "saverscreen_page"));
     /* over the flat Quick Settings: its bar's card, how far down from the dialog */
     widget_t *qs = !np && qs_flat() ? under : (void *)0;

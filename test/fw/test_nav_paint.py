@@ -2130,6 +2130,22 @@ def test_the_flat_lock_screen_reuses_the_numbered_volume_panel(fw, world, st, lo
         assert canvas.rounded[2][0][2] == canvas.rounded[1][0][2] * level // 100
 
 
+@pytest.mark.parametrize('look', [MINIMAL, CLASSIC, MODERN, '3', '4'])
+@pytest.mark.parametrize('light', ['0', '1'])
+def test_full_screen_art_shows_the_exact_volume_as_the_wheel_turns(fw, world, st, look, light):
+    theme(fw, look, LIGHT=light)
+    dialog, vol, _ = volume(fw, world, st, 0, under='bigcover_page')
+    art = world.find(world.wm, 'bigcover_page')
+    st('bc', C.c_void_p * 3)[2] = art
+    for level in (0, 37, 100):
+        world.set(vol, 'value', level)
+        canvas = vol_paint(fw, dialog)
+        ((text, box, _, _),) = canvas.texts
+        assert text == str(level) and inside(box, world.at(vol))
+    world.top = art
+    assert world.fire(1) == RET_OK
+
+
 def test_the_volume_with_no_range_is_empty(fw, world, st):
     theme(fw, MINIMAL)
     dialog, *_ = volume(fw, world, st, 5, maximum=0)
