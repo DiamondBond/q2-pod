@@ -256,12 +256,13 @@
     <figure><img width="375" height="320" loading="lazy" src="img/home-split.png" alt="Home in the Split layout: the menu on the left, the playing album’s cover on the right">Home (Minimal theme)</figure>
     <figure><img width="375" height="320" loading="lazy" src="img/home-classic.png" alt="Home in the Classic theme, with a glossy title bar">Home (Classic theme)</figure>
   </div>
-  <p><b>Home</b> shows Now Playing (while a song is loaded), Library, Cover Flow, Folder, a shortcut, Streaming and Settings, adjacent to the current song’s cover. The list goes around at the two ends. On Home, push Return one time to select Now Playing. Push it again to open Now Playing. Playback does not change.</p>
+  <p><b>Home</b> shows Now Playing (while a song is loaded), Library, Cover Flow, Folder, a shortcut, an optional pinned app, Streaming and Settings, adjacent to the current song’s cover. The list goes around at the two ends. On Home, push Return one time to select Now Playing. Push it again to open Now Playing. Playback does not change.</p>
   <ul>
     <li><b>Library:</b> your music in Artists, Albums, Songs, Genres, Era and other lists, plus Playlists, Ratings, Shuffle and Games (<a href="#browse">The Library</a>). Games shows when a card game is installed.</li>
     <li><b>Cover Flow:</b> your albums as covers (<a href="#cf">Cover Flow</a>).</li>
     <li><b>Folder:</b> the folders on the card. If an OTG drive is connected, select SD or OTG first.</li>
     <li><b>Shortcut:</b> Playlists. To change it, use <b>Shortcut</b> in <a href="#appearance">Appearance</a>. It can also open a card app or game. <b>None</b> removes the row.</li>
+    <li>Use <b>Pinned App</b> in Appearance to add an app or game below Shortcut in Split and Full. The row hides while the app is missing and returns when the app is back on the card.</li>
     <li><b>Streaming:</b> TIDAL, your card apps (Spotify is one), Tidal Downloads, AirPlay and Configuration (<a href="#c6">Chapter 6</a>).</li>
     <li><b>Settings:</b> shows <b>Playback</b> and <b>System</b> where the list was, as on an iPod.</li>
   </ul>
@@ -438,7 +439,7 @@
 ├── .q2upload/           Wi-Fi File Transfer’s temporary files
 └── .rockbox/            Rockbox and its settings</pre>
   <p>Q2 Pod moves files automatically at startup and after USB storage. Keep any app folders still at the root. An existing <code>.scrobbler.log</code> and its sent history stay there for desktop uploaders. Keep logins and backups private.</p>
-  <p><b>Before downgrading</b>, back up the card with hidden files included. Older firmware may only find files in their original locations.</p>
+  <p>If you go back to older firmware, restore the card backup you made <a href="#update">before updating</a>. Older firmware may only find files in their original locations.</p>
   </div>
 
   <div class="sec">
@@ -601,6 +602,7 @@
   <div class="sec">
   <h3 id="playlists">Playlists</h3>
   <p>In <b>Library → Playlists</b>, select <b>New Playlist</b>. <b>Touch required</b> to type names and searches. To skip typing, use <a href="#queue">Save Queue as Playlist</a>. To add songs, hold Play/Pause on a song, album or artist, then add it to a playlist. A playlist’s <b>More</b> menu (its three dots, or hold Play/Pause and select <b>More…</b>) has <b>Rename</b>, <b>Delete Playlist</b> and <b>Edit Playlist</b>.</p>
+  <p>To <a href="#queue">shuffle a playlist</a> and go back several songs with Previous, hold Play/Pause on the playlist’s name or cover and select <b>Shuffle</b>.</p>
   <p class="task">When you edit a playlist:</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
@@ -697,7 +699,12 @@
 
   <div class="sec">
   <h3 id="queue">The queue, shuffle and repeat</h3>
-  <p>On Now Playing, hold Play/Pause and select <b>View Queue</b>. With shuffle on, the list shows up to 500 songs in play order. The current song is selected and marked ▶. If you set shuffle in the hold menu, hold Play/Pause on a song in the list to play it next. If you tapped Shuffle on Now Playing (<b>touch required</b>), the Q2 picks one song at a time. You see the songs played since you turned on Shuffle, the current song and the next song once chosen. Opening the list keeps that choice, and holding Play/Pause on a row has no effect.</p>
+  <p>To replay a song during shuffle, hold Play/Pause on Now Playing and select <b>View Queue</b>. The list shows up to 500 songs in play order. The current song is selected and marked ▶. Scroll up and select the song you want to hear again.</p>
+  <ul>
+    <li>If you tap the <b>Shuffle</b> button on Now Playing (<b>touch required</b>), <b>Previous</b> goes back one song. Go back again and the Q2 picks a song at random. The Q2 chooses one song at a time, so <b>View Queue</b> shows the songs played since you turned on Shuffle, the current song and the next song once chosen. Opening the list keeps that choice. Holding Play/Pause on a row has no effect.</li>
+    <li>With <b>Shuffle</b> from the Play/Pause menu, each push of <b>Previous</b> takes you one song further back through your listening history. To shuffle a playlist this way, open <b>Library → Playlists</b>, hold Play/Pause on the playlist and select <b>Shuffle</b>. In <b>View Queue</b>, hold Play/Pause on a song to play it next.</li>
+  </ul>
+  <p>In either mode, if the song has played for more than 10 seconds, Previous restarts it. Push Previous again to go back.</p>
   <p><b>Save Queue as Playlist</b>, below <b>View Queue</b>, saves up to 500 songs from the card in queue order as <b>Queue 1</b>, <b>Queue 2</b>, and so on under <b>Library → Playlists</b>. The menu also sets <b>Shuffle</b>, <b>Repeat</b> and <b>Group by: Album / Folder</b>. Changes do not move the current song.</p>
   <table>
     <thead><tr><th>Shuffle</th><th>How the queue plays</th></tr></thead>
@@ -724,8 +731,8 @@
   <h4>How the queue changes during shuffle</h4>
   <ul>
     <li><b>A shuffle plays all songs one time</b> before a song plays again. Each new cycle has a new shuffle.</li>
-    <li><b>With shuffle, Now Playing counts the songs in play order</b> (1 of 600, 2 of 600, and so on). Each new cycle starts at 1. With <b>Shuffle</b> from the button on Now Playing, the count starts at 1 when you set Shuffle, start a list or start the Q2. <b>Previous</b> counts back one.</li>
-    <li><b>Next</b> always goes to the next song, also in Play One Song and Repeat Song. In the album modes, it stays in the album. <b>Previous</b> follows the songs that you played.</li>
+    <li><b>With shuffle, Now Playing counts the songs in play order</b> (1 of 600, 2 of 600, and so on). Each new cycle starts at 1. With <b>Shuffle</b> from the button on Now Playing, the count starts at 1 when you set Shuffle, start a list or start the Q2. Going back one song lowers the count by one. A random pick with Previous leaves the count unchanged.</li>
+    <li><b>Next</b> always goes to the next song, also in Play One Song and Repeat Song. In the album modes, it stays in the album.</li>
     <li><b>Albums</b> are the same as in Cover Flow (<a href="#tagging">Music tags</a>). With <b>Group by: Folder</b>, each folder is a group, and the menu shows Folder, not Album.</li>
     <li><b>Next Album</b> and <b>Previous Album</b> are at the top of the menu when Shuffle is Albums, or Albums and Songs.</li>
     <li>A play mode selected with the button on Now Playing clears these options, but not during Shuffle Albums or Folders.</li>
@@ -808,6 +815,7 @@
       <tr><td>Max Volume</td><td>Limits the volume: turn the wheel to set it, then push Centre. The volume bar shows a triangle at the limit.</td></tr>
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Mixes some of each channel into the other: Off (default), Low, Medium or High. Not for Line Out, a USB DAC or Spotify.</td></tr>
+      <tr><td>Night Listening</td><td>Makes quiet passages louder, so you hear them at a low volume at night. Loud passages do not change, except that one can start louder for a moment after a quiet passage. Off (default), Low or High. Not for DSD, Internet Radio, AirPlay or Spotify.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
       <tr><td>Enlarged Album Art</td><td>Fills the screen with the cover after 10 s on Now Playing.</td></tr>
@@ -1058,7 +1066,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Resume on Connect</td><td><b>Off</b> (default): a connection does not start or stop playback. The Q2 ignores the first Play command in the first 5 s. If a car sends it automatically, your next press on the dashboard works. With AirPods, the Q2 ignores Play for the full 5 s. <b>On:</b> a connection starts the last song again, also if it was paused, as on the Shanling firmware.</td></tr>
       <tr><td>Control Device Volume</td><td><b>Off</b> (default): the Q2 volume and the headphone or speaker volume do not change together. This is safer for loud speakers and in-ear monitors. <b>On:</b> the Q2 volume sets the device volume, and the device buttons change the Q2 volume. With this, some speakers sound thin at low volume.</td></tr>
-      <tr><td>Receive Audio</td><td><b>On</b> (default): a phone can play to the Q2. A speaker that can also send audio, such as an Amazon Echo, can think that the Q2 is a phone. <b>Off:</b> the Q2 only sends, thus it plays to such a speaker, and phones cannot play to it. After a change, set Bluetooth off and on.</td></tr>
+      <tr><td>Receive Audio</td><td><b>On</b> (default): a phone can play to the Q2. If a local song is playing, it keeps playing while the Q2 asks. Choose <b>Accept</b> to switch to the phone or press Return to keep the song playing. A speaker that can also send audio, such as an Amazon Echo, can think that the Q2 is a phone. <b>Off:</b> the Q2 only sends, thus it plays to such a speaker, and phones cannot play to it. After a change, set Bluetooth off and on.</td></tr>
       <tr><td>Auto Reconnect</td><td><b>On</b> (default): when the Q2 starts or Bluetooth comes on, the Q2 connects to the last device. <b>Off:</b> the Q2 does not connect by itself. Select the device on this page to connect. A headset that connects to the Q2 by itself still connects.</td></tr>
       <tr><td>Hide Track Info</td><td>Shown with a device connected, and saved for that device. <b>Off</b> (default): its display shows the song, artist and album. <b>On:</b> its display shows only Q2 Pod. Its playback buttons still work and it can still show playback status and position. When you switch receivers, the previous title may appear briefly as the new receiver connects.</td></tr>
       <tr><td>Headset Button Test</td><td>With a headset connected, select this row and press a headset button. The row counts commands the Q2 receives and shows the latest command and its code. Playback ignores these commands during the test. Select the row again or leave Bluetooth to stop.</td></tr>
@@ -1124,12 +1132,15 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Switching to Classic or Classic Modern turns it off, even when switching between the two.</td></tr>
       <tr><td>Home</td><td>Split (default): the menu adjacent to the cover. Full: only the menu. Carousel: the Shanling home carousel of eight cards. The wheel moves between them, and Centre opens one.</td></tr>
       <tr><td>Shortcut</td><td>The shortcut row on Home. Push it to see a list: Favourites, Shuffle, Rated Albums, Rated Artists, Playlists (default), Artists, Albums, Games, Podcasts, Audiobooks, Sleep Timer and None, then the card apps, then the card games. Select one.</td></tr>
+      <tr><td>Pinned App</td><td>Keep your Shortcut and add a second Home row for an app or game. Choose from the installed apps, then the games, each group in alphabetical order. Choose <b>None</b> (default) to remove the row. Carousel stays the same.</td></tr>
       <tr><td>Battery</td><td>Icon (default), Percent, Icon + Percent (not Classic) or Percent Inside.</td></tr>
-      <tr><td>Time in Title</td><td><b>Only on Home</b> shows the clock on the left of the status bar in place of the wordmark on the main menu. This is the default until you choose a theme or change the setting. <b>On</b> shows the clock on other pages too. <b>Off</b> gives page titles the space.</td></tr>
+      <tr><td>Time in Title</td><td><b>Only on Home</b> shows the clock on the left of the status bar in place of the wordmark on the main menu. This is the default on a new player and when you first choose Classic Modern. <b>On</b> shows the clock on other pages too. <b>Off</b> gives page titles the space.</td></tr>
+      <tr><td>Show EQ</td><td>Minimal and Modern only. Shows <b>EQ</b> in the status bar while the equaliser is on. On by default. Turn it off to hide the mark. A settings backup does not include this choice.</td></tr>
       <tr><td>Show Wordmark</td><td>Shows Q2 Pod on Home. Only on Home turns this off. Turning it back on switches Time in Title to Off.</td></tr>
       <tr><td>Show Sample Rate</td><td>Shows the output rate, such as <b>44.1k</b> or <b>DSD64</b>, when the status bar has room. If the Q2 converts DSD to PCM, you see the PCM rate, such as <b>352.8k</b>. Off by default. Hidden on Bluetooth.</td></tr>
       <tr><td>Animate Now Playing</td><td>Now Playing slides in and out. Turn this off to open and close it immediately.</td></tr>
-      <tr><td>Now Playing</td><td>In Minimal, Modern and Compact, press to cycle through three layouts. <b>Left</b> puts the cover beside the song details. With <b>Neo</b> or <b>Neo Light</b>, the file format, bit depth and sample rate appear below the album when available. MP3 and AAC show bitrate in place of bit depth. <b>Centred</b> fills the screen with a colour from the cover and hides the controls after two seconds. Tap beside the art to show them again (<b>touch required</b>). With the controls hidden, hold Play/Pause for Song Options on a local track. <b>Centred 1.x</b> puts the cover above the title and artist, with the status bar, plain background and controls always visible. Reopen Now Playing to see your choice.</td></tr>
+      <tr><td>Reduce Motion</td><td>Stops movement you didn't make. Pages, lists, Cover Flow and Now Playing change at once. Home's album art, a theme's pictures and spinning cover, and the lock slider's shine stay still. The startup animation doesn't play. Scrolling titles and lyrics, the visualizer and anything that follows your finger still move. Off by default. While on, it overrides Animate Now Playing.</td></tr>
+      <tr><td>Now Playing</td><td>Press to cycle through three layouts. <b>Left</b> puts the cover beside the song details. With <b>Neo</b> or <b>Neo Light</b>, the file format, bit depth and sample rate appear below the album when available. MP3 and AAC show bitrate in place of bit depth. <b>Centred</b> fills the screen with a colour from the cover and hides the controls after two seconds. Tap beside the art to show them again (<b>touch required</b>). With the controls hidden, hold Play/Pause for Song Options on a local track. <b>Centred 1.x</b> puts the cover above the title and artist, with the status bar, plain background and controls always visible. In Classic and Classic Modern, both centred layouts show the queue number between the back arrow and the heart while the controls are visible. Reopen Now Playing to see your choice.</td></tr>
       <tr><td>Library on Home</td><td>Classic, Home: Split. On (default): Library opens on Home, adjacent to the pane. Off: it opens its own page.</td></tr>
       <tr><td>Row Preview</td><td>Classic, Home: Split. On (default): the pane shows the highlighted row. Off: it shows the current song.</td></tr>
       <tr><td>Row Art</td><td>Classic. On (default): album covers in taller rows. Off: one-line rows. A change starts the Q2 again.</td></tr>
@@ -1187,7 +1198,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Screen Off Time (Display)</td><td>How long the screen stays on. The music continues.</td></tr>
       <tr><td>Auto-standby (Power → Standby)</td><td>After 5 minutes without playback, the Q2 goes into Standby, a low-power sleep, until you push a key. Standby can cause the Q2 to freeze or to start again. Auto-shutdown is safer.</td></tr>
-      <tr><td>Auto-shutdown (Power → Standby)</td><td>After 1, 3, 5, 10, 15, 20, 25, 30 or 45 minutes or 1 hour without playback, the Q2 shuts down. When you set this on, Auto-standby goes off, and the opposite.</td></tr>
+      <tr><td>Auto-shutdown (Power → Standby)</td><td>On a fresh install or after a factory reset, the Q2 shuts down after 10 minutes without playback. Updates keep your setting. Choose Off, 1, 3, 5, 10, 15, 20, 25, 30 or 45 minutes or 1 hour. Turning on either Auto-shutdown or Auto-standby turns the other off.</td></tr>
     </tbody>
   </table>
   </div>
@@ -1282,6 +1293,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="update">Update Q2 Pod</h3>
+  <p><b>Before updating from 2.0.5 or earlier</b>, back up the card, including hidden files, if you might go back. Q2 Pod moves files into the hidden <code>.q2</code> folder. If you use Vault, update it to <a class="web" href="https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5">v0.5</a> or later first so it recognises apps that move and keeps their saved logins.</p>
   <p>On Wi-Fi, select <b>System settings → System Update → Network update</b>. It downloads and examines the newest release, then shows an install prompt. To cancel, push the row again. While Wi-Fi is on, Home tells you one time when a new release is available (<b>Update Notifications</b>). The row then shows <b>Update to</b> and the version number.</p>
   <p>Or do the <a href="#install">install steps</a> again with the newest <code>update.tar</code>. Your settings, ratings and play counts stay. The Q2 skips a version that is installed.</p>
   </div>
