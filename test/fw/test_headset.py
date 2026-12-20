@@ -810,7 +810,7 @@ def queue(fw, *codes):
         state.head += 1
 
 
-@pytest.mark.parametrize('end', ['click', 'close', 'another window'])
+@pytest.mark.parametrize('end', ['click', 'close', 'another window', 'round trip', 'reconnect during touch'])
 def test_headset_button_test_counts_commands_without_acting_on_them(fw, end):
     from test_nav_painters import MINIMAL, bluetooth_options, click, free, label_of, row, settings_page
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
@@ -835,6 +835,20 @@ def test_headset_button_test_counts_commands_without_acting_on_them(fw, end):
         assert ui.text(label_of(item)) == 'Headset Button Test'
     elif end == 'close':
         free(ui, win)
+    elif end == 'round trip':
+        ui.window('display_page')  # Listening Mode, no headset command until after Return
+        poll(fw, player)
+        ui.top = win
+        assert ui.text(label_of(item)) == 'Headset Button Test'
+    elif end == 'reconnect during touch':
+        ui.pressed = 1
+        flags(fw, link=0)
+        poll(fw, player)
+        assert item in view.children and ui.text(label_of(item)) == 'Headset Button Test'
+        flags(fw)
+        poll(fw, player)
+        ui.pressed = 0
+        hs(fw).worker_generation = hs(fw).generation
     else:
         ui.window('home_page')
     queue(fw, NEXT)

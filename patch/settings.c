@@ -820,8 +820,10 @@ static void bt_options(widget_t *view) {
         widget_on(view, EVT_DESTROY, setting_gone, view);
     } else {
         if (!memcmp(&sg.bt, &bt, sizeof bt)) return;
+        /* End the test on a link change even if a touch postpones rebuilding the list. */
+        if (sg.button_test) button_test_click(sg.button_test, 0);
+        if (pointer_down()) return;
         view = sg.bt_view;
-        sg.button_test = 0;
         widget_destroy_children(view);
     }
     sg.bt = bt;
@@ -844,9 +846,12 @@ static void bt_options(widget_t *view) {
 /* The parent page's timer stops while Options is open. Follow the link and Quality on the
  * existing headset poll, leaving a touch on its original row until the finger lifts. */
 void bt_options_poll(void) {
-    if (sg.bt_view && window_of(sg.bt_view) == window_manager_get_top_window(window_manager()) &&
-        !pointer_down())
-        bt_options(0);
+    if (!sg.bt_view) return;
+    if (window_of(sg.bt_view) != window_manager_get_top_window(window_manager())) {
+        if (sg.button_test) button_test_click(sg.button_test, 0);
+        return;
+    }
+    bt_options(0);
 }
 /* A settings list's rows, stock's (in its table's order, each button named by its place there,
  * which its click looks up, so order is free) and then ours, restacked into order; any other count
