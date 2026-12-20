@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.7**:
+  - Under **Display → Appearance → Now Playing**, **Left** and **Centred** each remember whether to show the status bar. **Centred** lets you switch **Fade Buttons** and **Coloured Background** on or off separately. If you used **Centred 1.x**, you keep the plain background, visible controls and status bar.
   - Press **Centre + Return** together and release to open or close Quick Settings. Under **System settings → Controls → Shortcut Gesture**, choose an app, System Settings, Playback Settings, a Shortcut destination or None.
   - Card apps that control the player can open **Now Playing** after you pick a song. Press **Return** once to go back to the app’s covers or list.
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.

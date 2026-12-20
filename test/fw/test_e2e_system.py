@@ -588,9 +588,32 @@ def now_playing(q2):
     return C.string_at(q2.fw.calls('stock_ui_load_trampoline')[-1][1][0])
 
 
+def test_now_playing_switches_survive_restart_and_layout_changes(q2):
+    appearance(q2)
+    q2.screen.click('Show Status Bar')
+    assert q2.screen.switch('Show Status Bar') == 'switch_off'
+    q2.screen.click('Now Playing:')
+    assert q2.screen.switch('Show Status Bar') == 'switch_off'
+    q2.screen.click('Coloured Background')
+    q2.screen.click('Show Status Bar')
+    assert now_playing(q2) == b'playing_page_bar'
+    q2.power_on()
+    appearance(q2)
+    assert q2.screen.switch('Fade Buttons') == 'switch_on'
+    assert q2.screen.switch('Coloured Background') == 'switch_off'
+    assert q2.screen.switch('Show Status Bar') == 'switch_on'
+    q2.screen.click('Fade Buttons')
+    q2.screen.click('Now Playing:')
+    assert q2.screen.switch('Show Status Bar') == 'switch_off'
+    assert now_playing(q2) == b'playing_page'
+    q2.screen.click('Now Playing:')
+    assert q2.screen.switch('Fade Buttons') == 'switch_off'
+    assert now_playing(q2) == b'playing_page_bar'
+
+
 def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_restart(q2):
     assert now_playing(q2) == b'playing_page'
-    for value, page in [('1', b'playing_page_stock'), ('2', b'playing_page_original'), ('0', b'playing_page')]:
+    for value, page in [('1', b'playing_page_stock'), ('0', b'playing_page')]:
         appearance(q2)
         q2.screen.click('Now Playing:')
         assert q2.flash.get('IPOD', 'NPCENTRED') == value and now_playing(q2) == page

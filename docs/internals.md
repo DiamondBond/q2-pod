@@ -764,35 +764,29 @@ value stops the build. The tool writes `themes.h` (the enums and macros, which n
 (the tables, which theme_engine.c includes after the accent tables, where the hand-written table
 stood) into the build directory, and `THEME_N` into `stock.h`, because `setting_counts[]` uses it. `edit_paint` stays Minimal's card in every theme.
 
-**Now Playing layout.** `theme_t.np_layout` (`<view name="playing" layout="ipod|centred">`, ipod in
-every built-in) picks the page `ringnav_ui_load` loads for `playing_page`: `np_pages[np_layout()]`,
-unless the **Now Playing** row in Appearance selects a centred page. Classic and Classic Modern
-use `IPOD CLASSIC_NP` so an upgrade ignores the `NPCENTRED` value left by a previous theme.
-Other themes keep `IPOD NPCENTRED`. Both keys use **Left** (0, the theme's layout) and
-**Centred** (1, `playing_page_stock`).
-**Centred 1.x** (2, `playing_page_original`) uses the 1.x positions below the status bar, the
-theme's progress bar and stock's elapsed and total times. Only the full-screen page starts
-`np_centred.c`'s cover sampling and icon timer. Centred's slide column spans the window, so its
-lyrics, info and visualizer fill it as the Left page's do. Its buttons are the art page's alone:
-`playing_stock` makes `view_buttons` the first child of `view_album`, under the art, so it leaves
-with that page. Centred 1.x keeps `view_buttons` in the window, shown on every page, and its column
-is stock's 225 pixels between the icons. There the column is a later child of the window than
-`view_buttons`, and stock's hit test (`widget_find_target_default`) walks the children last to
-first, so the column takes every touch where the two overlap: `np_column_clear` fails the build if
-1.x's column reaches an icon's 28-pixel image. Centred's info rows start `NP_CENT_INFO_Y` down the
-page, which puts the last at its foot.
-`playing_stock` makes `view_info` a `clip_view` in both layouts. This keeps long labels inside the
-column that `slide_view` repaints on a swipe, so no letters remain in the margins.
-Classic and Classic Modern default to **Left**. On both centred pages the title uses Classic's
-face at the height of its box. The queue position shares the Private label in `view_buttons`.
-`ringnav_playing` saves the open page's layout in `st.np_open_layout` so its lyrics, progress and
-volume keep their places if the setting changes. Only Left draws Classic's reflected bar.
-Cover Flow checks the selected layout in `land_start` and `back_arm` and skips both directions
-of the artwork animation for the centred pages.
-If `write_int_config` fails, `setting_click` restores the previous choice before showing
-“Could not save setting”. The row and the next Now Playing page keep the same layout.
+**Now Playing layout.** Classic and Classic Modern use `IPOD CLASSIC_NP`. Other themes use
+`IPOD NPCENTRED`. The low bit selects Left (0, the theme's page) or Centred (1). The same
+value stores fixed buttons (4), a plain background (8), a status bar on Centred (16) and
+a hidden status bar on Left (32). Each layout keeps its own status bar choice when switching.
+`np_options` reads the old Centred 1.x value (2) as Centred with fixed buttons, a plain
+background and the status bar. `np_click` updates the rows only after the write succeeds.
 
-**Centred Now Playing.** `tools/ipod.py` `playing_stock` makes stock's page full screen (`fullscreen`, as the full-screen art's window), so no status bar shows: the art `NP_CENT_ART` square, centred, `NP_CENT_ART_Y` down; the bold title (`np_sync` through `font_as`, theme_font's work for a face the caller picks), the artist and the dots under it; the bar an `NP_BAR_MINIMAL` line on white at a fifth (`NP_CENT_TRACK`), thickened to `NP_BAR_CLASSIC` by a scrub (`np_fill`), with the times beside it in boxes fitted to the track as Classic's are (`ipod_times`, `NP_CENT_TIME_W*`, measured in stock's face by `tools/build.py`). Times beside the bar make `np_beside` true, so the volume takes their boxes as on Classic's page, its percentage a size down (`NP_CENT_PCT_PX`, 18) and 2 px lower, under the artist. `np_centred.c` does the rest, for this page only (`np_centred`):
+`ringnav_ui_load` asks `np_page` for the next Now Playing asset. Left uses `playing_page`.
+With the bar hidden, `ringnav_playing` makes the window full screen and moves its children
+down 20 px together. It saves the open layout in `st.np_open_layout` so the lyrics, progress
+and volume stay in place if the user changes settings. Only Left uses Classic's reflected
+bar and the Cover Flow artwork animation.
+
+**Centred Now Playing.** `tools/ipod.py` builds both sizes with `playing_stock`. The full-screen
+`playing_page_stock` has a 209 px cover. `playing_page_bar` leaves 30 px for the status bar and
+fits a 183 px cover above the title. Both have full-width lyrics, info and visualizer pages.
+The info page clips long labels during swipes. The first child of `view_album`, `view_buttons`,
+leaves with the art page. In Classic and Classic Modern the queue position shares the Private
+label there. The progress bar thickens on a scrub. Its time labels make room for the volume
+percentage as on Classic's Left page.
+
+`np_centred.c` skips cover sampling when Coloured Background is off and skips the timer
+and tap handlers when Fade Buttons is off. With both on, it works as follows.
 
 - The ground is the cover's main colour. `np_art_load` reads it from the cover it gives `img_cover`, an 8 × 8 lattice as the lock screen's: each sample with colour (brightest channel over 30, saturation over 40 of 255) votes its saturation into one of 12 hues, so a large dark field outvotes a small bright strip; the hue with most votes, half its neighbours' counted, wins; the weighted mean of its samples and its neighbours' is brought to a brightest channel of 61 with its saturation held to 166. The hue wins only when the samples' saturations come to 64 × 13 over all hues, so colour spread over several hues counts. A cover with less, a grey or black-and-white one or a small logo on one, has its own grey: its samples' average at 61/255, its lightness and tint kept. Light Mode tints the paper 46/255 of the way to the ground's colour, brightened as the hue's. A cover not read leaves the theme's ground. `ringnav_paint_bg` paints it under the page and under full-screen lyrics' column; `paint_cover` rounds the art's corners in it, `vol_paint` papers the times with it, and the visualizer's page is clear over it. It is drawn raw (`stock_canvas_set_fill_color`), so Light Mode's flip leaves a near-grey ground alone.
 - `view_buttons` (Return, More, the heart, the play mode and the rating badge) shows for `NP_ICONS_MS` (2 s) as the page opens, on a return to the art page (the slide's `EVT_VALUE_CHANGED`) and on a tap on the art page that is neither the art's (the full-screen art) nor the bar's (a seek): a press and release within `TAP_PX` (10) on the window, before its children, shown on the loop's next pass (`icons_back`), as stock's image keeps its pressed flag after a release (only an abort clears it): shown before, a heart tapped earlier would take the lift as a click. Then its opacity steps to 0 over 10 steps 50 ms apart, and it is hidden and made insensitive (`icons_set`): this AWTK's hit test skips an insensitive widget but not a hidden one, so the icons take no touch. Another page hides it at once. Handlers return 0, as the lyrics' do.

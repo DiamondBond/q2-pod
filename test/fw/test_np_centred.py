@@ -283,10 +283,30 @@ def test_the_ground_is_painted_under_the_page_and_the_art_s_corners(fw, ui, page
 
 
 @pytest.mark.parametrize('layout', [0, 2])
-def test_no_ground_or_fade_off_full_screen(fw, ui, mcl, st, layout):
+def test_left_and_old_1x_have_no_ground_or_fade(fw, ui, mcl, st, layout):
     page = Page(fw, ui, mcl, st, centred=layout)
     Cover(fw, ui, page, (30, 60, 160))
     assert ground(fw) == 0 and page.run() == [] and page.shown()
+
+
+@pytest.mark.parametrize('value, fade, colour', [(1, True, True), (5, False, True), (9, True, False),
+                                                  (13, False, False), (17, True, True)])
+def test_independent_fade_and_cover_colour(fw, ui, mcl, st, value, fade, colour):
+    page = Page(fw, ui, mcl, st, centred=value)
+    assert bool(decoded(fw, ui, page)) == colour
+    assert bool(ground(fw)) == colour
+    assert bool(page.run()) == fade
+    assert page.shown() == (not fade)
+
+
+def test_status_bar_offsets_the_seek_area(fw, ui, mcl, st):
+    page = Page(fw, ui, mcl, st, centred=17)
+    ui.place(page.win, 0, 30, 375, 290)
+    page.run()
+    page.tap(100, 30 + 245 + 19)
+    assert not page.after()
+    page.tap(100, 246)
+    assert page.after()
 
 
 def decoded(fw, ui, page, fmt=1, size=(8, 8), refused=0, rgb=(30, 60, 160), alpha=255):

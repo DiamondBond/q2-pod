@@ -13,9 +13,18 @@ typedef struct {
     unsigned char output, named, quality;
 } bt_options_t;
 
+static const struct {
+    const char *title;
+    int flag;
+} np_switches[] = { { N_("Fade Buttons"), NP_FIXED },
+                    { N_("Coloured Background"), NP_PLAIN },
+                    { N_("Show Status Bar"), NP_CENTRED_BAR } };
+enum { NP_SWITCHES = sizeof np_switches / sizeof *np_switches };
+
 static struct {
     widget_t *sc_check[SVC_MAX]; /* the Configuration page's switch labels, by service */
     widget_t *pod_label[POD_COUNT];
+    widget_t *np_label[NP_SWITCHES];
     widget_t *root_label; /* Playback settings' Folder Root row */
     widget_t *bt_view, *listening;
     bt_options_t bt;
@@ -1107,9 +1116,22 @@ void setting_text(int i) {
         return;
     }
     if (i == SETTING_NPCENTRED) {
-        static const char *const layouts[] = { N_("Now Playing: Left"), N_("Now Playing: Centred"),
-                                               N_("Now Playing: Centred 1.x") };
-        row_label(st.setting_label[i], tr(layouts[st.np_centred]));
+        int v = np_options(), centred = v & NP_CENTRED;
+        row_label(st.setting_label[i],
+                  centred ? tr("Now Playing: Centred") : tr("Now Playing: Left"));
+        for (int k = 0; k < NP_SWITCHES; ++k) {
+            int flag = np_switches[k].flag;
+            widget_t *label = sg.np_label[k];
+            if (!label) continue;
+            int on = flag == NP_CENTRED_BAR ? (centred ? !!(v & flag) : !(v & NP_LEFT_FULL))
+                                            : !(v & flag);
+            list_toggle(label, tr(np_switches[k].title), on);
+            if (flag != NP_CENTRED_BAR) {
+                widget_t *item = P(P(label, W_PARENT), W_PARENT);
+                widget_set_sensitive(item, centred);
+                list_row_show(item, centred);
+            }
+        }
         return;
     }
     if (i == SETTING_TIMETITLE) {
@@ -1184,7 +1206,7 @@ static int theme_preset(const theme_t *T, const theme_t *from, int live, const c
         } else {
             /* Across a restart the running layout can belong to a different key. */
             if (o->setting == SETTING_NPCENTRED && tk_strcmp(key, option_key(from, o->setting)))
-                was = config_value("IPOD", key, NP_N, NP_IPOD);
+                was = config_value("IPOD", key, NP_CHOICES, NP_IPOD);
             setting_put(live ? v : &was, next, key);
         }
     }
@@ -1199,12 +1221,27 @@ int display_open(void *ctx, event_t *event) {
     return 0;
 }
 
+/* All four rows change one preference, also saved by theme_remember. */
+static int np_click(void *ctx, event_t *event) {
+    int flag = (int)(long)ctx, v = np_options();
+    if (flag == NP_CENTRED_BAR && !(v & NP_CENTRED)) flag = NP_LEFT_FULL;
+    v ^= flag;
+    if (write_int_config(v, "IPOD", option_key(theme(), SETTING_NPCENTRED))) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    st.np_centred = v;
+    setting_text(SETTING_NPCENTRED);
+    return 0;
+}
+
 static int setting_click(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     if (card_theme_sets(i)) { /* nothing to cycle or save while the card theme sets it */
         toast(tr("Set by theme"));
         return 0;
     }
+    if (i == SETTING_NPCENTRED) return np_click((void *)NP_CENTRED, event);
     const theme_t *T = theme();
     int *value = option_slot(T, i), was = *value;
     const char *key = option_key(T, i);
@@ -1357,6 +1394,8 @@ static int setting_gone(void *label, event_t *event) {
         if (st.setting_label[i] == label) st.setting_label[i] = (void *)0;
     if (light_row == label) light_row = (void *)0;
     if (pinned_label == label) pinned_label = (void *)0;
+    for (int i = 0; i < NP_SWITCHES; ++i)
+        if (sg.np_label[i] == label) sg.np_label[i] = (void *)0;
     for (unsigned i = 0; i < POD_COUNT; ++i)
         if (sg.pod_label[i] == label) sg.pod_label[i] = (void *)0;
     for (unsigned i = 0; i < SVC_MAX; ++i)
@@ -1383,6 +1422,12 @@ static void setting_row(widget_t *view, int i) {
         list_row(view, icon, page ? display_open : setting_click, (void *)(long)(page ? page : i));
     widget_on(label, EVT_DESTROY, setting_gone, label);
     st.setting_label[i] = label;
+    if (i == SETTING_NPCENTRED)
+        for (int k = 0; k < NP_SWITCHES; ++k) {
+            widget_t *l = list_row(view, icon, np_click, (void *)(long)np_switches[k].flag);
+            widget_on(l, EVT_DESTROY, setting_gone, l);
+            sg.np_label[k] = l;
+        }
     setting_text(i);
 }
 

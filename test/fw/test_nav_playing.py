@@ -1572,20 +1572,25 @@ def test_the_page_shows_its_tracks_place_album_and_time_left(fw, ui, now):
     assert now.value() == 50 and ui.ints[now.slider, b'max'] == 200
 
 
+def test_left_without_the_status_bar(fw, ui, mcl, st):
+    theme(fw, st, MINIMAL, NPCENTRED=32)
+    page = Now(fw, ui, mcl, st)
+    assert ui.ints[page.win, b'fullscreen'] == 1
+    assert ui.box(page.slider)[1] == 265
+
+
 @pytest.mark.parametrize('t', [CLASSIC, THEMES[3]], ids=['Classic', 'Classic Modern'])
-@pytest.mark.parametrize('layout, height', [(1, 24), (2, 20)])
-def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout, height):
+@pytest.mark.parametrize('layout', [1, 2])
+def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout):
     theme(fw, st, t, CLASSIC_NP=layout)
     page = Now(fw, ui, mcl, st, opened=False)
     buttons = ui.widget(page.win, 'view_buttons', 0, 0, 375, 225)
     ui.rename(page.pos, 'unused')
     ui.rename(page.album, 'unused')
-    ui.resize(page.title, 335, height)
-    if layout == 2:
-        ui.rename(page.remain, 'unused')
+    ui.resize(page.title, 335, 24)
     assert page.open() == 41
     assert ui.parent(st.np_pos) == buttons and ui.text(st.np_pos) == '3 of 12'
-    assert label_font(ui, page.title) == (b'classic-light', height)
+    assert label_font(ui, page.title) == (b'classic-light', 24)
     theme(fw, st, t, CLASSIC_NP=0)  # picking Left only changes the next page
     canvas = Canvas(fw)
     scrubber(fw, page.slider, canvas)

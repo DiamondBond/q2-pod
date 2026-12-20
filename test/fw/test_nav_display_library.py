@@ -346,6 +346,8 @@ def appearance_titles(t):
     GIF to pick or one in use)."""
     rows = ['Theme'] + [o['label'] if o['setting'] == 'SETTING_OWN' else PAYLOAD[o['setting']][0] for o in t['opts']]
     rows.insert(rows.index('Shortcut') + 1, 'Pinned App')
+    playing = rows.index('Now Playing') + 1
+    rows[playing:playing] = ['Fade Buttons', 'Coloured Background', 'Show Status Bar']
     at = rows.index('Show Wordmark') + 1 if 'Show Wordmark' in rows else len(rows)
     return rows[:at] + ['Show Sample Rate'] + rows[at:] + ['Animate Now Playing', 'Reduce Motion', 'Hide']
 
@@ -403,7 +405,8 @@ def test_appearance_lists_theme_then_minimals_options_in_its_order(fw):
     assert titles(page.view()) == appearance_titles(t)
     # no set_text: a row reads "Title: value", a switch its On or Off
     switches = [PAYLOAD[o['setting']][0] for o in t['opts'] if o['setting'] in PAYLOAD and PAYLOAD[o['setting']][2]]
-    switches = [r for r in appearance_titles(t) if r in switches or r in ('Show Sample Rate', 'Animate Now Playing', 'Reduce Motion')]
+    switches = [r for r in appearance_titles(t) if r in switches or r in (
+        'Show Sample Rate', 'Fade Buttons', 'Coloured Background', 'Show Status Bar', 'Animate Now Playing', 'Reduce Motion')]
     assert switches and [row[0] for row in rows(page.view()) if row[1] is not None] == switches
     read = readings(page.view())
     # the running theme's name, and Accent at Minimal's own default, under its own key
@@ -1201,8 +1204,15 @@ def test_now_playing_cycles_without_repainting_the_open_page(fw, theme):
     page = appearance(fw, ui, THEME=b'%d' % theme)
     before = repaints(fw)
     key = stored_key(theme_of(theme), {'setting': 'SETTING_NPCENTRED'})
-    assert clicks_of(fw, ui, page, 'Now Playing', 3) == [
-        ('Centred', [(key, 1)]), ('Centred 1.x', [(key, 2)]), ('Left', [(key, 0)])]
+    fade, colour, bar = [button_of(page.view(), name).parent for name in
+                         ('Fade Buttons', 'Coloured Background', 'Show Status Bar')]
+    assert not fade.visible and not colour.visible and bar.visible
+    assert clicks_of(fw, ui, page, 'Now Playing', 1) == [('Centred', [(key, 1)])]
+    assert fade.visible and colour.visible and bar.visible
+    assert readings(page.view())['Show Status Bar'] == 'Off'
+    assert clicks_of(fw, ui, page, 'Now Playing', 1) == [('Left', [(key, 0)])]
+    assert not fade.visible and not colour.visible and bar.visible
+    assert readings(page.view())['Show Status Bar'] == 'On'
     assert repaints(fw) == before
 
 

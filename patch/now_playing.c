@@ -493,21 +493,30 @@ int ringnav_playing(widget_t *win, void *ctx) {
     int result = stock_playing_trampoline(win, ctx);
     if (!win || result == STOP) return result;
     card_rules_apply(win, CARD_PLAYING); /* before rate_bind: a moved heart takes its badge */
+    st.np_open_layout = np_layout();
+    if (st.np_open_layout == NP_IPOD && (np_options() & NP_LEFT_FULL)) {
+        /* Centre Left's 281 px of controls in the full window, clear of the rounded glass.
+         * Move the top-level children together so the theme's own placements stay aligned. */
+        widget_set_prop_int(win, "fullscreen", 1);
+        for (unsigned i = 0, n = widget_count_children(win); i < n; ++i) {
+            widget_t *w = widget_get_child(win, i);
+            widget_move_resize(w, I(w, W_X), I(w, W_Y) + 20, I(w, W_W), I(w, W_H));
+        }
+    }
     rate_bind(win);
     /* np_gone leaves a replaced page's state alone: its Genre line is that page's. */
     stop_timer(&ng.genre_timer);
     ng.genre_label = (void *)0;
     theme_cover_clear();
     st.np_win = win;
-    st.np_open_layout = np_layout();
     st.np_pos = widget_lookup(win, "label_ipod_pos", 1);
     /* Between Return and the heart, Classic's count goes with the controls. Private takes
      * its place on every theme. */
     if (!st.np_pos && (st.private_session || classic_pages())) {
         widget_t *buttons = widget_lookup(win, "view_buttons", 1);
         if (buttons) {
-            int y = st.np_open_layout == NP_CENTRED ? 105 : 85;
-            st.np_pos = hscroll_label_create(buttons, 6, y, 70, 22);
+            int bar = np_options() & NP_CENTRED_BAR;
+            st.np_pos = hscroll_label_create(buttons, bar ? 13 : 6, bar ? 90 : 105, 70, 22);
             widget_use_style(st.np_pos, "s_scrlabel_white16c");
         }
     }

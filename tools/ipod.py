@@ -774,17 +774,10 @@ def playing_page(root, g=SET0):
               "NP_IPOD_* != Classic's Now Playing")
 
 
-# Display's Centred Now Playing (IPOD NPCENTRED) opens stock's own page as PLAYING_STOCK (navigation.c ringnav_ui_load);
-# the payload binds it by the same names. It is full screen, over the status bar as the full-screen art is: the art
-# NP_CENT_ART square and centred, under it the title, the artist and the page dots, then the progress bar with the
-# times beside it (offsets.inc NP_CENT_*), on the cover's colour (np_centred.c). Return and More above the art's
-# corners and the heart and play mode beside its foot stay in view_buttons, which np_centred.c shows on the art page a
-# moment, then fades. They are that page's alone, so view_buttons is its child and leaves with it, and the slide
-# column spans the window: the lyrics, the info and the visualizer fill it, as the iPod page's do (patch/lyrics.c
-# wraps at the rows' width). The title and artist hold at their start as every scrolling label does.
-# Centred 1.x (PLAYING_ORIGINAL) keeps its buttons on every page, in the window, so its column stays between them.
+# Both Centred windows use the same full-width pages and controls. The status bar takes
+# space from the cover above the title. The times and the progress bar stay at the foot.
 PLAYING_STOCK = 'playing_page_stock.bin'
-PLAYING_ORIGINAL = 'playing_page_original.bin'
+PLAYING_BAR = 'playing_page_bar.bin'
 # Stock V1.39's boxes, checked before the page is laid out again
 PLAYING_STOCK_BOXES = {
     'img_return': [5, -5, 90, 60], 'img_fav': [0, 135, 90, 60], 'img_more': [285, -5, 90, 60],
@@ -809,17 +802,7 @@ NP_CENT_ARTIST, NP_CENT_TIMES, NP_CENT_DOT_OFF = '#FFFFFFA8', '#FFFFFF9E', '#FFF
 NP_CENT_TRACK = f"#FFFFFF{inc('NP_CENT_TRACK') >> 24:02X}"  # the volume's track over the bar, the same
 
 
-def np_column_clear(named):
-    """Centred 1.x's slide column is a later child of the window than view_buttons, and stock's hit test
-    (widget_find_target_default) walks the children last to first, so the column takes every touch where the two
-    overlap. It stays off the icons' 28 px images: any wider and a tap on one is the column's."""
-    x, _, w, _ = named['slide_view_view'][1]
-    for name in ('img_return', 'img_more', 'img_fav', 'img_playmode'):
-        icon = named[name][1]
-        check(abs(2 * icon[0] + icon[2] - 2 * x - w) >= w + 28, f'The slide column covers {name}')
-
-
-def playing_stock(data, *, original=False):
+def playing_stock(data, *, status_bar=False):
     check(sha(data) == UI_ASSETS[PLAYING_PAGE], f'{PLAYING_PAGE}: unaudited UI asset')
     root = decode(data)
     named = {n[2].get('name'): n for n in walk(root)}
@@ -829,47 +812,37 @@ def playing_stock(data, *, original=False):
         check(named[name][1] == stock, f'Unexpected stock {name}')
     art, top, slide_h, bar_x = NP_CENT_ART, NP_CENT_ART_Y, NP_CENT_SLIDE_H, NP_CENT_BAR_X
     check(bar_x == (375 - art) // 2 and art % 2, 'NP_CENT_BAR_X != the art\'s edge, or the art is off centre')
+    # Leave room for the tallest bar (30 px, 26 on Classic). A slightly smaller top
+    # margin keeps the 186 px visualizer inside the slide on both pages.
+    inset = SET0.bar if status_bar else 0
+    if status_bar:
+        art, top, slide_h = art - inset + 4, top - 4, slide_h - inset
+    else:
+        root[2]['fullscreen'] = 'true'
+    art_x = (375 - art) // 2
+    dots_y, bar_y = NP_CENT_DOTS_Y - inset, NP_CENT_BAR_Y - inset
     lrc = named['scroll_lrc'][2]
     check(lrc['self_layout'].startswith('default(x=0,y=0,w=-10,'), 'Unexpected lyrics scroll view')
     lrc['self_layout'] = 'default(x=0,y=0,w=100%,h=100%)'
-    # The lyrics from the art's top, the info NP_CENT_INFO_Y down. Full-screen lyrics (np_lyrics.c np_full) take 1.x's
-    # column and its page to the window's width, and Centred's down to the dots: the lyrics end 20 px above the page's
-    # foot there too, and "No lyrics" stays centred.
+    # A tap extends the lyrics down to the dots (np_lyrics.c np_full).
     view, msg, dots = named['view_lrc'][2], named['label_lyricmsg'], named['slide_indicator1']
     check(named['slide_view'][1] == [0, 0, 225, 198] and
           view['self_layout'] == 'default(x=0,y=0,w=100%,h=178)' and msg[1] == [0, 73, 225, 28] and
           'self_layout' not in msg[2], 'Unexpected stock lyrics page')
-    # A long centred label can draw into the margins, which a swipe leaves untouched. Keep the
-    # info page's text inside the column on both layouts.
+    # Clip long labels to the area the slide repaints on a swipe.
     named['view_info'][0] = 'clip_view'
-    if original:
-        # 1.x kept the status bar and V1.32's positions, with the heart 3 px lower to match the play mode.
-        boxes = {'img_return': [3, 0, 85, 60], 'img_more': [295, 0, 70, 60],
-                 'img_fav': [2, 132, 86, 73], 'img_playmode': [287, 129, 86, 73],
-                 'label_playtime': [52, 266, 48, 14], 'label_playlen': [288, 266, 48, 14],
-                 'slide_view_view': [80, 0, 225, 290], 'img_cover': [22, 8, 180, 180],
-                 'img_playstate': [52, 38, 120, 120], 'image_wait': [165, 70, 54, 54],
-                 'img_repeata': [50, 250, 3, 10], 'img_repeatb': [50, 250, 3, 10]}
-        for name, box in boxes.items():
-            named[name][1] = box
-        np_column_clear(named)
-        view['self_layout'] = 'default(x=0,y=0,w=100%,h=-20)'
-        msg[2]['self_layout'] = 'default(x=0,y=73,w=100%,h=28)'
-        np_slider(named['slider_play'], 50, 255, 290, NP_BAR[3])
-        return encode(root)
-    root[2]['fullscreen'] = 'true'
     check(dots[2].get('self_layout') == 'default(x=0,y=270,w=100%,h=10)', 'Unexpected stock page dots')
     view['self_layout'] = f'default(x=0,y={top},w=100%,h=-20)'
     msg[1] = [0, (slide_h - 28) // 2, 375, 28]
     msg[2]['self_layout'] = f'default(x=0,y={msg[1][1]},w=100%,h=28)'
     for n in named['view_info'][3]:  # stock's 225 px labels, centred as they were
         n[1][0] += (375 - 225) // 2
-        n[1][1] += NP_CENT_INFO_Y
+        n[1][1] += NP_CENT_INFO_Y - inset
         check(n[1][1] + n[1][3] <= slide_h, "Centred's info runs past its page")
     named['slide_view'][1] = [0, 0, 375, slide_h]
-    named['slide_view_view'][1] = [0, 0, 375, NP_CENT_DOTS_Y + 10]
-    dots[1] = [0, NP_CENT_DOTS_Y, 375, 10]
-    dots[2]['self_layout'] = f'default(x=0,y={NP_CENT_DOTS_Y},w=100%,h=10)'
+    named['slide_view_view'][1] = [0, 0, 375, dots_y + 10]
+    dots[1] = [0, dots_y, 375, 10]
+    dots[2]['self_layout'] = f'default(x=0,y={dots_y},w=100%,h=10)'
     restyle(dots[2], ':selected_fg_color', '#FFFFFF')
     restyle(dots[2], ':fg_color', NP_CENT_DOT_OFF)
     dots[2].update(size=str(NP_CENT_DOT), spacing=str(NP_CENT_DOT_PITCH))
@@ -877,10 +850,10 @@ def playing_stock(data, *, original=False):
     check(named['img_cover'][1] == [18, 0, 188, 188] and named['img_playstate'][1] == [52, 34, 120, 120],
           'Unexpected stock cover')
     cover = named['img_cover']
-    cover[1] = [bar_x, top, art, art]
+    cover[1] = [art_x, top, art, art]
     restyle(cover[2], ':bg_color', '#00000000')
-    named['img_playstate'][1] = [bar_x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
-    named['image_wait'][1] = [bar_x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
+    named['img_playstate'][1] = [art_x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
+    named['image_wait'][1] = [art_x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
     # Return and More over the art's top corners, the play mode and heart beside its foot, each centred in the margin
     # beside the art. The heart mirrors the play mode, icon centred as its is (stock's own since V1.34); its ink sits
     # high in its bitmap (weighted centre 11 px of 28, the play modes' 13-14), so it drops 3 px to sit level by eye.
@@ -896,23 +869,23 @@ def playing_stock(data, *, original=False):
     buttons[1] = [0, 0, 375, slide_h]
     root[3].remove(buttons)
     named['view_album'][3].insert(0, buttons)
-    named['img_return'][1] = [0, NP_CENT_ICON_Y + 5 - 30, bar_x, 60]
-    named['img_more'][1] = [375 - bar_x, NP_CENT_ICON_Y - 30, bar_x, 60]
-    mode[1] = [375 - bar_x, foot - 30, bar_x, 60]
-    fav[1] = [0, foot - 30 + 3, bar_x, 60]
+    named['img_return'][1] = [0, NP_CENT_ICON_Y + 5 - 30, art_x, 60]
+    named['img_more'][1] = [375 - art_x, NP_CENT_ICON_Y - 30, art_x, 60]
+    mode[1] = [375 - art_x, foot - 30, art_x, 60]
+    fav[1] = [0, foot - 30 + 3, art_x, 60]
     title, artist = named['scrlabel_title'], named['scrlabel_artist']
-    title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y, 375 - 2 * NP_CENT_TEXT_X, 24]
-    artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y, 375 - 2 * NP_CENT_TEXT_X, 18]
+    title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 24]
+    artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 18]
     restyle(artist[2], ':text_color', NP_CENT_ARTIST)
     # The progress bar is the iPod page's (np_slider), so it takes the accent, NP_BAR_MINIMAL high on the track's white
     # (np_bar.c np_theme), where stock's images drew theirs; the A-B markers on it
     bar = named['slider_play']
     check(bar[2]['style:normal:y_offset'] == '6', 'Unexpected stock progress bar')
     bw = 375 - 2 * bar_x
-    np_slider(bar, bar_x, NP_CENT_BAR_Y, bw, inc('NP_BAR_MINIMAL'))
+    np_slider(bar, bar_x, bar_y, bw, inc('NP_BAR_MINIMAL'))
     restyle(bar[2], ':bg_color', NP_CENT_TRACK)
     for name in ('img_repeata', 'img_repeatb'):
-        named[name][1] = [bar_x, NP_CENT_BAR_Y - 5, 3, 10]
+        named[name][1] = [bar_x, bar_y - 5, 3, 10]
     # The elapsed and remaining times beside the bar in the "-9:59" boxes, which np_bar.c fits to the track; stock's
     # length stays its label, unseen. The boxes' outer edges stay, clear of the glass.
     total = named['label_playlen']
@@ -922,7 +895,7 @@ def playing_stock(data, *, original=False):
     w1 = NP_CENT_TIME_WS[0]
     for n, box_x, align in ((named['label_playtime'], bar_x - NP_IPOD_TIME_GAP - w1, 'right'),
                             (remain, bar_x + bw + NP_IPOD_TIME_GAP, 'left')):
-        n[1] = [box_x, NP_CENT_BAR_Y - 8, w1, 16]
+        n[1] = [box_x, bar_y - 8, w1, 16]
         for state in [k.split(':')[1] for k in n[2] if k.endswith(':text_color')]:
             n[2].update({f'style:{state}:text_color': NP_CENT_TIMES, f'style:{state}:font_size': str(NP_TIMES_PX),
                          f'style:{state}:text_align_h': align})

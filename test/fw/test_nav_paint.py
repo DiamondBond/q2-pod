@@ -3228,7 +3228,7 @@ def test_a_loaded_window_is_stock_s_root(fw, world, st):
     assert ui_load(fw, st, b'albums_page', 0)[0] == 0
 
 
-@pytest.mark.parametrize('centred, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_original')])
+@pytest.mark.parametrize('centred, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_bar')])
 def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, centred, page):
     theme(fw, MINIMAL, NPCENTRED=centred)
     win = world.window('playing_page')
@@ -3237,7 +3237,7 @@ def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, c
 
 
 @pytest.mark.parametrize('number', [CLASSIC, '3'], ids=['Classic', 'Classic Modern'])
-@pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_original')])
+@pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_bar')])
 def test_only_left_prepares_the_cover_flow_landing_and_return(fw, world, st, number, layout, page):
     theme(fw, number, CLASSIC_NP=layout)
     fw.var('fl', Flip).panel = world.window('coverflow_page')

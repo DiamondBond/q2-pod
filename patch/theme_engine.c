@@ -132,7 +132,7 @@ const int setting_counts[] = { SETTING_N_ACCENT,
                                SETTING_N_CORNERS,
                                SETTING_N_LIGHT,
                                2,
-                               SETTING_N_NP_LAYOUT,
+                               NP_CHOICES,
                                2,
                                2,
                                SETTING_N_TIME_TITLE };
@@ -287,7 +287,7 @@ void theme_fallback(void) {
     st.theme = 0;
     st.battery = boot_battery;
     st.rounded = config_value("IPOD", setting_keys[SETTING_ROUNDED], SETTING_N_CORNERS, 1);
-    st.np_centred = config_value("IPOD", setting_keys[SETTING_NPCENTRED], NP_N, NP_IPOD);
+    st.np_centred = config_value("IPOD", setting_keys[SETTING_NPCENTRED], NP_CHOICES, NP_IPOD);
 }
 /* accent()'s first call: the [IPOD] keys. Its own function, so accent()'s every later call (each
  * colour Light Mode flips asks twice: ipod_light(), scheme()) skips this frame. */
@@ -331,7 +331,7 @@ __attribute__((noinline)) static void settings_read(void) {
             if (!o->values || o->def < 0 || (t != st.theme && o->setting != SETTING_ACCENT))
                 continue;
             int *v = option_slot(&themes[t], o->setting);
-            if (!(o->values >> *v & 1))
+            if (*v >= 32 || !(o->values >> *v & 1))
                 /* NOLINTNEXTLINE(bugprone-signed-char-misuse): def >= 0 is tested */
                 *v = o->def;
         }
@@ -395,13 +395,16 @@ int show_q2pod(void) { return theme_own(OWN_SHOWQ2POD) && st.time_title != TIME_
 /* Show EQ, the row of a theme whose bar shows stock's EQ mark (Minimal, Modern), is off. A theme
  * without the row reads 0: its bar keeps the mark off-screen (tools/ipod.py) as stock set it. */
 int eq_hidden(void) { return option_of(theme(), SETTING_OWN + OWN_SHOWEQ) && !st.own[OWN_SHOWEQ]; }
-const char *const np_pages[] = { "playing_page", "playing_page_stock", "playing_page_original" };
-_Static_assert(sizeof np_pages / sizeof *np_pages == NP_N, "one page per NP_* layout");
-_Static_assert(SETTING_N_NP_LAYOUT == NP_N, "one Appearance choice per layout");
-/* NPCENTRED keeps its old 0 (theme) and 1 (full screen). 2 is the centred page from 1.x. */
-int np_layout(void) {
-    int layout = setting(SETTING_NPCENTRED);
-    return layout ? layout : theme()->np_layout;
+/* Read old settings, theme presets and backups without rewriting them on boot. */
+int np_options(void) {
+    int v = setting(SETTING_NPCENTRED);
+    if (v == NP_1X) return NP_CENTRED | NP_FIXED | NP_PLAIN | NP_CENTRED_BAR;
+    return v & NP_1X ? NP_IPOD : v;
+}
+int np_layout(void) { return np_options() & NP_CENTRED ? NP_CENTRED : theme()->np_layout; }
+const char *np_page(void) {
+    if (np_layout() == NP_IPOD) return "playing_page";
+    return np_options() & NP_CENTRED_BAR ? "playing_page_bar" : "playing_page_stock";
 }
 /* Shortcut with no key (or a value this build does not know, such as an old build's reading of a
  * newer one) is Playlists. SHORTCUT_NONE is read as it is: the picker and Home's row ask for it
