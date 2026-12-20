@@ -1815,6 +1815,22 @@ def test_a_paused_scrub_seeks_on_play_and_the_bar_holds_its_target(fw, ui, mcl, 
         assert ui.run(settle) == RET_REPEAT  # paused: the player's second stands still
     assert fw.calls('playing_timer_start') == []
     now.status, now.sec = 2, to  # Play: the player gets there
+    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1 and st.held_sec == 0
+
+
+def test_a_paused_seek_a_second_away_still_waits_for_play(fw, ui, mcl, st):
+    """At a track's end the target can be the next second. The player's second, unmoved, is within one of it, yet
+    the seek is not taken until Play."""
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, sec=199, total=200, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    settle, = ui.due('settle_poll')
+    assert now.value() == 200 and [ui.run(settle) for _ in range(3)] == [RET_REPEAT] * 3
+    assert fw.calls('playing_timer_start') == []
+    now.status = 2  # Play: a second from the target is there
     assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1
 
 
@@ -1844,6 +1860,38 @@ def test_reopening_the_page_mid_wait_shows_the_target_again(fw, ui, mcl, st):
     assert again.value() == to and ui.text(again.elapsed) == clock(to) and len(ui.due('settle_poll')) == 1
     third = Now(fw, ui, mcl, st, status=2)  # playing again: the target is gone
     assert third.value() == now.sec and st.held_sec == 0
+
+
+@pytest.mark.parametrize('case, held', [('waiting', 1), ('wait ended', 1), ('playing', 0), ('second moved', 0)])
+def test_a_window_closing_over_the_page_mid_wait_shows_the_target_again(fw, ui, mcl, st, case, held):
+    """The lock screen, the volume or a menu closes: stock's handler puts the bar on the player's second and restarts
+    its timer. The target comes back after it, also when a key under that window ended the wait (np_cancel)."""
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    to = now.sec + O['SCRUB_STEP']
+    if case == 'wait ended':
+        fw.fn('np_cancel', None)()
+        assert ui.due('settle_poll') == []
+    now.status, now.sec = (2 if case == 'playing' else 3), now.sec + (case == 'second moved')
+
+    def stock(win, event, *_):
+        ui.ints[now.slider, b'value'] = now.sec
+        ui.set_text(now.elapsed, clock(now.sec))
+        return 7
+    fw.mock('stock_np_front_trampoline', stock)
+    front = fw.fn('ringnav_np_front', C.c_int, C.c_void_p, C.c_void_p)
+    assert front(now.win + 8, None) == 7 and now.value() == now.sec  # another window's: stock's alone
+    assert front(now.win, None) == 7
+    order = [name for name, _ in fw.calls() if name in ('stock_np_front_trampoline', 'playing_timer_clear')]
+    if held:
+        assert now.value() == to and ui.text(now.elapsed) == clock(to)
+        assert order[-2:] == ['stock_np_front_trampoline', 'playing_timer_clear'] and len(ui.due('settle_poll')) == 1
+    else:
+        assert now.value() == now.sec and st.held_sec == 0 and order[-1] == 'stock_np_front_trampoline'
 
 
 def test_a_single_press_turns_the_screen_off_as_stocks_release(fw, ui, now):
