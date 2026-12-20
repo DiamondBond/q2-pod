@@ -28,6 +28,7 @@ static const struct {
 #define ROWS (sizeof rows / sizeof *rows)
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
 #define POS 6 /* rows[POS], label_ipod_pos, which ends at More's x */
+enum { ELAPSED = 8, REMAIN, PLAY_BAR, VOL_BAR }; /* the times and bars in card_widgets.inc */
 /* rows[i]'s box on the set the theme boots: label_ipod_pos's 3 px narrower off the ipod set, on the
  * one other set a theme with card colours runs on (tools/theme.py: Compact's, its bar 4 px shorter,
  * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
@@ -35,9 +36,8 @@ static const struct {
 static const short *box_of(unsigned i) {
     static const short pos[2] = { 300, 40 }, page_c[2] = { 375, 294 };
     if (!theme_geom(&themes[st.theme])) return rows[i].box;
-    return i == POS ? pos
-           : rows[i].box[1] == 290 && strcmp(rows[i].name, "slider_vol") ? page_c
-                                                                         : rows[i].box;
+    if (i == POS) return pos;
+    return i >= ELAPSED && i <= VOL_BAR ? page_c : rows[i].box;
 }
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
@@ -178,7 +178,9 @@ void card_rule_line(const char *q) {
         if (act == CR_SIZE && rows[i].acts & CR_SIZE) {
             const short *b = box_of(i);
             int bw = b[0], bh = b[1],
-                least = rows[i].acts & CR_FONT ? 12 : !strncmp(rows[i].name, "slider_", 7) ? 4 : 40;
+                least = rows[i].acts & CR_FONT            ? 12
+                        : (i == PLAY_BAR || i == VOL_BAR) ? 4
+                                                          : 40;
             if (rows[i].acts & CR_SQUARE)
                 v[0] = v[1] = v[0] < v[1] ? v[0] : v[1], bw = bh = bw < bh ? bw : bh;
             v[0] = fit(v[0], least, bw), v[1] = fit(v[1], least, bh);
@@ -243,6 +245,7 @@ void card_rules_apply(widget_t *win, int page) {
     if (!win || !(st.card_rules >> page & 1) || (page == CARD_PLAYING && np_layout() != NP_IPOD))
         return;
     for (unsigned i = 0; i < ROWS; ++i) {
+        if (i == VOL_BAR) continue; /* drawn by volume.c in a different window */
         unsigned f = cr.flags[i];
         int px = cr.font[i];
         widget_t *w =
@@ -323,28 +326,23 @@ void card_rules_grow(widget_t *row, int add) {
     }
 }
 
-/* 1 when a card theme rule moved or resized Now Playing's progress bar or either time label in
- * the Left layout, so np_bar.c leaves their boxes as the rule placed them. */
+/* These rules apply only on the open Left page. Its freely placed times no longer
+ * tell np_beside whether the page uses Classic's fitted boxes. */
 int card_rules_bar_moved(void) {
-    if (np_layout() != NP_IPOD) return 0;
-    for (unsigned i = 0; i < ROWS; ++i)
-        if (rows[i].page == CARD_PLAYING && (cr.flags[i] & (CR_MOVE | CR_SIZE)) &&
-            (!strcmp(rows[i].name, "slider_play") || !strcmp(rows[i].name, "label_playtime") ||
-             !strcmp(rows[i].name, "label_ipod_remain")))
-            return 1;
-    return 0;
+    return st.np_open_layout == NP_IPOD &&
+           ((cr.flags[ELAPSED] | cr.flags[REMAIN] | cr.flags[PLAY_BAR]) & (CR_MOVE | CR_SIZE));
 }
-/* volume.c: bits 1 (move) and 2 (size) if a rule moved or resized slider_vol on Now Playing, with
- * those values written into *box (in playing_page's 375x290 space). */
-int card_rules_vol(rect_t *box) {
-    for (unsigned i = 0; i < ROWS; ++i) {
-        if (rows[i].page != CARD_PLAYING || strcmp(rows[i].name, "slider_vol")) continue;
-        int out = 0;
-        if (cr.flags[i] & CR_MOVE) box->x = cr.box[i][0], box->y = cr.box[i][1], out |= 1;
-        if (cr.flags[i] & CR_SIZE) box->w = cr.box[i][2], box->h = cr.box[i][3], out |= 2;
-        return out;
-    }
-    return 0;
+/* The volume track follows the progress track, including its thickness. A rule
+ * can give it its own origin and width in Now Playing's coordinates. */
+int card_rules_vol(rect_t *bar, int dy) {
+    int f = cr.flags[VOL_BAR];
+    if (!f || st.np_open_layout != NP_IPOD) return 0;
+    const short *r = cr.box[VOL_BAR], *bounds = box_of(VOL_BAR);
+    if (f & CR_MOVE) bar->x = r[0], bar->y = dy + r[1];
+    if (f & CR_SIZE) bar->w = r[2];
+    bar->x = fit(bar->x, 0, bounds[0] - bar->w);
+    bar->y = fit(bar->y, dy, dy + bounds[1] - bar->h);
+    return 1;
 }
 
 /* np_theme, as Now Playing opens and at a Theme change: 1 while a rule hides the open page's art,

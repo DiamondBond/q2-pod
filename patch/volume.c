@@ -68,6 +68,14 @@ static int vol_part(int w, int level, int max) {
     return max > 0 ? w * clamp_step(0, max, level) / max : 0;
 }
 
+/* A moved bar and times can be far apart. Restore just their boxes so the
+ * volume does not erase the artwork or labels between them. */
+static void clear_box(widget_t *top, canvas_t *canvas, const rect_t *r) {
+    canvas_set_fill_color(canvas, RGBA(0));
+    canvas_fill_rect(canvas, r->x, r->y, r->w, r->h);
+    theme_pictures_volume(top, canvas, r);
+}
+
 #define VOL_CL_X 28 /* Classic's and the flat panel: its ring and corners clear the glass */
 /* The volume, drawn by stock's dialog/volume_dialog itself: transparent and full-screen (its
  * dimming highlight removed at build time, tools/ipod.py), it opens on the wheel's volume and
@@ -100,36 +108,29 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     widget_t *qs = !np && flat_pages() ? under : (void *)0;
     if (qs && tk_strcmp(widget_get_prop_str(qs, "name", ""), "statusbar_dialog")) qs = (void *)0;
     int qs_dy = qs ? I(qs, W_Y) - I(top, W_Y) : 0;
-    rect_t area, bar, text, lo, hi;
-    int beside = 0;
+    rect_t area, bar, text, lo, hi, progress;
+    int beside = 0, custom = 0;
     if (np) {
         widget_t *slider = st.np_slider, *times = st.np_elapsed;
         int dy = I(st.np_win, W_Y) - I(top, W_Y), y = dy + I(slider, W_Y),
             bh = widget_get_prop_int(slider, "bar_size", 8), ty = dy + I(times, W_Y);
         bar = (rect_t){ I(slider, W_X), y + (I(slider, W_H) - bh) / 2, I(slider, W_W), bh };
         text = (rect_t){ 0, ty, I(st.np_win, W_W), I(times, W_H) };
-        rect_t vr = { 0 };
-        int vf = np_layout() == NP_IPOD ? card_rules_vol(&vr) : 0;
-        if (vf & 1) bar.x = vr.x, bar.y = dy + vr.y;
-        if (vf & 2) bar.w = vr.w; /* keep bar.h synced to slider_play's bar_size */
-        if (vf) {
-            if (bar.w > text.w) bar.w = text.w;
-            if (bar.x < 0) bar.x = 0;
-            if (bar.x + bar.w > text.w) bar.x = text.w - bar.w;
-            if (bar.y < dy) bar.y = dy;
-            if (bar.y + bar.h > dy + I(st.np_win, W_H)) bar.y = dy + I(st.np_win, W_H) - bar.h;
-        }
-        int ay0 = y < ty ? y : ty;
-        int ay1 = y + I(slider, W_H) > ty + text.h ? y + I(slider, W_H) : ty + text.h;
-        if (bar.y < ay0) ay0 = bar.y;
-        if (bar.y + bar.h > ay1) ay1 = bar.y + bar.h;
-        area = (rect_t){ 0, ay0, text.w, ay1 - ay0 };
+        area = (rect_t){ 0, y, text.w, ty + text.h - y };
         /* Classic's times share the bar's rows: their boxes, and the bar with its reflection */
         beside = np_beside();
-        if (beside) {
+        progress = bar;
+        custom = card_rules_vol(&bar, dy) || card_rules_bar_moved();
+        if (beside || custom) {
             lo = (rect_t){ I(times, W_X), ty, I(times, W_W), text.h };
-            hi = (rect_t){ I(st.np_remain, W_X), dy + I(st.np_remain, W_Y), I(st.np_remain, W_W),
-                           I(st.np_remain, W_H) };
+            widget_t *remain = st.np_remain;
+            hi = remain ? (rect_t){ I(remain, W_X), dy + I(remain, W_Y), I(remain, W_W),
+                                    I(remain, W_H) }
+                        : lo;
+        }
+        if (custom) {
+            area = (rect_t){ 0, dy, text.w, I(st.np_win, W_H) };
+        } else if (beside) {
             int end = bar.y + bh + SCRUB_REFLECT_ROWS;
             area.y = ty < bar.y ? ty : bar.y;
             area.h = (ty + text.h > end ? ty + text.h : end) - area.y;
@@ -193,10 +194,12 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         canvas_fill_rect(canvas, hi.x, hi.y, hi.w, hi.h);
         if (np_centred()) /* and Centred's bar, whose track shows what is under it */
             canvas_fill_rect(canvas, bar.x, bar.y, bar.w, bar.h);
+    } else if (custom) {
+        clear_box(top, canvas, &progress);
+        clear_box(top, canvas, &lo);
+        if (st.np_remain) clear_box(top, canvas, &hi);
     } else if (np) {
-        canvas_set_fill_color(canvas, RGBA(0));
-        canvas_fill_rect(canvas, area.x, area.y, area.w, area.h);
-        theme_pictures_volume(top, canvas, &area);
+        clear_box(top, canvas, &area);
     } else {
         /* unsigned, as draw_letter's: 0xd9 << 24 is past INT_MAX */
         fill_box(canvas, &area, ((unsigned)LETTER_ALPHA << 24) | FILL_RGB, LETTER_RADIUS);

@@ -53,7 +53,7 @@ int remain_due(const void *info) {
  * theme's Centred page; the other themes' iPod page puts them under the bar): outside the slider's
  * repaint. */
 int np_beside(void) {
-    if (!st.np_remain || !st.np_slider || !st.np_elapsed) return 0;
+    if (!st.np_remain || !st.np_slider || !st.np_elapsed || card_rules_bar_moved()) return 0;
     int bh = widget_get_prop_int(st.np_slider, "bar_size", 8);
     return I(st.np_elapsed, W_Y) < I(st.np_slider, W_Y) + (I(st.np_slider, W_H) + bh) / 2;
 }
@@ -62,7 +62,7 @@ int np_beside(void) {
  * off the paint whose np_sync found them stale. */
 int np_fit_due(const void *info) {
     st.np_fit_timer = 0;
-    if (np_beside() && !card_rules_bar_moved())
+    if (np_beside())
         ipod_times(st.np_elapsed, st.np_remain, st.np_slider,
                    widget_get_prop_int(st.np_slider, "max", 0));
     return 0;
@@ -98,13 +98,14 @@ int np_sync(widget_t *top) {
     }
     int max = widget_get_prop_int(st.np_slider, "max", 0),
         left = max - widget_get_prop_int(st.np_slider, "value", 0);
-    if (max > 0 && !st.np_fit_timer && np_beside() && !card_rules_bar_moved() &&
-        I(st.np_slider, W_X) != ipod_bar_x(max))
+    if (max > 0 && !st.np_fit_timer && np_beside() && I(st.np_slider, W_X) != ipod_bar_x(max))
         st.np_fit_timer = timer_add(np_fit_due, (void *)0, 0); /* mid-paint */
     if (left < 0) left = 0;
     if (left == st.np_left) return 0;
     st.np_left = left;
     clock_text(st.np_remain, 1, left);
+    /* A moved remaining time can fall outside the slider's repaint too. */
+    if (card_rules_bar_moved()) rearm(&st.np_remain_timer, remain_due, 0);
     return 1;
 }
 
@@ -306,6 +307,14 @@ void slider_fill(widget_t *slider, unsigned color) {
 static int thin_bar(void) {
     return np_centred() || (st.np_open_layout == NP_ORIGINAL && classic_pages());
 }
+/* Keep even the thicker scrub inside a small slider. */
+static int track_height(int h) {
+    if (card_rules_bar_moved()) {
+        if (I(st.np_slider, W_H) < h) h = I(st.np_slider, W_H);
+        if (I(st.np_slider, W_W) < h) h = I(st.np_slider, W_W);
+    }
+    return h;
+}
 void np_fill(int scrub) {
     if (!st.np_slider) return;
     slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));
@@ -315,7 +324,8 @@ void np_fill(int scrub) {
     if (thin_bar())
         widget_set_prop_int(st.np_slider, "bar_size", scrub ? NP_BAR_CLASSIC : NP_BAR_MINIMAL);
     else if (T->np_scrub != T->np_bar)
-        widget_set_prop_int(st.np_slider, "bar_size", scrub ? T->np_scrub : T->np_bar);
+        widget_set_prop_int(st.np_slider, "bar_size",
+                            track_height(scrub ? T->np_scrub : T->np_bar));
     widget_invalidate_force(st.np_slider, (void *)0);
 }
 
@@ -399,6 +409,7 @@ void np_theme(void) {
     widget_t *glyph = st.np_win ? widget_lookup(st.np_win, "img_playstate", 1) : (void *)0;
     const theme_t *T = theme();
     int h = thin_bar() ? NP_BAR_MINIMAL : T->np_bar;
+    if (st.np_slider) h = track_height(h);
     for (unsigned i = 0; st.np_slider && i < sizeof radius / sizeof *radius; ++i)
         widget_set_prop_int(st.np_slider, radius[i], h / 2);
     if (st.np_slider) widget_set_prop_int(st.np_slider, "bar_size", h);

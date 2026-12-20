@@ -9,9 +9,8 @@
  * moves (np_full and the visualizer lay them out), the lock clock's size and font (big_clock lays
  * it out), img_more (Tidal's only way to More), tint, the status bar, both shortcut rows' text
  * (their labels are written at each layout) and the Settings row's hide (Home's way to Settings).
- * slider_play, slider_vol (applied by volume.c over Now Playing), label_playtime and
- * label_ipod_remain may move/size in 375x290 (defaults: ipod/minimal bar x=21 y=233 w=333 h=44,
- * bar_size=4/8 centred at y=255; elapsed x=21 y=265 w=80 h=16; remain x=274 y=265 w=80 h=16). */
+ * The times, slider_play and slider_vol stay together in this order (card_rules.c).
+ * slider_vol is the volume dialog's track, drawn over the playing page. */
 CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_artist", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 18, 375, 186)

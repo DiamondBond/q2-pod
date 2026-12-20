@@ -359,9 +359,12 @@ def test_card_widgets_match_the_layout(col):
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
     assert len(CARD_WIDGETS) == 30 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
     assert [name for page_id, name, *_ in CARD_WIDGETS[-8:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
+    bars = ['label_playtime', 'label_ipod_remain', 'slider_play', 'slider_vol']
+    assert [row[1] for row in CARD_WIDGETS[8:12]] == bars
+    room_h = 320 - (other if col else ipod.SET0).bar
     for page_id, name, acts, font, box in CARD_WIDGETS:
-        box = (OTHER_POS if name == 'label_ipod_pos' else
-               [375, 294] if box == [375, 290] and name != 'slider_vol' else box) if col else box
+        if col and name == 'label_ipod_pos': box = OTHER_POS
+        if col and name in bars: box = [375, 294]
         assert (box != [0] * 2) == bool(acts & {'CR_MOVE', 'CR_SIZE'}) and bool(font) == ('CR_FONT' in acts), name
         if page_id == 'CARD_HOME':
             assert home[name][3][0][0] == 'hscroll_label' and font == ipod.O['HOME_CAPS_PX'], name
@@ -372,12 +375,12 @@ def test_card_widgets_match_the_layout(col):
             assert f'"{name}"' in lock and box in ([0] * 2, [375, 320]), name
             continue
         if name == 'slider_vol':
-            assert box == [375, 290] and '"slider_vol"' in (ipod.ROOT/'patch/volume.c').read_text()
+            assert box == [375, room_h] and '"slider_vol"' in (ipod.ROOT/'patch/volume.c').read_text()
             continue
         x, y, w, h = n[name][1]
         if box != [0] * 2:
             up = 'slide_view' if parent[name] == 'view_album' else parent[name]
-            room = ([375, 294 if col else 290] if up == 'playing_page'
+            room = ([375, room_h] if up == 'playing_page'
                     else n[up][1][2:] if name != 'label_ipod_pos'
                     else [n['img_more'][1][0], n[up][1][3]])
             assert box == [*room] and x + w <= box[0] and y + h <= box[1], name
