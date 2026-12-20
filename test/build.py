@@ -723,14 +723,22 @@ def dac_filter(module):
         return [(i, reg, val) for i in (0x31, 0x32, 0x30, 0x33)]
     failed = 0
     mute, release = chips(0x90003, 0xa3), chips(0x90003, 0xa0)
+    filters = (0x42, 0xc2, 0x02, 0x82, 0x22)
     for old in range(5):
-        for new, val in enumerate((0x42, 0xc2, 0x02, 0x82, 0x22)):
+        for new, val in enumerate(filters):
             change = chips(0x90000, val)
             assert run(old, new) == new
             assert writes == (mute + [150] + change + release if 4 in (old, new) else change)
-    for i in range(1, 5):
-        assert run(2, 4, fail=i) == 2 and writes == mute + release
-        assert run(4, 1, fail=i+5) == 4 and writes[-4:] == release
+    for new, val in enumerate(filters):
+        switch = mute + [150] + chips(0x90000, val) + release
+        for i in range(1, 14):
+            if i == 5: continue  # msleep
+            saved = run(2 if new == 4 else 4, new, fail=i)
+            assert writes == (mute + release if i <= 4 else switch)
+            # DAC init passes the saved byte back. Retry the requested filter
+            # under mute, even when leaving NOS failed on just one chip.
+            assert run(saved, saved) == new and writes == switch
+            assert run(saved, 2) == 2 and writes == mute + [150] + chips(0x90000, 2) + release
     assert run(0, 4, power=1) == 4 and not writes
     assert run(4, 1, clock=0) == 1 and not writes
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
