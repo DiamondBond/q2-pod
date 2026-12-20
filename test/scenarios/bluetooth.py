@@ -34,7 +34,7 @@ assert struct.unpack_from('<IIII',demo,fileoff(demo,BT_PAIR_CODE))==(
 # Stock still ignores other prompts. An interrupted writer must not open or answer the old code.
 pairing=Machine(True)
 info=syms['promptinfo_bt']
-serial=payload_syms['pair']+36  # two 18-byte addresses precede request
+serial=payload_syms['bt_pairing']  # request is the first word
 digits=pairing.string('123456')
 assert pairing.call(address=0x4fd720,args=(1,digits,0,0),gap=0)==0 and not pairing.get(info)
 pairing.word(serial,1)

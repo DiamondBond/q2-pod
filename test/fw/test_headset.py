@@ -1914,7 +1914,7 @@ def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(
             status(4, car, None, None)
             return 10  # user accepts before the next UI poll
         if ctx == 4:
-            pending.value = 1  # another prompt became pending
+            assert publish(5, b'123456') == 1  # same digits again, without a disconnect
             poll()
             return 10
         if ctx == 2:

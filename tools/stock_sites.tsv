@@ -249,10 +249,11 @@ demo	0x4f4218	0x4	check_cardmount_status	`lw $2, -0x77f0($18)`, before the only 
 demo	0x4f4aa8	0x4	on_wm_idle_status	1st of 2 calls to device_reboot, after "dialog/msginfo_dialog"; patch/system.c BT_ABNORMAL
 demo	0x4f4ac4	0x4	on_wm_idle_status	the only call to player_mainscheduling, after "dialog/msginfo_dialog"; tools/build.py MAINSCHEDULING_CALL
 demo	0x4f4cbc	0x4	on_wm_idle_status	2nd of 2 calls to device_reboot, after "dialog/msginfo_dialog"; patch/system.c BT_ABNORMAL
+demo	0x4f50b0	0x4	on_wm_timer_dialog	`lw $gp, 0x18($sp)` (13th of 70 such), after "yes"; tools/build.py BT_PAIR_RESUME
 demo	0x4f5104	0x4	on_wm_timer_dialog	3rd of 5 calls to navigator_to, after "yes"; tools/build.py BT_RECEIVE_OPEN
 demo	0x4f54a0	0x4	on_wm_timer_dialog	`addiu $4, $17, 0x63d4, forming "/tmp/notfile"`, the delay slot of 1st of 2 calls to access, after "dialog/msginfo_dialog"; patch/crossfade.c fades_into
 demo	0x4f5564	0x4	on_wm_timer_dialog	`b +185 words` (1st of 13 such), before 2nd of 3 calls to navigator_window_is_exist, after "dialog/msginfo_dialog"; patch/playback.c UNPLAYABLE_NEXT_RET
-demo	0x4f563c	0xc	on_wm_timer_dialog	load of navigator_to_with_context, call and delay slot after "msg_paircode"; tools/build.py BT_PAIR_CODE
+demo	0x4f563c	0x20	on_wm_timer_dialog	`lw $25, GOT[navigator_to_with_context]` (59th of 73 such), before 9th of 11 calls to navigator_to_with_context, after "%s:%s"; tools/build.py BT_PAIR_CODE
 demo	0x4f5c54	0x4	navigator_create_page_by_name	`lw $25, GOT[dialog_modal]` (8th of 265 such), after "to_modal"; patch/library_scan.c full_click
 demo	0x4f8104	0x18	albumcoverinfo_init	the load of $25 for the only call to deque_size; tools/build.py COVER_ROWS
 demo	0x4f8168	0xf0	albumcoverinfo_init	`lw $2, 0x14($2)` (1st of 2 such), before 2nd of 6 calls to deque_at; tools/build.py COVER_ROWS
@@ -272,7 +273,7 @@ demo	0x4f9fc8	0x4	parse_albumcovertask_thd	the load of $25 for 2nd of 3 calls to
 demo	0x4f9fd8	0x4	parse_albumcovertask_thd	2nd of 3 calls to toolsGetAlbumCover, after "cp -f "%s" '%s'"; tools/build.py GRID_COVER
 demo	0x4fa090	0x4	parse_albumcovertask_thd	the load of $25 for 3rd of 3 calls to toolsGetAlbumCover, after "cp -f "%s" '%s'"; tools/build.py GRID_COVER
 demo	0x4fa094	0x4	parse_albumcovertask_thd	3rd of 3 calls to toolsGetAlbumCover, after "cp -f "%s" '%s'"; tools/build.py GRID_COVER
-demo	0x4fd738	0x4	0x4fd720	stack adjustment after the prompt type 5 test; tools/build.py BT_PROMPT
+demo	0x4fd738	0x8	btctl_prompt_callback	`addiu $sp, $sp, -0x20`; tools/build.py BT_PROMPT
 demo	0x4fe100	0x4	openBluetooth	the only call to btctl_device_status_callback, after "/tmp/bt_startup"; tools/build.py BT_STATUS
 demo	0x4fe45c	0x4	switchBtPriority	`sll $4, $4, 0x2`, before the only call to btctl_set_codec_priority; tools/build.py LDAC_HQ
 demo	0x4fe460	0x4	switchBtPriority	`addiu $2, $2, 0x7b10`, before the only call to btctl_set_codec_priority; tools/build.py LDAC_HQ

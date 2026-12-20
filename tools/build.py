@@ -787,6 +787,7 @@ BT_SERVICE = ((0x501164, 0x0411f6a0), (0x5013fc, 0x0411f5fa))
 BT_RECEIVE_OPEN = (0x4f5104, 0x04110992)
 BT_PROMPT = 0x4fd738  # prompt callback, after the type 5 check
 BT_PAIR_CODE = 0x4f563c  # on_wm_timer_dialog, msg_paircode's navigator_to_with_context
+BT_PAIR_RESUME = 0x4f50b0  # reload gp after the common btctl_reply call and its delay slot
 # player_parsecover_thd's jalr toolsGetExternCover (lw $t9 at 0x52177c; Now Playing's folder art, after its
 # embedded art failed) becomes jal coverflow_player_cover, which gives ffmpeg what stock's decoder refuses.
 PLAYER_COVER = (0x52178c, 0x0320f809)
@@ -3668,14 +3669,15 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         patch_word(patched, *site, jal(ps['headset_bt_service']), 'Bluetooth: Receive Audio off sends')
     check(word(raw_demo, BT_RECEIVE_OPEN[0] + 4) == 0x248460f0, 'Bluetooth: expected receiver page argument')
     patch_word(patched, *BT_RECEIVE_OPEN, jal(ps['headset_bt_receive']), 'Bluetooth: ask before interrupting local music')
-    check_words(raw_demo, BT_PROMPT - 8, (0x1483001b, 0, 0x27bdffe0, 0x8f82b258), 'Bluetooth prompt 5')
+    check_words(raw_demo, BT_PROMPT - 12, (0x24030005, 0x1483001b, 0, 0x27bdffe0, 0x8f82b258), 'Bluetooth prompt 5')
     patch_word(patched, BT_PROMPT, 0x27bdffe0, j(ps['headset_pair_prompt']), 'Bluetooth: publish the complete code')
     # Move the call and its delay slot one word earlier, over the unused load of t9. Zero skips a
     # superseded reply via stock's gp reload. Other answers still take the stock yes/no path.
-    check_words(raw_demo, BT_PAIR_CODE, (0x8f99a870, 0x04110835, 0x24840494, 0x2403000a), 'Bluetooth pair code')
-    check(word(raw_demo, 0x4f50b0) == 0x8fbc0018, 'Bluetooth: expected resume after btctl_reply')
+    check_words(raw_demo, BT_PAIR_CODE, (0x8f99a870, 0x04110835, 0x24840494, 0x2403000a, 0x8fbc0018,
+                                        0x8e040004, 0x14430004, 0x8f99fb48), 'Bluetooth pair code and reply')
+    check_words(raw_demo, BT_PAIR_RESUME - 8, (0x0320f809, 0, 0x8fbc0018), 'Bluetooth: btctl_reply and resume')
     struct.pack_into('<III', patched, fileoff(raw_demo, BT_PAIR_CODE), jal(ps['headset_pair_code']),
-                     0x24840494, branch(0x10400000, BT_PAIR_CODE + 8, 0x4f50b0))
+                     0x24840494, branch(0x10400000, BT_PAIR_CODE + 8, BT_PAIR_RESUME))
     patch_word(patched, *SCAN_REFRESH, jal(ps['ringnav_scan_refresh']), 'folder scan refreshes existing tags')
     for capacity, sites in QUOTE_SIZES.items():
         for site in sites:

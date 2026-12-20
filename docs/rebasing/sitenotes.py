@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import rebase
 from build import COVER_ROWS, CUE_SORT_PATHS, DEQUE_STRINGS, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, ROW_STRINGS, SORT_DIGITS
+from build import BT_PAIR_CODE, BT_PROMPT
 
 SITES = rebase.STOCK_SITES
 HEAD = ("# How to find each stock code address our files name again, at stock {}'s addresses. docs/rebasing.md\n"
@@ -161,6 +162,8 @@ def table(stock, work):
     # carry_stock_map checks every instruction in a site's span. Keep the loop
     # tests and the complete string copy sequences together across rebases.
     spans = {}
+    spans['demo', BT_PROMPT] = 8  # jump and its delay slot
+    spans['demo', BT_PAIR_CODE] = 32  # dialog call through the reply branch's delay slot
     for _, start, field, _, push, back, _ in COVER_ROWS:
         spans['demo', start] = push - start
         spans['demo', push] = back - push

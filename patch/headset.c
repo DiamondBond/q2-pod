@@ -9,26 +9,26 @@ extern int stock_pause_trampoline(void);
  * addresses. Prompt 5 has no address. Bind only a single observed link
  * when the code arrives, before a disconnect can beat the UI timer. */
 static struct {
-    char link[2][18];
     unsigned request, gone, shown;
+    char link[2][18];
     char *owner;
     int overflow;
     widget_t *win;
-} pair __attribute__((section(".scratch")));
+} bt_pairing __attribute__((section(".scratch")));
 
 /* V1.39 prompt 5, with the pending byte published after the digits. Keep
  * the serial odd until both are visible to the timer. */
 int headset_pair_prompt(int type, const char *text) {
     unsigned char *info = (unsigned char *)promptinfo_bt;
-    __atomic_add_fetch(&pair.request, 1, __ATOMIC_ACQ_REL);
-    char *a = pair.link[0], *b = pair.link[1];
-    pair.owner = 0;
-    if (!pair.overflow && (!!*a != !!*b)) pair.owner = *a ? a : b;
+    __atomic_add_fetch(&bt_pairing.request, 1, __ATOMIC_ACQ_REL);
+    char *a = bt_pairing.link[0], *b = bt_pairing.link[1];
+    bt_pairing.owner = 0;
+    if (!bt_pairing.overflow && (!!*a != !!*b)) bt_pairing.owner = *a ? a : b;
     memcpy(info + 4, &type, sizeof type);
     memset(info + 8, 0, 32);
     snprintf((char *)info + 8, 32, "%s", text);
     __atomic_store_n(info, 1, __ATOMIC_RELEASE);
-    __atomic_add_fetch(&pair.request, 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&bt_pairing.request, 1, __ATOMIC_RELEASE);
     return 1;
 }
 
@@ -36,59 +36,60 @@ static void pair_status(int event, const char *address) {
     if ((event != 3 && event != 4) || !address || strlen(address) != 17) return;
     char *empty = 0;
     for (int i = 0; i < 2; i++) {
-        char *link = pair.link[i];
+        char *link = bt_pairing.link[i];
         if (!*link) empty = link;
         if (strcmp(link, address)) continue;
         if (event == 3) return; /* repeated Connected */
         *link = 0;
-        if (pair.owner == link) {
-            pair.owner = 0;
-            unsigned request = __atomic_load_n(&pair.request, __ATOMIC_RELAXED);
-            __atomic_store_n(&pair.gone, request, __ATOMIC_RELEASE);
+        if (bt_pairing.owner == link) {
+            bt_pairing.owner = 0;
+            unsigned request = __atomic_load_n(&bt_pairing.request, __ATOMIC_RELAXED);
+            __atomic_store_n(&bt_pairing.gone, request, __ATOMIC_RELEASE);
         }
         return;
     }
     if (event != 3) return;
     if (empty)
-        memcpy(empty, address, sizeof pair.link[0]);
+        memcpy(empty, address, sizeof bt_pairing.link[0]);
     else
-        pair.overflow = 1; /* An untracked third link could still be present. */
+        bt_pairing.overflow = 1; /* An untracked third link could still be present. */
 }
 
 /* Stock clears promptinfo_bt[0] before formatting the code. A set flag or a
  * new request means the agent's single reply slot belongs to the retry. */
 static int pair_expired(void) {
     return __atomic_load_n((unsigned char *)promptinfo_bt, __ATOMIC_ACQUIRE) ||
-           pair.shown != __atomic_load_n(&pair.request, __ATOMIC_ACQUIRE) ||
-           pair.shown == __atomic_load_n(&pair.gone, __ATOMIC_ACQUIRE);
+           bt_pairing.shown != __atomic_load_n(&bt_pairing.request, __ATOMIC_ACQUIRE) ||
+           bt_pairing.shown == __atomic_load_n(&bt_pairing.gone, __ATOMIC_ACQUIRE);
 }
 
 int headset_pair_code(const char *page, const void *ctx) {
-    unsigned request = __atomic_load_n(&pair.request, __ATOMIC_ACQUIRE);
+    unsigned request = __atomic_load_n(&bt_pairing.request, __ATOMIC_ACQUIRE);
     if (request & 1) {
         /* Give the timer back the pending byte it consumed. Do not open or
          * answer a prompt until the callback has finished. */
         __atomic_store_n((unsigned char *)promptinfo_bt, 1, __ATOMIC_RELEASE);
         return 0;
     }
-    pair.shown = request;
+    bt_pairing.shown = request;
     int answer = pair_expired() ? 4 : navigator_to_with_context(page, ctx);
-    pair.win = 0;
+    bt_pairing.win = 0;
     int expired = pair_expired();
-    pair.shown = 0;
+    bt_pairing.shown = 0;
     /* Quit locally. Even a Cancel could answer the next request in the agent. */
     if (expired) return 0;
     return answer == 10 ? 10 : 4;
 }
 
 void headset_pair_window(widget_t *win) {
-    if (pair.shown && !pair.win) pair.win = win;
+    if (bt_pairing.shown && !bt_pairing.win) bt_pairing.win = win;
 }
 
 static void pair_poll(void) {
-    if (pair.win && pair_expired() && window_manager_get_top_window(window_manager()) == pair.win &&
-        !dialog_quit(pair.win, 4)) /* same as Return */
-        pair.win = 0;
+    if (bt_pairing.win && pair_expired() &&
+        window_manager_get_top_window(window_manager()) == bt_pairing.win &&
+        !dialog_quit(bt_pairing.win, 4)) /* same as Return */
+        bt_pairing.win = 0;
 }
 
 /* Stock drops an unlisted device's Connected (3) while a link thread waits; adopt it when the wait
