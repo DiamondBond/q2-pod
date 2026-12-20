@@ -184,6 +184,21 @@ def test_raw_keeps_default_text_readable_on_a_pale_accent_and_bar(fw, card, sche
     assert ratio(col(ct)[5] & 0xffffff, 0xffffff) >= 3
 
 
+def test_raw_keeps_a_bright_green_page_and_fits_missing_text_colours(fw, card, scheme_at):
+    load(fw, card, theme_file(b'color raw', b'color bg #00d000'))
+    paper, ink, muted = row(fw, scheme_at, 'paper', 'ink', 'muted')
+    assert paper == 0x00d000 and ratio(paper, ink) >= 3 and ratio(paper, muted) >= 3
+
+
+def test_raw_accents_without_a_background_still_fit_the_default_selection_text(fw, card, scheme_at, ct):
+    load(fw, card, theme_file(b'color raw', b'accent #9c9c9c Grey', b'accent #111111 Black'))
+    for i, accent in enumerate((0x9c9c9c, 0x111111)):
+        if i:
+            fw.fn('card_theme_accent_pick', None, C.c_int)(i)
+        assert ct('tones', C.c_uint * 5)[0] == accent
+        assert ratio(accent, row(fw, scheme_at, 'sel_text')[0]) >= 3
+
+
 def test_without_a_page_colour_level_2_is_skipped(fw, card, ct, st, scheme_at):
     """The flip carries the text, so a colour line rides a page: with no page they are none, select included."""
     load(fw, card, ALL_LINES.replace(b'color bg #E9DFC9\n', b'').replace(b'accent #B8471F\n', b''))

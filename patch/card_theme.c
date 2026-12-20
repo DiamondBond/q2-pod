@@ -256,10 +256,17 @@ static void level2(struct card_theme *p, unsigned page, int light) {
     if (k[C_TEXT])
         ink = text_color(p, k[C_TEXT], page),
         flat_ink[light] = text_color(p, ink, flat_rest[light]);
+    else if (p->raw)
+        ink = fit(ink, page), flat_ink[light] = fit(ink, flat_rest[light]);
     k[C_TEXT] = 1u << 24 | ink;
     if (k[C_MUTED])
         k[C_MUTED] = 1u << 24 | text_color(p, k[C_MUTED], page),
         flat_quiet[light] = text_color(p, k[C_MUTED], flat_rest[light]);
+    else if (p->raw) {
+        unsigned quiet = fit(flat_quiet[light], page);
+        k[C_MUTED] = 1u << 24 | quiet;
+        flat_quiet[light] = fit(quiet, flat_rest[light]);
+    }
     p->sel_text = k[C_SEL_TEXT];
     selected(p);
     if (k[C_BAR] | k[C_BAR_TEXT]) {
@@ -280,6 +287,7 @@ static void accent_tones(struct card_theme *p) {
     p->tones[0] = p->tones[1] = c;
     p->tones[2] = p->tones[4] = mix(c, 0xffffff, 12, 100);
     p->tones[3] = neutral(p->tones[2]) ? 0xd8d8d8 : p->tones[2]; /* Graphite's silver */
+    if (p->raw && !p->bg) selected(p); /* an unadjusted accent still needs readable default ink */
 }
 static void colours(struct card_theme *p) {
     accent_tones(p);
@@ -457,8 +465,8 @@ const scheme_t *card_theme_row(const scheme_t *s) {
         if (p->bg) {
             p->row.paper = p->bg & 0xffffff, p->row.ink = p->col[C_TEXT] & 0xffffff;
             if (p->col[C_MUTED]) p->row.muted = role(p->col[C_MUTED]);
-            if (p->col[C_SEL_TEXT]) p->row.sel_text = role(p->col[C_SEL_TEXT]);
         }
+        if (p->col[C_SEL_TEXT]) p->row.sel_text = role(p->col[C_SEL_TEXT]);
         p->bar = p->row;
         p->bar.paper = p->col[C_BAR] & 0xffffff, p->bar.ink = p->col[C_BAR_TEXT] & 0xffffff;
         p->base = s;
