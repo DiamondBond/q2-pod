@@ -10,7 +10,7 @@
 #include "navigation.h"
 
 /* What stock's toolsTrimLeft trims: tab, LF, CR and space. */
-static const char *trimmed(const char *s) {
+static inline __attribute__((always_inline)) const char *trimmed(const char *s) {
     if (!s) return "";
     while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') ++s;
     return s;
@@ -70,24 +70,23 @@ extern void stock_name_cmp_pinyin_trampoline(void *, void *, unsigned *),
  * as these places do. */
 enum { BY_STOCK = 1, AS_IS = 2 };
 #define PLACE(n, how) ((n) << 2 | (how))
-/* one past each range: below '0', digits, : to @, A to Z, [ to `, a to z, { to ~, 0x7f to 0xdf,
- * 0xe0 (Thai), 0xe1 and 0xe2, 0xe3 (kana), 0xe4-0xe9 (Chinese), 0xea-0xec (Korean), the rest */
-static const unsigned char RANGE_END[] = { '0',  ':',  'A',  '[',  'a',  '{', 0x7f,
-                                           0xe0, 0xe1, 0xe3, 0xe4, 0xea, 0xed };
-static const unsigned char PLACES[2][sizeof RANGE_END + 1] = {
-    { PLACE(9, 0), PLACE(0, 0), PLACE(8, 0), PLACE(1, 0), PLACE(7, 0), PLACE(1, 0), PLACE(6, 0),
-      PLACE(2, 0), PLACE(5, 0), PLACE(2, 0), PLACE(3, 0), PLACE(1, BY_STOCK), PLACE(4, 0),
-      PLACE(2, 0) },
-    { PLACE(8, 0), PLACE(4, AS_IS), PLACE(7, 0), PLACE(0, 0), PLACE(6, 0), PLACE(0, 0), PLACE(5, 0),
-      PLACE(3, 0), PLACE(10, 0), PLACE(3, 0), PLACE(1, BY_STOCK), PLACE(2, BY_STOCK), PLACE(9, 0),
-      PLACE(3, 0) },
+/* Index by unsigned byte, then order. Keep the two ranks for each range together. */
+static const unsigned char places[256][2] = {
+    [0 ... '/'] = { PLACE(9, 0), PLACE(8, 0) },
+    ['0' ... '9'] = { PLACE(0, 0), PLACE(4, AS_IS) },
+    [':' ... '@'] = { PLACE(8, 0), PLACE(7, 0) },
+    ['A' ... 'Z'] = { PLACE(1, 0), PLACE(0, 0) },
+    ['[' ... '`'] = { PLACE(7, 0), PLACE(6, 0) },
+    ['a' ... 'z'] = { PLACE(1, 0), PLACE(0, 0) },
+    ['{' ... '~'] = { PLACE(6, 0), PLACE(5, 0) },
+    [0x7f ... 0xdf] = { PLACE(2, 0), PLACE(3, 0) },
+    [0xe0] = { PLACE(5, 0), PLACE(10, 0) }, /* Thai */
+    [0xe1 ... 0xe2] = { PLACE(2, 0), PLACE(3, 0) },
+    [0xe3] = { PLACE(3, 0), PLACE(1, BY_STOCK) },                 /* kana */
+    [0xe4 ... 0xe9] = { PLACE(1, BY_STOCK), PLACE(2, BY_STOCK) }, /* Chinese */
+    [0xea ... 0xec] = { PLACE(4, 0), PLACE(9, 0) },               /* Korean */
+    [0xed ... 0xff] = { PLACE(2, 0), PLACE(3, 0) },
 };
-static unsigned place(unsigned c, int jp) {
-    if ((c | 32) - 'a' < 26) return PLACES[jp][3]; /* A-Z and a-z have the same place */
-    unsigned k = 0;
-    while (k < sizeof RANGE_END && c >= RANGE_END[k]) ++k;
-    return PLACES[jp][k];
-}
 
 /* Both orders use the same trimmed title past its article. A blank title falls back to
  * the file name, as is for stock and trimmed for the CJK check. Stock's body still decides a
@@ -95,14 +94,14 @@ static unsigned place(unsigned c, int jp) {
 static const unsigned char *name_key(void *row, const char **initial) {
     const char *s = P(row, REC_TITLE), *t = trimmed(s);
     int valid = s && t - s <= 23;
-    if (*t) {
-        *initial = t + article(t);
-        return valid ? (const unsigned char *)*initial : 0;
+    const char *file = 0;
+    if (!*t) {
+        file = P(row, REC_NAME);
+        t = trimmed(file);
+        valid = valid && file;
     }
-    const char *file = P(row, REC_NAME);
-    t = trimmed(file);
     *initial = t + article(t);
-    return valid ? (const unsigned char *)file : 0;
+    return valid ? (const unsigned char *)(file ? file : *initial) : 0;
 }
 
 /* Stock passes the first ten digits to the Q2's 32-bit atoi. Only a tenth
@@ -126,7 +125,7 @@ static unsigned name_number(const unsigned char *s) {
 static inline __attribute__((always_inline)) unsigned
 name_prefix(const unsigned char *a, const unsigned char *b, unsigned limit) {
     unsigned i = 0;
-    while (i < limit && a[i] == b[i] && a[i] && !DIGIT(a[i])) ++i;
+    while (i < limit && a[i] && !DIGIT(a[i]) && a[i] == b[i]) ++i;
     return i;
 }
 static inline __attribute__((always_inline)) int
@@ -187,7 +186,7 @@ __attribute__((noinline)) static void name_less(void *ra, void *rb, unsigned *le
             return;
         }
     } else {
-        unsigned pa = place(a[0], jp), pb = place(b[0], jp);
+        unsigned pa = places[a[0]][jp], pb = places[b[0]][jp];
         if ((pa ^ pb) >> 2) {
             *less = pa < pb;
             return;

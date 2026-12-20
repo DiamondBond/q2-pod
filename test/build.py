@@ -510,6 +510,8 @@ def row_guards(path, stock, payload):
                 raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
 
     sort_sites = [build.word(stock, build.GP - 32736) - 1180]  # snprintf's "%s"
+    for at in build.CUE_SORT_PATHS:
+        sort_sites.extend(range(at, at + 156, 4))
     for start, _, _, _, key, jp in build.SORT_DIGITS:
         setup = start - (264 if key == 'title' else 160)
         sort_sites.extend(range(setup, start, 4))

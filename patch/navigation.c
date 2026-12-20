@@ -1451,19 +1451,6 @@ static int clip_surface(canvas_t *canvas, menu_t *m, rect_t *old) {
     return 1;
 }
 
-/* Library sorting ignores a leading "The ", "A " or "An " (Apple's rule) when a name follows it:
- * the length to skip, else 0. */
-unsigned article(const char *s) {
-    unsigned n;
-    if ((s[0] | 32) == 'a')
-        n = (s[1] | 32) == 'n' ? 2 : 1;
-    else if ((s[0] | 32) == 't' && (s[1] | 32) == 'h' && (s[2] | 32) == 'e')
-        n = 3;
-    else
-        return 0;
-    return s[n] == ' ' && (unsigned char)s[n + 1] > ' ' ? n + 1 : 0;
-}
-
 /* Text centred in r in the default font at px, in color; text color and alignment are restored,
  * the font is not (stock sets it before its own text). Shared with peq_ui.c and visualizer.c.
  * Right-to-left text goes through AWTK's bidi, as the label it may shadow draws it (bidi_text.c).

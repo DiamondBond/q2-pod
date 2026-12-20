@@ -847,8 +847,18 @@ void smart_poll(void);
 int smart_wifi_auto(void);
 void smart_wifi_release(void);
 
-/* navigation.c: the length of a leading "The ", "A " or "An " that library sorting skips, else 0 */
-unsigned article(const char *s);
+/* Library sorting ignores a leading "The ", "A " or "An " (Apple's rule) when a name follows it:
+ * the length to skip, else 0. */
+static inline __attribute__((always_inline)) unsigned article(const char *s) {
+    unsigned n;
+    if ((s[0] | 32) == 'a')
+        n = (s[1] | 32) == 'n' ? 2 : 1;
+    else if ((s[0] | 32) == 't' && (s[1] | 32) == 'h' && (s[2] | 32) == 'e')
+        n = 3;
+    else
+        return 0;
+    return s[n] == ' ' && (unsigned char)s[n + 1] > ' ' ? n + 1 : 0;
+}
 
 /* albumskip.c: Album Skip (Playback → Library & Folders). browsed: ringnav_album_detail's row of
  * list (cls its class) and Cover Flow's (0xff10); loaded: ringnav_load's queue and type, after

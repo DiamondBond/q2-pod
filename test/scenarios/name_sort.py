@@ -75,6 +75,7 @@ m = NameMachine()
 # against the unmodified V1.39 comparator. Avoid articles here so the title
 # trampolines and the original entries trim the same text.
 original = NameMachine(False)
+frame = 0x7000f000 - 5832  # all six comparators use the same stack layout
 digits = random.Random(0x5caf50)
 number_pairs = [(b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac',
                  b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac') for n in range(1, 13)]
@@ -94,7 +95,6 @@ for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510
         p, q = m.records(*pair)
         for first, second, left, right in ((x, y, p, q), (y, x, q, p)):
             # A shorter name may reuse a stack buffer that held a much longer name.
-            frame = 0x7000f000 - 5832
             m.u.mem_write(frame + 3168, b'9' * 2048)
             m.u.mem_write(frame + 5760, b'9' * 32)
             original.formats = m.formats = 0
@@ -218,4 +218,30 @@ for src in (b'', b'AB\x7fxyz', '春の音楽 ABC 月'.encode(), b'A\xe4', b'B\xe
         assert not any(c[0].startswith('strlen@') for c in m.calls)
         if len(src) == 600 and src.startswith(b'ABC'):
             assert sum(c[0].startswith('strlen@') for c in original.calls) == 600
+passed()
+
+# The folder orders compare CUE paths separately. Tracks in the same file
+# take the early exit, even when their time ranges differ.
+for at in (0x5cab40, 0x5cde34):
+    for a, b in ((b'/same', b'/same'), (b'A', b'Z'), ('歌'.encode(), '風'.encode()),
+                 ('/音楽/a'.encode(), b'/music/b'),
+                 (b'/' + b'a' * 1021 + '歌'.encode(), b'/' + b'a' * 1021 + b'z'),
+                 (b'x' * 1023 + b'Z', b'x' * 1023 + b'A')):
+        answers = []
+        for machine in (original, m):
+            x, y = machine.records((None, a, 8), (None, b, 8))
+            for r, cue in ((x, 'REC_CUE_START'), (y, 'REC_CUE_END')):
+                machine.word(r + O[cue], 30)
+                machine.word(r + O['REC_PATH'], machine.get(r + O['REC_NAME']))
+            machine.u.mem_write(frame + 3168, b'9' * 2048)
+            machine.formats = 0
+            answer = machine.less(at, x, y)
+            assert machine.formats == (2 if machine is original and a != b else 0)
+            clears = [c[3] for c in machine.calls if c[0] == 'memset']
+            assert clears.count(1024) == machine.formats
+            answers.append((answer, clears.count(1563)))  # keep stock’s pinyin output clears
+            for r, offset, path in ((x, 4192, a), (y, 3168, b)):
+                if a != b: assert machine.raw(frame + offset) == path[:1023]
+                assert machine.raw(machine.get(r + O['REC_PATH'])) == path
+        assert answers[0] == answers[1]
 passed()

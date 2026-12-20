@@ -901,6 +901,8 @@ PLAYLIST_ADD_THREAD = 0x4b4cd0
 SORT_TRIMS = (0x5d0900, 0x5d096c, 0x5d1218, 0x5d1284)
 # utf8_to_pinyin's three appends: ASCII, DEL and a table lookup.
 PINYIN_APPENDS = (0x7740dc, 0x774144, 0x77423c)
+# The two folder orders compare CUE paths before reaching the file name sort.
+CUE_SORT_PATHS = (0x5cac78, 0x5cdf6c)  # strcmp load through the second copy's gp restore
 # V1.39's two number scans per comparator. First strlen load, bytes back to
 # the left index clear, then each loop's registers (index, digit count,
 # position of the first digit, destination buffer), key and Japanese order.
@@ -2853,9 +2855,17 @@ def patch_pinyin(data, lw, syms):  # pragma: no mutate block
                 0x2442ffff, branch(0x10000000, at + 20, at + 36), 0xafc20034)
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
 
+def sort_copies(data, setup, clears, copies, sort_copy):  # pragma: no mutate block
+    """After checking a pair of buffers, replace the %s calls and omit their clears."""
+    from ipod import patch_word
+    for offset in clears:
+        patch_word(data, setup + offset, 0x0320f809, 0, 'the sort copy terminates the key')
+    for offset in copies:
+        patch_word(data, setup + offset, 0x0320f809, jal(sort_copy), 'copy the sort key without formatting')
+
 def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mutate block
     """V1.39 copies into two 1 KB buffers. Keep the trim and blank-title fallback in place."""
-    from ipod import branch, patch_word
+    from ipod import branch
     title, folder = key == 'title', key == 'folder'
     setup = start - (264 if title else 160)
     if folder:
@@ -2896,10 +2906,7 @@ def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mut
     # Both integers are written before either is read. Leave the pinyin output clears alone.
     entry = start - 4 * len(zeros)
     check_words(data, entry, zeros, 'sort digit buffers')
-    for offset in clears:
-        patch_word(data, setup + offset, 0x0320f809, 0, 'the sort copy terminates the key')
-    for offset in copies:
-        patch_word(data, setup + offset, 0x0320f809, jal(sort_copy), 'copy the sort key without formatting')
+    sort_copies(data, setup, clears, copies, sort_copy)
     return entry
 
 def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
@@ -2910,6 +2917,18 @@ def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
     # lw s3 or s4,-32736(gp) and addiu a2,s3 or s4,-1180 in each comparator.
     fmt = fileoff(data, word(data, GP - 32736) - 1180)
     check(data[fmt:fmt+3] == b'%s\0', 'unexpected sort format')
+    # Two CUE tracks with different paths use those paths as pinyin inputs.
+    # Keep strcmp's same-file exit and both 1,563-byte output clears.
+    for at in CUE_SORT_PATHS:
+        check_words(data, at, (
+            lw['strcmp'], 0x8e30000c, 0x8e65000c, 0x0320f809, 0x02002025, 0x1040ffde, 0x8fbc0020,
+            lw['memset'], 0x27b61060, 0x24060400, 0x00002825, 0x0320f809, 0x02c02025,
+            0x02003825, 0x8fbc0020, 0x24050400, 0x02c02025, 0x27b50c60, 0x27b10028,
+            0x8f908020, lw['snprintf'], 0x0320f809, 0x2606fb64, 0x24060400, 0x8fbc0020,
+            0x00002825, lw['memset'], 0x0320f809, 0x02a02025, 0x2606fb64, 0x8fbc0020,
+            0x24050400, 0x8e67000c, 0x02a02025, lw['snprintf'], 0x0320f809, 0x27b00644,
+            0x2406061b, 0x8fbc0020), 'CUE sort path buffers')
+        sort_copies(data, at, (44, 108), (84, 140), ps['ringnav_sort_copy'])
     for start, clear, left, right, key, jp in SORT_DIGITS:
         folder = key == 'folder'
         entry = patch_sort_buffers(data, lw, start, key, syms['toolsTrimLeft'], ps['ringnav_sort_copy'])

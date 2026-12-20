@@ -528,6 +528,7 @@ demo	0x5c8bd4	0x4	networkGetSsidList	3rd of 6 calls to strchr, after "psk=""; pa
 demo	0x5c9f5c	0x4	albumcover_task_copy	the load of $25 for 1st of 2 calls to strlen; tools/build.py DEQUE_STRINGS
 demo	0x5ca244	0x4	stsonginfo_copy	the load of $25 for 1st of 11 calls to strlen; tools/build.py DEQUE_STRINGS
 demo	0x5ca720	0x4	platformTypeRegister	`addiu $4, $zero, 0x58`, after "stPlayCommandInfo"; patch/offsets.inc REC_SIZE
+demo	0x5cac78	0x9c	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strcmp; tools/build.py CUE_SORT_PATHS
 demo	0x5caf50	0x160	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
 demo	0x5cb66c	0x15c	filename_cmp_pinyin	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
 demo	0x5ccb30	0x4	tools_db_open	the load of $25 for the only call to sqlite3_open; tools/build.py STOCK_DB_OPEN, tools/build.py build
@@ -535,6 +536,7 @@ demo	0x5ccb34	0x4	tools_db_open	the only call to sqlite3_open; tools/build.py ST
 demo	0x5cd0bc	0x4	png_load_file	the only call to png_init_io, after "1.2.37"; tools/build.py PNG_GUARDS
 demo	0x5cd1c0	0x4	png_load_file	`sw $zero, 0x28($sp)` (4th of 4 such), before 2nd of 2 calls to png_destroy_read_struct, after "1.2.37"; patch/offsets.inc PNG_READ_FAIL
 demo	0x5cdc24	0x4	jpeg_thumb_file	the only call to snprintf; tools/build.py COPY_CALLS
+demo	0x5cdf6c	0x9c	folder_cmp_japanese	the load of $25 for 1st of 2 calls to strcmp; tools/build.py CUE_SORT_PATHS
 demo	0x5ce244	0x15c	folder_cmp_japanese	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
 demo	0x5ceab0	0x15c	filename_cmp_japanese	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
 demo	0x5cf378	0x4	png_thumb	the only call to snprintf; tools/build.py COPY_CALLS
