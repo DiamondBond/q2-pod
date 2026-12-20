@@ -158,22 +158,30 @@ const char *theme_removing(const char *id) {
     return N_("Theme removed. Restart to finish");
 }
 
-/* After its base's preset, a pick's own (FORMAT.md): its copy's last "home split|full" line as Home
- * and "clock off|on" as Time in Title, written whatever the preset left (it compares with the
- * running values); a last line out of shape, or none, writes nothing. A last "corners R X Y" line
- * turns Rounded Corners on, which its shape shows under. A returning pick (palette >= 0)
- * already has its saved layout and starts on its own saved accent. */
+/* After its base's preset, a pick's own (FORMAT.md): its copy's last "home split|full" line as Home,
+ * "clock off|on" as Time in Title, and "playing left|centred|centred 1.x" as Now Playing layout,
+ * written whatever the preset left (it compares with the running values); a last line out of shape,
+ * or none, writes nothing. A last "corners R X Y" line turns Rounded Corners on, which its shape
+ * shows under. A returning pick (palette >= 0) already has its saved layout and starts on its own
+ * saved accent. */
 static void pick_lines(int palette) {
     static const char *const says[][3] = { { "home ", "split", "full" },
                                            { "clock ", "off", "on" } };
+    static const char *const np_modes[] = { "left", "centred", "centred 1.x" };
     unsigned n = 0;
-    char *b = read_all(CT_PICK, CT_MAX, &n), w[6];
+    char *b = read_all(CT_PICK, CT_MAX, &n), w[16];
     for (int k = 0; palette < 0 && b && k < 2; ++k) {
         card_theme_words(b, says[k][0], w, sizeof w);
         for (int v = 0; v < 2; ++v)
             if (!strcmp(w, says[k][1 + v]))
                 write_int_config(v, "IPOD",
                                  option_key(theme(), k ? SETTING_TIMETITLE : SETTING_HOME));
+    }
+    if (palette < 0 && b) {
+        card_theme_words(b, "playing ", w, sizeof w);
+        for (int v = 0; v < 3; ++v)
+            if (!strcmp(w, np_modes[v]))
+                write_int_config(v, "IPOD", option_key(theme(), SETTING_NPCENTRED));
     }
     char words[12];
     unsigned char round[3];
