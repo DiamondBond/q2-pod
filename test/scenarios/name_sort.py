@@ -198,6 +198,7 @@ passed()
 # name_less's, what a sort pays for the pair
 x, y = m.records(record('Midnight City (Extended Mix) Live 2019 A', F), record('Midnight City (Extended Mix) Live 2019 B', G))
 n = m.insns; m.less(ENTRY[0], x, y); n = m.insns - n
+assert n < 900, n
 cost_line('name order pair 40 bytes', n); passed()
 
 # Run the real first-letter converter, including its Han table. A caller
