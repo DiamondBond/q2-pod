@@ -1616,20 +1616,22 @@ def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, an
 
 
 def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw, st):
-    lines = (b'home split', b'clock off', b'corners 8 2 2', b'accent #ff0022 Red', b'accent #007733 Green')
+    lines = (b'playing left', b'home split', b'clock off', b'corners 8 2 2', b'accent #ff0022 Red', b'accent #007733 Green')
     theme = theme_txt(*lines)
     ThemeCard(fw, [('slate', theme), ('other', theme_txt(name=b'Other'))], {PICK: theme})
-    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', HOME=1, ROUNDED=0, TIMETITLE=1, THEME_ACCENT=1)
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', HOME=1, ROUNDED=0, TIMETITLE=1, NPCENTRED=2, THEME_ACCENT=1)
     saved = remember_looks(fw, THEME_ID=b'slate', THEME_ACCENT=1)
     fw.fn('theme_remember', None)()
     assert f'LOOK_{COMPACT}_slate'.encode() in saved
     assert f'LOOK_{COMPACT}_other'.encode() not in saved
     # Choosing the saved theme again after another theme has changed the live keys.
     st('home').value, st('rounded').value, st('time_title').value = 0, 1, 0
+    st('np_centred').value = 0
     saved[b'THEME_ACCENT'] = b'0'
     palette = fw.fn('restart_into', C.c_int, C.c_int, C.c_int, C.c_char_p)(3, COMPACT, b'slate')
     fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
     written = dict(writes(fw))
+    assert written['NPCENTRED'] == 2
     assert [written[k] for k in ('HOME', 'ROUNDED', 'TIMETITLE', 'THEME_ACCENT')] == [1, 0, 1, 1]
 
 
@@ -1660,8 +1662,10 @@ def pick_saves(fw, st, *lines, **config):
 
 
 @pytest.mark.parametrize('line, own', [(None, []), (b'home full', [('HOME', 1)]), (b'home split', [('HOME', 0)]),
-                                       (b'clock on', [('TIMETITLE', 1)]), (b'clock off', [('TIMETITLE', 0)])])
-def test_a_picks_home_or_clock_line_is_saved_after_its_bases_preset(fw, st, line, own):
+                                       (b'clock on', [('TIMETITLE', 1)]), (b'clock off', [('TIMETITLE', 0)]),
+                                       (b'playing left', [('NPCENTRED', 0)]), (b'playing centred', [('NPCENTRED', 1)]),
+                                       (b'playing centred 1.x', [('NPCENTRED', 2)])])
+def test_a_picks_layout_line_is_saved_after_its_bases_preset(fw, st, line, own):
     """From Minimal, which shares no settings with Compact: THEME, Compact's preset (Time in Title off among it), then the
     line, written whatever the preset wrote; without the line the preset stands."""
     saved = pick_saves(fw, st, *[line] if line else [], **SHOWN)
@@ -1680,10 +1684,12 @@ def test_from_a_theme_sharing_its_settings_the_line_is_saved_all_the_same(fw, st
 
 @pytest.mark.parametrize('lines, own', [((b'home full', b'home split'), [('HOME', 0)]), ((b'home split', b'home full'), [('HOME', 1)]),
                                         ((b'clock on', b'home full'), [('HOME', 1), ('TIMETITLE', 1)]),
+                                        ((b'playing left', b'playing centred 1.x'), [('NPCENTRED', 2)]),
+                                        ((b'playing centred', b'playing centred 1.xx'), []),
                                         ((b'home full', b'home Full'), []),  # the last line, out of shape: none
                                         ((b'home carousel',), []), ((b'home  full',), []), ((b'home full ',), []),
                                         ((b'home\tfull',), []), ((b'clock 1',), []), ((b'Clock on',), [])])
-def test_the_last_home_and_clock_lines_count_as_the_base_line_does(fw, lines, own):
+def test_the_last_layout_lines_count_as_the_base_line_does(fw, lines, own):
     ThemeCard(fw, [], {PICK: theme_txt(*lines)})
     fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
     assert writes(fw) == own
