@@ -2537,10 +2537,12 @@ def test_a_range_adds_both_ends_in_list_order(hold, recs, ui, fw, start, end):
     rows, _ = picker(hold, recs, ui, fw)
     lists = Lists(hold, fw)
     hold.songs_page('allmusic_page', songs, sel=start)
-    hold.choose('Start Range')
-    assert ui.toasts == ['Hold the last song'] and not rows
+    hold.choose('Start Selection')
+    assert ui.toasts == ['On the last song, hold Play/Pause'] and not rows
     fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, end, len(songs))
-    hold.choose('Add Range to Playlist')
+    hold.hold()
+    assert hold.menu()[:2] == ['Add Selection to Playlist', 'Cancel Selection']
+    hold.pick('Add Selection to Playlist')
     pick(ui, rows[0])
     assert lists.calls == [(0xf001, r, 1) for r in songs[min(start, end):max(start, end) + 1]]
     assert not selections(fw)
@@ -2552,9 +2554,9 @@ def test_a_folder_range_skips_directories_and_uses_folder_tags(hold, recs, ui, f
     lists = Lists(hold, fw)
     C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), b'/mnt/mmc/Music\0', 15)
     hold.songs_page('folder_page', [first, recs(name='Jazz', kind=4), last], cls=1)
-    hold.choose('Start Range')
+    hold.choose('Start Selection')
     fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, 2, 3)
-    hold.choose('Add Range to Playlist')
+    hold.choose('Add Selection to Playlist')
     pick(ui, rows[0])
     assert lists.calls == [(1, first, 1), (1, last, 1)]
 
@@ -2563,27 +2565,27 @@ def test_an_overlong_range_keeps_its_start_for_a_nearer_end(hold, recs, ui, fw):
     rows, _ = picker(hold, recs, ui, fw)
     hold.songs_page('allmusic_page', [song(recs, 0)] * 501)
     select = fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)
-    hold.choose('Start Range')
+    hold.choose('Start Selection')
     C.c_int.from_address(hold.list + O['VIEW_CONTENT_H']).value = 501 * 72
     fw.mock('scroll_view_set_offset', lambda w, x, y, *_: setattr(C.c_int.from_address(w + O['SCROLL_Y']), 'value', y))
     select(hold.list, 500, 501)
-    hold.choose('Add Range to Playlist')
+    hold.choose('Add Selection to Playlist')
     assert ui.toasts[-1] == 'Too many songs to add' and not rows
     select(hold.list, 499, 501)
-    hold.choose('Add Range to Playlist')
+    hold.choose('Add Selection to Playlist')
     assert rows and len(hold.deques[fw.fn('qm_songs', C.c_void_p)()]) == 500
 
 
 def test_a_range_can_be_cancelled_and_a_changed_first_song_drops_it(hold, recs, ui, fw):
     songs = [song(recs, i) for i in range(3)]
     hold.songs_page('allmusic_page', songs, sel=1)
-    hold.choose('Start Range')
-    hold.choose('Cancel Range')
-    hold.choose('Start Range')
+    hold.choose('Start Selection')
+    hold.choose('Cancel Selection')
+    hold.choose('Start Selection')
     show = fw.var('fw_ctx_p_deque_showlist', C.c_uint).value
     hold.deques[show][1] = song(recs, 7)
     hold.hold()
-    assert hold.menu()[-1] == 'Start Range'
+    assert hold.menu()[-1] == 'Start Selection'
 
 
 # Every row of more than a song adds its own songs, as Play Next queues them.
@@ -2994,7 +2996,7 @@ def test_holding_play_on_a_song_row_opens_the_songs_menu(hold, recs, ui):
     hold.songs_page('allmusic_page', songs, sel=2)
     assert hold.hold() == STOP
     assert hold.menu() == ['Play Next', 'Add to Queue', 'Add to Favourites', 'Add to Playlist', 'Go to Album', 'Go to Artist',
-                           'Start Range']
+                           'Start Selection']
     assert hold.title() == 'Song 2'
 
 
@@ -3182,7 +3184,7 @@ def test_unknown_artists_row_has_no_rating(hold, recs, ui):
 SEARCH_VIEWS = {0xff15: 'scroll_view_track', 0xff16: 'scroll_view_album', 0xff17: 'scroll_view_artist',
                 0xff18: 'scroll_view_genre'}
 SEARCH_MENUS = {0xff15: ['Play Next', 'Add to Queue', 'Add to Favourites', 'Add to Playlist', 'Go to Album',
-                         'Go to Artist', 'Start Range'],
+                         'Go to Artist', 'Start Selection'],
                 0xff16: ['Play Next', 'Add to Queue', 'Shuffle', 'Add to Playlist', 'Go to Artist'],  # no rating
                 0xff17: ['Play Next', 'Add to Queue', 'Shuffle', 'Add to Favourites', 'Rate Artist', 'Add to Playlist'],
                 0xff18: ['Play Next', 'Add to Queue', 'Shuffle', 'Add to Playlist']}

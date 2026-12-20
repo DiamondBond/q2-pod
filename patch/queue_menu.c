@@ -736,6 +736,8 @@ static int qm_open(const void *info) {
      * Go to is left out where its single-instance page is already open, or the album is the page.
      */
     unsigned char acts[20], n = 0;
+    /* Put the selection ahead of the single song's Add to Playlist. */
+    if (marked) acts[n++] = QA_ADD_RANGE, acts[n++] = QA_CANCEL_RANGE;
     /* Shuffle Albums/Folders only: skipping the group comes first */
     int group_first = qm.qm_kind == QM_PLAYING && playback_option(0) >= 3;
     /* Rate (the heart's hold) follows Next/Previous album */
@@ -789,10 +791,7 @@ static int qm_open(const void *info) {
         acts[n++] = QA_NEW_PLAYLIST;
         acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
     }
-    if (marked)
-        acts[n++] = QA_ADD_RANGE, acts[n++] = QA_CANCEL_RANGE;
-    else if (range)
-        acts[n++] = QA_START_RANGE;
+    if (range && !marked) acts[n++] = QA_START_RANGE;
     unsigned orders_n;
     int order;
     if (qm_orders(&orders_n, &order)) acts[n++] = QA_SORT; /* last: the list's, not the album's */
@@ -821,9 +820,9 @@ static int qm_open(const void *info) {
                                         N_("Repair Playlist"),
                                         0,
                                         N_("Save Queue as Playlist"),
-                                        N_("Start Range"),
-                                        N_("Add Range to Playlist"),
-                                        N_("Cancel Range") };
+                                        N_("Start Selection"),
+                                        N_("Add Selection to Playlist"),
+                                        N_("Cancel Selection") };
     char rated[128];
     /* stock sortselect row styles */
     int painted = own_hold(), pitch = painted ? theme()->page_row : QM_ROW;

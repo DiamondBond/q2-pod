@@ -1,5 +1,9 @@
 # Changelog
 
+- **2.0.7**:
+  - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.
+  - Car displays that browse Now Playing show the current song and its length.
+  - On compatible car displays, the playback clock follows a seek on the Q2.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
   - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.
@@ -10,8 +14,6 @@
   - On a fresh install or after a factory reset, the Q2 shuts down after 10 minutes without playback. Updates keep your **Auto-shutdown** setting, including **Off**. Change it under **System settings → Power → Standby**.
   - Classic and Classic Modern now offer **Centred** and **Centred 1.x** under **Display → Appearance → Now Playing**. Both themes start on **Left**, even if you used a centred layout in another theme. In the centred layouts the queue number appears beside the cover with the controls.
   - Choose **Display → Appearance → Pinned App** to add an app or game below Shortcut on the Split or Full Home screen. The row hides while the app is missing and returns when the app is back on the card.
-  - Car displays that browse Now Playing show the current song and its length.
-  - On compatible car displays, the playback clock follows a seek on the Q2.
   - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.
   - In **Centred** Now Playing, the lyrics and visualizer use the full width of the screen instead of a narrow column, and track info starts lower on its page (#876). Return, More, the heart and the play mode stay on the first page.

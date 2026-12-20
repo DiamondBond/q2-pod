@@ -26,7 +26,7 @@ int range_marked(widget_t *page, void *list, unsigned scope) {
 void range_mark(widget_t *page, void *list, unsigned scope, int start) {
     if (start) widget_set_prop_int(page, RANGE_KEY, (int)range_key(list, scope, st.qm_idx));
     prop(page, RANGE_START, start ? (int)st.qm_idx : -1);
-    if (start) toast(tr("Hold the last song"));
+    if (start) toast(tr("On the last song, hold Play/Pause"));
 }
 
 /* Either direction selects in list order. Skip folder rows without descending.
