@@ -5,11 +5,13 @@
  * on the ipod geometry set and on the one other set a theme with card colours runs on
  * (tools/theme.py), or less on purpose (card_rules.c box_of); 0s where it takes neither. The art
  * comes first (card_rules.c's ART), Home's rows last (its HOME). Left out on purpose: the heart's
- * hide (its rating fill would stay), icon sizes (Modern's marks draw at their own), the times' and
- * the bar's moves (np_beside reads their rows), the dots' (np_full and the visualizer lay them out),
- * the lock clock's size and font (big_clock lays it out), img_more (Tidal's only way to More),
- * tint, the status bar, both shortcut rows' text (their labels are written at each
- * layout) and the Settings row's hide (Home's way to Settings). */
+ * hide (its rating fill would stay), icon sizes (Modern's marks draw at their own), the dots'
+ * moves (np_full and the visualizer lay them out), the lock clock's size and font (big_clock lays
+ * it out), img_more (Tidal's only way to More), tint, the status bar, both shortcut rows' text
+ * (their labels are written at each layout) and the Settings row's hide (Home's way to Settings).
+ * slider_play, slider_vol (applied by volume.c over Now Playing), label_playtime and
+ * label_ipod_remain may move/size in 375x290 (defaults: ipod/minimal bar x=21 y=233 w=333 h=44,
+ * bar_size=4/8 centred at y=255; elapsed x=21 y=265 w=80 h=16; remain x=274 y=265 w=80 h=16). */
 CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_artist", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 18, 375, 186)
@@ -21,9 +23,10 @@ CARD_WIDGET(CARD_PLAYING, "img_fav", CR_MOVE, 0, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "label_ipod_pos", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 16, 303, 40)
 /* Q2 Pod's own, not the Studio's: hidden until a move or size places it (CR_SHOW) */
 CARD_WIDGET(CARD_PLAYING, "label_ipod_quality", CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR | CR_SHOW, 18, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_FONT | CR_COLOR, 14, 0, 0)
-CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_FONT | CR_COLOR, 14, 0, 0)
-CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE, 0, 0, 0)
+CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE | CR_MOVE | CR_SIZE, 0, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "slider_vol", CR_MOVE | CR_SIZE, 0, 375, 290)
 CARD_WIDGET(CARD_PLAYING, "slide_indicator1", CR_HIDE, 0, 0, 0)
 CARD_WIDGET(CARD_LOCK, "view_timeinfo", CR_HIDE | CR_MOVE, 0, 375, 320)
 CARD_WIDGET(CARD_LOCK, "clock_time", CR_HIDE, 0, 0, 0)

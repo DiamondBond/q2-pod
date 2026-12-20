@@ -33,8 +33,11 @@ static const struct {
  * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
  * writes it. */
 static const short *box_of(unsigned i) {
-    static const short pos[2] = { 300, 40 };
-    return i == POS && theme_geom(&themes[st.theme]) ? pos : rows[i].box;
+    static const short pos[2] = { 300, 40 }, page_c[2] = { 375, 294 };
+    if (!theme_geom(&themes[st.theme])) return rows[i].box;
+    return i == POS ? pos
+           : rows[i].box[1] == 290 && strcmp(rows[i].name, "slider_vol") ? page_c
+                                                                         : rows[i].box;
 }
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
@@ -174,7 +177,8 @@ void card_rule_line(const char *q) {
         }
         if (act == CR_SIZE && rows[i].acts & CR_SIZE) {
             const short *b = box_of(i);
-            int bw = b[0], bh = b[1], least = rows[i].acts & CR_FONT ? 12 : 40;
+            int bw = b[0], bh = b[1],
+                least = rows[i].acts & CR_FONT ? 12 : !strncmp(rows[i].name, "slider_", 7) ? 4 : 40;
             if (rows[i].acts & CR_SQUARE)
                 v[0] = v[1] = v[0] < v[1] ? v[0] : v[1], bw = bh = bw < bh ? bw : bh;
             v[0] = fit(v[0], least, bw), v[1] = fit(v[1], least, bh);
@@ -317,6 +321,30 @@ void card_rules_grow(widget_t *row, int add) {
             widget_get_prop_int(label, "_card_px", 0) != (px < h ? px : h))
             font(label, px);
     }
+}
+
+/* 1 when a card theme rule moved or resized Now Playing's progress bar or either time label in
+ * the Left layout, so np_bar.c leaves their boxes as the rule placed them. */
+int card_rules_bar_moved(void) {
+    if (np_layout() != NP_IPOD) return 0;
+    for (unsigned i = 0; i < ROWS; ++i)
+        if (rows[i].page == CARD_PLAYING && (cr.flags[i] & (CR_MOVE | CR_SIZE)) &&
+            (!strcmp(rows[i].name, "slider_play") || !strcmp(rows[i].name, "label_playtime") ||
+             !strcmp(rows[i].name, "label_ipod_remain")))
+            return 1;
+    return 0;
+}
+/* volume.c: bits 1 (move) and 2 (size) if a rule moved or resized slider_vol on Now Playing, with
+ * those values written into *box (in playing_page's 375x290 space). */
+int card_rules_vol(rect_t *box) {
+    for (unsigned i = 0; i < ROWS; ++i) {
+        if (rows[i].page != CARD_PLAYING || strcmp(rows[i].name, "slider_vol")) continue;
+        int out = 0;
+        if (cr.flags[i] & CR_MOVE) box->x = cr.box[i][0], box->y = cr.box[i][1], out |= 1;
+        if (cr.flags[i] & CR_SIZE) box->w = cr.box[i][2], box->h = cr.box[i][3], out |= 2;
+        return out;
+    }
+    return 0;
 }
 
 /* np_theme, as Now Playing opens and at a Theme change: 1 while a rule hides the open page's art,

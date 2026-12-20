@@ -108,7 +108,22 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             bh = widget_get_prop_int(slider, "bar_size", 8), ty = dy + I(times, W_Y);
         bar = (rect_t){ I(slider, W_X), y + (I(slider, W_H) - bh) / 2, I(slider, W_W), bh };
         text = (rect_t){ 0, ty, I(st.np_win, W_W), I(times, W_H) };
-        area = (rect_t){ 0, y, text.w, ty + text.h - y };
+        rect_t vr = { 0 };
+        int vf = np_layout() == NP_IPOD ? card_rules_vol(&vr) : 0;
+        if (vf & 1) bar.x = vr.x, bar.y = dy + vr.y;
+        if (vf & 2) bar.w = vr.w; /* keep bar.h synced to slider_play's bar_size */
+        if (vf) {
+            if (bar.w > text.w) bar.w = text.w;
+            if (bar.x < 0) bar.x = 0;
+            if (bar.x + bar.w > text.w) bar.x = text.w - bar.w;
+            if (bar.y < dy) bar.y = dy;
+            if (bar.y + bar.h > dy + I(st.np_win, W_H)) bar.y = dy + I(st.np_win, W_H) - bar.h;
+        }
+        int ay0 = y < ty ? y : ty;
+        int ay1 = y + I(slider, W_H) > ty + text.h ? y + I(slider, W_H) : ty + text.h;
+        if (bar.y < ay0) ay0 = bar.y;
+        if (bar.y + bar.h > ay1) ay1 = bar.y + bar.h;
+        area = (rect_t){ 0, ay0, text.w, ay1 - ay0 };
         /* Classic's times share the bar's rows: their boxes, and the bar with its reflection */
         beside = np_beside();
         if (beside) {
@@ -129,7 +144,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         bar = (rect_t){ x, area.y + (area.h - VOL_PANEL_BAR) / 2, bw, VOL_PANEL_BAR };
         text = (rect_t){ x + bw, area.y, VOL_PANEL_TEXT, area.h };
     }
-    if (I(vol, W_Y) != area.y) widget_move_resize(vol, area.x, area.y, area.w, area.h);
+    if (I(vol, W_Y) != area.y || I(vol, W_H) != area.h)
+        widget_move_resize(vol, area.x, area.y, area.w, area.h);
     widget_set_visible(vol, 0, 0);
     if (label) widget_set_visible(label, 0, 0);
     int max = widget_get_prop_int(vol, "max", 100), level = widget_get_prop_int(vol, "value", 0);
@@ -192,6 +208,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
                  np && np_centred() ? NP_CENT_TRACK : RGBA(np ? TRACK_COLOR : VOL_PANEL_TRACK),
                  bar.h / 2);
         rect_t on = { bar.x, bar.y, w < bar.h ? bar.h : w, bar.h };
+        if (on.w > bar.w) on.w = bar.w;
         /* Over Now Playing it is the progress bar's own: the accent's fill */
         if (w) fill_box(canvas, &on, RGBA(np ? accent_tone(TONE_LIGHT) : 0xffffff), bar.h / 2);
     }

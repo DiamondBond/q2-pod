@@ -62,7 +62,7 @@ int np_beside(void) {
  * off the paint whose np_sync found them stale. */
 int np_fit_due(const void *info) {
     st.np_fit_timer = 0;
-    if (np_beside())
+    if (np_beside() && !card_rules_bar_moved())
         ipod_times(st.np_elapsed, st.np_remain, st.np_slider,
                    widget_get_prop_int(st.np_slider, "max", 0));
     return 0;
@@ -98,7 +98,8 @@ int np_sync(widget_t *top) {
     }
     int max = widget_get_prop_int(st.np_slider, "max", 0),
         left = max - widget_get_prop_int(st.np_slider, "value", 0);
-    if (max > 0 && !st.np_fit_timer && np_beside() && I(st.np_slider, W_X) != ipod_bar_x(max))
+    if (max > 0 && !st.np_fit_timer && np_beside() && !card_rules_bar_moved() &&
+        I(st.np_slider, W_X) != ipod_bar_x(max))
         st.np_fit_timer = timer_add(np_fit_due, (void *)0, 0); /* mid-paint */
     if (left < 0) left = 0;
     if (left == st.np_left) return 0;
