@@ -68,6 +68,14 @@ static int vol_part(int w, int level, int max) {
     return max > 0 ? w * clamp_step(0, max, level) / max : 0;
 }
 
+/* A moved bar and times can be far apart. Restore just their boxes so the
+ * volume does not erase the artwork or labels between them. */
+static void clear_box(widget_t *top, canvas_t *canvas, const rect_t *r) {
+    canvas_set_fill_color(canvas, RGBA(0));
+    canvas_fill_rect(canvas, r->x, r->y, r->w, r->h);
+    theme_pictures_volume(top, canvas, r);
+}
+
 #define VOL_CL_X 28 /* Classic's and the flat panel: its ring and corners clear the glass */
 /* The volume, drawn by stock's dialog/volume_dialog itself: transparent and full-screen (its
  * dimming highlight removed at build time, tools/ipod.py), it opens on the wheel's volume and
@@ -100,8 +108,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     widget_t *qs = !np && qs_flat() ? under : (void *)0;
     if (qs && tk_strcmp(widget_get_prop_str(qs, "name", ""), "statusbar_dialog")) qs = (void *)0;
     int qs_dy = qs ? I(qs, W_Y) - I(top, W_Y) : 0;
-    rect_t area, bar, text, lo, hi;
-    int beside = 0;
+    rect_t area, bar, text, lo, hi, progress;
+    int beside = 0, custom = 0;
     if (np) {
         widget_t *slider = st.np_slider, *times = st.np_elapsed;
         int dy = I(st.np_win, W_Y) - I(top, W_Y), y = dy + I(slider, W_Y),
@@ -111,10 +119,18 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         area = (rect_t){ 0, y, text.w, ty + text.h - y };
         /* Classic's times share the bar's rows: their boxes, and the bar with its reflection */
         beside = np_beside();
-        if (beside) {
+        progress = bar;
+        custom = card_rules_vol(&bar, dy) || card_rules_bar_moved();
+        if (beside || custom) {
             lo = (rect_t){ I(times, W_X), ty, I(times, W_W), text.h };
-            hi = (rect_t){ I(st.np_remain, W_X), dy + I(st.np_remain, W_Y), I(st.np_remain, W_W),
-                           I(st.np_remain, W_H) };
+            widget_t *remain = st.np_remain;
+            hi = remain ? (rect_t){ I(remain, W_X), dy + I(remain, W_Y), I(remain, W_W),
+                                    I(remain, W_H) }
+                        : lo;
+        }
+        if (custom) {
+            area = (rect_t){ 0, dy, text.w, I(st.np_win, W_H) };
+        } else if (beside) {
             int end = bar.y + bh + SCRUB_REFLECT_ROWS;
             area.y = ty < bar.y ? ty : bar.y;
             area.h = (ty + text.h > end ? ty + text.h : end) - area.y;
@@ -129,7 +145,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         bar = (rect_t){ x, area.y + (area.h - VOL_PANEL_BAR) / 2, bw, VOL_PANEL_BAR };
         text = (rect_t){ x + bw, area.y, VOL_PANEL_TEXT, area.h };
     }
-    if (I(vol, W_Y) != area.y) widget_move_resize(vol, area.x, area.y, area.w, area.h);
+    if (I(vol, W_Y) != area.y || I(vol, W_H) != area.h)
+        widget_move_resize(vol, area.x, area.y, area.w, area.h);
     widget_set_visible(vol, 0, 0);
     if (label) widget_set_visible(label, 0, 0);
     int max = widget_get_prop_int(vol, "max", 100), level = widget_get_prop_int(vol, "value", 0);
@@ -177,10 +194,12 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         canvas_fill_rect(canvas, hi.x, hi.y, hi.w, hi.h);
         if (np_centred()) /* and Centred's bar, whose track shows what is under it */
             canvas_fill_rect(canvas, bar.x, bar.y, bar.w, bar.h);
+    } else if (custom) {
+        clear_box(top, canvas, &progress);
+        clear_box(top, canvas, &lo);
+        if (st.np_remain) clear_box(top, canvas, &hi);
     } else if (np) {
-        canvas_set_fill_color(canvas, RGBA(0));
-        canvas_fill_rect(canvas, area.x, area.y, area.w, area.h);
-        theme_pictures_volume(top, canvas, &area);
+        clear_box(top, canvas, &area);
     } else {
         /* unsigned, as draw_letter's: 0xd9 << 24 is past INT_MAX */
         fill_box(canvas, &area, ((unsigned)LETTER_ALPHA << 24) | FILL_RGB, LETTER_RADIUS);
@@ -192,6 +211,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
                  np && np_centred() ? NP_CENT_TRACK : RGBA(np ? TRACK_COLOR : VOL_PANEL_TRACK),
                  bar.h / 2);
         rect_t on = { bar.x, bar.y, w < bar.h ? bar.h : w, bar.h };
+        if (on.w > bar.w) on.w = bar.w;
         /* Over Now Playing it is the progress bar's own: the accent's fill */
         if (w) fill_box(canvas, &on, RGBA(np ? accent_tone(TONE_LIGHT) : 0xffffff), bar.h / 2);
     }

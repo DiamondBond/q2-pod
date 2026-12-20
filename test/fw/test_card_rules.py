@@ -132,7 +132,8 @@ def studio_rules(data):
         elif word == 'size' and 'CR_SIZE' not in acts:
             w, h, flags = v[0], v[1], flags | SIZE
         elif word == 'size':
-            least, (bw, bh) = 12 if 'CR_FONT' in acts else 40, box
+            bw, bh = box
+            least = 12 if 'CR_FONT' in acts else 4 if rest[0] in ('slider_play', 'slider_vol') else 40
             if 'CR_SQUARE' in acts:
                 v, bw, bh = [min(v)] * 2, min(bw, bh), min(bw, bh)
             w, h, flags = min(max(v[0], least), max(bw, least)), min(max(v[1], least), max(bh, least)), flags | SIZE
@@ -386,6 +387,20 @@ def test_the_art_stays_square_and_takes_its_glyph_and_spinner(page):
     assert p.ui.screen(p.w['image_wait']) == (223, 149, 54, 54)  # the spinner too, a child of the window
 
 
+@pytest.mark.parametrize('t, height', [(MINIMAL, 290), (MODERN, 290), (COMPACT, 294)])
+def test_left_bars_and_times_keep_their_boxes_across_duration_changes(fw, page, st, t, height):
+    p = page(b'move label_playtime 20 120', b'size label_ipod_remain 50 12', b'move label_ipod_remain 400 400',
+             b'move slider_play 100 400', b'size slider_play 120 3', t=t)
+    p.ui.ints[p.w['slider_play'], b'max'] = 7200
+    fw.fn('np_fit_due', C.c_int, C.c_void_p)(None)
+    fw.fn('np_fill', None, C.c_int)(1)
+    assert p.box('label_playtime') == (20, 120, 80, 16)
+    assert p.box('label_ipod_remain') == (325, height - 12, 50, 12)
+    assert p.box('slider_play') == (100, height - 4, 120, 4)
+    assert p.ui.ints[p.w['slider_play'], b'bar_size'] == 4
+    assert fw.fn('np_beside', C.c_int)() == 0
+
+
 def test_a_hidden_art_hides_its_glyph_through_np_theme(fw, page):
     """Modern shows the play-state glyph (np_state_op 255): over a hidden art it would be an orphan, and the art's tap."""
     p = page(b'hide img_cover', t=MODERN)
@@ -402,9 +417,11 @@ def test_the_heart_moves_before_its_fill(page):
 
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])
-def test_centred_now_playing_takes_none(fw, page, t):
+@pytest.mark.parametrize('layout', [1, 2])
+def test_centred_now_playing_takes_none(fw, page, t, layout):
     p = page(b'hide img_cover', b'move img_fav 0 0', b'font scrlabel_title 40', b'color scrlabel_title #123456',
-             t=t, NPCENTRED=1)
+             b'move slider_play 0 0', b'size label_playtime 20 12', t=t, NPCENTRED=layout)
+    assert p.box('slider_play') == (21, 233, 333, 44) and p.box('label_playtime') == (46, 265, 80, 16)
     assert p.box('img_fav') == (303, 133, 50, 50) and p.ui.shown.get(p.w['img_cover'], 1) == 1
     assert p.calls('widget_set_sensitive', 'img_cover') == [] and p.calls('widget_set_opacity', 'img_cover') == []
     assert p.calls('widget_set_opacity', 'img_playstate') == [t['np_state_op']]  # Centred's glyph, its art showing

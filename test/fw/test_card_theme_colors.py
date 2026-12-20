@@ -45,6 +45,23 @@ def load(fw, card, data, theme='compact', **config):
     return start(fw, THEME=INDEX[theme], **config)
 
 
+@pytest.mark.parametrize('layout', [0, 1, 2])
+def test_only_left_uses_the_card_volume_track_and_clears_the_original_bar(fw, card, st, world, layout):
+    from test_nav_paint import volume, vol_paint
+    load(fw, card, theme_file(b'page playing_page', b'move slider_vol 500 500', b'size slider_vol 100 20'),
+         'minimal', NPCENTRED=layout)
+    dialog, vol, _ = volume(fw, world, st, 50, under='playing_page', np=True)
+    st('np_open_layout').value = layout
+    world.box(st('np_win', C.c_void_p).value, 0, 30, 375, 290)
+    canvas = vol_paint(fw, dialog)
+    if layout == 0:
+        assert (66, 283, 243, 4, rgba(0)) in canvas.fills  # the entire progress track
+        assert world.at(vol) == (0, 30, 375, 290)
+        assert [r for r, *_ in canvas.rounded] == [(275, 316, 100, 4), (275, 316, 50, 4)]
+    else:
+        assert canvas.rounded[0][0] == (66, 283, 243, 4)
+
+
 # The reader
 def test_the_level_2_lines_are_read_as_written(fw, ct):
     assert parse(fw, ALL_LINES) == 1
