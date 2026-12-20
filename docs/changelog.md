@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.6**:
+  - Theme authors can add `color raw` to `theme.txt` to keep their chosen colours even at low contrast. Text colours they leave out still adjust for readability.
   - Fixed a crash that could restart the player when you tapped away from a list after its rows changed, including in Search history.
   - Under Minimal and Modern, **Display → Appearance → Show EQ** takes the EQ mark off the status bar when you turn it off (#875). It is on by default. Classic and Classic Modern show no EQ mark, so they have no such row.
   - Classic Modern now sets **Time in Title** to **Only on Home** the first time you choose it. If you already use Classic Modern, your clock setting stays the same.

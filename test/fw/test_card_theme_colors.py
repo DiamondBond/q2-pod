@@ -177,6 +177,55 @@ def test_every_stated_colour_is_kept_as_stated(fw, card, ct, st, scheme_at):
     assert fw.fn('card_theme_on', C.c_int)() == 1 and fw.var('card_home', C.c_int).value & 1  # the tick keeps it
 
 
+def test_raw_keeps_only_explicit_colours_and_resets_on_the_next_load(fw, card, ct, scheme_at):
+    lines = (b'color bg #686868', b'color text #696969', b'color muted #676767', b'color bar #777777',
+             b'color bar-text #787878', b'accent #ffeecc Gold', b'accent #ffffff White', b'color select-text #ffffee')
+    load(fw, card, theme_file(*lines, b'color raw'))
+    assert row(fw, scheme_at, 'paper', 'ink', 'muted', 'sel_text') == [0x686868, 0x696969, 0x676767, 0xffffee]
+    assert [ink[0] for ink in flat(fw)] == [0x696969, 0x676767]
+    assert col(ct)[5] == 1 << 24 | 0x787878
+    assert ct('tones', C.c_uint * 5)[0] == 0xffeecc
+    assert fw.fn('card_theme_accent_rgb', C.c_uint, C.c_int)(1) == 0xffffff
+    fw.fn('card_theme_accent_pick', None, C.c_int)(1)
+    assert ct('tones', C.c_uint * 5)[0] == 0xffffff and col(ct)[3] == 1 << 24 | 0xffffee
+    assert row(fw, scheme_at, 'sel_text') == [0xffffee]
+    card.files[DST] = theme_file(*lines, b'color raw extra')
+    fw.fn('card_theme_load', None)()
+    assert ct('bg').value != 1 << 24 | 0x686868
+    paper, ink = row(fw, scheme_at, 'paper', 'ink')
+    assert paper == ct('bg').value & 0xffffff and ratio(paper, ink) >= 3
+    assert ratio(ct('tones', C.c_uint * 5)[0], 0xffffff) >= 3
+
+
+def test_removing_a_raw_theme_restores_the_base_palette(fw, card, st):
+    load(fw, card, theme_file(b'color raw', b'color bg #686868', b'accent #ffffff'))
+    del card.files[DST]
+    fw.fn('card_theme_load', None)()
+    assert not fw.fn('card_theme_on', C.c_int)() and not st('card_page').value
+
+
+def test_raw_keeps_default_text_readable_on_a_pale_accent_and_bar(fw, card, scheme_at, ct):
+    load(fw, card, theme_file(b'color raw', b'color bg #101010', b'accent #ffffff', b'color bar #ffffff'))
+    assert ratio(row(fw, scheme_at, 'sel_text')[0], 0xffffff) >= 3
+    assert ratio(col(ct)[5] & 0xffffff, 0xffffff) >= 3
+
+
+def test_raw_keeps_a_bright_green_page_and_fits_missing_text_colours(fw, card, scheme_at):
+    load(fw, card, theme_file(b'color raw', b'color bg #00d000'))
+    paper, ink, muted = row(fw, scheme_at, 'paper', 'ink', 'muted')
+    assert paper == 0x00d000 and ratio(paper, ink) >= 3 and ratio(paper, muted) >= 3
+    assert all(ratio(FLAT_REST[0], colours[0]) >= 3 for colours in flat(fw))
+
+
+def test_raw_accents_without_a_background_still_fit_the_default_selection_text(fw, card, scheme_at, ct):
+    load(fw, card, theme_file(b'color raw', b'accent #9c9c9c Grey', b'accent #111111 Black'))
+    for i, accent in enumerate((0x9c9c9c, 0x111111)):
+        if i:
+            fw.fn('card_theme_accent_pick', None, C.c_int)(i)
+        assert ct('tones', C.c_uint * 5)[0] == accent
+        assert ratio(accent, row(fw, scheme_at, 'sel_text')[0]) >= 3
+
+
 def test_without_a_page_colour_level_2_is_skipped(fw, card, ct, st, scheme_at):
     """The flip carries the text, so a colour line rides a page: with no page they are none, select included."""
     load(fw, card, ALL_LINES.replace(b'color bg #E9DFC9\n', b'').replace(b'accent #B8471F\n', b''))

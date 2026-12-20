@@ -1468,6 +1468,23 @@ def test_a_pair_with_a_list_in_one_half_alone_has_none(fw, card, st, reverse):
     assert not [a for _, a in fw.calls('toolsReadConfig') if C.string_at(a[2]) == b'THEME_ACCENT']
 
 
+def test_color_raw_applies_only_to_the_half_that_requests_it(fw, card, st):
+    light, dark = PAIRED
+    card.files[PICK] = light.replace(b'#336699', b'#ffffff')
+    card.files[PAIR] = dark.replace(b'#224488', b'#ffffff').replace(b'end\n', b'color raw\nend\n')
+    strings(fw)
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=0)
+    swatch = fw.fn('card_theme_accent_rgb', C.c_uint, C.c_int)
+    assert scheme(fw)[0][0] == swatch(0) == 0xffffff
+    st('light').value = 1
+    fw.fn('card_theme_light', None)()
+    assert scheme(fw)[0][0] == swatch(0) != 0xffffff
+    del card.files[PAIR]
+    st('light').value = 0
+    fw.fn('card_theme_load', None)()
+    assert scheme(fw)[0][0] == swatch(0) != 0xffffff
+
+
 def test_a_pick_recolours_both_halves_of_a_pair(fw, card, st):
     card.files.update({PICK: PAIRED[0], PAIR: PAIRED[1]})
     strings(fw)
