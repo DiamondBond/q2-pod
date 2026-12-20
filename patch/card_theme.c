@@ -25,7 +25,7 @@ enum { C_TEXT, C_MUTED, C_SELECT, C_SEL_TEXT, C_BAR, C_BAR_TEXT, C_LINE, C_N };
 static struct card_theme {
     unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text;
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed;
+    int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3];
     const char *note;
@@ -149,6 +149,7 @@ static int card_theme_parse(char *text, unsigned n) {
         for (int m = 0; m < 4; ++m)
             if (line(q, styles[m])) ct.battery = m + 1;
         ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
+        if (line(q, "color raw")) ct.raw = 1;
         if (line(q, "icon color"))
             ct.icon_tint = 1;
         else if (line(q, "icon mono"))
@@ -173,7 +174,7 @@ static int card_theme_parse(char *text, unsigned n) {
 /* What of the file doesn't apply: its colours, capitals and rules (a theme without the flag; the
  * battery style stays), or all of it (all, a start the guard runs without it). */
 static void drop(int all) {
-    ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = 0;
+    ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.home_mark = ct.listed = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
@@ -241,22 +242,27 @@ static void selected(struct card_theme *p) {
     unsigned on = p->tones[0], text = bright_tone(on) ? 0x171717 : 0xffffff;
     k[C_SEL_TEXT] = 0;
     if (p->accent && (k[C_SELECT] | p->sel_text))
-        k[C_SEL_TEXT] = 1u << 24 | fit(p->sel_text ? p->sel_text : text, on);
+        k[C_SEL_TEXT] = 1u << 24 | (p->raw ? (p->sel_text ? p->sel_text : text) & 0xffffff
+                                           : fit(p->sel_text ? p->sel_text : text, on));
     else if (p->accent && p->listed)
         k[C_SEL_TEXT] = 1u << 24 | 0xffffff;
 }
 static void level2(struct card_theme *p, unsigned page, int light) {
     unsigned *k = p->col, ink = light ? LIGHT_INK * 0x010101u : 0xffffff;
-    if (k[C_TEXT]) ink = fit(k[C_TEXT], page), flat_ink[light] = fit(ink, flat_rest[light]);
+    int raw = p->raw;
+    if (k[C_TEXT])
+        ink = raw ? k[C_TEXT] & 0xffffff : fit(k[C_TEXT], page),
+        flat_ink[light] = raw ? ink : fit(ink, flat_rest[light]);
     k[C_TEXT] = 1u << 24 | ink;
     if (k[C_MUTED])
-        k[C_MUTED] = 1u << 24 | fit(k[C_MUTED], page),
-        flat_quiet[light] = fit(k[C_MUTED], flat_rest[light]);
+        k[C_MUTED] = 1u << 24 | (raw ? k[C_MUTED] & 0xffffff : fit(k[C_MUTED], page)),
+        flat_quiet[light] = raw ? k[C_MUTED] & 0xffffff : fit(k[C_MUTED], flat_rest[light]);
     p->sel_text = k[C_SEL_TEXT];
     selected(p);
     if (k[C_BAR] | k[C_BAR_TEXT]) {
         if (!k[C_BAR]) k[C_BAR] = 1u << 24 | page;
-        k[C_BAR_TEXT] = 1u << 24 | fit(k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink, k[C_BAR]);
+        k[C_BAR_TEXT] = 1u << 24 | (raw ? (k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink) & 0xffffff
+                                        : fit(k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink, k[C_BAR]));
     }
     for (int h = 0; k[C_LINE] && h < 2; ++h) /* its last pixel row */
         p->sep[h] = (stops_t){ 2, { 0, 100 }, { page, k[C_LINE] & 0xffffff } };
@@ -265,7 +271,7 @@ static void level2(struct card_theme *p, unsigned page, int light) {
 static unsigned drawn(unsigned c) { return readable(c & 0xffffff, 0, 2900); }
 static void accent_tones(struct card_theme *p) {
     if (!p->accent) return;
-    unsigned c = drawn(p->accent);
+    unsigned c = p->raw ? p->accent & 0xffffff : drawn(p->accent);
     p->tones[0] = p->tones[1] = c;
     p->tones[2] = p->tones[4] = mix(c, 0xffffff, 12, 100);
     p->tones[3] = neutral(p->tones[2]) ? 0xd8d8d8 : p->tones[2]; /* Graphite's silver */
@@ -275,7 +281,8 @@ static void colours(struct card_theme *p) {
     if (p->bg) {
         unsigned c = p->bg & 0xffffff;
         int light = page_half(p->bg) - 1;
-        p->bg = 1u << 24 | (c = light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700));
+        p->bg = 1u << 24 |
+                (c = p->raw ? c : light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700));
         level2(p, c, light);
     }
 }
