@@ -542,6 +542,8 @@ unsigned flat_on(void);
 unsigned flat_over(unsigned on);
 const char *flat_face(void);
 enum { BAR_PLAIN, BAR_SUNS, BAR_SPEAKERS }; /* flat_bar's marks */
+void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks,
+                 unsigned on, int custom_rest);
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
@@ -763,6 +765,11 @@ void card_theme_accent_restore(int value);
 /* A card theme's corners line: the selected row's radius and insets under Rounded Corners */
 int card_theme_corners(const char *s, unsigned char v[3]);
 int card_theme_round(int *x, int *y);
+enum { QS_COL_BG, QS_COL_TILE, QS_COL_TILE_ON, QS_COL_TEXT, QS_COL_ACCENT, QS_COL_N };
+int quick_style(void);
+unsigned panel_color(int role, unsigned fallback);
+static inline int qs_own(void) { return quick_style() != PAGES_STOCK; }
+static inline int qs_flat(void) { return !!(quick_style() & PAGES_FLAT); }
 /* theme_pick.c: Appearance → Theme's installed themes and the Studio file, after the built-ins
  * (settings.c ringnav_display), the pick's copies gone, and IPOD THEME_ID read */
 void theme_pick_rows(widget_t *view);

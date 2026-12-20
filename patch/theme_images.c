@@ -115,6 +115,7 @@ static void shrink_centred(void *bitmap, int to, int a) {
  * both */
 static int final_art(const theme_t *t, const char *name) {
     unsigned p = t->painter[PAINT_PAGES];
+    if (!t->art_final && qs_flat() && tk_str_start_with(name, FLAT_ART)) return 1;
     return t->art_final &&
            ((p & PAGES_CLASSIC_LIGHT && tk_str_start_with(name, "classic_light_")) ||
             (p & PAGES_FLAT && tk_str_start_with(name, FLAT_ART)));
