@@ -884,6 +884,25 @@ def test_gbk_text_any_bytes(fw, heap):
         heap.free(block)
 
 
+def test_kana_marks_in_exact_size_buffers(fw, heap):
+    compose = fw.fn('ringnav_kana', None, C.c_void_p)
+    seeds = [s.encode() for s in ('か\u3099は\u309a', '\u3099', 'a\u309a\u3099b', 'バンド', 'は\u309a' * 32)]
+    for raw in hostile(random.Random(0x3099), seeds):
+        # V1.39 removes one mark at a time, then checks the same position again.
+        expected = bytearray(raw)
+        i = 1
+        while i + 2 < len(expected):
+            if expected[i:i+3] in (b'\xe3\x82\x99', b'\xe3\x82\x9a'):
+                expected[i-1] = (expected[i-1] + expected[i+2] - 0x98) & 255
+                del expected[i:i+3]
+            else:
+                i += 1
+        block = heap.string(raw)
+        compose(block)
+        assert C.string_at(block, len(expected) + 1) == expected + b'\0'
+        heap.free(block)
+
+
 def test_tag_text_only_round_trips_gbk_candidates(fw, heap):
     tag = fw.fn('ringnav_tag_text', None, C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_int)
     calls = []

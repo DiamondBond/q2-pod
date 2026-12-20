@@ -566,13 +566,13 @@ demo	0x5d7b8c	0x4	tools_parse_cue_file	6th of 7 calls to toolsIconvConvert, afte
 demo	0x5d7e34	0x4	tools_parse_cue_file	`sw $2, 0x1420($sp)`, the delay slot of 10th of 10 calls to strcpy, after "utf-8"; patch/library_scan.c song_key
 demo	0x5d7f14	0x4	tools_parse_cue_file	7th of 7 calls to toolsIconvConvert, after "utf-8"; tools/build.py CUE_TEXT
 demo	0x5d8c5c	0x4	toolsLoadDirectory	2nd of 6 calls to strstr, after "lockscreenimage"; tools/build.py AUDIO_EXTENSION_CALLS
-demo	0x5d8ce8	0x34	toolsLoadDirectory	the load of $25 for 4th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
+demo	0x5d8ce8	0x4c	toolsLoadDirectory	the load of $25 for 4th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d8d34	0xb0	toolsLoadDirectory	the load of $25 for 5th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d8d5c	0x4	toolsLoadDirectory	`slti $21, $21, 0x400`, before 7th of 14 calls to memset, after ".Iso"; tools/build.py build
 demo	0x5d8de4	0x38	toolsLoadDirectory	the load of $25 for 8th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d8e58	0x4	toolsLoadDirectory	the only call to toolsFreeStSongInfo, after ".Iso"; tools/build.py DIRECTORY_FREE
 demo	0x5d92b0	0x4	toolsLoadDirectory	the only call to sub_5d8e44, after ".Iso"; tools/build.py patch_listing_strings
-demo	0x5d92f4	0x34	toolsLoadDirectory	the load of $25 for 11th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
+demo	0x5d92f4	0x4c	toolsLoadDirectory	the load of $25 for 11th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d9340	0xb0	toolsLoadDirectory	the load of $25 for 12th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d93f0	0x38	toolsLoadDirectory	the load of $25 for 15th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d9428	0x4	toolsLoadDirectory	the load of $25 for 2nd of 2 calls to _deque_push_back, after ".Iso"; tools/build.py patch_listing_strings
@@ -597,7 +597,7 @@ demo	0x5da76c	0x4	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to r
 demo	0x5da814	0x4	tools_scan_folder_list	3rd of 13 calls to strcmp, after "%s/%s"; tools/build.py SCAN_DIRS
 demo	0x5da9ac	0x4	tools_scan_folder_list	2nd of 5 calls to strstr, after ".Trashes"; tools/build.py AUDIO_EXTENSION_CALLS
 demo	0x5db0f0	0x4	toolsGetAlbumCover	the only call to sub_5cdc58, after "/tmp/.tmp_picture"; patch/coverflow_art.c embedded_big
-demo	0x5dcaa0	0x4	toolsFixId3ErrorCode	the only call to tools_fix_kana_combining_marks, after "gbk"; tools/build.py build
+demo	0x5dcaa0	0x4	toolsFixId3ErrorCode	the only call to tools_fix_kana_combining_marks, after "gbk"; tools/build.py check_kana
 demo	0x5dcc8c	0x4	toolsGetMusicInfo	`addiu $18, $sp, 0x20`, before 1st of 6 calls to memset, after ".aac"; patch/tags.c ogg_music_info
 demo	0x5dced8	0x4	toolsGetMusicInfo	`addiu $4, $17, 0x200` (3rd of 5 such), before 4th of 6 calls to strcpy, after "genre"; tools/build.py GENRE_COPY
 demo	0x5dcee4	0x4	toolsGetMusicInfo	4th of 6 calls to strcpy, after "genre"; tools/build.py GENRE_COPY

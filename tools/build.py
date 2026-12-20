@@ -112,6 +112,7 @@ HOOKS = {
     # Tag reads: a FLAC's "ALBUM ARTIST" when stock's libtag finds no ALBUMARTIST
     'toolsGetMusicInfo': (0x5dcb48, 'ringnav_music_info', 'music_info'),
     'toolsFixId3ErrorCode': (0x5dc900, 'ringnav_tag_text', 'tag_text'),
+    'tools_fix_kana_combining_marks': (0x5cbdcc, 'ringnav_kana', None),
     # Embedded art: none from stock's TagLib for an .ogg whose comment header is over OGG_TAGS_MAX (coverflow_art.c)
     'toolsGetAlbumCover': (0x5db04c, 'ringnav_album_cover', 'album_cover'),
     # ... and none from the PNG or JPEG thumbnailer it calls, for a picture demo would hold whole (coverflow_art.c)
@@ -2235,7 +2236,6 @@ FUNCTIONS = {
  'toolsCheckItemExist': ('int', 'void *, const char *, int'),
  'toolsGetMusicInfo': ('int', 'int, char *, const char *'),
  'toolsFixId3ErrorCode': ('void', 'int, const char *, char *, char *, int'),  # tags.c ogg_music_info
- 'tools_fix_kana_combining_marks': ('void', 'char *'),  # toolsFixId3ErrorCode's tidy-up of the UTF-8 copy
  'toolsUpdateDbTable': ('int', 'const char *, const char *'),
  'toolsTrimRight': ('void', 'char *'),
  'toolsHanziToPinyin': ('int', 'const char *, char *'),
@@ -2437,7 +2437,7 @@ FUNCTIONS = {
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
-    'tools_fix_kana_combining_marks': 0x5cbdcc,
+    'tools_fix_kana_combining_marks': HOOKS['tools_fix_kana_combining_marks'][0],
     'library_name_cmp_pinyin': 0x5d0808,
     'library_name_cmp': 0x5d1120,
     "playlist_delete_click": 0x4b6438,
@@ -2905,6 +2905,24 @@ def check_words(data, start, expected, purpose):
     check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, start)) == expected,
           f'{start:#x}: unexpected {purpose}')
 
+def check_kana(data, lw, syms):  # pragma: no mutate block
+    """Pin the entire V1.39 loop before hooking it for both file names and tags."""
+    from ipod import branch
+    at = syms['tools_fix_kana_combining_marks']
+    check_words(data, at, (
+        0x3c1c0047, 0x279c4354, 0x0399e021, 0x27bdffd8, lw['strlen'], 0xafbc0010, 0xafb00018,
+        0x00008025, 0xafb1001c, 0xafb20020, 0xafbf0024, 0x0320f809, 0x00808825, 0x8fbc0010,
+        0x00409025, 0x0212102b, 0x14400007, 0x26030002, 0x8fb00018, 0x8fb1001c, 0x8fb20020,
+        0x8fbf0024, 0x03e00008, 0x27bd0028, 0x0072202b, 0x1080001e, 0x26020001, 0x02302021,
+        0x240500e3, 0x90860000, 0x14c50019, 0x02222821, 0x90a60000, 0x24050082, 0x14c50015,
+        0x02231821, 0x24050099, 0x90630000, 0x14650013, 0x2405009a, 0x1200000f, 0x24020001,
+        0x2602ffff, 0x02221021, 0x90430000, 0x24630001, 0x2646fffe, lw['memmove'], 0x26050003,
+        0xa0430000, 0x00d03023, 0x02252821, 0x0320f809, 0x2652fffd, 0x02001025, 0x8fbc0010,
+        0x1000ffd6, 0x00408025, 0x1465fffd, 0, 0x1200fffb, 0x24020001, 0x2602ffff,
+        0x02221021, 0x90430000, 0x1000ffec, 0x24630002), 'kana composition')
+    call = 0x5dcaa0
+    check_words(data, call, (branch(0x04110000, call, at), 0x02402025), 'kana composition on the UTF-8 tag')
+
 def patch_pinyin(data, lw, syms):  # pragma: no mutate block
     """Copy ASCII runs and keep utf8_to_pinyin's output cursor in its saved second argument."""
     from ipod import branch
@@ -3104,8 +3122,10 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     slash = fileoff(data, word(data, GP - 32736) - 18096)
     check(data[slash:slash+2] == b'/\0', 'unexpected listing separator')
     for name, start, path, reg in DIRECTORY_STRINGS:
-        check(word(data, name + 64) == branch(0x04110000, name + 64, syms['tools_fix_kana_combining_marks'])
-              and word(data, name + 68) == 0x00402025, 'listing: unexpected kana composition on the copy')
+        kana = syms['tools_fix_kana_combining_marks']
+        check_words(data, name + 52, (gp, 0x8f99c2d8, 0x27390000 | (kana & 0xffff),
+                                     branch(0x04110000, name + 64, kana), 0x00402025, gp),
+                    'kana composition on the listing copy')
         resume = check_copy(path, reg, 3156, gp)
         arg = reg << 21 | 0x2025  # move a0,reg
         both = reg << 21 | reg << 16
@@ -3384,6 +3404,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     ps = compile_payload(out)
     payload = (out/'patch.bin').read_bytes()
     check_layout(payload, ps)
+    check_kana(raw_demo, lw, syms)
     patched = bytearray(raw_demo)
     patch_timezones(patched)
     patch_filter_page(patched)
@@ -3556,8 +3577,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         check(word(raw_demo, site - 4) == lw['usleep'] and word(raw_demo, site + 4) == 0x24040000 | delay,
               f'toolsLoadAllFile: expected usleep({delay})')
         patch_word(patched, site, 0x0320f809, 0, 'skip the scan delay between entries')
-    check(word(raw_demo, 0x5dcaa0) == branch(0x04110000, 0x5dcaa0, syms['tools_fix_kana_combining_marks']),
-          'toolsFixId3ErrorCode: expected kana composition on the UTF-8 path')
     check(word(raw_demo, GENRE_COPY[0] - 4) == lw['strcpy'],
           'genre copy: expected strcpy import')
     patch_word(patched, *GENRE_COPY, jal(ps['ringnav_genre_copy']),

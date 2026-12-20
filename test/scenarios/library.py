@@ -285,7 +285,7 @@ for cls in (*range(0xf001,0xf00c),*range(0xff01,0xff15),0xff20):
 class LibraryRowMachine(Machine):
     def __init__(self, patched):
         super().__init__(patched)
-        for name in ('db_song_row_callback', 'album_row', 'tools_fix_kana_combining_marks'):
+        for name in ('db_song_row_callback', 'album_row'):
             self.handlers.pop(syms[name])
         self.word(0xa3f74c, 0x1000014)  # malloc and free after lazy binding
         self.handlers[0x1000014] = 'row:malloc'
@@ -378,6 +378,22 @@ class LibraryRowMachine(Machine):
         return rows[0] if rows else None
 
 stock_rows, new_rows = LibraryRowMachine(False), LibraryRowMachine(True)
+# Compare bytes, including the marks stock folds into non-kana and truncated UTF-8.
+# Even a name full of marks needs no moves of the remaining suffix.
+voiced, semi = b'\xe3\x82\x99', b'\xe3\x82\x9a'
+for raw in (b'', b'Track 01.flac', voiced, semi + voiced, b'x' + voiced + semi, b'\xff' + voiced,
+            'か\u3099は\u309a'.encode() * 20, '音楽'.encode() + voiced[:2], b'a\xe3', b'b\xe3\x82\x9b'):
+    results = []
+    for m in (stock_rows, new_rows):
+        buf = m.alloc(len(raw) + 2)
+        m.u.mem_write(buf, raw + b'\0!')
+        m.calls.clear()
+        m.call(address=syms['tools_fix_kana_combining_marks'], args=(buf, 0, 0, 0), gap=0)
+        assert m.u.mem_read(buf + len(raw) + 1, 1) == b'!'
+        results.append(m.raw(buf))
+    assert results[0] == results[1], raw
+    assert not any(c[0] in ('memmove', 'strlen@GLIBC_2.0') for c in new_rows.calls)
+
 song = ['92', 'song.flac', '/m/song.flac', 'Album', 'Éva', 'Rock', 'Title', 'Writer', 'Band',
         '20000102', '7', '2', '301', '412', '1760000000', '82', '280', '96000']
 for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None, '歌', '', None] + song[9:]),

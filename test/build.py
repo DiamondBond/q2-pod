@@ -518,6 +518,8 @@ def row_guards(path, stock, payload):
         sort_sites.extend(setup - d for d in ((4,) if key == 'folder' else (92, 68, 64, 60, 56)))
         sort_sites.extend(range(start, start + (352 if key == 'folder' and not jp else 348), 4))
     rejects(build.patch_sort_digits, sort_sites, syms, payload)
+    kana = syms['tools_fix_kana_combining_marks']
+    rejects(build.check_kana, [*range(kana, kana + 0x10c, 4), 0x5dcaa0, 0x5dcaa4], syms)
     _, delete, table = build.PINYIN_APPENDS
     rejects(build.patch_pinyin, [*range(syms['utf8_to_pinyin'] + 24, delete + 104, 4),
                                  *range(table, table + 72, 4)], syms)
@@ -537,8 +539,7 @@ def row_guards(path, stock, payload):
     listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE]
     listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
     for name, start, path_copy, _ in build.DIRECTORY_STRINGS:
-        listing.extend(range(name, name + 52, 4))
-        listing.extend((name + 64, name + 68))
+        listing.extend(range(name, start, 4))
         listing.extend(range(start, path_copy + 56, 4))
     rejects(build.patch_listing_strings, listing, syms, payload)
 

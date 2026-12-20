@@ -179,7 +179,7 @@ def table(stock, work):
     for start, _, count in DEQUE_STRINGS:
         spans['demo', start] = 20 + count*64  # destination clear and all owned strings
     for name, start, path, _ in DIRECTORY_STRINGS:
-        spans['demo', name] = 13 * 4
+        spans['demo', name] = start - name  # private name through kana composition and the gp restore
         spans['demo', start] = path - start
         spans['demo', path] = 14 * 4  # through the gp restore
     for start, end in zip(M3U_STRINGS, M3U_STRINGS[1:]):
