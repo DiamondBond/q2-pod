@@ -216,6 +216,9 @@ HOOKS = {
     'tidalColTracksThd': (0x4891f4, 'ringnav_tidal_favs', 'tidalfavs'),
     # Ratings (ratings.c rate_bind): Now Playing's heart, held, opens the picker
     'playing_page_init': (0x541e54, 'ringnav_playing', 'playing'),
+    # Now Playing back in front after a window closed over it: a paused seek's target on the bar again, after stock's
+    # refresh (now_playing.c ringnav_np_front)
+    'playing_page_resume_timer': (0x541510, 'ringnav_np_front', 'np_front'),
     # The Wi-Fi signal (system.c ringnav_wifi_signal): the driver's rx_signal instead of an ioctl
     # that takes the radio out of power save; the status bar and the network monitor (a bal) poll it
     'networkGetWifiSignal': (0x5c6118, 'ringnav_wifi_signal', None),
@@ -2435,6 +2438,7 @@ PRIVATE_FUNCTIONS = {
     'quick_lock': HOOKS['quick_lock'][0],
     "playlist_rebuild": HOOKS['playlist_rebuild'][0],  # picker init and re-entry rebuild all rows
     "stock_search": 0x538bf4,
+    'playing_page_resume_timer': HOOKS['playing_page_resume_timer'][0],
     'search_load_results': HOOKS['search_load_results'][0],
     'search_dialog_on_foreground': HOOKS['search_dialog_on_foreground'][0],
     'search_run_query': HOOKS['search_run_query'][0],

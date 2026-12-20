@@ -3836,6 +3836,16 @@ assert did(m,'playing_timer_clear')==[m.win]; step(m,5000,wait=True); assert not
 centre(m); step(m); assert m.nodes[m.slider]['value']==110; passed()
 centre(m,50); m.playtime=111; reopen(m); assert m.nodes[m.slider]['value']==111 and m.starts==[]
 m.playtime=100; reopen(m); assert m.nodes[m.slider]['value']==100; passed()
+# A window closing over the page (the lock screen, the volume's): stock's foreground handler (0x541510) puts the
+# bar on the player's second and restarts its timer; its hook then shows the paused seek's target again and clears
+# the timer, so a new scrub starts from the target.
+front=HOOKS['playing_page_resume_timer'][0]
+m=scrub_page(); m.handlers.pop(syms['mclGetPlayStatus']); m.word(PLAY_STATUS,3); m.playtime=100; m.handlers[front+12]='stock_np_front'
+centre(m); step(m); centre(m,50); assert did(m,'mclSetSeek')==[105]
+m.nodes[m.slider]['value']=100; step(m,address=front,args=(m.win,m.event,0,0),gap=0)
+assert [c[:2] for c in m.calls if c[0] in ('stock_np_front','playing_timer_clear')]==[('stock_np_front',m.win),('playing_timer_clear',m.win)]
+assert m.nodes[m.slider]['value']==105 and m.nodes[m.elapsed]['text']=='1:45'
+centre(m); step(m); assert m.nodes[m.slider]['value']==110; passed()
 # SCRUB_MS without input commits once and gives the wheel back to the volume, not a tick sooner.
 m=scrub_page(); centre(m); step(m)
 step(m,O['SCRUB_MS']-1,wait=True); assert m.seeks==[] and not m.starts

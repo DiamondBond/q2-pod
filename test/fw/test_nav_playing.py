@@ -1815,7 +1815,7 @@ def test_a_paused_scrub_seeks_on_play_and_the_bar_holds_its_target(fw, ui, mcl, 
         assert ui.run(settle) == RET_REPEAT  # paused: the player's second stands still
     assert fw.calls('playing_timer_start') == []
     now.status, now.sec = 2, to  # Play: the player gets there
-    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1
+    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1 and st.held_sec == 0
 
 
 def test_a_seek_the_player_never_reaches_gives_up_after_a_while_playing(fw, ui, now):
@@ -1844,6 +1844,37 @@ def test_reopening_the_page_mid_wait_shows_the_target_again(fw, ui, mcl, st):
     assert again.value() == to and ui.text(again.elapsed) == clock(to) and len(ui.due('settle_poll')) == 1
     third = Now(fw, ui, mcl, st, status=2)  # playing again: the target is gone
     assert third.value() == now.sec and st.held_sec == 0
+
+
+@pytest.mark.parametrize('case, held', [('waiting', 1), ('wait ended', 1), ('playing', 0), ('second moved', 0)])
+def test_a_window_closing_over_the_page_mid_wait_shows_the_target_again(fw, ui, mcl, st, case, held):
+    """The lock screen, the volume or a menu closes: stock's handler puts the bar on the player's second and restarts
+    its timer. The target comes back after it, also when a key under that window ended the wait (np_cancel)."""
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    to = now.sec + O['SCRUB_STEP']
+    if case == 'wait ended':
+        fw.fn('np_cancel', None)()
+        assert ui.due('settle_poll') == []
+    now.status, now.sec = (2 if case == 'playing' else 3), now.sec + (case == 'second moved')
+
+    def stock(win, event, *_):
+        ui.ints[now.slider, b'value'] = now.sec
+        return 7
+    fw.mock('stock_np_front_trampoline', stock)
+    front = fw.fn('ringnav_np_front', C.c_int, C.c_void_p, C.c_void_p)
+    assert front(now.win + 8, None) == 7 and now.value() == now.sec  # another window's: stock's alone
+    assert front(now.win, None) == 7
+    order = [name for name, _ in fw.calls() if name in ('stock_np_front_trampoline', 'playing_timer_clear')]
+    if held:
+        assert now.value() == to and ui.text(now.elapsed) == clock(to)
+        assert order[-2:] == ['stock_np_front_trampoline', 'playing_timer_clear'] and len(ui.due('settle_poll')) == 1
+    else:
+        assert now.value() == now.sec and st.held_sec == 0 and order[-1] == 'stock_np_front_trampoline'
 
 
 def test_a_single_press_turns_the_screen_off_as_stocks_release(fw, ui, now):
