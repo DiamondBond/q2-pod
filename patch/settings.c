@@ -1366,7 +1366,8 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Light Mode"),
                                           N_("Listening Mode"),
                                           N_("Custom"),
-                                          N_("Pinned App") },
+                                          N_("Pinned App"),
+                                          N_("Variant") },
                              *const sub_icons[] = { 0, "system_display", "playset_covermode",
                                                     "playset_folderjump" };
     static const char *const cf_icons[] = { "playset_covermode", "playset_covermode",
@@ -1405,6 +1406,11 @@ int ringnav_display(widget_t *win, void *ctx) {
             pick_row(view, t == st.theme && !card_theme_on(), themes[t].name, theme_pick, t);
         }
         theme_pick_rows(view);
+        theme_view = view;
+        return result;
+    }
+    if (sub == DISPLAY_VARIANT) {
+        theme_variant_rows(view);
         theme_view = view;
         return result;
     }
@@ -1459,6 +1465,13 @@ int ringnav_display(widget_t *win, void *ctx) {
         const theme_t *T = theme();
         int rate = 0;
         setting_row(view, SETTING_THEME);
+        if (theme_variant_count()) {
+            char vlabel[64];
+            tk_snprintf(vlabel, sizeof vlabel, "%s: %s", tr("Variant"), theme_variant_name());
+            widget_set_text_utf8(
+                list_row_into(view, "system_display", display_open, (void *)DISPLAY_VARIANT),
+                vlabel);
+        }
         for (int k = 0; k < T->n_opts; ++k) {
             setting_row(view, T->opts[k].setting);
             if (T->opts[k].setting == SETTING_SHORTCUT) {

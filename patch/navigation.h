@@ -349,7 +349,8 @@ enum {
     DISPLAY_LIGHT,
     DISPLAY_LISTENING,
     DISPLAY_CUSTOM,
-    DISPLAY_PINNED
+    DISPLAY_PINNED,
+    DISPLAY_VARIANT
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -765,6 +766,9 @@ int card_theme_round(int *x, int *y);
 /* theme_pick.c: Appearance → Theme's installed themes and the Studio file, after the built-ins
  * (settings.c ringnav_display), the pick's copies gone, and IPOD THEME_ID read */
 void theme_pick_rows(widget_t *view);
+int theme_variant_count(void);
+const char *theme_variant_name(void);
+void theme_variant_rows(widget_t *view);
 void theme_unpick(void);
 int theme_id(char *id);
 int restart_confirm(int setting, int value); /* settings.c */
