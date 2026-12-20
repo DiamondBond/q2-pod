@@ -8,11 +8,17 @@ extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(w
 extern int mono_click(void *ctx, event_t *event), swap_click(void *ctx, event_t *event);
 extern int ringnav_reboot(void);
 
+typedef struct {
+    char device[16]; /* the connected device's Hide Track Info key, empty while unavailable */
+    unsigned char output, named, quality;
+} bt_options_t;
+
 static struct {
     widget_t *sc_check[SVC_MAX]; /* the Configuration page's switch labels, by service */
     widget_t *pod_label[POD_COUNT];
     widget_t *root_label; /* Playback settings' Folder Root row */
-    widget_t *listening;
+    widget_t *bt_view, *listening;
+    bt_options_t bt;
     airpods_t airpods;
     widget_t *button_test;
     unsigned presses;
@@ -706,7 +712,7 @@ static int listening_pick(void *ctx, event_t *event) {
     return 0;
 }
 /* Reports can arrive after stock builds the list. Insert each row only on its first report,
- * keeping the wheel on the same device when a row comes or goes above it. */
+ * keeping the wheel on the same option when a row comes or goes above it. */
 static void airpods_rows(widget_t *view) {
     const unsigned char *level = sg.airpods.level;
     for (int battery = 0; battery <= 1; ++battery) {
@@ -719,8 +725,7 @@ static void airpods_rows(widget_t *view) {
                                   battery ? 320 : 270, !battery);
             widget_set_name(label, name);
             widget_t *item = P(P(label, W_PARENT), W_PARENT);
-            widget_resize(item, I(item, W_W), 78);
-            widget_restack(item, 8 + (battery && sg.airpods.mode));
+            widget_restack(item, battery && sg.airpods.mode);
             widget_set_visible(item, 0, 0);
         }
         list_row_show(P(P(label, W_PARENT), W_PARENT), show);
@@ -740,8 +745,7 @@ static void airpods_rows(widget_t *view) {
 void airpods_update(airpods_t report) {
     if (report.word == sg.airpods.word) return;
     sg.airpods = report;
-    widget_t *label = sg.pod_label[POD_BT_AUTO];
-    if (label) airpods_rows(P(P(P(label, W_PARENT), W_PARENT), W_PARENT));
+    if (sg.bt_view && sg.bt.output) airpods_rows(sg.bt_view);
     if (sg.listening) {
         check_pick(sg.listening, report.mode - 1);
         if (!report.mode &&
@@ -758,7 +762,8 @@ static int button_test_click(void *label, event_t *event) {
 }
 
 /* The row exists only on a connected output. Count even identical presses before the repeat
- * filter, without sending them to a player. A rebuild or leaving Bluetooth drops the row. */
+ * filter, without sending them to a player. A link change or leaving Bluetooth Options ends the
+ * test. */
 int headset_button_test(int code) {
     if (!sg.button_test) return 0;
     if (window_of(sg.button_test) != window_manager_get_top_window(window_manager())) {
@@ -780,40 +785,67 @@ int headset_button_test(int code) {
     return 1;
 }
 
-/* The Bluetooth page's list (stock's local builder, btmenu_rows), rebuilt whole on every search and
- * link change: its rows, five with Bluetooth on (one, the switch, off), then the device lists.
- * With Bluetooth on, Resume on connect, Control Device Volume, Receive Audio and Auto Reconnect
- * follow the fourth, Bluetooth Headset Volume Control (bt_adjvol), each time, iconless and 78 high
- * as stock's rows. */
+/* Stock names each button by its original index. Keep the switch, Scan now (4) and all the
+ * device groups in order, then Options. The radio's own timer rebuilds this page on every
+ * search or link change. */
 int ringnav_btrows(widget_t *win, void *ctx) {
-    static const char *const icons[] = { 0 };
     int result = stock_btrows_trampoline(win, ctx);
-    if (!g_bluetoothflag) return result;
-    pod_rows(win, "scroll_view_bluetooth", POD_RESUME, 1, icons);
-    pod_rows(win, "scroll_view_bluetooth", POD_BT_LINK, 1, icons);
-    pod_rows(win, "scroll_view_bluetooth", POD_BT_RECEIVE, 1, icons);
-    pod_rows(win, "scroll_view_bluetooth", POD_BT_AUTO, 1, icons);
-    widget_t *view = win ? widget_lookup(win, "scroll_view_bluetooth", 1) : (void *)0;
-    unsigned n = view ? widget_count_children(view) : 0;
-    if (n < 4) return result;
-    for (unsigned k = 0; k < 4; ++k) {
-        widget_t *row = widget_get_child(view, n - 4 + k);
-        widget_resize(row, I(row, W_W), 78);
-        widget_restack(row, 4 + k);
-    }
-    if (!bt_linkstatus || bt__recv_pageflag) return result;
-    if (!headset_phone_link()) {
-        widget_t *label = list_row_core(view, 0, 0, 0, 315, 0);
-        widget_t *button = P(label, W_PARENT), *item = P(button, W_PARENT);
-        widget_set_text_utf8(label, tr("Headset Button Test"));
-        widget_on(button, EVT_CLICK, button_test_click, label);
-        widget_on(label, EVT_DESTROY, setting_gone, label);
-        widget_resize(item, I(item, W_W), 78);
-        widget_restack(item, 8);
-    }
-    btmeta_row(view);
-    if (sg.airpods.word) airpods_rows(view);
+    if (!win || !g_bluetoothflag) return result;
+    widget_t *view = widget_lookup(win, "scroll_view_bluetooth", 1);
+    if (!view || widget_count_children(view) < 5) return result;
+    for (int i = 3; i > 0; --i) widget_destroy(widget_get_child(view, i));
+    widget_t *label = list_row_core(view, 0, display_open, (void *)DISPLAY_BT_OPTIONS, 270, 1);
+    widget_set_text_utf8(label, tr("Bluetooth Options"));
+    widget_t *item = P(P(label, W_PARENT), W_PARENT);
+    widget_resize(item, I(item, W_W), 78);
     return result;
+}
+
+/* Use stock's builder for the name, codec and headset +/- controls, including its busy check.
+ * A Display sub-page avoids starting a second Bluetooth scan. */
+static void bt_setting(widget_t *view, int index) {
+    widget_t *item = list_item_create(view, 0, 0, 0, 0);
+    widget_use_style(item, "s_listitem_black");
+    btmenu_setting_row_build(item, index);
+}
+static void bt_options(widget_t *view) {
+    bt_options_t bt = { .named = g_bluetoothflag && *localBtName, .quality = g_btcoding };
+    if (g_bluetoothflag && bt_linkstatus && !bt__recv_pageflag) {
+        bt.output = !headset_phone_link();
+        btmeta_key(bt.device);
+    }
+    if (view) {
+        sg.bt_view = view;
+        widget_on(view, EVT_DESTROY, setting_gone, view);
+    } else {
+        if (!memcmp(&sg.bt, &bt, sizeof bt)) return;
+        view = sg.bt_view;
+        sg.button_test = 0;
+        widget_destroy_children(view);
+    }
+    sg.bt = bt;
+    bt_setting(view, 2); /* Quality */
+    static const unsigned char prefs[] = { POD_RESUME, POD_BT_LINK, POD_BT_RECEIVE, POD_BT_AUTO };
+    for (unsigned i = 0; i < sizeof prefs; ++i)
+        pod_label(list_row(view, 0, pod_click, (void *)(long)prefs[i]), prefs[i]);
+    if (*bt.device) btmeta_row(view, bt.device);
+    if (bt.output) {
+        bt_setting(view, 3); /* Bluetooth Headset Volume Control */
+        widget_t *label = list_row_core(view, 0, 0, 0, 315, 0);
+        widget_set_text_utf8(label, tr("Headset Button Test"));
+        widget_on(P(label, W_PARENT), EVT_CLICK, button_test_click, label);
+        widget_on(label, EVT_DESTROY, setting_gone, label);
+        if (sg.airpods.word) airpods_rows(view);
+    }
+    if (bt.named) bt_setting(view, 1); /* Bluetooth Name */
+}
+
+/* The parent page's timer stops while Options is open. Follow the link and Quality on the
+ * existing headset poll, leaving a touch on its original row until the finger lifts. */
+void bt_options_poll(void) {
+    if (sg.bt_view && window_of(sg.bt_view) == window_manager_get_top_window(window_manager()) &&
+        !pointer_down())
+        bt_options(0);
 }
 /* A settings list's rows, stock's (in its table's order, each button named by its place there,
  * which its click looks up, so order is free) and then ours, restacked into order; any other count
@@ -1324,6 +1356,7 @@ static int setting_gone(void *label, event_t *event) {
     for (unsigned i = 0; i < SVC_MAX; ++i)
         if (sg.sc_check[i] == label) sg.sc_check[i] = (void *)0;
     if (sg.root_label == label) sg.root_label = (void *)0;
+    if (sg.bt_view == label) sg.bt_view = (void *)0;
     if (sg.listening == label) sg.listening = (void *)0;
     if (sg.button_test == label) sg.button_test = (void *)0;
     return 0;
@@ -1374,7 +1407,8 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Listening Mode"),
                                           N_("Custom"),
                                           N_("Pinned App"),
-                                          N_("Variant") },
+                                          N_("Variant"),
+                                          N_("BT Options") },
                              *const sub_icons[] = { 0, "system_display", "playset_covermode",
                                                     "playset_folderjump" };
     static const char *const cf_icons[] = { "playset_covermode", "playset_covermode",
@@ -1402,6 +1436,10 @@ int ringnav_display(widget_t *win, void *ctx) {
     widget_t *nav = widget_lookup(win, "view_navbar", 1),
              *title = nav ? widget_get_child(nav, 0) : 0;
     if (title) widget_set_text_utf8(title, tr(titles[sub]));
+    if (sub == DISPLAY_BT_OPTIONS) {
+        bt_options(view);
+        return result;
+    }
     if (sub == DISPLAY_CUSTOM) {
         accent_edit(win, view);
         return result;

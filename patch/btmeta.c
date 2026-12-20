@@ -24,7 +24,7 @@ static struct {
 } bm;
 
 /* Q2POD BTH and the connected device's address (as its volume's BTV), "" with none. */
-static void hide_key(char *key) {
+void btmeta_key(char *key) {
     headset_volume_key(key);
     if (*key) key[2] = 'H';
 }
@@ -40,7 +40,7 @@ void btmeta_refresh(void) {
 
 static void hide_sync(void) {
     char key[16];
-    hide_key(key);
+    btmeta_key(key);
     if (!*key || !strcmp(key, bm.device)) return;
     memcpy(bm.device, key, sizeof key);
     bm.hide = hide_on(key);
@@ -49,8 +49,9 @@ static void hide_sync(void) {
 static void hide_text(void *label, int on) { list_toggle(label, tr("Hide Track Info"), on); }
 static int hide_click(void *label, event_t *event) {
     char key[16];
-    hide_key(key);
-    if (!*key) return 0; /* gone since the row was built */
+    btmeta_key(key);
+    if (!*key || tk_strcmp(key, widget_get_prop_str(label, "name", "")))
+        return 0; /* link changed */
     int on = !hide_on(key);
     if (write_int_config(on, "Q2POD", key)) {
         toast(tr("Could not save setting"));
@@ -62,16 +63,11 @@ static int hide_click(void *label, event_t *event) {
     return 0;
 }
 /* Privacy applies to any connected device, including a phone the user declined. */
-void btmeta_row(widget_t *view) {
-    char key[16];
-    hide_key(key);
-    if (!*key) return;
-    widget_t *label = list_row(view, 0, 0, 0), *button = P(label, W_PARENT),
-             *item = P(button, W_PARENT);
+void btmeta_row(widget_t *view, const char *key) {
+    widget_t *label = list_row(view, 0, 0, 0);
+    widget_set_name(label, key);
     hide_text(label, hide_on(key));
-    widget_on(button, EVT_CLICK, hide_click, label);
-    widget_resize(item, I(item, W_W), 78);
-    widget_restack(item, 8);
+    widget_on(P(label, W_PARENT), EVT_CLICK, hide_click, label);
 }
 
 /* Stock reports the old position until Play: a seek while paused gives its target until then, or

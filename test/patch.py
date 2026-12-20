@@ -7522,7 +7522,7 @@ playset=HOOKS['playset_playset_page_init'][0]
 for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.config.update(THEME='2'),SET['ROW']),(classic_light_boot,32)):
     for builder,sub,more,rows in [('display',s,None,0) for s in (0,1,2,3,5,8)]+[(HOOKS['systemset_sysset_page_init'][0],0,None,0),(playset,0,None,0),
                                   (playset,0,lambda k:k.word(payload_syms['playset_sub'],1),0),(HOOKS['systemset_powermanager_page_init'][0],0,stock_page('power'),0),
-                                  (HOOKS['btmenu_rows'][0],0,lambda k:(stock_page('btrows')(k),k.byte(syms['g_bluetoothflag'],1)),0),
+                                  (HOOKS['btmenu_rows'][0],0,lambda k:(stock_page('btrows')(k),k.byte(syms['g_bluetoothflag'],1)),5),
                                   (HOOKS['systemset_fwupdate_page_init'][0],0,stock_page('fwupdate'),2),(HOOKS['screensaver_rows'][0],0,stock_page('saverrows'),2),
                                   (HOOKS['screensaver_rows'][0],0,lambda k:(stock_page('saverrows')(k),k.config.update(LOCKLAYOUT='1')),2)]:  # At a Glance's rows
         CONFIG.clear(); CONFIG.update(WHEELSENSITIVITY='200',RESUMEMIN='120',XFADE='1',XFADESEC='15',LIGHT='2')
@@ -7541,6 +7541,14 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                 if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch' or k.get('name')=='_setting_value' and k.get('text') in ('On','Off')
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
+        if builder==HOOKS['btmenu_rows'][0]:  # the switch, Scan now and the new Options row
+            switch,scan,options=m.nodes[view]['children']
+            f,sub=m.nodes[m.nodes[options]['children'][0]]['click']
+            assert f==payload_syms['display_open']
+            m,view=settings('display',default=row,sub=sub,boot=boot)
+            lay(m,view)
+            labels=list(row_labels(m,view))
+            assert len(labels)>=4 and all(label_room(m,c)<=0 for c in labels)
 CONFIG.clear()
 # Setup's Tips rows (setup.c's tips), which only the device builds, fit in every theme as label_room measures: page_row_detail's
 # caption in the theme's tall face at its px (the 20 px style's where it sets none), the line under it in its meta face at

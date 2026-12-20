@@ -4,6 +4,7 @@
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.
+  - **Bluetooth** shows paired and nearby devices just below **Scan now**. Find **Bluetooth Options** at the end of the list.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
   - Split Home uses less processing time to prepare each new album cover.
 - **2.0.6**:

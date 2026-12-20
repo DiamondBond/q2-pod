@@ -22,7 +22,7 @@
 
 **The song advances but I hear nothing.** Check the volume and reconnect the intended output. Pause and resume playback. If this started after streaming, select **Streaming → Configuration → Stop Streaming Services** and try a local track.
 
-**Bluetooth audio breaks up.** For LDAC, try **Quality → LDAC Connection (auto)**. See [Bluetooth headphones](https://diamondbond.github.io/q2-pod/guide/#bt) for pairing and output settings.
+**Bluetooth audio breaks up.** For LDAC, try **Bluetooth Options → Quality → LDAC Connection (auto)**. See [Bluetooth headphones](https://diamondbond.github.io/q2-pod/guide/#bt) for pairing and output settings.
 
 **Spotify can't find the player.** Put the phone and Q2 on the same Wi-Fi network. Open **Streaming → Spotify** on the Q2, then look for **Q2** in the phone's device list. Check [pairing and account requirements](setup.md#2-optional-spotify).
 
