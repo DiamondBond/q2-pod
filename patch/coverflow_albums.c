@@ -153,7 +153,7 @@ unsigned artist_id(const char *name) {
     "case when ifnull(album,'')='' then 'Unknown Album' else album end,"                           \
     "songer," ALBUM_TRACK ",albumsonger from songtable where " MUSIC_WHERE ALBUM_GROUP
 #define SORT_SQL ALBUM_SQL " order by "
-/* ALBUM_SQL with each album's year after (split_row's REC_YEAR), by date, undated last. */
+/* ALBUM_SQL with each album's year after, by date, undated last. */
 #define YEAR_SQL                                                                                   \
     "select id,album,songer," ALBUM_TRACK ",albumsonger," ALBUM_YEAR " from songtable" ALBUM_GROUP \
     " order by " ALBUM_YEAR "=0," ALBUM_DATE
@@ -474,15 +474,22 @@ static const unsigned initial_misc[] = {
 };
 #undef MISC
 
+/* Sorting and jumping both drop the article after taking the same byte prefix. */
+static const char *album_sort_key(char *key, const char *name) {
+    unsigned n = 0;
+    if (name)
+        for (; n < ARTIST_KEY - 1 && name[n]; ++n) key[n] = name[n];
+    key[n] = 0;
+    ringnav_sort_key(key);
+    return key;
+}
 /* Initial of the active alphabetic key; UTF-8 is decoded without losing non-ASCII names. */
 static unsigned initial(int i) {
     void *r = deque_at(cf.albums, (unsigned)i);
     if (I(r, REC_ID) == -1) return '#';
     const char *name = cf.sort == SORT_ARTIST ? cover_artist(r) : P(r, REC_ALBUM);
     char key[ARTIST_KEY];
-    snprintf(key, sizeof key, "%s", name ? name : "");
-    ringnav_sort_key(key);
-    const unsigned char *p = (const unsigned char *)key;
+    const unsigned char *p = (const unsigned char *)album_sort_key(key, name);
     unsigned c = *p++;
     if (c >= 0xc2 && c <= 0xf4) {
         unsigned n = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
@@ -578,6 +585,10 @@ static int by_key(const void *x, const void *y) {
     const row_t *p = x, *q = y;
     return tie(row_key(p->a, q->a), p, q);
 }
+static void sort_rows(row_t *v, unsigned n, int (*cmp)(void *, void *)) {
+    row_key = cmp;
+    qsort(v, n, sizeof *v, by_key);
+}
 /* The first of v's n rows not before r by cmp. */
 static unsigned lower(row_t *v, unsigned n, void *r, int (*cmp)(void *, void *)) {
     unsigned lo = 0;
@@ -600,8 +611,7 @@ static row_t *album_rows(void *list, unsigned *m, int (*cmp)(void *, void *), in
         void *r = deque_at(list, i);
         if (all || I(r, REC_ID) != -1) v[(*m)++] = (row_t){ r, i };
     }
-    row_key = cmp;
-    qsort(v, *m, sizeof *v, by_key);
+    sort_rows(v, *m, cmp);
     return v;
 }
 /* The list row of r's album among album_rows' v, or -1: the Unknown row never matches. */
@@ -708,19 +718,16 @@ void *album_copies(void *list) {
 static row_t *stock_rows;
 static unsigned stock_n;
 static int album_index(void *r) { return album_in(stock_rows, stock_n, r); }
-/* album_row on the first four columns, then the fifth, the album artist, on the row it added, and
- * YEAR_SQL's sixth, the year; the stSongInfo copy (0x5ca0ec) duplicates +0x24 as it does the other
- * strings. */
+/* album_row on the first four columns, then the album artist on the row it added.
+ * The stSongInfo copy (0x5ca0ec) duplicates +0x24 as it does the other strings. */
 static int split_row(void *a, int n, char **v, char **c) {
     void *dir = P(tools_pdeq_directory, 0);
     unsigned k = deque_size(dir);
     album_row(a, 4, v, c);
-    if (deque_size(dir) <= k) return 0;
-    if (v[4]) P(deque_at(dir, k), REC_ALBUM_ARTIST) = strdup(v[4]);
-    if (n > 5) I(deque_at(dir, k), REC_YEAR) = v[5] ? atoi(v[5]) : 0;
+    if (v[4] && deque_size(dir) > k) P(deque_at(dir, k), REC_ALBUM_ARTIST) = strdup(v[4]);
     return 0;
 }
-static int rank_query(void *sql) {
+static int split_query(void *sql) {
     return toolsQueryDbTable("/mnt/data/database.db", sql, split_row, 0);
 }
 extern int scan_quote(char *sql, unsigned cap, unsigned *n, const char *s); /* tags.c */
@@ -778,7 +785,7 @@ static void *of_names(const char *sql, void *list, int *count) {
 void *music_albums(void *list, int artist) {
     int n;
     void *rows = artist ? of_names(MUSIC_ALBUM_SQL, list, &n) : 0, *out;
-    if (!rows) rows = staged(rank_query, MUSIC_ALBUM_SQL, &n);
+    if (!rows) rows = staged(split_query, MUSIC_ALBUM_SQL, &n);
     unsigned m;
     row_t *v = album_rows(rows, &m, album_cmp, 0);
     if (!v) return deque_destroy(rows), list;
@@ -816,10 +823,7 @@ static int cover_query(void *sql) {
 static int by_position(const void *x, const void *y) { return tie(0, x, y); }
 static unsigned distinct_albums(row_t *v, unsigned n) {
     if (n < 2) return n;
-    if (n > 2) {
-        row_key = album_cmp;
-        qsort(v, n, sizeof *v, by_key);
-    }
+    if (n > 2) sort_rows(v, n, album_cmp);
     unsigned kept = 1;
     for (unsigned i = 1; i < n; ++i) {
         if (album_cmp(v[kept - 1].a, v[i].a))
@@ -870,7 +874,7 @@ void *cover_albums(void *stock) {
 void coverflow_split(void *names, void *out, int artist) {
     int n;
     void *rows = artist ? of_names(ALBUM_SQL, names, &n) : 0;
-    if (!rows) rows = staged(rank_query, ALBUM_SQL, &n);
+    if (!rows) rows = staged(split_query, ALBUM_SQL, &n);
     if (!split_rows(names, rows, out, 0)) deque_assign(out, names);
     deque_destroy(rows);
 }
@@ -902,16 +906,34 @@ int album_only(void *list, void *r, int at) {
     for (; n > kept; --n) deque_pop_back(list);
     return k;
 }
+/* Only the rank and year outlive SQLite's callback. Borrow the three fields album_cmp reads
+ * here, leaving split_row and its owned strings to queries that keep the albums. */
+static struct {
+    order_t *v;
+    unsigned next;
+} ranks;
+static int rank_row(void *a, int n, char **v, char **c) {
+    if (n < 5 || !v[1] || !*v[1]) return 0; /* album_row skips a missing name */
+    unsigned key[REC_SIZE / sizeof(unsigned)];
+    P(key, REC_ALBUM) = v[1];
+    P(key, REC_PATH) = v[3];
+    P(key, REC_ALBUM_ARTIST) = v[4];
+    int i = album_index(key);
+    if (i >= 0 && ranks.v[i].rank == ~0u) {
+        int y = n > 5 && v[5] ? atoi(v[5]) : 0;
+        ranks.v[i].rank = ranks.next++;
+        ranks.v[i].year = y > 0 && y < 10000 ? (unsigned short)y : 0;
+    }
+    return 0;
+}
+static int rank_query(void *sql) {
+    return toolsQueryDbTable("/mnt/data/database.db", sql, rank_row, 0);
+}
 static void rank_by(order_t *v, const char *sql) {
     int n;
-    void *rows = staged(rank_query, (void *)sql, &n);
-    for (unsigned j = 0, count = deque_size(rows); j < count; ++j) {
-        void *r = deque_at(rows, j);
-        int i = album_index(r), y = I(r, REC_YEAR);
-        if (i >= 0 && v[i].rank == ~0u) /* a year past 1-9999 is no year: undated */
-            v[i].rank = j, v[i].year = y > 0 && y < 10000 ? (unsigned short)y : 0;
-    }
-    deque_destroy(rows);
+    ranks.v = v, ranks.next = 0;
+    deque_destroy(staged(rank_query, (void *)sql, &n)); /* stock clears its staging deque */
+    ranks.v = 0;
 }
 static int by_rank(const void *a, const void *b) {
     const order_t *x = a, *y = b;
@@ -934,21 +956,19 @@ static order_t *ordered(void *list, int sort, unsigned n) {
     unsigned *sum = v && played ? calloc(n + 1, sizeof *sum) : 0;
     char *keys = v && artist ? calloc(n + 1, ARTIST_KEY) : 0;
     int ranked = sort != SORT_RATING && sort != SORT_RANDOM; /* uses album_index */
-    stock_rows = v && ranked ? album_rows(list, &stock_n, album_cmp, 0) : 0;
+    stock_rows = v && ranked ? calloc(n + 1, sizeof *stock_rows) : 0;
     if (!v || (ranked && !stock_rows) || (played && !sum) || (artist && !keys)) {
         free(v), free(sum), free(keys), free(stock_rows), stock_rows = 0;
         return 0;
     }
+    stock_n = 0;
     for (unsigned i = 0; i < n; ++i) {
         void *r = v[i].r = deque_at(list, i);
         v[i].rank = ~0u, v[i].idx = (int)i;
-        if (keys) {
-            const char *a = cover_artist(r);
-            snprintf(keys + i * ARTIST_KEY, ARTIST_KEY, "%s", a ? a : "");
-            ringnav_sort_key(keys + i * ARTIST_KEY);
-            v[i].artist = keys + i * ARTIST_KEY;
-        }
+        if (ranked && I(r, REC_ID) != -1) stock_rows[stock_n++] = (row_t){ r, i };
+        if (keys) v[i].artist = album_sort_key(keys + i * ARTIST_KEY, cover_artist(r));
     }
+    if (ranked) sort_rows(stock_rows, stock_n, album_cmp);
     if (sort == SORT_RATING)
         for (unsigned i = 0; i < n; ++i) v[i].rank = 5u - (unsigned)rate_kept(1, album_id(v[i].r));
     else if (sum) {
@@ -1010,7 +1030,7 @@ void coverflow_by_year(void *albums) {
     }
     const char *sql = pod_value(POD_ARTIST_AZ) ? SORT_SQL "album COLLATE NOCASE" : year_sql();
     void *rows = of_names(sql, albums, &found);
-    if (!rows) rows = staged(rank_query, (void *)sql, &found);
+    if (!rows) rows = staged(split_query, (void *)sql, &found);
     for (unsigned j = 0, count = deque_size(rows); j < count; ++j) {
         int i = album_in(v, m, deque_at(rows, j));
         if (i >= 0 && !to[i]) to[i] = ++at;

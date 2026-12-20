@@ -4,6 +4,7 @@
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.
+  - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
   - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.

@@ -1276,7 +1276,7 @@ class Albums:
 
 @pytest.mark.parametrize('name, want', (
     ('Abbey', 'A'), ('abbey', 'A'), ('zoo', 'Z'), ('1984', '#'), ('', '#'), ('!!!', '#'), (' Spaced', 'S'), ('The Wall', 'W'), ('A Night', 'N'),
-    (' \tThe Wall', 'W'), (' \r\n', '#'),
+    (' \tThe Wall', 'W'), (' \r\n', '#'), (' ' * 94 + 'Z', 'Z'), (' ' * 95 + 'Z', '#'),
     ('An Awesome', 'A'), ('the', 'T'), ('Thee', 'T'), ('Étude', 'É'), ('étude', 'é'), ('日本', '日'), ('Ñ', 'Ñ'), ('😀 Smile', '😀'),
     ('¿Qué?', '#'), ('«Live»', '#'), ('１２', '#'), ('‘Tis', '#'), ('　Wide', '#')))
 def test_initial_of_an_album(fw, name, want):

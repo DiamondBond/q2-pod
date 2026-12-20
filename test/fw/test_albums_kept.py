@@ -10,7 +10,7 @@ import pytest
 import faults
 from faults import library  # noqa: F401 (a fixture, by name)
 from conftest import O, claim
-from test_coverflow import COVERS, SORT_ARTIST, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
+from test_coverflow import COVERS, SORT_ADDED, SORT_ARTIST, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR, Cf
 from test_e2e_library import ALBUM, ALBUMS, int_of, music_card, q2, text_of  # noqa: F401 (q2: a fixture)
 from test_nav_library_pages import file_key
 
@@ -455,6 +455,18 @@ def test_most_played_is_by_the_albums_listens(lib):
 def sort(q, order):
     """coverflow_sort over the list on show, as album_sort.c and the covers call it: 1 as it orders it."""
     return q.fw.fn('coverflow_sort', C.c_int, C.c_void_p, C.c_int)(q.showlist, order)
+
+
+@pytest.mark.parametrize('by', [SORT_ARTIST, SORT_YEAR, SORT_ADDED])
+def test_sort_reads_ranks_without_making_another_albums_list(lib, by):
+    q, queries = lib
+    before = load(q)
+    made, reads = len(q.fw.calls('album_row')), len(queries.sql)
+    lookups = len(q.fw.calls('fw_deque_at'))
+    assert sort(q, by) == 1
+    assert len(queries.sql) == reads + 1 and len(q.fw.calls('album_row')) == made
+    assert len(q.fw.calls('fw_deque_at')) - lookups <= 2 * len(before)  # once to index, once if moved
+    assert sorted(rows(q)) == sorted(before) and rows(q)[-1][0] == -1
 
 
 def test_rating_is_by_the_albums_hearts_most_first(lib):
