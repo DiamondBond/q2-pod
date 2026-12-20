@@ -221,7 +221,12 @@ static unsigned fit(unsigned c, unsigned on) {
         if (10 * (a > b ? a : b) >= 33 * (a > b ? b : a)) return c;
     }
 }
-/* Level 2's colours on the clamped page (light: its half), each text fitted to read on what it lies
+/* "color raw" keeps the supplied colours, including those of a paired palette's own
+ * accents. Continue fitting default text where the file gives none. */
+static unsigned text_color(const struct card_theme *p, unsigned c, unsigned on) {
+    return p->raw ? c & 0xffffff : fit(c, on);
+}
+/* Level 2's colours on the chosen page (light: its half), each text fitted to read on what it lies
  * on: the text and muted on the page, select-text on the selection, bar-text on the bar. Unless
  * stated, the text is the ink (Q2 Theme Studio's, #161616 or white), the selected row's text
  * near-black on a pale selection and white on another, and the bar's text the ink. A stated text
@@ -241,37 +246,37 @@ static void selected(struct card_theme *p) {
     if (k[C_SELECT]) p->tones[0] = p->tones[1] = p->tones[4] = k[C_SELECT] & 0xffffff;
     unsigned on = p->tones[0], text = bright_tone(on) ? 0x171717 : 0xffffff;
     k[C_SEL_TEXT] = 0;
-    if (p->accent && (k[C_SELECT] | p->sel_text))
-        k[C_SEL_TEXT] = 1u << 24 | (p->raw ? (p->sel_text ? p->sel_text : text) & 0xffffff
-                                           : fit(p->sel_text ? p->sel_text : text, on));
+    if (p->accent && (k[C_SELECT] | p->sel_text | p->raw))
+        k[C_SEL_TEXT] = 1u << 24 | (p->sel_text ? text_color(p, p->sel_text, on) : fit(text, on));
     else if (p->accent && p->listed)
         k[C_SEL_TEXT] = 1u << 24 | 0xffffff;
 }
 static void level2(struct card_theme *p, unsigned page, int light) {
     unsigned *k = p->col, ink = light ? LIGHT_INK * 0x010101u : 0xffffff;
-    int raw = p->raw;
     if (k[C_TEXT])
-        ink = raw ? k[C_TEXT] & 0xffffff : fit(k[C_TEXT], page),
-        flat_ink[light] = raw ? ink : fit(ink, flat_rest[light]);
+        ink = text_color(p, k[C_TEXT], page),
+        flat_ink[light] = text_color(p, ink, flat_rest[light]);
     k[C_TEXT] = 1u << 24 | ink;
     if (k[C_MUTED])
-        k[C_MUTED] = 1u << 24 | (raw ? k[C_MUTED] & 0xffffff : fit(k[C_MUTED], page)),
-        flat_quiet[light] = raw ? k[C_MUTED] & 0xffffff : fit(k[C_MUTED], flat_rest[light]);
+        k[C_MUTED] = 1u << 24 | text_color(p, k[C_MUTED], page),
+        flat_quiet[light] = text_color(p, k[C_MUTED], flat_rest[light]);
     p->sel_text = k[C_SEL_TEXT];
     selected(p);
     if (k[C_BAR] | k[C_BAR_TEXT]) {
         if (!k[C_BAR]) k[C_BAR] = 1u << 24 | page;
-        k[C_BAR_TEXT] = 1u << 24 | (raw ? (k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink) & 0xffffff
-                                        : fit(k[C_BAR_TEXT] ? k[C_BAR_TEXT] : ink, k[C_BAR]));
+        k[C_BAR_TEXT] = 1u << 24 | (k[C_BAR_TEXT] ? text_color(p, k[C_BAR_TEXT], k[C_BAR])
+                                                  : fit(ink, k[C_BAR]));
     }
     for (int h = 0; k[C_LINE] && h < 2; ++h) /* its last pixel row */
         p->sep[h] = (stops_t){ 2, { 0, 100 }, { page, k[C_LINE] & 0xffffff } };
 }
-/* The accent as drawn: darkened until white text on it reads 3:1. */
-static unsigned drawn(unsigned c) { return readable(c & 0xffffff, 0, 2900); }
+/* The accent as drawn: unless raw, darkened until white text on it reads 3:1. */
+static unsigned drawn(const struct card_theme *p, unsigned c) {
+    return p->raw ? c & 0xffffff : readable(c & 0xffffff, 0, 2900);
+}
 static void accent_tones(struct card_theme *p) {
     if (!p->accent) return;
-    unsigned c = p->raw ? p->accent & 0xffffff : drawn(p->accent);
+    unsigned c = drawn(p, p->accent);
     p->tones[0] = p->tones[1] = c;
     p->tones[2] = p->tones[4] = mix(c, 0xffffff, 12, 100);
     p->tones[3] = neutral(p->tones[2]) ? 0xd8d8d8 : p->tones[2]; /* Graphite's silver */
@@ -281,8 +286,8 @@ static void colours(struct card_theme *p) {
     if (p->bg) {
         unsigned c = p->bg & 0xffffff;
         int light = page_half(p->bg) - 1;
-        p->bg = 1u << 24 |
-                (c = p->raw ? c : light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700));
+        if (!p->raw) c = light ? readable(c, 0xffffff, 5830) : readable(c, 0, 700);
+        p->bg = 1u << 24 | c;
         level2(p, c, light);
     }
 }
@@ -298,7 +303,7 @@ static void listed_accent(struct card_theme *p) {
 int card_theme_accents(void) { return palette()->listed; }
 int card_theme_accent(void) { return listed_at(palette()); }
 const char *card_theme_accent_name(int i) { return palette()->names[i]; }
-unsigned card_theme_accent_rgb(int i) { return drawn(palette()->list[i]); }
+unsigned card_theme_accent_rgb(int i) { return drawn(palette(), palette()->list[i]); }
 /* A pick's saved palette row, or the first on a new pick. listed_at also checks
  * against the actual palette when the copy loads. */
 void card_theme_accent_restore(int value) {
