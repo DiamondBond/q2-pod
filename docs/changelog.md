@@ -2,6 +2,7 @@
 
 - **2.0.7**:
   - Press **Centre + Return** together and release to open or close Quick Settings. Under **System settings → Controls → Shortcut Gesture**, choose an app, System Settings, Playback Settings, a Shortcut destination or None.
+  - Card apps that control the player can open **Now Playing** after you pick a song. Press **Return** once to go back to the app’s covers or list.
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.

@@ -57,6 +57,8 @@ Card apps (`patch/addon.c`) take three `message` values of an `ok` list response
 
 On a `source=1` app's page, an `ok` reply to an action (a press, or a held Play/Pause's op) whose message is exactly `nowplaying` toasts nothing and opens the app's Now Playing over the list, which is asked again under it, so Return comes back to it. Firmware lists `nowplaying` in the caps file when it does this; send the message only then, as older firmware toasts it. A `source=1` app whose `q2app` also says `seek=1` gets Now Playing's scrub on its page while its track has a `duration`: the firmware sends `S` and the position in decimal ms on `/tmp/q2-<id>.sock` (`MSG_DONTWAIT`, as `p`, `P`, `s`, `n` and `b`) when the scrub ends. Older firmware ignores the key.
 
+With `player=1` and the caps word `playernow`, an action can reply `ok` with the message `playernow` to open the Q2’s own Now Playing over the app’s list or covers. Send it after the player confirms a command such as `jump`. The message itself leaves playback alone. Return goes back to the same level. Its new `covers <row>` reply centres the row it names, even if the previous selection was elsewhere. Without the caps word, leave the message empty.
+
 Row fields:
 
 - `kind`: `track`, `album`, `artist`, `playlist`, `account`, `setting` or `op`.

@@ -87,7 +87,8 @@ Q2 Pod draws Cover Flow using the current theme. Send usable titles and actions 
 | `library`, `places`, `sleep`, `eq` | Request a scan or playlist import, restore playback positions, set a sleep timer or control EQ via `.library`, `.places`, `.sleep` and `.eq`. |
 | `playlist`, `urls`, `playkept`, `wake`, `now`, `playing` | Start a playlist or URL queue, leave an unchanged `.play` in place, wake a local relay, track a URL queue through `.now` or read the current card path from `/tmp/q2-playing`. |
 | `more`, `goto`, `fav` | Your queue’s menu, album and artist navigation, and favourite changes. |
-| `source`, `nowplaying`, `player`, `input` | Supply audio, open Now Playing from an action, control the player or send input. |
+| `source`, `nowplaying` | Supply audio and open your source’s Now Playing page from an action. |
+| `player`, `playernow`, `input` | Control the Q2’s player, open its Now Playing page from an action or send input. |
 | `game`, `screen`, `gameview`, `seen`, `dim`, `takeover` | Full-screen game, full-screen row, media keys and Now Playing, external input activity, dimming and [takeover](boot.md#apps-that-take-over-the-device). |
 | `audio`, `audio2`, `volume` | Own the output, request it temporarily, or control game volume. |
 

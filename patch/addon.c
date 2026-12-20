@@ -119,7 +119,7 @@
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
     "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold "       \
     "source nowplaying "                                                                           \
-    "covers cjkcustom coverat options"
+    "covers cjkcustom coverat options playernow"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -1251,6 +1251,12 @@ static void game_view_back(void) {
     game_unlink("view");
 }
 
+/* Open the player's page over the app without starting or resuming anything. */
+static void show_player(void) {
+    static const int context[4] = { 0, 0, 0xff, 2 };
+    navigator_switch_to_with_context("playing_page", context, 0);
+}
+
 /* A gameview game's /tmp/q2-<id>.view, read every ADDON_POLL_MS: "now" (a line end allowed), once
  * the game has paused its draw and given back the sound, is answered "open" and Now Playing gets
  * the screen and every key until it closes (game_poll) or the game removes the file. */
@@ -1277,8 +1283,7 @@ static void game_view(void) {
     gm.held = 0;
     wheel_raw = 0;
     __sync_lock_test_and_set(&wheel_travel, 0);
-    static const int context[4] = { 0, 0, 0xff, 2 };
-    navigator_switch_to_with_context("playing_page", context, 0);
+    show_player();
     widget_invalidate_force(wm, 0);
 }
 
@@ -2708,10 +2713,11 @@ static void got(void) {
         free(reply);
         return;
     }
-    /* a source app's ok "nowplaying" (caps word nowplaying): its Now Playing over the level */
+    /* A source's own Now Playing, or the Q2's for a player app. */
     int np = act && ok && app()->source && !strcmp(f[2], "nowplaying");
+    int player = act && ok && app()->player && !strcmp(f[2], "playernow");
     if (act) {
-        if (n >= 0 && f[2][0] && !np)
+        if (n >= 0 && f[2][0] && !np && !player)
             toast(f[2]);
         else if (!ok)
             toast(why);
@@ -2726,6 +2732,14 @@ static void got(void) {
         else
             keep_sel(), l->state = K_LOAD, show(); /* the level as the action left it */
         if (np) source_open((int)(app() - ap.a), app()->name);
+        if (player && pg.up && !pg.leave && queue_loaded()) {
+            widget_t *front = window_manager_get_top_window(window_manager());
+            if (front == pg.page || coverflow_app_at(front) >= 0) {
+                /* The play can move a paged list's start. Take the new covers reply's centre. */
+                if (l->covers) l->key = 0;
+                show_player();
+            }
+        }
         /* NOLINTNEXTLINE(bugprone-branch-clone): empty as sections' is: a stale reply is dropped */
     } else if (l->id != req.id) {
     } else if (pg.paging) { /* a next page appended, or the list ends at More… (rows kept) */
@@ -2760,8 +2774,9 @@ static void got(void) {
     } else {
         l->since = l->slow = 0;
         l->live = !strcmp(f[2], "refresh");
-        /* "covers <row>" (caps word coverat): the row they open on the first time the level shows,
-         * none kept (keep_sel) */
+        /* "covers <row>" (caps word coverat) chooses the first centre, even when a live
+         * list was waiting for the covers. Later replies keep the selected cover. */
+        int was_covers = l->covers;
         l->covers = !strncmp(f[2], "covers", 6) && (!f[2][6] || f[2][6] == ' ');
         int at = l->covers && f[2][6] ? (int)strtol(f[2] + 7, 0, 10) : -1;
         pg.again = now + ADDON_LIVE_MS;
@@ -2770,7 +2785,7 @@ static void got(void) {
             int same = l->state == K_READY && l->live && find == l->find && sort == l->sort &&
                        same_rows(l, g, n);
             keep_sel();
-            if (!l->key && at >= 0) l->sel = at;
+            if (at >= 0 && (!was_covers || !l->key)) l->key = 0, l->sel = at;
             if (same)
                 free(pg.buf[0]); /* same_rows: its one page, and the covers stay drawn */
             else
@@ -2836,12 +2851,14 @@ int addon_cover_art(unsigned i, char *url) {
 }
 /* Centre on the covers' row i (coverflow.c app_pressed), as the row's click, or Return (-1), the
  * page's. An action row's press keeps the covers up, its level asked again drawing them anew
- * (covers_up): 1. Any other, or one while the level isn't shown (a reload's wait or error, whose
- * Stop or Retry rows a press would take), closes them: 0. */
+ * (covers_up): 1. On a quick Return from Now Playing the old covers can still be up while their
+ * new rows load. Ignore presses on them. Other rows and Return close the covers: 0. */
 int addon_cover_press(int i) {
     lv_t *l = top();
     if (i < 0)
         rearm(&pg.leave, leave, 0);
+    else if (pg.paging || (l->state == K_LOAD && !l->slow))
+        return 1;
     else if (l->state == K_READY) {
         later(G_ROW, i);
         return i < l->n && !strcmp(cell(i, 0), "action");
@@ -3425,7 +3442,7 @@ int addon_hold(widget_t *w) {
             : l && l->state == K_READY && pg.view
                 ? widget_get_prop_int(pg.view, "_ringnav_index", -1)
                 : -1;
-    if (c >= 0 && (!l || l->state != K_READY)) return 0;
+    if (c >= 0 && (!l || l->state != K_READY || pg.paging)) return 0;
     if (i < 0 || i >= l->n || !cell(i, 5)[0] || !strcmp(cell(i, 0), "progress") ||
         !strcmp(cell(i, 0), "field"))
         return 0;
