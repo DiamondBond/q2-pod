@@ -94,14 +94,17 @@ RULES = {'key': lambda sa, ka, sb, kb, was: int(ka < kb), 'killer': lambda sa, k
 
 
 @pytest.mark.parametrize('case', CASES, ids=[f"{c['cmp']}-{c['n']}-{c['trace']:08x}" for c in CASES])
-def test_the_same_questions_and_order_as_stocks_sort(fw, case):
-    rows = Rows(fw, case['keys'])
+@pytest.mark.parametrize('start', [7, 16])  # partly consumed first block and a fresh deque
+def test_the_same_questions_and_order_as_stocks_sort(fw, case, start):
+    rows = Rows(fw, case['keys'], start=start)
     less, asked, others, kinds = asker(rows, RULES[case['cmp']])
     sort(fw, rows, less)
     assert len(asked) == case['count']
     assert fnv([w for q in asked for w in q]) == case['trace']
     assert fnv(rows.serials()) == case['order']
     rows.whole()
+    assert not any(rows.blocks[0][:start * REC])
+    assert not any(rows.blocks[-1][(start + rows.n) % 16 * REC:])
     assert len(others) <= 1  # the row being placed, or the pivot: one spare, as stock's
     # stock's insertion sort asks with its spare first and a row second; nothing asks the spare of itself
     assert (False, False) not in kinds
