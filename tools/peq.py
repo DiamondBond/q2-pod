@@ -159,6 +159,9 @@ LIBC = {
     'strncmp': ('int', 'const char *, const char *, unsigned'),
     'strncasecmp': ('int', 'const char *, const char *, unsigned'),
     '__ctype_tolower_loc': ('const int **', 'void'),  # strcasecmp's own table (name_sort.c)
+    # Pairing replies on the Bluetooth control loop (headset.c)
+    'btctl_reply': ('int', 'int, const char *'),
+    'g_idle_add_alone': ('unsigned', 'int (*)(void *), void *'),
     # iPod status bar clock (clock.c)
     'time': ('long', 'long *'),
     'localtime_r': ('const int *', 'const long *, int *'), 'tzset': ('void', 'void'),
@@ -247,6 +250,18 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     for name, (ret, args) in LIBC.items():
         # Unused I/O is removed by --gc-sections in the player payload.
         alias = {'fopen': 'fopen64', 'readdir': 'readdir64', 'pow': '__pow_finite'}.get(name, name) if player else name
+        if name == 'g_idle_add_alone' and not player:
+            # demo has already called the registration function before a code can arrive.
+            # Its resolved GOT slot locates libbtctl's private loop, unlike GLib's default.
+            bt = symbols(out/'libbtctl.so')
+            slot = got['btctl_set_prompt_callback']
+            header += ['static inline unsigned g_idle_add_alone(int (*fn)(void *), void *data) {',
+                       f'    unsigned base = *(volatile unsigned *){slot:#x}u - {bt["btctl_set_prompt_callback"]:#x}u;',
+                       '    if (!base || (base & 4095)) return 0;',
+                       f'    if (!*(void *volatile *)(base + {bt["main_context"]:#x}u)) return 0;',
+                       f'    return ((unsigned (*)(int (*)(void *), void *))(base + {bt[name]:#x}u))(fn, data);',
+                       '}']
+            continue
         if name == 'localtime_r' and not player:
             libc = symbols(out/'libc-2.28.so')
             delta = libc['localtime_r@@GLIBC_2.0'] - libc['tzset@@GLIBC_2.0']

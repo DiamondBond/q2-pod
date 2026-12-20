@@ -57,28 +57,37 @@ static void pair_status(int event, const char *address) {
 
 /* Stock clears promptinfo_bt[0] before formatting the code. A set flag or a
  * new request means the agent's single reply slot belongs to the retry. */
-static int pair_expired(void) {
+static int pair_expired(unsigned request) {
     return __atomic_load_n((unsigned char *)promptinfo_bt, __ATOMIC_ACQUIRE) ||
-           bt_pairing.shown != __atomic_load_n(&bt_pairing.request, __ATOMIC_ACQUIRE) ||
-           bt_pairing.shown == __atomic_load_n(&bt_pairing.gone, __ATOMIC_ACQUIRE);
+           request != __atomic_load_n(&bt_pairing.request, __ATOMIC_ACQUIRE) ||
+           request == __atomic_load_n(&bt_pairing.gone, __ATOMIC_ACQUIRE);
 }
 
-int headset_pair_code(const char *page, const void *ctx) {
+/* Run on libbtctl's own loop, alongside prompt publication and disconnects.
+ * No callback can replace the agent's request between this test and the
+ * synchronous reply. A published request is even, leaving bit zero for Yes. */
+static int pair_reply(void *data) {
+    unsigned choice = (unsigned long)data;
+    if (!pair_expired(choice & ~1u)) btctl_reply(5, choice & 1 ? "yes" : "no");
+    return 0; /* remove this idle source */
+}
+
+void headset_pair_code(const char *page, const void *ctx) {
     unsigned request = __atomic_load_n(&bt_pairing.request, __ATOMIC_ACQUIRE);
     if (request & 1) {
         /* Give the timer back the pending byte it consumed. Do not open or
          * answer a prompt until the callback has finished. */
         __atomic_store_n((unsigned char *)promptinfo_bt, 1, __ATOMIC_RELEASE);
-        return 0;
+        return;
     }
+    if (pair_expired(request)) return;
     bt_pairing.shown = request;
-    int answer = pair_expired() ? 4 : navigator_to_with_context(page, ctx);
+    int answer = navigator_to_with_context(page, ctx);
     bt_pairing.win = 0;
-    int expired = pair_expired();
     bt_pairing.shown = 0;
-    /* Quit locally. Even a Cancel could answer the next request in the agent. */
-    if (expired) return 0;
-    return answer == 10 ? 10 : 4;
+    /* Even a Cancel could answer a retry. Never fall back to a UI-thread reply. */
+    if (!pair_expired(request))
+        g_idle_add_alone(pair_reply, (void *)(unsigned long)(request | (answer == 10)));
 }
 
 void headset_pair_window(widget_t *win) {
@@ -86,7 +95,7 @@ void headset_pair_window(widget_t *win) {
 }
 
 static void pair_poll(void) {
-    if (bt_pairing.win && pair_expired() &&
+    if (bt_pairing.win && pair_expired(bt_pairing.shown) &&
         window_manager_get_top_window(window_manager()) == bt_pairing.win &&
         !dialog_quit(bt_pairing.win, 4)) /* same as Return */
         bt_pairing.win = 0;

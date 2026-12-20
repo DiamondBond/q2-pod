@@ -1884,6 +1884,65 @@ def waiting(fw, target='AA:BB:CC:DD:EE:FF', status=5, linked=0, paired=1, thread
     return changes
 
 
+def pair_dialog(fw):
+    show = fw.fn('headset_pair_code', None, C.c_char_p, C.c_void_p)
+    fw.mock('fw_g_idle_add_alone', lambda fn, data, *_: C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(data) or 1)
+
+    def choice(page, ctx):
+        before = len(fw.calls('fw_btctl_reply'))
+        show(page, ctx)
+        sent = fw.calls('fw_btctl_reply')[before:]
+        if not sent:
+            return 0
+        (_, (kind, text, *_)), = sent
+        assert kind == 5
+        return {b'yes': 10, b'no': 4}[C.string_at(text)]
+
+    return choice
+
+
+@pytest.mark.parametrize('answer', [10, 4])
+@pytest.mark.parametrize('event', ['retry', 'disconnect', 'queue failure'])
+def test_only_the_current_pairing_request_can_receive_a_queued_choice(fw, stock_status, answer, event):
+    status = status_callback(fw)
+    car = b'11:22:33:44:55:66'
+    status(3, car, None, None)
+    publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
+    show = fw.fn('headset_pair_code', None, C.c_char_p, C.c_void_p)
+    fw.mock('navigator_to_with_context', lambda *_: answer)
+    queue = []
+    fw.mock('fw_g_idle_add_alone', lambda fn, data, *_: queue.append((fn, data)) or 1)
+
+    def choose():
+        assert publish(5, b'012345') == 1
+        fw.var('fw_ctx_promptinfo_bt', C.c_ubyte).value = 0
+        show(b'dialog/confirminfo_dialog', 1)
+
+    def dispatch():
+        fn, data = queue.pop(0)
+        assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(data) == 0
+
+    if event == 'queue failure':
+        fw.mock('fw_g_idle_add_alone', lambda *_: 0)
+        choose()
+        assert not fw.calls('fw_btctl_reply')
+        return
+    choose()
+    assert len(queue) == 1 and not fw.calls('fw_btctl_reply')
+    if event == 'disconnect':
+        status(4, car, None, None)
+        dispatch()
+        status(3, car, None, None)
+        choose()
+    else:
+        choose()  # identical digits, and the timer has already consumed the new pending byte
+        dispatch()
+    assert not fw.calls('fw_btctl_reply')
+    dispatch()
+    (_, (kind, text, *_)), = fw.calls('fw_btctl_reply')
+    assert kind == 5 and C.string_at(text) == (b'yes' if answer == 10 else b'no')
+
+
 def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(fw, st, stock_status):
     from test_nav_paint import World, ui_load
     world = World(fw)
@@ -1892,7 +1951,7 @@ def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(
     status = status_callback(fw)
     publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
     car, other = b'11:22:33:44:55:66', b'AA:BB:CC:DD:55:66'
-    show = fw.fn('headset_pair_code', C.c_int, C.c_char_p, C.c_void_p)
+    show = pair_dialog(fw)
     poll = fw.fn('headset_poll', None)
     pending = fw.var('fw_ctx_promptinfo_bt', C.c_ubyte)
     closed = []
@@ -1981,7 +2040,7 @@ def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(
 def test_pair_code_across_overlapping_links(fw, stock_status, events, answer):
     status = status_callback(fw)
     publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
-    show = fw.fn('headset_pair_code', C.c_int, C.c_char_p, C.c_void_p)
+    show = pair_dialog(fw)
     fw.mock('navigator_to_with_context', lambda *_: 10)
     for event in events:
         if event == '+':

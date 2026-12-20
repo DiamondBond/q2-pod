@@ -3448,6 +3448,10 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, 0x5c3cdc) == word(raw_demo, 0x5beb90) == 0x24060600,  # addiu a2, zero, 0x600: the memset of each
           "playback: stock's player no longer copies a song's path into 0x600 bytes, which player_no_room's bound rests on")
     (out/'libc-2.28.so').write_bytes(cat('lib/libc-2.28.so'))
+    btctl = cat('usr/lib/libbtctl.so')
+    check(sha(btctl) == 'e2f44ff0ef579b4f7096da251daf0a92bdca91b9d37d3adf9d976a261151d81f',
+          'Unexpected Bluetooth control library for the pairing reply loop')
+    (out/'libbtctl.so').write_bytes(btctl)
     # Every allowlisted context must be a window name. The runtime name is the root "name"
     # property of the UI asset, not the asset path, so check the stock rootfs assets directly:
     # a prefix-trimmed typo cannot silently disable a screen this way.
@@ -3671,13 +3675,13 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *BT_RECEIVE_OPEN, jal(ps['headset_bt_receive']), 'Bluetooth: ask before interrupting local music')
     check_words(raw_demo, BT_PROMPT - 12, (0x24030005, 0x1483001b, 0, 0x27bdffe0, 0x8f82b258), 'Bluetooth prompt 5')
     patch_word(patched, BT_PROMPT, 0x27bdffe0, j(ps['headset_pair_prompt']), 'Bluetooth: publish the complete code')
-    # Move the call and its delay slot one word earlier, over the unused load of t9. Zero skips a
-    # superseded reply via stock's gp reload. Other answers still take the stock yes/no path.
+    # Move the call and its delay slot over the unused load of t9. Manual replies now run
+    # on the Bluetooth loop. Always skip the UI reply, resuming at stock's gp reload.
     check_words(raw_demo, BT_PAIR_CODE, (0x8f99a870, 0x04110835, 0x24840494, 0x2403000a, 0x8fbc0018,
                                         0x8e040004, 0x14430004, 0x8f99fb48), 'Bluetooth pair code and reply')
     check_words(raw_demo, BT_PAIR_RESUME - 8, (0x0320f809, 0, 0x8fbc0018), 'Bluetooth: btctl_reply and resume')
     struct.pack_into('<III', patched, fileoff(raw_demo, BT_PAIR_CODE), jal(ps['headset_pair_code']),
-                     0x24840494, branch(0x10400000, BT_PAIR_CODE + 8, BT_PAIR_RESUME))
+                     0x24840494, branch(0x10000000, BT_PAIR_CODE + 8, BT_PAIR_RESUME))
     patch_word(patched, *SCAN_REFRESH, jal(ps['ringnav_scan_refresh']), 'folder scan refreshes existing tags')
     for capacity, sites in QUOTE_SIZES.items():
         for site in sites:

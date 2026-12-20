@@ -30,7 +30,7 @@ for result in (0,-7):
 from build import BT_STATUS, BT_AUTOLINK, BT_RECEIVE_OPEN, BT_PAIR_CODE, BT_PROMPT
 assert struct.unpack_from('<I',demo,fileoff(demo,BT_PROMPT))[0]==j(payload_syms['headset_pair_prompt'])
 assert struct.unpack_from('<IIII',demo,fileoff(demo,BT_PAIR_CODE))==(
-    jal(payload_syms['headset_pair_code']),0x24840494,0x1040fe9a,0x2403000a)
+    jal(payload_syms['headset_pair_code']),0x24840494,0x1000fe9a,0x2403000a)
 # Stock still ignores other prompts. An interrupted writer must not open or answer the old code.
 pairing=Machine(True)
 info=syms['promptinfo_bt']
@@ -38,7 +38,7 @@ serial=payload_syms['bt_pairing']  # request is the first word
 digits=pairing.string('123456')
 assert pairing.call(address=0x4fd720,args=(1,digits,0,0),gap=0)==0 and not pairing.get(info)
 pairing.word(serial,1)
-assert pairing.call(address=payload_syms['headset_pair_code'],args=(0,0,0,0),gap=0)==0
+pairing.call(address=payload_syms['headset_pair_code'],args=(0,0,0,0),gap=0)
 assert pairing.get(info)==1
 pairing.word(serial,0)
 pairing.byte(info,0)
