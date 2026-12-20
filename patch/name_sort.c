@@ -129,6 +129,17 @@ numbers_at(const unsigned char *a, const unsigned char *b, unsigned i, unsigned 
     return 1;
 }
 
+/* The folder and file comparators use snprintf only for "%s", and ignore its result.
+ * Keep glibc's spelling of a missing name and the 1 KB buffer's byte limit. */
+void ringnav_sort_copy(char *dst, unsigned size, const char *format, const char *name) {
+    if (!size) return;
+    if (!name) name = "(null)";
+    unsigned n = strlen(name);
+    if (n >= size) n = size - 1;
+    memcpy(dst, name, n);
+    dst[n] = 0;
+}
+
 /* V1.39's six comparators pass their NUL-terminated local copies and reuse
  * the digit buffer for the two integers. Stock still breaks a numeric tie. */
 int ringnav_sort_numbers(const unsigned char *a, const unsigned char *b, unsigned *pair) {

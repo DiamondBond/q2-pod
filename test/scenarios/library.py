@@ -288,7 +288,7 @@ class LibraryRowMachine(Machine):
     def reset_rows(self, fail=False):
         self.live, self.rows, self.frees, self.duplicates = set(), [], 0, 0
         self.fail_copy = fail
-        self.lookups = self.counts = 0
+        self.lookups = self.counts = self.appends = 0
 
     def run_loop(self, begin, end, sp, regs):
         for r, value in zip(SAVED, regs): self.u.reg_write(r, value)
@@ -314,6 +314,7 @@ class LibraryRowMachine(Machine):
             self.live.remove(a)
             self.frees += 1
         elif name in ('row:strcpy', 'row:strcat'):
+            self.appends += name == 'row:strcat'
             u.mem_write(a + (len(self.raw(a)) if name == 'row:strcat' else 0), self.raw(b) + b'\0')
             result = a
         elif name == 'row:end':
@@ -397,7 +398,12 @@ def listing_row(m, kind, directory, filename, fail=False):
         m.byte(entry + 10, kind)
         regs = (entry + 11, m.string(directory), entry, dest)
         m.word(sp + 64, 0xa40120)
+    m.calls.clear()
     m.run_loop(begin, end, sp, regs)
+    if kind and not fail:
+        # Only the length check reads the directory now. Stock measures it again for the slash.
+        reads = sum(c[0].startswith('strlen@') and c[1] == regs[1] for c in m.calls)
+        assert reads == (2 if m is stock_rows and m.appends else 1)
     assert m.raw(entry + 11) == filename.encode()
     m.u.mem_write(sp, bytes(3608))
     m.byte(entry + 11, 0)
@@ -406,12 +412,17 @@ def listing_row(m, kind, directory, filename, fail=False):
 
 for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub'), (1, '/m', 'cover.jpg'),
                                   (8, '/' + 'a'*1019, 'x'), (4, '/' + 'a'*1020, 'x'),
+                                  (1, '/' + 'a'*1018 + '/', 'x'), (1, '/' + 'a'*1019 + '/', 'x'),
+                                  (4, '/', '音楽'), (8, '/歌/', 'か\u3099.mp3'),
                                   (0, '/m', '歌.live.m3u8')):
     original = listing_row(stock_rows, kind, directory, filename)
     current = listing_row(new_rows, kind, directory, filename)
     assert current and current == original
     assert new_rows.frees == 1 and stock_rows.frees == len(new_rows.live)
     assert new_rows.duplicates == len(new_rows.live) + 1
+    if kind and current[3]:
+        assert stock_rows.appends == 2 - directory.endswith('/') and not new_rows.appends
+        assert current[3] == (directory.rstrip('/') + '/' + filename).encode()
     if kind == 0: assert current[2:4] == ['歌.live'.encode(), '/m/歌.live.m3u8'.encode()]
     if kind == 8 and directory == '/m': assert current[2:4] == ['が.flac'.encode(), ('/m/' + filename).encode()]
     if filename == 'x': assert bool(current[3]) == (len(directory) == 1020)

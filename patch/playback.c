@@ -2169,6 +2169,19 @@ int ringnav_load_directory(const char *dir) {
     return kept == size ? got : (int)kept;
 }
 
+/* Both paths through toolsLoadDirectory use the original dirent. Only the display name gets kana
+ * composition. Stock counts a slash even when the directory already ends in one. The temporary row
+ * borrows this buffer only until the deque copies it. */
+char *ringnav_listing_path(const char *dir, const char *name, char *path) {
+    unsigned n = strlen(dir), len = strlen(name);
+    if (n + len + 2 >= 0x400) return 0;
+    /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): the name below supplies the NUL */
+    memcpy(path, dir, n);
+    if (!n || dir[n - 1] != '/') path[n++] = '/';
+    memcpy(path + n, name, len + 1);
+    return path;
+}
+
 /* Stock passes its audio extension list and the final dot suffix in folder and scan paths.
  * Keep every existing format; TagLib's FileRef already dispatches M4B to MP4. */
 char *ringnav_audio_extension(const char *formats, const char *ext) {

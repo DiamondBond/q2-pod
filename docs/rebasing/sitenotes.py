@@ -167,9 +167,10 @@ def table(stock, work):
         spans['demo', start] = 352 if key == 'folder' and not jp else 348  # through the integer comparison
     for size, *_ in (*COVER_ROWS, *QUEUE_ROWS):
         spans['demo', size] = 6 * 4
-    for name, clear, path, _ in DIRECTORY_STRINGS:
-        spans['demo', name] = spans['demo', path] = 13 * 4
-        spans['demo', clear] = 11 * 4
+    for name, start, path, _ in DIRECTORY_STRINGS:
+        spans['demo', name] = 13 * 4
+        spans['demo', start] = path - start
+        spans['demo', path] = 14 * 4  # through the gp restore
     for start in M3U_STRINGS[:2]:
         spans['demo', start] = 13 * 4
     rows, loose = [], []

@@ -26,7 +26,7 @@ class NameMachine(SortMachine):
     def __init__(self, patched=True):
         super().__init__(patched)
         for n in ('snprintf@GLIBC_2.0', 'atoi@GLIBC_2.0', 'utf8_to_pinyin', 'utf8_2_pinyin'): self.handlers[syms[n]] = 'n:' + n
-        self.stock_runs = self.insns = 0
+        self.stock_runs = self.insns = self.formats = 0
         for at in STOCK: self.u.hook_add(UC_HOOK_CODE, lambda *_: setattr(self, 'stock_runs', self.stock_runs + 1), begin=at, end=at)
         self.u.hook_add(UC_HOOK_BLOCK, lambda u, a, size, x: setattr(self, 'insns', self.insns + size // 4))
         self.recs = [self.alloc(0x58) for _ in range(2)]; self.out = self.alloc(4)
@@ -38,6 +38,7 @@ class NameMachine(SortMachine):
         a, b, c, d = [u.reg_read(r) for r in REGS]
         name = name[2:].split('@')[0]
         if name == 'snprintf':
+            self.formats += 1
             assert self.raw(c) == b'%s'; s = self.raw(d) if d else b'(null)'
             u.mem_write(a, s[:b - 1] + b'\0'); ret = len(s)
         elif name == 'atoi':
@@ -79,24 +80,32 @@ number_pairs = [(b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac',
                  b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac') for n in range(1, 13)]
 for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510),
                  (0x5ce954, 0x5ce954), *zip(ENTRY, STOCK)):
+    files = [(b'x' * 1023 + b'Z', b'x' * 1023 + b'A'), (b'a' * 1022 + '歌'.encode(), b'a' * 1022 + b'Z'),
+             (None, b'(null)'), (b'', None)] if old not in ENTRY else []
     for a, b in ((b'', b'x'), (b'1', b'2'), (b'X2', b'X10'), (b'x02', b'x2'),
                  (b'X2', b'x10'), (b'XYZ', b'XY9'), (b'X1y3', b'X1y12'),
                  (b'X2147483646', b'X2147483647'), (b'x2147483648', b'x2147483647'),
                  (b'x999999999', b'x1000000000'), (b'x00000000001', b'x00000000009'),
                  (b'x2147483648', b'x99999999999'), (b'x00000000009', b'x9'),
                  ('音楽 2'.encode(), '音楽 10'.encode()), (b'x'*1022 + b'2', b'x'*1022 + b'10'),
-                 (b'x'*1023, b'y'*1023), *number_pairs):
+                 (b'x'*1023, b'y'*1023), *number_pairs, *files):
         pair = ((a, a, 8), (b, b, 8))
         x, y = original.records(*pair)
         p, q = m.records(*pair)
         for first, second, left, right in ((x, y, p, q), (y, x, q, p)):
             # A shorter name may reuse a stack buffer that held a much longer name.
-            m.u.mem_write(0x7000f000 - 5832 + 3168, b'9' * 2048)
+            frame = 0x7000f000 - 5832
+            m.u.mem_write(frame + 3168, b'9' * 2048)
+            m.u.mem_write(frame + 5760, b'9' * 32)
+            original.formats = m.formats = 0
             before = m.insns
             assert original.less(old, first, second) == m.less(new, left, right), (hex(old), a, b)
             if old not in ENTRY:
+                assert original.formats == 2 and m.formats == 0
                 assert not any(c[0] == 'memset' and c[3] == 1024 for c in m.calls)
-            if len(a) == 1023:
+                for offset in (3168, 4192):
+                    assert m.raw(frame + offset) == original.raw(frame + offset)
+            if a and len(a) == 1023:
                 assert sum(c[0].startswith('strlen@') for c in original.calls) >= 2048
                 assert sum(c[0].startswith('strlen@') for c in m.calls) <= 2
                 if a[0] != b[0]: assert m.insns - before < 1000  # stop at the first difference
