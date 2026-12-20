@@ -36,13 +36,6 @@ static int before(struct rows *s, const void *a, const void *b, unsigned *r) {
     s->less(a, b, r);
     return *r != 0;
 }
-/* Aligned stSongInfo rows and the spare have the same 22 words, padding included. */
-static void copy_row(void *dst, const void *src) {
-    song_word *to = dst;
-    const song_word *from = src;
-#pragma GCC unroll 32
-    for (unsigned k = 0; k < REC_SIZE / 4; ++k) to[k] = from[k];
-}
 
 /* Shift [first, last) right one row. Work backwards, filling each block's
  * gap from the previous block until we reach first. */
@@ -55,7 +48,7 @@ static void shift(struct rows *s, unsigned first, unsigned last) {
         if (n) memmove(gap + REC_SIZE, gap, n * REC_SIZE);
         if (last == first) break;
         --last;
-        copy_row(gap, row(s, last));
+        song_copy_words(gap, row(s, last));
     }
 }
 
@@ -79,11 +72,11 @@ static void insertion(struct rows *s, unsigned n) {
     unsigned r = 0;
     void *first = row(s, 0);
     for (unsigned b = 1; b < n; ++b) {
-        copy_row(s->spare, row(s, b));
+        song_copy_words(s->spare, row(s, b));
         unsigned at = before(s, s->spare, first, &r) ? 0 : insertion_point(s, b, &r);
         if (at != b) {
             shift(s, at, b);
-            copy_row(row(s, at), s->spare);
+            song_copy_words(row(s, at), s->spare);
         }
     }
 }
@@ -138,7 +131,7 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
          * row's */
         void *pivot =
             median(s, row(s, first), row(s, first + (last - first) / 2), row(s, last - 1));
-        copy_row(s->spare, pivot);
+        song_copy_words(s->spare, pivot);
         for (;;) {
             /* Initially b < last. After a swap ++b is at most e, still inside the list. */
             void *left = row(s, b), *right;

@@ -1450,21 +1450,21 @@ void playback_insert(unsigned at, unsigned n, int next) {
  * residue class modulo gcd(left, right), so consecutive starts cover every row. */
 static void rotate_rows(void *queue, unsigned at, unsigned left, unsigned right) {
     if (!left || !right) return;
-    char saved[REC_SIZE];
+    unsigned saved[REC_SIZE / 4];
     unsigned remaining = left + right;
     for (unsigned start = 0; remaining; ++start) {
         unsigned i = start;
         void *gap = deque_at(queue, at + i);
-        memcpy(saved, gap, REC_SIZE);
+        song_copy_words(saved, gap);
         for (;;) {
             --remaining;
             i = i < right ? i + left : i - right;
             if (i == start) break;
             void *row = deque_at(queue, at + i);
-            memcpy(gap, row, REC_SIZE);
+            song_copy_words(gap, row);
             gap = row;
         }
-        memcpy(gap, saved, REC_SIZE);
+        song_copy_words(gap, saved);
     }
 }
 /* Play Next or Add: the tracks land at pos+1 (next) or the end, and every queue index moves with

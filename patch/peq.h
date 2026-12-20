@@ -407,8 +407,10 @@ int rate_kept(int k, unsigned key); /* ratings.c: the kept hearts of row key in 
 /* tag_split.c: Split Artists is on, and whether a tag names a name (Also Appears On's own test). */
 int tag_split_artists(void);
 int tag_split_has(const char *tag, const char *name, int artists);
-typedef unsigned song_word __attribute__((may_alias)); /* aligned words of a whole stSongInfo */
-void song_exchange(void *a, void *b); /* coverflow_albums.c, shared with record_sort.c */
+/* coverflow_albums.c: whole stSongInfo moves. The copy is for a spare or a gap.
+ * It neither frees nor duplicates strings and must never create a second owner. */
+void song_copy_words(void *dst, const void *src);
+void song_exchange(void *a, void *b);
 /* Exchange distinct rows and return row's new address. */
 void *song_swap(void *list, unsigned at, void *row);
 #ifdef deque_at

@@ -38,8 +38,15 @@ void *song_list(void) {
     deque_init(d);
     return d;
 }
-/* Exchange all 22 words in place, including padding and owned pointers. The unroll
- * limit above the word count lets clang emit straight loads and stores at -Oz. */
+/* All 22 aligned words, including padding and owned pointers. The unroll limit
+ * above the word count lets clang emit straight loads and stores at -Oz. */
+typedef unsigned song_word __attribute__((may_alias));
+void song_copy_words(void *dst, const void *src) {
+    song_word *to = dst;
+    const song_word *from = src;
+#pragma GCC unroll 32
+    for (unsigned k = 0; k < REC_SIZE / 4; ++k) to[k] = from[k];
+}
 void song_exchange(void *x, void *y) {
     if (x == y) return;
     song_word *a = x, *b = y;
