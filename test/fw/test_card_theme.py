@@ -1028,8 +1028,8 @@ def test_removing_the_picked_theme_takes_its_copy_and_count(fw, store, theme_id,
 EARLIER = {PICK: theme_file(b'name Ember', b'base modern')} | {COPY[f]: b'ember ' + f.encode() for f in FILES}
 
 
-def pick_copy(fw):
-    return fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p)(b'slate')
+def pick_copy(fw, variant=None):
+    return fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p)(b'slate', variant)
 
 
 def copies(card):
@@ -1087,6 +1087,39 @@ def test_a_file_past_its_cap_empty_or_unreadable_refuses_the_pick_and_keeps_ever
     else:
         past = STORE.ljust(16385, b'\n') if file == 'theme.txt' else bytes(SMALL.get(file, CAP) + 1)
         picks.files[THEME_DIR + file] = past if case == 'past its cap' else b''
+    assert pick_copy(fw) == -1
+    assert copies(picks) == EARLIER and not staged(picks)
+
+
+VARIANTS = theme_file(b'name Slate', b'base compact', b'color bg #123456', b'variant rose Rose', b'variant sky Sky Blue')
+
+
+@pytest.mark.parametrize('overlay', [b'color bg #abcdef', b'\xef\xbb\xbf' + theme_file(b'color bg #abcdef', nl=b'\r\n')])
+def test_an_update_keeps_the_chosen_variant_and_falls_back_to_the_root_per_file(fw, store, overlay):
+    store.files.update({THEME_DIR + 'theme.txt': VARIANTS, THEME_DIR + 'mask.png': b'shared',
+                        THEME_DIR + 'bar.png': b'root', THEME_DIR + 'variants/sky/bar.png': b'blue',
+                        THEME_DIR + 'variants/sky/theme.txt': overlay})
+    assert pick_copy(fw, b'sky') == INDEX['compact']
+    assert store.files[COPY['mask.png']] == b'shared' and store.files[COPY['bar.png']] == b'blue'
+    assert store.files[PICK].splitlines() == VARIANTS.splitlines()[:-1] + [b'color bg #abcdef', b'variant-id sky', b'end']
+    store.files[THEME_DIR + 'variants/sky/bar.png'] = b'new blue'
+    sync_pick = fw.fn('theme_sync', C.c_char_p, C.c_char_p)
+    assert sync_pick(b'slate') == b'Theme saved. Restart to apply'
+    assert store.files[COPY['bar.png']] == b'new blue'
+    store.files[THEME_DIR + 'theme.txt'] = VARIANTS.replace(b'variant sky Sky Blue\n', b'')
+    sync_pick(b'slate')
+    assert store.files[COPY['bar.png']] == b'root' and store.files[PICK].endswith(b'variant-id rose\nend\n')
+
+
+@pytest.mark.parametrize('overlay', [None, b'', b'x' * 16384, b'color bg #123456\0', b'q2theme 1\ncut', b'base modern',
+                                     b'variant nested Nested', b'pair night'])
+def test_an_unusable_variant_keeps_the_previous_pick(fw, picks, overlay):
+    path = THEME_DIR + 'variants/rose/theme.txt'
+    picks.files[THEME_DIR + 'theme.txt'] = VARIANTS
+    if overlay is None:
+        eio(fw, picks, path)
+    else:
+        picks.files[path] = overlay
     assert pick_copy(fw) == -1
     assert copies(picks) == EARLIER and not staged(picks)
 

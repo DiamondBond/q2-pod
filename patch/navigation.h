@@ -766,7 +766,6 @@ int card_theme_round(int *x, int *y);
 /* theme_pick.c: Appearance → Theme's installed themes and the Studio file, after the built-ins
  * (settings.c ringnav_display), the pick's copies gone, and IPOD THEME_ID read */
 void theme_pick_rows(widget_t *view);
-int theme_variant_count(void);
 const char *theme_variant_name(void);
 void theme_variant_rows(widget_t *view);
 void theme_unpick(void);

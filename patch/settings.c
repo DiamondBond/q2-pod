@@ -1465,9 +1465,10 @@ int ringnav_display(widget_t *win, void *ctx) {
         const theme_t *T = theme();
         int rate = 0;
         setting_row(view, SETTING_THEME);
-        if (theme_variant_count()) {
+        const char *variant = theme_variant_name();
+        if (variant) {
             char vlabel[64];
-            tk_snprintf(vlabel, sizeof vlabel, "%s: %s", tr("Variant"), theme_variant_name());
+            tk_snprintf(vlabel, sizeof vlabel, "%s: %s", tr("Variant"), variant);
             widget_set_text_utf8(
                 list_row_into(view, "system_display", display_open, (void *)DISPLAY_VARIANT),
                 vlabel);
