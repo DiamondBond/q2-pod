@@ -1545,12 +1545,15 @@ def artist_named(ui):
     return seen
 
 
+@pytest.mark.parametrize('playing', [False, True])
 @pytest.mark.parametrize('artist_type, album_artist, named', [(1, 'The Beatles', 'The Beatles'), (1, '', 'Paul McCartney'),
                                                              (0, 'The Beatles', 'Paul McCartney')])
-def test_go_to_artist_names_the_artist_as_artists_groups_them(fw, ui, recs, artist_type, album_artist, named):
+def test_go_to_artist_names_the_artist_as_artists_groups_them(fw, ui, recs, artist_type, album_artist, named, playing):
     seen = artist_named(ui)
     fw.var('fw_ctx_artist_type', C.c_int).value = artist_type
     r = recs(artist='Paul McCartney', album_artist=album_artist, path='/mnt/mmc/p.flac')
+    if playing:  # stock copies a Library song's path and artist but leaves its album artist empty
+        fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716).value = b'/mnt/mmc/p.flac'
     fw.fn('queue_menu__qm_goto', None, C.c_void_p, C.c_int)(r, 0)
     assert seen == [named] and field(r, REC_ARTIST) == 'Paul McCartney'  # a copy is named, the row stays
 

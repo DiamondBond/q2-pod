@@ -313,13 +313,14 @@ void artist_page(unsigned cls, void *r) {
     navigator_to_with_context("localmusic/artistinfo_page", &context);
     qm_restore_on(page);
 }
-/* The row Go to Artist and Now Playing More's Artist info open the artist page with, which names
- * the page: under Album Artist (artist_type 1) r named by its album artist, the playing file's as
- * Now Playing reads it (a folder queue's rows have none), copied into row with r's strings, which
- * the page's init copies; with no album artist, or under Artist, r itself. */
+/* Go to Artist and More's Artist info name the page from a copy, leaving the track artist alone.
+ * For Library playback player_get_id3info copies the artist but omits the album artist. Use the
+ * row's album artist first, then the playing file's for a folder row without tags. */
 static void *artist_row(void *r, unsigned *row) {
-    const char *aa = now_tag(r, REC_ALBUM_ARTIST);
-    if (I(artist_type, 0) != 1 || !aa || !*aa) return r;
+    if (!r || I(artist_type, 0) != 1) return r;
+    const char *aa = P(r, REC_ALBUM_ARTIST);
+    if (!aa || !*aa) aa = now_tag(r, REC_ALBUM_ARTIST);
+    if (!aa || !*aa) return r;
     memcpy(row, r, REC_SIZE);
     P(row, REC_ARTIST) = (void *)aa;
     return row;
