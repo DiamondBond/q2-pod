@@ -518,10 +518,9 @@ def row_guards(path, stock, payload):
         sort_sites.extend(setup - d for d in ((4,) if key == 'folder' else (92, 68, 64, 60, 56)))
         sort_sites.extend(range(start, start + (352 if key == 'folder' and not jp else 348), 4))
     rejects(build.patch_sort_digits, sort_sites, syms, payload)
-    pin = syms['utf8_to_pinyin']
-    rejects(build.patch_pinyin, [*range(pin + 24, pin + 40, 4),
-                                 *(at + i for at in build.PINYIN_APPENDS
-                                   for i in range(0, 44 if at == build.PINYIN_APPENDS[-1] else 48, 4))], syms)
+    _, delete, table = build.PINYIN_APPENDS
+    rejects(build.patch_pinyin, [*range(syms['utf8_to_pinyin'] + 24, delete + 104, 4),
+                                 *range(table, table + 72, 4)], syms)
     # Include the clears, null checks and delay slots, even in copies that become unreachable.
     deque = [site for start, _, count in build.DEQUE_STRINGS for site in range(start, start + 20 + count*64, 4)]
     for size, at, release, *_ in build.QUEUE_ROWS:

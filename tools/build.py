@@ -900,8 +900,8 @@ PLAYLIST_ADD_THREAD = 0x4b4cd0
 # The bal toolsTrimLeft on each name copy in the two library name comparators (0x5d0808, 0x5d1120, the
 # Chinese and other-language sorts); they become jal ringnav_sort_key, which also drops a leading article.
 SORT_TRIMS = (0x5d0900, 0x5d096c, 0x5d1218, 0x5d1284)
-# utf8_to_pinyin's three appends: ASCII, DEL and a table lookup.
-PINYIN_APPENDS = (0x7740dc, 0x774144, 0x77423c)
+# utf8_to_pinyin: the ASCII and DEL tests with their appends, then the table byte's append.
+PINYIN_APPENDS = (0x7740b8, 0x774120, 0x77423c)
 # The two folder orders compare CUE paths before reaching the file name sort.
 CUE_SORT_PATHS = (0x5cac78, 0x5cdf6c)  # strcmp load through the second copy's gp restore
 # V1.39's two number scans per comparator. First strlen load, bytes back to
@@ -2902,20 +2902,38 @@ def check_words(data, start, expected, purpose):
           f'{start:#x}: unexpected {purpose}')
 
 def patch_pinyin(data, lw, syms):  # pragma: no mutate block
-    """Keep the last output position in utf8_to_pinyin's saved second argument."""
+    """Copy ASCII runs and keep utf8_to_pinyin's output cursor in its saved second argument."""
     from ipod import branch
-    check_words(data, syms['utf8_to_pinyin'] + 24,
-                (0x03a0f025, 0xafbc0010, 0xafc40030, 0xafc50034), 'pinyin arguments')
-    for at in PINYIN_APPENDS:
-        source = (0x93c30020,) if at == PINYIN_APPENDS[-1] else (0x8fc30018, 0x80630000)
-        check_words(data, at, (0x8fc40034, 0x8f820000 | (lw['strlen'] & 0xffff), 0x0040c825,
-                               0x0320f809, 0, 0x8fdc0010, 0x00401825, 0x8fc20034, 0x00431021,
-                               *source, 0xa0430000), 'pinyin output append')
-        # Find the next NUL starting at the previous store. A zero table
-        # byte leaves that same position free. Keep stock's source and store.
-        code = (0x8fc20034, 0x90430000, branch(0x14600000, at + 8, at + 4), 0x24420001,
-                0x2442ffff, branch(0x10000000, at + 20, at + 36), 0xafc20034)
-        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
+    start, delete, table = PINYIN_APPENDS
+    multi, loop = delete + 104, table + 56
+    check(start == syms['utf8_to_pinyin'] + 56 and delete == start + 104, 'unexpected pinyin input loop')
+    check_words(data, start - 32,
+                (0x03a0f025, 0xafbc0010, 0xafc40030, 0xafc50034, 0x8fc20030, 0xafc20018,
+                 branch(0x10000000, start - 8, loop), 0), 'pinyin arguments')
+    # The loop test leaves the signed byte in v0. Stock handles 1..126 and DEL separately.
+    append = (0x8fc40034, 0x8f820000 | (lw['strlen'] & 0xffff), 0x0040c825, 0x0320f809, 0,
+              0x8fdc0010, 0x00401825, 0x8fc20034, 0x00431021)
+    for at, gate, skip in ((start, 0x18400017, 0x10620012), (delete, 0x10400006, 0x14620012)):
+        check_words(data, at, (
+            0x8fc20018, 0x80420000, gate, 0, 0x8fc20018, 0x80430000, 0x2402007f, skip, 0,
+            *append, 0x8fc30018, 0x80630000, 0xa0430000, 0x8fc20018, 0x24420001, 0xafc20018,
+            branch(0x10000000, at + 96, loop), 0), 'pinyin ASCII append')
+    check_words(data, table, (*append, 0x93c30020, 0xa0430000, 0x8fc20018, 0x24420003, 0xafc20018,
+                              0x8fc20018, 0x80420000, branch(0x14400000, loop + 8, start), 0),
+                'pinyin table append and loop test')
+
+    # Walk a run of positive signed bytes (1..127) with v1=input and t0=output.
+    # Seek a NUL before each store, even if the caller left text past the previous NUL.
+    # A high byte takes stock's three-byte path with the input still on that byte.
+    code = (branch(0x18400000, start, multi), 0x8fc30018, 0x8fc80034,
+            0x91090000, branch(0x15200000, start + 16, start + 12), 0x25080001,  # while (*t0++)
+            0xa102ffff, 0x80620001, branch(0x1c400000, start + 32, start + 12), 0x24630001,
+            0xafc80034, j(loop), 0xafc30018)
+    struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
+    # Keep stock's table byte and store. A zero byte leaves that same position free.
+    code = (0x8fc20034, 0x90430000, branch(0x14600000, table + 8, table + 4), 0x24420001,
+            0x2442ffff, branch(0x10000000, table + 20, table + 36), 0xafc20034)
+    struct.pack_into(f'<{len(code)}I', data, fileoff(data, table), *code)
 
 def sort_copies(data, setup, clears, copies, sort_copy):  # pragma: no mutate block
     """After checking a pair of buffers, replace the %s calls and omit their clears."""

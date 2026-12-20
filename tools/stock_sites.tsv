@@ -671,9 +671,9 @@ demo	0x6b7608	0x4	input_device_status_handle_event	the load of $25 for the only 
 demo	0x6b7618	0x4	input_device_status_handle_event	the only call to timer_add, after "double clicked"; tools/build.py HOLD_KEYS
 demo	0x6b7968	0x4	input_device_status_on_long_press_timer	the only call to input_device_status_find_key_long_press_info; tools/build.py HOLD_KEYS
 demo	0x6b7a78	0x4	input_device_status_on_long_press_timer	`addiu $2, $zero, 0x1`; tools/build.py KEY_EMITTED
-demo	0x7740dc	0x30	utf8_to_pinyin	`lw $4, 0x34($fp)` (1st of 3 such), before 1st of 3 calls to a pointer; tools/build.py PINYIN_APPENDS
-demo	0x774144	0x30	utf8_to_pinyin	`lw $4, 0x34($fp)` (2nd of 3 such), before 2nd of 3 calls to a pointer; tools/build.py PINYIN_APPENDS
-demo	0x77423c	0x2c	utf8_to_pinyin	`lw $4, 0x34($fp)` (3rd of 3 such), before 3rd of 3 calls to a pointer; tools/build.py PINYIN_APPENDS
+demo	0x7740b8	0x68	utf8_to_pinyin	`lw $2, 0x18($fp)` (1st of 13 such); tools/build.py PINYIN_APPENDS
+demo	0x774120	0x68	utf8_to_pinyin	`lw $2, 0x18($fp)` (4th of 13 such); tools/build.py PINYIN_APPENDS
+demo	0x77423c	0x48	utf8_to_pinyin	`lw $4, 0x34($fp)` (3rd of 3 such), before 3rd of 3 calls to a pointer; tools/build.py PINYIN_APPENDS
 demo	0x778e4c	0x4	wifiDelNetwork	`addiu $6, $zero, 0x3c`, before the only call to memset; patch/offsets.inc ACCENTS
 hciplayer	0x40a1e4	0x4	ff_flacdsp_init	`addiu $2, $2, -0x42f4, forming flac_lpc_16_c` (1st of 20 such); tools/peq.py FLAC_POINTERS
 hciplayer	0x40a1ec	0x4	ff_flacdsp_init	`lui $2, 0x5c` (2nd of 20 such); tools/peq.py FLAC_POINTERS

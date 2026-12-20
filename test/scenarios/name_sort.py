@@ -204,20 +204,23 @@ cost_line('name order pair 40 bytes', n); passed()
 # can have text already in the output, even beyond its first NUL.
 pinyin = syms['utf8_to_pinyin']
 for machine in (original, m): del machine.handlers[pinyin]
-for src in (b'', b'AB\x7fxyz', '春の音楽 ABC 月'.encode(), b'A\xe4', b'B\xe4\xb8',
-            b'ABC' * 200, '中文'.encode() * 100):
+for src in (b'', b'AB\x7fxyz', bytes(range(1, 128)), b'\x7f\x7f', '春の音楽 ABC 月'.encode(),
+            'A中B文\x7f歌C'.encode(), b'A\xe4', b'B\xe4\xb8', b'ABC' * 200, '中文'.encode() * 100):
     for prefix in (b'', b'old\0x\0yz'):
         outputs = []
+        before = m.insns
         for machine in (original, m):
             text, out = machine.strs[:2]
             machine.u.mem_write(text, src + b'\0')
             machine.u.mem_write(out, prefix.ljust(1024, b'\0') + b'END')
             machine.call(address=pinyin, args=(text, out, 0, 0), gap=0)
+            assert machine.raw(text) == src
             outputs.append(machine.u.mem_read(out, 1027))
         assert outputs[0] == outputs[1] and outputs[1].endswith(b'END')
         assert not any(c[0].startswith('strlen@') for c in m.calls)
         if len(src) == 600 and src.startswith(b'ABC'):
             assert sum(c[0].startswith('strlen@') for c in original.calls) == 600
+            assert m.insns - before < 5000  # one ASCII run, including any old output
 passed()
 
 # The folder orders compare CUE paths separately. Tracks in the same file

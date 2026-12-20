@@ -166,7 +166,7 @@ def table(stock, work):
         spans['demo', push] = back - push
         spans['demo', back] = 112 if field == 'REC_NAME' else 8  # folder name copy after the loop
     for at in PINYIN_APPENDS:
-        spans['demo', at] = 44 if at == PINYIN_APPENDS[-1] else 48
+        spans['demo', at] = 72 if at == PINYIN_APPENDS[-1] else 104
     for at in CUE_SORT_PATHS:
         spans['demo', at] = 156  # both path buffers through the gp restore
     for start, _, _, _, key, jp in SORT_DIGITS:
