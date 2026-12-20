@@ -525,8 +525,8 @@ demo	0x5c72ac	0x4	networkGetWifiResult	1st of 2 calls to a pointer, after "/tmp/
 demo	0x5c72d4	0x4	networkGetWifiResult	`sb $zero, 0x103($2)`, after "/tmp/scan_result"; patch/wifi_name.c wifi_name_scan
 demo	0x5c8a60	0x4	networkGetSsidList	1st of 6 calls to strchr, after "ssid=""; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
 demo	0x5c8bd4	0x4	networkGetSsidList	3rd of 6 calls to strchr, after "psk=""; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
-demo	0x5c9f3c	0x94	albumcover_task_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
-demo	0x5ca224	0x2d4	stsonginfo_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
+demo	0x5c9f3c	0xac	albumcover_task_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
+demo	0x5ca224	0x334	stsonginfo_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
 demo	0x5ca720	0x4	platformTypeRegister	`addiu $4, $zero, 0x58`, after "stPlayCommandInfo"; patch/offsets.inc REC_SIZE
 demo	0x5cac78	0x9c	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strcmp; tools/build.py CUE_SORT_PATHS
 demo	0x5caf50	0x160	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS

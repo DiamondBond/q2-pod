@@ -176,8 +176,8 @@ def table(stock, work):
     for _, at, release, *_ in QUEUE_ROWS:
         spans['demo', at] = 56 + 10*64 + 56 + 12  # second lookup through the push load
         spans['demo', release] = 20  # through the loop's delay slot
-    for start, _, count in DEQUE_STRINGS:
-        spans['demo', start] = 20 + count*64  # destination clear and all owned strings
+    for start, size, count in DEQUE_STRINGS:
+        spans['demo', start] = 20 + count*64 + (96 if size == 88 else 24)  # through the flag stores
     for name, start, path, _ in DIRECTORY_STRINGS:
         spans['demo', name] = start - name  # private name through kana composition and the gp restore
         spans['demo', start] = path - start

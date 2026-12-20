@@ -317,8 +317,11 @@ class LibraryRowMachine(Machine):
         a, b = (u.reg_read(r) for r in REGS[:2])
         result = 0
         if name in ('row:malloc', 'row:calloc', 'row:strdup'):
-            if self.fail_copy:
+            if name == 'row:strdup': assert a
+            if self.fail_copy is True:
                 assert name in ('row:strdup', 'row:calloc') and not self.live
+                return self.returns(0, clobber=True)
+            if name == 'row:strdup' and a == self.fail_copy:
                 return self.returns(0, clobber=True)
             if name == 'row:calloc': result = self.alloc(a*b)
             elif name == 'row:malloc': result = self.alloc(a)
@@ -520,10 +523,14 @@ passed()
 m = new_rows
 for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
     src, dst, ok = m.alloc(size), m.alloc(size), m.alloc(4)
-    for step, fail in ((1, False), (2, False), (1, True)):
+    for step, fail in ((1, False), (2, False), (1, True), (1, False)):
         old = len(m.live)
         m.duplicates = m.frees = 0
         m.fail_copy = fail
+        if fields == 11:
+            for off in (0, *range(48, 84, 4)):
+                m.word(src + off, 100 + off)
+                m.word(dst + off, 0xffffffff)
         for i in range(1, fields + 1):
             m.word(src + 4*i, m.string(f'field {i}') if i % step == 0 else 0)
         flags = 84 if fields == 11 else 0
@@ -532,6 +539,8 @@ for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
         m.word(ok, 0)
         m.call(address=copy, args=(dst, src, ok, 0), gap=0)
         assert m.get(ok) == 1 and m.frees == old
+        if fields == 11:
+            assert all(m.get(dst + off) == 100 + off for off in (0, *range(48, 84, 4)))
         assert m.get(dst + flags) == (0xdd if fields == 11 else 0xccdd)
         assert m.duplicates == len(m.live) == (0 if fail else fields // step)
         for i in range(1, fields + 1):
@@ -540,4 +549,13 @@ for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
                 assert value in m.live and m.text(value) == f'field {i}'
             else:
                 assert not value
+    # Failure to copy one field leaves its slot clear and later fields independent.
+    m.fail_copy = m.get(src + 4)
+    m.call(address=copy, args=(dst, src, ok, 0), gap=0)
+    assert not m.get(dst + 4) and len(m.live) == fields - 1
+    assert all(m.get(dst + 4*i) in m.live for i in range(2, fields + 1))
+    # As in V1.39, self-assignment frees the old strings and reads a cleared source.
+    m.fail_copy = False
+    m.call(address=copy, args=(dst, dst, ok, 0), gap=0)
+    assert not m.live and m.u.mem_read(dst, size) == bytes(size)
 passed()

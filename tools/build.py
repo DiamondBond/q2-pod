@@ -3239,13 +3239,39 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         patch_word(data, release, call, 0, 'skip freeing the borrowed strings')
 
     for start, size, count in DEQUE_STRINGS:
+        # Stock tests each old pointer before freeing it. Clear it in the free's
+        # delay slot: a0 still holds the allocation, and a skipped slot was NULL.
+        # The first test saves the result pointer in s2 and reads through a0.
+        releases = [0x00808025, 0xafb1001c, 0x00a08825, 0xafb20020, 0xafbf0024,
+                    0x8c840004, 0x10800005, 0x00c09025]
+        slots = {}
+        for field in range(4, count * 4 + 1, 4):
+            if field > 4:
+                releases += [0x8e040000 | field, 0x10800004]
+            releases += [lw['free'], call, 0, gp]
+            slots[field] = len(releases) - 2
+        first = start - len(releases)*4
+        check_words(data, first, tuple(releases), 'deque destination releases')
         check_words(data, start, (lw['memset'], 0x24060000 | size, 0x00002825, call, 0x02002025),
                     'deque destination clear')
         resume = check_copies(start + 32, count)
-        # Stock has freed the old strings. Clear the whole aligned row, including padding,
-        # then fall through from each strdup to the next field. A NULL skips just its copy.
-        code = [0xae000000 | offset for offset in range(0, size, 4)]  # sw zero,offset(s0)
-        for field in range(4, count * 4 + 1, 4):
+        # Only the flags share a word with padding. Stock overwrites every other
+        # scalar in full, except that copying a row onto itself reads the cleared row.
+        if size == 88:
+            numbers = range(48, 84, 4)
+            tail = [0x8e220000, 0x8fbf0024, 0xae020000]
+            for offset in numbers:
+                tail += [0x8e220000 | offset, 0xae020000 | offset]
+            tail += [0x82220054, 0x8fb1001c, 0xa2020054]
+            check_words(data, resume, tuple(tail), 'deque song numbers and flag')
+            clear = [0xae000000 | offset for offset in (0, *numbers)]
+            code = [0x16110000 | (len(clear) + 1), 0xae000054, *clear]  # bne s0,s1,copies
+        else:
+            check_words(data, resume, (0x92220001, 0x8fbf0024, 0xa2020001, 0x92220000, 0x8fb1001c, 0xa2020000),
+                        'deque cover flags')
+            code = [0xae000000]
+        for field, slot in slots.items():
+            patch_word(data, first + slot*4, 0, 0xae000000 | field, 'clear the freed pointer')
             copy = (lw['strdup'], call, 0, gp, 0xae020000 | field)
             code += [0x8e240000 | field, 0x10800000 | len(copy), *copy]  # lw a0,field(s1); beqz a0,next
         code += [j(resume), 0]
