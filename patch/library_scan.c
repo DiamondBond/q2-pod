@@ -34,6 +34,7 @@ static struct {
     char last[0x400]; /* the last song walked that has bytes to read */
     /* the rows of files gone */
     const char *root;
+    unsigned root_len;
     unsigned *gone, gone_n;
     int fd;
 } ls __attribute__((section(".scratch")));
@@ -44,16 +45,19 @@ static int full_scan __attribute__((section(".scratch"))); /* the row's, taken b
  * path's with ASCII case aside, as the card's. The row's name is left out: it is the path's last
  * part, or a CUE track's title (stock 0x5d7e34), whose edit keeps the row and its place in the
  * album. */
-static unsigned long long song_key(const char *path, int start, int end, unsigned *file) {
+static unsigned long long song_key(const char *path, int start, int end, unsigned *file,
+                                   unsigned *length) {
     unsigned long long h = FNV64_SEED;
     unsigned dir = FNV_SEED, hash = 5381;
-    for (const char *p = path; *p; ++p) {
+    const char *p = path;
+    for (; *p; ++p) {
         unsigned c = (unsigned char)*p;
         h = (h ^ c) * 0x100000001b3ull; /* the row key keeps case */
         if (c - 'A' < 26u) c += 32;
         dir = (dir ^ c) * 16777619u;
         hash = hash * 33 + c;
     }
+    if (length) *length = (unsigned)(p - path);
     if (file) *file = hash & 0x3fffffff;
     h = (h ^ (unsigned)start) * 0x100000001b3ull;
     h = (h ^ (unsigned)end) * 0x100000001b3ull;
@@ -63,11 +67,16 @@ static unsigned long long song_key(const char *path, int start, int end, unsigne
 /* A file's size and time, or a CUE track's tags as its sheet was just read; 0 for a file that can't
  * be asked about. ponytail: a file changed with its size and time kept keeps its row; Full scan and
  * Scan specified folders read it. */
-static unsigned song_stamp(void *row) {
+static unsigned song_stamp(void *row, const char *path, unsigned len) {
     unsigned h = FNV_SEED, stat[3];
-    if (!duration_stat(P(row, REC_PATH), stat)) return 0;
-    /* what card_answers reads: an empty file reads the same without a card */
-    if (stat[0]) tk_snprintf(ls.last, sizeof ls.last, "%s", P(row, REC_PATH));
+    if (!duration_stat(path, stat)) return 0;
+    /* card_answers needs a private path after the walk. An empty file reads
+     * the same without a card. Reuse the length from hashing the path. */
+    if (stat[0]) {
+        if (len >= sizeof ls.last) len = sizeof ls.last - 1;
+        memcpy(ls.last, path, len);
+        ls.last[len] = 0;
+    }
     if (I(row, REC_CUE_START) || I(row, REC_CUE_END)) {
         static const unsigned char text[] = { REC_NAME, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24 };
         for (unsigned i = 0; i < sizeof text; ++i)
@@ -110,7 +119,7 @@ static int row_known(void *ctx, int n, char **v, char **c) {
         if (!v[i]) return 1;
     unsigned id = (unsigned)atoi(v[0]);
     return id >> 30 || !song_add(&ls.known, &ls.n, &ls.cap,
-                                 (song_t){ .key = song_key(v[1], atoi(v[2]), atoi(v[3]), 0),
+                                 (song_t){ .key = song_key(v[1], atoi(v[2]), atoi(v[3]), 0, 0),
                                            .id_or_path = id });
 }
 #define SONG_ROWS "select id,fileurl,time,time_end from songtable"
@@ -257,9 +266,12 @@ int scan_known(void *row) {
         ls.oom = 1; /* no key to know it by: no stamps */
         return 0;
     }
-    unsigned file;
-    unsigned long long key = song_key(path, I(row, REC_CUE_START), I(row, REC_CUE_END), &file);
-    song_t song = { .key = key, .id_or_path = file, .seen = 1, .stamp = song_stamp(row) };
+    unsigned file, len;
+    unsigned long long key =
+        song_key(path, I(row, REC_CUE_START), I(row, REC_CUE_END), &file, &len);
+    song_t song = {
+        .key = key, .id_or_path = file, .seen = 1, .stamp = song_stamp(row, path, len)
+    };
     unsigned i = song_at(ls.known, ls.n, song.key);
     /* N equal songs (two sheets for one image) keep N rows, as a full scan */
     while (i < ls.n && ls.known[i].key == song.key && ls.known[i].seen) ++i;
@@ -294,9 +306,8 @@ static int file_seen(const song_t *songs, unsigned n, unsigned long long key, un
 static int row_gone(void *ctx, int n, char **v, char **c) {
     if (toolsGetUserStop() || !v[0] || !v[1] || !v[2] || !v[3]) return 1;
     unsigned file;
-    unsigned long long key = song_key(v[1], atoi(v[2]), atoi(v[3]), &file);
-    unsigned i = song_at(ls.known, ls.n, key), id = (unsigned)atoi(v[0]), sx[64],
-             len = strlen(ls.root);
+    unsigned long long key = song_key(v[1], atoi(v[2]), atoi(v[3]), &file, 0);
+    unsigned i = song_at(ls.known, ls.n, key), id = (unsigned)atoi(v[0]), sx[64], len = ls.root_len;
     while (i < ls.n && ls.known[i].key == key && (ls.known[i].seen || ls.known[i].id_or_path != id))
         ++i;
     if (i == ls.n || ls.known[i].key != key) return 0;
@@ -313,7 +324,7 @@ static int row_gone(void *ctx, int n, char **v, char **c) {
 static int card_answers(void) {
     char path[0x440], *buf = calloc(2, 4096);
     if (!buf) return 0;
-    tk_snprintf(path, sizeof path, "/proc/self/fd/%d%s", ls.fd, ls.last + strlen(ls.root));
+    tk_snprintf(path, sizeof path, "/proc/self/fd/%d%s", ls.fd, ls.last + ls.root_len);
     int fd = open(path, 0x88000);         /* O_RDONLY | O_DIRECT | O_CLOEXEC */
     if (fd < 0) fd = open(path, 0x80000); /* a filesystem without it */
     int ok = fd >= 0 && read(fd, (void *)(((unsigned long)buf + 4095) & ~4095ul), 4096) > 0;
@@ -339,6 +350,8 @@ static int scan_ids(const unsigned *ids, unsigned count, int deleting) {
 static int scan_purge(void) {
     unsigned unseen = 0;
     int ok = 1;
+    ls.root_len = strlen(ls.root);
+    if (ls.root_len >= sizeof ls.last) return -1;
     for (unsigned i = 0; i < ls.n; ++i) unseen += !ls.known[i].seen;
     ls.fd = open(ls.root, 0x80000); /* O_RDONLY | O_CLOEXEC */
     if (ls.fd < 0) return -1;

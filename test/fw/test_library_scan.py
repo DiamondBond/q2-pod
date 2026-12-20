@@ -615,6 +615,17 @@ def test_an_empty_last_file_is_not_what_tells_the_card_answers(lib):
     assert asked == [b"/proc/self/fd/50/It's/o'ne.mp3"] and lib.stamps() == 7
 
 
+def test_the_card_check_keeps_the_last_paths_bytes_after_the_walk_reuses_its_row(lib):
+    path = f'{ROOT}/z/' + ('歌' * 80 + '/') * 4 + 'a' * 43 + '.flac'
+    assert len(path.encode()) == 1023
+    lib.card[path] = [100, 1, 'Last']
+    lib.during = lambda: C.memset(PATH_AT, 0, 1024)
+    asked = []
+    lib.fw.mock('fw_open', lambda p, *_: 50 if C.string_at(p) == ROOT.encode() else asked.append(C.string_at(p)) or 51)
+    lib.scan()
+    assert asked == [('/proc/self/fd/50' + path[len(ROOT):]).encode()]
+
+
 def test_a_failed_insert_of_stocks_undoes_updates_which_are_done_again(lib):
     """Its ROLLBACK takes the open transaction's rows; a sheet's new rows may be lost with it, so the image's old one stays."""
     image = f'{ROOT}/A/image.flac'
