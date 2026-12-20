@@ -171,8 +171,9 @@ def table(stock, work):
         spans['demo', name] = 13 * 4
         spans['demo', start] = path - start
         spans['demo', path] = 14 * 4  # through the gp restore
-    for start in M3U_STRINGS[:2]:
-        spans['demo', start] = 13 * 4
+    for start, end in zip(M3U_STRINGS, M3U_STRINGS[1:]):
+        spans['demo', start] = end - start
+    spans['demo', M3U_STRINGS[-1]] = 16  # release through the loop's delay slot
     rows, loose = [], []
     for (i, y), used in sorted(users.items()):
         b = list(bins)[i]

@@ -2182,6 +2182,23 @@ char *ringnav_listing_path(const char *dir, const char *name, char *path) {
     return path;
 }
 
+/* toolsGetDirectoryM3u8 already found the final dot. The stack buffer holds
+ * only the display name, and the temporary row owns the path until the push.
+ * Unlike toolsLoadDirectory, this listing always inserts a slash. */
+char *ringnav_playlist_path(const char *dir, const char *name, const char *dot, char *title) {
+    unsigned n = strlen(dir), len = strlen(name), stem = (unsigned)(dot - name);
+    if (n + len + 2 > 512) return 0; /* V1.39's path buffer, including the NUL */
+    char *path = calloc(n + len + 2, 1);
+    if (!path) return 0;
+    /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): the name below supplies the NUL */
+    memcpy(path, dir, n);
+    path[n] = '/';
+    memcpy(path + n + 1, name, len + 1);
+    memcpy(title, name, stem);
+    title[stem] = 0;
+    return path;
+}
+
 /* Stock passes its audio extension list and the final dot suffix in folder and scan paths.
  * Keep every existing format; TagLib's FileRef already dispatches M4B to MP4. */
 char *ringnav_audio_extension(const char *formats, const char *ext) {

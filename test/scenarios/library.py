@@ -277,6 +277,7 @@ class LibraryRowMachine(Machine):
             self.handlers.pop(syms[name])
         self.word(0xa3f74c, 0x1000014)  # malloc and free after lazy binding
         self.handlers[0x1000014] = 'row:malloc'
+        self.handlers[syms['calloc@GLIBC_2.0']] = 'row:calloc'
         self.handlers[0x1000010] = 'row:free'
         self.handlers[syms['strcpy@GLIBC_2.0']] = 'row:strcpy'
         self.handlers[syms['strcat@GLIBC_2.0']] = 'row:strcat'
@@ -303,11 +304,13 @@ class LibraryRowMachine(Machine):
         if not name.startswith('row:'): return super().hook(u, address, size, unused)
         a, b = (u.reg_read(r) for r in REGS[:2])
         result = 0
-        if name in ('row:malloc', 'row:strdup'):
+        if name in ('row:malloc', 'row:calloc', 'row:strdup'):
             if self.fail_copy:
-                assert name == 'row:strdup' and not self.live
+                assert name in ('row:strdup', 'row:calloc') and not self.live
                 return self.returns(0, clobber=True)
-            result = self.alloc(a) if name == 'row:malloc' else self.string(self.text(a))
+            if name == 'row:calloc': result = self.alloc(a*b)
+            elif name == 'row:malloc': result = self.alloc(a)
+            else: result = self.string(self.text(a))
             self.duplicates += name == 'row:strdup'
             self.live.add(result)
         elif name == 'row:free':
@@ -381,7 +384,7 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
 passed()
 
-# Run a directory or playlist entry from its row clear up to the next readdir.
+# Run a directory or playlist entry up to the next readdir.
 # Spoil the stack and dirent before reading what the deque kept.
 def listing_row(m, kind, directory, filename, fail=False):
     m.reset_rows(fail)
@@ -390,8 +393,9 @@ def listing_row(m, kind, directory, filename, fail=False):
     m.u.mem_write(entry + 11, filename.encode() + b'\0')
     m.word(dest, 42)
     if kind == 0:  # toolsGetDirectoryM3u8
-        begin, end = 0x5d99fc, 0x5d9984
-        regs = (0, entry + 11, 0, 42, m.string(directory), 0, m.string('/'), m.string('%s') + 1180)
+        begin, end = 0x5d99a8, 0x5d9984
+        m.u.reg_write(UC_MIPS_REG_V0, entry)
+        regs = (0, 0, 0, 42, m.string(directory), m.string('.m3u8'), m.string('/'), m.string('%s') + 1180)
         m.word(sp + 16, 0xa40120)
     else:
         begin, end = (0x5d92d8 if kind == 1 else 0x5d8ccc), 0x5d8a0c
@@ -414,19 +418,25 @@ for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub')
                                   (8, '/' + 'a'*1019, 'x'), (4, '/' + 'a'*1020, 'x'),
                                   (1, '/' + 'a'*1018 + '/', 'x'), (1, '/' + 'a'*1019 + '/', 'x'),
                                   (4, '/', '音楽'), (8, '/歌/', 'か\u3099.mp3'),
-                                  (0, '/m', '歌.live.m3u8')):
+                                  (0, '/m', '歌.live.m3u8'), (0, '/m/', 'Mix.M3U'), (0, '/', '.m3u8'),
+                                  (0, '/' + 'a'*503, 'x.m3u8')):
     original = listing_row(stock_rows, kind, directory, filename)
     current = listing_row(new_rows, kind, directory, filename)
     assert current and current == original
     assert new_rows.frees == 1 and stock_rows.frees == len(new_rows.live)
-    assert new_rows.duplicates == len(new_rows.live) + 1
+    assert new_rows.duplicates == len(new_rows.live) + bool(kind)
     if kind and current[3]:
         assert stock_rows.appends == 2 - directory.endswith('/') and not new_rows.appends
         assert current[3] == (directory.rstrip('/') + '/' + filename).encode()
-    if kind == 0: assert current[2:4] == ['歌.live'.encode(), '/m/歌.live.m3u8'.encode()]
+    if kind == 0:
+        assert current[2:4] == [filename.rsplit('.', 1)[0].encode(), (directory + '/' + filename).encode()]
+        assert stock_rows.appends == 2 and not new_rows.appends
+        assert sum(c[0].startswith('strrchr@') for c in new_rows.calls) == 1
+        assert not any(c[0] == 'memset' and c[3] == 512 for c in new_rows.calls)
     if kind == 8 and directory == '/m': assert current[2:4] == ['が.flac'.encode(), ('/m/' + filename).encode()]
     if filename == 'x': assert bool(current[3]) == (len(directory) == 1020)
     assert listing_row(new_rows, kind, directory, filename, fail=True) is None and not new_rows.frees
+assert listing_row(new_rows, 0, '/' + 'a'*504, 'x.m3u8') is None and not new_rows.frees
 passed()
 
 # Each entire queue loop, including non-songs on both sides of the selected song.

@@ -861,8 +861,6 @@ PNG_GUARDS = (
 # the rows' array after its malloc; and PNG_GRAY_FAIL's branch lands on fclose(the file) and the return of -1.
 PNG_GRAY_WORDS = ((0x5cf8d4, (0xafa20054,)), (0x5cf9a4, (0xafa2004c,)),
                   (0x5cf7d0, (0x8f99faac, 0x0320f809, 0x8fa40048, 0x1000ffec, 0x2402ffff)))
-# The bal toolsTrimLeft on each name copy in the two library name comparators (0x5d0808, 0x5d1120, the
-# Chinese and other-language sorts); they become jal ringnav_sort_key, which also drops a leading article.
 SCAN_REFRESH = (0x5e0488, 0x0411fd8d)  # toolsLoadAllFile's existing-song check, each song's
 # toolsLoadAllFile's call of itself for a subfolder (jalr) and its listing of the folder again after it (bal, its delay
 # slot's move harmless), in the one deque all folders shared: ringnav_scan_subfolder gives each subfolder its own.
@@ -898,6 +896,8 @@ COPY_CALLS = ((0x5bfda4, 0x24c6fb5c), (0x5cdc24, 0x24c606ac), (0x5cf378, 0x24c60
 # localmusic_playlist_row_on_click's tk_thread_create(localmusic_playlist_add_selected, 0), the picker's add of the
 # marked rows: jal ringnav_playlist_add (playlists.c), which adds one marked song on the UI thread.
 PLAYLIST_ADD_THREAD = 0x4b4cd0
+# The bal toolsTrimLeft on each name copy in the two library name comparators (0x5d0808, 0x5d1120, the
+# Chinese and other-language sorts); they become jal ringnav_sort_key, which also drops a leading article.
 SORT_TRIMS = (0x5d0900, 0x5d096c, 0x5d1218, 0x5d1284)
 # utf8_to_pinyin's three appends: ASCII, DEL and a table lookup.
 PINYIN_APPENDS = (0x7740dc, 0x774144, 0x77423c)
@@ -935,7 +935,8 @@ DEQUE_STRINGS = ((0x5ca244, 11),  # stsonginfo_copy
 # toolsLoadDirectory: name copy, path length check, path copy and buffer register.
 DIRECTORY_STRINGS = ((0x5d8ce8, 0x5d8d34, 0x5d8de4, 21), (0x5d92f4, 0x5d9340, 0x5d93f0, 18))
 DIRECTORY_FREE = 0x5d8e58  # both branches
-M3U_STRINGS = (0x5d9a70, 0x5d9af8, 0x5d9b48)  # toolsGetDirectoryM3u8: path, name, release
+# toolsGetDirectoryM3u8: suffix test, path setup, path and name copies, release.
+M3U_STRINGS = (0x5d99a8, 0x5d9a14, 0x5d9a70, 0x5d9af8, 0x5d9b48)
 # V1.39's SQLite row callbacks: the branch or strlen call with the id store in its delay
 # slot, where the text copies end, the toolsFreeStSongInfo call, the register holding argv
 # ($s0 or $s2), and the column for each stSongInfo string from REC_NAME to REC_ALBUM_ARTIST.
@@ -2619,6 +2620,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_listing_path',
+        '--undefined=ringnav_playlist_path',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -2851,42 +2853,66 @@ def patch_pinyin(data, lw, syms):  # pragma: no mutate block
                 0x2442ffff, branch(0x10000000, at + 20, at + 36), 0xafc20034)
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
 
-def patch_sort_digits(data, lw, numbers, sort_copy):  # pragma: no mutate block
+def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mutate block
+    """V1.39 copies into two 1 KB buffers. Keep the trim and blank-title fallback in place."""
+    from ipod import branch, patch_word
+    title, folder = key == 'title', key == 'folder'
+    setup = start - (264 if title else 160)
+    if folder:
+        check_words(data, setup - 4, (lw['memset'],), 'folder sort clear')
+    else:
+        # Both paths through the record type checks load memset for the first clear.
+        check_words(data, setup - 92, (lw['memset'],), 'song sort clear')
+        check_words(data, setup - 68, (lw['memset'], 0x8ca30034, 0x1462000f, 0x27b01060),
+                    'song sort clear for type 8')
+
+    zeros = tuple(range(0xafa01680, 0xafa016a0, 4))
+    if title:
+        # Each title goes through toolsTrimLeft. Only an empty result loads the file name.
+        def fallback(at, row, arg, load):
+            return (0x8fbc0020, lw['toolsTrimLeft'], branch(0x04110000, at, trim), arg,
+                    load, 0x14400008, 0x8fbc0020, lw['snprintf'], 0x2666fb64, row, 0x24050400,
+                    0x0320f809, arg, 0x8fbc0020)
+        check_words(data, setup, (
+            0x27b01060, 0x24060400, 0x00002825, 0x0320f809, 0x02002025, 0x24050400, 0x8fbc0020,
+            0x02002025, 0x8e270010, 0x8f938020, lw['snprintf'], 0x0320f809, 0x2666fb64,
+            *fallback(setup + 60, 0x8e270008, 0x02002025, 0x83a21060),
+            lw['memset'], 0x27b10c60, 0x24060400, 0x00002825, 0x0320f809, 0x02202025,
+            0x2666fb64, 0x8fbc0020, 0x24050400, 0x8e870010, lw['snprintf'], 0x0320f809, 0x02202025,
+            *fallback(setup + 168, 0x8e870008, 0x02202025, 0x83a20c60)), 'sort title buffers')
+        clears, copies = (12, 124), (44, 96, 152, 204)
+        # The title sorts interleave the old loop's register setup with the eight stores.
+        zeros = (0x0000b025, zeros[0], 0x0000a825, zeros[1], 0x2413ffff, zeros[2], 0x27b40028, *zeros[3:])
+    else:
+        check_words(data, setup, (
+            0x27b01060, 0x24060400, 0x00002825, 0x0320f809, 0x02002025, 0x24050400, 0x8fbc0020,
+            0x02002025, 0x8e270008, 0x27b10c60, 0x2415ffff if folder else 0x0000a825, 0x27b60028,
+            0x8f948020, lw['snprintf'], 0x0320f809, 0x2686fb64, 0x24060400, 0x8fbc0020, 0x00002825,
+            lw['memset'], 0x0320f809, 0x02202025, 0x2686fb64, 0x8fbc0020, 0x24050400, 0x8e670008,
+            0x02202025, 0x0000a025, lw['snprintf'], 0x0320f809, 0x00009825 if folder else 0x2413ffff,
+            0x8fbc0020), 'sort file name buffers')
+        clears, copies = (12, 80), (56, 116)
+
+    # Both integers are written before either is read. Leave the pinyin output clears alone.
+    entry = start - 4 * len(zeros)
+    check_words(data, entry, zeros, 'sort digit buffers')
+    for offset in clears:
+        patch_word(data, setup + offset, 0x0320f809, 0, 'the sort copy terminates the key')
+    for offset in copies:
+        patch_word(data, setup + offset, 0x0320f809, jal(sort_copy), 'copy the sort key without formatting')
+    return entry
+
+def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
     """Check both V1.39 scans and their consumers before sharing name_sort.c's prefix test."""
     from ipod import branch, patch_word
     def step(reg): return 0x24000001 | reg << 21 | reg << 16  # addiu reg,reg,1
 
-    # lw s4,-32736(gp) and addiu a2,s4,-1180 in both file name copies.
+    # lw s3 or s4,-32736(gp) and addiu a2,s3 or s4,-1180 in each comparator.
     fmt = fileoff(data, word(data, GP - 32736) - 1180)
-    check(data[fmt:fmt+3] == b'%s\0', 'unexpected file name sort format')
+    check(data[fmt:fmt+3] == b'%s\0', 'unexpected sort format')
     for start, clear, left, right, key, jp in SORT_DIGITS:
         folder = key == 'folder'
-        entry = start
-        if key != 'title':
-            # Both file names go straight to snprintf(buf, 1024, "%s", name).
-            # Only the terminated strings are used. Leave the pinyin output clears alone.
-            if folder:
-                check_words(data, start - 164, (lw['memset'],), 'folder sort clear')
-            else:
-                check_words(data, start - 252, (lw['memset'],), 'file sort clear')
-                check_words(data, start - 228, (lw['memset'], 0x8ca30034, 0x1462000f, 0x27b01060),
-                            'file sort clear for songs')
-            check_words(data, start - 160, (
-                0x27b01060, 0x24060400, 0x00002825, 0x0320f809, 0x02002025, 0x24050400, 0x8fbc0020,
-                0x02002025, 0x8e270008, 0x27b10c60, 0x2415ffff if folder else 0x0000a825, 0x27b60028,
-                0x8f948020, lw['snprintf'], 0x0320f809, 0x2686fb64, 0x24060400, 0x8fbc0020, 0x00002825,
-                lw['memset'], 0x0320f809, 0x02202025, 0x2686fb64, 0x8fbc0020, 0x24050400, 0x8e670008,
-                0x02202025, 0x0000a025, lw['snprintf'], 0x0320f809, 0x00009825 if folder else 0x2413ffff,
-                0x8fbc0020), 'sort file name buffers')
-            for at in (start - 148, start - 80):
-                patch_word(data, at, 0x0320f809, 0, 'the sort copy terminates the key')
-            for at in (start - 104, start - 44):
-                patch_word(data, at, 0x0320f809, jal(sort_copy), 'copy the file name without formatting')
-            # Both integers are written before either is read. Start at the eight
-            # clears of the old digit strings. Title sorts interleave other setup.
-            entry = start - 32
-            check_words(data, entry, tuple(range(0xafa01680, 0xafa016a0, 4)), 'sort digit buffers')
-
+        entry = patch_sort_buffers(data, lw, start, key, syms['toolsTrimLeft'], ps['ringnav_sort_copy'])
         # Guard the entire original block, including the two loop backs and their slots.
         x, _, first, _ = left
         y, _, second, _ = right
@@ -2932,12 +2958,16 @@ def patch_sort_digits(data, lw, numbers, sort_copy):  # pragma: no mutate block
             0x8fbc0020, lw['atoi'], 0x0320f809, 0x27a41690, 0x27a41680, 0x8fbc0020, *convert, 0x0053182a),
             'sort prefix and number comparison')
         compare = start + 332 + 4 * len(convert)
-        code = (0x02002025, 0x02202825, jal(numbers), 0x27a61680,  # a0=s0, a1=s1, a2=old digit buffer
+        code = (0x02002025, 0x02202825, jal(ps['ringnav_sort_numbers']), 0x27a61680,  # a0=s0, a1=s1, a2=old digit buffer
                 0x8fbc0020, branch(0x10400000, entry + 20, start + 268), first << 11 | 0x25,
                 0x8fb31680, j(compare), 0x8fa21684)  # s3=left number, v0=right number
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, entry), *code)
 
-def patch_listing_strings(data, lw, syms, listing_path):  # pragma: no mutate block
+    for address in SORT_TRIMS:
+        patch_word(data, address, branch(0x04110000, address, syms['toolsTrimLeft']),
+                   jal(ps['ringnav_sort_key']), 'sort without a leading article')
+
+def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     """Keep one mutable copy per listing row. The other string lasts through the push on the stack."""
     from ipod import branch, patch_word
     call = 0x0320f809
@@ -2948,14 +2978,13 @@ def patch_listing_strings(data, lw, syms, listing_path):  # pragma: no mutate bl
         check_words(data, start, expected, 'listing string copy')
         return start + 4 * len(expected)
 
-    def own(start, field, gp, release_at):
-        resume = check_copy(start, 16, field, gp)
+    def own_name(start):
+        resume = check_copy(start, 16, 3152, gp)
         patch_word(data, start, lw['strlen'], lw['strdup'], 'duplicate the listing string')
-        # No other field owns anything yet. On failure take the loop back before
-        # passing a null name to kana composition or pushing a playlist without a path.
-        patch_word(data, start + 16, lw['malloc'], branch(0x10400000, start + 16, release_at + 8),
+        # On failure take the loop back before passing a null name to kana composition.
+        patch_word(data, start + 16, lw['malloc'], branch(0x10400000, start + 16, DIRECTORY_FREE + 8),
                    'skip a listing entry on allocation failure')
-        patch_word(data, start + 20, call, 0xafa20000 | field, 'store the duplicate')
+        patch_word(data, start + 20, call, 0xafa20c50, 'store the duplicate')
         patch_word(data, start + 24, 0x24440001, j(resume), 'skip the second string walk')
         patch_word(data, start + 28, 0x02002825, 0, 'listing jump delay slot')
 
@@ -2986,9 +3015,9 @@ def patch_listing_strings(data, lw, syms, listing_path):  # pragma: no mutate bl
             0x02221021, 0x8043ffff, 0x2402002f, 0x10620007, gp, 0x8f858020, arg, lw['strcat'],
             call, 0x24a5b950, gp, lw['strcat'], 0x02002825, call, arg, gp), 'listing path setup')
         check_words(data, resume, (gp,), 'listing path return')
-        own(name, 3152, gp, DIRECTORY_FREE)
+        own_name(name)
         # ringnav_listing_path(s1, s0, sp+72) returns the borrowed buffer or NULL.
-        struct.pack_into('<6I', data, fileoff(data, start), 0x02202025, 0x02002825, jal(listing_path),
+        struct.pack_into('<6I', data, fileoff(data, start), 0x02202025, 0x02002825, jal(ps['ringnav_listing_path']),
                          0x27a60048, j(resume), 0xafa20c54)
     check_words(data, DIRECTORY_FREE - 24, (lw['_deque_push_front'], call, 0, 0x02e02025, gp),
                 'folder push')
@@ -2999,15 +3028,30 @@ def patch_listing_strings(data, lw, syms, listing_path):  # pragma: no mutate bl
                              branch(0x10000000, file + 36, DIRECTORY_FREE - 4), gp), 'file push')
     release(DIRECTORY_FREE, 3152, 0, 0x1000feea, gp)
 
-    # Playlist import reuses the path buffer for the name without its extension.
-    path, name, at = M3U_STRINGS
+    # Both extension checks leave strrchr's result at sp+624, just past the cleared row.
+    suffix, start, path, name, at = M3U_STRINGS
     gp = 0x8fbc0010
-    check_words(data, name + 52, (0x03c02825, gp, lw['_deque_push_back'], call, 0x02602025, gp),
-                'playlist push')
-    own(path, 548, gp, at)
+    check_words(data, suffix, (
+        lw['strrchr'], 0x2451000b, 0x2405002e, call, 0x02202025, gp, 0x1040fff0, 0x00402025,
+        lw['strcasecmp'], 0x02a02825, call, 0xafa20270, 0x10400008, gp, 0x8f858020, lw['strcasecmp'],
+        0x8fa40270, call, 0x24a513c4, 0x1440ffe3, gp, lw['memset'], 0x27be0218, 0x24060058,
+        0x00002825, call, 0x03c02025), 'playlist extension and row')
+    check_words(data, start, (
+        0x27b00018, gp, 0x24060200, 0x00002825, lw['memset'], call, 0x02002025,
+        0x02802825, gp, lw['strcpy'], call, 0x02002025, 0x02c02825, gp, lw['strcat'], call,
+        0x02002025, 0x02202825, gp, lw['strcat'], call, 0x02002025, gp), 'playlist path')
+    end = check_copy(path, 16, 548, gp)
+    check_words(data, end, (
+        0x24060200, gp, 0x00002825, lw['memset'], call, 0x02002025, 0x26e6fb64, gp, 0x24050200,
+        0x02203825, lw['snprintf'], call, 0x02002025, 0x2405002e, gp, lw['strrchr'], call,
+        0x02002025, 0x10400002, gp, 0xa0400000), 'playlist title')
     resume = check_copy(name, 16, 544, gp)
-    patch_word(data, name, lw['strlen'], j(resume), 'borrow the playlist name')
-    patch_word(data, name + 4, call, 0xafb00220, 'store the borrowed name')
+    check_words(data, resume, (0x03c02825, gp, lw['_deque_push_back'], call, 0x02602025, gp),
+                'playlist push')
+    # Keep s0=sp+24 and the gp restore. Borrow the title and skip a failed allocation.
+    code = (0x02802025, 0x02202825, 0x8fa60270, jal(ps['ringnav_playlist_path']), 0x02003825,
+            branch(0x10400000, start + 28, at + 8), 0xafa20224, j(resume), 0xafb00220)
+    struct.pack_into(f'<{len(code)}I', data, fileoff(data, start + 8), *code)
     release(at, 548, 0x03c02025, 0x1000ff8c, gp)
 
 def patch_row_count(data, lw, size, body, back, slot, arg, index, saved):  # pragma: no mutate block
@@ -3484,9 +3528,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, PLAYLIST_ADD_THREAD-4) == lw['tk_thread_create'] and word(raw_demo, PLAYLIST_ADD_THREAD+4) == 0x248448c0,
           'playlist add: expected tk_thread_create(localmusic_playlist_add_selected)')  # addiu a0, a0, 0x4750
     patch_word(patched, PLAYLIST_ADD_THREAD, 0x0320f809, jal(ps['ringnav_playlist_add']), "one song's add runs on the UI thread")
-    patch_listing_strings(patched, lw, syms, ps['ringnav_listing_path'])
+    patch_listing_strings(patched, lw, syms, ps)
     patch_deque_strings(patched, lw)
-    patch_sort_digits(patched, lw, ps['ringnav_sort_numbers'], ps['ringnav_sort_copy'])
+    patch_sort_digits(patched, lw, syms, ps)
     patch_pinyin(patched, lw, syms)
     # SQLite's strings live through the callback. Borrow them for the row at sp+24:
     # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's
@@ -3509,9 +3553,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         for address in calls:
             check(word(raw_demo, address-distance) == lw['algo_sort_if'], 'record sort: expected the algo_sort_if import')
             patch_word(patched, address, 0x0320f809, jal(ps['ringnav_record_sort']), "sort a list's rows by moving their bytes")
-    for address in SORT_TRIMS:
-        patch_word(patched, address, branch(0x04110000, address, syms['toolsTrimLeft']),
-                   jal(ps['ringnav_sort_key']), 'sort without a leading article')
     for address, name in ALBUM_ART:
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'same-named albums apart in art')
     for row in ALBUM_ART_ROW:

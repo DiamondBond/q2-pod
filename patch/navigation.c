@@ -3478,15 +3478,6 @@ int ringnav_shuffle(int forward) {
     return result;
 }
 
-/* Replaces the name comparators' toolsTrimLeft calls (SORT_TRIMS): each trims its own copy of a
- * name, which then sorts without its article. */
-void ringnav_sort_key(char *s) {
-    toolsTrimLeft(s);
-    unsigned n = article(s);
-    if (n)
-        for (char *d = s; (*d = d[n]); ++d) {}
-}
-
 /***************************************************************************************************
  * Window paint and key press
  **************************************************************************************************/

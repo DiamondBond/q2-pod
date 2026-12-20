@@ -23,6 +23,7 @@
   - The wheel reaches every row in Ratings, Long Songs, Era album lists and Edit Playlist. After a move or removal in a long playlist, Centre acts on the highlighted song.
   - Building long queues, shuffling songs within albums and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - Sorting file names skips the search for numbers once the names differ. **Play Next**, **Previous Album** and removing songs move fewer records in large queues.
+  - Sorting large libraries and importing playlists take less work. Playlist import skips files whose full path exceeds 511 bytes.
   - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
   - **Home Tunnel** is in the App Store. Use your home music servers on other Wi-Fi networks. Set it up in **System settings → Network → Home Tunnel**.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.

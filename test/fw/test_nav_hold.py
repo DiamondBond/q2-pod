@@ -4306,11 +4306,13 @@ def test_next_in_stocks_shuffle_is_the_track_drawn_ahead_for_crossfade(fw, recs,
     (b'The Beatles', b'Beatles'), (b'A Tribe Called Quest', b'Tribe Called Quest'), (b'An Horse', b'Horse'),
     (b'THE WHO', b'WHO'), (b'the the', b'the'), (b'Theory', b'Theory'), (b'The', b'The'), (b'The ', b'The '),
     (b'The  Band', b'The  Band'), (b'Anna', b'Anna'), (b'A', b'A'), (b'', b''),
+    (b' \t\r\nThe Cure', b'Cure'), (b' \r\t\n', b''), (b' \vA Band', b'\vA Band'),
+    (b'\tA  Band', b'A  Band'), (b' An Apple', b'Apple'),
 ])
 def test_a_names_article_is_left_out_of_its_sort(fw, name, key):
     s = C.create_string_buffer(name, 32)
     fw.fn('ringnav_sort_key', None, C.c_char_p)(s)
-    assert s.value == key and len(fw.calls('toolsTrimLeft')) == 1
+    assert s.value == key and not fw.calls('toolsTrimLeft')
 
 
 # The charge limit (charge_poll): charging stops at CHARGE_STOP and is handed back at CHARGE_RESUME.

@@ -16,6 +16,14 @@ static const char *trimmed(const char *s) {
     return s;
 }
 
+/* SORT_TRIMS and Cover Flow pass writable copies. Skip blanks and the article
+ * together so a name moves at most once. */
+void ringnav_sort_key(char *s) {
+    const char *key = trimmed(s);
+    key += article(key);
+    if (key != s) memmove(s, key, strlen(key) + 1);
+}
+
 static unsigned sort_initial(const char *s) {
     const unsigned char *p = (const unsigned char *)s;
     unsigned c = *p++;
@@ -129,7 +137,7 @@ numbers_at(const unsigned char *a, const unsigned char *b, unsigned i, unsigned 
     return 1;
 }
 
-/* The folder and file comparators use snprintf only for "%s", and ignore its result.
+/* The sort comparators use snprintf only for "%s", and ignore its result.
  * Keep glibc's spelling of a missing name and the 1 KB buffer's byte limit. */
 void ringnav_sort_copy(char *dst, unsigned size, const char *format, const char *name) {
     if (!size) return;

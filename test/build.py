@@ -510,13 +510,12 @@ def row_guards(path, stock, payload):
                 raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
 
     sort_sites = [build.word(stock, build.GP - 32736) - 1180]  # snprintf's "%s"
-    for start, clear, _, _, key, jp in build.SORT_DIGITS:
-        sort_sites.append(start - clear)
-        if key != 'title':
-            sort_sites.extend(range(start - 160, start, 4))
-            sort_sites.extend(start - d for d in ((164,) if key == 'folder' else (252, 228, 224, 220, 216)))
+    for start, _, _, _, key, jp in build.SORT_DIGITS:
+        setup = start - (264 if key == 'title' else 160)
+        sort_sites.extend(range(setup, start, 4))
+        sort_sites.extend(setup - d for d in ((4,) if key == 'folder' else (92, 68, 64, 60, 56)))
         sort_sites.extend(range(start, start + (352 if key == 'folder' and not jp else 348), 4))
-    rejects(build.patch_sort_digits, sort_sites, payload['ringnav_sort_numbers'], payload['ringnav_sort_copy'])
+    rejects(build.patch_sort_digits, sort_sites, syms, payload)
     pin = syms['utf8_to_pinyin']
     rejects(build.patch_pinyin, [*range(pin + 24, pin + 40, 4),
                                  *(at + i for at in build.PINYIN_APPENDS
@@ -526,12 +525,13 @@ def row_guards(path, stock, payload):
     rejects(build.patch_deque_strings, owned + [site for size, at, release, *_ in build.QUEUE_ROWS
                                                 for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
     rejects(build.patch_cover_rows, [back + 4 for *_, back, slot in build.COVER_ROWS])
-    listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE, *build.M3U_STRINGS]
+    listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE]
+    listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
     for name, start, path_copy, _ in build.DIRECTORY_STRINGS:
         listing.extend(range(name, name + 52, 4))
         listing.extend((name + 64, name + 68))
         listing.extend(range(start, path_copy + 56, 4))
-    rejects(build.patch_listing_strings, listing, syms, payload['ringnav_listing_path'])
+    rejects(build.patch_listing_strings, listing, syms, payload)
 
 def library_queries(stock, demo):
     """V1.39's format strings in place. Its existence callback wants 18 columns and only needs one row."""

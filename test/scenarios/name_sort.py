@@ -81,7 +81,7 @@ number_pairs = [(b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac',
 for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510),
                  (0x5ce954, 0x5ce954), *zip(ENTRY, STOCK)):
     files = [(b'x' * 1023 + b'Z', b'x' * 1023 + b'A'), (b'a' * 1022 + '歌'.encode(), b'a' * 1022 + b'Z'),
-             (None, b'(null)'), (b'', None)] if old not in ENTRY else []
+             (None, b'(null)'), (b'', None)]
     for a, b in ((b'', b'x'), (b'1', b'2'), (b'X2', b'X10'), (b'x02', b'x2'),
                  (b'X2', b'x10'), (b'XYZ', b'XY9'), (b'X1y3', b'X1y12'),
                  (b'X2147483646', b'X2147483647'), (b'x2147483648', b'x2147483647'),
@@ -100,15 +100,24 @@ for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510
             original.formats = m.formats = 0
             before = m.insns
             assert original.less(old, first, second) == m.less(new, left, right), (hex(old), a, b)
-            if old not in ENTRY:
-                assert original.formats == 2 and m.formats == 0
-                assert not any(c[0] == 'memset' and c[3] == 1024 for c in m.calls)
-                for offset in (3168, 4192):
-                    assert m.raw(frame + offset) == original.raw(frame + offset)
+            fallbacks = (a, b).count(b'') if old in ENTRY else 0
+            assert original.formats == 2 + fallbacks and m.formats == 0
+            assert not any(c[0] == 'memset' and c[3] == 1024 for c in m.calls)
+            for offset in (3168, 4192):
+                assert m.raw(frame + offset) == original.raw(frame + offset)
             if a and len(a) == 1023:
                 assert sum(c[0].startswith('strlen@') for c in original.calls) >= 2048
                 assert sum(c[0].startswith('strlen@') for c in m.calls) <= 2
                 if a[0] != b[0]: assert m.insns - before < 1000  # stop at the first difference
+    if old in ENTRY:
+        # Both blank titles fall back to untrimmed file names. Neither source may change.
+        rows = ((b' \t\n\r', b' The Cure', 8), (b'', b'x' * 1024, 8))
+        original.formats = m.formats = 0
+        assert original.less(old, *original.records(*rows)) == m.less(new, *m.records(*rows))
+        assert original.formats == 4 and not m.formats
+        for offset, r, (title, file, _) in zip((4192, 3168), m.recs, rows):
+            assert m.raw(frame + offset) == original.raw(frame + offset) == file[:1023]
+            assert m.raw(m.get(r + 16)) == title and m.raw(m.get(r + 8)) == file
 passed()
 assert len(CASES) > 60
 for label, a, b, default, japanese, handed in CASES:

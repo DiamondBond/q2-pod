@@ -575,9 +575,11 @@ demo	0x5d9340	0xb0	toolsLoadDirectory	the load of $25 for 12th of 15 calls to st
 demo	0x5d93f0	0x38	toolsLoadDirectory	the load of $25 for 15th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d9428	0x4	toolsLoadDirectory	the load of $25 for 2nd of 2 calls to _deque_push_back, after ".Iso"; tools/build.py patch_listing_strings
 demo	0x5d9510	0x4	toolsLoadDirectory	the only call to algo_sort_if, after ".Iso"; tools/build.py RECORD_SORTS
-demo	0x5d9a70	0x34	toolsGetDirectoryM3u8	the load of $25 for 1st of 2 calls to strlen, after ".m3u"; tools/build.py M3U_STRINGS
-demo	0x5d9af8	0x34	toolsGetDirectoryM3u8	the load of $25 for 2nd of 2 calls to strlen, after ".m3u"; tools/build.py M3U_STRINGS
-demo	0x5d9b48	0x4	toolsGetDirectoryM3u8	the only call to toolsFreeStSongInfo, after ".m3u"; tools/build.py M3U_STRINGS
+demo	0x5d99a8	0x6c	toolsGetDirectoryM3u8	the load of $25 for 1st of 2 calls to strrchr, after ".m3u8"; tools/build.py M3U_STRINGS
+demo	0x5d9a14	0x5c	toolsGetDirectoryM3u8	`addiu $16, $sp, 0x18`, before 2nd of 3 calls to memset, after ".m3u"; tools/build.py M3U_STRINGS
+demo	0x5d9a70	0x88	toolsGetDirectoryM3u8	the load of $25 for 1st of 2 calls to strlen, after ".m3u"; tools/build.py M3U_STRINGS
+demo	0x5d9af8	0x50	toolsGetDirectoryM3u8	the load of $25 for 2nd of 2 calls to strlen, after ".m3u"; tools/build.py M3U_STRINGS
+demo	0x5d9b48	0x10	toolsGetDirectoryM3u8	the only call to toolsFreeStSongInfo, after ".m3u"; tools/build.py M3U_STRINGS
 demo	0x5d9c24	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (1st of 12 such), before 2nd of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py build
 demo	0x5d9c50	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (2nd of 12 such), before 3rd of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py build
 demo	0x5d9d7c	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (3rd of 12 such), before 4th of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py ICONV_WORDS
