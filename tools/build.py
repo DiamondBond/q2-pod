@@ -784,6 +784,8 @@ BT_TRACK = (0x4feab8, 0x0320f809)
 BT_SERVICE = ((0x501164, 0x0411f6a0), (0x5013fc, 0x0411f5fa))
 # on_wm_timer_dialog's bal navigator_to, the delay slot completing "bluetoothrecv_page".
 BT_RECEIVE_OPEN = (0x4f5104, 0x04110992)
+BT_PROMPT = 0x4fd738  # prompt callback, after the type 5 check
+BT_PAIR_CODE = 0x4f563c  # on_wm_timer_dialog, msg_paircode's navigator_to_with_context
 # player_parsecover_thd's jalr toolsGetExternCover (lw $t9 at 0x52177c; Now Playing's folder art, after its
 # embedded art failed) becomes jal coverflow_player_cover, which gives ffmpeg what stock's decoder refuses.
 PLAYER_COVER = (0x52178c, 0x0320f809)
@@ -2543,6 +2545,7 @@ CONTEXT_DATA = {'bt_showcoding': 4, 'bt_a2dp_direction': 4, 'g_memory_info': 347
                 # the lock screen's picture (SYSSET SCREENSAVERPATH) and the picker's list
                 'g_screensaver_picture': 256, 'p_deque_screensaverlist': 4,
                 'localBtName': 256,  # Bluetooth Name, filled when the radio is ready
+                'promptinfo_bt': 40,  # pending byte, prompt type and text
                 'bt_connectstatus': 4,  # a link thread runs (1), ended (2), checked (3)
                 'bt_initstatus': 4,  # Bluetooth's start-up status: -102 is stock's "Bluetooth abnormal" (system.c reboot_record)
                 'g_sleep_time': 4}  # the Sleep Timer's seconds left: OK sets it, check_to_poweroption counts it down
@@ -2633,7 +2636,7 @@ def compile_payload(out):  # pragma: no mutate block
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
-        '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
+        '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary',out/'patch.elf',out/'patch.bin')
@@ -3536,6 +3539,14 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         patch_word(patched, *site, jal(ps['headset_bt_service']), 'Bluetooth: Receive Audio off sends')
     check(word(raw_demo, BT_RECEIVE_OPEN[0] + 4) == 0x248460f0, 'Bluetooth: expected receiver page argument')
     patch_word(patched, *BT_RECEIVE_OPEN, jal(ps['headset_bt_receive']), 'Bluetooth: ask before interrupting local music')
+    check_words(raw_demo, BT_PROMPT - 8, (0x1483001b, 0, 0x27bdffe0, 0x8f82b258), 'Bluetooth prompt 5')
+    patch_word(patched, BT_PROMPT, 0x27bdffe0, j(ps['headset_pair_prompt']), 'Bluetooth: publish the complete code')
+    # Move the call and its delay slot one word earlier, over the unused load of t9. Zero skips a
+    # superseded reply via stock's gp reload. Other answers still take the stock yes/no path.
+    check_words(raw_demo, BT_PAIR_CODE, (0x8f99a870, 0x04110835, 0x24840494, 0x2403000a), 'Bluetooth pair code')
+    check(word(raw_demo, 0x4f50b0) == 0x8fbc0018, 'Bluetooth: expected resume after btctl_reply')
+    struct.pack_into('<III', patched, fileoff(raw_demo, BT_PAIR_CODE), jal(ps['headset_pair_code']),
+                     0x24840494, branch(0x10400000, BT_PAIR_CODE + 8, 0x4f50b0))
     patch_word(patched, *SCAN_REFRESH, jal(ps['ringnav_scan_refresh']), 'folder scan refreshes existing tags')
     for capacity, sites in QUOTE_SIZES.items():
         for site in sites:

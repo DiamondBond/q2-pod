@@ -1884,6 +1884,116 @@ def waiting(fw, target='AA:BB:CC:DD:EE:FF', status=5, linked=0, paired=1, thread
     return changes
 
 
+def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(fw, st, stock_status):
+    from test_nav_paint import World, ui_load
+    world = World(fw)
+    first = world.window('confirminfo_dialog', 'dialog')
+    cover = world.window('confirminfo_dialog', 'dialog')
+    status = status_callback(fw)
+    publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
+    car, other = b'11:22:33:44:55:66', b'AA:BB:CC:DD:55:66'
+    show = fw.fn('headset_pair_code', C.c_int, C.c_char_p, C.c_void_p)
+    poll = fw.fn('headset_poll', None)
+    pending = fw.var('fw_ctx_promptinfo_bt', C.c_ubyte)
+    closed = []
+    covered = []
+    fw.mock('dialog_quit', lambda win, code, *_: closed.append((win, code)) or 0)
+
+    def code():
+        assert publish(5, b'123456') == 1
+        assert pending.value == 1
+        assert C.string_at(C.addressof(pending) + 4, 11) == struct.pack('<I', 5) + b'123456\0'
+        pending.value = 0  # stock timer consumes the prompt before formatting
+
+    def prompt(name, ctx, *_):
+        world.top = first
+        ui_load(fw, st, C.string_at(name), first)
+        if ctx == 6:
+            return 4
+        if ctx == 5:
+            status(4, car, None, None)
+            return 10  # user accepts before the next UI poll
+        if ctx == 4:
+            pending.value = 1  # another prompt became pending
+            poll()
+            return 10
+        if ctx == 2:
+            status(4, other, None, None)
+            poll()
+            return 10
+        status(4, other, None, None)
+        poll()
+        world.top = cover
+        ui_load(fw, st, C.string_at(name), cover)
+        status(4, car, None, None)
+        if ctx == 3:
+            status(3, car, None, None)
+            publish(5, b'123456')
+        poll()
+        covered.append(len(closed))
+        world.top = first
+        poll()
+        poll()
+        return 4
+
+    fw.mock('navigator_to_with_context', prompt)
+    page = b'dialog/confirminfo_dialog'
+    code()
+    assert show(page, 2) == 10 and not closed  # no known requester
+    status(3, car, None, None)
+    code()
+    status(3, other, None, None)  # another connection between the prompt and the timer
+    assert show(page, 1) == 0 and closed == [(first, 4)]
+    status(3, car, None, None)
+    code()
+    status(4, car, None, None)
+    assert show(page, 2) == 0 and len(fw.calls('navigator_to_with_context')) == 2
+    status(3, car, None, None)
+    code()
+    assert show(page, 3) == 0 and closed == [(first, 4)] * 2  # no reply to the retry
+    assert covered == [0, 1] and pending.value == 1
+    pending.value = 0
+    assert show(page, 2) == 10 and len(closed) == 2
+    code()
+    assert show(page, 4) == 0 and closed == [(first, 4)] * 3
+    pending.value = 0  # next stock timer pass consumes the new prompt
+    assert show(page, 2) == 10 and len(closed) == 3
+    code()
+    assert show(page, 6) == 4 and len(closed) == 3  # manual Cancel still replies
+    code()
+    assert show(page, 5) == 0 and len(closed) == 3
+    status(3, car, None, None)
+    status(3, other, None, None)
+    code()  # no way to tell which link requested it
+    assert show(page, 2) == 10 and len(closed) == 3
+
+
+@pytest.mark.parametrize('events,answer', [
+    ('ABbB+b', 10),  # B reconnects while A stays. Neither can be inferred.
+    ('ABa+b', 0),    # A leaves before the code. Only B remains.
+    ('ABb+a', 0),
+    ('AA+a', 0),     # duplicate connection
+    ('ABaa+b', 0),   # a duplicate disconnect cannot clear B
+    ('A+BCa', 0),    # overflow leaves the current owner intact
+    ('A+aB', 0),     # reusing a slot cannot revive the previous code
+    ('ABCbc+a', 10),  # a third concurrent link makes ownership uncertain
+])
+def test_pair_code_across_overlapping_links(fw, stock_status, events, answer):
+    status = status_callback(fw)
+    publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
+    show = fw.fn('headset_pair_code', C.c_int, C.c_char_p, C.c_void_p)
+    fw.mock('navigator_to_with_context', lambda *_: 10)
+    for event in events:
+        if event == '+':
+            assert publish(5, b'012345') == 1
+            fw.var('fw_ctx_promptinfo_bt', C.c_ubyte).value = 0
+        else:
+            address = ':'.join([event.upper() * 2] * 6).encode()
+            status(3 if event.isupper() else 4, address, None, None)
+    assert show(b'dialog/confirminfo_dialog', 1) == answer
+    assert len(fw.calls('navigator_to_with_context')) == int(answer == 10)
+
+
 def test_a_paired_device_connecting_while_the_target_s_connect_runs_is_adopted(fw, stock_status):
     changes = waiting(fw)
     name = C.create_string_buffer(b'Speaker')
