@@ -2648,14 +2648,15 @@ def check_rootfs_size(size, stock_size):
     check(free >= ROOTFS_FREE_MIN, f'Repacked rootfs leaves {free:,} bytes of stock size free, '
                                    f'{ROOTFS_FREE_MIN - free:,} short of ROOTFS_FREE_MIN ({ROOTFS_FREE_MIN:,})')
 
-def btitem(out, daemon):
-    """Replace just the V1.39 Now Playing handler, called with t9 set by the browsing dispatcher."""
+def patch_avrcp(out, daemon):
+    """V1.39 Now Playing attributes and playback position subscriptions."""
     start, end = 0x3bf74, 0x3c260
     check(sha(daemon) == '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee',
           'Unexpected bluetoothd for GetItemAttributes')
     obj = out/'btitem.o'
-    run('clang', *[f for f in FLAGS if f not in ('-mno-abicalls', '-G0', '-fno-pic')],
-        '-fPIC', '-mabicalls', '-mnan=2008', '-mabs=2008', '-c', ROOT/'patch/btitem.c', '-o', obj)
+    subprocess.check_call(['clang', *[f for f in FLAGS if f not in ('-mno-abicalls', '-G0', '-fno-pic')],
+                           '-fPIC', '-mabicalls', '-mnan=2008', '-mabs=2008', '-c',
+                           ROOT/'patch/btitem.c', ROOT/'patch/btposition.c'], cwd=out)
     check('.rel.text' not in run('readelf', '-rW', obj), 'btitem needs relocation')
     run('llvm-objcopy', '-O', 'binary', '--only-section=.text', obj, out/'btitem.bin')
     code = (out/'btitem.bin').read_bytes()
@@ -2670,6 +2671,40 @@ def btitem(out, daemon):
     struct.pack_into('<I', data, 0x3ed30, jump(0x3ed30, 0x3c2a0))
     struct.pack_into('<4I', data, 0x3c298, jump(0x3c298, 0x3ece8), 0xafa7001c,
                      jump(0x3c2a0, 0x3ec4c), 0x8fa7001c)
+    obj = out/'btposition.o'
+    payload = bytearray()
+    for name, start in [('disconnect', 0), ('subscribe', 0x100), ('tick', 0x500), ('change', 0x900)]:
+        path = out/(name + '.bin')
+        check('.rel.' + name not in run('readelf', '-rW', obj), name + ' needs relocation')
+        run('llvm-objcopy', '-O', 'binary', '--only-section=.' + name, obj, path)
+        code = path.read_bytes()
+        check(0 < len(code) <= 1024 and len(payload) <= start, 'position hook size')
+        payload.extend(bytes(start-len(payload)) + code)
+    # In the unused tail of the replaced browsing handler call change(session, event)
+    # before stock checks the event mask. Preserve the loop's gp and return address.
+    dispatch = [
+        0x27bdffe0, 0xafbf001c, 0xafbc0018,  # frame, ra, gp
+        0x279924e0,                          # t9 = gp + 0x24e0 (change)
+        0x02202025, 0x0320f809, 0x02c02825,  # jalr with s1, s6
+        0x8fbc0018, 0x8fbf001c, 0x27bd0020,
+        0x03e00008, 0x9622002e,              # displaced lhu v0,0x2e(s1)
+    ]
+    struct.pack_into('<12I', data, 0x3c260, *dispatch)
+    # V1.39 relocates the handler table entry. Both frees use the same
+    # destructor at gp (0x13e420) + 0x1be0, the start of the new LOAD.
+    for offset, old, new in [
+            (0x11f6dc, 0x38c14, 0x140100),
+            (0x3d0bc, 0x24040044, 0x24040058),  # g_malloc0, 20 extra bytes
+            (0x3d260, 0x8f9995b0, 0x27991be0),  # disconnect: addiu t9,gp,0x1be0
+            (0x39c38, 0x8f8595b0, 0x27851be0),  # adapter: addiu a1,gp,0x1be0 for g_slist_free_full
+            (0x3e930, 0x8e110000, jump(0x3e930, 0x3c260, 0x04110000)),
+            (0x3e934, 0x9622002e, 0x8e110000),  # move lw s1 into delay slot
+            (0x3d474, 0x34440106, 0x34440126),  # capability masks
+            (0x3d488, 0x34422106, 0x34422126)]:
+        check(struct.unpack_from('<I', data, offset)[0] == old, 'position hook mismatch')
+        struct.pack_into('<I', data, offset, new)
+    append_payload(data, payload, 0x140000, len(payload), 'AVRCP position')
+    struct.pack_into('<I', data, segments(data)[-1][0] + 24, 5)
     return bytes(data)
 
 def compile_helper(out, cat, src, name, rels):
@@ -3698,7 +3733,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'config.ini').write_bytes(default_config(cat(DEFAULT_CONFIG)))
     (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
-    (out/'bluetoothd').write_bytes(zero_pdr(once(btitem(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
+    (out/'bluetoothd').write_bytes(zero_pdr(once(patch_avrcp(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
     for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
