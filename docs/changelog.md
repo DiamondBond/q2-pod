@@ -20,7 +20,7 @@
   - **Library → Favourites** opens the same list as the Home shortcut. **Favourites**, **Hi-Res** and **Long Songs** are hidden by default. To show one, turn off its switch in **System settings → Display → Appearance → Hide**. Saved choices carry over.
   - Add a run of songs to a playlist. Hold Play/Pause on the first song and choose **Start Range**, then turn the wheel to the last song, hold Play/Pause and choose **Add Range to Playlist**.
   - The wheel reaches every row in Ratings, Long Songs, Era album lists and Edit Playlist. After a move or removal in a long playlist, Centre acts on the highlighted song.
-  - Building long queues, shuffling songs and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
+  - Building long queues, shuffling songs within albums and browsing folders take less work. Changing playback modes and removing tracks from a queue also use less memory.
   - Sorting file names skips the search for numbers once the names differ. **Play Next**, **Previous Album** and removing songs move fewer records in large queues.
   - Opening an artist’s **Favourites** after **Also Appears On** no longer tries to restore a track from the wrong album.
   - **Home Tunnel** is in the App Store. Use your home music servers on other Wi-Fi networks. Set it up in **System settings → Network → Home Tunnel**.

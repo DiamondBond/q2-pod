@@ -508,9 +508,14 @@ def test_draw_matches_group_and_track_rank_order(fw, player, shuffle, seed):
     assert player.order() == expected and player.s.cursor == expected.index(at)
 
 
-def test_one_group_can_fill_the_queue(player):
+@pytest.mark.parametrize('shuffle', [2, 3])
+def test_one_group_can_fill_the_queue(player, shuffle):
     player.load([player.song(b'/m/A')] * 65536)
-    assert player.set(0, 3) and player.order() == player.cycle() == list(range(65536))
+    assert player.set(0, shuffle)
+    if shuffle == 3:
+        assert player.order() == player.cycle() == list(range(65536))
+    else:
+        assert sorted(player.order()) == sorted(player.cycle()) == list(range(65536))
 
 
 @pytest.mark.parametrize('field', ['disc', 'track', 'cue'])
@@ -1705,14 +1710,13 @@ def test_audio_extension_any_name(fw):
             assert (got is not None) == (name in formats)
 
 
-def test_speed_folder_any_path(fw, player):
+def test_speed_folder_any_path(fw):
     folder = C.create_string_buffer(1024)
-    get = fw.fn('playback__speed_folder', C.c_int, C.c_int, C.c_void_p)
+    get = fw.fn('playback__speed_folder', C.c_int, C.c_char_p, C.c_void_p)
     for name in names(random.Random(0x5f), [b'/a/b.flac', b'/b', b'/' + b'x' * 1022 + b'/f', b'/' + b'y' * 1021 + b'/f']):
-        player.load([player.song(name)], 0)
         cut = name.rfind(b'/')
         fits = name[:1] == b'/' and cut + 1 < 1024 and cut + 1 < len(name)
-        assert get(0, folder) == fits and (not fits or folder.value == name[:cut + 1])
+        assert get(name, folder) == fits and (not fits or folder.value == name[:cut + 1])
 
 
 def test_a_speed_file_any_bytes(saved, fw):
@@ -3558,16 +3562,18 @@ def test_a_failed_save_keeps_the_folders_speed(saved, fw):
 @pytest.mark.parametrize('path, ok', [
     (b'/a/b.flac', 1), (b'relative.flac', 0), (b'/a/', 0), (b'/' + b'x' * 1021 + b'/f', 1), (b'/' + b'x' * 1022 + b'/f', 0),
 ])
-def test_speed_folder_bounds(fw, player, path, ok):
-    player.load([player.song(path)], 0)
+def test_speed_folder_bounds(fw, path, ok):
     folder = C.create_string_buffer(1024)
-    assert fw.fn('playback__speed_folder', C.c_int, C.c_int, C.c_void_p)(0, folder) == ok
+    assert fw.fn('playback__speed_folder', C.c_int, C.c_char_p, C.c_void_p)(path, folder) == ok
 
 
 @pytest.mark.parametrize('at', [-1, 1])
 def test_speed_folder_of_no_track(fw, player, at):
-    player.load([player.song(b'/a/b.flac')], 0)
-    assert fw.fn('playback__speed_folder', C.c_int, C.c_int, C.c_void_p)(at, C.create_string_buffer(1024)) == 0
+    player.load([player.song(b'/a/b.flac')], at)
+    mode = fw.var('g_playspeed_mode', C.c_ubyte)
+    mode.value = 2
+    fw.fn('playback_speed_start', None)()
+    assert mode.value == 0 and not fw.calls('fw_deque_at')
 
 
 def test_manual_change_in_advanced_play_is_repeat_all_for_stock(fw, player, mcl):
@@ -3667,6 +3673,7 @@ def test_a_path_the_player_has_no_room_for_is_neither_started_nor_preloaded(save
         assert preload() == (7 if fits else 1) and mcl.preload == fits - 1
     assert fw.var('playback__too_long', C.c_int).value == 0  # no toast: nothing to split
     assert len(fw.calls('stock_open_preload_trampoline')) == 3
+    assert [args[1] for _, args in fw.calls('fw_deque_at')] == [i for i in range(len(rows)) for _ in range(2)]
 
 
 def refusing(saved, why):

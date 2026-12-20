@@ -338,6 +338,11 @@ __asm__(".set noreorder\n.globl ringnav_ts_read\nringnav_ts_read:\n"
         "jal wheel_sample\nmove $a2, $s1\n"
         "lw $v0, 16($sp)\nlw $ra, 28($sp)\njr $ra\naddiu $sp, $sp, 32\n.set reorder\n");
 static void *queue(void) { return P(mcl_pdeqplaylist, 0); }
+static void *rec_at(int at) {
+    void *q = queue();
+    return q && at >= 0 && (unsigned)at < deque_size(q) ? deque_at(q, (unsigned)at) : 0;
+}
+static const char *track_path(void *r) { return r && I(r, REC_TYPE) == 8 ? P(r, REC_PATH) : 0; }
 static void close_preload(void) {
     if (M(MCL_PRELOAD) == 1 && M(MCL_FD) != -1) send(M(MCL_FD), "{mcl-closegapless\\null}", 23, 0);
     M(MCL_PRELOAD) = 0;
@@ -351,9 +356,7 @@ typedef struct {
     unsigned mode;
 } folder_speed;
 
-static const char *track_path(int at);
-static int speed_folder(int at, char folder[1024]) {
-    const char *p = track_path(at);
+static int speed_folder(const char *p, char folder[1024]) {
     if (!p || *p != '/') return 0;
     const char *end = strrchr(p, '/');
     unsigned n = (unsigned)(end - p) + 1;
@@ -368,10 +371,10 @@ static void speed_file(char path[80], const char *folder) {
                 fnv(FNV_SEED, (const unsigned char *)folder));
 }
 
-static unsigned speed_read(int at) {
+static unsigned speed_read(const char *track) {
     char folder[1024], path[80];
     folder_speed saved;
-    if (!speed_folder(at, folder)) return 0;
+    if (!speed_folder(track, folder)) return 0;
     speed_file(path, folder);
     return blob_io(path, path, &saved, sizeof saved, 0) && saved.folder[1023] == 0 &&
                    !strcmp(saved.folder, folder) && saved.mode < 4
@@ -379,7 +382,9 @@ static unsigned speed_read(int at) {
                : 0;
 }
 
-void playback_speed_start(void) { g_playspeed_mode = (unsigned char)speed_read(M(MCL_POS)); }
+void playback_speed_start(void) {
+    g_playspeed_mode = (unsigned char)speed_read(track_path(rec_at(M(MCL_POS))));
+}
 /* A track's start: its folder's speed, sent to the decoder, which keeps the last track's otherwise.
  */
 void playback_track_speed(void) {
@@ -396,7 +401,7 @@ int ringnav_speed(int mode) {
         playback_speed_start();
         return stock_speed_trampoline(g_playspeed_mode);
     }
-    if (!speed_folder(M(MCL_POS), saved.folder)) { /* no folder (a Tidal stream): this track only */
+    if (!speed_folder(track_path(rec_at(M(MCL_POS))), saved.folder)) { /* stream: this track only */
         g_playspeed_mode = (unsigned char)mode;
         close_preload();
         return stock_speed_trampoline(mode);
@@ -415,23 +420,11 @@ int ringnav_speed(int mode) {
     return stock_speed_trampoline(mode);
 }
 
+/* mclStartPlayer and mcl_open_preload copy REC_PATH, whatever the record's type, into a 0x600
+ * stack buffer, then expand each } to %0x7d in place, unbounded (player_no_room). */
+static int no_room(void *r) { return r && player_no_room(P(r, REC_PATH)); }
 /* A local track whose MP4 index would not fit in RAM (mp4_fits) is never opened: the decoder
  * would take the whole device down with it, at boot again through Memory Playback. */
-static void *rec_at(int at) {
-    void *q = queue();
-    return q && at >= 0 && (unsigned)at < deque_size(q) ? deque_at(q, (unsigned)at) : 0;
-}
-static const char *track_path(int at) {
-    void *r = rec_at(at);
-    return r && I(r, REC_TYPE) == 8 ? P(r, REC_PATH) : 0;
-}
-/* Nor, silently, is a path stock's player has no room for: mclStartPlayer and mcl_open_preload
- * copy the record's REC_PATH, whatever its type, into a 0x600 stack buffer, then expand each } to
- * %0x7d in place, unbounded (player_no_room). */
-static int no_room(int at) {
-    void *r = rec_at(at);
-    return r && player_no_room(P(r, REC_PATH));
-}
 static int
     too_long; /* set where mclStartPlayer runs, maybe off the UI thread; toasted by the poll */
 /* The file the player holds: the last one started. A start closes it before it opens the next, yet
@@ -443,9 +436,10 @@ static int
 static char started[1024];
 static void *refused; /* the queue record last refused here, until a start fits (next_song) */
 int playback_start_fits(void) {
-    const char *path = track_path(M(MCL_POS));
-    refused = rec_at(M(MCL_POS));
-    if (no_room(M(MCL_POS))) return 0;
+    void *r = rec_at(M(MCL_POS));
+    refused = r;
+    if (no_room(r)) return 0;
+    const char *path = track_path(r);
     if (path && strcmp(path, started) && !mp4_start_fits(path, started)) {
         too_long = 1;
         return 0;
@@ -458,9 +452,9 @@ int playback_start_fits(void) {
 int ringnav_open_preload(void) {
     /* A gapless handoff does not run player_initconfig: reopen at a speed boundary. A track too
      * long to open goes through mclStartPlayer, whose hook declines it. */
-    const char *path = track_path(M(MCL_PREPOS));
-    if (speed_read(M(MCL_PREPOS)) != g_playspeed_mode || (path && !mp4_fits(path)) ||
-        no_room(M(MCL_PREPOS))) {
+    void *r = rec_at(M(MCL_PREPOS));
+    const char *path = track_path(r);
+    if (no_room(r) || speed_read(path) != g_playspeed_mode || (path && !mp4_fits(path))) {
         M(MCL_PRELOAD) = -1; /* stock's failed attempt: do not rescan on every auto-change tick */
         return 1;
     }
@@ -537,25 +531,32 @@ static void make_order(entry *v) {
         for (unsigned i = 0; i < n; ++i) v[s.ranks[i]] = (entry){ .index = i };
         return;
     }
-    for (unsigned i = 0; i < n; ++i) v[i] = (entry){ .index = i };
-    if (s.shuffle != 2) shuffle(v, n);
-    if (s.shuffle == 1) return;
+    if (s.shuffle == 2) {
+        /* Songs in Album keeps first-occurrence group order. Set the counts to zero
+         * in the same pass, before shuffling the tracks. */
+        for (unsigned i = 0; i < n; ++i)
+            v[i] = (entry){ .group = s.groups[i], .track = (unsigned short)i };
+    } else {
+        for (unsigned i = 0; i < n; ++i) v[i] = (entry){ .index = i };
+        shuffle(v, n);
+        if (s.shuffle == 1) return;
 
-    /* Each group's first queue index picks its place in the permutation. Line up the tracks
-     * in track order, or give them a separate draw starting with the first permutation. */
-    int songs = s.shuffle == 2 || s.shuffle == 4;
-    for (unsigned i = 0; i < n; ++i) {
-        unsigned track = songs ? v[i].index : i;
-        entry *e = &v[songs ? i : s.ranks[i]];
-        e->track = (unsigned short)track;
-        e->group = (unsigned short)v[s.groups[track]].index;
+        /* Each group's first queue index picks its place in the permutation. Line up the tracks
+         * in track order, or give them a separate draw starting with the first permutation. */
+        int songs = s.shuffle == 4;
+        for (unsigned i = 0; i < n; ++i) {
+            unsigned track = songs ? v[i].index : i;
+            entry *e = &v[songs ? i : s.ranks[i]];
+            e->track = (unsigned short)track;
+            e->group = (unsigned short)v[s.groups[track]].index;
+        }
+        for (unsigned i = 0; i < n; ++i) v[i].index = 0;
     }
-    if (songs) shuffle(v, n);
+    if (s.shuffle == 2 || s.shuffle == 4) shuffle(v, n);
 
     /* Stable counting sort by group. The permutation's index words are free for the counts,
      * then the start of each group, finally the play order. A count can reach 65,536, but
      * each destination fits in 16 bits. */
-    for (unsigned i = 0; i < n; ++i) v[i].index = 0;
     for (unsigned i = 0; i < n; ++i) ++v[v[i].group].index;
     for (unsigned i = 0, start = 0; i < n; ++i) {
         unsigned count = v[i].index;
