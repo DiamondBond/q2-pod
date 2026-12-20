@@ -345,6 +345,7 @@ enum {
     DISPLAY_SHORTCUT,
     DISPLAY_STARTUP,
     DISPLAY_ACCENT,
+    DISPLAY_CENTRE_RETURN,
     DISPLAY_NIGHT,
     DISPLAY_LIGHT,
     DISPLAY_LISTENING,
@@ -531,6 +532,7 @@ void quick_scrub(widget_t *w, canvas_t *canvas);
 extern const rect_t qs_bar_card;
 void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max);
 void quick_poll(void);
+void quick_pull(void);
 int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
 
@@ -677,6 +679,7 @@ const char *pinned_app(void);
 void pinned_set(const char *id);
 extern const char *const shortcut_names[];
 void shortcut_set(int v, const char *id);
+int shortcut_open(int s, const char *id, void *ctx, event_t *event);
 int shortcut_app_there(const char *id);
 unsigned tone_of(const unsigned *a, int tone);
 extern const char *const accent_names[];
@@ -887,8 +890,14 @@ unsigned battery_log(char *out, unsigned size);
 int battery_history(void *ctx, event_t *event);
 void battery_paint(widget_t *w, canvas_t *canvas);
 
-/* shortcut_pick.c: Display's Shortcut and Pinned App pickers, their labels in settings.c */
-void shortcut_rows(widget_t *view, int pinned);
+/* centre_return.c */
+int centre_return_target(void);
+void centre_return_open(widget_t *top, int target);
+int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const char **app);
+int centre_return_set(int target, const char *id);
+
+/* shortcut_pick.c: Shortcut, Pinned App and Centre + Return, their labels in settings.c */
+void shortcut_rows(widget_t *view, int sub);
 void pinned_text(void);
 void setting_text(int i);
 

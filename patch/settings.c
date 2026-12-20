@@ -1408,6 +1408,7 @@ int ringnav_display(widget_t *win, void *ctx) {
                                           N_("Shortcut"),
                                           N_("Startup Screen"),
                                           N_("Accent"),
+                                          N_("Centre+Return"),
                                           N_("Night Shift"),
                                           N_("Light Mode"),
                                           N_("Listening Mode"),
@@ -1465,8 +1466,8 @@ int ringnav_display(widget_t *win, void *ctx) {
         theme_view = view;
         return result;
     }
-    if (sub == DISPLAY_SHORTCUT || sub == DISPLAY_PINNED || sub == DISPLAY_ACCENT ||
-        sub == DISPLAY_LISTENING) {
+    if (sub == DISPLAY_SHORTCUT || sub == DISPLAY_PINNED || sub == DISPLAY_CENTRE_RETURN ||
+        sub == DISPLAY_ACCENT || sub == DISPLAY_LISTENING) {
         if (sub == DISPLAY_LISTENING) {
             sg.listening = view;
             widget_on(view, EVT_DESTROY, setting_gone, view);
@@ -1476,7 +1477,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         } else if (sub == DISPLAY_ACCENT)
             accent_rows(view);
         else
-            shortcut_rows(view, sub == DISPLAY_PINNED);
+            shortcut_rows(view, sub);
         theme_view = view;
         return result;
     }
@@ -1553,6 +1554,9 @@ int ringnav_display(widget_t *win, void *ctx) {
     }
     wheel_row(list_row_into(view, "system_display", xfade_open, (void *)1));
     pod_rows(win, "scroll_view_display", POD_HOLD_HOME, 1, hold_icon);
+    widget_set_text_utf8(
+        list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
+        tr("Shortcut Gesture"));
     setting_row(view, 10);
     pod_rows(win, "scroll_view_display", POD_KEYTONE, 1, tone_icon);
     setting_row(view, 9); /* Click With Headphones shows while Key Tone is on */

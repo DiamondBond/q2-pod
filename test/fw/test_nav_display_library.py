@@ -559,6 +559,53 @@ def test_key_tone_under_a_closed_second_controls_writes_and_shows_nothing_freed(
 FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'Sleep Timer', 'None']
 
 
+@pytest.mark.parametrize('saved, app, picked', [(None, b'', 'Quick Settings'), (15, b'', 'System Settings'),
+                                              (16, b'', 'Playback Settings'), (7, b'', 'Playlists'),
+                                              (11, b'', 'None'), (0, b'snake', 'Snake'), (10, b'', 'Quick Settings'),
+                                              (0, b'../alpha', 'Quick Settings'), (99, b'', 'Quick Settings')])
+def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, saved, app, picked):
+    ui = Ui(fw)
+    card(fw, alpha=b'name=alpha\nrow=library\n', snake=b'name=Snake\ngame=1\n', hidden=b'name=Secret\nhidden=1\n')
+    Config(fw, SHORTCUT=2, CENTRERETURN_APP=app, **({} if saved is None else {'CENTRERETURN': saved}))
+    settings, page = Settings(fw, ui), Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
+    names = ['Quick Settings', 'System Settings', 'Playback Settings'] + FIXED + ['alpha', 'Snake']
+    assert page.title() == 'Centre+Return'
+    assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
+    assert fw.fn('shortcut', C.c_int)() == 2
+
+
+@pytest.mark.parametrize('pick, value, app', [('Quick Settings', 14, None), ('System Settings', 15, None),
+                                               ('Playback Settings', 16, None), ('Sleep Timer', 13, None),
+                                               ('None', 11, None), ('Snake', 0, b'snake')])
+def test_centre_return_saves_the_chosen_destination_or_app_id(fw, pick, value, app):
+    ui = Ui(fw)
+    card(fw, snake=b'name=Snake\ngame=1\n')
+    Config(fw, SHORTCUT=5)
+    settings, page = Settings(fw, ui), Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
+    ui.click(button_of(page.view(), pick))
+    assert writes(fw) == [('CENTRERETURN', value)] and fw.calls('navigator_back')
+    put = [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')]
+    assert put == ([(b'Q2POD', b'CENTRERETURN_APP', app)] if app else [])
+    assert fw.fn('shortcut', C.c_int)() == 5
+
+
+def test_centre_return_stays_in_the_picker_if_the_card_app_choice_cannot_be_saved(fw):
+    ui = Ui(fw)
+    card(fw, alpha=b'name=alpha\n')
+    Config(fw)
+    settings, page = Settings(fw, ui), Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(page.view(), 'Shortcut Gesture'))
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    ui.click(button_of(page.view(), 'alpha'))
+    assert not fw.calls('navigator_back') and not writes(fw)
+    assert picks(page.view())[0] == ('Quick Settings', 'select')
+
+
 def shortcut_page(fw, ui, row='Shortcut', **config):
     """A card of apps and games, then Appearance's picker over the row."""
     card(fw, zed=b'name=Zed\n', beats=b'name=Beats\ngame=1\n', alpha=b'name=alpha\nrow=library\n',
@@ -1974,7 +2021,7 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     ui.click(button_of(settings.view, 'Controls'))
     assert page.title() == 'Controls'
     found = titles(page.view())
-    assert found[:3] == ['Wheel Sensitivity', 'Hold Return', 'Single Press Scrub']
+    assert found[:4] == ['Wheel Sensitivity', 'Hold Return', 'Shortcut Gesture', 'Single Press Scrub']
     assert 'Click With Headphones' in found and 'system_keylock' in found
     # Click With Headphones shows only while Key Tone is on
     assert button_of(page.view(), 'Click With Headphones').parent.visible == keytone
