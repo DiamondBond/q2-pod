@@ -522,10 +522,13 @@ def row_guards(path, stock, payload):
     rejects(build.patch_pinyin, [*range(pin + 24, pin + 40, 4),
                                  *(at + i for at in build.PINYIN_APPENDS
                                    for i in range(0, 44 if at == build.PINYIN_APPENDS[-1] else 48, 4))], syms)
-    # Include every owned field's null test, copy and delay slots in both deque types.
-    owned = [site for first, count in build.DEQUE_STRINGS for site in range(first - 12, first + count*64 - 12, 4)]
-    rejects(build.patch_deque_strings, owned + [site for size, at, release, *_ in build.QUEUE_ROWS
-                                                for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
+    # Include the clears, null checks and delay slots, even in copies that become unreachable.
+    deque = [site for start, _, count in build.DEQUE_STRINGS for site in range(start, start + 20 + count*64, 4)]
+    for size, at, release, *_ in build.QUEUE_ROWS:
+        deque.extend(range(size, size + 24, 4))
+        deque.extend(range(at - 32, at + 56 + 10*64 + 56 + 12, 4))  # both lookups through the push load
+        deque.extend(range(release - 4, release + 20, 4))
+    rejects(build.patch_deque_strings, deque)
     # Folder view's name copy follows the loop back. Check every skipped instruction too.
     covers = []
     for size, _, field, _, _, back, _ in build.COVER_ROWS:

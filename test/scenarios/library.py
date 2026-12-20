@@ -455,6 +455,7 @@ passed()
 # The name/CUE or name/path match uses the destination's size after the push.
 def queue_rows(m, begin, kinds, sparse):
     m.reset_rows()
+    m.calls.clear()
     m.handlers[syms['deque_at']] = 'row:at'
     m.handlers[syms['deque_size']] = 'row:size'
     name, path, title = m.string('歌.flac'), m.string('/m/歌.flac'), m.string('Title')
@@ -462,6 +463,7 @@ def queue_rows(m, begin, kinds, sparse):
     m.sources = [m.alloc(O['REC_SIZE']) for _ in kinds]
     for source, kind in zip(m.sources, kinds):
         m.u.mem_write(source, struct.pack('<22I', *range(100, 122)))
+        m.word(source + 84, 0xaabbccdd)  # only the low byte belongs to the song
         m.word(source + O['REC_TYPE'], kind)
         for i, value in enumerate(strings, 1): m.word(source + 4*i, value)
     # With several songs only the last matches. Their other strings share source pointers.
@@ -493,24 +495,33 @@ for begin in (0x517d18, 0x521dc4, 0x522314, 0x524dfc, 0x529960):
         assert new_rows.counts == 1 and stock_rows.counts == len(kinds) + 1
         assert new_rows.lookups == len(kinds) and stock_rows.lookups == len(kinds) + kinds.count(8)
         assert new_rows.frees == 0 and new_rows.duplicates == len(new_rows.live) == stock_rows.frees
+        assert not any(c[0] in ('memcpy', 'memset') for c in new_rows.calls)
+        assert all(row[-1] == 0xdd for row in current)
 passed()
 
-# Queue assignments also replace populated rows, including the online fields
-# that a SQLite song never fills. A second copy clears every other field.
+# Assign over populated rows, including the online fields that SQLite never fills.
+# A sparse source and a failed strdup must both leave the old pointers cleared.
 m = new_rows
-src, dst, ok = m.alloc(O['REC_SIZE']), m.alloc(O['REC_SIZE']), m.alloc(4)
-for step in (1, 2):
-    m.duplicates = m.frees = 0
-    for i in range(1, 12):
-        m.word(src + 4*i, m.string(f'field {i}') if i % step == 0 else 0)
-    m.word(ok, 0)
-    m.call(address=0x5ca0ec, args=(dst, src, ok, 0), gap=0)
-    assert m.get(ok) == 1 and m.frees == (0 if step == 1 else 11)
-    assert m.duplicates == len(m.live) == 11 // step
-    for i in range(1, 12):
-        value = m.get(dst + 4*i)
-        if i % step == 0:
-            assert value in m.live and m.text(value) == f'field {i}'
-        else:
-            assert not value
+for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
+    src, dst, ok = m.alloc(size), m.alloc(size), m.alloc(4)
+    for step, fail in ((1, False), (2, False), (1, True)):
+        old = len(m.live)
+        m.duplicates = m.frees = 0
+        m.fail_copy = fail
+        for i in range(1, fields + 1):
+            m.word(src + 4*i, m.string(f'field {i}') if i % step == 0 else 0)
+        flags = 84 if fields == 11 else 0
+        m.word(src + flags, 0xaabbccdd)
+        m.word(dst + flags, 0xffffffff)
+        m.word(ok, 0)
+        m.call(address=copy, args=(dst, src, ok, 0), gap=0)
+        assert m.get(ok) == 1 and m.frees == old
+        assert m.get(dst + flags) == (0xdd if fields == 11 else 0xccdd)
+        assert m.duplicates == len(m.live) == (0 if fail else fields // step)
+        for i in range(1, fields + 1):
+            value = m.get(dst + 4*i)
+            if not fail and i % step == 0:
+                assert value in m.live and m.text(value) == f'field {i}'
+            else:
+                assert not value
 passed()

@@ -932,9 +932,9 @@ QUEUE_ROWS = (
     (0x524dfc, 0x5250f8, 0x525498, 20, 21, 22, 3500),  # memeory_startplayer
     (0x529960, 0x5299cc, 0x529d5c, 20, 18, 30, 24),  # synclinkLoadSongList
 )
-# First strlen load and number of consecutive string fields, starting at +4.
-DEQUE_STRINGS = ((0x5ca244, 11),  # stsonginfo_copy
-                 (0x5c9f5c, 2))   # albumcover_task_copy
+# Destination memset load, row size and number of string fields starting at +4.
+DEQUE_STRINGS = ((0x5ca224, 88, 11),  # stsonginfo_copy
+                 (0x5c9f3c, 12, 2))   # albumcover_task_copy
 # toolsLoadDirectory: name copy, path length check, path copy and buffer register.
 DIRECTORY_STRINGS = ((0x5d8ce8, 0x5d8d34, 0x5d8de4, 21), (0x5d92f4, 0x5d9340, 0x5d93f0, 18))
 DIRECTORY_FREE = 0x5d8e58  # both branches
@@ -3152,7 +3152,7 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
     from ipod import branch, patch_word
     call, gp = 0x0320f809, 0x8fbc0010  # jalr t9, lw gp,16(sp)
 
-    def string_copies(first, count, stack=0):
+    def check_copies(first, count, stack=0):
         # The same strlen/malloc/strcpy sequence copies s0 into a stack row or
         # s1 into an owning row at s0. Check even the instructions we jump over.
         src, dst = (16, 29) if stack else (17, 16)
@@ -3166,12 +3166,6 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
                         0x24440001, gp, 0x00402025, 0xac020000 | dst << 21 | (stack + field),
                         lw['strcpy'], call, 0x8c050000 | src << 21 | field, *((gp,) if restore else ()))
             check_words(data, test - 4, expected, 'deque string copy')
-            if not stack:
-                # Owning rows keep their null checks and old fields' frees. Store
-                # strdup's result in the delay slot of the jump past malloc/strcpy.
-                patch_word(data, start, lw['strlen'], lw['strdup'], 'duplicate a deque string')
-                patch_word(data, start + 16, lw['malloc'], j(resume), 'skip the second string walk')
-                patch_word(data, start + 20, call, 0xae020000 | field, 'store the duplicate in the row')
         return resume
 
     for size, at, release, source, index, row, stack in QUEUE_ROWS:
@@ -3180,8 +3174,10 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         # including the queue's own class at +56. Clear the id and the flag's padding.
         load = (lw['deque_at'], index << 21 | 0x2825, call, 0x8c040000 | source << 21)
         first = at + 56  # first strlen after the second deque_at and memset
-        resume = string_copies(first, 11, stack)
-        check_words(data, at - 32, (*load, 0x8c430034), 'queue row lookup')
+        resume = check_copies(first, 11, stack)
+        check_words(data, at - 32, (*load, 0x8c430034, 0x24020008, branch(0x14620000, at - 8, release + 12),
+                                     gp, *load, 0x24060058, gp, 0x00408025, 0x00002825, lw['memset'],
+                                     call, row << 21 | 0x2025), 'queue row lookup and clear')
         check_words(data, resume, (0x8e020030, row << 21 | 0x2825, lw['_deque_push_back']), 'queue push')
         check_words(data, release - 4, (lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025, gp), 'queue release')
         # Address the temporary row from sp, leaving its saved register (s6 or s8)
@@ -3189,18 +3185,30 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         increment = 0x24000001 | index << 21 | index << 16
         patch_row_count(data, lw, size, at - 32, release + 12, increment, load[3], index, row)
         patch_word(data, resume + 4, row << 21 | 0x2825, 0x27a50000 | stack, 'pass the stack row to the push')
-        before = (0x24020008, branch(0x14620000, at - 8, release + 12), gp, *load,
-                  0x24060058, gp, 0x00408025, 0x00002825, lw['memset'], call, row << 21 | 0x2025)
-        after = (0x24080008, branch(0x14680000, at - 8, release + 12), gp,
-                 0x00408025, 0x24450004, 0x27a40000 | (stack + 4),  # s0=v0, a1=v0+4, a0=row+4
-                 lw['memcpy'], 0xafa00000 | stack, 0xafa00000 | (stack + 84),
-                 call, 0x2406002c, j(resume), gp, 0)
-        for i, (old, new) in enumerate(zip(before, after, strict=True)):
-            patch_word(data, at - 12 + 4*i, old, new, 'queue row borrows the source strings')
+        # Copy all eleven aligned pointers, including NULLs, without a trip through memcpy.
+        # Load a pair into t0 and t1 before storing either. The last store fills the jump slot.
+        code = [0x24080008, branch(0x14680000, at - 8, release + 12), gp, 0x00408025,
+                0xafa00000 | stack, 0xafa00000 | (stack + 84)]
+        for field in range(4, 44, 8):
+            code += [0x8e080000 | field, 0x8e090000 | (field + 4),
+                     0xafa80000 | (stack + field), 0xafa90000 | (stack + field + 4)]
+        code += [0x8e08002c, j(resume), 0xafa80000 | (stack + 44)]
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at - 12), *code)
         patch_word(data, release, call, 0, 'skip freeing the borrowed strings')
 
-    for first, count in DEQUE_STRINGS:
-        string_copies(first, count)
+    for start, size, count in DEQUE_STRINGS:
+        check_words(data, start, (lw['memset'], 0x24060000 | size, 0x00002825, call, 0x02002025),
+                    'deque destination clear')
+        resume = check_copies(start + 32, count)
+        # Stock has freed the old strings. Clear the whole aligned row, including padding,
+        # then fall through from each strdup to the next field. A NULL skips just its copy.
+        code = [0xae000000 | offset for offset in range(0, size, 4)]  # sw zero,offset(s0)
+        for field in range(4, count * 4 + 1, 4):
+            copy = (lw['strdup'], call, 0, gp, 0xae020000 | field)
+            code += [0x8e240000 | field, 0x10800000 | len(copy), *copy]  # lw a0,field(s1); beqz a0,next
+        code += [j(resume), 0]
+        check(start + len(code)*4 <= resume, 'deque string copies overrun their block')
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
 
 def patch_cover_rows(patched, lw):  # pragma: no mutate block
     """Read each source row once. Only the pushed cover task owns its strings."""

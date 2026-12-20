@@ -364,8 +364,8 @@ demo	0x5170c4	0x4	load_localclass_list	`sltiu $3, $2, 0x14`; patch/library_pages
 demo	0x517190	0x4	load_localclass_list	the load of $25 for 1st of 3 calls to deque_clear; patch/library_pages.c class_rows
 demo	0x517208	0x4	load_localclass_list	`lw $25, GOT[getAllAlbum]` (13th of 34 such), before the only call to getAllAlbum; patch/library_pages.c class_load
 demo	0x517d18	0x18	load_searchsong_list	the load of $25 for 1st of 2 calls to deque_size; tools/build.py QUEUE_ROWS
-demo	0x517e18	0x4	load_searchsong_list	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
-demo	0x5181a8	0x4	load_searchsong_list	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
+demo	0x517e18	0x2fc	load_searchsong_list	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
+demo	0x5181a8	0x14	load_searchsong_list	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
 demo	0x51c218	0x4	importPlayList	the only call to toolsGetDirectoryM3u8, after "stSongInfo"; tools/build.py M3U_DIR_CALL
 demo	0x5207b4	0x4	check_mem_thd	`addiu $gp, $gp, -0x690`; tools/build.py DROP_CACHES
 demo	0x520cf8	0x4	platform_init	the only call to btctl_create_daemon_thread, after "int"; tools/build.py BT_INIT
@@ -380,20 +380,20 @@ demo	0x521b84	0x4	player_initconfig	the load of $25 for the only call to mclSetP
 demo	0x521b88	0x4	player_initconfig	the only call to mclSetPlayMode; patch/offsets.inc INITCONFIG_MODE_RET
 demo	0x521b90	0x4	player_initconfig	`lw $gp, 0x10($sp)` (8th of 9 such), before the only call to mclGetDsdMode; patch/offsets.inc INITCONFIG_MODE_RET
 demo	0x521dc4	0x18	player_load_songlist	the load of $25 for 1st of 2 calls to deque_size; tools/build.py QUEUE_ROWS
-demo	0x521ec4	0x4	player_load_songlist	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
-demo	0x522254	0x4	player_load_songlist	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
+demo	0x521ec4	0x2fc	player_load_songlist	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
+demo	0x522254	0x14	player_load_songlist	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
 demo	0x522314	0x18	player_refresh_playqueue	the load of $25 for 2nd of 4 calls to deque_size, after "stSongInfo"; tools/build.py QUEUE_ROWS
-demo	0x5223dc	0x4	player_refresh_playqueue	the load of $25 for 3rd of 3 calls to deque_at, after "stSongInfo"; tools/build.py QUEUE_ROWS
-demo	0x522730	0x4	player_refresh_playqueue	the only call to toolsFreeStSongInfo, after "stSongInfo"; tools/build.py QUEUE_ROWS
+demo	0x5223dc	0x2fc	player_refresh_playqueue	the load of $25 for 3rd of 3 calls to deque_at, after "stSongInfo"; tools/build.py QUEUE_ROWS
+demo	0x522730	0x14	player_refresh_playqueue	the only call to toolsFreeStSongInfo, after "stSongInfo"; tools/build.py QUEUE_ROWS
 demo	0x523088	0x4	player_get_id3info	the load of $25 for 1st of 2 calls to strcpy; tools/build.py ID3_PATH, tools/build.py build
 demo	0x523090	0x4	player_get_id3info	1st of 2 calls to strcpy; tools/build.py ID3_PATH
 demo	0x523180	0x4	player_get_id3info	`lw $4, 0x28($16)` (2nd of 4 such), before 2nd of 4 calls to player_set_coverinfo; patch/offsets.inc REC_COVER
 demo	0x524dfc	0x18	memeory_startplayer	the load of $25 for 2nd of 4 calls to deque_size; tools/build.py QUEUE_ROWS
-demo	0x5250f8	0x4	memeory_startplayer	the load of $25 for 3rd of 3 calls to deque_at; tools/build.py QUEUE_ROWS
-demo	0x525498	0x4	memeory_startplayer	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
+demo	0x5250f8	0x2fc	memeory_startplayer	the load of $25 for 3rd of 3 calls to deque_at; tools/build.py QUEUE_ROWS
+demo	0x525498	0x14	memeory_startplayer	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
 demo	0x529960	0x18	synclinkLoadSongList	the load of $25 for 1st of 2 calls to deque_size; tools/build.py QUEUE_ROWS
-demo	0x5299cc	0x4	synclinkLoadSongList	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
-demo	0x529d5c	0x4	synclinkLoadSongList	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
+demo	0x5299cc	0x2fc	synclinkLoadSongList	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
+demo	0x529d5c	0x14	synclinkLoadSongList	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
 demo	0x529f84	0x4	startPlayFolderSong	`addiu $18, $zero, 0x1`, before 2nd of 2 calls to getFormatString, after "stSongInfo"; patch/playback.c ringnav_player_start
 demo	0x52a174	0x4	startPlayClassSong	`addiu $18, $zero, 0x1`, before 2nd of 2 calls to getFormatString, after "stSongInfo"; patch/playback.c ringnav_player_start
 demo	0x530278	0x4	airplay_update_metadata	`addiu $6, $zero, 0x1`, before the only call to player_set_coverinfo; tools/build.py AIRPLAY_ART_WORDS
@@ -525,8 +525,8 @@ demo	0x5c72ac	0x4	networkGetWifiResult	1st of 2 calls to a pointer, after "/tmp/
 demo	0x5c72d4	0x4	networkGetWifiResult	`sb $zero, 0x103($2)`, after "/tmp/scan_result"; patch/wifi_name.c wifi_name_scan
 demo	0x5c8a60	0x4	networkGetSsidList	1st of 6 calls to strchr, after "ssid=""; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
 demo	0x5c8bd4	0x4	networkGetSsidList	3rd of 6 calls to strchr, after "psk=""; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
-demo	0x5c9f5c	0x4	albumcover_task_copy	the load of $25 for 1st of 2 calls to strlen; tools/build.py DEQUE_STRINGS
-demo	0x5ca244	0x4	stsonginfo_copy	the load of $25 for 1st of 11 calls to strlen; tools/build.py DEQUE_STRINGS
+demo	0x5c9f3c	0x94	albumcover_task_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
+demo	0x5ca224	0x2d4	stsonginfo_copy	the load of $25 for the only call to memset; tools/build.py DEQUE_STRINGS
 demo	0x5ca720	0x4	platformTypeRegister	`addiu $4, $zero, 0x58`, after "stPlayCommandInfo"; patch/offsets.inc REC_SIZE
 demo	0x5cac78	0x9c	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strcmp; tools/build.py CUE_SORT_PATHS
 demo	0x5caf50	0x160	folder_cmp_pinyin	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
