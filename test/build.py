@@ -518,16 +518,23 @@ def row_guards(path, stock, payload):
         sort_sites.extend(setup - d for d in ((4,) if key == 'folder' else (92, 68, 64, 60, 56)))
         sort_sites.extend(range(start, start + (352 if key == 'folder' and not jp else 348), 4))
     rejects(build.patch_sort_digits, sort_sites, syms, payload)
+    kana = syms['tools_fix_kana_combining_marks']
+    rejects(build.check_kana, [*range(kana, kana + 0x10c, 4), 0x5dcaa0, 0x5dcaa4], syms)
     _, delete, table = build.PINYIN_APPENDS
     rejects(build.patch_pinyin, [*range(syms['utf8_to_pinyin'] + 24, delete + 104, 4),
                                  *range(table, table + 72, 4)], syms)
-    # Include the clears, null checks and delay slots, even in copies that become unreachable.
-    deque = [site for start, _, count in build.DEQUE_STRINGS for site in range(start, start + 20 + count*64, 4)]
+    # Every old release through the flags, including delay slots in skipped copies.
+    deque = [*range(0x5ca104, 0x5ca558, 4), *range(0x5c9ef4, 0x5c9fe8, 4)]
     for size, at, release, *_ in build.QUEUE_ROWS:
         deque.extend(range(size, size + 24, 4))
         deque.extend(range(at - 32, at + 56 + 10*64 + 56 + 12, 4))  # both lookups through the push load
         deque.extend(range(release - 4, release + 20, 4))
     rejects(build.patch_deque_strings, deque)
+    library = []
+    for start, _, release, _, columns in build.ROW_STRINGS:
+        # From the row's memset load to the free's delay slot, including skipped copies.
+        library.extend(range(start - (68 if columns[0] else 60), release + 8, 4))
+    rejects(build.patch_library_rows, library)
     # Folder view's name copy follows the loop back. Check every skipped instruction too.
     covers = []
     for size, _, field, _, _, back, _ in build.COVER_ROWS:
@@ -537,8 +544,7 @@ def row_guards(path, stock, payload):
     listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE]
     listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
     for name, start, path_copy, _ in build.DIRECTORY_STRINGS:
-        listing.extend(range(name, name + 52, 4))
-        listing.extend((name + 64, name + 68))
+        listing.extend(range(name, start, 4))
         listing.extend(range(start, path_copy + 56, 4))
     rejects(build.patch_listing_strings, listing, syms, payload)
 
@@ -717,14 +723,22 @@ def dac_filter(module):
         return [(i, reg, val) for i in (0x31, 0x32, 0x30, 0x33)]
     failed = 0
     mute, release = chips(0x90003, 0xa3), chips(0x90003, 0xa0)
+    filters = (0x42, 0xc2, 0x02, 0x82, 0x22)
     for old in range(5):
-        for new, val in enumerate((0x42, 0xc2, 0x02, 0x82, 0x22)):
+        for new, val in enumerate(filters):
             change = chips(0x90000, val)
             assert run(old, new) == new
             assert writes == (mute + [150] + change + release if 4 in (old, new) else change)
-    for i in range(1, 5):
-        assert run(2, 4, fail=i) == 2 and writes == mute + release
-        assert run(4, 1, fail=i+5) == 4 and writes[-4:] == release
+    for new, val in enumerate(filters):
+        switch = mute + [150] + chips(0x90000, val) + release
+        for i in range(1, 14):
+            if i == 5: continue  # msleep
+            saved = run(2 if new == 4 else 4, new, fail=i)
+            assert writes == (mute + release if i <= 4 else switch)
+            # DAC init passes the saved byte back. Retry the requested filter
+            # under mute, even when leaving NOS failed on just one chip.
+            assert run(saved, saved) == new and writes == switch
+            assert run(saved, 2) == 2 and writes == mute + [150] + chips(0x90000, 2) + release
     assert run(0, 4, power=1) == 4 and not writes
     assert run(4, 1, clock=0) == 1 and not writes
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)

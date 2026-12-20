@@ -6048,7 +6048,8 @@ instructions[0]=0; paint_home(); filter_cost=instructions[0]; c=tex_of(638,638)
 assert drawn()==framed(c,t) and len(drifts())==1
 m.art_size=(1914,1914); m.pixels.clear(); m.byte(syms['g_playcover_type'],1)
 instructions[0]=0; paint_home(); big_cost=instructions[0]; m.u.hook_del(pan_counter); c=tex_of(1914,1914); assert drawn()==framed(c,t); passed()
-assert filter_cost < 30_000_000 and big_cost < 42_000_000, (filter_cost, big_cost)
+assert frame_cost < 4_200_000, frame_cost
+assert filter_cost < 25_000_000 and big_cost < 36_000_000, (filter_cost, big_cost)
 # A player cover too long for DRIFT_TEXELS stays still, even with a Coverflow thumbnail that
 # could pan; neither arms the timer.
 m.art_sizes={'externpic.jpg':(4000,100)}; m.byte(syms['g_playcover_type'],2); m.advance(TICK); paint_home(); m.advance(TICK); paint_home()
@@ -6595,12 +6596,16 @@ assert hides==['Hide Streaming','Hide Folder','Hide Genres','Hide Era','Hide Fav
 assert m.icons_set[::2]==['system_display']*len(hides)
 assert m.icons_set[1::2]==['switch_on' if r in ('Hide Favourites','Hide Hi-Res','Hide Long Songs') else 'switch_off' for r in hides]; passed()
 view=display_page(m,1); rows=setting_rows(m,view)
-kids=m.nodes[view]['children']; status_row,time_title,show_eq,show_q2,rate,light,corners,shortcut,pinned,centred,anim,still,hide=kids[1],kids[2],kids[3],kids[4],kids[5],kids[6],kids[8],kids[10],kids[11],kids[13],kids[14],kids[15],kids[16]
+kids=m.nodes[view]['children']
+status_row,time_title,show_eq,show_q2,rate,light=kids[1:7]
+corners,shortcut,pinned=kids[8],kids[10],kids[11]
+centred,fade_buttons,colour_bg,np_status,anim,still,hide=kids[13:]
+assert not m.nodes[fade_buttons]['visible'] and not m.nodes[colour_bg]['visible'] and m.nodes[np_status].get('visible',1)
 assert row_text(shortcut)=='Shortcut: Playlists' and row_text(pinned)=='Pinned App: None'
-assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,anim,still,hide] and m.nodes[rows[0]].get('visible',1)==1  # Theme, Status Bar, Time in Title, Show EQ (Minimal's and Modern's alone), Show Wordmark, Show Sample Rate, Light Mode, Accent, Corners, Home, Shortcut, Pinned App, Battery, Centred Now Playing, Animate Now Playing, Reduce Motion, Hide (Startup Screen: no GIF on the card, none in use)
+assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,fade_buttons,colour_bg,np_status,anim,still,hide] and m.nodes[rows[0]].get('visible',1)==1  # Theme, Status Bar, Time in Title, Show EQ (Minimal's and Modern's alone), Show Wordmark, Show Sample Rate, Light Mode, Accent, Corners, Home, Shortcut, Pinned App, Battery, Centred Now Playing, Animate Now Playing, Reduce Motion, Hide (Startup Screen: no GIF on the card, none in use)
 assert [row_text(r) for r in (show_eq,show_q2,anim,still,hide)]==['Show EQ: On','Show Wordmark: Off','Animate Now Playing','Reduce Motion','Hide'],[row_text(r) for r in (show_eq,show_q2,hide)]
 assert [row_text(r) for r in (rate,kids[-1])]==['Show Sample Rate','Hide']  # the bar's rows, then the Hide page's row last
-assert m.icons_set==['system_display']*6+['switch_off']+['system_display']*3+['switch_off','playset_covermode','playset_covermode','playset_covermode','system_powermanager','playset_covermode']+['system_display','switch_on','system_display','switch_off','system_display','list_into'],m.icons_set
+assert m.icons_set==['system_display']*6+['switch_off']+['system_display']*3+['switch_off','playset_covermode','playset_covermode','playset_covermode','system_powermanager']+['playset_covermode']*4+['switch_on']*3+['system_display','switch_on','system_display','switch_off','system_display','list_into'],m.icons_set
 assert all(m.nodes[r]['type']=='list_item' and m.nodes[r]['style']=='s_listitem_black' for r in rows)
 buttons=[m.nodes[r]['children'][0] for r in rows]; labels=[m.nodes[b]['children'][1] for b in buttons]
 for b,l in zip(buttons,labels):
@@ -6638,9 +6643,9 @@ def loaded(name):
     return [m.text(c[1]) for c in m.calls if c[0]=='stock_ui_load']
 assert loaded('playing_page')==['playing_page_stock'] and loaded('home_page')==['home_page']
 assert m.nodes[centred_label]['text']=='Now Playing: Centred'
+assert all(m.nodes[r]['visible'] for r in (fade_buttons,colour_bg))
 m.call(address=f,args=(ctx,m.event,0,0),gap=0)
-assert m.nodes[centred_label]['text']=='Now Playing: Centred 1.x' and loaded('playing_page')==['playing_page_original']
-m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert loaded('playing_page')==['playing_page']; passed()
+assert m.nodes[centred_label]['text']=='Now Playing: Left' and loaded('playing_page')==['playing_page']; passed()
 # Geometry sets: the first system_bar load rewrites only the stock immediates whose set value differs.
 settings_m=m  # the Appearance cases go on with it below
 PAGE=4096  # the Q2's kernel page: mprotect's rounding unit
@@ -6927,7 +6932,7 @@ def title_value(r):  # (title, value) of a value row, or None
     return (kids[1]['text'],v[0]) if v else None
 assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Status Bar','Theme'),('Time in Title','Only on Home'),('Show Wordmark','Off'),('Show Sample Rate','Off'),('Light Mode','On'),
                                                            ('Accent','Classic Blue'),('Rounded Corners','Off'),('Home','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Battery','Icon'),('Library on Home','On'),('Row Preview','On'),('Row Art','On'),
-                                                           ('Now Playing','Left'),('Animate Now Playing','On'),('Reduce Motion','Off'),None]  # Hide opens its page: no value (Startup Screen: no GIF)
+                                                           ('Now Playing','Left'),('Fade Buttons','On'),('Coloured Background','On'),('Show Status Bar','On'),('Animate Now Playing','On'),('Reduce Motion','Off'),None]  # Hide opens its page: no value (Startup Screen: no GIF)
 assert not {'switch_on','switch_off'} & set(dm.icons_set); passed()
 # Controls' switches read On/Off as values under Classic.
 dm,dv=classic_light_display(sub=3)
@@ -7084,7 +7089,7 @@ writes=pick_theme(2); assert [(w[0],m.text(w[1]),m.text(w[2])) for w in writes]=
 assert corners_switch()==['switch_off'] and m.nodes[light_label]['text']=='Light Mode: On'
 assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
 kids=m.nodes[view]['children']
-assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,anim,still,hide] and m.nodes[rows[0]].get('visible',1)==1
+assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,fade_buttons,colour_bg,np_status,anim,still,hide] and m.nodes[rows[0]].get('visible',1)==1
 assert texts()==['Accent: Cobalt','Home: Split','Battery: Icon','Theme: Modern']; home_bounds(False,True); passed()
 # Theme, the first row, keeps the selection, and the very next paint is the preset's Cobalt bar.
 m.paint(view); assert m.selected(view)==0 and [m.bands[i][4] for i in (0,1,47)]==[color_t(ACCENTS[4][i]) for i in (4,0,1)]; passed()
@@ -7105,7 +7110,7 @@ writes=pick_theme(0); assert [(w[0],m.text(w[2])) for w in writes]==[(0,'THEME')
 assert texts()[3]=='Theme: Minimal' and corners_switch()==['switch_on'] and m.nodes[light_label]['text']=='Light Mode: Off'
 m.paint(view); assert m.selected(view)==0
 kids=m.nodes[view]['children']
-assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,anim,still,hide] and texts()[0]=='Accent: Ivory' and texts()[1]=='Home: Split'
+assert kids==[rows[3],status_row,time_title,show_eq,show_q2,rate,light,rows[0],corners,rows[1],shortcut,pinned,rows[2],centred,fade_buttons,colour_bg,np_status,anim,still,hide] and texts()[0]=='Accent: Ivory' and texts()[1]=='Home: Split'
 home_bounds(False)
 m.paint(view); assert not m.bands and m.rounded[0]['color']==color_t(0xeeeeec); passed()
 # Light Mode's Auto survives a Theme change; the other preset rows are the user's to change after.
@@ -7404,8 +7409,14 @@ m.paint(w); assert m.selected(w)==2,m.selected(w)
 m=classic_light_on(Machine()); m.pressed=1; w,es=m.page_list(4,name='display_page'); m.paint(w); assert m.selected(w)==0,m.selected(w)
 m=Machine(); m.pressed=1; w,es=m.page_list(4,name='language_page'); m.nodes[es[2]]['children']=[m.node('image',image='select')]
 m.paint(w); assert m.selected(w)==0,m.selected(w)
-m,view=settings('display',default=32,sub=1,boot=classic_light_on); lay(m,view)
-assert not any(m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][0]]['visible'] for r in m.nodes[view]['children'])
+# Stock skips hidden rows. Centred shows Fade Buttons and Coloured Background, so check their icons there too.
+for layout in ('0','1'):
+    m,view=settings('display',default=32,sub=1,boot=lambda k:(k.config.update(CLASSIC_NP=layout),classic_light_on(k)))
+    lay(m,view)
+    for r in m.nodes[view]['children']:
+        if m.nodes[r]['visible']:
+            button=m.nodes[r]['children'][0]
+            assert not m.nodes[m.nodes[button]['children'][0]]['visible'],row_text(r)
 passed()
 # Under Modern the picker keeps its leading mark and its place, and opens on the stored theme, by a tap too, or a Centre there
 # would take Minimal, whose presets overwrite Light Mode, accent and corners.
@@ -7543,7 +7554,7 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
         if builder==HOOKS['btmenu_rows'][0]:  # the switch, Scan now and the new Options row
-            switch,scan,options=m.nodes[view]['children']
+            _,_,options=m.nodes[view]['children']
             f,sub=m.nodes[m.nodes[options]['children'][0]]['click']
             assert f==payload_syms['display_open']
             # Run stock's Quality builder and measure the English title and codec in their own boxes.
@@ -7609,9 +7620,9 @@ pick_accent(3); m.paint(view); assert CL_SEL(3) in [b[4] for b in m.bands] and C
 m,view,rows=display({'THEME':'1','CLASSIC_LIGHT_ACCENT':'7'})
 assert [row_text(r) for r in m.nodes[view]['children']][:4]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off']
 m,view,rows=display({'THEME':'2','ACCENT':'7'})
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Modern','Status Bar: Theme','Time in Title: Only on Home','Show EQ: On','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Animate Now Playing','Reduce Motion','Hide']
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Modern','Status Bar: Theme','Time in Title: Only on Home','Show EQ: On','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Fade Buttons','Coloured Background','Show Status Bar','Animate Now Playing','Reduce Motion','Hide']
 m,view,rows=display({'THEME':'9'})
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Minimal','Status Bar: Theme','Time in Title: Only on Home','Show EQ: On','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Ivory','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Animate Now Playing','Reduce Motion','Hide']
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Minimal','Status Bar: Theme','Time in Title: Only on Home','Show EQ: On','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Ivory','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Fade Buttons','Coloured Background','Show Status Bar','Animate Now Playing','Reduce Motion','Hide']
 passed()
 # Classic's stops painter: a 52 px selected row is the #94c7de top line, Classic Blue's six stops over the
 # 50 rows below it and the #004184 edge on its last, full width and square, its colours final
@@ -7827,7 +7838,7 @@ for mode,stored,want in ((1,'0',light_row),(2,'1',dark_row)):
 passed()
 # THEME=1: its Appearance is Theme and Classic's own options.
 m,view,rows=display({'THEME':'1'},setup=classic_light)
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Animate Now Playing: On','Reduce Motion: Off','Hide']; passed()
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Fade Buttons: On','Coloured Background: On','Show Status Bar: On','Animate Now Playing: On','Reduce Motion: Off','Hide']; passed()
 # Classic's Accent is Classic Blue (its own row) by default and for a stored value
 # Classic does not offer (Ivory, 7) or cannot read (15). The picker offers the shared colours,
 # then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
@@ -7847,7 +7858,7 @@ passed()
 # key is read 15th, after CLASSIC_LIGHT_ACCENT, on unless chosen; Centre writes the next value under the theme's
 # key; the stored value picks the set the first system_bar boots: Off classic-light-text, On (or unreadable) classic-light.
 m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][14]
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Animate Now Playing: On','Reduce Motion: Off','Hide']
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Classic','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate: Off','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Library on Home: On','Row Preview: On','Row Art: On','Now Playing: Left','Fade Buttons: On','Coloured Background: On','Show Status Bar: On','Animate Now Playing: On','Reduce Motion: Off','Hide']
 assert m.config_reads[15:22]==[('/mnt/data/config.ini','IPOD',k,v) for k,v in (('STATUSBAR','0'),('SHOWEQ','1'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]
 assert art_boot({})==art_boot({'ROWART':'1'})==art_boot({'ROWART':'2'})==['classic-light_system_bar']
 assert art_boot({'ROWART':'0'})==['classic-light-text_system_bar']
@@ -9536,7 +9547,7 @@ passed()
 CAPS='/tmp/q2-addon.caps'
 m=AppMachine(); stream_rows(m); caps=bytes(m.files[CAPS])
 assert caps.endswith(b'\n') and caps.count(b'\n')==1,caps
-assert set(caps.split())=={b'playlist',b'progress',b'pages',b'library',b'goto',b'sleep',b'game',b'audio',b'sections',b'art',b'window',b'urls',b'sort',b'field',b'more',b'fav',b'now',b'fieldtext',b'wake',b'audio2',b'dim',b'gameview',b'eq',b'screen',b'volume',b'wifi',b'network',b'bar',b'switch',b'playkept',b'playing',b'takeover',b'player',b'input',b'needs',b'bt',b'seen',b'secrets',b'places',b'wifiplay',b'wifihold',b'source',b'nowplaying',b'covers',b'cjkcustom',b'coverat',b'options'},caps
+assert set(caps.split())=={b'playlist',b'progress',b'pages',b'library',b'goto',b'sleep',b'game',b'audio',b'sections',b'art',b'window',b'urls',b'sort',b'field',b'more',b'fav',b'now',b'fieldtext',b'wake',b'audio2',b'dim',b'gameview',b'eq',b'screen',b'volume',b'wifi',b'network',b'bar',b'switch',b'playkept',b'playing',b'takeover',b'player',b'input',b'needs',b'bt',b'seen',b'secrets',b'places',b'wifiplay',b'wifihold',b'source',b'nowplaying',b'covers',b'cjkcustom',b'coverat',b'options',b'playernow'},caps
 m.files[CAPS]=bytearray(b'stale\n'); stream_rows(m); assert m.files[CAPS]==caps; passed()
 # Classic, Home's Split: the Streaming row slides Streaming's rows in, as the Library's: the page's own constructor fills the
 # list, what it sets on a window goes again, every row (stock's 70 px Tidal row and the added ones) takes Home's width and height,
@@ -11458,7 +11469,8 @@ def eaten():  # blind presses and their repeats stay dropped with the release
 assert eaten() and wake(DOWN,gap=O['WAKE_MS']) and wake(UP)  # a blind double press only wakes
 m.byte(syms['g_backlight_status'],1); assert not wake(DOWN,gap=100) and not wake(UP,gap=50); m.byte(syms['g_backlight_status'],0)
 assert wake(DOWN,gap=1000) and wake(UP)  # a new press does not inherit the dropped press's flag
-assert click(7)==[(1,'Q2POD','WAKEDOUBLE')] and texts()[7]=='Wake: Double Press' and back_dark()
+wake_row=texts().index('Wake: Single Press')
+assert click(wake_row)==[(1,'Q2POD','WAKEDOUBLE')] and texts()[wake_row]=='Wake: Double Press' and back_dark()
 assert not wake(DOWN,gap=1000) and not wake(UP,gap=50)  # a pocket bump
 assert wake(DOWN,gap=100) and wake(UP,gap=50) and eaten()  # the double press; a third only wakes
 assert not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP) and not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP)  # too slow
@@ -11539,7 +11551,7 @@ assert struct.unpack_from('<I',demo,fileoff(demo,STANDBY_WAKE[0]))[0]==STANDBY_W
 m.byte(syms['g_backlight_status'],0)
 m.byte(O['BOOT_KEY_GUARD'],1); assert not wake(DOWN,gap=1000) and not wake(UP,gap=50) and m.u.mem_read(O['BOOT_KEY_GUARD'],1)==b'\0'
 assert wake(DOWN,gap=100) and m.u.mem_read(O['BOOT_KEY_GUARD'],1)==b'\0' and wake(UP,gap=50)
-assert click(6)==[(0,'Q2POD','WAKEDOUBLE')]; passed()
+assert click(wake_row)==[(0,'Q2POD','WAKEDOUBLE')] and texts()[wake_row]=='Wake: Single Press'; passed()
 # Stock V1.39's Show Navigation Bar and Wheel Function stay where Q2 Pod's themes and wheel need them (build.py
 # NAV_SHOWN, WHEEL_MODE): config_init's own code, from its NAVHIDE read to past its WHEELMODE store, leaves the bar
 # shown and Volume Mode whatever the keys hold, missing included (stock reads a missing WHEELMODE as 0). Neither is written.
@@ -12575,7 +12587,7 @@ cm.call(address=HOOKS['ui_loader_load_widget_with_parent'][0],args=(cm.string('s
 assert [cm.text(c[1]) for c in cm.calls if c[0]=='stock_ui_load']==['compact_system_bar'] and {cm.get(a)&0xffff for a,v in SITES.items() if v=='pitch'}=={32}
 tramp={n:int(manifest['patch_symbols'][f'stock_{n}_trampoline'],16) for n in ('color','image','display')}  # display's, rebound since
 m,view,_=display({'THEME':'4'})
-assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Compact','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Animate Now Playing','Reduce Motion','Hide']
+assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Compact','Status Bar: Theme','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate','Light Mode: Off','Accent: Graphite','Rounded Corners','Home: Split','Shortcut: Playlists','Pinned App: None','Battery: Icon','Now Playing: Left','Fade Buttons','Coloured Background','Show Status Bar','Animate Now Playing','Reduce Motion','Hide']
 m,view,_=display({'THEME':'4'},sub=4)
 assert [row_text(r) for r in m.nodes[view]['children']]==['Minimal','Modern','Classic','Classic Modern'] and m.icons_set==['unselect']*4; passed()
 # An installed theme picked (theme_pick.c): its copy, Slate on Compact, is this start's. The Theme row names it, and the

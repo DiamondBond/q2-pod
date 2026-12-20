@@ -1,14 +1,19 @@
 # Changelog
 
 - **2.0.7**:
+  - If a switch away from **NOS** reaches only some of the DACs, the Q2 tries your chosen filter again the next time they power up.
+  - When the album cover fills the screen, turning the wheel now shows the exact volume beside the bar.
+  - Under **Display → Appearance → Now Playing**, **Left** and **Centred** each remember whether to show the status bar. **Centred** lets you switch **Fade Buttons** and **Coloured Background** on or off separately. If you used **Centred 1.x**, you keep the plain background, visible controls and status bar.
   - Press **Centre + Return** together and release to open or close Quick Settings. Under **System settings → Controls → Shortcut Gesture**, choose an app, System Settings, Playback Settings, a Shortcut destination or None.
+  - Card apps that control the player can open **Now Playing** after you pick a song. Press **Return** once to go back to the app’s covers or list.
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.
   - **Bluetooth** shows paired and nearby devices just below **Scan now**. Find **Bluetooth Options** at the end of the list.
+  - If a Bluetooth device disconnects during pairing, the Q2 closes its code prompt when it can identify the device. A retry asks for confirmation again.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
-  - Split Home uses less processing time to prepare each new album cover.
-  - The Q2 dismisses a Bluetooth pairing prompt when it can associate the code with a single connection and that connection drops.
+  - Opening library lists, sorting titles and copying songs into the queue take less processing time.
+  - Split Home uses less processing time to prepare and pan across album covers. Classic also draws new covers faster in Now Playing.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
   - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.

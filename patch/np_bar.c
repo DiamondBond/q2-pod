@@ -303,10 +303,6 @@ void slider_fill(widget_t *slider, unsigned color) {
         widget_set_prop_int(slider, fill[i], (int)color);
     slider_knobless(slider);
 }
-/* Both centred layouts keep a plain track on Classic. The reflected bar fits Left alone. */
-static int thin_bar(void) {
-    return np_centred() || (st.np_open_layout == NP_ORIGINAL && classic_pages());
-}
 /* Keep even the thicker scrub inside a small slider. */
 static int track_height(int h) {
     if (card_rules_bar_moved()) {
@@ -321,7 +317,7 @@ void np_fill(int scrub) {
     /* Minimal's fill is near white already: its scrub thickens the line to Classic's, as
      * Centred's does. */
     const theme_t *T = theme();
-    if (thin_bar())
+    if (np_centred())
         widget_set_prop_int(st.np_slider, "bar_size", scrub ? NP_BAR_CLASSIC : NP_BAR_MINIMAL);
     else if (T->np_scrub != T->np_bar)
         widget_set_prop_int(st.np_slider, "bar_size",
@@ -408,7 +404,7 @@ void np_theme(void) {
                                           "style:focused:round_radius" };
     widget_t *glyph = st.np_win ? widget_lookup(st.np_win, "img_playstate", 1) : (void *)0;
     const theme_t *T = theme();
-    int h = thin_bar() ? NP_BAR_MINIMAL : T->np_bar;
+    int h = np_centred() ? NP_BAR_MINIMAL : T->np_bar;
     if (st.np_slider) h = track_height(h);
     for (unsigned i = 0; st.np_slider && i < sizeof radius / sizeof *radius; ++i)
         widget_set_prop_int(st.np_slider, radius[i], h / 2);

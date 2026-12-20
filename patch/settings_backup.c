@@ -126,7 +126,7 @@ static void options(option *keys, unsigned *sum) {
     keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
     keys[n++] = (option){ pod_key(POD_NIGHT_LISTENING), POD, pod_choices(POD_NIGHT_LISTENING) };
     keys[n++] = (option){ pod_key(POD_REDUCE_MOTION), POD, pod_choices(POD_REDUCE_MOTION) };
-    keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_N };
+    keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);

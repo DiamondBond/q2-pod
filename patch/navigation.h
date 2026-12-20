@@ -224,7 +224,7 @@ typedef struct {
         theme,                               /* app rows as last laid out */
         shortcut, rounded, light, light_day, /* light_day: Auto's answer for now (LIGHT=2) */
         keep_lit,                            /* Smart Awake (#57, keep_lit_poll) */
-        np_centred,                          /* Centred Now Playing (ringnav_ui_load) */
+        np_centred,                          /* Now Playing layout and switches (np_options) */
         keytone_hp,                          /* Click With Headphones (ringnav_buzzer) */
         scrub_single,                        /* Single Press Scrub (np_key) */
         theme_booted,                        /* theme_boot ran (ringnav_ui_load) */
@@ -670,7 +670,9 @@ const char *ipod_home_shortcut(void);
 void light_apply(const int *tm);
 int light_day(const int *tm);
 int neutral(unsigned c);
+int np_options(void);
 int np_layout(void);
+const char *np_page(void);
 const char *option_key(const theme_t *T, int setting);
 const option_t *option_of(const theme_t *T, int setting);
 int *option_slot(const theme_t *T, int setting);
@@ -686,7 +688,6 @@ int shortcut_open(int s, const char *id, void *ctx, event_t *event);
 int shortcut_app_there(const char *id);
 unsigned tone_of(const unsigned *a, int tone);
 extern const char *const accent_names[];
-extern const char *const np_pages[];
 extern const char *const setting_keys[];
 extern const int setting_counts[];
 extern int *const setting_values[];

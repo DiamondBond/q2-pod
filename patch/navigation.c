@@ -2656,7 +2656,7 @@ widget_t *ringnav_ui_load(const char *name, widget_t *parent) {
         theme_boot();
     }
     int np = name && !tk_strcmp(name, "playing_page");
-    if (np) name = np_pages[np_layout()];
+    if (np) name = np_page();
     /* a Japanese pack's keyboard: build.py's kb_kana, kb_default_t9 with the kana pages */
     if (name && !tk_strcmp(name, "kb_default_t9") && language_ja()) name = "kb_kana";
     widget_t *root = stock_ui_load_trampoline(ui_redirect(name, path), parent);

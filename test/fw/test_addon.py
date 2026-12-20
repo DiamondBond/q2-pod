@@ -1286,7 +1286,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source nowplaying covers cjkcustom coverat options\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source nowplaying covers cjkcustom coverat options playernow\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -8961,6 +8961,16 @@ def test_covers_open_on_the_row_their_reply_names(fw, msg, at):
     assert p.top.covers and cf.scoped == APP_COVERS and cf.album == at
 
 
+def test_covers_after_a_live_wait_open_on_the_row_the_reply_names(fw):
+    from test_coverflow import CLASSIC, Cf, Ui, themed
+    themed(fw, CLASSIC), Ui(fw), Deques(fw)
+    p = live(fw, [item(0, b'info')])
+    p.world.ms += 2000
+    p.tick()
+    p.answer(msg=b'covers 3', rows=rows_of(0, 5))
+    assert p.top.sel == fw.var('cf', Cf).album == 3
+
+
 # An action from the covers (Centre on its row, or the row's Play/Pause hold) keeps them up: the level asked again
 # draws them anew in place, on the row they were on, or on the same place when that row is gone; a list row's Centre
 # closes them, as before. An error closes them for its page.
@@ -8998,6 +9008,63 @@ def test_an_action_from_the_covers_keeps_them_and_its_reload_draws_them_on_the_s
     p.answer()
     p.answer(status=b'error', msg=b'Gone')
     assert fw.calls('window_manager_close_window_force')[-1][1][1] == page
+
+
+def test_playernow_opens_the_player_over_the_same_covers_and_takes_the_new_centre(fw, mcl):
+    from test_coverflow import CLASSIC, Cf, Ui, themed
+    themed(fw, CLASSIC), Ui(fw)
+    deques = Deques(fw)
+    queue = deques.new()
+    deques[queue].append(block(fw))
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = queue
+    mcl.pos = 0
+    p = Page(fw, b'name=Foo\nplayer=1\n')
+    stack = [p.page]
+    fw.mock('window_create', lambda *_: block(fw, size=4096))
+    fw.mock('window_manager_get_top_window', lambda *_: stack[-1])
+    p.answer(msg=b'covers 0', rows=rows_of(0, ADDON_ROWS), cursor=b'50')
+    p.answer(msg=b'covers 0', rows=rows_of(50, 20))
+    cf = fw.var('cf', Cf)
+    stack.append(cf.page)
+    struct.pack_into('<i', (C.c_char * 4096).from_address(cf.slide), O['SLIDE_INDEX'], 62)
+    press = fw.fn('addon_cover_press', C.c_int, C.c_int)
+    assert press(62) == 1
+    fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.request().endswith(b'\top62\n')
+
+    def switch(name, context, *_):
+        assert C.string_at(name) == b'playing_page'
+        assert list((C.c_int * 4).from_address(context)) == [0, 0, 0xff, 2]
+        stack.append(block(fw))
+        return 0
+
+    fw.mock('navigator_switch_to_with_context', switch)
+    fw.mock('mclGetPlayStatus', lambda *_: 3)  # the reply itself must not toggle playback
+    p.answer(msg=b'playernow')
+    assert len(stack) == 3 and not p.toasts and not fw.calls('player_play_pause')
+    assert p.request().endswith(b'\tmenu\n')
+    stack.pop()  # one Return from Now Playing, even before the new pages arrive
+    assert stack[-1] == cf.page and press(62) == 1 and not p.pg.go
+    # The selected song is now row 50 after the history window moved.
+    p.answer(msg=b'covers 50', rows=rows_of(12, ADDON_ROWS), cursor=b'50')
+    assert p.top.sel == 50 and press(62) == 1 and not p.pg.go
+    p.sel = p.top.sel  # fake_lists' selected row while the second page arrives
+    p.answer(msg=b'covers 50', rows=rows_of(62, 20))
+    assert stack[-1] == cf.page and cf.album == 50 and p.cell(cf.album, 1) == b'op62'
+    assert p.pg.depth == 1 and not p.backs
+
+
+@pytest.mark.parametrize('manifest,status,toast', [
+    (b'name=Foo\n', b'ok', True), (b'name=Foo\nsource=1\n', b'ok', True),
+    (b'name=Foo\nplayer=1\n', b'error', True), (b'name=Foo\nplayer=1\n', b'ok', False)])
+def test_playernow_requires_a_player_app_a_successful_action_and_a_loaded_song(fw, manifest, status, toast):
+    p = Page(fw, manifest)
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    p.answer(rows=[item(0)])
+    p.click(0)
+    p.answer(status=status, msg=b'playernow')
+    assert not fw.calls('navigator_switch_to_with_context')
+    assert p.toasts == ([b'playernow'] if toast else [])
 
 
 # An action's ok reply "options" (caps word options) is a menu of its action rows over the page, the hold menu's

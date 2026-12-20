@@ -112,6 +112,7 @@ HOOKS = {
     # Tag reads: a FLAC's "ALBUM ARTIST" when stock's libtag finds no ALBUMARTIST
     'toolsGetMusicInfo': (0x5dcb48, 'ringnav_music_info', 'music_info'),
     'toolsFixId3ErrorCode': (0x5dc900, 'ringnav_tag_text', 'tag_text'),
+    'tools_fix_kana_combining_marks': (0x5cbdcc, 'ringnav_kana', None),
     # Embedded art: none from stock's TagLib for an .ogg whose comment header is over OGG_TAGS_MAX (coverflow_art.c)
     'toolsGetAlbumCover': (0x5db04c, 'ringnav_album_cover', 'album_cover'),
     # ... and none from the PNG or JPEG thumbnailer it calls, for a picture demo would hold whole (coverflow_art.c)
@@ -2237,7 +2238,6 @@ FUNCTIONS = {
  'toolsCheckItemExist': ('int', 'void *, const char *, int'),
  'toolsGetMusicInfo': ('int', 'int, char *, const char *'),
  'toolsFixId3ErrorCode': ('void', 'int, const char *, char *, char *, int'),  # tags.c ogg_music_info
- 'tools_fix_kana_combining_marks': ('void', 'char *'),  # toolsFixId3ErrorCode's tidy-up of the UTF-8 copy
  'toolsUpdateDbTable': ('int', 'const char *, const char *'),
  'toolsTrimRight': ('void', 'char *'),
  'toolsHanziToPinyin': ('int', 'const char *, char *'),
@@ -2439,7 +2439,7 @@ FUNCTIONS = {
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
-    'tools_fix_kana_combining_marks': 0x5cbdcc,
+    'tools_fix_kana_combining_marks': HOOKS['tools_fix_kana_combining_marks'][0],
     'library_name_cmp_pinyin': 0x5d0808,
     'library_name_cmp': 0x5d1120,
     "playlist_delete_click": 0x4b6438,
@@ -2908,6 +2908,24 @@ def check_words(data, start, expected, purpose):
     check(struct.unpack_from(f'<{len(expected)}I', data, fileoff(data, start)) == expected,
           f'{start:#x}: unexpected {purpose}')
 
+def check_kana(data, lw, syms):  # pragma: no mutate block
+    """Pin the entire V1.39 loop before hooking it for both file names and tags."""
+    from ipod import branch
+    at = syms['tools_fix_kana_combining_marks']
+    check_words(data, at, (
+        0x3c1c0047, 0x279c4354, 0x0399e021, 0x27bdffd8, lw['strlen'], 0xafbc0010, 0xafb00018,
+        0x00008025, 0xafb1001c, 0xafb20020, 0xafbf0024, 0x0320f809, 0x00808825, 0x8fbc0010,
+        0x00409025, 0x0212102b, 0x14400007, 0x26030002, 0x8fb00018, 0x8fb1001c, 0x8fb20020,
+        0x8fbf0024, 0x03e00008, 0x27bd0028, 0x0072202b, 0x1080001e, 0x26020001, 0x02302021,
+        0x240500e3, 0x90860000, 0x14c50019, 0x02222821, 0x90a60000, 0x24050082, 0x14c50015,
+        0x02231821, 0x24050099, 0x90630000, 0x14650013, 0x2405009a, 0x1200000f, 0x24020001,
+        0x2602ffff, 0x02221021, 0x90430000, 0x24630001, 0x2646fffe, lw['memmove'], 0x26050003,
+        0xa0430000, 0x00d03023, 0x02252821, 0x0320f809, 0x2652fffd, 0x02001025, 0x8fbc0010,
+        0x1000ffd6, 0x00408025, 0x1465fffd, 0, 0x1200fffb, 0x24020001, 0x2602ffff,
+        0x02221021, 0x90430000, 0x1000ffec, 0x24630002), 'kana composition')
+    call = 0x5dcaa0
+    check_words(data, call, (branch(0x04110000, call, at), 0x02402025), 'kana composition on the UTF-8 tag')
+
 def patch_pinyin(data, lw, syms):  # pragma: no mutate block
     """Copy ASCII runs and keep utf8_to_pinyin's output cursor in its saved second argument."""
     from ipod import branch
@@ -3107,8 +3125,10 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     slash = fileoff(data, word(data, GP - 32736) - 18096)
     check(data[slash:slash+2] == b'/\0', 'unexpected listing separator')
     for name, start, path, reg in DIRECTORY_STRINGS:
-        check(word(data, name + 64) == branch(0x04110000, name + 64, syms['tools_fix_kana_combining_marks'])
-              and word(data, name + 68) == 0x00402025, 'listing: unexpected kana composition on the copy')
+        kana = syms['tools_fix_kana_combining_marks']
+        check_words(data, name + 52, (gp, 0x8f99c2d8, 0x27390000 | (kana & 0xffff),
+                                     branch(0x04110000, name + 64, kana), 0x00402025, gp),
+                    'kana composition on the listing copy')
         resume = check_copy(path, reg, 3156, gp)
         arg = reg << 21 | 0x2025  # move a0,reg
         both = reg << 21 | reg << 16
@@ -3222,18 +3242,126 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         patch_word(data, release, call, 0, 'skip freeing the borrowed strings')
 
     for start, size, count in DEQUE_STRINGS:
+        # Stock tests each old pointer before freeing it. Clear it in the free's
+        # delay slot: a0 still holds the allocation, and a skipped slot was NULL.
+        # The first test saves the result pointer in s2 and reads through a0.
+        releases = [0x00808025, 0xafb1001c, 0x00a08825, 0xafb20020, 0xafbf0024,
+                    0x8c840004, 0x10800005, 0x00c09025]
+        slots = {}
+        for field in range(4, count * 4 + 1, 4):
+            if field > 4:
+                releases += [0x8e040000 | field, 0x10800004]
+            releases += [lw['free'], call, 0, gp]
+            slots[field] = len(releases) - 2
+        first = start - len(releases)*4
+        check_words(data, first, tuple(releases), 'deque destination releases')
         check_words(data, start, (lw['memset'], 0x24060000 | size, 0x00002825, call, 0x02002025),
                     'deque destination clear')
         resume = check_copies(start + 32, count)
-        # Stock has freed the old strings. Clear the whole aligned row, including padding,
-        # then fall through from each strdup to the next field. A NULL skips just its copy.
-        code = [0xae000000 | offset for offset in range(0, size, 4)]  # sw zero,offset(s0)
-        for field in range(4, count * 4 + 1, 4):
+        # Only the flags share a word with padding. Stock overwrites every other
+        # scalar in full, except that copying a row onto itself reads the cleared row.
+        if size == 88:
+            numbers = range(48, 84, 4)
+            tail = [0x8e220000, 0x8fbf0024, 0xae020000]
+            for offset in numbers:
+                tail += [0x8e220000 | offset, 0xae020000 | offset]
+            tail += [0x82220054, 0x8fb1001c, 0xa2020054]
+            check_words(data, resume, tuple(tail), 'deque song numbers and flag')
+            clear = [0xae000000 | offset for offset in (0, *numbers)]
+            code = [0x16110000 | (len(clear) + 1), 0xae000054, *clear]  # bne s0,s1,copies
+        else:
+            check_words(data, resume, (0x92220001, 0x8fbf0024, 0xa2020001, 0x92220000, 0x8fb1001c, 0xa2020000),
+                        'deque cover flags')
+            code = [0xae000000]
+        for field, slot in slots.items():
+            patch_word(data, first + slot*4, 0, 0xae000000 | field, 'clear the freed pointer')
             copy = (lw['strdup'], call, 0, gp, 0xae020000 | field)
             code += [0x8e240000 | field, 0x10800000 | len(copy), *copy]  # lw a0,field(s1); beqz a0,next
         code += [j(resume), 0]
         check(start + len(code)*4 <= resume, 'deque string copies overrun their block')
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
+
+def patch_library_rows(data, lw):  # pragma: no mutate block
+    """Borrow SQLite's text until _deque_push_back copies the row at sp+24."""
+    from ipod import inc
+    call, gp, store_id = 0x0320f809, 0x8fbc0010, 0xafa20018
+    first = 24 + inc('REC_NAME')
+    for start, resume, release, reg, columns in ROW_STRINGS:
+        song = columns[0] != 0
+        row = 17 if song or reg == 18 else 18
+        name = 16 if reg == 18 else 17
+        # Pin the setup, all the old copies in their original order and the push.
+        # The song has eight nullable columns. Grouped rows keep a repeated value
+        # in s0 or s1 and spill a one-off value at sp+112 across strlen and malloc.
+        if song:
+            save = (0xafb10080, 0x27b10018, 0xafb0007c, 0x00c08025)
+            get_id = (lw['atoi'], call, 0x8e040000)
+            setup = (lw['memset'], 0x00002825, *save, 0x24060058, 0xafbc0010, 0xafbf0084,
+                     call, 0x02202025, gp, *get_id, 0x8e050004, gp)
+            order = (0, 1, 3, 4, 5, 2, 6, 7)
+            # Every other word is stored in full, including NULL column pointers.
+            # Clear the unused fields and the padding of the flag at +84.
+            at = start - 4*len(setup)
+            code = [*save, 0xafbc0010, 0xafbf0084, *get_id]
+            code.extend(0xafa00000 | (24 + off) for off in (4, 40, 44, 56, 84))
+        else:
+            setup = (lw['memset'], 0x27a00018 | row << 16, 0x24060058, 0x00002825, call,
+                     row << 21 | 0x2025, 0x24020004, gp, 0x8c040000 | reg << 21,
+                     lw['atoi'], call, 0xafa2004c, name << 21 | 0x2025, gp, lw['strlen'])
+            if reg == 16:  # album, title, metadata and finally path
+                order = (3, 2, 4, 5, 6, 1)
+            else:
+                order = (7, 2, 4) if columns[7] else (4, 5, 6, 2)
+            at = start - 12  # just after atoi's delay slot
+            code = []
+        check_words(data, start - 4*len(setup), setup, 'library row setup')
+        copies = []
+        previous = 0
+        for i in order:
+            col = columns[i]
+            if not col: continue
+            store = 0xafa20000 | (first + 4*i)
+            if not song and columns.count(col) > 1:
+                if not previous:
+                    copies += [call, store_id]
+                else:
+                    copies += [gp]
+                    if col != previous: copies += [0x8e000000 | name << 16 | col*4]
+                    copies += [lw['strlen'], call, name << 21 | 0x2025]
+                copies += [gp, lw['malloc'], call, 0x24440001, name << 21 | 0x2825, gp,
+                           0x00402025, lw['strcpy'], call, store]
+            else:
+                if not previous:
+                    copies += [0x10a00010, store_id]
+                else:
+                    copies += [gp, 0x8e050000 | col*4]
+                    if song: copies += [0x10a0000f]
+                copies += [lw['strlen'], 0x00a02025, call, 0xafa50070, gp, lw['malloc'], call,
+                           0x24440001, gp, 0x00402025, 0x8fa50070, lw['strcpy'], call, store]
+            previous = col
+        check(start + 4*len(copies) == resume, 'unexpected library row copy length')
+        check_words(data, start, tuple(copies), 'library row copies')
+        tail = [row << 21 | 0x2825, gp]
+        if song:
+            numbers = [gp, lw['atoi'], call, 0x8e040024]
+            for col, store in enumerate((0xafa20048, 0xafa20054, 0xafa20058, 0xafa20060,
+                                         0xafa20064, 0xafa20068, 0xa3a2006c), 10):
+                numbers += [gp, 0x8e040000 | col*4, lw['atoi'], call, store]
+            tail = [*numbers, *tail, 0x7c420200, 0xafa2005c, 0x24020008, 0xafa2004c]
+        tail += [0x8f82a95c, lw['_deque_push_back'], call, 0x8c440000, gp,
+                 lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025]
+        check(resume + 4*len(tail) == release + 8, 'unexpected library row tail length')
+        check_words(data, resume, tuple(tail), 'library row numbers, push and release')
+
+        # One load per distinct column. The deque still duplicates each field separately.
+        code.append(store_id)
+        for col in sorted(set(columns) - {0}):
+            code.append(0x8c080000 | reg << 21 | col*4)
+            code.extend(0xafa80000 | (first + 4*i) for i, c in enumerate(columns) if c == col)
+        code.insert(-1, j(resume))  # final store in the delay slot
+        check(at + len(code)*4 <= resume, 'library row copies overrun their block')
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
+        struct.pack_into('<II', data, fileoff(data, release - 8), j(release + 8), gp)
 
 def patch_cover_rows(patched, lw):  # pragma: no mutate block
     """Read each source row once. Only the pushed cover task owns its strings."""
@@ -3324,7 +3452,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # a prefix-trimmed typo cannot silently disable a screen this way.
     from ipod import (AUDIT, ARTIST_ALBUMS, SETTINGS_ICONS, inc, UI_ASSETS, patch_asset,
                       QUIET_ICONS, quiet_icon, imagemagick, patch_code, CLOSE_LOAD, DUMMY_LOAD, patch_style, patch_word, branch, settings_icon,
-                      STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_ORIGINAL,
+                      STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_BAR,
                       PLAYING_PAGE, playing_stock,
                       set_assets, STOCK_ROWS, time_widths, NP_CENT_TIME_WS, NP_TIMES_PX)
     contexts = re.findall(r'"([^"]+)"', (ROOT/'patch/contexts.inc').read_text())
@@ -3387,6 +3515,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     ps = compile_payload(out)
     payload = (out/'patch.bin').read_bytes()
     check_layout(payload, ps)
+    check_kana(raw_demo, lw, syms)
     patched = bytearray(raw_demo)
     patch_timezones(patched)
     patch_filter_page(patched)
@@ -3567,8 +3696,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         check(word(raw_demo, site - 4) == lw['usleep'] and word(raw_demo, site + 4) == 0x24040000 | delay,
               f'toolsLoadAllFile: expected usleep({delay})')
         patch_word(patched, site, 0x0320f809, 0, 'skip the scan delay between entries')
-    check(word(raw_demo, 0x5dcaa0) == branch(0x04110000, 0x5dcaa0, syms['tools_fix_kana_combining_marks']),
-          'toolsFixId3ErrorCode: expected kana composition on the UTF-8 path')
     check(word(raw_demo, GENRE_COPY[0] - 4) == lw['strcpy'],
           'genre copy: expected strcpy import')
     patch_word(patched, *GENRE_COPY, jal(ps['ringnav_genre_copy']),
@@ -3674,23 +3801,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_deque_strings(patched, lw)
     patch_sort_digits(patched, lw, syms, ps)
     patch_pinyin(patched, lw, syms)
-    # SQLite's strings live through the callback. Borrow them for the row at sp+24:
-    # _deque_push_back makes its own copy (0x5ca0ec) before returning. Leave stock's
-    # validation, number conversions and push in place, and skip freeing borrowed text.
-    for start, resume, release, reg, columns in ROW_STRINGS:
-        check(word(patched, start) in (0x10a00010, 0x0320f809) and word(patched, start + 4) == 0xafa20018 and
-              word(patched, resume) in (0x8fbc0010, 0x02202825, 0x02402825) and  # restore gp or move row to a1
-              word(patched, release - 20) == lw['_deque_push_back'] and
-              word(patched, release - 4) == lw['toolsFreeStSongInfo'], f'{start:#x}: unexpected library row')
-        code = [0xafa20018]  # sw v0,24(sp): id
-        for i, col in enumerate(columns):
-            if col:
-                code += [0x8c080000 | reg << 21 | col * 4,  # lw t0,col*4(argv)
-                         0xafa80000 | (24 + inc('REC_NAME') + i * 4)]  # sw t0,field(sp)
-        code += [j(resume), 0]
-        check(start + len(code)*4 <= resume, 'library row copies overrun their block')
-        struct.pack_into(f'<{len(code)}I', patched, fileoff(patched, start), *code)
-        patch_word(patched, release, 0x0320f809, 0, "library row borrows SQLite's strings")
+    patch_library_rows(patched, lw)
     for distance, calls in RECORD_SORTS.items():
         for address in calls:
             check(word(raw_demo, address-distance) == lw['algo_sort_if'], 'record sort: expected the algo_sort_if import')
@@ -3827,7 +3938,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
     stock_playing = cat(ui+PLAYING_PAGE)
     pages = {ui+PLAYING_STOCK: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing))),
-             ui+PLAYING_ORIGINAL: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing, original=True))), **set_pages,
+             ui+PLAYING_BAR: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing, status_bar=True))), **set_pages,
              ui+KANA_UI: (ui+'kb_default_t9.bin', english_ui(KANA_UI, cat(ui+'kb_default_t9.bin')))}
     added = []
     changed_assets = {}

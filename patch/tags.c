@@ -199,6 +199,28 @@ static int gbk_text(const char *s) {
     return high && !utf8_text(s);
 }
 
+/* V1.39 adds one or two to the preceding byte for U+3099 or U+309A, even after
+ * a non-kana byte. A mark at the start has no preceding byte and stays put. */
+static inline __attribute__((always_inline)) int kana_mark(const unsigned char *p) {
+    return p[0] == 0xe3 && p[1] == 0x82 && (unsigned)(p[2] - 0x99) < 2;
+}
+
+/* The writable tag or display name, never the directory entry. Leave an unmarked
+ * string alone. After the first mark, close every gap in the same forward pass. */
+void ringnav_kana(char *text) {
+    if (!*text) return;
+    unsigned char *p = (unsigned char *)text + 1;
+    while (*p && !kana_mark(p)) ++p;
+    if (!*p) return;
+    unsigned char *out = p;
+    do {
+        out[-1] += p[2] - 0x98;
+        p += 3;
+        while (*p && !kana_mark(p)) *out++ = *p++;
+    } while (*p);
+    *out = 0;
+}
+
 /* toolsFixId3ErrorCode allocates two copies and converts to UTF-8 and back even when it will
  * keep TagLib's UTF-8. Only plausible GBK needs stock's length and round-trip checks. Keep its
  * in-place kana composition and 256-byte copy on the direct path too. */
@@ -208,7 +230,7 @@ void ringnav_tag_text(int latin, const char *latin1, char *utf8, char *out, int 
         stock_tag_text_trampoline(latin, latin1, utf8, out, field);
         return;
     }
-    if (!latin) tools_fix_kana_combining_marks(utf8);
+    if (!latin) ringnav_kana(utf8);
     snprintf(out, 0x100, "%s", utf8);
 }
 

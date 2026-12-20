@@ -35,7 +35,17 @@ enum {
  * sel_text over a pale one too (card_theme_row) */
 enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2, SCHEME_SEL = 4, SCHEME_CUSTOM = 8 };
 enum { SCHEME_DERIVE, SCHEME_LIGHT, SCHEME_DARK }; /* scheme_t.mode */
-enum { NP_IPOD, NP_CENTRED, NP_ORIGINAL, NP_N };   /* theme_t.np_layout: np_pages[] index */
+enum { NP_IPOD, NP_CENTRED };                      /* theme_t.np_layout */
+/* NPCENTRED and CLASSIC_NP save the layout and its switches together. Keep 2 for old
+ * Centred 1.x settings. Each layout remembers its own change to the status bar. */
+enum {
+    NP_1X = 2,
+    NP_FIXED = 4,
+    NP_PLAIN = 8,
+    NP_CENTRED_BAR = 16,
+    NP_LEFT_FULL = 32,
+    NP_CHOICES = 64
+};
 enum {
     FONT_DEFAULT,
     FONT_BOLD,

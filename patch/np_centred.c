@@ -1,5 +1,4 @@
-/* Centred Now Playing (tools/ipod.py playing_stock): full screen on its cover's colour, with the
- * heart, play mode, Return and More around the art (view_buttons) for a moment on the art page.
+/* Centred Now Playing (tools/ipod.py playing_stock): optional cover colour and fading controls.
  *
  * The ground is the cover's main colour. An 8 x 8 lattice of its pixels is read, as the lock
  * screen reads one for its average (lock_glance.c). Each coloured sample (its brightest channel
@@ -39,7 +38,7 @@
 static struct {
     widget_t *win, *icons;
     unsigned timer, step, colour;
-    int x0, y0, read;
+    int x0, y0, read, plain;
 } nc __attribute__((section(".scratch")));
 
 int np_centred(void) { return nc.win && nc.win == st.np_win; }
@@ -130,8 +129,9 @@ static void ground_of(const unsigned char *data, const unsigned char *o, unsigne
  * leaves the theme's. Left in the image manager's cache, for img_cover's paint. */
 void np_centred_cover(void) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    const char *name =
-        np_centred() && st.np_cover ? widget_get_prop_str(st.np_cover, "image", "") : "";
+    const char *name = np_centred() && !nc.plain && st.np_cover
+                           ? widget_get_prop_str(st.np_cover, "image", "")
+                           : "";
     nc.read = 0;
     if (!name || !*name) return;
     unsigned bitmap[64]; /* bitmap_t: width @0, height @4, format @14 */
@@ -196,9 +196,9 @@ static int icons_back(const void *unused) {
     return 0;
 }
 
-/* w's box in the window, which is the screen's: Centred's is full screen */
+/* Touches use screen coordinates, including the status bar when shown. */
 static int inside(widget_t *w, int x, int y) {
-    int x0 = 0, y0 = 0;
+    int x0 = I(nc.win, W_X), y0 = I(nc.win, W_Y);
     for (widget_t *p = w; p && p != nc.win; p = P(p, W_PARENT)) x0 += I(p, W_X), y0 += I(p, W_Y);
     return w && x >= x0 && y >= y0 && x < x0 + I(w, W_W) && y < y0 + I(w, W_H);
 }
@@ -242,20 +242,23 @@ static int gone(void *win, event_t *event) {
     return 0;
 }
 
-/* ringnav_playing, once stock's init has built the page and st.np_* are bound: Centred's page
- * takes its icons, page changes and touch, and shows the icons */
+/* Capture the switches for this window. Fixed buttons are already on the art page and
+ * leave with it, so they need neither the timer nor the touch handlers. */
 void np_centred_open(widget_t *win) {
     stop_timer(&nc.timer);
     nc.win = nc.icons = (void *)0;
     nc.read = 0;
     if (!win || st.np_open_layout != NP_CENTRED) return;
     nc.win = win;
+    int options = np_options();
+    nc.plain = options & NP_PLAIN;
+    widget_on(win, EVT_DESTROY, gone, win);
+    if (options & NP_FIXED) return;
     nc.icons = widget_lookup(win, "view_buttons", 1);
     nc.x0 = 1 << 20;
     static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };
     for (unsigned i = 0; i < sizeof touch / sizeof *touch; ++i)
         widget_on(win, touch[i], touched, win);
     if (st.np_slide) widget_on(st.np_slide, EVT_VALUE_CHANGED, slid, win);
-    widget_on(win, EVT_DESTROY, gone, win);
     icons_show();
 }

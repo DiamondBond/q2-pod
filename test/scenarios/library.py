@@ -285,7 +285,7 @@ for cls in (*range(0xf001,0xf00c),*range(0xff01,0xff15),0xff20):
 class LibraryRowMachine(Machine):
     def __init__(self, patched):
         super().__init__(patched)
-        for name in ('db_song_row_callback', 'album_row', 'tools_fix_kana_combining_marks'):
+        for name in ('db_song_row_callback', 'album_row'):
             self.handlers.pop(syms[name])
         self.word(0xa3f74c, 0x1000014)  # malloc and free after lazy binding
         self.handlers[0x1000014] = 'row:malloc'
@@ -317,8 +317,11 @@ class LibraryRowMachine(Machine):
         a, b = (u.reg_read(r) for r in REGS[:2])
         result = 0
         if name in ('row:malloc', 'row:calloc', 'row:strdup'):
-            if self.fail_copy:
+            if name == 'row:strdup': assert a
+            if self.fail_copy is True:
                 assert name in ('row:strdup', 'row:calloc') and not self.live
+                return self.returns(0, clobber=True)
+            if name == 'row:strdup' and a == self.fail_copy:
                 return self.returns(0, clobber=True)
             if name == 'row:calloc': result = self.alloc(a*b)
             elif name == 'row:malloc': result = self.alloc(a)
@@ -355,12 +358,16 @@ class LibraryRowMachine(Machine):
             assert self.get(ok) == 1
         self.returns(result, clobber=True)
 
-    def read(self, callback, values):
+    def read(self, callback, values, fail_column=None, artist=None):
         self.reset_rows()
+        # A preceding call can leave any bytes in the stack row, including the flag's padding.
+        self.u.mem_write(0x7000f000 - 136, b'\xa5' * 136)
         args = self.alloc(4 * len(values))
         strings = [self.string(v) if v is not None else 0 for v in values]
+        if fail_column is not None: self.fail_copy = strings[fail_column]
         for i, s in enumerate(strings): self.word(args + 4*i, s)
-        assert self.call(address=callback, args=(0, len(values), args, 0), gap=0) == 0
+        context = self.string(artist) if artist is not None else 0
+        assert self.call(address=callback, args=(context, len(values), args, 0), gap=0) == 0
         for s in strings:
             if s: self.byte(s, 0)
         return self.copied_row()
@@ -378,9 +385,26 @@ class LibraryRowMachine(Machine):
         return rows[0] if rows else None
 
 stock_rows, new_rows = LibraryRowMachine(False), LibraryRowMachine(True)
+# Compare bytes, including the marks stock folds into non-kana and truncated UTF-8.
+# Even a name full of marks needs no moves of the remaining suffix.
+voiced, semi = b'\xe3\x82\x99', b'\xe3\x82\x9a'
+for raw in (b'', b'Track 01.flac', voiced, semi + voiced, b'x' + voiced + semi, b'\xff' + voiced,
+            'か\u3099は\u309a'.encode() * 20, '音楽'.encode() + voiced[:2], b'a\xe3', b'b\xe3\x82\x9b'):
+    results = []
+    for m in (stock_rows, new_rows):
+        buf = m.alloc(len(raw) + 2)
+        m.u.mem_write(buf, raw + b'\0!')
+        m.calls.clear()
+        m.call(address=syms['tools_fix_kana_combining_marks'], args=(buf, 0, 0, 0), gap=0)
+        assert m.u.mem_read(buf + len(raw) + 1, 1) == b'!'
+        results.append(m.raw(buf))
+    assert results[0] == results[1], raw
+    assert not any(c[0] in ('memmove', 'strlen@GLIBC_2.0') for c in new_rows.calls)
+
 song = ['92', 'song.flac', '/m/song.flac', 'Album', 'Éva', 'Rock', 'Title', 'Writer', 'Band',
         '20000102', '7', '2', '301', '412', '1760000000', '82', '280', '96000']
 for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None, '歌', '', None] + song[9:]),
+                         (0x509ed8, [song[0], *([None] * 8), *song[9:]]),
                          (0x50a248, ['19', 'Band']), (0x50a3b4, ['20', 'Singer']),
                          (0x50a4e8, ['21', 'Album', 'Singer', 'Genre', '/path']),
                          (0x50a6dc, ['22', 'Composer']), (0x50a810, ['23', 'Genre']),
@@ -391,9 +415,21 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
     assert current and current == original, hex(callback)
     assert stock_rows.frees == len(stock_rows.live) and new_rows.frees == 0, hex(callback)
     assert new_rows.duplicates == len(new_rows.live)
+    if callback == 0x509ed8:
+        assert not any(c[0] == 'memset' and c[3] == O['REC_SIZE'] for c in new_rows.calls)
     assert new_rows.read(callback, values[:-1]) is None
     if len(values) != 18:
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
+# Album and title share one column and artist and composer another. A failed strdup
+# leaves only its fields empty, and the other copies survive SQLite reusing the columns.
+album_values = ['24', 'Album', 'Singer', '/path']
+for col, fields in ((1, (4, 5)), (2, (6, 8)), (3, (3,))):
+    expected = stock_rows.read(0x50a944, album_values)
+    for field in fields: expected[field] = None
+    assert new_rows.read(0x50a944, album_values, fail_column=col) == expected
+for callback, values, artist in ((0x50a944, album_values, 'Singer'), (0x50ab70, album_values + ['Band'], 'Band')):
+    assert new_rows.read(callback, values, artist=artist) == stock_rows.read(callback, values, artist=artist)
+    assert new_rows.read(callback, values, artist='Other') is None
 passed()
 
 # Run a directory or playlist entry up to the next readdir.
@@ -504,10 +540,14 @@ passed()
 m = new_rows
 for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
     src, dst, ok = m.alloc(size), m.alloc(size), m.alloc(4)
-    for step, fail in ((1, False), (2, False), (1, True)):
+    for step, fail in ((1, False), (2, False), (1, True), (1, False)):
         old = len(m.live)
         m.duplicates = m.frees = 0
         m.fail_copy = fail
+        if fields == 11:
+            for off in (0, *range(48, 84, 4)):
+                m.word(src + off, 100 + off)
+                m.word(dst + off, 0xffffffff)
         for i in range(1, fields + 1):
             m.word(src + 4*i, m.string(f'field {i}') if i % step == 0 else 0)
         flags = 84 if fields == 11 else 0
@@ -516,6 +556,8 @@ for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
         m.word(ok, 0)
         m.call(address=copy, args=(dst, src, ok, 0), gap=0)
         assert m.get(ok) == 1 and m.frees == old
+        if fields == 11:
+            assert all(m.get(dst + off) == 100 + off for off in (0, *range(48, 84, 4)))
         assert m.get(dst + flags) == (0xdd if fields == 11 else 0xccdd)
         assert m.duplicates == len(m.live) == (0 if fail else fields // step)
         for i in range(1, fields + 1):
@@ -524,4 +566,13 @@ for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
                 assert value in m.live and m.text(value) == f'field {i}'
             else:
                 assert not value
+    # Failure to copy one field leaves its slot clear and later fields independent.
+    m.fail_copy = m.get(src + 4)
+    m.call(address=copy, args=(dst, src, ok, 0), gap=0)
+    assert not m.get(dst + 4) and len(m.live) == fields - 1
+    assert all(m.get(dst + 4*i) in m.live for i in range(2, fields + 1))
+    # As in V1.39, self-assignment frees the old strings and reads a cleared source.
+    m.fail_copy = False
+    m.call(address=copy, args=(dst, dst, ok, 0), gap=0)
+    assert not m.live and m.u.mem_read(dst, size) == bytes(size)
 passed()

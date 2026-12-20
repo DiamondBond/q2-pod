@@ -167,7 +167,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-upcoming">Upcoming</a></b></td>
-    <td>The play queue as Cover Flow: the songs that played, the song that plays and the songs that play next, by song, album or folder, shuffled or not. Centre plays a cover; hold Play/Pause on one to play it next or remove it from the queue. In <b>Library → Apps → Upcoming</b>. Needs Q2 Pod 2.0; the songs that played and the hold menu need Q2 Pod 2.0.4.</td>
+    <td>Open <b>Library → Apps → Upcoming</b> to browse the queue in Cover Flow, one cover per song. Press Centre to play a song and Return to come back from Now Playing. Hold Play/Pause to play a song next or remove it from the queue. Needs Q2 Pod 2.0, with history and the hold menu from 2.0.4 and Now Playing from 2.0.7.</td>
     <td></td>
   </tr>
   <tr valign="top">

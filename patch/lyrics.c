@@ -545,9 +545,7 @@ int lyrics_rows(widget_t *lrc) {
     return lyrics_fit(lrc);
 }
 
-/* The page's rows laid out at lrc's width, again when it changes: the iPod and Centred pages' span
- * the screen, Centred 1.x's its 225 px column, or the screen in full screen (np_lyrics.c
- * np_full). */
+/* Lay out the page's rows again when the lyrics view changes width (np_lyrics.c np_full). */
 int lyrics_fit(widget_t *lrc) {
     if (!lyrics_on(lrc)) return 0; /* none, or out of memory: stock's rows stay */
     if (ly.w != I(lrc, W_W) - 2 * LYRIC_X) {

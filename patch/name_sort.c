@@ -24,13 +24,13 @@ void ringnav_sort_key(char *s) {
     if (key != s) memmove(s, key, strlen(key) + 1);
 }
 
+/* The first CJK block below starts at U+1100, so only three- and four-byte sequences qualify. */
 static unsigned sort_initial(const char *s) {
     const unsigned char *p = (const unsigned char *)s;
     unsigned c = *p++;
-    if (c < 0x80) return c;
-    if (c < 0xc2 || c > 0xf4) return 0;
-    unsigned n = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
-    unsigned min = n == 1 ? 0x80 : n == 2 ? 0x800 : 0x10000;
+    if (c < 0xe0 || c > 0xf4) return 0;
+    unsigned n = c < 0xf0 ? 2 : 3;
+    unsigned min = n == 2 ? 0x800 : 0x10000;
     c &= (1u << (6 - n)) - 1;
     while (n--) {
         if ((*p & 0xc0) != 0x80) return 0;
@@ -92,13 +92,16 @@ static const unsigned char places[256][2] = {
  * the file name, as is for stock and trimmed for the CJK check. Stock's body still decides a
  * missing title or one with more than 23 leading blanks if the CJK check leaves it to stock. */
 static const unsigned char *name_key(void *row, const char **initial) {
-    const char *s = P(row, REC_TITLE), *t = trimmed(s);
-    int valid = s && t - s <= 23;
-    const char *file = 0;
-    if (!*t) {
-        file = P(row, REC_NAME);
-        t = trimmed(file);
-        valid = valid && file;
+    const char *s = P(row, REC_TITLE), *t = s, *file = 0;
+    int valid = 1;
+    if (!s || (unsigned char)*s <= ' ') {
+        t = trimmed(s);
+        valid = s && t - s <= 23;
+        if (!*t) {
+            file = P(row, REC_NAME);
+            t = trimmed(file);
+            valid = valid && file;
+        }
     }
     *initial = t + article(t);
     return valid ? (const unsigned char *)(file ? file : *initial) : 0;
@@ -124,8 +127,10 @@ static unsigned name_number(const unsigned char *s) {
  * difference or digit, even when the rest of both names is long. */
 static inline __attribute__((always_inline)) unsigned
 name_prefix(const unsigned char *a, const unsigned char *b, unsigned limit) {
+    static const unsigned char end[256] = { [0] = 1, ['0' ... '9'] = 1 };
     unsigned i = 0;
-    while (i < limit && a[i] && !DIGIT(a[i]) && a[i] == b[i]) ++i;
+#pragma GCC unroll 2
+    while (i < limit && a[i] == b[i] && !end[a[i]]) ++i;
     return i;
 }
 static inline __attribute__((always_inline)) int
@@ -185,7 +190,8 @@ __attribute__((noinline)) static void name_less(void *ra, void *rb, unsigned *le
             *less = pair[0] < pair[1];
             return;
         }
-    } else {
+    } else if (!i || a[0] >= 0x80) {
+        /* A shared non-digit ASCII initial always has the same rank and no special tie rule. */
         unsigned pa = places[a[0]][jp], pb = places[b[0]][jp];
         if ((pa ^ pb) >> 2) {
             *less = pa < pb;

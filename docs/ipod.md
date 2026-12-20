@@ -174,9 +174,10 @@ B-spline blurs every phase about alike but is soft, so `home_tex` sharpens the f
 once, `[-1,6,-1]/4` across and down (`home_sharpen`), and keeps it inside a border of its edges (a
 texel left and above, two right and below) for the filter's reads past the panel. The art is about
 twice as sharp as a `[1,2,1]/4` softening with bilinear, and its sharpness changes with the phase by
-about a tenth on a photo and a fifth on lettering. A frame costs about 4.8 million instructions,
-2.3 times the bilinear's, five a second while Home shows. Both sharpening passes together take
-about 10.4 million instructions once per 319 × 319 cover. They process red and blue in parallel.
+about a tenth on a photo and a fifth on lettering. A frame costs about 3.65 million instructions,
+five frames a second while Home shows. Each step across a row reuses three of its four texels.
+Both sharpening passes together take about 8.2 million instructions once per 319 × 319 cover.
+They process red and blue in parallel.
 A cover whose zoomed fit passes `DRIFT_TEXELS` (four panels: wider
 than about 2:1, or taller than 5:1), a decode that is not 32-bit, the placeholder and Full stay still and unzoomed,
 drawn by the stock fill. Nothing is stored: the pan's phase counts only time shown, so leaving
@@ -805,19 +806,11 @@ drops the stock rows, takes the sub-page's title and builds only its own rows:
   and a "Rounded Corners" switch (stock's `switch_on`/`switch_off`, via `list_toggle`) with the System settings Display icon (`system_display`), "Home: Split", "Shortcut: Rockbox" and "Pinned App: None" (`playset_covermode`) and "Battery: Icon" (Icon,
   Percent, Icon + Percent, Percent Inside; see [Status bar and clock](#status-bar-and-clock)) with
   the power manager icon (`system_powermanager`), then "Now Playing" (`IPOD NPCENTRED`,
-  `playset_covermode`). The row cycles through Left (0), Centred (1) and Centred 1.x (2).
-  Left uses the theme's page. Centred 1.x keeps the status bar, 180 px cover, plain background
-  and fixed controls of `playing_page_original.bin`. For Centred, `ringnav_ui_load`, hooked on every window's asset load
-  (`ui_loader_load_widget_with_parent`), builds the next Now Playing from stock's own page
-  (`tools/ipod.py` `PLAYING_STOCK`, `playing_page_stock.bin`, still named `playing_page`), which
-  `ringnav_playing` binds by the same widget names. It has no album line and uses the iPod page's
-  `label_ipod_remain` for the remaining time. It fills the screen, with no
-  status bar, on its cover's colour (`np_centred.c`): the art centred over the bold title, the artist
-  and the dots; Return and More beside the art's top, the heart and play mode beside its foot, shown a
-  moment on the art page; and the iPod page's progress bar (`np_slider`: the accent's fill on a faint
-  white track, `NP_BAR_MINIMAL` high in every theme) where stock's images drew theirs, the times
-  beside it. Its pages are stock's 225 px column: the lyrics wrap at their rows' width and the
-  visualizer draws at its slide's (`lyrics.c` `ly.w`, `visualizer.c` `PAGE_W`). A tap on the lyrics, while there are
+  `playset_covermode`). The row switches between Left and Centred. Each layout has its own
+  "Show Status Bar" choice. Centred adds "Fade Buttons" and "Coloured Background".
+  `ringnav_ui_load` selects the appropriate size of the Centred page on the next open.
+  The title, artist and dots sit below the cover, with the times beside the progress bar.
+  The lyrics, info and visualizer use the full width in both layouts. A tap on the lyrics, while there are
   lyrics, shows them full screen, as on the iPod page: the column covers the rest of the page in its ground at the window's width, the lyrics
   down to the page dots, wrapped again at that width (`np_full`, `lyrics_fit`) and back on the playing line; a tap or
   Return brings the column back, as do a swipe, another page and leaving the page; a window over the page leaves it
@@ -963,7 +956,7 @@ own drawing) keeps Minimal's layout under this theme's colours and font.
 - **Lists.** 32 px rows, eight to a screen, the values on the right, the white chevron on the selected row only, no settings or Library icons; other icons keep their colours. The selection is the accent's gloss band, square and full width by default. With Rounded Corners on, the accent colour fills an inset pill. On the square band, its light 1 px top line is the light half's, and on black the band starts on its first stop. Stock's grey placeholder tiles, Folder view's folders and songs (`list_folder`, `list_song`; Album info's rows use `list_song` too, so theirs is 38 px as well), are drawn 38 px in the middle of their 52 px row (`list.art.placeholder`, by the image hook), so they have room above and below; a real cover keeps the row's size. A long title on the selected row scrolls, as in Minimal. Songs are two lines at 52 px, title and artist; Play All and Sort are a plain row at the top of Songs, and Play All at the top of an album's songs, reached by touch, not the wheel.
 - **Row Art.** It controls album covers in 52 px rows, square unless Rounded Corners is on: the Library is always 32 px text. A change restarts the Q2.
 - **Now Playing → Left.** An iPod classic's: the art, 178 px, up beside More and turned in perspective over its reflection, with no play/pause glyph on it; "3 of 12" under the album, 2 px in from the scrolling labels' boxes as their own text is; the title in Classic's face and the album line as a label; and a 20-pixel bar, the accent's gloss over a near-white track with a faint reflection, the elapsed and remaining times beside it in Classic's face at 21 px, in boxes sized to the track's length, so the bar is as wide as the times allow, opening at its widest and narrowing only for a long track: 35 px boxes under ten minutes (the bar 66 to 309, 243 px), 43 px under an hour (74 to 301, 227 px) and 56 px from an hour, which hold "-1:02:03" (87 to 288, 201 px), the outer edges and the 8 px gap the same in each; while you scrub, a diamond in the ink marks the point on the bar ([Now Playing](#now-playing), [internals.md](internals.md#slanted-art)). Turning the volume shows it on that bar, a speaker in each time's place and no number ([internals.md](internals.md#now-playing-ipod), Volume).
-- **Centred and Centred 1.x.** Both put the title in Classic's face below the cover and show the queue position between Return and the heart. In Centred the count fades with the controls. Tap beside the cover to see it again. Centred 1.x keeps the controls and status bar visible. In Centred the lyrics and visualizer span the screen; in Centred 1.x they stay between the controls. Both use a thin progress bar that thickens while scrubbing. Only Left animates the cover to and from Cover Flow.
+- **Centred.** The title uses Classic's face below the cover. The queue position appears between Return and the heart and fades with the controls when Fade Buttons is on. Tap beside the cover to see the controls again. The thin progress bar thickens while scrubbing. Only Left animates the cover to and from Cover Flow.
 - **Appearance's rows.** Theme, Status Bar, Time in Title, Show Wordmark, Show Sample Rate, Light Mode, Accent, Rounded Corners, Home, Shortcut, Pinned App, Battery, Library on Home, Row Preview, Row Art, Now Playing, Animate Now Playing and Reduce Motion, then every theme's Startup Screen ([Startup animation](boot.md#startup-animation)), while the card has a GIF for it or one is in use, and Hide last, a page of Hide Streaming, Hide Folder and a switch for each Library row that can go, Hide Genres to Hide Upload Scrobbles. Now Playing defaults to Left. Light Mode Off is Classic's dark half; choosing Classic turns Light Mode on unless it is on Auto.
 - **Home.** 32 px rows in Classic's face, the gloss band and the white chevron on the selected row. In Split, with **Library on Home** on, Library is a list on Home's left with the pane beside it (off, Library opens its page). With **Row Preview** on, the pane shows the highlighted row (off, it shows Now Playing's art on every row, and Home reads no counts). Both are Classic's own switches (`IPOD HOMELIB`, `IPOD ROWPREVIEW`, on unless chosen), saved at once with no restart, and choosing Classic turns them on. With both on: Now Playing and the Library's rows the current cover, Shuffle the note and the song count, Cover Flow the album count, Folder its icon, Games the game count, Streaming the services, Settings the card's free space.
 - **Library's Search row.** The Library, its page and Home's list, leads with **Search** (`library_search`, a set without Library icons), the pull-down's stock search: Home's list hides the pull. Its pane is the Library's, and Shuffle's note moves to the row after it.

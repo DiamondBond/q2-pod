@@ -216,6 +216,7 @@ def sharpened(values):
 
 def test_sharpen_is_the_kernel_with_its_ends_their_own_neighbours(fw):
     g, rng = api(fw), random.Random(1)
+    g.home_sharpen(None, 0, 1)
     for n in (1, 2, 3, 8, 64):
         t = exact(C.c_uint, n)
         t[:] = [rng.getrandbits(32) for _ in range(n)]
@@ -249,7 +250,7 @@ def test_sharpen_clips_red_and_blue_independently(fw):
 def test_sharpen_walks_a_column_by_its_step(fw):
     g, rng = api(fw), random.Random(2)
     step, n = 5, 7
-    data = [rng.getrandbits(32) for _ in range(step * n)]
+    data = [rng.getrandbits(32) for _ in range(step * (n - 1) + 1)]
     t = (C.c_uint * len(data))(*data)
     g.home_sharpen(t, n, step)
     assert list(t[::step]) == sharpened(data[::step])
@@ -276,6 +277,28 @@ def test_a_flat_cover_renders_flat_at_any_phase(fw):
     for u, v in ((0, 0), (128, 128), (257, 3), (1111, 2222), (18 * 256, 29 * 256)):
         g.home_render(d, HOME_PW, u, v)
         assert all(x == 0xff123456 for x in d), (u, v)
+    libc.free(C.addressof(d))
+    libc.free(C.addressof(tex))
+
+
+def test_pan_rounds_each_colour_independently_on_both_passes(fw):
+    g, rng = api(fw), random.Random(45)
+    tex = home_tex(fw, HOME_PW, HOME_H, lambda x, y: rng.getrandbits(32))
+    d = exact(C.c_uint, HOME_PW * HOME_H)
+    wx, wy = (C.c_uint * 4)(), (C.c_uint * 4)()
+    for u, v in ((0, 255), (127, 128), (41, 173)):
+        g.bspline_w(u, wx)
+        g.bspline_w(v, wy)
+        g.home_render(d, HOME_PW, u, v)
+        for y in (0, 73, HOME_H - 1):
+            for x in range(HOME_PW):
+                start = y * (HOME_PW + 3) + x
+                want = 0xff000000
+                for shift in (0, 8, 16):
+                    col = [(128 + sum((tex[p + i] >> shift & 255) * w for i, w in enumerate(wx))) >> 8
+                           for p in (start + j * (HOME_PW + 3) for j in range(4))]
+                    want |= ((128 + sum(c * w for c, w in zip(col, wy))) >> 8) << shift
+                assert d[y * HOME_PW + x] == want, (x, y, u, v)
     libc.free(C.addressof(d))
     libc.free(C.addressof(tex))
 
@@ -316,6 +339,16 @@ def test_render_honours_the_bitmap_s_pitch(fw):
     assert all(d[y * pitch + HOME_PW - 1] == 0xffffffff and d[y * pitch + HOME_PW] == 0 for y in range(0, HOME_H, 7))
     libc.free(C.addressof(d))
     libc.free(C.addressof(tex))
+
+
+def test_classic_slanted_cover_matches_the_mips_frame_including_edges_and_reflection(fw):
+    ptr, i, u = C.c_void_p, C.c_int, C.c_uint
+    render = fw.fn('slant_render', None, ptr, i, i, i, ptr, i, u)
+    # A changing colour in every channel exercises both half-column averages and the fade.
+    tex = (u * (64 * 64))(*(0xff000000 | k * 0xba7ded & 0xffffff for k in range(64 * 64)))
+    frame = (u * (35 * 40))()
+    render(frame, 35, 32, 40, tex, 64, 244)
+    assert fnv1a(bytes(frame)) == 0x1c6863ee
 
 
 # Home's pan
