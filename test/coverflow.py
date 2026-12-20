@@ -810,7 +810,7 @@ int getMusicByAlbum(const char *a) {
    grouping allows. */
 static const char *ranked[16], *rank_sql;
 static char rank_rows[16][0x60];
-static int rank_year[16]; /* the Year query's year column, each ranked row's (split_row's REC_YEAR) */
+static int rank_year[16]; /* the Year query's year column */
 /* settings.c's Year order: newest first (0) or oldest. */
 static int year_old;
 /* settings.c's Fast Navigation: letters, years and half copies; main turns it on for their tests */
@@ -830,9 +830,10 @@ int album_row(void *a, int n, char **v, char **c) {
     assert(n == 4 && rank_n < 16);
     char *r = rank_rows[rank_n++];
     memset(r, 0, 0x60);
-    for (int j = 0; j < albums; ++j)
-        if (!strcasecmp(names[j], v[1])) memcpy(r, records[j], 0x60);
+    *(int *)(r + REC_ID) = atoi(v[0]);
     *(const char **)(r + REC_ALBUM) = v[1]; /* ranked[]'s, which outlives the row */
+    *(const char **)(r + REC_ARTIST) = v[2];
+    *(const char **)(r + REC_PATH) = v[3];
     ((deque *)shim_dir)->at[((deque *)shim_dir)->n++] = r;
     return 0;
 }
@@ -866,6 +867,12 @@ int toolsQueryDbTable(const char *db, const char *sql, void *row, int sort) {
         char id[12], year[12];
         snprintf(id, sizeof id, "%d", i + 1), snprintf(year, sizeof year, "%d", rank_year[i]);
         char *v[6] = { id, (char *)ranked[i], "Artist", "/music/x/01.flac", 0, year };
+        for (int j = 0; j < albums; ++j)
+            if (!strcasecmp(names[j], ranked[i])) {
+                v[2] = *(char **)(records[j] + REC_ARTIST);
+                v[3] = *(char **)(records[j] + REC_PATH);
+                v[4] = *(char **)(records[j] + REC_ALBUM_ARTIST);
+            }
         ((int (*)(void *, int, char **, char **))row)(0, cols, v, 0);
     }
     ++queries;
