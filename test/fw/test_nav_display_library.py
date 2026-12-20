@@ -1635,6 +1635,31 @@ def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw,
     assert [written[k] for k in ('HOME', 'ROUNDED', 'TIMETITLE', 'THEME_ACCENT')] == [1, 0, 1, 1]
 
 
+@pytest.mark.parametrize('answer', [0, 10])
+def test_variant_rows_and_switching_on_the_same_theme(fw, st, answer):
+    root = theme_txt(b'variant ../bad Bad', b'variant bad  Space', b'variant rose Rose', b'variant rose Again',
+                     b'variant sky Sky Blue', b'variant toolongforthisid Long')
+    card = ThemeCard(fw, [('slate', root)], {PICK: root, THEMES_DIR + '/slate/variants/sky/bar.png': b'blue'})
+    ui = Ui(fw)
+    page = appearance(fw, ui, THEME=b'4', THEME_ID=b'slate', NPCENTRED=b'2')
+    assert readings(page.view())['Variant'] == 'Rose'
+    ui.click(button_of(page.view(), 'Variant'))
+    assert page.title() == 'Variant' and picks(page.view()) == [('Rose', 'select'), ('Sky Blue', 'unselect')]
+    saved = remember_looks(fw, THEME_ID=b'slate')
+    prompts = Prompts(fw, answer, st)
+    tap(ui, page, 'Rose')
+    assert not prompts.seen
+    tap(ui, page, 'Sky Blue')
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?']
+    assert bool(fw.calls('stock_reboot_trampoline')) == bool(answer)
+    if answer:
+        assert card.files[PICK + '.bar.png'] == b'blue' and card.files[PICK].endswith(b'variant-id sky\nend\n')
+        assert saved[b'THEME_ID'] == b'slate' and b'LOOK_4_slate' in saved
+        assert ('NPCENTRED', 0) not in writes(fw)
+    else:
+        assert card.files[PICK] == root and not writes(fw)
+
+
 def test_a_pick_that_cant_be_copied_says_so_and_changes_nothing(fw, st):
     card = ThemeCard(fw, [('ember', theme_txt(base=b'modern'))])
     card.fail_rename = True
