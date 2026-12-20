@@ -3142,26 +3142,46 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
 
 def patch_cover_rows(patched, lw):  # pragma: no mutate block
     """Read each source row once. Only the pushed cover task owns its strings."""
-    from ipod import branch, inc, patch_word
+    from ipod import branch, inc
+    call, gp = 0x0320f809, 0x8fbc0010
+    lookup = (lw['deque_at'], 0x02002825, call, 0x02202025)
+
+    def copy(src, dst):
+        # Stock looks up a field for strlen, allocates a copy, then looks it up again for strcpy.
+        return (*lookup, gp, lw['strlen'], call, 0x8c440000 | src, gp, lw['malloc'], call, 0x24440001,
+                0x02002825, gp, 0x02202025, 0xafa20000 | dst, lw['deque_at'], call, 0x00409825,
+                0x02602025, gp, lw['strcpy'], call, 0x8c450000 | src)
+
     for size, start, field, test, push, back, slot in COVER_ROWS:
         # Only the cover list grows. The skipped string copies were the only users
         # of saved s3, so keep the source count there across deque_at and the push.
-        patch_row_count(patched, lw, size, size + 72, back, slot, 0x02202025, 16, 19)
-        if field == 'REC_NAME':
-            # Folder view reads the type first. Test both 4 and 8 against t0,
-            # keeping that first deque_at result in v0 through the task's setup.
-            old = (0x8c430034, 0x24020004, 0x14620031, 0x8fbc0010, lw['deque_at'], 0x02002825,
-                   0x02202025, 0xafa00018, 0xafa0001c, 0x0320f809, 0xafa00020)
-            new = (0x8c430034, 0x24080004, 0x10680004, 0x8fbc0010, 0x24080008,
-                   branch(0x14680000, start - 24, back), 0x02202025, 0xafa00018, 0xafa0001c, 0, 0xafa00020)
-            for i, (before, after) in enumerate(zip(old, new, strict=True)):
-                patch_word(patched, start - 44 + 4*i, before, after, 'reuse the folder row after its type check')
-        check(word(patched, push) == lw['_deque_push_back'], 'cover task: expected _deque_push_back import')
-        old = (0x8c420000 | inc(field), test, 0x8fbc0010, lw['deque_at'], 0x02002825, 0x0320f809)
-        new = (0x8c480000 | inc(field), 0x8c490000 | inc('REC_PATH'), 0x8fbc0010,  # t0, t1 from v0, restore gp
-               0xafa8001c, j(push), 0xafa90020)  # task at sp+24: flags already clear, name at +4, path at +8
-        for i, (before, after) in enumerate(zip(old, new, strict=True)):
-            patch_word(patched, start + 4*i, before, after, "cover task borrows the row's name and path")
+        body = size + 72
+        patch_row_count(patched, lw, size, body, back, slot, 0x02202025, 16, 19)
+        name, path = inc(field), inc('REC_PATH')
+        folder = field == 'REC_NAME'
+        # Folder view branches past the loop back for the name. Both paths rejoin at the path lookup.
+        check(start == body + (60 if folder else 28) and push == start + (140 if folder else 240)
+              and back == push + (56 if folder else 20), 'unexpected cover loop layout')
+        check_words(patched, start - 28, (lw['deque_at'], 0x02002825, 0x02202025, 0xafa00018,
+                                          0xafa0001c, call, 0xafa00020), 'cover task setup')
+        first = () if folder else (*copy(name, 28), gp)
+        check_words(patched, start, (
+            0x8c420000 | name, test, gp, *first, *lookup, 0x8c420000 | path, 0x1040001a, gp,
+            *copy(path, 32), gp, lw['_deque_push_back'], 0x02802825), 'cover task strings')
+        if folder:
+            check_words(patched, body, (*lookup, 0x8c430034, 0x24020004, 0x14620031, gp), 'folder type')
+            check_words(patched, push + 8, (call, 0x8e440000, 0x10000009, gp, *lookup,
+                                            0x8c430034, 0x24020008, 0x1062ffc9, gp), 'folder cover push')
+            check_words(patched, back + 8, (*copy(name, 28), 0x1000ffb7, gp), 'folder cover name')
+            # Test both types against t0, keeping the first deque_at result in v0.
+            load = (*lookup, 0x8c430034, 0x24080004, 0x10680004, gp, 0x24080008,
+                    branch(0x14680000, body + 36, back), 0)
+        else:
+            check_words(patched, push + 8, (0x8e440000, call, 0x26100001), 'album cover push')
+            load = (*lookup, gp)
+        # Clear just the flags. Always write both pointers, including NULL, before the push.
+        code = (*load, 0xafa00018, 0x8c480000 | name, 0x8c490000 | path, 0xafa8001c, j(push), 0xafa90020)
+        struct.pack_into(f'<{len(code)}I', patched, fileoff(patched, body), *code)
 
 def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
     check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')

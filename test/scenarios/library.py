@@ -254,6 +254,18 @@ m.call(address=syms['foldercoverinfo_init'],args=(rows,0,0,0),gap=0)
 covers=m.items(m.get(syms['pdeq_albumcoverlist']))
 assert not m.get(covers[0]+8) and not m.get(covers[1]+4)
 assert m.live=={m.get(covers[0]+4),m.get(covers[1]+8)} and m.allocations==6
+# Reuse the same stack task for a fully populated row and then two null fields.
+# Even when the source pointers coincide, the deque must own two separate copies.
+shared=m.string('shared')
+for offset in (O['REC_NAME'],O['REC_PATH']):
+    m.word(m.items(rows)[0]+offset,shared)
+    m.word(m.items(rows)[1]+offset,0)
+m.call(address=syms['foldercoverinfo_init'],args=(rows,0,0,0),gap=0)
+first,second=m.items(m.get(syms['pdeq_albumcoverlist']))
+m.byte(shared,0)
+assert not m.get(first) and m.u.mem_read(second,12)==bytes(12)
+assert m.live=={m.get(first+4),m.get(first+8)} and len(m.live)==2
+assert all(m.text(p)=='shared' for p in m.live)
 for init in ('foldercoverinfo_init','albumcoverinfo_init'):
     m.call(address=syms[init],args=(m.deque([]),0,0,0),gap=0)
     assert not m.live and not m.items(m.get(syms['pdeq_albumcoverlist']))

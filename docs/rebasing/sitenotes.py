@@ -160,7 +160,11 @@ def table(stock, work):
                 users.setdefault((list(bins).index(b), y), []).append(owner(rel, lines, lits[n].line))
     # carry_stock_map checks every instruction in a site's span. Keep the loop
     # tests and the complete string copy sequences together across rebases.
-    spans = {('demo', start): 6 * 4 for _, start, *_ in COVER_ROWS}
+    spans = {}
+    for _, start, field, _, push, back, _ in COVER_ROWS:
+        spans['demo', start] = push - start
+        spans['demo', push] = back - push
+        spans['demo', back] = 112 if field == 'REC_NAME' else 8  # folder name copy after the loop
     for at in PINYIN_APPENDS:
         spans['demo', at] = 44 if at == PINYIN_APPENDS[-1] else 48
     for at in CUE_SORT_PATHS:

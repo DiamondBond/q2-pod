@@ -526,7 +526,12 @@ def row_guards(path, stock, payload):
     owned = [site for first, count in build.DEQUE_STRINGS for site in range(first - 12, first + count*64 - 12, 4)]
     rejects(build.patch_deque_strings, owned + [site for size, at, release, *_ in build.QUEUE_ROWS
                                                 for site in (size + 20, at + 56 + 10*64 + 48, release, release + 16)])
-    rejects(build.patch_cover_rows, [back + 4 for *_, back, slot in build.COVER_ROWS])
+    # Folder view's name copy follows the loop back. Check every skipped instruction too.
+    covers = []
+    for size, _, field, _, _, back, _ in build.COVER_ROWS:
+        covers.extend(range(size, size + 24, 4))
+        covers.extend(range(size + 72, back + (112 if field == 'REC_NAME' else 8), 4))
+    rejects(build.patch_cover_rows, covers)
     listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE]
     listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
     for name, start, path_copy, _ in build.DIRECTORY_STRINGS:
