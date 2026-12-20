@@ -83,6 +83,7 @@ for case in ALBUM_ORDER:  # stock's questions and order, every row whole, nothin
     m.u.hook_add(UC_HOOK_BLOCK, count_block)
     m.sort()
     assert m.asked == case['count'] and fnv(m.serials()) == case['order'] and not m.stock, (case['n'], m.asked)
+    assert not any(c[0] == 'memcpy' for c in m.calls)  # copies of one row and swaps stay in the sorter
     m.whole()
 cost_line('album record sorts', instructions)
 # Inserting at the front of a reverse-sorted list shifts 19,900 rows.

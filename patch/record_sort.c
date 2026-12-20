@@ -21,13 +21,12 @@ struct rows {
     void **blocks;
     row_less less;
     unsigned start, n;
-    unsigned spare[REC_SIZE / 4],
-        swap[REC_SIZE / 4]; /* and a swap's, which libcstl's algo_iter_swap allocates */
+    unsigned spare[REC_SIZE / 4];
 };
 
 /* Sorting never grows the deque. Index its map directly instead of constructing and advancing a
  * fresh iterator in deque_at for each side of every comparison and move. */
-static void *row(struct rows *s, unsigned i) {
+static inline __attribute__((always_inline)) void *row(struct rows *s, unsigned i) {
     i += s->start;
     return (char *)s->blocks[i / BLOCK_ROWS] + i % BLOCK_ROWS * REC_SIZE;
 }
@@ -37,12 +36,12 @@ static int before(struct rows *s, const void *a, const void *b, unsigned *r) {
     s->less(a, b, r);
     return *r != 0;
 }
-/* algo_iter_swap: nothing for one row */
-static void swap(struct rows *s, void *x, void *y) {
-    if (x == y) return;
-    memcpy(s->swap, x, REC_SIZE);
-    memcpy(x, y, REC_SIZE);
-    memcpy(y, s->swap, REC_SIZE);
+/* Aligned stSongInfo rows and the spare have the same 22 words, padding included. */
+static void copy_row(void *dst, const void *src) {
+    song_word *to = dst;
+    const song_word *from = src;
+#pragma GCC unroll 32
+    for (unsigned k = 0; k < REC_SIZE / 4; ++k) to[k] = from[k];
 }
 
 /* Shift [first, last) right one row. Work backwards, filling each block's
@@ -56,8 +55,23 @@ static void shift(struct rows *s, unsigned first, unsigned last) {
         if (n) memmove(gap + REC_SIZE, gap, n * REC_SIZE);
         if (last == first) break;
         --last;
-        memcpy(gap, row(s, last), REC_SIZE);
+        copy_row(gap, row(s, last));
     }
+}
+
+/* Scan backwards within each block. A deque can start partway through the first one. */
+static unsigned insertion_point(struct rows *s, unsigned at, unsigned *r) {
+    while (at) {
+        unsigned left = 1 + (s->start + at - 1) % BLOCK_ROWS;
+        if (left > at) left = at;
+        char *p = (char *)row(s, at - 1) + REC_SIZE;
+        do {
+            p -= REC_SIZE;
+            if (!before(s, s->spare, p, r)) return at;
+            --at;
+        } while (--left);
+    }
+    return 0;
 }
 
 /* _algo_insertion_sort_if, for 200 rows or fewer */
@@ -65,12 +79,11 @@ static void insertion(struct rows *s, unsigned n) {
     unsigned r = 0;
     void *first = row(s, 0);
     for (unsigned b = 1; b < n; ++b) {
-        memcpy(s->spare, row(s, b), REC_SIZE);
-        unsigned at = before(s, s->spare, first, &r) ? 0 : b;
-        while (at && before(s, s->spare, row(s, at - 1), &r)) --at;
+        copy_row(s->spare, row(s, b));
+        unsigned at = before(s, s->spare, first, &r) ? 0 : insertion_point(s, b, &r);
         if (at != b) {
             shift(s, at, b);
-            memcpy(row(s, at), s->spare, REC_SIZE);
+            copy_row(row(s, at), s->spare);
         }
     }
 }
@@ -94,7 +107,7 @@ static void sift(struct rows *s, unsigned from, unsigned n, unsigned i) {
             if (!before(s, right, child, &r)) child = right, ++l;
         }
         if (before(s, child, parent, &r)) return;
-        swap(s, parent, child);
+        song_exchange(parent, child);
         parent = child;
         i = l;
     }
@@ -105,7 +118,7 @@ static void heap(struct rows *s, unsigned from, unsigned to) {
     for (unsigned p = n / 2; p--;) sift(s, from, n, p);
     void *root = row(s, from);
     while (n > 1) {
-        swap(s, root, row(s, from + --n));
+        song_exchange(root, row(s, from + --n));
         sift(s, from, n, 0);
     }
 }
@@ -125,7 +138,7 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
          * row's */
         void *pivot =
             median(s, row(s, first), row(s, first + (last - first) / 2), row(s, last - 1));
-        memcpy(s->spare, pivot, REC_SIZE);
+        copy_row(s->spare, pivot);
         for (;;) {
             /* Initially b < last. After a swap ++b is at most e, still inside the list. */
             void *left = row(s, b), *right;
@@ -136,10 +149,10 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
             do right = row(s, --e);
             while (before(s, s->spare, right, &r) && e);
             if (b >= e) break;
-            swap(s, left, right);
+            song_exchange(left, right);
             ++b;
         }
-        intro(s, first, b, depth);
+        if (b - first > 1) intro(s, first, b, depth);
         first = b;
     }
 }
@@ -152,8 +165,8 @@ static unsigned lg(unsigned n) { /* _algo_lg: floor(log2 n) */
 
 /* Called as stock's algo_sort_if. */
 void ringnav_record_sort(row_it first, row_it last, row_less less) {
-    struct rows s; /* its two rows are written before they are read */
-    _Static_assert(sizeof s.spare == REC_SIZE && sizeof s.swap == REC_SIZE, "a whole row each");
+    struct rows s; /* the spare is written before it is read */
+    _Static_assert(sizeof s.spare == REC_SIZE, "one whole row");
     row_it b, e;
     const char *type;
     void *deque = first.w[4];

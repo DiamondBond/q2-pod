@@ -110,6 +110,20 @@ def test_the_same_questions_and_order_as_stocks_sort(fw, case):
 
 
 @pytest.mark.parametrize('start', [0, 1, 7, 15, 16])
+def test_insertion_walk_crosses_blocks_and_stops_at_the_first_live_row(fw, start):
+    # The lowest key stays first, so every later insertion walks to it across the block boundaries.
+    keys = [0, *range(63, 0, -1)]
+    rows = Rows(fw, keys, start=start)
+    less, asked, _, kinds = asker(rows, RULES['key'])
+    sort(fw, rows, less)
+    assert rows.serials() == [0, *range(63, 0, -1)]
+    assert [b for a, b, *_ in asked if a == 63] == [0, *range(1, 63), 0]
+    assert set(kinds) == {(False, True)}
+    rows.whole()
+    assert not any(rows.blocks[0][:start * REC])
+
+
+@pytest.mark.parametrize('start', [0, 1, 7, 15, 16])
 @pytest.mark.parametrize('n', [33, 257])  # insertion and partition scans
 def test_sort_starts_at_the_first_live_row_and_leaves_the_rest_of_each_block_alone(fw, start, n):
     keys = list(range(n, 0, -1))

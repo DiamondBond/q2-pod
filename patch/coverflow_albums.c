@@ -38,14 +38,24 @@ void *song_list(void) {
     deque_init(d);
     return d;
 }
+/* Exchange all 22 words in place, including padding and owned pointers. The unroll
+ * limit above the word count lets clang emit straight loads and stores at -Oz. */
+void song_exchange(void *x, void *y) {
+    if (x == y) return;
+    song_word *a = x, *b = y;
+#pragma GCC unroll 32
+    for (unsigned k = 0; k < REC_SIZE / 4; ++k) {
+        unsigned w = a[k];
+        a[k] = b[k];
+        b[k] = w;
+    }
+}
+
 /* Each stSongInfo owns its strings. Move a kept row into the first gap and leave the
  * rejected one in its place for deque_pop_back to free after the pass. */
 void *song_swap(void *list, unsigned at, void *row) {
     void *dst = deque_at(list, at);
-    char tmp[REC_SIZE];
-    memcpy(tmp, dst, REC_SIZE);
-    memcpy(dst, row, REC_SIZE);
-    memcpy(row, tmp, REC_SIZE);
+    song_exchange(dst, row);
     return dst;
 }
 /* Move each row to its one-based destination. The list never grows, so the same
