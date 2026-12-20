@@ -23,9 +23,10 @@
  * select-text, for a pick's refit; round: a corners line's R, X and Y, R 0 none. */
 enum { C_TEXT, C_MUTED, C_SELECT, C_SEL_TEXT, C_BAR, C_BAR_TEXT, C_LINE, C_N };
 static struct card_theme {
-    unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text;
+    unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text,
+        panel_col[QS_COL_N];
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed;
+    int battery, store, caps, home_mark, listed, panel_style;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3];
     const char *note;
@@ -134,6 +135,8 @@ static int card_theme_parse(char *text, unsigned n) {
                                            "color select #", "color select-text #",
                                            "color bar #",    "color bar-text #",
                                            "color line #" };
+    static const char *const panels[QS_COL_N] = { "panel bg #", "panel tile #", "panel tile-on #",
+                                                  "panel text #", "panel accent #" };
     const char *q = whole(text, n);
     drop(0), ct.battery = st.card_page = 0;
     if (!q) return 0;
@@ -165,6 +168,15 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.home_mark = HOME_MARK_CHEVRON, ct.home_mark_color = a;
         else if (line(q, "home mark none"))
             ct.home_mark = HOME_MARK_NONE, ct.home_mark_color = 0;
+        if (!strncmp(q, "panel ", 6)) {
+            if (line(q, "panel minimal"))
+                ct.panel_style = 1;
+            else if (line(q, "panel modern"))
+                ct.panel_style = 2;
+            else
+                for (int k = 0; k < QS_COL_N; ++k)
+                    if ((a = card_colour(q, panels[k]))) ct.panel_col[k] = a;
+        }
         card_rule_line(q);
         while (*q && *q++ != '\n') {}
     }
@@ -174,9 +186,10 @@ static int card_theme_parse(char *text, unsigned n) {
  * battery style stays), or all of it (all, a start the guard runs without it). */
 static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = 0;
-    ct.home_mark = ct.listed = 0;
+    ct.home_mark = ct.listed = ct.panel_style = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
+    memset(ct.panel_col, 0, sizeof ct.panel_col);
     if (all) ct.battery = ct.store = alt_page = 0;
     card_rules_clear();
     theme_motion_clear();
@@ -377,8 +390,10 @@ void card_theme_load(void) {
     if (alt_page) listed_accent(&alt);
     if (!ct.accent) ct.accent = ct.col[C_SELECT];
     if (alt_page && !alt.accent) alt.accent = alt.col[C_SELECT];
+    unsigned any_panel = ct.panel_style != 0;
+    for (int k = 0; k < QS_COL_N; ++k) any_panel |= ct.panel_col[k];
     if (!(ct.store | ct.accent | ct.bg | ct.battery | ct.caps | ct.icon_tint | ct.home_mark |
-          card_rules_used()))
+          any_panel | card_rules_used()))
         return;
     char raw[4];
     char starts = state_read(CT_TRY, raw, sizeof raw) ? raw[1] : '0';
@@ -538,6 +553,12 @@ int card_theme_round(int *x, int *y) {
 int card_theme_home_mark(void) { return palette()->home_mark; }
 /* 1 << 24 | 0xRRGGBB when home mark dot|chevron #rrggbb colours Home's mark; else 0. */
 unsigned card_theme_home_mark_color(void) { return palette()->home_mark_color; }
+/* Quick Settings style override: 0 theme default, 1 minimal (stock), 2 modern (flat). */
+int card_theme_panel_style(void) { return palette()->panel_style; }
+/* 1 << 24 | 0xRRGGBB when panel bg|tile|tile-on|text|accent #rrggbb is set; else 0. */
+unsigned card_theme_panel_color(int role) {
+    return role >= 0 && role < QS_COL_N ? palette()->panel_col[role] : 0;
+}
 /* 1 while the card theme says caps for what (CAPS_*), and s's letters as capitals (script_upper)
  * into to, room characters with its NUL (0: none written; to may be s); else 0. */
 int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what) {

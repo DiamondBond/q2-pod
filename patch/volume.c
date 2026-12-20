@@ -97,7 +97,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         flat = !np && T->painter[PAINT_VOLUME] == VOL_FLAT &&
                (!under || tk_strcmp(widget_get_prop_str(under, "name", ""), "saverscreen_page"));
     /* over the flat Quick Settings: its bar's card, how far down from the dialog */
-    widget_t *qs = !np && flat_pages() ? under : (void *)0;
+    widget_t *qs = !np && qs_flat() ? under : (void *)0;
     if (qs && tk_strcmp(widget_get_prop_str(qs, "name", ""), "statusbar_dialog")) qs = (void *)0;
     int qs_dy = qs ? I(qs, W_Y) - I(top, W_Y) : 0;
     rect_t area, bar, text, lo, hi;
