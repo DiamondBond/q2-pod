@@ -4222,6 +4222,100 @@ class Input:
         return self.send(self.ui.wm.p, e)
 
 
+@pytest.mark.parametrize('first, second', [(KEY_CENTER, KEY_RETURN), (KEY_RETURN, KEY_CENTER)])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_centre_return_cancels_the_hold_and_toggles_quick_settings_after_both_releases(fw, stock_bytes, first, second, reverse):
+    keys = Input(fw, stock_bytes)
+    Config(fw)
+    keys.ui.window('playing_page')
+    up = (second, first) if reverse else (first, second)
+    timer = fw.fn('ringnav_hold_timer', C.c_uint, C.c_void_p, C.c_void_p, C.c_uint, C.c_int)
+    start = fw.var('fw_ctx_g_pressdown_y', C.c_int)
+    start.value = 210
+    pulls, releases = [], []
+    fw.mock('on_wm_tsmove_fun', lambda *_: pulls.append(start.value))
+    rim = fw.fn('rim_centre', C.c_int, C.c_uint)
+
+    def stock(wm, e, *_):
+        kind, key = (C.c_int.from_address(e + at).value for at in (EVENT_TYPE, EVENT_KEY))
+        keys.stock.append((kind, key))
+        if kind == UP:
+            releases.append(rim(key))
+        return 0
+
+    fw.mock('stock_input_trampoline', stock)
+    keys(DOWN, first)
+    hold = timer(None, None, 1000, first)
+    assert hold in keys.ui.timers
+    keys(DOWN, second, 90)
+    assert hold not in keys.ui.timers
+    for _ in range(5):
+        keys(DOWN, first, 210), keys(DOWN, second, 10)
+    keys(LONG, first), keys(LONG, second)
+    keys(UP, up[0], 10)
+    assert pulls == []
+    keys(UP, up[1], 40)
+    assert keys.stock == [(DOWN, first), (UP, first)] and releases == [1]
+    assert pulls == [0] and start.value == 210
+    quick = keys.ui.window('statusbar_dialog', 'dialog')
+    keys(DOWN, second, 900), keys(DOWN, first, 60), keys(UP, first, 100), keys(UP, second)
+    assert [c[1][0] for c in fw.calls('dialog_quit')] == [quick.p] and pulls == [0]
+    keys(DOWN, first, 900), keys(UP, first, 100)
+    assert releases == [1, 1, 0] and keys.stock[-2:] == [(DOWN, first), (UP, first)]
+
+
+@pytest.mark.parametrize('value, page', [(15, b'systemset/sysset_page'), (16, b'playset/playset_page'),
+                                         (7, b'localmusic/playlist_page'), (13, b'systemset/sleepshutdown_page')])
+def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=value)
+    opened = []
+    for fn in ('navigator_to', 'navigator_to_with_context'):
+        fw.mock(fn, lambda path, *_: opened.append(C.string_at(path)))
+    keys(DOWN, KEY_RETURN), keys(DOWN, KEY_CENTER, 140), keys(UP, KEY_RETURN, 10), keys(UP, KEY_CENTER, 50)
+    assert opened == [page] and not fw.calls('on_wm_tsmove_fun')
+
+
+@pytest.mark.parametrize('case', ['single', 'successive', 'late', 'off', 'wake', 'dark', 'locked', 'game',
+                                  'prompt', 'keyboard', 'touch', 'animating', 'changed', 'other edge', 'ghost'])
+def test_centre_return_leaves_unrelated_presses_and_protected_screens_alone(fw, stock_bytes, st, case):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=11 if case == 'off' else 14)
+    if case == 'prompt':
+        keys.ui.window('confirminfo_dialog', 'dialog')
+    if case == 'keyboard':
+        keys.ui.window('keyboard', 'keyboard')
+    if case == 'game':
+        fw.var('addon__gm', C.c_int).value = 78
+    if case == 'locked':
+        fw.var('g_lockscreen_pageflag', C.c_ubyte).value = 1
+    if case == 'dark':
+        fw.var('g_backlight_status', C.c_ubyte).value = 0
+    if case == 'wake':
+        st('woke_at', C.c_uint).value = keys.clock.now
+    if case == 'ghost':
+        st('return_up', C.c_uint).value = keys.clock.now
+    if case == 'animating':
+        keys.ui.animating = 1
+    if case == 'touch':
+        fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    keys(DOWN, KEY_CENTER)
+    if case == 'other edge':
+        keys(DOWN, KEY_PLAY, 20)
+    if case == 'successive':
+        keys(UP, KEY_CENTER, 40)
+    if case != 'single':
+        keys(DOWN, KEY_RETURN, 600 if case == 'late' else 50)
+        keys(UP, KEY_RETURN, 30)
+    if case == 'changed':
+        keys.ui.window('another_page')
+    if case != 'successive':
+        keys(UP, KEY_CENTER, 50)
+    assert not fw.calls('on_wm_tsmove_fun')
+    if case == 'off':
+        assert keys.stock == [(DOWN, KEY_CENTER), (DOWN, KEY_RETURN), (UP, KEY_RETURN), (UP, KEY_CENTER)]
+
+
 @pytest.mark.parametrize('age, passes', [(0, True), (O['WHEEL_FRESH_MS'] - 1, True), (O['WHEEL_FRESH_MS'], False), (-5, True)])
 def test_a_wheel_tick_needs_a_finger_on_the_ring(fw, stock_bytes, st, age, passes):
     keys = Input(fw, stock_bytes)

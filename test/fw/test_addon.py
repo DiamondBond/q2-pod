@@ -17,7 +17,7 @@ from test_coverflow import png  # an icon's header
 from test_netupdate import JOB_INSTALL, JOB_REMOVE, SH_CANCELLED, SH_CARD, SH_NET, SH_OK, Sh, Store, needing  # test_netupdate.py keeps netupdate.c's App Store mirror
 from test_headset import Hs  # each file keeps its own state's mirror
 from test_tidal import Au, Queue, free_stubbed  # test_tidal.py keeps tidal.c's au mirror
-from test_nav_loop import toasts
+from test_nav_loop import Input, stock_bytes, toasts  # noqa: F401 (stock_bytes is a fixture)
 
 APPS_MAX = 64
 REPLY_MAX = 64 << 10
@@ -8458,6 +8458,23 @@ def test_a_card_app_shortcut_opens_its_page(fw, pinned):
     p = Page(fw, b'name=Foo\nrow=library\n', opens=False)
     assert opened(None, None) == 0
     assert p.pg.page == p.page and (p.top.op, p.top.title) == (b'menu', b'Foo')
+
+
+@pytest.mark.parametrize('present', [False, True])
+def test_centre_return_launches_its_game_after_both_releases_or_names_the_missing_app(fw, stock_bytes, present):
+    keys = Input(fw, stock_bytes)
+    card(fw, **({'beats': b'name=Beats\ngame=1\n'} if present else {}))
+    Config(fw, SHORTCUT=2, CENTRERETURN=0, CENTRERETURN_APP=b'beats')
+    fw.mock('fw_fork', lambda *_: 77)
+    fw.mock('fw_socket', lambda *_: 9)
+    seen = toasts(fw)
+    keys(O['EVT_KEY_DOWN'], O['KEY_CENTER'])
+    keys(O['EVT_KEY_DOWN'], O['KEY_RETURN'], 70)
+    keys(O['EVT_KEY_UP'], O['KEY_CENTER'], 80)
+    assert not seen and not fw.calls('fw_fork')
+    keys(O['EVT_KEY_UP'], O['KEY_RETURN'], 30)
+    assert fw.var('addon__gm', Game).pid == (77 if present else 0)
+    assert seen == ([] if present else [b'beats is not on the card'])
 
 
 def test_a_card_game_that_can_t_fork_says_so(fw):

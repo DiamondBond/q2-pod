@@ -1,15 +1,20 @@
-/* Display → Appearance → Shortcut and Pinned App (settings.c ringnav_display): the fixed
+/* Shortcut, Pinned App and Centre + Return (settings.c ringnav_display): the fixed
  * targets in the order the row once cycled them, then the card's apps by name, then its games by
  * name (addon_sorted), the chosen one checked. Pinned App offers only None before the apps.
  * A row's ctx: a fixed value, or PICK_SLOT + an app's slot, which stays its app's. */
 #include "navigation.h"
 
-#define PICK_SLOT 16
+#define PICK_SLOT 32
 
-static int pick(void *ctx, int pinned) {
+static int pick(void *ctx, int sub) {
+    int pinned = sub == DISPLAY_PINNED;
     int c = (int)(long)ctx;
     const char *id = c >= PICK_SLOT ? addon_slot_id(c - PICK_SLOT) : (void *)0;
     if (c >= PICK_SLOT && !id) return 0; /* gone from the card since the page opened */
+    if (sub == DISPLAY_CENTRE_RETURN) {
+        if (centre_return_set(id ? SHORTCUT_APP : c, id)) navigator_back();
+        return 0;
+    }
     if (pinned)
         pinned_set(id);
     else
@@ -23,10 +28,12 @@ static int pick(void *ctx, int pinned) {
     return 0;
 }
 
-static int shortcut_pick(void *ctx, event_t *event) { return pick(ctx, 0); }
-static int pinned_pick(void *ctx, event_t *event) { return pick(ctx, 1); }
+static int shortcut_pick(void *ctx, event_t *event) { return pick(ctx, DISPLAY_SHORTCUT); }
+static int pinned_pick(void *ctx, event_t *event) { return pick(ctx, DISPLAY_PINNED); }
+static int gesture_pick(void *ctx, event_t *event) { return pick(ctx, DISPLAY_CENTRE_RETURN); }
 
-void shortcut_rows(widget_t *view, int pinned) {
+void shortcut_rows(widget_t *view, int sub) {
+    int pinned = sub == DISPLAY_PINNED;
     /* Favourites, Shuffle, Rated Albums, Rated Artists, Playlists, Artists, Albums, Games,
      * Podcasts, Audiobooks, Sleep Timer, None */
     static const unsigned char fixed[] = {
@@ -35,6 +42,10 @@ void shortcut_rows(widget_t *view, int pinned) {
     const char *chosen = pinned ? pinned_app() : shortcut_app();
     int s = pinned ? (*chosen ? SHORTCUT_APP : SHORTCUT_NONE) : shortcut(), slots[APPS_MAX];
     int (*press)(void *, event_t *) = pinned ? pinned_pick : shortcut_pick;
+    if (sub == DISPLAY_CENTRE_RETURN) {
+        press = gesture_pick;
+        s = centre_return_rows(view, press, &chosen);
+    }
     for (unsigned k = 0; k < sizeof fixed; ++k)
         if (!pinned || fixed[k] == SHORTCUT_NONE)
             pick_row(view, s == fixed[k], tr(shortcut_names[fixed[k]]), press, fixed[k]);

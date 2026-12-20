@@ -495,6 +495,17 @@ const char *quick_wheel_toggle(widget_t *top) {
     return volume ? tr("Wheel: Volume") : tr("Wheel: Brightness");
 }
 
+/* A button pull uses the same eligibility checks and modal dialog as a swipe. No finger is
+ * down, so quick_poll below supplies the release that starts the slide. */
+void quick_pull(void) {
+    unsigned move[12];
+    int from = I(g_pressdown_y, 0);
+    I(g_pressdown_y, 0) = 0;
+    on_wm_tsmove_fun(window_manager(), pointer_event_init(move, EVT_POINTER_MOVE_BEFORE - 1,
+                                                          window_manager(), 0, 319));
+    I(g_pressdown_y, 0) = from;
+}
+
 /* Stock's swipe down opens Quick Settings at g_dropdown_menu_state 1 and starts its slide only on
  * the touch's release reaching the dialog (its pointer-up handler adds the timer_idex timer). The
  * dialog is modal, opened inside the swipe's pointer move, and above the screen it catches a touch

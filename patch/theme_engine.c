@@ -516,8 +516,10 @@ static int home_app_open(const char *id) {
 }
 int home_pinned_open(void *ctx, event_t *event) { return home_app_open(pinned_app()); }
 int home_shortcut_open(void *ctx, event_t *event) {
-    int s = shortcut_target();
-    if (s == SHORTCUT_APP) return home_app_open(shortcut_app());
+    return shortcut_open(shortcut_target(), shortcut_app(), ctx, event);
+}
+int shortcut_open(int s, const char *id, void *ctx, event_t *event) {
+    if (s == SHORTCUT_APP) return home_app_open(id);
     if (s == 4) return rated_albums(ctx, event);
     if (s == SHORTCUT_RATED_ARTISTS) return rated_artists(ctx, event);
     if (s == SHORTCUT_SLEEP) /* stock's Sleep Timer page, Power's first row */
