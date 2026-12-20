@@ -2533,6 +2533,7 @@ for virtual in (False,True):
     m.advance(1); assert any(c[:2]==('widget_invalidate_force',w) for c in m.calls)
     m.paint(w,gap=0); assert not m.letters and canvas_state(m)==before; passed()
 scenario('labels_edit')
+scenario('label_detach')
 # Native delivery is consumed too; closing during a press consumes its remaining release.
 m=PlaylistEditMachine(); m.open_editor(); key=O['KEY_FWD_BTN']
 assert m.call(key,address=HOOKS['widget_dispatch'][0],args=(m.view,m.event,0,0),event_type=O['EVT_KEY_LONG'],gap=0)==11
