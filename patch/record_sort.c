@@ -85,22 +85,29 @@ static void *median(struct rows *s, void *a, void *b, void *c) {
 /* _algo_adjust_heap: the row at i, of the heap of n rows at from, sifts down by swaps */
 static void sift(struct rows *s, unsigned from, unsigned n, unsigned i) {
     unsigned r = 0;
+    if (i >= n / 2) return;
+    void *parent = row(s, from + i);
     for (unsigned l = 2 * i + 1; l < n; l = 2 * i + 1) {
-        void *parent = row(s, from + i), *child = row(s, from + l);
+        void *child = row(s, from + l);
         if (l + 1 < n) {
             void *right = row(s, from + l + 1);
             if (!before(s, right, child, &r)) child = right, ++l;
         }
         if (before(s, child, parent, &r)) return;
         swap(s, parent, child);
+        parent = child;
         i = l;
     }
 }
 /* algo_partial_sort_if(first, last, last): algo_make_heap_if, then algo_sort_heap_if */
 static void heap(struct rows *s, unsigned from, unsigned to) {
     unsigned n = to - from;
-    for (unsigned p = n >= 2 ? n / 2 : 0; p--;) sift(s, from, n, p);
-    for (; n; --n) swap(s, row(s, from), row(s, from + n - 1)), sift(s, from, n - 1, 0);
+    for (unsigned p = n / 2; p--;) sift(s, from, n, p);
+    void *root = row(s, from);
+    while (n > 1) {
+        swap(s, root, row(s, from + --n));
+        sift(s, from, n, 0);
+    }
 }
 
 /* _algo_intro_sort_if: down to one row, the depth limit's heap sort below it; stock's second call,
@@ -120,11 +127,16 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
             median(s, row(s, first), row(s, first + (last - first) / 2), row(s, last - 1));
         memcpy(s->spare, pivot, REC_SIZE);
         for (;;) {
-            while (b < s->n && before(s, row(s, b), s->spare, &r)) ++b;
-            do --e;
-            while (before(s, s->spare, row(s, e), &r) && e);
+            /* Initially b < last. After a swap ++b is at most e, still inside the list. */
+            void *left = row(s, b), *right;
+            while (before(s, left, s->spare, &r)) {
+                if (++b >= s->n) break;
+                left = row(s, b);
+            }
+            do right = row(s, --e);
+            while (before(s, s->spare, right, &r) && e);
             if (b >= e) break;
-            swap(s, row(s, b), row(s, e));
+            swap(s, left, right);
             ++b;
         }
         intro(s, first, b, depth);
