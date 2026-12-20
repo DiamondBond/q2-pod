@@ -1818,6 +1818,22 @@ def test_a_paused_scrub_seeks_on_play_and_the_bar_holds_its_target(fw, ui, mcl, 
     assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1 and st.held_sec == 0
 
 
+def test_a_paused_seek_a_second_away_still_waits_for_play(fw, ui, mcl, st):
+    """At a track's end the target can be the next second. The player's second, unmoved, is within one of it, yet
+    the seek is not taken until Play."""
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, sec=199, total=200, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    settle, = ui.due('settle_poll')
+    assert now.value() == 200 and [ui.run(settle) for _ in range(3)] == [RET_REPEAT] * 3
+    assert fw.calls('playing_timer_start') == []
+    now.status = 2  # Play: a second from the target is there
+    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1
+
+
 def test_a_seek_the_player_never_reaches_gives_up_after_a_while_playing(fw, ui, now):
     scrub(now)
     ui.now += 300

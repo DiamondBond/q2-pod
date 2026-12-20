@@ -45,8 +45,10 @@ static int settle_poll(const void *info) {
         st.settle_played += SETTLE_MS;
         ng.held_sec = 0;
     }
+    /* still on the second a paused seek was sent from: not taken yet, however near its target */
+    int unsent = ng.held_sec && ng.held_sec == sec + 1;
     if (st.np_win && np_track() == st.scrub_track &&
-        (sec < st.scrub_to - 1 || sec > st.scrub_to + 1) &&
+        (unsent || sec < st.scrub_to - 1 || sec > st.scrub_to + 1) &&
         (status == 3 || (status == 2 && st.settle_played < SETTLE_PLAY_MS)))
         return 8; /* RET_REPEAT: paused, or not there yet */
     st.settle_timer = 0;
