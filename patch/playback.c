@@ -1423,7 +1423,9 @@ void playback_insert(unsigned at, unsigned n, int next) {
         return;
     }
     close_preload();
-    for (unsigned i = 0; i < s.n; ++i) seen[i >= at ? i + n : i] = s.seen[i];
+    unsigned prefix = at < s.n ? at : s.n;
+    memcpy(seen, s.seen, prefix);
+    if (prefix < s.n) memcpy(seen + prefix + n, s.seen + prefix, s.n - prefix);
     free(s.seen);
     s.seen = seen;
     s.n += n;
@@ -1431,12 +1433,16 @@ void playback_insert(unsigned at, unsigned n, int next) {
         if (s.history[i] >= at) s.history[i] += n;
     s.active = rebuild(2); /* 2: an edit, the played entries stay first */
     if (!s.active) return;
-    for (unsigned i = 0; i < s.npend; ++i)
-        if (s.pend[i] >= at) s.pend[i] += n;
-    /* The new tracks go first, in order. Past PEND_LIMIT every one would be pushed off
-     * the pending list again. All n tracks stay in the queue. */
-    if (next)
-        for (unsigned i = n < PEND_LIMIT ? n : PEND_LIMIT; i-- > 0;) pend_front(at + i);
+    /* The inserted indices are all new. Make space and remap the surviving picks in one
+     * backward pass. Only the pending list is capped, all n songs stay in the queue. */
+    unsigned head = next ? (n < PEND_LIMIT ? n : PEND_LIMIT) : 0;
+    unsigned keep = s.npend < PEND_LIMIT - head ? s.npend : PEND_LIMIT - head;
+    for (unsigned i = keep; i-- > 0;) {
+        unsigned x = s.pend[i];
+        s.pend[head + i] = x < at ? x : x + n;
+    }
+    for (unsigned i = 0; i < head; ++i) s.pend[i] = at + i;
+    s.npend = head + keep;
     playback_save();
 }
 /* Exchange two adjacent runs in place. Save one whole owning row, then fill the gap

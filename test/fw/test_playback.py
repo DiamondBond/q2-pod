@@ -1273,6 +1273,23 @@ def test_play_next_keeps_the_first_64_pending_and_the_whole_insert_in_the_queue(
     assert sorted(player.order()) == list(range(n + 3))
 
 
+@pytest.mark.parametrize('next_', [0, 1])
+def test_a_batch_keeps_pending_picks_on_both_sides_of_the_insert(fw, player, next_):
+    rows = player.load(player.albums(65), pos=32)
+    assert player.set(0, 1)
+    pending = [i for pair in zip(range(32), range(64, 32, -1)) for i in pair]
+    player.s.npend = len(pending)
+    player.s.pend[:] = pending
+    at = 33 if next_ else len(rows)
+    rows[at:at] = player.albums(7)
+    player.load(rows, pos=32)
+    fw.fn('playback_insert', None, C.c_uint, C.c_uint, C.c_int)(at, 7, next_)
+    expected = list(range(at, at + 7)) if next_ else []
+    expected.extend(i if i < at else i + 7 for i in pending)
+    assert player.pending() == expected[:64]
+    assert player.seen() == {32}
+
+
 def test_an_insert_without_advanced_play_only_marks_the_snapshot_stale(fw, player):
     fw.fn('playback_insert', None, C.c_uint, C.c_uint, C.c_int)(0, 3, 1)
     assert player.s.dirty == 1 and player.s.n == 0 and not fw.calls('fw_send')
