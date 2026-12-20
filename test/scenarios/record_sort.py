@@ -73,11 +73,18 @@ class RowsMachine(Machine):
         assert all(bytes(self.u.mem_read(r, 0x58)) == self.before[self.get(r)] for r in self.rows)
 
 
+instructions = 0
+def count_block(u, address, size, unused):
+    global instructions
+    instructions += size // 4
+
 for case in ALBUM_ORDER:  # stock's questions and order, every row whole, nothing handed to stock's sort
     m = RowsMachine(case['keys'], case['discs'])
+    m.u.hook_add(UC_HOOK_BLOCK, count_block)
     m.sort()
     assert m.asked == case['count'] and fnv(m.serials()) == case['order'] and not m.stock, (case['n'], m.asked)
     m.whole()
+cost_line('album record sorts', instructions)
 # Inserting at the front of a reverse-sorted list shifts 19,900 rows.
 # Move each contiguous part together, including across several block boundaries.
 m = RowsMachine(range(200, 0, -1), [0] * 200)

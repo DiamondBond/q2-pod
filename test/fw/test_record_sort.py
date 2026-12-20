@@ -138,7 +138,7 @@ def test_a_comparator_stock_cannot_sort_with_stays_in_the_list(fw, n, how):
     rule = {'before': lambda *_: 1, 'flip': lambda *_: next(flips) & 1}[how]
     less, asked, others, kinds = asker(rows, rule)
     sort(fw, rows, less)
-    assert asked and len(others) <= 1 and (False, False) not in kinds  # one below row 0 is ~0u, the spare's index
+    assert asked and len(others) <= 1 and (False, False) not in kinds
     rows.whole()
 
 

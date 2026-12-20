@@ -16,7 +16,6 @@ typedef struct {
                    slot, the deque, ... */
 } row_it;
 
-#define SPARE (~0u)       /* the row an insertion places, or the pivot: libcstl's spare */
 enum { BLOCK_ROWS = 16 }; /* libcstl 2.2.0, _deque_iterator_next_n */
 struct rows {
     void **blocks;
@@ -29,23 +28,18 @@ struct rows {
 /* Sorting never grows the deque. Index its map directly instead of constructing and advancing a
  * fresh iterator in deque_at for each side of every comparison and move. */
 static void *row(struct rows *s, unsigned i) {
-    if (i == SPARE) return s->spare;
     i += s->start;
     return (char *)s->blocks[i / BLOCK_ROWS] + i % BLOCK_ROWS * REC_SIZE;
 }
 /* Whether row a comes before row b. r is the asking routine's answer word, cleared once on its
  * entry, as libcstl's: a comparator that leaves it alone answers what it last held. */
-__attribute__((noinline)) static int before(struct rows *s, unsigned a, unsigned b, unsigned *r) {
-    s->less(row(s, a), row(s, b), r);
+static int before(struct rows *s, const void *a, const void *b, unsigned *r) {
+    s->less(a, b, r);
     return *r != 0;
 }
-__attribute__((noinline)) static void move(struct rows *s, unsigned to, unsigned from) {
-    memcpy(row(s, to), row(s, from), REC_SIZE);
-}
 /* algo_iter_swap: nothing for one row */
-static void swap(struct rows *s, unsigned a, unsigned b) {
-    if (a == b) return;
-    void *x = row(s, a), *y = row(s, b);
+static void swap(struct rows *s, void *x, void *y) {
+    if (x == y) return;
     memcpy(s->swap, x, REC_SIZE);
     memcpy(x, y, REC_SIZE);
     memcpy(y, s->swap, REC_SIZE);
@@ -69,19 +63,20 @@ static void shift(struct rows *s, unsigned first, unsigned last) {
 /* _algo_insertion_sort_if, for 200 rows or fewer */
 static void insertion(struct rows *s, unsigned n) {
     unsigned r = 0;
+    void *first = row(s, 0);
     for (unsigned b = 1; b < n; ++b) {
-        move(s, SPARE, b);
-        unsigned at = before(s, SPARE, 0, &r) ? 0 : b;
-        while (at && before(s, SPARE, at - 1, &r)) --at;
+        memcpy(s->spare, row(s, b), REC_SIZE);
+        unsigned at = before(s, s->spare, first, &r) ? 0 : b;
+        while (at && before(s, s->spare, row(s, at - 1), &r)) --at;
         if (at != b) {
             shift(s, at, b);
-            move(s, at, SPARE);
+            memcpy(row(s, at), s->spare, REC_SIZE);
         }
     }
 }
 
 /* _algo_median_of_three_if: one of the three */
-static unsigned median(struct rows *s, unsigned a, unsigned b, unsigned c) {
+static void *median(struct rows *s, void *a, void *b, void *c) {
     unsigned r = 0;
     if (before(s, a, b, &r)) return before(s, b, c, &r) ? b : before(s, a, c, &r) ? c : a;
     return before(s, a, c, &r) ? a : before(s, b, c, &r) ? c : b;
@@ -91,17 +86,21 @@ static unsigned median(struct rows *s, unsigned a, unsigned b, unsigned c) {
 static void sift(struct rows *s, unsigned from, unsigned n, unsigned i) {
     unsigned r = 0;
     for (unsigned l = 2 * i + 1; l < n; l = 2 * i + 1) {
-        unsigned c = l + 1 < n && !before(s, from + l + 1, from + l, &r) ? l + 1 : l;
-        if (before(s, from + c, from + i, &r)) return;
-        swap(s, from + i, from + c);
-        i = c;
+        void *parent = row(s, from + i), *child = row(s, from + l);
+        if (l + 1 < n) {
+            void *right = row(s, from + l + 1);
+            if (!before(s, right, child, &r)) child = right, ++l;
+        }
+        if (before(s, child, parent, &r)) return;
+        swap(s, parent, child);
+        i = l;
     }
 }
 /* algo_partial_sort_if(first, last, last): algo_make_heap_if, then algo_sort_heap_if */
 static void heap(struct rows *s, unsigned from, unsigned to) {
     unsigned n = to - from;
     for (unsigned p = n >= 2 ? n / 2 : 0; p--;) sift(s, from, n, p);
-    for (; n; --n) swap(s, from, from + n - 1), sift(s, from, n - 1, 0);
+    for (; n; --n) swap(s, row(s, from), row(s, from + n - 1)), sift(s, from, n - 1, 0);
 }
 
 /* _algo_intro_sort_if: down to one row, the depth limit's heap sort below it; stock's second call,
@@ -117,13 +116,15 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
         --depth;
         /* the pivot: its row's bytes, compared and never written back, so its strings stay that
          * row's */
-        move(s, SPARE, median(s, first, first + (last - first) / 2, last - 1));
+        void *pivot =
+            median(s, row(s, first), row(s, first + (last - first) / 2), row(s, last - 1));
+        memcpy(s->spare, pivot, REC_SIZE);
         for (;;) {
-            while (b < s->n && before(s, b, SPARE, &r)) ++b;
+            while (b < s->n && before(s, row(s, b), s->spare, &r)) ++b;
             do --e;
-            while (before(s, SPARE, e, &r) && e);
+            while (before(s, s->spare, row(s, e), &r) && e);
             if (b >= e) break;
-            swap(s, b, e);
+            swap(s, row(s, b), row(s, e));
             ++b;
         }
         intro(s, first, b, depth);
