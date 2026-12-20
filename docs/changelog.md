@@ -10,6 +10,7 @@
   - On a fresh install or after a factory reset, the Q2 shuts down after 10 minutes without playback. Updates keep your **Auto-shutdown** setting, including **Off**. Change it under **System settings → Power → Standby**.
   - Classic and Classic Modern now offer **Centred** and **Centred 1.x** under **Display → Appearance → Now Playing**. Both themes start on **Left**, even if you used a centred layout in another theme. In the centred layouts the queue number appears beside the cover with the controls.
   - Choose **Display → Appearance → Pinned App** to add an app or game below Shortcut on the Split or Full Home screen. The row hides while the app is missing and returns when the app is back on the card.
+  - Car displays that browse Now Playing show the current song and its length.
   - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.
   - In **Centred** Now Playing, the lyrics and visualizer use the full width of the screen instead of a narrow column, and track info starts lower on its page (#876). Return, More, the heart and the play mode stay on the first page.

@@ -16,12 +16,12 @@ static void headset_bt_status(int event, char *address, char *name, void *data) 
         if (status == 5 && !strcmp(target, (const char *)0xa51d18)) {
             addBtLinkItem(address, 3);
             updateBtLinkStatus(4, target);
-            btmeta_link_changed();
+            btmeta_refresh();
             return;
         }
     }
     ((void (*)(int, char *, char *, void *))0x4ffb80)(event, address, name, data);
-    btmeta_link_changed();
+    btmeta_refresh();
 }
 void headset_status_register(void) { btctl_device_status_callback(headset_bt_status, 0); }
 /* The connected (3) link, its MAC in mac[32]. */
