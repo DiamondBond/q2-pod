@@ -10,6 +10,7 @@
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.
   - **Bluetooth** shows paired and nearby devices just below **Scan now**. Find **Bluetooth Options** at the end of the list.
+  - If a Bluetooth device disconnects during pairing, the Q2 closes its code prompt when it can identify the device. A retry asks for confirmation again.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
   - Opening library lists, sorting folders or songs, and copying songs into the queue take less processing time.
   - Split Home uses less processing time to prepare and pan across album covers. Classic also draws new covers faster in Now Playing.

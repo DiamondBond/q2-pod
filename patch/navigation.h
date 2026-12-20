@@ -505,6 +505,9 @@ int chapter_file(void *r);
 void chapters_open(void *r);
 int page_closed(void *ctx, event_t *event);
 
+/* headset.c */
+void headset_pair_window(widget_t *win);
+
 /* output_volume.c: the UI loop's polls */
 void volume_save_poll(void), bt_volume_poll(void);
 
