@@ -2151,37 +2151,94 @@ def test_classic_shows_a_switch_as_its_value(fw, st):
     assert value(ui, charge) == 'Off' and len([c for c in charge.walk() if c.name == '_setting_value']) == 1
 
 
-@pytest.mark.parametrize('bt', [1, 0])
-def test_bluetooth_adds_resume_device_volume_receive_and_reconnect_after_its_fourth_row(fw, bt):
-    """Iconless and as high as stock's rows (78 px on this page), each saving its own key."""
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7, row_h=78)
+def bluetooth_options(fw, ui, win, view):
+    """Build the stock Bluetooth list, then open its Options row as a Display sub-page."""
+    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    page = ui.window('display_page', top=False)
+    choices = ui.add('scroll_view', page, name='scroll_view_display')
+    nav = ui.add('view', page, name='view_navbar')
+    title = ui.add('label', nav)
+    def open_page(name, *_):
+        assert C.string_at(name) == b'systemset/display_page'
+        ui.top = page
+        return fw.fn('ringnav_display', C.c_int, C.c_void_p, C.c_void_p)(page.addr, None)
+    fw.mock('navigator_to', open_page)
+    fw.mock('btmenu_setting_row_build', lambda item, index, *_: setattr(ui.nodes[item], 'name', f's{index}'))
+    click(ui, row(ui, view, 'Bluetooth Options'))
+    assert ui.text(title) == 'BT Options'
+    return choices
+
+
+@pytest.mark.parametrize('bt, count', [(0, 1), (1, 5), (1, 9)])
+def test_bluetooth_leaves_the_switch_scan_and_device_groups_ahead_of_options(fw, bt, count):
+    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', count, row_h=78)
     fw.mock('stock_btrows_trampoline', build)
     g(fw, 'g_bluetoothflag', bt)
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    rows = view.children
+    assert fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None) == 3
     if not bt:
-        assert [r.name for r in rows] == [f's{i}' for i in range(7)]
+        assert [r.name for r in view.children] == ['s0']
         return
-    ours = rows[4:8]
-    assert [r.name for r in rows[:4] + rows[8:]] == [f's{i}' for i in range(7)]
+    assert [r.name for r in view.children[:-1]] == ['s0', *[f's{i}' for i in range(4, count)]]
+    options = view.children[-1]
+    assert ui.text(label_of(options)) == 'Bluetooth Options' and options.box[3] == 78
+    assert any(c.props.get('image') == 'list_into' for c in options.walk())
+
+
+def test_bluetooth_options_keep_the_saved_preferences_available_before_pairing(fw):
+    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 5)
+    fw.mock('stock_btrows_trampoline', build)
+    g(fw, 'g_bluetoothflag', 1)
+    choices = bluetooth_options(fw, ui, win, view)
+    quality, *ours = choices.children
+    assert quality.name == 's2' and len(ours) == 4
+    assert [ui.text(label_of(r)) for r in ours] == [
+        'Resume on Connect', 'Control Device Volume', 'Receive Audio', 'Auto Reconnect']
     for r in ours:
         click(ui, r)
-    # Resume on Connect, Control Device Volume, Receive Audio, Auto Reconnect
     assert settings.written == [('RESUME', 1), ('BTVOLLINK', 1), ('BTRECEIVE', 0), ('BTAUTO', 0)]
-    assert [r.box[3] for r in ours] == [rows[0].box[3]] * 4
-    beside = ui.add('scroll_view', win, (0, 0, 375, 100), 'beside')  # a settings row with an icon
-    with_icon = ui.nodes[fw.fn('list_row', C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p)(beside.addr, b'icon', None, None)]
-    assert [c.name for r in ours for c in r.walk() if c.kind == 'image'] == ['_setting_switch'] * 4  # no icon
-    assert [label_of(r).box[0] for r in ours] == [with_icon.parent.children[0].box[0]] * 4  # in the icon's place
+    assert [c.name for r in ours for c in r.walk() if c.kind == 'image'] == ['_setting_switch'] * 4
+
+
+def test_options_follow_the_radio_name_quality_and_output_and_stop_when_closed(fw):
+    ui, win, view, _, build = settings_page(fw, CLASSIC, 'bluetooth_page', 'scroll_view_bluetooth', 5)
+    fw.mock('stock_btrows_trampoline', build)
+    g(fw, 'g_bluetoothflag', 1)
+    choices = bluetooth_options(fw, ui, win, view)
+    refresh = fw.fn('bt_options_poll', None)
+    quality = choices.children[0]
+    assert value(ui, choices.children[1]) == 'Off'
+    refresh()
+    assert choices.children[0] is quality
+    g(fw, 'g_btcoding', 1)
+    refresh()
+    assert choices.children[0] is not quality
+    fw.var('fw_ctx_localBtName', C.c_char * 256).value = b'Q2'
+    g(fw, 'bt_linkstatus', 1)
+    ui.pressed = 1
+    refresh()
+    assert len(choices.children) == 5
+    ui.pressed = 0
+    refresh()
+    assert [r.name for r in choices.children if r.name] == ['s2', 's3', 's1']
+    click(ui, row(ui, choices, 'Headset Button Test'))
+    g(fw, 'bt_linkstatus', 0)
+    refresh()
+    assert [r.name for r in choices.children if r.name] == ['s2', 's1']
+    assert not fw.fn('headset_button_test', C.c_int, C.c_int)(163)
+    free(ui, ui.top)
+    g(fw, 'bt_linkstatus', 1)
+    refresh()
+    assert len(choices.children) == 6
 
 
 @pytest.mark.parametrize('way, sent', [(1, 1), (0, 0)])
 def test_device_volume_off_gives_stock_its_gain_back_at_once(fw, way, sent):
-    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 0, BTVOLLINK=b'1')
+    ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 5, BTVOLLINK=b'1')
+    fw.mock('stock_btrows_trampoline', build)
     g(fw, 'g_bluetoothflag', 1)
     g(fw, 'g_volume', 37)
     fw.mock('mclGetOutputWay', lambda *_: way)
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    view = bluetooth_options(fw, ui, win, view)
     link = row(ui, view, 'Control Device Volume')
     bt_link = lambda: pod_value(fw, 'POD_BT_LINK')
     assert switch(link) == 'switch_on' and bt_link() == 1

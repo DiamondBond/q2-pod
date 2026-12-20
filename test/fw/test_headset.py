@@ -103,24 +103,24 @@ def test_bad_battery_and_mode_packets_leave_the_whole_report_alone(fw):
 
 
 def test_bluetooth_shows_only_reported_airpods_features_and_tracks_the_stem(fw):
-    from test_nav_painters import MINIMAL, click, label_of, settings_page
+    from test_nav_painters import MINIMAL, bluetooth_options, click, label_of, settings_page
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
     fw.mock('stock_btrows_trampoline', build)
     flags(fw)
     player, state = Player(fw), hs(fw)
     state.running = state.linked = state.airpods = 1
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    assert len(view.children) == 12
+    view = bluetooth_options(fw, ui, win, view)
+    assert len(view.children) == 7
     parse(fw, BATTERY)
     poll(fw, player)
-    assert len(view.children) == 13
-    battery = view.children[8]
+    assert len(view.children) == 8
+    battery = view.children[0]
     assert ui.text(label_of(battery)) == 'L 99%  R 100%  Case 17%'
     parse(fw, bytes.fromhex('04 00 04 00 04 00 01 08 01 ff 04 01'))  # case disconnected
     parse(fw, mode_packet(2))
     poll(fw, player)
-    mode = view.children[8]
-    assert view.children[9] == battery and ui.text(label_of(battery)) == 'L 99%  R 100%  Case -'
+    mode = view.children[0]
+    assert view.children[1] == battery and ui.text(label_of(battery)) == 'L 99%  R 100%  Case -'
     assert ui.text(label_of(mode)) == 'AirPods · Noise Cancellation'
     page = ui.window('display_page')
     choices = ui.add('scroll_view', page, name='scroll_view_display')
@@ -810,15 +810,16 @@ def queue(fw, *codes):
         state.head += 1
 
 
-@pytest.mark.parametrize('end', ['click', 'close', 'another window'])
+@pytest.mark.parametrize('end', ['click', 'close', 'another window', 'round trip', 'reconnect during touch'])
 def test_headset_button_test_counts_commands_without_acting_on_them(fw, end):
-    from test_nav_painters import MINIMAL, click, free, label_of, row, settings_page
+    from test_nav_painters import MINIMAL, bluetooth_options, click, free, label_of, row, settings_page
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
     fw.mock('stock_btrows_trampoline', build)
     flags(fw)
     player = Player(fw)
     hs(fw).running = hs(fw).linked = 1
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    view = bluetooth_options(fw, ui, win, view)
+    win = ui.top
     item = row(ui, view, 'Headset Button Test')
     click(ui, item)
     assert ui.text(label_of(item)) == 'Press a headset button'
@@ -834,6 +835,20 @@ def test_headset_button_test_counts_commands_without_acting_on_them(fw, end):
         assert ui.text(label_of(item)) == 'Headset Button Test'
     elif end == 'close':
         free(ui, win)
+    elif end == 'round trip':
+        ui.window('display_page')  # Listening Mode, no headset command until after Return
+        poll(fw, player)
+        ui.top = win
+        assert ui.text(label_of(item)) == 'Headset Button Test'
+    elif end == 'reconnect during touch':
+        ui.pressed = 1
+        flags(fw, link=0)
+        poll(fw, player)
+        assert item in view.children and ui.text(label_of(item)) == 'Headset Button Test'
+        flags(fw)
+        poll(fw, player)
+        ui.pressed = 0
+        hs(fw).worker_generation = hs(fw).generation
     else:
         ui.window('home_page')
     queue(fw, NEXT)
@@ -1754,11 +1769,11 @@ def test_a_phone_dropping_during_a2dp_setup_is_not_a_headset_disconnect(fw, inco
 
 def test_bluetooth_settings_offer_the_button_test_only_for_a_headset(fw, incoming):
     from test_btmeta import bluetooth_page
-    from test_nav_painters import click, row, switch
+    from test_nav_painters import bluetooth_options, click, row, switch
     _, flag, _, timer = incoming
     def rows():
         ui, win, view = bluetooth_page(fw)
-        fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+        view = bluetooth_options(fw, ui, win, view)
         return ui, view
     fw.mock('navigator_to_with_context', lambda *_: 4)
     assert timer() == 0 and flag.value == 0

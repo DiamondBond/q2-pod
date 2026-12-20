@@ -350,7 +350,8 @@ enum {
     DISPLAY_LISTENING,
     DISPLAY_CUSTOM,
     DISPLAY_PINNED,
-    DISPLAY_VARIANT
+    DISPLAY_VARIANT,
+    DISPLAY_BT_OPTIONS
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -947,7 +948,7 @@ void row_label(widget_t *label, const char *text); /* settings.c: a settings row
 int ringnav_usb_config(void), ringnav_usb_detect(void), ringnav_usb_status(void);
 int stock_usb_config_trampoline(void), stock_usb_detect_trampoline(void);
 int stock_usb_status_trampoline(void);
-void btmeta_row(widget_t *view); /* btmeta.c: the Bluetooth page's Hide Track Info */
+void btmeta_key(char *key), btmeta_row(widget_t *view, const char *key); /* Hide Track Info */
 
 /* album_sort.c: Library -> Albums' order (SORT_*), the hold menu's orders and a pick of one, and an
  * Albums list put in it */

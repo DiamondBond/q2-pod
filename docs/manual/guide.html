@@ -1126,7 +1126,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="bt">Bluetooth headphones</h2>
-  <p>To pair headphones, select <b>Settings → System → Bluetooth</b> or hold Bluetooth in quick settings. When they connect, the status bar shows the codec (AAC, LDAC…) for a short time. Music and Spotify play through Bluetooth. The Q2 keeps the volume of each device. A new device starts at the wired volume or lower.</p>
+  <p>Open <b>Settings → System → Bluetooth</b> or hold Bluetooth in quick settings. Turn Bluetooth on. Paired devices and nearby devices appear below <b>Scan now</b>. Select a device to connect. To pair new headphones, put them in pairing mode and select <b>Scan now</b> if they do not appear.</p>
+  <p>When headphones connect, the status bar shows the codec (AAC, LDAC…) for a short time. Music and Spotify play through Bluetooth. The Q2 keeps the volume of each device. A new device starts at the wired volume or lower.</p>
   <table>
     <thead><tr><th>LDAC quality</th><th>Bitrate</th></tr></thead>
     <tbody>
@@ -1135,12 +1136,12 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>LDAC Connection (auto)</td><td>Changes with the connection, to a minimum of 492 and 396 kbps at 48/96 kHz. Try it if LDAC HQ breaks up</td></tr>
     </tbody>
   </table>
-  <p><b>Quality</b> sets LDAC. Rockbox uses the last one that you selected.</p>
+  <p>Choose <b>Bluetooth Options → Quality</b> to set LDAC. Rockbox uses the last one that you selected.</p>
   </div>
 
   <div class="sec">
   <h2 id="bt-settings">Bluetooth settings</h2>
-  <p>Turn on Bluetooth to see these settings.</p>
+  <p>With Bluetooth on, select <b>Bluetooth Options</b> at the end of the device list. To jump there from the Bluetooth switch, turn the wheel back one step, pause briefly and turn back one more step. You can choose Quality and set the four switches below before pairing.</p>
   <p>From Q2 Pod 2.0.7, compatible car displays show the current song and its length when you browse Now Playing. When you skip ahead or back within a song on the Q2, the playback time on the display follows.</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
@@ -1148,16 +1149,17 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Resume on Connect</td><td><b>Off</b> (default): a connection does not start or stop playback. The Q2 ignores the first Play command in the first 5 s. If a car sends it automatically, your next press on the dashboard works. With AirPods, the Q2 ignores Play for the full 5 s. <b>On:</b> a connection starts the last song again, also if it was paused, as on the Shanling firmware.</td></tr>
       <tr><td>Control Device Volume</td><td><b>Off</b> (default): the Q2 volume and the headphone or speaker volume do not change together. This is safer for loud speakers and in-ear monitors. <b>On:</b> the Q2 volume sets the device volume, and the device buttons change the Q2 volume. With this, some speakers sound thin at low volume.</td></tr>
       <tr><td>Receive Audio</td><td><b>On</b> (default): a phone can play to the Q2. If a local song is playing, it keeps playing while the Q2 asks. Choose <b>Accept</b> to switch to the phone or press Return to keep the song playing. A speaker that can also send audio, such as an Amazon Echo, can think that the Q2 is a phone. <b>Off:</b> the Q2 only sends, thus it plays to such a speaker, and phones cannot play to it. After a change, set Bluetooth off and on.</td></tr>
-      <tr><td>Auto Reconnect</td><td><b>On</b> (default): when the Q2 starts or Bluetooth comes on, the Q2 connects to the last device. <b>Off:</b> the Q2 does not connect by itself. Select the device on this page to connect. A headset that connects to the Q2 by itself still connects.</td></tr>
+      <tr><td>Auto Reconnect</td><td><b>On</b> (default): when the Q2 starts or Bluetooth comes on, the Q2 connects to the last device. <b>Off:</b> the Q2 does not connect by itself. Press Return and select the device to connect. A headset that connects to the Q2 by itself still connects.</td></tr>
       <tr><td>Hide Track Info</td><td>Shown with a device connected, and saved for that device. By default its display shows the song, artist and album. Turn this on to show only <b>Q2 Pod</b> in place of the song details. Playback buttons still work and the display can still show playback status and position. When you change this setting or switch receivers, the previous title may stay on screen until the next update.</td></tr>
-      <tr><td>Headset Button Test</td><td>With a headset connected, select this row and press a headset button. The row counts commands the Q2 receives and shows the latest command and its code. Playback ignores these commands during the test. Select the row again or leave Bluetooth to stop.</td></tr>
+      <tr><td>Bluetooth Headset Volume Control</td><td>With a headset connected, use the − and + buttons to adjust its own volume.</td></tr>
+      <tr><td>Headset Button Test</td><td>With a headset connected, select this row and press a headset button. The row counts commands the Q2 receives and shows the latest command and its code. Playback ignores these commands during the test. Select the row again or leave Bluetooth Options to stop.</td></tr>
     </tbody>
   </table>
   </div>
 
   <div class="sec">
   <h2 id="airpods">AirPods</h2>
-  <p>In <b>System settings → Bluetooth</b>, select <b>AirPods</b> to choose <b>Off</b>, <b>Noise Cancellation</b>, <b>Transparency</b> or <b>Adaptive</b>. The Bluetooth page also shows the battery levels for the left and right buds and the case. Each row appears when the connected AirPods report it. A dash means the level is unavailable.</p>
+  <p>In <b>Bluetooth → Bluetooth Options</b>, select <b>AirPods</b> to choose <b>Off</b>, <b>Noise Cancellation</b>, <b>Transparency</b> or <b>Adaptive</b>. Bluetooth Options also shows the battery levels for the left and right buds and the case. Each row appears when the connected AirPods report it. A dash means the level is unavailable.</p>
   <p>AirPods controls operate without a setting, from all pages and with the screen off.</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
@@ -1494,7 +1496,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p><b>Cover Flow prepares artwork each time.</b> Possibly the library has songs that you moved or deleted: start Update Library. If the count stays, some covers are too large: <b>Log Failed Artwork</b> records their songs in <code>q2-crash.log</code>. Make them smaller, as above.</p>
   <p><b>No sound, or sound from the incorrect output.</b> Connect the headphones again and examine the volume. Playback uses the output in use when it starts. For Spotify, pause and play after a change. If your music has no sound after a stream, select <b>Stop Streaming Services</b> (<a href="#stream-config">Configuration</a>).</p>
   <p><b>Windows does not find the Q2 as a USB DAC.</b> Install the Shanling USB driver (V5.20, for the MTouch players) from <a class="web" href="https://en.shanling.com/download/69">Shanling</a>, then connect the Q2 again.</p>
-  <p><b>Bluetooth breaks up.</b> Set <b>Quality</b> to <b>LDAC Connection (auto)</b> (<a href="#bt">Bluetooth headphones</a>).</p>
+  <p><b>Bluetooth breaks up.</b> Choose <b>Bluetooth Options → Quality → LDAC Connection (auto)</b> (<a href="#bt">Bluetooth headphones</a>).</p>
   <p><b>Spotify does not pair or download.</b> The phone and the Q2 must be on the same Wi-Fi, and the app’s device list must show Q2. Examine your add-on version (<a href="#spinstall">Install Spotify</a>).</p>
   </div>
 

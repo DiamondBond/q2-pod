@@ -533,6 +533,7 @@ void headset_poll(void) {
         hs.last_key = 0; /* a new link's first key cannot be a repeat of the old one's */
         if (!on && !phone && media_playing()) media_set_playing(0);
     }
+    bt_options_poll();
     if (!on) return;
     if (!hs.running) headset_start();
     if (hs.worker_generation != hs.generation) return;

@@ -226,20 +226,22 @@ for clock,hooked in (((22,0),True),((6,59),True),((7,0),False),('localtime',Fals
     m,fb,end=tint_machine({'NIGHTSHIFT':'2'},clock=clock); m.call(address=payload_syms['night_paint'],args=(m.canvas,0,0,0),gap=0)
     assert (m.get(m.lcd+0x7c)==payload_syms['night_end'])==hooked,clock
 passed()
-# Bluetooth's list (btmenu_rows, rebuilt on every search) gains Resume on connect, Control Device Volume,
-# Receive Audio and Auto Reconnect with Bluetooth on, right after its fourth row, Bluetooth Headset Volume Control,
-# as stock's rows: no icon, 78 high. The first two off unless Q2POD RESUME / BTVOLLINK is 1
-# (docs/internals.md#resume-on-connect, #headset-controls-and-volume); off, the Q2's volume is its own gain and the
-# device keeps its own volume. Receive Audio on unless BTRECEIVE is 0 (docs/internals.md#bluetooth-receive-audio),
-# Auto Reconnect unless BTAUTO is 0 (docs/internals.md#bluetooth-boot-reconnect).
-m,rows,texts,icons,click=settings_page('btrows','scroll_view_bluetooth',stock_rows=7)  # 5 rows, 2 devices
+# Keep the switch, Scan now and both device lists in stock order. Options wraps from the switch.
+m,rows,texts,icons,click=settings_page('btrows','scroll_view_bluetooth',stock_rows=7)
+assert texts()==['Bluetooth Options'] and m.get(rows[0]+O['W_H'])==78
+assert m.nodes[m.settings_view]['children']==[m.entries[0],*m.entries[4:],rows[0]]
+f,bt_sub=m.handler(m.nodes[rows[0]]['children'][0],O['EVT_CLICK'])
+assert f==payload_syms['display_open']
+# Bluetooth Options uses Display's page. Stock builds Quality, and the four switches keep their keys.
+m,rows,texts,icons,click=settings_page('display','scroll_view_display',sub=bt_sub)
+assert [c[2] for c in m.calls if c[0]=='btmenu_setting_row_build']==[2]
 names=['Resume on Connect','Control Device Volume','Receive Audio','Auto Reconnect']
 assert len(rows)==4 and icons==[None]*4 and texts()==names
 for k,row in enumerate(rows):
     kids=m.nodes[m.nodes[row]['children'][0]]['children']  # the label and its switch
-    assert len(kids)==2 and m.get(kids[0]+O['W_X'])==10 and m.get(row+O['W_H'])==78
+    assert len(kids)==2 and m.get(kids[0]+O['W_X'])==10
     assert switch_image(m,row)==('switch_on' if k>=2 else 'switch_off')
-    assert m.nodes[named(m,m.top,'scroll_view_bluetooth')]['children'].index(row)==4+k
+    assert m.nodes[m.settings_view]['children'].index(row)==1+k
 assert click(0)==[(1,'Q2POD','RESUME')] and switch_image(m,rows[0])=='switch_on'
 assert click(0)==[(0,'Q2POD','RESUME')] and switch_image(m,rows[0])=='switch_off'
 assert click(1)==[(1,'Q2POD','BTVOLLINK')] and switch_image(m,rows[1])=='switch_on'
@@ -250,7 +252,7 @@ assert click(2)==[(1,'Q2POD','BTRECEIVE')] and switch_image(m,rows[2])=='switch_
 assert click(3)==[(0,'Q2POD','BTAUTO')] and switch_image(m,rows[3])=='switch_off'
 assert click(3)==[(1,'Q2POD','BTAUTO')] and switch_image(m,rows[3])=='switch_on'
 assert texts()==names; passed()
-m,rows,texts,*_=settings_page('btrows','scroll_view_bluetooth',{'RESUME':'1','BTVOLLINK':'1','BTRECEIVE':'0','BTAUTO':'0'},stock_rows=7)
+m,rows,texts,*_=settings_page('display','scroll_view_display',{'RESUME':'1','BTVOLLINK':'1','BTRECEIVE':'0','BTAUTO':'0'},sub=bt_sub)
 assert [switch_image(m,r) for r in rows]==['switch_on','switch_on','switch_off','switch_off']; passed()
 m,rows,*_=settings_page('btrows','scroll_view_bluetooth',stock_rows=1,bt=0)  # just the switch
 assert rows==[]; passed()

@@ -6,6 +6,7 @@ import struct
 import pytest
 
 from conftest import O, Config, Files
+from test_nav_painters import bluetooth_options, row
 from test_headset import links, status_callback, stock_status  # noqa: F401
 from test_onlinematch import Queue, records  # noqa: F401  the play queue and its songs
 
@@ -133,8 +134,8 @@ def test_a_quick_skip_between_two_clicks_uses_the_final_setting(fw, hidden, fail
     links(fw, (3, CAR))
     r.poll()
     fw.mock('write_int_config', lambda v, section, key, *_: r.config.values.update({C.string_at(key): str(v).encode()}) or 0)
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    item = view.children[8]
+    view = bluetooth_options(fw, ui, win, view)
+    item = row(ui, view, 'Hide Track Info')
     # Two seconds into the first song, inside the usual three-second tolerance.
     assert r.poll(ms=2000) is None
     click(ui, item)
@@ -162,10 +163,10 @@ def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):
     fw.mock('write_int_config', write)
     links(fw, (3, CAR))
     r.poll()
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    item = view.children[8]
-    assert ui.text(label_of(item)) == 'Hide Track Info' and switch(item) == 'switch_off' and item.box[3] == 78
-    assert ui.text(label_of(view.children[9])) == 'Headset Button Test'
+    view = bluetooth_options(fw, ui, win, view)
+    item = row(ui, view, 'Hide Track Info')
+    assert ui.text(label_of(item)) == 'Hide Track Info' and switch(item) == 'switch_off'
+    assert row(ui, view, 'Headset Button Test')
     click(ui, item)
     assert switch(item) == 'switch_on' and r.config.values[b'BTH1A2B3C4D5E6F'] == b'1'
     assert not named(r.poll(ms=1))
@@ -175,15 +176,26 @@ def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):
     fw.mock('write_int_config', lambda *_: -1)  # the switch never says more than was saved
     click(ui, item)
     assert switch(item) == 'switch_off' and r.poll() is None
-    links(fw)  # gone with the page still open
     fw.mock('write_int_config', write)
+    links(fw, (3, HOME))  # a different receiver before the next poll
     click(ui, item)
-    assert switch(item) == 'switch_off' and r.config.values[b'BTH1A2B3C4D5E6F'] == b'0'
+    assert b'BTHAABBCCDDEEFF' not in r.config.values
+    refresh = fw.fn('bt_options_poll', None)
+    refresh()
+    item = row(ui, view, 'Hide Track Info')
+    click(ui, item)
+    assert switch(item) == 'switch_on' and r.config.values[b'BTHAABBCCDDEEFF'] == b'1'
+    assert r.config.values[b'BTH1A2B3C4D5E6F'] == b'0'
+    links(fw)  # gone with the page still open
+    click(ui, item)
+    assert switch(item) == 'switch_on'
+    refresh()
+    assert not any(ui.text(w) == 'Hide Track Info' for w in view.walk())
 
 
 def test_no_row_without_a_connected_device_s_address(fw):
     ui, win, view = bluetooth_page(fw)
     Receiver(fw)
     links(fw, (5, CAR))
-    fw.fn('ringnav_btrows', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    view = bluetooth_options(fw, ui, win, view)
     assert not any(ui.text(w) == 'Hide Track Info' for w in view.walk())

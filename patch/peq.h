@@ -878,6 +878,7 @@ void btmeta_refresh(void); /* btmeta.c: publish on the next UI pass after a link
 int headset_phone_link(void);
 void headset_poll(void), headset_eq_poll(void), headset_manual(void);
 int headset_button_test(int code);
+void bt_options_poll(void);
 /* headset.c publishes one word to Bluetooth settings. Zero means unreported, including for
  * levels (left, right, case), stored as percent plus one. */
 typedef union {

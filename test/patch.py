@@ -6,6 +6,7 @@ import gc
 import runpy
 import q2emu
 from q2emu import *  # Machine, the mocks and the helpers
+from langpack import read_table
 
 def scenario(name):
     # An import keeps a completed suite's globals (and its Unicorn machines) alive until exit.
@@ -7522,7 +7523,7 @@ playset=HOOKS['playset_playset_page_init'][0]
 for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.config.update(THEME='2'),SET['ROW']),(classic_light_boot,32)):
     for builder,sub,more,rows in [('display',s,None,0) for s in (0,1,2,3,5,8)]+[(HOOKS['systemset_sysset_page_init'][0],0,None,0),(playset,0,None,0),
                                   (playset,0,lambda k:k.word(payload_syms['playset_sub'],1),0),(HOOKS['systemset_powermanager_page_init'][0],0,stock_page('power'),0),
-                                  (HOOKS['btmenu_rows'][0],0,lambda k:(stock_page('btrows')(k),k.byte(syms['g_bluetoothflag'],1)),0),
+                                  (HOOKS['btmenu_rows'][0],0,lambda k:(stock_page('btrows')(k),k.byte(syms['g_bluetoothflag'],1)),5),
                                   (HOOKS['systemset_fwupdate_page_init'][0],0,stock_page('fwupdate'),2),(HOOKS['screensaver_rows'][0],0,stock_page('saverrows'),2),
                                   (HOOKS['screensaver_rows'][0],0,lambda k:(stock_page('saverrows')(k),k.config.update(LOCKLAYOUT='1')),2)]:  # At a Glance's rows
         CONFIG.clear(); CONFIG.update(WHEELSENSITIVITY='200',RESUMEMIN='120',XFADE='1',XFADESEC='15',LIGHT='2')
@@ -7541,6 +7542,27 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                 if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch' or k.get('name')=='_setting_value' and k.get('text') in ('On','Off')
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
+        if builder==HOOKS['btmenu_rows'][0]:  # the switch, Scan now and the new Options row
+            switch,scan,options=m.nodes[view]['children']
+            f,sub=m.nodes[m.nodes[options]['children'][0]]['click']
+            assert f==payload_syms['display_open']
+            # Run stock's Quality builder and measure the English title and codec in their own boxes.
+            def quality_boot(k):
+                boot(k)
+                k.handlers.pop(syms['btmenu_setting_row_build'])
+                k.byte(syms['g_btcoding'],2)
+            m,view=settings('display',default=row,sub=sub,boot=quality_boot)
+            lay(m,view)
+            quality,*prefs=m.nodes[view]['children']
+            button=m.nodes[quality]['children'][0]
+            title,detail=[c for c in m.nodes[button]['children'] if m.nodes[c]['type']=='hscroll_label']
+            en=dict(read_table((B/'strings/en_US.bin').read_bytes()))
+            for c,text in ((title,'Quality'),(detail,'LDAC Connection (auto)')):
+                assert m.nodes[c]['visible'] and en[m.nodes[c]['text']]==text and label_room(m,c,text)<=0,(row,text,wbox(m,c))
+            _,ty,_,th=wbox(m,title); _,dy,_,dh=wbox(m,detail)
+            assert 0<=ty and ty+th<=dy and dy+dh<=wbox(m,quality)[3],(row,ty,th,dy,dh)
+            labels=[c for pref in prefs for c in row_labels(m,pref)]
+            assert len(labels)>=4 and all(label_room(m,c)<=0 for c in labels)
 CONFIG.clear()
 # Setup's Tips rows (setup.c's tips), which only the device builds, fit in every theme as label_room measures: page_row_detail's
 # caption in the theme's tall face at its px (the 20 px style's where it sets none), the line under it in its meta face at
