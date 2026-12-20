@@ -804,7 +804,8 @@ int ringnav_btrows(widget_t *win, void *ctx) {
 /* Use stock's builder for the name, codec and headset +/- controls, including its busy check.
  * A Display sub-page avoids starting a second Bluetooth scan. */
 static void bt_setting(widget_t *view, int index) {
-    widget_t *item = list_item_create(view, 0, 0, 0, 0);
+    /* The settings layouter recognises stock's height and gives Quality two lines in Classic. */
+    widget_t *item = list_item_create(view, 0, 0, 0, SET_STOCK_ROW);
     widget_use_style(item, "s_listitem_black");
     btmenu_setting_row_build(item, index);
 }

@@ -352,6 +352,7 @@ class Machine:
                 if k!='_': out.append(render(self,k,v))
             trace(name,*out)
         if name in ('memcpy','memmove'): self.u.mem_write(a,bytes(self.u.mem_read(b,c))); ret=a
+        elif name=='strcpy@GLIBC_2.0': self.u.mem_write(a,self.raw(b)+b'\0'); ret=a
         elif name=='strncpy@GLIBC_2.0': self.u.mem_write(a,self.raw(b)[:c].ljust(c,b'\0')); ret=a
         elif name=='memset': self.u.mem_write(a,bytes([b&255])*c); ret=a
         elif name=='thread:run': self.nested(c,d); ret=0
