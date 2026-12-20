@@ -509,7 +509,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 ├── .q2upload/           Wi-Fi File Transfer’s temporary files
 └── .rockbox/            Rockbox and its settings</pre>
   <p>Q2 Pod moves files automatically at startup and after USB storage. Keep any app folders still at the root. An existing <code>.scrobbler.log</code> and its sent history stay there for desktop uploaders. Keep logins and backups private.</p>
-  <p><b>Before downgrading</b>, back up the card with hidden files included. Older firmware may only find files in their original locations.</p>
+  <p>If you go back to older firmware, restore the card backup you made <a href="#update">before updating</a>. Older firmware may only find files in their original locations.</p>
   </div>
 
   <div class="sec">
@@ -1363,6 +1363,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="update">Update Q2 Pod</h2>
+  <p><b>Before updating from 2.0.5 or earlier</b>, back up the card, including hidden files, if you might go back. Q2 Pod moves files into the hidden <code>.q2</code> folder. If you use Vault, update it to <a class="web" href="https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5">v0.5</a> or later first so it recognises apps that move and keeps their saved logins.</p>
   <p>On Wi-Fi, select <b>System settings → System Update → Network update</b>. It downloads and examines the newest release, then shows an install prompt. To cancel, push the row again. While Wi-Fi is on, Home tells you one time when a new release is available (<b>Update Notifications</b>). The row then shows <b>Update to</b> and the version number.</p>
   <p>Or do the <a href="#install">install steps</a> again with the newest <code>update.tar</code>. Your settings, ratings and play counts stay. The Q2 skips a version that is installed.</p>
   </div>

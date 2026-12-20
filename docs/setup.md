@@ -6,6 +6,8 @@ You'll need a charged Shanling Q2, a microSD card, a USB-C cable and a computer 
 
 **Before updating an existing card**, make a backup that includes hidden files if you might go back to older firmware. Older versions may miss apps, themes, ratings and scrobble settings after the move. Restore the backup if you downgrade.
 
+If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod. This lets Vault recognise apps that move and keep their saved logins.
+
 1. Download `update.tar` from the [latest release](https://github.com/DiamondBond/q2-pod/releases/latest).
 2. Turn on the Q2 and connect it to your computer. Open the card drive.
 3. Copy `update.tar` to the card's top level. Leave it packed. Eject the drive and unplug the Q2.

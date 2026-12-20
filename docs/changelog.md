@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.0.6**:
+  - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
+  - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.
   - Theme authors can add `color raw` to `theme.txt` to keep their chosen colours even at low contrast. Text colours they leave out still adjust for readability.
   - Fixed a crash that could restart the player when you tapped away from a list after its rows changed, including in Search history.
   - Under Minimal and Modern, **Display → Appearance → Show EQ** takes the EQ mark off the status bar when you turn it off (#875). It is on by default. Classic and Classic Modern show no EQ mark, so they have no such row.
@@ -31,7 +33,6 @@
   - **Home Tunnel** is in the App Store. Use your home music servers on other Wi-Fi networks. Set it up in **System settings → Network → Home Tunnel**.
   - **Music Sync** is in the App Store. Mirror a music folder from a computer or NAS to the card over Wi-Fi. Open **Library → Apps → Music Sync → Check for changes** to preview copies and deletions.
   - The player now asks the card to finish saving downloaded updates, lyrics, scrobble files and settings backups under their final names.
-  - Q2 Pod moves its themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder automatically. If you plan to go back to older firmware, [back up your card first](setup.md#1-install-q2-pod).
   - If a setting such as Key Tone or 24-Hour cannot be saved, the row keeps its previous value and shows a message.
   - **Link Last.fm** no longer says **Could not save to this card** when the last line of a hand-edited `scrobble.ini` has no line break after it.
   - Fix a typo without deleting back to it: hold the keyboard's space bar until the keys fade, then slide to move the cursor through a name, search or password.
