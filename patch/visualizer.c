@@ -45,6 +45,8 @@ static struct {
     unsigned retry;                     /* a paint missed while not settled looks again (look) */
     int ox, oy,
         page_x; /* the slide area in the window; the page's canvas x there as last painted */
+    int inset;  /* the drawing's, independent of the slide's origin while swiping */
+    unsigned ink;
     int style;
     int quiet; /* at rest (not playing, nothing heard), the style's name gone, as last ticked: the
                 * track's name shows, and its change repaints */
@@ -474,15 +476,17 @@ static void meters(vgcanvas_t *vg, canvas_t *canvas, unsigned tone, unsigned now
             vgcanvas_set_stroke_color(vg, rgba(over ? BRIGHT(tone) : tone, 255));
             vgcanvas_stroke(vg);
         }
+        unsigned raw = vz.ink ? ui_ink_raw(1) : 0;
         for (unsigned i = 0; i < sizeof marks;
              ++i) { /* text after the strokes: it may reset the path */
             float a = zero + spread * vu_at(marks[i]);
             if (labels[i][0])
                 caption(canvas, labels[i], (int)(cx + cosf(a) * (r + 16)) - 14,
-                        (int)(py + sinf(a) * (r + 16)) - 8, 28, 16, 12, CF_GREY);
+                        (int)(py + sinf(a) * (r + 16)) - 8, 28, 16, 12, vz.ink ? vz.ink : CF_GREY);
         }
         caption(canvas, ch ? "R" : "L", (int)cx - 48, (int)py - 20, 24, 20, 14,
-                CF_GREY); /* clear of the needle */
+                vz.ink ? vz.ink : CF_GREY); /* clear of the needle */
+        if (vz.ink) ui_ink_raw(raw);
         float a = zero + spread * vz.vu[ch];
         vgcanvas_set_line_width(vg, 2);
         vgcanvas_set_stroke_color(vg, rgba(BRIGHT(tone), 255));
@@ -668,7 +672,7 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
         if (!vz.retry) vz.retry = timer_add(look, 0, VIS_RETRY_MS);
         return;
     }
-    int x = vz.ox, y = vz.oy, old[4], clip[4];
+    int x = vz.ox + vz.inset, y = vz.oy, old[4], clip[4];
     if (!clip_within(canvas, old, clip, I(canvas, CANVAS_X) + x, I(canvas, CANVAS_Y) + y, vz.w,
                      VIS_H))
         return;
@@ -696,9 +700,10 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
         vgcanvas_restore(vg);
     }
     unsigned shown = now - vz.named;
+    unsigned raw = vz.ink ? ui_ink_raw(1) : 0, ink = vz.ink ? vz.ink : CF_GREY;
     if (vz.named && shown < 1500)
         caption(canvas, tr(names[vz.style]), 0, VIS_H - 22, vz.w, 20, 14,
-                rgba(0xaaaaaa, shown < 1000 ? 255 : 255 * (1500 - shown) / 500));
+                (ink & 0xffffff) | (shown < 1000 ? 255u : 255 * (1500 - shown) / 500) << 24);
     else if (vz.quiet) { /* the track: title · artist, or the title alone, trimmed to fit */
         widget_t *tl = widget_lookup(vz.win, "scrlabel_title", 1),
                  *al = widget_lookup(vz.win, "scrlabel_artist", 1);
@@ -713,8 +718,9 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
         while (n > 1 && canvas_measure_text(canvas, text, n) > PAGE_W)
             text[--n - 1] = 0x2026; /* … */
         int r[4] = { VIS_X, VIS_H - 22, PAGE_W, 20 };
-        if (n) draw_centred(canvas, text, n, r, 14, rgba(0xaaaaaa, 255));
+        if (n) draw_centred(canvas, text, n, r, 14, ink);
     }
+    if (vz.ink) ui_ink_raw(raw);
     I(canvas, CANVAS_X) -= x;
     I(canvas, CANVAS_Y) -= y;
     canvas_set_clip_rect(canvas, old);
@@ -767,11 +773,14 @@ void visualizer_attach(widget_t *win) {
     widget_on(vz.page, EVT_CLICK, next_style, 0);
     /* The art is the window's child, over the slide area's centre, for the same reason as the
      * drawing. */
-    vz.ox = 0, vz.oy = top;
+    rect_t box = { 0, top, vz.w, VIS_H };
+    unsigned ink = card_rules_visualizer(&box, I(slide, W_H));
+    vz.ink = ink ? rgba(ink & 0xffffff, 255) : 0;
+    vz.ox = 0, vz.oy = box.y, vz.w = box.w, vz.inset = box.x;
     for (widget_t *p = slide; p && p != win; p = P(p, W_PARENT))
         vz.ox += I(p, W_X), vz.oy += I(p, W_Y);
-    vz.art = image_create(win, vz.ox + (vz.w - VIS_ART) / 2, vz.oy + (VIS_H - VIS_ART) / 2, VIS_ART,
-                          VIS_ART);
+    vz.art = image_create(win, vz.ox + vz.inset + (vz.w - VIS_ART) / 2,
+                          vz.oy + (VIS_H - VIS_ART) / 2, VIS_ART, VIS_ART);
     widget_set_sensitive(vz.art, 0);
     widget_set_visible(vz.art, 0, 0);
     if (dots) widget_set_prop_int(dots, "max", (int)widget_count_children(slide));

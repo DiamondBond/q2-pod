@@ -1036,6 +1036,9 @@ int ipod_square_art(void);   /* navigation.c: Classic, and Modern under Square *
 /* card_rules.c: a card theme's rules for a page, on its window as it opens */
 enum { CARD_PLAYING, CARD_LOCK, CARD_HOME };
 void card_rules_apply(widget_t *win, int page);
+unsigned card_lyric_ink(void);
+int card_lyric_margin(void);
+unsigned card_rules_visualizer(rect_t *r, int h);
 /* and Home's, for coverflow_home.c, which reads card_home first (CARD_HOME_ROWS: a Home row's rule,
  * CARD_HOME_ART: homeart names a JPEG) */
 enum { CARD_HOME_ROWS = 1, CARD_HOME_ART = 2 };

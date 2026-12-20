@@ -610,6 +610,35 @@ def test_the_rows_say_the_card_theme_sets_them_and_a_press_changes_nothing(fw, c
     assert fw.fn('ipod_battery', C.c_int)() == STYLES.index('inside')
 
 
+@pytest.mark.parametrize('mode, saved, page_name, after_bar', [
+    (b'left', 1, b'playing_page', 33),
+    (b'centred', 0, b'playing_page_stock', 16),
+    (b'left', 2, b'playing_page', 61),  # old Centred 1.x keeps its three switches
+])
+def test_a_theme_can_lock_only_the_playing_layout(fw, card, mode, saved, page_name, after_bar):
+    card.files[DST] = theme_file(b'playing lock ' + mode, b'playing slide 0 0 30 40', nl=b'\r\n')
+    ui, seen = Ui(fw), toasts(fw)
+    page = appearance(fw, ui, THEME=str(INDEX['modern']).encode(), NPCENTRED=str(saved).encode())
+    assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
+    assert fw.fn('np_page', C.c_char_p)() == page_name
+    assert labels(page, 'Now Playing') == ['Now Playing: ' + mode.decode().title()]
+    ui.click(button_of(page.view(), 'Now Playing'))
+    assert seen[-1] == b'Set by theme' and writes(fw) == []
+    ui.click(button_of(page.view(), 'Show Status Bar'))
+    assert writes(fw) == [('NPCENTRED', after_bar)]
+    assert fw.fn('np_layout', C.c_int)() == (mode == b'centred')
+    del card.files[DST]
+    fw.fn('card_theme_load', None)()
+    assert fw.fn('np_options', C.c_int)() == after_bar
+
+
+@pytest.mark.parametrize('line', [b'playing left', b'playing lock', b'playing lock  left', b'playing lock left '])
+def test_a_preset_or_incomplete_lock_leaves_the_layout_alone(fw, card, line):
+    card.files[DST] = theme_file(line)
+    start(fw, THEME=INDEX['minimal'], NPCENTRED=1)
+    assert fw.fn('np_layout', C.c_int)() == 1 and TRY not in card.files
+
+
 def test_under_classic_only_the_battery_row_is_the_card_themes(fw, card):
     card.files[DST] = AUBERGINE
     ui = Ui(fw)

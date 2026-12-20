@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.7**:
+  - Card themes can move the **Now Playing** page dots, adjust margins and text colours on the lyrics, track details and visualizer pages, and keep **Left** or **Centred** selected while the theme is active.
   - If a switch away from **NOS** reaches only some of the DACs, the Q2 tries your chosen filter again the next time they power up.
   - When the album cover fills the screen, turning the wheel now shows the exact volume beside the bar.
   - Under **Display → Appearance → Now Playing**, **Left** and **Centred** each remember whether to show the status bar. **Centred** lets you switch **Fade Buttons** and **Coloured Background** on or off separately. If you used **Centred 1.x**, you keep the plain background, visible controls and status bar.

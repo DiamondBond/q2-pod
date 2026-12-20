@@ -1,5 +1,5 @@
 """patch/card_rules.c: a card theme's widget rules, read as Q2 Theme Studio's reader reads them (patch/card_widgets.inc
-standing in for its catalogue), dropped wherever they don't apply, and applied to Now Playing (its iPod layout) and the
+standing in for its catalogue), dropped wherever they don't apply, and applied to Now Playing and the
 lock screen as they open and to Home's rows at each layout, and homeart's pictures on Home in Split, under Minimal and
 Modern."""
 import ctypes as C
@@ -10,12 +10,15 @@ import struct
 import pytest
 
 import host
+import test_visualizer as vis
 from conftest import O, Deques, rgba
 from test_card_theme import DST, INDEX, STYLES, TRY, card, parse, start, theme_file  # noqa: F401 (card: a fixture)
 from test_coverflow import Bitmaps, Home
 from test_coverflow import Ui as HomeUi
 from test_lockscreen import Bitmaps as LockBitmaps
 from test_lockscreen import Window
+from test_lyrics import lit_page
+from test_nav_display_library import Info, Ui
 from test_nav_loop import Clock, jpeg
 from test_nav_paint import strings, style_color
 from test_nav_playing import MINIMAL, MODERN, THEMES, Now, st, theme, ui  # noqa: F401 (st, ui: fixtures)
@@ -32,7 +35,8 @@ W_EMITTER, EMIT_TYPE, EVT_CLICK = O['W_EMITTER'], O['EMIT_TYPE'], O['EVT_CLICK']
 FAV_CLICK = 0x540488  # Now Playing's heart: stock's My Fav toggle (ratings.c rate_bind)
 # Every kind of line, on both pages: what the gate must drop whole.
 EVERY = theme_file(b'page playing_page', b'hide img_cover', b'move scrlabel_title 10 20', b'size label_ipod_album 100 30',
-                   b'color scrlabel_title #f2f3f5',
+                   b'color scrlabel_title #f2f3f5', b'playing lock centred', b'move slide_indicator1 80 2',
+                   b'size scroll_lrc 300 140', b'color view_info #123456', b'move visualizer 35 0',
                    b'font scrlabel_artist 30', b'hide slider_play', b'page saverscreen_page', b'hide clock_time',
                    b'move img_slide 5 9', b'page home_page', b'hide btn_playing', b'text btn_folder Albums',
                    b'font btn_settings 24', b'homeart 12 jgj', b'battery inside')
@@ -252,6 +256,7 @@ def test_rules_are_dropped_wherever_the_file_doesnt_apply(fw, card, t, tried):
     start(fw, THEME=INDEX[t], BATTERY=0)
     raw, home, used = whole_state(fw)
     assert raw == bytes(len(raw)) and home == used == 0 and hooks_silent(fw)
+    assert fw.fn('np_options', C.c_int)() == 0
     assert fw.fn('ipod_battery', C.c_int)() == (0 if tried else STYLES.index('inside'))
 
 
@@ -418,7 +423,7 @@ def test_the_heart_moves_before_its_fill(page):
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])
 @pytest.mark.parametrize('layout', [1, 2])
-def test_centred_now_playing_takes_none(fw, page, t, layout):
+def test_centred_now_playing_skips_lefts_cover_and_controls(fw, page, t, layout):
     p = page(b'hide img_cover', b'move img_fav 0 0', b'font scrlabel_title 40', b'color scrlabel_title #123456',
              b'move slider_play 0 0', b'size label_playtime 20 12', t=t, NPCENTRED=layout)
     assert p.box('slider_play') == (21, 233, 333, 44) and p.box('label_playtime') == (46, 265, 80, 16)
@@ -427,6 +432,82 @@ def test_centred_now_playing_takes_none(fw, page, t, layout):
     assert p.calls('widget_set_opacity', 'img_playstate') == [t['np_state_op']]  # Centred's glyph, its art showing
     assert (p.w['scrlabel_title'], b'_card_px') not in p.ui.ints
     assert (p.w['scrlabel_title'], b'_final') not in p.ui.ints
+
+
+@pytest.mark.parametrize('layout, slide_h, col_h', [(0, 186, 192), (1, 225, 285), (2, 195, 255)])
+def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui, mcl, st, layout, slide_h, col_h):
+    card.files[DST] = rules(b'move slide_indicator1 93 8', b'move scroll_lrc 12 7', b'size scroll_lrc 300 150',
+                            b'color scroll_lrc #abcdef', b'move view_info 24 8', b'size view_info 320 160',
+                            b'color view_info #234567')
+    theme(fw, st, MODERN, NPCENTRED=layout)
+    now = Now(fw, ui, mcl, st, opened=False, lyrics=[('One', 1), ('Two', 2)])
+    ui.place(now.col, 0, 0 if layout else 40, 375, col_h)
+    ui.resize(now.slide, 375, slide_h)
+    ui.place(now.dots, 0, col_h - 10, 375, 10)
+    msg = ui.widget(now.lyric, 'label_lyricmsg', 0, 73, 225, 28)
+    info = ui.widget(now.slide, 'view_info', 0, 0, 100, 100)
+    top = (0, 36, 6)[layout]
+    labels = [ui.widget(info, f'label_{i}', 75, top + 16 * i, 225, 60 if i == 8 else 16) for i in range(9)]
+    places = {}
+    fw.mock('widget_set_self_layout_params', lambda w, *a: places.update({w: tuple(C.string_at(s) for s in a[:4])}))
+    assert now.open() == 41
+    assert ui.prop(now.dots, b'anchor_x') == b'93px' and ui.box(now.dots) == (0, 8, 375, 10)
+    assert ui.box(now.lrc) == (12, 7, 300, 150) and ui.box(now.rows[0])[2] == 300
+    assert fw.fn('card_lyric_margin', C.c_int)() == 0
+    assert ui.box(msg) == (12, 68, 300, 28) and ui.ints[msg, b'_final'] & 0xffffffff == 0xffabcdef
+    for i, w in enumerate(labels):
+        assert ui.box(w) == (24, 8 + i * 16, 320, 32 if i == 8 else 16)
+        assert ui.ints[w, b'_final'] & 0xffffffff == 0xff234567
+    full = fw.fn('np_full', None, C.c_int)
+    ink = fw.fn('card_lyric_ink', C.c_uint)
+    full(1)
+    assert ui.box(now.slide)[3] == (col_h - 10 if layout else 300)
+    assert places[now.lrc] == (b'0', b'0', b'100%', b'100%') and ink() == 0
+    assert fw.fn('card_lyric_margin', C.c_int)() == O['LYRIC_X']
+    full(0)
+    assert ui.box(now.slide)[3] == slide_h and places[now.dots][1] == b'8'
+    assert places[now.lrc] == (b'12', b'7', b'300', b'150') and ink() == 0xffabcdef
+
+
+def test_dots_stay_in_their_column(page):
+    p = page(b'move slide_indicator1 -1000 9999')
+    assert p.ui.prop(p.w['slide_indicator1'], b'anchor_x') == b'28px'
+    assert p.box('slide_indicator1') == (0, 182, 375, 10)
+
+
+def test_a_genre_that_arrives_later_uses_the_same_margins_and_colour(fw, card):
+    card.files[DST] = rules(b'size view_info 327 180', b'color view_info #fedcba')
+    start(fw, THEME=INDEX['minimal'])
+    info = Info(fw, Ui(fw), {'label_genre': 'Genre:Jazz'})
+    fw.fn('card_rules_apply', None, C.c_void_p, C.c_int)(info.win.addr, 0)
+    info()
+    assert info.genre().box == (24, 20, 327, 20)
+    assert info.genre().props['_final'] & 0xffffffff == 0xfffedcba
+
+
+def test_a_lyric_colour_keeps_word_highlighting_on_a_light_page(fw, card):
+    card.files[DST] = rules(b'color bg #ffffff', b'color scroll_lrc #000000')
+    start(fw, THEME=INDEX['minimal'])
+    lyrics = lit_page(fw, b'[00:01.00]<00:01.00>one <00:02.00>two\n[00:04.00]three\n', [(1, 'one two'), (4, 'three')])
+    lyrics.line(1500)
+    assert {c for _, c, _ in lyrics.paint(0)[0]} == {0xff000000, 0x80000000}
+    assert {c for _, c, _ in lyrics.paint(1)[0]} == {0x5f000000}
+
+
+@pytest.mark.parametrize('move, x, width', [(b'20 0', 20, 290), (b'9999 9999', 150, 225)])
+def test_visualizer_moves_with_its_art_and_captions_but_keeps_its_tap_target(fw, card, move, x, width):
+    card.files[DST] = rules(b'move visualizer ' + move, b'size visualizer 290 186', b'color visualizer #213243')
+    start(fw, THEME=INDEX['modern'])
+    now = vis.Now(fw, style='1', now=100001)
+    v = now.v
+    assert struct.unpack_from('<4i', (C.c_char * 16).from_address(v.page)) == (0, 0, 375, 186)
+    assert C.c_int.from_address(v.art).value == x + (width - 88) // 2
+    now.handler(v.page, EVT_CLICK)()
+    vis.paint(fw, v.page, vis.Canvas(fw))
+    canvas = vis.Canvas(fw)
+    vis.paint(fw, now.win, canvas)
+    assert v.page_x == 0 and canvas.clips[0] == (x, 60, width, 186)
+    assert {d['color'] for d in canvas.drawn} == {rgba(0x213243)}
 
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN, COMPACT], ids=['minimal', 'modern', 'compact'])

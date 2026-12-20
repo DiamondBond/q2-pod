@@ -357,10 +357,11 @@ def test_card_widgets_match_the_layout(col):
     parent = {c[2].get('name'): node[2].get('name') for node in ipod.walk(root) for c in node[3]}
     lock = (ipod.ROOT/'patch/lockscreen.c').read_text()
     home = {view[2]['name']: view for view in ipod.home_list('home', ipod.HOME_ROWS, ipod.SET0)[3][0][3]}
-    assert len(CARD_WIDGETS) == 30 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
+    assert len(CARD_WIDGETS) == 33 and CARD_WIDGETS[0][1] == 'img_cover' and CARD_WIDGETS[6][1] == 'label_ipod_pos'  # card_rules.c's ART, POS
     assert [name for page_id, name, *_ in CARD_WIDGETS[-8:] if page_id == 'CARD_HOME'] == list(home)  # its HOME
     bars = ['label_playtime', 'label_ipod_remain', 'slider_play', 'slider_vol']
     assert [row[1] for row in CARD_WIDGETS[8:12]] == bars
+    assert [row[1] for row in CARD_WIDGETS[12:16]] == ['slide_indicator1', 'scroll_lrc', 'view_info', 'visualizer']
     room_h = 320 - (other if col else ipod.SET0).bar
     for page_id, name, acts, font, box in CARD_WIDGETS:
         if col and name == 'label_ipod_pos': box = OTHER_POS
@@ -376,6 +377,12 @@ def test_card_widgets_match_the_layout(col):
             continue
         if name == 'slider_vol':
             assert box == [375, room_h] and '"slider_vol"' in (ipod.ROOT/'patch/volume.c').read_text()
+            continue
+        if name == 'visualizer':
+            assert box == n['slide_view'][1][2:]
+            continue
+        if name == 'scroll_lrc':
+            assert n[parent[name]][2]['self_layout'] == f'default(x=0,y=0,w={box[0]},h={box[1]})'
             continue
         x, y, w, h = n[name][1]
         if box != [0] * 2:

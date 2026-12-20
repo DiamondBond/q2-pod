@@ -5,9 +5,9 @@
  * on the ipod geometry set and on the one other set a theme with card colours runs on
  * (tools/theme.py), or less on purpose (card_rules.c box_of); 0s where it takes neither. The art
  * comes first (card_rules.c's ART), Home's rows last (its HOME). Left out on purpose: the heart's
- * hide (its rating fill would stay), icon sizes (Modern's marks draw at their own), the dots'
- * moves (np_full and the visualizer lay them out), the lock clock's size and font (big_clock lays
- * it out), img_more (Tidal's only way to More), tint, the status bar, both shortcut rows' text
+ * hide (its rating fill would stay), icon sizes (Modern's marks draw at their own), the lock
+ * clock's size and font (big_clock lays it out), img_more (Tidal's only way to More), tint,
+ * the status bar, both shortcut rows' text
  * (their labels are written at each layout) and the Settings row's hide (Home's way to Settings).
  * The times, slider_play and slider_vol stay together in this order (card_rules.c).
  * slider_vol is the volume dialog's track, drawn over the playing page. */
@@ -26,7 +26,12 @@ CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_MOVE | CR_SIZE | CR_FON
 CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
 CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE | CR_MOVE | CR_SIZE, 0, 375, 290)
 CARD_WIDGET(CARD_PLAYING, "slider_vol", CR_MOVE | CR_SIZE, 0, 375, 290)
-CARD_WIDGET(CARD_PLAYING, "slide_indicator1", CR_HIDE, 0, 0, 0)
+/* The dots and the three pages after the cover, in this order. The dots' X is their centre.
+ * The visualizer is drawn on the window and keeps its height. */
+CARD_WIDGET(CARD_PLAYING, "slide_indicator1", CR_HIDE | CR_MOVE, 0, 375, 192)
+CARD_WIDGET(CARD_PLAYING, "scroll_lrc", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 178)
+CARD_WIDGET(CARD_PLAYING, "view_info", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 186)
+CARD_WIDGET(CARD_PLAYING, "visualizer", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 186)
 CARD_WIDGET(CARD_LOCK, "view_timeinfo", CR_HIDE | CR_MOVE, 0, 375, 320)
 CARD_WIDGET(CARD_LOCK, "clock_time", CR_HIDE, 0, 0, 0)
 CARD_WIDGET(CARD_LOCK, "clock_date", CR_HIDE, 0, 0, 0)

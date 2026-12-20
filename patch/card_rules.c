@@ -1,7 +1,7 @@
 /* A card theme's widget rules (docs/internals.md, Themes: Card themes): a Q2 Theme Studio file's
  * page, hide, move, size, font and text lines, read in card_theme_parse's pass as the Studio's
- * reader reads them, card_widgets.inc standing in for its catalogue; applied once, as Now Playing
- * (its iPod layout) and the lock screen open, and at each layout of Home, under a theme that takes
+ * reader reads them, card_widgets.inc standing in for its catalogue; applied as Now Playing
+ * and the lock screen open, and at each layout of Home, under a theme that takes
  * a card theme's look (card_theme_load drops them under any other). And its homeart line, Home's
  * pictures in Split. */
 #include "card_paths.h"
@@ -28,7 +28,7 @@ static const struct {
 #define ROWS (sizeof rows / sizeof *rows)
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
 #define POS 6 /* rows[POS], label_ipod_pos, which ends at More's x */
-enum { ELAPSED = 8, REMAIN, PLAY_BAR, VOL_BAR }; /* the times and bars in card_widgets.inc */
+enum { ELAPSED = 8, REMAIN, PLAY_BAR, VOL_BAR, DOTS, LYRICS, INFO, VIS };
 /* rows[i]'s box on the set the theme boots: label_ipod_pos's 3 px narrower off the ipod set, on the
  * one other set a theme with card colours runs on (tools/theme.py: Compact's, its bar 4 px shorter,
  * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
@@ -231,9 +231,99 @@ static void centre(widget_t *w, widget_t *art, int dx, int dy) {
         widget_move_resize(w, dx + I(art, W_X) + (I(art, W_W) - I(w, W_W)) / 2,
                            dy + I(art, W_Y) + (I(art, W_H) - I(w, W_H)) / 2, I(w, W_W), I(w, W_H));
 }
+
+/* These widgets have a self-layout: keep their boxes on the next layout too. */
+static void place(widget_t *w, rect_t r) {
+    char x[12], y[12], width[12], height[12];
+    tk_snprintf(x, sizeof x, "%d", r.x);
+    tk_snprintf(y, sizeof y, "%d", r.y);
+    tk_snprintf(width, sizeof width, "%d", r.w);
+    tk_snprintf(height, sizeof height, "%d", r.h);
+    widget_set_self_layout_params(w, x, y, width, height);
+    widget_move_resize(w, r.x, r.y, r.w, r.h);
+}
+
+/* The slide indicator spans the column. Moving its box horizontally would clip the dots.
+ * Anchor the group instead, leaving room for four 8 px dots at 16 px intervals. */
+int card_dots_moved(void) { return cr.flags[DOTS] & CR_MOVE; }
+static void move_dots(widget_t *dots) {
+    widget_t *col = P(dots, W_PARENT);
+    if (!col) return;
+    char x[12];
+    int top = fit(cr.box[DOTS][1], 0, I(col, W_H) - 10);
+    tk_snprintf(x, sizeof x, "%dpx", fit(cr.box[DOTS][0], 28, 375 - 28));
+    widget_set_prop_str(dots, "anchor_x", x);
+    widget_set_prop_str(dots, "anchor_y", "0px");
+    place(dots, (rect_t){ 0, top, 375, 10 });
+}
+
+/* On the pages after the cover, a size alone gives equal side margins. A move sets
+ * the top and left margins. Trim the other two edges to fit. */
+static void page_box(unsigned i, rect_t *r, int w, int h, int min_w, int min_h) {
+    const short *b = cr.box[i];
+    if (cr.flags[i] & CR_SIZE) {
+        r->w = fit(b[2], min_w, w), r->h = b[3];
+        r->x = (w - r->w) / 2;
+    }
+    if (cr.flags[i] & CR_MOVE) r->x = b[0], r->y = b[1];
+    r->x = fit(r->x, 0, w - min_w);
+    r->y = fit(r->y, 0, h - min_h);
+    r->w = fit(r->w, min_w, w - r->x);
+    r->h = fit(r->h, min_h, h - r->y);
+}
+
+/* Keep view_lrc itself in place: the visualizer takes its top from there. The
+ * scroll view's self-layout survives a relayout or a rebuild of the song's lines. */
+void card_rules_lyrics(void) {
+    if (!cr.flags[LYRICS]) return;
+    widget_t *lrc = st.np_lrc, *msg = widget_lookup(st.np_win, "label_lyricmsg", 1);
+    if (msg && cr.ink[LYRICS]) text_ink(msg, cr.ink[LYRICS], 5);
+    if (!lrc || !(cr.flags[LYRICS] & (CR_MOVE | CR_SIZE))) return;
+    if (st.np_full) {
+        widget_set_self_layout_params(lrc, "0", "0", "100%", "100%");
+        return;
+    }
+    int h = st.np_open_layout == NP_CENTRED && st.np_slide ? I(st.np_slide, W_H) - 20 : 178;
+    rect_t r = { 0, 0, 375, h };
+    page_box(LYRICS, &r, 375, h, LYRIC_SLOT, LYRIC_SLOT);
+    place(lrc, r);
+    if (msg) {
+        r.y += (r.h - I(msg, W_H)) / 2;
+        r.h = I(msg, W_H);
+        place(msg, r);
+    }
+}
+unsigned card_lyric_ink(void) { return st.np_full ? 0 : cr.ink[LYRICS]; }
+int card_lyric_margin(void) {
+    return !st.np_full && (cr.flags[LYRICS] & (CR_MOVE | CR_SIZE)) ? 0 : LYRIC_X;
+}
+
+/* Move the labels inside the slide, including the Genre marquee stock's first update
+ * created. Keep the row pitch, giving the remaining space to the wrapped location. */
+static void info_column(widget_t *view) {
+    widget_t *slide = P(view, W_PARENT), *first = widget_get_child(view, 0);
+    if (!slide || !first) return;
+    int top = I(first, W_Y), pitch = I(first, W_H);
+    rect_t r = { I(first, W_X), top, I(first, W_W), I(slide, W_H) - top };
+    page_box(INFO, &r, 375, I(slide, W_H), 40, 9 * pitch);
+    for (int i = 0, n = widget_count_children(view); i < n; ++i) {
+        widget_t *w = widget_get_child(view, i);
+        int dy = I(w, W_Y) - top;
+        if (cr.flags[INFO] & (CR_MOVE | CR_SIZE))
+            widget_move_resize(w, r.x, r.y + dy, r.w, fit(I(w, W_H), pitch, r.h - dy));
+        if (cr.ink[INFO]) text_ink(w, cr.ink[INFO], 5);
+    }
+}
+
+/* The visualizer's six drawings share a fixed height and fit the original 225 px
+ * column through the full 375 px slide. Leave the slide and its tap target alone. */
+unsigned card_rules_visualizer(rect_t *r, int h) {
+    if (cr.flags[VIS] & (CR_MOVE | CR_SIZE)) page_box(VIS, r, r->w, h, 225, r->h);
+    return cr.ink[VIS];
+}
 /* ringnav_playing, before rate_bind (so the heart's rating fill goes where the heart is), and
- * lockscreen_init, after big_clock: page's rules on its window, once; Now Playing's only in its
- * iPod layout (Centred's stock page has the same names). A size is the rule's, or, on a row that
+ * lockscreen_init, after big_clock: page's rules on its window, once. Only the dots' move and the
+ * pages past the cover apply in Centred too. A size is the rule's, or, on a row that
  * keeps its own, the box the Studio drew it in (its move fits that size), the widget centred in
  * it; a move, or the place a size alone leaves, is held to the row's box, its parent's laid-out
  * size (the art's parent is still 100x100 here, before the first layout); a font is held to the
@@ -242,15 +332,24 @@ static void centre(widget_t *w, widget_t *art, int dx, int dy) {
  * The art's glyph (its tap) and spinner follow it: centred on it again, the spinner a child of the
  * window, and the glyph hidden with it. */
 void card_rules_apply(widget_t *win, int page) {
-    if (!win || !(st.card_rules >> page & 1) || (page == CARD_PLAYING && np_layout() != NP_IPOD))
-        return;
+    if (!win || !(st.card_rules >> page & 1)) return;
+    int centred = page == CARD_PLAYING && np_layout() != NP_IPOD;
     for (unsigned i = 0; i < ROWS; ++i) {
-        if (i == VOL_BAR) continue; /* drawn by volume.c in a different window */
+        if (i == VOL_BAR || i == LYRICS || i == VIS || (centred && i < DOTS)) continue;
         unsigned f = cr.flags[i];
         int px = cr.font[i];
         widget_t *w =
             (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
         if (!w) continue;
+        if (i == DOTS) {
+            if (f & CR_MOVE) move_dots(w);
+            if (!centred && (f & CR_HIDE)) hide(w);
+            continue;
+        }
+        if (i == INFO) {
+            info_column(w);
+            continue;
+        }
         const short *b = box_of(i), *r = cr.box[i];
         int ww = I(w, W_W), h = I(w, W_H), x = f & CR_MOVE ? r[0] : I(w, W_X),
             y = f & CR_MOVE ? r[1] : I(w, W_Y);
