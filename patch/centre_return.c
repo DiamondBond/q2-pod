@@ -1,5 +1,5 @@
-/* Controls → Shortcut Gesture (Centre + Return). Share Shortcut's targets, including card apps by id, without
- * changing either Home row. Only this picker offers the three settings destinations. */
+/* Controls → Shortcut Gesture (Centre + Return). Share Shortcut's targets, including card
+ * apps by id. Only this picker offers the three settings destinations. */
 #include "navigation.h"
 
 enum { QUICK = SETTING_N_SHORTCUT, SYSTEM, PLAYBACK, TARGETS };

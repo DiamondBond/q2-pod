@@ -11441,9 +11441,25 @@ assert wake(DOWN,gap=100) and wake(UP,gap=50) and eaten()  # the double press; a
 assert not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP) and not wake(DOWN,gap=O['WAKE_MS']) and not wake(UP)  # too slow
 assert wake(DOWN,O['KEY_PLAY'],gap=1000) and wake(UP,O['KEY_PLAY']) and wake(UP,O['KEY_NEXT'])  # media and wheel work dark
 m.byte(syms['g_backlight_status'],1); assert wake(DOWN,gap=1000) and wake(UP) and all(wake(t,RET,gap=1000) for t in (DOWN,LONG,UP)); passed()
+# Centre + Return runs the stock pull-down in either order. Its last release opens or closes it once.
+for first,second in ((O['KEY_CENTER'],RET),(RET,O['KEY_CENTER'])):
+    chord=Machine(); chord.handlers[inp+12]='stock_input'
+    chord.handlers.pop(syms['on_wm_tsmove_fun'])
+    chord.top=chord.node('window','playing_page')
+    def press_pair():
+        for kind,key in ((DOWN,first),(DOWN,second),(UP,first),(UP,second)):
+            chord.call(key,address=inp,event_type=kind,gap=70,clear=False)
+    press_pair()
+    assert [chord.text(c[1]) for c in chord.calls if c[0]=='navigator_to']==['dialog/statusbar_dialog']
+    assert chord.get(syms['g_dropdown_menu_state'])==1
+    chord.top=chord.node('dialog','statusbar_dialog')
+    chord.word(syms['g_dropdown_menu_state'],3)
+    press_pair()
+    assert quits(chord)==[(chord.top,0)]
+passed()
 # With Centre + Return disabled, a loose wheel's Centre under Return is still dropped whole.
-m.config['CENTRERETURN']='11'
 # Centre held first, or long after Return's press (a lost release), passes.
+m.config['CENTRERETURN']='11'
 assert wake(DOWN,RET,gap=1000) and not wake(DOWN,gap=30) and not wake(DOWN,gap=258) and not wake(UP,gap=50) and wake(UP,RET)
 assert wake(DOWN,gap=1000) and wake(DOWN,RET,gap=30) and wake(UP) and wake(UP,RET)
 assert wake(DOWN,RET,gap=1000) and wake(DOWN,gap=600) and wake(UP) and wake(UP,RET)

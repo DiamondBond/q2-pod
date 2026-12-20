@@ -220,10 +220,12 @@ static widget_t *pair_page(widget_t *wm) {
         pointer_down() || window_manager_is_animating(wm))
         return 0;
     widget_t *top = window_manager_get_top_window(wm);
-    if (top && (!tk_strcmp(widget_get_type(top), "window") ||
-                !tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog")))
-        return top;
-    return 0;
+    if (!top) return 0;
+    const char *page = widget_get_prop_str(top, "name", "");
+    if (!tk_strcmp(page, "statusbar_dialog")) return top;
+    if (!tk_strcmp(page, "confirminfo_dialog") || tk_strcmp(widget_get_type(top), "window"))
+        return 0;
+    return top;
 }
 
 /* Either order, with both down inside the rim guard's window. The first key's real up
@@ -245,7 +247,8 @@ static int pair_input(widget_t *wm, event_t *e) {
         if (key == pair.first) {
             chord_gate(e);
             wake_gate(e);
-            stock_input_trampoline(wm, e);
+            /* A game behind Now Playing also tracks which keys belong to the player. */
+            if (!addon_game_input(e)) stock_input_trampoline(wm, e);
             pair.first = 0;
         }
         pair.down &= ~bit;
