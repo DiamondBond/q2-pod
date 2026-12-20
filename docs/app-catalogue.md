@@ -333,6 +333,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Think of a yes-or-no question and press Centre to shake the ball. One of 20 answers floats into view.</td>
     <td></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2pinball">Q2 Pinball</a></b></td>
+    <td>Previous and Next move the flippers. Hold Play/Pause to pull the plunger back, and release it to fire. Score 100,000 points to open the gate for 30 seconds, then shoot the ball through it to escape. Centre nudges the table.</td>
+    <td></td>
+  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.

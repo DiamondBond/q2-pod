@@ -67,6 +67,7 @@ lampsonlnguyen/q2-quiiz Music Quiz
 lampsonlnguyen/q2-dailyred Daily Red
 causeburn/airhead Airhead!
 causeburn/q2-magic8 Magic 8 Ball
+causeburn/q2pinball Q2 Pinball
 # Languages last, behind [Apps]: firmware 1.9.0 and older, which has no language support, never reads it.
 # [Languages]: the lines after it are language packs. [Apps] stays above it for a reader that knows only [Games] and
 # [Apps]; the firmware reads any header but [Games] as apps.
