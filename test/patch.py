@@ -7755,8 +7755,8 @@ for mlight,mwant in (('1',0xff6b6d6b),('0',0xff949294)):
     end(sk,slabels[1]); end(sk,srows[1]); begin(sk,srows[0]); begin(sk,slabels[0]); assert style_color(sk,0xffaaaaaa)[1]==0xffffffff,mlight
     end(sk,slabels[0]); end(sk,srows[0]); end(sk,sw)
 passed()
-# Classic's halves. With ROUNDED=1 and NPCENTRED=1 stored, the band is a pill and Now Playing
-# opens Centred. LIGHT=0 is
+# Classic's halves. With ROUNDED=1 the band is a pill. NPCENTRED left by Modern still opens
+# Left in Classic until the owner chooses Centred in CLASSIC_NP. LIGHT=0 is
 # its dark half (no flip: stock's black and white), LIGHT=1 its light half on #ffffff and #000000, each
 # its own scheme row. Modern, booted on the same keys, takes all three. Minimal and Modern keep one
 # row for both halves: their Light Mode is the run-time flip.
@@ -7769,9 +7769,10 @@ hidden=dict(LIGHT='0',ROUNDED='1',NPCENTRED='1')
 nk=Machine(); classic_light(nk); nk.config.update(hidden)
 assert lit(nk)==0 and style_color(nk,0xff000000,'bg_color')[1]==0xff000000 and style_color(nk,0xffffffff)[1]==0xffffffff
 nw,_=nk.page_list(5,extent=1000); nk.paint(nw); inset=O['SEL_INSET']
-assert [(c['rect'],c['radius']) for c in nk.rounded]==[((inset,0,240-2*inset,48),24)] and np_loaded(nk)==['playing_page_stock']
-nl=Machine(); classic_light(nl); nl.config.update(hidden,LIGHT='1')
+assert [(c['rect'],c['radius']) for c in nk.rounded]==[((inset,0,240-2*inset,48),24)] and np_loaded(nk)==['playing_page']
+nl=Machine(); classic_light(nl); nl.config.update(hidden,LIGHT='1',CLASSIC_NP='1')
 assert lit(nl)==1 and half_of(nl)!=half_of(nk)
+assert np_loaded(nl)==['playing_page_stock']
 assert style_color(nl,0xff000000,'bg_color')[1]==0xffffffff and style_color(nl,0xffffffff)[1]==0xff000000
 # the image hook's glyph pass takes the half's ink: a white glyph turns black in the light half, stays white in the dark
 assert light_image({'LIGHT':'1'},'scover_wait0',False,prep=classic_light)[:4]==bytes([0,0,0,0xff])

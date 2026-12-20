@@ -353,6 +353,8 @@ def appearance_titles(t):
 def stored_key(t, o):
     if o['setting'] == 'SETTING_OWN':
         return o['key']
+    if o['setting'] == 'SETTING_NPCENTRED' and t['id'] in ('classic-light', 'classic-modern'):
+        return 'CLASSIC_NP'
     return t['accent_key'] if o['setting'] == 'SETTING_ACCENT' else PAYLOAD[o['setting']][1]
 
 
@@ -1151,8 +1153,9 @@ def test_now_playing_cycles_without_repainting_the_open_page(fw, theme):
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=b'%d' % theme)
     before = repaints(fw)
+    key = stored_key(theme_of(theme), {'setting': 'SETTING_NPCENTRED'})
     assert clicks_of(fw, ui, page, 'Now Playing', 3) == [
-        ('Centred', [('NPCENTRED', 1)]), ('Centred 1.x', [('NPCENTRED', 2)]), ('Left', [('NPCENTRED', 0)])]
+        ('Centred', [(key, 1)]), ('Centred 1.x', [(key, 2)]), ('Left', [(key, 0)])]
     assert repaints(fw) == before
 
 
@@ -1362,7 +1365,7 @@ def test_picking_the_running_theme_changes_nothing(fw):
 def test_picking_classic_asks_to_restart_and_saves_its_preset_alone(fw, st, answer):
     classic = theme_of(CLASSIC)
     # Light Mode on Auto, Home on Carousel, the clock in the title, the themes' own keys at their defaults
-    stored = {'LIGHT': 2, 'HOME': 2, 'TIMETITLE': 1, 'ROUNDED': 1, 'NPCENTRED': 1} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
+    stored = {'LIGHT': 2, 'HOME': 2, 'TIMETITLE': 1, 'ROUNDED': 1, 'CLASSIC_NP': 2} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
     themes_page(ui, page)
@@ -1404,12 +1407,12 @@ def test_classic_and_classic_modern_switch_live(fw, st):
 
 
 @pytest.mark.parametrize('frm, clock', [('Classic', 2), ('Classic Modern', 1)])
-def test_classic_and_classic_modern_preset_corners_status_bar_and_clock(fw, st, frm, clock):
-    """The first pick sets the status bar, clock and corners, keeping the other shared choices."""
+def test_classic_and_classic_modern_preset_corners_status_bar_clock_and_layout(fw, st, frm, clock):
+    """The first pick sets the status bar, clock, corners and layout, keeping the other shared choices."""
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
     there, to = (CLASSIC, cm) if frm == 'Classic' else (cm['index'], theme_of(CLASSIC))
     bar = 0 if frm == 'Classic' else 1
-    stored = {'THEME': there, 'LIGHT': 0, 'CLASSIC_LIGHT_ACCENT': 2, 'HOMELIB': 0, 'ROWART': 0, 'TIMETITLE': 0, 'STATUSBAR': bar, 'ROUNDED': 1, 'NPCENTRED': 1}
+    stored = {'THEME': there, 'LIGHT': 0, 'CLASSIC_LIGHT_ACCENT': 2, 'HOMELIB': 0, 'ROWART': 0, 'TIMETITLE': 0, 'STATUSBAR': bar, 'ROUNDED': 1, 'CLASSIC_NP': 1}
     restart = fw.fn('theme_restart', C.c_int, C.c_int)
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
@@ -1419,9 +1422,9 @@ def test_classic_and_classic_modern_preset_corners_status_bar_and_clock(fw, st, 
             break
     themes_page(ui, page)
     pick(ui, page, to)
-    assert writes(fw) == [('THEME', to['index']), ('STATUSBAR', 1 - bar), ('TIMETITLE', clock), ('ROUNDED', 0)]
+    assert writes(fw) == [('THEME', to['index']), ('STATUSBAR', 1 - bar), ('TIMETITLE', clock), ('ROUNDED', 0), ('CLASSIC_NP', 0)]
     assert (st('light').value, st('time_title').value, st('rounded').value) == (0, clock, 0)
-    assert st('np_centred').value == 1
+    assert st('np_centred').value == 0
 
 
 def test_a_pair_that_does_not_share_sets_every_preset_that_differs(fw):
@@ -1439,7 +1442,7 @@ def test_a_pair_that_does_not_share_sets_every_preset_that_differs(fw):
 
 def test_minimal_to_classic_modern_saves_its_bar_and_home_clock_before_restart(fw):
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
-    stored = {'LIGHT': 0, 'HOME': 2, 'TIMETITLE': 0, 'ROUNDED': 1, 'NPCENTRED': 0} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
+    stored = {'LIGHT': 0, 'HOME': 2, 'TIMETITLE': 0, 'ROUNDED': 1, 'NPCENTRED': 1, 'CLASSIC_NP': 0} | {k: d for k, (_, d, _) in host.tools_theme.theme_keys(THEMES).items()}
     ui = Ui(fw)
     page = appearance(fw, ui, **{k: b'%d' % v for k, v in stored.items()})
     themes_page(ui, page)
@@ -1695,6 +1698,11 @@ def test_a_picks_layout_line_is_saved_after_its_bases_preset(fw, st, line, own):
     line, written whatever the preset wrote; without the line the preset stands."""
     saved = pick_saves(fw, st, *[line] if line else [], **SHOWN)
     assert saved == [('THEME', COMPACT)] + preset_writes(theme_of(COMPACT), SHOWN) + own and ('TIMETITLE', 0) in saved
+
+
+def test_an_installed_themes_layout_picked_from_classic_uses_its_bases_key(fw, st):
+    saved = pick_saves(fw, st, b'playing centred 1.x', THEME=CLASSIC, CLASSIC_NP=1)
+    assert ('NPCENTRED', 2) in saved and 'CLASSIC_NP' not in dict(saved)
 
 
 @pytest.mark.parametrize('line, own', [(None, []), (b'home split', [('HOME', 0)])])

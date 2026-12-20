@@ -1110,7 +1110,8 @@ static void setting_put(int *value, int v, const char *key) {
 /* Restore the theme's layout and accent, falling back to presets on a first pick.
  * live 0 writes only the config: the running state keeps the booted theme. from
  * is the theme being left. A theme whose settings are another's (its accent key the same: Classic
- * Modern's are Classic's) keeps matching presets, except that both start with square corners. */
+ * Modern's are Classic's) keeps matching presets, except that both start with square corners
+ * and the Left layout. */
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
     int saved = theme_recall(T, id, &look);
@@ -1118,13 +1119,15 @@ static int theme_preset(const theme_t *T, const theme_t *from, int live, const c
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
+        const char *key = option_key(T, o->setting);
         int *v = option_slot(T, o->setting), was = *v;
         int next = saved ? look.value[o->setting] : -1;
         if (next < 0) {
             const option_t *p =
                 !tk_strcmp(from->accent_key, T->accent_key) ? option_of(from, o->setting) : 0;
             if (o->preset < 0 || *v == o->keep ||
-                (o->setting != SETTING_ROUNDED && p && p->preset == o->preset))
+                (p && p->preset == o->preset && o->setting != SETTING_ROUNDED &&
+                 tk_strcmp(key, CLASSIC_NP_KEY)))
                 continue;
             next = (unsigned char)o->preset;
         }
@@ -1140,8 +1143,12 @@ static int theme_preset(const theme_t *T, const theme_t *from, int live, const c
             }
         } else if (o->setting == SETTING_ACCENT && accent_choice(was) != was) {
             if (save_accent(T, next, accent_input(T)) && live) *v = next;
-        } else
-            setting_put(live ? v : &was, next, option_key(T, o->setting));
+        } else {
+            /* Across a restart the running layout can belong to a different key. */
+            if (o->setting == SETTING_NPCENTRED && tk_strcmp(key, option_key(from, o->setting)))
+                was = config_value("IPOD", key, NP_N, NP_IPOD);
+            setting_put(live ? v : &was, next, key);
+        }
     }
     return saved ? look.palette : -1;
 }

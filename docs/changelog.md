@@ -6,7 +6,7 @@
   - Under Minimal and Modern, **Display → Appearance → Show EQ** takes the EQ mark off the status bar when you turn it off (#875). It is on by default. Classic and Classic Modern show no EQ mark, so they have no such row.
   - Classic Modern now sets **Time in Title** to **Only on Home** the first time you choose it. If you already use Classic Modern, your clock setting stays the same.
   - On a fresh install or after a factory reset, the Q2 shuts down after 10 minutes without playback. Updates keep your **Auto-shutdown** setting, including **Off**. Change it under **System settings → Power → Standby**.
-  - Classic and Classic Modern now offer **Centred** and **Centred 1.x** under **Display → Appearance → Now Playing**. The queue number appears beside the cover with the controls.
+  - Classic and Classic Modern now offer **Centred** and **Centred 1.x** under **Display → Appearance → Now Playing**. Both themes start on **Left**, even if you used a centred layout in another theme. In the centred layouts the queue number appears beside the cover with the controls.
   - Choose **Display → Appearance → Pinned App** to add an app or game below Shortcut on the Split or Full Home screen. The row hides while the app is missing and returns when the app is back on the card.
   - When a phone connects to play audio while a local song is playing, the Q2 asks first. Choose **Accept** to switch to the phone or press Return to keep listening to the song.
   - In **Centred** and **Centred 1.x** Now Playing, swiping from track info to the lyrics or visualizer no longer leaves stray letters on screen.

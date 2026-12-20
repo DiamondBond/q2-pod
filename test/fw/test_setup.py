@@ -1214,6 +1214,21 @@ def test_settings_move_all_three_custom_swatches_including_inactive_ones(saved):
     assert b'ACCENT_G=123\n' not in files[CONFIG] and len(q.fw.calls('stock_reboot_trampoline')) == 1
 
 
+def test_settings_restore_classics_own_layout_and_clear_it_on_an_older_import(saved):
+    q, _ = saved
+    files = q.flash.files
+    previous = files[BACKUP]
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'REDUCEMOTION=1\n[IPOD]') + b'NPCENTRED=1\nCLASSIC_NP=2\n'
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    for line in (b'NPCENTRED=1', b'CLASSIC_NP=2', b'REDUCEMOTION=1'):
+        assert line in files[CONFIG].splitlines()
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'CLASSIC_NP' not in files[CONFIG]
+
+
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
     q, said = saved
     files = q.flash.files

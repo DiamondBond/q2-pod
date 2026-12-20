@@ -1575,7 +1575,7 @@ def test_the_page_shows_its_tracks_place_album_and_time_left(fw, ui, now):
 @pytest.mark.parametrize('t', [CLASSIC, THEMES[3]], ids=['Classic', 'Classic Modern'])
 @pytest.mark.parametrize('layout, height', [(1, 24), (2, 20)])
 def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout, height):
-    theme(fw, st, t, NPCENTRED=layout)
+    theme(fw, st, t, CLASSIC_NP=layout)
     page = Now(fw, ui, mcl, st, opened=False)
     buttons = ui.widget(page.win, 'view_buttons', 0, 0, 375, 225)
     ui.rename(page.pos, 'unused')
@@ -1586,7 +1586,7 @@ def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout, 
     assert page.open() == 41
     assert ui.parent(st.np_pos) == buttons and ui.text(st.np_pos) == '3 of 12'
     assert label_font(ui, page.title) == (b'classic-light', height)
-    theme(fw, st, t, NPCENTRED=0)  # picking Left only changes the next page
+    theme(fw, st, t, CLASSIC_NP=0)  # picking Left only changes the next page
     canvas = Canvas(fw)
     scrubber(fw, page.slider, canvas)
     assert not canvas.rects
@@ -2441,7 +2441,7 @@ def tap_line(ui, lyr, y):
 @pytest.mark.parametrize('t', [MINIMAL, CLASSIC], ids=['Minimal', 'Classic'])
 @pytest.mark.parametrize('layout', [1, 2])
 def test_centreds_tap_on_the_lyrics_takes_them_full_screen_and_back(fw, ui, mcl, st, layout, t):
-    theme(fw, st, t, NPCENTRED=layout)
+    theme(fw, st, t, NPCENTRED=layout, CLASSIC_NP=layout)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
     col, slide, at = ui.box(lyr.col), ui.box(lyr.slide), ui.kids[lyr.win].index(lyr.col)
     tap(ui, lyr.lyric, O['EVT_POINTER_DOWN'], 100, 100)
@@ -2572,7 +2572,7 @@ def test_the_ipod_pages_tap_takes_the_lyrics_over_the_whole_window_and_back(fw, 
     # pages) less the gap: the lines stop as far above the dots as the dots sit above the window's foot.
     assert places == [(lyr.dots, '0', str(foot), '100%', str(dots[3])), (view, '0', '0', '100%', str(-gap))]
     if switch:  # Centred switched on while full screen: it changes only the next Now Playing's page
-        theme(fw, st, t, NPCENTRED=1)
+        theme(fw, st, t, NPCENTRED=1, CLASSIC_NP=1)
         assert layout() != ipod
     lyr.scroll(0)
     tap_line(ui, lyr, ui.box(lyr.rows[0])[1] // 2)  # the blank slot over the first line: the column back

@@ -15,7 +15,7 @@ DOWN, UP, ABORT = O['EVT_POINTER_DOWN'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POIN
 class Page(Now):
     """Now Playing, its icons' view in the window, opened under theme t, Centred or not."""
     def __init__(self, fw, ui, mcl, st, t=MINIMAL, centred=1, light=0):
-        theme(fw, st, t, light, NPCENTRED=centred)
+        theme(fw, st, t, light, NPCENTRED=centred, CLASSIC_NP=centred)
         self.opacity, self.sensitive = {}, {}
         fw.mock('widget_set_opacity', lambda w, v, *_: self.opacity.__setitem__(w, v))
         fw.mock('widget_set_sensitive', lambda w, v, *_: self.sensitive.__setitem__(w, int(bool(v))))

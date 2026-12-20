@@ -273,7 +273,8 @@ static void pick_lines(int palette) {
         if (!card_theme_words(b, says[k].key, words, sizeof words)) continue;
         for (int v = 0; v < 3 && says[k].values[v]; ++v)
             if (!strcmp(words, says[k].values[v]))
-                write_int_config(v, "IPOD", option_key(theme(), says[k].setting));
+                /* Installed themes use the shared keys even when picked from Classic. */
+                write_int_config(v, "IPOD", setting_keys[says[k].setting]);
     }
     unsigned char round[3];
     if (palette < 0 && b && card_theme_words(b, "corners ", words, sizeof words) &&

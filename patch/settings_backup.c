@@ -90,10 +90,12 @@ enum {
     RGB_SLOTS = OLD_SLOTS + sizeof channels / sizeof **channels,
     FAV_SLOTS = RGB_SLOTS + 1,
     NIGHT_SLOTS = FAV_SLOTS + 1,
-    SLOTS = NIGHT_SLOTS + 1
+    MOTION_SLOTS = NIGHT_SLOTS + 1,
+    SLOTS = MOTION_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS, RGB_SLOTS, FAV_SLOTS, NIGHT_SLOTS, SLOTS };
+static const unsigned char layouts[] = { OLD_SLOTS,   RGB_SLOTS,    FAV_SLOTS,
+                                         NIGHT_SLOTS, MOTION_SLOTS, SLOTS };
 enum { LAYOUTS = sizeof layouts };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
@@ -124,6 +126,7 @@ static void options(option *keys, unsigned *sum) {
     keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
     keys[n++] = (option){ pod_key(POD_NIGHT_LISTENING), POD, pod_choices(POD_NIGHT_LISTENING) };
     keys[n++] = (option){ pod_key(POD_REDUCE_MOTION), POD, pod_choices(POD_REDUCE_MOTION) };
+    keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_N };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -325,12 +328,19 @@ int settings_transfer(void *ctx, event_t *event) {
             return 0;
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
-        b.checksum = hash_bytes(sum[LAYOUTS - 2], (const unsigned char *)b.value,
-                                NIGHT_SLOTS * sizeof *b.value);
-        if (b.value[NIGHT_SLOTS])
-            b.value[NIGHT_SLOTS] = b.value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
+        /* Keep the older export readable unless it needs a centred Classic layout. */
+        unsigned bytes = sizeof b;
+        if (b.value[MOTION_SLOTS] <= 1) {
+            bytes = 8 + MOTION_SLOTS * sizeof *b.value;
+            b.checksum = hash_bytes(sum[LAYOUTS - 3], (const unsigned char *)b.value,
+                                    NIGHT_SLOTS * sizeof *b.value);
+            if (b.value[NIGHT_SLOTS])
+                b.value[NIGHT_SLOTS] = b.value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
+        } else
+            b.checksum =
+                hash_bytes(sum[LAYOUTS - 1], (const unsigned char *)b.value, sizeof b.value);
         if (ok && card_mounted() && g_usblink_status != 2) {
-            if (BLOB_IO(BACKUP, b, 1)) {
+            if (blob_io(BACKUP, BACKUP ".tmp", &b, bytes, 1)) {
                 int synced = sync_file(BACKUP);
                 sync_directory("/mnt/mmc");
                 toast(synced ? tr("Settings saved to SD card") : tr("Could not export settings"));

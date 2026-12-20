@@ -613,6 +613,7 @@ void np_fill(int scrub);
 
 /* theme_engine.c */
 #define ACCENT_N SETTING_N_ACCENT /* the ACCENTS rows: theme_engine.c's accents[] has as many */
+#define CLASSIC_NP_KEY "CLASSIC_NP"
 enum {
     SETTING_ACCENT,
     SETTING_HOME,

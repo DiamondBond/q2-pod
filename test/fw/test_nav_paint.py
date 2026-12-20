@@ -3239,7 +3239,7 @@ def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, c
 @pytest.mark.parametrize('number', [CLASSIC, '3'], ids=['Classic', 'Classic Modern'])
 @pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_original')])
 def test_only_left_prepares_the_cover_flow_landing_and_return(fw, world, st, number, layout, page):
-    theme(fw, number, NPCENTRED=layout)
+    theme(fw, number, CLASSIC_NP=layout)
     fw.var('fl', Flip).panel = world.window('coverflow_page')
     # Left checks the memory for its landing. Refuse it there, before any cover is read.
     Files(fw, {'/proc/meminfo': b'MemAvailable: 0 kB\n'})

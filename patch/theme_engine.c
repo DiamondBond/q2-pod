@@ -139,6 +139,13 @@ const int setting_counts[] = { SETTING_N_ACCENT,
 int *const setting_values[] = { &st.accent,     &st.home,       &st.battery,      &st.theme,
                                 &st.shortcut,   &st.rounded,    &st.light,        &st.keep_lit,
                                 &st.np_centred, &st.keytone_hp, &st.scrub_single, &st.time_title };
+/* Before Classic offered the layout row, NPCENTRED belonged to the previous theme even when
+ * Classic was running. Keep that key for the themes that used it. */
+static const char *setting_key(const theme_t *T, int i) {
+    if (i == SETTING_NPCENTRED && (T->painter[PAINT_PAGES] & PAGES_CLASSIC_LIGHT))
+        return CLASSIC_NP_KEY;
+    return setting_keys[i];
+}
 /* An option's value and config key: the accent's are the theme's own, an own option's st.own[] and
  * theme_keys[], the rest setting_values'. */
 int *option_slot(const theme_t *T, int setting) {
@@ -149,7 +156,7 @@ int *option_slot(const theme_t *T, int setting) {
 const char *option_key(const theme_t *T, int setting) {
     return setting == SETTING_ACCENT ? T->accent_key
            : setting >= SETTING_OWN  ? theme_keys[setting - SETTING_OWN].key
-                                     : setting_keys[setting];
+                                     : setting_key(T, setting);
 }
 /* The option bound to setting, or NULL. */
 const option_t *option_of(const theme_t *T, int setting) {
@@ -272,7 +279,7 @@ void light_now(void) {
     int buf[11];
     light_apply(clock_now(buf));
 }
-/* The two shared settings whose reading changes when theme_boot falls back to Minimal.
+/* The settings whose reading changes when theme_boot falls back to Minimal.
  * Keep the battery style from before Classic's filter, including a card theme's choice.
  * Only a missing or invalid ROUNDED takes Minimal's default. */
 static int boot_battery;
@@ -280,18 +287,21 @@ void theme_fallback(void) {
     st.theme = 0;
     st.battery = boot_battery;
     st.rounded = config_value("IPOD", setting_keys[SETTING_ROUNDED], SETTING_N_CORNERS, 1);
+    st.np_centred = config_value("IPOD", setting_keys[SETTING_NPCENTRED], NP_N, NP_IPOD);
 }
 /* accent()'s first call: the [IPOD] keys. Its own function, so accent()'s every later call (each
  * colour Light Mode flips asks twice: ipod_light(), scheme()) skips this frame. */
 __attribute__((noinline)) static void settings_read(void) {
     /* Shortcut has no key, its default is none (see shortcut()); Rounded's is Round under Minimal;
      * Light's is dark, 2 Auto; Time in Title's is Only on Home; the rest are off unless chosen. */
-    for (int i = 0; i < SETTING_OWN; ++i)
-        *setting_values[i] = config_value("IPOD", setting_keys[i], setting_counts[i],
+    for (int i = 0; i < SETTING_OWN; ++i) {
+        const char *key = setting_key(&themes[st.theme], i);
+        *setting_values[i] = config_value("IPOD", key, setting_counts[i],
                                           i == SETTING_SHORTCUT    ? SETTING_N_SHORTCUT
                                           : i == SETTING_ROUNDED   ? !st.theme
                                           : i == SETTING_TIMETITLE ? TIME_HOME
                                                                    : 0);
+    }
     st.minimal_accent =
         config_value("IPOD", "MINIMAL_ACCENT", ACCENT_N, 0); /* Graphite, its preset */
     /* Shortcut's card app, SHORTCUT_APP's id: an older build's 0 (no key) was Rockbox and its 10

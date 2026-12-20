@@ -598,6 +598,29 @@ def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_resta
         assert now_playing(q2) == page
 
 
+@pytest.mark.parametrize('theme, other', [('1', 'Classic Modern'), ('3', 'Classic')])
+@pytest.mark.parametrize('old', ['1', '2'])
+@in_fork
+def test_classic_starts_left_after_an_upgrade_and_remembers_its_own_choice(fw, library, tmp_path, theme, other, old):
+    # 2.0.5 left the previous theme's NPCENTRED in flash while both Classics always opened Left.
+    q = Q2(fw, library, tmp_path, Flash(IPOD_THEME=theme, IPOD_NPCENTRED=old))
+    boot(q)
+    appearance(q)
+    assert q.screen.row('Now Playing:') == 'Now Playing: Left'
+    assert now_playing(q).endswith(b'playing_page')
+    q.screen.click('Now Playing:')
+    q.power_on()
+    boot(q)
+    assert now_playing(q) == b'playing_page_stock'
+    appearance(q)
+    q.screen.click('Theme')
+    q.screen.click(other)
+    assert now_playing(q).endswith(b'playing_page')
+    q.screen.click('Classic' if theme == '1' else 'Classic Modern')
+    assert now_playing(q) == b'playing_page_stock'
+    q.close()
+
+
 # Home (docs/ipod.md#home): Split, Full or Carousel, and its Shortcut row.
 
 def home(q2):

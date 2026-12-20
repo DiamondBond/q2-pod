@@ -754,8 +754,10 @@ stood) into the build directory, and `THEME_N` into `stock.h`, because `setting_
 
 **Now Playing layout.** `theme_t.np_layout` (`<view name="playing" layout="ipod|centred">`, ipod in
 every built-in) picks the page `ringnav_ui_load` loads for `playing_page`: `np_pages[np_layout()]`,
-unless the **Now Playing** row in Appearance selects a centred page. The existing `IPOD NPCENTRED`
-values still select **Left** (0, the theme's layout) and **Centred** (1, `playing_page_stock`).
+unless the **Now Playing** row in Appearance selects a centred page. Classic and Classic Modern
+use `IPOD CLASSIC_NP` so an upgrade ignores the `NPCENTRED` value left by a previous theme.
+Other themes keep `IPOD NPCENTRED`. Both keys use **Left** (0, the theme's layout) and
+**Centred** (1, `playing_page_stock`).
 **Centred 1.x** (2, `playing_page_original`) uses the 1.x positions below the status bar, the
 theme's progress bar and stock's elapsed and total times. Only the full-screen page starts
 `np_centred.c`'s cover sampling and icon timer. Centred's slide column spans the window, so its
@@ -1990,9 +1992,9 @@ The writer adds a new section as `[section]\nkey=value\n` straight after the fil
 
 Import merges the approved choices into the current config in one pass. Like stock's `toolsReadConfig`, both directions ignore case and surrounding whitespace in section and key names. This keeps an earlier spelling of a setting on the receiving player from taking precedence at boot. The reader rejects NULs, overlong lines and duplicate settings sections. A missing key in the backup returns that choice to its default. Both import and export sync a temporary file and rename it into place. Only a successful import calls `ringnav_reboot`. Standby and shutdown stay local so importing cannot bypass their warnings.
 
-The nine RGB channels follow the original Q2S1 slots. Hide Favourites follows the channels in the two bytes that padded the RGB layout. Night Listening takes slot 99. Export keeps that layout's length and checksum so a Q2 with Night Listening can restore all 99 settings. The reader also accepts the 100-slot layout with Reduce Motion covered by the checksum.
+The nine RGB channels follow the original Q2S1 slots. Hide Favourites follows the channels in the two bytes that padded the RGB layout. Night Listening takes slot 99. Export keeps that layout's length and checksum unless `CLASSIC_NP` selects a centred layout. In that case slots 100 and 101 hold Reduce Motion and `CLASSIC_NP`, both covered by the checksum. The reader also accepts the 100-slot layout with Reduce Motion covered by the checksum. Importing an older backup returns Classic to Left.
 
-Reduce Motion uses the two padding bytes after slot 99, outside that checksum. Only the exact bytes `rm` (off) and `RM` (on) count. Other padding, including the two zero bytes written for an absent key, restores the default. Older readers ignore both bytes.
+In a 99-slot export, Reduce Motion uses the two padding bytes after slot 99, outside that checksum. Only the exact bytes `rm` (off) and `RM` (on) count. Other padding, including the two zero bytes written for an absent key, restores the default. Older readers ignore both bytes.
 
 ponytail: the merged config must fit in 32 KiB, allocated only during import or an accent save. A larger file needs a streaming merge. A change to the portable key table needs a reader for the old layout to keep accepting older backups.
 
