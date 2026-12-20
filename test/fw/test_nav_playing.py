@@ -1864,6 +1864,7 @@ def test_a_window_closing_over_the_page_mid_wait_shows_the_target_again(fw, ui, 
 
     def stock(win, event, *_):
         ui.ints[now.slider, b'value'] = now.sec
+        ui.set_text(now.elapsed, clock(now.sec))
         return 7
     fw.mock('stock_np_front_trampoline', stock)
     front = fw.fn('ringnav_np_front', C.c_int, C.c_void_p, C.c_void_p)

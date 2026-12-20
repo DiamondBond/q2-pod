@@ -3842,7 +3842,7 @@ m.playtime=100; reopen(m); assert m.nodes[m.slider]['value']==100; passed()
 front=HOOKS['playing_page_resume_timer'][0]
 m=scrub_page(); m.handlers.pop(syms['mclGetPlayStatus']); m.word(PLAY_STATUS,3); m.playtime=100; m.handlers[front+12]='stock_np_front'
 centre(m); step(m); centre(m,50); assert did(m,'mclSetSeek')==[105]
-m.nodes[m.slider]['value']=100; step(m,address=front,args=(m.win,m.event,0,0),gap=0)
+m.nodes[m.slider]['value']=100; m.nodes[m.elapsed]['text']='1:40'; step(m,address=front,args=(m.win,m.event,0,0),gap=0)
 assert [c[:2] for c in m.calls if c[0] in ('stock_np_front','playing_timer_clear')]==[('stock_np_front',m.win),('playing_timer_clear',m.win)]
 assert m.nodes[m.slider]['value']==105 and m.nodes[m.elapsed]['text']=='1:45'
 centre(m); step(m); assert m.nodes[m.slider]['value']==110; passed()
