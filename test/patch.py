@@ -5976,7 +5976,7 @@ print(f'Coverflow depth on MIPS: {rest_cost} instructions for the first paint (d
 # runs it while Home is on top, lit and still; a step repaints only the panel.
 SPLIT=O['HOME_SPLIT_W']; PW=375-SPLIT; X,Y,TICK=O['DRIFT_X_MS'],O['DRIFT_Y_MS'],O['DRIFT_TICK_MS']
 m=DepthMachine(); pan_counter=m.u.hook_add(UC_HOOK_BLOCK,count_block,begin=BASE,end=SCRATCH-1)  # before any code is cached
-m.budget=80_000_000  # filtering and sharpening a 1914 px cover passes 50 million
+m.budget=80_000_000  # includes the stock code around the filter
 m.open(); m.top=m.home; m.word(m.home+O['W_PARENT'],m.wm); np=m.node('window','playing_page')
 m.byte(syms['g_playcover_type'],1); m.u.mem_write(syms['g_lastcover_url'],b'/p/A\0')
 def paint_home(): m.call(address=HOOKS['widget_on_paint_background'][0],args=(m.home,m.canvas,0,0),gap=0)
@@ -6047,6 +6047,7 @@ instructions[0]=0; paint_home(); filter_cost=instructions[0]; c=tex_of(638,638)
 assert drawn()==framed(c,t) and len(drifts())==1
 m.art_size=(1914,1914); m.pixels.clear(); m.byte(syms['g_playcover_type'],1)
 instructions[0]=0; paint_home(); big_cost=instructions[0]; m.u.hook_del(pan_counter); c=tex_of(1914,1914); assert drawn()==framed(c,t); passed()
+assert filter_cost < 30_000_000 and big_cost < 42_000_000, (filter_cost, big_cost)
 # A player cover too long for DRIFT_TEXELS stays still, even with a Coverflow thumbnail that
 # could pan; neither arms the timer.
 m.art_sizes={'externpic.jpg':(4000,100)}; m.byte(syms['g_playcover_type'],2); m.advance(TICK); paint_home(); m.advance(TICK); paint_home()

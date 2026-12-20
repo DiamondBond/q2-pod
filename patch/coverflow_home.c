@@ -186,11 +186,20 @@ static void home_fit(unsigned w, unsigned h, int *fw, int *fh) {
     }
 }
 
-/* home_sharpen's kernel on one channel, the low byte of each texel given: inlined a channel, as a
- * loop over the three would shift by a variable and branch for every one. */
+/* home_sharpen's green channel, shifted down to the low byte. */
 HOT unsigned sharpened(unsigned prev, unsigned c, unsigned next) {
     int v = (6 * (int)(c & 255) - (int)(prev & 255) - (int)(next & 255) + 2) >> 2;
     return (unsigned)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+
+/* Sharpen red and blue together. Add 1024 before the two subtractions in each halfword.
+ * The biased sum is 516..2556, so neither half can borrow from the other. Bit 10 marks
+ * 1024..2047 (keep the rounded byte), bit 11 clips to 255, neither clips to 0. */
+HOT unsigned sharpen_rb(unsigned prev, unsigned c, unsigned next) {
+    unsigned mask = 0xff00ff;
+    unsigned v = 6 * (c & mask) + 0x04020402u - (prev & mask) - (next & mask);
+    unsigned keep = v & 0x04000400u, high = v & 0x08000800u;
+    return ((v >> 2 & (keep - (keep >> 10))) | (high - (high >> 11))) & mask;
 }
 
 /* [-1,6,-1]/4 along n opaque texels step apart, in place, rounded and clamped a channel; the ends
@@ -202,14 +211,19 @@ HOT unsigned sharpened(unsigned prev, unsigned c, unsigned next) {
  * ponytail: the frame costs about 2.3x the bilinear's, five a second while Home is lit; an exact
  * cubic-spline prefilter (an IIR each way) sharpens no more than this does here. */
 void home_sharpen(unsigned *t, int n, int step) { /* test/coverflow.py */
-    unsigned prev = t[0];
+    unsigned prev = t[0], c = prev;
     for (int i = 0; i < n; ++i) {
-        unsigned c = t[i * step], next = i + 1 < n ? t[(i + 1) * step] : c;
-        t[i * step] = 0xff000000u | sharpened(prev, c, next) |
-                      sharpened(prev >> 8, c >> 8, next >> 8) << 8 |
-                      sharpened(prev >> 16, c >> 16, next >> 16) << 16;
-        prev = c;
+        unsigned next = i + 1 < n ? t[(i + 1) * step] : c;
+        t[i * step] =
+            0xff000000u | sharpen_rb(prev, c, next) | sharpened(prev >> 8, c >> 8, next >> 8) << 8;
+        prev = c, c = next;
     }
+}
+
+/* The high word of sum * ceil(2^32 / n) gives sum / n exactly. The rounding adds
+ * less than sum / 2^32, below 1/n since sum <= 255*n and n <= 16*255. */
+HOT unsigned box_mean(unsigned sum, unsigned inv) {
+    return (unsigned)(((unsigned long long)sum * inv) >> 32);
 }
 
 /* The decoded image (data, stride, channel order o, w x h) box filtered to aw x ah texels at out,
@@ -219,27 +233,35 @@ void home_sharpen(unsigned *t, int n, int step) { /* test/coverflow.py */
 static void box_filter(const unsigned char *data, unsigned stride, const unsigned char *o,
                        unsigned w, unsigned h, unsigned *out, int ostride, int aw, int ah,
                        unsigned paper) {
+    /* The colours are consecutive in every supported bitmap, with alpha first or last. */
+    unsigned first = o[3] == 0;
+    int alpha = (int)o[3] - (int)first, reverse = o[0] > o[2];
     for (int y = 0; y < ah; ++y) {
         unsigned *px_out = out + y * ostride;
         unsigned y0 = (unsigned)y * h / (unsigned)ah, y1 = (unsigned)(y + 1) * h / (unsigned)ah;
         y1 += y1 == y0;
+        unsigned ys = (y1 - y0 + 3) / 4, x0 = 0;
         for (int x = 0; x < aw; ++x) {
-            unsigned x0 = (unsigned)x * w / (unsigned)aw, x1 = (unsigned)(x + 1) * w / (unsigned)aw;
-            x1 += x1 == x0;
-            unsigned r = 0, g = 0, b = 0, a = 0, n = 0, xs = (x1 - x0 + 3) / 4 * 4,
-                     ys = (y1 - y0 + 3) / 4;
-            for (unsigned sy = y0; sy < y1; sy += ys)
-                for (const unsigned char *px = data + sy * stride + x0 * 4,
-                                         *end = data + sy * stride + x1 * 4;
-                     px < end; px += xs, n += 255) {
-                    unsigned k = px[o[3]];
-                    r += px[o[0]] * k, g += px[o[1]] * k, b += px[o[2]] * k, a += k;
+            unsigned next = (unsigned)(x + 1) * w / (unsigned)aw, x1 = next + (next == x0);
+            unsigned r = 0, g = 0, b = 0, a = 0, n = 0, xs = (x1 - x0 + 3) / 4;
+            for (unsigned sy = y0; sy < y1; sy += ys) {
+                const unsigned char *row = data + sy * stride + first;
+                for (unsigned sx = x0; sx < x1; sx += xs) {
+                    const unsigned char *px = row + sx * 4;
+                    unsigned k = px[alpha];
+                    r += px[0] * k, g += px[1] * k, b += px[2] * k, a += k, n += 255;
                 }
-            unsigned m = n - a;
-            /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): n >= 255: x1 > x0, y1 > y0 */
-            *px_out++ = 0xff000000u | (r + (paper & 255) * m) / n |
-                        (g + (paper >> 8 & 255) * m) / n << 8 |
-                        (b + (paper >> 16 & 255) * m) / n << 16;
+            }
+            x0 = next; /* when enlarging, adjacent boxes can start at the same pixel */
+            if (reverse) {
+                unsigned tmp = r;
+                r = b, b = tmp;
+            }
+            /* NOLINTNEXTLINE(clang-analyzer-core.DivideZero): each box has at least one sample */
+            unsigned m = n - a, inv = ~0u / n + 1;
+            *px_out++ = 0xff000000u | box_mean(r + (paper & 255) * m, inv) |
+                        box_mean(g + (paper >> 8 & 255) * m, inv) << 8 |
+                        box_mean(b + (paper >> 16 & 255) * m, inv) << 16;
         }
     }
 }

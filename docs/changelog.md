@@ -5,6 +5,7 @@
   - Car displays that browse Now Playing show the current song and its length.
   - On compatible car displays, the playback clock follows a seek on the Q2.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
+  - Split Home uses less processing time to prepare each new album cover.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
   - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.

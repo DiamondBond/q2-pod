@@ -235,6 +235,17 @@ def test_sharpen_leaves_a_flat_area_alone_and_clamps_an_edge(fw):
     assert [x & 255 for x in t] == [0, 0, 255, 255]  # would ring below 0 and past 255
 
 
+def test_sharpen_clips_red_and_blue_independently(fw):
+    # Sweep across both clipping thresholds with the other channel at the opposite end.
+    line = []
+    for x in range(256):
+        side = x | (255 - x) << 16
+        line.extend((side, 0xab8054, side, 0x5480ab))
+    t = (C.c_uint * len(line))(*line)
+    api(fw).home_sharpen(t, len(line), 1)
+    assert list(t) == sharpened(line)
+
+
 def test_sharpen_walks_a_column_by_its_step(fw):
     g, rng = api(fw), random.Random(2)
     step, n = 5, 7
@@ -676,7 +687,10 @@ def test_decode_blends_a_transparent_pixel_over_the_black_page(fw):
     assert out[0] == 0xff000000 | (200 * 128 // 255) << 16 | (100 * 128 // 255) << 8 | 50 * 128 // 255
 
 
-@pytest.mark.parametrize('format, order', ((1, (0, 1, 2, 3)), (2, (3, 2, 1, 0)), (3, (2, 1, 0, 3)), (4, (1, 2, 3, 0))))
+BITMAP_ORDERS = ((0, 1, 2, 3), (3, 2, 1, 0), (2, 1, 0, 3), (1, 2, 3, 0))
+
+
+@pytest.mark.parametrize('format, order', tuple(enumerate(BITMAP_ORDERS, 1)))
 def test_decode_reads_each_32_bit_format(fw, format, order):
     r_, g_, b_ = 10, 20, 30
     colour = [0] * 4
@@ -684,6 +698,32 @@ def test_decode_reads_each_32_bit_format(fw, format, order):
     pixels = rgba(ART, ART, lambda x, y: colour)
     bitmap(fw, ART, ART, pixels, format)
     assert decoded(fw)[1][0] == 0xff000000 | r_ << 16 | g_ << 8 | b_
+
+
+@pytest.mark.parametrize('order', BITMAP_ORDERS)
+def test_home_filter_averages_alpha_over_paper_in_each_format(fw, order):
+    ptr, i, u = C.c_void_p, C.c_int, C.c_uint
+    draw = fw.fn('coverflow_home__box_filter', None, ptr, u, ptr, u, u, ptr, i, i, i, u)
+    rng, paper = random.Random(27), bytes((11, 125, 239))
+    for w, h, aw, ah in ((2, 3, 7, 5), (7, 5, 3, 3), (16, 16, 4, 4), (49, 73, 4, 5)):
+        stride = w * 4 + 3
+        data = rng.randbytes(h * stride)
+        out = (u * (ah * (aw + 1)))()
+        draw(data, stride, bytes(order), w, h, out, aw + 1, aw, ah, int.from_bytes(paper, 'little'))
+        for y in range(ah):
+            y0 = y * h // ah
+            y1 = max(y0 + 1, (y + 1) * h // ah)
+            for x in range(aw):
+                x0 = x * w // aw
+                x1 = max(x0 + 1, (x + 1) * w // aw)
+                pixels = [j * stride + k * 4 for j in range(y0, y1, (y1 - y0 + 3) // 4)
+                          for k in range(x0, x1, (x1 - x0 + 3) // 4)]
+                want = 0xff000000
+                for channel, bg in enumerate(paper):
+                    total = sum(bg * 255 + (data[p + order[channel]] - bg) * data[p + order[3]] for p in pixels)
+                    want |= total // (255 * len(pixels)) << (8 * channel)
+                assert out[y * (aw + 1) + x] == want
+            assert out[y * (aw + 1) + aw] == 0
 
 
 def test_decode_honours_the_stride(fw):

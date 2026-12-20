@@ -175,8 +175,9 @@ once, `[-1,6,-1]/4` across and down (`home_sharpen`), and keeps it inside a bord
 texel left and above, two right and below) for the filter's reads past the panel. The art is about
 twice as sharp as a `[1,2,1]/4` softening with bilinear, and its sharpness changes with the phase by
 about a tenth on a photo and a fifth on lettering. A frame costs about 4.8 million instructions,
-2.3 times the bilinear's, five a second while Home shows; the sharpening adds about 13 million
-once a cover. A cover whose zoomed fit passes `DRIFT_TEXELS` (four panels: wider
+2.3 times the bilinear's, five a second while Home shows. Both sharpening passes together take
+about 10.4 million instructions once per 319 × 319 cover. They process red and blue in parallel.
+A cover whose zoomed fit passes `DRIFT_TEXELS` (four panels: wider
 than about 2:1, or taller than 5:1), a decode that is not 32-bit, the placeholder and Full stay still and unzoomed,
 drawn by the stock fill. Nothing is stored: the pan's phase counts only time shown, so leaving
 Home, a new cover or a Theme change resumes it where it was. One `DRIFT_TICK_MS` (200 ms, about 0.3 px a step; a late tick steps at most `DRIFT_MAX_STEP_MS`, 500 ms) timer
