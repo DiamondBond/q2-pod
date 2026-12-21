@@ -955,15 +955,17 @@ def test_cancel_during_update_readback_preserves_the_old_release_until_retry(w, 
     w.card.put(TAR, b'previous release', count=False)
     page = SystemUpdate(w)
     releases(w)
+    readbacks = []
 
     def read(out, size, n, f, *_):
         handle = w.card.handles[f]
         if handle.path == PART and not handle.at:
-            # The transfer has finished. Cancel as the worker reads the file back from the card.
-            if leave:
-                w.ui.destroy(page.page)
-            else:
-                page.press()
+            readbacks.append(len(w.card.files[PART]))
+            if len(readbacks) == 1:  # cancel as the worker reads the completed file back
+                if leave:
+                    w.ui.destroy(page.page)
+                else:
+                    page.press()
         return w.card.fread(out, size, n, f)
 
     w.mock('fw_fread', read)
@@ -973,11 +975,12 @@ def test_cancel_during_update_readback_preserves_the_old_release_until_retry(w, 
     assert w.card.files[TAR] == b'previous release'
     assert w.card.files.get(PART) == (UPDATE_TAR if leave else None)
 
-    w.mock('fw_fread', w.card.fread)
+    assert readbacks == [len(UPDATE_TAR)]
     if leave:
         page = SystemUpdate(w)
     page.press()
     w.ui.run(500)
+    assert readbacks == [len(UPDATE_TAR)] * 2  # even a retained, complete part is checked again
     assert w.net.asked.count(ASSET) == (1 if leave else 2)
     assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files
     assert len(w.calls('fwupdate_tf')) == 1
