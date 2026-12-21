@@ -618,11 +618,12 @@ def test_the_rows_say_the_card_theme_sets_them_and_a_press_changes_nothing(fw, c
 def test_a_theme_can_lock_only_the_playing_layout(fw, card, mode, saved, page_name, after_bar):
     card.files[DST] = theme_file(b'playing lock ' + mode, b'playing slide 0 0 30 40', nl=b'\r\n')
     ui, seen = Ui(fw), toasts(fw)
-    page = appearance(fw, ui, THEME=str(INDEX['modern']).encode(), NPCENTRED=str(saved).encode())
+    page = appearance(fw, ui, 'Now Playing', THEME=str(INDEX['modern']).encode(), NPCENTRED=str(saved).encode())
     assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
     assert fw.fn('np_page', C.c_char_p)() == page_name
-    assert labels(page, 'Now Playing') == ['Now Playing: ' + mode.decode().title()]
-    ui.click(button_of(page.view(), 'Now Playing'))
+    assert labels(page, 'Layout') == ['Layout: ' + mode.decode().title()]
+    assert button_of(page.view(), 'Fade Buttons').parent.visible == (mode == b'centred')
+    ui.click(button_of(page.view(), 'Layout'))
     assert seen[-1] == b'Set by theme' and writes(fw) == []
     ui.click(button_of(page.view(), 'Show Status Bar'))
     assert writes(fw) == [('NPCENTRED', after_bar)]
