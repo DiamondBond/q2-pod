@@ -402,11 +402,12 @@ int library_update(void *path, void *drop) {
     /* A failed insert of stock's counts no song and rolls back its whole transaction, our updates
      * with it: they are done again next time. */
     if (I(SCAN_SONGS, 0) != (int)ls.calls) ls.failed = 1;
-    int whole = scan_commit() && !toolsGetUserStop(), bad = 0;
+    /* An empty walk cannot confirm the card. Keep the stamps too, or another empty
+     * walk would start by dropping the table. */
+    int whole = scan_commit() && !toolsGetUserStop() && ls.calls, bad = 0;
     if (whole) {
         qsort(ls.added, ls.added_n, sizeof *ls.added, song_order);
-        /* a card that lists nothing: nothing is taken from the library, the next scan is full */
-        int purged = ls.calls ? scan_purge() : 0;
+        int purged = scan_purge();
         bad = !purged;
         whole = purged >= 0; /* else what it read may be a missing card's */
     }

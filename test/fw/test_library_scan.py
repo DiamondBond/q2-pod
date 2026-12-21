@@ -460,14 +460,21 @@ def test_a_row_outside_the_cards_folder_is_left_alone(lib):
     assert lib.rows() == sorted([*lib.card, '/mnt/mmc2/A/gone.flac', '/mnt/usb/gone.flac'])
 
 
-def test_a_card_that_lists_nothing_takes_nothing_away_and_the_next_scan_is_full(lib):
+def test_repeated_empty_walks_keep_the_library_and_the_next_scan_quick(lib):
     lib.scan()
+    rows, ids, stamps = lib.rows(), lib.rows('id'), lib.files.files[STAMPS]
     lib.card, card = {}, lib.card
-    lib.scan()
-    assert len(lib.rows()) == 6 and STAMPS not in lib.files.files
+    for _ in range(2):
+        lib.scan()
+        assert not lib.drops and not lib.wrote()
+        assert lib.rows() == rows and lib.rows('id') == ids
+        assert lib.files.files.get(STAMPS) == stamps
     lib.card = card
+    changed = f'{ROOT}/A/1.flac'
+    lib.card[changed] = [101, 6, 'Changed']
     lib.scan()
-    assert lib.drops == 1 and len(lib.rows()) == 6
+    assert not lib.drops and lib.read == [changed] and lib.rows('id') == ids
+    assert 'Changed' in lib.rows('name') and lib.stamps() == 6
 
 
 def test_a_folder_hidden_renamed_or_in_another_case_leaves_one_row_a_song(lib):
