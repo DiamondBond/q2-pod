@@ -569,17 +569,20 @@ static int context_now(unsigned *scope) {
         unsigned h = local_hash(FNV_SEED);
         int cls = I(g_class_type, 0);
         /* Root collections ignore the saved detail query, which opening an artist overwrites. */
-        if (!tk_strcmp(name, "localclass_page") && cls >= CLASS_ALBUMS && cls <= 0xf006) {
+        if ((!tk_strcmp(name, "localclass_page") && cls >= CLASS_ALBUMS && cls <= 0xf006) ||
+            (hires_active && cls == CLASS_ALBUMS && !tk_strcmp(name, "album_page"))) {
             h = hash_bytes(FNV_SEED, g_class_type, 4);
             h = hash_bytes(h, g_artist_type, 4);
         }
         if (cls == CLASS_ALBUMS && albums_by_date) h ^= 1; /* its own place in Recently Added */
+        if (hires_active) h ^= 2; /* Hi-Res shares these pages, with different rows */
         *scope = hash_bytes(h, album_modetype, 4);
     } else if (contexts[ctx].kind == CTX_FIXED) {
         *scope = 1;
     } else if (!tk_strcmp(name, "coverflow_page")) {
         *scope = coverflow_scope(top);
         if (!*scope) return -1;
+        if (hires_active) *scope ^= 2;
     } else {
         if (!tk_strcmp(name, "search_dialog") || !tk_strcmp(name, "tidal_search_dialog")) {
             widget_t *edit = widget_lookup(top, "search_edit", 1);

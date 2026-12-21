@@ -388,7 +388,8 @@ void list_value(widget_t *label, const char *title, const char *value);
 char *csv_find(char *list, const char *item); /* settings.c: comma lists */
 int csv_toggle(char *list, unsigned size, const char *item);
 int text_differs(widget_t *w, const char *s);
-/* navigation.c */
+/* library_query.c */
+const char *music_where(void);
 void *staged_music(int (*query)(void *), void *arg, int *count);
 /* coverflow_albums.c; album_only: list down to r's album */
 int staged_into(void *into, int (*query)(void *), void *arg),
