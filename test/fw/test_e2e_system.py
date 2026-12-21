@@ -263,7 +263,7 @@ class Q2:
         fw.mock('stock_standby_trampoline', self.suspend)
         self.builders = {
             'systemset/display_page': lambda: self.build('ringnav_display', 'display_page', 'scroll_view_display'),
-            'systemset/systemset_page': lambda: self.build('ringnav_systemset', 'systemset_page', 'scroll_view_sysset'),
+            'systemset/sysset_page': lambda: self.build('ringnav_systemset', 'sysset_page', 'scroll_view_sysset'),
             'systemset/powermanager_page': lambda: self.build('ringnav_powermanager', 'powermanager_page',
                                                               'scroll_view_powermanager'),
         }
@@ -370,15 +370,17 @@ def q2(fw, library, tmp_path):
     q.close()
 
 
-def appearance(q2):
-    """System settings → Display → Appearance."""
-    q2.open('systemset/display_page')
+def appearance(q2, group=None):
+    """System settings → Appearance."""
+    q2.open('systemset/sysset_page')
     q2.screen.click('Appearance')
+    if group:
+        q2.screen.click(group)
 
 
 def controls(q2):
     """System settings → Controls."""
-    q2.open('systemset/systemset_page')
+    q2.open('systemset/sysset_page')
     q2.screen.click('Controls')
 
 
@@ -540,14 +542,18 @@ def test_a_boot_fallen_back_to_minimal_reads_the_settings_as_minimal_does(fw, li
     boot(q2, refuse=1)
     appearance(q2)
     assert q2.screen.row('Theme') == 'Theme: Minimal'
+    q2.screen.click('Status Bar')
     assert q2.screen.row('Battery') == 'Battery: Icon + Percent'  # Minimal takes every style; Classic not this one
+    q2.screen.back()
     assert q2.screen.switch('Rounded Corners') == 'switch_on'
     assert q2.flash.get('IPOD', 'BATTERY') == '2' and q2.flash.get('IPOD', 'ROUNDED') is None
     q2.power_on()
     boot(q2)
     appearance(q2)
     assert q2.screen.row('Theme') == 'Theme: Classic'
+    q2.screen.click('Status Bar')
     assert q2.screen.row('Battery') == 'Battery: Percent Inside'
+    q2.screen.back()
     assert q2.screen.row('Rounded Corners') == 'Rounded Corners: Off'
     q2.close()
 
@@ -560,7 +566,9 @@ def test_a_fallback_keeps_the_card_battery_and_explicit_square_corners(fw, libra
     boot(q2, refuse=1)
     appearance(q2)
     assert q2.screen.row('Theme') == 'Theme: Minimal'
+    q2.screen.click('Status Bar')
     assert q2.screen.row('Battery') == 'Battery: Theme'
+    q2.screen.back()
     assert fw.fn('ipod_battery', C.c_int)() == 2
     assert q2.screen.switch('Rounded Corners') == 'switch_off'
     q2.close()
@@ -589,24 +597,24 @@ def now_playing(q2):
 
 
 def test_now_playing_switches_survive_restart_and_layout_changes(q2):
-    appearance(q2)
+    appearance(q2, 'Now Playing')
     q2.screen.click('Show Status Bar')
     assert q2.screen.switch('Show Status Bar') == 'switch_off'
-    q2.screen.click('Now Playing:')
+    q2.screen.click('Layout:')
     assert q2.screen.switch('Show Status Bar') == 'switch_off'
     q2.screen.click('Coloured Background')
     q2.screen.click('Show Status Bar')
     assert now_playing(q2) == b'playing_page_bar'
     q2.power_on()
-    appearance(q2)
+    appearance(q2, 'Now Playing')
     assert q2.screen.switch('Fade Buttons') == 'switch_on'
     assert q2.screen.switch('Coloured Background') == 'switch_off'
     assert q2.screen.switch('Show Status Bar') == 'switch_on'
     q2.screen.click('Fade Buttons')
-    q2.screen.click('Now Playing:')
+    q2.screen.click('Layout:')
     assert q2.screen.switch('Show Status Bar') == 'switch_off'
     assert now_playing(q2) == b'playing_page'
-    q2.screen.click('Now Playing:')
+    q2.screen.click('Layout:')
     assert q2.screen.switch('Fade Buttons') == 'switch_off'
     assert now_playing(q2) == b'playing_page_bar'
 
@@ -614,8 +622,8 @@ def test_now_playing_switches_survive_restart_and_layout_changes(q2):
 def test_centred_now_playing_loads_its_page_from_the_next_open_and_after_a_restart(q2):
     assert now_playing(q2) == b'playing_page'
     for value, page in [('1', b'playing_page_stock'), ('0', b'playing_page')]:
-        appearance(q2)
-        q2.screen.click('Now Playing:')
+        appearance(q2, 'Now Playing')
+        q2.screen.click('Layout:')
         assert q2.flash.get('IPOD', 'NPCENTRED') == value and now_playing(q2) == page
         q2.power_on()
         assert now_playing(q2) == page
@@ -628,10 +636,10 @@ def test_classic_starts_left_after_an_upgrade_and_remembers_its_own_choice(fw, l
     # 2.0.5 left the previous theme's NPCENTRED in flash while both Classics always opened Left.
     q = Q2(fw, library, tmp_path, Flash(IPOD_THEME=theme, IPOD_NPCENTRED=old))
     boot(q)
-    appearance(q)
-    assert q.screen.row('Now Playing:') == 'Now Playing: Left'
+    appearance(q, 'Now Playing')
+    assert q.screen.row('Layout:') == 'Layout: Left'
     assert now_playing(q).endswith(b'playing_page')
-    q.screen.click('Now Playing:')
+    q.screen.click('Layout:')
     q.power_on()
     boot(q)
     assert now_playing(q) == b'playing_page_stock'
@@ -662,24 +670,130 @@ def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
     assert shown[w['img_homeart']] and not shown[w['slide_menu']]  # Split: the list beside the art
     split = width()
     assert split < 375
-    appearance(q2)
-    q2.screen.click('Home')
-    assert q2.screen.row('Home') == 'Home: Full' and q2.flash.get('IPOD', 'HOME') == '1'
+    appearance(q2, 'Home Screen')
+    q2.screen.click('Layout')
+    assert q2.screen.row('Layout') == 'Layout: Full' and q2.flash.get('IPOD', 'HOME') == '1'
     assert not shown[w['img_homeart']] and width() == 375 > split  # the same Home, never rebuilt, relaid at once
     q2.power_on()
     w = home(q2)
     shown = q2.screen.shown
     assert not shown[w['img_homeart']] and width() == 375
-    appearance(q2)
-    q2.screen.click('Home')
-    assert q2.screen.row('Home') == 'Home: Carousel'
+    appearance(q2, 'Home Screen')
+    q2.screen.click('Layout')
+    assert q2.screen.row('Layout') == 'Layout: Carousel'
     assert shown[w['slide_menu']] and not shown[w['list_view_home']] and not shown[w['img_homeart']]
+
+
+@pytest.mark.parametrize('group, choice, row, via_theme', [
+    ('Home Screen', 'Carousel', 'Show Folder', False),
+    ('Now Playing', 'Left', 'Fade Buttons', False),
+    ('Now Playing', 'Left', 'Fade Buttons', True),
+])
+def test_return_to_layout_after_centre_return(q2, group, choice, row, via_theme):
+    from test_nav_lists import Widget
+
+    appearance(q2, group)
+    screen = q2.screen
+    first = screen.top
+    view = screen.lookup(first, 'scroll_view_display')
+
+    def back_to_first():
+        while screen.top != first:
+            closed = set(screen.subtree(screen.top))
+            for w, evt, fn, ctx in screen.handlers:
+                if w in closed and evt == O['EVT_DESTROY']:
+                    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
+            screen.back()
+
+    if via_theme:
+        screen.click('Layout')  # Minimal will remember Centred
+        appearance(q2)
+        screen.click('Theme')
+        screen.click('Modern')
+        back_to_first()
+        screen.click('Layout')  # Left in Modern
+        assert screen.row('Layout') == 'Layout: Left'
+
+    # The first paint after Return replaces an offscreen selection. Centred adds two rows above Animate.
+    height = O['SET_ROW']
+    q2.var('g_backlight_status').value = 1
+    screen.types[view] = 'scroll_view'
+    screen.resize(view, 375, height * O['SET_ROWS'])
+    C.c_ubyte.from_address(view + O['VIEW_VERTICAL']).value = 1
+    offset = C.c_int.from_address(view + O['SCROLL_Y'])
+    button = Widget('button', click=True)
+
+    def visible():
+        return [item for item in screen.kids[view] if screen.shown.get(item, 1)]
+
+    def stack_rows(w, *_):
+        if w != view:
+            return
+        rows = visible()
+        C.c_int.from_address(view + O['VIEW_CONTENT_H']).value = len(rows) * height
+        for i, item in enumerate(rows):
+            target = screen.kids[item][0]
+            screen.box(item, 0, i * height, 375, height)
+            screen.box(target, 0, 0, 375, height)
+            C.c_void_p.from_address(target + O['W_EMITTER']).value = C.addressof(button.emitter)
+
+    q2.fw.mock('widget_layout', stack_rows)
+    q2.fw.mock('widget_get_prop_bool', lambda w, key, default, *_: default)
+    q2.fw.mock('scroll_view_set_offset', lambda w, x, y, *_: setattr(offset, 'value', y))
+    stack_rows(view)
+    # Select the last visible row, Show Streaming or Animate Now Playing.
+    count = len(visible())
+    q2.fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(view, count - 1, count)
+    event = C.create_string_buffer(0x40)
+    C.c_void_p.from_buffer(event, O['EVENT_TARGET']).value = first
+
+    def foreground():
+        for w, evt, fn, ctx in screen.handlers:
+            if w == first and evt == O['EVT_WINDOW_FOREGROUND']:
+                C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, event)
+
+    layout = screen.button('Layout')
+    foreground()
+    assert screen.button('Layout') == layout  # ordinary returns keep the existing rows
+    q2.fw.fn('centre_return_open', None, C.c_void_p, C.c_int)(first, 15)  # System Settings
+    screen.click('Appearance')
+    if via_theme:
+        screen.click('Theme')
+        screen.click('Minimal')
+    else:
+        screen.click(group)
+        screen.click('Layout')
+    back_to_first()
+    foreground()
+    if via_theme:
+        assert screen.button('Layout') == layout and screen.row('Layout') == 'Layout: Centred'
+    assert screen.props[view]['_ringnav_count'] == len(visible())
+    q2.fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view, C.create_string_buffer(0x100))
+    assert screen.props[view]['_ringnav_index'] == len(visible()) - 1
+    assert screen.shown.get(screen.parent(screen.button(row)), 1)
+    screen.click('Layout')
+    assert screen.row('Layout') == 'Layout: ' + choice
+    assert screen.shown.get(screen.parent(screen.button(row)), 1) == 0
+
+
+def test_a_live_theme_switch_updates_a_home_screen_open_under_system(q2):
+    appearance(q2, 'Home Screen')
+    screen = q2.screen
+    first = screen.top
+    screen.click('Layout')
+    screen.click('Layout')
+    folder = screen.parent(screen.button('Show Folder'))
+    assert screen.row('Layout') == 'Layout: Carousel' and not screen.shown[folder]
+    appearance(q2)
+    screen.click('Theme')
+    screen.click('Modern')
+    assert screen.row('Layout', first) == 'Layout: Split' and screen.shown[folder]
 
 
 def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     w = home(q2)
     before = q2.screen.texts[w['label_rockbox']]
-    appearance(q2)
+    appearance(q2, 'Home Screen')
     assert q2.screen.row('Shortcut') == f'Shortcut: {before}'
     q2.screen.click('Shortcut')  # its picker
     q2.screen.click('Shuffle')
@@ -699,7 +813,7 @@ def test_pinned_app_keeps_its_own_choice_across_restarts(q2):
     insert(q2.fw)
     w = home(q2)
     assert not q2.screen.shown[w['btn_pinned']]
-    appearance(q2)
+    appearance(q2, 'Home Screen')
     for pick in ('Alpha', 'Beats'):
         q2.screen.click('Pinned App')
         q2.screen.click(pick)
@@ -711,7 +825,7 @@ def test_pinned_app_keeps_its_own_choice_across_restarts(q2):
     insert(q2.power_on())
     w = home(q2)
     assert [q2.screen.texts[w[k]] for k in ('label_rockbox', 'label_pinned')] == ['Alpha', 'Beats']
-    appearance(q2)
+    appearance(q2, 'Home Screen')
     q2.screen.click('Pinned App')
     q2.screen.click('None')
     assert not q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_rockbox']] == 'Alpha'
@@ -720,7 +834,7 @@ def test_pinned_app_keeps_its_own_choice_across_restarts(q2):
     assert not q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_rockbox']] == 'Alpha'
 
 
-# Display settings saved and read back after a restart.
+# Appearance settings saved and read back after a restart.
 
 def test_the_accent_picked_is_saved_drawn_and_drawn_again_after_a_restart(q2):
     appearance(q2)
@@ -796,7 +910,7 @@ def test_the_battery_style_reaches_the_bar_at_once_and_the_lock_clock_after_a_re
     assert q2.screen.row('Clock') == 'Clock: Large' and q2.flash.get('Q2POD', 'LOCKCLOCK') == '1'
     win = lock_window(q2)
     assert not q2.screen.shown[q2.screen.lookup(win, 'label_battery')]  # Battery: Icon shows no percent
-    appearance(q2)
+    appearance(q2, 'Status Bar')
     q2.screen.click('Battery')
     assert q2.screen.row('Battery') == 'Battery: Percent' and q2.flash.get('IPOD', 'BATTERY') == '1'
     assert invalidated(q2)[-1] == (bar, 0)  # the bar repaints
@@ -1251,6 +1365,7 @@ def test_full_charge_once_can_be_chosen_before_the_limit_and_only_for_this_cable
     cable.value, level.value = 1, O['CHARGE_STOP'] - 1
     q2.var('fw_ctx_g_power_chargestate', C.c_int).value = 1
     q2.open('systemset/powermanager_page')
+    q2.screen.click('Battery & Charging')
     q2.screen.click('Charge Limit')
     q2.screen.click('Full Charge Once')
     q2.loop()
@@ -1274,6 +1389,7 @@ def test_full_charge_once_leaves_the_saved_limit_on(q2, end):
     state = q2.var('fw_ctx_g_power_chargestate', C.c_int)
     cable.value, level.value, state.value = 1, stop, 1
     q2.open('systemset/powermanager_page')
+    q2.screen.click('Battery & Charging')
     q2.screen.click('Charge Limit')
     q2.loop()
     assert q2.fw.calls('switch_charge_enable')[-1][1][0] == 0
@@ -1297,6 +1413,7 @@ def test_full_charge_once_leaves_the_saved_limit_on(q2, end):
         q2.var('g_usbdet_value').value = 1
         q2.var('fw_ctx_g_power_capacity', C.c_int).value = stop + 1
         q2.open('systemset/powermanager_page')
+        q2.screen.click('Battery & Charging')
     q2.loop(ms=1)  # don't wait another five seconds for the limit
     assert q2.screen.switch('Charge Limit') == 'switch_on'
     assert q2.screen.switch('Full Charge Once') == 'switch_off'
@@ -1310,6 +1427,7 @@ def test_a_charge_limit_chosen_on_power_holds_charging_between_its_resume_and_st
     q2.fw.var('fw_ctx_g_power_chargestate', C.c_int).value = 1  # charging
     q2.loop()
     q2.open('systemset/powermanager_page')
+    q2.screen.click('Battery & Charging')
     assert q2.screen.switch('Charge Limit') == 'switch_off'
     q2.screen.click('Charge Limit')
     assert q2.screen.switch('Charge Limit') == 'switch_on' and q2.flash.get('Q2POD', 'CHARGELIMIT') == '1'
@@ -1699,7 +1817,7 @@ def test_control_device_volume_hands_the_volume_to_the_headset_and_follows_its_k
     q2.loop()
     q2.loop(ms=500)
     assert headset.level == 64 and q2.var('g_volume').value == 55  # Off: each keeps its own
-    q2.build('ringnav_btrows', 'bluetooth_page', 'scroll_view_bluetooth',  # System settings → Bluetooth
+    q2.build('ringnav_btrows', 'bluetooth_page', 'scroll_view_bluetooth',  # System settings → Wireless → Bluetooth
              *((f'stock_{i}', 'list_item', 'scroll_view_bluetooth') for i in range(5)))
     q2.screen.click('Bluetooth Options')
     q2.screen.click('Control Device Volume')

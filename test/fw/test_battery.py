@@ -289,7 +289,7 @@ def test_the_graph_runs_by_time_up_to_now(fw, q2):
 
 
 class Page:
-    """Power's Battery History page on stubs: its rows' labels, a row's tap and the toasts."""
+    """Battery & Charging's Battery History page on stubs: its rows' labels, a row's tap and the toasts."""
     def __init__(self, fw):
         self.fw, self.texts, self.children, self.items, self.toasts, self.boxes = fw, {}, {}, [], [], {}
         self.buffers, self.lists = [], []

@@ -43,7 +43,7 @@ Hold Return to jump to Now Playing from a list. Hold it again to go back. [Learn
 
 ### Revisit Setup or back up your preferences
 
-Open **System settings → Reset Settings**.
+Open **System settings → Backup & Reset**.
 
 - **Run Setup Again** opens the same walkthrough. You can leave with **Skip**. Only the settings you change are saved.
 - **Export Settings** saves `Q2 Pod Settings.q2` at the top of the SD card. The Q2 asks before replacing it. Copy the file to your computer to keep a second backup.

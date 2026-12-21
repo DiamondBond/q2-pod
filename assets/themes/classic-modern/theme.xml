@@ -17,7 +17,7 @@
        (coverflow_home.c pane_art) and the caption quiet in the system's face -->
   <view name="home"><element name="pane" light.stops="#f2f2f7 0, #f2f2f7 100" count_px="17"/></view>
   <!-- Any <option> replaces the inherited list. Classic Modern starts with Minimal's bar and a clock only on Home. -->
-  <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Minimal"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
+  <option key="STATUSBAR" label="Style" default="Theme" preset="Minimal"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
   <option setting="time_title" preset="home"/>
   <option key="SHOWQ2POD" label="Show Wordmark" default="On"><value label="Off"/><value label="On"/></option>
   <option setting="light" preset="on" keep="auto"/>

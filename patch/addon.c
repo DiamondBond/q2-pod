@@ -370,7 +370,7 @@ int addon_secrets(char *id, char *name, int scan) {
 }
 
 /* An app row's accessor: row k's app's field, 0 past the row's end (Streaming's, the Library's,
- * Network's and Games' rows). */
+ * Network Services and Games rows). */
 #define ROW_FIELD(fn, row, field)                                                                  \
     const char *fn(int k) { return k >= 0 && k < ap.cnt[row] ? ap.a[ap.rows[row][k]].field : 0; }
 ROW_FIELD(addon_name, ROW_STREAMING, name)
@@ -389,7 +389,7 @@ const char *addon_slot_id(int i) {
 /* Library's Apps rows (addon_apps): how many, the card read again, then one's name. */
 int addon_libs(void) { return addon_scan(), ap.cnt[ROW_LIBRARY]; }
 ROW_FIELD(addon_lib_name, ROW_LIBRARY, name)
-/* System settings → Network's card rows (netservice.c ringnav_netservice, row=network): how many,
+/* System → Network Services card rows (netservice.c ringnav_netservice, row=network): how many,
  * the card read again, then one's name and icon. */
 int addon_network(void) { return addon_scan(), ap.cnt[ROW_NETWORK]; }
 ROW_FIELD(addon_network_name, ROW_NETWORK, name)
@@ -1224,7 +1224,7 @@ static void game_end(void) {
  * after it on a row. */
 const char *addon_where(const char *id) {
     static const char *const where[] = { N_("Streaming"), N_("Library's Games"),
-                                         N_("Library's Apps"), N_("Network settings") };
+                                         N_("Library's Apps"), N_("Network Services") };
     slots_read();
     app_t *a = found(id);
     if (!a || !a->present) return tr(where[ROW_STREAMING]);

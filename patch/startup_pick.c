@@ -1,4 +1,4 @@
-/* Display → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
+/* System → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
  * Default, then the card's GIFs in bootanimations by file name, the one in use ticked. A GIF past
  * the limits (startup_fits) is refused with a toast as it is picked; one within them is copied as
  * it is (busybox cp) into the slot BOOT_GIF does not name, as SP_GIF, and S90play plays it at its

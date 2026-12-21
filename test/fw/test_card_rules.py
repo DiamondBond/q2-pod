@@ -704,7 +704,7 @@ def home(fw, card):
 
 @pytest.mark.parametrize('t', ['minimal', 'modern'])
 def test_hidden_rows_go_last_in_order_and_take_no_taps(fw, home, t):
-    """A rule's hides and Home's own (the Shortcut row with no Rockbox on the card, Hide Folder) go last, in HOME_ROWS'
+    """A rule's hides and Home's own (the Shortcut row with no Rockbox on the card, Show Folder off) go last, in HOME_ROWS'
     order, the rest in it; that holds at the next layout, Rockbox there now. Today's restack alone puts the Shortcut row
     at its fixed index, among rows a rule sent last."""
     h = home(b'hide btn_playing', b'hide btn_stream', t=t, SHORTCUT=0, HIDEFOLDER=1)

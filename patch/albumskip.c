@@ -1,4 +1,4 @@
-/* Album Skip (docs/internals.md#album-skip): Playback → Library & Folders' switch, off by default.
+/* Album Skip (docs/internals.md#album-skip): Playback → Resume & Skip switch, off by default.
  * A queue that is one album, played from the Albums page, an artist's album grid or Cover Flow,
  * plays the next album of that page's order when it ends by itself in List Play. The idea is M1+
  * Music's Continue Playing (MIT); no code is taken from it.

@@ -232,7 +232,7 @@ typedef struct {
     const scheme_t *light; /* [n_schemes] each scheme's light half; == schemes when the theme states
                               no final value (Minimal, Classic) */
     unsigned char n_schemes; /* ACCENT_N, then any the theme adds */
-    const option_t *opts;    /* Appearance rows after Theme, in order */
+    const option_t *opts;    /* options available to Appearance and its groups */
     unsigned char n_opts;
     unsigned undeclared;     /* SETTING_* bits of the theme options it does not declare */
     unsigned char np_layout; /* NP_* */

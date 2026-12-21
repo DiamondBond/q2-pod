@@ -1,10 +1,11 @@
 # Changelog
 
 - **2.0.7**:
+  - Open **Appearance** directly from **System**. Playback groups related settings together. To show a Library row, turn it on in **Playback → Library & Folders → Show in Library**. Your existing choices carry over.
   - Card themes can move the **Now Playing** page dots, adjust margins and text colours on the lyrics, track details and visualizer pages, and keep **Left** or **Centred** selected while the theme is active.
   - If a switch away from **NOS** reaches only some of the DACs, the Q2 tries your chosen filter again the next time they power up.
   - When the album cover fills the screen, turning the wheel now shows the exact volume beside the bar.
-  - Under **Display → Appearance → Now Playing**, **Left** and **Centred** each remember whether to show the status bar. **Centred** lets you switch **Fade Buttons** and **Coloured Background** on or off separately. If you used **Centred 1.x**, you keep the plain background, visible controls and status bar.
+  - Under **System → Appearance → Now Playing**, **Left** and **Centred** each remember whether to show the status bar. **Centred** lets you switch **Fade Buttons** and **Coloured Background** on or off separately. If you used **Centred 1.x**, you keep the plain background, visible controls and status bar.
   - Press **Centre + Return** together and release to open or close Quick Settings. Under **System settings → Controls → Shortcut Gesture**, choose an app, System Settings, Playback Settings, a Shortcut destination or None.
   - Card apps that control the player can open **Now Playing** after you pick a song. Press **Return** once to go back to the app’s covers or list.
   - Hold Play/Pause on the first song and choose **Start Selection**. Turn the wheel to the last song and hold Play/Pause again. **Add Selection to Playlist** and **Cancel Selection** now appear at the top of the menu.

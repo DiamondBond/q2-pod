@@ -1840,9 +1840,9 @@ static int playlists_front(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Playlists, when Display's Playlist View is Cover Flow (playlists.c opens them over the Playlists
- * page): lists (p_deque_playlist), the containers, as covers, which the page copies; their art
- * playlist_art.c's, each cover filled in as its file is made. 0 when there are none. */
+/* Playlists, when Playlist View in Library & Folders is Cover Flow (playlists.c opens them over the
+ * Playlists page): lists (p_deque_playlist), the containers, as covers, which the page copies;
+ * their art playlist_art.c's, each cover filled in as its file is made. 0 when there are none. */
 int coverflow_playlists(void *lists) {
     void *mine = lists && deque_size(lists) ? _create_deque("stSongInfo") : 0;
     if (!mine) return 0;

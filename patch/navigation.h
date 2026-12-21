@@ -108,13 +108,12 @@ typedef struct {
     widget_t *rt_page;
     void *rt_list;
     int dark; /* 1: the backlight was off at the last UI loop pass; 2: a centre press woke it */
-    /* Power's Charge limit (read once from config.ini's Q2POD), the value labels of that row
-     * and Artists, and the poll: charging is held off at the limit;
-     * last_input times the screen-on idle. year_old: Year order, oldest first. resume:
-     * Bluetooth's Resume on connect on. hold_home: Hold Return goes Home. standby_limit: Standby
-     * limit's choice.
-     * smart_wifi: Power's Smart Wi-Fi on (smart_poll). big_library: Display's Fast Navigation
-     * on. playlist_cf: Playlists open as Cover Flow. */
+    /* Battery & Charging's Charge Limit (read once from config.ini's Q2POD), the value labels of
+     * that row and Artists, and the poll: charging is held off at the limit; last_input times the
+     * screen-on idle. year_old: Year order, oldest first. resume: Bluetooth's Resume on connect on.
+     * hold_home: Hold Return goes Home. standby_limit: Standby limit's choice. smart_wifi: Power's
+     * Smart Wi-Fi on (smart_poll). big_library: Cover Flow's Fast Navigation on. playlist_cf:
+     * Playlists open as Cover Flow. */
     int pod_read, charge_limit, wake_double, wake_pass, wake_eat,
         wake_down, /* 1: the held Centre press passes; 2: it is dropped */
         charge_held, artist_cf, year_old, resume, lock_clock, artist_az, hold_home, standby_limit,
@@ -341,7 +340,7 @@ enum {
     DISPLAY_COVERFLOW,
     DISPLAY_CONTROLS,
     DISPLAY_THEMES,
-    DISPLAY_HIDE,
+    DISPLAY_SHOW_LIBRARY,
     DISPLAY_SHORTCUT,
     DISPLAY_STARTUP,
     DISPLAY_ACCENT,
@@ -352,7 +351,12 @@ enum {
     DISPLAY_CUSTOM,
     DISPLAY_PINNED,
     DISPLAY_VARIANT,
-    DISPLAY_BT_OPTIONS
+    DISPLAY_BT_OPTIONS,
+    DISPLAY_HOME,
+    DISPLAY_STATUS,
+    DISPLAY_PLAYING,
+    DISPLAY_CHARGING,
+    DISPLAY_TAGS
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -493,7 +497,7 @@ unsigned rec_hash(void *r);
 unsigned queue_hash(void *q);
 extern const unsigned char qm_by[3];
 int class_query(unsigned cls, void *r);
-/* tag_split.c: Split Artists and Split Genres (Library & Folders; the switches and the test are in
+/* tag_split.c: Split Artists and Split Genres (Tags & Sorting; the switches and the test are in
  * peq.h). The Artists or Genres list, split in place; a query's SQL with its like terms widened
  * (0: unchanged). */
 int tag_split_list(int cls, void *list);
@@ -852,7 +856,7 @@ void vol_paint(widget_t *top, canvas_t *canvas);
 void vol_mark(canvas_t *canvas, unsigned color, int x, int y);
 void limit_mark(canvas_t *canvas, unsigned color, int x, int w, int y, int max);
 
-/* netservice.c: System settings → Network's card app rows */
+/* netservice.c: System → Network Services card app rows */
 int ringnav_netservice(void *win, void *ctx);
 
 /* addon_bar.c: a card app's status bar icon, shown while room (bar_sync) */
@@ -885,7 +889,7 @@ static inline __attribute__((always_inline)) unsigned article(const char *s) {
     return s[n] == ' ' && (unsigned char)s[n + 1] > ' ' ? n + 1 : 0;
 }
 
-/* albumskip.c: Album Skip (Playback → Library & Folders). browsed: ringnav_album_detail's row of
+/* albumskip.c: Album Skip (Playback → Resume & Skip). browsed: ringnav_album_detail's row of
  * list (cls its class) and Cover Flow's (0xff10); loaded: ringnav_load's queue and type, after
  * stock's load; next: playback.c's natural list end, 1 when the next album's tracks replace the
  * queue and the caller starts them */
@@ -918,7 +922,7 @@ void accent_preview(canvas_t *canvas);
 void custom_selection(canvas_t *canvas, const scheme_t *s, rect_t *r, int radius, int pressed);
 void accent_paint(widget_t *row, canvas_t *canvas);
 
-/* startup_pick.c: Display's Startup Screen picker (settings.c ringnav_display) */
+/* startup_pick.c: Appearance's Startup Screen picker (settings.c ringnav_display) */
 void startup_rows(widget_t *view);
 int startup_offered(void);    /* startup_pick.c: a GIF to pick, or one in use */
 void startup_card_away(void); /* navigation.c ringnav_usbmode ends its job */
@@ -939,7 +943,7 @@ int told_once(const char *src, const char *seen, const char *tmp);
 int shutdown_asked(void);
 extern const char *const shutdown_names[SHUTDOWN_TIMES];
 
-/* settings_backup.c: Reset Settings' card backup */
+/* settings_backup.c: Backup & Reset's card backup */
 int settings_transfer(void *ctx, event_t *event);
 int saved_rgb(const theme_t *T);
 int save_accent(const theme_t *T, int value, unsigned rgb);
@@ -959,7 +963,7 @@ void window_split_register(void);
 /* usb_charge.c: wrappers for charging, configuration loading and USB gadget dispatch. */
 int ringnav_usb_charge(int on), usb_charge_held(void), usb_charge_wanted(void);
 unsigned usb_unplugs(void);
-void usb_charge_row(widget_t *win, widget_t *view); /* Power's USB DAC Charging */
+void usb_charge_row(widget_t *win, widget_t *view); /* Battery & Charging's USB DAC Charging */
 void sleep_row(widget_t *win); /* sleep_row.c: Power's Sleep Timer row, its time left */
 void row_label(widget_t *label, const char *text); /* settings.c: a settings row's "Title: value" */
 int ringnav_usb_config(void), ringnav_usb_detect(void), ringnav_usb_status(void);

@@ -112,7 +112,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/js-surya/q2-tailscale">Tailscale</a></b></td>
-    <td>Puts the Q2 on your tailnet, so its apps reach your own music server from anywhere: sign in with a QR code, MagicDNS names, Taildrop to the card, in <b>System settings → Network → Tailscale</b>.</td>
+    <td>Puts the Q2 on your tailnet, so its apps reach your own music server from anywhere: sign in with a QR code, MagicDNS names, Taildrop to the card, in <b>System settings → Network Services → Tailscale</b>.</td>
     <td></td>
   </tr>
   <tr valign="top">
@@ -122,12 +122,12 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-devices">Devices</a></b></td>
-    <td>An Xbox controller turns the wheel and presses the Q2's buttons, a Bluetooth remote plays, pauses and skips, and card games can read the whole controller. Pair it in <b>System settings → Bluetooth</b>; it runs while Bluetooth is on.</td>
+    <td>An Xbox controller turns the wheel and presses the Q2's buttons, a Bluetooth remote plays, pauses and skips, and card games can read the whole controller. Pair it in <b>System settings → Wireless → Bluetooth</b>; it runs while Bluetooth is on.</td>
     <td></td>
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/lampsonlnguyen/q2-toolbox">Toolbox</a></b></td>
-    <td>Wallpaper collections (Ambient shows them behind its music), Lock Screen pictures, fonts, the Now Playing background, default album art and the startup screen in one place, in <b>Library → Apps → Toolbox</b>. For a saved boot GIF, leave Toolbox and select the GIF in <b>System settings → Display → Appearance → Startup Screen</b>. For other picks, run <b>Library → Apps → Apply Toolbox Changes</b> and set it in <b>System settings → Power → Boot to</b> to keep them after a restart.</td>
+    <td>Wallpaper collections (Ambient shows them behind its music), Lock Screen pictures, fonts, the Now Playing background, default album art and the startup screen in one place, in <b>Library → Apps → Toolbox</b>. For a saved boot GIF, leave Toolbox and select the GIF in <b>System settings → Appearance → Startup Screen</b>. For other picks, run <b>Library → Apps → Apply Toolbox Changes</b> and set it in <b>System settings → Power → Boot to</b> to keep them after a restart.</td>
     <td></td>
   </tr>
   <tr valign="top">
@@ -182,7 +182,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/YoYoGavri/q2-tunnel">Home Tunnel</a></b></td>
-    <td>Use Snapify, Jellyfin or Plex away from home with the same server addresses. You need a tunnel server at home. Open <b>System settings → Network → Home Tunnel</b>. It runs as root to set up those addresses. If internal storage is unavailable, the private key can remain on the card and setup may fail to reload.</td>
+    <td>Use Snapify, Jellyfin or Plex away from home with the same server addresses. You need a tunnel server at home. Open <b>System settings → Network Services → Home Tunnel</b>. It runs as root to set up those addresses. If internal storage is unavailable, the private key can remain on the card and setup may fail to reload.</td>
     <td><a href="https://github.com/YoYoGavri/q2-tunnel#set-up">Setup</a></td>
   </tr>
   <tr valign="top">
@@ -192,7 +192,7 @@
   </tr>
 </table>
 
-**Themes:** the App Store's **Themes** tab installs themes from [q2-pod-themes](https://github.com/DiamondBond/q2-pod-themes); pick one in **System settings → Display → Appearance → Theme**.
+**Themes:** the App Store's **Themes** tab installs themes from [q2-pod-themes](https://github.com/DiamondBond/q2-pod-themes); pick one in **System settings → Appearance → Theme**.
 
 **Extras**
 

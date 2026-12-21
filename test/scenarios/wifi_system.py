@@ -1,5 +1,6 @@
 """Smart Wi-Fi's radio waits, the boot logo, Boot to, System settings' rows and Languages."""
 from q2emu import *
+from langpack import read_table
 
 # A radio that can't come back (stock's own gate shut: the first scan not taken) still runs the press
 # SMART_CONNECT_MS on, unheld, so it fails as without Smart Wi-Fi instead of waiting again.
@@ -76,11 +77,9 @@ assert m.nodes[label]['text']=='Boot to: Q2 Pod' and '/mnt/data/boot-target' not
 # Wheel centre reaches Boot to through the existing selection/dispatch path.
 m,button,label=boot_row(); view=m.nodes[m.top]['children'][0]; view=m.nodes[view]['children'][0]
 m.paint(view)
-for _ in range(9): m.call()  # stock's two, our seven, then Boot to
+for _ in range(6): m.call()  # stock's two, our four, then Boot to
 assert m.confirm()==11 and m.dispatched()[0][1]==button; passed()
-# System settings: stock V1.39's ten rows, its Language (English only for now), Wheel Function, In-Vehicle, General and System hidden, which the wheel
-# skips; Controls added, and the four rows stock moved to its System page, opening stock's pages, so the
-# list reads as it did, then Tips under About and Certification last. Boot to is Power's now.
+# System keeps Language conditional and hides stock's rows 5–9, including Certification (now in About).
 for mode in (0o100755,0):
     m=BootMachine({}); m.rockbox_mode=mode; m.restack=True
     m.handlers[int(manifest['patch_symbols']['stock_systemset_trampoline'],16)]='stock_systemset'
@@ -88,12 +87,14 @@ for mode in (0o100755,0):
     view=m.node('scroll_view','scroll_view_sysset',entries.copy())
     m.top=m.node('window','sysset_page',[m.node('list_view','list_view_sysset',[view])])
     assert m.call(address=HOOKS['systemset_sysset_page_init'][0],args=(m.top,5,0,0),gap=0)==0
-    kids=m.nodes[view]['children']; assert len(kids)==15
-    assert [kids.index(e) for e in entries]==[6,0,1,2,4,9,10,11,12,14]  # Language, hidden, after Date and Time; the hidden four before About; Certification last
-    assert [m.nodes[e]['visible'] for e in entries]==[0,1,1,1,1,0,0,0,0,1]
-    controls,date,update,reset,about=(m.nodes[kids[i]]['children'][0] for i in (3,5,7,8,13))
-    assert m.nodes[m.nodes[controls]['children'][1]]['text']=='Controls'  # Tips is About's own row now
-    f,ctx=m.handler(controls,O['EVT_CLICK']); assert f==payload_syms['display_open'] and ctx==3
+    kids=m.nodes[view]['children']; assert len(kids)==16
+    assert [kids.index(e) for e in entries]==[7,0,1,2,5,11,12,13,14,15]
+    assert [m.nodes[e]['visible'] for e in entries]==[0,1,1,1,1,0,0,0,0,0]
+    assert sum(m.nodes[r]['visible'] for r in kids)==10
+    appearance,controls,date,update,reset,about=(m.nodes[kids[i]]['children'][0] for i in (3,4,6,8,9,10))
+    for b,text,sub in ((appearance,'Appearance',1),(controls,'Controls',3)):
+        assert m.nodes[m.nodes[b]['children'][1]]['text']==text
+        assert m.handler(b,O['EVT_CLICK'])==(payload_syms['display_open'],sub)
     for b,key,page in ((date,'system_time','systemset/datetime_page'),(update,'system_update','systemset/fwupdate_page'),(reset,'system_reset','systemset/reset_page'),(about,'system_about','systemset/about_page')):
         f,ctx=m.handler(b,O['EVT_CLICK']); assert m.nodes[m.nodes[b]['children'][1]]['text']==key and m.nodes[m.nodes[b]['children'][0]]['image']==key
         m.calls=[]; assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==(page,None),key
@@ -103,10 +104,10 @@ for mode in (0o100755,0):
 # texts are its, by key and English, Q2 Pod's own by English alone.
 LANG_COPY='/mnt/data/q2-lang-de.tsv'
 LANG_CARD={'/mnt/mmc/.langs/q2app':b'name=Languages\nhidden=1\nlang=1\n',
-           '/mnt/mmc/.langs/lang/de.tsv':'# Deutsch\nmsg_saved\tSaved\tGespeichert\nRestart to apply?\tRestart to apply?\tNeu starten?\n'.encode()}
+           '/mnt/mmc/.langs/lang/de.tsv':'# Deutsch\nmsg_saved\tSaved\tGespeichert\nsystem_netservice\tNetwork\tNetzwerk\nsystem_reset\tReset Settings\tZurücksetzen\nRestart to apply?\tRestart to apply?\tNeu starten?\n'.encode()}
 class LangMachine(BootMachine):
     answer=10  # the confirm's OK
-    stock={'msg_saved':'Saved','msg_gone':'Gone'}  # stock's en_US table; any other key comes back as itself
+    stock=dict(read_table((B/'strings/en_US.bin').read_bytes()),msg_saved='Saved',msg_gone='Gone')
     def hook(self,u,address,size,unused):
         if address==syms['navigator_to_with_context'] and self.text(u.reg_read(REGS[0]))=='dialog/confirminfo_dialog':
             self.opened.append(('dialog/confirminfo_dialog',self.text(u.reg_read(REGS[1])+8))); self.returns(self.answer); return
@@ -153,6 +154,7 @@ stock_tr=lambda key: m.text(m.call(address=HOOKS['locale_info_tr'][0],args=(0x12
 assert [stock_tr(k) for k in ('msg_saved','msg_gone','asset English')]==['Gespeichert','Gone','asset English']
 assert m.text(m.call(address=payload_syms['tr'],args=(m.string('Restart to apply?'),0,0,0),gap=0))=='Neu starten?'
 other=m.string('Cancel'); assert m.call(address=payload_syms['tr'],args=(other,0,0,0),gap=0)==other  # the same pointer
+assert [stock_tr(k) for k in ('system_netservice','system_reset')]==['Network Services','Backup & Reset']
 m.stock={'msg_saved':'Saved!'}; assert stock_tr('msg_saved')=='Saved!'  # stock's English changed: its line no longer fits
 buttons,rows=lang_page(m); assert rows==[('unselect','English')],rows; passed()  # no card, no row to reach it by
 print('Languages: the row with a pack, the page, a pick, Cancel, the copy at the next start passed.')

@@ -119,7 +119,7 @@ def opt(setting, default=-1, preset=-1, keep=-1, values=0):
 def own(key, label, names, sets, default=-1, preset=-1):  # a theme's own option, as resolve() keeps it
     return {**opt('SETTING_OWN', default, preset), 'key': key, 'label': label, 'names': list(names), 'sets': sets and list(sets)}
 HOMELIB, ROWPREVIEW = (own(k, label, ('Off', 'On'), None, default=1, preset=1) for k, label in (('HOMELIB', 'Library on Home'), ('ROWPREVIEW', 'Row Preview')))
-STATUSBAR = own('STATUSBAR', 'Status Bar', ('Theme', 'Minimal', 'Modern', 'Classic'), None, default=0, preset=0)
+STATUSBAR = own('STATUSBAR', 'Style', ('Theme', 'Minimal', 'Modern', 'Classic'), None, default=0, preset=0)
 SHOWQ2POD = own('SHOWQ2POD', 'Show Wordmark', ('Off', 'On'), None, default=1)
 SHOWEQ = own('SHOWEQ', 'Show EQ', ('Off', 'On'), None, default=1)  # Minimal's and Modern's alone: their rows hold the EQ mark
 
@@ -1292,7 +1292,7 @@ def test_emit_own_options(tmp_path):
     assert '    { .setting = SETTING_OWN + 6, .def = 1, .preset = 1, .keep = -1, .values = 0x0 },' in classic_light_opts
     assert inc.count('.accent_slot = &st.own[3],') == 2 and 'classic_light_accent' not in inc  # Classic's key, Classic Modern's too
     assert ('const theme_key_t theme_keys[THEME_KEYS] = {\n'
-            '    { .key = "STATUSBAR", .label = "Status Bar", .names = (const char *const[]){"Theme", "Minimal", "Modern", "Classic"}, .sets = 0, .n = 4, .def = 0 },\n'
+            '    { .key = "STATUSBAR", .label = "Style", .names = (const char *const[]){"Theme", "Minimal", "Modern", "Classic"}, .sets = 0, .n = 4, .def = 0 },\n'
             '    { .key = "SHOWEQ", .label = "Show EQ", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "SHOWQ2POD", .label = "Show Wordmark", .names = (const char *const[]){"Off", "On"}, .sets = 0, .n = 2, .def = 1 },\n'
             '    { .key = "CLASSIC_LIGHT_ACCENT", .label = 0, .names = 0, .sets = 0, .n = 15, .def = 9 },\n'

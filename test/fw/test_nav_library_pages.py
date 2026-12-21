@@ -2825,7 +2825,7 @@ def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
 @pytest.mark.parametrize('config, shown', [({}, False), ({'SESSION_KEY': b'sk'}, True),
                                           ({'API_KEY': b'key', 'API_SECRET': b'sec'}, True)])
 def test_upload_scrobbles_waits_for_a_login_with_only_q2_pods_api_pair(fw, ui, config, shown):
-    """Q2 Pod's own pair alone is Network's Link Last.fm, not an Upload Scrobbles row; a session key it saved, or the
+    """Q2 Pod's own pair alone is Link Last.fm in Network Services, not an Upload Scrobbles row; a session key it saved, or the
     card's own pair (whose press opens Link Last.fm), is."""
     from test_scrobble import app_pair
     app_pair(fw)
@@ -3006,7 +3006,7 @@ def test_favourites_opens_from_its_stock_row_after_playlists_even_with_ratings_h
 
 
 def test_every_library_hide_leaves_the_rows_that_always_show(fw, ui):
-    """Hide's Library switches all on: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
+    """Show in Library switches all off: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
     rows stay in the page, hidden, named for stock's click."""
     keys = ('HIDEGENRES', 'HIDEERA', 'HIDEFAV', 'HIDERATINGS', 'HIDEADDED', 'HIDERECENT', 'HIDEPLAYED', 'HIDEHIRES', 'HIDELONG',
             'HIDEPODCASTS', 'HIDEAUDIOBOOKS', 'HIDEAPPS', 'HIDEGAMES', 'HIDESTORE', 'HIDESCROBBLES')
@@ -3194,6 +3194,7 @@ ABOUT = [('Model', 'Q2'), ('FW. Version', 'V100I'), ('Storage', '-'), ('Remainin
 
 def about(ui, rows):
     """Stock's About page: its rows, then its thanks, a 100 px item of text."""
+    ui.fw.mock('widget_set_tr_text', lambda w, key, *_: ui.text.__setitem__(w, C.string_at(key).decode()))
     win = ui.new('window_create', 0, 0, 0, 0, 0)
     view = ui.new('scroll_view_create', win, 0, 0, 375, 320)
     ui.name[view] = 'scroll_view_about'
@@ -3208,7 +3209,7 @@ def about(ui, rows):
 def about_rows(ui, view):
     """Each row's (title, value); the thanks, where it still stands, as its key alone."""
     firsts = [ui.kids[item][0] for item in ui.kids[view]]
-    return [tuple(ui.text[label] for label in ui.kids.get(first, ())) or (ui.text[first],) for first in firsts]
+    return [tuple(ui.text[label] for label in ui.kids.get(first, ()) if label in ui.text) or (ui.text[first],) for first in firsts]
 
 
 def test_about_shows_stock_s_version_and_the_payload_s_after_it_without_stock_s_thanks(fw, ui):
@@ -3217,7 +3218,9 @@ def test_about_shows_stock_s_version_and_the_payload_s_after_it_without_stock_s_
     assert fw.fn('ringnav_about', C.c_int, C.c_void_p, C.c_void_p)(win, None) == 5
     version, beta = host.tools_build.VERSION, host.tools_build.BETA
     assert about_rows(ui, view) == [ABOUT[0], ('FW. Version', host.tools_build.STOCK_VERSION), ('CFW. Version', version + (f' beta {beta}' if beta else '')),
-                                    *ABOUT[2:], ('Credits',), ('Tips',)]
+                                    *ABOUT[2:], ('system_prove',), ('Credits',), ('Tips',)]
+    assert ui.handler(ui.kids[ui.kids[view][-3]][0], EVT_CLICK)() == 0
+    assert ui.went == ['systemset/prove_page']
 
 
 CREDITS = ("Thank you to Shanling, Shanling's software team and Frankie, for the Q2 and the firmware & foundation Q2 Pod "

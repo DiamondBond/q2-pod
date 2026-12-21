@@ -499,16 +499,16 @@ enum {
     POD_FOLDERCOVER,
     POD_BIG_LIB, /* Display's Fast Navigation: Cover Flow's letters and their half copies
                     (coverflow_thumb.c, lettered, coverflow_halves); off unless the key is 1 */
-    POD_PL_CF,   /* Display's Playlist View: List or Cover Flow, as Artist View */
+    POD_PL_CF,   /* Library & Folders' Playlist View: List or Cover Flow, as Artist View */
     POD_SCAN_DURATIONS,
     POD_CF_POSITION,
-    POD_HIDE_STREAM, /* Appearance's Hide Streaming / Hide Folder (coverflow_home_layout) */
+    POD_HIDE_STREAM, /* Home Screen's Show Streaming / Show Folder (coverflow_home_layout) */
     POD_HIDE_FOLDER,
     POD_REMIND_DAILY, /* System Update's Update Notifications (netupdate_poll); netupdate.c passes
                          pod_rows 26 */
     POD_ALBUM_GRID,   /* Library & Folders' Album View: stock's value and PLAYSET key
                          (album_view_toggle) */
-    POD_HIDE_APPS,    /* Appearance's Hide Apps, Hide Games, Hide App Store and Hide Hi-Res:
+    POD_HIDE_APPS,    /* Show in Library switches for Apps, Games, App Store and Hi-Res,
                          Library's rows (home.c ringnav_localmusic) */
     POD_HIDE_GAMES,
     POD_HIDE_STORE,
@@ -525,17 +525,17 @@ enum {
                        shine, 2 Off, none while Return or the wheel unlocks */
     POD_LOCKRETURN, /* the Lock Screen's Return Unlocks: 1 (default) Return unlocks, 0 nothing */
     POD_LOCKWHEEL, /* At a Glance's Wheel Unlocks: 1 the wheel moves the knob, 0 (default) volume */
-    POD_SAMPLERATE, /* Appearance: show the audio output rate when it fits */
+    POD_SAMPLERATE, /* Status Bar: show the audio output rate when it fits */
     POD_CROSSFEED,  /* Playback: 0 Off, 1 Low, 2 Medium, 3 High; headphones and Bluetooth only */
 
-    /* Library & Folders' Split Artists and Split Genres (tag_split.c) */
+    /* Tags & Sorting's Split Artists and Split Genres (tag_split.c) */
     POD_SPLIT_ARTISTS,
     POD_SPLIT_GENRES,
-    POD_ALBUM_SKIP, /* Library & Folders' Album Skip: albumskip.c, off by default */
-    POD_DISC_HEADS, /* Library & Folders' Disc Headings: discs.c disc_head, on by default */
+    POD_ALBUM_SKIP, /* Resume & Skip's Album Skip: albumskip.c, off by default */
+    POD_DISC_HEADS, /* Tags & Sorting's Disc Headings: discs.c disc_head, on by default */
     POD_TIME24H,    /* Date & Time's 24-Hour: stock's g_time24h_flag (SYSSET TIME24H), clock.c */
     POD_BT_AUTO,    /* Bluetooth's Auto Reconnect (headset_bt_autolink), on unless the key is 0 */
-    /* Appearance's Hide Genres to Hide Upload Scrobbles: the Library's other rows (home.c
+    /* Show in Library: Genres through Upload Scrobbles (home.c
      * ringnav_localmusic); Search, Shuffle, Artists, Albums, Songs, Playlists and Update Library
      * always show. Podcasts and Audiobooks in MEDIA's order. */
     POD_HIDE_GENRES,
@@ -551,7 +551,7 @@ enum {
     POD_ADDED_ALBUMS,
     POD_TIDAL_TITLE,
     POD_NP_ANIM,
-    POD_FULL_ONCE, /* Power: bypass Charge Limit for the connected cable, never saved */
+    POD_FULL_ONCE, /* Battery & Charging: bypass Charge Limit until unplugged, never saved */
     POD_PRIVATE,
     POD_HIDE_FAV,
     POD_NIGHT_LISTENING, /* Playback: 0 Off, 1 Low, 2 High (night_listening.c) */
@@ -680,7 +680,7 @@ int addon_libs(void), addon_lib_open(void *ctx, event_t *event);
 const char *addon_lib_name(int k);
 int addon_apps(void *ctx, event_t *event), addon_apps_sync(void *win, event_t *event);
 void list_row_show(widget_t *row, int on); /* home.c: the Library's Apps row, Home's Now Playing */
-/* addon.c: System settings → Network's rows for apps whose q2app says row=network, as the Library's
+/* addon.c: System → Network Services rows for apps whose q2app says row=network, as the Library's
  * above: addon_network (how many, a scan), addon_network_name, addon_network_icon,
  * addon_network_open (ctx: its place by name). */
 int addon_network(void), addon_network_open(void *ctx, event_t *event);

@@ -1,4 +1,4 @@
-/* System settings → Network's own rows: Link Last.fm, then card apps (row=network, addon.c), a
+/* System → Network Services: Link Last.fm, then card apps (row=network, addon.c), a
  * VPN's say, after stock's rows. */
 #include "navigation.h"
 

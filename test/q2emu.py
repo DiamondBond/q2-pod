@@ -3598,10 +3598,9 @@ def drawn_list(config):
 
 from ipod import imagemagick
 
-def setting_rows(m,view):  # Accent, Home, Battery, Theme: as ringnav_display's index
-    lab=lambda r: m.nodes[m.nodes[m.nodes[r]['children'][0]]['children'][1]].get('text','')
-    kids=m.nodes[view]['children']
-    return [next(r for r in kids if lab(r).startswith(k)) for k in ('Accent','Home','Battery','Theme')]
+# Sub-pages of stock's display_page (navigation.h) and playset_page (settings.c).
+DISPLAY_HOME, DISPLAY_STATUS, DISPLAY_PLAYING, DISPLAY_CHARGING, DISPLAY_TAGS = range(17, 22)
+PLAY_RESUME, PLAY_VOLUME, PLAY_CHANNELS, PLAY_OUTPUT, PLAY_LIBRARY = range(1, 6)
 
 from ipod import AUDIT, VALUE_NAMES
 
@@ -3715,7 +3714,7 @@ def stacked_row(m,view):
 
 def row_labels(m,k):
     n=m.nodes[k]
-    if n['type']=='hscroll_label' and n.get('text') and not re.fullmatch(r'[a-z0-9_]+',n['text']): yield k
+    if n['type']=='hscroll_label' and n.get('text'): yield k
     for c in n.get('children',[]): yield from row_labels(m,c)
 def stock_rows(m,view,n):  # stock's own rows (list_item, button at x 20, its label), as its page built them
     for _ in range(n):
@@ -4748,7 +4747,7 @@ def settings_page(hook,view_name,config={},stock_rows=2,bt=1,boot=False,cls=Queu
     m=cls(); m.config.update(config); m.restack=True
     m.present.add('/mnt/data/config.ini')  # a slider page's close writes only into a settings file that is there
     if hook=='display': m.word(payload_syms['display_sub'],sub)  # 3: Controls
-    if hook=='audioset': m.word(payload_syms['playset_sub'],sub)  # 1: Library & Folders
+    if hook=='audioset': m.word(payload_syms['playset_sub'],sub)
     if boot:
         m.handlers[payload_syms['peq_boot']]='stock_peq_boot'  # FP64 storage checked by test/peq.py
         m.call(address=payload_syms['ringnav_bootmode'],args=(3,0,0,0),gap=0)  # config_init's play mode
@@ -5340,10 +5339,10 @@ def boot_row(value=None,app=True):
     assert m.calls[0][:3]==('stock_power',m.top,5)
     kids=m.nodes[view]['children']
     if not app:  # no Boot to
-        assert len(kids)==9  # stock's two, then Standby Limit, Charge Limit, Full Charge Once, USB DAC Charging, Smart Wi-Fi, In-Vehicle and Battery History
+        assert len(kids)==6  # stock's two, then Standby Limit, Battery & Charging, Smart Wi-Fi and In-Vehicle
         return m,None,None
-    assert len(kids)==10
-    button=m.nodes[kids[9]]['children'][0]
+    assert len(kids)==7
+    button=m.nodes[kids[-1]]['children'][0]
     label=m.nodes[button]['children'][1]
     return m,button,label
 def toggle_boot(m,button):
