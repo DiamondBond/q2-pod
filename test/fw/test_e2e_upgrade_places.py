@@ -1,4 +1,6 @@
 """Upgrade with a full 1.2.3 ring of listening positions, then keep listening across two restarts."""
+import pytest
+
 from test_e2e_library import PAUSED, RESUME_FILE, q2, restart  # noqa: F401 (fixtures)
 from test_nav_hold import places_file
 from test_nav_library_pages import file_key
@@ -10,6 +12,28 @@ def pause_and_save(q):
     q.call('player_play_pause')
     q.play_for(5)  # the UI loop sees the time stand still and saves it
     assert q.status == PAUSED
+
+
+@pytest.mark.parametrize('old', [870, 1200], ids=['last-30-seconds', 'past-end'])
+def test_a_shorter_replacement_starts_fresh_and_saves_its_own_place(q2, restart, old):
+    name = 'Episode.mp3'
+    path = f'{SHOW}/{name}'
+    key = file_key(path.encode())
+    other = (file_key(f'{SHOW}/Other.mp3'.encode()), 180)
+    files = {path: b'\0' * 64, RESUME_FILE: places_file((key, old), other, slots=32)}
+    q = q2(files, {path: dict(title=name, seconds=900)})
+    q.folder(SHOW)
+    q.pick_file(name)
+    q.play_for(45)
+    assert q.opened == [path] and not q.seeks and q.elapsed() == 45
+    pause_and_save(q)
+    assert files[RESUME_FILE] == places_file((key, 45), other)
+
+    q = restart(q)
+    q.folder(SHOW)
+    q.pick_file(name)
+    q.play_for(3)
+    assert q.opened == [path] and q.seeks == [45] and 45 < q.elapsed() <= 48
 
 
 def test_the_first_new_episode_keeps_all_32_old_places_and_the_oldest_can_move_again(q2, restart):
