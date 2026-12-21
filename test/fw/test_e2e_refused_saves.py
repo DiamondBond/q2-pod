@@ -87,6 +87,51 @@ def rate(q, n):
     assert key(win.value, KEY_CENTER)
 
 
+@pytest.mark.parametrize('recovers', [True, False], ids=['readable-again', 'still-unreadable'])
+def test_a_read_error_in_the_rating_picker_preserves_the_previous_table(q2, restart, recovers):
+    q = q2(*music_card())
+    q.update()
+    play(q, 'Dawn')
+    rate(q, 3)
+    q.next_key()
+    rate(q, 2)
+    files = q.disk.files
+    previous = files[RATINGS]
+    aside = RATINGS + '.bad'
+
+    q = restart(q)
+    reads = []
+
+    def error(f, *_):
+        if q.disk.handles[f][0] == RATINGS:
+            reads.append(f)
+            return 1  # the bytes arrived, but the stream reported an error
+        return 0
+
+    q.fw.mock('fw_ferror', error)
+    play(q, 'Dusk')
+    for attempt in (1, 2):
+        before = len(reads)
+        rate(q, 4)
+        assert len(reads) > before and q.toasts == [REFUSED] * attempt
+        assert files[RATINGS] == previous and aside not in files
+
+    # Reading the hearts to open the picker must not count towards the three failed saves.
+    if recovers:
+        q.fw.mock('fw_ferror', lambda *_: 0)
+    rate(q, 4)
+    assert q.toasts == [REFUSED] * 2 and hearts(q) == 4
+    assert files.get(aside) == (None if recovers else previous)
+
+    q = restart(q)
+    play(q, 'Dawn')
+    assert hearts(q) == (3 if recovers else 0)
+    q.next_key()
+    assert hearts(q) == (2 if recovers else 0)
+    q.next_key()
+    assert hearts(q) == 4 and files.get(aside) == (None if recovers else previous)
+
+
 @pytest.mark.parametrize('step', STEPS)
 def test_a_rating_the_flash_refuses_says_so_and_stays_as_it_was_until_a_save_goes_through(q2, restart, step):
     q = q2(*music_card())
