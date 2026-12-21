@@ -770,12 +770,49 @@ def test_stamps_cut_at_a_record_read_those_songs_again(lib):
     assert not lib.drops and len(lib.read) == 4 and lib.rows() == sorted(lib.card)
 
 
-def test_stamps_that_cant_be_read_or_written(lib):
+@pytest.mark.parametrize('fault', ['open', 'header', 'records', 'close', 'busy', 'io', 'back'])
+def test_a_quick_scan_interrupted_while_loading_keeps_the_library_for_a_retry(lib, fault):
     lib.scan()
-    lib.fw.mock('fw_ferror', lambda *_: 1)
+    before = list(lib.disk.execute('select * from songtable order by id'))
+    stamps = lib.files.files[STAMPS]
+    changed = f'{ROOT}/A/0.flac'
+    lib.card[changed][1:] = [6, 'Changed']
+    if fault == 'open':
+        lib.files.fail_open = 5  # EIO
+    elif fault in ('header', 'records', 'back'):
+        def short(out, size, count, f, *_):
+            if fault == 'back':
+                lib.stop.value = 1
+            elif fault == 'header' or count > len(MAGIC):
+                count = 3  # short header or partial record
+            return lib.files.fread(out, size, count, f)
+        lib.fw.mock('fw_fread', short)
+        lib.fw.mock('fw_ferror', lambda *_: fault != 'back')
+    elif fault == 'close':
+        lib.fw.mock('fw_fclose', lambda f, *_: lib.files.fclose(f) or -1)
+    else:
+        lib.refuse = lambda sql: (5 if fault == 'busy' else 10) if sql.startswith(b'select id,fileurl') else 0
+    lib.stop_at = 1  # Back at the first song would leave just one row after a drop
     lib.scan()
-    assert lib.drops == 1
+    assert not lib.drops and not lib.wrote() and not lib.files.open
+    assert list(lib.disk.execute('select * from songtable order by id')) == before
+    assert lib.files.files[STAMPS] == stamps
+
+    lib.stop_at = None
+    lib.files.fail_open = 0
+    lib.fw.mock('fw_fread', lib.files.fread)
+    lib.fw.mock('fw_fclose', lib.files.fclose)
     lib.fw.mock('fw_ferror', lambda *_: 0)
+    lib.refuse = lambda sql: 0
+    lib.scan()
+    assert not lib.drops and lib.read == [changed] and 'Changed' in lib.rows('name')
+    assert lib.rows('id') == [row[0] for row in before] and lib.stamps() == len(before)
+    lib.scan()
+    assert not lib.read and not lib.wrote()
+
+
+def test_a_failed_stamp_rename_discards_the_old_stamps(lib):
+    lib.scan()
     lib.files.fail_rename = True
     lib.card[f'{ROOT}/A/0.flac'][1] = 6
     lib.scan()
@@ -791,17 +828,19 @@ def test_a_library_that_cant_be_taken_row_by_row_makes_a_full_scan(lib, spoil):
     assert lib.drops == 1 and lib.rows() == sorted(lib.card)
 
 
-def test_a_library_that_cant_be_read_makes_a_full_scan(lib):
+def test_a_corrupt_library_makes_a_full_scan(lib):
     lib.scan()
     lib.refuse = lambda sql: 11 if sql.startswith(b'select') else 0
     lib.scan()
     assert lib.drops == 1 and len(lib.rows()) == 6
 
 
-def test_a_database_that_wont_open_scans_nothing(lib):
-    lib.fw.mock('toolsInitDatabase', lambda *_: -1)
-    lib.fw.mock('toolsLoadAllFile', lambda *_: pytest.fail('walked'))
-    assert lib.fw.fn('library_update', C.c_int, C.c_char_p, C.c_void_p)(ROOT.encode(), 1) == 1
+def test_a_database_that_wont_open_is_not_opened_again_to_drop_it(lib):
+    lib.scan()
+    stamps = lib.files.files[STAMPS]
+    lib.fw.mock('toolsInitDatabase', lambda db, table, drop, *_: lib.init(db, table, drop) if drop else -1)
+    lib.scan()
+    assert not lib.drops and not lib.read and lib.files.files[STAMPS] == stamps
 
 
 def test_an_older_drop_flag_is_stocks_own_scan(lib):

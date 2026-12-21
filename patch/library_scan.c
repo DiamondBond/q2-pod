@@ -1,7 +1,7 @@
 /* Update Library reads the tags of new and changed files only. Stock's walk lists the card as
  * before; a file the library holds is told unchanged by its size and time, kept from the last scan
- * in /mnt/data/q2-scan, and costs no tag read and no SQL. Anything doubtful makes the scan a full
- * one, as stock's. See docs/internals.md, "Quick scan". */
+ * in /mnt/data/q2-scan, and costs no tag read and no SQL. A missing or invalid cache makes the
+ * scan full. A read error leaves the library for a retry. See docs/internals.md, "Quick scan". */
 #include "navigation.h"
 
 /* Raise SCAN_VERSION when what a scan stores for a song changes (tags.c, xiph.c, a stock rebase):
@@ -142,27 +142,29 @@ static int stamps_read(void *f) {
             if (i < ls.n && ls.known[i].key == key) ls.known[i++].stamp = r->stamp;
         }
     }
-    return !ferror(f);
+    return 1;
 }
-/* Check the stamp header before reading and sorting the whole library. A missing index
- * means stock rebuilt the table, or a scan stopped before the indexes were back. */
+/* 1 quick, 0 rebuild, -1 stop without dropping the table. Check the header before reading and
+ * sorting the library. A missing index means stock rebuilt it or a scan stopped too early. */
 static int scan_load(void) {
     char magic[8];
     void *f = fopen(SCAN_FILE, "rb");
-    if (!f) return 0;
-    int ok = fread(magic, 1, sizeof magic, f) == sizeof magic &&
-             !memcmp(magic, SCAN_MAGIC, sizeof magic) &&
-             !sqlite3_exec(P(SHARED_DB, 0),
-                           SONG_ROWS " where exists(select 1 from sqlite_master where "
-                                     "name='songtable_album')",
-                           row_known, 0, 0) &&
-             ls.n;
-    if (ok) {
-        qsort(ls.known, ls.n, sizeof *ls.known, song_order);
-        ok = stamps_read(f);
+    if (!f) return *__errno_location() == 2 /* ENOENT */ ? 0 : -1;
+    int ok = 0;
+    if (fread(magic, 1, sizeof magic, f) == sizeof magic &&
+        !memcmp(magic, SCAN_MAGIC, sizeof magic)) {
+        int error = sqlite3_exec(P(SHARED_DB, 0),
+                                 SONG_ROWS " where exists(select 1 from sqlite_master where "
+                                           "name='songtable_album')",
+                                 row_known, 0, 0);
+        if (!error && ls.n) {
+            qsort(ls.known, ls.n, sizeof *ls.known, song_order);
+            ok = stamps_read(f);
+        } else if (error && error != 4 /* row_known aborted */ && error != 11 /* corrupt */)
+            ok = -1;
     }
-    fclose(f);
-    return ok;
+    if (ferror(f)) ok = -1; /* even a short header or partial record can be an I/O error */
+    return fclose(f) ? -1 : ok;
 }
 
 /* Every row's stamp for the next scan, by key; a stamp whose row was not kept is never used. A
@@ -382,16 +384,19 @@ int library_update(void *path, void *drop) {
     if (!path || !drop) return stock_scan_all_trampoline(path, drop);
     memset(&ls, 0, sizeof ls);
     ls.root = path;
-    ls.quick = !full && toolsInitDatabase(SCAN_DB, "songtable", 0, 0) == 1 && scan_load();
-    if (!ls.quick) free(ls.known), ls.known = 0, ls.n = ls.cap = 0;
-    int stopped = toolsGetUserStop(); /* Back meanwhile: toolsClearDbCount would forget it */
-    if (!stopped && !ls.quick) {
-        unlink(SCAN_FILE); /* before its rows go */
-        stopped = toolsInitDatabase(SCAN_DB, "songtable", 1, 0) != 1;
+    if (!full) {
+        if (toolsInitDatabase(SCAN_DB, "songtable", 0, 0) != 1) return 1;
+        ls.quick = scan_load();
     }
-    if (stopped) {
+    if (ls.quick < 0 || toolsGetUserStop()) { /* toolsClearDbCount would forget Back */
+        if (!full) toolsDatabaseCommit();
         free(ls.known);
         return 1;
+    }
+    if (!ls.quick) {
+        free(ls.known), ls.known = 0, ls.n = ls.cap = 0;
+        unlink(SCAN_FILE); /* before its rows go */
+        if (toolsInitDatabase(SCAN_DB, "songtable", 1, 0) != 1) return 1;
     }
     toolsClearDbCount();
     __atomic_store_n(&untagged, 0, __ATOMIC_RELEASE);
