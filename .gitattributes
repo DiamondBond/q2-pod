@@ -2,3 +2,5 @@
 *.sh text eol=lf
 assets/web/q2cgi text eol=lf
 test/coverage/cc text eol=lf
+# The App Store matches each repository up to the newline, byte for byte.
+assets/icons/store.list text eol=lf

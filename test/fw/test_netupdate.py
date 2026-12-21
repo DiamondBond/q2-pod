@@ -4042,7 +4042,7 @@ def test_an_install_started_behind_the_update_s_dialog_is_waited_for_at_its_rebo
     assert sh.cancel == 1 and slept == [100000] * 2 and len(fw.calls('stock_reboot_trampoline')) == 1
 
 
-@pytest.mark.parametrize('theme', (b'0', b'1', b'2'))  # Minimal, Classic, Modern
+@pytest.mark.parametrize('theme', (b'0', b'1', b'2', b'3', b'4'))  # Minimal, Classic, Modern, Classic Modern, Compact
 def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     from test_games import Canvas, grey, tone, words
     Config(fw, THEME=theme)
@@ -4069,7 +4069,7 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     ops, texts = painted(row)
     assert texts == ['UPDATE'] and {o.kind for o in ops} == {'text'}  # the state, a word alone: no tile, no box
     # Classic's face draws smaller at a px than stock's: its sizes take its rows' step, 27 to 20
-    assert {o.px for o in ops} == {16 if theme == b'1' else 12}
+    assert {o.px for o in ops} == {16 if theme in (b'1', b'3') else 12}
     assert words(ops)[0][1] == (0xffffffff if theme == b'0' else tone(fw, 0))  # in the accent, Minimal's in white
     y, h = words(ops)[0][2][1::2]
     assert 2 * y + h == C.c_int.from_address(row + O['W_H']).value  # centred on the row's middle
@@ -4083,11 +4083,18 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, -1)
     assert painted(row)[0] == []  # busy: the second line says it
     props[row, b'_icon'] = 9
-    draws = []
+    draws, loads = [], []
+    fw.mock('widget_load_image', lambda w, path, *_: loads.append(C.string_at(path)) or 0)
     fw.mock('canvas_draw_image', lambda c, bm, src, dst, *_: draws.append(
         [tuple((C.c_int * 4).from_address(p)) for p in (src, dst)]) or 0)
     painted(row)  # busy rows keep their icon
-    assert draws == [[(40, 40, 40, 40), (20, 6, 40, 40) if theme == b'1' else (36, 12, 40, 40)]]
+    dst = (20, 6, 40, 40) if theme in (b'1', b'3', b'4') else (36, 12, 40, 40)
+    assert loads == [b'file:///release/assets/default/raw/images/xx/store.png'] and draws == [[(40, 40, 40, 40), dst]]
+    props[row, b'_icon'] = 0
+    fw.fn('store_state', None, C.c_void_p, C.c_int)(row, ST_INSTALL)
+    assert painted(row)[1] == ['INSTALL'] and draws[-1] == [(0, 0, 40, 40), dst]
+    fw.mock('widget_load_image', lambda *_: -1)
+    assert painted(row)[1] == ['INSTALL'] and len(draws) == 2
     fw.var('app_store__tabs_page', C.c_void_p).value = 0
     assert painted(row)[0] == []  # the page closed: nothing
 
@@ -4585,17 +4592,20 @@ def test_a_checks_age_counts_the_time_slept_in_standby(fw):
     assert s.sh.job == JOB_CHECK  # over SH_STALE_MS old: checked again
 
 
-def test_an_armed_line_runs_to_the_rows_end_with_no_state_beside_it(fw):
-    """An armed row's line, "Press again to remove", has the room the state's word leaves."""
+@pytest.mark.parametrize('icon', [-1, 0, 9])  # theme, fallback, listed app
+def test_an_armed_line_runs_to_the_rows_end_with_no_state_beside_it(fw, icon):
+    """The confirmation uses the state's space. Both labels stay clear of the icon."""
     moved = {}
-    props = {}
+    props = {(9, b'_icon'): icon}
     fw.mock('widget_get_child', lambda item, i, *_: 500 + i)
     fw.mock('widget_move_resize', lambda w, x, y, wd, h, *_: moved.__setitem__(w, (x, wd)) or 0)
     fw.mock('widget_set_prop_int', lambda w, k, v, *_: props.__setitem__((w, C.string_at(k)), C.c_int(v).value) or 0)
     fw.mock('widget_get_prop_int', lambda w, k, d, *_: props.get((w, C.string_at(k)), d))
     state, x = fw.fn('store_state', None, C.c_void_p, C.c_int), fw.fn('page_x', C.c_int)()
+    if icon >= 0:
+        x += 40 + 12
     state(9, -1)  # armed: no state
-    assert moved[501] == (x, 375 - 16 - x)
+    assert moved[501] == (x, 375 - 16 - x) and moved[500] == (x, 375 - 16 - 84 - 8 - x)
     state(9, ST_INSTALL)
     assert moved[501] == (x, 375 - 16 - 84 - 8 - x) and moved[500] == moved[501]  # clear of the state, as the name
 
