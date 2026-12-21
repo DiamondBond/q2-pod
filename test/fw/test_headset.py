@@ -1487,6 +1487,44 @@ def test_a_closed_socket_is_closed_and_tried_again(fw):
     assert kernel.closed.count(AAP) >= 2 and len(kernel.sockets) >= 2
 
 
+def test_airpods_recover_from_eof_after_reports_while_pause_still_works(fw):
+    """Only AACP drops. A pick racing the close belongs to the old socket, but AVRCP still controls playback."""
+    player, state = Player(fw), hs(fw)
+    flags(fw)
+    state.linked, state.worker_generation = 1, 5
+    listen = fw.fn('headset_listen', None, C.c_int)
+
+    class Reconnect(Kernel):
+        picked = False
+
+        def recv(self, *args):
+            n = super().recv(*args)
+            if n == 0:
+                listen(3)
+                self.before = list(state.pods), state.request
+                self.batches.append([(1, PAUSE, 1)])
+            return n
+
+        def idle(self):
+            if not self.packets and len(self.sockets) == 1:
+                poll(fw, player)
+                self.during = list(state.pods), player.status
+                self.packets.append(mode_packet(2))  # the new socket reports only the mode
+            elif state.pods[0] == 2 and not self.packets and not self.picked:
+                listen(1)
+                self.picked = True
+            super().idle()
+
+    # The new socket can get descriptor zero, which must still accept a fresh pick.
+    kernel = Reconnect(fw, packets=[mode_packet(4), BATTERY, None], aap=[AAP, 0])
+    kernel.run()
+    assert kernel.before == ([4, 100, 101, 18], 3)
+    assert kernel.during == ([0, 0, 0, 0], PAUSED) and player.toggles() == 1
+    assert kernel.closed.count(INPUT) == 1  # only at shutdown
+    assert len(kernel.sockets) == 2 and list(state.pods) == [2, 0, 0, 0]
+    assert [p for p, _ in kernel.sent if p[:7] == mode_packet(1)[:7]] == [mode_packet(1)]
+
+
 def test_airpods_without_an_avrcp_device_still_report_their_ears(fw):
     assert Kernel(fw, device=None, packets=[EAR]).run().report == 4 | 3
 
