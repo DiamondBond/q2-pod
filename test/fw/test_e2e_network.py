@@ -1747,6 +1747,33 @@ def test_lyrics_for_the_playing_song_go_beside_it_and_load_to_the_millisecond(w,
     assert lyrics.lines == [(1, 'First line'), (3, 'Second line')] and published(w) == [1500, 3250]
 
 
+def test_a_lyric_sync_failure_keeps_the_shadow_until_a_retry_loads_the_new_lines(w, lyrics):
+    # The download is complete. The card accepts the rename but cannot confirm the new file.
+    tmp = '/tmp/oslyric_0'
+    data = SYNCED.split('\n', 1)[1].encode()
+    w.card.put(tmp, data)
+    save = w.fn('ringnav_lyric_save', C.c_int, C.c_void_p, C.c_uint, C.c_char_p, C.c_char_p, C.c_char_p)
+    cmd = C.create_string_buffer(512)
+    refused = []
+
+    def sync(fd, *_):
+        if w.card.handles[fd].path == LRC:
+            refused.append(fd)
+            return -1
+        return w.card.fsync(fd)
+
+    w.mock('fw_fsync', sync)
+    save(cmd, 512, STOCK_CP.encode(), tmp.encode(), b'01 Song 2.lrc')
+    assert refused and w.card.files[LRC] == data and w.card.files[SHADOW] == b'stale'
+    assert LRC + '.part' not in w.card.files and SHADOW + '.part' not in w.card.files
+
+    w.mock('fw_fsync', w.card.fsync)
+    save(cmd, 512, STOCK_CP.encode(), tmp.encode(), b'01 Song 2.lrc')
+    assert ('fsync', LRC) in w.log and SHADOW not in w.card.files
+    assert w.fn('ringnav_lyric', C.c_int)() == 1
+    assert lyrics.lines == [(1, 'First line'), (3, 'Second line')] and published(w) == [1500, 3250]
+
+
 def test_lyrics_on_a_full_card_leave_it_as_it_was_and_run_nothing(w, lyrics):
     w.net.route(LRCLIB, Reply(200, json.dumps([{'id': 2, 'syncedLyrics': SYNCED}]).encode()))
     w.fn('ringnav_lyric_search', C.c_int, C.c_char_p, C.c_char_p)(b'Song 2', b'/tmp/oslyric_0')
