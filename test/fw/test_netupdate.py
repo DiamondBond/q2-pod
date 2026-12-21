@@ -696,7 +696,7 @@ def test_a_file_of_lines_over_4mb_is_refused(fw):
 
 
 def move(fw, rel):
-    return fw.fn('netupdate__move', C.c_int, C.c_int, C.c_char_p, C.c_char_p)(0, rel, b'/mnt/mmc/.foo')
+    return fw.fn('netupdate__move', C.c_int, C.c_int, C.c_char_p, C.c_char_p, C.c_void_p)(0, rel, b'/mnt/mmc/.foo', C.byref(C.c_ubyte()))
 
 
 def test_a_file_moves_with_its_folders_made(fw):
@@ -3122,6 +3122,78 @@ def test_an_app_installs_into_place_and_removes_without_a_trace(fw, q2app, where
     assert s.labels() == ['Removing…']
     assert s.run() == 0 and s.toasts[-1] == 'Foo removed' and s.labels() == ['Install']
     assert on_card() == before and looked.count((77, b'library_apps')) == 2
+
+
+@pytest.mark.parametrize('fail', [b'.foo/lib/x.so', b'.foo/q2app', b'.foo/q2-foo',
+                                  b'.q2/store/apps/foo.files', b'.q2/store/apps/foo.tag'])
+def test_an_update_rolls_back_every_replacement_and_new_file(fw, fail):
+    before = {FOO_APP: b'old executable', b'/mnt/mmc/.foo/lib/x.so': b'old library',
+              b'/mnt/mmc/.foo/q2app': b'name=Old\n', b'/mnt/mmc/.foo/userdata/login': b'mine',
+              b'/mnt/mmc/.q2/store/apps/foo.files': b'.foo/q2-foo\n.foo/q2app\n.foo/lib/x.so\n',
+              b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0'}
+    card = Disk(fw, before)
+    store_net(fw, {**FOO, '.foo/a-new-file': b'new', '.foo/q2app': b'name=New\n'})
+    s = Store(fw, card)
+    s.run()
+    assert s.labels() == ['Update']
+    saved = on_card(card)
+    def rename(a, b, *_):
+        if C.string_at(b) == b'/mnt/mmc/' + fail:
+            return -1
+        return card.rename(a, b)
+    fw.mock('fw_rename', rename)
+    s.click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Update']
+    assert on_card(card) == saved
+    fw.mock('fw_rename', card.rename)
+    s.click()
+    s.run()
+    assert s.labels() == ['Installed'] and card.files[FOO_APP] == FOO['.foo/q2-foo']
+    assert card.files[b'/mnt/mmc/.foo/userdata/login'] == b'mine'
+    assert not any(b'app-old' in k or b'staging' in k for k in card.files)
+
+
+def test_a_full_card_during_backup_keeps_the_old_app(fw):
+    card = Disk(fw, {FOO_APP: b'old executable' * 1024, b'/mnt/mmc/.foo/lib/x.so': b'old library' * 1024,
+                     b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0'})
+    store_net(fw)
+    s = Store(fw, card)
+    s.run()
+    before = on_card(card)
+    def write(buf, size, n, f, *_):
+        path = card.names[f]
+        if path.endswith(b'foo.app-old/.foo/q2-foo') and card.written[path]:
+            return 0
+        card.written[path] += C.string_at(buf, size * n)
+        return n
+    fw.mock('fw_fwrite', write)
+    s.click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Update']
+    assert on_card(card) == before
+
+
+def test_a_failed_restore_keeps_the_old_library_out_of_staging(fw):
+    card = Disk(fw, {FOO_APP: b'old executable', b'/mnt/mmc/.foo/lib/x.so': b'old library',
+                     b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0'})
+    store_net(fw)
+    s = Store(fw, card)
+    s.run()
+    def rename(a, b, *_):
+        if C.string_at(b) == FOO_APP or b'foo.app-old/' in C.string_at(a):
+            return -1
+        return card.rename(a, b)
+    fw.mock('fw_rename', rename)
+    s.click()
+    s.run()
+    assert s.toasts[-1] == 'Check backup in .q2/store'
+    fw.mock('fw_rename', card.rename)
+    s.click()
+    s.run()
+    assert s.toasts[-1] == 'Check backup in .q2/store'
+    assert card.files[b'/mnt/mmc/.q2/store/foo.app-old/.foo/lib/x.so'] == b'old library'
+    assert card.files[FOO_APP] == b'old executable' and not any(b'staging' in k for k in card.files)
 
 
 # An app whose q2app says needs= brings those apps with it, one install after the other.

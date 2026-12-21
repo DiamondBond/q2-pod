@@ -210,14 +210,35 @@ def test_update_that_drops_support_needs_a_free_root_directory(fw, collision):
     assert card.files[(APP if collision else OLD) + b'userdata/save'] == b'keep'
 
 
+@pytest.mark.parametrize('installed', [False, True])
+def test_failed_tag_write_restores_the_prior_layout_and_saves(fw, installed):
+    before = {SOURCES: b'me/q2-foo Foo\n'}
+    if installed:
+        before.update({APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'mine',
+                       POD + b'store/apps/foo.tag': b'1.0', POD + b'store/apps/foo.files': b'.foo/q2-foo\n'})
+    card = Volume(fw, before)
+    store_net(fw, FOO if installed else {**FOO, '.foo/q2app': PORTABLE})
+    s = Store(fw, card)
+    s.run()
+    saved = {k: v for k, v in card.files.items() if k.startswith(ROOT)}
+    card.blocked.add(POD + b'store/apps/foo.tag.tmp')
+    s.click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card"
+    assert {k: v for k, v in card.files.items() if k.startswith(ROOT)} == saved
+
+
 def test_a_mixed_case_binary_moves_back_to_the_root_after_its_assets(fw):
     class Fat(Volume):
-        # stat and a rename over an existing file ignore case. find keeps the stored spelling.
+        # Lookups ignore case. find keeps the stored spelling.
         def lookup(self, path):
             return next((p for p in self.files if p.lower() == path.lower()), path)
 
         def rename(self, a, b, *_):
             return super().rename(a, self.lookup(C.string_at(b)))
+
+        def fopen(self, path, mode, *_):
+            return super().fopen(self.lookup(C.string_at(path)), mode)
 
     card = Fat(fw, {APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'keep',
                     SOURCES: b'me/q2-foo Foo\n', POD + b'store/apps/foo.tag': b'1.0'})
