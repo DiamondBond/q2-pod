@@ -607,6 +607,33 @@ def test_the_second_batch_refused_keeps_it_and_retires_the_first(fw):
     assert card.files[LOG + '.sent'].count(b'\n') == 50
 
 
+def test_a_listen_logged_during_a_refused_batch_follows_it_on_retry(fw):
+    config(fw, LB_ONLY)
+    first = b''.join(line(f'A{i}', time=str(1700000000 + i)) for i in range(50))
+    pending = line('Pending', time='1700000050')
+    latest = line('Latest', time='1700000051')
+    card = Card(fw, {LOG: HEADER + first + pending})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+
+    def reply(url, body):
+        if len(net.requests) == 2:  # the next listen arrives while the service considers the last batch
+            append(latest, len(latest))
+            return 500, ''
+        return Net.ok(url, body)
+
+    net = Net(fw, reply)
+    job = Upload(fw)
+    assert job.run() == (1, -1, 50)
+    assert card.files[LOG] == HEADER + pending + latest and card.files[LOG + '.sent'] == first
+    assert job.run() == (1, 1, 2)
+    assert card.files[LOG] == HEADER and card.files[LOG + '.sent'] == first + pending + latest
+    assert job.run() == (1, 1, 0)
+    batches = net.listens()
+    assert [len(batch) for batch in batches] == [50, 1, 2]
+    assert batches[1] == [(1700000050, 'Pending', 'Song', 'Album')]
+    assert batches[2] == batches[1] + [(1700000051, 'Latest', 'Song', 'Album')]
+
+
 @pytest.mark.parametrize('fail', ('eof', 'close'))
 def test_a_sent_list_that_fails_midway_keeps_the_whole_log(fw, fail):
     """The log's second read stops short of what was uploaded, or .sent's last write fails: nothing is dropped."""
