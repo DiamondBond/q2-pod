@@ -1317,7 +1317,7 @@ def test_the_worker_sends_a_pick_once_on_the_existing_socket(fw, mode):
 
 
 @pytest.mark.parametrize('linked, airpods, worker', [(0, 1, 5), (1, 0, 5), (1, 1, 4)])
-def test_a_stale_mode_picker_cannot_queue_a_command_for_another_link(fw, linked, airpods, worker):
+def test_mode_picks_require_a_matching_airpods_worker(fw, linked, airpods, worker):
     state = hs(fw)
     state.generation, state.worker_generation = 5, worker
     state.linked, state.airpods = linked, airpods
@@ -1345,6 +1345,7 @@ def test_an_invalid_mode_cannot_replace_the_pick_waiting_for_the_worker(fw, inva
 def test_a_partial_airpods_update_preserves_the_last_good_readings(fw):
     state = Kernel(fw, packets=[mode_packet(4), BATTERY]).run()
     assert list(state.pods) == [4, 100, 101, 18]  # left, right and case are level + 1
+    assert parse(fw, BATTERY[:6] + b'\x00') == 0  # a header with no readings
     # An unrelated report can have exactly the right length. Neither it nor a bad
     # second record may publish even the first battery in the packet.
     for offset, value in ((4, 3), (6, 12), (8, 1), (9, 1)):
