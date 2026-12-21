@@ -3348,6 +3348,24 @@ def test_a_pause_goes_within_5_s(polled):
     assert polled.after(6000)
 
 
+def test_a_checkpoint_retry_after_a_skip_restores_the_new_track_and_second(polled):
+    polled.clear()
+    plain_queue(polled)
+    polled.after(1, sec=10)
+    body, first = polled.queue_file(), polled.disk.files[CHECKPOINT]
+    polled.disk.fail_rename = True
+    polled.after(5000, sec=100)  # a seek on the original track
+    assert polled.s.save_failed and polled.disk.files[CHECKPOINT] == first
+
+    polled.disk.fail_rename = False
+    polled.mcl.pos = 2  # skip while the failed write is backing off
+    assert not polled.after(29999, sec=24) and polled.disk.files[CHECKPOINT] == first
+    assert polled.after(1, sec=24) and not polled.s.save_failed
+    assert polled.queue_file() == body
+    assert struct.unpack('<4I', polled.disk.files[CHECKPOINT])[2:] == (2, 24)
+    assert restore(polled) == 2 and polled.fw.calls('mclSetStartSeekTime')[-1][1][0] == 24
+
+
 def test_a_failed_write_retries_after_30_s(polled):
     polled.s.dirty, polled.disk.fail_rename = 1, True
     polled.after(1)
