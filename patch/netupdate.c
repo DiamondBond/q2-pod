@@ -1067,7 +1067,9 @@ static struct {
     unsigned need;                                        /* SH_SPACE's MB */
     unsigned long long checked;                           /* now_ms_on(7) of the last whole check */
     shelf_app next[SH_MAX]; /* the check's list (n apps), the page's once the check ends */
-    widget_t *page, *row[SH_MAX + 2];
+    widget_t *page, *view, *row[SH_MAX + 2];
+    char kept[sizeof apps->id];   /* selected row's sh_key, empty for none */
+    int kept_at;                  /* and its place, kept if its row goes */
     int tab;                      /* open: 0 Apps, 1 Games, 2 Themes; kept while the Q2 is on */
     widget_t *strip;              /* the tabs (app_store.c store_tabs) */
     int clicks;                   /* sh_click's running, which a job's end waits for (sh_wait) */
@@ -1508,10 +1510,25 @@ static const char *sh_stage(char *s) {
     return tr(stages[sh.stage]);
 }
 
+/* Update All's run (sh.batch): which of its apps is updating, counted from 1, of *of, those
+ * updated or failed, the one updating and those still waiting; one cancelled or taken off the
+ * queue (sh_next's skipped) counts in neither. -1 while another app's job runs before its next, 0
+ * with none of them updating or waiting. */
+static int sh_updating(int *of) {
+    int done = 0, left = 0,
+        now = sh.job == JOB_INSTALL && (unsigned)sh.app < SH_MAX && sh.batch[sh.app];
+    for (int k = 0; k < sh.waiting; ++k)
+        left += (unsigned)sh.wait[k] < SH_MAX && sh.batch[sh.wait[k]];
+    for (int i = 0; i < SH_MAX; ++i)
+        done += sh.batch[i] == ALL_UPDATED || sh.batch[i] == ALL_FAILED;
+    *of = done + 1 + left;
+    return now ? done + 1 : left ? -1 : 0;
+}
+
 static void sh_text(int r) {
     int i = sh.map[r], armed = sh.armed == r + 1, app = i != ROW_CHECK && i != ROW_ALL,
         busy = (sh.job == JOB_INSTALL || sh.job == JOB_REMOVE) && sh.app == i,
-        waits = app && sh_waits(i) >= 0;
+        waits = app && sh_waits(i) >= 0, of = 0, run = i == ROW_ALL ? sh_updating(&of) : 0;
     char s[96];
     const char *t = s;
     unsigned min =
@@ -1528,11 +1545,13 @@ static void sh_text(int r) {
     else if (i == ROW_CHECK)
         snprintf(s, sizeof s, min < 60 ? tr("Checked %u min ago") : tr("Checked %u h ago"),
                  min < 60 ? min : min / 60);
-    else if (!app) /* Update All */
+    else if (!app && run > 0) /* Update All's run: the one updating of N */
+        snprintf(s, sizeof s, tr("Updating %d/%d"), run, of);
+    else if (!app && !run)
         snprintf(s, sizeof s, sh.updates == 1 ? tr("%d update") : tr("%d updates"), sh.updates);
     else if (busy)
         t = sh_stage(s);
-    else if (waits)
+    else if (waits || !app) /* Update All's run: another app's job first */
         t = tr("Waiting…");
     else if (armed)
         t = i < SH_MAX && !special_id(apps[i].id) ? tr("Press again to delete app and data")
@@ -1545,7 +1564,7 @@ static void sh_text(int r) {
     if (app) store_state(sh.row[r], busy || armed || waits ? -1 : sh_state(i));
 }
 
-static void sh_rows(void);
+static void sh_rows(void), sh_keep(void);
 static void sh_refresh(void) {
     for (int r = 0; sh.page && r < sh.rows; ++r) sh_text(r);
 }
@@ -1677,9 +1696,12 @@ static int sh_wait(const void *unused) {
      * start again with the card */
     if (r == SH_OK && (job == JOB_REMOVE || job == JOB_INSTALL) && i < TH_ROW)
         addon_forget(apps[i].dir);
-    if (job == JOB_CHECK) /* the rows built again: the lists may have changed, and with them what
-                           * sh.wait's indexes name (a check started during a toast between) */
+    if (job == JOB_CHECK) {
+        /* Keep the selection before replacing the lists. The indexes in sh.wait may now
+         * name other apps if the check started during a toast between jobs. */
+        sh_keep();
         memcpy(apps, sh.next, sizeof apps), shelf_n = sh.n, sh.rows = -1, sh.waiting = 0, th_load();
+    }
     sh_rows();
     if (r == SH_OK && (job == JOB_REMOVE || job == JOB_INSTALL))
         addon_apps_sync(0, 0); /* Library's Apps row or page, if on top */
@@ -1791,17 +1813,35 @@ static int sh_click(void *ctx, event_t *event) {
         toast(tr("Install Rockbox first"));
     else
         sh_start(JOB_INSTALL, i);
+    /* A retry replaces the previous result, whether queued or started during a failure toast. */
+    if ((unsigned)i < SH_MAX && sh.batch[i] &&
+        ((sh.job == JOB_INSTALL && sh.app == i) || sh_waits(i) >= 0))
+        sh.batch[i] = ALL_WAITING;
     sh_refresh();
     --sh.clicks;
     return 0;
 }
 
 static int sh_closed(void *ctx, event_t *event) {
-    sh.page = sh.strip = store_tabs(0, 0, 0, 0, 0), sh.rows = sh.armed = 0;
+    sh.page = sh.view = sh.strip = store_tabs(0, 0, 0, 0, 0), sh.rows = sh.armed = 0;
     return 0;
 }
 
 static const char *const sh_tabs[3] = { N_("Apps"), N_("Games"), N_("Themes") };
+
+/* Map entry i's id, which a new list keeps: its app's or theme's, "\1" for Check for Updates and
+ * "\2" for Update All. */
+static const char *sh_key(int i) { return i == ROW_CHECK ? "\1" : i == ROW_ALL ? "\2" : sh_id(i); }
+
+/* The selected row (sh.kept), for sh_rows to select again once the rows are built: their app or
+ * theme by id, else where it was. None on a new tab (shelf_tab drops sh.view), so it starts at the
+ * top. */
+static void sh_keep(void) {
+    int r = sh.view ? widget_get_prop_int(sh.view, "_ringnav_index", -1) : -1;
+    if (r < 0 || r >= sh.rows) r = -1;
+    snprintf(sh.kept, sizeof sh.kept, "%s", r < 0 ? "" : sh_key(sh.map[r]));
+    sh.kept_at = r;
+}
 
 /* The rows: Check for Updates, Update All on Apps and Games while an app on either offers Update,
  * then the open tab's apps (sh_shown) or themes by name; built again when a job's end
@@ -1809,6 +1849,7 @@ static const char *const sh_tabs[3] = { N_("Apps"), N_("Games"), N_("Themes") };
  * job's end changes them. */
 static void sh_rows(void) {
     int map[SH_MAX + 2] = { ROW_CHECK }, n = 1, updates[3] = { 0, 0, 0 };
+    if (sh.rows >= 0) sh_keep(); /* not built again for a new list, whose check kept it (sh_wait) */
     for (int i = 0; i < shelf_n; ++i) updates[(int)apps[i].game] += sh_updatable(i);
     for (int i = TH_ROW; i < TH_ROW + shelf_tn; ++i) updates[2] += sh_updatable(i);
     if ((sh.updates = updates[0] + updates[1]) && sh.tab != 2) map[n++] = ROW_ALL; /* not themes' */
@@ -1821,9 +1862,12 @@ static void sh_rows(void) {
              --k)
             map[k] = map[k - 1], map[k - 1] = i;
     if (sh.page && (n != sh.rows || memcmp(map, sh.map, sizeof map))) {
+        int keep = sh.kept_at;
+        for (int r = 0; *sh.kept && r < n; ++r)
+            if (!strcmp(sh_key(map[r]), sh.kept)) keep = r;
         memcpy(sh.map, map, sizeof map);
-        sh.rows = 0;
-        widget_t *view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
+        sh.rows = sh.armed = 0; /* a removal confirmation belongs to the old row */
+        widget_t *view = sh.view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
         unsigned bytes = 0;
         char *icons = sh.tab == 2 ? 0 : lines(STORE_ART ".list", &bytes);
@@ -1840,7 +1884,9 @@ static void sh_rows(void) {
         }
         free(icons);
         sh.rows = n;
+        if (keep > 0) ringnav_select(view, keep < n ? keep : n - 1, n);
     }
+    *sh.kept = 0, sh.kept_at = -1;
     store_tabs_set(sh.strip, sh.tab, updates);
     sh_refresh();
 }
@@ -1849,7 +1895,7 @@ static void sh_rows(void) {
  * in app_store.c). */
 void shelf_tab(int tab) {
     if (!sh.page || tab == sh.tab) return;
-    sh.tab = tab, sh.armed = 0;
+    sh.tab = tab, sh.armed = 0, sh.view = 0;
     sh_rows();
 }
 

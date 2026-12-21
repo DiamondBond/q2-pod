@@ -46,7 +46,8 @@ class App(C.Structure):
 class Sh(C.Structure):
     _fields_ = [('thread', C.c_ulong), *((n, C.c_int) for n in ('running', 'cancel', 'percent', 'stage', 'result', 'job', 'app', 'armed', 'rows', 'n')),
                 ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong), ('next', App * SH_MAX),
-                ('page', C.c_void_p), ('row', C.c_void_p * (SH_MAX + 2)), ('tab', C.c_int), ('strip', C.c_void_p),
+                ('page', C.c_void_p), ('view', C.c_void_p), ('row', C.c_void_p * (SH_MAX + 2)), ('kept', C.c_char * 16),
+                ('kept_at', C.c_int), ('tab', C.c_int), ('strip', C.c_void_p),
                 ('clicks', C.c_int), ('queue', C.c_int * 4), ('queued', C.c_int), ('chained', C.c_int), ('needer', C.c_char * 32),
                 ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p),
                 ('batch', C.c_ubyte * SH_MAX)]
@@ -3872,6 +3873,28 @@ def test_update_all_counts_each_update_once_and_excludes_other_installs(fw):
     assert p.toasts[-1] == '2 updated, 0 failed, 1 skipped'
 
 
+@pytest.mark.parametrize('during_toast', [False, True])
+def test_update_all_counts_a_retried_app_once(fw, during_toast):
+    p = Page(fw, b'me/a', b'me/b')
+    for app in b'ab':
+        p.card.files[b'/mnt/mmc/.q2/store/apps/%c.tag' % app] = b'1.0'
+    p.checked(b'2.0', b'2.0')
+    p.click_all()
+    if during_toast:
+        fw.mock('navigator_to_with_context', lambda *_: p.click(1) or 0)
+    install_ends(p, SH_BAD)
+    if during_toast:
+        assert p.sh.app == 0 and waiting(p) == [1] and p.all_label() == 'Updating 1/2'
+        return
+    assert p.sh.app == 1 and p.all_label() == 'Updating 2/2'
+    p.click(1)  # retry A after B
+    assert waiting(p) == [0] and p.all_label() == 'Updating 1/2'
+    install_ends(p)
+    assert p.sh.app == 0 and p.all_label() == 'Updating 2/2'
+    install_ends(p, SH_CANCELLED)
+    assert p.toasts[-1] == '1 updated, 0 failed, 1 skipped'
+
+
 def test_update_all_reports_a_worker_that_cannot_start_and_the_skipped_tail(fw):
     p = Page(fw, b'me/a', b'me/b')
     for app in b'ab':
@@ -4717,6 +4740,22 @@ def test_the_opening_check_waits_for_smart_wifis_link(fw, wifi, remove, job):
     assert (s.check_label() == 'Checking…') == (job == JOB_CHECK) and s.toasts == ['Connecting to Wi-Fi…']
 
 
+def test_a_delayed_opening_check_clears_the_old_rows_removal_confirmation(fw):
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', b'/mnt/mmc/.q2/store/apps/foo.tag': b'2.0',
+                     b'/mnt/mmc/.q2/store/apps/bar.tag': b'2.0'})
+    store_net(fw, listed=b'me/q2-bar Bar\n[Games]\nme/q2-foo Foo\n')
+    sw = waking(fw)
+    s = Store(fw, card, wifi=0)
+    s.click(1)  # Foo, before the opening check gets its link
+    assert s.labels() == ['Press again to delete app and data']
+    s.wifi, sw.held = 3, 1
+    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(sw.hold_fn)(sw.hold_ctx, None)
+    s.run()
+    assert s.labels() == ['Installed']  # Bar now occupies Foo's row
+    s.click(1)
+    assert not s.sh.job and s.labels() == ['Press again to delete app and data']
+
+
 def test_next_through_ringnav_opens_games_before_stocks_skip(fw):
     """ringnav's hook: on the App Store, Next's key-up is the tabs' (STOP), never a track skip."""
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-bar Bar\n'})
@@ -4746,7 +4785,8 @@ def test_classic_moves_the_list_under_the_tabs_strip(fw):
 
 # The Themes tab: themes.list's themes (shelf_themes_read), each installed from its release's zip into .q2/themes/<id>
 # on the card, which is what makes its row INSTALLED (its theme.txt's version line, else UPDATE).
-TH_ROW = SH_MAX + 2
+TH_ROW, TH_MAX = SH_MAX + 2, 32
+ALL_WAITING = 1  # sh.batch's, an app in Update All not yet done
 TH_LIST = b'/mnt/mmc/.q2/store/themes.list'
 TH_GET = b'https://github.com/DiamondBond/q2-pod-themes/releases/download/'
 CHALK = b'/mnt/mmc/.q2/themes/chalk/theme.txt'
@@ -5070,6 +5110,16 @@ def test_only_a_checked_theme_id_reaches_the_shell(fw):
     ran = [c.decode() for c in s.card.commands()]
     assert not [c for c in ran if not any(re.fullmatch(f, c) for f in forms)]
     assert "rm -rf '/mnt/mmc/.q2/themes/-rf'" in ran and not [k for k in s.card.files if b'/.q2/themes/' in k]
+
+
+def test_a_theme_waiting_in_an_update_all_run_is_not_counted(fw):
+    """The queue holds theme rows too (TH_ROW on), past sh.batch's end: the last theme waiting behind Update All's
+    one app counts for nothing in its count."""
+    s = theme_store(fw)
+    s.sh.job, s.sh.app, s.sh.batch[0] = JOB_INSTALL, 0, ALL_WAITING
+    s.sh.waiting, s.sh.wait[0] = 1, TH_ROW + TH_MAX - 1
+    of = C.c_int()
+    assert fw.fn('netupdate__sh_updating', C.c_int, C.POINTER(C.c_int))(C.byref(of)) == 1 and of.value == 1
 
 
 def test_a_theme_pressed_during_a_job_waits_its_turn_inside_the_queue(fw):
