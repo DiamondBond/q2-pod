@@ -1112,6 +1112,7 @@ def clock(fw):
     def local(now, out, *_):
         C.c_int.from_address(out + 4).value = state['minutes'] % 60
         C.c_int.from_address(out + 8).value = state['minutes'] // 60
+        (C.c_int * 4).from_address(out + 12)[:] = [14, 10, 123, 2]  # At a Glance shows the date too (Tue 14 Nov 2023).
         return out
     fw.mock('fw_time', lambda *_: -1 if state['minutes'] is None else 1700000000)
     fw.mock('fw_localtime_r', local)
