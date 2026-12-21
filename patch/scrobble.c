@@ -108,9 +108,9 @@ static int read_config(char c[][256], int *marks, int *own) {
     return on | *marks;
 }
 
-/* *linkable: 1 the file has Last.fm's API pair, 2 only Q2 Pod's own. Network's Link Last.fm shows
- * with either; the Library's Upload Scrobbles, before an upload is possible, only with the file's
- * (a press opens Link Last.fm). */
+/* *linkable: 1 the file has Last.fm's API pair, 2 only Q2 Pod's own. Link Last.fm in Network
+ * Services shows with either; the Library's Upload Scrobbles, before an upload is possible, only
+ * with the file's (a press opens Link Last.fm). */
 int scrobble_ready(int *linkable) {
     char c[CONFIG_N][256];
     int marks, own, ready = read_config(c, &marks, &own);
@@ -139,8 +139,8 @@ int scrobble_value(const char *key) {
  * (scrobble_ui.c's scrobble_auto). */
 int scrobble_flag(const char *key) { return scrobble_value(key) == 1; }
 
-/* [SCROBBLE] AUTO: Network's Automatic Uploads (netservice.c), and 0 when automatic uploads failed
- * too often (scrobble_ui.c); 1 once written. */
+/* [SCROBBLE] AUTO: Network Services → Automatic Uploads (netservice.c), and 0 when automatic
+ * uploads failed too often (scrobble_ui.c); 1 once written. */
 int scrobble_auto_set(int on) {
     const card_files *ini = card_ini();
     data_parent(ini);

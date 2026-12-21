@@ -321,7 +321,8 @@ static void page_open_at(int screen) {
     screen_show();
 }
 
-/* Reset Settings starts the same walkthrough without changing any preferences. */
+/* Run Setup Again in Backup & Reset starts the same walkthrough without changing any preferences.
+ */
 int setup_again(void *ctx, event_t *event) {
     if (!su.page) page_open_at(SU_WELCOME);
     return 0;

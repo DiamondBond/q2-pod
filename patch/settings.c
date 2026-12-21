@@ -285,20 +285,20 @@ int ringnav_keylock_rows(widget_t *win) {
  * Q2 Pod settings and settings pages
  **************************************************************************************************/
 
-/* Power's Charge limit and Wake (docs/internals.md#charge-limit, #wake), Q2POD CHARGELIMIT and
- * WAKEDOUBLE in config.ini, Display's Artist albums
- * (ARTISTCF), Playback's Year order (YEAROLD, coverflow_albums.c's year ranks) and Artists, which
- * is stock's own PLAYSET ARTISTTYPE (artist_type, the artist page's switch;
+/* Charge Limit and Wake (docs/internals.md#charge-limit, #wake), Q2POD CHARGELIMIT and
+ * WAKEDOUBLE in config.ini, Library & Folders' Artist View
+ * (ARTISTCF), Tags & Sorting's Year Order (YEAROLD, coverflow_albums.c's year ranks) and Artists,
+ * which is stock's own PLAYSET ARTISTTYPE (artist_type, the artist page's switch;
  * docs/internals.md#album-artists), and Bluetooth's Resume on connect (RESUME, so a missing key
  * holds playback; docs/internals.md#resume-on-connect), and the Lock screen's Clock (LOCKCLOCK,
- * lockscreen.c; docs/internals.md#lock-screen), and Playback's Artist album order (ARTISTAZ), and
- * Power's Volume guard (VOLGUARD, playback.c's wheel_guard; docs/internals.md#volume-guard), and
- * Display's Hold Return (HOLDRETURN, compact_now_playing; docs/ipod.md#hold-return), and Power's
- * Standby limit (STANDBYLIMIT, ringnav_standby; docs/internals.md#standby-limit), and Bluetooth's
- * Control Device Volume (BTVOLLINK, bt_audio_ready; docs/internals.md#headset-controls-and-volume),
- * and Power's Smart Wi-Fi (SMARTWIFI, smart_poll; docs/internals.md#smart-wi-fi), and Display's
- * Fast Navigation (BIGLIBRARY, Cover Flow's letters; docs/internals.md#coverflow-thumb) and
- * Playlist View (PLAYLISTCF).
+ * lockscreen.c; docs/internals.md#lock-screen), and Tags & Sorting's Artist Album Order (ARTISTAZ),
+ * and Controls' Volume Guard (VOLGUARD, playback.c's wheel_guard; docs/internals.md#volume-guard),
+ * and Controls' Hold Return (HOLDRETURN, compact_now_playing; docs/ipod.md#hold-return), and
+ * Power's Standby limit (STANDBYLIMIT, ringnav_standby; docs/internals.md#standby-limit), and
+ * Bluetooth's Control Device Volume (BTVOLLINK, bt_audio_ready;
+ * docs/internals.md#headset-controls-and-volume), and Power's Smart Wi-Fi (SMARTWIFI, smart_poll;
+ * docs/internals.md#smart-wi-fi), and Cover Flow's Fast Navigation (BIGLIBRARY, Cover Flow's
+ * letters; docs/internals.md#coverflow-thumb) and Library & Folders' Playlist View (PLAYLISTCF).
  */
 /* Bluetooth's Control Device Volume on: the Q2's volume is the device's own (bt_audio_ready). */
 static int bt_vol_link __attribute__((section(".scratch")));
@@ -308,18 +308,18 @@ static int bt_receive __attribute__((section(".scratch")));
 static int bt_auto __attribute__((section(".scratch")));
 /* Show in Library, applied at its next open (ringnav_localmusic). */
 static int hide_lib[15] __attribute__((section(".scratch")));
-/* Display's Log Failed Artwork (CFARTLOG): coverflow_art.c build_art. */
+/* Cover Flow's Log Failed Artwork (CFARTLOG): coverflow_art.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
-/* Display's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
+/* Cover Flow's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
  * coverflow_albums.c music_albums and coverflow_cover_tracks. */
 static int cf_dups[2] __attribute__((section(".scratch")));
-/* Library & Folders' Split Artists and Split Genres (SPLITARTISTS, SPLITGENRES): tag_split.c. */
+/* Tags & Sorting's Split Artists and Split Genres (SPLITARTISTS, SPLITGENRES): tag_split.c. */
 static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
-/* Library & Folders' Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
+/* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
 static int disc_heads __attribute__((section(".scratch")));
 /* The Lock Screen's Layout, Background, Slider, Return Unlocks and Wheel Unlocks
  * (LOCKLAYOUT, LOCKGROUND, LOCKSLIDER, LOCKRETURN, LOCKWHEEL): lockscreen.c and lock_glance.c read
@@ -415,7 +415,8 @@ void pod_settings(void) {
         if (pods[i].key) /* Artist albums and Playlist View default to Coverflow, Update
                             Notifications, Receive Audio, Return Unlocks, Disc Headings, Auto
                             Reconnect, Scan Song Durations, Hide Duplicate Albums and Songs,
-                            Animate Now Playing and Hide Favourites, Hi-Res and Long Songs to On */
+                            Animate Now Playing to On. Favourites, Hi-Res and Long Songs start
+                            hidden. */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
                              i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||

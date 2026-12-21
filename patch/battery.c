@@ -264,7 +264,7 @@ static void bh_fill(void) {
     if (sel >= 0) ringnav_select(view, sel, (int)n + 1); /* rows only ever join the end */
     scroll_view_set_offset(view, 0, offset);
 }
-/* Power's Battery History row. */
+/* Battery & Charging → Battery History. */
 int battery_history(void *ctx, event_t *event) {
     if (bh.page || !(bh.page = page_open("battery_page", bh_closed, page_keyup))) return 0;
     bh_load();

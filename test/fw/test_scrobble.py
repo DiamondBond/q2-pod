@@ -444,7 +444,7 @@ def test_a_card_s_own_api_pair_wins_over_q2_pods(fw):
     ({**LB_ONLY, ('LASTFM', 'USER'): 'u', ('LASTFM', 'PASSWORD'): 'p'}, 2)])  # a password: Q2 Pod's pair signs none
 def test_q2_pods_pair_alone_is_no_last_fm(fw, values, linkable):
     """With no session key, Q2 Pod's pair leaves ListenBrainz uploading on its own (the file's pair waits for its
-    approval, -2), and only Network's Link Last.fm shows for it (linkable 2), not the Library's Upload Scrobbles."""
+    approval, -2), and only Link Last.fm in Network Services shows for it (linkable 2), not the Library's Upload Scrobbles."""
     app_pair(fw)
     got = C.c_int()
     config(fw, values)

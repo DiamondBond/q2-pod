@@ -62,7 +62,7 @@ static void library_look(widget_t *view) {
 /* The Library: Search (library_search), one Shuffle row opening its menu, browsing, the user's own
  * lists, listening history, the card's other media, Apps (the card apps whose q2app says
  * row=library, addon.c addon_apps), Games (the card games, addon_games) and App Store
- * (netupdate.c), then upkeep; Appearance's Hide leaves out all but Search, Shuffle, Artists,
+ * (netupdate.c), then upkeep; Show in Library can hide all but Search, Shuffle, Artists,
  * Albums, Songs, Playlists and Update Library. Apps and Games show while the card
  * has one: addon_apps_sync finds them by name, as the page comes back on top (one handler, should
  * stock build the page twice) or an App Store job ends. The added rows' buttons have no name, so
@@ -140,9 +140,9 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     widget_on(win, EVT_WINDOW_FOREGROUND, addon_apps_sync, win);
     if (!pod_value(POD_HIDE_STORE))
         widget_restack(library_row(view, "local_store", shelf_open, 0, tr("App Store"), 1), n++);
-    /* Link Last.fm is System settings → Network's row (netservice.c) */
+    /* Link Last.fm is under System → Network Services (netservice.c) */
     int linkable, ready = scrobble_ready(&linkable);
-    /* not with only Q2 Pod's API pair: Network's Link Last.fm is where that starts */
+    /* With only Q2 Pod's API pair, start with Link Last.fm in Network Services. */
     if ((ready || linkable == 1) && !pod_value(POD_HIDE_SCROBBLES))
         widget_restack(
             library_row(view, "local_scrobble", upload_scrobbles, 0, tr("Upload Scrobbles"), 0),

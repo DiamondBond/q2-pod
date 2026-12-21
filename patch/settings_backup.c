@@ -1,4 +1,4 @@
-/* Reset Settings: take player preferences to another Q2. The card supplies only bounded numbers.
+/* Backup & Reset: take player preferences to another Q2. The card supplies only bounded numbers.
  * All section and key names come from the firmware, all other lines from this player's config. */
 #include "navigation.h"
 #include "card_sync.h"
@@ -280,7 +280,7 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     char extra_byte;
     unsigned bytes = fread(b, 1, sizeof *b, f);
     int ok = !fread(&extra_byte, 1, 1, f) && !ferror(f);
-    /* Q2S1 pads to four bytes. Hide Favourites occupies the RGB layout's padding,
+    /* Q2S1 pads to four bytes. HIDEFAV occupies the RGB layout's padding,
      * so only the checksum distinguishes those two. Ignore any old padding. */
     int n = 0;
     for (int l = 0; l < LAYOUTS; ++l)

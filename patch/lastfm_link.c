@@ -1,4 +1,4 @@
-/* System settings → Network's Link Last.fm. The phone approves the request token; the card keeps
+/* System → Network Services → Link Last.fm. The phone approves the request token; the card keeps
  * the session key. */
 #include "card_paths.h"
 #include "navigation.h"

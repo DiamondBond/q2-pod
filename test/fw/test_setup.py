@@ -1232,7 +1232,7 @@ def test_settings_restore_classics_own_layout_and_clear_it_on_an_older_import(sa
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
     q, said = saved
     files = q.flash.files
-    # Hide Favourites' slot was padding in the 97-slot export of PREFS.
+    # The HIDEFAV slot was padding in the 97-slot export of PREFS.
     previous = bytes.fromhex('51325331f7f68238') + files[BACKUP][8:202] + b'\x01\x00'
     files[CONFIG] = PREFS.replace(b'HIDEAPPS=1', b'HIDEFAV=0')
     q.tap('Export Settings')

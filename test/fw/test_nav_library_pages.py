@@ -2825,7 +2825,7 @@ def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
 @pytest.mark.parametrize('config, shown', [({}, False), ({'SESSION_KEY': b'sk'}, True),
                                           ({'API_KEY': b'key', 'API_SECRET': b'sec'}, True)])
 def test_upload_scrobbles_waits_for_a_login_with_only_q2_pods_api_pair(fw, ui, config, shown):
-    """Q2 Pod's own pair alone is Network's Link Last.fm, not an Upload Scrobbles row; a session key it saved, or the
+    """Q2 Pod's own pair alone is Link Last.fm in Network Services, not an Upload Scrobbles row; a session key it saved, or the
     card's own pair (whose press opens Link Last.fm), is."""
     from test_scrobble import app_pair
     app_pair(fw)
@@ -3006,7 +3006,7 @@ def test_favourites_opens_from_its_stock_row_after_playlists_even_with_ratings_h
 
 
 def test_every_library_hide_leaves_the_rows_that_always_show(fw, ui):
-    """Hide's Library switches all on: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
+    """Show in Library switches all off: Shuffle, Artists, Albums, Songs, Playlists and Update Library are left; stock's
     rows stay in the page, hidden, named for stock's click."""
     keys = ('HIDEGENRES', 'HIDEERA', 'HIDEFAV', 'HIDERATINGS', 'HIDEADDED', 'HIDERECENT', 'HIDEPLAYED', 'HIDEHIRES', 'HIDELONG',
             'HIDEPODCASTS', 'HIDEAUDIOBOOKS', 'HIDEAPPS', 'HIDEGAMES', 'HIDESTORE', 'HIDESCROBBLES')

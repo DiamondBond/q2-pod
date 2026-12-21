@@ -218,6 +218,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#display">Display</a><span class="n">{{p:display}}</span></li>
     <li><a class="t" href="#cfset">Cover Flow settings</a><span class="n">{{p:cfset}}</span></li>
     <li><a class="t" href="#appearance">Appearance</a><span class="n">{{p:appearance}}</span></li>
+    <li><a class="t" href="#themes">Themes and colours</a><span class="n">{{p:themes}}</span></li>
     <li><a class="t" href="#home-screen">Home Screen</a><span class="n">{{p:home-screen}}</span></li>
     <li><a class="t" href="#status-bar">Status Bar</a><span class="n">{{p:status-bar}}</span></li>
     <li><a class="t" href="#now-playing-settings">Now Playing settings</a><span class="n">{{p:now-playing-settings}}</span></li>
@@ -1297,19 +1298,27 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td>Theme</td><td><b>Minimal</b>. <b>Modern</b>: Minimal with full-width bars in the accent colour. <b>Classic</b>: the iPod look: a glossy bar and smaller rows. <b>Classic Modern</b>: Classic with flat Quick Settings and prompts. Minimal and Modern change immediately, as do the Classics. Others cause a restart. Tidal stays Minimal. Themes from the App Store follow the four, then <b>Theme</b> for the Theme Studio file if it is in use or on the card while an App Store theme is active. Select a theme from the App Store and the Q2 restarts. To go back, select a built-in theme or <b>Theme</b> for the file. The Q2 restarts. When a theme controls Accent, Battery or Light Mode, the setting shows <b>Theme</b>. Press it to see <b>Set by theme</b>. A reset of the settings also stops the theme. If the Q2 does not start two times with a theme, it turns the theme off and shows the built-in theme that it is made on.</td></tr>
-      <tr><td>Variant</td><td>Appears when the active App Store theme offers more than one look. Choose a different variant to restart the Q2 with that look.</td></tr>
-      <tr><td>Light Mode</td><td>Choose Off (dark), On (light) or Auto. <b>Auto From</b> and <b>Auto Until</b> set the light hours, 7:00 to 19:00 by default. Classic and Modern turn Light Mode on unless you chose Auto. For paired themes, install both halves, select either and choose Auto. Try <b>CD Noir</b> with <b>CD Discman</b> or <b>Vinyl Strobe</b> with <b>Vinyl Light</b>. The colours and artwork switch together. For the spinning disc or record, set <b>Now Playing → Layout</b> to <b>Left</b>. A theme with a fixed background and no partner keeps its own colours.</td></tr>
-      <tr><td>Accent</td><td>Pick a colour to apply it straight away. Classic starts on Classic Blue and Modern on Cobalt. For your own colour, open <b>Custom</b>. Turn the wheel to move between Hue, Strength, Hex and Apply. Press Centre to edit a value, turn to adjust it and press again to finish. In Hex, Centre moves to the next digit. You can also tap the colour strips or a digit. The Apply button previews the colour and shows its adjusted hex code if the text needs more contrast. Choose <b>Apply</b> to save or press Return to cancel. Custom remembers your colour when you pick a preset.</td></tr>
+      <tr><td>Theme</td><td><b>Minimal</b> is the default. <b>Modern</b> adds full-width bars in the accent colour. <b>Classic</b> has a glossy bar and smaller rows. <b>Classic Modern</b> adds flat Quick Settings and prompts to Classic. See <a href="#themes">Themes and colours</a>.</td></tr>
+      <tr><td>Variant</td><td>If an App Store theme offers several looks, choose one here. The Q2 restarts to apply it.</td></tr>
+      <tr><td>Light Mode</td><td>Choose Off (dark), On (light) or Auto. <b>Auto From</b> and <b>Auto Until</b> set the light hours, 7:00 to 19:00 by default. Classic and Modern turn Light Mode on unless you chose Auto.</td></tr>
+      <tr><td>Accent</td><td>Pick a colour to use it immediately or choose <a href="#themes">Custom</a> to make your own. Classic starts on Classic Blue and Modern on Cobalt.</td></tr>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Each theme remembers your choice. It starts on in Minimal and off in Modern, Classic and Classic Modern.</td></tr>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
-      <tr><td>Reduce Motion</td><td>Stops movement you didn't make. Pages, lists, Cover Flow and Now Playing change at once. Home's album art, a theme's pictures and spinning cover, and the lock slider's shine stay still. The startup animation doesn't play. Scrolling titles and lyrics, the visualizer and anything that follows your finger still move. Off by default. While on, it overrides Animate Now Playing.</td></tr>
+      <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips the startup animation and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
       <tr><td>Row Art</td><td>Classic and Classic Modern show album covers in taller rows by default. Turn this off for one-line rows. Changing this setting restarts the Q2.</td></tr>
-      <tr><td>Startup Screen</td><td>Shows when the card's <code>bootanimations</code> folder has a GIF. A short animation each time the Q2 starts, also when it starts again by itself, before Home. Copy a GIF to the card's <code>bootanimations</code> folder, then pick it here: 375x320, up to 512 KB, 3 seconds and 30 frames a second. Default: no animation.</td></tr>
+      <tr><td>Startup Screen</td><td>Appears when a GIF is available or selected. Copy a GIF to <code>bootanimations</code> on the card and pick it here to play it each time the Q2 starts. Use 375 × 320 pixels, up to 512 KB, 3 seconds and 30 frames per second. Off by default.</td></tr>
     </tbody>
   </table>
+  </div>
+
+  <div class="sec">
+  <h2 id="themes">Themes and colours</h2>
+  <p><b>Switch themes.</b> Open <b>System settings → Appearance → Theme</b>. Switching between Minimal and Modern or between the two Classics takes effect immediately. Other changes restart the Q2. Tidal keeps the Minimal look.</p>
+  <p><b>Card themes.</b> Themes from the <a href="#apps">App Store</a> follow the four built-ins. Choose <b>Theme</b> for the Theme Studio file when it’s active or on the card alongside an active App Store theme. If the theme sets Accent, Battery or Light Mode, the row shows <b>Theme</b>. Press it to see <b>Set by theme</b>. Resetting settings turns off a card theme. After two failed starts the Q2 returns to the built-in theme it’s based on.</p>
+  <p><b>Switch automatically.</b> Install both halves of a pair, select either and choose <b>Light Mode → Auto</b>. Try CD Noir with CD Discman or Vinyl Strobe with Vinyl Light. For a spinning disc or record, choose <b>Now Playing → Layout → Left</b>. A theme with a fixed background and no partner keeps its own colours.</p>
+  <p><b>Set a custom accent.</b> Open <b>Accent → Custom</b>. Turn the wheel between Hue, Strength, Hex and Apply. Press Centre to edit a value, turn to adjust it and press again to finish. In Hex, Centre moves to the next digit. You can also tap the colour strips or a digit. Apply previews the colour and shows its adjusted hex code if text needs more contrast. Choose <b>Apply</b> to save or press Return to cancel. Custom remembers your colour when you pick a preset.</p>
   </div>
 
   <div class="sec">

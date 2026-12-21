@@ -6923,7 +6923,7 @@ def test_a_page_the_app_store_is_replacing_waits_for_it(fw, job, stage, running,
 
 
 def test_a_network_row_the_app_store_is_replacing_waits_for_it(fw):
-    # Network's row presses as Streaming's does: a remove's files going, no page and the App Store's toast
+    # A Network Services row presses as Streaming's does: a remove's files going, no page and the App Store's toast
     p = Page(fw, b'name=Foo\nrow=network\n', opens=False)
     assert fw.fn('addon_network', C.c_int)() == 1
     shelf(fw, b'me/foo')
@@ -8892,7 +8892,7 @@ def test_a_card_apps_first_song_waits_while_a_game_has_the_sound(fw, audio, time
 def test_a_theme_named_icon_is_taken_under_that_theme(fw, settings_read, theme, want):
     # icon-<theme>.png and icon-40-<theme>.png (theme()->name, lower case) before the plain ones: an app
     # drawn for Minimal's grey discs, its own icon elsewhere. Read at each scan, so a theme change shows
-    # at the next. Network rows take the 52 px first, as with the plain names.
+    # at the next. Network Services rows take the 52 px first, as with the plain names.
     boot(fw, settings_read, theme)
     card(fw, vpn=(b'name=Tunnel\nrow=network\n', ('icon.png', 'icon-40.png', 'icon-minimal.png', 'icon-40-minimal.png')))
     assert fw.fn('addon_network', C.c_int)() == 1

@@ -1061,7 +1061,7 @@ void home_show(widget_t *w, int on) {
  * right panel; Full hides the art and widens the list, its rows to the theme's home_full_row;
  * Carousel hides the art and shows stock's cards (tools/ipod.py ipod_home) in the
  * lists' place, and leaving it, the main list. Now Playing with no song loaded (queue_loaded, as an
- * iPod's), a card app's Shortcut without the app, and Folder and Streaming hidden in Appearance,
+ * iPod's), a card app's Shortcut without the app, and Folder and Streaming hidden in Home Screen,
  * are restacked last, as the native layout includes hidden rows, and made insensitive, as hidden
  * rows keep their taps. Now Playing's row moves the list's count and selection with it
  * (list_row_show): it comes and goes while Home shows (bar_sync). */
