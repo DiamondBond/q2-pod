@@ -2175,34 +2175,50 @@ int ringnav_load_directory(const char *dir) {
     return kept == size ? got : (int)kept;
 }
 
-/* Both paths through toolsLoadDirectory use the original dirent. Only the display name gets kana
- * composition. Stock counts a slash even when the directory already ends in one. The temporary row
- * borrows this buffer only until the deque copies it. */
-char *ringnav_listing_path(const char *dir, const char *name, char *path) {
+/* toolsLoadDirectory has two adjacent 1 KB buffers at sp+72 and sp+1096.
+ * The second is free by the time a row is built. Stock composes kana there,
+ * leaving the directory entry and the path in the first buffer untouched. */
+char *ringnav_listing_name(const char *dir, const char *name, char *buf, char **path) {
     unsigned n = strlen(dir), len = strlen(name);
-    if (n + len + 2 >= 0x400) return 0;
+    if (len >= 0x400) return 0;
+    char *display = buf + 0x400;
+    memcpy(display, name, len + 1);
+    /* Stock counts a slash even when the directory already ends in one.
+     * The cleared row keeps its name but no path if the join is too long. */
+    if (n + len + 2 >= 0x400) return display;
     /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): the name below supplies the NUL */
-    memcpy(path, dir, n);
-    if (!n || dir[n - 1] != '/') path[n++] = '/';
-    memcpy(path + n, name, len + 1);
-    return path;
+    memcpy(buf, dir, n);
+    if (!n || dir[n - 1] != '/') buf[n++] = '/';
+    memcpy(buf + n, name, len + 1);
+    *path = buf;
+    return display;
 }
 
-/* toolsGetDirectoryM3u8 already found the final dot. The stack buffer holds
- * only the display name, and the temporary row owns the path until the push.
- * Unlike toolsLoadDirectory, this listing always inserts a slash. */
-char *ringnav_playlist_path(const char *dir, const char *name, const char *dot, char *title) {
-    unsigned n = strlen(dir), len = strlen(name), stem = (unsigned)(dot - name);
-    if (n + len + 2 > 512) return 0; /* V1.39's path buffer, including the NUL */
-    char *path = calloc(n + len + 2, 1);
-    if (!path) return 0;
+/* V1.39 toolsGetDirectoryM3u8 at sp+24. Its extension check saved the final
+ * dot just after the cleared row. Both strings live through the push. */
+struct playlist_entry {
+    char path[512];
+    unsigned row[REC_SIZE / 4];
+    const char *dot;
+};
+_Static_assert(__builtin_offsetof(struct playlist_entry, row) == 536 - 24 &&
+                   __builtin_offsetof(struct playlist_entry, dot) == 624 - 24,
+               "toolsGetDirectoryM3u8 stack layout");
+
+void ringnav_playlist_row(const char *dir, const char *name, void *list, struct playlist_entry *e) {
+    unsigned n = strlen(dir), len = strlen(name);
+    if (n + len + 2 > sizeof e->path) return;
     /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): the name below supplies the NUL */
-    memcpy(path, dir, n);
-    path[n] = '/';
-    memcpy(path + n + 1, name, len + 1);
+    memcpy(e->path, dir, n);
+    e->path[n] = '/'; /* a playlist always gets a slash */
+    memcpy(e->path + n + 1, name, len + 1);
+    char title[sizeof e->path];
+    unsigned stem = (unsigned)(e->dot - name);
     memcpy(title, name, stem);
     title[stem] = 0;
-    return path;
+    P(e->row, REC_NAME) = title;
+    P(e->row, REC_PATH) = e->path;
+    _deque_push_back(list, e->row);
 }
 
 /* Stock passes its audio extension list and the final dot suffix in folder and scan paths.

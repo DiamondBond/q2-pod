@@ -493,21 +493,25 @@ mount_check()
 
 def row_guards(path, stock, payload):
     """Reject a changed delay slot, skipped copy or cleanup even on an otherwise matching player."""
+    from mmap import ACCESS_COPY, mmap
     import build
     syms = build.symbols(path) | build.PRIVATE_FUNCTIONS
     lw = {name: 0x8f990000 | offset & 0xffff for name, offset in build.got(path, syms).items()}
 
     def rejects(patch, sites, *args):
-        patch(bytearray(stock), lw, *args)
-        for site in sites:
-            image = bytearray(stock)
-            image[build.fileoff(image, site)] ^= 1
-            try:
+        # Each trial starts from stock and copies only the pages the patch writes.
+        with path.open('rb') as f:
+            with mmap(f.fileno(), 0, access=ACCESS_COPY) as image:
                 patch(image, lw, *args)
-            except ValueError as error:
-                assert 'unexpected' in str(error)
-            else:
-                raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
+            for site in sites:
+                with mmap(f.fileno(), 0, access=ACCESS_COPY) as image:
+                    image[build.fileoff(image, site)] ^= 1
+                    try:
+                        patch(image, lw, *args)
+                    except ValueError as error:
+                        assert 'unexpected' in str(error)
+                    else:
+                        raise AssertionError(f'{patch.__name__} accepted changed instruction at {site:#x}')
 
     sort_sites = [build.word(stock, build.GP - 32736) - 1180]  # snprintf's "%s"
     for at in build.CUE_SORT_PATHS:
@@ -534,6 +538,8 @@ def row_guards(path, stock, payload):
     for start, _, release, _, columns in build.ROW_STRINGS:
         # From the row's memset load to the free's delay slot, including skipped copies.
         library.extend(range(start - (68 if columns[0] else 60), release + 8, 4))
+    for at in (0x50a98c, 0x50abb8):
+        library.extend(range(at, at + 44, 4))  # both ways into the album row
     rejects(build.patch_library_rows, library)
     # Folder view's name copy follows the loop back. Check every skipped instruction too.
     covers = []
@@ -541,11 +547,13 @@ def row_guards(path, stock, payload):
         covers.extend(range(size, size + 24, 4))
         covers.extend(range(size + 72, back + (112 if field == 'REC_NAME' else 8), 4))
     rejects(build.patch_cover_rows, covers)
-    listing = [build.word(stock, build.GP - 32736) - 18096, build.DIRECTORY_FREE]
+    listing = [build.word(stock, build.GP - 32736) - 18096]
+    listing.extend(range(build.DIRECTORY_BUFFER, build.DIRECTORY_BUFFER + 20, 4))
+    listing.extend(range(build.DIRECTORY_FREE - 60, build.DIRECTORY_FREE + 16, 4))
+    listing.extend((0x5d92b0, 0x5d92b4, *range(0x5d9428, 0x5d9454, 4)))
     listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
-    for name, start, path_copy, _ in build.DIRECTORY_STRINGS:
-        listing.extend(range(name, start, 4))
-        listing.extend(range(start, path_copy + 56, 4))
+    for name, _, path_copy, _ in build.DIRECTORY_STRINGS:
+        listing.extend(range(name - 28, path_copy + 56, 4))
     rejects(build.patch_listing_strings, listing, syms, payload)
 
 def library_queries(stock, demo):

@@ -16,7 +16,7 @@
   - **Bluetooth** shows paired and nearby devices just below **Scan now**. Find **Bluetooth Options** at the end of the list.
   - If a Bluetooth device disconnects during pairing, the Q2 closes its code prompt when it can identify the device. A retry asks for confirmation again.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
-  - Opening library lists, sorting folders or songs, and copying songs into the queue take less processing time.
+  - The Q2 does less work when opening folders, playlists and Library lists, sorting songs and copying them into the queue.
   - Split Home uses less processing time to prepare and pan across album covers. Classic also draws new covers faster in Now Playing.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.

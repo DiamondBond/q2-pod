@@ -14,7 +14,7 @@ import bisect, pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
 import rebase
-from build import COVER_ROWS, CUE_SORT_PATHS, DEQUE_STRINGS, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, ROW_STRINGS, SORT_DIGITS
+from build import COVER_ROWS, CUE_SORT_PATHS, DEQUE_STRINGS, DIRECTORY_BUFFER, DIRECTORY_FREE, DIRECTORY_STRINGS, M3U_STRINGS, PINYIN_APPENDS, QUEUE_ROWS, ROW_STRINGS, SORT_DIGITS
 from build import BT_PAIR_CODE, BT_PROMPT
 
 SITES = rebase.STOCK_SITES
@@ -185,8 +185,10 @@ def table(stock, work):
         spans['demo', start] = resume - start
         spans['demo', resume] = release - resume
         spans['demo', release] = 8  # through the free's delay slot
+    spans['demo', DIRECTORY_BUFFER] = 20  # size and address of the second buffer
+    spans['demo', DIRECTORY_FREE] = 16  # release through the loop's delay slot
     for name, start, path, _ in DIRECTORY_STRINGS:
-        spans['demo', name] = start - name  # private name through kana composition and the gp restore
+        spans['demo', name] = start - name  # name copy through kana composition and the gp restore
         spans['demo', start] = path - start
         spans['demo', path] = 14 * 4  # through the gp restore
     for start, end in zip(M3U_STRINGS, M3U_STRINGS[1:]):

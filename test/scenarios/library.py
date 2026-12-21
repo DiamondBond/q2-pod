@@ -351,6 +351,7 @@ class LibraryRowMachine(Machine):
         else:
             assert a == 42
             self.front = name == 'row:front'
+            if isinstance(self.fail_copy, str): self.fail_copy = self.get(b + O[self.fail_copy])
             row = self.alloc(O['REC_SIZE'])
             self.rows.append(row)
             ok = self.alloc(4)
@@ -415,8 +416,7 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
     assert current and current == original, hex(callback)
     assert stock_rows.frees == len(stock_rows.live) and new_rows.frees == 0, hex(callback)
     assert new_rows.duplicates == len(new_rows.live)
-    if callback == 0x509ed8:
-        assert not any(c[0] == 'memset' and c[3] == O['REC_SIZE'] for c in new_rows.calls)
+    assert not any(c[0] == 'memset' and c[3] == O['REC_SIZE'] for c in new_rows.calls)
     assert new_rows.read(callback, values[:-1]) is None
     if len(values) != 18:
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
@@ -430,13 +430,17 @@ for col, fields in ((1, (4, 5)), (2, (6, 8)), (3, (3,))):
 for callback, values, artist in ((0x50a944, album_values, 'Singer'), (0x50ab70, album_values + ['Band'], 'Band')):
     assert new_rows.read(callback, values, artist=artist) == stock_rows.read(callback, values, artist=artist)
     assert new_rows.read(callback, values, artist='Other') is None
+    # A missing artist skips straight to the instruction after the row address.
+    missing = values.copy()
+    missing[values.index(artist)] = ''
+    assert new_rows.read(callback, missing, artist=artist) == stock_rows.read(callback, missing, artist=artist)
 passed()
 
 # Run a directory or playlist entry up to the next readdir.
 # Spoil the stack and dirent before reading what the deque kept.
 def listing_row(m, kind, directory, filename, fail=False):
     m.reset_rows(fail)
-    sp, entry, dest = 0x7000e000, m.alloc(280), m.alloc(4)
+    sp, entry, dest = 0x7000e000, m.alloc(max(280, 12 + len(filename.encode()))), m.alloc(4)
     m.u.mem_write(sp, b'\xff' * 3608)
     m.u.mem_write(entry + 11, filename.encode() + b'\0')
     m.word(dest, 42)
@@ -457,7 +461,8 @@ def listing_row(m, kind, directory, filename, fail=False):
         reads = sum(c[0].startswith('strlen@') and c[1] == regs[1] for c in m.calls)
         assert reads == (2 if m is stock_rows and m.appends else 1)
     assert m.raw(entry + 11) == filename.encode()
-    m.u.mem_write(sp, bytes(3608))
+    if kind: assert m.u.mem_read(sp + 0x848, 0x400) == b'\xff' * 0x400  # just past the second buffer
+    m.u.mem_write(sp - 1024, bytes(3608 + 1024))
     m.byte(entry + 11, 0)
     if m.rows: assert m.front == (kind == 4)
     return m.copied_row()
@@ -471,8 +476,8 @@ for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub')
     original = listing_row(stock_rows, kind, directory, filename)
     current = listing_row(new_rows, kind, directory, filename)
     assert current and current == original
-    assert new_rows.frees == 1 and stock_rows.frees == len(new_rows.live)
-    assert new_rows.duplicates == len(new_rows.live) + bool(kind)
+    assert new_rows.frees == 0 and stock_rows.frees == len(new_rows.live)
+    assert new_rows.duplicates == len(new_rows.live)
     if kind and current[3]:
         assert stock_rows.appends == 2 - directory.endswith('/') and not new_rows.appends
         assert current[3] == (directory.rstrip('/') + '/' + filename).encode()
@@ -483,8 +488,17 @@ for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub')
         assert not any(c[0] == 'memset' and c[3] == 512 for c in new_rows.calls)
     if kind == 8 and directory == '/m': assert current[2:4] == ['が.flac'.encode(), ('/m/' + filename).encode()]
     if filename == 'x': assert bool(current[3]) == (len(directory) == 1020)
-    assert listing_row(new_rows, kind, directory, filename, fail=True) is None and not new_rows.frees
+    for field in ('REC_NAME', 'REC_PATH'):
+        expected = current.copy()
+        expected[O[field] // 4] = None
+        assert listing_row(new_rows, kind, directory, filename, fail=field) == expected
+        assert not new_rows.frees
+    assert listing_row(new_rows, kind, directory, filename, fail=True)[2:4] == [None, None]
+    assert not new_rows.live and not new_rows.frees
 assert listing_row(new_rows, 0, '/' + 'a'*504, 'x.m3u8') is None and not new_rows.frees
+# Even an oversized directory entry cannot overrun the borrowed name buffer.
+assert listing_row(new_rows, 8, '/m', 'x'*1023)[2:4] == [b'x'*1023, None]
+assert listing_row(new_rows, 8, '/m', 'x'*1024) is None and not new_rows.live
 passed()
 
 # Each entire queue loop, including non-songs on both sides of the selected song.
