@@ -1853,6 +1853,48 @@ def test_with_the_lock_screen_not_up_nothing_is_closed_or_taken(fw, top, kind, k
     assert lock_input(fw, top, kind, key, locked=0, LOCKRETURN='0') == (0, [])
 
 
+@pytest.mark.parametrize('wheel', ['0', '1'])
+def test_wheel_unlock_after_a_cancelled_swipe_uses_only_live_ticks(fw, mcl, clock, wheel):
+    """Send both inputs through lockscreen_input, including the events stock should still receive."""
+    from test_lock_glance import Glance, KNOB_X, STEP, fronted, knob, run
+    g = Glance(fw, mcl, queue=1, LOCKWHEEL=wheel)
+    fw.var('g_lockscreen_pageflag', C.c_ubyte).value = 1
+    light = fw.var('g_backlight_status', C.c_ubyte)
+    name = C.create_string_buffer(b'saverscreen_page')
+    fw.mock('widget_get_prop_str', lambda w, k, d, *_: C.addressof(name) if C.string_at(k) == b'name' else d)
+    fw.mock('tk_strcmp', lambda a, b, *_: C.string_at(a) != C.string_at(b))
+    dispatch = fw.fn('lockscreen_input', C.c_int, C.c_void_p, C.c_void_p)
+    def send(kind, key=O['KEY_NEXT'], x=None):
+        event = C.create_string_buffer(0x40)
+        C.c_int.from_buffer(event, O['EVENT_TYPE']).value = kind
+        if x is None:
+            C.c_int.from_buffer(event, O['EVENT_KEY']).value = key
+        else:  # the touch panel is turned a quarter turn from the screen
+            C.c_int.from_buffer(event, O['EVENT_X']).value = 319 - 258
+            C.c_int.from_buffer(event, O['EVENT_Y']).value = x
+        return dispatch(0x4400, C.addressof(event))
+
+    fronted(fw)
+    assert send(DOWN, x=KNOB_X + 33) == 1 and send(MOVE, x=KNOB_X + 133) == 1
+    assert knob(fw, g) == KNOB_X + 100
+    assert send(ABORT, x=KNOB_X + 133) == 1 and knob(fw, g) == KNOB_X
+    light.value = 0
+    assert send(KEY_DOWN) == 0  # dark, the wheel still adjusts volume
+    light.value = 1
+    assert send(KEY_DOWN_BEFORE) == 0 and send(KEY_DOWN, KEY_PLAY) == 0
+    if wheel == '0':
+        assert send(KEY_DOWN) == 0 and knob(fw, g) == KNOB_X
+        assert not g.timers.of(fw, 'unlock')
+        return
+    assert send(KEY_DOWN) == send(KEY_LONG) == send(KEY_UP) == 1
+    assert knob(fw, g) == KNOB_X + STEP
+    assert send(KEY_DOWN, O['KEY_PREV']) == 1 and knob(fw, g) == KNOB_X
+    assert send(KEY_DOWN) == send(KEY_DOWN) == 1 and not g.timers.of(fw, 'unlock')
+    assert send(KEY_DOWN) == 1 and len(g.timers.of(fw, 'unlock')) == 1
+    run(fw, g, 'unlock')
+    assert [a[:2] for _, a in fw.calls('saver_unlock')] == [(0x7700, 0)]
+
+
 def test_no_event_takes_nothing(fw):
     fw.var('g_lockscreen_pageflag', C.c_ubyte).value = 1
     assert fw.fn('lockscreen_input', C.c_int, C.c_void_p, C.c_void_p)(0x4400, None) == 0  # ringnav_input's own call
