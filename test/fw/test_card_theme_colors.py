@@ -631,6 +631,17 @@ def test_a_stated_selections_row_marks_go_again_over_nothing_cleared(fw, card, s
     assert not canvas.boxes and canvas.icons == [((26, 26), 25, 24)]
 
 
+@pytest.mark.parametrize('image, line, redraw', [('switch_on', b'switch stock', False), ('switch_off', b'switch stock', False),
+                                                 ('unselect', b'switch stock', True), ('switch_on', b'switch stock extra', True)])
+def test_switch_stock_keeps_the_plain_switch_and_recolours_other_marks(fw, card, st, image, line, redraw):
+    w, canvas = stated_mark(fw, card, st, image, 0xdfd2b4)
+    canvas.art[f'{STOCK_XX}{image}.png'] = (26, 26)
+    card.files[DST] = theme_file(b'color bg #fff9ed', b'color select #DFD2B4', line)
+    fw.fn('card_theme_load', None)()
+    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(w.addr, canvas.addr)
+    assert bool(canvas.icons) == redraw
+
+
 def test_stock_images_by_path_load_in_a_stated_selections_text(fw, card, scheme_at, bitmaps):
     load(fw, card, theme_file(b'color bg #f3efe6', b'color text #161513', b'color select #161513',
                               b'color select-text #f3efe6'))

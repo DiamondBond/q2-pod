@@ -2174,7 +2174,7 @@ static void paint_radio(widget_t *w, canvas_t *canvas) {
     int more = tk_str_start_with(widget_get_prop_str(w, "name", ""), "img_more");
     int dot = !tk_strcmp(image, "select"), del = !tk_strcmp(image, "navbar_delete");
     if (!more && !dot && !del && tk_strcmp(image, "unselect") &&
-        !(sel && tk_str_start_with(image, "switch_")))
+        !(sel && tk_str_start_with(image, "switch_") && !card_theme_stock_switch()))
         return;
     void *row = P(w, W_PARENT);
     for (int depth = 0; row && row != lit && depth < 8; ++depth) row = P(row, W_PARENT);
