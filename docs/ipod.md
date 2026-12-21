@@ -142,8 +142,8 @@ translated labels ellipsize and scroll, in the stock font under Minimal.
 The background view paints before the transparent menus, and both menus are clipped to the
 window while sliding.
 
-Display settings offers **Home: Split / Full / Carousel**, stored as `IPOD/HOME` 0, 1 or 2; invalid or absent
-values mean Split. `coverflow_home_layout` moves the asset's widgets at runtime, in every theme:
+**System → Appearance → Home Screen → Layout** offers Split, Full and Carousel.
+`IPOD/HOME` stores 0, 1 or 2 respectively. Invalid or absent values mean Split. `coverflow_home_layout` moves the asset's widgets at runtime, in every theme:
 Split narrows both menus to `HOME_SPLIT_W` (187, half the screen) and shows the cover itself in the 290-pixel-high panel right of them
 (`img_homeart` is an `image` for this, fitted to the cover's proportions and clipped to the panel,
 the menus clipped left of it; `default_album_home` without a cover); Full hides the art and
@@ -199,7 +199,7 @@ stops the timer first.
 
 ## Status bar and clock
 
-**Status Bar** (`STATUSBAR`, an own option every theme declares, under Theme) swaps the look of the bar alone. `bar_theme()` names the theme whose fill, battery and play state are painted, the theme's own at **Theme**, and `bar_scheme()` that theme's row at its own stored accent, in the half this theme's Light Mode picks. The row itself is still the booted set's: its height, its widgets' places and the title's face and case stay the theme's, so a choice applies at the next paint with no restart (a look that moved them would need a geometry set per bar). What a look says of its own group goes with it onto any row: the battery's size (`bar_geom_val`) and the rows Bluetooth and Wi-Fi sit off the layout's (`bar.icons`, Classic's a row down and a row up). Either battery centres on the row's height (`batt_top`), as the icons beside it do, not on its slot's, which is the bar's: Classic's row is 22 px of its bar's 26, sized so the body lands in the middle of the rows above the bar's two lines, and on Minimal's 30 px row the same rule keeps Classic's body level with its icons and the clock, which that row centres on the bar's whole height: 2 px below the middle of the rows above the lines. What the row has room for is the layout's, so `bar_sync` counts Classic's right-hand group by `theme()`. Every screen that shows the bar shows this one, in the half shown: the slider pages, Set Time, Update Library and Classic's lock screen had a fixed dark bar of their own, with a neutral battery, and now paint the real bar ([internals.md](internals.md#themes), `paint_bar`). A flat look still turns `dark_bar_rows`, the strip behind Classic's search field, plain black. Choosing a theme presets the row to **Theme**, Classic Modern to **Minimal**.
+**Appearance → Status Bar → Style** (`STATUSBAR`, an option every theme declares) changes the look of the bar alone. `bar_theme()` names the theme whose fill, battery and play state are painted, the theme's own at **Theme**, and `bar_scheme()` that theme's row at its own stored accent, in the half this theme's Light Mode picks. The row itself is still the booted set's: its height, its widgets' places and the title's face and case stay the theme's, so a choice applies at the next paint with no restart (a look that moved them would need a geometry set per bar). What a look says of its own group goes with it onto any row: the battery's size (`bar_geom_val`) and the rows Bluetooth and Wi-Fi sit off the layout's (`bar.icons`, Classic's a row down and a row up). Either battery centres on the row's height (`batt_top`), as the icons beside it do, not on its slot's, which is the bar's: Classic's row is 22 px of its bar's 26, sized so the body lands in the middle of the rows above the bar's two lines, and on Minimal's 30 px row the same rule keeps Classic's body level with its icons and the clock, which that row centres on the bar's whole height: 2 px below the middle of the rows above the lines. What the row has room for is the layout's, so `bar_sync` counts Classic's right-hand group by `theme()`. Every screen that shows the bar shows this one, in the half shown: the slider pages, Set Time, Update Library and Classic's lock screen had a fixed dark bar of their own, with a neutral battery, and now paint the real bar ([internals.md](internals.md#themes), `paint_bar`). A flat look still turns `dark_bar_rows`, the strip behind Classic's search field, plain black. Choosing a theme presets the row to **Theme**, Classic Modern to **Minimal**.
 
 `systembar_showface` (`0x5452d0`, run by `system_bar_init` and then a 1 s widget
 timer) finds each status bar widget with a recursive `widget_lookup` from the bar,
@@ -496,8 +496,8 @@ Page slides take 200 ms. Now Playing slides in and out over the same time unless
 **Animate Now Playing**. In Classic and Classic Modern, when the [Cover Flow](#cover-flow) cover
 flies into Now Playing or back to the shelf, the window stays still.
 
-**Reduce Motion**, the row after it, is off by default. On, every page, level and cover on this page
-opens, closes and moves at once ([internals.md](internals.md#reduce-motion)).
+**Reduce Motion** follows the **Now Playing** link on **Appearance**. It is off by default.
+Turn it on to skip page slides and cover animations ([internals.md](internals.md#reduce-motion)).
 
 Home, dialogs, Quick Settings, the queue, More and jump pages over Now Playing open immediately.
 So do Tidal, the other online pages, Wi-Fi transfer and the firmware download. Moving between folders reloads the

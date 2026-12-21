@@ -1462,6 +1462,41 @@ static void option_row(widget_t *view, int i) {
     if (option_of(theme(), i)) setting_row(view, i);
 }
 
+static void layout_rows(widget_t *view, int sub) {
+    if (sub == DISPLAY_HOME) {
+        option_row(view, SETTING_HOME);
+        option_row(view, SETTING_SHORTCUT);
+        pinned_label = list_row(view, "playset_covermode", display_open, (void *)DISPLAY_PINNED);
+        widget_on(pinned_label, EVT_DESTROY, setting_gone, pinned_label);
+        pinned_text();
+        pod_row(view, POD_HIDE_FOLDER, "system_display");
+        pod_row(view, POD_HIDE_STREAM, "system_display");
+        option_row(view, SETTING_OWN + OWN_HOMELIB);
+        option_row(view, SETTING_OWN + OWN_ROWPREVIEW);
+        home_visibility();
+    } else {
+        option_row(view, SETTING_NPCENTRED);
+        pod_row(view, POD_COVERMODE, "playset_covermode");
+        pod_row(view, POD_NP_ANIM, "system_display");
+    }
+}
+
+/* Centre + Return can open System over a layout page. If a second copy took its labels,
+ * rebuild the first one's rows on return so Layout still shows and hides the right rows. */
+static int layout_front(void *ctx, event_t *event) {
+    int sub = (int)(long)ctx;
+    widget_t *win = P(event, EVENT_TARGET);
+    widget_t *label = sub == DISPLAY_HOME ? pinned_label : sg.pod_label[POD_COVERMODE];
+    if (window_of(label) == win) return 0;
+    widget_t *view = widget_lookup(win, "scroll_view_display", 1);
+    if (view) {
+        widget_destroy_children(view);
+        layout_rows(view, sub);
+        widget_layout(view);
+    }
+    return 0;
+}
+
 /* Display keeps stock's first three rows. The other pages reuse its list without stock's rows. */
 int ringnav_display(widget_t *win, void *ctx) {
     static const char *const hold_icon[] = { "playset_folderjump" },
@@ -1576,17 +1611,9 @@ int ringnav_display(widget_t *win, void *ctx) {
         if (startup_offered()) display_link(view, "system_display", DISPLAY_STARTUP);
         return result;
     }
-    if (sub == DISPLAY_HOME) {
-        option_row(view, SETTING_HOME);
-        option_row(view, SETTING_SHORTCUT);
-        pinned_label = list_row(view, "playset_covermode", display_open, (void *)DISPLAY_PINNED);
-        widget_on(pinned_label, EVT_DESTROY, setting_gone, pinned_label);
-        pinned_text();
-        pod_row(view, POD_HIDE_FOLDER, "system_display");
-        pod_row(view, POD_HIDE_STREAM, "system_display");
-        option_row(view, SETTING_OWN + OWN_HOMELIB);
-        option_row(view, SETTING_OWN + OWN_ROWPREVIEW);
-        home_visibility();
+    if (sub == DISPLAY_HOME || sub == DISPLAY_PLAYING) {
+        layout_rows(view, sub);
+        widget_on(win, EVT_WINDOW_FOREGROUND, layout_front, (void *)(long)sub);
         return result;
     }
     if (sub == DISPLAY_STATUS) {
@@ -1596,12 +1623,6 @@ int ringnav_display(widget_t *win, void *ctx) {
         option_row(view, SETTING_OWN + OWN_SHOWQ2POD);
         option_row(view, SETTING_OWN + OWN_SHOWEQ);
         pod_row(view, POD_SAMPLERATE, "system_display");
-        return result;
-    }
-    if (sub == DISPLAY_PLAYING) {
-        option_row(view, SETTING_NPCENTRED);
-        pod_row(view, POD_COVERMODE, "playset_covermode");
-        pod_row(view, POD_NP_ANIM, "system_display");
         return result;
     }
     if (sub == DISPLAY_CHARGING) {

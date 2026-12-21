@@ -7174,7 +7174,8 @@ def settings(builder,default=SET['ROW'],sub=0,boot=None):
     for n in syms:  # string helpers the builders format their names with
         if n.endswith('@GLIBC_2.0') and syms[n] not in m.handlers: m.handlers[syms[n]]=n
     m.handlers[O['LIST_VIEW_LAYOUT']]='stock_list_layout'
-    view=m.node('scroll_view'); lst=m.node('list_view','list_view',[view]); m.top=m.node('window','display_page' if builder=='display' else 'sysset_page',[lst])
+    page='display_page' if builder=='display' else 'playset_page' if builder==HOOKS['playset_playset_page_init'][0] else 'sysset_page'
+    view=m.node('scroll_view'); lst=m.node('list_view','list_view',[view]); m.top=m.node('window',page,[lst])
     m.word(view+O['W_PARENT'],lst); m.word(lst+O['W_PARENT'],m.top); m.word(m.top+O['W_PARENT'],m.wm)
     m.word(lst+O['ROW_HEIGHT'],0); m.word(lst+O['LIST_DEFAULT_ITEM_HEIGHT'],default)
     m.word(lst+O['W_Y'],SET['TOP']); m.word(lst+O['W_H'],SET['ROWS']*SET['ROW'])
@@ -7617,7 +7618,21 @@ for k in range(1,len(items)):
     assert 0<=y and y+SET['ROW']<=SET['ROWS']*SET['ROW'], (k,y)
     assert not m.bands and m.sel()[2:]==(375,SET['ROW'])
 assert m.confirm()==11 and m.dispatched()[0][1]==buttons[-1]; passed()
-m.click(buttons[2]); assert m.selected(view)==2; passed()
+m.click(buttons[2]); assert m.selected(view)==2
+# Playback wraps up to Library & Folders. System skips the hidden Language and retired stock rows.
+m,view=settings(playset); lay(m,view); m.paint(view)
+m.call(O['KEY_PREV']); m.call(O['KEY_PREV'],gap=O['EDGE_PAUSE_MS'])
+library=m.nodes[m.nodes[view]['children'][-1]]['children'][0]
+assert m.selected(view)==8 and m.nodes[library]['click']==(payload_syms['playset_open'],PLAY_LIBRARY)
+assert m.confirm()==11 and m.dispatched()[0][1]==library
+m,view=settings(HOOKS['systemset_sysset_page_init'][0]); lay(m,view); m.paint(view)
+buttons=[m.nodes[r]['children'][0] for r in m.nodes[view]['children']]
+m.click(buttons[3]); assert m.selected(view)==3
+for _ in range(4): m.call()
+assert m.selected(view)==7 and m.confirm()==11 and m.dispatched()[0][1]==buttons[8]
+m.call(); m.call()
+assert m.selected(view)==9 and m.confirm()==11 and m.dispatched()[0][1]==buttons[10]
+passed()
 
 # The payload's own accent drawing follows the preset, live: the bar, Now Playing's fill and
 # the fill a scrub restores.

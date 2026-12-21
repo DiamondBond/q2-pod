@@ -684,6 +684,40 @@ def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
     assert shown[w['slide_menu']] and not shown[w['list_view_home']] and not shown[w['img_homeart']]
 
 
+@pytest.mark.parametrize('group, choice, row', [('Home Screen', 'Carousel', 'Show Folder'),
+                                                ('Now Playing', 'Left', 'Fade Buttons')])
+def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, group, choice, row):
+    appearance(q2, group)
+    screen = q2.screen
+    first = screen.top
+    event = C.create_string_buffer(0x40)
+    C.c_void_p.from_buffer(event, O['EVENT_TARGET']).value = first
+
+    def foreground():
+        for w, evt, fn, ctx in screen.handlers:
+            if w == first and evt == O['EVT_WINDOW_FOREGROUND']:
+                C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, event)
+
+    layout = screen.button('Layout')
+    foreground()
+    assert screen.button('Layout') == layout  # ordinary returns keep the existing rows
+    q2.fw.fn('centre_return_open', None, C.c_void_p, C.c_int)(first, 15)  # System Settings
+    screen.click('Appearance')
+    screen.click(group)
+    screen.click('Layout')
+    while screen.top != first:
+        closed = set(screen.subtree(screen.top))
+        for w, evt, fn, ctx in screen.handlers:
+            if w in closed and evt == O['EVT_DESTROY']:
+                C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
+        screen.back()
+    foreground()
+    assert screen.shown.get(screen.parent(screen.button(row)), 1)
+    screen.click('Layout')
+    assert screen.row('Layout') == 'Layout: ' + choice
+    assert screen.shown.get(screen.parent(screen.button(row)), 1) == 0
+
+
 def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     w = home(q2)
     before = q2.screen.texts[w['label_rockbox']]
