@@ -663,11 +663,14 @@ class Card:
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # card_path's
         errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
         def access(p, *_):
-            if C.string_at(p) in self.files:
+            if C.string_at(p) in self.files or self.folder(C.string_at(p)):
                 return 0
             errno()[0] = 2  # ENOENT, as glibc's
             return -1
         fw.mock('fw_access', access)
+
+    def folder(self, name):
+        return name in self.dirs
 
     def of(self, kind):
         return [e[1:] for e in self.log if e[0] == kind]
@@ -4765,7 +4768,7 @@ def test_a_theme_update_that_fails_leaves_the_folder_there(fw, case, said):
 
 def test_a_theme_update_replaces_its_folder_whole(fw):
     """An update's folder takes the old one's place whole: a file the new version dropped goes with the old folder,
-    moved aside into staging and deleted with it."""
+    discarded only after the new one is in place."""
     s = theme_store(fw, {CHALK: theme_txt(b'1'), b'/mnt/mmc/.q2/themes/chalk/bar.png': b'old'})
     s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
@@ -4786,8 +4789,7 @@ def test_a_theme_of_formats_eight_files_installs(fw):
 
 @pytest.mark.parametrize('installed', (False, True))
 def test_a_theme_that_cant_move_into_place_says_so(fw, installed):
-    """The staged folder's rename into .q2/themes failing: the card's toast; the installed folder, moved aside into
-    staging first, back as it was (UPDATE), or none (INSTALL); the pick's copy as it was; staging gone."""
+    """A failed publish restores the old folder and leaves the pick's copy alone."""
     Config(fw, THEME_ID=b'chalk')
     old = {CHALK: theme_txt(b'1'), b'/mnt/mmc/.q2/themes/chalk/LICENSE.txt': b'old'} if installed else {}
     s = theme_store(fw, old)
@@ -4798,6 +4800,34 @@ def test_a_theme_that_cant_move_into_place_says_so(fw, installed):
     assert s.run() == 0 and s.toasts[-1] == "Can't write to the card" and s.labels()[0] == ('Update' if installed else 'Install')
     assert s.card.files[PICK] == theme_txt(b'1') and not [k for k in s.card.files if b'staging' in k]
     assert {k: v for k, v in s.card.files.items() if b'/.q2/themes/' in k} == old
+
+
+@pytest.mark.parametrize('fail', ['backup', 'restore'])
+def test_a_theme_survives_a_failed_backup_or_restore(fw, fail):
+    Config(fw, THEME_ID=b'chalk')
+    live = b'/mnt/mmc/.q2/themes/chalk'
+    backup = b'/mnt/mmc/.q2/store/chalk.theme-old'
+    old = {b'/theme.txt': theme_txt(b'1'), b'/bar.png': b'old'}
+    s = theme_store(fw, {live + p: v for p, v in old.items()})
+    s.card.files[PICK] = theme_txt(b'1')
+    def rename(a, b, *_):
+        if C.string_at(a if fail == 'backup' else b) == live:
+            return -1
+        return s.card.rename(a, b)
+    fw.mock('fw_rename', rename)
+    s.online_click(1)
+    s.run()
+    if fail == 'restore':
+        assert s.toasts[-1] == 'Check backup in .q2/store'
+        fw.mock('fw_rename', s.card.rename)
+        s.click(1)
+        s.run()
+        assert s.toasts[-1] == 'Check backup in .q2/store' and CHALK not in s.card.files
+    else:
+        assert s.toasts[-1] == "Can't write to the card"
+    kept = live if fail == 'backup' else backup
+    assert {p: s.card.files[kept + p] for p in old} == old
+    assert s.card.files[PICK] == theme_txt(b'1') and not [k for k in s.card.files if b'staging' in k]
 
 
 @pytest.mark.hostile('netupdate.c:th_move', 'netupdate.c:unzip')

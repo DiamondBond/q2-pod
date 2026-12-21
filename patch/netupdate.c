@@ -31,7 +31,7 @@ const char *netupdate_tag(const char *location) {
 #define SH_CUSTOM_MAX 16
 #define SH_MAX (SH_LIST_MAX + SH_CUSTOM_MAX)
 
-enum { SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY };
+enum { SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY, SH_RECOVERY };
 /* repo: its GitHub owner/name; id: the repo's name less "q2-", for the card folder .<id>, the tag
  * and file list; keep: unzip -x patterns an update never writes (the user's); bin: the app's
  * binary, present without a tag file meaning a manual install, and moved after every other file:
@@ -1126,12 +1126,8 @@ static int th_state_in(const char *dir, int i) {
     return strcmp(version, shelf_themes[i - TH_ROW].version) ? ST_UPDATE : ST_INSTALLED;
 }
 
-/* Theme row i's folder off the card (from 0); or, given from (the staged themes folder, holding
- * <id>), the card's moved aside into staging (install's end deletes it), from's renamed into its
- * place, the old one moved back if that fails, and the pick's copies taken again (theme_sync: none
- * from a folder that isn't there; its toast in sh.note). SH_OK; SH_BAD, the card's folder
- * untouched, when from's would not read INSTALLED (no theme.txt, or not the list's version);
- * SH_CARD when the rename fails. */
+/* Keep the old theme outside staging until the checked replacement is in place. A second
+ * failure restoring it must leave the backup intact, even across the next install. */
 static int th_move(int i, const char *from) {
     char cmd[64], old[64], staged_dir[96];
     const char *dir = card_theme_dir(sh_id(i));
@@ -1142,13 +1138,19 @@ static int th_move(int i, const char *from) {
     if (th_state_in(from, i) != ST_INSTALLED) return SH_BAD;
     if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(staged_dir, sizeof staged_dir, "%s/%s", from, sh_id(i));
-    snprintf(old, sizeof old, STAGING "/%s.old", sh_id(i));
+    snprintf(old, sizeof old, SH_DIR "/%s.theme-old", sh_id(i));
     snprintf(cmd, sizeof cmd, "%s/%s", dir, sh_id(i));
-    if (!access(cmd, 0) && th_state_in(dir, i) == ST_INSTALL) return SH_CARD;
-    rename(cmd, old); /* none on a first install */
-    int r = rename(staged_dir, cmd) ? (rename(old, cmd), SH_CARD) : SH_OK;
+    if (!card_absent(old)) return SH_RECOVERY;
+    int installed = th_state_in(dir, i) != ST_INSTALL;
+    if (installed ? rename(cmd, old) : !card_absent(cmd)) return SH_CARD;
+    int r = SH_OK;
+    if (rename(staged_dir, cmd))
+        r = installed && rename(old, cmd) ? SH_RECOVERY : SH_CARD;
+    else {
+        if (installed && rename(old, staged_dir)) r = SH_RECOVERY;
+        sh.note = theme_sync(sh_id(i));
+    }
     system("sync");
-    sh.note = theme_sync(sh_id(i));
     return r;
 }
 
@@ -1497,6 +1499,7 @@ static int sh_wait(const void *unused) {
     static const char *const said[] = {
         [SH_NET] = N_("Can't reach GitHub"),
         [SH_CARD] = N_("Can't write to the card"),
+        [SH_RECOVERY] = N_("Check backup in .q2/store"),
         [SH_MISSING] = N_("No update for this build"),
         [SH_BAD] = N_("The download is not a usable app"),
         [SH_CANCELLED] = N_("Download cancelled"),
