@@ -91,7 +91,7 @@ def test_resume_skips_two_missing_songs_and_saves_the_shorter_queue(q2, restart,
     assert q.opened == kept[kept.index(start):] and q.status == STOPPED
 
 
-def test_a_missing_play_next_pick_leaves_the_others_in_order_after_restart(q2, restart):
+def three_play_next_picks(q2):
     # One album makes the draw predictable. The three picks must still come before B and C.
     tags = {ALPHA + name + '.flac': dict(title=name, artist='Alpha', album='First', track=i, seconds=SONG)
             for i, name in enumerate('ABCDEF', 1)}
@@ -104,6 +104,33 @@ def test_a_missing_play_next_pick_leaves_the_others_in_order_after_restart(q2, r
     for order in ('FBCDE', 'EFBCD', 'DEFBC'):
         hold_row(q, 5)  # move the last song to Play Next
         assert [title for title, _ in up_next(q)] == list(order)
+    return q, files
+
+
+@pytest.mark.parametrize('remove_earlier, remaining', [(False, 'DFBC'), (True, 'DFC')])
+def test_playing_the_middle_pick_keeps_the_other_two_after_restart(q2, restart, remove_earlier, remaining):
+    q, files = three_play_next_picks(q2)
+    q.tap('E')  # D and F are still owed, even though E was not the first pick
+    q.play_for(3)
+    assert [title_of(q, path) for path in q.opened] == list('AE')
+    assert [title for title, _ in up_next(q)] == list('DFBC')
+    q.back()
+    q.call('save_memoryplay_info')
+    if remove_earlier:
+        del files[ALPHA + 'B.flac']  # shift the indices of the current song and both picks
+
+    q = restart(q, TRACK)
+    q.boot_resume()
+    assert q.status == PAUSED and [title_of(q, path) for path in q.opened] == ['E']
+    assert [title for title, _ in up_next(q)] == list(remaining)
+    q.call('player_play_pause')
+    q.play_for((1 + len(remaining)) * SONG)
+    assert [title_of(q, path) for path in q.opened] == list('E' + remaining)
+    assert q.status == STOPPED
+
+
+def test_a_missing_play_next_pick_leaves_the_others_in_order_after_restart(q2, restart):
+    q, files = three_play_next_picks(q2)
     q.back()
     q.call('save_memoryplay_info')
 
