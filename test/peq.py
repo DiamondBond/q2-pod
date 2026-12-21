@@ -3700,8 +3700,13 @@ if __name__ == '__main__':
         video_check(tmp)
         audio_writer_check(tmp)
         q2spot_check(tmp)
-        tidal_check(tmp)
-        shelf_check(tmp, netupdate_check(tmp))
+        # The player uses fixed-size paths and the store changes directories. Give
+        # these tests a short absolute path even when TMPDIR is long or has spaces.
+        with tempfile.TemporaryDirectory(dir='/tmp') as short:
+            card = pathlib.Path(short)/'card'
+            card.symlink_to(tmp, target_is_directory=True)
+            tidal_check(card)
+            shelf_check(card, netupdate_check(card))
         online_check(tmp)
         album_check(tmp)
         if args.captures:
