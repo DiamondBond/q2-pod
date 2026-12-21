@@ -986,6 +986,44 @@ def test_cancel_during_update_readback_preserves_the_old_release_until_retry(w, 
     assert len(w.calls('fwupdate_tf')) == 1
 
 
+@pytest.mark.parametrize('fault', ['rename', 'sync'])
+def test_a_late_card_error_prevents_flash_until_the_download_is_retried(w, fault):
+    w.ui.wifi = 3
+    w.card.put(TAR, b'old release', count=False)
+    releases(w)
+    page = SystemUpdate(w)
+    refused = []
+
+    def rename(src, dst, *_):
+        if fault == 'rename' and s(src) == PART and s(dst) == TAR:
+            refused.append('rename')
+            return -1
+        return w.card.rename(src, dst)
+
+    def sync(fd, *_):
+        if fault == 'sync' and w.card.handles[fd].path == TAR:
+            refused.append('sync')
+            return -1
+        return w.card.fsync(fd)
+
+    w.mock('fw_rename', rename)
+    w.mock('fw_fsync', sync)
+    page.press()
+    w.ui.run(500)
+    assert refused == [fault] and w.ui.toasts == ["Can't write to the card"]
+    assert not w.calls('fwupdate_tf') and PART not in w.card.files
+    assert w.card.files[TAR] == (b'old release' if fault == 'rename' else UPDATE_TAR)
+
+    w.mock('fw_rename', w.card.rename)
+    w.mock('fw_fsync', w.card.fsync)
+    retry = len(w.log)
+    page.press()
+    w.ui.run(500)
+    assert w.net.asked.count(ASSET) == 2 and w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files
+    steps = [e for e in w.log[retry:] if e[0] in ('fsync', 'rename', 'fwupdate_tf')]
+    assert steps == [('fsync', PART), ('rename', PART, TAR), ('fsync', TAR), ('fsync', '/mnt/mmc'), ('fwupdate_tf',)]
+
+
 def test_a_download_that_ends_as_the_page_closes_says_where_it_is(w):
     w.ui.wifi = 3
     page = SystemUpdate(w)
