@@ -648,6 +648,41 @@ def test_no_window_is_no_focus(fw):
     assert fw.fn('media_focused', C.c_int)() == 0
 
 
+@pytest.mark.parametrize('change', [False, True])
+def test_ear_detection_restarts_only_the_station_session_it_stopped(fw, change):
+    from test_station import stn, url
+    radio = url(fw)
+    local = Player(fw, STOPPED)
+    station = stn(fw)
+    assert fw.fn('media_owner', C.c_int)() == 3
+    ears(fw, local, 3, 1)
+    assert station.active and not station.pid and radio.player.keys() == [b'q']
+    if change:
+        # A heart tap advances the station session without starting another stream.
+        assert fw.fn('station_fav', C.c_int)() == 1
+    ears(fw, local, 3, 3)
+    assert bool(station.pid) == (not change) and station.at == 1
+    assert len(radio.player.started) == (1 if change else 2)
+    assert local.toggles() == 0
+
+
+def test_headset_skips_follow_the_station_until_tidal_takes_focus(fw):
+    from test_station import stn, url
+    radio = url(fw)
+    local = Player(fw, STOPPED)
+    station = stn(fw)
+    top_window(fw, 'sourcenp_page')
+    command(fw, local, NEXT)
+    assert station.at == 2 and not fw.calls('player_next_music')
+    top_window(fw, 'home_page')
+    command(fw, local, PREV)
+    assert station.at == 1 and not fw.calls('player_prev_music')
+    top_window(fw, 'tidal_page')
+    command(fw, local, NEXT)
+    assert len(fw.calls('player_next_music')) == 1 and station.at == 1
+    assert len(radio.player.started) == 3 and local.toggles() == 0
+
+
 def test_other_keys_go_nowhere(fw):
     Player(fw)
     fw.fn('media_key', None, C.c_uint)(218)
