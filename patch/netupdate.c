@@ -1055,6 +1055,7 @@ void netupdate_poll(void) {
 #define SH_LOST 2 /* apps in a row with no answer from GitHub: a check ends there */
 enum { JOB_CHECK = 1, JOB_INSTALL, JOB_REMOVE, JOB_LANG };
 enum { ST_INSTALL, ST_UPDATE, ST_INSTALLED };
+enum { ALL_WAITING = 1, ALL_UPDATED, ALL_FAILED };
 /* map's rows that are no app: Check for Updates, the first, and Update All under it */
 enum { ROW_CHECK = SH_MAX, ROW_ALL };
 
@@ -1076,6 +1077,7 @@ static struct {
     int wait[SH_MAX], waiting;    /* installs pressed while a job ran, and Update All's, in turn */
     int updates;                  /* the apps whose rows offer Update, both tabs' (sh_rows) */
     const char *note; /* the theme job's toast for the pick (theme_sync, theme_removing), else 0 */
+    unsigned char batch[SH_MAX]; /* Update All's result per app, 0 for other jobs in sh.wait */
 } sh __attribute__((section(".scratch")));
 
 /* Whether row i is app id's: a theme's row (sh.app, TH_ROW on) is none. */
@@ -1591,17 +1593,37 @@ static void sh_next(void) {
         memmove(sh.wait, sh.wait + 1, --sh.waiting * sizeof *sh.wait);
         if (!sh_shown(i) || sh_state(i) == ST_INSTALLED) continue; /* installed by now */
         sh_start(JOB_INSTALL, i);
-        if (!sh.job) sh.waiting = 0;
+        if (!sh.job) {
+            if ((unsigned)i < SH_MAX && sh.batch[i]) sh.batch[i] = ALL_FAILED;
+            sh.waiting = 0;
+        }
         sh_refresh();
+    }
+    if (sh.job) return;
+    /* A later success can hide an earlier failure. Anything still waiting was cancelled,
+     * taken out of the queue or skipped when the connection failed. Clear before the toast. */
+    int done = 0, failed = 0, skipped = 0;
+    for (int i = 0; i < SH_MAX; ++i) {
+        done += sh.batch[i] == ALL_UPDATED;
+        failed += sh.batch[i] == ALL_FAILED;
+        skipped += sh.batch[i] == ALL_WAITING;
+        sh.batch[i] = 0;
+    }
+    if ((failed || skipped) && done + failed + skipped > 1) {
+        char s[96];
+        snprintf(s, sizeof s, tr("%d updated, %d failed, %d skipped"), done, failed, skipped);
+        toast(s);
     }
 }
 
 /* Update All: every app on either tab whose row offers Update, after those already waiting and
  * not the one installing, then the first of them unless a job runs. */
 static void sh_all(void) {
-    for (int i = 0; i < shelf_n && sh.waiting < SH_MAX; ++i)
-        if (sh_updatable(i) && sh_waits(i) < 0 && !(sh.job == JOB_INSTALL && sh.app == i))
-            sh.wait[sh.waiting++] = i;
+    for (int i = 0; i < shelf_n && sh.waiting < SH_MAX; ++i) {
+        if (!sh_updatable(i)) continue;
+        sh.batch[i] = ALL_WAITING;
+        if (sh_waits(i) < 0 && !(sh.job == JOB_INSTALL && sh.app == i)) sh.wait[sh.waiting++] = i;
+    }
     sh_next();
 }
 
@@ -1629,6 +1651,8 @@ static int sh_wait(const void *unused) {
     pthread_join(sh.thread, 0);
     int job = sh.job, r = sh.result, i = sh.app, manual = sh.manual;
     sh.job = 0;
+    if (job == JOB_INSTALL && (unsigned)i < SH_MAX && sh.batch[i] && r != SH_CANCELLED)
+        sh.batch[i] = r ? ALL_FAILED : ALL_UPDATED;
     /* the language pack's: an install's end, apps[] the list's since (languages), so the rows and
      * the waiting indexes are made again; Setup builds its Language screen again */
     if (job == JOB_LANG) job = JOB_INSTALL, sh.rows = -1, sh.waiting = 0, setup_languages();

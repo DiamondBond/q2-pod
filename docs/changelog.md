@@ -2,6 +2,7 @@
 
 - **2.0.8**:
   - The App Store shows each app or game’s icon beside its name, even offline.
+  - If **Update All** leaves work unfinished, the Store tells you how many updates succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - If **Scan music now** can’t read the saved scan or the library is busy, it keeps your songs and their places in the library. Run the scan again to pick up changes.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.

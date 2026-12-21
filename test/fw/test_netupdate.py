@@ -48,7 +48,8 @@ class Sh(C.Structure):
                 ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong), ('next', App * SH_MAX),
                 ('page', C.c_void_p), ('row', C.c_void_p * (SH_MAX + 2)), ('tab', C.c_int), ('strip', C.c_void_p),
                 ('clicks', C.c_int), ('queue', C.c_int * 4), ('queued', C.c_int), ('chained', C.c_int), ('needer', C.c_char * 32),
-                ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p)]
+                ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p),
+                ('batch', C.c_ubyte * SH_MAX)]
 
 
 class Nu(C.Structure):
@@ -3843,6 +3844,34 @@ def test_update_all_without_wifi_asks_for_it_and_queues_nothing(fw):
     p.click_all()
     assert p.toasts == ['Connect to Wi-Fi first'] and p.sh.job == 0 and waiting(p) == []
     assert [p.label(r) for r in (1, 2)] == ['Update', 'Update']
+
+
+def test_update_all_counts_each_update_once_and_excludes_other_installs(fw):
+    p = Page(fw, b'me/a', b'me/b', b'me/c', b'[Games]', b'me/d')
+    for app in b'abd':
+        p.card.files[b'/mnt/mmc/.q2/store/apps/%c.tag' % app] = b'1.0'
+    p.checked(b'2.0', b'2.0', b'', b'2.0')
+    p.click(1)  # A already updating
+    p.click(3)  # C is a fresh install
+    p.click_all()
+    p.click_all()
+    p.click(2)  # take B out
+    assert waiting(p) == [2, 3]
+    install_ends(p)
+    install_ends(p, SH_BAD)
+    install_ends(p)
+    assert p.toasts[-1] == '2 updated, 0 failed, 1 skipped'
+
+
+def test_update_all_reports_a_worker_that_cannot_start_and_the_skipped_tail(fw):
+    p = Page(fw, b'me/a', b'me/b')
+    for app in b'ab':
+        p.card.files[b'/mnt/mmc/.q2/store/apps/%c.tag' % app] = b'1.0'
+    p.checked(b'2.0', b'2.0')
+    fw.mock('fw_pthread_create', lambda *_: 11)
+    p.click_all()
+    assert p.toasts[-2:] == ["Can't start the download", '0 updated, 1 failed, 1 skipped']
+    assert not p.sh.job and not waiting(p)
 
 
 def test_a_check_keeps_the_games_section_in_the_cards_list(fw):

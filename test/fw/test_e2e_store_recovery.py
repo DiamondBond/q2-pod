@@ -77,18 +77,22 @@ def test_update_all_keeps_completed_apps_and_retries_only_the_outstanding_ones(w
     # A bad archive is specific to Bar. A lost connection leaves Baz for the next press too.
     if fault == 'damaged':
         assert 'The download is not a usable app' in w.ui.toasts and store.update_all() == '1 update'
+        assert w.ui.toasts[-1] == '2 updated, 1 failed, 0 skipped'
         check({'bar'})
         retry = [bar]
     else:
         assert "Can't reach GitHub" in w.ui.toasts and store.update_all() == '2 updates'
+        assert w.ui.toasts[-1] == '1 updated, 1 failed, 1 skipped'
         assert baz not in w.net.asked
         check({'bar', 'baz'})
         retry = [bar, baz]
 
     w.net.route(bar, Reply(200, data))
     before = len(w.net.asked)
+    w.ui.toasts.clear()
     store.press(AppStore.ALL)
     w.ui.run(2000)
     assert [url for url in w.net.asked[before:] if url in (foo, bar, baz)] == retry
     assert store.update_all() is None
+    assert not any('failed' in t for t in w.ui.toasts)
     check(set())

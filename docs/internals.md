@@ -2508,6 +2508,7 @@ Three tabs head the page, **Apps**, **Games** and **Themes** (`sh.tab`, kept whi
 - **Sizes under Classic.** The tabs' names, the counts and the state are canvas text, and AWTK scales a face by its ascent to descent, not its em: `classic-light` draws 0.70 of its px, stock's `default` 0.86 and `bold` 0.90. Classic's rows are 27 px where the others' are 20 for that reason, so `face_px` gives a size the same step under Classic (12 becomes 16, 17 becomes 23); at the plain px its words came out about 0.6 of the intended size. A mock-up drawn with the font's em size hides this: scale each face by those factors first.
 - **Check for Updates** says when the last whole check ran: "Checked just now", then "Checked N min ago" or "N h ago". It's written as the page is drawn, not each minute.
 - **Update All** (`ROW_ALL`), under it, shows while an app on either tab offers Update, its second line how many ("3 updates", `sh.updates`, counted in `sh_rows` with the tabs' badges). Pressed, it puts each of those apps in the queue below, in the list's order, after any already waiting (`sh_all`).
+- `sh.batch` tracks one result per app included in **Update All**, including updates already running or waiting. Other installs in the same queue do not count. When the queue empties, `sh_next` reports the totals if a batch of two or more updates had a failure or a skip. A cancelled update or one left waiting counts as skipped. Clearing the results before the message keeps a new batch independent.
 
 Each app's state:
 
