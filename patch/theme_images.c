@@ -357,7 +357,8 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     }
     /* A chevron_sel theme (Classic): stock's grey `>` on every row is emptied; paint_into
      * draws the selected row's, white. */
-    if (T->chevron_sel && s && !*s && !tk_strcmp(name, "list_into") && format < 4) {
+    if (s && !*s && !tk_strcmp(name, "list_into") && format < 4 &&
+        (T->chevron_sel || card_theme_no_arrows())) {
         clear_bitmap(bitmap);
         mapped = 1;
     }

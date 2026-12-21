@@ -376,6 +376,15 @@ def test_a_window_has_the_backdrop_from_the_screens_top_under_the_bar(fw, card, 
     assert (flags & OPAQUE, fmt) == (OPAQUE, BGRA8888) and data[:8] == bytes((7, 0, 0, 255, 7, 0, 1, 255))  # alpha dropped
 
 
+@pytest.mark.parametrize('name, shown', [('home_page', True), ('localmusic_page', True), ('sysset_page', True),
+                                          ('localclass_page', False), ('playing_page', False)])
+def test_menu_backdrop_only_behind_menu_rows(fw, card, st, world, name, shown):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30)}, name, False, lines=(b'backdrop menus',))
+    assert bool(pics.draws) == shown
+    st('paint_w', C.c_void_p).value = world.add(world.window(name), 'list_view_set', 'list_view')
+    assert gradient_hook(fw, [rgba(0)])[0][0] == (0 if shown else rgba(0))
+
+
 def test_now_playing_has_the_backdrop_then_its_picture(fw, card, st, world):
     pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30), 'playing.png': png(30, 20)})
     assert pics.draws == [(1, (0, 0, 40, 30), (0, -26, 40, 30)), (0, (0, 0, 30, 20), (172, 137, 30, 20))]

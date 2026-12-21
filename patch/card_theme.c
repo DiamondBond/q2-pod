@@ -28,7 +28,7 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch;
+    unsigned char round[3], stock_switch, no_arrows, menu_backdrop;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -157,6 +157,8 @@ static int card_theme_parse(char *text, unsigned n) {
             if (line(q, styles[m])) ct.battery = m + 1;
         ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
         if (line(q, "switch stock")) ct.stock_switch = 1;
+        if (line(q, "list mark none")) ct.no_arrows = 1;
+        if (line(q, "backdrop menus")) ct.menu_backdrop = 1;
         if (line(q, "icon color"))
             ct.icon_tint = 1;
         else if (line(q, "icon mono"))
@@ -199,7 +201,7 @@ static int card_theme_parse(char *text, unsigned n) {
 static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
-    ct.home_mark = ct.listed = ct.stock_switch = 0;
+    ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
     ct.panel_style = ct.playing = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
@@ -427,7 +429,7 @@ void card_theme_load(void) {
     if (!ct.accent) ct.accent = ct.col[C_SELECT];
     if (alt_page && !alt.accent) alt.accent = alt.col[C_SELECT];
     if (!(ct.store | ct.accent | ct.bg | ct.battery | ct.caps | ct.icon_tint | ct.home_mark |
-          ct.playing | panel_used() | card_rules_used()))
+          ct.playing | ct.no_arrows | panel_used() | card_rules_used()))
         return;
     char raw[4];
     char starts = state_read(CT_TRY, raw, sizeof raw) ? raw[1] : '0';
@@ -585,6 +587,9 @@ int card_theme_round(int *x, int *y) {
     if (ct.round[0]) *x = ct.round[1], *y = ct.round[2];
     return ct.round[0];
 }
+/* Layout stays with the pick when Light Mode switches palettes. */
+int card_theme_no_arrows(void) { return ct.no_arrows; }
+int card_theme_menu_backdrop(void) { return ct.menu_backdrop; }
 /* Home's selection mark (HOME_MARK_*). */
 int card_theme_home_mark(void) { return palette()->home_mark; }
 /* 1 << 24 | 0xRRGGBB when home mark dot|chevron #rrggbb colours Home's mark; else 0. */
@@ -731,7 +736,7 @@ int card_theme_head(char *text, unsigned n, char *name) {
 int card_theme_on(void) {
     return ct.store ? 2
                     : (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | panel_used() |
-                       ct.playing | st.card_rules | card_home) != 0;
+                       ct.playing | ct.no_arrows | st.card_rules | card_home) != 0;
 }
 /* The Theme row's: the pick's name, else the theme's. */
 const char *card_theme_name(void) { return ct.store ? ct.name : theme()->name; }

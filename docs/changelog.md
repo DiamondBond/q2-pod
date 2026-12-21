@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.8**:
+  - Card themes can hide right-hand list arrows and show a background picture only on Home, Library and System.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
   - The App Store shows each app or game’s icon beside its name, even offline.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.

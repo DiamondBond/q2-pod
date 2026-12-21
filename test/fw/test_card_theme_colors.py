@@ -642,6 +642,19 @@ def test_switch_stock_keeps_the_plain_switch_and_recolours_other_marks(fw, card,
     assert bool(canvas.icons) == redraw
 
 
+@pytest.mark.parametrize('line, visible', [(b'list mark none', False), (b'list mark none extra', True)])
+def test_list_arrows_on_plain_and_selected_rows(fw, card, st, bitmaps, line, visible):
+    w, canvas = stated_mark(fw, card, st, 'list_into', 0xdfd2b4)
+    canvas.art[LIST_INTO_WHITE] = (26, 26)
+    card.files[DST] = theme_file(b'color bg #fff9ed', b'color select #dfd2b4', line)
+    fw.fn('card_theme_load', None)()
+    glyph = bitmaps(fw, [[px(0xffffff)]])
+    image_add(fw, b'list_into', glyph)
+    assert bool(glyph.rows()[0][0][3]) == visible
+    fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)(w.addr, canvas.addr)
+    assert bool(canvas.icons) == visible
+
+
 def test_stock_images_by_path_load_in_a_stated_selections_text(fw, card, scheme_at, bitmaps):
     load(fw, card, theme_file(b'color bg #f3efe6', b'color text #161513', b'color select #161513',
                               b'color select-text #f3efe6'))

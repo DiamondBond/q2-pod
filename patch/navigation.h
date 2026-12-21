@@ -747,6 +747,8 @@ int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what);
 const stops_t *card_theme_sep(const stops_t *own);
 #define STOCK_XX (sizeof LIST_INTO_WHITE - sizeof "list_into.png") /* its folder's length */
 int card_theme_stock_switch(void);
+int card_theme_no_arrows(void);
+int card_theme_menu_backdrop(void);
 int card_theme_knob(const scheme_t *S, const char *name, unsigned tint[2]);
 int card_theme_muted(unsigned *color);
 unsigned card_theme_quiet(void);

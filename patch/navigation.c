@@ -1577,7 +1577,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
         box = home && ipod_home() != 1 ? T->home_chevron_x : T->chevron_x;
     /* a picker's tap adds and closes: no `>` */
     if (g_navbar_status || !kind(w) || !P(canvas, CANVAS_LCD) || !(drill(w) || T->chevron_sel) ||
-        (sel_only && widget_get_prop_int(win, PL_MODE, 0)) ||
+        card_theme_no_arrows() || (sel_only && widget_get_prop_int(win, PL_MODE, 0)) ||
         (home && (!(mark ? mark == HOME_MARK_CHEVRON : T->chevron_home) || st.sel_w != w)) ||
         (T->chevron_sel && st.sel_w != w && !drill(w)) || !paint_rows(w) ||
         (T->chevron_sel && !drill(w) &&
@@ -2231,7 +2231,7 @@ static void paint_into(widget_t *w, canvas_t *canvas) {
     if (!w ||
         !(sel_only || scheme()->flags & SCHEME_SEL || (ipod_light() && !bright_tone(tones()[0]))) ||
         !st.sel_accent || !P(canvas, CANVAS_LCD) ||
-        tk_strcmp(widget_get_prop_str(w, "image", ""), "list_into") ||
+        tk_strcmp(widget_get_prop_str(w, "image", ""), "list_into") || card_theme_no_arrows() ||
         !painting_in(st.sel_accent) ||
         (sel_only && !tk_strcmp(widget_get_prop_str(window_of(w), "name", ""), "folder_page")) ||
         widget_load_image(w, box ? "classic_light_chevron" : LIST_INTO_WHITE, bitmap))

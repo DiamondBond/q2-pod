@@ -410,10 +410,16 @@ static void paint_mask(widget_t *w, canvas_t *canvas, const struct cover_mask *m
         tp_blit(canvas, b, 0, 0, bw, bh, x + (ww - bw) / 2, y + (wh - bh) / 2);
     }
 }
+/* Keep the same ground under the window and its lists. */
+static int backdrop(widget_t *w) {
+    return pictures()[PIC_BACKDROP] &&
+           (!card_theme_menu_backdrop() || named_in("home_page\0localmusic_page\0sysset_page\0",
+                                                    widget_get_prop_str(w, "name", "")));
+}
 /* A window gets the backdrop and, on Now Playing's art page, the centred picture. */
 static void paint_ground(widget_t *w, canvas_t *canvas) {
     unsigned *play = pictures()[PIC_PLAYING];
-    tp_draw(w, canvas, PIC_BACKDROP, 0);
+    if (backdrop(w)) tp_draw(w, canvas, PIC_BACKDROP, 0);
     if (w == st.np_win && play) {
         int page = st.np_slide ? widget_get_prop_int(st.np_slide, "value", 0) : 0;
         if (tp.slide[2] > 0) {
@@ -489,6 +495,9 @@ unsigned *theme_pictures_marks(void) { return pictures()[PIC_MARKS]; }
  * it then clears so the backdrop shows under its rows (Settings' pages, playlists and an album's
  * songs paint it black). */
 int theme_pictures_ground(void) {
-    return pictures()[PIC_BACKDROP] && st.paint_w &&
-           !tk_strcmp(widget_get_type(st.paint_w), "list_view") && tp_shown(window_of(st.paint_w));
+    if (!pictures()[PIC_BACKDROP] || !st.paint_w ||
+        tk_strcmp(widget_get_type(st.paint_w), "list_view"))
+        return 0;
+    widget_t *win = window_of(st.paint_w);
+    return tp_shown(win) && backdrop(win);
 }
