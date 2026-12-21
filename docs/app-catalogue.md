@@ -186,6 +186,11 @@
     <td><a href="https://github.com/YoYoGavri/q2-tunnel#set-up">Setup</a></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/bryanmario/q2-recap">Recap</a></b></td>
+    <td>See your top songs, artists and albums over a week, a month, three months or a year. Recap uses the listening history on your Q2 and saves each screen as a picture on the card. Everything stays on the Q2. Removing Recap deletes the pictures. Requires Q2 Pod 2.0 or later.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
