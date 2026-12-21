@@ -688,6 +688,33 @@ def test_a_delete_that_fails_makes_the_next_scan_full(lib):
     assert STAMPS not in lib.files.files and len(lib.rows()) == 6
 
 
+def test_a_failed_second_delete_batch_rebuilds_once_then_scans_quickly(lib):
+    """One batch is already gone when the flash fills. The remaining rows no longer match the old stamps."""
+    lib.card = {f'{ROOT}/{i:04}.mp3': [1, 1, 'Song'] for i in range(515)}
+    lib.scan()
+    for path in list(lib.card)[:513]:  # two batches of 256 and a final row
+        del lib.card[path]
+    deletes = []
+
+    def refuse(sql):
+        if sql.startswith(b'delete'):
+            deletes.append(sql)
+            if len(deletes) == 2:
+                return 13  # SQLITE_FULL
+        return 0
+
+    lib.refuse = refuse
+    lib.scan()
+    assert len(deletes) == 2 and len(lib.rows()) == 515 - 256
+    assert set(lib.card) <= set(lib.rows()) and STAMPS not in lib.files.files
+
+    lib.refuse = lambda sql: 0
+    lib.scan()
+    assert lib.drops == 1 and lib.rows() == sorted(lib.card) and lib.stamps() == 2
+    lib.scan()
+    assert not lib.drops and not lib.read and not lib.wrote() and lib.rows() == sorted(lib.card)
+
+
 def test_no_space_on_the_flash_makes_the_next_scan_full(lib):
     lib.scan()
     lib.card |= {f'{ROOT}/B/{i}.mp3': [1, 1, 'b'] for i in range(150)}
