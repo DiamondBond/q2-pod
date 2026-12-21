@@ -228,7 +228,7 @@ class Library:
     row a CUE track, and toolsQueryDbTable, which runs a query and calls its row callback with each row's text, as
     sqlite3_exec does."""
     COLUMNS = ('id integer primary key, fileurl, filename, title, album, songer, albumsonger, genre, composer, track, '
-               'cd_num, year, time, time_end, time_create')
+               'cd_num, year, time, time_end, time_create, samprate')
 
     def __init__(self, tags):
         self.tags = tags
@@ -243,11 +243,11 @@ class Library:
             t = self.tags.get(path, {})
             for start, end, title in t.get('cue', [(0, 0, t.get('title', ''))]):
                 self.db.execute('insert into songtable (fileurl, filename, title, album, songer, albumsonger, genre, '
-                                'composer, track, cd_num, year, time, time_end, time_create) values '
-                                '(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                                'composer, track, cd_num, year, time, time_end, time_create, samprate) values '
+                                '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                                 (path, path.rsplit('/', 1)[1], title, t.get('album', ''), t.get('artist', ''),
                                  t.get('album_artist', ''), '', '', t.get('track', 0), t.get('disc', 0), t.get('year', ''),
-                                 start, end, 0))
+                                 start, end, 0, t.get('rate', 44100)))
 
     def query(self, sql, row, ctx):
         rows = self.db.execute(sql)
@@ -854,6 +854,93 @@ def test_a_marked_folder_stays_out_of_the_songs_and_albums_until_its_marker_goes
     albums = q.albums()
     assert albums[-1] is None and sorted(albums[:-1]) == [('Demos', 'Alpha'), ('First', 'Alpha'), ('First', 'Beta'),
                                                          ('Kept', 'Gamma'), ('Second', 'Beta')]
+
+
+@pytest.fixture
+def mixed_rates(q2, fw):
+    """Two editions with identical tags, a CD-only artist and an album with just one qualifying track."""
+    files, tags = music_card()
+    for path, t in list(tags.items()):
+        if path.startswith(ALPHA):
+            copy = path.replace('First/', 'First CD/')
+            files[copy], tags[copy] = files[path], t.copy()
+            t['rate'] = 96000
+        elif t['title'] == 'Rise':
+            t['rate'] = 88000
+        elif t['title'] == 'Gem':
+            t['rate'] = 87999
+        elif t['title'] in ('Demo', 'Novel', 'Episode 1'):
+            t['rate'] = 192000
+    q = q2(files, tags, config={'ALBUMSKIP': '1'})
+    q.update()
+    fw.mock('getAllHr', lambda *_: q.query('select * from songtable where samprate >= 88000 ORDER BY samprate DESC',
+                                          q.song_row))
+    return q
+
+
+def test_hi_res_albums_keep_their_own_rows_queue_and_next_album_after_return(mixed_rates, fw):
+    q = mixed_rates
+    regular = q.albums()
+    active = fw.var('hires_active', C.c_int)
+    active.value = 1
+    albums = [('First', 'Alpha'), ('Second', 'Beta')]
+    assert q.albums() == albums == q.albums()
+    paths = [ALPHA + name + '.flac' for name in ('01 Dawn', '02 Noon', '03 Dusk')]
+    cover = fw.fn('coverflow_cover_tracks', C.c_void_p, C.c_void_p)(q.rows()[0])
+    assert [text_of(r, 'path') for r in q.deques[cover]] == paths
+    q.menu(QM['ALBUM'], ALBUMS, 0, 2, q.rows()[0], QA['ADD'])
+    assert [text_of(r, 'path') for r in q.deques[q.queue]] == paths
+    assert q.open_album(*albums[0]) == ['Dawn', 'Noon', 'Dusk']
+    q.pick('Dawn')
+    active.value = 0
+    assert q.albums() == regular and len(regular) == 4
+    q.play_for(4 * SONG)
+    assert q.opened == paths + [BETA + 'Second/01 Rise.flac']
+    assert q.open_album(*albums[0]) == ['Dawn', 'Dawn', 'Noon', 'Noon', 'Dusk', 'Dusk']
+
+
+def test_opening_hi_res_does_not_filter_the_next_album_of_a_regular_queue(mixed_rates, fw):
+    q = mixed_rates
+    q.albums()
+    q.open_album('First', 'Beta')
+    q.pick('Other')
+    active = fw.var('hires_active', C.c_int)
+    active.value = 1
+    assert q.albums() == [('First', 'Alpha'), ('Second', 'Beta')]
+    q.play_for(SONG)
+    assert active.value and title_of(q, q.opened[-1]) == 'Gem'
+
+
+def test_hi_res_artist_hold_and_all_songs_share_the_scanned_rate_cutoff(mixed_rates, fw):
+    q = mixed_rates
+    fw.var('hires_active', C.c_int).value = 1
+    fw.mock('getAllArtist', lambda *_: q.query("select id,'',songer,fileurl from songtable group by songer", q.album_row))
+    fw.mock('getMusicBySonger', lambda who, *_: q.query("select * from songtable where songer like '%s'" %
+                                                      C.string_at(who).decode(), q.song_row))
+    assert q.call('load_localclass_list', 0xf004) == 2
+    assert [text_of(r, 'artist') for r in q.rows()] == ['Alpha', 'Beta']
+    q.menu(QM['GROUP'], 0xf004, 1, 2, q.rows()[1], QA['NEXT'])
+    assert [text_of(r, 'title') for r in q.deques[q.queue]] == ['Rise']
+    assert q.call('load_localclass_list', 0xf002) == 4
+    assert [text_of(r, 'title') for r in q.rows()] == ['Dawn', 'Noon', 'Dusk', 'Rise']
+
+
+def test_hi_res_keeps_the_view_and_memory_playback_queue_across_a_restart(mixed_rates, restart, fw):
+    q = mixed_rates
+    fw.var('g_memory_play', C.c_ubyte).value = TRACK
+    fw.mock('write_int_config', lambda v, section, key, *_: q.config.update({C.string_at(key).decode(): str(v)}) or 0)
+    fw.fn('hires_pick', None, C.c_int)(1)
+    fw.var('hires_active', C.c_int).value = 1
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Noon')
+    q.call('save_memoryplay_info')
+    q = restart(q, TRACK)
+    assert q.fw.fn('hires_view', C.c_int)() == 1 and not q.fw.var('hires_active', C.c_int).value
+    q.boot_resume()
+    q.call('player_play_pause')
+    q.play_for(2 * SONG)
+    assert q.opened == [ALPHA + '02 Noon.flac', ALPHA + '03 Dusk.flac']
 
 
 def test_cover_flow_s_most_played_sums_each_album_as_the_whole_library_did(q2):

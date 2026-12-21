@@ -765,18 +765,19 @@ static int names_query(void *sql) {
  * those names, in its order. 0 when the query returns -1 or there is no memory for the text: the
  * whole one, as before. */
 static void *of_names(const char *sql, void *list, int *count) {
-    static const char in[] = " where " MUSIC_WHERE " and (album collate nocase in (";
-    const char *by = strstr(sql, ALBUM_GROUP), *where = strstr(sql, " where "), *end;
-    unsigned n = deque_size(list), size = strlen(sql) + sizeof in + 24, at, k = 0;
+    static const char in[] = " where %s and (album collate nocase in (";
+    const char *by = strstr(sql, ALBUM_GROUP), *where = strstr(sql, " where "),
+               *music = music_where();
+    unsigned n = deque_size(list), size = strlen(sql) + strlen(music) + sizeof in + 24, at, k = 0;
     for (unsigned i = 0; i < n; ++i) {
         const char *s = P(deque_at(list, i), REC_ALBUM);
         for (size += 3; s && *s; ++s) size += 1 + (*s == '\''); /* the quotes and a comma */
     }
     char *q = by ? calloc(size, 1) : 0;
     if (!q) return 0;
-    memcpy(q, sql, at = (unsigned)(by - sql));
-    end = where && where < by ? in + sizeof " where " MUSIC_WHERE - 1 : in; /* MUSIC_ALBUM_SQL's */
-    memcpy(q + at, end, strlen(end) + 1), at += strlen(end);
+    /* Replace MUSIC_ALBUM_SQL's own where too: a CD copy must not supply the art or year. */
+    memcpy(q, sql, at = (unsigned)((where && where < by ? where : by) - sql));
+    at += (unsigned)tk_snprintf(q + at, size - at, in, music);
     for (unsigned i = 0; i < n; ++i) {
         void *r = deque_at(list, i);
         const char *s = P(r, REC_ALBUM);

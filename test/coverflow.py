@@ -740,6 +740,7 @@ int getAllAlbum(void) {
     return albums;
 }
 static int music_only;
+const char *music_where(void) { return MUSIC_WHERE; }
 extern void *staged(int (*query)(void *), void *arg, int *count);
 void *staged_music(int (*query)(void *), void *arg, int *count) {
     music_only = 1;

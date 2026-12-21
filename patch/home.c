@@ -111,6 +111,7 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
             library_row(view, "local_frequentplay", most_played, 0, tr("Most Played"), 1), n++);
     widget_set_visible(stock[L_FREQUENT], 0, 0); /* Most Played is its list, from every listen */
     widget_restack(stock[L_FREQUENT], n++);
+    hires_bind(stock[L_HIRES]);
     widget_restack(stock[L_HIRES], n++);
     if (!pod_value(POD_HIDE_LONG))
         widget_restack(library_row(view, "local_longsongs", long_songs, 0, tr("Long Songs"), 1),

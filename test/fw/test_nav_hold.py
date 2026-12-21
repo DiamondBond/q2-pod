@@ -3178,6 +3178,64 @@ def test_a_hold_on_homes_library_row_opens_update_library(hold, recs, ui, image)
     assert ui.nodes[ui.top()].name == 'updatemusic_page' and hold.menu() is None
 
 
+def hires_button(hold, page='localmusic_page', **config):
+    """Stock's 11 Library buttons, restacked and hidden by the firmware."""
+    fw, ui = hold.fw, hold.ui
+    Config(fw, HIDEHIRES=0, **config)
+    hold.songs_page(page, range(11), showlist=False)
+    ui.nodes[hold.list].name = 'scroll_view_localmusic'
+    row = ui.kids(hold.list)[5]
+    button = ui.kids(row)[0]
+    ui.nodes[button].name = '5'
+    fw.mock('stock_locale_tr_trampoline', lambda info, key, *_: ui.c(button, 'Hi-Res') if cstr(key) == 'local_hr' else key)
+    fw.fn('ringnav_localmusic', C.c_int, C.c_void_p, C.c_void_p)(hold.page, None)
+    shown = [r for r in ui.kids(hold.list) if ui.nodes[r].visible]
+    for i, item in enumerate(shown):
+        ui.place(item, 0, i * 72, 375, 72)
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, shown.index(row), len(shown))
+    C.c_int.from_address(hold.list + O['SCROLL_Y']).value = (shown.index(row) - 1) * 72
+    assert ui.handlers(button, EVT_CLICK) == [ui.fn('hires_open')]
+    return button
+
+
+@pytest.mark.parametrize('page', ['localmusic_page', 'home_page'])
+@pytest.mark.parametrize('choice, route, cls', [(0, 'localclass_page', 0xf004), (1, 'album_page', 0xf003),
+                                                (2, 'allmusic_page', 0xf002)])
+def test_hi_res_hold_marks_the_view_and_only_a_pick_saves_it(hold, fw, ui, st, page, choice, route, cls):
+    button = hires_button(hold, page, HIRESVIEW=choice)
+    views = ['Artists', 'Albums', 'All Songs']
+    assert hold.hold() == STOP and hold.menu() == views and hold.title() == 'Hi-Res'
+    assert ticked_rows(ui, hold.view()) == [views[choice]] and ui.nodes[hold.view()].props['_ringnav_index'] == choice
+    release = C.create_string_buffer(0x40)
+    struct.pack_into('<i', release, EVENT_KEY, KEY_PLAY)
+    assert fw.fn('ringnav', C.c_int, C.c_void_p, C.c_void_p)(None, release) == STOP
+    assert not st('qm_press', C.c_ulonglong).value
+    ui.key(hold.dialog, KEY_RETURN)
+    assert ui.top() == hold.page and not fw.calls('write_int_config')
+
+    active = fw.var('hires_active', C.c_int)
+    opened = []
+
+    def load(ctx):
+        opened.append((active.value, C.c_int.from_address(ctx).value if cls == 0xf003 else ctx))
+        ui.window(route)
+    ui.routes['localmusic/' + route] = load
+    ui.click(button)
+    assert opened == [(1, cls)] and active.value == 1
+    ui.back()
+    assert not active.value and ui.top() == hold.page
+    pick = (choice + 1) % 3
+    hold.choose(views[pick])
+    assert [(a[0], cstr(a[1]), cstr(a[2])) for _, a in fw.calls('write_int_config')] == [(pick, 'Q2POD', 'HIRESVIEW')]
+    assert ui.top() == hold.page
+
+
+@pytest.mark.parametrize('config', [{}, {'HIRESVIEW': b'3'}, {'HIRESVIEW': b'bad'}])
+def test_hi_res_defaults_to_artists_and_a_failed_open_leaves_no_filter(hold, fw, ui, config):
+    ui.click(hires_button(hold, **config))
+    assert ui.contexts == [('localmusic/localclass_page', 0xf004)] and not fw.var('hires_active', C.c_int).value
+
+
 @pytest.mark.parametrize('cls, field_', [(0xf004, 'artist'), (0xf005, 'composer'), (0xf006, 'genre')])
 def test_an_artist_composer_or_genre_row_is_titled_by_its_own_tag(hold, recs, ui, cls, field_):
     rows = [recs(kind=4, **{field_: f'{field_} {i}'}) for i in range(2)]

@@ -982,6 +982,11 @@ void album_order_pick(int sort, void *r), album_sort(void *list, int n);
 extern int coverflow_sort(void *list, int sort); /* coverflow_albums.c */
 void *coverflow_artist_albums(void *all, void *songs);
 
+/* hires.c */
+extern int hires_active;
+int hires_view(void), hires_open(void *ctx, event_t *event);
+void hires_bind(widget_t *row), hires_pick(int view);
+
 /* library_lists.c */
 int count_row(void *ctx, int n, char **v, char **c); /* a one-number row into *ctx */
 int album_view_toggle(void);

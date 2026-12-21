@@ -684,6 +684,24 @@ def test_opening_an_artist_keeps_a_root_collections_row(fw, ui, name, cls, kept)
     assert again.selected == (25 if kept else 0)
 
 
+@pytest.mark.parametrize('name, cls', [('localclass_page', 0xf004), ('album_page', O['CLASS_ALBUMS'])])
+def test_hi_res_and_the_full_library_each_remember_their_own_row_on_return(fw, ui, name, cls):
+    fw.var('fw_ctx_g_class_type', C.c_int).value = cls
+    active = fw.var('hires_active', C.c_int)
+    info = fw.var('fw_ctx_g_local_classinfo_save', C.c_ubyte * 912)
+    chosen(fw, ui, Page(ui, titles(40), name=name), 25)
+    active.value = 1
+    chosen(fw, ui, Page(ui, titles(40), name=name), 8)
+    info[0x10] = 7  # opening an album writes the detail query
+    again = Page(ui, titles(40), name=name)
+    paint(fw, again)
+    assert again.selected == 8
+    active.value = info[0x10] = 0
+    again = Page(ui, titles(40), name=name)
+    paint(fw, again)
+    assert again.selected == 25
+
+
 def folder(fw, path):
     data = path.encode() + b'\0'
     C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), data, len(data))

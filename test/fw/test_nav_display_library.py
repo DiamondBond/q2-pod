@@ -4856,6 +4856,42 @@ def artist_open(fw, st, stand_in, records, name, tab, library, refuse=False, ind
     return page, [as_shown(r) for r in lib.d[flow]], db
 
 
+@pytest.mark.parametrize('view', [b'0', b'1', b'2'])
+@pytest.mark.parametrize('order, expected', [({}, [3, 2]), ({'YEAROLD': b'1'}, [2, 3]), ({'ARTISTAZ': b'1'}, [2, 3])])
+@pytest.mark.parametrize('refuse', [False, True])
+def test_hi_res_artist_views_take_only_qualifying_albums_art_and_years(fw, stand_in, records, view, order, expected, refuse):
+    """Opera's first track is a CD reissue. The Hi-Res copy has its original date. The other albums are CD only."""
+    ui = Ui(fw)
+    ArtistPage(fw, ui)
+    fw.mock('window_create', lambda *_: ui.window('coverflow_page').addr)
+    fw.mock('widget_factory_create_widget', lambda f, kind, parent, x, y, w, *_: ui.new(C.string_at(kind).decode(), parent, x, y, w, 0))
+    fw.var('hires_active', C.c_int).value = 1
+    songs = [records.song(path=p.encode(), album=(a or '').encode(), album_artist=b'Queen') for _, p, a, *_ in LIBRARY[1:3]]
+    lib = artist(fw, stand_in, records, [], songs, view=view, **order)
+    db = Songtable(fw, lib, records, refuse)
+    db.db.execute('update songtable set samprate=case when id in (2,3) then 96000 else 44100 end')
+    db.db.execute('update songtable set year=2020 where id=1')
+
+    def tab(*_):
+        sql = b"select id,album,songer,fileurl from songtable where songer like 'Queen' group by album COLLATE NOCASE"
+        n = fw.fn('toolsQueryDbTable', C.c_int, C.c_char_p, C.c_char_p, C.c_void_p, C.c_int)(
+            b'/mnt/data/database.db', sql, C.cast(fw.lib.album_row, C.c_void_p), 0)
+        lib.d[lib.show][:] = lib.staging()
+        lib.staging().clear()
+        return n
+    fw.mock('stock_artist_trampoline', tab)
+    timers = []
+    fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 3)
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 2
+    paths = [LIBRARY[i - 1][1].encode() for i in expected]
+    assert [field(r, 'path') for r in lib.d[lib.show]] == paths
+    if view == b'0':
+        assert not timers
+    else:
+        run(timers[0])
+        assert [field(r, 'path') for r in lib.d[cf(fw).albums]] == paths
+
+
 def test_an_artists_page_groups_only_its_tabs_names(fw, st, stand_in, records):
     """The tab's split, its year order and Cover Flow's music albums read the albums of the tab's names alone, case
     aside, others' too (their art keys'), each name quoted and the folder markers expanded, and no untagged songs:
@@ -4996,6 +5032,16 @@ def test_an_artists_covers_read_the_songs_that_credit_it_with_its_own(fw, record
     assert sorted(field(r, 'album') for r in lib.d[appearances(theirs, covers)]) == also
     on_own = lib.d.new(r for r in lib.d[theirs] if C.c_int.from_address(r + O['REC_ID']).value == 43)
     assert not appearances(on_own, covers) and not appearances(lib.d.new(), covers)  # its own album alone, none
+
+
+@pytest.mark.parametrize('artist_type', [0, 1])
+def test_hi_res_filters_both_an_artists_songs_and_also_appears_on(fw, records, artist_type):
+    fw.var('hires_active', C.c_int).value = 1
+
+    def rates(db):
+        db.db.execute('update songtable set samprate=case when id in (2,41) then 96000 else 44100 end')
+    lib, mine, theirs, _ = guest_read(fw, records, artist_type, during=rates)
+    assert ids(lib, mine) == {2} and ids(lib, theirs) == {41}
 
 
 # Split Artists: a song whose tag names the artist among others is the artist's own, not a guest's.
