@@ -716,6 +716,9 @@ static void genre_fill(widget_t *win, widget_t *label, const char *text) {
         if (!s) return;
         widget_set_name(s, GENRE_SCROLL);
         widget_use_style(s, "s_scrlabel_white16c");
+        /* The first Genre value can arrive after the page's rules ran. */
+        if (st.card_rules && widget_get_prop_int(label, "_final_n", 0))
+            text_ink(s, (unsigned)widget_get_prop_int(label, "_final", 0), 5);
         hscroll_label_set_only_focus(s, 1); /* no stock timer: genre_step moves it */
         widget_set_visible(label, 0, 0);
     }

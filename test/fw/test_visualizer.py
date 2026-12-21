@@ -32,7 +32,8 @@ class Vz(C.Structure):
                 ('ridge', (C.c_float * HALO) * ROWS), ('row', C.c_int),
                 *((k, C.c_void_p) for k in 'win slide page art cover tap'.split()),
                 *((k, C.c_uint) for k in 'timer last named heard retry'.split()),
-                *((k, C.c_int) for k in 'ox oy page_x style quiet'.split())]
+                *((k, C.c_int) for k in 'ox oy page_x inset'.split()), ('ink', C.c_uint),
+                ('style', C.c_int), ('quiet', C.c_int)]
 
 
 def vz(fw):

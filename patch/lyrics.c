@@ -373,7 +373,7 @@ static struct {
     int ms, cur, fill;
     unsigned lit_at;
     int sec, run, guess, lo, hi, pos;
-    int w; /* the width lines wrap at, the rows' less LYRIC_X a side; 0 until rows are laid out */
+    int w; /* width between the margins, 0 until rows are laid out */
 } ly;
 
 /* A line's share of the rows' FNV-1a: its stock seconds and its characters. */
@@ -548,8 +548,9 @@ int lyrics_rows(widget_t *lrc) {
 /* Lay out the page's rows again when the lyrics view changes width (np_lyrics.c np_full). */
 int lyrics_fit(widget_t *lrc) {
     if (!lyrics_on(lrc)) return 0; /* none, or out of memory: stock's rows stay */
-    if (ly.w != I(lrc, W_W) - 2 * LYRIC_X) {
-        ly.w = I(lrc, W_W) - 2 * LYRIC_X;
+    int width = I(lrc, W_W) - 2 * card_lyric_margin();
+    if (ly.w != width) {
+        ly.w = width;
         for (unsigned i = 0; i < ly.tab->n; ++i) ly.tab->line[i].px = 0;
     }
     canvas_t *canvas = widget_get_canvas(lrc);
@@ -768,14 +769,20 @@ void lyrics_paint(widget_t *row, canvas_t *canvas) {
     unsigned text = (unsigned)I(P(canvas, CANVAS_LCD), LCD_TEXT_COLOR);
     canvas_get_clip_rect(canvas, base);
     canvas_set_font(canvas, (const char *)0, l->px);
+    /* A theme's ink is final. Keep the word highlight and edge fade with opacity. */
+    int margin = card_lyric_margin();
+    unsigned ink = card_lyric_ink(), raw = ink ? ui_ink_raw(1) : 0;
+    unsigned bright = rgba(ink ? ink & 0xffffff : LYRIC_LIT, alpha);
+    unsigned dim = on ? LYRIC_DIM : LYRIC_REST;
+    unsigned rest = ink ? rgba(ink & 0xffffff, alpha * (dim & 255) / 255) : rgba(dim, alpha);
     for (unsigned r = 0; r < l->rows; lit -= l->w[r++], y += pitch) {
         const unsigned *s = ly.tab->text + l->text + l->start[r];
-        unsigned n = l->len[r], vis[LYRIC_RTL_MAX], rest = rgba(on ? LYRIC_DIM : LYRIC_REST, alpha);
+        unsigned n = l->len[r], vis[LYRIC_RTL_MAX];
         if (n <= LYRIC_RTL_MAX && bidi_visual(s, n, vis)) {
             /* Right-to-left (bidi_text.c): visual order, joined, against the right edge, lit
              * from the right; the share sung is the logical advances', put on the shaped width. */
             int vw = (int)(canvas_measure_text(canvas, vis, n) + 0.5f) + LYRIC_BOLD,
-                x0 = w - LYRIC_X - vw > LYRIC_X ? w - LYRIC_X - vw : LYRIC_X,
+                x0 = w - margin - vw > margin ? w - margin - vw : margin,
                 sung = lit <= 0         ? 0
                        : lit >= l->w[r] ? vw
                                         : lit * vw / l->w[r],
@@ -783,13 +790,14 @@ void lyrics_paint(widget_t *row, canvas_t *canvas) {
                       : sung >= vw ? 0
                                    : x0 + vw - sung;
             if (cut > 0) ly_ink(canvas, base, vis, n, x0, y, 0, cut, rest);
-            if (cut < w) ly_ink(canvas, base, vis, n, x0, y, cut, w, rgba(LYRIC_LIT, alpha));
+            if (cut < w) ly_ink(canvas, base, vis, n, x0, y, cut, w, bright);
             continue;
         }
-        int cut = lit <= 0 ? LYRIC_X : lit >= l->w[r] ? w : LYRIC_X + lit;
-        if (cut < w) ly_ink(canvas, base, s, n, LYRIC_X, y, cut, w, rest);
-        if (cut > LYRIC_X) ly_ink(canvas, base, s, n, LYRIC_X, y, 0, cut, rgba(LYRIC_LIT, alpha));
+        int cut = lit <= 0 ? margin : lit >= l->w[r] ? w : margin + lit;
+        if (cut < w) ly_ink(canvas, base, s, n, margin, y, cut, w, rest);
+        if (cut > margin) ly_ink(canvas, base, s, n, margin, y, 0, cut, bright);
     }
+    if (ink) ui_ink_raw(raw);
     canvas_set_clip_rect(canvas, base);
     stock_canvas_set_text_color(canvas, text);
 }

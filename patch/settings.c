@@ -1223,9 +1223,9 @@ int display_open(void *ctx, event_t *event) {
 
 /* All four rows change one preference, also saved by theme_remember. */
 static int np_click(void *ctx, event_t *event) {
-    int flag = (int)(long)ctx, v = np_options();
-    if (flag == NP_CENTRED_BAR && !(v & NP_CENTRED)) flag = NP_LEFT_FULL;
-    v ^= flag;
+    int flag = (int)(long)ctx, v = np_saved();
+    if (flag == NP_CENTRED_BAR && !(card_theme_playing(v) & NP_CENTRED)) flag = NP_LEFT_FULL;
+    v ^= flag; /* never write a card theme's layout lock into the preference */
     if (write_int_config(v, "IPOD", option_key(theme(), SETTING_NPCENTRED))) {
         toast(tr("Could not save setting"));
         return 0;

@@ -154,6 +154,7 @@ static void lyric_snap(widget_t *lrc) {
 void lyric_init(void) {
     widget_t *lrc = st.np_lrc;
     nl.np_tap_x = -1;
+    card_rules_lyrics();
     if (lrc && lyrics_rows(lrc)) lyric_pad(lrc);
 }
 
@@ -193,11 +194,13 @@ void np_full(int on) {
     /* off, the layout it started in: Centred's setting changes only the next Now Playing's */
     int *was = nl.np_was,
         ipod = on ? st.np_open_layout == NP_IPOD && dots && view : st.np_full == 2;
+    int place_dots = ipod || (dots && card_dots_moved());
     if (on) {
         int now[] = { I(col, W_X), I(col, W_Y),          I(col, W_W),
                       I(col, W_H), widget_index_of(col), I(st.np_slide, W_H) };
         memcpy(was, now, sizeof now);
-        if (ipod) was[6] = I(view, W_Y), was[7] = I(view, W_H), was[8] = I(dots, W_Y);
+        if (ipod) was[6] = I(view, W_Y), was[7] = I(view, W_H);
+        if (place_dots) was[8] = I(dots, W_Y);
     }
     st.np_full = on ? 1 + ipod : 0;
     widget_restack(col, on ? widget_count_children(st.np_win) : was[4]);
@@ -207,15 +210,22 @@ void np_full(int on) {
         widget_move_resize(col, was[0], was[1], was[2], was[3]);
     else
         widget_move_resize(col, 0, ipod ? 0 : was[1], I(st.np_win, W_W), ipod ? h : was[3]);
-    if (ipod) {
-        char y[12], vy[12], vh[12];
+    if (place_dots) {
+        /* A theme can put the dots at the top. In full screen keep them below the lines. */
+        if (on && !ipod) foot = I(col, W_H) - 10;
+        char y[12];
         tk_snprintf(y, sizeof y, "%d", foot);
+        widget_set_self_layout_params(dots, "0", y, "100%", "10");
+    }
+    if (ipod) {
+        char vy[12], vh[12];
         tk_snprintf(vy, sizeof vy, "%d", on ? 0 : was[6]);
         tk_snprintf(vh, sizeof vh, "%d", on ? -NP_FULL_FOOT : was[7]);
-        widget_set_self_layout_params(dots, "0", y, "100%", "10");
         widget_set_self_layout_params(view, "0", vy, "100%", vh);
     }
-    widget_resize(st.np_slide, I(col, W_W), on && dots ? (ipod ? foot : I(dots, W_Y)) : was[5]);
+    widget_resize(st.np_slide, I(col, W_W),
+                  on && dots ? (place_dots ? foot : I(dots, W_Y)) : was[5]);
+    card_rules_lyrics();
     widget_layout(col);
     if (lyrics_fit(st.np_lrc)) lyric_pad(st.np_lrc);
     /* the follow takes them; the offset the layout left is no drag of the touch (lyric_poll) */

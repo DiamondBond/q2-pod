@@ -396,11 +396,12 @@ int show_q2pod(void) { return theme_own(OWN_SHOWQ2POD) && st.time_title != TIME_
  * without the row reads 0: its bar keeps the mark off-screen (tools/ipod.py) as stock set it. */
 int eq_hidden(void) { return option_of(theme(), SETTING_OWN + OWN_SHOWEQ) && !st.own[OWN_SHOWEQ]; }
 /* Read old settings, theme presets and backups without rewriting them on boot. */
-int np_options(void) {
+int np_saved(void) {
     int v = setting(SETTING_NPCENTRED);
     if (v == NP_1X) return NP_CENTRED | NP_FIXED | NP_PLAIN | NP_CENTRED_BAR;
     return v & NP_1X ? NP_IPOD : v;
 }
+int np_options(void) { return card_theme_playing(np_saved()); }
 int np_layout(void) { return np_options() & NP_CENTRED ? NP_CENTRED : theme()->np_layout; }
 const char *np_page(void) {
     if (np_layout() == NP_IPOD) return "playing_page";
