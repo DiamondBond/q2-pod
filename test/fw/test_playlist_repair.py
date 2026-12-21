@@ -682,7 +682,7 @@ class Run:
     def __init__(self, fw, path):
         self.fw, self.threads, self.said = fw, [], []
         Card(fw, files={**{p: b'' for p in CARD}, '/tmp/mmc_add': b''})
-        real_sqlite(fw, path)
+        _, self.sql = real_sqlite(fw, path)
         fw.mock('timer_add', lambda *_: 7)
         fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.threads.append(fn) or 0)
         fw.mock('navigator_to_with_context', lambda w, info, *_: self.said.append(C.string_at(info + 8)))
@@ -737,6 +737,7 @@ def test_playlist_repair_can_retry_on_the_same_page_after_a_busy_commit(fw, path
         reader.execute('select id from playlist').fetchall()
         run.start()
         run.work()
+        assert run.sql[-2:] == [b'commit', b'rollback']
         assert run.poll() == 0 and run.said == [b'Could not save playlist']
         assert rows_of(path) == before and run.rp.repaired == 0
         assert not fw.var('playlist_art__pl_changed', C.c_int).value
@@ -748,6 +749,7 @@ def test_playlist_repair_can_retry_on_the_same_page_after_a_busy_commit(fw, path
     run.start()
     assert run.rp.running
     run.work()
+    assert run.sql[-1] == b'commit'
     assert run.poll() == 0 and run.said == [b'Could not save playlist', b'4 songs repaired, 6 songs still missing']
     after = rows_of(path)
     assert after.keys() == before.keys()
