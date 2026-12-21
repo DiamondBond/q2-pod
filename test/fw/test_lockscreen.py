@@ -1230,8 +1230,9 @@ def test_a_skip_while_dark_waits_for_the_lock_window_to_be_visible_again(fw):
     from test_nav_painters import Ui
     ui = Ui(fw)
     lock = ui.window('saverscreen_page')
-    title = ui.add('hscroll_label', lock, name='scrlabel_title')
-    artist = ui.add('hscroll_label', lock, name='scrlabel_artist')
+    card = ui.add('view', lock, name='view_playinfo')
+    title = ui.add('hscroll_label', card, name='scrlabel_title')
+    artist = ui.add('hscroll_label', card, name='scrlabel_artist')
     locked = fw.var('g_lockscreen_pageflag', C.c_ubyte)
     lit = fw.var('g_backlight_status', C.c_ubyte)
     song = fw.var('fw_ctx_g_song_name', C.c_char * 512)
@@ -1260,11 +1261,14 @@ def test_a_skip_while_dark_waits_for_the_lock_window_to_be_visible_again(fw):
     looked = len(fw.calls('widget_lookup'))
     poll()
     assert len(fw.calls('widget_lookup')) == looked
+    song.value = b'Encore'
+    poll()
+    assert (ui.text(title), ui.text(artist)) == ('Encore', 'Three')
     band.value = b''  # the next track has the same title but no artist
     poll()
-    assert ui.text(title) == 'Latest' and ui.text(artist) == ''
+    assert ui.text(title) == 'Encore' and ui.text(artist) == ''
     writes = [a[0] for _, a in fw.calls('widget_set_text_utf8')]
-    assert writes.count(title.addr) == 2 and writes.count(artist.addr) == 3
+    assert writes.count(title.addr) == 3 and writes.count(artist.addr) == 3
 
 
 @pytest.mark.parametrize('name, expected', [('scrlabel_title', 'Track'), ('scrlabel_artist', 'Artist')])
