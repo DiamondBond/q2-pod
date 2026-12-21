@@ -3771,6 +3771,18 @@ def test_the_tabs_split_the_list_and_previous_and_next_switch_them(fw):
     assert key(77, O['KEY_BACK_BTN']) == 0  # closed
 
 
+def test_store_icons_follow_the_repo_across_sorting_and_tabs(fw):
+    card = Disk(fw, {SOURCES: b'me/q2-z Zed\nme/q2-a Alpha\n[Games]\nyou/q2-g Game\n',
+                     b'/release/assets/default/raw/images/xx/store.list': b'you/q2-g\nme/q2-z\nother/q2-a\n'})
+    s = Store(fw, card, wifi=0)
+
+    def icons():
+        return [s.props.get((s.sh.row[r], '_icon')) for r in range(s.sh.rows)]
+    assert icons() == [None, 0, 2]  # Check for Updates, fallback for a different owner, Zed
+    fw.fn('shelf_tab', None, C.c_int)(1)
+    assert icons() == [None, 1]
+
+
 def test_a_tabs_badge_counts_its_own_updates(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-bar Bar\n', b'/mnt/mmc/.q2/store/apps/bar.tag': b'1.0'})
     store_net(fw)
@@ -4070,6 +4082,12 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     assert texts == ['INSTALLED'] and words(ops)[0][1] == muted  # INSTALL's muted ink: not Update's white or accent
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, -1)
     assert painted(row)[0] == []  # busy: the second line says it
+    props[row, b'_icon'] = 9
+    draws = []
+    fw.mock('canvas_draw_image', lambda c, bm, src, dst, *_: draws.append(
+        [tuple((C.c_int * 4).from_address(p)) for p in (src, dst)]) or 0)
+    painted(row)  # busy rows keep their icon
+    assert draws == [[(40, 40, 40, 40), (20, 6, 40, 40) if theme == b'1' else (36, 12, 40, 40)]]
     fw.var('app_store__tabs_page', C.c_void_p).value = 0
     assert painted(row)[0] == []  # the page closed: nothing
 

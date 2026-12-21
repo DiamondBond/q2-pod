@@ -1133,6 +1133,7 @@ int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store p
 void shelf_tab(int tab); /* netupdate.c: the App Store's open tab, 0 Apps, 1 Games, 2 Themes */
 /* app_store.c: the App Store's tabs (Era's too, n of names, 2 or 3) and rows, drawn in
  * ringnav_paint (store_paint); Previous and Next step through the tabs (store_tabs_key) */
+#define STORE_ART "/release/assets/default/raw/images/xx/store"
 widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, int n,
                      void (*pick)(int));
 int store_tabs_key(widget_t *top, unsigned key);

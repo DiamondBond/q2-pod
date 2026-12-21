@@ -287,11 +287,16 @@ int shelf_unpacked(const char *listing, unsigned cap, unsigned *total) {
     return n;
 }
 
-/* Whether path is one of list's n bytes of NUL-terminated lines. */
-int shelf_listed(const char *list, unsigned n, const char *path) {
-    for (const char *p = list; p && p < list + n; p += strlen(p) + 1)
-        if (!strcmp(p, path)) return 1;
+/* The line in list's n bytes of NUL-terminated lines, counting from 1, or 0 if absent. */
+static int line_number(const char *list, unsigned n, const char *path) {
+    int line = 1;
+    for (const char *p = list; p && p < list + n; p += strlen(p) + 1, ++line)
+        if (!strcmp(p, path)) return line;
     return 0;
+}
+
+int shelf_listed(const char *list, unsigned n, const char *path) {
+    return line_number(list, n, path) != 0;
 }
 
 /* A file of lines (find's), each NUL-terminated in place; n its bytes. */
@@ -1773,6 +1778,8 @@ static void sh_rows(void) {
         sh.rows = 0;
         widget_t *view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
+        unsigned bytes = 0;
+        char *icons = sh.tab == 2 ? 0 : lines(STORE_ART ".list", &bytes);
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
@@ -1781,7 +1788,10 @@ static void sh_rows(void) {
                                         : i == ROW_ALL ? tr("Update All")
                                                        : sh_name(i),
                                         theme()->sep[0].n ? " " : "", sh_click);
+            if (i < SH_MAX)
+                widget_set_prop_int(sh.row[r], "_icon", line_number(icons, bytes, apps[i].repo));
         }
+        free(icons);
         sh.rows = n;
     }
     store_tabs_set(sh.strip, sh.tab, updates);

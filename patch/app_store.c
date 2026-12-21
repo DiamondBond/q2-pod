@@ -9,6 +9,8 @@
 #include "navigation.h" /* st: the selected row; theme(), scheme() */
 
 #define STRIP_H 44 /* Classic's strip, its bar holding the title */
+#define ICON 40
+#define ICON_GAP 12
 /* The state's room at a row's end: the row's labels end 8 px before it. */
 #define STATE_X (375 - 16 - 84)
 #define SEG_X 14 /* the switch's box, SEG_H high, centred in the strip */
@@ -113,7 +115,8 @@ void store_tabs_set(widget_t *strip, int tab, const int *updates) {
 void store_state(widget_t *item, int state) {
     if (widget_get_prop_int(item, "_state", -2) == state) return; /* -2: none yet */
     const theme_t *T = theme(); /* page_row_detail's boxes for a row with a detail */
-    int x = T->page_x, w = STATE_X - 8 - x;
+    int x = T->page_x + (widget_get_prop_int(item, "_icon", -1) >= 0 ? ICON + ICON_GAP : 0),
+        w = STATE_X - 8 - x;
     widget_move_resize(widget_get_child(item, 0), x, T->page_cap_y, w, T->page_cap_h);
     widget_move_resize(widget_get_child(item, 1), x, T->page_det_y, state < 0 ? 375 - 16 - x : w,
                        T->page_det_h);
@@ -220,6 +223,17 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
     }
 }
 
+/* One cached sheet, eight icons across. The repo's line in store.list picks its square, with
+ * square zero for unlisted artwork. Load by path to keep the site's colours in every theme. */
+static void paint_icon(widget_t *w, canvas_t *canvas, int h) {
+    int i = widget_get_prop_int(w, "_icon", -1);
+    unsigned bitmap[64];
+    if (i < 0 || widget_load_image(w, "file://" STORE_ART ".png", bitmap)) return;
+    rect_t src = { i % 8 * ICON, i / 8 * ICON, ICON, ICON },
+           dst = { page_x(), (h - ICON) / 2, ICON, ICON };
+    canvas_draw_image(canvas, bitmap, &src, &dst);
+}
+
 /* An app's row: its state, a word at the row's end, after stock drew its labels. Update is in the
  * accent (Minimal: white) and the others muted; on the selected row, the row's ink (row_look). The
  * accent goes through Light Mode's flip, which keeps a colour and turns a neutral accent dark. */
@@ -241,10 +255,11 @@ void store_paint(widget_t *w, canvas_t *canvas) {
     int h = I(w, W_H);
     if (h != strip_h() && h != page_h(64)) return; /* no prop lookups for other widgets */
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    int state = widget_get_prop_int(w, "_state", -1);
-    if (state >= 0)
-        paint_row(w, canvas, state);
-    else if (widget_get_prop_int(w, "_tab", -1) >= 0)
+    int state = widget_get_prop_int(w, "_state", -2);
+    if (state != -2) {
+        paint_icon(w, canvas, h);
+        if (state >= 0) paint_row(w, canvas, state);
+    } else if (widget_get_prop_int(w, "_tab", -1) >= 0)
         paint_strip(w, canvas);
     stock_canvas_set_fill_color(canvas, fill);
 }

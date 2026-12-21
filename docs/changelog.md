@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.8**:
+  - The App Store shows each app or game’s icon beside its name, even offline.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
 - **2.0.7**:
