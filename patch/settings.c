@@ -1339,6 +1339,7 @@ static void theme_switch(int t, int labels) {
     if (labels) {
         const theme_t *T = theme();
         setting_text(SETTING_THEME);
+        home_visibility();
         for (int k = 0; k < T->n_opts; ++k) setting_text(T->opts[k].setting);
     }
     np_fill(0);
@@ -1490,6 +1491,9 @@ static int layout_front(void *ctx, event_t *event) {
     if (window_of(label) == win) return 0;
     widget_t *view = widget_lookup(win, "scroll_view_display", 1);
     if (view) {
+        /* Map the selection back to the full list before the new layout hides its rows. */
+        for (unsigned i = 0, n = widget_count_children(view); i < n; ++i)
+            list_row_show(widget_get_child(view, i), 1);
         widget_destroy_children(view);
         layout_rows(view, sub);
         widget_layout(view);

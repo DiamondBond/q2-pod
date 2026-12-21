@@ -690,6 +690,13 @@ def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, gr
     appearance(q2, group)
     screen = q2.screen
     first = screen.top
+    view = screen.lookup(first, 'scroll_view_display')
+
+    def count():
+        return sum(screen.shown.get(w, 1) for w in screen.kids[view])
+
+    screen.set_prop(view, '_ringnav_count', count())
+    screen.set_prop(view, '_ringnav_index', count() - 1)  # Streaming or Animate, the last visible row
     event = C.create_string_buffer(0x40)
     C.c_void_p.from_buffer(event, O['EVENT_TARGET']).value = first
 
@@ -712,10 +719,26 @@ def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, gr
                 C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
         screen.back()
     foreground()
+    assert screen.props[view]['_ringnav_count'] == count()
+    assert screen.props[view]['_ringnav_index'] == count() - 1
     assert screen.shown.get(screen.parent(screen.button(row)), 1)
     screen.click('Layout')
     assert screen.row('Layout') == 'Layout: ' + choice
     assert screen.shown.get(screen.parent(screen.button(row)), 1) == 0
+
+
+def test_a_live_theme_switch_updates_a_home_screen_open_under_system(q2):
+    appearance(q2, 'Home Screen')
+    screen = q2.screen
+    first = screen.top
+    screen.click('Layout')
+    screen.click('Layout')
+    folder = screen.parent(screen.button('Show Folder'))
+    assert screen.row('Layout') == 'Layout: Carousel' and not screen.shown[folder]
+    appearance(q2)
+    screen.click('Theme')
+    screen.click('Modern')
+    assert screen.row('Layout', first) == 'Layout: Split' and screen.shown[folder]
 
 
 def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
