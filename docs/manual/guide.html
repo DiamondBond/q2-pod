@@ -364,7 +364,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h3>Menus and lists</h3>
   <ul>
     <li><b>&gt;</b> shows a row that opens a different list. Pages come in from the right, and go out on Return.</li>
-    <li>A long row title shows both ends, so you can spot a Live or Remastered version. Stop on the row to scroll the full title.</li>
+    <li>A long title ends in an ellipsis (…). Stop on the row to scroll the full title. To see both ends at a glance, turn on <a href="#appearance">Appearance → Show Both Ends</a>.</li>
     <li>Turn quickly through a long list to see the sort letter, for example C for The Cure.</li>
     <li>A list goes from its last row to its first after a pause at the end. Pop-up buttons stop.</li>
     <li>Recent songs, artists, albums, folders and playlists open at the same position until shutdown. A menu opens on its first row.</li>
@@ -1308,6 +1308,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
       <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips the startup animation and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
+      <tr><td>Show Both Ends</td><td>Off by default. Turn it on to put the ellipsis in the middle of long list titles, so you can tell <b>Mozart…Vol. 3</b> from <b>Mozart…Vol. 4</b>.</td></tr>
       <tr><td>Row Art</td><td>Classic and Classic Modern show album covers in taller rows by default. Turn this off for one-line rows. Changing this setting restarts the Q2.</td></tr>
       <tr><td>Startup Screen</td><td>Appears when a GIF is available or selected. Copy a GIF to <code>bootanimations</code> on the card and pick it here to play it each time the Q2 starts. Use 375 × 320 pixels, up to 512 KB, 3 seconds and 30 frames per second. Off by default.</td></tr>
     </tbody>

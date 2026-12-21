@@ -350,7 +350,7 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 
 def appearance_titles(t):
-    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing', 'Reduce Motion']
+    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing', 'Reduce Motion', 'Show Both Ends']
     return shared + (['Row Art'] if t['id'].startswith('classic') else [])
 
 
@@ -408,7 +408,12 @@ def test_appearance_and_its_groups_follow_the_active_theme(fw, t):
     read = readings(parent)
     assert read['Theme'] == t['name'] and read['Accent'] == accent_name(t, host.tools_theme.accent_default(t))
     assert read['Rounded Corners'] == ('On' if t['index'] == MINIMAL else 'Off')
-    assert read['Light Mode'] == read['Reduce Motion'] == 'Off'
+    assert read['Light Mode'] == read['Reduce Motion'] == read['Show Both Ends'] == 'Off'
+    ends = button_of(parent, 'Show Both Ends')
+    for value in (1, 0):
+        ui.click(ends)
+        assert readings(parent)['Show Both Ends'] == ('On' if value else 'Off')
+        assert writes(fw)[-1] == ('TITLEENDS', value)
     classic = t['id'].startswith('classic')
     ui.click(button_of(parent, 'Home Screen'))
     assert titles(page.view()) == ['Layout', 'Shortcut', 'Pinned App', 'Show Folder', 'Show Streaming'] + (

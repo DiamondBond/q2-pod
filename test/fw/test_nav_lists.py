@@ -2101,31 +2101,38 @@ def draw_title(fw, label, text, width, ellipses=1, *, style_align=None):
     ('abcde\u0301fghijklmnop', 110, 'abcd…klmnop'),
 ])
 def test_a_long_row_shows_both_ends_in_the_space_stock_allows(fw, ui, st, text, width, preview):
+    AllKeysConfig(fw, TITLEENDS=1)
     m = Marquee(fw, ui, st, len(text) * 10)
     assert draw_title(fw, m.label, text, width) == (preview, 0, O['ALIGN_H_LEFT'])
 
 
 def test_a_preview_with_space_to_spare_uses_the_rows_alignment(fw, ui, st):
+    AllKeysConfig(fw, TITLEENDS=1)
     text = 'Another Self Portrait The Bootleg Series, Vol. 10'
     m = Marquee(fw, ui, st, len(text) * 10)
     for align in (O['ALIGN_H_LEFT'], 1, 3):
         assert draw_title(fw, m.label, text, 310, style_align=align) == ('Another Self…Series, Vol. 10', 0, align)
 
 
-def test_the_preview_gives_way_to_the_full_title_as_the_selected_row_moves(fw, ui, st):
+@pytest.mark.parametrize('stored', [None, 0, 1, 2, 'x'])
+def test_the_preview_gives_way_to_the_full_title_as_the_selected_row_moves(fw, ui, st, stored):
+    AllKeysConfig(fw, **({} if stored is None else {'TITLEENDS': stored}))
     m = Marquee(fw, ui, st, 400)
     text = 'Song from the concert in London Live'
+    preview = ('Song…Live', 0, O['ALIGN_H_LEFT']) if stored == 1 else (text, 1, 1)
+    assert draw_title(fw, m.label, text, 90) == preview
     assert draw_title(fw, m.label, text, 90, 0) == (text, 0, 1)  # another scroller
     m.moved(None)
-    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0, O['ALIGN_H_LEFT'])
+    assert draw_title(fw, m.label, text, 90, 0) == preview
     m.label.int(O['HSCROLL_XOFFSET'], 1)
     assert draw_title(fw, m.label, text, 90, 0) == (text, 0, 1)
     m.label.int(O['HSCROLL_XOFFSET'], 0)
-    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0, O['ALIGN_H_LEFT'])
+    assert draw_title(fw, m.label, text, 90, 0) == preview
 
 
 @pytest.mark.parametrize('width, focus', [(90, 1), (20, 1), (50, 0)])
 def test_fitting_tiny_or_unrelated_labels_keep_stocks_text_and_ellipsis(fw, ui, st, width, focus):
+    AllKeysConfig(fw, TITLEENDS=1)
     m = Marquee(fw, ui, st, 90, only_focus=focus)
     assert draw_title(fw, m.label, 'A B C End', width) == ('A B C End', 1, 1)
 

@@ -37,6 +37,8 @@ int ringnav_marquee_text(widget_t *w, canvas_t *c, const unsigned *text, unsigne
                          const rect_t *r, int ellipses) {
     if (length >= 4 && (w == mq.marq_label || (ellipses && B(w, HSCROLL_ONLY_FOCUS))) &&
         !I(w, HSCROLL_XOFFSET) && I(w, HSCROLL_TEXT_W) > r->w) {
+        /* Use stock's end ellipsis through the selected row's initial hold too. */
+        if (!pod_value(POD_TITLE_ENDS)) return widget_draw_text_in_rect(w, c, text, length, r, 1);
         const unsigned *s = text;
         unsigned n = length;
         while (n && *s == ' ') ++s, --n;

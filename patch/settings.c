@@ -318,6 +318,7 @@ static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
+static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
 static int disc_heads __attribute__((section(".scratch")));
@@ -394,7 +395,8 @@ static const struct {
              { &st.private_session, 0 },
              { &hide_lib[14], "HIDEFAV" },
              { &st.night_listening, "NIGHTLISTEN" },
-             { &reduce_motion, "REDUCEMOTION" } };
+             { &reduce_motion, "REDUCEMOTION" },
+             { &title_ends, "TITLEENDS" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -534,6 +536,7 @@ void pod_text(int i) {
         { "local_fav" },
         { N_("Night Listening: Off"), N_("Night Listening: Low"), N_("Night Listening: High") },
         { N_("Reduce Motion") },
+        { N_("Show Both Ends") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -1608,6 +1611,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         display_link(view, "system_display", DISPLAY_STATUS);
         display_link(view, "playset_covermode", DISPLAY_PLAYING);
         pod_row(view, POD_REDUCE_MOTION, "system_display");
+        pod_row(view, POD_TITLE_ENDS, "system_display");
         /* A theme's other keys (Row Art on both Classics) follow the shared rows. */
         for (int k = 0; k < T->n_opts; ++k) {
             int i = T->opts[k].setting, own = i - SETTING_OWN;

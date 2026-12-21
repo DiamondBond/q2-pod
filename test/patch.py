@@ -6601,11 +6601,11 @@ centred,np_status,fade_buttons,colour_bg,art,anim=playing_rows
 assert [row_text(r) for r in playing_rows]==['Layout: Left','Show Status Bar','Fade Buttons','Coloured Background','playset_covermode','Animate Now Playing']
 assert not m.nodes[fade_buttons]['visible'] and not m.nodes[colour_bg]['visible'] and m.nodes[np_status].get('visible',1)
 view=display_page(m,1); kids=m.nodes[view]['children']
-theme,light,accent,corners,home_link,status_link,playing_link,still=kids
-assert [row_text(r) for r in kids]==['Theme: Minimal','Light Mode: Off','Accent: Ivory','Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion']
+theme,light,accent,corners,home_link,status_link,playing_link,still,ends=kids
+assert [row_text(r) for r in kids]==['Theme: Minimal','Light Mode: Off','Accent: Ivory','Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
 for r,sub in zip(kids[4:7],(DISPLAY_HOME,DISPLAY_STATUS,DISPLAY_PLAYING)):
     assert m.handler(m.nodes[r]['children'][0],O['EVT_CLICK'])==(payload_syms['display_open'],sub)
-assert m.icons_set==['system_display']*4+['switch_off','playset_covermode','list_into','system_display','list_into','playset_covermode','list_into','system_display','switch_off']
+assert m.icons_set==['system_display']*4+['switch_off','playset_covermode','list_into','system_display','list_into','playset_covermode','list_into']+['system_display','switch_off']*2
 rows=[accent,layout,battery,theme]
 assert all(m.nodes[r]['type']=='list_item' and m.nodes[r]['style']=='s_listitem_black' for r in rows)
 buttons=[m.nodes[r]['children'][0] for r in rows]; labels=[m.nodes[b]['children'][1] for b in buttons]
@@ -6930,7 +6930,7 @@ def title_value(r):  # (title, value) of a value row, or None
     v=[k['text'] for k in kids if k['name']=='_setting_value']
     return (kids[1]['text'],v[0]) if v else None
 assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Light Mode','On'),('Accent','Classic Blue'),
-    ('Rounded Corners','Off'),None,None,None,('Reduce Motion','Off'),('Row Art','On')]
+    ('Rounded Corners','Off'),None,None,None,('Reduce Motion','Off'),('Show Both Ends','Off'),('Row Art','On')]
 for sub,values in [
     (DISPLAY_HOME,[('Layout','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Show Folder','On'),('Show Streaming','On'),('Library on Home','On'),('Row Preview','On')]),
     (DISPLAY_STATUS,[('Style','Theme'),('Battery','Icon'),('Time in Title','Only on Home'),('Show Wordmark','Off'),('Show Sample Rate','Off')]),
@@ -7645,7 +7645,7 @@ assert [row_text(r) for r in rows][:3]==['Theme: Classic','Light Mode: Off','Acc
 for config,name,accent in (({'THEME':'2','ACCENT':'7'},'Modern','Graphite'),({'THEME':'9'},'Minimal','Ivory')):
     m,view,rows=display(config)
     assert [row_text(r) for r in rows]==['Theme: '+name,'Light Mode: Off','Accent: '+accent,'Rounded Corners',
-                                        'Home Screen','Status Bar','Now Playing','Reduce Motion']
+                                        'Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
 passed()
 # Classic's stops painter: a 52 px selected row is the #94c7de top line, Classic Blue's six stops over the
 # 50 rows below it and the #004184 edge on its last, full width and square, its colours final
@@ -7862,7 +7862,7 @@ passed()
 # THEME=1: its Appearance is Theme and Classic's own options.
 m,view,rows=display({'THEME':'1'},setup=classic_light)
 assert [row_text(r) for r in rows]==['Theme: Classic','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off',
-                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Row Art: On']; passed()
+                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On']; passed()
 # Classic's Accent is Classic Blue (its own row) by default and for a stored value
 # Classic does not offer (Ivory, 7) or cannot read (15). The picker offers the shared colours,
 # then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
@@ -7883,7 +7883,7 @@ passed()
 # key; the stored value picks the set the first system_bar boots: Off classic-light-text, On (or unreadable) classic-light.
 m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][-1]
 assert [row_text(r) for r in rows]==['Theme: Classic','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off',
-                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Row Art: On']
+                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On']
 assert m.config_reads[15:22]==[('/mnt/data/config.ini','IPOD',k,v) for k,v in (('STATUSBAR','0'),('SHOWEQ','1'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]
 assert art_boot({})==art_boot({'ROWART':'1'})==art_boot({'ROWART':'2'})==['classic-light_system_bar']
 assert art_boot({'ROWART':'0'})==['classic-light-text_system_bar']
@@ -12618,7 +12618,7 @@ assert [cm.text(c[1]) for c in cm.calls if c[0]=='stock_ui_load']==['compact_sys
 tramp={n:int(manifest['patch_symbols'][f'stock_{n}_trampoline'],16) for n in ('color','image','display')}  # display's, rebound since
 m,view,_=display({'THEME':'4'})
 assert [row_text(r) for r in m.nodes[view]['children']]==['Theme: Compact','Light Mode: Off','Accent: Graphite',
-    'Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion']
+    'Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
 assert [row_text(r) for r in m.nodes[display_page(m,DISPLAY_STATUS)]['children']]==[
     'Style: Theme','Battery: Icon','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate']
 m,view,_=display({'THEME':'4'},sub=4)

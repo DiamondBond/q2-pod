@@ -1229,6 +1229,24 @@ def test_settings_restore_classics_own_layout_and_clear_it_on_an_older_import(sa
     assert b'CLASSIC_NP' not in files[CONFIG]
 
 
+@pytest.mark.parametrize('classic', [b'', b'CLASSIC_NP=2\n'])
+def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved, classic):
+    q, _ = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS + classic
+    q.tap('Export Settings')
+    previous = files[BACKUP]
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'TITLEENDS=1\n[IPOD]') + classic
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert b'TITLEENDS=1' in files[CONFIG].splitlines()
+    assert classic in files[CONFIG]
+    files[BACKUP] = previous
+    q.tap('Import Settings')
+    assert b'TITLEENDS' not in files[CONFIG] and classic in files[CONFIG]
+
+
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
     q, said = saved
     files = q.flash.files
