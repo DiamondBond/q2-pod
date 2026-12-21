@@ -121,7 +121,8 @@ def test_playing_the_middle_pick_keeps_the_other_two_after_restart(q2, restart, 
 
     q = restart(q, TRACK)
     q.boot_resume()
-    assert q.status == PAUSED and [title_of(q, path) for path in q.opened] == ['E']
+    assert q.status == PAUSED and q.elapsed() == 0
+    assert [title_of(q, path) for path in q.opened] == ['E']
     assert [title for title, _ in up_next(q)] == list(remaining)
     q.call('player_play_pause')
     q.play_for((1 + len(remaining)) * SONG)
