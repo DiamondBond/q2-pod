@@ -1754,6 +1754,38 @@ def test_a_volume_set_just_before_standby_or_a_power_off_is_saved_first(q2):
     assert q2.flash.get('PLAYSET', 'VOLUME') == '44'
 
 
+def test_an_unreadable_config_keeps_the_quieter_level_through_an_output_switch(q2):
+    q2.var('g_maxvolume').value = 100
+    set_volume(q2, 70)
+    q2.loop(ms=VOLUME_SAVE_MS)
+    assert q2.flash.get('PLAYSET', 'VOLUME') == '70'
+
+    def unavailable(path, *_):
+        if C.string_at(path) != b'/mnt/data/config.ini':
+            return 0
+        q2.disk.errno()[0] = 5  # EIO, not the missing file after Reset Settings
+        return -1
+
+    q2.fw.mock('fw_access', unavailable)
+    set_volume(q2, 15)
+    q2.loop(ms=VOLUME_SAVE_MS)
+    bt_device(q2.fw, A_MAC)
+    output(q2, 1)
+    set_volume(q2, 9)
+    output(q2, 0)
+    assert [a[0] for _, a in q2.fw.calls('device_set_volume')] == [15, 15]
+    assert q2.flash.get('PLAYSET', 'VOLUME') == '70'
+
+    q2.fw.mock('fw_access', lambda *_: 0)
+    q2.loop(ms=VOLUME_SAVE_MS - 1)
+    assert saves(q2) == [(70, b'VOLUME')]
+    q2.loop(ms=1)
+    assert q2.flash.get('PLAYSET', 'VOLUME') == '15'
+    assert q2.flash.ini[b'Q2POD', A_KEY] == b'9'
+    q2.loop(ms=VOLUME_SAVE_MS)
+    assert sorted(saves(q2)) == [(9, A_KEY), (15, b'VOLUME'), (70, b'VOLUME')]
+
+
 def test_a_volume_still_to_save_after_reset_settings_removed_config_ini_is_dropped(q2):
     set_volume(q2, 42)
     # Reset Settings Only: stock's init_usersetting removed config.ini, then device_reboot
