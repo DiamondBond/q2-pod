@@ -11014,11 +11014,12 @@ m.row(SP//2); assert m.labels()[SP+1]=='Press again to remove' and len(m.threads
 m.row(2); assert m.labels()[SP+1]=='Installed' and m.toasts[-1][3]=='Connect to Wi-Fi first'  # another row's press drops it
 m.row(SP//2); m.row(SP//2); assert m.labels()[SP+1]=='Removing…'; shelf_job(m)
 assert m.toasts[-1][3]=='Spotify removed' and "rm -rf '/mnt/mmc/.librespot'" in m.systems and m.systems[-1]=='sync'  # a card app's folder, whole
+assert '/mnt/mmc/.librespot' not in m.dirs
 assert not {SPOT_TAG,SPOT_FILES,'/mnt/mmc/.librespot/run','/mnt/mmc/.librespot/q2-librespot'}&set(m.files) and m.labels()[SP+1]=='Install'; passed()
 # A stale check, stopped by a press (it needs no answer); then Rockbox from its release to "ready", on one press as any app.
 m.close(); m.wifi=3; m.now+=11*60*1000; apps_open(m); assert len(m.threads)==5
 m.row(3); assert m.toasts[-1][3]=='Stopped checking for updates'; shelf_job(m); assert len(m.threads)==5 and m.toasts[-1][3]=='Stopped checking for updates'; passed()
-m.close(); m.rockbox_mode=0; m.dirs.pop('/mnt/mmc/.librespot'); m.reply=(ROOT/'test/shelf/q2-rockbox.json').read_bytes()
+m.close(); m.rockbox_mode=0; m.reply=(ROOT/'test/shelf/q2-rockbox.json').read_bytes()
 toasts=len(m.toasts); apps_open(m); shelf_job(m); assert len(m.toasts)==toasts  # the opening check: nothing to update, nothing said
 assert m.labels()==['App Store','Check for Updates','Checked just now','AirPlay','Install','Ambient','Install','Attune','Install','Bandcamp','Install','Books','Install','Deck','Install','Deezer','Install','Devices','Install','Ear Lab','Install','EQ Studio','Install','File Browser','Install','Groovebox','Install','Home Tunnel','Install','Internet Radio','Install','Jellyfin','Install','Languages','Install','Listen Together','Install','Live Music Archive','Install','Mixtape','Install','Music Sync','Install','Photos','Install','Plex','Install','Podcasts','Install','Rockbox','Install','RockWheel','Install','Snapify','Install','Soulseek','Install','Spotify','Install','Subsonic','Install','Tailscale','Install','Toolbox','Install','Upcoming','Install','Utilities','Install','Vault','Install','Videos','Install','Yandex Music','Install']  # not stopped: checked again
 RB=m.labels().index('Rockbox')  # its name's label; its row RB//2, the rows by name

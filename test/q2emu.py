@@ -4682,8 +4682,10 @@ class ShelfMachine(NetMachine):
             elif 'unzip -o' in cmd:
                 for path,data in self.staged: self.files[cmd.split('-d ')[1].split(' ')[0]+'/'+path]=bytearray(data)
             elif ' find ' in cmd: self.files[out]=bytearray(''.join(path+'\n' for path,_ in self.staged).encode())
-            elif cmd.startswith('rm -rf /mnt/mmc/.q2/store/staging'):
-                for f in [f for f in self.files if f.startswith('/mnt/mmc/.q2/store/staging')]: del self.files[f]
+            elif cmd.startswith('rm -rf '):
+                folder=cmd.removeprefix('rm -rf ').strip("'")
+                self.dirs.pop(folder,None)
+                for path in [p for p in self.files if p==folder or p.startswith(folder+'/')]: del self.files[path]
         return super().hook(u,address,size,unused)
 def apps_open(m):
     assert m.call(address=payload_syms['shelf_open'],args=(0,m.event,0,0),gap=0,count=5_000_000)==0
