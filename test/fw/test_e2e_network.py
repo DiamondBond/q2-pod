@@ -1371,12 +1371,112 @@ def test_update_all_updates_each_app_in_turn(w):
     w.ui.run(500)
     assert store.rows() == [('Bar', 'Update'), ('Foo', 'Update')] and store.update_all() == '2 updates'
     store.press(AppStore.ALL)
-    assert store.rows() == [('Bar', 'Waiting…'), ('Foo', 'Checking…')]
+    assert store.rows() == [('Bar', 'Waiting…'), ('Foo', 'Checking…')] and store.update_all() == 'Updating 1/2'
     w.ui.run(500)
     assert w.ui.toasts[1:] == ['Foo is ready in Streaming'] and store.rows() == [('Bar', 'Checking…'), ('Foo', 'Installed')]
+    assert store.update_all() == 'Updating 2/2'
     w.ui.run(500)
     assert w.ui.toasts[1:] == ['Foo is ready in Streaming', 'Bar is ready in Streaming']
     assert store.rows() == [('Bar', 'Installed'), ('Foo', 'Installed')] and store.update_all() is None
+
+
+def test_update_all_counts_only_the_apps_left_and_ends_on_a_cancel(w):
+    """An app taken off Update All's wait leaves its count; the one updating cancelled, the row counts updates again."""
+    w.ui.wifi = 3
+    installed(w, sources='me/q2-foo Foo\nme/q2-bar Bar\n')
+    for name, data in {'.bar/q2-bar': b'binary 1', '.q2/apps/bar.files': b'.bar/q2-bar\n', '.q2/apps/bar.tag': b'1.0'}.items():
+        w.card.put('/mnt/mmc/' + name, data, count=False)
+    hub = GitHub(w, 'me/q2-foo Foo\nme/q2-bar Bar\n')
+    hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
+    hub.release('me/q2-bar', '1.1', {'.bar/q2-bar': 'binary 2'})
+    store = AppStore(w)
+    w.ui.run(500)
+    store.press(AppStore.ALL)
+    store.press('Bar')
+    assert store.rows() == [('Bar', 'Update'), ('Foo', 'Checking…')] and store.update_all() == 'Updating 1/1'
+    store.press('Foo')
+    w.ui.run(500)
+    assert w.ui.toasts[1:] == ['Download cancelled', '0 updated, 0 failed, 2 skipped']  # sh_next's summary
+    assert store.update_all() == '2 updates'
+
+
+def test_the_app_store_keeps_the_selected_row_when_rows_change(w):
+    """Foo selected as the check ends: Update All joins above it, and Foo stays selected."""
+    w.ui.wifi = 3
+    installed(w)
+    hub = GitHub(w, 'me/q2-foo Foo\n')
+    hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
+    store = AppStore(w)
+    view = w.ui.get(w.ui.row(store.page, 'Foo')).parent
+    w.ui.selected[view] = 1  # Check for Updates, then Foo
+    w.ui.run(500)
+    view = w.ui.get(w.ui.row(store.page, 'Foo')).parent
+    assert store.update_all() == '1 update' and w.ui.props.get((view, '_ringnav_index')) == 2
+
+
+def test_update_all_waits_behind_another_apps_install(w):
+    """Update All pressed while Bar installs: Waiting… until Bar is done, then Updating 1/1."""
+    w.ui.wifi = 3
+    installed(w, sources='me/q2-foo Foo\nme/q2-bar Bar\n')
+    hub = GitHub(w, 'me/q2-foo Foo\nme/q2-bar Bar\n')
+    hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
+    hub.release('me/q2-bar', '1.0', {'.bar/q2-bar': 'b'})
+    store = AppStore(w)
+    w.ui.run(500)
+    store.press('Bar')
+    store.press(AppStore.ALL)
+    assert store.rows() == [('Bar', 'Checking…'), ('Foo', 'Waiting…')] and store.update_all() == 'Waiting…'
+    w.ui.run(500)
+    assert store.rows() == [('Bar', 'Installed'), ('Foo', 'Checking…')] and store.update_all() == 'Updating 1/1'
+
+
+def two_apps_foo_updating(w):
+    """Bar installed and current, Foo with an update, the page open and checked: Check, Update All, Bar, Foo."""
+    w.ui.wifi = 3
+    installed(w, sources='me/q2-foo Foo\nme/q2-bar Bar\n')
+    for name, data in {'.bar/q2-bar': b'binary 1', '.q2/apps/bar.files': b'.bar/q2-bar\n', '.q2/apps/bar.tag': b'1.0'}.items():
+        w.card.put('/mnt/mmc/' + name, data, count=False)
+    hub = GitHub(w, 'me/q2-foo Foo\nme/q2-bar Bar\n')
+    hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
+    hub.release('me/q2-bar', '1.0', {'.bar/q2-bar': 'binary 1'})
+    store = AppStore(w)
+    w.ui.run(500)
+    assert [r[0] for r in store.all_rows()] == [AppStore.CHECK, AppStore.ALL, 'Bar', 'Foo']
+    return store
+
+
+def selected(w, store):
+    """The row ringnav_select last gave the page's list, None if the list was built with none."""
+    view = w.ui.get(w.ui.row(store.page, AppStore.CHECK)).parent
+    return w.ui.props.get((view, '_ringnav_index'))
+
+
+def test_an_updates_end_keeps_the_selected_app_as_update_all_goes(w):
+    """Bar selected while Foo updates: Update All's row goes at the end, and Bar, a row up, stays selected."""
+    store = two_apps_foo_updating(w)
+    view = w.ui.get(w.ui.row(store.page, 'Bar')).parent
+    store.press('Foo')
+    w.ui.selected[view] = 2  # Bar
+    w.ui.run(500)
+    assert store.update_all() is None and selected(w, store) == 1
+
+
+def test_a_selected_row_that_goes_leaves_the_selection_at_its_place(w):
+    """Update All selected as the last update ends: its row goes, and the row now in its place is selected."""
+    store = two_apps_foo_updating(w)
+    view = w.ui.get(w.ui.row(store.page, AppStore.ALL)).parent
+    store.press(AppStore.ALL)
+    w.ui.selected[view] = 1  # Update All
+    w.ui.run(500)
+    assert store.update_all() is None and selected(w, store) == 1  # Bar
+
+
+def test_a_new_tab_starts_at_the_top(w):
+    """Foo selected, then the Games tab: its rows are built with no selection carried over."""
+    store = two_apps_foo_updating(w)
+    w.ui.selected[w.ui.get(w.ui.row(store.page, 'Foo')).parent] = 3
+    w.fn('shelf_tab', None, C.c_int)(1)
+    assert selected(w, store) is None
 
 
 # An installed card app from Streaming: its page over Q2SPOT/1, and the library update its sync asks for

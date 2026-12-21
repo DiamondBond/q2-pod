@@ -8,6 +8,8 @@
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
+  - In the App Store, the selected row stays selected when an install, an update or **Check for Updates** ends and its message shows. The selection used to go back to the top of the page.
+  - While **Update All** runs, its row says which update is running, such as **Updating 2/5**. When the updates end or are cancelled, it says how many updates there are again.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
