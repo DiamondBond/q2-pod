@@ -110,9 +110,9 @@ def test_a_read_error_in_the_rating_picker_preserves_the_previous_table(q2, rest
 
     q.fw.mock('fw_ferror', error)
     play(q, 'Dusk')
-    for attempt in (1, 2):
+    for attempt, choice in enumerate((1, 3), 1):
         before = len(reads)
-        rate(q, 4)
+        rate(q, choice)
         assert len(reads) > before and q.toasts == [REFUSED] * attempt
         assert files[RATINGS] == previous and aside not in files
 
