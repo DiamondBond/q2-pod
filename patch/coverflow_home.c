@@ -1033,6 +1033,8 @@ static void home_width(widget_t *w, int outer, int inner, int x, int end, int de
         if (mark == HOME_MARK_CHEVRON || mark == HOME_MARK_NONE) {
             if (x > 18) x = 18;
             if (mark == HOME_MARK_CHEVRON && end < 22) end = 22;
+        } else if (mark == HOME_MARK_PROMPT && w == home.list && x < 35) {
+            x = 35;
         } else if (mark == HOME_MARK_DOT && x < 39) {
             x = 39;
         }

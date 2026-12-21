@@ -1987,7 +1987,9 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
      * Home so the base's fallback band doesn't show behind the mark either. */
     int mark = home ? card_theme_home_mark() : 0;
     int painter = theme()->painter[PAINT_SELECTION], corners = setting(SETTING_ROUNDED);
-    int band = painter != SEL_CARD && !(mark && theme_pictures_has_select(w));
+    /* The prompt keeps the selected text colour, with no bar or stretched tile. */
+    int band = mark == HOME_MARK_PROMPT ||
+               (painter != SEL_CARD && !(mark && theme_pictures_has_select(w)));
     /* Acknowledge Centre in the existing selection while its double press is undecided. */
     int pressed = st.center_timer && st.center_surface == w && painter != SEL_STOPS;
     const scheme_t *S = scheme();
@@ -2001,7 +2003,11 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
                         ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
                         : (void *)0;
     unsigned raw = ui_ink_raw(st.raw_ink | !!(S->flags & SCHEME_SEL)); /* a card theme's: final */
-    if (!tile && !st.sel_home && !mark && theme_pictures_select(w, canvas, &r))
+    if (mark == HOME_MARK_PROMPT) {
+        unsigned ink = RGBA(S->flags & SCHEME_SEL ? S->sel_text : S->ink);
+        for (int y = 0; y < 16; ++y)
+            bar_rect(canvas, ink, 15 + (y < 8 ? y : 15 - y), r.y + r.h / 2 - 8 + y, 3, 1);
+    } else if (!tile && !st.sel_home && !mark && theme_pictures_select(w, canvas, &r))
         ; /* a picked theme's select.png (theme_pictures.c) */
     else if (band && (!tile || g_menu.kind == 4)) {
         if (speed) st.sel_accent = speed;

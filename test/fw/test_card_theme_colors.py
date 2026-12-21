@@ -754,10 +754,20 @@ def test_home_mark_replaces_the_bases_own_mark(fw, card, st, mark):
     assert canvas.fill == canvas.start[0] and st('raw_ink', C.c_uint).value == 0
 
 
-@pytest.mark.parametrize('mark, x', [(b'dot', 39), (b'chevron', 18), (b'none', 18)])
+def test_home_prompt_stays_off_the_settings_list(fw, card):
+    load(fw, card, theme_file(b'home mark prompt'))
+    settings, _ = library(fw, Ui(fw), name='home_page')
+    fw.var('coverflow_home__home', Home).sets = settings.addr
+    mark = fw.fn('card_theme_home_mark', C.c_int)
+    assert not mark()
+    settings.visible = 0
+    assert mark()
+
+
+@pytest.mark.parametrize('mark, x', [(b'dot', 39), (b'chevron', 18), (b'none', 18), (b'prompt', 35)])
 def test_home_labels_leave_room_for_the_mark(fw, card, mark, x):
     from test_coverflow import Homes, Ui as HomeUi
-    load(fw, card, theme_file(b'home mark ' + mark), 'modern' if mark == b'dot' else 'minimal')
+    load(fw, card, theme_file(b'home mark ' + mark), 'modern' if mark in (b'dot', b'prompt') else 'minimal')
     ui = HomeUi(fw)
     h = Homes(ui)
     label = ui.make(h.rows['img_library'], 'hscroll_label', 80, 10, 200, 40)

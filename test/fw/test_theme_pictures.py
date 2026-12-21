@@ -260,8 +260,24 @@ def test_explicit_home_mark_replaces_the_selection_picture(fw, card, theme, mark
     assert [b[1] for b in canvas.boxes] == ([rgba(0x112233)] if mark == b'dot #112233' else [])
 
 
-def test_home_mark_leaves_other_lists_selection_picture_alone(fw, card):
-    pics, _ = selection(fw, card, {'select.png': png(12, 32)}, 'modern', lines=(b'home mark dot #e86a24',))
+@pytest.mark.parametrize('pitch', [32, 48])
+def test_home_prompt_keeps_its_shape_and_uses_the_selected_text(fw, card, pitch):
+    lines = (b'home mark prompt', b'list mark none', b'color bg #111111', b'color select #111111',
+             b'color select-text #ffb4d1')
+    picked(fw, card, {'select.png': png(60, 30)}, lines=lines)
+    view, _ = library(fw, Ui(fw), name='home_page', pitch=pitch)
+    view.props.update({'_ringnav_count': 4, '_ringnav_scope': 0, '_ringnav_index': 2})
+    canvas = RowCanvas(fw)
+    pics = Pictures(fw, card)
+    paint_rows(fw, view, canvas)
+    assert not pics.nine and not canvas.boxes
+    top = 2 * pitch + pitch // 2 - 8
+    assert canvas.rects == [((15 + min(y, 15 - y), top + y, 3, 1), rgba(0xffb4d1)) for y in range(16)]
+
+
+@pytest.mark.parametrize('mark', [b'dot #e86a24', b'prompt'])
+def test_home_mark_leaves_other_lists_selection_picture_alone(fw, card, mark):
+    pics, _ = selection(fw, card, {'select.png': png(12, 32)}, 'modern', lines=(b'home mark ' + mark,))
     assert pics.nine == [(0, (0, 48, 375, 48))]
 
 

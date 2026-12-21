@@ -173,6 +173,8 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.home_mark = HOME_MARK_CHEVRON, ct.home_mark_color = 0;
         else if ((a = card_colour(q, "home mark chevron #")))
             ct.home_mark = HOME_MARK_CHEVRON, ct.home_mark_color = a;
+        else if (line(q, "home mark prompt"))
+            ct.home_mark = HOME_MARK_PROMPT, ct.home_mark_color = 0;
         else if (line(q, "home mark none"))
             ct.home_mark = HOME_MARK_NONE, ct.home_mark_color = 0;
         if (!strncmp(q, "panel ", 6)) {
@@ -591,7 +593,10 @@ int card_theme_round(int *x, int *y) {
 int card_theme_no_arrows(void) { return ct.no_arrows; }
 int card_theme_menu_backdrop(void) { return ct.menu_backdrop; }
 /* Home's selection mark (HOME_MARK_*). */
-int card_theme_home_mark(void) { return palette()->home_mark; }
+int card_theme_home_mark(void) {
+    int mark = palette()->home_mark;
+    return mark == HOME_MARK_PROMPT && !coverflow_home_main() ? 0 : mark;
+}
 /* 1 << 24 | 0xRRGGBB when home mark dot|chevron #rrggbb colours Home's mark; else 0. */
 unsigned card_theme_home_mark_color(void) { return palette()->home_mark_color; }
 /* A pair shares the picked layout, including the stock widgets hidden when the
