@@ -682,7 +682,7 @@ class Run:
     def __init__(self, fw, path):
         self.fw, self.threads, self.said = fw, [], []
         Card(fw, files={**{p: b'' for p in CARD}, '/tmp/mmc_add': b''})
-        real_sqlite(fw, path)
+        _, self.sql = real_sqlite(fw, path)
         fw.mock('timer_add', lambda *_: 7)
         fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.threads.append(fn) or 0)
         fw.mock('navigator_to_with_context', lambda w, info, *_: self.said.append(C.string_at(info + 8)))
@@ -724,6 +724,39 @@ def test_a_repair_after_update_library_repairs(fw, path):
     run.work()
     assert run.poll() == 0 and run.said == [b'4 songs repaired, 6 songs still missing']
     assert rows_of(path)[101][0] == '/mnt/mmc/New/a.flac'
+
+
+def test_playlist_repair_can_retry_on_the_same_page_after_a_busy_commit(fw, path):
+    build(path)
+    before = rows_of(path)
+    run = Run(fw, path)
+    reader = sqlite3.connect(path)
+    try:
+        # A read transaction allows BEGIN IMMEDIATE and the updates, but blocks COMMIT.
+        reader.execute('begin')
+        reader.execute('select id from playlist').fetchall()
+        run.start()
+        run.work()
+        assert run.sql[-2:] == [b'commit', b'rollback']
+        assert run.poll() == 0 and run.said == [b'Could not save playlist']
+        assert rows_of(path) == before and run.rp.repaired == 0
+        assert not fw.var('playlist_art__pl_changed', C.c_int).value
+        assert len(run.threads) == 1
+    finally:
+        reader.close()
+
+    run.threads.clear()
+    run.start()
+    assert run.rp.running
+    run.work()
+    assert run.sql[-1] == b'commit'
+    assert run.poll() == 0 and run.said == [b'Could not save playlist', b'4 songs repaired, 6 songs still missing']
+    after = rows_of(path)
+    assert after.keys() == before.keys()
+    assert {i: row[0] for i, row in after.items() if row != before[i]} == {
+        101: '/mnt/mmc/New/a.flac', 102: '/mnt/mmc/Y/b.flac', 106: '/mnt/mmc/Z/album.flac', 107: '/mnt/mmc/S/OLD/f.flac'}
+    assert after[106][3:5] == (120, 180)
+    assert run.threads[1:] == [C.cast(fw.lib.playlist_art__pl_worker, C.c_void_p).value]
 
 
 def test_the_playlists_title_reads_working_until_it_is_done(fw, path):
