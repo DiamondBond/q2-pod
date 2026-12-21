@@ -1224,7 +1224,7 @@ static void game_end(void) {
  * after it on a row. */
 const char *addon_where(const char *id) {
     static const char *const where[] = { N_("Streaming"), N_("Library's Games"),
-                                         N_("Library's Apps"), N_("Network settings") };
+                                         N_("Library's Apps"), N_("Network Services") };
     slots_read();
     app_t *a = found(id);
     if (!a || !a->present) return tr(where[ROW_STREAMING]);

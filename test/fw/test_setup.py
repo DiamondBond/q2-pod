@@ -398,7 +398,7 @@ def test_refusing_a_setting_then_retrying_saves_the_original_choice(q2, screen, 
 
 
 def closed_to_home(q, page):
-    """page (System settings → Controls, or Display → Appearance) opened and closed again before the first lit pass:
+    """page (System settings → Controls, or Appearance) opened and closed again before the first lit pass:
     the harness runs no destroy handlers, so its labels stay set, as a Q2's did before a closed page let them go.
     Returns its window."""
     page(q)
@@ -564,7 +564,7 @@ def test_a_theme_pick_that_restarts_is_refused_and_setup_stays(q2):
 
 
 def test_a_restart_from_appearance_over_another_setup_screen_leaves_the_key_at_0(q2):
-    """Only Theme's screen sends a restart back to Tips: a theme picked in Display → Appearance, opened over Playback,
+    """Only Theme's screen sends a restart back to Tips: a theme picked in System → Appearance, opened over Playback,
     restarts with the key Setup wrote as it opened."""
     lit(q2)
     reach(q2, 'Playback')

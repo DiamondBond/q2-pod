@@ -1032,10 +1032,10 @@ def test_the_follower_stop_leaves_wifi_off_clear(fw):
     assert (vpn.launched, vpn.wifi_off, foo.launched) == (0, 0, 1)  # a plain app is not the follower's
 
 
-def test_the_app_store_says_a_network_app_is_in_network_settings(fw):
+def test_the_app_store_says_a_network_app_is_in_network_services(fw):
     # netupdate.c's "<name> is ready in <where>" after an install: ROW_NETWORK had no entry
     card(fw, vpn=b'name=Tunnel\nrow=network\n')
-    assert fw.fn('addon_where', C.c_char_p, C.c_char_p)(b'vpn') == b'Network settings'
+    assert fw.fn('addon_where', C.c_char_p, C.c_char_p)(b'vpn') == b'Network Services'
 
 
 def test_network_rows_are_by_name_with_the_52_px_icon_first(fw):
@@ -7204,7 +7204,7 @@ def test_an_install_s_toast_leaves_the_open_page_s_rows_on_their_apps(fw, row):
     p.world.files.update({b'/mnt/mmc/.bar/q2app': b'name=Bar\nrow=%s\n' % row, b'/mnt/mmc/.bar/q2-bar': b'ELF'})
     p.world.dirs[b'/mnt/mmc'].append(b'.bar')
     where = {b'streaming': b'Streaming', b'library': b"Library's Apps", b'games': b"Library's Games",
-             b'network': b'Network settings'}[row]
+             b'network': b'Network Services'}[row]
     assert fw.fn('addon_where', C.c_char_p, C.c_char_p)(b'bar') == where
     PRESSES.get(row, lambda fw, k: fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(k, None))(fw, 0)
     assert p.top.title == b'Foo'

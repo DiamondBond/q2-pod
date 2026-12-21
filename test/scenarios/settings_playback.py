@@ -1,39 +1,48 @@
 """Playback settings: stock's rows and ours, Library & Folders, Album View, Artists and embedded art."""
 from q2emu import *
 
-# Playback: stock V1.39's thirteen rows less its last two (Volume and Album Display, whose page's rows are here, and
-# Folder skip, Library & Folders'), then ours; stock's Max Volume and Default Volume pages open from their rows, and
-# Enlarged Album Art flips stock's own byte and key.
+# Stock V1.39's buttons keep their ids. Each group reopens playset_page and leaves the next open on Playback.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13)
-assert len(rows)==10 and icons==['playset_gapless','playset_memplay','playset_balance','playset_balance','playset_folderjump','playset_maxvol','playset_bootvol','playset_covermode','playset_balance','playset_replaygain']
-assert texts()==['Crossfade: Off','Resume Songs: 30 min','Mono Audio','Swap L/R','Library & Folders','playset_maxvol','playset_bootvol','playset_covermode','Crossfeed: Off','Night Listening: Off']
-assert len(m.nodes[m.settings_view]['children'])==21 and not set(m.entries[11:])&set(m.nodes[m.settings_view]['children'])
-assert [click(5),m.opened[-1],click(6),m.opened[-1]]==[[],('playset/maxvol_page',None),[],('playset/bootvol_page',None)]
-m.byte(syms['g_bigcovermode'],0); assert click(7)==[(1,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\1' and switch_image(m,rows[7])=='switch_on'
-assert click(7)==[(0,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\0' and switch_image(m,rows[7])=='switch_off'
-# Library & Folders: its row opens stock's page again as the sub-page, stock's Folder skip kept, ours built.
-assert click(4)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
-m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=1)
-assert len(rows)==11 and icons==['playset_covermode','playset_folderjump','playset_filter','playset_playmode','playset_covermode','playset_folderjump','playset_foldercover','playset_covermode','playset_folderjump','playset_covermode','playset_covermode']
-assert texts()==['Year Order: Newest First','Artists: Artist','Split Artists','Split Genres','Artist Album Order: Year','Folder Root: Card','playset_foldercover','Album View: List','Album Skip','Disc Headings','Recently Added: Songs']
-assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==[14,15,16,20,23,17,13,22,18,12,21,19]  # Recently Added follows Album View
-# Album View: Albums as stock's list or its grid, stock's album_modetype and PLAYSET ALBUMTYPE, whose switch is on the
-# toolbar the themes hide. With no Albums page open the value and the key alone change (an open one takes stock's own
-# click: test/fw test_album_view_runs_stocks_switch_on_an_open_albums_page).
-assert click(7)==[(1,'PLAYSET','ALBUMTYPE')] and m.get(syms['album_modetype'])==1 and texts()[7]=='Album View: Grid'
-assert click(10)==[(1,'Q2POD','ADDEDALBUMS')] and texts()[10]=='Recently Added: Albums'
-assert click(10)==[(0,'Q2POD','ADDEDALBUMS')] and texts()[10]=='Recently Added: Songs'
-assert m.get(syms['album_modetype'])==1 and texts()[7]=='Album View: Grid'
-assert click(7)==[(0,'PLAYSET','ALBUMTYPE')] and m.get(syms['album_modetype'])==0 and texts()[7]=='Album View: List'
-m.byte(syms['g_foldercover_flag'],0); assert click(6)==[(1,'PLAYSET','FOLDERCOVER')] and m.u.mem_read(syms['g_foldercover_flag'],1)==b'\1' and switch_image(m,rows[6])=='switch_on'
-assert click(6)==[(0,'PLAYSET','FOLDERCOVER')] and switch_image(m,rows[6])=='switch_off'
-assert click(4)==[(1,'Q2POD','ARTISTAZ')] and texts()[4]=='Artist Album Order: A–Z'
-assert click(4)==[(0,'Q2POD','ARTISTAZ')] and texts()[4]=='Artist Album Order: Year'
-assert click(0)==[(1,'Q2POD','YEAROLD')] and texts()[0]=='Year Order: Oldest First'
-assert click(0)==[(0,'Q2POD','YEAROLD')] and texts()[0]=='Year Order: Newest First'
-assert switch_image(m,rows[9])=='switch_on' and click(9)==[(0,'Q2POD','DISCHEADINGS')] and switch_image(m,rows[9])=='switch_off'  # Disc Headings: on by default
-assert click(1)==[(1,'PLAYSET','ARTISTTYPE')] and m.get(syms['artist_type'])==1 and texts()[1]=='Artists: Album Artist'
-assert click(1)==[(0,'PLAYSET','ARTISTTYPE')] and m.get(syms['artist_type'])==0; passed()
+assert texts()==['Crossfade: Off','Resume & Skip','Volume','Channels','Audio Output','Library & Folders']
+assert icons==['playset_gapless','playset_memplay','playset_maxvol','playset_balance','playset_noplay','playset_folderjump']
+for i in range(1,6):
+    assert m.handler(m.nodes[rows[i]]['children'][0],O['EVT_CLICK'])==(payload_syms['playset_open'],i)
+    assert click(i)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
+for sub,order in [(PLAY_RESUME,[6,13,12,14]),(PLAY_CHANNELS,[10,13,14,15]),(PLAY_OUTPUT,[8,1,4,5]),(PLAY_VOLUME,[13,14,0,9,15])]:
+    m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=sub)
+    assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==order
+assert texts()==['playset_maxvol','playset_bootvol','Night Listening: Off']
+assert [click(0),m.opened[-1],click(1),m.opened[-1]]==[[],('playset/maxvol_page',None),[],('playset/bootvol_page',None)]
+# Enlarged Album Art, now in Now Playing, still flips stock's byte and key.
+m,rows,texts,icons,click=settings_page('display','scroll_view_display',sub=DISPLAY_PLAYING)
+assert texts()[4]=='playset_covermode'
+m.byte(syms['g_bigcovermode'],0)
+assert click(4)==[(1,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\1' and switch_image(m,rows[4])=='switch_on'
+assert click(4)==[(0,'PLAYSET','COVERMODE')] and m.u.mem_read(syms['g_bigcovermode'],1)==b'\0' and switch_image(m,rows[4])=='switch_off'
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_LIBRARY)
+assert texts()==['Album View: List','Artist View: Cover Flow','Playlist View: Cover Flow','Recently Added: Songs',
+                 'Show in Library','Tags & Sorting','Folder Root: Card','playset_foldercover']
+assert m.nodes[m.settings_view]['children']==rows
+for i,sub in ((4,5),(5,DISPLAY_TAGS)):
+    assert m.handler(m.nodes[rows[i]]['children'][0],O['EVT_CLICK'])==(payload_syms['display_open'],sub)
+# Album View controls stock's album_modetype and PLAYSET ALBUMTYPE. Recently Added keeps its own choice.
+assert click(0)==[(1,'PLAYSET','ALBUMTYPE')] and m.get(syms['album_modetype'])==1 and texts()[0]=='Album View: Grid'
+assert click(3)==[(1,'Q2POD','ADDEDALBUMS')] and texts()[3]=='Recently Added: Albums'
+assert click(3)==[(0,'Q2POD','ADDEDALBUMS')] and texts()[3]=='Recently Added: Songs'
+assert m.get(syms['album_modetype'])==1 and texts()[0]=='Album View: Grid'
+assert click(0)==[(0,'PLAYSET','ALBUMTYPE')] and m.get(syms['album_modetype'])==0 and texts()[0]=='Album View: List'
+m.byte(syms['g_foldercover_flag'],0)
+assert click(7)==[(1,'PLAYSET','FOLDERCOVER')] and m.u.mem_read(syms['g_foldercover_flag'],1)==b'\1' and switch_image(m,rows[7])=='switch_on'
+assert click(7)==[(0,'PLAYSET','FOLDERCOVER')] and switch_image(m,rows[7])=='switch_off'
+m,rows,texts,icons,click=settings_page('display','scroll_view_display',sub=DISPLAY_TAGS)
+assert texts()==['Artists: Artist','Split Artists','Split Genres','Artist Album Order: Year','Year Order: Newest First','Disc Headings']
+assert click(3)==[(1,'Q2POD','ARTISTAZ')] and texts()[3]=='Artist Album Order: A–Z'
+assert click(3)==[(0,'Q2POD','ARTISTAZ')] and texts()[3]=='Artist Album Order: Year'
+assert click(4)==[(1,'Q2POD','YEAROLD')] and texts()[4]=='Year Order: Oldest First'
+assert click(4)==[(0,'Q2POD','YEAROLD')] and texts()[4]=='Year Order: Newest First'
+assert switch_image(m,rows[5])=='switch_on' and click(5)==[(0,'Q2POD','DISCHEADINGS')] and switch_image(m,rows[5])=='switch_off'
+assert click(0)==[(1,'PLAYSET','ARTISTTYPE')] and m.get(syms['artist_type'])==1 and texts()[0]=='Artists: Album Artist'
+assert click(0)==[(0,'PLAYSET','ARTISTTYPE')] and m.get(syms['artist_type'])==0; passed()
 # Artists is Album Artist until a choice is saved (read_artistype_value); a saved Artist stays.
 for config,want in (({},1),({'ARTISTTYPE':'0'},0),({'ARTISTTYPE':'1'},1)):
     a=Machine(); a.config.update(config); a.word(syms['artist_type'],7)
@@ -153,22 +162,22 @@ assert old==[1,1,0,0,0,0,0,0,0,0,1,1,1,0,0]
 marks=m.call(address=payload_syms['folders_shared'],args=(m.deque(recs),len(recs),0,0),gap=0)
 assert list(m.u.mem_read(marks,len(recs)))==old
 assert m.call(address=payload_syms['folders_shared'],args=(m.deque([]),0,0,0),gap=0); passed()  # no albums: no marks, not a failure
-# Boot reads it too (ringnav_bootmode), so Audio settings shows it before any Library page has opened.
+# Boot reads it too (ringnav_bootmode), so Tags & Sorting shows it before any Library page has opened.
 for config,text in (({},'Artists: Album Artist'),({'ARTISTTYPE':'0'},'Artists: Artist')):
-    shown=settings_page('audioset','scroll_view_playset',config,stock_rows=13,boot=True,sub=1)[2]
-    assert shown()[1]==text,config
+    shown=settings_page('display','scroll_view_display',config,boot=True,sub=DISPLAY_TAGS)[2]
+    assert shown()[0]==text,config
 passed()
 # Mono Audio (crossfade.c mono_click): saved as Q2POD MONO, the row's text following, and the int
 # hciplayer and q2video map (MONO_FILE) set live. No file until it is first turned on.
 
-m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,cls=MonoMachine)
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=MonoMachine)
 assert not [c for c in m.calls if c[0]=='mono:open']
 for mode in (1,2,3,0):
-    assert click(2)==[(mode,'Q2POD','MONO')] and texts()[2]=='Mono Audio' and m.get(m.flag)==mode
+    assert click(0)==[(mode,'Q2POD','MONO')] and texts()[0]=='Mono Audio' and m.get(m.flag)==mode
 assert [c[0] for c in m.calls if c[0]=='mono:open']==[]; passed()  # mapped once
 # A failed map must never publish an inode that consumers could retain forever.
 
-m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,cls=FailedMapMachine)
-assert click(2)==[(1,'Q2POD','MONO')]
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=FailedMapMachine)
+assert click(0)==[(1,'Q2POD','MONO')]
 assert 'mono:mmap' in [c[0] for c in m.calls] and 'mono:rename' not in [c[0] for c in m.calls]
 passed()

@@ -134,7 +134,7 @@
   <!-- Its own pages: Quick Settings, the slider pages, the rating, T9 and Search, Set Time and Date, the message
        screens, the lock info screen, Cover Flow's flip -->
   <view name="pages"><element name="own" painter="classic-light" art_final="1"/></view>
-  <option key="STATUSBAR" label="Status Bar" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
+  <option key="STATUSBAR" label="Style" default="Theme" preset="Theme"><value label="Theme"/><value label="Minimal"/><value label="Modern"/><value label="Classic"/></option>
   <option setting="time_title" preset="on"/>
   <option key="SHOWQ2POD" label="Show Wordmark" default="On"><value label="Off"/><value label="On"/></option>
   <!-- Light Mode: On is the look as drawn, Off its dark half, Auto both by the clock -->

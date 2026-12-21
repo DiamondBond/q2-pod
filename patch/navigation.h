@@ -341,7 +341,7 @@ enum {
     DISPLAY_COVERFLOW,
     DISPLAY_CONTROLS,
     DISPLAY_THEMES,
-    DISPLAY_HIDE,
+    DISPLAY_SHOW_LIBRARY,
     DISPLAY_SHORTCUT,
     DISPLAY_STARTUP,
     DISPLAY_ACCENT,
@@ -352,7 +352,12 @@ enum {
     DISPLAY_CUSTOM,
     DISPLAY_PINNED,
     DISPLAY_VARIANT,
-    DISPLAY_BT_OPTIONS
+    DISPLAY_BT_OPTIONS,
+    DISPLAY_HOME,
+    DISPLAY_STATUS,
+    DISPLAY_PLAYING,
+    DISPLAY_CHARGING,
+    DISPLAY_TAGS
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);

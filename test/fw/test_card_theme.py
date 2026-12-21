@@ -600,13 +600,13 @@ def test_the_rows_say_the_card_theme_sets_them_and_a_press_changes_nothing(fw, c
     ui = Ui(fw)
     seen = toasts(fw)
     page = appearance(fw, ui, THEME=str(INDEX[theme]).encode(), BATTERY=b'0')
-    rows = ['Accent: Theme', 'Battery: Theme', 'Light Mode: Theme']
-    assert labels(page, 'Accent', 'Battery', 'Light Mode') == rows
-    for title in ('Accent', 'Battery', 'Light Mode'):
+    assert labels(page, 'Accent', 'Light Mode') == ['Accent: Theme', 'Light Mode: Theme']
+    for title in ('Accent', 'Light Mode', 'Status Bar', 'Battery'):
         ui.click(button_of(page.view(), title))
-        assert seen[-1] == b'Set by theme'
+        if title != 'Status Bar':
+            assert seen[-1] == b'Set by theme'
     assert writes(fw) == [] and not fw.calls('toolsWriteConfig')
-    assert labels(page, 'Accent', 'Battery', 'Light Mode') == rows
+    assert labels(page, 'Battery') == ['Battery: Theme']
     assert fw.fn('ipod_battery', C.c_int)() == STYLES.index('inside')
 
 
@@ -643,8 +643,11 @@ def test_under_classic_only_the_battery_row_is_the_card_themes(fw, card):
     card.files[DST] = AUBERGINE
     ui = Ui(fw)
     page = appearance(fw, ui, THEME=str(INDEX['classic-light']).encode())
-    assert labels(page, 'Accent', 'Battery', 'Light Mode') == ['Accent: Classic Blue', 'Battery: Theme', 'Light Mode: Off']
-    ui.click(button_of(page.view(), 'Accent'))
+    parent = page.view()
+    assert labels(page, 'Accent', 'Light Mode') == ['Accent: Classic Blue', 'Light Mode: Off']
+    ui.click(button_of(parent, 'Status Bar'))
+    assert labels(page, 'Battery') == ['Battery: Theme']
+    ui.click(button_of(parent, 'Accent'))
     ui.click(button_of(page.view(), 'Tidal'))
     assert [k for k, _ in writes(fw)] == ['CLASSIC_LIGHT_ACCENT']  # Accent is Classic's own row still
 
