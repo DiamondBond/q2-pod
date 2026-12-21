@@ -1,9 +1,11 @@
 """Restore another player's display settings without taking its wired or Bluetooth levels."""
 from configparser import ConfigParser
 
+import pytest
+
 from test_e2e_system import now_playing, output
 from test_navigation import A_MAC, B_MAC, bt_device
-from test_setup import BACKUP, CONFIG, reset, saved  # noqa: F401 (fixtures)
+from test_setup import BACKUP, CONFIG, CONFIRM, reset, saved  # noqa: F401 (fixtures)
 
 
 def boot_imported(q):
@@ -18,7 +20,8 @@ def boot_imported(q):
     q.var('g_volume').value = ini.getint('PLAYSET', 'VOLUME')
 
 
-def test_retrying_a_settings_import_restores_the_layout_but_keeps_this_players_levels(saved):
+@pytest.mark.parametrize('failure', ['rename', 'unmount', 'usb'])
+def test_retrying_a_settings_import_restores_the_layout_but_keeps_this_players_levels(saved, monkeypatch, failure):
     q, said = saved
     files = q.flash.files
     # Export a backup from a player that listens at other levels.
@@ -32,12 +35,25 @@ def test_retrying_a_settings_import_restores_the_layout_but_keeps_this_players_l
     local = (b'[PLAYSET]\nVOLUME=18\nMAXVOLUME=42\nBT_VOLUME=13\n[SYSSET]\nTIME24H=0\n'
              b'[Q2POD]\nSETUP=0\nBTV001122334455=21\nBTVAABBCCDDEEFF=73\n[IPOD]\nNPCENTRED=0\n')
     files[CONFIG] = local
-    q.disk.fail_rename = True
-    q.tap('Import Settings')
-    assert said[-1] == 'Could not import settings' and not q.fw.calls('stock_reboot_trampoline')
-    assert files[CONFIG] == local and files[BACKUP] == backup
+    # The backup has already been read when the confirmation opens. The card can
+    # disappear or pass to USB storage before the listener accepts.
+    dialog = q.dialog
+    with monkeypatch.context() as fault:
+        def interrupt(name):
+            if name == CONFIRM:
+                if failure == 'unmount':
+                    fault.delitem(files, '/proc/mounts')
+                elif failure == 'usb':
+                    fault.setattr(q.var('g_usblink_status'), 'value', 2)
+                else:
+                    fault.setattr(q.disk, 'fail_rename', True)
+            return dialog(name)
 
-    q.disk.fail_rename = False
+        fault.setattr(q, 'dialog', interrupt)
+        q.tap('Import Settings')
+    assert said[-1] == 'Could not import settings' and not q.fw.calls('stock_reboot_trampoline')
+    assert files[CONFIG] == local and files[BACKUP] == backup and CONFIG + '.new' not in files
+
     q.tap('Import Settings')
     assert len(q.fw.calls('stock_reboot_trampoline')) == 1 and files[BACKUP] == backup
     try:
