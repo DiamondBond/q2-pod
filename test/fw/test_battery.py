@@ -166,6 +166,42 @@ def test_the_history_survives_a_power_off(q2):
     assert q2.rows() == [(NOON, 60), (NOON + 600, 59), (NOON + 2700, 58)]
 
 
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_refused_history_write_recovers_on_the_next_drop_and_exports_after_reboot(fw, q2, restart):
+    fw.var('g_time24h_flag', C.c_ubyte).value = 1
+    q2.poll(60)
+    q2.poll(59, minutes=10)
+    original = q2.files.files[RECORD]
+    q2.files.fail_rename = True
+    attempts = len(fw.calls('fw_rename'))
+    q2.poll(58, minutes=10)
+    assert [C.string_at(a[1]) for _, a in fw.calls('fw_rename')[attempts:]] == [RECORD.encode()]
+    assert q2.files.files[RECORD] == original
+    assert q2.log().endswith('58% | 12:20\n')
+
+    if restart:
+        q2.reboot()  # only the first two samples reached flash
+    q2.files.fail_rename = False
+    q2.poll(57, minutes=10)
+    rows = [(NOON, 60), (NOON + 600, 59)]
+    if not restart:
+        rows.append((NOON + 1200, 58))
+    assert q2.rows() == rows + [(NOON + 1800, 57)]
+
+    q2.reboot()
+    q2.poll(57)
+    q2.files.files['/proc/mounts'] = MOUNTS
+    page = Page(fw)
+    page.open()
+    page.tap(0)
+    expected = '11 Nov 2026\n60% | 12:00\n59% | 12:10\n'
+    if not restart:
+        expected += '58% | 12:20\n'
+    assert page.toasts == ['Saved to battery-log.txt']
+    assert q2.files.files[LOG] == (expected + '57% | 12:30\n').encode()
+    assert LOG + '.tmp' not in q2.files.files
+
+
 def test_a_charge_while_powered_off_starts_again(q2):
     q2.poll(30)
     q2.reboot()
