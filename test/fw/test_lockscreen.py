@@ -1226,6 +1226,65 @@ def test_info_poll_starts_it_again_when_the_screen_lights(fw, clock):
     assert tick(0) == RET_REPEAT and invalidated(fw) == []
 
 
+def test_a_skip_while_dark_waits_for_the_lock_window_to_be_visible_again(fw):
+    from test_nav_painters import Ui
+    ui = Ui(fw)
+    lock = ui.window('saverscreen_page')
+    card = ui.add('view', lock, name='view_playinfo')
+    title = ui.add('hscroll_label', card, name='scrlabel_title')
+    artist = ui.add('hscroll_label', card, name='scrlabel_artist')
+    locked = fw.var('g_lockscreen_pageflag', C.c_ubyte)
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    song = fw.var('fw_ctx_g_song_name', C.c_char * 512)
+    band = fw.var('fw_ctx_g_song_artist', C.c_char * 256)
+    poll = fw.fn('info_poll', None)
+    lit.value = 1
+    song.value, band.value = b'First', b'One'
+    poll()
+    assert not fw.calls('widget_set_text_utf8')  # still unlocked
+    locked.value = 1
+    poll()
+    assert (ui.text(title), ui.text(artist)) == ('First', 'One')
+
+    lit.value = 0
+    song.value, band.value = b'Skipped', b'Two'
+    poll()
+    assert (ui.text(title), ui.text(artist)) == ('First', 'One')
+    ui.window('volume_dialog')
+    lit.value = 1
+    song.value, band.value = b'Latest', b'Three'
+    poll()
+    assert len(fw.calls('widget_set_text_utf8')) == 2
+    ui.top = lock
+    poll()  # the dialog must not have consumed the tag change
+    assert (ui.text(title), ui.text(artist)) == ('Latest', 'Three')
+    looked = len(fw.calls('widget_lookup'))
+    poll()
+    assert len(fw.calls('widget_lookup')) == looked
+    song.value = b'Encore'
+    poll()
+    assert (ui.text(title), ui.text(artist)) == ('Encore', 'Three')
+    band.value = b''  # the next track has the same title but no artist
+    poll()
+    assert ui.text(title) == 'Encore' and ui.text(artist) == ''
+    writes = [a[0] for _, a in fw.calls('widget_set_text_utf8')]
+    assert writes.count(title.addr) == 3 and writes.count(artist.addr) == 3
+
+
+@pytest.mark.parametrize('name, expected', [('scrlabel_title', 'Track'), ('scrlabel_artist', 'Artist')])
+def test_a_lock_layout_with_one_song_label_still_refreshes_it(fw, name, expected):
+    from test_nav_painters import Ui
+    ui = Ui(fw)
+    label = ui.add('hscroll_label', ui.window('saverscreen_page'), name=name)
+    fw.var('g_lockscreen_pageflag', C.c_ubyte).value = 1
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    fw.var('fw_ctx_g_song_name', C.c_char * 512).value = b'Track'
+    fw.var('fw_ctx_g_song_artist', C.c_char * 256).value = b'Artist'
+    fw.fn('info_poll', None)()
+    assert ui.text(label) == expected
+    assert [a[0] for _, a in fw.calls('widget_set_text_utf8')] == [label.addr]
+
+
 def test_info_poll_without_the_info_screen_does_nothing(fw, clock):
     added = timers(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
