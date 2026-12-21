@@ -11010,7 +11010,7 @@ shelf_job(m); assert m.toasts[-1][3]=='Download cancelled' and m.labels()[SP+1]=
 m.wifi=-1; m.row(SP//2); assert m.toasts[-1][3]=='Connect to Wi-Fi first' and len(m.threads)==2; m.wifi=3; passed()
 m.codes=[200,403]; m.row(SP//2); shelf_job(m); assert m.toasts[-1][3]=='GitHub is busy, try later'; passed()  # the list, then the API's rate limit
 m.files[SPOT_TAG]=bytearray(b'q2-v1.9'); m.close(); m.wifi=-1; apps_open(m); assert m.labels()[SP+1]=='Installed' and len(m.threads)==3
-m.row(SP//2); assert m.labels()[SP+1]=='Press again to remove' and len(m.threads)==3
+m.row(SP//2); assert m.labels()[SP+1]=='Press again to delete app and data' and len(m.threads)==3
 m.row(2); assert m.labels()[SP+1]=='Installed' and m.toasts[-1][3]=='Connect to Wi-Fi first'  # another row's press drops it
 m.row(SP//2); m.row(SP//2); assert m.labels()[SP+1]=='Removing…'; shelf_job(m)
 assert m.toasts[-1][3]=='Spotify removed' and "rm -rf '/mnt/mmc/.librespot'" in m.systems and m.systems[-1]=='sync'  # a card app's folder, whole

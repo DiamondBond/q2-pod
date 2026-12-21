@@ -2,6 +2,7 @@
 
 - **2.0.8**:
   - The App Store shows each app or game’s icon beside its name, even offline.
+  - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - If **Scan music now** can’t read the saved scan or the library is busy, it keeps your songs and their places in the library. Run the scan again to pick up changes.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.

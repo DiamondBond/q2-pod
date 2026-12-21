@@ -1209,7 +1209,8 @@ def test_the_app_store_removes_an_app_with_what_it_saved_and_without_wifi(w):
     store = AppStore(w)
     assert store.rows() == [('Bar', 'Installed'), ('Foo', 'Installed')]
     store.press('Foo')
-    assert store.detail('Foo') == 'Press again to remove'
+    assert store.detail('Foo') == 'Press again to delete app and data'
+    assert w.card.tree()['.foo/login.json'] == b'{"token":1}'
     store.press('Foo')
     assert store.detail('Foo') == 'Removing…'
     w.ui.run(500)

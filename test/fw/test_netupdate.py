@@ -1592,7 +1592,7 @@ def test_an_installed_app_is_removed_on_a_second_press(fw):
     p = Page(fw, b'me/foo')
     p.card.files[b'/mnt/mmc/.q2/store/apps/foo.tag'] = b'1.0'
     p.click()
-    assert p.sh.armed == 2 and p.label(1) == 'Press again to remove'
+    assert p.sh.armed == 2 and p.label(1) == 'Press again to delete app and data'
     p.click()
     assert p.sh.job == JOB_REMOVE and p.sh.stage == 4
 
@@ -3117,7 +3117,7 @@ def test_an_app_installs_into_place_and_removes_without_a_trace(fw, q2app, where
     assert card.moves(b'/mnt/mmc/.foo/')[-1] == b'/mnt/mmc/.foo/q2-foo'  # the binary last
     assert not [k for k in card.files if b'staging' in k or b'INSTALL' in k or b'MACOSX' in k]
     s.click()
-    assert s.labels() == ['Press again to remove'] and not s.workers
+    assert s.labels() == ['Press again to delete app and data'] and not s.workers
     s.click()
     assert s.labels() == ['Removing…']
     assert s.run() == 0 and s.toasts[-1] == 'Foo removed' and s.labels() == ['Install']
@@ -3475,7 +3475,8 @@ def test_failed_remove_never_announces_success_and_can_be_retried(fw, failure):
     s.click()
     s.click()
     s.run()
-    assert s.toasts[-1] == "Can't write to the card" and 'Foo removed' not in s.toasts
+    expected = "Can't write to the card" if failure in ('binary', 'helper') else 'Removal incomplete. Try again'
+    assert s.toasts[-1] == expected and 'Foo removed' not in s.toasts
     assert card.files[font] == b'font'
     if failure in ('binary', 'helper'):
         assert FOO_APP in card.files
@@ -3665,6 +3666,7 @@ def test_the_themes_come_with_rockbox_and_go_before_it(fw):
     assert s.run() == 0 and s.toasts == ["Rockbox Themes are ready in Rockbox's Theme Settings"]
     assert s.labels() == ['Installed', 'Installed'] and card.files[b'/mnt/mmc/.rockbox/wps/a.wps'] == b'wps'
     s.click(1)
+    assert s.labels()[0] == 'Press again to remove'  # the shared folder stays
     s.click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Rockbox removed'
     gone = [e[1] for e in card.log if e[0] == 'unlink']

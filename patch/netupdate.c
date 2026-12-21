@@ -31,7 +31,18 @@ const char *netupdate_tag(const char *location) {
 #define SH_CUSTOM_MAX 16
 #define SH_MAX (SH_LIST_MAX + SH_CUSTOM_MAX)
 
-enum { SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY, SH_RECOVERY };
+enum {
+    SH_OK,
+    SH_NET,
+    SH_SPACE,
+    SH_CARD,
+    SH_MISSING,
+    SH_BAD,
+    SH_CANCELLED,
+    SH_BUSY,
+    SH_RECOVERY,
+    SH_INCOMPLETE
+};
 /* repo: its GitHub owner/name; id: the repo's name less "q2-", for the card folder .<id>, the tag
  * and file list; keep: unzip -x patterns an update never writes (the user's); bin: the app's
  * binary, present without a tag file meaning a manual install, and moved after every other file:
@@ -578,6 +589,8 @@ static int remove_listed(int i, const char *dir) {
     return ok;
 }
 
+#define APP_REMOVING SD_APPS "/%s.removing"
+
 /* Keep the list and tag for a retry until the files are gone. A card app owns its folder
  * whole, including what it saved itself. */
 int shelf_remove(int i) {
@@ -585,7 +598,7 @@ int shelf_remove(int i) {
     int nested = installed_dir(i, dir), shared = special_id(apps[i].id);
     /* Once its binary goes a nested app stops resolving. Park it until the tag goes too,
      * so a retry cannot remove a second installation at the root. */
-    snprintf(pending, sizeof pending, SD_APPS "/%s.removing", apps[i].id);
+    snprintf(pending, sizeof pending, APP_REMOVING, apps[i].id);
     int retry = !shared && !card_absent(pending);
     if (retry) {
         if (nested || access(pending, 0)) return SH_CARD;
@@ -600,11 +613,11 @@ int shelf_remove(int i) {
     if (shared) {
         if (!remove_listed(i, dir)) return SH_CARD;
     } else if (remove_dir(dir))
-        return SH_CARD;
+        return SH_INCOMPLETE; /* already took the binary out of service */
     app_file(path, sizeof path, apps[i].id, ".files");
-    if (!erase(path)) return SH_CARD;
+    if (!erase(path)) return SH_INCOMPLETE;
     app_file(path, sizeof path, apps[i].id, ".tag");
-    return erase(path) && (!nested || erase(pending)) ? SH_OK : SH_CARD;
+    return erase(path) && (!nested || erase(pending)) ? SH_OK : SH_INCOMPLETE;
 }
 
 #ifndef PEQ_HOST
@@ -1252,13 +1265,17 @@ static int th_move(int i, const char *from) {
     return r;
 }
 
-/* With a tag file ST_INSTALLED, or ST_UPDATE when the latest differs; -1 without one. */
+/* ST_INSTALLED for a matching tag or unfinished removal, ST_UPDATE for an older tag, else -1. */
 static int sh_tagged(const shelf_app *a) {
     char path[96], tag[40];
     app_file(path, sizeof path, a->id, ".tag");
     state_read(path, tag, sizeof tag); /* "\n" and the tag */
-    if (!tag[1]) return -1;
-    return *a->latest && strcmp(tag + 1, a->latest) ? ST_UPDATE : ST_INSTALLED;
+    if (tag[1] && (!*a->latest || !strcmp(tag + 1, a->latest))) return ST_INSTALLED;
+    /* A nested removal can fail even after deleting the tag. Keep Remove available then,
+     * even if a check found an update or a separate root copy would offer one. */
+    snprintf(path, sizeof path, APP_REMOVING, a->id);
+    if (regular(path) && !special_id(a->id)) return ST_INSTALLED;
+    return tag[1] ? ST_UPDATE : -1;
 }
 
 /* A check: the list fetched into sh.next with SH_CUSTOM's (custom_sources), kept as SH_LIST without
@@ -1516,7 +1533,8 @@ static void sh_text(int r) {
     else if (waits)
         t = tr("Waiting…");
     else if (armed)
-        t = tr("Press again to remove");
+        t = i < SH_MAX && !special_id(apps[i].id) ? tr("Press again to delete app and data")
+                                                  : tr("Press again to remove");
     else { /* its GitHub owner, as an app's developer: 39 bytes at most, as GitHub's names are */
         int k = (int)(strstr(apps[i].repo, "/") - apps[i].repo);
         snprintf(s, sizeof s, "%.*s", k < 39 ? k : 39, apps[i].repo);
@@ -1592,6 +1610,7 @@ static int sh_wait(const void *unused) {
         [SH_NET] = N_("Can't reach GitHub"),
         [SH_CARD] = N_("Can't write to the card"),
         [SH_RECOVERY] = N_("Check backup in .q2/store"),
+        [SH_INCOMPLETE] = N_("Removal incomplete. Try again"),
         [SH_MISSING] = N_("No update for this build"),
         [SH_BAD] = N_("The download is not a usable app"),
         [SH_CANCELLED] = N_("Download cancelled"),

@@ -148,17 +148,37 @@ def test_both_installations_one_slot_and_only_the_active_copy_removed(fw):
     assert scan(fw) == 1 and ap(fw).a[0].name == b'Root'
 
 
-def test_retrying_a_partial_removal_never_switches_to_the_root_copy(fw):
+@pytest.mark.parametrize('failure', ['folder', 'files', 'tag', 'pending'])
+def test_retrying_a_partial_removal_never_switches_to_the_root_copy(fw, failure):
     keep = {OLD + b'q2app': b'name=Root\n', OLD + b'q2-foo': b'old', OLD + b'userdata/save': b'mine'}
+    tag, files, pending = POD + b'store/apps/foo.tag', POD + b'store/apps/foo.files', POD + b'apps/foo.removing'
     card = Volume(fw, {**keep, APP + b'q2app': PORTABLE, APP + b'q2-foo': b'new',
-                       POD + b'store/apps/foo.tag': b'1.0', SOURCES: b'me/q2-foo Foo\n'})
+                       tag: b'1.0', files: b'.foo/q2-foo\n.foo/q2app\n', SOURCES: b'me/q2-foo Foo\n'})
     s = Store(fw, card, wifi=0)
-    card.system = lambda cmd: 1 if cmd.startswith(b'rm -rf ') else card.shell(cmd)
+    refused = {'files': files, 'tag': tag, 'pending': pending}.get(failure)
+
+    def unlink(p, *_):
+        path = C.string_at(p)
+        if path == refused:
+            return -1
+        card.files.pop(path, None)
+        return 0
+
+    fw.mock('fw_unlink', unlink)
+    if failure == 'folder':
+        card.system = lambda cmd: 1 if cmd.startswith(b'rm -rf ') else card.shell(cmd)
     s.click()
     s.click()
     s.run()
-    assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Installed']
+    assert s.toasts[-1] == 'Removal incomplete. Try again' and card.files[pending] == b'new'
+    assert (tag in card.files) == (failure != 'pending')
+    refused = None
     card.system = card.shell
+    s.close()
+    s.wifi = 1
+    store_net(fw)  # a newer release exists, but the removal still needs a retry
+    s.open()
+    assert s.run() == 0 and s.labels() == ['Installed'] and s.all_label() is None
     s.click()
     s.click()
     s.run()
