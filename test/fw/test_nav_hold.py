@@ -2686,7 +2686,7 @@ def test_only_songs_with_a_file_there_are_added(hold, recs, ui, fw):
     rows, headers, lists = added(hold, recs, ui, fw, songs)
     lists.gone = {field(gone, REC_PATH)}
     pick(ui, rows[0])
-    assert lists.calls == [(0xf001, r, 1) for r in good] and ui.toasts == ['Added to Playlist']
+    assert lists.calls == [(0xf001, r, 1) for r in good] and ui.toasts == ['2 of 3 songs in playlist']
 
 
 def test_songs_with_no_file_there_write_nothing(hold, recs, ui, fw):
@@ -2716,6 +2716,36 @@ def test_songs_the_playlist_holds_already_say_so(hold, recs, ui, st, fw):
     lists.rows = [(1, field(r, REC_PATH)) for r in songs]
     pick(ui, rows[0])
     assert ui.toasts == ['Already in playlist'] and len(lists.rows) == 2 and st('qm_playlist', C.c_void_p).value == ui.top()
+
+
+@pytest.mark.parametrize('already', [False, True])
+def test_a_partial_add_reports_the_songs_present_and_can_retry(hold, recs, ui, fw, already):
+    songs = [song(recs, i, track=i + 1) for i in range(5)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    if already:
+        lists.rows = [(1, field(songs[0], REC_PATH))]
+    lists.during = lambda: setattr(lists, 'full', len(lists.calls) > 1)
+    pick(ui, rows[0])
+    assert len(lists.calls) == 5 and lists.paths(1) == [field(songs[0], REC_PATH)]
+    assert ui.toasts == ['1 of 5 songs in playlist'] and ui.top() == ui.nodes[rows[0]].parent
+    assert title(ui, rows[0]) == ('local_playlist', True)
+    lists.during, lists.full = None, False
+    pick(ui, rows[0])
+    assert lists.paths(1) == [field(r, REC_PATH) for r in songs]
+    assert ui.toasts[-1] == 'Added to Playlist' and ui.nodes[rows[0]].parent not in ui.stack
+
+
+def test_verifying_a_mix_of_new_and_existing_songs_yields_between_slices(hold, recs, ui, fw):
+    songs = [song(recs, i, track=i + 1) for i in range(3)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    lists.rows = [(1, field(songs[-1], REC_PATH))]
+
+    def check(r, dest, *_):
+        lists.now += SLICE_MS
+        return (dest, field(r, REC_PATH)) in lists.rows
+    fw.mock('checkPlayListExist', check)
+    assert pick(ui, rows[0]) == 4  # one pass adding, then one per song checking
+    assert len(lists.calls) == 3 and len(lists.paths(1)) == 3 and ui.toasts == ['Added to Playlist']
 
 
 def test_a_playlist_table_that_cant_be_read_is_not_written(hold, recs, ui, fw):
@@ -2884,22 +2914,24 @@ def test_an_add_whose_pass_cant_be_asked_for_says_so(hold, recs, ui, fw):
     assert ui.nodes[rows[0]].parent in ui.stack
 
 
-def test_an_add_whose_next_pass_cant_be_asked_for_ends_with_what_it_wrote(hold, recs, ui, fw):
+def test_an_add_reuses_its_timer_when_the_next_pass_cant_be_asked_for(hold, recs, ui, fw):
     rows, headers, lists = added(hold, recs, ui, fw, [song(recs, i, track=i + 1) for i in range(3)])
     lists.cost = SLICE_MS
     ui.click(rows[0])
     fw.mock('timer_add', lambda *_: 0)
-    assert passes(ui) == 1 and len(lists.calls) == 1 and ui.toasts == ['Added to Playlist'] and adding(ui) is None
+    assert passes(ui) == 3 and len(lists.paths(1)) == 3 and ui.toasts == ['Added to Playlist'] and adding(ui) is None
 
 
-@pytest.mark.parametrize('full, toast', [(False, 'Added to Playlist'), (True, 'Could not save playlist')])
-def test_a_count_that_cant_be_read_after_the_add_goes_by_its_first_song(hold, recs, ui, fw, full, toast):
-    """Not a refusal's words over songs that were written."""
-    rows, headers, lists = added(hold, recs, ui, fw, [song(recs, i, track=i + 1) for i in range(2)])
+@pytest.mark.parametrize('full', [False, True])
+def test_an_unreadable_final_count_does_not_confirm_the_add(hold, recs, ui, fw, full):
+    songs = [song(recs, i, track=i + 1) for i in range(2)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    lists.rows = [(1, field(songs[0], REC_PATH))]
     lists.full = full
     lists.during = lambda: setattr(lists, 'unread', True)
     pick(ui, rows[0])
-    assert ui.toasts == [toast] and (ui.nodes[rows[0]].parent in ui.stack) == full
+    assert ui.toasts == ['Could not verify playlist'] and ui.top() == ui.nodes[rows[0]].parent
+    assert len(lists.paths(1)) == (1 if full else 2)
 
 
 @pytest.mark.parametrize('row, listed', [('Add to Playlist', 3), ('Play Next', 4)])

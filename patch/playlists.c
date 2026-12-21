@@ -721,8 +721,7 @@ static void *pl_record(widget_t *button);
  * slice of the songs a pass of the UI's loop, each as the editor adds one (pl_add_one) as class
  * cls, so the loop paints, takes keys, runs stock's idle tick (0x523418: a song that ends plays
  * the next) and feeds the watchdog between slices. pa is the add under way: its timer (0 none),
- * the next song, the first there was to add, the playlist's cd_num, the class and the playlist's
- * count before.
+ * the next song, the destination, the class and the counts below.
  * The pick is refused, with nothing written, for a row that is no playlist of the list (its index,
  * and a cd_num of 0-99: the table's rows above them are songs), a scan running (it writes on
  * stock's shared connection from its own thread), a count that can't be read, no song to add, or
@@ -730,28 +729,24 @@ static void *pl_record(widget_t *button);
  * is there: stock's add reads a folder file's tags without a look at the file (0x5268f0) and
  * writes a NULL path as text (0x5de844).
  * A pass adds songs until PL_ADD_SLICE_MS is used, one at least, and asks for the next after
- * PL_ADD_GAP_MS; under a scan it adds none and looks again after PL_ADD_WAIT_MS, and so does the
- * end, which asks stock of the first song on that connection (checkPlayListExist). The picker going
- * (qm_playlist_gone) stops the add: what was written stays, and nothing is said. No menu opens
+ * PL_ADD_GAP_MS; under a scan it adds or checks none and looks again after PL_ADD_WAIT_MS.
+ * Closing the picker (qm_playlist_gone) stops the add and keeps what was written. No menu opens
  * while the picker is up (qm_hold), so no other add starts and nothing else frees the songs.
  * The end waits, a look every PL_ADD_WAIT_MS, for the picker on top and still: under a lock
  * screen, another's toast or its own close's slide the toast would nest and the close meet a
- * window that is going. Stock's insert fails without a word, so the count before and after tells,
- * as the editor's add: grown, Added to Playlist and the picker closes; unread, the same when the
- * playlist has the first song; else Already in playlist when it has it, or Could not save
- * playlist, the picker left with the songs for another playlist. The songs go before the toast,
- * whose loop may close the picker or bring a second pick. The title reads Working… meanwhile
- * (pl_title).
- * ponytail: an add that wrote only some of its songs reads as added, as does one whose count
- * can't be read after when the playlist had the first song before. The slice and the gap are feel
- * numbers, to tune on a Q2: a longer slice adds sooner and answers the wheel later. Classic's
+ * window that is going. Stock silently skips both duplicates and failed inserts. If the count
+ * grew by less than requested, check membership in slices too. A partial add leaves the picker
+ * up for a retry. Only a confirmed add frees the songs before the toast, whose loop may close
+ * the picker or bring a second pick.
+ * ponytail: a longer slice adds sooner and answers the wheel later. Classic's
  * rebuild of the rows (pl_rows, after New Playlist…) writes Playlists over Working… mid-add. */
 #define PL_ADD_SLICE_MS 100
 #define PL_ADD_GAP_MS 10
 #define PL_ADD_WAIT_MS 250
 static struct {
-    unsigned timer, at, first;
-    int dest, cls, before;
+    unsigned timer, at;
+    int dest, cls, before, requested, present;
+    int added; /* -1 while adding, then the count increase while checking */
 } pa __attribute__((section(".scratch")));
 static int pl_song(void *t) {
     return I(t, REC_TYPE) == 8 && P(t, REC_PATH) && !access(P(t, REC_PATH), 0);
@@ -778,7 +773,13 @@ static int pl_add_pass(const void *unused) {
     if (!songs) return 0; /* the picker went */
     while (!library_scanning() && pa.at < n) {
         void *t = deque_at(songs, pa.at++);
-        if (pl_song(t)) pl_add_one(pa.cls, t, 0xf00b, pa.dest);
+        if (I(t, REC_TYPE) == 8) {
+            if (pa.added < 0) {
+                pa.requested++;
+                if (pl_song(t)) pl_add_one(pa.cls, t, 0xf00b, pa.dest);
+            } else if (P(t, REC_PATH) && checkPlayListExist(t, pa.dest) > 0)
+                pa.present++;
+        }
         if ((unsigned)time_now_ms() - start >= PL_ADD_SLICE_MS) break;
     }
     /* nothing to add this pass: it waits for the scan's end, or the picker on top and still */
@@ -791,15 +792,31 @@ static int pl_add_pass(const void *unused) {
             pa.timer = next;
             return 0;
         }
-        if (blocked) return 8; /* RET_REPEAT: keep this timer until finishing is safe */
+        return 8; /* RET_REPEAT: this timer can still finish the work */
+    }
+    if (pa.added < 0) {
+        int after = pl_count(pa.dest);
+        pa.added = after < 0 ? -1 : after - pa.before;
+        if (pa.added >= 0 && pa.added < pa.requested) {
+            pa.at = 0;
+            return 8; /* verify without inserting again */
+        }
+        pa.present = pa.added;
     }
     pa.timer = 0;
-    int after = pl_count(pa.dest);
-    int in = after <= pa.before && checkPlayListExist(deque_at(songs, pa.first), pa.dest);
-    int added = after > pa.before || (after < 0 && in);
-    const char *said = added ? tr("Added to Playlist")
-                       : in  ? tr("Already in playlist")
-                             : tr("Could not save playlist");
+    char message[128];
+    int added = pa.added > 0 && pa.present == pa.requested;
+    const char *said;
+    if (pa.added < 0 || pa.added > pa.requested || pa.present < pa.added)
+        said = tr("Could not verify playlist");
+    else if (!pa.present)
+        said = tr("Could not save playlist");
+    else if (pa.present < pa.requested) {
+        tk_snprintf(message, sizeof message, tr("%d of %d songs in playlist"), pa.present,
+                    pa.requested);
+        said = message;
+    } else
+        said = added ? tr("Added to Playlist") : tr("Already in playlist");
     if (added)
         qm_songs_free();
     else
@@ -816,11 +833,13 @@ static int pl_add_songs(widget_t *button, int cls) {
     pa.cls = cls;
     pa.at = (unsigned)pa.dest < 100 && !library_scanning() ? 0 : n; /* else no song is looked for */
     while (pa.at < n && !pl_song(deque_at(songs, pa.at))) ++pa.at;
-    pa.first = pa.at;
     if (pa.at < n && (pa.before = pl_count(pa.dest)) >= 0 &&
-        (pa.timer = timer_add(pl_add_pass, (void *)0, PL_ADD_GAP_MS)))
+        (pa.timer = timer_add(pl_add_pass, (void *)0, PL_ADD_GAP_MS))) {
+        pa.at = 0;
+        pa.requested = pa.present = 0;
+        pa.added = -1;
         pl_title(st.qm_playlist, 1);
-    else
+    } else
         toast(tr("Could not save playlist"));
     return 0;
 }

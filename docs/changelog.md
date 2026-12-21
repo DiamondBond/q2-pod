@@ -2,6 +2,7 @@
 
 - **2.0.7**:
   - If the card lists no songs, repeated quick scans keep your Library intact.
+  - **Add to Playlist** shows how many songs made it into the playlist if only some did. You can retry from the same screen.
   - After you confirm **Import Playlists**, the screen shows **Importing…** until the import finishes.
   - Theme authors can add `switch stock` to `theme.txt` to keep each switch’s usual colours when its row is selected.
   - Open **Appearance** directly from **System**. Playback groups related settings together. To show a Library row, turn it on in **Playback → Library & Folders → Show in Library**. Your existing choices carry over.
