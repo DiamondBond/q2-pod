@@ -46,7 +46,8 @@ def test_low_battery_keeps_a_podcasts_place_even_if_warned_again_before_play(q2,
     assert q.seeks == ([45] if memory_play == TRACK else []) and 45 < q.elapsed() <= 48
 
 
-def test_standby_retries_only_the_latest_unsaved_podcast_position(q2, restart):
+@pytest.mark.parametrize('recovers, expected', [(True, 60), (False, 40)], ids=['writable', 'still-refused'])
+def test_standby_retries_only_the_latest_unsaved_podcast_position(q2, restart, recovers, expected):
     files, tags = music_card()
     tags[EPISODE]['seconds'] = 45 * 60
     q = q2(files, tags)
@@ -76,12 +77,16 @@ def test_standby_retries_only_the_latest_unsaved_podcast_position(q2, restart):
         q.play_for(4)
         assert at in refused and place(q, EPISODE) == 40
 
-    # Stock stops playback before suspend. The latest pending save must precede the suspend itself.
-    q.fw.mock('fw_rename', q.disk.rename)
+    # Stock stops playback before suspend. If the final retry also fails, the earlier save must still work.
+    attempts = len(refused)
+    if recovers:
+        q.fw.mock('fw_rename', q.disk.rename)
     suspended = []
     q.fw.mock('stock_standby_trampoline', lambda *_: suspended.append(place(q, EPISODE)) or 0)
     standby(q)
-    assert suspended == [60]
+    assert suspended == [expected]
+    if not recovers:
+        assert len(refused) > attempts
 
     q = restart(q, TRACK)
     q.boot_resume()
@@ -89,7 +94,7 @@ def test_standby_retries_only_the_latest_unsaved_podcast_position(q2, restart):
     assert q.opened == [EPISODE] and q.status == PAUSED and q.elapsed() == 0 and not q.seeks
     q.call('player_play_pause')
     q.play_for(3)
-    assert q.seeks == [60] and 60 < q.elapsed() <= 63
+    assert q.seeks == [expected] and expected < q.elapsed() <= expected + 3
 
 
 def standby(q):
