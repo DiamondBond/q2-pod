@@ -21,7 +21,6 @@ struct rows {
     void **blocks;
     row_less less;
     unsigned start, end; /* live range in the block map, including the initial offset */
-    unsigned spare[REC_SIZE / 4];
 };
 
 /* Sorting never grows the deque. Index its map directly instead of constructing and advancing a
@@ -60,14 +59,14 @@ static char *shift(struct rows *s, unsigned first, unsigned last) {
 }
 
 /* Scan backwards within each block. A deque can start partway through the first one. */
-static unsigned insertion_point(struct rows *s, unsigned at, unsigned *r) {
+static unsigned insertion_point(struct rows *s, unsigned at, const void *cur, unsigned *r) {
     for (;;) {
         unsigned base = (at - 1) / BLOCK_ROWS * BLOCK_ROWS;
         if (base < s->start) base = s->start;
         char *p = (char *)row(s, at - 1) + REC_SIZE;
         do {
             p -= REC_SIZE;
-            if (!before(s, s->spare, p, r)) return at;
+            if (!before(s, cur, p, r)) return at;
             --at;
         } while (at != base);
         if (base == s->start) return base;
@@ -79,10 +78,19 @@ static void insertion(struct rows *s) {
     unsigned r = 0;
     char *first = row(s, s->start), *cur = first;
     for (unsigned b = s->start + 1; b < s->end; ++b) {
+        char *prev = cur;
         cur = next_row(s, cur, b);
-        song_copy_words(s->spare, cur);
-        unsigned at = before(s, s->spare, first, &r) ? s->start : insertion_point(s, b, &r);
-        if (at != b) song_copy_words(shift(s, at, b), s->spare);
+        unsigned at = s->start;
+        if (!before(s, cur, first, &r)) {
+            /* Stock asks both questions even when prev is first. An ordered pair
+             * needs no block lookup or copy of the candidate. */
+            if (!before(s, cur, prev, &r)) continue;
+            if (b - 1 > s->start) at = insertion_point(s, b - 1, cur, &r);
+        }
+        unsigned spare[REC_SIZE / 4];
+        _Static_assert(sizeof spare == REC_SIZE, "one whole row");
+        song_copy_words(spare, cur);
+        song_copy_words(shift(s, at, b), spare);
     }
 }
 
@@ -132,19 +140,22 @@ static void intro(struct rows *s, unsigned first, unsigned last, unsigned depth)
             return;
         }
         --depth;
-        /* the pivot: its row's bytes, compared and never written back, so its strings stay that
-         * row's */
+        /* The comparators read the row's fields. Follow the pivot through swaps
+         * so each scan sees the same record without copying it per partition. */
         char *left = row(s, b), *right = row(s, e);
         void *pivot = median(s, left, row(s, first + (last - first) / 2), right);
-        song_copy_words(s->spare, pivot);
         for (;;) {
-            while (before(s, left, s->spare, &r)) {
+            while (before(s, left, pivot, &r)) {
                 if (++b >= s->end) break;
                 left = next_row(s, left, b);
             }
-            while (before(s, s->spare, right, &r) && e > s->start) right = prev_row(s, right, --e);
+            while (before(s, pivot, right, &r) && e > s->start) right = prev_row(s, right, --e);
             if (b >= e) break;
             song_exchange(left, right);
+            if (pivot == left)
+                pivot = right;
+            else if (pivot == right)
+                pivot = left;
             /* b < e, so both steps stay inside the list even for adjacent rows. */
             left = next_row(s, left, ++b);
             right = prev_row(s, right, --e);
@@ -162,8 +173,7 @@ static unsigned lg(unsigned n) { /* _algo_lg: floor(log2 n) */
 
 /* Called as stock's algo_sort_if. */
 void ringnav_record_sort(row_it first, row_it last, row_less less) {
-    struct rows s; /* the spare is written before it is read */
-    _Static_assert(sizeof s.spare == REC_SIZE, "one whole row");
+    struct rows s;
     row_it b, e;
     const char *type;
     void *deque = first.w[4];

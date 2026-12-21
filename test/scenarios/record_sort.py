@@ -86,7 +86,14 @@ for case in ALBUM_ORDER:  # stock's questions and order, every row whole, nothin
     assert not any(c[0] == 'memcpy' for c in m.calls)  # copies of one row and swaps stay in the sorter
     m.whole()
 cost_line('album record sorts', instructions)
-assert instructions < 415_000, instructions  # 446k when the partition scans looked up every row
+assert instructions < 375_000, instructions  # 379k with a copy of each pivot
+# Already ordered tracks still get both comparisons, without saving or shifting a row.
+m = RowsMachine(range(200), [0] * 200)
+instructions = 0
+m.u.hook_add(UC_HOOK_BLOCK, count_block)
+m.sort()
+assert m.serials() == list(range(200)) and m.asked == 398 and instructions < 13_000, instructions
+m.whole()
 # Inserting at the front of a reverse-sorted list shifts 19,900 rows.
 # Move each contiguous part together, including across several block boundaries.
 m = RowsMachine(range(200, 0, -1), [0] * 200)
