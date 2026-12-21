@@ -1769,8 +1769,9 @@ def test_an_unreadable_config_keeps_the_quieter_level_through_an_output_switch(q
     q2.fw.mock('fw_access', unavailable)
     set_volume(q2, 15)
     q2.loop(ms=VOLUME_SAVE_MS)
-    bt_device(q2.fw, '00:11:22:33:44:55')
+    bt_device(q2.fw, A_MAC)
     output(q2, 1)
+    set_volume(q2, 9)
     output(q2, 0)
     assert [a[0] for _, a in q2.fw.calls('device_set_volume')] == [15, 15]
     assert q2.flash.get('PLAYSET', 'VOLUME') == '70'
@@ -1780,8 +1781,9 @@ def test_an_unreadable_config_keeps_the_quieter_level_through_an_output_switch(q
     assert saves(q2) == [(70, b'VOLUME')]
     q2.loop(ms=1)
     assert q2.flash.get('PLAYSET', 'VOLUME') == '15'
+    assert q2.flash.ini[b'Q2POD', A_KEY] == b'9'
     q2.loop(ms=VOLUME_SAVE_MS)
-    assert saves(q2) == [(70, b'VOLUME'), (15, b'VOLUME')]
+    assert sorted(saves(q2)) == [(9, A_KEY), (15, b'VOLUME'), (70, b'VOLUME')]
 
 
 def test_a_volume_still_to_save_after_reset_settings_removed_config_ini_is_dropped(q2):
