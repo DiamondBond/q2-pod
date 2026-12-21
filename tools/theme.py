@@ -1148,8 +1148,13 @@ def builtins(root=ROOT/'assets/themes'):
         if len(card_sets) > 1:
             fail(n.file, n.line, f"card.theme.colors: patch/card_widgets.inc has boxes for set {SET0.name} and one other, "
                                  f"not {' and '.join(sorted(card_sets))}")
-    # An own key is one stored value too: its values and default alike; its preset is each theme's (as LIGHT's).
-    def shape(e): return e[:2] + ({k: v for k, v in e[2].items() if k not in ('preset', 'keep')} if e[2] else None,)
+    # Shared keys have the same values. A plain choice can default differently in each theme.
+    def shape(e):
+        o = e[2]
+        if not o:
+            return e
+        local = ('preset', 'keep') if o['sets'] else ('preset', 'keep', 'def')
+        return {k: v for k, v in o.items() if k not in local}
     owners = {}
     for _, n, t in found:
         for key, e in theme_keys([t]).items():

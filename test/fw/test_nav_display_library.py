@@ -1270,6 +1270,14 @@ def test_library_on_home_toggles_without_a_restart(fw, st, geometry):
     assert not fw.calls('navigator_to_with_context')
 
 
+@pytest.mark.parametrize('number, stored, style', [(1, {}, 'Theme'), (3, {}, 'Minimal'),
+                                                    (3, {'STATUSBAR': 0}, 'Theme'), (1, {'STATUSBAR': 1}, 'Minimal')])
+def test_classic_status_bar_defaults_and_saved_styles(fw, number, stored, style):
+    page = appearance(fw, Ui(fw), 'Status Bar', THEME=number, **stored)
+    assert readings(page.view())['Style'] == style
+    assert not writes(fw)
+
+
 def test_status_bar_steps_its_looks_and_repaints_the_bar_without_a_restart(fw, st, geometry):
     names, _ = geometry
     st('geom').value = names['GEOM_CLASSIC_LIGHT']

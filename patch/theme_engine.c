@@ -315,9 +315,12 @@ __attribute__((noinline)) static void settings_read(void) {
     id[0] = 0;
     toolsReadConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", id, "");
     tk_snprintf(pinned_id, sizeof pinned_id, "%s", valid_id(id) ? id : "");
-    /* the themes' own keys, after the thirteen, in table order */
-    for (int k = 0; k < THEME_KEYS; ++k)
-        st.own[k] = config_value("IPOD", theme_keys[k].key, theme_keys[k].n, theme_keys[k].def);
+    /* A shared key can have a different default in the active theme. */
+    for (int k = 0; k < THEME_KEYS; ++k) {
+        const option_t *o = option_of(&themes[st.theme], SETTING_OWN + k);
+        int def = o && o->def >= 0 ? o->def : theme_keys[k].def;
+        st.own[k] = config_value("IPOD", theme_keys[k].key, theme_keys[k].n, def);
+    }
     int buf[11]; /* Auto alone asks its times (nightshift.c's keys); a click to Auto asks then */
     st.light_day = st.light == 2 && light_day(clock_now(buf));
     card_theme_load(); /* its battery style a value as stored ones are, BATTERY untouched */

@@ -1478,7 +1478,7 @@ def test_classic_modern_builtin():
     mine = ('id', 'name', 'index', 'line', 'painter[PAINT_PAGES]', 'painter[PAINT_CONFIRM]', 'painter[PAINT_VOLUME]', 'qs_ground', 'date_gap',
             'pane_count_px', 'page_fill', 'light', 'opts')
     assert {k: v for k, v in cm.items() if k not in mine} == {k: v for k, v in n.items() if k not in mine}
-    assert cm['opts'] == [dict(STATUSBAR, preset=1), opt('SETTING_TIMETITLE', preset=2), *n['opts'][2:]]
+    assert cm['opts'] == [{**STATUSBAR, 'def': 1, 'preset': 1}, opt('SETTING_TIMETITLE', preset=2), *n['opts'][2:]]
     assert {k: v for k, v in cm['light'].items() if k not in mine + ('home_pane',)} == {k: v for k, v in n['light'].items() if k != 'home_pane'}
     assert theme.geometry(cm) == theme.geometry(n) and theme.theme_keys([cm]).keys() == theme.theme_keys([n]).keys()
 
