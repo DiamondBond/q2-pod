@@ -4,6 +4,7 @@
 --logo swaps the boot splash JPEG (320x375); it defaults to assets/boot-logo.jpg.
 """
 import argparse, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, zipfile
+from mmap import mmap
 from typing import TypeVar
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZIP_SHA = 'e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d'
@@ -1499,10 +1500,10 @@ def font_bytes(font):
     return out.getvalue()
 
 def font_quotes(data):
-    """Only cmap is decompiled; fontTools copies every other table's bytes as they are, and head keeps
-    its stock timestamp so the build is reproducible."""
+    """Map the curly quotes and fit the hollow heart to the filled one.
+    Recalculate just the changed glyph here. Both final cuts recompute the font bounds."""
     from fontTools.ttLib import TTFont
-    font = TTFont(io.BytesIO(data), lazy=True, recalcTimestamp=False)
+    font = TTFont(io.BytesIO(data), lazy=True, recalcTimestamp=False, recalcBBoxes=False)
     for table in font['cmap'].tables:
         if table.isUnicode():
             check(all(c in table.cmap for c in QUOTES.values()), 'Font without straight quotes')
@@ -1552,7 +1553,8 @@ def font_letters(data):
     import unicodedata
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     from fontTools.ttLib import TTFont
-    font = TTFont(io.BytesIO(data), recalcTimestamp=False)
+    # As in font_quotes, each new glyph gets its own recalcBounds below.
+    font = TTFont(io.BytesIO(data), recalcTimestamp=False, recalcBBoxes=False)
     glyf, hmtx, cmap = font['glyf'], font['hmtx'], font.getBestCmap()
     horn, dot, grave, circumflex, tilde = '\u031b', '\u0323', '\u0300', '\u0302', '\u0303'
     for m in (circumflex, dot):
@@ -1905,11 +1907,26 @@ def fileoff(b, a):
     raise ValueError(f'Unmapped address {a:x}')
 def word(d, a): return struct.unpack_from('<I', d, fileoff(d, a))[0]
 
+PSEUDO_MARKER = b'# START OF DATA - DO NOT MODIFY\n#\n'
+
+def pseudo_inodes(stream):
+    """Read just the inode list, ignoring file sizes and offsets that change on repack."""
+    marker, end = PSEUDO_MARKER.splitlines(keepends=True)
+    rows = []
+    for line in stream:
+        if line == marker:
+            check(stream.readline() == end, 'Incomplete root.pseudo data marker')
+            return sorted(rows)
+        if line.strip() and not line.startswith(b'#'):
+            rows.append(line.split()[:6])
+    raise ValueError('Missing root.pseudo data marker')
+
 def pseudo_files(image):
     """The editable inode list and each regular file's byte range in unsquashfs -pf output.
     R offsets count from the end of the marker, even after the list changes length."""
-    marker = b'# START OF DATA - DO NOT MODIFY\n#\n'
-    data = image.index(marker) + len(marker)
+    at = image.find(PSEUDO_MARKER)
+    check(at >= 0, 'Missing root.pseudo data marker')
+    data = at + len(PSEUDO_MARKER)
     header = bytes(image[:data])
     files = {}
     for m in re.finditer(rb'^(\S+) R \d+ \d+ \d+ \d+ (\d+) (\d+) \d+$', header, re.M):
@@ -1920,19 +1937,18 @@ def pseudo_files(image):
     check(files, 'No stock file data in root.pseudo')
     return header, files
 
-def zero_pdr(b, name):
-    """An executable or shared library (ELF32, little-endian) with its .pdr section zeroed, the same descriptors as
-    demo's PDR; anything else as it is. The size and every other byte stay the same. ponytail: kernel modules keep
-    theirs (187,104 bytes in stock's 24); 5.10's module loader skips unallocated sections, so they could be zeroed
-    once the Q2's kernel is shown to do the same."""
-    if b[:6] != b'\x7fELF\1\1' or struct.unpack_from('<H', b, 16)[0] not in (2, 3): return b
+def pdr_span(b, name):
+    """The isolated .pdr section of an ELF32 little-endian executable or shared library.
+    Kernel modules keep theirs until the Q2's module loader is known to skip it."""
+    if b[:6] != b'\x7fELF\1\1' or struct.unpack_from('<H', b, 16)[0] not in (2, 3): return None
     shoff, = struct.unpack_from('<I', b, 32)
     size, num, names = struct.unpack_from('<HHH', b, 46)
-    if not num: return b
+    if not num: return None
     check(size == 40, f'{name}: unexpected ELF section header size')
     sections = [struct.unpack_from('<10I', b, shoff+i*size) for i in range(num)]
-    pdr = [s for s in sections if b.startswith(b'.pdr\0', sections[names][4]+s[0])]
-    if not pdr: return b
+    strings = sections[names][4]
+    pdr = [s for s in sections if b[strings+s[0]:strings+s[0]+5] == b'.pdr\0']
+    if not pdr: return None
     _, kind, flags, _, off, length, *_ = pdr[0]
     segs = segments(b)
     used = [(0, max([52] + [o+32 for o, _ in segs])), (shoff, shoff+num*size), *((p[1], p[1]+p[4]) for _, p in segs),
@@ -1940,7 +1956,25 @@ def zero_pdr(b, name):
     check(len(pdr) == 1 and kind == 1 and not flags & 2 and off+length <= len(b) and
           all(end <= off or off+length <= at for at, end in used),
           f'{name}: .pdr is not a section of its own outside every segment')
-    return b[:off] + bytes(length) + b[off+length:]
+    return slice(off, off+length)
+
+def zero_pdr(b, name):
+    span = pdr_span(b, name)
+    if span is None: return b
+    return b[:span.start] + bytes(span.stop-span.start) + b[span.stop:]
+
+def rewrite_pseudo(image, data_start, header, files):
+    """Zero only the descriptors, then shift the embedded files together as the inode list changes."""
+    for path, span in files.items():
+        with memoryview(image)[span] as data:
+            section = pdr_span(data, path)
+            if section:
+                data[section] = bytes(section.stop-section.start)
+    length = len(image) - data_start
+    if len(header) > data_start: image.resize(len(header) + length)
+    image.move(len(header), data_start, length)
+    if len(header) < data_start: image.resize(len(header) + length)
+    image[:len(header)] = header
 
 # Every saved g_time_zone index, in stock's order (0-26) then the additions: its label and TZ. Labels
 # are literal, short enough for the 246 px row at 24 px; the offset is the standard one. The
@@ -3443,13 +3477,12 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # original bytes must remain available for the manifest until all replacements are made.
     pseudo = out/'root.pseudo'
     run('unsquashfs', '-processors', '1', '-pf', pseudo, sq)
-    contents = bytearray(pseudo.stat().st_size)
-    with pseudo.open('rb') as f:
-        check(f.readinto(contents) == len(contents), 'Short read of root.pseudo')
+    with pseudo.open('r+b') as f:
+        contents = mmap(f.fileno(), 0)
     p, files = pseudo_files(contents)
     data_start = len(p)
     def cat(path):
-        if path in files: return bytes(memoryview(contents)[files[path]])
+        if path in files: return contents[files[path]]
         return subprocess.check_output(['unsquashfs', '-processors', '1', '-cat', str(sq), path])  # links
     def once(data, old, new, message): check(data.count(old) == 1, message); return data.replace(old, new)
     raw_demo = cat('release/bin/demo')
@@ -3879,9 +3912,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patched[PDR[0]:PDR[0]+PDR[1]] = bytes(PDR[1])
     append_payload(patched, payload, BASE, ps['__scratch_end']-BASE, 'demo')
     (out/'demo').write_bytes(patched)
-    def inodes(header):
-        return sorted(l.split()[:6] for l in header.splitlines() if l and not l.startswith(b'#'))
-    original_inodes = inodes(p)
+    original_inodes = pseudo_inodes(io.BytesIO(p))
     # mksquashfs takes "/" from the source dir, not the pseudo file; carry stock values over.
     root = need(re.search(rb'^/ D (\d+) (\d+) (\d+) (\d+)$',p,re.M), 'Missing root pseudo inode')
     t,mode,uid,gid = (x.decode() for x in root.groups())
@@ -4039,14 +4070,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # Shanling's outdated OpenSSL, curl, zlib and the rest, rebuilt from upstream (docs/third-party.md)
     from thirdparty import install as install_thirdparty
     p, thirdparty = install_thirdparty(p, out, cat, swap_inode, sq)
-    # The embedded files stay in place. Only the inode list changes size.
-    for path, span in files.items():
-        if contents.startswith(b'\x7fELF', span.start, span.stop):
-            contents[span] = zero_pdr(contents[span], path)
-    with pseudo.open('wb') as f:
-        f.write(p)
-        f.write(memoryview(contents)[data_start:])
-    del contents
+    with contents:
+        rewrite_pseudo(contents, data_start, p, files)
     (out/'empty').mkdir(exist_ok=True)
     newsq = out/'rootfs.squashfs'
     with sq.open('rb') as f:
@@ -4054,10 +4079,13 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     run('mksquashfs',out/'empty',newsq,'-pf',pseudo,'-noappend','-comp','lzo',
         '-b','131072','-Xcompression-level','9','-tailends','-mkfs-time',epoch,*rootargs,'-processors','1','-no-progress')
     # All inodes, including demo and the logo, keep name/type/mtime/mode/uid/gid (sizes/offsets shift).
-    repacked = subprocess.check_output(['unsquashfs', '-processors', '1', '-pf', '-', str(newsq)])
-    check(inodes(repacked[:repacked.index(b'\n# START OF DATA')]) == sorted([i for i in original_inodes if i not in removed]+added),
+    with subprocess.Popen(['unsquashfs', '-processors', '1', '-pf', '-', str(newsq)], stdout=subprocess.PIPE) as proc:
+        stream = need(proc.stdout, 'No output from unsquashfs')
+        repacked = pseudo_inodes(stream)
+        while stream.read(1 << 20): pass  # let unsquashfs verify the data without retaining it
+        check(proc.wait() == 0, 'Could not read repacked rootfs')
+    check(repacked == sorted([i for i in original_inodes if i not in removed]+added),
           'Repacked rootfs metadata differs from stock')
-    del repacked
     blobs['recovery-update/rootfs.squashfs'] = newsq.read_bytes()
     # Stock image proves this size fits; do not enlarge beyond its padded size, and keep the floor free under it.
     check_rootfs_size(len(blobs['recovery-update/rootfs.squashfs']), sq.stat().st_size)

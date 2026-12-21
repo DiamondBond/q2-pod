@@ -3,6 +3,7 @@ import ctypes
 import gc
 import hashlib
 import io
+from mmap import mmap
 import pathlib
 import re
 import runpy
@@ -152,10 +153,33 @@ def test_pseudo_files_keeps_bytes_separate_from_inode_edits():
     metadata, files = build.pseudo_files(image)
     assert metadata == header and set(files) == {'a', 'b'}
     assert image[files['a']] == b'a\0b' and image[files['b']] == b'XY'
+    stream = io.BytesIO(image)
+    assert build.pseudo_inodes(stream) == [line.split()[:6] for line in header.splitlines()[:4]]
+    assert stream.read() == b'a\0bXY'
+    with pytest.raises(ValueError, match='Missing'):
+        build.pseudo_files(b'no marker')
+    with pytest.raises(ValueError, match='Missing'):
+        build.pseudo_inodes(io.BytesIO(b'no marker'))
+    with pytest.raises(ValueError, match='Incomplete'):
+        build.pseudo_inodes(io.BytesIO(header[:-2]))
     with pytest.raises(ValueError, match='Truncated pseudo file: b'):
         build.pseudo_files(image[:-1])
     with pytest.raises(ValueError, match='No stock file data'):
         build.pseudo_files(b'# START OF DATA - DO NOT MODIFY\n#\n')
+
+
+@pytest.mark.parametrize('name', [b'a', b'lib', b'long-library-name'])
+def test_rewrite_pseudo_moves_the_data_and_only_clears_the_pdr(tmp_path, name):
+    elf = sectioned()
+    header = (b'one R 1 644 0 0 3 0 0\nlib R 2 755 0 0 %d 3 0\n' % len(elf)
+              + b'# START OF DATA - DO NOT MODIFY\n#\n')
+    path = tmp_path/'root.pseudo'
+    path.write_bytes(header + b'x\0y' + elf + b'tail')
+    changed = header.replace(b'lib', name)
+    with path.open('r+b') as f, mmap(f.fileno(), 0) as image:
+        original, files = build.pseudo_files(image)
+        build.rewrite_pseudo(image, len(original), changed, files)
+    assert path.read_bytes() == changed + b'x\0y' + build.zero_pdr(elf, 'lib') + b'tail'
 
 
 @pytest.mark.parametrize('data,zeroed', [(sectioned(), True), (sectioned(e_type=2), True), (sectioned(flags=1), True),
