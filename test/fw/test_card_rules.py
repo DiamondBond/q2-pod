@@ -442,6 +442,9 @@ def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui,
     theme(fw, st, MODERN, NPCENTRED=layout)
     now = Now(fw, ui, mcl, st, opened=False, lyrics=[('One', 1), ('Two', 2)])
     ui.place(now.col, 0, 0 if layout else 40, 375, col_h)
+    inset = (0, 12, 8)[layout]  # Centred's lyrics view and cover start together
+    if layout:
+        ui.place(now.cover, 80, inset, 209, 209)
     ui.resize(now.slide, 375, slide_h)
     ui.place(now.dots, 0, col_h - 10, 375, 10)
     msg = ui.widget(now.lyric, 'label_lyricmsg', 0, 73, 225, 28)
@@ -454,7 +457,7 @@ def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui,
     assert ui.prop(now.dots, b'anchor_x') == b'93px' and ui.box(now.dots) == (0, 8, 375, 10)
     assert ui.box(now.lrc) == (12, 7, 300, 150) and ui.box(now.rows[0])[2] == 300
     assert fw.fn('card_lyric_margin', C.c_int)() == 0
-    assert ui.box(msg) == (12, 68, 300, 28) and ui.ints[msg, b'_final'] & 0xffffffff == 0xffabcdef
+    assert ui.box(msg) == (12, 68 + inset, 300, 28) and ui.ints[msg, b'_final'] & 0xffffffff == 0xffabcdef
     for i, w in enumerate(labels):
         assert ui.box(w) == (24, 8 + i * 16, 320, 32 if i == 8 else 16)
         assert ui.ints[w, b'_final'] & 0xffffffff == 0xff234567
@@ -463,16 +466,32 @@ def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui,
     full(1)
     assert ui.box(now.slide)[3] == (col_h - 10 if layout else 300)
     assert places[now.lrc] == (b'0', b'0', b'100%', b'100%') and ink() == 0
+    assert ui.ints[msg, b'_final_n'] == 0 and ui.ints[msg, b'style:normal:text_color'] & 0xffffffff == 0xffffffff
     assert fw.fn('card_lyric_margin', C.c_int)() == O['LYRIC_X']
     full(0)
     assert ui.box(now.slide)[3] == slide_h and places[now.dots][1] == b'8'
     assert places[now.lrc] == (b'12', b'7', b'300', b'150') and ink() == 0xffabcdef
+    assert ui.ints[msg, b'_final_n'] == 5 and ui.ints[msg, b'_final'] & 0xffffffff == 0xffabcdef
 
 
 def test_dots_stay_in_their_column(page):
     p = page(b'move slide_indicator1 -1000 9999')
     assert p.ui.prop(p.w['slide_indicator1'], b'anchor_x') == b'28px'
     assert p.box('slide_indicator1') == (0, 182, 375, 10)
+
+
+@pytest.mark.parametrize('layout, slide_h, lyric_h', [(0, 186, 178), (1, 225, 205), (17, 195, 175)])
+def test_full_height_boxes_fit_the_open_layout(fw, card, ui, mcl, st, layout, slide_h, lyric_h):
+    card.files[DST] = rules(b'size scroll_lrc 327 205', b'move view_info 24 0', b'size view_info 327 225')
+    theme(fw, st, MODERN, NPCENTRED=layout)
+    now = Now(fw, ui, mcl, st, opened=False)
+    ui.resize(now.slide, 375, slide_h)
+    info = ui.widget(now.slide, 'view_info', 0, 0, 100, 100)
+    ui.widget(info, 'label_album', 75, 0, 225, 16)
+    loc = ui.widget(info, 'label_location', 75, 128, 225, 60)
+    assert now.open() == 41
+    assert ui.box(now.lrc) == (24, 0, 327, lyric_h)
+    assert ui.box(loc) == (24, 128, 327, slide_h - 128)
 
 
 def test_a_genre_that_arrives_later_uses_the_same_margins_and_colour(fw, card):

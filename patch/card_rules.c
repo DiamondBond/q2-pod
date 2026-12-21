@@ -277,7 +277,16 @@ static void page_box(unsigned i, rect_t *r, int w, int h, int min_w, int min_h) 
 void card_rules_lyrics(void) {
     if (!cr.flags[LYRICS]) return;
     widget_t *lrc = st.np_lrc, *msg = widget_lookup(st.np_win, "label_lyricmsg", 1);
-    if (msg && cr.ink[LYRICS]) text_ink(msg, cr.ink[LYRICS], 5);
+    if (msg && cr.ink[LYRICS]) {
+        if (st.np_full) {
+            /* A song change can show “No lyrics”. Restore stock white and its Light Mode flip. */
+            char key[STYLE_KEY];
+            widget_set_prop_int(msg, "_final_n", 0);
+            for (int i = 0; i < 5; ++i)
+                widget_set_prop_int(msg, style_key(key, ink_state[i], "text_color"), -1);
+        } else
+            text_ink(msg, cr.ink[LYRICS], 5);
+    }
     if (!lrc || !(cr.flags[LYRICS] & (CR_MOVE | CR_SIZE))) return;
     if (st.np_full) {
         widget_set_self_layout_params(lrc, "0", "0", "100%", "100%");
@@ -288,6 +297,8 @@ void card_rules_lyrics(void) {
     page_box(LYRICS, &r, 375, h, LYRIC_SLOT, LYRIC_SLOT);
     place(lrc, r);
     if (msg) {
+        /* The message is a sibling of view_lrc. Centred lays that view out at the cover's top. */
+        if (st.np_open_layout == NP_CENTRED && st.np_cover) r.y += I(st.np_cover, W_Y);
         r.y += (r.h - I(msg, W_H)) / 2;
         r.h = I(msg, W_H);
         place(msg, r);
@@ -310,7 +321,7 @@ static void info_column(widget_t *view) {
         widget_t *w = widget_get_child(view, i);
         int dy = I(w, W_Y) - top;
         if (cr.flags[INFO] & (CR_MOVE | CR_SIZE))
-            widget_move_resize(w, r.x, r.y + dy, r.w, fit(I(w, W_H), pitch, r.h - dy));
+            widget_move_resize(w, r.x, r.y + dy, r.w, dy == 8 * pitch ? r.h - dy : pitch);
         if (cr.ink[INFO]) text_ink(w, cr.ink[INFO], 5);
     }
 }

@@ -704,6 +704,8 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max) 
         for (e = q; *e != '\n'; ++e)
             if (!*e) return ok;
         if (strncmp(q, key, k)) continue;
+        /* The live lock and the first-pick preset can appear in either order. */
+        if (!strcmp(key, "playing ") && !strncmp(q + k, "lock ", 5)) continue;
         unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');
         ok = n < max && card_words(to, q + k, n);
         if (!ok) *to = 0;

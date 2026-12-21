@@ -1775,6 +1775,9 @@ def test_from_a_theme_sharing_its_settings_the_line_is_saved_all_the_same(fw, st
 @pytest.mark.parametrize('lines, own', [((b'home full', b'home split'), [('HOME', 0)]), ((b'home split', b'home full'), [('HOME', 1)]),
                                         ((b'clock on', b'home full'), [('HOME', 1), ('TIMETITLE', 1)]),
                                         ((b'playing left', b'playing centred 1.x'), [('NPCENTRED', 2)]),
+                                        ((b'playing centred', b'playing lock left'), [('NPCENTRED', 1)]),
+                                        ((b'playing lock centred', b'playing left'), [('NPCENTRED', 0)]),
+                                        ((b'playing lock centred',), []),
                                         ((b'playing centred', b'playing centred 1.xx'), []),
                                         ((b'home full', b'home Full'), []),  # the last line, out of shape: none
                                         ((b'home carousel',), []), ((b'home  full',), []), ((b'home full ',), []),
