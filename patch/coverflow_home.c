@@ -250,18 +250,20 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
         unsigned ys = (y1 - y0 + 3) / 4, x0 = 0;
         for (int x = 0; x < aw; ++x) {
             unsigned next = (unsigned)(x + 1) * w / (unsigned)aw, x1 = next + (next == x0);
-            unsigned r = 0, g = 0, b = 0, a = 0, n = 0, xs = (x1 - x0 + 3) / 4;
-            /* Even when enlarging, x1 > x0 and y1 > y0. */
+            unsigned r = 0, g = 0, b = 0, a = 0, n = 0;
+            /* Walk the row in bytes. Even when enlarging each box has 1..4 samples per axis. */
+            unsigned xs = 4 * ((x1 - x0 + 3) / 4);
             unsigned sy = y0;
             do {
                 const unsigned char *row = data + sy * stride + first;
-                unsigned sx = x0;
+                unsigned sx = 4 * x0;
+#pragma GCC unroll 4
                 do {
-                    const unsigned char *px = row + sx * 4;
+                    const unsigned char *px = row + sx;
                     unsigned k = px[alpha];
                     r += px[0] * k, g += px[1] * k, b += px[2] * k, a += k, n += 255;
                     sx += xs;
-                } while (sx < x1);
+                } while (sx < 4 * x1);
                 sy += ys;
             } while (sy < y1);
             x0 = next; /* when enlarging, adjacent boxes can start at the same pixel */
@@ -299,14 +301,15 @@ static int home_tex(const char *url) {
     home_fit(w, h, &fw, &fh);
     int aw = fw * DRIFT_ZOOM_PCT / 100, ah = fh * DRIFT_ZOOM_PCT / 100;
     const unsigned char *data = 0;
+    unsigned stride = bitmap_get_line_length(bitmap);
     if (!home.frame) home.frame = opaque_frame(HOME_PW, client_h(), 1);
-    if (home.frame && format < 4 && w && h && w <= 8192 && h <= 8192 && aw <= DRIFT_TEXELS / ah) {
+    if (home.frame && format < 4 && cover_rows_fit(w, h, stride, 8192) && aw <= DRIFT_TEXELS / ah) {
         free(home.tex);
         home.tex = calloc((unsigned)(ah + 3) * (unsigned)(aw + 3), 4);
         data = home.tex ? bitmap_lock_buffer_for_read(bitmap) : 0;
     }
     if (data) {
-        unsigned stride = bitmap_get_line_length(bitmap), paper = RGBA(flat_page()) & 0xffffff;
+        unsigned paper = RGBA(flat_page()) & 0xffffff;
         int ts = aw + 3;                   /* home.tex's row, its border included */
         unsigned *tex = home.tex + ts + 1; /* texel 0, 0 */
         box_filter(data, stride, at[format], w, h, tex, ts, aw, ah, paper);
@@ -486,15 +489,15 @@ void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
     const char *url = widget_get_prop_str(w, "image", (void *)0);
     if (!url || !*url || widget_load_image(w, url, bitmap)) return; /* stock's copy: kept loaded */
     unsigned bw = bitmap[0], bh = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
-    const unsigned char *data = format < 4 && bw && bh && bw <= 8192 && bh <= 8192
+    unsigned stride = bitmap_get_line_length(bitmap);
+    const unsigned char *data = format < 4 && cover_rows_fit(bw, bh, stride, 8192)
                                     ? bitmap_lock_buffer_for_read(bitmap)
                                     : 0;
     if (!data) return;
     int side = I(w, W_W), rows = I(w, W_H), t = 2 * side;
-    unsigned stride = bitmap_get_line_length(bitmap),
-             key = hash_bytes(fnv(FNV_SEED, (const unsigned char *)url),
-                              (const unsigned char *)bitmap, 8) ^
-                   paper;
+    unsigned key =
+        hash_bytes(fnv(FNV_SEED, (const unsigned char *)url), (const unsigned char *)bitmap, 8) ^
+        paper;
     for (unsigned j = 1; j < 16; j += 2)
         for (unsigned i = 1; i < 16; i += 2)
             key = hash_bytes(key, data + bh * j / 16 * stride + bw * i / 16 * 4, 4);

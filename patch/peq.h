@@ -1010,8 +1010,11 @@ void lock_face(widget_t *w, const char *face, int px);
 void lock_battery_ink(widget_t *w, unsigned a);
 /* A decoded 32-bit cover: the row holds every pixel and the last row's end fits a
  * signed byte offset on the Q2. Padding after the pixels is fine. */
+static inline int cover_rows_fit(unsigned w, unsigned h, unsigned stride, unsigned limit) {
+    return w && h && w <= limit && h <= limit && stride >= 4 * w && stride <= 0x7fffffffu / h;
+}
 static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
-    return w && h && w <= 4096 && h <= 4096 && stride >= 4 * w && stride <= 0x7fffffffu / h;
+    return cover_rows_fit(w, h, stride, 4096);
 }
 /* now_playing.c */
 unsigned np_art_key(void);    /* the playing track and its cover file, 0 none */

@@ -738,7 +738,8 @@ def test_home_filter_averages_alpha_over_paper_in_each_format(fw, order):
     ptr, i, u = C.c_void_p, C.c_int, C.c_uint
     draw = fw.fn('coverflow_home__box_filter', None, ptr, u, ptr, u, u, ptr, i, i, i, u)
     rng, paper = random.Random(27), bytes((11, 125, 239))
-    for w, h, aw, ah in ((2, 3, 7, 5), (7, 5, 3, 3), (16, 16, 4, 4), (49, 73, 4, 5)):
+    for w, h, aw, ah in ((1, 1, 1, 1), (2, 3, 7, 5), (7, 5, 3, 3), (16, 16, 4, 4),
+                         (31, 23, 7, 4), (49, 73, 4, 5)):
         stride = w * 4 + 3
         data = rng.randbytes(h * stride)
         out = (u * (ah * (aw + 1)))()
@@ -795,6 +796,17 @@ def tex_rig(fw, w, h, pixels, **kw):
     frame = C.create_string_buffer(0x40)
     fw.mock('bitmap_create_ex', lambda *_: C.addressof(frame))
     return fw.fn('coverflow_home__home_tex', C.c_int, C.c_char_p), fw.var('coverflow_home__home', Home), frame
+
+
+@pytest.mark.parametrize('stride', [7, 0x40000004, 0xffffffff])
+def test_home_and_classic_skip_bad_cover_rows_before_locking(fw, stride):
+    tex, home, _ = tex_rig(fw, 2, 4, (C.c_ubyte * 32)(), stride=stride)
+    assert tex(b'x') == 0 and not home.tex and fw.calls('widget_unload_image')
+    url = C.create_string_buffer(b'cover.jpg')
+    fw.mock('widget_get_prop_str', lambda *_: C.addressof(url))
+    fw.fn('coverflow_slant', None, C.c_void_p, C.c_void_p, C.c_uint)(None, None, 0)
+    assert len(fw.calls('widget_load_image')) == 2
+    assert not fw.calls('bitmap_lock_buffer_for_read')
 
 
 def test_home_tex_zooms_a_cover_by_a_tenth_with_its_pan_s_margin(fw):

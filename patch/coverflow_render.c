@@ -171,45 +171,55 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     int y = clipped_top >> 8, end = (clipped_bottom + 255) >> 8,
         last = end < cfs.view_h ? end : cfs.view_h;
     int first = y, final = end - 1; /* the rows the edges cross */
-    int v = (((y << 8) + 128 - top) >> 4) * step >> 4, pitch = f->pitch; /* v: 16.16 texel row */
+    int v = ((y * 256 + 128 - top) >> 4) * step >> 4, pitch = f->pitch; /* v: 16.16 texel row */
     if (y < 0) v -= y * step, y = 0;
-    unsigned *px = d + y * pitch, wash = shade(cf_paper, 256u - (unsigned)bright);
+    unsigned wash = shade(cf_paper, 256u - (unsigned)bright);
     int whole = bright >= 256; /* the texel as it is: shade(t, 256) is its colour, and no wash */
     while (y < last) {
         if (y >= solid_top && y < solid_bottom) {
+            if (solid_bottom >= last) break;
             int skip = solid_bottom - y;
-            v += skip * step, px += skip * pitch, y = solid_bottom;
+            v += skip * step, y = solid_bottom;
             continue;
         }
-        int run = y < solid_top && solid_top < last ? solid_top : last; /* up to the opaque span */
-        for (; y < run; ++y, v += step, px += pitch) {
-            unsigned cov = 256, t;
-            if (y == first || y == final) { /* only the edge rows' centres can fall off the art */
-                int from = y << 8 > clipped_top ? y << 8 : clipped_top,
-                    to = (y + 1) << 8 < clipped_bottom ? (y + 1) << 8 : clipped_bottom;
-                cov = (unsigned)(to - from);
-                t = tex[v < 0 ? 0 : v >> 16 >= ART_SIZE ? ART_SIZE - 1 : v >> 16];
-            } else
-                t = tex[v >> 16];
-            put(px, whole ? t : shade(t, (unsigned)bright) + wash, cov); /* put ignores t's alpha */
+        /* Only the edge rows need coverage and a clamped texel. They can coincide. */
+        if (y == first || y == final) {
+            int from = y * 256 > clipped_top ? y * 256 : clipped_top,
+                to = (y + 1) * 256 < clipped_bottom ? (y + 1) * 256 : clipped_bottom;
+            unsigned t = tex[v < 0 ? 0 : v >> 16 >= ART_SIZE ? ART_SIZE - 1 : v >> 16];
+            put(d + y * pitch, whole ? t : shade(t, (unsigned)bright) + wash,
+                (unsigned)(to - from));
+            ++y, v += step;
+            continue;
+        }
+        /* Full pixels up to the next edge or opaque span share one brightness. */
+        int run = final < last ? final : last;
+        if (y < solid_top && solid_top < run) run = solid_top;
+        if (whole) {
+            for (; y < run; ++y, v += step) put(d + y * pitch, tex[v >> 16], 256);
+        } else {
+            for (; y < run; ++y, v += step)
+                put(d + y * pitch, shade(tex[v >> 16], (unsigned)bright) + wash, 256);
         }
     }
     /* The reflection starts where the body ends, sharing the row the body only partly covers. */
     int reflect = h * cfs.reflect / ART_SIZE, stop = (bottom + reflect + 255) >> 8;
-    int fade = (256 << 16) / reflect; /* fading per 1/256 px, 16.16 */
+    int fade = reflect ? (256 << 16) / reflect : 0; /* a small reflection can round to zero */
     unsigned dim = (unsigned)bright * cfs.reflect_top >> 8;
     wash = shade(cf_paper, 256u - dim);
     if (stop > cfs.view_h) stop = cfs.view_h;
-    for (y = (bottom + ins) >> 8, px = d + y * pitch; y < stop; ++y, px += pitch) {
+    y = (bottom + ins) >> 8;
+    if (y < 0) y = 0;
+    for (; y < stop; ++y) {
         int from = y << 8 > bottom + ins ? y << 8 : bottom + ins,
             dist = ((from + ((y + 1) << 8)) >> 1) - bottom;
         if (dist >= reflect) break;
-        if (y < 0 || (y >= solid_top && y < solid_bottom)) continue;
+        if (y >= solid_top && y < solid_bottom) continue;
         int mirrored = dist * step >> 8 >> 16; /* texel rows up from the bottom edge */
         int row = ART_SIZE - 1 - (mirrored >= ART_SIZE ? ART_SIZE - 1 : mirrored);
         unsigned cov =
             (unsigned)(((y + 1) << 8) - from) * (256u - (unsigned)(dist * fade >> 16)) >> 8;
-        put(px, shade(tex[row], dim) + wash, cov);
+        put(d + y * pitch, shade(tex[row], dim) + wash, cov);
     }
     /* The rows this body covers whole are opaque now: join them to the known span, or keep the
      * longer of the two. */
@@ -369,6 +379,7 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
             do put(p, cf_paper, 256), ++p; /* put leaves every pixel's alpha 255 */
             while (--x);
         } else {
+#pragma GCC unroll 5
             do *p++ |= 0xff000000u;
             while (--x);
         }

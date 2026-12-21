@@ -2080,6 +2080,15 @@ static void column_fuzz(void) {
     for (classic = 0; classic < 2; ++classic) {
         open_page();
         const cf_style_t *c = &theme()->cf;
+        /* A one-pixel reflection rounds to zero on a 1/16 px column. The body
+           still contributes its full coverage without making any row opaque. */
+        short solid[2] = { 0, 0 };
+        unsigned tiny[ROWS] = { 0 }, coverage = 0;
+        cfs.reflect = 1;
+        cf_column(tiny, 1, solid, 0, tex, 16, 256, 0);
+        cfs.reflect = c->reflect;
+        for (int y = 0; y < ROWS; ++y) coverage += tiny[y] >> 24;
+        assert(coverage == 16 && !solid[0] && !solid[1]);
         for (light = 0; light < 2; ++light)
             for (int n = 0; n < N; ++n) {
                 int col = (int)(RND() % CF_VIEW_W), h = (int)(RND() % (3 * 40960)), bright = RND() & 1 ? 256 : (int)(RND() % 256) + 1;

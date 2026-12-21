@@ -17,7 +17,7 @@
   - If a Bluetooth device disconnects during pairing, the Q2 closes its code prompt when it can identify the device. A retry asks for confirmation again.
   - Sorting albums by Artist, Year or Recently Added uses less memory. Play Next handles large selections in one pass.
   - The Q2 does less work when opening folders, playlists and Library lists, sorting songs and copying them into the queue.
-  - Split Home uses less processing time to prepare and pan across album covers. Classic also draws new covers faster in Now Playing.
+  - Cover Flow uses less processing time while scrolling. Split Home also spends less time preparing and panning across covers, and Classic draws new covers faster in Now Playing.
 - **2.0.6**:
   - **Before updating**, back up your card, including hidden files, if you might return to older firmware. Q2 Pod moves themes, artwork, Store records, ratings and compatible apps into the hidden `.q2` folder. Older firmware looks in the original locations.
   - If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later before updating Q2 Pod so Vault recognises apps that move and keeps their saved logins.
