@@ -1,4 +1,6 @@
-"""End to end, a shuffle whose queue was edited, left paused until Standby, and a restart after it with no power-off
+"""Restart without a clean power-off after a low battery warning or Standby.
+
+End to end, a shuffle whose queue was edited, left paused until Standby, and a restart after it with no power-off
 save: the battery ran out asleep, or the Q2 woke, stood ten seconds with its player stopped and was restarted by
 force (docs/internals.md, Standby limit; Audio writes and the queue checkpoint). What comes back is the queue, the
 song and, at Location, its second; the pause and the edits are saved before Standby, so its own save is not what this
@@ -7,8 +9,41 @@ import ctypes as C
 
 import pytest
 
-from test_e2e_library import (LOCATION, PAUSED, QA, SONG, TRACK, music_card, q2, restart, title_of,  # noqa: F401
-                              up_next)
+from test_e2e_library import (EPISODE, LOCATION, PAUSED, QA, SONG, TRACK, music_card, place, q2, restart,  # noqa: F401
+                              title_of, up_next)
+
+
+@pytest.mark.parametrize('memory_play', [TRACK, LOCATION])
+def test_low_battery_keeps_a_podcasts_place_even_if_warned_again_before_play(q2, restart, memory_play):
+    def warn(player):
+        ctx = C.create_string_buffer(b'\0' * 8 + b'msg_autoshutdown')
+        warning = player.fw.fn('ringnav_low_battery', C.c_int, C.c_char_p, C.c_void_p)
+        warning(b'dialog/msginfo_dialog', ctx)
+        assert player.toasts[-1] == 'msg_autoshutdown'
+
+    files, tags = music_card()
+    tags[EPISODE]['seconds'] = 45 * 60
+    q = q2(files, tags)
+    q.fw.var('g_memory_play', C.c_ubyte).value = memory_play
+    q.update()
+    folder, name = EPISODE.rsplit('/', 1)
+    q.folder(folder)
+    q.pick_file(name)
+    q.play_for(45)  # past the opening margin, before the first minute save
+    assert q.elapsed() == 45 and place(q, EPISODE) is None
+    warn(q)
+    assert place(q, EPISODE) == 45
+
+    q = restart(q, memory_play)  # no intervening power-off save
+    q.boot_resume()
+    q.play_for(3)
+    assert q.opened == [EPISODE] and q.status == PAUSED and not q.seeks
+    assert q.elapsed() == (0 if memory_play == TRACK else 45)
+    warn(q)  # Track still has a seek pending. Its paused zero must not erase the place.
+    assert place(q, EPISODE) == 45
+    q.call('player_play_pause')
+    q.play_for(3)
+    assert q.seeks == ([45] if memory_play == TRACK else []) and 45 < q.elapsed() <= 48
 
 
 def standby(q):
