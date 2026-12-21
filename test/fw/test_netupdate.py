@@ -1738,6 +1738,15 @@ def install_ends(p, result=SH_OK):
     p.fw.fn('netupdate__sh_wait', C.c_int, C.c_void_p)(None)
 
 
+@pytest.mark.parametrize('row', [-1, ROW_CHECK, ROW_ALL])
+def test_an_install_cannot_count_a_missing_app_or_an_action_as_a_success(fw, row):
+    p = Page(fw, b'me/a')
+    p.click(1)
+    p.sh.app = row
+    install_ends(p)
+    assert p.toasts == ['The download is not a usable app'] and not p.sh.job
+
+
 @pytest.mark.parametrize('out, left', [(2, [2, 3]), (3, [1, 3]), (4, [1, 2])])
 def test_a_waiting_app_pressed_again_leaves_the_rest_waiting_in_their_order(fw, out, left):
     """Pressed again, an app stops waiting (docs/internals.md, The queue): from the queue's front, middle or end alike,

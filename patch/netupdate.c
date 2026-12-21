@@ -1651,8 +1651,12 @@ static int sh_wait(const void *unused) {
     pthread_join(sh.thread, 0);
     int job = sh.job, r = sh.result, i = sh.app, manual = sh.manual;
     sh.job = 0;
-    if (job == JOB_INSTALL && (unsigned)i < SH_MAX && sh.batch[i] && r != SH_CANCELLED)
-        sh.batch[i] = r ? ALL_FAILED : ALL_UPDATED;
+    if (job == JOB_INSTALL && i < TH_ROW && r != SH_CANCELLED) {
+        if ((unsigned)i >= SH_MAX)
+            r = SH_BAD;
+        else if (sh.batch[i])
+            sh.batch[i] = r ? ALL_FAILED : ALL_UPDATED;
+    }
     /* the language pack's: an install's end, apps[] the list's since (languages), so the rows and
      * the waiting indexes are made again; Setup builds its Language screen again */
     if (job == JOB_LANG) job = JOB_INSTALL, sh.rows = -1, sh.waiting = 0, setup_languages();
