@@ -2735,6 +2735,27 @@ def test_a_partial_add_reports_the_songs_present_and_can_retry(hold, recs, ui, f
     assert ui.toasts[-1] == 'Added to Playlist' and ui.nodes[rows[0]].parent not in ui.stack
 
 
+@pytest.mark.parametrize('unconfirmed', [0, -1])
+def test_an_unconfirmed_partial_add_can_retry_without_duplicates(hold, recs, ui, fw, unconfirmed):
+    """The count grew by one, but the membership lookup cannot confirm even that song."""
+    songs = [song(recs, i, track=i + 1) for i in range(2)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    paths = [field(r, REC_PATH) for r in songs]
+    lists.gone = {paths[1]}
+
+    def check(r, dest, *_):
+        return unconfirmed if lists.gone else (dest, field(r, REC_PATH)) in lists.rows
+    fw.mock('checkPlayListExist', check)
+    pick(ui, rows[0])
+    assert lists.paths(1) == paths[:1] and ui.toasts == ['Could not verify playlist']
+    assert ui.top() == ui.nodes[rows[0]].parent and title(ui, rows[0]) == ('local_playlist', True)
+
+    lists.gone.clear()
+    pick(ui, rows[0])
+    assert lists.paths(1) == paths and ui.toasts[-1] == 'Added to Playlist'
+    assert ui.nodes[rows[0]].parent not in ui.stack and adding(ui) is None
+
+
 def test_verifying_a_mix_of_new_and_existing_songs_yields_between_slices(hold, recs, ui, fw):
     songs = [song(recs, i, track=i + 1) for i in range(3)]
     rows, _, lists = added(hold, recs, ui, fw, songs)
