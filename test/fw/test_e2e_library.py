@@ -1151,6 +1151,35 @@ def test_crossfade_fades_into_another_album_only_and_never_into_dsd(q2):
     assert fade(q) == (0, 1)
 
 
+def test_play_next_replaces_a_preloaded_fade_with_a_dsd_track(q2):
+    files, tags = music_card()
+    tags[ECHO] = dict(title='Echo', album='Second', artist='Beta', album_artist='Beta', track=3, seconds=SONG)
+    files[ECHO] = b'\0' * 64
+    q = q2(files, tags, config={'XFADE': '1', 'XFADESEC': '6'})
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
+    q.mcl.fd = 7
+    q.update()
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Noon')
+    q.songs()
+    q.hold('Rise', QA['NEXT'])
+    q.play_for(SONG - 6)
+    assert [title_of(q, p) for p in q.preloads] == ['Rise'] and fade(q) == (6000, 0)
+
+    # The gapless decoder already has Rise. Echo takes its slot but bypasses the fade filter.
+    q.hold('Echo', QA['NEXT'])
+    q.ui_pass()
+    assert q.sent == [rb'{mcl-closegapless\null}'] and fade(q) == (0, 0)
+    q.play_for(6)
+    assert q.opened[-1] == ECHO and not q.gapless
+    q.play_for(SONG)
+    assert title_of(q, q.opened[-1]) == 'Rise' and fade(q) == (6000, 0)  # Rise into Dusk
+    q.play_for(2 * SONG)
+    assert [title_of(q, p) for p in q.opened] == ['Noon', 'Echo', 'Rise', 'Dusk']
+    assert q.status == STOPPED and fade(q) == (0, 1)
+
+
 def test_under_stock_shuffle_crossfade_asks_about_the_very_track_that_plays_next(q2):
     files, tags = music_card()
     tags[ECHO] = dict(title='Echo', album='Second', artist='Beta', album_artist='Beta', track=3, seconds=SONG)
