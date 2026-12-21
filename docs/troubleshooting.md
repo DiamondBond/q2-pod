@@ -8,6 +8,10 @@
 
 **The update won't install.** On your computer, open the card. You should see `update.tar` alongside the folders. Leave it packed. Eject the card, unplug the cable and select **System settings → System Update → TF card update**. Leave the card in until the player restarts. Check **System settings → About → CFW. Version**.
 
+**“Memory is not enough” during TF card update.** [Stock V1.32 showed this on a nearly empty 2 TB card](https://github.com/DiamondBond/q2-pod/issues/937). The updater checks for about 100 MB free and can show this message if it can't read the free space. With USB unplugged, check **Card Capacity** and **Remaining** under **System settings → About**. If the figures look wrong, [back up and check the card](setup.md#check-the-card).
+
+If the error persists, try the [install steps](setup.md#1-install-q2-pod) with a separate, smaller card, such as a 32 GB FAT32 card. You can leave your music card as it is. Keep the spare for later updates. Q2 Pod's **Network update** runs the same TF card check after downloading.
+
 **My computer wants to repair the card.** A power loss or freeze can leave a write unfinished. See [how to check the card on Windows, macOS or Linux](setup.md#check-the-card).
 
 ## Music and artwork

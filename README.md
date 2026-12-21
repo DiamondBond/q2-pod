@@ -46,6 +46,8 @@ Charge the Q2 first and make sure its microSD card is in place.
 
 Once Home appears, [play your first song](docs/setup.md#play-your-first-song).
 
+If the Q2 says **Memory is not enough** on a nearly empty 2 TB card, [try a smaller card for the update](docs/troubleshooting.md#power-and-updates).
+
 ### Updating
 - **Over Wi-Fi:** **System settings → System Update → Network update**.
 - **By hand:** repeat the [install steps](#installing) with the newest release.

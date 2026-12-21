@@ -15,6 +15,8 @@ If you use **Vault**, install [Vault v0.5](https://github.com/js-surya/q2-vault/
 
 Home appears. The first time, Setup opens over it. Select **Get Started** to choose Wi-Fi, language, playback, system, power and theme settings, or **Skip** to go straight to Home. Press Centre to close Tips. You can see them again under **System settings → About → Tips**.
 
+**“Memory is not enough” on a 2 TB card?** [Check how much space the Q2 sees](troubleshooting.md#power-and-updates). If the card has plenty of room, try the steps above with a separate, smaller microSD card. After the Q2 restarts, shut it down fully before putting your music card back.
+
 ### Where Q2 Pod keeps its files
 
 At startup and after USB storage disconnects, Q2 Pod moves its files into the hidden `.q2/` folder. Turn on **Show Hidden Files** in your file manager to see it. Keep `update.tar` at the card’s top level. Your music, books, EQ presets and radio stations stay where you put them.
