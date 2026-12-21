@@ -1078,6 +1078,38 @@ def saved(reset):
     return q, said
 
 
+@pytest.mark.parametrize('interruption', ['unmount', 'usb'])
+def test_a_card_lost_during_export_confirmation_keeps_the_old_backup_until_retry(saved, monkeypatch, interruption):
+    q, said = saved
+    files = q.flash.files
+    previous = files[BACKUP]
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'TITLEENDS=1\n[IPOD]')
+    dialog = q.dialog
+
+    with monkeypatch.context() as fault:
+        def interrupt(name):
+            if name == CONFIRM:
+                if interruption == 'unmount':
+                    fault.delitem(files, '/proc/mounts')
+                else:
+                    fault.setattr(q.var('g_usblink_status'), 'value', 2)
+            return dialog(name)
+
+        fault.setattr(q, 'dialog', interrupt)
+        q.tap('Export Settings')
+
+    assert said[-1] == 'Could not export settings'
+    assert files[BACKUP] == previous and BACKUP + '.tmp' not in files
+    assert not q.fw.calls('stock_reboot_trampoline')
+
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[BACKUP] != previous
+    files[CONFIG] = PREFS.replace(b'VOLUME=35', b'VOLUME=12')
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert b'TITLEENDS=1' in files[CONFIG].splitlines() and b'VOLUME=12' in files[CONFIG].splitlines()
+
+
 def test_a_failed_final_sync_does_not_report_a_successful_settings_export(saved):
     q, said = saved
     syncs = []
