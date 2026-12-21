@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.7**:
+  - Long titles with a middle ellipsis now line up with the other titles in the list.
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
   - If the card lists no songs, repeated quick scans keep your Library intact.

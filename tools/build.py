@@ -2101,6 +2101,7 @@ FUNCTIONS = {
  'text_selector_count_options': ('unsigned', 'widget_t *'),
  'text_selector_set_selected_index': ('int', 'widget_t *, unsigned'),
  'widget_use_style': ('int', 'widget_t *, const char *'),
+ 'style_get_int': ('int', 'void *, const char *, int'),
  'widget_set_name': ('int', 'widget_t *, const char *'),
  'widget_set_sensitive': ('int', 'widget_t *, int'),
  'widget_to_local': ('int', 'widget_t *, void *'),

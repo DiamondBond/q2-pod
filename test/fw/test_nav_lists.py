@@ -2067,17 +2067,27 @@ class Marquee:
         self.moved = fw.fn('marquee__marq_moved', C.c_int, C.c_void_p)
 
 
-def draw_title(fw, label, text, width, ellipses=1):
+def draw_title(fw, label, text, width, ellipses=1, *, style_align=None):
+    canvas = C.create_string_buffer(0x100)
+    align = C.c_int.from_buffer(canvas, O['CANVAS_ALIGN_H'])
+    align.value = 1  # a previous draw left the canvas centred
+    label.ptr(O['W_ASTYLE'], 0x1234)
+    def style_int(style, key, default, *_):
+        if style == 0x1234 and C.string_at(key) == b'text_align_h' and style_align is not None:
+            return style_align
+        return default
+    fw.mock('style_get_int', style_int)
     drawn = []
     def draw(w, c, s, n, r, dots):
-        drawn.append((''.join(map(chr, (C.c_uint * n).from_address(s))), dots))
+        drawn.append((''.join(map(chr, (C.c_uint * n).from_address(s))), dots, align.value))
         return 17
     fw.mock('canvas_measure_text', lambda c, s, n, *_: float(n * 10))
     fw.mock('widget_draw_text_in_rect', draw)
     paint = fw.fn('ringnav_marquee_text', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_void_p, C.c_int)
     title = wide(text)
     rect = (C.c_int * 4)(2, 0, width, 20)
-    assert paint(label.at, 1, title, len(text), rect, ellipses) == 17
+    assert paint(label.at, canvas, title, len(text), rect, ellipses) == 17
+    assert align.value == 1
     assert list(title) == list(wide(text))
     assert len(drawn) == 1
     return drawn[0]
@@ -2092,25 +2102,32 @@ def draw_title(fw, label, text, width, ellipses=1):
 ])
 def test_a_long_row_shows_both_ends_in_the_space_stock_allows(fw, ui, st, text, width, preview):
     m = Marquee(fw, ui, st, len(text) * 10)
-    assert draw_title(fw, m.label, text, width) == (preview, 0)
+    assert draw_title(fw, m.label, text, width) == (preview, 0, O['ALIGN_H_LEFT'])
+
+
+def test_a_preview_with_space_to_spare_uses_the_rows_alignment(fw, ui, st):
+    text = 'Another Self Portrait The Bootleg Series, Vol. 10'
+    m = Marquee(fw, ui, st, len(text) * 10)
+    for align in (O['ALIGN_H_LEFT'], 1, 3):
+        assert draw_title(fw, m.label, text, 310, style_align=align) == ('Another Self…Series, Vol. 10', 0, align)
 
 
 def test_the_preview_gives_way_to_the_full_title_as_the_selected_row_moves(fw, ui, st):
     m = Marquee(fw, ui, st, 400)
     text = 'Song from the concert in London Live'
-    assert draw_title(fw, m.label, text, 90, 0) == (text, 0)  # another scroller
+    assert draw_title(fw, m.label, text, 90, 0) == (text, 0, 1)  # another scroller
     m.moved(None)
-    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0)
+    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0, O['ALIGN_H_LEFT'])
     m.label.int(O['HSCROLL_XOFFSET'], 1)
-    assert draw_title(fw, m.label, text, 90, 0) == (text, 0)
+    assert draw_title(fw, m.label, text, 90, 0) == (text, 0, 1)
     m.label.int(O['HSCROLL_XOFFSET'], 0)
-    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0)
+    assert draw_title(fw, m.label, text, 90, 0) == ('Song…Live', 0, O['ALIGN_H_LEFT'])
 
 
 @pytest.mark.parametrize('width, focus', [(90, 1), (20, 1), (50, 0)])
 def test_fitting_tiny_or_unrelated_labels_keep_stocks_text_and_ellipsis(fw, ui, st, width, focus):
     m = Marquee(fw, ui, st, 90, only_focus=focus)
-    assert draw_title(fw, m.label, 'A B C End', width) == ('A B C End', 1)
+    assert draw_title(fw, m.label, 'A B C End', width) == ('A B C End', 1, 1)
 
 
 def test_the_selected_rows_long_title_scrolls(fw, ui, st):
