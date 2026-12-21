@@ -1497,6 +1497,9 @@ static int layout_front(void *ctx, event_t *event) {
         widget_destroy_children(view);
         layout_rows(view, sub);
         widget_layout(view);
+        /* Reveal the saved row before paint replaces an offscreen selection. */
+        int sel = widget_get_prop_int(view, SEL, -1), count = widget_get_prop_int(view, COUNT, -1);
+        if (sel >= 0 && sel < count) ringnav_select(view, sel, count);
     }
     return 0;
 }

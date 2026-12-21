@@ -687,16 +687,43 @@ def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
 @pytest.mark.parametrize('group, choice, row', [('Home Screen', 'Carousel', 'Show Folder'),
                                                 ('Now Playing', 'Left', 'Fade Buttons')])
 def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, group, choice, row):
+    from test_nav_lists import Widget
+
     appearance(q2, group)
     screen = q2.screen
     first = screen.top
     view = screen.lookup(first, 'scroll_view_display')
 
-    def count():
-        return sum(screen.shown.get(w, 1) for w in screen.kids[view])
+    # The first paint after Return replaces an offscreen selection. Centred adds two rows above Animate.
+    height = O['SET_ROW']
+    q2.var('g_backlight_status').value = 1
+    screen.types[view] = 'scroll_view'
+    screen.resize(view, 375, height * O['SET_ROWS'])
+    C.c_ubyte.from_address(view + O['VIEW_VERTICAL']).value = 1
+    offset = C.c_int.from_address(view + O['SCROLL_Y'])
+    button = Widget('button', click=True)
 
-    screen.set_prop(view, '_ringnav_count', count())
-    screen.set_prop(view, '_ringnav_index', count() - 1)  # Streaming or Animate, the last visible row
+    def visible():
+        return [item for item in screen.kids[view] if screen.shown.get(item, 1)]
+
+    def stack_rows(w, *_):
+        if w != view:
+            return
+        rows = visible()
+        C.c_int.from_address(view + O['VIEW_CONTENT_H']).value = len(rows) * height
+        for i, item in enumerate(rows):
+            target = screen.kids[item][0]
+            screen.box(item, 0, i * height, 375, height)
+            screen.box(target, 0, 0, 375, height)
+            C.c_void_p.from_address(target + O['W_EMITTER']).value = C.addressof(button.emitter)
+
+    q2.fw.mock('widget_layout', stack_rows)
+    q2.fw.mock('widget_get_prop_bool', lambda w, key, default, *_: default)
+    q2.fw.mock('scroll_view_set_offset', lambda w, x, y, *_: setattr(offset, 'value', y))
+    stack_rows(view)
+    # Select the last visible row, Show Streaming or Animate Now Playing.
+    count = len(visible())
+    q2.fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(view, count - 1, count)
     event = C.create_string_buffer(0x40)
     C.c_void_p.from_buffer(event, O['EVENT_TARGET']).value = first
 
@@ -719,8 +746,9 @@ def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, gr
                 C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
         screen.back()
     foreground()
-    assert screen.props[view]['_ringnav_count'] == count()
-    assert screen.props[view]['_ringnav_index'] == count() - 1
+    assert screen.props[view]['_ringnav_count'] == len(visible())
+    q2.fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view, C.create_string_buffer(0x100))
+    assert screen.props[view]['_ringnav_index'] == len(visible()) - 1
     assert screen.shown.get(screen.parent(screen.button(row)), 1)
     screen.click('Layout')
     assert screen.row('Layout') == 'Layout: ' + choice
