@@ -1378,11 +1378,9 @@ static int to_tracks(const void *unused) {
     /* none in the text list; stock's hit test skips insensitive, not hidden, widgets, and the
      * covers' view over the list would take its taps and swipes */
     if (cf.covers) home_show(cf.covers, 0);
-    /* the album over its tracks, all centred, but under a theme's own rows; there, in a list with
-     * lengths, each track's artist (the album artist when the album has one) leads its line */
+    /* Centred lists show each song's artist beside its length. The album artist fills gaps. */
     int centred = theme()->page_title_h;
-    const char *aa = centred && r ? P(r, REC_ALBUM_ARTIST) : "";
-    if (!aa) aa = "";
+    const char *aa = centred && r ? P(r, REC_ALBUM_ARTIST) : 0;
     /* one row height a list, as stock's layouter forces item_height on every row: 64 px with a
      * line under each title once any track has a length, an unknown's left empty but for its
      * artist; without lengths the rows stay one line, so a screen holds as many songs */
@@ -1401,12 +1399,10 @@ static int to_tracks(const void *unused) {
     for (int i = 0; i < n; ++i) {
         char duration[24], detail[300];
         void *song = deque_at(cf.tracks, (unsigned)i);
-        /* A centred track list's artist for song: aa, the album artist, when set, else the song's
-         * own; "" for none, and under a theme's own rows (centred 0). */
-        const char *by = *aa || !centred ? aa : P(song, REC_ARTIST), *line = duration;
-        by = by ? by : "";
+        const char *by = centred ? P(song, REC_ARTIST) : 0, *line = duration;
+        if (!by || !*by) by = aa;
         row_time(duration, sizeof duration, i);
-        if (*by && tall) {
+        if (by && *by && tall) {
             tk_snprintf(detail, sizeof detail, "%s%s%s", by, *duration ? " · " : "", duration);
             line = detail;
         }
