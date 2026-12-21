@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.7**:
+  - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
   - If the card lists no songs, repeated quick scans keep your Library intact.
   - **Add to Playlist** shows how many songs made it into the playlist if only some did. You can retry from the same screen.
   - After you confirm **Import Playlists**, the screen shows **Importing…** until the import finishes.

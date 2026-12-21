@@ -317,7 +317,7 @@ def test_the_page_reads_names(fw, lang):
 
 
 def test_remove_takes_the_copy(fw, lang):
-    removing = fw.fn('language_removing', None, C.c_char_p)
+    pack = fw.fn('language_pack', C.c_int, C.c_char_p)
     Config(fw, LANG='de')
     lang.pack('langs', {'de': lines()})
     lang.pack('other', {}, q2app='name=Other\n')
@@ -327,9 +327,8 @@ def test_remove_takes_the_copy(fw, lang):
     others = ['q2-lang-de.txt', 'my-lang-de.tsv']  # a copy's start with another end, and its end with another start
     lang.files.update({'/mnt/data/' + name: b'x' for name in others})
     lang.dirs['/mnt/data'] = ['config.ini', 'q2-lang-de.tsv', 'q2-lang-fr.tsv', 'q2-lang-.tsv', 'q2-lang-de.tsv.new', *others]
-    removing(b'.other')
-    assert COPY in lang.files
-    removing(b'.langs')
+    assert not pack(b'.other') and pack(b'.langs')
+    fw.fn('language_removed', None)()
     assert COPY not in lang.files and '/mnt/data/q2-lang-fr.tsv' not in lang.files
     assert '/mnt/data/config.ini' in lang.files and all('/mnt/data/' + name in lang.files for name in others)
     assert lang.written == []  # config.ini is the UI thread's
@@ -529,7 +528,7 @@ def test_sync_copies_a_packs_font_in_any_language(fw, lang):
     fw.fn('language_sync', None)()
     assert lang.files['/mnt/data/q2-font.ttf'] == sfnt() + b'2' and lang.dirs['/mnt/mmc/.langs/lang'] == ['font.ttf']
     lang.dirs['/mnt/data'] = []
-    fw.fn('language_removing', None, C.c_char_p)(b'.langs')
+    fw.fn('language_removed', None)()
     assert '/mnt/data/q2-font.ttf' not in lang.files
 
 
@@ -1318,16 +1317,15 @@ def test_sync_and_remove_leave_the_custom_cjk_font_alone(fw, cjk):
     custom = cjk.files[CJK_CUSTOM] = sfnt() + b'custom'
     fw.fn('language_sync', None)()
     assert cjk.files[CJK_CUSTOM] == custom and cjk.files[CJK_COPY] == sfnt()
-    fw.fn('language_removing', None, C.c_char_p)(b'.langs')
+    fw.fn('language_removed', None)()
     assert cjk.files[CJK_CUSTOM] == custom and CJK_COPY not in cjk.files
 
 
 def test_remove_takes_the_cjk_copy_and_its_tmp(fw, cjk):
-    removing = fw.fn('language_removing', None, C.c_char_p)
     cjk.pack('langs', {})
     cjk.files[CJK_COPY] = sfnt()
     cjk.files[CJK_COPY + '.tmp'] = b'x'
-    removing(b'.langs')
+    fw.fn('language_removed', None)()
     assert CJK_COPY not in cjk.files and CJK_COPY + '.tmp' not in cjk.files
 
 
@@ -1336,7 +1334,7 @@ def test_a_sync_and_a_remove_each_hold_one_lock_across_their_files(fw, cjk):
     Config(fw)
     cjk_pack(cjk, sfnt())
     fw.fn('language_sync', None)()
-    fw.fn('language_removing', None, C.c_char_p)(b'.langs')
+    fw.fn('language_removed', None)()
     marks = {'fw_pthread_mutex_lock': '(', 'fw_pthread_mutex_unlock': ')', 'fw_rename': 'r', 'fw_unlink': 'u'}
     assert ''.join(marks.get(name, '') for name, _ in fw.calls()) == '(uur)(uuu)'
     assert len({args[0] for _, args in fw.calls('fw_pthread_mutex_lock')}) == 1

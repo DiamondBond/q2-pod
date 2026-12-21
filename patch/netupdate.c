@@ -443,52 +443,60 @@ int shelf_place(int i) {
     return err ? SH_CARD : SH_OK;
 }
 
+/* dir is built from a checked id, never a line from the file list. */
+static int remove_dir(const char *dir) {
+    char cmd[128];
+    snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);
+    return system(cmd) || !card_absent(dir) ? SH_CARD : SH_OK;
+}
+
 /* q2app's removes=: one more card folder of app i's own, ".<id>-<word>", deleted with it, as a
  * helper folder the app makes itself (Toolbox's .toolbox-apply). A name not under the app's id
  * and a dash, not one valid_id passes, or a listed app's is ignored, so no app names Music or
  * another app. Boot to's app gone, S90play starts Q2 Pod (build.py BOOT_HOOK). */
-static void remove_extra(int i, const char *dir) {
+static int remove_extra(int i, const char *dir) {
     char path[96], raw[512], name[32];
     snprintf(path, sizeof path, "%s/q2app", dir);
-    if (!state_read(path, raw, sizeof raw)) return;
+    if (!state_read(path, raw, sizeof raw)) return 0;
     field(raw, "removes", name, sizeof name);
     for (char *c = name; *c; ++c)
         if (*c == '\r') *c = 0; /* a CRLF line's */
     unsigned n = strlen(apps[i].id);
-    if (!valid_id(name) || strncmp(name, apps[i].id, n) || name[n] != '-') return;
+    if (!valid_id(name) || strncmp(name, apps[i].id, n) || name[n] != '-') return 0;
     for (int j = 0; j < shelf_n; ++j)
-        if (!strcmp(apps[j].dir + 1, name)) return;
-    snprintf(path, sizeof path, "rm -rf '" CARD "/.%s'", name);
-    system(path);
+        if (!strcmp(apps[j].dir + 1, name)) return 0;
+    snprintf(path, sizeof path, CARD "/.%s", name);
+    return remove_dir(path);
 }
 
-/* Remove: app i's listed files, but those another app lists too (two fonts are both Rockbox's and
- * the themes'), then the folders that left empty, up to and with its own; then its list and tag.
- * A card app's folder goes whole, with what the app saved there (a login among it). A listed path
- * with a ".." segment is skipped: it can name a file off the card, and this runs as root. */
-void shelf_remove(int i) {
-    char path[512], dir[APP_DIR_SIZE];
-    int nested = installed_dir(i, dir); /* pin it before unlinking the binary */
+/* Missing is fine on a retry. A failed lookup alone is no proof the file went. */
+static int erase(const char *path) { return !unlink(path) || card_absent(path); }
+
+/* Only apps sharing a folder need their lists. Keep shared files and nonempty directories. */
+static int remove_listed(int i, const char *dir) {
+    char path[512];
     unsigned n = 0, m[SH_MAX] = { 0 };
     char *other[SH_MAX] = { 0 };
-    for (int j = 0; j < shelf_n; ++j)
-        if (j != i)
-            app_file(path, sizeof path, apps[j].id, ".files"), other[j] = lines(path, &m[j]);
-    if (!nested && !special_id(apps[i].id)) remove_extra(i, dir); /* before q2app goes */
-    if (*apps[i].bin) { /* first: a part remove still boots Q2 Pod */
-        snprintf(path, sizeof path, "%s/%s", dir, inside(i, apps[i].bin));
-        unlink(path);
-    }
     app_file(path, sizeof path, apps[i].id, ".files");
     char *list = lines(path, &n);
-    for (const char *p = list; p && p < list + n; p += strlen(p) + 1) {
+    if (!list) return card_absent(path);
+    int ok = 1;
+    for (int j = 0; j < shelf_n && ok; ++j)
+        if (j != i && !strcmp(apps[j].dir, apps[i].dir)) {
+            app_file(path, sizeof path, apps[j].id, ".files");
+            other[j] = lines(path, &m[j]);
+            if (!other[j] && !card_absent(path)) ok = 0;
+        }
+    for (const char *p = list; ok && p < list + n; p += strlen(p) + 1) {
         int shared = 0;
         for (int j = 0; j < shelf_n; ++j) shared |= shelf_listed(other[j], m[j], p);
         const char *name = inside(i, p);
-        if (!name || (unsigned)snprintf(path, sizeof path, "%s/%s", dir, name) >= sizeof path ||
+        if (shared || !name ||
+            (unsigned)snprintf(path, sizeof path, "%s/%s", dir, name) >= sizeof path ||
             !card_path(path))
             continue; /* the list is a card file, an app's to write: nothing off the card */
-        if (!shared) unlink(path);
+        ok = erase(path);
+        if (!ok) break;
         for (char *s; (s = strrchr(path, '/')) >= path + strlen(dir);) {
             *s = 0;
             if (rmdir(path)) break; /* not empty: nor is any folder above */
@@ -496,14 +504,36 @@ void shelf_remove(int i) {
     }
     free(list);
     for (int j = 0; j < shelf_n; ++j) free(other[j]);
-    if (!special_id(apps[i].id)) {
-        snprintf(path, sizeof path, "rm -rf '%s'", dir);
-        system(path);
+    return ok;
+}
+
+/* Keep the list and tag for a retry until the files are gone. A card app owns its folder
+ * whole, including what it saved itself. */
+int shelf_remove(int i) {
+    char path[512], dir[APP_DIR_SIZE], pending[sizeof SD_APPS + 32];
+    int nested = installed_dir(i, dir), shared = special_id(apps[i].id);
+    /* Once its binary goes a nested app stops resolving. Park it until the tag goes too,
+     * so a retry cannot remove a second installation at the root. */
+    snprintf(pending, sizeof pending, SD_APPS "/%s.removing", apps[i].id);
+    int retry = !shared && !card_absent(pending);
+    if (retry) {
+        if (nested || access(pending, 0)) return SH_CARD;
+        snprintf(dir, sizeof dir, SD_APPS "/%s", apps[i].id);
+        nested = 1;
     }
+    if (!nested && !shared && remove_extra(i, dir)) return SH_CARD;
+    if (*apps[i].bin && !retry) { /* first: a part remove still boots Q2 Pod */
+        snprintf(path, sizeof path, "%s/%s", dir, inside(i, apps[i].bin));
+        if (nested ? rename(path, pending) : !erase(path)) return SH_CARD;
+    }
+    if (shared) {
+        if (!remove_listed(i, dir)) return SH_CARD;
+    } else if (remove_dir(dir))
+        return SH_CARD;
     app_file(path, sizeof path, apps[i].id, ".files");
-    unlink(path);
+    if (!erase(path)) return SH_CARD;
     app_file(path, sizeof path, apps[i].id, ".tag");
-    unlink(path);
+    return erase(path) && (!nested || erase(pending)) ? SH_OK : SH_CARD;
 }
 
 #ifndef PEQ_HOST
@@ -1131,15 +1161,12 @@ static int th_state_in(const char *dir, int i) {
 static int th_move(int i, const char *from) {
     char cmd[64], old[64], staged_dir[96];
     const char *dir = card_theme_dir(sh_id(i));
-    if (!from) {
-        snprintf(cmd, sizeof cmd, "rm -rf '%s/%s'", dir, sh_id(i));
-        return system(cmd), SH_OK;
-    }
+    snprintf(cmd, sizeof cmd, "%s/%s", dir, sh_id(i));
+    if (!from) return remove_dir(cmd);
     if (th_state_in(from, i) != ST_INSTALLED) return SH_BAD;
     if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(staged_dir, sizeof staged_dir, "%s/%s", from, sh_id(i));
     snprintf(old, sizeof old, SH_DIR "/%s.theme-old", sh_id(i));
-    snprintf(cmd, sizeof cmd, "%s/%s", dir, sh_id(i));
     if (!card_absent(old)) return SH_RECOVERY;
     int installed = th_state_in(dir, i) != ST_INSTALL;
     if (installed ? rename(cmd, old) : !card_absent(cmd)) return SH_CARD;
@@ -1334,22 +1361,20 @@ static void *sh_worker(void *unused) {
     } else if (sh.job == JOB_LANG) {
         sh.result = languages();
     } else {
-        int stopped = i >= TH_ROW || addon_quit(apps[i].dir);
-        /* ponytail: read once; USB storage taking the card during the unlinks still says
-         * removed */
-        if (stopped && card_mounted()) {
-            if (i >= TH_ROW) { /* the pick's copies first, if it is the pick */
-                sh.note = theme_removing(sh_id(i));
-                th_move(i, 0);
-            } else {
-                if (is(i, "rockbox") && t >= 0) shelf_remove(t); /* no themes without Rockbox */
-                /* a language pack: English from the next start */
-                language_removing(apps[i].dir);
-                shelf_remove(i);
-            }
-        } else
-            sh.result = SH_CARD; /* the bare mount point: nothing removed */
+        int theme = i >= TH_ROW, lang = 0;
+        if ((!theme && !addon_quit(apps[i].dir)) || !card_mounted())
+            sh.result = SH_CARD;
+        else if (theme)
+            sh.result = th_move(i, 0);
+        else {
+            lang = language_pack(apps[i].dir);
+            if (is(i, "rockbox") && t >= 0) sh.result = shelf_remove(t);
+            if (!sh.result) sh.result = shelf_remove(i);
+        }
         system("sync");
+        if (!sh.result && !card_mounted()) sh.result = SH_CARD;
+        if (!sh.result && theme) sh.note = theme_removing(sh_id(i));
+        if (!sh.result && lang) language_removed();
     }
     sh.running = 0;
     return 0;

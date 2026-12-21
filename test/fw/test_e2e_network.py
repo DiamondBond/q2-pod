@@ -220,7 +220,10 @@ class Card:
         return 0
 
     def access(self, path, mode, *_):
-        return 0 if self.exists(s(path)) else -1
+        if self.exists(s(path)):
+            return 0
+        self.w.fw.fn('fw___errno_location', C.POINTER(C.c_int))()[0] = 2  # ENOENT
+        return -1
 
     def xstat(self, version, path, info, *_):
         p = s(path)

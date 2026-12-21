@@ -496,7 +496,7 @@ static void cjk_sync(void) {
     unlink(tmp);
 }
 
-/* language_sync's and language_removing's: the logo thread's sync and the App Store worker's can
+/* language_sync's and language_removed's: the logo thread's sync and the App Store worker's can
  * run at once, and they write and delete the same copies and .tmp. Never the UI thread's: a sync
  * holds it through a CJK copy. */
 static unsigned sync_lock[16]; /* a zeroed pthread mutex, 24 bytes on MIPS glibc */
@@ -519,17 +519,18 @@ void language_sync(void) {
     pthread_mutex_unlock(sync_lock);
 }
 
-/* The App Store's Remove of the app in the card folder dir (netupdate.c's worker, before its
- * files go): when its q2app says lang=1, every copy and the font go, so the next start is English.
- * Only the copies: config.ini is the UI thread's to write, and LANG without its copy reads as
- * English. */
-void language_removing(const char *dir) {
-    char raw[512], path[128];
-    char app[APP_DIR_SIZE];
-    if (!dir || dir[0] != '.' || !valid_id(dir + 1)) return;
+/* Read the manifest before removal. Only discard the copies once the remove succeeds. */
+int language_pack(const char *dir) {
+    char raw[512], path[128], app[APP_DIR_SIZE];
+    if (!dir || dir[0] != '.' || !valid_id(dir + 1)) return 0;
     card_app_dir(app, dir + 1);
     tk_snprintf(path, sizeof path, "%s/q2app", app);
-    if (!state_read(path, raw, sizeof raw) || number(raw, "lang") != 1) return;
+    return state_read(path, raw, sizeof raw) && number(raw, "lang") == 1;
+}
+
+/* LANG without its copy reads as English. config.ini stays the UI thread's to write. */
+void language_removed(void) {
+    char path[128];
     pthread_mutex_lock(sync_lock); /* a sync running finishes first, so it can't publish after */
     unlink(LANG_FONT);
     unlink(LANG_CJK), unlink(LANG_CJK ".tmp");

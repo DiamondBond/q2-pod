@@ -241,7 +241,7 @@ const char *theme_sync(const char *id) {
     }
     return N_("Theme saved. Restart to apply");
 }
-/* The App Store's worker, before theme id's remove: while it is the pick, its copies and count go,
+/* The App Store's worker, after theme id's remove: while it is the pick, its copies and count go,
  * its base shows from the next start, and the toast that says so; else 0. THEME_ID stays
  * (config.ini is the UI thread's to write): without its copy it names no pick. */
 const char *theme_removing(const char *id) {

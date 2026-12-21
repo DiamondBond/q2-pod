@@ -1061,9 +1061,10 @@ int confirm_over(const char *text, const char *verb, int tray);
 const char *tr(const char *en) __attribute__((format_arg(1)));
 #define N_(en) en
 void language_sync(void);
-void language_removing(const char *dir);
+int language_pack(const char *dir);
+void language_removed(void);
 /* An installed theme, the card's .q2/themes/<id> (theme_pick.c), for the App Store's worker: the
- * pick's copies taken again after id's install or update, and gone before id's remove, while id is
+ * pick's copies taken again after id's install or update, and gone after id's remove, while id is
  * the pick, each answering the toast that says so (0 when id isn't the pick); a theme.txt line's
  * words (card_theme.c: "version ", the update check's). THEME_LEVEL: the theme file's lines and
  * files this firmware reads, 1 name, version and base, 2 level 2's colour lines, 3 the fonts

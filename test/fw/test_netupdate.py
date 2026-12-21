@@ -3371,6 +3371,54 @@ def test_a_remove_leaves_nothing_an_app_saves_on_its_way_out(fw, save_ms):
     assert not [k for k in card.files if k.startswith(b'/mnt/mmc/.foo')]
 
 
+@pytest.mark.parametrize('failure', ['binary', 'folder', 'helper', 'list', 'tag', 'unmounted'])
+def test_failed_remove_never_announces_success_and_can_be_retried(fw, failure):
+    card = Disk(fw)
+    store_net(fw, {**FOO, '.foo/q2app': b'name=Foo\nremoves=foo-helper\nlang=1\n'})
+    s = Store(fw, card)
+    s.run_click()
+    s.run()
+    tag, files = (b'/mnt/mmc/.q2/store/apps/foo.' + ext for ext in (b'tag', b'files'))
+    font = b'/mnt/data/q2-font.ttf'
+    card.files[font] = b'font'
+    mounts = card.files[MOUNTS]
+    def unlink(p, *_):
+        path = C.string_at(p)
+        if path == {'binary': FOO_APP, 'list': files, 'tag': tag}.get(failure):
+            return -1
+        card.files.pop(path, None)
+        return 0
+    def system(cmd):
+        if cmd == b"rm -rf '/mnt/mmc/.foo-helper'" and failure == 'helper':
+            return 1
+        if cmd == b"rm -rf '/mnt/mmc/.foo'":
+            if failure == 'folder':
+                return 1
+            if failure == 'unmounted':
+                card.files[MOUNTS] = b''
+                return 0
+        return card.shell(cmd)
+    fw.mock('fw_unlink', unlink)
+    card.system = system
+    s.click()
+    s.click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and 'Foo removed' not in s.toasts
+    assert card.files[font] == b'font'
+    if failure in ('binary', 'helper'):
+        assert FOO_APP in card.files
+    if failure != 'tag':
+        assert files in card.files
+    assert tag in card.files
+    card.files[MOUNTS] = mounts
+    failure = None
+    s.click()
+    s.click()
+    s.run()
+    assert s.toasts[-1] == 'Foo removed'
+    assert not card.folder(b'/mnt/mmc/.foo') and files not in card.files and tag not in card.files
+
+
 # USB storage started during a remove's wait for the app: the card is gone, so nothing is removed and it says so, not
 # "Foo removed" with the app still there to start again once the card is back.
 def test_a_remove_cut_off_by_usb_storage_says_the_card_was_not_written(fw):
@@ -3516,6 +3564,21 @@ def test_rockbox_installs_keeping_its_config_and_says_where_its_row_is(fw):
     assert s.run() == 0 and s.toasts == ['Rockbox is ready in Streaming'] and s.labels() == ['Installed']
     assert card.files[b'/mnt/mmc/.rockbox/config.cfg'] == b'mine' and card.files[b'/mnt/mmc/.rockbox/rockbox'] == b'bin'
     assert card.moves(b'/mnt/mmc/.rockbox/') == [b'/mnt/mmc/.rockbox/fonts/a.fnt', b'/mnt/mmc/.rockbox/rockbox']
+
+
+def test_failed_shared_file_removal_stops_before_the_parent_app(fw):
+    before = {SOURCES: b'x/q2-rockbox Rockbox\nx/q2-rockbox-themes Rockbox Themes\n',
+              b'/mnt/mmc/.rockbox/rockbox': b'bin', b'/mnt/mmc/.rockbox/wps/a.wps': b'wps',
+              b'/mnt/mmc/.q2/store/apps/rockbox.files': b'.rockbox/rockbox\n', b'/mnt/mmc/.q2/store/apps/rockbox.tag': b'2.0',
+              b'/mnt/mmc/.q2/store/apps/themes.files': b'.rockbox/wps/a.wps\n', b'/mnt/mmc/.q2/store/apps/themes.tag': b'2.0'}
+    card = Disk(fw, before)
+    s = Store(fw, card, wifi=0)
+    fw.mock('fw_unlink', lambda *_: -1)
+    s.click(1)
+    s.click(1)
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Installed', 'Installed']
+    assert {k: card.files[k] for k in before} == before
 
 
 def test_the_themes_come_with_rockbox_and_go_before_it(fw):
@@ -4722,6 +4785,18 @@ def test_a_theme_installs_into_its_folder_and_removes_without_a_trace(fw):
     fw.fn('shelf_tab', None, C.c_int)(0)
     s.click(1)  # Foo's Install: its own toast, not the theme's note (sh_start clears it)
     assert s.run() == 0 and s.toasts[-1].startswith('Foo is ready')
+
+
+def test_a_failed_theme_removal_keeps_the_active_copy(fw):
+    Config(fw, THEME_ID=b'chalk')
+    s = theme_store(fw, {CHALK: theme_txt()})
+    s.card.files[PICK] = theme_txt()
+    s.card.system = lambda cmd: 1 if cmd.startswith(b'rm -rf ') else s.card.shell(cmd)
+    s.click(1)
+    s.click(1)
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and s.labels()[0] == 'Installed'
+    assert s.card.files[PICK] == s.card.files[CHALK] == theme_txt()
 
 
 def test_an_update_of_the_theme_in_use_whose_copy_fails_says_so(fw):
