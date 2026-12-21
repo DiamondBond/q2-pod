@@ -51,6 +51,7 @@ const keywords = [
   ['addmusic', 'database.ignore', 'exclude ignore hide folders'],
   ['addmusic', 'wi-fi file transfer', 'wireless upload music wifi transfer'],
   ['browse', 'release to search', 'search find songs'],
+  ['browse', 'Browse Hi-Res songs', 'hires hi-res high resolution'],
   ['cf', 'each remember the last cover', 'coverflow remember last position reopen opens reset first album artist playlists rated highlighted'],
   ['cf', 'embedded art', 'album art cover.jpg folder.jpg artwork'],
   ['essentials', 'six controls', 'basics buttons gotchas clickwheel hidden controls'],
