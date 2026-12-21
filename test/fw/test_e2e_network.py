@@ -1660,6 +1660,39 @@ def test_a_tidal_stream_is_kept_on_the_card_and_plays_from_it_after(w, low):
     assert q.played[-1] == TIDAL + '/123-2.flac' and w.net.asked == [cdn(1)] and w.ui.started == 1
 
 
+@pytest.mark.parametrize('fault', ['truncated', 'sync'])
+def test_a_failed_tidal_copy_is_fetched_again_then_plays_from_the_card(w, low, fault):
+    q = TidalQueue(w, low)
+    q.add('123')
+    saved = {'456-2.flac': b'fLaC already on the card'}
+    w.card.put(TIDAL + '/456-2.flac', saved['456-2.flac'], count=False)
+    track = b'fLaC' + bytes(50000)
+    first, retry = cdn(1), cdn(1, token=2)
+    w.net.route(first, Reply(200, track, cut=10000 if fault == 'truncated' else None))
+    w.net.route(retry, Reply(200, track))
+    refused = []
+
+    def sync(fd, *_):
+        if fault == 'sync' and w.card.handles[fd].path == TIDAL + '/123-2.flac.tmp':
+            refused.append(fd)
+            return -1
+        return w.card.fsync(fd)
+
+    w.mock('fw_fsync', sync)
+    q.play(first, '123')
+    w.ui.run(0)
+    assert bool(refused) == (fault == 'sync')
+    assert q.played == [first] and w.net.asked == [first] and w.card.tree(TIDAL) == saved
+
+    w.mock('fw_fsync', w.card.fsync)
+    q.play(retry, '123')
+    w.ui.run(0)
+    assert w.card.tree(TIDAL) == {**saved, '123-2.flac': track}
+    q.play(cdn(1, token=3), '123')
+    w.ui.run(0)
+    assert q.played == [first, retry, TIDAL + '/123-2.flac'] and w.net.asked == [first, retry]
+
+
 def test_a_tidal_copy_is_named_and_tagged_from_its_queue_row(w, low):
     q = TidalQueue(w, low)
     q.add('123', 'Song', 'Artist')
