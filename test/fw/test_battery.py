@@ -492,8 +492,8 @@ def lit(fw, on):
     fw.var('g_backlight_status', C.c_ubyte).value = on
 
 
-@pytest.mark.parametrize('interrupted', [False, True])
-def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, q2, interrupted):
+@pytest.mark.parametrize('interruption', [None, 'discharging', 'replug'])
+def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, q2, interruption):
     lit(fw, 1)
     cable = fw.var('g_usbdet_value', C.c_ubyte)
     level = fw.var('fw_ctx_g_power_capacity', C.c_int)
@@ -503,6 +503,9 @@ def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, 
     poll = fw.fn('system__charge_poll', None)
     Config(fw, CHARGELIMIT=b'1')
     cable.value = 1
+    if interruption == 'replug':
+        fw.mock('stock_usb_detect_trampoline', lambda *_: cable.value)
+        fw.fn('ringnav_usb_config', C.c_int)()
     page = Page(fw)
     page.open()
     for pct in (70, 71, 72):
@@ -514,17 +517,35 @@ def test_the_charge_poll_updates_battery_history_for_the_current_target(fw, st, 
     q2.now += 5
     poll()
     assert 'About 28 min to 100%' in page.texts.values() and RECORD not in q2.files.files
-    if interrupted:
+    if interruption == 'discharging':
         fw.mock('toolsGetChargeStatus', lambda *_: -1)
         page.texts.clear()
         q2.now += 5
         poll()
         assert 'Unplug to start' in page.texts.values() and RECORD not in q2.files.files
+    if interruption == 'replug':
+        # USB saw both edges, but the UI still sees a charging cable and the same level.
+        detect = fw.fn('ringnav_usb_detect', C.c_int)
+        for connected in (0, 1):
+            cable.value = connected
+            detect()
+        page.texts.clear()
+        q2.now += 1
+        poll()
+        assert not st('charge_once').value and 'Unplug to start' in page.texts.values()
+        level.value = 73
+        q2.now += 60
+        poll()
+        assert not any('min to' in text for text in page.texts.values())
+        level.value = 74
+        q2.now += 60
+        poll()
+        assert 'About 6 min to 80%' in page.texts.values() and RECORD not in q2.files.files
     builds = len(page.lists)
     cable.value = 0
     q2.now += 5
     poll()
-    assert page.captions[0] == 'Export Log' and q2.rows() == [(q2.now, 72)]
+    assert page.captions[0] == 'Export Log' and q2.rows() == [(q2.now, 74 if interruption == 'replug' else 72)]
     assert len(page.lists) == builds + 1
 
 
