@@ -3,6 +3,7 @@ import ctypes as C
 
 import pytest
 
+from test_e2e_album_restart import album as start_album
 from test_e2e_library import (ALPHA, BETA, LOCATION, PAUSED, QA, SONG, STOPPED, TRACK, music_card, q2,  # noqa: F401
                               restart, shuffle_albums, text_of, title_of, up_next)
 from test_e2e_shuffle_wake import hold_row
@@ -58,6 +59,36 @@ def test_a_moved_file_drops_out_of_the_saved_queue_and_reappears_in_its_album(q2
     q.call('player_play_pause')
     q.play_for(len(kept) * SONG)
     assert q.opened == kept[kept.index(current):] and q.status == STOPPED
+
+
+@pytest.mark.parametrize('pick, removed, start, kept', [
+    ('Noon', (NOON, DUSK), RISE, [DAWN, RISE]),
+    ('Dusk', (DUSK, RISE), DAWN, [DAWN, NOON]),
+], ids=['gap', 'tail'])
+def test_resume_skips_two_missing_songs_and_saves_the_shorter_queue(q2, restart, pick, removed, start, kept):
+    q = start_album(q2, LOCATION, pick)
+    files = q.disk.files
+    q.songs()
+    q.hold('Rise', QA['ADD'])
+    q.play_for(11)
+    assert q.opened[-1] == removed[0] and q.elapsed() == 11
+    q.call('save_memoryplay_info')
+    missing = {path: files.pop(path) for path in removed}
+
+    # With no later survivor, start at the first one. Neither inherits the lost song's time.
+    for offset in (0, 5):
+        q = restart(q, LOCATION)
+        queue = q.boot_resume()
+        assert [text_of(row, 'path') for row in q.deques[queue]] == kept
+        assert q.opened == [start] and q.status == PAUSED and q.elapsed() == offset
+        q.call('player_play_pause')
+        if not offset:
+            q.play_for(5)
+            q.call('save_memoryplay_info')
+            files.update(missing)  # a stale snapshot would put the missing pair back
+
+    q.play_for(len(kept) * SONG)
+    assert q.opened == kept[kept.index(start):] and q.status == STOPPED
 
 
 def test_a_missing_play_next_pick_leaves_the_others_in_order_after_restart(q2, restart):
