@@ -1316,6 +1316,56 @@ def test_the_worker_sends_a_pick_once_on_the_existing_socket(fw, mode):
     assert kernel.sent[4:] == [(mode_packet(mode), MSG_DONTWAIT)] and state.pods[0] == 2
 
 
+@pytest.mark.parametrize('linked, airpods, worker', [(0, 1, 5), (1, 0, 5), (1, 1, 4)])
+def test_mode_picks_require_a_matching_airpods_worker(fw, linked, airpods, worker):
+    state = hs(fw)
+    state.generation, state.worker_generation = 5, worker
+    state.linked, state.airpods = linked, airpods
+    fw.fn('headset_listen', None, C.c_int)(2)
+    assert state.request == 0
+
+
+@pytest.mark.parametrize('invalid', [0, 5])
+def test_an_invalid_mode_cannot_replace_the_pick_waiting_for_the_worker(fw, invalid):
+    state = hs(fw)
+    state.linked, state.worker_generation = 1, 5
+    pick = fw.fn('headset_listen', None, C.c_int)
+    class Pick(Kernel):
+        def idle(self):
+            if self.passes == 2:
+                pick(3)
+                pick(invalid)
+            super().idle()
+    kernel = Pick(fw, packets=[mode_packet(1)], passes=2)
+    kernel.run()
+    assert kernel.sent[4:] == [(mode_packet(3), MSG_DONTWAIT)]
+    assert state.pods[0] == 1  # sending a pick isn't the headset confirming it
+
+
+def test_a_partial_airpods_update_preserves_the_last_good_readings(fw):
+    state = Kernel(fw, packets=[mode_packet(4), BATTERY]).run()
+    assert list(state.pods) == [4, 100, 101, 18]  # left, right and case are level + 1
+    assert parse(fw, BATTERY[:6] + b'\x00') == 0  # a header with no readings
+    # An unrelated report can have exactly the right length. Neither it nor a bad
+    # second record may publish even the first battery in the packet.
+    for offset, value in ((4, 3), (6, 12), (8, 1), (9, 1)):
+        packet = bytearray(mode_packet(1))
+        packet[offset] = value
+        assert parse(fw, packet) == 0
+        assert state.pods[0] == 4
+    for offset, value in ((4, 5), (6, 2), (12, 7), (13, 0), (15, 3)):
+        packet = bytearray(BATTERY)
+        packet[9] = 20
+        packet[offset] = value
+        assert parse(fw, packet) == 0
+        assert list(state.pods) == [4, 100, 101, 18]
+    assert parse(fw, BATTERY[:6] + b'\x04' + BATTERY[7:] + BATTERY[-5:]) == 0
+    # Unknown on the right clears just that reading. The next stem report still applies.
+    assert parse(fw, bytes.fromhex('04 00 04 00 04 00 01 02 01 32 00 01')) == 1
+    assert parse(fw, mode_packet(1)) == 1
+    assert list(state.pods) == [1, 100, 0, 18]
+
+
 def test_a_connect_still_under_way_half_a_second_in_is_waited_for(fw):
     """A slow L2CAP connect, completing well inside the pass's second (docs/internals.md), is used: the first wait
     finding it still under way doesn't give it up."""
