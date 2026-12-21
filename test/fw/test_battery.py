@@ -173,7 +173,9 @@ def test_a_refused_history_write_recovers_on_the_next_drop_and_exports_after_reb
     q2.poll(59, minutes=10)
     original = q2.files.files[RECORD]
     q2.files.fail_rename = True
+    attempts = len(fw.calls('fw_rename'))
     q2.poll(58, minutes=10)
+    assert [C.string_at(a[1]) for _, a in fw.calls('fw_rename')[attempts:]] == [RECORD.encode()]
     assert q2.files.files[RECORD] == original
     assert q2.log().endswith('58% | 12:20\n')
 
