@@ -3665,6 +3665,33 @@ def test_another_book_starts_in_the_room_the_held_book_gives_back(saved, fw):
     assert start() == 0
 
 
+def test_a_refused_book_keeps_the_playing_index_until_a_start_fits(saved, fw, mcl):
+    """A start releases the old index. A preload has to fit beside the one still playing."""
+    saved.load([saved.song(b'/b/a.m4b'), saved.song(b'/b/b.m4b')], 0)
+    saved.disk.files['/b/a.m4b'] = mp4(1 << 19)  # 8 MiB
+    saved.disk.files['/b/b.m4b'] = mp4(1 << 20)  # 16 MiB
+    start = fw.fn('playback_start_fits', C.c_int)
+    preload = fw.fn('ringnav_open_preload', C.c_int)
+    fw.mock('stock_open_preload_trampoline', lambda *_: 7)
+
+    def available(kb):
+        saved.disk.files['/proc/meminfo'] = b'MemAvailable: %d kB\n' % kb
+
+    available(40000)
+    assert start() == 1
+    mcl.pos = 1
+    available(16383)  # B plus 8 MiB spare, less A
+    assert start() == 0 and start() == 0  # retrying must not count B as already open
+    available(16384)
+    assert start() == 1
+
+    mcl.prepos = 0
+    available(24575)  # A plus 16 MiB spare, no credit for B
+    assert preload() == 1 and mcl.preload == -1 and not fw.calls('stock_open_preload_trampoline')
+    available(24576)
+    assert preload() == 7 and len(fw.calls('stock_open_preload_trampoline')) == 1
+
+
 def test_a_preload_too_long_is_not_opened(saved, fw, mcl):
     saved.load([saved.song(b'/b/a.flac'), saved.song(b'/b/long.m4b')], 0)
     saved.disk.files['/b/long.m4b'] = mp4(1 << 26)
