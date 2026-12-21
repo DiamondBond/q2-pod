@@ -1,7 +1,40 @@
-"""A failure in the middle of App Store's Update All, followed by a retry from the same page."""
+"""Recover failed App Store updates and retry from the same page."""
 import pytest
 
-from test_e2e_network import STAGING, AppStore, GitHub, Reply, app_zip, installed, w, zipped  # noqa: F401 (fixture)
+from test_e2e_network import STAGING, AppStore, GitHub, Reply, app_zip, installed, s, streaming, w, zipped  # noqa: F401
+
+
+@pytest.mark.parametrize('metadata', ['files', 'tag'])
+def test_a_late_install_failure_rolls_back_the_app_before_a_retry(w, metadata):
+    w.ui.wifi = 3
+    installed(w, extra={'.foo/settings.cfg': b'volume=3'})
+    hub = GitHub(w, 'me/q2-foo Foo\n')
+    hub.release('me/q2-foo', '1.1', app_zip('binary 2', **{'.foo/lib.so': 'new'}))
+    store = AppStore(w)
+    w.ui.run(500)
+    before = w.card.tree()
+    at_failure = []
+
+    def rename(src, dest, *_):
+        if s(dest) == '/mnt/mmc/.q2/store/apps/foo.' + metadata and not at_failure:
+            at_failure.append(w.card.files['/mnt/mmc/.foo/q2-foo'])
+            return -1
+        return w.card.rename(src, dest)
+
+    w.mock('fw_rename', rename)
+    store.press('Foo')
+    w.ui.run(500)
+    assert at_failure == [b'binary 2'] and w.ui.toasts[-1] == "Can't write to the card"
+    assert w.card.tree() == before and STAGING not in w.card.dirs
+    assert store.detail('Foo') == 'Update' and store.update_all() == '1 update'
+
+    store.press('Foo')
+    w.ui.run(500)
+    card = w.card.tree()
+    assert card['.foo/q2-foo'] == b'binary 2' and card['.foo/lib.so'] == b'new'
+    assert card['.foo/settings.cfg'] == b'volume=3' and card['.q2/store/apps/foo.tag'] == b'1.1'
+    assert b'.foo/lib.so' in card['.q2/store/apps/foo.files'].splitlines()
+    assert store.detail('Foo') == 'Installed' and store.update_all() is None and streaming(w) == ['Foo']
 
 
 @pytest.mark.parametrize('fault', ['damaged', 'interrupted'])
