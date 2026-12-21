@@ -287,6 +287,11 @@ int main(int argc, char **argv) {
     assert smpb(audio, itunes(priming=16384))[0] == 16384 + 529
     assert smpb(audio, itunes(remainder=4095))[1] == 4095 - 529
     assert smpb(audio, itunes(remainder=100))[1] == 0
+    # The decoder delay absorbs 529 samples. The next sample must still be held back.
+    for remainder in (529, 530):
+        assert smpb(audio, itunes(remainder=remainder))[1] == remainder - 529
+    for bad in (b'H', b'h', b'`'):
+        assert smpb(audio, itunes().replace(b'086A', b'086' + bad)) is None
     for text in (itunes(priming=16385), itunes(remainder=4096), itunes(samples=0), itunes(samples=1 << 40), b'', b' 0 210 86A',
                  b' 0 210 86A 66486'.replace(b'210', b'00000000000000210'), b'iTunSMPB'):
         assert smpb(audio, text) is None, text
@@ -316,6 +321,17 @@ int main(int argc, char **argv) {
     assert smpb(bytes(vbri_count), itunes()) == (1152 + 1057, 1625, 44100, 2)
     vbri_count[50:54] = struct.pack('>I', 365)
     assert smpb(bytes(vbri_count), itunes()) is None
+    # At 16 kbit/s and 22.05 kHz the VBRI name fits, but its four-byte count
+    # at offset 50 runs into the next frame. The demuxer can hand us both.
+    for pad in (0, 1):
+        frame = bytearray(52 + pad)
+        frame[:4] = bytes([0xff, 0xf3, 0x20 | (pad << 1), 0])
+        frame[36:42] = b'VBRI\0\1'
+        following = bytes(frame[:4]) + bytes(len(frame) - 4)
+        for data in (bytes(frame), bytes(frame) + following):
+            assert found(data) == 2 and parse(data) == (576, 0, 22050, 2)
+            assert smpb(data, itunes()) == (576 + 1057, 1625, 22050, 2)
+        assert smpb(bytes(frame[:-1]), itunes()) is None  # the first frame itself is incomplete
     has_audio = bytearray(counted(366))
     has_audio[10] = 1
     assert smpb(bytes(has_audio), itunes()) is None
