@@ -441,7 +441,7 @@
 │   ├── images/          Your Theme Studio pictures
 │   ├── boot/            Your boot-logo.jpg
 │   ├── custom-sources.list  Your own list of apps
-│   ├── store/           Catalogues, app versions and file lists
+│   ├── store/           Catalogues, versions, file lists and update backups
 │   └── data/
 │       ├── ratings.tsv  Ratings and favourites, with a .1 backup
 │       ├── scrobble.ini Account keys
@@ -634,6 +634,7 @@
     <li>Hold Play/Pause again. Choose <b>Add Selection to Playlist</b> at the top of the menu, then choose a playlist. To start over, choose <b>Cancel Selection</b> instead.</li>
   </ol>
   <p>The Q2 adds both songs and every song between them in list order. It skips folders. You can add up to 500 songs at once. If you see <b>Too many songs to add</b>, the first song stays marked. Choose a closer last song and try again.</p>
+  <p><b>7 of 10 songs in playlist</b> means three songs are still missing. <b>Could not verify playlist</b> means the Q2 could not confirm the count. In either case, choose the same playlist again to retry without reselecting the songs.</p>
   <p>On Q2 Pod 2.0.6, these options use the word <b>Range</b> and appear near the bottom of the menu.</p>
   </div>
   <div class="sub">
@@ -668,7 +669,7 @@
     </tbody>
   </table>
   <ol class="steps" start="3">
-    <li>When the Q2 shows <b>Import Playlists?</b>, select <b>OK</b>.</li>
+    <li>When the Q2 shows <b>Import Playlists?</b>, select <b>OK</b>. Wait for <b>Importing…</b> to disappear before using the Q2 again.</li>
   </ol>
   <p>If there are no playlists, the list always shows. Then, in the two Classic themes, <b>Import Playlists</b> is on the list.</p>
   <div class="sub">
@@ -1182,7 +1183,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
   <p>Choose <a href="#display">Display</a> for brightness and screen time, or <a href="#appearance">Appearance</a> for themes and layout. <a href="#settings-controls">Controls</a> sets up the wheel and buttons. <a href="#powerset">Power</a> includes timers and charging.</p>
   <p>In <b>Date &amp; Time</b>, <b>Automatic Time Set</b> gets the time from Wi-Fi. You can also select <b>Set Time Manually</b> and <b>Time Zone Selection</b>. <b>24-Hour</b> sets the clock in the status bar and on the lock screen to 24-hour time.</p>
-  <p>For a different language, install <b>Languages</b> from the App Store (<a href="#apps">Install apps</a>) and select it in <b>System settings → Language</b>. The Q2 starts again in it. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
+  <p>For a different language, install <b>Languages</b> from the <a href="#apps">App Store</a> and choose your language in <b>System settings → Language</b>. The Q2 restarts. If new menus appear in English after a firmware update, update <b>Languages</b> in the App Store and restart the Q2. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
   <p>Use <a href="#update">System Update</a> for firmware and <a href="#reset">Backup &amp; Reset</a> to save or restore settings. <b>About</b> shows the firmware version and device information. Find <b>Certification</b> there, above <b>Credits</b> and <b>Tips</b>.</p>
   </div>
 
@@ -1483,13 +1484,19 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   </table>
   <ul>
     <li><b>Themes</b> show in <b>System settings → Appearance → Theme</b>, after the four built-in themes. The Themes tab has no <b>Update All</b>: push each theme that shows <b>UPDATE</b>.</li>
-    <li>A theme can have its own fonts and pictures: pictures on the status bar, behind the selected row, under Now Playing and under the lists. Cover Flow, the lock screen and Centred Now Playing keep their own look.</li>
+    <li>A theme can have its own fonts and pictures. In both <b>Left</b> and <b>Centred</b>, themes can move the Now Playing page dots and change the margins and text colours on the lyrics, track details and visualizer pages.</li>
     <li><b>Rockbox</b> shows in Library → Apps. Its themes show when Rockbox is installed, and go with it.</li>
     <li><b>When you remove Spotify</b>, its login and downloads go too.</li>
     <li><b>Home Tunnel</b> lets apps reach your home servers on other Wi-Fi networks. It runs as root to set up those addresses. Copy the <code>.conf</code> file for this Q2 to the top of the card, then open <b>System settings → Network Services → Home Tunnel → Set Up</b>. The app normally moves the file to internal storage. If it warns that the configuration stayed on the card, anyone with the card can use your private key. The app may also fail to reload it. Use <b>Tunnel Config → Forget Config</b> and check the card before sharing it. Add your <b>Home Servers</b> and mark your <b>Home Wi-Fi</b> so apps connect directly there. On another network, try <b>Check Connection</b>. See the <a class="web" href="https://github.com/YoYoGavri/q2-tunnel#set-up">setup guide</a>.</li>
     <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops them until it ends: close a game first. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#addmusic">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
     <li><b>Space:</b> the card must have space for the download, the unpacked files, and 64 MB more.</li>
   </ul>
+  <div class="sub">
+  <h4 id="store-recovery">If an update or removal fails</h4>
+  <p>If an app or theme update fails, the App Store tries to restore the previous files. If you see <b>Check backup in .q2/store</b>, open the card on a computer and <a href="#card">show hidden files</a>. Look in <code>.q2/store</code> for the matching folder ending in <code>.app-old</code> or <code>.theme-old</code>.</p>
+  <p>Copy that folder to your computer and check the copy for files you need. To retry the update, move just that folder out of <code>.q2/store</code>. Leave the other files in place.</p>
+  <p>If removal fails, check that you can write to the card and try again from the same row. The Q2 keeps the active theme or language until removal succeeds.</p>
+  </div>
   </div>
 
   <div class="sec">
