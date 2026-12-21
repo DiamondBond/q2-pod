@@ -1121,6 +1121,28 @@ def classic(fw, st, light=0, **config):
     return Ui(fw)
 
 
+def test_import_playlists_paints_over_the_prompt_before_reading_the_folder(fw, st):
+    from test_nav_loop import Wm
+    ui = classic(fw, st)
+    page = ui.window('playlist_page')
+    confirm = Confirm(fw, ui, ['Import Playlists?'])
+    confirm.paint()
+    ui.top = page  # the dialog has quit but its close is queued for the next idle
+    wm = Wm(fw)
+    ui.nodes[wm.p] = ui.wm
+    fw.mock('window_manager', lambda *_: wm.p)
+    seen = []
+
+    def listing(*_):
+        top = confirm.win.children[-1]
+        seen.append((len(wm.painted), ui.text(top), top.box))
+        return 3
+
+    fw.mock('toolsGetDirectoryM3u8', listing)
+    assert fw.fn('addon_m3u_dir', C.c_int, C.c_char_p, C.c_void_p)(b'/mnt/mmc/_explaylist_data/', None) == 3
+    assert seen == [(1, 'Importing…', (0, 0, 375, 320))]
+
+
 def test_a_confirm_lays_its_buttons_side_by_side_centred_under_its_prompt(fw, st):
     confirm = Confirm(fw, classic(fw, st))
     confirm.paint()

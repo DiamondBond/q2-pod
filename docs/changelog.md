@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.7**:
+  - After you confirm **Import Playlists**, the screen shows **Importing…** until the import finishes.
   - Open **Appearance** directly from **System**. Playback groups related settings together. To show a Library row, turn it on in **Playback → Library & Folders → Show in Library**. Your existing choices carry over.
   - Card themes can move the **Now Playing** page dots, adjust margins and text colours on the lyrics, track details and visualizer pages, and keep **Left** or **Centred** selected while the theme is active.
   - If a switch away from **NOS** reaches only some of the DACs, the Q2 tries your chosen filter again the next time they power up.

@@ -335,11 +335,25 @@ static int import_row(void *r) {
     return path && listed(path);
 }
 
+/* The confirmation has quit, so get_top_window skips it, but stock closes it on the next
+ * idle. Paint over it now: importPlayList reads the folder and tags on the UI thread. */
+static void importing(void) {
+    widget_t *wm = window_manager(), *win = widget_lookup(wm, "confirminfo_dialog", 0);
+    if (!win) return;
+    widget_t *label = text(win, 0, 0, I(win, W_W), I(win, W_H));
+    if (!label) return;
+    widget_set_prop_int(label, "style:normal:bg_color", (int)0xff000000u);
+    widget_set_text_utf8(label, tr("Importing…"));
+    widget_invalidate_force(win, (void *)0);
+    ringnav_wm_paint(wm);
+}
+
 /* M3U_DIR_CALL: importPlayList's listing of LIB_DIR's playlists; while a card app's request
  * imports, only the files it named, so the user's own exports there aren't imported again over
  * playlists edited since. Stock's own Import Playlists row gets the whole folder. */
 int addon_m3u_dir(const char *dir, void *dq) {
     ringnav_wdt_long(); /* the import reads every listed song's tags next, on this thread */
+    if (!libup.only) importing();
     int n = toolsGetDirectoryM3u8(dir, dq);
     return libup.only ? (int)songs_keep(dq, deque_size(dq), import_row) : n;
 }

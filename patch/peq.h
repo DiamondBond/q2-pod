@@ -334,6 +334,7 @@ typedef struct {
 
 /* The payload's shared helpers: coverflow.c's pages, hashes and worker, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
+int ringnav_wm_paint(widget_t *wm);
 /* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
 int disc_head(void *list, unsigned i); /* 1 when row i starts a disc */
 void disc_caption(widget_t *item, void *r, int right, int centred);
