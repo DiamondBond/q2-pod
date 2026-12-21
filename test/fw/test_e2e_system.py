@@ -1517,6 +1517,40 @@ def test_a_state_record_not_written_whole_leaves_the_last_one(q2):
 
 # The headset (docs/internals.md#headset-controls-and-volume).
 
+def test_a_fast_reconnect_discards_the_old_headsets_keys_before_the_new_links_first_play(q2):
+    from test_headset import PLAYKEY, PLAYPAUSE, hs, queue, threads
+
+    fw = q2.fw
+    threads(fw)
+    q2.status, q2.way = PLAYING, 1
+    q2.var('g_bluetoothflag').value = 1
+    link = q2.var('bt_linkstatus')
+    link.value = 1
+    q2.loop()
+    worker = hs(fw)
+    assert worker.running and worker.worker_generation == worker.generation
+    queue(fw, PLAYKEY, PLAYPAUSE)
+    link.value = 0
+    q2.loop()
+    assert q2.status == PAUSED and len(fw.calls('stock_pause_trampoline')) == 1
+
+    # The old worker hasn't observed the disconnect yet. It must not feed the new link.
+    link.value = 1
+    q2.loop()
+    assert worker.worker_generation != worker.generation and q2.status == PAUSED
+    worker.running = 0
+    q2.loop()
+    assert worker.worker_generation == worker.generation and worker.head == worker.tail
+    assert q2.status == PAUSED and len(fw.calls('stock_pause_trampoline')) == 1
+
+    queue(fw, PLAYKEY)  # automatic Play on the new connection
+    q2.loop(ms=300)
+    assert q2.status == PAUSED
+    queue(fw, PLAYKEY)  # the listener's own press
+    q2.loop(ms=300)
+    assert q2.status == PLAYING and len(fw.calls('stock_pause_trampoline')) == 2
+
+
 def test_a_car_connects_sends_play_and_takes_a_dashboard_press_on_each_trip(q2):
     from test_headset import PLAYKEY, PLAYPAUSE, hs, queue
 
