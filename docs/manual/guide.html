@@ -446,7 +446,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>On the Q2, select <b>Library → Update Library → Scan music now</b>.</li>
   </ol>
   <p>To copy through Wi-Fi, select <b>System settings → Network Services → Wi-Fi File Transfer</b>. Open the address that it shows in a browser. <b>Upload Folder</b> keeps your folders.</p>
-  <p>After the first scan, <b>Scan music now</b> reads only the songs that are new or changed. It removes the songs that are not on the card. If a change to a song does not show, select <b>Library → Update Library → Full scan</b>, which reads all the songs again.</p>
+  <p>After the first scan, <b>Scan music now</b> reads new or changed songs and removes songs missing from the card. If the scan stops early, check the card and try again. If a change still does not show, <b>Library → Update Library → Full scan</b> rebuilds the library by reading all the songs again.</p>
   <p>The Library shows all the songs that the scan finds. The Q2 keeps settings, ratings, play counts and resume points in its own memory. They stay when you change the card.</p>
   <div class="sub">
   <h3>Sync a folder over Wi-Fi</h3>
@@ -593,7 +593,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td>Browse</td><td>Turn the wheel and lift your thumb to settle on a cover. Or swipe and tap to stop a flick.</td></tr>
       <tr><td>Move a cover to the middle</td><td>Turn slowly until it is in the middle, or tap it.</td></tr>
-      <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover.</td></tr>
+      <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
       <tr><td>Move quickly</td><td>Turn quickly. The speed increases to 20 albums a second, and the Album and Artist sorts go by first letter, shown large. Turn slowly to go album by album.</td></tr>
       <tr><td>Rate, queue or add an album to favourites</td><td>Hold Play/Pause on it. You can also go to the album’s artist.</td></tr>
       <tr><td>Change the sequence</td><td>Hold Play/Pause on a cover. Select <b>Sort</b>, the last row, then the sequence. The cover stays in the middle.</td></tr>
@@ -1346,7 +1346,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td>Style</td><td><b>Theme</b> (default) follows your theme. Choose Minimal, Modern or Classic to use that bar in every theme.</td></tr>
+      <tr><td>Style</td><td><b>Theme</b> follows your theme. Classic Modern starts with <b>Minimal</b>. The other built-in themes start with <b>Theme</b>. Choose Minimal, Modern or Classic to use that bar in every theme.</td></tr>
       <tr><td>Battery</td><td>Icon (default), Percent, Icon + Percent (not Classic) or Percent Inside.</td></tr>
       <tr><td>Time in Title</td><td><b>Only on Home</b> shows the clock on the left of the status bar in place of the wordmark on the main menu. This is the default on a new player and when you first choose Classic Modern. <b>On</b> shows the clock on other pages too. <b>Off</b> gives page titles the space.</td></tr>
       <tr><td>Show Wordmark</td><td>Shows Q2 Pod on Home. Only on Home turns this off. Turning it back on switches Time in Title to Off.</td></tr>
@@ -1566,7 +1566,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <div class="sub">
   <h3 id="store-recovery">If an update or removal fails</h3>
   <p>If an app or theme update fails, the App Store tries to restore the previous files. If you see <b>Check backup in .q2/store</b>, open the card on a computer and <a href="#card">show hidden files</a>. Look in <code>.q2/store</code> for the matching folder ending in <code>.app-old</code> or <code>.theme-old</code>.</p>
-  <p>Copy that folder to your computer and check the copy for files you need. To retry the update, move just that folder out of <code>.q2/store</code>. Leave the other files in place.</p>
+  <p>Copy the backup and the current app or theme folder to your computer first. An <code>.app-old</code> backup can contain only some files. Replacing the whole app with it could erase saved data. To retry the update, move just the backup out of <code>.q2/store</code>. Leave the other files in place.</p>
   <p>If you see <b>Removal incomplete. Try again</b>, some files may already be gone. Check that you can write to the card, then retry from the same row. The Q2 keeps the active theme or language until removal succeeds.</p>
   </div>
   </div>
