@@ -943,6 +943,47 @@ def test_gapless_takes_over_the_next_opened_ahead_and_a_play_next_closes_a_stale
     assert q.gapless == q.preloads[1:] == [ALPHA + '02 Noon.flac', ALPHA + '03 Dusk.flac']  # the rest seamless
 
 
+@pytest.mark.parametrize('retry', [False, True])
+def test_a_folder_speed_change_with_a_gapless_track_open_only_replaces_it_after_a_save(q2, restart, retry):
+    q = q2(*music_card())
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
+    q.mcl.fd = 7
+    q.update()
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Dawn')
+    q.call('mclSetPlaySpeed', 2)
+    q.play_for(SONG - 6)
+    noon, dusk = ALPHA + '02 Noon.flac', ALPHA + '03 Dusk.flac'
+    assert q.preloads == [noon]
+    files = q.disk.files
+    speed, = [path for path in files if path.startswith('/mnt/data/ringnav-speed-')]
+    saved = files[speed]
+
+    def rename(src, dst, *_):
+        return -1 if C.string_at(dst) == speed.encode() else q.disk.rename(src, dst)
+
+    q.fw.mock('fw_rename', rename)
+    before = len(q.speeds)
+    q.call('mclSetPlaySpeed', 3)
+    assert q.toasts[-1] == 'Could not save folder speed' and q.speeds[before:] == [2]
+    assert files[speed] == saved and speed + '.tmp' not in files and not q.sent
+    q.fw.mock('fw_rename', q.disk.rename)
+    if retry:
+        q.call('mclSetPlaySpeed', 3)
+        assert q.sent == [rb'{mcl-closegapless\null}'] and files[speed] != saved
+
+    q.play_for(6 + SONG)
+    assert q.opened == [ALPHA + '01 Dawn.flac', noon, dusk]
+    assert q.gapless == ([dusk] if retry else [noon, dusk])
+    assert q.speeds[-1] == (3 if retry else 2)
+    q = restart(q)
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Dawn')
+    assert q.speeds == [3 if retry else 2]
+
+
 def test_a_folders_speed_holds_across_its_tracks_and_the_next_folder_plays_at_its_own(q2):
     files, tags = music_card()
     q = q2(files, tags)
