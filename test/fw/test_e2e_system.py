@@ -684,15 +684,35 @@ def test_home_takes_a_new_layout_at_once_and_boots_into_it(q2):
     assert shown[w['slide_menu']] and not shown[w['list_view_home']] and not shown[w['img_homeart']]
 
 
-@pytest.mark.parametrize('group, choice, row', [('Home Screen', 'Carousel', 'Show Folder'),
-                                                ('Now Playing', 'Left', 'Fade Buttons')])
-def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, group, choice, row):
+@pytest.mark.parametrize('group, choice, row, via_theme', [
+    ('Home Screen', 'Carousel', 'Show Folder', False),
+    ('Now Playing', 'Left', 'Fade Buttons', False),
+    ('Now Playing', 'Left', 'Fade Buttons', True),
+])
+def test_return_to_layout_after_centre_return(q2, group, choice, row, via_theme):
     from test_nav_lists import Widget
 
     appearance(q2, group)
     screen = q2.screen
     first = screen.top
     view = screen.lookup(first, 'scroll_view_display')
+
+    def back_to_first():
+        while screen.top != first:
+            closed = set(screen.subtree(screen.top))
+            for w, evt, fn, ctx in screen.handlers:
+                if w in closed and evt == O['EVT_DESTROY']:
+                    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
+            screen.back()
+
+    if via_theme:
+        screen.click('Layout')  # Minimal will remember Centred
+        appearance(q2)
+        screen.click('Theme')
+        screen.click('Modern')
+        back_to_first()
+        screen.click('Layout')  # Left in Modern
+        assert screen.row('Layout') == 'Layout: Left'
 
     # The first paint after Return replaces an offscreen selection. Centred adds two rows above Animate.
     height = O['SET_ROW']
@@ -737,15 +757,16 @@ def test_return_to_layout_after_opening_the_same_group_with_centre_return(q2, gr
     assert screen.button('Layout') == layout  # ordinary returns keep the existing rows
     q2.fw.fn('centre_return_open', None, C.c_void_p, C.c_int)(first, 15)  # System Settings
     screen.click('Appearance')
-    screen.click(group)
-    screen.click('Layout')
-    while screen.top != first:
-        closed = set(screen.subtree(screen.top))
-        for w, evt, fn, ctx in screen.handlers:
-            if w in closed and evt == O['EVT_DESTROY']:
-                C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
-        screen.back()
+    if via_theme:
+        screen.click('Theme')
+        screen.click('Minimal')
+    else:
+        screen.click(group)
+        screen.click('Layout')
+    back_to_first()
     foreground()
+    if via_theme:
+        assert screen.button('Layout') == layout and screen.row('Layout') == 'Layout: Centred'
     assert screen.props[view]['_ringnav_count'] == len(visible())
     q2.fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view, C.create_string_buffer(0x100))
     assert screen.props[view]['_ringnav_index'] == len(visible()) - 1

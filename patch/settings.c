@@ -1488,19 +1488,19 @@ static int layout_front(void *ctx, event_t *event) {
     int sub = (int)(long)ctx;
     widget_t *win = P(event, EVENT_TARGET);
     widget_t *label = sub == DISPLAY_HOME ? pinned_label : sg.pod_label[POD_COVERMODE];
-    if (window_of(label) == win) return 0;
     widget_t *view = widget_lookup(win, "scroll_view_display", 1);
-    if (view) {
+    if (!view) return 0;
+    if (window_of(label) != win) {
         /* Map the selection back to the full list before the new layout hides its rows. */
         for (unsigned i = 0, n = widget_count_children(view); i < n; ++i)
             list_row_show(widget_get_child(view, i), 1);
         widget_destroy_children(view);
         layout_rows(view, sub);
         widget_layout(view);
-        /* Reveal the saved row before paint replaces an offscreen selection. */
-        int sel = widget_get_prop_int(view, SEL, -1), count = widget_get_prop_int(view, COUNT, -1);
-        if (sel >= 0 && sel < count) ringnav_select(view, sel, count);
     }
+    /* A live theme switch can also move the selected row offscreen without rebuilding it. */
+    int sel = widget_get_prop_int(view, SEL, -1), count = widget_get_prop_int(view, COUNT, -1);
+    if (sel >= 0 && sel < count) ringnav_select(view, sel, count);
     return 0;
 }
 
