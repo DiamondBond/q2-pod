@@ -213,7 +213,8 @@ def main():
         boot(); check({2, 4, 6, 7, 11})
         # A cut or malformed rules file, or none, fails open, until the next scan.
         text = rules.read_bytes()
-        for bad in (text[:-1], text[:text.index(b'\n') + 3], b'x' + text[1:], text[:1] + b'x' + text[1:], None):
+        for bad in (text[:-1], text[:text.index(b'\n') + 3], b'x' + text[1:], text[:1] + b'x' + text[1:],
+                    b'0/mnt/mmc/Music\0/Album\n' + text, None):  # a NUL must not hide the whole parent
             if bad is None: rules.unlink()
             else: rules.write_bytes(bad)
             boot(); check(set())
@@ -232,6 +233,19 @@ def main():
         unhide = marker('Needledrop/Keep/Hide', '.database.unignore')
         refresh(); check({2, 4, 7, 9, 11})
         hidden.unlink(); unhide.unlink()
+        # After a restart, Era's grouping and its outer query must use the same snapshot.
+        # Only one of the two tracks on Shared is visible. A quoted tag can itself contain
+        # the placeholder, even after an apostrophe escaped the way stock escapes it.
+        hide = marker('Singles', '.DATABASE.IGNORE')
+        keep = marker('Singles/Nested', '.Database.Unignore')
+        backup = marker('Music', 'Database.ignore.bak')
+        refresh()
+        hide.unlink(); keep.unlink(); backup.unlink()
+        boot(); check({1, 4, 6, 7, 11, 13})
+        sql = ("select id, 'DJ''s "+TOKEN+"' from songtable where "+TOKEN+
+               " and album in (select album from songtable where "+TOKEN+" group by album having count(*)=1)")
+        assert set(db.execute(expand(sql))) == {(i, "DJ's "+TOKEN) for i in (0, 2, 3, 5, 8, 9, 10, 12)}
+        refresh(); check({2, 4, 6, 7, 11})
         # A filesystem that doesn't say what an entry is: folders are told by stat, symlinks still not followed.
         shim = tmp/'shim.h'
         shim.write_text('''#include <dirent.h>
