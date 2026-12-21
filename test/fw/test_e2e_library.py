@@ -964,8 +964,9 @@ def test_a_folder_speed_change_with_a_gapless_track_open_only_replaces_it_after_
         return -1 if C.string_at(dst) == speed.encode() else q.disk.rename(src, dst)
 
     q.fw.mock('fw_rename', rename)
+    before = len(q.speeds)
     q.call('mclSetPlaySpeed', 3)
-    assert q.toasts[-1] == 'Could not save folder speed' and q.speeds[-1] == 2
+    assert q.toasts[-1] == 'Could not save folder speed' and q.speeds[before:] == [2]
     assert files[speed] == saved and speed + '.tmp' not in files and not q.sent
     q.fw.mock('fw_rename', q.disk.rename)
     if retry:
