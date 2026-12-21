@@ -949,6 +949,40 @@ def test_leaving_system_update_cancels_its_download_and_keeps_what_came(w):
     assert len(w.net.asked) == 3 and not w.calls('fwupdate_tf')
 
 
+@pytest.mark.parametrize('leave', [False, True], ids=['cancel', 'leave-page'])
+def test_cancel_during_update_readback_preserves_the_old_release_until_retry(w, leave):
+    w.ui.wifi = 3
+    w.card.put(TAR, b'previous release', count=False)
+    page = SystemUpdate(w)
+    releases(w)
+
+    def read(out, size, n, f, *_):
+        handle = w.card.handles[f]
+        if handle.path == PART and not handle.at:
+            # The transfer has finished. Cancel as the worker reads the file back from the card.
+            if leave:
+                w.ui.destroy(page.page)
+            else:
+                page.press()
+        return w.card.fread(out, size, n, f)
+
+    w.mock('fw_fread', read)
+    page.press()
+    w.ui.run(500)
+    assert w.ui.toasts == ['Download cancelled'] and not w.calls('fwupdate_tf')
+    assert w.card.files[TAR] == b'previous release'
+    assert w.card.files.get(PART) == (UPDATE_TAR if leave else None)
+
+    w.mock('fw_fread', w.card.fread)
+    if leave:
+        page = SystemUpdate(w)
+    page.press()
+    w.ui.run(500)
+    assert w.net.asked.count(ASSET) == (1 if leave else 2)
+    assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files
+    assert len(w.calls('fwupdate_tf')) == 1
+
+
 def test_a_download_that_ends_as_the_page_closes_says_where_it_is(w):
     w.ui.wifi = 3
     page = SystemUpdate(w)
