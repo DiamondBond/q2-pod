@@ -31,7 +31,7 @@ const keywords = [
   ['bt-settings', 'receive audio', 'echo show receiver phone speaker'],
   ['airpods', 'noise cancellation', 'anc transparency'],
   ['power', 'the q2 shuts down', 'battery drain draining life screen off overnight'],
-  ['powerset', 'charge limit', 'charging stops 80 percent'],
+  ['charging', 'charge limit', 'charging stops 80 percent'],
   ['scrobble', 'scan the code', 'link lastfm qr code display error'],
   ['scrobble', 'a scrobble is', 'scrobble scrobbling'],
   ['scrobble', 'save a plain', 'scrobble.ini missing uploads'],
@@ -58,6 +58,7 @@ const keywords = [
   ['book-chapters', 'files without drm', 'm4b chapters'],
   ['eq', 'parametric', 'peq equalizer equaliser'],
   ['eqimport', 'autoeq', 'autoeq apo presets'],
+  ['hide', 'old Hide', 'hide favorites hidden library rows'],
   ['appearance', 'minimal', 'themes skins change custom'],
   ['appearance', 'startup screen', 'boot animation gif'],
   ['display', 'screen off time', 'screensaver timeout'],
@@ -72,7 +73,8 @@ const keywords = [
   ['settings-controls', 'Shortcut Gesture', 'shortcut gesture centre return'],
   ['menus', 'press and release', 'qs'],
   ['menus', 'tap wi-fi', 'wifi settings network'],
-  ['c9', 'install languages', 'language fonts characters missing text'],
+  ['system-settings', 'network services', 'network services'],
+  ['system-settings', 'install languages', 'language fonts characters missing text'],
   ['tips', 'wheel too fast', 'tips wheel sensitivity']
 ];
 
