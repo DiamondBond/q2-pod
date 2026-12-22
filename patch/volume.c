@@ -109,7 +109,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (qs && tk_strcmp(widget_get_prop_str(qs, "name", ""), "statusbar_dialog")) qs = (void *)0;
     int qs_dy = qs ? I(qs, W_Y) - I(top, W_Y) : 0;
     rect_t area, bar, text, lo, hi, progress;
-    int beside = 0, custom = 0;
+    int beside = 0, custom = 0, px = np ? card_volume_px() : VOL_PANEL_PX;
     if (np) {
         widget_t *slider = st.np_slider, *times = st.np_elapsed;
         int dy = I(st.np_win, W_Y) - I(top, W_Y), y = dy + I(slider, W_Y),
@@ -127,6 +127,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             hi = remain ? (rect_t){ I(remain, W_X), dy + I(remain, W_Y), I(remain, W_W),
                                     I(remain, W_H) }
                         : lo;
+        }
+        if (!beside && px > text.h) {
+            text.y = clamp_step(dy, dy + I(st.np_win, W_H) - px - 2, ty + (text.h - px - 2) / 2);
+            text.h = px + 2;
+            area.h = text.y + text.h - y;
         }
         if (custom) {
             area = (rect_t){ 0, dy, text.w, I(st.np_win, W_H) };
@@ -229,11 +234,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             vd.vol_drawn = -1;
             return;
         }
-        int dy = I(st.np_win, W_Y) - I(top, W_Y) + I(P(dots, W_PARENT), W_Y);
-        int cent = np_centred(), px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
-        rect_t pct = { 0, dy + I(dots, W_Y) + I(dots, W_H) / 2 - px / 2 - (cent ? 0 : 2),
-                       I(st.np_win, W_W), px + 4 },
-               clip;
+        int dy = I(st.np_win, W_Y) - I(top, W_Y), cent = np_centred();
+        if (!px) px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
+        int y = dy + I(P(dots, W_PARENT), W_Y) + I(dots, W_Y) + I(dots, W_H) / 2;
+        rect_t pct = { 0, y - px / 2 - (cent ? 0 : 2), I(st.np_win, W_W), px + 4 }, clip;
+        pct.y = clamp_step(dy, dy + I(st.np_win, W_H) - pct.h, pct.y);
         k = put_num(s, (unsigned)vol_part(100, level, max));
         s[k++] = '%';
         /* White, which the text setter (ui_ink) flips to the ink on Light Mode's paper, as the
@@ -246,5 +251,5 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         return;
     }
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));
-    draw_centred(canvas, s, k, &text, np ? NP_TIMES_PX : VOL_PANEL_PX, 0xffffffff);
+    draw_centred(canvas, s, k, &text, px ? px : NP_TIMES_PX, 0xffffffff);
 }

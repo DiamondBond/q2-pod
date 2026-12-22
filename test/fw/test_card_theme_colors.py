@@ -45,21 +45,49 @@ def load(fw, card, data, theme='compact', **config):
     return start(fw, THEME=INDEX[theme], **config)
 
 
-@pytest.mark.parametrize('layout', [0, 1, 2])
-def test_only_left_uses_the_card_volume_track_and_clears_the_original_bar(fw, card, st, world, layout):
+@pytest.mark.parametrize('layout, rule', [(0, b''), (1, b''), (2, b''), (1, b'playing lock centred'), (2, b'playing icons keep')])
+def test_the_card_volume_track_needs_an_opt_in_on_centred(fw, card, st, world, layout, rule):
     from test_nav_paint import volume, vol_paint
-    load(fw, card, theme_file(b'page playing_page', b'move slider_vol 500 500', b'size slider_vol 100 20'),
+    load(fw, card, theme_file(rule, b'page playing_page', b'move slider_vol 500 500', b'size slider_vol 100 20'),
          'minimal', NPCENTRED=layout)
     dialog, vol, _ = volume(fw, world, st, 50, under='playing_page', np=True)
-    st('np_open_layout').value = layout
+    st('np_open_layout').value = fw.fn('np_layout', C.c_int)()
     world.box(st('np_win', C.c_void_p).value, 0, 30, 375, 290)
     canvas = vol_paint(fw, dialog)
-    if layout == 0:
+    if layout == 0 or rule:
         assert (66, 283, 243, 4, rgba(0)) in canvas.fills  # the entire progress track
         assert world.at(vol) == (0, 30, 375, 290)
         assert [r for r, *_ in canvas.rounded] == [(275, 316, 100, 4), (275, 316, 50, 4)]
     else:
         assert canvas.rounded[0][0] == (66, 283, 243, 4)
+
+
+@pytest.mark.parametrize('value', [b'7', b'29', b'-12', b'12px', b'11 12', b' 11', b'4294967304', b'9' * 120])
+def test_bad_volume_font_leaves_the_last_valid_size(fw, card, value):
+    load(fw, card, theme_file(b'volume font 8', b'volume font ' + value, nl=b'\r\n'))
+    size = fw.fn('card_volume_px', C.c_int)
+    assert size() == 8
+    assert parse(fw, theme_file(b'name NoSize')) and size() == 0
+
+
+@pytest.mark.parametrize('centred, moved, value', [(False, False, 'Volume 37'), (True, False, '37%'), (True, True, 'Volume 37')])
+def test_volume_font_keeps_the_layout_s_readout_and_fits_the_window(fw, card, st, world, centred, moved, value):
+    from test_nav_paint import volume, vol_paint
+    load(fw, card, theme_file(b'playing lock centred' if centred else b'playing lock left', b'volume font 28',
+                              b'page playing_page', b'hide slide_indicator1', b'move slider_play 66 245' if moved else b''))
+    dialog, vol, _ = volume(fw, world, st, under='playing_page', np=True, beside=centred)
+    win = st('np_win', C.c_void_p).value
+    st('np_open_layout').value = int(centred)
+    fw.fn('np_centred_open', None, C.c_void_p)(win)
+    dots = world.add(win, 'slide_indicator1', 'slide_indicator', box=(0, 310, 375, 10))
+    world[dots].visible = 0
+    canvas = vol_paint(fw, dialog)
+    (words, rect, _, font), = canvas.texts
+    assert words == value and font[1] == 28 and rect[3] >= 28
+    assert 0 <= rect[1] <= 320 - rect[3] and not world[dots].visible
+    if not centred:
+        _, y, _, h = world.at(vol)
+        assert y + h >= rect[1] + rect[3]
 
 
 # The reader

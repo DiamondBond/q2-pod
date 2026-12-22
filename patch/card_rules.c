@@ -51,7 +51,7 @@ static const char *const pages[] = { "playing_page", "saverscreen_page", "home_p
  * JPEGs' numbers (1 on), arts how many; and its turn: slot the one checked + 1, shown its
  * picture's number (0: refused), url its name. All zero: no rules. */
 static struct {
-    unsigned char flags[ROWS], font[ROWS], page, arts, art[24], shown;
+    unsigned char flags[ROWS], font[ROWS], page, arts, art[24], shown, vol_px;
     short box[ROWS][4], secs;
     char words[ROWS - HOME][41], url[sizeof ART_URL];
     unsigned slot, ink[ROWS];
@@ -139,6 +139,10 @@ void card_rule_line(const char *q) {
         return;
     }
     int v[2];
+    if (k == 3 && is(w[0], n[0], "volume") && is(w[1], n[1], "font")) {
+        if (card_whole(w[2], n[2], v) && v[0] >= 8 && v[0] <= 28) cr.vol_px = (unsigned char)v[0];
+        return;
+    }
     if (k == 3 && is(w[0], n[0], "homeart")) {
         unsigned i = 0;
         while (i < n[2] && (w[2][i] == 'j' || w[2][i] == 'g')) ++i;
@@ -203,7 +207,7 @@ void card_rules_clear(void) {
  * st.card_rules, which the hooks read first, and Home's into card_home, which coverflow_home.c
  * reads; both, 0 for none. */
 int card_rules_used(void) {
-    st.card_rules = card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
+    st.card_rules = cr.vol_px || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
         if (cr.flags[i] | cr.font[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
@@ -491,6 +495,7 @@ int card_rules_bar_moved(void) {
     return card_playing_layout() &&
            ((cr.flags[ELAPSED] | cr.flags[REMAIN] | cr.flags[PLAY_BAR]) & (CR_MOVE | CR_SIZE));
 }
+int card_volume_px(void) { return card_playing_layout() ? cr.vol_px : 0; }
 /* The volume track follows the progress track, including its thickness. A rule
  * can give it its own origin and width in Now Playing's coordinates. */
 int card_rules_vol(rect_t *bar, int dy) {
