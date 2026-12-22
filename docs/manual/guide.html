@@ -1315,7 +1315,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips the startup animation and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
       <tr><td>Show Both Ends</td><td>Off by default. Turn it on to put the ellipsis in the middle of long list titles, so you can tell <b>Mozart…Vol. 3</b> from <b>Mozart…Vol. 4</b>.</td></tr>
       <tr><td>Row Art</td><td>Classic and Classic Modern show album covers in taller rows by default. Turn this off for one-line rows. Changing this setting restarts the Q2.</td></tr>
-      <tr><td>Startup Screen</td><td>Appears when a GIF is available or selected. Copy a GIF to <code>bootanimations</code> on the card and pick it here to play it each time the Q2 starts. Use 375 × 320 pixels, up to 512 KB, 3 seconds and 30 frames per second. Off by default.</td></tr>
+      <tr><td>Startup Screen</td><td>Appears when a video clip is available or an animation is in use. Copy a clip to <code>bootanimations</code> on the card and pick it here to play it each time the Q2 starts. Use an H.264 MP4 of 376 × 320 pixels, up to 1 MB, 5 seconds and 25 frames per second, with no sound. <a class="web" href="https://github.com/DiamondBond/q2-pod/blob/main/docs/boot.md#startup-animation">One FFmpeg command</a> makes one from any video. Off by default.</td></tr>
     </tbody>
   </table>
   </div>

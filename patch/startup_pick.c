@@ -1,122 +1,142 @@
 /* System → Appearance → Startup Screen's picker (settings.c ringnav_display, as Shortcut's):
- * Default, then the card's GIFs in bootanimations by file name, the one in use ticked. A GIF past
- * the limits (startup_fits) is refused with a toast as it is picked; one within them is copied as
- * it is (busybox cp) into the slot BOOT_GIF does not name, as SP_GIF, and S90play plays it at its
- * own rate, turned a quarter clockwise as the splash is stored (build.py BOOT_PLAY_GIF). A UI timer
- * watches the child (startup_poll): once the copy is whole a second child, busybox sync, puts it on
- * flash; then BOOT_GIF names the slot and the GIF (blob_io: a .tmp, fsync, rename) and the other
- * slot goes. Default removes BOOT_GIF, then both slots. A slot saved before this holds JPEG frames
- * (001.jpg on), which S90play still plays and slot_clear removes.
- * ponytail: the card file is read twice, by the check and by cp, so a file changed between them
- * is copied unchecked, killed past SP_GIF_MAX; the boot's ffmpeg plays whatever it holds, cropped
- * to the screen and cut at the boot's bound. */
+ * Default, then the card's MP4 clips in bootanimations by file name, the one in use ticked. A clip
+ * past the limits (startup_fits) is refused with a toast as it is picked; one within them is copied
+ * as it is (busybox cp) into the slot BOOT_GIF does not name, as BOOT_CLIP_FILE, and S90play plays
+ * it at its own rate, turned a quarter clockwise as the splash is stored (build.py BOOT_PLAY_CLIP).
+ * A UI timer watches the child (startup_poll): once the copy is whole a second child, busybox sync,
+ * puts it on flash; then BOOT_GIF names the slot and the clip (blob_io: a .tmp, fsync, rename) and
+ * the other slot goes. Default removes BOOT_GIF, then both slots. A slot saved before this holds a
+ * GIF (BOOT_GIF_FILE) or JPEG frames (001.jpg on), which S90play still plays and slot_clear
+ * removes. ponytail: the card file is read twice, by the check and by cp, so a file changed between
+ * them is copied unchecked, killed past SP_CLIP_MAX; the boot's ffmpeg plays whatever it holds,
+ * cropped to the screen and cut at the boot's bound. */
 #include "navigation.h"
 
 #define SP_DIR "/mnt/mmc/bootanimations"
 #define SP_ROWS 32
 #define SP_NAME 96
-#define SP_GIF_MAX (512u << 10)
-#define SP_W 375
+#define SP_CLIP_MAX (1u << 20)
+/* one column past the screen's 375, which fbdev leaves out: H.264's 4:2:0 sizes are even */
+#define SP_W 376
 #define SP_H 320
-#define SP_CS BOOT_GIF_CS /* 3 s in all, in a GIF's hundredths */
-/* Each frame shown 1/30 s or more: 3.33 hundredths, so a 30 fps GIF's 3s and 4s pass */
-#define SP_MIN_CS 3
-#define SP_GIF BOOT_GIF_FILE /* the slot's copy, which BOOT_PLAY_GIF plays */
+#define SP_FPS 25 /* on average, and BOOT_CLIP_S seconds in all */
 /* the JPEG frames a slot held before (001.jpg to 046.jpg), removed with it */
 #define SP_FRAMES 46
-/* /mnt/data's room (17.7 MB in all) for a copied GIF beside an old slot's frames: theme_pick.c's 2
- */
+/* /mnt/data's room (17.7 MB in all) for a copied clip beside the other slot's: theme_pick.c's 2 */
 #define SP_ROOM_MB 5
 /* cp's time, killed past it; sync's is FF_WAIT_MS */
 #define SP_WAIT_MS 30000
 #define SP_POLL_MS 100
 
-enum { SP_IDLE, SP_CONVERT, SP_SYNC };
+enum { SP_IDLE, SP_COPY, SP_SYNC };
 static struct {
-    char names[SP_ROWS][SP_NAME]; /* the rows' GIFs, a row's ctx its place (-1 Default) */
-    char name[SP_NAME];           /* the job's GIF, for BOOT_GIF */
+    char names[SP_ROWS][SP_NAME]; /* the rows' clips, a row's ctx its place (-1 Default) */
+    char name[SP_NAME];           /* the job's clip, for BOOT_GIF */
     unsigned timer, at;           /* the job's poll; when its child started, or was killed */
-    int step, pid, killed, big;   /* big: the copy passed SP_GIF_MAX, said as its own failure */
+    int step, pid, killed, big;   /* big: the copy passed SP_CLIP_MAX, said as its own failure */
     char slot;                    /* the job's slot, 'a' or 'b' */
 } sp __attribute__((section(".scratch")));
 
-/* The GIF's sub-blocks from *i, which ends past their terminator: 0 when they run off its end. */
-static int sub_blocks(const unsigned char *b, unsigned n, unsigned *i) {
-    while (*i < n) {
-        unsigned k = b[(*i)++];
-        if (!k) return 1;
-        if (k > n - *i) return 0;
-        *i += k;
-    }
-    return 0;
+static unsigned be32(const unsigned char *b) {
+    return (unsigned)b[0] << 24 | (unsigned)b[1] << 16 | (unsigned)b[2] << 8 | b[3];
 }
 
-/* A GIF the picker takes: whole to its trailer, a 375x320 screen, every frame in it, each shown
- * SP_MIN_CS or more and SP_CS in all. A delay under 2 hundredths reads as 10, and a frame without
- * a graphic control of its own is 10, as ffmpeg's GIF reader resets the delay after each frame. */
-static int startup_fits(const unsigned char *b, unsigned n) {
-    if (n < 13 || (memcmp(b, "GIF87a", 6) && memcmp(b, "GIF89a", 6)) ||
-        (b[6] | b[7] << 8) != SP_W || (b[8] | b[9] << 8) != SP_H)
-        return 0;
-    unsigned i = 13, frames = 0, total = 0, delay = 10;
-    if (b[10] & 0x80) i += 3u << ((b[10] & 7) + 1); /* the global colour table */
-    while (i < n) {
-        unsigned c = b[i++];
-        if (c == 0x3b) return frames > 0;
-        if (c == 0x21) { /* an extension: a graphic control's delay, the others passed */
-            if (i >= n) return 0;
-            if (b[i] == 0xf9 && n - i >= 6 && b[i + 1] == 4) delay = b[i + 3] | b[i + 4] << 8;
-            ++i;
-            if (!sub_blocks(b, n, &i)) return 0;
-            continue;
+/* The first MP4 box path names under [b, *end), four letters a level: its content, *end where that
+ * ends. 0 when it isn't there, or a box before it runs past its parent. */
+static const unsigned char *box(const unsigned char *b, const unsigned char **end,
+                                const char *path) {
+    for (; *path; path += 4) {
+        for (;; b += be32(b) == 1 ? be32(b + 12) : be32(b)) {
+            unsigned left = (unsigned)(*end - b), head = 8;
+            if (left < 8) return 0;
+            unsigned size = be32(b);
+            if (size == 1) { /* 64 bits */
+                if (left < 16 || be32(b + 8)) return 0;
+                size = be32(b + 12), head = 16;
+            } else if (!size) /* to the end */
+                size = left;
+            if (size < head || size > left) return 0;
+            if (memcmp(b + 4, path, 4)) {
+                if (size == left) return 0;
+                continue;
+            }
+            *end = b + size, b += head;
+            break;
         }
-        if (c != 0x2c || n - i < 10) return 0;
-        unsigned x = b[i] | b[i + 1] << 8, y = b[i + 2] | b[i + 3] << 8,
-                 w = b[i + 4] | b[i + 5] << 8, h = b[i + 6] | b[i + 7] << 8, flags = b[i + 8];
-        if (!w || !h || x + w > SP_W || y + h > SP_H) return 0;
-        i += 9;
-        if (flags & 0x80) i += 3u << ((flags & 7) + 1); /* a local colour table */
-        if (i >= n) return 0;
-        ++i; /* the LZW code size */
-        if (!sub_blocks(b, n, &i)) return 0;
-        unsigned shown = delay < 2 ? 10 : delay;
-        delay = 10;
-        if (shown < SP_MIN_CS || (total += shown) > SP_CS) return 0;
-        ++frames;
     }
-    return 0;
+    return b;
 }
 
-/* Slot s's folder, with frame > 0 an old JPEG frame of it, with frame < 0 its GIF. */
-static void slot_path(char *out, unsigned size, char s, int frame) {
-    if (frame > 0)
-        tk_snprintf(out, size, BOOT_GIF "-%c/%03d.jpg", s, frame);
-    else if (frame < 0)
-        tk_snprintf(out, size, BOOT_GIF "-%c/" SP_GIF, s);
-    else
-        tk_snprintf(out, size, BOOT_GIF "-%c", s);
+/* The video track in [t, end): H.264 in 8-bit 4:2:0, SP_W x SP_H, up to SP_FPS and BOOT_CLIP_S. */
+static int track_fits(const unsigned char *t, const unsigned char *end) {
+    const unsigned char *e = end, *b = box(t, &e, "mdiamdhd");
+    if (!b || e - b < 16 || (b[0] && e - b < 24)) return 0;
+    /* a second's units; version 1's times are 64 bits */
+    unsigned scale = be32(b + (b[0] ? 20 : 12));
+    e = end, b = box(t, &e, "mdiaminfstblstsd");
+    if (!b || e - b < 8 || be32(b + 4) != 1) return 0;
+    b = box(b + 8, &e, "avc1");
+    if (!b || e - b < 78 || (b[24] << 8 | b[25]) != SP_W || (b[26] << 8 | b[27]) != SP_H) return 0;
+    b = box(b + 78, &e, "avcC");
+    if (!b || e - b < 2 || (b[1] != 66 && b[1] != 77 && b[1] != 100)) /* Baseline, Main, High */
+        return 0;
+    e = end, b = box(t, &e, "mdiaminfstblstts");
+    if (!b || e - b < 8) return 0;
+    unsigned n = be32(b + 4), frames = 0;
+    unsigned long long units = 0;
+    if (n > (unsigned)(e - b - 8) / 8) return 0;
+    for (b += 8; n--; b += 8) { /* so many frames, each so many units */
+        unsigned k = be32(b);
+        if (k > SP_FPS * BOOT_CLIP_S - frames) return 0;
+        frames += k, units += (unsigned long long)k * be32(b + 4);
+    }
+    return frames && scale && units <= (unsigned long long)scale * BOOT_CLIP_S &&
+           (unsigned long long)frames * scale <= units * SP_FPS;
 }
+
+/* A clip the picker takes: an MP4 whole to its mdat's end, with one video track, which fits, no
+ * sound, and no more of it in fragments (mvex), which stts doesn't count. ponytail: the header is
+ * believed, so a clip whose frames are damaged or not what it says is copied; the boot's ffmpeg
+ * shows what it can and is cut at the boot's bound. */
+static int startup_fits(const unsigned char *b, unsigned n) {
+    const unsigned char *end = b + n, *e = end;
+    if (!box(b, &e, "mdat")) return 0;
+    const unsigned char *t = box(b, &end, "moov"), *next;
+    int video = 0;
+    e = end;
+    if (t && box(t, &e, "mvex")) return 0;
+    for (; t && (e = end, next = box(t, &e, "trak")); t = e) {
+        const unsigned char *he = e, *h = box(next, &he, "mdiahdlr");
+        if (!h || he - h < 12 || !memcmp(h + 8, "soun", 4)) return 0;
+        if (!memcmp(h + 8, "vide", 4) && (video++ || !track_fits(next, e))) return 0;
+    }
+    return video;
+}
+
 static void slot_clear(char s) {
     char path[48];
-    for (int k = -1; k <= SP_FRAMES; ++k)
-        if (k) slot_path(path, sizeof path, s, k), unlink(path);
+    for (int k = 1; k <= SP_FRAMES; ++k)
+        tk_snprintf(path, sizeof path, BOOT_GIF "-%c/%03d.jpg", s, k), unlink(path);
+    tk_snprintf(path, sizeof path, BOOT_GIF "-%c/" BOOT_GIF_FILE, s), unlink(path);
+    tk_snprintf(path, sizeof path, BOOT_GIF "-%c/" BOOT_CLIP_FILE, s), unlink(path);
 }
-/* Slot s's GIF: 1 when it is there, 0 when it isn't (or is empty), -1 past SP_GIF_MAX. */
-static int slot_gif(char s) {
+/* Slot s's clip: 1 when it is there, 0 when it isn't (or is empty), -1 past SP_CLIP_MAX. */
+static int slot_clip(char s) {
     char path[48];
-    slot_path(path, sizeof path, s, -1);
+    tk_snprintf(path, sizeof path, BOOT_GIF "-%c/" BOOT_CLIP_FILE, s);
     long size = file_size(path);
-    return size > (long)SP_GIF_MAX ? -1 : size > 0;
+    return size > (long)SP_CLIP_MAX ? -1 : size > 0;
 }
 
-/* The slot BOOT_GIF names, 0 for none; its GIF's name into name (SP_NAME), when given. */
+/* The slot BOOT_GIF names, 0 for none, '?' when it's there but can't be read; its file's name into
+ * name (SP_NAME), when given. */
 static char mark_slot(char *name) {
     unsigned n = 0;
     char *b = read_all(BOOT_GIF, SP_NAME + 1, &n), s = 0;
     if (b && n >= 2 && (b[0] == 'a' || b[0] == 'b') && b[1] == '\n') s = b[0];
     if (name) tk_snprintf(name, SP_NAME, "%s", s ? b + 2 : "");
     free(b);
-    return s;
+    return b || access(BOOT_GIF, 0) ? s : '?';
 }
 
 /* USB mode (navigation.c ringnav_usbmode, where the card's other jobs end): the job ends before
@@ -162,15 +182,15 @@ static int startup_poll(const void *unused) {
     unsigned ran = time_now_ms() - sp.at;
     if (!got || (got < 0 && *__errno_location() == 4)) { /* running, or EINTR */
         if (sp.killed && ran >= FF_GRACE_MS) return startup_end(0);
-        /* a copy past SP_GIF_MAX (a card file that grew after the check) is killed at once */
-        if (!sp.killed && sp.step == SP_CONVERT && slot_gif(sp.slot) < 0) sp.big = 1;
-        if (!sp.killed && (sp.big || ran >= (sp.step == SP_CONVERT ? SP_WAIT_MS : FF_WAIT_MS)))
+        /* a copy past SP_CLIP_MAX (a card file that grew after the check) is killed at once */
+        if (!sp.killed && sp.step == SP_COPY && slot_clip(sp.slot) < 0) sp.big = 1;
+        if (!sp.killed && (sp.big || ran >= (sp.step == SP_COPY ? SP_WAIT_MS : FF_WAIT_MS)))
             chapter_kill(sp.pid, 9), sp.killed = 1, sp.at = time_now_ms();
         return 8; /* RET_REPEAT */
     }
     int ok = got == sp.pid && !status && !sp.killed;
-    if (ok && sp.step == SP_CONVERT) {
-        int kept = slot_gif(sp.slot), pid = kept > 0 ? fork() : -1;
+    if (ok && sp.step == SP_COPY) {
+        int kept = slot_clip(sp.slot), pid = kept > 0 ? fork() : -1;
         sp.big = kept < 0;
         if (!pid) {
             execl("/bin/sync", "sync", (char *)0);
@@ -184,21 +204,25 @@ static int startup_poll(const void *unused) {
     return startup_end(ok && blob_io(BOOT_GIF, BOOT_GIF ".tmp", mark, (unsigned)n, 1));
 }
 
-static int startup_convert(const char *name) {
-    char path[sizeof SP_DIR + SP_NAME], dir[48], out[64];
+static int startup_copy(const char *name) {
+    char path[sizeof SP_DIR + SP_NAME], out[48];
     unsigned n = 0;
     tk_snprintf(path, sizeof path, SP_DIR "/%s", name);
-    unsigned char *b = read_all(path, SP_GIF_MAX, &n);
+    unsigned char *b = read_all(path, SP_CLIP_MAX, &n);
     int fits = b && startup_fits(b, n);
     free(b);
-    if (!fits) return toast(tr("Startup GIF must be 375x320, up to 512 KB, 3 s and 30 fps")), 0;
-    sp.slot = mark_slot(0) == 'a' ? 'b' : 'a';
+    if (!fits)
+        return toast(tr("Startup clip must be H.264 MP4, 376x320, up to 1 MB, 5 s and 25 fps, no "
+                        "sound")),
+               0;
+    char used = mark_slot(0);
+    if (used == '?') return toast(tr("Could not save startup animation")), 0;
+    sp.slot = used == 'a' ? 'b' : 'a';
     slot_clear(sp.slot); /* a cut job's, before the room is counted */
     if (!card_room("/mnt/data", SP_ROOM_MB, 0))
         return toast(tr("Not enough room for the startup animation")), 0;
-    slot_path(dir, sizeof dir, sp.slot, 0);
-    mkdir(dir, 0755);
-    tk_snprintf(out, sizeof out, "%s/%s", dir, SP_GIF);
+    tk_snprintf(out, sizeof out, BOOT_GIF "-%c", sp.slot), mkdir(out, 0755);
+    tk_snprintf(out, sizeof out, BOOT_GIF "-%c/" BOOT_CLIP_FILE, sp.slot);
     char *const args[] = { "/bin/cp", path, out, 0 };
     int pid = fork();
     if (!pid) {
@@ -207,7 +231,7 @@ static int startup_convert(const char *name) {
         child_exit(127);
     }
     if (pid < 0) return toast(tr("Could not save startup animation")), 0;
-    sp.step = SP_CONVERT, sp.pid = pid, sp.killed = sp.big = 0, sp.at = time_now_ms();
+    sp.step = SP_COPY, sp.pid = pid, sp.killed = sp.big = 0, sp.at = time_now_ms();
     tk_snprintf(sp.name, sizeof sp.name, "%s", name);
     rearm(&sp.timer, startup_poll, SP_POLL_MS);
     if (!sp.timer) { /* as coverflow_land.c ends its job: no poll, so none to end this one */
@@ -217,7 +241,7 @@ static int startup_convert(const char *name) {
     return 1;
 }
 
-/* A row's press: Default, or a GIF to convert; either goes back as Shortcut's does. */
+/* A row's press: Default, or a clip to copy; either goes back as Shortcut's does. */
 static int startup_pick(void *ctx, event_t *event) {
     int k = (int)(long)ctx;
     if (sp.step) return toast(tr("Preparing startup animation")), 0;
@@ -226,7 +250,7 @@ static int startup_pick(void *ctx, event_t *event) {
         if (unlink(BOOT_GIF) && *__errno_location() != 2) /* ENOENT: none was set */
             return toast(tr("Could not save startup animation")), 0;
         slot_clear('a'), slot_clear('b');
-    } else if (!startup_convert(sp.names[k]))
+    } else if (!startup_copy(sp.names[k]))
         return 0;
     navigator_back();
     return 0;
@@ -234,14 +258,14 @@ static int startup_pick(void *ctx, event_t *event) {
 
 static int by_name(const void *a, const void *b) { return strcasecmp(a, b); }
 
-/* A file the picker lists: a .gif, not hidden, a name BOOT_GIF's line can keep. */
+/* A file the picker lists: an .mp4, not hidden, a name BOOT_GIF's line can keep. */
 static int listed(const char *name) {
     const char *dot = strrchr(name, '.');
-    return name[0] != '.' && dot && !strcasecmp(dot, ".gif") && !strrchr(name, '\n') &&
+    return name[0] != '.' && dot && !strcasecmp(dot, ".mp4") && !strrchr(name, '\n') &&
            strlen(name) < SP_NAME;
 }
 
-/* Appearance's Startup Screen row shows while there is a pick: a GIF in the card's folder, or one
+/* Appearance's Startup Screen row shows while there is a pick: a clip in the card's folder, or one
  * in use, which Default takes away. */
 int startup_offered(void) {
     if (mark_slot(0)) return 1;
@@ -255,9 +279,9 @@ int startup_offered(void) {
 void startup_rows(widget_t *view) {
     char in_use[SP_NAME], mark = mark_slot(in_use);
     int on = mark != 0, k = 0;
-    /* an orphaned cp's GIF (demo ended mid-job) sits in the slot nobody names. ponytail: an
+    /* an orphaned cp's clip (demo ended mid-job) sits in the slot nobody names. ponytail: an
      * orphan still running refills it until the next page open */
-    if (sp.step == SP_IDLE) {
+    if (sp.step == SP_IDLE && mark != '?') {
         if (mark != 'a') slot_clear('a');
         if (mark != 'b') slot_clear('b');
     }
