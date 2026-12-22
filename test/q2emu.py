@@ -302,6 +302,10 @@ class Machine:
             if end>=0: return bytes(out+page[:end])
             out+=page; a+=len(page)
         return bytes(out)
+    def strstr(self, a, b):
+        # The result is a byte offset. A suffix need not start at a UTF-8 boundary.
+        i = self.raw(a).find(self.raw(b))
+        return a + i if i >= 0 else 0
     def text(self,a): return self.raw(a).decode()
     def node(self,t='scroll_view',name='',children=(),visible=1,**kw):
         a=self.alloc(); self.nodes[a]=dict(type=t,name=name,children=list(children),visible=visible,enable=1,**kw)
@@ -456,7 +460,10 @@ class Machine:
             elif self.text(b) not in ('/mnt/mmc/.rockbox/rockbox','/mnt/mmc/.rockbox/q2-rockbox'): ret=-1  # Tidal Downloads' rows: no such files here
             else: self.word(c+20,self.rockbox_mode); ret=0 if self.rockbox_mode else -1
         elif name=='strlen@GLIBC_2.0': ret=len(self.raw(a))  # bytes: stock strips a path's UTF-8 name byte by byte
-        elif name=='strrchr@GLIBC_2.0': i=self.text(a).encode().rfind(bytes([b&255])); ret=a+i if i>=0 else 0
+        elif name=='strrchr@GLIBC_2.0':
+            data = self.raw(a)
+            i = data.rfind(b & 255) if b & 255 else len(data)
+            ret = a + i if i >= 0 else 0
         elif name=='memcmp@GLIBC_2.0': x,y=bytes(u.mem_read(a,c)),bytes(u.mem_read(b,c)); ret=(x>y)-(x<y)
         elif name=='strncmp@GLIBC_2.0':
             assert a and b,'strncmp(NULL) faults in libc'
@@ -507,7 +514,7 @@ class Machine:
         elif name=='strtol@GLIBC_2.0':  # saturates, as a 32-bit long's does; *endptr past the digits (nptr when none)
             t=re.match(r'\s*[-+]?\d+',self.text(a)); ret=max(-2**31,min(2**31-1,int(t[0]))) if t else 0
             if b: self.word(b,a+(len(t[0]) if t else 0))
-        elif name=='strstr@GLIBC_2.0': i=self.text(a).find(self.text(b)); ret=a+i if i>=0 else 0
+        elif name=='strstr@GLIBC_2.0': ret=self.strstr(a,b)
         elif name=='strcasestr@GLIBC_2.2': i=self.raw(a).lower().find(self.raw(b).lower()); ret=a+i if i>=0 else 0
         elif name=='bitmap_get_line_length': ret=self.get(a+8)
         elif name=='bitmap_lock_buffer_for_write': ret=self.get(a+0x14)  # a test bitmap keeps its pixels' address there
@@ -1465,8 +1472,7 @@ class LookupMachine(QueueMachine):
         elif name in ('window_manager_close_window_force','window_close'):
             w=b if name=='window_manager_close_window_force' else a
             self.closed.append(self.nodes[w]['name']); self.stack.remove(w); self.top=self.stack[-1]
-        elif name=='strstr@GLIBC_2.0':
-            i=self.text(a).find(self.text(b)); ret=a+i if i>=0 else 0
+        elif name=='strstr@GLIBC_2.0': ret=self.strstr(a,b)
         elif name=='strcpy@GLIBC_2.0': self.u.mem_write(a,self.text(b).encode()+b'\0'); ret=a
         elif name=='strtok@GLIBC_2.0':
             if a: self.token=a
@@ -5295,7 +5301,7 @@ class LogoMachine(PowerMachine):
         if name=='fseek': f=self.open[a]; f[2]=signed(b)+(len(f[3]) if c==2 else 0)
         elif name=='ftell': ret=self.open[a][2]
         elif name=='memcmp': ret=int(bytes(u.mem_read(a,c))!=bytes(u.mem_read(b,c)))
-        elif name=='strstr': i=self.text(a).find(self.text(b)); ret=a+i if i>=0 else 0
+        elif name=='strstr': ret=self.strstr(a,b)
         elif name=='pthread_create': self.word(a,77); self.threads.append(c)
         elif name=='open': ret=0xffffffff  # the child's oom_score_adj write: refused here
         elif name=='fork': ret=0 if self.child else 4242

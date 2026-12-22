@@ -2225,6 +2225,17 @@ void ringnav_playlist_row(const char *dir, const char *name, void *list, struct 
     _deque_push_back(list, e->row);
 }
 
+/* V1.39 tests the last four bytes unless the last dot starts a five-byte
+ * extension. For shorter names its four-byte window starts in the dirent
+ * header. Keep that window and borrow it only for the format test. */
+const char *ringnav_listing_suffix(const char *entry) {
+    const char *name = entry + 11;
+    unsigned len = strlen(name);
+    const char *tail = name + len - 4;
+    if (len >= 5 && tail[-1] == '.' && !strrchr(tail, '.')) --tail;
+    return tail;
+}
+
 /* Stock passes its audio extension list and the final dot suffix in folder and scan paths.
  * Keep every existing format; TagLib's FileRef already dispatches M4B to MP4. */
 char *ringnav_audio_extension(const char *formats, const char *ext) {

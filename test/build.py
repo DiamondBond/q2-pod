@@ -551,6 +551,12 @@ def row_guards(path, stock, payload):
         covers.extend(range(size, size + 24, 4))
         covers.extend(range(size + 72, back + (112 if field == 'REC_NAME' else 8), 4))
     rejects(build.patch_cover_rows, covers)
+    suffixes = list(range(build.IMAGE_SUFFIX, build.IMAGE_SUFFIX + 32, 4))
+    for (cue, start, four), site in zip(build.LISTING_SUFFIXES, build.AUDIO_EXTENSION_CALLS, strict=True):
+        suffixes.extend(range(cue - 24, cue + 80, 4))
+        suffixes.extend(range(start, site + 28, 4))
+        suffixes.extend(range(four, four + 28, 4))
+    rejects(build.patch_listing_suffixes, suffixes, payload)
     listing = [build.word(stock, build.GP - 32736) - 18096]
     listing.extend(range(build.DIRECTORY_BUFFER, build.DIRECTORY_BUFFER + 20, 4))
     listing.extend(range(build.DIRECTORY_FREE - 60, build.DIRECTORY_FREE + 16, 4))

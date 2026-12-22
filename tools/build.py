@@ -949,6 +949,9 @@ SCAN_RELIST = (0x5e05ac, 0x0411e7c8)
 # toolsLoadAllFile sleeps after each song (even unchanged) and each subfolder, in microseconds.
 SCAN_SLEEPS = ((0x5e04c4, 1), (0x5e0590, 2))
 AUDIO_EXTENSION_CALLS = (0x5d8c5c, 0x5da9ac)  # toolsLoadDirectory and recursive scan
+# Each walker's CUE pass, audio suffix and four-byte fallback.
+LISTING_SUFFIXES = ((0x5d8908, 0x5d8bd0, 0x5d8eb4), (0x5da668, 0x5da924, 0x5dabf4))
+IMAGE_SUFFIX = 0x5d92b8  # Folder view reuses the suffix when the audio test misses
 M3U_DIR_CALL = 0x51c218  # importPlayList's toolsGetDirectoryM3u8 listing (card apps' own imports)
 # toolsParseM3u8Format converts a UTF-16 file (either byte order: one call) and a GB18030 one for system() with
 # sprintf(cmd, one of ICONV_FORMATS, path, "/tmp/tmploadm3u.txt"); mcl_parse_lrc_file a .lrc, out "/tmp/templyric", with
@@ -2799,7 +2802,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_listing_name',
-        '--undefined=ringnav_listing_path', '--undefined=ringnav_playlist_row',
+        '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -3273,6 +3276,54 @@ def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
     for address in SORT_TRIMS:
         patch_word(data, address, branch(0x04110000, address, syms['toolsTrimLeft']),
                    jal(ps['ringnav_sort_key']), 'sort without a leading article')
+
+def patch_listing_suffixes(data, lw, ps):  # pragma: no mutate block
+    """Use each dirent's own NUL-terminated tail for the CUE and audio tests."""
+    from ipod import branch
+    call = 0x0320f809
+    for scan, ((cue, start, four), site) in enumerate(zip(LISTING_SUFFIXES, AUDIO_EXTENSION_CALLS, strict=True)):
+        gp = 0x8fbc0038 if scan else 0x8fbc0040
+        # CUE: readdir through strstr and the branch back. Keep strlen's result
+        # and pass name + length - 4 straight to the same strstr.
+        name, buf = (30, 20) if scan else (23, 18)
+        src, dst = name << 21, buf << 21
+        check_words(data, cue - 24, (
+            lw['readdir'], call, 0x02002025, gp, 0x1040002c, 0x00409825 if scan else 0x0040f025,
+            lw['strlen'], 0x2440000b | name << 16, 0xac000000 | dst, src | 0x2025, call, 0xac000004 | dst,
+            0x24060004, gp, 0x2445fffc, dst | 0x2025, lw['strncpy'], call, src | 0x52821, dst | 0x2825,
+            gp, lw['strstr'], call, 0x02e02025 if scan else 0x02c02025, 0x1040ffe7, gp), 'CUE suffix test')
+        struct.pack_into('<7I', data, fileoff(data, cue + 8), src | 0x2025, call, 0, gp, 0x2445fffc,
+                         j(cue + 60), src | 0x52821)
+
+        # The second pass saves the suffix in s7 (Folder view) or s6 (scan).
+        # Pin both lengths, both copy paths and every consumer up to the format test.
+        reg, offset = (22, 3372) if scan else (23, 3484)
+        kind = site - 32
+        setup = (0x2405002e, 0xafa00d2c) if scan else (0x2650000b, 0xafa00d9c, 0x2405002e)
+        check(kind == start + (104 if scan else 108), 'unexpected audio suffix layout')
+        check_words(data, start, (
+            0x27a00000 | reg << 16 | offset, lw['strrchr'], *setup, 0x02002025, call,
+            0xac000004 | reg << 21, gp, branch(0x10400000, kind - 72, four), 0x00402025,
+            lw['strlen'], call, 0, 0x24030005, branch(0x14430000, kind - 48, four), gp,
+            lw['strlen'], call, 0x02002025, 0x24060005, gp, 0x2445fffb, lw['strncpy'], 0x02052821,
+            call, reg << 21 | 0x2025, 0x24020008, 0x16820004 if scan else 0x16a20004, gp,
+            0x83a20000 | offset, 0x1040ff74 if scan else 0x1040ff70, lw['readdir'], lw['strstr'],
+            reg << 21 | 0x2825, call, 0x8fa40d64 if scan else 0x8fa40dd4,
+            0x14400096 if scan else 0x1440009a, gp), 'audio suffix test')
+        check_words(data, four, (lw['strlen'], call, 0x02002025, 0x24060004, gp,
+                    branch(0x10000000, four + 20, kind - 16), 0x2445fffc), 'four-byte suffix fallback')
+        if scan:
+            check_words(data, site + 16, (0x24020004, 0x1682ff6b, lw['readdir']), 'scan format miss')
+        else:
+            check_words(data, site + 16, (0x24020004, branch(0x16a20000, site + 20, IMAGE_SUFFIX),
+                        0x24020008), 'directory format miss')
+            check_words(data, IMAGE_SUFFIX, (0x16a2fdd5, lw['readdir'], lw['strstr'], 0x02e02825,
+                        call, 0x8fa40dd0, 0x1040fdce, gp), 'image format test on the same suffix')
+        # Keep the name in s0 for later and test the first byte through the borrowed pointer.
+        code = (() if scan else (0x2650000b,)) + (jal(ps['ringnav_listing_suffix']),
+                0x02602025 if scan else 0x02402025, j(kind), 0x00400025 | reg << 11)
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
+        struct.pack_into('<I', data, fileoff(data, kind + 12), 0x80020000 | reg << 21)
 
 def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     """Borrow listing strings until the push. Only the deque copies own them."""
@@ -4019,6 +4070,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, GP - 0x7f44) == 0xa50000 and
           all(word(raw_demo, a) == w for a, w in NET_TYPE_READS),
           'networkStart/networkStop: unexpected network type gate')
+    patch_listing_suffixes(patched, lw, ps)
     for address in AUDIO_EXTENSION_CALLS:
         check(word(raw_demo, address-8) == lw['strstr'],
               'audio extension: expected strstr import')

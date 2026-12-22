@@ -441,6 +441,45 @@ for callback, values, artist in ((0x50a944, album_values, 'Singer'), (0x50ab70, 
     assert new_rows.read(callback, missing, artist=artist) == stock_rows.read(callback, missing, artist=artist)
 passed()
 
+# Both walkers first test for CUE sheets, then check the audio formats.
+# Stop at the format call to inspect its actual argument, or at the early
+# readdir for an empty suffix. Short names can include bytes of the dirent.
+def listing_suffix(m, scan, cue, kind, filename):
+    sp, entry = 0x7000e000, m.alloc(280)
+    data = b'\xa5' * 9 + b'\0' + bytes([kind]) + filename + b'\0'
+    m.u.mem_write(entry, data)
+    m.word(sp + (56 if scan else 64), 0xa40120)
+    if cue:
+        begin, end = (0x5da668, 0x5da6a8) if scan else (0x5d8908, 0x5d8948)
+        m.u.reg_write(UC_MIPS_REG_V0, entry)
+        regs = (0, 0, 0, 0, sp + 3380) if scan else (0, 0, sp + 3492)
+    else:
+        begin, end = (0x5da924, 0x5da9ac) if scan else (0x5d8bd0, 0x5d8c5c)
+        regs = (entry + 11, 0, 0, entry, kind) if scan else (0, 0, entry, 0, 0, kind)
+    rejected = not cue and kind == 8 and data[7 + len(filename)] == 0
+    if rejected: end = 0x5da770 if scan else 0x5d8a10
+    m.calls.clear()
+    m.run_loop(begin, end, sp, regs)
+    del m.handlers[end]
+    assert m.u.mem_read(entry, len(data)) == data
+    assert m.u.reg_read(UC_MIPS_REG_GP) == 0xa40120
+    if not cue: assert m.u.reg_read(SAVED[0]) == entry + 11
+    if m is new_rows:
+        assert sum(c[0].startswith('strlen@') for c in m.calls) == 1
+        assert not any(c[0].startswith('strncpy@') for c in m.calls)
+    if rejected: return None
+    arg = m.u.reg_read(REGS[1])
+    if m is new_rows: assert entry <= arg < entry + len(data)
+    return m.raw(arg)
+
+for scan in (False, True):
+    for cue, kind in ((True, 8), (False, 4), (False, 8)):
+        for name in (b'', b'.', b'..', b'xyz', b'abcd', b'.mp3', b'.flac', b'a.CUE', b'book.M4B',
+                     b'.a.bc', b'x.ab.c', b'x.flac.', b'.x...', b'a.\xffmp3', b'a' * 250 + b'.flac',
+                     '音楽'.encode(), '歌.曲'.encode()):
+            original = listing_suffix(stock_rows, scan, cue, kind, name)
+            assert listing_suffix(new_rows, scan, cue, kind, name) == original, (scan, cue, kind, name)
+
 # Run a directory or playlist entry up to the next readdir.
 # Spoil the stack and dirent before reading what the deque kept.
 def listing_row(m, kind, directory, filename, fail=False, scan=False):
@@ -452,7 +491,7 @@ def listing_row(m, kind, directory, filename, fail=False, scan=False):
     if scan:
         begin, end = 0x5daa1c, 0x5da76c
         m.byte(entry + 10, kind)
-        regs = (entry + 11, m.string(directory), 0, entry, kind)
+        regs = (entry + 11, m.string(directory), 17, entry, kind)
         m.word(sp + 56, 0xa40120)
         m.word(sp + 3424, dest - 23896)
     elif kind == 0:  # toolsGetDirectoryM3u8
@@ -465,6 +504,18 @@ def listing_row(m, kind, directory, filename, fail=False, scan=False):
         m.byte(entry + 10, kind)
         regs = (entry + 11, m.string(directory), entry, dest)
         m.word(sp + 64, 0xa40120)
+    # Include format detection for real names. Images reuse the suffix after
+    # the audio test misses. A folder's last four bytes can split a UTF-8 character.
+    if kind == 4 or filename.endswith(('.mp3', '.flac', '.jpg', '.jpeg')):
+        begin = 0x5da924 if scan else 0x5d8bd0
+        m.mock('strstr@GLIBC_2.0')
+        m.handlers[syms['deque_size']] = 'row:size'
+        m.sources = []  # no CUE sheets
+        m.word(sp + (3428 if scan else 3540), m.string('.mp3 .flac'))
+        if not scan:
+            if kind == 1: m.byte(entry + 10, 8)
+            regs += (17, 8 if kind == 1 else kind)
+            m.word(sp + 3536, m.string('.jpg .jpeg'))
     m.calls.clear()
     m.run_loop(begin, end, sp, regs)
     if kind and not fail:
@@ -480,7 +531,7 @@ def listing_row(m, kind, directory, filename, fail=False, scan=False):
     return m.copied_row()
 
 for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub'), (1, '/m', 'cover.jpg'),
-                                  (8, '/' + 'a'*1019, 'x'), (4, '/' + 'a'*1020, 'x'),
+                                  (1, '/m/', 'front.live.jpeg'), (8, '/' + 'a'*1019, 'x'), (4, '/' + 'a'*1020, 'x'),
                                   (1, '/' + 'a'*1018 + '/', 'x'), (1, '/' + 'a'*1019 + '/', 'x'),
                                   (4, '/', '音楽'), (8, '/歌/', 'か\u3099.mp3'),
                                   (0, '/m', '歌.live.m3u8'), (0, '/m/', 'Mix.M3U'), (0, '/', '.m3u8'),
