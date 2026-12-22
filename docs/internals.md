@@ -2538,7 +2538,7 @@ A card app whose `q2app` says `source=1` (`app_t.source`, caps word `source`) pl
 
 ## Card layout
 
-`patch/card_layout.c` checks the current card before app discovery and the mount’s theme, language and logo sync. USB storage resets this check. A read-only mount uses the same lookups without moving files. Each move is a rename on that card to a free destination. Busy items and failed moves wait for another mount. There is no migration flag. Older firmware may only see the [original paths](setup.md#1-install-q2-pod).
+`patch/card_layout.c` checks the current card before app discovery and the mount’s theme, language and logo sync. USB storage resets this check. A read-only mount uses the same lookups without moving files. Each move is a rename on that card to a free destination. Busy items and failed moves wait for another mount. A mount that moved anything ends with one `sync`: the kernel writes a rename out up to half a minute later, and FAT gives the new name its first cluster and size only with the item itself, so a power cut or a pulled card before that would leave a moved app or login empty. There is no migration flag. Older firmware may only see the [original paths](setup.md#1-install-q2-pod).
 
 | Item | Destination under `.q2/` | Original location on the card |
 | --- | --- | --- |
