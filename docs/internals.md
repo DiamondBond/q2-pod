@@ -2039,7 +2039,7 @@ Stock's Wi-Fi off (`networkStop`) takes `wlan0` down and leaves the RTL8733BS's 
 
 `wifi_connect.sh`, which starts Wi-Fi on every path, runs `q2wlan on` first when `wlan0` is missing: PD01 high, the slot bound again, then up to 4 s for `wlan0`, with one more try. That adds the driver's start to the time Wi-Fi takes to come back. If Wi-Fi is switched off again meanwhile, `smart_config` removes `/tmp/q2-wlan.want` and the script ends without starting a supplicant, as stock's off has already run. Turning Bluetooth on leaves the Wi-Fi side off. Standby's resume reloads both drivers, so `wlan0` is back after it and the 30 s start again.
 
-If a try fails, the script writes the end of the kernel log to `/mnt/data/q2-wlan-bad`, and that Q2 never switches the chip off again. A chip that also fails the second try has no Wi-Fi until the next press of the switch, Standby or restart brings it back. Delete the file to allow it again.
+A chip that fails both tries has no Wi-Fi until the next press of the switch, Standby or restart brings it back.
 
 Stock's slot driver can't be unbound safely. `sdhci_ingenic_remove` leaves the freed slot on `manual_list`, which the next bind writes to, and reads the slot's memory after freeing it. `patch_msc_remove` checks the V1.39 `soc_msc.ko` by SHA-256 and replaces the end of that function (`tools/msc_remove.S`): it reads the slot's GPIOs and takes it off the list before the free. Reloading `8733bs` alone would not do instead: the slot is marked non-removable, so the kernel keeps the old card and never sets up the restarted chip. ponytail: each unbind leaves one reference on MSC1's clock gate, as stock's remove does; release it there too if the idle slot's clock shows in a power measurement.
 

@@ -316,13 +316,6 @@ def test_the_chip_stays_on_beside_bluetooth_and_while_stock_refuses_its_switch(q
     assert ran == []
 
 
-def test_a_chip_that_once_failed_to_come_back_is_never_switched_off(q2):
-    ran = chip(q2, WLAN0, host.tools_build.WLAN_BAD)
-    q2.switch()
-    q2.pass_(4 * WLAN_OFF)
-    assert ran == []
-
-
 def test_wifi_off_calls_off_a_start_still_waiting_for_the_chip_and_on_does_not(q2):
     want = host.tools_build.WLAN_WANT
     chip(q2, want)

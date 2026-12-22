@@ -133,15 +133,13 @@ static int smart_needed(void) {
 /* With Wi-Fi off, the user's switch or Smart Wi-Fi's, stock only takes wlan0 down and the chip's
  * Wi-Fi side stays powered. Once Bluetooth has been off too for WLAN_OFF_MS, q2wlan (build.py)
  * switches it off in the background; wifi_connect.sh brings it back before the supplicant starts.
- * wlan0 is there again after a Standby, which reloads the drivers, so this looks each time. Not
- * with WLAN_BAD, left by a chip that once failed to come back. */
+ * wlan0 is there again after a Standby, which reloads the drivers, so this looks each time. */
 static void wlan_poll(unsigned now) {
     if (g_wififlag || g_bluetoothflag || !sw.wlan_at || !smart_ready()) {
         sw.wlan_at = now | !now;
     } else if (now - sw.wlan_at >= WLAN_OFF_MS) {
         sw.wlan_at = now | !now;
-        if (!access("/sys/class/net/wlan0", 0) && access(WLAN_BAD, 0))
-            system("/usr/bin/q2wlan off &");
+        if (!access("/sys/class/net/wlan0", 0)) system("/usr/bin/q2wlan off &");
     }
 }
 

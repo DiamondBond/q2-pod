@@ -599,9 +599,7 @@ WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE 
             WLAN_ON + b'\tifconfig $INTERFACE up\n\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
 # Power for the radio chip's Wi-Fi side alone (docs/internals.md#wi-fi-chip-power). off: its SDIO function, then its slot,
 # are unbound (MSC1, never the card's MSC2; patch_msc_remove makes that safe) and WL_DIS_N (PD01) goes low. on: the
-# reverse, until wlan0 is there, with one more try. A chip that doesn't come back leaves WLAN_BAD, with the kernel log's
-# end, and is never switched off again. Bluetooth's line (PD20) stays as it is.
-WLAN_BAD = '/mnt/data/q2-wlan-bad'
+# reverse, until wlan0 is there, with one more try. Bluetooth's line (PD20) stays as it is.
 Q2WLAN = 'usr/bin/q2wlan'
 Q2WLAN_SH = f'''#!/bin/sh
 # The Wi-Fi side of the radio chip: q2wlan off, q2wlan on (tools/build.py)
@@ -624,7 +622,7 @@ cut() {{
 }}
 case $1 in
 off)
-	[ -e $h/$d ] && [ ! -e {WLAN_BAD} ] || exit 0
+	[ -e $h/$d ] || exit 0
 	pidof wifi_connect.sh wpa_supplicant udhcpc > /dev/null && exit 1
 	read f 2>/dev/null < /sys/class/net/wlan0/flags || exit 1
 	[ $(($f & 1)) = 0 ] || exit 1 # IFF_UP
@@ -641,7 +639,6 @@ on)
 			usleep 100000
 			i=$((i+1))
 		done
-		dmesg | tail -40 > {WLAN_BAD}
 		cut
 		usleep 100000
 	done
@@ -3047,7 +3044,7 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     # iPod's image hook leaves the settings icons' category colours alone (navigation.c settings_icon).
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
-    header += [f'#define WLAN_WANT "{WLAN_WANT}"', f'#define WLAN_BAD "{WLAN_BAD}"']  # smart_wifi.c, for q2wlan
+    header.append(f'#define WLAN_WANT "{WLAN_WANT}"')  # smart_wifi.c, for wifi_connect.sh
     header.append(f'#define TAKEOVER_FLAG "{TAKEOVER_FLAG}"')  # a takeover app's id, for S90play
     header += [f'#define BOOT_GIF "{BOOT_GIF}"', f'#define BOOT_GIF_CS {BOOT_GIF_CS}',
                f'#define BOOT_GIF_FILE "{BOOT_GIF_FILE}"']  # startup_pick.c, for S90play
