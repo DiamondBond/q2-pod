@@ -345,17 +345,21 @@ void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int 
 void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 /* The landing's path (coverflow_land.c): the cubic ease-out, and the face's four corners. */
 float land_ease(float x);
-void land_quad(const int from[4], const int to[3], int ms, int len, int travel, float q[8],
-               float *deg);
+void land_quad(const int from[4], const int to[3], int ms, int len, int travel, int flat,
+               float q[8], float *deg);
 /* Classic's landing, the panel turning into Now Playing's art: what a frame of it is drawn from
  * (coverflow_land.c land_frame). from is the panel's box (x, y, w, h), to the art's (x, y, side),
  * in the frame's coordinates; the ms are the motion's, the covers' fade's and Now Playing's. The
  * pixels are the screen's BGRA: shelf the side covers' frame (CF_VIEW_W wide, or 0), back BACK_W x
- * BACK_H (0 once face up), front ART_SIZE square, by rows. */
+ * BACK_H (0 once face up), front ART_SIZE square, by rows, a texel of alpha 0 left out. top: the
+ * frame's rows above the shelf's, under a full-screen page the status bar's. flat: Centred's art,
+ * facing the eye with no reflection, inset its corners (cf_inset), or 0. */
 typedef struct {
     int from[4], to[3], len, travel, out_at, out_ms, np_at, np_ms;
     const unsigned *shelf, *back, *front;
     unsigned paper; /* opaque */
+    int top, flat;
+    const unsigned short *inset;
 } land_t;
 int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int *veil);
 void panel_font(widget_t *label, int px, int bold);

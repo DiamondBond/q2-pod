@@ -249,8 +249,7 @@ void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *te
 #endif
 
 /* The cover t (16.16, signed) turns from the visual position, under what is drawn. */
-static unsigned short cf_inset[ART_SIZE]
-    __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
+unsigned short cf_inset[ART_SIZE] __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
 
 /* Copy the theme's Cover Flow values to cfs. */
 void cf_restyle(void) {
@@ -354,7 +353,7 @@ static int slot(int frac, int k, int i) {
 void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *ring) {
     if (!cfs.eye) cf_restyle(); /* once, for callers which render without opening the page */
     cf_corners();
-    cf_paper = flat_page() & 0xffffff; /* 0xRRGGBB: the texels' order, the screen's */
+    cf_paper = back_paper(flat_page() & 0xffffff); /* 0xRRGGBB: the texels' order, the screen's */
     shelf_t f;
     f.d = d, f.pitch = pitch;
     for (int x = 0; x < CF_VIEW_W; ++x) f.solid_top[x] = f.solid_bottom[x] = 0;
@@ -416,12 +415,12 @@ unsigned *fx_buf(int i) { /* slot i's texture */
 }
 
 /* A decoded image copied into a texture: fitted whole and centred, nearest sampled to ART_SIZE,
- * over bar (a grey level: 0 black, the shelf's), so a non-square cover shows uncropped between
- * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
- * BGRA8888, opaque, so a frame needs no swap.
- * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
- * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
- * and a cover's load is dropped again at once, as stock does. */
+ * over bar (a grey level: 0 black, the shelf's; CF_CLEAR none, its texels 0), so a non-square cover
+ * shows uncropped between bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks
+ * down one. In the screen's BGRA8888, opaque, so a frame needs no swap. Only 32-bit formats
+ * (BITMAP_RGBA_AT). Covers have straight alpha and are composited over the page (black or Light
+ * Mode's paper). The image manager's copy is only read, and a cover's load is dropped again at
+ * once, as stock does. */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned bitmap[64]; /* bitmap_t */
@@ -442,7 +441,7 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
             unsigned sy = y * side / ART_SIZE - (side - h) / 2; /* wraps above the image */
             for (unsigned x = 0; x < ART_SIZE; ++x) {
                 if (sy >= h || xoff[x] == ~0u) {
-                    out[x * ART_SIZE + y] = 0xff000000u | bar * 0x010101u;
+                    out[x * ART_SIZE + y] = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
                     continue;
                 }
                 const unsigned char *px = data + sy * stride + xoff[x];

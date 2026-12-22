@@ -613,6 +613,26 @@ def still_flight():
         flying=[t for t in m.timers.values() if t[1]==payload_syms['back_tick']]
         assert len(flying)==(not still) and not m.panel() and m.nodes[m.slide].get('visible',1),still
 still_flight(); passed()
+# Centred, full screen and under the status bar: the first paint is the window's whole frame; the landed cover is drawn from
+# the art's own paint; and closing, the cover flies back, over the bar too from full screen, each frame within the page's budget.
+def paint_of(m,w): m.draws=[]; m.bands=[]; m.call(address=payload_syms['coverflow_paint'],args=(w,m.canvas,0,0),gap=0,clear=False,count=50_000_000); return m.draws
+def centred_flight(full):
+    CONFIG['CLASSIC_NP']='1' if full else '17'; CentredLandMachine.full=full
+    try: m=land_click(CentredLandMachine)
+    finally: del CONFIG['CLASSIC_NP']
+    side=O['NP_CENT_ART'] if full else 187; h=320 if full else 294; m.advance(1); assert m.top==m.np and landing(m)==1
+    d=paint_of(m,m.np); assert [x[3] for x in d]==[(0,0,375,h)] and d[0][4]&1
+    m.advance(608); assert landing(m)==1 and not paint_of(m,m.np)
+    d=paint_of(m,m.np_art); assert [x[3] for x in d]==[(0,0,side,side)] and not d[0][4]&1; m.advance(3000); assert not landing(m)
+    m.nodes.setdefault(m.wm,{'type':'window_manager','handlers':[]})['children']=[m.page,m.np]; m.word(syms['mcl_pdeqplaylist'],m.deque([m.albums[0]])); m.word(O['MCL_POS'],0)
+    held=set(m.frames)-set(m.destroyed); f,ctx=m.handler(m.np,O['EVT_WINDOW_CLOSE']); m.call(address=f,args=(ctx,m.event,0,0),gap=0)
+    assert [t for t in m.timers.values() if t[1]==payload_syms['back_tick']] and not m.panel()
+    m.stack.remove(m.np); m.top=m.page; over=[]
+    for _ in range(4): over.append([x[3] for x in paint_of(m,m.bar)]); assert len(paint_of(m,m.slide))==1; m.advance(208)
+    assert over[0]==([(0,0,375,26)] if full else []) and not over[-1],over
+    m.advance(200); assert not [t for t in m.timers.values() if t[1]==payload_syms['back_tick']] and set(m.frames)-set(m.destroyed)<=held
+    assert not paint_of(m,m.bar) and not m.bands and len(paint_of(m,m.slide))==1
+for full in (1,0): centred_flight(full); passed()
 for k in (O['KEY_NEXT'],O['KEY_RETURN']):
     m=land_click(); m.advance(1); land_paint(m); m.word(m.wm+O['W_KEY_TARGET'],m.np); m.advance(100)
     assert m.call(k,gap=0)!=11 and not landing(m) and len(m.plays)==1; passed()  # cut short, the key on to Now Playing
