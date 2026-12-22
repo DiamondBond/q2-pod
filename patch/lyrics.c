@@ -546,6 +546,7 @@ int lyrics_rows(widget_t *lrc) {
 }
 
 /* Lay out the page's rows again when the lyrics view changes width (np_lyrics.c np_full). */
+extern int np_layout(void);
 int lyrics_fit(widget_t *lrc) {
     if (!lyrics_on(lrc)) return 0; /* none, or out of memory: stock's rows stay */
     int m = card_lyric_margin();
