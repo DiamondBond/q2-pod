@@ -425,6 +425,27 @@ def test_upload_checks_what_landed(repo, monkeypatch, name):
     assert not any('--draft=false' in c for c in gh.calls)
 
 
+@pytest.mark.parametrize('name', [release.ASSET, *release.GUIDES])
+def test_upload_verifies_the_package_even_if_a_file_changes_during_upload(repo, monkeypatch, name):
+    monkeypatch.setattr(release, 'BETA', 0)
+    Packaging(monkeypatch, sources=('source',) * 3)
+    out = repo/'package'
+    release.package(repo/'stock.zip', out)
+    gh = Gh(monkeypatch, out)
+
+    def changed(*args):
+        if 'upload' in args and out/name in args:
+            # The fake download returns the same bytes as this new local copy.
+            data = (out/name).read_bytes()
+            (out/name).write_bytes(b'!' + data[1:])
+        return gh(*args)
+
+    monkeypatch.setattr(release, 'run', changed)
+    with pytest.raises(ValueError, match=f'^Remote asset mismatch: {re.escape(name)}$'):
+        release.upload(out, publish=True)
+    assert not any('--draft=false' in c for c in gh.calls)
+
+
 @pytest.mark.parametrize('change,message', [
     (dict(tag='0.0.0'), '^Wrong release source/tag$'),
     (dict(source_sha256='other'), '^Wrong release source/tag$'),
