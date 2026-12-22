@@ -37,7 +37,7 @@ FAV_CLICK = 0x540488  # Now Playing's heart: stock's My Fav toggle (ratings.c ra
 EVERY = theme_file(b'page playing_page', b'hide img_cover', b'move scrlabel_title 10 20', b'size label_ipod_album 100 30',
                    b'color scrlabel_title #f2f3f5', b'playing lock centred', b'playing icons keep', b'move slide_indicator1 80 2',
                    b'size scroll_lrc 300 140', b'color view_info #123456', b'move visualizer 35 0',
-                   b'font scrlabel_artist 30', b'hide slider_play', b'page saverscreen_page', b'hide clock_time',
+                   b'font scrlabel_artist 30', b'volume font 22', b'hide slider_play', b'page saverscreen_page', b'hide clock_time',
                    b'move img_slide 5 9', b'page home_page', b'hide btn_playing', b'text btn_folder Albums',
                    b'font btn_settings 24', b'homeart 12 jgj', b'battery inside')
 
@@ -261,6 +261,8 @@ def test_rules_are_dropped_wherever_the_file_doesnt_apply(fw, card, t, tried):
 
 
 @pytest.mark.parametrize('file, used, home', [(rules(b'hide img_cover'), 1, 0),  # Now Playing's bit
+                                             (theme_file(b'playing icons keep'), 1, 0),
+                                             (theme_file(b'volume font 18'), 1, 0),
                                              (rules(b'color scrlabel_artist #000000'), 1, 0),
                                              (rules(b'text btn_folder Albums', page=b'home_page'), 5, 1),  # Home's, its rows'
                                              (theme_file(b'homeart 5 gj'), 2, 2)])  # its art's
@@ -268,6 +270,16 @@ def test_rules_alone_are_counted_by_the_guard(fw, card, file, used, home):
     card.files[DST] = file
     start(fw, THEME=INDEX['minimal'])
     assert card.files[TRY] == b'1' and whole_state(fw)[1:] == (home, used)
+
+
+@pytest.mark.parametrize('light', [0, 1])
+def test_a_pair_keeps_the_picked_themes_controls_and_volume_size(fw, card, light):
+    from test_card_theme import DARK, LIGHT, PAIR, PICK
+    card.files[PICK] = LIGHT.replace(b'end\n', b'playing icons keep\nvolume font 22\nend\n')
+    card.files[PAIR] = DARK.replace(b'end\n', b'volume font 12\nend\n')
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=light)
+    assert fw.fn('ipod_light', C.c_int)() == light
+    assert fw.fn('card_theme_keep_icons', C.c_int)() == 1 and fw.fn('card_volume_px', C.c_int)() == 22
 
 
 # Now Playing, as tools/ipod.py lays it out on the ipod set: (parent, name, box)
