@@ -1162,7 +1162,8 @@ unsigned file_mode(const char *path);
 /* netupdate.c: a restart held while a job writes the card (1, the user told to wait), and a clean
  * end's wait for the job, cancelled */
 int shelf_hold_restart(void);
-void shelf_settle(void), netupdate_card_away(void);
+void shelf_settle(void);
+void netupdate_card_away(void); /* USB storage pauses the download and keeps the part */
 
 int lib_db_open(void **db, const char *pragmas); /* playlists.c: open the library database */
 /* mp3_gapless.c: MPEG tables and a Layer III frame's bytes, shared with peq_player.c's frame checks

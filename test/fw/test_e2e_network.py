@@ -16,7 +16,6 @@ import re
 import shlex
 import struct
 import threading
-import time
 
 import pytest
 
@@ -752,6 +751,10 @@ class World:
     def byte(self, name, value):
         self.fw.var(name, C.c_ubyte).value = value
 
+    def usb(self, stock=lambda *_: 0):
+        self.mock('stock_usbmode_trampoline', stock)
+        self.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None)
+
 
 @pytest.fixture
 def w(fw, mcl):
@@ -956,22 +959,34 @@ def test_leaving_system_update_cancels_its_download_and_keeps_what_came(w):
 
 
 @pytest.mark.parametrize('dac', [False, True], ids=['storage', 'dac'])
-def test_a_computer_gets_the_card_only_once_the_updates_download_has_let_go_of_it(w, dac):
-    """A cable to a computer with a quarter of the tar in, the download on a thread of its own as on the Q2. USB storage's
-    page ends it before stock takes the card, what came kept, and the next press carries on from there. As a USB DAC the
-    card stays the Q2's, so the download goes on."""
+def test_usb_storage_waits_for_the_update_to_close_the_part_but_dac_keeps_downloading(w, dac):
+    """Plug in a quarter of the way through. Let the worker proceed on the USB hook's first wait."""
     w.ui.wifi, quarter = 3, len(UPDATE_TAR) // 4
-    w.fw.var('g_usbmode', C.c_ubyte).value = dac
-    page, plugged, waited, held = SystemUpdate(w), threading.Event(), threading.Event(), []
-    releases(w, during=lambda sent: sent == quarter and (plugged.set(), waited.wait(10)))
-    w.clock.hooks.append(lambda: (waited.set(), time.sleep(.001)))  # the USB hook's wait lets the download's thread on
-    w.mock('stock_usbmode_trampoline', lambda *_: held.extend(h.path for h in w.card.handles.values()) or waited.set())
-    page.press()
+    w.byte('g_usbmode', dac)
+    page, held = SystemUpdate(w), []
+    plugged, resume = threading.Event(), threading.Event()
     download = threading.Thread(target=w.ui.work)
+
+    def during(sent):
+        if sent == quarter:
+            plugged.set()
+            resume.wait(10)
+
+    def finish():
+        resume.set()
+        download.join(10)
+
+    releases(w, during=during)
+    w.clock.hooks.append(finish)
+    page.press()
     download.start()
-    assert plugged.wait(10)
-    w.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None)
-    download.join(10)
+    try:
+        assert plugged.wait(10)
+        w.usb(lambda *_: held.extend(h.path for h in w.card.handles.values()) or 0)
+    finally:
+        w.clock.hooks.remove(finish)
+        finish()
+    assert not download.is_alive()
     w.ui.run(500)
     if dac:
         assert held == [PART] and w.card.files[TAR] == UPDATE_TAR and w.calls('fwupdate_tf') and not w.ui.toasts
@@ -983,16 +998,19 @@ def test_a_computer_gets_the_card_only_once_the_updates_download_has_let_go_of_i
     assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files and w.net.asked.count(ASSET) == 2
 
 
-def test_an_update_downloaded_as_the_card_goes_isnt_handed_to_stock(w):
+@pytest.mark.parametrize('usb', [False, True], ids=['removed', 'usb-card-back'])
+def test_an_update_downloaded_as_the_card_goes_isnt_handed_to_stock(w, usb):
     w.ui.wifi = 3
     page = SystemUpdate(w)
     releases(w)
     page.press()
-    w.ui.work()  # the download ends, not yet joined, as USB storage takes the card
-    mounts, w.card.files['/proc/mounts'] = w.card.files['/proc/mounts'], b''
+    w.ui.work()  # the worker finished, but the timer hasn't joined it yet
+    if usb:  # the card is mounted again by the time the timer runs
+        w.usb()
+    else:
+        w.card.files['/proc/mounts'] = b''
     w.ui.run(500)
     assert w.ui.toasts == ['Update downloaded: use TF card update'] and not w.calls('fwupdate_tf')
-    w.card.files['/proc/mounts'] = mounts
     assert w.card.files[TAR] == UPDATE_TAR and page.text == 'tr:update_online'
 
 
@@ -1296,7 +1314,7 @@ def test_an_app_whose_pid_file_names_the_player_has_root_stop_only_apps(w, end):
         for folder in (b'.bar', b'.foo'):
             assert w.fn('addon_quit', C.c_int, C.c_char_p)(folder) == 1
     elif end == 'usb-storage':
-        w.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None)
+        w.usb()
     else:
         w.fn('addon_stop', None)()
     assert sorted(w.shell.ran[ran:]) == ['kill 321 2>/dev/null || rm -f /tmp/q2-bar', 'rm -f /tmp/q2-foo']

@@ -923,10 +923,10 @@ static int wait_done(const void *unused) {
         tk_snprintf(s, sizeof s, tr("Needs %u MB more space"), nu.need), toast(s);
     else if (state != NU_DONE)
         toast(tr(said[state]));
-    else if (nu.label && card_mounted())
+    else if (nu.label && !nu.cancel && card_mounted())
         fwupdate_tf(); /* stock's TF card update: its battery check and confirm */
     else
-        /* the page was left, or USB storage has the card (netupdate_card_away) */
+        /* USB storage may have taken the card and returned it since the worker finished. */
         toast(tr("Update downloaded: use TF card update"));
     return 0;
 }
@@ -958,21 +958,21 @@ static int online_click(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Leaving the page cancels: the card may be unmounted next. As 2, unless a press cancelled already:
- * the part, closed by then, stays for the next press to carry on from. */
+/* Leaving the page cancels: the card may be unmounted or shared over USB next. As 2, unless a press
+ * cancelled already: the part, closed by then, stays for the next press to carry on from. */
 static int label_gone(void *ctx, event_t *event) {
     if (nu.label == ctx) nu.label = 0, nu.cancel = nu.cancel ? nu.cancel : 2;
     return 0;
 }
 
-#define NU_AWAY_MS 10000 /* with ringnav_usbmode's other waits, under the watchdog's WDT_MS */
+#define NU_AWAY_MS 10000 /* leave time for the other USB waits under the watchdog */
 
-/* USB storage's page (navigation.c ringnav_usbmode) opens over System Update, so its label stays:
- * the download is cancelled as leaving the page does, and its worker waited for, so it has closed
- * the part before stock unmounts the card. Polled, not joined: the join is wait_done's.
- * ponytail: a worker stalled past NU_AWAY_MS goes on writing. */
+/* USB storage opens over System Update, so label_gone won't run. Keep the part unless a press
+ * already cancelled it. Wait for the worker to close it and leave the join to wait_done.
+ * ponytail: a worker stalled past NU_AWAY_MS can still write while USB has the card. */
 void netupdate_card_away(void) {
-    nu.cancel = nu.cancel ? nu.cancel : 2;
+    if (nu.state == NU_IDLE) return;
+    if (!nu.cancel) nu.cancel = 2;
     for (int k = 0; nu.state == NU_RUNNING && k < NU_AWAY_MS / 100; ++k) usleep(100000);
 }
 
