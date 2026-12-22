@@ -1088,6 +1088,12 @@ def validate_assets(directory):
     # Library's Apps and App Store rows: the card app's 52 px square disc, stock's System Update icon
     assert read('rootfs.squashfs', xx+'local_apps.png') == (ROOT/'assets/icons/stream_app.png').read_bytes()
     assert read('rootfs.squashfs', xx+'local_store.png') == read('stock.squashfs', xx+'system_update.png')
+    # The Store ships the credits. Check the published sheet's fallback and every listed square.
+    art = ROOT/'assets/icons'
+    assert read('rootfs.squashfs', xx+'store-NOTICE.txt') == (art/'store-NOTICE.txt').read_bytes()
+    count = len((art/'store.list').read_bytes().splitlines())  # one per repo, plus the fallback in place of the digest
+    visible = imagemagick('png:-', '-crop', '40x40', '-alpha', 'extract', '-format', '%[fx:maxima] ', 'info:', data=(art/'store.png').read_bytes())
+    assert visible.split()[:count] == [b'1'] * count
     # Now Playing's heart: the rating fill (ratings.c) cuts play_fav's rows FAV_HEART_TOP for FAV_HEART_ROWS
     heart = imagemagick('png:-', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'play_fav.png'))
     rows = {k: int(re.search(rf'#define {k} (\d+)', (ROOT/'patch/ratings.c').read_text())[1]) for k in ('FAV_HEART_TOP', 'FAV_HEART_ROWS')}
@@ -1369,6 +1375,7 @@ def validate_assets(directory):
     paths = [l.removeprefix('squashfs-root/') for l in stock_listing
              if ('/raw/ui/' in l or '/raw/styles/' in l) and l.endswith('.bin') or l.endswith('/config.ini')]
     names = set(run('unsquashfs', '-l', directory/'rootfs.squashfs').splitlines())
+    assert not {'squashfs-root/'+xx+name for name in ('store.png', 'store.list')} & names
     # Light Mode's splash ships with the default logo only (build.py LOGO_HOOK)
     light = (ROOT/'assets/boot-logo-light.jpg').read_bytes()
     default = manifest['logo_sha256'] == sha((ROOT/'assets/boot-logo.jpg').read_bytes())

@@ -3,7 +3,6 @@ removing and checking apps, with the card and the network stubbed; then System U
 Store's jobs end to end, a press to the toast, on a card whose busybox runs on its files."""
 import ctypes as C
 import fnmatch
-import hashlib
 import io
 import pathlib
 import random
@@ -1918,9 +1917,8 @@ def test_the_check_takes_a_fresh_list_and_only_the_releases_with_installed_tags(
     assert check(fw) == 1
     assert [(a.id, a.latest) for a in sh.next[:sh.n]] == [
         (b'foo', b''), (b'empty', b''), (b'fresh', b''), (b'bar', b'1.0'), (b'mine', b'1.0')]
-    assert net.urls[1:3] == [THEMES_URL, ICONS_URL + b'.list']  # after a list that came
-    assert net.urls[3:] == [b'https://github.com/me/bar/releases/latest', b'https://github.com/you/q2-mine/releases/latest']
-    assert all(net.opts.get(o) is None for o in (20011, 52))  # headers only, no redirect followed: no API request
+    assert net.urls == [LIST_URL, THEMES_URL, b'https://github.com/me/bar/releases/latest',
+                        b'https://github.com/you/q2-mine/releases/latest', ICONS_URL + b'.list']
     assert b'/mnt/mmc/.q2/store/sources.list' in [c[1] for c in card.of('rename')]
     assert card.written[b'/mnt/mmc/.q2/store/sources.list.tmp'] == b'me/foo Foo\nme/empty empty\nme/fresh fresh\n[Games]\nme/bar bar\n'
 
@@ -1941,17 +1939,18 @@ def test_a_checks_requests_share_one_handle_each_setting_its_url(fw):
     assert check(fw) == 1
     names, curl = curl_calls(fw)
     performs = [k for k, n in enumerate(names) if n == 'fw_curl_easy_perform']
-    assert len(performs) == 6 and names.count('fw_curl_easy_init') == 4  # the three lists' handles, then the apps' one
-    for since, at in zip(performs[2:], performs[3:]):  # each app's request: its own URL, headers only
-        assert {10002, 44} <= {a[1] for n, a in curl[since:at] if n == 'fw_curl_easy_setopt'}
-    assert net.urls[3:] == [b'https://github.com/me/%s/releases/latest' % r for r in (b'foo', b'bar', b'baz')]
+    assert len(performs) == 6 and names.count('fw_curl_easy_init') == 4  # three lists and one handle for all the apps
+    for since, at in zip(performs[1:], performs[2:-1]):  # each app's request: its own URL, headers only
+        opts = {a[1] for n, a in curl[since:at] if n == 'fw_curl_easy_setopt'}
+        assert {10002, 44} <= opts and not opts & {20011, 52}  # no write callback or redirect
+    assert net.urls[2:-1] == [b'https://github.com/me/%s/releases/latest' % r for r in (b'foo', b'bar', b'baz')]
     assert names.count('fw_curl_easy_cleanup') == 4 and names[-1] == 'fw_curl_easy_cleanup'
 
 
 def test_a_stopped_check_cleans_up_its_handle(fw):
     card = Card(fw, installed_tags(b'foo', b'bar'))
     sh = fw.var('netupdate__sh', Sh)
-    net = Net(fw, {ICONS_URL: (0, 404, None), b'https://raw': (0, 200, None), b'https://github.com/': redirect(b'1.0')})
+    net = Net(fw, {b'https://raw': (0, 200, None), b'https://github.com/': redirect(b'1.0')})
     card.files[JSON_PATH] = b'me/foo Foo\nme/bar\n'
     fw.mock('fw_fopen', fw_fopen_list(card))
 
@@ -1965,8 +1964,8 @@ def test_a_stopped_check_cleans_up_its_handle(fw):
     fw.mock('fw_curl_easy_getinfo', info)
     check(fw)
     names, _ = curl_calls(fw)
-    assert net.urls[3:] == [b'https://github.com/me/foo/releases/latest'] and names.count('fw_curl_easy_init') == 4
-    assert names.count('fw_curl_easy_cleanup') == 4 and names[-1] == 'fw_curl_easy_cleanup'
+    assert net.urls[2:] == [b'https://github.com/me/foo/releases/latest'] and names.count('fw_curl_easy_init') == 3
+    assert names.count('fw_curl_easy_cleanup') == 3 and names[-1] == 'fw_curl_easy_cleanup'
 
 
 def test_a_check_stopped_after_two_unanswered_apps_cleans_up_its_handle(fw):
@@ -3819,12 +3818,12 @@ def test_the_tabs_split_the_list_and_previous_and_next_switch_them(fw):
 
 
 def sheet(w=320, h=320, seed=b''):
-    """A PNG as far as its size (picture_size reads no more)."""
+    """The PNG header through the end of IHDR, then the bytes that distinguish these test sheets."""
     return b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + w.to_bytes(4, 'big') + h.to_bytes(4, 'big') + b'\x08\x06\0\0\0' + seed
 
 
 def icon_list(png, *repos):
-    return b''.join(r + b'\n' for r in (*repos, hashlib.sha256(png).hexdigest().encode()))
+    return b''.join(r + b'\n' for r in (*repos, sha(png).encode()))
 
 
 def row_icons(s):
@@ -3844,7 +3843,8 @@ def test_store_icons_follow_the_repo_across_sorting_and_tabs(fw):
     assert row_icons(s) == [None, 1]
 
 
-@pytest.mark.parametrize('png', [None, b'<html>', sheet(w=2000), sheet(w=280), sheet(h=0), sheet(h=41), sheet(h=1040)])
+@pytest.mark.parametrize('png', [None, b'<html>', sheet(w=2000), sheet(w=280), sheet(h=0), sheet(h=41), sheet(h=1040),
+                                 sheet()[:24], sheet().replace(b'PNG', b'PXX'), sheet()[:25] + b'\x03\0\0\0'])
 def test_rows_have_no_icon_without_a_sheet_demo_can_draw(fw, png):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', ICONS + b'.list': icon_list(png or sheet(), b'me/q2-foo'),
                      **({ICONS + b'.png': png} if png else {})})
@@ -3923,7 +3923,10 @@ def test_a_check_fetches_the_icons_once_and_again_only_for_a_new_sheet(fw):
     assert row_icons(s) == [None, None]  # none on the card yet
     both = [ICONS_URL + b'.list', ICONS_URL + b'.png']
     assert check(old, b'me/q2-foo') == (both, [None, 1])
+    writes = len(card.of('rename'))
     assert check(old, b'me/q2-foo') == (both[:1], [None, 1])  # the card's is the one the list names
+    assert not [dst for _, dst in card.of('rename')[writes:] if dst.startswith(ICONS)]
+    assert check(old, b'me/q2-bar', b'me/q2-foo') == (both[:1], [None, 2])  # only the mapping changed
     unloads = len(fw.calls('image_manager_unload_bitmap_by_name'))
     assert check(new, b'me/q2-bar', b'me/q2-foo') == (both, [None, 2])
     assert card.files[ICONS + b'.png'] == new and len(fw.calls('image_manager_unload_bitmap_by_name')) > unloads
@@ -3950,6 +3953,7 @@ def test_oversized_artwork_stops_writing_and_the_check_still_finds_updates(fw, e
     ((0, 404, None, b'none'), (0, 200, None, sheet(seed=b'new'))),
     ((0, 200, None, b''), (0, 200, None, sheet(seed=b'new'))),
     ((0, 200, None, icon_list(sheet(w=280), b'me/q2-foo')), (0, 200, None, sheet(w=280))),
+    ((0, 200, None, icon_list(sheet()[:24], b'me/q2-foo')), (0, 200, None, sheet()[:24])),
     (None, (0, 404, None, b'404: Not Found')),
     (None, (0, 404, None, sheet(seed=b'new'))),
     (None, (28, 200, None, sheet(seed=b'new'))),
@@ -3973,6 +3977,8 @@ def test_a_failed_icon_fetch_keeps_the_cards_icons(fw, listed, png):
     icon_list(sheet(seed=b'new'), b'me/q2-bar') + b'\n',
     b'me/q2-bar\nextra' + icon_list(sheet(seed=b'new')),
     icon_list(sheet(seed=b'new'), b'me/q2-bar') + b'\0trailing data',
+    icon_list(sheet(seed=b'old')) + icon_list(sheet(seed=b'new'), b'me/q2-foo'),
+    icon_list(sheet(seed=b'new'), b'', b'me/q2-foo'),
     b'me/q2-bar\n' + b'z' * 64,
 ])
 def test_only_a_digest_on_its_own_last_line_can_name_a_sheet(fw, bad):
@@ -4037,16 +4043,18 @@ def test_a_failed_final_sync_publishes_the_list_only_if_the_sheet_still_matches(
     assert row_icons(s) == [None, None if corrupt else 2]
 
 
-def test_the_repos_icon_list_names_its_sheet():
+def test_the_repos_icon_list_names_its_sheet(fw):
     """What a Q2 fetches: a square per line after square zero, eight across, then the sheet's SHA-256. A new or
     redrawn icon needs that line changed, or no Q2 takes the sheet."""
     art = host.ROOT/'assets/icons'
     png, data = (art/'store.png').read_bytes(), (art/'store.list').read_bytes()
     *repos, digest = data.removesuffix(b'\n').split(b'\n')
-    assert len(data) <= 16 << 10 and digest.decode() == hashlib.sha256(png).hexdigest()
+    assert len(data) <= 16 << 10 and digest.decode() == sha(png)
     assert len(set(repos)) == len(repos) and all(re.fullmatch(rb'[^\s/]+/[^\s/]+', r) for r in repos)
     height = 40 * (1 + len(repos)//8)
     assert png.startswith(sheet(320, height)) and height <= 1024 and len(png) <= 1 << 20  # 8-bit RGBA; sheet_squares' limits
+    card = Disk(fw, {SOURCES: repos[0] + b' App\n', ICONS + b'.png': png, ICONS + b'.list': data})
+    assert row_icons(Store(fw, card, wifi=0)) == [None, 1]
 
 
 def test_a_tabs_badge_counts_its_own_updates(fw):
@@ -4415,7 +4423,11 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     assert painted(row)[0] == []  # busy: the second line says it
     props[row, b'_icon'] = 9
     draws, loads = [], []
-    fw.mock('widget_load_image', lambda w, path, *_: loads.append(C.string_at(path)) or 0)
+    def load(w, path, bitmap, *_):
+        loads.append(C.string_at(path))
+        (C.c_uint * 2).from_address(bitmap)[:] = [320, 80]
+        return 0
+    fw.mock('widget_load_image', load)
     fw.mock('canvas_draw_image', lambda c, bm, src, dst, *_: draws.append(
         [tuple((C.c_int * 4).from_address(p)) for p in (src, dst)]) or 0)
     painted(row)  # busy rows keep their icon
@@ -4424,6 +4436,9 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     props[row, b'_icon'] = 0
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, ST_INSTALL)
     assert painted(row)[1] == ['INSTALL'] and draws[-1] == [(0, 0, 40, 40), dst]
+    props[row, b'_icon'] = 16  # the loaded bitmap ends just before this square
+    assert painted(row)[1] == ['INSTALL'] and len(draws) == 2
+    props[row, b'_icon'] = 0
     fw.mock('widget_load_image', lambda *_: -1)
     assert painted(row)[1] == ['INSTALL'] and len(draws) == 2
     fw.var('app_store__tabs_page', C.c_void_p).value = 0

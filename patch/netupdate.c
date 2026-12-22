@@ -1337,27 +1337,29 @@ typedef struct {
 /* Only the last line names the sheet. Each line before it needs a square after the fallback. */
 static icon_sheet icons_index(const char *list, unsigned n) {
     if (n && list[n - 1] == '\n') --n;
-    if (n < 64 || (n > 64 && list[n - 65] != '\n') || !sha_digits(list + n - 64))
-        return (icon_sheet){ 0 };
+    if (n < 64 || !sha_digits(list + n - 64)) return (icon_sheet){ 0 };
+    const char *digest = list + n - 64;
     unsigned squares = 1;
-    for (unsigned i = 0; i < n - 64; ++i) {
-        if (!list[i]) return (icon_sheet){ 0 };
-        squares += list[i] == '\n';
+    for (const char *p = list, *e; p < digest; p = e + 1) {
+        e = strstr(p, "\n");
+        const char *slash = strstr(p, "/");
+        if (!e || e >= digest || !slash || slash >= e || !only(p, slash - p, 1) ||
+            !only(slash + 1, e - slash - 1, 2))
+            return (icon_sheet){ 0 };
+        ++squares;
     }
-    return (icon_sheet){ list + n - 64, squares };
+    return (icon_sheet){ digest, squares };
 }
 
 /* How many 40 px squares the named sheet holds, zero for a different or unusable sheet.
  * Bound the read on the UI thread and the whole image demo decodes. */
 static unsigned sheet_squares(const char *path, const char *digest) {
     char hex[65];
-    unsigned n;
-    int w = 0, h = 0;
-    if ((unsigned long)file_size(path) > ICON_SHEET_MAX || !picture_size(path, &w, &h) ||
-        w != 320 || h <= 0 || h > 1024 || h % 40 || !netupdate_sha256(path, hex, &n) ||
-        memcmp(hex, digest, 64))
+    unsigned n, w, h;
+    if (png_header(path, ICON_SHEET_MAX, &w, &h) != 6 || w != STORE_COLS * STORE_ICON || !h ||
+        h > 1024 || h % STORE_ICON || !netupdate_sha256(path, hex, &n) || memcmp(hex, digest, 64))
         return 0;
-    return (unsigned)h / 40 * 8;
+    return h / STORE_ICON * STORE_COLS;
 }
 
 /* Verify the pair even offline. A cut can leave either file older than the other. */
@@ -1374,9 +1376,11 @@ static char *icons_load(unsigned *n) {
     return list;
 }
 
-/* Keep the list out of use while changing the sheet. If the card refuses the move, put it back.
+/* Use a matching copy. Otherwise move the list aside until the sheet is in place.
  * A failed restore leaves the backup alone and the rows without icons until the next check. */
-static int icons_replace(icon_sheet sheet) {
+static int icons_ready(icon_sheet sheet) {
+    unsigned have = sheet_squares(STORE_ART ".png", sheet.digest);
+    if (have) return have >= sheet.squares;
     long code = 0;
     card_mkdir(SD_STORE);
     void *f = fopen(STORE_ART ".tmp", "wb");
@@ -1395,34 +1399,32 @@ static int icons_replace(icon_sheet sheet) {
     unlink(STORE_ART ".list.old");
     sync_file(STORE_ART ".png");
     sync_file(SD_STORE);
-    return 1;
+    /* The rename took effect even if a final sync failed. Check what reads back. */
+    return sheet_squares(STORE_ART ".png", sheet.digest) >= sheet.squares;
 }
 
-/* Each fresh catalogue gets store.list. Only fetch store.png if its digest has changed. */
+/* Each fresh catalogue gets store.list. Leave an unchanged pair alone. */
 static void icons_fetch(void) {
     long code = 0;
     char *list = get_by(SH_ICONS_URL ".list", &code, SH_JSON, &sh.cancel, ICON_LIST_MAX);
     if (!list) return;
     unsigned n = strlen(list);
     icon_sheet sheet = icons_index(list, n);
-    unsigned have = 0;
-    if (sheet.digest && !sh.cancel) {
-        have = sheet_squares(STORE_ART ".png", sheet.digest);
-        if (!have) {
-            /* The rename took effect even if a final sync failed. Check what reads back. */
-            if (icons_replace(sheet))
-                have = sheet_squares(STORE_ART ".png", sheet.digest);
-            else
-                unlink(STORE_ART ".tmp");
-        }
+    if (!sheet.digest || sh.cancel || !icons_ready(sheet)) {
+        unlink(STORE_ART ".tmp");
+        free(list);
+        return;
     }
-    if (have && have >= sheet.squares) {
+    unsigned bytes;
+    char *old = read_all(STORE_ART ".list", ICON_LIST_MAX, &bytes);
+    if (!old || bytes != n || memcmp(old, list, n)) {
         if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
             sync_file(STORE_ART ".list");
             sync_file(SD_STORE);
         } else
             unlink(STORE_ART ".list.tmp");
     }
+    free(old);
     free(list);
 }
 
@@ -1471,7 +1473,6 @@ static int check(void) {
     if (m < TH_CAP && shelf_themes_read(themes, &one, 1))
         cache_save(TH_LIST, SD_POD "/themes.list", themes, m);
     free(themes);
-    if (fresh && !sh.cancel) icons_fetch();
     sh.n = n;
     /* one handle for the apps' requests, all to github.com */
     void *head = 0;
@@ -1490,6 +1491,7 @@ static int check(void) {
         curl_easy_cleanup(head);
     else if (!fresh) /* no list fetched and no installed tag checked: let the next press retry */
         sh.result = SH_NET, ok = 0;
+    if (fresh && !sh.cancel) icons_fetch(); /* optional artwork comes after the version checks */
     return ok;
 }
 

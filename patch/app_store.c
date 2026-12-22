@@ -10,7 +10,6 @@
 #include "navigation.h" /* st: the selected row; theme(), scheme() */
 
 #define STRIP_H 44 /* Classic's strip, its bar holding the title */
-#define ICON 40
 #define ICON_GAP 12
 /* The state's room at a row's end: the row's labels end 8 px before it. */
 #define STATE_X (375 - 16 - 84)
@@ -116,7 +115,7 @@ void store_tabs_set(widget_t *strip, int tab, const int *updates) {
 void store_state(widget_t *item, int state) {
     if (widget_get_prop_int(item, "_state", -2) == state) return; /* -2: none yet */
     const theme_t *T = theme(); /* page_row_detail's boxes for a row with a detail */
-    int x = T->page_x + (widget_get_prop_int(item, "_icon", -1) >= 0 ? ICON + ICON_GAP : 0),
+    int x = T->page_x + (widget_get_prop_int(item, "_icon", -1) >= 0 ? STORE_ICON + ICON_GAP : 0),
         w = STATE_X - 8 - x;
     widget_move_resize(widget_get_child(item, 0), x, T->page_cap_y, w, T->page_cap_h);
     widget_move_resize(widget_get_child(item, 1), x, T->page_det_y, state < 0 ? 375 - 16 - x : w,
@@ -230,9 +229,12 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
 static void paint_icon(widget_t *w, canvas_t *canvas, int h) {
     int i = widget_get_prop_int(w, "_icon", -1);
     unsigned bitmap[64];
-    if (i < 0 || widget_load_image(w, "file://" STORE_ART ".png", bitmap)) return;
-    rect_t src = { i % 8 * ICON, i / 8 * ICON, ICON, ICON },
-           dst = { page_x(), (h - ICON) / 2, ICON, ICON };
+    if (i < 0 || widget_load_image(w, "file://" STORE_ART ".png", bitmap) ||
+        bitmap[0] != STORE_COLS * STORE_ICON || (unsigned)i / STORE_COLS >= bitmap[1] / STORE_ICON)
+        return;
+    rect_t src = { i % STORE_COLS * STORE_ICON, i / STORE_COLS * STORE_ICON, STORE_ICON,
+                   STORE_ICON },
+           dst = { page_x(), (h - STORE_ICON) / 2, STORE_ICON, STORE_ICON };
     canvas_draw_image(canvas, bitmap, &src, &dst);
 }
 
