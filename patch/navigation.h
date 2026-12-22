@@ -357,7 +357,8 @@ enum {
     DISPLAY_PLAYING,
     DISPLAY_CHARGING,
     DISPLAY_TAGS,
-    DISPLAY_KEYBOARD
+    DISPLAY_KEYBOARD,
+    DISPLAY_KB_LAYOUT
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -411,6 +412,11 @@ int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
 const char *keyboard_name(void);
+int keyboard_count(void);
+int keyboard_available(int i);
+int keyboard_fonts(void *ctx, event_t *event);
+const char *keyboard_label(int i);
+void keyboard_rows(widget_t *view, int (*pick)(void *, event_t *));
 /* language.c: the Language page's rows and pick, shared with Setup's Language screen */
 int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int));
 int language_pick(int i, int ask);
@@ -1063,6 +1069,8 @@ extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing
 void kb_wheel_key(unsigned key);
 void kb_wheel_exit(void);
 void kb_wheel_paint(widget_t *w, canvas_t *canvas);
+int kb_hangul_click(widget_t *w);
+int hangul_step(int prev, int key, int out[2]);
 void kb_open(widget_t *win);
 void kb_paint_key(widget_t *w, canvas_t *canvas);
 void msg_open(widget_t *win);

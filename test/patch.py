@@ -6583,8 +6583,8 @@ ctl=display_page(m,3); wheel,hold,gesture,scrub_one,keyboard,tone,hp,lock,wake,g
 assert [row_text(r) for r in (hold,gesture,scrub_one,keyboard)]==['Hold Return: Recent','Shortcut Gesture','Single Press Scrub','Keyboard']
 assert m.handler(m.nodes[keyboard]['children'][0],O['EVT_CLICK'])[1]==DISPLAY_KEYBOARD
 kb_rows=m.nodes[display_page(m,DISPLAY_KEYBOARD)]['children']
-assert [row_text(r) for r in kb_rows]==['Russian Layout','Full Keyboard','Wheel Typing']
-assert all(switch_image(m,r)=='switch_off' for r in kb_rows); passed()
+assert [row_text(r) for r in kb_rows]==['Extra Layout: Off','Full Keyboard','Wheel Typing','Keyboard Fonts']
+assert all(switch_image(m,r)=='switch_off' for r in kb_rows[1:3]); passed()
 # Show in Library uses the Library's stock keys and translated strings, including unavailable rows.
 en=dict(read_table((B/'strings/en_US.bin').read_bytes()))
 hv=display_page(m,5)

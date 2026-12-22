@@ -3,9 +3,10 @@
 
 --logo swaps the boot splash JPEG (320x375); it defaults to assets/boot-logo.jpg.
 """
-import argparse, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, zipfile
+import argparse, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, unicodedata, zipfile
 from mmap import mmap
 from typing import TypeVar
+import keyboards
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZIP_SHA = 'e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d'
 DEMO_SHA = '64f6ffbeb8690bda210f32c8d16204fe16bb80fe0b7c10c3926703ac7352b04a'
@@ -30,7 +31,7 @@ def dev_tag(number):
     for _ in range(3): n, d = divmod(n, 36); digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[d] + digits
     return 'V' + digits + 'i'
 BASE = 0xb00000
-SCRATCH = 0xc00000  # 1 MB of payload text below it
+SCRATCH = 0xc10000  # 1,088 KiB of payload text below it, as in patch/link.ld
 SCRATCH_MAX = 0x40000  # the most its state may fill, 256 KB: the segment is demo's last, the heap after it
 ROOTFS_FREE_MIN = 1 << 19  # bytes of stock's rootfs size a build must leave unused, 512 KiB (docs/building.md, Free space)
 RING_STEP = 48
@@ -1411,53 +1412,13 @@ T9_KANA = kana_pages()
 T9_KANA_TEXT = {k[1] if isinstance(k, tuple) else k for rows in T9_KANA.values() for r in rows for k in r}
 
 
-# Controls → Keyboard adds only the pages asked for. The same choices with kana for a Japanese
-# pack (language.c keyboard_name); no extra buttons or pages in either original keyboard.
-KEYBOARDS = {name + ('_kana' if kana else '') + '.bin': (kana, ru, full)
-             for name, ru, full in (('kb_ru', True, False), ('kb_full', False, True), ('kb_both', True, True))
-             for kana in (False, True)}
-KEYBOARDS[KANA_UI] = (True, False, False)
-RU_GROUPS = ('абвг', 'деёжз', 'ийкл', 'мноп', 'рсту', 'фхцч', 'шщъы', 'ьэюя')
+# Only one extra layout is loaded with English. Off keeps both original keyboards.
+KEYBOARDS = {f'kb_{code}{"_full" if full else ""}.bin': (code == 'ja', code, full)
+             for code in keyboards.CODES for full in (False, True)}
+KEYBOARDS.update({KANA_UI: (True, '', False), 'kb_full.bin': (False, '', True), 'kb_full_kana.bin': (True, '', True)})
 
 
-def letter_pages(russian, full):
-    """Stay in the field across RU/EN, ABC/T9 and Shift. Numbers and symbols return to the
-    same alphabet and layout, in lower case as on the original keypad."""
-    pages = dict(T9_PAGES)
-    if not (russian or full):
-        return pages
-    for ru in (False, True) if russian else (False,):
-        for wide in (False, True) if full else (False,):
-            lang, layout = '_ru' if ru else '', '_full' if wide else ''
-            suffix = lang + layout
-            for case in ('lower', 'upper'):
-                shift = 'keyboard_' + case
-                bottom: list[str | tuple[str, str]] = []
-                if russian:
-                    bottom.append(('page:' + case + ('' if ru else '_ru') + layout, 'EN' if ru else 'RU'))
-                if full:
-                    bottom.append(('page:' + case + lang + ('' if wide else '_full'),
-                                   'T9' if wide else 'АБВ' if ru else 'ABC'))
-                bottom.extend(('keyboard_space', ('page:symnum' + suffix, '123'), ('page:symbol' + suffix, 'sym')))
-                letters = str.upper if case == 'upper' else str.lower
-                if wide:
-                    a, b, c = ('йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё') if ru else ('qwertyuiop', 'asdfghjkl', 'zxcvbnm')
-                    rows = (tuple(letters(a)), tuple(letters(b)), (shift, *letters(c), 'keyboard_del'))
-                    bottom.append('keyboard_enter')
-                elif ru:
-                    keys = ['opt:' + letters(group) for group in RU_GROUPS]
-                    rows = (('opt:.@_-', *keys[:2], 'keyboard_del'), (*keys[2:5], shift), (*keys[5:], 'keyboard_enter'))
-                else:
-                    rows = T9_PAGES[case][:3]
-                pages[case + suffix] = (*rows, tuple(bottom))
-            if suffix:
-                back = ('page:lower' + suffix, 'абв' if ru else 'abc')
-                pages['symnum' + suffix] = (*T9_PAGES['symnum'][:3], ('.', back, 'keyboard_space'))
-                pages['symbol' + suffix] = (*T9_PAGES['symbol'][:3], (back, ('page:symnum' + suffix, '123'), 'keyboard_space'))
-    return pages
-
-
-def t9_layout(root, kana=False, russian=False, full=False):
+def t9_layout(root, kana=False, code='', full=False):
     """Stock's kb_default_t9 tree with the chosen letter pages, and with kana T9_KANA's after
     them. Its strip is hidden and stock's image keys keep their props."""
     from ipod import inc, walk
@@ -1485,6 +1446,8 @@ def t9_layout(root, kana=False, russian=False, full=False):
         else:
             name, text, *muted = spec if isinstance(spec, tuple) else (spec, spec.removeprefix('opt:'))
             check(not name.startswith('keyboard_'), f'T9 has no {name} key')
+            if len(text) == 1 and unicodedata.category(text) == 'Mn':
+                text = '◌' + text  # show the position of a Thai or Arabic mark, type just the mark
             props = {'name': name, 'style': 's_btn_kb_item', 'text': text}
             # normal's and over's, both on stock's black key; a press keeps stock's white on its pressed colour
             props.update({f'style:{s}:text_color': f'#{inc("SUDO_MUTED"):06X}' for s in ('normal', 'over') if muted})
@@ -1497,7 +1460,7 @@ def t9_layout(root, kana=False, russian=False, full=False):
             x, w, widths = T9_BOTTOM
             if len(keys) > 3:
                 x, w = 18, 339
-                widths = {4: (68, 120, 68, 68), 5: (55, 60, 96, 54, 54) if russian else (60, 96, 54, 54, 55),
+                widths = {4: (68, 120, 68, 68), 5: (55, 60, 96, 54, 54) if keys[2] == 'keyboard_space' else (60, 96, 54, 54, 55),
                           6: (46, 46, 80, 46, 46, 50)}[len(keys)]
         elif len(keys) == 12 and keys[-1] == 'keyboard_del':
             # Stock's delete mark is 32 px across, wider than one of the twelve Russian letters.
@@ -1509,8 +1472,17 @@ def t9_layout(root, kana=False, russian=False, full=False):
         props = {'visible': 'true', 'enable': 'true', 'children_layout': f'default(r=1,c=0,s={gap})'}
         return ['view', [x, y, w, T9_H], props, [key(k, kw, suffix) for k, kw in zip(keys, widths)]]
 
-    layouts = letter_pages(russian, full)
-    for name, rows in {**layouts, **(T9_KANA if kana else {})}.items():
+    layouts = keyboards.letter_pages(T9_PAGES, code, full)
+    if code == 'ja':
+        # A dedicated EN key even in hiragana. Keep the same row across script changes.
+        for name, body in T9_KANA.items():
+            flip, _, space, delete, enter = body[3]
+            script = ('page:kata' + name[4:], 'カナ') if name.startswith('kana') else ('page:kana' + name[4:], 'かな')
+            layouts[name] = (*body[:3], (('page:lower', 'EN'), flip, space, script, delete, enter))
+    if code == 'zh':
+        page = T9_PAGES['chinese']
+        layouts['chinese'] = (page[0], (*page[1][:3], ('page:lower', 'EN')), page[2], page[3])
+    for name, rows in {**layouts, **(T9_KANA if kana and not code else {})}.items():
         if name not in pages:
             pages[name] = copy.deepcopy(pages['lower'])
             pages[name][2]['name'] = name
@@ -1524,27 +1496,29 @@ def t9_layout(root, kana=False, russian=False, full=False):
 
 def english_ui(rel, data):
     """rel's widgets' Chinese text in English. Each keyboard starts with the stock T9 tree.
-    A Japanese pack's kana labels stay in Japanese."""
+    Keep kana and jamo on their respective keyboards."""
     from ipod import decode, encode, walk
     root = decode(data)
     check(encode(root) == data, f'{rel}: UI round trip differs')
-    kana = set()
+    input_labels = set()
     if rel == 'kb_default_t9.bin' or rel in KEYBOARDS:
-        options = KEYBOARDS.get(rel, (False, False, False))
+        options = KEYBOARDS.get(rel, (False, '', False))
         root = t9_layout(root, *options)
         if options[0]:
-            kana = T9_KANA_TEXT
+            input_labels = T9_KANA_TEXT | {'かな'}
+        if options[1] == 'ko':
+            input_labels = {chr(c) for c in range(0x3131, 0x3164)}
     for n in walk(root):
         props = n[2]
         text = props.get('text', '')
-        if not CJK.search(text) or text in kana:
+        if not CJK.search(text) or text in input_labels:
             continue
         if rel == 'systemset/screensaver_about.bin':  # Polish, with a full-width comma
             props['text'] = text.replace('，', ', ')
         else:
             props['text'] = ENGLISH_IN.get(rel, {}).get(text) or ENGLISH[text]
             props['tr_text'] = props['text']  # a language pack's line for it (language.c)
-    check(not any(CJK.search(t) and t not in kana for t in (n[2].get('text', '') for n in walk(root))),
+    check(not any(CJK.search(t) and t not in input_labels for t in (n[2].get('text', '') for n in walk(root))),
           f'Chinese left in {rel}')
     return encode(root)
 
@@ -1595,6 +1569,7 @@ STOCK_LETTERS = (
     (0x1ea0, 0x1ef9),  # Vietnamese's letters with tone marks
     (0x1a0, 0x1a1),    # Ơ ơ
     (0x1af, 0x1b0),    # Ư ư
+    (0x218, 0x21b),    # Ș ș Ț ț with the Romanian comma below
 )
 # Stock's combining marks have no advance: their ink is centred MARK_CX units left of the pen.
 MARK_CX = -71
@@ -1639,7 +1614,7 @@ def font_letters(data):
             if m == horn:
                 x, y = advance, top - o_top
                 advance += HORN_ADVANCE
-            elif m == dot:
+            elif m == dot or m == '\u0326':
                 x, y = cx + (DOT_Y if base == 'y' else 0), 0
             else:
                 check(g.yMin > 0, f'No rule for U+{ord(m):04X}')  # what follows places a mark above
@@ -2221,6 +2196,7 @@ FUNCTIONS = {
  'input_method': ('input_method_t *', 'void'),
  'input_method_request': ('int', 'input_method_t *, widget_t *'),
  'input_method_set_lang': ('int', 'input_method_t *, const char *'),
+ 'input_method_commit_text': ('int', 'input_method_t *, const char *'),
  'widget_animator_pause': ('int', 'widget_animator_t *'),
  'widget_animator_destroy': ('int', 'widget_animator_t *'),
  'easing_get': ('void *', 'int'),  # Coverflow's glides set a reused animator's easing
@@ -2688,7 +2664,7 @@ FLAGS = ['--target=mipsel-linux-gnu','-march=mips32r2','-mabi=32','-mfp64',
          '-Wshadow','-Wimplicit-int-conversion','-Wconditional-uninitialized','-Wmissing-variable-declarations',
          '-Wvla','-Wundef']
 # navigation.c and the files split out of it (patch/navigation.h), each its own object, linked in this order.
-NAVIGATION = ['navigation.c', 'dialogs.c', 'marquee.c', 'theme_images.c', 'library_query.c', 'hires.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'card_layout.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'list_position.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'settings_backup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'playlist_range.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'kb_cursor.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'accent_pick.c', 'startup_pick.c', 'theme_pick.c', 'theme_memory.c', 'theme_fonts.c', 'theme_pictures.c', 'theme_motion.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c', 'centre_return.c', 'source.c', 'station.c']
+NAVIGATION = ['navigation.c', 'dialogs.c', 'marquee.c', 'theme_images.c', 'library_query.c', 'hires.c', 'theme_engine.c', 'playlists.c', 'classic_pages.c', 'home.c', 'np_bar.c', 'volume.c', 'smart_wifi.c', 'wifi_name.c', 'system.c', 'card_layout.c', 'usb_charge.c', 'tags.c', 'scrobble_ui.c', 'lastfm_link.c', 'library_lists.c', 'list_position.c', 'durations.c', 'library_scan.c', 'script.c', 'coverflow_position.c', 'ratings.c', 'scan_folders.c', 'scan_subfolder.c', 'folder_delete.c', 'battery.c', 'setup.c', 'settings_backup.c', 'np_lyrics.c', 'quick_settings.c', 'flat.c', 'clock.c', 'queue_menu.c', 'playlist_range.c', 'np_marks.c', 'np_centred.c', 'rotate.c', 'netservice.c', 'addon_bar.c', 'side_seek.c', 'language.c', 'kb_cursor.c', 'hangul.c', 'bidi_text.c', 'card_theme.c', 'card_rules.c', 'sleep_row.c', 'shortcut_pick.c', 'accent_pick.c', 'startup_pick.c', 'theme_pick.c', 'theme_memory.c', 'theme_fonts.c', 'theme_pictures.c', 'theme_motion.c', 'name_sort.c', 'record_sort.c', 'album_sort.c', 'discs.c', 'window_split.c', 'bt_handover.c', 'bt_volume.c', 'btmeta.c', 'samplerate.c', 'albumskip.c', 'tag_split.c', 'playlist_repair.c', 'resume.c', 'row_layout.c', 'setting_edit.c', 'library_pages.c', 'settings.c', 'status_bar.c', 'now_playing.c', 'carousel.c', 'chapters_page.c', 'output_volume.c', 'ui_loop.c', 'input_gates.c', 'centre_return.c', 'source.c', 'station.c']
 
 def lastfm_app(out):
     """Q2 Pod's own Last.fm API pair, which scrobble.c takes for a card whose file has none, as

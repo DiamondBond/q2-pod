@@ -2085,15 +2085,25 @@ def test_controls_keeps_the_keyboard_options_together_and_off_by_default(fw, t):
     page = Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
     ui.click(button_of(page.view(), 'Keyboard'))
-    options = {'Russian Layout': 'KBRUSSIAN', 'Full Keyboard': 'KBFULL', 'Wheel Typing': 'KBWHEEL'}
-    assert page.title() == 'Keyboard' and titles(page.view()) == list(options)
-    state = dict.fromkeys(options, 'Off')
+    options = {'Full Keyboard': 'KBFULL', 'Wheel Typing': 'KBWHEEL'}
+    assert page.title() == 'Keyboard' and titles(page.view()) == ['Extra Layout', *options, 'Keyboard Fonts']
+    state = {'Extra Layout': 'Off', **dict.fromkeys(options, 'Off'), 'Keyboard Fonts': ''}
     assert readings(page.view()) == state
     for name, key in options.items():
         for on in (1, 0):
             ui.click(button_of(page.view(), name))
             state[name] = 'On' if on else 'Off'
             assert readings(page.view()) == state and writes(fw)[-1] == (key, on)
+    parent = page.view()
+    ui.click(button_of(parent, 'Extra Layout'))
+    choices = titles(page.view())
+    assert page.title() == 'Extra Layout' and choices[0] == 'Off'
+    assert len(choices) == 36 and sorted(set(choices[1:])) == choices[1:]
+    assert {'Russian', 'Japanese (Kana)', 'Chinese (Pinyin)', 'Korean (2-set)', 'German (QWERTZ)'} <= set(choices)
+    ui.click(button_of(page.view(), 'Korean (2-set)'))
+    assert writes(fw)[-1] == ('KBLAYOUT', 21)
+    assert readings(parent) == {**state, 'Extra Layout': 'Korean (2-set)'}
+    assert fw.calls('navigator_back')
 
 
 # Power's Boot to row: /mnt/data/boot-target, which the boot script reads with $(cat ...): Q2 Pod or a

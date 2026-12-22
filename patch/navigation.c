@@ -3169,6 +3169,7 @@ int ringnav_dispatch(widget_t *target, event_t *event) {
     if (st.pull_page && (!event || !pull_live() || I(event, EVENT_TYPE) == EVT_KEY_DOWN_BEFORE))
         pull_cancel();
     if (target && event && I(event, EVENT_TYPE) == EVT_CLICK) {
+        if (kb_hangul_click(target)) return STOP;
         for (widget_t *w = target; w; w = P(w, W_PARENT))
             if (widget_get_prop_int(w, PULL_SUPPRESS, 0)) return STOP;
         pull_cancel();

@@ -1279,7 +1279,7 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
     assert b'TITLEENDS' not in files[CONFIG] and classic in files[CONFIG]
 
 
-@pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL'])
+@pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT'])
 def test_keyboard_switches_are_portable_and_older_backups_clear_them(saved, key):
     q, _ = saved
     files = q.flash.files
@@ -1295,6 +1295,18 @@ def test_keyboard_switches_are_portable_and_older_backups_clear_them(saved, key)
     files[BACKUP] = old
     q.tap('Import Settings')
     assert key not in files[CONFIG] and b'TITLEENDS=1' in files[CONFIG].splitlines()
+
+
+@pytest.mark.parametrize('choice', [b'0', b'21', b'35'])
+def test_the_extra_layout_including_off_overrides_the_old_russian_switch_in_backups(saved, choice):
+    q, _ = saved
+    files = q.flash.files
+    layout = b'KBLAYOUT=' + choice
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'KBRUSSIAN=1\n' + layout + b'\n[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert {b'KBRUSSIAN=1', layout} <= set(files[CONFIG].splitlines())
 
 
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):

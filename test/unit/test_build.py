@@ -666,12 +666,27 @@ def test_t9_loses_no_character():
 
 @pytest.mark.parametrize('asset', sorted(build.KEYBOARDS))
 def test_keyboard_options_only_add_the_chosen_layouts_and_every_page_key_works(asset):
-    kana, russian, full = build.KEYBOARDS[asset]
+    kana, code, full = build.KEYBOARDS[asset]
     root = ipod.decode(build.english_ui(asset, ipod.encode(stock_t9())))
     assert root[2]['name'] == 'kb_default_t9'
     pages = t9_pages(root)
     assert ('kana' in pages, 'lower_ru' in pages, 'lower_full' in pages, 'lower_ru_full' in pages) == (
-        kana, russian, full, russian and full)
+        kana, code == 'ru', full, code == 'ru' and full)
+    if code:
+        dest = {'ja': 'kana', 'zh': 'chinese'}.get(code, 'lower_' + code)
+        labels = {b[2].get('text'): b[2]['name'] for row in pages['lower'] for b in row[3]}
+        assert labels[code.upper()] == 'page:' + dest
+        assert any(b[2]['name'] == 'page:lower' and b[2].get('text') == 'EN' for row in pages[dest] for b in row[3])
+        # All letter pages are reachable, and all have a way back to English.
+        links = {p: {s[5:] for s in key_names(rows) if s.startswith('page:')} for p, rows in pages.items()}
+        reached = {'lower'}
+        while (more := set().union(*(links[p] for p in reached)) - reached):
+            reached |= more
+        assert reached == set(pages) - ({'chinese'} if code != 'zh' else set())
+        back = {'lower'}
+        while (more := {p for p in reached if links[p] & back} - back):
+            back |= more
+        assert back == reached
     for name, rows in pages.items():
         assert len(rows) == 4 and key_names(rows).count('space') == 1
         assert all(k[5:] in pages for k in key_names(rows) if k.startswith('page:'))
@@ -683,17 +698,50 @@ def test_keyboard_options_only_add_the_chosen_layouts_and_every_page_key_works(a
                 assert min(widths) >= 27 and sum(widths) + gap * (len(widths) - 1) == w
             else:
                 assert (w - 12 - gap * (len(buttons) - 1)) // len(buttons) >= 28
-        if name.startswith('lower'):
+        if name.startswith('lower') and not name[-1].isdigit():
             suffix = name[5:]
-            assert ('page:upper' + suffix) in key_names(rows)
-            assert ('page:lower' + suffix) in key_names(pages['upper' + suffix])
+            if name not in ('lower_ar', 'lower_fa'):
+                assert ('page:upper' + suffix) in key_names(rows)
+                assert ('page:lower' + suffix) in key_names(pages['upper' + suffix])
             for extra in ('symnum', 'symbol'):
                 assert 'page:' + extra + suffix in key_names(rows)
                 assert 'page:' + name in key_names(pages[extra + suffix])
 
 
+@pytest.mark.parametrize('code, row', [('cm', 'qwfpgjluy;'), ('dv', "',.pyfgcrl"), ('ko', 'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ'),
+                                       ('de', 'qwertzuiopü'), ('fr', 'azertyuiop'), ('uk', 'йцукенгшщзхї')])
+def test_keyboard_typewriter_rows(code, row):
+    pages = t9_pages(ipod.decode(build.english_ui(f'kb_{code}_full.bin', ipod.encode(stock_t9()))))
+    name = 'lower_' + code + ('_full' if code not in ('ko', 'dv', 'cm') else '')
+    assert key_names(pages[name][:1]) == list(row)
+
+
+@pytest.mark.parametrize('code, extra, capitals', [('vi', 'ắộầẹớữỵ', 'ẮỘẦẸỚỮỴ'), ('tr', 'çğıöşü', 'ÇĞİIÖŞÜ'),
+                                                  ('el', 'άέήίόύώ', 'ΆΈΉΊΌΎΏ'), ('ro', 'ăâîșț', 'ĂÂÎȘȚ')])
+def test_keyboard_plus_key_reaches_extra_letters_in_both_cases(code, extra, capitals):
+    pages = t9_pages(ipod.decode(build.english_ui(f'kb_{code}_full.bin', ipod.encode(stock_t9()))))
+    for case, letters in [('lower', extra), ('upper', capitals)]:
+        for size in ('', '_full'):
+            page = case + '_' + code + size
+            plus = [b[2]['name'] for r in pages[page] for b in r[3] if b[2].get('text') == '+']
+            assert plus == ['page:' + page + '_0']
+            available = typed(pages[page])
+            for i in range(3 if code == 'vi' else 1):
+                marks = pages[f'{page}_{i}']
+                available |= typed(marks)
+                assert 'page:' + page in key_names(marks)
+            assert set(letters) <= available
+
+
+def test_keyboard_combining_marks_type_only_the_mark_on_the_dotted_circle():
+    for asset, mark in [('kb_th.bin', '้'), ('kb_ar.bin', 'َ')]:
+        root = ipod.decode(build.english_ui(asset, ipod.encode(stock_t9())))
+        keys = [b[2] for b in ipod.walk(root) if b[2].get('text') == '◌' + mark]
+        assert keys and all(k['name'] == mark for k in keys)
+
+
 def test_ru_and_full_keys_keep_case_and_layout_and_type_every_letter():
-    pages = t9_pages(ipod.decode(build.english_ui('kb_both.bin', ipod.encode(stock_t9()))))
+    pages = t9_pages(ipod.decode(build.english_ui('kb_ru_full.bin', ipod.encode(stock_t9()))))
     for case, letters in [('lower', str.lower), ('upper', str.upper)]:
         groups = [b[2]['text'] for row in pages[case + '_ru'] for b in row[3] if b[2]['name'].startswith('opt:')]
         assert groups[1:] == letters('абвг деёжз ийкл мноп рсту фхцч шщъы ьэюя').split()
@@ -1069,6 +1117,7 @@ LETTERS_FONT = {'a': LOWER, 'e': LOWER, 'o': LOWER, 'u': LOWER, 'y': LOWER, 'i':
                 '\u0300': (-94, -48, 151, 186, 0), '\u0301': (-88, -42, 151, 186, 0), '\u0302': (-110, -32, 151, 186, 0),
                 '\u0303': (-113, -29, 155, 183, 0), '\u0306': (-108, -34, 152, 185, 0), '\u0309': (-98, -44, 185, 229, 0),
                 '\u031b': (-26, 14, 84, 155, 0), '\u0323': (-82, -60, -54, -28, 0), '\u0325': (-94, -48, -54, -8, 0),
+                'S': CAPITAL, 's': LOWER, 'T': CAPITAL, 't': LOWER, '\u0326': (-83, -57, -54, -12, 0),
                 '\u1ea1': LOWER}
 
 
@@ -1120,15 +1169,15 @@ def test_font_letters_maps_every_stock_letter_to_a_composite_of_its_own_glyphs()
     before, after = TTFont(io.BytesIO(src)), TTFont(io.BytesIO(build.font_letters(src)))
     letters = [u for lo, hi in build.STOCK_LETTERS for u in range(lo, hi + 1)]
     cmap = after.getBestCmap()
-    assert len(letters) == 94 and all(u in cmap for u in letters)
+    assert len(letters) == 98 and all(u in cmap for u in letters)
     added = [u for u in letters if u not in before.getBestCmap()]
-    assert len(added) == 93 and after['maxp'].numGlyphs == before['maxp'].numGlyphs + 93
+    assert len(added) == 97 and after['maxp'].numGlyphs == before['maxp'].numGlyphs + 97
     for u in added:
         glyph = after['glyf'][cmap[u]]
         assert after.getGlyphID(cmap[u]) >= before['maxp'].numGlyphs and glyph.isComposite()  # a glyph of its own
         assert all(after.getGlyphID(p.glyphName) < before['maxp'].numGlyphs for p in glyph.components)  # stock's glyphs, by id
         assert after['hmtx'][cmap[u]][1] == glyph.xMin
-    assert len({after.getGlyphID(cmap[u]) for u in added}) == 93 and after['post'].formatType == 3  # a glyph each; no names
+    assert len({after.getGlyphID(cmap[u]) for u in added}) == 97 and after['post'].formatType == 3  # a glyph each; no names
     # By glyph ids, as in letter_parts
     assert after.getGlyphID(cmap[0x1ea1]) == before.getGlyphID('u1EA1') and not after['glyf'][cmap[0x1ea1]].isComposite()  # ạ was there: left alone
     assert {u: after.getGlyphID(n) for u, n in after['cmap'].getcmap(1, 0).cmap.items()} == {0x61: before.getGlyphID('u0061')}
@@ -1150,6 +1199,8 @@ def test_font_letters_maps_every_stock_letter_to_a_composite_of_its_own_glyphs()
     ('ị', [('i', 0, 0), ('\u0323', 99, 0)], 56),               # the dot keeps i's dot
     ('ỵ', [('y', 0, 0), ('\u0323', 166, 0)], 142),             # the dot under y's stem
     ('Ỵ', [('Y', 0, 0), ('\u0323', 156, 0)], 170),             # centred under a capital Y
+    ('Ș', [('S', 0, 0), ('\u0326', 156, 0)], 170),
+    ('ț', [('t', 0, 0), ('\u0326', 142, 0)], 142),
     ('ơ', [('o', 0, 0), ('\u031b', 142, 0)], 156),             # the horn at the advance, which grows
     ('Ư', [('U', 0, 0), ('\u031b', 170, 47)], 184),            # raised by the base's top over o's
     ('Ợ', [('O', 0, 0), ('\u031b', 170, 64), ('\u0323', 156, 0)], 184)])

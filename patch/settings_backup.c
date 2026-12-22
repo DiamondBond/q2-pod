@@ -93,11 +93,13 @@ enum {
     MOTION_SLOTS = NIGHT_SLOTS + 1,
     CLASSIC_SLOTS = MOTION_SLOTS + 1,
     TITLE_SLOTS = CLASSIC_SLOTS + 1,
-    SLOTS = TITLE_SLOTS + 3
+    KEYBOARD_SLOTS = TITLE_SLOTS + 3,
+    SLOTS = KEYBOARD_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS,    RGB_SLOTS,     FAV_SLOTS,   NIGHT_SLOTS,
-                                         MOTION_SLOTS, CLASSIC_SLOTS, TITLE_SLOTS, SLOTS };
+static const unsigned char layouts[] = { OLD_SLOTS,   RGB_SLOTS,      FAV_SLOTS,
+                                         NIGHT_SLOTS, MOTION_SLOTS,   CLASSIC_SLOTS,
+                                         TITLE_SLOTS, KEYBOARD_SLOTS, SLOTS };
 enum { LAYOUTS = sizeof layouts };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
@@ -126,7 +128,7 @@ static void options(option *keys, unsigned *sum) {
     for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     /* CLASSIC_NP went into the backup between Reduce Motion and Show Both Ends. */
-    for (int i = POD_HIDE_FAV; i <= POD_KB_WHEEL; ++i) {
+    for (int i = POD_HIDE_FAV; i <= POD_KB_LAYOUT; ++i) {
         if (i == POD_TITLE_ENDS) keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
         keys[n++] = (option){ pod_key(i), POD, pod_choices(i) };
     }
@@ -332,11 +334,13 @@ int settings_transfer(void *ctx, event_t *event) {
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
         /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
-        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUTS - 2
-                     : b.value[MOTION_SLOTS] > 1 ? LAYOUTS - 3
-                                                 : LAYOUTS - 5;
-        for (int i = TITLE_SLOTS; i < SLOTS; ++i)
-            if (b.value[i] > 1) layout = LAYOUTS - 1;
+        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUTS - 3
+                     : b.value[MOTION_SLOTS] > 1 ? LAYOUTS - 4
+                                                 : LAYOUTS - 6;
+        for (int i = TITLE_SLOTS; i < KEYBOARD_SLOTS; ++i)
+            if (b.value[i] > 1) layout = LAYOUTS - 2;
+        /* An explicit Off also overrides a Russian switch from an older build. */
+        if (b.value[KEYBOARD_SLOTS]) layout = LAYOUTS - 1;
         unsigned slots = layouts[layout];
         unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
         b.checksum =

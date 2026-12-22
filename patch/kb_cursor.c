@@ -22,20 +22,50 @@ static struct {
  * participate, and only while this keyboard is the top window. Stock handles the click,
  * including the open letter's timer, exactly as for a tap. */
 widget_t *kb_wheel_win, *kb_focus;
-static widget_t *page;
+static widget_t *page, *strip;
 static unsigned row, col;
 
+/* Pinyin's candidates sit above the four rows. Stock reuses the buttons, hiding
+ * the unused ones. Look again on each move or click as a tap may have changed them. */
+static unsigned candidates(void) {
+    if (!strip || !widget_get_visible(strip)) return 0;
+    unsigned n = widget_count_children(strip);
+    for (unsigned i = 0; i < n; ++i) {
+        widget_t *key = widget_get_child(strip, i);
+        const unsigned *text = widget_get_text(key);
+        if (!widget_get_visible(key) || !text || !*text) return i;
+    }
+    return n;
+}
+
 static void select_key(int step) {
-    widget_t *line = page ? widget_get_child(page, row) : 0;
-    unsigned n = line ? widget_count_children(line) : 0;
+    widget_t *line = row == 4 ? strip : page ? widget_get_child(page, row) : 0;
+    unsigned n = row == 4 ? candidates() : line ? widget_count_children(line) : 0;
     if (col >= n) col = n ? n - 1 : 0;
     if (step && n) col = (col + n + step) % n;
     kb_focus = n ? widget_get_child(line, col) : 0;
+    if (row == 4 && kb_focus) {
+        int left = I(kb_focus, W_X), right = left + I(kb_focus, W_W) - I(strip, W_W);
+        int at = widget_get_prop_int(strip, "xoffset", 0);
+        if (left < at || right > at)
+            widget_set_prop_int(strip, "xoffset", left < at ? left : right);
+    }
+}
+
+/* A tap or Centre can change all of the candidates, including the one under the
+ * highlight. Leave the strip before stock updates it. */
+static void leave_strip(void) {
+    row = col = 0;
+    select_key(0);
+    widget_invalidate_force(kb_wheel_win, (void *)0);
 }
 
 /* pages_set_active emits EVT_VALUE_CHANGED for both a tap and a Centre click. */
 static int new_page(void *panel, event_t *event) {
     page = widget_get_child(panel, widget_get_prop_int(panel, "active", 0));
+    strip = page && !tk_strcmp(widget_get_prop_str(page, "name", ""), "chinese")
+                ? widget_lookup(kb_wheel_win, "candidates", 1)
+                : 0;
     row = col = 0;
     select_key(0);
     return 0;
@@ -44,14 +74,26 @@ static int new_page(void *panel, event_t *event) {
 void kb_wheel_key(unsigned key) {
     if (!kb_focus || pointer_down()) return;
     if (key == KEY_CENTER) {
+        widget_t *target = kb_focus;
+        if (row == 4) {
+            select_key(0);
+            if (target != kb_focus) target = 0;
+            leave_strip();
+            if (!target) return;
+        }
         unsigned click[12];
         *(volatile unsigned char *)KEY_LOCKOUT = 0;
-        stock_dispatch_trampoline(kb_focus, pointer_event_init(click, EVT_CLICK, kb_focus, 0, 0));
+        if (kb_hangul_click(target)) return;
+        stock_dispatch_trampoline(target, pointer_event_init(click, EVT_CLICK, target, 0, 0));
         return; /* Done may have closed the keyboard */
     }
-    if (key == KEY_PLAY || key == KEY_RETURN) row = (row + (key == KEY_PLAY ? 1 : 3)) % 4;
+    if (key == KEY_PLAY || key == KEY_RETURN) {
+        unsigned rows = candidates() ? 5 : 4;
+        row = (row + (key == KEY_PLAY ? 1 : rows - 1)) % rows;
+    }
     select_key(key == KEY_NEXT ? 1 : key == KEY_PREV ? -1 : 0);
-    widget_invalidate_force(page, (void *)0);
+    if (row == 4 && !kb_focus) return leave_strip();
+    widget_invalidate_force(strip ? kb_wheel_win : page, (void *)0);
 }
 
 void kb_wheel_exit(void) {
@@ -80,6 +122,56 @@ static widget_t *box(void) {
     input_method_t *im = input_method();
     widget_t *edit = im ? P(im, IM_WIDGET) : (void *)0;
     return edit && !tk_strcmp(widget_get_type(edit), "edit") ? edit : (void *)0;
+}
+
+/* The last character typed in this field, while it is still open to composition. Never
+ * combine into a prefilled name or into the text at a new cursor position. */
+static struct {
+    widget_t *kb, *edit;
+    unsigned pos, last;
+} ko;
+
+int kb_hangul_click(widget_t *w) {
+    if (!ko.kb || window_of(w) != ko.kb) return 0;
+    const char *name = widget_get_prop_str(w, "name", "");
+    if (!strcmp(name, "page:upper_ko") || !strcmp(name, "page:lower_ko")) return 0;
+    const unsigned *label = widget_get_text(w);
+    unsigned key = label && *label && !label[1] ? *label : 0;
+    unsigned last = ko.last;
+    ko.last = 0;
+    if (!strcmp(name, "key:backspace"))
+        key = 0;
+    else if (key < 0x3131 || key > 0x3163)
+        return 0;
+    widget_t *edit = box();
+    if (!edit) return 0;
+    unsigned at = edit_get_cursor(edit);
+    const unsigned *text = widget_get_text(edit);
+    int out[2], n = 0;
+    if (last && ko.edit == edit && at && at == ko.pos && text && at <= wide_len(text) &&
+        text[at - 1] == last)
+        n = hangul_step((int)last, (int)key, out);
+    if (n == 1 || n == 2) {
+        edit_set_select(edit, at - 1, at);
+    } else {
+        if (!key) return 0;
+        out[0] = (int)key;
+        n = 1;
+    }
+    /* Both compatibility jamo and complete syllables occupy three UTF-8 bytes. Use
+     * the keyboard's own commit so stock applies its selection and length rules. */
+    char bytes[7] = { 0 };
+    for (int i = 0; i < n; ++i) {
+        bytes[3 * i] = (char)(0xe0 | (out[i] >> 12));
+        bytes[3 * i + 1] = (char)(0x80 | (out[i] >> 6 & 63));
+        bytes[3 * i + 2] = (char)(0x80 | (out[i] & 63));
+    }
+    if (!input_method_commit_text(input_method(), bytes) && ko.kb && edit == box()) {
+        ko.edit = edit;
+        ko.pos = edit_get_cursor(edit);
+        ko.last = (unsigned)out[n - 1];
+    }
+    return 1;
 }
 
 static void put(widget_t *edit, int at) {
@@ -116,6 +208,7 @@ static int hold_due(const void *info) {
 }
 
 static int space_down(void *kb, event_t *event) {
+    ko.last = 0;
     end();
     kc.kb = kb;
     kc.x = I(event, EVENT_X);
@@ -128,7 +221,9 @@ static int space_down(void *kb, event_t *event) {
  * or the keyboard, still comes here. */
 static int slide(void *kb, event_t *event) {
     unsigned type = I(event, EVENT_TYPE);
-    if (type == EVT_DESTROY && kb == kb_wheel_win) kb_wheel_win = kb_focus = page = 0;
+    if (type == EVT_POINTER_UP_BEFORE && kb == kb_wheel_win && row == 4) leave_strip();
+    if (type == EVT_DESTROY && kb == kb_wheel_win) kb_wheel_win = kb_focus = page = strip = 0;
+    if (type == EVT_DESTROY && kb == ko.kb) ko.kb = 0;
     if (kb != kc.kb) return 0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
         int x = I(event, EVENT_X);
@@ -163,6 +258,10 @@ void kb_cursor(widget_t *kb) {
     static const unsigned short kinds[] = { EVT_POINTER_MOVE_BEFORE, EVT_POINTER_UP_BEFORE,
                                             EVT_POINTER_ABORT, EVT_DESTROY };
     widget_t *panel = widget_lookup(kb, "panel", 1);
+    if (panel && widget_lookup(panel, "lower_ko", 0)) {
+        ko.kb = kb;
+        ko.last = 0;
+    }
     if (panel && !tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9") &&
         pod_value(POD_KB_WHEEL)) {
         kb_wheel_win = kb;

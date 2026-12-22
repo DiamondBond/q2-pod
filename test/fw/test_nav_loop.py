@@ -3391,6 +3391,30 @@ def test_wheel_typing_wraps_each_row_and_centre_uses_the_keys_own_click(fw, keys
     assert keys(KEY_PLAY) == STOP and keys(KEY_CENTER) == STOP and ui.clicks[-1] == (b'4', EVT_CLICK)
 
 
+def test_wheel_typing_reaches_only_live_pinyin_candidates_and_returns_to_the_keypad(fw, keys):
+    ui, kb, panel = typing(fw)
+    focus = fw.var('kb_focus', C.c_void_p)
+    strip = kb.add(W(ui, 'candidates', 'candidates', w=100))
+    syllable = strip.add(W(ui, 'button', 'ni', text='ni', w=40))
+    hanzi = strip.add(W(ui, 'button', 'choice', text='你', x=80, w=40))
+    strip.add(W(ui, 'button', 'unused', text='old')).visible = 0
+    panel.children[0].name = b'chinese'
+    ui.emit(panel, EVT_VALUE_CHANGED)
+    assert keys(KEY_RETURN) == STOP and focus.value == syllable.p
+    assert keys(KEY_PREV) == STOP and focus.value == hanzi.p and strip.ints[b'xoffset'] == 20
+    assert keys(KEY_NEXT) == STOP and focus.value == syllable.p and strip.ints[b'xoffset'] == 0
+    assert keys(KEY_NEXT) == STOP and keys(KEY_CENTER) == STOP
+    assert ui.clicks == [(b'choice', EVT_CLICK)] and focus.value == kb.find(b'.').p
+    assert keys(KEY_RETURN) == STOP and focus.value == syllable.p
+    ui.emit(kb, O['EVT_POINTER_UP_BEFORE'])  # a tap can replace the suggestions
+    assert focus.value == kb.find(b'.').p
+    assert keys(KEY_RETURN) == STOP and keys(KEY_NEXT) == STOP
+    hanzi.visible = 0
+    assert keys(KEY_CENTER) == STOP and len(ui.clicks) == 1
+    syllable.set_text('')
+    assert keys(KEY_RETURN) == STOP and focus.value == kb.find(b'sym').p
+
+
 @pytest.mark.parametrize('on, name', [(0, 'kb_default_t9'), (2, 'kb_default_t9'), (1, 'other_keyboard')])
 def test_wheel_typing_needs_a_saved_opt_in_and_the_shared_keyboard(fw, keys, on, name):
     ui, kb, panel = typing(fw, on, name=name)

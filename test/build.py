@@ -1187,8 +1187,9 @@ def validate_assets(directory):
     assert abs(g[empty].xMin - g[full].xMin) <= 1 and abs(g[empty].xMax - g[full].xMax) <= 1
     assert abs(g[empty].yMin - g[full].yMin) <= 1 and abs(g[empty].yMax - g[full].yMax) <= 1
     letters = [u for lo, hi in STOCK_LETTERS for u in range(lo, hi + 1) if u not in old.getBestCmap()]
-    assert len(letters) == 94 and all(new['glyf'][new.getBestCmap()[u]].isComposite() for u in letters)
-    assert new['maxp'].numGlyphs == old['maxp'].numGlyphs + 94
+    assert len(letters) == 98 and set(map(ord, 'ȘșȚț')) <= set(letters)
+    assert all(new['glyf'][new.getBestCmap()[u]].isComposite() for u in letters)
+    assert new['maxp'].numGlyphs == old['maxp'].numGlyphs + len(letters)
     assert not any(hasattr(p, 'transform') for u in letters for p in new['glyf'][new.getBestCmap()[u]].components)
     assert all(new.reader[t] == old.reader[t] for t in old.reader.keys() if t not in ('cmap', 'head', 'glyf', 'loca', 'hmtx', 'hhea', 'maxp', 'post'))
     for t, grown in (('hhea', {'numberOfHMetrics'}), ('maxp', {'numGlyphs', 'maxComponentDepth', 'maxComponentElements', 'maxCompositeContours', 'maxCompositePoints'})):

@@ -326,7 +326,7 @@ static int disc_heads __attribute__((section(".scratch")));
  * (LOCKLAYOUT, LOCKGROUND, LOCKSLIDER, LOCKRETURN, LOCKWHEEL): lockscreen.c and lock_glance.c read
  * them as each lock window opens, Return Unlocks at each Return and Wheel Unlocks at each tick. */
 static int lock_rows[5] __attribute__((section(".scratch")));
-static int keyboard[3] __attribute__((section(".scratch")));
+static int keyboard[4] __attribute__((section(".scratch")));
 static const struct {
     int *value;
     const char *key;
@@ -400,7 +400,8 @@ static const struct {
              { &title_ends, "TITLEENDS" },
              { &keyboard[0], "KBRUSSIAN" },
              { &keyboard[1], "KBFULL" },
-             { &keyboard[2], "KBWHEEL" } };
+             { &keyboard[2], "KBWHEEL" },
+             { &keyboard[3], "KBLAYOUT" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -413,6 +414,7 @@ int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
     if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
+    if (i == POD_KB_LAYOUT) return keyboard_count();
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
 }
 void pod_settings(void) {
@@ -425,7 +427,8 @@ void pod_settings(void) {
                             hidden. */
             *pods[i].value =
                 config_value("Q2POD", pods[i].key, pod_choices(i),
-                             i == POD_ARTIST_CF || i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
+                             (i == POD_KB_LAYOUT && keyboard[0]) || i == POD_ARTIST_CF ||
+                                 i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
                                  i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO ||
                                  i == POD_PL_CF || i == POD_SCAN_DURATIONS || i == POD_NP_ANIM ||
                                  i == POD_CF_DUP_ALBUMS || i == POD_CF_DUP_SONGS ||
@@ -541,12 +544,17 @@ void pod_text(int i) {
         { N_("Night Listening: Off"), N_("Night Listening: Low"), N_("Night Listening: High") },
         { N_("Reduce Motion") },
         { N_("Show Both Ends") },
-        { N_("Russian Layout") },
+        { 0 }, /* KBRUSSIAN, only read for compatibility */
         { N_("Full Keyboard") },
         { N_("Wheel Typing") },
+        { N_("Extra Layout") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
+    if (i == POD_KB_LAYOUT) {
+        list_value(sg.pod_label[i], tr(names[i][0]), keyboard_label(pod_value(i)));
+        return;
+    }
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
         widget_set_text_utf8(sg.pod_label[i], coverflow_sort_name());
         return;
@@ -727,7 +735,8 @@ static const char *const display_titles[] = { 0,
                                               N_("Now Playing"),
                                               N_("Battery & Charging"),
                                               N_("Tags & Sorting"),
-                                              N_("Keyboard") };
+                                              N_("Keyboard"),
+                                              N_("Extra Layout") };
 static void display_link(widget_t *view, const char *icon, int sub) {
     widget_set_text_utf8(list_row_into(view, icon, display_open, (void *)(long)sub),
                          tr(display_titles[sub]));
@@ -1515,6 +1524,19 @@ static int layout_front(void *ctx, event_t *event) {
     return 0;
 }
 
+static int keyboard_pick(void *ctx, event_t *event) {
+    int choice = (int)(long)ctx;
+    if (!keyboard_available(choice)) return keyboard_fonts(ctx, event);
+    if (write_int_config(choice, "Q2POD", pod_key(POD_KB_LAYOUT))) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    *pods[POD_KB_LAYOUT].value = choice;
+    pod_text(POD_KB_LAYOUT);
+    navigator_back();
+    return 0;
+}
+
 /* Display keeps stock's first three rows. The other pages reuse its list without stock's rows. */
 int ringnav_display(widget_t *win, void *ctx) {
     static const char *const hold_icon[] = { "playset_folderjump" },
@@ -1662,7 +1684,17 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_KEYBOARD) {
-        for (int i = POD_KB_RU; i <= POD_KB_WHEEL; ++i) pod_row(view, i, "system_language");
+        pod_label(list_row(view, "system_language", display_open, (void *)DISPLAY_KB_LAYOUT),
+                  POD_KB_LAYOUT);
+        pod_row(view, POD_KB_FULL, "system_language");
+        pod_row(view, POD_KB_WHEEL, "system_language");
+        widget_set_text_utf8(list_row(view, "system_language", keyboard_fonts, 0),
+                             tr("Keyboard Fonts"));
+        return result;
+    }
+    if (sub == DISPLAY_KB_LAYOUT) {
+        keyboard_rows(view, keyboard_pick);
+        theme_view = view;
         return result;
     }
     if (sub == DISPLAY_SHOW_LIBRARY) {

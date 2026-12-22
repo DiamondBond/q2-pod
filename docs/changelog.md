@@ -1,7 +1,7 @@
 # Changelog
 
 - **2.0.8**:
-  - **System → Controls → Keyboard** adds three options, all off by default. Switch between English and Russian as you type, show one letter per key, or select keys with the wheel and Centre.
+  - Under **System → Controls → Keyboard**, choose one of 35 extra layouts and switch between it and English as you type. These include Russian, Japanese kana, Chinese pinyin, Korean, AZERTY, QWERTZ, Colemak and Dvorak. **Full Keyboard** and **Wheel Typing** work independently. All three settings start off. **Keyboard Fonts** tells you where to get missing characters.
   - **EQ → Simple → Presets** lists your saved and imported presets above the built-in ones. Choose a preset to hear it immediately on the current output.
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and show a background picture only on Home, Library and System.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.

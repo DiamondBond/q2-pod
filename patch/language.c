@@ -188,13 +188,94 @@ int language_ja(void) {
     return lg.ja;
 }
 
-/* Controls → Keyboard changes the available letter pages independently of the menu language.
- * Each asset has the same root name, kb_default_t9. */
+/* KBLAYOUT is an index, including in settings backups. Append here and in tools/keyboards.py.
+ * Off preserves the original pack's choice. The first switch (KBRUSSIAN=1) seeds Russian. */
+static const struct {
+    const char *code, *label;
+} layouts[] = {
+    { "", N_("Off") },
+    { "ru", N_("Russian") },
+    { "ar", N_("Arabic") },
+    { "be", N_("Belarusian") },
+    { "bs", N_("Bosnian / Croatian") },
+    { "bg", N_("Bulgarian") },
+    { "ca", N_("Catalan") },
+    { "zh", N_("Chinese (Pinyin)") },
+    { "cm", N_("Colemak") },
+    { "cs", N_("Czech") },
+    { "da", N_("Danish") },
+    { "nl", N_("Dutch") },
+    { "dv", N_("Dvorak") },
+    { "fi", N_("Finnish") },
+    { "fr", N_("French (AZERTY)") },
+    { "de", N_("German (QWERTZ)") },
+    { "el", N_("Greek") },
+    { "hu", N_("Hungarian") },
+    { "is", N_("Icelandic") },
+    { "it", N_("Italian") },
+    { "ja", N_("Japanese (Kana)") },
+    { "ko", N_("Korean (2-set)") },
+    { "lt", N_("Lithuanian") },
+    { "no", N_("Norwegian") },
+    { "fa", N_("Persian") },
+    { "pl", N_("Polish") },
+    { "pt", N_("Portuguese") },
+    { "ro", N_("Romanian") },
+    { "sk", N_("Slovak") },
+    { "sl", N_("Slovenian") },
+    { "es", N_("Spanish") },
+    { "sv", N_("Swedish") },
+    { "th", N_("Thai") },
+    { "tr", N_("Turkish") },
+    { "uk", N_("Ukrainian") },
+    { "vi", N_("Vietnamese") },
+};
+enum { LAYOUT_COUNT = sizeof layouts / sizeof *layouts };
+int keyboard_count(void) { return LAYOUT_COUNT; }
+
+const char *keyboard_label(int i) { return tr(layouts[i].label); }
+
+/* These two alphabets have no letters in the built-in font. A saved layout works
+ * again as soon as a pack supplies the font, even with English menus. */
+int keyboard_available(int i) {
+    const char *code = layouts[i].code;
+    return (strcmp(code, "ar") && strcmp(code, "fa")) || !access(LANG_FONT, 0);
+}
+
+int keyboard_fonts(void *ctx, event_t *event) {
+    toast(!access(LANG_FONT, 0) && !access(LANG_CJK, 0)
+              ? tr("Language fonts installed")
+              : tr("Install Languages from the App Store"));
+    return 0;
+}
+
+static int keyboard_layout(void) {
+    int choice = pod_value(POD_KB_LAYOUT);
+    return keyboard_available(choice) ? choice : 0;
+}
+
+static int by_label(const void *a, const void *b) {
+    return strcmp(keyboard_label(*(const int *)a), keyboard_label(*(const int *)b));
+}
+
+void keyboard_rows(widget_t *view, int (*pick)(void *, event_t *)) {
+    int order[LAYOUT_COUNT], current = pod_value(POD_KB_LAYOUT);
+    for (int i = 0; i < LAYOUT_COUNT; ++i) order[i] = i;
+    qsort(order + 1, LAYOUT_COUNT - 1, sizeof *order, by_label);
+    for (int i = 0; i < LAYOUT_COUNT; ++i)
+        pick_row(view, order[i] == current, keyboard_label(order[i]), pick, order[i]);
+}
+
+/* Each asset has the same root name, kb_default_t9. Only the selected pair is loaded. */
 const char *keyboard_name(void) {
-    static const char *const names[][4] = { { "kb_default_t9", "kb_ru", "kb_full", "kb_both" },
-                                            { "kb_kana", "kb_ru_kana", "kb_full_kana",
-                                              "kb_both_kana" } };
-    return names[language_ja()][pod_value(POD_KB_RU) + 2 * pod_value(POD_KB_FULL)];
+    int full = pod_value(POD_KB_FULL), i = keyboard_layout();
+    if (!i) {
+        if (language_ja()) return full ? "kb_full_kana" : "kb_kana";
+        return full ? "kb_full" : "kb_default_t9";
+    }
+    static char name[24];
+    tk_snprintf(name, sizeof name, "kb_%s%s", layouts[i].code, full ? "_full" : "");
+    return name;
 }
 
 /* Q2 Pod's own English, translated: the same pointer when the language has no line for it. */
@@ -250,11 +331,21 @@ const char *tr_key(const char *key) { return ringnav_locale_tr(lg.locale, key); 
  * for theirs), Wi-Fi's editwifi_dialog, whose one text box takes a network's name or its
  * password, and a card app's field (addon.c marks it _ringnav_letters).
  * ponytail: stock's engine has Simplified pinyin alone (0x6b5010: zh_cn or en_us), so a
- * Traditional pack gets Simplified candidates, Japanese has kana and no kanji, and Korean has no
- * method; another needs an engine of its own. A box is a sign-in only by those marks: q2app has
+ * Traditional pack gets Simplified candidates. Japanese has kana and no kanji. Korean is an
+ * explicit layout with its own composer. A box is a sign-in only by those marks: q2app has
  * no password field, so a card app's field rows all keep the letters, a Chinese user name too. */
 void language_keyboard(widget_t *kb) {
     if (tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9")) return;
+    /* The explicit layout always starts with English, including card app fields.
+     * The user can open pinyin with ZH. The candidate strip is separate from the keys. */
+    int layout = keyboard_layout();
+    if (layout) {
+        if (!strcmp(layouts[layout].code, "zh")) {
+            widget_t *panel = widget_lookup(kb, "panel", 1);
+            if (panel) t9_strip(kb, panel);
+        }
+        return;
+    }
     input_method_t *im = input_method();
     widget_t *box = im ? P(im, IM_WIDGET) : (void *)0; /* set before it loads (0x6a36e4) */
     if (!box || widget_get_prop_int(box, "input_type", -1) ||
