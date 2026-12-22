@@ -1582,12 +1582,6 @@ class Card(Files):
         fw.mock('fw_access', self.access)
         fw.mock('fw_fputs', lambda s, f, *_: self.fwrite(s, 1, len(C.string_at(s)), f) and 0)
 
-    def access(self, path, *_):
-        if cstr(path) in self.files:
-            return 0
-        self.errno()[0] = 2  # ENOENT
-        return -1
-
     def fopen(self, path, mode, *_):
         handle = super().fopen(path, mode)
         if handle and 'a' in cstr(mode):
