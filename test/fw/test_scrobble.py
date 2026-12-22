@@ -40,7 +40,7 @@ def config(fw, values):
 
 class Card:
     """The card's files as a dict: read, write and append, each fopen's mode; fail names what fails ('open:path',
-    'write:path', 'write+:path' for every write after the first, 'sync', 'close', 'rename', 'short' for a read that stops
+    'lookup:path', 'write:path', 'write+:path' after the first write, 'seek', 'sync', 'close', 'rename', 'short' for a read that stops
     early, 'readerr' for a read error)."""
     def __init__(self, fw, files=None):
         self.files, self.open, self.fail, self.opened = dict(files or {}), {}, set(), []
@@ -57,7 +57,11 @@ class Card:
         fw.mock('fw_ftruncate', self.ftruncate)
         fw.mock('fw_rename', self.rename)
         fw.mock('fw_unlink', lambda path, *_: self.files.pop(C.string_at(path).decode(), None) and 0)
-        fw.mock('fw_access', lambda path, *_: 0 if C.string_at(path).decode() in self.files else -1)
+        fw.mock('fw_access', self.access)
+
+    def access(self, path, *_):
+        name = C.string_at(path).decode()
+        return 0 if name in self.files and f'lookup:{name}' not in self.fail else -1
 
     def fopen(self, path, mode, *_):
         path, mode = C.string_at(path).decode(), C.string_at(mode).decode()
@@ -79,6 +83,8 @@ class Card:
         return len(data) // size
 
     def fseek(self, f, offset, whence, *_):
+        if 'seek' in self.fail:
+            return -1
         state = self.open[f]
         end = len(self.files[state[0]] if state[2] is None else state[2])  # an append's file may be new
         state[1] = C.c_long(offset).value + {0: 0, 1: state[1], 2: end}[whence]
@@ -256,6 +262,37 @@ def test_a_listen_starts_the_log_with_its_header_once_under_the_lock(fw):
     names = [n for n, _ in fw.calls() if n in ('fw_pthread_mutex_lock', 'fw_fopen', 'fw_fclose', 'fw_pthread_mutex_unlock')]
     assert names == ['fw_pthread_mutex_lock', 'fw_fopen', 'fw_fclose', 'fw_pthread_mutex_unlock'] * 2
     assert {m for p, m in card.opened} == {'ab'}
+
+
+@pytest.mark.parametrize('path', (LOG, '/mnt/mmc/.scrobbler.log'))
+def test_an_empty_log_gets_one_header_when_listening_resumes(fw, path):
+    card = Card(fw, {path: b''})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    for title in ('One', 'Two'):
+        entry = line(title=title)
+        assert append(entry, len(entry)) == 1
+    assert card.files == {path: HEADER + line(title='One') + line(title='Two')}
+
+
+@pytest.mark.parametrize('fault', ('close', 'seek'))
+def test_a_missed_lookup_and_failed_append_keep_the_queue_for_retry_and_upload(fw, fault):
+    config(fw, LB_ONLY)
+    first, second = line(title='One'), line(title='Two', time='1700000001')
+    card = Card(fw, {LOG: HEADER + first})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    card.fail.add(f'lookup:{LOG}')  # the lookup fails but opening the log still works
+    card.fail.add(fault)
+    assert append(second, len(second)) == 0
+    assert card.files == {LOG: HEADER + first} and not card.open
+    card.fail.remove(fault)
+    assert append(second, len(second)) == 1
+    assert card.files[LOG] == HEADER + first + second
+
+    card.fail.clear()
+    net = Net(fw)
+    assert Upload(fw).run() == (1, 1, 2)
+    assert net.listens() == [[(1700000000, 'Art', 'One', 'Album'), (1700000001, 'Art', 'Two', 'Album')]]
+    assert card.files == {LOG: HEADER, LOG + '.sent': first + second} and not card.open
 
 
 def test_a_listen_the_card_can_t_take_still_lets_go_of_the_lock(fw):
