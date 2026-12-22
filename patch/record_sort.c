@@ -37,6 +37,11 @@ static inline char *prev_row(struct rows *s, char *p, unsigned i) {
     return (i + 1) % BLOCK_ROWS ? p - REC_SIZE : row(s, i);
 }
 
+/* Last row of the block ending just before i, a block boundary. */
+static inline char *block_last(struct rows *s, unsigned i) {
+    return (char *)s->blocks[i / BLOCK_ROWS - 1] + (BLOCK_ROWS - 1) * REC_SIZE;
+}
+
 /* Whether row a comes before row b. r is the asking routine's answer word, cleared once on its
  * entry, as libcstl's: a comparator that leaves it alone answers what it last held. */
 static int before(struct rows *s, const void *a, const void *b, unsigned *r) {
@@ -45,39 +50,44 @@ static int before(struct rows *s, const void *a, const void *b, unsigned *r) {
 }
 
 /* Shift [first, last) right one row, returning the gap at first. */
-static char *shift(struct rows *s, unsigned first, unsigned last) {
+static char *shift(struct rows *s, unsigned first, unsigned last, char *gap) {
     for (;;) {
         unsigned n = last % BLOCK_ROWS;
         if (n > last - first) n = last - first;
         last -= n;
-        char *gap = row(s, last);
-        if (n) memmove(gap + REC_SIZE, gap, n * REC_SIZE);
+        if (n) {
+            gap -= n * REC_SIZE;
+            memmove(gap + REC_SIZE, gap, n * REC_SIZE);
+        }
         if (last == first) return gap;
+        char *prev = block_last(s, last);
+        song_copy_words(gap, prev);
+        gap = prev;
         --last;
-        song_copy_words(gap, row(s, last));
     }
 }
 
 /* Scan backwards within each block. A deque can start partway through the first one. */
-static unsigned insertion_point(struct rows *s, unsigned at, const void *cur, unsigned *r) {
-    for (;;) {
+static unsigned insertion_point(struct rows *s, unsigned at, char *p, const void *cur,
+                                unsigned *r) {
+    while (at != s->start) {
         unsigned base = (at - 1) / BLOCK_ROWS * BLOCK_ROWS;
         if (base < s->start) base = s->start;
-        char *p = (char *)row(s, at - 1) + REC_SIZE;
+        if (!(at % BLOCK_ROWS)) p = block_last(s, at) + REC_SIZE;
         do {
             p -= REC_SIZE;
             if (!before(s, cur, p, r)) return at;
             --at;
         } while (at != base);
-        if (base == s->start) return base;
     }
+    return at;
 }
 
 /* _algo_insertion_sort_if, for 200 rows or fewer */
 static void insertion(struct rows *s) {
     unsigned r = 0;
     char *first = row(s, s->start), *cur = first;
-    for (unsigned b = s->start + 1; b < s->end; ++b) {
+    for (unsigned b = s->start + 1; b != s->end; ++b) {
         char *prev = cur;
         cur = next_row(s, cur, b);
         unsigned at = s->start;
@@ -85,12 +95,16 @@ static void insertion(struct rows *s) {
             /* Stock asks both questions even when prev is first. An ordered pair
              * needs no block lookup or copy of the candidate. */
             if (!before(s, cur, prev, &r)) continue;
-            if (b - 1 > s->start) at = insertion_point(s, b - 1, cur, &r);
+            at = insertion_point(s, b - 1, prev, cur, &r);
+        }
+        if (at == b - 1) {
+            song_exchange(prev, cur);
+            continue;
         }
         unsigned spare[REC_SIZE / 4];
         _Static_assert(sizeof spare == REC_SIZE, "one whole row");
         song_copy_words(spare, cur);
-        song_copy_words(shift(s, at, b), spare);
+        song_copy_words(shift(s, at, b, cur), spare);
     }
 }
 
@@ -109,7 +123,7 @@ static void sift(struct rows *s, unsigned from, unsigned n, unsigned i) {
     for (unsigned l = 2 * i + 1; l < n; l = 2 * i + 1) {
         void *child = row(s, from + l);
         if (l + 1 < n) {
-            void *right = row(s, from + l + 1);
+            void *right = next_row(s, child, from + l + 1);
             if (!before(s, right, child, &r)) child = right, ++l;
         }
         if (before(s, child, parent, &r)) return;

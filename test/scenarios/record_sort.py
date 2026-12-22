@@ -97,8 +97,11 @@ m.whole()
 # Inserting at the front of a reverse-sorted list shifts 19,900 rows.
 # Move each contiguous part together, including across several block boundaries.
 m = RowsMachine(range(200, 0, -1), [0] * 200)
+instructions = 0
+m.u.hook_add(UC_HOOK_BLOCK, count_block)
 m.sort()
 assert m.serials() == list(range(199, -1, -1)) and m.asked == 199
+assert instructions < 145_000, instructions  # 148k rebuilding the gap address in each block
 m.whole()
 copies = [c for c in m.calls if c[0] in ('memcpy', 'memmove')]
 assert len(copies) < 3500 and any(c[3] == 15 * 0x58 for c in copies)
@@ -112,6 +115,7 @@ m = RowsMachine([0, 0], [0, 0])
 for r, kind in zip(m.rows, (8, 4)): m.word(r + 0x34, kind)
 m.sort(less=FOLDER_LESS)
 assert m.serials() == [1, 0] and not m.stock
+assert not any(c[0] in ('memcpy', 'memmove') for c in m.calls)  # adjacent rows exchange in place
 passed()
 # another element type, part of a deque, or no comparator: stock's algo_sort_if gets the call as it came, word for word,
 # with no row read or moved
