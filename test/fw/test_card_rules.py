@@ -10,6 +10,7 @@ import struct
 import pytest
 
 import host
+import test_lyrics
 import test_visualizer as vis
 from conftest import O, Deques, rgba
 from test_card_theme import DST, INDEX, STYLES, TRY, card, parse, start, theme_file  # noqa: F401 (card: a fixture)
@@ -17,7 +18,6 @@ from test_coverflow import Bitmaps, Home
 from test_coverflow import Ui as HomeUi
 from test_lockscreen import Bitmaps as LockBitmaps
 from test_lockscreen import Window
-from test_lyrics import lit_page
 from test_nav_display_library import Info, Ui
 from test_nav_loop import Clock, jpeg
 from test_nav_paint import strings, style_color
@@ -541,10 +541,20 @@ def test_a_genre_that_arrives_later_uses_the_same_margins_and_colour(fw, card):
     assert info.genre().props['_final'] & 0xffffffff == 0xfffedcba
 
 
+@pytest.mark.parametrize('layout', [0, 1, 2])
+def test_moved_centred_lyrics_keep_room_for_the_highlight(fw, card, st, ui, mcl, layout):
+    card.files[DST] = rules(b'move scroll_lrc 12 7', b'size scroll_lrc 300 150')
+    theme(fw, st, MINIMAL, NPCENTRED=layout)
+    now = Now(fw, ui, mcl, st)
+    page = test_lyrics.Page(fw, [(1, '歌' * 28)], width=ui.box(now.lrc)[2])  # 280 px before bold
+    assert page.rows() == 1
+    assert (test_lyrics.field(page.label(0), 'W_H') > test_lyrics.SLOT) == bool(layout)
+
+
 def test_a_lyric_colour_keeps_word_highlighting_on_a_light_page(fw, card):
     card.files[DST] = rules(b'color bg #ffffff', b'color scroll_lrc #000000')
     start(fw, THEME=INDEX['minimal'])
-    lyrics = lit_page(fw, b'[00:01.00]<00:01.00>one <00:02.00>two\n[00:04.00]three\n', [(1, 'one two'), (4, 'three')])
+    lyrics = test_lyrics.lit_page(fw, b'[00:01.00]<00:01.00>one <00:02.00>two\n[00:04.00]three\n', [(1, 'one two'), (4, 'three')])
     lyrics.line(1500)
     assert {c for _, c, _ in lyrics.paint(0)[0]} == {0xff000000, 0x80000000}
     assert {c for _, c, _ in lyrics.paint(1)[0]} == {0x5f000000}
