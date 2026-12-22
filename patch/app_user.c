@@ -9,9 +9,9 @@
  * ponytail: this guards against a buggy app, not a hostile one: root=1 is the app's own word, an
  * app can rewrite what root runs or flashes from the card (.rockbox/rockbox, a root=1 app's run, a
  * takeover=1 app's q2-<id>, Network Update's update.tar), and root kills the pid an app's own pid
- * file names when it is an APP_UID process (addon.c may_stop), another app's too. An app that ran
- * as root earlier in the same boot leaves /tmp files it can no longer replace until a restart
- * clears /tmp. */
+ * file names when it is an APP_UID process with no other app's marker (addon.c may_stop). An app
+ * that ran as root earlier in the same boot leaves /tmp files it can no longer replace until a
+ * restart clears /tmp. */
 #include "offsets.inc"
 #include "peq.h"
 #include "stock.h" /* APP_UID (tools/build.py) */

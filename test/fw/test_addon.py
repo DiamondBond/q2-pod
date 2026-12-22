@@ -1361,6 +1361,38 @@ def test_an_apps_pid_file_has_root_stop_only_the_app_users_processes(fw, file, n
     assert C.string_at(out) == (b'kill 1234 2>/dev/null || ' if stops else b'') + b'rm -f /tmp/q2-foo'
 
 
+def stop_with_environment(fw, data):
+    pid = b'/tmp/q2-foo'
+    world = World(fw, {pid: b'321', b'/proc/321/environ': data}, {b'/proc/321': []})
+    world.owner = {pid: APP_UID, b'/proc/321': APP_UID}
+    out = block(fw, size=96)
+    fw.fn('addon__stop_cmd', None, C.c_char_p, C.c_void_p, C.c_uint)(pid, out, 96)
+    return C.string_at(out)
+
+
+@pytest.mark.parametrize('entry, stops', [
+    (b'Q2_APP_DIR=/mnt/mmc/.foo\0', True),
+    (b'Q2_APP_DIR=/mnt/mmc/.q2/apps/foo\0', True),
+    (b'Q2_APP_DIR=/mnt/mmc/.foobar\0', False),
+    (b'Q2_APP_DIR=/mnt/mmc/.q2/apps/bar\0', False),
+    (b'OTHER=Q2_APP_DIR=/mnt/mmc/.bar\0', True),
+    (b'Q2_APP_DIR=/mnt/mmc/.bar', True),  # incomplete entry
+    (b'Q2_APP_DIR=/mnt/mmc/.bar/assets\0', True),  # not a launcher directory
+    (b'LANG=C\0', True),
+])
+def test_only_a_complete_different_launcher_directory_rules_out_an_app_pid(fw, entry, stops):
+    cmd = stop_with_environment(fw, b'PATH=/bin\0' + entry)
+    assert cmd == (b'kill 321 2>/dev/null || ' if stops else b'') + b'rm -f /tmp/q2-foo'
+
+
+@pytest.mark.parametrize('extra', [0, 1])
+def test_only_a_directory_terminated_inside_the_read_counts(fw, extra):
+    marker = b'Q2_APP_DIR=/mnt/mmc/.bar\0'
+    data = b'X=' + b'x' * (4096 + extra - len(marker) - 3) + b'\0' + marker
+    cmd = stop_with_environment(fw, data)
+    assert cmd == (b'kill 321 2>/dev/null || ' if extra else b'') + b'rm -f /tmp/q2-foo'
+
+
 def test_the_longest_stop_command_fits_its_buffer(fw):
     pid = b'/tmp/q2-' + b'a' * 15
     World(fw, {pid: b'1234567'})
