@@ -1312,7 +1312,6 @@ def test_an_install_without_room_says_how_much_more_and_downloads_nothing(w):
     assert set(w.card.tree()) == {'.q2/store/sources.list'} and store.rows() == [('Foo', 'Install')]
 
 
-@pytest.mark.refusal('addon:hash')
 def test_a_failed_verification_close_keeps_the_installed_app_until_retry(w):
     w.ui.wifi = 3
     installed(w)
@@ -1333,6 +1332,7 @@ def test_a_failed_verification_close_keeps_the_installed_app_until_retry(w):
     assert w.card.tree()['.foo/q2-foo'] == b'binary 2' and w.card.tree()['.q2/store/apps/foo.tag'] == b'1.1'
 
 
+@pytest.mark.refusal('addon:hash')
 def test_an_update_whose_zip_isnt_the_release_s_leaves_the_app_as_it_was(w):
     """Another build's zip where the release's should be: it is never unpacked, and the app installed stays."""
     w.ui.wifi = 3
