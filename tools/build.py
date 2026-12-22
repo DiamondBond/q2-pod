@@ -2898,9 +2898,6 @@ def patch_dac_filter(raw):
         at = start + syms[label] - 0x10000
         struct.pack_into('<4I', image, 0x6294+i*16, at, symbol<<8 | 5, at+4, symbol<<8 | 6)
     image[0x6294+len(pairs)*16:0x633c] = bytes((21-2*len(pairs))*8)
-    # HP_OUT_CTL_1 (0x80000) in the left and right init tables: 0x31 to 0x30, +1dB_EN off to save power.
-    for at in (0x2ee0, 0x2fe8):
-        struct.pack_into('<I', image, at, 0x30)
     return bytes(image)
 
 def patch_aic_clocks(raw):

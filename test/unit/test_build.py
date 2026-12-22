@@ -373,7 +373,6 @@ def test_dac_filter_refuses_an_unknown_module_or_a_function_that_would_not_fit(m
     patched = build.patch_dac_filter(raw)
     assert len(patched) == len(raw) and patched[0x135c:0x1360] == b'code'
     assert struct.unpack_from('<4I', patched, 0x6294) == (0x12ec, 0x1205, 0x12f0, 0x1206)
-    assert patched[0x2ee0:0x2ee4] == patched[0x2fe8:0x2fec] == struct.pack('<I', 0x30)
 
 
 def test_aic_clocks_require_the_stock_module_and_layout(monkeypatch):
