@@ -1,0 +1,172 @@
+"""Build a static gallery from a checked themes catalogue and the published ZIP URLs."""
+from html import escape
+from pathlib import Path
+import re
+import shutil
+import sys
+
+src = Path(__file__).resolve().parent
+out = src.parent / "themes"
+if len(sys.argv) != 3:
+    sys.exit("usage: python3 src/themes.py PATH_TO_THEMES_CHECKOUT RELEASE_URLS.txt")
+repo = Path(sys.argv[1])
+releases = set(Path(sys.argv[2]).read_text().splitlines())
+if not releases:
+    sys.exit("Expected a list of published ZIP URLs")
+(out / "img").mkdir(parents=True, exist_ok=True)
+
+# The firmware has no catalogue rows for the themes it ships.
+builtins = {
+    "minimal": ("Minimal", "../img/home.png", "../img/now-playing.png"),
+    "modern": ("Modern", "device/modern-home.png", "device/modern-playing.png"),
+    "classic": ("Classic", "../img/classic-home.png", "../img/classic-now-playing.png"),
+    "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
+}
+# Editorial picks. A new theme appears automatically, even before it has a caption.
+featured = "dial vinyl-strobe unix winamp neo-light cassette classic bunny-bow".split()
+categories = {
+    "retro": "walkman zune winamp luna-xp cassette".split(),
+    "type": "oled terminus paper bunny-bow".split(),
+    "records": "cd-noir cd-discman vinyl-strobe vinyl-light".split(),
+}
+captions = {
+    "minimal": "Fine lettering and a small dot beside the selected row.",
+    "modern": "A solid selection bar, coloured icons and square album covers.",
+    "classic": "The familiar iPod menus, with a tilted cover and its reflection.",
+    "classic-modern": "Classic menus with flat controls and Quick Settings.",
+    "dial": "An orange pointer on ivory, with fine dial markings around the cover.",
+    "dial-ink": "An ivory pointer and fine dial markings on black.",
+    "neo": "Blue on charcoal, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
+    "neo-light": "Blue on white, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
+    "cd-noir": "A gunmetal CD player with a dark track display.",
+    "cd-discman": "A cream CD player with a pale green track display.",
+    "vinyl-strobe": "A charcoal turntable with orange controls. Inspired by FiiO Music.",
+    "vinyl-light": "An ivory turntable with orange controls. Inspired by FiiO Music.",
+    "bunny-bow": "Pink pixel art and a rabbit with a bow.",
+    "terminus": "Monochrome pixel lettering based on the Terminus font.",
+    "oled": "White lettering on pure black, with type inspired by q2-coda.",
+    "paper": "Black serif type on cream paper.",
+    "zune": "Oversized lowercase lettering on black.",
+    "walkman": "Orange accents on black.",
+    "cassette": "A cream and brown tape deck.",
+    "luna-xp": "A blue title bar above a white desktop.",
+    "winamp": "Bright green text in a midnight blue frame.",
+    "unix-summer": "A sage title bar, clay accents and a miniature ASCII Q2.",
+    "unix-cumulus": "Clouds and roses behind a pine green terminal.",
+    "unix-shore": "A warm grey desktop with six muted colour swatches.",
+    "unix-cirrus": "Cyan lettering on dark blue against the evening sky.",
+    "unix-ice": "A small white terminal on a powder blue desktop.",
+    "unix-foam": "A slate blue title bar above a breaking wave.",
+    "unix-rose": "Rose lettering on white beside pink flowers.",
+    "unix-pond": "Pink lettering on a black terminal against a pink desktop.",
+    "unix-terrace": "A sand coloured title bar above a sunlit tiled roof.",
+    "unix-ivy": "Pale borders around a dark green terminal against brick and ivy.",
+    "unix-garden": "A lavender title bar and pastel accents over a garden wall.",
+}
+
+rows = {}
+for line in (repo / "themes.list").read_text().splitlines():
+    if line and not line.startswith("#"):
+        key, version, level, name = re.split("  +", line, maxsplit=3)
+        rows[key] = (version, level, name)
+
+
+def image(path, side, title):
+    width = 758 if side == "both" else 375
+    return f'<img class="{side}" src="{path}" width="{width}" height="320" loading="lazy" alt="{escape(title)}">'
+
+
+def cards(key):
+    pair, credit, link = "", "Q2 Pod", ""
+    groups = [k for k, items in categories.items() if key in items]
+    looks = []
+    if key in builtins:
+        name, home, playing = builtins[key]
+        groups.append("built-in")
+    else:
+        version, level, name = rows[key]
+        for line in (repo / "themes" / key / "theme.txt").read_text().splitlines():
+            if line.startswith("author "):
+                credit = line[7:]
+            elif line.startswith("pair "):
+                pair = line[5:]
+                groups.append("paired")
+            elif line.startswith("variant "):
+                looks.append(line.split(" ", 2)[1:])
+        if (level == "5") != bool(looks):
+            sys.exit(f"Check the level and variants for {key}")
+        url = f"https://github.com/DiamondBond/q2-pod-themes/releases/download/{key}-{version}/{key}.zip"
+        if url in releases:
+            link = f'<a class="download" href="{url}">Download {escape(name)} ZIP</a>'
+        else:
+            print(f"No published ZIP for {key} {version}")
+            link = '<span class="pending">Preview only</span>'
+
+    author = "DiamondBond" if credit == "Q2 Pod" or credit.endswith("ported by Q2 Pod") else credit.split(", inspired by")[0]
+    for i, (variant, label) in enumerate(looks or [("", "")]):
+        slug = f"{key}-{variant}" if variant else key
+        title = f"{name} · {label}" if variant else name
+        # A newer firmware capture can replace an older paired screenshot for this version.
+        if key not in builtins:
+            home, playing = (f"device/{slug}-{version}-{side}.png" for side in ("home", "playing"))
+        if key in builtins or (out / home).exists():
+            for path in (home, playing):
+                if not (out / path).is_file():
+                    sys.exit(f"Missing {path}")
+            path = playing
+            images = image(home, "home", title + " Home") + image(playing, "playing", title + " Now Playing")
+        else:
+            source = f"{key}/{variant}" if i else key
+            path = f"img/{slug}.png"
+            shutil.copyfile(repo / "screenshots" / f"{source}.png", out / path)
+            images = image(path, "both", title + " Home and Now Playing")
+
+        notes = []
+        if slug in captions:
+            notes.append(captions[slug])
+        if ", inspired by " in credit:
+            notes.append("Inspired by " + escape(credit.split(", inspired by ", 1)[1]) + ".")
+        elif credit not in ("Q2 Pod", author):
+            notes.append(escape(credit) + ".")
+        if key in builtins:
+            notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
+        if key in ("dial", "dial-ink"):
+            notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
+        if "records" in groups:
+            notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
+        if key in ("neo", "neo-light", "oled", "terminus"):
+            notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
+        if key == "unix":
+            notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
+        if pair:
+            notes.append(f'Install <a href="?theme={pair}" data-pair="{pair}">{escape(rows[pair][2])}</a> too to switch with <b>Light Mode</b>.')
+        tag = f'<span class="variants">{len(looks)} variants</span>' if looks else ""
+        if key in builtins:
+            tag = '<span class="included">Built-in</span>'
+        # One download per package. Variant cards share the first card's instructions and link.
+        package = ""
+        if i == 0:
+            if looks:
+                if url in releases:
+                    one = f'One {escape(name)} download includes all {len(looks)} variants. Requires Q2 Pod 2.0.8 or later.'
+                else:
+                    one = f'All {len(looks)} variants will be available in one {escape(name)} download for Q2 Pod 2.0.8.'
+                one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → Variant</b>.'
+                package = f'<div class="package"><p>{one}</p>{link}</div>'
+            elif link:
+                package = f'<div class="package">{link}</div>'
+        desc = "".join(f"<p>{p}</p>" for p in notes)
+        yield f'''<li data-id="{slug}" data-package="{key}" data-name="{escape(name)}" data-variant="{escape(label)}" data-categories="{' '.join(groups)}">
+          <a class="preview" href="{path}"><span class="frame">{images}</span><strong>{escape(title)}</strong></a>
+          <div class="meta"><span class="author">{escape(author)}</span>{tag}</div>
+          <div class="notes">{desc}</div>{package}
+        </li>'''
+
+
+keys = list(builtins) + list(rows)
+keys.sort(key=lambda key: featured.index(key) if key in featured else len(featured))
+gallery = "\n        ".join(card for key in keys for card in cards(key))
+page = (src / "themes.html").read_text().replace("<!-- themes -->", gallery)
+(out / "index.html").write_text(page)
+downloads = page.count('class="download"')
+print(f"Wrote {len(keys)} themes, {page.count('data-package=')} previews and {downloads} downloads.")

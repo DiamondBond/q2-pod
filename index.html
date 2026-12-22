@@ -116,41 +116,10 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .card p { margin: 0; color: var(--muted); font-size: 16px; }
 .card p a { white-space: nowrap; }
 
-.themes { display: grid; gap: 28px 20px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.themes figure { margin: 0; }
-.themes img { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
-.themes figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
-.themes figcaption b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
-
-.more-themes { margin-top: 32px; }
-.more-themes summary { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: var(--soft); border-radius: 16px; cursor: pointer; font-weight: 600; }
-.more-themes summary::-webkit-details-marker { display: none; }
-.more-themes summary::before { content: ""; flex: none; width: 18px; height: 18px; margin-right: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
-.more-themes summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 3px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.more-themes[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
-.more-themes summary:hover::after { border-color: var(--text); }
-.more-themes p { color: var(--muted); font-size: 15px; margin: 24px 0 0; }
-.more-themes p b { color: var(--text); font-weight: 500; }
-.more-themes h3 { margin: 28px 0 16px; }
-.more-themes h3 + p { margin: 0 0 16px; }
-.more-themes .themes { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 18px 20px; }
-.more-themes .themes p { grid-column: 1 / -1; margin: 0; }
-.more-themes figcaption { margin-top: 8px; }
-/* Each preview pairs Home and Now Playing with an 8px gap. */
-.more-themes img { aspect-ratio: 375 / 320; object-fit: cover; object-position: right; }
-.more-themes:has(#preview-home:checked) img { object-position: left; }
-.preview-screen { position: sticky; top: 53px; padding: 12px 0; margin: 8px 0 -12px; background: var(--bg); }
-.preview-screen > div { display: flex; width: fit-content; padding: 3px; border-radius: 12px; background: var(--soft); font-size: 15px; }
-.preview-screen label { position: relative; cursor: pointer; padding: 7px 18px; border-radius: 9px; }
-.preview-screen input { position: absolute; opacity: 0; }
-.preview-screen label:has(:checked) { background: var(--accent); color: var(--on-accent); }
-.preview-screen label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
-@media (max-width: 743px) {
-  .more-themes .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .more-themes .themes p { grid-column: auto; align-self: stretch; }
-  .more-themes .themes a { display: grid; place-items: center; text-align: center; background: var(--soft); aspect-ratio: 375 / 320; border-radius: 10px; padding: 12px; }
-  .more-themes summary { padding: 16px; font-size: 16px; }
-}
+#themes { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 18px 24px; border-radius: 18px; background: var(--soft); font-weight: 600; scroll-margin-top: 72px; }
+#themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-right: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
+#themes::after { content: ""; flex: none; width: 9px; height: 9px; margin-left: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+#themes:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
 .store h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
@@ -166,7 +135,11 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .peek small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
 .peek .who small { margin-top: 1px; font-size: 13px; }
 .players { margin-top: 64px; }
-.players .themes { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.players .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px 20px; }
+.players figure { margin: 0; }
+.players img { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+.players figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
+.players figcaption b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
 .players figcaption a { color: inherit; }
 .players figcaption > a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .store .more { margin: 0; font-size: 15px; }
@@ -229,8 +202,8 @@ footer a { color: var(--muted); text-decoration: underline; }
   <div class="wrap">
     <a class="name" href="#">Q2 Pod</a>
     <nav>
-      <a href="#features">Features</a>
-      <a class="opt" href="#themes">Themes</a>
+      <a class="opt" href="#features">Features</a>
+      <a href="themes/">Themes</a>
       <a class="opt" href="#apps">Apps</a>
       <a href="#install">Install</a>
       <a href="guide/">Guide</a>
@@ -292,74 +265,7 @@ footer a { color: var(--muted); text-decoration: underline; }
     </div>
   </section>
 
-  <section id="themes">
-    <div class="head minor reveal"><p class="kick">Themes</p>
-      <h2>Four built-in themes.</h2>
-      <p>Light and dark modes with an auto schedule and Night Shift.</p>
-    </div>
-    <div class="themes">
-      <figure class="reveal" style="--i:0"><img src="img/home.png" width="375" height="320" loading="lazy" alt="Minimal theme: Home"><figcaption><b>Minimal</b>Simple and elegant.</figcaption></figure>
-      <figure class="reveal" style="--i:1"><img src="img/theme-modern.png" width="375" height="320" loading="lazy" alt="Modern theme: Library, with coloured icons"><figcaption><b>Modern</b>Flat, with contrast.</figcaption></figure>
-      <figure class="reveal" style="--i:2"><img src="img/classic-now-playing.png" width="375" height="320" loading="lazy" alt="Classic theme: Now Playing, with the cover turned at an angle over its reflection"><figcaption><b>Classic</b>The iPod Classic experience.</figcaption></figure>
-      <figure class="reveal" style="--i:3"><img src="img/theme-classic-modern.png" width="375" height="320" loading="lazy" alt="Classic Modern theme: flat Quick Settings"><figcaption><b>Classic Modern</b>The classic experience, faithfully upgraded for a new era.</figcaption></figure>
-    </div>
-    <details class="more-themes">
-      <summary>28 more themes</summary>
-      <p>Install a theme in <b>Library → App Store → Themes</b>. Choose it in <b>System settings → Appearance → Theme</b>.</p>
-      <div class="preview-screen">
-        <div role="radiogroup" aria-label="Theme preview screen">
-          <label><input type="radio" name="preview" id="preview-home">Home</label>
-          <label><input type="radio" name="preview" checked>Now Playing</label>
-        </div>
-      </div>
-      <h3>Light and dark pairs</h3>
-      <div class="themes">
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/neo.png?v=2" width="758" height="320" loading="lazy" alt="Blue selection on charcoal and audio details below the album on Now Playing"><figcaption><b>Neo</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/neo-light.png?v=2" width="758" height="320" loading="lazy" alt="Blue selection on white and audio details below the album on Now Playing"><figcaption><b>Neo Light</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/dial-ink.png" width="758" height="320" loading="lazy" alt="Orange dial markings on black"><figcaption><b>Dial Ink</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/dial.png" width="758" height="320" loading="lazy" alt="Orange dial markings on ivory"><figcaption><b>Dial</b></figcaption></figure>
-      </div>
-      <h3>Type and colour</h3>
-      <div class="themes">
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/oled.png" width="758" height="320" loading="lazy" alt="White lettering on pure black"><figcaption><b>OLED</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/terminus.png" width="758" height="320" loading="lazy" alt="Monochrome pixel lettering"><figcaption><b>Terminus</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/paper.png" width="758" height="320" loading="lazy" alt="Black serif type on cream"><figcaption><b>Paper</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/bunny-bow.png" width="758" height="320" loading="lazy" alt="Pink pixel art and a rabbit with a bow"><figcaption><b>Bunny Bow</b></figcaption></figure>
-      </div>
-      <h3>Records and CDs</h3>
-      <p>Set <b>Now Playing</b> to <b>Left</b> to see the cover spin. Install both halves of a pair to switch with <b>Light Mode</b>.</p>
-      <div class="themes">
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/vinyl-strobe.png" width="758" height="320" loading="lazy" alt="Black record on a charcoal turntable with orange controls"><figcaption><b>Vinyl Strobe</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/vinyl-light.png" width="758" height="320" loading="lazy" alt="Black record on an ivory turntable with orange controls"><figcaption><b>Vinyl Light</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cd-noir.png" width="758" height="320" loading="lazy" alt="Gunmetal CD player with a dark track display"><figcaption><b>CD Noir</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cd-discman.png" width="758" height="320" loading="lazy" alt="Cream CD player with a pale green track display"><figcaption><b>CD Discman</b></figcaption></figure>
-      </div>
-      <h3>Retro favourites</h3>
-      <div class="themes">
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/walkman.png" width="758" height="320" loading="lazy" alt="Orange accents on black"><figcaption><b>Walkman</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/zune.png" width="758" height="320" loading="lazy" alt="Oversized lowercase lettering"><figcaption><b>Zune</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/winamp.png" width="758" height="320" loading="lazy" alt="Green text in a dark blue frame"><figcaption><b>Winamp</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/luna-xp.png" width="758" height="320" loading="lazy" alt="Blue title bar on white"><figcaption><b>Luna XP</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cassette.png" width="758" height="320" loading="lazy" alt="Cream and brown tape deck"><figcaption><b>Cassette</b></figcaption></figure>
-      </div>
-      <h3>Unix</h3>
-      <p>Set <b>Full</b> under <b>Appearance → Home Screen → Layout</b>.</p>
-      <div class="themes">
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/summer.png" width="758" height="320" loading="lazy" alt="Sage title bar and clay accents on blue charcoal"><figcaption><b>Summer</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cumulus.png" width="758" height="320" loading="lazy" alt="Pine green terminal over clouds and pink roses"><figcaption><b>Cumulus</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/shore.png" width="758" height="320" loading="lazy" alt="Warm grey terminal with six pastel swatches"><figcaption><b>Shore</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/cirrus.png" width="758" height="320" loading="lazy" alt="Cyan lettering on dark blue against the evening sky"><figcaption><b>Cirrus</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/ice.png" width="758" height="320" loading="lazy" alt="Blue lettering on white with a powder blue background"><figcaption><b>Ice</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/foam.png" width="758" height="320" loading="lazy" alt="Slate blue title bar above a breaking wave"><figcaption><b>Foam</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/rose.png" width="758" height="320" loading="lazy" alt="Rose lettering on white beside pink flowers"><figcaption><b>Rose</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/pond.png" width="758" height="320" loading="lazy" alt="Pink lettering on a black terminal against a pink background"><figcaption><b>Pond</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/terrace.png" width="758" height="320" loading="lazy" alt="Sand coloured title bar and a sunlit tiled roof"><figcaption><b>Terrace</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/ivy.png" width="758" height="320" loading="lazy" alt="Pale borders around a dark green terminal against brick and ivy"><figcaption><b>Ivy</b></figcaption></figure>
-        <figure><img src="https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/screenshots/garden.png" width="758" height="320" loading="lazy" alt="Lavender title bar and pastel accents over a garden wall"><figcaption><b>Garden</b></figcaption></figure>
-        <p><a href="https://github.com/DiamondBond/q2-pod-themes#themes">Full-size previews and credits</a></p>
-      </div>
-    </details>
-  </section>
+  <a id="themes" href="themes/">Browse themes</a>
 
   <section id="apps">
     <div class="head minor reveal"><p class="kick">App Store</p>
@@ -378,7 +284,7 @@ footer a { color: var(--muted); text-decoration: underline; }
         <h2>Three players.</h2>
         <p>System settings → Power → Boot to lets you choose which OS you want to boot to.</p>
       </div>
-      <div class="themes">
+      <div class="screens">
         <figure class="reveal" style="--i:0"><img src="img/cover-flow.png" width="375" height="320" loading="lazy" alt="Q2 Pod: Cover Flow in the Minimal theme"><figcaption><b>Q2 Pod</b>Cover Flow, the parametric EQ, streaming and the App Store.</figcaption></figure>
         <figure class="reveal" style="--i:1"><a href="https://github.com/DiamondBond/q2-rockbox"><img src="img/rockbox.png" width="375" height="320" loading="lazy" alt="Rockbox on the Q2: Now Playing in the iMMXX theme, with the cover, title, artist and album"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockbox">Rockbox</a></b>The open-source jukebox firmware, with <a href="https://diamondbond.github.io/q2-rockbox-themes/">59 themes</a> ported for the Q2’s screen.</figcaption></figure>
         <figure class="reveal" style="--i:2"><a href="https://github.com/DiamondBond/q2-rockwheel"><img src="img/rockwheel.png" width="375" height="320" loading="lazy" alt="RockWheel on the Q2: Now Playing, with the cover, title and time"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockwheel">RockWheel</a></b>The iPod’s menus, Cover Flow and Live Lyrics, built on Rockbox.</figcaption></figure>

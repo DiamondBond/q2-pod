@@ -114,6 +114,9 @@ figure img { display: block; max-width: 100%; height: auto; margin: 0 auto .4rem
   table:has(th:nth-child(3)) tr { border-bottom: 1px solid var(--line); padding: .6rem 0; }
   td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: .875rem; font-weight: 500; }
 }
+@media (max-width: 24rem) {
+  header a[href="#downloads"] { display: none; }
+}
 @media print {
   aside, header, .skip, .intro nav { display: none; }
   .layout { display: block; }

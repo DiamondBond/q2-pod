@@ -16,3 +16,17 @@ python3 -m http.server 8000
 Open [the local guide](http://localhost:8000/guide/) and check the chapter links, search, screenshots and narrow layout. Commit the generated `guide/index.html` and changed pictures in `guide/img/` with the site. The page reads locally without an API or JavaScript. Search and the collapsible mobile menu use `guide/guide.js`.
 
 The web layout lives in `src/guide.html`, `src/controls.svg` and `guide/guide.css`. Regenerate after editing the template or control diagram. The landing page bundle is independent.
+
+## Refresh the theme browser
+
+Use a checked themes checkout. The generator reads `themes.list`, the authors, pairings and variant names in `theme.txt`, and the screenshots. Give it the published asset URLs so a preview can go live before its ZIP.
+
+```sh
+gh api --paginate 'repos/DiamondBond/q2-pod-themes/releases?per_page=100' --jq '.[] | select(.draft == false) | .assets[].browser_download_url' > /tmp/q2-theme-releases.txt
+python3 src/themes.py ../q2-pod-themes /tmp/q2-theme-releases.txt
+python3 -m http.server 8000
+```
+
+Open [the local browser](http://localhost:8000/themes/). Check Home and Now Playing, a search, an author and each new collection on wide and narrow screens. Each collection has one card and one ZIP. A search can find any of its variants. After publishing a ZIP, refresh the asset list and rebuild to enable its button.
+
+The template is `src/themes.html`. Featured order, categories and optional captions live in `src/themes.py`. The generator copies the paired screenshots into `themes/img/`. For a newer firmware preview, supply both 375 × 320 screens in `themes/device/` as `<id>-<version>-home.png` and `<id>-<version>-playing.png`. Commit the generated `themes/index.html` and its pictures with the site. Visitors need no access to the GitHub API.
