@@ -1139,9 +1139,24 @@ static int sh_find(const char *id) {
     return -1;
 }
 
+/* USB storage or a check can replace the sheet under an open page. Keep each row's state,
+ * but give the labels their full width and forget both tabs' squares. */
+static void icons_hide(void) {
+    for (int r = 0; sh.page && r < sh.rows; ++r) {
+        if (sh.map[r] >= SH_MAX || !sh.icons[sh.map[r]]) continue;
+        widget_t *row = sh.row[r];
+        int state = widget_get_prop_int(row, "_state", -1);
+        widget_set_prop_int(row, "_icon", -1);
+        widget_set_prop_int(row, "_state", -2);
+        store_state(row, state);
+    }
+    memset(sh.icons, 0, sizeof sh.icons);
+}
+
 int shelf_working(void) { return sh.running; }
 void shelf_card_away(void) {
     if (!sh.job && !sh.page) shelf_n = shelf_tn = 0;
+    icons_hide();
     sh.checked = 0;
 }
 
@@ -1713,12 +1728,6 @@ static void sh_text(int r) {
         snprintf(s, sizeof s, "%.*s", k < 39 ? k : 39, apps[i].repo);
     }
     widget_set_text_utf8(widget_get_child(sh.row[r], 1), t);
-    /* The opening or manual check can start with rows already on screen. Drop their old indexes
-     * and let store_state lay the labels out again without the gap. */
-    if (app && sh.job == JOB_CHECK && widget_get_prop_int(sh.row[r], "_icon", -1) >= 0) {
-        widget_set_prop_int(sh.row[r], "_icon", -1);
-        widget_set_prop_int(sh.row[r], "_state", -2);
-    }
     if (app) store_state(sh.row[r], busy || armed || waits ? -1 : sh_state(i));
 }
 
@@ -1918,8 +1927,10 @@ static void sh_start(int job, int i) {
     if (pthread_create(&sh.thread, 0, sh_worker, 0)) {
         sh.job = sh.running = 0;
         toast(tr("Can't start the download"));
-    } else
+    } else {
+        if (job == JOB_CHECK) icons_hide();
         timer_add(sh_wait, (void *)0, 500);
+    }
 }
 
 /* Install and Update at once, or while a job runs after it (sh.wait: pressed again, it stops
@@ -2040,8 +2051,7 @@ static void sh_rows(void) {
                                         : i == ROW_ALL ? tr("Update All")
                                                        : sh_name(i),
                                         theme()->sep[0].n ? " " : "", sh_click);
-            if (sh.job != JOB_CHECK && i < SH_MAX && sh.icons[i])
-                widget_set_prop_int(sh.row[r], "_icon", sh.icons[i] - 1);
+            if (i < SH_MAX && sh.icons[i]) widget_set_prop_int(sh.row[r], "_icon", sh.icons[i] - 1);
         }
         sh.rows = n;
         if (keep > 0) ringnav_select(view, keep < n ? keep : n - 1, n);

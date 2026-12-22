@@ -3846,6 +3846,28 @@ def test_store_icons_follow_the_repo_across_sorting_and_tabs(fw):
     assert len(fw.calls('image_manager_unload_bitmap_by_name')) == 1
 
 
+def test_usb_clears_icon_indexes_on_the_open_page_and_the_other_tab(fw):
+    app, game = b'me/q2-foo', b'you/q2-g'
+    old, new = sheet(seed=b'old'), sheet(seed=b'new')
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n[Games]\nyou/q2-g Game\n', ICONS + b'.png': old,
+                     ICONS + b'.list': icon_list(old, app, game)})
+    s = Store(fw, card, wifi=0)
+    assert row_icons(s) == [None, 1]
+    fw.fn('card_away', None)()
+    card.files.update({ICONS + b'.png': new, ICONS + b'.list': icon_list(new, game, app)})
+    assert row_icons(s) == [None, -1] and s.labels() == ['Install']
+    x = fw.fn('page_x', C.c_int)()
+    assert [a[1] for _, a in fw.calls('widget_move_resize') if a[0] == s.sh.row[1]][-2:] == [x, x]
+    s.props.clear()  # new widgets on the next tab
+    fw.fn('shelf_tab', None, C.c_int)(1)
+    assert row_icons(s) == [None, None]
+    s.close()
+    s.open()
+    assert row_icons(s) == [None, 1]
+    fw.fn('shelf_tab', None, C.c_int)(0)
+    assert row_icons(s) == [None, 2]
+
+
 @pytest.mark.parametrize('png', [None, b'<html>', sheet(w=2000), sheet(w=280), sheet(h=0), sheet(h=41), sheet(h=1040),
                                  sheet()[:24], sheet().replace(b'PNG', b'PXX'), sheet()[:25] + b'\x03\0\0\0'])
 def test_rows_have_no_icon_without_a_sheet_demo_can_draw(fw, png):
