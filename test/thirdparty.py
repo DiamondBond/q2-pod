@@ -195,11 +195,13 @@ def main(argv):
             (tools/'damaged.mp4').write_bytes(data[:4000] + bytes(len(data)//2) + data[4000 + len(data)//2:])
             def played(name):
                 play = BOOT_PLAY_CLIP.replace(f'{BOOT_GIF}-$s/{BOOT_CLIP_FILE}', f'/opt/q2test/{name}').replace(' -re ', ' ')
-                return mips('/bin/sh', '-c', play.replace('-f fbdev /dev/fb0', '-f rawvideo -') + ' | wc -c', timeout=300)
-            code, out = played('clip.mp4')
-            expect('ffmpeg plays a startup clip, every frame', code == 0 and out.split() == [str(125*376*320*4)], f'exit {code}: {out}')
-            code, out = played('damaged.mp4')
-            expect('ffmpeg ends on a damaged startup clip', code == 0 and int(out) <= 125*376*320*4, f'exit {code}: {out}')
+                _, out = mips('/bin/sh', '-c', play.replace('-f fbdev /dev/fb0', '-f rawvideo -') + ' > /tmp/raw; echo $?; wc -c < /tmp/raw', timeout=300)
+                return [int(n) for n in out.split()[:2]]  # ffmpeg's own status, and the bytes it showed
+            whole_clip = 125*376*320*4
+            out = played('clip.mp4')
+            expect('ffmpeg plays a startup clip, every frame', out == [0, whole_clip], str(out))
+            code, shown = played('damaged.mp4')
+            expect('ffmpeg ends by itself on a damaged startup clip', code < 128 and 0 < shown <= whole_clip, f'exit {code}: {shown}')
         # Every stock program on a replaced library still finds all of its libraries, and the Q2's own loader binds
         # every symbol it imports (LD_BIND_NOW and LD_WARN: ldd -r).
         for exe in ('release/bin/demo', 'usr/bin/hciplayer', 'usr/bin/bluetoothd', 'usr/bin/bluealsa', 'usr/sbin/wpa_supplicant',
