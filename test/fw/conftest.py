@@ -493,11 +493,12 @@ class Files:
 class Card:
     """A card's files as a dict, written through: fopen creates the entry, fwrite appends to it, fclose is a flag.
     fail_rename, fail_sync, fail_close and fail_ferror make those calls fail; unlinked lists the paths removed.
-    A lookup or read open of a missing file fails with ENOENT; fail_open, an errno, fails every read open with it.
+    Missing names give ENOENT. Set fail_access or fail_open to an errno to fail every lookup or read open.
     access=False leaves fw_access to the test (games' listing asks the real one)."""
     def __init__(self, fw, files=None, access=True):
         self.files, self.open, self.unlinked = dict(files or {}), {}, []
         self.fail_rename = self.fail_sync = self.fail_close = self.fail_ferror = False
+        self.fail_access = 0
         self.fail_open, self.errno = 0, fw.fn('fw___errno_location', C.POINTER(C.c_int))
         for name in 'fopen fread fwrite fseek ftell rename unlink'.split():
             fw.mock('fw_' + name, getattr(self, name))
@@ -509,9 +510,9 @@ class Card:
             fw.mock('fw_access', self.access)
 
     def access(self, path, *_):
-        if self.name(path) in self.files:
+        if not self.fail_access and self.name(path) in self.files:
             return 0
-        self.errno()[0] = 2  # ENOENT
+        self.errno()[0] = self.fail_access or 2  # ENOENT
         return -1
 
     def name(self, path):
