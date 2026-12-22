@@ -15,6 +15,8 @@ import hashlib
 import re
 import shlex
 import struct
+import threading
+import time
 
 import pytest
 
@@ -947,6 +949,47 @@ def test_leaving_system_update_cancels_its_download_and_keeps_what_came(w):
     w.ui.run(500)
     assert w.ui.toasts == ['Download cancelled'] and w.card.tree() == {'update.tar.part': UPDATE_TAR[:2 * quarter]}  # ended at the next progress call
     assert len(w.net.asked) == 3 and not w.calls('fwupdate_tf')
+
+
+@pytest.mark.parametrize('dac', [False, True], ids=['storage', 'dac'])
+def test_a_computer_gets_the_card_only_once_the_updates_download_has_let_go_of_it(w, dac):
+    """A cable to a computer with a quarter of the tar in, the download on a thread of its own as on the Q2. USB storage's
+    page ends it before stock takes the card, what came kept, and the next press carries on from there. As a USB DAC the
+    card stays the Q2's, so the download goes on."""
+    w.ui.wifi, quarter = 3, len(UPDATE_TAR) // 4
+    w.fw.var('g_usbmode', C.c_ubyte).value = dac
+    page, plugged, waited, held = SystemUpdate(w), threading.Event(), threading.Event(), []
+    releases(w, during=lambda sent: sent == quarter and (plugged.set(), waited.wait(10)))
+    w.clock.hooks.append(lambda: (waited.set(), time.sleep(.001)))  # the USB hook's wait lets the download's thread on
+    w.mock('stock_usbmode_trampoline', lambda *_: held.extend(h.path for h in w.card.handles.values()) or waited.set())
+    page.press()
+    download = threading.Thread(target=w.ui.work)
+    download.start()
+    assert plugged.wait(10)
+    w.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None)
+    download.join(10)
+    w.ui.run(500)
+    if dac:
+        assert held == [PART] and w.card.files[TAR] == UPDATE_TAR and w.calls('fwupdate_tf') and not w.ui.toasts
+        return
+    assert held == [] and w.ui.toasts == ['Download cancelled']
+    assert w.card.tree() == {'update.tar.part': UPDATE_TAR[:2 * quarter]}  # ended at the next progress call
+    page.press()
+    w.ui.run(500)
+    assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files and w.net.asked.count(ASSET) == 2
+
+
+def test_an_update_downloaded_as_the_card_goes_isnt_handed_to_stock(w):
+    w.ui.wifi = 3
+    page = SystemUpdate(w)
+    releases(w)
+    page.press()
+    w.ui.work()  # the download ends, not yet joined, as USB storage takes the card
+    mounts, w.card.files['/proc/mounts'] = w.card.files['/proc/mounts'], b''
+    w.ui.run(500)
+    assert w.ui.toasts == ['Update downloaded: use TF card update'] and not w.calls('fwupdate_tf')
+    w.card.files['/proc/mounts'] = mounts
+    assert w.card.files[TAR] == UPDATE_TAR and page.text == 'tr:update_online'
 
 
 @pytest.mark.parametrize('leave', [False, True], ids=['cancel', 'leave-page'])
