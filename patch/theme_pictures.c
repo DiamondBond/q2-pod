@@ -32,7 +32,7 @@ static const char *const urls[PIC_N] = { "file://" CT_BAR,     "file://" CT_SELE
                                          "file://" CT_MOTION,  "file://" CT_SELECT2,
                                          "file://" CT_MARKS };
 /* each one's box, FORMAT.md's largest */
-static const unsigned short box[PIC_N][2] = { { 375, 30 },  { 128, 64 },  { 375, 294 },
+static const unsigned short box[PIC_N][2] = { { 375, 30 },  { 128, 64 },  { 375, 320 },
                                               { 375, 320 }, { 256, 256 }, { 256, 256 },
                                               { 256, 128 }, { 128, 64 },  { 384, 48 } };
 /* on: 0 none, 1 the pick's start with its pictures not read yet, 2 read; pic: each one, 0 none;
@@ -48,7 +48,7 @@ static struct {
     void *set[2][PIC_N]; /* bitmap_t, or struct cover_mask for PIC_MASK, pick and partner */
 } tp __attribute__((section(".scratch")));
 
-/* card_rule_line: "playing slide X Y W H" (inside 375x294) into tp.slide, or "cover spin [MS]" (a
+/* card_rule_line: "playing slide X Y W H" (inside 375x320) into tp.slide, or "cover spin [MS]" (a
  * step every MS ms, 25 to 400, 33 without; another MS is no spin) into tp.spin; 1 if verb matched.
  */
 int theme_pictures_words(const char *const *w, const unsigned *n, unsigned k) {
@@ -65,7 +65,7 @@ int theme_pictures_words(const char *const *w, const unsigned *n, unsigned k) {
     if (k != 6) return 1;
     for (int i = 0; i < 4; ++i)
         if (!card_whole(w[2 + i], n[2 + i], v + i)) return 1;
-    if (v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1 || v[0] + v[2] > 375 || v[1] + v[3] > 294)
+    if (v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1 || v[0] + v[2] > 375 || v[1] + v[3] > 320)
         return 1;
     for (int i = 0; i < 4; ++i) tp.slide[i] = (short)v[i];
     return 1;
