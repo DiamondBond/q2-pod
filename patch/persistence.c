@@ -23,9 +23,9 @@ int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int wri
  * save's read counts in fails when the fault is the file's own (a read error, or EIO at the
  * open; never EMFILE, ENOMEM or the like): the third sets the file aside as <path>.bad and
  * answers an empty table, so a file that stays unreadable does not stop the saves for good.
- * ponytail: a file set aside is never read back (the flash is not reachable to move it back),
- * and no copy is kept when the rename fails or a <path>.bad is already there (the first one is
- * kept): the next save then replaces the unreadable file. */
+ * A failed lookup or move leaves the table unread for the next try.
+ * ponytail: a file set aside is never read back (the flash is not reachable to move it back).
+ * If <path>.bad already exists, keep that first copy and let the new save go ahead. */
 int blob_load(const char *path, void *buf, unsigned size, unsigned *fails) {
     memset(buf, 0, size);
     void *f = fopen(path, "rb");
@@ -36,6 +36,6 @@ int blob_load(const char *path, void *buf, unsigned size, unsigned *fails) {
     if (!fails || !(bad || e == 5) || ++*fails < 3) return 0; /* 5: EIO */
     char aside[64];
     tk_snprintf(aside, sizeof aside, "%s.bad", path);
-    if (access(aside, 0)) rename(path, aside);
+    if (access(aside, 0) && (*__errno_location() != 2 || rename(path, aside))) return 0;
     return 1;
 }

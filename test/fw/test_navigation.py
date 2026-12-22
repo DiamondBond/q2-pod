@@ -2263,7 +2263,7 @@ def test_a_rating_table_that_could_not_be_read_is_never_written_over(ratings):
 
 def test_a_rating_lookups_failed_read_doesnt_count_toward_a_set_aside(fw, ratings):
     files, keep, kept = ratings
-    fw.mock('fw_access', lambda path, *_: 0 if C.string_at(path).decode() in files.files else -1)
+    fw.mock('fw_access', files.access)
     old = struct.pack('<I', 0x100 | 2).ljust(O['RATE_SLOTS'] * 4, b'\0')
     files.files['/mnt/data/ringnav-ratings'], files.fail_open = old, 5
     for _ in range(5):

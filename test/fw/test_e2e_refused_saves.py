@@ -132,6 +132,42 @@ def test_a_read_error_in_the_rating_picker_preserves_the_previous_table(q2, rest
     assert hearts(q) == 4 and files.get(aside) == (None if recovers else previous)
 
 
+def test_a_refused_move_of_unreadable_ratings_keeps_the_previous_hearts(q2, restart):
+    q = q2(*music_card())
+    q.update()
+    play(q, 'Dawn')
+    rate(q, 3)
+    original = q.disk.files[RATINGS]
+
+    q = restart(q)
+    aside = RATINGS + '.bad'
+    refused = []
+
+    def rename(src, dst, *_):
+        if C.string_at(dst).decode() == aside:
+            refused.append(C.string_at(src).decode())
+            return -1
+        return q.disk.rename(src, dst)
+
+    q.fw.mock('fw_ferror', lambda f, *_: int(q.disk.handles[f][0] == RATINGS))
+    q.fw.mock('fw_rename', rename)
+    play(q, 'Dusk')
+    for choice in (1, 2, 4):
+        rate(q, choice)
+    assert refused == [RATINGS] and q.toasts == [REFUSED] * 3
+    assert q.disk.files[RATINGS] == original and aside not in q.disk.files
+
+    q.fw.mock('fw_ferror', lambda *_: 0)
+    rate(q, 4)
+    assert hearts(q) == 4 and q.toasts == [REFUSED] * 3
+    q = restart(q)
+    play(q, 'Dawn')
+    assert hearts(q) == 3
+    q.next_key()
+    q.next_key()
+    assert hearts(q) == 4 and aside not in q.disk.files
+
+
 @pytest.mark.parametrize('step', STEPS)
 def test_a_rating_the_flash_refuses_says_so_and_stays_as_it_was_until_a_save_goes_through(q2, restart, step):
     q = q2(*music_card())

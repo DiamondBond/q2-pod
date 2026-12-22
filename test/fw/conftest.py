@@ -436,6 +436,12 @@ class Files:
         fw.mock('fw_rename', self.rename)
         fw.mock('fw_unlink', lambda path, *_: self.files.pop(C.string_at(path).decode(), None) and 0)
 
+    def access(self, path, *_):
+        if C.string_at(path).decode() in self.files:
+            return 0
+        self.errno()[0] = 2  # ENOENT
+        return -1
+
     def fopen(self, path, mode, *_):
         path, mode = C.string_at(path).decode(), C.string_at(mode).decode()
         if mode[:1] not in ('r', 'w', 'a'):  # glibc refuses a mode that names no access: EINVAL
