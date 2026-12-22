@@ -927,15 +927,17 @@ m.open_pages=set(); m.poll(); assert m.systems[-1]=='Q2_APP_DIR=/mnt/mmc/.soulse
 # Stock's own USB storage branch (usbmode_page_init, from its g_usbmode test to where Audio and DAC joins it): its unmount
 # of the card is ours (CARD_UMOUNTS), tried again while something reads the card, so stock goes on with the card unmounted,
 # or read-only and detached under a read that never ends.
-class UsbCardMachine(SlskMachine):
+class UsbCardMachine(SpotMachine):
     def hook(self,u,address,size,unused):
         if self.handlers.get(address)!='s:system@GLIBC_2.0': return super().hook(u,address,size,unused)
-        cmd=self.text(u.reg_read(REGS[0])); self.systems.append(cmd); held=cmd=='umount /mnt/mmc' and self.reads>0; self.reads-=held
+        cmd=self.text(u.reg_read(REGS[0])); self.systems.append(cmd)
+        held=cmd==UMOUNT and self.reads>0
+        if held: self.reads-=1
         if cmd.startswith('umount ') and not held: self.files['/proc/mounts']=bytearray(b'none /mnt/data ubifs rw 0 0\n')
-        self.returns(256*held,clobber=True)
+        self.returns(256 if held else 0,clobber=True)
 def usb_card(reads):  # what runs from the page's clean-up to the LUN's nofua, with so many tries' worth of reads open
-    q=UsbCardMachine(); q.reads=reads; q.systems=[]; q.byte(syms['g_usbmode'],0)
-    q.files.update({'/tmp/mmc_add':bytearray(),'/proc/mounts':bytearray(b'/dev/mmcblk4p1 /mnt/mmc vfat rw 0 0\n')})
+    q=UsbCardMachine({'/tmp/mmc_add':bytearray(),'/proc/mounts':bytearray(b'/dev/mmcblk4p1 /mnt/mmc vfat rw 0 0\n')})
+    q.reads=reads; q.byte(syms['g_usbmode'],0); q.byte(syms['g_usblink_status'],2)
     q.u.reg_write(UC_MIPS_REG_SP,0x7000f000); q.word(0x7000f010,GP); q.u.emu_start(0x546a0c,0x546a68,count=2_000_000)
     assert q.u.reg_read(UC_MIPS_REG_PC)==0x546a68 and b'/mnt/mmc' not in q.files['/proc/mounts']
     assert q.systems[:2]==['rm /tmp/mmc_add -f','sync'] and re.fullmatch(r'echo 1 > .*/lun\.0/nofua',q.systems[-1]),q.systems
