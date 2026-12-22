@@ -93,7 +93,7 @@ HOOKS = {
     'main_loop_sleep_default': (0x660420, 'ringnav_sleep', 'sleep'),
     # The screen's flush (patch/rotate.c): each changed rectangle turned into the framebuffer a word a pixel
     'rotate_bgra8888_image': (0x6e5150, 'ringnav_rotate', 'rotate'),
-    # Text and pictures (patch/raster.c): a character's cached glyph found, inked, and every icon and cover blended
+    # Text and pictures (patch/raster.c): glyph lookup and ink, and pictures that need blending
     'glyph_cache_lookup': (0x6b6ac4, 'ringnav_glyph_lookup', None),
     'lcd_mem_draw_glyph': (0x6a9ef4, 'ringnav_draw_glyph', 'draw_glyph'),
     'blend_image_bgra8888_rgba8888': (0x6ccd74, 'ringnav_blend', 'blend_rgba'),
@@ -3846,6 +3846,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, stamp, 0x0320f809, jal(ps['ringnav_glyph_added']), 'a cached glyph is stamped by a count')
     for name, words in PIXEL_LEAVES.items():
         check_words(patched, syms[name], words, f'{name}: a one-pixel blend')
+    # stb_load_image: compare the channel count ($v0) with 3 ($v1) instead of the requested format ($a0).
+    # Expand RGB straight to the canvas's BGRA. Four channels keep bitmap_init_rgba8888's row copy.
+    patch_word(patched, 0x698380, 0x14830008, 0x14430008, 'stb_load_image: RGB to BGRA8888')
     # style_get_color's own bal style_get_gradient, returning to STYLE_COLOR_GRADIENT_RET, stays unmapped.
     ret = inc('STYLE_COLOR_GRADIENT_RET')
     check(word(patched, ret - 8) == branch(0x04110000, ret - 8, GRADIENT_LEAF[1]),

@@ -95,8 +95,8 @@ int ringnav_draw_glyph(void *lcd, const glyph_t *g, const int *r, int x, int y) 
     return 0;
 }
 
-/* blend_image_bgra8888_rgba8888 and _bgra8888, one body but for the source's r and b: every icon,
- * and every cover and wallpaper too, as stock decodes them all to RGBA8888. Stock calls a function
+/* blend_image_bgra8888_rgba8888 and _bgra8888, one body but for the source's r and b. Opaque
+ * BGRA8888 pictures drawn 1:1 can take stock's copy instead. Stock's blend calls a function
  * a pixel and saves up to thirteen registers round it. Both 1:1 and scaled, by stock's own 24.8
  * steps; a rectangle off a bitmap, lines that aren't whole words and a lock that fails are stock's.
  */

@@ -419,7 +419,7 @@ unsigned *fx_buf(int i) { /* slot i's texture */
  * over bar (a grey level: 0 black, the shelf's), so a non-square cover shows uncropped between
  * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
  * BGRA8888, opaque, so a frame needs no swap.
- * Only 32-bit formats (BITMAP_RGBA_AT); stock decodes covers to RGBA8888 with straight alpha,
+ * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
  * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
  * and a cover's load is dropped again at once, as stock does. */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
