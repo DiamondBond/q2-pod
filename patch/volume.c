@@ -236,7 +236,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             return;
         }
         int dy = I(st.np_win, W_Y) - I(top, W_Y) + I(P(dots, W_PARENT), W_Y);
-        int cent = np_centred(), px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
+        int cent = np_centred(), vp = card_theme_vol_px(),
+            px = vp ? vp : (cent ? NP_CENT_PCT_PX : VOL_PCT_PX);
         rect_t pct = { 0, dy + I(dots, W_Y) + I(dots, W_H) / 2 - px / 2 - (cent ? 0 : 2),
                        I(st.np_win, W_W), px + 4 },
                clip;
