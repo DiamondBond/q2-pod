@@ -49,10 +49,20 @@ const char *card_theme_dir(const char *id) {
                : OLD_THEMES;
 }
 
+/* The kernel writes a rename out up to half a minute later, and FAT gives the new name its first
+ * cluster and size only with the item itself (card_sync.h): a power cut or a pulled card before
+ * that leaves a moved app, login or rating empty. So card_layout syncs once after its last move. */
+static int unsynced __attribute__((section(".scratch")));
+static int move(const char *from, const char *to) {
+    if (rename(from, to)) return 0;
+    unsynced = 1;
+    return 1;
+}
+
 static int move_file(const char *from, const char *to, const char *parent) {
     if (file_mode(from) != 0100000 || !card_absent(to)) return 0;
     card_mkdir(parent);
-    return !rename(from, to);
+    return move(from, to);
 }
 
 static void themes_move(void) {
@@ -65,7 +75,7 @@ static void themes_move(void) {
         snprintf(to, sizeof to, SD_THEMES "/%s", id);
         if (card_absent(to)) {
             card_mkdir(SD_THEMES);
-            rename(from, to);
+            move(from, to);
         }
     }
     if (d) closedir(d), rmdir(OLD_THEMES);
@@ -94,7 +104,7 @@ static void store_move(void) {
     move_file(SD_POD "/themes.list", SD_STORE "/themes.list", SD_STORE);
     if (file_mode(SD_POD "/staging") == 0040000 && card_absent(SD_STORE "/staging")) {
         card_mkdir(SD_STORE);
-        rename(SD_POD "/staging", SD_STORE "/staging");
+        move(SD_POD "/staging", SD_STORE "/staging");
     }
     void *d = opendir(SD_APPS);
     for (struct dirent *e; d && (e = readdir(d));) {
@@ -111,7 +121,7 @@ static void store_move(void) {
         if (file_mode(from) != 0100000 || !card_absent(to)) continue;
         card_mkdir(SD_STORE);
         mkdir(SD_STORE "/apps", 0755);
-        rename(from, to);
+        move(from, to);
     }
     if (d) closedir(d), rmdir(SD_APPS);
 }
@@ -127,7 +137,7 @@ static void apps_move(void) {
         char raw[512];
         if (!card_absent(to) || !card_app_at(from, id, raw) || addon_busy(id)) continue;
         card_mkdir(SD_APPS);
-        rename(from, to);
+        move(from, to);
     }
     if (d) closedir(d);
 }
@@ -143,7 +153,7 @@ static void data_move(void) {
         int moved = move_file(backup, saved, SD_DATA);
         if ((moved || card_absent(backup)) && !move_file(old, SD_DATA "/ratings.tsv", SD_DATA) &&
             moved && card_absent(backup))
-            rename(saved, backup);
+            move(saved, backup);
     }
     if (scrobble_busy()) return;
     move_file(SD_ROOT "/.scrobble.ini", SD_DATA "/scrobble.ini", SD_DATA);
@@ -158,4 +168,6 @@ void card_layout(void) {
         apps_move();
     }
     data_move();
+    if (unsynced) system("sync");
+    unsynced = 0;
 }

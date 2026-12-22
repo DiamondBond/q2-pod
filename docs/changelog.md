@@ -12,6 +12,7 @@
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
   - The App Store shows each app or game’s icon beside its name, even offline.
+  - The apps, themes, logins and ratings that an update moves into `.q2` are now saved to the card straight away, so losing power or removing the card soon after doesn’t empty them.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
