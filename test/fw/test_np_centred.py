@@ -7,6 +7,7 @@ import pytest
 
 import test_nav_playing as NP
 from conftest import O, pod_value, ui_name
+from test_nav_loop import Land
 from test_nav_playing import CLASSIC, MINIMAL, MODERN, RET_REPEAT, Canvas, Now, rgba, tap, theme, ui, st  # noqa: F401 (fixtures)
 
 DOWN, UP, ABORT = O['EVT_POINTER_DOWN'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POINTER_ABORT']
@@ -280,6 +281,25 @@ def test_the_ground_is_painted_under_the_page_and_the_art_s_corners(fw, ui, page
     canvas = Canvas(fw)
     fw.fn('np_centred_paint', None, C.c_void_p, C.c_void_p)(page.slide, canvas.p)
     assert canvas.rects == []  # not another's
+
+
+def test_the_cover_flow_landing_stands_on_the_page_s_ground(fw, ui, mcl, st):
+    """coverflow_land.c's landing on Centred: the art's box in the paper until the cover is read, then in its colour,
+    asked at each paint."""
+    page = Page(fw, ui, mcl, st, t=CLASSIC)
+    land = fw.var('coverflow_land__land', Land)
+    land.front, land.flat, land.win, land.art = 1, 1, page.win, page.cover
+    paint = fw.fn('land_paint', None, C.c_void_p, C.c_void_p)
+    w, h = (C.c_int.from_address(page.cover + O[k]).value for k in ('W_W', 'W_H'))
+    def filled():
+        canvas = Canvas(fw)
+        paint(page.cover, canvas.p)
+        assert canvas.fill == 0xff123456  # set back
+        return canvas.rects
+    assert ground(fw) == 0 and filled() == [(0, 0, w, h, 0xff000000)]
+    Cover(fw, ui, page, (30, 60, 160))
+    assert ground(fw) and filled() == [(0, 0, w, h, ground(fw))]
+    land.front = land.win = land.art = 0
 
 
 @pytest.mark.parametrize('layout', [0, 2])

@@ -4664,6 +4664,46 @@ def test_the_landing_s_art_is_drawn_in_the_art_s_own_paint(fw, mcl):
     assert rects == [[list(land.box), [0, 0, 178, 218]]] and list(land.box) == [16, 22, 178, 218]
 
 
+def test_centred_s_landing_is_a_whole_screen_and_draws_over_stock_s_art(fw, mcl):
+    """Full screen: the frame and the veil are 320 rows. Centred's art has no slanted paint of its own, so the image's
+    border hook fills its box, and the landed frame there is not opaque: the ground shows at its corners."""
+    run = Run(fw, mcl)
+    art, land = run.art, run.land
+    run.px = (C.c_uint * (375 * 320))()
+    struct.pack_into('<ii', art, W_W, 209, 209)
+    land.from_[:], land.to[:] = [40, 35, BACK_W, BACK_H], [83, 12, 209]
+    land.l_top, land.flat = 26, 1
+    fills, rects = lambda: [c[1][1:5] for c in fw.calls('canvas_fill_rect')], []
+    fw.mock('canvas_draw_image', lambda c, b, src, dst, *_: rects.append([list((C.c_int * 4).from_address(r)) for r in (src, dst)]))
+    paint = lambda w: run.paint_fn(w, C.addressof(run.canvas))
+    paint(land.win)
+    assert rects.pop() == [[0, 0, 375, 320]] * 2 and land.got == 1 and C.c_ushort.from_address(land.frame + 0xc).value & 1
+    paint(land.art)
+    assert fills() == [(0, 0, 209, 209)] and not rects  # in the motion: the ground alone
+    run.run_to(1120)
+    paint(land.win)
+    assert fills()[-1] == (0, 0, 375, 320) and rects.pop() == [list(land.box)] * 2
+    run.run_to(1400)
+    assert land.got == 2 and list(land.box) == [83, 12, 209, 209] and not C.c_ushort.from_address(land.frame + 0xc).value & 1
+    before = len(fills())
+    paint(land.win)
+    assert len(fills()) == before and not rects  # nothing over Now Playing's children
+    paint(land.art)
+    assert fills()[-1] == (0, 0, 209, 209) and rects == [[[83, 12, 209, 209], [0, 0, 209, 209]]]
+    assert run.tick(3400) == 0 and not land.front and run.invalidated() == (C.addressof(run.art), 0)
+    before = len(fills())
+    paint(C.addressof(run.art))
+    assert len(fills()) == before  # handed over: its own art
+
+
+def test_left_s_art_is_left_to_its_slanted_paint(fw, mcl):
+    run = Run(fw, mcl)
+    run.paint(2000)
+    assert run.paint(w=run.land.art) == (0, 0)
+    run.run_to(2400)
+    assert run.land.got == 2 and run.paint(w=run.land.art) == (0, 0)
+
+
 @pytest.mark.parametrize('n', (1, 2, 5, 80, 160))
 def test_transpose_turns_rows_to_columns(fw, n):
     t = (C.c_uint * (n * n))(*range(n * n))
