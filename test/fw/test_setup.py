@@ -1110,6 +1110,36 @@ def test_a_card_lost_during_export_confirmation_keeps_the_old_backup_until_retry
     assert b'TITLEENDS=1' in files[CONFIG].splitlines() and b'VOLUME=12' in files[CONFIG].splitlines()
 
 
+@pytest.mark.parametrize('fault', ['short', 'extra', 'read', 'close'])
+def test_an_unverified_export_keeps_the_previous_settings_backup(saved, fault):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'THEME=1', b'THEME=2')
+    before = files.copy()
+    tmp = BACKUP + '.tmp'
+    checked = []
+
+    def close(f, *_):
+        path, _, written = q.disk.open[f]
+        result = q.disk.fclose(f)
+        if path == tmp:
+            if written is None:
+                checked.append(path)
+                if fault == 'close':
+                    return -1
+            elif fault == 'short':
+                files[tmp] = written[:-1]
+            elif fault == 'extra':
+                files[tmp] = written + b'\0'
+        return result
+
+    q.fw.mock('fw_fclose', close)
+    q.fw.mock('fw_ferror', lambda f, *_: int(fault == 'read' and q.disk.open[f][0] == tmp))
+    q.tap('Export Settings')
+    assert checked == [tmp] and not q.disk.open
+    assert said[-1] == 'Could not export settings' and files == before
+
+
 def test_a_failed_final_sync_does_not_report_a_successful_settings_export(saved):
     q, said = saved
     syncs = []
