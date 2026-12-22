@@ -1742,7 +1742,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         coverflow_slant(w, canvas, scheme()->paper & 255);
         return;
     }
-    if (ipod_square_art()) return;
+    if (ipod_square_art() || (w == st.np_cover && theme_cover_square())) return;
     int x = 0, y0 = 0;
     if (w == st.bc[2]) {
         w = widget_lookup(w, "img_bigcover", 1);

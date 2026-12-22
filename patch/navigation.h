@@ -842,6 +842,7 @@ void theme_pictures_paint(widget_t *w, canvas_t *canvas);
 int theme_pictures_has_marks(void);
 unsigned *theme_pictures_marks(void);
 void theme_cover_clear(void);
+int theme_cover_square(void);
 void theme_cover_overlay(widget_t *w, canvas_t *canvas);
 void theme_pictures_poll(void);
 void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area);

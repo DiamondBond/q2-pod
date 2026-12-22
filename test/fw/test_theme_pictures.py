@@ -406,6 +406,22 @@ def test_a_centred_theme_draws_the_backdrop_then_the_art_page_picture(fw, card, 
     assert [n for n, _, _ in pics.draws] == [1, 0]
 
 
+@pytest.mark.parametrize('name, lines, square', [
+    ('playing.png', (b'playing lock centred',), True),
+    ('backdrop.png', (b'playing icons keep',), True),
+    ('backdrop.png', (b'playing lock centred', b'backdrop menus'), False),
+    ('playing.png', (), False),
+])
+def test_centred_cover_keeps_its_rounding_only_on_a_plain_ground(fw, card, st, world, name, lines, square):
+    window_paint(fw, card, st, world, {name: png(375, 320)}, lines=lines, NPCENTRED=1, theme='minimal')
+    win = st('np_win', C.c_void_p).value
+    fw.fn('np_centred_open', None, C.c_void_p)(win)
+    cover = st('np_cover', C.c_void_p).value = world.add(win, 'img_cover', 'image', (83, 12, 209, 209))
+    canvas = Canvas(fw)
+    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
+    assert bool(canvas.fills) == (not square)
+
+
 def test_fullscreen_centred_picture_and_slide_reach_the_last_row(fw, card, st, world):
     screen = (0, 0, 375, 320)
     pics = window_paint(fw, card, st, world, {'playing.png': png(375, 320)}, box=screen,
