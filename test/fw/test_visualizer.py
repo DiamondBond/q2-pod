@@ -702,8 +702,9 @@ def test_no_tap_is_silence(fw, fail):
     assert len(fw.calls('fw_close')) == (fail != 'open')
 
 
-@pytest.mark.parametrize('now', [50000, 2 ** 32 - 1500, 2 ** 32 - 1000])  # and round the clock's wrap
-def test_a_full_tmp_makes_no_tap_and_is_asked_again_after_a_second(fw, now):
+@pytest.mark.parametrize('now, later', [(50000, 101), (50001, 101), (2 ** 32 - 1500, 101), (2 ** 32 - 500, 101),
+                                        (50000, 2 ** 31 + 5000)])  # round the clock's wrap, and weeks later
+def test_a_full_tmp_makes_no_tap_and_is_asked_again_after_a_second(fw, now, later):
     """A file sized with no room behind it kills demo or hciplayer at the first store (SIGBUS): so its bytes are
     written, what fitted of them is given back, and not at each tick."""
     clock, room = [now], [TAP_SIZE - 1]
@@ -716,7 +717,7 @@ def test_a_full_tmp_makes_no_tap_and_is_asked_again_after_a_second(fw, now):
     assert len(fw.calls('fw_write')) == len(fw.calls('fw_close')) == 1
     assert [C.string_at(a[0]) for _, a in fw.calls('fw_unlink')] == [b'/tmp/q2vis.tmp']
     room[0] = TAP_SIZE
-    clock[0] += 101
+    clock[0] += later
     assert capture(fw) == 44100 and tap.want == 1 and len(fw.calls('fw_unlink')) == 1
 
 
