@@ -1089,6 +1089,16 @@ def test_peq_save_asks_before_replacing(fw):
     assert g.peq_save(b'/x/a', r(p), 1) == 1 and card.files['/x/a'] != b'old'
 
 
+@pytest.mark.parametrize('error', (5, 13))  # EIO, EACCES
+def test_an_uncertain_preset_name_stops_before_the_temporary_file(fw, error):
+    g = api(fw)
+    card = Card(fw, {'/x/a': b'old'})
+    card.fail_access = error
+    assert g.peq_save(b'/x/a', r(preset(g)), 0) == 0
+    assert card.files == {'/x/a': b'old'}
+    assert not fw.calls('fw_fopen') and not fw.calls('fw_rename')
+
+
 def test_peq_save_refuses_an_invalid_preset(fw):
     g = api(fw)
     card = Card(fw)

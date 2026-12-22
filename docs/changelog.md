@@ -6,6 +6,7 @@
   - **Playback → Audio Output → DAC Boost (+1 dB)** is on by default, keeping the Q2’s original sound. Turn it off and confirm the restart for slightly quieter headphone jacks and Line Out. Bluetooth and external USB DACs are unchanged.
   - Under **System → Controls → Keyboard**, choose one of 35 extra layouts and switch between it and English as you type. These include Russian, Japanese kana, Chinese pinyin, Korean, AZERTY, QWERTZ, Colemak and Dvorak. **Full Keyboard** and **Wheel Typing** work independently. All three settings start off. **Keyboard Fonts** tells you where to get missing characters.
   - **EQ → Simple → Presets** lists your saved and imported presets above the built-in ones. Choose a preset to hear it immediately on the current output.
+  - Saving, importing or exporting an **EQ** preset now skips the file if the player can’t tell whether the name is already taken.
   - The App Store installs a whole theme collection in one download. Choose a look under **System settings → Appearance → Variant**. Updates keep your choice when it’s still available.
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and show a background picture only on Home, Library and System.
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.

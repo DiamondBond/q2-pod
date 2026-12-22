@@ -921,13 +921,13 @@ def typed(fw, text):
     fw.mock('widget_get_text_utf8', lambda w, out, n, *_: (C.memmove(out, text + b'\0', min(len(text) + 1, n)), 0)[1])
 
 
-def renamer(fw, text, old='Rock', others=(), lookup_error=2):
+def renamer(fw, text, old='Rock', others=(), lookup_error=0):
     u = ui(fw)
     u.edit, u.screen = 0x7000, 11
     u.destination = f'{SAVED}/{old}.peq'.encode()
     u.name, u.applied = old.encode(), b'Other'
     card = Card(fw, {f'{SAVED}/{old}.peq': b'p', **{f'{SAVED}/{n}.peq': b'q' for n in others}})
-    card.errno()[0] = lookup_error  # errno when the fake access fails, normally ENOENT
+    card.fail_access = lookup_error
     typed(fw, text)
     fw.fn('peq_ui__rename_preset', None)()
     return u, card

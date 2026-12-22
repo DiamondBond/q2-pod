@@ -1,6 +1,7 @@
 #include "peq.h"
 
 #ifdef PEQ_HOST
+#include <errno.h>
 int __isoc99_sscanf(const char *, const char *,
                     ...); /* stdio.h may hide it behind C23's sscanf redirect */
 #endif
@@ -278,7 +279,10 @@ int peq_save_file(const char *path, const char *magic, const void *data, unsigne
 
 int peq_save(const char *path, const peq_preset *p, int replace) {
     if (!peq_valid(p)) return 0;
-    if (!replace && !access(path, 0)) return 2;
+    if (!replace) {
+        if (!access(path, 0)) return 2;
+        if (*__errno_location() != 2) return 0; /* only ENOENT means the name is free */
+    }
     return peq_save_file(path, "Q2PEQ02", p, sizeof(*p));
 }
 
