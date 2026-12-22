@@ -63,10 +63,11 @@ int shelf_n;
 #define TH_MAX 32 /* themes.list's most (its FORMAT.md) */
 #define TH_ROW (SH_MAX + 2)
 _Static_assert(TH_MAX <= SH_MAX, "sh.map and sh.row hold a tab of themes");
-#define TH_UNPACK_MAX (1u << 20) /* TH_FILES of FORMAT.md's files come to 868,352 bytes at most */
-#define TH_FILES 8 /* FORMAT.md's most files; its tools/pack.py writes no folder entry */
+#define TH_UNPACK_MAX (1u << 20) /* one theme or one variant */
+#define TH_FILES 8               /* tools/pack.py writes no folder entries */
 typedef struct {
     char id[16], version[8], name[28];
+    unsigned char level;
 } shelf_theme;
 extern shelf_theme shelf_themes[TH_MAX]; /* global, as shelf_apps */
 extern int shelf_tn;
@@ -333,19 +334,20 @@ static void staged(char *out, unsigned n, int i, const char *ext) {
     snprintf(out, n, STAGING "/%s%s", sh_id(i), ext);
 }
 
-/* The download's listing checked: SH_OK and the bytes it unpacks to in *total (SH_CAP at most, a
- * theme's TH_UNPACK_MAX in TH_FILES entries at most), or SH_BAD. */
+/* Only a level 5 row can bring a collection: the root and up to TV_MAX variant folders.
+ * Older players skip that row. Keep the smaller limits for single themes. */
 int shelf_list(int i, unsigned *total) {
     char path[96], after[100];
     unsigned n = 0;
     staged(path, sizeof path, i, ".list");
     snprintf(after, sizeof after, " > %s", path);
     char *listing = unzip(i, "-l -qq", after) ? 0 : read_all(path, 1u << 20, &n);
-    int entries =
-        listing ? shelf_unpacked(listing, i >= TH_ROW ? TH_UNPACK_MAX : SH_CAP, total) : -1;
+    int sets = i < TH_ROW ? 0 : shelf_themes[i - TH_ROW].level == 5 ? 1 + TV_MAX : 1;
+    unsigned cap = sets ? sets * TH_UNPACK_MAX : SH_CAP;
+    int entries = listing ? shelf_unpacked(listing, cap, total) : -1;
     free(listing);
     unlink(path);
-    return entries > 0 && (i < TH_ROW || entries <= TH_FILES) ? SH_OK : SH_BAD;
+    return entries > 0 && (!sets || entries <= sets * TH_FILES) ? SH_OK : SH_BAD;
 }
 
 /* Unpacked into staging/<id>/. ponytail: the card is FAT32 or exFAT, neither holding symlinks or
@@ -1200,6 +1202,7 @@ int shelf_themes_read(const char *text, shelf_theme *out, int max) {
                len[2] != 1 || *w[2] < '1' || *w[2] > '0' + THEME_LEVEL || nn >= sizeof t.name;
         for (const char *c = q; c < end; ++c) bad |= (unsigned char)*c < ' ' || *c == 127;
         if (bad) continue;
+        t.level = *w[2] - '0';
         memcpy(t.id, w[0], len[0]), memcpy(t.version, w[1], len[1]), memcpy(t.name, q, nn);
         if (valid_id(t.id)) out[n++] = t;
     }
@@ -1255,8 +1258,9 @@ static int th_move(int i, const char *from) {
     snprintf(cmd, sizeof cmd, "%s/%s", dir, sh_id(i));
     if (!from) return remove_dir(cmd);
     if (th_state_in(from, i) != ST_INSTALLED) return SH_BAD;
-    if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(staged_dir, sizeof staged_dir, "%s/%s", from, sh_id(i));
+    if (shelf_themes[i - TH_ROW].level == 5 && !theme_collection_ok(staged_dir)) return SH_BAD;
+    if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(old, sizeof old, SH_DIR "/%s.theme-old", sh_id(i));
     if (!card_absent(old)) return SH_RECOVERY;
     int installed = th_state_in(dir, i) != ST_INSTALL;

@@ -4802,12 +4802,12 @@ TH_GET = b'https://github.com/DiamondBond/q2-pod-themes/releases/download/'
 CHALK = b'/mnt/mmc/.q2/themes/chalk/theme.txt'
 PICK = b'/mnt/data/q2pod-theme.pick'
 THEME_LEVEL = int(re.findall(r'#define THEME_LEVEL (\d)', (host.ROOT/'patch/peq.h').read_text())[0])
-assert THEME_LEVEL == 4  # FORMAT.md's level 4: pictures, drawn whole (theme_pictures.c)
+assert THEME_LEVEL == 5  # FORMAT.md's level 5: a collection with variant folders
 LISTED_THEMES = b'# id  version  level  Name\nchalk  2  1  Chalk\nslate  1  1  Slate Night\nabove  1  %d  Above\n' % (THEME_LEVEL + 1)
 
 
 class Theme(C.Structure):
-    _fields_ = [('id', C.c_char * 16), ('version', C.c_char * 8), ('name', C.c_char * 28)]
+    _fields_ = [('id', C.c_char * 16), ('version', C.c_char * 8), ('name', C.c_char * 28), ('level', C.c_ubyte)]
 
 
 def themes_read(fw, text, count=32):
@@ -5050,6 +5050,47 @@ def test_a_theme_of_formats_eight_files_installs(fw):
     s.online_click(1)
     assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels()[0] == 'Installed'
     assert {k for k in s.card.files if b'/.q2/themes/' in k} == {CHALK, *(b'/mnt/mmc/.q2/' + k[6:].encode() for k in files)}
+
+
+def test_one_download_updates_the_whole_collection_and_keeps_the_selected_variant(fw):
+    """The default uses the root. Ten other looks push the zip past both single-theme limits."""
+    Config(fw, THEME_ID=b'chalk')
+    variants = b'variant plain Plain\n' + b''.join(b'variant v%d Colour %d\n' % (i, i) for i in range(10))
+    root = theme_txt().replace(b'end\n', variants + b'end\n')
+    files = {'Q2Pod/themes/chalk/theme.txt': root, 'Q2Pod/themes/chalk/bar.png': b'shared',
+             **{f'Q2Pod/themes/chalk/variants/v{i}/playing.png': bytes([i]) * 120000 for i in range(10)},
+             'Q2Pod/themes/chalk/variants/v8/theme.txt': b'color bg #123456\n'}
+    old = {CHALK: theme_txt(b'1'), b'/mnt/mmc/.q2/themes/chalk/variants/gone/bar.png': b'old'}
+    s = theme_store(fw, old, listed=b'chalk  2  5  Chalk\n', zip_=theme_zip(files=files))
+    s.card.files[PICK] = old[CHALK].replace(b'end\n', b'variant-id v8\nend\n')
+    assert theme_rows(fw, s) == ['Chalk'] and s.labels() == ['Update']
+    s.online_click(1)
+    assert s.run() == 0 and s.labels() == ['Installed'] and s.net.urls == [TH_GET + b'chalk-2/chalk.zip']
+    assert {k: v for k, v in s.card.files.items() if b'/.q2/themes/' in k} == {
+        b'/mnt/mmc/.q2/' + k[6:].encode(): v for k, v in files.items()}
+    assert s.card.files[PICK].endswith(b'color bg #123456\nvariant-id v8\nend\n')
+    assert s.card.files[PICK + b'.playing.png'] == bytes([8]) * 120000 and s.card.files[PICK + b'.bar.png'] == b'shared'
+    s.click(1)
+    s.click(1)
+    assert s.run() == 0 and s.labels() == ['Install']
+    assert not [p for p in s.card.files if b'/.q2/themes/' in p or p.startswith(PICK)]
+
+
+@pytest.mark.parametrize('case', ['no variants', 'missing folder', 'bad overlay', 'too many files', 'too large'])
+def test_incomplete_or_oversized_collection_keeps_the_installed_theme(fw, case):
+    root = theme_txt().replace(b'end\n', b'variant pale Pale\nvariant ink Ink\nend\n')
+    files = {'Q2Pod/themes/chalk/theme.txt': theme_txt() if case == 'no variants' else root}
+    if case != 'missing folder':
+        files['Q2Pod/themes/chalk/variants/ink/theme.txt'] = b'base modern\n' if case == 'bad overlay' else b'color bg #111111\n'
+    if case == 'too many files':
+        files.update({f'Q2Pod/themes/chalk/variants/ink/{i}': b'x' for i in range(17 * 8 - 1)})
+    if case == 'too large':
+        files['Q2Pod/themes/chalk/variants/ink/playing.png'] = bytes(17 << 20)
+    s = theme_store(fw, {CHALK: theme_txt(b'1')}, listed=b'chalk  2  5  Chalk\n', zip_=theme_zip(files=files))
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'The download is not a usable app'
+    assert s.labels() == ['Update'] and s.card.files[CHALK] == theme_txt(b'1')
+    assert not [k for k in s.card.files if b'staging' in k or b'.theme-old' in k]
 
 
 @pytest.mark.parametrize('installed', (False, True))

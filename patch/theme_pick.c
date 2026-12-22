@@ -42,7 +42,6 @@ static struct {
 /* The first declared variant is the default. Keep the selected id in the staged copy
  * with its files, so a failed pick changes neither and a plain pick has no extra setting.
  * The App Store's copy uses its own list, separate from the open menu. */
-#define TV_MAX 16
 struct variants {
     char id[TV_MAX][16], name[TV_MAX][CT_NAME];
     int n, on;
@@ -111,6 +110,33 @@ static char *variant_text(char *root, unsigned *n, const char *path, const char 
 done:
     free(file);
     return out;
+}
+
+/* Check the staged collection before replacing the installed one. Only the default
+ * may live entirely in the root. Use the picker's reader without changing its menu. */
+int theme_collection_ok(const char *folder) {
+    struct variants v = { 0 };
+    char path[128], name[CT_NAME];
+    unsigned n = 0;
+    tk_snprintf(path, sizeof path, "%s/theme.txt", folder);
+    char *root = read_all(path, CT_MAX, &n);
+    int base = root ? card_theme_head(root, n, name) : -1;
+    if (base >= 0) variants(&v, root, 0);
+    int ok = v.n >= 2;
+    for (int i = 0; ok && i < v.n; ++i) {
+        tk_snprintf(path, sizeof path, "%s/variants/%s", folder, v.id[i]);
+        if (i && access(path, 0)) {
+            ok = 0;
+            break;
+        }
+        tk_snprintf(path, sizeof path, "%s/variants/%s/theme.txt", folder, v.id[i]);
+        unsigned size = n;
+        char *text = variant_text(root, &size, path, v.id[i]);
+        ok = text && card_theme_head(text, size, name) == base;
+        free(text);
+    }
+    free(root);
+    return ok;
 }
 
 static void discard(int set) {
