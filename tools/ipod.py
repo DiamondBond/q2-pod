@@ -857,22 +857,22 @@ def playing_stock(data, *, status_bar=False):
     # Return and More over the art's top corners, the play mode and heart beside its foot, each centred in the margin
     # beside the art. The heart mirrors the play mode, icon centred as its is (stock's own since V1.34); its ink sits
     # high in its bitmap (weighted centre 11 px of 28, the play modes' 13-14), so it drops 3 px to sit level by eye.
-    # Return's style draws its image 5 px up. view_buttons is the art page's first child, under the art: stock's hit
-    # test takes the last child under a touch, so the art keeps its own and the icons theirs, where in the window the
-    # column over them would take every one.
+    # Return's style draws its image 5 px up. Unwrap the four corner icons directly onto the window
+    # root (with no full-screen view_buttons wrapper) so Return/More stay pinned across all pages,
+    # heart/play mode stay clickable below the slide when themed, and swipes pass unobstructed.
     fav, mode = named['img_fav'], named['img_playmode']
     check(fav[2]['draw_type'] == 'center' and mode[2]['draw_type'] == 'center' and
           not [k for k in mode[2] if k.endswith(('x_offset', 'y_offset'))], 'Unexpected stock heart or play mode')
     check(named['img_return'][2].get('style:normal:y_offset') == '-5', 'Unexpected stock Return')
     foot = top + art - NP_CENT_FOOT
     buttons = named['view_buttons']
-    buttons[1] = [0, 0, 375, slide_h]
     root[3].remove(buttons)
-    named['view_album'][3].insert(0, buttons)
     named['img_return'][1] = [0, NP_CENT_ICON_Y + 5 - 30, art_x, 60]
     named['img_more'][1] = [375 - art_x, NP_CENT_ICON_Y - 30, art_x, 60]
     mode[1] = [375 - art_x, foot - 30, art_x, 60]
     fav[1] = [0, foot - 30 + 3, art_x, 60]
+    for child in list(buttons[3]):
+        root[3].append(child)
     title, artist = named['scrlabel_title'], named['scrlabel_artist']
     title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 24]
     artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 18]

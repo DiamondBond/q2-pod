@@ -658,7 +658,8 @@ def test_centred_with_status_bar(audited):
     assert root[2].get('fullscreen') != 'true'
     assert n['img_cover'][1] == [96, 8, 183, 183]
     assert n['slide_view'][1] == [0, 0, 375, 195]
-    assert n['view_album'][3][0] is n['view_buttons']
+    assert 'view_buttons' not in n
+    assert [c[2]['name'] for c in root[3][-4:]] == ['img_return', 'img_fav', 'img_more', 'img_playmode']
     assert n['view_info'][0] == 'clip_view'
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=8,w=100%,h=-20)'
     assert n['scrlabel_title'][1] == [20, 199, 335, 24]
@@ -678,10 +679,11 @@ def test_playing_stock(audited):
     assert n['img_playstate'][1] == [x + (art - 120) // 2, top + (art - 120) // 2, 120, 120]
     assert n['image_wait'][1] == [x + (art - 54) // 2, top + (art - 54) // 2, 54, 54]
     assert n['slide_view'][1] == [0, 0, 375, top + art + 4] and n['slide_view_view'][1] == [0, 0, 375, ipod.NP_CENT_DOTS_Y + 10]
-    # The icons are the art page's, under the art, and out of the window, where the column would be over them
-    assert n['view_album'][3][0] is n['view_buttons'] and n['view_buttons'] not in root[3]
-    assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_fav', 'img_more', 'img_playmode']
-    assert all(c[1][0] + c[1][2] <= x or c[1][0] >= x + art for c in n['view_buttons'][3])  # beside the art, not on it
+    # The four corner icons sit directly on the window root (no full-screen view_buttons wrapper)
+    assert 'view_buttons' not in n
+    corner = root[3][-4:]
+    assert [c[2]['name'] for c in corner] == ['img_return', 'img_fav', 'img_more', 'img_playmode']
+    assert all(c[1][0] + c[1][2] <= x or c[1][0] >= x + art for c in corner)  # beside the art, not on it
     assert n['scroll_lrc'][2]['self_layout'] == 'default(x=0,y=0,w=100%,h=100%)'
     assert n['view_lrc'][2]['self_layout'] == f'default(x=0,y={top},w=100%,h=-20)'
     y = (n['slide_view'][1][3] - 28) // 2
@@ -692,9 +694,8 @@ def test_playing_stock(audited):
     dots = n['slide_indicator1']
     assert dots[1] == [0, ipod.NP_CENT_DOTS_Y, 375, 10] and dots[2]['size'] == '6' and dots[2]['spacing'] == '12'
     assert dots[2]['self_layout'] == f'default(x=0,y={dots[1][1]},w=100%,h=10)'
-    assert n['view_buttons'][1] == [0, 0, 375, n['slide_view'][1][3]]
     assert (dots[2]['style:normal:selected_fg_color'], dots[2]['style:normal:fg_color']) == ('#FFFFFF', ipod.NP_CENT_DOT_OFF)
-    assert [c[2]['name'] for c in n['view_buttons'][3]] == ['img_return', 'img_fav', 'img_more', 'img_playmode']  # no spectrum, no VU
+    assert [c[2]['name'] for c in corner] == ['img_return', 'img_fav', 'img_more', 'img_playmode']  # no spectrum, no VU
     assert all('self_layout' not in n[name][2] for name in ('img_return', 'img_more'))
     foot = top + art - ipod.NP_CENT_FOOT
     assert {name: n[name][1] for name in ('img_return', 'img_more', 'img_fav', 'img_playmode')} == {
