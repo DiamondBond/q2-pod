@@ -229,7 +229,7 @@ static void land_render(int ms) {
     unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(land.frame);
     land.L.shelf = (const unsigned *)bitmap_lock_buffer_for_read(fx.frame);
     land.L.back = land.back, land.L.front = land.front;
-    land.L.paper = bgra(ipod_light() ? scheme()->paper : 0);
+    land.L.paper = 0xff000000u | flat_page(); /* BGRA8888, as the frame */
     land.got = land_frame(d, (int)(bitmap_get_line_length(land.frame) / 4), ms, &land.L, land.box,
                           &land.veil);
     bitmap_unlock_buffer(fx.frame);
@@ -258,8 +258,8 @@ void land_paint(widget_t *w, canvas_t *canvas) {
         return;
     }
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    unsigned paper = ipod_light() ? scheme()->paper : 0;
     if (!land.got && land.veil) {
+        unsigned paper = RGBA(flat_page()) & 0xffffffu;
         stock_canvas_set_fill_color(canvas, paper | (unsigned)land.veil << 24);
         canvas_fill_rect(canvas, 0, 0, CF_VIEW_W, FLIP_H + land.L.top);
     }
@@ -270,7 +270,7 @@ void land_paint(widget_t *w, canvas_t *canvas) {
 /* What Now Playing has under its art, a color_t: Centred's (flat) ground, or the paper. */
 static unsigned land_ground(int flat) {
     unsigned g = flat ? np_ground() : 0;
-    return g ? g : (ipod_light() ? scheme()->paper : 0) | 0xff000000u;
+    return g ? g : RGBA(flat_page());
 }
 
 /* Now Playing's art under the landing (coverflow_slant, its own paint, so what Now Playing paints

@@ -8459,6 +8459,7 @@ static void centred_landing(void) {
     for (int k = 0; k < 4; ++k) { /* full screen or not, the cover square or wide */
         int full = !(k & 1), side = full ? 209 : 187, top = full ? 12 : 26 + 8, left = (375 - side) / 2;
         art_h = k & 2 ? 120 : 160;
+        light = k == 3, card_page = light ? GROUND_BGRA & 0xffffffu : 0; /* card paper, no cover colour */
         widget *panel = land_panel("Folder"), *row = row_under(panel, 0);
         centred_page(full, side);
         np_ground_is = 0; /* Now Playing has not read its cover yet: the paper */
@@ -8474,10 +8475,13 @@ static void centred_landing(void) {
         /* the first paint: the panel where it stood on the screen, 26 + 9 down, in either window */
         centred_paint(full);
         assert(screen[(35 + 120) * 375 + 45] == 0xff302010u && screen[(35 + 284) * 375 + 40 + 293] == 0xff302010u);
-        assert(screen[319 * 375] == 0xff000000u); /* the paper, to the screen's last row */
+        assert(screen[319 * 375] == (0xff000000u | card_page)); /* the paper, to the screen's last row */
         assert(screen[0] == (full ? 0xff000000u : 0xff777777u)); /* and its first, but under a status bar */
         /* the cover read meanwhile: its colour comes in with Now Playing, in every pixel off the face */
-        np_ground_is = GROUND;
+        if (!light) np_ground_is = GROUND;
+        assert(land_run(tick, 1200) == 8);
+        centred_paint(full);
+        if (light) assert(screen[319 * 375] == GROUND_BGRA); /* the paper's veil */
         assert(land_run(tick, 1300) == 8 && coverflow_turning());
         centred_paint(full);
         assert(screen[319 * 375] == GROUND_BGRA && screen[319 * 375 + 374] == GROUND_BGRA);
@@ -8511,7 +8515,7 @@ static void centred_landing(void) {
         assert(!frames);
         centred_off();
     }
-    art_h = 160;
+    light = 0, card_page = 0, art_h = 160;
     /* What it can't land on: Now Playing as it opened, nothing left. The art past each edge, no memory for the taller
        frame, a window lower than Cover Flow's page. */
     for (int k = 0; k < 6; ++k) {
@@ -8699,7 +8703,7 @@ static void centred_way_back_bars(void) {
         int full = k & 1, half = k / 2, side = full ? 209 : 187, top = full ? 12 : 34, left = (375 - side) / 2;
         art_w = sizes[s][0], art_h = sizes[s][1];
         int tall = art_w < art_h;
-        light = half > 0;
+        light = half > 0, card_page = half == 2 && full ? 0xe0c8b0 : 0;
         centred_opened(full, side, half < 2 ? GROUND : 0);
         np_close(np_close_ctx, 0);
         top_window = page;
@@ -8737,7 +8741,7 @@ static void centred_way_back_bars(void) {
         centred_closed();
     }
     /* Even without a landing the shelf knows which texels are bars. */
-    art_w = 160, art_h = 120, light = 0;
+    art_w = 160, art_h = 120, light = 0, card_page = 0;
     mem_kb = 1000;
     centred_opened(1, 209, GROUND);
     mem_kb = ~0u;
