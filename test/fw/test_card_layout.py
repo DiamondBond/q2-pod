@@ -100,6 +100,35 @@ def test_an_existing_card_moves_only_known_files_once(fw):
     assert card.files[b'/mnt/data/q2pod-theme'] == want[POD + b'theme.txt']
 
 
+def test_the_ratings_backup_is_synced_under_its_new_name_before_the_live_move(fw):
+    old, live = ROOT + b'.ratings.tsv', POD + b'data/ratings.tsv'
+    card = Volume(fw, {old: b'current', old + b'.1': b'previous'})
+    card.mount()
+    assert [entry for entry in card.log if entry[0] in ('rename', 'fsync', 'system')] == [
+        ('rename', old + b'.1', live + b'.1'), ('fsync', live + b'.1'), ('rename', old, live), ('system', b'sync')]
+    assert card.files[live] == b'current' and card.files[live + b'.1'] == b'previous'
+    card.again()
+    assert not card.of('fsync') and not card.of('rename') and not card.commands()
+
+
+@pytest.mark.parametrize('rollback', [True, False], ids=['restored', 'split'])
+def test_a_failed_ratings_backup_sync_keeps_the_live_file_until_remount(fw, rollback):
+    old, live = ROOT + b'.ratings.tsv', POD + b'data/ratings.tsv'
+    card = Volume(fw, {old: b'current', old + b'.1': b'previous'})
+    if not rollback:
+        card.blocked.add(live + b'.1')
+    fw.mock('fw_fsync', lambda fd, *_: -1 if card.names[fd - 100] == live + b'.1' else 0)
+    card.mount()
+    assert card.files[old] == b'current' and live not in card.files
+    assert card.files[(old if rollback else live) + b'.1'] == b'previous'
+    assert card.commands() == [b'sync']
+    card.blocked.clear()
+    fw.mock('fw_fsync', lambda *_: 0)
+    card.again()
+    assert card.files[live] == b'current' and card.files[live + b'.1'] == b'previous'
+    assert old not in card.files and old + b'.1' not in card.files
+
+
 def test_read_only_busy_full_then_swapped_over_usb(fw):
     files = {OLD + b'q2app': PORTABLE, OLD + b'q2-foo': b'first', ROOT + b'.ratings.tsv': b'first',
              ROOT + b'.ratings.tsv.1': b'backup'}
