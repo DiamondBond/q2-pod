@@ -3697,6 +3697,65 @@ def test_a_game_that_ends_with_the_sound_gives_it_back(fw):
     assert (gm.pid, gm.audio) == (0, 0) and [a[:1] for _, a in fw.calls('player_save_start')] == [(1,)]
 
 
+class Reaped:
+    """A game under USB storage's wait (addon_card_away): sleep_ms moves the clock, and the game goes after `goes` sleeps,
+    None never. Its end is waitpid's once, as the kernel's: asked again, -1."""
+    def __init__(self, fw, g, goes):
+        self.sleeps, self.pid = 0, g.PID
+
+        def sleep(ms, *_):
+            g.world.ms += ms
+            self.sleeps += 1
+
+        def waitpid(pid, status, options, *_):
+            assert pid == g.PID and options == 1  # WNOHANG
+            if goes is None or self.sleeps < goes:
+                return 0
+            pid, self.pid = self.pid, -1
+            return pid
+        fw.mock('sleep_ms', sleep)
+        fw.mock('fw_waitpid', waitpid)
+        fw.fn('addon_card_away', None)()
+
+
+@pytest.mark.parametrize('app', [0, 1], ids=['alone', 'an app too'])
+def test_the_card_going_away_ends_a_game_and_waits_for_it(fw, app):
+    """A game runs from the card and saves there: it is gone before stock unmounts for USB storage."""
+    g = CardGame(fw)
+    assert g.start() == 1
+    if app:  # its loop outlasts the wait: the game's end alone doesn't stop it
+        g.world.files[b'/tmp/q2-a'] = b'1234'
+        a = ap(fw)
+        a.a[a.n].pid, a.n = b'/tmp/q2-a', a.n + 1
+    r = Reaped(fw, g, 4)
+    assert g.kills() == [(g.PID, 15)] and r.sleeps == (60 if app else 4)
+    g.poll()
+    assert g.on() == 0 and not g.toasts and g.kills() == [(g.PID, 15)]
+
+
+def test_a_game_still_there_when_usb_storage_s_wait_ends_is_killed(fw):
+    g = CardGame(fw)
+    assert g.start() == 1
+    assert Reaped(fw, g, None).sleeps == 60 and g.kills() == [(g.PID, 15), (g.PID, 9)]
+
+
+def test_usb_dac_mode_leaves_a_game_running(fw):
+    g = CardGame(fw)
+    assert g.start() == 1
+    fw.var('g_usbmode', C.c_ubyte).value = 1  # the card stays mounted
+    assert Reaped(fw, g, None).sleeps == 0 and not g.kills() and g.on() == g.PID
+
+
+@pytest.mark.parametrize('playing', [2, 3])
+def test_a_game_ended_for_usb_storage_starts_no_song_from_the_card(fw, playing):
+    g, gm = switched(fw, playing)
+    g.feed(SOUND, b'game', 500)
+    assert (gm.audio, gm.back) == (1, playing)
+    Reaped(fw, g, 1)
+    g.poll()
+    assert (gm.pid, gm.audio) == (0, 0) and not fw.calls('player_save_start')
+
+
 def played_at(fw, sec):
     def time(at, total, *_):
         C.c_int.from_address(at).value, C.c_int.from_address(total).value = sec, 300

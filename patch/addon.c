@@ -1830,7 +1830,9 @@ void addon_follow_release(int bt) {
 /* usbmode_page_init's hook (navigation.c), before stock unmounts the card for USB storage: every
  * app asked to end at once, then up to AWAY_MS in all for their loops to be gone (each removes its
  * pid file once the app has exited), so nothing of them holds the card; each starts again after
- * (addon_poll). On the UI thread, so it must stay short; addon_quit is the Apps page's worker's.
+ * (addon_poll). A card game or screen row ends with them, KILLed if AWAY_MS runs out: it runs from
+ * the card and saves there. game_poll cleans up after it.
+ * On the UI thread, so it must stay short; addon_quit is the Apps page's worker's.
  * ponytail: an app still saving on its TERM after AWAY_MS can write to the card as USB takes it;
  * the real fix defers stock's USB-mode call until the apps are gone, without sleeping. */
 static int apps_stale __attribute__((section(".scratch"))); /* addon_apps_sync scans again */
@@ -1840,7 +1842,9 @@ void addon_card_away(void) {
     check_at = 0;
     reread = apps_stale = 1; /* what the card holds after USB storage */
     addon_wifi_reread();
-    int left = 0;
+    int left = 0, status, game = gm.pid && g_usbmode != 1; /* USB DAC keeps the card */
+    /* no way back to the song its audio=2 stopped: that would open the card again */
+    if (game) gm.back = 0, game_end(), left = 1;
     for (int i = 0; i < ap.n; ++i) {
         app_t *a = &ap.a[i];
         int running = a->launched || a->restart || !access(a->pid, 0);
@@ -1853,7 +1857,10 @@ void addon_card_away(void) {
         sleep_ms(50);
         left = 0;
         for (int i = 0; i < ap.n; ++i) left |= !access(ap.a[i].pid, 0);
+        if (game && waitpid(gm.pid, &status, 1)) game = 0; /* WNOHANG: it has ended */
+        left |= game;
     }
+    if (game) chapter_kill(gm.pid, 9);
 }
 
 /* The Apps page (netupdate.c) replaces or removes the files in dir (".<id>"): the app there, if

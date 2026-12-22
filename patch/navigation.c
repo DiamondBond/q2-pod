@@ -3381,8 +3381,8 @@ int page_keyup(void *ctx, event_t *event) {
  **************************************************************************************************/
 
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
- * USB storage: the card apps, which write to it (downloads, uploads), end first, so nothing of
- * theirs keeps it busy (they run from /tmp: addon.c), as do Tidal's downloads (tidal.c), Download
+ * USB storage: the card apps, which write to it (downloads, uploads), and a card game end first,
+ * so nothing of theirs keeps it busy (addon.c), as do Tidal's downloads (tidal.c), Download
  * Album Lyrics' job, playlist art's worker, the song durations' (durations.c) and the Startup
  * Screen's ffmpeg (startup_pick.c). */
 int ringnav_usbmode(void *a, void *b, void *c, void *d) {
