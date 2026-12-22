@@ -926,6 +926,8 @@ m.files['/proc/mounts']=bytearray(b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')
 m.open_pages=set(); m.poll(); assert m.systems[-1]=='Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run'; passed()
 # Stop Streaming Services stops it too.
 m.systems=[]; m.files[SPID]=bytearray(b'123'); call_payload(m,'addon_stop'); assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek']; passed()
+# A pid file naming a process of root's (demo's own, say) is only removed.
+m.systems=[]; m.files[SPID]=bytearray(b'77'); m.owner['/proc/77']=0; call_payload(m,'addon_stop'); assert m.systems==['rm -f /tmp/q2-soulseek'],m.systems; passed()
 # Requests no longer answered while the app may still run (its socket gone, or the app frozen): the
 # error page offers Stop Soulseek beside Retry. It ends the app through its loop, which a frozen app
 # can't refuse as it could its own stop, toasts and leaves the page; nothing starts it again.

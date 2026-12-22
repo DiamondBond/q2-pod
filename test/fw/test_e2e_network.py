@@ -73,10 +73,11 @@ class Card:
     def __init__(self, w, room=4 << 30):
         self.w, self.room, self.log = w, room, w.log
         self.files, self.dirs, self.mtime, self.reads = {}, {'/', '/mnt', '/mnt/mmc', '/tmp', '/etc', '/proc'}, {}, {}
+        self.owner = {}  # a path's uid, root's by default
         self.files['/proc/mounts'] = b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'  # the card is in (card_mounted)
         self.handles, self.lists, self.listed, self.next = {}, {}, {}, 0x3000
         for name in ('fopen', 'fread', 'fwrite', 'fputs', 'fseek', 'ftell', 'fclose', 'fflush', 'ferror', 'fileno', 'fsync', 'rename',
-                     'unlink', 'mkdir', 'rmdir', 'access', '__xstat', 'statfs', 'opendir', 'readdir', 'closedir'):
+                     'unlink', 'mkdir', 'rmdir', 'access', '__xstat', '__lxstat', 'statfs', 'opendir', 'readdir', 'closedir'):
             w.mock('fw_' + name, getattr(self, name.strip('_')))
 
     @staticmethod
@@ -229,10 +230,13 @@ class Card:
         p = s(path)
         if not self.exists(p):
             return -1
-        st = C.cast(info, C.POINTER(C.c_uint))  # glibc 2.28 MIPS o32: mode word 5, size 12, mtime 16
+        st = C.cast(info, C.POINTER(C.c_uint))  # glibc 2.28 MIPS o32: mode word 5, links 6, uid 7, size 12, mtime 16
         st[5] = 0o100644 if p in self.files else 0o040755
+        st[6], st[7] = 1, self.owner.get(p, 0)
         st[12], st[16] = len(self.files.get(p, b'')), self.mtime.get(p, 1)
         return 0
+
+    lxstat = xstat  # no links here
 
     def statfs(self, path, buf, *_):
         words = C.cast(buf, C.POINTER(C.c_uint))  # MIPS o32: f_bsize word 1, f_bavail word 7
@@ -1232,6 +1236,28 @@ def test_the_app_store_updates_an_app_stopping_it_first_and_keeping_what_it_save
     assert streaming(w) == ['Foo']
     w.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)  # Streaming's row starts the new one
     assert w.shell.ran.count('Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run') == 1
+
+
+@pytest.mark.parametrize('end', ['usb-storage', 'stop-streaming-services', 'app-store'])
+def test_an_app_whose_pid_file_names_the_player_has_root_stop_only_apps(w, end):
+    """Foo's server, reachable from the same Wi-Fi, was made to write demo's pid over its loop's. However the apps are asked
+    to end, root signals Bar's loop alone, and Foo's file goes, so nothing waits for it."""
+    installed(w, extra={'.bar/q2-bar': b'b', '.bar/q2app': b'name=Bar\n', '.bar/run': b''})
+    assert streaming(w) == ['Bar', 'Foo']
+    w.card.dirs |= {'/proc/77', '/proc/321'}
+    w.card.put('/tmp/q2-foo', b'77\n')
+    w.card.put('/tmp/q2-bar', b'321\n')
+    w.card.owner = {'/tmp/q2-foo': 1000, '/tmp/q2-bar': 1000, '/proc/321': 1000}
+    since, ran = w.clock.ms, len(w.shell.ran)
+    if end == 'app-store':
+        for folder in (b'.bar', b'.foo'):
+            assert w.fn('addon_quit', C.c_int, C.c_char_p)(folder) == 1
+    elif end == 'usb-storage':
+        w.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None)
+    else:
+        w.fn('addon_stop', None)()
+    assert sorted(w.shell.ran[ran:]) == ['kill 321 2>/dev/null || rm -f /tmp/q2-bar', 'rm -f /tmp/q2-foo']
+    assert not {'/tmp/q2-foo', '/tmp/q2-bar'} & set(w.card.files) and w.clock.ms - since <= 50
 
 
 def test_the_app_store_removes_an_app_with_what_it_saved_and_without_wifi(w):
