@@ -197,10 +197,11 @@ m.word(GP + got(B / 'stock-demo', syms)['memcpy'], symbols(libc)['memcpy@@GLIBC_
 lcd = m.call(address=syms['lcd_mem_bgra8888_create_single_fb'], args=(375, 320, DST, 0), gap=0)
 m.byte(lcd + O['LCD_GLOBAL_ALPHA'], 255)
 m.u.mem_write(RECT, struct.pack('<4f', 0, 0, 160, 160))
+rows = [b''.join(bytes((240, y, x, 255)) for x in range(160)) for y in range(160)]  # BGRA, one colour per pixel
 
 
 def cover(kind, fmt, copies):
-    data = imagemagick('-size', '160x160', 'xc:#2080f0', '-strip', kind, data=b'')
+    data = imagemagick('-size', '160x160', '-depth', '8', 'bgra:-', '-strip', kind, data=b''.join(rows))
     m.u.mem_write(SRC, data)
     img = m.alloc()
     ret, _, _ = m.timed(syms['stb_load_image'], (2, SRC, len(data), img), (1, 1, 0))
@@ -210,7 +211,7 @@ def cover(kind, fmt, copies):
     m.copies = 0
     ret, n, _ = m.timed(syms['lcd_draw_image'], (lcd, img, RECT, RECT))
     assert ret == 0 and m.copies == copies, (ret, m.copies)
-    assert m.u.mem_read(DST, 375 * 160 * 4) == (b'\xf0\x80\x20\xff' * 160 + bytes(215 * 4)) * 160
+    assert m.u.mem_read(DST, 375 * 160 * 4) == b''.join(row + bytes(215 * 4) for row in rows)
     return n
 
 
