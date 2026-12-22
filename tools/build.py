@@ -3451,6 +3451,20 @@ def patch_cover_rows(patched, lw):  # pragma: no mutate block
         code = (*load, 0xafa00018, 0x8c480000 | name, 0x8c490000 | path, 0xafa8001c, j(push), 0xafa90020)
         struct.pack_into(f'<{len(code)}I', patched, fileoff(patched, body), *code)
 
+def write_update(out, meta, blobs):
+    """Give the archive its installable name only after it closes and reads back on the same filesystem."""
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        staged = pathlib.Path(tmp)/'update.tar.part'
+        with tarfile.open(staged, 'w', format=tarfile.GNU_FORMAT) as t:
+            for m in meta:
+                data = blobs.get(m.name)
+                if data is not None: m.size = len(data)
+                t.addfile(m, io.BytesIO(data) if data is not None else None)
+        digest = sha(staged.read_bytes())
+        staged.replace(out/'update.tar')
+        return digest
+
 def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
     check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
     version = TAG
@@ -4098,14 +4112,10 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     blobs['firmware_v20.info'] = (f'Shanling Q2\n{version}\n'+''.join(
         hashlib.md5(blobs[n]).hexdigest()+'  '+n+'\n' for n in [
             'recovery-update/xImage','recovery-update/rootfs.squashfs'])).encode()
-    with tarfile.open(out/'update.tar','w',format=tarfile.GNU_FORMAT) as t:
-        for m in meta:
-            data = blobs.get(m.name)
-            if data is not None: m.size=len(data)
-            t.addfile(m,io.BytesIO(data) if data is not None else None)
+    update_sha256 = write_update(out, meta, blobs)
     manifest = dict(input_zip_sha256=ZIP_SHA, stock_demo_sha256=DEMO_SHA, source_sha256=source,
         q2mpris_sha256=sha((out/'q2mpris').read_bytes()),
-        demo_sha256=sha(patched), patch_sha256=sha(payload), update_sha256=sha((out/'update.tar').read_bytes()),
+        demo_sha256=sha(patched), patch_sha256=sha(payload), update_sha256=update_sha256,
         rootfs_sha256=sha(blobs['recovery-update/rootfs.squashfs']), kernel_sha256=sha(blobs['recovery-update/xImage']),
         patch_bytes=len(payload), **room, ring_step_pixels=RING_STEP,
         audio_extension_calls=[dict(address=hex(a), original='0x0320f809', replacement=hex(jal(ps['ringnav_audio_extension']))) for a in AUDIO_EXTENSION_CALLS],

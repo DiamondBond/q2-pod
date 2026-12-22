@@ -10,6 +10,7 @@ import runpy
 import shutil
 import struct
 import subprocess
+import tarfile
 
 import pytest
 
@@ -1589,6 +1590,50 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
     for r, p in enumerate(array(ctypes.c_void_p, 'h_round', rounds)):
         assert (ctypes.string_at(p, r * r) if p else None) == (bytes(art.corner_cover(r)) if r in art.CORNERS else None)
     assert array(ctypes.c_ushort, 'h_bold', bold) == [0x20, 0x7e]
+
+
+@pytest.mark.parametrize('failure', ['write', 'readback', 'rename'])
+def test_an_interrupted_update_never_gets_its_final_name(tmp_path, monkeypatch, failure):
+    dest = tmp_path/'update.tar'
+
+    def fail(*args):
+        assert not dest.exists()
+        raise OSError(failure)
+
+    def members():
+        yield tarfile.TarInfo('firmware_v20.info')
+        if failure == 'write':
+            fail()  # the first member has already been written
+
+    blobs = {'firmware_v20.info': b'Q2\n'}
+    with monkeypatch.context() as fault:
+        if failure == 'readback':
+            fault.setattr(pathlib.Path, 'read_bytes', fail)
+        if failure == 'rename':
+            fault.setattr(pathlib.Path, 'replace', fail)
+        with pytest.raises(OSError, match=f'^{failure}$'):
+            build.write_update(tmp_path, members(), blobs)
+    assert not list(tmp_path.iterdir())
+    digest = build.write_update(tmp_path, [tarfile.TarInfo('firmware_v20.info')], blobs)
+    assert digest == hashlib.sha256(dest.read_bytes()).hexdigest()
+
+
+def test_write_update_preserves_stock_metadata_and_uses_the_new_sizes(tmp_path):
+    folder = tarfile.TarInfo('recovery-update')
+    folder.type, folder.mode = tarfile.DIRTYPE, 0o755
+    rootfs = tarfile.TarInfo('recovery-update/rootfs.squashfs')
+    rootfs.size, rootfs.mtime = 1, 123456789
+    data = b'R' * 513
+    digest = build.write_update(tmp_path, [folder, rootfs], {rootfs.name: data})
+    dest = tmp_path/'update.tar'
+    assert list(tmp_path.iterdir()) == [dest]
+    assert digest == hashlib.sha256(dest.read_bytes()).hexdigest()
+    with tarfile.open(dest) as archive:
+        directory, image = archive.getmembers()
+        assert directory.isdir() and directory.name == folder.name and directory.mode == 0o755
+        assert image.name == rootfs.name and image.mtime == 123456789 and image.size == len(data)
+        payload = archive.extractfile(image)
+        assert payload is not None and payload.read() == data
 
 
 def test_build_refuses_a_zip_that_is_not_the_audited_one(tmp_path):
