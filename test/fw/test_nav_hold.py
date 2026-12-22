@@ -1579,8 +1579,14 @@ class Card(Files):
     """Files, appends too ("ab" keeps what the file held), with access() and fputs."""
     def __init__(self, fw, files=None):
         super().__init__(fw, files)
-        fw.mock('fw_access', lambda path, *_: 0 if cstr(path) in self.files else -1)
+        fw.mock('fw_access', self.access)
         fw.mock('fw_fputs', lambda s, f, *_: self.fwrite(s, 1, len(C.string_at(s)), f) and 0)
+
+    def access(self, path, *_):
+        if cstr(path) in self.files:
+            return 0
+        self.errno()[0] = 2  # ENOENT
+        return -1
 
     def fopen(self, path, mode, *_):
         handle = super().fopen(path, mode)
@@ -3883,6 +3889,36 @@ def test_a_second_set_aside_keeps_the_first_copy(fw, ui, st, table):
     card.fail_open = 5
     save(), save(), save()
     assert card.files[path + '.bad'] == b'first' and kept(card.files[path]) == [0x200]
+
+
+@pytest.mark.parametrize('table', ['plays', 'places', 'ratings'])
+@pytest.mark.parametrize('fault', ['lookup', 'rename'])
+def test_a_table_stays_unread_when_setting_it_aside_fails(fw, ui, st, table, fault):
+    path, old, save, kept = table_saves(fw)[table]
+    card = Card(fw, {path: old})
+    card.fail_open = 5  # EIO on reads of the original
+    attempted = []
+
+    def access(name, *_):
+        if fault == 'lookup' and cstr(name) == path + '.bad':
+            attempted.append('lookup')
+            card.errno()[0] = 5
+            return -1
+        return card.access(name)
+
+    def rename(src, dst, *_):
+        if fault == 'rename' and cstr(dst) == path + '.bad':
+            attempted.append('rename')
+            return -1
+        return card.rename(src, dst)
+
+    fw.mock('fw_access', access)
+    fw.mock('fw_rename', rename)
+    save(), save(), save()
+    assert attempted == [fault] and card.files == {path: old}
+    card.fail_open = 0
+    save()
+    assert sorted(kept(card.files[path])) == [0x100, 0x200] and path + '.bad' not in card.files
 
 
 def test_a_track_whose_place_could_not_be_read_is_not_saved_over(player, recs):
