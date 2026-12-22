@@ -347,6 +347,27 @@ def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip,
     assert all(world[st(name, C.c_void_p).value].visible for name in ('np_slider', 'np_elapsed'))
 
 
+@pytest.mark.parametrize('page', [0, 1])
+def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card, st, world, page):
+    from test_nav_paint import volume, vol_paint
+    picked(fw, card, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)}, lines=(b'playing lock centred',))
+    dialog, *_ = volume(fw, world, st, under='playing_page', np=True, beside=True)
+    win = st('np_win', C.c_void_p).value
+    st('np_open_layout').value = 1
+    st('np_slide', C.c_void_p).value = world.add(win, 'slide_view', 'slide_view', value=page)
+    fw.fn('np_centred_open', None, C.c_void_p)(win)
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    paint_bg(fw, win, canvas)
+    before = list(pics.draws)
+    assert len(before) == 2 - page
+    clips = []
+    fw.mock('canvas_set_clip_rect', lambda c, r, *_: clips.append(rect(r)))
+    vol_paint(fw, dialog, canvas)
+    assert clips[::2] == [(16, 247, 46, 16), (313, 247, 46, 16), (66, 253, 243, 4)]
+    assert pics.draws == before * 4
+
+
 def test_a_one_pixel_picture_is_read(fw, card, st, world):
     assert len(window_paint(fw, card, st, world, {'playing.png': png(1, 1)}).draws) == 1
 
