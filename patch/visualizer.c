@@ -272,15 +272,23 @@ static void halo_art(int on) {
 }
 
 /* The tap, mapped to read and write (capture raises want); demo makes the file whole under another
- * name first (peq.h). */
+ * name first (peq.h). Written, not ftruncate'd, as shared_int's: on a full tmpfs the first store in
+ * demo or hciplayer would SIGBUS. One that can't be made is tried again after a second. */
 static vis_tap *tap(void) {
     if (vz.tap) return vz.tap;
     int fd = open(VIS_FILE, 2); /* O_RDWR */
     if (fd < 0) {
+        static unsigned retry __attribute__((section(".scratch"))); /* odd once set: never 0 */
+        unsigned now = time_now_ms();
+        if (retry && (int)(now - retry) < 0) return 0;
         fd = open(VIS_FILE ".tmp", 0x302, 0644); /* O_RDWR | O_CREAT | O_TRUNC (MIPS) */
-        if (fd < 0) return 0;
-        if (ftruncate(fd, sizeof(vis_tap)) || rename(VIS_FILE ".tmp", VIS_FILE)) {
-            close(fd);
+        void *zero = fd < 0 ? 0 : calloc(1, sizeof(vis_tap));
+        int made = zero && write(fd, zero, sizeof(vis_tap)) == sizeof(vis_tap) &&
+                   !rename(VIS_FILE ".tmp", VIS_FILE);
+        free(zero);
+        if (!made) {
+            retry = (now + 1000) | 1;
+            if (fd >= 0) close(fd), unlink(VIS_FILE ".tmp"); /* what fitted goes back to /tmp */
             return 0;
         }
     }
