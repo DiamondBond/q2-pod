@@ -3521,14 +3521,26 @@ def rest_view(m):  # the covers' paint composed: each draw's source rect at its 
 class LandMachine(FlipMachine):
     def hook(self,u,address,size,unused):
         opening=self.handlers.get(address,'')=='c:navigator_to_with_context' and self.text(u.reg_read(REGS[0]))=='playing_page'
+        if opening: ctx=u.reg_read(REGS[1])
         ret=super().hook(u,address,size,unused)
         if opening:
             art=self.node('image','img_cover'); self.np=self.node('window','playing_page',[art]); self.word(art+O['W_PARENT'],self.np)
-            for off,v in (('W_X',O['SPOT_ART_X']),('W_Y',O['NP_IPOD_ART_Y']),('W_W',O['NP_IPOD_ART']),('W_H',O['NP_IPOD_ART']+40)): self.word(art+O[off],v)
             self.top=self.np; self.stack.append(self.np); self.np_art=art
+            if self.full is None:
+                place(self,art,O['SPOT_ART_X'],O['NP_IPOD_ART_Y'],O['NP_IPOD_ART'],O['NP_IPOD_ART']+40)
+            else:  # Centred, full screen or under the status bar
+                side=O['NP_CENT_ART'] if self.full else 187
+                place(self,art,(375-side)//2,O['NP_CENT_ART_Y'] if self.full else 8,side,side)
+                place(self,self.np,0,0 if self.full else 26,375,320 if self.full else 294)
+                place(self,self.page,0,26,375,294)
+                self.bar=self.node('window','system_bar'); self.word(syms['system_bar'],self.bar); place(self,self.bar,0,0,375,26)
+                # Let Now Playing record the open layout as it does on the player.
+                init=HOOKS['playing_page_init'][0]; self.handlers[init+12]='stock_playing'
+                assert self.nested(init,self.np,ctx,0,0)==0
         return ret
-def land_click():
-    m=classic_light_new(LandMachine); m.stock_load=1; m.open(); flip_click(m); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]
+def land_click(full=None):
+    m=classic_light_new(LandMachine) if full is None else built_with(LandMachine,{'THEME':'1','LIGHT':'1','CLASSIC_NP':'1' if full else '17'})
+    m.full=full; m.stock_load=1; m.open(); flip_click(m); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]
     f,ctx=m.handler(r,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert not m.plays
     return m
 def landing(m): return m.call(address=payload_syms['coverflow_landing'],args=(0,0,0,0),gap=0)

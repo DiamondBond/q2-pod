@@ -2948,7 +2948,8 @@ def test_the_wheel_moves_the_selection_a_row_a_tick(fw, keys):
 class Land(C.Structure):  # coverflow_land.c's land, the landing's state
     _fields_ = [('from_', C.c_int * 4), ('to', C.c_int * 3), ('len', C.c_int), ('travel', C.c_int), ('out_at', C.c_int),
                 ('out_ms', C.c_int), ('np_at', C.c_int), ('np_ms', C.c_int), ('shelf', C.c_void_p), ('l_back', C.c_void_p),
-                ('l_front', C.c_void_p), ('paper', C.c_uint), ('win', C.c_void_p), ('art', C.c_void_p),
+                ('l_front', C.c_void_p), ('paper', C.c_uint), ('l_top', C.c_int), ('flat', C.c_int),
+                ('inset', C.c_void_p), ('win', C.c_void_p), ('art', C.c_void_p),
                 ('frame', C.c_void_p), ('top', C.c_void_p), ('back', C.c_void_p), ('front', C.c_void_p),
                 ('timer', C.c_uint), ('at', C.c_uint), ('t0', C.c_uint), ('path', C.c_uint), ('row', C.c_int),
                 ('ms', C.c_int), ('got', C.c_int), ('veil', C.c_int), ('box', C.c_int * 4)]

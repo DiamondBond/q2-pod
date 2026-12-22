@@ -245,7 +245,7 @@ void draw_row(shelf_t *f, int frac, const unsigned *const *ring) {
     for (int i = 0, k = entry_quads(&n, &centre, q, album); i < k; ++i) {
         const unsigned *tex = ring[album[i] - centre + CF_REACH];
         if (tex && q[i].bright > 0)
-            draw_quad(f, q[i].xl, q[i].xr, q[i].hl, q[i].hr, tex, q[i].bright);
+            draw_quad(f, q[i].xl, q[i].xr, q[i].hl, q[i].hr, tex, q[i].bright, 0);
     }
 }
 
@@ -429,7 +429,7 @@ void draw_fold(shelf_t *f, const unsigned *const *ring, int t16, int lean, int o
         if (!tex) continue;
         if (p[i].eye > CF_EYE_NEAR) {
             pose_quad(&p[i], &q);
-            draw_quad(f, q.xl, q.xr, q.hl, q.hr, tex, q.bright);
+            draw_quad(f, q.xl, q.xr, q.hl, q.hr, tex, q.bright, 0);
             continue;
         }
         p[i].xc *= side, p[i].s *= side;

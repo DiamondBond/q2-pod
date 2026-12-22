@@ -345,17 +345,21 @@ void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int 
 void *opaque_frame(int w, int h, int format); /* coverflow_render.c */
 /* The landing's path (coverflow_land.c): the cubic ease-out, and the face's four corners. */
 float land_ease(float x);
-void land_quad(const int from[4], const int to[3], int ms, int len, int travel, float q[8],
-               float *deg);
+void land_quad(const int from[4], const int to[3], int ms, int len, int travel, int flat,
+               float q[8], float *deg);
 /* Classic's landing, the panel turning into Now Playing's art: what a frame of it is drawn from
  * (coverflow_land.c land_frame). from is the panel's box (x, y, w, h), to the art's (x, y, side),
  * in the frame's coordinates; the ms are the motion's, the covers' fade's and Now Playing's. The
  * pixels are the screen's BGRA: shelf the side covers' frame (CF_VIEW_W wide, or 0), back BACK_W x
- * BACK_H (0 once face up), front ART_SIZE square, by rows. */
+ * BACK_H (0 once face up), front ART_SIZE square, by rows, a texel of alpha 0 left out. top: the
+ * frame's rows above the shelf's, under a full-screen page the status bar's. flat: Centred's art,
+ * facing the eye with no reflection, inset its corners (cf_inset), or 0. */
 typedef struct {
     int from[4], to[3], len, travel, out_at, out_ms, np_at, np_ms;
     const unsigned *shelf, *back, *front;
     unsigned paper; /* opaque */
+    int top, flat;
+    const unsigned short *inset;
 } land_t;
 int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int *veil);
 void panel_font(widget_t *label, int px, int bold);
@@ -443,6 +447,8 @@ const char *addon_menu_text(int i);
 void addon_menu_pick(int i);
 long file_size(const char *path);     /* coverflow_art.c: -1 when it can't be opened */
 int ff_reap(int pid, unsigned *left); /* coverflow_art.c: a child reaped within *left */
+/* theme_pictures.c: colour type of a bounded 8-bit PNG, or zero */
+int png_header(const char *path, unsigned limit, unsigned *w, unsigned *h);
 int picture_size(const char *path, int *w, int *h);             /* coverflow_art.c */
 void *read_all(const char *path, unsigned max, unsigned *size); /* scrobble.c */
 int sfnt_whole(const unsigned char *b, unsigned n);             /* script.c */
@@ -1140,7 +1146,8 @@ int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store p
 void shelf_tab(int tab); /* netupdate.c: the App Store's open tab, 0 Apps, 1 Games, 2 Themes */
 /* app_store.c: the App Store's tabs (Era's too, n of names, 2 or 3) and rows, drawn in
  * ringnav_paint (store_paint); Previous and Next step through the tabs (store_tabs_key) */
-#define STORE_ART "/release/assets/default/raw/images/xx/store"
+#define STORE_ICON 40
+#define STORE_COLS 8
 widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, int n,
                      void (*pick)(int));
 int store_tabs_key(widget_t *top, unsigned key);

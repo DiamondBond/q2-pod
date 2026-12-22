@@ -224,6 +224,12 @@ static int json_string(const char *p, char *out, unsigned n) {
     return i && p[i] == '"';
 }
 
+static int sha_digits(const char *s) {
+    for (int i = 0; i < 64; ++i)
+        if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
+    return 1;
+}
+
 /* The asset whose name is at p: its SHA-256 as 64 hex digits in sha (65 bytes), from its own
  * "digest": "sha256:…", GitHub's record of the bytes uploaded. 0 when it has none before its last
  * key, so never the next asset's (uploads before June 2025 have none). */
@@ -232,9 +238,7 @@ static int asset_sha(const char *p, char *sha) {
     const char *end = strstr(p, "\"browser_download_url\""), *d = json_at(p, "\"digest\"");
     if (!end || !d || d > end || !json_string(d, s, sizeof s)) return 0;
     /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.UninitializedRead): strlen(s) is 71 */
-    if (strlen(s) != 71 || memcmp(s, "sha256:", 7)) return 0;
-    for (int i = 7; i < 71; ++i)
-        if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
+    if (strlen(s) != 71 || memcmp(s, "sha256:", 7) || !sha_digits(s + 7)) return 0;
     memcpy(sha, s + 7, 65);
     return 1;
 }
@@ -311,11 +315,15 @@ int shelf_listed(const char *list, unsigned n, const char *path) {
     return line_number(list, n, path) != 0;
 }
 
+static void split_lines(char *p, unsigned n) {
+    for (unsigned i = 0; i < n; ++i)
+        if (p[i] == '\n') p[i] = 0;
+}
+
 /* A file of lines (find's), each NUL-terminated in place; n its bytes. */
 static char *lines(const char *path, unsigned *n) {
     char *p = read_all(path, 4u << 20, n);
-    for (unsigned i = 0; p && i < *n; ++i)
-        if (p[i] == '\n') p[i] = 0;
+    if (p) split_lines(p, *n);
     return p;
 }
 
@@ -707,6 +715,19 @@ unsigned curl_save(const void *data, unsigned size, unsigned n, void *file) {
     return fwrite(data, size, n, file) * size;
 }
 
+/* Stop even a response with no Content-Length before it can exceed the file's budget. */
+typedef struct {
+    void *file;
+    unsigned left;
+} limited_file;
+
+static unsigned save_limited(const void *data, unsigned size, unsigned n, void *ctx) {
+    limited_file *out = ctx;
+    if (!size || n > out->left / size) return 0;
+    out->left -= n * size;
+    return curl_save(data, size, n, out->file);
+}
+
 /* xfer: a cancel flag followed by a percentage, nu's or the Apps page's. */
 static int progress(void *xfer, long long total, long long now, long long c, long long d) {
     volatile int *x = xfer;
@@ -721,10 +742,12 @@ static int progress(void *xfer, long long total, long long now, long long c, lon
  * (connecting, or waiting for an answer) at once rather than at its timeout. curl's own code. With
  * keep (header-only requests alone: a download's options would stay set), the handle is *keep's,
  * made there if none, and stays there for the caller to clean up, so the next request goes on its
- * connection, or resumes its TLS session on a new one. */
-static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned n, long *code,
+ * connection, or resumes its TLS session on a new one. limit is the tag's capacity or the file's
+ * byte limit. Only the optional artwork has a file limit and a deadline for the whole transfer. */
+static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned limit, long *code,
                     volatile int *xfer, long from) {
-    void *c = keep && *keep ? *keep : tls_easy(url, 15, file ? 0 : 30); /* header-only: 30 s */
+    limited_file out = { file, limit };
+    void *c = keep && *keep ? *keep : tls_easy(url, 15, !file ? 30 : limit ? 15 : 0);
     char *location = 0;
     if (!c) return 1;
     curl_easy_setopt(c, 10002, url);     /* URL: a kept handle has the last one */
@@ -736,12 +759,12 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         curl_easy_setopt(c, 43, 0L);          /* NOPROGRESS off, for it */
     }
     if (file) {
-        curl_easy_setopt(c, 52, 1L);           /* FOLLOWLOCATION: to the asset host */
-        curl_easy_setopt(c, 20011, curl_save); /* WRITEFUNCTION */
-        curl_easy_setopt(c, 10001, file);      /* WRITEDATA */
-        curl_easy_setopt(c, 19, 1024L);        /* LOW_SPEED_LIMIT: a stalled transfer ends */
-        curl_easy_setopt(c, 20, 30L);          /* LOW_SPEED_TIME */
-        if (from) { /* RESUME_FROM: curl fails a reply that isn't the range */
+        curl_easy_setopt(c, 52, 1L); /* FOLLOWLOCATION: to the asset host */
+        curl_easy_setopt(c, 20011, limit ? save_limited : curl_save); /* WRITEFUNCTION */
+        curl_easy_setopt(c, 10001, limit ? &out : file);              /* WRITEDATA */
+        curl_easy_setopt(c, 19, 1024L); /* LOW_SPEED_LIMIT: a stalled transfer ends */
+        curl_easy_setopt(c, 20, 30L);   /* LOW_SPEED_TIME */
+        if (from) {                     /* RESUME_FROM: curl fails a reply that isn't the range */
             curl_easy_setopt(c, 21, from);
             curl_easy_setopt(
                 c, 45, 1L); /* FAILONERROR: a 403/429/5xx keeps the part, not its error page */
@@ -754,7 +777,7 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
     if (!err) err = curl_easy_getinfo(c, 0x200002, code);            /* RESPONSE_CODE */
     if (!err && tag && !curl_easy_getinfo(c, 0x10001f, &location)) { /* REDIRECT_URL */
         const char *t = netupdate_tag(location);
-        tk_snprintf(tag, n, "%s", t ? t : "");
+        tk_snprintf(tag, limit, "%s", t ? t : "");
     }
     if (keep)
         *keep = c;
@@ -764,12 +787,14 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
 }
 
 /* url's body (1 MB at most) through the file tmp, NUL-terminated; 0 unless a whole 200. */
-static char *get_by(const char *url, long *code, const char *tmp, volatile int *xfer) {
+static char *get_by(const char *url, long *code, const char *tmp, volatile int *xfer,
+                    unsigned limit) {
     unsigned n = 0;
     void *f = fopen(tmp, "wb");
-    int err = !f || fetch_on(0, url, f, 0, 0, code, xfer, 0);
+    int err = !f || fetch_on(0, url, f, 0, limit, code, xfer, 0);
     err = (f && fclose(f)) || err;
-    char *body = err || *code != 200 ? 0 : read_all(tmp, 1u << 20, &n);
+    char *body = err || *code != 200 ? 0 : read_all(tmp, limit ? limit : 1u << 20, &n);
+    if (body && strlen(body) != n) free(body), body = 0; /* a NUL would hide the rest of the text */
     unlink(tmp);
     /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): percent follows cancel in nu and sh */
     xfer[1] = 0;
@@ -804,7 +829,7 @@ static int update(void) {
     /* That tag's release, for what GitHub recorded of its update.tar; then the tar by the same tag,
      * so a release published meanwhile can't pair one's bytes with the other's digest. */
     snprintf(url, sizeof url, NU_API "%s", tag);
-    char *json = get_by(url, &code, NU_JSON, &nu.cancel);
+    char *json = get_by(url, &code, NU_JSON, &nu.cancel, 0);
     int found = json != 0, listed = netupdate_asset(json, NU_ASSET, &size, want);
     free(json);
     if (nu.cancel) return NU_CANCELLED;
@@ -1061,6 +1086,9 @@ void netupdate_poll(void) {
 #define SH_JSON "/tmp/q2-shelf.json"
 #define SH_LIST SH_DIR "/sources.list" /* the last list fetched, for the page offline */
 #define SH_LIST_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list"
+#define SH_ICONS_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/assets/icons/store"
+#define ICON_LIST_MAX (16u << 10) /* 199 repository lines and the sheet's digest */
+#define ICON_SHEET_MAX (1u << 20)
 #define SH_CUSTOM SD_POD "/custom-sources.list" /* the user's own, never fetched or copied */
 #define TH_REPO "DiamondBond/q2-pod-themes"     /* the themes' list and their releases */
 #define TH_URL "https://raw.githubusercontent.com/" TH_REPO "/main/themes.list"
@@ -1097,6 +1125,7 @@ static struct {
     int updates;                  /* the apps whose rows offer Update, both tabs' (sh_rows) */
     const char *note; /* the theme job's toast for the pick (theme_sync, theme_removing), else 0 */
     unsigned char batch[SH_MAX]; /* Update All's result per app, 0 for other jobs in sh.wait */
+    unsigned char icons[SH_MAX]; /* square plus one (at most 200), zero without a sheet */
 } sh __attribute__((section(".scratch")));
 
 /* Whether row i is app id's: a theme's row (sh.app, TH_ROW on) is none. */
@@ -1110,9 +1139,24 @@ static int sh_find(const char *id) {
     return -1;
 }
 
+/* USB storage or a check can replace the sheet under an open page. Keep each row's state,
+ * but give the labels their full width and forget both tabs' squares. */
+static void icons_hide(void) {
+    for (int r = 0; sh.page && r < sh.rows; ++r) {
+        if (sh.map[r] >= SH_MAX || !sh.icons[sh.map[r]]) continue;
+        widget_t *row = sh.row[r];
+        int state = widget_get_prop_int(row, "_state", -1);
+        widget_set_prop_int(row, "_icon", -1);
+        widget_set_prop_int(row, "_state", -2);
+        store_state(row, state);
+    }
+    memset(sh.icons, 0, sizeof sh.icons);
+}
+
 int shelf_working(void) { return sh.running; }
 void shelf_card_away(void) {
     if (!sh.job && !sh.page) shelf_n = shelf_tn = 0;
+    icons_hide();
     sh.checked = 0;
 }
 
@@ -1137,7 +1181,7 @@ unsigned file_mode(const char *path) {
     return __xstat(3, path, info) ? 0 : info[5] & 0170000;
 }
 
-static char *get(const char *url, long *code) { return get_by(url, code, SH_JSON, &sh.cancel); }
+static char *get(const char *url, long *code) { return get_by(url, code, SH_JSON, &sh.cancel, 0); }
 
 /* The release's tag (also a->latest), its zip's URL and size, and its SHA-256, "" where GitHub
  * gives none. */
@@ -1301,6 +1345,109 @@ static int sh_tagged(const shelf_app *a) {
     return tag[1] ? ST_UPDATE : -1;
 }
 
+typedef struct {
+    const char *digest;
+    unsigned squares;
+} icon_sheet;
+
+/* Only the last line names the sheet. Each line before it needs a square after the fallback. */
+static icon_sheet icons_index(const char *list, unsigned n) {
+    if (n && list[n - 1] == '\n') --n;
+    if (n < 64 || !sha_digits(list + n - 64)) return (icon_sheet){ 0 };
+    const char *digest = list + n - 64;
+    unsigned squares = 1;
+    for (const char *p = list, *e; p < digest; p = e + 1) {
+        e = strstr(p, "\n");
+        const char *slash = strstr(p, "/");
+        if (!e || e >= digest || !slash || slash >= e || !only(p, slash - p, 1) ||
+            !only(slash + 1, e - slash - 1, 2))
+            return (icon_sheet){ 0 };
+        ++squares;
+    }
+    return (icon_sheet){ digest, squares };
+}
+
+/* How many 40 px squares the named sheet holds, zero for a different or unusable sheet.
+ * Bound the read on the UI thread and the whole image demo decodes. */
+static unsigned sheet_squares(const char *path, const char *digest) {
+    char hex[65];
+    unsigned n, w, h;
+    if (png_header(path, ICON_SHEET_MAX, &w, &h) != 6 || w != STORE_COLS * STORE_ICON || !h ||
+        h > 1024 || h % STORE_ICON || !netupdate_sha256(path, hex, &n) || memcmp(hex, digest, 64))
+        return 0;
+    return h / STORE_ICON * STORE_COLS;
+}
+
+/* Verify the pair even offline. A cut can leave either file older than the other.
+ * Keep the indexes for both tabs so changing tabs needs no card read or new decode. */
+static void icons_load(void) {
+    unsigned n;
+    memset(sh.icons, 0, sizeof sh.icons);
+    image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
+    char *list = read_all(STORE_ART ".list", ICON_LIST_MAX, &n);
+    if (!list) return;
+    icon_sheet sheet = icons_index(list, n);
+    if (sheet.digest && sheet_squares(STORE_ART ".png", sheet.digest) >= sheet.squares) {
+        n = sheet.digest - list;
+        split_lines(list, n);
+        for (int i = 0; i < shelf_n; ++i)
+            sh.icons[i] = (unsigned char)(line_number(list, n, apps[i].repo) + 1);
+    }
+    free(list);
+}
+
+/* Use a matching copy. Otherwise move the list aside until the sheet is in place.
+ * A failed restore leaves the backup alone and the rows without icons until the next check. */
+static int icons_ready(icon_sheet sheet) {
+    unsigned have = sheet_squares(STORE_ART ".png", sheet.digest);
+    if (have) return have >= sheet.squares;
+    long code = 0;
+    card_mkdir(SD_STORE);
+    void *f = fopen(STORE_ART ".tmp", "wb");
+    if (!f) return 0;
+    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, ICON_SHEET_MAX, &code, &sh.cancel, 0) &&
+             code == 200 && !ferror(f) && !fflush(f) && !fsync(fileno(f));
+    if (fclose(f) || !ok || sh.cancel ||
+        sheet_squares(STORE_ART ".tmp", sheet.digest) < sheet.squares)
+        return 0;
+    int saved = !card_absent(STORE_ART ".list");
+    if (saved && rename(STORE_ART ".list", STORE_ART ".list.old")) return 0;
+    if ((saved && !sync_file(SD_STORE)) || rename(STORE_ART ".tmp", STORE_ART ".png")) {
+        if (saved && !rename(STORE_ART ".list.old", STORE_ART ".list")) sync_file(SD_STORE);
+        return 0;
+    }
+    unlink(STORE_ART ".list.old");
+    sync_file(STORE_ART ".png");
+    sync_file(SD_STORE);
+    /* The rename took effect even if a final sync failed. Check what reads back. */
+    return sheet_squares(STORE_ART ".png", sheet.digest) >= sheet.squares;
+}
+
+/* Each fresh catalogue gets store.list. Leave an unchanged pair alone. */
+static void icons_fetch(void) {
+    long code = 0;
+    char *list = get_by(SH_ICONS_URL ".list", &code, SH_JSON, &sh.cancel, ICON_LIST_MAX);
+    if (!list) return;
+    unsigned n = strlen(list);
+    icon_sheet sheet = icons_index(list, n);
+    if (!sheet.digest || sh.cancel || !icons_ready(sheet)) {
+        unlink(STORE_ART ".tmp");
+        free(list);
+        return;
+    }
+    unsigned bytes;
+    char *old = read_all(STORE_ART ".list", ICON_LIST_MAX, &bytes);
+    if (!old || bytes != n || memcmp(old, list, n)) {
+        if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
+            sync_file(STORE_ART ".list");
+            sync_file(SD_STORE);
+        } else
+            unlink(STORE_ART ".list.tmp");
+    }
+    free(old);
+    free(list);
+}
+
 /* A check: the list fetched into sh.next with SH_CUSTOM's (custom_sources), kept as SH_LIST without
  * SH_CUSTOM's and with any app it dropped that is still installed (so it can be removed), else the
  * page's own; then the latest releases for apps with an installed tag. A dropped app is never asked
@@ -1364,6 +1511,7 @@ static int check(void) {
         curl_easy_cleanup(head);
     else if (!fresh) /* no list fetched and no installed tag checked: let the next press retry */
         sh.result = SH_NET, ok = 0;
+    if (fresh && !sh.cancel) icons_fetch(); /* optional artwork comes after the version checks */
     return ok;
 }
 
@@ -1779,8 +1927,10 @@ static void sh_start(int job, int i) {
     if (pthread_create(&sh.thread, 0, sh_worker, 0)) {
         sh.job = sh.running = 0;
         toast(tr("Can't start the download"));
-    } else
+    } else {
+        if (job == JOB_CHECK) icons_hide();
         timer_add(sh_wait, (void *)0, 500);
+    }
 }
 
 /* Install and Update at once, or while a job runs after it (sh.wait: pressed again, it stops
@@ -1887,12 +2037,12 @@ static void sh_rows(void) {
         int keep = sh.kept_at;
         for (int r = 0; *sh.kept && r < n; ++r)
             if (!strcmp(sh_key(map[r]), sh.kept)) keep = r;
+        /* First open (0) or a new list (-1). A check can replace the sheet until it ends. */
+        if (sh.rows <= 0 && sh.job != JOB_CHECK) icons_load();
         memcpy(sh.map, map, sizeof map);
         sh.rows = sh.armed = 0; /* a removal confirmation belongs to the old row */
         widget_t *view = sh.view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
-        unsigned bytes = 0;
-        char *icons = sh.tab == 2 ? 0 : lines(STORE_ART ".list", &bytes);
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
@@ -1901,10 +2051,8 @@ static void sh_rows(void) {
                                         : i == ROW_ALL ? tr("Update All")
                                                        : sh_name(i),
                                         theme()->sep[0].n ? " " : "", sh_click);
-            if (i < SH_MAX)
-                widget_set_prop_int(sh.row[r], "_icon", line_number(icons, bytes, apps[i].repo));
+            if (i < SH_MAX && sh.icons[i]) widget_set_prop_int(sh.row[r], "_icon", sh.icons[i] - 1);
         }
-        free(icons);
         sh.rows = n;
         if (keep > 0) ringnav_select(view, keep < n ? keep : n - 1, n);
     }
@@ -1974,15 +2122,14 @@ int shelf_open(void *ctx, event_t *event) {
         free(list);
     }
     if (!shelf_tn) th_load(); /* so no theme's job runs */
+    int stale = !sh.job && (!sh.checked || now_ms_on(7) - sh.checked > SH_STALE_MS);
+    int online = stale && get_wifisignal() > 0;
+    if (online) sh_start(JOB_CHECK, 0); /* skip loading the old sheet just to hide it */
     sh_rows();
-    if (!sh.job && (!sh.checked || now_ms_on(7) - sh.checked > SH_STALE_MS)) {
-        if (get_wifisignal() > 0)
-            sh_start(JOB_CHECK, 0), sh_refresh();
-        else
-            /* once Smart Wi-Fi's link is up; a row pressed while it waits takes its place and acts
-             * on the list shown (an install fetches the list first), and the next open checks */
-            smart_hold(sh_check, 0, "apps_page");
-    }
+    if (stale && !online)
+        /* once Smart Wi-Fi's link is up; a row pressed while it waits takes its place and acts
+         * on the list shown (an install fetches the list first), and the next open checks */
+        smart_hold(sh_check, 0, "apps_page");
     return 0;
 }
 

@@ -265,6 +265,7 @@ void *sorted(void);
 void *appearances(void *guests, void *own);
 
 /* coverflow_render.c */
+#define CF_CLEAR ~0u /* cf_decode's bar: none */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar);
 void cf_transpose(unsigned *t, int n);
 /* the texture pool (fx_window): the shelf's slots, then the placeholder */
@@ -282,7 +283,8 @@ void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
 void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex);
-void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright);
+void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
+               unsigned bar);
 int cf_floor(float x);
 int cf_round(float x);
 float cf_smooth(float x);
@@ -332,8 +334,10 @@ void land_drop(void);
 /* coverflow_land.c: the way back from Now Playing to the shelf */
 void back_arm(void);
 int back_frame(void);
+unsigned back_paper(unsigned paper);
 int back_pose(shelf_t *f, int t, pose_t *p, const unsigned *tex);
 extern int cf_lift_y, cf_lift_hz;
+extern unsigned short cf_inset[ART_SIZE];
 void flip_done(void); /* coverflow.c: the panel's turn over; at rest, the panel shut */
 extern const char *cf_guests_where; /* coverflow_albums.c: an artist's guests' where term, or 0 */
 extern unsigned long cf_guests_thread; /* and the thread reading with it */
