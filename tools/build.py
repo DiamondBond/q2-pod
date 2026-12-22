@@ -1411,9 +1411,55 @@ T9_KANA = kana_pages()
 T9_KANA_TEXT = {k[1] if isinstance(k, tuple) else k for rows in T9_KANA.values() for r in rows for k in r}
 
 
-def t9_layout(root, kana=False):
-    """Stock's kb_default_t9 tree with T9_PAGES' pages, and with kana T9_KANA's after them (KANA_UI), its strip
-    hidden; stock's image keys keep their props."""
+# Controls → Keyboard adds only the pages asked for. The same choices with kana for a Japanese
+# pack (language.c keyboard_name); no extra buttons or pages in either original keyboard.
+KEYBOARDS = {name + ('_kana' if kana else '') + '.bin': (kana, ru, full)
+             for name, ru, full in (('kb_ru', True, False), ('kb_full', False, True), ('kb_both', True, True))
+             for kana in (False, True)}
+KEYBOARDS[KANA_UI] = (True, False, False)
+RU_GROUPS = ('абвг', 'деёжз', 'ийкл', 'мноп', 'рсту', 'фхцч', 'шщъы', 'ьэюя')
+
+
+def letter_pages(russian, full):
+    """Stay in the field across RU/EN, ABC/T9 and Shift. Numbers and symbols return to the
+    same alphabet and layout, in lower case as on the original keypad."""
+    pages = dict(T9_PAGES)
+    if not (russian or full):
+        return pages
+    for ru in (False, True) if russian else (False,):
+        for wide in (False, True) if full else (False,):
+            lang, layout = '_ru' if ru else '', '_full' if wide else ''
+            suffix = lang + layout
+            for case in ('lower', 'upper'):
+                shift = 'keyboard_' + case
+                bottom: list[str | tuple[str, str]] = []
+                if russian:
+                    bottom.append(('page:' + case + ('' if ru else '_ru') + layout, 'EN' if ru else 'RU'))
+                if full:
+                    bottom.append(('page:' + case + lang + ('' if wide else '_full'),
+                                   'T9' if wide else 'АБВ' if ru else 'ABC'))
+                bottom.extend(('keyboard_space', ('page:symnum' + suffix, '123'), ('page:symbol' + suffix, 'sym')))
+                letters = str.upper if case == 'upper' else str.lower
+                if wide:
+                    a, b, c = ('йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё') if ru else ('qwertyuiop', 'asdfghjkl', 'zxcvbnm')
+                    rows = (tuple(letters(a)), tuple(letters(b)), (shift, *letters(c), 'keyboard_del'))
+                    bottom.append('keyboard_enter')
+                elif ru:
+                    keys = ['opt:' + letters(group) for group in RU_GROUPS]
+                    rows = (('opt:.@_-', *keys[:2], 'keyboard_del'), (*keys[2:5], shift), (*keys[5:], 'keyboard_enter'))
+                else:
+                    rows = T9_PAGES[case][:3]
+                pages[case + suffix] = (*rows, tuple(bottom))
+            if suffix:
+                back = ('page:lower' + suffix, 'абв' if ru else 'abc')
+                pages['symnum' + suffix] = (*T9_PAGES['symnum'][:3], ('.', back, 'keyboard_space'))
+                pages['symbol' + suffix] = (*T9_PAGES['symbol'][:3], (back, ('page:symnum' + suffix, '123'), 'keyboard_space'))
+    return pages
+
+
+def t9_layout(root, kana=False, russian=False, full=False):
+    """Stock's kb_default_t9 tree with the chosen letter pages, and with kana T9_KANA's after
+    them. Its strip is hidden and stock's image keys keep their props."""
     from ipod import inc, walk
     check(root[2].get('name') == 'kb_default_t9' and [n[2].get('name') for n in root[3]] == ['candidates', 'panel'],
           'Unexpected T9 keyboard')
@@ -1431,9 +1477,11 @@ def t9_layout(root, kana=False):
         if n[0] == 'button' and n[2].get('style:normal:bg_image'):
             images.setdefault(n[2]['style:normal:bg_image'], n[2])
 
-    def key(spec, w=0):
+    def key(spec, w=0, suffix=''):
         if spec in images:
             props = dict(images[spec])
+            if spec in ('keyboard_upper', 'keyboard_lower'):
+                props['name'] += suffix
         else:
             name, text, *muted = spec if isinstance(spec, tuple) else (spec, spec.removeprefix('opt:'))
             check(not name.startswith('keyboard_'), f'T9 has no {name} key')
@@ -1442,19 +1490,32 @@ def t9_layout(root, kana=False):
             props.update({f'style:{s}:text_color': f'#{inc("SUDO_MUTED"):06X}' for s in ('normal', 'over') if muted})
         return ['button', [0, 0, w, 0], props, []]
 
-    for name in T9_KANA if kana else ():
-        pages[name] = copy.deepcopy(pages['lower'])
-        pages[name][2]['name'] = name
-        panel[3].append(pages[name])
-    for name, rows in {**T9_PAGES, **(T9_KANA if kana else {})}.items():
-        inset = name in T9_PAGES  # a kana page's fourth row is five keys across, as its others
-        pages[name][3] = [['view', [0, y, T9_W, T9_H], {'children_layout': f'default(c={len(r)},r=1,xm=6,s=5)'},
-                           [key(k) for k in r]] for y, r in zip(T9_ROWS, rows[:-1] if inset else rows)]
-        if inset:
+    def row(page, y, keys, bottom):
+        gap = 2 if len(keys) > 5 and not bottom else 5
+        suffix = page[5:] if page.startswith(('lower', 'upper')) else ''
+        if bottom:
             x, w, widths = T9_BOTTOM
-            pages[name][3].append(['view', [x, T9_ROWS[-1], w, T9_H],
-                                   {'visible': 'true', 'enable': 'true', 'children_layout': 'default(r=1,c=0,s=5)'},
-                                   [key(k, kw) for k, kw in zip(rows[-1], widths)]])
+            if len(keys) > 3:
+                x, w = 18, 339
+                widths = {4: (68, 120, 68, 68), 5: (55, 60, 96, 54, 54) if russian else (60, 96, 54, 54, 55),
+                          6: (46, 46, 80, 46, 46, 50)}[len(keys)]
+        elif len(keys) == 12 and keys[-1] == 'keyboard_del':
+            # Stock's delete mark is 32 px across, wider than one of the twelve Russian letters.
+            x, w, widths = 6, 363, (31, *(27,) * 10, 40)
+        else:
+            props = {'children_layout': f'default(c={len(keys)},r=1,xm=6,s={gap})'}
+            return ['view', [0, y, T9_W, T9_H], props, [key(k, suffix=suffix) for k in keys]]
+        check(len(keys) == len(widths) and sum(widths) + gap * (len(keys) - 1) == w, f'{page}: keyboard row width')
+        props = {'visible': 'true', 'enable': 'true', 'children_layout': f'default(r=1,c=0,s={gap})'}
+        return ['view', [x, y, w, T9_H], props, [key(k, kw, suffix) for k, kw in zip(keys, widths)]]
+
+    layouts = letter_pages(russian, full)
+    for name, rows in {**layouts, **(T9_KANA if kana else {})}.items():
+        if name not in pages:
+            pages[name] = copy.deepcopy(pages['lower'])
+            pages[name][2]['name'] = name
+            panel[3].append(pages[name])
+        pages[name][3] = [row(name, y, r, name in layouts and y == T9_ROWS[-1]) for y, r in zip(T9_ROWS, rows)]
     strip[2]['visible'] = 'false'
     panel[1] = [0, 0, 100, T9_ROWS[-1] + T9_H + 4]
     panel[2]['self_layout'] = f'default(x=0,y=0,w=100%,h={panel[1][3]})'
@@ -1462,14 +1523,17 @@ def t9_layout(root, kana=False):
 
 
 def english_ui(rel, data):
-    """rel's widgets' Chinese text in English, the T9 keyboard's pages t9_layout's; KANA_UI is stock's T9 keyboard
-    (kb_default_t9.bin) with the kana pages, whose kana stay."""
+    """rel's widgets' Chinese text in English. Each keyboard starts with the stock T9 tree.
+    A Japanese pack's kana labels stay in Japanese."""
     from ipod import decode, encode, walk
     root = decode(data)
     check(encode(root) == data, f'{rel}: UI round trip differs')
-    if rel in ('kb_default_t9.bin', KANA_UI):
-        root = t9_layout(root, rel == KANA_UI)
-    kana = T9_KANA_TEXT if rel == KANA_UI else set()
+    kana = set()
+    if rel == 'kb_default_t9.bin' or rel in KEYBOARDS:
+        options = KEYBOARDS.get(rel, (False, False, False))
+        root = t9_layout(root, *options)
+        if options[0]:
+            kana = T9_KANA_TEXT
     for n in walk(root):
         props = n[2]
         text = props.get('text', '')
@@ -4001,8 +4065,10 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
     stock_playing = cat(ui+PLAYING_PAGE)
     pages = {ui+PLAYING_STOCK: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing))),
-             ui+PLAYING_BAR: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing, status_bar=True))), **set_pages,
-             ui+KANA_UI: (ui+'kb_default_t9.bin', english_ui(KANA_UI, cat(ui+'kb_default_t9.bin')))}
+             ui+PLAYING_BAR: (ui+PLAYING_PAGE, english_ui(PLAYING_PAGE, playing_stock(stock_playing, status_bar=True))), **set_pages}
+    keyboard = cat(ui+'kb_default_t9.bin')
+    for name in KEYBOARDS:
+        pages[ui+name] = (ui+'kb_default_t9.bin', english_ui(name, keyboard))
     added = []
     changed_assets = {}
     from art import images as theme_images

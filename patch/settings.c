@@ -326,6 +326,7 @@ static int disc_heads __attribute__((section(".scratch")));
  * (LOCKLAYOUT, LOCKGROUND, LOCKSLIDER, LOCKRETURN, LOCKWHEEL): lockscreen.c and lock_glance.c read
  * them as each lock window opens, Return Unlocks at each Return and Wheel Unlocks at each tick. */
 static int lock_rows[5] __attribute__((section(".scratch")));
+static int keyboard[3] __attribute__((section(".scratch")));
 static const struct {
     int *value;
     const char *key;
@@ -396,7 +397,10 @@ static const struct {
              { &hide_lib[14], "HIDEFAV" },
              { &st.night_listening, "NIGHTLISTEN" },
              { &reduce_motion, "REDUCEMOTION" },
-             { &title_ends, "TITLEENDS" } };
+             { &title_ends, "TITLEENDS" },
+             { &keyboard[0], "KBRUSSIAN" },
+             { &keyboard[1], "KBFULL" },
+             { &keyboard[2], "KBWHEEL" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -537,6 +541,9 @@ void pod_text(int i) {
         { N_("Night Listening: Off"), N_("Night Listening: Low"), N_("Night Listening: High") },
         { N_("Reduce Motion") },
         { N_("Show Both Ends") },
+        { N_("Russian Layout") },
+        { N_("Full Keyboard") },
+        { N_("Wheel Typing") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
@@ -719,7 +726,8 @@ static const char *const display_titles[] = { 0,
                                               N_("Status Bar"),
                                               N_("Now Playing"),
                                               N_("Battery & Charging"),
-                                              N_("Tags & Sorting") };
+                                              N_("Tags & Sorting"),
+                                              N_("Keyboard") };
 static void display_link(widget_t *view, const char *icon, int sub) {
     widget_set_text_utf8(list_row_into(view, icon, display_open, (void *)(long)sub),
                          tr(display_titles[sub]));
@@ -1653,6 +1661,10 @@ int ringnav_display(widget_t *win, void *ctx) {
         pod_row(view, POD_DISC_HEADS, "playset_covermode");
         return result;
     }
+    if (sub == DISPLAY_KEYBOARD) {
+        for (int i = POD_KB_RU; i <= POD_KB_WHEEL; ++i) pod_row(view, i, "system_language");
+        return result;
+    }
     if (sub == DISPLAY_SHOW_LIBRARY) {
         for (unsigned i = 0; i < sizeof hides; ++i) pod_row(view, hides[i], "system_display");
         return result;
@@ -1663,6 +1675,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
         tr("Shortcut Gesture"));
     setting_row(view, 10);
+    display_link(view, "system_language", DISPLAY_KEYBOARD);
     pod_rows(win, "scroll_view_display", POD_KEYTONE, 1, tone_icon);
     setting_row(view, 9); /* Click With Headphones shows while Key Tone is on */
     widget_set_visible(P(P(st.setting_label[9], W_PARENT), W_PARENT), g_keytone_flag != 0, 0);

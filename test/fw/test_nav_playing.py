@@ -3289,6 +3289,14 @@ def test_the_keys_faces_and_labels(fw, st, ui):
     assert max(fr, fg, fb) < min(pr, pg, pb) and fb >= fr  # a darker slate
 
 
+@pytest.mark.parametrize('letter', ['a', 's', 'p', 'k', 'ё', 'Ё'])
+def test_classic_full_keyboard_letters_keep_their_own_label_and_colour(fw, st, ui, letter):
+    theme(fw, st, CLASSIC)
+    kb, cand, row = keyboard(fw, ui)
+    text, down, lighter, px = label(paint_key(fw, ui, row, letter, letter, w=28))
+    assert (text, down > 0, lighter) == (letter, True, True) and px < 27
+
+
 def test_a_pinyin_letter_key_paints_as_a_letter(fw, st, ui):
     """The pinyin page's key:2 to key:9 (a Chinese pack's, language.c) are letters; a key: without a label a glyph."""
     theme(fw, st, CLASSIC)

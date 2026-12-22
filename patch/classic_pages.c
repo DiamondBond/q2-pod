@@ -49,11 +49,12 @@ void kb_paint_key(widget_t *w, canvas_t *canvas) {
     if (!lcd) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     const char *name = widget_get_prop_str(w, "name", "");
-    char c = name ? *name : 0; /* opt:, page:, key:, action, space, or the character itself */
+    /* A single letter (including a, s, p and k) types itself on the full layouts. */
+    char c = name && name[0] && name[1] ? *name : 0;
     const unsigned *label = widget_get_text(w);
     /* a key: with a label is a letter: the pinyin page's 2 to 9 (language.c); the capitals' arrow
      * (page:lower with no label, their one case key) is lit, a letter's face with the arrow dark */
-    int bare = !(label && *label), caps = bare && !tk_strcmp(name, "page:lower");
+    int bare = !(label && *label), caps = bare && c == 'p' && !strncmp(name, "page:lower", 10);
     int action = c == 'a', space = c == 's', fn = (c == 'p' && !caps) || (c == 'k' && bare),
         white = action || fn;
     int kw = I(w, W_W), kh = I(w, W_H);
@@ -67,7 +68,10 @@ void kb_paint_key(widget_t *w, canvas_t *canvas) {
     const unsigned *s = action || space ? own : label;
     if (s && *s) {
         unsigned n = wide_len(s);
-        int px = white || space ? 24 : 27, fpx = px;
+        int px = white || space ? 24 : 27;
+        if (kw < 68) px = white ? 17 : 21;
+        if (!white && !space && n >= 4 && *s >= 0x400) px = n == 5 ? 19 : 22;
+        int fpx = px;
         const char *face = theme_face(s, (int)n, &fpx);
         rect_t under = { 0, white ? -1 : 1, kw, kh };
         final_text(canvas, face, s, &under, (unsigned)fpx, white ? 0x77000000u : 0xffffffffu);

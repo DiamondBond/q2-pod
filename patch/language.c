@@ -188,6 +188,15 @@ int language_ja(void) {
     return lg.ja;
 }
 
+/* Controls → Keyboard changes the available letter pages independently of the menu language.
+ * Each asset has the same root name, kb_default_t9. */
+const char *keyboard_name(void) {
+    static const char *const names[][4] = { { "kb_default_t9", "kb_ru", "kb_full", "kb_both" },
+                                            { "kb_kana", "kb_ru_kana", "kb_full_kana",
+                                              "kb_both_kana" } };
+    return names[language_ja()][pod_value(POD_KB_RU) + 2 * pod_value(POD_KB_FULL)];
+}
+
 /* Q2 Pod's own English, translated: the same pointer when the language has no line for it. */
 const char *tr(const char *en) {
     if (!lg.loaded) lang_load();

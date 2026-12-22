@@ -223,6 +223,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#status-bar">Status Bar</a><span class="n">{{p:status-bar}}</span></li>
     <li><a class="t" href="#now-playing-settings">Now Playing settings</a><span class="n">{{p:now-playing-settings}}</span></li>
     <li><a class="t" href="#settings-controls">Controls</a><span class="n">{{p:settings-controls}}</span></li>
+    <li><a class="t" href="#keyboard">Keyboard and Wheel Typing</a><span class="n">{{p:keyboard}}</span></li>
     <li><a class="t" href="#power">Power and battery</a><span class="n">{{p:power}}</span></li>
     <li><a class="t" href="#powerset">Power settings</a><span class="n">{{p:powerset}}</span></li>
     <li><a class="t" href="#charging">Battery &amp; Charging</a><span class="n">{{p:charging}}</span></li>
@@ -281,11 +282,11 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Put the Q2 to sleep (screen off)</td><td>Push Centre two times quickly. On Now Playing, push it one time. The music continues.</td></tr>
       <tr><td>Scroll a list</td><td>Turn the wheel. Each tick moves one row. Turn more quickly to move more rows.</td></tr>
       <tr><td>Select the highlighted item</td><td>Push Centre.</td></tr>
-      <tr><td>Go back</td><td>Push Return.</td></tr>
-      <tr><td>Play or pause</td><td>Push Play/Pause, on all pages.</td></tr>
+      <tr><td>Go back</td><td>Push Return. During <a href="#keyboard">Wheel Typing</a>, hold Return to close the keyboard.</td></tr>
+      <tr><td>Play or pause</td><td>Push Play/Pause. During Wheel Typing, it moves down a row.</td></tr>
       <tr><td>Go to the next or previous song</td><td>Push Next or Previous. After 10 s of a song, Previous goes to its start.</td></tr>
       <tr><td>Move forward or back in a song, screen off</td><td>Hold Next or Previous while a song plays. Release it to play from that point.</td></tr>
-      <tr><td>Change the volume</td><td>Turn the wheel when no list shows.</td></tr>
+      <tr><td>Change the volume</td><td>Turn the wheel when no list shows. During Wheel Typing, it moves along a row.</td></tr>
     </tbody>
   </table>
   <p class="task">The Centre button has different functions on different screens:</p>
@@ -294,6 +295,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td>Menus and lists</td><td>Opens the highlighted item</td><td>Puts the Q2 to sleep</td><td>Shuts down the Q2</td></tr>
       <tr><td>Now Playing</td><td>Puts the Q2 to sleep</td><td>Starts the scrub (<a href="#np">Now Playing</a>)</td><td>Shuts down the Q2</td></tr>
+      <tr><td><a href="#keyboard">Wheel Typing</a></td><td>Types the highlighted key</td><td>Presses the key twice</td><td>Shuts down the Q2</td></tr>
     </tbody>
   </table>
   <p>With <b>Single Press Scrub</b> on (<a href="#settings-controls">Controls</a>), one push on Now Playing starts the scrub. Two pushes put the Q2 to sleep, as on other pages.</p>
@@ -315,7 +317,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
-      <tr><td>Search your songs</td><td>Pull down in Library, or in Classic and Classic Modern turn to <b>Search</b> and push Centre. <b>Touch required</b> to type. To browse by letter, turn quickly in Songs.</td></tr>
+      <tr><td>Search your songs</td><td>Pull down in Library, or in Classic and Classic Modern turn to <b>Search</b> and push Centre. Type by touch or with <a href="#keyboard">Wheel Typing</a>. To browse by letter, turn quickly in Songs.</td></tr>
       <tr><td>Use quick settings</td><td>With the screen on, press <b>Centre + Return</b> together and release both. Repeat to close. You can also swipe down from the top edge.</td></tr>
       <tr><td>Rate a song</td><td>On Now Playing, hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. For a favourite, tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Open the EQ</td><td>Hold <b>Playback</b> in quick settings or select <b>Settings → Playback → EQ</b>.</td></tr>
@@ -376,7 +378,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h3>Quick settings</h3>
   <p>Swipe down from the top edge or press and release <b>Centre + Return</b> together. By default the buttons open the panel and close it again. To change what the buttons do, choose <a href="#settings-controls">Controls → Shortcut Gesture</a>. Turn the wheel for brightness. Hold Play/Pause to switch the wheel to volume or back. The Q2 remembers your choice.</p>
   <ul>
-    <li>Tap Wi-Fi or Bluetooth to switch it on or off, or hold its icon for settings. With buttons, select <b>Settings → System → Wireless → Wi-Fi</b> or <b>Bluetooth</b>. Push Centre on the switch. <b>Touch required</b> to type a Wi-Fi password.</li>
+    <li>Tap Wi-Fi or Bluetooth to switch it on or off, or hold its icon for settings. With buttons, select <b>Settings → System → Wireless → Wi-Fi</b> or <b>Bluetooth</b>. Push Centre on the switch. Enter the password by touch or with <a href="#keyboard">Wheel Typing</a>.</li>
     <li>Hold <b>Playback</b> for the EQ, or select <b>Settings → Playback → EQ</b>. For brightness select <b>Settings → System → Display → Brightness</b>, turn and push Centre.</li>
     <li><b>Output Options</b> sets the headphone jack to Line Out for an amplifier or powered speakers. <b>Touch required</b> for this tile. Line Out sets volume to maximum. Disconnect headphones before confirming the prompt. Switch back before reconnecting them.</li>
   </ul>
@@ -568,7 +570,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h3>Search</h3>
-  <p>In Classic and Classic Modern, turn to <b>Search</b> and push Centre. If there is no Search row, pull down until “Release to search” appears. <b>Touch required</b> for the pull, typing and changing result tabs. Search finds songs, artists, albums and genres. Hold Play/Pause on a result to see its options. In Cover Flow, turn quickly to go one letter at a time.</p>
+  <p>In Classic and Classic Modern, turn to <b>Search</b> and push Centre. If there is no Search row, pull down until “Release to search” appears. <b>Touch required</b> for the pull and to change result tabs. Tap the search field, then type by touch or with <a href="#keyboard">Wheel Typing</a>. Search finds songs, artists, albums and genres. Hold Play/Pause on a result to see its options. In Cover Flow, turn quickly to go one letter at a time.</p>
   </div>
 
   <div class="sec">
@@ -685,7 +687,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="playlists">Playlists</h2>
-  <p>In <b>Library → Playlists</b>, select <b>New Playlist</b>. <b>Touch required</b> to type names and searches. To skip typing, use <a href="#queue">Save Queue as Playlist</a>. To add songs, hold Play/Pause on a song, album or artist, then add it to a playlist. A playlist’s <b>More</b> menu (its three dots, or hold Play/Pause and select <b>More…</b>) has <b>Rename</b>, <b>Delete Playlist</b> and <b>Edit Playlist</b>.</p>
+  <p>In <b>Library → Playlists</b>, select <b>New Playlist</b>. Type the name by touch or with <a href="#keyboard">Wheel Typing</a>. To skip typing, use <a href="#queue">Save Queue as Playlist</a>. To add songs, hold Play/Pause on a song, album or artist, then add it to a playlist. A playlist’s <b>More</b> menu (its three dots, or hold Play/Pause and select <b>More…</b>) has <b>Rename</b>, <b>Delete Playlist</b> and <b>Edit Playlist</b>.</p>
   <p>To <a href="#queue">shuffle a playlist</a> and go back several songs with Previous, hold Play/Pause on the playlist’s name or cover and select <b>Shuffle</b>.</p>
   <p class="task">When you edit a playlist:</p>
   <table>
@@ -863,11 +865,11 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <thead><tr><th>Row</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Curve</td><td>The response, shown as you edit, with a ring on each band. Drag a band up or down, or select the band, <b>Gain</b> and the value you want.</td></tr>
-      <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to type it (<b>touch required</b>).</td></tr>
+      <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
       <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. <b>Rename a preset</b> needs touch to type the new name. Return keeps the previous name. <b>Save editor preset</b> saves the bands as Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
-      <tr><td>Apply changes</td><td>Edits and presets play only after you select this.</td></tr>
+      <tr><td>Apply changes</td><td>Select this to hear changes you made in Advanced, including presets you loaded there.</td></tr>
       <tr><td>Enabled</td><td>Sets Advanced on or off immediately. On sets Simple off.</td></tr>
       <tr><td>Reset to defaults</td><td>Asks first, then sets the bands, preamp and balance flat. Select Apply changes to hear it. Enabled and saved presets do not change.</td></tr>
       <tr><td>EQ per Output</td><td>Each output keeps its own EQ (<a href="#eqout">below</a>).</td></tr>
@@ -1003,7 +1005,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h2 id="spuse">Use Spotify</h2>
   <ul>
     <li><b>Play:</b> select a song to play it in its playlist or album. Now Playing opens. Return goes back to the list.</li>
-    <li><b>More…</b> at the end of a list loads more. In <b>Search</b>, type the words (<b>touch required</b>), then select Tracks, Albums, Artists or Playlists.</li>
+    <li><b>More…</b> at the end of a list loads more. In <b>Search</b>, type by touch or with <a href="#keyboard">Wheel Typing</a>, then select Tracks, Albums, Artists or Playlists.</li>
     <li><b>Queue a song:</b> hold Play/Pause on it. <b>Now Playing</b>, <b>Queue</b> and <b>Playback Settings</b> (Shuffle and Repeat) show while a song plays.</li>
     <li><b>Account</b> shows the signed-in account, and signs out.</li>
     <li><b>Controls:</b> Play/Pause, Next, Previous and the wheel operate as for your own music. Centre operates as on Now Playing.</li>
@@ -1385,6 +1387,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Hold Return</td><td>Recent (default): a hold opens Now Playing, and a second hold goes back. Home: a hold goes to Home.</td></tr>
       <tr><td>Shortcut Gesture</td><td>Set <b>Centre + Return</b> to open <b>Quick Settings</b> (default), <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, or an app or game on the card. Choose <b>None</b> to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
       <tr><td>Single Press Scrub</td><td>Off by default. On: on Now Playing, one push starts the scrub and two pushes put the Q2 to sleep, as on other pages.</td></tr>
+      <tr><td><a href="#keyboard">Keyboard</a></td><td>Choose Russian Layout, Full Keyboard or Wheel Typing. All three are off by default.</td></tr>
       <tr><td>Key Tone</td><td>The Q2 speaker clicks for each row in a list, when no headphones, Bluetooth or USB DAC are connected.</td></tr>
       <tr><td>Click With Headphones</td><td>Shows with Key Tone on: the speaker continues to click with headphones connected.</td></tr>
       <tr><td>Wake</td><td>Single Press (default), or Double Press if the Q2 stops sleep in your pocket. Play/Pause and the volume operate in sleep.</td></tr>
@@ -1392,6 +1395,18 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Buttons Lock</td><td>With the screen off, locks <b>Everything</b>, <b>Buttons only</b> or <b>Volume only</b>. The lock tile in quick settings has the same values.</td></tr>
     </tbody>
   </table>
+  </div>
+
+  <div class="sec">
+  <h2 id="keyboard">Keyboard and Wheel Typing</h2>
+  <p>Tap a key repeatedly to cycle through its letters. Pause briefly before typing another letter on the same key. The arrow changes case. Select <b>123</b> for numbers or <b>sym</b> for symbols.</p>
+  <p>In <b>System settings → Controls → Keyboard</b>, turn on any of these options. They work in Search, playlist names and card apps that use the Q2 keyboard.</p>
+  <ul>
+    <li><b>Russian Layout</b> adds <b>RU</b> and <b>EN</b> so you can type “Кино live” in one field. Tap <b>деёжз</b> three times for <b>ё</b>. The menu language stays the same.</li>
+    <li><b>Full Keyboard</b> adds <b>ABC</b> or <b>АБВ</b> to show one letter per key. Select <b>T9</b> to return to the larger keys.</li>
+    <li><b>Wheel Typing</b> highlights a key in orange. Turn the wheel to move along the row. Push Return to move up or Play/Pause to move down. Push Centre to type, once for each tap. Select the Enter key to finish, or hold Return to close the keyboard.</li>
+  </ul>
+  <p>Touch still works. The wheel and buttons resume their usual functions as soon as the keyboard closes.</p>
   </div>
 
   <div class="sec">
@@ -1624,7 +1639,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>Wheel too fast or slow?</b> Change Wheel Sensitivity in Controls.</li>
     <li><b>To limit the volume,</b> select <b>Playback → Volume → Max Volume</b>. Volume Guard does not limit it.</li>
     <li><b>Screen comes on in your pocket?</b> Select Wake: Double Press, or set Volume Guard to on.</li>
-    <li><b>Stock EQ presets</b> are in Advanced EQ → Presets → Stock presets.</li>
+    <li>For <b>stock EQ presets</b>, open <a href="#eq3">Simple → Presets</a> and scroll past your saved presets. To edit one first, use Advanced EQ → Presets → Stock presets.</li>
     <li><b>Added some albums?</b> Scan specified folders scans only those (<a href="#addmusic">Add music</a>).</li>
     <li><b>Wi-Fi can stay on:</b> it goes into low power between transfers.</li>
     <li><b>Is the Q2 always on the charger?</b> Select <a href="#charging">System settings → Power → Battery &amp; Charging → Charge Limit</a> to stop charging at 80%.</li>

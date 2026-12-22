@@ -92,11 +92,12 @@ enum {
     NIGHT_SLOTS = FAV_SLOTS + 1,
     MOTION_SLOTS = NIGHT_SLOTS + 1,
     CLASSIC_SLOTS = MOTION_SLOTS + 1,
-    SLOTS = CLASSIC_SLOTS + 1
+    TITLE_SLOTS = CLASSIC_SLOTS + 1,
+    SLOTS = TITLE_SLOTS + 3
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS,    RGB_SLOTS,     FAV_SLOTS, NIGHT_SLOTS,
-                                         MOTION_SLOTS, CLASSIC_SLOTS, SLOTS };
+static const unsigned char layouts[] = { OLD_SLOTS,    RGB_SLOTS,     FAV_SLOTS,   NIGHT_SLOTS,
+                                         MOTION_SLOTS, CLASSIC_SLOTS, TITLE_SLOTS, SLOTS };
 enum { LAYOUTS = sizeof layouts };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
@@ -124,11 +125,11 @@ static void options(option *keys, unsigned *sum) {
         if (i != OWN_SHOWEQ) keys[n++] = (option){ theme_keys[i].key, IPOD, theme_keys[i].n };
     for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
-    keys[n++] = (option){ pod_key(POD_HIDE_FAV), POD, pod_choices(POD_HIDE_FAV) };
-    keys[n++] = (option){ pod_key(POD_NIGHT_LISTENING), POD, pod_choices(POD_NIGHT_LISTENING) };
-    keys[n++] = (option){ pod_key(POD_REDUCE_MOTION), POD, pod_choices(POD_REDUCE_MOTION) };
-    keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
-    keys[n++] = (option){ pod_key(POD_TITLE_ENDS), POD, pod_choices(POD_TITLE_ENDS) };
+    /* CLASSIC_NP went into the backup between Reduce Motion and Show Both Ends. */
+    for (int i = POD_HIDE_FAV; i <= POD_KB_WHEEL; ++i) {
+        if (i == POD_TITLE_ENDS) keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
+        keys[n++] = (option){ pod_key(i), POD, pod_choices(i) };
+    }
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -330,11 +331,12 @@ int settings_transfer(void *ctx, event_t *event) {
             return 0;
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
-        /* Keep the oldest compatible export unless Show Both Ends or a centred Classic
-         * layout needs a newer slot. */
-        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUTS - 1
-                     : b.value[MOTION_SLOTS] > 1 ? LAYOUTS - 2
-                                                 : LAYOUTS - 4;
+        /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
+        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUTS - 2
+                     : b.value[MOTION_SLOTS] > 1 ? LAYOUTS - 3
+                                                 : LAYOUTS - 5;
+        for (int i = TITLE_SLOTS; i < SLOTS; ++i)
+            if (b.value[i] > 1) layout = LAYOUTS - 1;
         unsigned slots = layouts[layout];
         unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
         b.checksum =

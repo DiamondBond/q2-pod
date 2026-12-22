@@ -6579,8 +6579,12 @@ assert [row_text(r) for r in m.nodes[cfv]['children']]==['Sort: Album','Fast Nav
     'Scan Song Durations','Hide Duplicate Albums','Hide Duplicate Songs','Log Failed Artwork']
 assert m.icons_set==['playset_covermode','playset_covermode','switch_off','playset_covermode','switch_off','system_update',
                      'playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_off']
-ctl=display_page(m,3); wheel,hold,gesture,scrub_one,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
-assert [row_text(r) for r in (hold,gesture,scrub_one)]==['Hold Return: Recent','Shortcut Gesture','Single Press Scrub']; passed()
+ctl=display_page(m,3); wheel,hold,gesture,scrub_one,keyboard,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
+assert [row_text(r) for r in (hold,gesture,scrub_one,keyboard)]==['Hold Return: Recent','Shortcut Gesture','Single Press Scrub','Keyboard']
+assert m.handler(m.nodes[keyboard]['children'][0],O['EVT_CLICK'])[1]==DISPLAY_KEYBOARD
+kb_rows=m.nodes[display_page(m,DISPLAY_KEYBOARD)]['children']
+assert [row_text(r) for r in kb_rows]==['Russian Layout','Full Keyboard','Wheel Typing']
+assert all(switch_image(m,r)=='switch_off' for r in kb_rows); passed()
 # Show in Library uses the Library's stock keys and translated strings, including unavailable rows.
 en=dict(read_table((B/'strings/en_US.bin').read_bytes()))
 hv=display_page(m,5)
@@ -11344,11 +11348,12 @@ passed()
 # Volume guard (#46; its wheel engine in test/playback.py): off by default, the dark wheel as stock;
 # the row saves VOLGUARD and sets wheel_guard, which the encoder thread reads.
 m,rows,texts,icons,click=settings_page('display','scroll_view_display',stock_rows=3,sub=3)
-assert texts()==['Wheel Sensitivity: 50%','Hold Return: Recent','Shortcut Gesture','Single Press Scrub','system_keytone','Click With Headphones','system_keylock','Wake: Single Press','Volume Guard']  # stock's two by key, for their translations
-assert icons==['system_display','playset_folderjump','playset_folderjump','playset_covermode','system_keytone','system_keytone','system_keylock','system_keylock','system_keylock']
+assert texts()==['Wheel Sensitivity: 50%','Hold Return: Recent','Shortcut Gesture','Single Press Scrub','Keyboard','system_keytone','Click With Headphones','system_keylock','Wake: Single Press','Volume Guard']  # stock's two by key, for their translations
+assert icons==['system_display','playset_folderjump','playset_folderjump','playset_covermode','system_language','system_keytone','system_keytone','system_keylock','system_keylock','system_keylock']
 guard=lambda: m.get(payload_syms['wheel_guard'])
-assert guard()==0 and click(8)==[(1,'Q2POD','VOLGUARD')] and texts()[8]=='Volume Guard' and guard()==1
-assert click(8)==[(0,'Q2POD','VOLGUARD')] and texts()[8]=='Volume Guard' and guard()==0; passed()
+guard_row=texts().index('Volume Guard')
+assert guard()==0 and click(guard_row)==[(1,'Q2POD','VOLGUARD')] and guard()==1
+assert click(guard_row)==[(0,'Q2POD','VOLGUARD')] and texts()[guard_row]=='Volume Guard' and guard()==0; passed()
 # Fast Navigation (Display → Cover Flow, second): off by default; the row saves BIGLIBRARY, and Cover
 # Flow reads it at once (pod_value(POD_BIG_LIB): letters, years and half copies); a stored value other than 1 is off.
 bm,brows,btexts,bicons,bclick=settings_page('display','scroll_view_display',stock_rows=3,sub=2)
@@ -11401,11 +11406,12 @@ for v,on in (('1',1),('2',0),('0',0)):
 passed()
 # Buttons Lock opens stock's page, as its row on System did. Key Tone, System's stock row before
 # (0x4cc59c): its byte and key; Click With Headphones shows while it is on, and saves IPOD KEYTONEHP.
-assert click(6)==[] and m.opened[-1]==('systemset/keylock_page',None)
-hp=rows[5]; assert m.nodes[hp]['visible']==0
+assert click(texts().index('system_keylock'))==[] and m.opened[-1]==('systemset/keylock_page',None)
+hp_row=texts().index('Click With Headphones')
+hp=rows[hp_row]; assert m.nodes[hp]['visible']==0
 for on in (1,0):
-    assert click(4)==[(on,'SYSSET','KEYTONE')] and m.u.mem_read(syms['g_keytone_flag'],1)==bytes([on]) and m.nodes[hp]['visible']==on
-assert click(5)==[(1,'IPOD','KEYTONEHP')]; passed()
+    assert click(texts().index('system_keytone'))==[(on,'SYSSET','KEYTONE')] and m.u.mem_read(syms['g_keytone_flag'],1)==bytes([on]) and m.nodes[hp]['visible']==on
+assert click(hp_row)==[(1,'IPOD','KEYTONEHP')]; passed()
 # Wake (docs/internals.md#wake): screen off, a lone centre press and its release never reach the UI;
 # a second press within WAKE_MS passes, press and release. Other keys, the screen on, or the
 # setting off pass untouched, except one more centre press within WAKE_MS of the waking one (#45).
@@ -11724,7 +11730,7 @@ assert texts()==[limits[1],'Battery & Charging','Smart Wi-Fi','system_carmode']
 m,rows,texts,*_=settings_page('display','scroll_view_display',{'CHARGELIMIT':'1'},sub=DISPLAY_CHARGING)
 assert texts()[0]==f"Charge Limit ({O['CHARGE_STOP']}%)" and switch_image(m,rows[0])=='switch_on'
 m,rows,texts,*_=settings_page('display','scroll_view_display',{'WAKEDOUBLE':'1','VOLGUARD':'1'},stock_rows=3,sub=3)
-assert texts()[7:]==['Wake: Double Press','Volume Guard']
+assert texts()[-2:]==['Wake: Double Press','Volume Guard']
 assert m.get(payload_syms['wheel_guard'])==1; passed()
 m,rows,texts,*_=settings_page('power','scroll_view_powermanager',{'STANDBYLIMIT':'5'},cls=AutoStandby)
 assert texts()[0]=='Standby Limit: Off'; passed()  # out of range: Off

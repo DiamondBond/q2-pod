@@ -559,6 +559,9 @@ enum {
     POD_NIGHT_LISTENING, /* Playback: 0 Off, 1 Low, 2 High (night_listening.c) */
     POD_REDUCE_MOTION, /* Appearance: nothing moves by itself (docs/internals.md, Reduce Motion) */
     POD_TITLE_ENDS,    /* Appearance: show both ends of long list titles before they scroll */
+    POD_KB_RU,         /* Controls, Keyboard: a Russian/English key */
+    POD_KB_FULL,       /* a key to switch between multi-tap and a letter per key */
+    POD_KB_WHEEL,      /* select keys with the wheel */
     POD_COUNT
 };
 int pod_value(int i);

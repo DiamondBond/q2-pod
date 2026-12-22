@@ -966,6 +966,21 @@ def test_a_japanese_pack_alone_opens_the_keyboard_with_the_kana_pages(fw, lang, 
     assert fw.fn('language_ja', C.c_int)() == (asset == 'kb_kana')
 
 
+@pytest.mark.parametrize('code', ['', 'ru', 'zh_CN', 'ja_JP'])
+@pytest.mark.parametrize('ru, full, name', [(1, 0, 'kb_ru'), (0, 1, 'kb_full'), (1, 1, 'kb_both'), (2, 2, '')])
+def test_keyboard_choices_are_independent_of_language_and_wheel_typing(fw, lang, code, ru, full, name):
+    if code:
+        lang.files[f'/mnt/data/q2-lang-{code}.tsv'] = lines(('OK', 'OK', 'OK'))
+    Config(fw, LANG=code, KBRUSSIAN=ru, KBFULL=full, KBWHEEL=1)
+    asked = []
+    fw.mock('stock_ui_load_trampoline', lambda n, *_: asked.append(C.string_at(n).decode()))
+    load = fw.fn('ringnav_ui_load', C.c_void_p, C.c_char_p, C.c_void_p)
+    load(b'kb_default_t9', 0x4000)
+    load(b'search_dialog', 0x4000)
+    expected = (name or 'kb') + '_kana' if code == 'ja_JP' else name or 'kb_default_t9'
+    assert asked == [expected, 'search_dialog']
+
+
 def test_a_chinese_packs_keyboard_gets_stocks_strip_back_and_its_case_key_loses_the_arrow(fw, lang):
     """build.py's t9_layout hides the candidate strip and lays 60 px rows over it: pinyin's candidates need it, so the
     panel goes back under it and every row to stock's y 4, 58, 112 and 166, 50 px high, keeping its x and width; 中 is

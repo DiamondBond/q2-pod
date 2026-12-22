@@ -664,6 +664,52 @@ def test_t9_loses_no_character():
     assert {'.', '@', '_', '-'} <= typed(pages['lower']) and '.' in typed(pages['symnum'])
 
 
+@pytest.mark.parametrize('asset', sorted(build.KEYBOARDS))
+def test_keyboard_options_only_add_the_chosen_layouts_and_every_page_key_works(asset):
+    kana, russian, full = build.KEYBOARDS[asset]
+    root = ipod.decode(build.english_ui(asset, ipod.encode(stock_t9())))
+    assert root[2]['name'] == 'kb_default_t9'
+    pages = t9_pages(root)
+    assert ('kana' in pages, 'lower_ru' in pages, 'lower_full' in pages, 'lower_ru_full' in pages) == (
+        kana, russian, full, russian and full)
+    for name, rows in pages.items():
+        assert len(rows) == 4 and key_names(rows).count('space') == 1
+        assert all(k[5:] in pages for k in key_names(rows) if k.startswith('page:'))
+        for _, (x, _, w, _), props, buttons in rows:
+            assert 0 <= x and x + w <= 375
+            gap = int(props['children_layout'].split('s=')[-1].removesuffix(')'))
+            if buttons[0][1][2]:
+                widths = [b[1][2] for b in buttons]
+                assert min(widths) >= 27 and sum(widths) + gap * (len(widths) - 1) == w
+            else:
+                assert (w - 12 - gap * (len(buttons) - 1)) // len(buttons) >= 28
+        if name.startswith('lower'):
+            suffix = name[5:]
+            assert ('page:upper' + suffix) in key_names(rows)
+            assert ('page:lower' + suffix) in key_names(pages['upper' + suffix])
+            for extra in ('symnum', 'symbol'):
+                assert 'page:' + extra + suffix in key_names(rows)
+                assert 'page:' + name in key_names(pages[extra + suffix])
+
+
+def test_ru_and_full_keys_keep_case_and_layout_and_type_every_letter():
+    pages = t9_pages(ipod.decode(build.english_ui('kb_both.bin', ipod.encode(stock_t9()))))
+    for case, letters in [('lower', str.lower), ('upper', str.upper)]:
+        groups = [b[2]['text'] for row in pages[case + '_ru'] for b in row[3] if b[2]['name'].startswith('opt:')]
+        assert groups[1:] == letters('абвг деёжз ийкл мноп рсту фхцч шщъы ьэюя').split()
+        assert groups[2][2] == letters('ё')  # the third press
+        assert typed(pages[case + '_ru_full']) == set(letters('абвгдеёжзийклмнопрстуфхцчшщъыьэюя'))
+        assert typed(pages[case + '_full']) == set(letters('abcdefghijklmnopqrstuvwxyz'))
+        for suffix, lang, layout, other, toggle in [('', 'RU', 'ABC', '_ru', '_full'),
+                                                   ('_ru', 'EN', 'АБВ', '', '_ru_full'),
+                                                   ('_full', 'RU', 'T9', '_ru_full', ''),
+                                                   ('_ru_full', 'EN', 'T9', '_full', '_ru')]:
+            keys = [b[2] for b in pages[case + suffix][-1][3]]
+            assert [(b['text'], b['name']) for b in keys[:2]] == [
+                (lang, 'page:' + case + other), (layout, 'page:' + case + toggle)]
+        assert pages[case + '_ru_full'][2][3][-1][1][2] >= 32  # delete image
+
+
 def test_t9_leaves_no_chinese_and_no_tr_text():
     root = ipod.decode(build.english_ui('kb_default_t9.bin', ipod.encode(stock_t9())))
     assert not any(build.CJK.search(n[2].get('text', '')) or 'tr_text' in n[2] for n in ipod.walk(root))

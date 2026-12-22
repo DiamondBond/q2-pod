@@ -830,7 +830,7 @@ pixels high). The build drops the fourth, Show Navigation Bar, and restacks the 
   **Artist View** (`ARTISTCF`) and **Playlist View** (`PLAYLISTCF`) are in **Playback → Library & Folders**. Both default to Cover Flow. Artists also offer Grid and List ([Artist albums](internals.md#artist-albums-in-coverflow)), and playlists offer List ([Playlists as covers](#cover-flow)).
 - Controls: Wheel Sensitivity, which opens its slider page; "Hold Return: Recent"
   (`Q2POD HOLDRETURN`, [Hold Return](#hold-return), `playset_folderjump`); a "Single Press Scrub" switch (`IPOD SCRUBSINGLE`, off; `np_key`): on Now Playing a single
-  centre press starts the scrub and a double press turns the screen off (Scrub, above); "Key Tone"; "Click With Headphones" (`IPOD KEYTONEHP`), shown while Key Tone is on ([Key Tone](internals.md#key-tone)); Buttons Lock, which opens stock's page; "Wake: Single Press"; and "Volume Guard".
+  centre press starts the scrub and a double press turns the screen off (Scrub, above). **Keyboard** follows Single Press Scrub. Its three switches are off by default. Russian Layout (`Q2POD KBRUSSIAN`) adds RU/EN, Full Keyboard (`KBFULL`) adds ABC or АБВ and T9, and Wheel Typing (`KBWHEEL`) lets the wheel and Centre select keys while the keyboard is open. The remaining rows are Key Tone, Click With Headphones (`IPOD KEYTONEHP`, shown while Key Tone is on), Buttons Lock, Wake and Volume Guard. See [Key Tone](internals.md#key-tone).
 
 All are among the [settings icons](#settings-icons) the build pre-sizes. A value row has its value
 in the label (260 pixels wide, to where the chevron ends) and no chevron, since Centre or a tap

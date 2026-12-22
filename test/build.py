@@ -967,7 +967,10 @@ def validate_assets(directory):
     # language.c renames the capitals' first page:lower, which must be their one case key, the arrow (t9_layout), in
     # both keyboards: kb_default_t9.bin has T9_PAGES' pages alone, kb_kana.bin (a Japanese pack's) is its tree and
     # root name with the kana pages after them
-    from build import KANA_UI, T9_KANA, T9_PAGES
+    from build import KANA_UI, KEYBOARDS, T9_KANA, T9_PAGES
+    stock_keyboard = read('stock.squashfs', ui+'kb_default_t9.bin')
+    for name in KEYBOARDS:
+        assert read('rootfs.squashfs', ui+name) == english_ui(name, stock_keyboard), name
     t9, kana = (decode(read('rootfs.squashfs', ui+rel)) for rel in ('kb_default_t9.bin', KANA_UI))
     assert [page[2]['name'] for page in t9[3][1][3]] == list(T9_PAGES)
     assert [page[2]['name'] for page in kana[3][1][3][len(T9_PAGES):]] == list(T9_KANA)

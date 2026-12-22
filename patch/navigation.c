@@ -2324,6 +2324,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
     }
     edit_paint(w, canvas);
+    if (w && w == kb_focus) kb_wheel_paint(w, canvas);
     rate_fill_paint(w, canvas);
     if (w && w == accent_editor) accent_preview(canvas);
     if (theme_view && w && P(w, W_PARENT) == theme_view) accent_paint(w, canvas);
@@ -2666,8 +2667,7 @@ widget_t *ringnav_ui_load(const char *name, widget_t *parent) {
     }
     int np = name && !tk_strcmp(name, "playing_page");
     if (np) name = np_page();
-    /* a Japanese pack's keyboard: build.py's kb_kana, kb_default_t9 with the kana pages */
-    if (name && !tk_strcmp(name, "kb_default_t9") && language_ja()) name = "kb_kana";
+    if (name && !tk_strcmp(name, "kb_default_t9")) name = keyboard_name();
     widget_t *root = stock_ui_load_trampoline(ui_redirect(name, path), parent);
     if (name && !tk_strcmp(name, "dialog/confirminfo_dialog")) {
         headset_pair_window(root);
@@ -3220,6 +3220,7 @@ int compact_now_playing(void) {
     widget_t *top = window_manager_get_top_window(wm);
     fx_cancel();
     if (usable() && top && !window_manager_is_animating(wm)) {
+        if (top == kb_wheel_win) return kb_wheel_exit(), 0;
         const char *name = widget_get_prop_str(top, "name", "");
         if (!tk_strcmp(name, "statusbar_dialog")) {
             if (!dialog_quit(top, 0)) st.qs_hold = (unsigned)time_now_ms(); /* not one refused */
@@ -3442,6 +3443,7 @@ int ringnav_keylong(void *ctx, event_t *event) {
     }
     if (!event || I(event, EVENT_KEY) != KEY_PLAY) return stock_keylong_trampoline(ctx, event);
     widget_t *top = window_manager_get_top_window(window_manager());
+    if (top && top == kb_wheel_win && usable()) return STOP;
     const char *said = quick_wheel_toggle(top);
     int taken = said || addon_hold(top) || un_hold(top) || home_hold(top) || rated_hold(top);
     if (!taken && qm_hold()) return STOP;
@@ -3622,6 +3624,10 @@ int search_key(unsigned key) {
 /* These pages get first refusal before the stock key-up filter. */
 static int priority_key(unsigned key) {
     widget_t *front = window_manager_get_top_window(window_manager());
+    if (front && front == kb_wheel_win && usable() &&
+        (key == KEY_PLAY ||
+         (key == KEY_RETURN && !*(volatile unsigned char *)RETURN_RELEASE_LATCH)))
+        return kb_wheel_key(key), STOP;
     if (usable() && field_key(front, key)) return STOP;      /* before stock's track skip */
     if (usable() && store_tabs_key(front, key)) return STOP; /* the App Store's and Era's tabs */
     /* The restart toast's msginfo_dialog stops Previous and Next itself (0x49b948), for its 2 s of
@@ -3772,6 +3778,7 @@ static int page_release(unsigned key) {
 }
 
 static int editor_key(widget_t *top, unsigned key) {
+    if (top && top == kb_wheel_win) return kb_wheel_key(key), 1;
     if (source_key(top, key)) return STOP; /* a source's page: Centre scrubs (q2app seek=1) */
     if (xfade_key(top, key))
         return STOP; /* Crossfade's page: Centre toggles, the wheel sets the length */

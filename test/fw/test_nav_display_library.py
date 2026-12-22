@@ -2066,7 +2066,7 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     ui.click(button_of(settings.view, 'Controls'))
     assert page.title() == 'Controls'
     found = titles(page.view())
-    assert found[:4] == ['Wheel Sensitivity', 'Hold Return', 'Shortcut Gesture', 'Single Press Scrub']
+    assert found[:5] == ['Wheel Sensitivity', 'Hold Return', 'Shortcut Gesture', 'Single Press Scrub', 'Keyboard']
     assert 'Click With Headphones' in found and 'system_keylock' in found
     # Click With Headphones shows only while Key Tone is on
     assert button_of(page.view(), 'Click With Headphones').parent.visible == keytone
@@ -2075,6 +2075,25 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     fw.mock('navigator_to', lambda name, *_: opened.append(C.string_at(name).decode()))
     ui.click(button_of(page.view(), 'system_keylock'))
     assert opened == ['systemset/keylock_page']
+
+
+@pytest.mark.parametrize('t', THEMES, ids=lambda t: t['id'])
+def test_controls_keeps_the_keyboard_options_together_and_off_by_default(fw, t):
+    ui = Ui(fw)
+    Config(fw, THEME=t['index'])
+    settings = Settings(fw, ui, 0)
+    page = Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(page.view(), 'Keyboard'))
+    options = {'Russian Layout': 'KBRUSSIAN', 'Full Keyboard': 'KBFULL', 'Wheel Typing': 'KBWHEEL'}
+    assert page.title() == 'Keyboard' and titles(page.view()) == list(options)
+    state = dict.fromkeys(options, 'Off')
+    assert readings(page.view()) == state
+    for name, key in options.items():
+        for on in (1, 0):
+            ui.click(button_of(page.view(), name))
+            state[name] = 'On' if on else 'Off'
+            assert readings(page.view()) == state and writes(fw)[-1] == (key, on)
 
 
 # Power's Boot to row: /mnt/data/boot-target, which the boot script reads with $(cat ...): Q2 Pod or a

@@ -356,7 +356,8 @@ enum {
     DISPLAY_STATUS,
     DISPLAY_PLAYING,
     DISPLAY_CHARGING,
-    DISPLAY_TAGS
+    DISPLAY_TAGS,
+    DISPLAY_KEYBOARD
 };
 extern int library_music, library_first;
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
@@ -409,6 +410,7 @@ void pick_row(widget_t *view, int on, const char *name, int (*fn)(void *, event_
 int language_offered(void); /* language.c */
 int language_zh(void);      /* language.c: the language pack in use is Chinese */
 int language_ja(void);      /* language.c: the language pack in use is Japanese */
+const char *keyboard_name(void);
 /* language.c: the Language page's rows and pick, shared with Setup's Language screen */
 int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int));
 int language_pick(int i, int ask);
@@ -1057,6 +1059,10 @@ void rate_fill_paint(widget_t *w, canvas_t *canvas);
 
 /* classic_pages.c */
 int kb_key(widget_t *w);
+extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing */
+void kb_wheel_key(unsigned key);
+void kb_wheel_exit(void);
+void kb_wheel_paint(widget_t *w, canvas_t *canvas);
 void kb_open(widget_t *win);
 void kb_paint_key(widget_t *w, canvas_t *canvas);
 void msg_open(widget_t *win);

@@ -1279,6 +1279,24 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
     assert b'TITLEENDS' not in files[CONFIG] and classic in files[CONFIG]
 
 
+@pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL'])
+def test_keyboard_switches_are_portable_and_older_backups_clear_them(saved, key):
+    q, _ = saved
+    files = q.flash.files
+    previous = PREFS.replace(b'[IPOD]', b'TITLEENDS=1\n[IPOD]')
+    files[CONFIG] = previous
+    q.tap('Export Settings')
+    old = files[BACKUP]
+    files[CONFIG] = previous.replace(b'[IPOD]', key + b'=1\n[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert key + b'=1' in files[CONFIG].splitlines()
+    files[BACKUP] = old
+    q.tap('Import Settings')
+    assert key not in files[CONFIG] and b'TITLEENDS=1' in files[CONFIG].splitlines()
+
+
 def test_settings_restore_favourites_and_ignore_the_previous_layouts_padding(saved):
     q, said = saved
     files = q.flash.files

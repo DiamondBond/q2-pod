@@ -18,6 +18,58 @@ static struct {
     int x, sliding;
 } kc;
 
+/* Controls → Keyboard → Wheel Typing. A page has four rows. Only the active page's keys
+ * participate, and only while this keyboard is the top window. Stock handles the click,
+ * including the open letter's timer, exactly as for a tap. */
+widget_t *kb_wheel_win, *kb_focus;
+static widget_t *page;
+static unsigned row, col;
+
+static void select_key(int step) {
+    widget_t *line = page ? widget_get_child(page, row) : 0;
+    unsigned n = line ? widget_count_children(line) : 0;
+    if (col >= n) col = n ? n - 1 : 0;
+    if (step && n) col = (col + n + step) % n;
+    kb_focus = n ? widget_get_child(line, col) : 0;
+}
+
+/* pages_set_active emits EVT_VALUE_CHANGED for both a tap and a Centre click. */
+static int new_page(void *panel, event_t *event) {
+    page = widget_get_child(panel, widget_get_prop_int(panel, "active", 0));
+    row = col = 0;
+    select_key(0);
+    return 0;
+}
+
+void kb_wheel_key(unsigned key) {
+    if (!kb_focus || pointer_down()) return;
+    if (key == KEY_CENTER) {
+        unsigned click[12];
+        *(volatile unsigned char *)KEY_LOCKOUT = 0;
+        stock_dispatch_trampoline(kb_focus, pointer_event_init(click, EVT_CLICK, kb_focus, 0, 0));
+        return; /* Done may have closed the keyboard */
+    }
+    if (key == KEY_PLAY || key == KEY_RETURN) row = (row + (key == KEY_PLAY ? 1 : 3)) % 4;
+    select_key(key == KEY_NEXT ? 1 : key == KEY_PREV ? -1 : 0);
+    widget_invalidate_force(page, (void *)0);
+}
+
+void kb_wheel_exit(void) {
+    if (!search_key(KEY_RETURN)) input_method_request(input_method(), (void *)0);
+}
+
+/* Inside the key's rounded corners, over the stock or Classic face. */
+void kb_wheel_paint(widget_t *w, canvas_t *canvas) {
+    void *lcd = P(canvas, CANVAS_LCD);
+    if (!lcd) return;
+    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
+    for (int i = 0; i < 3; ++i) {
+        rect_t r = { i, i, I(w, W_W) - 2 * i, I(w, W_H) - 2 * i };
+        round_ring(canvas, &r, 6 - i, 0xffff951au);
+    }
+    stock_canvas_set_fill_color(canvas, fill);
+}
+
 static void fade(widget_t *kb, int opacity) {
     widget_t *panel = widget_lookup(kb, "panel", 1);
     if (panel) widget_set_opacity(panel, (unsigned)opacity);
@@ -75,8 +127,9 @@ static int space_down(void *kb, event_t *event) {
 /* The keyboard's own, before its keys': the space bar keeps its grab, so a finger that has left it,
  * or the keyboard, still comes here. */
 static int slide(void *kb, event_t *event) {
-    if (kb != kc.kb) return 0;
     unsigned type = I(event, EVENT_TYPE);
+    if (type == EVT_DESTROY && kb == kb_wheel_win) kb_wheel_win = kb_focus = page = 0;
+    if (kb != kc.kb) return 0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
         int x = I(event, EVENT_X);
         if (!kc.sliding) {
@@ -110,6 +163,12 @@ void kb_cursor(widget_t *kb) {
     static const unsigned short kinds[] = { EVT_POINTER_MOVE_BEFORE, EVT_POINTER_UP_BEFORE,
                                             EVT_POINTER_ABORT, EVT_DESTROY };
     widget_t *panel = widget_lookup(kb, "panel", 1);
+    if (panel && !tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9") &&
+        pod_value(POD_KB_WHEEL)) {
+        kb_wheel_win = kb;
+        new_page(panel, 0);
+        widget_on(panel, EVT_VALUE_CHANGED, new_page, panel);
+    }
     for (unsigned p = 0, n = panel ? widget_count_children(panel) : 0; p < n; ++p) {
         widget_t *space = widget_lookup(widget_get_child(panel, p), "space", 1);
         if (space) widget_on(space, EVT_POINTER_DOWN, space_down, kb);
