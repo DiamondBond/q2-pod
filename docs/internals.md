@@ -495,7 +495,9 @@ For both song rows and cover tasks, the deque's copy clears each old pointer in 
 
 Only the destination grows during those loops. `patch_row_count` keeps the source count in the saved register that held the temporary row's address. The push takes that address from the stack pointer plus the row offset. A selected song's position still comes from the destination count, since folders and other non-song rows are skipped.
 
-`toolsLoadDirectory` needs a writable display name for kana composition. `ringnav_listing_name` copies the original entry into the second 1,024-byte buffer at `sp+1096` and builds the path at `sp+72` from the original bytes. It adds a slash only where missing. As in V1.39, the size check counts a slash and a NUL even if the slash is present. At 1,024 bytes or more the row has no path.
+`toolsLoadDirectory` needs a writable display name for kana composition. `ringnav_listing_name` copies the original entry into the second 1,024-byte buffer at `sp+1096`. The recursive library scan (`SCAN_STRINGS`) borrows the unmodified name from the directory entry until the push returns, before the next `readdir`.
+
+Both use `ringnav_listing_path` to join the original bytes at `sp+72` in Folder view and `sp+64` in the scan. It adds a slash only where missing. As in V1.39, the size check counts a slash and a NUL even if the slash is present. At 1,024 bytes or more the row has no path. The scan still looks up a song’s creation time before pushing it at the back and pushes folders at the front. A row with a path saves two allocations and frees and a 1,024-byte clear.
 
 In `toolsGetDirectoryM3u8`, `ringnav_playlist_row` builds the path at `sp+24`, always adding a slash. It skips an entry if the path and NUL would exceed V1.39’s 512-byte buffer. It takes the title up to the final dot saved by the extension check. Both listing loops borrow the name and path from the stack until the push returns. Only the deque owns copies, with a separate allocation for each string.
 

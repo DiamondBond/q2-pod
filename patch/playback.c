@@ -2175,22 +2175,26 @@ int ringnav_load_directory(const char *dir) {
     return kept == size ? got : (int)kept;
 }
 
-/* toolsLoadDirectory has two adjacent 1 KB buffers at sp+72 and sp+1096.
- * The second is free by the time a row is built. Stock composes kana there,
- * leaving the directory entry and the path in the first buffer untouched. */
-char *ringnav_listing_name(const char *dir, const char *name, char *buf, char **path) {
-    unsigned n = strlen(dir), len = strlen(name);
-    if (len >= 0x400) return 0;
-    char *display = buf + 0x400;
-    memcpy(display, name, len + 1);
-    /* Stock counts a slash even when the directory already ends in one.
-     * The cleared row keeps its name but no path if the join is too long. */
-    if (n + len + 2 >= 0x400) return display;
+/* Folder view and the recursive scan both count a slash even when the directory
+ * already ends in one. A row keeps its name but no path if the join is too long. */
+char *ringnav_listing_path(const char *dir, const char *name, char *buf, unsigned len) {
+    unsigned n = strlen(dir);
+    if (n + len + 2 >= 0x400) return 0;
     /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): the name below supplies the NUL */
     memcpy(buf, dir, n);
     if (!n || dir[n - 1] != '/') buf[n++] = '/';
     memcpy(buf + n, name, len + 1);
-    *path = buf;
+    return buf;
+}
+
+/* Only toolsLoadDirectory composes kana. Give it a writable name at sp+1096
+ * after the path at sp+72. The scan borrows the dirent name until the push. */
+char *ringnav_listing_name(const char *dir, const char *name, char *buf, char **path) {
+    unsigned len = strlen(name);
+    if (len >= 0x400) return 0;
+    char *display = buf + 0x400;
+    memcpy(display, name, len + 1);
+    *path = ringnav_listing_path(dir, name, buf, len);
     return display;
 }
 

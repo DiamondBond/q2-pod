@@ -555,6 +555,10 @@ def row_guards(path, stock, payload):
     listing.extend(range(build.DIRECTORY_BUFFER, build.DIRECTORY_BUFFER + 20, 4))
     listing.extend(range(build.DIRECTORY_FREE - 60, build.DIRECTORY_FREE + 16, 4))
     listing.extend((0x5d92b0, 0x5d92b4, *range(0x5d9428, 0x5d9454, 4)))
+    loop, start, release, song = build.SCAN_STRINGS
+    listing.extend(range(loop, loop + 28, 4))  # readdir through the name address
+    listing.extend(range(start, release + 16, 4))
+    listing.extend(range(song, song + 36, 4))
     listing.extend(range(build.M3U_STRINGS[0], build.M3U_STRINGS[-1] + 16, 4))
     for name, _, path_copy, _ in build.DIRECTORY_STRINGS:
         listing.extend(range(name - 28, path_copy + 56, 4))

@@ -1018,6 +1018,8 @@ DEQUE_STRINGS = ((0x5ca224, 88, 11),  # stsonginfo_copy
 DIRECTORY_STRINGS = ((0x5d8ce8, 0x5d8d34, 0x5d8de4, 21), (0x5d92f4, 0x5d9340, 0x5d93f0, 18))
 DIRECTORY_BUFFER = 0x5d9210  # the other 1 KB buffer, used before building the row
 DIRECTORY_FREE = 0x5d8e58  # both branches
+# tools_scan_folder_list: readdir, row clear, shared release and the song's date lookup.
+SCAN_STRINGS = (0x5da76c, 0x5daa1c, 0x5dab98, 0x5daff0)
 # toolsGetDirectoryM3u8: suffix test, path setup, path and name copies, release.
 M3U_STRINGS = (0x5d99a8, 0x5d9a14, 0x5d9a70, 0x5d9af8, 0x5d9b48)
 # V1.39's SQLite row callbacks: the branch or strlen call with the id store in its delay
@@ -2797,7 +2799,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_listing_name',
-        '--undefined=ringnav_playlist_row',
+        '--undefined=ringnav_listing_path', '--undefined=ringnav_playlist_row',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -3273,7 +3275,7 @@ def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
                    jal(ps['ringnav_sort_key']), 'sort without a leading article')
 
 def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
-    """Borrow both listing strings from the stack. Only the deque copies own them."""
+    """Borrow listing strings until the push. Only the deque copies own them."""
     from ipod import branch
     call = 0x0320f809
 
@@ -3287,8 +3289,24 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
         check_words(data, at - 4, (lw['toolsFreeStSongInfo'], branch(0x04110000, at, syms['toolsFreeStSongInfo']),
                                    slot, branch(0x10000000, at + 8, loop), gp), 'listing release and loop back')
 
+    def check_path(start, path, reg, buf, field, gp):
+        # Both walkers test the lengths, join into a 1 KB buffer and copy that path.
+        check(path == start + 176, 'unexpected listing path layout')
+        resume = check_copy(path, reg, field, gp)
+        arg = reg << 21 | 0x2025  # move a0,reg
+        both = reg << 21 | reg << 16
+        check_words(data, start, (
+            lw['strlen'], call, 0x02202025, 0x02002025, gp, lw['strlen'], call, 0x00400025 | reg << 11,
+            reg << 21 | 0x20021 | reg << 11, 0x24000002 | both, 0x28000400 | both,
+            branch(0x10000000 | reg << 21, start + 44, resume + 4), gp,
+            lw['memset'], 0x27a00000 | reg << 16 | buf, 0x24060400, 0x00002825, call, arg,
+            0x02202825, gp, lw['strcpy'], call, arg, gp, lw['strlen'], call, 0x02202025,
+            0x02221021, 0x8043ffff, 0x2402002f, 0x10620007, gp, 0x8f858020, arg, lw['strcat'],
+            call, 0x24a5b950, gp, lw['strcat'], 0x02002825, call, arg, gp), 'listing path setup')
+        check_words(data, resume, (gp,), 'listing path return')
+        return resume
+
     # Stock composes kana in the name, while the path needs the original dirent bytes.
-    # Check both length tests and every skipped call, including the slash and the final gp restore.
     gp, loop = 0x8fbc0040, 0x5d8a0c
     check_words(data, DIRECTORY_BUFFER, (lw['memset'], 0x24060400, 0x27a40448, call, 0x00002825),
                 'second directory buffer at sp+1096')
@@ -3303,18 +3321,7 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
         check_words(data, name + 52, (gp, 0x8f99c2d8, 0x27390000 | (kana & 0xffff),
                                      branch(0x04110000, name + 64, kana), 0x00402025, gp),
                     'kana composition on the listing copy')
-        resume = check_copy(path, reg, 3156, gp)
-        arg = reg << 21 | 0x2025  # move a0,reg
-        both = reg << 21 | reg << 16
-        check_words(data, start, (
-            lw['strlen'], call, 0x02202025, 0x02002025, gp, lw['strlen'], call, 0x00400025 | reg << 11,
-            reg << 21 | 0x20021 | reg << 11, 0x24000002 | both, 0x28000400 | both,
-            branch(0x10000000 | reg << 21, start + 44, resume + 4), gp,
-            lw['memset'], 0x27a00048 | reg << 16, 0x24060400, 0x00002825, call, arg,
-            0x02202825, gp, lw['strcpy'], call, arg, gp, lw['strlen'], call, 0x02202025,
-            0x02221021, 0x8043ffff, 0x2402002f, 0x10620007, gp, 0x8f858020, arg, lw['strcat'],
-            call, 0x24a5b950, gp, lw['strcat'], 0x02002825, call, arg, gp), 'listing path setup')
-        check_words(data, resume, (gp,), 'listing path return')
+        resume = check_path(start, path, reg, 72, 3156, gp)
         # ringnav_listing_name(s1, s0, sp+72, &row.path) returns the writable display name.
         # Keep stock's kana call on that copy. The path already has the original bytes.
         code = (0x02202025, 0x02002825, 0x27a60048, jal(ps['ringnav_listing_name']), 0x27a70c54,
@@ -3332,6 +3339,33 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     check_release(DIRECTORY_FREE, 0, loop, gp)
     # Both branches have restored gp. Skip the release and go straight to readdir.
     struct.pack_into('<II', data, fileoff(data, DIRECTORY_FREE - 4), j(loop), 0)
+
+    # tools_scan_folder_list pushes the unmodified dirent name before the next readdir.
+    # Both pushes share a call. Only a song first asks for the joined path's creation time.
+    loop, start, release, song = SCAN_STRINGS
+    gp = 0x8fbc0038
+    check_words(data, loop, (lw['readdir'], call, 0x02a02025, gp, 0x10400225, 0x00409825, 0x2450000b),
+                'scan directory entry and name')
+    check_words(data, start, (lw['memset'], 0x27b60c40, 0x24060058, 0x00002825, call, 0x02c02025, gp),
+                'scan row clear')
+    name = start + 28
+    end = check_copy(name, 16, 3144, gp)
+    check_words(data, end, (gp,), 'scan name return')
+    path = end + 4
+    resume = check_path(path, path + 176, 20, 64, 3148, gp) + 4
+    check(resume + 64 == release, 'unexpected scan push layout')
+    check_words(data, resume, (0x9262000a, 0xafa00c88, 0xafa00c8c, 0xafa20c74, 0x24020004, 0x9263000a,
+                branch(0x14620000, resume + 24, song), lw['toolsGetFileCreateTime'], 0x8fa20d60, 0x02c02825,
+                lw['_deque_push_front'], 0x8c445d58, call, 0, gp), 'scan type and folder push')
+    check_words(data, song, (branch(0x04110000, song, syms['toolsGetFileCreateTime']), 0x8fa40c4c,
+                0x02c02825, gp, 0xafa20c90, 0x8fa20d60, lw['_deque_push_back'],
+                branch(0x10000000, song + 28, release - 16), 0x8c445d58), 'scan date and song push')
+    check_release(release, 0x02c02025, loop, gp)
+    # Reuse strlen(s0) in v0. The joined path at sp+64 and s0 live through the push.
+    code = (0xafb00c48, 0x02202025, 0x02002825, 0x27a60040, jal(ps['ringnav_listing_path']),
+            0x00403825, gp, j(resume), 0xafa20c4c)
+    struct.pack_into(f'<{len(code)}I', data, fileoff(data, name + 12), *code)
+    struct.pack_into('<II', data, fileoff(data, release - 4), j(loop), 0)
 
     # Both extension checks leave strrchr's result at sp+624, just past the cleared row.
     suffix, start, path, name, at = M3U_STRINGS

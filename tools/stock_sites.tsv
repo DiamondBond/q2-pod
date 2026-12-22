@@ -599,9 +599,12 @@ demo	0x5d9f28	0x4	toolsParseM3u8Format	the load of $25 for 2nd of 2 calls to spr
 demo	0x5d9f2c	0x4	toolsParseM3u8Format	`addiu $7, $17, 0x13cc, forming "/tmp/tmploadm3u.txt"`, before 2nd of 2 calls to sprintf, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py ICONV_WORDS
 demo	0x5d9f30	0x4	toolsParseM3u8Format	2nd of 2 calls to sprintf, after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_CMD_CALLS
 demo	0x5da054	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (6th of 12 such), after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_WORDS
-demo	0x5da76c	0x4	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py SCAN_DIRS
+demo	0x5da76c	0x1c	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py SCAN_STRINGS, tools/build.py SCAN_DIRS
 demo	0x5da814	0x4	tools_scan_folder_list	3rd of 13 calls to strcmp, after "%s/%s"; tools/build.py SCAN_DIRS
 demo	0x5da9ac	0x4	tools_scan_folder_list	2nd of 5 calls to strstr, after ".Trashes"; tools/build.py AUDIO_EXTENSION_CALLS
+demo	0x5daa1c	0x17c	tools_scan_folder_list	the load of $25 for 5th of 11 calls to memset, after ".Iso"; tools/build.py SCAN_STRINGS
+demo	0x5dab98	0x10	tools_scan_folder_list	the only call to toolsFreeStSongInfo, after ".Iso"; tools/build.py SCAN_STRINGS
+demo	0x5daff0	0x24	tools_scan_folder_list	the only call to toolsGetFileCreateTime, after ".Iso"; tools/build.py SCAN_STRINGS
 demo	0x5db0f0	0x4	toolsGetAlbumCover	the only call to sub_5cdc58, after "/tmp/.tmp_picture"; patch/coverflow_art.c embedded_big
 demo	0x5dcaa0	0x4	toolsFixId3ErrorCode	the only call to tools_fix_kana_combining_marks, after "gbk"; tools/build.py check_kana
 demo	0x5dcc8c	0x4	toolsGetMusicInfo	`addiu $18, $sp, 0x20`, before 1st of 6 calls to memset, after ".aac"; patch/tags.c ogg_music_info

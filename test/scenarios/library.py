@@ -296,12 +296,14 @@ class LibraryRowMachine(Machine):
         self.handlers[syms['strdup@GLIBC_2.0']] = 'row:strdup'
         self.handlers[syms['_deque_push_front']] = 'row:front'
         self.handlers[syms['_deque_push_back']] = 'row:push'
+        self.handlers[syms['toolsGetFileCreateTime']] = 'row:date'
         self.word(syms['tools_pdeq_directory'], 42)
 
     def reset_rows(self, fail=False):
         self.live, self.rows, self.frees, self.duplicates = set(), [], 0, 0
         self.fail_copy = fail
         self.lookups = self.counts = self.appends = 0
+        self.dates = []
 
     def run_loop(self, begin, end, sp, regs):
         for r, value in zip(SAVED, regs): self.u.reg_write(r, value)
@@ -337,6 +339,9 @@ class LibraryRowMachine(Machine):
             result = a
         elif name == 'row:end':
             return u.emu_stop()
+        elif name == 'row:date':
+            self.dates.append(self.raw(a) if a else None)
+            result = 1700000000
         elif name == 'row:at':
             assert a == 17
             self.lookups += 1
@@ -438,13 +443,19 @@ passed()
 
 # Run a directory or playlist entry up to the next readdir.
 # Spoil the stack and dirent before reading what the deque kept.
-def listing_row(m, kind, directory, filename, fail=False):
+def listing_row(m, kind, directory, filename, fail=False, scan=False):
     m.reset_rows(fail)
     sp, entry, dest = 0x7000e000, m.alloc(max(280, 12 + len(filename.encode()))), m.alloc(4)
     m.u.mem_write(sp, b'\xff' * 3608)
     m.u.mem_write(entry + 11, filename.encode() + b'\0')
     m.word(dest, 42)
-    if kind == 0:  # toolsGetDirectoryM3u8
+    if scan:
+        begin, end = 0x5daa1c, 0x5da76c
+        m.byte(entry + 10, kind)
+        regs = (entry + 11, m.string(directory), 0, entry, kind)
+        m.word(sp + 56, 0xa40120)
+        m.word(sp + 3424, dest - 23896)
+    elif kind == 0:  # toolsGetDirectoryM3u8
         begin, end = 0x5d99a8, 0x5d9984
         m.u.reg_write(UC_MIPS_REG_V0, entry)
         regs = (0, 0, 0, 42, m.string(directory), m.string('.m3u8'), m.string('/'), m.string('%s') + 1180)
@@ -457,11 +468,12 @@ def listing_row(m, kind, directory, filename, fail=False):
     m.calls.clear()
     m.run_loop(begin, end, sp, regs)
     if kind and not fail:
-        # Only the length check reads the directory now. Stock measures it again for the slash.
+        # Only the path check reads the directory now. A rejected name never needs it.
         reads = sum(c[0].startswith('strlen@') and c[1] == regs[1] for c in m.calls)
-        assert reads == (2 if m is stock_rows and m.appends else 1)
+        assert reads == (2 if m is stock_rows and m.appends else int(bool(m.rows)))
     assert m.raw(entry + 11) == filename.encode()
-    if kind: assert m.u.mem_read(sp + 0x848, 0x400) == b'\xff' * 0x400  # just past the second buffer
+    if scan: assert m.u.mem_read(sp + 1088, 1024) == b'\xff' * 1024
+    elif kind: assert m.u.mem_read(sp + 0x848, 0x400) == b'\xff' * 0x400  # just past the second buffer
     m.u.mem_write(sp - 1024, bytes(3608 + 1024))
     m.byte(entry + 11, 0)
     if m.rows: assert m.front == (kind == 4)
@@ -499,6 +511,26 @@ assert listing_row(new_rows, 0, '/' + 'a'*504, 'x.m3u8') is None and not new_row
 # Even an oversized directory entry cannot overrun the borrowed name buffer.
 assert listing_row(new_rows, 8, '/m', 'x'*1023)[2:4] == [b'x'*1023, None]
 assert listing_row(new_rows, 8, '/m', 'x'*1024) is None and not new_rows.live
+
+# Unlike Folder view, the recursive walk keeps the dirent name byte for byte.
+# A song takes the date of the original path even when the deque can't copy it.
+for kind, directory, filename in ((8, '/m', 'か\u3099.flac'), (4, '/m/', 'Sub'), (8, '/', '音楽.mp3'),
+                                  (4, '/' + 'a'*1019, 'x'), (8, '/' + 'a'*1020, 'x')):
+    original = listing_row(stock_rows, kind, directory, filename, scan=True)
+    current = listing_row(new_rows, kind, directory, filename, scan=True)
+    assert original == current and current[2] == filename.encode()
+    dates = [current[3]] if kind == 8 else []
+    assert new_rows.dates == stock_rows.dates == dates
+    assert current[20] == (1700000000 if dates else 0)
+    assert not new_rows.frees and not new_rows.appends
+    assert stock_rows.frees == new_rows.duplicates == len(new_rows.live)
+    assert not any(c[0] == 'memset' and c[3] == 1024 for c in new_rows.calls)
+    for field in ('REC_NAME', 'REC_PATH', True):
+        expected = current.copy()
+        if field is True: expected[2:4] = [None, None]
+        else: expected[O[field] // 4] = None
+        assert listing_row(new_rows, kind, directory, filename, fail=field, scan=True) == expected
+        assert new_rows.dates == dates and not new_rows.frees
 passed()
 
 # Each entire queue loop, including non-songs on both sides of the selected song.
