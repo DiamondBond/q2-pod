@@ -746,7 +746,8 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         curl_easy_setopt(c, 10001, file); /* WRITEDATA */
         curl_easy_setopt(c, 19, 1024L);   /* LOW_SPEED_LIMIT: a stalled transfer ends */
         curl_easy_setopt(c, 20, 30L);     /* LOW_SPEED_TIME */
-        if (from) { /* RESUME_FROM: curl fails a reply that isn't the range */
+        /* RESUME_FROM: curl fails a reply that isn't the range */
+        if (from) {
             curl_easy_setopt(c, 21, from);
             curl_easy_setopt(
                 c, 45, 1L); /* FAILONERROR: a 403/429/5xx keeps the part, not its error page */
