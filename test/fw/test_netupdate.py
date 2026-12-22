@@ -1219,7 +1219,7 @@ def fetch(fw, url=b'https://x', tag_size=64, file=None, start=0):
     tag, code = block(fw, size=tag_size), C.c_long(0)
     xfer = (C.c_int * 2)()
     fn = fw.fn('netupdate__fetch_on', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_uint, C.POINTER(C.c_long), C.c_void_p, C.c_long)
-    err = fn(None, url, file, tag if not file else None, tag_size, C.byref(code), xfer, start)
+    err = fn(None, url, file, tag if not file else None, 0 if file else tag_size, C.byref(code), xfer, start)
     return err, C.string_at(tag), code.value
 
 
@@ -3838,6 +3838,28 @@ def test_an_interrupted_refresh_cannot_show_another_sheets_icons_offline(fw, rep
     assert row_icons(Store(fw, card, wifi=0)) == [None, None]
 
 
+@pytest.mark.parametrize('count,cached', [(7, False), (8, False), (7, True), (8, True)])
+def test_icon_zero_leaves_seven_places_in_the_first_row(fw, count, cached):
+    png = sheet(h=40)
+    old = png if cached else sheet(seed=b'old')
+    repos = [b'me/q2-%d' % i for i in range(count - 1)] + [b'me/q2-foo']
+    listed = icon_list(png, *repos)
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', ICONS + b'.png': old, ICONS + b'.list': icon_list(old, b'me/q2-foo')})
+    net = store_net(fw)
+    net.replies = {ICONS_URL + b'.list': (0, 200, None, listed), ICONS_URL + b'.png': (0, 200, None, png), **net.replies}
+    s = Store(fw, card)
+    s.run()
+    assert net.urls.count(ICONS_URL + b'.png') == (0 if cached else 1)
+    assert row_icons(s) == [None, 7 if count == 7 else 1]
+    assert card.files[ICONS + b'.png'] == (png if count == 7 else old)
+    s.close()
+    s.wifi = 0
+    s.props.clear()
+    card.files[ICONS + b'.list'], card.files[ICONS + b'.png'] = listed, png
+    s.open()
+    assert row_icons(s) == [None, 7 if count == 7 else None]
+
+
 def test_a_check_hides_icons_on_existing_rows_and_new_tabs_until_it_finishes(fw):
     listed = b'me/q2-foo Foo\n[Games]\nyou/q2-g Game\n'
     old, new = sheet(seed=b'old'), sheet(seed=b'new')
@@ -3885,6 +3907,22 @@ def test_a_check_fetches_the_icons_once_and_again_only_for_a_new_sheet(fw):
     assert check(new, b'me/q2-bar', b'me/q2-foo') == (both, [None, 2])
     assert card.files[ICONS + b'.png'] == new and len(fw.calls('image_manager_unload_bitmap_by_name')) > unloads
     assert ICONS + b'.tmp' not in card.files
+
+
+@pytest.mark.parametrize('ext,limit', [(b'.list', 16 << 10), (b'.png', 1 << 20)])
+def test_oversized_artwork_stops_writing_and_the_check_still_finds_updates(fw, ext, limit):
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', **installed_tags(b'foo'), **OLD_ICONS})
+    net = store_net(fw)
+    png = sheet(seed=b'x' * limit)
+    listed = b'x' * (limit + 1) if ext == b'.list' else icon_list(png, b'me/q2-foo')
+    net.replies = {ICONS_URL + b'.list': (0, 200, None, listed), ICONS_URL + b'.png': (0, 200, None, png), **net.replies}
+    timeouts = []
+    net.only, net.during = ICONS_URL + ext, lambda k: timeouts.append(net.opts.get(13))
+    s = Store(fw, card)
+    s.run()
+    assert len(card.written[JSON_PATH if ext == b'.list' else ICONS + b'.tmp']) <= limit
+    assert set(timeouts) == {15} and s.sh.checked and s.sh.next[0].latest == b'2.0'
+    assert {k: v for k, v in card.files.items() if k.startswith(ICONS)} == OLD_ICONS
 
 
 @pytest.mark.parametrize('listed,png', [
@@ -3957,16 +3995,37 @@ def test_a_sheet_that_cannot_move_into_place_restores_the_old_list(fw, fail):
     assert {k: v for k, v in card.files.items() if k.startswith(ICONS)} == kept
 
 
+@pytest.mark.parametrize('corrupt', [False, True])
+def test_a_failed_final_sync_publishes_the_list_only_if_the_sheet_still_matches(fw, corrupt):
+    new = sheet(seed=b'new')
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', **OLD_ICONS})
+    net = store_net(fw)
+    listed = icon_list(new, b'me/q2-bar', b'me/q2-foo')
+    net.replies = {ICONS_URL + b'.list': (0, 200, None, listed), ICONS_URL + b'.png': (0, 200, None, new), **net.replies}
+    def sync(fd, *_):
+        if card.names[fd - 100] == ICONS + b'.png':
+            if corrupt:
+                card.files[ICONS + b'.png'] = sheet(seed=b'damaged')
+            return -1
+        return 0
+    fw.mock('fw_fsync', sync)
+    s = Store(fw, card)
+    s.props.clear()
+    s.run()
+    assert card.files.get(ICONS + b'.list') == (None if corrupt else listed)
+    assert row_icons(s) == [None, None if corrupt else 2]
+
+
 def test_the_repos_icon_list_names_its_sheet():
     """What a Q2 fetches: a square per line after square zero, eight across, then the sheet's SHA-256. A new or
     redrawn icon needs that line changed, or no Q2 takes the sheet."""
     art = host.ROOT/'assets/icons'
     png, data = (art/'store.png').read_bytes(), (art/'store.list').read_bytes()
     *repos, digest = data.removesuffix(b'\n').split(b'\n')
-    assert digest.decode() == hashlib.sha256(png).hexdigest()
+    assert len(data) <= 16 << 10 and digest.decode() == hashlib.sha256(png).hexdigest()
     assert len(set(repos)) == len(repos) and all(re.fullmatch(rb'[^\s/]+/[^\s/]+', r) for r in repos)
     height = 40 * (1 + len(repos)//8)
-    assert png.startswith(sheet(320, height)) and height <= 1024 and len(png) <= 1 << 20  # 8-bit RGBA; icons_match's limits
+    assert png.startswith(sheet(320, height)) and height <= 1024 and len(png) <= 1 << 20  # 8-bit RGBA; sheet_squares' limits
 
 
 def test_a_tabs_badge_counts_its_own_updates(fw):

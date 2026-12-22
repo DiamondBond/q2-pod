@@ -315,11 +315,15 @@ int shelf_listed(const char *list, unsigned n, const char *path) {
     return line_number(list, n, path) != 0;
 }
 
+static void split_lines(char *p, unsigned n) {
+    for (unsigned i = 0; i < n; ++i)
+        if (p[i] == '\n') p[i] = 0;
+}
+
 /* A file of lines (find's), each NUL-terminated in place; n its bytes. */
 static char *lines(const char *path, unsigned *n) {
     char *p = read_all(path, 4u << 20, n);
-    for (unsigned i = 0; p && i < *n; ++i)
-        if (p[i] == '\n') p[i] = 0;
+    if (p) split_lines(p, *n);
     return p;
 }
 
@@ -711,6 +715,19 @@ unsigned curl_save(const void *data, unsigned size, unsigned n, void *file) {
     return fwrite(data, size, n, file) * size;
 }
 
+/* Stop even a response with no Content-Length before it can exceed the file's budget. */
+typedef struct {
+    void *file;
+    unsigned left;
+} limited_file;
+
+static unsigned save_limited(const void *data, unsigned size, unsigned n, void *ctx) {
+    limited_file *out = ctx;
+    if (!size || n > out->left / size) return 0;
+    out->left -= n * size;
+    return curl_save(data, size, n, out->file);
+}
+
 /* xfer: a cancel flag followed by a percentage, nu's or the Apps page's. */
 static int progress(void *xfer, long long total, long long now, long long c, long long d) {
     volatile int *x = xfer;
@@ -725,10 +742,12 @@ static int progress(void *xfer, long long total, long long now, long long c, lon
  * (connecting, or waiting for an answer) at once rather than at its timeout. curl's own code. With
  * keep (header-only requests alone: a download's options would stay set), the handle is *keep's,
  * made there if none, and stays there for the caller to clean up, so the next request goes on its
- * connection, or resumes its TLS session on a new one. */
-static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned n, long *code,
+ * connection, or resumes its TLS session on a new one. limit is the tag's capacity or the file's
+ * byte limit. Only the optional artwork has a file limit and a deadline for the whole transfer. */
+static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned limit, long *code,
                     volatile int *xfer, long from) {
-    void *c = keep && *keep ? *keep : tls_easy(url, 15, file ? 0 : 30); /* header-only: 30 s */
+    limited_file out = { file, limit };
+    void *c = keep && *keep ? *keep : tls_easy(url, 15, !file ? 30 : limit ? 15 : 0);
     char *location = 0;
     if (!c) return 1;
     curl_easy_setopt(c, 10002, url);     /* URL: a kept handle has the last one */
@@ -740,12 +759,12 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         curl_easy_setopt(c, 43, 0L);          /* NOPROGRESS off, for it */
     }
     if (file) {
-        curl_easy_setopt(c, 52, 1L);           /* FOLLOWLOCATION: to the asset host */
-        curl_easy_setopt(c, 20011, curl_save); /* WRITEFUNCTION */
-        curl_easy_setopt(c, 10001, file);      /* WRITEDATA */
-        curl_easy_setopt(c, 19, 1024L);        /* LOW_SPEED_LIMIT: a stalled transfer ends */
-        curl_easy_setopt(c, 20, 30L);          /* LOW_SPEED_TIME */
-        if (from) { /* RESUME_FROM: curl fails a reply that isn't the range */
+        curl_easy_setopt(c, 52, 1L); /* FOLLOWLOCATION: to the asset host */
+        curl_easy_setopt(c, 20011, limit ? save_limited : curl_save); /* WRITEFUNCTION */
+        curl_easy_setopt(c, 10001, limit ? &out : file);              /* WRITEDATA */
+        curl_easy_setopt(c, 19, 1024L); /* LOW_SPEED_LIMIT: a stalled transfer ends */
+        curl_easy_setopt(c, 20, 30L);   /* LOW_SPEED_TIME */
+        if (from) {                     /* RESUME_FROM: curl fails a reply that isn't the range */
             curl_easy_setopt(c, 21, from);
             curl_easy_setopt(
                 c, 45, 1L); /* FAILONERROR: a 403/429/5xx keeps the part, not its error page */
@@ -758,7 +777,7 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
     if (!err) err = curl_easy_getinfo(c, 0x200002, code);            /* RESPONSE_CODE */
     if (!err && tag && !curl_easy_getinfo(c, 0x10001f, &location)) { /* REDIRECT_URL */
         const char *t = netupdate_tag(location);
-        tk_snprintf(tag, n, "%s", t ? t : "");
+        tk_snprintf(tag, limit, "%s", t ? t : "");
     }
     if (keep)
         *keep = c;
@@ -768,12 +787,13 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
 }
 
 /* url's body (1 MB at most) through the file tmp, NUL-terminated; 0 unless a whole 200. */
-static char *get_by(const char *url, long *code, const char *tmp, volatile int *xfer) {
+static char *get_by(const char *url, long *code, const char *tmp, volatile int *xfer,
+                    unsigned limit) {
     unsigned n = 0;
     void *f = fopen(tmp, "wb");
-    int err = !f || fetch_on(0, url, f, 0, 0, code, xfer, 0);
+    int err = !f || fetch_on(0, url, f, 0, limit, code, xfer, 0);
     err = (f && fclose(f)) || err;
-    char *body = err || *code != 200 ? 0 : read_all(tmp, 1u << 20, &n);
+    char *body = err || *code != 200 ? 0 : read_all(tmp, limit ? limit : 1u << 20, &n);
     if (body && strlen(body) != n) free(body), body = 0; /* a NUL would hide the rest of the text */
     unlink(tmp);
     /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): percent follows cancel in nu and sh */
@@ -809,7 +829,7 @@ static int update(void) {
     /* That tag's release, for what GitHub recorded of its update.tar; then the tar by the same tag,
      * so a release published meanwhile can't pair one's bytes with the other's digest. */
     snprintf(url, sizeof url, NU_API "%s", tag);
-    char *json = get_by(url, &code, NU_JSON, &nu.cancel);
+    char *json = get_by(url, &code, NU_JSON, &nu.cancel, 0);
     int found = json != 0, listed = netupdate_asset(json, NU_ASSET, &size, want);
     free(json);
     if (nu.cancel) return NU_CANCELLED;
@@ -1055,6 +1075,8 @@ void netupdate_poll(void) {
 #define SH_LIST SH_DIR "/sources.list" /* the last list fetched, for the page offline */
 #define SH_LIST_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list"
 #define SH_ICONS_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/assets/icons/store"
+#define ICON_LIST_MAX (16u << 10) /* 199 repository lines and the sheet's digest */
+#define ICON_SHEET_MAX (1u << 20)
 #define SH_CUSTOM SD_POD "/custom-sources.list" /* the user's own, never fetched or copied */
 #define TH_REPO "DiamondBond/q2-pod-themes"     /* the themes' list and their releases */
 #define TH_URL "https://raw.githubusercontent.com/" TH_REPO "/main/themes.list"
@@ -1131,7 +1153,7 @@ unsigned file_mode(const char *path) {
     return __xstat(3, path, info) ? 0 : info[5] & 0170000;
 }
 
-static char *get(const char *url, long *code) { return get_by(url, code, SH_JSON, &sh.cancel); }
+static char *get(const char *url, long *code) { return get_by(url, code, SH_JSON, &sh.cancel, 0); }
 
 /* The release's tag (also a->latest), its zip's URL and size, and its SHA-256, "" where GitHub
  * gives none. */
@@ -1295,34 +1317,63 @@ static int sh_tagged(const shelf_app *a) {
     return tag[1] ? ST_UPDATE : -1;
 }
 
-/* Only the last line names the sheet. Its line ending is optional, LF from get, NUL from lines. */
-static const char *icons_digest(const char *list, unsigned n, char end) {
-    if (n && list[n - 1] == end) --n;
-    if (n < 64 || (n > 64 && list[n - 65] != end) || !sha_digits(list + n - 64)) return 0;
-    return list + n - 64;
+typedef struct {
+    const char *digest;
+    unsigned squares;
+} icon_sheet;
+
+/* Only the last line names the sheet. Each line before it needs a square after the fallback. */
+static icon_sheet icons_index(const char *list, unsigned n) {
+    if (n && list[n - 1] == '\n') --n;
+    if (n < 64 || (n > 64 && list[n - 65] != '\n') || !sha_digits(list + n - 64))
+        return (icon_sheet){ 0 };
+    unsigned squares = 1;
+    for (unsigned i = 0; i < n - 64; ++i) {
+        if (!list[i]) return (icon_sheet){ 0 };
+        squares += list[i] == '\n';
+    }
+    return (icon_sheet){ list + n - 64, squares };
 }
 
-/* Check again when building rows, even offline. A cut can leave either file older than the other.
- * Bound the read on the UI thread and the whole image demo decodes, eight 40 px squares across. */
-static int icons_match(const char *path, const char *digest) {
+/* How many 40 px squares the named sheet holds, zero for a different or unusable sheet.
+ * Bound the read on the UI thread and the whole image demo decodes. */
+static unsigned sheet_squares(const char *path, const char *digest) {
     char hex[65];
     unsigned n;
     int w = 0, h = 0;
-    return digest && (unsigned long)file_size(path) <= (1u << 20) && picture_size(path, &w, &h) &&
-           w == 320 && h > 0 && h <= 1024 && !(h % 40) && netupdate_sha256(path, hex, &n) &&
-           !memcmp(hex, digest, 64);
+    if ((unsigned long)file_size(path) > ICON_SHEET_MAX || !picture_size(path, &w, &h) ||
+        w != 320 || h <= 0 || h > 1024 || h % 40 || !netupdate_sha256(path, hex, &n) ||
+        memcmp(hex, digest, 64))
+        return 0;
+    return (unsigned)h / 40 * 8;
+}
+
+/* Verify the pair even offline. A cut can leave either file older than the other. */
+static char *icons_load(unsigned *n) {
+    char *list = read_all(STORE_ART ".list", ICON_LIST_MAX, n);
+    if (!list) return 0;
+    icon_sheet sheet = icons_index(list, *n);
+    if (!sheet.digest || sheet_squares(STORE_ART ".png", sheet.digest) < sheet.squares) {
+        free(list);
+        return 0;
+    }
+    *n = sheet.digest - list;
+    split_lines(list, *n);
+    return list;
 }
 
 /* Keep the list out of use while changing the sheet. If the card refuses the move, put it back.
  * A failed restore leaves the backup alone and the rows without icons until the next check. */
-static int icons_replace(const char *digest) {
+static int icons_replace(icon_sheet sheet) {
     long code = 0;
     card_mkdir(SD_STORE);
     void *f = fopen(STORE_ART ".tmp", "wb");
     if (!f) return 0;
-    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, 0, &code, &sh.cancel, 0) && code == 200 &&
-             !ferror(f) && !fflush(f) && !fsync(fileno(f));
-    if (fclose(f) || !ok || sh.cancel || !icons_match(STORE_ART ".tmp", digest)) return 0;
+    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, ICON_SHEET_MAX, &code, &sh.cancel, 0) &&
+             code == 200 && !ferror(f) && !fflush(f) && !fsync(fileno(f));
+    if (fclose(f) || !ok || sh.cancel ||
+        sheet_squares(STORE_ART ".tmp", sheet.digest) < sheet.squares)
+        return 0;
     int saved = !card_absent(STORE_ART ".list");
     if (saved && rename(STORE_ART ".list", STORE_ART ".list.old")) return 0;
     if ((saved && !sync_file(SD_STORE)) || rename(STORE_ART ".tmp", STORE_ART ".png")) {
@@ -1330,20 +1381,31 @@ static int icons_replace(const char *digest) {
         return 0;
     }
     unlink(STORE_ART ".list.old");
-    return sync_file(STORE_ART ".png") && sync_file(SD_STORE);
+    sync_file(STORE_ART ".png");
+    sync_file(SD_STORE);
+    return 1;
 }
 
 /* Each fresh catalogue gets store.list. Only fetch store.png if its digest has changed. */
 static void icons_fetch(void) {
     long code = 0;
-    char *list = get(SH_ICONS_URL ".list", &code);
+    char *list = get_by(SH_ICONS_URL ".list", &code, SH_JSON, &sh.cancel, ICON_LIST_MAX);
     if (!list) return;
     unsigned n = strlen(list);
-    const char *digest = icons_digest(list, n, '\n');
-    if (digest && !sh.cancel) {
-        if (!icons_match(STORE_ART ".png", digest) && !icons_replace(digest))
-            unlink(STORE_ART ".tmp");
-        else if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
+    icon_sheet sheet = icons_index(list, n);
+    unsigned have = 0;
+    if (sheet.digest && !sh.cancel) {
+        have = sheet_squares(STORE_ART ".png", sheet.digest);
+        if (!have) {
+            /* The rename took effect even if a final sync failed. Check what reads back. */
+            if (icons_replace(sheet))
+                have = sheet_squares(STORE_ART ".png", sheet.digest);
+            else
+                unlink(STORE_ART ".tmp");
+        }
+    }
+    if (have && have >= sheet.squares) {
+        if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
             sync_file(STORE_ART ".list");
             sync_file(SD_STORE);
         } else
@@ -1397,7 +1459,7 @@ static int check(void) {
     if (m < TH_CAP && shelf_themes_read(themes, &one, 1))
         cache_save(TH_LIST, SD_POD "/themes.list", themes, m);
     free(themes);
-    if (fresh) icons_fetch();
+    if (fresh && !sh.cancel) icons_fetch();
     sh.n = n;
     /* one handle for the apps' requests, all to github.com */
     void *head = 0;
@@ -1952,9 +2014,7 @@ static void sh_rows(void) {
         /* A check can replace the sheet under a tab change. Wait for the worker's end. */
         unsigned bytes = 0;
         image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
-        char *icons = sh.job != JOB_CHECK && sh.tab != 2 ? lines(STORE_ART ".list", &bytes) : 0;
-        if (icons && !icons_match(STORE_ART ".png", icons_digest(icons, bytes, 0)))
-            free(icons), icons = 0;
+        char *icons = sh.job != JOB_CHECK && sh.tab != 2 ? icons_load(&bytes) : 0;
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
