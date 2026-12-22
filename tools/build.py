@@ -685,6 +685,14 @@ BT_SILENCE_SITES = ((0x41463c, 0x8e460030, 'j', 'timeout'), (0x414664, 0x0000282
 # platform_init's crash watchdog forks pgrep every 2 s; 10 s is still quick to reboot a dead UI.
 WATCHDOG = 'usr/bin/checkappprocess.sh'
 DAC_CODEC = 'module_driver/codec_cs43131.ko'
+DAC_NO_BOOST = 'module_driver/codec_cs43131_no_boost.ko'
+DAC_LOADER = 'module_driver/codec_cs43131.sh'
+# S10 has mounted /mnt/data. Only an explicit Off selects the quieter tables at S11.
+DAC_HOOK = (b'insmod codec_cs43131.ko ',
+            br'''dac=codec_cs43131.ko
+boost=$(awk '/^\[/ {pod = ($0 == "[Q2POD]")} pod && /^DACBOOST=/ {print}' /mnt/data/config.ini 2>/dev/null)
+[ "$boost" = DACBOOST=0 ] && dac=codec_cs43131_no_boost.ko
+insmod "$dac" ''')
 AIC = 'module_driver/soc_aic.ko'
 MSC = 'module_driver/soc_msc.ko'
 PTHRES = 'usr/lib/ts/pthres.so'
@@ -2969,6 +2977,14 @@ def patch_pthres(raw):
         struct.pack_into('<I', image, at, 0x26800000 | reg << 16 | ((24 - 0xbe0) & 0xffff))
     return bytes(image)
 
+def dac_no_boost(module):
+    """Clear only +1dB_EN in both HP_OUT_CTL_1 entries, before the headphone drivers power up."""
+    image = bytearray(module)
+    for at in (0x2ee0, 0x2fe8):
+        check(struct.unpack_from('<2I', module, at-4) == (0x80000, 0x31), 'Unexpected CS43131 output level')
+        image[at] = 0x30
+    return bytes(image)
+
 def patch_dac_filter(raw):
     """V1.39 only. Retain the module's layout, stock I²C helper and both callers of dac_set_filter."""
     check(sha(raw) == '43c95bb3f92e07f9461007b5de3b304fe3670025bbe6c2226d18864b3d3101f5',
@@ -4182,7 +4198,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
     (out/'bluetoothd').write_bytes(zero_pdr(once(patch_avrcp(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
-    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
+    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (DAC_LOADER, DAC_HOOK),
+                       (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
     check(jpeg_size(logo_data) == (320, 375), 'Logo must be 320x375 like the stock splash')
@@ -4197,6 +4214,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       (S90PLAY.encode(), out/'S90play'), (S11LOGO.encode(), out/'S11logo'),
                       (BLUEALSA2.encode(), out/'bluealsa2'), (BLUETOOTHD.encode(), out/'bluetoothd'), (DEFAULT_CONFIG.encode(), out/'config.ini'),
                       (SD_MOUNT.encode(), out/'add_removesd.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
+                      (DAC_LOADER.encode(), out/'codec_cs43131.sh'),
                       (PASSWD.encode(), out/'passwd'), (GROUP.encode(), out/'group'),
                       (LOGO.encode(), logo)):
         p = swap_inode(p, path, src)
@@ -4247,7 +4265,10 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     for t in themes:  # a theme on another's art draws its names, as that one does
         for n, d in theme_images(t).items():
             check(drawn.setdefault(xx+n+'.png', (xx+'list_tidal.png', d))[1] == d, f'{t["id"]}: {n} is another theme\'s, drawn otherwise')
+    dac = patch_dac_filter(cat(DAC_CODEC))
     for path, (like, data) in {**{xx+n: (xx+l, d) for n, (l, d) in icons.items()}, **pages, **drawn,
+                               DAC_NO_BOOST: (DAC_CODEC, dac_no_boost(dac)),  # copy the stock inode before swapping it
+                               DAC_CODEC: (DAC_CODEC, dac),
                                'etc/init.d/S12usbcharge': ('etc/init.d/S20urandom', (ROOT/'patch/usb_charge.sh').read_bytes()),
                                HELPER: (HELPER_LIKE, compile_helper(out, cat, 'video', 'q2video', HELPER_LIBS)),
                                MPRIS: (HELPER_LIKE, compile_helper(out, cat, 'mpris', 'q2mpris', MPRIS_LIBS)),
@@ -4278,7 +4299,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         removed.append(line.group().split()[:6])
         p = p[:line.start()]+p[line.end():]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
-                            (DAC_CODEC, patch_dac_filter, 'codec_cs43131.ko'),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),

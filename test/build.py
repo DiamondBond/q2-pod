@@ -823,6 +823,23 @@ def dac_filter(module):
     assert run(4, 1, clock=0) == 1 and not writes
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
+def dac_loader(stock, installed):
+    """Run S11's codec script with insmod reporting the module and its arguments."""
+    import pathlib, subprocess, tempfile
+    from build import DAC_CODEC, DAC_HOOK, DAC_NO_BOOST
+    assert installed == stock.replace(*DAC_HOOK)
+    script = installed.replace(b'/mnt/data/config.ini', b'config.ini').replace(b'insmod ', b'echo insmod ')
+    with tempfile.TemporaryDirectory() as tmp:
+        config = pathlib.Path(tmp)/'config.ini'
+        def load(): return subprocess.check_output(['sh', '-c', script], cwd=tmp)
+        assert load() == stock  # first boot or reset
+        for settings in ('[PLAYSET]\nGAIN=0\n', '[Q2POD]\nDACBOOST=1\n', '[Q2POD]\nDACBOOST=bad\n',
+                         '[Q2POD]\n[SYSSET]\nDACBOOST=0\n'):
+            config.write_text(settings)
+            assert load() == stock
+        config.write_text('[Q2POD]\nDACBOOST=0\n[SYSSET]\n')
+        assert load() == stock.replace(pathlib.Path(DAC_CODEC).name.encode(), pathlib.Path(DAC_NO_BOOST).name.encode())
+
 def check_avrcp(daemon):
     """The packaged handlers with one live player and a receiver."""
     import struct
@@ -1092,9 +1109,15 @@ def validate_assets(directory):
         assert read('rootfs.squashfs', xx+name) == (ROOT/'assets/icons'/name).read_bytes(), name
     for name in STOCK_NAMED_ICONS:  # stock V1.39's Album Wall card icons have Cover Flow's names: ours take their place
         assert name in ICONS and changed[xx+name] == dict(original_sha256=sha(read('stock.squashfs', xx+name)), sha256=sha((ROOT/'assets/icons'/name).read_bytes()))
+    from build import DAC_LOADER, DAC_NO_BOOST
     old, new = read('stock.squashfs', DAC_CODEC), read('rootfs.squashfs', DAC_CODEC)
     assert changed[DAC_CODEC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_dac_filter(old) and len(new) == len(old)
+    dac_loader(read('stock.squashfs', DAC_LOADER), read('rootfs.squashfs', DAC_LOADER))
+    # The default keeps stock's +1dB_EN. Off changes only that bit in the two init tables.
+    boosted, quiet = (struct.pack('<2I', 0x80000, v) for v in (0x31, 0x30))
+    assert old.count(boosted) == new.count(boosted) == 2
+    assert read('rootfs.squashfs', DAC_NO_BOOST) == new.replace(boosted, quiet)
     dac_filter(new)
     old, new = read('stock.squashfs', AIC), read('rootfs.squashfs', AIC)
     assert changed[AIC] == dict(original_sha256=sha(old), sha256=sha(new))

@@ -360,6 +360,17 @@ def test_pressure_filter_requires_the_exact_stock_library(monkeypatch):
     assert struct.unpack_from('<I', patched, 0x968)[0] == 0x24040024  # allocate 36 bytes per reader
 
 
+def test_dac_boost_off_requires_both_stock_output_levels():
+    module = bytearray(0x3000)
+    for at in (0x2ee0, 0x2fe8):
+        with pytest.raises(ValueError, match='Unexpected CS43131 output level'):
+            build.dac_no_boost(module)
+        struct.pack_into('<2I', module, at-4, 0x80000, 0x31)
+    quiet = build.dac_no_boost(module)
+    assert module[0x2ee0] == module[0x2fe8] == 0x31
+    assert quiet[0x2ee0] == quiet[0x2fe8] == 0x30
+
+
 def test_dac_filter_refuses_an_unknown_module_or_a_function_that_would_not_fit(monkeypatch):
     raw = bytes(0x8000)
     with pytest.raises(ValueError, match='Unexpected CS43131 module'):

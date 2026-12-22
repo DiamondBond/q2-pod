@@ -2388,7 +2388,7 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
     ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Swap L/R']),
-    ('Audio Output', ['s8', 's1', 's4', 's5']),
+    ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
                            'Tags & Sorting', 'Folder Root', 'Folder Album Cover']),
 ])
@@ -2438,6 +2438,23 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
     assert len(again.children) == 9  # the next open is the main page again
+
+
+@pytest.mark.parametrize('saved,shown', [(None, 'On'), (b'1', 'On'), (b'0', 'Off'), (b'bad', 'On')])
+def test_dac_boost_keeps_the_running_level_if_the_save_fails(fw, saved, shown):
+    from test_nav_display_library import Prompts
+    config = {} if saved is None else {'DACBOOST': saved}
+    ui, win, view, _, _ = settings_page(fw, CLASSIC, 'playset_page', 'scroll_view_playset', **config)
+    fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')['PLAY_OUTPUT']
+    playset(fw, ui, view)
+    fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    boost = row(ui, view, 'DAC Boost (+1 dB)')
+    assert value(ui, boost) == shown and not fw.calls('write_int_config')
+    prompts = Prompts(fw, 10)
+    fw.mock('write_int_config', lambda *_: -1)
+    click(ui, boost)
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save setting']
+    assert value(ui, boost) == shown and not fw.calls('stock_reboot_trampoline')
 
 
 def test_artists_toggles_stocks_artist_type(fw):

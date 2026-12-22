@@ -8,11 +8,21 @@ assert icons==['playset_gapless','playset_memplay','playset_maxvol','playset_bal
 for i in range(1,6):
     assert m.handler(m.nodes[rows[i]]['children'][0],O['EVT_CLICK'])==(payload_syms['playset_open'],i)
     assert click(i)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
-for sub,order in [(PLAY_RESUME,[6,13,12,14]),(PLAY_CHANNELS,[10,13,14,15]),(PLAY_OUTPUT,[8,1,4,5]),(PLAY_VOLUME,[13,14,0,9,15])]:
+for sub,order in [(PLAY_RESUME,[6,13,12,14]),(PLAY_CHANNELS,[10,13,14,15]),(PLAY_OUTPUT,[8,1,13,4,5]),(PLAY_VOLUME,[13,14,0,9,15])]:
     m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=sub)
     assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==order
 assert texts()==['playset_maxvol','playset_bootvol','Night Listening: Off']
 assert [click(0),m.opened[-1],click(1),m.opened[-1]]==[[],('playset/maxvol_page',None),[],('playset/bootvol_page',None)]
+# DAC Boost starts on. Only a confirmed restart changes the next boot's choice.
+for config,on in (({},1),({'DACBOOST':'0'},0),({'DACBOOST':'1'},1)):
+    m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_OUTPUT,cls=RestartMachine)
+    assert texts()==['DAC Boost (+1 dB)'] and icons==['playset_gain']
+    assert switch_image(m,rows[0])==('switch_on' if on else 'switch_off')
+    m.handlers[payload_syms['stock_reboot_trampoline']]='stock_reboot'
+    for answer in (0,10):
+        m.prompts=[]; m.answer=answer
+        assert click(0)==([(1-on,'Q2POD','DACBOOST')] if answer else []) and m.prompts==['Restart to apply?']
+        assert [c[0] for c in m.calls if c[0] in ('write_int_config','stock_reboot')]==(['write_int_config','stock_reboot'] if answer else [])
 # Enlarged Album Art, now in Now Playing, still flips stock's byte and key.
 m,rows,texts,icons,click=settings_page('display','scroll_view_display',sub=DISPLAY_PLAYING)
 assert texts()[4]=='playset_covermode'

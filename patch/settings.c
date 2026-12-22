@@ -1009,6 +1009,16 @@ static int playset_open(void *ctx, event_t *event) {
     playset_sub = 0;
     return 0;
 }
+/* The CS43131 takes its boost at power-up. Leave the running setting alone until the
+ * restart, when codec_cs43131.sh loads the chosen initialisation tables. */
+static int dac_boost_click(void *ctx, event_t *event) {
+    if (shelf_hold_restart() || !restart_asked()) return 0;
+    if (write_int_config(!ctx, "Q2POD", "DACBOOST"))
+        toast(tr("Could not save setting"));
+    else
+        ringnav_reboot();
+    return 0;
+}
 int ringnav_audioset(widget_t *win, void *ctx) {
     static const unsigned char page[] = {
         PLAY_VOLUME,   /* Gain */
@@ -1069,7 +1079,12 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         pod_row(view, POD_CROSSFEED, "playset_balance");
         swap_row(list_row(view, "playset_balance", swap_click, 0));
     } else if (sub == PLAY_OUTPUT) {
-        static const unsigned char order[] = { 3, 0, 1, 2 }; /* Require Output first */
+        static const unsigned char order[] = { 3, 0, 4, 1, 2 }; /* boost after Digital Filters */
+        char saved[256];
+        q2pod_read("DACBOOST", saved);
+        int boost = strcmp(saved, "0") != 0;
+        list_toggle(list_row(view, "playset_gain", dac_boost_click, (void *)(long)boost),
+                    tr("DAC Boost (+1 dB)"), boost);
         reorder(view, order, sizeof order);
     } else if (sub == PLAY_LIBRARY) {
         pod_row(view, POD_ALBUM_GRID, "playset_covermode");

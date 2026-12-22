@@ -1161,6 +1161,7 @@ def test_local_preferences_and_accounts_do_not_change_the_backup(saved):
     files = q.flash.files
     original = files[BACKUP]
     files[CONFIG] = (PREFS.replace(b'VOLUME=35', b'VOLUME=12').replace(b'GAIN=1', b'GAIN=0')
+                     .replace(b'[Q2POD]\n', b'[Q2POD]\nDACBOOST=0\n')
                      .replace(b'STANDBYMODE=1', b'STANDBYMODE=0') + b'SHORTCUT=2\nPINNED_APP=alpha\n')
     q.tap('Export Settings')
     assert CONFIRM in q.dialogs and said == ['Settings saved to SD card'] * 2
@@ -1183,12 +1184,12 @@ def test_import_restores_portable_values_and_preserves_other_keys(saved):
     q, said = saved
     files = q.flash.files
     files[CONFIG] = (b'[PLAYSET]\nVOLUME=12\nMAXVOLUME=42\nGAIN=0\nGAPLESS=0\n'
-                     b'[SYSSET]\nWIFI=1\nSTANDBYMODE=0\n[Q2POD]\nSETUP=0\nEQOUTPUT=1\nSMARTWIFI=1\n' + PERSONAL)
+                     b'[SYSSET]\nWIFI=1\nSTANDBYMODE=0\n[Q2POD]\nSETUP=0\nEQOUTPUT=1\nDACBOOST=0\nSMARTWIFI=1\n' + PERSONAL)
     q.tap('Import Settings')
     assert q.dialogs[-1] == CONFIRM and len(q.fw.calls('stock_reboot_trampoline')) == 1
     text = files[CONFIG]
     assert PERSONAL in text and b'VOLUME=12\nMAXVOLUME=42\nGAIN=0\n' in text and b'WIFI=1\n' in text
-    assert b'SETUP=0\nEQOUTPUT=1\n' in text and b'SMARTWIFI' not in text
+    assert b'SETUP=0\nEQOUTPUT=1\nDACBOOST=0\n' in text and b'SMARTWIFI' not in text
     for value in (b'GAPLESS=1', b'MEMORYPLAY=2', b'TIME24H=1', b'STANDBYMODE=0', b'WHEELSENSITIVITY=90',
                   b'MONO=3', b'PLAYLISTCF=0', b'HIDEAPPS=1', b'VOLGUARD=1', b'THEME=1', b'ROWART=0', b'TIMETITLE=2'):
         assert text.count(value + b'\n') == 1
