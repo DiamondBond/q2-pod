@@ -93,7 +93,7 @@ HOOKS = {
     'main_loop_sleep_default': (0x660420, 'ringnav_sleep', 'sleep'),
     # The screen's flush (patch/rotate.c): each changed rectangle turned into the framebuffer a word a pixel
     'rotate_bgra8888_image': (0x6e5150, 'ringnav_rotate', 'rotate'),
-    # Text and pictures (patch/raster.c): a character's cached glyph found, inked, and every icon and cover blended
+    # Text and pictures (patch/raster.c): glyph lookup and ink, and pictures that need blending
     'glyph_cache_lookup': (0x6b6ac4, 'ringnav_glyph_lookup', None),
     'lcd_mem_draw_glyph': (0x6a9ef4, 'ringnav_draw_glyph', 'draw_glyph'),
     'blend_image_bgra8888_rgba8888': (0x6ccd74, 'ringnav_blend', 'blend_rgba'),
@@ -141,6 +141,8 @@ HOOKS = {
     'systemset_display_page_init': (0x4c7268, 'ringnav_display', 'display'),
     # Network: card apps whose q2app says row=network (a VPN) after stock's rows (addon.c)
     'systemset_netservice_page_init': (0x4cd60c, 'ringnav_netservice', 'netservice'),
+    # Network Services: on link loss, join the DLNA receiver off the UI thread (netservice.c).
+    'dmr_mainscheduling': (0x514bb4, 'ringnav_dmr_poll', 'dmr_poll'),
     # Lock screen (patch/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
     # page's Clock row and the built-ins' thumbnails, and the lock window's wallpaper and Large clock
     'get_screensaver_image': (0x509144, 'lockscreen_images', 'saverlist'),
@@ -1157,9 +1159,10 @@ HOST_UART = (0x5389c0, 0x0320f809, 0)
 # (jalr $25) becomes jal to its payload function (tidal.c), which parks the thread: Tidal's wakes once
 # per track URL asked for, Baidu's never.
 STREAM_POLL_CALLS = ((0x480738, 'ringnav_baidu_poll'), (0x487324, 'ringnav_tidal_poll'))
-# device_standby's system("umount /mnt/mmc"), whose result stock ignores before rmmod soc_msc: its
-# jalr goes to system.c's ringnav_standby_umount, the command still in $a0 from the delay slot.
-STANDBY_UMOUNT = 0x505e5c
+# device_standby's and usbmode_page_init's system("umount /mnt/mmc"), whose result stock ignores before rmmod soc_msc
+# and while a computer has the card: each jalr goes to system.c's ringnav_card_umount, the command still in $a0 from
+# the delay slot.
+CARD_UMOUNTS = (0x505e5c, 0x546b48)
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
@@ -2606,6 +2609,7 @@ FUNCTIONS = {
  'wifi_switch': ('int', 'int'),
  'networkGetConnectStatus': ('int', 'void'),  # 0 no link (networkStop), above 0 connected
  'mclGetPlayType': ('int', 'void'),  # the queue's type: 2, 3, 0xf1 and 0xf2 stream (on_wm_timer_networkstatus)
+ 'dmrStopService': ('int', 'void'),  # netservice.c: the worker after a disconnect
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
@@ -3846,6 +3850,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, stamp, 0x0320f809, jal(ps['ringnav_glyph_added']), 'a cached glyph is stamped by a count')
     for name, words in PIXEL_LEAVES.items():
         check_words(patched, syms[name], words, f'{name}: a one-pixel blend')
+    # stb_load_image: compare the channel count ($v0) with 3 ($v1) instead of the requested format ($a0).
+    # Expand RGB straight to the canvas's BGRA. Four channels keep bitmap_init_rgba8888's row copy.
+    patch_word(patched, 0x698380, 0x14830008, 0x14430008, 'stb_load_image: RGB to BGRA8888')
     # style_get_color's own bal style_get_gradient, returning to STYLE_COLOR_GRADIENT_RET, stays unmapped.
     ret = inc('STYLE_COLOR_GRADIENT_RET')
     check(word(patched, ret - 8) == branch(0x04110000, ret - 8, GRADIENT_LEAF[1]),
@@ -4031,8 +4038,20 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *HOST_UART, 'AT commands on a USB serial adapter are not read')
     for address, name in STREAM_POLL_CALLS:
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'stream threads park while idle')
-    patch_word(patched, STANDBY_UMOUNT, 0x0320f809, jal(ps['ringnav_standby_umount']),
-               "Standby's unmount waits for the card")
+    # The monitor can still say connected after wlan0 has lost its address. On networkGetIPAddr
+    # failure (v0=0), skip the start and the running flag. Make room for beqz by using the 1
+    # dmrStartService itself returns. Only the disconnect's stop goes to netservice.c.
+    start, idle, lost = 0x514d48, 0x514dfc, 0x514dec
+    check_words(raw_demo, start - 20, (lw['networkGetIPAddr'], 0x0320f809, 0xafa00074, 0x3405d924, 0x8fbc0020,
+                lw['dmrStartService'], branch(0x04110000, start + 4, syms['dmrStartService']), 0x02002025,
+                0x24020001, 0x8fbc0020, 0xae220000), 'DLNA address and start')
+    check(word(raw_demo, syms['dmrStartService'] + 36) == 0x24020001, 'DLNA start must return 1')
+    struct.pack_into('<4I', patched, fileoff(raw_demo, start), branch(0x10400000, start, idle),
+                     lw['dmrStartService'], 0x0320f809, 0x02002025)
+    patch_word(patched, lost, branch(0x04110000, lost, syms['dmrStopService']), jal(ps['dlna_disconnect']),
+               'DLNA disconnect waits for the receiver on a worker')
+    for address in CARD_UMOUNTS:
+        patch_word(patched, address, 0x0320f809, jal(ps['ringnav_card_umount']), "the card's unmount waits for it")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
           "online id3: expected the REC_COVER load in the cover call's delay slot")
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")

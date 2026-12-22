@@ -426,14 +426,25 @@ int addon_is_bar_icon(const char *name) {
            tk_str_end_with(f, ".png");
 }
 
+/* Only a regular pid file owned by root with a single name can stop a root=1 app.
+ * For all other files, including links, check the process owner. */
+static int may_stop(const char *file, int p) {
+    unsigned st[36] = { 0 }; /* o32 struct stat: mode, link count and uid are words 5 to 7 */
+    char proc[24];
+    if (!__lxstat(3, file, st) && (st[5] & 0170000) == 0100000 && st[6] == 1 && !st[7]) return 1;
+    snprintf(proc, sizeof proc, "/proc/%d", p);
+    return !__xstat(3, proc, st) && st[7] == APP_UID;
+}
+
 /* A pid file whose loop is gone (crashed, or killed) is removed, so no wait spends its limit on it.
  * The file is the app's (a non-root user's): only its one decimal pid above 1 reaches kill
- * (pid_of), as an int, never the file's words (-9 -1, 1, 0 would signal everything); else it is
- * removed. ponytail: trusts the pid in the file; a loop that died without removing it, its pid
- * since reused, would TERM that process. A flock in run would close this. */
+ * (pid_of), as an int, never the file's words (-9 -1, 1, 0 would signal everything), and only if
+ * may_stop; else it is removed. ponytail: a loop that died without removing it, its pid since
+ * reused by another app (by anything, for a root=1 app), would TERM that process. A flock in run
+ * would close this. */
 static void stop_cmd(const char *pid, char *cmd, unsigned n) {
     int p = pid_of(pid);
-    if (p)
+    if (p && may_stop(pid, p))
         snprintf(cmd, n, "kill %d 2>/dev/null || rm -f %s", p, pid);
     else
         snprintf(cmd, n, "rm -f %s", pid);

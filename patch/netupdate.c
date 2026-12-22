@@ -948,9 +948,10 @@ static int wait_done(const void *unused) {
         tk_snprintf(s, sizeof s, tr("Needs %u MB more space"), nu.need), toast(s);
     else if (state != NU_DONE)
         toast(tr(said[state]));
-    else if (nu.label)
+    else if (nu.label && !nu.cancel && card_mounted())
         fwupdate_tf(); /* stock's TF card update: its battery check and confirm */
     else
+        /* USB storage may have taken the card and returned it since the worker finished. */
         toast(tr("Update downloaded: use TF card update"));
     return 0;
 }
@@ -987,6 +988,17 @@ static int online_click(void *ctx, event_t *event) {
 static int label_gone(void *ctx, event_t *event) {
     if (nu.label == ctx) nu.label = 0, nu.cancel = nu.cancel ? nu.cancel : 2;
     return 0;
+}
+
+#define NU_AWAY_MS 10000 /* leave time for the other USB waits under the watchdog */
+
+/* USB storage opens over System Update, so label_gone won't run. Keep the part unless a press
+ * already cancelled it. Wait for the worker to close it and leave the join to wait_done.
+ * ponytail: a worker stalled past NU_AWAY_MS can still write while USB has the card. */
+void netupdate_card_away(void) {
+    if (nu.state == NU_IDLE) return;
+    if (!nu.cancel) nu.cancel = 2;
+    for (int k = 0; nu.state == NU_RUNNING && k < NU_AWAY_MS / 100; ++k) usleep(100000);
 }
 
 /* systemset_fwupdate_page_init: stock's two rows (0x4c8760), each button named by its index, which

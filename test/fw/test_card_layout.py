@@ -89,8 +89,12 @@ def test_an_existing_card_moves_only_known_files_once(fw):
     card.mount()
     want = {**keep, MOUNTS: RW, **{POD + k: v for k, v in moves.values()}}
     assert card.files == want
+    # FAT can lose any rename after the last sync on a power cut.
+    assert card.commands() == [b'sync'] and card.log[-1] == ('system', b'sync')
     card.again()
-    assert card.files == want and not card.of('rename')
+    assert card.files == want and not card.of('rename') and not card.commands()
+    scan(fw)
+    assert APP + b'q2-foo' in [a.bin for a in ap(fw).a[:ap(fw).n]]
     fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
     assert card.files[b'/mnt/data/boot-logo.jpg'] == want[POD + b'boot/boot-logo.jpg']
     assert card.files[b'/mnt/data/q2pod-theme'] == want[POD + b'theme.txt']
@@ -120,6 +124,23 @@ def test_read_only_busy_full_then_swapped_over_usb(fw):
     card.away()
     card.files = {MOUNTS: RW, OLD + b'q2app': b'name=Other\n', OLD + b'q2-foo': b'other'}
     assert scan(fw) == 1 and ap(fw).n == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+
+
+@pytest.mark.parametrize('source, files', [
+    (b'.foo', {b'.foo/q2app': PORTABLE, b'.foo/q2-foo': b'app'}),
+    (b'Q2Pod/themes/slate', {b'Q2Pod/themes/slate/theme.txt': LIGHT}),
+    (b'.q2/staging', {b'.q2/staging/foo.part': b'part'}),
+    (b'.q2/apps/foo.tag', {b'.q2/apps/foo.tag': b'1'}),
+    (b'.ratings.tsv', {b'.ratings.tsv': b'rated'}),
+])
+def test_a_failed_move_syncs_only_on_the_mount_that_retries_it(fw, source, files):
+    card = Volume(fw, {ROOT + k: v for k, v in files.items()})
+    card.blocked.add(ROOT + source)
+    card.mount()
+    assert not card.of('rename') and not card.commands()
+    card.blocked.clear()
+    card.again()
+    assert card.of('rename')[0][0] == ROOT + source and card.commands() == [b'sync']
 
 
 @pytest.mark.parametrize('flag', [b'', b'relocatable=0', b'relocatable=10', b'relocatable=1x', b'otherrelocatable=1'])

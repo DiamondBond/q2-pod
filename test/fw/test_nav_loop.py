@@ -707,7 +707,7 @@ def test_the_cards_volume_is_its_largest_partition(fw, parts, dev):
 
 @pytest.mark.parametrize('fails, mounted, gone, tries', [(0, 1, 0, 1), (99, 0, 0, 1), (3, 1, 0, 4), (99, 1, 3, 3),
                                                         (99, 1, 0, 20)])
-def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails, mounted, gone, tries):
+def test_the_cards_unmount_retries_then_remounts_read_only_and_detaches(fw, fails, mounted, gone, tries):
     """A sync, then stock's command each 100 ms while the card is still in /proc/mounts (gone: the try it leaves
     after), up to 20 tries; then the holders' record, the read-only remount, a sync and umount -l, whose result is
     returned."""
@@ -724,7 +724,7 @@ def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails,
         return 7 if cmd == 'umount -l /mnt/mmc' else 0
     fw.mock('fw_system', system)
     fw.mock('fw_usleep', lambda us, *_: log.append(us))
-    result = fw.fn('ringnav_standby_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
+    result = fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
     expect = ['sync'] + [x for i in range(tries) for x in ([100000] if i else []) + ['umount /mnt/mmc']]
     if tries < 20:
         assert log == expect and result == 0
@@ -733,6 +733,46 @@ def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails,
         busy, remount, sync, detach = log[len(expect):]
         assert 'q2-card-busy' in busy and remount == 'mount -o remount,ro /mnt/mmc 2>>/mnt/data/q2-card-busy'
         assert (sync, detach) == ('sync', 'umount -l /mnt/mmc')
+
+
+@pytest.mark.parametrize('end', ['busy', 'mounted', 'removed', 'idle', 'writer', 'standby'])
+def test_only_a_reader_outlasting_usb_storage_needs_another_mount(fw, end):
+    """A detached read-only volume refuses the usual read-write mount until its last reader closes."""
+    clock, usb = Clock(fw), fw.var('g_usblink_status', C.c_ubyte)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    card = Card(fw, {'/proc/partitions': PARTS + b' 179 1 204800 mmcblk4p1\n 179 2 2147245056 mmcblk4p2\n'})
+    mounts, tries = Mounts(fw, card), []
+
+    def system(cmd, *_):
+        cmd = C.string_at(cmd)
+        if cmd == b'umount /mnt/mmc' and end != 'idle':
+            return 256
+        if cmd.startswith(b'mount -o remount,ro') and end == 'writer':
+            return 256
+        if cmd.startswith(b'umount '):
+            mounts.set(False)
+        if cmd.startswith(b'q2mount '):
+            tries.append(cmd)
+            if len(tries) == 1:
+                return 256  # still held on the first poll after disconnect
+            mounts.set(True)
+        return 0
+    fw.mock('fw_system', system)
+    usb.value = 0 if end == 'standby' else 2
+    assert fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc') == 0
+    card.files['/tmp/mmc_add'] = b''
+    logo_poll(fw)
+    assert not mounts.mounted and not tries
+    if end == 'mounted':
+        mounts.set(True)  # stock's mount worked
+    if end == 'removed':
+        del card.files['/tmp/mmc_add']
+    for state in (3, 0, 0):  # USB exit, unplugged, then another poll after the successful retry
+        usb.value = state
+        clock.now += O['CHARGE_POLL_MS']
+        logo_poll(fw)
+    assert tries == ([b'q2mount /dev/mmcblk4p2'] * 2 if end == 'busy' else [])
+    assert mounts.mounted == (end in ('mounted', 'busy'))
 
 
 # The card's copy of the ratings (docs/internals.md#ratings).

@@ -11,21 +11,26 @@
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
-  - The App Store shows each app or game’s icon beside its name. It downloads the icons once and keeps them on the card, so they show offline too.
+  - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.
+  - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
+  - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
+  - When stopping a card app that runs without root access, the Q2 checks that the process belongs to the app user. A wrong process ID can no longer stop the player or a system service.
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
+  - **USB Storage** pauses a **Network Update** download. Press **Network Update** after disconnecting to resume it. USB DAC mode lets the download continue.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
   - With Wi-Fi and Bluetooth both off for 30 seconds, the Wi-Fi chip now switches off too, to save battery. Wi-Fi can take a moment longer to connect when you turn it back on.
-  - Text, icons, covers and wallpapers take less processing time to draw on every screen.
+  - Fixed a freeze that could restart the Q2 when switching Wi-Fi networks with **DLNA** on.
+  - Text, icons, covers and wallpapers take less processing time to draw on every screen, especially covers and wallpapers shown at their original size.
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
 - **2.0.7**:

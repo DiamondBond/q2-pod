@@ -14,6 +14,7 @@ static struct {
                      */
     unsigned card_at;
     int card_read;  /* stock's free space is current for this mount */
+    int usb_retry;  /* USB storage detached a busy card read-only */
     char state[96]; /* the state record last written (state_poll) */
     /* Only a repeat of the failed state record waits to retry. */
     unsigned state_failed, state_failed_at;
@@ -621,12 +622,14 @@ static void standby_poll(void) {
     pw.standby_off = 0;
     if (!g_usbdet_value && mclGetPlayStatus() != 2) navigator_to("poweroff_page");
 }
-/* Standby's card unmount (docs/internals.md#standby-limit): device_standby runs
+/* The card's unmount (docs/internals.md#standby-limit): device_standby runs
  * system("umount /mnt/mmc") 100 ms after it stops the player, ignores the result and removes the
  * card's driver (rmmod soc_msc) next. A file still open on the card (the player letting go of its
  * track, a cover read, an app's download) fails that umount, and the driver's removal leaves the
  * volume marked dirty: the resume's "Volume was not properly unmounted", and whatever was still to
- * be written lost. STANDBY_UMOUNT (tools/build.py) has that call come here, with stock's command:
+ * be written lost. USB storage's page (usbmode_page_init) runs and ignores the same command with
+ * the card exported already, so there the Q2 and the computer would both write to the volume.
+ * CARD_UMOUNTS (tools/build.py) has both calls come here, with stock's command:
  * a sync, then the command again every UMOUNT_WAIT_US while /proc/mounts still has the card
  * (card_mounted), up to UMOUNT_TRIES. Still mounted, what holds it goes to UMOUNT_LOG (/mnt/data:
  * the card is going), the volume is remounted read-only, which writes it out and marks a FAT volume
@@ -635,7 +638,7 @@ static void standby_poll(void) {
 #define UMOUNT_TRIES 20 /* tries, UMOUNT_WAIT_US apart: 2 s at most */
 #define UMOUNT_WAIT_US 100000
 #define UMOUNT_LOG "/mnt/data/q2-card-busy"
-int ringnav_standby_umount(const char *cmd) {
+int ringnav_card_umount(const char *cmd) {
     system("sync");
     for (int i = 0; i < UMOUNT_TRIES; ++i) {
         if (i) usleep(UMOUNT_WAIT_US);
@@ -644,11 +647,14 @@ int ringnav_standby_umount(const char *cmd) {
     /* each process with a file or its directory on the card: pid, name, the links */
     system("for p in /proc/[0-9]*; do l=$(ls -l $p/fd $p/cwd 2>/dev/null | grep /mnt/mmc) && "
            "echo \"${p#/proc/} $(cat $p/comm) $l\"; done > " UMOUNT_LOG " 2>&1");
-    system("mount -o remount,ro /mnt/mmc 2>>" UMOUNT_LOG);
-    /* ponytail: a file still open for writing after 2 s leaves the volume dirty, as stock did; stop
-     * that writer before the unmount if reports show it. */
+    int readonly = !system("mount -o remount,ro /mnt/mmc 2>>" UMOUNT_LOG);
+    /* ponytail: a file still open for writing after 2 s leaves the volume dirty, as stock did, and
+     * under USB storage goes on being written; stop that writer before the unmount if reports show
+     * it. */
     system("sync"); /* the first sync is up to 2 s old; the remount may have been refused */
-    return system("umount -l /mnt/mmc");
+    int result = system("umount -l /mnt/mmc");
+    pw.usb_retry = g_usblink_status == 2 && readonly && !result;
+    return result;
 }
 /* User boot logo (docs/boot.md): the card's LOGO_SRC is kept as LOGO_DST, which the splash shows at
  * power-on, each time the card is mounted (boot, the end of USB storage). A 375x320 one is turned
@@ -802,7 +808,7 @@ int ringnav_mountdev(char *dev) {
             !strncmp(name, "mmcblk4p", 8) && kb > most)
             most = kb, memcpy(best, name, sizeof best);
     if (!most) return stock_mountdev_trampoline(dev);
-    snprintf(dev, 32, "/dev/%s", best); /* both callers' buffers are 64 bytes */
+    snprintf(dev, 32, "/dev/%s", best); /* each caller supplies at least 64 bytes */
     return 1;
 }
 static void logo_poll(void) {
@@ -815,6 +821,15 @@ static void logo_poll(void) {
         return;
     pw.logo_at = now | !now;
     int mounted = g_usblink_status == 2 ? 0 : card_mount();
+    /* A reader can keep the detached volume read-only past USB exit. Retry stock's mount
+     * on the card poll until it succeeds or the card goes. Never remount the old volume rw. */
+    if (pw.usb_retry && (g_usblink_status == 0 || g_usblink_status == 3)) {
+        char cmd[80] = "q2mount ";
+        if (mounted || access("/tmp/mmc_add", 0))
+            pw.usb_retry = 0;
+        else if (ringnav_mountdev(cmd + strlen(cmd)) && !system(cmd))
+            pw.usb_retry = 0, mounted = card_mount();
+    }
     if (!mounted) prepared = 0;
     unsigned long tid;
     if (mounted && !pw.logo_mounted) {

@@ -581,6 +581,25 @@ def test_leaving_the_page_cancels_its_own_download(fw):
     assert gone(5, None) == 0 and nu.cancel == 1  # a press cancelled first: its part goes
 
 
+@pytest.mark.parametrize('pressed', [0, 1])
+@pytest.mark.parametrize('ends', [3, None], ids=['ends', 'stalls'])
+def test_usb_storage_ends_the_download_and_waits_for_its_worker_10_s_at_most(fw, ends, pressed):
+    """The USB page opens over System Update, whose label stays: its hook cancels as leaving the page does (the part kept,
+    unless a press cancelled first) and has the worker end before stock takes the card. A stalled one can't hold the UI
+    loop past the watchdog."""
+    nu, slept, seen = fw.var('netupdate__nu', Nu), [], []
+    nu.state, nu.cancel = NU_RUNNING, pressed
+
+    def usleep(us, *_):
+        slept.append(us)
+        if len(slept) == ends:
+            nu.state = NU_CANCELLED
+    fw.mock('fw_usleep', usleep)
+    fw.mock('stock_usbmode_trampoline', lambda *_: seen.append((nu.state, nu.cancel)) or 0)
+    fw.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(0, 0, 0, 0)
+    assert seen == [(NU_CANCELLED if ends else NU_RUNNING, pressed or 2)] and slept == [100000] * (ends or 100)
+
+
 def test_an_app_by_id(fw):
     apps(fw, b'me/foo', b'me/bar')
     is_ = fw.fn('netupdate__is', C.c_int, C.c_int, C.c_char_p)
@@ -668,9 +687,11 @@ class Card:
             name = C.string_at(path)
             if name not in self.files:
                 return -1
-            C.cast(info, C.POINTER(C.c_uint))[5] = 0o100644
+            st = C.cast(info, C.POINTER(C.c_uint))
+            st[5], st[6], st[7] = 0o100644, 1, 0  # regular file, one link, root
         for stub, fn in (('fw_fopen', fopen), ('fw_fread', fread), ('fw_fseek', fseek), ('fw_fwrite', fwrite), ('fw_rename', rename),
-                         ('fw_unlink', unlink), ('fw_mkdir', mkdir), ('fw_rmdir', rmdir), ('fw_system', system), ('fw___xstat', stat)):
+                         ('fw_unlink', unlink), ('fw_mkdir', mkdir), ('fw_rmdir', rmdir), ('fw_system', system),
+                         ('fw___xstat', stat), ('fw___lxstat', stat)):
             fw.mock(stub, fn)
         fw.mock('fw_ftell', lambda f, *_: self.at[f])
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # card_path's
