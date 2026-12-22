@@ -8651,7 +8651,7 @@ static void centred_way_back(void) {
             assert(more == (at < 900 ? 8 : 0));
             /* outside the shelf's frame, only what changes: the page as long as the ground fades and once more, the bar
                also under the cover, and nothing once that is clear of it */
-            int fading = at < 250 + (full ? 16 : 32); /* under the bar the ms is the last paint's, a tick back */
+            int fading = at < c->land_back_at + 16;
             assert(page_repaints == fading && (!fading || bar_repaints == full));
             if (at == 304) assert(bar_repaints == full);
             if (at > 800) assert(!bar_repaints);
@@ -8693,10 +8693,12 @@ static void centred_way_back_bars(void) {
     c->land_back_ms = shipped.land_back_ms, c->land_back_at = shipped.land_back_at;
     c->land_back_step = shipped.land_back_step, c->land_back_out = shipped.land_back_out;
     static unsigned end[320 * 375];
-    for (int k = 0; k < 18; ++k) {
-        /* wide, tall or a sliver of one column; full screen or not; dark on a colour, Light Mode on a colour, or on its paper */
-        int shape = k % 3, full = k / 3 & 1, half = k / 6, side = full ? 209 : 187, top = full ? 12 : 34, left = (375 - side) / 2;
-        art_w = shape == 1 ? 120 : shape == 2 ? 2 : 160, art_h = shape == 0 ? 120 : 160;
+    static const int sizes[][2] = { { 160, 120 }, { 120, 160 }, { 2, 160 }, { 1, 160 }, { 160, 1 } };
+    for (unsigned s = 0; s < sizeof sizes / sizeof *sizes; ++s) for (int k = 0; k < 6; ++k) {
+        /* Either page in dark or Light Mode on a colour, or in Light Mode on its paper. */
+        int full = k & 1, half = k / 2, side = full ? 209 : 187, top = full ? 12 : 34, left = (375 - side) / 2;
+        art_w = sizes[s][0], art_h = sizes[s][1];
+        int tall = art_w < art_h;
         light = half > 0;
         centred_opened(full, side, half < 2 ? GROUND : 0);
         np_close(np_close_ctx, 0);
@@ -8705,33 +8707,36 @@ static void centred_way_back_bars(void) {
         assert(back);
         unsigned t0 = clock_ms, picture = 0;
         /* one bar's middle and the other's */
-        int at[2][2] = { { left + (shape ? 14 : side / 2), top + (shape ? side / 2 : 16) },
-                         { left + (shape ? side - 15 : side / 2), top + (shape ? side / 2 : side - 17) } };
+        int at[2][2] = { { left + (tall ? 14 : side / 2), top + (tall ? side / 2 : 16) },
+                         { left + (tall ? side - 15 : side / 2), top + (tall ? side / 2 : side - 17) } };
         for (int ms = 0; ms < 250; ms += 16) {
             clock_ms = t0 + (unsigned)ms;
             if (ms) back(0);
-            back_screen(k & 1);
+            back_screen(ms / 16 % 2); /* alternate paint order */
             for (int i = 0; i < 2; ++i) {
                 unsigned p = screen[at[i][1] * 375 + at[i][0]];
                 assert(p == screen[(top + side + 6) * 375 + 187]); /* the shelf, under the cover */
                 if (!ms) assert(p == (half < 2 ? GROUND_BGRA : 0xff000000u | (scheme()->paper & 0xffffffu)));
             }
-            unsigned p = screen[(top + side / 2) * 375 + 187];
+            /* A single row or column lands on texel 79, just short of the centre. */
+            unsigned p = screen[(top + side / 2 - 1) * 375 + 186];
             if (!ms) picture = p;
-            if (shape < 2) assert(p == picture && p != screen[at[0][1] * 375 + at[0][0]]);
+            assert(p == picture && p != 0xff000000u && p != screen[at[0][1] * 375 + at[0][0]]);
         }
-        clock_ms = t0 + 700, back(0), back_screen(0); /* landing: the bars between the paper and black */
+        int x = tall ? 187 - 70 : 187, y = 26 + cfs.top + (tall ? 80 : 10);
+        clock_ms = t0 + 700, back(0), back_screen(0);
+        unsigned bar = screen[y * 375 + x] & 0xffffffu;
+        assert(light ? bar && bar < (scheme()->paper & 0xffffffu) : !bar);
         clock_ms = t0 + 900;
         assert(back(0) == 0);
         back_screen(0);
         memcpy(end, screen, sizeof end);
-        int x = shape ? 187 - 70 : 187, y = 26 + cfs.top + (shape ? 80 : 10);
-        assert(end[y * 375 + x] == 0xff000000u && end[y * 375 + (shape ? 187 + 70 : 187)] == 0xff000000u);
+        assert(end[y * 375 + x] == 0xff000000u && end[y * 375 + (tall ? 187 + 70 : 187)] == 0xff000000u);
         clock_ms += 5000, back_screen(0);
         assert(!memcmp(end, screen, sizeof end));
         centred_closed();
     }
-    /* no landing, so where the picture ends is not known: the shelf's own cover all the way */
+    /* Even without a landing the shelf knows which texels are bars. */
     art_w = 160, art_h = 120, light = 0;
     mem_kb = 1000;
     centred_opened(1, 209, GROUND);
@@ -8739,7 +8744,7 @@ static void centred_way_back_bars(void) {
     np_close(np_close_ctx, 0), top_window = page;
     assert(timer_fn);
     back_screen(0);
-    assert(screen[28 * 375 + 187] == 0xff000000u && screen[28 * 375 + 78] == GROUND_BGRA);
+    assert(screen[28 * 375 + 187] == GROUND_BGRA && screen[28 * 375 + 78] == GROUND_BGRA);
     centred_closed();
     art_w = art_h = 160;
     c->land_back_ms = c->land_back_at = c->land_back_step = c->land_back_out = 0;

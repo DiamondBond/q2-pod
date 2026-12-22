@@ -283,7 +283,8 @@ void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
 void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex);
-void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright);
+void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
+               unsigned bar);
 int cf_floor(float x);
 int cf_round(float x);
 float cf_smooth(float x);

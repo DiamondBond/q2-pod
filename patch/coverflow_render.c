@@ -312,7 +312,8 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
 
 /* A cover whose near and far edges have left its pose, between xl and xr (1/16 px right of the
  * centre line), its height hl to hr (1/256 px) straight across; the shorter edge is the far one. */
-void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright) {
+void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
+               unsigned bar) {
     int lo = (16 * CF_CX + xl) >> 4, hi = (16 * CF_CX + xr) >> 4;
     int left = hr < hl, hf = left ? hr : hl, q = hf > 0 ? cf_art_q(hl + hr - hf, hf, hf) : 256;
     lo = lo < 0 ? 0 : lo, hi = hi >= CF_VIEW_W ? CF_VIEW_W - 1 : hi;
@@ -322,8 +323,14 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
         float p = (float)dx / (float)(xr - xl);
         int k = cf_texel(left ? xr - xl - dx : dx, xr - xl, q);
         k = left ? ART_SIZE - 1 - k : k;
-        column(f, col, tex + k * ART_SIZE, (int)((float)hl + (float)(hr - hl) * p), bright,
-               cf_inset[k]);
+        const unsigned *t = tex + k * ART_SIZE;
+        /* Only padding is clear. Tint it for Centred's return without changing the shelf's copy. */
+        unsigned line[ART_SIZE];
+        if (bar && (!t[0] || !t[ART_SIZE - 1])) {
+            for (int y = 0; y < ART_SIZE; ++y) line[y] = t[y] ? t[y] : bar;
+            t = line;
+        }
+        column(f, col, t, (int)((float)hl + (float)(hr - hl) * p), bright, cf_inset[k]);
     }
 }
 
@@ -530,7 +537,8 @@ void fx_fill(int i, int a, int half) {
     if (half && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS &&
         half_read(album_key(deque_at(cf.albums, (unsigned)a)), buf))
         fx.art[i] = buf, fx.half[i] = 1;
-    else if (art_url(url, (unsigned)a) && cf_decode(url, buf, 1, 0))
+    /* The shelf and flip ignore alpha, so clear bars draw black until Return colours them. */
+    else if (art_url(url, (unsigned)a) && cf_decode(url, buf, 1, CF_CLEAR))
         fx.art[i] = buf;
 }
 

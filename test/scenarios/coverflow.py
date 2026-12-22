@@ -617,9 +617,7 @@ still_flight(); passed()
 # the art's own paint; and closing, the cover flies back, over the bar too from full screen, each frame within the page's budget.
 def paint_of(m,w): m.draws=[]; m.bands=[]; m.call(address=payload_syms['coverflow_paint'],args=(w,m.canvas,0,0),gap=0,clear=False,count=50_000_000); return m.draws
 def centred_flight(full):
-    CONFIG['CLASSIC_NP']='1' if full else '17'; CentredLandMachine.full=full
-    try: m=land_click(CentredLandMachine)
-    finally: del CONFIG['CLASSIC_NP']
+    m=land_click(full)
     side=O['NP_CENT_ART'] if full else 187; h=320 if full else 294; m.advance(1); assert m.top==m.np and landing(m)==1
     d=paint_of(m,m.np); assert [x[3] for x in d]==[(0,0,375,h)] and d[0][4]&1
     m.advance(608); assert landing(m)==1 and not paint_of(m,m.np)

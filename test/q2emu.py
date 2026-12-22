@@ -3,7 +3,7 @@ the machines and helpers its scenarios share. Imported by test/patch.py, test/sc
 test/headset_io.py, with the build directory as argv[1]."""
 import ctypes, hashlib, io, json, math, os, pathlib, re, sqlite3, struct, subprocess, sys, tempfile, weakref
 from functools import cache, cmp_to_key
-from unicorn import Uc, UcError, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_HOOK_INTR, UC_HOOK_MEM_READ
+from unicorn import Uc, UcError, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_HOOK_INTR
 from unicorn.unicorn_py3.unicorn import uclib, uccallback, uc_hook_h, HOOK_CODE_CFUNC  # 2.1.4's own: Machine.hooked registers a C hook
 from unicorn.mips_const import *
 sys.path.insert(0, sys.path[0] + '/../tools')  # tools/ first
@@ -3521,33 +3521,26 @@ def rest_view(m):  # the covers' paint composed: each draw's source rect at its 
 class LandMachine(FlipMachine):
     def hook(self,u,address,size,unused):
         opening=self.handlers.get(address,'')=='c:navigator_to_with_context' and self.text(u.reg_read(REGS[0]))=='playing_page'
+        if opening: ctx=u.reg_read(REGS[1])
         ret=super().hook(u,address,size,unused)
         if opening:
             art=self.node('image','img_cover'); self.np=self.node('window','playing_page',[art]); self.word(art+O['W_PARENT'],self.np)
-            for off,v in (('W_X',O['SPOT_ART_X']),('W_Y',O['NP_IPOD_ART_Y']),('W_W',O['NP_IPOD_ART']),('W_H',O['NP_IPOD_ART']+40)): self.word(art+O[off],v)
-            self.top=self.np; self.stack.append(self.np); self.np_art=art; self.placed(art)
+            self.top=self.np; self.stack.append(self.np); self.np_art=art
+            if self.full is None:
+                place(self,art,O['SPOT_ART_X'],O['NP_IPOD_ART_Y'],O['NP_IPOD_ART'],O['NP_IPOD_ART']+40)
+            else:  # Centred, full screen or under the status bar
+                side=O['NP_CENT_ART'] if self.full else 187
+                place(self,art,(375-side)//2,O['NP_CENT_ART_Y'] if self.full else 8,side,side)
+                place(self,self.np,0,0 if self.full else 26,375,320 if self.full else 294)
+                place(self,self.page,0,26,375,294)
+                self.bar=self.node('window','system_bar'); self.word(syms['system_bar'],self.bar); place(self,self.bar,0,0,375,26)
+                # Let Now Playing record the open layout as it does on the player.
+                init=HOOKS['playing_page_init'][0]; self.handlers[init+12]='stock_playing'
+                assert self.nested(init,self.np,ctx,0,0)==0
         return ret
-    def placed(self,art): pass
-class CentredLandMachine(LandMachine):  # Centred as stock lays it out: full screen, or under the bar; Cover Flow's page 26 down
-    full=1
-    def __init__(self,**kw):
-        super().__init__(**kw); ask=lambda: self.call(address=ps['card_playing_layout'],args=(0,0,0,0),gap=0); reads=[]
-        # Now Playing's own init, which stores its layout (st.np_open_layout), is mocked: the word card_playing_layout reads it from
-        h=self.u.hook_add(UC_HOOK_MEM_READ,lambda u,t,at,size,v,_: reads.append(at) if size==4 else None); assert ask()==1; self.u.hook_del(h)
-        for at in reads:
-            was=self.get(at); self.word(at,1)
-            if was==0 and ask()==0: break
-            self.word(at,was)
-        else: raise AssertionError('np_open_layout not found')
-        b=self.node('window','system_bar'); self.bar=b; self.word(syms['system_bar'],b)
-        for off,v in (('W_X',0),('W_Y',0),('W_W',375),('W_H',26)): self.word(b+O[off],v)
-    def placed(self,art):
-        side=O['NP_CENT_ART'] if self.full else 187; y=O['NP_CENT_ART_Y'] if self.full else 8
-        for off,v in (('W_X',(375-side)//2),('W_Y',y),('W_W',side),('W_H',side)): self.word(art+O[off],v)
-        for w,y,h in ((self.np,0 if self.full else 26,320 if self.full else 294),(self.page,26,294)):
-            for off,v in (('W_X',0),('W_Y',y),('W_W',375),('W_H',h)): self.word(w+O[off],v)
-def land_click(cls=LandMachine):
-    m=classic_light_new(cls); m.stock_load=1; m.open(); flip_click(m); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]
+def land_click(full=None):
+    m=classic_light_new(LandMachine) if full is None else built_with(LandMachine,{'THEME':'1','LIGHT':'1','CLASSIC_NP':'1' if full else '17'})
+    m.full=full; m.stock_load=1; m.open(); flip_click(m); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]
     f,ctx=m.handler(r,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert not m.plays
     return m
 def landing(m): return m.call(address=payload_syms['coverflow_landing'],args=(0,0,0,0),gap=0)
