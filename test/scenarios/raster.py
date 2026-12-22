@@ -3,6 +3,7 @@ pixel, a picture's blend 1:1 and scaled, and the glyph cache's lookup with stock
 runs from stock's entry, its jump to the payload, and from stock's body, with its instructions counted."""
 import random
 from q2emu import *
+from build import GP, got
 
 POOL, POOL_SIZE = 0x6000000, 0x400000
 DST, SRC, STRUCTS = POOL + 0x100000, POOL + 0x200000, POOL + 0x300000
@@ -17,7 +18,7 @@ class RasterMachine(Machine):
     def __init__(self):
         super().__init__()
         self.u.mem_map(POOL, POOL_SIZE)
-        self.insns = self.stock_runs = 0
+        self.insns = self.stock_runs = self.copies = 0
         self.u.hook_add(UC_HOOK_BLOCK, lambda u, a, size, x: setattr(self, 'insns', self.insns + size // 4))
         for a in BODY.values():
             self.u.hook_add(UC_HOOK_CODE, lambda *x: setattr(self, 'stock_runs', self.stock_runs + 1), begin=a, end=a)
@@ -25,6 +26,8 @@ class RasterMachine(Machine):
 
     def hook(self, u, address, size, unused):
         name = self.handlers.get(address)
+        if address == syms['soft_copy_image']: self.copies += 1
+        if name == 'tk_alloc': return self.returns(self.alloc(u.reg_read(REGS[0])), clobber=True)
         if name == 'bitmap_lock_buffer_for_read': return self.returns(self.get(u.reg_read(REGS[0]) + 0x14), clobber=True)
         if name == 'raster:info': return self.returns(self.info, clobber=True)
         return super().hook(u, address, size, unused)
@@ -136,7 +139,7 @@ for kind in (0, 1):
                dict(to=(0, 9)), dict(line=162), dict(fmt=5)):
         assert blend(kind, **kw)[2] == 1, kw
     passed()
-# A cover, which stock decodes to RGBA8888 and so blends, opaque as it is; and an icon: clear, solid and edge pixels
+# An opaque RGBA cover and an icon with clear, solid and edge pixels
 ours, stock, _ = blend(1, (160, 160), (0, 0), of=255, over=255, page_size=(160, 160))
 assert ours * 2 < stock, (ours, stock)
 cost_line('cover blend 160x160', ours)
@@ -178,3 +181,41 @@ for k in keys[1:10] + keys[11:]: look(*k)
 look(0x263a, 24); add(0x263b, 24, 301)
 assert sum(look(*k)[0] == 'none' for k in keys) == 2 and look(0x263a, 24)[0] == 300 and look(0x263b, 24)[0] == 301
 passed()
+
+
+# The same opaque PNG with three and four channels. Run the decoder and LCD, including libc's
+# memcpy, so the cost of soft_copy_image includes the 160 rows it copies into a wider canvas.
+for name in ('bitmap_lock_buffer_for_read', 'bitmap_lock_buffer_for_write', 'bitmap_unlock_buffer',
+             'bitmap_get_line_length', 'lcd_draw_image'):
+    del m.handlers[syms[name]]
+m.mock('tk_alloc')
+m.mock('tk_calloc', 'tk_free', prefix='alloc:')
+m.handlers[syms['tk_realloc']] = 'realloc@GLIBC_2.0'
+libc = B / 'libc-2.28.so'
+elf_loader(libc.read_bytes())(m.u)
+m.word(GP + got(B / 'stock-demo', syms)['memcpy'], symbols(libc)['memcpy@@GLIBC_2.0'])
+lcd = m.call(address=syms['lcd_mem_bgra8888_create_single_fb'], args=(375, 320, DST, 0), gap=0)
+m.byte(lcd + O['LCD_GLOBAL_ALPHA'], 255)
+m.u.mem_write(RECT, struct.pack('<4f', 0, 0, 160, 160))
+rows = [b''.join(bytes((240, y, x, 255)) for x in range(160)) for y in range(160)]  # BGRA, one colour per pixel
+
+
+def cover(kind, fmt, copies):
+    data = imagemagick('-size', '160x160', '-depth', '8', 'bgra:-', '-strip', kind, data=b''.join(rows))
+    m.u.mem_write(SRC, data)
+    img = m.alloc()
+    ret, _, _ = m.timed(syms['stb_load_image'], (2, SRC, len(data), img), (1, 1, 0))
+    flags, actual = struct.unpack('<HH', m.u.mem_read(img + 0xc, 4))
+    assert ret == 0 and actual == fmt and flags & 1, (ret, actual, flags)
+    m.u.mem_write(DST, bytes(375 * 160 * 4))
+    m.copies = 0
+    ret, n, _ = m.timed(syms['lcd_draw_image'], (lcd, img, RECT, RECT))
+    assert ret == 0 and m.copies == copies, (ret, m.copies)
+    assert m.u.mem_read(DST, 375 * 160 * 4) == b''.join(row + bytes(215 * 4) for row in rows)
+    return n
+
+
+copied = cover('png24:-', O['LCD_BGRA8888'], 1)
+blended = cover('png32:-', O['BITMAP_RGBA8888'], 0)
+assert copied * 5 < blended, (copied, blended)
+cost_line('cover copy 160x160', copied); passed()
