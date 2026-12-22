@@ -117,13 +117,28 @@ static void *tp_copy(int k, const unsigned char *s, unsigned pw, unsigned ph, un
     return out;
 }
 
+/* Card themes and the App Store sheet both go through stock's image manager. Check the file
+ * size and IHDR first. Return the colour type (2 RGB, 6 RGBA) or zero. */
+int png_header(const char *path, unsigned limit, unsigned *w, unsigned *h) {
+    unsigned char b[29];
+    void *f = fopen(path, "rb");
+    int ok = f && fread(b, 1, sizeof b, f) == sizeof b && !fseek(f, 0, 2) &&
+             (unsigned long)ftell(f) <= limit;
+    if (f) fclose(f);
+    if (!ok || memcmp(b, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0", 18) || b[20] || b[21] || b[24] != 8 ||
+        (b[25] != 2 && b[25] != 6) || b[26] || b[27] || b[28])
+        return 0;
+    *w = (unsigned)b[18] << 8 | b[19];
+    *h = (unsigned)b[22] << 8 | b[23];
+    return b[25];
+}
+
 /* Slot k's copy in memory of our own, w (a widget) loading it, or 0: a PNG of at most
  * CT_FILE_MAX bytes (motion.png, select2.png and marks.png CT_SMALL_MAX) whose IHDR comes first, 8
  * bits a channel, RGB or RGBA (no palette), not interlaced, within k's box (a tile 3 px at least
  * each way), and decoded to that size in a 32-bit format (BITMAP_RGBA_AT). */
 static void *tp_read(widget_t *w, int k, int other) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned char h[29] = { 0 };
     unsigned bm[64]; /* bitmap_t */
     char path[64];
     const char *url = urls[k];
@@ -131,19 +146,14 @@ static void *tp_read(widget_t *w, int k, int other) {
         tk_snprintf(path, sizeof path, "file://" CT_PAIR "%s", url + sizeof("file://" CT_PICK) - 1);
         url = path;
     }
-    void *f = fopen(url + 7, "rb");
-    int ok = f && fread(h, 1, sizeof h, f) == sizeof h && !fseek(f, 0, 2) &&
-             (unsigned long)ftell(f) <= (k < PIC_MOTION ? CT_FILE_MAX : CT_SMALL_MAX);
-    if (f) fclose(f);
-    unsigned pw = (unsigned)h[18] << 8 | h[19], ph = (unsigned)h[22] << 8 | h[23],
-             least = k == PIC_SELECT || k == PIC_SELECT2 ? 3 : 1;
-    if (!ok || memcmp(h, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0", 18) || h[20] || h[21] || pw < least ||
-        ph < least || pw > box[k][0] || ph > box[k][1] || (k == PIC_MARKS && pw != 8 * ph) ||
-        (k == PIC_MASK && h[25] != 6) || h[24] != 8 || (h[25] != 2 && h[25] != 6) || h[26] ||
-        h[27] || h[28] || widget_load_image(w, url, bm))
+    unsigned pw, ph, least = k == PIC_SELECT || k == PIC_SELECT2 ? 3 : 1;
+    int type = png_header(url + 7, k < PIC_MOTION ? CT_FILE_MAX : CT_SMALL_MAX, &pw, &ph);
+    if (!type || pw < least || ph < least || pw > box[k][0] || ph > box[k][1] ||
+        (k == PIC_MARKS && pw != 8 * ph) || (k == PIC_MASK && type != 6) ||
+        widget_load_image(w, url, bm))
         return 0;
     unsigned fmt = ((unsigned short *)bm)[7] - 1u, line = bitmap_get_line_length(bm);
-    int opaque = h[25] == 2 || k == PIC_BACKDROP;
+    int opaque = type == 2 || k == PIC_BACKDROP;
     const unsigned char *s =
         bm[0] == pw && bm[1] == ph && line >= 4 * pw && line <= ~0u / ph && fmt < 4
             ? bitmap_lock_buffer_for_read(bm)

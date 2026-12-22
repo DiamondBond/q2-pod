@@ -447,6 +447,8 @@ const char *addon_menu_text(int i);
 void addon_menu_pick(int i);
 long file_size(const char *path);     /* coverflow_art.c: -1 when it can't be opened */
 int ff_reap(int pid, unsigned *left); /* coverflow_art.c: a child reaped within *left */
+/* theme_pictures.c: colour type of a bounded 8-bit PNG, or zero */
+int png_header(const char *path, unsigned limit, unsigned *w, unsigned *h);
 int picture_size(const char *path, int *w, int *h);             /* coverflow_art.c */
 void *read_all(const char *path, unsigned max, unsigned *size); /* scrobble.c */
 int sfnt_whole(const unsigned char *b, unsigned n);             /* script.c */
@@ -1144,7 +1146,8 @@ int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store p
 void shelf_tab(int tab); /* netupdate.c: the App Store's open tab, 0 Apps, 1 Games, 2 Themes */
 /* app_store.c: the App Store's tabs (Era's too, n of names, 2 or 3) and rows, drawn in
  * ringnav_paint (store_paint); Previous and Next step through the tabs (store_tabs_key) */
-#define STORE_ART "/release/assets/default/raw/images/xx/store"
+#define STORE_ICON 40
+#define STORE_COLS 8
 widget_t *store_tabs(widget_t *page, widget_t *view, const char *const *names, int n,
                      void (*pick)(int));
 int store_tabs_key(widget_t *top, unsigned key);

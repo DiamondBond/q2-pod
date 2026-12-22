@@ -1147,6 +1147,7 @@ def test_a_worker_done_before_pthread_create_returns_is_still_reported(w):
 
 LIST_URL = 'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list'
 THEMES_URL = 'https://raw.githubusercontent.com/DiamondBond/q2-pod-themes/main/themes.list'  # asked after it, for the Themes tab
+ICONS_URL = 'https://raw.githubusercontent.com/DiamondBond/q2-pod/main/assets/icons/store'  # then the rows' icons
 STAGING = '/mnt/mmc/.q2/store/staging'
 
 
@@ -1250,7 +1251,7 @@ def test_the_app_store_lists_installs_and_streaming_finds_the_app(w):
     _, data = hub.release('me/q2-foo', '1.0', app_zip('x' * 40000), during=lambda sent: (w.ui.run(500), shown.append(store.detail('Foo'))))
     assert store.rows() == [] and store.detail(store.CHECK) == 'Checking…'  # no list on the card yet
     w.ui.run(500)
-    assert store.rows() == [('Foo', 'Install')] and w.net.asked == [LIST_URL, THEMES_URL]
+    assert store.rows() == [('Foo', 'Install')] and w.net.asked == [LIST_URL, THEMES_URL, ICONS_URL + '.list']
     assert not w.ui.toasts  # nothing installed to update, and the opening check isn't Check for Updates
     assert w.card.files['/mnt/mmc/.q2/store/sources.list'] == b'me/q2-foo Foo\n'  # the page's list offline
     store.press('Foo')
