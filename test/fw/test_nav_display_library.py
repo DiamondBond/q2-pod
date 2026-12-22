@@ -3,6 +3,7 @@ info page, touch and click dispatch, the settings and list rows' layouts, Hold R
 queue menu's checks and the Library's album and artist lists."""
 import ctypes as C
 import re
+import shlex
 import shutil
 import sqlite3
 import struct
@@ -688,30 +689,42 @@ def gif(size=(375, 320), delays=(7,) * 42, rect=(0, 0, 1, 1), trailer=True):
     return out + (b'\x3b' if trailer else b'')
 
 
+def scan(fw, data):
+    """startup_scan on data as a card file: 1 and its screen's size when the picker takes it, else 0."""
+    Files(fw, {'/mnt/mmc/bootanimations/x.gif': data})
+    w, h = C.c_uint(), C.c_uint()
+    ok = fw.fn('startup_pick__startup_scan', C.c_int, C.c_char_p, C.c_void_p, C.c_void_p)(
+        b'/mnt/mmc/bootanimations/x.gif', C.addressof(w), C.addressof(h))
+    return (ok, w.value, h.value) if ok else ok
+
+
 @pytest.mark.parametrize('data', [gif(), gif(delays=(6, 7) * 23), gif(delays=(3, 4) * 42), gif(delays=(None,) * 30), gif(delays=(0,) * 30),
-                                  gif(delays=(1, 30, None)), gif(delays=(29,) * 10 + (None,)), gif(delays=(300,)), gif(rect=(374, 319, 1, 1)),
-                                  gif()[:19] + b'\x21\xfe\x03abc\x00' + gif()[19:]])  # a comment passed
+                                  gif(delays=(2,) * 300), gif(size=(320, 375)), gif(size=(1280, 1280)), gif(size=(1, 1)),
+                                  gif(delays=(1, 30, None)), gif(delays=(29,) * 20 + (None,)), gif(delays=(600,)), gif(rect=(374, 319, 1, 1)),
+                                  gif()[:19] + b'\x21\xfe\x03abc\x00' + gif()[19:]], ids=lambda d: f'{len(d)}B')  # a comment passed
 def test_a_gif_within_the_limits_fits(fw, data):
-    """375x320, every frame 1/30 s or more (a 30 fps GIF's 3s and 4s, a 15 fps one's 6s and 7s), 3 s in all; no delay,
-    or one under 2, is 10; a frame without a graphic control of its own is 10, not the last one's."""
-    assert fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data)) == 1
+    """Any screen of 1 to 1280 a side, 6 s in all, at any rate (a 50 fps GIF's 2s, a 30 fps one's 3s and 4s, a 15 fps
+    one's 6s and 7s); no delay, or one under 2, is 10; a frame without a graphic control of its own is 10, not the last
+    one's. Its screen's size comes back with it."""
+    assert scan(fw, data) == (1, *struct.unpack('<HH', data[6:10]))
 
 
-@pytest.mark.parametrize('data', [b'', b'GIF89a', gif(size=(320, 375)), gif(size=(376, 320)), gif(delays=(2,) * 10),
-                                  gif(delays=(10,) * 31), gif(delays=(301,)), gif(delays=(None,) * 31), gif(delays=()),
+@pytest.mark.parametrize('data', [b'', b'GIF89a', gif(size=(1281, 320)), gif(size=(375, 1281)), gif(size=(0, 320)), gif(delays=(2,) * 301),
+                                  gif(delays=(10,) * 61), gif(delays=(601,)), gif(delays=(None,) * 61), gif(delays=()),
                                   gif(trailer=False), gif()[:-3] + b'\x3b', gif(rect=(375, 0, 1, 1)), gif(rect=(0, 0, 0, 1)),
-                                  b'GIF87b' + gif()[6:], gif(delays=(3,) + (None,) * 99)])
+                                  b'GIF87b' + gif()[6:], gif(delays=(3,) + (None,) * 99)], ids=lambda d: f'{len(d)}B')
 def test_a_gif_past_the_limits_or_broken_does_not_fit(fw, data):
-    """Another size, faster than 30 fps (2 hundredths, 50 fps), over 3 s, no frame, cut short, a frame off the screen, not a GIF; a frame
-    without a graphic control of its own shows for 10, so a 3 then 99 of them is 993 hundredths, past 3 s."""
-    assert fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data)) == 0
+    """A side past 1280 or of 0, over 6 s (301 frames of 2 hundredths), no frame, cut short, a frame off the screen, not
+    a GIF; a frame without a graphic control of its own shows for 10, so a 3 then 99 of them is 993 hundredths, past
+    6 s."""
+    assert scan(fw, data) == 0
 
 
 class Startup:
     """Appearance's Startup Screen over a card of GIFs and /mnt/data, as Files: opendir lists names in GIF_DIR, fork
     answers pids in turn (-1 when none is left), waitpid a pid once ended holds its status, mkdir's paths are kept,
     timer_add keeps the poll (poll() runs it), time_now_ms is now, and the toasts and Returns are kept."""
-    def __init__(self, fw, names, files=None, free=64 << 20):
+    def __init__(self, fw, names, files=None, free=66 << 20):
         self.fw, self.names, self.files = fw, names, Files(fw, files).files
         self.pids, self.ended, self.argv, self.timer, self.now, self.toasts, self.back = [], {}, [], None, 0, [], 0
         self.ents, self.listing, self.made = [], [], []
@@ -838,8 +851,8 @@ def test_the_boots_ffmpeg_plays_a_gif_that_fits_turned_to_the_screen(fw, tmp_pat
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=376x320:rate=30:duration=3', '-vf',
                     'format=rgb24,crop=375:320:0:0,drawbox=0:0:8:8:red:fill,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none', str(made)], check=True)
     data = made.read_bytes()
-    assert len(data) <= 512 << 10 and fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data))
-    args = host.tools_build.BOOT_PLAY_GIF.split()[1:]
+    assert len(data) <= 6 << 20 and scan(fw, data) == (1, 375, 320)
+    args = shlex.split(host.tools_build.BOOT_PLAY_GIF)[1:]
     args[args.index('-i') + 1] = str(made)
     # fbdev takes every frame as it comes (AVFMT_VARIABLE_FPS | AVFMT_NOTIMESTAMPS): rawvideo the same way
     args = [a for a in args if a != '-re'][:-3] + ['-fps_mode', 'passthrough', '-f', 'rawvideo', str(tmp_path/'out.raw')]
@@ -863,11 +876,132 @@ def test_the_second_child_runs_sync(fw):
     assert [C.string_at(c[1][k]) for c in fw.calls('fw_execl') for k in (0, 1)] == [b'/bin/sync', b'sync']
     assert [c[1][0] for c in fw.calls('child_exit')] == [127]
 
+PAL = 'pal.png'
+
+
+def stretched(start, fw, name='wave.gif', src=None, extra=None):
+    """A pick of name, a GIF of another size (src): ffmpeg's palette (pid 100) and stretch (101), then sync (102)."""
+    start.files[f'{GIF_DIR}/{name}'] = src or gif(size=(480, 270))
+    ui = Ui(fw)
+    start.pids = [100, 101, 102, 103]
+    start.pick(ui, start.page(ui), name)
+    return ui
+
+
+def test_a_gif_of_another_size_is_stretched_on_the_q2_and_the_cards_left_alone(fw):
+    """Two ffmpeg runs (a palette, then each frame through it) make the slot's GIF; sync, then BOOT_GIF names it. The
+    palette goes once used, and the card's GIF is never written."""
+    start = Startup(fw, ['wave.gif'], {BOOT_GIF: b'a\nold.gif', **copied('a')})
+    stretched(start, fw)
+    original = start.files[f'{GIF_DIR}/wave.gif']
+    assert start.made == [f'{BOOT_GIF}-b'] and start.back == 1 and not start.toasts
+    assert start.poll() == 8  # the palette's run
+    start.files[f'{BOOT_GIF}-b/{PAL}'] = b'\x89PNG'
+    start.ended[100] = 0
+    assert start.poll() == 8 and len(fw.calls('fw_fork')) == 2  # the stretch's run
+    start.files.update(copied('b', 300 << 10))
+    start.ended[101] = 0
+    assert start.poll() == 8 and f'{BOOT_GIF}-b/{PAL}' not in start.files  # sync
+    start.ended[102] = 0
+    assert start.poll() == 0 and start.files[BOOT_GIF] == b'b\nwave.gif'
+    assert len(fw.calls('fw_fork')) == 3 and f'{BOOT_GIF}-a/{ANIM}' not in start.files
+    assert start.files[f'{GIF_DIR}/wave.gif'] == original and set(k for k in start.files if k.startswith(GIF_DIR)) == {f'{GIF_DIR}/wave.gif'}
+    assert not fw.calls('fw_rename') or all(not C.string_at(c[1][1]).decode().startswith(GIF_DIR) for c in fw.calls('fw_rename'))
+    assert start.toasts == ['Startup animation saved']
+
+
+def argv_at(fw, src, step):
+    """The argv of the job's child at step (0 the palette's ffmpeg, 1 the stretch's), the steps before it run as the
+    parent's."""
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': src})
+    ui = Ui(fw)
+    start.pids = [100, 101][:step] + [0]
+    start.pick(ui, start.page(ui), 'wave.gif')
+    for k in range(step):
+        start.files[f'{BOOT_GIF}-a/{PAL}'] = b'\x89PNG'
+        start.ended[100 + k] = 0
+        start.poll()
+    return start.argv
+
+
+@pytest.mark.parametrize('src', [gif(size=(480, 270)), gif() + bytes(6 << 20)], ids=['480x270', '6MB'])
+def test_the_children_run_ffmpeg_twice(fw, src):
+    """The palette's ffmpeg and the stretch's, each first for the OOM killer: for a GIF of another size, and for one
+    of the screen's size past 6 MB."""
+    (first,) = argv_at(fw, src, 0)
+    assert first == ['/usr/bin/ffmpeg', '-nostdin', '-v', 'quiet', '-threads', '1', '-f', 'gif', '-i', f'{GIF_DIR}/wave.gif',
+                     '-t', '6', '-vf', 'scale=375:320:flags=bilinear,palettegen', '-frames:v', '1', '-y', f'{BOOT_GIF}-a/{PAL}']
+    assert C.string_at(fw.calls('fw_open')[-1][1][0]) == b'/proc/self/oom_score_adj'
+    (second,) = argv_at(fw, src, 1)
+    assert second[:13] == ['/usr/bin/ffmpeg', '-nostdin', '-v', 'quiet', '-threads', '1', '-f', 'gif', '-i',
+                           f'{GIF_DIR}/wave.gif', '-i', f'{BOOT_GIF}-a/{PAL}', '-t']
+    assert second[-4:] == ['-f', 'gif', '-y', f'{BOOT_GIF}-a/{ANIM}'] and 'paletteuse' in second[-5]
+
+
+@pytest.mark.parametrize('step', [0, 1])
+def test_a_failed_ffmpeg_run_keeps_the_animation_there_was(fw, step):
+    """The palette's run or the stretch's failing (or the palette missing): nothing is named, the slot is emptied,
+    palette and all, and the card's GIF is left alone."""
+    start = Startup(fw, ['wave.gif'], {BOOT_GIF: b'a\nold.gif', **copied('a')})
+    stretched(start, fw)
+    original = start.files[f'{GIF_DIR}/wave.gif']
+    if step:
+        start.files[f'{BOOT_GIF}-b/{PAL}'] = b'\x89PNG'
+        start.ended[100] = 0
+        start.poll()
+    start.ended[100 + step] = 1 << 8
+    assert start.poll() == 0 and start.toasts == [FAILED]
+    assert start.files[BOOT_GIF] == b'a\nold.gif' and not any(k.startswith(f'{BOOT_GIF}-b/') for k in start.files)
+    assert start.files[f'{GIF_DIR}/wave.gif'] == original
+
+
+def test_a_stretch_past_the_cap_is_killed_as_too_large(fw):
+    start = Startup(fw, ['wave.gif'], {BOOT_GIF: b'a\nold.gif', **copied('a')})
+    stretched(start, fw)
+    start.files[f'{BOOT_GIF}-b/{PAL}'] = b'\x89PNG'
+    start.ended[100] = 0
+    start.poll()
+    start.files.update(copied('b', (6 << 20) + 1))
+    assert start.poll() == 8 and start.ended[101] == 9
+    assert start.poll() == 0 and start.toasts == [TOO_LARGE] and start.files[BOOT_GIF] == b'a\nold.gif'
+
+
+def test_ffmpeg_is_given_its_own_time(fw):
+    """Each ffmpeg run has 180 s, not cp's 30."""
+    start = Startup(fw, ['wave.gif'], {})
+    stretched(start, fw)
+    start.now = 179999
+    assert start.poll() == 8 and 100 not in start.ended
+    start.now = 180000
+    assert start.poll() == 8 and start.ended[100] == 9
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='needs ffmpeg')
+def test_ffmpegs_two_runs_stretch_a_gif_the_picker_then_copies(fw, tmp_path):
+    """The two runs' own arguments, on the host's ffmpeg, over a 480x270 GIF: a 375x320 GIF the picker takes as it is,
+    3 s long, its first frame's red top-left corner still there."""
+    src = tmp_path/'wide.gif'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=20:duration=3', '-vf',
+                    'drawbox=0:0:24:24:red:fill,split[a][b];[a]palettegen[p];[b][p]paletteuse', str(src)], check=True)
+    data = src.read_bytes()
+    where = {f'{GIF_DIR}/wave.gif': str(src), f'{BOOT_GIF}-a/{PAL}': str(tmp_path/PAL), f'{BOOT_GIF}-a/{ANIM}': str(tmp_path/ANIM)}
+    for step in (0, 1):
+        (argv,) = argv_at(fw, data, step)
+        subprocess.run(['ffmpeg', *[where.get(a, a) for a in argv[1:]]], check=True)
+    out = (tmp_path/ANIM).read_bytes()
+    assert scan(fw, out) == (1, 375, 320) and len(out) <= 6 << 20
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(tmp_path/ANIM), '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+                         capture_output=True, check=True).stdout
+    assert len(raw) == 375 * 320 * 3 and raw[0] > 200 and raw[1] < 60 and raw[2] < 60
+    total = sum(int.from_bytes(out[m + 4:m + 6], 'little') for m in [i for i in range(len(out) - 6) if out[i:i + 3] == b'\x21\xf9\x04'])
+    assert 290 <= total <= 300
+
+
 @pytest.mark.parametrize('cp, size, sync, said', [(1 << 8, 200 << 10, 0, FAILED), (0, 0, 0, FAILED),
-                                                 (0, (512 << 10) + 1, 0, TOO_LARGE), (0, 200 << 10, 1 << 8, FAILED),
+                                                 (0, (6 << 20) + 1, 0, TOO_LARGE), (0, 200 << 10, 1 << 8, FAILED),
                                                  (0, 200 << 10, None, FAILED)])
 def test_a_failed_job_keeps_the_animation_there_was(fw, cp, size, sync, said):
-    """cp failing, no copy or one past 512 KB (a card file that grew after the check), sync failing or not starting:
+    """cp failing, no copy or one past 6 MB (a card file that grew after the check), sync failing or not starting:
     BOOT_GIF stays as it was, the new slot is emptied, and the toast says so: a copy over the cap as too large, the
     rest as not saved."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **copied('a')})
@@ -877,7 +1011,7 @@ def test_a_failed_job_keeps_the_animation_there_was(fw, cp, size, sync, said):
     start.pick(ui, page, 'wave.gif')
     start.files.update(copied('b', size))
     start.ended[100] = cp
-    if sync is not None and cp == 0 and 0 < size <= 512 << 10:
+    if sync is not None and cp == 0 and 0 < size <= 6 << 20:
         assert start.poll() == 8
         start.ended[101] = sync
     assert start.poll() == 0
@@ -1033,15 +1167,15 @@ def test_the_picker_leaves_the_slots_alone_while_a_job_runs(fw):
 
 
 def test_cp_is_killed_as_its_copy_passes_the_cap(fw):
-    """The copy's 512 KB (SP_GIF_MAX) is watched while cp runs, not once it ends (a card file that grew after the
+    """The copy's 6 MB (SP_GIF_MAX) is watched while cp runs, not once it ends (a card file that grew after the
     check): one byte past it is killed at once and the job ends as a failed run does, the old animation kept; at the
     cap cp is left alone."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), BOOT_GIF: b'a\nold.gif', **copied('a')})
     ui = Ui(fw)
     started(ui, start)
-    start.files.update(copied('b', 512 << 10))
+    start.files.update(copied('b', 6 << 20))
     assert start.poll() == 8 and not start.ended
-    start.files.update(copied('b', (512 << 10) + 1))
+    start.files.update(copied('b', (6 << 20) + 1))
     assert start.poll() == 8 and start.ended == {100: 9} and not start.toasts
     assert start.poll() == 0
     assert start.toasts == [TOO_LARGE] and len(fw.calls('fw_fork')) == 1  # no sync
@@ -1064,11 +1198,11 @@ def test_a_name_of_96_bytes_is_not_listed(fw):
 
 
 def test_the_target_slot_is_emptied_before_the_room_is_counted(fw):
-    """Frames a cut job left in the slot are room too: with them the 5 MB is short, without them it is there."""
+    """Frames a cut job left in the slot are room too: with them the 7 MB is short, without them it is there."""
     start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif(), **frames('a', 20, 50 << 10)})
     left = lambda: sum(len(v) for k, v in start.files.items() if k.startswith(f'{BOOT_GIF}-a/'))
-    def statfs(path, out, *_):  # 5 MB free once the frames are gone
-        C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, ((5 << 20) - left()) // 4096
+    def statfs(path, out, *_):  # 7 MB free once the frames are gone
+        C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, ((7 << 20) - left()) // 4096
         return 0
     fw.mock('fw_statfs', statfs)
     ui = Ui(fw)
@@ -1091,20 +1225,20 @@ def test_sync_is_given_its_own_time_not_cps(fw):
     assert start.poll() == 8 and start.ended == {100: 0, 101: 9}
 
 
-@pytest.mark.parametrize('data', [gif(size=(320, 375)), gif(delays=(10,) * 31), b'\0' * (512 << 10), None])
+@pytest.mark.parametrize('data', [gif(size=(1281, 320)), gif(delays=(10,) * 61), gif() + b'\0' * (15 << 20), None], ids=['1281', '61x10', '15MB', 'none'])
 def test_a_gif_past_the_limits_is_refused_with_a_toast(fw, data):
     """Checked as it is picked, before anything runs: the page stays, and so does the animation there was. A file over
-    512 KB, or one that can't be read, is refused the same way."""
-    start = Startup(fw, ['big.gif'], {**({f'{GIF_DIR}/big.gif': data + b'\0'} if data else {}), BOOT_GIF: b'a\nold.gif'})
+    15 MB, or one that can't be read, is refused the same way."""
+    start = Startup(fw, ['big.gif'], {**({f'{GIF_DIR}/big.gif': data} if data else {}), BOOT_GIF: b'a\nold.gif'})
     ui = Ui(fw)
     page = start.page(ui)
     start.pick(ui, page, 'big.gif')
-    assert start.toasts == ['Startup GIF must be 375x320, up to 512 KB, 3 s and 30 fps'] and not start.back
+    assert start.toasts == ['Startup GIF must be up to 15 MB, 1280x1280 and 6 s'] and not start.back
     assert not fw.calls('fw_fork') and start.files[BOOT_GIF] == b'a\nold.gif'
 
 
 def test_a_pick_without_room_is_refused(fw):
-    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()}, free=4 << 20)
+    start = Startup(fw, ['wave.gif'], {f'{GIF_DIR}/wave.gif': gif()}, free=6 << 20)
     ui = Ui(fw)
     page = start.page(ui)
     start.pick(ui, page, 'wave.gif')
@@ -1565,7 +1699,7 @@ class ThemeCard(Card):
         self.dirs, self.ents = {}, []
         fw.mock('fw_opendir', self.opendir)
         fw.mock('fw_readdir', self.readdir)
-        statfs_free(fw, 64 << 20)
+        statfs_free(fw, 66 << 20)
 
     def opendir(self, path, *_):
         path = C.string_at(path).decode() + '/'

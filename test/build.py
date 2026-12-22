@@ -34,7 +34,8 @@ def boot_check():
             assert script.count(f'{here(BOOT_PLAY)} & p=$!') == script.count(bound) == 1
             assert script.count(f'{here(BOOT_PLAY_GIF)} & p=$!') == script.count(gif_bound) == 1
             for arg in ('-re', f'-framerate {BOOT_GIF_FPS}', '-threads 1', '-probesize 32', '-pix_fmt bgra', '-f fbdev'): assert f' {arg} ' in BOOT_PLAY, arg
-            for arg in ('-re', '-f gif', '-vf transpose=1', '-threads 1', '-probesize 32', '-pix_fmt bgra', '-f fbdev'): assert f' {arg} ' in BOOT_PLAY_GIF, arg
+            for arg in ('-re', '-f gif', ',transpose=1', '-threads 1', '-probesize 32', '-pix_fmt bgra', '-f fbdev'): assert f'{arg} ' in BOOT_PLAY_GIF, arg
+            assert " -vf 'select=isnan(prev_selected_t)+gte(t-prev_selected_t\\,0.025)'," in BOOT_PLAY_GIF  # one quoted word for sh
             assert '-framerate' not in BOOT_PLAY_GIF  # the GIF's own delays pace it
             script = script.replace(bound, f'b=$(($#*100+500))').replace(gif_bound, 'b=900\n')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone

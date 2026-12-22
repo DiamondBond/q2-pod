@@ -320,15 +320,18 @@ BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_FRAME_MS, BOOT_GIF_MARGIN_MS = '/mnt/data/boot-
 # green and blue offsets (an unsupported layout ends ffmpeg and the boot goes on).
 BOOT_PLAY = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -framerate {BOOT_GIF_FPS} -f image2 '
              f'-i {BOOT_GIF}-$s/%03d.jpg -pix_fmt bgra -f fbdev /dev/fb0')
-# A slot saved by this picker holds the card's GIF itself (startup_pick.c SP_GIF), up to 3 s (BOOT_GIF_CS) and 30 fps:
+# A slot saved by this picker holds the card's GIF itself (startup_pick.c SP_GIF), up to 6 s (BOOT_GIF_CS) and 6 MB, 375x320:
 # one ffmpeg plays it at the GIF's own rate (-re follows its delays), turned a quarter clockwise as the splash is
 # stored (transpose=1), so nothing is converted at the pick. JPEG frames (BOOT_PLAY) are what a slot saved before
 # holds. A GIF frame costs ffmpeg far less than a JPEG one: palette lookups and LZW, no IDCT and no swscale scaler.
-# The run is cut at 1.5 times the GIF's longest length plus BOOT_GIF_MARGIN_MS (6.5 s), as it has no frame count here.
-BOOT_GIF_FILE, BOOT_GIF_CS = 'anim.gif', 300
+# The run is cut at 1.5 times the GIF's longest length plus BOOT_GIF_MARGIN_MS (11 s), as it has no frame count here.
+BOOT_GIF_FILE, BOOT_GIF_CS = 'anim.gif', 600
 BOOT_GIF_GIF_MS = BOOT_GIF_CS * 10 * 3 // 2 + BOOT_GIF_MARGIN_MS
+# A frame that comes sooner than 1/40 s after the last one shown is dropped (select), so a GIF faster than 30 fps plays
+# at 30 or less, its length kept: a 30 fps GIF's 3s and 4s all pass, a 50 fps one's 2s every other. Nothing is
+# duplicated (fbdev takes frames as they come), and a dropped frame is never turned or written.
 BOOT_PLAY_GIF = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -f gif -i {BOOT_GIF}-$s/{BOOT_GIF_FILE} '
-                 f'-vf transpose=1 -pix_fmt bgra -f fbdev /dev/fb0')
+                 "-vf 'select=isnan(prev_selected_t)+gte(t-prev_selected_t\\,0.025)',transpose=1 -pix_fmt bgra -f fbdev /dev/fb0")
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
 # every toggle. That covers a forced reset during the app too, and writing the config here would lose the user's choice.
