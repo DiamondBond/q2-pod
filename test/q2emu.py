@@ -2896,7 +2896,7 @@ class FileMocks:
     def file_op(self,u,name,a,b,c,d):
         if name=='fopen':
             path,mode=self.text(a),self.text(b)
-            if (mode=='wb' and not self.fail_write) or (mode=='rb' and path in self.files):
+            if (mode=='wb' and not self.fail_write) or (mode in ('r','rb') and path in self.files):
                 f=0x2000000+16*next(i for i in range(64) if 0x2000000+16*i not in self.open_files); self.open_files[f]=[path,b'',0]; return f
         elif name=='fread':
             o=self.open_files[d]; data=self.files[o[0]][o[2]:]; n=min(c,len(data)//b); o[2]+=n*b

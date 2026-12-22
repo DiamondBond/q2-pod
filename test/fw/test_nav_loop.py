@@ -1193,6 +1193,47 @@ def test_a_failed_ratings_replacement_keeps_the_old_copy_and_retries(fw, failed)
     assert lib.card.files[RC_FILE + '.1'] == original
 
 
+@pytest.mark.parametrize('path', [RC_FILE, '/mnt/mmc/.ratings.tsv'])
+@pytest.mark.parametrize('restore', [True, False], ids=['restore', 'restore-refused'])
+def test_a_failed_sync_of_the_rotated_ratings_copy_preserves_it_for_retry(fw, path, restore):
+    original = RC_HEADER + b'x\n' * 5
+    backup = path + '.1'
+    lib = Library(fw, {path: original, RC_MINE: fnv_mine(original)})
+    lib.song(b'/mnt/mmc/a.flac')
+    lib.rate(b'/mnt/mmc/a.flac', 3)
+    card, synced = lib.card, []
+
+    def sync(fd, *_):
+        if card.open[fd][0] == backup:
+            synced.append((card.files.get(path), card.files.get(backup)))
+            if len(synced) == 1:
+                card.fail_rename = not restore  # the move back can fail too
+                return -1
+            if not restore and len(synced) == 2:
+                return -1  # renames work again, but the backup still won't sync
+        return 0
+
+    fw.mock('fw_fileno', lambda f, *_: f)
+    fw.mock('fw_fsync', sync)
+    assert lib.run() and synced == [(None, original)]
+    assert not card.open and path + '.tmp' not in card.files
+    assert card.files[RC_MINE] == fnv_mine(original)
+    assert card.files[path if restore else backup] == original
+    assert (backup if restore else path) not in card.files
+
+    card.fail_rename = False
+    if not restore:
+        assert lib.run() and synced == [(None, original)] * 2
+        assert not card.open and path not in card.files and path + '.tmp' not in card.files
+        assert card.files[backup] == original and card.files[RC_MINE] == fnv_mine(original)
+
+    assert lib.run()
+    shorter = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
+    assert card.files[path] == shorter and card.files[backup] == original
+    assert card.files[RC_MINE] == fnv_mine(shorter)
+    assert synced == [(None, original)] * (2 if restore else 3)
+
+
 @pytest.mark.parametrize('error', ['open', 'read', 'close'])
 def test_an_unreadable_ratings_copy_waits_for_a_retry(fw, error):
     theirs = b'song\t3\t/mnt/mmc/theirs.flac\t\n'

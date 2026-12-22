@@ -14,6 +14,7 @@
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
+  - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
