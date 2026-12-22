@@ -2,6 +2,7 @@
  * Ratings lists, and the card's copy of the ratings. */
 #include "card_paths.h"
 #include "navigation.h"
+#include "card_sync.h"
 
 /* A table's kept word and its slot, sorted by the word without its hearts, then slot (rate_index).
  */
@@ -1007,7 +1008,8 @@ static void rc_write(int whole) {
         if (!blob_io(paths->tmp, paths->tmp, rc.out, rc.len, 1) ||
             (backup && rename(paths->file, paths->backup)))
             goto failed;
-        if (rename(paths->tmp, paths->file)) {
+        /* FAT can dirty the old copy's entry again when it takes its backup name. */
+        if ((backup && !sync_file(paths->backup)) || rename(paths->tmp, paths->file)) {
             /* Restore only the copy just moved. If that fails too, it stays in .1. */
             if (backup) rename(paths->backup, paths->file);
             goto failed;
