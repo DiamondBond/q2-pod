@@ -686,9 +686,11 @@ class Card:
             name = C.string_at(path)
             if name not in self.files:
                 return -1
-            C.cast(info, C.POINTER(C.c_uint))[5] = 0o100644
+            st = C.cast(info, C.POINTER(C.c_uint))
+            st[5], st[6], st[7] = 0o100644, 1, 0  # regular file, one link, root
         for stub, fn in (('fw_fopen', fopen), ('fw_fread', fread), ('fw_fseek', fseek), ('fw_fwrite', fwrite), ('fw_rename', rename),
-                         ('fw_unlink', unlink), ('fw_mkdir', mkdir), ('fw_rmdir', rmdir), ('fw_system', system), ('fw___xstat', stat)):
+                         ('fw_unlink', unlink), ('fw_mkdir', mkdir), ('fw_rmdir', rmdir), ('fw_system', system),
+                         ('fw___xstat', stat), ('fw___lxstat', stat)):
             fw.mock(stub, fn)
         fw.mock('fw_ftell', lambda f, *_: self.at[f])
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))  # card_path's

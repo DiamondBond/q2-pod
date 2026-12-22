@@ -426,14 +426,13 @@ int addon_is_bar_icon(const char *name) {
            tk_str_end_with(f, ".png");
 }
 
-/* Whether root may signal process p on the word of the pid file file. Root's own (a root=1 app's
- * loop) may name any; one the app user could have written, or linked to a file of root's, only a
- * process of that user. */
+/* Only a regular pid file owned by root with a single name can stop a root=1 app.
+ * For all other files, including links, check the process owner. */
 static int may_stop(const char *file, int p) {
-    unsigned st[36] = { 0 }; /* o32 struct stat: st_nlink is word 6, st_uid word 7 */
+    unsigned st[36] = { 0 }; /* o32 struct stat: mode, link count and uid are words 5 to 7 */
     char proc[24];
-    if (!__lxstat(3, file, st) && !st[7] && st[6] < 2) return 1;
-    snprintf(proc, sizeof proc, "/proc/%d", p); /* its owner is the process's effective user */
+    if (!__lxstat(3, file, st) && (st[5] & 0170000) == 0100000 && st[6] == 1 && !st[7]) return 1;
+    snprintf(proc, sizeof proc, "/proc/%d", p);
     return !__xstat(3, proc, st) && st[7] == APP_UID;
 }
 

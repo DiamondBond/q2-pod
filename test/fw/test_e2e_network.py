@@ -1290,7 +1290,7 @@ def test_an_app_whose_pid_file_names_the_player_has_root_stop_only_apps(w, end):
     w.card.dirs |= {'/proc/77', '/proc/321'}
     w.card.put('/tmp/q2-foo', b'77\n')
     w.card.put('/tmp/q2-bar', b'321\n')
-    w.card.owner = {'/tmp/q2-foo': 1000, '/tmp/q2-bar': 1000, '/proc/321': 1000}
+    w.card.owner = dict.fromkeys(['/tmp/q2-foo', '/tmp/q2-bar', '/proc/321'], host.tools_build.APP_UID)
     since, ran = w.clock.ms, len(w.shell.ran)
     if end == 'app-store':
         for folder in (b'.bar', b'.foo'):

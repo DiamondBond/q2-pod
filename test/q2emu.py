@@ -4241,7 +4241,9 @@ class SpotMachine(CardMachine):
         if name=='system': self.systems.append(self.text(a))
         elif name in ('__lxstat','__xstat'):
             assert a==3; path=self.text(b); ret=0 if path in self.files or path.startswith('/proc/') else -1
-            if not ret: self.word(c+24,1); self.word(c+28,self.owner.get(path,APP_UID))  # st_nlink, st_uid
+            if not ret:
+                self.word(c+20,0o040755 if name=='__xstat' else 0o100644)
+                self.word(c+24,1); self.word(c+28,self.owner.get(path,APP_UID))  # st_nlink, st_uid
         elif name=='clock_gettime': assert a in (1,7); self.word(b,self.now//1000); self.word(b+4,self.now%1000*1000000)
         elif name=='toolsThumbSpecCover':
             self.thumbs.append((self.text(a),self.text(b),c,d)); ret=1 if self.text(a) in self.files else 0

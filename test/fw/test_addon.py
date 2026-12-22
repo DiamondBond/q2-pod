@@ -1345,8 +1345,10 @@ def test_a_pid_file_that_is_not_one_pid_kills_nothing(fw, raw):
 
 @pytest.mark.parametrize('file, names, link, process, stops', [
     (APP_UID, 1, False, APP_UID, True), (APP_UID, 1, False, 0, False), (APP_UID, 1, False, None, False), (0, 1, False, 0, True),
-    (APP_UID, 1, True, 0, False), (APP_UID, 1, True, APP_UID, True), (0, 2, False, 0, False), (99, 1, False, 0, False)],
-    ids=['its-loop', 'demo', 'gone', 'root-app', 'link-to-roots', 'link-to-its-own', 'hard-link-to-roots', 'another-users'])
+    (APP_UID, 1, True, 0, False), (APP_UID, 1, True, APP_UID, True), (0, 1, True, 0, False), (0, 2, False, 0, False),
+    (0, 0, False, 0, False), (99, 1, False, 0, False)],
+    ids=['its-loop', 'demo', 'gone', 'root-app', 'link-to-roots', 'link-to-its-own', 'root-symlink', 'hard-link-to-roots',
+         'unlinked', 'another-users'])
 def test_an_apps_pid_file_has_root_stop_only_the_app_users_processes(fw, file, names, link, process, stops):
     """A pid file is its app's to write: whatever pid one of the app user's names, only a process of that user is signalled.
     Root's own file (a root=1 app's loop) is trusted, but not through another name the app user gave it."""
