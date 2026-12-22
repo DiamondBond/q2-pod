@@ -23,11 +23,11 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "dial vinyl-strobe unix winamp neo-light cassette classic bunny-bow".split()
+featured = "luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow".split(),
-    "records": "cd-noir cd-discman vinyl-strobe vinyl-light".split(),
+    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var".split(),
 }
 captions = {
     "minimal": "Fine lettering and a small dot beside the selected row.",
@@ -51,6 +51,13 @@ captions = {
     "cassette": "A cream and brown tape deck.",
     "luna-xp": "A blue title bar above a white desktop.",
     "winamp": "Bright green text in a midnight blue frame.",
+    "luminous-var-black": "Silver lettering on black with a dark record and a fine silver rim.",
+    "luminous-var-rose": "Pale pink lettering and a rose-coloured record on burgundy.",
+    "luminous-var-stone": "Dark grey type and fine grooves on warm stone.",
+    "luminous-var-noir": "Silver lettering on charcoal with a cool grey record.",
+    "luminous-var-molten": "White lettering and a bright orange record on deep copper.",
+    "luminous-var-sunlit": "Brown lettering and gold accents on ivory.",
+    "luminous-var-solar": "Black lettering and a vivid yellow record on amber.",
     "unix-summer": "A sage title bar, clay accents and a miniature ASCII Q2.",
     "unix-cumulus": "Clouds and roses behind a pine green terminal.",
     "unix-shore": "A warm grey desktop with six muted colour swatches.",
@@ -80,6 +87,7 @@ def cards(key):
     pair, credit, link = "", "Q2 Pod", ""
     groups = [k for k, items in categories.items() if key in items]
     looks = []
+    spins = False
     if key in builtins:
         name, home, playing = builtins[key]
         groups.append("built-in")
@@ -88,6 +96,8 @@ def cards(key):
         for line in (repo / "themes" / key / "theme.txt").read_text().splitlines():
             if line.startswith("author "):
                 credit = line[7:]
+            elif line.startswith("cover spin"):
+                spins = True
             elif line.startswith("pair "):
                 pair = line[5:]
                 groups.append("paired")
@@ -132,7 +142,7 @@ def cards(key):
             notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
-        if "records" in groups:
+        if spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "neo-light", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")

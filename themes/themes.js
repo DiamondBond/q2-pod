@@ -84,6 +84,11 @@
         else visible.push(...found)
       }
     }
+    if (sort.value === 'featured' && terms[0]) {
+      // Show named looks such as Rose before a match in a caption such as “clouds and roses”.
+      const inTitle = c => terms.every(word => clean(c.title).includes(word))
+      visible.sort((a, b) => Number(inTitle(b)) - Number(inTitle(a)))
+    }
     if (sort.value === 'name') visible.sort(byName)
     if (sort.value === 'author') visible.sort((a, b) => a.author.localeCompare(b.author) || byName(a, b))
     gallery.replaceChildren(...visible.map(c => c.node))
