@@ -3818,6 +3818,54 @@ def test_a_second_game_request_answers_without_readying_the_jack_again(fw):
     assert g.world.files[SOUND] == b'plughw:0,0\n'
 
 
+@pytest.mark.parametrize('was, jack', [(2, 0), (2, 1), (3, 0), (3, 1)])
+def test_a_game_gets_the_jack_back_once_before_its_volume_and_sound_replies(fw, was, jack):
+    # Stock switches from Bluetooth to wired with the DAC off. On USB unplug with the player
+    # stopped even the way stays at USB until config_outputchannel runs.
+    out, way = fw.var('g_headset_output', C.c_ubyte), C.c_int(was - 1)
+    out.value = was
+    fw.var('g_volume', C.c_ubyte).value = 40
+    fw.mock('mclGetOutputWay', lambda *_: way.value)
+    fw.mock('config_outputchannel', lambda *_: setattr(way, 'value', 0))
+    g, _ = switched(fw)
+    g.feed(SOUND, b'game', 500)
+    g.poll()  # record the starting volume and output
+    assert not fw.calls('config_outputchannel')
+    out.value = jack
+    if was == 2:
+        way.value = 0
+    g.feed(SOUND, b'game', 500)
+    assert g.sent == [(b'/tmp/q2-switch.input.sock', b'v 40')]
+    assert g.world.files[SOUND] == b'plughw:0,0\n'
+    assert [a[:2] for _, a in fw.calls('config_outputchannel')] == [(jack, 2)]
+    g.feed(SOUND, b'game', 500)
+    assert len(fw.calls('config_outputchannel')) == 1
+
+
+def test_a_game_owning_audio_from_launch_only_readies_the_jack_on_return_from_bluetooth_or_usb(fw):
+    out = fw.var('g_headset_output', C.c_ubyte)
+    out.value = 2
+    fw.mock('mclGetOutputWay', lambda *_: max(0, out.value - 1))
+    g = CardGame(fw, snake=b'name=Snake\ngame=1\naudio=1\n')
+    assert g.start() == 1
+    for output in (0, 1, 0, 2, 3, 1):  # Bluetooth drops before the first poll
+        out.value = output
+        g.poll()
+    assert [a[:2] for _, a in fw.calls('config_outputchannel')] == [(0, 2), (1, 2)]
+
+
+def test_a_game_leaves_a_return_to_the_jack_to_stock_until_it_takes_the_sound(fw):
+    out = fw.var('g_headset_output', C.c_ubyte)
+    out.value = 2
+    g, _ = switched(fw)
+    out.value = 0
+    g.poll()
+    assert not fw.calls('config_outputchannel')
+    g.feed(SOUND, b'game', 500)
+    g.poll()
+    assert [a[:2] for _, a in fw.calls('config_outputchannel')] == [(0, 2)]
+
+
 def test_headphones_required_is_left_to_stock_s_resume(fw):
     """player_save_start pauses the queue itself without an output; check_forbid_play_no_headset would open
     stock's no-headset page under the game."""

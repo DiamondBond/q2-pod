@@ -1235,6 +1235,7 @@ static struct {
     int native; /* Now Playing has the screen and the keys */
     int stock;  /* GAME_ bits pressed on Now Playing: stock's to their release */
     int screen; /* a screen row's run: its app's slot + 1 (screen_back) */
+    int out;    /* g_headset_output as game_poll last saw it */
     /* .volume as acted on last, and the "v" datagram sent last */
     char vreq[8], vsent[16];
 } gm __attribute__((section(".scratch")));
@@ -1459,6 +1460,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     gm.view = a->view;
     gm.native = gm.down = gm.stock = 0;
     gm.screen = uri ? (int)(a - ap.a) + 1 : 0;
+    gm.out = g_headset_output;
     gm.vreq[0] = gm.vsent[0] = 0;
     gm.polled = time_now_ms();
     gm.sock = socket(1, 1, 0); /* AF_UNIX, SOCK_DGRAM (MIPS numbering) */
@@ -1599,6 +1601,12 @@ static void game_poll(void) {
         return;
     }
     unsigned now = (unsigned)time_now_ms();
+    /* With the player stopped, stock leaves the DAC off on a return from Bluetooth or USB
+     * and can still report USB after unplug. Ready the jack before game_volume or game_sound
+     * asks for the output. Between jacks the game's PCM may already be open. */
+    int out = g_headset_output;
+    if (gm.audio && gm.out >= 2 && out < 2) dac_take();
+    gm.out = out;
     if (gm.audio) game_volume(now - gm.polled >= ADDON_POLL_MS); /* before game_files stamps it */
     if (gm.dim || now - gm.polled >= ADDON_POLL_MS) game_files(now);
     /* Back, Hold Return: Home, or it never opened; lit, as game_view's cancel */
