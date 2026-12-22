@@ -448,10 +448,11 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     card.files[DST] = rules(b'playing icons keep' if keep else b'playing lock centred',
                             b'move img_fav 4 228', b'move img_playmode 288 228', b'move scrlabel_title 10 230',
                             b'size img_cover 209 209', b'move slider_play 40 270', b'size slider_play 180 4',
-                            b'move label_ipod_quality 15 320')
+                            b'move label_ipod_quality 15 320', b'move slide_indicator1 180 303')
     theme(fw, st, MINIMAL, NPCENTRED=layout)
     now = Now(fw, ui, mcl, st, opened=False)
     ui.resize(now.win, 375, height)
+    ui.place(now.col, 0, 0, 375, height - 35)
     ui.place(now.slide, 0, 0, 375, height - 95)
     parents(now.cover, now.art_page)
     quality = ui.widget(now.win, QUALITY, 20, 298, 335, 22)
@@ -466,6 +467,8 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     assert ui.box(now.cover)[2:] == (min(209, height - 95),) * 2
     assert ui.box(now.title)[:2] == (10, 230)
     assert ui.shown[quality] and ui.box(quality) == (15, height - 22, 335, 22)
+    assert ui.box(now.dots) == (0, min(303, height - 10), 375, 10)
+    assert ui.box(now.col)[3] == min(313, height) and ui.box(now.slide)[3] == height - 95
     fw.fn('np_fill', None, C.c_int)(1)
     assert ui.box(now.slider) == (40, 270, 180, 4) and ui.ints[now.slider, b'bar_size'] == 4
 
@@ -522,10 +525,25 @@ def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui,
     assert ui.ints[msg, b'_final_n'] == 5 and ui.ints[msg, b'_final'] & 0xffffffff == 0xffabcdef
 
 
-def test_dots_stay_in_their_column(page):
-    p = page(b'move slide_indicator1 -1000 9999')
+@pytest.mark.parametrize('layout, t, height', [(0, MINIMAL, 250), (0, COMPACT, 254), (32, MINIMAL, 260)])
+def test_dots_grow_only_the_column_and_stop_at_the_window_edge(page, layout, t, height):
+    p = page(b'move slide_indicator1 -1000 9999', t=t, NPCENTRED=layout)
     assert p.ui.prop(p.w['slide_indicator1'], b'anchor_x') == b'28px'
-    assert p.box('slide_indicator1') == (0, 182, 375, 10)
+    assert p.box('slide_indicator1') == (0, height - 10, 375, 10)
+    assert p.box('slide_view_view')[3] == height and p.box('slide_view')[3] == 186
+
+
+@pytest.mark.parametrize('layout, rule', [(0, b''), (1, b'playing lock centred'), (2, b'playing icons keep'), (1, b'')])
+def test_dot_colour_and_hide_are_opt_in_on_centred(page, layout, rule):
+    p = page(rule, b'color slide_indicator1 #123456', b'hide slide_indicator1', NPCENTRED=layout)
+    dots = p.w['slide_indicator1']
+    if layout and not rule:
+        assert p.ui.shown.get(dots, 1) and (dots, b'style:normal:fg_color') not in p.ui.ints
+        return
+    assert not p.ui.shown[dots]
+    for state in ('normal', 'disable', 'focused', 'pressed'):
+        for prop, alpha in [('selected_fg_color', 255), ('fg_color', 77)]:
+            assert p.ui.ints[dots, f'style:{state}:{prop}'.encode()] & 0xffffffff == rgba(0x123456, alpha)
 
 
 @pytest.mark.parametrize('layout, slide_h, lyric_h', [(0, 186, 178), (1, 225, 205), (17, 195, 175)])

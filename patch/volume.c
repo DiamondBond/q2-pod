@@ -223,8 +223,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
          * not without it) repaints the page without them: a paint's own invalidate is lost. */
         widget_t *dots = widget_lookup(st.np_win, "slide_indicator1", 1);
         if (!dots || !vd.vol_timer) return;
-        if (dots != vd.vol_dots) {
-            if (!widget_get_visible(dots)) return; /* another's hiding (none today) stays its */
+        if (dots != vd.vol_dots && !card_dots_hidden()) {
+            if (!widget_get_visible(dots)) return;
             widget_set_visible(vd.vol_dots = dots, 0, 0);
             vd.vol_drawn = -1;
             return;

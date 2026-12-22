@@ -30,7 +30,7 @@ CARD_WIDGET(CARD_PLAYING, "slider_vol", CR_MOVE | CR_SIZE, 0, 375, 290)
 /* The dots and the three pages after the cover, in this order. The dots' X is their centre.
  * Allow Centred's full height here. page_box fits the open layout, with or without its bar.
  * The visualizer is drawn on the window and keeps its height. */
-CARD_WIDGET(CARD_PLAYING, "slide_indicator1", CR_HIDE | CR_MOVE, 0, 375, 192)
+CARD_WIDGET(CARD_PLAYING, "slide_indicator1", CR_HIDE | CR_MOVE | CR_COLOR, 0, 375, 320)
 CARD_WIDGET(CARD_PLAYING, "scroll_lrc", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 205)
 CARD_WIDGET(CARD_PLAYING, "view_info", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 225)
 CARD_WIDGET(CARD_PLAYING, "visualizer", CR_MOVE | CR_SIZE | CR_COLOR, 0, 375, 186)

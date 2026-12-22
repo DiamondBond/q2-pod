@@ -388,7 +388,7 @@ def test_card_widgets_match_the_layout(col):
         x, y, w, h = n[name][1]
         if box != [0] * 2:
             up = 'slide_view' if parent[name] == 'view_album' else parent[name]
-            room = ([375, 320] if name == 'label_ipod_quality'
+            room = ([375, 320] if name in ('label_ipod_quality', 'slide_indicator1')
                     else [375, room_h] if up == 'playing_page'
                     else n[up][1][2:] if name != 'label_ipod_pos'
                     else [n['img_more'][1][0], n[up][1][3]])

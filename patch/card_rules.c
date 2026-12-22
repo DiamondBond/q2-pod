@@ -252,11 +252,13 @@ static int playing_height(widget_t *win) {
 /* The slide indicator spans the column. Moving its box horizontally would clip the dots.
  * Anchor the group instead, leaving room for four 8 px dots at 16 px intervals. */
 int card_dots_moved(void) { return cr.flags[DOTS] & CR_MOVE; }
-static void move_dots(widget_t *dots) {
+int card_dots_hidden(void) { return (cr.flags[DOTS] & CR_HIDE) && card_playing_layout(); }
+static void move_dots(widget_t *win, widget_t *dots) {
     widget_t *col = P(dots, W_PARENT);
     if (!col) return;
     char x[12];
-    int top = fit(cr.box[DOTS][1], 0, I(col, W_H) - 10);
+    int top = fit(cr.box[DOTS][1], 0, playing_height(win) - I(col, W_Y) - 10);
+    if (top + 10 > I(col, W_H)) widget_resize(col, I(col, W_W), top + 10);
     tk_snprintf(x, sizeof x, "%dpx", fit(cr.box[DOTS][0], 28, 375 - 28));
     widget_set_prop_str(dots, "anchor_x", x);
     widget_set_prop_str(dots, "anchor_y", "0px");
@@ -374,8 +376,18 @@ void card_rules_apply(widget_t *win, int page) {
             (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
         if (!w) continue;
         if (i == DOTS) {
-            if (f & CR_MOVE) move_dots(w);
-            if (!shared && (f & CR_HIDE)) hide(w);
+            if (f & CR_MOVE) move_dots(win, w);
+            if (card_dots_hidden()) hide(w);
+            if (!shared && (f & CR_COLOR)) {
+                char key[STYLE_KEY];
+                unsigned ink = RGBA(cr.ink[i] & 0xffffff);
+                for (int s = 0; s < 5; ++s) {
+                    widget_set_prop_int(w, style_key(key, ink_state[s], "selected_fg_color"),
+                                        (int)ink);
+                    widget_set_prop_int(w, style_key(key, ink_state[s], "fg_color"),
+                                        (int)(ink & 0x4dffffff));
+                }
+            }
             continue;
         }
         if (i == INFO) {

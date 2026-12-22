@@ -816,6 +816,7 @@ void card_rule_line(const char *q);
 void card_rules_clear(void);
 int card_rules_used(void);
 int card_dots_moved(void);
+int card_dots_hidden(void);
 void card_rules_lyrics(void);
 int card_rule_px(widget_t *w, int def);
 void card_rules_grow(widget_t *row, int add);
