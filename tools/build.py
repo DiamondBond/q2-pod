@@ -586,8 +586,68 @@ WIFI_RESCAN = b'''	(
 	) </dev/null >/dev/null 2>&1 &
 '''
 WIFI_CONNECT = 'usr/bin/wifi_connect.sh'
-WPA_HOOK = (b'\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
-            b'\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
+# The chip's Wi-Fi side comes back first when q2wlan has it off. WLAN_WANT goes if Wi-Fi is switched off again meanwhile
+# (smart_wifi.c smart_config): stock's off has then already killed the supplicant, so none may start after it.
+WLAN_WANT = '/tmp/q2-wlan.want'
+WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] || {{
+\t\t: > {WLAN_WANT}
+\t\t/usr/bin/q2wlan on
+\t\t[ -e {WLAN_WANT} ] || exit 0
+\t}}
+'''.encode()
+WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
+            WLAN_ON + b'\tifconfig $INTERFACE up\n\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
+# Power for the radio chip's Wi-Fi side alone (docs/internals.md#wi-fi-chip-power). off: its SDIO function, then its slot,
+# are unbound (MSC1, never the card's MSC2; patch_msc_remove makes that safe) and WL_DIS_N (PD01) goes low. on: the
+# reverse, until wlan0 is there, with one more try. A chip that doesn't come back leaves WLAN_BAD, with the kernel log's
+# end, and is never switched off again. Bluetooth's line (PD20) stays as it is.
+WLAN_BAD = '/mnt/data/q2-wlan-bad'
+Q2WLAN = 'usr/bin/q2wlan'
+Q2WLAN_SH = f'''#!/bin/sh
+# The Wi-Fi side of the radio chip: q2wlan off, q2wlan on (tools/build.py)
+h=/sys/bus/platform/drivers/md_ingenic,sdhci
+d=md_ingenic,sdhci.1
+[ -d $h ] || exit 0 # Standby has the slots' driver out
+i=0
+until mkdir /tmp/q2-wlan.lock 2>/dev/null; do
+	[ $i -lt 120 ] || break
+	usleep 100000
+	i=$((i+1))
+done
+trap 'rmdir /tmp/q2-wlan.lock 2>/dev/null' EXIT
+cut() {{
+	for f in /sys/bus/sdio/drivers/*/mmc*:*:*; do
+		[ -e $f ] && echo ${{f##*/}} > ${{f%/*}}/unbind
+	done
+	[ -e $h/$d ] && echo $d > $h/unbind
+	/usr/bin/cmd_gpio set_func PD01 output0
+}}
+case $1 in
+off)
+	[ -e $h/$d ] && [ ! -e {WLAN_BAD} ] || exit 0
+	pidof wifi_connect.sh wpa_supplicant udhcpc > /dev/null && exit 1
+	read f 2>/dev/null < /sys/class/net/wlan0/flags || exit 1
+	[ $(($f & 1)) = 0 ] || exit 1 # IFF_UP
+	cut ;;
+on)
+	[ -e $h/$d ] && exit 0
+	for t in 1 2; do
+		/usr/bin/cmd_gpio set_func PD01 output1
+		usleep 20000
+		echo $d > $h/bind
+		i=0
+		while [ $i -lt 40 ]; do
+			[ -e /sys/class/net/wlan0 ] && exit 0
+			usleep 100000
+			i=$((i+1))
+		done
+		dmesg | tail -40 > {WLAN_BAD}
+		cut
+		usleep 100000
+	done
+	exit 1 ;;
+esac
+'''.encode()
 # APP_UID's name, in video and audio: dbus-daemon (libdbus 1.12) takes a peer's groups from getpwuid and getgrouplist,
 # not from the socket, so bluealsa.conf's group="audio" lets a card app play over Bluetooth only with these.
 PASSWD, PASSWD_HOOK = 'etc/passwd', (b'/var/run/dbus:/bin/sh\n', f'/var/run/dbus:/bin/sh\napp:x:{APP_UID}:{APP_UID}:card apps:/tmp:/bin/false\n'.encode())
@@ -619,6 +679,7 @@ BT_SILENCE_SITES = ((0x41463c, 0x8e460030, 'j', 'timeout'), (0x414664, 0x0000282
 WATCHDOG = 'usr/bin/checkappprocess.sh'
 DAC_CODEC = 'module_driver/codec_cs43131.ko'
 AIC = 'module_driver/soc_aic.ko'
+MSC = 'module_driver/soc_msc.ko'
 PTHRES = 'usr/lib/ts/pthres.so'
 WATCHDOG_SLEEP = (b'\tsleep 2\n', b'\tsleep 10\n')
 # The config a reset copies to /mnt/data: Enlarged Album Art (10 s wait) and Standby start off. So does stock's Wheel Function: Q2 Pod runs stock in Volume Mode whatever the key holds (WHEEL_MODE), and a Q2 reset here and returned to stock gets Menu Mode, the default stock's changelog names and a missing key gives (the shipped file says 1).
@@ -2905,6 +2966,21 @@ def patch_dac_filter(raw):
     image[0x6294+len(pairs)*16:0x633c] = bytes((21-2*len(pairs))*8)
     return bytes(image)
 
+def patch_msc_remove(raw):
+    """V1.39's SD and SDIO slots: one unbound leaves the driver's list before it is freed, so it can be bound again."""
+    check(sha(raw) == 'f251ccd853ca737cfb36c23ddf787fe6209e9545ce2e7bfdd33f8fa8ece30faf',
+          'Unexpected SD slot module')
+    start, end = 0x280, 0x2e8  # up to the free_irq path, which stays
+    code, syms = assemble('msc_remove', 0x10000)
+    check(len(code) <= end-start, 'SD slot patch exceeds its slot')
+    image = bytearray(raw)
+    image[0x70+start:0x70+end] = code.ljust(end-start, b'\0')
+    # .rel.text: remove's four gpio_free (368) pairs become the loop's one; the rest R_MIPS_NONE.
+    at = start + syms['free_hi'] - 0x10000
+    struct.pack_into('<4I', image, 0x88d8, at, 368<<8 | 5, at+4, 368<<8 | 6)
+    image[0x88e8:0x8918] = bytes(0x30)
+    return bytes(image)
+
 def patch_aic_clocks(raw):
     """Balance the V1.39 AIC's gate and direction clocks, including failed opens."""
     check(sha(raw) == '97b141982aa39a0551aa0505cbf041ab4001d4a136bc3b5637ca11a1292d591c',
@@ -2971,6 +3047,7 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     # iPod's image hook leaves the settings icons' category colours alone (navigation.c settings_icon).
     names = ''.join(n.removesuffix('.png') + '\\0' for n in SETTINGS_ICONS)
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
+    header += [f'#define WLAN_WANT "{WLAN_WANT}"', f'#define WLAN_BAD "{WLAN_BAD}"']  # smart_wifi.c, for q2wlan
     header.append(f'#define TAKEOVER_FLAG "{TAKEOVER_FLAG}"')  # a takeover app's id, for S90play
     header += [f'#define BOOT_GIF "{BOOT_GIF}"', f'#define BOOT_GIF_CS {BOOT_GIF_CS}',
                f'#define BOOT_GIF_FILE "{BOOT_GIF_FILE}"']  # startup_pick.c, for S90play
@@ -4065,6 +4142,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                MPRIS: (HELPER_LIKE, compile_helper(out, cat, 'mpris', 'q2mpris', MPRIS_LIBS)),
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
+                               Q2WLAN: ('etc/init.d/S20urandom', Q2WLAN_SH),
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),
@@ -4091,6 +4169,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (DAC_CODEC, patch_dac_filter, 'codec_cs43131.ko'),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
+                            (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),
                             *((p, lambda d, p=p: patch_web(p, d), p.rsplit('/', 1)[-1]) for p in WEB)):
         original = cat(path)

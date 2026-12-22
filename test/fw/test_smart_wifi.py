@@ -5,6 +5,7 @@ import ctypes as C
 
 import pytest
 
+import host
 from conftest import Files, O
 from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
 from test_nav_library_pages import Up
@@ -274,6 +275,62 @@ def test_user_switch_drops_a_pending_short_scan(q2):
     q2.switch()
     q2.switch()
     assert first not in files
+
+
+WLAN0, WLAN_OFF = '/sys/class/net/wlan0', O['WLAN_OFF_MS']
+
+
+def chip(q2, *files):
+    """The commands wlan_poll runs, with these files there."""
+    q2.files, ran = Files(q2.fw, dict.fromkeys(files, b'')), []
+    q2.fw.mock('fw_access', q2.files.access)
+    q2.fw.mock('fw_system', lambda cmd, *_: ran.append(C.string_at(cmd).decode()) or 0)
+    return ran
+
+
+@pytest.mark.parametrize('smart', [0, 1])
+def test_wifi_and_bluetooth_off_for_thirty_seconds_switch_the_chips_wifi_side_off(q2, smart):
+    ran = chip(q2, WLAN0)
+    q2.pass_(POLL + WLAN_OFF)
+    assert ran == []  # Wi-Fi on
+    if not smart: q2.switch()
+    while not q2.switched: q2.pass_(POLL)
+    q2.pass_(WLAN_OFF - POLL)
+    assert ran == []
+    q2.pass_(POLL)
+    assert ran == ['/usr/bin/q2wlan off &']
+    del q2.files.files[WLAN0]
+    q2.pass_(4 * WLAN_OFF)
+    assert len(ran) == 1
+    q2.files.files[WLAN0] = b''  # a Standby's resume loaded the drivers again
+    q2.pass_(WLAN_OFF)
+    assert len(ran) == 2
+
+
+@pytest.mark.parametrize('hold', [flag('g_bluetoothflag', 1), flag('g_poweroff_state', 2), flag('wifi_connectstatus', 1)])
+def test_the_chip_stays_on_beside_bluetooth_and_while_stock_refuses_its_switch(q2, hold):
+    ran = chip(q2, WLAN0)
+    q2.switch()
+    hold(q2)
+    q2.pass_(4 * WLAN_OFF)
+    assert ran == []
+
+
+def test_a_chip_that_once_failed_to_come_back_is_never_switched_off(q2):
+    ran = chip(q2, WLAN0, host.tools_build.WLAN_BAD)
+    q2.switch()
+    q2.pass_(4 * WLAN_OFF)
+    assert ran == []
+
+
+def test_wifi_off_calls_off_a_start_still_waiting_for_the_chip_and_on_does_not(q2):
+    want = host.tools_build.WLAN_WANT
+    chip(q2, want)
+    q2.switch()
+    assert want not in q2.files.files
+    q2.files.files[want] = b''
+    q2.switch()
+    assert want in q2.files.files
 
 
 def test_with_the_row_off_the_radio_is_never_switched(q2):

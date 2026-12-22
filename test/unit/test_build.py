@@ -375,6 +375,21 @@ def test_dac_filter_refuses_an_unknown_module_or_a_function_that_would_not_fit(m
     assert struct.unpack_from('<4I', patched, 0x6294) == (0x12ec, 0x1205, 0x12f0, 0x1206)
 
 
+def test_msc_remove_requires_the_stock_module_and_fits_before_the_irq_path(monkeypatch):
+    raw = b'\xff' * 0xa000
+    with pytest.raises(ValueError, match='Unexpected SD slot module'):
+        build.patch_msc_remove(raw)
+    monkeypatch.setattr(build, 'sha', lambda _: 'f251ccd853ca737cfb36c23ddf787fe6209e9545ce2e7bfdd33f8fa8ece30faf')
+    monkeypatch.setattr(build, 'assemble', lambda *_: (bytes(0x6c), {}))
+    with pytest.raises(ValueError, match='SD slot patch exceeds its slot'):
+        build.patch_msc_remove(raw)
+    monkeypatch.setattr(build, 'assemble', lambda *_: (b'code', dict(free_hi=0x10040)))
+    patched = build.patch_msc_remove(raw)
+    assert len(patched) == len(raw) and patched[0x2ef:0x2f8] == b'\xffcode' + bytes(4) and patched[0x357:0x359] == b'\0\xff'
+    assert struct.unpack_from('<4I', patched, 0x88d8) == (0x2c0, 0x17005, 0x2c4, 0x17006)
+    assert patched[0x88e8:0x8919] == bytes(0x30) + b'\xff'
+
+
 def test_aic_clocks_require_the_stock_module_and_layout(monkeypatch):
     raw = bytes(0x6800)
     with pytest.raises(ValueError, match='Unexpected AIC module'):

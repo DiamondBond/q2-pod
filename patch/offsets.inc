@@ -554,6 +554,7 @@ static inline int arc_out(int r, int y) {
 #define SMART_IDLE_MS 300000
 #define SMART_RELEASE_MS 30000
 #define SMART_CONNECT_MS 15000
+#define WLAN_OFF_MS 30000 /* Wi-Fi and Bluetooth both off this long: the chip's Wi-Fi side goes off too (wlan_poll) */
 #define NET_TYPE 0xa55d14 /* no symbol: initNetworkModule's type, 2 Wi-Fi; networkStart and networkStop act only then */
 #define SCAN_LISTING 0xa55d58 /* no symbol: toolsLoadAllFile's deque of stSongInfo, the library scan's listing */
 /* The Wi-Fi signal (ringnav_wifi_signal) is read from the driver again at most every
