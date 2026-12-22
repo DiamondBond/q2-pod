@@ -291,7 +291,7 @@ demo	0x503318	0x4	batch_add_file	`addiu $2, $zero, 0x8` (2nd of 4 such), before 
 demo	0x503af0	0x4	remove_file	the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x503af4	0x4	remove_file	`addiu $6, $6, 0x7cd8, forming "rm -rf "%s""`, the delay slot of the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x5059f0	0x4	screen_action	the only call to disable_fb; tools/build.py LOCK_DARK_CALL
-demo	0x505e5c	0x4	device_standby	4th of 7 calls to system, after "/tmp/mmc_add"; tools/build.py STANDBY_UMOUNT
+demo	0x505e5c	0x4	device_standby	4th of 7 calls to system, after "/tmp/mmc_add"; tools/build.py CARD_UMOUNTS
 demo	0x505ed8	0x4	device_standby	the only call to awake_screen, after "rmmod soc_msc"; tools/build.py STANDBY_WAKE
 demo	0x5060b8	0x4	device_standby	the only call to enable_fb, after "volume_dialog"; patch/lockscreen.c lockscreen_dark
 demo	0x5065f4	0x4	update_firmware	`addiu $5, $5, 0x2ce0, forming "V1.39"`, the delay slot of 2nd of 2 calls to strcmp, after "Shanling Q2"; tools/build.py build
@@ -491,6 +491,7 @@ demo	0x545570	0x4	systembar_showface	`lw $2, GOT[a page]` (2nd of 16 such), befo
 demo	0x545bd0	0x4	updatemusic_page_bind_widget	the load of $25 for the only call to widget_set_tr_text, after "local_upmusic"; patch/library_scan.c ringnav_updatemusic
 demo	0x545de4	0x4	updatemusic_page_bind_widget	the load of $25 for the only call to widget_move_resize, after "list_view"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x5464dc	0x4	usbmode_exit	`addiu $5, $5, -0x4208, forming "ntfs-3g %s /mnt/mmc"`, the delay slot of 1st of 2 calls to sprintf, after "touch  /tmp/mmc_add"; tools/build.py CARD_MOUNT_FMT, CARD_MOUNT_REF
+demo	0x546b48	0x4	usbmode_page_init	2nd of 3 calls to system, after "rm /tmp/mmc_add -f"; tools/build.py CARD_UMOUNTS
 demo	0x5bd2e8	0x4	airplaySetArtcoverInfo	`addiu $7, $7, -0x704, forming "/tmp/dirairplay"`, before the only call to snprintf; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd2f0	0x4	airplaySetArtcoverInfo	`addiu $6, $6, -0x79c8, forming "%s/%s"`, the delay slot of the only call to snprintf, after "/tmp/dirairplay"; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd754	0x4	airplay_read_metadata	`lw $25, GOT[airplaySetArtcoverInfo]` (26th of 26 such), after "artwork="; tools/build.py HOOKS

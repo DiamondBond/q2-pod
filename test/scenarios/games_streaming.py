@@ -924,6 +924,25 @@ assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek'] and names.i
 m.open_pages={'usbmode_page'}; m.poll(); assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek']
 m.files['/proc/mounts']=bytearray(b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')
 m.open_pages=set(); m.poll(); assert m.systems[-1]=='Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run'; passed()
+# Stock's own USB storage branch (usbmode_page_init, from its g_usbmode test to where Audio and DAC joins it): its unmount
+# of the card is ours (CARD_UMOUNTS), tried again while something reads the card, so stock goes on with the card unmounted,
+# or read-only and detached under a read that never ends.
+class UsbCardMachine(SlskMachine):
+    def hook(self,u,address,size,unused):
+        if self.handlers.get(address)!='s:system@GLIBC_2.0': return super().hook(u,address,size,unused)
+        cmd=self.text(u.reg_read(REGS[0])); self.systems.append(cmd); held=cmd=='umount /mnt/mmc' and self.reads>0; self.reads-=held
+        if cmd.startswith('umount ') and not held: self.files['/proc/mounts']=bytearray(b'none /mnt/data ubifs rw 0 0\n')
+        self.returns(256*held,clobber=True)
+def usb_card(reads):  # what runs from the page's clean-up to the LUN's nofua, with so many tries' worth of reads open
+    q=UsbCardMachine(); q.reads=reads; q.systems=[]; q.byte(syms['g_usbmode'],0)
+    q.files.update({'/tmp/mmc_add':bytearray(),'/proc/mounts':bytearray(b'/dev/mmcblk4p1 /mnt/mmc vfat rw 0 0\n')})
+    q.u.reg_write(UC_MIPS_REG_SP,0x7000f000); q.word(0x7000f010,GP); q.u.emu_start(0x546a0c,0x546a68,count=2_000_000)
+    assert q.u.reg_read(UC_MIPS_REG_PC)==0x546a68 and b'/mnt/mmc' not in q.files['/proc/mounts']
+    assert q.systems[:2]==['rm /tmp/mmc_add -f','sync'] and re.fullmatch(r'echo 1 > .*/lun\.0/nofua',q.systems[-1]),q.systems
+    return q.systems[2:-1]
+UMOUNT='umount /mnt/mmc'; assert usb_card(0)==[UMOUNT] and usb_card(3)==[UMOUNT]*4; passed()
+usb_held=usb_card(99); assert usb_held[:20]==[UMOUNT]*20 and usb_held[21].startswith('mount -o remount,ro /mnt/mmc'),usb_held
+assert usb_held[22:]==['sync','umount -l /mnt/mmc'],usb_held; passed()
 # Stop Streaming Services stops it too.
 m.systems=[]; m.files[SPID]=bytearray(b'123'); call_payload(m,'addon_stop'); assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek']; passed()
 # A pid file naming a process of root's (demo's own, say) is only removed.

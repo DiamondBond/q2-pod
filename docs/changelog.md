@@ -17,6 +17,7 @@
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
+  - If the Q2 is still reading the card when you connect a computer for **USB Storage**, it now lets go of the card within about 2 seconds. Before, both could go on using it, which could damage its files.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.

@@ -1157,9 +1157,10 @@ HOST_UART = (0x5389c0, 0x0320f809, 0)
 # (jalr $25) becomes jal to its payload function (tidal.c), which parks the thread: Tidal's wakes once
 # per track URL asked for, Baidu's never.
 STREAM_POLL_CALLS = ((0x480738, 'ringnav_baidu_poll'), (0x487324, 'ringnav_tidal_poll'))
-# device_standby's system("umount /mnt/mmc"), whose result stock ignores before rmmod soc_msc: its
-# jalr goes to system.c's ringnav_standby_umount, the command still in $a0 from the delay slot.
-STANDBY_UMOUNT = 0x505e5c
+# device_standby's and usbmode_page_init's system("umount /mnt/mmc"), whose result stock ignores before rmmod soc_msc
+# and while a computer has the card: each jalr goes to system.c's ringnav_card_umount, the command still in $a0 from
+# the delay slot.
+CARD_UMOUNTS = (0x505e5c, 0x546b48)
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
@@ -4034,8 +4035,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *HOST_UART, 'AT commands on a USB serial adapter are not read')
     for address, name in STREAM_POLL_CALLS:
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'stream threads park while idle')
-    patch_word(patched, STANDBY_UMOUNT, 0x0320f809, jal(ps['ringnav_standby_umount']),
-               "Standby's unmount waits for the card")
+    for address in CARD_UMOUNTS:
+        patch_word(patched, address, 0x0320f809, jal(ps['ringnav_card_umount']), "the card's unmount waits for it")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
           "online id3: expected the REC_COVER load in the cover call's delay slot")
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")
