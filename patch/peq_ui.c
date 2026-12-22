@@ -78,7 +78,7 @@ static struct {
     int capacity, file_page;
     int tab, tabs;   /* tabs: the wheel is on the tab bar, over Advanced's list */
     int channel;     /* the open band's channels as its switch turned it off; 0: none yet, Both */
-    int from_simple; /* Advanced's Stock presets screen, opened from Simple's Presets */
+    int from_simple; /* Simple's Presets adds saved files to STOCKS and plays a pick at once */
     double typed;
     peq_preset draft, candidate, named; /* named: the preset applied under applied's name */
     char (*names)[256];
@@ -99,7 +99,7 @@ static const struct {
 /* Simple, 3EQ (docs/internals.md#3eq): Low, Mid and High, -6 to +6 dB in 0.5 dB steps, on a view
  * that e3_paint draws: the switch, Presets and Reset (R) under the tabs, then a slider per band
  * over a 0 dB line. The wheel moves between the tabs and the six; Centre flips the switch, opens
- * Advanced's Presets screen, resets, or takes a slider, whose gain the wheel then turns until
+ * the saved and stock presets, resets, or takes a slider, whose gain the wheel then turns until
  * Centre or Return. A touch on a slider drags it. Edits are saved at most every E3_SAVE_MS, and at
  * once when an adjustment ends; the player hears them only while 3EQ is on, which turns PEQ off.
  * A preset picked from Presets plays as PEQ at once; taking a slider then turns 3EQ back on. */
@@ -425,11 +425,18 @@ static void remember_preamp(void) {
 
 static int compare_names(const void *a, const void *b) { return strcmp(a, b); }
 
+static int has_file_rows(void) {
+    return ui.screen == PRESETS || ui.screen == IMPORTS || ui.screen == DELETES ||
+           ui.screen == RENAMES || ui.from_simple;
+}
+
 static void list_files(const char *folder, const char *extension) {
     ui.count = 0;
     void *dir = opendir(folder);
     if (!dir) {
-        snprintf(ui.status, sizeof(ui.status), "%s", tr("Folder missing or unavailable"));
+        /* Before the first save there may be no folder. Simple still has its stock presets. */
+        if (!ui.from_simple || !card_absent(folder))
+            snprintf(ui.status, sizeof(ui.status), "%s", tr("Folder missing or unavailable"));
         return;
     }
     struct dirent *entry;
@@ -458,7 +465,7 @@ static void list_files(const char *folder, const char *extension) {
     }
     closedir(dir);
     if (ui.count) qsort(ui.names, ui.count, 256, compare_names);
-    if (!ui.count && !ui.status[0])
+    if (!ui.count && !ui.status[0] && !ui.from_simple)
         snprintf(ui.status, sizeof(ui.status), "%s", tr("No presets found"));
 }
 
@@ -614,9 +621,8 @@ checked:
 }
 
 /* Stock's genre presets, built in: reset_user_eq's table (modes 4-11), in dB over the ten default
- * bands. Picking one loads it into the editor as a saved preset does; nothing is written. Only
- * the Stock presets rows say a name translated: the editor keeps it English, as ui.name is a saved
- * preset's file name too. */
+ * bands. As with a saved preset, Advanced loads a draft and Simple plays it. Only the stock rows
+ * translate the names: the editor keeps them English, as ui.name is a saved file's name too. */
 static const char stock_names[][10] = { N_("Pop"),   N_("Rock"),  N_("Dance"),     N_("Blues"),
                                         N_("Metal"), N_("Vocal"), N_("Classical"), N_("Jazz") };
 static const signed char stock_gains[][10] = {
@@ -626,6 +632,9 @@ static const signed char stock_gains[][10] = {
     { 0, 3, 3, 2, 0, 0, 0, 0, 1, 1 },     { 0, 0, 0, 2, 2, 2, 0, 1, 2, 2 },
 };
 #define STOCK_N (int)(sizeof(stock_names) / sizeof(*stock_names))
+
+/* Simple shows files first, but keeps ids 0..STOCK_N-1 for the built-ins on every page. */
+static int first_file_id(void) { return ui.from_simple ? STOCK_N : 0; }
 
 /* Into the editor, not active: Apply is the activation step. */
 static void load_draft(peq_preset *p, const char *name, int length) {
@@ -846,7 +855,7 @@ static int action(void *ctx, event_t *event) {
     else if (id == EXPORT)
         export_all();
     else if (id < 256) {
-        int file = ui.file_page * FILE_PAGE + id;
+        int file = ui.file_page * FILE_PAGE + id - first_file_id();
         if (ui.screen == HOME && id < PEQ_BANDS) {
             ui.band = id;
             ui.channel = 0;
@@ -892,7 +901,7 @@ static int action(void *ctx, event_t *event) {
             snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", ui.names[file]);
             ui.previous = DELETES;
             ui.screen = CONFIRM;
-        } else if (file < ui.count && ui.screen == PRESETS) {
+        } else if ((ui.screen == PRESETS || ui.from_simple) && file >= 0 && file < ui.count) {
             char path[600];
             snprintf(path, sizeof(path), PEQ_SAVED "/%s", ui.names[file]);
             peq_preset p;
@@ -1100,14 +1109,12 @@ static int render(const void *unused) {
     } else if (ui.screen == CONFIRM) {
         fit(row(view, n++, tr("Replace existing preset? Confirm"), YES));
         row(view, n++, tr("Cancel replacement"), CANCEL);
-    } else if (ui.screen == STOCKS) {
-        for (int i = 0; i < STOCK_N; ++i) row(view, n++, tr(stock_names[i]), i);
     } else if (ui.screen == SAVES) {
         for (int i = 0; i < 10; ++i) {
             snprintf(text, sizeof(text), tr("Save as Manual %02d"), i + 1);
             row(view, n++, text, i);
         }
-    } else {
+    } else if (has_file_rows()) {
         if (ui.screen == PRESETS) {
             row_dim(view, n++, tr("Stock presets"), 0, STOCK, INTO);
             row_dim(view, n++, tr("Import from SD /EQ"), 0, IMPORT, INTO);
@@ -1133,8 +1140,10 @@ static int render(const void *unused) {
         if (ui.file_page < last) row(view, n++, tr("Next page"), FILE_NEXT);
         for (int i = 0, start = ui.file_page * FILE_PAGE; i < FILE_PAGE && start + i < ui.count;
              ++i)
-            row_dim(view, n++, ui.names[start + i], 0, i, NAME);
+            row_dim(view, n++, ui.names[start + i], 0, first_file_id() + i, NAME);
     }
+    if (ui.screen == STOCKS)
+        for (int i = 0; i < STOCK_N; ++i) row(view, n++, tr(stock_names[i]), i);
     widget_set_prop_int(view, "virtual_h", head + n * rh);
     /* ringnav keeps the selection above on a view whose row count it already knows. */
     if (ui.screen == PICK || ui.screen == CONFIRM || reset_back)
@@ -1160,9 +1169,7 @@ static int render(const void *unused) {
         snprintf(text, sizeof(text), tr("Band %d Gain"), ui.band + 1);
     else if (ui.screen == PICK)
         snprintf(text, sizeof(text), "%s", ui.pick == PREAMP ? tr("Preamp") : tr("Balance"));
-    else if ((ui.screen == IMPORTS || ui.screen == PRESETS || ui.screen == DELETES ||
-              ui.screen == RENAMES) &&
-             ui.count > FILE_PAGE)
+    else if (has_file_rows() && ui.count > FILE_PAGE)
         snprintf(text, sizeof(text), tr("Presets %d/%d"), ui.file_page + 1,
                  (ui.count - 1) / FILE_PAGE + 1);
     else if (ui.screen != HOME && ui.screen != ADJUST && ui.screen != NAMING)
@@ -1519,7 +1526,7 @@ static void e3_take(void) {
     if (ui.draft.bypass) e3.adjusting = 1; /* not over a PEQ the switch failed to stop */
 }
 
-/* Advanced's Stock presets screen, from Simple; unsaved gains keep Simple (as tab_to). */
+/* The stock list with saved presets above it. Unsaved gains keep Simple (as tab_to). */
 static void e3_presets(void) {
     e3_done();
     if (e3.dirty) return;

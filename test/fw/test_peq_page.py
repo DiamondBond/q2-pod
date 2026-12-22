@@ -930,7 +930,7 @@ def test_a_failed_delete_says_so(fw):
 
 
 def test_the_stock_presets(fw):
-    p = page(fw).advanced()
+    p = page(fw, files={f'{SAVED}/Mix.peq': b'x'}).advanced()
     p.click('Presets', 'Stock presets')
     assert p.captions() == ['Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz']
     p.click('Jazz')
@@ -1179,7 +1179,8 @@ def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     p.run('e3_single')
     p.settle()
     stocks = p.captions()
-    assert p.ui.screen == STOCKS and 'Rock' in stocks
+    assert p.ui.screen == STOCKS and p.title() == 'Presets'
+    assert stocks == ['Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz']
     p.click('Rock')
     s = p.card.state()
     rock = list(fw.var('peq_ui__stock_gains', (C.c_byte * 10) * len(stocks))[stocks.index('Rock')])  # its row in stock's table
@@ -1187,6 +1188,73 @@ def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     assert [s.peq.bands[k].enabled for k in range(10)] == [int(g != 0) for g in rock]  # a band at 0 dB is off
     assert p.ui.tab == SIMPLE and p.e3.focus == E3_PRESETS and p.e3.status is None and p.e3.view
     assert p.ui.applied == b'Rock'
+
+
+def simple_presets(p):
+    p.touch(p.e3.view, EVT_POINTER_DOWN, 230, 70)
+    p.settle()
+
+
+def test_simple_lists_saved_presets_first_and_plays_the_file_even_with_a_stock_name(fw):
+    vocal = peak(fw, 3, 2000, enabled=2)
+    vocal.automatic, vocal.preamp, vocal.balance = 2, -4.5, 1.5
+    files = {f'{SAVED}/Vocal.peq': b'Q2PEQ02\0' + bytes(vocal), f'{SAVED}/Mix.peq': b'bad',
+             f'{SAVED}/._Mix.peq': b'x', f'{IMPORT}/Stage.txt': b'Preamp: -3 dB\n'}
+    p = page(fw, state(fw, EQ_OFF, hold=1, gains=(2, 0, -1)), files).open()
+    simple_presets(p)
+    assert p.captions() == ['Mix.peq', 'Vocal.peq', 'Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz']
+    before = dict(p.card.files)
+    p.click('Mix.peq')
+    assert p.title() == 'Cannot read preset; settings unchanged' and p.card.files == before
+    p.click('Vocal.peq')
+    s = p.card.state()
+    assert (s.mode, s.hold, bytes(s.peq)) == (EQ_PEQ, 0, bytes(vocal))
+    assert list(p.e3.gain) == [2, 0, -1] and not p.e3.on
+    assert p.ui.tab == SIMPLE and p.e3.focus == E3_PRESETS and p.ui.applied == b'Vocal'
+    assert p.config == [('PLAYSET', 'EQFLAG', 1)] and fw.calls('stock_eq_trampoline')
+    assert {path: p.card.files[path] for path in files} == files
+    simple_presets(p)
+    p.handler(dict(p.rows())['Vocal'], EVT_CLICK)()  # the built-in, not Vocal.peq
+    p.settle()
+    assert p.card.state().peq.bands[0].gain == -4 and p.ui.tab == SIMPLE
+
+
+def test_simple_pages_saved_presets_and_uses_the_page_of_the_pick(fw):
+    files = {f'{SAVED}/{k:03}.peq': b'Q2PEQ02\0' + bytes(peak(fw, k % 5)) for k in range(130)}
+    p = page(fw, files=files).open()
+    simple_presets(p)
+    assert p.title() == 'Presets 1/2' and p.captions()[1:129] == [f'{k:03}.peq' for k in range(128)]
+    p.click('Next page')
+    assert p.title() == 'Presets 2/2' and p.captions()[:4] == ['Previous page', '128.peq', '129.peq', 'Pop']
+    p.click('129.peq')
+    assert p.ui.tab == SIMPLE and p.ui.applied == b'129' and p.card.state().peq.bands[0].gain == 4
+    simple_presets(p)
+    assert p.title() == 'Presets 1/2'
+    p.click('127.peq')
+    assert p.ui.applied == b'127' and p.card.state().peq.bands[0].gain == 2
+
+
+def test_simple_plays_an_import_on_the_output_in_use_when_picked(fw):
+    headset = '00:11:22:33:44:55'
+    files = {f'{IMPORT}/Stage.txt': b'Filter: ON PK Fc 1000 Hz Gain 3 dB Q 1\n',
+             f'{OUTPUTS}/{headset}': saved(state(fw, EQ_OFF))}
+    p = page(fw, state(fw, EQ_3, gains=(2, 0, 0)), files, {('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'3.5mm')
+    p.advanced()
+    p.click('Presets', 'Import from SD /EQ', 'Stage.txt')
+    p.ret()
+    p.ret()
+    p.tab(50)
+    simple_presets(p)
+    output(headset.encode())
+    p.settle()
+    p.click('Stage.peq')
+    assert p.ui.tab == SIMPLE and p.ui.applied == b'Stage' and p.card.state().mode == EQ_PEQ
+    output(b'3.5mm')
+    assert p.card.state().mode == EQ_3 and p.card.state().eq3.bands[0].gain == 2
+    output(headset.encode())
+    assert p.card.state().mode == EQ_PEQ and p.card.state().peq.bands[0].gain == 3
 
 
 def test_back_from_simple_s_presets_changes_nothing(fw):
@@ -1200,15 +1268,18 @@ def test_back_from_simple_s_presets_changes_nothing(fw):
     assert p.ui.tab == SIMPLE and p.card.files == before and p.e3.focus == E3_PRESETS
 
 
-def test_a_failed_apply_from_simple_s_presets_says_so_on_simple(fw):
-    p = page(fw, state(fw, EQ_3)).open()
+@pytest.mark.parametrize('choice', ['Rock', 'Mix.peq'])
+def test_a_failed_apply_from_simple_s_presets_says_so_on_simple(fw, choice):
+    p = page(fw, state(fw, EQ_3), {f'{SAVED}/Mix.peq': b'Q2PEQ02\0' + bytes(peak(fw))}).open()
+    before = dict(p.card.files)
     p.e3.focus = E3_PRESETS
     p.centre()
     p.run('e3_single')
     p.settle()
     p.card.fail_writes = True
-    p.click('Rock')
+    p.click(choice)
     assert p.ui.tab == SIMPLE and p.e3.status == b'Apply failed; active EQ unchanged'
+    assert p.card.files == before and not fw.calls('stock_eq_trampoline')
 
 
 def test_unsaved_gains_keep_simple_when_presets_can_t_save_them(fw):

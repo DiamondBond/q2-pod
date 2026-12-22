@@ -1440,7 +1440,7 @@ def eq3_editor_check(lib, ui, tmp):
     ui.shim_close()
     after.mode = EQ_PEQ; assert lib.eq_save(C.byref(after))
     before = active.read_bytes(); ui.peq_boot(); assert active.read_bytes() == before  # PEQ stays on
-    # Simple's Presets, between the switch and R: Advanced's Stock presets screen, Return back to Simple.
+    # Simple's Presets, between the switch and R: saved files above the stock presets, Return back to Simple.
     # A pick plays at once as PEQ, 3EQ off and its gains kept; the switch shows it on under its name and
     # the sliders dim. A slider then turns 3EQ back on, PEQ's preset kept; the switch over a playing
     # PEQ turns the EQ off, holding nothing. Leaving from Presets reopens on Simple.
@@ -1452,7 +1452,10 @@ def eq3_editor_check(lib, ui, tmp):
     eq3 = gains(); after.mode = EQ_3; assert lib.eq_save(C.byref(after)); before = active.read_bytes()
     ui.shim_open(); assert label() == 'Presets'
     keys(PREV, PREV, CENTRE); ui.shim_run(); assert ui.shim_click(b'Rock', 2) and not ui.shim_click(b'Stock presets', 2)
+    assert 0 <= ui.shim_row_y(b'Batch 0000.peq') < ui.shim_row_y(b'Pop')
     ui.shim_return(); assert simple() and active.read_bytes() == before
+    keys(CENTRE); ui.shim_run(); assert ui.shim_click(b'Next page', 1) and ui.shim_click(b'Batch 0128.peq', 1)
+    assert simple() and state().mode == EQ_PEQ and label(0) == 'Batch 0128' and gains() == eq3
     keys(CENTRE); ui.shim_run(); assert ui.shim_click(b'Rock', 1)
     s = state(); assert simple() and (s.mode, s.hold) == (EQ_PEQ, 0) and s.peq.bands[0].gain == -2
     assert gains(s) == eq3 and ui.shim_flag() == 1 and label(0) == 'Rock' and label() == 'Presets' and title() == ''
