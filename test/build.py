@@ -1885,7 +1885,7 @@ def validate_assets(directory):
 if __name__ == '__main__':
     import argparse, json, pathlib, subprocess, tempfile
     from unittest.mock import patch
-    from build import build, run, sha
+    from build import build, check, run, sha
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('zip',type=pathlib.Path,nargs='?')
     ap.add_argument('--build', type=pathlib.Path)
@@ -1897,10 +1897,16 @@ if __name__ == '__main__':
             root=pathlib.Path(tmp)
             custom=root/"custom ' logo.jpg"
             custom.write_bytes(logo)
-            def change_source(*command):
-                if command[0]=='mksquashfs': custom.write_bytes(b'edited during compression')
-                return run(*command)
             a=root/"build ' a"
+            def change_source(*command):
+                if command[0]=='mksquashfs':
+                    custom.write_bytes(b'edited during compression')
+                    (a/'demo').rename(a/'demo.gone')  # a file it can't read stops it, not packed empty
+                    try: run(*command)
+                    except subprocess.CalledProcessError: pass
+                    else: check(False, 'mksquashfs packed a missing demo')
+                    (a/'demo.gone').rename(a/'demo')
+                return run(*command)
             with patch('build.run',side_effect=change_source):
                 build(args.zip,a,custom)
             validate_assets(a)
