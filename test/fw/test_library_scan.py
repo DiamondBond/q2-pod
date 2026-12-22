@@ -17,13 +17,14 @@ NAME, PATH = (h for h in high_halves(2))
 NAME_AT, PATH_AT = NAME << 32, PATH << 32 | NAME
 ROOT, STAMPS = '/mnt/mmc', '/mnt/data/q2-scan'
 MAGIC = b'Q2SCAN1\0'
+MOUNTS, MOUNTED = '/proc/mounts', b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'
 
 
 class Library:
     """card: path -> [size, mtime, title] and nanoseconds, or for a sheet's image a list of [start, end, year, title]
     rows. walk lists it."""
     def __init__(self, fw, db):
-        self.fw, self.path, self.card, self.files = fw, db, {}, Files(fw)
+        self.fw, self.path, self.card, self.files = fw, db, {}, Files(fw, {MOUNTS: MOUNTED})
         self.disk = sqlite3.connect(db, isolation_level=None)
         self.disk.execute(SONGTABLE)
         for table in ('playlist', 'myfav'):
@@ -247,7 +248,7 @@ def test_stamp_batches_keep_the_last_record_and_check_order_across_reads(lib):
     lib.scan()
     assert lib.stamps() == 129 and len(lib.fw.calls('fw_fwrite')) == 4  # header, 64, 64, 1
     lib.scan()
-    assert not lib.read and not lib.wrote() and len(lib.fw.calls('fw_fread')) == 5  # plus EOF
+    assert not lib.read and not lib.wrote() and len(lib.fw.calls('fw_fread')) == 7  # plus EOF, and /proc/mounts once a scan
     data = lib.files.files[STAMPS]
     at = len(MAGIC) + 63 * 12
     lib.files.files[STAMPS] = data[:at] + data[at + 12:at + 24] + data[at:at + 12] + data[at + 24:]
@@ -475,6 +476,23 @@ def test_repeated_empty_walks_keep_the_library_and_the_next_scan_quick(lib):
     lib.scan()
     assert not lib.drops and lib.read == [changed] and lib.rows('id') == ids
     assert 'Changed' in lib.rows('name') and lib.stamps() == 6
+
+
+@pytest.mark.parametrize('full', [False, True])
+def test_with_no_card_an_update_keeps_the_library_and_the_folder_markers(lib, full):
+    """Stock's dialog starts its scan with no card in. A full one drops the table before it walks the empty folder."""
+    lib.scan()
+    files, rows, ids, card = lib.files.files, lib.rows(), lib.rows('id'), lib.card
+    files['/mnt/data/q2-library-scope'] = b'0/A\n'
+    if full:
+        del files[STAMPS]
+    files[MOUNTS], lib.card = b'', {}
+    before = dict(files)
+    lib.scan()
+    assert files == before and lib.rows() == rows and lib.rows('id') == ids
+    files[MOUNTS], lib.card = MOUNTED, card
+    lib.scan()
+    assert lib.drops == full and lib.rows() == rows and lib.stamps() == 6
 
 
 def test_a_folder_hidden_renamed_or_in_another_case_leaves_one_row_a_song(lib):

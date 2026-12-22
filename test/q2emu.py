@@ -2247,6 +2247,7 @@ class CoverflowMachine(QueueMachine):
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
         if name=='opendir@GLIBC_2.0' and self.cover_files is not False and self.text(u.reg_read(REGS[0]))=='/mnt/mmc/.coverflow': self.scope_tree['/mnt/mmc/.coverflow']=self.art_names()
+        if name=='card_in': return self.returns(self.card_in)
         if not name.startswith('c:'): return super().hook(u,address,size,unused)
         assert name=='c:dbquery' or u.reg_read(UC_MIPS_REG_T9)==address, name
         name=name[2:].split('@')[0]; a,b,c,d=[u.reg_read(r) for r in REGS]; sp=u.reg_read(UC_MIPS_REG_SP); ret=0
@@ -2326,9 +2327,12 @@ class CoverflowMachine(QueueMachine):
         self.call(address=f,args=(ctx,self.event,0,0),gap=0); self.advance(0)
         view=self.find('scroll_view'); self.paint(view)
         return view
+    def scans_card(self,card=1):  # a scan's card, in or out: this machine has no /proc/mounts
+        self.handlers[payload_syms['card_mounted']]='card_in'; self.card_in=card
     def rescan(self,writer='scanAllMusicFile'):
         """A songtable writer runs: its hook, then its (mocked) stock body. A scan walks the folder
         markers into SCOPE_RULES first and indexes songtable after it, a delete doesn't."""
+        self.scans_card()
         assert self.call(address=HOOKS[writer][0],args=(1,2,0,0),gap=0)==0
         assert [c[:3] for c in self.calls if c[0].startswith('stock_')]==[(WRITERS[writer],1,2)]
         walked=[c for c in self.calls if c[0].startswith('fopen') and self.text(c[1])==SCOPE_RULES+'.tmp']

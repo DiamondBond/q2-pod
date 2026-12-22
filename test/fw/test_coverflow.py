@@ -2589,6 +2589,7 @@ def test_sort_next_in_the_page_s_own_orders(fw):
 def test_the_library_generation_moves_before_and_after_a_scan(fw):
     gen = fw.var('library_gen', C.c_uint)
     during = []
+    Files(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
     fw.mock('stock_scan_all_trampoline', lambda *_: during.append(gen.value))
     fw.fn('coverflow_scan_all', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert during == [1] and gen.value == 2
@@ -2607,6 +2608,7 @@ def test_a_scan_ends_by_indexing_what_stock_looks_up_alone(fw, scan):
     """An album's songs, Recently Added and a file's row read the whole table without an index. Update
     Local Music drops the table, so the indexes come after stock's own writes."""
     made, during = [], []
+    Files(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
     fw.mock('toolsUpdateDbTable', lambda db, sql, *_: made.append((C.string_at(db), C.string_at(sql).decode())) or 1)
     fw.mock(f'stock_{scan}_trampoline', lambda *_: during.append(len(made)))
     fw.fn(f'coverflow_{scan}', C.c_int, C.c_void_p, C.c_void_p)(None, None)

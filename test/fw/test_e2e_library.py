@@ -268,6 +268,7 @@ class Q2:
     told to seek to (seeks), the toasts, the pages opened and each widget's text."""
     def __init__(self, fw, mcl, scratch, qm_fields, memory, files, tags=None, config=None, library=None):
         self.fw, self.mcl, self.scratch, self.qm_fields, self.memory = fw, mcl, scratch, qm_fields, memory
+        files.setdefault('/proc/mounts', b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')  # the card is in (card_mounted)
         self.disk = Disk(fw, files)
         self.library = library or Library(tags or {})
         self.config = dict(config or {})
