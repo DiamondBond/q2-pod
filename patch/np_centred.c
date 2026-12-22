@@ -155,6 +155,7 @@ void np_centred_paint(widget_t *w, canvas_t *canvas) {
     unsigned g = w && P(canvas, CANVAS_LCD) ? np_ground() : 0;
     if (!g || (w != nc.win && !(st.np_full && st.np_slide && w == P(st.np_slide, W_PARENT))))
         return;
+    if (w == nc.win && theme_pictures_has_ground()) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     bar_rect(canvas, g, 0, 0, I(w, W_W), I(w, W_H));
     stock_canvas_set_fill_color(canvas, fill);
@@ -184,7 +185,8 @@ static void icons_show(void) {
     nc.step = 0;
     widget_set_opacity(nc.icons, 255);
     icons_set(1);
-    nc.timer = timer_add(icons_fade, (void *)0, NP_ICONS_MS);
+    if (!card_theme_keep_icons())
+        nc.timer = timer_add(icons_fade, (void *)0, NP_ICONS_MS);
 }
 
 /* The icons back after a tap, once its lift has gone to the page: shown before, the icon under the
@@ -206,7 +208,7 @@ static int inside(widget_t *w, int x, int y) {
 /* The art page again shows the icons, another hides them */
 static int slid(void *win, event_t *event) {
     if (win != nc.win || !st.np_slide) return 0;
-    if (!widget_get_prop_int(st.np_slide, "value", 0))
+    if (!widget_get_prop_int(st.np_slide, "value", 0) || card_theme_keep_icons())
         icons_show();
     else if (nc.icons)
         stop_timer(&nc.timer), icons_set(0);
@@ -253,8 +255,12 @@ void np_centred_open(widget_t *win) {
     int options = np_options();
     nc.plain = options & NP_PLAIN;
     widget_on(win, EVT_DESTROY, gone, win);
-    if (options & NP_FIXED) return;
     nc.icons = widget_lookup(win, "view_buttons", 1);
+    if (nc.icons && theme_pictures_has_ground() && P(nc.icons, W_PARENT) == win) {
+        widget_move_resize(nc.icons, 0, 0, I(win, W_W), I(win, W_H));
+        widget_restack(nc.icons, widget_count_children(win));
+    }
+    if (options & NP_FIXED) return;
     nc.x0 = 1 << 20;
     static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };
     for (unsigned i = 0; i < sizeof touch / sizeof *touch; ++i)

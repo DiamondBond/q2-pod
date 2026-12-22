@@ -344,9 +344,8 @@ unsigned card_rules_visualizer(rect_t *r, int h) {
  * window, and the glyph hidden with it. */
 void card_rules_apply(widget_t *win, int page) {
     if (!win || !(st.card_rules >> page & 1)) return;
-    int centred = page == CARD_PLAYING && np_layout() != NP_IPOD;
     for (unsigned i = 0; i < ROWS; ++i) {
-        if (i == VOL_BAR || i == LYRICS || i == VIS || (centred && i < DOTS)) continue;
+        if (i == VOL_BAR || i == LYRICS || i == VIS) continue;
         unsigned f = cr.flags[i];
         int px = cr.font[i];
         widget_t *w =
@@ -354,7 +353,7 @@ void card_rules_apply(widget_t *win, int page) {
         if (!w) continue;
         if (i == DOTS) {
             if (f & CR_MOVE) move_dots(w);
-            if (!centred && (f & CR_HIDE)) hide(w);
+            if (f & CR_HIDE) hide(w);
             continue;
         }
         if (i == INFO) {
@@ -370,6 +369,15 @@ void card_rules_apply(widget_t *win, int page) {
             x += (r[2] - ww) / 2, y += (r[3] - h) / 2;
         if (f & (CR_MOVE | CR_SIZE))
             widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, b[1] - h), ww, h);
+        if ((f & CR_MOVE) && (i == 1 || i == 2) && x < 60 && np_layout() != NP_IPOD) {
+            widget_set_prop_str(w, "style:normal:text_align_h", "left");
+            widget_set_prop_str(w, "style:disable:text_align_h", "left");
+        }
+        if ((f & CR_MOVE) && (i == ELAPSED || i == REMAIN) && np_layout() != NP_IPOD) {
+            const char *al = i == ELAPSED ? "left" : "right";
+            widget_set_prop_str(w, "style:normal:text_align_h", al);
+            widget_set_prop_str(w, "style:disable:text_align_h", al);
+        }
         font(w, px);
         /* A label over playing.png can have a different background from the page. */
         if (f & CR_COLOR) text_ink(w, cr.ink[i], 5);

@@ -11,21 +11,21 @@
  * (their labels are written at each layout) and the Settings row's hide (Home's way to Settings).
  * The times, slider_play and slider_vol stay together in this order (card_rules.c).
  * slider_vol is the volume dialog's track, drawn over the playing page. */
-CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "scrlabel_artist", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 18, 375, 186)
+CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "scrlabel_artist", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 18, 375, 290)
 /* its default Minimal's capitals (NP_CAPS_PX), as the Studio previews it */
-CARD_WIDGET(CARD_PLAYING, "label_ipod_album", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 15, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "img_playmode", CR_HIDE | CR_MOVE, 0, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "img_fav", CR_MOVE, 0, 375, 186)
+CARD_WIDGET(CARD_PLAYING, "label_ipod_album", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 15, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "img_playmode", CR_HIDE | CR_MOVE, 0, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "img_fav", CR_MOVE, 0, 375, 290)
 /* ends at More's x, so it can't cover More's tap: 300 on the other set (card_rules.c box_of) */
 CARD_WIDGET(CARD_PLAYING, "label_ipod_pos", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 16, 303, 40)
 /* Q2 Pod's own, not the Studio's: hidden until a move or size places it (CR_SHOW) */
 CARD_WIDGET(CARD_PLAYING, "label_ipod_quality", CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR | CR_SHOW, 18, 375, 186)
-CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
-CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
-CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE | CR_MOVE | CR_SIZE, 0, 375, 290)
-CARD_WIDGET(CARD_PLAYING, "slider_vol", CR_MOVE | CR_SIZE, 0, 375, 290)
+CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 320)
+CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 320)
+CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE | CR_MOVE | CR_SIZE, 0, 375, 320)
+CARD_WIDGET(CARD_PLAYING, "slider_vol", CR_MOVE | CR_SIZE, 0, 375, 320)
 /* The dots and the three pages after the cover, in this order. The dots' X is their centre.
  * Allow Centred's full height here. page_box fits the open layout, with or without its bar.
  * The visualizer is drawn on the window and keeps its height. */

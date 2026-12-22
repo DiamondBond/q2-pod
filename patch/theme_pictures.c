@@ -201,8 +201,7 @@ int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r) {
  * np_centred_paint paints next. */
 static int tp_shown(widget_t *w) {
     return w && !tk_strcmp(widget_get_type(w), "window") &&
-           !named_in("coverflow_page\0saverscreen_page\0", widget_get_prop_str(w, "name", "")) &&
-           (w != st.np_win || np_layout() == NP_IPOD);
+           !named_in("coverflow_page\0saverscreen_page\0", widget_get_prop_str(w, "name", ""));
 }
 static void tp_blit(canvas_t *canvas, unsigned *b, int sx, int sy, int sw, int sh, int dx, int dy) {
     if (sw <= 0 || sh <= 0) return;
@@ -369,13 +368,13 @@ static int mask_cover(unsigned *out, unsigned *flat, const struct cover_mask *ma
 /* The parent paints the masked image instead of stock's square, keeping its touch target.
  * Without a usable mask the cover's own border hook draws the overlay after its corners. */
 void theme_cover_overlay(widget_t *w, canvas_t *canvas) {
-    if (!tp.cover && pictures()[PIC_OVERLAY] && np_layout() == NP_IPOD)
+    if (!tp.cover && pictures()[PIC_OVERLAY])
         tp_draw(w, canvas, PIC_OVERLAY, 1);
 }
 static void paint_mask(widget_t *w, canvas_t *canvas, const struct cover_mask *mask) {
     int ww = I(w, W_W), wh = I(w, W_H);
     const char *name = widget_get_prop_str(w, "image", "");
-    if (!name || !*name || ww < 1 || wh < 1 || ww > 256 || wh > 256 || np_layout() != NP_IPOD) {
+    if (!name || !*name || ww < 1 || wh < 1 || ww > 256 || wh > 256) {
         theme_cover_clear();
         return;
     }
@@ -491,4 +490,7 @@ unsigned *theme_pictures_marks(void) { return pictures()[PIC_MARKS]; }
 int theme_pictures_ground(void) {
     return pictures()[PIC_BACKDROP] && st.paint_w &&
            !tk_strcmp(widget_get_type(st.paint_w), "list_view") && tp_shown(window_of(st.paint_w));
+}
+int theme_pictures_has_ground(void) {
+    return pictures()[PIC_BACKDROP] || pictures()[PIC_PLAYING];
 }

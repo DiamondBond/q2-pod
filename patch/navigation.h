@@ -831,6 +831,8 @@ void theme_cover_overlay(widget_t *w, canvas_t *canvas);
 void theme_pictures_poll(void);
 void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area);
 int theme_pictures_ground(void);
+int card_theme_keep_icons(void);
+int theme_pictures_has_ground(void);
 /* theme_motion.c: a picked theme's motion lines; theme_fade_at a fade's start, 0 none */
 extern unsigned theme_fade_at;
 int theme_motion_words(const char *const *w, const unsigned *n, unsigned k);
