@@ -1603,6 +1603,8 @@ def test_an_interrupted_update_never_gets_its_final_name(tmp_path, monkeypatch, 
     def members():
         yield tarfile.TarInfo('firmware_v20.info')
         if failure == 'write':
+            # Staging under the output keeps the final rename on the same filesystem.
+            assert any(p.is_file() for p in tmp_path.rglob('*'))
             fail()  # the first member has already been written
 
     blobs = {'firmware_v20.info': b'Q2\n'}
@@ -1627,7 +1629,9 @@ def test_write_update_preserves_stock_metadata_and_uses_the_new_sizes(tmp_path):
     digest = build.write_update(tmp_path, [folder, rootfs], {rootfs.name: data})
     dest = tmp_path/'update.tar'
     assert list(tmp_path.iterdir()) == [dest]
-    assert digest == hashlib.sha256(dest.read_bytes()).hexdigest()
+    raw = dest.read_bytes()
+    assert raw.startswith(folder.tobuf(format=tarfile.GNU_FORMAT))
+    assert digest == hashlib.sha256(raw).hexdigest()
     with tarfile.open(dest) as archive:
         directory, image = archive.getmembers()
         assert directory.isdir() and directory.name == folder.name and directory.mode == 0o755
