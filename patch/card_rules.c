@@ -250,7 +250,12 @@ static void move_dots(widget_t *dots) {
     widget_t *col = P(dots, W_PARENT);
     if (!col) return;
     char x[12];
-    int top = fit(cr.box[DOTS][1], 0, I(col, W_H) - 10);
+    int ch = I(col, W_H);
+    if (cr.box[DOTS][1] + 10 > ch) {
+        ch = cr.box[DOTS][1] + 10;
+        widget_move_resize(col, I(col, W_X), I(col, W_Y), I(col, W_W), ch);
+    }
+    int top = fit(cr.box[DOTS][1], 0, ch - 10);
     tk_snprintf(x, sizeof x, "%dpx", fit(cr.box[DOTS][0], 28, 375 - 28));
     widget_set_prop_str(dots, "anchor_x", x);
     widget_set_prop_str(dots, "anchor_y", "0px");
@@ -354,6 +359,13 @@ void card_rules_apply(widget_t *win, int page) {
         if (!w) continue;
         if (i == DOTS) {
             if (f & CR_MOVE) move_dots(w);
+            if (f & CR_COLOR) {
+                char hex[10];
+                tk_snprintf(hex, sizeof hex, "#%06X", cr.ink[i] & 0xFFFFFFu);
+                widget_set_prop_str(w, "style:normal:selected_fg_color", hex);
+                tk_snprintf(hex, sizeof hex, "#%06X4D", cr.ink[i] & 0xFFFFFFu);
+                widget_set_prop_str(w, "style:normal:fg_color", hex);
+            }
             if (!centred && (f & CR_HIDE)) hide(w);
             continue;
         }
