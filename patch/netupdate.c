@@ -707,6 +707,11 @@ unsigned curl_save(const void *data, unsigned size, unsigned n, void *file) {
     return fwrite(data, size, n, file) * size;
 }
 
+/* A stalled transfer can deliver data before its next progress call, even after the USB wait. */
+static unsigned update_save(const void *data, unsigned size, unsigned n, void *file) {
+    return nu.cancel ? 0 : curl_save(data, size, n, file);
+}
+
 /* xfer: a cancel flag followed by a percentage, nu's or the Apps page's. */
 static int progress(void *xfer, long long total, long long now, long long c, long long d) {
     volatile int *x = xfer;
@@ -736,11 +741,11 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         curl_easy_setopt(c, 43, 0L);          /* NOPROGRESS off, for it */
     }
     if (file) {
-        curl_easy_setopt(c, 52, 1L);           /* FOLLOWLOCATION: to the asset host */
-        curl_easy_setopt(c, 20011, curl_save); /* WRITEFUNCTION */
-        curl_easy_setopt(c, 10001, file);      /* WRITEDATA */
-        curl_easy_setopt(c, 19, 1024L);        /* LOW_SPEED_LIMIT: a stalled transfer ends */
-        curl_easy_setopt(c, 20, 30L);          /* LOW_SPEED_TIME */
+        curl_easy_setopt(c, 52, 1L); /* FOLLOWLOCATION: to the asset host */
+        curl_easy_setopt(c, 20011, xfer == &nu.cancel ? update_save : curl_save);
+        curl_easy_setopt(c, 10001, file); /* WRITEDATA */
+        curl_easy_setopt(c, 19, 1024L);   /* LOW_SPEED_LIMIT: a stalled transfer ends */
+        curl_easy_setopt(c, 20, 30L);     /* LOW_SPEED_TIME */
         if (from) { /* RESUME_FROM: curl fails a reply that isn't the range */
             curl_easy_setopt(c, 21, from);
             curl_easy_setopt(
@@ -826,6 +831,10 @@ static int update(void) {
     int state = NU_RUNNING, tries = 0;
     while (state == NU_RUNNING) {
         long have = file_size(NU_FILE ".part");
+        if (nu.cancel) {
+            state = NU_CANCELLED;
+            break;
+        }
         if (have < 0 || (unsigned long)have > size) have = 0; /* none, or not this release's */
         if ((unsigned long)have == size) break;
         void *f = fopen(NU_FILE ".part", have ? "ab" : "wb");
@@ -931,7 +940,7 @@ static int wait_done(const void *unused) {
     return 0;
 }
 
-/* A second press cancels: the transfer ends at its next progress call. */
+/* A second press cancels: the transfer ends at its next write or progress call. */
 static int online_click(void *ctx, event_t *event) {
     if (nu.state == NU_RUNNING) {
         nu.cancel = 1;
@@ -969,7 +978,8 @@ static int label_gone(void *ctx, event_t *event) {
 
 /* USB storage opens over System Update, so label_gone won't run. Keep the part unless a press
  * already cancelled it. Wait for the worker to close it and leave the join to wait_done.
- * ponytail: a worker stalled past NU_AWAY_MS can still write while USB has the card. */
+ * ponytail: update_save stops new chunks, but a stalled worker can still flush previously
+ * buffered bytes when it closes the part after NU_AWAY_MS. */
 void netupdate_card_away(void) {
     if (nu.state == NU_IDLE) return;
     if (!nu.cancel) nu.cancel = 2;

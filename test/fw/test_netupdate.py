@@ -1198,6 +1198,23 @@ def test_a_cancel_while_the_release_is_read_downloads_nothing(fw):
     assert state == NU_CANCELLED and net.urls == [LATEST, API + NEWER] and PART not in card.written
 
 
+@pytest.mark.parametrize('part', [BODY[:1000], BODY + b'older'], ids=['resume', 'restart'])
+def test_leaving_during_the_resume_size_check_never_reopens_the_part_for_writing(fw, part):
+    card = slot(fw, {TAR: b'old', PART: part})
+    nu, checks = fw.var('netupdate__nu', Nu), []
+
+    def tell(f, *_):
+        if card.names[f] == PART:
+            checks.append(f)
+            if len(checks) == 2:  # the first check was for free space
+                nu.cancel = 2
+        return card.at[f]
+    fw.mock('fw_ftell', tell)
+    state, net, _ = update(fw, card=card)
+    assert state == NU_CANCELLED and net.urls == [LATEST, API + NEWER]
+    assert PART not in card.written and card.files[PART] == part and card.files[TAR] == b'old'
+
+
 def test_a_cancel_while_the_card_takes_the_last_bytes_is_a_cancel(fw):
     """The press lands during the fsync of the whole part, seconds on a slow card with the label at 100%: the part
     goes and the old tar stays, as for any cancel, and the word is Download cancelled."""
@@ -2401,7 +2418,7 @@ def test_a_second_press_cancels_mid_download_and_keeps_the_old_tar(fw):
             seen.append((row.wait(), row.label()))  # the timer says so too, not the percentage
     Net(fw, replies(), during=during, only=GET)
     row.run()
-    assert seen == [(RET_REPEAT, 'Cancelling…')] and len(card.written[PART]) < len(BODY)  # ended at the next progress call
+    assert seen == [(RET_REPEAT, 'Cancelling…')] and card.written[PART] == BODY[:2 * len(BODY) // CHUNKS]
     assert row.wait() == 0 and row.toasts == ['Download cancelled'] and not row.flashed
     assert card.files[TAR] == b'old' and PART not in card.files
 
@@ -2412,7 +2429,7 @@ def test_leaving_the_page_mid_download_cancels_it_and_keeps_the_part(fw):
     Net(fw, replies(), during=lambda k: k == 1 and row.leave(), only=GET)
     row.run()
     assert row.wait() == 0 and row.toasts == ['Download cancelled'] and row.tr == {} and not row.flashed
-    assert card.files[TAR] == b'old' and card.files[PART] == BODY[:3 * len(BODY) // CHUNKS]  # ended at the next progress call
+    assert card.files[TAR] == b'old' and card.files[PART] == BODY[:2 * len(BODY) // CHUNKS]
 
 
 def test_a_press_carries_on_from_the_part_and_says_how_far_the_whole_is(fw):

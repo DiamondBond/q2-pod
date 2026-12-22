@@ -954,13 +954,13 @@ def test_leaving_system_update_cancels_its_download_and_keeps_what_came(w):
     releases(w, during=lambda sent: sent == quarter and w.ui.destroy(page.page))
     page.press()
     w.ui.run(500)
-    assert w.ui.toasts == ['Download cancelled'] and w.card.tree() == {'update.tar.part': UPDATE_TAR[:2 * quarter]}  # ended at the next progress call
+    assert w.ui.toasts == ['Download cancelled'] and w.card.tree() == {'update.tar.part': UPDATE_TAR[:quarter]}
     assert len(w.net.asked) == 3 and not w.calls('fwupdate_tf')
 
 
-@pytest.mark.parametrize('dac', [False, True], ids=['storage', 'dac'])
-def test_usb_storage_waits_for_the_update_to_close_the_part_but_dac_keeps_downloading(w, dac):
-    """Plug in a quarter of the way through. Let the worker proceed on the USB hook's first wait."""
+@pytest.mark.parametrize('dac, stalled', [(False, False), (False, True), (True, False)], ids=['storage', 'timeout', 'dac'])
+def test_usb_storage_waits_for_the_update_to_close_the_part_but_dac_keeps_downloading(w, dac, stalled):
+    """Resume the download on the first wait, or only after stock has taken the card."""
     w.ui.wifi, quarter = 3, len(UPDATE_TAR) // 4
     w.byte('g_usbmode', dac)
     page, held = SystemUpdate(w), []
@@ -977,22 +977,27 @@ def test_usb_storage_waits_for_the_update_to_close_the_part_but_dac_keeps_downlo
         download.join(10)
 
     releases(w, during=during)
-    w.clock.hooks.append(finish)
+    if not stalled:
+        w.clock.hooks.append(finish)
     page.press()
     download.start()
     try:
         assert plugged.wait(10)
+        start = w.clock.ms
         w.usb(lambda *_: held.extend(h.path for h in w.card.handles.values()) or 0)
+        if stalled:
+            assert w.clock.ms - start == 10000 and download.is_alive()
     finally:
-        w.clock.hooks.remove(finish)
+        if not stalled:
+            w.clock.hooks.remove(finish)
         finish()
     assert not download.is_alive()
     w.ui.run(500)
     if dac:
         assert held == [PART] and w.card.files[TAR] == UPDATE_TAR and w.calls('fwupdate_tf') and not w.ui.toasts
         return
-    assert held == [] and w.ui.toasts == ['Download cancelled']
-    assert w.card.tree() == {'update.tar.part': UPDATE_TAR[:2 * quarter]}  # ended at the next progress call
+    assert held == ([PART] if stalled else []) and w.ui.toasts == ['Download cancelled']
+    assert w.card.tree() == {'update.tar.part': UPDATE_TAR[:quarter]} and not w.calls('fwupdate_tf')
     page.press()
     w.ui.run(500)
     assert w.card.files[TAR] == UPDATE_TAR and PART not in w.card.files and w.net.asked.count(ASSET) == 2
