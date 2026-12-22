@@ -66,7 +66,7 @@ def _loader(patched):
                 struct.pack_into('<I',code,4*i,(w&~(0x1f<<21))|(0x14<<21))
             elif w>>21==high and any(x>>21==long_fmt for x, in struct.iter_unpack('<I',code[4*i+4:4*i+16])):
                 struct.pack_into('<I',code,4*i,0)
-    return elf_loader(bytes(data))
+    return elf_loader(data, shared=True)
 REGS=[UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3]
 SAVED=[UC_MIPS_REG_S0,UC_MIPS_REG_S1,UC_MIPS_REG_S2,UC_MIPS_REG_S3,
        UC_MIPS_REG_S4,UC_MIPS_REG_S5,UC_MIPS_REG_S6,UC_MIPS_REG_S7,UC_MIPS_REG_FP]

@@ -14,6 +14,21 @@ def scenario(name):
     runpy.run_module('scenarios.' + name)
     gc.collect()
 
+# Machines share clean ELF pages. Writes to a segment or its zero-filled tail stay private.
+def check_mappings():
+    a, b = Machine(), Machine()
+    for _, (kind, off, base, _, size, mem, _, _) in segments(demo):
+        if kind != 1 or not size: continue
+        assert a.u.mem_read(base, 1) == demo[off:off+1]
+        a.byte(base, demo[off] ^ 1)
+        assert a.u.mem_read(base, 1)[0] == demo[off] ^ 1
+        assert b.u.mem_read(base, 1) == demo[off:off+1]
+        if mem > size:
+            b.byte(base + size, 1)
+            assert b.u.mem_read(base + size, 1) == b'\1'
+            assert a.u.mem_read(base + size, 1) == b'\0'
+check_mappings()
+
 # The failed-exec path exits through the kernel, without libc's copied buffers or handlers.
 m=Machine(); exited=[]
 def child_syscall(u,number,unused):
