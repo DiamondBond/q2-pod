@@ -11,6 +11,7 @@
 #define SD_OLD SD_ROOT "/Q2Pod"
 #define SD_APPS SD_POD "/apps"
 #define SD_STORE SD_POD "/store"
+#define STORE_ART SD_STORE "/icons" /* .png, .list: netupdate.c icons_fetch */
 #define SD_DATA SD_POD "/data"
 #define SD_THEMES SD_POD "/themes"
 #define OLD_THEMES SD_OLD "/themes"

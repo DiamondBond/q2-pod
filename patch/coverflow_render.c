@@ -249,8 +249,7 @@ void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *te
 #endif
 
 /* The cover t (16.16, signed) turns from the visual position, under what is drawn. */
-static unsigned short cf_inset[ART_SIZE]
-    __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
+unsigned short cf_inset[ART_SIZE] __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
 
 /* Copy the theme's Cover Flow values to cfs. */
 void cf_restyle(void) {
@@ -313,7 +312,8 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
 
 /* A cover whose near and far edges have left its pose, between xl and xr (1/16 px right of the
  * centre line), its height hl to hr (1/256 px) straight across; the shorter edge is the far one. */
-void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright) {
+void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
+               unsigned bar) {
     int lo = (16 * CF_CX + xl) >> 4, hi = (16 * CF_CX + xr) >> 4;
     int left = hr < hl, hf = left ? hr : hl, q = hf > 0 ? cf_art_q(hl + hr - hf, hf, hf) : 256;
     lo = lo < 0 ? 0 : lo, hi = hi >= CF_VIEW_W ? CF_VIEW_W - 1 : hi;
@@ -323,8 +323,14 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
         float p = (float)dx / (float)(xr - xl);
         int k = cf_texel(left ? xr - xl - dx : dx, xr - xl, q);
         k = left ? ART_SIZE - 1 - k : k;
-        column(f, col, tex + k * ART_SIZE, (int)((float)hl + (float)(hr - hl) * p), bright,
-               cf_inset[k]);
+        const unsigned *t = tex + k * ART_SIZE;
+        /* Only padding is clear. Tint it for Centred's return without changing the shelf's copy. */
+        unsigned line[ART_SIZE];
+        if (bar && (!t[0] || !t[ART_SIZE - 1])) {
+            for (int y = 0; y < ART_SIZE; ++y) line[y] = t[y] ? t[y] : bar;
+            t = line;
+        }
+        column(f, col, t, (int)((float)hl + (float)(hr - hl) * p), bright, cf_inset[k]);
     }
 }
 
@@ -354,7 +360,7 @@ static int slot(int frac, int k, int i) {
 void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *ring) {
     if (!cfs.eye) cf_restyle(); /* once, for callers which render without opening the page */
     cf_corners();
-    cf_paper = flat_page() & 0xffffff; /* 0xRRGGBB: the texels' order, the screen's */
+    cf_paper = back_paper(flat_page() & 0xffffff); /* 0xRRGGBB: the texels' order, the screen's */
     shelf_t f;
     f.d = d, f.pitch = pitch;
     for (int x = 0; x < CF_VIEW_W; ++x) f.solid_top[x] = f.solid_bottom[x] = 0;
@@ -421,7 +427,7 @@ unsigned *fx_buf(int i) { /* slot i's texture */
  * BGRA8888, opaque, so a frame needs no swap.
  * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
  * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
- * and a cover's load is dropped again at once, as stock does. */
+ * and a cover's load is dropped again at once, as stock does. bar CF_CLEAR: none, its texels 0. */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned bitmap[64]; /* bitmap_t */
@@ -442,7 +448,7 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
             unsigned sy = y * side / ART_SIZE - (side - h) / 2; /* wraps above the image */
             for (unsigned x = 0; x < ART_SIZE; ++x) {
                 if (sy >= h || xoff[x] == ~0u) {
-                    out[x * ART_SIZE + y] = 0xff000000u | bar * 0x010101u;
+                    out[x * ART_SIZE + y] = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
                     continue;
                 }
                 const unsigned char *px = data + sy * stride + xoff[x];
@@ -531,7 +537,8 @@ void fx_fill(int i, int a, int half) {
     if (half && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS &&
         half_read(album_key(deque_at(cf.albums, (unsigned)a)), buf))
         fx.art[i] = buf, fx.half[i] = 1;
-    else if (art_url(url, (unsigned)a) && cf_decode(url, buf, 1, 0))
+    /* The shelf and flip ignore alpha, so clear bars draw black until Return colours them. */
+    else if (art_url(url, (unsigned)a) && cf_decode(url, buf, 1, CF_CLEAR))
         fx.art[i] = buf;
 }
 

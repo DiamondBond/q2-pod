@@ -3253,19 +3253,35 @@ def test_now_playing_loads_the_layout_centred_now_playing_picks(fw, world, st, c
 
 
 @pytest.mark.parametrize('number', [CLASSIC, '3'], ids=['Classic', 'Classic Modern'])
-@pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('1', 'playing_page_stock'), ('2', 'playing_page_bar')])
-def test_only_left_prepares_the_cover_flow_landing_and_return(fw, world, st, number, layout, page):
+@pytest.mark.parametrize('layout, page', [('0', 'playing_page'), ('32', 'playing_page'), ('1', 'playing_page_stock'),
+                                          ('17', 'playing_page_bar'), ('2', 'playing_page_bar'), ('13', 'playing_page_stock')])
+def test_every_layout_prepares_the_cover_flow_landing_and_return(fw, world, st, number, layout, page):
+    """Left and Centred, either with the status bar or full screen, Centred's switches and the 1.x value."""
     theme(fw, number, CLASSIC_NP=layout)
     fw.var('fl', Flip).panel = world.window('coverflow_page')
-    # Left checks the memory for its landing. Refuse it there, before any cover is read.
+    # The landing checks the memory. Refuse it there, before any cover is read.
     Files(fw, {'/proc/meminfo': b'MemAvailable: 0 kB\n'})
     start = fw.fn('land_start', C.c_int, C.c_void_p, C.c_int, C.c_uint)
     assert not start(None, 0, 100)
-    assert any(C.string_at(a[0]) == b'/proc/meminfo' for _, a in fw.calls('fw_fopen')) == (layout == '0')
+    assert any(C.string_at(a[0]) == b'/proc/meminfo' for _, a in fw.calls('fw_fopen'))
     win = world.window('playing_page')
     assert ui_load(fw, st, b'playing_page', win)[1][0].endswith(page)
     fw.fn('back_arm', None)()
-    assert ('close_anim_hint' in world[win].props) == (layout == '0')
+    assert world[win].props['close_anim_hint'] == ''
+
+
+@pytest.mark.parametrize('number', [MINIMAL, MODERN], ids=['Minimal', 'Modern'])
+@pytest.mark.parametrize('centred', ['0', '1'])
+def test_a_theme_with_no_landing_prepares_none(fw, world, st, number, centred):
+    theme(fw, number, NPCENTRED=centred)
+    fw.var('fl', Flip).panel = world.window('coverflow_page')
+    Files(fw, {'/proc/meminfo': b'MemAvailable: 0 kB\n'})
+    assert not fw.fn('land_start', C.c_int, C.c_void_p, C.c_int, C.c_uint)(None, 0, 100)
+    assert not fw.calls('fw_fopen') or not any(C.string_at(a[0]) == b'/proc/meminfo' for _, a in fw.calls('fw_fopen'))
+    win = world.window('playing_page')
+    ui_load(fw, st, b'playing_page', win)
+    fw.fn('back_arm', None)()
+    assert 'close_anim_hint' not in world[win].props
 
 
 @pytest.mark.parametrize('name', ['showsn_dialog', 'checkfw_dialog'])

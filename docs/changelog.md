@@ -12,7 +12,7 @@
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
-  - The App Store shows each app or game’s icon beside its name, even offline.
+  - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.
   - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
@@ -35,6 +35,7 @@
   - Text, icons, covers and wallpapers take less processing time to draw on every screen, especially covers and wallpapers shown at their original size.
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
+  - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
