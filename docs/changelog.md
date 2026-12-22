@@ -24,6 +24,7 @@
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
+  - Connecting to a computer for **USB Storage** while **Network Update** downloads now ends the download, so the Q2 and the computer don’t both keep writing to the card. Press **Network Update** again to carry on from there.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
   - With Wi-Fi and Bluetooth both off for 30 seconds, the Wi-Fi chip now switches off too, to save battery. Wi-Fi can take a moment longer to connect when you turn it back on.

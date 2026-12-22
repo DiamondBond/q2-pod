@@ -3383,8 +3383,9 @@ int page_keyup(void *ctx, event_t *event) {
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
  * USB storage: the card apps, which write to it (downloads, uploads), end first, so nothing of
  * theirs keeps it busy (they run from /tmp: addon.c), as do Tidal's downloads (tidal.c), Download
- * Album Lyrics' job, playlist art's worker, the song durations' (durations.c) and the Startup
- * Screen's ffmpeg (startup_pick.c). */
+ * Album Lyrics' job, playlist art's worker, the song durations' (durations.c), the Startup
+ * Screen's ffmpeg (startup_pick.c) and Network Update's download (netupdate.c); as a USB DAC the
+ * card stays, so that download goes on. */
 int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     tidal_card_away();
     addon_card_away();
@@ -3392,6 +3393,7 @@ int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     playlist_art_stop();
     durations_shutdown(0);
     startup_card_away();
+    if (g_usbmode != 1) netupdate_card_away();
     shelf_settle(); /* the App Store's job, never cut placing: stock takes the card next */
     return stock_usbmode_trampoline(a, b, c, d);
 }
