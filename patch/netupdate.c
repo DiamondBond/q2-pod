@@ -1125,6 +1125,7 @@ static struct {
     int updates;                  /* the apps whose rows offer Update, both tabs' (sh_rows) */
     const char *note; /* the theme job's toast for the pick (theme_sync, theme_removing), else 0 */
     unsigned char batch[SH_MAX]; /* Update All's result per app, 0 for other jobs in sh.wait */
+    unsigned char icons[SH_MAX]; /* square plus one (at most 200), zero without a sheet */
 } sh __attribute__((section(".scratch")));
 
 /* Whether row i is app id's: a theme's row (sh.app, TH_ROW on) is none. */
@@ -1362,18 +1363,22 @@ static unsigned sheet_squares(const char *path, const char *digest) {
     return h / STORE_ICON * STORE_COLS;
 }
 
-/* Verify the pair even offline. A cut can leave either file older than the other. */
-static char *icons_load(unsigned *n) {
-    char *list = read_all(STORE_ART ".list", ICON_LIST_MAX, n);
-    if (!list) return 0;
-    icon_sheet sheet = icons_index(list, *n);
-    if (!sheet.digest || sheet_squares(STORE_ART ".png", sheet.digest) < sheet.squares) {
-        free(list);
-        return 0;
+/* Verify the pair even offline. A cut can leave either file older than the other.
+ * Keep the indexes for both tabs so changing tabs needs no card read or new decode. */
+static void icons_load(void) {
+    unsigned n;
+    memset(sh.icons, 0, sizeof sh.icons);
+    image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
+    char *list = read_all(STORE_ART ".list", ICON_LIST_MAX, &n);
+    if (!list) return;
+    icon_sheet sheet = icons_index(list, n);
+    if (sheet.digest && sheet_squares(STORE_ART ".png", sheet.digest) >= sheet.squares) {
+        n = sheet.digest - list;
+        split_lines(list, n);
+        for (int i = 0; i < shelf_n; ++i)
+            sh.icons[i] = (unsigned char)(line_number(list, n, apps[i].repo) + 1);
     }
-    *n = sheet.digest - list;
-    split_lines(list, *n);
-    return list;
+    free(list);
 }
 
 /* Use a matching copy. Otherwise move the list aside until the sheet is in place.
@@ -2021,14 +2026,12 @@ static void sh_rows(void) {
         int keep = sh.kept_at;
         for (int r = 0; *sh.kept && r < n; ++r)
             if (!strcmp(sh_key(map[r]), sh.kept)) keep = r;
+        /* First open (0) or a new list (-1). A check can replace the sheet until it ends. */
+        if (sh.rows <= 0 && sh.job != JOB_CHECK) icons_load();
         memcpy(sh.map, map, sizeof map);
         sh.rows = sh.armed = 0; /* a removal confirmation belongs to the old row */
         widget_t *view = sh.view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
-        /* A check can replace the sheet under a tab change. Wait for the worker's end. */
-        unsigned bytes = 0;
-        image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
-        char *icons = sh.job != JOB_CHECK && sh.tab != 2 ? icons_load(&bytes) : 0;
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
@@ -2037,10 +2040,9 @@ static void sh_rows(void) {
                                         : i == ROW_ALL ? tr("Update All")
                                                        : sh_name(i),
                                         theme()->sep[0].n ? " " : "", sh_click);
-            if (icons && i < SH_MAX)
-                widget_set_prop_int(sh.row[r], "_icon", line_number(icons, bytes, apps[i].repo));
+            if (sh.job != JOB_CHECK && i < SH_MAX && sh.icons[i])
+                widget_set_prop_int(sh.row[r], "_icon", sh.icons[i] - 1);
         }
-        free(icons);
         sh.rows = n;
         if (keep > 0) ringnav_select(view, keep < n ? keep : n - 1, n);
     }
@@ -2110,15 +2112,14 @@ int shelf_open(void *ctx, event_t *event) {
         free(list);
     }
     if (!shelf_tn) th_load(); /* so no theme's job runs */
+    int stale = !sh.job && (!sh.checked || now_ms_on(7) - sh.checked > SH_STALE_MS);
+    int online = stale && get_wifisignal() > 0;
+    if (online) sh_start(JOB_CHECK, 0); /* skip loading the old sheet just to hide it */
     sh_rows();
-    if (!sh.job && (!sh.checked || now_ms_on(7) - sh.checked > SH_STALE_MS)) {
-        if (get_wifisignal() > 0)
-            sh_start(JOB_CHECK, 0), sh_refresh();
-        else
-            /* once Smart Wi-Fi's link is up; a row pressed while it waits takes its place and acts
-             * on the list shown (an install fetches the list first), and the next open checks */
-            smart_hold(sh_check, 0, "apps_page");
-    }
+    if (stale && !online)
+        /* once Smart Wi-Fi's link is up; a row pressed while it waits takes its place and acts
+         * on the list shown (an install fetches the list first), and the next open checks */
+        smart_hold(sh_check, 0, "apps_page");
     return 0;
 }
 

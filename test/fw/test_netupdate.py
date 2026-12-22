@@ -50,7 +50,7 @@ class Sh(C.Structure):
                 ('kept_at', C.c_int), ('tab', C.c_int), ('strip', C.c_void_p),
                 ('clicks', C.c_int), ('queue', C.c_int * 4), ('queued', C.c_int), ('chained', C.c_int), ('needer', C.c_char * 32),
                 ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p),
-                ('batch', C.c_ubyte * SH_MAX)]
+                ('batch', C.c_ubyte * SH_MAX), ('icons', C.c_ubyte * SH_MAX)]
 
 
 class Nu(C.Structure):
@@ -3839,8 +3839,11 @@ def test_store_icons_follow_the_repo_across_sorting_and_tabs(fw):
                      ICONS + b'.list': icon_list(sheet(), b'you/q2-g', b'me/q2-z', b'other/q2-a')})
     s = Store(fw, card, wifi=0)
     assert row_icons(s) == [None, 0, 2]  # Check for Updates, fallback for a different owner, Zed
+    reads = [p for p in card.names.values() if p.startswith(ICONS)]
     fw.fn('shelf_tab', None, C.c_int)(1)
     assert row_icons(s) == [None, 1]
+    assert reads and [p for p in card.names.values() if p.startswith(ICONS)] == reads
+    assert len(fw.calls('image_manager_unload_bitmap_by_name')) == 1
 
 
 @pytest.mark.parametrize('png', [None, b'<html>', sheet(w=2000), sheet(w=280), sheet(h=0), sheet(h=41), sheet(h=1040),
@@ -3917,12 +3920,16 @@ def test_a_check_fetches_the_icons_once_and_again_only_for_a_new_sheet(fw):
         icons = row_icons(s)
         s.close()
         s.seconds += 601
+        s.props.clear()
+        opens = list(card.names.values()).count(ICONS + b'.png')
         s.open()
+        assert list(card.names.values()).count(ICONS + b'.png') == opens  # the check will read it
         return [u for u in net.urls if u.startswith(ICONS_URL)], icons
     s = Store(fw, card)
     assert row_icons(s) == [None, None]  # none on the card yet
     both = [ICONS_URL + b'.list', ICONS_URL + b'.png']
     assert check(old, b'me/q2-foo') == (both, [None, 1])
+    assert s.sh.job == JOB_CHECK and row_icons(s) == [None, None]  # no old sheet loaded just to hide it
     writes = len(card.of('rename'))
     assert check(old, b'me/q2-foo') == (both[:1], [None, 1])  # the card's is the one the list names
     assert not [dst for _, dst in card.of('rename')[writes:] if dst.startswith(ICONS)]
