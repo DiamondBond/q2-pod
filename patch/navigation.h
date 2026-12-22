@@ -23,6 +23,15 @@ typedef struct {
     int rows, y;
 } position_t;
 
+/* AWTK's glyph_t (16 bytes, glyph_clone's copy): the ink's box from the pen, y its top from the
+ * baseline (up is negative); canvas_draw_text moves the pen by advance. */
+typedef struct {
+    short x, y;
+    unsigned short w, h, advance;
+    unsigned char format, pitch;
+    const void *data;
+} glyph_t;
+
 /* Writable state lives in the zero-filled page the builder maps past the payload text.
  * center_timer defers confirmation; wheel_* scale repeated fast detents; pos_* remember
  * the selected row per audited context across page recreation; reveal_* pin the recall glide so

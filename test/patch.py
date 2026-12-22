@@ -12581,6 +12581,7 @@ assert any(c[0]=='hscroll_label_set_only_focus' for c in m.calls); passed()
 import scenarios.flat_pages  # classic_modern imports this one's helpers
 scenario('classic_modern')  # after flat_pages: its cases follow
 scenario('rotate')  # after classic_modern: its cases follow
+scenario('raster')
 scenario('name_sort')  # after rotate: its cases follow
 scenario('record_sort')  # after name_sort: its cases follow
 scenario('sample_rate')  # after record_sort: its cases follow

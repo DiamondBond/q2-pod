@@ -88,6 +88,8 @@
 #define LCD_DIRTY 0xf8       /* the frame's rect, x y w h; lcd_begin_frame sets it */
 #define LCD_OFFLINE_FB 0x110 /* the buffer drawn into */
 #define LCD_LINE_LENGTH 0x124
+#define LCD_GLOBAL_ALPHA 0xe4 /* a byte, lcd_mem_draw_glyph @0x6a9ef4 reads it */
+#define SYSTEM_FLAGS 0x48     /* system_info_t: bit 0, the lcd drawn already turned (unset here) */
 #define LCD_FORMAT 0x128
 #define LCD_BGRA8888 3
 /* window_animator_t, a window's open or close animation (window_animator_create @0x69a528,
@@ -154,6 +156,7 @@
 /* bitmap_t (docs/internals.md#accent): format u16 @0xe, 1 RGBA, 2 ABGR, 3 BGRA, 4 ARGB, 4 bytes a pixel
  * by bitmap_get_bpp_of_format; per format, the byte offsets of r, g, b and a. */
 #define BITMAP_RGBA_AT { { 0, 1, 2, 3 }, { 3, 2, 1, 0 }, { 2, 1, 0, 3 }, { 1, 2, 3, 0 } }
+#define BITMAP_RGBA8888 1 /* what stock decodes a PNG or JPEG to */
 #define BITMAP_PREMULTI 16 /* AWTK's BITMAP_FLAG_PREMULTI_ALPHA in bitmap_t's u16 flags @0xc */
 #define STYLE_COLOR_GRADIENT_RET 0x661510 /* style_get_color's bal style_get_gradient (0x661508) returns here */
 #define STOCK_RED 0xff1448

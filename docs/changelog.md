@@ -24,6 +24,7 @@
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
   - With Wi-Fi and Bluetooth both off for 30 seconds, the Wi-Fi chip now switches off too, to save battery. Wi-Fi can take a moment longer to connect when you turn it back on.
+  - Text, icons, covers and wallpapers take less processing time to draw on every screen.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.

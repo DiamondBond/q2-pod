@@ -517,6 +517,7 @@ demo	0x6a9708	0xec	lcd_mem_begin_frame	Slot 0 of the lcd table: stores the frame
 demo	0x6a97f4	0x2c	lcd_mem_set_online_fb	Stores the online frame buffer pointer at +0x110 and registers it with the dirty rects; returns bad params for NULL lcd.
 demo	0x6a9820	0x328	lcd_mem_init_impl	Shared lcd_mem setup for a 32-bit format: dirty rects, optional buffer alloc, and the lcd method pointers.
 demo	0x6a9b48	0x1bc	lcd_mem_create	Allocates the 0x160-byte lcd_mem with tk_calloc and runs lcd_mem_init_impl.
+demo	0x6a9be4	0x120	glyph_pixel_bgra8888	Static leaf: writes a color_t, its alpha the coverage, blended over a BGRA8888 pixel's value to the address in the first argument.
 demo	0x6a9d04	0x1f0	lcd_mem_draw_points	Draws a list of points in the stroke color with the stroke alpha, rotating each point for the orientation.
 demo	0x6a9ef4	0x58c	lcd_mem_draw_glyph	Alpha-blends an 8-bit glyph bitmap into the 32-bit lcd buffer in the text color, with orientation handling.
 demo	0x6aa480	0x23c	lcd_mem_draw_vline	Draws a vertical line of h pixels in the stroke color, with alpha blending, stepping by the line length (or by 4 when rotated).
@@ -534,6 +535,7 @@ demo	0x6b6fa0	0x18	tk_free_destroy_thunk	Tail-call thunk to tk_free, handed to d
 demo	0x6b6fb8	0x1d0	input_device_status_shift_key	Maps a key code to its shifted form: digit/punctuation table pairs when the flag is set, else upper/lower case by shift and caps state.
 demo	0x6b7188	0x674	input_device_status_handle_event	Dispatches an input event (key, pointer, wheel, gesture) to the target widget, with long press and double click.
 demo	0x6b7894	0x248	input_device_status_on_long_press_timer	Timer tick that scans pressed keys and fires long-press for those held past the threshold.
+demo	0x6c90f0	0x280	blend_pixel_bgra8888	Static leaf: blends one BGRA8888 pixel over another by a global alpha, its colours premultiplied or not.
 demo	0x72e130	0x30c	utf16_to_utf8_convert	Converts a UTF-16 buffer to UTF-8, logging on a partial sequence, bad input or too-small output.
 hciplayer	0x40a1dc	0x140	ff_flacdsp_init	Fills FFmpeg's FLAC DSP context: decorrelate functions by sample format (S16/S32/S16P/S32P), then the LPC and LPC-encode pointers
 hciplayer	0x41e330	0x54	swr_free	libswresample's swr_free: closes the context, frees its resampler state, then frees it and nulls the caller's pointer
