@@ -224,6 +224,12 @@ static int json_string(const char *p, char *out, unsigned n) {
     return i && p[i] == '"';
 }
 
+static int sha_digits(const char *s) {
+    for (int i = 0; i < 64; ++i)
+        if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
+    return 1;
+}
+
 /* The asset whose name is at p: its SHA-256 as 64 hex digits in sha (65 bytes), from its own
  * "digest": "sha256:…", GitHub's record of the bytes uploaded. 0 when it has none before its last
  * key, so never the next asset's (uploads before June 2025 have none). */
@@ -232,9 +238,7 @@ static int asset_sha(const char *p, char *sha) {
     const char *end = strstr(p, "\"browser_download_url\""), *d = json_at(p, "\"digest\"");
     if (!end || !d || d > end || !json_string(d, s, sizeof s)) return 0;
     /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.UninitializedRead): strlen(s) is 71 */
-    if (strlen(s) != 71 || memcmp(s, "sha256:", 7)) return 0;
-    for (int i = 7; i < 71; ++i)
-        if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
+    if (strlen(s) != 71 || memcmp(s, "sha256:", 7) || !sha_digits(s + 7)) return 0;
     memcpy(sha, s + 7, 65);
     return 1;
 }
@@ -770,6 +774,7 @@ static char *get_by(const char *url, long *code, const char *tmp, volatile int *
     int err = !f || fetch_on(0, url, f, 0, 0, code, xfer, 0);
     err = (f && fclose(f)) || err;
     char *body = err || *code != 200 ? 0 : read_all(tmp, 1u << 20, &n);
+    if (body && strlen(body) != n) free(body), body = 0; /* a NUL would hide the rest of the text */
     unlink(tmp);
     /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): percent follows cancel in nu and sh */
     xfer[1] = 0;
@@ -1290,26 +1295,60 @@ static int sh_tagged(const shelf_app *a) {
     return tag[1] ? ST_UPDATE : -1;
 }
 
-/* The rows' icons, kept on the card: store.list with each check, and store.png only when the card's
- * isn't the one whose SHA-256 is the list's last line. The card's list goes before its sheet is
- * replaced and is written after, so a cut between them leaves no icons, never another app's. Any
- * failure leaves what the card had, for the next check to try again. */
-static void icons_fetch(void) {
+/* Only the last line names the sheet. Its line ending is optional, LF from get, NUL from lines. */
+static const char *icons_digest(const char *list, unsigned n, char end) {
+    if (n && list[n - 1] == end) --n;
+    if (n < 64 || (n > 64 && list[n - 65] != end) || !sha_digits(list + n - 64)) return 0;
+    return list + n - 64;
+}
+
+/* Check again when building rows, even offline. A cut can leave either file older than the other.
+ * Bound the read on the UI thread and the whole image demo decodes, eight 40 px squares across. */
+static int icons_match(const char *path, const char *digest) {
     char hex[65];
     unsigned n;
+    int w = 0, h = 0;
+    return digest && (unsigned long)file_size(path) <= (1u << 20) && picture_size(path, &w, &h) &&
+           w == 320 && h > 0 && h <= 1024 && !(h % 40) && netupdate_sha256(path, hex, &n) &&
+           !memcmp(hex, digest, 64);
+}
+
+/* Keep the list out of use while changing the sheet. If the card refuses the move, put it back.
+ * A failed restore leaves the backup alone and the rows without icons until the next check. */
+static int icons_replace(const char *digest) {
+    long code = 0;
+    card_mkdir(SD_STORE);
+    void *f = fopen(STORE_ART ".tmp", "wb");
+    if (!f) return 0;
+    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, 0, &code, &sh.cancel, 0) && code == 200 &&
+             !ferror(f) && !fflush(f) && !fsync(fileno(f));
+    if (fclose(f) || !ok || sh.cancel || !icons_match(STORE_ART ".tmp", digest)) return 0;
+    int saved = !card_absent(STORE_ART ".list");
+    if (saved && rename(STORE_ART ".list", STORE_ART ".list.old")) return 0;
+    if ((saved && !sync_file(SD_STORE)) || rename(STORE_ART ".tmp", STORE_ART ".png")) {
+        if (saved && !rename(STORE_ART ".list.old", STORE_ART ".list")) sync_file(SD_STORE);
+        return 0;
+    }
+    unlink(STORE_ART ".list.old");
+    return sync_file(STORE_ART ".png") && sync_file(SD_STORE);
+}
+
+/* Each fresh catalogue gets store.list. Only fetch store.png if its digest has changed. */
+static void icons_fetch(void) {
     long code = 0;
     char *list = get(SH_ICONS_URL ".list", &code);
-    int ok = list && netupdate_sha256(STORE_ART ".png", hex, &n) && strstr(list, hex);
-    if (list && !ok) {
-        card_mkdir(SD_STORE);
-        void *f = fopen(STORE_ART ".tmp", "wb");
-        /* the digest, read back from the card, answers for the transfer and the write */
-        if (f) fetch_on(0, SH_ICONS_URL ".png", f, 0, 0, &code, &sh.cancel, 0), fclose(f);
-        ok = f && netupdate_sha256(STORE_ART ".tmp", hex, &n) && strstr(list, hex) &&
-             erase(STORE_ART ".list") && !rename(STORE_ART ".tmp", STORE_ART ".png");
-        if (!ok) unlink(STORE_ART ".tmp");
+    if (!list) return;
+    unsigned n = strlen(list);
+    const char *digest = icons_digest(list, n, '\n');
+    if (digest && !sh.cancel) {
+        if (!icons_match(STORE_ART ".png", digest) && !icons_replace(digest))
+            unlink(STORE_ART ".tmp");
+        else if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
+            sync_file(STORE_ART ".list");
+            sync_file(SD_STORE);
+        } else
+            unlink(STORE_ART ".list.tmp");
     }
-    if (ok) blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, strlen(list), 1);
     free(list);
 }
 
@@ -1593,6 +1632,12 @@ static void sh_text(int r) {
         snprintf(s, sizeof s, "%.*s", k < 39 ? k : 39, apps[i].repo);
     }
     widget_set_text_utf8(widget_get_child(sh.row[r], 1), t);
+    /* The opening or manual check can start with rows already on screen. Drop their old indexes
+     * and let store_state lay the labels out again without the gap. */
+    if (app && sh.job == JOB_CHECK && widget_get_prop_int(sh.row[r], "_icon", -1) >= 0) {
+        widget_set_prop_int(sh.row[r], "_icon", -1);
+        widget_set_prop_int(sh.row[r], "_state", -2);
+    }
     if (app) store_state(sh.row[r], busy || armed || waits ? -1 : sh_state(i));
 }
 
@@ -1904,15 +1949,12 @@ static void sh_rows(void) {
         sh.rows = sh.armed = 0; /* a removal confirmation belongs to the old row */
         widget_t *view = sh.view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
-        /* A check may have replaced the sheet: let the decoded one go as its list is read again.
-         * demo decodes it whole, so one that isn't eight squares across or is too tall is none. */
+        /* A check can replace the sheet under a tab change. Wait for the worker's end. */
         unsigned bytes = 0;
-        int pw = 0, ph = 0;
         image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
-        char *icons =
-            sh.tab != 2 && picture_size(STORE_ART ".png", &pw, &ph) && pw == 320 && ph <= 1024
-                ? lines(STORE_ART ".list", &bytes)
-                : 0;
+        char *icons = sh.job != JOB_CHECK && sh.tab != 2 ? lines(STORE_ART ".list", &bytes) : 0;
+        if (icons && !icons_match(STORE_ART ".png", icons_digest(icons, bytes, 0)))
+            free(icons), icons = 0;
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
