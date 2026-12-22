@@ -1,4 +1,4 @@
-"""Smart Wi-Fi's radio waits, the boot logo, Boot to, System settings' rows and Languages."""
+"""Smart Wi-Fi's radio waits, DLNA, the boot logo, Boot to, System settings' rows and Languages."""
 from q2emu import *
 from langpack import read_table
 
@@ -18,6 +18,49 @@ assert 'player_stop' in [c[0] for c in m.calls]  # the local track stops now, no
 m.advance(500); assert m.labels(np)[4]=='Connecting…'
 m.poll(); assert 'fork' not in [c[0] for c in m.calls]
 m.link=1; m.poll(); assert [c[0] for c in m.calls].count('fork')==1; passed()
+
+# Run stock's DLNA scheduler and service wrappers, stopping at the renderer library.
+class Dlna(SmartMixin,MsgMachine):
+    def __init__(self):
+        super().__init__(smart=None)
+        self.handlers.pop(syms['dmrStopService'])
+        self.mock('startRenderer','stopRenderer','setDMRInfo','networkGetIPAddr','dlnaRenderFetchMessage','mclGetDlnaStopFlag')
+        self.byte(syms['g_dlnaflag'],1); self.ip=b'192.0.2.1'
+    def hook(self,u,address,size,unused):
+        if address==syms['networkGetIPAddr']:
+            u.mem_write(u.reg_read(REGS[1]),(self.ip or b'0.0.0.0')+b'\0')
+            return self.returns(bool(self.ip),clobber=True)
+        if address==syms['startRenderer']: self.started=self.text(u.reg_read(REGS[0])),u.reg_read(REGS[1])
+        return super().hook(u,address,size,unused)
+    def poll(self,link):
+        self.link=link
+        assert self.call(address=syms['dmr_mainscheduling'],gap=0)==0
+        return [c[0] for c in self.calls]
+
+m=Dlna(); m.ip=b''  # the monitor still says connected after the address has gone
+assert 'startRenderer' not in m.poll(1) and not m.get(syms['dmr_serverflag'])
+assert 'stopRenderer' not in m.poll(0) and not m.threads
+m.ip=b'192.0.2.2'; assert 'startRenderer' in m.poll(1) and m.started==('192.0.2.2',55588); passed()
+
+m=Dlna(); assert m.poll(1).count('startRenderer')==1
+assert 'stopRenderer' not in m.poll(0) and len(m.threads)==1 and not m.get(syms['dmr_serverflag'])
+assert not m.poll(1) and not m.poll(0) and not m.poll(1)  # new network before the old receiver exits
+m.call(address=syms['dmr_servicestop'],gap=0); assert not m.calls  # Standby can't stop it twice
+m.counted(); assert [c[0] for c in m.calls]==['stopRenderer']
+assert m.poll(1).count('startRenderer')==1 and 'startRenderer' not in m.poll(1); passed()
+m.byte(syms['g_dlnaflag'],0); assert m.poll(1)==['stopRenderer'] and not m.threads; passed()  # the user's switch
+
+m=Dlna(); m.poll(1); m.thread_fails=True
+assert 'stopRenderer' not in m.poll(0) and not m.threads
+assert m.poll(1)==['pthread_create']  # retry even with the new link up
+m.thread_fails=False; m.thread_first=True  # the worker can finish before pthread_create returns
+assert m.poll(1).count('stopRenderer')==1 and 'startRenderer' in m.poll(1); passed()
+m.call(address=syms['dmr_servicestop'],gap=0)
+assert [c[0] for c in m.calls]==['stopRenderer'] and not m.get(syms['dmr_serverflag']); passed()
+
+m=Dlna(); m.poll(1); m.poll(0); m.byte(syms['g_dlnaflag'],0)
+assert not m.poll(1); m.counted()
+assert not m.poll(1) and not m.get(syms['dmr_serverflag']); passed()  # switched off during the join
 
 # Boot logo: a card mount (boot, USB storage's end) starts a thread that keeps the card's logo as the
 # splash's /mnt/data copy; the poll toasts its failure. The thread is run here once the poll starts it.

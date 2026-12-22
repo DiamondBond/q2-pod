@@ -141,6 +141,8 @@ HOOKS = {
     'systemset_display_page_init': (0x4c7268, 'ringnav_display', 'display'),
     # Network: card apps whose q2app says row=network (a VPN) after stock's rows (addon.c)
     'systemset_netservice_page_init': (0x4cd60c, 'ringnav_netservice', 'netservice'),
+    # Network Services: on link loss, join the DLNA receiver off the UI thread (netservice.c).
+    'dmr_mainscheduling': (0x514bb4, 'ringnav_dmr_poll', 'dmr_poll'),
     # Lock screen (patch/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
     # page's Clock row and the built-ins' thumbnails, and the lock window's wallpaper and Large clock
     'get_screensaver_image': (0x509144, 'lockscreen_images', 'saverlist'),
@@ -2607,6 +2609,7 @@ FUNCTIONS = {
  'wifi_switch': ('int', 'int'),
  'networkGetConnectStatus': ('int', 'void'),  # 0 no link (networkStop), above 0 connected
  'mclGetPlayType': ('int', 'void'),  # the queue's type: 2, 3, 0xf1 and 0xf2 stream (on_wm_timer_networkstatus)
+ 'dmrStopService': ('int', 'void'),  # netservice.c: the worker after a disconnect
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
@@ -4035,6 +4038,18 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     patch_word(patched, *HOST_UART, 'AT commands on a USB serial adapter are not read')
     for address, name in STREAM_POLL_CALLS:
         patch_word(patched, address, 0x0320f809, jal(ps[name]), 'stream threads park while idle')
+    # The monitor can still say connected after wlan0 has lost its address. On networkGetIPAddr
+    # failure (v0=0), skip the start and the running flag. Make room for beqz by using the 1
+    # dmrStartService itself returns. Only the disconnect's stop goes to netservice.c.
+    start, idle, lost = 0x514d48, 0x514dfc, 0x514dec
+    check_words(raw_demo, start - 20, (lw['networkGetIPAddr'], 0x0320f809, 0xafa00074, 0x3405d924, 0x8fbc0020,
+                lw['dmrStartService'], branch(0x04110000, start + 4, syms['dmrStartService']), 0x02002025,
+                0x24020001, 0x8fbc0020, 0xae220000), 'DLNA address and start')
+    check(word(raw_demo, syms['dmrStartService'] + 36) == 0x24020001, 'DLNA start must return 1')
+    struct.pack_into('<4I', patched, fileoff(raw_demo, start), branch(0x10400000, start, idle),
+                     lw['dmrStartService'], 0x0320f809, 0x02002025)
+    patch_word(patched, lost, branch(0x04110000, lost, syms['dmrStopService']), jal(ps['dlna_disconnect']),
+               'DLNA disconnect waits for the receiver on a worker')
     for address in CARD_UMOUNTS:
         patch_word(patched, address, 0x0320f809, jal(ps['ringnav_card_umount']), "the card's unmount waits for it")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],

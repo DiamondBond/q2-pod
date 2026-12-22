@@ -1256,7 +1256,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="system-settings">System settings</h2>
-  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
+  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on DLNA, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
   <p>Choose <a href="#display">Display</a> for brightness and screen time, or <a href="#appearance">Appearance</a> for themes and layout. <a href="#settings-controls">Controls</a> sets up the wheel and buttons. <a href="#powerset">Power</a> includes timers and charging.</p>
   <p>In <b>Date &amp; Time</b>, <b>Automatic Time Set</b> gets the time from Wi-Fi. You can also select <b>Set Time Manually</b> and <b>Time Zone Selection</b>. <b>24-Hour</b> sets the clock in the status bar and on the lock screen to 24-hour time.</p>
   <p>For a different language, install <b>Languages</b> from the <a href="#apps">App Store</a> and choose your language in <b>System settings → Language</b>. The Q2 restarts. If new menus appear in English after a firmware update, update <b>Languages</b> in the App Store and restart the Q2. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
@@ -1657,6 +1657,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <div class="sec">
   <h2 id="trouble">Problems with the Q2 and your library</h2>
   <p><b>The Q2 does not start, does not charge, or is frozen.</b> Connect it to the charger. Hold Centre for 15 seconds, through the shutdown prompt, until it starts again (in Rockbox, hold Play/Pause). A Q2 that gives no response starts again in less than one minute, and <code>q2-crash.log</code> on the card can help identify where it stopped. A Q2 that freezes when it goes into or comes out of Standby does not start again by itself.</p>
+  <p><b>The Q2 freezes or restarts when you switch Wi-Fi networks.</b> On Q2 Pod 2.0.7, turn off <b>System settings → Network Services → DLNA</b> while still connected to the old network. Once the Q2 joins the new network, turn DLNA back on if you use it. From Q2 Pod 2.0.8, you can leave DLNA on.</p>
   <p><b>The charge sign shows, but the battery level decreases.</b> Hold Centre while you connect the Q2 to the charger. This resets its power controller.</p>
   <p><b>A song is missing.</b> Start Update Library. DRM-protected files do not show. Then examine its tags (<a href="#tagging">Music tags</a>).</p>
   <p><b>An album shows as two.</b> Give its tracks the same Album Artist, then start Update Library.</p>

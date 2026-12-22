@@ -363,6 +363,9 @@ demo	0x50eca8	0x4	SearchSongerByName	the only call to strlen; tools/build.py QUO
 demo	0x50edb4	0x4	SearchAlbumSongerByName	the only call to strlen; tools/build.py QUOTE_SIZES
 demo	0x50eec0	0x4	SearchAlbumByName	the only call to strlen; tools/build.py QUOTE_SIZES
 demo	0x50efcc	0x4	SearchGenreByName	the only call to strlen; tools/build.py QUOTE_SIZES
+demo	0x514d48	0x4	dmr_mainscheduling	`lw $25, GOT[dmrStartService]` (11th of 97 such), before the only call to dmrStartService, after "www.shanling.com"; tools/build.py build
+demo	0x514dec	0x4	dmr_mainscheduling	2nd of 2 calls to dmrStopService, after "www.shanling.com"; tools/build.py build
+demo	0x514dfc	0x4	dmr_mainscheduling	`b +39 words` (2nd of 23 such), after "www.shanling.com"; tools/build.py build
 demo	0x5170c4	0x4	load_localclass_list	`sltiu $3, $2, 0x14`; patch/library_pages.c ringnav_localclass
 demo	0x517190	0x4	load_localclass_list	the load of $25 for 1st of 3 calls to deque_clear; patch/library_pages.c class_rows
 demo	0x517208	0x4	load_localclass_list	`lw $25, GOT[getAllAlbum]` (13th of 34 such), before the only call to getAllAlbum; patch/library_pages.c class_load
