@@ -682,6 +682,7 @@ const char *ipod_home_shortcut(void);
 void light_apply(const int *tm);
 int light_day(const int *tm);
 int neutral(unsigned c);
+#define NP_LEFT_PAD 20 /* Left's controls move down this far without a status bar. */
 int np_saved(void);
 int np_options(void);
 int np_layout(void);

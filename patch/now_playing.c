@@ -501,7 +501,7 @@ int ringnav_playing(widget_t *win, void *ctx) {
         widget_set_prop_int(win, "fullscreen", 1);
         for (unsigned i = 0, n = widget_count_children(win); i < n; ++i) {
             widget_t *w = widget_get_child(win, i);
-            widget_move_resize(w, I(w, W_X), I(w, W_Y) + 20, I(w, W_W), I(w, W_H));
+            widget_move_resize(w, I(w, W_X), I(w, W_Y) + NP_LEFT_PAD, I(w, W_W), I(w, W_H));
         }
     }
     rate_bind(win);

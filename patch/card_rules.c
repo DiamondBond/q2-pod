@@ -28,7 +28,7 @@ static const struct {
 #define ROWS (sizeof rows / sizeof *rows)
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
 #define POS 6 /* rows[POS], label_ipod_pos, which ends at More's x */
-enum { ELAPSED = 8, REMAIN, PLAY_BAR, VOL_BAR, DOTS, LYRICS, INFO, VIS };
+enum { QUALITY = 7, ELAPSED, REMAIN, PLAY_BAR, VOL_BAR, DOTS, LYRICS, INFO, VIS };
 /* rows[i]'s box on the set the theme boots: label_ipod_pos's 3 px narrower off the ipod set, on the
  * one other set a theme with card colours runs on (tools/theme.py: Compact's, its bar 4 px shorter,
  * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
@@ -243,6 +243,12 @@ static void place(widget_t *w, rect_t r) {
     widget_move_resize(w, r.x, r.y, r.w, r.h);
 }
 
+/* Available before ringnav_playing shifts Left's controls down in full screen. */
+static int playing_height(widget_t *win) {
+    if (st.np_open_layout == NP_CENTRED) return I(win, W_H);
+    return np_options() & NP_LEFT_FULL ? 320 - NP_LEFT_PAD : box_of(ELAPSED)[1];
+}
+
 /* The slide indicator spans the column. Moving its box horizontally would clip the dots.
  * Anchor the group instead, leaving room for four 8 px dots at 16 px intervals. */
 int card_dots_moved(void) { return cr.flags[DOTS] & CR_MOVE; }
@@ -332,7 +338,7 @@ unsigned card_rules_visualizer(rect_t *r, int h) {
     if (cr.flags[VIS] & (CR_MOVE | CR_SIZE)) page_box(VIS, r, r->w, h, 225, r->h);
     return cr.ink[VIS];
 }
-/* Keep each button's hit box. A window-sized view above the slide would take every swipe. */
+/* Move a single widget out of the slide. A window-sized view would take every swipe. */
 static int pin(widget_t *win, widget_t *w) {
     if (!w) return 0;
     widget_t *parent = P(w, W_PARENT);
@@ -387,8 +393,15 @@ void card_rules_apply(widget_t *win, int page) {
             int bottom = b[1];
             if (centred && P(w, W_PARENT) == win)
                 bottom = I(win, W_H);
-            else if ((centred || i == ART) && st.np_slide)
+            else if ((centred || i == ART || i == QUALITY) && st.np_slide) {
                 bottom = I(st.np_slide, W_H);
+                /* Left's quality line starts in the art page. Keep its origin if it leaves. */
+                if (i == QUALITY && y + h > bottom && pin(win, w)) {
+                    y += I(P(st.np_slide, W_PARENT), W_Y);
+                    bottom = playing_height(win);
+                    widget_set_sensitive(w, 0);
+                }
+            }
             if (h > bottom) {
                 h = bottom;
                 if (i == ART) ww = h;

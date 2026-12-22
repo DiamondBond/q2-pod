@@ -435,17 +435,27 @@ def parents(fw, ui):
     return move
 
 
+@pytest.mark.parametrize('layout, y, top', [(0, 150, 150), (0, 200, 240), (0, 320, 268), (32, 320, 298)])
+def test_left_quality_below_the_slide_keeps_its_origin_and_fits_the_window(page, parents, layout, y, top):
+    p = page(f'move label_ipod_quality 5 {y}'.encode(), NPCENTRED=layout)
+    assert p.ui.parent(p.w[QUALITY]) == (p.win if y > 186 else p.w['view_album'])
+    assert p.box(QUALITY) == (5, top, 165, 22)
+
+
 @pytest.mark.parametrize('layout, height', [(1, 320), (2, 290), (17, 290)])
 @pytest.mark.parametrize('keep', [False, True])
 def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st, ui, mcl, parents, layout, height, keep):
     card.files[DST] = rules(b'playing icons keep' if keep else b'playing lock centred',
                             b'move img_fav 4 228', b'move img_playmode 288 228', b'move scrlabel_title 10 230',
-                            b'size img_cover 209 209', b'move slider_play 40 270', b'size slider_play 180 4')
+                            b'size img_cover 209 209', b'move slider_play 40 270', b'size slider_play 180 4',
+                            b'move label_ipod_quality 15 320')
     theme(fw, st, MINIMAL, NPCENTRED=layout)
     now = Now(fw, ui, mcl, st, opened=False)
     ui.resize(now.win, 375, height)
     ui.place(now.slide, 0, 0, 375, height - 95)
     parents(now.cover, now.art_page)
+    quality = ui.widget(now.win, QUALITY, 20, 298, 335, 22)
+    ui.shown[quality] = 0
     buttons = ui.widget(now.art_page, 'view_buttons', 0, 0, 375, height - 95)
     icons = [ui.widget(buttons, name, 0, 0, 83, 60) for name in ('img_return', 'img_fav', 'img_more', 'img_playmode')]
     assert now.open() == 41
@@ -455,6 +465,7 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     assert bool(ui.due('icons_fade')) == (not keep and layout != 2)
     assert ui.box(now.cover)[2:] == (min(209, height - 95),) * 2
     assert ui.box(now.title)[:2] == (10, 230)
+    assert ui.shown[quality] and ui.box(quality) == (15, height - 22, 335, 22)
     fw.fn('np_fill', None, C.c_int)(1)
     assert ui.box(now.slider) == (40, 270, 180, 4) and ui.ints[now.slider, b'bar_size'] == 4
 

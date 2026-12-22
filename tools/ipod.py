@@ -878,6 +878,12 @@ def playing_stock(data, *, status_bar=False):
     title[1] = [NP_CENT_TEXT_X, NP_CENT_TITLE_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 24]
     artist[1] = [NP_CENT_TEXT_X, NP_CENT_ARTIST_Y - inset, 375 - 2 * NP_CENT_TEXT_X, 18]
     restyle(artist[2], ':text_color', NP_CENT_ARTIST)
+    # As on Left, only a theme's move or size shows the format line.
+    quality = copy.deepcopy(artist)
+    quality[1] = [NP_CENT_TEXT_X, 320 - inset - 22, 375 - 2 * NP_CENT_TEXT_X, 22]
+    quality[2].update(name='label_ipod_quality', text='', visible='false', sensitive='false')
+    restyle(quality[2], ':font_size', str(NP_META_PX))
+    root[3].append(quality)
     # The progress bar is the iPod page's (np_slider), so it takes the accent, NP_BAR_MINIMAL high on the track's white
     # (np_bar.c np_theme), where stock's images drew theirs; the A-B markers on it
     bar = named['slider_play']

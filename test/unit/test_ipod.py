@@ -388,7 +388,8 @@ def test_card_widgets_match_the_layout(col):
         x, y, w, h = n[name][1]
         if box != [0] * 2:
             up = 'slide_view' if parent[name] == 'view_album' else parent[name]
-            room = ([375, room_h] if up == 'playing_page'
+            room = ([375, 320] if name == 'label_ipod_quality'
+                    else [375, room_h] if up == 'playing_page'
                     else n[up][1][2:] if name != 'label_ipod_pos'
                     else [n['img_more'][1][0], n[up][1][3]])
             assert box == [*room] and x + w <= box[0] and y + h <= box[1], name
@@ -662,6 +663,7 @@ def test_centred_with_status_bar(audited):
     assert n['view_info'][0] == 'clip_view'
     assert n['view_lrc'][2]['self_layout'] == 'default(x=0,y=8,w=100%,h=-20)'
     assert n['scrlabel_title'][1] == [20, 199, 335, 24]
+    assert n['label_ipod_quality'][2]['visible'] == 'false'
     assert n['slide_indicator1'][1] == [0, 245, 375, 10]
     assert n['slider_play'][1] == [83, 246, 209, 44]
 
@@ -705,6 +707,9 @@ def test_playing_stock(audited):
     left = ipod.NP_CENT_TEXT_X
     assert n['scrlabel_title'][1] == [left, ipod.NP_CENT_TITLE_Y, 375 - 2 * left, 24]
     assert n['scrlabel_artist'][1] == [left, ipod.NP_CENT_ARTIST_Y, 375 - 2 * left, 18]
+    quality = n['label_ipod_quality']
+    assert quality in root[3] and quality[1] == [left, 298, 375 - 2 * left, 22]
+    assert quality[2]['visible'] == quality[2]['sensitive'] == 'false' and quality[2]['text'] == ''
     bar = n['slider_play']
     assert bar[1] == [x, ipod.NP_CENT_BAR_Y - ipod.NP_TOUCH // 2, 375 - 2 * x, ipod.NP_TOUCH]
     assert bar[2]['bar_size'] == str(ipod.inc('NP_BAR_MINIMAL')) and bar[2]['style:normal:bg_color'] == ipod.NP_CENT_TRACK
