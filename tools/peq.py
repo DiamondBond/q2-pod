@@ -36,6 +36,16 @@ EQ_DESC, EQ_OPEN_SLOT, EQ_OPEN = 0x895278, 0x89528c, 0x450614
 # lavcresample's descriptor open slot (af_info at 0x8a5b30; stock open 0x4ad610), which becomes rs_open: the
 # resampler Bluetooth's 48 kHz output appends keeps its state across a gapless change (docs/internals.md).
 RS_OPEN_SLOT, RS_OPEN = 0x8a5b44, 0x4ad610
+# mixer_setvolume's software path: mixer_volume gets the filter stream, the two saved levels
+# and the eight linear gains. Resume at stock's dB conversion and volume control, or its done
+# path when neither channel needs attenuation (docs/internals.md#headset-controls-and-volume).
+MIXER_VOLUME = (0x428828, 0x45010003, 'mixer_volume')
+MIXER_WORDS = ((0x428820, 0xc460777c, 0x00402025),  # move $a0, $v0
+               (0x428824, 0x4600a032, 0x27a50038),  # addiu $a1, $sp, 0x38
+               (0x42882c, 0x4600b132, 0x27a60018),  # addiu $a2, $sp, 0x18 (delay slot)
+               (0x428830, 0x4504004d, 0x10400026),  # beqz $v0, 0x4288cc (delay slot already nop)
+               (0x428838, 0x8c500004, 0x10000064),  # b 0x4289cc
+               (0x42883c, 0x12000023, 0))
 # ao_alsa's descriptor init slot (0x890b14; stock init 0x4389b8), which becomes ao_init: on Bluetooth or a USB DAC
 # the same request asks for the rate and format it negotiated last time, so a gapless change keeps the PCM open.
 AO_INIT_SLOT, AO_INIT = 0x890b1c, 0x4389b8
@@ -342,7 +352,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
                       '.data : { *(.data*) *(.sdata*) } .bss : { *(.bss*) *(.sbss*) } '
                       '__end = .; /DISCARD/ : { *(.comment) *(.note*) *(.pdr) *(.mdebug*) '
                       '*(.MIPS.abiflags) *(.reginfo) } }')
-    jal_hooks = (*DAC_RELEASE, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
+    jal_hooks = (*DAC_RELEASE, MIXER_VOLUME, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
     j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_NOSYNC)
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
@@ -365,7 +375,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         patch_word(data, a, s, jal(ps[n]), n)
     for a, s, n in j_hooks:
         patch_word(data, a, s, j(ps[n]), n)
-    for a, s, v in (*EQ_RATE_GATES, MQA_OFF, *USB_BUFFER, *PRELOAD_FAIL_STORES, *STOP_NOPS, *SEEK_WORDS, *FLAC_META_EOF,
+    for a, s, v in (*EQ_RATE_GATES, *MIXER_WORDS, MQA_OFF, *USB_BUFFER, *PRELOAD_FAIL_STORES, *STOP_NOPS, *SEEK_WORDS, *FLAC_META_EOF,
                     *MEDIA_INFO_NULL, LAVF_PRIV, MOV_EDITS):
         patch_word(data, a, s, v, 'player word')
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')

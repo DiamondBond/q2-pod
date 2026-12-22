@@ -74,9 +74,10 @@ static void adopt(player_state *s) {
         memcpy(s->dsp.current.z, carry.z, sizeof carry.z);
 }
 
+#define AF_CONTROL_REINIT 0x10000100
 static int control(af_instance *af, int command, void *arg) {
     player_state *s = af->setup;
-    if (command == 0x10000100) {
+    if (command == AF_CONTROL_REINIT) {
         af_data *in = arg;
         if (!in || in->nch < 1 || in->nch > PEQ_CHANNELS) return -2;
         leave(s);
@@ -599,6 +600,70 @@ int peq_open(af_instance *af) {
 }
 
 #ifndef PEQ_HOST
+/* The software side of mixer_setvolume (0x428820). Stock removes every format filter when the
+ * two ends match, even with ReplayGain still expecting floats between them. Volume passes its
+ * format through, so removing just that filter leaves the others negotiated. Reinitializing
+ * the whole chain on each wheel step would reset the EQ. */
+typedef struct {
+    af_instance *first, *last;
+    af_data input, output;
+} af_stream;
+/* V1.39's af_info descriptors. Only one volume filter can be installed. */
+#define AF_VOLUME ((const void *)0x899960u)
+#define AF_FORMAT ((const void *)0x8954a0u)
+#define AF_DUMMY ((const void *)0x8951a0u)
+#define AF_REMOVE ((void (*)(af_stream *, af_instance *))0x44c604u)
+
+static void mixer_full(af_stream *s) {
+    af_instance *volume = 0, *dummy = 0;
+    int filtered = 0;
+    for (af_instance *f = s->first; f; f = f->next) {
+        if (f->info == AF_VOLUME)
+            volume = f;
+        else if (f->info == AF_DUMMY)
+            dummy = f;
+        else if (f->info != AF_FORMAT)
+            filtered = 1;
+    }
+    if (!volume) return;
+    AF_REMOVE(s, volume);
+    /* A resampler can need the leading S16 conversion even at full volume. Keep stock's
+     * whole conversion path whenever the two ends differ. */
+    if (s->input.rate != s->output.rate || s->input.nch != s->output.nch ||
+        s->input.format != s->output.format || s->input.bps != s->output.bps)
+        return;
+    af_instance *first = s->first;
+    if (!filtered && dummy) {
+        /* A 24-bit file through volume alone went down to S16 and back. */
+        for (af_instance *f = first, *next; f; f = next) {
+            next = f->next; /* af_remove frees f */
+            if (f->info == AF_FORMAT) AF_REMOVE(s, f);
+        }
+        *dummy->data = s->input;
+    } else if (first && first->info == AF_FORMAT && first->next && first->next->info == AF_FORMAT) {
+        /* Volume installed before ReplayGain can leave S32 -> S16 -> float. Ask only the
+         * second converter to take the original input, and drop the first if it can. */
+        af_instance *second = first->next;
+        af_data in = s->input;
+        if (second->control(second, AF_CONTROL_REINIT, &in) == 1) AF_REMOVE(s, first);
+    }
+}
+
+int mixer_volume(af_stream *s, const float *level, float *gain) {
+    if (level[0] == 100 && level[1] == 100) {
+        mixer_full(s);
+        return 0;
+    }
+    /* Either channel alone at 100 still needs Balance. Apply stock's curve to each side.
+     * Choosing both slopes by the left level can give the right a negative gain before log10. */
+    double low = *(const float *)0xafaf44u * 0.0001;
+    for (int i = 0; i < 2; i++)
+        gain[i] = level[i] < 50 ? level[i] * low : 0.1 + (level[i] - 50) * 0.018;
+    for (int i = 2; i < 8; i++)
+        gain[i] = level[0] < 50 ? (level[0] + level[1]) * low * 0.5 : gain[0];
+    return 1;
+}
+
 /* Bluetooth's resampler across a gapless change (docs/internals.md#bluetooth-resampler). ALSA runs
  * at 48 kHz there, so for any other rate the player appends lavcresample (af_info at 0x8a5b30), a
  * new instance each file. Its SwrContext holds the last half filter of input back until more comes:
