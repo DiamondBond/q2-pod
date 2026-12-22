@@ -147,22 +147,23 @@ int scrobble_auto_set(int on) {
     return !toolsWriteConfig(ini->file, "SCROBBLE", "AUTO", on ? "1" : "0");
 }
 
-/* The UI thread's listen; the upload's rewrite holds the same lock. 0 when the card didn't take
- * it whole: the log is cut back to what it was (or removed, if this was its start), so no torn
- * line joins the next listen. Cut after the close, which may still write the buffer's rest. */
+/* The UI thread's listen and the upload's rewrite hold the same lock. Return 0 when the card
+ * can't take the whole line. Roll back after close, which may still flush buffered bytes. */
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
     const card_files *paths = card_log();
-    if (access(paths->file, 0)) data_parent(paths);
+    int missing = card_absent(paths->file);
+    if (missing) data_parent(paths);
     void *f = fopen(paths->file, "ab");
     long at = f && !fseek(f, 0, 2) ? ftell(f) : -1;
     /* Only the open log's length tells us it is empty. A failed lookup can precede a good open. */
     int ok = at >= 0 && (at > 0 || fwrite(header, sizeof header - 1, 1, f) == 1) &&
              fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
-    if (!ok && at == 0)
+    /* A pre-existing root log, even empty, selects the desktop uploader's queue. */
+    if (!ok && at == 0 && (missing || card_in_data(paths)))
         unlink(paths->file); /* discard a partial first entry or header */
-    else if (!ok && at > 0 && (f = fopen(paths->file, "r+b"))) {
+    else if (!ok && at >= 0 && (f = fopen(paths->file, "r+b"))) {
         /* ponytail: a failed cut leaves the torn line, which the next listen joins */
         if (ftruncate(fileno(f), at)) {}
         fclose(f);

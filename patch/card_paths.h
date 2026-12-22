@@ -29,8 +29,11 @@ static inline void card_mkdir(const char *dir) {
 typedef struct {
     const char *file, *tmp, *backup;
 } card_files;
+static inline int card_in_data(const card_files *paths) {
+    return !strncmp(paths->file, SD_DATA "/", sizeof SD_DATA);
+}
 static inline void data_parent(const card_files *paths) {
-    if (!strncmp(paths->file, SD_DATA "/", sizeof SD_DATA)) card_mkdir(SD_DATA);
+    if (card_in_data(paths)) card_mkdir(SD_DATA);
 }
 #define CARD_FILES(path, ext) { path, path ".tmp", path ext }
 static inline const card_files *card_ratings(void) {

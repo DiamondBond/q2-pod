@@ -11,6 +11,7 @@ import pytest
 from conftest import O
 
 LOG, INI, CA = '/mnt/mmc/.q2/data/scrobbler.log', '/mnt/mmc/.q2/data/scrobble.ini', '/etc/scrobble-ca.pem'
+ROOT_LOG = '/mnt/mmc/.scrobbler.log'
 HEADER = b'#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/Q2 Pod\n'
 LB_URL, FM_URL = 'https://api.listenbrainz.org/1/submit-listens', 'https://ws.audioscrobbler.com/2.0/'
 BODY_MAX = 384 << 10
@@ -57,11 +58,16 @@ class Card:
         fw.mock('fw_ftruncate', self.ftruncate)
         fw.mock('fw_rename', self.rename)
         fw.mock('fw_unlink', lambda path, *_: self.files.pop(C.string_at(path).decode(), None) and 0)
+        self.errno = fw.var('fw_errno', C.c_int)
         fw.mock('fw_access', self.access)
 
     def access(self, path, *_):
         name = C.string_at(path).decode()
-        return 0 if name in self.files and f'lookup:{name}' not in self.fail else -1
+        failed = f'lookup:{name}' in self.fail
+        if not failed and name in self.files:
+            return 0
+        self.errno.value = 5 if failed else 2  # EIO or ENOENT
+        return -1
 
     def fopen(self, path, mode, *_):
         path, mode = C.string_at(path).decode(), C.string_at(mode).decode()
@@ -264,7 +270,7 @@ def test_a_listen_starts_the_log_with_its_header_once_under_the_lock(fw):
     assert {m for p, m in card.opened} == {'ab'}
 
 
-@pytest.mark.parametrize('path', (LOG, '/mnt/mmc/.scrobbler.log'))
+@pytest.mark.parametrize('path', (LOG, ROOT_LOG))
 def test_an_empty_log_gets_one_header_when_listening_resumes(fw, path):
     card = Card(fw, {path: b''})
     append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
@@ -326,6 +332,19 @@ def test_a_first_listen_the_card_can_t_take_leaves_no_log(fw, files, fault):
     assert append(line(), len(line())) == 0 and LOG not in card.files
     card.fail.clear()
     assert append(line(), len(line())) == 1 and card.files[LOG] == HEADER + line()
+
+
+@pytest.mark.parametrize('fault', (f'write:{ROOT_LOG}', f'write+:{ROOT_LOG}', 'close'), ids=('header', 'entry', 'close'))
+def test_a_failed_first_listen_keeps_the_desktop_log_in_use(fw, fault):
+    other = HEADER + line(title='Other')
+    card = Card(fw, {ROOT_LOG: b'', LOG: other})
+    card.fail.add(fault)
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    assert append(line(), len(line())) == 0
+    assert card.files == {ROOT_LOG: b'', LOG: other} and not card.open
+    card.fail.clear()
+    assert append(line(), len(line())) == 1
+    assert card.files == {ROOT_LOG: HEADER + line(), LOG: other} and not card.open
 
 
 # read_all, which navigation.c shares.

@@ -26,7 +26,7 @@
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
-  - A card error while logging a listen no longer makes the player mistake an existing scrobble log for an empty one.
+  - If the card can’t tell the player whether the scrobble log exists, the player keeps earlier listens. An empty log at the card’s root stays in use after a failed write.
   - **USB Storage** pauses a **Network Update** download. Press **Network Update** after disconnecting to resume it. USB DAC mode lets the download continue.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
