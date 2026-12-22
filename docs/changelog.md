@@ -13,6 +13,7 @@
   - The App Store shows each app or game’s icon beside its name, even offline.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
+  - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.

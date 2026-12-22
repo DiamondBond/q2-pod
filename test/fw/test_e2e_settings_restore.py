@@ -20,6 +20,36 @@ def boot_imported(q):
     q.var('g_volume').value = ini.getint('PLAYSET', 'VOLUME')
 
 
+def test_a_changed_motion_tag_keeps_the_old_backup_until_a_clean_export_and_import(saved):
+    q, said = saved
+    files = q.flash.files
+    original = files[BACKUP]
+    files[CONFIG] = b'[PLAYSET]\nVOLUME=45\n[Q2POD]\nREDUCEMOTION=1\n'
+    staged = []
+
+    def close(f, *_):
+        path, _, written = q.disk.open[f]
+        result = q.disk.fclose(f)
+        if path == BACKUP + '.tmp' and written is not None and not staged:
+            # A different valid tag, with the same size and checksum in the 99-slot layout.
+            staged.append(written)
+            files[path] = written[:-2] + b'rm'
+        return result
+
+    q.fw.mock('fw_fclose', close)
+    q.tap('Export Settings')
+    assert len(staged[0]) == 208 and staged[0].endswith(b'RM')
+    assert said[-1] == 'Could not export settings' and files[BACKUP] == original
+    assert BACKUP + '.tmp' not in files and not q.fw.calls('stock_reboot_trampoline')
+
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[BACKUP] == staged[0]
+    files[CONFIG] = b'[PLAYSET]\nVOLUME=12\n[Q2POD]\nREDUCEMOTION=0\n'
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert b'REDUCEMOTION=1' in files[CONFIG].splitlines() and b'VOLUME=12' in files[CONFIG].splitlines()
+
+
 @pytest.mark.parametrize('failure', ['rename', 'unmount', 'usb'])
 def test_retrying_a_settings_import_restores_the_layout_but_keeps_this_players_levels(saved, monkeypatch, failure):
     q, said = saved

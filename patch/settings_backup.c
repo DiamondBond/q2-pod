@@ -307,6 +307,18 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     return 1;
 }
 
+/* Compare the exact export, including any Reduce Motion tag in an older layout's padding.
+ * One extra byte detects a longer file. Close the reader before replacing the last backup. */
+static int save_backup(backup *b, unsigned bytes) {
+    const char *tmp = BACKUP ".tmp";
+    if (!blob_io(tmp, tmp, b, bytes, 1)) return 0;
+    void *f = fopen(tmp, "rb");
+    if (!f) return 0;
+    unsigned char copy[sizeof *b + 1];
+    int ok = fread(copy, 1, bytes + 1, f) == bytes && !ferror(f) && !memcmp(copy, b, bytes);
+    return !fclose(f) && ok && !rename(tmp, BACKUP);
+}
+
 int settings_transfer(void *ctx, event_t *event) {
     if (g_usblink_status == 2 || !card_mounted()) {
         toast(tr("SD card unavailable"));
@@ -348,7 +360,7 @@ int settings_transfer(void *ctx, event_t *event) {
         if (slots == NIGHT_SLOTS && b.value[NIGHT_SLOTS])
             b.value[NIGHT_SLOTS] = b.value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
         if (ok && card_mounted() && g_usblink_status != 2) {
-            if (blob_io(BACKUP, BACKUP ".tmp", &b, bytes, 1)) {
+            if (save_backup(&b, bytes)) {
                 int synced = sync_file(BACKUP);
                 sync_directory("/mnt/mmc");
                 toast(synced ? tr("Settings saved to SD card") : tr("Could not export settings"));
