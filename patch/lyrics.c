@@ -548,7 +548,8 @@ int lyrics_rows(widget_t *lrc) {
 /* Lay out the page's rows again when the lyrics view changes width (np_lyrics.c np_full). */
 int lyrics_fit(widget_t *lrc) {
     if (!lyrics_on(lrc)) return 0; /* none, or out of memory: stock's rows stay */
-    int width = I(lrc, W_W) - 2 * card_lyric_margin();
+    int m = card_lyric_margin();
+    int width = I(lrc, W_W) - (m ? 2 * m : (np_layout() != NP_IPOD ? 32 : 0));
     if (ly.w != width) {
         ly.w = width;
         for (unsigned i = 0; i < ly.tab->n; ++i) ly.tab->line[i].px = 0;
