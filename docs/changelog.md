@@ -20,6 +20,7 @@
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
+  - A card app’s faulty process file can no longer make the Q2 stop its own player or system services.
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.

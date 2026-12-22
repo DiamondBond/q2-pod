@@ -8,7 +8,7 @@ from unicorn.unicorn_py3.unicorn import uclib, uccallback, uc_hook_h, HOOK_CODE_
 from unicorn.mips_const import *
 sys.path.insert(0, sys.path[0] + '/../tools')  # tools/ first
 from mips import elf_loader
-from build import jal, j, segments, symbols, BASE, SCRATCH, SCRATCH_MAX, HOOKS, WM_PAINT_LEAF, FUNCTIONS, GLOBALS, CONTEXT_DATA, ROOT, source_sha256, sha, PRIVATE_FUNCTIONS, TAG, VERSION, BETA, dev_tag
+from build import APP_UID, jal, j, segments, symbols, BASE, SCRATCH, SCRATCH_MAX, HOOKS, WM_PAINT_LEAF, FUNCTIONS, GLOBALS, CONTEXT_DATA, ROOT, source_sha256, sha, PRIVATE_FUNCTIONS, TAG, VERSION, BETA, dev_tag
 B=pathlib.Path(sys.argv[1] if len(sys.argv)>1 else 'build')
 payload_syms=symbols(B/'patch.elf')
 manifest=json.loads((B/'manifest.json').read_text())
@@ -4222,8 +4222,9 @@ class SpotMachine(CardMachine):
     def __init__(self,files):
         super().__init__({},files)
         for n in ('system@GLIBC_2.0','clock_gettime@GLIBC_2.2','toolsThumbSpecCover','pthread_mutex_lock@GLIBC_2.0',
-                  'pthread_mutex_unlock@GLIBC_2.0','sleep_ms','mclGetPlayStatus','connect@GLIBC_2.0'):
+                  'pthread_mutex_unlock@GLIBC_2.0','sleep_ms','mclGetPlayStatus','connect@GLIBC_2.0','__lxstat@GLIBC_2.0'):
             self.handlers[syms[n]]='s:'+n
+        self.owner={}  # the uid of a pid file or of a process's /proc/<pid>, the app user's by default
         self.alive=True  # an app's datagram socket takes a connection
         for x in ('stream','start_player'):
             tramp=int(manifest['patch_symbols'][f'stock_{x}_trampoline'],16)
@@ -4234,9 +4235,13 @@ class SpotMachine(CardMachine):
         self.handlers[HOOKS['window_manager_dispatch_input_event'][0]+12]='stock_input'
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
+        if name=='rockbox_stat' and self.text(u.reg_read(REGS[1])).startswith('/proc/'): name='s:__xstat'
         if not name.startswith('s:'): return super().hook(u,address,size,unused)
         name=name[2:].split('@')[0]; a,b,c,d=[u.reg_read(r) for r in REGS]; ret=0
         if name=='system': self.systems.append(self.text(a))
+        elif name in ('__lxstat','__xstat'):
+            assert a==3; path=self.text(b); ret=0 if path in self.files or path.startswith('/proc/') else -1
+            if not ret: self.word(c+24,1); self.word(c+28,self.owner.get(path,APP_UID))  # st_nlink, st_uid
         elif name=='clock_gettime': assert a in (1,7); self.word(b,self.now//1000); self.word(b+4,self.now%1000*1000000)
         elif name=='toolsThumbSpecCover':
             self.thumbs.append((self.text(a),self.text(b),c,d)); ret=1 if self.text(a) in self.files else 0

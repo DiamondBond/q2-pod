@@ -125,12 +125,13 @@ class World:
         self.fw, self.files, self.dirs, self.now, self.ms = fw, dict(files or {}), dict(dirs or {}), now, 1000
         self.log, self.at, self.names, self.written, self.lists, self.mtime = [], {}, {}, {}, {}, {}
         self.owner = {}  # a path's st_uid, root's by default
+        self.links, self.names_of = {}, {}  # a symlink's target; a file's st_nlink, 1 by default
         self.fail_write = lambda name: False
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
         fw.mock('tk_str_end_with', lambda s, e, *_: C.string_at(s).endswith(C.string_at(e)))
         for stub, fn in (('fw_fopen', self.fopen), ('fw_fread', self.fread), ('fw_fseek', self.fseek), ('fw_fwrite', self.fwrite), ('fw_rename', self.rename),
                          ('fw_unlink', self.unlink), ('fw_system', self.system), ('chapter_kill', self.chapter_kill), ('fw_access', self.access), ('fw___xstat', self.stat),
-                         ('fw_opendir', self.opendir), ('fw_readdir', self.readdir)):
+                         ('fw___lxstat', self.lstat), ('fw_opendir', self.opendir), ('fw_readdir', self.readdir)):
             fw.mock(stub, fn)
         fw.mock('fw_time', self.time)
         fw.mock('time_now_ms', lambda *_: self.ms)
@@ -147,6 +148,7 @@ class World:
 
     def fopen(self, path, mode, *_):
         name, how = C.string_at(path), C.string_at(mode)
+        name = self.links.get(name, name)
         if b'r' in how and name not in self.files:
             return 0
         f = len(self.names) + 1
@@ -203,8 +205,16 @@ class World:
             return -1
         st = C.cast(info, C.POINTER(C.c_uint))
         st[5] = self.mode(name)
+        st[6] = self.names_of.get(name, 1)
         st[7] = self.owner.get(name, 0)
         st[16] = self.mtime.get(name, 1)
+
+    def lstat(self, version, path, info, *_):
+        name = C.string_at(path)
+        if name not in self.links:
+            return self.stat(version, path, info)
+        st = C.cast(info, C.POINTER(C.c_uint))
+        st[5], st[6], st[7] = 0o120777, 1, self.owner.get(name, 0)
 
     def opendir(self, path, *_):
         name = C.string_at(path)
@@ -1331,6 +1341,22 @@ def test_stopping_an_app_asks_its_loop_or_clears_a_stale_pid(fw):
 @pytest.mark.parametrize('raw', [None, b'', b'\n', b'-9 -1', b'1234 -9 -1\n', b'1234\n-1', b'123 456', b'+5', b'0x10', b'10000000', b'4294967297', b'1', b'0', b'-5', b'x', b'99999999999'])
 def test_a_pid_file_that_is_not_one_pid_kills_nothing(fw, raw):
     assert stop(fw, raw) == b'rm -f /tmp/q2-foo'
+
+
+@pytest.mark.parametrize('file, names, link, process, stops', [
+    (APP_UID, 1, False, APP_UID, True), (APP_UID, 1, False, 0, False), (APP_UID, 1, False, None, False), (0, 1, False, 0, True),
+    (APP_UID, 1, True, 0, False), (APP_UID, 1, True, APP_UID, True), (0, 2, False, 0, False), (99, 1, False, 0, False)],
+    ids=['its-loop', 'demo', 'gone', 'root-app', 'link-to-roots', 'link-to-its-own', 'hard-link-to-roots', 'another-users'])
+def test_an_apps_pid_file_has_root_stop_only_the_app_users_processes(fw, file, names, link, process, stops):
+    """A pid file is its app's to write: whatever pid one of the app user's names, only a process of that user is signalled.
+    Root's own file (a root=1 app's loop) is trusted, but not through another name the app user gave it."""
+    pid, target = b'/tmp/q2-foo', b'/tmp/other.pid'
+    world = World(fw, {target if link else pid: b'1234\n'}, {} if process is None else {b'/proc/1234': []})
+    world.links, world.names_of = {pid: target} if link else {}, {pid: names}
+    world.owner = {pid: file, b'/proc/1234': process}
+    out = block(fw, size=96)
+    fw.fn('addon__stop_cmd', None, C.c_char_p, C.c_void_p, C.c_uint)(pid, out, 96)
+    assert C.string_at(out) == (b'kill 1234 2>/dev/null || ' if stops else b'') + b'rm -f /tmp/q2-foo'
 
 
 def test_the_longest_stop_command_fits_its_buffer(fw):
