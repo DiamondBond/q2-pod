@@ -190,11 +190,17 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     int w = vol_part(bar.w, level, max);
     if (beside) { /* paper over the times alone; ponytail: the elapsed time's box also takes the
                    * reflection's faint last rows (internals.md) */
-        ground_fill(canvas, np_ground(), 255);
-        canvas_fill_rect(canvas, lo.x, lo.y, lo.w, lo.h);
-        canvas_fill_rect(canvas, hi.x, hi.y, hi.w, hi.h);
-        if (np_centred()) /* and Centred's bar, whose track shows what is under it */
-            canvas_fill_rect(canvas, bar.x, bar.y, bar.w, bar.h);
+        if (theme_pictures_has_ground()) {
+            clear_box(top, canvas, &lo);
+            clear_box(top, canvas, &hi);
+            if (np_centred()) clear_box(top, canvas, &bar);
+        } else {
+            ground_fill(canvas, np_ground(), 255);
+            canvas_fill_rect(canvas, lo.x, lo.y, lo.w, lo.h);
+            canvas_fill_rect(canvas, hi.x, hi.y, hi.w, hi.h);
+            if (np_centred()) /* and Centred's bar, whose track shows what is under it */
+                canvas_fill_rect(canvas, bar.x, bar.y, bar.w, bar.h);
+        }
     } else if (custom) {
         clear_box(top, canvas, &progress);
         clear_box(top, canvas, &lo);
