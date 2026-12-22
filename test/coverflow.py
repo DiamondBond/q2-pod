@@ -336,9 +336,12 @@ void coverflow_letter(void *x, unsigned letter, unsigned now) { letter_shown = l
 void coverflow_letter_hold(void *x, unsigned letter) { letter_shown = letter, letter_held = 1, ++letters; }
 static void *invalidated; /* the last widget invalidated */
 static int invalid_rect[4], invalid_whole; /* the last invalidation's rect, or the whole widget */
+static widget *page;
+static int page_repaints, bar_repaints;    /* invalidations of Cover Flow's page, and of the status bar */
 int widget_invalidate_force(void *x, void *y) {
     wm_repaints += x == &wm_repaints;
     invalidated = x, invalid_whole = !y;
+    page_repaints += x == page, bar_repaints += x && x == *(void **)system_bar;
     if (y) memcpy(invalid_rect, y, sizeof invalid_rect);
     return 0;
 }
@@ -8556,6 +8559,35 @@ static void back_screen(int bar_last) {
     }
     screen_on = 0;
 }
+/* Centred opened by a pick, its cover landed (or, short of memory, never flown) and the page under it: ready to close. */
+static void centred_opened(int full, int side, unsigned ground) {
+    widget *panel = land_panel("Folder"), *row = row_under(panel, 0);
+    centred_page(full, side);
+    ((int *)page->raw)[W_W / 4] = 375, ((int *)page->raw)[W_H / 4] = 294;
+    back_bar = placed(make(0, "view"), 0, 0, 375, 26);
+    *(void **)system_bar = back_bar;
+    np_ground_is = ground, np_ready = 1, clock_ms = 1000;
+    row->click(row->ctx, 0);
+    if (coverflow_landing()) {
+        int (*press)(const void *) = timer_fn;
+        press(0);
+        int (*tick)(const void *) = timer_fn;
+        centred_paint(full);
+        land_run(tick, 1600);
+        clock_ms += 50;
+        assert(tick(0) == 0);
+    }
+    assert(!coverflow_landing() && np_close && frames == 1);
+    timer_fn = 0;
+    wm_stack[0] = page, wm_stack[1] = np_win, wm_n = 2;
+}
+static void centred_closed(void) {
+    pressed = 0;
+    close_page(), shim_queue = 0;
+    assert(!frames);
+    wm_n = 0, *(void **)system_bar = 0, np_ready = 0, np_close = 0, timer_fn = 0;
+    centred_off();
+}
 static void centred_way_back(void) {
     land_setup(1);
     cf_style_t *c = &shim_themes[1].cf;
@@ -8566,22 +8598,7 @@ static void centred_way_back(void) {
     for (int k = 0; k < 18; ++k) { /* 0, 1: full screen (the bar painted first, then last); 2: under the bar; 3: no colour read;
                                       then what has no flight, and what cuts one short */
         int full = k != 2, side = full ? 209 : 187, top = full ? 12 : 34, left = (375 - side) / 2, last = k == 1;
-        widget *panel = land_panel("Folder"), *row = row_under(panel, 0);
-        centred_page(full, side);
-        ((int *)page->raw)[W_W / 4] = 375, ((int *)page->raw)[W_H / 4] = 294;
-        back_bar = placed(make(0, "view"), 0, 0, 375, 26);
-        *(void **)system_bar = back_bar;
-        np_ground_is = k == 3 ? 0 : GROUND, np_ready = 1, clock_ms = 1000;
-        row->click(row->ctx, 0);
-        int (*press)(const void *) = timer_fn;
-        press(0);
-        int (*tick)(const void *) = timer_fn;
-        centred_paint(full);
-        land_run(tick, 1600);
-        clock_ms += 50;
-        assert(tick(0) == 0 && !coverflow_landing() && np_close && frames == 1);
-        timer_fn = 0;
-        wm_stack[0] = page, wm_stack[1] = np_win, wm_n = 2;
+        centred_opened(full, side, k == 3 ? 0 : GROUND);
         if (k == 4) card_centred = 1;
         if (k == 5) shim_queue = 0;                          /* nothing playing */
         if (k == 6) wm_stack[0] = back_bar;                  /* another page under it */
@@ -8618,7 +8635,7 @@ static void centred_way_back(void) {
         /* on: the same frame whichever paints first, the ground one colour above, beside and below the shelf */
         for (int at = 16; at < 900; at += 16) {
             clock_ms = t0 + (unsigned)at;
-            invalidated = 0;
+            invalidated = 0, page_repaints = bar_repaints = 0;
             if (k == 14 && at > 300) top_window = np_win; /* a page over it */
             if (k == 15 && at > 300) pressed = 1;         /* a touch */
             if (k == 16 && at > 300) { /* the wheel: over at once, its own work still to do */
@@ -8632,6 +8649,12 @@ static void centred_way_back(void) {
                 break;
             }
             assert(more == (at < 900 ? 8 : 0));
+            /* outside the shelf's frame, only what changes: the page as long as the ground fades and once more, the bar
+               also under the cover, and nothing once that is clear of it */
+            int fading = at < 250 + (full ? 16 : 32); /* under the bar the ms is the last paint's, a tick back */
+            assert(page_repaints == fading && (!fading || bar_repaints == full));
+            if (at == 304) assert(bar_repaints == full);
+            if (at > 800) assert(!bar_repaints);
             back_screen(last);
             memcpy(still, screen, sizeof still);
             back_screen(!last);
@@ -8657,12 +8680,68 @@ static void centred_way_back(void) {
             assert(!memcmp(still, screen, sizeof still) && memcmp(still, first, sizeof still));
         }
     done:
-        pressed = 0;
-        close_page(), shim_queue = 0;
-        assert(!frames);
-        wm_n = 0, *(void **)system_bar = 0, np_ready = 0, np_close = 0, timer_fn = 0;
-        centred_off();
+        centred_closed();
     }
+    c->land_back_ms = c->land_back_at = c->land_back_step = c->land_back_out = 0;
+    land_setup(0);
+}
+/* A cover not square, Return from Centred: its bars are Centred's ground until the cover leaves, as round it, and the
+   shelf's black at the end; the picture between them is never touched, and nor is the slot's texture once a frame is drawn. */
+static void centred_way_back_bars(void) {
+    land_setup(1);
+    cf_style_t *c = &shim_themes[1].cf;
+    c->land_back_ms = shipped.land_back_ms, c->land_back_at = shipped.land_back_at;
+    c->land_back_step = shipped.land_back_step, c->land_back_out = shipped.land_back_out;
+    static unsigned end[320 * 375];
+    for (int k = 0; k < 18; ++k) {
+        /* wide, tall or a sliver of one column; full screen or not; dark on a colour, Light Mode on a colour, or on its paper */
+        int shape = k % 3, full = k / 3 & 1, half = k / 6, side = full ? 209 : 187, top = full ? 12 : 34, left = (375 - side) / 2;
+        art_w = shape == 1 ? 120 : shape == 2 ? 2 : 160, art_h = shape == 0 ? 120 : 160;
+        light = half > 0;
+        centred_opened(full, side, half < 2 ? GROUND : 0);
+        np_close(np_close_ctx, 0);
+        top_window = page;
+        int (*back)(const void *) = timer_fn;
+        assert(back);
+        unsigned t0 = clock_ms, picture = 0;
+        /* one bar's middle and the other's */
+        int at[2][2] = { { left + (shape ? 14 : side / 2), top + (shape ? side / 2 : 16) },
+                         { left + (shape ? side - 15 : side / 2), top + (shape ? side / 2 : side - 17) } };
+        for (int ms = 0; ms < 250; ms += 16) {
+            clock_ms = t0 + (unsigned)ms;
+            if (ms) back(0);
+            back_screen(k & 1);
+            for (int i = 0; i < 2; ++i) {
+                unsigned p = screen[at[i][1] * 375 + at[i][0]];
+                assert(p == screen[(top + side + 6) * 375 + 187]); /* the shelf, under the cover */
+                if (!ms) assert(p == (half < 2 ? GROUND_BGRA : 0xff000000u | (scheme()->paper & 0xffffffu)));
+            }
+            unsigned p = screen[(top + side / 2) * 375 + 187];
+            if (!ms) picture = p;
+            if (shape < 2) assert(p == picture && p != screen[at[0][1] * 375 + at[0][0]]);
+        }
+        clock_ms = t0 + 700, back(0), back_screen(0); /* landing: the bars between the paper and black */
+        clock_ms = t0 + 900;
+        assert(back(0) == 0);
+        back_screen(0);
+        memcpy(end, screen, sizeof end);
+        int x = shape ? 187 - 70 : 187, y = 26 + cfs.top + (shape ? 80 : 10);
+        assert(end[y * 375 + x] == 0xff000000u && end[y * 375 + (shape ? 187 + 70 : 187)] == 0xff000000u);
+        clock_ms += 5000, back_screen(0);
+        assert(!memcmp(end, screen, sizeof end));
+        centred_closed();
+    }
+    /* no landing, so where the picture ends is not known: the shelf's own cover all the way */
+    art_w = 160, art_h = 120, light = 0;
+    mem_kb = 1000;
+    centred_opened(1, 209, GROUND);
+    mem_kb = ~0u;
+    np_close(np_close_ctx, 0), top_window = page;
+    assert(timer_fn);
+    back_screen(0);
+    assert(screen[28 * 375 + 187] == 0xff000000u && screen[28 * 375 + 78] == GROUND_BGRA);
+    centred_closed();
+    art_w = art_h = 160;
     c->land_back_ms = c->land_back_at = c->land_back_step = c->land_back_out = 0;
     land_setup(0);
 }
@@ -9020,6 +9099,7 @@ int main(void) {
     land_fallbacks();
     centred_landing();
     centred_way_back();
+    centred_way_back_bars();
     reduced_motion();
     scoped_pages();
     also_appears();

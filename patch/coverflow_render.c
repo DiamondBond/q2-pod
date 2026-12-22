@@ -415,12 +415,12 @@ unsigned *fx_buf(int i) { /* slot i's texture */
 }
 
 /* A decoded image copied into a texture: fitted whole and centred, nearest sampled to ART_SIZE,
- * over bar (a grey level: 0 black, the shelf's; CF_CLEAR none, its texels 0), so a non-square cover
- * shows uncropped between bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks
- * down one. In the screen's BGRA8888, opaque, so a frame needs no swap. Only 32-bit formats
- * (BITMAP_RGBA_AT). Covers have straight alpha and are composited over the page (black or Light
- * Mode's paper). The image manager's copy is only read, and a cover's load is dropped again at
- * once, as stock does. */
+ * over bar (a grey level: 0 black, the shelf's), so a non-square cover shows uncropped between
+ * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
+ * BGRA8888, opaque, so a frame needs no swap.
+ * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
+ * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
+ * and a cover's load is dropped again at once, as stock does. bar CF_CLEAR: none, its texels 0. */
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned bitmap[64]; /* bitmap_t */

@@ -203,12 +203,14 @@ extern void drop_held(void);
  * under the shelf at first and gives way to the paper over the back_at ms the cover waits. A
  * full-screen page (full) had no status bar: the ground fades off the bar too, and the part of the
  * cover (tex) above the shelf's frame is drawn over the bar, through strip, as high as it. over:
- * the last tick had something to draw outside the shelf's frame. */
+ * what the last tick had to draw outside the shelf's frame, BACK_ABOVE and BACK_GROUND. pic: the
+ * picture's texels in the art, left, right, top and bottom; outside them, its bars. */
+enum { BACK_ABOVE = 1, BACK_GROUND = 2 };
 static struct {
     widget_t *win;
     int on, ms, x, y;
     unsigned t0, timer;
-    int side, flat, full, over;
+    int side, flat, full, over, pic[4];
     unsigned ground;
     const unsigned *tex;
     void *strip;
@@ -265,14 +267,19 @@ void land_paint(widget_t *w, canvas_t *canvas) {
     stock_canvas_set_fill_color(canvas, fill);
 }
 
+/* What Now Playing has under its art, a color_t: Centred's (flat) ground, or the paper. */
+static unsigned land_ground(int flat) {
+    unsigned g = flat ? np_ground() : 0;
+    return g ? g : (ipod_light() ? scheme()->paper : 0) | 0xff000000u;
+}
+
 /* Now Playing's art under the landing (coverflow_slant, its own paint, so what Now Playing paints
  * after it, the page dots, stays on top): the paper, or Centred's ground, so its own art does not
  * show, and once landed the landed frame, at the art's place. */
 void land_art(widget_t *w, canvas_t *canvas) {
     if (!w || w != land.art) return;
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
-             g = land.L.flat ? np_ground() : 0;
-    stock_canvas_set_fill_color(canvas, g ? g : (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
+    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+    stock_canvas_set_fill_color(canvas, land_ground(land.L.flat));
     canvas_fill_rect(canvas, 0, 0, I(w, W_W), I(w, W_H));
     stock_canvas_set_fill_color(canvas, fill);
     int at[4] = { 0, 0, land.box[2], land.box[3] };
@@ -493,18 +500,18 @@ unsigned back_paper(unsigned paper) {
     return bk.on && bk.flat ? tilt_mix(paper, bgra(bk.ground), (unsigned)back_veil()) : paper;
 }
 
-/* The page and, after a full-screen page, the status bar: what back_paint draws outside the
- * shelf's frame. */
-static void back_outside(void) {
-    widget_invalidate_force(cf.page, 0);
-    if (bk.full) widget_invalidate_force(*(void *const *)system_bar, 0);
+/* What over has back_paint draw outside the shelf's frame: the ground, on the page and, after a
+ * full-screen page, the status bar; the cover, on the bar alone. */
+static void back_outside(int over) {
+    if (over & BACK_GROUND) widget_invalidate_force(cf.page, 0);
+    if (over && bk.full) widget_invalidate_force(*(void *const *)system_bar, 0);
 }
 
 /* The motion over, the shelf drawn at rest; a Now Playing armed stays armed. */
 static void back_end(void) {
     stop_timer(&bk.timer);
     if (bk.on) fx.drawn = 0, widget_invalidate_force(cf.covers, 0);
-    if (bk.on && bk.over) back_outside();
+    if (bk.on) back_outside(bk.over);
     if (bk.strip) bitmap_destroy(bk.strip);
     bk.on = bk.over = 0, bk.strip = 0, bk.tex = 0;
 }
@@ -532,9 +539,9 @@ static int back_tick(const void *unused) {
     if ((int)((unsigned)time_now_ms() - bk.t0) < back_len() &&
         window_manager_get_top_window(window_manager()) == cf.page &&
         !window_manager_get_pointer_pressed(window_manager())) {
-        int over = back_veil() || back_above();
+        int over = (back_veil() ? BACK_GROUND : 0) | (back_above() ? BACK_ABOVE : 0);
         widget_invalidate_force(cf.covers, 0);
-        if (over || bk.over) back_outside(); /* and once more, clear of it */
+        back_outside(over | bk.over); /* and once more, clear of it */
         bk.over = over;
         return 8; /* RET_REPEAT */
     }
@@ -574,15 +581,29 @@ static int back_close(void *ctx, event_t *event) {
     if (ay < 0 && (!full || ay < -fy0 ||
                    !(bk.strip = bitmap_create_ex(CF_VIEW_W, fy0, CF_VIEW_W * 4, LCD_BGRA8888))))
         return 0;
-    unsigned ground = bk.flat ? np_ground() : 0;
-    bk.ground = ground ? ground : (ipod_light() ? scheme()->paper : 0) | 0xff000000u;
-    bk.side = side, bk.full = full, bk.over = bk.flat, bk.tex = fl.front;
+    bk.ground = land_ground(bk.flat), bk.over = bk.flat ? BACK_GROUND : 0;
+    if (bk.strip) bk.over |= BACK_ABOVE;
+    bk.side = side, bk.full = full, bk.tex = fl.front;
     flip_done(); /* the panel shut, the shelf at its album */
     bk.x = ax * 256, bk.y = ay * 256, bk.t0 = (unsigned)time_now_ms(), bk.on = 1, bk.ms = 0;
     if (pod_value(POD_REDUCE_MOTION) || !(bk.timer = timer_add(back_tick, 0, FLIP_TICK_MS)))
         back_end();
     widget_invalidate_force(cf.covers, 0);
     return 0;
+}
+
+/* The picture's texels (bk.pic) from the landing's art (by rows), whose bars are clear on Centred.
+ * ponytail: a pick with no landing (short of memory) leaves the bars the shelf's black all the way
+ * back; the shelf's texture keeping where its picture ends would tell. */
+static void back_picture(void) {
+    const unsigned *f = land.front;
+    int m = ART_SIZE / 2, *p = bk.pic;
+    p[0] = p[2] = 0, p[1] = p[3] = ART_SIZE;
+    if (!f || !bk.flat) return;
+    while (p[0] < m && !f[m * ART_SIZE + p[0]]) ++p[0];
+    while (p[1] > m && !f[m * ART_SIZE + p[1] - 1]) --p[1];
+    while (p[2] < m && !f[p[2] * ART_SIZE + m]) ++p[2];
+    while (p[3] > m && !f[(p[3] - 1) * ART_SIZE + m]) --p[3];
 }
 
 /* coverflow_play's: Now Playing just opened over Classic's panel, its close watched. */
@@ -598,6 +619,7 @@ void back_arm(void) {
     if (!theme()->cf.land_back_ms || cf.scoped == PLAYLISTS) return;
     widget_set_prop_str(win, "close_anim_hint", "");
     bk.win = win, bk.flat = np_layout() != NP_IPOD;
+    back_picture();
     widget_on(win, EVT_WINDOW_CLOSE, back_close, win);
 }
 
@@ -608,9 +630,22 @@ int back_frame(void) {
     return bk.on;
 }
 
+/* The texels of tex (by columns) outside the picture, its bars, to c. */
+static void back_bars(unsigned *tex, unsigned c) {
+    const int *p = bk.pic;
+    for (int x = 0; x < ART_SIZE; ++x)
+        for (int y = 0; y < ART_SIZE; ++y)
+            if (y == p[2] && x >= p[0] && x < p[1])
+                y = p[3] - 1;
+            else
+                tex[x * ART_SIZE + y] = c;
+}
+
 /* The way back's centre cover tex at e of its path into f, down rows lower than the shelf's frame
  * has it. Its edges upright, from the art's place (Left's keystone, slant_render's, its centre line
- * level; Centred's square) to the shelf's front cover, on back_line. */
+ * level; Centred's square) to the shelf's front cover, on back_line. Centred showed its ground in a
+ * non-square cover's bars: they go from what is left of it to the shelf's black, in the slot's own
+ * texels, black again once drawn. */
 static void back_cover(shelf_t *f, const unsigned *tex, float e, int down) {
     int side = bk.side * 256, in = bk.flat ? 0 : side * (256 - SLANT_FAR) / 512,
         rest = ART_SIZE * 256;
@@ -623,7 +658,12 @@ static void back_cover(shelf_t *f, const unsigned *tex, float e, int down) {
         hr = (int)((float)rest * e + (float)(side - 2 * in) * u);
     cf_lift_y = back_line(e, &cf_lift_hz) + 256 * down;
     if (bk.flat) cfs.reflect = (short)((float)reflect * e); /* it had none */
+    int bars = bk.flat && tex != FX_PLACEHOLDER; /* every cover without art shares that */
+    if (bars)
+        back_bars((unsigned *)tex, 0xff000000u | tilt_mix(0, back_paper(flat_page() & 0xffffff),
+                                                          (unsigned)(256 * u)));
     draw_quad(f, xl, xr, hl, hr, tex, 256);
+    if (bars) back_bars((unsigned *)tex, 0xff000000u);
     cfs.reflect = reflect;
     cf_lift_hz = 0;
 }
@@ -684,7 +724,7 @@ static void back_paint(widget_t *w, canvas_t *canvas) {
         canvas_fill_rect(canvas, 0, y, I(w, W_W), I(w, W_H) - y);
         stock_canvas_set_fill_color(canvas, fill);
     }
-    if (!on_bar || !bk.tex || !back_above()) return;
+    if (!on_bar || !bk.tex || !(bk.over & BACK_ABOVE)) return;
     int rows = I(bk.strip, 4), all[4] = { 0, 0, CF_VIEW_W, rows }; /* bitmap_t: height @4 */
     back_strip(rows);
     canvas_draw_image(canvas, bk.strip, all, all);
