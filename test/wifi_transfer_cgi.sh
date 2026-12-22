@@ -419,6 +419,16 @@ midway /tmp/mp_w4 ----q2w4 'printf EARLIER > /mnt/mmc/Arrived.txt'
 { [ -e /tmp/midway.ran ] && ! refused && leaks '"files"' && [ "$(cat /mnt/mmc/Arrived.txt)" = UPLOADED ]; } && ok "an ordinary file made at an upload's name during it is replaced, as an upload replaces any" || bad "ordinary file made during an upload ($(status), now='$(cat /mnt/mmc/Arrived.txt 2>/dev/null)')"
 rm -rf /mnt/mmc/Arrived*
 
+echo; echo "############ UPLOAD FLUSH: the file is on the card before it replaces another"
+# dd as on a card that answers an fsync with an error: the cut is made, the status is dd's own for that
+printf 'old song' > /mnt/mmc/keep.flac; mp /tmp/bsync SY /mnt/mmc keep.flac 'new song'
+synced() { OUT=$(env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME=/upload REQUEST_METHOD=POST CONTENT_TYPE='multipart/form-data; boundary=SY' \
+  CONTENT_LENGTH="$(stat -c %s /tmp/bsync)" $SH -c "dd() { command dd \"\$@\" || return; case \" \$* \" in *' conv=fsync '*) return $1;; esac; }; . \"\$0\"" "$CGI" < /tmp/bsync 2>/dev/null); }
+synced 1; [ "$(status)" = 500 ] && [ "$(cat /mnt/mmc/keep.flac)" = 'old song' ] && ok "a card that can't flush the upload keeps the old file (500)" || bad "flush failed ($(status)): $(cat /mnt/mmc/keep.flac)"
+[ -z "$(ls /mnt/mmc/.q2upload)" ] && ok "and no work file is left" || bad "work file left: $(ls /mnt/mmc/.q2upload)"
+synced 0; [ -z "$(status)" ] && body | grep -q '"name":"keep.flac"' && [ "$(cat /mnt/mmc/keep.flac)" = 'new song' ] && ok "one that can replaces it" || bad "flush worked ($(status)): $(cat /mnt/mmc/keep.flac)"
+rm -f /mnt/mmc/keep.flac /tmp/bsync
+
 echo; echo "############ PATH ROBUSTNESS: sibling-prefix, double-encoding, mid-name dot"
 post create '/mnt/mmcEVIL'
 { [ "$(status)" = 400 ] && [ ! -e /mnt/mmcEVIL ]; } && ok "sibling-prefix /mnt/mmcEVIL rejected" || bad "sibling-prefix ($(status))"
