@@ -2,6 +2,7 @@
  * Every move is a single rename within the card, with a reader for either side. */
 #include "navigation.h"
 #include "card_paths.h"
+#include "card_sync.h"
 
 int card_app_next(card_apps *it) {
     while (it->pass < 2) {
@@ -142,17 +143,19 @@ static void apps_move(void) {
 }
 
 static void data_move(void) {
-    /* Backup first. Undo it if the live file can't follow. A cut between the two renames
-     * leaves a single live file, so the next mount can finish the move in either order. */
+    /* Sync the backup under its new name before moving the live file, so both renames
+     * never depend on the same final sync. Undo the move if the live file can't follow. */
     const char *old = SD_ROOT "/.ratings.tsv", *backup = SD_ROOT "/.ratings.tsv.1";
-    const char *saved = SD_DATA "/ratings.tsv.1";
+    const char *live = SD_DATA "/ratings.tsv", *saved = SD_DATA "/ratings.tsv.1";
     if (card_absent(old))
         move_file(backup, saved, SD_DATA);
-    else if (card_absent(SD_DATA "/ratings.tsv")) {
-        int moved = move_file(backup, saved, SD_DATA);
-        if ((moved || card_absent(backup)) && !move_file(old, SD_DATA "/ratings.tsv", SD_DATA) &&
-            moved && card_absent(backup))
-            move(saved, backup);
+    else if (card_absent(live)) {
+        if (move_file(backup, saved, SD_DATA)) {
+            if ((!sync_file(saved) || !move_file(old, live, SD_DATA)) && card_absent(backup))
+                move(saved, backup);
+        } else if (card_absent(backup) &&
+                   (card_absent(saved) || (file_mode(saved) == 0100000 && sync_file(saved))))
+            move_file(old, live, SD_DATA);
     }
     if (scrobble_busy()) return;
     move_file(SD_ROOT "/.scrobble.ini", SD_DATA "/scrobble.ini", SD_DATA);
