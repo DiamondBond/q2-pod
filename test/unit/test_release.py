@@ -332,6 +332,36 @@ def test_upload_publish(repo, monkeypatch, capsys, releases):
     assert capsys.readouterr().out.startswith('Published: https://github.com/')
 
 
+@pytest.mark.parametrize('command,tag', [('list', None), ('download', release.VERSION), ('view', release.VERSION),
+                                         ('download', release.GUIDE_TAG)])
+def test_upload_rechecks_a_draft_after_an_interruption(repo, monkeypatch, command, tag):
+    monkeypatch.setattr(release, 'BETA', 0)
+    out = packaged(repo)
+    gh = Gh(monkeypatch, out, json.dumps([{'tagName': release.VERSION, 'isDraft': True},
+                                          {'tagName': release.GUIDE_TAG, 'isDraft': False}]))
+
+    def interrupted(*args):
+        if args[3:5] == ('release', command) and (tag is None or args[5] == tag):
+            raise subprocess.CalledProcessError(1, args)
+        return gh(*args)
+
+    monkeypatch.setattr(release, 'run', interrupted)
+    with pytest.raises(subprocess.CalledProcessError):
+        release.upload(out, publish=True)
+    if command == 'list':
+        assert not gh.calls  # A failed listing doesn't mean the tag is free.
+    assert not any('--draft=false' in c for c in gh.calls)
+
+    # Retry the same package. Even checks completed before the interruption must run again.
+    gh.calls.clear()
+    monkeypatch.setattr(release, 'run', gh)
+    release.upload(out, publish=True)
+    assert [c[4:6] for c in gh.calls if 'download' in c or 'view' in c] == [
+        ('download', release.VERSION), ('view', release.VERSION), ('download', release.GUIDE_TAG)]
+    assert not any('--draft=false' in c for c in gh.calls[:-1])
+    assert gh.calls[-1] == ('gh', '--repo', release.REPO, 'release', 'edit', release.VERSION, '--draft=false')
+
+
 def test_upload_never_publishes_a_beta(repo, monkeypatch):
     monkeypatch.setattr(release, 'BETA', 2)
     out = packaged(repo)
