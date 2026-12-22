@@ -11,7 +11,7 @@
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
-  - The App Store shows each app or game’s icon beside its name, even offline.
+  - The App Store shows each app or game’s icon beside its name. It downloads the icons once and keeps them on the card, so they show offline too.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.

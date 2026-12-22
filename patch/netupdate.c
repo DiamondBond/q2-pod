@@ -1049,6 +1049,7 @@ void netupdate_poll(void) {
 #define SH_JSON "/tmp/q2-shelf.json"
 #define SH_LIST SH_DIR "/sources.list" /* the last list fetched, for the page offline */
 #define SH_LIST_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/sources.list"
+#define SH_ICONS_URL "https://raw.githubusercontent.com/DiamondBond/q2-pod/main/assets/icons/store"
 #define SH_CUSTOM SD_POD "/custom-sources.list" /* the user's own, never fetched or copied */
 #define TH_REPO "DiamondBond/q2-pod-themes"     /* the themes' list and their releases */
 #define TH_URL "https://raw.githubusercontent.com/" TH_REPO "/main/themes.list"
@@ -1289,6 +1290,29 @@ static int sh_tagged(const shelf_app *a) {
     return tag[1] ? ST_UPDATE : -1;
 }
 
+/* The rows' icons, kept on the card: store.list with each check, and store.png only when the card's
+ * isn't the one whose SHA-256 is the list's last line. The card's list goes before its sheet is
+ * replaced and is written after, so a cut between them leaves no icons, never another app's. Any
+ * failure leaves what the card had, for the next check to try again. */
+static void icons_fetch(void) {
+    char hex[65];
+    unsigned n;
+    long code = 0;
+    char *list = get(SH_ICONS_URL ".list", &code);
+    int ok = list && netupdate_sha256(STORE_ART ".png", hex, &n) && strstr(list, hex);
+    if (list && !ok) {
+        card_mkdir(SD_STORE);
+        void *f = fopen(STORE_ART ".tmp", "wb");
+        /* the digest, read back from the card, answers for the transfer and the write */
+        if (f) fetch_on(0, SH_ICONS_URL ".png", f, 0, 0, &code, &sh.cancel, 0), fclose(f);
+        ok = f && netupdate_sha256(STORE_ART ".tmp", hex, &n) && strstr(list, hex) &&
+             erase(STORE_ART ".list") && !rename(STORE_ART ".tmp", STORE_ART ".png");
+        if (!ok) unlink(STORE_ART ".tmp");
+    }
+    if (ok) blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, strlen(list), 1);
+    free(list);
+}
+
 /* A check: the list fetched into sh.next with SH_CUSTOM's (custom_sources), kept as SH_LIST without
  * SH_CUSTOM's and with any app it dropped that is still installed (so it can be removed), else the
  * page's own; then the latest releases for apps with an installed tag. A dropped app is never asked
@@ -1334,6 +1358,7 @@ static int check(void) {
     if (m < TH_CAP && shelf_themes_read(themes, &one, 1))
         cache_save(TH_LIST, SD_POD "/themes.list", themes, m);
     free(themes);
+    if (fresh) icons_fetch();
     sh.n = n;
     /* one handle for the apps' requests, all to github.com */
     void *head = 0;
@@ -1879,8 +1904,15 @@ static void sh_rows(void) {
         sh.rows = sh.armed = 0; /* a removal confirmation belongs to the old row */
         widget_t *view = sh.view = page_list(sh.page, sh.page, 0, tr("App Store"), n, 64);
         sh.strip = store_tabs(sh.page, view, sh_tabs, 3, shelf_tab);
+        /* A check may have replaced the sheet: let the decoded one go as its list is read again.
+         * demo decodes it whole, so one that isn't eight squares across or is too tall is none. */
         unsigned bytes = 0;
-        char *icons = sh.tab == 2 ? 0 : lines(STORE_ART ".list", &bytes);
+        int pw = 0, ph = 0;
+        image_manager_unload_bitmap_by_name(image_manager(), "file://" STORE_ART ".png");
+        char *icons =
+            sh.tab != 2 && picture_size(STORE_ART ".png", &pw, &ph) && pw == 320 && ph <= 1024
+                ? lines(STORE_ART ".list", &bytes)
+                : 0;
         for (int r = 0; r < n; ++r) {
             int i = map[r];
             /* sh_text writes the detail: a blank one, or a theme would centre the name over it */
@@ -1889,7 +1921,7 @@ static void sh_rows(void) {
                                         : i == ROW_ALL ? tr("Update All")
                                                        : sh_name(i),
                                         theme()->sep[0].n ? " " : "", sh_click);
-            if (i < SH_MAX)
+            if (icons && i < SH_MAX)
                 widget_set_prop_int(sh.row[r], "_icon", line_number(icons, bytes, apps[i].repo));
         }
         free(icons);

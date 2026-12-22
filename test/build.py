@@ -1088,15 +1088,6 @@ def validate_assets(directory):
     # Library's Apps and App Store rows: the card app's 52 px square disc, stock's System Update icon
     assert read('rootfs.squashfs', xx+'local_apps.png') == (ROOT/'assets/icons/stream_app.png').read_bytes()
     assert read('rootfs.squashfs', xx+'local_store.png') == read('stock.squashfs', xx+'system_update.png')
-    # App Store rows use square zero for unknown repos, then one square per line, eight across.
-    store = {name: read('rootfs.squashfs', xx+name) for name in ('store.png', 'store.list', 'store-NOTICE.txt')}
-    for name, data in store.items():
-        assert data == (ROOT/'assets/icons'/name).read_bytes(), name
-    sheet, repos = store['store.png'], store['store.list'].removesuffix(b'\n').split(b'\n')
-    assert len(set(repos)) == len(repos) and all(re.fullmatch(rb'[^\s/]+/[^\s/]+', r) for r in repos)
-    assert png_header(sheet) == (320, 40 * (1 + len(repos)//8), 8, 6)
-    visible = imagemagick('png:-', '-crop', '40x40', '-alpha', 'extract', '-format', '%[fx:maxima] ', 'info:', data=sheet)
-    assert visible.split()[:len(repos)+1] == [b'1'] * (len(repos)+1)
     # Now Playing's heart: the rating fill (ratings.c) cuts play_fav's rows FAV_HEART_TOP for FAV_HEART_ROWS
     heart = imagemagick('png:-', '-format', '%@', 'info:', data=read('rootfs.squashfs', xx+'play_fav.png'))
     rows = {k: int(re.search(rf'#define {k} (\d+)', (ROOT/'patch/ratings.c').read_text())[1]) for k in ('FAV_HEART_TOP', 'FAV_HEART_ROWS')}

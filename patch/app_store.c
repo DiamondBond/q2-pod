@@ -6,6 +6,7 @@
  * with their count, red, or on the open part in its text colour (Minimal has none). netupdate.c
  * builds the page and keeps its state; this file draws it, in ringnav_paint after stock
  * (store_paint), and takes the tabs' taps. */
+#include "card_paths.h"
 #include "navigation.h" /* st: the selected row; theme(), scheme() */
 
 #define STRIP_H 44 /* Classic's strip, its bar holding the title */
@@ -223,8 +224,9 @@ static void paint_strip(widget_t *w, canvas_t *canvas) {
     }
 }
 
-/* One cached sheet, eight icons across. The repo's line in store.list picks its square, with
- * square zero for unlisted artwork. Load by path to keep the site's colours in every theme. */
+/* The card's sheet (netupdate.c icons_fetch), eight icons across. The repo's line in its list picks
+ * the square, with square zero for unlisted artwork, and a row has no _icon while the card has no
+ * sheet. Load by path to keep the site's colours in every theme. */
 static void paint_icon(widget_t *w, canvas_t *canvas, int h) {
     int i = widget_get_prop_int(w, "_icon", -1);
     unsigned bitmap[64];
