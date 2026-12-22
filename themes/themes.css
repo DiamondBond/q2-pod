@@ -44,8 +44,9 @@ header a:hover, header [aria-current], .brand { color: var(--ink); }
 
 /* Keep the filters and screen switch at hand as the catalogue grows. */
 .enhanced .browser { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: clamp(1.5rem, 3vw, 3rem); }
-.tools, .toolbar { position: sticky; top: calc(var(--bar) + 1px); z-index: 1; padding-block: 1rem 1.35rem; background: var(--paper); }
-.tools { align-self: start; max-height: calc(100dvh - var(--bar) - 1px); overflow: auto; padding-inline: .25rem; margin-inline: -.25rem; font-size: .9375rem; }
+.tools, .toolbar { position: sticky; top: calc(var(--bar) + 1px); z-index: 1; background: var(--paper); }
+.tools { align-self: start; max-height: calc(100dvh - var(--bar) - 1px); overflow: auto; padding: 1rem .25rem 1.35rem; margin-inline: -.25rem; font-size: .9375rem; }
+.toolbar { padding-block: 1rem .6rem; margin-bottom: .75rem; }
 .search { background: var(--soft); border-radius: .78rem; padding: 0 .85rem; color: var(--muted); min-width: 0; height: 2.75rem; }
 .search:focus-within { outline: 2px solid var(--link); }
 #search { width: 100%; min-width: 0; padding: .55rem 0 .55rem .55rem; font-size: 1rem; color: var(--ink); outline: none; }
@@ -72,7 +73,7 @@ aside [aria-pressed=true] span { color: inherit; }
 .sort svg { position: absolute; pointer-events: none; left: .35rem; }
 .sort select { appearance: none; font-weight: 500; padding: .6rem 1.25rem .6rem 1.85rem; color: var(--ink); }
 .sort::after { content: ""; pointer-events: none; position: absolute; width: .4rem; height: .4rem; right: .3rem; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-.1rem) rotate(45deg); }
-.results { gap: 1rem; margin: .25rem 0 1.5rem; }
+.results { gap: 1rem; padding-top: .25rem; margin-bottom: 1.5rem; }
 .results h2 { font-size: 1.15rem; letter-spacing: -.015em; line-height: 1.35; overflow-wrap: anywhere; }
 .reset { flex: none; font-size: .95rem; }
 #empty { text-align: center; padding: 10vh 0; }
@@ -159,7 +160,7 @@ figcaption { font-size: .875rem; text-align: center; margin-top: .55rem; color: 
   aside { position: absolute; inset: 100% calc(.25rem - var(--gutter)) auto; padding: 0 var(--gutter) 1.5rem; background: var(--paper); border-bottom: 1px solid var(--line); overflow: auto; max-height: calc(95dvh - var(--bar) - 3.5rem); overscroll-behavior: contain; }
   aside h2 { margin-top: 1.1rem; }
   aside button { min-height: 2.75rem; }
-  .toolbar { top: calc(var(--bar) + 3.5rem); padding-block: .85rem 1rem; }
+  .toolbar { top: calc(var(--bar) + 3.5rem); padding-block: .85rem .25rem; }
   #install { grid-template-columns: 1fr; padding: 2rem 0 3rem; }
   #collection .package { display: block; }
   #collection .package > :last-child { margin-top: .65rem; }
@@ -171,7 +172,7 @@ figcaption { font-size: .875rem; text-align: center; margin-top: .55rem; color: 
   .intro h1 { font-size: 2.35rem; }
   .help, .reset, .switch, .sort { font-size: .875rem; }
   .switch :is(label, button) { padding: .53rem .85rem; }
-  .results { margin: .1rem 0 1rem; gap: .55rem; }
+  .results { padding-top: .1rem; margin-bottom: 1rem; gap: .55rem; }
   .results h2 { font-size: 1rem; }
   #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem .95rem; }
   .frame, figure img { border-radius: .6rem; }
