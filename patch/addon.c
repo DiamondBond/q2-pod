@@ -426,6 +426,34 @@ int addon_is_bar_icon(const char *name) {
            tk_str_end_with(f, ".png");
 }
 
+/* The id starts after the installation root, in either card layout. */
+static const char *card_id_start(const char *path) {
+    if (!path || !tk_str_start_with(path, CARD "/.")) return 0;
+    if (!strncmp(path, SD_APPS "/", sizeof SD_APPS)) return path + sizeof SD_APPS;
+    return path + sizeof CARD "/." - 1;
+}
+
+/* app_paths sets Q2_APP_DIR on the launcher. A different app's directory rules out this pid.
+ * ponytail: a launcher can clear the variable, or it can fall beyond the first 4 KiB. With no
+ * complete, recognised entry the owner check still lets older launchers stop as before. */
+static int other_app(int p, const char *id) {
+    char path[32], buf[4096];
+    snprintf(path, sizeof path, "/proc/%d/environ", p);
+    void *f = fopen(path, "rb");
+    if (!f) return 0;
+    unsigned n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    for (unsigned start = 0, i = 0; i < n; ++i) {
+        if (buf[i]) continue;
+        const char *s = buf + start;
+        start = i + 1;
+        if (strncmp(s, "Q2_APP_DIR=", sizeof "Q2_APP_DIR=" - 1)) continue;
+        const char *app = card_id_start(s + sizeof "Q2_APP_DIR=" - 1);
+        if (app && valid_id(app) && strcmp(app, id)) return 1;
+    }
+    return 0;
+}
+
 /* Only a regular pid file owned by root with a single name can stop a root=1 app.
  * For all other files, including links, check the process owner. */
 static int may_stop(const char *file, int p) {
@@ -433,15 +461,15 @@ static int may_stop(const char *file, int p) {
     char proc[24];
     if (!__lxstat(3, file, st) && (st[5] & 0170000) == 0100000 && st[6] == 1 && !st[7]) return 1;
     snprintf(proc, sizeof proc, "/proc/%d", p);
-    return !__xstat(3, proc, st) && st[7] == APP_UID;
+    if (__xstat(3, proc, st) || st[7] != APP_UID) return 0;
+    return !other_app(p, file + sizeof "/tmp/q2-" - 1);
 }
 
 /* A pid file whose loop is gone (crashed, or killed) is removed, so no wait spends its limit on it.
  * The file is the app's (a non-root user's): only its one decimal pid above 1 reaches kill
  * (pid_of), as an int, never the file's words (-9 -1, 1, 0 would signal everything), and only if
- * may_stop; else it is removed. ponytail: a loop that died without removing it, its pid since
- * reused by another app (by anything, for a root=1 app), would TERM that process. A flock in run
- * would close this. */
+ * may_stop; else it is removed. ponytail: a reused pid without a different app's marker, or one
+ * reused between the check and the signal, can still stop the wrong process. */
 static void stop_cmd(const char *pid, char *cmd, unsigned n) {
     int p = pid_of(pid);
     if (p && may_stop(pid, p))
@@ -3324,8 +3352,7 @@ int addon_sorted(int game, int *slots) {
 
 /* An app's id from a path under either installation root. */
 static int card_id(const char *path, char *id) {
-    const char *p = path && tk_str_start_with(path, CARD "/.") ? path + sizeof CARD "/." - 1 : 0;
-    if (p && !strncmp(path, SD_APPS "/", sizeof SD_APPS)) p = path + sizeof SD_APPS;
+    const char *p = card_id_start(path);
     unsigned k = 0;
     while (p && p[k] && p[k] != '/' && k < APP_ID - 1) ++k; /* an id fits id with its NUL */
     if (!p || p[k] != '/') return 0;

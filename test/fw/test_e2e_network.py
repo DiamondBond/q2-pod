@@ -1321,6 +1321,23 @@ def test_an_app_whose_pid_file_names_the_player_has_root_stop_only_apps(w, end):
     assert not {'/tmp/q2-foo', '/tmp/q2-bar'} & set(w.card.files) and w.clock.ms - since <= 50
 
 
+def test_stopping_one_app_preserves_another_apps_loop_until_usb_storage(w):
+    installed(w, extra={'.bar/q2-bar': b'b', '.bar/q2app': b'name=Bar\n', '.bar/run': b''})
+    assert streaming(w) == ['Bar', 'Foo']
+    foo, bar = '/tmp/q2-foo', '/tmp/q2-bar'
+    w.card.put(foo, b'321\n')  # stale after the pid was reused by Bar
+    w.card.put(bar, b'321\n')
+    w.card.put('/proc/321/environ', b'LANG=C\0Q2_APP_DIR=/mnt/mmc/.bar\0PATH=/bin\0')
+    w.card.owner = dict.fromkeys([foo, bar, '/proc/321'], host.tools_build.APP_UID)
+    ran = len(w.shell.ran)
+    assert w.fn('addon_quit', C.c_int, C.c_char_p)(b'.foo') == 1
+    assert w.shell.ran[ran:] == ['rm -f /tmp/q2-foo']
+    assert foo not in w.card.files and w.card.files[bar] == b'321\n'
+    w.usb()
+    assert [cmd for cmd in w.shell.ran[ran:] if cmd.startswith('kill ')] == ['kill 321 2>/dev/null || rm -f /tmp/q2-bar']
+    assert bar not in w.card.files
+
+
 def test_the_app_store_removes_an_app_with_what_it_saved_and_without_wifi(w):
     installed(w, extra={'.foo/login.json': b'{"token":1}', '.bar/q2-bar': b'b', '.bar/q2app': b'name=Bar\n', '.bar/run': b'',
                         '.q2/store/apps/bar.files': b'.bar/q2-bar\n.bar/q2app\n.bar/run\n', '.q2/store/apps/bar.tag': b'2.0'},
