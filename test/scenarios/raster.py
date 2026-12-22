@@ -183,7 +183,7 @@ assert sum(look(*k)[0] == 'none' for k in keys) == 2 and look(0x263a, 24)[0] == 
 passed()
 
 
-# The same opaque PNG with three and four channels. Run the decoder and LCD, including libc's
+# Opaque JPEG and PNG covers. Run the decoder and LCD, including libc's
 # memcpy, so the cost of soft_copy_image includes the 160 rows it copies into a wider canvas.
 for name in ('bitmap_lock_buffer_for_read', 'bitmap_lock_buffer_for_write', 'bitmap_unlock_buffer',
              'bitmap_get_line_length', 'lcd_draw_image'):
@@ -197,11 +197,10 @@ m.word(GP + got(B / 'stock-demo', syms)['memcpy'], symbols(libc)['memcpy@@GLIBC_
 lcd = m.call(address=syms['lcd_mem_bgra8888_create_single_fb'], args=(375, 320, DST, 0), gap=0)
 m.byte(lcd + O['LCD_GLOBAL_ALPHA'], 255)
 m.u.mem_write(RECT, struct.pack('<4f', 0, 0, 160, 160))
-rows = [b''.join(bytes((240, y, x, 255)) for x in range(160)) for y in range(160)]  # BGRA, one colour per pixel
 
 
-def cover(kind, fmt, copies):
-    data = imagemagick('-size', '160x160', '-depth', '8', 'bgra:-', '-strip', kind, data=b''.join(rows))
+def cover(kind, fmt, copies, rows):
+    data = imagemagick('-size', '160x160', '-depth', '8', 'bgra:-', '-strip', '-quality', '100', kind, data=b''.join(rows))
     m.u.mem_write(SRC, data)
     img = m.alloc()
     ret, _, _ = m.timed(syms['stb_load_image'], (2, SRC, len(data), img), (1, 1, 0))
@@ -215,7 +214,11 @@ def cover(kind, fmt, copies):
     return n
 
 
-copied = cover('png24:-', O['LCD_BGRA8888'], 1)
-blended = cover('png32:-', O['BITMAP_RGBA8888'], 0)
+solid = [b'\xf0\x80\x20\xff' * 160] * 160  # this colour survives JPEG at quality 100
+copied = cover('png24:-', O['LCD_BGRA8888'], 1, solid)
+blended = cover('png32:-', O['BITMAP_RGBA8888'], 0, solid)
 assert copied * 5 < blended, (copied, blended)
+cover('jpeg:-', O['LCD_BGRA8888'], 1, solid)
+rows = [b''.join(bytes((240, y, x, 255)) for x in range(160)) for y in range(160)]  # BGRA, one colour per pixel
+cover('png24:-', O['LCD_BGRA8888'], 1, rows)
 cost_line('cover copy 160x160', copied); passed()
