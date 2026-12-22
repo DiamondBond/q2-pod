@@ -40,8 +40,8 @@ def config(fw, values):
 
 class Card:
     """The card's files as a dict: read, write and append, each fopen's mode; fail names what fails ('open:path',
-    'lookup:path', 'write:path', 'write+:path' after the first write, 'seek', 'sync', 'close', 'rename', 'short' for a read that stops
-    early, 'readerr' for a read error)."""
+    'lookup:path', 'write:path', 'write+:path' when the output already holds bytes, 'seek', 'sync', 'close',
+    'rename', 'short' for a read that stops early, 'readerr' for a read error)."""
     def __init__(self, fw, files=None):
         self.files, self.open, self.fail, self.opened = dict(files or {}), {}, set(), []
         fw.mock('fw_fopen', self.fopen)
@@ -317,11 +317,13 @@ def test_a_listen_the_card_takes_only_part_of_leaves_the_log_as_it_was(fw, fail)
     assert len(fw.calls('fw_pthread_mutex_lock')) == len(fw.calls('fw_pthread_mutex_unlock')) == 2
 
 
-def test_a_first_listen_the_card_can_t_take_leaves_no_log(fw):
-    card = Card(fw)
-    card.fail.add('close')
+@pytest.mark.parametrize('files', ({}, {LOG: b''}), ids=('missing', 'empty'))
+@pytest.mark.parametrize('fault', (f'write:{LOG}', f'write+:{LOG}', 'close'), ids=('header', 'entry', 'close'))
+def test_a_first_listen_the_card_can_t_take_leaves_no_log(fw, files, fault):
+    card = Card(fw, files)
+    card.fail.add(fault)
     append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
-    assert append(line(), len(line())) == 0 and LOG not in card.files  # a headerless log would stay so
+    assert append(line(), len(line())) == 0 and LOG not in card.files
     card.fail.clear()
     assert append(line(), len(line())) == 1 and card.files[LOG] == HEADER + line()
 
