@@ -301,11 +301,11 @@ def test_a_tile_out_of_its_box_is_refused(fw, card, w, h, theme):
 
 # Now Playing
 def window_paint(fw, card, st, world, files, name='playing_page', np=True, theme='compact', kind='window', page=None,
-                 **config):
+                 box=(0, 26, 375, 294), **config):
     """A pick's start, then a window of name (Now Playing's: st.np_win, its slide_view st.np_slide on page) under the
     bar painted: Pictures."""
     picked(fw, card, files, theme, **config)
-    win = world.window(name, kind, box=(0, 26, 375, 294))
+    win = world.window(name, kind, box=box)
     if np:
         st('np_win', C.c_void_p).value = win
         st('np_open_layout').value = fw.fn('np_layout', C.c_int)()
@@ -385,9 +385,17 @@ def test_a_centred_theme_draws_the_backdrop_then_the_art_page_picture(fw, card, 
     assert [n for n, _, _ in pics.draws] == [1, 0]
 
 
+def test_fullscreen_centred_picture_and_slide_reach_the_last_row(fw, card, st, world):
+    screen = (0, 0, 375, 320)
+    pics = window_paint(fw, card, st, world, {'playing.png': png(375, 320)}, box=screen,
+                        lines=(b'playing lock centred', b'playing slide 0 0 375 320'))
+    assert pics.draws == [(0, screen, screen)]
+    assert fw.fn('theme_pictures_slides', C.c_int, C.c_int, C.c_int)(374, 319)
+
+
 @pytest.mark.hostile('theme_pictures.c:tp_read')
-@pytest.mark.parametrize('w, h', [(376, 200), (300, 295)])
-def test_a_now_playing_picture_past_375_by_294_is_refused(fw, card, st, world, w, h):
+@pytest.mark.parametrize('w, h', [(376, 200), (300, 321)])
+def test_a_now_playing_picture_past_375_by_320_is_refused(fw, card, st, world, w, h):
     pics = window_paint(fw, card, st, world, {'playing.png': png(w, h)})
     assert not pics.loads and not pics.draws
 

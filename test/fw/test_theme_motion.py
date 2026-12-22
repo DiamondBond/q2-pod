@@ -128,7 +128,7 @@ def test_frames_are_drawn_over_playing_png_at_their_places(fw, card, st, world):
 
 
 @pytest.mark.hostile('theme_pictures.c:theme_pictures_words')
-@pytest.mark.parametrize('box', [b'-1 0 1 1', b'0 -1 1 1', b'0 0 0 1', b'374 0 2 1', b'0 293 1 2'])
+@pytest.mark.parametrize('box', [b'-1 0 1 1', b'0 -1 1 1', b'0 0 0 1', b'374 0 2 1', b'0 319 1 2'])
 def test_bad_slide_box_leaves_the_picture_on_the_art_page_only(fw, card, st, world, box):
     np = Np(fw, card, st, world, (b'playing slide ' + box,), page=1)
     assert np.pics.draws == []
