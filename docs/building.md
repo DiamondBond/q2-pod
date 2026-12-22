@@ -48,7 +48,7 @@ tools/check.sh --full 'Q2 Firmware V1.39.zip'
 
 For a lighter load on your PC, run `Q2_JOBS=1 tools/check.sh --full`. This runs the release suites one at a time and limits the host C build, the firmware compile, clang-tidy and third-party builds to one job each. The sanitised run shares one firmware build and starts a fresh pytest process per test file to release memory between files. An explicit `Q2_THIRDPARTY_JOBS` still takes precedence for third-party builds.
 
-The full check adds a development build, the MIPS tests, the host suites and a sanitised firmware run. It reuses `dist/dev-<hash>` while the build inputs match. Remove that directory to force a rebuild after a toolchain change.
+The full check adds a development build, the MIPS tests, the host suites and a sanitised firmware run. It reuses `dist/dev-<hash>` while the build inputs match. Remove that directory to force a rebuild after a toolchain change. The next full check removes builds no check has used for a day.
 
 Run this after changing `sources.list`, a painter, a row label or `patch/offsets.inc`. CI lacks the stock ZIP for [`test/patch.py`](../test/patch.py). If you can't run the full check, say so in the pull request. For a change that should leave Classic unchanged, [compare draw traces](#compare-draw-traces).
 
@@ -117,6 +117,7 @@ python3 test/thirdparty.py BUILD           # the rebuilt OpenSSL, curl, zlib, SQ
 bash test/wifi_transfer_cgi.sh             # Wi-Fi transfer's file manager (assets/web/q2cgi) under the host's busybox ash (the Q2's is 1.38.0 with stock 1.31.1's applets, [third-party.md](third-party.md#busybox)): no ZIP or build; on a tmpfs at /mnt/mmc (one already there, or its own as root); --fat for a FAT32 image and its short-name cases (root). GitHub runs both on every pull request
 python3 test/playback.py /tmp/q2-build     # grouped traversal, snapshots and the wheel's ticks (cc)
 python3 test/patch.py /tmp/q2-build        # the patched MIPS payload, wheel and UI scenarios (cc)
+python3 test/patch.py /tmp/q2-build coverflow nav_lists  # only those files of test/scenarios/
 python3 test/chapters.py                   # embedded chapter parsing, both MP4 formats and async extraction
 python3 test/m4b.py /tmp/q2-build          # native TagLib M4B/MP4 metadata dispatch
 python3 test/id3.py /tmp/q2-build          # the built player's MP3 ReplayGain on ID3v2.3/2.4 tags
@@ -137,7 +138,7 @@ python3 -m pytest test/unit                # tools/: no stock ZIP, no build, no 
 python3 -m pytest test/fw --basetemp ~/.cache/q2-pytest/fw  # the firmware's C on this machine: no stock ZIP, no build, no Q2 (see Firmware tests)
 ```
 
-- **MIPS suite:** `test/patch.py` executes the actual patched payload and the stock key and touch filters under Unicorn. UI services are mocked; the one other mocked boundary is Key Tone's click of the speaker: its write to `/dev/mcu`, and the `system()` call stock makes when that fails. Case coverage lives in `test/patch.py`, the entry point, which runs its scenarios top to bottom. The emulator is `test/q2emu.py`: `Machine`, the mocks, and the machines, helpers and constants scenarios share, imported by name. A stretch of scenarios that reads no name an earlier one set, and sets none a later one reads, is a file in `test/scenarios/` named by area. Call `scenario(name)` in its place in `test/patch.py` to keep case order and numbers and release its machines afterwards. Only `flat_pages` stays imported because `classic_modern` uses its helpers. One that shares a machine or a name with others stays in `test/patch.py`. Run the payload, headset worker, metadata dispatch and packaging checks for both Stock and iPod builds.
+- **MIPS suite:** `test/patch.py` executes the actual patched payload and the stock key and touch filters under Unicorn. UI services are mocked; the one other mocked boundary is Key Tone's click of the speaker: its write to `/dev/mcu`, and the `system()` call stock makes when that fails. Case coverage lives in `test/scenarios/`, a file per area. `test/patch.py` lists them and runs each in a process of its own, `Q2_JOBS` (4) at a time, about 100 seconds in all, or only the files you name. It prints every file's output in the list's order and names each that failed. The emulator is `test/q2emu.py`: `Machine`, the mocks, and the machines, helpers and constants scenarios share, imported by name. A scenario file reads nothing another one sets: a helper two of them need goes in `q2emu.py`, and takes its machine as an argument. Add a new file to `SCENARIOS` in `test/patch.py`. `classic_modern` runs `flat_pages` as it imports its helpers, so only `classic_modern` is listed. Run the payload, headset worker, metadata dispatch and packaging checks for both Stock and iPod builds.
 - **Where a machine's hook runs:** `Machine.hook` (the mocks, and what a test's subclass adds) is Python, so Unicorn does not call it at every instruction: a small C filter, compiled as the suite starts (`cc`), calls it at each symbol's address, at each address a mock is set at and anywhere in the mocks' own region (`0x1000000` up). A hook that tests any other address itself (a place inside a stock function) names it first with `watch(address)`, or is never called there. `test/playback.py` and `test/headset_io.py` import the same machine from `test/q2emu.py`.
 ### Compare draw traces
 
@@ -271,7 +272,7 @@ All 9,753 took 27 minutes one file after another, pinned with `CMUT_CPUS` to fou
 
 The order for the rest:
 
-1. The rest of `test/fw`'s files, by size: `navigation.c` and `playback.c` among them. `test/patch.py` takes about 3.5 minutes a run and needs a stock build, so it can't run per mutant in public CI.
+1. The rest of `test/fw`'s files, by size: `navigation.c` and `playback.c` among them. `test/patch.py` takes about 100 seconds a run and needs a stock build, so it can't run per mutant in public CI.
 2. `coverflow.c` and the `peq*` files, through `test/coverflow.py` and `test/peq.py`, which need the 32-bit libraries.
 
 ## Coverage
