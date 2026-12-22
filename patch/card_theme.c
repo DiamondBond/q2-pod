@@ -28,7 +28,7 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch, no_arrows, menu_backdrop;
+    unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -191,6 +191,8 @@ static int card_theme_parse(char *text, unsigned n) {
                 ct.playing = 1 + NP_IPOD;
             else if (line(q, "playing lock centred"))
                 ct.playing = 1 + NP_CENTRED;
+            else if (line(q, "playing icons keep"))
+                ct.keep_icons = 1;
             else
                 card_rule_line(q);
         }
@@ -204,7 +206,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -623,6 +625,11 @@ int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what) {
 int card_theme_playing(int saved) {
     return ct.playing ? (saved & ~NP_CENTRED) | (ct.playing - 1) : saved;
 }
+/* A theme made for Left must not rearrange Centred when the listener switches layouts. */
+int card_playing_layout(void) {
+    return st.np_open_layout == NP_IPOD || ct.playing == 1 + NP_CENTRED || ct.keep_icons;
+}
+int card_theme_keep_icons(void) { return ct.keep_icons; }
 
 /* The card theme sets Accent while it supplies one, but a list of its own, which Accent picks
  * among, and Light Mode for a single fixed page.
@@ -717,8 +724,11 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max) 
         for (e = q; *e != '\n'; ++e)
             if (!*e) return ok;
         if (strncmp(q, key, k)) continue;
-        /* The live lock and the first-pick preset can appear in either order. */
-        if (!strcmp(key, "playing ") && !strncmp(q + k, "lock ", 5)) continue;
+        /* Layout rules can follow the first-pick preset. */
+        if (!strcmp(key, "playing ") &&
+            (!strncmp(q + k, "lock ", 5) || !strncmp(q + k, "icons ", 6) ||
+             !strncmp(q + k, "slide ", 6)))
+            continue;
         unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');
         ok = n < max && card_words(to, q + k, n);
         if (!ok) *to = 0;

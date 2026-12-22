@@ -743,6 +743,8 @@ int card_theme_pair(const char *text, char *id);
 void card_theme_light(void);
 const scheme_t *card_theme_row(const scheme_t *s);
 int card_theme_playing(int saved);
+int card_playing_layout(void);
+int card_theme_keep_icons(void);
 int card_theme_sets(int i);
 void card_theme_ran(void);
 void card_theme_poll(void);

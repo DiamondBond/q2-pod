@@ -2878,8 +2878,8 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         result = stock_paint_bg_trampoline(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = confirm_background(w, canvas);
-    theme_pictures_paint(w, canvas);
     np_centred_paint(w, canvas);
+    theme_pictures_paint(w, canvas);
     np_marks(w, canvas);
     hold_paint(w, canvas, 0);
     if (w && w == st.search_tabs) search_tabs_paint(w, canvas);

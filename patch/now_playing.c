@@ -492,8 +492,9 @@ int ringnav_playing(widget_t *win, void *ctx) {
     st.lyric_held = 0;
     int result = stock_playing_trampoline(win, ctx);
     if (!win || result == STOP) return result;
-    card_rules_apply(win, CARD_PLAYING); /* before rate_bind: a moved heart takes its badge */
     st.np_open_layout = np_layout();
+    st.np_slide = widget_lookup(win, "slide_view", 1);
+    card_rules_apply(win, CARD_PLAYING); /* before rate_bind: a moved heart takes its badge */
     if (st.np_open_layout == NP_IPOD && (np_options() & NP_LEFT_FULL)) {
         /* Centre Left's 281 px of controls in the full window, clear of the rounded glass.
          * Move the top-level children together so the theme's own placements stay aligned. */
@@ -527,7 +528,6 @@ int ringnav_playing(widget_t *win, void *ctx) {
     st.np_cover = widget_lookup(win, "img_cover", 1);
     st.np_title = widget_lookup(win, "scrlabel_title", 1);
     st.np_bold = -1;
-    st.np_slide = widget_lookup(win, "slide_view", 1);
     st.np_lrc = widget_lookup(win, "scroll_lrc", 1);
     np_centred_open(win);
     st.lyric_song = st.lyric_rows_song = np_track(); /* no song change at the start */

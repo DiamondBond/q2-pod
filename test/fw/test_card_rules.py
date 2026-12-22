@@ -35,7 +35,7 @@ W_EMITTER, EMIT_TYPE, EVT_CLICK = O['W_EMITTER'], O['EMIT_TYPE'], O['EVT_CLICK']
 FAV_CLICK = 0x540488  # Now Playing's heart: stock's My Fav toggle (ratings.c rate_bind)
 # Every kind of line, on both pages: what the gate must drop whole.
 EVERY = theme_file(b'page playing_page', b'hide img_cover', b'move scrlabel_title 10 20', b'size label_ipod_album 100 30',
-                   b'color scrlabel_title #f2f3f5', b'playing lock centred', b'move slide_indicator1 80 2',
+                   b'color scrlabel_title #f2f3f5', b'playing lock centred', b'playing icons keep', b'move slide_indicator1 80 2',
                    b'size scroll_lrc 300 140', b'color view_info #123456', b'move visualizer 35 0',
                    b'font scrlabel_artist 30', b'hide slider_play', b'page saverscreen_page', b'hide clock_time',
                    b'move img_slide 5 9', b'page home_page', b'hide btn_playing', b'text btn_folder Albums',
@@ -421,6 +421,44 @@ def test_the_heart_moves_before_its_fill(page):
     assert p.box('img_fav') == (20, 100, 50, 50) and [p.ui.box(f) for f in fill] == [(20, 100, 50, 50)]
 
 
+@pytest.fixture
+def parents(fw, ui):
+    def add(p, w, *_):
+        ui.kids.setdefault(p, []).append(w)
+        C.c_void_p.from_address(w + O['W_PARENT']).value = p
+        return 0
+    fw.mock('widget_remove_child', lambda p, w, *_: ui.kids[p].remove(w) or 0)
+    fw.mock('widget_add_child', add)
+    def move(w, p):
+        ui.kids[ui.parent(w)].remove(w)
+        add(p, w)
+    return move
+
+
+@pytest.mark.parametrize('layout, height', [(1, 320), (2, 290), (17, 290)])
+@pytest.mark.parametrize('keep', [False, True])
+def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st, ui, mcl, parents, layout, height, keep):
+    card.files[DST] = rules(b'playing icons keep' if keep else b'playing lock centred',
+                            b'move img_fav 4 228', b'move img_playmode 288 228', b'move scrlabel_title 10 230',
+                            b'size img_cover 209 209', b'move slider_play 40 270', b'size slider_play 180 4')
+    theme(fw, st, MINIMAL, NPCENTRED=layout)
+    now = Now(fw, ui, mcl, st, opened=False)
+    ui.resize(now.win, 375, height)
+    ui.place(now.slide, 0, 0, 375, height - 95)
+    parents(now.cover, now.art_page)
+    buttons = ui.widget(now.art_page, 'view_buttons', 0, 0, 375, height - 95)
+    icons = [ui.widget(buttons, name, 0, 0, 83, 60) for name in ('img_return', 'img_fav', 'img_more', 'img_playmode')]
+    assert now.open() == 41
+    assert all(ui.parent(w) == (now.win if keep else buttons) for w in icons)
+    assert ui.parent(buttons) == now.art_page and ui.parent(now.slide) == now.col
+    assert [ui.box(w)[1] for w in icons[1::2]] == [228 if keep else height - 155] * 2
+    assert bool(ui.due('icons_fade')) == (not keep and layout != 2)
+    assert ui.box(now.cover)[2:] == (min(209, height - 95),) * 2
+    assert ui.box(now.title)[:2] == (10, 230)
+    fw.fn('np_fill', None, C.c_int)(1)
+    assert ui.box(now.slider) == (40, 270, 180, 4) and ui.ints[now.slider, b'bar_size'] == 4
+
+
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])
 @pytest.mark.parametrize('layout', [1, 2])
 def test_centred_now_playing_skips_lefts_cover_and_controls(fw, page, t, layout):
@@ -435,16 +473,15 @@ def test_centred_now_playing_skips_lefts_cover_and_controls(fw, page, t, layout)
 
 
 @pytest.mark.parametrize('layout, slide_h, col_h', [(0, 186, 192), (1, 225, 285), (2, 195, 255)])
-def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui, mcl, st, layout, slide_h, col_h):
+def test_dots_and_pages_after_the_cover_survive_full_screen_lyrics(fw, card, ui, mcl, st, parents, layout, slide_h, col_h):
     card.files[DST] = rules(b'move slide_indicator1 93 8', b'move scroll_lrc 12 7', b'size scroll_lrc 300 150',
                             b'color scroll_lrc #abcdef', b'move view_info 24 8', b'size view_info 320 160',
                             b'color view_info #234567')
     theme(fw, st, MODERN, NPCENTRED=layout)
     now = Now(fw, ui, mcl, st, opened=False, lyrics=[('One', 1), ('Two', 2)])
     ui.place(now.col, 0, 0 if layout else 40, 375, col_h)
-    inset = (0, 12, 8)[layout]  # Centred's lyrics view and cover start together
-    if layout:
-        ui.place(now.cover, 80, inset, 209, 209)
+    inset = (0, 12, 8)[layout]
+    parents(now.lrc, ui.widget(now.lyric, 'view_lrc', 0, inset, 375, slide_h - 20))
     ui.resize(now.slide, 375, slide_h)
     ui.place(now.dots, 0, col_h - 10, 375, 10)
     msg = ui.widget(now.lyric, 'label_lyricmsg', 0, 73, 225, 28)

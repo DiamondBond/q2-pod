@@ -11,7 +11,8 @@
  * (their labels are written at each layout) and the Settings row's hide (Home's way to Settings).
  * The times, slider_play and slider_vol stay together in this order (card_rules.c).
  * slider_vol is the volume dialog's track, drawn over the playing page. */
-CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 186)
+/* Fit the art to its actual slide when the page opens. */
+CARD_WIDGET(CARD_PLAYING, "img_cover", CR_HIDE | CR_MOVE | CR_SIZE | CR_SQUARE, 0, 375, 225)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_title", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 22, 375, 186)
 CARD_WIDGET(CARD_PLAYING, "scrlabel_artist", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 18, 375, 186)
 /* its default Minimal's capitals (NP_CAPS_PX), as the Studio previews it */

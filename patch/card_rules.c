@@ -203,7 +203,7 @@ void card_rules_clear(void) {
  * st.card_rules, which the hooks read first, and Home's into card_home, which coverflow_home.c
  * reads; both, 0 for none. */
 int card_rules_used(void) {
-    st.card_rules = 0;
+    st.card_rules = card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
         if (cr.flags[i] | cr.font[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
@@ -297,8 +297,8 @@ void card_rules_lyrics(void) {
     page_box(LYRICS, &r, 375, h, LYRIC_SLOT, LYRIC_SLOT);
     place(lrc, r);
     if (msg) {
-        /* The message is a sibling of view_lrc. Centred lays that view out at the cover's top. */
-        if (st.np_open_layout == NP_CENTRED && st.np_cover) r.y += I(st.np_cover, W_Y);
+        /* The message is a sibling of view_lrc. The cover can move independently. */
+        if (st.np_open_layout == NP_CENTRED) r.y += I(P(lrc, W_PARENT), W_Y);
         r.y += (r.h - I(msg, W_H)) / 2;
         r.h = I(msg, W_H);
         place(msg, r);
@@ -332,10 +332,19 @@ unsigned card_rules_visualizer(rect_t *r, int h) {
     if (cr.flags[VIS] & (CR_MOVE | CR_SIZE)) page_box(VIS, r, r->w, h, 225, r->h);
     return cr.ink[VIS];
 }
+/* Keep each button's hit box. A window-sized view above the slide would take every swipe. */
+static int pin(widget_t *win, widget_t *w) {
+    if (!w) return 0;
+    widget_t *parent = P(w, W_PARENT);
+    if (!parent || widget_remove_child(parent, w)) return 0;
+    if (!widget_add_child(win, w)) return 1;
+    widget_add_child(parent, w);
+    return 0;
+}
+
 /* ringnav_playing, before rate_bind (so the heart's rating fill goes where the heart is), and
- * lockscreen_init, after big_clock: page's rules on its window, once. Only the dots' move and the
- * pages past the cover apply in Centred too. A size is the rule's, or, on a row that
- * keeps its own, the box the Studio drew it in (its move fits that size), the widget centred in
+ * lockscreen_init, after big_clock: page's rules on its window, once. A size is the rule's,
+ * or, on a row that keeps its own, the box the Studio drew it in, the widget centred in
  * it; a move, or the place a size alone leaves, is held to the row's box, its parent's laid-out
  * size (the art's parent is still 100x100 here, before the first layout); a font is held to the
  * label's height, on every state (the labels are disabled) and in _card_px for paint_caps; a move
@@ -344,9 +353,15 @@ unsigned card_rules_visualizer(rect_t *r, int h) {
  * window, and the glyph hidden with it. */
 void card_rules_apply(widget_t *win, int page) {
     if (!win || !(st.card_rules >> page & 1)) return;
-    int centred = page == CARD_PLAYING && np_layout() != NP_IPOD;
+    int centred = page == CARD_PLAYING && st.np_open_layout == NP_CENTRED;
+    int shared = centred && !card_playing_layout();
+    if (centred && card_theme_keep_icons()) {
+        widget_t *buttons = widget_lookup(win, "view_buttons", 1);
+        for (unsigned n = buttons ? widget_count_children(buttons) : 0; n; --n)
+            if (!pin(win, widget_get_child(buttons, 0))) break;
+    }
     for (unsigned i = 0; i < ROWS; ++i) {
-        if (i == VOL_BAR || i == LYRICS || i == VIS || (centred && i < DOTS)) continue;
+        if (i == VOL_BAR || i == LYRICS || i == VIS || (shared && i < DOTS)) continue;
         unsigned f = cr.flags[i];
         int px = cr.font[i];
         widget_t *w =
@@ -354,7 +369,7 @@ void card_rules_apply(widget_t *win, int page) {
         if (!w) continue;
         if (i == DOTS) {
             if (f & CR_MOVE) move_dots(w);
-            if (!centred && (f & CR_HIDE)) hide(w);
+            if (!shared && (f & CR_HIDE)) hide(w);
             continue;
         }
         if (i == INFO) {
@@ -368,8 +383,18 @@ void card_rules_apply(widget_t *win, int page) {
             ww = r[2], h = r[3];
         else if (f & CR_SIZE) /* a size it can't take: centred in the Studio's box */
             x += (r[2] - ww) / 2, y += (r[3] - h) / 2;
-        if (f & (CR_MOVE | CR_SIZE))
-            widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, b[1] - h), ww, h);
+        if (f & (CR_MOVE | CR_SIZE)) {
+            int bottom = b[1];
+            if (centred && P(w, W_PARENT) == win)
+                bottom = I(win, W_H);
+            else if ((centred || i == ART) && st.np_slide)
+                bottom = I(st.np_slide, W_H);
+            if (h > bottom) {
+                h = bottom;
+                if (i == ART) ww = h;
+            }
+            widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, bottom - h), ww, h);
+        }
         font(w, px);
         /* A label over playing.png can have a different background from the page. */
         if (f & CR_COLOR) text_ink(w, cr.ink[i], 5);
@@ -436,27 +461,27 @@ void card_rules_grow(widget_t *row, int add) {
     }
 }
 
-/* These rules apply only on the open Left page. Its freely placed times no longer
- * tell np_beside whether the page uses Classic's fitted boxes. */
+/* A track length change must not refit a theme's own times and bar. */
 int card_rules_bar_moved(void) {
-    return st.np_open_layout == NP_IPOD &&
+    return card_playing_layout() &&
            ((cr.flags[ELAPSED] | cr.flags[REMAIN] | cr.flags[PLAY_BAR]) & (CR_MOVE | CR_SIZE));
 }
 /* The volume track follows the progress track, including its thickness. A rule
  * can give it its own origin and width in Now Playing's coordinates. */
 int card_rules_vol(rect_t *bar, int dy) {
     int f = cr.flags[VOL_BAR];
-    if (!f || st.np_open_layout != NP_IPOD) return 0;
+    if (!f || !card_playing_layout()) return 0;
     const short *r = cr.box[VOL_BAR], *bounds = box_of(VOL_BAR);
+    int h = st.np_open_layout == NP_CENTRED ? I(st.np_win, W_H) : bounds[1];
     if (f & CR_MOVE) bar->x = r[0], bar->y = dy + r[1];
     if (f & CR_SIZE) bar->w = r[2];
     bar->x = fit(bar->x, 0, bounds[0] - bar->w);
-    bar->y = fit(bar->y, dy, dy + bounds[1] - bar->h);
+    bar->y = fit(bar->y, dy, dy + h - bar->h);
     return 1;
 }
 
 /* np_theme, as Now Playing opens and at a Theme change: 1 while a rule hides the open page's art,
- * so its glyph stays clear; not on Centred's page, whose art shows. */
+ * so its glyph stays clear. */
 int card_rules_art_hidden(void) {
     return cr.flags[ART] & CR_HIDE && st.np_cover && !widget_get_visible(st.np_cover);
 }

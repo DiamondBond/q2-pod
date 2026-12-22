@@ -253,7 +253,7 @@ void np_centred_open(widget_t *win) {
     int options = np_options();
     nc.plain = options & NP_PLAIN;
     widget_on(win, EVT_DESTROY, gone, win);
-    if (options & NP_FIXED) return;
+    if ((options & NP_FIXED) || card_theme_keep_icons()) return;
     nc.icons = widget_lookup(win, "view_buttons", 1);
     nc.x0 = 1 << 20;
     static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };

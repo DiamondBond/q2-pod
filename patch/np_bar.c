@@ -318,7 +318,8 @@ void np_fill(int scrub) {
      * Centred's does. */
     const theme_t *T = theme();
     if (np_centred())
-        widget_set_prop_int(st.np_slider, "bar_size", scrub ? NP_BAR_CLASSIC : NP_BAR_MINIMAL);
+        widget_set_prop_int(st.np_slider, "bar_size",
+                            track_height(scrub ? NP_BAR_CLASSIC : NP_BAR_MINIMAL));
     else if (T->np_scrub != T->np_bar)
         widget_set_prop_int(st.np_slider, "bar_size",
                             track_height(scrub ? T->np_scrub : T->np_bar));

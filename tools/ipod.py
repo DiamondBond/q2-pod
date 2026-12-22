@@ -832,6 +832,7 @@ def playing_stock(data, *, status_bar=False):
     # Clip long labels to the area the slide repaints on a swipe.
     named['view_info'][0] = 'clip_view'
     check(dots[2].get('self_layout') == 'default(x=0,y=270,w=100%,h=10)', 'Unexpected stock page dots')
+    named['view_lrc'][1][1] = top  # also before layout, when a theme places the lyrics
     view['self_layout'] = f'default(x=0,y={top},w=100%,h=-20)'
     msg[1] = [0, (slide_h - 28) // 2, 375, 28]
     msg[2]['self_layout'] = f'default(x=0,y={msg[1][1]},w=100%,h=28)'

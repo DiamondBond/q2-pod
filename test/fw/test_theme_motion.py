@@ -54,6 +54,7 @@ class Np:
         g(fw, 'g_backlight_status', 1)
         self.win = world.window('playing_page', box=(0, 26, 375, 294))
         st('np_win', C.c_void_p).value = self.win
+        st('np_open_layout').value = fw.fn('np_layout', C.c_int)()
         self.slide = st('np_slide', C.c_void_p).value = world.add(self.win, 'slide_view', 'slide_view', value=page)
         self.canvas = Canvas(fw)
         self.pics = Pictures(fw, card)
@@ -187,19 +188,20 @@ def test_now_playing_painted_again_adds_no_second_timer(fw, card, st, world):
 
 
 @pytest.mark.parametrize('case', ['playing', 'paused', 'stopped', 'dark', 'page 1', 'another on top', 'animating',
-                                  'centred'])
+                                  'centred', 'locked centred'])
 def test_the_timer_starts_on_the_art_page_while_playing(fw, card, st, world, case):
     status = {'paused': PAUSED, 'stopped': 1}.get(case, PLAYING)
     if case == 'animating':
         fw.mock('window_manager_is_animating', lambda *_: 1)
-    np = Np(fw, card, st, world, HUBS, status=status, page=1 if case == 'page 1' else 0, first=False,
+    lines = (*HUBS, b'playing lock centred') if case == 'locked centred' else HUBS
+    np = Np(fw, card, st, world, lines, status=status, page=1 if case == 'page 1' else 0, first=False,
             NPCENTRED=1 if case == 'centred' else 0)
     if case == 'dark':
         g(fw, 'g_backlight_status', 0)
     if case == 'another on top':
         world.window('localmusic_page')
     np.paint()
-    assert len(np.timers()) == (case == 'playing')
+    assert len(np.timers()) == (case in ('playing', 'locked centred'))
 
 
 @pytest.mark.parametrize('case', ['pause', 'dark', 'gone', 'page 1', 'another on top'])

@@ -2359,6 +2359,8 @@ FUNCTIONS = {
  'config_playmode': ('int', 'int, int'),
  'toolsRandnum': ('int', 'int'),
  'widget_restack': ('int', 'widget_t *, unsigned'),
+ 'widget_remove_child': ('int', 'widget_t *, widget_t *'),
+ 'widget_add_child': ('int', 'widget_t *, widget_t *'),
  'widget_index_of': ('int', 'widget_t *'),  # Centred Now Playing's column back in its place (np_lyrics.c np_full)
  'toolsThumbSpecCover': ('int', 'const char *, const char *, int, int'),
  'toolsGetAlbumCover': ('int', 'const char *, const char *, int, int'),

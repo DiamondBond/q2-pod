@@ -381,8 +381,8 @@ def test_card_widgets_match_the_layout(col):
         if name == 'visualizer':
             assert box == n['slide_view'][1][2:]
             continue
-        if name in ('scroll_lrc', 'view_info'):  # both layouts, up to Centred's height
-            assert parent[name] == ('view_lrc' if name == 'scroll_lrc' else 'slide_view')
+        if name in ('img_cover', 'scroll_lrc', 'view_info'):  # both layouts, up to Centred's height
+            assert parent[name] == {'img_cover': 'view_album', 'scroll_lrc': 'view_lrc', 'view_info': 'slide_view'}[name]
             assert box == [375, ipod.NP_CENT_SLIDE_H - (20 if name == 'scroll_lrc' else 0)]
             continue
         x, y, w, h = n[name][1]

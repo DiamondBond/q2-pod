@@ -196,13 +196,11 @@ int theme_pictures_select(widget_t *w, canvas_t *canvas, const rect_t *r) {
     if (off && theme_motion_off() > 0) b = off; /* theme_motion.c: a blink's off half */
     return b && (canvas_draw_image_patch9(canvas, b, r), 1);
 }
-/* 1 when window w shows the backdrop: a window (not a dialog or the bar) but Cover Flow and
- * the lock screen, which paint their own whole frame, and Centred Now Playing, whose ground
- * np_centred_paint paints next. */
+/* Cover Flow and the lock screen paint their own frame. A theme must opt in to Centred. */
 static int tp_shown(widget_t *w) {
     return w && !tk_strcmp(widget_get_type(w), "window") &&
            !named_in("coverflow_page\0saverscreen_page\0", widget_get_prop_str(w, "name", "")) &&
-           (w != st.np_win || np_layout() == NP_IPOD);
+           (w != st.np_win || card_playing_layout());
 }
 static void tp_blit(canvas_t *canvas, unsigned *b, int sx, int sy, int sw, int sh, int dx, int dy) {
     if (sw <= 0 || sh <= 0) return;
@@ -369,13 +367,13 @@ static int mask_cover(unsigned *out, unsigned *flat, const struct cover_mask *ma
 /* The parent paints the masked image instead of stock's square, keeping its touch target.
  * Without a usable mask the cover's own border hook draws the overlay after its corners. */
 void theme_cover_overlay(widget_t *w, canvas_t *canvas) {
-    if (!tp.cover && pictures()[PIC_OVERLAY] && np_layout() == NP_IPOD)
+    if (!tp.cover && pictures()[PIC_OVERLAY] && card_playing_layout())
         tp_draw(w, canvas, PIC_OVERLAY, 1);
 }
 static void paint_mask(widget_t *w, canvas_t *canvas, const struct cover_mask *mask) {
     int ww = I(w, W_W), wh = I(w, W_H);
     const char *name = widget_get_prop_str(w, "image", "");
-    if (!name || !*name || ww < 1 || wh < 1 || ww > 256 || wh > 256 || np_layout() != NP_IPOD) {
+    if (!name || !*name || ww < 1 || wh < 1 || ww > 256 || wh > 256 || !card_playing_layout()) {
         theme_cover_clear();
         return;
     }

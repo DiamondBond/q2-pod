@@ -308,6 +308,7 @@ def window_paint(fw, card, st, world, files, name='playing_page', np=True, theme
     win = world.window(name, kind, box=(0, 26, 375, 294))
     if np:
         st('np_win', C.c_void_p).value = win
+        st('np_open_layout').value = fw.fn('np_layout', C.c_int)()
     if page is not None:
         st('np_slide', C.c_void_p).value = world.add(win, 'slide_view', 'slide_view', value=page)
     canvas = Canvas(fw)
@@ -372,9 +373,16 @@ def test_a_page_change_repaints_all_of_now_playing_under_a_picture(fw, card, st,
 
 
 @pytest.mark.parametrize('name, np, centred', [('playing_page', True, 1), ('localmusic_page', False, 0)])
-def test_only_now_playing_in_its_ipod_layout_has_it(fw, card, st, world, name, np, centred):
+def test_a_left_picture_stays_off_other_pages_and_centred(fw, card, st, world, name, np, centred):
     pics = window_paint(fw, card, st, world, {'playing.png': png(300, 200)}, name, np, NPCENTRED=centred)
     assert not pics.draws
+
+
+@pytest.mark.parametrize('line', [b'playing lock centred', b'playing icons keep'])
+def test_a_centred_theme_draws_the_backdrop_then_the_art_page_picture(fw, card, st, world, line):
+    pics = window_paint(fw, card, st, world, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)},
+                        lines=(line,), NPCENTRED=2)
+    assert [n for n, _, _ in pics.draws] == [1, 0]
 
 
 @pytest.mark.hostile('theme_pictures.c:tp_read')
@@ -619,6 +627,7 @@ def cover_page(fw, card, st, world, files, lines=()):
     picked(fw, card, files, lines=lines)
     win = world.window('playing_page')
     st('np_win', C.c_void_p).value = win
+    st('np_open_layout').value = fw.fn('np_layout', C.c_int)()
     parent = world.add(win, 'art_page')
     cover = world.add(parent, 'img_cover', 'image', (7, 9, 8, 8), image='album')
     st('np_cover', C.c_void_p).value = cover
@@ -630,9 +639,10 @@ def cover_page(fw, card, st, world, files, lines=()):
     return cover, pics, opacity, canvas, lambda: paint_bg(fw, parent, canvas)
 
 
-def test_mask_scales_alpha_and_keeps_the_result_until_the_cover_or_palette_changes(fw, card, st, world):
+@pytest.mark.parametrize('layout', [b'left', b'centred'])
+def test_mask_scales_alpha_and_keeps_the_result_until_the_cover_or_palette_changes(fw, card, st, world, layout):
     cover, pics, opacity, canvas, paint = cover_page(fw, card, st, world, {
-        'mask.png': png(2, 2, 6, alpha=128), 'overlay.png': png(10, 10, 6)})
+        'mask.png': png(2, 2, 6, alpha=128), 'overlay.png': png(10, 10, 6)}, (b'playing lock ' + layout,))
     pair = fw.fn('theme_pictures_pair', None, C.c_int)
     pair(0)
     paint()
