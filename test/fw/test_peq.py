@@ -7,7 +7,7 @@ import re
 from types import SimpleNamespace
 
 import pytest
-from conftest import Card, Files, block
+from conftest import Card, block
 from test_peq_page import Band, EqState, Preset
 
 BANDS, CHANNELS = 30, 8
@@ -1072,8 +1072,7 @@ def magic(n):
 
 def test_a_saved_preset_loads_back_whole(fw):
     g = api(fw)
-    card = Files(fw)
-    fw.mock('fw_access', card.access)
+    card = Card(fw)
     p = preset(g, (PK, 1000, 6, 1), balance=2, automatic=2, preamp=-3)
     assert g.peq_save(b'/x/a.peq', r(p), 0) == 1
     assert list(card.files) == ['/x/a.peq']  # the temporary renamed over it
