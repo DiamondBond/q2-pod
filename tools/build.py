@@ -442,6 +442,11 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise
         # leaves its address, epc and ra alone; the crash log keeps the log's end (docs/boot.md#apps-that-take-over-the-device)
         echo 1 > /proc/sys/kernel/print-fatal-signals
+        # Card writes go out early and in small amounts, so a download doesn't hold up the playing song's reads
+        # (docs/boot.md#apps-that-take-over-the-device)
+        for v in dirty_background_bytes=2097152 dirty_bytes=8388608 watermark_boost_factor=0; do
+            echo ${{v#*=}} > /proc/sys/vm/${{v%=*}}
+        done
         # demo's stderr (docs/boot.md#apps-that-take-over-the-device): stock starts its Bluetooth and Wi-Fi helpers from demo,
         # so they inherit it and their reasons for failing land here, in RAM, instead of on the serial console;
         # emptied once a minute past 512 KB (O_APPEND keeps demo writing at its end), its tail goes in the crash

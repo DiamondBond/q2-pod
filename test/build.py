@@ -39,6 +39,8 @@ def boot_check():
             script = script.replace(bound, f'b=$(($#*100+500))').replace(gif_bound, 'b=900\n')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
+            assert script.count('/proc/sys/') == script.count('/proc/sys/vm/') == 1
+            script = script.replace('/proc/sys/vm/', f'{r}/vm-')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
             script = script.replace('/tmp/q2-demo.err', f'{r}/tmp/q2-demo.err')
             # a --dev log's own tmpfs (build.py LOG_HOOK): capfs stands in for mount, failing unless {r}/capfs-ok exists
@@ -306,6 +308,8 @@ def boot_check():
         exe('release/bin/demo', 'i=0; while [ $i -lt 70 ]; do i=$((i+1)); echo "err $i" >&2; done; ' + demo)
         err.unlink(missing_ok=True); out, cp = logged(137, False)
         assert (r/'fatal-signals').read_text() == '1\n'  # the kernel logs a fatal signal's registers, for the dmesg tail
+        assert {p.name: p.read_text() for p in r.glob('vm-*')} == {
+            'vm-dirty_background_bytes': '2097152\n', 'vm-dirty_bytes': '8388608\n', 'vm-watermark_boost_factor': '0\n'}
         lines = out.split('== stderr\n')[1].splitlines()
         assert len(lines) == 60 and lines[0] == 'err 11' and lines[-1] == 'err 70' and err.read_text() == noise
         out, cp = logged(137, False)

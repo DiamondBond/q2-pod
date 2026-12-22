@@ -22,6 +22,7 @@
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
+  - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
