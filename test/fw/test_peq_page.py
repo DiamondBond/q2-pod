@@ -878,6 +878,31 @@ def test_saving_offers_ten_slots_and_asks_before_replacing(fw):
     assert p.ui.screen == SAVES
 
 
+def fail_lookup(fw, card, destination, error):
+    def lookup(path, *_):
+        if C.string_at(path).decode() != destination:
+            return card.access(path)
+        card.errno()[0] = error
+        return -1
+    fw.mock('fw_access', lookup)
+
+
+def test_a_failed_slot_lookup_never_bypasses_replace_confirmation(fw):
+    path = f'{SAVED}/Manual 01.peq'
+    p = page(fw, files={path: b'mine'}).advanced()
+    p.click('Presets', 'Save editor preset')
+    fail_lookup(fw, p.card, path, 5)  # EIO
+    p.click('Save as Manual 01')
+    assert p.title() == 'Save failed; settings unchanged' and p.ui.screen == SAVES
+    assert p.card.files[path] == b'mine' and path + '.tmp' not in p.card.files
+    fw.mock('fw_access', p.card.access)
+    p.click('Save as Manual 01')
+    assert p.ui.screen == CONFIRM and p.card.files[path] == b'mine'
+    p.click('Replace existing preset? Confirm')
+    assert p.title() == 'Preset saved; active EQ unchanged'
+    assert p.card.files[path].startswith(b'Q2PEQ02\0')
+
+
 def test_a_failed_save_says_so(fw):
     p = page(fw).advanced()
     p.click('Presets', 'Save editor preset')
@@ -976,6 +1001,31 @@ def test_import_all_saves_the_new_names_and_counts_the_rest(fw):
     assert p.card.files[f'{SAVED}/c.peq'] == b'mine' and p.ui.screen == IMPORTS
     assert not [n for n in p.card.files if n.endswith('.tmp')]
     assert p.title() == 'Imported 1; 1 already saved; 1 failed'
+
+
+@pytest.mark.parametrize('export', (False, True), ids=('import', 'export'))
+def test_a_failed_destination_lookup_skips_only_that_preset_and_counts_a_failure(fw, export):
+    source, target = f'{IMPORT}/{{}}.txt', f'{SAVED}/{{}}.peq'
+    data = b'Preamp: -3 dB\nFilter 1: ON PK Fc 500 Hz Gain -3 dB Q 2\n'
+    if export:
+        source, target = target, source
+        data = b'Q2PEQ02\0' + bytes(default(fw))
+    old, new = target.format('a'), target.format('b')
+    room(fw)
+    p = page(fw, files={**MOUNTED, source.format('a'): data, source.format('b'): data, old: b'mine'}).advanced()
+    p.click('Presets')
+    if not export:
+        p.click('Import from SD /EQ')
+    action = 'Export to SD /EQ' if export else 'Import all'
+    fail_lookup(fw, p.card, old, 13)  # EACCES
+    p.click(action)
+    assert p.title() == ('Exported 1; 0 already there; 1 failed' if export else 'Imported 1; 0 already saved; 1 failed')
+    assert p.card.files[old] == b'mine' and p.card.files[new]
+    assert not any(name.endswith('.tmp') for name in p.card.files)
+    fw.mock('fw_access', p.card.access)
+    p.click(action)
+    assert p.title() == ('Exported 0; 2 already there; 0 failed' if export else 'Imported 0; 2 already saved; 0 failed')
+    assert p.card.files[old] == b'mine'
 
 
 def test_import_all_writes_at_most_the_page_shown(fw):

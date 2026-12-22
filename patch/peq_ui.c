@@ -538,7 +538,7 @@ static void export_all(void) {
             ++kept;
             continue;
         }
-        if (!peq_load(ui.destination, p)) {
+        if (*__errno_location() != 2 /* ENOENT */ || !peq_load(ui.destination, p)) {
             ++bad;
             continue;
         }

@@ -7,7 +7,7 @@ import re
 from types import SimpleNamespace
 
 import pytest
-from conftest import Card, block
+from conftest import Card, Files, block
 from test_peq_page import Band, EqState, Preset
 
 BANDS, CHANNELS = 30, 8
@@ -1072,7 +1072,8 @@ def magic(n):
 
 def test_a_saved_preset_loads_back_whole(fw):
     g = api(fw)
-    card = Card(fw)
+    card = Files(fw)
+    fw.mock('fw_access', card.access)
     p = preset(g, (PK, 1000, 6, 1), balance=2, automatic=2, preamp=-3)
     assert g.peq_save(b'/x/a.peq', r(p), 0) == 1
     assert list(card.files) == ['/x/a.peq']  # the temporary renamed over it
@@ -1087,6 +1088,20 @@ def test_peq_save_asks_before_replacing(fw):
     p = preset(g)
     assert g.peq_save(b'/x/a', r(p), 0) == 2 and card.files['/x/a'] == b'old'
     assert g.peq_save(b'/x/a', r(p), 1) == 1 and card.files['/x/a'] != b'old'
+
+
+@pytest.mark.parametrize('error', (5, 13))  # EIO, EACCES
+def test_an_uncertain_preset_name_stops_before_the_temporary_file(fw, error):
+    g = api(fw)
+    card = Card(fw, {'/x/a': b'old'}, access=False)
+
+    def lookup(*_):
+        card.errno()[0] = error
+        return -1
+    fw.mock('fw_access', lookup)
+    assert g.peq_save(b'/x/a', r(preset(g)), 0) == 0
+    assert card.files == {'/x/a': b'old'}
+    assert not fw.calls('fw_fopen') and not fw.calls('fw_rename')
 
 
 def test_peq_save_refuses_an_invalid_preset(fw):
