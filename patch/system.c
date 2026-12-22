@@ -621,12 +621,14 @@ static void standby_poll(void) {
     pw.standby_off = 0;
     if (!g_usbdet_value && mclGetPlayStatus() != 2) navigator_to("poweroff_page");
 }
-/* Standby's card unmount (docs/internals.md#standby-limit): device_standby runs
+/* The card's unmount (docs/internals.md#standby-limit): device_standby runs
  * system("umount /mnt/mmc") 100 ms after it stops the player, ignores the result and removes the
  * card's driver (rmmod soc_msc) next. A file still open on the card (the player letting go of its
  * track, a cover read, an app's download) fails that umount, and the driver's removal leaves the
  * volume marked dirty: the resume's "Volume was not properly unmounted", and whatever was still to
- * be written lost. STANDBY_UMOUNT (tools/build.py) has that call come here, with stock's command:
+ * be written lost. USB storage's page (usbmode_page_init) runs and ignores the same command with
+ * the card exported already, so there the Q2 and the computer would both write to the volume.
+ * CARD_UMOUNTS (tools/build.py) has both calls come here, with stock's command:
  * a sync, then the command again every UMOUNT_WAIT_US while /proc/mounts still has the card
  * (card_mounted), up to UMOUNT_TRIES. Still mounted, what holds it goes to UMOUNT_LOG (/mnt/data:
  * the card is going), the volume is remounted read-only, which writes it out and marks a FAT volume
@@ -635,7 +637,7 @@ static void standby_poll(void) {
 #define UMOUNT_TRIES 20 /* tries, UMOUNT_WAIT_US apart: 2 s at most */
 #define UMOUNT_WAIT_US 100000
 #define UMOUNT_LOG "/mnt/data/q2-card-busy"
-int ringnav_standby_umount(const char *cmd) {
+int ringnav_card_umount(const char *cmd) {
     system("sync");
     for (int i = 0; i < UMOUNT_TRIES; ++i) {
         if (i) usleep(UMOUNT_WAIT_US);
@@ -645,8 +647,9 @@ int ringnav_standby_umount(const char *cmd) {
     system("for p in /proc/[0-9]*; do l=$(ls -l $p/fd $p/cwd 2>/dev/null | grep /mnt/mmc) && "
            "echo \"${p#/proc/} $(cat $p/comm) $l\"; done > " UMOUNT_LOG " 2>&1");
     system("mount -o remount,ro /mnt/mmc 2>>" UMOUNT_LOG);
-    /* ponytail: a file still open for writing after 2 s leaves the volume dirty, as stock did; stop
-     * that writer before the unmount if reports show it. */
+    /* ponytail: a file still open for writing after 2 s leaves the volume dirty, as stock did, and
+     * under USB storage goes on being written; stop that writer before the unmount if reports show
+     * it. */
     system("sync"); /* the first sync is up to 2 s old; the remount may have been refused */
     return system("umount -l /mnt/mmc");
 }

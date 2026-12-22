@@ -707,7 +707,7 @@ def test_the_cards_volume_is_its_largest_partition(fw, parts, dev):
 
 @pytest.mark.parametrize('fails, mounted, gone, tries', [(0, 1, 0, 1), (99, 0, 0, 1), (3, 1, 0, 4), (99, 1, 3, 3),
                                                         (99, 1, 0, 20)])
-def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails, mounted, gone, tries):
+def test_the_cards_unmount_retries_then_remounts_read_only_and_detaches(fw, fails, mounted, gone, tries):
     """A sync, then stock's command each 100 ms while the card is still in /proc/mounts (gone: the try it leaves
     after), up to 20 tries; then the holders' record, the read-only remount, a sync and umount -l, whose result is
     returned."""
@@ -724,7 +724,7 @@ def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails,
         return 7 if cmd == 'umount -l /mnt/mmc' else 0
     fw.mock('fw_system', system)
     fw.mock('fw_usleep', lambda us, *_: log.append(us))
-    result = fw.fn('ringnav_standby_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
+    result = fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
     expect = ['sync'] + [x for i in range(tries) for x in ([100000] if i else []) + ['umount /mnt/mmc']]
     if tries < 20:
         assert log == expect and result == 0
@@ -733,6 +733,30 @@ def test_standby_unmount_retries_then_remounts_read_only_and_detaches(fw, fails,
         busy, remount, sync, detach = log[len(expect):]
         assert 'q2-card-busy' in busy and remount == 'mount -o remount,ro /mnt/mmc 2>>/mnt/data/q2-card-busy'
         assert (sync, detach) == ('sync', 'umount -l /mnt/mmc')
+
+
+@pytest.mark.parametrize('read_ends', [0, 300, None], ids=['idle', 'finishes', 'never'])
+def test_usb_storage_goes_on_only_once_the_q2_has_let_go_of_the_card(fw, read_ends):
+    """USB storage's page opening during a cover read: stock's unmount (CARD_UMOUNTS has it call ours) is tried until the
+    read ends, 300 ms on. Under one that never ends the volume is read-only, then detached. Either way stock goes on to
+    the computer's side with nothing at /mnt/mmc, so nothing the Q2 does next can write to it."""
+    mounts, clock, log = Mounts(fw, Files(fw)), [0], []
+    def system(cmd, *_):
+        cmd = C.string_at(cmd).decode()
+        log.append(cmd)
+        if cmd == 'umount /mnt/mmc' and (read_ends is None or clock[0] < read_ends):
+            return 256  # EBUSY
+        if cmd.startswith('umount '):
+            mounts.set(False)
+        return 0
+    fw.mock('fw_system', system)
+    fw.mock('fw_usleep', lambda us, *_: clock.__setitem__(0, clock[0] + us // 1000))
+    umount = fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)
+    fw.mock('stock_usbmode_trampoline', lambda *_: umount(b'umount /mnt/mmc') or log.append(mounts.mounted) or 3)
+    assert fw.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None) == 3
+    assert log[-1] is False and clock[0] == (1900 if read_ends is None else read_ends)
+    read_only = [i for i, cmd in enumerate(log[:-1]) if cmd.startswith('mount -o remount,ro /mnt/mmc')]
+    assert len(read_only) == (read_ends is None) and all(i < log.index('umount -l /mnt/mmc') for i in read_only)
 
 
 # The card's copy of the ratings (docs/internals.md#ratings).
