@@ -325,6 +325,10 @@ def field(r, name):
     return C.string_at(C.c_void_p.from_address(r + NAME_AT + 4 * FIELDS.index(name)).value or 0)
 
 
+def records(rows):
+    return [C.string_at(r, O['REC_SIZE']) for r in rows]
+
+
 def test_a_record_reads_back_whole(fw, song):
     """The layout the rest stands on: the C's own track_name reads the title, else the file name less its
     extension, through the same 8-byte reads."""
@@ -356,8 +360,6 @@ def test_hide_duplicate_songs_lists_a_title_and_artist_once(fw, song, on):
     fw.mock('getMusicByAlbum', album)
     tracks = fw.fn('coverflow_cover_tracks', C.c_void_p, C.c_void_p)
     order = [3, 4, 1, 0, 2, 6, 7, 5]
-    def records(rows):
-        return [C.string_at(r, O['REC_SIZE']) for r in rows]
     assert records(q[tracks(t[1])]) == records(t[k] for k in order if not (on and k in (0, 5, 6)))
     assert records(q[tracks(song(id_=-1))]) == records(t[k] for k in order)  # Unknown keeps all
     assert len(q.lists) == 2
@@ -550,6 +552,7 @@ def plays(*counts):
 
 def test_most_played_lists_the_counted_songs_most_played_first(fw, ui, song):
     a, b, c, d = (song(b'/m/%c.flac' % x, b'Song %c' % x, artist) for x, artist in zip(b'abcd', (b'X', b'', b'Y', b'Z')))
+    expected = records([c, b, a])
     Files(fw, {PLAYS_FILE: plays((b'/m/b.flac', 1), (b'/m/c.flac', 5), (b'/m/a.flac', 1))})
     Library(fw, ui, [a, b, c, d])
     call(fw, 'most_played')
@@ -558,7 +561,8 @@ def test_most_played_lists_the_counted_songs_most_played_first(fw, ui, song):
     # equal counts: the more recently counted first (the table's order)
     assert ui.rows(page) == [('Song c', f'Y {DOT} 5 plays'), ('Song b', '1 play'), ('Song a', f'X {DOT} 1 play')]
     ui.click(page, 1)
-    assert ui.played == [([c, b, a], 1, LIBRARY)]
+    (queue, at, kind), = ui.played
+    assert (records(queue), at, kind) == (expected, 1, LIBRARY)
 
 
 def test_most_played_with_no_plays_says_so(fw, ui, song):
@@ -586,10 +590,12 @@ def test_most_played_ranks_its_kept_songs_again_without_the_library(fw, ui, song
     Files(fw, {PLAYS_FILE: plays((b'/m/a.flac', 2), (b'/m/b.flac', 1))})
     library = Library(fw, ui, [a, b])
     call(fw, 'most_played')
+    kept = st('mp_list', C.c_void_p).value
     ui.close(ui.top())
     st('plays', C.c_uint * 4)[:] = [listen_key(b'/m/b.flac'), 3, listen_key(b'/m/a.flac'), 2]  # b heard twice since
     call(fw, 'most_played')
     assert ui.captions(ui.top()) == ['B', 'A'] and len(library.passes()) == 1 and not library.asked
+    assert st('mp_list', C.c_void_p).value == kept and not fw.calls('fw__deque_push_back')
 
 
 def test_most_played_reads_the_library_again_after_it_changed(fw, ui, song):
@@ -702,6 +708,7 @@ def test_most_played_reads_only_the_counted_songs_as_the_library_gives_them(fw, 
     as the whole library was: a CUE image's tracks apart, a song in songtable twice listed twice, counted spoken and
     hidden songs found by the pass and left out by the fetch."""
     library, table, rows = counted_library(fw, ui, song)
+    original = records(library.songs)
     call(fw, 'most_played')
     slot = {key: j for j, (key, _) in reversed(list(enumerate(table)))}  # a key's first slot, as the C's scan
     order = sorted((i for i, row in enumerate(rows) if row[-1]), key=lambda i: -library.stamp(i))
@@ -712,7 +719,7 @@ def test_most_played_reads_only_the_counted_songs_as_the_library_gives_them(fw, 
     plays = [table[slot[listen_key(*rows[i][:2])]][1] for i in ranked]
     assert ui.rows(ui.top()) == [(rows[i][2].decode(), f'Ar {DOT} {n} play' + 's' * (n != 1)) for i, n in zip(ranked, plays)]
     ui.click(ui.top(), 0)
-    assert ui.played[0][0] == [library.songs[i] for i in ranked]
+    assert records(ui.played[0][0]) == [original[i] for i in ranked]
     (fetch,) = library.fetches()
     ids = host.tools_build.need(re.search(r'in \(([\d,]*)\)', fetch), 'no id list')[1]
     assert sorted(map(int, ids.split(','))) == [i + 1 for i in range(len(rows)) if listen_key(*rows[i][:2]) in slot]

@@ -10,7 +10,7 @@ import pytest
 import host
 from conftest import POD, text, Game, key_event, opus, pod_value, stock_stub
 from test_nav_painters import comments, mapped, strings
-from conftest import FNV_PRIME, O, Deques, Files, channels_low_first, claim, fnv1a, in_fork, rgba  # noqa: F401
+from conftest import FNV_PRIME, O, Deques, Files, Rows, channels_low_first, claim, fnv1a, in_fork, rgba  # noqa: F401
 
 STOCK_RED = O['STOCK_RED']
 PAPER, INK = O['LIGHT_PAPER'], O['LIGHT_INK']
@@ -2190,29 +2190,35 @@ def listen_key(path, cue=0):
 def ranked_songs(fw, songs):
     index = (C.c_ushort * (2 * O['PLAYS_SLOTS']))()
     assert fw.fn('library_lists__plays_index', C.c_int, C.c_void_p)(index)
-    idx, score = (C.c_int * O['PLAYS_TOP'])(), (C.c_uint * O['PLAYS_TOP'])()
-    top = fw.fn('library_lists__mp_rank', C.c_int, *([C.c_void_p] * 4))(songs, idx, score, index)
-    return list(idx[:top])
+    deques = Rows(fw)
+    queue = deques.rows(songs)
+    score = (C.c_uint * O['PLAYS_TOP'])()
+    top = fw.fn('library_lists__mp_rank', C.c_int, *([C.c_void_p] * 3))(queue, score, index)
+    assert len(deques[queue]) == deques.live() == top and deques.peak == len(songs)
+    original = {C.string_at(r, O['REC_SIZE']): i for i, r in enumerate(songs)}
+    return [original[C.string_at(r, O['REC_SIZE'])] for r in deques[queue]]
 
 
 def test_most_played_ranks_by_count_then_recency(fw, st, scratch):
-    keep, deques = [], Deques(fw)
+    keep = []
     songs = [record(keep, b'/m/%d' % i) for i in range(5)]
     plays = (C.c_uint * 1024).from_address(C.addressof(fw.var('st', C.c_char)) + scratch['plays'])
     st('plays_read', C.c_uint).value = 1
     for slot, (i, n) in enumerate(((1, 2), (3, 9), (0, 2))):  # most recently counted first
         plays[2 * slot], plays[2 * slot + 1] = listen_key(b'/m/%d' % i), n
-    assert ranked_songs(fw, deques.new(songs)) == [3, 1, 0]
+    assert ranked_songs(fw, songs) == [3, 1, 0]
 
 
-def test_most_played_keeps_the_top_100(fw, st, scratch):
-    keep, deques = [], Deques(fw)
+@pytest.mark.parametrize('order', [list(range(149, -1, -1)), [*range(1, 100), 0, *range(100, 150)],
+                                   random.Random(23).sample(range(150), 150)], ids=['reverse', 'cycle', 'mixed'])
+def test_most_played_keeps_the_top_100(fw, st, scratch, order):
+    keep = []
     songs = [record(keep, b'/m/%d' % i) for i in range(150)]
     plays = (C.c_uint * 1024).from_address(C.addressof(fw.var('st', C.c_char)) + scratch['plays'])
     st('plays_read', C.c_uint).value = 1
-    for i in range(150):
-        plays[2 * i], plays[2 * i + 1] = listen_key(b'/m/%d' % i), i + 1
-    assert ranked_songs(fw, deques.new(songs)) == list(range(149, 49, -1))
+    for i, track in enumerate(reversed(order)):
+        plays[2 * i], plays[2 * i + 1] = listen_key(b'/m/%d' % track), i + 1
+    assert ranked_songs(fw, songs) == order[:100]
 
 
 # Ratings.

@@ -163,10 +163,10 @@ static unsigned play_slot(const play_index *ix, unsigned key) {
     return PLAYS_SLOTS;
 }
 
-/* The PLAYS_TOP most played of songs, their indices in idx, most played first and, among equal
- * counts, most recently counted first (the table keeps that order); returns how many. */
-static int mp_rank(void *songs, int *idx, unsigned *score, const play_index *ix) {
-    int top = 0, size = (int)deque_size(songs);
+/* Keep the PLAYS_TOP most played songs in place, most played first and, among
+ * equal counts, most recently counted first. Return how many remain. */
+static int mp_rank(void *songs, unsigned *score, const play_index *ix) {
+    int idx[PLAYS_TOP], top = 0, size = (int)deque_size(songs);
     for (int i = 0; i < size; i++) {
         unsigned j = play_slot(ix, listen_key(deque_at(songs, i)));
         if (j == PLAYS_SLOTS) continue;
@@ -177,6 +177,14 @@ static int mp_rank(void *songs, int *idx, unsigned *score, const play_index *ix)
         score[at] = c;
         idx[at] = i;
     }
+    /* Each source occurs once. If an earlier swap displaced it, follow the
+     * recorded destinations to its current slot. Move the whole owned row
+     * and let the deque release only the rows below the cut. */
+    for (int i = 0; i < top; ++i) {
+        while (idx[i] < i) idx[i] = idx[idx[i]];
+        if (idx[i] != i) song_swap(songs, i, deque_at(songs, idx[i]));
+    }
+    while (size-- > top) deque_pop_back(songs);
     return top;
 }
 
@@ -243,7 +251,8 @@ void album_plays(int (*album_of)(void *), unsigned *sum) {
 
 /* Where key is among Most Played's tracks, -1 when not (or none are kept). */
 static int mp_find(unsigned key) {
-    for (unsigned i = 0; st.mp_list && i < deque_size(st.mp_list); i++)
+    if (!st.mp_list) return -1;
+    for (unsigned i = 0, size = deque_size(st.mp_list); i < size; i++)
         if (listen_key(deque_at(st.mp_list, i)) == key) return (int)i;
     return -1;
 }
@@ -276,7 +285,6 @@ static int mp_closed(void *ctx, event_t *event) {
  * tags). */
 int most_played(void *ctx, event_t *event) {
     if (st.mp_page || !(st.mp_page = page_open("mostplayed_page", mp_closed, page_keyup))) return 0;
-    int idx[PLAYS_TOP];
     unsigned score[PLAYS_TOP], gen = library_gen;
     play_index ix;
     int any = plays_index(&ix);
@@ -289,12 +297,9 @@ int most_played(void *ctx, event_t *event) {
         if (!from) from = staged(songs_unsorted, (void *)1, &n);
         ll.mp_gen = st.plays_read && failed == library_failed && n >= 0 ? gen : ~gen;
     }
-    int top = mp_rank(from, idx, score, &ix);
-    void *ranked = song_list();
-    for (int i = 0; i < top; i++) _deque_push_back(ranked, deque_at(from, idx[i]));
+    int top = mp_rank(from, score, &ix);
     if (st.mp_list && st.mp_list != from) deque_destroy(st.mp_list);
-    deque_destroy(from);
-    st.mp_list = ranked;
+    st.mp_list = from;
     widget_t *view =
         page_list_or(st.mp_page, st.mp_page, tr("Most Played"), tr("No plays yet"), top, 64);
     char name[512], detail[300], count[64];
