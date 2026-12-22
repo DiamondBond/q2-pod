@@ -429,7 +429,7 @@ def test_a_hidden_art_hides_its_glyph_through_np_theme(fw, page):
 
 def test_the_heart_moves_before_its_fill(page):
     p = page(b'move img_fav 20 100')
-    fill = [w for w in p.ui.kids[p.w['view_album']] if not p.ui.names[w]]
+    fill = [w for w in p.ui.kids[p.w['view_album']] if p.ui.names[w] == 'rate_fill']
     assert p.box('img_fav') == (20, 100, 50, 50) and [p.ui.box(f) for f in fill] == [(20, 100, 50, 50)]
 
 

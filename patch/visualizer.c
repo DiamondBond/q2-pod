@@ -754,17 +754,32 @@ static int gone(void *win, event_t *event) {
 void visualizer_attach(widget_t *win) {
     widget_t *slide = widget_lookup(win, "slide_view", 1),
              *dots = widget_lookup(win, "slide_indicator1", 1);
+    if (vz.win) gone(vz.win, 0);
     if (!slide) return;
     vz.style = config_value("IPOD", "VIS", STYLES, 0);
     vz.win = win;
     vz.slide = slide;
     vz.cover = widget_lookup(win, "img_cover", 1);
-    vz.w = I(slide, W_W) > 0 && I(slide, W_W) <= 375 ? I(slide, W_W) : 375;
+    int width = I(slide, W_W) > 0 && I(slide, W_W) <= 375 ? I(slide, W_W) : 375;
     /* Classic's slide starts higher, its lyrics down it as far (tools/ipod.py NP_IPOD_LIFT): the
      * page starts where they do, so it stays where the others have it on screen */
     widget_t *lrc = widget_lookup(slide, "view_lrc", 1);
     int top = lrc ? I(lrc, W_Y) : 0;
-    vz.page = list_item_create(slide, 0, top, vz.w, VIS_H);
+    rect_t box = { 0, top, width, VIS_H };
+    unsigned ink = card_rules_visualizer(&box, I(slide, W_H));
+    vz.ink = ink ? rgba(ink & 0xffffff, 255) : 0;
+    vz.ox = 0, vz.oy = box.y, vz.w = box.w, vz.inset = box.x;
+    for (widget_t *p = slide; p && p != win; p = P(p, W_PARENT))
+        vz.ox += I(p, W_X), vz.oy += I(p, W_Y);
+    vz.page_x = 0;
+    /* Returning to an earlier Now Playing reuses its fourth page and Halo image. */
+    vz.page = widget_lookup(slide, "vis_page", 0);
+    if (vz.page) {
+        vz.art = widget_lookup(win, "vis_art", 0);
+        return;
+    }
+    vz.page = list_item_create(slide, 0, top, width, VIS_H);
+    widget_set_name(vz.page, "vis_page");
     widget_use_style(vz.page, "s_listitem_black");
     if (np_centred()) /* the cover's ground through it */
         for (unsigned i = 0; i < 2; ++i)
@@ -773,14 +788,9 @@ void visualizer_attach(widget_t *win) {
     widget_on(vz.page, EVT_CLICK, next_style, 0);
     /* The art is the window's child, over the slide area's centre, for the same reason as the
      * drawing. */
-    rect_t box = { 0, top, vz.w, VIS_H };
-    unsigned ink = card_rules_visualizer(&box, I(slide, W_H));
-    vz.ink = ink ? rgba(ink & 0xffffff, 255) : 0;
-    vz.ox = 0, vz.oy = box.y, vz.w = box.w, vz.inset = box.x;
-    for (widget_t *p = slide; p && p != win; p = P(p, W_PARENT))
-        vz.ox += I(p, W_X), vz.oy += I(p, W_Y);
     vz.art = image_create(win, vz.ox + vz.inset + (vz.w - VIS_ART) / 2,
                           vz.oy + (VIS_H - VIS_ART) / 2, VIS_ART, VIS_ART);
+    widget_set_name(vz.art, "vis_art");
     widget_set_sensitive(vz.art, 0);
     widget_set_visible(vz.art, 0, 0);
     if (dots) widget_set_prop_int(dots, "max", (int)widget_count_children(slide));

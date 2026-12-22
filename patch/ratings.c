@@ -506,25 +506,30 @@ static int rate_gone(void *win, event_t *event) {
     return 0;
 }
 
-/* Now Playing's heart (playing_page_init): stock's click is swapped for one that
- * tells a hold from a tap, and the fill goes over the heart (rate_fill_paint). */
+/* Swap stock's click for one that tells a hold from a tap. On a return to this page,
+ * the replacement still has stock's context and the fill is already over the heart. */
 void rate_bind(widget_t *win) {
     widget_t *fav = widget_lookup(win, "img_fav", 1);
-    stop_timer(&ra.rate_tick);
-    stop_timer(&ra.rate_hold);
+    if (st.rate_win) rate_gone(st.rate_win, (void *)0);
     void *item = click_bound(fav, (void *)FAV_CLICK);
+    int opening = item != 0;
+    if (!item) item = click_bound(fav, (void *)rate_fav_click);
     ra.rate_ctx = item ? P(item, 0) : (void *)0;
     if (!ra.rate_ctx) return;
     st.rate_win = win;
     ra.rate_fav = fav;
-    widget_off_by_func(fav, EVT_CLICK, (void *)FAV_CLICK, ra.rate_ctx);
-    widget_on(fav, EVT_CLICK, rate_fav_click, ra.rate_ctx);
-    widget_on(fav, EVT_POINTER_DOWN, rate_down, (void *)0);
-    ra.rate_fill =
-        image_create(P(fav, W_PARENT), I(fav, W_X), I(fav, W_Y), I(fav, W_W), I(fav, W_H));
-    widget_set_sensitive(ra.rate_fill, 0); /* the heart takes the taps under it */
+    if (opening) {
+        widget_off_by_func(fav, EVT_CLICK, (void *)FAV_CLICK, ra.rate_ctx);
+        widget_on(fav, EVT_CLICK, rate_fav_click, ra.rate_ctx);
+        widget_on(fav, EVT_POINTER_DOWN, rate_down, (void *)0);
+        ra.rate_fill =
+            image_create(P(fav, W_PARENT), I(fav, W_X), I(fav, W_Y), I(fav, W_W), I(fav, W_H));
+        widget_set_name(ra.rate_fill, "rate_fill");
+        widget_set_sensitive(ra.rate_fill, 0); /* the heart takes the taps under it */
+        widget_on(win, EVT_DESTROY, rate_gone, win);
+    } else
+        ra.rate_fill = widget_lookup(P(fav, W_PARENT), "rate_fill", 0);
     ra.rate_shown = 0;
-    widget_on(win, EVT_DESTROY, rate_gone, win);
     ra.rate_tick = timer_add(rate_tick, (void *)0, 500);
     rate_fill_sync();
 }

@@ -1532,6 +1532,19 @@ def test_a_streamed_track_has_no_badge(fw, ui, song, mcl):
     assert heart.badge() is None
 
 
+def test_a_return_to_the_first_heart_reuses_its_badge_and_hold(fw, ui, song, mcl):
+    first = Heart(fw, ui, song, mcl, kept=2)
+    struct.pack_into('<Q', first.item, 12, ui.fn('rate_fav_click'))  # the click rate_bind installed
+    second = Heart(fw, ui, song, mcl)
+    children, handlers = list(ui.kids[first.win]), list(ui.handlers)
+    fw.fn('rate_bind', None, C.c_void_p)(first.win)
+    assert ui.kids[first.win] == children and ui.handlers == handlers
+    ui.destroy(second.win)
+    assert len(ui.pending('rate_tick')) == 1 and first.badge() == '2'
+    first.hold()
+    assert first.picker() == ('2 of 5', hearts(2))
+
+
 def test_holding_the_heart_opens_the_picker_on_its_rating(fw, ui, song, mcl):
     heart = Heart(fw, ui, song, mcl, kept=3)
     assert heart.picker() is None

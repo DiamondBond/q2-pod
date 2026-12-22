@@ -38,7 +38,7 @@
 static struct {
     widget_t *win, *icons;
     unsigned timer, step, colour;
-    int x0, y0, read, plain;
+    int x0, y0, read, options;
 } nc __attribute__((section(".scratch")));
 
 int np_centred(void) { return nc.win && nc.win == st.np_win; }
@@ -129,7 +129,7 @@ static void ground_of(const unsigned char *data, const unsigned char *o, unsigne
  * leaves the theme's. Left in the image manager's cache, for img_cover's paint. */
 void np_centred_cover(void) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    const char *name = np_centred() && !nc.plain && st.np_cover
+    const char *name = np_centred() && !(nc.options & NP_PLAIN) && st.np_cover
                            ? widget_get_prop_str(st.np_cover, "image", "")
                            : "";
     nc.read = 0;
@@ -242,20 +242,29 @@ static int gone(void *win, event_t *event) {
     return 0;
 }
 
-/* Capture the switches for this window. Fixed buttons are already on the art page and
- * leave with it, so they need neither the timer nor the touch handlers. */
+/* A second Now Playing can cover this one. Leave the first one's switches with it until
+ * it comes back. Fixed buttons leave with the art page and need no timer or touch handlers. */
 void np_centred_open(widget_t *win) {
+    if (nc.win) widget_set_prop_int(nc.win, "_np_centred", nc.options);
     stop_timer(&nc.timer);
     nc.win = nc.icons = (void *)0;
     nc.read = 0;
     if (!win || st.np_open_layout != NP_CENTRED) return;
     nc.win = win;
-    int options = np_options();
-    nc.plain = options & NP_PLAIN;
-    widget_on(win, EVT_DESTROY, gone, win);
-    if ((options & NP_FIXED) || card_theme_keep_icons()) return;
+    nc.options = widget_get_prop_int(win, "_np_centred", 0);
+    int opening = !nc.options;
+    if (opening) {
+        nc.options = np_options() | NP_CENTRED;
+        if (card_theme_keep_icons()) nc.options |= NP_FIXED;
+        widget_on(win, EVT_DESTROY, gone, win);
+    }
+    if (nc.options & NP_FIXED) return;
     nc.icons = widget_lookup(win, "view_buttons", 1);
     nc.x0 = 1 << 20;
+    if (!opening) {
+        slid(win, (void *)0);
+        return;
+    }
     static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };
     for (unsigned i = 0; i < sizeof touch / sizeof *touch; ++i)
         widget_on(win, touch[i], touched, win);

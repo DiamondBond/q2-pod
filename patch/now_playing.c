@@ -113,17 +113,6 @@ static void held_show(widget_t *win) {
     rearm(&st.settle_timer, settle_poll, SETTLE_MS);
 }
 
-/* The page back in front after a window closed over it (the lock screen, the volume's, a menu):
- * stock's handler (playing_page_resume_timer, 0x541510) refreshes it, which sets the bar to the
- * player's second, and restarts its timer. A paused seek's target comes back after it, as at the
- * page's opening, whatever ended its wait meanwhile (np_cancel). */
-int stock_np_front_trampoline(widget_t *win, event_t *event);
-int ringnav_np_front(widget_t *win, event_t *event) {
-    int result = stock_np_front_trampoline(win, event);
-    if (win == st.np_win) held_show(win);
-    return result;
-}
-
 /* Smart Awake (#57): Now Playing lit in front, a song playing, on its lyrics, info or
  * visualizer page, or its full-screen art in front, holds the screen on as the lyrics wheel does;
  * paused, it times out as usual. */
@@ -473,6 +462,8 @@ int stream_ipod(widget_t *art, widget_t *const text[4], widget_t *elapsed, widge
     return 1;
 }
 
+static void np_bind(widget_t *win);
+
 /* playing_page_init: stock builds the page and starts its 250 ms timer, then the iPod labels bind.
  * Require Output with none to play to: stock toasts, closes the window it was given and
  * returns STOP before it builds anything (0x541fd4), so nothing binds. With no song loaded
@@ -504,6 +495,19 @@ int ringnav_playing(widget_t *win, void *ctx) {
             widget_move_resize(w, I(w, W_X), I(w, W_Y) + NP_LEFT_PAD, I(w, W_W), I(w, W_H));
         }
     }
+    widget_t *lyric = widget_lookup(win, "view_lyric", 1);
+    static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };
+    for (unsigned i = 0; lyric && i < sizeof touch / sizeof *touch; ++i)
+        widget_on(lyric, touch[i], np_lyric_touch, (void *)0);
+    widget_on(win, EVT_DESTROY, np_gone, win);
+    np_bind(win);
+    return result;
+}
+
+/* A song picked through Go to Folder opens a second Now Playing above the first. Whichever
+ * comes to the front owns the widgets the painters, input and polls use. Stock has just
+ * refreshed that page, but its album, queue position, time left and cover can all be stale. */
+static void np_bind(widget_t *win) {
     rate_bind(win);
     /* np_gone leaves a replaced page's state alone: its Genre line is that page's. */
     stop_timer(&ng.genre_timer);
@@ -518,6 +522,7 @@ int ringnav_playing(widget_t *win, void *ctx) {
         if (buttons) {
             int bar = np_options() & NP_CENTRED_BAR;
             st.np_pos = hscroll_label_create(buttons, bar ? 13 : 6, bar ? 90 : 105, 70, 22);
+            widget_set_name(st.np_pos, "label_ipod_pos");
             widget_use_style(st.np_pos, "s_scrlabel_white16c");
         }
     }
@@ -532,10 +537,6 @@ int ringnav_playing(widget_t *win, void *ctx) {
     np_centred_open(win);
     st.lyric_song = st.lyric_rows_song = np_track(); /* no song change at the start */
     lyric_init();                                    /* the rows stock's init built */
-    widget_t *lyric = widget_lookup(win, "view_lyric", 1);
-    static const unsigned touch[] = { EVT_POINTER_DOWN, EVT_POINTER_UP_BEFORE, EVT_POINTER_ABORT };
-    for (unsigned i = 0; lyric && i < sizeof touch / sizeof *touch; ++i)
-        widget_on(lyric, touch[i], np_lyric_touch, (void *)0);
     st.np_hash = ng.np_hold = 0;
     st.np_seen = np_shown(); /* stock's init drew it */
     const char *file;
@@ -544,7 +545,6 @@ int ringnav_playing(widget_t *win, void *ctx) {
     st.np_left = -1;
     np_fill(0);
     np_theme();
-    widget_on(win, EVT_DESTROY, np_gone, win);
     int sec = -1, total = 0;
     player_playtime_and_length(&sec, &total);
     /* Stock's first update sets the value before the max, so the asset's max clamps it and the
@@ -562,6 +562,22 @@ int ringnav_playing(widget_t *win, void *ctx) {
     np_fit_due((void *)0);
     np_sync(win);
     visualizer_attach(win);
+}
+
+/* Stock's foreground handler (playing_page_resume_timer, 0x541510) refreshes the page and
+ * restarts its timer. After a dialog only a paused seek needs restoring. After another Now
+ * Playing, take back the original layout even if Appearance has changed since it opened. */
+int stock_np_front_trampoline(widget_t *win, event_t *event);
+int ringnav_np_front(widget_t *win, event_t *event) {
+    int result = stock_np_front_trampoline(win, event);
+    if (win == st.np_win)
+        held_show(win);
+    else if (win && win == window_manager_get_top_window(window_manager())) {
+        if (st.np_win) np_gone(st.np_win, (void *)0);
+        st.np_open_layout = widget_get_prop_int(win, "_np_centred", 0) & NP_CENTRED;
+        st.np_slide = widget_lookup(win, "slide_view", 1);
+        np_bind(win);
+    }
     return result;
 }
 
