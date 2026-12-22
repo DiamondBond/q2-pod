@@ -3384,7 +3384,7 @@ int page_keyup(void *ctx, event_t *event) {
  * USB storage: the card apps, which write to it (downloads, uploads), end first, so nothing of
  * theirs keeps it busy (they run from /tmp: addon.c), as do Tidal's downloads (tidal.c), Download
  * Album Lyrics' job, playlist art's worker, the song durations' (durations.c) and the Startup
- * Screen's ffmpeg (startup_pick.c). */
+ * Screen's job (startup_screen.c). */
 int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     tidal_card_away();
     addon_card_away();

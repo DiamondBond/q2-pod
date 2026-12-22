@@ -17,26 +17,18 @@ print('Dev build tag checks passed.')
 def boot_check():
     """S90play's dual boot (build.py BOOT_HOOK) under the host sh, with stand-in programs."""
     import os, subprocess, tempfile, pathlib, shutil, time
-    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_FRAME_MS, BOOT_GIF_MARGIN_MS, BOOT_PLAY, BOOT_PLAY_GIF, BOOT_GIF_FILE, BOOT_GIF_GIF_MS
+    from build import BOOT_HOOK, WHEEL_LOG_HOOK, LOG_HOOK, TAKEOVER_FLAG, WIFI_OFF, ANIM_FLAG, ANIM_WAIT
     with tempfile.TemporaryDirectory(prefix='q2-boot-') as tmp:
         r = pathlib.Path(tmp)
         def host(hook):
             script = hook.decode().replace(' &\n', '\n')
-            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, '/usr/bin/q2boot', '/usr/bin/ffmpeg', '/dev/fb0', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
+            for old in ('/mnt/', '/tmp/mmc_add', TAKEOVER_FLAG, ANIM_FLAG, '/usr/bin/q2boot', '/usr/bin/q2mpris', '/tmp/q2-bt', '/release/bin/demo', '/proc/mounts', '/tmp/q2-demo.log',
                         '/tmp/q2-scan-file', '/tmp/q2-scan.log', '/tmp/q2-art-file', '/tmp/q2-art.log', '/tmp/rtk_init_success', '/tmp/bt_startup'):
                 script = script.replace(old, f'{r}{old}')
             script = script.replace('usleep 200000\n', ':\n').replace('usleep 500000', ':')
-            # Startup Screen's animation (BOOT_GIF): one ffmpeg, its stand-in below, and the whole run's bound: 0.1 s a frame
-            # plus 0.5 s here for JPEG frames, 0.9 s here for a GIF. Its kill is the Q2's own, by ffmpeg's pid, so it runs
-            # here as it is.
-            bound, gif_bound = f'b=$(($#*{BOOT_GIF_FRAME_MS}+{BOOT_GIF_MARGIN_MS}))', f'b={BOOT_GIF_GIF_MS}\n'
-            here = lambda cmd: cmd.replace('/usr/bin/ffmpeg', f'{r}/usr/bin/ffmpeg').replace('/dev/fb0', f'{r}/dev/fb0').replace('/mnt/', f'{r}/mnt/')
-            assert script.count(f'{here(BOOT_PLAY)} & p=$!') == script.count(bound) == 1
-            assert script.count(f'{here(BOOT_PLAY_GIF)} & p=$!') == script.count(gif_bound) == 1
-            for arg in ('-re', f'-framerate {BOOT_GIF_FPS}', '-threads 1', '-probesize 32', '-pix_fmt bgra', '-f fbdev'): assert f' {arg} ' in BOOT_PLAY, arg
-            for arg in ('-re', '-f gif', '-vf transpose=1', '-threads 1', '-probesize 32', '-pix_fmt bgra', '-f fbdev'): assert f' {arg} ' in BOOT_PLAY_GIF, arg
-            assert '-framerate' not in BOOT_PLAY_GIF  # the GIF's own delays pace it
-            script = script.replace(bound, f'b=$(($#*100+500))').replace(gif_bound, 'b=900\n')
+            # Startup Screen's clip (ANIM_FLAG): the wait for its end, half a second here
+            assert script.count(f'-lt {ANIM_WAIT} ]') == 1
+            script = script.replace(f'-lt {ANIM_WAIT} ]', '-lt 5 ]')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
             assert script.count('/proc/sys/') == script.count('/proc/sys/vm/') == 1
@@ -174,69 +166,25 @@ def boot_check():
         assert order(True, True) == ['demo']                    # Play/Pause held
         target.write_text('q2pod'); assert order(False, True) == ['demo']; target.unlink()
         assert all(marker.exists() for marker in ready)  # no actual Rockbox execution: leave Bluetooth alone
-        # Startup Screen's animation (startup_pick.c): BOOT_GIF names a slot whose frames one ffmpeg shows in order before
-        # Q2 Pod or Boot to's app. ffmpeg's stand-in fills in the -i pattern itself and logs each frame, in the image2
-        # demuxer's order, from 001 with none missing; on a frame that reads hang it hangs as sleep, under the same pid.
-        # It writes /dev/fb0 as given, so the stand-in checks the path is the one the hook names. With no BOOT_GIF nothing
-        # of it runs.
-        mark, logo_pid = pathlib.Path(f'{r}{BOOT_GIF}'), r/'logo.pid'
-        exe('usr/bin/ffmpeg', f'for a; do [ "$prev" = -i ] && pat=$a; prev=$a; done; [ "$a" = {r}/dev/fb0 ] || exit 9; '
-                              f'case $pat in *.gif) echo gif:${{pat##*/}} >> {r}/order; grep -q hang $pat && echo $$ > {logo_pid} && exec sleep 30; exit 0;; esac; '
-                              f'n=1; while f=$(printf "$pat" $n); [ -f $f ]; do echo logo:${{f##*/}} >> {r}/order; '
-                              f'grep -q hang $f && echo $$ > {logo_pid} && exec sleep 30; n=$((n+1)); done')
-        def frames(slot, *names):
-            for d in ('a', 'b'): shutil.rmtree(f'{r}{BOOT_GIF}-{d}', ignore_errors=True)
-            pathlib.Path(f'{r}{BOOT_GIF}-{slot}').mkdir()
-            for n in names: pathlib.Path(f'{r}{BOOT_GIF}-{slot}/{n}').write_bytes(b'\xff\xd8')
-        frames('b', '001.jpg', '002.jpg', '003.jpg')
-        shown = ['logo:001.jpg', 'logo:002.jpg', 'logo:003.jpg']
-        assert order(False, True) == ['demo'] and not mark.exists()  # frames but no BOOT_GIF: nothing shown
-        mark.write_text('b\nwave.gif')
-        assert order(False, False) == [*shown, 'demo']           # its frames in order, then Q2 Pod
+        # Startup Screen's clip (startup_screen.c) plays from S11logo while ANIM_FLAG is there: the boot waits for it to go,
+        # then starts Q2 Pod or Boot to's app. Without the flag there is no wait.
+        flag = pathlib.Path(f'{r}{ANIM_FLAG}')
         target.write_text('rockbox')
-        assert order(False, True, 1) == [*shown, *session]        # then Boot to's app
-        # Play/Pause held at power-on and let go while the animation plays: read before it, Q2 Pod this session
-        assert order(False, True, 1, q2boot=f'[ -e {r}/released ] && exit 1; touch {r}/released; exit 0') == [*shown, 'demo']
+        flag.write_text('')
+        ender = subprocess.Popen(['sh', '-c', f'sleep 0.25; mv {flag} {flag}.ended'])  # the clip's end, S11logo's
+        started = time.monotonic()
+        assert order(False, True, 1) == session and 0.2 <= time.monotonic() - started < 1.5
+        ender.wait()
+        # one that never ends: the player named in the flag is told to stop, the flag goes, and the boot goes on
+        player = subprocess.Popen(['sleep', '30'])
+        flag.write_text(f'{player.pid}\n'); started = time.monotonic()
+        assert order(False, True, 1) == session and 0.45 <= time.monotonic() - started < 2
+        assert player.wait(timeout=2) == -15 and not flag.exists()
+        # Play/Pause held at power-on and let go while the clip plays: read before the wait, Q2 Pod this session
+        flag.write_text('')
+        assert order(False, True, 1, q2boot=f'[ -e {r}/released ] && exit 1; touch {r}/released; exit 0') == ['demo']
         (r/'released').unlink()
-        assert order(True, True) == [*shown, 'demo']
-        # Reduce Motion (config.ini's REDUCEMOTION=1 alone): nothing of it, and Play/Pause held is read as with no GIF
-        for line, plays in (('REDUCEMOTION=1', False), ('REDUCEMOTION=0', True), ('#REDUCEMOTION=1', True), ('REDUCEMOTION=10', True)):
-            was = saved_config; saved_config = was + f'{line}\nNPANIM=1\n'.encode(); config.write_bytes(saved_config)
-            assert order(False, True, 1) == [*(shown if plays else []), *session], line
-            assert order(True, True) == [*(shown if plays else []), 'demo'], line
-            config.write_bytes(was); saved_config = was
-        config.unlink(); saved_config = None                      # no config.ini yet: as off
-        assert order(False, True, 1) == [*shown, *session]
-        saved_config = was; config.write_bytes(was)
-        for bad in ('c\nwave.gif', '../x\n', ''):                 # a slot BOOT_GIF can't name: nothing shown
-            mark.write_text(bad); assert order(False, True, 1) == session
-        # a frame that hangs: the whole run is killed at its bound (0.1 s a frame in the slot plus 0.5 s here) and the boot
-        # goes on, the frames after it unshown. ffmpeg goes by its pid, and S11's display_logo stays. The bound grows with the frames: 3 of them are killed after 0.8 s, 12 after 1.7 s.
-        mark.write_text('a\nwave.gif'); frames('a', '001.jpg', '002.jpg', '003.jpg')
-        pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
-        (r/'splash').mkdir(); exe('splash/display_logo', 'sleep 30')
-        splash = subprocess.Popen([r/'splash/display_logo'])
-        started = time.monotonic()
-        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session]
-        short = time.monotonic() - started
-        assert 0.75 <= short < 1.6
-        frames('a', *[f'{n:03d}.jpg' for n in range(1, 13)]); pathlib.Path(f'{r}{BOOT_GIF}-a/002.jpg').write_text('hang')
-        started = time.monotonic()
-        assert order(False, True, 1) == ['logo:001.jpg', 'logo:002.jpg', *session]
-        took = time.monotonic() - started
-        assert 1.65 <= took < 5 and took - short > 0.6
-        assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
-        # a slot the picker saved now: its GIF, played whole by one ffmpeg, and no JPEG frame beside it is shown
-        frames('b', BOOT_GIF_FILE, '001.jpg'); mark.write_text('b\nwave.gif')
-        assert order(False, True, 1) == [f'gif:{BOOT_GIF_FILE}', *session]
-        # a GIF that hangs: killed at its fixed bound (0.9 s here), whatever the slot's count, and the boot goes on
-        pathlib.Path(f'{r}{BOOT_GIF}-b/{BOOT_GIF_FILE}').write_text('hang')
-        logo_pid.unlink(); started = time.monotonic()
-        assert order(False, True, 1) == [f'gif:{BOOT_GIF_FILE}', *session]
-        assert 0.85 <= time.monotonic() - started < 1.8
-        assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
-        assert splash.poll() is None; splash.kill(); splash.wait()  # S11's stays
-        mark.unlink(); target.unlink(); frames('a')
+        target.unlink()
         (r/'bt-fail').touch()
         for held, shortcut_count in ((False, 0), (True, 1)):
             target.write_text('rockbox')  # power-on's Rockbox, or a takeover's
@@ -394,16 +342,42 @@ boot_check()
 def logo_check():
     """S11logo_display_shell's splash choice (build.py LOGO_HOOK) under the host sh."""
     import subprocess, tempfile, pathlib
-    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES
+    from build import LOGO_HOOK, LOGO, LOGO_LIGHT, TIMEZONES, ANIM, ANIM_FIRST, ANIM_FLAG, ANIM_HOOK, STARTUP, STARTUP_IMAGE
     with tempfile.TemporaryDirectory(prefix='q2-logo-') as tmp:
         tmp = pathlib.Path(tmp)
         user, config, dark, light = tmp/'boot-logo.jpg', tmp/'config.ini', tmp/'logo.jpg', tmp/'logo-light.jpg'
         pick = tmp/'q2pod-theme.pick'
         script = (LOGO_HOOK[1].decode().replace('/mnt/data/', str(tmp) + '/')
-                  .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo'))
+                  .replace('/'+LOGO_LIGHT, str(light)).replace('/'+LOGO, str(dark)).replace('display_logo', 'echo')
+                  .replace(ANIM_FLAG, str(tmp/'flag')).replace('/usr/bin/ffmpeg', 'first_frame').replace('/'+STARTUP, 'play'))
         def shown(): return subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True).stdout.strip()
         def at(hhmm): return subprocess.run(['sh', '-c', script.replace('$(TZ=$z date +%H%M)', hhmm)], check=True, capture_output=True, text=True).stdout.strip()
         assert shown() == str(dark)  # no card logo, no config: the built-in splash
+        # Startup Screen's clip (startup_screen.c): its first frame in place of the splash, made once, then the clip; the
+        # flag S90play waits on is gone at the end. A frame that can't be made: the splash, then the clip.
+        here = lambda p: tmp/p.rsplit('/', 1)[-1]
+        clip, first, image, flag = here(ANIM), here(ANIM_FIRST), here(STARTUP_IMAGE), tmp/'flag'
+        def played(makes=True):
+            flag.write_bytes(b'')
+            fakes = f'first_frame() {{ for a; do :; done; echo made; {": > $a" if makes else "return 1"}; }}; play() {{ echo clip:${{1##*/}}; }}; '
+            out = subprocess.run(['sh', '-c', fakes + script], check=True, capture_output=True, text=True).stdout.split()
+            assert not flag.exists() and not pathlib.Path(f'{first}.tmp').exists()
+            return out
+        clip.write_bytes(b'')
+        assert played(False) == ['made', str(first), f'clip:{clip.name}']  # (echo, display_logo's stand-in, never fails)
+        assert played() == ['made', str(first), f'clip:{clip.name}'] and first.exists()
+        first.write_bytes(b'jpeg')
+        assert played() == [str(first), f'clip:{clip.name}']
+        assert shown() == str(dark)  # no flag (Reduce Motion): the splash alone
+        hook = ANIM_HOOK[1].decode().split('\n')[0].replace('/mnt/data/', str(tmp) + '/').replace(ANIM_FLAG, str(flag))
+        for line, plays in (('REDUCEMOTION=0', True), ('REDUCEMOTION=1', False)):
+            config.write_text(f'[IPOD]\n{line}\n'); subprocess.run(['sh', '-c', hook])
+            assert flag.exists() == plays, line
+            flag.unlink(missing_ok=True)
+        config.unlink(); clip.unlink(); first.unlink()
+        image.write_bytes(b''); user.write_bytes(b'')
+        assert shown() == str(image)  # Startup Screen's image wins over the card's logo
+        image.unlink(); user.unlink()
         config.write_text('[IPOD]\nLIGHT=1\n')
         assert shown() == str(dark)  # Light Mode, but no light twin (custom --logo)
         light.write_bytes(b'')
@@ -955,7 +929,7 @@ def check_avrcp(daemon):
 
 def validate_assets(directory):
     import functools, json, struct, subprocess
-    from build import sha, run, fileoff, symbols, BLUEALSA, GRADIENT_LEAF, WM_PAINT_LEAF, QUEUE_LEAF, HELPER, HELPER_LIKE, BOOT, BOOT_HOOK, REMOTE, REMOTE_HOOK, LOG_HOOK, WHEEL_LOG_HOOK, S90PLAY, S11LOGO, LOGO_HOOK, LOGO_LIGHT, BLUEALSA2, BT_KEEPALIVE, BLUETOOTHD, BT_GRACE, RTC_WRITE, RTC_READ, WIFI_LPS, HOOKS, WATCHDOG, WATCHDOG_SLEEP, DROP_CACHES, STREAM_POLL_CALLS, CARD_UMOUNTS, TIDAL_URL_COPY, DARK_POLLS, WHEEL_TS_READ, PDR
+    from build import sha, run, fileoff, symbols, BLUEALSA, GRADIENT_LEAF, WM_PAINT_LEAF, QUEUE_LEAF, HELPER, HELPER_LIKE, BOOT, BOOT_HOOK, REMOTE, REMOTE_HOOK, LOG_HOOK, WHEEL_LOG_HOOK, S90PLAY, S11LOGO, LOGO_HOOK, ANIM_HOOK, STARTUP, LOGO_LIGHT, BLUEALSA2, BT_KEEPALIVE, BLUETOOTHD, BT_GRACE, RTC_WRITE, RTC_READ, WIFI_LPS, HOOKS, WATCHDOG, WATCHDOG_SLEEP, DROP_CACHES, STREAM_POLL_CALLS, CARD_UMOUNTS, TIDAL_URL_COPY, DARK_POLLS, WHEEL_TS_READ, PDR
     from ipod import (ART_PLACEHOLDERS, sized_art, AUDIT, TOOLBAR_SWITCHES, BOTTOM, CONFIRM, VOLUME, BIGCOVER, BC_ART, BC_TITLE_PAD, QUICK_SETTINGS, QS_TOP, QS_LABEL_GAP, QS_LABEL_H,
                       QS_LABEL_W, QS_ROW_GAP, QS_PITCH, QS_BAR, QS_TOUCH, QS_EDGE, QS_SUN, HOME_LABEL_END, HOME_LIST_W, HOME_TEXT_X, HOME_TOP, PITCH, ARTIST_PAGE, HOME_OURS, HOME_PAGE, HOME_ROWS, NAVBAR_ONLY, PLAYING_PAGE, SET_ROW, SET_ROWS, SET_TOP, UI_ASSETS,
                       NP_BAR, NP_TOUCH, NP_MARGIN, NP_POS_X, NP_TOP, STATUS_BAR, STATUS_HIDDEN, STATUS_LEFT, STATUS_MARGIN, STATUS_RIGHT, CLOCK_MIN, CLOCK_TEXT, corner_inset, corner_x,
@@ -1195,6 +1169,8 @@ def validate_assets(directory):
     # Rockbox's dual boot: q2boot likewise, and S90play differs from stock only in starting demo.
     boot = read('rootfs.squashfs', BOOT)
     assert sha(boot) == manifest['q2boot_sha256'] and boot[:4] == b'\x7fELF' and boot[36:40] == helper[36:40]
+    starter = read('rootfs.squashfs', STARTUP)  # q2startup, Startup Screen's player, likewise
+    assert sha(starter) == manifest['q2startup_sha256'] and starter[:4] == b'\x7fELF' and starter[36:40] == helper[36:40]
     expected_start = read('stock.squashfs', S90PLAY).replace(*BOOT_HOOK)
     if manifest['dev']:
         remote = read('rootfs.squashfs', REMOTE)
@@ -1213,7 +1189,7 @@ def validate_assets(directory):
     publisher = read('rootfs.squashfs', MPRIS)
     assert sha(publisher) == manifest['q2mpris_sha256'] and publisher[:4] == b'\x7fELF'
     assert read('rootfs.squashfs', S90PLAY) == expected_start
-    assert read('rootfs.squashfs', S11LOGO) == read('stock.squashfs', S11LOGO).replace(*LOGO_HOOK)  # the card's logo, if saved
+    assert read('rootfs.squashfs', S11LOGO) == read('stock.squashfs', S11LOGO).replace(*LOGO_HOOK).replace(*ANIM_HOOK)  # the startup clip, image or card's logo, if saved
     # Card apps without root (build.py APP_UID): q2mount, executable, from the mdev script and USB storage's end, and
     # wpa_supplicant's saves 600
     from build import SD_MOUNT, SD_MOUNT_HOOK, WIFI_CONNECT, WPA_HOOK, PASSWD, PASSWD_HOOK, GROUP, GROUP_HOOK, Q2MOUNT, Q2MOUNT_SH, CARD_MOUNT_FMT, CARD_MOUNT_LINE

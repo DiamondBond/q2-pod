@@ -1,6 +1,6 @@
 """Reduce Motion (Appearance, Q2POD REDUCEMOTION; docs/internals.md#reduce-motion): what each motion does with it on, off again,
 and turned on or off with the motion running. Classic's flip and the cover's flights are test/coverflow.py's and test/patch.py's,
-the startup GIF test/build.py's, the backup test_setup.py's."""
+the startup animation test/build.py's, the backup test_setup.py's."""
 import ctypes as C
 import json
 

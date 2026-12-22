@@ -351,7 +351,6 @@ enum {
     DISPLAY_THEMES,
     DISPLAY_SHOW_LIBRARY,
     DISPLAY_SHORTCUT,
-    DISPLAY_STARTUP,
     DISPLAY_ACCENT,
     DISPLAY_CENTRE_RETURN,
     DISPLAY_NIGHT,
@@ -948,9 +947,10 @@ void accent_preview(canvas_t *canvas);
 void custom_selection(canvas_t *canvas, const scheme_t *s, rect_t *r, int radius, int pressed);
 void accent_paint(widget_t *row, canvas_t *canvas);
 
-/* startup_pick.c: Appearance's Startup Screen picker (settings.c ringnav_display) */
-void startup_rows(widget_t *view);
-int startup_offered(void);    /* startup_pick.c: a GIF to pick, or one in use */
+/* startup_screen.c: Appearance's Startup Screen row and its page */
+void startup_row(widget_t *win, widget_t *view);
+/* system.c: w << 16 | h of a JPEG stock display_logo draws, else 0 */
+unsigned jpeg_size(const unsigned char *b, unsigned n);
 void startup_card_away(void); /* navigation.c ringnav_usbmode ends its job */
 
 /* system.c */

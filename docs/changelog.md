@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.8**:
+  - **System settings → Appearance → Startup Screen** now plays a short video at every start instead of a GIF, or shows a picture from the card. A video must be an H.264 MP4 of 376x320, up to 1 MB, 5 seconds and 25 frames a second. A GIF you picked before no longer plays.
   - Returning to **Now Playing** after choosing another song through **Go to Folder** keeps the cover and progress bar in your theme’s style. The album and queue position follow the song, and ratings and the visualizer keep working.
   - Fixed a sudden burst of loud, garbled audio when changing Bluetooth volume with **ReplayGain** and **Control Device Volume** on. Volume changes also keep **EQ** and **Balance** working.
   - **Playback → Audio Output → DAC Boost (+1 dB)** is on by default, keeping the Q2’s original sound. Turn it off and confirm the restart for slightly quieter headphone jacks and Line Out. Bluetooth and external USB DACs are unchanged.

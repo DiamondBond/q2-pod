@@ -880,7 +880,7 @@ assert [cm.text(c[1]) for c in cm.calls if c[0]=='stock_ui_load']==['compact_sys
 tramp={n:int(manifest['patch_symbols'][f'stock_{n}_trampoline'],16) for n in ('color','image','display')}  # display's, rebound since
 m,view,_=display({'THEME':'4'})
 assert [row_text(m,r) for r in m.nodes[view]['children']]==['Theme: Compact','Light Mode: Off','Accent: Graphite',
-    'Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
+    'Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends','Startup Screen: Default']
 assert [row_text(m,r) for r in m.nodes[display_page(m,DISPLAY_STATUS)]['children']]==[
     'Style: Theme','Battery: Icon','Time in Title: Only on Home','Show Wordmark: Off','Show Sample Rate']
 m,view,_=display({'THEME':'4'},sub=4)

@@ -720,7 +720,6 @@ static const char *const display_titles[] = { 0,
                                               N_("Theme"),
                                               N_("Show in Library"),
                                               N_("Shortcut"),
-                                              N_("Startup Screen"),
                                               N_("Accent"),
                                               N_("Centre+Return"),
                                               N_("Night Shift"),
@@ -1610,10 +1609,6 @@ int ringnav_display(widget_t *win, void *ctx) {
         theme_view = view;
         return result;
     }
-    if (sub == DISPLAY_STARTUP) { /* startup_pick.c's rows */
-        startup_rows(view);
-        return result;
-    }
     if (sub == DISPLAY_NIGHT) { /* Night Shift's slider page, then its Auto's two hours' */
         night_row(list_row_into(view, "display_backlight", xfade_open, (void *)3));
         auto_row(list_row_into(view, "display_backlight", xfade_open, (void *)4), 0);
@@ -1664,7 +1659,7 @@ int ringnav_display(widget_t *win, void *ctx) {
                 own != OWN_SHOWQ2POD && own != OWN_SHOWEQ)
                 setting_row(view, i);
         }
-        if (startup_offered()) display_link(view, "system_display", DISPLAY_STARTUP);
+        startup_row(win, view); /* startup_screen.c */
         return result;
     }
     if (sub == DISPLAY_HOME || sub == DISPLAY_PLAYING) {

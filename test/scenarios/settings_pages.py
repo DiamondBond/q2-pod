@@ -54,11 +54,11 @@ centred,np_status,fade_buttons,colour_bg,art,anim=playing_rows
 assert [row_text(m,r) for r in playing_rows]==['Layout: Left','Show Status Bar','Fade Buttons','Coloured Background','playset_covermode','Animate Now Playing']
 assert not m.nodes[fade_buttons]['visible'] and not m.nodes[colour_bg]['visible'] and m.nodes[np_status].get('visible',1)
 view=display_page(m,1); kids=m.nodes[view]['children']
-theme,light,accent,corners,home_link,status_link,playing_link,still,ends=kids
-assert [row_text(m,r) for r in kids]==['Theme: Minimal','Light Mode: Off','Accent: Ivory','Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
+theme,light,accent,corners,home_link,status_link,playing_link,still,ends,startup=kids
+assert [row_text(m,r) for r in kids]==['Theme: Minimal','Light Mode: Off','Accent: Ivory','Rounded Corners','Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends','Startup Screen: Default']
 for r,sub in zip(kids[4:7],(DISPLAY_HOME,DISPLAY_STATUS,DISPLAY_PLAYING)):
     assert m.handler(m.nodes[r]['children'][0],O['EVT_CLICK'])==(payload_syms['display_open'],sub)
-assert m.icons_set==['system_display']*4+['switch_off','playset_covermode','list_into','system_display','list_into','playset_covermode','list_into']+['system_display','switch_off']*2
+assert m.icons_set==['system_display']*4+['switch_off','playset_covermode','list_into','system_display','list_into','playset_covermode','list_into']+['system_display','switch_off']*2+['system_display']
 rows=[accent,layout,battery,theme]
 assert all(m.nodes[r]['type']=='list_item' and m.nodes[r]['style']=='s_listitem_black' for r in rows)
 buttons=[m.nodes[r]['children'][0] for r in rows]; labels=[m.nodes[b]['children'][1] for b in buttons]
@@ -382,7 +382,7 @@ def title_value(r):  # (title, value) of a value row, or None
     v=[k['text'] for k in kids if k['name']=='_setting_value']
     return (kids[1]['text'],v[0]) if v else None
 assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Light Mode','On'),('Accent','Classic Blue'),
-    ('Rounded Corners','Off'),None,None,None,('Reduce Motion','Off'),('Show Both Ends','Off'),('Row Art','On')]
+    ('Rounded Corners','Off'),None,None,None,('Reduce Motion','Off'),('Show Both Ends','Off'),('Row Art','On'),('Startup Screen','Default')]
 for sub,values in [
     (DISPLAY_HOME,[('Layout','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Show Folder','On'),('Show Streaming','On'),('Library on Home','On'),('Row Preview','On')]),
     (DISPLAY_STATUS,[('Style','Theme'),('Battery','Icon'),('Time in Title','Only on Home'),('Show Wordmark','Off'),('Show Sample Rate','Off')]),
@@ -540,7 +540,7 @@ writes=pick_theme(2); assert [(w[0],m.text(w[1]),m.text(w[2])) for w in writes]=
 assert corners_switch()==['switch_off'] and m.nodes[light_label]['text']=='Light Mode: On'
 assert ('image_manager_unload_all',0x1000500) in [c[:2] for c in m.calls] and ('widget_invalidate_force',m.wm) in [c[:2] for c in m.calls]
 kids=m.nodes[view]['children']
-assert kids==[rows[3],light,rows[0],corners,home_link,status_link,playing_link,still,ends] and m.nodes[rows[0]].get('visible',1)==1
+assert kids==[rows[3],light,rows[0],corners,home_link,status_link,playing_link,still,ends,startup] and m.nodes[rows[0]].get('visible',1)==1
 assert texts()==['Accent: Cobalt','Layout: Split','Battery: Icon','Theme: Modern']; home_bounds(False,True); passed()
 # Theme, the first row, keeps the selection, and the very next paint is the preset's Cobalt bar.
 m.paint(view); assert m.selected(view)==0 and [m.bands[i][4] for i in (0,1,47)]==[color_t(ACCENTS[4][i]) for i in (4,0,1)]; passed()
@@ -561,7 +561,7 @@ writes=pick_theme(0); assert [(w[0],m.text(w[2])) for w in writes]==[(0,'THEME')
 assert texts()[3]=='Theme: Minimal' and corners_switch()==['switch_on'] and m.nodes[light_label]['text']=='Light Mode: Off'
 m.paint(view); assert m.selected(view)==0
 kids=m.nodes[view]['children']
-assert kids==[rows[3],light,rows[0],corners,home_link,status_link,playing_link,still,ends] and texts()[0]=='Accent: Ivory' and texts()[1]=='Layout: Split'
+assert kids==[rows[3],light,rows[0],corners,home_link,status_link,playing_link,still,ends,startup] and texts()[0]=='Accent: Ivory' and texts()[1]=='Layout: Split'
 home_bounds(False)
 m.paint(view); assert not m.bands and m.rounded[0]['color']==color_t(0xeeeeec); passed()
 # Light Mode's Auto survives a Theme change; the other preset rows are the user's to change after.
@@ -849,7 +849,7 @@ m,view=settings('display',sub=4,boot=lambda k:k.config.update(THEME='2')); lay(m
 m.paint(view); assert m.selected(view)==1,m.selected(view); passed()
 # Accent opens on the saved choice. The right-hand swatch is painted on the row after its children.
 for boot,chosen in ((lambda k:k.config.update(THEME='2',ACCENT='2'),'Tidal'), (classic_light_on,'Classic Blue')):
-    m,view=settings('display',sub=8,boot=boot); lay(m,view)
+    m,view=settings('display',sub=7,boot=boot); lay(m,view)
     rows=m.nodes[view]['children']
     m.paint(view)
     assert row_text(m,rows[m.selected(view)])==chosen
@@ -952,7 +952,7 @@ stock_page=lambda name: lambda k: k.handlers.__setitem__(int(manifest['patch_sym
 SORTS=re.findall(r'"(Sort: [^"]+)"',re.search(r'sort_names\[\] = \{([^}]*)',(ROOT/'patch/coverflow.c').read_text())[1]); assert len(SORTS)==7,SORTS
 playset=HOOKS['playset_playset_page_init'][0]
 for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.config.update(THEME='2'),SET['ROW']),(classic_light_boot,32)):
-    groups=(0,1,2,3,5,8,DISPLAY_HOME,DISPLAY_STATUS,DISPLAY_PLAYING,DISPLAY_CHARGING,DISPLAY_TAGS)
+    groups=(0,1,2,3,5,7,DISPLAY_HOME,DISPLAY_STATUS,DISPLAY_PLAYING,DISPLAY_CHARGING,DISPLAY_TAGS)
     for builder,sub,more,rows in ([('display',s,None,0) for s in groups]+
                                   [(playset,s,None,0) for s in range(PLAY_LIBRARY+1)]+
                                   [(HOOKS['systemset_sysset_page_init'][0],0,None,0),
@@ -1060,7 +1060,7 @@ assert [row_text(m,r) for r in rows][:3]==['Theme: Classic','Light Mode: Off','A
 for config,name,accent in (({'THEME':'2','ACCENT':'7'},'Modern','Graphite'),({'THEME':'9'},'Minimal','Ivory')):
     m,view,rows=display(config)
     assert [row_text(m,r) for r in rows]==['Theme: '+name,'Light Mode: Off','Accent: '+accent,'Rounded Corners',
-                                        'Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends']
+                                        'Home Screen','Status Bar','Now Playing','Reduce Motion','Show Both Ends','Startup Screen: Default']
 passed()
 # Classic's stops painter: a 52 px selected row is the #94c7de top line, Classic Blue's six stops over the
 # 50 rows below it and the #004184 edge on its last, full width and square, its colours final
@@ -1277,7 +1277,7 @@ passed()
 # THEME=1: its Appearance is Theme and Classic's own options.
 m,view,rows=display({'THEME':'1'},setup=classic_light)
 assert [row_text(m,r) for r in rows]==['Theme: Classic','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off',
-                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On']; passed()
+                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On','Startup Screen: Default']; passed()
 # Classic's Accent is Classic Blue (its own row) by default and for a stored value
 # Classic does not offer (Ivory, 7) or cannot read (15). The picker offers the shared colours,
 # then Classic Blue, each band its own gloss: Classic Blue's stops, the others derived from their tones.
@@ -1296,9 +1296,9 @@ passed()
 # the set it boots), drawn and cycled by the generic own-option row: the payload has no Row Art code. Its
 # key is read 15th, after CLASSIC_LIGHT_ACCENT, on unless chosen; Centre writes the next value under the theme's
 # key; the stored value picks the set the first system_bar boots: Off classic-light-text, On (or unreadable) classic-light.
-m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][-1]
+m,view,rows=display({},setup=classic_light); art=m.nodes[view]['children'][-2]  # Startup Screen is last
 assert [row_text(m,r) for r in rows]==['Theme: Classic','Light Mode: On','Accent: Classic Blue','Rounded Corners: Off',
-                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On']
+                                    'Home Screen','Status Bar','Now Playing','Reduce Motion: Off','Show Both Ends: Off','Row Art: On','Startup Screen: Default']
 assert m.config_reads[15:22]==[('/mnt/data/config.ini','IPOD',k,v) for k,v in (('STATUSBAR','0'),('SHOWEQ','1'),('SHOWQ2POD','1'),('CLASSIC_LIGHT_ACCENT','9'),('HOMELIB','1'),('ROWPREVIEW','1'),('ROWART','1'))]
 assert art_boot({})==art_boot({'ROWART':'1'})==art_boot({'ROWART':'2'})==['classic-light_system_bar']
 assert art_boot({'ROWART':'0'})==['classic-light-text_system_bar']
