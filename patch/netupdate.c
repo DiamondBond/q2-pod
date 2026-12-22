@@ -1667,7 +1667,10 @@ static int sh_wait(const void *unused) {
     char s[192];
     if (sh.running) {
         if (sh.job != JOB_CHECK) reset_poweroptions_timer(1, 1, 0); /* standby, auto power-off */
-        sh_refresh();
+        /* The job's row, Check for Updates and Update All: the rest change with a press or the
+         * job's end, and each asks the card for its state and repaints. */
+        for (int r = 0; sh.page && r < sh.rows; ++r)
+            if (sh.map[r] == sh.app || sh.map[r] == ROW_CHECK || sh.map[r] == ROW_ALL) sh_text(r);
         return 8; /* RET_REPEAT */
     }
     /* A press's toast ("Stopped checking for updates", "Wait for the one in progress") runs this

@@ -285,8 +285,8 @@ Now Playing holds capture the queue pointer, length, index, song identity (inclu
 Home is an ordinary list ([ipod.md](ipod.md#home)) that bumps and wraps like every list. In Home: Carousel (below) the carousel uses `HOME_SLIDE_MS` (200 ms) for isolated ticks and `HOME_FAST_SLIDE_MS` (120 ms) when consecutive same-direction ticks arrive at most `HOME_FAST_WINDOW_MS` (200 ms) apart. There is no extra home input gate; stock filtering and audible ticks stay stock-controlled. Each accepted tick retargets one animator from its live offset, extending the intended destination by one icon. Reversal discards that destination and heads toward the adjacent card in the new direction at normal speed. Stock completion handles wrapping and card selection; centre confirmation follows the intended final icon. Touch, native clicks, centre presses, leaving home and unavailable navigation reset speed tracking; wheel input cancels pending centre confirmation. Allocation failure settles on the requested icon without retaining an animator.
 
 In Split and Full, `coverflow_home_layout` puts the optional `btn_pinned` after `btn_rockbox`
-and before Streaming. The two rows use the same app picker and launch handler. `bar_sync` checks
-the binaries independently, so a missing app hides only its own rows. After card theme rules,
+and before Streaming. The two rows use the same app picker and launch handler. `ringnav_showface`
+checks the binaries independently once a second while lit, so a missing app hides only its own rows. After card theme rules,
 `home_width` positions the visible rows and totals their height. Home uses that height for both
 touch and wheel scrolling, including after a stock layout counts hidden rows again.
 

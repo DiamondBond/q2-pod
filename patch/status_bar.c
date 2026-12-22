@@ -171,9 +171,6 @@ void bar_sync(widget_t *bar) {
     accent(); /* reads the settings */
     /* Now Playing's row on Home, as a song loads or the last goes */
     coverflow_home_sync();
-    if ((shortcut() == SHORTCUT_APP && st.home_app != shortcut_app_there(shortcut_app())) ||
-        st.home_pin != shortcut_app_there(pinned_app()))
-        coverflow_home_layout();
     /* Classic's battery: the set's body, which Percent Inside keeps */
     const theme_t *T = theme(), *B = bar_theme();
     /* The look's rows off the row layout's, y 0 in every set's row. A relayout puts them back
@@ -252,6 +249,12 @@ void bar_sync(widget_t *bar) {
 int ringnav_showface(widget_t *bar) {
     int result = stock_showface_trampoline(bar);
     bar_state_sync(bar); /* no I/O, and a relayout waits for a paint */
+    /* Home's app rows as the card gains or loses their binaries. Each look reads the card, so once
+     * a second here, not in bar_sync, which every frame of a moving screen runs. */
+    if (g_backlight_status &&
+        ((shortcut() == SHORTCUT_APP && st.home_app != shortcut_app_there(shortcut_app())) ||
+         st.home_pin != shortcut_app_there(pinned_app())))
+        coverflow_home_layout();
     if (st.bar_pct && st.bar_icon && g_backlight_status) {
         unsigned key = battery_now();
         if (key != st.batt_key) {

@@ -3851,6 +3851,21 @@ def test_update_all_counts_both_tabs_and_waits_each_update_its_turn(fw):
     assert list(s.sh.wait)[:s.sh.waiting] == [2, 1] and s.labels() == ['Checking…', 'Waiting…']
 
 
+def test_a_running_job_writes_only_the_rows_it_changes(fw):
+    """sh_wait twice a second: a row's text repaints it and its state is read from the card, so the others are left."""
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\nme/q2-qux Qux\nme/q2-zed Zed\n', b'/mnt/mmc/.q2/store/apps/qux.tag': b'1.0'})
+    store_net(fw)
+    s = Store(fw, card, wifi=0)
+    fw.var('shelf_apps', App * SH_MAX)[1].latest = b'2.0'
+    fw.fn('netupdate__sh_rows', None)()
+    s.online_click()
+    assert s.sh.job == JOB_INSTALL and s.labels() == ['Checking…', 'Update', 'Install'] and s.all_label() == '1 update'
+    s.text.clear()
+    assert s.wait() == RET_REPEAT
+    kept = {s.sh.row[r] for r in range(s.sh.rows) if s.sh.map[r] in (0, ROW_ALL, SH_MAX)}
+    assert set(s.text) == kept and len(kept) == 3  # Foo, Update All and Check for Updates
+
+
 def test_update_all_without_wifi_asks_for_it_and_queues_nothing(fw):
     """With no job running Update All needs the link as an Install does: without Wi-Fi it says so, and no app is left
     waiting for an install that would only fail."""

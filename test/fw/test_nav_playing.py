@@ -1047,6 +1047,25 @@ def test_showface_shows_the_play_state_and_answers_as_stock(fw, st, ui, status, 
     assert ui.shown[bar.idle] == (not shown)  # neither state nor EQ: the idle label
 
 
+def test_home_s_app_rows_are_looked_for_each_second_not_at_each_paint(fw, st, ui):
+    """The look reads the card: the bar paints with every frame of a moving screen."""
+    theme(fw, st, PINNED_APP='foo')
+    bar, looks = Bar(fw, ui), []
+    fw.mock('fw___xstat', lambda version, path, *_: looks.append(C.string_at(path)) or -1)
+    fw.mock('fw_fopen', lambda path, *_: looks.append(C.string_at(path)) or 0)
+    card = lambda: [p for p in looks if b'/mnt/mmc' in p]
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    showface = fw.fn('ringnav_showface', C.c_int, C.c_void_p)
+    for _ in range(3): bar.sync()
+    assert not card()
+    lit.value = 0
+    showface(bar.bar)
+    assert not card()  # nor with the screen off
+    lit.value = 1
+    showface(bar.bar)
+    assert any(b'foo' in p for p in card())
+
+
 def test_classics_play_state_is_its_own_art(fw, st, ui):
     theme(fw, st, CLASSIC, light=1)
     bar = Bar(fw, ui)

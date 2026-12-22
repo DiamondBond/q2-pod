@@ -757,11 +757,7 @@ static void *logo_sync(void *unused) {
 }
 static int card_mount(void) {
     char m[4096]; /* ponytail: the Q2's few mounts fit (remote.c's card_mounted) */
-    void *f = fopen("/proc/mounts", "rb");
-    if (!f) return 0;
-    unsigned n = fread(m, 1, sizeof m - 1, f);
-    fclose(f);
-    m[n] = 0;
+    if (!state_read("/proc/mounts", m, sizeof m)) return 0;
     char *p = strstr(m, " /mnt/mmc ");
     if (!p) return 0;
     p += sizeof " /mnt/mmc " - 1;
