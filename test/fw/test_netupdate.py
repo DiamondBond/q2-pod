@@ -427,6 +427,16 @@ def test_a_file_that_is_missing_or_fails_to_read_has_no_sha256(fw):
     assert sha256(fw)[0] == 0
 
 
+@pytest.mark.parametrize('read_error', [False, True])
+def test_a_failed_close_refuses_the_readback_even_after_a_complete_read(fw, read_error):
+    data = b'x' * (SHA_CHUNK + 1)
+    card = Card(fw, {b'/mnt/mmc/x': data})
+    closed = []
+    fw.mock('fw_ferror', lambda *_: int(read_error))
+    fw.mock('fw_fclose', lambda f, *_: closed.append(card.at[f]) or -1)
+    assert sha256(fw)[0] == 0 and closed == [len(data)]
+
+
 def row(size, name):
     return f'{size:9}  10-06-2026 13:18   {name}\n'.encode()
 

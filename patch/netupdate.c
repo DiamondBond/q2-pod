@@ -638,7 +638,10 @@ int netupdate_sha256(const char *path, char *hex, unsigned *size) {
         tk_sha256_hash(ctx, buf, n);
     }
     int ok = f && !ferror(f);
-    if (f) fclose(f), tk_sha256_done(ctx, digest);
+    if (f) {
+        if (fclose(f)) ok = 0;
+        tk_sha256_done(ctx, digest);
+    }
     free(buf);
     free(ctx);
     for (int i = 0; i < 64; ++i) hex[i] = "0123456789abcdef"[digest[i / 2] >> (i & 1 ? 0 : 4) & 15];

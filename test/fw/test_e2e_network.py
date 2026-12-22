@@ -986,6 +986,39 @@ def test_cancel_during_update_readback_preserves_the_old_release_until_retry(w, 
     assert len(w.calls('fwupdate_tf')) == 1
 
 
+def refuse_readback_close(w, path):
+    """The first complete read succeeds, but the card reports an error on close."""
+    refused = []
+
+    def close(f, *_):
+        h = w.card.handles[f]
+        result = w.card.fclose(f)
+        if h.path == path and not h.write and h.at and not refused:
+            refused.append(h.at)
+            return -1
+        return result
+
+    w.mock('fw_fclose', close)
+    return refused
+
+
+def test_a_failed_verification_close_keeps_the_previous_update_until_retry(w):
+    w.ui.wifi = 3
+    w.card.put(TAR, b'previous release', count=False)
+    releases(w)
+    page = SystemUpdate(w)
+    refused = refuse_readback_close(w, PART)
+    page.press()
+    w.ui.run(500)
+    assert refused == [len(UPDATE_TAR)] and w.ui.toasts == ["Can't write to the card"]
+    assert w.card.tree() == {'update.tar': b'previous release'} and not w.calls('fwupdate_tf')
+
+    page.press()
+    w.ui.run(500)
+    assert w.net.asked.count(ASSET) == 2 and w.card.tree() == {'update.tar': UPDATE_TAR}
+    assert len(w.calls('fwupdate_tf')) == 1
+
+
 @pytest.mark.parametrize('fault', ['rename', 'sync'])
 def test_a_late_card_error_prevents_flash_until_the_download_is_retried(w, fault):
     w.ui.wifi = 3
@@ -1277,6 +1310,26 @@ def test_an_install_without_room_says_how_much_more_and_downloads_nothing(w):
     short = -(-(len(data) + 64 * MB - have) // MB)  # its zip and 64 MB beside it, in whole MB
     assert w.ui.toasts == [f'Needs {short} MB more space'] and url not in w.net.asked
     assert set(w.card.tree()) == {'.q2/store/sources.list'} and store.rows() == [('Foo', 'Install')]
+
+
+def test_a_failed_verification_close_keeps_the_installed_app_until_retry(w):
+    w.ui.wifi = 3
+    installed(w)
+    hub = GitHub(w, 'me/q2-foo Foo\n')
+    url, data = hub.release('me/q2-foo', '1.1', app_zip('binary 2'))
+    store = AppStore(w)
+    w.ui.run(500)
+    before = w.card.tree()
+    refused = refuse_readback_close(w, STAGING + '/foo.part')
+    store.press('Foo')
+    w.ui.run(500)
+    assert refused == [len(data)] and w.ui.toasts[-1] == "Can't write to the card"
+    assert w.card.tree() == before and STAGING not in w.card.dirs and store.detail('Foo') == 'Update'
+
+    store.press('Foo')
+    w.ui.run(500)
+    assert w.net.asked.count(url) == 2 and store.detail('Foo') == 'Installed'
+    assert w.card.tree()['.foo/q2-foo'] == b'binary 2' and w.card.tree()['.q2/store/apps/foo.tag'] == b'1.1'
 
 
 @pytest.mark.refusal('addon:hash')
