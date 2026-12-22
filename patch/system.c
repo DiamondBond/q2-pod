@@ -631,7 +631,8 @@ static void standby_poll(void) {
  * the card exported already, so there the Q2 and the computer would both write to the volume.
  * CARD_UMOUNTS (tools/build.py) has both calls come here, with stock's command:
  * a sync, then the command again every UMOUNT_WAIT_US while /proc/mounts still has the card
- * (card_mounted), up to UMOUNT_TRIES. Still mounted, what holds it goes to UMOUNT_LOG (/mnt/data:
+ * (card_mounted: one that worked takes off only the last of two partitions mounted there), up to
+ * UMOUNT_TRIES. Still mounted, what holds it goes to UMOUNT_LOG (/mnt/data:
  * the card is going), the volume is remounted read-only, which writes it out and marks a FAT volume
  * clean only when no file on it is open for writing (readers don't matter; with a writer the kernel
  * refuses, EBUSY, and the refusal is in UMOUNT_LOG), and detached (umount -l). */
@@ -642,7 +643,8 @@ int ringnav_card_umount(const char *cmd) {
     system("sync");
     for (int i = 0; i < UMOUNT_TRIES; ++i) {
         if (i) usleep(UMOUNT_WAIT_US);
-        if (!system(cmd) || !card_mounted()) return 0;
+        system(cmd);
+        if (!card_mounted()) return 0;
     }
     /* each process with a file or its directory on the card: pid, name, the links */
     system("for p in /proc/[0-9]*; do l=$(ls -l $p/fd $p/cwd 2>/dev/null | grep /mnt/mmc) && "
