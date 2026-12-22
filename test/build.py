@@ -1023,6 +1023,8 @@ def validate_assets(directory):
     old, new = read('stock.squashfs', DAC_CODEC), read('rootfs.squashfs', DAC_CODEC)
     assert changed[DAC_CODEC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_dac_filter(old) and len(new) == len(old)
+    # Both init tables' HP_OUT_CTL_1: full scale kept, +1dB_EN off.
+    assert old.count(struct.pack('<2I', 0x80000, 0x31)) == new.count(struct.pack('<2I', 0x80000, 0x30)) == 2
     dac_filter(new)
     old, new = read('stock.squashfs', AIC), read('rootfs.squashfs', AIC)
     assert changed[AIC] == dict(original_sha256=sha(old), sha256=sha(new))
