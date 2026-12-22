@@ -21,7 +21,7 @@ CARD_WIDGET(CARD_PLAYING, "img_fav", CR_MOVE, 0, 375, 186)
 /* ends at More's x, so it can't cover More's tap: 300 on the other set (card_rules.c box_of) */
 CARD_WIDGET(CARD_PLAYING, "label_ipod_pos", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 16, 303, 40)
 /* Q2 Pod's own, not the Studio's: hidden until a move or size places it (CR_SHOW) */
-CARD_WIDGET(CARD_PLAYING, "label_ipod_quality", CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR | CR_SHOW, 18, 375, 186)
+CARD_WIDGET(CARD_PLAYING, "label_ipod_quality", CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR | CR_SHOW, 18, 375, 320)
 CARD_WIDGET(CARD_PLAYING, "label_playtime", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
 CARD_WIDGET(CARD_PLAYING, "label_ipod_remain", CR_HIDE | CR_MOVE | CR_SIZE | CR_FONT | CR_COLOR, 14, 375, 290)
 CARD_WIDGET(CARD_PLAYING, "slider_play", CR_HIDE | CR_MOVE | CR_SIZE, 0, 375, 290)
