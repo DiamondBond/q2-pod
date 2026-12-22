@@ -153,7 +153,8 @@ static void data_move(void) {
         if (move_file(backup, saved, SD_DATA)) {
             if ((!sync_file(saved) || !move_file(old, live, SD_DATA)) && card_absent(backup))
                 move(saved, backup);
-        } else if (card_absent(backup))
+        } else if (card_absent(backup) &&
+                   (card_absent(saved) || (file_mode(saved) == 0100000 && sync_file(saved))))
             move_file(old, live, SD_DATA);
     }
     if (scrobble_busy()) return;

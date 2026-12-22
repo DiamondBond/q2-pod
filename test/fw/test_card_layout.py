@@ -123,10 +123,21 @@ def test_a_failed_ratings_backup_sync_keeps_the_live_file_until_remount(fw, roll
     assert card.files[(old if rollback else live) + b'.1'] == b'previous'
     assert card.commands() == [b'sync']
     card.blocked.clear()
+    if not rollback:
+        card.again()  # The backup is already in .q2, but its sync still fails.
+        assert card.files[old] == b'current' and card.files[live + b'.1'] == b'previous'
+        assert not card.of('rename') and not card.commands()
     fw.mock('fw_fsync', lambda *_: 0)
     card.again()
     assert card.files[live] == b'current' and card.files[live + b'.1'] == b'previous'
     assert old not in card.files and old + b'.1' not in card.files
+
+
+def test_a_folder_cannot_stand_in_for_the_ratings_backup(fw):
+    old, saved = ROOT + b'.ratings.tsv', POD + b'data/ratings.tsv.1'
+    card = Volume(fw, {old: b'current', saved + b'/keep': b'personal'})
+    card.mount()
+    assert card.files[old] == b'current' and not card.of('fsync') and not card.of('rename')
 
 
 def test_read_only_busy_full_then_swapped_over_usb(fw):

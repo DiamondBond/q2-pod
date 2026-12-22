@@ -2570,7 +2570,7 @@ Readers prefer a usable copy under `.q2/`. A duplicate app or theme gets one row
 
 App ZIPs and file lists keep their `.<id>/` prefix. The Store resolves it against the actual installation before changing files. An installed app moves only with `relocatable=1` and its binary present. A release dropping support needs a free root directory for the whole working installation before it can replace any files. Fixed directories such as `.rockbox/` stay at the root.
 
-When moving a ratings pair, the player syncs the backup under its new name before moving the live file. If that sync fails, the live file stays put and the player tries to return the backup to the root. The next mount can finish an interrupted pair. This extra file sync leaves the other moves on the single final sync. Writes and uploads resolve the live file, temporary file and backup together. A root `.scrobbler.log` always wins for desktop uploaders, even when a second log exists. Its sent history stays beside it. The player never combines queues.
+The player syncs the ratings backup under its new name before moving the live file, even if an earlier mount moved the backup. If the sync fails, the live file stays put. The player tries to return the backup to the root only if it moved it on this mount. This extra file sync leaves the other moves on the single final sync. Writes and uploads resolve the live file, temporary file and backup together. A root `.scrobbler.log` always wins for desktop uploaders, even when a second log exists. Its sent history stays beside it. The player never combines queues.
 
 ## Q2 Shelf
 
