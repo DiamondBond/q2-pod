@@ -1209,6 +1209,8 @@ def test_a_failed_sync_of_the_rotated_ratings_copy_preserves_it_for_retry(fw, pa
             if len(synced) == 1:
                 card.fail_rename = not restore  # the move back can fail too
                 return -1
+            if not restore and len(synced) == 2:
+                return -1  # renames work again, but the backup still won't sync
         return 0
 
     fw.mock('fw_fileno', lambda f, *_: f)
@@ -1220,11 +1222,16 @@ def test_a_failed_sync_of_the_rotated_ratings_copy_preserves_it_for_retry(fw, pa
     assert (backup if restore else path) not in card.files
 
     card.fail_rename = False
+    if not restore:
+        assert lib.run() and synced == [(None, original)] * 2
+        assert not card.open and path not in card.files and path + '.tmp' not in card.files
+        assert card.files[backup] == original and card.files[RC_MINE] == fnv_mine(original)
+
     assert lib.run()
     shorter = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
     assert card.files[path] == shorter and card.files[backup] == original
     assert card.files[RC_MINE] == fnv_mine(shorter)
-    assert len(synced) == (2 if restore else 1)  # only a fresh rotation needs the extra sync
+    assert synced == [(None, original)] * (2 if restore else 3)
 
 
 @pytest.mark.parametrize('error', ['open', 'read', 'close'])

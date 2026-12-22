@@ -1004,12 +1004,15 @@ static void rc_write(int whole) {
             return;
         }
         int backup = lines > now && lines >= saved;
+        /* A refused restore can leave just .1, even across a restart. Retry its sync too. */
+        int stranded = !lines && card_absent(paths->file) && !card_absent(paths->backup);
         data_parent(paths);
         if (!blob_io(paths->tmp, paths->tmp, rc.out, rc.len, 1) ||
             (backup && rename(paths->file, paths->backup)))
             goto failed;
         /* FAT can dirty the old copy's entry again when it takes its backup name. */
-        if ((backup && !sync_file(paths->backup)) || rename(paths->tmp, paths->file)) {
+        if (((backup || stranded) && !sync_file(paths->backup)) ||
+            rename(paths->tmp, paths->file)) {
             /* Restore only the copy just moved. If that fails too, it stays in .1. */
             if (backup) rename(paths->backup, paths->file);
             goto failed;
