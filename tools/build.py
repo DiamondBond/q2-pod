@@ -3,7 +3,7 @@
 
 --logo swaps the boot splash JPEG (320x375); it defaults to assets/boot-logo.jpg.
 """
-import argparse, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, unicodedata, zipfile
+import argparse, concurrent.futures, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, unicodedata, zipfile
 from mmap import mmap
 from typing import TypeVar
 import keyboards
@@ -2771,14 +2771,18 @@ def lastfm_app(out):
     (out/'lastfm_app.h').write_text('static const unsigned char fm_app[3][32] = {' +
                                     ', '.join('{' + ','.join(map(str, r)) + '}' for r in rows) + '};\n')
 
+def compile_all(commands):  # pragma: no mutate block
+    """Run each compile, Q2_JOBS (4) at a time."""
+    with concurrent.futures.ThreadPoolExecutor(int(os.getenv('Q2_JOBS', '4'))) as pool:
+        list(pool.map(lambda command: run(*command), commands))
+
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
     from peq import compile_common
     lastfm_app(out)
     extra = compile_common(out, out/'stock-demo')  # also writes the libc/libcstl imports navigation.c uses
     nav = [out/f'{name[:-2]}.o' for name in NAVIGATION]
-    for name, o in zip(NAVIGATION, nav):
-        run('clang',*FLAGS,'-I',out,'-c',ROOT/'patch'/name,'-o',o)
+    compile_all(('clang', *FLAGS, '-I', out, '-c', ROOT/'patch'/name, '-o', o) for name, o in zip(NAVIGATION, nav))
     # A stock function used as a value takes its stub's address, not stock's, unless peq.py's STOCK_BY_ADDRESS names it.
     for o in [*nav, *extra]:
         for line in run('readelf','-rW',o).splitlines():

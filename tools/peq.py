@@ -1,7 +1,7 @@
 """Checked Q2 V1.39 PEQ hooks and target ABI imports; no vendor code is distributed."""
 import re
 import struct
-from build import ROOT, FLAGS, FUNCTIONS, GLOBALS, PRIVATE_FUNCTIONS, append_payload, check, fileoff, need, run, sha, symbols, jal, j, zero_pdr
+from build import ROOT, FLAGS, FUNCTIONS, GLOBALS, PRIVATE_FUNCTIONS, append_payload, check, compile_all, fileoff, need, run, sha, symbols, jal, j, zero_pdr
 from ipod import patch_word
 
 PLAYER_SHA = 'a5b6cfb9dfc0609ee8a8acc0dae5bf2af7f2435b999fb2df313b19cf0a01ecea'
@@ -327,11 +327,9 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     (out/'peq_imports.S').write_text('\n'.join(asm)+'\n')
     flags = [*FLAGS, '-fno-math-errno', '-ffunction-sections', '-fdata-sections']
     if player: flags += ['-mnan=2008']
-    objects = []
-    for name in (['peq.c', 'peq_player.c', 'crossfeed.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES:
-        obj = out/(name+'.o')
-        run('clang', *flags, '-I', out, '-c', ROOT/'patch'/name, '-o', obj)
-        objects.append(obj)
+    names = (['peq.c', 'peq_player.c', 'crossfeed.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES
+    objects = [out/(name+'.o') for name in names]
+    compile_all(('clang', *flags, '-I', out, '-c', ROOT/'patch'/name, '-o', obj) for name, obj in zip(names, objects))
     obj = out/'peq_imports.o'
     run('clang', *flags, '-c', out/'peq_imports.S', '-o', obj)
     return [*objects, obj]

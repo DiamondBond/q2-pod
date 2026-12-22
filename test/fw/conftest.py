@@ -116,9 +116,9 @@ def fw(library):
     if os.environ.get('Q2_FW_PSEUDO'):
         pseudo(loaded)
     yield loaded
-    unknown = loaded.unknown()
+    unknown = os.environ.get('Q2_FW_STRICT') and loaded.unknown()
     loaded.close()
-    if unknown and os.environ.get('Q2_FW_STRICT'):
+    if unknown:
         pytest.fail(f'unmocked stubs with no known return type: {", ".join(unknown)}')
 
 

@@ -188,9 +188,10 @@ def build(out, extra=()):
     return library
 
 
+@functools.cache
 def offsets(obj, type_name):
     """A struct typedef's field offsets as this build lays it out (its pointers move them), from obj's
-    debug info: {field: offset}."""
+    debug info: {field: offset}. Read once a run and shared, so read-only as tables()'s are."""
     dump = subprocess.run(['readelf', '--debug-dump=info', str(obj)], capture_output=True, text=True, check=True).stdout
     kind = tools_build.need(re.search(rf': {type_name}\n(?:.*\n)*?\s+<\w+>\s+DW_AT_type\s*: <0x(\w+)>', dump), f'No {type_name} in {obj}')[1]
     body = dump[dump.index(f' <1><{kind}>:'):]
@@ -201,7 +202,7 @@ def offsets(obj, type_name):
         where = re.search(r'DW_AT_data_member_location\s*:\s*(\d+)', chunk)
         if name and where:
             found[name[1]] = int(where[1])
-    return found
+    return MappingProxyType(found)
 
 
 @functools.cache

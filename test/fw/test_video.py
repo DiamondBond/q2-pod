@@ -733,10 +733,10 @@ def q2(q2video, tmp_path):
     loaded = host.Fw(q2video, tmp_path)
     world = Q2(loaded)
     yield world
-    unknown = loaded.unknown()
+    unknown = os.environ.get('Q2_FW_STRICT') and loaded.unknown()
     loaded.close()
     assert not world.errors, world.errors
-    if unknown and os.environ.get('Q2_FW_STRICT'):
+    if unknown:
         pytest.fail(f'unmocked stubs with no known return type: {", ".join(unknown)}')
 
 
