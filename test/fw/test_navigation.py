@@ -2507,16 +2507,14 @@ def test_era_name(fw, decade, name):
 
 
 # Playlists and SQL rows.
-def playlist_delete(fw, sql_fail=(), confirm=10, row_=0, ids=(3,)):
-    keep, deques = [], Deques(fw)
+def playlist_delete(fw, sql_fail=(), confirm=10, id_=3):
     sql = Sql(fw, fail=sql_fail)
     seen = []
     def navigate(name, *_):
         seen.append(C.string_at(name))
         return confirm if b'confirm' in seen[-1] else 0
     fw.mock('navigator_to_with_context', navigate)
-    fw.mock('widget_get_prop_int', lambda *_: row_)
-    fw.var('fw_ctx_p_deque_playlist', C.c_uint).value = deques.new([record(keep, id_=i) for i in ids])
+    fw.mock('widget_get_prop_int', lambda *_: id_)
     fw.fn('ringnav_playlist_delete', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     return sql, seen
 
@@ -2561,9 +2559,9 @@ def test_a_failed_delete_rolls_back_and_says_so(fw):
     assert sql.log[-1] == b'rollback' and not fw.calls('navigator_back') and seen[-1] == b'dialog/msginfo_dialog'
 
 
-@pytest.mark.parametrize('row_, ids', [(-1, (3,)), (1, (3,)), (0, (100,)), (0, (-1,))])
-def test_a_row_that_is_no_playlist_is_left(fw, row_, ids):
-    sql, seen = playlist_delete(fw, row_=row_, ids=ids)
+@pytest.mark.parametrize('id_', [-1, 100])
+def test_a_page_of_no_playlist_deletes_nothing(fw, id_):
+    sql, seen = playlist_delete(fw, id_=id_)
     assert not sql.log and not seen
 
 
