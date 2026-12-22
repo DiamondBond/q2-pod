@@ -230,7 +230,7 @@ def boot_check():
         took = time.monotonic() - started
         assert 1.65 <= took < 5 and took - short > 0.6
         assert subprocess.run(['kill', '-0', logo_pid.read_text().strip()], capture_output=True).returncode  # it's gone
-        # a slot 2.0.8 saved: its GIF, played whole by one ffmpeg, and no JPEG frame beside it is shown
+        # a previously saved slot: its GIF, played whole by one ffmpeg, and no JPEG frame beside it is shown
         frames('b', BOOT_GIF_FILE, '001.jpg'); mark.write_text('b\nwave.gif')
         assert order(False, True, 1) == [f'whole:{BOOT_GIF_FILE}', *session]
         # a GIF that hangs: killed at its fixed bound (0.9 s here), whatever the slot's count, and the boot goes on

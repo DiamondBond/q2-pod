@@ -195,13 +195,15 @@ def main(argv):
             (tools/'damaged.mp4').write_bytes(data[:4000] + bytes(len(data)//2) + data[4000 + len(data)//2:])
             def played(name):
                 play = BOOT_PLAY_CLIP.replace(f'{BOOT_GIF}-$s/{BOOT_CLIP_FILE}', f'/opt/q2test/{name}').replace(' -re ', ' ')
-                _, out = mips('/bin/sh', '-c', play.replace('-f fbdev /dev/fb0', '-f rawvideo -') + ' > /tmp/raw; echo $?; wc -c < /tmp/raw', timeout=300)
-                return [int(n) for n in out.split()[:2]]  # ffmpeg's own status, and the bytes it showed
+                # BusyBox's pipefail keeps ffmpeg's status when wc succeeds.
+                play = play.replace('-f fbdev /dev/fb0', '-f rawvideo -')
+                return mips('/bin/sh', '-o', 'pipefail', '-c', play + ' | wc -c', timeout=300)
             whole_clip = 125*376*320*4
-            out = played('clip.mp4')
-            expect('ffmpeg plays a startup clip, every frame', out == [0, whole_clip], str(out))
-            code, shown = played('damaged.mp4')
-            expect('ffmpeg ends by itself on a damaged startup clip', code < 128 and 0 < shown <= whole_clip, f'exit {code}: {shown}')
+            code, out = played('clip.mp4')
+            expect('ffmpeg plays a startup clip, every frame', code == 0 and out.split() == [str(whole_clip)], f'exit {code}: {out}')
+            code, out = played('damaged.mp4')
+            expect('ffmpeg ends by itself on a damaged startup clip', 0 <= code < 126 and out.strip().isdigit() and 0 < int(out) <= whole_clip,
+                   f'exit {code}: {out}')
         # Every stock program on a replaced library still finds all of its libraries, and the Q2's own loader binds
         # every symbol it imports (LD_BIND_NOW and LD_WARN: ldd -r).
         for exe in ('release/bin/demo', 'usr/bin/hciplayer', 'usr/bin/bluetoothd', 'usr/bin/bluealsa', 'usr/sbin/wpa_supplicant',

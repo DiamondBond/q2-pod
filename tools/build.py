@@ -319,37 +319,21 @@ MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
-# Startup Screen's clip (patch/startup_pick.c, docs/boot.md#startup-animation): BOOT_GIF names its slot, BOOT_GIF-a or
-# -b, which holds the card's clip (BOOT_PLAY_CLIP, below) or, saved before, a GIF (BOOT_PLAY_GIF) or JPEG frames,
-# which BOOT_HOOK streams through one ffmpeg (BOOT_PLAY) at BOOT_GIF_FPS; that run is killed past
-# BOOT_GIF_FRAME_MS for each frame in the slot plus BOOT_GIF_MARGIN_MS (6.6 s for 46 frames). A frame is 67 ms at
-# 15 fps, so 100 ms leaves room for a slow decode; the margin is ffmpeg's start from a cold flash.
+# Startup Screen (patch/startup_pick.c, docs/boot.md#startup-animation). BOOT_GIF names the active slot.
+# All formats use one process. The two-second margin allows FFmpeg to start from cold flash.
 BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_FRAME_MS, BOOT_GIF_MARGIN_MS = '/mnt/data/boot-gif', 15, 100, 2000
-# One process for the run, where 2.0.1 started display_logo for each frame (100 ms or more each, so about 10 fps).
-# -re paces the frames by -framerate's timestamps (fbdev has no pacing of its own); -threads 1: 4.2's mjpeg decoder
-# has no threads, so it only keeps a later FFmpeg from adding a frame thread's buffers. -probesize 32: image2 gives
-# no frame rate, so the probe would otherwise read the whole slot (up to 3 MB) into memory before the first frame.
-# fbdev writes each frame into the page shown, in the screen's own BGRA, matched against the driver's bpp and red,
-# green and blue offsets (an unsupported layout ends ffmpeg and the boot goes on).
-BOOT_PLAY = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -framerate {BOOT_GIF_FPS} -f image2 '
-             f'-i {BOOT_GIF}-$s/%03d.jpg -pix_fmt bgra -f fbdev /dev/fb0')
-# A slot 2.0.8 or before saved can hold the card's GIF itself, up to 3 s (BOOT_GIF_CS) and 30 fps:
-# one ffmpeg plays it at the GIF's own rate (-re follows its delays), turned a quarter clockwise as the splash is
-# stored (transpose=1), so nothing is converted at the pick. JPEG frames (BOOT_PLAY) are what a slot saved before
-# holds. A GIF frame costs ffmpeg far less than a JPEG one: palette lookups and LZW, no IDCT and no swscale scaler.
-# The run is cut at 1.5 times the GIF's longest length plus BOOT_GIF_MARGIN_MS (6.5 s), as it has no frame count here.
+# -re follows the input timestamps. With image2, -probesize 32 avoids loading an entire JPEG sequence to guess its rate.
+# fbdev writes the screen's BGRA pixels. Older JPEGs are already rotated, upright GIFs and MP4s need a clockwise turn.
+BOOT_FFMPEG = '/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re'
+BOOT_FBDEV = '-pix_fmt bgra -f fbdev /dev/fb0'
+BOOT_PLAY = f'{BOOT_FFMPEG} -framerate {BOOT_GIF_FPS} -f image2 -i {BOOT_GIF}-$s/%03d.jpg {BOOT_FBDEV}'
 BOOT_GIF_FILE, BOOT_GIF_CS = 'anim.gif', 300
 BOOT_GIF_GIF_MS = BOOT_GIF_CS * 10 * 3 // 2 + BOOT_GIF_MARGIN_MS
-BOOT_PLAY_GIF = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -f gif -i {BOOT_GIF}-$s/{BOOT_GIF_FILE} '
-                 f'-vf transpose=1 -pix_fmt bgra -f fbdev /dev/fb0')
-# A slot saved by this picker holds the card's MP4 itself (startup_pick.c SP_CLIP), H.264 at 376x320, up to BOOT_CLIP_S
-# seconds and 25 fps, played as the GIF is. 376 because yuv420p's sizes are even; fbdev leaves out the column past the
-# screen's 375. -noautorotate: a turn the header asks for would give the screen a frame on its side. The run is cut at
-# the longest clip plus BOOT_GIF_MARGIN_MS (7 s): -re already gives a frame its time.
+BOOT_PLAY_GIF = f'{BOOT_FFMPEG} -f gif -i {BOOT_GIF}-$s/{BOOT_GIF_FILE} -vf transpose=1 {BOOT_FBDEV}'
+# H.264 in 4:2:0 needs even dimensions. fbdev drops the 376th column. Ignore rotation tags to keep the frame upright.
 BOOT_CLIP_FILE, BOOT_CLIP_S = 'anim.mp4', 5
 BOOT_CLIP_MS = BOOT_CLIP_S * 1000 + BOOT_GIF_MARGIN_MS
-BOOT_PLAY_CLIP = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -noautorotate -f mp4 '
-                  f'-i {BOOT_GIF}-$s/{BOOT_CLIP_FILE} -vf transpose=1 -pix_fmt bgra -f fbdev /dev/fb0')
+BOOT_PLAY_CLIP = f'{BOOT_FFMPEG} -noautorotate -f mp4 -i {BOOT_GIF}-$s/{BOOT_CLIP_FILE} -vf transpose=1 {BOOT_FBDEV}'
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
 # every toggle. That covers a forced reset during the app too, and writing the config here would lose the user's choice.
@@ -427,13 +411,9 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
-        # Startup Screen's animation, with one built (BOOT_GIF): Play/Pause is read before it, as a hold at power-on
-        # can end while it plays. One ffmpeg plays the slot's clip (BOOT_PLAY_CLIP, the whole run BOOT_CLIP_MS at most)
-        # or, in a slot saved before, its GIF (BOOT_PLAY_GIF, BOOT_GIF_GIF_MS at most) or its JPEG frames, both looked for
-        # first, as an older version leaves a clip beside its own (BOOT_PLAY, at BOOT_GIF_FPS, the whole run
-        # BOOT_GIF_FRAME_MS a frame, $# counting them, plus BOOT_GIF_MARGIN_MS at most): past it ffmpeg is killed by
-        # its own pid (S11's display_logo is left) and the boot goes on.
-        # Reduce Motion on (settings.c REDUCEMOTION): none of it, so the splash stays.
+        # Read Play/Pause before the animation in case the button is released during playback.
+        # Older firmware leaves an MP4 beside its own pick, so check for GIF and JPEG first.
+        # The timeout covers the whole run and kills only this ffmpeg, leaving S11's display_logo alone.
         [ -f {BOOT_GIF} ] && ! grep -qx REDUCEMOTION=1 /mnt/data/config.ini 2>/dev/null && {{
             [ "$t" ] && /usr/bin/q2boot && t=
             read s < {BOOT_GIF}
