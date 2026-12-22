@@ -153,16 +153,16 @@ int scrobble_auto_set(int on) {
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
     const card_files *paths = card_log();
-    int fresh = access(paths->file, 0) != 0;
-    if (fresh) data_parent(paths);
+    if (access(paths->file, 0)) data_parent(paths);
     void *f = fopen(paths->file, "ab");
     long at = f && !fseek(f, 0, 2) ? ftell(f) : -1;
-    int ok = at >= 0 && (!fresh || fwrite(header, sizeof header - 1, 1, f) == 1) &&
+    /* Only the open log's length tells us it is empty. A failed lookup can precede a good open. */
+    int ok = at >= 0 && (at > 0 || fwrite(header, sizeof header - 1, 1, f) == 1) &&
              fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
-    if (!ok && fresh && f)
-        unlink(paths->file); /* a headerless log would stay so */
-    else if (!ok && at >= 0 && (f = fopen(paths->file, "r+b"))) {
+    if (!ok && at == 0)
+        unlink(paths->file); /* discard a partial first entry or header */
+    else if (!ok && at > 0 && (f = fopen(paths->file, "r+b"))) {
         /* ponytail: a failed cut leaves the torn line, which the next listen joins */
         if (ftruncate(fileno(f), at)) {}
         fclose(f);
