@@ -49,9 +49,8 @@ const char *card_theme_dir(const char *id) {
                : OLD_THEMES;
 }
 
-/* The kernel writes a rename out up to half a minute later, and FAT gives the new name its first
- * cluster and size only with the item itself (card_sync.h): a power cut or a pulled card before
- * that leaves a moved app, login or rating empty. So card_layout syncs once after its last move. */
+/* On FAT a rename can leave the new entry's size and first cluster waiting for writeback
+ * (card_sync.h). Sync once after all successful moves, before returning the card to the UI. */
 static int unsynced __attribute__((section(".scratch")));
 static int move(const char *from, const char *to) {
     if (rename(from, to)) return 0;
