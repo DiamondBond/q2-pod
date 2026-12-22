@@ -3,6 +3,7 @@ info page, touch and click dispatch, the settings and list rows' layouts, Hold R
 queue menu's checks and the Library's album and artist lists."""
 import ctypes as C
 import mmap
+import os
 import re
 import shlex
 import shutil
@@ -771,6 +772,7 @@ class Startup:
         self.fw, self.names, self.files = fw, names, disk.files
         self.pid, self.ended, self.timer, self.now, self.toasts, self.back = -1, {}, None, 0, [], 0
         self.ents, self.listing, self.made = [], [], []
+        fw.mock('stock_systemset_trampoline', lambda *_: 0)  # Settings supplies the stock rows
         fw.mock('fw_access', disk.access)
         fw.mock('fw_mkdir', lambda path, mode, *_: self.made.append(C.string_at(path).decode()))
         fw.mock('fw_opendir', lambda path, *_: (self.listing.__setitem__(slice(None), list(self.names)), 0x55)[1]
@@ -869,6 +871,7 @@ def test_a_pick_copies_the_clip_then_names_it(fw, before):
 
 
 @pytest.mark.parametrize('fail', [None, 'open', 'short write', 'fsync', 'close'])
+@in_fork
 def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     path, data = f'{CLIP_DIR}/wave.mp4', clip()
     start = Startup(fw, ['wave.mp4'], {path: data})
@@ -886,15 +889,16 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     fw.mock('fw_write', lambda fd, b, n, *_: calls.append((fd, C.string_at(b, n))) or n - (fail == 'short write'))
     fw.mock('fw_fsync', lambda fd, *_: calls.append(('sync', fd)) or -int(fail == 'fsync'))
     fw.mock('fw_close', lambda fd, *_: calls.append(('close', fd)) or -int(fail == 'close'))
-    start.pick(ui, page, 'wave.mp4')
     expected: list = [(f'{BOOT_GIF}-a/{ANIM}', 0x501)]
     if fail != 'open':
         expected.append((7, data))
         if fail != 'short write':
             expected.append(('sync', 7))
         expected.append(('close', 7))
-    assert calls == expected
-    assert [c[1][0] for c in fw.calls('child_exit')] == [int(fail is not None)]
+    # child_exit is noreturn. Check the writes in the child and really exit.
+    fw.mock('child_exit', lambda code, *_: os._exit(0 if calls == expected and code == (fail is not None) else 1))
+    start.pick(ui, page, 'wave.mp4')
+    pytest.fail('the save child returned')
 
 
 def boots_frames(command, path, tmp_path):
