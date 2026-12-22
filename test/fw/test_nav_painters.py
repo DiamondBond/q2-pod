@@ -3001,7 +3001,9 @@ class Scan:
         fw.mock('toolsHanziToPinyin', lambda s, key, *_: C.memmove(key, C.string_at(s) + b'\0', len(C.string_at(s)) + 1) and 0)
         fw.mock('toolsTrimLeft', lambda s, *_: self.trim(s, bytes.lstrip))
         fw.mock('toolsTrimRight', lambda s, *_: self.trim(s, bytes.rstrip))
-        fw.mock('toolsUpdateDbTable', lambda db, sql, *_: self.sql.append((C.string_at(db), C.string_at(sql).decode())) and 0)
+        fw.mock('sqlite3_exec', lambda db, sql, *_: self.sql.append(C.string_at(sql).decode()) and 0)
+        self.pending = C.c_int.from_address(O['SCAN_PENDING'])  # stock's count of songs its COMMIT is still to take
+        self.pending.value = 0
         self.refresh = fw.fn('ringnav_scan_refresh', C.c_int, C.c_void_p, C.c_char_p, C.c_int)
 
     def info(self, out):
@@ -3021,16 +3023,19 @@ def test_a_rescanned_song_keeps_its_row_and_takes_its_files_tags(fw, song_row):
     so saved queues and favourites still name the same song."""
     scan = Scan(fw)
     assert scan.refresh(song_row(b'01 Song.flac', b'/mnt/mmc/Band/01 Song.flac'), b'songtable', 0) == 1
-    assert scan.sql == [(b'/mnt/data/database.db',
-                         "update songtable set album='Record',songer='Band',style='Rock',name='Song',composer='Writer',"
-                         f"albumsonger='The Band',Initial={ord('S')},year=1999,track=7,cd_num=2 where filename='01 Song.flac' "
-                         "and fileurl='/mnt/mmc/Band/01 Song.flac' and time=0 and time_end=0")]
+    assert scan.sql == ['BEGIN;',
+                        "update songtable set album='Record',songer='Band',style='Rock',name='Song',composer='Writer',"
+                        f"albumsonger='The Band',Initial={ord('S')},year=1999,track=7,cd_num=2 where filename='01 Song.flac' "
+                        "and fileurl='/mnt/mmc/Band/01 Song.flac' and time=0 and time_end=0"]
+    # the next song's goes in the same transaction, which scanSpecFolder's own toolsDatabaseCommit ends
+    assert scan.refresh(song_row(b'02 Song.flac', b'/mnt/mmc/Band/02 Song.flac'), b'songtable', 0) == 1
+    assert scan.pending.value == 2 and [q[:6] for q in scan.sql] == ['BEGIN;', 'update', 'update']
 
 
 def test_a_quote_in_a_tag_or_path_is_doubled(fw, song_row):
     scan = Scan(fw, songer=b"Guns N' Roses")
     scan.refresh(song_row(b"It's.flac", b"/mnt/mmc/It's.flac"), b'songtable', 0)
-    sql = scan.sql[0][1]
+    sql = scan.sql[1]
     assert "songer='Guns N'' Roses'" in sql and "filename='It''s.flac'" in sql and "fileurl='/mnt/mmc/It''s.flac'" in sql
 
 
@@ -3038,7 +3043,7 @@ def test_a_quote_in_a_tag_or_path_is_doubled(fw, song_row):
 def test_the_initial_is_the_titles_else_the_file_names(fw, song_row, title, initial):
     scan = Scan(fw, name=title)
     scan.refresh(song_row(b'name.flac', b'/mnt/mmc/name.flac'), b'songtable', 0)
-    assert f',Initial={ord(initial)},' in scan.sql[0][1]
+    assert f',Initial={ord(initial)},' in scan.sql[1]
 
 
 @pytest.mark.parametrize('readable, info', [(0, 1), (1, 0)])

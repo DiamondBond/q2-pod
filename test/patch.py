@@ -1751,7 +1751,7 @@ class FolderTagsMachine(ScanMachine):
         self.db.execute('insert into songtable values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',self.old)
         # Another CUE segment in the same file must keep its own tags.
         self.db.execute('insert into songtable values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(8,*self.old[1:12],30,40,456,ord('O')))
-        for n in ('taglib_file_new','taglib_file_tag','taglib_file_free','toolsGetMusicInfo','toolsUpdateDbTable','toolsTrimLeft','toolsTrimRight','toolsHanziToPinyin'):
+        for n in ('taglib_file_new','taglib_file_tag','taglib_file_free','toolsGetMusicInfo','sqlite3_exec','toolsTrimLeft','toolsTrimRight','toolsHanziToPinyin'):
             self.handlers[syms[n]]='refresh:'+n
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
@@ -1775,8 +1775,9 @@ class FolderTagsMachine(ScanMachine):
                 self.reads+=1; assert (a,self.text(c))==(0,"/m/it's.flac"); ret=1
                 for off in (0,0x100,0x200,0x280,0x480,0x580): u.mem_write(b+off,(self.title if off==0x280 else "New artist's tags").encode()+b'\0')
                 for off,v in ((0x680,2026),(0x684,2),(0x688,3)): self.word(b+off,v)  # year, disc, track
-            elif name=='toolsUpdateDbTable':
-                assert self.text(a)=='/mnt/data/database.db'; self.updates.append(self.text(b)); self.db.execute(self.text(b)); ret=1
+            elif name=='sqlite3_exec':  # on stock's own connection, in the batch scanSpecFolder commits at its end
+                assert a==self.get(O['SHARED_DB']); sql=self.text(b); self.updates.append(sql)
+                if sql!='BEGIN;': self.db.execute(sql)
         else: return super().hook(u,address,size,unused)
         self.returns(ret)
     def rescan(self):
@@ -1789,7 +1790,7 @@ for patched in (False,True):
             changed=patched and (cue or valid)
             assert row==((7,*m.old[1:3],*(["CUE's tags" if cue else "New artist's tags"]*6),2026,3,2,*m.old[12:15],ord('C' if cue else 'N')) if changed else m.old)
             assert m.db.execute('select * from songtable where id=8').fetchone()==(8,*m.old[1:12],30,40,456,ord('O'))
-            assert len(m.updates)==changed and m.reads==(patched and not cue and valid); passed()
+            assert [q[:6] for q in m.updates]==['BEGIN;','update']*changed and m.get(O['SCAN_PENDING'])==changed and m.reads==(patched and not cue and valid); passed()
 for title,letter in (("  lower title  ",'L'),('7 songs','*'),('!song','#'),('','I'),('(null)','I')):
     m=FolderTagsMachine(title=title); assert m.rescan()==1
     assert m.db.execute('select Initial from songtable where id=7').fetchone()==(ord(letter),); passed()
