@@ -14,6 +14,7 @@ const keywords = [
   ['restore', 'recovery package', 'unbrick bricked bootloop boot loop stuck logo recover recovery mode'],
   ['restore', 'Shanling Q2 firmware', 'uninstall downgrade rollback revert original stock firmware 1.39'],
   ['trouble', 'frozen', 'freeze freezes frozen crash crashed hung black screen dead hard reset force restart boot turn on charging'],
+  ['trouble', 'switch Wi-Fi networks', 'wifi dlna switching connections crash crashes freeze reboot reboots'],
   ['trouble', 'song is missing', 'missing songs tracks music disappeared showing'],
   ['trouble', 'update does not install', 'update failed installation error'],
   ['trouble-sound', 'artwork is missing', 'missing gray disc blank covers'],
