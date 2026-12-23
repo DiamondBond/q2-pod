@@ -439,12 +439,15 @@ int pod_value(int i) {
     pod_settings();
     return *pods[i].value;
 }
-/* Advanced EQ's row. Turned off, what plays stays. */
-void ringnav_eq_output_toggle(void) {
+/* Advanced EQ's row. Turned off, what plays stays. 0 when it can't be saved: nothing changes, as a
+ * restart would turn it on again with its owner forgotten. */
+int ringnav_eq_output_toggle(void) {
     pod_settings();
-    st.eq_output = !st.eq_output;
-    write_int_config(st.eq_output, "Q2POD", "EQOUTPUT");
-    if (!st.eq_output) eq_output_forget();
+    int on = !st.eq_output;
+    if (write_int_config(on, "Q2POD", "EQOUTPUT")) return 0;
+    st.eq_output = on;
+    if (!on) eq_output_forget();
+    return 1;
 }
 /* read_artistype_value (a Library list's or artist page's init) and boot (playback.c
  * ringnav_bootmode): Artists as stock reads it, PLAYSET ARTISTTYPE, but Album Artist when no choice
