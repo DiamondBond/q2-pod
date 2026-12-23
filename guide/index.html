@@ -73,6 +73,7 @@
 <a href="#c5">Overview</a>
 <a href="#eq3">Simple EQ</a>
 <a href="#eq">Advanced EQ</a>
+<a href="#eqgear">Switch headphones on the same jack</a>
 <a href="#eqimport">Import a preset</a>
 <a href="#eqout">A different EQ for each output</a>
 <a href="#audio">Playback settings</a>
@@ -414,6 +415,7 @@
     <li><b>Disc numbers</b> show as <b>Disc 1</b>, <b>Disc 2</b> and so on at the first song of each disc. To hide them, turn off <b>Disc Headings</b> in <a href="#tags-sorting">Playback → Library &amp; Folders → Tags &amp; Sorting</a>.</li>
     <li><b>The Artists list</b> uses Album Artist (default) or Artist (<a href="#tags-sorting">Tags &amp; Sorting</a>). This does not change the albums.</li>
     <li><b>A song shows its genres as its title:</b> start Update Library one time. A playlist shows the previous title until you add the song again.</li>
+    <li><b>Japanese names show a broken character:</b> from Q2 Pod 2.0.8, start Update Library one time to correct them.</li>
   </ul>
   </div>
 
@@ -481,7 +483,7 @@
   <table>
     <thead><tr><th>Library row</th><th>What it shows</th></tr></thead>
     <tbody>
-      <tr><td>Artists</td><td>Select an artist, then an album to see its songs. In Cover Flow select <b>All albums</b> to play all of them. In Grid view, <b>touch required</b> to switch to the Songs tab or select several rows.</td></tr>
+      <tr><td>Artists</td><td>Select an artist, then an album to see its songs. In Cover Flow select <b>All Albums</b> to play all of them. In Grid view, <b>touch required</b> to switch to the Songs tab or select several rows.</td></tr>
       <tr><td>Albums, Songs</td><td>Your full library, A to Z. To change the sequence of Albums, hold Play/Pause on an album and select <b>Sort</b>. Most Played changes when the list is read again, not while you listen.</td></tr>
       <tr><td>Genres</td><td>Choose a genre to see its albums, then an album to see its songs.</td></tr>
       <tr><td>Era</td><td>Each decade, or each year, with dated albums (below)</td></tr>
@@ -782,7 +784,7 @@
     <tbody>
       <tr><td>Set a slider</td><td>Turn to it, push Centre, turn, then push Centre or Return. Or move it with your finger.</td></tr>
       <tr><td>Set Simple on or off</td><td>Select <b>Enabled</b>. On sets Advanced off. The Q2 keeps edits made while Simple is off. While the page is open, Off keeps the headroom cut, thus the sound is not suddenly louder when you compare.</td></tr>
-      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. Choose one to hear it immediately through Advanced EQ on the current output. The switch shows its name and the sliders dim. Move a slider to go back to Simple.</td></tr>
+      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. Choose one to hear it immediately through Advanced EQ, including any <a href="#eqgear">output gain and crossfeed you saved with it</a>. The switch shows its name and the sliders dim. Move a slider to go back to Simple.</td></tr>
       <tr><td>Reset</td><td>Select <b>R</b>: the three sliders go to 0 dB.</td></tr>
     </tbody>
   </table>
@@ -798,13 +800,28 @@
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
-      <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Save editor preset</b> saves the bands as Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
+      <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Save editor preset</b> updates a saved preset or makes a copy in Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
       <tr><td>Apply changes</td><td>Select this to hear changes you made in Advanced, including presets you loaded there.</td></tr>
       <tr><td>Enabled</td><td>Sets Advanced on or off immediately. On sets Simple off.</td></tr>
       <tr><td>Reset to defaults</td><td>Asks first, then sets the bands, preamp and balance flat. Select Apply changes to hear it. Enabled and saved presets do not change.</td></tr>
       <tr><td>EQ per Output</td><td>Each output keeps its own EQ (<a href="#eqout">below</a>).</td></tr>
     </tbody>
   </table>
+  </div>
+
+  <div class="sec">
+  <h3 id="eqgear">Switch headphones on the same jack</h3>
+  <p>From Q2 Pod 2.0.8, you can save the EQ, output gain and crossfeed for each pair of headphones. Open <b>Playback → EQ</b> and follow these steps for each pair.</p>
+  <ol class="steps">
+    <li>In <b>Advanced</b>, set up the EQ or choose a saved or imported preset under <b>Presets</b>.</li>
+    <li>Open <b>Presets → Save editor preset</b>. Select <b>Output gain</b> to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the Gain setting in Quick Settings. <b>Preamp</b> adjusts the EQ level in dB separately.</li>
+    <li>Set <b>Crossfeed</b> to <b>Off</b>, <b>Low</b>, <b>Medium</b> or <b>High</b>. For either setting, <b>Keep current</b> leaves it alone when you choose the preset.</li>
+    <li>Choose <b>Update</b> beside the preset’s name and confirm, or save a new copy as <b>Manual 01–10</b>. Use <b>Rename a preset</b> to give each pair a name.</li>
+  </ol>
+  <p>For example, save <b>Headphones</b> with High gain and crossfeed Off, and <b>IEMs</b> with Low gain and Low crossfeed. Saving leaves playback unchanged.</p>
+  <p>Choose a preset in <b>Simple → Presets</b> to switch immediately. In <b>Advanced</b>, load it and select <b>Apply changes</b>. If Advanced EQ is off, turn on <b>Enabled</b> to hear the curve.</p>
+  <p>High gain can sound louder at the same volume. Line Out locks gain. The Q2 keeps these choices in the saved preset. The card’s <code>.txt</code> files hold the EQ curve. Switching outputs automatically leaves gain and crossfeed alone.</p>
+  <p>If the EQ changes but the Q2 cannot save gain or crossfeed, check the message at the top. If gain is still High, turn the volume down before listening. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b> before making another edit. If you left the page or restarted the Q2, choose the preset again.</p>
   </div>
 
   <div class="sec">
@@ -1007,7 +1024,7 @@ TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   <p class="task">To upload your listens:</p>
   <ol class="steps">
     <li>Put the card in the Q2 and open <b>Library</b>. <b>Upload Scrobbles</b> appears when the file has a ListenBrainz token, a Last.fm session key, your own Last.fm API key and secret, or <code>SECRETS=1</code> for a service whose login an app keeps.</li>
-    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads.</li>
+    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads. From Q2 Pod 2.0.8, uploads skip listens dated before October 2002, such as those from before you set the clock.</li>
     <li>Connect to Wi-Fi, then select <b>Upload Scrobbles</b>.</li>
   </ol>
   </div>
@@ -1406,7 +1423,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Album View</td><td>List (default) or Grid: Albums as rows or as a grid of covers.</td></tr>
-      <tr><td>Artist View</td><td>An artist’s albums as Cover Flow (default), a Grid or a List of names. In Cover Flow, an <b>Also Appears On…</b> card shows other albums with the artist’s songs, for example a soundtrack. A <b>Favourites</b> card lists the artist’s songs in Favourites, when there are any; select one to play them from it. An <b>All albums</b> card plays them all, and Return goes back to Artists.</td></tr>
+      <tr><td>Artist View</td><td>An artist’s albums as Cover Flow (default), a Grid or a List of names. In Cover Flow, an <b>Also Appears On…</b> card shows other albums with the artist’s songs, for example a soundtrack. A <b>Favourites</b> card lists the artist’s songs in Favourites, when there are any; select one to play them from it. An <b>All Albums</b> card plays them all, and Return goes back to Artists.</td></tr>
       <tr><td>Playlist View</td><td>Choose <a href="#playlist-covers">Cover Flow</a> (default) or List. With covers, hold Play/Pause for playlist options. From Q2 Pod 2.0.5, Playlists remembers the last cover until you turn off the Q2.</td></tr>
       <tr><td>Recently Added</td><td>Choose <b>Songs</b> (default) or <b>Albums</b>. Albums use the list or grid from Album View, ordered by the newest song in each album.</td></tr>
       <tr><td><a href="#hide">Show in Library</a></td><td>Choose which rows to show in the Library.</td></tr>
