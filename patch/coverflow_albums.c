@@ -1173,7 +1173,7 @@ static int song_cmp(void *a, void *b) {
     d = strcmp(P(a, REC_PATH) ? P(a, REC_PATH) : "", P(b, REC_PATH) ? P(b, REC_PATH) : "");
     return d ? d : number_cmp(I(a, REC_CUE_START), I(b, REC_CUE_START));
 }
-/* r's tracks as Cover Flow lists and plays them: its covers, All albums, Go to Album and a cover's
+/* r's tracks as Cover Flow lists and plays them: its covers, All Albums, Go to Album and a cover's
  * hold menu (queue_menu.c), the first copy of each song alone under Hide Duplicate Songs; the
  * Unknown card (REC_ID -1), every untagged song of the card's, as it is. */
 void *coverflow_cover_tracks(void *r) {

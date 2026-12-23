@@ -18,7 +18,7 @@ enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS, APP_COVERS }; /
 /* an artist's covers, its own, with albums it appears on: the Also Appears On… card, first */
 #define ALSO_CARD (cf.also && !cf.appearing)
 #define FAVS_CARD (cf.favs && !cf.appearing) /* the artist's Favourites card */
-/* after the albums: an artist's Also Appears On… and All albums (two or more), the rated albums'
+/* after the albums: an artist's Also Appears On… and All Albums (two or more), the rated albums'
  * Sort; none after the library's, whose Sort and Refresh are Cover Flow settings' Sort and Refresh
  * Cover Flow (coverflow_sort_step, coverflow_refresh_art), nor after the playlists or an app's */
 #define CARDS                                                                                      \

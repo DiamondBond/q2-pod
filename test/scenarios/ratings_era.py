@@ -480,7 +480,7 @@ m=AlbumRateMachine(); dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinf
 assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.page=m.top; m.slide=m.find('slide_menu')
 assert m.menu()==[*COVER_ALBUM,'Add to Playlist','Go to Artist'] and m.rate(5) is None and m.kept()==[(m.aid(m.albums[0])&~7)|5]
 assert m.run(4) is None and m.call(O['KEY_RETURN'])==11 and m.panel() is None and m.top==m.page; passed()
-# An artist's covers stop at both ends (All albums the last): a step past kicks the end and springs it back, never wrapping.
+# An artist's covers stop at both ends (All Albums the last): a step past kicks the end and springs it back, never wrapping.
 w=m.slide; index=lambda: m.get(w+O['SLIDE_INDEX'])
 assert m.call(O['KEY_PREV'],gap=500)==11; _,kick,goal,_=slide(m,w); assert kick>0 and goal==0
 m.advance(300); assert index()==0 and not m.slides
@@ -519,7 +519,7 @@ for cf_open,view,found,want in ((True,'0',True,'coverflow_page'),(False,'1',True
     if not found: m.found=[]
     page=m.top; assert m.run(4,steps=2) is None and m.top!=page
     assert m.nodes[m.top].get('name')==want or m.opened[-1][0]==want; passed()
-# An artist's All albums card, after the covers, plays every album from the first song as a library queue: the
+# An artist's All Albums card, after the covers, plays every album from the first song as a library queue: the
 # covers' order, each album's songs in album order. A Play/Pause hold on it opens nothing; one album has no card.
 for albums,want in (([1,0],['c','d','a','b']),([0],None)):
     m=AllAlbums(); m.by_album={'Album 0':[track(m,'b','/p/b',1,2),track(m,'a','/p/a',1,1)],

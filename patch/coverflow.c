@@ -96,7 +96,7 @@ void *coverflow_tracks(widget_t *page) {
     return page == cf.page && cf.screen == TRACKS ? cf.tracks : 0;
 }
 
-/* The live cover at the centre, an album's or a playlist's: never a Sort or All albums card, nor
+/* The live cover at the centre, an album's or a playlist's: never a Sort or All Albums card, nor
  * with a screen change due */
 static void *centred(widget_t *page, int playlists) {
     if (page != cf.page || cf.screen != COVERS || !cf.slide || cf.timer ||
@@ -705,7 +705,7 @@ void titles(unsigned c) {
     unsigned k = c - n; /* a card's place among the cards */
     const char *card = k < (unsigned)ALSO_CARD                 ? N_("Also Appears On\xe2\x80\xa6")
                        : k < (unsigned)(ALSO_CARD + FAVS_CARD) ? N_("Favourites")
-                                                               : N_("All albums");
+                                                               : N_("All Albums");
     widget_set_text_utf8(cf.name, r || app                     ? name ?: ""
                                   : cf.scoped == ARTIST_ALBUMS ? tr(card)
                                                                : tr(sort_names[cf.sort]));
@@ -1430,7 +1430,7 @@ static int to_tracks(const void *unused) {
     return 0;
 }
 
-/* The All albums card: every album's tracks, the covers' order and each album's in album order,
+/* The All Albums card: every album's tracks, the covers' order and each album's in album order,
  * from the first, as a library queue (0xff10 would resume one album of the name). ponytail: a
  * query per album; one artist query split back into albums if a large artist drags. */
 static int play_all(const void *unused) {

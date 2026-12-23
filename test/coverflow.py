@@ -4835,7 +4835,7 @@ static void flip_turn(void) {
 }
 
 static int rated_sort(void) { return sort_in(PEQ_ROOT "/mnt/data/ringnav-ratedsort"); }
-/* An artist's All albums card plays every album of theirs, in the covers' order, as one library queue; Return closes
+/* An artist's All Albums card plays every album of theirs, in the covers' order, as one library queue; Return closes
    the artist page under the covers too. The rated albums' Sort card steps their own order, saved apart from the
    library's, and stays on the card. Go to Album's page is the album's tracks alone. */
 static void scoped_pages(void) {
@@ -4928,8 +4928,8 @@ static void scoped_pages(void) {
 
 /* An artist's Also Appears On… card (coverflow_artist's guests, the songs that credit the artist besides): there only
    while a guest is on an album that isn't the artist's, first after the covers. Its press shows those albums, one each,
-   with All albums for two; Return the artist's own, centred on the card, then the Artists list, and All albums still
-   plays the artist's own. A guest on the artist's own album alone, or none, makes no card: All albums as before. */
+   with All Albums for two; Return the artist's own, centred on the card, then the Artists list, and All Albums still
+   plays the artist's own. A guest on the artist's own album alone, or none, makes no card: All Albums as before. */
 static void also_appears(void) {
     rescan();
     deque *d = _create_deque(0), *guests = _create_deque(0);

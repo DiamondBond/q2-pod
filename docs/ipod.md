@@ -405,7 +405,7 @@ brightness), all in the top 220 pixels of the page
 the artist under that in 20-pixel grey (`#AAAAAA`, stock secondary text), and both, like the
 track list's title and rows and the progress and empty messages, keep 36 pixels (`CF_EDGE`) from
 each side, where the lowest visible track row's text clears the bottom corners. The covers stand as an iPod's do in every theme, from the Cover Flow Parameter Lab in [#329](https://github.com/DiamondBond/q2-pod/issues/329); Classic's side covers have no darkening. Long names still
-scroll within that. A card (an artist's Also Appears On… and All albums, the rated albums' Sort) uses the album line.
+scroll within that. A card (an artist's Also Appears On… and All Albums, the rated albums' Sort) uses the album line.
 Values are `coverflow.shelf` in Minimal's `theme.xml` and `CF_*` in `patch/offsets.inc`.
 
 From Home, Cover Flow centres the current song’s album when it can, otherwise the last album you highlighted. Playlists and Ratings → Albums each keep their own place until power-off. For the last 16 artists you opened in Cover Flow, the artist’s albums and **Also Appears On…** each keep a separate place. You only need to bring a cover to the middle. Opening it is optional.

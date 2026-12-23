@@ -91,6 +91,7 @@
   - The Q2 writes the list of paused **TIDAL** downloads and your ratings backup to the card immediately. If **Repair Playlist** interrupts repairs to **My Favourites**, the ratings copy still gets the corrected paths.
   - When you remove an app installed in `.q2/apps`, the **App Store** also removes its extra data folder unless a second copy still uses it at the card root.
   - **Appearance → Theme** now shows a custom theme as active even when it changes only the corners of the selected row.
+  - The last card after an artist’s covers in Cover Flow now reads **All Albums**, with a capital A.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.

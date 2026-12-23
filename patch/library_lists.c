@@ -737,7 +737,7 @@ static void *era_shuffle_songs(void) {
     if (n < 0) deque_destroy(out), out = 0; /* rows then an error: not the decade's songs */
     return out;
 }
-/* Play All from the first song as a library queue, as Coverflow's All albums; Shuffle is Shuffle
+/* Play All from the first song as a library queue, as Coverflow's All Albums; Shuffle is Shuffle
  * Songs over them; an album opens its tracks in Coverflow. */
 static int era_pick(void *ctx, event_t *event) {
     int i = (int)(long)ctx;

@@ -4392,11 +4392,11 @@ def test_the_captions_name_the_centre_album_and_its_artist(fw):
 
 
 # An artist's covers: Also Appears On… only while there are albums it appears on and its own show, then All
-# albums; with none, All albums alone, as before; their own All albums while those albums show.
+# albums; with none, All Albums alone, as before; their own All Albums while those albums show.
 @pytest.mark.parametrize('scoped, also, appearing, at, card', ((ARTIST_ALBUMS, 0x6000, 0, 2, 'Also Appears On\u2026'),
-                                                               (ARTIST_ALBUMS, 0x6000, 0, 3, 'All albums'),
-                                                               (ARTIST_ALBUMS, 0, 0, 2, 'All albums'),
-                                                               (ARTIST_ALBUMS, 0x6000, 1, 2, 'All albums'), (2, 0, 0, 2, 'Sort: Rating')))
+                                                               (ARTIST_ALBUMS, 0x6000, 0, 3, 'All Albums'),
+                                                               (ARTIST_ALBUMS, 0, 0, 2, 'All Albums'),
+                                                               (ARTIST_ALBUMS, 0x6000, 1, 2, 'All Albums'), (2, 0, 0, 2, 'Sort: Rating')))
 def test_the_card_after_the_albums_is_named_for_what_it_does(fw, scoped, also, appearing, at, card):
     _, ui, c, titles = captions(fw, MINIMAL, scoped, also=also, appearing=appearing)
     c.sort = SORT_RATING
@@ -4404,11 +4404,11 @@ def test_the_card_after_the_albums_is_named_for_what_it_does(fw, scoped, also, a
     assert (ui[c.name].text, ui[c.artist].text) == (card, '')
 
 
-# An artist with songs in My Fav: Favourites after Also Appears On… (when it has one), before All albums; none while
+# An artist with songs in My Fav: Favourites after Also Appears On… (when it has one), before All Albums; none while
 # the albums it appears on show.
-@pytest.mark.parametrize('also, appearing, cards', ((0x6000, 0, ['Also Appears On\u2026', 'Favourites', 'All albums']),
-                                                   (0, 0, ['Favourites', 'All albums']),
-                                                   (0x6000, 1, ['All albums'])))
+@pytest.mark.parametrize('also, appearing, cards', ((0x6000, 0, ['Also Appears On\u2026', 'Favourites', 'All Albums']),
+                                                   (0, 0, ['Favourites', 'All Albums']),
+                                                   (0x6000, 1, ['All Albums'])))
 def test_an_artist_s_favourites_have_a_card_of_their_own(fw, also, appearing, cards):
     _, ui, c, titles = captions(fw, MINIMAL, ARTIST_ALBUMS, also=also, appearing=appearing, favs=0x7000)
     named = []
