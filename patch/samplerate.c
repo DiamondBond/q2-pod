@@ -135,8 +135,8 @@ static int sr_alsa(sr_out *o) {
 }
 
 /* The bar's text now while mode (Show Sample Rate) is on, none on Bluetooth: its length, 0 for
- * none. It reads the PCMs each call; bar_rate_stale calls it on the tick and on the switch's click
- * (navigation.c); paints never do. */
+ * none. It reads the PCMs each call; bar_rate_stale calls it on the tick (status_bar.c) and on the
+ * switch's click (settings.c); paints never do. */
 int sr_now(int mode, char *buf, unsigned size) {
     sr_out o = { 0, 0, 0 };
     if (mode) {

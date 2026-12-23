@@ -1224,11 +1224,10 @@ static int render(const void *unused) {
     return 7; /* RET_REMOVE */
 }
 
-/* 0xRRGGBB and an alpha to a color_t, whose bytes are r, g, b, a. Shared with visualizer.c. */
+/* 0xRRGGBB and an alpha to a color_t, whose bytes are r, g, b, a. */
 unsigned rgba(unsigned c, unsigned a) { return a << 24 | (c & 255) << 16 | (c & 0xff00) | c >> 16; }
 
-/* UTF-8 s centred in x, y, w, h (draw_centred); a stray continuation byte is drawn as itself.
- * Shared with visualizer.c. */
+/* UTF-8 s centred in x, y, w, h (draw_centred); a stray continuation byte is drawn as itself. */
 void caption(canvas_t *canvas, const char *s, int x, int y, int w, int h, unsigned px,
              unsigned color) {
     unsigned wide[32], n = 0;

@@ -332,7 +332,7 @@ typedef struct {
     int id, fresh, ending;
 } player_state;
 
-/* The payload's shared helpers: coverflow.c's pages, hashes and worker, navigation.c's. */
+/* The payload's shared helpers: coverflow.c's pages and hashes, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
 int ringnav_wm_paint(widget_t *wm);
 /* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
@@ -512,8 +512,7 @@ enum {
     POD_CF_POSITION,
     POD_HIDE_STREAM, /* Home Screen's Show Streaming / Show Folder (coverflow_home_layout) */
     POD_HIDE_FOLDER,
-    POD_REMIND_DAILY, /* System Update's Update Notifications (netupdate_poll); netupdate.c passes
-                         pod_rows 26 */
+    POD_REMIND_DAILY, /* System Update's Update Notifications (netupdate_poll) */
     POD_ALBUM_GRID,   /* Library & Folders' Album View: stock's value and PLAYSET key
                          (album_view_toggle) */
     POD_HIDE_APPS,    /* Show in Library switches for Apps, Games, App Store and Hi-Res,
@@ -580,7 +579,7 @@ enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATIN
  * ("3.5mm", "4.4mm", "usb", a Bluetooth MAC) takes over; forgetting whose it is ends the following.
  */
 void eq_output(const char *key), eq_output_forget(void);
-void ringnav_eq_output_toggle(void); /* and its row's click */
+void ringnav_eq_output_toggle(void); /* settings.c: its row's click */
 /* and a card app's (addon_eq.c): p playing, as Apply, else mode (EQ_PEQ, EQ_OFF), as the switch */
 const char *eq_set(const peq_preset *p, int mode);
 void peq_boot(void); /* clear a previous session's Simple EQ comparison before restoring playback */
@@ -605,6 +604,7 @@ void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),
     night_clock(int dark);
 int clock_night(void); /* theme_engine.c: Night Shift's Auto hours now */
+/* coverflow_art.c: a running worker cancelled and joined, its poll timer stopped; 1 if one ran */
 int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsigned *timer);
 void ringnav_select(widget_t *w, int id, int rows), ringnav_light(widget_t *list, int index);
 void ringnav_select_kept(widget_t *w, int id, int rows);
@@ -615,8 +615,7 @@ int library_scanning(void);         /* coverflow.c: a library scan's thread runs
 int library_count(const char *sql); /* library_lists.c: sql's one number, -1 when it can't be had */
 int library_update(void *path, void *drop); /* library_scan.c: scanAllMusicFile's body */
 int library_counting(void);                 /* coverflow_home.c: a song count reads songtable */
-/* coverflow.c: the library's generation, one up each rewrite (Most Played's too); an album row's
- * tracks, its id and the length of a path's album folder */
+/* coverflow.c: the library's generation, one up each rewrite (Most Played's too) */
 extern volatile unsigned library_gen;
 /* durations.c: cache-only reads for Cover Flow; no file probes on the UI thread. */
 int duration_seconds(void *song);
@@ -626,6 +625,7 @@ void favourites_scanned(void); /* playlist_repair.c: the same, My Fav repaired a
 int thread_lower(int idle);    /* coverflow_loader.c: a worker's nice 19 and its I/O class */
 /* coverflow.c: the o32 statx syscall, as demo imports none */
 int ringnav_statx(int dirfd, const char *path, int flags, unsigned mask, void *buf);
+/* coverflow_albums.c: an album row's tracks */
 void *album_tracks_in_order(void *tracks, void *album); /* consumes the album name's tracks */
 void *coverflow_album_tracks(void *r);
 void *coverflow_cover_tracks(void *r); /* as Cover Flow lists them: Hide Duplicate Songs */
@@ -634,6 +634,7 @@ void *coverflow_cover_tracks(void *r); /* as Cover Flow lists them: Hide Duplica
 int key_cmp(const void *a, const void *b);
 int has_key(const unsigned *keys, unsigned n, unsigned key);
 unsigned key_at(const unsigned *keys, unsigned n, unsigned key);
+/* coverflow_albums.c: an album's and an artist's ids, and the length of a path's album folder */
 unsigned album_ident(const char *album, const char *album_artist, const char *path);
 unsigned album_id(void *r), album_dir(const char *p, int disc), artist_id(const char *name);
 /* carousel.c: Cover Flow's glide; navigation.c: its letter */
@@ -846,9 +847,11 @@ void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
 #define HOLD_FOOT 10
 #define QM_FOOT 308
 void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over);
-/* const and pure below: each one's result rests on its arguments (and pure's, memory) alone, so
- * clang can keep one call for several (theme_engine.c and navigation.c define these). */
+/* theme_engine.c: from towards to, j parts of n. const: the result rests on the arguments alone, so
+ * clang can keep one call for several, as with navigation.h's pure ones, whose results rest on
+ * memory too. */
 unsigned mix(unsigned from, unsigned to, int j, int n) __attribute__((const));
+/* peq_ui.c: UTF-8 s centred in x, y, w, h */
 void caption(canvas_t *canvas, const char *s, int x, int y, int w, int h, unsigned px,
              unsigned color);
 /* s's characters into to, at most room - 1 and a 0; how many (lyrics.c; a painter's tr() text) */
