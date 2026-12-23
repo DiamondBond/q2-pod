@@ -15,6 +15,7 @@ import tarfile
 import tempfile
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
@@ -150,9 +151,11 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
     port = 32000 + os.getpid() % 20000
     q.PORT = port
     exe = root / "q2remote"
-    subprocess.run(["cc", "-DREMOTE_HOST", f'-DKEY_FILE="{keyfile}"', f'-DCARD="{root}"', f'-DMOUNTS="{mounts}"',
-                    f'-DCACHE_FILE="{cache}"', f"-DPORT={port}",
-                    str(pathlib.Path(__file__).resolve().parents[1] / "patch/remote.c"), "-o", str(exe)], check=True)
+    def build(exe, keyfile, cache, port):
+        subprocess.run(["cc", "-DREMOTE_HOST", f'-DKEY_FILE="{keyfile}"', f'-DCARD="{root}"', f'-DMOUNTS="{mounts}"',
+                        f'-DCACHE_FILE="{cache}"', f"-DPORT={port}",
+                        str(pathlib.Path(__file__).resolve().parents[1] / "patch/remote.c"), "-o", str(exe)], check=True)
+    build(exe, keyfile, cache, port)
     shim = root / "shim.so"; (root / "shim.c").write_text(SHIM)
     subprocess.run(["cc", "-shared", "-fPIC", str(root / "shim.c"), "-o", str(shim), "-ldl"], check=True)
 
@@ -223,7 +226,8 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
     finally:
         for p in (sleeper, raiser): p.kill(); p.wait()
 
-    proc = subprocess.Popen([exe], start_new_session=True, env={**os.environ, "LD_PRELOAD": str(shim)})  # forked children die with its group
+    start = lambda exe: subprocess.Popen([exe], start_new_session=True, env={**os.environ, "LD_PRELOAD": str(shim)})  # forked children die with its group
+    servers = [start(exe)]
     try:
         # The card mounts after q2remote starts at boot: its key is kept once it does, before any client.
         time.sleep(.5)
@@ -360,6 +364,17 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
         linked = keyfile.rename(root/"linked"); keyfile.symlink_to(linked)
         assert not accepted("fedcba9876543210") and not cache.exists()
         linked.replace(keyfile)
+        # Connections take turns at the key: one that read it just before its removal doesn't put the copy back after
+        # another has revoked it. A FIFO in the copy's place holds the first right there.
+        os.mkfifo(cache)
+        with ThreadPoolExecutor() as pool:
+            first = pool.submit(ask, b"fedcba9876543210\nprintf in\n")
+            with open(cache, "wb"):  # opens once the first has read the key
+                keyfile.unlink()
+                second = pool.submit(ask, b"fedcba9876543210\nprintf in\n")
+                wait([second], .2)
+            assert first.result() == b"OK\nin" and second.result() == b"ERR\n" and not cache.exists()
+        keyfile.write_text("fedcba9876543210\n")
         # Shared over USB storage the card is unmounted: the last key read from it still works, until
         # the card is back without its key.
         assert q.shell("printf cached") == b"cached" and cache.read_text() == "fedcba9876543210\n"
@@ -384,13 +399,20 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
         assert q.shell("printf full") == b"full"
         assert cache.read_text() == "fedcba9876543210\n" and not os.path.lexists(tmp)
         assert q.shell("printf follows") == b"follows" and cache.read_text() == "rotated_key-0123\n"
+        # The start reads the card's key too, under a connection's time limit: a read that never returns, here from a
+        # FIFO, would keep the lock and shut out everyone, even with the card away and a copy to use.
+        stuck, copy = root/"stuck", root/"stuck.copy"; os.mkfifo(stuck); copy.write_text("rotated_key-0123\n")
+        build(root/"q2remote-stuck", stuck, copy, port - 20000); servers.append(start(root/"q2remote-stuck"))
         with socket.create_connection(("127.0.0.1", port), 2) as s:
             s.sendall(b"fedcba9876543210\n")
             s.settimeout(12)
-            assert s.recv(16) == b""  # 10-second handshake timeout
+            assert s.recv(16) == b""  # 10-second handshake timeout, and the stuck start's
+        card(False); port -= 20000
+        assert accepted("rotated_key-0123")
     finally:
-        with contextlib.suppress(ProcessLookupError): os.killpg(proc.pid, signal.SIGTERM)
-        proc.wait(timeout=2)
+        for proc in servers:
+            with contextlib.suppress(ProcessLookupError): os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=2)
 
 
 def flash_script(spoil=lambda card: None):
