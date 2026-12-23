@@ -263,18 +263,25 @@ static int load(struct surround *s, int fd, int rate) {
         float *raw = s->raw;
         response *h = &s->h[s->count++];
         if (read(fd, raw, 16 * n) != (int)(16 * n)) return 0;
-        /* Splitting the complex FFT doubles both real transforms. Fold 1/(2*2*N)
+        if (n < BLOCK) memset(raw + 4 * n, 0, 16 * (BLOCK - n));
+        /* Take one speaker's pair from each of two consecutive four-channel frames.
+         * Splitting the complex FFT doubles both real transforms. Fold 1/(2*2*N)
          * into the impulse for the two forward transforms and the unscaled inverse. */
         for (unsigned side = 0; side < 2; ++side) {
-            for (unsigned i = 0; i < BLOCK; ++i) {
-                s->input[2 * i] = i < n ? raw[4 * i + 2 * side] * (1.0f / (4 * N)) : 0;
-                s->input[2 * i + 1] = i < n ? raw[4 * i + 2 * side + 1] * (1.0f / (4 * N)) : 0;
+            for (unsigned i = 0; i < BLOCK; i += 2) {
+                four a = LOAD(raw + 4 * i), b = LOAD(raw + 4 * i + 4);
+                four v = side ? __builtin_shufflevector(a, b, 2, 3, 6, 7)
+                              : __builtin_shufflevector(a, b, 0, 1, 4, 5);
+                STORE(s->input + 2 * i, v * (1.0f / (4 * N)));
             }
             forward(s, side ? &s->sum : &s->past);
         }
+        /* Plain struct copies here turn into single-word loads and stores on MIPS. */
         for (unsigned k = 0; k < BINS; ++k) {
-            h->bin[k].left = s->past.bin[k];
-            h->bin[k].right = s->sum.bin[k];
+            pack(&h->bin[k].left.l, unpack(&s->past.bin[k].l));
+            pack(&h->bin[k].left.r, unpack(&s->past.bin[k].r));
+            pack(&h->bin[k].right.l, unpack(&s->sum.bin[k].l));
+            pack(&h->bin[k].right.r, unpack(&s->sum.bin[k].r));
         }
         frames -= n;
     }
