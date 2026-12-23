@@ -881,7 +881,9 @@ void tidal_pause_downloads(void) {
     ++td.cleared, ++td.gen, td.job = 0;
     all_drop();
     pthread_mutex_unlock(td.lock);
-    if (len) blob_io(PAUSED_IDS, PAUSED_IDS ".tmp", ids, len, 1);
+    /* the folder and the new name synced too, as a kept copy's: the power may go now */
+    if (len && blob_io(PAUSED_IDS, PAUSED_IDS ".tmp", ids, len, 1))
+        sync_file(TIDAL_DIR), sync_file(PAUSED_IDS);
     free(ids);
 }
 
