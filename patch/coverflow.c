@@ -1,7 +1,7 @@
 /* Coverflow (docs/internals.md): the stock Local Music albums on a stock slide_menu, the way
  * PictureFlow reads Rockbox's database. No tag reads: albums and tracks come from the stock library
  * queries, and the only thing Coverflow owns is a thumbnail cache, built on a modal screen by one
- * pthread that touches only files, the two stock art locks and the volatile counters below. */
+ * pthread that touches only files, the two stock art locks and cf's volatile counters. */
 #include "coverflow.h"
 #include "playlist_art.h"
 
@@ -106,7 +106,7 @@ static void *centred(widget_t *page, int playlists) {
     return cf.albums && i < deque_size(cf.albums) ? deque_at(cf.albums, i) : 0;
 }
 void *coverflow_album(widget_t *page) { return centred(page, 0); }
-/* The playlist a hold is on (navigation.c), its container record, a copy of the list's */
+/* The playlist a hold is on (queue_menu.c), its container record, a copy of the list's */
 void *coverflow_playlist(widget_t *page) { return centred(page, 1); }
 
 /* FNV-1a, shared with navigation.c */
@@ -892,7 +892,7 @@ static void load_albums(unsigned t0) {
     cf.body =
         widget_factory_create_widget(widget_factory(), "view", cf.page, 0, 0, 375, client_h());
     int n = 0;
-    unsigned gen = library_gen;
+    unsigned gen = library_gen, failed = library_failed;
     if ((cf.albums_gen != gen || stock_dups != pod_value(POD_CF_DUP_ALBUMS)) && !cf.scoped)
         drop_albums();
     if (cf.scoped)
@@ -923,6 +923,8 @@ static void load_albums(unsigned t0) {
         cf.albums = sorted();
         cf_trace(t0, "sorted albums=", deque_size(cf.albums), 0);
     }
+    /* A failed read can leave part of the list, or of its order: read again at the next open. */
+    if (failed != library_failed) cf.albums_gen = ~gen;
     if (n <= 0) {
         drop_albums();      /* only a real list is kept */
         cf.screen = COVERS; /* Return goes Home */
@@ -1115,7 +1117,7 @@ int coverflow_playlist_queue(void) { return cover_load && cover_load == playback
 
 /* A label's face at px, in every state the labels style: bold, the theme's (bold itself), by its
  * text as theme_font has it; else stock's regular, as the theme's rows' second lines. */
-void panel_font(widget_t *label, int px, int bold) { /* shared with navigation.c */
+void panel_font(widget_t *label, int px, int bold) { /* shared with queue_menu.c */
     const char *face = bold ? theme_face(widget_get_text(label), -1, &px) : (const char *)0;
     font_weight_mark(label, bold && !face && caption_bold());
     face_states(label, face ? face : "default", px);

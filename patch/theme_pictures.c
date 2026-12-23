@@ -10,7 +10,8 @@
  * lcd_mem copies a row at a time; one with alpha stays RGBA8888, blended. A frame of our own, not
  * the decoded bitmap swapped in place, costs a copy loop more but never meets a second decode.
  * motion.png's frames go over playing.png, and select2.png takes select.png's place in a blink's
- * off half (theme_motion.c).
+ * off half (theme_motion.c). mask.png's alpha shapes Now Playing's cover, overlay.png goes over it,
+ * and marks.png holds Now Playing's marks (np_marks.c).
  * ponytail: each one held for the run (docs/internals.md, Limits). */
 #include "navigation.h"
 
@@ -35,10 +36,13 @@ static const char *const urls[PIC_N] = { "file://" CT_BAR,     "file://" CT_SELE
 static const unsigned short box[PIC_N][2] = { { 375, 30 },  { 128, 64 },  { 375, 320 },
                                               { 375, 320 }, { 256, 256 }, { 256, 256 },
                                               { 256, 128 }, { 128, 64 },  { 384, 48 } };
-/* on: 0 none, 1 the pick's start with its pictures not read yet, 2 read; pic: each one, 0 none;
- * slide: playing slide X Y W H rect inside playing.png that slides with st.np_slide (w=0 none).
- * cover: the masked cover drawn, turned cover_step; st.np_spin: the cropped source, kept
- * while spin (cover spin's ms a step, 0 none) runs; spin_step: the turn, 2 degrees a step. */
+/* on: 0 none, 1 the pick's start with its pictures not read yet, 2 read; set: each picture, 0 none,
+ * the pick's and, while paired, its partner's; other: 1 while the partner's are in use.
+ * slide: playing slide's X Y W H inside playing.png, the part that moves with st.np_slide (w 0
+ * none); last_shift: how far across it was last drawn whole; slide_timer repaints it as the slide
+ * moves. cover: the masked cover drawn, cover_key its track and file, turned cover_step;
+ * st.np_spin: the cropped source, kept while spin (cover spin's ms a step, 0 none) runs;
+ * spin_step: the turn, 2 degrees a step; spin_at: the last step's time. */
 static struct {
     int on, last_shift, spin, spin_step, cover_step;
     unsigned slide_timer, spin_at;

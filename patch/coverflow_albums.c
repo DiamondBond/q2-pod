@@ -79,7 +79,7 @@ void songs_order(void *list, unsigned *to, unsigned n) {
         } while (to[i] != i + 1);
     }
 }
-/* Its rows (*count its result) in a deque of their own; shared with queue_menu.c. */
+/* A stock library query's rows (staged_into) in a deque of their own, *count its result. */
 void *staged(int (*query)(void *), void *arg, int *count) {
     void *out = song_list();
     *count = staged_into(out, query, arg);
@@ -114,7 +114,7 @@ static int dir_cmp(void *a, void *b, int disc) {
     int d = memcmp(pa, pb, na < nb ? na : nb);
     return d ? d : na < nb ? -1 : na != nb;
 }
-/* Albums apart, as split groups them: the name, then the album artist, else the folder (disc
+/* Albums apart, as split_rows groups them: the name, then the album artist, else the folder (disc
  * folders as one), ASCII case aside but the folder's, so a compilation stays one album; tagged
  * names first. Shuffle Folders' folder_cmp keeps disc folders apart. Both shared with playback.c.
  */
@@ -128,10 +128,8 @@ int album_cmp(void *a, void *b) {
     if (tx && (ax || ay)) return ay != ax ? ay - ax : strcasecmp(x, y);
     return dir_cmp(a, b, 1);
 }
-/* r's album as album_cmp tells it apart, hashed for ratings.c's album ratings: the name and the
- * album artist, else the folder (disc folders as one), ASCII case aside but the folder's; the
- * Unknown card is one album. Never 0. */
-unsigned fnv_lower(unsigned h, const char *s) { /* and tag_split.c's */
+/* fnv of s, ASCII case aside; tag_split.c's too. */
+unsigned fnv_lower(unsigned h, const char *s) {
     for (; s && *s; ++s) {
         unsigned char c = (unsigned char)*s;
         c += (unsigned char)((unsigned)(c - 'A') < 26u) * 32;
@@ -139,7 +137,7 @@ unsigned fnv_lower(unsigned h, const char *s) { /* and tag_split.c's */
     }
     return h * 16777619u;
 }
-/* The same from the album, album artist and path alone; shared with playlist_art.c. */
+/* album_id from the album, album artist and path alone; playlist_art.c's and playback.c's too. */
 unsigned album_ident(const char *x, const char *y, const char *p) {
     unsigned h = fnv_lower(FNV_SEED, x);
     p = p ? p : "";
@@ -147,6 +145,9 @@ unsigned album_ident(const char *x, const char *y, const char *p) {
                            : hash_bytes(h, (const unsigned char *)p, album_dir(p, 1)) * 16777619u;
     return h | !h;
 }
+/* r's album as album_cmp tells it apart, hashed for ratings.c's album ratings: the name and the
+ * album artist, else the folder (disc folders as one), ASCII case aside but the folder's; the
+ * Unknown card is one album. Never 0. */
 unsigned album_id(void *r) {
     unsigned unknown = fnv(FNV_SEED, (const unsigned char *)"?");
     if (I(r, REC_ID) == -1) return unknown | !unknown;
@@ -160,7 +161,7 @@ unsigned artist_id(const char *name) {
 
 #define ALBUM_SQL "select id,album,songer," ALBUM_TRACK ",albumsonger from songtable" ALBUM_GROUP
 /* Keep every group's place. A NULL minimum means none of its tracks is music, but its bare
- * fileurl still tells split which disc folders belong together. The scope markers' COLLATE
+ * fileurl still tells split_rows which disc folders belong together. The scope markers' COLLATE
  * NOCASE inside the CASE would otherwise fold case in the path tie-break too. */
 #define COVER_SQL                                                                                  \
     "select id,album,songer,substr(min(case when " MUSIC_WHERE " then " ALBUM_TRACK_KEY            \
@@ -759,7 +760,7 @@ static int names_query(void *sql) {
     return n;
 }
 /* sql, a grouping of the whole library, over list's album names alone, all an artist page reads of
- * it. Its where (MUSIC_WHERE written in, as library_query's wrap has it, or MUSIC_ALBUM_SQL's own)
+ * it. Its where (music_where(), as library_query's wrap has it, in place of MUSIC_ALBUM_SQL's own)
  * gains album collate nocase in the names, quoted: an index search (songtable_album), NOCASE as
  * album_cmp's names. ALBUM_GROUP groups by the name first, so its rows are the whole query's of
  * those names, in its order. 0 when the query returns -1 or there is no memory for the text: the
@@ -799,11 +800,13 @@ static void *of_names(const char *sql, void *list, int *count) {
  * whenever any album exists, stays only when the grouping has an untagged music song (a -1 row of
  * its own, which album_rows leaves out of m); with artist, of list's names alone (of_names), and
  * its Unknown row kept as given: artist_albums keeps it only for an untagged music song of the
- * artist's. The card's files stay untouched. Out of memory, audiobooks and the Unknown row stay. */
+ * artist's. The card's files stay untouched. If the query or allocation fails, keep the
+ * original list, including audiobooks and the Unknown row. */
 void *music_albums(void *list, int artist) {
-    int n;
+    int n = 0;
     void *rows = artist ? of_names(MUSIC_ALBUM_SQL, list, &n) : 0, *out;
     if (!rows) rows = staged(split_query, MUSIC_ALBUM_SQL, &n);
+    if (n < 0) return deque_destroy(rows), list;
     unsigned m;
     row_t *v = album_rows(rows, &m, album_cmp, 0);
     if (!v) return deque_destroy(rows), list;
@@ -1034,7 +1037,7 @@ int coverflow_sort(void *list, int sort) {
     free(to);
     return 1;
 }
-/* albums (split's rows) in place by year, as year_sql, or by name (Playback's Artist album order
+/* albums in place by year, as year_sql, or by name (Playback's Artist album order
  * A-Z), ranked over their names alone (of_names): the query's order, then the albums it missed,
  * then the Unknown album. library_pages.c's artist pages. Out of memory they keep their order. */
 void coverflow_by_year(void *albums) {

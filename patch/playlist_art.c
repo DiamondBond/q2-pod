@@ -42,7 +42,6 @@ typedef struct {
 } pl_album_t;
 typedef struct {
     unsigned hash;
-    int collect; /* the worker's: each album's first song too */
     unsigned n;
     pl_album_t *albums;
     unsigned songs;
@@ -89,7 +88,7 @@ static struct {
 static int pl_changed;
 void playlist_art_changed(void) { __atomic_store_n(&pl_changed, 1, __ATOMIC_RELEASE); }
 
-/* A song: the hash over its fileurl, and for the worker its album, once. Not its id, which an
+/* A song: the hash over its fileurl, and its album, once. Not its id, which an
  * import of the same songs again (stock's, a sync's) renews. */
 static int song_row(void *ctx, int n, char **v, char **c) {
     pl_batch_t *b = ctx;
@@ -101,7 +100,7 @@ static int song_row(void *ctx, int n, char **v, char **c) {
     pl_songs_t *s = &b->at[i];
     ++s->songs;
     s->hash = fnv(s->hash, (const unsigned char *)v[1]);
-    if (!s->collect || !v[1] || s->n == PL_ALBUMS) return 0;
+    if (!v[1] || s->n == PL_ALBUMS) return 0;
     unsigned id = album_ident(v[2], v[4], v[1]);
     for (unsigned k = 0; k < s->n; ++k)
         if (s->albums[k].id == id) return 0;
@@ -193,7 +192,7 @@ static int songs(pl_batch_t *b, const pl_job_t *jobs, int waiting) {
     int n = waiting < PL_BATCH ? waiting : PL_BATCH;
     for (;;) {
         *b = (pl_batch_t){ .n = n, .left = PL_URLS };
-        for (int i = 0; i < n; ++i) b->at[i] = (pl_songs_t){ FNV_SEED, 1, 0, 0, 0, jobs[i].cd_num };
+        for (int i = 0; i < n; ++i) b->at[i] = (pl_songs_t){ FNV_SEED, 0, 0, 0, jobs[i].cd_num };
         if (query(PL_SONGS, song_row, b)) return 1;
         pl_drop(b);
         if (!b->oom || n == 1 || pl.cancel) return 0;

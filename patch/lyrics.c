@@ -20,7 +20,7 @@
  * bytes (lrc_parse cuts the tag at a line end there, else a character whole), and none from an Ogg
  * file whose comment header is over OGG_TAGS_MAX (xiph.h: TagLib would hold it ~4 times over). The
  * lines keep their milliseconds and A2 word stamps
- * ("<mm:ss.xx>" before a word, cut from the text) for iPod's lyrics page (lyrics.c), lose the
+ * ("<mm:ss.xx>" before a word, cut from the text) for iPod's lyrics page (below), lose the
  * spaces at their ends, and blank ones go; a .lrc's synced lines replace stock's, read alike. */
 #define LYRIC_TAG_MAX 65536
 
@@ -39,7 +39,7 @@ static unsigned utf8_char(const unsigned char *t, unsigned n, unsigned *i) {
     return k ? v : c;
 }
 /* s's characters (utf8_char's) into to, at most room - 1 of them and a 0; how many. Shared with
- * the painters that draw a tr() text (classic_pages.c, np_bar.c, clock.c). */
+ * the painters that draw a tr() text. */
 unsigned wide_text(unsigned *to, unsigned room, const char *s) {
     unsigned n = 0, len = (unsigned)strlen(s);
     for (unsigned i = 0; i < len && n + 1 < room;)
@@ -387,7 +387,7 @@ static ly_tab *ly_alloc(unsigned n, unsigned marks, unsigned chars) {
     ly_tab *t = calloc(1, sizeof *t + n * sizeof *t->line + marks * sizeof *t->mark +
                               chars * (sizeof *t->text + sizeof *t->adv));
     if (!t) return 0;
-    t->n = n, t->sum = 2166136261u;
+    t->n = n, t->sum = FNV_SEED;
     t->line = (ly_line *)(t + 1);
     t->mark = (ly_mark *)(t->line + n);
     t->text = (unsigned *)(t->mark + marks);
@@ -513,20 +513,25 @@ static void ly_layout(canvas_t *canvas, ly_line *l) {
     l->px = LYRIC_PX, l->rows = (unsigned char)(rows < LYRIC_ROWS ? rows : LYRIC_ROWS);
 }
 
+/* A stock row's time in ms, LRC_FAR when unsynced. */
+static int row_ms(widget_t *row) {
+    int sec = widget_get_prop_int(row, "lrc_time", LRC_FAR);
+    return sec >= LRC_FAR / 1000 ? LRC_FAR : sec * 1000;
+}
+
 /* Stock built lrc's rows (np_lyrics.c ringnav_lyric_rows), a label a line: their table is the
  * loader's for those lines, else the last one, else one made from the labels (stock's text and
  * whole seconds, without word stamps). Each becomes a blank row as high as its line's rows plus
  * LYRIC_GAP, laid out with the canvas's font, which the list layout puts after a blank LYRIC_SLOT.
  */
 int lyrics_rows(widget_t *lrc) {
-    unsigned n = widget_count_children(lrc), chars = 0, sum = 2166136261u;
+    unsigned n = widget_count_children(lrc), chars = 0, sum = FNV_SEED;
     for (unsigned i = 0; i < n; ++i) {
         widget_t *row = widget_get_child(lrc, i);
         const unsigned *s = widget_get_text(row);
         unsigned k = 0;
         while (s && s[k]) ++k;
-        int sec = widget_get_prop_int(row, "lrc_time", LRC_FAR);
-        sum = ly_sum(sum, sec >= LRC_FAR / 1000 ? LRC_FAR : sec * 1000, s, k);
+        sum = ly_sum(sum, row_ms(row), s, k);
         chars += k;
     }
     ly.lrc = lrc, ly.rows = n, ly.sum = sum, ly.cur = -1;
@@ -535,9 +540,8 @@ int lyrics_rows(widget_t *lrc) {
         ly_tab *t = ly.tab = ly_alloc(n, 0, chars);
         for (unsigned i = 0, c = 0; t && i < n; ++i) {
             widget_t *row = widget_get_child(lrc, i);
-            int sec = widget_get_prop_int(row, "lrc_time", LRC_FAR);
             ly_line *o = &t->line[i];
-            o->ms = sec >= LRC_FAR / 1000 ? LRC_FAR : sec * 1000, o->text = c;
+            o->ms = row_ms(row), o->text = c;
             for (const unsigned *s = widget_get_text(row); s && *s; ++s, ++o->n) t->text[c++] = *s;
         }
         if (t) t->sum = sum;

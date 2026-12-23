@@ -534,6 +534,23 @@ def covers(lib):
     return q, c
 
 
+@pytest.mark.parametrize('fails, late', [("ifnull(albumsonger,'') COLLATE NOCASE", False),
+                                         ('select id,album,songer,fileurl from', True)], ids=('split', 'stock after its rows'))
+def test_covers_retry_a_failed_album_query_on_the_next_open(lib, fails, late):
+    q, count = lib
+    c, gen = q.fw.var('cf', Cf), q.fw.var('library_gen', C.c_uint)
+    opened, closed = (q.fw.fn(f, C.c_int, C.c_void_p, C.c_void_p) for f in ('coverflow_open', 'coverflow__closed'))
+    q.fw.fn('cf_restyle', None)()
+    count.fail, count.late = fails, late
+    opened(None, None)
+    assert q.deques[c.albums] and c.albums_gen != gen.value
+    for reads in (1, 0):  # a whole list is kept
+        closed(c.page, None)
+        count.take()
+        opened(None, None)
+        assert count.take()['getAllAlbum'] == reads and c.albums_gen == gen.value
+
+
 def named(q, c, artist, album='Live'):
     """The artist's album among the covers: its place and its record."""
     return next((i, r) for i, r in enumerate(q.deques[c.albums])

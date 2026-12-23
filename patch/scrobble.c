@@ -528,12 +528,51 @@ static void secrets_save(const char *got) {
     memset(now, 0, sizeof now), memset(was, 0, sizeof was);
 }
 
-/* Remove (scrobble_ui.c): .scrobble.ini again without the login lines of the sections in up.ask,
+/* The section bit (BIT) a trimmed header line p[s..e) names, in any case; 0 another section. */
+static int strip_section(const char *p, unsigned s, unsigned e) {
+    ++s, --e; /* the brackets */
+    while (s < e && BLANK(p[s])) ++s;
+    while (e > s && BLANK(p[e - 1])) --e;
+    return e - s == 6 && !strncasecmp(p + s, "LASTFM", 6)           ? 2
+           : e - s == 12 && !strncasecmp(p + s, "LISTENBRAINZ", 12) ? 1
+                                                                    : 0;
+}
+/* Whether the trimmed line p[s..e), in section in, goes: a login of a section in up.ask, or that
+ * section's SECRETS line, written anew under its header. */
+static int strip_drops(const char *p, unsigned s, unsigned e, int in) {
+    unsigned k = s;
+    while (k < e && p[k] != '=') ++k;
+    while (k > s && BLANK(p[k - 1])) --k;
+    for (int i = 0; in & up.ask && i <= CONFIG_N; i++) { /* CONFIG_N: SECRETS */
+        const char *key = i < CONFIG_N ? keys[i] : "SECRETS";
+        if ((i == CONFIG_N || (in == BIT(i) && KEPT(i))) && k - s == strlen(key) &&
+            !strncasecmp(p + s, key, k - s))
+            return 1;
+    }
+    return 0;
+}
+/* path read back as stock reads it: none of up.ask's logins left, each of its sections marked. */
+static int strip_checked(const char *path) {
+    for (int i = 0; i < CONFIG_N; i++) {
+        char v[256] = "";
+        toolsReadConfig(path, SECTION(i), keys[i], v, "");
+        if (BIT(i) & up.ask && KEPT(i) && v[0]) return 0;
+    }
+    for (int bit = 1; bit < 4; bit <<= 1) {
+        if (!(bit & up.ask)) continue;
+        char v[256] = "";
+        toolsReadConfig(path, SECTION(bit >> 1), "SECRETS", v, "");
+        if (strcmp(v, "1")) return 0;
+    }
+    return 1;
+}
+/* Remove (scrobble_ui.c): scrobble.ini again without the login lines of the sections in up.ask,
  * one SECRETS=1 under each of their headers, every other line as it was. Lines are
  * matched as stock's toolsReadConfig reads them (trimmed, any case), and the new file is read back
  * with it before it is renamed over the old one: 1 only when none of those logins is left. Written
- * beside it and synced, so a power cut leaves the old file or the new one; 0 and the old file on
- * any failure. ponytail: the old bytes can stay in the card's free space. */
+ * beside it and synced, so a power cut leaves the old file or the new one; 0 on any failure, with
+ * the old file, or the new one if only its last sync failed. ponytail: the old bytes can stay in
+ * the card's free space. */
 int scrobble_strip(void) {
     if (!up.ask) return 0; /* an automatic upload started under the prompt */
     unsigned size;
@@ -546,45 +585,19 @@ int scrobble_strip(void) {
         unsigned s = at, e = end;
         while (s < e && BLANK(p[s])) ++s;
         while (e > s && BLANK(p[e - 1])) --e;
-        int drop = 0;
         if (e > s && p[s] == '[' && p[e - 1] == ']') {
-            unsigned a = s + 1, z = e - 1;
-            while (a < z && BLANK(p[a])) ++a;
-            while (z > a && BLANK(p[z - 1])) --z;
-            in = z - a == 6 && !strncasecmp(p + a, "LASTFM", 6)           ? 2
-                 : z - a == 12 && !strncasecmp(p + a, "LISTENBRAINZ", 12) ? 1
-                                                                          : 0;
+            in = strip_section(p, s, e);
             ok = fwrite(p + at, end - at, 1, f) == 1 &&
                  (p[end - 1] == '\n' || fwrite("\n", 1, 1, f));
             if (ok && in & up.ask) ok = fwrite("SECRETS=1\n", 10, 1, f) == 1;
-            continue;
-        }
-        unsigned k = s;
-        while (k < e && p[k] != '=') ++k;
-        while (k > s && BLANK(p[k - 1])) --k;
-        /* i == CONFIG_N: the section's SECRETS line, written anew under its header */
-        for (int i = 0; i <= CONFIG_N; i++) {
-            const char *key = i < CONFIG_N ? keys[i] : "SECRETS";
-            drop |= in & up.ask && (i == CONFIG_N || (in == BIT(i) && KEPT(i))) &&
-                    k - s == strlen(key) && !strncasecmp(p + s, key, k - s);
-        }
-        if (!drop) ok = fwrite(p + at, end - at, 1, f) == 1;
+        } else if (!strip_drops(p, s, e, in))
+            ok = fwrite(p + at, end - at, 1, f) == 1;
     }
     if (f) {
         if (fflush(f) || fsync(fileno(f))) ok = 0;
         if (fclose(f)) ok = 0;
     }
-    for (int i = 0; ok && i < CONFIG_N; i++) {
-        char v[256] = "";
-        toolsReadConfig(ini->tmp, SECTION(i), keys[i], v, "");
-        ok = !(BIT(i) & up.ask && KEPT(i) && v[0]);
-    }
-    for (int bit = 1; ok && bit < 4; bit <<= 1) { /* and each section it took them from marked */
-        char v[256] = "";
-        if (bit & up.ask) toolsReadConfig(ini->tmp, SECTION(bit >> 1), "SECRETS", v, "");
-        ok = !(bit & up.ask) || !strcmp(v, "1");
-    }
-    if (ok) ok = !rename(ini->tmp, ini->file);
+    if (ok) ok = strip_checked(ini->tmp) && !rename(ini->tmp, ini->file);
     if (ok) ok = sync_file(ini->file);
     if (f && !ok) unlink(ini->tmp);
     if (p) memset(p, 0, size), free(p);

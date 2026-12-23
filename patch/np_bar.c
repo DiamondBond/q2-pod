@@ -162,6 +162,33 @@ static void home_clock(widget_t *bar, int left) {
         widget_move_resize(clock, x, I(clock, W_Y), I(clock, W_W), I(clock, W_H));
 }
 
+/* The title of top, a page under a bar without its own label: Now Playing's, Cover Flow's or
+ * Home's into named, else its hidden navbar's; 0 for none. */
+static const unsigned *page_words(widget_t *top, unsigned named[48]) {
+    widget_t *nav = widget_lookup(top, "view_navbar", 0), *t = (void *)0;
+    if (nav && !widget_get_visible(nav)) {
+        t = widget_lookup(nav, "scrlabel_title", 0);
+        if (!t && widget_count_children(nav)) t = widget_get_child(nav, 0);
+        if (t && tk_strcmp(widget_get_type(t), "hscroll_label")) t = (void *)0;
+    }
+    const char *word = top == st.np_win ? tr("Now Playing")
+                       : !tk_strcmp(widget_get_prop_str(top, "name", ""), "coverflow_page")
+                           ? tr("Cover Flow")
+                           : (const char *)0;
+    if (word) wide_text(named, 48, word);
+    const unsigned *title = word ? named : t ? widget_get_text(t) : (void *)0;
+    if (title && !*title) title = (void *)0;
+    static const unsigned null_name[] = { '(', 'n', 'u', 'l', 'l', ')', 0 };
+    const unsigned *a = title, *b = null_name; /* stock's "%s" of a NULL name: no title */
+    while (a && *a && *a == *b) ++a, ++b;
+    if (a && !*a && !*b) title = (void *)0;
+    if (home_menu(top)) {
+        wide_text(named, 48, coverflow_home_title());
+        title = named;
+    }
+    return title;
+}
+
 /* Time in Title off: the bar's centre names the page in front, as an iPod's, in Modern's bold:
  * Now Playing or Cover Flow, Home by coverflow_home_title (Q2 Pod; nothing with Show Wordmark off,
  * and no clock either way), else stock's title in the page's hidden navbar (scrlabel_title, or a
@@ -176,7 +203,7 @@ static void home_clock(widget_t *bar, int left) {
  * which drops the label's invalidate, so bar_repaint follows; the clock waits for its timer. */
 void bar_title(widget_t *bar, widget_t *top) {
     static const unsigned none = 0;
-    unsigned named[48]; /* Now Playing's, Cover Flow's or Home's title, read below its block */
+    unsigned named[48]; /* page_words' title, read below */
     widget_t *page = page_of(top);
     static int bare; /* a page with no clock in front (above); the last one's with none found */
     if (page) {
@@ -227,30 +254,9 @@ void bar_title(widget_t *bar, widget_t *top) {
     if (!top || tk_strcmp(widget_get_type(top), "window")) return;
     widget_t *label = widget_lookup(bar, "label_clock", 1);
     if (!label) return;
-    const unsigned *title = bare ? &none : (void *)0; /* USB's: an empty title, so no clock */
-    if (!clock_on && !bare) {
-        widget_t *nav = widget_lookup(top, "view_navbar", 0), *t = (void *)0;
-        if (nav && !widget_get_visible(nav)) {
-            t = widget_lookup(nav, "scrlabel_title", 0);
-            if (!t && widget_count_children(nav)) t = widget_get_child(nav, 0);
-            if (t && tk_strcmp(widget_get_type(t), "hscroll_label")) t = (void *)0;
-        }
-        const char *word = top == st.np_win ? tr("Now Playing")
-                           : !tk_strcmp(widget_get_prop_str(top, "name", ""), "coverflow_page")
-                               ? tr("Cover Flow")
-                               : (const char *)0;
-        if (word) wide_text(named, 48, word);
-        title = word ? named : t ? widget_get_text(t) : (void *)0;
-        if (title && !*title) title = (void *)0;
-        static const unsigned null_name[] = { '(', 'n', 'u', 'l', 'l', ')', 0 };
-        const unsigned *a = title, *b = null_name; /* stock's "%s" of a NULL name: no title */
-        while (a && *a && *a == *b) ++a, ++b;
-        if (a && !*a && !*b) title = (void *)0;
-        if (home_menu(top)) {
-            wide_text(named, 48, coverflow_home_title());
-            title = named;
-        }
-    }
+    const unsigned *title = bare       ? &none /* USB's: an empty title, so no clock */
+                            : clock_on ? (void *)0
+                                       : page_words(top, named);
     if (!title && home_only && !clock_on) title = &none;
     if (!title) {
         if (!st.bar_titled) return;
@@ -291,11 +297,7 @@ void slider_knobless(widget_t *slider) {
         widget_set_prop_int(slider, knob[i], 0);
 }
 
-/* Scrub (docs/internals.md#scrub-ipod) follows stock's own key seek (0x541b20): the page's 250 ms
- * timer stops, the slider and label_playtime preview the target, player_seek_time commits it once
- * on exit in track seconds (it adds a CUE track's start), and the timer restarts. */
-/* The accent's light tone (Minimal's own accent: MINIMAL_FILL) fills the progress bar in every
- * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */
+/* A plain slider's fill in color, in every state a touch passes through, and no knob. */
 void slider_fill(widget_t *slider, unsigned color) {
     static const char *const fill[] = { "style:normal:fg_color", "style:pressed:fg_color",
                                         "style:over:fg_color", "style:focused:fg_color" };
@@ -311,6 +313,8 @@ static int track_height(int h) {
     }
     return h;
 }
+/* The accent's light tone (Minimal's own accent: MINIMAL_FILL) fills the progress bar in every
+ * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */
 void np_fill(int scrub) {
     if (!st.np_slider) return;
     slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));

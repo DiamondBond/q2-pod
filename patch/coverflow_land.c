@@ -48,6 +48,27 @@ void land_quad(const int from[4], const int to[3], int ms, int len, int travel, 
     for (int j = 0; j < 8; ++j) q[j] += (ks[j] - end[j]) * u;
 }
 
+/* land_frame's ground while it is opaque: the paper, and the shelf parted as the flip leaves it,
+ * faded to the paper from out_at over out_ms. */
+static void land_shelf(unsigned *d, int pitch, int ms, const land_t *L) {
+    int rows = FLIP_H + L->top;
+    int f = ms <= L->out_at               ? 0
+            : ms >= L->out_at + L->out_ms ? 256
+                                          : 256 * (ms - L->out_at) / L->out_ms;
+    for (int y = 0; y < rows; ++y) {
+        unsigned *o = d + y * pitch;
+        int sy = y - L->top; /* the shelf's row */
+        for (int x = 0; x < CF_VIEW_W; ++x) {
+            int at = x < CF_CX ? x + FLIP_PART : x - FLIP_PART; /* parted */
+            o[x] =
+                L->shelf && sy >= 0 && sy < cfs.view_h &&
+                        (x < CF_CX - FLIP_PART || x >= CF_CX + FLIP_PART)
+                    ? tilt_mix(L->shelf[sy * CF_VIEW_W + at], L->paper, (unsigned)f) | 0xff000000u
+                    : L->paper;
+        }
+    }
+}
+
 /* The landing's frame at ms into d (CF_VIEW_W x (FLIP_H + top)). Before np_at, 1, opaque, all of
  * it: the paper, the shelf parted as the flip leaves it and faded to the paper from out_at over
  * out_ms, the face and its reflection. Then 0: in box only the face and its reflection, over alpha
@@ -92,23 +113,9 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
     box[2] = (box[2] > CF_VIEW_W ? CF_VIEW_W : box[2]) - box[0];
     box[3] = (box[3] > rows ? rows : box[3]) - box[1];
     box[2] = box[2] < 0 ? 0 : box[2], box[3] = box[3] < 0 ? 0 : box[3]; /* off the frame, edge on */
-    if (opaque) {
-        int f = ms <= L->out_at               ? 0
-                : ms >= L->out_at + L->out_ms ? 256
-                                              : 256 * (ms - L->out_at) / L->out_ms;
-        for (int y = 0; y < rows; ++y) {
-            unsigned *o = d + y * pitch;
-            int sy = y - L->top; /* the shelf's row */
-            for (int x = 0; x < CF_VIEW_W; ++x) {
-                int at = x < CF_CX ? x + FLIP_PART : x - FLIP_PART; /* parted */
-                o[x] = L->shelf && sy >= 0 && sy < cfs.view_h &&
-                               (x < CF_CX - FLIP_PART || x >= CF_CX + FLIP_PART)
-                           ? tilt_mix(L->shelf[sy * CF_VIEW_W + at], L->paper, (unsigned)f) |
-                                 0xff000000u
-                           : L->paper;
-            }
-        }
-    } else
+    if (opaque)
+        land_shelf(d, pitch, ms, L);
+    else
         for (int y = box[1]; y < box[1] + box[3]; ++y)
             memset(d + y * pitch + box[0], 0, (unsigned)box[2] * 4);
     if (w < 16 || !t) return landed ? 2 : opaque; /* edge on */
@@ -127,13 +134,11 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
             int r0 = p > y1 ? p : y1, r1 = p + 256 < end ? p + 256 : end, wf = 0, wr = 0;
             unsigned fc = 0, rc = 0, *o = d + y * pitch + x;
             if (f1 > f0) { /* the face's, its rows a step apart */
-                int v = ((p + 128 - y0) >> 4) * step >> 20;
-                fc = t[(v < 0 ? 0 : v < ah ? v : ah - 1) * aw + col];
+                fc = t[texel_row(p, y0, step, ah) * aw + col];
                 wf = fc >> 24 ? (f1 - f0) * cx >> 8 : 0;
             }
             if (r1 > r0) { /* the reflection's, as far under the bottom as the texel is above it */
-                int v = ((p + 128 - y1) >> 4) * step >> 20;
-                rc = t[(ah - 1 - (v < 0 ? 0 : v < ah ? v : ah - 1)) * aw + col];
+                rc = t[(ah - 1 - texel_row(p, y1, step, ah)) * aw + col];
                 wr = (r1 - r0) * (ra * (fade - ((r0 + r1) >> 1) + y1) / fade) >> 8;
                 wr = wr * cx >> 8;
             }

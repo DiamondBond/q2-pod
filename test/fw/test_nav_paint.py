@@ -2278,6 +2278,13 @@ def test_over_now_playing_the_volume_takes_the_times_band(fw, world, st):
     assert [(t, r, f[1]) for t, r, _, f in canvas.texts] == [('Volume 37', (0, 270, 375, 16), O['NP_TIMES_PX'])]
 
 
+def test_now_playing_shows_the_volume_in_the_menu_language(fw, world, st):
+    theme(fw, MINIMAL, LANG='de')
+    Files(fw, {'/mnt/data/q2-lang-de.tsv': 'Volume\tVolume\tLautstärke\n'.encode()})
+    dialog, *_ = volume(fw, world, st, 37, under='playing_page', np=True)
+    assert [t for t, *_ in vol_paint(fw, dialog).texts] == ['Lautstärke 37']
+
+
 @pytest.mark.parametrize('level', [20, 80])
 def test_over_classic_s_now_playing_speakers_take_the_times_places(fw, world, st, level):
     theme(fw, CLASSIC)

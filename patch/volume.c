@@ -75,6 +75,59 @@ static void clear_box(widget_t *top, canvas_t *canvas, const rect_t *r) {
     theme_pictures_volume(top, canvas, r);
 }
 
+/* Classic's panel in area: the rows painter's gloss between two speakers. */
+static void vol_gloss(widget_t *top, canvas_t *canvas, const rect_t *area, int level, int max) {
+    int L = ipod_light(), bx = 68, bw = 243, y = 271;
+    paint_panel(top, canvas, area, "classic_light_panel_shadow", 0);
+    paint_rows_bar(canvas, bx, y, bw, 17, vol_part(bw, level, max));
+    limit_mark(canvas, RGBA(scheme()->ink), bx, bw, y + 17, max);
+    paint_art(top, canvas, L ? "classic_light_spk_quiet_l" : "classic_light_spk_quiet_d", 52,
+              y + 2);
+    paint_art(top, canvas, L ? "classic_light_spk_loud_l" : "classic_light_spk_loud_d", 317, y + 2);
+}
+
+/* The flat panel in area: the toast's box, a thin white bar between two white speakers. */
+static void vol_flat(widget_t *top, canvas_t *canvas, rect_t *area, int level, int max) {
+    rect_t track = { area->x + 40, area->y + area->h / 2 - 2, area->w - 92, 4 }, on = track;
+    on.w = vol_part(track.w, level, max);
+    if (on.w && on.w < 4) on.w = 4; /* the least it shows is its own round ends */
+    flat_box(canvas, area, TOAST_RGBA, 12);
+    round_fill(canvas, &track, 0x6b6b6b, 2);
+    if (on.w) round_fill(canvas, &on, 0xffffff, 2);
+    limit_mark(canvas, RGBA(0xffffff), track.x, track.w, track.y + track.h, max);
+    paint_art(top, canvas, FLAT_ART "spk_quiet", area->x + 16, area->y + 17);
+    paint_art(top, canvas, FLAT_ART "spk_loud", area->x + area->w - 38, area->y + 17);
+}
+
+/* The volume as a percentage where the page dots are: they are hidden, not papered over,
+ * since the art's reflection runs under them, and vol_poll (the restore's only way back, so
+ * not without it) repaints the page without them: a paint's own invalidate is lost. */
+static void vol_percent(widget_t *top, canvas_t *canvas, int px, int level, int max) {
+    unsigned s[4], k; /* "100%" */
+    widget_t *dots = widget_lookup(st.np_win, "slide_indicator1", 1);
+    if (!dots || !vd.vol_timer) return;
+    if (dots != vd.vol_dots && !card_dots_hidden()) {
+        if (!widget_get_visible(dots)) return;
+        widget_set_visible(vd.vol_dots = dots, 0, 0);
+        vd.vol_drawn = -1;
+        return;
+    }
+    int dy = I(st.np_win, W_Y) - I(top, W_Y), cent = np_centred();
+    if (!px) px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
+    int y = dy + I(P(dots, W_PARENT), W_Y) + I(dots, W_Y) + I(dots, W_H) / 2;
+    rect_t pct = { 0, y - px / 2 - (cent ? 0 : 2), I(st.np_win, W_W), px + 4 }, clip;
+    pct.y = clamp_step(dy, dy + I(st.np_win, W_H) - pct.h, pct.y);
+    k = put_num(s, (unsigned)vol_part(100, level, max));
+    s[k++] = '%';
+    /* White, which the text setter (ui_ink) flips to the ink on Light Mode's paper, as the
+     * image hook flips the speakers: flipped here too, it came back white on white. */
+    draw_centred(canvas, s, k, &pct, px, RGBA(0xffffff));
+    /* A repaint of the bar's rows alone (stock's, or the page's of its times) leaves the old
+     * number above them: vol_poll then repaints it whole, so the number follows the bar. */
+    canvas_get_clip_rect(canvas, &clip);
+    if (clip.y > pct.y || clip.y + clip.h < pct.y + pct.h) vd.vol_drawn = -1;
+}
+
 #define VOL_CL_X 28 /* Classic's and the flat panel: its ring and corners clear the glass */
 /* The volume, drawn by stock's dialog/volume_dialog itself: transparent and full-screen (its
  * dimming highlight removed at build time, tools/ipod.py), it opens on the wheel's volume and
@@ -159,35 +212,14 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     vd.vol_drawn = level;
     if (!vd.vol_timer) vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
     if (!beside) dots_back();
-    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), s[12] = { 'V', 'o', 'l', 'u', 'm', 'e', ' ' },
-             k = np ? 7 : 0;
-    if (qs) { /* no number */
-        quick_vol_flat(top, canvas, qs_dy, level, max);
-        stock_canvas_set_fill_color(canvas, fill);
-        return;
-    }
-    if (gloss) { /* no number */
-        int L = ipod_light(), bx = 68, bw = 243, y = 271;
-        paint_panel(top, canvas, &area, "classic_light_panel_shadow", 0);
-        paint_rows_bar(canvas, bx, y, bw, 17, vol_part(bw, level, max));
-        limit_mark(canvas, RGBA(scheme()->ink), bx, bw, y + 17, max);
-        paint_art(top, canvas, L ? "classic_light_spk_quiet_l" : "classic_light_spk_quiet_d", 52,
-                  y + 2);
-        paint_art(top, canvas, L ? "classic_light_spk_loud_l" : "classic_light_spk_loud_d", 317,
-                  y + 2);
-        stock_canvas_set_fill_color(canvas, fill);
-        return;
-    }
-    if (flat) { /* no number */
-        rect_t track = { area.x + 40, area.y + area.h / 2 - 2, area.w - 92, 4 }, on = track;
-        on.w = vol_part(track.w, level, max);
-        if (on.w && on.w < 4) on.w = 4; /* the least it shows is its own round ends */
-        flat_box(canvas, &area, TOAST_RGBA, 12);
-        round_fill(canvas, &track, 0x6b6b6b, 2);
-        if (on.w) round_fill(canvas, &on, 0xffffff, 2);
-        limit_mark(canvas, RGBA(0xffffff), track.x, track.w, track.y + track.h, max);
-        paint_art(top, canvas, FLAT_ART "spk_quiet", area.x + 16, area.y + 17);
-        paint_art(top, canvas, FLAT_ART "spk_loud", area.x + area.w - 38, area.y + 17);
+    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
+    if (qs || gloss || flat) { /* no number */
+        if (qs)
+            quick_vol_flat(top, canvas, qs_dy, level, max);
+        else if (gloss)
+            vol_gloss(top, canvas, &area, level, max);
+        else
+            vol_flat(top, canvas, &area, level, max);
         stock_canvas_set_fill_color(canvas, fill);
         return;
     }
@@ -223,33 +255,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (beside) {
         vol_end(top, canvas, "classic_light_vol_lo", lo.x + lo.w, 1, &bar);
         vol_end(top, canvas, "classic_light_vol_hi", hi.x, 0, &bar);
-        /* The volume as a percentage where the page dots are: they are hidden, not papered over,
-         * since the art's reflection runs under them, and vol_poll (the restore's only way back, so
-         * not without it) repaints the page without them: a paint's own invalidate is lost. */
-        widget_t *dots = widget_lookup(st.np_win, "slide_indicator1", 1);
-        if (!dots || !vd.vol_timer) return;
-        if (dots != vd.vol_dots && !card_dots_hidden()) {
-            if (!widget_get_visible(dots)) return;
-            widget_set_visible(vd.vol_dots = dots, 0, 0);
-            vd.vol_drawn = -1;
-            return;
-        }
-        int dy = I(st.np_win, W_Y) - I(top, W_Y), cent = np_centred();
-        if (!px) px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
-        int y = dy + I(P(dots, W_PARENT), W_Y) + I(dots, W_Y) + I(dots, W_H) / 2;
-        rect_t pct = { 0, y - px / 2 - (cent ? 0 : 2), I(st.np_win, W_W), px + 4 }, clip;
-        pct.y = clamp_step(dy, dy + I(st.np_win, W_H) - pct.h, pct.y);
-        k = put_num(s, (unsigned)vol_part(100, level, max));
-        s[k++] = '%';
-        /* White, which the text setter (ui_ink) flips to the ink on Light Mode's paper, as the
-         * image hook flips the speakers: flipped here too, it came back white on white. */
-        draw_centred(canvas, s, k, &pct, px, RGBA(0xffffff));
-        /* A repaint of the bar's rows alone (stock's, or the page's of its times) leaves the old
-         * number above them: vol_poll then repaints it whole, so the number follows the bar. */
-        canvas_get_clip_rect(canvas, &clip);
-        if (clip.y > pct.y || clip.y + clip.h < pct.y + pct.h) vd.vol_drawn = -1;
+        vol_percent(top, canvas, px, level, max);
         return;
     }
+    unsigned s[40], k = 0;
+    if (np) k = wide_text(s, 32, tr("Volume")), s[k++] = ' ';
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));
     draw_centred(canvas, s, k, &text, px ? px : NP_TIMES_PX, 0xffffffff);
 }

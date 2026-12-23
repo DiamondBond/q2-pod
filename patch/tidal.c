@@ -654,11 +654,8 @@ static int au_at(const char *id) {
  * the playing Tidal track (isFav_playing, which Now Playing's update draws for a 0xf1 queue) with
  * it; its new state, or -2 when the card didn't take the press, the heart left as it was. */
 int app_fav(void) {
-    void *q = P(mcl_pdeqplaylist, 0);
-    int pos = I(MCL_POS, 0);
-    void *r = *(volatile int *)MCL_TYPE == 0xf1 && q && pos >= 0 && pos < (int)deque_size(q)
-                  ? deque_at(q, (unsigned)pos)
-                  : 0;
+    unsigned pos, n;
+    void *r = *(volatile int *)MCL_TYPE == 0xf1 ? queue_now(&pos, &n) : 0;
     const char *id = r ? P(r, REC_TIDAL_ID) : 0;
     char item[AU_ITEM] = "", app[sizeof au.app];
     pthread_mutex_lock(au.lock);
@@ -691,11 +688,8 @@ void app_fav_load(void) {
  * Tidal or local queue, an older one, or one that didn't ask. The record is the 0xf1 queue's at
  * MCL_POS, as get_tidal_trackurl finds it. */
 int app_urls_at(void) {
-    void *q = P(mcl_pdeqplaylist, 0);
-    int pos = I(MCL_POS, 0);
-    void *r = I(MCL_TYPE, 0) == 0xf1 && q && pos >= 0 && pos < (int)deque_size(q)
-                  ? deque_at(q, (unsigned)pos)
-                  : 0;
+    unsigned pos, n;
+    void *r = I(MCL_TYPE, 0) == 0xf1 ? queue_now(&pos, &n) : 0;
     pthread_mutex_lock(au.lock);
     int at = au.now ? au_at(r ? P(r, REC_TIDAL_ID) : 0) : -1;
     pthread_mutex_unlock(au.lock);
@@ -734,7 +728,9 @@ typedef struct {
  * job started meanwhile (the app's wait) mustn't take the PCM from it; one that didn't wait
  * goes as before. Stock's own player isn't asked: an earlier URL still inside stock's start lands
  * after app_track's mclStop. */
-static int au_other(void) { return (media_owner() > 1 && media_playing()) || addon_game_audio(); }
+static int au_other(void) {
+    return (media_owner() > OWNER_LOCAL && media_playing()) || addon_game_audio();
+}
 
 static void *app_start(void *arg) {
     au_job *j = arg;
@@ -833,9 +829,8 @@ extern int stock_tidaltrack_trampoline(void *a, void *b, void *c, void *d);
  * Playing) wakes the stream thread, after stock has set its flag (0x484198); a card app's is
  * answered here (app_track) and never reaches stock's. */
 int ringnav_tidal_track(void *a, void *b, void *c, void *d) {
-    void *q = P(mcl_pdeqplaylist, 0);
-    int pos = I(MCL_POS, 0);
-    void *r = q && pos >= 0 && pos < (int)deque_size(q) ? deque_at(q, (unsigned)pos) : 0;
+    unsigned pos, n;
+    void *r = queue_now(&pos, &n);
     const char *id = r ? P(r, REC_TIDAL_ID) : 0;
     /* A song to play comes before one Download All asked for: the fetch in flight's answer
      * tidal_play passes over (dropped), its flag is cleared, which stock raises again for its own
@@ -881,7 +876,9 @@ void tidal_pause_downloads(void) {
     ++td.cleared, ++td.gen, td.job = 0;
     all_drop();
     pthread_mutex_unlock(td.lock);
-    if (len) blob_io(PAUSED_IDS, PAUSED_IDS ".tmp", ids, len, 1);
+    /* the folder and the new name synced too, as a kept copy's: the power may go now */
+    if (len && blob_io(PAUSED_IDS, PAUSED_IDS ".tmp", ids, len, 1))
+        sync_file(TIDAL_DIR), sync_file(PAUSED_IDS);
     free(ids);
 }
 

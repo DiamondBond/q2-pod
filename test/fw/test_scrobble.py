@@ -533,6 +533,7 @@ def test_linking_a_card_without_the_file_writes_its_section_first(fw):
     adds the key, then the upload starts with that key."""
     app_pair(fw, key=b'key', secret=b'sec')
     made = []
+    fw.var('fw_errno', C.c_int).value = 2  # ENOENT
     fw.mock('fw_access', lambda path, mode, *_: -1)
     fw.mock('fw_fopen', lambda path, mode, *_: made.append([C.string_at(path), C.string_at(mode), b'']) or 0x6000)
     fw.mock('fw_fwrite', lambda p, size, n, f, *_: made[-1].__setitem__(2, made[-1][2] + C.string_at(p, size * n)) or n)
@@ -540,6 +541,16 @@ def test_linking_a_card_without_the_file_writes_its_section_first(fw):
     link = Link(fw, {})
     assert link.poll() == 0 and link.writes == SAVED and link.linked()
     assert made[0] == [b'/mnt/mmc/.q2/data/scrobble.ini', b'wb', b'[LASTFM]\n']
+
+
+def test_linking_over_a_file_that_cannot_be_looked_up_leaves_it_alone(fw):
+    """A card error on the lookup doesn't say the file is missing: it is never opened to be written anew."""
+    app_pair(fw, key=b'key', secret=b'sec')
+    fw.var('fw_errno', C.c_int).value = 5  # EIO
+    fw.mock('fw_access', lambda path, mode, *_: -1)
+    link = Link(fw, {}, write='refused')
+    assert link.poll() == 0 and link.shown() == REFUSED
+    assert not [c for c in fw.calls('fw_fopen') if C.string_at(c[1][1]).startswith(b'w')]
 
 
 def test_link_signs_both_calls_and_only_the_exchange_sends_the_token(fw):

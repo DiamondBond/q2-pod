@@ -206,7 +206,7 @@ void rate_album_favs(void *album, int on) {
 /* The playing local track (the queue menu's types), or 0. */
 static void *rate_track(void) {
     unsigned at, n, type = (unsigned)MCL(MCL_TYPE);
-    if (type != 1 && (type & 0xf000) != 0xf000) return (void *)0;
+    if (!local_class(type)) return (void *)0;
     return queue_now(&at, &n);
 }
 
@@ -806,6 +806,9 @@ int ratings_menu(void *ctx, event_t *event) {
 typedef struct {
     unsigned *words, *bits, n; /* the ratings still to find, their hearts in the low bits */
 } rc_table;
+/* rc.table, the pass's step: My Fav's keys, the card's lines (twice for a copy that wins), My Fav's
+ * rows that copy lacks taken out; then this Q2's copy, from My Fav's rows and songtable's. */
+enum { RC_UNFAV = -3, RC_KEYS, RC_CARD, RC_MYFAV, RC_SONGS };
 static struct {
     void *db;
     rc_table rated[3]; /* songs, albums, artists */
@@ -919,9 +922,9 @@ static int rc_row(void *ctx, int n, char **v, char **c) {
     rc.last = atoi(v[0]), rc.rows++;
     if (!v[1]) return 0;
     int cue = v[2] ? atoi(v[2]) : 0, hearts;
-    if (rc.table < 0) /* My Fav's keys, for the card's lines */
+    if (rc.table == RC_KEYS) /* My Fav's keys, for the card's lines */
         return !rc_append(&rc.fav, &rc.favs, listen_path(v[1], cue) | 7);
-    if (!rc.table) { /* My Fav's: 5, whatever is kept for it */
+    if (rc.table == RC_MYFAV) { /* My Fav's: 5, whatever is kept for it */
         rc_take(RATE_SONGS, listen_path(v[1], cue));
         rc_song(v[1], 5, cue);
         return rc.oom;
@@ -1022,6 +1025,7 @@ static void rc_write(int whole) {
             if (backup) rename(paths->backup, paths->file);
             goto failed;
         }
+        sync_file(paths->file); /* its new name too; its data was synced before the rename */
     }
     unsigned mine[4] = { hash_bytes(FNV_SEED, (const unsigned char *)rc.out, rc.len), rc.len,
                          rc.mine[2], (unsigned)whole };
@@ -1055,7 +1059,7 @@ static int rc_rated(int k) {
 /* This Q2's copy begun: the rated to find, the header and the Unknown Album card. */
 static void rc_begin(void) {
     int unknown[REC_CUE_END / 4 + 1] = { 0 }, hearts;
-    rc.table = rc.last = 0;
+    rc.table = RC_MYFAV, rc.last = 0;
     rc.out = calloc(rc.cap = RC_GROW, 1);
     if (!rc.out || !rc_rated(RATE_SONGS) || !rc_rated(RATE_ALBUMS) || !rc_rated(RATE_ARTISTS)) {
         rc_end();
@@ -1086,7 +1090,7 @@ static void rc_start(void) {
         return;
     }
     if (rc.file[1] && memcmp(rc.file, rc.mine, sizeof rc.file))
-        rc.table = -2; /* My Fav's keys first, then the card's lines */
+        rc.table = RC_KEYS; /* My Fav's keys first, then the card's lines */
     else
         rc_begin();
 }
@@ -1292,7 +1296,7 @@ static void rc_lines(void) {
     int brake = rc.favs >= RC_BRAKE && rc.gots[3] * 2 < rc.favs;
     if (!rc.behind && !rc.over && !brake && !rc.changed && rc.pos == rc.file[1] &&
         rc.pos < RC_MAX && rc.mine[3] && rc.mark) {
-        rc.table = rc.apply++ ? -3 : -1, rc.pos = 0, rc.last = 0;
+        rc.table = rc.apply++ ? RC_UNFAV : RC_CARD, rc.pos = 0, rc.last = 0;
         return;
     }
     rc_added();
@@ -1378,30 +1382,30 @@ static void rc_page(void) {
         return;
     }
     if (time_now_ms() - st.last_input < RC_QUIET_MS) return;
-    if (rc.table == -1 || rc.table == -3) {
-        rc.table < -1 ? rc_unfav() : rc_lines();
+    if (rc.table == RC_CARD || rc.table == RC_UNFAV) {
+        rc.table == RC_UNFAV ? rc_unfav() : rc_lines();
         return;
     }
     tk_snprintf(
         sql, sizeof sql,
         "select id,fileurl,time,album,albumsonger,songer from %s where id>%d order by id limit %d",
-        rc.table > 0 ? "songtable" : "myfav", rc.last, RC_PAGE);
+        rc.table == RC_SONGS ? "songtable" : "myfav", rc.last, RC_PAGE);
     rc.rows = 0;
     if (sqlite3_exec(rc.db, sql, rc_row, 0, 0)) {
         rc_end();
         return;
     }
     int more = rc.rated[RATE_SONGS].n || rc.rated[RATE_ALBUMS].n || rc.rated[RATE_ARTISTS].n;
-    if (rc.rows == RC_PAGE && (rc.table <= 0 || more)) return;
-    if (rc.table < 0) { /* My Fav's keys read: the card's lines next, over the tables read in */
+    if (rc.rows == RC_PAGE && (rc.table != RC_SONGS || more)) return;
+    if (rc.table == RC_KEYS) { /* My Fav's keys read: the card's lines, over the tables read in */
         qsort(rc.fav, rc.favs, sizeof *rc.fav, key_cmp);
-        rc.table = -1;
+        rc.table = RC_CARD;
         for (int k = 0; rc.db && k < 3; k++)
             if (!rates_load(k, &ra.rate_fails[k])) rc_end();
         return;
     }
-    if (!rc.table && more) {
-        rc.table = 1;
+    if (rc.table == RC_MYFAV && more) {
+        rc.table = RC_SONGS;
         rc.last = rc.rows = 0;
         /* no songtable before the first scan: My Fav's alone, still worth a copy */
         if (sqlite3_exec(rc.db, "select 1 from sqlite_master where name='songtable'", rc_exists, 0,

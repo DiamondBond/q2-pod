@@ -75,6 +75,9 @@ static void adopt(player_state *s) {
 }
 
 #define AF_CONTROL_REINIT 0x10000100
+#define AF_CONTROL_COMMAND_LINE 0x20000300
+#define AF_CONTROL_EQUALIZER_GAIN 0x40001d00 /* set; | 1 gets */
+#define AF_FORMAT_FLOAT_LE 0x1d
 static int control(af_instance *af, int command, void *arg) {
     player_state *s = af->setup;
     if (command == AF_CONTROL_REINIT) {
@@ -90,15 +93,15 @@ static int control(af_instance *af, int command, void *arg) {
         peq_load_active(&s->preset);
         peq_reset(&s->dsp, in->rate, in->nch, &s->preset);
         s->fresh = 1;
-        af->data->format = 0x1d;
+        af->data->format = AF_FORMAT_FLOAT_LE;
         af->data->bps = 4;
-        if (in->format != 0x1d || in->bps != 4) {
+        if (in->format != AF_FORMAT_FLOAT_LE || in->bps != 4) {
             *in = *af->data;
             return 0;
         }
         return 1;
     }
-    if (command == 0x40001d00 || command == 0x40001d01) {
+    if ((command & ~1) == AF_CONTROL_EQUALIZER_GAIN) {
         struct {
             float *gain;
             int channel;
@@ -114,7 +117,7 @@ static int control(af_instance *af, int command, void *arg) {
         }
         return 1; /* Stock graphic gains never reach the replacement DSP. */
     }
-    if (command == 0x20000300) return 1;
+    if (command == AF_CONTROL_COMMAND_LINE) return 1;
     return -1;
 }
 
@@ -205,8 +208,8 @@ static struct {
 } xf;
 static int xf_ids;
 
-/* An int demo writes (XFADE_FILE, MONO_FILE), mapped read-only, looked for once a second of audio
- * until the file appears; 0 till then, or below. */
+/* An int demo writes in /tmp (XFADE_FILE, MONO_FILE and the like), mapped read-only, looked for
+ * once a second of audio until the file appears; 0 till then, or below. */
 typedef struct {
     volatile int *f;
     unsigned wait;
@@ -500,7 +503,7 @@ static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigne
 
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
-    if (data && data->len > 0 && data->format == 0x1d && data->bps == 4 &&
+    if (data && data->len > 0 && data->format == AF_FORMAT_FLOAT_LE && data->bps == 4 &&
         data->nch == s->dsp.channels && data->rate == s->dsp.rate &&
         !(data->len % (4 * data->nch))) {
         unsigned frames = (unsigned)data->len / (4 * data->nch);
@@ -953,9 +956,6 @@ static void ao_cut(void) { /* a press during ao_init's drain, on the command thr
 #define DAC_FD (*(volatile int *)0xb22964u)
 #define DAC_MUTED (*(volatile int *)0xb12954u)
 static void dac_preroll(void *pcm, unsigned ms);
-/* Whether PRESS_FILE holds a fresh stamp, each used once, so a short track's natural change after
- * the press's own start doesn't wait. Stale, from the future, 0 or no file: no. Read only at these
- * sites, never per block. */
 static int stamp_read(const char *path) { /* demo's word in a /tmp file; 0 without one */
     int at = 0, fd = open(path, 0);       /* O_RDONLY */
     if (fd < 0) return 0;
@@ -963,6 +963,9 @@ static int stamp_read(const char *path) { /* demo's word in a /tmp file; 0 witho
     close(fd);
     return at;
 }
+/* Whether PRESS_FILE holds a fresh stamp, each used once, so a short track's natural change after
+ * the press's own start doesn't wait. Stale, from the future, 0 or no file: no. Read only at these
+ * sites, never per block. */
 static int dac_word(int pressed) { /* odd: a press's stamp; even: start_mute's mark */
     static int seen;
     int at = stamp_read(PRESS_FILE);

@@ -528,7 +528,7 @@ def test_no_list_is_no_match(fw):
 
 
 def apps(fw, *lines):
-    """The Apps page's list, as shelf_sources filled it."""
+    """The App Store's list, as shelf_sources filled it."""
     table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
     n = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'\n'.join(lines), table, SH_MAX)
     fw.var('shelf_n', C.c_int).value = n
@@ -1565,7 +1565,7 @@ def app_rows(sh):
 
 
 class Page:
-    """The Apps page: its rows' text and toasts, with no thread run. Row 0 is Check for Updates, the apps under it
+    """The App Store: its rows' text and toasts, with no thread run. Row 0 is Check for Updates, the apps under it
     (app_rows)."""
     def __init__(self, fw, *lines):
         self.fw, self.text, self.toasts, self.props = fw, {}, [], {}

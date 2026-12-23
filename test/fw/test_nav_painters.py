@@ -2458,6 +2458,18 @@ def test_dac_boost_keeps_the_running_level_if_the_save_fails(fw, saved, shown):
     assert value(ui, boost) == shown and not fw.calls('stock_reboot_trampoline')
 
 
+def test_a_folder_root_that_cannot_be_saved_says_so_and_keeps_its_row(fw):
+    ui, win, view, _, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', FOLDERROOT=b'Music')
+    fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')['PLAY_LIBRARY']
+    playset(fw, ui, view)
+    fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    root, said = row(ui, view, 'Folder Root: Music'), []
+    fw.mock('navigator_to_with_context', lambda name, info, *_: said.append(C.string_at(info + 8)))
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    click(ui, root)  # the next root is the card itself
+    assert said == [b'Could not save setting'] and ui.text(label_of(root)) == 'Folder Root: Music'
+
+
 def test_artists_toggles_stocks_artist_type(fw):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
     fw.var('fw_ctx_artist_type', C.c_int).value = 1

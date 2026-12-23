@@ -190,23 +190,6 @@ void wheel_remote(int n) {
     }
 }
 
-/* main_loop_queue_event (tools/build.py QUEUE_LEAF): the one way into the UI loop's queue, for
- * every input thread, SyncLink's keys and idle requests alike; full, it drops its oldest event. The
- * touch thread (tslib_run, 0x639c00) posts an event of type 0 for every sample with no pressure
- * while it holds no finger down, which the loop hands the window manager as EVT_NONE. Twenty of
- * them would evict a queued release, and the wheel and Centre were dead until a tap (inferred).
- * They mean nothing, so they are not queued; everything else goes to stock's poster.
- *
- * Return's stop. A first Return only does its normal job: a thumb can slide from the ring to Return
- * and back with no lift, and a turn begun on Back carries on. One past WHEEL_ARM_MS after it is a
- * new first.
- *
- * A second one with WHEEL_STOP_TICKS ticks since the first, and ticks and frames still arriving,
- * stops the ticks until a real lift or a WHEEL_FRESH_MS gap in frames (wheel_sample), and tick_gate
- * refuses those queued. So under a ghost the first Return closes the volume bar or goes up, and the
- * second ends it. Here, at the press, so a stalled UI doesn't move it. ponytail: a real turn with
- * two rim presses within WHEEL_ARM_MS in one touch stops until its lift; nothing else ever limits a
- * turn. */
 /* The UI loop's idle (ui_loop.c ringnav_sleep) ends at an input. loop_woken is a futex word:
  * ringnav_queue_event sets it and wakes the UI thread once a key (a wheel tick is two) or, with the
  * screen on, a touch is in the queue, so the pass that follows dispatches it. Whatever else a
@@ -244,6 +227,23 @@ void loop_wait(unsigned ms) {
     loop_woken = 0;
 }
 
+/* main_loop_queue_event (tools/build.py QUEUE_LEAF): the one way into the UI loop's queue, for
+ * every input thread, SyncLink's keys and idle requests alike; full, it drops its oldest event. The
+ * touch thread (tslib_run, 0x639c00) posts an event of type 0 for every sample with no pressure
+ * while it holds no finger down, which the loop hands the window manager as EVT_NONE. Twenty of
+ * them would evict a queued release, and the wheel and Centre were dead until a tap (inferred).
+ * They mean nothing, so they are not queued; everything else goes to stock's poster.
+ *
+ * Return's stop. A first Return only does its normal job: a thumb can slide from the ring to Return
+ * and back with no lift, and a turn begun on Back carries on. One past WHEEL_ARM_MS after it is a
+ * new first.
+ *
+ * A second one with WHEEL_STOP_TICKS ticks since the first, and ticks and frames still arriving,
+ * stops the ticks until a real lift or a WHEEL_FRESH_MS gap in frames (wheel_sample), and tick_gate
+ * refuses those queued. So under a ghost the first Return closes the volume bar or goes up, and the
+ * second ends it. Here, at the press, so a stalled UI doesn't move it. ponytail: a real turn with
+ * two rim presses within WHEEL_ARM_MS in one touch stops until its lift; nothing else ever limits a
+ * turn. */
 int ringnav_queue_event(void *loop, const unsigned *r) {
     int (*post)(void *, const void *) =
         loop ? *(int (**)(void *, const void *))((char *)loop + LOOP_POST) : 0;
@@ -1028,7 +1028,7 @@ int ringnav_load(void *q, int at, int type) {
         /* Shuffle Albums/Folders end with any other queue; a repeat or Shuffle track mode carries
          * on */
         int drawn = s.grouping && s.order;
-        if ((drawn || (s.active && s.shuffle < 3)) && (type == 1 || (type & 0xf000) == 0xf000))
+        if ((drawn || (s.active && s.shuffle < 3)) && local_class(type))
             s.active = (drawn && keep_drawn()) || rebuild(0);
         else {
             s.active = 0;
@@ -1062,12 +1062,9 @@ int ringnav_mode(int mode) {
     /* player_initconfig re-applies the saved mode when hciplayer reconnects after a disconnect
      * (never on the first connection at boot): not a choice, so advanced play stays. */
     int initconfig = __builtin_return_address(0) == (void *)INITCONFIG_MODE_RET;
-    if (initconfig) {
-        /* A new hciplayer has no filter: peq_chain attaches again. With the EQ on,
-         * player_initconfig's own set_equalizer_value (0x521b28, before this call) has put it in
-         * already. */
-        if (!g_equalizer_flag) peq_chained = 0;
-    }
+    /* A new hciplayer has no filter: peq_chain attaches again. With the EQ on, player_initconfig's
+     * own set_equalizer_value (0x521b28, before this call) has put it in already. */
+    if (initconfig && !g_equalizer_flag) peq_chained = 0;
     if (s.restoring || initconfig) return stock_mode_trampoline(mode);
     unshuffle = 0; /* a mode choice outlasts Shuffle Songs */
     /* Stock Shuffle (2) on Shuffle Albums/Folders keeps the groups; any other mode ends them. */
@@ -1179,8 +1176,6 @@ static int change_restarts(int next) {
         return 1;
     return !next && M(MCL_MODE) == 2 && !M(MCL_LASTPOS);
 }
-/* A local queue's only: a DLNA controller or an online queue (0xf1, 0xf2) keeps stock's way. */
-static int local_class(int cls) { return cls == 1 || (cls & 0xf000) == 0xf000; }
 /* Shuffle (0) or Repeat (1) as a local queue plays: with advanced play off, what stock's Play Mode
  * does (List Play, Repeat One, Shuffle, which never ends, and Repeat All). */
 int playback_shown(int kind) {
@@ -1599,8 +1594,8 @@ void playback_save(void) {
      */
     int plain = !s.active;
     unsigned type = (unsigned)M(MCL_TYPE), pos = (unsigned)M(MCL_POS);
-    if (plain && ((!g_memory_play && !g_carmode) || !queue() ||
-                  (type != 1 && (type & 0xf000) != 0xf000) || airplayGetFlag() == 2)) {
+    if (plain && ((!g_memory_play && !g_carmode) || !queue() || !local_class(type) ||
+                  airplayGetFlag() == 2)) {
         s.dirty = 0;
         return;
     }
@@ -1812,8 +1807,8 @@ int ringnav_memory(void *out) {
     ok = ok && (list < 0 || h.type == PLAYLIST_QUEUE);
     /* No more songs than playback_save writes: a damaged header asks for no more memory than a
      * real snapshot takes (about 1 MB). */
-    ok = ok && (h.type == 1 || (h.type & 0xf000) == 0xf000) && h.n && h.n <= SAVE_LIMIT &&
-         h.pos < h.n && h.cursor < h.n && h.hn <= HISTORY_LIMIT &&
+    ok = ok && local_class(h.type) && h.n && h.n <= SAVE_LIMIT && h.pos < h.n && h.cursor < h.n &&
+         h.hn <= HISTORY_LIMIT &&
          (h.version == 2 ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
                          : h.npend <= PEND_LIMIT) &&
          h.shuffle < 5 && h.repeat < 6 && h.folder < 2 && h.elapsed <= 0x7fffffff &&

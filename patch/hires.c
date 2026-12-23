@@ -23,7 +23,7 @@ int hires_open(void *ctx, event_t *event) {
     if (view == 2)
         navigator_to_with_context("localmusic/allmusic_page", (void *)0xf002);
     else
-        shortcut_open(view + 1, 0, ctx, event); /* Home's Artists (1) and Albums (2) */
+        shortcut_open(SHORTCUT_ARTISTS + view, 0, ctx, event); /* Home's Artists, then Albums */
     widget_t *page = window_manager_get_top_window(wm);
     if (!page || page == before)
         hires_active = 0;

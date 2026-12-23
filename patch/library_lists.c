@@ -17,8 +17,6 @@ static struct {
     widget_t *sp_page;
 } ll __attribute__((section(".scratch")));
 
-extern int stock_dbquery_trampoline(const char *, const char *, void *, int);
-
 /* songs_unsorted(0)'s rows whose path is one of paths, in its order, in a deque of their own; 0
  * without memory for the SQL. One IN list: one table scan (`not indexed`: songtable_time_create's
  * order would cost a row seek per song) for any n. A snapshot's 999 paths make at most about 2 MB

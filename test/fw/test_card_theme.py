@@ -981,6 +981,12 @@ def test_the_tick_is_the_built_in_with_nothing_applied(fw, card):
     assert fw.fn('card_theme_on', C.c_int)() == 0
 
 
+def test_a_corners_line_alone_is_counted_and_ticked(fw, card):
+    card.files[DST] = theme_file(b'corners 8 4 2')
+    start(fw, THEME=INDEX['minimal'])
+    assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
+
+
 def test_a_pick_that_fails_two_starts_goes_and_its_theme_stays_on_the_card(fw, card, ct):
     """Its copy goes, not to the Studio's set-aside .bad, which stays; the next mount with no Studio file says nothing."""
     seen = toasts(fw)

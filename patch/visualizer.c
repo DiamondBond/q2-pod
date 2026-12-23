@@ -14,6 +14,7 @@
 #define VIS_H 186            /* tools/ipod.py NP_SLIDE_H, the page's height, from the lyrics' top */
 #define VIS_ART 88           /* the Halo's centre */
 #define VIS_ROWS 20          /* the Pulsar's lines, a tick each */
+#define VIS_REST_MS 1500     /* after the last sound, until all is at rest; a style's name shows as long */
 #define CONTOUR_LINES 18     /* the contour's ridgelines */
 #define CONTOUR_STEP 10      /* px between a ridgeline's points */
 #define CONTOUR_N ((VIS_W - 1) / CONTOUR_STEP + 2) /* its points: every step and the right edge */
@@ -146,6 +147,58 @@ void vis_reset(void) {
     cz.kick = 0;
 }
 
+static void spectrum_caps(float dt, unsigned now) {
+    for (int i = 0; i < VIS_BARS; ++i) {
+        if (bar(i) >= vz.peak[i]) {
+            vz.peak[i] = bar(i);
+            vz.fall[i] = 0;
+            vz.held[i] = now + VIS_HOLD_MS;
+        } else if ((int)(now - vz.held[i]) > 0) {
+            vz.fall[i] += VIS_GRAVITY * dt;
+            vz.peak[i] -= vz.fall[i] * dt;
+            if (vz.peak[i] < bar(i)) vz.peak[i] = bar(i);
+        }
+    }
+}
+
+/* A new line: the bands, tilted to the treble, over the RIDGE_SPAN under the running peak and
+ * squared, tapered to flat over each end's 22% by a raised cosine. A silent band stays flat. */
+static void pulsar_line(float dt) {
+    float *line = vz.ridge[vz.row = (vz.row + 1) % VIS_ROWS], top = vz.top - RIDGE_FALL * dt;
+    for (int b = 0; b < VIS_HALO; ++b)
+        if (vz.level[b] + RIDGE_TILT * (b - 31.5f) > top)
+            top = vz.level[b] + RIDGE_TILT * (b - 31.5f);
+    vz.top = top = top < RIDGE_LOW ? RIDGE_LOW : top;
+    float low = top + RIDGE_ROOM - RIDGE_SPAN;
+    for (int b = 0; b < VIS_HALO; ++b) {
+        float x = axis(b), edge = (x < 1 - x ? x : 1 - x) / 0.22f,
+              v = vz.level[b] ? (vz.level[b] + RIDGE_TILT * (b - 31.5f) - low) / RIDGE_SPAN : 0;
+        v = v < 0 ? 0 : v > 1 ? 1 : v;
+        line[b] = v * v * (edge < 1 ? 0.5f - 0.5f * cosf(TAU / 2 * edge) : 1);
+    }
+}
+
+/* A kick is the bass's rise, unsmoothed, 40 to 120 Hz, over the lowest of its last three
+ * frames, so an attack two or three frames share counts whole: 8.5 dB is a full lift
+ * (levels span VIS_FLOOR_DB). Under -15 dB it fades out, so quiet music kicks less, and a
+ * held bassline lifts nothing. It lifts at once and falls away in about a quarter second. */
+static void contour_kick(const float *target, float dt) {
+    float raw = 0;
+    for (int b = 0; b < 12; ++b) raw += target[b] / 12;
+    float floor = cz.last[0];
+    for (int i = 1; i < 3; ++i)
+        if (cz.last[i] < floor) floor = cz.last[i];
+    float gate = (raw - 0.35f) / 0.4f, hit = (raw - floor) * VIS_FLOOR_DB / 8.5f,
+          fall = cz.kick * (1 - dt * 5) - dt * 1.5f;
+    hit *= gate < 0 ? 0 : gate > 1 ? 1 : gate;
+    hit = hit > 1 ? 1 : hit;
+    cz.last[2] = cz.last[1];
+    cz.last[1] = cz.last[0];
+    cz.last[0] = raw;
+    cz.kick = hit > fall ? hit : fall;
+    if (cz.kick < 0) cz.kick = 0;
+}
+
 /* Only the visible style consumes analysis work; scope and meters do not need an FFT. */
 void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
     float target[VIS_HALO] = { 0 };
@@ -158,18 +211,7 @@ void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
                                                   : fall;
         }
     }
-    if (style == SPECTRUM)
-        for (int i = 0; i < VIS_BARS; ++i) {
-            if (bar(i) >= vz.peak[i]) {
-                vz.peak[i] = bar(i);
-                vz.fall[i] = 0;
-                vz.held[i] = now + VIS_HOLD_MS;
-            } else if ((int)(now - vz.held[i]) > 0) {
-                vz.fall[i] += VIS_GRAVITY * dt;
-                vz.peak[i] -= vz.fall[i] * dt;
-                if (vz.peak[i] < bar(i)) vz.peak[i] = bar(i);
-            }
-        }
+    if (style == SPECTRUM) spectrum_caps(dt, now);
     if (style == SCOPE) {
         int at = 0;
         for (int i = 1; rate && i < VIS_N - VIS_W && !at; ++i)
@@ -194,43 +236,8 @@ void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
         float bass = (vz.level[0] + vz.level[2] + vz.level[4] + vz.level[6]) / 4;
         vz.bass += (bass - vz.bass) * 0.5f;
     }
-    /* A new line: the bands, tilted to the treble, over the RIDGE_SPAN under the running peak and
-     * squared, tapered to flat over each end's 22% by a raised cosine. A silent band stays flat. */
-    if (style == PULSAR) {
-        float *line = vz.ridge[vz.row = (vz.row + 1) % VIS_ROWS], top = vz.top - RIDGE_FALL * dt;
-        for (int b = 0; b < VIS_HALO; ++b)
-            if (vz.level[b] + RIDGE_TILT * (b - 31.5f) > top)
-                top = vz.level[b] + RIDGE_TILT * (b - 31.5f);
-        vz.top = top = top < RIDGE_LOW ? RIDGE_LOW : top;
-        float low = top + RIDGE_ROOM - RIDGE_SPAN;
-        for (int b = 0; b < VIS_HALO; ++b) {
-            float x = axis(b), edge = (x < 1 - x ? x : 1 - x) / 0.22f,
-                  v = vz.level[b] ? (vz.level[b] + RIDGE_TILT * (b - 31.5f) - low) / RIDGE_SPAN : 0;
-            v = v < 0 ? 0 : v > 1 ? 1 : v;
-            line[b] = v * v * (edge < 1 ? 0.5f - 0.5f * cosf(TAU / 2 * edge) : 1);
-        }
-    }
-    if (style == CONTOUR) {
-        /* A kick is the bass's rise, unsmoothed, 40 to 120 Hz, over the lowest of its last three
-         * frames, so an attack two or three frames share counts whole: 8.5 dB is a full lift
-         * (levels span VIS_FLOOR_DB). Under -15 dB it fades out, so quiet music kicks less, and a
-         * held bassline lifts nothing. It lifts at once and falls away in about a quarter second.
-         */
-        float raw = 0;
-        for (int b = 0; b < 12; ++b) raw += target[b] / 12;
-        float floor = cz.last[0];
-        for (int i = 1; i < 3; ++i)
-            if (cz.last[i] < floor) floor = cz.last[i];
-        float gate = (raw - 0.35f) / 0.4f, hit = (raw - floor) * VIS_FLOOR_DB / 8.5f,
-              fall = cz.kick * (1 - dt * 5) - dt * 1.5f;
-        hit *= gate < 0 ? 0 : gate > 1 ? 1 : gate;
-        hit = hit > 1 ? 1 : hit;
-        cz.last[2] = cz.last[1];
-        cz.last[1] = cz.last[0];
-        cz.last[0] = raw;
-        cz.kick = hit > fall ? hit : fall;
-        if (cz.kick < 0) cz.kick = 0;
-    }
+    if (style == PULSAR) pulsar_line(dt);
+    if (style == CONTOUR) contour_kick(target, dt);
 }
 
 #ifndef PEQ_HOST
@@ -322,7 +329,7 @@ static unsigned capture(void) {
 int visualizer_live(void) {
     if (!vz.timer) return 0;
     unsigned now = time_now_ms();
-    return now - vz.heard <= 1500 || now - vz.named <= 1500;
+    return now - vz.heard <= VIS_REST_MS || now - vz.named <= VIS_REST_MS;
 }
 
 /* Each 1000 / VIS_FPS ms while showing: the levels rise fast and fall at VIS_DECAY a second, a cap
@@ -343,7 +350,7 @@ static int tick(const void *unused) {
     float dt = (now - vz.last) / 1000.0f;
     vz.last = now;
     if (dt > 0.1f) dt = 0.1f;
-    if (rate || now - vz.heard <= 1500) vis_analyze(vz.style, rate, dt, now);
+    if (rate || now - vz.heard <= VIS_REST_MS) vis_analyze(vz.style, rate, dt, now);
     /* 1.5 s after the audio stops everything has come to rest (a cap's hold and fall, the wave's
      * fade) and the style's name has faded: one repaint puts the track's name under it, then none
      * until it plays again. */
@@ -353,8 +360,8 @@ static int tick(const void *unused) {
      */
     int still = settled();
     halo_art(still);
-    if (still &&
-        vz.quiet != (now - vz.heard > 1500 && now - vz.named > 1500 && mclGetPlayStatus() != 2)) {
+    if (still && vz.quiet != (now - vz.heard > VIS_REST_MS && now - vz.named > VIS_REST_MS &&
+                              mclGetPlayStatus() != 2)) {
         vz.quiet = !vz.quiet; /* at rest, the style's name gone: the track's name, or back */
         widget_invalidate_force(vz.slide, 0);
     }
@@ -368,7 +375,7 @@ static int tick(const void *unused) {
 static void arm(void) {
     if (vz.timer || !showing()) return;
     vz.last = time_now_ms();
-    if (vz.last - vz.heard > 1500) vis_reset();
+    if (vz.last - vz.heard > VIS_REST_MS) vis_reset();
     vz.timer = timer_add(tick, 0, 1000 / VIS_FPS);
 }
 
@@ -594,7 +601,7 @@ static float bell(float z, float w) {
  * shades by height, the accent's dark shade low to its bright tint high, a stroke a shade (as the
  * Halo's). The field is separable, so each point is a few multiply-adds on tables of x and of
  * line. */
-static void contour(void *vg, unsigned tone) {
+static void contour(vgcanvas_t *vg, unsigned tone) {
     static const unsigned alpha[6] = { 0x90, 0xb0, 0xd0, 0xe8, 0xff, 0xff };
     int n = (PAGE_W - 1) / CONTOUR_STEP + 2;
     float t = vz.spin * 6, mid = bands_mean(16, 40), high = bands_mean(40, VIS_HALO),
@@ -709,9 +716,10 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
     }
     unsigned shown = now - vz.named;
     unsigned raw = vz.ink ? ui_ink_raw(1) : 0, ink = vz.ink ? vz.ink : CF_GREY;
-    if (vz.named && shown < 1500)
+    if (vz.named && shown < VIS_REST_MS)
         caption(canvas, tr(names[vz.style]), 0, VIS_H - 22, vz.w, 20, 14,
-                (ink & 0xffffff) | (shown < 1000 ? 255u : 255 * (1500 - shown) / 500) << 24);
+                (ink & 0xffffff) |
+                    (shown < VIS_REST_MS - 500 ? 255u : 255 * (VIS_REST_MS - shown) / 500) << 24);
     else if (vz.quiet) { /* the track: title · artist, or the title alone, trimmed to fit */
         widget_t *tl = widget_lookup(vz.win, "scrlabel_title", 1),
                  *al = widget_lookup(vz.win, "scrlabel_artist", 1);

@@ -280,16 +280,18 @@ def in_fork(test):
         read, write = os.pipe()
         child = os.fork()
         if not child:
-            failure = b''
+            # ctypes sends a mock's exceptions to this hook. The child exits before pytest collects them.
+            errors: list[str] = []
+            sys.unraisablehook = lambda e: errors.extend(traceback.format_exception(e.exc_type, e.exc_value, e.exc_traceback))
             try:
                 test(*args, **kwargs)
             except BaseException:
-                failure = traceback.format_exc().encode()
+                errors.append(traceback.format_exc())
             for fixture in (*args, *kwargs.values()):
                 if isinstance(fixture, host.Fw):
                     fixture.close()
-            os.write(write, failure)
-            os._exit(1 if failure else 0)
+            os.write(write, ''.join(errors).encode())
+            os._exit(1 if errors else 0)
         os.close(write)
         failure = b''
         try:

@@ -22,6 +22,11 @@ static inline __attribute__((always_inline)) void store(byte *p, word v) {
     p[3] = (byte)(v);
 }
 
+/* p's timeout, if one waits: g_source_remove through the daemon's GOT. */
+static inline __attribute__((always_inline)) void cancel(word base, const struct position *p) {
+    if (p->timer) (*(remove_fn *)(base + 0x137604))(p->timer);
+}
+
 /* Ask the same live player as GetPlayStatus. Stock reports zero without a player. */
 static inline __attribute__((always_inline)) word current(word base, byte *session, byte *status) {
     byte reply[16];
@@ -38,7 +43,7 @@ static inline __attribute__((always_inline)) word current(word base, byte *sessi
 /* Re-arm a single GLib source. A player event interrupts a distant deadline.
  * Defer the read until the stock dispatch has finished updating the player. */
 static inline __attribute__((always_inline)) void arm(struct position *p, byte *session, word ms) {
-    if (p->timer) (*(remove_fn *)(p->base + 0x137604))(p->timer);
+    cancel(p->base, p);
     p->timer =
         (*(add_fn *)(p->base + 0x13749c))(ms, (int (*)(byte *))(p->base + 0x140500), session);
 }
@@ -49,7 +54,7 @@ __attribute__((section(".change"))) void change(byte *session, word event) {
     if (event == 5) {
         /* Stock rejects the old label on player reset. Even if that send fails,
          * never answer it from the replacement player. */
-        if (p->timer) (*(remove_fn *)(p->base + 0x137604))(p->timer);
+        cancel(p->base, p);
         p->timer = p->interval = 0;
     } else if (!p->event) {
         /* Stock reports a seek as a status change.
@@ -66,7 +71,7 @@ __attribute__((section(".disconnect"))) void disconnect(byte *session) {
     __asm__ volatile("move %0, $25" : "=r"(entry));
     word base = entry - 0x140000;
     struct position *p = (void *)(session + 0x44);
-    if (p->timer) (*(remove_fn *)(base + 0x137604))(p->timer);
+    cancel(base, p);
     (*(void (**)(void *))(base + 0x1379d0))(session);
 }
 
@@ -84,7 +89,7 @@ __attribute__((section(".subscribe"))) int subscribe(byte *session, byte *packet
         return 10;
     }
     /* Re-registration replaces the saved label and baseline, never adds a second source. */
-    if (p->timer) (*(remove_fn *)(base + 0x137604))(p->timer);
+    cancel(base, p);
     p->base = base;
     p->timer = p->event = 0;
     byte status;

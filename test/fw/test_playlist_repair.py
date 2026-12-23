@@ -893,6 +893,18 @@ def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, pat
     assert run.threads[1:] == []  # no playlist art asked for
 
 
+def test_favourites_repaired_as_a_playlists_repair_starts_leave_the_ratings_copy_due(fw, path):
+    build_favs(path)
+    run = Run(fw, path)
+    fw.fn('favourites_scanned', None)()
+    fw.fn('favourites_poll', None)()
+    run.work()  # to its end, its poll not yet run
+    due = fw.var('ratings__rc_due', C.c_int)
+    due.value = 0
+    run.start(2)
+    assert run.rp.cd == 2 and favs_of(path)[1][0] == '/mnt/mmc/New/a.flac' and due.value == 1
+
+
 def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, path):
     build_favs(path)
     run = Run(fw, path)

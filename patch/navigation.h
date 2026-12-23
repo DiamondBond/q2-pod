@@ -229,7 +229,7 @@ typedef struct {
     /* The Display settings, read from config.ini on first use, and the display page's value labels.
      */
     int settings_read, accent, minimal_accent, home, battery, home_app, home_pin,
-        theme,                               /* app rows as last laid out */
+        theme,                               /* home_app, home_pin: the rows as last laid out */
         shortcut, rounded, light, light_day, /* light_day: Auto's answer for now (LIGHT=2) */
         keep_lit,                            /* Smart Awake (#57, keep_lit_poll) */
         np_centred,                          /* Now Playing layout and switches (np_options) */
@@ -239,7 +239,7 @@ typedef struct {
         raw_ink,                             /* a final colour's draw: ui_ink leaves it alone */
         geom;             /* the geometry set theme_boot wrote; 0, SET0, until then */
     int own[THEME_KEYS];  /* the themes' own keys' values (theme_keys[], tools/theme.py), read after
-                             the thirteen */
+                             the payload's */
     int card_page;        /* a card theme's page (card_theme_load): 0 none, 1 dark, 2 light */
     int card_rules;       /* the pages a card theme's rules reach (card_rules_used): 1 << CARD_* */
     widget_t *sel_accent; /* the row on a coloured selection, for Light Mode's ink */
@@ -312,7 +312,8 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_hscroll_start_trampoline(widget_t *), stock_wifi_page_trampoline(widget_t *, void *),
     stock_stream_row_trampoline(widget_t *, event_t *),
     stock_standby_row_trampoline(widget_t *, event_t *),
-    stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
+    stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *),
+    stock_dbquery_trampoline(const char *, const char *, void *, int);
 extern int scrobble_ready(int *linkable), scrobble_start(void), scrobble_poll(int *sent),
     scrobble_flag(const char *key), scrobble_value(const char *key);
 extern int scrobble_ask(const char **name), scrobble_strip(void), scrobble_missing(void),
@@ -472,6 +473,7 @@ void view_still(widget_t *w);
 int named_in(const char *names, const char *name);
 int bright_tone(unsigned tone);
 unsigned sel_text(const scheme_t *S);
+int ringnav(void *ctx, event_t *event); /* the wheel's and buttons' release */
 int ringnav_dispatch(widget_t *target, event_t *event);
 int compact_now_playing(void);
 /* A swipe between the date and time pages moves the field to that page's first. */
@@ -660,7 +662,7 @@ enum {
 #define INK_LABEL 1
 #define INK_EDIT 15
 #define INK_TAB 10
-#define INK_BUTTON 5
+#define INK_BUTTON 5 /* normal to focused: a button's, and a label stock keeps disabled */
 enum { PODCASTS = 1, AUDIOBOOKS };
 enum { TIME_OFF, TIME_ON, TIME_HOME };
 enum { TONE_LIGHT = 2, TONE_RED = 3 }; /* columns of ACCENTS */
@@ -1020,7 +1022,6 @@ int album_view_toggle(void);
  * load from library_gen gen, whole when no read failed */
 int albums_again(int cls);
 void albums_made(int whole, unsigned gen);
-extern unsigned library_failed; /* library_query.c: failed library reads, as albums_made's */
 int era_menu(void *ctx, event_t *event);
 int era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 int long_songs(void *ctx, event_t *event);
@@ -1037,9 +1038,8 @@ extern int stock_updatemusic_trampoline(void *, void *);
 int durations_start(void *songs), durations_busy(int *done, int *total);
 void durations_cancel(void), durations_poll(void), durations_shutdown(int bounded);
 int duration_stat(const char *path, unsigned *stamp); /* size, mtime, its ns; any thread's */
-/* FNV-1a 64 over s, from FNV64_SEED */
+/* FNV-1a 64's start */
 #define FNV64_SEED 0xcbf29ce484222325ull
-unsigned long long fnv64(unsigned long long h, const char *s);
 void mp_counted(void *r, unsigned key, unsigned evicted);
 int most_played(void *ctx, event_t *event);
 int shuffle_menu(void *ctx, event_t *event);

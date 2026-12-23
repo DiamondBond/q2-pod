@@ -209,6 +209,19 @@ def test_both_installations_one_slot_and_only_the_active_copy_removed(fw):
     assert scan(fw) == 1 and ap(fw).a[0].name == b'Root'
 
 
+@pytest.mark.parametrize('root', [False, True])
+def test_a_relocated_app_s_helper_folder_goes_with_it_unless_a_root_copy_is_there(fw, root):
+    keep = {OLD + b'q2app': b'name=Root\n', OLD + b'q2-foo': b'old'} if root else {}
+    card = Volume(fw, {**keep, APP + b'q2app': PORTABLE + b'removes=foo-helper\n', APP + b'q2-foo': b'new',
+                       ROOT + b'.foo-helper/x': b'1', POD + b'store/apps/foo.tag': b'1.0', SOURCES: b'me/q2-foo Foo\n'})
+    s = Store(fw, card, wifi=0)
+    s.click()
+    s.click()
+    assert s.run() == 0 and s.toasts[-1] == 'Foo removed'
+    assert (ROOT + b'.foo-helper/x' in card.files) == root and not card.folder(APP[:-1])
+    assert all(card.files.get(k) == v for k, v in keep.items())
+
+
 @pytest.mark.parametrize('failure', ['folder', 'files', 'tag', 'pending'])
 def test_retrying_a_partial_removal_never_switches_to_the_root_copy(fw, failure):
     keep = {OLD + b'q2app': b'name=Root\n', OLD + b'q2-foo': b'old', OLD + b'userdata/save': b'mine'}

@@ -260,7 +260,7 @@ void pl_box_open(widget_t *win) {
              *edit = widget_lookup(win, "ssedit", 1) ?: widget_lookup(win, "edit", 1),
              *back = widget_lookup(win, "img_return", 1);
     if (!item || !edit || !back) return;
-    for (unsigned s = 0; s < 5; ++s)
+    for (unsigned s = 0; s < INK_BUTTON; ++s)
         for (unsigned k = 0; k < sizeof prop_name / sizeof *prop_name; ++k)
             widget_set_prop_int(item, style_key(key, ink_state[s], prop_name[k]), 0);
     widget_move_resize(item, 72, 28, 244, 30);
@@ -321,7 +321,7 @@ void search_open(widget_t *win) {
     for (unsigned i = 0; i < sizeof tabs / sizeof *tabs; ++i) {
         if (!(c = widget_lookup(win, tabs[i], 1))) continue;
         widget_move_resize(c, (int)i * 327 / 4, 0, (int)(i + 1) * 327 / 4 - (int)i * 327 / 4, 30);
-        for (unsigned k = 0; k < 10; ++k) {
+        for (unsigned k = 0; k < INK_TAB; ++k) {
             widget_set_prop_int(c, style_key(key, ink_state[k], "bg_color"), 0);
             widget_set_prop_int(c, style_key(key, ink_state[k], "font_size"), 21);
             widget_set_prop_str(c, style_key(key, ink_state[k], "font_name"), "classic-light");
@@ -451,7 +451,7 @@ static int tab_fit(widget_t *tab, canvas_t *canvas, const char **face) {
     while (n && room > 0 && px > TAB_PX_MIN && canvas_measure_text(canvas, s, n) > room)
         canvas_set_font(canvas, *face, --px);
     if (px != was)
-        for (unsigned k = 0; k < 10; ++k)
+        for (unsigned k = 0; k < INK_TAB; ++k)
             widget_set_prop_int(tab, style_key(key, ink_state[k], "font_size"), px);
     return px;
 }
@@ -713,7 +713,7 @@ void msg_open(widget_t *win) {
     }
     st.msg_win = win, cp.msg_src = src, cp.msg_btn = btn, cp.msg_line = c;
     widget_move_resize(btn, 127, 248, 121, flat ? 36 : 34);
-    for (unsigned i = 0; i < 5; ++i) {
+    for (unsigned i = 0; i < INK_BUTTON; ++i) {
         widget_set_prop_int(btn, style_key(key, ink_state[i], "bg_color"), 0);
         widget_set_prop_str(btn, style_key(key, ink_state[i], "font_name"),
                             flat ? flat_face() : "classic-light");

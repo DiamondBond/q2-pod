@@ -332,13 +332,13 @@ typedef struct {
     int id, fresh, ending;
 } player_state;
 
-/* The payload's shared helpers: coverflow.c's pages, hashes and worker, navigation.c's. */
+/* The payload's shared helpers: coverflow.c's pages and hashes, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
 int ringnav_wm_paint(widget_t *wm);
 /* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
 int disc_head(void *list, unsigned i); /* 1 when row i starts a disc */
 void disc_caption(widget_t *item, void *r, int right, int centred);
-/* coverflow_render.c's flip panel, which navigation.c's hold menu wears under Classic */
+/* coverflow_render.c's flip panel, which dialogs.c's hold menu wears under Classic */
 #define PANEL_X 40 /* the panel's first column: Cover Flow's axis less half of it */
 #define BACK_W 294 /* its width and its rows' */
 void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over);
@@ -512,8 +512,7 @@ enum {
     POD_CF_POSITION,
     POD_HIDE_STREAM, /* Home Screen's Show Streaming / Show Folder (coverflow_home_layout) */
     POD_HIDE_FOLDER,
-    POD_REMIND_DAILY, /* System Update's Update Notifications (netupdate_poll); netupdate.c passes
-                         pod_rows 26 */
+    POD_REMIND_DAILY, /* System Update's Update Notifications (netupdate_poll) */
     POD_ALBUM_GRID,   /* Library & Folders' Album View: stock's value and PLAYSET key
                          (album_view_toggle) */
     POD_HIDE_APPS,    /* Show in Library switches for Apps, Games, App Store and Hi-Res,
@@ -523,7 +522,7 @@ enum {
     POD_HIDE_HIRES,
     POD_BT_RECEIVE, /* Bluetooth's Receive Audio (headset_bt_service; the bluealsa2 launcher) */
     POD_CF_ART_LOG, /* Display's Log Failed Artwork: coverflow_art.c build_art */
-    /* Display's Hide Duplicate Albums and Hide Duplicate Songs: coverflow_albums.c music_albums and
+    /* Display's Hide Duplicate Albums and Hide Duplicate Songs: coverflow_albums.c album_copies and
      * coverflow_cover_tracks */
     POD_CF_DUP_ALBUMS,
     POD_CF_DUP_SONGS,
@@ -580,12 +579,13 @@ enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATIN
  * ("3.5mm", "4.4mm", "usb", a Bluetooth MAC) takes over; forgetting whose it is ends the following.
  */
 void eq_output(const char *key), eq_output_forget(void);
-void ringnav_eq_output_toggle(void); /* and its row's click */
+void ringnav_eq_output_toggle(void); /* settings.c: its row's click */
 /* and a card app's (addon_eq.c): p playing, as Apply, else mode (EQ_PEQ, EQ_OFF), as the switch */
 const char *eq_set(const peq_preset *p, int mode);
 void peq_boot(void); /* clear a previous session's Simple EQ comparison before restoring playback */
 extern int peq_chained; /* peq_ui.c: peq_stock_eq ran this boot */
 void peq_chain(void);   /* crossfade.c: peq_attach once a connect (ringnav_mode), while playing */
+int dsd_path(const char *p); /* crossfade.c: a DSD song's file, by its name */
 /* crossfade.c: Mono Audio (0) and Swap L/R (1), as set */
 int opt_on(int k);
 #define NS_WARM 2000 /* nightshift.c: Night Shift's temperatures, K */
@@ -601,10 +601,14 @@ int night_on(void), night_kelvin(void); /* night_on: 0 Off, 1 On, 2 Auto */
  * Mode's. */
 int auto_time(int i), auto_within(int light, int minute);
 void auto_set(int i, int minute);
+/* crossfade.c: the settings that share its slider page, by the ctx their rows open xfade_open with;
+ * XFADE_AUTO + i is auto_time(i)'s */
+enum { XFADE_LENGTH, XFADE_WHEEL, XFADE_RESUME, XFADE_NIGHT, XFADE_AUTO };
 void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),
     night_clock(int dark);
 int clock_night(void); /* theme_engine.c: Night Shift's Auto hours now */
+/* coverflow_art.c: a running worker cancelled and joined, its poll timer stopped; 1 if one ran */
 int worker_stop(unsigned long thread, int *running, volatile int *cancel, unsigned *timer);
 void ringnav_select(widget_t *w, int id, int rows), ringnav_light(widget_t *list, int index);
 void ringnav_select_kept(widget_t *w, int id, int rows);
@@ -615,9 +619,9 @@ int library_scanning(void);         /* coverflow.c: a library scan's thread runs
 int library_count(const char *sql); /* library_lists.c: sql's one number, -1 when it can't be had */
 int library_update(void *path, void *drop); /* library_scan.c: scanAllMusicFile's body */
 int library_counting(void);                 /* coverflow_home.c: a song count reads songtable */
-/* coverflow.c: the library's generation, one up each rewrite (Most Played's too); an album row's
- * tracks, its id and the length of a path's album folder */
+/* coverflow.c: the library's generation, one up each rewrite (Most Played's too) */
 extern volatile unsigned library_gen;
+extern unsigned library_failed; /* library_query.c: failed library reads, as albums_made's */
 /* durations.c: cache-only reads for Cover Flow; no file probes on the UI thread. */
 int duration_seconds(void *song);
 const char *duration_text(char *text, unsigned size, void *song);
@@ -626,6 +630,7 @@ void favourites_scanned(void); /* playlist_repair.c: the same, My Fav repaired a
 int thread_lower(int idle);    /* coverflow_loader.c: a worker's nice 19 and its I/O class */
 /* coverflow.c: the o32 statx syscall, as demo imports none */
 int ringnav_statx(int dirfd, const char *path, int flags, unsigned mask, void *buf);
+/* coverflow_albums.c: an album row's tracks */
 void *album_tracks_in_order(void *tracks, void *album); /* consumes the album name's tracks */
 void *coverflow_album_tracks(void *r);
 void *coverflow_cover_tracks(void *r); /* as Cover Flow lists them: Hide Duplicate Songs */
@@ -634,6 +639,7 @@ void *coverflow_cover_tracks(void *r); /* as Cover Flow lists them: Hide Duplica
 int key_cmp(const void *a, const void *b);
 int has_key(const unsigned *keys, unsigned n, unsigned key);
 unsigned key_at(const unsigned *keys, unsigned n, unsigned key);
+/* coverflow_albums.c: an album's and an artist's ids, and the length of a path's album folder */
 unsigned album_ident(const char *album, const char *album_artist, const char *path);
 unsigned album_id(void *r), album_dir(const char *p, int disc), artist_id(const char *name);
 /* carousel.c: Cover Flow's glide; navigation.c: its letter */
@@ -676,11 +682,11 @@ void tidal_all(int press, char *out, unsigned size), tidal_poll(void), tidal_all
  * and addon_open its Streaming row's click (ctx: that slot, which a later scan's sort leaves on its
  * app). An app whose q2app says row=library is a row on Library's Apps page
  * (addon_apps) instead: addon_libs (how many, a scan), addon_lib_name and addon_lib_open, its click
- * (ctx: its place by name). addon_forget and addon_quit: the Apps page replaces or removes the
- * files of the app in folder dir (".<id>"): asked to end and waited for on the Apps page's worker,
+ * (ctx: its place by name). addon_forget and addon_quit: the App Store replaces or removes the
+ * files of the app in folder dir (".<id>"): asked to end and waited for on the App Store's worker,
  * then, once replaced or removed, forgotten on the UI thread. */
 /* Card apps on the card at once, independent of the App Store catalogue. ponytail: a fixed table in
- * .scratch, 532 bytes a slot over addon.c, addon_library.c, addon_eq.c and navigation.h, its pages
+ * .scratch, some 820 bytes a slot with the other files' arrays of APPS_MAX, its pages
  * untouched until a slot is used; an app past the last slot gets no row and nothing says so. A heap
  * table that grows, if a card ever holds more. */
 #define APPS_MAX 64
@@ -719,7 +725,7 @@ void addon_poll(void), addon_stop(void), addon_paint(widget_t *w, canvas_t *canv
     addon_card_away(void);
 void addon_forget(const char *dir);
 int addon_quit(const char *dir); /* 1 once the app has stopped */
-/* addon.c's card games (q2app game=1, or any app whose row=games), Games' rows after its own: how
+/* addon.c's card games (q2app game=1, or any app whose row=games), Games' rows: how
  * many (a scan), one's name, its press (a game's start over the screen, another app's page: 1 when
  * it runs or opened), whether it is in front (addon_game_front: not behind Now Playing), whether
  * chord_gate leaves Centre to it (addon_game_keys), and ringnav_input's events for it */
@@ -738,7 +744,7 @@ const char *addon_game_name(int k);
 #define POPUP_ENV 512
 void popup_env(char *out, unsigned size);
 int addon_game_input(event_t *e);
-/* where app id's row is, as the screen names it: "Streaming", "Library's Games" or "Library" */
+/* where app id's row is, as the screen names it ("Library's Apps"), or 0 for a hidden app */
 const char *addon_where(const char *id);
 void ringnav_wdt_long(void);   /* system.c: the watchdog's long count for a long pass */
 int ringnav_smart_awake(void); /* now_playing.c: Smart Awake (IPOD KEEPLIT) is on */
@@ -846,9 +852,11 @@ void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
 #define HOLD_FOOT 10
 #define QM_FOOT 308
 void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over);
-/* const and pure below: each one's result rests on its arguments (and pure's, memory) alone, so
- * clang can keep one call for several (theme_engine.c and navigation.c define these). */
+/* theme_engine.c: from towards to, j parts of n. const: the result rests on the arguments alone, so
+ * clang can keep one call for several, as with navigation.h's pure ones, whose results rest on
+ * memory too. */
 unsigned mix(unsigned from, unsigned to, int j, int n) __attribute__((const));
+/* peq_ui.c: UTF-8 s centred in x, y, w, h */
 void caption(canvas_t *canvas, const char *s, int x, int y, int w, int h, unsigned px,
              unsigned color);
 /* s's characters into to, at most room - 1 and a 0; how many (lyrics.c; a painter's tr() text) */
@@ -868,16 +876,6 @@ int hex(char c); /* a hex digit's value, -1 for any other character; headset.c's
 /* source.c's */
 widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,
                 unsigned color);
-/* source.c: a source app's Now Playing, built and painted */
-typedef struct {
-    widget_t *page, *info, *msg, *art, *bar, *glyph, *title, *artist, *album, *elapsed, *remain,
-        *note;
-} stream_page_t;
-widget_t *stream_page(stream_page_t *n, const char *name, int (*closed)(void *, event_t *),
-                      int (*keyup)(void *, event_t *), widget_t **detail);
-void stream_paint(const stream_page_t *n, widget_t *w, canvas_t *canvas, int ipod, unsigned ms,
-                  unsigned len, int playing, int scrub);
-void stream_field(widget_t *w, const char *s, int title);
 void station_stop(void);
 void headset_volume_reset(void);
 void volume_save_flush(void); /* output_volume.c: a held volume save, written now */
@@ -904,14 +902,27 @@ void airpods_update(airpods_t pods), headset_listen(int mode);
 int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
 void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
 void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
+/* media_owner: what holds the output; LOCAL is stock's player, Tidal's queue too */
+enum { OWNER_LOCAL = 1, OWNER_STATION = 3, OWNER_SOURCE = 4 };
 int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
+/* a headset's keys (headset_command): Linux input codes */
+enum {
+    HK_PAUSE = 119,
+    HK_NEXT = 163,
+    HK_PLAYPAUSE = 164,
+    HK_PREVIOUS = 165,
+    HK_STOP = 166,
+    HK_PLAYCD = 200,
+    HK_PAUSECD = 201,
+    HK_PLAY = 207
+};
 void media_set_playing(int playing), media_key(unsigned key);
 int station_media(unsigned key);
 int headset_gain(void);
 int station_status(void);
 unsigned station_session(void);
 void station_set_playing(int playing);
-/* source.c: a card app with source=1 as Now Playing's source (media owner 4); headset.c's
+/* source.c: a card app with source=1 as Now Playing's source (OWNER_SOURCE); headset.c's
  * media_yield hands the output over from it */
 void source_poll(int slot, const char *id, const char *raw);
 void source_open(int slot, const char *name), source_yield(void), media_yield(void);
@@ -920,7 +931,7 @@ int source_key(widget_t *top, unsigned key); /* its page's Centre scrub (q2app s
 int addon_seek(int slot);                    /* addon.c: app slot's q2app says seek=1 */
 unsigned source_session(void);
 void source_set_playing(int playing);
-/* station.c: a source app's list of stations (URL mode) played in q2video -r (media owner 3), and
+/* station.c: a source app's list of stations (URL mode) played in q2video -r (OWNER_STATION), and
  * for source.c's Now Playing while it has the keys: the station as a source's status file, its art,
  * its heart (to the app's fav.log) and whether that is set */
 void station_poll(void);
@@ -1040,7 +1051,7 @@ void glance_poll(void), glance_cover(widget_t *cover);
 int glance_paint(widget_t *w, canvas_t *canvas);
 int lockscreen_touch(widget_t *wm, event_t *e, unsigned type);
 int glance_wheel(widget_t *wm, unsigned type, unsigned key);
-void info_poll(void);          /* lockscreen.c: the info screen's timer, with the screen lit */
+void info_poll(void);          /* lockscreen.c: the lit lock screen's song lines and timers */
 int xfade_page(widget_t *top); /* crossfade.c */
 int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a percentage */
 int title_gone(void *w, event_t *event); /* status_bar.c: forgets a title source that went */
@@ -1137,11 +1148,25 @@ void playlist_open(widget_t *win, int cd_num);
 unsigned playlist_index(void *lists, int cd_num);
 void playlists_edit(int edit);
 int rockbox_available(void); /* theme_engine.c: a regular Rockbox binary on the card */
-#define SHORTCUT_APP 0       /* IPOD SHORTCUT's card app, IPOD SHORTCUT_APP its id */
-#define SHORTCUT_NONE 11     /* IPOD SHORTCUT's None: Home has no Shortcut row */
-/* IPOD SHORTCUT's Rated Artists: Ratings → Artists */
-#define SHORTCUT_RATED_ARTISTS 12
-#define SHORTCUT_SLEEP 13 /* IPOD SHORTCUT's Sleep Timer: Power's Sleep Timer page */
+/* IPOD SHORTCUT's stored values, in tools/theme.py's order, a new one last. APP: the card app IPOD
+ * SHORTCUT_APP names; PLAYLISTS: the default; OLD_APP: an older build's (settings_read); NONE: no
+ * Shortcut row on Home; RATED_ARTISTS: Ratings → Artists; SLEEP: Power's Sleep Timer page */
+enum {
+    SHORTCUT_APP,
+    SHORTCUT_ARTISTS,
+    SHORTCUT_ALBUMS,
+    SHORTCUT_FAVOURITES,
+    SHORTCUT_RATED_ALBUMS,
+    SHORTCUT_SHUFFLE,
+    SHORTCUT_GAMES,
+    SHORTCUT_PLAYLISTS,
+    SHORTCUT_PODCASTS,
+    SHORTCUT_AUDIOBOOKS,
+    SHORTCUT_OLD_APP,
+    SHORTCUT_NONE,
+    SHORTCUT_RATED_ARTISTS,
+    SHORTCUT_SLEEP
+};
 int page_keyup(void *ctx, event_t *event); /* navigation.c: Return leaves a payload page */
 int ringnav_localclass(int cls);           /* library_pages.c: load_localclass_list's hook */
 int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store page */
@@ -1156,10 +1181,6 @@ int store_tabs_key(widget_t *top, unsigned key);
 void store_tabs_set(widget_t *strip, int tab, const int *updates);
 void store_state(widget_t *item, int state);
 void store_paint(widget_t *w, canvas_t *canvas);
-/* games.c: s in the theme's face at px, h rows from 0: align 0 from x, 1 centred on it, 2 ending at
- * it; Minimal's capitals spaced. Its width. */
-int text_at(canvas_t *canvas, const char *s, int x, int h, unsigned px, unsigned color, int align);
-enum { LEFT, MID, RIGHT };      /* text_at's align */
 const char *shelf_busy(void);   /* netupdate.c: the app folder a job replaces */
 const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved into */
 void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before USB storage */

@@ -4896,6 +4896,15 @@ def test_a_failed_cover_grouping_still_tries_the_music_query_on_the_stock_rows(f
     assert len(lib.d.lists) == 4
 
 
+def test_covers_keep_stock_rows_when_both_album_queries_fail(fw, records):
+    lib = Library(fw)
+    Songtable(fw, lib, records)
+    fw.mock('stock_dbquery_trampoline', lambda *_: -1)
+    stock = lib.d.new([records.song(kind=4, id_=1, album=b'A', path=b'/m/A/2.mp3')])
+    assert fw.fn('cover_albums', C.c_void_p, C.c_void_p)(stock) == stock and len(lib.d[stock]) == 1
+    assert len(lib.d.lists) == 4
+
+
 @pytest.mark.parametrize('tag, loose, unknown', [(None, 'loose.mp3', True), ('', 'loose.mp3', True), ('', 'book.m4b', False)])
 def test_cover_albums_groups_once_in_stock_order_with_the_first_music_track(fw, records, tag, loose, unknown):
     """CD1 has no music but sets the place of CD2 ahead of CD1Middle. The literal Unknown Album is a separate card."""

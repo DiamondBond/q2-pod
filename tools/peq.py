@@ -388,7 +388,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     for address in ID3_CALLS:
         patch_word(data, address, jal(STOCK_ID3), jal(ps['id3_gain']), 'MP3 ReplayGain')
     for address, stock, patched in flac_words(flac_fast_paths, ps):
-        patch_word(data, address, stock, patched, 'Experimental FLAC')
+        patch_word(data, address, stock, patched, 'FLAC fast path')
     append_payload(data, payload, PLAYER_BASE, max(len(payload), ps['__end']-PLAYER_BASE), 'player')
     data = zero_pdr(data, 'hciplayer')
     (out/'hciplayer').write_bytes(data)

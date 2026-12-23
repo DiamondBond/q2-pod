@@ -392,7 +392,7 @@ for v,on in (('1',1),('2',0),('0',0)):
     pm,*_=settings_page('display','scroll_view_display',{'CFPOSITION':v},stock_rows=3,sub=2)
     assert position_on(pm)==on,v
 passed()
-# Hide Duplicate Albums and Hide Duplicate Songs (Cover Flow's third and second rows from its end; music_albums and
+# Hide Duplicate Albums and Hide Duplicate Songs (Cover Flow's third and second rows from its end; album_copies and
 # coverflow_cover_tracks): on by default, each saves its key, read at once; a stored value other than 0 is on.
 dup=lambda um,pod: um.call(address=payload_syms['pod_value'],args=(POD[pod],0,0,0),gap=0)
 for k,row,key,pod in ((3,'Hide Duplicate Albums','CFDUPALBUMS','POD_CF_DUP_ALBUMS'),(2,'Hide Duplicate Songs','CFDUPSONGS','POD_CF_DUP_SONGS')):
@@ -614,7 +614,7 @@ for held in ({},{'WHEELMODE':'0','NAVHIDE':'1'},{'WHEELMODE':'1','NAVHIDE':'0'},
 passed()
 # Every unit boots in English (build.py LANGUAGE_EN): config_init's own code, from its LANGUAGE read to its g_language
 # store, gives en_US's index, 2, whatever an older version saved, missing included (stock's 0, Simplified Chinese). The
-# key is not written; a missing one still starts stock's first-boot guide (g_guideflag).
+# key is not written; a missing one still sets g_guideflag, which coverflow_home clears.
 for held in ({},{'LANGUAGE':'0'},{'LANGUAGE':'2'},{'LANGUAGE':'6'}):
     for patched in (True,False):
         c=Machine(patched); c.mock('puts@GLIBC_2.0'); c.config.update(held); before=dict(c.config); c.byte(syms['g_language'],9); c.byte(syms['g_guideflag'],0)  # puts: stock's note of a missing key
@@ -625,7 +625,7 @@ for held in ({},{'LANGUAGE':'0'},{'LANGUAGE':'2'},{'LANGUAGE':'6'}):
         assert c.u.mem_read(syms['g_language'],1)[0]==(2 if patched else int(held.get('LANGUAGE','0'))),(held,patched)
         assert c.u.mem_read(syms['g_guideflag'],1)[0]==(not held) and c.config==before,(held,patched)
 passed()
-# A Japanese pick in stock's first-boot guide leaves the lists' order alone (build.py JAPANESE_ORDER): stock's
+# Stock's Japanese leaves the lists' order alone (build.py JAPANESE_ORDER): stock's
 # set_jplanguage, which switch_language hands 1 for Japanese, leaves its byte 0 whatever it is handed and whatever the
 # byte held, where stock's own stores what it is handed. Every register but $zero holds a value whose low byte is not 0,
 # so a store of any other register shows.

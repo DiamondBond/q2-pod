@@ -385,6 +385,7 @@ void face_states(void *w, const char *f, int px) {
 void font_weight_mark(void *w, int bold) {}
 void home_pane_read(int *services, int *games, int *free_tenths) { *services = 5; *games = 4; *free_tenths = 412; }
 extern volatile unsigned library_gen;
+unsigned library_failed;
 static int count_calls, count_answer = 704;
 static pthread_t count_thread_seen;
 int library_count(const char *sql) {

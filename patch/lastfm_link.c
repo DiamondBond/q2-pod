@@ -70,7 +70,7 @@ static int save_session(void) {
     /* a card without the file, linked with Q2 Pod's pair: its section first, for stock's writer */
     const card_files *ini = card_ini();
     data_parent(ini);
-    void *f = access(ini->file, 0) ? fopen(ini->file, "wb") : 0;
+    void *f = card_absent(ini->file) ? fopen(ini->file, "wb") : 0;
     if (f) fwrite("[LASTFM]\n", 9, 1, f), fclose(f);
     if (toolsWriteConfig(ini->file, "LASTFM", "SESSION_KEY", fm.session)) return 0;
     fm_setting("SESSION_KEY", current);

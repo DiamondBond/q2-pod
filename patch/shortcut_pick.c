@@ -34,10 +34,10 @@ static int gesture_pick(void *ctx, event_t *event) { return pick(ctx, DISPLAY_CE
 
 void shortcut_rows(widget_t *view, int sub) {
     int pinned = sub == DISPLAY_PINNED;
-    /* Favourites, Shuffle, Rated Albums, Rated Artists, Playlists, Artists, Albums, Games,
-     * Podcasts, Audiobooks, Sleep Timer, None */
     static const unsigned char fixed[] = {
-        3, 5, 4, SHORTCUT_RATED_ARTISTS, 7, 1, 2, 6, 8, 9, SHORTCUT_SLEEP, SHORTCUT_NONE
+        SHORTCUT_FAVOURITES, SHORTCUT_SHUFFLE,    SHORTCUT_RATED_ALBUMS, SHORTCUT_RATED_ARTISTS,
+        SHORTCUT_PLAYLISTS,  SHORTCUT_ARTISTS,    SHORTCUT_ALBUMS,       SHORTCUT_GAMES,
+        SHORTCUT_PODCASTS,   SHORTCUT_AUDIOBOOKS, SHORTCUT_SLEEP,        SHORTCUT_NONE
     };
     const char *chosen = pinned ? pinned_app() : shortcut_app();
     int s = pinned ? (*chosen ? SHORTCUT_APP : SHORTCUT_NONE) : shortcut(), slots[APPS_MAX];

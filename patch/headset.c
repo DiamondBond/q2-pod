@@ -169,7 +169,7 @@ int headset_bt_receive(const char *page) {
         return 0;
     }
     receive_phone = 1;
-    if (media_owner() != 1 || mclGetPlayStatus() != 2 || !qm_local_queue())
+    if (media_owner() != OWNER_LOCAL || mclGetPlayStatus() != 2 || !qm_local_queue())
         return navigator_to(page);
     bt__recv_pageflag = 0;
     char mac[32] = { 0 }, still[32] = { 0 };
@@ -222,15 +222,17 @@ int ringnav_play_pause(void) {
     if (status == 2) mute_stamp();  /* stock's next step is mclSetMute(2), then a pause */
     return stock_pause_trampoline();
 }
-int media_owner(void) { return station_status() ? 3 : source_status() ? 4 : 1; }
+int media_owner(void) {
+    return station_status() ? OWNER_STATION : source_status() ? OWNER_SOURCE : OWNER_LOCAL;
+}
 int media_playing(void) { return bar_status() == 2; }
 /* Local music, a station or a game is about to take the output: a card app's source lets it go
  * first. */
 void media_yield(void) { source_yield(); }
 static unsigned media_session(void) {
     int owner = media_owner();
-    if (owner == 3) return station_session();
-    if (owner == 4) return source_session();
+    if (owner == OWNER_STATION) return station_session();
+    if (owner == OWNER_SOURCE) return source_session();
     /* Both local and stock Tidal queues: changing the queue or its position ends this session. */
     return *(volatile unsigned *)MCL_POS ^ *(volatile unsigned *)MCL_TYPE ^
            *(volatile unsigned *)mcl_pdeqplaylist;
@@ -241,9 +243,9 @@ void media_set_playing(int playing) {
                    starts over its PCM; media_key too */
     hs.automatic = 1;
     int owner = media_owner();
-    if (owner == 3)
+    if (owner == OWNER_STATION)
         station_set_playing(playing);
-    else if (owner == 4)
+    else if (owner == OWNER_SOURCE)
         source_set_playing(playing);
     else if (media_playing() != playing)
         player_play_pause();
@@ -497,6 +499,8 @@ static void headset_start(void) {
         pthread_detach(tid);
 }
 
+/* A bud's report and the headset's own pause for it come in either order: this close, one event. */
+#define EAR_KEY_MS 1500
 /* Counts, not a bud mask: the report's bytes are the primary and secondary bud, which swap when
  * the primary leaves an ear, so a mask can miss the returning bud (one worn AirPod) or see a swap
  * as a removal. A worn bud coming out pauses, as on iOS; as many buds back as were worn resume. */
@@ -504,14 +508,16 @@ void headset_ears(unsigned report) {
     unsigned now = time_now_ms();
     int owner = media_owner();
     unsigned session = media_session();
+    /* playing 1.5 s after the pause: started again since; sooner, the player is slow to say so */
     if (hs.paused && (hs.epoch != hs.paused_epoch || owner != hs.owner || session != hs.session ||
                       (media_playing() && now - hs.paused_at > 1500)))
         hs.paused = 0;
     if (report & 4) {
         int ears = report & 3, in = (ears & 1) + (ears >> 1), was = (hs.ears & 1) + (hs.ears >> 1);
         if (hs.known && in < was &&
-            (media_playing() || (hs.recent_owner == (unsigned)owner &&
-                                 hs.recent_session == session && now - hs.recent_at < 1500))) {
+            (media_playing() ||
+             (hs.recent_owner == (unsigned)owner && hs.recent_session == session &&
+              now - hs.recent_at < EAR_KEY_MS))) {
             if (!hs.paused) hs.want = was;
             hs.owner = owner;
             hs.session = session;
@@ -526,10 +532,8 @@ void headset_ears(unsigned report) {
         hs.known = 1;
         hs.ears = ears;
     }
-    if (hs.known && !hs.ears && media_playing()) {
-        media_set_playing(0);
-        if (!hs.paused) hs.want = 0; /* first report never grants auto-resume */
-    }
+    if (hs.known && !hs.ears && media_playing())
+        media_set_playing(0); /* hs.paused isn't set: a first report never grants auto-resume */
 }
 /* Resume on Connect off: a car can send PLAY as soon as A2DP comes up. Drop the first start
  * only, so the driver's next press works even inside the window. Keep the full window for
@@ -537,7 +541,7 @@ void headset_ears(unsigned report) {
 #define CONNECT_HOLD_MS 5000
 static int ignore_connect_play(int code, unsigned now) {
     if (!hs.ignore_play || now - hs.linked_at >= CONNECT_HOLD_MS || pod_value(POD_RESUME) ||
-        (code == 164 && media_playing()))
+        (code == HK_PLAYPAUSE && media_playing()))
         return 0;
     hs.ignore_play = hs.airpods;
     return 1;
@@ -548,14 +552,14 @@ void headset_command(int code) {
     if (hs.last_key == code && now - hs.last_at < 150) return;
     hs.last_key = code;
     hs.last_at = now;
-    if (code == 163 || code == 165)
-        media_key(code == 163 ? KEY_FWD_BTN : KEY_BACK_BTN);
-    else if (code == 164) {
-        if (hs.paused && now - hs.paused_at < 1500) return;
+    if (code == HK_NEXT || code == HK_PREVIOUS)
+        media_key(code == HK_NEXT ? KEY_FWD_BTN : KEY_BACK_BTN);
+    else if (code == HK_PLAYPAUSE) {
+        if (hs.paused && now - hs.paused_at < EAR_KEY_MS) return;
         if (ignore_connect_play(code, now)) return;
         media_key(KEY_PLAY);
-    } else if (code == 119 || code == 201 || code == 166) {
-        if (hs.paused && now - hs.paused_at < 1500) return;
+    } else if (code == HK_PAUSE || code == HK_PAUSECD || code == HK_STOP) {
+        if (hs.paused && now - hs.paused_at < EAR_KEY_MS) return;
         headset_manual();
         if (media_playing()) {
             hs.recent_at = now;
@@ -563,7 +567,7 @@ void headset_command(int code) {
             hs.recent_session = media_session();
             media_set_playing(0);
         }
-    } else if (code == 200 || code == 207) {
+    } else if (code == HK_PLAYCD || code == HK_PLAY) {
         if (hs.paused || ignore_connect_play(code, now))
             return; /* the ear count governs insertion */
         headset_manual();

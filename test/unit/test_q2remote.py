@@ -944,6 +944,13 @@ def test_profile_stops_at_a_failed_map_read(monkeypatch):
     assert len(calls) == 1
 
 
+def test_profile_stops_at_a_failed_sampling(monkeypatch):
+    replies = [(MAPS.encode(), 0), (b'', 1)]
+    monkeypatch.setattr(q, 'run', lambda *a, **k: replies.pop(0))
+    with pytest.raises(RuntimeError, match='--prof failed'):
+        q.profile(1, False, None)
+
+
 def test_profile_report(prof, tmp_path, capsys):
     (tmp_path/'build').mkdir()
     calls, pulled = prof('''1234 R 400104 400204 20000000 10001010 400204

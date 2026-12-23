@@ -107,7 +107,7 @@ static void quick_open(widget_t *win) {
     int flat = qs_flat();
     widget_t *c = widget_lookup(win, "view_menu", 1);
     /* Classic's to the slider's foot; the flat look's the buttons' card and the gap under it */
-    if (c) widget_move_resize(c, 0, 0, I(c, W_W), flat ? 226 : I(c, W_Y) + I(c, W_H));
+    if (c) widget_move_resize(c, 0, 0, I(c, W_W), flat ? qs_bar_card.y : I(c, W_Y) + I(c, W_H));
     /* [flat]: Classic's 60 px buttons 24 apart; the flat look's 54 px ones 31 apart, 15 in from
      * the card's sides */
     static const short column[2][4] = { { 31, 115, 199, 283 }, { 33, 118, 203, 288 } },

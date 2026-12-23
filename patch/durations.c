@@ -30,11 +30,11 @@ static struct {
     int running, done, cancel, exited, due; /* due: a scan ended, set on its thread */
 } ds __attribute__((section(".scratch")));
 
-unsigned long long fnv64(unsigned long long h, const char *s) {
-    while (*s) h = (h ^ (unsigned char)*s++) * 0x100000001b3ull;
+static unsigned long long duration_key(const char *path) {
+    unsigned long long h = FNV64_SEED;
+    while (*path) h = (h ^ (unsigned char)*path++) * 0x100000001b3ull;
     return h;
 }
-static unsigned long long duration_key(const char *path) { return fnv64(FNV64_SEED, path); }
 static rec_t *duration_find(unsigned long long key) {
     rec_t *tab = (rec_t *)(ds.blob + 8);
     unsigned lo = 0, hi = ds.n;

@@ -1302,6 +1302,16 @@ def test_a_late_url_after_the_warning_neither_plays_nor_starts_a_job(fw, queue, 
     assert PAUSED_IDS not in card.files and a.row() == ALL_ROW
 
 
+def test_the_paused_list_is_on_the_card_under_its_name_before_the_power_goes(fw, queue, mcl):
+    card = Card(fw)
+    a = All(fw, queue, mcl, card, ['11', '22'])
+    a.press()
+    log = card_log(fw, card)
+    fw.fn('tidal_pause_downloads', None)()
+    assert log == [('fsync', PAUSED_IDS + '.tmp'), ('rename', PAUSED_IDS + '.tmp', PAUSED_IDS),
+                   ('fsync', TIDAL), ('fsync', PAUSED_IDS)]
+
+
 @pytest.mark.parametrize('previous', [None, b'11\n22\n'])
 def test_a_single_cache_transfer_does_not_replace_an_unclaimed_batch(fw, previous):
     card = Card(fw, {PAUSED_IDS: previous} if previous else {})

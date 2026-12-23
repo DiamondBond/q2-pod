@@ -1785,7 +1785,7 @@ def pl_runs(fw, card, plan, cancel_at=None):
 def pl_albums(fw, card, n):
     tracks = [(str(100 + i), f'/m/{i}/a.flac', f'Album {i}', 'Artist', '') for i in range(n)]
     card.files.update({t[1]: b'' for t in tracks})
-    return test_playlist_art.songs(fw, tracks, collect=1)
+    return test_playlist_art.songs(fw, tracks)
 
 
 def test_a_playlist_of_artless_albums_then_four_with_art_still_gets_its_2x2(fw):

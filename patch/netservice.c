@@ -1,5 +1,6 @@
-/* System → Network Services: Link Last.fm, then card apps (row=network, addon.c), a
- * VPN's say, after stock's rows. */
+/* System → Network Services: after stock's rows, Link Last.fm, Automatic Uploads, Private Session,
+ * then card apps (row=network, addon.c), such as a VPN's. And the DLNA receiver's stop on a lost
+ * link, on a worker (dlna_disconnect). */
 #include "navigation.h"
 
 /* On loss of the link, dmr_mainscheduling calls dmrStopService on the UI thread. Its

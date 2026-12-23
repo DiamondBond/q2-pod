@@ -32,6 +32,10 @@ unsigned np_track(void) {
  * Now Playing: scrub and Smart Awake
  **************************************************************************************************/
 
+/* Scrub (docs/internals.md#scrub-ipod) follows stock's own key seek (0x541b20): the page's 250 ms
+ * timer stops, the slider and label_playtime preview the target, player_seek_time commits it once
+ * on exit in track seconds (it adds a CUE track's start), and the timer restarts. */
+
 /* Paused, the seek waits for Play (scrub_end) and the player's second stands still until then,
  * and the page's timer would put the bar back on it. The bar keeps the
  * target until the player reports it, the track changes or stops, or SETTLE_PLAY_MS of playing
@@ -327,7 +331,7 @@ static void np_art_load(unsigned key, const char *file) {
 static int np_update(widget_t *win, int force) {
     char was[64] = "";
     unsigned type = (unsigned)mclGetPlayType();
-    if (type != 1 && (type & 0xf000) != 0xf000)
+    if (!local_class(type))
         ng.np_hold = 0;
     else if (!classic_pages() && st.np_cover)
         tk_snprintf(was, sizeof was, "%s", widget_get_prop_str(st.np_cover, "image", ""));
@@ -734,7 +738,7 @@ static void genre_fill(widget_t *win, widget_t *label, const char *text) {
         widget_use_style(s, "s_scrlabel_white16c");
         /* The first Genre value can arrive after the page's rules ran. */
         if (st.card_rules && widget_get_prop_int(label, "_final_n", 0))
-            text_ink(s, (unsigned)widget_get_prop_int(label, "_final", 0), 5);
+            text_ink(s, (unsigned)widget_get_prop_int(label, "_final", 0), INK_BUTTON);
         hscroll_label_set_only_focus(s, 1); /* no stock timer: genre_step moves it */
         widget_set_visible(label, 0, 0);
     }
@@ -752,6 +756,16 @@ static void genre_fill(widget_t *win, widget_t *label, const char *text) {
         ng.genre_timer = timer_add(genre_step, (void *)0, MARQUEE_HOLD_MS);
 }
 
+/* An info row's value in the info role's face and the theme's grey, written when it changes. */
+static void info_value_look(widget_t *value) {
+    theme_font(value, ROLE_INFO, FONT_ROW);
+    int ink = (int)ui_ink(RGBA(theme()->np_info_value[ipod_light()]));
+    if (widget_get_prop_int(value, "_ink", 0) != ink) {
+        widget_set_prop_int(value, "_ink", ink);
+        widget_set_prop_int(value, "style:normal:text_color", ink);
+    }
+}
+
 /* Now Playing's info page: stock (0x53f798, from its one call, NP_INFO_CALL in tools/build.py)
  * writes "Label:value" lines and the folder alone. Each line gets ": ", a number its unit's space
  * ("35.92 MB", "16-bit", "950 kbps", "44.1 kHz"), the folder its Location label, and an unknown
@@ -765,12 +779,27 @@ static void genre_fill(widget_t *win, widget_t *label, const char *text) {
  * show them, " · " between and an unknown one left out: "FLAC · 24-bit · 96 kHz". The Format's
  * unknown is stock's player_unknown or hciplayer's UNK. */
 int ringnav_np_info(widget_t *win) {
-    static const char *const names[] = { "label_album", "label_genre",  "label_size",
-                                         "label_year",  "label_encode", "label_bits",
-                                         "label_kbps",  "label_sample", "label_location" },
-                             *const units[] = {
-                                 "", "", " MB", "", "", "-bit", " kbps", " kHz", ""
-                             };
+    enum {
+        NI_ALBUM,
+        NI_GENRE,
+        NI_SIZE,
+        NI_YEAR,
+        NI_ENCODE,
+        NI_BITS,
+        NI_KBPS,
+        NI_SAMPLE,
+        NI_LOCATION
+    };
+    static const char *const names[] = {
+        [NI_ALBUM] = "label_album", [NI_GENRE] = "label_genre",   [NI_SIZE] = "label_size",
+        [NI_YEAR] = "label_year",   [NI_ENCODE] = "label_encode", [NI_BITS] = "label_bits",
+        [NI_KBPS] = "label_kbps",   [NI_SAMPLE] = "label_sample", [NI_LOCATION] = "label_location"
+    };
+    static const char *const units[] = { [NI_ALBUM] = "",     [NI_GENRE] = "",
+                                         [NI_SIZE] = " MB",   [NI_YEAR] = "",
+                                         [NI_ENCODE] = "",    [NI_BITS] = "-bit",
+                                         [NI_KBPS] = " kbps", [NI_SAMPLE] = " kHz",
+                                         [NI_LOCATION] = "" };
     int result = np_info(win), rows = win && widget_lookup(win, "label_album_value", 1);
     char where[64] = "";
     getFormatString("player_location", where, sizeof where);
@@ -789,17 +818,17 @@ int ringnav_np_info(widget_t *win) {
         const char *name = s, *v = s, *colon = s;
         while (*colon && *colon != ':') ++colon;
         int n = (int)(colon - s);
-        if (i == 8 && !tk_str_start_with(s, loc)) /* the bare folder */
+        if (i == NI_LOCATION && !tk_str_start_with(s, loc)) /* the bare folder */
             name = loc, n = (int)strlen(loc);
         else if (*colon)
             v = colon + 1;
         else
             continue;
         while (*v == ' ') ++v;
-        int known = ql && i == 4 && strcmp(v, unknown) && strcmp(v, "UNK");
+        int known = ql && i == NI_ENCODE && strcmp(v, unknown) && strcmp(v, "UNK");
         if (!strcmp(v, "Unknown Artist")) v = tr("Unknown");
         char date[16];
-        unsigned ymd = i == 3 ? (unsigned)atoi(v) : 0; /* stock's %d: a full date (tags.c) */
+        unsigned ymd = i == NI_YEAR ? (unsigned)atoi(v) : 0; /* stock's %d: a full date (tags.c) */
         if (ymd - 10000000 < 90000000)
             tk_snprintf(date, sizeof date, "%u-%02u-%02u", ymd / 10000, ymd / 100 % 100, ymd % 100),
                 v = date;
@@ -807,12 +836,13 @@ int ringnav_np_info(widget_t *win) {
         int len = (int)strlen(v), u = (int)strlen(unit);
         int split = u && len > u && !strcmp(v + len - u, unit) && v[len - u - 1] >= '0' &&
                     v[len - u - 1] <= '9';
-        if (known || (ql && split && (i == 7 || (i == 5 && pcm) || (i == 6 && !depth)))) {
+        if (known || (ql && split &&
+                      (i == NI_SAMPLE || (i == NI_BITS && pcm) || (i == NI_KBPS && !depth)))) {
             unsigned at = (unsigned)strlen(q);
             tk_snprintf(q + at, sizeof q - at, "%s%.*s%s", at ? " \xc2\xb7 " : "",
                         split ? len - u : len, v, split ? units[i] : "");
-            depth |= i == 5;
-            if (i == 4) { /* hciplayer's lossless PCM codecs */
+            depth |= i == NI_BITS;
+            if (i == NI_ENCODE) { /* hciplayer's lossless PCM codecs */
                 char k[8];
                 tk_snprintf(k, sizeof k, " %.5s ", v);
                 pcm = strstr(" FLAC ALAC APE WAV AIFF TAK ", k) != (void *)0;
@@ -829,17 +859,12 @@ int ringnav_np_info(widget_t *win) {
             tk_snprintf(out, sizeof out, "%.*s%s", split ? len - u : len, v, split ? units[i] : "");
             if (widget_get_text_utf8(value, s, sizeof s) || strcmp(s, out))
                 widget_set_text_utf8(value, out);
-            theme_font(value, ROLE_INFO, FONT_ROW);
-            int ink = (int)ui_ink(RGBA(theme()->np_info_value[ipod_light()]));
-            if (widget_get_prop_int(value, "_ink", 0) != ink) {
-                widget_set_prop_int(value, "_ink", ink);
-                widget_set_prop_int(value, "style:normal:text_color", ink);
-            }
+            info_value_look(value);
             continue;
         }
         tk_snprintf(out, sizeof out, "%.*s: %.*s%s", n, name, split ? len - u : len, v,
                     split ? units[i] : "");
-        if (i == 1) {
+        if (i == NI_GENRE) {
             genre_fill(win, label, out);
             continue;
         }

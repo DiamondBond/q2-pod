@@ -1,8 +1,8 @@
-/* A picked theme's motion (FORMAT.md, Motion): its fade, blink and motion lines, and one timer that
- * moves Now Playing's frames over playing.png, the selected row's text on a wheel step and the
- * selection tile's blink. A theme without the lines starts no timer. A paint starts it; it ends
- * itself once nothing moves. It keeps widgets only to compare, never to read, and repaints
- * rectangles of the top window, fetched fresh each time. */
+/* A picked theme's motion (FORMAT.md, Motion): its fade, blink, grow and motion lines, and one
+ * timer that moves Now Playing's frames over playing.png, the selected row's text colour and size
+ * on a wheel step and the selection tile's blink. A theme without the lines starts no timer. A
+ * paint starts it; it ends itself once nothing moves. It keeps widgets only to compare, never to
+ * read, and repaints rectangles of the top window, fetched fresh each time. */
 #include "navigation.h"
 
 #define TM_ROWS 4        /* the most rows a motion.png may have */

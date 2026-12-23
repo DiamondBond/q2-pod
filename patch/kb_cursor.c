@@ -1,6 +1,7 @@
-/* The keyboard's space bar as a trackpad: held for KB_HOLD_MS the keys fade, and the finger, now
- * anywhere on the screen, slides the cursor through the text, a character every KB_STEP_PX. Its
- * release types nothing. A shorter press is stock's space.
+/* The keyboard's Wheel Typing, Korean syllables (kb_hangul_click) and trackpad. The space bar held
+ * for KB_HOLD_MS fades the keys, and the finger, now anywhere on the screen, slides the cursor
+ * through the text, a character every KB_STEP_PX. Its release types nothing. A shorter press is
+ * stock's space.
  * ponytail: the cursor stops with the finger at the screen's edge; a text longer than one slide
  * takes a second. */
 #include "navigation.h"

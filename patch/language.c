@@ -26,7 +26,7 @@
 #define LANG_PICKS 48 /* the page's tables */
 
 extern const char *stock_locale_tr_trampoline(void *, const char *);
-extern int stock_language_trampoline(widget_t *, void *), ringnav_reboot(void);
+extern int stock_language_trampoline(widget_t *, void *);
 static int active(char *code, char *copy, unsigned n);
 
 typedef struct {

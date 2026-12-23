@@ -9,18 +9,18 @@
  * - Paint primitives
  * - Chevrons, letters and marquees
  * - Row paint and ringnav_paint
- * - Tap select, the playing track and seeking
+ * - Tap select and seeking
  * - Geometry sets
- * - Sliders and UI load
+ * - Final colours, USB's eject and UI load
  * - Album tiles
- * - Pressed rows and the bar's title
+ * - Pressed rows and empty pages
  * - Background paint hook
  * - Accent colours
  * - Touch and click dispatch
  * - Boot resume and the Return hold
  * - Play hold, record hashes and class queries
  * - Toast, song lists and page Return
- * - Folders, USB mode and About
+ * - USB mode and the player's start
  * - Long keys and shuffle
  * - Window paint and key press
  * - Setting editors
@@ -715,8 +715,9 @@ static int paint_rows(widget_t *w) {
     return 1;
 }
 
-/* The Theme, Accent or Shortcut picker's rows, while it shows. ponytail: compared, never
- * dereferenced; a picker is its only caller in use. */
+/* The rows of the picker page opened last (settings.c ringnav_display: Theme, Accent, Shortcut and
+ * the like). ponytail: never cleared, so it can be a freed page's: compared, and followed only by
+ * accent_pick.c's refresh, which runs with the Accent page open. */
 widget_t *theme_view __attribute__((section(".scratch")));
 
 /* A row holding stock's "select" check image: a CHOICE picker's current option. */
@@ -1454,10 +1455,9 @@ static int clip_surface(canvas_t *canvas, menu_t *m, rect_t *old) {
     return 1;
 }
 
-/* Text centred in r in the default font at px, in color; text color and alignment are restored,
- * the font is not (stock sets it before its own text). Shared with peq_ui.c and visualizer.c.
- * Right-to-left text goes through AWTK's bidi, as the label it may shadow draws it (bidi_text.c).
- */
+/* Text centred in r in face at px, in color; text color and alignment are restored, the font is not
+ * (stock sets it before its own text). Right-to-left text goes through AWTK's bidi, as the label it
+ * may shadow draws it (bidi_text.c). */
 static void draw_in_face(canvas_t *canvas, const char *face, const unsigned *s, unsigned n,
                          const void *r, unsigned px, unsigned color) {
     unsigned text = (unsigned)I(P(canvas, CANVAS_LCD), LCD_TEXT_COLOR);
@@ -1478,10 +1478,10 @@ unsigned wide_len(const unsigned *s) {
     while (s && s[n]) ++n;
     return n;
 }
+/* draw_in_face in the theme's face, or the system default font. */
 void draw_centred(canvas_t *canvas, const unsigned *s, unsigned n, const void *r, unsigned px,
                   unsigned color) {
     int fpx = (int)px;
-    /* the theme's face, or the system default font */
     const char *face = theme_face(s, (int)n, &fpx);
     draw_in_face(canvas, face, s, n, r, (unsigned)fpx, color);
 }
@@ -1753,7 +1753,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              g = w == st.np_cover ? np_ground() : 0;
     int ww = I(w, W_W), h = I(w, W_H);
-    int r = (ww < h ? ww : h) * NP_ART_RADIUS / 166;
+    int r = (ww < h ? ww : h) * NP_ART_RADIUS / NP_ART_RADIUS_AT;
     for (int i = 0; i < r; ++i) {
         int out = arc_out(r, i), n = out >> 4;
         for (int c = 0; c < 4; ++c) {
@@ -1895,6 +1895,52 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
  * Row paint and ringnav_paint
  **************************************************************************************************/
 
+/* A prompt's lit cell itself, not nudged; the row and place kept as paint_selection keeps them. */
+static void paint_confirm_cell(canvas_t *canvas, widget_t *w, int form, int i) {
+    widget_t *e = g_menu.at[i];
+    rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
+    if (flat_dialogs())
+        confirm_lit(canvas, &cell);
+    else if (form == FORM_TRAY) {
+        /* The tray's lit cell: an outer ring. */
+        rect_t ring = { cell.x - 1, cell.y - 1, cell.w + 2, cell.h + 2 };
+        round_ring(canvas, &ring, 7, 0x77000000u);
+        lit_rows(canvas, &cell, ROUND_LEFT | ROUND_RIGHT);
+    } else
+        pale_lit(canvas, &cell, !i);
+    st.sel_w = w;
+    st.sel_row = i;
+    st.sel_y = cell.y + cell.h / 2;
+}
+
+/* Classic's full-width band over r. */
+static void paint_band(canvas_t *canvas, const scheme_t *S, const rect_t *r) {
+    int lid = !!S->sel_top, tall = S->sel_tall_edge && r->h > geom(G_PITCH),
+        edge = tall ? 2 : !!S->sel_edge;
+    if (tall) paint_stops(canvas, r->x, r->y, r->w, r->h, S->sel); /* its lines go over them */
+    if (lid) bar_rect(canvas, RGBA(S->sel_top), r->x, r->y, r->w, 1);
+    if (tall && S->sel_tall_top) bar_rect(canvas, RGBA(S->sel_tall_top), r->x, r->y + lid, r->w, 1);
+    if (!tall) paint_stops(canvas, r->x, r->y + lid, r->w, r->h - lid - edge, S->sel);
+    if (tall) {
+        bar_rect(canvas, RGBA(S->sel_tall_edge), r->x, r->y + r->h - 2, r->w, 1);
+        bar_rect(canvas, RGBA(S->sel_tall_line), r->x, r->y + r->h - 1, r->w, 1);
+    } else if (edge) {
+        bar_rect(canvas, RGBA(S->sel_edge), r->x, r->y + r->h - 1, r->w, 1);
+    }
+}
+
+/* More's Speed row over its band: cells on the paper, the wheel's (speed_cell, at cell) framed. */
+static void paint_speed_cells(canvas_t *canvas, widget_t *speed_cell, const rect_t *cell) {
+    widget_t *button = P(speed_cell, W_PARENT);
+    for (unsigned c = 0, n = widget_count_children(button); c < n; ++c) {
+        widget_t *e = widget_get_child(button, c);
+        if (!speed_stop(e) || !widget_get_visible(e)) continue;
+        rect_t plate = { cell->x + I(e, W_X) - I(speed_cell, W_X), cell->y, I(e, W_W), cell->h };
+        fill_box(canvas, &plate, RGBA(0), SEL_RADIUS); /* black in stock's terms: the paper */
+    }
+    frame_box(canvas, cell, 0xffffffff, SEL_RADIUS);
+}
+
 /* Load and settle the painted surface's selection, then draw it behind the rows: Minimal's card
  * (a dot on Home), Modern's full-width accent bar (SEL_BAR) or Classic's stops band (SEL_STOPS). */
 static void paint_selection(widget_t *w, canvas_t *canvas) {
@@ -1938,21 +1984,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     unsigned stroke_color = (unsigned)I(lcd, LCD_STROKE_COLOR);
     if (!clip_surface(canvas, &g_menu, &old)) return;
     int form = g_menu.kind == 4 ? confirm_form(g_menu.w) : FORM_NONE;
-    if (form) { /* the cell itself, not nudged */
-        widget_t *e = g_menu.at[i];
-        rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
-        if (flat_dialogs())
-            confirm_lit(canvas, &cell);
-        else if (form == FORM_TRAY) {
-            /* The tray's lit cell: an outer ring. */
-            rect_t ring = { cell.x - 1, cell.y - 1, cell.w + 2, cell.h + 2 };
-            round_ring(canvas, &ring, 7, 0x77000000u);
-            lit_rows(canvas, &cell, ROUND_LEFT | ROUND_RIGHT);
-        } else
-            pale_lit(canvas, &cell, !i);
-        st.sel_w = w;
-        st.sel_row = i;
-        st.sel_y = cell.y + cell.h / 2;
+    if (form) {
+        paint_confirm_cell(canvas, w, form, i);
         stock_canvas_set_fill_color(canvas, fill_color);
         stock_canvas_set_stroke_color(canvas, stroke_color);
         canvas_set_clip_rect(canvas, &old);
@@ -2018,20 +2051,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         else if (painter == SEL_STOPS && pill) {
             ui_ink_raw(1); /* As on the square band, Graphite stays dark on paper. */
             fill_box(canvas, &bar, RGBA(S->tones[0]), pill);
-        } else if (painter == SEL_STOPS) { /* Classic's full-width band */
-            int lid = !!S->sel_top, tall = S->sel_tall_edge && r.h > geom(G_PITCH),
-                edge = tall ? 2 : !!S->sel_edge;
-            if (tall) paint_stops(canvas, r.x, r.y, r.w, r.h, S->sel); /* its lines go over them */
-            if (lid) bar_rect(canvas, RGBA(S->sel_top), r.x, r.y, r.w, 1);
-            if (tall && S->sel_tall_top)
-                bar_rect(canvas, RGBA(S->sel_tall_top), r.x, r.y + lid, r.w, 1);
-            if (!tall) paint_stops(canvas, r.x, r.y + lid, r.w, r.h - lid - edge, S->sel);
-            if (tall) {
-                bar_rect(canvas, RGBA(S->sel_tall_edge), r.x, r.y + r.h - 2, r.w, 1);
-                bar_rect(canvas, RGBA(S->sel_tall_line), r.x, r.y + r.h - 1, r.w, 1);
-            } else if (edge) {
-                bar_rect(canvas, RGBA(S->sel_edge), r.x, r.y + r.h - 1, r.w, 1);
-            }
+        } else if (painter == SEL_STOPS) {
+            paint_band(canvas, S, &r);
         } else if (pressed) {
             fill_box(canvas, &bar, RGBA(mix(S->tones[0], 0, 1, 5)), pill);
         } else {
@@ -2049,29 +2070,18 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         else
             fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
     }
-    if (home) {
-        if (mark == HOME_MARK_DOT || (!mark && !band)) {
-            unsigned mc = card_theme_home_mark_color();
-            int size = HOME_DOT + 2 * pressed;
-            rect_t dot = { HOME_DOT_X - pressed, r.y + (r.h - size) / 2, size, size };
-            if (!mc && band && st.sel_accent) mc = sel_text(S) ?: 0xffffff;
-            if (mc) ui_ink_raw(1);
-            fill_box(canvas, &dot,
-                     mc ? RGBA(mc & 0xffffff) : (S->flags & SCHEME_SEL ? RGBA(S->ink) : 0xffffffff),
-                     size / 2);
-        }
+    if (home && (mark == HOME_MARK_DOT || (!mark && !band))) {
+        unsigned mc = card_theme_home_mark_color();
+        int size = HOME_DOT + 2 * pressed;
+        rect_t dot = { HOME_DOT_X - pressed, r.y + (r.h - size) / 2, size, size };
+        if (!mc && band && st.sel_accent) mc = sel_text(S) ?: 0xffffff;
+        if (mc) ui_ink_raw(1);
+        fill_box(canvas, &dot,
+                 mc ? RGBA(mc & 0xffffff) : (S->flags & SCHEME_SEL ? RGBA(S->ink) : 0xffffffff),
+                 size / 2);
     }
     ui_ink_raw(raw);
-    if (speed) {
-        widget_t *button = P(speed_cell, W_PARENT);
-        for (unsigned c = 0, n = widget_count_children(button); c < n; ++c) {
-            widget_t *e = widget_get_child(button, c);
-            if (!speed_stop(e) || !widget_get_visible(e)) continue;
-            rect_t plate = { cell.x + I(e, W_X) - I(speed_cell, W_X), cell.y, I(e, W_W), cell.h };
-            fill_box(canvas, &plate, RGBA(0), SEL_RADIUS); /* black in stock's terms: the paper */
-        }
-        frame_box(canvas, &cell, 0xffffffff, SEL_RADIUS);
-    }
+    if (speed) paint_speed_cells(canvas, speed_cell, &cell);
     st.sel_w = w;
     st.sel_row = i;
     st.sel_y = r.y + r.h / 2;
@@ -2366,7 +2376,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
 }
 
 /***************************************************************************************************
- * Tap select, the playing track and seeking
+ * Tap select and seeking
  **************************************************************************************************/
 
 /* Nearest collected ancestor of a tap: a clickable child selects the row that owns it. */
@@ -2520,11 +2530,6 @@ int ringnav_ab_x(int t) {
     return I(st.np_slider, W_X) + (x - x0) * I(st.np_slider, W_W) / w0;
 }
 
-/* ui_loader_load_widget_with_parent, every window's asset (window_open's): the theme's layout
- * (np_layout(); Centred Now Playing forces NP_CENTRED) picks the page. Stock's own page
- * (tools/ipod.py PLAYING_STOCK) is named playing_page too, which ringnav_playing binds as the iPod
- * one; any opener comes through here. */
-extern widget_t *stock_ui_load_trampoline(const char *name, widget_t *parent);
 /* key: STYLE_KEY bytes. */
 const char *style_key(char *key, const char *state, const char *name) {
     tk_snprintf(key, STYLE_KEY, "style:%s:%s", state, name);
@@ -2532,7 +2537,7 @@ const char *style_key(char *key, const char *state, const char *name) {
 }
 
 /***************************************************************************************************
- * Sliders and UI load
+ * Final colours, USB's eject and UI load
  **************************************************************************************************/
 
 /* A label's final ink, 0xAARRGGBB in its first n states, stored as what Light Mode's style hook
@@ -2586,7 +2591,7 @@ void final_text(canvas_t *canvas, const char *face, const unsigned *s, const voi
                      (RGBA(color & 0xffffffu) & 0xffffffu) | (color & 0xff000000u));
     st.raw_ink = raw;
 }
-/* The dark strip behind Classic's search field (once every dark bar's): its rows and its line,
+/* The dark strip behind Classic's search fields (Search's, t9_box's): its rows and its line,
  * the last of h rows from y: the scheme's dark half in either half, over the bar's own line, with
  * no second one; a flat Status Bar's plain black. Final colours. */
 void dark_bar_rows(canvas_t *canvas, int y, int h) {
@@ -2658,6 +2663,11 @@ static int usb_poll(const void *info) {
 }
 
 static int shutdown_opening;
+/* ui_loader_load_widget_with_parent, every window's asset (window_open's): the theme's layout
+ * (np_layout(); Centred Now Playing forces NP_CENTRED) picks the page. Stock's own page
+ * (tools/ipod.py PLAYING_STOCK) is named playing_page too, which ringnav_playing binds as the iPod
+ * one; any opener comes through here. */
+extern widget_t *stock_ui_load_trampoline(const char *name, widget_t *parent);
 widget_t *ringnav_ui_load(const char *name, widget_t *parent) {
     char path[64]; /* this call's own: a window stock loads inside this one keeps its name */
     /* application_init's first window. theme_boot reads the settings through theme(). */
@@ -2761,7 +2771,7 @@ unsigned sel_text(const scheme_t *S) {
 }
 
 /***************************************************************************************************
- * Pressed rows and the bar's title
+ * Pressed rows and empty pages
  **************************************************************************************************/
 
 /* A list row's touch target: its own (page rows), else a button over its top (the Library's,
@@ -3377,7 +3387,7 @@ int page_keyup(void *ctx, event_t *event) {
 }
 
 /***************************************************************************************************
- * Folders, USB mode and About
+ * USB mode and the player's start
  **************************************************************************************************/
 
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
@@ -3501,16 +3511,16 @@ int ringnav_wm_paint(widget_t *wm) {
     return paint ? paint(wm) : away ? 0 : 0x10; /* RET_BAD_PARAMS, as stock */
 }
 
+/* The keys a list takes: the wheel's ticks and Centre. */
+static int menu_key(unsigned key) {
+    return key == KEY_PREV || key == KEY_NEXT || key == KEY_CENTER;
+}
 /* on_wm_keydown_before_fun. Stock clicks (buzzeer_switch, which reads g_keytone_flag) on the press,
  * before the release moves anything. A wheel press on a page whose release ringnav() takes as row
  * navigation runs the whole stock body with the flag off for that one synchronous call, so its
  * gates and latches still run, and the release clicks when the selection changes. The test reads
  * the tree only: nothing is loaded, selected or restored. Carousels, the pixel-scroll fallback,
  * scrub, the volume and every other key keep the stock click. */
-/* The keys a list takes: the wheel's ticks and Centre. */
-static int menu_key(unsigned key) {
-    return key == KEY_PREV || key == KEY_NEXT || key == KEY_CENTER;
-}
 int ringnav_keydown(void *ctx, event_t *event) {
     unsigned key = event ? (unsigned)I(event, EVENT_KEY) : 0;
     if (ple_key(key, 1) || side_seek(key, 1)) return STOP;
@@ -3570,7 +3580,6 @@ static void edit_paint(widget_t *w, canvas_t *canvas) {
  **************************************************************************************************/
 
 static int replay_wheel(const void *info);
-int ringnav(void *ctx, event_t *event);
 /* A wheel tick the page cannot take yet: counted, its event kept for replay. Replay's own tick,
  * held again, always counts back in (replay_wheel takes it off); live events never equal
  * st.held_event, so the cap still holds at intake. */
@@ -3710,7 +3719,7 @@ static int filter_release(void *ctx, event_t *event, unsigned key, int *owned) {
     if (key == KEY_PLAY && hold_released()) return STOP;
     /* Media controls follow the active source, including when local Now Playing is visible; while
      * the Bluetooth receive page is open they are the phone's, so they go on to stock. */
-    if (!result && !media_receiving() && (media_focused() || media_owner() != 1) &&
+    if (!result && !media_receiving() && (media_focused() || media_owner() != OWNER_LOCAL) &&
         (key == KEY_PLAY || key == KEY_FWD_BTN || key == KEY_BACK_BTN)) {
         media_key(key);
         return STOP;
