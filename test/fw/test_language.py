@@ -498,6 +498,22 @@ def test_a_copy_flash_refuses_says_so_and_leaves_no_half_of_it(fw, picking):
     assert picking.files['/mnt/data/q2-lang-fr.tsv'] == b'# Old\n' and '/mnt/data/q2-lang-fr.tsv.new' not in picking.files
 
 
+@pytest.mark.parametrize('i', [1, -1], ids=['another table', 'English'])
+def test_a_pick_whose_setting_isnt_saved_keeps_the_language_and_its_copy(fw, picking, i):
+    """config.ini can't be written, as on a full /mnt/data: LANG still names de, so its copy stays, the new one gives its
+    flash back and nothing restarts. The same pick goes through once the setting can be saved."""
+    Config(fw, LANG='de')
+    picking.files[COPY] = b'# Deutsch\n'
+    fw.fn('language_offered', C.c_int)()
+    before = dict(picking.files)
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    assert picked(fw, picking, i) == (['Could not save setting'], 0)
+    assert picking.files == before
+    fw.mock('toolsWriteConfig', lambda *_: 0)
+    assert picked(fw, picking, i) == ([], 1)
+    assert COPY not in picking.files and ('/mnt/data/q2-lang-fr.tsv' in picking.files) == (i == 1)
+
+
 def test_a_pick_puts_its_copy_in_place_names_it_then_drops_the_old_copy_and_restarts_last(fw, picking):
     """language.c's order, so that a cut at any point keeps the old language, or English: LANG never names a table that
     isn't on flash yet, and the copy in use goes only once LANG names another."""
