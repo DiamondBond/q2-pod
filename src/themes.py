@@ -35,8 +35,8 @@ captions = {
     "modern": "A solid selection bar, coloured icons and square album covers.",
     "classic": "The familiar iPod menus, with a tilted cover and its reflection.",
     "classic-modern": "Classic menus with flat controls and Quick Settings.",
-    "cupertino": "Inter lettering on soft white, with a rose selection and centred album art.",
-    "cupertino-dark": "Inter lettering on charcoal, with a plum selection and centred album art.",
+    "cupertino": "Inter lettering on soft white, with a full-width Home menu and 39 px rows.",
+    "cupertino-dark": "Inter lettering on charcoal, with a full-width Home menu and 39 px rows.",
     "cupertino-32": "Split Home puts album art beside the menu on soft white. The 32 px rows fit nine entries on the Library menu.",
     "cupertino-32d": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
     "atelier": "Space Grotesk lettering, a vermilion tab and a geometric print on warm ivory.",
@@ -156,7 +156,10 @@ def cards(key):
             notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
-        if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d", "atelier", "studio", "sorbet", "marquee", "carbon"):
+        if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d"):
+            notes.append("Choose one of five colours in <b>Appearance → Accent</b> for the menu highlight and Quick Settings.")
+            notes.append("In <b>Appearance → Now Playing</b>, set <b>Layout</b> to <b>Left</b> to see the track number and queue length. For this preview, choose <b>Centred</b> and turn off <b>Coloured Background</b> and <b>Fade Buttons</b>.")
+        if key in ("atelier", "studio", "sorbet", "marquee", "carbon"):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
