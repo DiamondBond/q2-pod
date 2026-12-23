@@ -2,6 +2,7 @@
 
 - **2.0.9**:
   - In [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls), set **Centre + Return** to open **EQ Presets**, cycle **Crossfeed** or toggle **Realistic Surround**. Picking a preset takes you back to your screen with its name. Switching effects shows which one paused or resumed.
+  - In Classic, flying a cover from Cover Flow to Now Playing takes much less processing time.
   - [**Pinned App**](https://diamondbond.github.io/q2-pod/guide/#home-screen) can put **Apps**, **Games** or **App Store** on Home. Apps and Games open on the left in Split where the theme supports it.
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
 - **2.0.8**:
