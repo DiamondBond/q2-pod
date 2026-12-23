@@ -5,18 +5,6 @@
  * ipod.json): their red is a category colour, like the purple and orange ones, not an accent. */
 static int settings_icon(const char *name) { return named_in(SETTINGS_ICON_NAMES, name); }
 
-/* Decoded theme images are mapped once, before the image manager caches them. Only a plain asset
- * name is the theme's: covers by path or URL (a '/' or ':') never are. Minimal also greys built-in
- * navigation/control icons; category discs keep white glyphs, warning batteries keep their colours.
- * The confirm pop-up's discs (CONFIRM_IMAGE*) take the dark CONFIRM_SURFACE under every accent,
- * Crimson included, so their white glyphs stay legible. The quick settings' active controls
- * (DROPDOWN_IMAGE*, not the brightness suns) take the accent's red tone like everything else red,
- * but their white glyph turns CONFIRM_SURFACE on a tone brighter than GLYPH_LIGHT_MAX (Graphite's
- * silver), so an active disc stands apart from the grey inactive ones and its glyph stays legible.
- * Any other red under white (a switch's knob, a disc's glyph, a BUTTON_IMAGE*'s label) is a surface
- * and takes the light tone, which keeps the white legible; red marks on their own keep the red
- * tone. bitmap_t: w @0, h @4, format @0xe; the 32-bit formats 1-4 hold r, g, b at these byte
- * offsets. */
 /* Clamp straight alpha to the arc coverage: reusing an already rounded bitmap is harmless. */
 static void round_corners(unsigned char *px, int w, int h, int stride, int alpha) {
     int r = (w < h ? w : h) * NP_ART_RADIUS / NP_ART_RADIUS_AT;
@@ -138,11 +126,9 @@ static int pale_chevron(const scheme_t *S, const char *name, unsigned format) {
  * track's (lo: the least channel of its darkest opaque pixel, a first pass) to white, so the knob's
  * edge stays soft; its soft rim goes opaque over the row's colour (the select), so stock's plain
  * image under it doesn't show. ponytail: a select.png that isn't the select's colour behind the
- * switch gets that rim in the select's; read the row's pixels if a theme needs it. Its own
- * function, as ringnav_image_add is at tidy's complexity cap; noinline: 52 bytes smaller. */
-__attribute__((noinline)) static void mark_image(const scheme_t *sc, const char *name,
-                                                 unsigned mark, void *bitmap, unsigned char *one,
-                                                 const unsigned char *o) {
+ * switch gets that rim in the select's; read the row's pixels if a theme needs it. */
+static void mark_image(const scheme_t *sc, const char *name, unsigned mark, void *bitmap,
+                       unsigned char *one, const unsigned char *o) {
     int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
     unsigned tint[2] = { mark, mark }, lo = 255, stride = bitmap_get_line_length(bitmap);
     int knob = card_theme_knob(sc, name, tint);
@@ -184,6 +170,97 @@ static int image_has_red(void *bitmap, unsigned char *data, unsigned stride, con
         }
     return red;
 }
+/* The plain names that monochrome icons grey in the accent's pass; the discs (icon) are
+ * card_theme_disc's. */
+static int mono_name(const char *name) {
+    return (tk_str_start_with(name, "navbar_") || tk_str_start_with(name, "home_") ||
+            tk_str_start_with(name, "img_") || tk_str_start_with(name, "drop_") ||
+            tk_str_start_with(name, "play_") || tk_str_start_with(name, "playlist_") ||
+            tk_str_start_with(name, "stream_") || tk_str_start_with(name, "tidal_") ||
+            tk_str_start_with(name, "btn_") || tk_str_start_with(name, "bt_") ||
+            tk_str_start_with(name, "singer_") || tk_str_start_with(name, "song_") ||
+            tk_str_start_with(name, "album_") || tk_str_start_with(name, "search") ||
+            named_in("airplay\0dlna\0wifitransport\0", name)) &&
+           !named_in("play_defaultcover\0playlist_default\0tidal_user\0", name) &&
+           !tk_str_start_with(name, "tidal_shan");
+}
+/* A square image cut to a disc in its alpha (byte alpha of a pixel), its edge a pixel soft. */
+static void cut_disc(void *bitmap, int alpha) {
+    unsigned char *px = bitmap_lock_buffer_for_write(bitmap);
+    if (!px) return;
+    unsigned stride = bitmap_get_line_length(bitmap);
+    int w = I(bitmap, 0), h = I(bitmap, 4), r = (w < h ? w : h) - 2; /* radius x2 */
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            unsigned char *a = px + y * stride + 4 * x + alpha;
+            int dx = 2 * x + 1 - w, dy = 2 * y + 1 - h, d = dx * dx + dy * dy;
+            int q = r - 2; /* sqrt(d), in the two-pixel band only */
+            while (q < r + 2 && (q + 1) * (q + 1) <= d) ++q;
+            *a = (unsigned char)(*a * (r + 2 - q) / 4);
+        }
+    bitmap_unlock_buffer(bitmap);
+}
+/* Minimal: a card app's Streaming icon (addon.c, a file:// image) greys as Streaming's own stream_
+ * icons do (mono_name), so its row matches theirs; Classic keeps its colours. */
+static void grey_app_icon(void *bitmap, const unsigned char *o, unsigned tint) {
+    int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
+    unsigned char *px = cover_rows(w, h, stride) ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
+    if (!px) return;
+    for (int y = 0; y < h; ++y)
+        for (unsigned char *p = px + y * stride, *end = p + 4 * w; p < end; p += 4) {
+            unsigned c = mono_icon(p[o[0]], p[o[1]], p[o[2]], tint, 0);
+            p[o[0]] = (unsigned char)c;
+            p[o[1]] = (unsigned char)(c >> 8);
+            p[o[2]] = (unsigned char)(c >> 16);
+        }
+    bitmap_unlock_buffer(bitmap);
+}
+/* Light Mode: a theme image without colour that is mostly glyph (marks, chevrons, spinners) flips
+ * as the colours do. One with a grey or dark disc or plate (LIGHT_SURFACE) keeps its white glyph
+ * (on a card theme's dark page it flips too: its black takes the page, its white stays). Quick
+ * Settings' inactive discs (control) flip whole: a light disc under a dark glyph, as the active
+ * ones stand out in the accent. Premultiplied pixels (bitmap_t flags @0xc) flip their straight
+ * colour. */
+static void paper_flip(void *bitmap, const scheme_t *sc, const unsigned char *o, int control) {
+    unsigned char *ink = bitmap_lock_buffer_for_write(bitmap);
+    if (!ink) return;
+    unsigned fp = sc->paper, fi = sc->ink; /* o[c]: r, g, b, so their bytes high first */
+    int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
+    int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI, solid = 0, hue = 0;
+    for (int y = 0; !hue && y < h; ++y)
+        for (unsigned char *p = ink + y * stride, *end = p + 4 * w; p < end; p += 4) {
+            int a = p[o[3]], r = p[o[0]], g = p[o[1]], b = p[o[2]];
+            if (a < 128) continue;
+            int hi = r > g ? (r > b ? r : b) : (g > b ? g : b),
+                lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            if (premul) hi = hi * 255 / a, lo = lo * 255 / a;
+            hue |= hi - lo > LIGHT_CHROMA;
+            solid += (premul ? (r * 299 + g * 587 + b * 114) / a * 255 / 1000
+                             : (r * 299 + g * 587 + b * 114) / 1000) < LIGHT_GLYPH;
+        }
+    /* a dark card page (st.card_page 1) flips the plated ones too */
+    for (int y = 0;
+         !hue && (control || st.card_page == 1 || solid * LIGHT_SURFACE < w * h) && y < h; ++y)
+        for (unsigned char *p = ink + y * stride, *end = p + 4 * w; p < end; p += 4)
+            for (int c = 0, a = p[o[3]]; c < 3 && a; ++c) {
+                unsigned pc = fp >> (16 - 8 * c) & 255, ic = fi >> (16 - 8 * c) & 255;
+                p[o[c]] = (unsigned char)(premul ? flip_v(p[o[c]] * 255u / a, pc, ic) * a / 255
+                                                 : flip_v(p[o[c]], pc, ic));
+            }
+    bitmap_unlock_buffer(bitmap);
+}
+/* Decoded theme images are mapped once, before the image manager caches them. Only a plain asset
+ * name is the theme's: covers by path or URL (a '/' or ':') never are. Minimal also greys built-in
+ * navigation/control icons; category discs keep white glyphs, warning batteries keep their colours.
+ * The confirm pop-up's discs (CONFIRM_IMAGE*) take the dark CONFIRM_SURFACE under every accent,
+ * Crimson included, so their white glyphs stay legible. The quick settings' active controls
+ * (DROPDOWN_IMAGE*, not the brightness suns) take the accent's red tone like everything else red,
+ * but their white glyph turns CONFIRM_SURFACE on a tone brighter than GLYPH_LIGHT_MAX (Graphite's
+ * silver), so an active disc stands apart from the grey inactive ones and its glyph stays legible.
+ * Any other red under white (a switch's knob, a disc's glyph, a BUTTON_IMAGE*'s label) is a surface
+ * and takes the light tone, which keeps the white legible; red marks on their own keep the red
+ * tone. bitmap_t: w @0, h @4, format @0xe; the 32-bit formats 1-4 hold r, g, b at these byte
+ * offsets. */
 int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned format = bitmap ? *(unsigned short *)((char *)bitmap + 0xe) - 1u : 4,
@@ -258,34 +335,11 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     int icons_mono = card_theme_icons_mono(T->icons_mono),
         addon_mono = card_theme_icons_mono(T->icons_addon_mono);
     unsigned tint = card_theme_icon_tint();
-    int mono = s && !*s && icons_mono &&
-               (tk_str_start_with(name, "navbar_") || tk_str_start_with(name, "home_") ||
-                tk_str_start_with(name, "img_") || tk_str_start_with(name, "drop_") ||
-                tk_str_start_with(name, "play_") || tk_str_start_with(name, "playlist_") ||
-                tk_str_start_with(name, "stream_") || tk_str_start_with(name, "tidal_") ||
-                tk_str_start_with(name, "btn_") || tk_str_start_with(name, "bt_") ||
-                tk_str_start_with(name, "singer_") || tk_str_start_with(name, "song_") ||
-                tk_str_start_with(name, "album_") || tk_str_start_with(name, "search") ||
-                named_in("airplay\0dlna\0wifitransport\0", name)) &&
-               !named_in("play_defaultcover\0playlist_default\0tidal_user\0", name) &&
-               !tk_str_start_with(name, "tidal_shan");
+    int mono = s && !*s && icons_mono && mono_name(name);
     /* Baidu's is a white square, the only list icon without a disc: cut to one, its edge a pixel
      * soft. Minimal greys it inverted below (a grey disc, the logo white), as its neighbours. */
     int square = s && !*s && !tk_strcmp(name, "list_baidu");
-    unsigned char *cut = square && format < 4 ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
-    if (cut) {
-        unsigned stride = bitmap_get_line_length(bitmap);
-        int w = I(bitmap, 0), h = I(bitmap, 4), r = (w < h ? w : h) - 2; /* radius x2 */
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x) {
-                unsigned char *a = cut + y * stride + 4 * x + at[format][3];
-                int dx = 2 * x + 1 - w, dy = 2 * y + 1 - h, d = dx * dx + dy * dy;
-                int q = r - 2; /* sqrt(d), in the two-pixel band only */
-                while (q < r + 2 && (q + 1) * (q + 1) <= d) ++q;
-                *a = (unsigned char)(*a * (r + 2 - q) / 4);
-            }
-        bitmap_unlock_buffer(bitmap);
-    }
+    if (square && format < 4) cut_disc(bitmap, at[format][3]);
     unsigned char *px = ((icon && icons_mono) || into) && format < 4
                             ? bitmap_lock_buffer_for_write(bitmap)
                             : (void *)0;
@@ -323,27 +377,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
             }
         bitmap_unlock_buffer(bitmap);
     }
-    /* Minimal: a card app's Streaming icon (addon.c, a file:// image) greys as Streaming's own
-     * stream_ icons do (mono, above), so its row matches theirs; Classic keeps its colours. */
-    unsigned app_stride = format < 4 && addon_mono && addon_is_icon(name) && I(bitmap, 0) > 0 &&
-                                  I(bitmap, 0) <= 4096 && I(bitmap, 4) > 0 && I(bitmap, 4) <= 4096
-                              ? bitmap_get_line_length(bitmap)
-                              : 0;
-    unsigned char *app = app_stride && (int)app_stride >= 4 * I(bitmap, 0)
-                             ? bitmap_lock_buffer_for_write(bitmap)
-                             : (void *)0;
-    if (app) {
-        const unsigned char *o = at[format];
-        for (int y = 0; y < I(bitmap, 4); ++y)
-            for (unsigned char *p = app + y * app_stride, *end = p + 4 * I(bitmap, 0); p < end;
-                 p += 4) {
-                unsigned c = mono_icon(p[o[0]], p[o[1]], p[o[2]], tint, 0);
-                p[o[0]] = (unsigned char)c;
-                p[o[1]] = (unsigned char)(c >> 8);
-                p[o[2]] = (unsigned char)(c >> 16);
-            }
-        bitmap_unlock_buffer(bitmap);
-    }
+    if (format < 4 && addon_mono && addon_is_icon(name)) grey_app_icon(bitmap, at[format], tint);
     /* An icons_badge_ink theme's codec badges (Classic's monochrome marks) in the half's ink:
      * every pixel that colour, alpha kept, final. */
     int mark = pale_chevron(sc, name, format);
@@ -368,50 +402,15 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         clear_bitmap(bitmap);
         mapped = 1;
     }
-    /* Light Mode: a theme image without colour that is mostly glyph (marks, chevrons, spinners)
-     * flips as the colours do. One with a grey or dark disc or plate (LIGHT_SURFACE) keeps its
-     * white glyph (on a card theme's dark page it flips too: its black takes the page, its white
-     * stays), an image the accent mapped is final, and switch_off keeps its white knob as
-     * switch_on does. Quick Settings' inactive discs (DROPDOWN_IMAGE, unmapped) flip whole: a
-     * light disc under a dark glyph, as the active ones stand out in the accent. Premultiplied
-     * pixels (bitmap_t flags @0xc) flip their straight colour. The lock screen's hint lies on a
-     * picture or a dark page in a theme's own light half, so it keeps its white there; so does
-     * Gain's switch, whose thumb stays white as the other switches' do. A card app's status bar
-     * icon (a file:// name, addon_is_bar_icon) flips as the bar's own glyphs do. */
-    unsigned char *ink =
-        paper && !mapped && format < 4 && ((s && !*s) || addon_is_bar_icon(name)) &&
-                tk_strcmp(name, "switch_off") &&
-                (T->light == T->schemes || !named_in("scrsaver_slide\0gain_low\0gain_high\0", name))
-            ? bitmap_lock_buffer_for_write(bitmap)
-            : (void *)0;
-    if (ink) {
-        const unsigned char *o = at[format];
-        unsigned fp = sc->paper, fi = sc->ink; /* o[c]: r, g, b, so their bytes high first */
-        int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
-        int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI, solid = 0,
-            hue = 0;
-        for (int y = 0; !hue && y < h; ++y)
-            for (unsigned char *p = ink + y * stride, *end = p + 4 * w; p < end; p += 4) {
-                int a = p[o[3]], r = p[o[0]], g = p[o[1]], b = p[o[2]];
-                if (a < 128) continue;
-                int hi = r > g ? (r > b ? r : b) : (g > b ? g : b),
-                    lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
-                if (premul) hi = hi * 255 / a, lo = lo * 255 / a;
-                hue |= hi - lo > LIGHT_CHROMA;
-                solid += (premul ? (r * 299 + g * 587 + b * 114) / a * 255 / 1000
-                                 : (r * 299 + g * 587 + b * 114) / 1000) < LIGHT_GLYPH;
-            }
-        /* a dark card page (st.card_page 1) flips the plated ones too */
-        for (int y = 0;
-             !hue && (control || st.card_page == 1 || solid * LIGHT_SURFACE < w * h) && y < h; ++y)
-            for (unsigned char *p = ink + y * stride, *end = p + 4 * w; p < end; p += 4)
-                for (int c = 0, a = p[o[3]]; c < 3 && a; ++c) {
-                    unsigned pc = fp >> (16 - 8 * c) & 255, ic = fi >> (16 - 8 * c) & 255;
-                    p[o[c]] = (unsigned char)(premul ? flip_v(p[o[c]] * 255u / a, pc, ic) * a / 255
-                                                     : flip_v(p[o[c]], pc, ic));
-                }
-        bitmap_unlock_buffer(bitmap);
-    }
+    /* An image the accent mapped is final, and switch_off keeps its white knob as switch_on does.
+     * The lock screen's hint lies on a picture or a dark page in a theme's own light half, so it
+     * keeps its white there; so does Gain's switch, whose thumb stays white as the other switches'
+     * do. A card app's status bar icon (a file:// name, addon_is_bar_icon) flips as the bar's own
+     * glyphs do. */
+    if (paper && !mapped && format < 4 && ((s && !*s) || addon_is_bar_icon(name)) &&
+        tk_strcmp(name, "switch_off") &&
+        (T->light == T->schemes || !named_in("scrsaver_slide\0gain_low\0gain_high\0", name)))
+        paper_flip(bitmap, sc, at[format], control);
     /* A theme's art placeholder size (Classic's 38): stock's grey tiles, as tall as the row (Folder
      * view's folders and songs; list_song is Album info's row image too), drawn at that size in
      * its middle, so they have room above and below; a real cover (a file path) keeps the row's
