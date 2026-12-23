@@ -1,6 +1,7 @@
 /* The background polls that keep the Q2 itself well: charge limit, Wi-Fi signal, watchdog and
  * the stall and state records, the standby limit and the boot logo. */
 #include "card_paths.h"
+#include "card_sync.h"
 #include "navigation.h"
 
 /* What the polls keep between passes. */
@@ -561,6 +562,7 @@ int ringnav_config_write(const char *path, const char *section, const char *key,
             config_whole(path, fresh, section, key, value) && !rename(fresh, path)) {
             char *slash = strrchr(fresh, '/');
             result = 0;
+            sync_file(path); /* scrobble.ini: the card gets its new name only then */
             if (slash) {
                 *slash = 0;
                 sync_directory(fresh);
