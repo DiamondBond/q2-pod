@@ -28,7 +28,7 @@ It listens on TCP port 2302 and sends the key and every command **unencrypted**.
    Instead of `Q2_KEY`, `Q2_KEY_FILE` can name the file, and without either the client reads
    `q2remote.key` from the repository root, which git ignores.
 
-Each connection rereads `/mnt/mmc/q2remote.key` while the card is mounted, so replacing the file rotates the key and deleting it revokes access, the internal copy included. The Wi-Fi transfer page neither sends the file nor accepts one: change it over USB storage or with `push`. A change made over USB storage applies once the cable is out.
+Each connection rereads `/mnt/mmc/q2remote.key` while the card is mounted, so replacing the file rotates the key and deleting it revokes access. The internal copy follows at the next connection or restart with the card mounted, if internal storage can be written. The Wi-Fi transfer page neither sends the file nor accepts one: change it over USB storage or with `push`. A change made over USB storage applies once the cable is out.
 
 ## Commands
 
