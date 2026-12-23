@@ -3,6 +3,7 @@
 - **2.0.8**:
   - After the player switches off the headphone jacks to save power, it waits for the audio clock before setting them up again.
   - Returning to **Now Playing** after choosing another song through **Go to Folder** keeps the cover and progress bar in your theme’s style. The album and queue position follow the song, and ratings and the visualizer keep working.
+  - Card apps see the right queue order after one of them moves a song.
   - Fixed a sudden burst of loud, garbled audio when changing Bluetooth volume with **ReplayGain** and **Control Device Volume** on. Volume changes also keep **EQ** and **Balance** working.
   - **Bluetooth Options** now sits directly below the Bluetooth switch, above **Scan now** and the device list.
   - Over Bluetooth, a song with a broken character in its tags now shows on your car or headphones without that character. Before, they kept showing the previous song.

@@ -438,7 +438,11 @@ static const char *run(char *l, const char *id) {
         if (!lq) return NOT_LOCAL;
         if (at >= deque_size(lq)) return NO_SONG;
         if (at == pos) return BAD;
-        if (l[0] == 'r') return playback_queue_remove(at) ? 0 : NO_SONG;
+        if (l[0] == 'r') {
+            if (!playback_queue_remove(at)) return NO_SONG;
+            pr.qkey = 0; /* hashed again even when an insert in this request restores the size */
+            return 0;
+        }
         /* Advanced play first, keeping shuffle on when the Shuffle button set it. */
         if (playback_move(at) < 0 &&
             (!(playback_listable() || playback_set(2, playback_option(2))) ||

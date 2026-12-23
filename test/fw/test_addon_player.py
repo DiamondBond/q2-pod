@@ -912,6 +912,18 @@ def test_insert_keeps_the_first_row_for_a_shared_path_and_each_repeat(player):
     assert [C.c_int.from_address(r + O['REC_CUE_START']).value for r, path in zip(added, paths) if path == B] == [10] * 3
 
 
+def test_a_song_moved_in_one_request_changes_the_queue_file_too(player):
+    """The protocol has no move: an app removes the song and adds it again in one request, which leaves the queue the size
+    it was at the last look, in the same deque and with no load since."""
+    listed = lambda: [line.split(b'\t')[0] for line in player.tmp.files[QUEUE].split(b'\n')[1:-1]]
+    was = player.state()['queue']
+    assert listed() == [A, B, C3]
+    player.tmp.files[LIST] = B + b'\n'
+    assert player.ask(b'x\nremove 1\ninsert end\n') == b'x ok\n' and player.paths() == [A, C3, B]
+    now = player.state()['queue']
+    assert now == player.hash() != was and listed() == [A, C3, B]
+
+
 LIST_MAX = 1 << 20
 
 
