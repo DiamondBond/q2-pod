@@ -809,6 +809,7 @@ static int cancel_row(void *ctx, event_t *event) {
 static int poll(const void *unused) {
     cf.timer = 0;
     if (cf.done == cf.total) return to_covers(0); /* stop() joins the thread's last steps */
+    reset_poweroptions_timer(1, 1, 0);            /* standby, auto power-off: not mid-build */
     char progress[128];
     tk_snprintf(progress, sizeof(progress), tr("Preparing artwork\xe2\x80\xa6 %d/%d"), cf.done,
                 cf.total);

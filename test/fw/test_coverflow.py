@@ -2000,6 +2000,19 @@ def test_strike_leaves_a_cover_that_was_made_and_no_note_marks_nothing(fw):
     assert card.files == {art(0xabc): b'art'}
 
 
+def test_a_build_holds_standby_and_auto_shutdown_off(fw):
+    """Nothing plays and no key is pressed while a big library's covers are made: stock's countdowns start again at
+    each of the page's polls, the screen's not."""
+    c = cf(fw)
+    c.total, c.running, held = 3, 1, []
+    fw.mock('reset_poweroptions_timer', lambda *a: held.append(a[:3]) or 0)
+    fw.mock('timer_add', lambda *_: 9)
+    poll = fw.fn('coverflow__poll', C.c_int, C.c_void_p)
+    for c.done in range(3):
+        assert poll(None) == 0 and c.timer == 9
+    assert held == [(1, 1, 0)] * 3
+
+
 def test_a_clean_end_drops_the_note(fw):
     g = api(fw)
     card = Card(fw, {BUILDING: struct.pack('<I', 0xabc), BUILDING.replace('building', 'pl-building'): struct.pack('<I', 0xdef)})

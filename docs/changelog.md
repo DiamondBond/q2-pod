@@ -19,6 +19,7 @@
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
+  - The Q2 no longer turns off or enters Standby by itself while **Cover Flow** prepares artwork, so you can leave a big library to finish. The screen still turns off.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
