@@ -11,10 +11,6 @@
 #include "navigation.h"
 
 typedef void (*row_less)(const void *, const void *, unsigned *);
-typedef struct {
-    void *w[7]; /* libcstl's iterator by value: the element, its block, the block's end, its map
-                   slot, the deque, ... */
-} row_it;
 
 enum { BLOCK_ROWS = 16 }; /* libcstl 2.2.0, _deque_iterator_next_n */
 struct rows {

@@ -480,6 +480,117 @@ for scan in (False, True):
             original = listing_suffix(stock_rows, scan, cue, kind, name)
             assert listing_suffix(new_rows, scan, cue, kind, name) == original, (scan, cue, kind, name)
 
+# Run both stock CUE passes through the push, erase and call to the parser.
+class CueMachine(LibraryRowMachine):
+    def __init__(self, patched):
+        super().__init__(patched)
+        self.handlers[syms['deque_size']] = 'row:size'
+        self.handlers[syms['_deque_push_back']] = 'cue:push'
+        self.mock('strstr@GLIBC_2.0')
+        for n in ('deque_begin', 'deque_end', 'iterator_equal', 'iterator_next', 'iterator_get_pointer', 'deque_erase'):
+            self.handlers[syms[n]] = 'cue:' + n
+        self.handlers[0x5d6efc] = 'cue:parse'
+
+    def hook(self, u, address, size, unused):
+        name = self.handlers.get(address, '')
+        if not name.startswith('cue:'): return super().hook(u, address, size, unused)
+        sp = u.reg_read(UC_MIPS_REG_SP)
+        a, b, c, d = (u.reg_read(r) for r in REGS)
+        args = [a, b, c, d] + [self.get(sp + 4*k) for k in range(4, 14)]
+
+        def position(i): return [i + 100*k for k in range(7)]
+        def write(i): u.mem_write(a, struct.pack('<7I', *position(i)))
+
+        result = 0
+        if name == 'cue:push':
+            assert a == 17 and self.pushed is None
+            self.pushed, self.borrowed = self.raw(b), b == self.entry + 11
+        elif name == 'cue:parse':
+            self.parsed = self.raw(a), self.raw(b), self.raw(c), d
+            result = self.success
+        elif name in ('cue:deque_begin', 'cue:deque_end'):
+            assert b == 17
+            write(0 if name == 'cue:deque_begin' else len(self.sources))
+        else:
+            offset = {'cue:deque_erase': 2, 'cue:iterator_next': 1}.get(name, 0)
+            i = args[offset]
+            assert args[offset:offset+7] == position(i)
+            if name == 'cue:iterator_equal':
+                assert args[7:] == position(len(self.sources))
+                result = i == len(self.sources)
+            elif name == 'cue:iterator_next': write(i + 1)
+            elif name == 'cue:iterator_get_pointer':
+                self.lookups += 1
+                result = self.sources[i]
+            else:
+                assert b == 17 and self.erased is None
+                self.erased = i
+                self.byte(self.sources[i], 0)  # the deque's copy dies here
+                write(i)
+        self.returns(result, clobber=True)
+
+    def collect(self, scan, filename, kind=8):
+        sp, cue = 0x7000e000, 0x5da668 if scan else 0x5d8908
+        self.pushed, self.borrowed = None, False
+        data = bytes(10) + bytes([kind]) + filename.encode() + b'\0'
+        self.entry = self.alloc(len(data))
+        self.u.mem_write(self.entry, data)
+        self.word(sp + (56 if scan else 64), 0xa40120)
+        formats = self.string('.cue.CUE')
+        regs = (0, 0, 17, self.entry, 0, 0, 0, formats) if scan else (0, 0, 0, 0, 17, 0, formats, 0, self.entry)
+        self.run_loop(cue - 40, cue - 20, sp, regs)
+        self.u.reg_write(UC_MIPS_REG_V0, self.entry)
+        self.calls.clear()
+        self.run_loop(cue, cue - 20, sp, ())
+        assert self.u.mem_read(self.entry, len(data)) == data
+        self.byte(self.entry + 11, 0)  # readdir can immediately reuse the name
+        return self.pushed
+
+    def find(self, scan, song, sheets, success):
+        self.reset_rows()
+        self.erased = self.parsed = None
+        self.sources = list(map(self.string, sheets))
+        self.success = success
+        sp = 0x7000e000
+        self.u.mem_write(sp, b'\xa5' * 3608)
+        self.word(sp + (56 if scan else 64), 0xa40120)
+        regs = (self.string(song), self.string('/m'), *((17, 0, 8) if scan else (0, 0, 17, 8)))
+        if scan: setup, read, begin, miss = 0x5da754, 0x5da76c, 0x5dac10, 0x5da9c8
+        else: setup, read, begin, miss = 0x5d89f0, 0x5d8a0c, 0x5d8ed0, 0x5d8c78
+        self.run_loop(setup, read, sp, regs)
+        del self.handlers[read]
+        self.calls.clear()
+        def stem(s): return s.encode()[:1023].rsplit(b'.', 1)[0]
+        match = next((i for i, s in enumerate(sheets) if stem(s) == stem(song)), None)
+        self.run_loop(begin, read + 4 if success and match is not None else miss, sp, ())
+        assert self.erased == match and self.counts == 1
+        return self.erased, self.parsed
+
+old_cue, new_cue = CueMachine(False), CueMachine(True)
+for scan in (False, True):
+    for filename, kind in (('song.mp3', 8), ('dir.cue', 4), ('曲.CUE', 8),
+                           ('a'*1019 + '.cue', 8), ('b'*1020 + '.cue', 8)):
+        original = old_cue.collect(scan, filename, kind)
+        assert new_cue.collect(scan, filename, kind) == original
+        assert original == (filename.encode()[:1023] if kind == 8 and filename.lower().endswith('.cue') else None)
+        assert new_cue.borrowed == (original is not None and len(filename.encode()) < 1024)
+        assert not any(c[0] == 'memset' for c in new_cue.calls)
+        assert sum(c[0].startswith('snprintf@') for c in new_cue.calls) == int(len(filename.encode()) >= 1024)
+    for song, sheets in (('a.flac', []), ('a.flac', ['A.cue', 'ab.cue', 'a.b.cue']),
+                         ('live.音楽.flac', ['live.cue', 'live.音楽.CUE', 'live.音楽.cue']),
+                         ('.mp3', ['.cue']), ('nodot', ['nodot']), ('mix.flac', ['mix.cue'] * 2),
+                         ('last.mp3', [str(i) + '.cue' for i in range(20)] + ['last.Cue']),
+                         ('x'*600 + '.flac', ['x'*600 + '.cue']), ('y'*1023 + 'a', ['y'*1023 + 'b'])):
+        for success in (0, 1):
+            original = old_cue.find(scan, song, sheets, success)
+            assert new_cue.find(scan, song, sheets, success) == original
+            erased, parsed = original
+            assert new_cue.lookups == (len(sheets) if erased is None else erased + 1)
+            assert sum(c[0] == 'memset' for c in new_cue.calls) == int(bool(parsed))
+            assert sum(c[0].startswith('snprintf@') for c in new_cue.calls) == int(bool(parsed))
+            assert not any(c[0] == 'memcpy' and c[3] == 28 for c in new_cue.calls)
+            if parsed: assert parsed == (b'/m', b'/m/' + sheets[erased].encode()[:511], song.encode(), scan)
+
 # Run a directory or playlist entry up to the next readdir.
 # Spoil the stack and dirent before reading what the deque kept.
 def listing_row(m, kind, directory, filename, fail=False, scan=False):

@@ -938,6 +938,8 @@ SCAN_SLEEPS = ((0x5e04c4, 1), (0x5e0590, 2))
 AUDIO_EXTENSION_CALLS = (0x5d8c5c, 0x5da9ac)  # toolsLoadDirectory and recursive scan
 # Each walker's CUE pass, audio suffix and four-byte fallback.
 LISTING_SUFFIXES = ((0x5d8908, 0x5d8bd0, 0x5d8eb4), (0x5da668, 0x5da924, 0x5dabf4))
+# Each walker's "%s" setup, CUE count and iterator step after a mismatch.
+CUE_MATCHES = ((0x5d89fc, 0x5d8edc, 0x5d9194), (0x5da760, 0x5dac1c, 0x5daed4))
 IMAGE_SUFFIX = 0x5d92b8  # Folder view reuses the suffix when the audio test misses
 M3U_DIR_CALL = 0x51c218  # importPlayList's toolsGetDirectoryM3u8 listing (card apps' own imports)
 # toolsParseM3u8Format converts a UTF-16 file (either byte order: one call) and a GB18030 one for system() with
@@ -2792,6 +2794,7 @@ def compile_payload(out):  # pragma: no mutate block
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
+        '--undefined=ringnav_find_cue',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -3283,19 +3286,34 @@ def patch_listing_suffixes(data, lw, ps):  # pragma: no mutate block
     """Use each dirent's own NUL-terminated tail for the CUE and audio tests."""
     from ipod import branch
     call = 0x0320f809
+    base = word(data, GP - 32736)
+    chars, fmt = fileoff(data, base + 2152), fileoff(data, base - 1180)
+    check(data[chars:chars+7] == b'char *\0' and data[fmt:fmt+3] == b'%s\0', 'unexpected CUE deque or format')
     for scan, ((cue, start, four), site) in enumerate(zip(LISTING_SUFFIXES, AUDIO_EXTENSION_CALLS, strict=True)):
         gp = 0x8fbc0038 if scan else 0x8fbc0040
-        # CUE: readdir through strstr and the branch back. Keep strlen's result
-        # and pass name + length - 4 straight to the same strstr.
+        # Both walkers make a char * deque, whose push copies the name before readdir.
         name, buf = (30, 20) if scan else (23, 18)
         src, dst = name << 21, buf << 21
-        check_words(data, cue - 24, (
+        sheets, copy, format_reg = (18, 21, 22) if scan else (20, 19, 21)
+        buffers = ((0x8f968020, 0x27b40d34, 0x27b50440, 0x26d6fb64) if scan else
+                   (0x8f958020, 0x27b20da4, 0x27b30448, 0x26b5fb64))
+        check_words(data, cue - 104, (
+            0x8f848020, lw['_create_deque'], call, 0x24840868, gp, 0x00402025, lw['deque_init'], call,
+            0x00400025 | sheets << 11, gp, lw['opendir'], call, 0x02202025, gp, 0x1040003a, 0x00408025, *buffers,
             lw['readdir'], call, 0x02002025, gp, 0x1040002c, 0x00409825 if scan else 0x0040f025,
             lw['strlen'], 0x2440000b | name << 16, 0xac000000 | dst, src | 0x2025, call, 0xac000004 | dst,
             0x24060004, gp, 0x2445fffc, dst | 0x2025, lw['strncpy'], call, src | 0x52821, dst | 0x2825,
-            gp, lw['strstr'], call, 0x02e02025 if scan else 0x02c02025, 0x1040ffe7, gp), 'CUE suffix test')
-        struct.pack_into('<7I', data, fileoff(data, cue + 8), src | 0x2025, call, 0, gp, 0x2445fffc,
-                         j(cue + 60), src | 0x52821)
+            gp, lw['strstr'], call, 0x02e02025 if scan else 0x02c02025, 0x1040ffe7, gp,
+            0x9263000a if scan else 0x93c3000a, 0x24020008, 0x1462ffe4, lw['readdir'], lw['memset'],
+            0x24060400, 0x00002825, call, copy << 21 | 0x2025, 0x24050400, gp, src | 0x3825,
+            format_reg << 21 | 0x3025, lw['snprintf'], call, copy << 21 | 0x2025, copy << 21 | 0x2825, gp,
+            lw['_deque_push_back'], call, sheets << 21 | 0x2025, 0x1000ffd0, gp), 'CUE suffix and push')
+        # Keep length < 1024 in the old suffix register across strstr. Longer
+        # names still go through stock's bounded snprintf before the push.
+        struct.pack_into('<7I', data, fileoff(data, cue + 8), call, src | 0x2025, gp,
+                         0x2c400400 | buf << 16, 0x2445fffc, j(cue + 60), src | 0x52821)
+        struct.pack_into('<4I', data, fileoff(data, cue + 96),
+                         branch(0x14000000 | dst, cue + 96, cue + 152), src | 0x2825, j(cue + 124), 0x24050400)
 
         # The second pass saves the suffix in s7 (Folder view) or s6 (scan).
         # Pin both lengths, both copy paths and every consumer up to the format test.
@@ -3326,6 +3344,84 @@ def patch_listing_suffixes(data, lw, ps):  # pragma: no mutate block
                 0x02602025 if scan else 0x02402025, j(kind), 0x00400025 | reg << 11)
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
         struct.pack_into('<I', data, fileoff(data, kind + 12), 0x80020000 | reg << 21)
+
+def patch_cue_matches(data, lw, ps):  # pragma: no mutate block
+    """Match borrowed names in deque order. Keep stock's copy before deque_erase."""
+    from ipod import branch, patch_word
+    call = 0x0320f809
+    fmt = fileoff(data, word(data, GP - 32736) - 1180)
+    check(data[fmt:fmt+3] == b'%s\0', 'unexpected CUE name format')
+    for scan, ((setup, size, step), site) in enumerate(zip(CUE_MATCHES, AUDIO_EXTENSION_CALLS, strict=True)):
+        # Same two loops, different stack slots and saved registers.
+        if scan:
+            gp, buf, saved = 0x8fbc0038, 64, 3432
+            sheets, audio, path, result = 18, 22, 20, 23
+            end, temp, end_arg = 3344, 3392, 3444
+            formats = (0x245efb64, 0xafa20d78)
+            load, fmt_arg = 0x8fa20d78, 0x03c03025
+        else:
+            gp, buf, saved = 0x8fbc0040, 72, 3544
+            sheets, audio, path, result = 20, 23, 21, 30
+            end, temp, end_arg = 3456, 3504, 3560
+            formats = (0xafa20dec, 0x2442fb64, 0xafa20de4)
+            load, fmt_arg = 0x8fa20dec, 0x8fa60de4
+        check_words(data, setup, (0x8f828020, *formats), 'CUE format setup')
+        it = buf + 3072
+        fail = site + 28  # no sheets, or no matching name
+        copy = size + 412
+        check(step == copy + 284, 'unexpected CUE loop layout')
+        a0, a1 = sheets << 21 | 0x2025, sheets << 21 | 0x2825
+        song, cue = audio << 21 | 0x2025, path << 21 | 0x2025
+        path_buf = 0x27a00000 | path << 16 | (buf + 1024)
+        out = 0x27a00000 | result << 16 | temp
+        cut = (0x2405002e, gp, lw['strrchr'], call)
+        nul = (0x10400002, gp, 0xa0400000)
+        # iterator_equal and iterator_get_pointer take the same seven words by value.
+        args = (0x8fa40000 | it, 0x8fa50000 | (it + 4), 0x8fa60000 | (it + 8))
+        tail = (0x8fa70000 | (it + 12), 0xafa20010, 0x8fa20000 | (it + 20), 0xafa20014,
+                0x8fa20000 | (it + 24), call, 0xafa20018)
+        get = (0x8fa20000 | (it + 16), gp, *args, lw['iterator_get_pointer'], *tail)
+        check_words(data, size, (
+            lw['deque_size'], call, a0, branch(0x10400000, size + 12, fail), gp,
+            lw['memset'], 0x27a00000 | audio << 16 | buf, 0x24060400, 0x00002825, call, song,
+            0x24050400, gp, 0x02003825, load, song, lw['snprintf'], call, 0x2446fb64, *cut, song, *nul,
+            0x27a20000 | it, lw['deque_begin'], a1, 0x00402025, call, 0xafa20000 | saved,
+            0x27a20000 | end, gp, path_buf, 0xafa20000 | (saved + 4), 0x27a2001c, out, 0xafa20000 | end_arg,
+            lw['deque_end'], a1, call, 0x8fa40000 | (saved + 4), 0x00001025, gp, 0x2c43001c, 0x14600096,
+            0x8fa40000 | (saved + 4), 0x8fa20000 | (it + 16), lw['iterator_equal'], *args, *tail,
+            branch(0x14400000, size + 244, fail), gp, lw['memset'], 0x24060400, 0x00002825, call, cue,
+            *get, 0x24050400, gp, 0x00403825, fmt_arg, lw['snprintf'], call, cue, *cut, cue, *nul,
+            lw['strcmp'], path << 21 | 0x2825, call, song, 0x27a30010, 0x14400048, gp), 'CUE name search')
+        target = 0x27a00000 | audio << 16 | (buf + 2560)
+        check_words(data, copy, (
+            lw['memset'], target, 0x24060200, 0xafa30000 | saved, 0x00002825, call, song, *get,
+            0x24050200, gp, 0x00403825, fmt_arg, lw['snprintf'], call, song, 0x00001025, gp,
+            0x27a50000 | (it + 8), 0x8fa30000 | saved, 0x2c440014, 0x14800021, 0x00a23021,
+            lw['deque_erase'], a1, 0x8fa70000 | (it + 4), result << 21 | 0x2025, call, 0x8fa60000 | it),
+            'CUE copy and erase')
+        # Stock builds the path from the saved copy, then calls tools_parse_cue_file.
+        check_words(data, copy + 160, (
+            0x24060400, gp, 0x00002825, lw['memset'], call, cue, 0x24050400, gp, 0x02203825,
+            0x8fa60000 | (saved + 8), cue, lw['snprintf'], call, 0xafa00010 | audio << 16,
+            0x24070001 if scan else 0x00003825, gp, 0x02003025, path << 21 | 0x2825,
+            0x8f99c2d8, 0x27396efc, 0x0411f014 if scan else 0x0411f764, 0x02202025,
+            branch(0x18400000, copy + 248, fail), gp, 0x1000fe2d if scan else 0x1000fe25, lw['readdir'],
+            0x00622021, 0x24420001, 0x90c60000, 0x1000ffd9, 0xa0860000), 'CUE path and erase arguments')
+        check_words(data, step, (
+            0x00001025, 0x27a50000 | (it + 12), 0x2c440010, 0x1480000f, 0x00a23021, lw['iterator_next'],
+            result << 21 | 0x2025, 0x8fa50000 | it, 0x8fa60000 | (it + 4), call, 0x8fa70000 | (it + 8),
+            0x2406001c, gp, result << 21 | 0x2825, lw['memcpy'], call, 0x8fa40000 | saved, 0x1000ff68, gp,
+            0x00622021, 0x24420001, 0x90c60000, 0x1000ffeb, 0xa0860000, 0x8fa30000 | end_arg,
+            0x00822021, 0x00621821, 0x24420001, 0x90840000, 0x1000ff62, 0xa0640000), 'CUE iterator step')
+
+        # The size is still in v0. Return the matched name there and leave its
+        # iterator on the stack for stock to erase after the 512-byte copy.
+        start = size + 20
+        code = (a0, 0x02002825, 0x00403025, jal(ps['ringnav_find_cue']), 0x27a70000 | it,
+                branch(0x10400000, start + 20, fail), gp, path_buf, out, 0x27a30010,
+                0xafa30000 | saved, target, j(copy + 88), 0x24050200)
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
+        patch_word(data, copy + 100, call, jal(ps['ringnav_sort_copy']), 'copy the CUE name before erasing it')
 
 def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
     """Borrow listing strings until the push. Only the deque copies own them."""
@@ -3972,6 +4068,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
           all(word(raw_demo, a) == w for a, w in NET_TYPE_READS),
           'networkStart/networkStop: unexpected network type gate')
     patch_listing_suffixes(patched, lw, ps)
+    patch_cue_matches(patched, lw, ps)
     for address in AUDIO_EXTENSION_CALLS:
         check(word(raw_demo, address-8) == lw['strstr'],
               'audio extension: expected strstr import')

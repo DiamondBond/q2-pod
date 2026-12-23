@@ -573,7 +573,8 @@ demo	0x5d77d0	0x4	tools_parse_cue_file	5th of 7 calls to toolsIconvConvert, afte
 demo	0x5d7b8c	0x4	tools_parse_cue_file	6th of 7 calls to toolsIconvConvert, after "read file error"; tools/build.py CUE_TEXT
 demo	0x5d7e34	0x4	tools_parse_cue_file	`sw $2, 0x1420($sp)`, the delay slot of 10th of 10 calls to strcpy, after "utf-8"; patch/library_scan.c song_key
 demo	0x5d7f14	0x4	tools_parse_cue_file	7th of 7 calls to toolsIconvConvert, after "utf-8"; tools/build.py CUE_TEXT
-demo	0x5d8908	0x50	toolsLoadDirectory	the load of $25 for 1st of 15 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
+demo	0x5d8908	0xac	toolsLoadDirectory	the load of $25 for 1st of 15 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
+demo	0x5d89fc	0x10	toolsLoadDirectory	`lw $2, GOT[a page]` (3rd of 6 such), before 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py CUE_MATCHES
 demo	0x5d8a0c	0x4	toolsLoadDirectory	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py patch_listing_strings
 demo	0x5d8bd0	0x8c	toolsLoadDirectory	`addiu $23, $sp, 0xd9c`, before 1st of 3 calls to strrchr, after "lockscreenimage"; tools/build.py LISTING_SUFFIXES
 demo	0x5d8c5c	0x1c	toolsLoadDirectory	2nd of 6 calls to strstr, after "lockscreenimage"; tools/build.py AUDIO_EXTENSION_CALLS
@@ -583,6 +584,8 @@ demo	0x5d8d5c	0x4	toolsLoadDirectory	`slti $21, $21, 0x400`, before 7th of 14 ca
 demo	0x5d8de4	0x38	toolsLoadDirectory	the load of $25 for 8th of 15 calls to strlen, after ".Iso"; tools/build.py DIRECTORY_STRINGS
 demo	0x5d8e58	0x10	toolsLoadDirectory	the only call to toolsFreeStSongInfo, after ".Iso"; tools/build.py DIRECTORY_FREE
 demo	0x5d8eb4	0x1c	toolsLoadDirectory	the load of $25 for 9th of 15 calls to strlen, after ".Iso"; tools/build.py LISTING_SUFFIXES
+demo	0x5d8edc	0x2b8	toolsLoadDirectory	the load of $25 for 1st of 3 calls to deque_size, after ".Iso"; tools/build.py CUE_MATCHES
+demo	0x5d9194	0x7c	toolsLoadDirectory	`move $2, $zero` (4th of 6 such), after ".Iso"; tools/build.py CUE_MATCHES
 demo	0x5d9210	0x14	toolsLoadDirectory	the load of $25 for 12th of 14 calls to memset, after ".Iso"; tools/build.py DIRECTORY_BUFFER
 demo	0x5d92b0	0x4	toolsLoadDirectory	the only call to sub_5d8e44, after ".Iso"; tools/build.py patch_listing_strings
 demo	0x5d92b8	0x20	toolsLoadDirectory	`bne $21, $2, -554 words` (6th of 6 such), before 6th of 6 calls to strstr, after ".Iso"; tools/build.py IMAGE_SUFFIX
@@ -608,7 +611,8 @@ demo	0x5d9f28	0x4	toolsParseM3u8Format	the load of $25 for 2nd of 2 calls to spr
 demo	0x5d9f2c	0x4	toolsParseM3u8Format	`addiu $7, $17, 0x13cc, forming "/tmp/tmploadm3u.txt"`, before 2nd of 2 calls to sprintf, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py ICONV_WORDS
 demo	0x5d9f30	0x4	toolsParseM3u8Format	2nd of 2 calls to sprintf, after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_CMD_CALLS
 demo	0x5da054	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (6th of 12 such), after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_WORDS
-demo	0x5da668	0x50	tools_scan_folder_list	the load of $25 for 1st of 10 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
+demo	0x5da668	0xac	tools_scan_folder_list	the load of $25 for 1st of 10 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
+demo	0x5da760	0xc	tools_scan_folder_list	`lw $2, GOT[a page]` (3rd of 3 such), before 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py CUE_MATCHES
 demo	0x5da76c	0x1c	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py SCAN_STRINGS
 demo	0x5da814	0x4	tools_scan_folder_list	3rd of 13 calls to strcmp, after "%s/%s"; tools/build.py SCAN_DIRS
 demo	0x5da924	0x88	tools_scan_folder_list	`addiu $22, $sp, 0xd2c`, before 1st of 3 calls to strrchr, after ".Trashes"; tools/build.py LISTING_SUFFIXES
@@ -616,6 +620,8 @@ demo	0x5da9ac	0x1c	tools_scan_folder_list	2nd of 5 calls to strstr, after ".Tras
 demo	0x5daa1c	0x17c	tools_scan_folder_list	the load of $25 for 5th of 11 calls to memset, after ".Iso"; tools/build.py SCAN_STRINGS
 demo	0x5dab98	0x10	tools_scan_folder_list	the only call to toolsFreeStSongInfo, after ".Iso"; tools/build.py SCAN_STRINGS
 demo	0x5dabf4	0x1c	tools_scan_folder_list	the load of $25 for 9th of 10 calls to strlen, after ".Iso"; tools/build.py LISTING_SUFFIXES
+demo	0x5dac1c	0x2b8	tools_scan_folder_list	the load of $25 for 1st of 2 calls to deque_size, after ".Iso"; tools/build.py CUE_MATCHES
+demo	0x5daed4	0x7c	tools_scan_folder_list	`move $2, $zero` (4th of 4 such), after ".Iso"; tools/build.py CUE_MATCHES
 demo	0x5daff0	0x24	tools_scan_folder_list	the only call to toolsGetFileCreateTime, after ".Iso"; tools/build.py SCAN_STRINGS
 demo	0x5db0f0	0x4	toolsGetAlbumCover	the only call to sub_5cdc58, after "/tmp/.tmp_picture"; patch/coverflow_art.c embedded_big
 demo	0x5dcaa0	0x4	toolsFixId3ErrorCode	the only call to tools_fix_kana_combining_marks, after "gbk"; tools/build.py check_kana

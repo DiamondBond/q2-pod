@@ -2247,6 +2247,28 @@ const char *ringnav_listing_suffix(const char *entry) {
     return tail;
 }
 
+/* V1.39 cuts the last extension after copying up to 1,023 bytes. */
+static unsigned cue_stem(const char *name) {
+    unsigned i = 0, dot = 1023;
+    for (; i < 1023 && name[i]; ++i)
+        if (name[i] == '.') dot = i;
+    return dot < i ? dot : i;
+}
+
+/* Both directory walkers keep a deque of CUE names. Borrow each name only
+ * for the comparison. Stock copies the first match before erasing it. */
+const char *ringnav_find_cue(void *sheets, const char *name, unsigned count, row_it *it) {
+    unsigned len = cue_stem(name);
+    deque_begin(it, sheets);
+    for (unsigned i = 0; i < count; ++i) {
+        if (i) iterator_next(it, *it);
+        const char *sheet = iterator_get_pointer(*it);
+        if (!sheet) sheet = "(null)"; /* stock's snprintf("%s") */
+        if (!strncmp(sheet, name, len) && cue_stem(sheet) == len) return sheet;
+    }
+    return 0;
+}
+
 /* Stock passes its audio extension list and the final dot suffix in folder and scan paths.
  * Keep every existing format; TagLib's FileRef already dispatches M4B to MP4. */
 char *ringnav_audio_extension(const char *formats, const char *ext) {

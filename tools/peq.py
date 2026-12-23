@@ -152,9 +152,9 @@ LIBC = {
     'deque_assign': ('void', 'void *, const void *'), 'deque_clear': ('void', 'void *'),
     'deque_pop_back': ('void', 'void *'),
     'deque_destroy': ('void', 'void *'), 'send': ('int', 'int, const void *, unsigned, int'),
-    # record_sort.c: a deque's two iterators, seven words each and returned through the first argument, and the sort
-    # that takes both by value, then its comparator
+    # libcstl's seven-word iterators are returned through the first argument on o32.
     'deque_begin': ('void', 'void *, const void *'), 'deque_end': ('void', 'void *, const void *'),
+    'iterator_get_pointer': ('void *', 'row_it'), 'iterator_next': ('void', 'row_it *, row_it'),
     'algo_sort_if': ('void', 'void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, void *, '
                      'void *, void *, void *, void (*)(const void *, const void *, unsigned *)'),
     # Coverflow's art thread (coverflow.c)

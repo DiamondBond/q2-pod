@@ -5,6 +5,12 @@
 #define STR(x) STR_(x) /* a macro's value as a string literal */
 #include "stock_types.h"
 
+/* libcstl passes iterators by value. The first five words are the element,
+ * its block, the block's end, the map slot and the deque. */
+typedef struct {
+    void *w[7];
+} row_it;
+
 #ifdef PEQ_HOST
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* mmap64 */
