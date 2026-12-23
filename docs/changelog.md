@@ -2,7 +2,7 @@
 
 - **2.0.8**:
   - On the **Now Playing** info page, long album names, genres and folder paths now scroll in both layouts.
-  - Save **Output gain** and **Crossfeed** with an EQ preset under **Advanced → Presets → Save editor preset**. Pick it in **Simple → Presets** to switch all three at once, even when both pairs of headphones use the same jack.
+  - Save **Output gain** and **Crossfeed** with an EQ preset under **Advanced → Presets → Save editor preset**. Pick it in **Simple → Presets** to switch all three at once, even when [both pairs of headphones use the same jack](https://diamondbond.github.io/q2-pod/guide/#eqgear).
   - After the player switches off the headphone jacks to save power, it waits for the audio clock before setting them up again.
   - Playing a whole decade, or adding an album with a very large number of songs to your favourites, no longer risks a restart on a big library.
   - Returning to **Now Playing** after choosing another song through **Go to Folder** or **Go to Artist** keeps the cover and progress bar in your theme’s style. The album and queue position follow the song, and ratings and the visualizer keep working.
