@@ -617,6 +617,21 @@ def utf8_only(url, body):
     return Net.ok(url, body)
 
 
+@pytest.mark.parametrize('time, sent', [('1', 1), ('3600', 1), ('1033430399', 1), ('1033430400', 2), ('01033430400', 1), ('4294967295', 2)])
+def test_a_listen_from_before_listenbrainz_s_first_day_holds_up_no_other(fw, time, sent):
+    """ListenBrainz refuses a whole batch for one listen before October 2002 (its LISTEN_MINIMUM_TS), as a player logs with
+    its clock unset; a refused batch stays, so every upload after stopped at it. The line leaves unsent, with the junk."""
+    def dated(url, body):
+        if url == LB_URL and any(listen['listened_at'] < 1033430400 for listen in json.loads(body)['payload']):
+            return 400, '{"code":400,"error":"Value for key listened_at is too low."}'
+        return Net.ok(url, body)
+
+    old, new = line(title='Old', time=time), line(title='New', time='1700000001')
+    (_, result, count), card, net = upload(fw, HEADER + old + new, reply=dated)
+    assert (result, count) == (1, sent) and card.files[LOG] == HEADER
+    assert old in card.files[LOG + '.sent'] and new in card.files[LOG + '.sent']
+
+
 def test_a_name_cut_inside_a_character_goes_up_without_it(fw):
     """A tag stock kept 255 bytes of, its last character cut: the batch went up as it was, ListenBrainz refused it,
     and a refused batch stays, so every upload after stopped at it. The name goes up whole-charactered now, to both
@@ -735,7 +750,7 @@ def test_a_batch_fits_its_json_body_and_a_line_too_big_for_it_is_retired_unsent(
     assert card.files[LOG] == HEADER and card.files[LOG + '.sent'].count(b'\n') == 50  # gone, not blocking
 
 
-@pytest.mark.parametrize('one, sent', ((line('&' * 2547, album='&', title='&', length='1', time='1'), 50),  # all sent fields escaped, at the cap
+@pytest.mark.parametrize('one, sent', ((line('&' * 2538, album='&', title='&', length='1', time='1033430400'), 50),  # all sent fields escaped, at the cap
                                        (line('&' * (BODY_MAX // 50 // 3)), 0)))  # over the cap: the form would overrun
 def test_a_batch_fits_its_form_and_a_line_too_big_for_it_is_retired_unsent(fw, one, sent):
     log = HEADER + one * 50

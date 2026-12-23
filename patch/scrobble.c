@@ -222,16 +222,21 @@ static void put(buf_t *b, const char *s, int mode) {
     }
 }
 
-/* A line's time: 1 to 10 digits (a 32-bit time_t's), not all zero. The field goes raw into the
- * ListenBrainz JSON and Last.fm's form, so a damaged one (a byte of junk after the digits, which
- * atoi alone passed) would spoil the whole batch; such a line is skipped with the other junk. */
+/* A line's time: 1 to 10 digits (a 32-bit time_t's), from October 2002 on. The field goes raw into
+ * the ListenBrainz JSON and Last.fm's form, so a damaged one (a byte of junk after the digits,
+ * which atoi alone passed) would spoil the whole batch, and ListenBrainz refuses a whole batch for
+ * one listen before LB_OLDEST (its LISTEN_MINIMUM_TS), such as one logged with the clock unset.
+ * Such a line is skipped with the other junk.
+ * ponytail: it refuses one over an hour ahead of its own clock too, which this Q2 can't tell. */
+#define LB_OLDEST 1033430400u
 static int epoch(const char *s) {
-    int nonzero = 0, n = 0;
+    unsigned long long v = 0;
+    int n = 0;
     for (; *s; ++s, ++n) {
-        if (*s < '0' || *s > '9') return 0;
-        nonzero |= *s != '0';
+        if (*s < '0' || *s > '9' || n == 10) return 0;
+        v = v * 10 + (unsigned)(*s - '0');
     }
-    return nonzero && n <= 10;
+    return v >= LB_OLDEST;
 }
 
 /* One Rockbox line: artist, album, title, track, length, rating, time, MusicBrainz ID. Only
