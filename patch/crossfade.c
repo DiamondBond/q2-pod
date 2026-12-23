@@ -186,7 +186,7 @@ static volatile int *shared_int(const char *tmp, const char *path) {
 int press_natural __attribute__((section(".scratch")));
 static int press_word(void) {
     unsigned type = *(volatile unsigned *)MCL_TYPE;
-    if (!(type == 1 || (type & 0xf000) == 0xf000)) return 0;
+    if (!local_class(type)) return 0;
     if (!xf.press_file) xf.press_file = shared_int(PRESS_FILE ".tmp", PRESS_FILE);
     return xf.press_file != 0;
 }

@@ -327,7 +327,7 @@ static void np_art_load(unsigned key, const char *file) {
 static int np_update(widget_t *win, int force) {
     char was[64] = "";
     unsigned type = (unsigned)mclGetPlayType();
-    if (type != 1 && (type & 0xf000) != 0xf000)
+    if (!local_class(type))
         ng.np_hold = 0;
     else if (!classic_pages() && st.np_cover)
         tk_snprintf(was, sizeof was, "%s", widget_get_prop_str(st.np_cover, "image", ""));

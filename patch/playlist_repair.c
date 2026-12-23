@@ -193,9 +193,9 @@ static int rp_index(void) {
     return 1;
 }
 
+static int rp_pages(void *db, int library, int (*row)(void *, int, char **, char **));
 /* The playlist's rows, read whole, and the ones whose file is gone marked. 0 when the read fails.
  */
-static int rp_pages(void *db, int library, int (*row)(void *, int, char **, char **));
 static int rp_read(void *db) {
     char sql[160];
     int n = -1;

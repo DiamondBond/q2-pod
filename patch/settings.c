@@ -1915,7 +1915,7 @@ static int sc_click(void *ctx, event_t *event) {
         station_stop();
         addon_stop();
         tidal_all_stop();
-        if (type != 1 && (type & 0xf000) != 0xf000 && mclGetPlayStatus() != 1) player_stop();
+        if (!local_class(type) && mclGetPlayStatus() != 1) player_stop();
         toast(tr("Streaming stopped"));
         return 0;
     }

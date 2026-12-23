@@ -1,5 +1,8 @@
 #ifndef Q2_PLAYBACK_H
 #define Q2_PLAYBACK_H
+/* A local queue's play type: a folder's (1) or the library's (0xf...). A DLNA controller or an
+ * online queue (0xf1, 0xf2) keeps stock's way. */
+static inline int local_class(int cls) { return cls == 1 || (cls & 0xf000) == 0xf000; }
 int playback_option(int kind); /* 0 shuffle, 1 repeat, 2 grouping */
 int playback_shown(int kind);  /* 0 or 1 as it plays, stock's Play Mode too */
 unsigned rand_below(unsigned n);

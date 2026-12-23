@@ -36,7 +36,6 @@
 #define UPNEXT 50
 #define FIELD_MAX 1023     /* a value's bytes at most, so a line's tail always fits */
 #define LIST_MAX (1 << 20) /* an app's .list read this far: 5000 paths of 200 bytes */
-#define LOCAL(t) ((t) == 1 || ((t) & 0xf000) == 0xf000) /* a folder or library queue */
 
 static struct {
     unsigned said;   /* the state text written, hashed | 2; 1 the files removed; 0 before a look */
@@ -92,7 +91,7 @@ static const char *title(void *r) {
 static void *local_queue(void) {
     void *q = P(mcl_pdeqplaylist, 0);
     unsigned type = (unsigned)MCL(MCL_TYPE);
-    return q && airplayGetFlag() != 2 && LOCAL(type) ? q : (void *)0;
+    return q && airplayGetFlag() != 2 && local_class(type) ? q : (void *)0;
 }
 
 /* Ask about the playing record on the next poll. A menu may have changed another song. */
@@ -112,7 +111,8 @@ static unsigned state_text(char *out, unsigned size) {
                              (const unsigned char *)on_card(P(r, REC_PATH))) |
                              1
                        : 0;
-    if (track != pr.track) pr.track = track, pr.heart = r && LOCAL(type) && checkFavExist(r) != 0;
+    if (track != pr.track)
+        pr.track = track, pr.heart = r && local_class(type) && checkFavExist(r) != 0;
     if (r) player_playtime_and_length(&sec, &len);
     key(&t, "status", status == 2 ? "playing" : status == 3 ? "paused" : "stopped");
     key(&t, "owner",
@@ -418,7 +418,7 @@ static const char *run(char *l, const char *id) {
     } else if (!strcmp(l, "heart")) {
         if (v != 0 && v != 1) return BAD;
         if (!r) return NOTHING;
-        if (!LOCAL((unsigned)MCL(MCL_TYPE))) return NOT_LOCAL;
+        if (!local_class(MCL(MCL_TYPE))) return NOT_LOCAL;
         if ((checkFavExist(r) != 0) != v)
             heart_set(r, v);
         else

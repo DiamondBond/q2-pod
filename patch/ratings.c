@@ -206,7 +206,7 @@ void rate_album_favs(void *album, int on) {
 /* The playing local track (the queue menu's types), or 0. */
 static void *rate_track(void) {
     unsigned at, n, type = (unsigned)MCL(MCL_TYPE);
-    if (type != 1 && (type & 0xf000) != 0xf000) return (void *)0;
+    if (!local_class(type)) return (void *)0;
     return queue_now(&at, &n);
 }
 
