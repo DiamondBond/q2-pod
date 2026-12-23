@@ -170,6 +170,15 @@ void airplay_poll(void) {
     if ((s != CAST_OFF) != air.picked) air_required(s != CAST_OFF);
 }
 
+/* A takeover app starts (ringnav_hand_over): no pass comes after to end the speaker's turn, and the
+ * app's file outlives demo in /tmp, where a volume left in it would keep the next player's filter
+ * silent. */
+void airplay_end(void) {
+    if (!air.on) return;
+    air_volume(air.t, 0);
+    if (air.t) air.t->volume = -1;
+}
+
 /* The lyrics' place (lyrics.c lyrics_now) while a speaker plays: the speaker's, from the app; the
  * song just begun while the speaker still finishes the last. 0 when the Q2's own place stands. */
 int airplay_lyrics(int *ms) {

@@ -17,6 +17,7 @@
   - Fixed a restart when choosing **Go to Artist** or **Go to Album** in **Now Playing** opened over a card app’s covers, then pressing Centre on one of those covers.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
   - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.
+  - Opening Rockbox while music plays on an **AirPlay** speaker no longer leaves headphones, Bluetooth and USB silent afterwards. Your headphone volume and **Volume Limit** come back first.
   - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately. If you have a ratings backup, the Q2 saves it in the new folder before moving your current ratings.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.

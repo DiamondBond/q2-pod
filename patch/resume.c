@@ -300,7 +300,8 @@ void ringnav_hand_over(void) {
     save_memoryplay_info();
     player_stop();
     station_stop();
-    addon_stop(); /* the card apps' loops run on past demo: each asked to end */
+    addon_stop();  /* the card apps' loops run on past demo: each asked to end */
+    airplay_end(); /* before the maximum volume limit is read: a speaker's turn lifts it */
     bt_handover_quiet(quiet_bt);
     if (st.charge_held) switch_charge_enable(1);
     /* An app's software mixer would be capped by the headset's absolute volume, left at the Q2's:
