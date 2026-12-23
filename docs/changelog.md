@@ -4,6 +4,7 @@
   - After the player switches off the headphone jacks to save power, it waits for the audio clock before setting them up again.
   - Playing a whole decade, or adding an album with a very large number of songs to your favourites, no longer risks a restart on a big library.
   - Returning to **Now Playing** after choosing another song through **Go to Folder** keeps the cover and progress bar in your theme’s style. The album and queue position follow the song, and ratings and the visualizer keep working.
+  - Card apps see the right queue order after one of them moves a song.
   - Fixed a sudden burst of loud, garbled audio when changing Bluetooth volume with **ReplayGain** and **Control Device Volume** on. Volume changes also keep **EQ** and **Balance** working.
   - **Upload Scrobbles** sets aside listens dated before October 2002, such as those logged with the clock unset. ListenBrainz refused the whole upload for one of them, so every later upload stopped there too.
   - **Bluetooth Options** now sits directly below the Bluetooth switch, above **Scan now** and the device list.
