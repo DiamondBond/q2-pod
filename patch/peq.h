@@ -585,7 +585,7 @@ enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATIN
  * ("3.5mm", "4.4mm", "usb", a Bluetooth MAC) takes over; forgetting whose it is ends the following.
  */
 void eq_output(const char *key), eq_output_forget(void);
-void ringnav_eq_output_toggle(void); /* settings.c: its row's click */
+int ringnav_eq_output_toggle(void); /* settings.c: its row's click, 0 when it can't be saved */
 /* and a card app's (addon_eq.c): p playing, as Apply, else mode (EQ_PEQ, EQ_OFF), as the switch */
 const char *eq_set(const peq_preset *p, int mode);
 void peq_boot(void); /* clear a previous session's Simple EQ comparison before restoring playback */

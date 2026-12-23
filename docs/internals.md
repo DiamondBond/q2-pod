@@ -1373,7 +1373,7 @@ Return goes back to Simple with Presets focused and leaves the EQ unchanged. Cho
 
 ## EQ per Output
 
-**Playback → EQ → Advanced → EQ per Output** (`Q2POD EQOUTPUT`, off by default; below Enabled, whether the EQ is on or off; `ringnav_eq_output_toggle`) gives each output its own EQ: the whole `eq_state`, so 3EQ, PEQ, and whether the EQ is on at all. There is nothing to assign: changing the EQ while an output plays is what sets it. `PEQ_ACTIVE` stays what plays, so the player is untouched.
+**Playback → EQ → Advanced → EQ per Output** (`Q2POD EQOUTPUT`, off by default; below Enabled, whether the EQ is on or off; `ringnav_eq_output_toggle`) gives each output its own EQ: the whole `eq_state`, so 3EQ, PEQ, and whether the EQ is on at all. There is nothing to assign: changing the EQ while an output plays is what sets it. A switch that can’t be saved changes nothing and says so: shown off with its `owner` file gone, it would be on again after a restart. `PEQ_ACTIVE` stays what plays, so the player is untouched.
 
 **Which output.** `eq_output_key` (`patch/headset.c`), from `headset_eq_poll` every 500 ms of `ringnav_sleep`: `mclGetOutputWay` 2 is `usb`; 1 is the Bluetooth link list's connected (3) item, its MAC; 0 is a jack, by `g_headset_output`. Stock's `config_bal_output` and `config_po_output` set that byte to 1 (4.4 mm, `PA08`) or 0 (3.5 mm, `PA07`) at each plug-in and `config_outputchannel` sets the way to 0, so the jack last plugged in plays, over Bluetooth too. Unplugging falls back through `check_outputdevice` to Bluetooth, USB, the other jack or 0, so the jack's own `g_bal_status` or `g_po_status` must be set too. No output in use names nothing and changes nothing: an unplugged Q2 keeps the EQ until something else takes over.
 

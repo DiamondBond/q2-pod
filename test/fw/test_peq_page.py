@@ -1280,6 +1280,23 @@ def test_the_switch_and_per_output_rows(fw):
     assert ('Q2POD', 'EQOUTPUT', 1) in p.config and 'EQ per Output On' in p.captions()
 
 
+def test_a_per_output_switch_that_can_t_be_saved_changes_nothing(fw):
+    """Shown off and its owner forgotten, it would be on again after a restart and give the output its old EQ back."""
+    own = f'{OUTPUTS}/owner'
+    card = Card(fw, {ACTIVE: saved(state(fw, EQ_3, gains=(5, 0, 0))), own: b'Q2OWNER\0' + b'usb'.ljust(20, b'\0')})
+    p = Page(fw, card, {('Q2POD', 'EQOUTPUT'): '1'}).advanced()
+    files = dict(card.files)
+    fw.mock('write_int_config', lambda *_: -1)
+    p.click('EQ per Output')
+    assert 'EQ per Output On' in p.captions() and p.ui.status == b'Could not save setting' and card.files == files
+    fw.mock('write_int_config', lambda *_: 0)
+    p.click('EQ per Output')
+    assert 'EQ per Output Off' in p.captions() and own not in card.files
+    fw.mock('write_int_config', lambda *_: -1)
+    p.click('EQ per Output')
+    assert 'EQ per Output Off' in p.captions() and p.ui.status == b'Could not save setting'
+
+
 # Closing.
 
 def test_closing_saves_simple_s_gains_and_ends_the_held_comparison(fw):

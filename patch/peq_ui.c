@@ -911,9 +911,10 @@ static int action(void *ctx, event_t *event) {
             ui.draft.bypass = s.mode != EQ_PEQ;
         else
             snprintf(ui.status, sizeof(ui.status), "%s", tr("Switch failed; EQ unchanged"));
-    } else if (id == PER_OUTPUT)
-        ringnav_eq_output_toggle();
-    else if (id == ENABLE) {
+    } else if (id == PER_OUTPUT) {
+        if (!ringnav_eq_output_toggle())
+            snprintf(ui.status, sizeof(ui.status), "%s", tr("Could not save setting"));
+    } else if (id == ENABLE) {
         /* Off, then on again on the channels it had. ponytail: an off band's enabled holds no
          * channel, so leaving its screen or saving forgets them; a field of its own in peq_band
          * if that matters. */
