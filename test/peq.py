@@ -3143,8 +3143,7 @@ static void tidal_all_show(void) {}
 static void *read_all(const char *path, unsigned max, unsigned *size) { *size = 0; return NULL; }
 static int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write) { return 0; }
 #define mcl_pdeqplaylist (&queue)
-static int play_pos;
-#define MCL_POS (&play_pos)
+static void *queue_now(unsigned *pos, unsigned *n) { *pos = *n = 0; return 0; }
 static int play_type;
 #define MCL_TYPE (&play_type)
 static int addon_fav(const char *id, const char *kind, const char *key, int on) { return 0; }
