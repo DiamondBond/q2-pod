@@ -11,8 +11,9 @@
  * that row, open it too (XFADE_AUTO and + 1): no switch, the time Auto starts and ends at, shown as
  * the bar's clock shows one (hour_text); the wheel steps NS_TICK minutes and a drag lands on a
  * quarter hour. Light Mode's page (DISPLAY_LIGHT) has the same two rows for Light Mode's Auto
- * (XFADE_AUTO + 2 and + 3). Mono
- * Audio's row lives here too (mono_sync). Crossfade fades only with
+ * (XFADE_AUTO + 2 and + 3). The Stereo Width row in Channels opens the page without a switch
+ * (XFADE_WIDTH). The slider runs from 50% to 150% in 5% steps.
+ * Mono Audio's row lives here too (mono_sync). Crossfade fades only with
  * stock's Gapless on, so turning it on turns Gapless on and, while it is on, Gapless's row stays on
  * (gapless_on, gapless_click, xfade_boot). */
 #include "offsets.inc"
