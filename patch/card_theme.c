@@ -394,6 +394,12 @@ static int panel_used(void) {
         if (ct.panel_col[k]) return 1;
     return 0;
 }
+/* The file's own colours, capitals, marks and layout, for load's count and card_theme_on's tick.
+ * ponytail: a lone fade line shows and isn't seen here; it needs a test in theme_motion.c. */
+static int look_used(void) {
+    return (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | ct.playing | ct.no_arrows |
+            ct.round[0] | panel_used()) != 0;
+}
 /* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
  * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
  * another Theme since), else the Studio's; a pick's set aside is deleted, its theme left on the
@@ -432,9 +438,7 @@ void card_theme_load(void) {
     if (alt_page) listed_accent(&alt);
     if (!ct.accent) ct.accent = ct.col[C_SELECT];
     if (alt_page && !alt.accent) alt.accent = alt.col[C_SELECT];
-    if (!(ct.store | ct.accent | ct.bg | ct.battery | ct.caps | ct.icon_tint | ct.home_mark |
-          ct.playing | ct.no_arrows | panel_used() | card_rules_used()))
-        return;
+    if (!(ct.store | ct.battery | look_used() | card_rules_used())) return;
     char raw[4];
     char starts = state_read(CT_TRY, raw, sizeof raw) ? raw[1] : '0';
     if (starts >= '2') {
@@ -747,10 +751,6 @@ int card_theme_head(char *text, unsigned n, char *name) {
 }
 /* What Appearance → Theme ticks for this start: 2 the pick, 1 the Studio's copy (its colours,
  * capitals or rules kept, as load left them), 0 the built-in. */
-int card_theme_on(void) {
-    return ct.store ? 2
-                    : (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | panel_used() |
-                       ct.playing | ct.no_arrows | st.card_rules | card_home) != 0;
-}
+int card_theme_on(void) { return ct.store ? 2 : (look_used() | st.card_rules | card_home) != 0; }
 /* The Theme row's: the pick's name, else the theme's. */
 const char *card_theme_name(void) { return ct.store ? ct.name : theme()->name; }
