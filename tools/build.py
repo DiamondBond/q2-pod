@@ -2986,6 +2986,12 @@ def patch_dac_filter(raw):
         at = start + syms[label] - 0x10000
         struct.pack_into('<4I', image, 0x6294+i*16, at, symbol<<8 | 5, at+4, symbol<<8 | 6)
     image[0x6294+len(pairs)*16:0x633c] = bytes((21-2*len(pairs))*8)
+    # cs43131_shutdown (.text.unlikely+0x38) only logged. aic_shutdown
+    # releases the clocks, so clear mclk_enable until the next hw_params.
+    # lui v0,%hi(.bss); jr ra; sb zero,%lo(.bss+0x61)(v0)
+    image[0x1f28:0x1f48] = struct.pack('<3I', 0x3c020000, 0x03e00008, 0xa0400061).ljust(32, b'\0')
+    # .rel.text.unlikely: one HI16/LO16 pair against .bss and four R_MIPS_NONE.
+    image[0x6a3c:0x6a6c] = struct.pack('<4I', 0x38, 0x1205, 0x40, 0x1206).ljust(48, b'\0')
     return bytes(image)
 
 def patch_msc_remove(raw):

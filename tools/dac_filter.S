@@ -20,7 +20,6 @@
     sw    $18, 32($sp)
     sw    $20, 24($sp)
     sw    $21, 20($sp)
-    sw    $22, 16($sp)
 state:
     lui   $16, 0                    /* .bss */
     addiu $16, $16, 0
@@ -31,15 +30,19 @@ state:
     li    $3, 2
     bne   $2, $3, save
     lbu   $2, 0x61($16)             /* mclk_enable */
-    beqz  $2, save
+    bnez  $2, ready
     lbu   $18, 0x56($16)            /* gloal_filter */
+    li    $2, 1                     /* still powered, PCM closed: let the next */
+    b     save                      /* hw_params apply this filter at DAC init */
+    sb    $2, 0x62($16)
+ready:
     or    $18, $18, $17
     andi  $18, $18, 0x84            /* entering, leaving or restoring NOS, or retrying */
     beqz  $18, change
     li    $20, 0x03a3
     bal   all
     nop
-    bnez  $22, release              /* couldn't mute all four, leave filter alone */
+    bnez  $2, release               /* couldn't mute all four, leave filter alone */
 delay:
     lui   $25, 0                    /* msleep */
     addiu $25, $25, 0
@@ -59,7 +62,6 @@ release:
     li    $20, 0x03a0
 save:
     sb    $17, 0x56($16)
-    lw    $22, 16($sp)
     lw    $21, 20($sp)
     lw    $20, 24($sp)
     lw    $18, 32($sp)
@@ -74,7 +76,6 @@ save:
 all:
     sw    $ra, 48($sp)
     li    $21, 0x33303231          /* stock order 31, 32, 30, 33 */
-    move  $22, $zero
 writer:
     lui   $25, 0                    /* .text + cs43131_i2c_write.part.0 */
     addiu $25, $25, 0x2e8
@@ -85,10 +86,10 @@ writer:
     jalr  $25
     andi  $6, $20, 0xff
     xori  $2, $2, 1
-    or    $22, $22, $2
+    ori   $3, $17, 0x80
+    movn  $17, $3, $2              /* a successful unmute must keep an earlier failure */
     srl   $21, $21, 8
     bnez  $21, writer
     lw    $ra, 48($sp)
-    ori   $3, $17, 0x80
     jr    $ra
-    movn  $17, $3, $22              /* a successful unmute must keep an earlier failure */
+    andi  $2, $17, 0x80

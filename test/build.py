@@ -760,6 +760,18 @@ def dac_filter(module):
         assert (a, lo, b) == (sym*256+5, hi+4, sym*256+6) and 0x12ec <= hi < 0x1400
         u.mem_write(text+hi, struct.pack('<H', base >> 16))
     assert not any(module[0x62d4:0x633c])
+    # The last PCM close releases the AIC clocks. Run cs43131_shutdown
+    # with the DAC already off (idle) and still on (a quick reopen).
+    shutdown = text+0x1e80+0x38
+    assert struct.unpack_from('<4I', module, 0x6a3c) == (0x38, 0x1205, 0x40, 0x1206)
+    assert not any(module[0x6a4c:0x6a6c])
+    u.mem_write(shutdown, module[0x1f28:0x1f48])
+    u.mem_write(shutdown, struct.pack('<H', bss >> 16))
+    for power in (0, 1, 2):
+        u.mem_write(bss+0x60, bytes([1, 1, power, 1]))
+        u.reg_write(UC_MIPS_REG_RA, 0x50000)
+        u.emu_start(shutdown, 0x50000, count=16)
+        assert u.mem_read(bss+0x60, 4) == bytes([1, 0, power, 1])
     writes = []
     def call(cpu, address, size, ctx):
         chip, reg, value = (cpu.reg_read(UC_MIPS_REG_A0+i) for i in range(3))
@@ -801,7 +813,10 @@ def dac_filter(module):
             assert run(saved, saved) == new and writes == switch
             assert run(saved, 2) == 2 and writes == mute + [150] + chips(0x90000, 2) + release
     assert run(0, 4, power=1) == 4 and not writes
-    assert run(4, 1, clock=0) == 1 and not writes
+    # A filter picked with the PCM closed waits for the next hw_params.
+    for power in (0, 1, 2):
+        assert run(4, 1, power=power, clock=0) == 1 and not writes
+        assert u.mem_read(bss+0x62, 1)[0] == min(power, 1)
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
 def dac_loader(stock, installed):
