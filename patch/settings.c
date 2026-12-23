@@ -987,8 +987,10 @@ static int root_click(void *ctx, event_t *event) {
     char name[256];
     q2pod_read("FOLDERROOT", name);
     root_next(name);
-    toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "FOLDERROOT", name);
-    root_text(name);
+    if (toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "FOLDERROOT", name))
+        toast(tr("Could not save setting"));
+    else
+        root_text(name);
     return 0;
 }
 
@@ -1883,11 +1885,10 @@ static int svc_toggle(int i) {
     svc_hidden(hide);
     /* ROOT_MAX, not sizeof hide: stock's config line (a 257-byte sprintf, a 255-byte fgets) */
     int hidden = csv_toggle(hide, ROOT_MAX, key);
-    if (hidden < 0) {
+    if (hidden < 0 || toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", hide)) {
         toast(tr("Could not save setting"));
         return 0;
     }
-    toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "STREAMHIDE", hide);
     if (sg.sc_check[i]) list_toggle(sg.sc_check[i], svc(i, 1), !hidden);
     /* The page's rows, and a set with home_lib's list on Home's window, by window: Home's comes
      * first and may be the empty one. */

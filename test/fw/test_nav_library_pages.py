@@ -2730,6 +2730,17 @@ def test_a_service_hidden_on_configuration_goes_from_streaming_at_once(fw, ui):
     assert dict(page_rows(ui, view))['TIDAL'] is False
 
 
+def test_a_service_switch_that_cannot_be_saved_says_so_and_hides_nothing(fw, ui):
+    win, view = streaming(fw, ui, hide=b'')
+    button, = ui.kids[ui.kids[view][-1]]
+    ui.handler(button, EVT_CLICK)()  # Configuration
+    config = ui.top()
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    ui.click(config, 3 + 2)  # AirPlay's switch
+    assert ui.toasts == ['Could not save setting'] and switches(ui, config)[2] == ('AirPlay', True)
+    assert dict(page_rows(ui, view))['AirPlay'] is True
+
+
 def test_streaming_without_its_list_is_stock_s(fw, ui):
     Disk(fw)
     win = ui.new('window_create', 0, 0, 0, 0, 0)
