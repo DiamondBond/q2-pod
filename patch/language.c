@@ -458,7 +458,8 @@ static int copy_buf(const char *dst, void *b, unsigned n) {
 /* Pick i (-1 English): the new table's copy, then LANG, then the old copy gone, so a cut keeps the
  * old language, or English. 1 once LANG names it (a restart applies it); 0 for the language in use;
  * -1 when the restart is held for an App Store job (shelf_hold_restart), ask's Restart to apply? is
- * refused or the copy fails. Setup's pick asks nothing (setup.c). */
+ * refused, the copy fails or LANG can't be saved, which keeps the old copy and frees the new one's
+ * flash. Setup's pick asks nothing (setup.c). */
 int language_pick(int i, int ask) {
     char was[256], old[96], copy[96];
     int had = active(was, old, sizeof old);
@@ -475,7 +476,11 @@ int language_pick(int i, int ask) {
             return -1;
         }
     }
-    toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", i < 0 ? "" : lg.code[i]);
+    if (toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", i < 0 ? "" : lg.code[i])) {
+        if (i >= 0) unlink(copy);
+        toast(tr("Could not save setting"));
+        return -1;
+    }
     if (had) unlink(old);
     return 1;
 }

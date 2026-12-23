@@ -5,6 +5,7 @@
   - Fixed a sudden burst of loud, garbled audio when changing Bluetooth volume with **ReplayGain** and **Control Device Volume** on. Volume changes also keep **EQ** and **Balance** working.
   - **Playback → Audio Output → DAC Boost (+1 dB)** is on by default, keeping the Q2’s original sound. Turn it off and confirm the restart for slightly quieter headphone jacks and Line Out. Bluetooth and external USB DACs are unchanged.
   - Under **System → Controls → Keyboard**, choose one of 35 extra layouts and switch between it and English as you type. These include Russian, Japanese kana, Chinese pinyin, Korean, AZERTY, QWERTZ, Colemak and Dvorak. **Full Keyboard** and **Wheel Typing** work independently. All three settings start off. **Keyboard Fonts** tells you where to get missing characters.
+  - Choosing a language when the Q2’s storage is too full to save the choice now keeps your current language and tells you. It used to restart in English.
   - **EQ → Simple → Presets** lists your saved and imported presets above the built-in ones. Choose a preset to hear it immediately on the current output.
   - Saving, importing or exporting an **EQ** preset now skips the file if the player can’t tell whether the name is already taken.
   - The App Store installs a whole theme collection in one download. Choose a look under **System settings → Appearance → Variant**. Updates keep your choice when it’s still available.
