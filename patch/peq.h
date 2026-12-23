@@ -130,8 +130,8 @@ static inline int ink_vgcanvas_set_fill_linear_gradient(vgcanvas_t *vg, float sx
  * cut, or an import's own until loaded), 2 picked (a card app's Preamp: line too), 0 never picked
  * (saved before 1.3.6: PEQ_PRESET_V2 bytes, or imported before 1.4.4), which the UI and PEQ
  * playback also take as Auto.
- * output_gain and crossfeed share the old zeroed spare word. 0 keeps the current setting,
- * otherwise Playback's value plus one: Low/High gain, Off/Low/Medium/High crossfeed. */
+ * Each output choice is 0 for Keep current, otherwise Playback's value plus one. Width and
+ * surround use the zero high bytes of the original little-endian gain and crossfeed fields. */
 typedef struct {
     int enabled, type;
     double frequency, gain, q;
@@ -142,7 +142,7 @@ typedef struct {
     peq_band bands[PEQ_BANDS];
     double balance;
     int automatic;
-    unsigned short output_gain, crossfeed;
+    unsigned char output_gain, width, crossfeed, surround;
 } peq_preset;
 #define PEQ_PRESET_V2 __builtin_offsetof(peq_preset, automatic)
 typedef struct {
@@ -223,8 +223,9 @@ unsigned long long now_ms_on(int clock);
  * map it read-only (video.c keeps its own copy of the path). */
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
-/* Crossfeed (crossfeed.c, docs/internals.md#crossfeed): demo writes an int, the level for the
- * output playing (0 Off, 1 Low, 2 Medium, 3 High); hciplayer's filter maps it read-only. */
+/* The headphone effect in the low three bits (0 Off, 1..3 Crossfeed, 4 Realistic Surround).
+ * The rest is the width step plus one, or zero at normal width. */
+enum { FEED_SURROUND = 4, WIDTH_SHIFT = 3 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
  * level (0 Off, 1 Low, 2 High); hciplayer's filter maps it read-only. */
@@ -311,6 +312,19 @@ typedef struct af_instance {
     struct af_instance *next, *prev;
     double delay, mul;
 } af_instance;
+/* Linux o32 auxiliary vector, AT_HWCAP bit HWCAP_MIPS_MSA. Shared by Night Shift and
+ * Realistic Surround. An older kernel or an unreadable auxv leaves SIMD off. */
+static inline int have_msa(void) {
+    unsigned aux[64];
+    int fd = open("/proc/self/auxv", 0);
+    if (fd < 0) return 0;
+    int n = read(fd, aux, sizeof aux);
+    close(fd);
+    for (int i = 0; i + 1 < n / 4 && aux[i]; i += 2)
+        if (aux[i] == 16) return !!(aux[i + 1] & 2);
+    return 0;
+}
+
 /* Crossfeed's filter (crossfeed.c): bs2b's two one-poles a channel, the coefficients sliding to the
  * level asked. */
 typedef struct {
@@ -322,6 +336,17 @@ typedef struct {
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
+/* The stereo stage after the EQ and Swap L/R. Only a running Realistic Surround owns a
+ * convolution buffer. Move it with the filter state across a gapless join. */
+typedef struct {
+    xfeed_dsp feed;
+    struct surround *room;
+    int started, unavailable;
+    int width, ramp;
+    float mix, to, step;
+} stereo_dsp;
+void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
+void surround_run(stereo_dsp *d, float *a, unsigned frames, int level);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */
 #define NL_LEVELS 3 /* Off, Low, High */
@@ -337,7 +362,8 @@ void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, i
 typedef struct {
     peq_dsp dsp;
     peq_preset preset;
-    xfeed_dsp feed; /* Crossfeed */
+    stereo_dsp stereo;
+    double position; /* the last decoded block, to drop the room's tail on a seek */
     int id, fresh, ending;
 } player_state;
 
@@ -577,9 +603,24 @@ enum {
     POD_KB_FULL,       /* a key to switch between multi-tap and a letter per key */
     POD_KB_WHEEL,      /* select keys with the wheel */
     POD_KB_LAYOUT,     /* Controls, Keyboard: 0 for the original, 1 for Russian, then the rest */
+    POD_WIDTH,
+    POD_SURROUND,
     POD_COUNT
 };
+/* The original ten-percent choices keep their IDs in settings, backups and presets.
+ * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
+enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
+static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
+static inline int width_id(int step) { return step / 2 + (step % 2 ? 11 : 0); }
+static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
+/* A paused room remembers that Crossfeed was turned on last. */
+static inline int surround_active(int level, int mode) {
+    return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
+}
+void width_preview(int step);
+
 int pod_value(int i);
+const char *pod_key(unsigned i);
 void pod_rows(widget_t *win, const char *view_name, int first, int n, const char *const *icons);
 /* Cover Flow's and Albums' orders (coverflow.c): saved values are these. */
 enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATING, SORT_YEAR };
@@ -613,7 +654,14 @@ int auto_time(int i), auto_within(int light, int minute);
 void auto_set(int i, int minute);
 /* crossfade.c: the settings that share its slider page, by the ctx their rows open xfade_open with;
  * XFADE_AUTO + i is auto_time(i)'s */
-enum { XFADE_LENGTH, XFADE_WHEEL, XFADE_RESUME, XFADE_NIGHT, XFADE_AUTO };
+enum {
+    XFADE_LENGTH,
+    XFADE_WHEEL,
+    XFADE_RESUME,
+    XFADE_NIGHT,
+    XFADE_AUTO,
+    XFADE_WIDTH = XFADE_AUTO + 4
+};
 void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),
     night_clock(int dark);

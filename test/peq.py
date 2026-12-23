@@ -1736,6 +1736,192 @@ static void feed_check(void) {
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
+/* Turn Surround on during playback with EQ off. At 1 kHz the left speaker must reach
+ * both ears with the recorded gain and phase. A 30 kHz tone on the right passes through
+ * with the same delay as the direct sound. Check after the whole room has filled. */
+static void high_room(int base, int factor, int delay, float h[][4], unsigned taps) {
+    int rate = base * factor, direct = (base == 44100 ? 19 : 20) * factor;
+    double w = 6.283185307179586 * 1000 / rate, re[2] = {0}, im[2] = {0};
+    for (unsigned i = 0; i < taps; ++i)
+        for (int ch = 0; ch < 2; ++ch) {
+            re[ch] += h[i][ch] * cos(w * factor * i);
+            im[ch] -= h[i][ch] * sin(w * factor * i);
+        }
+    af_instance af;
+    *feed_file = 0;
+    track(&af, rate);
+    static float a[2 * 4096];
+    static const int sizes[] = {4096, 1, 137, 1920, 4095};
+    int joined = 0;
+    for (int at = 0, b = 0; at < rate + 8192; ++b) {
+        int n = sizes[b % 5];
+        for (int i = 0; i < n; ++i) {
+            a[2 * i] = 0.25f * sin(w * (at + i));
+            a[2 * i + 1] = 0.125f * sin(30 * w * (at + i));
+        }
+        if (b == 1) {
+            *feed_file = FEED_SURROUND;
+            a[0] = NAN, a[1] = INFINITY;
+        }
+        peq_length = joined ? 100 : 1;
+        peq_pts = (double)(at + n - joined) / rate;
+        af_data d = {a, n * 8, rate, 2, 0x1d, 4};
+        assert(af.play(&af, &d) == &d && d.audio == a && d.len == n * 8 && d.rate == rate);
+        if (b == 1) assert(isfinite(a[0]) && isfinite(a[1]));
+        for (int i = 0; i < n; ++i) {
+            if (at + i < rate) continue;
+            double t = w * (at + i - delay + direct);
+            for (int ch = 0; ch < 2; ++ch) {
+                double want = 0.25 * (re[ch] * sin(t) + im[ch] * cos(t));
+                if (ch) want += 0.125 * sin(30 * w * (at + i - delay));
+                assert(fabs(a[2 * i + ch] - want) < 1e-6);
+            }
+        }
+        at += n;
+        if (!joined && at >= rate) { /* carry the partial block and both filter phases */
+            af.uninit(&af);
+            track(&af, rate);
+            joined = at;
+        }
+    }
+    memset(a, 0, sizeof a);
+    feed_play(&af, a, 10 * rate, rate); /* a seek also clears the delay and filter history */
+    for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
+    stereo_dsp *d = &((player_state *)af.setup)->stereo;
+    assert(d->room && !d->feed.on);
+    *feed_file = 2;
+    for (int i = 0; i < rate / 50; i += 1024)
+        feed_play(&af, a, 10 * rate + i + 1024, rate);
+    assert(!d->room && d->feed.on);
+    af.uninit(&af);
+}
+
+/* Both ears of both speakers. Compare every tap, including a partial block across a gapless
+ * join. A third pass sends the same impulse through the EQ and 50% width first. */
+static void room_check(int rate) {
+    static float h[32768][4], a[2 * 4096];
+    static const unsigned sizes[] = {1152, 1, 1360, 1488, 4096};
+    unsigned count = rate == 44100 ? 30106 : 32768;
+    FILE *f = fopen(rate == 44100 ? PEQ_ROOT "/etc/surround-44100.wav" : PEQ_ROOT "/etc/surround-48000.wav", "rb");
+    assert(f && !fseek(f, 56, SEEK_SET) && fread(h, sizeof *h, count, f) == count && !fclose(f));
+    for (unsigned i = 0; i < count; ++i)
+        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 44100.0f / rate; /* 48 kHz plays as loud as 44.1 */
+    high_room(rate, 2, rate == 44100 ? 230 : 152, h, count);
+    high_room(rate, 4, rate == 44100 ? 496 : 340, h, count);
+    high_room(rate, 8, rate == 44100 ? 1012 : 700, h, count);
+    for (int side = 0; side < 3; ++side) {
+        af_instance af;
+        if (side == 2) active(-6.0206, 0);
+        *feed_file = FEED_SURROUND | (side == 2 ? 1 << WIDTH_SHIFT : 0);
+        track(&af, rate);
+        for (unsigned at = 0, b = 0; at < count + 4096; ++b) {
+            unsigned n = sizes[b % 5];
+            memset(a, 0, n * 8);
+            if (!at) a[side == 1] = 1;
+            peq_length = at ? 100 : 10;
+            peq_pts = at ? (double)(at + n - sizes[0]) / rate : 10;
+            af_data d = {a, (int)(8 * n), rate, 2, 0x1d, 4};
+            assert(af.play(&af, &d) == &d && d.audio == a && d.len == (int)(8 * n));
+            for (unsigned i = 0; i < 2 * n; ++i) {
+                unsigned t = at + i / 2, ch = i % 2;
+                float want = t >= count ? 0 : side < 2 ? h[t][2 * side + ch] : 0.5f * (0.75f * h[t][ch] + 0.25f * h[t][ch + 2]);
+                assert(fabsf(a[i] - want) < 1e-6f);
+            }
+            if (!at) {
+                af.uninit(&af);
+                track(&af, rate);
+            }
+            at += n;
+        }
+        af.uninit(&af);
+    }
+    unlink(PEQ_ACTIVE);
+}
+static void stereo_check(void) {
+    af_instance af;
+    float a[2048], in[2048];
+    room_check(44100);
+    room_check(48000);
+    for (int step = 0; step < WIDTH_STEPS; ++step) {
+        *feed_file = (width_id(step) + 1) << WIDTH_SHIFT;
+        track(&af, 48000);
+        for (int i = 0; i < 1024; ++i) a[2 * i] = 1, a[2 * i + 1] = i % 2 ? -1 : 1;
+        assert(feed_play(&af, a, 1024, 48000) == 1024);
+        assert(a[0] == a[1] && a[2] == -a[3] && a[0] <= 1 && a[2] <= 1);
+        assert(fabsf(a[2] / a[0] - (0.5f + step * 0.05f)) < 1e-6f);
+        *feed_file = 0;
+        feed_signal(in, &(unsigned){0});
+        memcpy(a, in, sizeof in);
+        feed_play(&af, a, 2048, 48000);
+        assert(!memcmp(a + 1920, in + 1920, 128 * sizeof(float))); /* settled at 20 ms */
+        assert(!memcmp(a, in, sizeof in) == (step == 10));
+        af.uninit(&af);
+    }
+    *feed_file = FEED_SURROUND;
+    for (int rate = 96000; rate >= 24000; rate /= 2) {
+        track(&af, rate);
+        left = 0; /* unsupported rates allocate nothing, supported rates try just once */
+        for (int i = 1; i <= 3; ++i) {
+            memcpy(a, in, sizeof in);
+            feed_play(&af, a, i * 1024, rate);
+            assert(!memcmp(a, in, sizeof in) && left == (rate == 24000 ? 0 : -1));
+        }
+        left = -1;
+        af.uninit(&af);
+    }
+    track(&af, 48000);
+    stereo_dsp *d = &((player_state *)af.setup)->stereo;
+    float top = 0;
+    for (unsigned b = 0; b < 40; ++b) { /* this opposite-phase tone overloads the room */
+        for (int i = 0; i < 1024; ++i) a[2 * i] = -(a[2 * i + 1] = sinf(0.08358f * (1024 * b + i)));
+        if (!b) a[0] = NAN, a[1] = INFINITY;
+        feed_play(&af, a, (b + 1) * 1024, 48000);
+        for (int i = 0; i < 2048; ++i) {
+            assert(fabsf(a[i]) <= 1);
+            if (fabsf(a[i]) > top) top = fabsf(a[i]);
+        }
+    }
+    assert(top > 0.999f && d->room && !d->feed.on);
+    memset(a, 0, sizeof a);
+    feed_play(&af, a, 480000, 48000); /* seek: none of that tone rings on */
+    for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
+    *feed_file = 2;
+    feed_play(&af, a, 481024, 48000);
+    assert(!d->room && d->feed.on);
+    *feed_file = FEED_SURROUND;
+    feed_play(&af, a, 482048, 48000);
+    assert(d->room && !d->feed.on);
+    *mono_file = 1;
+    feed_play(&af, a, 483072, 48000);
+    assert(!d->room && !d->feed.on);
+    af.uninit(&af);
+    /* A hit at the end of the outgoing song must not ring in the incoming song
+     * a second early. Crossfade has held the hit back for the end of the mix. */
+    *mono_file = 0;
+    xfade_view(1000);
+    peq_length = 10;
+    track(&af, 48000);
+    for (int i = 120; i > 0; --i) {
+        memset(a, 0, sizeof a);
+        if (i == 1) a[2046] = 1;
+        feed_play(&af, a, 480000 - (i - 1) * 1024, 48000);
+    }
+    af.uninit(&af);
+    assert(xf_ring);
+    xfade_view(0);
+    track(&af, 48000);
+    for (int i = 1; i <= 50; ++i) {
+        memset(a, 0, sizeof a);
+        assert(feed_play(&af, a, i * 1024, 48000) == 1024);
+        if (i < 30)
+            for (unsigned j = 0; j < 2048; ++j) assert(a[j] == 0);
+    }
+    assert(!xf_ring);
+    af.uninit(&af);
+    *feed_file = *mono_file = 0;
+    puts("Stereo Width and Realistic Surround: 44.1 to 384 kHz, all four paths, gapless, EQ, bounds, seek, switches and bypass");
+}
+
 /* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
  * (night_check holds that to its curve) at the level in the file, one filter for every instance, and Crossfade comes after
  * it. */
@@ -2453,6 +2639,7 @@ int main(void) {
     assert(!af.data && !af.setup);
     lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
+    stereo_check();
     crossfade_check();
     midmix_check();
     mono_check();
@@ -2654,9 +2841,13 @@ def player_check(tmp):
     root = tmp/'player'
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
+    (root/'etc').mkdir()
+    for wav in (ROOT/'assets/surround').glob('*.wav'):
+        (root/'etc'/wav.name).write_bytes(wav.read_bytes())
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
+               ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)

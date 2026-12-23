@@ -2388,7 +2388,7 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
 @pytest.mark.parametrize('group, order', [
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
-    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Swap L/R']),
+    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Realistic Surround', 'Stereo Width', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
                            'Tags & Sorting', 'Folder Root', 'Folder Album Cover']),
@@ -2479,6 +2479,28 @@ def test_artists_toggles_stocks_artist_type(fw):
     click(ui, artists)
     assert fw.var('fw_ctx_artist_type', C.c_int).value == 0 and ui.text(label_of(artists)) == 'Artists: Artist'
     assert settings.written == [('ARTISTTYPE', 0)]
+
+
+def test_selecting_one_headphone_effect_pauses_the_other_and_off_brings_it_back(fw):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', CROSSFEED=b'2')
+    for key in ('POD_CROSSFEED', 'POD_SURROUND'):
+        pod_rows(fw, win, 'scroll_view_playset', POD[key], 1)
+    feed, room = view.children
+    def levels():
+        return [ui.text(label_of(row)) for row in (feed, room)]
+    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Off']
+    click(ui, room)
+    assert levels() == ['Crossfeed: Paused', 'Realistic Surround: On']
+    click(ui, room)
+    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Off']
+    click(ui, room)
+    click(ui, feed)
+    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Paused']
+    click(ui, feed)
+    click(ui, feed)
+    assert levels() == ['Crossfeed: Off', 'Realistic Surround: On']
+    click(ui, feed)
+    assert levels() == ['Crossfeed: Low', 'Realistic Surround: Paused']
 
 
 def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw):

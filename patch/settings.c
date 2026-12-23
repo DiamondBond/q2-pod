@@ -326,6 +326,8 @@ static int disc_heads __attribute__((section(".scratch")));
  * them as each lock window opens, Return Unlocks at each Return and Wheel Unlocks at each tick. */
 static int lock_rows[5] __attribute__((section(".scratch")));
 static int keyboard[4] __attribute__((section(".scratch")));
+static int stereo_width __attribute__((section(".scratch")));
+static int surround __attribute__((section(".scratch")));
 static const struct {
     int *value;
     const char *key;
@@ -400,7 +402,9 @@ static const struct {
              { &keyboard[0], "KBRUSSIAN" },
              { &keyboard[1], "KBFULL" },
              { &keyboard[2], "KBWHEEL" },
-             { &keyboard[3], "KBLAYOUT" } };
+             { &keyboard[3], "KBLAYOUT" },
+             { &stereo_width, "STEREOWIDTH" },
+             { &surround, "SURROUND" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -412,6 +416,8 @@ const char *pod_key(unsigned i) { return pods[i].key; }
 int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
+    if (i == POD_WIDTH) return WIDTH_STEPS;
+    if (i == POD_SURROUND) return 3;
     if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
     if (i == POD_KB_LAYOUT) return keyboard_count();
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
@@ -424,14 +430,16 @@ void pod_settings(void) {
                             Reconnect, Scan Song Durations, Hide Duplicate Albums and Songs,
                             Animate Now Playing to On. Favourites, Hi-Res and Long Songs start
                             hidden. */
-            *pods[i].value =
-                config_value("Q2POD", pods[i].key, pod_choices(i),
-                             (i == POD_KB_LAYOUT && keyboard[0]) || i == POD_ARTIST_CF ||
-                                 i == POD_REMIND_DAILY || i == POD_BT_RECEIVE ||
-                                 i == POD_LOCKRETURN || i == POD_DISC_HEADS || i == POD_BT_AUTO ||
-                                 i == POD_PL_CF || i == POD_SCAN_DURATIONS || i == POD_NP_ANIM ||
-                                 i == POD_CF_DUP_ALBUMS || i == POD_CF_DUP_SONGS ||
-                                 i == POD_HIDE_FAV || i == POD_HIDE_HIRES || i == POD_HIDE_LONG);
+            *pods[i].value = config_value(
+                "Q2POD", pods[i].key, pod_choices(i),
+                i == POD_WIDTH
+                    ? WIDTH_NORMAL
+                    : (i == POD_KB_LAYOUT && keyboard[0]) || i == POD_ARTIST_CF ||
+                          i == POD_REMIND_DAILY || i == POD_BT_RECEIVE || i == POD_LOCKRETURN ||
+                          i == POD_DISC_HEADS || i == POD_BT_AUTO || i == POD_PL_CF ||
+                          i == POD_SCAN_DURATIONS || i == POD_NP_ANIM || i == POD_CF_DUP_ALBUMS ||
+                          i == POD_CF_DUP_SONGS || i == POD_HIDE_FAV || i == POD_HIDE_HIRES ||
+                          i == POD_HIDE_LONG);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -450,19 +458,49 @@ int ringnav_eq_output_toggle(void) {
     return 1;
 }
 
-/* Only a preset the listener chose, once its EQ is saved. As on Playback (0x4bd18c), Line Out
- * locks gain. Save first: if crossfeed failed we can still lower gain, never raise it. */
+/* Width's slider previews each step and writes once on close. */
+void width_preview(int step) {
+    stereo_width = step;
+    pod_text(POD_WIDTH);
+    crossfeed_sync();
+}
+
+static int save_channel(int i, int value) {
+    if (value < 0 || value == pod_value(i)) return 1;
+    if (write_int_config(value, "Q2POD", pod_key(i))) return 0;
+    *pods[i].value = value;
+    return 1;
+}
+
+/* Both headphone effects remember their choices. A click on the paused one takes over.
+ * Publish the pair in one word, even when only part of a preset could be saved. */
+static int headphones(int level, int mode) {
+    if (level > 0 && mode < 0 && pod_value(POD_SURROUND)) mode = SURROUND_PAUSED;
+    int ok = save_channel(POD_CROSSFEED, level) && save_channel(POD_SURROUND, mode);
+    pod_text(POD_CROSSFEED);
+    pod_text(POD_SURROUND);
+    crossfeed_sync();
+    return ok;
+}
+
+/* A preset the listener chose, once its EQ is saved. Line Out locks gain, as on Playback
+ * (0x4bd18c). After a settings failure we can still lower gain, never raise it. */
 const char *eq_preset_output(const peq_preset *p) {
     int gain = p->output_gain - 1, level = p->crossfeed - 1;
     const char *error = 0;
-    if (level >= 0 && level != pod_value(POD_CROSSFEED)) {
-        if (write_int_config(level, "Q2POD", pod_key(POD_CROSSFEED)))
-            error = tr("EQ applied. Could not save crossfeed");
-        else {
-            st.crossfeed = level;
-            pod_text(POD_CROSSFEED);
-            crossfeed_sync();
+    int channels = !save_channel(POD_WIDTH, p->width - 1);
+    if (p->width) pod_text(POD_WIDTH);
+    if (level >= 0 || p->surround || p->width) {
+        if (!headphones(level, p->surround - 1)) {
+            if (p->width || p->surround || pod_value(POD_SURROUND))
+                channels = 1;
+            else
+                error = tr("EQ applied. Could not save crossfeed");
         }
+    }
+    if (channels) {
+        error = tr("EQ applied. Check output settings");
+        if (gain == 1 || g_output_way) return error;
     }
     if (gain >= 0 && gain != mclGetGainMode()) {
         if (g_output_way)
@@ -470,7 +508,7 @@ const char *eq_preset_output(const peq_preset *p) {
                          : tr("EQ applied. Gain locked on Line Out");
         if (error && gain) return tr("EQ applied. Gain and crossfeed unchanged");
         if (write_int_config(gain, "PLAYSET", "GAIN")) {
-            if (error) return tr("Gain still High. Only EQ applied");
+            if (error && !channels) return tr("Gain still High. Only EQ applied");
             return gain ? tr("EQ applied. Could not save gain") : tr("EQ applied. Gain still High");
         }
         mclSetGainMode(gain, 1);
@@ -579,9 +617,22 @@ void pod_text(int i) {
         { N_("Full Keyboard") },
         { N_("Wheel Typing") },
         { N_("Extra Layout") },
+        { N_("Stereo Width: %d%%") },
+        { N_("Realistic Surround: Off"), N_("Realistic Surround: On"),
+          N_("Realistic Surround: Paused") },
     };
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
+    if (i == POD_WIDTH) {
+        char text[128];
+        tk_snprintf(text, sizeof text, tr(names[i][0]), width_percent(stereo_width));
+        widget_set_text_utf8(sg.pod_label[i], text);
+        return;
+    }
+    if (i == POD_CROSSFEED && st.crossfeed && surround == SURROUND_ON) {
+        widget_set_text_utf8(sg.pod_label[i], tr("Crossfeed: Paused"));
+        return;
+    }
     if (i == POD_KB_LAYOUT) {
         list_value(sg.pod_label[i], tr(names[i][0]), keyboard_label(pod_value(i)));
         return;
@@ -605,6 +656,7 @@ void pod_text(int i) {
             list_switch(sg.pod_label[i], tr_key(names[i][0]), !v);
             return;
         }
+    if (i == POD_SURROUND && surround_active(st.crossfeed, v)) v = SURROUND_ON;
     if (i == POD_HIDE_FOLDER || i == POD_HIDE_STREAM) v = !v;
     const char *toggle = names[i][0] && !names[i][1] && i != POD_CF_REFRESH ? tr(names[i][0]) : 0;
     char room[128];
@@ -648,6 +700,17 @@ int pod_click(void *ctx, event_t *event) {
             toast(tr("Connect a charger first"));
             return 0;
         }
+    }
+    if (i == POD_CROSSFEED || i == POD_SURROUND) {
+        int level = st.crossfeed;
+        if (i == POD_CROSSFEED) {
+            if (!level || surround != SURROUND_ON) level = (level + 1) % 4;
+            if (!headphones(level, -1)) goto refused;
+        } else {
+            int active = surround_active(level, surround);
+            if (!headphones(-1, active ? 0 : SURROUND_ON)) goto refused;
+        }
+        return 0;
     }
     if (i == POD_CF_SORT)
         coverflow_sort_step();
@@ -1110,6 +1173,9 @@ int ringnav_audioset(widget_t *win, void *ctx) {
     } else if (sub == PLAY_CHANNELS) {
         mono_row(list_row(view, "playset_balance", mono_click, 0));
         pod_row(view, POD_CROSSFEED, "playset_balance");
+        pod_row(view, POD_SURROUND, "playset_balance");
+        pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_WIDTH),
+                  POD_WIDTH);
         swap_row(list_row(view, "playset_balance", swap_click, 0));
     } else if (sub == PLAY_OUTPUT) {
         static const unsigned char order[] = { 3, 0, 4, 1, 2 }; /* boost after Digital Filters */

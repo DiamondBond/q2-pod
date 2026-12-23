@@ -857,16 +857,18 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="eq3">Simple EQ</h2>
-  <p>A tone control, as in the Apple AirPods EQ: <b>Low</b>, <b>Mid</b> and <b>High</b>, each −6 to +6 dB in 0.5 dB steps. Boosts get an equal preamp cut, thus loud settings do not clip.</p>
+  <p>Adjust bass (<b>Low</b>), midrange (<b>Mid</b>) and treble (<b>High</b>) from −6 to +6 dB in 0.5 dB steps. The Q2 lowers the preamp to make room for boosts.</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
       <tr><td>Set a slider</td><td>Turn to it, push Centre, turn, then push Centre or Return. Or move it with your finger.</td></tr>
       <tr><td>Set Simple on or off</td><td>Select <b>Enabled</b>. On sets Advanced off. The Q2 keeps edits made while Simple is off. While the page is open, Off keeps the headroom cut, thus the sound is not suddenly louder when you compare.</td></tr>
-      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. Choose one to hear it immediately through Advanced EQ, including any <a href="#eqgear">output gain and crossfeed you saved with it</a>. The switch shows its name and the sliders dim. Move a slider to go back to Simple.</td></tr>
+      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. For example, <b>Rock.peq</b> is your copy and <b>Rock</b> is the built-in curve. Choose one to hear it immediately through Advanced EQ, along with its <a href="#eqgear">saved output settings</a>.</td></tr>
+      <tr><td>Return to the sliders</td><td>While a preset plays, the switch shows its name and the sliders dim. Your three slider values stay in place. Move a slider to switch back to Simple.</td></tr>
       <tr><td>Reset</td><td>Select <b>R</b>: the three sliders go to 0 dB.</td></tr>
     </tbody>
   </table>
+  <p>Built-in presets and new imports leave your output settings alone. Older presets change only the settings saved with them. To add settings, open the preset in <b>Advanced</b> and <a href="#eqgear">save a copy for your headphones</a>.</p>
   </div>
 
   <div class="sec">
@@ -879,8 +881,9 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
-      <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Save editor preset</b> updates a saved preset or makes a copy in Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
-      <tr><td>Apply changes</td><td>Select this to hear changes you made in Advanced, including presets you loaded there.</td></tr>
+      <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
+      <tr><td>Presets → Export to SD /EQ</td><td>Copies your saved presets to the card’s <code>EQ</code> folder as <code>.txt</code> files. The Q2 skips existing names. Output settings stay in the Q2’s <code>.peq</code> files.</td></tr>
+      <tr><td>Apply changes</td><td>Apply the curve and any output settings in the preset you loaded. Later band edits and switching EQ off and on leave those settings alone.</td></tr>
       <tr><td>Enabled</td><td>Sets Advanced on or off immediately. On sets Simple off.</td></tr>
       <tr><td>Reset to defaults</td><td>Asks first, then sets the bands, preamp and balance flat. Select Apply changes to hear it. Enabled and saved presets do not change.</td></tr>
       <tr><td>EQ per Output</td><td>Each output keeps its own EQ (<a href="#eqout">below</a>).</td></tr>
@@ -890,34 +893,40 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="eqgear">Switch headphones on the same jack</h2>
-  <p>From Q2 Pod 2.0.8, you can save the EQ, output gain and crossfeed for each pair of headphones. Open <b>Playback → EQ</b> and follow these steps for each pair.</p>
+  <p>From Q2 Pod 2.0.8, a preset can recall the EQ, output gain and <a href="#channels">stereo settings</a> together. Save one for each pair of headphones you use on the same jack.</p>
   <ol class="steps">
-    <li>In <b>Advanced</b>, set up the EQ or choose a saved or imported preset under <b>Presets</b>.</li>
-    <li>Open <b>Presets → Save editor preset</b>. Select <b>Output gain</b> to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the Gain setting in Quick Settings. <b>Preamp</b> adjusts the EQ level in dB separately.</li>
-    <li>Set <b>Crossfeed</b> to <b>Off</b>, <b>Low</b>, <b>Medium</b> or <b>High</b>. For either setting, <b>Keep current</b> leaves it alone when you choose the preset.</li>
-    <li>Choose <b>Update</b> beside the preset’s name and confirm, or save a new copy as <b>Manual 01–10</b>. Use <b>Rename a preset</b> to give each pair a name.</li>
+    <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
+    <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
+    <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
+    <li>Open <b>Stereo Width</b> and choose a percentage. <b>100%</b> restores the original width. <b>Keep current</b> on any row keeps your existing choice for that setting.</li>
+    <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
+    <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
-  <p>For example, save <b>Headphones</b> with High gain and crossfeed Off, and <b>IEMs</b> with Low gain and Low crossfeed. Saving leaves playback unchanged.</p>
-  <p>Choose a preset in <b>Simple → Presets</b> to switch immediately. In <b>Advanced</b>, load it and select <b>Apply changes</b>. If Advanced EQ is off, turn on <b>Enabled</b> to hear the curve.</p>
-  <p>High gain can sound louder at the same volume. Line Out locks gain. The Q2 keeps these choices in the saved preset. The card’s <code>.txt</code> files hold the EQ curve. Switching outputs automatically leaves gain and crossfeed alone.</p>
-  <p>If the EQ changes but the Q2 cannot save gain or crossfeed, check the message at the top. If gain is still High, turn the volume down before listening. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b> before making another edit. If you left the page or restarted the Q2, choose the preset again.</p>
+  <h3>When you change headphones</h3>
+  <p>For example, save <b>Headphones</b> with High gain, Realistic Surround and 120% width. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off and 100% width. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
+  <ul>
+    <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
+    <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
+  </ul>
+  <p>If an output setting fails to save, the EQ still changes. Check the message at the top. If gain is still High, lower the volume. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b> before editing. After leaving EQ or restarting, choose the preset again.</p>
   </div>
 
   <div class="sec">
   <h2 id="eqimport">Import a preset</h2>
-  <p class="task">To use an AutoEQ or Equalizer APO preset for your headphones:</p>
+  <p class="task">Use an AutoEQ or Equalizer APO preset for your headphones</p>
   <ol class="steps">
     <li>Copy its <code>.txt</code> file to the <code>EQ</code> folder at the card’s root. The Q2 reads <code>Channel: L</code>, <code>R</code> and <code>all</code> sections.</li>
-    <li>In Advanced, select <b>Presets → Import from SD /EQ</b>, then the file, or <b>Import all</b> for all the files on the page. Long lists have <b>Next page</b> and <b>Previous page</b>.</li>
-    <li>Choose the saved preset in <b>Simple → Presets</b> to hear it immediately. To edit it first, select it in <b>Advanced → Presets</b>, make your changes, then select <b>Apply changes</b> and set <b>Enabled</b> to On.</li>
+    <li>In <b>Advanced → Presets → Import from SD /EQ</b>, choose the file. <b>Import all</b> skips saved names. On long lists, use <b>Import this page</b> and <b>Next page</b>.</li>
+    <li>Press Return and choose the new <code>.peq</code> file to edit it, or use <b>Simple → Presets</b> to hear it immediately. Imports start with <b>Preamp</b> on <b>Auto</b>.</li>
   </ol>
   </div>
 
   <div class="sec">
   <h2 id="eqout">A different EQ for each output</h2>
-  <p>With <b>EQ per Output</b> on, the 3.5 mm jack, the 4.4 mm jack, USB and each Bluetooth device keep their own EQ, Simple or Advanced. It is off by default.</p>
+  <p>With <b>Playback → EQ → Advanced → EQ per Output</b> on, the 3.5 mm jack, the 4.4 mm jack, USB and each Bluetooth device keep their own EQ. It is off by default.</p>
   <ul>
-    <li>Listen on an output, then set its EQ. The EQ page shows the output. That EQ comes back each time the output starts to play.</li>
+    <li>Play music, check the output shown on the EQ page and set its Simple or Advanced EQ. The Q2 restores that EQ when the output plays again.</li>
+    <li>Switching outputs leaves gain, Crossfeed, Realistic Surround and Stereo Width alone. To change them, <a href="#eqgear">choose a preset</a>. Two pairs on the same jack share one output.</li>
     <li>A new output starts with the current EQ.</li>
     <li>With the two jacks connected, the last one connected plays, with its EQ.</li>
     <li>The Q2 keeps a maximum of 32 Bluetooth devices, also when you pair a device again.</li>
@@ -937,7 +946,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Crossfade</td><td>Fades one song into the next, 1–15 s (5 s by default). Turn fully down for Off. Centre sets it on or off. It fades only between different albums, thus albums stay gapless. On sets Gapless on, because a fade must have it. Off by default.</td></tr>
       <tr><td><a href="#resume-skip">Resume &amp; Skip</a></td><td>Choose where to resume and whether to continue into the next folder or album.</td></tr>
       <tr><td><a href="#volume">Volume</a></td><td>Set the volume limit, starting volume, gain, ReplayGain and Night Listening.</td></tr>
-      <tr><td><a href="#channels">Channels</a></td><td>Adjust balance, mix the channels or swap left and right.</td></tr>
+      <tr><td><a href="#channels">Channels</a></td><td>Adjust balance and stereo width, choose a headphone effect, listen in mono or swap left and right.</td></tr>
       <tr><td><a href="#audio-output">Audio Output</a></td><td>Choose how the Q2 sends sound to your headphones or another device.</td></tr>
       <tr><td><a href="#libset">Library &amp; Folders</a></td><td>Choose views, rows, tags, sorting and folder options. See Chapter 9.</td></tr>
     </tbody>
@@ -966,7 +975,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td>Max Volume</td><td>Limits the volume: turn the wheel to set it, then push Centre. The volume bar shows a triangle at the limit.</td></tr>
       <tr><td>Default Volume</td><td>Choose the volume the Q2 uses at start-up.</td></tr>
-      <tr><td>Gain</td><td>Choose the output gain for your headphones.</td></tr>
+      <tr><td>Gain</td><td>Choose Low or High for your headphones. You can <a href="#eqgear">save the gain with an EQ preset</a>. Line Out locks gain.</td></tr>
       <tr><td>ReplayGain</td><td>Use the gain stored in music tags to even out playback levels.</td></tr>
       <tr><td>Night Listening</td><td>Makes quiet passages louder, so you hear them at a low volume at night. Loud passages do not change, except that one can start louder for a moment after a quiet passage. Off (default), Low or High. Not for DSD, Internet Radio, AirPlay or Spotify.</td></tr>
     </tbody>
@@ -975,16 +984,21 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="channels">Channels</h2>
-  <p>Open <b>Playback → Channels</b>.</p>
+  <p>Open <b>Playback → Channels</b>. You can use these controls with Simple EQ, Advanced EQ or EQ off.</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Channel Balance</td><td>Adjust the volume of the left and right channels relative to each other.</td></tr>
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
-      <tr><td>Crossfeed</td><td>Mixes some of each channel into the other: Off (default), Low, Medium or High. Not for Line Out, a USB DAC or Spotify.</td></tr>
+      <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
+      <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
+      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>120%</b> to spread them out. Above 100%, centre sounds such as vocals get quieter to leave room for peaks. Push Centre or Return to save.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
     </tbody>
   </table>
+  <h3>Switch between headphone effects</h3>
+  <p>With Crossfeed on, turn on Realistic Surround. Crossfeed shows <b>Paused</b>. Turn Surround off to resume your previous Crossfeed level, or select the paused row to switch back. This works both ways. Stereo Width works with either effect. You can <a href="#eqgear">save all three with a preset</a>.</p>
+  <p>Crossfeed and Realistic Surround work on the headphone jacks and Bluetooth. Stereo Width also works on Line Out and USB DACs. All three need stereo music with Mono Audio off. They skip DSD, AirPlay to a speaker, internet radio and audio from apps such as Spotify.</p>
   </div>
 
   <div class="sec">

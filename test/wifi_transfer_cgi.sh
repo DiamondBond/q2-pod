@@ -502,8 +502,9 @@ for how in never charger dac ejected; do
   rm -rf /mnt/mmc/UsbNew; usb $how create "$FORM" /tmp/busb1
   [ -d /mnt/mmc/UsbNew ] && ok "and so does New Folder (USB: $how)" || bad "create with USB $how ($(status))"
 done
-# The one under way as USB mode opens: ringnav_usbmode's killall ends its head, as this does.
-midway /tmp/busb3 USB 'kill $(awk -v p="$cgi" "\$4 == p { print \$1 }" /proc/[0-9]*/stat 2>/dev/null)'
+# The one under way as USB mode opens: ringnav_usbmode's killall ends its head, as this does. cat passes over a
+# process that has ended since the shell listed them; awk would stop there.
+midway /tmp/busb3 USB 'kill $(cat /proc/[0-9]*/stat 2>/dev/null | awk -v p="$cgi" "\$4 == p { print \$1 }")'
 { [ -e /tmp/midway.ran ] && [ "$(status)" = 507 ] && [ -z "$(left)" ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = NEW ]; } && ok "an upload whose head is ended answers 507, leaves no work file and the old file as it was" || bad "upload ended by USB storage ($(status), $(left))"
 rm -rf /tmp/usb.* /tmp/busb? /mnt/mmc/Usb*
 

@@ -650,6 +650,10 @@ int ringnav_card_umount(const char *cmd) {
         if (i) usleep(UMOUNT_WAIT_US);
         system(cmd);
         if (!card_mounted()) return 0;
+        /* an upload past q2cgi's last card check when ringnav_usbmode ended the others had no head
+         * yet; it may by now, and would write for as long as the browser sends. Ended before the
+         * wait, so its page can remove the work file first */
+        if (g_usblink_status == 2) system("killall -q head");
     }
     /* each process with a file or its directory on the card: pid, name, the links */
     system("for p in /proc/[0-9]*; do l=$(ls -l $p/fd $p/cwd 2>/dev/null | grep /mnt/mmc) && "

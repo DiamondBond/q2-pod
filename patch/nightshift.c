@@ -102,19 +102,6 @@ int auto_time(int i) {
     return ns.at[i];
 }
 
-/* Linux o32 auxiliary vector, AT_HWCAP bit HWCAP_MIPS_MSA. Check once, on the first
- * wide repaint. An older kernel or an unreadable auxv keeps the table loop. */
-static int have_msa(void) {
-    unsigned aux[64];
-    int fd = open("/proc/self/auxv", 0);
-    if (fd < 0) return 0;
-    int n = read(fd, aux, sizeof aux);
-    close(fd);
-    for (int i = 0; i + 1 < n / 4 && aux[i]; i += 2)
-        if (aux[i] == 16) return !!(aux[i + 1] & 2);
-    return 0;
-}
-
 /* Four aligned pixels at a time. For a byte product v, (v + 127) / 255 is
  * (t + (t >> 8)) >> 8 where t = v + 128. Keep green in its byte and select
  * the original word for each pixel already marked NS_DONE. */

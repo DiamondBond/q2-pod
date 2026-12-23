@@ -355,6 +355,11 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
             keyfile.write_text(key + "\n")
             assert not accepted(key) and not cache.exists(), key
         keyfile.write_text("fedcba9876543210\n")
+        # A link is no key, whatever it leads to: the Wi-Fi transfer page refuses the key's own name, not that file's.
+        assert accepted("fedcba9876543210") and cache.exists()
+        linked = keyfile.rename(root/"linked"); keyfile.symlink_to(linked)
+        assert not accepted("fedcba9876543210") and not cache.exists()
+        linked.replace(keyfile)
         # Shared over USB storage the card is unmounted: the last key read from it still works, until
         # the card is back without its key.
         assert q.shell("printf cached") == b"cached" and cache.read_text() == "fedcba9876543210\n"

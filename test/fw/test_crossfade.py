@@ -755,6 +755,22 @@ def test_a_drag_plays_each_value_and_saves_once_the_page_closes(fw):
     assert page.config.written == [('XFADESEC', 11)]
 
 
+def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
+    shared = Shared(fw)
+    page = opened(fw, 8)
+    assert page.text[page.title] == 'Stereo Width' and page.label() == '100%'
+    page.key(NEXT)
+    assert page.label() == '105%' and shared['/tmp/q2crossfeed'] == 17 << 3
+    for pos in (*range(21), 15):
+        page.shows = pos
+        page.fire('slider_bootvol', CHANGING)
+        saved = pos // 2 + (11 if pos % 2 else 0)
+        assert page.label() == f'{50 + 5 * pos}%' and shared['/tmp/q2crossfeed'] == (0 if pos == 10 else (saved + 1) << 3)
+    assert not page.config.written
+    page.fire('page', DESTROY)
+    assert page.config.written == [('STEREOWIDTH', 18)]
+
+
 def test_a_drag_to_off_keeps_the_length_for_the_switch(fw):
     page = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 6})
     page.shows = 0
