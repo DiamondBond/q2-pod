@@ -811,6 +811,35 @@ for f in update.tar.gz update.tarx 'my update.tar' update.zip firmware.bin updat
 done
 rm -rf /mnt/mmc/Keep
 
+echo; echo "############ REMOTE KEY: q2remote's key neither leaves nor arrives by this page"
+# On a --dev build whoever knows the card root's q2remote.key has a root shell (docs/remote.md), and
+# it is read again at each connection.
+rm -f /mnt/mmc/q2remote.key; keep
+for f in q2remote.key Q2REMOTE.KEY Q2Remote.Key. 'q2remote.key '; do
+  fw_up /mnt/mmc/ "$f"
+  { refused && kept; } && ok "upload of '$f' to the card's root refused, nothing made" || bad "upload of '$f' ($(status))"
+  rm -f "/mnt/mmc/$f"
+done
+printf SECRETKEY > /mnt/mmc/q2remote.key
+fw_up /mnt/mmc/ q2remote.key; { refused && [ "$(cat /mnt/mmc/q2remote.key)" = SECRETKEY ]; } && ok "the owner's key is not replaced" || bad "q2remote.key replaced ($(status))"
+run download GET 'path=/mnt/mmc/q2remote.key' '' -; { refused && ! leaks SECRETKEY; } && ok "download of q2remote.key refused" || bad "q2remote.key download ($(status))"
+run download GET 'path=/mnt/mmc/Keep/../q2remote.key' '' -; ! leaks SECRETKEY && ok "nor by a path back up to it" || bad "q2remote.key by a path ($(status))"
+if [ "$FS" = vfat ]; then
+  run download GET 'path=/mnt/mmc/Q2REMOTE.KEY' '' -; { refused && ! leaks SECRETKEY; } && ok "nor in another case" || bad "q2remote.key in another case ($(status))"
+fi
+if ln /mnt/mmc/q2remote.key /mnt/mmc/Second.bin 2>/dev/null; then
+  run download GET 'path=/mnt/mmc/Second.bin' '' -; { refused && ! leaks SECRETKEY; } && ok "nor by a second name for it" || bad "q2remote.key by a second name ($(status))"
+  fw_up /mnt/mmc/ Second.bin; { refused && [ "$(cat /mnt/mmc/q2remote.key)" = SECRETKEY ]; } && ok "nor replaced by one" || bad "upload to a second name ($(status))"
+  rm -f /mnt/mmc/Second.bin
+fi
+post delete /mnt/mmc/q2remote.key; [ ! -e /mnt/mmc/q2remote.key ] && ok "q2remote.key can be deleted, which ends q2remote's access" || bad "q2remote.key delete ($(status))"
+# the name is the root's alone, and no other name is its
+fw_up /mnt/mmc/Keep q2remote.key; run download GET 'path=/mnt/mmc/Keep/q2remote.key' '' -
+[ "$(body)" = ATTACKER ] && ok "'q2remote.key' in a folder is an ordinary file" || bad "'q2remote.key' in a folder ($(status))"
+fw_up /mnt/mmc/ q2remote.key.txt; run download GET 'path=/mnt/mmc/q2remote.key.txt' '' -
+[ "$(body)" = ATTACKER ] && ok "'q2remote.key.txt' in the root is an ordinary file" || bad "'q2remote.key.txt' in the root ($(status))"
+rm -rf /mnt/mmc/Keep /mnt/mmc/q2remote.key.txt
+
 echo; echo "############ DEVICE APPLET: no dependency on 'stat' (absent from the device's busybox, which has stock 1.31.1's applets)"
 grep -qE 'stat -c|busybox stat' "$CGI" && bad "q2cgi invokes the 'stat' applet, which the device busybox lacks" || ok "no 'stat' applet dependency (size via ls -ln, mtime via date -r)"
 
