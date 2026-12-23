@@ -66,6 +66,7 @@
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
+  - If the card fills up while playlist covers are being made, the Q2 tries those covers again once there’s room. Before, the playlists could stay without one.
   - **System settings → Appearance → [Startup Screen](boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.
   - Security: the programs that open NTFS cards and drives and read JPEG covers, from 2017 and 2009, are rebuilt from current releases: ntfs-3g 2026.12.17 and libjpeg-turbo 3.2.2.
   - If a library read fails, **Cover Flow** keeps the albums it can show and tries again the next time you open it.
