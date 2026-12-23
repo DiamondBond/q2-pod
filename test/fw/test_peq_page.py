@@ -1477,17 +1477,17 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
     fw.mock('fw_rename', lambda src, dst, *_: (shared if C.string_at(dst).startswith(b'/tmp/') else p.card).rename(src, dst))
     before = p.card.files[ACTIVE]
     p.click('Presets', 'Save editor preset', 'Stereo Width')
-    assert p.title() == 'Stereo Width' and p.captions() == ['Keep current'] + [f'{k}%' for k in range(50, 151, 10)]
+    assert p.title() == 'Stereo Width' and p.captions() == ['Keep current'] + [f'{k}%' for k in range(50, 151, 5)]
     p.click('140%')
     assert p.ui.screen == SAVES and p.props[(p.ui.view, '_ringnav_index')] == 3
     p.click('Stereo Width 140%')
-    assert p.props[(p.ui.view, '_ringnav_index')] == 10
+    assert p.props[(p.ui.view, '_ringnav_index')] == 19
     p.ret()
     p.click('Crossfeed', 'Crossfeed Off', 'Crossfeed Low', 'Realistic Surround', 'Realistic Surround Off')
     assert p.captions()[1:4] == ['Crossfeed Paused', 'Realistic Surround On', 'Stereo Width 140%']
     p.click('Save as Manual 01', 'Crossfeed Paused')
     assert p.captions()[1:3] == ['Crossfeed Medium', 'Realistic Surround Paused']
-    p.click('Stereo Width', '100%', 'Save as Manual 02')
+    p.click('Stereo Width', '105%', 'Save as Manual 02')
     assert p.card.files[ACTIVE] == before and not p.config
     p.ret()
     p.click('Manual 01.peq')
@@ -1499,7 +1499,8 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
     p.tab(50)
     simple_presets(p)
     p.click('Manual 02.peq')
-    assert shared['/tmp/q2crossfeed'] == 2 and p.card.state().peq.surround == 3
+    assert shared['/tmp/q2crossfeed'] == 2 | (17 << 3) and p.card.state().peq.surround == 3
+    assert p.card.state().peq.width == 17
 
 
 def test_advanced_can_retry_low_gain_without_rewriting_the_eq(fw):

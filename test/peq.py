@@ -1778,18 +1778,18 @@ static void stereo_check(void) {
     room_check(44100);
     room_check(48000);
     for (int step = 0; step < WIDTH_STEPS; ++step) {
-        *feed_file = (step + 1) << WIDTH_SHIFT;
+        *feed_file = (width_id(step) + 1) << WIDTH_SHIFT;
         track(&af, 48000);
         for (int i = 0; i < 1024; ++i) a[2 * i] = 1, a[2 * i + 1] = i % 2 ? -1 : 1;
         assert(feed_play(&af, a, 1024, 48000) == 1024);
         assert(a[0] == a[1] && a[2] == -a[3] && a[0] <= 1 && a[2] <= 1);
-        assert(fabsf(a[2] / a[0] - (0.5f + step * 0.1f)) < 1e-6f);
+        assert(fabsf(a[2] / a[0] - (0.5f + step * 0.05f)) < 1e-6f);
         *feed_file = 0;
         feed_signal(in, &(unsigned){0});
         memcpy(a, in, sizeof in);
         feed_play(&af, a, 2048, 48000);
         assert(!memcmp(a + 1920, in + 1920, 128 * sizeof(float))); /* settled at 20 ms */
-        assert(!memcmp(a, in, sizeof in) == (step == WIDTH_NORMAL));
+        assert(!memcmp(a, in, sizeof in) == (step == 10));
         af.uninit(&af);
     }
     *feed_file = FEED_SURROUND;

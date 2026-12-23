@@ -1742,7 +1742,7 @@ Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response again
 
 ## Stereo Width
 
-**Playback → Channels → Stereo Width** reuses the wheel and touch slider in `patch/crossfade.c`. It previews steps 0 to 10 (50% to 150%) and saves `Q2POD STEREOWIDTH` on close. Step 5 is the original mix. Width follows all outputs of hciplayer’s stereo PCM filter at 8 to 384 kHz. It works with either headphone effect and with EQ off.
+**Playback → Channels → Stereo Width** reuses the wheel and touch slider in `patch/crossfade.c`. It previews 50% to 150% in 5% steps and saves `Q2POD STEREOWIDTH` on close. IDs 0 to 10 keep the original 10% steps (5 means 100%). IDs 11 to 20 add 55%, 65% and so on through 145%, so existing settings and presets keep their meaning. Width follows all outputs of hciplayer’s stereo PCM filter at 8 to 384 kHz. It works with either headphone effect and with EQ off.
 
 For width ratio `w`, `patch/stereo.c` scales the centre `(L + R) / 2` by `1 / max(1, w)` and the side `(L − R) / 2` by `w / max(1, w)`. The implementation folds that into two coefficients whose absolute values sum to one. Above 100% the centre gets quieter, so widening a full-scale stereo pair leaves it in range. Changes take 20 ms. At a settled 100% the samples are untouched.
 

@@ -607,10 +607,13 @@ enum {
     POD_SURROUND,
     POD_COUNT
 };
-/* Width steps 0..10 put the original stereo mix in the middle. A surround choice of 2
- * remembers that Crossfeed was turned on last, until its level returns to Off. */
-enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 11, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
-static inline int width_percent(int step) { return 100 + 10 * (step - WIDTH_NORMAL); }
+/* The original ten-percent choices keep their IDs in settings, backups and presets.
+ * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
+enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
+static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
+static inline int width_id(int step) { return step / 2 + (step % 2 ? 11 : 0); }
+static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
+/* A paused room remembers that Crossfeed was turned on last. */
 static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }

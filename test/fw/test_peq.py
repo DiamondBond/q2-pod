@@ -129,10 +129,10 @@ def test_a_flat_3eq_is_all_identity(fw):
 # peq_valid
 
 GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2),
-        ('output_gain', 2), ('crossfeed', 4), ('width', 11), ('surround', 2))
+        ('output_gain', 2), ('crossfeed', 4), ('width', 11), ('width', 21), ('surround', 2))
 BAD = (('count', -1), ('count', 31), ('bypass', 2), ('bypass', -1), ('preamp', -60.001), ('preamp', 24.001), ('preamp', math.nan),
        ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1),
-       ('output_gain', 3), ('crossfeed', 5), ('width', 12), ('surround', 3), ('surround', 4))
+       ('output_gain', 3), ('crossfeed', 5), ('width', 22), ('surround', 3), ('surround', 4))
 BAND_GOOD = (('enabled', 0), ('enabled', 3), ('type', 2), ('frequency', 20), ('frequency', 20000), ('gain', -24), ('gain', 24), ('q', 0.1), ('q', 10))
 BAND_BAD = (('enabled', -1), ('enabled', 4), ('type', -1), ('type', 3), ('frequency', 19.99), ('frequency', 20000.1), ('frequency', math.nan),
             ('gain', -24.01), ('gain', 24.01), ('gain', -math.inf), ('q', 0.099), ('q', 10.01), ('q', math.nan))
@@ -174,7 +174,7 @@ def oracle_valid(p):
         return False
     if not 0 <= p.automatic <= 2 or p.output_gain > 2 or p.crossfeed > 4:
         return False
-    if p.width > 11 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
+    if p.width > 21 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
         return False
     return all(0 <= b.enabled <= 3 and 0 <= b.type <= 2 and within(b.frequency, 20, 20000) and within(b.gain, -24, 24) and
                within(b.q, .1, 10) for b in p.bands[:p.count])

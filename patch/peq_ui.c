@@ -847,7 +847,7 @@ static void row_chosen(int id, peq_band *b) {
         ui.screen = BAND;
     } else if (ui.screen == PICK && id < picks[ui.pick - BALANCE].rows) {
         if (ui.pick == STEREO_WIDTH) {
-            ui.candidate.width = (unsigned char)id;
+            ui.candidate.width = id ? (unsigned char)(width_id(id - 1) + 1) : 0;
             ui.screen = SAVES;
             return;
         }
@@ -1123,7 +1123,7 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
             if (ui.pick == STEREO_WIDTH && !i)
                 snprintf(text, sizeof(text), "%s", tr("Keep current"));
             else if (ui.pick == STEREO_WIDTH)
-                snprintf(text, sizeof(text), "%d%%", width_percent(i - 1));
+                snprintf(text, sizeof(text), "%d%%", width_percent(width_id(i - 1)));
             else if (ui.pick == BALANCE && i == 24)
                 snprintf(text, sizeof(text), "%s", tr("Centre"));
             else if (ui.pick == BALANCE) /* L 12.0 dB to R 12.0 dB */
@@ -1300,7 +1300,9 @@ static int render(const void *unused) {
     } else if (ui.screen ==
                PICK) { /* opens on the nearest row to the current value (Auto if on it), centred */
         int last = picks[ui.pick - BALANCE].rows - 1;
-        double v = ui.pick == STEREO_WIDTH ? ui.candidate.width : *picked();
+        double v = ui.pick != STEREO_WIDTH ? *picked()
+                   : ui.candidate.width    ? width_step(ui.candidate.width - 1) + 1
+                                           : 0;
         double r = (v - picks[ui.pick - BALANCE].first) / picks[ui.pick - BALANCE].step + 0.5;
         selection = r < 0 ? 0 : r > last ? last : (int)r;
         if (ui.pick == PREAMP && on_auto())

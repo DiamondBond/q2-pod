@@ -349,7 +349,7 @@ void xfade_boot(void) {
 /* The slider's value: the sensitivity; Resume's minutes, RS_MIN - 5 for Off; Night Shift's steps
  * below NS_COOL, on or off; an Auto's time; or 0 for Off, else the length. */
 static int value(void) {
-    if (xf.ctx == XFADE_WIDTH) return pod_value(POD_WIDTH);
+    if (xf.ctx == XFADE_WIDTH) return width_step(pod_value(POD_WIDTH));
     if (xf.ctx >= XFADE_AUTO) return auto_time(xf.ctx - XFADE_AUTO);
     if (xf.ctx == XFADE_NIGHT) return (NS_COOL - night_kelvin()) / NS_STEP;
     if (xf.ctx == XFADE_RESUME) return resume_min() ? resume_min() : RS_MIN - 5;
@@ -385,8 +385,8 @@ void xfade_save(void) {
     if (!xf.page || access("/mnt/data/config.ini", 0)) return;
     if (xf.ctx == XFADE_WIDTH) {
         if (value() != xf.was[0]) {
-            if (write_int_config(value(), "Q2POD", pod_key(POD_WIDTH))) {
-                width_preview(xf.was[0]);
+            if (write_int_config(pod_value(POD_WIDTH), "Q2POD", pod_key(POD_WIDTH))) {
+                width_preview(width_id(xf.was[0]));
                 toast(tr("Could not save setting"));
             } else
                 xf.was[0] = value();
@@ -423,7 +423,7 @@ static void refresh(void) {
     char t[32];
     const char *shown = t; /* a number, or a word translated */
     if (xf.ctx == XFADE_WIDTH)
-        tk_snprintf(t, sizeof t, "%d%%", width_percent(value()));
+        tk_snprintf(t, sizeof t, "%d%%", width_percent(pod_value(POD_WIDTH)));
     else if (xf.ctx >= XFADE_AUTO)
         hour_text(t, sizeof t, value());
     else if (xf.ctx == XFADE_WHEEL)
@@ -453,7 +453,7 @@ static void take(int n) {
     if (xf.ctx == XFADE_WIDTH) {
         n = n < 0 ? 0 : n >= WIDTH_STEPS ? WIDTH_STEPS - 1 : n;
         if (n == value()) return;
-        width_preview(n);
+        width_preview(width_id(n));
     } else if (xf.ctx >= XFADE_AUTO) { /* shown at once in Auto, saved as the rest (xfade_save) */
         int top = value() > NS_DAY - NS_TICK ? value() : NS_DAY - NS_TICK; /* a later one, kept */
         n = n < 0 ? 0 : n > top ? top : n;
