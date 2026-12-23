@@ -366,7 +366,7 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             # the card keeps the two before it: q2-crash.log.1, then .2; they move only once the copy is
             # whole (a full card or a power cut leaves them, and the log stays on /mnt/data)
             l=/mnt/mmc/q2-crash.log
-            cp $c $l.new && sync || exit
+            cp $c $l.new && sync || {{ rm -f $l.new; exit; }}
             [ -f $l.1 ] && mv -f $l.1 $l.2
             [ -f $l ] && mv -f $l $l.1
             mv -f $l.new $l && sync && rm -f $c
