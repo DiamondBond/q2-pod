@@ -625,6 +625,7 @@ void bar_title(widget_t *bar, widget_t *top);
 int home_hold_row(widget_t *row);
 int home_menu(widget_t *top); /* Home's page in front (navigation.c) */
 int coverflow_home_main(void);
+int coverflow_home_apps(int target);
 int coverflow_home_settings(widget_t *win);
 const char *coverflow_home_title(void); /* Home's title (coverflow_home.c) */
 void slider_fill(widget_t *slider, unsigned color);
@@ -705,7 +706,7 @@ int setting(int i);
 int shortcut(void);
 const char *shortcut_app(void);
 const char *pinned_app(void);
-void pinned_set(const char *id);
+int pinned_set(int target, const char *id);
 extern const char *const shortcut_names[];
 void shortcut_set(int v, const char *id);
 int shortcut_open(int s, const char *id, void *ctx, event_t *event);
@@ -1205,6 +1206,7 @@ char *svc_find(char *hide, int i);
 void svc_hidden(char *s);
 int stream_config(void *ctx, event_t *event);
 int pod_click(void *ctx, event_t *event);
+void channel_shortcut(widget_t *top, int i);
 void pod_label(widget_t *label, int i);
 void pod_text(int i); /* a pod row's label written again, if it is still there */
 int theme_setup(int t);

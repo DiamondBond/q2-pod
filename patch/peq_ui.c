@@ -111,6 +111,8 @@ static struct {
     int from_file, applied_file; /* a built-in and a saved file can have the same name */
     int recall;       /* apply the preset's output choices once, never on later band edits */
     int retry_output; /* Advanced can retry just the failed settings until the next action */
+    widget_t *origin; /* Centre + Return's page, possibly the EQ page itself */
+    int origin_tab;
 } ui __attribute__((section(".scratch")));
 
 static const int steps[] = { 1, 10, 100, 1000 };
@@ -902,6 +904,20 @@ static void row_chosen(int id, peq_band *b) {
     }
 }
 
+static void preset_notice(widget_t *page) {
+    char text[320];
+    snprintf(text, sizeof text, "%s: %s%s", tr("EQ"), ui.applied_file ? ui.applied : tr(ui.applied),
+             ui.applied_file ? ".peq" : "");
+    shortcut_notice(page, text);
+}
+
+/* On the EQ page itself, render replaces all the children, so add the notice afterwards. */
+static int preset_return(const void *unused) {
+    render(0);
+    preset_notice(ui.page);
+    return 7;
+}
+
 static int action(void *ctx, event_t *event) {
     int id = (int)(long)ctx;
     if (id < 0) return 0; /* display-only rows */
@@ -1025,13 +1041,31 @@ static int action(void *ctx, event_t *event) {
      * (load_draft), which plays at once. */
     if (ui.from_simple && ui.screen == HOME) {
         const char *error = id == BACK ? 0 : apply(1);
+        if (ui.origin && error) {
+            ui.dirty = 0;
+            ui.screen = STOCKS;
+            page_load();
+            snprintf(ui.status, sizeof ui.status, "%s", error);
+            if (!ui.timer) ui.timer = timer_add(render, 0, 1);
+            return 0;
+        }
         eq_state s;
         load(&s);
         ui.from_simple = 0;
-        ui.tab = SIMPLE;
+        ui.tab = ui.origin ? ui.origin_tab : SIMPLE;
         ui.status[0] = 0;
-        e3.focus = E3_PRESETS;
         e3.status = error;
+        if (ui.origin) {
+            widget_t *origin = ui.origin;
+            ui.origin = 0;
+            if (origin != ui.page) {
+                if (id != BACK) preset_notice(origin);
+                navigator_back();
+                return 0;
+            }
+            if (id != BACK) rearm(&ui.timer, preset_return, 1);
+        } else
+            e3.focus = E3_PRESETS;
     }
     if (screen != ui.screen) ui.file_page = 0;
     if (!ui.timer) ui.timer = timer_add(render, 0, 1);
@@ -1486,7 +1520,9 @@ static int closed(void *ctx, event_t *event) {
     eq_state s;
     if (eq_load(&s) && s.hold && (s.hold = 0, eq_save(&s))) peq_stock_eq(1);
     memset(&e3, 0, sizeof e3);
-    if (ui.from_simple) ui.tab = SIMPLE, ui.from_simple = 0; /* reopens on Simple */
+    if (ui.from_simple) ui.tab = ui.origin ? ui.origin_tab : SIMPLE;
+    ui.from_simple = 0;
+    ui.origin = 0;
     ui.bar = 0;
     stop_timer(&ui.timer);
     stop_timer(&ui.keyboard_timer);
@@ -1589,6 +1625,14 @@ static void page_load(void) {
     }
 }
 
+static void preset_list(void) {
+    ui.tab = ADVANCED;
+    ui.screen = STOCKS;
+    ui.from_simple = 1;
+    ui.tabs = ui.file_page = 0;
+    ui.status[0] = 0;
+}
+
 /* Playback's EQ row: opens on the tab it was last on (ui.tab, zeroed to Simple at boot).
  * Opening changes nothing. ponytail: kept in RAM, so a reboot goes back to Simple; saving it in
  * eq_state would keep it, add when asked. */
@@ -1601,6 +1645,10 @@ int peq_page_init(widget_t *page, void *context) {
     ui.tabs = 0;
     ui.dirty = 0;
     page_load();
+    if (context == &ui)
+        preset_list();
+    else
+        ui.origin = 0;
     e3.focus = E3_LOW;
     e3.h = widget_get_prop_int(page, "h", client_h());
     widget_on(page, EVT_DESTROY, closed, page);
@@ -1618,6 +1666,29 @@ int peq_page_init(widget_t *page, void *context) {
 void peq_page_replace(widget_t *old) {
     closed(old, 0);
     window_manager_close_window_force(window_manager(), old);
+}
+
+void peq_presets(widget_t *top) {
+    if (ui.page) {
+        if (ui.page == top && ui.from_simple) {
+            action((void *)(long)BACK, 0);
+            return;
+        }
+        e3_done();
+        if (ui.edit || ui.dirty || e3.dirty || (ui.page == top && ui.screen != HOME)) {
+            shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
+            return;
+        }
+        if (ui.page != top) peq_page_replace(ui.page);
+    }
+    ui.origin = top;
+    ui.origin_tab = ui.tab;
+    if (ui.page) {
+        stop_timer(&e3.press);
+        preset_list();
+        rearm(&ui.timer, render, 1);
+    } else
+        navigator_to_with_context("playset/equalizer_page", &ui);
 }
 
 /* The sliders' travel, under their names and over their values, which stay clear of the iPod
@@ -1701,11 +1772,7 @@ static void e3_take(void) {
 static void e3_presets(void) {
     e3_done();
     if (e3.dirty) return;
-    ui.tab = ADVANCED;
-    ui.screen = STOCKS;
-    ui.from_simple = 1;
-    ui.tabs = ui.file_page = 0;
-    ui.status[0] = 0;
+    preset_list();
     if (!ui.timer) ui.timer = timer_add(render, 0, 1); /* not inside the press's own widget */
 }
 

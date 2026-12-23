@@ -21,7 +21,23 @@ static int bin_available(const char *path) { return file_mode(path) == 0100000; 
 int rockbox_available(void) { return bin_available(ROCKBOX_BIN); }
 /* Shortcut's card app (SHORTCUT_APP): its id, as settings_read found it or the picker set it. */
 static char shortcut_id[16] __attribute__((section(".scratch")));
-static char pinned_id[16] __attribute__((section(".scratch"))); /* empty for None */
+static char pinned_id[16] __attribute__((section(".scratch"))); /* empty for a built-in choice */
+static int pin;
+/* @ cannot start a card app id, so an app named "apps" still works. */
+static const struct {
+    const char *key, *name;
+} pins[] = { [PIN_APPS] = { "@apps", N_("All Apps") },
+             [PIN_GAMES] = { "@games", N_("Games") },
+             [PIN_STORE] = { "@store", N_("App Store") },
+             [PIN_NONE] = { "", N_("None") } };
+
+static void pin_read(const char *id) {
+    pin = valid_id(id) ? PIN_APP : PIN_NONE;
+    if (pin == PIN_NONE)
+        for (int i = PIN_APPS; i < PIN_NONE; ++i)
+            if (!strcmp(pins[i].key, id)) pin = i;
+    tk_snprintf(pinned_id, sizeof pinned_id, "%s", pin == PIN_APP ? id : "");
+}
 
 /* Light Mode (docs/ipod.md#light-mode): a neutral colour, its channels within LIGHT_SPREAD, flipped
  * per channel from black to the light half's paper and white to its ink (LIGHT_PAPER and LIGHT_INK
@@ -315,7 +331,7 @@ __attribute__((noinline)) static void settings_read(void) {
     tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", valid_id(id) ? id : "rockbox");
     id[0] = 0;
     toolsReadConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", id, "");
-    tk_snprintf(pinned_id, sizeof pinned_id, "%s", valid_id(id) ? id : "");
+    pin_read(id);
     /* A shared key can have a different default in the active theme. */
     for (int k = 0; k < THEME_KEYS; ++k) {
         const option_t *o = option_of(&themes[st.theme], SETTING_OWN + k);
@@ -422,10 +438,19 @@ int shortcut(void) {
 }
 const char *shortcut_app(void) { return accent(), shortcut_id; }
 const char *pinned_app(void) { return accent(), pinned_id; }
-void pinned_set(const char *id) {
+int pinned_target(void) { return accent(), pin; }
+const char *pinned_name(int target) {
+    return target == PIN_APP ? addon_name_of(pinned_app()) : tr(pins[target].name);
+}
+int pinned_set(int target, const char *id) {
     accent();
-    tk_snprintf(pinned_id, sizeof pinned_id, "%s", id && valid_id(id) ? id : "");
-    toolsWriteConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", pinned_id);
+    if (target != PIN_APP) id = pins[target].key;
+    if (toolsWriteConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", id)) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    pin_read(id);
+    return 1;
 }
 /* The picker's choice: v, and for SHORTCUT_APP the app's id, saved. */
 void shortcut_set(int v, const char *id) {
@@ -494,7 +519,7 @@ int pinned_shown(void) {
     int shown = shortcut_app_there(pinned_app());
     if (shown && !st.home_pin) addon_scan(); /* its name on a newly inserted card */
     st.home_pin = shown;
-    return shown;
+    return pin == PIN_APP ? shown : pin != PIN_NONE;
 }
 /* The Shortcut's values' names, in English, a card app's (SHORTCUT_APP) its own. */
 const char *const shortcut_names[SETTING_N_SHORTCUT] = { [SHORTCUT_ARTISTS] = N_("Artists"),
@@ -527,7 +552,15 @@ static int home_app_open(const char *id) {
     }
     return 0;
 }
-int home_pinned_open(void *ctx, event_t *event) { return home_app_open(pinned_app()); }
+int home_pinned_open(void *ctx, event_t *event) {
+    int target = pinned_target();
+    if (target == PIN_STORE) return shelf_open(ctx, event);
+    if (target == PIN_APPS || target == PIN_GAMES) {
+        if (coverflow_home_apps(target)) return 0;
+        return target == PIN_APPS ? addon_apps(ctx, event) : games_open(ctx, event);
+    }
+    return target == PIN_APP ? home_app_open(pinned_id) : 0;
+}
 int home_shortcut_open(void *ctx, event_t *event) {
     return shortcut_open(shortcut_target(), shortcut_app(), ctx, event);
 }

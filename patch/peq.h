@@ -513,6 +513,8 @@ int spoken(const char *path);         /* library_pages.c: under Podcasts or Audi
 int podcast(const char *path);        /* library_pages.c: under Podcasts */
 void peq_attach(void);                /* peq_ui.c */
 void peq_page_replace(widget_t *old); /* peq_ui.c: the open EQ page closed for a new one */
+void peq_presets(widget_t *top);      /* Centre + Return straight to Simple's Presets */
+void shortcut_notice(widget_t *page, const char *text);
 /* resume.c: 1 for a change to an app's place. Save once after all the lines in addon.c. */
 int ringnav_place(const char *path, int sec);
 void ringnav_places_save(void);
@@ -756,6 +758,9 @@ const char *addon_slot_id(int i); /* slot i's app's id while it has a row anywhe
 int addon_libs(void), addon_lib_open(void *ctx, event_t *event);
 const char *addon_lib_name(int k);
 int addon_apps(void *ctx, event_t *event), addon_apps_sync(void *win, event_t *event);
+void addon_home_rows(widget_t *view, int games);
+widget_t *library_row(widget_t *view, const char *icon, int (*click)(void *, event_t *), void *ctx,
+                      const char *text, int into);
 void list_row_show(widget_t *row, int on); /* home.c: the Library's Apps row, Home's Now Playing */
 /* addon.c: System → Network Services rows for apps whose q2app says row=network, as the Library's
  * above: addon_network (how many, a scan), addon_network_name, addon_network_icon,
@@ -1227,6 +1232,10 @@ enum {
     SHORTCUT_RATED_ARTISTS,
     SHORTCUT_SLEEP
 };
+/* Pinned App has its own destinations. Only PIN_APP names a card app. */
+enum { PIN_APP, PIN_APPS, PIN_GAMES, PIN_STORE, PIN_NONE };
+int pinned_target(void);
+const char *pinned_name(int target);
 int page_keyup(void *ctx, event_t *event); /* navigation.c: Return leaves a payload page */
 int ringnav_localclass(int cls);           /* library_pages.c: load_localclass_list's hook */
 int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store page */

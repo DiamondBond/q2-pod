@@ -47,12 +47,13 @@ static struct {
     int playing;    /* Now Playing's row shown, as last laid out (queue_loaded) */
     widget_t *view; /* main list's scroll view */
     int content;    /* height of its shown rows only */
+    int pin;        /* home.stream holds PIN_APPS, PIN_GAMES or 0 for Streaming */
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), pinned_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_pinned_open(void *, event_t *), home_lib_on(void),
     row_preview_on(void), show_q2pod(void), library_search(void);
 extern void view_still(widget_t *w);
-extern void library_rows(widget_t *list), stream_rows(widget_t *list);
+extern void library_rows(widget_t *list), home_app_rows(widget_t *list, int target, int previous);
 extern void home_pane_read(int *services, int *games, int *free_tenths);
 extern int msg_counting(void);
 extern unsigned flat_ink[2]; /* flat.c */
@@ -839,7 +840,10 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
             if (names[i] && !tk_strcmp(name, names[i])) kind = (int)i;
         /* a set without home_lib: stock's name */
         if (!tk_strcmp(name, "img_stream")) kind = PANE_STREAM;
-        if (!tk_strcmp(name, "img_pinned")) kind = PANE_PINNED;
+        if (!tk_strcmp(name, "img_pinned")) {
+            int target = pinned_target();
+            kind = target == PIN_APP ? PANE_PINNED : target == PIN_GAMES ? PANE_GAMES : PANE_NOW;
+        }
         if (kind == PANE_ROCKBOX) { /* the Shortcut row: the Games icon, its count only for Games;
                                      * the Podcasts and Audiobooks folders, Folder's icon */
             const char *s = ipod_home_shortcut();
@@ -1105,9 +1109,11 @@ void coverflow_home_layout(void) {
             widget_set_text_utf8(widget_lookup(home.carousel[0], "label_rockbox", 1),
                                  tr(ipod_home_shortcut()));
     }
-    if (shown[3])
+    if (shown[3]) {
+        int pin = pinned_target();
         widget_set_text_utf8(widget_lookup(home.list, "label_pinned", 1),
-                             addon_name_of(pinned_app()));
+                             pin == PIN_APPS ? tr("Apps") : pinned_name(pin));
+    }
     if (card_home & CARD_HOME_ROWS) card_rules_home(home.list); /* a card theme's, before widths */
     int split = HOME_SPLIT_W, outer = full ? 375 : split, inner = !full ? split : T->home_full_row,
         x = T->home_text_x, end = T->home_label_end[full];
@@ -1203,16 +1209,20 @@ static int home_library(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Home's Streaming row, the same way (home.c stream_rows). The rebuild frees the rows, and
- * home.row is read only under PANE_SERVICE, so that goes first. */
-static int home_streaming(void *ctx, event_t *event) {
-    if (ipod_home() || !home.stream) return on_home_stream_onclick(ctx, event);
-    if (widget_get_visible(home.stream)) return 0;
+/* Streaming and the pinned Apps and Games lists share one surface. Leave PANE_SERVICE
+ * before rebuilding, as it reads the old row. Zero asks the caller to open the full page. */
+int coverflow_home_apps(int target) {
+    if (ipod_home() || !home.stream) return 0;
+    if (widget_get_visible(home.stream)) return 1;
     home.kind = PANE_STREAM;
     home.row = (void *)0;
-    stream_rows(home.stream);
+    home_app_rows(home.stream, target, home.pin);
+    home.pin = target;
     home_fill(home.stream, 1);
-    return 0;
+    return 1;
+}
+static int home_streaming(void *ctx, event_t *event) {
+    return coverflow_home_apps(0) ? 0 : on_home_stream_onclick(ctx, event);
 }
 
 /* The list open on Home, 0: its main list. */
@@ -1256,7 +1266,9 @@ const char *coverflow_home_title(void) {
     widget_t *open = home_open();
     return !open                 ? show_q2pod() ? "Q2 Pod" : ""
            : open == home.lib    ? tr("Library")
-           : open == home.stream ? tr("Streaming")
+           : open == home.stream ? home.pin == PIN_APPS    ? tr("Apps")
+                                   : home.pin == PIN_GAMES ? tr("Games")
+                                                           : tr("Streaming")
                                  : tr("Settings");
 }
 
@@ -1286,6 +1298,7 @@ int coverflow_home(widget_t *win, void *ctx) {
         widget_on(widget_lookup(win, "img_library", 1), EVT_CLICK, home_library, win);
     }
     home.stream = widget_lookup(win, "list_view_homestream", 1);
+    home.pin = 0;
     if (home.kind == PANE_SERVICE) home.kind = PANE_STREAM; /* the last Home's rows */
     if (home.stream) {
         widget_set_sensitive(home.stream, 0);

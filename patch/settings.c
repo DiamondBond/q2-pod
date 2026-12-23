@@ -541,7 +541,7 @@ static const unsigned char hides[] = { POD_HIDE_GENRES,   POD_HIDE_ERA,        P
                                        POD_HIDE_PODCASTS, POD_HIDE_AUDIOBOOKS, POD_HIDE_APPS,
                                        POD_HIDE_GAMES,    POD_HIDE_STORE,      POD_HIDE_SCROBBLES };
 
-void pod_text(int i) {
+static const char *pod_name(int i, int v) {
     static const char *const names[][4] = {
         { N_("Charge Limit (%u%%)") },
         { N_("Wake: Single Press"), N_("Wake: Double Press") },
@@ -621,20 +621,23 @@ void pod_text(int i) {
         { N_("Realistic Surround: Off"), N_("Realistic Surround: On"),
           N_("Realistic Surround: Paused") },
     };
-    if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
+    if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
+    if (i == POD_SURROUND && surround_active(st.crossfeed, v)) v = SURROUND_ON;
+    return names[i][v];
+}
+
+void pod_text(int i) {
+    if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
+    const char *name = pod_name(i, 0);
     if (i == POD_WIDTH) {
         char text[128];
-        tk_snprintf(text, sizeof text, tr(names[i][0]), width_percent(stereo_width));
+        tk_snprintf(text, sizeof text, tr(name), width_percent(stereo_width));
         widget_set_text_utf8(sg.pod_label[i], text);
         return;
     }
-    if (i == POD_CROSSFEED && st.crossfeed && surround == SURROUND_ON) {
-        widget_set_text_utf8(sg.pod_label[i], tr("Crossfeed: Paused"));
-        return;
-    }
     if (i == POD_KB_LAYOUT) {
-        list_value(sg.pod_label[i], tr(names[i][0]), keyboard_label(pod_value(i)));
+        list_value(sg.pod_label[i], tr(name), keyboard_label(pod_value(i)));
         return;
     }
     if (i == POD_CF_SORT) { /* the Sort card's words, as Cover Flow's page holds the row */
@@ -653,14 +656,13 @@ void pod_text(int i) {
     for (unsigned k = 0; k < sizeof hides; ++k)
         if (hides[k] == i) {
             /* The Library's own tr_text key or Q2 Pod label, even for an unavailable row. */
-            list_switch(sg.pod_label[i], tr_key(names[i][0]), !v);
+            list_switch(sg.pod_label[i], tr_key(name), !v);
             return;
         }
-    if (i == POD_SURROUND && surround_active(st.crossfeed, v)) v = SURROUND_ON;
     if (i == POD_HIDE_FOLDER || i == POD_HIDE_STREAM) v = !v;
-    const char *toggle = names[i][0] && !names[i][1] && i != POD_CF_REFRESH ? tr(names[i][0]) : 0;
+    const char *toggle = name && !pod_name(i, 1) && i != POD_CF_REFRESH ? tr(name) : 0;
     char room[128];
-    const char *text = toggle ? toggle : tr(names[i][i == POD_STANDBY ? !!v : v]);
+    const char *text = toggle ? toggle : tr(pod_name(i, i == POD_STANDBY ? !!v : v));
     if (i == POD_STANDBY && !g_standbyflag) /* only Auto-standby's timer starts a Standby */
         text = tr("Standby Limit: Standby Off");
     else if (i == POD_CHARGE || (i == POD_STANDBY && v))
@@ -677,6 +679,33 @@ void pod_text(int i) {
     if (i == POD_FOLDERCOVER) widget_set_tr_text(sg.pod_label[i], "playset_foldercover");
     if (i == POD_TIME24H) widget_set_tr_text(sg.pod_label[i], "timedate_24h");
 }
+
+/* A paused Crossfeed takes its turn at the remembered level before cycling again. */
+static int channel_step(int i) {
+    int level = st.crossfeed;
+    if (i == POD_SURROUND)
+        return headphones(-1, surround_active(level, surround) ? 0 : SURROUND_ON);
+    if (!level || surround != SURROUND_ON) level = (level + 1) % 4;
+    return headphones(level, -1);
+}
+
+void channel_shortcut(widget_t *top, int i) {
+    pod_settings();
+    int other = i == POD_CROSSFEED ? POD_SURROUND : POD_CROSSFEED;
+    int active = surround_active(st.crossfeed, surround);
+    if (!channel_step(i)) {
+        shortcut_notice(top, tr("Could not save setting"));
+        return;
+    }
+    const char *value = tr(pod_name(i, pod_value(i)));
+    if (pod_value(other) && active != surround_active(st.crossfeed, surround)) {
+        char text[256];
+        tk_snprintf(text, sizeof text, "%s\n%s", value, tr(pod_name(other, pod_value(other))));
+        shortcut_notice(top, text);
+    } else
+        shortcut_notice(top, value);
+}
+
 /* Centre or tap toggles and saves. Charge limit takes effect on the next UI loop pass
  * (power_poll), Smart Wi-Fi within SMART_POLL_MS; Artists on the next load of an artist list, as
  * the artist page's switch does; Album View at Albums' next open, or at once on one that is open;
@@ -702,14 +731,7 @@ int pod_click(void *ctx, event_t *event) {
         }
     }
     if (i == POD_CROSSFEED || i == POD_SURROUND) {
-        int level = st.crossfeed;
-        if (i == POD_CROSSFEED) {
-            if (!level || surround != SURROUND_ON) level = (level + 1) % 4;
-            if (!headphones(level, -1)) goto refused;
-        } else {
-            int active = surround_active(level, surround);
-            if (!headphones(-1, active ? 0 : SURROUND_ON)) goto refused;
-        }
+        if (!channel_step(i)) goto refused;
         return 0;
     }
     if (i == POD_CF_SORT)
@@ -1206,7 +1228,7 @@ static widget_t *light_row; /* Light Mode's row on its own page (DISPLAY_LIGHT),
 static widget_t *pinned_label;
 void pinned_text(void) {
     if (!pinned_label) return;
-    const char *id = pinned_app(), *value = *id ? addon_name_of(id) : tr("None");
+    const char *value = pinned_name(pinned_target());
     if (theme()->set_text) {
         list_value(pinned_label, tr("Pinned App"), value);
         return;
@@ -1773,8 +1795,8 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_COVERFLOW) {
-        static const unsigned char rows[] = { POD_CF_SORT,        POD_BIG_LIB,
-                                              POD_CF_POSITION,    POD_CF_REFRESH,
+        static const unsigned char rows[] = { POD_CF_REFRESH,     POD_CF_SORT,
+                                              POD_BIG_LIB,        POD_CF_POSITION,
                                               POD_SCAN_DURATIONS, POD_CF_DUP_ALBUMS,
                                               POD_CF_DUP_SONGS,   POD_CF_ART_LOG };
         for (unsigned i = 0; i < sizeof rows; ++i)

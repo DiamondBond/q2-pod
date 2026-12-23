@@ -107,14 +107,19 @@ instead: the gloss band and the white chevron on the selected row (below, and [T
 `HOME_MODERN_TEXT_X` and Full's rows `HOME_MODERN_ROW` wide, with the chevron on the bar.
 
 Home lists Now Playing, Library, Cover Flow, Folder, Shortcut, Pinned App, Streaming and Settings.
-In **System → Appearance → Home Screen → Pinned App**, choose **None** (the default), an installed app or a game.
-Apps come first, then games, each group in alphabetical order. The app's name appears below Shortcut
+In **System → Appearance → Home Screen → Pinned App**, the first choices are **All Apps**, **Games**,
+**App Store** and **None** (the default). **All Apps** appears as **Apps** on Home and opens Library's
+Apps list. Apps and Games use the left side in Split where the theme supports it. Elsewhere they
+open their usual pages. App Store always opens its full page.
+
+Individual apps follow, then games, each group in alphabetical order. The pin appears below Shortcut
 in Split and Full. Either row can be turned off, and both can open the same app. The list scrolls
 when all eight rows don't fit. Carousel keeps its original cards.
 
-The pin stays on this player, outside settings backups. `IPOD/PINNED_APP` holds the app's ID.
-An empty or invalid ID means None. Removing the app or card hides the row until the app returns.
-Split uses the app's `pane.png` or the Games icon when the theme previews rows.
+The pin stays on this player, outside settings backups. `IPOD/PINNED_APP` holds the app's ID,
+`@apps`, `@games` or `@store`. An empty or unknown value means None. Removing an individually
+pinned app or its card hides that row until the app returns. Split uses the app's `pane.png` or
+the Games icon when the theme previews rows.
 
 As on an iPod, Now Playing is on Home only while a song is loaded (playing, paused or stopped on it;
 `queue_loaded`): after a start with nothing restored it is not there, and it comes back first once a song loads,
@@ -367,6 +372,12 @@ the images stay, named, with no image and no size, since stock looks them up. Th
 settings slider and custom volume overlay retain their layouts.
 
 ## Quick settings
+
+**Centre + Return** opens Quick Settings by default. In **System settings → Controls → Shortcut Gesture**
+you can assign one action instead. **EQ Presets** opens Simple's preset list. Pick one to apply it and
+return, or press Return to cancel. **Cycle Crossfeed** steps through Off, Low, Medium and High.
+**Toggle Surround** switches Realistic Surround on or off. A paused effect resumes at its previous
+setting on the first press. The result appears briefly on the current page.
 
 The pull-down (`dialog/statusbar_dialog.bin`) covers the whole screen when open. Under Minimal its eight 60-pixel
 controls keep their four columns in two rows from y 20. Every label is the stock 16-pixel white
@@ -827,7 +838,7 @@ pixels high). The build drops the fourth, Show Navigation Bar, and restacks the 
   or not, with no idle quit ([Card games](internals.md#card-apps)). Enlarged Album Art never opens off the art page (#57): while Now Playing's slide view is on
   another page, each `ringnav_sleep` pass holds stock's countdown (`BC_IDLE`) at its full 10 s; under Classic it holds it over the rating picker too, whose Return and taps the art would take.
   Before, the window opened and closed a pass later, flashing over the lyrics every 10 s (#153).
-- **Cover Flow** has Sort, Fast Navigation (`Q2POD BIGLIBRARY`, off), Position Bar (`CFPOSITION`, off), Refresh Cover Flow (clears the cached art, including playlists), Scan Song Durations (`SCANDURATIONS`, on), Hide Duplicate Albums and Hide Duplicate Songs (`CFDUPALBUMS`, `CFDUPSONGS`, on), and Log Failed Artwork (`CFARTLOG`, off). See [Cover Flow](internals.md#coverflow).
+- **Cover Flow** has Refresh Cover Flow (clears the cached art, including playlists), Sort, Fast Navigation (`Q2POD BIGLIBRARY`, off), Position Bar (`CFPOSITION`, off), Scan Song Durations (`SCANDURATIONS`, on), Hide Duplicate Albums and Hide Duplicate Songs (`CFDUPALBUMS`, `CFDUPSONGS`, on), and Log Failed Artwork (`CFARTLOG`, off). See [Cover Flow](internals.md#coverflow).
   **Artist View** (`ARTISTCF`) and **Playlist View** (`PLAYLISTCF`) are in **Playback → Library & Folders**. Both default to Cover Flow. Artists also offer Grid and List ([Artist albums](internals.md#artist-albums-in-coverflow)), and playlists offer List ([Playlists as covers](#cover-flow)).
 - Controls: Wheel Sensitivity, which opens its slider page; "Hold Return: Recent"
   (`Q2POD HOLDRETURN`, [Hold Return](#hold-return), `playset_folderjump`); a "Single Press Scrub" switch (`IPOD SCRUBSINGLE`, off; `np_key`): on Now Playing a single

@@ -3300,6 +3300,24 @@ static int row_press(int row, void *ctx) {
  * wherever there is no network. A q2app key for the wait, if an app ever needs the link first. */
 int addon_lib_open(void *ctx, event_t *event) { return row_press(ROW_LIBRARY, ctx); }
 
+/* Home's left list can survive a scan that reorders the card. Keep each click on the same
+ * slot, as Streaming does, but launch immediately as on the Library's Apps and Games pages. */
+static int home_press(void *ctx, event_t *event) {
+    int slot = (int)(long)ctx;
+    if (addon_slot_id(slot)) press(slot);
+    return 0;
+}
+void addon_home_rows(widget_t *view, int games) {
+    int row = games ? ROW_GAMES : ROW_LIBRARY;
+    int n = games ? addon_games() : addon_libs();
+    if (!n) library_row(view, "stream_app", 0, 0, games ? tr("No games") : tr("No apps"), 0);
+    for (int k = 0; k < n; ++k) {
+        int slot = ap.rows[row][k];
+        app_t *a = &ap.a[slot];
+        library_row(view, a->icon, home_press, (void *)(long)slot, a->name, 0);
+    }
+}
+
 /* Library's Apps page: its apps' rows by name, Games' chooser's (games.c), "No apps" with none. Its
  * rows are built again when their count changes (addon_apps_sync). ponytail: a count, not the
  * names: one app swapped for another while the page is open shows at its next open. */

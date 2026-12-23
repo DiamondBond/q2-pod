@@ -52,7 +52,8 @@ class Ui(C.Structure):
                 ('typed', C.c_double), ('draft', Preset), ('candidate', Preset), ('named', Preset), ('names', C.c_void_p),
                 ('destination', C.c_char * 600), ('status', C.c_char * 256), ('name', C.c_char * 256), ('applied', C.c_char * 256),
                 ('curve', (C.c_float * GRAPH_W) * 2), ('drag', C.c_int),
-                ('from_file', C.c_int), ('applied_file', C.c_int), ('recall', C.c_int), ('retry_output', C.c_int)]
+                ('from_file', C.c_int), ('applied_file', C.c_int), ('recall', C.c_int), ('retry_output', C.c_int),
+                ('origin', C.c_void_p), ('origin_tab', C.c_int)]
 
 
 class E3(C.Structure):
@@ -1360,6 +1361,75 @@ def test_closing_frees_the_preset_list(fw):
 
 
 # Simple's tab.
+
+def shortcut_presets(p):
+    wm = p.new(0, 0, 0, 375, 320)
+    origin = p.new(wm, 0, 0, 375, 290)
+    p.fw.mock('window_manager', lambda *_: wm)
+    init = p.fw.fn('peq_page_init', C.c_int, C.c_void_p, C.c_void_p)
+    p.fw.mock('navigator_to_with_context', lambda path, ctx, *_: init(p.page, ctx))
+    p.fw.fn('peq_presets', None, C.c_void_p)(origin)
+    return origin
+
+
+@pytest.mark.parametrize('pick', ['Rock', 'Rock.peq', None])
+@pytest.mark.parametrize('tab', [SIMPLE, ADVANCED])
+def test_shortcut_opens_directly_on_simple_presets_and_returns_to_the_caller(fw, pick, tab):
+    p = page(fw, state(fw, EQ_3), {f'{SAVED}/Rock.peq': b'Q2PEQ02\0' + bytes(peak(fw, 3))})
+    p.ui.tab = tab
+    before = dict(p.card.files)
+    origin = shortcut_presets(p)
+    assert p.ui.screen == STOCKS and p.title() == 'Presets' and not p.e3.view
+    assert p.captions()[:3] == ['Rock.peq', 'Pop', 'Rock'] and p.card.files == before
+    if pick:
+        p.handler(dict(p.rows())[pick], EVT_CLICK)()
+        assert p.card.state().mode == EQ_PEQ
+        assert p.ui.applied_file == (pick == 'Rock.peq')
+        assert [p.text[c] for c in p.children(origin)] == [f'EQ: {pick}']
+    else:
+        p.ret()
+        assert p.card.files == before and not p.children(origin)
+    assert len(fw.calls('navigator_back')) == 1 and not p.pending('render')
+    p.handler(p.page, EVT_DESTROY)()
+    p.open()
+    assert p.ui.tab == tab and p.ui.screen == HOME and not p.ui.origin
+
+
+def test_shortcut_failed_apply_stays_on_the_list_without_claiming_success(fw):
+    p = page(fw, state(fw, EQ_3))
+    origin = shortcut_presets(p)
+    p.card.fail_writes = True
+    p.click('Rock')
+    assert p.title() == 'Apply failed; active EQ unchanged' and p.ui.screen == STOCKS
+    assert not p.children(origin) and not fw.calls('navigator_back') and p.card.state().mode == EQ_3
+    p.card.fail_writes = False
+    p.click('Jazz')
+    assert fw.calls('navigator_back') and p.text[p.children(origin)[0]] == 'EQ: Jazz'
+
+
+@pytest.mark.parametrize('tab', [SIMPLE, ADVANCED])
+def test_shortcut_on_the_eq_page_reuses_it_and_preserves_unapplied_edits(fw, tab):
+    p = page(fw)
+    p.ui.tab = tab
+    p.open()
+    fw.mock('window_manager', lambda *_: 0)
+    presets = fw.fn('peq_presets', None, C.c_void_p)
+    presets(p.page)
+    p.settle()
+    assert p.ui.screen == STOCKS
+    presets(p.page)
+    p.settle()
+    assert p.ui.screen == HOME and p.ui.tab == tab
+    presets(p.page)
+    p.settle()
+    p.click('Blues')
+    p.run('preset_return')
+    assert p.ui.tab == tab and p.text[p.children(p.page)[-1]] == 'EQ: Blues'
+    p.ui.dirty = 1
+    presets(p.page)
+    assert p.ui.dirty and p.ui.screen == HOME and p.text[p.children(p.page)[-1]] == 'Finish editing EQ first'
+    assert not fw.calls('navigator_back') and not fw.calls('navigator_to_with_context')
+
 
 def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     p = page(fw, state(fw, EQ_3, gains=(2, 0, 0))).open()

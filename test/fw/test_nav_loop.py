@@ -4549,6 +4549,7 @@ def test_centre_return_cancels_the_hold_and_toggles_quick_settings_after_both_re
 
 
 @pytest.mark.parametrize('value, page', [(15, b'systemset/sysset_page'), (16, b'playset/playset_page'),
+                                         (17, b'playset/equalizer_page'),
                                          (7, b'localmusic/playlist_page'), (13, b'systemset/sleepshutdown_page')])
 def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
     keys = Input(fw, stock_bytes)
@@ -4558,6 +4559,53 @@ def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
         fw.mock(fn, lambda path, *_: opened.append(C.string_at(path)))
     keys(DOWN, KEY_RETURN), keys(DOWN, KEY_CENTER, 140), keys(UP, KEY_RETURN, 10), keys(UP, KEY_CENTER, 50)
     assert opened == [page] and not fw.calls('on_wm_tsmove_fun')
+
+
+def sound_gesture(fw, stock_bytes, target, **settings):
+    keys = Input(fw, stock_bytes)
+    ui = keys.ui
+    top: W = ui.wm.add(ui.window('playing_page'))
+    config = Config(fw, CENTRERETURN=target, **settings)
+    fw.mock('label_create', lambda w, x, y, width, h, *_: ui.by[w].add(W(ui, 'label', x=x, y=y, w=width, h=h)).p)
+
+    def press():
+        keys(DOWN, KEY_CENTER, 350), keys(DOWN, KEY_RETURN, 40), keys(UP, KEY_CENTER, 20), keys(UP, KEY_RETURN)
+        assert ui.top is top and not fw.calls('navigator_back') and not fw.calls('navigator_to_with_context')
+        return top.children[-1].utf8.decode()
+
+    return ui, config, press
+
+
+def test_centre_return_cycles_crossfeed_in_place_replacing_one_nonmodal_notice(fw, stock_bytes):
+    ui, _, press = sound_gesture(fw, stock_bytes, 18)
+    assert [press() for _ in range(4)] == ['Crossfeed: Low', 'Crossfeed: Medium', 'Crossfeed: High', 'Crossfeed: Off']
+    assert len(ui.top.children) == 1 and len(ui.due('dialogs__notice_end')) == 1
+    label = ui.top.children[0]
+    assert any(args[:2] == (label.p, 0) for _, args in fw.calls('widget_set_sensitive'))
+    ui.fire('dialogs__notice_end')
+    assert fw.calls('widget_destroy')[-1][1][0] == label.p
+    assert press() == 'Crossfeed: Low'
+    ui.emit(label, O['EVT_DESTROY'])  # a late destroy for the previous notice
+    assert ui.due('dialogs__notice_end')
+    ui.emit(ui.top.children[-1], O['EVT_DESTROY'])  # the page closes before its timer
+    assert not ui.due('dialogs__notice_end')
+
+
+def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resumes(fw, stock_bytes):
+    ui, config, press = sound_gesture(fw, stock_bytes, 19, CROSSFEED=2)
+    assert press() == 'Realistic Surround: On\nCrossfeed: Paused'
+    assert press() == 'Realistic Surround: Off\nCrossfeed: Medium'
+    assert press() == 'Realistic Surround: On\nCrossfeed: Paused'
+    config.values[b'CENTRERETURN'] = b'18'
+    assert press() == 'Crossfeed: Medium\nRealistic Surround: Paused'
+    assert press() == 'Crossfeed: High'
+    assert press() == 'Crossfeed: Off\nRealistic Surround: On'
+    assert press() == 'Crossfeed: Low\nRealistic Surround: Paused'
+    assert len(ui.top.children) == 1
+    fw.mock('write_int_config', lambda *_: -1)
+    assert press() == 'Could not save setting'
+    fw.mock('write_int_config', lambda *_: 0)
+    assert press() == 'Crossfeed: Medium'
 
 
 @pytest.mark.parametrize('case', ['single', 'successive', 'late', 'off', 'wake', 'dark', 'locked', 'game',

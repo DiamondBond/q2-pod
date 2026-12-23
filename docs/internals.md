@@ -182,7 +182,11 @@ The click is the MCU's buzzer, the device's own speaker: `buzzeer_switch` (`0x50
 
 On a lit page, `pair_input` in `patch/input_gates.c` takes Centre and Return pressed in either order with both down within `CHORD_MS` (500 ms). It cancels the first button’s hold timer, keeps the second press and both buttons’ repeats out of stock, and passes the first button’s release to AWTK to clear the key state. The same release filter as for a rim press stops its click. Both buttons must come up on the same page before a new page or app gets the keys. Wake, lock, prompts, a touch in progress and games that own the keys keep their existing controls.
 
-`patch/centre_return.c` reads `Q2POD CENTRERETURN`. Values 14–16 select Quick Settings (default), System Settings and Playback Settings. The rest share Home’s Shortcut picker and launch code, with the app id in `CENTRERETURN_APP` for 0. Artists, Albums and All Songs (1–3) close an open copy of their page before they open another: each of these pages keeps its class in one static word, so with two of one open, the first would come back with its own rows and act on the second’s list. Return then goes to what was under the closed page. None (11) leaves the rim guard in charge. Missing or invalid settings take the default. With Quick Settings open the gesture closes it. To open it, `quick_pull` uses the stock swipe handler and its page checks. `quick_poll` supplies the release that starts the slide.
+`patch/centre_return.c` reads `Q2POD CENTRERETURN`. Values 14–16 select Quick Settings (default), System Settings and Playback Settings. Values 17–19 select EQ Presets, Cycle Crossfeed and Toggle Surround. The other choices share Home’s Shortcut picker and launch code, with the app id in `CENTRERETURN_APP` for 0. Artists, Albums and All Songs (1–3) close an open copy of their page before they open another: each of these pages keeps its class in one static word, so with two of one open, the first would come back with its own rows and act on the second’s list. Return then goes to what was under the closed page. None (11) leaves the rim guard in charge. Missing or invalid settings take the default. With Quick Settings open the gesture closes it. To open it, `quick_pull` uses the stock swipe handler and its page checks. `quick_poll` supplies the release that starts the slide.
+
+The EQ shortcut opens Simple’s preset list before the first paint. `peq_presets` reuses the EQ page if it is already on top and leaves unapplied edits alone. Picking a preset runs Simple’s apply path and returns to the calling page. Return cancels. Either way the next ordinary EQ visit keeps its previous tab.
+
+`channel_step` serves both the Channels rows and the gesture. `shortcut_notice` puts the result on the caller for 1.6 seconds. A second press updates the same label and restarts its timer. The label takes no input and its destroy handler cancels the timer.
 
 ### Wheel rim presses
 
@@ -287,8 +291,12 @@ Now Playing holds capture the queue pointer, length, index, song identity (inclu
 Home is an ordinary list ([ipod.md](ipod.md#home)) that bumps and wraps like every list. In Home: Carousel (below) the carousel uses `HOME_SLIDE_MS` (200 ms) for isolated ticks and `HOME_FAST_SLIDE_MS` (120 ms) when consecutive same-direction ticks arrive at most `HOME_FAST_WINDOW_MS` (200 ms) apart. There is no extra home input gate; stock filtering and audible ticks stay stock-controlled. Each accepted tick retargets one animator from its live offset, extending the intended destination by one icon. Reversal discards that destination and heads toward the adjacent card in the new direction at normal speed. Stock completion handles wrapping and card selection; centre confirmation follows the intended final icon. Touch, native clicks, centre presses, leaving home and unavailable navigation reset speed tracking; wheel input cancels pending centre confirmation. Allocation failure settles on the requested icon without retaining an animator.
 
 In Split and Full, `coverflow_home_layout` puts the optional `btn_pinned` after `btn_rockbox`
-and before Streaming. The two rows use the same app picker and launch handler. `ringnav_showface`
-checks the binaries independently once a second while lit, so a missing app hides only its own rows. After card theme rules,
+and before Streaming. Both rows offer individual apps. `ringnav_showface` checks their binaries
+independently once a second while lit, so a missing app hides only its own rows. Pinned App also
+accepts `@apps`, `@games` and `@store`, outside the alphabet for app IDs. In Split with a Streaming
+list, Apps and Games reuse that list and its previews. They use Library’s row groups and launch
+without waiting for Smart Wi-Fi. Elsewhere they open Library’s pages. App Store always opens
+through `shelf_open`. After card theme rules,
 `home_width` positions the visible rows and totals their height. Home uses that height for both
 touch and wheel scrolling, including after a stock layout counts hidden rows again.
 

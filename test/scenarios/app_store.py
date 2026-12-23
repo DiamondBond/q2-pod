@@ -365,12 +365,12 @@ guard=lambda: m.get(payload_syms['wheel_guard'])
 guard_row=texts().index('Volume Guard')
 assert guard()==0 and click(guard_row)==[(1,'Q2POD','VOLGUARD')] and guard()==1
 assert click(guard_row)==[(0,'Q2POD','VOLGUARD')] and texts()[guard_row]=='Volume Guard' and guard()==0; passed()
-# Fast Navigation (Display → Cover Flow, second): off by default; the row saves BIGLIBRARY, and Cover
+# Fast Navigation (Display → Cover Flow): off by default; the row saves BIGLIBRARY, and Cover
 # Flow reads it at once (pod_value(POD_BIG_LIB): letters, years and half copies); a stored value other than 1 is off.
 bm,brows,btexts,bicons,bclick=settings_page('display','scroll_view_display',stock_rows=3,sub=2)
-assert btexts()[1]=='Fast Navigation' and bicons[1]=='playset_covermode',(btexts(),bicons)
+k=btexts().index('Fast Navigation')
+assert bicons[k]=='playset_covermode',(btexts(),bicons)
 big=lambda bm: bm.call(address=payload_syms['pod_value'],args=(POD['POD_BIG_LIB'],0,0,0),gap=0)
-k=1
 assert big(bm)==0 and bclick(k)==[(1,'Q2POD','BIGLIBRARY')] and btexts()[k]=='Fast Navigation' and big(bm)==1
 assert bclick(k)==[(0,'Q2POD','BIGLIBRARY')] and btexts()[k]=='Fast Navigation' and big(bm)==0; passed()
 for v,on in (('1',1),('2',0),('0',0)):
@@ -384,10 +384,10 @@ assert dclick(4)==[(1,'Q2POD','SCANDURATIONS')]
 assert dclick(4)==[(0,'Q2POD','SCANDURATIONS')]; passed()
 # The browsing-position indicator is optional, off by default, and persists independently.
 pm,prows,ptexts,picons,pclick=settings_page('display','scroll_view_display',stock_rows=3,sub=2)
-assert ptexts()[2]=='Position Bar'
+k=ptexts().index('Position Bar')
 position_on=lambda pm: pm.call(address=payload_syms['pod_value'],args=(POD['POD_CF_POSITION'],0,0,0),gap=0)
-assert position_on(pm)==0 and pclick(2)==[(1,'Q2POD','CFPOSITION')] and position_on(pm)==1
-assert pclick(2)==[(0,'Q2POD','CFPOSITION')] and position_on(pm)==0
+assert position_on(pm)==0 and pclick(k)==[(1,'Q2POD','CFPOSITION')] and position_on(pm)==1
+assert pclick(k)==[(0,'Q2POD','CFPOSITION')] and position_on(pm)==0
 for v,on in (('1',1),('2',0),('0',0)):
     pm,*_=settings_page('display','scroll_view_display',{'CFPOSITION':v},stock_rows=3,sub=2)
     assert position_on(pm)==on,v

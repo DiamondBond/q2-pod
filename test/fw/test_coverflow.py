@@ -50,7 +50,7 @@ class Home(C.Structure):
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
-                ('view', C.c_void_p), ('content', C.c_int)]
+                ('view', C.c_void_p), ('content', C.c_int), ('pin', C.c_int)]
 
 
 class Row(C.Structure):
@@ -3548,6 +3548,31 @@ def test_the_streaming_row_opens_the_page_in_full(fw, stock_bg):
     _, ui, h, _ = home_open(fw, HOME='1')
     fw.mock('on_home_stream_onclick', lambda *_: 9)
     assert ui.click(h.rows['img_services']) == [9] and stock_bg[1] == 0
+
+
+@pytest.mark.parametrize('pin, title, names', [('@apps', b'Apps', ['Atlas', 'Zebra']), ('@games', b'Games', ['Blocks'])])
+def test_pinned_lists_use_split_s_left_side_and_return_to_the_same_home(fw, stock_bg, pin, title, names):
+    from test_addon import card
+    _, ui, h, home = home_open(fw, PINNED_APP=pin)
+    card(fw, zebra=b'name=Zebra\nrow=library\n', atlas=b'name=Atlas\nrow=library\n', blocks=b'name=Blocks\ngame=1\n',
+         radio=b'name=Radio\n', server=b'name=Server\nrow=network\n', secret=b'name=Secret\nrow=library\nhidden=1\n')
+    fw.mock('button_create', lambda parent, x, y, w, height, *_: ui.make(parent, 'button', x, y, w, height))
+    view = ui[h.stream].kids[0]
+    ui[view].name = 'scroll_view_streamsset'
+    ui[view].props['_ringnav_index'] = 9
+    top = fw.fn('coverflow_home_title', C.c_char_p)
+    back = fw.fn('coverflow_home_back', C.c_int, C.c_void_p)
+    for _ in range(2):
+        ui.click(h.rows['img_pinned'])
+        assert top() == title and ui[h.stream].visible and not ui[h.main].visible and ui[h.art].visible
+        assert [ui[ui.of('hscroll_label', b)[0]].text for b in rows_of(ui, h.stream)] == names
+        assert all(ui.at(b) == (0, 0, SPLIT_W, 70) for b in rows_of(ui, h.stream))
+        assert ui[view].props['_ringnav_index'] == -1
+        assert back(h.win) == 1 and ui[h.main].visible and not ui[h.stream].visible
+    assert not stock_bg[1] and not fw.calls('stock_stream_trampoline')
+    ui.click(h.rows['img_services'])
+    assert top() == b'Streaming' and stock_bg[1] == 1 and not home.pin
+    assert all(ui[ui.of('hscroll_label', b)[0]].text not in names for b in rows_of(ui, h.stream))
 
 
 @pytest.mark.parametrize('home', ('0', '1', '2'))

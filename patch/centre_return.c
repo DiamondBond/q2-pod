@@ -1,10 +1,12 @@
 /* Controls → Shortcut Gesture (Centre + Return). Share Shortcut's targets, including card
- * apps by id. Only this picker offers the three settings destinations. */
+ * apps by id. Only this picker offers the settings pages and sound controls. */
 #include "navigation.h"
 
-enum { QUICK = SETTING_N_SHORTCUT, SYSTEM, PLAYBACK, TARGETS };
-static const char *const pages[] = { N_("Quick Settings"), N_("System Settings"),
-                                     N_("Playback Settings") };
+/* CENTRERETURN stores these numbers. Append new choices. */
+enum { QUICK = SETTING_N_SHORTCUT, SYSTEM, PLAYBACK, PRESETS, CROSSFEED, SURROUND, TARGETS };
+static const char *const actions[] = { N_("Quick Settings"),    N_("System Settings"),
+                                       N_("Playback Settings"), N_("EQ Presets"),
+                                       N_("Cycle Crossfeed"),   N_("Toggle Surround") };
 static char app[16] __attribute__((section(".scratch")));
 
 int centre_return_target(void) {
@@ -21,7 +23,7 @@ int centre_return_target(void) {
 
 int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const char **chosen) {
     int s = centre_return_target();
-    for (int i = QUICK; i < TARGETS; ++i) pick_row(view, s == i, tr(pages[i - QUICK]), press, i);
+    for (int i = QUICK; i < TARGETS; ++i) pick_row(view, s == i, tr(actions[i - QUICK]), press, i);
     *chosen = app;
     return s;
 }
@@ -44,7 +46,11 @@ void centre_return_open(widget_t *top, int target) {
         if (tk_strcmp(page, "sysset_page")) navigator_to("systemset/sysset_page");
     } else if (target == PLAYBACK) {
         if (tk_strcmp(page, "playset_page")) navigator_to("playset/playset_page");
-    } else {
+    } else if (target == PRESETS)
+        peq_presets(top);
+    else if (target == CROSSFEED || target == SURROUND)
+        channel_shortcut(top, target == CROSSFEED ? POD_CROSSFEED : POD_SURROUND);
+    else {
         /* These pages keep their class in one static word each. A second copy changes it, and the
          * first, back on top, acts on the second's list under its own rows. So an open copy
          * closes. */

@@ -578,6 +578,8 @@ FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 
 
 
 @pytest.mark.parametrize('saved, app, picked', [(None, b'', 'Quick Settings'), (15, b'', 'System Settings'),
+                                              (17, b'', 'EQ Presets'), (18, b'', 'Cycle Crossfeed'),
+                                              (19, b'', 'Toggle Surround'),
                                               (16, b'', 'Playback Settings'), (7, b'', 'Playlists'),
                                               (11, b'', 'None'), (0, b'snake', 'Snake'), (10, b'', 'Quick Settings'),
                                               (0, b'../alpha', 'Quick Settings'), (99, b'', 'Quick Settings')])
@@ -588,13 +590,16 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
     ui.click(button_of(page.view(), 'Shortcut Gesture'))
-    names = ['Quick Settings', 'System Settings', 'Playback Settings'] + FIXED + ['alpha', 'Snake']
+    names = ['Quick Settings', 'System Settings', 'Playback Settings', 'EQ Presets', 'Cycle Crossfeed',
+             'Toggle Surround'] + FIXED + ['alpha', 'Snake']
     assert page.title() == 'Centre+Return'
     assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
     assert fw.fn('shortcut', C.c_int)() == 2
 
 
 @pytest.mark.parametrize('pick, value, app', [('Quick Settings', 14, None), ('System Settings', 15, None),
+                                               ('EQ Presets', 17, None), ('Cycle Crossfeed', 18, None),
+                                               ('Toggle Surround', 19, None),
                                                ('Playback Settings', 16, None), ('Sleep Timer', 13, None),
                                                ('None', 11, None), ('Snake', 0, b'snake')])
 def test_centre_return_saves_the_chosen_destination_or_app_id(fw, pick, value, app):
@@ -657,12 +662,13 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     assert readings(page.pages[-2].find('scroll_view_display'))['Shortcut'] == row
 
 
-@pytest.mark.parametrize('pin, chosen', [(b'', 'None'), (b'../alpha', 'None'), (b'alpha', 'alpha'), (b'snake', 'Snake')])
-def test_pinned_app_offers_none_then_apps_then_games_and_keeps_the_other_pick(fw, pin, chosen):
+@pytest.mark.parametrize('pin, chosen', [(b'', 'None'), (b'../alpha', 'None'), (b'alpha', 'alpha'), (b'snake', 'Snake'),
+                                         (b'@apps', 'All Apps'), (b'@games', 'Games'), (b'@store', 'App Store'), (b'@other', 'None')])
+def test_pinned_app_offers_lists_and_store_then_individual_apps_and_games_and_keeps_the_other_pick(fw, pin, chosen):
     ui = Ui(fw)
     page = shortcut_page(fw, ui, 'Pinned App', SHORTCUT=b'0', SHORTCUT_APP=b'zed', PINNED_APP=pin)
     assert page.title() == 'Pinned App'
-    names = ['None', 'alpha', 'Zed', 'Beats', 'Snake']
+    names = ['All Apps', 'Games', 'App Store', 'None', 'alpha', 'Zed', 'Beats', 'Snake']
     assert picks(page.view()) == [(n, 'select' if n == chosen else 'unselect') for n in names]
     parent = page.pages[-2].find('scroll_view_display')
     assert readings(parent)['Pinned App'] == chosen
@@ -672,6 +678,15 @@ def test_pinned_app_offers_none_then_apps_then_games_and_keeps_the_other_pick(fw
     assert not writes(fw) and fw.calls('navigator_back')
     assert [tuple(C.string_at(a[k]) for k in (1, 2, 3)) for _, a in fw.calls('toolsWriteConfig')] == [
         (b'IPOD', b'PINNED_APP', saved)]
+
+
+def test_a_pin_that_cannot_be_saved_leaves_the_picker_and_the_previous_pin_in_place(fw):
+    ui = Ui(fw)
+    page = shortcut_page(fw, ui, 'Pinned App', PINNED_APP=b'@apps')
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    ui.click(button_of(page.view(), 'App Store'))
+    assert not fw.calls('navigator_back') and picks(page.view())[0] == ('All Apps', 'select')
+    assert fw.fn('pinned_shown', C.c_int)() and fw.fn('pinned_target', C.c_int)() == 1
 
 
 
@@ -2002,7 +2017,7 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
     ui.click(button_of(page.view(), 'Cover Flow'))
     assert page.title() == 'Cover Flow'
     found = titles(page.view())
-    assert found == ['Sort', 'Fast Navigation', 'Position Bar', 'Refresh Cover Flow', 'Scan Song Durations',
+    assert found == ['Refresh Cover Flow', 'Sort', 'Fast Navigation', 'Position Bar', 'Scan Song Durations',
                      'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork']
 
 

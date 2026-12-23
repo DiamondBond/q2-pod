@@ -805,6 +805,21 @@ def test_the_shortcut_picked_names_homes_row_now_and_after_a_restart(q2):
     assert q2.screen.texts[w['label_rockbox']] == after
 
 
+@pytest.mark.parametrize('pick, label, key', [('All Apps', 'Apps', '@apps'), ('Games', 'Games', '@games'),
+                                              ('App Store', 'App Store', '@store')])
+def test_builtin_pins_stay_on_home_across_restarts_without_a_card_app(q2, pick, label, key):
+    w = home(q2)
+    appearance(q2, 'Home Screen')
+    q2.screen.click('Pinned App')
+    q2.screen.click(pick)
+    assert q2.flash.get('IPOD', 'PINNED_APP') == key
+    assert q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_pinned']] == label
+    q2.power_on()
+    w = home(q2)
+    assert q2.screen.shown[w['btn_pinned']] and q2.screen.texts[w['label_pinned']] == label
+    assert q2.screen.texts[w['label_rockbox']] == 'Playlists'
+
+
 def test_pinned_app_keeps_its_own_choice_across_restarts(q2):
     apps = dict(alpha=b'name=Alpha\n', beats=b'name=Beats\ngame=1\n')
     def insert(fw):

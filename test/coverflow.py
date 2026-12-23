@@ -368,7 +368,7 @@ int show_q2pod(void) { return 1; }
 int library_search(void) { return 1; }
 void library_rows(void *list) {}
 int addon_apps_sync(void *win, void *event) { return 0; }
-void stream_rows(void *list) {}
+void home_app_rows(void *list, int target, int previous) {}
 int tk_str_start_with(const char *s, const char *p) { return !strncmp(s, p, strlen(p)); }
 const unsigned *widget_get_text(void *w) { return 0; }
 int canvas_set_font(void *c, const char *f, unsigned px) { return 0; }
@@ -510,6 +510,8 @@ int ipod_square_art(void) { return square_art; }
 int ipod_home_shown(void) { return 0; }
 int pinned_shown(void) { return 0; }
 const char *pinned_app(void) { return ""; }
+int pinned_target(void) { return PIN_NONE; }
+const char *pinned_name(int target) { return ""; }
 const char *addon_name_of(const char *id) { return id; }
 int home_pinned_open(void *x, void *e) { return 0; }
 void view_still(void *view) {}

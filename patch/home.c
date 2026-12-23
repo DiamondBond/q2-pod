@@ -3,8 +3,8 @@
 
 /* A Library row titled text; into: one that opens another list, with stock's own list_into
  * trailing image as the stock Local Music categories place it. Returns the row's list_item. */
-static widget_t *library_row(widget_t *view, const char *icon, int (*click)(void *, event_t *),
-                             void *ctx, const char *text, int into) {
+widget_t *library_row(widget_t *view, const char *icon, int (*click)(void *, event_t *), void *ctx,
+                      const char *text, int into) {
     widget_t *label = list_row_core(view, icon, click, ctx, into ? 210 : 260, into);
     widget_set_text_utf8(label, text);
     return P(P(label, W_PARENT), W_PARENT);
@@ -261,6 +261,27 @@ void stream_rows(widget_t *list) {
     ((int (*)(void *, event_t *))STREAM_BG)(list, (void *)0);
     widget_off_by_ctx(list, list);
     library_look(widget_lookup(list, "scroll_view_streamsset", 1));
+}
+
+/* Reuse Split's Streaming list for the two local lists. A switch between lists starts at
+ * the top even if the two have the same length. Only Streaming wakes Smart Wi-Fi. */
+void home_app_rows(widget_t *list, int target, int previous) {
+    widget_t *view = widget_lookup(list, "scroll_view_streamsset", 1);
+    if (view && (target || previous)) {
+        view_still(view);
+        widget_destroy_children(view);
+        if (target != previous) {
+            prop(view, COUNT, -1);
+            prop(view, SEL, -1);
+            scroll_view_set_offset(view, 0, 0);
+        }
+    }
+    if (!target)
+        stream_rows(list);
+    else if (view) {
+        addon_home_rows(view, target == PIN_GAMES);
+        library_look(view);
+    }
 }
 
 static int home_image(widget_t *row, const char *name) {
