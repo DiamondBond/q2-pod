@@ -794,8 +794,7 @@ void coverflow_flip_render(unsigned *d, int pitch, int e, const unsigned *const 
         const unsigned *tc = back ? t + col : t + col * ART_SIZE;
         int down = back ? aw : 1;
         for (; y <= last && y < FLIP_H; ++y, o += pitch) {
-            int v = (((y << 8) + 128 - y0) >> 4) * step >> 20; /* texel row */
-            unsigned px = tc[(v < 0 ? 0 : v >= ah ? ah - 1 : v) * down];
+            unsigned px = tc[texel_row(y << 8, y0, step, ah) * down];
             px |= 0xff000000u; /* both the screen's: the back a capture, the front a texture */
             if (y != first && y != last) {
                 *o = px;

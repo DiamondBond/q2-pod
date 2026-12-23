@@ -162,6 +162,11 @@ HOT unsigned bgra(unsigned p) { /* R and B from p turned half way round (one rot
 HOT unsigned tilt_mix(unsigned a, unsigned b, unsigned w) { /* a to b, w of 256 */
     return shade(a, 256 - w) + shade(b, w);
 }
+/* The texel row, of ah, at y (1/256 px) in a column from top down, step (12 bits) a px. */
+HOT int texel_row(int y, int top, int step, int ah) {
+    int v = ((y + 128 - top) >> 4) * step >> 20;
+    return v < 0 ? 0 : v < ah ? v : ah - 1;
+}
 
 /* Classic's flip to the tracks panel (flip_open): its frame, the panel as painted and the turn. */
 #define FLIP_TICK_MS 16
