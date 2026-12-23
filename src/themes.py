@@ -158,7 +158,11 @@ def cards(key):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
         if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d"):
             notes.append("Choose one of five colours in <b>Appearance → Accent</b> for the menu highlight and Quick Settings.")
-            notes.append("In <b>Appearance → Now Playing</b>, set <b>Layout</b> to <b>Left</b> to see the track number and queue length. For this preview, choose <b>Centred</b> and turn off <b>Coloured Background</b> and <b>Fade Buttons</b>.")
+            if key in ("cupertino-32", "cupertino-32d"):
+                notes.append("Now Playing starts with the artwork on the <b>Left</b> and the track number and queue length above it.")
+            else:
+                notes.append("Now Playing starts <b>Centred</b>. Choose <b>Left</b> to see the track number and queue length. For this preview, turn off <b>Coloured Background</b> and <b>Fade Buttons</b>.")
+            notes.append("Updates keep your saved layout. Change it in <b>Appearance → Now Playing → Layout</b>, then reopen Now Playing.")
         if key in ("atelier", "studio", "sorbet", "marquee", "carbon"):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if spins:
