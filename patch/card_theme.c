@@ -732,6 +732,7 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max) 
             (!strncmp(q + k, "lock ", 5) || !strncmp(q + k, "icons ", 6) ||
              !strncmp(q + k, "slide ", 6)))
             continue;
+        if (!strcmp(key, "home ") && !strncmp(q + k, "mark ", 5)) continue;
         unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');
         ok = n < max && card_words(to, q + k, n);
         if (!ok) *to = 0;

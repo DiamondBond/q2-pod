@@ -13,6 +13,7 @@
   - Saving, importing or exporting an **EQ** preset now skips the file if the player can’t tell whether the name is already taken.
   - If the player can’t read your saved **EQ** for a moment, a change made then says it wasn’t saved. It used to replace your other **EQ** settings with the defaults.
   - The App Store installs a whole theme collection in one download. Choose a look under **System settings → Appearance → Variant**. Updates keep your choice when it’s still available.
+  - A card theme’s `home mark` line no longer undoes its choice of a split or full Home.
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and keep the wallpaper on Home and Library while Settings uses a solid colour.
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - Turning the Q2 off, restarting it or opening Rockbox while a podcast, audiobook or long track plays now keeps your exact place. Before, it could start up to a minute back, or from the beginning after less than a minute of play.
