@@ -391,14 +391,16 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
                 # Boot to runs before demo's first mount check. Move only this app, on a writable card.
                 if [ "$n" ] && [ ! -e "$n" ] && [ ! -e /tmp/q2-$1 ] && portable "$d" "$2" &&
                    grep -q ' /mnt/mmc [^ ]* rw' /proc/mounts; then
-                    mkdir -p /mnt/mmc/.q2/apps && mv "$d" "$n" && d=$n
+                    mkdir -p /mnt/mmc/.q2/apps && mv "$d" "$n" && d=$n && sync  # as card_layout.c's moves
                 fi
             fi
             /usr/bin/cmd_gpio set_func PE22 output0  # nothing drives the charge pin with demo gone, so the S12 inhibit would stay on
             # an app only starts here, so power-on and a takeover both lose Wi-Fi (build.py WIFI_OFF)
             {WIFI_OFF}
-            (cd $d && export Q2_APP_DIR=$d && exec ./$2) > $d/$2.log 2>&1
-            echo "exit $?" >> $d/$2.log
+            l=$d/$2.log
+            (: > $l) 2>/dev/null || l=/dev/null  # a card gone read-only: the shell runs nothing it can't redirect
+            (cd $d && export Q2_APP_DIR=$d && exec ./$2) > $l 2>&1
+            echo "exit $?" >> $l
             # demo starts Bluetooth afresh: stock closeBluetooth's daemon/ready-file cleanup and PD20 low,
             # without switchBluetooth's settings writes. Keep the radio module loaded: it also supplies Wi-Fi.
             killall -9 bluetoothd bluealsa rtk_hciattach 2>/dev/null
@@ -418,8 +420,9 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             kill -9 $w 2>/dev/null
         fi
         if [ "$t" ] && ! /usr/bin/q2boot; then
+            # the mount itself: stock's /tmp/mmc_add comes with the whole disk's event too, before the partition's mount
             for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-                [ -e /tmp/mmc_add ] && break
+                grep -q ' /mnt/mmc ' /proc/mounts && break
                 usleep 200000
             done
             # a takeover app's, as addon.c's number() reads takeover=1 and the row lists it

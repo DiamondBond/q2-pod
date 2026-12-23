@@ -56,9 +56,11 @@ def boot_check():
             script = script.replace('usleep 2000000', f'echo late >> {r}/order')  # runs in line here: & is stripped above
             for real in ('killall -9', 'ifconfig', 'wlan0', 'wpa_supplicant', 'udhcpc', 'wifi_connect'): assert real not in script, real
             return script
-        script = host(BOOT_HOOK[1])
+        script = host(BOOT_HOOK[1].replace(b'usleep 200000\n', b'card\n'))  # Boot to's wait for the card: bin/card for each 0.2 s
         for d in ('proc', 'mnt/data', 'mnt/mmc/.rockbox', 'tmp', 'usr/bin', 'release/bin', 'bin'): (r/d).mkdir(parents=True)
         def exe(path, body): (r/path).write_text('#!/bin/sh\n' + body + '\n'); (r/path).chmod(0o755)
+        exe('bin/card', ':')
+        exe('bin/sync', f'echo >> {r}/syncs')  # not the PC's
         exe('bin/usleep', 'sleep $(printf %d.%06d $(($1/1000000)) $(($1%1000000)))')  # the bound's only one left: microseconds as seconds
         # Real host processes/GPIO must never be touched. A failed stand-in also checks that cleanup
         # cannot prevent demo from starting; reset observes whether both stale readiness files are gone.
@@ -133,7 +135,12 @@ def boot_check():
         assert boot(False, False) == ([str(beat), 'demo'], 'beat')
         (r/'proc/mounts').write_text(f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n')
         nested = r/'mnt/mmc/.q2/apps/beat'
-        assert boot(False, False) == ([str(nested), 'demo'], 'beat') and not beat.exists()
+        exe(beat/'q2-beat', f'[ "$PWD" = "$Q2_APP_DIR" ] && wc -l < {r}/syncs >> {r}/started && pwd >> {r}/ran; exit 0')
+        for _ in range(2):  # the folder's new name is on the card before the app runs, once
+            (r/'syncs').write_text('')
+            assert boot(False, False) == ([str(nested), 'demo'], 'beat') and not beat.exists()
+        moved, there = map(int, (r/'started').read_text().split())
+        assert moved == there + 1, (moved, there)
         beat.mkdir()
         exe(beat/'q2-beat', f'pwd >> {r}/ran')
         (beat/'q2app').write_text('takeover=1\n')
@@ -143,6 +150,29 @@ def boot_check():
         (r/'proc/mounts').write_text('')
         shutil.rmtree(beat)
         target.unlink()
+        # The card's marker with nothing mounted yet (stock's script makes it at the whole disk's event): Boot to's app
+        # is waited for until the mount, 15 times at most, and a mounted card isn't
+        card, slot, waits, mounted = launcher.parent, r/'slot', r/'waits', f'/dev/mmcblk0p1 {r}/mnt/mmc vfat rw 0 0\n'
+        (r/'tmp/mmc_add').write_text(''); target.write_text('rockbox')
+        for mount_at, runs, waited in ((3, True, 3), (15, True, 15), (16, False, 15)):
+            exe(launcher, f'pwd >> {r}/ran; exit 0'); manifest.write_text('takeover=1\n'); launcher.rename(launcher.with_name('later'))
+            waits.write_text(''); (r/'proc/mounts').write_text('')
+            exe('bin/card', f'echo >> {waits}; [ $(wc -l < {waits}) -eq {mount_at} ] || exit 0; mv {card}/later {launcher}; '
+                            f'echo "{mounted.strip()}" > {r}/proc/mounts')
+            (r/'ran').write_text(''); shortcuts.write_text('0\n'); (r/'code').write_text('0\n')
+            subprocess.run(['sh', '-c', script], check=True, env=dict(os.environ, PATH=f'{r}/bin:' + os.environ['PATH']))
+            assert (r/'ran').read_text().split() == (rockbox if runs else ['demo']), mount_at
+            assert len(waits.read_text()) == waited, mount_at
+            (card/'later').unlink(missing_ok=True)
+        waits.write_text(''); (r/'proc/mounts').write_text(mounted)
+        assert boot(False, True, 1) == (rockbox, 'rockbox') and not waits.read_text()
+        # A card gone read-only: its log can't be opened (a folder in its place stands in), and the app runs without it
+        app_log = launcher.with_name('q2-rockbox.log')
+        app_log.unlink(); app_log.mkdir()
+        assert boot(False, True, 1) == (rockbox, 'rockbox')
+        target.unlink()
+        assert boot(True, True, 81, 1) == (['demo', *rockbox], False) and not any(app_log.iterdir())
+        app_log.rmdir(); exe('bin/card', ':'); (r/'tmp/mmc_add').unlink(); (r/'proc/mounts').write_text('')
         # a takeover app's row: the app, then Q2 Pod again, as often as it is taken; the flag is gone after
         assert boot(True, True, 81, 1) == (['demo', *rockbox], False)
         assert (r/'mnt/mmc/.rockbox/q2-rockbox.log').read_text() == 'exit 81\n'  # the launcher's log, beside it
