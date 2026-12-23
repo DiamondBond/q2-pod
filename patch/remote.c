@@ -143,8 +143,8 @@ static int key_current(char *key) {
  * copy back after another had revoked it. */
 static int key_read(char *key) {
     int lock = open("/proc/self/exe", 0); /* any file every connection can open */
-    flock(lock, LOCK_EX);
-    int n = key_current(key);
+    if (lock < 0) return -1;
+    int n = flock(lock, LOCK_EX) ? -1 : key_current(key);
     close(lock); /* unlocks it, before the shell would inherit it */
     return n;
 }

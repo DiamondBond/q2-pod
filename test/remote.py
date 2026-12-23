@@ -41,6 +41,11 @@ SHIM = r'''
 
 static int fb = -1;
 
+int flock(int fd, int op) {
+    if (!access(FAIL_LOCK, F_OK)) { errno = ENOLCK; return -1; }
+    return ((int (*)(int, int))dlsym(RTLD_NEXT, "flock"))(fd, op);
+}
+
 int open(const char *path, int flags, ...) {
     int (*real)(const char *, int, ...) = (int (*)(const char *, int, ...))dlsym(RTLD_NEXT, "open");
     mode_t mode = 0;
@@ -157,7 +162,8 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
                         str(pathlib.Path(__file__).resolve().parents[1] / "patch/remote.c"), "-o", str(exe)], check=True)
     build(exe, keyfile, cache, port)
     shim = root / "shim.so"; (root / "shim.c").write_text(SHIM)
-    subprocess.run(["cc", "-shared", "-fPIC", str(root / "shim.c"), "-o", str(shim), "-ldl"], check=True)
+    fail_lock = root / "fail-lock"
+    subprocess.run(["cc", "-shared", "-fPIC", f'-DFAIL_LOCK="{fail_lock}"', str(root / "shim.c"), "-o", str(shim), "-ldl"], check=True)
 
     # --shot writes Q2FB\0, the width, height, stride and size, little-endian, then the page the panel
     # shows: yoffset rows into its double-buffered framebuffer (docs/remote.md, Protocol).
@@ -364,6 +370,10 @@ with tempfile.TemporaryDirectory(prefix="q2-remote-") as td:
         linked = keyfile.rename(root/"linked"); keyfile.symlink_to(linked)
         assert not accepted("fedcba9876543210") and not cache.exists()
         linked.replace(keyfile)
+        # Without the lock a connection must neither use the card's key nor write a copy.
+        fail_lock.touch()
+        assert not accepted("fedcba9876543210") and not cache.exists()
+        fail_lock.unlink()
         # Connections take turns at the key: one that read it just before its removal doesn't put the copy back after
         # another has revoked it. A FIFO in the copy's place holds the first right there.
         os.mkfifo(cache)
