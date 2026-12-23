@@ -25,6 +25,7 @@ builtins = {
 # Editorial picks. A new theme appears automatically, even before it has a caption.
 featured = "cupertino carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
+    "contemporary": "cupertino cupertino-dark atelier studio neo neo-light".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
     "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var carbon".split(),
