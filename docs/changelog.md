@@ -65,6 +65,14 @@
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
   - **System settings → Appearance → [Startup Screen](boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.
   - Security: the programs that open NTFS cards and drives and read JPEG covers, from 2017 and 2009, are rebuilt from current releases: ntfs-3g 2026.12.17 and libjpeg-turbo 3.2.2.
+  - If a library read fails, **Cover Flow** keeps the albums it can show and tries again the next time you open it.
+  - In **EQ → Simple**, touching a slider leaves its value unchanged if the player can’t switch away from Advanced EQ.
+  - The **Volume** label on **Now Playing** follows your menu language.
+  - If the Q2 can’t save **Folder Root** or a change to which streaming services appear, it tells you and keeps the previous setting.
+  - Linking **Last.fm** preserves your other scrobble settings if the card can’t tell the player whether the settings file exists.
+  - The Q2 writes the list of paused **TIDAL** downloads and your ratings backup to the card immediately. If **Repair Playlist** interrupts repairs to **My Favourites**, the ratings copy still gets the corrected paths.
+  - When you remove an app installed in `.q2/apps`, the **App Store** also removes its extra data folder unless a second copy still uses it at the card root.
+  - **Appearance → Theme** now shows a custom theme as active even when it changes only the corners of the selected row.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.
