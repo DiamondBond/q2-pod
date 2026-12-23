@@ -3868,7 +3868,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     audio = patch_player(raw_player, out/'peq', not stock_flac)
     bluealsa = zero_pdr(patch_bluealsa(cat(BLUEALSA)), BLUEALSA)
     (out/'bluealsa').write_bytes(bluealsa)
-    (out/'watchdog').write_bytes(cat(WATCHDOG).replace(*WATCHDOG_SLEEP))
+    (out/'watchdog').write_bytes(once(cat(WATCHDOG), *WATCHDOG_SLEEP, 'Unexpected watchdog script'))
     for address, old, new in ARTIST_ALBUMS:
         patch_word(patched, address, old, new, 'artist detail opens on Albums')
     patch_word(patched, *SHUFFLE_CALL, jal(ps['ringnav_shuffle']),
@@ -4161,7 +4161,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     # 0x5065f4, check_otginfo 0x506b1c), so it carries the build tag and stock V1.39 can be flashed back.
     # About's FW. Version row reads it too (0x4c1220); ringnav_about shows STOCK_VERSION there instead.
     patched = once(patched, b'V1.39\0', version.encode()+b'\0', 'Version literal is not unique')
-    patched = patched.replace(*RTC_WRITE)
+    patched = once(patched, *RTC_WRITE, 'Unexpected RTC write command')
     patched = once(patched, *RTC_READ, 'Unexpected RTC read command')
     patched = once(patched, *WIFI_LPS, 'Unexpected Wi-Fi power save command')
     # toolsCheckItemExist and toolsCheckPlayListExist share 0x5caaec: the callback sets a
