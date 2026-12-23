@@ -11,7 +11,7 @@
   </tr>
   <tr valign="top">
     <td><b>Languages</b></td>
-    <td>The Languages app from the App Store adds 33 languages to System settings → Language, Arabic among them, right to left. The keyboard has pinyin for Chinese and kana pages for Japanese.</td>
+    <td>The Languages app from the App Store adds 33 languages to System settings → Language, including right-to-left Arabic. Choose one of <a href="https://diamondbond.github.io/q2-pod/guide/#keyboard">35 extra keyboard layouts</a>, including Chinese pinyin and Japanese kana, and switch between it and English as you type.</td>
   </tr>
   <tr valign="top">
     <td><b>Wheel</b></td>
@@ -59,7 +59,7 @@
   </tr>
   <tr valign="top">
     <td><b>Lock screen and boot logo</b></td>
-    <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Six wallpapers, a large clock or your own images on the lock screen. Your own JPEG at power-on.</td>
+    <td>At a Glance shows the time, the song and its cover on a colour from the cover or the blurred cover, with slide to unlock. Six wallpapers, a large clock or your own images on the lock screen. For the <a href="boot.md#startup-screen">Startup Screen</a>, choose a JPEG, PNG or silent H.264 MP4 up to five seconds long.</td>
   </tr>
   <tr valign="top">
     <td><b>Bluetooth and AirPods</b></td>

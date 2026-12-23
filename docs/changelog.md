@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.8**:
+  - **Updating from 2.0.5 or earlier?** Q2 Pod moves files into the hidden `.q2` folder. If you might switch back, [back up your card](https://diamondbond.github.io/q2-pod/guide/#update), including hidden files. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - On the **Now Playing** info page, long album names, genres and folder paths now scroll in both layouts.
   - In [**Playback → Channels**](https://diamondbond.github.io/q2-pod/guide/#channels), adjust **Stereo Width** from 50% to 150% in 5% steps or try **Realistic Surround** on headphones with stereo music at 44.1 or 48 kHz and their 2×, 4× and 8× rates. Thanks to Joe0Bloggs and JamesDSP for the room sound. Switching on **Crossfeed** pauses Surround and vice versa.
   - Save **Output gain**, **Crossfeed**, **Realistic Surround** and **Stereo Width** with an EQ preset under **Advanced → Presets → Save editor preset**. Pick it in **Simple → Presets** to switch in one step, even when [both pairs of headphones use the same jack](https://diamondbond.github.io/q2-pod/guide/#eqgear).
@@ -83,7 +84,7 @@
   - If the Q2’s temporary storage is full as a song pauses, stops or changes, the app playing it hears of it as soon as there’s room. Before, your server could keep showing the song as playing.
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
   - If the card fills up while playlist covers are being made, the Q2 tries those covers again once there’s room. Before, the playlists could stay without one.
-  - **System settings → Appearance → [Startup Screen](boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.
+  - **System settings → Appearance → [Startup Screen](https://github.com/DiamondBond/q2-pod/blob/main/docs/boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.
   - Security: the programs that open NTFS cards and drives and read JPEG covers, from 2017 and 2009, are rebuilt from current releases: ntfs-3g 2026.12.17 and libjpeg-turbo 3.2.2.
   - If a library read fails, **Cover Flow** keeps the albums it can show and tries again the next time you open it.
   - In **EQ → Simple**, touching a slider leaves its value unchanged if the player can’t switch away from Advanced EQ.
