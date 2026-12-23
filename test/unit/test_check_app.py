@@ -85,6 +85,56 @@ def test_invalid_or_duplicate_path(path):
         check_app.check('q2-example', package(extra=[path]))
 
 
+@pytest.mark.parametrize('name', ['a:b', 'what?', 'a*', 'a|b', '<a', 'a>', 'a"b', 'x' * 256, 'a:b/file', '🎵' * 128])
+def test_names_the_card_cannot_store(name):
+    with pytest.raises(ValueError, match='cannot store the name'):
+        check_app.check('q2-example', package(extra=['.example/' + name]))
+
+
+@pytest.mark.parametrize('name', ['x' * 255, 'é' * 255, '🎵' * 127, "Señor's [1] & co, 50%; #1 (日本語).txt", 'été/夜.png'])
+def test_long_and_international_names_are_allowed(name):
+    assert check_app.check('q2-example', package(extra=['.example/' + name])) == []
+
+
+def release(method, spoil):
+    """A release whose program is packed with method, its bytes in the ZIP changed by spoil(ZIP, program's first byte, size)."""
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w') as z:
+        z.writestr('.example/q2app', b'name=Example\n')
+        z.writestr('.example/run', b'#!/bin/sh\n')
+        z.writestr('.example/q2-example', bytes(range(256)) * 64, method)
+        info = z.getinfo('.example/q2-example')
+    data = bytearray(stream.getvalue())
+    spoil(data, info.header_offset + 30 + len(info.filename), info.compress_size)
+    return io.BytesIO(data)
+
+
+METHODS = [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA]
+
+
+@pytest.mark.parametrize('method', METHODS)
+def test_every_entry_is_read(method):
+    assert check_app.check('q2-example', release(method, lambda data, at, size: None)) == []
+
+    def damage(data, at, size):
+        data[at + size // 2:at + size // 2 + 8] = b'\xff' * 8
+    with pytest.raises(ValueError, match='Damaged in the ZIP: .example/q2-example|Cannot unpack the ZIP'):
+        check_app.check('q2-example', release(method, damage))
+
+
+def test_an_entry_the_installer_cannot_open_is_refused():
+    def flag(data, at, size):  # encrypted, in the entry's own header and the ZIP's directory
+        data[at - len('.example/q2-example') - 30 + 6] |= 1
+        data[data.rindex(b'PK\x01\x02') + 8] |= 1
+    with pytest.raises(ValueError, match='Cannot unpack the ZIP: .*encrypted'):
+        check_app.check('q2-example', release(zipfile.ZIP_DEFLATED, flag))
+
+    def rename(data, at, size):  # another name in the entry's own header
+        data[at - 1:at] = b'X'
+    with pytest.raises(ValueError, match='Damaged in the ZIP: .example/q2-example'):
+        check_app.check('q2-example', release(zipfile.ZIP_DEFLATED, rename))
+
+
 def test_symlinks_cannot_stand_in_for_card_files():
     link = zipfile.ZipInfo('.example/link')
     link.external_attr = stat.S_IFLNK << 16

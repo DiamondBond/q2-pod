@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check an ordinary card app's release ZIP locally, without extracting or running it."""
 import argparse
+import lzma
 import re
 import stat
 import zipfile
+import zlib
 
 # CARD_RESERVED in patch/peq.h, and the two special ids in patch/netupdate.c.
 RESERVED = {'coverflow', 'downpic', 'q2', 'sldp', 'tidal', 'art-file', 'bt', 'log', 'player', 'playing', 'scan-file',
@@ -32,6 +34,8 @@ def check(repo, path, keep=()):
                     or re.search(r'[\\\x00-\x1f]', entry.orig_filename)
                     or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG, stat.S_IFDIR)):
                 raise ValueError(f'Expected regular files under {folder}/, found {name!r}')
+            if re.search(r'["*:<>?|]', name) or any(len(p.encode('utf-16-le')) > 510 for p in parts):
+                raise ValueError(f'A FAT32 or exFAT card cannot store the name {name!r}')
             rel = '/'.join(parts[1:]).casefold()
             if rel in seen:
                 raise ValueError(f'Duplicate path on the card: {name}')
@@ -43,6 +47,12 @@ def check(repo, path, keep=()):
             item = f'{folder}/{name}'
             if item not in z.namelist() or not z.getinfo(item).file_size:
                 raise ValueError(f'Missing or empty {item}')
+        try:
+            damaged = z.testzip()  # every entry, as the installer's unzip reads it
+        except (OSError, EOFError, RuntimeError, lzma.LZMAError, zlib.error) as error:
+            raise ValueError(f'Cannot unpack the ZIP: {error}') from error
+        if damaged:
+            raise ValueError(f'Damaged in the ZIP: {damaged}')
         required(f'q2-{app}')
         required('q2app')
         if z.getinfo(f'{folder}/q2app').file_size > 510:
