@@ -128,7 +128,7 @@ static unsigned state_text(char *out, unsigned size) {
     key(&t, "albumartist", r ? now_tag(r, REC_ALBUM_ARTIST) : "");
     key(&t, "genre", r ? P(r, REC_GENRE) : "");
     num(&t, "track", "%d", r ? I(r, REC_TRACK) : 0);
-    num(&t, "disc", "%d", r ? I(r, REC_DISC) : 0);
+    num(&t, "disc", "%d", r && type != 0xff13 ? I(r, REC_DISC) : 0); /* a playlist's number there */
     num(&t, "cuestart", "%d", r ? I(r, REC_CUE_START) * 1000 : 0);
     num(&t, "cueend", "%d", r ? I(r, REC_CUE_END) * 1000 : 0);
     num(&t, "sec", "%d", sec);

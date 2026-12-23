@@ -205,6 +205,16 @@ def test_leaving_a_song_for_nothing_loaded_clears_its_numbers_and_its_heart(fw, 
     assert [s[k] for k in keys] == ['0'] * 5
 
 
+@pytest.mark.parametrize('kind, disc', [(0xf001, '2'), (1, '2'), (0xff13, '0')])
+def test_a_playlist_s_number_is_no_disc(fw, mcl, records, kind, disc):
+    """A playlist queue's rows hold the playlist's number where a library row has its disc."""
+    p = Player(fw, mcl, records)
+    p.deques[p.queue][0] = records.song(b'/mnt/mmc/A/x.flac', title=b'T', track=3, disc=2, genre=b'')
+    p.mcl.type = kind
+    s = p.state()
+    assert s['disc'] == disc and s['track'] == '3'
+
+
 def test_a_stream_s_song_has_no_heart_whatever_my_favourites_says(player):
     player.now['fav'], player.mcl.type = 1, 0xf1
     assert player.state()['heart'] == '0'

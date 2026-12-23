@@ -1467,6 +1467,10 @@ static void rotate_rows(void *queue, unsigned at, unsigned left, unsigned right)
         song_copy_words(gap, saved);
     }
 }
+/* A playlist's own queue. Now Playing's Delete (delete_playqueue_file, 0x504b50) takes a song out
+ * of the playlist its row's REC_DISC names. Only that playlist's rows hold it: a library row has
+ * its tag's disc there, 0 or 1 mostly, and those are playlists too. */
+#define PLAYLIST_QUEUE 0xff13
 /* Play Next or Add: the tracks land at pos+1 (next) or the end, and every queue index moves with
  * them. The stock side (deque, shuffle pool, last pick, previous index, gapless preload) is kept
  * whether or not advanced play is on; the preload closes as mclSetPlayMode @0x5c14c0 does, flag -1,
@@ -1476,7 +1480,10 @@ unsigned playback_queue_insert(void *queue, void *add, int next) {
     unsigned at = next && pos < size ? pos + 1 : size;
     if (!n) return at;
     void *pool = P(MCL_POOL, 0);
-    for (unsigned i = 0; i < n; ++i) _deque_push_back(queue, deque_at(add, i));
+    for (unsigned i = 0; i < n; ++i) {
+        _deque_push_back(queue, deque_at(add, i));
+        if (M(MCL_TYPE) == PLAYLIST_QUEUE) I(deque_at(queue, size + i), REC_DISC) = -1; /* none */
+    }
     /* Play Next turns the new rows, the only copies, from the end to at in place: rebuilding the
      * deque held a library-wide queue twice, and two copies of 47,283 songs got demo OOM-killed. */
     if (at < size) {
@@ -1567,7 +1574,9 @@ int playback_move(unsigned from) {
  * history comes the pending Play Next list, npend indices. Version 2 had one run of it, forced and
  * force_end in the header, and restores as the list. Version 4 is version 3's layout for a queue
  * without advanced play (plain): queue order, no history or list, restored without advanced play.
- */
+ * A playlist queue's type has the playlist's number + 1 in its high half, for its rows' REC_DISC.
+ * ponytail: firmware before this refuses such a type, so after a downgrade that queue comes back
+ * once as stock's own resume has it. */
 typedef struct {
     unsigned magic, version, size, checksum, n, pos, elapsed, shuffle, repeat, folder, cursor, hn,
         npend, type;
@@ -1670,6 +1679,7 @@ void playback_save(void) {
     unsigned char *p = (unsigned char *)(seen + n + hn + npend);
     for (unsigned i = 0; i < n; ++i) {
         void *r = deque_at(queue(), i);
+        if (type == PLAYLIST_QUEUE) type |= (unsigned)(I(r, REC_DISC) + 1) << 16;
         const char *path = P(r, REC_PATH);
         unsigned identity[] = { strlen(path) + 1, (unsigned)I(r, REC_CUE_START),
                                 (unsigned)I(r, REC_CUE_END) };
@@ -1678,6 +1688,7 @@ void playback_save(void) {
         memcpy(p, path, identity[0]);
         p += identity[0];
     }
+    ((snapshot *)buf)->type = type;
     unsigned sum = ((snapshot *)buf)->checksum = hash_bytes(FNV_SEED, buf, size);
     int ok = blob_io(QUEUE_FILE, QUEUE_FILE ".tmp", buf, size, 1);
     free(buf);
@@ -1796,10 +1807,13 @@ int ringnav_memory(void *out) {
         h.npend = head[12];
         h.type = head[13];
     }
+    int list = (int)(h.type >> 16) - 1; /* a playlist queue's own, -1 none */
+    h.type &= 0xffff;
+    ok = ok && (list < 0 || h.type == PLAYLIST_QUEUE);
     /* No more songs than playback_save writes: a damaged header asks for no more memory than a
      * real snapshot takes (about 1 MB). */
-    ok = ok && (h.type == 1 || (h.type & 0xf000) == 0xf000) && h.type <= 0xffff && h.n &&
-         h.n <= SAVE_LIMIT && h.pos < h.n && h.cursor < h.n && h.hn <= HISTORY_LIMIT &&
+    ok = ok && (h.type == 1 || (h.type & 0xf000) == 0xf000) && h.n && h.n <= SAVE_LIMIT &&
+         h.pos < h.n && h.cursor < h.n && h.hn <= HISTORY_LIMIT &&
          (h.version == 2 ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
                          : h.npend <= PEND_LIMIT) &&
          h.shuffle < 5 && h.repeat < 6 && h.folder < 2 && h.elapsed <= 0x7fffffff &&
@@ -1868,7 +1882,9 @@ int ringnav_memory(void *out) {
             unsigned kept = 0;
             for (unsigned i = 0; i < h.n; ++i) {
                 if (map[i] == ~0u) continue;
-                _deque_push_back(q, deque_at(all, map[i]));
+                void *r = deque_at(all, map[i]);
+                if (h.type == PLAYLIST_QUEUE) I(r, REC_DISC) = list;
+                _deque_push_back(q, r);
                 map[i] = kept++; /* surviving position in snapshot order */
             }
             ok = kept && deque_size(q) == kept;
