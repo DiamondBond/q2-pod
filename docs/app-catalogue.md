@@ -264,6 +264,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-poker">Poker</a></b></td>
+    <td>Play Texas Hold’em tournaments with play money. Turn the wheel to choose a move or size a bet, then press Centre.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/Carbon-66/Q2-ClassiCube">ClassiCube</a></b></td>
     <td>Build and explore a world of blocks, saved on the card: the wheel turns, a touch stick walks.</td>
     <td></td>
