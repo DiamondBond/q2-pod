@@ -32,7 +32,7 @@ enum {
     BATT_CLASSIC_LIGHT
 }; /* painter[PAINT_BATTERY]: the bar's battery and status marks */
 /* scheme_t.flags: Ivory in Minimal; Crimson; a card theme's own selection, its fill final and its
- * sel_text over a pale one too (card_theme_row) */
+ * sel_text over a pale one too (card_theme_row); Appearance's Custom accent (custom_cache) */
 enum { SCHEME_CARD = 1, SCHEME_RAW_RED = 2, SCHEME_SEL = 4, SCHEME_CUSTOM = 8 };
 enum { SCHEME_DERIVE, SCHEME_LIGHT, SCHEME_DARK }; /* scheme_t.mode */
 enum { NP_IPOD, NP_CENTRED };                      /* theme_t.np_layout */

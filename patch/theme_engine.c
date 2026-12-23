@@ -78,7 +78,7 @@ unsigned ui_ink_raw(unsigned raw) {
     return old;
 }
 
-/* The 0xRRGGBB j/n of the way from one color to another, per channel. Shared with visualizer.c. */
+/* The 0xRRGGBB j/n of the way from one color to another, per channel. */
 unsigned mix(unsigned from, unsigned to, int j, int n) {
     unsigned c = 0;
     for (int s = 0; s < 24; s += 8)
@@ -118,9 +118,10 @@ _Static_assert(__builtin_offsetof(scheme_t, mode) == SCHEME_MODE_OFF, "test/patc
 int geom_val(int v) { return geom_vals[st.geom][v]; }
 int client_h(void) { return 320 - geom_val(V_BAR); }
 /* The Display rows' settings, by ringnav_display's index: 0 Accent, 1 Home (0 Split, 1 Full,
- * 2 Carousel), 2 Battery, 3 Theme, 4 Shortcut, 5 Corners, 6 Light Mode, 7 Smart Awake, 8 Centred
- * Now Playing, 9 Click With Headphones (Controls, under Key Tone), 10 Single Press Scrub, 11 Time
- * in Title; 12 on: a theme's own options, SETTING_OWN + k for theme_keys[k]. */
+ * 2 Carousel), 2 Battery, 3 Theme, 4 Shortcut, 5 Corners, 6 Light Mode, 7 Smart Awake, 8 Now
+ * Playing's Layout and its switches (np_options), 9 Click With Headphones (Controls, under Key
+ * Tone), 10 Single Press Scrub, 11 Time in Title; 12 on: a theme's own options, SETTING_OWN + k for
+ * theme_keys[k]. */
 const char *const setting_keys[] = { "ACCENT",    "HOME",      "BATTERY",     "THEME",
                                      "SHORTCUT",  "ROUNDED",   "LIGHT",       "KEEPLIT",
                                      "NPCENTRED", "KEYTONEHP", "SCRUBSINGLE", "TIMETITLE" };

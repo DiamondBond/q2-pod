@@ -1,6 +1,7 @@
 /* The flat look's shared parts (a theme's pages.own painter flat, flat_pages): its colours, what is
- * on, its bar, and a label on its paper. Each screen's flat painter sits beside Classic's in that
- * screen's file. */
+ * on, its bar, a label on its paper, its prompts (confirm_*_flat) and the hold menu's card
+ * (hold_card_flat). Every other screen's flat painter sits beside Classic's in that screen's
+ * file. */
 #include "navigation.h"
 
 /* Final colours, [0] dark, [1] light: a control at rest, the ink, a quiet line; flat_ink and

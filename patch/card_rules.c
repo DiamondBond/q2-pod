@@ -1,7 +1,7 @@
 /* A card theme's widget rules (docs/internals.md, Themes: Card themes): a Q2 Theme Studio file's
- * page, hide, move, size, font and text lines, read in card_theme_parse's pass as the Studio's
- * reader reads them, card_widgets.inc standing in for its catalogue; applied as Now Playing
- * and the lock screen open, and at each layout of Home, under a theme that takes
+ * page, hide, move, size, font, color, text and volume font lines, read in card_theme_parse's pass
+ * as the Studio's reader reads them, card_widgets.inc standing in for its catalogue; applied as Now
+ * Playing and the lock screen open, and at each layout of Home, under a theme that takes
  * a card theme's look (card_theme_load drops them under any other). And its homeart line, Home's
  * pictures in Split. */
 #include "card_paths.h"
@@ -49,7 +49,8 @@ static const char *const pages[] = { "playing_page", "saverscreen_page", "home_p
  * none), ink its final text colour, box a move's x and y and a size's w and h, words a Home row's
  * (rows[HOME + i]); page: the parse's, its CARD_* + 1, 0 none. homeart's: secs a turn, art its
  * JPEGs' numbers (1 on), arts how many; and its turn: slot the one checked + 1, shown its
- * picture's number (0: refused), url its name. All zero: no rules. */
+ * picture's number (0: refused), url its name. vol_px: volume font's px, 0 none. All zero: no
+ * rules. */
 static struct {
     unsigned char flags[ROWS], font[ROWS], page, arts, art[24], shown, vol_px;
     short box[ROWS][4], secs;
@@ -108,13 +109,15 @@ int card_words(char *to, const char *s, unsigned n) {
  * three), W a row of the page the last page line named that takes the verb, X, Y, W, H and PX
  * whole numbers; anything else is skipped. A page line out of shape names no page, so the lines
  * under it are skipped too. A size is held to the row's box (the art square, 40 up to its box's
- * smaller side; text 12 up to the box's sides), and kept as written on a row that moves but keeps
- * its own size, the box it's centred in; a font to 8..120, 0 or the row's own size clearing
- * it; a move is kept as written, held to the box as it applies; WORDS, the rest of the line, are
- * the row's when clean, else it has none. And homeart SECONDS KINDS, on any page: SECONDS a whole
- * number held to 3..600, KINDS 1 to 24 of j (a JPEG) and g (a GIF, never read), the turns going
- * over the j letters, each keeping its number among them all. Fade, blink and motion lines go to
- * theme_motion_words first. Q2 Pod's color W #rrggbb gives a Now Playing label its own ink. */
+ * smaller side; else text 12, a bar 4 and a page 40, up to the box's sides), and kept as written on
+ * a row that moves but keeps its own size, the box it's centred in; a font to 8..120, 0 or the
+ * row's own size clearing it; a move is kept as written, held to the box as it applies; WORDS, the
+ * rest of the line, are the row's when clean, else it has none. And homeart SECONDS KINDS, on any
+ * page: SECONDS a whole number held to 3..600, KINDS 1 to 24 of j (a JPEG) and g (a GIF, never
+ * read), the turns going over the j letters, each keeping its number among them all.
+ * theme_motion_words (fade, blink, grow, motion) and theme_pictures_words (playing slide, cover
+ * spin) see each line first. Q2 Pod's color W #rrggbb gives a Now Playing label its own ink, and
+ * its volume font PX, 8 to 28, on any page, is the volume readout's size. */
 void card_rule_line(const char *q) {
     static const struct {
         char verb[6];
@@ -358,11 +361,12 @@ static int pin(widget_t *win, widget_t *w) {
  * lockscreen_init, after big_clock: page's rules on its window, once. A size is the rule's,
  * or, on a row that keeps its own, the box the Studio drew it in, the widget centred in
  * it; a move, or the place a size alone leaves, is held to the row's box, its parent's laid-out
- * size (the art's parent is still 100x100 here, before the first layout); a font is held to the
- * label's height, on every state (the labels are disabled) and in _card_px for paint_caps; a move
- * or size shows a row the asset hides (CR_SHOW); a hide is unseen and untouchable.
- * The art's glyph (its tap) and spinner follow it: centred on it again, the spinner a child of the
- * window, and the glyph hidden with it. */
+ * size (the art's parent is still 100x100 here, before the first layout), but down to the open
+ * window's foot for a widget on Centred's window, and the slide's for the art, the quality line and
+ * the rest of Centred's; a font is held to the label's height, on every state (the labels are
+ * disabled) and in _card_px for paint_caps; a move or size shows a row the asset hides (CR_SHOW); a
+ * hide is unseen and untouchable. The art's glyph (its tap) and spinner follow it: centred on it
+ * again, the spinner a child of the window, and the glyph hidden with it. */
 void card_rules_apply(widget_t *win, int page) {
     if (!win || !(st.card_rules >> page & 1)) return;
     int centred = page == CARD_PLAYING && st.np_open_layout == NP_CENTRED;

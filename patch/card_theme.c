@@ -121,15 +121,16 @@ int card_theme_pair(const char *text, char *id) {
     }
     return page_half(bg);
 }
+static void drop(int all);
 /* text (n bytes) into ct when whole: the lines as Q2 Theme Studio writes them, "accent #rrggbb",
  * "color bg #rrggbb" (hex in either case) and "battery icon|percent|both|inside", level 2's
  * "color text|muted|select|select-text|bar|bar-text|line #rrggbb" and "caps bar", "caps home",
  * each ending the line (CRLF too), the last of each, and the widget rules' (card_rule_line); any
  * other line (name, a newer verb, one with a tab, another space or a CR that isn't before its LF)
- * is skipped, as the Studio's reader skips it. And two lines of Q2 Pod's own, which that reader
- * skips: "accent #rrggbb NAME", each of them (listed), and "corners R X Y" (card_theme_corners).
- * 0 when refused. */
-static void drop(int all);
+ * is skipped, as the Studio's reader skips it. And Q2 Pod's own: "accent #rrggbb NAME", each of
+ * them (listed), "corners R X Y" (card_theme_corners), and the color raw, switch, list mark,
+ * backdrop, icon, home mark, panel and playing lines below. The rules' and playing's are read only
+ * under a theme that takes a card theme's colours. 0 when refused. */
 static int card_theme_parse(char *text, unsigned n) {
     static const char *const styles[] = { "battery icon", "battery percent", "battery both",
                                           "battery inside" };
@@ -539,8 +540,7 @@ int card_theme_muted(unsigned *color) {
     *color = (*color & 0xff000000u) | (RGBA(palette()->col[C_MUTED] & 0xffffff) & 0xffffff);
     return 1;
 }
-/* paint_caps, for Minimal's Home rows not selected: the stated muted as fitted (1 << 24 |
- * 0xRRGGBB, final); 0 none. */
+/* The stated muted as fitted: 1 << 24 | 0xRRGGBB, final (the flip would map it again); 0 none. */
 unsigned card_theme_quiet(void) { return palette()->col[C_MUTED]; }
 /* 1 when monochrome icons apply (icon mono / icon #rrggbb), 0 when icon color, else def. */
 int card_theme_icons_mono(int def) {
@@ -749,8 +749,8 @@ int card_theme_head(char *text, unsigned n, char *name) {
             if (themes[t].card_colors && !strcasecmp(base, themes[t].name)) return t;
     return -1;
 }
-/* What Appearance → Theme ticks for this start: 2 the pick, 1 the Studio's copy (its colours,
- * capitals or rules kept, as load left them), 0 the built-in. */
+/* What Appearance → Theme ticks for this start: 2 the pick, 1 the Studio's copy (its look or
+ * rules kept, as load left them), 0 the built-in. */
 int card_theme_on(void) { return ct.store ? 2 : (look_used() | st.card_rules | card_home) != 0; }
 /* The Theme row's: the pick's name, else the theme's. */
 const char *card_theme_name(void) { return ct.store ? ct.name : theme()->name; }

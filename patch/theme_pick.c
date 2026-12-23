@@ -1,12 +1,15 @@
 /* Appearance → Theme's installed themes (settings.c ringnav_display, after the built-ins): each
- * folder .q2/themes/<id> on the card (id as a card app's, valid_id) whose theme.txt is one to
- * pick (card_theme_head: whole, a name, and a base that takes a card theme's colours), by its name;
+ * folder .q2/themes/<id> on the card (or Q2Pod/themes/<id>, until it is moved; id as a card app's,
+ * valid_id) whose theme.txt is one to pick (card_theme_head: whole, a name, and a base that takes a
+ * card theme's colours), by its name;
  * then "Theme" while the Studio's file applies, or is on the card beside a pick. The row ticked
  * is what this start runs (card_theme_on): the pick (IPOD THEME_ID names it), else "Theme", else
  * the built-in. A pick copies the theme's files to /mnt/data (copies), names it in THEME_ID, writes
  * its base as THEME with its preset, then its home and clock lines (pick_lines), and restarts
  * (card_theme_load reads the copy). "Theme" ends a pick and restarts. The App Store's worker
  * keeps the pick's copies in step with its theme (theme_sync, theme_removing).
+ * Variant's rows (theme_variant_rows) pick among a collection's variants, merged over its theme.txt
+ * (variant_text), and a pair's partner is copied beside the pick (CT_PAIR).
  * ponytail: rows in readdir's order, unsorted, as the Language page's. */
 #include "card_paths.h"
 #include "navigation.h"
