@@ -3696,119 +3696,9 @@ def write_update(out, meta, blobs):
         staged.replace(out/'update.tar')
         return digest
 
-def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
-    check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
-    version = TAG
-    check(re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9._-]+', repo), f'{repo}: not a GitHub owner/name')  # a C string
-    out.mkdir(parents=True, exist_ok=True)
-    check(not (out/'update.tar').exists(), 'Output already exists; use a fresh --out directory')
-    if dev:
-        dev = dev_build()
-        version = dev_tag(dev)
-    source = source_sha256()
-    raw = zip_path.read_bytes()
-    check(sha(raw) == ZIP_SHA, 'Unsupported ZIP: SHA-256 differs from audited original')
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        tarbytes = z.read('Q2 Firmware V1.39/update.tar')
-    with tarfile.open(fileobj=io.BytesIO(tarbytes)) as t:
-        meta = t.getmembers()
-        check([m.name for m in meta] == ['firmware_v20.info','recovery-update',
-              'recovery-update/xImage','recovery-update/rootfs.squashfs'], 'Unexpected package members')
-        blobs = {m.name:need(t.extractfile(m), f'Unreadable {m.name}').read() for m in meta if m.isfile()}
-    info = blobs['firmware_v20.info'].decode().splitlines()
-    check(info[:2] == ['Shanling Q2', STOCK_VERSION], 'Wrong model/version')
-    sq = out/'stock.squashfs'; sq.write_bytes(blobs.pop('recovery-update/rootfs.squashfs'))
-    del raw, tarbytes, t, z
-    # Extract once. Editing an inode must not copy the entire filesystem with it, and the
-    # original bytes must remain available for the manifest until all replacements are made.
-    pseudo = out/'root.pseudo'
-    run('unsquashfs', '-processors', '1', '-pf', pseudo, sq)
-    with pseudo.open('r+b') as f:
-        contents = mmap(f.fileno(), 0)
-    p, files = pseudo_files(contents)
-    data_start = len(p)
-    def cat(path):
-        if path in files: return contents[files[path]]
-        return subprocess.check_output(['unsquashfs', '-processors', '1', '-cat', str(sq), path])  # links
-    def once(data, old, new, message): check(data.count(old) == 1, message); return data.replace(old, new)
-    raw_demo = cat('release/bin/demo')
-    check(raw_demo.count(b'\0/tmp/.tmp_picture\0') == 1, "covers: stock's embedded picture is no longer /tmp/.tmp_picture, which embedded_big names")
-    check(word(raw_demo, 0x5c3cdc) == word(raw_demo, 0x5beb90) == 0x24060600,  # addiu a2, zero, 0x600: the memset of each
-          "playback: stock's player no longer copies a song's path into 0x600 bytes, which player_no_room's bound rests on")
-    (out/'libc-2.28.so').write_bytes(cat('lib/libc-2.28.so'))
-    btctl = cat('usr/lib/libbtctl.so')
-    check(sha(btctl) == 'e2f44ff0ef579b4f7096da251daf0a92bdca91b9d37d3adf9d976a261151d81f',
-          'Unexpected Bluetooth control library for the pairing reply loop')
-    (out/'libbtctl.so').write_bytes(btctl)
-    # Every allowlisted context must be a window name. The runtime name is the root "name"
-    # property of the UI asset, not the asset path, so check the stock rootfs assets directly:
-    # a prefix-trimmed typo cannot silently disable a screen this way.
-    from ipod import (AUDIT, ARTIST_ALBUMS, SETTINGS_ICONS, inc, UI_ASSETS, patch_asset,
-                      QUIET_ICONS, quiet_icon, imagemagick, patch_code, CLOSE_LOAD, DUMMY_LOAD, patch_style, patch_word, branch, settings_icon,
-                      STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_BAR,
-                      PLAYING_PAGE, playing_stock,
-                      set_assets, STOCK_ROWS, time_widths, NP_CENT_TIME_WS, NP_TIMES_PX)
-    contexts = re.findall(r'"([^"]+)"', (ROOT/'patch/contexts.inc').read_text())
-    check(contexts, 'No navigation contexts audited')
-    windows, chinese = set(), set()  # chinese: the UI assets english_ui rewrites
-    listing = run('unsquashfs', '-processors', '1', '-l', sq).splitlines()
-    for line in listing:
-        found = re.search(r'/raw/ui/(.+)\.bin$', line)
-        if not found: continue
-        rel = found.group(1)
-        data = cat('release/assets/default/raw/ui/'+rel+'.bin')
-        if CJK.search(data.decode('utf-8', 'replace')) and 'release/assets/default/raw/ui/'+rel+'.bin' not in STOCK_EQ + STOCK_PAGES:
-            chinese.add(rel + '.bin')  # the stock EQ pages go, and the pages not offered
-        i = data.find(b'name\x00')
-        name = data[i+5:data.find(b'\x00', i+5)].decode('utf-8', 'replace') if i >= 0 else ''
-        windows.add(name or rel.split('/')[-1])
-        # iPod pre-sizes the settings icons, so no UI asset may name one (only native settings code does).
-        for icon in SETTINGS_ICONS:
-            check(icon.removesuffix('.png').encode() + b'\0' not in data, f'{rel}: names settings icon {icon}')
-    check(windows, 'No UI assets in the stock rootfs')
-    for name in contexts:
-        check(name in windows | PAYLOAD_WINDOWS, f'Context {name} is not a window name in the stock rootfs')
-    demo = out/'stock-demo'; demo.write_bytes(raw_demo)
-    symbol_table = run('readelf', '-Ws', demo)
-    syms = symbols(demo, symbol_table)
-    for name, address in APP_URL_CALLS.items():
-        check(syms.get(name) == address, f'{name}: not at {address:#x} in the stock demo')
-    syms.update(PRIVATE_FUNCTIONS)
-    lw = {n: 0x8f990000 | o & 0xffff for n, o in got(demo, syms).items()}  # lw $t9, a slot's offset($gp)
-    bold, bold_ranges = bold_font()
-    classic_light, classic_light_ranges = classic_light_font()
-    strings = set()  # stock's string tables' characters: the cut keeps every one (CJK_KEEP)
-    for line in listing:
-        found = re.search(r'/raw/strings/(.+\.bin)$', line)
-        if found: strings |= string_chars(cat('release/assets/default/raw/strings/' + found.group(1)))
-    cjk_default, cjk_pack, cjk_macro = cjk_fonts(font_letters(font_quotes(cat(FONT))), strings)
-    check(time_widths(io.BytesIO(cjk_default), NP_TIMES_PX) == NP_CENT_TIME_WS, "NP_CENT_TIME_W1, _W2, _W != the times' measures")
-    (out/'cjk.ttf').write_bytes(cjk_pack)
-    for name in GLOBALS:
-        check(re.search(rf'\b1\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
-                        symbol_table, re.M), f'{name}: byte global size mismatch')
-    for name, size in CONTEXT_DATA.items():
-        check(re.search(rf'\b{size}\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
-                        symbol_table, re.M), f'{name}: context data size mismatch')
-    from theme import builtins, emit, geometry_sets
-    themes = builtins()
-    (out/'stock.h').write_text(stock_header({name: f'0x{syms[name]:x}u' for name in CONTEXT_DATA},
-                                            [bold_ranges, classic_light_ranges, GLYPH_FALLBACK_MACRO, cjk_macro], themes, dev, repo))
-    set_pages, redirects = {}, {}
-    ui = 'release/assets/default/raw/ui/'
-    for i, g in enumerate(geometry_sets(themes)[1:], 1):
-        for path, data in set_assets(cat, g).items():
-            folder, _, base = path.rpartition('/')
-            like = f'{folder}/{base.removeprefix(g.name + "_")}'
-            rel = like.removeprefix('release/assets/default/raw/ui/')
-            set_pages[path] = (like, english_ui(rel, data) if rel in chinese else data)
-            redirects[rel.removesuffix('.bin')] = redirects.get(rel.removesuffix('.bin'), 0) | 1 << i
-    check('kb_default_t9' not in redirects, "A set's own keyboard: the load hook opens kb_kana over it for Japanese")
-    emit(themes, out, redirects)
-    ps = compile_payload(out)
-    payload = (out/'patch.bin').read_bytes()
-    check_layout(payload, ps)
-    check_kana(raw_demo, lw, syms)
+def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
+    """demo with every hook and patched word, before its strings are changed and the payload appended, and patch_code's changes."""
+    from ipod import ARTIST_ALBUMS, AUDIT, CLOSE_LOAD, DUMMY_LOAD, branch, inc, patch_code, patch_word
     patched = bytearray(raw_demo)
     patch_timezones(patched)
     patch_filter_page(patched)
@@ -3860,12 +3750,6 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                'startup accepts built-in wallpapers')
     patch_word(patched, 0x5091d0, 0x0320f809, jal(ps['lockscreen_access']),
                'wallpaper list accepts built-in wallpapers')
-    from peq import patch_player
-    raw_player = cat('usr/bin/hciplayer')
-    audio = patch_player(raw_player, out/'peq', not stock_flac)
-    bluealsa = zero_pdr(patch_bluealsa(cat(BLUEALSA)), BLUEALSA)
-    (out/'bluealsa').write_bytes(bluealsa)
-    (out/'watchdog').write_bytes(once(cat(WATCHDOG), *WATCHDOG_SLEEP, 'Unexpected watchdog script'))
     for address, old, new in ARTIST_ALBUMS:
         patch_word(patched, address, old, new, 'artist detail opens on Albums')
     patch_word(patched, *SHUFFLE_CALL, jal(ps['ringnav_shuffle']),
@@ -4154,6 +4038,128 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         off = fileoff(raw_demo, int(address, 16))
         check(raw_demo[off:off+4].hex() == original, f'{address}: unexpected event ABI instruction')
     code_changes = patch_code(patched, ps)
+    return patched, code_changes
+
+def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragma: no mutate block
+    check(dev or version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
+    version = TAG
+    check(re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9._-]+', repo), f'{repo}: not a GitHub owner/name')  # a C string
+    out.mkdir(parents=True, exist_ok=True)
+    check(not (out/'update.tar').exists(), 'Output already exists; use a fresh --out directory')
+    if dev:
+        dev = dev_build()
+        version = dev_tag(dev)
+    source = source_sha256()
+    raw = zip_path.read_bytes()
+    check(sha(raw) == ZIP_SHA, 'Unsupported ZIP: SHA-256 differs from audited original')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        tarbytes = z.read('Q2 Firmware V1.39/update.tar')
+    with tarfile.open(fileobj=io.BytesIO(tarbytes)) as t:
+        meta = t.getmembers()
+        check([m.name for m in meta] == ['firmware_v20.info','recovery-update',
+              'recovery-update/xImage','recovery-update/rootfs.squashfs'], 'Unexpected package members')
+        blobs = {m.name:need(t.extractfile(m), f'Unreadable {m.name}').read() for m in meta if m.isfile()}
+    info = blobs['firmware_v20.info'].decode().splitlines()
+    check(info[:2] == ['Shanling Q2', STOCK_VERSION], 'Wrong model/version')
+    sq = out/'stock.squashfs'; sq.write_bytes(blobs.pop('recovery-update/rootfs.squashfs'))
+    del raw, tarbytes, t, z
+    # Extract once. Editing an inode must not copy the entire filesystem with it, and the
+    # original bytes must remain available for the manifest until all replacements are made.
+    pseudo = out/'root.pseudo'
+    run('unsquashfs', '-processors', '1', '-pf', pseudo, sq)
+    with pseudo.open('r+b') as f:
+        contents = mmap(f.fileno(), 0)
+    p, files = pseudo_files(contents)
+    data_start = len(p)
+    def cat(path):
+        if path in files: return contents[files[path]]
+        return subprocess.check_output(['unsquashfs', '-processors', '1', '-cat', str(sq), path])  # links
+    def once(data, old, new, message): check(data.count(old) == 1, message); return data.replace(old, new)
+    raw_demo = cat('release/bin/demo')
+    check(raw_demo.count(b'\0/tmp/.tmp_picture\0') == 1, "covers: stock's embedded picture is no longer /tmp/.tmp_picture, which embedded_big names")
+    check(word(raw_demo, 0x5c3cdc) == word(raw_demo, 0x5beb90) == 0x24060600,  # addiu a2, zero, 0x600: the memset of each
+          "playback: stock's player no longer copies a song's path into 0x600 bytes, which player_no_room's bound rests on")
+    (out/'libc-2.28.so').write_bytes(cat('lib/libc-2.28.so'))
+    btctl = cat('usr/lib/libbtctl.so')
+    check(sha(btctl) == 'e2f44ff0ef579b4f7096da251daf0a92bdca91b9d37d3adf9d976a261151d81f',
+          'Unexpected Bluetooth control library for the pairing reply loop')
+    (out/'libbtctl.so').write_bytes(btctl)
+    # Every allowlisted context must be a window name. The runtime name is the root "name"
+    # property of the UI asset, not the asset path, so check the stock rootfs assets directly:
+    # a prefix-trimmed typo cannot silently disable a screen this way.
+    from ipod import (AUDIT, SETTINGS_ICONS, UI_ASSETS, patch_asset,
+                      QUIET_ICONS, quiet_icon, imagemagick, patch_style, settings_icon,
+                      STATUS_ICONS, status_icon, row_icon, pane_icon, ART_PLACEHOLDERS, sized_art, PLAYING_STOCK, PLAYING_BAR,
+                      PLAYING_PAGE, playing_stock,
+                      set_assets, STOCK_ROWS, time_widths, NP_CENT_TIME_WS, NP_TIMES_PX)
+    contexts = re.findall(r'"([^"]+)"', (ROOT/'patch/contexts.inc').read_text())
+    check(contexts, 'No navigation contexts audited')
+    windows, chinese = set(), set()  # chinese: the UI assets english_ui rewrites
+    listing = run('unsquashfs', '-processors', '1', '-l', sq).splitlines()
+    for line in listing:
+        found = re.search(r'/raw/ui/(.+)\.bin$', line)
+        if not found: continue
+        rel = found.group(1)
+        data = cat('release/assets/default/raw/ui/'+rel+'.bin')
+        if CJK.search(data.decode('utf-8', 'replace')) and 'release/assets/default/raw/ui/'+rel+'.bin' not in STOCK_EQ + STOCK_PAGES:
+            chinese.add(rel + '.bin')  # the stock EQ pages go, and the pages not offered
+        i = data.find(b'name\x00')
+        name = data[i+5:data.find(b'\x00', i+5)].decode('utf-8', 'replace') if i >= 0 else ''
+        windows.add(name or rel.split('/')[-1])
+        # iPod pre-sizes the settings icons, so no UI asset may name one (only native settings code does).
+        for icon in SETTINGS_ICONS:
+            check(icon.removesuffix('.png').encode() + b'\0' not in data, f'{rel}: names settings icon {icon}')
+    check(windows, 'No UI assets in the stock rootfs')
+    for name in contexts:
+        check(name in windows | PAYLOAD_WINDOWS, f'Context {name} is not a window name in the stock rootfs')
+    demo = out/'stock-demo'; demo.write_bytes(raw_demo)
+    symbol_table = run('readelf', '-Ws', demo)
+    syms = symbols(demo, symbol_table)
+    for name, address in APP_URL_CALLS.items():
+        check(syms.get(name) == address, f'{name}: not at {address:#x} in the stock demo')
+    syms.update(PRIVATE_FUNCTIONS)
+    lw = {n: 0x8f990000 | o & 0xffff for n, o in got(demo, syms).items()}  # lw $t9, a slot's offset($gp)
+    bold, bold_ranges = bold_font()
+    classic_light, classic_light_ranges = classic_light_font()
+    strings = set()  # stock's string tables' characters: the cut keeps every one (CJK_KEEP)
+    for line in listing:
+        found = re.search(r'/raw/strings/(.+\.bin)$', line)
+        if found: strings |= string_chars(cat('release/assets/default/raw/strings/' + found.group(1)))
+    cjk_default, cjk_pack, cjk_macro = cjk_fonts(font_letters(font_quotes(cat(FONT))), strings)
+    check(time_widths(io.BytesIO(cjk_default), NP_TIMES_PX) == NP_CENT_TIME_WS, "NP_CENT_TIME_W1, _W2, _W != the times' measures")
+    (out/'cjk.ttf').write_bytes(cjk_pack)
+    for name in GLOBALS:
+        check(re.search(rf'\b1\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
+                        symbol_table, re.M), f'{name}: byte global size mismatch')
+    for name, size in CONTEXT_DATA.items():
+        check(re.search(rf'\b{size}\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
+                        symbol_table, re.M), f'{name}: context data size mismatch')
+    from theme import builtins, emit, geometry_sets
+    themes = builtins()
+    (out/'stock.h').write_text(stock_header({name: f'0x{syms[name]:x}u' for name in CONTEXT_DATA},
+                                            [bold_ranges, classic_light_ranges, GLYPH_FALLBACK_MACRO, cjk_macro], themes, dev, repo))
+    set_pages, redirects = {}, {}
+    ui = 'release/assets/default/raw/ui/'
+    for i, g in enumerate(geometry_sets(themes)[1:], 1):
+        for path, data in set_assets(cat, g).items():
+            folder, _, base = path.rpartition('/')
+            like = f'{folder}/{base.removeprefix(g.name + "_")}'
+            rel = like.removeprefix('release/assets/default/raw/ui/')
+            set_pages[path] = (like, english_ui(rel, data) if rel in chinese else data)
+            redirects[rel.removesuffix('.bin')] = redirects.get(rel.removesuffix('.bin'), 0) | 1 << i
+    check('kb_default_t9' not in redirects, "A set's own keyboard: the load hook opens kb_kana over it for Japanese")
+    emit(themes, out, redirects)
+    ps = compile_payload(out)
+    payload = (out/'patch.bin').read_bytes()
+    check_layout(payload, ps)
+    check_kana(raw_demo, lw, syms)
+    patched, code_changes = patch_demo(raw_demo, ps, syms, lw)
+    from peq import patch_player
+    raw_player = cat('usr/bin/hciplayer')
+    audio = patch_player(raw_player, out/'peq', not stock_flac)
+    bluealsa = zero_pdr(patch_bluealsa(cat(BLUEALSA)), BLUEALSA)
+    (out/'bluealsa').write_bytes(bluealsa)
+    (out/'watchdog').write_bytes(once(cat(WATCHDOG), *WATCHDOG_SLEEP, 'Unexpected watchdog script'))
     # Single shared version literal: the updater refuses an equal firmware_v20.info version (update_firmware
     # 0x5065f4, check_otginfo 0x506b1c), so it carries the build tag and stock V1.39 can be flashed back.
     # About's FW. Version row reads it too (0x4c1220); ringnav_about shows STOCK_VERSION there instead.
