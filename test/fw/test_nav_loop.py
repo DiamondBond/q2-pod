@@ -706,13 +706,13 @@ def test_the_cards_volume_is_its_largest_partition(fw, parts, dev):
 
 
 @pytest.mark.parametrize('fails, mounted, gone, tries', [(0, 1, 0, 1), (99, 0, 0, 1), (3, 1, 0, 4), (99, 1, 3, 3),
-                                                        (99, 1, 0, 20)])
+                                                        (99, 1, 0, 20), (0, 2, 0, 2), (3, 2, 0, 5)])
 def test_the_cards_unmount_retries_then_remounts_read_only_and_detaches(fw, fails, mounted, gone, tries):
     """A sync, then stock's command each 100 ms while the card is still in /proc/mounts (gone: the try it leaves
     after), up to 20 tries; then the holders' record, the read-only remount, a sync and umount -l, whose result is
-    returned."""
+    returned. mounted: two are partitions of one size, the second over the first, and a try takes off one."""
     mounts = Mounts(fw, Files(fw), mounted)
-    log, left = [], [fails]
+    log, left, layers = [], [fails], [mounted]
     def system(cmd, *_):
         cmd = C.string_at(cmd).decode()
         log.append(cmd)
@@ -720,7 +720,11 @@ def test_the_cards_unmount_retries_then_remounts_read_only_and_detaches(fw, fail
             left[0] -= 1
             if fails - left[0] == gone:
                 mounts.set(False)
-            return int(left[0] >= 0)
+            if left[0] >= 0:
+                return 1
+            layers[0] -= 1
+            mounts.set(layers[0] > 0)
+            return 0
         return 7 if cmd == 'umount -l /mnt/mmc' else 0
     fw.mock('fw_system', system)
     fw.mock('fw_usleep', lambda us, *_: log.append(us))
