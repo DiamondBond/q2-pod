@@ -75,7 +75,13 @@ path_from() { # source
 }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037'; }
-card_mounted() { grep -q " $CARD " /proc/mounts 2>/dev/null; }
+# A computer has the card before the Q2 unmounts it, and a change made here then would be a second writer's.
+# The USB gadget's LUN names the card with any cable in, a wall charger's too, until an eject; only a
+# computer configures the gadget, the state stock's g_usblink_status 2 reads. USB DAC has no such LUN.
+LUN=/sys/kernel/config/usb_gadget/storage_demo/functions/mass_storage.msg/lun.0/file
+UDC=/sys/class/udc/13500000.otg/state
+exported() { [ "$(cat "$UDC" 2>/dev/null)" = configured ] && [ -n "$(cat "$LUN" 2>/dev/null)" ]; }
+card_mounted() { grep -q " $CARD " /proc/mounts 2>/dev/null && ! exported; }
 
 # Defence in depth past validate()'s purely lexical check. Resolve the deepest EXISTING ancestor of
 # the target with realpath (which follows symlinks) and require the real location to still be under
@@ -311,6 +317,7 @@ case $name in
     # What is left of the request is the file's bytes and then "\r\n--bnd--\r\n".
     rest=$((CONTENT_LENGTH - used)); slen=$((${#bb} + 6))
     [ "$rest" -ge "$slen" ] || fail 400 Bad
+    card_mounted || fail 507 NoCard                    # the lines above came at the client's pace too
     mkdir -p -- "$dir" 2>/dev/null
     up=$CARD/.q2upload; mkdir -p "$up" 2>/dev/null     # on the card (hidden dotdir), so the rename below is one filesystem's
     # Reap work files an earlier upload left behind when it was killed before its trap ran (client
@@ -342,6 +349,7 @@ case $name in
     # may Network Update's part, or a folder may have been made here. What stays open is the moment
     # between these tests and mv's rename. ponytail: that moment stays open for update.tar too; a rename
     # that checks the name itself would close it, which busybox mv can't.
+    card_mounted || fail 507 NoCard                    # a computer took the card as the last bytes came
     hidden "$dest" && fail 400 Bad
     firmware "$dir" "$fname" && fail 400 Bad
     [ -d "$dest" ] && fail 400 Bad

@@ -465,7 +465,7 @@ m=PlArtMachine(); url=m.alloc(600)
 m.call(address=payload_syms['playlist_art_refresh'],args=(0,0,0,0),gap=0)
 assert m.call(address=payload_syms['playlist_art'],args=(3,m.string('Mix'),1,url),stack=(600,),gap=0)==0
 assert not m.sql and m.threads==1 and m.get(payload_syms['pl']+20)==1; passed()
-m.call(address=HOOKS['usbmode_page_init'][0],args=(0,0,0,0),gap=0)
+m.mock('system@GLIBC_2.0'); m.call(address=HOOKS['usbmode_page_init'][0],args=(0,0,0,0),gap=0)
 assert m.order==[('join',0x77),('stock',0)],m.order
 m.usb=1; m.call(address=payload_syms['playlist_art_refresh'],args=(0,0,0,0),gap=0)
 assert m.call(address=payload_syms['playlist_art'],args=(3,m.string('Mix'),1,url),stack=(600,),gap=0)==0

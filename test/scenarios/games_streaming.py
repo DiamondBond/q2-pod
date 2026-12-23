@@ -919,9 +919,9 @@ m=SlskMachine(); m.open(); m.answer('ok','refresh','',SMENU); m.destroy(m.page);
 m.on_sleep=lambda: m.files.pop(SPID,None) if m.now>=t0+300 else None; t0=m.now; m.systems=[]
 tramp=int(manifest['patch_symbols']['stock_usbmode_trampoline'],16); m.handlers[tramp]='stock_usbmode'; m.u.hook_add(UC_HOOK_CODE,m.hook,begin=tramp,end=tramp)
 m.call(address=HOOKS['usbmode_page_init'][0],args=(0x55,0x66,0,0),gap=0,count=5_000_000); m.on_sleep=None
-names=[c[0] for c in m.calls]
-assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek'] and names.index('stock_usbmode')>names.index('sleep_ms') and SPID not in m.files,(m.systems,names[-12:])
-m.open_pages={'usbmode_page'}; m.poll(); assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek']
+names=[c[0] for c in m.calls]; usb_ends=['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek','killall -q head']  # the app's loop, then a Wi-Fi transfer's upload
+assert m.systems==usb_ends and names.index('stock_usbmode')>names.index('sleep_ms') and SPID not in m.files,(m.systems,names[-12:])
+m.open_pages={'usbmode_page'}; m.poll(); assert m.systems==usb_ends
 m.files['/proc/mounts']=bytearray(b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')
 m.open_pages=set(); m.poll(); assert m.systems[-1]=='Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run'; passed()
 # Stock's own USB storage branch (usbmode_page_init, from its g_usbmode test to where Audio and DAC joins it): its unmount

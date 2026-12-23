@@ -1323,7 +1323,8 @@ def test_an_app_whose_pid_file_names_the_player_has_root_stop_only_apps(w, end):
         w.usb()
     else:
         w.fn('addon_stop', None)()
-    assert sorted(w.shell.ran[ran:]) == ['kill 321 2>/dev/null || rm -f /tmp/q2-bar', 'rm -f /tmp/q2-foo']
+    uploads = ['killall -q head'] * (end == 'usb-storage')  # and a Wi-Fi transfer's upload
+    assert sorted(w.shell.ran[ran:]) == ['kill 321 2>/dev/null || rm -f /tmp/q2-bar', *uploads, 'rm -f /tmp/q2-foo']
     assert not {'/tmp/q2-foo', '/tmp/q2-bar'} & set(w.card.files) and w.clock.ms - since <= 50
 
 

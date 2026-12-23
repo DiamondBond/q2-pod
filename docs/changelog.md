@@ -39,6 +39,7 @@
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - If the Q2’s temporary storage is full when the audio output or volume changes, an app that plays its own sound still knows where to play. The Q2 now keeps the last output it told the app and tries again.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
+  - Connecting **USB Storage** during a **Wi-Fi Transfer** upload now ends the upload first. Before, the Q2 could keep writing it to the card while the computer was using the card, which can damage files. Send the file again afterwards.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
   - If a card app that runs without root access uses up the Q2’s memory, the system now stops the app first. It could stop the player instead, which restarts the Q2.
   - If the card can’t tell the player whether the scrobble log exists, the player keeps earlier listens. An empty log at the card’s root stays in use after a failed write.
