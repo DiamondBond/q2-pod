@@ -23,9 +23,9 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "cupertino carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
-    "contemporary": "cupertino cupertino-dark atelier studio neo neo-light".split(),
+    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
     "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var carbon".split(),
@@ -37,6 +37,8 @@ captions = {
     "classic-modern": "Classic menus with flat controls and Quick Settings.",
     "cupertino": "Inter lettering on soft white, with a rose selection and centred album art.",
     "cupertino-dark": "Inter lettering on charcoal, with a plum selection and centred album art.",
+    "cupertino-32": "Split Home puts album art beside the menu on soft white. The 32 px rows fit nine entries on the Library menu.",
+    "cupertino-32d": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
     "atelier": "Space Grotesk lettering, a vermilion tab and a geometric print on warm ivory.",
     "studio": "A split Home screen, graphite panels and a cyan time scale. Audio details appear when available.",
     "marquee": "Large Atkinson Hyperlegible lettering on midnight blue. Song details fill the width of the screen.",
@@ -154,7 +156,7 @@ def cards(key):
             notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
-        if key in ("cupertino", "cupertino-dark", "atelier", "studio", "sorbet", "marquee", "carbon"):
+        if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d", "atelier", "studio", "sorbet", "marquee", "carbon"):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
