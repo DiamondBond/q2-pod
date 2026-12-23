@@ -105,7 +105,7 @@ static int drift_at(int range, unsigned period) {
     return (int)((unsigned)range * 256 * ((t < period ? t : 2 * period - t) >> 4) / (period >> 4));
 }
 
-/* Where the panel's top left is in the zoomed cover, in 1/256 px: the old crop, then the pan. */
+/* Where the panel's top left is in home.tex, in 1/256 px: the old crop, then the pan. */
 static int pan_u(void) { return home.u0 * 256 + drift_at(home.rx, DRIFT_X_MS); }
 static int pan_v(void) { return home.v0 * 256 + drift_at(home.ry, DRIFT_Y_MS); }
 
@@ -233,13 +233,13 @@ HOT unsigned box_mean(unsigned sum, unsigned inv) {
     return (unsigned)(((unsigned long long)sum * inv) >> 32);
 }
 
-/* The decoded image (data, stride, channel order o, w x h) box filtered to aw x ah texels at out,
- * ostride texels a row, over paper (a texel, red low). Alpha-weighted sums, so only the average
- * divides; at most 4 x 4 samples a texel, so a huge embedded cover filters as quickly as a small
- * one. */
+/* The decoded image (data, stride, channel order o, w x h) box filtered to aw x ah texels, the cols
+ * columns from left alone at out, ostride texels a row, over paper (a texel, red low).
+ * Alpha-weighted sums, so only the average divides; at most 4 x 4 samples a texel, so a huge
+ * embedded cover filters as quickly as a small one. */
 static void box_filter(const unsigned char *data, unsigned stride, const unsigned char *o,
-                       unsigned w, unsigned h, unsigned *out, int ostride, int aw, int ah,
-                       unsigned paper) {
+                       unsigned w, unsigned h, unsigned *out, int ostride, int aw, int ah, int left,
+                       int cols, unsigned paper) {
     /* The colours are consecutive in every supported bitmap, with alpha first or last. */
     unsigned first = o[3] == 0;
     int alpha = (int)o[3] - (int)first, reverse = o[0] > o[2];
@@ -247,8 +247,8 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
         unsigned *px_out = out + y * ostride;
         unsigned y0 = (unsigned)y * h / (unsigned)ah, y1 = (unsigned)(y + 1) * h / (unsigned)ah;
         y1 += y1 == y0;
-        unsigned ys = (y1 - y0 + 3) / 4, x0 = 0;
-        for (int x = 0; x < aw; ++x) {
+        unsigned ys = (y1 - y0 + 3) / 4, x0 = (unsigned)left * w / (unsigned)aw;
+        for (int x = left; x < left + cols; ++x) {
             unsigned next = (unsigned)(x + 1) * w / (unsigned)aw, x1 = next + (next == x0);
             unsigned r = 0, g = 0, b = 0, a = 0, n = 0;
             /* Walk the row in bytes. Even when enlarging each box has 1..4 samples per axis. */
@@ -283,12 +283,13 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
     }
 }
 
-/* The cover at url, box filtered once to its fit zoomed DRIFT_ZOOM_PCT (home.tex, tw x th) and
+/* The cover at url, box filtered once to its fit zoomed DRIFT_ZOOM_PCT (home.tex: only the tw
+ * columns the pan reaches, about two thirds of a square cover's) and
  * composited over the page as Coverflow's decode does, for the pan to draw from. It pans across
  * the zoom's margin only (rx ry), from the old crop (u0 v0), so its edges never show. 1 when it
  * pans, -1 when nothing loads, 0 for a 16-bit decode or a cover too long for DRIFT_TEXELS, which
  * the stock fill shows still. home.tex holds it inside a border of its edges, a texel left and
- * above and two right and below (aw + 3 texels a row): home_render reads that far past the panel.
+ * above and two right and below (tw + 3 texels a row): home_render reads that far past the panel.
  * ponytail: only the playing track's cover, no iPod slideshow of library covers or crossfades;
  * library thumbnails are too small for the panel, so each change would decode a full cover. Light
  * Mode's paper behind a transparent cover changes with the next cover. */
@@ -300,32 +301,37 @@ static int home_tex(const char *url) {
     int fw, fh;
     home_fit(w, h, &fw, &fh);
     int aw = fw * DRIFT_ZOOM_PCT / 100, ah = fh * DRIFT_ZOOM_PCT / 100;
+    /* The pan starts at column crop and goes aw - fw right. home_render reads one column left of
+     * the panel and two right of it, and home_sharpen one more a side. */
+    int crop = (fw - HOME_PW) / 2, left = crop > 2 ? crop - 2 : 0;
+    int cols = crop + aw - fw + HOME_PW + 3 - left;
+    if (cols > aw - left) cols = aw - left;
     const unsigned char *data = 0;
     unsigned stride = bitmap_get_line_length(bitmap);
     if (!home.frame) home.frame = opaque_frame(HOME_PW, client_h(), 1);
     if (home.frame && format < 4 && cover_rows_fit(w, h, stride, 8192) && aw <= DRIFT_TEXELS / ah) {
         free(home.tex);
-        home.tex = calloc((unsigned)(ah + 3) * (unsigned)(aw + 3), 4);
+        home.tex = calloc((unsigned)(ah + 3) * (unsigned)(cols + 3), 4);
         data = home.tex ? bitmap_lock_buffer_for_read(bitmap) : 0;
     }
     if (data) {
         unsigned paper = RGBA(flat_page()) & 0xffffff;
-        int ts = aw + 3;                   /* home.tex's row, its border included */
+        int ts = cols + 3;                 /* home.tex's row, its border included */
         unsigned *tex = home.tex + ts + 1; /* texel 0, 0 */
-        box_filter(data, stride, at[format], w, h, tex, ts, aw, ah, paper);
+        box_filter(data, stride, at[format], w, h, tex, ts, aw, ah, left, cols, paper);
         bitmap_unlock_buffer(bitmap);
-        for (int y = 0; y < ah; ++y) home_sharpen(tex + y * ts, aw, 1);
-        for (int x = 0; x < aw; ++x) home_sharpen(tex + x, ah, ts);
+        for (int y = 0; y < ah; ++y) home_sharpen(tex + y * ts, cols, 1);
+        for (int x = 0; x < cols; ++x) home_sharpen(tex + x, ah, ts);
         for (int y = 0; y < ah; ++y) {
             unsigned *row = tex + y * ts;
-            row[-1] = row[0], row[aw] = row[aw + 1] = row[aw - 1];
+            row[-1] = row[0], row[cols] = row[cols + 1] = row[cols - 1];
         }
         /* then rows -1, ah and ah + 1, from the edge rows and their border */
         memcpy(home.tex, home.tex + ts, (unsigned)ts * 4);
         for (int y = ah + 1; y < ah + 3; ++y)
             memcpy(home.tex + y * ts, home.tex + ah * ts, (unsigned)ts * 4);
-        home.tw = aw, home.rx = aw - fw, home.ry = ah - fh;
-        home.u0 = (fw - HOME_PW) / 2, home.v0 = (fh - client_h()) / 2, home.du = -1;
+        home.tw = cols, home.rx = aw - fw, home.ry = ah - fh;
+        home.u0 = crop - left, home.v0 = (fh - client_h()) / 2, home.du = -1;
     }
     widget_unload_image(home.art, bitmap);
     return data != 0;
@@ -512,7 +518,7 @@ void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
         if (aw != t || ah != t)
             for (int i = 0; i < t * t; ++i) tex[i] = 0xff000000u | paper * 0x010101u;
         box_filter(data, stride, at[format], bw, bh, tex + (t - ah) / 2 * t + (t - aw) / 2, t, aw,
-                   ah, paper * 0x010101u);
+                   ah, 0, aw, paper * 0x010101u);
         slant_render(d, (int)(bitmap_get_line_length(slant.frame) / 4), side, rows, tex, t, paper);
         bitmap_unlock_buffer(slant.frame);
         slant.key = key;
