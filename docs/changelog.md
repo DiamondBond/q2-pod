@@ -59,6 +59,7 @@
   - Fixed a freeze that could restart the Q2 when switching Wi-Fi networks with **DLNA** on.
   - When the Q2’s storage is almost full, a large queue that can’t be saved no longer uses up the last space. Settings, ratings and listening positions can still be saved.
   - Text, icons, covers and wallpapers take less processing time to draw on every screen, especially covers and wallpapers shown at their original size.
+  - Exporting **EQ** presets or the **battery log** to the SD card now says it’s done only once the files are safely on the card. Before, a card taken out right after could hold empty files.
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.

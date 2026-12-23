@@ -512,6 +512,22 @@ def test_an_export_the_card_refuses_leaves_no_temporary_file(fw, q2):
     assert page.toasts == ["Couldn't save"] and not {LOG, LOG + '.tmp'} & set(q2.files.files)
 
 
+@pytest.mark.parametrize('fails', [False, True])
+def test_an_export_says_saved_once_the_log_is_on_the_card_under_its_name(fw, q2, fails):
+    """The toast is when the card comes out: the log's first cluster and size are written with its new name's inode,
+    which only a sync under that name does at once."""
+    q2.poll(99)
+    page = Page(fw)
+    q2.files.files['/proc/mounts'] = MOUNTS
+    page.open()
+    events = []
+    rename = fw.fn('fw_rename', C.c_int, C.c_char_p, C.c_char_p)
+    fw.mock('fw_fsync', lambda *_: events.append(('sync', LOG in q2.files.files)) or -(fails and LOG in q2.files.files))
+    page.tap(0)
+    assert events == [('sync', False), ('sync', True)] and q2.files.files[LOG] == q2.log().encode()
+    assert page.toasts == ["Couldn't save" if fails else 'Saved to battery-log.txt']
+
+
 def test_every_row_takes_the_wheel(fw, q2):
     """ringnav's wheel and Centre go only to rows with a click handler: each history row needs one too."""
     q2.poll(99)
