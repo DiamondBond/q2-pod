@@ -62,6 +62,8 @@ enum {
     QA_ADD_RANGE,
     QA_CANCEL_RANGE
 };
+#define QA_CHOICE 100 /* a choice's row 0 (qm_open), past every QA_* */
+
 #define QM_SORTS 4 /* qm_choice: the held row's list's orders, after the play modes */
 #define QM_APP 5   /* and a card app's options (addon.c): addon_menu_text's rows, none ticked */
 #define QM_HIRES 6 /* the Library row's view, with no song record */
@@ -399,23 +401,23 @@ static int qm_run(const void *unused) {
     if (!st.qm_dialog) return 0;
     unsigned edit = qm.qm_action - QA_NEW_PLAYLIST; /* playlists_edit's: New, Select, Import */
     if (edit <= 2) widget_on(st.qm_dialog, EVT_DESTROY, qm_edit_due, (void *)(long)edit);
-    if (qm.qm_action >= 100 && qm.qm_choice == QM_SORTS) {
+    if (qm.qm_action >= QA_CHOICE && qm.qm_choice == QM_SORTS) {
         /* before the close: Albums loads its list as it comes back, inside it */
         unsigned n;
         int now;
         const unsigned char *o = qm_orders(&n, &now);
         void *held = o ? qm_record() : 0;
         if (held)
-            (qm.qm_kind == QM_ALBUM ? album_order_pick : coverflow_sort_pick)(o[qm.qm_action - 100],
-                                                                              held);
+            (qm.qm_kind == QM_ALBUM ? album_order_pick
+                                    : coverflow_sort_pick)(o[qm.qm_action - QA_CHOICE], held);
         qm_close();
         return 0;
     }
-    if (qm.qm_action >= 100 && (qm.qm_choice == QM_APP || qm.qm_choice == QM_HIRES)) {
+    if (qm.qm_action >= QA_CHOICE && (qm.qm_choice == QM_APP || qm.qm_choice == QM_HIRES)) {
         void (*pick)(int) = qm.qm_choice == QM_HIRES ? hires_pick : addon_menu_pick;
         qm_close();
         qm.qm_choice = 0;
-        pick(qm.qm_action - 100);
+        pick(qm.qm_action - QA_CHOICE);
         return 0;
     }
     if (qm.qm_action != QA_NEXT && qm.qm_action != QA_ADD) qm_close(); /* they may blink first */
@@ -424,8 +426,8 @@ static int qm_run(const void *unused) {
     /* an album's or artist's own Favourites and Rate */
     unsigned artist = r ? qm_artist_id(r) : 0, aid = artist ? artist : r ? qm_album_id(r) : 0;
     int k = artist ? RATE_ARTISTS : RATE_ALBUMS;
-    if (r && a >= 100) {
-        if (!playback_set(qm.qm_choice - 1, a - 100)) toast(tr("Queue unchanged"));
+    if (r && a >= QA_CHOICE) {
+        if (!playback_set(qm.qm_choice - 1, a - QA_CHOICE)) toast(tr("Queue unchanged"));
         qm.qm_choice = 0;
     } else if (r && a == QA_CHAPTERS) {
         chapters_open(r);
@@ -714,7 +716,7 @@ static int qm_open(const void *info) {
                                                          : tr(names[i]));
             if (painted) hold_label(item, label);
             if (i == now) image_base_set_image(image_create(item, w - 35, 0, 24, row), "select");
-            widget_on(item, EVT_CLICK, qm_pick, (void *)(long)(100 + i));
+            widget_on(item, EVT_CLICK, qm_pick, (void *)(long)(QA_CHOICE + i));
         }
         widget_set_prop_int(view, "virtual_h", count * row);
         if (painted) hold_open(dialog, count);
