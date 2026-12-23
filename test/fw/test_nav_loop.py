@@ -739,6 +739,32 @@ def test_the_cards_unmount_retries_then_remounts_read_only_and_detaches(fw, fail
         assert (sync, detach) == ('sync', 'umount -l /mnt/mmc')
 
 
+@pytest.mark.parametrize('usb', [2, 0], ids=['usb-storage', 'standby'])
+def test_an_upload_that_starts_writing_during_the_unmount_is_ended(fw, usb):
+    """One past q2cgi's card check when ringnav_usbmode ended the others: its head starts only now, and would write on
+    under the computer. Standby's unmount ends no upload."""
+    mounts = Mounts(fw, Files(fw), True)
+    log, uploads = [], [1]
+    def system(cmd, *_):
+        cmd = C.string_at(cmd).decode()
+        log.append(cmd)
+        if cmd == 'killall -q head':
+            uploads.clear()
+        if cmd == 'umount /mnt/mmc' and uploads:
+            return 256
+        if cmd.startswith('umount '):
+            mounts.set(False)
+        return 0
+    fw.mock('fw_system', system)
+    fw.mock('fw_usleep', lambda us, *_: log.append(us))
+    fw.var('g_usblink_status', C.c_ubyte).value = usb
+    assert fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc') == 0 and not mounts.mounted
+    if usb:
+        assert log == ['sync', 'umount /mnt/mmc', 'killall -q head', 100000, 'umount /mnt/mmc']  # its page cleans up in the wait
+    else:
+        assert log.count('umount /mnt/mmc') == 20 and log[-1] == 'umount -l /mnt/mmc' and 'killall -q head' not in log
+
+
 @pytest.mark.parametrize('end', ['busy', 'mounted', 'removed', 'idle', 'writer', 'standby'])
 def test_only_a_reader_outlasting_usb_storage_needs_another_mount(fw, end):
     """A detached read-only volume refuses the usual read-write mount until its last reader closes."""
