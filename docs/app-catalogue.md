@@ -259,6 +259,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-fish">Fishing</a></b></td>
+    <td>Cast near a shadow, press Centre when the bobber plunges, then turn the wheel to reel the fish in. Fill the Fishpedia across five locations and spend your coins on better tackle.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/Carbon-66/Q2-ClassiCube">ClassiCube</a></b></td>
     <td>Build and explore a world of blocks, saved on the card: the wheel turns, a touch stick walks.</td>
     <td></td>

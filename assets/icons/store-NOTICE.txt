@@ -1,4 +1,4 @@
-App Store icons in store.png (Q2 Pod, gh-pages at 712bc834, img/apps/)
+App Store icons in store.png (Q2 Pod, gh-pages at f9582802, img/apps/)
 
 - Brand marks (Spotify, Deezer, Jellyfin, Plex, Pocket Casts, Tailscale, Internet Archive): Simple Icons, CC0 1.0. Each mark is its owner's trademark, shown only to name the service an app plays from.
 - Rockbox: the clef from Rockbox's docs/logo/rockbox-clef.svg (GPL-2.0-or-later).
