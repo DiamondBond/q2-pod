@@ -378,7 +378,7 @@
     <li>Copy your music to the card through USB-C, in the folders that you want.</li>
     <li>On the Q2, select <b>Library → Update Library → Scan music now</b>.</li>
   </ol>
-  <p>To copy through Wi-Fi, select <b>System settings → Network Services → Wi-Fi File Transfer</b>. Open the address that it shows in a browser. <b>Upload Folder</b> keeps your folders.</p>
+  <p>To copy through Wi-Fi, select <b>System settings → Network Services → Wi-Fi File Transfer</b>. Open the address that it shows in a browser. <b>Upload Folder</b> keeps your folders. Connecting USB storage ends an upload. Send that file again afterwards.</p>
   <p>After the first scan, <b>Scan music now</b> reads new or changed songs and removes songs missing from the card. If the scan stops early, check the card and try again. If a change still does not show, <b>Library → Update Library → Full scan</b> rebuilds the library by reading all the songs again.</p>
   <p>The Library shows all the songs that the scan finds. The Q2 keeps settings, ratings, play counts and resume points in its own memory. They stay when you change the card.</p>
   <div class="sub">
@@ -521,7 +521,7 @@
 
   <div class="sec">
   <h3 id="cf"><img class="hicon" src="img/menu_coverflow.png" alt="">Cover Flow</h3>
-  <p>Cover Flow shows your albums as covers. Start <b>Update Library</b> first. The first time, it prepares the artwork. <b>Cancel</b> keeps the completed part. After that, it adds only new albums, and tries again the albums that it could not complete.</p>
+  <p>Cover Flow shows your albums as covers. Start <b>Update Library</b> first. The first time, it prepares the artwork. You can leave a big library to finish: the screen goes off, but the Q2 stays on until it’s done. <b>Cancel</b>, or connecting USB storage, keeps the completed part. After that, it adds only new albums, and tries again the albums that it could not complete.</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
@@ -899,6 +899,7 @@
     <tbody>
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
       <tr><td>Digital Filters</td><td>Choose one of the four original filters or <b>NOS</b>, which emulates non-oversampling for PCM on the Q2’s DAC.</td></tr>
+      <tr><td>DAC Boost (+1 dB)</td><td>On by default for the Q2’s original output level. Off makes both headphone jacks and Line Out about 1 dB quieter at every volume. Bluetooth and external USB DACs stay the same. Select <b>Restart</b> to apply the change.</td></tr>
       <tr><td>DSD Output Mode</td><td>Choose how to send DSD to a connected device.</td></tr>
       <tr><td>USB Audio Output</td><td>Set the audio output for a USB DAC.</td></tr>
     </tbody>
@@ -1054,7 +1055,7 @@ API_SECRET=fedcba9876543210fedcba9876543210</pre>
 
   <div class="sec">
   <h3 id="pods">Podcasts and audiobooks</h3>
-  <p>Put one folder for each show or book in <code>Podcasts</code> or <code>Audiobooks</code> at the card’s root.</p>
+  <p>Put one folder for each show or book in <code>Podcasts</code> or <code>Audiobooks</code> at the card’s root. To download episodes over Wi-Fi, install <b>Podcasts</b> from the <a href="#apps">App Store</a>, or <b>Pocket</b> to use your Pocket Casts account.</p>
   <ul>
     <li><b>Each file continues</b> where you stopped (the Q2 keeps the latest 512), but not in its first or last 30 s. It does not count as a play.</li>
     <li><b>Covers:</b> a row shows the folder’s or file’s name. To see each book’s cover in the list, set <b>Folder Album Cover</b> to on (<a href="#libset">Library &amp; Folders</a>).</li>
@@ -1141,7 +1142,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="bt-settings">Bluetooth settings</h3>
-  <p>With Bluetooth on, select <b>Bluetooth Options</b> at the end of the device list. To jump there from the Bluetooth switch, turn the wheel back one step, pause briefly and turn back one more step. You can choose Quality and set the four switches below before pairing.</p>
+  <p>With Bluetooth on, select <b>Bluetooth Options</b> one step below the Bluetooth switch. You can choose Quality and set the four switches below before pairing.</p>
   <p>From Q2 Pod 2.0.7, compatible car displays show the current song and its length when you browse Now Playing. When you skip ahead or back within a song on the Q2, the playback time on the display follows.</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
@@ -1241,10 +1242,10 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
-      <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips the startup animation and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
+      <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips startup videos and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
       <tr><td>Show Both Ends</td><td>Off by default. Turn it on to put the ellipsis in the middle of long list titles, so you can tell <b>Mozart…Vol. 3</b> from <b>Mozart…Vol. 4</b>.</td></tr>
       <tr><td>Row Art</td><td>Classic and Classic Modern show album covers in taller rows by default. Turn this off for one-line rows. Changing this setting restarts the Q2.</td></tr>
-      <tr><td>Startup Screen</td><td>Appears when a GIF is available or selected. Copy a GIF to <code>bootanimations</code> on the card and pick it here to play it each time the Q2 starts. Use 375 × 320 pixels, up to 512 KB, 3 seconds and 30 frames per second. Off by default.</td></tr>
+      <tr><td>Startup Screen</td><td>This row appears when the <code>bootanimations</code> folder at the root of the card contains a JPEG, PNG or MP4. Pick a picture up to 720 × 540 and 2.5 MB, or a silent H.264 clip at 376 × 320, up to 1 MB, 5 seconds and 25 fps. The Q2 saves a copy. Choose <b>Default</b> to restore the usual logo. See the <a class="web" href="https://github.com/DiamondBond/q2-pod/blob/main/docs/boot.md#startup-screen">startup guide</a> for the export command.</td></tr>
     </tbody>
   </table>
   </div>
@@ -1496,7 +1497,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="apps">Install apps through Wi-Fi</h3>
-  <p><b>Library → App Store</b> installs and updates apps, games and themes. Push Previous or Next to change tabs. Apps and games keep their icons offline. New or custom apps may show a generic icon. Each row shows <b>INSTALL</b>, <b>UPDATE</b> or <b>INSTALLED</b>.</p>
+  <p><b>Library → App Store</b> installs and updates apps, games and themes. Push Previous or Next to change tabs. The Q2 downloads app and game icons when it checks for updates and saves them on the card for offline use. New or custom apps may show a generic icon. Each row shows <b>INSTALL</b>, <b>UPDATE</b> or <b>INSTALLED</b>.</p>
   <div class="note important"><p><span class="label">Caution:</span> Check the GitHub owner under the app’s name. Install only apps you trust. Apps can read and change files on the card, including saved logins. Some run as root and can change the system.</p></div>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
@@ -1514,7 +1515,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>Rockbox</b> shows in Library → Apps. Its themes show when Rockbox is installed, and go with it.</li>
     <li><b>When you remove Spotify</b>, its login and downloads go too.</li>
     <li><b>Home Tunnel</b> lets apps reach your home servers on other Wi-Fi networks. It runs as root to set up those addresses. Copy the <code>.conf</code> file for this Q2 to the top of the card, then open <b>System settings → Network Services → Home Tunnel → Set Up</b>. The app normally moves the file to internal storage. If it warns that the configuration stayed on the card, anyone with the card can use your private key. The app may also fail to reload it. Use <b>Tunnel Config → Forget Config</b> and check the card before sharing it. Add your <b>Home Servers</b> and mark your <b>Home Wi-Fi</b> so apps connect directly there. On another network, try <b>Check Connection</b>. See the <a class="web" href="https://github.com/YoYoGavri/q2-tunnel#set-up">setup guide</a>.</li>
-    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops them until it ends: close a game first. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#addmusic">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
+    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops apps until it ends. It also closes a running game, giving it up to three seconds to save. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#addmusic">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
     <li><b>Space:</b> the card must have space for the download, the unpacked files, and 64 MB more.</li>
   </ul>
   <div class="sub">
@@ -1549,7 +1550,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="custom-logo">Custom boot logo</h3>
-  <p>In Q2 Pod 2.0.5 and later, a card theme can show the dark startup logo even in Light Mode. This leaves your Light Mode schedule unchanged. A custom logo takes priority.</p>
+  <p>In Q2 Pod 2.0.5 and later, a card theme can show the dark startup logo even in Light Mode. This leaves your Light Mode schedule unchanged. A custom logo takes priority. To choose a picture or short clip on the Q2 instead, use <a href="#appearance">Appearance → Startup Screen</a>.</p>
   <p>Put <code>boot-logo.jpg</code> in <code>.q2/boot</code> on the card: a baseline RGB JPEG, 512 KB maximum, 375 × 320, or 320 × 375 turned 90° clockwise. Progressive, grayscale and CMYK JPEGs, and PNGs, do not operate. Start Q2 Pod with the card in, or go out of USB storage mode. The logo then shows from the next start. A start directly into Rockbox does not read it. To go back, delete the file and start Q2 Pod one time.</p>
   </div>
 
@@ -1578,7 +1579,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>Screen comes on in your pocket?</b> Select Wake: Double Press, or set Volume Guard to on.</li>
     <li>For <b>stock EQ presets</b>, open <a href="#eq3">Simple → Presets</a> and scroll past your saved presets. To edit one first, use Advanced EQ → Presets → Stock presets.</li>
     <li><b>Added some albums?</b> Scan specified folders scans only those (<a href="#addmusic">Add music</a>).</li>
-    <li><b>Wi-Fi can stay on:</b> it goes into low power between transfers.</li>
+    <li><b>Wi-Fi can stay on:</b> it goes into low power between transfers. To save the most, turn off Wi-Fi and Bluetooth. The Wi-Fi chip switches off after 30 seconds.</li>
     <li><b>Is the Q2 always on the charger?</b> Select <a href="#charging">System settings → Power → Battery &amp; Charging → Charge Limit</a> to stop charging at 80%.</li>
   </ul>
   </div>
