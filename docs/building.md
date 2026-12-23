@@ -62,7 +62,7 @@ Try the affected controls, themes and audio outputs on the player. A [developmen
 - squashfs-tools 4.6 or later (tested with 4.6.1 and 4.7.5)
 - ImageMagick 6 or 7 for the iPod UI's settings icons (`convert` or `magick`; tested with 6.9.12)
 - The test dependencies: `pip install -r requirements.txt`
-- For the rebuilt third-party components ([third-party.md](third-party.md)): the network on the first build, which builds a MIPS toolchain and the pinned sources into `~/.cache/q2-thirdparty` (about a quarter of an hour with 16 jobs, once, and some 6 GB of disk meanwhile; it needs a C and C++ compiler, make, autoconf, automake, libtool, m4, bison, flex, texinfo, gawk, patch, perl, python3, pkg-config, the curses headers, and bzip2, xz, unzip, file and which); bwrap and qemu-mipsel for `test/thirdparty.py`
+- For the rebuilt third-party components ([third-party.md](third-party.md)): the network on the first build, which builds a MIPS toolchain and the pinned sources into `~/.cache/q2-thirdparty` (about a quarter of an hour with 16 jobs, once, and some 6 GB of disk meanwhile; it needs a C and C++ compiler, make, autoconf, automake, libtool, m4, bison, flex, texinfo, gawk, patch, perl, python3, cmake, pkg-config, the curses headers, and bzip2, xz, unzip, file and which); bwrap, qemu-mipsel, ffmpeg, `/dev/fuse` and a `/etc/subuid` range for `test/thirdparty.py`
 - [Q2 Firmware V1.39.zip](https://drive.google.com/file/d/1RkrLMuJQR3_6w4qNDK8skdnY4yVoc1zP/view?usp=drive_link) from Shanling. Keep the ZIP intact. The build checks it against the SHA-256 hash below.
 
 ```text
@@ -113,7 +113,7 @@ python3 test/build.py                      # the boot logo's size, dev tags, and
 python3 test/build.py 'Q2 Firmware V1.39.zip'   # packaging checks (custom logo, quoted paths, a file gone while packing)
 python3 test/build.py --build BUILD         # a finished build's payloads, separate wheel and screen releases in tslib, and packaging
 python3 test/remote.py                     # q2remote's host shell, auth, shots and --prof
-python3 test/thirdparty.py BUILD           # the rebuilt OpenSSL, curl, zlib, SQLite, libpng, BusyBox, wpa_supplicant and FFmpeg in a bwrap chroot of BUILD's rootfs under qemu-mipsel: versions, links, BusyBox against stock's, TLS (network; --offline skips it) (third-party.md)
+python3 test/thirdparty.py BUILD           # the rebuilt OpenSSL, curl, zlib, SQLite, libpng, libjpeg-turbo, ntfs-3g, BusyBox, wpa_supplicant and FFmpeg in a bwrap chroot of BUILD's rootfs under qemu-mipsel: versions, links, BusyBox and libjpeg against stock's, an NTFS mount, TLS (network; --offline skips it) (third-party.md)
 bash test/wifi_transfer_cgi.sh             # Wi-Fi transfer's file manager (assets/web/q2cgi) under the host's busybox ash (the Q2's is 1.38.0 with stock 1.31.1's applets, [third-party.md](third-party.md#busybox)): no ZIP or build; on a tmpfs at /mnt/mmc (one already there, or its own as root); --fat for a FAT32 image and its short-name cases (root). GitHub runs both on every pull request
 python3 test/playback.py /tmp/q2-build     # grouped traversal, snapshots and the wheel's ticks (cc)
 python3 test/patch.py /tmp/q2-build        # the patched MIPS payload, wheel and UI scenarios (cc)

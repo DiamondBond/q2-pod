@@ -423,6 +423,29 @@ def test_mbedtls_into_a_stage_that_has_its_directories(env, calls, tmp_path):
     assert (stage/'usr/lib/libmbedtls.a').exists()
 
 
+def test_libjpeg_turbo(env, calls):
+    src, log = pathlib.Path('/src'), pathlib.Path('/log')
+    thirdparty.build_libjpeg_turbo(src, pathlib.Path('/stage'), env, log)
+    conf, make, install = calls
+    assert conf[0][:5] == ['cmake', '-S', src, '-B', src/'build'] and conf[1:] == (None, env.vars, log)
+    # libjpeg 7's ABI, for the processor the flags in CC name, with no code for another one
+    assert {'-DWITH_JPEG7=1', '-DWITH_SIMD=0', '-DCMAKE_SYSTEM_NAME=Linux', '-DCMAKE_SYSTEM_PROCESSOR=mipsel',
+            '-DCMAKE_INSTALL_PREFIX=/usr', '-DCMAKE_INSTALL_LIBDIR=lib', '-DCMAKE_SKIP_INSTALL_RPATH=1'} <= set(conf[0])
+    assert make == (['make', '-C', src/'build', '-j7'], None, env.vars, log)
+    assert install == (['make', '-C', src/'build', 'install', 'DESTDIR=/stage'], None, env.vars, log)
+
+
+def test_ntfs_3g(env, calls):
+    src, log = pathlib.Path('/src'), pathlib.Path('/log')
+    thirdparty.build_ntfs_3g(src, pathlib.Path('/stage'), env, log)
+    conf, make, install = calls
+    assert conf[0][:3] == ['./configure', f'--host={env.host}', '--prefix=/usr'] and conf[1:] == (src, env.vars, log)
+    assert {'--with-fuse=internal', '--disable-plugins', '--disable-ldconfig', '--disable-mount-helper'} <= set(conf[0])
+    # stock's soname, in both: an install that relinks takes it again
+    assert make == (['make', '-j7', 'LIBNTFS_3G_VERSION=88'], src, env.vars, log)
+    assert install == (['make', '-j7', 'LIBNTFS_3G_VERSION=88', 'install', 'DESTDIR=/stage'], src, env.vars, log)
+
+
 def test_libnl(env, calls, tmp_path):
     src, stage, log = tmp_path/'src', tmp_path/'stage', tmp_path/'log'
     (src/'include/netlink').mkdir(parents=True)

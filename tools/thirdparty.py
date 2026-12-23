@@ -77,6 +77,10 @@ SOURCES = {
                '1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8'),
     'libpng': ('1.2.59', 'https://download.sourceforge.net/libpng/libpng-1.2.59.tar.xz',
                'b4635f15b8adccc8ad0934eea485ef59cc4cae24d0f0300a9a941e51974ffcc7'),
+    'libjpeg-turbo': ('3.2.2', 'https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz',
+                      '6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a'),
+    'ntfs-3g': ('2026.12.17', 'https://download.tuxera.com/opensource/ntfs-3g_ntfsprogs-2026.12.17.tgz',
+                'dc40c20fbfc559629155980c58e71e3565a127775129715e765e6ec940f5b774'),
 }
 
 
@@ -299,6 +303,27 @@ def build_sqlite(src, stage, env, log):
 
 def build_libpng(src, stage, env, log):
     autotools(src, stage, env, log)
+
+
+def build_libjpeg_turbo(src, stage, env, log):
+    # WITH_JPEG7: libjpeg 7's structures, soname and symbol versions, which demo and display_logo were built
+    # against. The library alone, in C: its MIPS SIMD is for Loongson's 64-bit cores.
+    run('cmake', '-S', src, '-B', src/'build', '-G', 'Unix Makefiles', '-DCMAKE_SYSTEM_NAME=Linux', '-DCMAKE_SYSTEM_PROCESSOR=mipsel',
+        '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr', '-DCMAKE_INSTALL_LIBDIR=lib', '-DWITH_JPEG7=1',
+        '-DWITH_SIMD=0', '-DWITH_TURBOJPEG=0', '-DWITH_TOOLS=0', '-DENABLE_STATIC=0', '-DCMAKE_SKIP_INSTALL_RPATH=1', env=env.vars, log=log)
+    run('make', '-C', src/'build', f'-j{JOBS}', env=env.vars, log=log)
+    run('make', '-C', src/'build', 'install', f'DESTDIR={stage}', env=env.vars, log=log)
+
+
+def build_ntfs_3g(src, stage, env, log):
+    # Stock's: its own FUSE, no ACLs. Without plugins, which stock looked for in a folder of its build host.
+    # mkntfs is built beside it for test/thirdparty.py.
+    # The library takes stock's soname (upstream's is .so.93): ntfs-3g is its only user, and both are replaced.
+    run('./configure', f'--host={env.host}', '--prefix=/usr', '--disable-static', '--disable-ldconfig',
+        '--disable-mount-helper', '--disable-plugins', '--with-fuse=internal', '--without-uuid', '--without-hd',
+        cwd=src, env=env.vars, log=log)
+    for goal in ([], ['install', f'DESTDIR={stage}']):
+        run('make', f'-j{JOBS}', 'LIBNTFS_3G_VERSION=88', *goal, cwd=src, env=env.vars, log=log)
 
 
 def build_libnl(src, stage, env, log):
@@ -544,6 +569,8 @@ RECIPES = {'openssl': (build_openssl, []),
            'mbedtls': (build_mbedtls, []), 'curl': (build_curl, ['mbedtls', 'zlib']),
            'sqlite': (build_sqlite, []),
            'libpng': (build_libpng, ['zlib']),
+           'libjpeg-turbo': (build_libjpeg_turbo, []),
+           'ntfs-3g': (build_ntfs_3g, []),
            'busybox': (build_busybox, []),
            'libnl': (build_libnl, []), 'wpa_supplicant': (build_wpa_supplicant, ['openssl', 'libnl']),
            'ffmpeg': (build_ffmpeg, ['openssl', 'zlib'])}
@@ -722,6 +749,8 @@ INSTALL = {
     'curl': {'usr/lib/libcurl.so.4.7.0': 'usr/lib/libcurl.so.4.8.0'},
     'sqlite': {'usr/lib/libsqlite3.so.0.8.6': 'usr/lib/libsqlite3.so.3.55.0'},
     'libpng': {'usr/lib/libpng12.so.0.37.0': 'usr/lib/libpng12.so.0.59.0'},
+    'libjpeg-turbo': {'usr/lib/libjpeg.so.7.0.0': 'usr/lib/libjpeg.so.7.4.0'},
+    'ntfs-3g': {'usr/bin/ntfs-3g': 'bin/ntfs-3g', 'usr/lib/libntfs-3g.so.88.0.0': 'usr/lib/libntfs-3g.so.88.0.0'},
     'busybox': {'bin/busybox': 'bin/busybox'},
     'wpa_supplicant': {f'usr/sbin/{n}': f'usr/sbin/{n}' for n in ('wpa_supplicant', 'wpa_cli')} |
                       {'usr/lib/libwpa_client.so': 'usr/lib/libwpa_client.so'},
