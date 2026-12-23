@@ -1312,10 +1312,10 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
-      <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips the startup animation and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
+      <tr><td>Reduce Motion</td><td>Makes pages and lists change at once. Stops automatic movement of covers, theme pictures and the lock slider’s shine. Skips startup videos and overrides Animate Now Playing. Titles, lyrics, the visualizer and anything you drag still move. Off by default.</td></tr>
       <tr><td>Show Both Ends</td><td>Off by default. Turn it on to put the ellipsis in the middle of long list titles, so you can tell <b>Mozart…Vol. 3</b> from <b>Mozart…Vol. 4</b>.</td></tr>
       <tr><td>Row Art</td><td>Classic and Classic Modern show album covers in taller rows by default. Turn this off for one-line rows. Changing this setting restarts the Q2.</td></tr>
-      <tr><td>Startup Screen</td><td>Copy a silent H.264 MP4 to <code>bootanimations</code> on the card and select it here. Use 376 × 320 pixels, up to 1 MB, 5 seconds and 25 frames per second. The <a class="web" href="https://github.com/DiamondBond/q2-pod/blob/main/docs/boot.md#startup-animation">startup guide</a> has an FFmpeg export command. This row appears when a clip is available or an animation is in use. Choose <b>Default</b> to remove it.</td></tr>
+      <tr><td>Startup Screen</td><td>This row appears when the <code>bootanimations</code> folder at the root of the card contains a JPEG, PNG or MP4. Pick a picture up to 720 × 540 and 2.5 MB, or a silent H.264 clip at 376 × 320, up to 1 MB, 5 seconds and 25 fps. The Q2 saves a copy. Choose <b>Default</b> to restore the usual logo. See the <a class="web" href="https://github.com/DiamondBond/q2-pod/blob/main/docs/boot.md#startup-screen">startup guide</a> for the export command.</td></tr>
     </tbody>
   </table>
   </div>

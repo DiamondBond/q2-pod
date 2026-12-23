@@ -37,7 +37,7 @@
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
-  - **System settings → Appearance → Startup Screen** now plays [short H.264 MP4 clips](boot.md#startup-animation). Copy silent 376 × 320 clips up to 1 MB, 5 seconds and 25 fps to `bootanimations` on the card. A previously selected GIF keeps playing until you pick a clip or **Default**.
+  - **System settings → Appearance → [Startup Screen](boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.
 - **2.0.7**:
   - If an app or theme update fails, the App Store restores the previous files. If the card also refuses the restore, it keeps the backup in `.q2/store`.
   - The App Store reports a failed removal and keeps your active theme or language copy if it cannot remove the files from the card.

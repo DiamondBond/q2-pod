@@ -16,12 +16,12 @@ import pytest
 
 import host
 from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, high_halves, in_fork, libc, pod_value
-from test_coverflow import SONGTABLE, cf  # stock's songtable, as demo's CREATE TABLE text has it
+from test_coverflow import SONGTABLE, cf, png  # stock's songtable, as demo's CREATE TABLE text has it
 from test_games import run
 from test_language import lang, statfs_free  # noqa: F401 (lang: a fixture)
 from test_navigation import clock
 from test_addon import card
-from test_nav_loop import Card
+from test_nav_loop import Card, jpeg
 from test_netupdate import JOB_CHECK, JOB_INSTALL, Sh
 
 W_PARENT, EVT_CLICK, EVENT_TYPE, EVENT_KEY, EVENT_X = O['W_PARENT'], O['EVT_CLICK'], O['EVENT_TYPE'], O['EVENT_KEY'], O['EVENT_X']
@@ -675,9 +675,8 @@ def test_pinned_app_offers_none_then_apps_then_games_and_keeps_the_other_pick(fw
 
 
 
-# Startup Screen lists MP4s on the card. One child saves the checked bytes to the unused slot.
-# BOOT_GIF names the slot to play, which can still hold a GIF or JPEG frames from an earlier pick.
-BOOT_GIF, CLIP_DIR, ANIM, OLD_ANIM = '/mnt/data/boot-gif', '/mnt/mmc/bootanimations', 'anim.mp4', 'anim.gif'
+# One slot holds a picture, or an MP4 and its first frame. The marker names the active slot.
+BOOT_PICK, CLIP_DIR = host.tools_build.BOOT_PICK, '/mnt/mmc/bootanimations'
 
 
 def atom(kind, *parts, wide=False):
@@ -706,7 +705,7 @@ def clip(*tracks, last=False, wide=False, media=2000, more=b'', **video):
 
 
 def clip_fits(fw, data):
-    return fw.fn('startup_pick__startup_fits', C.c_int, C.c_char_p, C.c_uint)(data, len(data))
+    return fw.fn('startup_pick__clip_error', C.c_char_p, C.c_char_p, C.c_uint)(data, len(data)) is None
 
 
 @pytest.mark.parametrize('data', [
@@ -749,12 +748,12 @@ def test_no_damage_to_a_clips_header_reads_past_the_file(fw):
     at = C.addressof(C.c_char.from_buffer(room))
     libc = C.CDLL(None, use_errno=True)
     assert not libc.mprotect(C.c_void_p(at + page), C.c_size_t(page), 0)
-    fits = fw.fn('startup_pick__startup_fits', C.c_int, C.c_void_p, C.c_uint)
+    error = fw.fn('startup_pick__clip_error', C.c_char_p, C.c_void_p, C.c_uint)
     data = clip(last=True, media=8)
     ends = atom(b'mdat', b'x') + atom(b'moov', atom(b'trak', atom(b'mdia', atom(b'hdlr', bytes(8), b'vide'), atom(b'mdhd'))))
     def check(b):
         C.memmove(at + page - len(b), bytes(b), len(b))
-        assert fits(at + page - len(b), len(b)) in (0, 1)
+        error(at + page - len(b), len(b))
     check(ends)  # a media header with nothing in it, last in the file
     for n in range(len(data)):
         check(data[:n])
@@ -764,17 +763,16 @@ def test_no_damage_to_a_clips_header_reads_past_the_file(fw):
 
 
 class Startup:
-    """Appearance's Startup Screen over a card of clips and /mnt/data, as Files: opendir lists names in CLIP_DIR, fork
-    answers pid (-1 by default), waitpid a pid once ended holds its status, mkdir's paths are kept,
+    """Appearance's Startup Screen over a card of clips and pictures and /mnt/data, as Files: opendir lists names in CLIP_DIR, fork
+    answers pid (-1 by default), waitpid a pid once ended holds its status,
     timer_add keeps the poll (poll() runs it), time_now_ms is now, and the toasts and Returns are kept."""
     def __init__(self, fw, names, files=None, free=64 << 20):
         disk = Files(fw, files)
         self.fw, self.names, self.files = fw, names, disk.files
         self.pid, self.ended, self.timer, self.now, self.toasts, self.back = -1, {}, None, 0, [], 0
-        self.ents, self.listing, self.made = [], [], []
+        self.ents, self.listing = [], []
         fw.mock('stock_systemset_trampoline', lambda *_: 0)  # Settings supplies the stock rows
         fw.mock('fw_access', disk.access)
-        fw.mock('fw_mkdir', lambda path, mode, *_: self.made.append(C.string_at(path).decode()))
         fw.mock('fw_opendir', lambda path, *_: (self.listing.__setitem__(slice(None), list(self.names)), 0x55)[1]
                 if C.string_at(path).decode() == CLIP_DIR else 0)
         fw.mock('fw_readdir', self.readdir)
@@ -793,6 +791,8 @@ class Startup:
             return 0
         ent = C.create_string_buffer(268)  # host.py's struct dirent: d_name at 11
         name = self.listing.pop(0).encode()
+        ent[10] = b'\x04' if name.endswith(b'/') else b'\x08'  # DT_DIR or DT_REG
+        name = name.rstrip(b'/')
         C.memmove(C.addressof(ent) + 11, name, len(name))
         self.ents.append(ent)
         return C.addressof(ent)
@@ -818,56 +818,48 @@ class Startup:
         return C.CFUNCTYPE(C.c_int, C.c_void_p)(self.timer)(None)
 
 
-FAILED = 'Could not save startup animation'
+FAILED = 'Could not save startup screen'
 
 
-def frames(slot, n, size=40 << 10):
-    """JPEG frames, as a slot saved before held them."""
-    return {f'{BOOT_GIF}-{slot}/{k:03d}.jpg': b'\xff\xd8' + bytes(size - 2) for k in range(1, n + 1)}
+def picture(slot):
+    return {f'{BOOT_PICK}-{slot}.jpg': jpeg(320, 375)}
 
 
 def copied(slot):
-    return {f'{BOOT_GIF}-{slot}/{ANIM}': clip()}
-
-
-def old_gif(slot):
-    """A GIF, as saved by the previous picker."""
-    return {f'{BOOT_GIF}-{slot}/{OLD_ANIM}': b'GIF89a' + bytes(900)}
+    return {**picture(slot), f'{BOOT_PICK}-{slot}.mp4': clip()}
 
 
 @pytest.mark.parametrize('mark, ticked', [(None, 'Default'), (b'a\nwave.mp4', 'wave.mp4'), (b'b\nZed.MP4', 'Zed.MP4'),
                                           (b'b\ngone.mp4', None), (b'c\nwave.mp4', 'Default')])
 def test_the_startup_picker_lists_default_then_the_cards_clips_by_name(fw, mark, ticked):
-    """Default, then each .mp4 (any case) by its file name, sorted without regard to case; a dot file and other kinds, a GIF too, are left out. The one
-    BOOT_GIF names is ticked, Default with none (or a slot it can't be); a clip no longer on the card ticks nothing."""
-    start = Startup(fw, ['wave.mp4', 'notes.txt', '.hidden.mp4', 'Zed.MP4', 'alpha.mp4', 'mp4', 'old.gif'],
-                    {BOOT_GIF: mark} if mark else {})
+    """The slot names a file on the card. A missing pick ticks nothing."""
+    start = Startup(fw, ['wave.mp4', 'notes.txt', '.hidden.mp4', 'Zed.MP4', 'alpha.mp4', 'mp4', 'old.gif',
+                         'pic.JPEG', 'sky.png', 'folder.mp4/', 'moon.jpg', '.hidden.png'], {BOOT_PICK: mark} if mark else {})
     ui = Ui(fw)
     page = start.page(ui)
     assert len(page.pages) == 3 and page.title() == 'Startup Screen'
-    names = ['Default', 'alpha.mp4', 'wave.mp4', 'Zed.MP4']
+    names = ['Default', 'alpha.mp4', 'moon.jpg', 'pic.JPEG', 'sky.png', 'wave.mp4', 'Zed.MP4']
     assert picks(page.view()) == [(n, 'select' if n == ticked else 'unselect') for n in names]
 
 
-@pytest.mark.parametrize('before', [frames('a', 30), old_gif('a'), copied('a')], ids=['JPEG frames', 'a GIF', 'a clip'])
+@pytest.mark.parametrize('before', [picture('a'), copied('a')], ids=['picture', 'clip'])
 def test_a_pick_copies_the_clip_then_names_it(fw, before):
     """The previous animation stays in place until the new clip has been written and synced."""
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_GIF: b'a\nold.gif', **before})
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nold.jpg', **before})
     ui = Ui(fw)
     page = start.page(ui)
     start.pid = 100
     start.pick(ui, page, 'wave.mp4')
     assert start.back == 1 and not start.toasts
-    assert start.made == [f'{BOOT_GIF}-b']
     start.files.update(copied('b'))
-    assert start.poll() == 8 and start.files[BOOT_GIF] == b'a\nold.gif'
+    assert start.poll() == 8 and start.files[BOOT_PICK] == b'a\nold.jpg'
     assert before.keys() <= start.files.keys()
     assert len(fw.calls('fw_fork')) == 1
     start.ended[100] = 0
     assert start.poll() == 0
-    assert start.files[BOOT_GIF] == b'b\nwave.mp4' and BOOT_GIF + '.tmp' not in start.files
-    assert not any(p.startswith(f'{BOOT_GIF}-a/') for p in start.files) and f'{BOOT_GIF}-b/{ANIM}' in start.files
-    assert start.toasts == ['Startup animation saved']
+    assert start.files[BOOT_PICK] == b'b\nwave.mp4' and BOOT_PICK + '.tmp' not in start.files
+    assert not any(p.startswith(f'{BOOT_PICK}-a.') for p in start.files) and f'{BOOT_PICK}-b.mp4' in start.files
+    assert start.toasts == ['Startup screen saved']
 
 
 @pytest.mark.parametrize('fail', [None, 'open', 'short write', 'fsync', 'close'])
@@ -877,7 +869,7 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     start = Startup(fw, ['wave.mp4'], {path: data})
     ui = Ui(fw)
     page = start.page(ui)
-    calls = []
+    calls: list = []
     fw.mock('fw_fork', lambda *_: start.files.update({path: b'changed'}) or 0)
     def open_file(p, flags, *_):
         name = C.string_at(p).decode()
@@ -889,76 +881,72 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     fw.mock('fw_write', lambda fd, b, n, *_: calls.append((fd, C.string_at(b, n))) or n - (fail == 'short write'))
     fw.mock('fw_fsync', lambda fd, *_: calls.append(('sync', fd)) or -int(fail == 'fsync'))
     fw.mock('fw_close', lambda fd, *_: calls.append(('close', fd)) or -int(fail == 'close'))
-    expected: list = [(f'{BOOT_GIF}-a/{ANIM}', 0x501)]
+    expected: list = [(f'{BOOT_PICK}-a.mp4', 0x501)]
     if fail != 'open':
         expected.append((7, data))
         if fail != 'short write':
             expected.append(('sync', 7))
         expected.append(('close', 7))
     # child_exit is noreturn. Check the writes in the child and really exit.
-    fw.mock('child_exit', lambda code, *_: os._exit(0 if calls == expected and code == (fail is not None) else 1))
+    fw.mock('fw_execl', lambda *args: calls.append('first frame') or -1)
+    if not fail:
+        expected.append('first frame')
+    fw.mock('child_exit', lambda code, *_: os._exit(0 if calls == expected and code == (1 if fail else 127) else 1))
     start.pick(ui, page, 'wave.mp4')
     pytest.fail('the save child returned')
 
 
-def boots_frames(command, path, tmp_path):
-    """What the boot's ffmpeg command shows of path, its fbdev output swapped for raw frames."""
-    args = command.split()[1:]
-    args[args.index('-i') + 1] = str(path)
-    # fbdev takes every frame as it comes (AVFMT_VARIABLE_FPS | AVFMT_NOTIMESTAMPS): rawvideo the same way
-    args = [a for a in args if a != '-re'][:-3] + ['-fps_mode', 'passthrough', '-f', 'rawvideo', '-y', str(tmp_path/'out.raw')]
-    subprocess.run(['ffmpeg', *args], check=True)
-    return (tmp_path/'out.raw').read_bytes()
-
-
 @pytest.mark.skipif(not shutil.which('ffmpeg'), reason='needs ffmpeg')
-def test_the_docs_command_makes_a_clip_the_picker_takes_and_the_boot_plays(fw, tmp_path):
-    """docs/boot.md's export command on a longer, wider, faster video with sound: the picker takes what it writes, and the
-    boot's command (build.py BOOT_PLAY_CLIP) shows each of its 125 frames 320 wide and 376 high, a quarter turned clockwise:
-    the clip's top-left corner at the screen's top right, its right edge past the screen's last row."""
+def test_the_docs_command_makes_a_clip_the_picker_takes(fw, tmp_path):
+    """Run the published command on a longer, wider, faster video with sound."""
     (command,) = re.findall(r'^ffmpeg -i input\.mp4 .*clip\.mp4$', (host.ROOT/'docs/boot.md').read_text(), re.M)
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=752x640:rate=30:duration=7', '-f', 'lavfi', '-i',
                     'sine=duration=7', '-vf', 'drawbox=0:0:32:32:red:fill', '-c:v', 'libx264', '-c:a', 'aac', str(tmp_path/'input.mp4')], check=True)
     subprocess.run([*shlex.split(command), '-v', 'error'], cwd=tmp_path, check=True)
     data = (tmp_path/'clip.mp4').read_bytes()
     assert len(data) <= 1 << 20 and clip_fits(fw, data)
-    out = boots_frames(host.tools_build.BOOT_PLAY_CLIP, tmp_path/'clip.mp4', tmp_path)
-    assert len(out) == 125 * 320 * 376 * 4
-    b, g, r, _ = out[(4 * 320 + 315) * 4:(4 * 320 + 316) * 4]
-    assert r > 200 and g < 60 and b < 60
-    # a header that asks for a quarter turn changes nothing: ffmpeg would turn the picture off the screen's shape
-    at = data.index(b'tkhd') + 44
-    turned = tmp_path/'turned.mp4'
-    turned.write_bytes(data[:at] + struct.pack('>9i', 0, 1 << 16, 0, -1 << 16, 0, 0, 320 << 16, 0, 1 << 30) + data[at + 36:])
-    assert boots_frames(host.tools_build.BOOT_PLAY_CLIP, turned, tmp_path) == out
 
 
-@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='needs ffmpeg')
-def test_the_boot_still_plays_a_gif_saved_before(tmp_path):
-    """build.py BOOT_PLAY_GIF on a 3 s 30 fps GIF ffmpeg's own encoder writes, as the previous picker took: every one of its 90
-    frames comes out 320x375 BGRA, turned a quarter clockwise (the GIF's top-left pixel lands at the screen's top right)."""
-    made = tmp_path/'wave.gif'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=376x320:rate=30:duration=3', '-vf',
-                    'format=rgb24,crop=375:320:0:0,drawbox=0:0:8:8:red:fill,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none', str(made)], check=True)
-    out = boots_frames(host.tools_build.BOOT_PLAY_GIF, made, tmp_path)
-    assert len(out) == 90 * 320 * 375 * 4
-    b, g, r, _ = out[(2 * 320 + 317) * 4:(2 * 320 + 318) * 4]
-    assert r > 200 and g < 60 and b < 60
+@pytest.mark.parametrize('name, data', [('sky.jpg', jpeg(375, 320)), ('night.JPEG', jpeg(720, 540)), ('day.png', png(480, 270))])
+def test_a_still_picture_replaces_a_clip_only_after_the_jpeg_is_ready(fw, name, data):
+    before = {BOOT_PICK: b'a\nwave.mp4', **copied('a')}
+    start = Startup(fw, [name], {f'{CLIP_DIR}/{name}': data, **before, **copied('b')})
+    ui = Ui(fw)
+    start.pid = 100
+    start.pick(ui, start.page(ui), name)
+    assert start.back and before.items() <= start.files.items() and f'{BOOT_PICK}-b.mp4' not in start.files
+    start.files.update(picture('b'))
+    start.ended[100] = 0
+    assert start.poll() == 0 and start.toasts == ['Startup screen saved']
+    assert start.files == {f'{CLIP_DIR}/{name}': data, BOOT_PICK: b'b\n' + name.encode(), **picture('b')}
+
+
+@pytest.mark.parametrize('output', [None, b'', jpeg(320, 375)[:-2], jpeg(375, 320), jpeg(320, 375, marker=0xc2)])
+def test_a_missing_or_bad_first_frame_keeps_the_old_selection(fw, output):
+    before = {BOOT_PICK: b'a\nold.jpg', **picture('a')}
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **before})
+    started(Ui(fw), start)
+    start.files[f'{BOOT_PICK}-b.mp4'] = clip()
+    if output is not None:
+        start.files[f'{BOOT_PICK}-b.jpg'] = output
+    start.ended[100] = 0
+    assert start.poll() == 0 and start.toasts == [FAILED]
+    assert start.files == {f'{CLIP_DIR}/wave.mp4': clip(), **before}
 
 
 @pytest.mark.parametrize('status', [None, 1 << 8, 9], ids=['fork failed', 'write failed', 'killed'])
 def test_a_failed_job_keeps_the_animation_there_was(fw, status):
-    before = {BOOT_GIF: b'a\nold.gif', **old_gif('a')}
+    before = {BOOT_PICK: b'a\nold.jpg', **picture('a')}
     start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **before})
     ui = Ui(fw)
     start.pid = -1 if status is None else 100
     start.pick(ui, start.page(ui), 'wave.mp4')
     if status is not None:
-        start.files[f'{BOOT_GIF}-b/{ANIM}'] = b'partial'
+        start.files[f'{BOOT_PICK}-b.mp4'] = b'partial'
         start.ended[100] = status
         assert start.poll() == 0
     assert before.items() <= start.files.items()
-    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
+    assert not any(p.startswith(f'{BOOT_PICK}-b.') for p in start.files)
     assert start.toasts == [FAILED]
 
 
@@ -979,7 +967,7 @@ def test_a_hung_copy_is_killed_and_given_up(fw):
     start.now = 30_999
     assert start.poll() == 8
     start.now = 31_000
-    assert start.poll() == 0 and BOOT_GIF not in start.files
+    assert start.poll() == 0 and BOOT_PICK not in start.files
     assert start.toasts == [FAILED]
     start.pid = 102
     page = start.page(ui)
@@ -988,9 +976,9 @@ def test_a_hung_copy_is_killed_and_given_up(fw):
 
 
 def test_a_failed_marker_write_is_not_saved(fw):
-    """The copy is whole and sync is done, but BOOT_GIF can't be written: the old animation stays, and the toast is
+    """The copy is whole and sync is done, but BOOT_PICK can't be written: the old animation stays, and the toast is
     the failure's."""
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_GIF: b'a\nold.gif', **copied('a')})
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nold.jpg', **copied('a')})
     fw.mock('fw_rename', lambda *_: -1)
     ui = Ui(fw)
     start.pid = 100
@@ -998,8 +986,8 @@ def test_a_failed_marker_write_is_not_saved(fw):
     start.files.update(copied('b'))
     start.ended[100] = 0
     assert start.poll() == 0
-    assert start.toasts == [FAILED] and start.files[BOOT_GIF] == b'a\nold.gif'
-    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
+    assert start.toasts == [FAILED] and start.files[BOOT_PICK] == b'a\nold.jpg'
+    assert not any(p.startswith(f'{BOOT_PICK}-b.') for p in start.files)
 
 
 def started(ui, start):
@@ -1011,16 +999,16 @@ def started(ui, start):
 def test_a_failed_timer_ends_the_job_and_kills_its_child(fw):
     """No poll to watch the copy: the child is killed, the job is idle (a next pick is taken, not refused as being
     prepared) and the failure is toasted; the page stays."""
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_GIF: b'a\nold.gif'})
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nold.jpg'})
     fw.mock('timer_add', lambda *_: 0)
     ui = Ui(fw)
     started(ui, start)
-    assert start.ended == {100: 9} and start.toasts == ['Could not save startup animation'] and not start.back
-    assert start.files[BOOT_GIF] == b'a\nold.gif'
+    assert start.ended == {100: 9} and start.toasts == ['Could not save startup screen'] and not start.back
+    assert start.files[BOOT_PICK] == b'a\nold.jpg'
     start.toasts.clear()
     start.pid = 102
     start.pick(ui, start.page(ui), 'wave.mp4')
-    assert start.toasts == ['Could not save startup animation'] and len(fw.calls('fw_fork')) == 2  # not "Preparing"
+    assert start.toasts == ['Could not save startup screen'] and len(fw.calls('fw_fork')) == 2  # not "Preparing"
 
 
 @pytest.mark.parametrize('why', ['toast', 'touch', 'screen off', 'shut down?', 'updatemusic_dialog', 'usbmode_page'])
@@ -1046,22 +1034,22 @@ def test_the_end_of_the_job_toasts_only_where_a_toast_is_safe(fw, st, why):
         fw.mock('navigator_window_is_exist', lambda name, *_: C.string_at(name).decode() == why)
     start.ended[100] = 0
     assert start.poll() == 0
-    assert start.files[BOOT_GIF] == b'a\nwave.mp4' and not start.toasts
+    assert start.files[BOOT_PICK] == b'a\nwave.mp4' and not start.toasts
     assert start.poll() == 0 and not start.toasts  # idle: nothing comes later
 
 
 def test_usb_mode_ends_the_job_without_a_toast(fw):
     """The card goes to the computer: the child is killed, the half-written slot is emptied, the old animation stays, no
     toast, and the next pick is taken."""
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_GIF: b'a\nold.gif', **frames('a', 30)})
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nold.jpg', **picture('a')})
     ui = Ui(fw)
     started(ui, start)
-    start.files[f'{BOOT_GIF}-b/{ANIM}'] = b'partial'
+    start.files[f'{BOOT_PICK}-b.mp4'] = b'partial'
     fw.mock('stock_usbmode_trampoline', lambda *_: 3)
     fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None)
     assert start.ended == {100: 9} and not start.toasts
-    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
-    assert start.files[BOOT_GIF] == b'a\nold.gif' and len(frames('a', 30).keys() & start.files.keys()) == 30
+    assert not any(p.startswith(f'{BOOT_PICK}-b.') for p in start.files)
+    assert start.files[BOOT_PICK] == b'a\nold.jpg' and picture('a').items() <= start.files.items()
     assert start.poll() == 0 and not start.toasts
     start.pid = 102
     start.pick(ui, start.page(ui), 'wave.mp4')
@@ -1074,26 +1062,23 @@ def test_usb_mode_waits_for_the_killed_child_before_clearing_its_slot(fw):
     start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip()})
     ui = Ui(fw)
     started(ui, start)
-    start.files[f'{BOOT_GIF}-a/{ANIM}'] = b'partial'
+    start.files[f'{BOOT_PICK}-a.mp4'] = b'partial'
     seen = []
     fw.mock('fw_waitpid', lambda *_: 0)
-    fw.mock('sleep_ms', lambda ms, *_: seen.append((ms, len([p for p in start.files if p.startswith(f'{BOOT_GIF}-a/')]))))
+    fw.mock('sleep_ms', lambda ms, *_: seen.append((ms, len([p for p in start.files if p.startswith(f'{BOOT_PICK}-a.')]))))
     fw.mock('stock_usbmode_trampoline', lambda *_: 3)
     fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None)
     assert seen == [(20, 1)] * 50 and start.ended == {100: 9}
-    assert not any(p.startswith(f'{BOOT_GIF}-a/') for p in start.files)
+    assert not any(p.startswith(f'{BOOT_PICK}-a.') for p in start.files)
 
 
 def test_the_picker_clears_the_slot_no_one_names_when_it_opens(fw):
-    """A clip a stopped copy left in the slot BOOT_GIF doesn't name goes when the page opens, as do a GIF and JPEG frames left
-    from before; the named slot's stay. With no marker both go. While a job runs nothing is cleared."""
-    start = Startup(fw, ['wave.mp4'], {BOOT_GIF: b'a\nwave.mp4', **copied('a'), **frames('a', 5), **copied('b'), **old_gif('b'), **frames('b', 7)})
+    start = Startup(fw, ['wave.mp4'], {BOOT_PICK: b'a\nwave.mp4', **copied('a'), **copied('b')})
     start.page(Ui(fw))
-    assert len(frames('a', 5).keys() & start.files.keys()) == 5 and f'{BOOT_GIF}-a/{ANIM}' in start.files
-    assert not any(p.startswith(f'{BOOT_GIF}-b/') for p in start.files)
-    start = Startup(fw, ['wave.mp4'], {**copied('a'), **frames('a', 5), **frames('b', 7)})
+    assert start.files == {BOOT_PICK: b'a\nwave.mp4', **copied('a')}
+    start = Startup(fw, ['wave.mp4'], {**copied('a'), **picture('b')})
     start.page(Ui(fw))
-    assert not any(p.startswith(f'{BOOT_GIF}-') for p in start.files)
+    assert not start.files
 
 
 def test_the_picker_leaves_the_slots_alone_while_a_job_runs(fw):
@@ -1103,12 +1088,12 @@ def test_the_picker_leaves_the_slots_alone_while_a_job_runs(fw):
     started(ui, start)
     start.files.update(copied('a'))
     start.page(ui)
-    assert f'{BOOT_GIF}-a/{ANIM}' in start.files
+    assert f'{BOOT_PICK}-a.mp4' in start.files
 
 
-@pytest.mark.parametrize('name', [OLD_ANIM, '001.jpg', ANIM])
+@pytest.mark.parametrize('name', ['jpg', 'mp4'])
 def test_a_failed_cleanup_cannot_leave_an_older_pick_in_front_of_the_new_clip(fw, name):
-    before = {BOOT_GIF: b'a\nold.gif', **old_gif('a'), f'{BOOT_GIF}-b/{name}': b'left over'}
+    before = {BOOT_PICK: b'a\nold.jpg', **picture('a'), f'{BOOT_PICK}-b.{name}': b'left over'}
     start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **before})
     errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
     def unlink(path, *_):
@@ -1123,9 +1108,9 @@ def test_a_failed_cleanup_cannot_leave_an_older_pick_in_front_of_the_new_clip(fw
 @pytest.mark.parametrize('lookup_error', [False, True])
 def test_an_unreadable_marker_protects_both_slots_on_open_and_pick(fw, lookup_error):
     kept = {**copied('a'), **copied('b')}
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_GIF: b'a\nwave.mp4', **kept})
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nwave.mp4', **kept})
     files = Files(fw, start.files)
-    fw.mock('fw_fread', lambda out, size, count, f, *_: 0 if files.open[f][0] == BOOT_GIF else files.fread(out, size, count, f))
+    fw.mock('fw_fread', lambda out, size, count, f, *_: 0 if files.open[f][0] == BOOT_PICK else files.fread(out, size, count, f))
     if lookup_error:
         def access(*_):
             files.errno()[0] = 5  # EIO
@@ -1149,16 +1134,16 @@ def test_a_33rd_clip_is_not_listed_and_nothing_past_the_name_table_changes(fw):
 
 
 def test_a_name_of_96_bytes_is_not_listed(fw):
-    """A name BOOT_GIF's line could not keep (96 bytes with its NUL) is left out; one byte shorter is listed."""
+    """A name BOOT_PICK's line could not keep (96 bytes with its NUL) is left out; one byte shorter is listed."""
     long, fits = 'x' * 92 + '.mp4', 'y' * 91 + '.mp4'
     start = Startup(fw, [long, fits])
     assert [n for n, _ in picks(start.page(Ui(fw)).view())] == ['Default', fits]
 
 
 def test_the_target_slot_is_emptied_before_the_room_is_counted(fw):
-    """Frames a cut job left in the slot are room too: with them the 5 MB is short, without them it is there."""
-    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **frames('a', 20, 50 << 10)})
-    left = lambda: sum(len(v) for k, v in start.files.items() if k.startswith(f'{BOOT_GIF}-a/'))
+    """An interrupted save can take up enough space to put the player below 5 MB free."""
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **copied('a')})
+    left = lambda: sum(len(v) for k, v in start.files.items() if k.startswith(f'{BOOT_PICK}-a.'))
     def statfs(path, out, *_):  # 5 MB free once the frames are gone
         C.c_uint.from_address(out + 4).value, C.c_uint.from_address(out + 28).value = 4096, ((5 << 20) - left()) // 4096
         return 0
@@ -1169,16 +1154,26 @@ def test_the_target_slot_is_emptied_before_the_room_is_counted(fw):
     assert not start.toasts and start.back == 1 and left() == 0
 
 
-@pytest.mark.parametrize('data', [clip(size=(640, 360)), clip(times=((126, 1),)), clip(media=1 << 20), None])
-def test_a_clip_past_the_limits_is_refused_with_a_toast(fw, data):
-    """Checked as it is picked, before anything runs: the page stays, and so does the animation there was. A file over
-    1 MB, or one that can't be read, is refused the same way."""
-    start = Startup(fw, ['big.mp4'], {**({f'{CLIP_DIR}/big.mp4': data} if data else {}), BOOT_GIF: b'a\nold.gif'})
+@pytest.mark.parametrize('name, data, reason', [
+    ('big.mp4', clip(size=(640, 360)), 'Use a 376x320 video'),
+    ('big.mp4', clip(times=((126, 1),)), 'This video is over 5 seconds'),
+    ('fast.mp4', clip(scale=30), 'This video is over 25 fps'),
+    ('sound.mp4', clip(track(), track(kind=b'soun')), 'Remove the audio track'),
+    ('other.mp4', clip(codec=b'hvc1'), 'Use H.264 video'),
+    ('cut.mp4', clip()[:-1], 'Choose a complete H.264 MP4'),
+    ('big.mp4', clip(media=1 << 20), 'This video is over 1 MB'),
+    ('big.jpg', jpeg(721, 540), 'This picture is over 720x540'),
+    ('bad.jpeg', b'bad', 'Pick a JPEG or PNG'),
+    ('big.png', png(720, 541), 'This picture is over 720x540'),
+    ('huge.png', bytes((5 << 19) + 1), 'This picture is over 2.5 MB'),
+    ('gone.jpg', None, 'Could not read this file'),
+    ('gone.mp4', None, 'Could not read this file')], ids=lambda v: 'file' if isinstance(v, bytes) else None)
+def test_the_picker_explains_the_problem_before_starting_a_save(fw, name, data, reason):
+    start = Startup(fw, [name], {**({f'{CLIP_DIR}/{name}': data} if data else {}), BOOT_PICK: b'a\nold.jpg'})
     ui = Ui(fw)
-    page = start.page(ui)
-    start.pick(ui, page, 'big.mp4')
-    assert start.toasts == ['Use a 376x320 H.264 MP4 with no sound, up to 1 MB, 5 s and 25 fps'] and not start.back
-    assert not fw.calls('fw_fork') and start.files[BOOT_GIF] == b'a\nold.gif'
+    start.pick(ui, start.page(ui), name)
+    assert start.toasts == [reason] and not start.back
+    assert not fw.calls('fw_fork') and start.files[BOOT_PICK] == b'a\nold.jpg'
 
 
 def test_a_clip_of_exactly_1_mb_is_taken(fw):
@@ -1191,12 +1186,18 @@ def test_a_clip_of_exactly_1_mb_is_taken(fw):
     assert not start.toasts and start.back == 1
 
 
-@pytest.mark.parametrize('names, mark, shown', [([], None, False), (['old.gif'], None, False), (['wave.mp4'], None, True),
-                                                ([], b'a\nold.gif', True)])
-def test_startup_screen_shows_with_a_clip_to_pick_or_an_animation_in_use(fw, names, mark, shown):
-    """A GIF alone is nothing to pick; one saved before is in use, and Default must be able to take it away."""
-    Startup(fw, names, {BOOT_GIF: mark, **old_gif('a')} if mark else {})
-    assert bool(fw.fn('startup_offered', C.c_int)()) is shown
+@pytest.mark.parametrize('names, shown', [([], False), (['old.gif', 'notes.txt'], False), (['.hidden.jpg'], False),
+                                          (['folder.mp4/'], False), (['wave.mp4'], True), (['pic.JPEG'], True),
+                                          (['star.jpg'], True), (['sky.PNG'], True)])
+def test_startup_screen_requires_a_visible_picture_or_clip_on_the_card(fw, names, shown):
+    Startup(fw, names, {BOOT_PICK: b'a\nwave.mp4', **copied('a')})
+    assert ('Startup Screen' in titles(appearance(fw, Ui(fw)).view())) is shown
+
+
+def test_no_bootanimations_folder_hides_startup_screen_even_with_a_saved_pick(fw):
+    Startup(fw, ['wave.mp4'], {BOOT_PICK: b'a\nwave.mp4', **copied('a')})
+    fw.mock('fw_opendir', lambda *_: 0)
+    assert 'Startup Screen' not in titles(appearance(fw, Ui(fw)).view())
 
 
 def test_a_pick_without_room_is_refused(fw):
@@ -1204,7 +1205,7 @@ def test_a_pick_without_room_is_refused(fw):
     ui = Ui(fw)
     page = start.page(ui)
     start.pick(ui, page, 'wave.mp4')
-    assert start.toasts == ['Not enough room for the startup animation'] and not fw.calls('fw_fork') and not start.back
+    assert start.toasts == ['Not enough room for the startup screen'] and not fw.calls('fw_fork') and not start.back
 
 
 def test_a_pick_while_one_is_prepared_waits_for_it(fw):
@@ -1215,11 +1216,11 @@ def test_a_pick_while_one_is_prepared_waits_for_it(fw):
     start.pick(ui, page, 'wave.mp4')
     page = start.page(ui)
     start.pick(ui, page, 'Default')
-    assert start.toasts == ['Preparing startup animation'] and len(fw.calls('fw_fork')) == 1 and start.back == 1
+    assert start.toasts == ['Preparing startup screen'] and len(fw.calls('fw_fork')) == 1 and start.back == 1
 
 
 def test_default_removes_the_animation_and_goes_back(fw):
-    start = Startup(fw, ['wave.mp4'], {BOOT_GIF: b'b\nwave.mp4', **copied('b'), **old_gif('b'), **frames('b', 45), **old_gif('a'), **frames('a', 3)})
+    start = Startup(fw, ['wave.mp4'], {BOOT_PICK: b'b\nwave.mp4', **copied('b'), **picture('a')})
     ui = Ui(fw)
     page = start.page(ui)
     start.pick(ui, page, 'Default')
@@ -1228,16 +1229,16 @@ def test_default_removes_the_animation_and_goes_back(fw):
 
 @pytest.mark.parametrize('marker, errno, kept', [(True, 5, True), (True, 30, True), (False, 2, False)],
                          ids=['EIO', 'EROFS', 'none set'])
-def test_default_keeps_the_frames_while_boot_gif_still_names_them(fw, marker, errno, kept):
-    """BOOT_GIF goes before the frames: a failed unlink leaves it and the slot it names as they were, told, on the
+def test_default_keeps_the_selection_if_the_marker_cannot_be_removed(fw, marker, errno, kept):
+    """BOOT_PICK goes before the slot: a failed unlink leaves it and the slot it names as they were, told, on the
     page (the page's opening has already cleared the slot no one names); none set (ENOENT) clears what a cut job
     left."""
-    files = {**frames('b', 45), **frames('a', 3), **({BOOT_GIF: b'b\nwave.mp4'} if marker else {})}
+    files = {**copied('b'), **picture('a'), **({BOOT_PICK: b'b\nwave.mp4'} if marker else {})}
     start = Startup(fw, ['wave.mp4'], dict(files))
     errno_at = fw.fn('fw___errno_location', C.POINTER(C.c_int))
     def unlink(path, *_):
         name = C.string_at(path).decode()
-        if name == BOOT_GIF:
+        if name == BOOT_PICK:
             errno_at().contents.value = errno
             return -1
         start.files.pop(name, None)
@@ -1247,8 +1248,8 @@ def test_default_keeps_the_frames_while_boot_gif_still_names_them(fw, marker, er
     page = start.page(ui)
     start.pick(ui, page, 'Default')
     if kept:
-        named = {**frames('b', 45), BOOT_GIF: b'b\nwave.mp4'}
-        assert start.files == named and start.toasts == ['Could not save startup animation'] and start.back == 0
+        named = {**copied('b'), BOOT_PICK: b'b\nwave.mp4'}
+        assert start.files == named and start.toasts == ['Could not save startup screen'] and start.back == 0
     else:
         assert start.files == {} and not start.toasts and start.back == 1
 
