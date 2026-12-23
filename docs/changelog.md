@@ -25,6 +25,7 @@
   - When stopping a card app that runs without root access, the Q2 checks that the process belongs to the app user. It also leaves the process running if its launch folder identifies a different app.
   - The Q2 turns the headphone jack back on when an app or game switches from Bluetooth or a USB DAC to wired headphones.
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
+  - If the Q2’s temporary storage is full when the audio output or volume changes, an app that plays its own sound still knows where to play. The Q2 now keeps the last output it told the app and tries again.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
   - If the card can’t tell the player whether the scrobble log exists, the player keeps earlier listens. An empty log at the card’s root stays in use after a failed write.

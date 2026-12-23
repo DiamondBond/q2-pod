@@ -77,9 +77,7 @@ static void output(int slot, const char *id) {
     if (h == outs[slot]) return;
     path_of(id, ".out", path, sizeof path);
     path_of(id, ".out.tmp", tmp, sizeof tmp);
-    void *f = fopen(tmp, "w");
-    if (!f) return;
-    fwrite(out, 1, strlen(out), f), fclose(f), rename(tmp, path);
+    if (!blob_io(path, tmp, out, (unsigned)strlen(out), 1)) return; /* /tmp full: the next poll's */
     outs[slot] = h;
     if (src.slot == slot + 1 && source_status()) dgram_send(&src.sock, SINK_SOCK, v, 2);
 }
