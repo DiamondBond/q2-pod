@@ -28,6 +28,7 @@
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - Connecting **USB Storage** while **Cover Flow** prepares artwork now stops the work after the current album. Before, the Q2 could keep writing covers to the card while the computer was using it, which can damage files. The rest are made the next time you open Cover Flow.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
+  - With **EQ per Output** on, an output whose saved **EQ** can’t be read for a moment gets it as soon as it can. Before, it kept the last output’s **EQ** and lost its own.
   - If **Power → Boot to** opens Rockbox, the Q2 now waits until the card is ready to use, up to three seconds. Before, it could start Q2 Pod instead. Rockbox also starts from a card that has become read-only.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **Scan music now** and **Full scan** keep your library and hidden folders if no card is in. Before, a full scan without a card emptied the library.

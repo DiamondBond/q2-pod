@@ -7,7 +7,7 @@ import struct
 
 import pytest
 
-from conftest import O, ROOT, Config, Game, claim
+from conftest import O, ROOT, Config, Files, Game, claim
 
 KEY_PLAY, KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_PLAY'], O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
 NEXT, PLAYPAUSE, PREV, STOP, PAUSE, PLAYCD, PAUSECD, PLAYKEY = 163, 164, 165, 166, 119, 200, 201, 207
@@ -2275,6 +2275,7 @@ def test_eq_poll_looks_each_half_second_with_eq_per_output_on(fw):
 def test_eq_poll_hands_the_eq_to_what_plays(fw, way, items, owner):
     player = Player(fw)
     Config(fw, EQOUTPUT='1')
+    Files(fw)  # no EQ saved for it yet
     fw.mock('mclGetOutputWay', lambda *_: way)
     links(fw, *items)
     player.now += 500
