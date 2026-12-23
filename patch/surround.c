@@ -338,6 +338,9 @@ static int load(struct surround *s, int fd, int rate) {
         header[13] != frames * 16)
         return 0;
     prepare(s);
+    /* The same recording has more samples to add up at 48 kHz, 0.74 dB louder. Match the
+     * quieter 44.1 kHz, so that the limiter never has more to do. */
+    float gain = 44100.0f / rate;
     /* The four short partitions occupy the space after the long ones. */
     s->room.h = s->h;
     s->room.history = s->history;
@@ -360,8 +363,8 @@ static int load(struct surround *s, int fd, int rate) {
          * its unit impulse from the two same-ear paths to get just the change. */
         if (head && part->count == 1) {
             unsigned i = 4 * direct_frame(rate);
-            raw[i] -= 1;
-            raw[i + 3] -= 1;
+            raw[i] -= 1 / gain;
+            raw[i + 3] -= 1 / gain;
         }
         /* Take one speaker's pair from each of two consecutive four-channel frames.
          * Splitting the complex FFT doubles both real transforms. Fold 1/(2*2*N)
@@ -371,7 +374,7 @@ static int load(struct surround *s, int fd, int rate) {
                 four a = LOAD(raw + 4 * i), b = LOAD(raw + 4 * i + 4);
                 four v = side ? __builtin_shufflevector(a, b, 2, 3, 6, 7)
                               : __builtin_shufflevector(a, b, 0, 1, 4, 5);
-                STORE(s->input + 2 * i, v * (1.0f / (8 * block)));
+                STORE(s->input + 2 * i, v * (gain / (8 * block)));
             }
             forward(s, s->input, side ? s->sum : s->past, 2 * block);
         }
