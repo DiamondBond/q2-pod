@@ -994,14 +994,15 @@ RECORD_SORTS = {
     36: (0x50d894, 0x50df44, 0x50e198, 0x50e464, 0x50e730, 0x50e9fc),
 }
 # V1.39's queue builders: source size load, second deque_at load, toolsFreeStSongInfo call and the
-# registers for the source deque's address, index and temporary stSongInfo,
-# followed by that row's stack offset.
+# registers for the source deque's address, index and temporary stSongInfo, then the row's
+# stack offset, destination deque and class (0 for sp+24). Selection, where present, gives
+# the position, file name and CUE start registers (file path for memeory_startplayer).
 QUEUE_ROWS = (
-    (0x517d18, 0x517e18, 0x5181a8, 21, 18, 30, 24),  # load_searchsong_list
-    (0x521dc4, 0x521ec4, 0x522254, 21, 18, 30, 24),  # player_load_songlist
-    (0x522314, 0x5223dc, 0x522730, 21, 18, 22, 24),  # player_refresh_playqueue
-    (0x524dfc, 0x5250f8, 0x525498, 20, 21, 22, 3500),  # memeory_startplayer
-    (0x529960, 0x5299cc, 0x529d5c, 20, 18, 30, 24),  # synclinkLoadSongList
+    (0x517d18, 0x517e18, 0x5181a8, 21, 18, 30, 24, 20, 17, (19, 22, 23)),  # load_searchsong_list
+    (0x521dc4, 0x521ec4, 0x522254, 21, 18, 30, 24, 20, 17, (19, 22, 23)),  # player_load_songlist
+    (0x522314, 0x5223dc, 0x522730, 21, 18, 22, 24, 17, 19, ()),  # player_refresh_playqueue
+    (0x524dfc, 0x5250f8, 0x525498, 20, 21, 22, 3500, 18, 0, (17, 23, 30)),  # memeory_startplayer
+    (0x529960, 0x5299cc, 0x529d5c, 20, 18, 30, 24, 19, 23, (17, 21, 22)),  # synclinkLoadSongList
 )
 # Destination memset load, row size and number of string fields starting at +4.
 DEQUE_STRINGS = ((0x5ca224, 88, 11),  # stsonginfo_copy
@@ -3575,7 +3576,7 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
             check_words(data, test - 4, expected, 'deque string copy')
         return resume
 
-    for size, at, release, source, index, row, stack in QUEUE_ROWS:
+    for size, at, release, source, index, row, stack, dest, kind, select in QUEUE_ROWS:
         # The first deque_at already returned the record in v0. Compare its type against
         # t0 instead of overwriting v0. Stock skips non-songs and fills +48..84 itself,
         # including the queue's own class at +56. Clear the id and the flag's padding.
@@ -3585,7 +3586,32 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         check_words(data, at - 32, (*load, 0x8c430034, 0x24020008, branch(0x14620000, at - 8, release + 12),
                                      gp, *load, 0x24060058, gp, 0x00408025, 0x00002825, lw['memset'],
                                      call, row << 21 | 0x2025), 'queue row lookup and clear')
-        check_words(data, resume, (0x8e020030, row << 21 | 0x2825, lw['_deque_push_back']), 'queue push')
+        # The push duplicates the strings. Stock then reads the borrowed name and
+        # either the CUE start or the borrowed path to find the first matching song.
+        arg = dest << 21 | 0x2025
+        push = [0x8e020030, row << 21 | 0x2825, lw['_deque_push_back'], arg,
+                0xafa20000 | (stack + 48), 0x8e020034]
+        if kind:
+            push += [0xafa00000 | kind << 16 | (stack + 56), 0xafa20000 | (stack + 52)]
+        else:
+            push += [0xafa20de0, 0x8fa20018, 0xafa20de4]
+        for field in range(60, 84, 4):
+            push += [0x8e020000 | field, 0xafa20000 | (stack + field)]
+        push += [0x82020054, call, 0xa3a20000 | (stack + 84)]
+        if select:
+            pos, name, other = select
+            push += [0x04010000 | pos << 21 | (15 if kind else 18), gp, lw['strcmp'],
+                     name << 21 | 0x2025, call, 0x8fa50000 | (stack + 8),
+                     0x14400009 if kind else 0x1440000c, gp]
+            if kind:
+                push += [0x8fa20060, 0x14400007 | other << 16, lw['toolsFreeStSongInfo']]
+            else:
+                push += [lw['strcmp'], other << 21 | 0x2025, call, 0x8fa50db8, 0x14400006, gp]
+            push += [lw['deque_size'], call, arg, gp, 0x2440ffff | pos << 16]
+        else:
+            push += [gp]
+        check(resume + 4*len(push) == release - 4, 'unexpected queue push layout')
+        check_words(data, resume, tuple(push), 'queue push and selection')
         check_words(data, release - 4, (lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025, gp), 'queue release')
         # Address the temporary row from sp, leaving its saved register (s6 or s8)
         # for the loop bound. The selected position still uses the destination size.
@@ -3601,7 +3627,13 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
                      0xafa80000 | (stack + field), 0xafa90000 | (stack + field + 4)]
         code += [0x8e08002c, j(resume), 0xafa80000 | (stack + 44)]
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, at - 12), *code)
-        patch_word(data, release, call, 0, 'skip freeing the borrowed strings')
+        # Branch straight back in place of the release, incrementing in the delay
+        # slot. A CUE mismatch used to enter at the call itself, one word later.
+        if select and kind:
+            patch_word(data, release - 32, 0x14400007 | other << 16, 0x14400006 | other << 16,
+                       'CUE mismatch skips the queue release')
+        struct.pack_into('<II', data, fileoff(data, release - 4),
+                         branch(0x10000000, release - 4, size + 16), increment)
 
     for start, size, count in DEQUE_STRINGS:
         # Stock tests each old pointer before freeing it. Clear it in the free's

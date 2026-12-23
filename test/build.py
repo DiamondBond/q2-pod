@@ -546,8 +546,7 @@ def row_guards(path, stock, payload):
     deque = [*range(0x5ca104, 0x5ca558, 4), *range(0x5c9ef4, 0x5c9fe8, 4)]
     for size, at, release, *_ in build.QUEUE_ROWS:
         deque.extend(range(size, size + 24, 4))
-        deque.extend(range(at - 32, at + 56 + 10*64 + 56 + 12, 4))  # both lookups through the push load
-        deque.extend(range(release - 4, release + 20, 4))
+        deque.extend(range(at - 32, release + 20, 4))  # both lookups through selection and the loop delay slot
     rejects(build.patch_deque_strings, deque)
     library = []
     for start, _, release, _, columns in build.ROW_STRINGS:

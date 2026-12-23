@@ -177,7 +177,7 @@ def table(stock, work):
     for size, *_ in (*COVER_ROWS, *QUEUE_ROWS):
         spans['demo', size] = 6 * 4
     for _, at, release, *_ in QUEUE_ROWS:
-        spans['demo', at] = 56 + 10*64 + 56 + 12  # second lookup through the push load
+        spans['demo', at] = release - at  # second lookup through selection and the release load
         spans['demo', release] = 20  # through the loop's delay slot
     for start, size, count in DEQUE_STRINGS:
         spans['demo', start] = 20 + count*64 + (96 if size == 88 else 24)  # through the flag stores

@@ -697,8 +697,8 @@ passed()
 
 # Each entire queue loop, including non-songs on both sides of the selected song.
 # The name/CUE or name/path match uses the destination's size after the push.
-def queue_rows(m, begin, kinds, sparse):
-    m.reset_rows()
+def queue_rows(m, begin, kinds, sparse, first=None, fail=False):
+    m.reset_rows(fail)
     m.calls.clear()
     m.handlers[syms['deque_at']] = 'row:at'
     m.handlers[syms['deque_size']] = 'row:size'
@@ -710,10 +710,16 @@ def queue_rows(m, begin, kinds, sparse):
         m.word(source + 84, 0xaabbccdd)  # only the low byte belongs to the song
         m.word(source + O['REC_TYPE'], kind)
         for i, value in enumerate(strings, 1): m.word(source + 4*i, value)
-    # With several songs only the last matches. Their other strings share source pointers.
+    # Normally the earlier songs have another name. Also exercise a matching name
+    # with another path or CUE start, and two matching occurrences in a row.
     previous = m.string('Earlier.flac')
-    for source, kind in zip(m.sources[:-1], kinds):
-        if kind == 8: m.word(source + O['REC_NAME'], previous)
+    songs = [s for s, kind in zip(m.sources, kinds) if kind == 8]
+    chosen = len(songs) - 1 if first is None else first
+    for source in songs[:chosen]:
+        if first is None: m.word(source + O['REC_NAME'], previous)
+        else:
+            m.word(source + O['REC_PATH'], previous)
+            m.word(source + O['REC_CUE_START'], 119)
     sp, src = 0x7000e000, m.alloc(4)
     m.word(src, 17)
     m.u.mem_write(sp, b'\xff' * 3600)
@@ -725,8 +731,8 @@ def queue_rows(m, begin, kinds, sparse):
     elif begin == 0x529960: regs = (-1, 0, 42, src, name, 118, 0xf001, sp + 24)
     else: regs = (0xf001, 0, -1, 42, src, name, 118, sp + 24)
     m.run_loop(begin, begin + 24, sp, (0, *regs))
-    if 8 in kinds and begin != 0x522314:
-        assert m.u.reg_read(SAVED[3 if regs[2] == -1 else 1]) == kinds.count(8) - 1
+    if songs and begin != 0x522314:
+        assert m.u.reg_read(SAVED[3 if regs[2] == -1 else 1]) == chosen
     for s in [*strings, previous]:
         if s: m.byte(s, 0)
     return m.copied_rows()
@@ -741,11 +747,20 @@ for begin in (0x517d18, 0x521dc4, 0x522314, 0x524dfc, 0x529960):
         assert new_rows.frees == 0 and new_rows.duplicates == len(new_rows.live) == stock_rows.frees
         assert not any(c[0] in ('memcpy', 'memset') for c in new_rows.calls)
         assert all(row[-1] == 0xdd for row in current)
+    kinds = [8, 4, 8, 8]
+    expected = queue_rows(stock_rows, begin, kinds, False, first=1)
+    assert queue_rows(new_rows, begin, kinds, False, first=1) == expected
+    # The push can fail to duplicate the name. Selection still reads the borrowed
+    # name, and the deque owns every other field after the sources are erased.
+    for row in expected: row[O['REC_NAME'] // 4] = None
+    assert queue_rows(new_rows, begin, kinds, False, first=1, fail='REC_NAME') == expected
+    assert new_rows.frees == 0 and new_rows.duplicates == 10 * len(expected)
 passed()
 
 # Assign over populated rows, including the online fields that SQLite never fills.
 # A sparse source and a failed strdup must both leave the old pointers cleared.
 m = new_rows
+m.reset_rows()
 for copy, size, fields in ((0x5ca0ec, O['REC_SIZE'], 11), (0x5c9edc, 12, 2)):
     src, dst, ok = m.alloc(size), m.alloc(size), m.alloc(4)
     for step, fail in ((1, False), (2, False), (1, True), (1, False)):
