@@ -16,6 +16,7 @@
   - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately. If you have a ratings backup, the Q2 saves it in the new folder before moving your current ratings.
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
+  - Connecting **USB Storage** while **Cover Flow** prepares artwork now stops the work first. Before, the Q2 could keep writing covers to the card while the computer was using it, which can damage files. The rest are made the next time you open Cover Flow.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.

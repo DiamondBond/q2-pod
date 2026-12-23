@@ -805,6 +805,13 @@ static int cancel_row(void *ctx, event_t *event) {
     rearm(&cf.timer, to_covers, 0);
     return 0;
 }
+/* USB storage takes the card (ringnav_usbmode, over this page): the build, which writes ART_DIR,
+ * ends after the album in hand, and the covers show, as after Cancel. */
+void coverflow_card_away(void) {
+    if (!cf.running) return;
+    stop();
+    rearm(&cf.timer, to_covers, 0);
+}
 
 static int poll(const void *unused) {
     cf.timer = 0;

@@ -5016,6 +5016,41 @@ static void cancel_build(void) {
     rescan();
 }
 
+/* USB storage takes the card mid-build: the album in hand is done by the time stock's page may unmount, no other
+   starts, and the covers show, as after Cancel; the next open builds the rest. */
+static void usb_storage_mid_build(void) {
+    extern void coverflow_card_away(void);
+    coverflow_card_away(); /* no build: nothing to stop, no page to change */
+    album("Held", "cover.jpg"), album("Left", "cover.jpg");
+    rescan();
+    block_at = calls;
+    widget home;
+    memset(&home, 0, sizeof(home));
+    coverflow_home(&home, 0);
+    page = &w[nw + 1];
+    home.click(home.ctx, 0);
+    while (!blocked) usleep(1000);
+    pthread_t t;
+    joining = 0;
+    pthread_create(&t, 0, release, 0);
+    coverflow_card_away();
+    int built = calls;
+    assert(!blocked && size("Held") == 9 && size("Left") == -1 && !tmp_files());
+    pthread_join(t, 0);
+    block_at = -1;
+    run();
+    usleep(20000);
+    assert(calls == built && size("Left") == -1 && slide() && slide()->visible);
+    coverflow_card_away(); /* the covers are up: they stay */
+    assert(slide() && slide()->visible);
+    close_page();
+    open_page();
+    close_page();
+    assert(size("Left") == 9);
+    albums -= 2;
+    rescan();
+}
+
 /* The card fills mid-build: the album in hand finishes and the build ends there, so no album is left
    with a "no art" marker for a picture that only lacked room; the next open with room builds the rest. */
 static void card_fills_mid_build(void) {
@@ -9114,6 +9149,7 @@ int main(void) {
     also_appears();
     favourites_after_guests();
     cancel_build();
+    usb_storage_mid_build();
     card_fills_mid_build();
     unknown_resume();
     playlist_art_files();

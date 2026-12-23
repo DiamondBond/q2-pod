@@ -2026,6 +2026,21 @@ def test_a_clean_end_mid_build_stops_the_worker_before_the_next_album_s_note(fw,
     assert set(card.files) == {'/m/a.mp3', '/m/b.mp3'}  # a stopped mid-album gets no verdict either
 
 
+@pytest.mark.parametrize('mode, stops', [(0, True), (2, True), (1, False)], ids=['storage', 'charging', 'usb dac'])
+def test_usb_storage_joins_the_art_worker_before_stock_hands_over_the_card(fw, mode, stops):
+    """The build writes covers to the card, which the computer has: it ends first. USB DAC leaves the Q2 the card."""
+    c = cf(fw)
+    c.running, c.thread = 1, 0x55
+    fw.var('g_usbmode', C.c_byte).value = mode
+    order: list[tuple] = []
+    fw.mock('fw_pthread_join', lambda t, *_: order.append(('join', t, c.cancel)) and 0)
+    fw.mock('stock_usbmode_trampoline', lambda *_: order.append(('stock', c.running)) or 3)
+    fw.mock('timer_add', lambda *_: 9)
+    assert fw.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None) == 3
+    assert order == ([('join', 0x55, 1), ('stock', 0)] if stops else [('stock', 1)])
+    assert c.timer == (9 if stops else 0)  # the covers follow
+
+
 def png(w, h):
     """A PNG's signature and IHDR: all of the file thumb reads."""
     return b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sIIBBBBB', 13, b'IHDR', w, h, 8, 6, 0, 0, 0) + bytes(4)

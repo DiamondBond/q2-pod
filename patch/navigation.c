@@ -3392,7 +3392,7 @@ int ringnav_usbmode(void *a, void *b, void *c, void *d) {
     playlist_art_stop();
     durations_shutdown(0);
     startup_card_away();
-    if (g_usbmode != 1) netupdate_card_away(); /* USB DAC keeps the card */
+    if (g_usbmode != 1) netupdate_card_away(), coverflow_card_away(); /* USB DAC keeps the card */
     shelf_settle(); /* the App Store's job, never cut placing: stock takes the card next */
     return stock_usbmode_trampoline(a, b, c, d);
 }
