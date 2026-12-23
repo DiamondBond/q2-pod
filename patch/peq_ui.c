@@ -81,9 +81,9 @@ enum {
 };
 /* clang-format off */
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
-       YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, /* these three open the picker, in picks[] order */
+       YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, STEREO_WIDTH, /* pickers in picks[] order */
        FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
-       OUTPUT_GAIN, CROSSFEED, UPDATE_PRESET, RETRY_OUTPUT };
+       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -114,12 +114,11 @@ static struct {
 } ui __attribute__((section(".scratch")));
 
 static const int steps[] = { 1, 10, 100, 1000 };
-/* Wheel pickers in 0.5 dB rows: row i is first + step * i. Preamp's row 0 is Auto (first is unused
- * there). */
+/* Row i is first + step * i. Preamp's row 0 is Auto, Stereo Width's is Keep current. */
 static const struct {
     double first, step;
     int rows;
-} picks[] = { { -12, 0.5, 49 }, { 12.5, -0.5, 74 }, { 24, -0.5, 97 } };
+} picks[] = { { -12, 0.5, 49 }, { 12.5, -0.5, 74 }, { 24, -0.5, 97 }, { 0, 1, WIDTH_STEPS + 1 } };
 /* Simple, 3EQ (docs/internals.md#3eq): Low, Mid and High, -6 to +6 dB in 0.5 dB steps, on a view
  * that e3_paint draws: the switch, Presets and Reset (R) under the tabs, then a slider per band
  * over a 0 dB line. The wheel moves between the tabs and the six; Centre flips the switch, opens
@@ -275,8 +274,8 @@ static widget_t *fit(widget_t *label) {
  * cut one from the label's left, so it can end up to a letter short of them, and scrolls it while
  * the row is selected (only_focus: the marquee's). ponytail: a fixed column, not the caption's
  * measured width, so a theme with a wider row font has to move it. */
-static widget_t *long_value(widget_t *item, const char *value, int rh) {
-    widget_t *label = hscroll_label_create(item, 130, 0, 316 - 130, rh);
+static widget_t *long_value(widget_t *item, const char *value, int rh, int x, int end) {
+    widget_t *label = hscroll_label_create(item, x, 0, end - x, rh);
     widget_use_style(label, "s_scrlabel_white20r");
     widget_set_prop_int(label, "style:normal:text_color", (int)CF_GREY);
     widget_set_prop_int(label, "style:normal:margin_right", 0);
@@ -292,6 +291,9 @@ static widget_t *row_dim(widget_t *view, int index, const char *text, const char
     widget_t *item = list_item_create(view, 0, (ui.graph ? graph_head() : 0) + index * rh, 375, rh),
              *label = 0;
     widget_use_style(item, "s_listitem_black");
+    /* Both columns can be long in translation. Let each scroll within its half on focus. */
+    int option = ui.screen == SAVES && value && !(flags & LONG);
+    if (option) flags |= NAME | LONG;
     for (int i = 0; i < 1 + (value && !(flags & LONG)); ++i) {
         if (flags & NAME) {
             /* a caption of any length (a file's name), in stock's ellipsis label as long_value's:
@@ -311,8 +313,12 @@ static widget_t *row_dim(widget_t *view, int index, const char *text, const char
         theme_font(label, ROLE_TITLE, FONT_ROW); /* by its text */
         if (!i && flags & SMALL) widget_set_prop_int(label, "style:normal:font_size", 16);
     }
-    if (value && flags & LONG) label = long_value(item, value, rh);
+    if (value && flags & LONG && !option) label = long_value(item, value, rh, 130, 316);
     if (flags & INTO) row_into(item, rh);
+    if (option) {
+        widget_resize(fit(label), 191 - ROW_X, rh);
+        label = long_value(item, value, rh, 192, flags & INTO ? 316 : 375 - ROW_X);
+    }
     widget_on(item, EVT_CLICK, action, (void *)(long)id);
     return label;
 }
@@ -728,6 +734,8 @@ static void save_candidate(int replace) {
         /* Return or a failed save leaves the draft alone. Apply can use a successful save now. */
         ui.draft.output_gain = ui.candidate.output_gain;
         ui.draft.crossfeed = ui.candidate.crossfeed;
+        ui.draft.surround = ui.candidate.surround;
+        ui.draft.width = ui.candidate.width;
         draft_source(destination_file(), 1);
         ui.rendered = -1; /* show Update at the top after moving a Manual slot there */
     }
@@ -786,7 +794,7 @@ static void e3_show(void);
 static int step_back(void) {
     if (ui.screen == HOME) return 0;
     if (ui.screen == PICK)
-        ui.screen = ui.pick == GAIN ? BAND : HOME;
+        ui.screen = ui.pick == GAIN ? BAND : ui.pick == STEREO_WIDTH ? SAVES : HOME;
     else if (ui.screen == ADJUST)
         ui.screen = BAND;
     else if (ui.screen == NAMING)
@@ -838,6 +846,11 @@ static void row_chosen(int id, peq_band *b) {
         ui.channel = 0;
         ui.screen = BAND;
     } else if (ui.screen == PICK && id < picks[ui.pick - BALANCE].rows) {
+        if (ui.pick == STEREO_WIDTH) {
+            ui.candidate.width = (unsigned char)id;
+            ui.screen = SAVES;
+            return;
+        }
         /* Preamp's Auto row: the band-edit cut, which later band edits then keep up to date. */
         *picked() = ui.pick == PREAMP && !id
                         ? autos()[1]
@@ -932,7 +945,7 @@ static int action(void *ctx, event_t *event) {
         ui.screen = RENAMES;
     else if (id == NAMED)
         rename_preset();
-    else if (id >= BALANCE && id <= GAIN) {
+    else if (id >= BALANCE && id <= STEREO_WIDTH) {
         ui.pick = id;
         ui.screen = PICK;
     } else if (id == FREQUENCY || id == QUALITY) {
@@ -943,8 +956,15 @@ static int action(void *ctx, event_t *event) {
         ui.screen = SAVES;
     } else if (id == OUTPUT_GAIN)
         ui.candidate.output_gain = (ui.candidate.output_gain + 1) % 3;
-    else if (id == CROSSFEED)
-        ui.candidate.crossfeed = (ui.candidate.crossfeed + 1) % 5;
+    else if (id == CROSSFEED) {
+        peq_preset *p = &ui.candidate;
+        if (p->crossfeed < 2 || p->surround != SURROUND_ON + 1)
+            p->crossfeed = (p->crossfeed + 1) % 5;
+        if (p->surround > 1) p->surround = p->crossfeed > 1 ? SURROUND_PAUSED + 1 : SURROUND_ON + 1;
+    } else if (id == SURROUND)
+        ui.candidate.surround = ui.candidate.surround == SURROUND_PAUSED + 1
+                                    ? SURROUND_ON + 1
+                                    : (ui.candidate.surround + 1) % 3;
     else if (id == UPDATE_PRESET) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
         save_candidate(0);
@@ -1100,7 +1120,11 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
     } else if (ui.screen == PICK) {
         for (int i = 0; i < picks[ui.pick - BALANCE].rows; ++i) {
             double v = picks[ui.pick - BALANCE].first + picks[ui.pick - BALANCE].step * i;
-            if (ui.pick == BALANCE && i == 24)
+            if (ui.pick == STEREO_WIDTH && !i)
+                snprintf(text, sizeof(text), "%s", tr("Keep current"));
+            else if (ui.pick == STEREO_WIDTH)
+                snprintf(text, sizeof(text), "%d%%", width_percent(i - 1));
+            else if (ui.pick == BALANCE && i == 24)
                 snprintf(text, sizeof(text), "%s", tr("Centre"));
             else if (ui.pick == BALANCE) /* L 12.0 dB to R 12.0 dB */
                 snprintf(text, sizeof(text), "%s %.1f dB", v < 0 ? "L" : "R", __builtin_fabs(v));
@@ -1130,12 +1154,25 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         static const char *const levels[] = { N_("Crossfeed: Off"), N_("Crossfeed: Low"),
                                               N_("Crossfeed: Medium"), N_("Crossfeed: High") };
         unsigned gain = ui.candidate.output_gain, feed = ui.candidate.crossfeed;
-        const char *level = feed ? tr(levels[feed - 1]) : tr("Keep current");
+        unsigned room = ui.candidate.surround;
+        const char *level = feed > 1 && room == SURROUND_ON + 1 ? tr("Paused")
+                            : feed                              ? tr(levels[feed - 1])
+                                                                : tr("Keep current");
         const char *end = feed ? strstr(level, ": ") : 0;
         row_dim(view, n++, tr("Output gain"),
                 gain ? tr_key(gain == 1 ? "gain_low" : "gain_high") : tr("Keep current"),
                 OUTPUT_GAIN, 0);
         row_dim(view, n++, tr("Crossfeed"), end ? end + 2 : level, CROSSFEED, 0);
+        row_dim(view, n++, tr("Realistic Surround"),
+                !room                     ? tr("Keep current")
+                : room == 1               ? tr("Off")
+                : room == SURROUND_ON + 1 ? tr("On")
+                                          : tr("Paused"),
+                SURROUND, 0);
+        if (ui.candidate.width)
+            snprintf(value, sizeof(value), "%d%%", width_percent(ui.candidate.width - 1));
+        row_dim(view, n++, tr("Stereo Width"), ui.candidate.width ? value : tr("Keep current"),
+                STEREO_WIDTH, INTO);
         if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
             snprintf(value, sizeof(value), "Manual %02d", i + 1);
@@ -1190,6 +1227,8 @@ static void title_text(char *text, unsigned size) {
         snprintf(text, size, tr("Band %d"), ui.band + 1);
     else if (ui.screen == PICK && ui.pick == GAIN)
         snprintf(text, size, tr("Band %d Gain"), ui.band + 1);
+    else if (ui.screen == PICK && ui.pick == STEREO_WIDTH)
+        snprintf(text, size, "%s", tr("Stereo Width"));
     else if (ui.screen == PICK)
         snprintf(text, size, "%s", ui.pick == PREAMP ? tr("Preamp") : tr("Balance"));
     else if (has_file_rows() && ui.count > FILE_PAGE)
@@ -1261,8 +1300,8 @@ static int render(const void *unused) {
     } else if (ui.screen ==
                PICK) { /* opens on the nearest row to the current value (Auto if on it), centred */
         int last = picks[ui.pick - BALANCE].rows - 1;
-        double r =
-            (*picked() - picks[ui.pick - BALANCE].first) / picks[ui.pick - BALANCE].step + 0.5;
+        double v = ui.pick == STEREO_WIDTH ? ui.candidate.width : *picked();
+        double r = (v - picks[ui.pick - BALANCE].first) / picks[ui.pick - BALANCE].step + 0.5;
         selection = r < 0 ? 0 : r > last ? last : (int)r;
         if (ui.pick == PREAMP && on_auto())
             selection = 0;
@@ -1272,6 +1311,8 @@ static int render(const void *unused) {
         /* clang-format off */
         offset = offset < 0 ? 0 : offset > (last + 1) * rh - rows ? (last + 1) * rh - rows : offset;
         /* clang-format on */
+    } else if (ui.screen == SAVES && ui.rendered == PICK) {
+        selection = 3; /* back on Stereo Width */
     } else if (ui.screen == CONFIRM) {
         /* Cancel, as every confirm opens: a second Centre deletes or replaces nothing */
         selection = 1;
@@ -1306,7 +1347,8 @@ static int render(const void *unused) {
     int n = screen_rows(view, rh, fresh, &offset);
     widget_set_prop_int(view, "virtual_h", head + n * rh);
     /* ringnav keeps the selection above on a view whose row count it already knows. */
-    if (ui.screen == PICK || ui.screen == CONFIRM || reset_back)
+    if (ui.screen == PICK || ui.screen == CONFIRM || (ui.screen == SAVES && selection) ||
+        reset_back)
         widget_set_prop_int(view, "_ringnav_count", n);
     if (head + n * rh <
         rows) { /* short lists: shrink so the list's white background never shows below the rows */
@@ -1535,6 +1577,7 @@ static void page_load(void) {
         ui.recall = 0;
         /* A replacement awaiting confirmation belongs to the previous draft. */
         if (ui.screen == CONFIRM && ui.previous == SAVES) ui.screen = SAVES;
+        if (ui.screen == PICK && ui.pick == STEREO_WIDTH) ui.screen = SAVES;
         if (ui.screen == SAVES) ui.candidate = ui.draft;
     }
     if (output) {

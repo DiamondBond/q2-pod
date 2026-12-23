@@ -93,7 +93,8 @@ enum {
     CLASSIC_SLOTS = MOTION_SLOTS + 1,
     TITLE_SLOTS = CLASSIC_SLOTS + 1,
     KEYBOARD_SLOTS = TITLE_SLOTS + 3,
-    SLOTS = KEYBOARD_SLOTS + 1
+    KB_LAYOUT_SLOTS = KEYBOARD_SLOTS + 1,
+    SLOTS = KB_LAYOUT_SLOTS + 2
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -106,15 +107,19 @@ enum {
     LAYOUT_TITLE,
     LAYOUT_KEYBOARD,
     LAYOUT_KB_LAYOUT,
+    LAYOUT_CHANNELS,
     LAYOUTS
 };
-static const unsigned char layouts[LAYOUTS] = {
-    [LAYOUT_OLD] = OLD_SLOTS,       [LAYOUT_RGB] = RGB_SLOTS,
-    [LAYOUT_FAV] = FAV_SLOTS,       [LAYOUT_NIGHT] = NIGHT_SLOTS,
-    [LAYOUT_MOTION] = MOTION_SLOTS, [LAYOUT_CLASSIC] = CLASSIC_SLOTS,
-    [LAYOUT_TITLE] = TITLE_SLOTS,   [LAYOUT_KEYBOARD] = KEYBOARD_SLOTS,
-    [LAYOUT_KB_LAYOUT] = SLOTS
-};
+static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
+                                                [LAYOUT_RGB] = RGB_SLOTS,
+                                                [LAYOUT_FAV] = FAV_SLOTS,
+                                                [LAYOUT_NIGHT] = NIGHT_SLOTS,
+                                                [LAYOUT_MOTION] = MOTION_SLOTS,
+                                                [LAYOUT_CLASSIC] = CLASSIC_SLOTS,
+                                                [LAYOUT_TITLE] = TITLE_SLOTS,
+                                                [LAYOUT_KEYBOARD] = KEYBOARD_SLOTS,
+                                                [LAYOUT_KB_LAYOUT] = KB_LAYOUT_SLOTS,
+                                                [LAYOUT_CHANNELS] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -142,7 +147,7 @@ static void options(option *keys, unsigned *sum) {
     for (unsigned i = 0; i < sizeof channels / sizeof *channels; ++i)
         for (int j = 0; j < 3; ++j) keys[n++] = (option){ channels[i][j], IPOD, 256 };
     /* CLASSIC_NP went into the backup between Reduce Motion and Show Both Ends. */
-    for (int i = POD_HIDE_FAV; i <= POD_KB_LAYOUT; ++i) {
+    for (int i = POD_HIDE_FAV; i <= POD_SURROUND; ++i) {
         if (i == POD_TITLE_ENDS) keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
         keys[n++] = (option){ pod_key(i), POD, pod_choices(i) };
     }
@@ -364,6 +369,9 @@ int settings_transfer(void *ctx, event_t *event) {
             if (b.value[i] > 1) layout = LAYOUT_KEYBOARD;
         /* An explicit Off also overrides a Russian switch from an older build. */
         if (b.value[KEYBOARD_SLOTS]) layout = LAYOUT_KB_LAYOUT;
+        if ((b.value[KB_LAYOUT_SLOTS] && b.value[KB_LAYOUT_SLOTS] != WIDTH_NORMAL + 1) ||
+            b.value[KB_LAYOUT_SLOTS + 1] > 1)
+            layout = LAYOUT_CHANNELS;
         unsigned slots = layouts[layout];
         unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
         b.checksum =

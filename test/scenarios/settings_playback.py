@@ -8,7 +8,7 @@ assert icons==['playset_gapless','playset_memplay','playset_maxvol','playset_bal
 for i in range(1,6):
     assert m.handler(m.nodes[rows[i]]['children'][0],O['EVT_CLICK'])==(payload_syms['playset_open'],i)
     assert click(i)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0
-for sub,order in [(PLAY_RESUME,[6,13,12,14]),(PLAY_CHANNELS,[10,13,14,15]),(PLAY_OUTPUT,[8,1,13,4,5]),(PLAY_VOLUME,[13,14,0,9,15])]:
+for sub,order in [(PLAY_RESUME,[6,13,12,14]),(PLAY_CHANNELS,[10,13,14,15,16,17]),(PLAY_OUTPUT,[8,1,13,4,5]),(PLAY_VOLUME,[13,14,0,9,15])]:
     m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=sub)
     assert [(m.entries+rows).index(c) for c in m.nodes[m.settings_view]['children']]==order
 assert texts()==['playset_maxvol','playset_bootvol','Night Listening: Off']

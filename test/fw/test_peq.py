@@ -129,10 +129,10 @@ def test_a_flat_3eq_is_all_identity(fw):
 # peq_valid
 
 GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2),
-        ('output_gain', 2), ('crossfeed', 4))
+        ('output_gain', 2), ('crossfeed', 4), ('width', 11), ('surround', 2))
 BAD = (('count', -1), ('count', 31), ('bypass', 2), ('bypass', -1), ('preamp', -60.001), ('preamp', 24.001), ('preamp', math.nan),
        ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1),
-       ('output_gain', 3), ('crossfeed', 5))
+       ('output_gain', 3), ('crossfeed', 5), ('width', 12), ('surround', 3), ('surround', 4))
 BAND_GOOD = (('enabled', 0), ('enabled', 3), ('type', 2), ('frequency', 20), ('frequency', 20000), ('gain', -24), ('gain', 24), ('q', 0.1), ('q', 10))
 BAND_BAD = (('enabled', -1), ('enabled', 4), ('type', -1), ('type', 3), ('frequency', 19.99), ('frequency', 20000.1), ('frequency', math.nan),
             ('gain', -24.01), ('gain', 24.01), ('gain', -math.inf), ('q', 0.099), ('q', 10.01), ('q', math.nan))
@@ -173,6 +173,8 @@ def oracle_valid(p):
     if not 0 <= p.count <= BANDS or p.bypass not in (0, 1) or not within(p.preamp, -60, 24) or not within(p.balance, -12, 12):
         return False
     if not 0 <= p.automatic <= 2 or p.output_gain > 2 or p.crossfeed > 4:
+        return False
+    if p.width > 11 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
         return False
     return all(0 <= b.enabled <= 3 and 0 <= b.type <= 2 and within(b.frequency, 20, 20000) and within(b.gain, -24, 24) and
                within(b.q, .1, 10) for b in p.bands[:p.count])
@@ -1138,6 +1140,14 @@ def test_peq_load_a_v2_file_from_before_automatic(fw):
     assert g.peq_load(b'/a', r(q)) and q.automatic == 0 and q.count == 1 and q.bands[0].gain == 6
 
 
+def test_peq_load_the_two_old_16_bit_choices_keeps_width_and_surround(fw):
+    g = api(fw)
+    Card(fw, {'/a': magic(2) + bytes(preset(g))[:-4] + b'\x02\0\x03\0'})
+    q = Preset()
+    assert g.peq_load(b'/a', r(q))
+    assert (q.output_gain, q.crossfeed, q.width, q.surround) == (2, 3, 0, 0)
+
+
 def test_peq_load_a_v1_file_has_ten_bands_and_no_balance(fw):
     g = api(fw)
     p = preset(g, *[(PK, 100 + k, 1, 1) for k in range(10)])
@@ -1264,6 +1274,7 @@ def test_eq_load_the_1_3_5_record_moves_3eq_into_place(fw):
     t = EqState()
     assert g.eq_load(r(t)) == 1
     assert t.mode == EQ_3 and t.peq.automatic == 0 and t.peq.output_gain == t.peq.crossfeed == 0 and t.eq3.automatic == 0
+    assert t.peq.width == t.peq.surround == t.eq3.width == t.eq3.surround == 0
     assert t.eq3.preamp == -3 and t.eq3.count == 3 and t.eq3.bands[2].gain == 3 and t.peq.bands[0].gain == 6
 
 

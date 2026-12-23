@@ -36,6 +36,18 @@ def test_crossfeed_follows_the_output_with_eq_per_output_off_too(fw):
     assert levels == [2, 0, 2]
 
 
+@pytest.mark.parametrize('level, mode, heard', [(2, 1, 4), (2, 2, 2), (0, 2, 4), (0, 0, 0)])
+def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_bluetooth(fw, level, mode, heard):
+    player, shared, way = Player(fw), Shared(fw), [BLUETOOTH]
+    Config(fw, EQOUTPUT=b'0', CROSSFEED=str(level).encode(), SURROUND=str(mode).encode(), STEREOWIDTH=b'7')
+    fw.mock('mclGetOutputWay', lambda *_: way[0])
+    for way[0] in (BLUETOOTH, USB, BLUETOOTH):
+        player.now += 500
+        fw.fn('headset_eq_poll', None)()
+        assert shared['/tmp/q2crossfeed'] == (8 << 3) | (heard if way[0] == BLUETOOTH else 0)
+        assert fw.var('peq_chained', C.c_int).value == 1
+
+
 @pytest.mark.parametrize('setting, way', [(b'0', BLUETOOTH), (b'2', USB)], ids=['off', 'a level on the usb dac'])
 def test_no_level_puts_no_filter_in(fw, setting, way):
     """Crossfeed's own call for the filter is made only while a level is on: Off, or a level on an output it doesn't

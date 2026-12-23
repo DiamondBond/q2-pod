@@ -40,20 +40,26 @@ static struct {
 } carry;
 static int last_id;       /* the instance that played the last block, filtered or passed through */
 static long long last_at; /* now_ns of the last block filtered near its track's end */
-/* Crossfeed's memory across a gapless join: the EQ's carry on its own, since a bypassed EQ sets no
- * ending. A track's end is what the EQ's carry asks too (ending); the instance that played last. */
-static xfeed_dsp feed_carry;
+/* The stereo stage also runs with EQ off. Only the last played instance can leave its
+ * history behind. Move the convolution buffer, never copy it on the audio thread. */
+static stereo_dsp feed_carry;
 static int feed_carry_id;
+static int stereo_on(const stereo_dsp *d) { return d->feed.on || d->room || d->width || d->ramp; }
 static void feed_leave(player_state *s) {
-    if (s->id != last_id || s->fresh) return; /* a new instance's own negotiation keeps it */
-    feed_carry_id = 0;
-    if (!s->ending || !s->feed.on || s->dsp.channels != 2) return; /* a mono track never ran it */
-    feed_carry = s->feed, feed_carry_id = s->id;
+    if (s->id == last_id && !s->fresh && s->ending && stereo_on(&s->stereo)) {
+        feed_carry = s->stereo;
+        feed_carry_id = s->id;
+    } else if (s->stereo.room)
+        free(s->stereo.room);
+    s->stereo = (stereo_dsp){ 0 };
 }
 static void feed_adopt(player_state *s) {
-    if (feed_carry_id && feed_carry_id == last_id && feed_carry.rate == s->feed.rate &&
-        now_ns() - last_at < CARRY_STALE_NS)
-        s->feed = feed_carry; /* the level asked is the next block's: a slide, if it differs */
+    if (feed_carry_id && feed_carry_id == last_id && s->dsp.channels == 2 &&
+        feed_carry.feed.rate == s->dsp.rate && now_ns() - last_at < CARRY_STALE_NS)
+        s->stereo = feed_carry;
+    else if (feed_carry.room)
+        free(feed_carry.room);
+    feed_carry.room = 0;
     feed_carry_id = 0;
 }
 static void leave(player_state *s) {
@@ -85,7 +91,9 @@ static int control(af_instance *af, int command, void *arg) {
         if (!in || in->nch < 1 || in->nch > PEQ_CHANNELS) return -2;
         leave(s);
         *af->data = *in;
-        xfeed_reset(&s->feed, in->rate);
+        s->position = -1;
+        s->ending = 0;
+        xfeed_reset(&s->stereo.feed, in->rate);
         if (in->rate < 8000 || in->rate > 384000 || (in->format & ~63) || dsd()) {
             s->dsp.channels = 0; /* play leaves every block alone */
             return 1;
@@ -507,10 +515,22 @@ static af_data *play(af_instance *af, af_data *data) {
         data->nch == s->dsp.channels && data->rate == s->dsp.rate &&
         !(data->len % (4 * data->nch))) {
         unsigned frames = (unsigned)data->len / (4 * data->nch);
-        if (s->fresh) adopt(s);
-        /* only a track played to its end hands its memory on (the EQ's, or Crossfeed's) */
-        if (!s->dsp.current.bypass || s->feed.on) {
+        if (s->fresh) {
+            adopt(s);
+            /* A held tail overlaps this song. Reuse the buffer, but its last
+             * reflections belong at the end of the mix, never at the start. */
+            if (xf.len && s->stereo.room) s->stereo.started = 0;
+        }
+        static watched feed = { 0, ~0u };
+        int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
+        /* Only a track played to its end hands its memory on. A seek within the
+         * same track starts the room afresh, as the AirPlay resampler does. */
+        if (!s->dsp.current.bypass || level || stereo_on(&s->stereo)) {
             double pts = decoded();
+            if (s->stereo.room && s->position >= 0 && pts >= 0 &&
+                __builtin_fabs(pts - (double)frames / data->rate - s->position) > CAST_SEEK_S)
+                s->stereo.started = 0;
+            s->position = pts;
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
         }
@@ -536,14 +556,14 @@ static af_data *play(af_instance *af, af_data *data) {
                 a[0] = a[1];
                 a[1] = left;
             }
-        /* Crossfeed (crossfeed.c), after Swap L/R (the two commute) and before crossfade, so a held
-         * tail (already crossfed in its own track) is not crossfed again. Mono Audio and mute (a
-         * speaker alone plays, AirPlay) slide it out, as mute leaves the EQ out. ponytail: a source
-         * app (q2video) gets no Crossfeed: only this filter has it. writer in video.c would
-         * need the same design to lift that. */
-        static watched feed = { 0, ~0u };
-        int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
-        if (data->nch == 2) xfeed_run(&s->feed, data->audio, frames, mixed || mute ? 0 : level);
+        /* Width, then one headphone effect, before crossfade so a held tail is processed once.
+         * Mono Audio and a muted AirPlay sender leave the stereo stage out. */
+        if (mute && stereo_on(&s->stereo)) {
+            if (s->stereo.room) free(s->stereo.room);
+            s->stereo = (stereo_dsp){ 0 };
+            xfeed_reset(&s->stereo.feed, data->rate);
+        }
+        if (data->nch == 2 && !mute) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
         /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
          * tail isn't lifted twice. One lift for every instance: a gapless join carries on. Mute
          * takes it out at once, as the EQ, so a speaker gets none of a lift on its way out.
@@ -560,6 +580,7 @@ static af_data *play(af_instance *af, af_data *data) {
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);
     } else if (data && data->len > 0 && !s->dsp.channels) {
+        if (feed_carry_id) feed_adopt(s); /* discard any pending stereo history across DSD */
         xf.len = xf.total =
             0; /* DSD or the like plays between: the tail has nothing to mix under */
         cast_tap *cast = cast_live(data->rate, 4096);
