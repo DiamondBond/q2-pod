@@ -128,9 +128,11 @@ def test_a_flat_3eq_is_all_identity(fw):
 
 # peq_valid
 
-GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2))
+GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2),
+        ('output_gain', 2), ('crossfeed', 4))
 BAD = (('count', -1), ('count', 31), ('bypass', 2), ('bypass', -1), ('preamp', -60.001), ('preamp', 24.001), ('preamp', math.nan),
-       ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1))
+       ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1),
+       ('output_gain', 3), ('crossfeed', 5))
 BAND_GOOD = (('enabled', 0), ('enabled', 3), ('type', 2), ('frequency', 20), ('frequency', 20000), ('gain', -24), ('gain', 24), ('q', 0.1), ('q', 10))
 BAND_BAD = (('enabled', -1), ('enabled', 4), ('type', -1), ('type', 3), ('frequency', 19.99), ('frequency', 20000.1), ('frequency', math.nan),
             ('gain', -24.01), ('gain', 24.01), ('gain', -math.inf), ('q', 0.099), ('q', 10.01), ('q', math.nan))
@@ -170,7 +172,7 @@ def oracle_valid(p):
         return math.isfinite(x) and lo <= x <= hi
     if not 0 <= p.count <= BANDS or p.bypass not in (0, 1) or not within(p.preamp, -60, 24) or not within(p.balance, -12, 12):
         return False
-    if not 0 <= p.automatic <= 2:
+    if not 0 <= p.automatic <= 2 or p.output_gain > 2 or p.crossfeed > 4:
         return False
     return all(0 <= b.enabled <= 3 and 0 <= b.type <= 2 and within(b.frequency, 20, 20000) and within(b.gain, -24, 24) and
                within(b.q, .1, 10) for b in p.bands[:p.count])
@@ -1261,7 +1263,7 @@ def test_eq_load_the_1_3_5_record_moves_3eq_into_place(fw):
     Card(fw, {ACTIVE: magic(3) + old})
     t = EqState()
     assert g.eq_load(r(t)) == 1
-    assert t.mode == EQ_3 and t.peq.automatic == 0 and t.peq.spare == 0 and t.eq3.automatic == 0
+    assert t.mode == EQ_3 and t.peq.automatic == 0 and t.peq.output_gain == t.peq.crossfeed == 0 and t.eq3.automatic == 0
     assert t.eq3.preamp == -3 and t.eq3.count == 3 and t.eq3.bands[2].gain == 3 and t.peq.bands[0].gain == 6
 
 

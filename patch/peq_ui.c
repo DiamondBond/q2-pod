@@ -82,7 +82,8 @@ enum {
 /* clang-format off */
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, /* these three open the picker, in picks[] order */
-       FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT };
+       FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
+       OUTPUT_GAIN, CROSSFEED, UPDATE_PRESET, RETRY_OUTPUT };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -107,6 +108,9 @@ static struct {
         applied[256];        /* the draft's preset, and the active one's, when loaded from a file */
     float curve[2][GRAPH_W]; /* the left and right response, in graph rows */
     int drag;                /* the band a finger holds on the graph, + 1 (graph_touch) */
+    int from_file, applied_file; /* a built-in and a saved file can have the same name */
+    int recall;       /* apply the preset's output choices once, never on later band edits */
+    int retry_output; /* Advanced can retry just the failed settings until the next action */
 } ui __attribute__((section(".scratch")));
 
 static const int steps[] = { 1, 10, 100, 1000 };
@@ -438,13 +442,12 @@ static void auto_text(char *s, unsigned n) {
 }
 
 /* A Preamp pick sticks to the saved preset it was loaded from (its copy in PEQ_SAVED, never the
- * card's .txt); its bands stay as saved until Save. ponytail: keyed on ui.name, so a stock preset
- * named like a saved one ("Rock") writes to that file; keep the loaded path if that matters. */
+ * card's .txt); its bands and output choices stay as saved until Save. */
 static void remember_preamp(void) {
     char path[600];
     peq_preset p;
     snprintf(path, sizeof(path), PEQ_SAVED "/%s.peq", ui.name);
-    if (!ui.name[0] || !peq_load(path, &p)) return; /* a stock preset, Reset or none */
+    if (!ui.from_file || !peq_load(path, &p)) return;
     p.automatic = ui.draft.automatic, p.preamp = ui.draft.preamp;
     peq_save(path, &p, 1);
 }
@@ -596,7 +599,7 @@ static void export_all(void) {
 }
 
 /* File name in ui.destination: sizeof skips PEQ_SAVED and its "/". */
-static const char *deleting(void) { return ui.destination + sizeof(PEQ_SAVED); }
+static const char *destination_file(void) { return ui.destination + sizeof(PEQ_SAVED); }
 
 /* On a case-insensitive volume the new spelling can already name the source. On internal
  * storage two such names can be separate presets. An unreadable identity proves nothing. */
@@ -616,7 +619,7 @@ static int same_preset(const char *from, const char *to) {
  * (search_key), goes back to the list. The editor's and the active preset's names follow it. */
 static void rename_preset(void) {
     char text[256], to[600], old[256]; /* a whole name: list_files takes up to 255 bytes */
-    const char *from = deleting();
+    const char *from = destination_file();
     const unsigned *wide = ui.edit ? widget_get_text(ui.edit) : 0;
     if (!ui.edit || widget_get_text_utf8(ui.edit, text, sizeof text)) text[0] = 0;
     int typed = wide && *wide;
@@ -642,8 +645,9 @@ checked:
     else if (rename(ui.destination, to))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Rename failed; preset kept"));
     else {
-        if (!strcmp(ui.name, old)) snprintf(ui.name, sizeof(ui.name), "%s", t);
-        if (!strcmp(ui.applied, old)) snprintf(ui.applied, sizeof(ui.applied), "%s", t);
+        if (ui.from_file && !strcmp(ui.name, old)) snprintf(ui.name, sizeof(ui.name), "%s", t);
+        if (ui.applied_file && !strcmp(ui.applied, old))
+            snprintf(ui.applied, sizeof(ui.applied), "%s", t);
         snprintf(ui.status, sizeof(ui.status), tr("Renamed to %.100s"), t);
     }
 }
@@ -664,15 +668,23 @@ static const signed char stock_gains[][10] = {
 /* Simple shows files first, but keeps ids 0..STOCK_N-1 for the built-ins on every page. */
 static int first_file_id(void) { return ui.from_simple ? STOCK_N : 0; }
 
+/* A file name includes .peq, a stock name is already the caption. */
+static void draft_source(const char *name, int file) {
+    ui.from_file = file;
+    ui.dirty = ui.recall = 1;
+    snprintf(ui.name, sizeof(ui.name), "%.*s", (int)strlen(name) - (file ? 4 : 0), name);
+}
+
 /* Into the editor, not active: Apply is the activation step. */
-static void load_draft(peq_preset *p, const char *name, int length) {
+static void load_draft(peq_preset *p, const char *name, int file) {
     p->bypass = ui.draft.bypass; /* ON/OFF is live state, not part of the edit */
     ui.draft = *p;
     follow_auto();
-    ui.dirty = 1;
-    snprintf(ui.name, sizeof(ui.name), "%.*s", length, name);
+    draft_source(name, file);
     ui.screen = HOME;
-    snprintf(ui.status, sizeof(ui.status), "%s", tr("Preset loaded; choose Apply to activate"));
+    snprintf(ui.status, sizeof(ui.status), "%s",
+             p->output_gain == 2 ? tr("Apply will select High gain")
+                                 : tr("Preset loaded; choose Apply to activate"));
 }
 
 /* Search fits above T9's screen y=60 (page y=30), so opening the keyboard won't shift the page. */
@@ -710,26 +722,36 @@ static void save_candidate(int replace) {
     if (result == 2) {
         ui.previous = ui.screen;
         ui.screen = CONFIRM;
-    } else
-        snprintf(ui.status, sizeof(ui.status), "%s",
-                 result ? tr("Preset saved; active EQ unchanged")
-                        : tr("Save failed; settings unchanged"));
+        return;
+    }
+    if (result && ui.screen == SAVES) {
+        /* Return or a failed save leaves the draft alone. Apply can use a successful save now. */
+        ui.draft.output_gain = ui.candidate.output_gain;
+        ui.draft.crossfeed = ui.candidate.crossfeed;
+        draft_source(destination_file(), 1);
+        ui.rendered = -1; /* show Update at the top after moving a Manual slot there */
+    }
+    snprintf(ui.status, sizeof(ui.status), "%s",
+             result ? tr("Preset saved; active EQ unchanged")
+                    : tr("Save failed; settings unchanged"));
 }
 
 /* The draft into the saved state under its name, playing if it shows On or on is set (Simple's
- * Presets; 3EQ goes off). 0 if it cannot be saved. */
-static int apply(int on) {
+ * Presets; 3EQ goes off). The error to show, if any. */
+static const char *apply(int on) {
     eq_state s;
-    if (!eq_edit(&s)) return 0;
+    if (!eq_edit(&s)) return tr("Apply failed; active EQ unchanged");
     s.peq = ui.draft;
     if (on) s.peq.bypass = s.hold = 0;
     if (!s.peq.bypass) s.mode = EQ_PEQ; /* the draft shows On only while PEQ plays */
-    if (!eq_commit(&s)) return 0;
+    if (!eq_commit(&s)) return tr("Apply failed; active EQ unchanged");
     ui.draft.bypass = s.peq.bypass;
-    ui.dirty = 0;
     memcpy(ui.applied, ui.name, sizeof(ui.name));
+    ui.applied_file = ui.from_file;
     ui.named = ui.draft;
-    return 1;
+    const char *error = ui.recall ? eq_preset_output(&ui.draft) : 0;
+    ui.dirty = ui.recall = 0;
+    return error;
 }
 
 /* A card app's EQ (addon_eq.c): p, if not 0, into the PEQ and playing, as Apply from Simple's
@@ -786,6 +808,7 @@ static void confirmed(void) {
         ui.draft.bypass = bypass;
         follow_auto();
         ui.name[0] = 0;
+        ui.from_file = ui.recall = 0;
         ui.dirty = 1;
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Reset; choose Apply to activate"));
         ui.screen = HOME;
@@ -796,9 +819,14 @@ static void confirmed(void) {
     /* Saved presets are copies; the active EQ and the editor draft are untouched. */
     else if (unlink(ui.destination))
         snprintf(ui.status, sizeof(ui.status), "%s", tr("Delete failed; preset kept"));
-    else
-        snprintf(ui.status, sizeof(ui.status), tr("Deleted %.100s; active EQ unchanged"),
-                 deleting());
+    else {
+        char old[256];
+        const char *file = destination_file();
+        snprintf(old, sizeof old, "%.*s", (int)strlen(file) - 4, file);
+        if (!strcmp(ui.name, old)) ui.from_file = 0;
+        if (!strcmp(ui.applied, old)) ui.applied_file = 0;
+        snprintf(ui.status, sizeof(ui.status), tr("Deleted %.100s; active EQ unchanged"), file);
+    }
 }
 
 /* A list row (ids under 256), by the screen it is on: a band, a picked value, a stock preset, a
@@ -825,10 +853,9 @@ static void row_chosen(int id, peq_band *b) {
         for (int k = 0; k < 10; ++k)
             p.bands[k].enabled = (p.bands[k].gain = stock_gains[id][k]) != 0;
         p.automatic = 1; /* load_draft sets the preamp */
-        load_draft(&p, stock_names[id], sizeof(stock_names[id]));
+        load_draft(&p, stock_names[id], 0);
     } else if (ui.screen == SAVES && id < 10) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/Manual %02d.peq", id + 1);
-        ui.candidate = ui.draft;
         save_candidate(0);
     } else if (file < ui.count && ui.screen == IMPORTS) {
         char path[600];
@@ -855,7 +882,7 @@ static void row_chosen(int id, peq_band *b) {
         snprintf(path, sizeof(path), PEQ_SAVED "/%s", ui.names[file]);
         peq_preset p;
         if (peq_load(path, &p))
-            load_draft(&p, ui.names[file], (int)strlen(ui.names[file]) - 4);
+            load_draft(&p, ui.names[file], 1);
         else
             snprintf(ui.status, sizeof(ui.status), "%s",
                      tr("Cannot read preset; settings unchanged"));
@@ -878,8 +905,10 @@ static int action(void *ctx, event_t *event) {
     }
     if (id == NAMED && ui.screen != NAMING)
         return 0; /* the row's click after the edit's blur renamed */
+    if (id == RETRY_OUTPUT && !ui.retry_output) return 0; /* the output or draft changed */
     peq_band *b = &ui.draft.bands[ui.band];
     ui.status[0] = 0;
+    ui.retry_output = 0;
     ui.tabs = 0;
     /* Band edits keep the preamp on Auto (just enough cut for the boosts) only if it was there. */
     int edit = (id >= ENABLE && id < STEP) || (id < 256 && ui.screen == PICK && ui.pick == GAIN);
@@ -909,9 +938,17 @@ static int action(void *ctx, event_t *event) {
     } else if (id == FREQUENCY || id == QUALITY) {
         ui.adjust = id;
         ui.screen = ADJUST;
-    } else if (id == SAVE)
+    } else if (id == SAVE) {
+        ui.candidate = ui.draft;
         ui.screen = SAVES;
-    else if (id == BYPASS) {
+    } else if (id == OUTPUT_GAIN)
+        ui.candidate.output_gain = (ui.candidate.output_gain + 1) % 3;
+    else if (id == CROSSFEED)
+        ui.candidate.crossfeed = (ui.candidate.crossfeed + 1) % 5;
+    else if (id == UPDATE_PRESET) {
+        snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
+        save_candidate(0);
+    } else if (id == BYPASS) {
         /* Takes effect at once and keeps unapplied band edits out of the active preset. On turns
          * 3EQ off. */
         eq_state s;
@@ -943,9 +980,10 @@ static int action(void *ctx, event_t *event) {
         *value = id == TYPED ? ui.typed : *value + (id == RAISE ? step : -step);
         if (*value < (k ? 0.1 : 20)) *value = k ? 0.1 : 20;
         if (*value > (k ? 10 : 20000)) *value = k ? 10 : 20000;
-    } else if (id == APPLY) {
-        snprintf(ui.status, sizeof(ui.status), "%s",
-                 apply(0) ? tr("Applied") : tr("Apply failed; active EQ unchanged"));
+    } else if (id == APPLY || id == RETRY_OUTPUT) {
+        const char *error = id == APPLY ? apply(0) : eq_preset_output(&ui.draft);
+        ui.retry_output = error && !ui.dirty; /* the EQ itself was saved */
+        snprintf(ui.status, sizeof(ui.status), "%s", error ? error : tr("Applied"));
     } else if (id == RESET) {
         ui.previous = HOME; /* asks first: the unsaved band edits cannot be got back */
         ui.screen = CONFIRM;
@@ -966,14 +1004,14 @@ static int action(void *ctx, event_t *event) {
     /* Simple's Presets: Back to Advanced's main screen returns to Simple, and so does a pick
      * (load_draft), which plays at once. */
     if (ui.from_simple && ui.screen == HOME) {
-        int ok = id == BACK || apply(1);
+        const char *error = id == BACK ? 0 : apply(1);
         eq_state s;
         load(&s);
         ui.from_simple = 0;
         ui.tab = SIMPLE;
         ui.status[0] = 0;
         e3.focus = E3_PRESETS;
-        e3.status = ok ? 0 : tr("Apply failed; active EQ unchanged");
+        e3.status = error;
     }
     if (screen != ui.screen) ui.file_page = 0;
     if (!ui.timer) ui.timer = timer_add(render, 0, 1);
@@ -991,8 +1029,11 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
     static const char *const types[] = { N_("Peaking"), N_("Low shelf"), N_("High shelf") };
     /* No Back row: Return steps back on every screen (keyup). */
     if (ui.screen == HOME) {
-        row(view, n++, ui.dirty ? tr("Apply changes") : tr("Nothing to apply"),
-            ui.dirty ? APPLY : -1);
+        if (ui.retry_output)
+            row(view, n++, tr("Retry preset settings"), RETRY_OUTPUT);
+        else
+            row(view, n++, ui.dirty ? tr("Apply changes") : tr("Nothing to apply"),
+                ui.dirty ? APPLY : -1);
         row(view, n++, tr("Reset to defaults"), RESET);
         list_toggle(row(view, n++, "", BYPASS), tr("Enabled"), !ui.draft.bypass);
         list_toggle(row(view, n++, "", PER_OUTPUT), tr("EQ per Output"), pod_value(POD_EQ_OUTPUT));
@@ -1074,7 +1115,7 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
                NAMING) { /* the name in the edit over the title (below); the row is Done */
         row(view, n++, tr("Rename"), NAMED);
     } else if (ui.screen == CONFIRM && ui.previous == DELETES) {
-        snprintf(text, sizeof(text), tr("Delete %.100s? Confirm"), deleting());
+        snprintf(text, sizeof(text), tr("Delete %.100s? Confirm"), destination_file());
         fit(row(view, n++, text, YES));
         row(view, n++, tr("Cancel"), CANCEL);
     } else if (ui.screen == CONFIRM && ui.previous == HOME) {
@@ -1084,7 +1125,15 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         fit(row(view, n++, tr("Replace existing preset? Confirm"), YES));
         row(view, n++, tr("Cancel replacement"), CANCEL);
     } else if (ui.screen == SAVES) {
+        static const char *const gains[] = { N_("Keep current"), N_("Low"), N_("High") };
+        static const char *const levels[] = { N_("Keep current"), N_("Off"), N_("Low"),
+                                              N_("Medium"), N_("High") };
+        row_dim(view, n++, tr("Output gain"), tr(gains[ui.candidate.output_gain]), OUTPUT_GAIN, 0);
+        row_dim(view, n++, tr("Crossfeed"), tr(levels[ui.candidate.crossfeed]), CROSSFEED, 0);
+        if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
+            snprintf(value, sizeof(value), "Manual %02d", i + 1);
+            if (ui.from_file && !strcmp(value, ui.name)) continue; /* already offered as Update */
             snprintf(text, sizeof(text), tr("Save as Manual %02d"), i + 1);
             row(view, n++, text, i);
         }
@@ -1129,6 +1178,8 @@ static void title_text(char *text, unsigned size) {
         snprintf(text, size, "%s", ui.status);
     else if (ui.screen == CONFIRM && ui.previous == HOME)
         snprintf(text, size, "%s", tr("Reset to defaults"));
+    else if (ui.screen == SAVES)
+        snprintf(text, size, "%s", tr("Save editor preset"));
     else if (ui.screen == BAND)
         snprintf(text, size, tr("Band %d"), ui.band + 1);
     else if (ui.screen == PICK && ui.pick == GAIN)
@@ -1152,7 +1203,7 @@ static void edit_open(void) {
     char s[256]; /* a whole name, as rename_preset reads it */
     ui.edit = edit_create(ui.page);
     if (ui.screen == NAMING)
-        snprintf(s, sizeof s, "%.*s", (int)strlen(deleting()) - 4, deleting());
+        snprintf(s, sizeof s, "%.*s", (int)strlen(destination_file()) - 4, destination_file());
     else
         snprintf(s, sizeof s, ui.adjust == QUALITY ? "%.2f" : "%.0f",
                  ui.adjust == QUALITY ? b->q : b->frequency);
@@ -1429,6 +1480,7 @@ static void tab_to(int tab) {
     ui.tab = tab;
     ui.tabs = 1;
     ui.screen = HOME;
+    ui.retry_output = 0;
     ui.status[0] = 0;
     e3.focus = E3_TABS;
     e3.status = 0;
@@ -1457,6 +1509,7 @@ static widget_t *bar(widget_t *page, int x, int w) {
 static void page_load(void) {
     eq_state s;
     peq_preset edits = ui.draft;
+    ui.retry_output = 0;
     const char *output = eq_output_caption();
     eq_load(&s);
     ui.draft = s.peq;
@@ -1470,8 +1523,14 @@ static void page_load(void) {
     if (ui.dirty) {
         edits.bypass = ui.draft.bypass; /* live state, as load_draft */
         ui.draft = edits;
-    } else
+    } else {
         memcpy(ui.name, ui.applied, sizeof(ui.name));
+        ui.from_file = ui.name[0] && ui.applied_file;
+        ui.recall = 0;
+        /* A replacement awaiting confirmation belongs to the previous draft. */
+        if (ui.screen == CONFIRM && ui.previous == SAVES) ui.screen = SAVES;
+        if (ui.screen == SAVES) ui.candidate = ui.draft;
+    }
     if (output) {
         e3.caption = 1;
         e3.status = output;
@@ -1711,6 +1770,7 @@ static int graph_touch(int type, int x, int y) {
     b->gain = g;
     ui.band = ui.drag - 1;
     ui.dirty = 1;
+    ui.retry_output = 0;
     ui.status[0] = 0;
     curve();
     widget_invalidate_force(ui.graph, 0);

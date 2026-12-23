@@ -129,7 +129,9 @@ static inline int ink_vgcanvas_set_fill_linear_gradient(vgcanvas_t *vg, float sx
  * automatic: the preamp is 1 Auto (the player cuts each rate's own peak; preamp holds the 48 kHz
  * cut, or an import's own until loaded), 2 picked (a card app's Preamp: line too), 0 never picked
  * (saved before 1.3.6: PEQ_PRESET_V2 bytes, or imported before 1.4.4), which the UI and PEQ
- * playback also take as Auto. */
+ * playback also take as Auto.
+ * output_gain and crossfeed share the old zeroed spare word. 0 keeps the current setting,
+ * otherwise Playback's value plus one: Low/High gain, Off/Low/Medium/High crossfeed. */
 typedef struct {
     int enabled, type;
     double frequency, gain, q;
@@ -139,7 +141,8 @@ typedef struct {
     double preamp;
     peq_band bands[PEQ_BANDS];
     double balance;
-    int automatic, spare;
+    int automatic;
+    unsigned short output_gain, crossfeed;
 } peq_preset;
 #define PEQ_PRESET_V2 __builtin_offsetof(peq_preset, automatic)
 typedef struct {
@@ -586,6 +589,7 @@ enum { SORT_ALBUM, SORT_ARTIST, SORT_ADDED, SORT_PLAYED, SORT_RANDOM, SORT_RATIN
  */
 void eq_output(const char *key), eq_output_forget(void);
 int ringnav_eq_output_toggle(void); /* settings.c: its row's click, 0 when it can't be saved */
+const char *eq_preset_output(const peq_preset *p); /* settings.c: a preset's Playback choices */
 /* and a card app's (addon_eq.c): p playing, as Apply, else mode (EQ_PEQ, EQ_OFF), as the switch */
 const char *eq_set(const peq_preset *p, int mode);
 void peq_boot(void); /* clear a previous session's Simple EQ comparison before restoring playback */

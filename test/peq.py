@@ -679,6 +679,7 @@ void shim_following(int on) { eq_following = on; }
 int pod_value(int i) { return i == POD_EQ_OUTPUT ? eq_following : 0; } /* EQ per Output's, settings.c's */
 const char *tr(const char *en) { return en; } /* language.c's, with no language: English */
 int ringnav_eq_output_toggle(void) { eq_following = !eq_following; return 1; }
+const char *eq_preset_output(const peq_preset *p) { return 0; }
 void shim_run(void) { int (*f)(const void *) = timer_fn; timer_fn = 0; if (f) f(0); }
 /* Click the row whose labels, caption and value joined by a space, start with text; optionally let
  * the deferred render run (1), or only find it (2). */
