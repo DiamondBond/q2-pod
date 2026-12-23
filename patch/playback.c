@@ -1678,6 +1678,7 @@ void playback_save(void) {
     unsigned char *p = (unsigned char *)(seen + n + hn + npend);
     for (unsigned i = 0; i < n; ++i) {
         void *r = deque_at(queue(), i);
+        /* its number, from the first row that has one: an added song's has none */
         if (type == PLAYLIST_QUEUE) type |= (unsigned)(I(r, REC_DISC) + 1) << 16;
         const char *path = P(r, REC_PATH);
         unsigned identity[] = { strlen(path) + 1, (unsigned)I(r, REC_CUE_START),
