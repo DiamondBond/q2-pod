@@ -1103,6 +1103,13 @@ TIDAL_PAGE_DONE = ((0x48c49c, 0xa0430000, 0), (0x48c62c, 0xa0430000, 0), (0x4893
 # The stream-URL thread calls mcl_tidalStartPlayer, so tidal.c's tidal_start, even with no URL (beqz $2 past the
 # call -> nop): Download All's song (tidal.c tidal_poll) has its answer either way. tidal_play starts nothing then.
 TIDAL_NO_URL = (0x487ca0, 0x10400006, 0)
+# Stock's three requests to Tidal's API over plain http, the login token in their headers: https, as its other requests to
+# that host. The s takes a byte of the padding after each string; each is formatted into 255 bytes.
+# ponytail: httpRequest (0x484df0) checks no certificate, so this keeps the token from who listens, not from who answers.
+TIDAL_HTTP = ((0x77f008, b'://api.tidal.com/v1/users/%u/subscription'),
+              (0x77f118, b'://api.tidal.com/v1/tracks/%lld/playbackinfopostpaywall?playbackmode=STREAM&assetpresentation=FULL'
+                         b'&audioquality=%s'),
+              (0x77f97c, b'://api.tidal.com/v1/albums/%u/tracks?offset=%d&limit=%d&countryCode=%s'))
 # The words at TIDAL_ALL_RET (patch/offsets.inc), where tidal_start sends the thread after a song Download All asked
 # for: its id's free and its loop (lw $t9, free's slot; jalr; move $a0, $s2; b the poll; lw $gp), past the ending
 # for a song started.
@@ -4150,6 +4157,11 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     for entry in TIDAL_PAGE_DONE:
         patch_word(patched, *entry, 'Tidal lists load every page')
     patch_word(patched, *TIDAL_NO_URL, 'the Tidal URL thread answers without a URL too')
+    for address, url in TIDAL_HTTP:
+        at = fileoff(patched, address)
+        size = len(url) + 6
+        check(patched[at:at+size] == b'http' + url + bytes(2), f'Unexpected Tidal address at {address:#x}')
+        patched[at:at+size] = b'https' + url + bytes(1)
     for entry in ARTIST_COVER_ROW:
         patch_word(patched, *entry, "an artist's albums request the covers in view")
     # Local art completion: pass the worker's copied key, then validate the row under aclist_mutex.
