@@ -1359,6 +1359,13 @@ def validate_assets(directory):
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
     assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_tidal_url'])
+    # Tidal's API over https alone: stock asks three addresses over http, the login token in their headers.
+    from build import TIDAL_HTTP
+    for address, url in TIDAL_HTTP:
+        off, end = fileoff(stock, address), fileoff(stock, address) + len(url) + 6
+        assert stock[off:end] == b'http' + url + bytes(2) and demo[off:end] == b'https' + url + b'\0'
+        assert stock[end:end+16] == demo[end:end+16]  # the string after it is stock's
+    assert stock.count(b'http://api.tidal.com') == len(TIDAL_HTTP) and b'http://api.tidal.com' not in demo
     # Stock's status sync and cover pollers sleep through the dark usleeps (ui_loop.c).
     for address, name in DARK_POLLS:
         off = fileoff(stock, address)
