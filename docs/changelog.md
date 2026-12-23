@@ -26,6 +26,7 @@
   - The Q2 turns the headphone jack back on when an app or game switches from Bluetooth or a USB DAC to wired headphones.
   - The App Store keeps the selected row when an install, update or check finishes. If the row disappears, the selection stays nearby.
   - **Update All** shows progress such as **Updating 2/5**. A retry counts once.
+  - Connecting **USB Storage** during a **Wi-Fi Transfer** upload now ends the upload first. Before, the Q2 could keep writing it to the card while the computer was using the card, which can damage files. Send the file again afterwards.
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
   - If the card can’t tell the player whether the scrobble log exists, the player keeps earlier listens. An empty log at the card’s root stays in use after a failed write.
   - **USB Storage** pauses a **Network Update** download. A delayed reply no longer adds another chunk to the card after cancellation. Press **Network Update** after disconnecting to resume it. USB DAC mode lets the download continue.

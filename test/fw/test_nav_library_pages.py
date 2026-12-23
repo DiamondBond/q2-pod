@@ -3284,15 +3284,19 @@ def test_an_about_page_that_is_not_stock_s_is_left(fw, ui):
     assert about_rows(ui, view) == [*ABOUT[:6], ('about_more',)]
 
 
-def test_usb_mode_ends_the_card_s_apps_before_stock_unmounts_it(fw):
+@pytest.mark.parametrize('mode, uploads', [(0, ['uploads']), (1, []), (2, ['uploads'])], ids=['storage', 'usb dac', 'charging'])
+def test_usb_mode_ends_the_card_s_apps_and_uploads_before_stock_unmounts_it(fw, mode, uploads):
+    """A Wi-Fi transfer's upload is q2cgi's head, which holds its work file open for as long as the browser sends: the
+    unmount would be refused and the file written on under the computer. USB DAC leaves the Q2 the card."""
     disk = Disk(fw, {**deezer(), '/tmp/q2-deez': b'1234'})  # its pid file: running
     fw.fn('addon_scan', C.c_int)()
+    fw.var('g_usbmode', C.c_byte).value = mode
     order = []
-    fw.mock('fw_system', lambda cmd, *_: order.append('stop'))
+    fw.mock('fw_system', lambda cmd, *_: order.append('uploads' if C.string_at(cmd) == b'killall -q head' else 'stop'))
     fw.mock('sleep_ms', lambda *_: (order.append('wait'), disk.files.pop('/tmp/q2-deez', None)) and 0)
     fw.mock('stock_usbmode_trampoline', lambda *_: order.append('stock') or 3)
     assert fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None) == 3
-    assert order == ['stop', 'wait', 'stock']
+    assert order == ['stop', 'wait', *uploads, 'stock']
 
 
 def test_a_track_too_long_for_ram_does_not_start(fw, ui, song, mcl):

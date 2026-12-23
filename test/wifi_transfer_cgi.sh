@@ -447,6 +447,34 @@ B=/tmp/mp_q; BND=----q2quoted
 run upload POST '' "multipart/form-data; boundary=\"$BND\"" "$B"
 [ "$(cat /mnt/mmc/q.txt 2>/dev/null)" = QBODY ] && ok "quoted boundary accepted (RFC-legal)" || bad "quoted boundary ($(status))"
 
+echo; echo "############ USB STORAGE: a computer has the card, still mounted here"
+# The gadget's LUN names the card's partition from the cable going in to the eject, and its state is configured with
+# a computer. /tmp/usb.on holds both for the script's cat; head makes it as the upload's last byte arrives when $1 is late.
+rm -rf /tmp/usb.on /mnt/mmc/Usb*; mkdir /mnt/mmc/Usb; printf 'KEEP' > /mnt/mmc/Usb/a.flac
+HOST='configured /dev/mmcblk4p1'
+usb() { # usb <now|late|never|charger|dac|ejected> <name> <content type> <body file>
+  rm -f /tmp/usb.on
+  case $1 in now) echo "$HOST";; charger) echo 'default /dev/mmcblk4p1';; dac|ejected) echo 'configured ';; esac > /tmp/usb.on
+  OUT=$(env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME="/$2" REQUEST_METHOD=POST CONTENT_TYPE="$3" CONTENT_LENGTH="$(stat -c %s "$4")" \
+    $SH -c "cat() { case \$1 in */udc/*/state) cut -d' ' -f1 /tmp/usb.on;; */lun.0/file) cut -d' ' -f2 /tmp/usb.on;; *) command cat \"\$@\";; esac; }
+      head() { command head \"\$@\" || return; [ $1 = late ] && echo '$HOST' > /tmp/usb.on; return 0; }; . \"\$0\"" "$CGI" < "$4" 2>/dev/null); }
+FORM=application/x-www-form-urlencoded; MP='multipart/form-data; boundary=USB'
+printf 'path=/mnt/mmc/UsbNew' > /tmp/busb1; printf 'path=/mnt/mmc/Usb' > /tmp/busb2; mp /tmp/busb3 USB /mnt/mmc/Usb a.flac 'NEW'
+left() { ls /mnt/mmc/.q2upload/out.* 2>/dev/null; }
+usb now create "$FORM" /tmp/busb1; { [ "$(status)" = 507 ] && [ ! -e /mnt/mmc/UsbNew ]; } && ok "New Folder refused (507)" || bad "create under USB storage ($(status))"
+usb now delete "$FORM" /tmp/busb2; { [ "$(status)" = 507 ] && [ -e /mnt/mmc/Usb/a.flac ]; } && ok "Delete refused, the folder stays" || bad "delete under USB storage ($(status))"
+usb now upload "$MP" /tmp/busb3; { [ "$(status)" = 507 ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = KEEP ] && [ -z "$(left)" ]; } && ok "an upload refused before its first byte is written" || bad "upload under USB storage ($(status), $(left))"
+usb late upload "$MP" /tmp/busb3; { [ "$(status)" = 507 ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = KEEP ] && [ -z "$(left)" ]; } && ok "one that ends after the cable went in replaces nothing" || bad "upload ending under USB storage ($(status), $(left))"
+usb never upload "$MP" /tmp/busb3; { [ -z "$(status)" ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = NEW ]; } && ok "the same upload with no computer goes in" || bad "upload without USB storage ($(status))"
+for how in never charger dac ejected; do
+  rm -rf /mnt/mmc/UsbNew; usb $how create "$FORM" /tmp/busb1
+  [ -d /mnt/mmc/UsbNew ] && ok "and so does New Folder (USB: $how)" || bad "create with USB $how ($(status))"
+done
+# The one under way as USB mode opens: ringnav_usbmode's killall ends its head, as this does.
+midway /tmp/busb3 USB 'kill $(awk -v p="$cgi" "\$4 == p { print \$1 }" /proc/[0-9]*/stat 2>/dev/null)'
+{ [ -e /tmp/midway.ran ] && [ "$(status)" = 507 ] && [ -z "$(left)" ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = NEW ]; } && ok "an upload whose head is ended answers 507, leaves no work file and the old file as it was" || bad "upload ended by USB storage ($(status), $(left))"
+rm -rf /tmp/usb.* /tmp/busb? /mnt/mmc/Usb*
+
 echo; echo "############ REQUEST BODY: exactly CONTENT_LENGTH bytes, never to end-of-file"
 # thttpd gives a CGI the client's socket as stdin unless it already holds part of the body, and the
 # socket stays open until the answer: a CGI that reads to end-of-file never answers.
