@@ -3758,6 +3758,8 @@ class Reaped:
             if goes is None or self.sleeps < goes:
                 return 0
             pid, self.pid = self.pid, -1
+            if pid > 0:  # -1, no child left, writes no status
+                C.c_int.from_address(status).value = g.status
             return pid
         fw.mock('sleep_ms', sleep)
         fw.mock('fw_waitpid', waitpid)
@@ -3777,6 +3779,19 @@ def test_the_card_going_away_ends_a_game_and_waits_for_it(fw, app):
     assert g.kills() == [(g.PID, 15)] and r.sleeps == (60 if app else 4)
     g.poll()
     assert g.on() == 0 and not g.toasts and g.kills() == [(g.PID, 15)]
+
+
+def test_a_game_that_couldn_t_start_is_told_after_usb_storage_s_wait_saw_it_end(fw):
+    g = CardGame(fw)
+    assert g.start() == 1
+    g.status = 127 << 8  # its exec failed: the wait takes the status, game_poll's own waitpid gets none
+    Reaped(fw, g, 1)
+    g.poll()
+    assert g.on() == 0 and g.toasts == [b"It couldn't start"]
+    fw.mock('fw_waitpid', lambda *_: -1)  # the next run ends with no status to read
+    assert g.start() == 1
+    g.poll()
+    assert g.on() == 0 and len(g.toasts) == 1  # and isn't told the last one's
 
 
 def test_a_game_still_there_when_usb_storage_s_wait_ends_is_killed(fw):

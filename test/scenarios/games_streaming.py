@@ -942,9 +942,10 @@ def usb_card(reads):  # what runs from the page's clean-up to the LUN's nofua, w
     assert q.u.reg_read(UC_MIPS_REG_PC)==0x546a68 and b'/mnt/mmc' not in q.files['/proc/mounts']
     assert q.systems[:2]==['rm /tmp/mmc_add -f','sync'] and re.fullmatch(r'echo 1 > .*/lun\.0/nofua',q.systems[-1]),q.systems
     return q.systems[2:-1]
-UMOUNT='umount /mnt/mmc'; assert usb_card(0)==[UMOUNT] and usb_card(3)==[UMOUNT]*4; passed()
-usb_held=usb_card(99); assert usb_held[:20]==[UMOUNT]*20 and usb_held[21].startswith('mount -o remount,ro /mnt/mmc'),usb_held
-assert usb_held[22:]==['sync','umount -l /mnt/mmc'],usb_held; passed()
+UMOUNT='umount /mnt/mmc'; HELD=[UMOUNT,'killall -q head']  # a try that fails ends an upload begun since the page opened
+assert usb_card(0)==[UMOUNT] and usb_card(3)==HELD*3+[UMOUNT]; passed()
+usb_held=usb_card(99); assert usb_held[:40]==HELD*20 and usb_held[41].startswith('mount -o remount,ro /mnt/mmc'),usb_held
+assert usb_held[42:]==['sync','umount -l /mnt/mmc'],usb_held; passed()
 # Stop Streaming Services stops it too.
 m.systems=[]; m.files[SPID]=bytearray(b'123'); call_payload(m,'addon_stop'); assert m.systems==['kill 123 2>/dev/null || rm -f /tmp/q2-soulseek']; passed()
 # A pid file naming a process of root's (demo's own, say) is only removed.

@@ -1250,6 +1250,7 @@ static struct {
     int stock;  /* GAME_ bits pressed on Now Playing: stock's to their release */
     int screen; /* a screen row's run: its app's slot + 1 (screen_back) */
     int out;    /* g_headset_output as game_poll last saw it */
+    int status; /* its end, from whichever wait saw it: game_poll's or addon_card_away's */
     /* .volume as acted on last, and the "v" datagram sent last */
     char vreq[8], vsent[16];
 } gm __attribute__((section(".scratch")));
@@ -1470,7 +1471,7 @@ static int game_start(app_t *a, const char *uri, const char *ctx) {
     gm.pid = pid;
     gm.audio = a->audio == 1;
     gm.swap = a->audio == 2;
-    gm.back = gm.dim = 0;
+    gm.back = gm.dim = gm.status = 0;
     gm.view = a->view;
     gm.native = gm.down = gm.stock = 0;
     gm.screen = uri ? (int)(a - ap.a) + 1 : 0;
@@ -1588,9 +1589,8 @@ static void screen_back(int slot);
 /* every UI loop pass: the wheel's travel, the screen held in front, standby held, the idle quit,
  * its end */
 static void game_poll(void) {
-    int status = 0;
     if (!gm.pid) return;
-    if (waitpid(gm.pid, &status, 1)) { /* WNOHANG: it has ended */
+    if (waitpid(gm.pid, &gm.status, 1)) { /* WNOHANG: it has ended */
         close(gm.sock);
         /* a jack or USB change meanwhile ran stock's player_save_start(1): its start failed
          * (ringnav_start_player) but its pause stuck on nothing, so Play would do nothing */
@@ -1612,7 +1612,7 @@ static void game_poll(void) {
         if (I(g_pressdown_y, 0) < QS_PULL_Y) I(g_pressdown_y, 0) = QS_PULL_Y;
         widget_invalidate_force(window_manager(), 0);
         if (gm.screen) screen_back(gm.screen - 1);
-        if (status == 127 << 8) toast(tr("It couldn't start")); /* the child's execl failed */
+        if (gm.status == 127 << 8) toast(tr("It couldn't start")); /* the child's execl failed */
         return;
     }
     unsigned now = (unsigned)time_now_ms();
@@ -1857,7 +1857,7 @@ void addon_card_away(void) {
     check_at = 0;
     reread = apps_stale = 1; /* what the card holds after USB storage */
     addon_wifi_reread();
-    int left = 0, status, game = gm.pid && g_usbmode != 1; /* USB DAC keeps the card */
+    int left = 0, game = gm.pid && g_usbmode != 1; /* USB DAC keeps the card */
     /* no way back to the song its audio=2 stopped: that would open the card again */
     if (game) gm.back = 0, game_end(), left = 1;
     for (int i = 0; i < ap.n; ++i) {
@@ -1872,7 +1872,7 @@ void addon_card_away(void) {
         sleep_ms(50);
         left = 0;
         for (int i = 0; i < ap.n; ++i) left |= !access(ap.a[i].pid, 0);
-        if (game && waitpid(gm.pid, &status, 1)) game = 0; /* WNOHANG: it has ended */
+        if (game && waitpid(gm.pid, &gm.status, 1)) game = 0; /* WNOHANG: it has ended */
         left |= game;
     }
     if (game) chapter_kill(gm.pid, 9);
