@@ -46,7 +46,7 @@ a.web { color: #2a7fcf; }
 .toc { page: toc; break-before: page; }
 .toc h1 { font: 600 22pt "Open Sans", sans-serif; margin: 0 0 0.3in; color: #1d1d1f; }
 .toc ol { list-style: none; margin: 0; padding: 0 0 0 0.45in; }
-.toc li { display: flex; position: relative; line-height: 1.38; font-size: 9.2pt; }
+.toc li { display: flex; position: relative; line-height: 1.32; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
 .toc li.chap { margin-top: 0.12in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
@@ -162,6 +162,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#start">Play your first song</a><span class="n">{{p:start}}</span></li>
     <li><a class="t" href="#install">Install Q2 Pod</a><span class="n">{{p:install}}</span></li>
     <li><a class="t" href="#addmusic">Add music</a><span class="n">{{p:addmusic}}</span></li>
+    <li><a class="t" href="#sync-folder">Sync a folder over Wi-Fi</a><span class="n">{{p:sync-folder}}</span></li>
     <li><a class="t" href="#tagging">Music tags</a><span class="n">{{p:tagging}}</span></li>
     <li><a class="t" href="#card">Files on the microSD card</a><span class="n">{{p:card}}</span></li>
 
@@ -175,6 +176,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li class="chap" data-n="4"><a class="t" href="#c4">Ratings, Playlists and Shuffle</a><span class="n">{{p:c4}}</span></li>
     <li><a class="t" href="#ratings">Rate songs, albums and artists</a><span class="n">{{p:ratings}}</span></li>
     <li><a class="t" href="#playlists">Playlists</a><span class="n">{{p:playlists}}</span></li>
+    <li><a class="t" href="#manage-playlists">Manage playlists</a><span class="n">{{p:manage-playlists}}</span></li>
     <li><a class="t" href="#import">Import playlists</a><span class="n">{{p:import}}</span></li>
     <li><a class="t" href="#plfiles">Playlist files and pictures</a><span class="n">{{p:plfiles}}</span></li>
     <li><a class="t" href="#shuffle">Shuffle the library</a><span class="n">{{p:shuffle}}</span></li>
@@ -238,6 +240,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li class="chap" data-n="10"><a class="t" href="#c10">Updates, Apps and Rockbox</a><span class="n">{{p:c10}}</span></li>
     <li><a class="t" href="#update">Update Q2 Pod</a><span class="n">{{p:update}}</span></li>
     <li><a class="t" href="#apps">Install apps through Wi-Fi</a><span class="n">{{p:apps}}</span></li>
+    <li><a class="t" href="#installed-apps">Use installed apps and themes</a><span class="n">{{p:installed-apps}}</span></li>
     <li><a class="t" href="#rockbox">Rockbox with Q2 Pod</a><span class="n">{{p:rockbox}}</span></li>
     <li><a class="t" href="#custom-logo">Custom boot logo</a><span class="n">{{p:custom-logo}}</span></li>
     <li><a class="t" href="#restore">Restore the stock firmware</a><span class="n">{{p:restore}}</span></li>
@@ -453,16 +456,6 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p>After the first scan, <b>Scan music now</b> reads new or changed songs and removes songs missing from the card. If the scan stops early, check the card and try again. If a change still does not show, <b>Library → Update Library → Full scan</b> rebuilds the library by reading all the songs again.</p>
   <p>The Library shows all the songs that the scan finds. The Q2 keeps settings, ratings, play counts and resume points in its own memory. They stay when you change the card.</p>
   <div class="sub">
-  <h3>Sync a folder over Wi-Fi</h3>
-  <ol class="steps">
-    <li>Share a music folder from your computer or NAS over SMB, SFTP or WebDAV. Install <b>Music Sync</b> from the <a href="#apps">App Store</a>.</li>
-    <li>Open <b>Library → Apps → Music Sync</b> once. On your computer, fill in <a class="web" href="https://github.com/hadad95/q2-musicsync#settings"><code>.musicsync/settings.ini</code></a> on the card. Use a separate password because the app saves it in plain text.</li>
-    <li>Choose a dedicated folder on the card. <b>Sync now</b> deletes files in that folder that are missing from the server. The server’s files stay unchanged.</li>
-    <li>Back on the Q2, open <b>Music Sync → Check for changes</b>. Review the copies and deletions before you select <b>Sync now</b>.</li>
-    <li>After a sync changes the card, select <b>Library → Update Library → Scan music now</b>.</li>
-  </ol>
-  </div>
-  <div class="sub">
   <h3>Add more albums</h3>
   <p>Select <b>Library → Update Library → Scan specified folders</b>. Tick the folders that you copied to, then select <b>Scan</b>. To tick the folders in a folder such as <code>Music</code>, open it. Ticks stay when you move between folders. If you tick a full folder, the scan reads all its songs again, as <b>Full scan</b> does.</p>
   </div>
@@ -474,6 +467,17 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h3>Hide a folder</h3>
   <p>To remove a folder from Songs, Albums, Artists, Cover Flow and library shuffle, put an empty file with the name <code>database.ignore</code> in it. Then start Update Library. Its songs can play from Folder and playlists. An empty <code>database.unignore</code> adds a subfolder again. The two names can start with a dot, which hides the file from other players.</p>
   </div>
+  </div>
+
+  <div class="sec">
+  <h2 id="sync-folder">Sync a folder over Wi-Fi</h2>
+  <ol class="steps">
+    <li>Share a music folder from your computer or NAS over SMB, SFTP or WebDAV. Install <b>Music Sync</b> from the <a href="#apps">App Store</a>.</li>
+    <li>Open <b>Library → Apps → Music Sync</b> once. On your computer, fill in <a class="web" href="https://github.com/hadad95/q2-musicsync#settings"><code>.musicsync/settings.ini</code></a> on the card. Use a separate password because the app saves it in plain text.</li>
+    <li>Choose a dedicated folder on the card. <b>Sync now</b> deletes files in that folder that are missing from the server. The server’s files stay unchanged.</li>
+    <li>Back on the Q2, open <b>Music Sync → Check for changes</b>. Review the copies and deletions before you select <b>Sync now</b>.</li>
+    <li>After a sync changes the card, select <b>Library → Update Library → Scan music now</b>.</li>
+  </ol>
   </div>
 
   <div class="sec">
@@ -715,6 +719,10 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p><b>7 of 10 songs in playlist</b> means three songs are still missing. <b>Could not verify playlist</b> means the Q2 could not confirm the count. In either case, choose the same playlist again to retry without reselecting the songs.</p>
   <p>On Q2 Pod 2.0.6, these options use the word <b>Range</b> and appear near the bottom of the menu.</p>
   </div>
+  </div>
+
+  <div class="sec">
+  <h2 id="manage-playlists">Manage playlists</h2>
   <div class="sub">
   <h3 id="playlist-repair">Repair Playlist</h3>
   <p>If songs are missing after you move or rename them, run <b>Update Library</b>. Then hold Play/Pause on the playlist and select <b>Repair Playlist</b>. It looks for the songs again and removes nothing. Your favourites find their songs again after <b>Update Library</b>.</p>
@@ -1597,14 +1605,18 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Remove an app</td><td>Push Centre on an installed app. Read the warning before you push Centre again. Removing a card app deletes its folder, including any settings, logins and downloads in it.</td></tr>
     </tbody>
   </table>
+  <p>The card must have space for the download, the unpacked files, and 64 MB more.</p>
+  </div>
+
+  <div class="sec">
+  <h2 id="installed-apps">Use installed apps and themes</h2>
   <ul>
     <li><b>Themes</b> show in <b>System settings → Appearance → Theme</b>, after the four built-in themes. The Themes tab has no <b>Update All</b>: push each theme that shows <b>UPDATE</b>.</li>
     <li>A theme can have its own fonts and pictures. In both <b>Left</b> and <b>Centred</b>, it can shape the cover, move the audio format line, move and colour the page dots and resize the volume number. It can also change the margins and text colours on the lyrics, track details and visualizer pages.</li>
     <li><b>Rockbox</b> shows in Library → Apps. Its themes show when Rockbox is installed, and go with it.</li>
     <li><b>When you remove Spotify</b>, its login and downloads go too.</li>
     <li><b>Home Tunnel</b> lets apps reach your home servers on other Wi-Fi networks. It runs as root to set up those addresses. Copy the <code>.conf</code> file for this Q2 to the top of the card, then open <b>System settings → Network Services → Home Tunnel → Set Up</b>. The app normally moves the file to internal storage. If it warns that the configuration stayed on the card, anyone with the card can use your private key. The app may also fail to reload it. Use <b>Tunnel Config → Forget Config</b> and check the card before sharing it. Add your <b>Home Servers</b> and mark your <b>Home Wi-Fi</b> so apps connect directly there. On another network, try <b>Check Connection</b>. See the <a class="web" href="https://github.com/YoYoGavri/q2-tunnel#set-up">setup guide</a>.</li>
-    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops apps until it ends. It also closes a running game, giving it up to three seconds to save. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#addmusic">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
-    <li><b>Space:</b> the card must have space for the download, the unpacked files, and 64 MB more.</li>
+    <li><b>Card apps</b> show in Streaming or Library → Apps, and games in Library → Games. USB storage stops apps until it ends. It also closes a running game, giving it up to three seconds to save. Some apps update your library when nothing plays. For <b>Music Sync</b>, <a href="#sync-folder">scan after syncing</a>. If an app does not start, select <b>Stop</b> and its name, then open it.</li>
   </ul>
   <div class="sub">
   <h3 id="store-recovery">If an update or removal fails</h3>
