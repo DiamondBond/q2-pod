@@ -603,6 +603,12 @@ m.advance(1); assert m.plays and m.top==m.np; land_paint(m)
 assert m.nodes[m.np]['open_anim_hint']==m.nodes[m.np]['close_anim_hint']==''  # only the cover flies, both ways
 assert m.call(O['KEY_CENTER'],gap=0)==11 and m.top==m.np and landing(m)==1
 m.advance(608); assert m.top==m.np and len(m.plays)==1 and landing(m)==1; passed()  # held over the art
+# What a tick of the motion costs, in instructions, up to the one that lands it (slant_render's): 11.5 M with every pixel blended.
+m=land_click(); m.advance(1); n=[0]; ticks=[]  # counted from before the first frame: Unicorn hooks no block it has run
+h=m.u.hook_add(UC_HOOK_BLOCK,lambda u,a,size,x: n.__setitem__(0,n[0]+size//4),begin=BASE,end=SCRATCH-1); land_paint(m)
+for _ in range(36): n[0]=0; m.advance(16); ticks.append(n[0])
+m.u.hook_del(h); assert landing(m)==1 and 1_000_000<max(ticks)<3_700_000,ticks
+cost_line('coverflow landing tick',max(ticks)); passed()
 # Now Playing closing: the cover flies back onto the shelf, the panel shut; with Reduce Motion on, nothing flies and the shelf is there.
 def still_flight():
     for still in (0,1):
