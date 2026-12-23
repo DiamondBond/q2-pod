@@ -5460,18 +5460,27 @@ class InfoMachine(Machine):
             self.returns(0); return
         return super().hook(u,address,size,unused)
 
-class GenreMachine(InfoMachine,QueueMachine): pass
+class InfoPageMachine(InfoMachine,QueueMachine): pass
 np_page=HOOKS['playing_page_init'][0]
-def genre_page(genre,text_w):
-    m=GenreMachine(queue=3,pos=1); m.handlers[syms['getFormatString']]='i:format'; m.handlers[np_page+12]='stock_playing'
-    source=m.node('label','label_genre',text='Genre:'+genre); m.word(source+O['W_X'],75); m.word(source+O['W_W'],225)
-    page=m.node('view','view_info',[source]); sv=m.node('slide_view','slide_view',value=2)
+def info_page(field,value,text_w,rows=False):
+    m=InfoPageMachine(queue=3,pos=1); m.handlers[syms['getFormatString']]='i:format'; m.handlers[np_page+12]='stock_playing'
+    m.handlers.pop(syms['hscroll_label_set_xoffset']); m.mock('widget_invalidate')  # stock moves the text
+    text=value if field=='location' else field.title()+':'+value
+    source=m.node('label','label_'+field,text=text); m.word(source+O['W_X'],75); m.word(source+O['W_W'],225)
+    labels=[source]
+    if rows:
+        s=m.node('hscroll_label','label_'+field+'_value'); m.word(s+O['W_W'],235); labels.append(s)
+        if field!='album': labels.append(m.node('hscroll_label','label_album_value'))
+    page=m.node('view','view_info',labels); sv=m.node('slide_view','slide_view',value=2)
     win=m.node('window','playing_page',[sv,page,m.node('slider','slider_play',max=225,value=100)])
-    for w,parent in ((source,page),(page,win),(sv,win),(win,m.wm)): m.word(w+O['W_PARENT'],parent)
+    for w in labels: m.word(w+O['W_PARENT'],page)
+    for w,parent in ((page,win),(sv,win),(win,m.wm)): m.word(w+O['W_PARENT'],parent)
     m.top=win; m.call(address=np_page,args=(win,7,0,0),gap=0); m.timers.clear()
-    def fill(): m.call(address=payload_syms['ringnav_np_info'],args=(win,0,0,0),gap=0)
+    def fill():
+        if rows: m.nodes[source]['text']=text
+        m.call(address=payload_syms['ringnav_np_info'],args=(win,0,0,0),gap=0)
     fill()  # stock measures on the first paint: nothing to scroll yet
-    s=next(w for w,n in m.nodes.items() if n.get('name')=='ringnav_genre_scroll')
+    if not rows: s=next(w for w,n in m.nodes.items() if n.get('name')=='ringnav_'+field+'_scroll')
     assert not m.timers and m.get(s+O['HSCROLL_TEXT_W'])==0
     m.word(s+O['HSCROLL_TEXT_W'],text_w)
     return m,win,sv,source,s,fill

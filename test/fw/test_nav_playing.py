@@ -76,11 +76,11 @@ def has(runs, text):
 
 PTRS = set('''msg_win bar_bt bar_wifi bar_pct bar_slot bar_icon bar_idle bar_state bar_eq bar_title np_win np_pos
     np_album np_slider np_remain np_elapsed np_cover np_title np_slide np_lrc slider_win slider_w slider_sw slider_hint
-    t9_page t9_back kb_win search_win search_tabs pl_box stream_art genre_label number_face'''.split())
+    t9_page t9_back kb_win search_win search_tabs pl_box stream_art number_face'''.split())
 BYTES = {'slider_kind'}
 UNSIGNED = set('''codec_timer batt_key bar_timer np_hash np_art np_marquee np_remain_timer np_fit_timer np_press
     np_press_at scrub_timer scrub_track settle_timer lyric_song lyric_rows_song
-    bc_timer bc_track bc_repaint bc_key bc_box bc_shape bc_url clock_key clock_timer keep_lit_at genre_timer
+    bc_timer bc_track bc_repaint bc_key bc_box bc_shape bc_url clock_key clock_timer keep_lit_at
     last_input'''.split())
 
 
@@ -2141,6 +2141,33 @@ def test_each_cover_a_url_queue_downloads_reloads_the_art_dark_or_lit(fw, ui, no
 # Classic's progress bar (ipod_bar, paint_scrubber) and the rows painter (paint_rows_bar).
 def scrubber(fw, w, canvas):
     fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)(w, canvas.p)
+
+
+@pytest.mark.parametrize('t', THEMES, ids=lambda t: t['name'])
+@pytest.mark.parametrize('destroy_first', [False, True])
+def test_return_to_centred_now_playing_keeps_all_four_cover_corners_round(fw, ui, mcl, st, t, destroy_first):
+    theme(fw, st, t, light=1, NPCENTRED=1, CLASSIC_NP=1, ROUNDED=1)
+    page = Now(fw, ui, mcl, st)
+    side = O['NP_CENT_ART']
+    ui.resize(page.cover, side, side)
+    paint = fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)
+
+    def corners():
+        canvas = Canvas(fw)
+        paint(page.cover, canvas.p)
+        return canvas.pixels()
+
+    before = corners()
+    assert all((x, y) in before for x in (0, side - 1) for y in (0, side - 1))
+    other = Now(fw, ui, mcl, st)
+    mcl.pos = 3
+    if destroy_first:
+        ui.emit(other.win, O['EVT_DESTROY'])
+    page.front()
+    if not destroy_first:
+        ui.emit(other.win, O['EVT_DESTROY'])
+    assert corners() == before
+    assert fw.fn('np_centred', C.c_int)()
 
 
 @pytest.mark.parametrize('t', [CLASSIC, THEMES[3]], ids=['Classic', 'Classic Modern'])

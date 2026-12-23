@@ -332,8 +332,8 @@ int card_lyric_margin(void) {
     return !st.np_full && (cr.flags[LYRICS] & (CR_MOVE | CR_SIZE)) ? 0 : LYRIC_X;
 }
 
-/* Move the labels inside the slide, including the Genre marquee stock's first update
- * created. Keep the row pitch, giving the remaining space to the wrapped location. */
+/* Only stock's wrapped Location label needs the remaining space. Its scroller, like Album
+ * and Genre, takes one row so the text stays at the top of the box. */
 static void info_column(widget_t *view) {
     widget_t *slide = P(view, W_PARENT), *first = widget_get_child(view, 0);
     if (!slide || !first) return;
@@ -343,8 +343,10 @@ static void info_column(widget_t *view) {
     for (int i = 0, n = widget_count_children(view); i < n; ++i) {
         widget_t *w = widget_get_child(view, i);
         int dy = I(w, W_Y) - top;
-        if (cr.flags[INFO] & (CR_MOVE | CR_SIZE))
-            widget_move_resize(w, r.x, r.y + dy, r.w, dy == 8 * pitch ? r.h - dy : pitch);
+        if (cr.flags[INFO] & (CR_MOVE | CR_SIZE)) {
+            int h = dy == 8 * pitch && I(w, W_H) > pitch ? r.h - dy : pitch;
+            widget_move_resize(w, r.x, r.y + dy, r.w, h);
+        }
         if (cr.ink[INFO]) text_ink(w, cr.ink[INFO], INK_BUTTON);
     }
 }

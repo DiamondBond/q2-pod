@@ -2318,7 +2318,7 @@ class Info:
         for i, name in enumerate(INFO):
             self.labels[name] = ui.add('label', self.view, (10, 20 * i, 355, 20), name)
             if rows:
-                ui.add('label', self.view, (180, 20 * i, 185, 20), name + '_value')
+                ui.add('hscroll_label', self.view, (180, 20 * i, 185, 20), name + '_value')
         for name, value in texts.items():
             self.labels[name].text = value
         self.timers = []
@@ -2328,7 +2328,7 @@ class Info:
             C.memmove(out, s, len(s))
         fw.mock('getFormatString', strings)
         fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
-        fw.mock('timer_add', lambda fn, ctx, ms, *_: self.timers.append((fn, ms)) or len(self.timers))
+        fw.mock('timer_add', lambda fn, ctx, ms, *_: self.timers.append((fn, ctx, ms)) or len(self.timers))
         self.fill = fw.fn('ringnav_np_info', C.c_int, C.c_void_p)
 
     def __call__(self):
@@ -2337,6 +2337,18 @@ class Info:
 
     def genre(self):
         return self.win.find('ringnav_genre_scroll')
+
+    def album(self):
+        return self.win.find('ringnav_album_scroll')
+
+    def location(self):
+        return self.win.find('ringnav_location_scroll')
+
+    def step(self, i=-1):
+        fn, ctx, _ = self.timers[i]
+        timer = C.create_string_buffer(O['TIMER_CTX'] + C.sizeof(C.c_void_p))
+        C.c_void_p.from_buffer(timer, O['TIMER_CTX']).value = ctx
+        return C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(timer)
 
 
 STOCK_INFO = {'label_album': 'Album:Kind of Blue', 'label_size': 'Size:35.92MB', 'label_year': 'Year:Unknown Artist',
@@ -2347,10 +2359,12 @@ STOCK_INFO = {'label_album': 'Album:Kind of Blue', 'label_size': 'Size:35.92MB',
 def test_info_lines_get_a_space_and_their_units(fw):
     ui = Ui(fw)
     info = Info(fw, ui, STOCK_INFO)
-    assert info() == {'label_album': 'Album: Kind of Blue', 'label_genre': '', 'label_size': 'Size: 35.92 MB',
+    assert info() == {'label_album': 'Album:Kind of Blue', 'label_genre': '', 'label_size': 'Size: 35.92 MB',
                       'label_year': 'Year: Unknown', 'label_encode': 'Format: FLAC', 'label_bits': 'Bits: 16-bit',
                       'label_kbps': 'Bitrate: 950 kbps', 'label_sample': 'Sample rate: 44.1 kHz',
-                      'label_location': 'Location: /mnt/mmc/Music/Miles'}
+                      'label_location': '/mnt/mmc/Music/Miles'}
+    assert info.album().text == 'Album: Kind of Blue'
+    assert info.location().text == 'Location: /mnt/mmc/Music/Miles'
 
 
 def test_a_second_fill_rewrites_nothing(fw):
@@ -2387,7 +2401,9 @@ def test_info_year_shows_a_full_date_with_dashes(fw, stock, shown):
 ])
 def test_the_folder_gets_its_location_label(fw, stock, location, shown):
     ui = Ui(fw)
-    assert Info(fw, ui, {'label_location': stock}, location=location)()['label_location'] == shown
+    info = Info(fw, ui, {'label_location': stock}, location=location)
+    info()
+    assert info.location().text == shown
 
 
 def test_classic_rows_split_name_and_value_in_its_grey(fw, st):
@@ -2401,7 +2417,7 @@ def test_classic_rows_split_name_and_value_in_its_grey(fw, st):
                      'label_location': 'Location'}
     assert [value[n].text for n in INFO] == ['Kind of Blue', 'Jazz', '35.92 MB', 'Unknown', 'FLAC', '16-bit', '950 kbps',
                                              '44.1 kHz', '/mnt/mmc/Music/Miles']
-    assert info.genre() is None  # the genre is a row like the others: no marquee
+    assert info.album() is info.genre() is info.location() is None  # the rows have their own value labels
     grey = next(t for t in THEMES if t['index'] == CLASSIC)['np_info_value']  # dark Light Mode: the dark grey as it is
     ink = C.c_int(0xff000000 | (grey & 255) << 16 | grey & 0xff00 | grey >> 16).value
     assert {value[n].props['_ink'] for n in INFO} == {ink} == {value[n].props['style:normal:text_color'] for n in INFO}
@@ -2498,7 +2514,10 @@ class Np:
         st('np_slide', C.c_void_p).value = self.slide.addr
         fw.var('g_backlight_status', C.c_ubyte).value = 1
         self.offsets = []
-        fw.mock('hscroll_label_set_xoffset', lambda w, x, *_: self.offsets.append(x))
+        def offset(w, x, *_):
+            C.c_int.from_address(w + O['HSCROLL_XOFFSET']).value = x
+            self.offsets.append(x)
+        fw.mock('hscroll_label_set_xoffset', offset)
 
 
 def measured(label, width):
@@ -2512,26 +2531,68 @@ def test_the_genre_shows_in_its_own_scrolling_label(fw, st):
     info()
     genre, stock = info.genre(), info.labels['label_genre']
     assert genre.text == 'Genre: Jazz' and genre.parent is stock.parent and genre.box == stock.box and not stock.visible
-    assert fw.calls('hscroll_label_set_only_focus')[0][1][:2] == (genre.addr, 1)  # no stock timer: genre_step moves it
+    assert fw.calls('hscroll_label_set_only_focus')[0][1][:2] == (genre.addr, 1)  # no stock timer
 
 
-def test_a_long_genre_scrolls_to_its_end_holds_and_starts_over(fw, st):
+@pytest.mark.parametrize('rows', [False, True], ids=['column', 'rows'])
+@pytest.mark.parametrize('field, value', [('album', 'Marathon, Vol. I: Somewhere in the Heavens (Original Game Soundtrack)'),
+                                         ('genre', 'Progressive Electronic Dance'), ('location', 'SD:/Music/Arcade/' + '音楽' * 150)])
+def test_a_long_info_line_scrolls_to_its_end_holds_and_starts_over(fw, st, field, value, rows):
     ui = Ui(fw)
-    info = Info(fw, ui, {'label_genre': 'Genre:Progressive Electronic Dance'})
+    key = 'label_' + field
+    texts = {key: value if field == 'location' else field.title() + ':' + value}
+    info = Info(fw, ui, texts, rows=rows)
     np = Np(fw, ui, st, info)
     info()
+    line = info.win.find(key + '_value' if rows else 'ringnav_' + field + '_scroll')
+    assert line.text == (value if rows else field.title() + ': ' + value)
+    assert bool(info.labels[key].visible) == rows
     assert info.timers == []  # not measured yet: stock measures on the first paint
     over = 44
-    measured(info.genre(), info.genre().box[2] - 4 + over)
+    measured(line, line.box[2] - 4 + over)
+    stock_again(info, texts)
     info()
-    assert [ms for _, ms in info.timers] == [HOLD_MS]  # the new text holds at its start
+    assert [ms for _, _, ms in info.timers] == [HOLD_MS]  # the new text holds at its start
     steps = []
     for _ in range(over // MARQUEE_PX + 2):
         np.offsets.clear()
-        run(info.timers[-1][0])
-        steps.append((np.offsets[-1], info.timers[-1][1]))
+        info.step()
+        stock_again(info, texts)
+        info()
+        assert len(np.offsets) == 1  # a stock refresh can't restart it
+        steps.append((np.offsets[-1], info.timers[-1][2]))
     moving = [(x, MARQUEE_MS) for x in range(MARQUEE_PX, over, MARQUEE_PX)]
     assert steps == moving + [(over, HOLD_MS), (0, HOLD_MS), (MARQUEE_PX, MARQUEE_MS)]
+
+
+def test_album_and_genre_scroll_independently_across_stock_fills(fw, st):
+    ui = Ui(fw)
+    texts = {'label_album': 'Album:長いアルバム名', 'label_genre': 'Genre:Progressive Electronic Dance'}
+    info = Info(fw, ui, texts)
+    np = Np(fw, ui, st, info)
+    info()
+    album, genre = info.album(), info.genre()
+    measured(album, album.box[2] - 4)  # fits exactly
+    measured(genre, 600)
+    info()
+    assert len(info.timers) == 1
+    info.step()
+    measured(album, album.box[2] - 3)  # one pixel over
+    info()
+    assert len(info.timers) == 3
+    np.offsets.clear()
+    stock_again(info, texts)
+    info()
+    assert not np.offsets and len(info.timers) == 3
+    info.step(1)  # genre continues
+    info.step(2)  # album reaches its end
+    assert np.offsets == [2 * MARQUEE_PX, 1]
+    assert [ms for _, _, ms in info.timers[-2:]] == [MARQUEE_MS, HOLD_MS]
+    info.labels['label_album'].text = 'Album:Kid A'
+    info()
+    assert album.text == 'Album: Kid A' and np.offsets[-1] == 0
+    info.step(3)
+    assert np.offsets[-1] == 3 * MARQUEE_PX
 
 
 def test_the_genre_stops_once_dark_or_off_its_page(fw, st):
@@ -2543,8 +2604,8 @@ def test_the_genre_stops_once_dark_or_off_its_page(fw, st):
     info()
     np.slide.props['value'] = 1  # the lyrics
     n = len(info.timers)
-    run(info.timers[-1][0])
-    assert len(info.timers) == n and st('genre_timer').value == 0
+    info.step()
+    assert len(info.timers) == n
     np.slide.props['value'] = 2
     fw.var('g_backlight_status', C.c_ubyte).value = 0
     info()  # np_info's next fill restarts it, lit only
@@ -2560,13 +2621,13 @@ def test_the_genre_stops_under_another_window_and_starts_again_in_front(fw, st):
     info()
     n = len(info.timers)
     over = ui.window('playmore_page')  # More, opened over Now Playing
-    run(info.timers[-1][0])
-    assert len(info.timers) == n and st('genre_timer').value == 0
+    info.step()
+    assert len(info.timers) == n
     info()  # a fill while still covered starts nothing
     assert len(info.timers) == n
     ui.wm.children.remove(over)
     info()  # in front again: the next fill restarts it, holding at its start
-    assert len(info.timers) == n + 1 and info.timers[-1][1] == HOLD_MS
+    assert len(info.timers) == n + 1 and info.timers[-1][2] == HOLD_MS
 
 
 def test_a_new_genre_starts_again_from_its_start(fw, st):
@@ -2576,15 +2637,15 @@ def test_a_new_genre_starts_again_from_its_start(fw, st):
     info()
     measured(info.genre(), 600)
     info()
-    run(info.timers[-1][0])
-    run(info.timers[-1][0])
-    assert st('genre_off').value == 2 * MARQUEE_PX
+    info.step()
+    info.step()
+    assert np.offsets[-1] == 2 * MARQUEE_PX
     removed = len(fw.calls('timer_remove'))
     info.labels['label_genre'].text = 'Genre:Ambient Dub Techno Extended'
     np.offsets.clear()
     info()
-    assert info.genre().text == 'Genre: Ambient Dub Techno Extended' and np.offsets == [0] and st('genre_off').value == 0
-    assert len(fw.calls('timer_remove')) == removed + 1 and info.timers[-1][1] == HOLD_MS
+    assert info.genre().text == 'Genre: Ambient Dub Techno Extended' and np.offsets == [0]
+    assert len(fw.calls('timer_remove')) == removed + 1 and info.timers[-1][2] == HOLD_MS
 
 
 def test_another_windows_genre_takes_no_marquee(fw, st):
@@ -2595,7 +2656,7 @@ def test_another_windows_genre_takes_no_marquee(fw, st):
     info()
     measured(info.genre(), 600)
     info()
-    assert info.timers == [] and not st('genre_label', C.c_void_p).value
+    assert info.timers == []
 
 
 def test_no_genre_label_no_marquee(fw, st):

@@ -524,6 +524,19 @@ def test_playing_page_classic_ipod(g):
     assert play[2]['style:normal:text_align_h'] == 'right' and remain[2]['style:normal:text_align_h'] == 'left'
 
 
+def test_classic_keeps_the_complete_text_for_scrolling_info_values():
+    root = playing()
+    fields = ('label_album', 'label_genre', 'label_location', 'label_year')
+    named(root)['view_info'][3] = [w(key, kind='label') for key in fields]
+    ipod.playing_page(root, CLASSIC_NP)
+    n = named(root)
+    for key in fields:
+        value = n[key + '_value']
+        assert n[key][2]['ellipses'] == 'true'
+        assert value[0] == 'hscroll_label' and value[2]['only_focus'] == 'true'
+        assert value[2]['ellipses'] == ('true' if key == 'label_year' else 'false')
+
+
 def test_playing_page_classic_short_reflection(monkeypatch):
     # With a short reflection the page still takes swipes below the art, and the dots fit their parent.
     monkeypatch.setattr(ipod, 'NP_REFLECT', 18)

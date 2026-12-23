@@ -572,14 +572,20 @@ def test_full_height_boxes_fit_the_open_layout(fw, card, ui, mcl, st, layout, sl
     assert ui.box(loc) == (24, 128, 327, slide_h - 128)
 
 
-def test_a_genre_that_arrives_later_uses_the_same_margins_and_colour(fw, card):
-    card.files[DST] = rules(b'size view_info 327 180', b'color view_info #fedcba')
+@pytest.mark.parametrize('late', [False, True])
+def test_info_marquees_use_one_row_each_and_the_columns_margins_and_colour(fw, card, late):
+    card.files[DST] = rules(b'size view_info 327 200', b'color view_info #fedcba')
     start(fw, THEME=INDEX['minimal'])
-    info = Info(fw, Ui(fw), {'label_genre': 'Genre:Jazz'})
+    info = Info(fw, Ui(fw), {'label_album': 'Album:Kind of Blue', 'label_genre': 'Genre:Jazz', 'label_location': 'SD:/Music'})
+    info.labels['label_location'].box = (10, 160, 355, 60)
+    if not late:
+        info()
     fw.fn('card_rules_apply', None, C.c_void_p, C.c_int)(info.win.addr, 0)
     info()
-    assert info.genre().box == (24, 20, 327, 20)
-    assert info.genre().props['_final'] & 0xffffffff == 0xfffedcba
+    for y, line in [(0, info.album()), (20, info.genre()), (160, info.location())]:
+        assert line.box == (24, y, 327, 20)
+        assert line.props['_final'] & 0xffffffff == 0xfffedcba
+    assert info.labels['label_location'].box == (24, 160, 327, 40)
 
 
 @pytest.mark.parametrize('layout', [0, 1, 2])
