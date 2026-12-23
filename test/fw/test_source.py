@@ -652,6 +652,22 @@ def test_an_output_change_while_it_plays_rewrites_the_out_file_once_and_tells_th
     assert [d for p, d, _ in src.sent if p == SINK] == [b'v' + bytes([gain])]
 
 
+def test_an_out_file_tmp_has_no_room_for_keeps_the_last_one_until_it_can_be_written(fw):
+    """An empty file in its place gave the app's q2video no device, and was taken as written, so nothing wrote it again."""
+    src = playing(fw)
+    out, said = b'/tmp/q2-fm.out', src.world.files[b'/tmp/q2-fm.out']
+    src.world.fail_write = lambda name: name == out + b'.tmp'
+    src.way = 1
+    gain = fw.fn('headset_gain', C.c_int)()
+    src.poll()
+    src.poll()
+    assert src.world.files[out] == said and [d for p, d, _ in src.sent if p == SINK] == []
+    src.world.fail_write = lambda name: False
+    src.poll()
+    assert src.world.files[out] == b'plug:bluealsa %d\n' % gain
+    assert [d for p, d, _ in src.sent if p == SINK] == [b'v' + bytes([gain])]
+
+
 # Power.
 
 @pytest.mark.parametrize('state, held', [(b'playing', True), (b'paused', False), (b'stopped', False)])
