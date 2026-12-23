@@ -267,9 +267,11 @@ def boot_check():
         assert card() == [fourth, third, second]  # two kept before the newest, the oldest dropped
         boot(True, False, status=0); assert card() == [fourth, third, second]  # nothing new: nothing moves
         # a full card: the copy fails, so nothing moves and the log stays on /mnt/data for the next boot
-        fifth = crashed(140); exe('bin/cp', 'exit 1')
+        # and the part that did fit goes, not to hold the card's last space
+        fifth = crashed(140); exe('bin/cp', 'for f; do :; done; printf part > "$f"; exit 1')
         boot(True, False, status=0); assert card() == [fourth, third, second] and crash.read_text() == fifth
-        (r/'bin/cp').unlink(); copy.with_name('q2-crash.log.new').unlink(missing_ok=True)
+        assert not copy.with_name('q2-crash.log.new').exists()
+        (r/'bin/cp').unlink()
         boot(True, False, status=0); assert card() == [fifth, fourth, third] and not crash.exists()
         for f in logs: f.unlink()
         out, cp = logged(139, False)
