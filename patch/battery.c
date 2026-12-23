@@ -220,7 +220,7 @@ static int bh_export(void *ctx, event_t *event) {
         toast(tr("The card is full"));
     else if (!blob_io(BH_LOG, BH_LOG ".tmp", out, battery_log(out, sizeof out), 1) ||
              !sync_file(BH_LOG))
-        unlink(BH_LOG ".tmp"), toast(tr("Couldn't save"));
+        toast(tr("Couldn't save"));
     else
         toast(tr("Saved to battery-log.txt"));
     return 0;

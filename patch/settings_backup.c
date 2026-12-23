@@ -255,10 +255,7 @@ static int config_transfer(const option *keys, backup *b, int restore) {
     int ok = n >= 0;
     if (restore && ok) {
         ok = n && blob_io(CONFIG, CONFIG ".new", out, n, 1);
-        if (ok)
-            sync_directory("/mnt/data");
-        else
-            unlink(CONFIG ".new");
+        if (ok) sync_directory("/mnt/data");
     }
     pthread_mutex_unlock(config_mutex);
     free(out);

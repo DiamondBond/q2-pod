@@ -755,7 +755,7 @@ static void *logo_sync(void *unused) {
         if (file_holds(LOGO_DST, b, n, LOGO_MAX) || blob_io(LOGO_DST, LOGO_DST ".tmp", b, n, 1))
             err = 0; /* the same bytes are not written again each boot */
         else
-            unlink(LOGO_DST ".tmp"), err = N_("Could not save boot logo");
+            err = N_("Could not save boot logo");
     }
     free(b);
     if (err == logo_refused && told_once(src, LOGO_SEEN, LOGO_SEEN ".tmp"))

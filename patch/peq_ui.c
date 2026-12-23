@@ -577,7 +577,7 @@ static void export_all(void) {
         if (blob_io(path, tmp, text, n, 1) && sync_file(path))
             ++made;
         else
-            unlink(tmp), unlink(path), ++bad; /* never left half there: the next export keeps it */
+            unlink(path), ++bad; /* never left half there: the next export keeps it */
     }
     if (made) sync_file(PEQ_IMPORT); /* its own entry in the card's root, when mkdir made it */
     snprintf(ui.status, sizeof(ui.status), tr("Exported %u; %u already there; %u failed"), made,

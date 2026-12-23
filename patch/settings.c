@@ -1756,7 +1756,6 @@ static int boot_click(void *label, event_t *event) {
     int k = boot_place() + 1;
     const char *id = addon_takeover_id(k), *value = id ? id : "q2pod";
     if (!blob_io(BOOT_TARGET, BOOT_TARGET ".tmp", (void *)value, strlen(value), 1)) {
-        unlink(BOOT_TARGET ".tmp");
         toast(tr("Could not save boot choice"));
         return 0;
     }

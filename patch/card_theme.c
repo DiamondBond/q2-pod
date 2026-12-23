@@ -449,7 +449,6 @@ void card_theme_load(void) {
     }
     ++starts;
     if (!blob_io(CT_TRY, CT_TRY ".tmp", &starts, 1, 1)) {
-        unlink(CT_TRY ".tmp");
         drop(1);
         return;
     }
@@ -704,7 +703,7 @@ void card_theme_sync(void) {
                     unlink(CT_BAD), unlink(CT_TRY), theme_unpick(),
                         note = N_("Theme saved. Restart to apply");
                 else
-                    unlink(CT_DST ".tmp"), note = N_("Could not save theme");
+                    note = N_("Could not save theme");
             }
         }
         free(b);

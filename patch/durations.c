@@ -148,9 +148,8 @@ static void *duration_worker(void *unused) {
         memcpy(out, DUR_MAGIC, 8);
         for (unsigned i = 0; i < total; ++i)
             if (jobs[i].r.sec >= 0 && (!n || tab[n - 1].key != jobs[i].r.key)) tab[n++] = jobs[i].r;
-        if ((changed || n != ds.n) && ds.writable &&
-            !blob_io(DUR_FILE, DUR_FILE ".tmp", out, 8 + n * sizeof *tab, 1))
-            unlink(DUR_FILE ".tmp");
+        if ((changed || n != ds.n) && ds.writable)
+            blob_io(DUR_FILE, DUR_FILE ".tmp", out, 8 + n * sizeof *tab, 1);
         ds.out = out, ds.out_n = n;
     }
     __atomic_store_n(&ds.exited, 1, __ATOMIC_RELEASE);

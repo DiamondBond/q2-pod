@@ -1456,8 +1456,7 @@ static void icons_fetch(void) {
         if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
             sync_file(STORE_ART ".list");
             sync_file(SD_STORE);
-        } else
-            unlink(STORE_ART ".list.tmp");
+        }
     }
     free(old);
     free(list);

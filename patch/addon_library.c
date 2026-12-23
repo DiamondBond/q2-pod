@@ -65,7 +65,7 @@ static void library_done(const char *why) {
         if (*l == 'e') n += tk_snprintf(b + n, LIB_ANSWER - n, "exists " LIB_DIR "%s\n", l + 1);
     if (!blob_io(libup.done, LIB_TMP, b, n, 1)) {
         n = tk_snprintf(b, LIB_ANSWER, "%s error Couldn't write the answer\n", libup.seq);
-        if (!blob_io(libup.done, LIB_TMP, b, n, 1)) unlink(LIB_TMP);
+        blob_io(libup.done, LIB_TMP, b, n, 1);
     }
     libup.state = L_IDLE;
 }

@@ -504,6 +504,6 @@ void addon_player_ask(int slot, const char *id) {
     }
     int m = why ? snprintf(raw, sizeof raw, "%s error %d: %s\n", seq, line, why)
                 : snprintf(raw, sizeof raw, "%s ok\n", seq);
-    if (!blob_io(done, PLAYER_TMP, raw, (unsigned)m, 1)) unlink(PLAYER_TMP);
+    blob_io(done, PLAYER_TMP, raw, (unsigned)m, 1);
     pr.force = 1;
 }
