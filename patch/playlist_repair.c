@@ -360,7 +360,7 @@ static int rp_fix(void *db) {
         int got = rp_update(db, rp.cd, m, song);
         bad = got < 0;
         if (got <= 0) continue;
-        m->missing = 0, m->path = path;
+        m->path = path;
         ++rp.repaired;
     }
     if (!bad && !sqlite3_exec(db, "commit", 0, 0, 0)) {

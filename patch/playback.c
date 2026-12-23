@@ -1062,12 +1062,9 @@ int ringnav_mode(int mode) {
     /* player_initconfig re-applies the saved mode when hciplayer reconnects after a disconnect
      * (never on the first connection at boot): not a choice, so advanced play stays. */
     int initconfig = __builtin_return_address(0) == (void *)INITCONFIG_MODE_RET;
-    if (initconfig) {
-        /* A new hciplayer has no filter: peq_chain attaches again. With the EQ on,
-         * player_initconfig's own set_equalizer_value (0x521b28, before this call) has put it in
-         * already. */
-        if (!g_equalizer_flag) peq_chained = 0;
-    }
+    /* A new hciplayer has no filter: peq_chain attaches again. With the EQ on, player_initconfig's
+     * own set_equalizer_value (0x521b28, before this call) has put it in already. */
+    if (initconfig && !g_equalizer_flag) peq_chained = 0;
     if (s.restoring || initconfig) return stock_mode_trampoline(mode);
     unshuffle = 0; /* a mode choice outlasts Shuffle Songs */
     /* Stock Shuffle (2) on Shuffle Albums/Folders keeps the groups; any other mode ends them. */
