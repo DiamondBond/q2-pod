@@ -635,9 +635,9 @@ int pod_click(void *ctx, event_t *event) {
         /* Click With Headphones, built just after this row on Controls, shows while it is on.
          * Setup's Key Tone has no such row: its click must not reach the one Controls left. */
         widget_t *top = window_manager_get_top_window(window_manager());
-        if (st.setting_label[9] && top &&
+        if (st.setting_label[SETTING_KEYTONEHP] && top &&
             tk_strcmp(widget_get_prop_str(top, "name", ""), "setup_page")) {
-            widget_t *item = P(P(st.setting_label[9], W_PARENT), W_PARENT);
+            widget_t *item = P(P(st.setting_label[SETTING_KEYTONEHP], W_PARENT), W_PARENT);
             widget_set_visible(item, g_keytone_flag != 0, 0);
             widget_layout(P(item, W_PARENT));
         }
@@ -1145,28 +1145,26 @@ void setting_text(int i) {
     const scheme_t *S = scheme();
     /* the card theme's rows (card_theme_sets) name it, not a stored value */
     const char *const names[] = {
-        card_theme_sets(SETTING_ACCENT) ? N_("Accent: Theme")
-        : S->label                      ? (const char *)0
-                                        : accent_names[accent_choice(a)],
-        home[st.home],
-        card_theme_sets(SETTING_BATTERY) ? N_("Battery: Theme") : battery[st.battery],
-        (const char *)0,
-        (const char *)0,
-        (const char *)0,
-        card_theme_sets(SETTING_LIGHT) ? N_("Light Mode: Theme") : light[st.light]
+        [SETTING_ACCENT] = card_theme_sets(SETTING_ACCENT) ? N_("Accent: Theme")
+                           : S->label                      ? (const char *)0
+                                                           : accent_names[accent_choice(a)],
+        [SETTING_HOME] = home[st.home],
+        [SETTING_BATTERY] =
+            card_theme_sets(SETTING_BATTERY) ? N_("Battery: Theme") : battery[st.battery],
+        [SETTING_LIGHT] = card_theme_sets(SETTING_LIGHT) ? N_("Light Mode: Theme") : light[st.light]
     };
     char text[192];
-    if (i == 0 && S->label) {
+    if (i == SETTING_ACCENT && S->label) {
         tk_snprintf(text, sizeof text, tr("Accent: %s"), tr(S->label));
-        row_label(st.setting_label[0], text);
+        row_label(st.setting_label[SETTING_ACCENT], text);
         return;
     }
-    if (i == 3 || i == 4 || i >= SETTING_OWN) {
-        if (i == 3)
+    if (i == SETTING_THEME || i == SETTING_SHORTCUT || i >= SETTING_OWN) {
+        if (i == SETTING_THEME)
             tk_snprintf(text, sizeof text, tr("Theme: %s"), card_theme_name());
-        else if (i == 4 && shortcut() == SHORTCUT_NONE)
+        else if (i == SETTING_SHORTCUT && shortcut() == SHORTCUT_NONE)
             tk_snprintf(text, sizeof text, "%s", tr("Shortcut: None"));
-        else if (i == 4)
+        else if (i == SETTING_SHORTCUT)
             tk_snprintf(text, sizeof text, tr("Shortcut: %s"), tr(ipod_home_shortcut()));
         else {
             const theme_key_t *K = &theme_keys[i - SETTING_OWN];
@@ -1209,8 +1207,8 @@ void setting_text(int i) {
     static const char *const toggles[] = { N_("Rounded Corners"),       0,
                                            N_("Smart Awake"),           0,
                                            N_("Click With Headphones"), N_("Single Press Scrub") };
-    if (i == 5 || i >= 7) {
-        list_toggle(st.setting_label[i], tr(toggles[i - 5]), *setting_values[i]);
+    if (i == SETTING_ROUNDED || i >= SETTING_KEEPLIT) {
+        list_toggle(st.setting_label[i], tr(toggles[i - SETTING_ROUNDED]), *setting_values[i]);
         return;
     }
     row_label(st.setting_label[i], tr(names[i]));
@@ -1341,17 +1339,18 @@ static int setting_click(void *ctx, event_t *event) {
     }
     if (i == SETTING_OWN + OWN_STATUSBAR)
         st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again at its size */
-    if (i == 2 || i == SETTING_OWN + OWN_STATUSBAR)
+    if (i == SETTING_BATTERY || i == SETTING_OWN + OWN_STATUSBAR)
         widget_invalidate_force(*(void *const *)system_bar, (void *)0); /* bar_sync applies it */
     else if (i == SETTING_HOME || i == SETTING_SHORTCUT) {
         coverflow_home_layout();
         if (i == SETTING_HOME) home_visibility();
-    } else if (i == 5) {
+    } else if (i == SETTING_ROUNDED) {
         if (theme()->art_square)
             image_manager_unload_all(image_manager()); /* its thumbnails' corners */
         widget_invalidate_force(window_manager(), (void *)0);
-    } else if (i < 7) { /* the switches from Smart Awake on only need their toggle drawn, Centred
-                         * Now Playing the next open (ringnav_ui_load) */
+    } else if (i < SETTING_KEEPLIT) {
+        /* the switches from Smart Awake on only need their toggle drawn, Centred Now Playing the
+         * next open (ringnav_ui_load) */
         np_fill(0);
         image_manager_unload_all(image_manager());
         widget_invalidate_force(window_manager(), (void *)0);
@@ -1553,18 +1552,64 @@ static int keyboard_pick(void *ctx, event_t *event) {
     return 0;
 }
 
-/* Display keeps stock's first three rows. The other pages reuse its list without stock's rows. */
-int ringnav_display(widget_t *win, void *ctx) {
+static void appearance_rows(widget_t *view) {
+    const theme_t *T = theme();
+    setting_row(view, SETTING_THEME);
+    const char *variant = theme_variant_name();
+    if (variant) {
+        char vlabel[64];
+        tk_snprintf(vlabel, sizeof vlabel, "%s: %s", tr("Variant"), variant);
+        widget_set_text_utf8(
+            list_row_into(view, "system_display", display_open, (void *)DISPLAY_VARIANT), vlabel);
+    }
+    option_row(view, SETTING_LIGHT);
+    option_row(view, SETTING_ACCENT);
+    option_row(view, SETTING_ROUNDED);
+    display_link(view, "playset_covermode", DISPLAY_HOME);
+    display_link(view, "system_display", DISPLAY_STATUS);
+    display_link(view, "playset_covermode", DISPLAY_PLAYING);
+    pod_row(view, POD_REDUCE_MOTION, "system_display");
+    pod_row(view, POD_TITLE_ENDS, "system_display");
+    /* A theme's other keys (Row Art on both Classics) follow the shared rows. */
+    for (int k = 0; k < T->n_opts; ++k) {
+        int i = T->opts[k].setting, own = i - SETTING_OWN;
+        if (own >= 0 && own != OWN_HOMELIB && own != OWN_ROWPREVIEW && own != OWN_STATUSBAR &&
+            own != OWN_SHOWQ2POD && own != OWN_SHOWEQ)
+            setting_row(view, i);
+    }
+    if (startup_offered()) display_link(view, "system_display", DISPLAY_STARTUP);
+}
+static void controls_rows(widget_t *win, widget_t *view) {
     static const char *const hold_icon[] = { "playset_folderjump" },
                              *const tone_icon[] = { "system_keytone" },
                              *const lock_icon[] = { "system_keylock" };
+    wheel_row(list_row_into(view, "system_display", xfade_open, (void *)XFADE_WHEEL));
+    pod_rows(win, "scroll_view_display", POD_HOLD_HOME, 1, hold_icon);
+    widget_set_text_utf8(
+        list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
+        tr("Shortcut Gesture"));
+    setting_row(view, SETTING_SCRUBSINGLE);
+    display_link(view, "system_language", DISPLAY_KEYBOARD);
+    pod_rows(win, "scroll_view_display", POD_KEYTONE, 1, tone_icon);
+    setting_row(view, SETTING_KEYTONEHP); /* Click With Headphones shows while Key Tone is on */
+    widget_set_visible(P(P(st.setting_label[SETTING_KEYTONEHP], W_PARENT), W_PARENT),
+                       g_keytone_flag != 0, 0);
+    widget_set_tr_text(
+        list_row_into(view, "system_keylock", to_page, (void *)"systemset/keylock_page"),
+        "system_keylock");
+    pod_rows(win, "scroll_view_display", POD_WAKE, 1, lock_icon);
+    pod_rows(win, "scroll_view_display", POD_VOL_GUARD, 1, lock_icon);
+}
+
+/* Display keeps stock's first three rows. The other pages reuse its list without stock's rows. */
+int ringnav_display(widget_t *win, void *ctx) {
     static const unsigned char main_order[] = { 0, 1, 3, 4, 2, 5 };
     int sub = display_sub, result = stock_display_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_display", 1) : (void *)0;
     if (!view) return result;
     if (!sub) {
         widget_destroy(widget_get_child(view, 3)); /* Show Navigation Bar */
-        setting_row(view, 7);
+        setting_row(view, SETTING_KEEPLIT);
         night_menu_row(
             list_row_into(view, "display_backlight", display_open, (void *)DISPLAY_NIGHT));
         display_link(view, "playset_covermode", DISPLAY_COVERFLOW);
@@ -1640,32 +1685,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_APPEARANCE) {
-        const theme_t *T = theme();
-        setting_row(view, SETTING_THEME);
-        const char *variant = theme_variant_name();
-        if (variant) {
-            char vlabel[64];
-            tk_snprintf(vlabel, sizeof vlabel, "%s: %s", tr("Variant"), variant);
-            widget_set_text_utf8(
-                list_row_into(view, "system_display", display_open, (void *)DISPLAY_VARIANT),
-                vlabel);
-        }
-        option_row(view, SETTING_LIGHT);
-        option_row(view, SETTING_ACCENT);
-        option_row(view, SETTING_ROUNDED);
-        display_link(view, "playset_covermode", DISPLAY_HOME);
-        display_link(view, "system_display", DISPLAY_STATUS);
-        display_link(view, "playset_covermode", DISPLAY_PLAYING);
-        pod_row(view, POD_REDUCE_MOTION, "system_display");
-        pod_row(view, POD_TITLE_ENDS, "system_display");
-        /* A theme's other keys (Row Art on both Classics) follow the shared rows. */
-        for (int k = 0; k < T->n_opts; ++k) {
-            int i = T->opts[k].setting, own = i - SETTING_OWN;
-            if (own >= 0 && own != OWN_HOMELIB && own != OWN_ROWPREVIEW && own != OWN_STATUSBAR &&
-                own != OWN_SHOWQ2POD && own != OWN_SHOWEQ)
-                setting_row(view, i);
-        }
-        if (startup_offered()) display_link(view, "system_display", DISPLAY_STARTUP);
+        appearance_rows(view);
         return result;
     }
     if (sub == DISPLAY_HOME || sub == DISPLAY_PLAYING) {
@@ -1717,21 +1737,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         for (unsigned i = 0; i < sizeof hides; ++i) pod_row(view, hides[i], "system_display");
         return result;
     }
-    wheel_row(list_row_into(view, "system_display", xfade_open, (void *)XFADE_WHEEL));
-    pod_rows(win, "scroll_view_display", POD_HOLD_HOME, 1, hold_icon);
-    widget_set_text_utf8(
-        list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
-        tr("Shortcut Gesture"));
-    setting_row(view, 10);
-    display_link(view, "system_language", DISPLAY_KEYBOARD);
-    pod_rows(win, "scroll_view_display", POD_KEYTONE, 1, tone_icon);
-    setting_row(view, 9); /* Click With Headphones shows while Key Tone is on */
-    widget_set_visible(P(P(st.setting_label[9], W_PARENT), W_PARENT), g_keytone_flag != 0, 0);
-    widget_set_tr_text(
-        list_row_into(view, "system_keylock", to_page, (void *)"systemset/keylock_page"),
-        "system_keylock");
-    pod_rows(win, "scroll_view_display", POD_WAKE, 1, lock_icon);
-    pod_rows(win, "scroll_view_display", POD_VOL_GUARD, 1, lock_icon);
+    controls_rows(win, view); /* DISPLAY_CONTROLS, the one sub left */
     return result;
 }
 
