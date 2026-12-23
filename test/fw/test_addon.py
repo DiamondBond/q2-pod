@@ -411,6 +411,23 @@ def test_a_run_starts_as_app_uid_unless_root_1_or_the_card_isn_t_mounted_for_it(
     assert [(a[0], a[2]) for _, a in fw.calls('fw_waitpid')] == ([(4242, 0)] if user else [])  # waited for, as system() waits
 
 
+def test_a_runs_child_goes_before_demo_when_memory_runs_out(fw):
+    """Its score is set before it drops root and closes its files, and stays under a one-picture child's 1000."""
+    fw.mock('fw_open', lambda path, *_: 9 if C.string_at(path) == b'/proc/self/oom_score_adj' else -1)
+    _, calls, _ = woken(fw, b'name=A\n', APP_UID, fork=0)
+    order = [n for n, _ in calls]
+    at = order.index('fw_write')
+    fd, text, n = calls[at][1][:3]
+    assert (fd, C.string_at(text, n)) == (9, b'900')
+    assert order.index('fw_fork') < at < order.index('fw_close') < order.index('cf_syscall') < order.index('fw_execl')
+
+
+def test_a_runs_child_starts_without_a_score_it_cant_set(fw):
+    fw.mock('fw_open', lambda *_: -1)
+    _, calls, made = woken(fw, b'name=A\n', APP_UID, fork=0)
+    assert 'fw_write' not in [n for n, _ in calls] and made == DROP and fw.calls('fw_execl')
+
+
 def test_a_runs_child_closes_demos_files_drops_root_then_runs_the_launcher_in_a_shell(fw):
     _, calls, made = woken(fw, b'name=A\n', APP_UID, fork=0)
     order = [n for n, _ in calls]
