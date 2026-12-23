@@ -57,7 +57,6 @@ extern void home_pane_read(int *services, int *games, int *free_tenths);
 extern int msg_counting(void);
 extern unsigned flat_ink[2]; /* flat.c */
 extern const char *ipod_home_shortcut(void), *shortcut_app(void), *pinned_app(void);
-/* Split's menu width; the art fills the rest. */
 
 /* player_parsecover_thd writes the playing track's cover and then sets g_playcover_type, as Now
  * Playing reads it: 1 embedded, 2 folder image, 4 downloaded; 0 while parsing or stopped, 3 none.

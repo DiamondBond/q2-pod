@@ -172,6 +172,7 @@
 #define VOL_PCT_PX 20 /* Classic's volume percentage, in the page dots' place */
 #define NP_CENT_PCT_PX 18 /* Centred's, a size down and 2 px lower: its dots sit close under the artist */
 #define NP_ART_RADIUS 12 /* Now Playing's art corners (paint_cover), as stock's play_defaultcover scaled to the art */
+#define NP_ART_RADIUS_AT 166 /* px, the art side that radius (and a theme's shelf radius) is for */
 /* Classic's Now Playing, an iPod classic's (coverflow_home.c slant_render, np_bar.c paint_scrubber),
  * fitted to Apple's own 320 x 240 capture: the art's far edge SLANT_FAR/256 of its near one (118 of
  * 135 px); its reflection from SLANT_REFLECT_A/256 fading out over SLANT_REFLECT_PCT of the

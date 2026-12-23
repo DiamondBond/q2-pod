@@ -338,7 +338,7 @@ int ringnav_wm_paint(widget_t *wm);
 /* discs.c: "Disc N" headings on an album's song rows (coverflow.c's track page and its panel) */
 int disc_head(void *list, unsigned i); /* 1 when row i starts a disc */
 void disc_caption(widget_t *item, void *r, int right, int centred);
-/* coverflow_render.c's flip panel, which navigation.c's hold menu wears under Classic */
+/* coverflow_render.c's flip panel, which dialogs.c's hold menu wears under Classic */
 #define PANEL_X 40 /* the panel's first column: Cover Flow's axis less half of it */
 #define BACK_W 294 /* its width and its rows' */
 void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over);
@@ -523,7 +523,7 @@ enum {
     POD_HIDE_HIRES,
     POD_BT_RECEIVE, /* Bluetooth's Receive Audio (headset_bt_service; the bluealsa2 launcher) */
     POD_CF_ART_LOG, /* Display's Log Failed Artwork: coverflow_art.c build_art */
-    /* Display's Hide Duplicate Albums and Hide Duplicate Songs: coverflow_albums.c music_albums and
+    /* Display's Hide Duplicate Albums and Hide Duplicate Songs: coverflow_albums.c album_copies and
      * coverflow_cover_tracks */
     POD_CF_DUP_ALBUMS,
     POD_CF_DUP_SONGS,

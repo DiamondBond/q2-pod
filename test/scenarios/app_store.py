@@ -392,7 +392,7 @@ for v,on in (('1',1),('2',0),('0',0)):
     pm,*_=settings_page('display','scroll_view_display',{'CFPOSITION':v},stock_rows=3,sub=2)
     assert position_on(pm)==on,v
 passed()
-# Hide Duplicate Albums and Hide Duplicate Songs (Cover Flow's third and second rows from its end; music_albums and
+# Hide Duplicate Albums and Hide Duplicate Songs (Cover Flow's third and second rows from its end; album_copies and
 # coverflow_cover_tracks): on by default, each saves its key, read at once; a stored value other than 0 is on.
 dup=lambda um,pod: um.call(address=payload_syms['pod_value'],args=(POD[pod],0,0,0),gap=0)
 for k,row,key,pod in ((3,'Hide Duplicate Albums','CFDUPALBUMS','POD_CF_DUP_ALBUMS'),(2,'Hide Duplicate Songs','CFDUPSONGS','POD_CF_DUP_SONGS')):

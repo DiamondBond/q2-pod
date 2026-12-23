@@ -131,7 +131,7 @@ static void entry_at(entry_t *n, int frac, float lead, float enter, int lean) {
      * row's own spacing out past row_flat, as formed at lead, so the covers away from the facing
      * point keep their places in the row */
     float gone = 1 - enter / (float)len, b = row_formed(lead), t = cfs.row_flat / 100.f + 1,
-          step = 1 * (row_near(t + 1, b) - row_near(t, b));
+          step = row_near(t + 1, b) - row_near(t, b);
     gone = gone < 0 ? 0 : gone > 1 ? 1 : (float)(int)(gone * CF_ONE + .5f) / CF_ONE; /* 16.16 */
     /* The facing point as it stops running, along the spin, and the album it runs to: the first
      * past which the cover turned albums behind it, the last the row turns or narrows (formed, at

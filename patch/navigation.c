@@ -1753,7 +1753,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR),
              g = w == st.np_cover ? np_ground() : 0;
     int ww = I(w, W_W), h = I(w, W_H);
-    int r = (ww < h ? ww : h) * NP_ART_RADIUS / 166;
+    int r = (ww < h ? ww : h) * NP_ART_RADIUS / NP_ART_RADIUS_AT;
     for (int i = 0; i < r; ++i) {
         int out = arc_out(r, i), n = out >> 4;
         for (int c = 0; c < 4; ++c) {

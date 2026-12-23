@@ -310,7 +310,7 @@ static int hide_lib[15] __attribute__((section(".scratch")));
 /* Cover Flow's Log Failed Artwork (CFARTLOG): coverflow_art.c build_art. */
 static int cf_art_log __attribute__((section(".scratch")));
 /* Cover Flow's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
- * coverflow_albums.c music_albums and coverflow_cover_tracks. */
+ * coverflow_albums.c album_copies and coverflow_cover_tracks. */
 static int cf_dups[2] __attribute__((section(".scratch")));
 /* Tags & Sorting's Split Artists and Split Genres (SPLITARTISTS, SPLITGENRES): tag_split.c. */
 static int split_on[2] __attribute__((section(".scratch")));

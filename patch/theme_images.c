@@ -19,7 +19,7 @@ static int settings_icon(const char *name) { return named_in(SETTINGS_ICON_NAMES
  * offsets. */
 /* Clamp straight alpha to the arc coverage: reusing an already rounded bitmap is harmless. */
 static void round_corners(unsigned char *px, int w, int h, int stride, int alpha) {
-    int r = (w < h ? w : h) * NP_ART_RADIUS / 166;
+    int r = (w < h ? w : h) * NP_ART_RADIUS / NP_ART_RADIUS_AT;
     for (int y = 0; y < r; ++y) {
         int out = arc_out(r, y);
         for (int x = 0; x <= out / 16; ++x) {

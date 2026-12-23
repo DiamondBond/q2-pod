@@ -248,7 +248,6 @@ void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *te
 }
 #endif
 
-/* The cover t (16.16, signed) turns from the visual position, under what is drawn. */
 unsigned short cf_inset[ART_SIZE] __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
 
 /* Copy the theme's Cover Flow values to cfs. */
@@ -257,7 +256,7 @@ void cf_restyle(void) {
     cfs = theme()->cf;
     pose(CF_ONE, &rest);
     cf_s1 = rest.s, cf_rest16 = project(&rest, CF_HALF16);
-    cf_top256 = 256 * cfs.top + 40960 * cfs.horizon / 100;
+    cf_top256 = 256 * cfs.top + ART_SIZE * 256 * cfs.horizon / 100;
 }
 /* cf_inset follows the theme's radius, or none under square art. */
 static void cf_corners(void) {
@@ -265,7 +264,7 @@ static void cf_corners(void) {
     int radius = ipod_square_art() ? 0 : cfs.radius;
     if (radius == filled) return;
     filled = (short)radius;
-    int r = ART_SIZE * radius / 166;
+    int r = ART_SIZE * radius / NP_ART_RADIUS_AT;
     memset(cf_inset, 0, sizeof cf_inset);
     for (int k = 0; k < r; ++k)
         cf_inset[k] = cf_inset[ART_SIZE - 1 - k] = (unsigned short)(arc_out(r, k) * 16);
@@ -303,6 +302,7 @@ void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex) {
     }
 }
 
+/* The cover t (16.16, signed) turns from the visual position, under what is drawn. */
 static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
     pose_t p;
     int side = t < 0 ? -1 : 1;
@@ -422,7 +422,7 @@ unsigned *fx_buf(int i) { /* slot i's texture */
 }
 
 /* A decoded image copied into a texture: fitted whole and centred, nearest sampled to ART_SIZE,
- * over bar (a grey level: 0 black, the shelf's), so a non-square cover shows uncropped between
+ * over bar (a grey level: 0 black), so a non-square cover shows uncropped between
  * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
  * BGRA8888, opaque, so a frame needs no swap.
  * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
@@ -527,8 +527,8 @@ int art_url(char *url, unsigned a) {
 }
 
 /* Album a's art into pool slot i: its half copy when half will do and it has one (never a
- * playlist's: they have none), else its art_url decoded, else the placeholder (no art, or a
- * card). */
+ * playlist's or a card app's: they have none), else its art_url decoded, else the placeholder (no
+ * art, or a card). */
 void fx_fill(int i, int a, int half) {
     unsigned *buf = fx_buf(i);
     char url[600] = "file://";
@@ -772,9 +772,10 @@ void coverflow_flip_render(unsigned *d, int pitch, int e, const unsigned *const 
     const unsigned *t = tex[back ? 2 : 1];
     if (!c || !t) return; /* edge on */
     int aw = back ? BACK_W : ART_SIZE, ah = back ? BACK_H : ART_SIZE;
-    int half = 1280 + (16 * (BACK_W / 2 - ART_SIZE / 2) * at >> 12);  /* half the width, 1/16 px */
-    int top = 256 * cfs.top + (256 * (PANEL_Y - cfs.top) * at >> 12); /* 1/256 px */
-    int bottom = top + 40960 + (256 * (BACK_H - ART_SIZE) * at >> 12), eye_y = 256 * FLIP_EYE_Y;
+    int half = CF_HALF16 + (16 * (BACK_W / 2 - ART_SIZE / 2) * at >> 12); /* half width, 1/16 px */
+    int top = 256 * cfs.top + (256 * (PANEL_Y - cfs.top) * at >> 12);     /* 1/256 px */
+    int bottom = top + ART_SIZE * 256 + (256 * (BACK_H - ART_SIZE) * at >> 12),
+        eye_y = 256 * FLIP_EYE_Y;
     int depth = sn * (BACK_W / 2) / FLIP_EYE, cw = half * (back ? -c : c) >> 12;
     for (int x = 0; x < CF_VIEW_W; ++x) {
         int dx = (2 * x + 1 - 2 * CF_CX) * 8, den = cw + (dx * depth >> 12);
@@ -835,7 +836,7 @@ void panel_ink(void) {
 /* The panel BACK_W wide from (x, y), h rows, its header head: before its rows (over 0) its paper
  * and the header's fill, after them (over 1) the header's shadow over the rows and a 1 px border
  * just outside it, flat and opaque, so its four sides are one colour whatever lies under them
- * (a translucent ring took Cover Flow's sides under it). Shared with navigation.c's hold menu. */
+ * (a translucent ring took Cover Flow's sides under it). Shared with dialogs.c's hold menu. */
 void coverflow_panel_paint(canvas_t *canvas, int x, int y, int head, int h, int over) {
     if (!over) {
         stock_canvas_set_fill_color(canvas, (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
