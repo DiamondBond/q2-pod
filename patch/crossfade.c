@@ -575,6 +575,12 @@ int xfade_key(widget_t *top, unsigned key) {
     return 1;
 }
 
+/* A DSF, DSDIFF or SACD ISO, by its extension. */
+int dsd_path(const char *p) {
+    const char *e = p ? strrchr(p, '.') : 0;
+    return e && (!strcasecmp(e, ".dsf") || !strcasecmp(e, ".dff") || !strcasecmp(e, ".iso"));
+}
+
 /* playback_poll, each UI pass: the next change's fade into XFADE_FILE, made whole under another
  * name first as the visualizer's tap is. A fade only when Crossfade and stock's Gapless are on and
  * the next track is another album's (album_cmp), so albums stay gapless; stock Shuffle's next
@@ -585,10 +591,10 @@ int xfade_key(widget_t *top, unsigned key) {
  * its modal toast, passes running under it, before it plays the next (on_wm_timer_dialog,
  * 0x4f54a0). A stop during a toast isn't counted. */
 static int fades_into(void *r) {
-    const char *p = P(r, REC_PATH), *e = p ? strrchr(p, '.') : 0;
+    const char *p = P(r, REC_PATH);
     unsigned st[36];
     /* DSD skips the filter; a missing or empty file never plays: nothing would mix the tail */
-    if (e && (!strcasecmp(e, ".dsf") || !strcasecmp(e, ".dff") || !strcasecmp(e, ".iso"))) return 0;
+    if (dsd_path(p)) return 0;
     /* over 2 GB, o32's stat fails: that's a file */
     return !p || p[0] != '/' || (!access(p, 0) && (__xstat(3, p, st) || st[12]));
 }

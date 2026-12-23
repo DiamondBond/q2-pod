@@ -91,7 +91,7 @@ static int sr_way(void) { return 0; }
 static int sr_song_is_dsd(void) { return 0; }
 #else
 static int sr_way(void) { return mclGetOutputWay(); }
-/* The active queue's song is a DSF, DSDIFF or SACD ISO (the list is crossfade.c's).
+/* The active queue's song is a DSF, DSDIFF or SACD ISO.
  * ponytail: no lock on the queue, as queue_now's other readers on the UI thread
  * (np_sync) take none. */
 static int sr_song_is_dsd(void) {
@@ -99,8 +99,7 @@ static int sr_song_is_dsd(void) {
     if ((status != 2 && status != 3) || media_owner() != OWNER_LOCAL) return 0;
     unsigned at, n;
     void *r = queue_now(&at, &n);
-    const char *p = r ? P(r, REC_PATH) : 0, *e = p ? strrchr(p, '.') : 0;
-    return e && (!strcasecmp(e, ".dsf") || !strcasecmp(e, ".dff") || !strcasecmp(e, ".iso"));
+    return r && dsd_path(P(r, REC_PATH));
 }
 #endif
 

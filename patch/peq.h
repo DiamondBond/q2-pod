@@ -585,6 +585,7 @@ const char *eq_set(const peq_preset *p, int mode);
 void peq_boot(void); /* clear a previous session's Simple EQ comparison before restoring playback */
 extern int peq_chained; /* peq_ui.c: peq_stock_eq ran this boot */
 void peq_chain(void);   /* crossfade.c: peq_attach once a connect (ringnav_mode), while playing */
+int dsd_path(const char *p); /* crossfade.c: a DSD song's file, by its name */
 /* crossfade.c: Mono Audio (0) and Swap L/R (1), as set */
 int opt_on(int k);
 #define NS_WARM 2000 /* nightshift.c: Night Shift's temperatures, K */
