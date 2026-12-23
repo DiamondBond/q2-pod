@@ -3260,6 +3260,34 @@ def test_hi_res_defaults_to_artists_and_a_failed_open_leaves_no_filter(hold, fw,
     assert ui.contexts == [('localmusic/localclass_page', 0xf004)] and not fw.var('hires_active', C.c_int).value
 
 
+def pressed_shortcut(fw, ui, target, page):
+    """Shortcut Gesture with target on the open windows; the stack's names as the page it opens loads."""
+    seen = []
+    ui.routes['localmusic/' + page] = lambda ctx: seen.append([ui.nodes[w].name for w in ui.stack]) or ui.window(page)
+    fw.mock('widget_lookup', lambda w, name, *_: next((x for x in ui.stack if w == ui.wm and ui.nodes[x].name == cstr(name)), 0))
+    fw.fn('centre_return_open', None, C.c_void_p, C.c_int)(ui.top(), target)
+    return seen
+
+
+@pytest.mark.parametrize('over', [(), ('playing_page',)])
+@pytest.mark.parametrize('target, page', [(1, 'localclass_page'), (2, 'album_page'), (3, 'allmusic_page')])
+def test_shortcut_gesture_replaces_an_open_copy_of_its_page(fw, ui, target, page, over):
+    """These pages keep their class in one static word each. With two of one open, the first kept its rows and acted on the
+    second's list once it was back on top."""
+    ui.window('home_page')
+    old = ui.window(page)
+    for name in over:
+        ui.window(name)
+    assert pressed_shortcut(fw, ui, target, page) == [['home_page', *over]]
+    assert ui.closed == [old] and [ui.nodes[w].name for w in ui.stack] == ['home_page', *over, page]
+
+
+@pytest.mark.parametrize('target, page, under', [(3, 'allmusic_page', 'localclass_page'), (7, 'playlist_page', 'allmusic_page')])
+def test_shortcut_gesture_leaves_other_open_pages_alone(fw, ui, target, page, under):
+    ui.window(under)
+    assert pressed_shortcut(fw, ui, target, page) == [[under]] and not ui.closed
+
+
 @pytest.mark.parametrize('cls, field_', [(0xf004, 'artist'), (0xf005, 'composer'), (0xf006, 'genre')])
 def test_an_artist_composer_or_genre_row_is_titled_by_its_own_tag(hold, recs, ui, cls, field_):
     rows = [recs(kind=4, **{field_: f'{field_} {i}'}) for i in range(2)]

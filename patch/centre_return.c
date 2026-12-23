@@ -44,6 +44,14 @@ void centre_return_open(widget_t *top, int target) {
         if (tk_strcmp(page, "sysset_page")) navigator_to("systemset/sysset_page");
     } else if (target == PLAYBACK) {
         if (tk_strcmp(page, "playset_page")) navigator_to("playset/playset_page");
-    } else
+    } else {
+        /* These pages keep their class in one static word each. A second copy changes it, and the
+         * first, back on top, acts on the second's list under its own rows. So an open copy
+         * closes. */
+        static const char *const own[] = { 0, "localclass_page", "album_page", "allmusic_page" };
+        widget_t *wm = window_manager(),
+                 *old = target > 0 && target < 4 ? widget_lookup(wm, own[target], 0) : 0;
+        if (old) window_manager_close_window_force(wm, old);
         shortcut_open(target, app, 0, 0);
+    }
 }
