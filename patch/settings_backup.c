@@ -96,10 +96,25 @@ enum {
     SLOTS = KEYBOARD_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
-static const unsigned char layouts[] = { OLD_SLOTS,   RGB_SLOTS,      FAV_SLOTS,
-                                         NIGHT_SLOTS, MOTION_SLOTS,   CLASSIC_SLOTS,
-                                         TITLE_SLOTS, KEYBOARD_SLOTS, SLOTS };
-enum { LAYOUTS = sizeof layouts };
+enum {
+    LAYOUT_OLD,
+    LAYOUT_RGB,
+    LAYOUT_FAV,
+    LAYOUT_NIGHT,
+    LAYOUT_MOTION,
+    LAYOUT_CLASSIC,
+    LAYOUT_TITLE,
+    LAYOUT_KEYBOARD,
+    LAYOUT_KB_LAYOUT,
+    LAYOUTS
+};
+static const unsigned char layouts[LAYOUTS] = {
+    [LAYOUT_OLD] = OLD_SLOTS,       [LAYOUT_RGB] = RGB_SLOTS,
+    [LAYOUT_FAV] = FAV_SLOTS,       [LAYOUT_NIGHT] = NIGHT_SLOTS,
+    [LAYOUT_MOTION] = MOTION_SLOTS, [LAYOUT_CLASSIC] = CLASSIC_SLOTS,
+    [LAYOUT_TITLE] = TITLE_SLOTS,   [LAYOUT_KEYBOARD] = KEYBOARD_SLOTS,
+    [LAYOUT_KB_LAYOUT] = SLOTS
+};
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -342,13 +357,13 @@ int settings_transfer(void *ctx, event_t *event) {
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
         /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
-        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUTS - 3
-                     : b.value[MOTION_SLOTS] > 1 ? LAYOUTS - 4
-                                                 : LAYOUTS - 6;
+        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUT_TITLE
+                     : b.value[MOTION_SLOTS] > 1 ? LAYOUT_CLASSIC
+                                                 : LAYOUT_NIGHT;
         for (int i = TITLE_SLOTS; i < KEYBOARD_SLOTS; ++i)
-            if (b.value[i] > 1) layout = LAYOUTS - 2;
+            if (b.value[i] > 1) layout = LAYOUT_KEYBOARD;
         /* An explicit Off also overrides a Russian switch from an older build. */
-        if (b.value[KEYBOARD_SLOTS]) layout = LAYOUTS - 1;
+        if (b.value[KEYBOARD_SLOTS]) layout = LAYOUT_KB_LAYOUT;
         unsigned slots = layouts[layout];
         unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
         b.checksum =
