@@ -17,6 +17,7 @@ from test_navigation import directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
 from test_e2e_library import QA  # queue_menu.c's actions by name
 from test_playlist_art import real_sqlite
+from test_nav_playing import rename_row  # noqa: F401
 from test_playlist_repair import PLAYLIST, Repair  # playlist_repair.c's state
 
 W_X, W_PARENT, W_EMITTER = O['W_X'], O['W_PARENT'], O['W_EMITTER']
@@ -575,7 +576,7 @@ class Editor:
 def editor(fw, ui, recs, st):
     e = Editor(fw, ui, recs)
     use_set(st, MINIMAL)
-    assert e.open(1, None) == 0
+    assert e.open(3, None) == 0
     return e
 
 
@@ -587,7 +588,7 @@ def test_edit_playlist_lists_its_songs_under_add_and_done(editor, ui):
 
 
 @pytest.mark.parametrize('at', [2, 5, 0xffffffff])
-def test_edit_playlist_of_no_such_row_opens_nothing(fw, ui, recs, at):
+def test_edit_playlist_of_no_such_playlist_opens_nothing(fw, ui, recs, at):
     e = Editor(fw, ui, recs)
     assert e.open(at, None) == 0 and not ui.stack and not e.ple.page
 
@@ -596,7 +597,7 @@ def test_edit_playlist_of_no_such_row_opens_nothing(fw, ui, recs, at):
 def test_a_playlist_whose_number_is_no_playlists_opens_nothing(fw, ui, recs, disc):
     e = Editor(fw, ui, recs)
     e.fw.var('fw_ctx_p_deque_playlist', C.c_uint).value = e.deques.new([recs(title='Odd', disc=disc)])
-    assert e.open(0, None) == 0 and not ui.stack
+    assert e.open(disc, None) == 0 and not ui.stack
 
 
 def test_a_second_open_is_the_page_already_open(editor, ui):
@@ -628,7 +629,7 @@ def test_move_and_remove_keep_the_highlight_on_the_right_song_past_row_512(fw, u
 
     fw.mock('widget_set_prop_int', ui.guard(set_prop))
     fw.mock('scroll_view_set_offset', lambda w, x, y, *_: setattr(C.c_int.from_address(w + O['SCROLL_Y']), 'value', y))
-    e.open(1, None)
+    e.open(3, None)
     e.pick('Two')
     e.pick('Move Down')
     assert e.rows()[-3:] == ['Three', 'Two', 'Twenty']
@@ -698,7 +699,7 @@ def test_cancel_keeps_the_song(editor):
 def test_the_last_song_removed_leaves_the_selection_on_the_list(fw, ui, recs, st):
     e = Editor(fw, ui, recs, songs=('a',))
     use_set(st, MINIMAL)
-    e.open(1, None)
+    e.open(3, None)
     e.pick('One')
     e.pick('Remove from Playlist')
     e.pick('Remove from Playlist')
@@ -847,7 +848,7 @@ def test_add_songs_lists_500_songs_then_a_row_that_searches(fw, ui, recs, st):
     then a last row the wheel still reaches, which opens the Search box as row 0 does."""
     editor = Editor(fw, ui, recs, songs=('b', 'c'))  # without One, the first song not listed
     use_set(st, MINIMAL)
-    assert editor.open(1, None) == 0
+    assert editor.open(3, None) == 0
     editor.table.library *= 120  # 600 songs
     editor.pick('Add Songs')
     assert editor.rows() == ['Search', *list(TITLES.values()) * 100, 'Search for more songs']
@@ -921,7 +922,7 @@ def test_an_out_of_range_pick_does_nothing(editor, ui):
 def test_classic_editor_moves_only_the_selected_rows_title(fw, ui, recs, st):
     e = Editor(fw, ui, recs)
     use_set(st, CLASSIC)
-    e.open(1, None)
+    e.open(3, None)
     focus = [a[0] for _, a in fw.calls('hscroll_label_set_only_focus') if a[1] == 1]
     assert focus == [ui.kids(item)[0] for item in ui.kids(e.view())] and len(focus) == 5
 
@@ -931,7 +932,7 @@ def test_add_songs_title_names_the_playlist_unless_the_bar_holds_it(fw, ui, recs
     """A bar that holds the page's caption (Classic's) has room for the task's name alone."""
     e = Editor(fw, ui, recs)
     use_set(st, theme)
-    e.open(1, None)
+    e.open(3, None)
     e.pick('Add Songs')
     assert e.title().startswith('Add Songs') and ('Road Trip' in e.title()) == (theme == MINIMAL)
 
@@ -1048,10 +1049,11 @@ def pitch(st):
     return host.tools_theme.immediate_values(SETS[st('geom').value])['pitch']
 
 
-def test_more_adds_edit_playlist_after_delete_at_the_same_spacing(fw, ui, st):
+def test_more_adds_edit_playlist_after_delete_at_the_same_spacing(fw, ui, st, recs):
     use_set(st, MINIMAL)
+    Editor(fw, ui, recs)
     more = More(fw, ui, pitch(st))
-    assert more.more(more.win, 1) == 0x55 and ui.nodes[more.win].props['_playlist'] == 1
+    assert more.more(more.win, 1) == 0x55 and ui.nodes[more.win].props['_playlist'] == 3
     item, button, icon, label = more.edit()
     rename, delete = (ui.nodes[r[0]].rect()[1] for r in more.rows)
     assert ui.nodes[item].rect()[1] - delete == delete - rename and ui.nodes[item].rect()[3] == more.pitch
@@ -1074,6 +1076,28 @@ def test_edit_playlist_from_more_opens_the_editor_on_that_playlist(fw, ui, st, r
     more.more(more.win, 1)
     ui.click(more.edit()[1])
     assert ui.nodes[ui.top()].name == 'playlistedit_page' and editor.rows()[2:] == ['One', 'Two', 'Three']
+
+
+@pytest.mark.parametrize('names, row', [(('Gym', 'New', 'Road Trip'), 2), (('Road Trip',), 0), (('Gym', 'New'), 1)])
+def test_mores_rows_act_on_its_playlist_after_the_list_is_loaded_again(fw, ui, st, recs, rename_row, names, row):
+    """Now Playing's Add to Playlist > New Playlist, opened over the page, loads the list again in name order."""
+    use_set(st, MINIMAL)
+    editor = Editor(fw, ui, recs)
+    more = More(fw, ui, pitch(st))
+    more.more(more.win, 1)  # Road Trip, playlist 3
+    rename_row.value = 1  # stock's init
+    ids = {'Gym': 1, 'New': 0, 'Road Trip': 3}
+    fw.var('fw_ctx_p_deque_playlist', C.c_uint).value = editor.deques.new([recs(title=n, disc=ids[n], id_=ids[n]) for n in names])
+    ui.fire(more.win, O['EVT_WINDOW_FOREGROUND'])
+    assert rename_row.value == row
+    ui.click(more.edit()[1])
+    assert (editor.ple.dest, editor.title()) == (3, 'Editing: Road Trip') if 'Road Trip' in names else not editor.ple.page
+    ran = []
+    fw.mock('sqlite3_exec', lambda db, sql, *_: ran.append(C.string_at(sql)) or 0)
+    fw.mock('navigator_to_with_context', lambda *_: 10)
+    fw.fn('ringnav_playlist_delete', C.c_int, C.c_void_p, C.c_void_p)(more.win, None)
+    assert [s for s in ran if s.startswith(b'delete')] == [
+        b'delete from playlist where id=3;select changes();delete from playlist where id>100 and cd_num=3']
 
 
 def test_classic_more_rows_lose_their_icons_and_line_up_at_the_text_column(fw, ui, st):

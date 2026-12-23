@@ -2498,7 +2498,7 @@ class PlaylistLifecycleMachine(PlaylistEditMachine):
         for ident,name in self.db.execute('select id,name from playlist where id<=100 order by name'):
             r=self.song(name,4); self.word(r+O['REC_ID'],ident); self.word(r+O['REC_DISC'],ident); records.append(r)
         self.word(syms['p_deque_playlist'],self.deque(records))
-        self.more=self.node('window','playlistsmore_page'); self.nodes[self.more]['_playlist']=5
+        self.more=self.node('window','playlistsmore_page'); self.nodes[self.more]['_playlist']=0  # Zulu's cd_num
         self.answer=10; self.backs=0
         self.handlers[syms['navigator_back']]='life:back'
     def hook(self,u,address,size,unused):

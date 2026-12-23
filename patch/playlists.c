@@ -388,10 +388,11 @@ static void ple_show(void) {
         ringnav_select(ple.view,
                        mode == 0 ? ple.selected + 2 < n ? ple.selected + 2 : 0 : mode == 3, n);
 }
+/* The editor on playlist ctx, its cd_num. */
 static int ple_open(void *ctx, event_t *event) {
     if (ple.page) return 0;
-    unsigned at = (unsigned)(long)ctx;
     void *lists = P(p_deque_playlist, 0);
+    unsigned at = playlist_index(lists, (int)(long)ctx);
     if (!lists || at >= deque_size(lists)) return 0;
     void *r = deque_at(lists, at);
     ple.dest = I(r, REC_DISC);
@@ -607,10 +608,8 @@ int confirm_over(const char *text, const char *verb, int tray) {
     return answer;
 }
 int ringnav_playlist_delete(widget_t *win, event_t *event) {
-    void *list = P(p_deque_playlist, 0), *db = 0;
-    int row = widget_get_prop_int(win, "_playlist", -1), ok = 0;
-    if (!list || row < 0 || (unsigned)row >= deque_size(list)) return 0;
-    int id = I(deque_at(list, (unsigned)row), REC_ID);
+    void *db = 0;
+    int id = widget_get_prop_int(win, "_playlist", -1), ok = 0;
     if (id < 0 || id >= 100) return 0;
     if (confirm_over(tr("Delete Playlist?"), tr("Delete"), 1) != 10) return 0;
     char sql[256];
@@ -635,10 +634,24 @@ done:
     return 0;
 }
 
+/* The More page in front again: the row stock's Rename reads, where its playlist is now.
+ * ponytail: a playlist deleted meanwhile has none, and Rename still takes the old row. */
+static int more_front(void *win, event_t *event) {
+    void *lists = P(p_deque_playlist, 0);
+    unsigned at = playlist_index(lists, widget_get_prop_int(win, "_playlist", -1));
+    if (lists && at < deque_size(lists)) I(PL_RENAME_ROW, 0) = (int)at;
+    return 0;
+}
 int ringnav_playlistsmore(widget_t *win, void *ctx) {
     int result = stock_playlistsmore_trampoline(win, ctx);
     if (win) {
-        widget_set_prop_int(win, "_playlist", (int)ctx);
+        /* The playlist itself, not its row: a playlist made while this page is open (Now Playing's
+         * Add to Playlist) loads the list again, and the row can then be another's. */
+        void *lists = P(p_deque_playlist, 0);
+        unsigned at = (unsigned)(long)ctx;
+        int id = lists && at < deque_size(lists) ? I(deque_at(lists, at), REC_DISC) : -1;
+        widget_set_prop_int(win, "_playlist", id);
+        widget_on(win, EVT_WINDOW_FOREGROUND, more_front, win);
         /* Stock's row says Delete Song; this page deletes the whole playlist. Rename only this
          * label, as Now Playing's Delete Song still deletes the song. As its translation key, so a
          * re-translation keeps it (stock's tables lack the key, so it reads as given or as a
@@ -654,7 +667,7 @@ int ringnav_playlistsmore(widget_t *win, void *ctx) {
         widget_use_style(item, "s_listitem_black");
         widget_t *button = button_create(item, 20, 0, 335, inner);
         widget_use_style(button, "s_btn_listitem");
-        widget_on(button, EVT_CLICK, ple_open, ctx);
+        widget_on(button, EVT_CLICK, ple_open, (void *)(long)id);
         widget_t *image = image_create(button, 10, 0, 52, inner);
         image_base_set_image(image, "rename");
         image_set_draw_type(image, IMAGE_DRAW_CENTER);

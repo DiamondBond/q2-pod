@@ -23,6 +23,7 @@
   - **Scan music now** and **Full scan** keep your library and hidden folders if no card is in. Before, a full scan without a card emptied the library.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
+  - In a playlist’s **More…**, **Delete Playlist**, **Edit Playlist** and **Rename** still act on that playlist after you make a new one from **Now Playing** with the page open. Before, they could act on a different one.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
   - If the Q2’s temporary storage is full, the visualizer stays still until there’s room. Before, opening it could crash the player.
