@@ -7,8 +7,6 @@
 
 #define SETUP_CONFIG "/mnt/data/config.ini"
 
-extern int ringnav_reboot(void);
-
 /* The screens, in order. Setup writes its key (SU_WELCOME) when it opens; a key that is missing
  * means Setup has not run. A restart writes the screen Setup opens on at the next start: a
  * language's SU_PLAYBACK, a theme's SU_TIPS. */

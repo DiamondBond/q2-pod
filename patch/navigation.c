@@ -3570,7 +3570,6 @@ static void edit_paint(widget_t *w, canvas_t *canvas) {
  **************************************************************************************************/
 
 static int replay_wheel(const void *info);
-int ringnav(void *ctx, event_t *event);
 /* A wheel tick the page cannot take yet: counted, its event kept for replay. Replay's own tick,
  * held again, always counts back in (replay_wheel takes it off); live events never equal
  * st.held_event, so the cap still holds at intake. */

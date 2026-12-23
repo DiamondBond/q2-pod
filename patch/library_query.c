@@ -2,8 +2,7 @@
 #include "navigation.h"
 
 extern int stock_sorted_query_trampoline(const char *, const char *, void *, int);
-extern int stock_dbquery_trampoline(const char *, const char *, void *, int),
-    stock_content_query_trampoline(const char *, const char *, void *, void *, int);
+extern int stock_content_query_trampoline(const char *, const char *, void *, void *, int);
 
 int library_music __attribute__((section(".scratch")));
 /* failed library reads: an Albums load or a Search query one touched isn't kept, library_lists.c */

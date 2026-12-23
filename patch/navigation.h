@@ -312,7 +312,8 @@ extern int stock_keyup_trampoline(void *, event_t *), stock_touch_trampoline(voi
     stock_hscroll_start_trampoline(widget_t *), stock_wifi_page_trampoline(widget_t *, void *),
     stock_stream_row_trampoline(widget_t *, event_t *),
     stock_standby_row_trampoline(widget_t *, event_t *),
-    stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *);
+    stock_netservice_row_trampoline(widget_t *, event_t *), stock_online_match_trampoline(void *),
+    stock_dbquery_trampoline(const char *, const char *, void *, int);
 extern int scrobble_ready(int *linkable), scrobble_start(void), scrobble_poll(int *sent),
     scrobble_flag(const char *key), scrobble_value(const char *key);
 extern int scrobble_ask(const char **name), scrobble_strip(void), scrobble_missing(void),
@@ -472,6 +473,7 @@ void view_still(widget_t *w);
 int named_in(const char *names, const char *name);
 int bright_tone(unsigned tone);
 unsigned sel_text(const scheme_t *S);
+int ringnav(void *ctx, event_t *event); /* the wheel's and buttons' release */
 int ringnav_dispatch(widget_t *target, event_t *event);
 int compact_now_playing(void);
 /* A swipe between the date and time pages moves the field to that page's first. */
@@ -1037,9 +1039,8 @@ extern int stock_updatemusic_trampoline(void *, void *);
 int durations_start(void *songs), durations_busy(int *done, int *total);
 void durations_cancel(void), durations_poll(void), durations_shutdown(int bounded);
 int duration_stat(const char *path, unsigned *stamp); /* size, mtime, its ns; any thread's */
-/* FNV-1a 64 over s, from FNV64_SEED */
+/* FNV-1a 64's start */
 #define FNV64_SEED 0xcbf29ce484222325ull
-unsigned long long fnv64(unsigned long long h, const char *s);
 void mp_counted(void *r, unsigned key, unsigned evicted);
 int most_played(void *ctx, event_t *event);
 int shuffle_menu(void *ctx, event_t *event);

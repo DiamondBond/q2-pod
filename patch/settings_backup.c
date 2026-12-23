@@ -7,7 +7,6 @@
 #define BACKUP "/mnt/mmc/Q2 Pod Settings.q2"
 #define CONFIG_MAX 32768
 #define BACKUP_MAGIC 0x31533251 /* Q2S1 */
-extern int ringnav_reboot(void);
 
 enum { PLAY, SYS, POD, IPOD, SECTIONS };
 static const char *const headers[] = { "[PLAYSET]", "[SYSSET]", "[Q2POD]", "[IPOD]" };

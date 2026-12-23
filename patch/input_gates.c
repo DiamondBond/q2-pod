@@ -153,6 +153,9 @@ static int wake_gate(event_t *e) {
  * drop the event. */
 #define CHORD_MS 500
 #define RETURN_GHOST_MS 135
+/* a held key's repeat follows within 258 ms: a down later than this is a new press, its last
+ * release lost */
+#define REPEAT_MS 300
 static int chord_gate(event_t *e) {
     unsigned type = (unsigned)I(e, EVENT_TYPE), key = (unsigned)I(e, EVENT_KEY);
     unsigned now = (unsigned)time_now_ms();
@@ -162,11 +165,10 @@ static int chord_gate(event_t *e) {
                     : key == KEY_BACK_BTN ? 4
                     : key == KEY_FWD_BTN  ? 8
                                           : 0;
-    /* a repeat follows its press within 258 ms; a later down is a new press (a lost release) */
     if (edge && type == EVT_KEY_UP)
         st.edge_held &= ~edge;
     else if (edge &&
-             (!(st.edge_held & edge) || (type == EVT_KEY_DOWN && now - st.edge_seen > 300))) {
+             (!(st.edge_held & edge) || (type == EVT_KEY_DOWN && now - st.edge_seen > REPEAT_MS))) {
         st.edge_held |= edge;
         st.edge_at = now;
         if (st.centre_at && (int)(now - st.centre_at) < CHORD_MS) {
@@ -178,9 +180,8 @@ static int chord_gate(event_t *e) {
     if (edge && type != EVT_KEY_UP) st.edge_seen = now;
     if (key == KEY_RETURN) {
         if (type == EVT_KEY_UP) pair.return_hold = 0;
-        /* a repeat follows its press within 258 ms; a later down is a new press */
         if (type == EVT_KEY_DOWN && !st.return_at &&
-            (!st.return_eat || now - st.return_eat_at > 300))
+            (!st.return_eat || now - st.return_eat_at > REPEAT_MS))
             st.return_eat = st.return_up && (int)(now - st.return_up) < RETURN_GHOST_MS;
         if (st.return_eat) {
             st.return_eat_at = now;
@@ -199,8 +200,7 @@ static int chord_gate(event_t *e) {
         return 0;
     }
     if (key != KEY_CENTER) return 0;
-    /* a repeat follows its press within 258 ms; a later down is a new press (a lost release) */
-    int fresh = type == EVT_KEY_DOWN && (!st.chord_eat || now - st.chord_at > 300);
+    int fresh = type == EVT_KEY_DOWN && (!st.chord_eat || now - st.chord_at > REPEAT_MS);
     if (fresh) /* at the press: a hand-off to or from a card game mid-press keeps its fate */
         st.chord_eat = !addon_game_keys() && st.edge_held && now - st.edge_at < CHORD_MS ? 1 : -1;
     if (fresh) st.centre_rim = 0;
@@ -237,7 +237,7 @@ static int pair_input(widget_t *wm, event_t *e) {
     unsigned key = (unsigned)I(e, EVENT_KEY);
     if (key != KEY_CENTER && key != KEY_RETURN) return 0;
     unsigned now = (unsigned)time_now_ms(), bit = key == KEY_CENTER ? 1 : 2;
-    if (pair.down && type == EVT_KEY_DOWN && now - pair.seen > 300)
+    if (pair.down && type == EVT_KEY_DOWN && now - pair.seen > REPEAT_MS)
         pair.down = 0; /* a lost release, as in chord_gate */
     if (pair.down) {
         pair.seen = now;
@@ -314,7 +314,6 @@ static int remote_key(event_t *e) {
     return 0;
 }
 
-int ringnav(void *ctx, event_t *event);
 /* A wheel tick needs a ring frame with pressure within WHEEL_FRESH_MS (wheel_sample stamps it
  * before it posts), and no stop from Return, so a tick with no finger behind it goes no further,
  * whatever posted it. Its release follows its press, so AWTK never keeps a press with no release.

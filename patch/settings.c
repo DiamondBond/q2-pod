@@ -6,7 +6,6 @@ extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(w
     night_menu_row(widget_t *label), auto_row(widget_t *label, int i),
     xfade_gapless_row(widget_t *view);
 extern int mono_click(void *ctx, event_t *event), swap_click(void *ctx, event_t *event);
-extern int ringnav_reboot(void);
 
 typedef struct {
     char device[16]; /* the connected device's Hide Track Info key, empty while unavailable */

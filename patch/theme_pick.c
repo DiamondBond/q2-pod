@@ -10,7 +10,6 @@
  * ponytail: rows in readdir's order, unsorted, as the Language page's. */
 #include "card_paths.h"
 #include "navigation.h"
-extern int ringnav_reboot(void);
 
 #define TP_MAX 32
 /* A pick's files, the theme folder's name and its copy: theme.txt, the one checked, the only one
