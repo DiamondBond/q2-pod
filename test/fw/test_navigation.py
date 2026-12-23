@@ -4,6 +4,7 @@ import datetime
 import random
 import re
 import struct
+import unicodedata
 
 import pytest
 
@@ -884,22 +885,50 @@ def test_gbk_text_any_bytes(fw, heap):
         heap.free(block)
 
 
-def test_kana_marks_in_exact_size_buffers(fw, heap):
+KANA = [chr(c) for c in range(0x3000, 0x3100) if not unicodedata.combining(chr(c))]  # the CJK marks beside them too
+
+
+def test_a_kana_and_its_mark_become_unicode_s_one_letter(fw, heap):
+    """Every character of the kana blocks under either mark, against Python's own NFC; a pair with no letter of its
+    own keeps its mark. V1.39 made E3 82 C0, no UTF-8, of the katakana ta and U+3099."""
     compose = fw.fn('ringnav_kana', None, C.c_void_p)
-    seeds = [s.encode() for s in ('か\u3099は\u309a', '\u3099', 'a\u309a\u3099b', 'バンド', 'は\u309a' * 32)]
-    for raw in hostile(random.Random(0x3099), seeds):
-        # V1.39 removes one mark at a time, then checks the same position again.
-        expected = bytearray(raw)
-        i = 1
-        while i + 2 < len(expected):
-            if expected[i:i+3] in (b'\xe3\x82\x99', b'\xe3\x82\x9a'):
-                expected[i-1] = (expected[i-1] + expected[i+2] - 0x98) & 255
-                del expected[i:i+3]
-            else:
-                i += 1
+    for kana in KANA:
+        for mark in '\u3099\u309a':
+            text = 'x' + kana + mark + 'y'
+            block = heap.string(text.encode())
+            compose(block)
+            assert C.string_at(block).decode() == unicodedata.normalize('NFC', text), (hex(ord(kana)), hex(ord(mark)))
+            heap.free(block)
+
+
+@pytest.mark.parametrize('text, want', [
+    ('\u30bf\u3099\u30f3\u30b9', 'ダンス'), ('\u30a6\u3099\u30a1', 'ヴァ'), ('は\u309a' * 32, 'ぱ' * 32), ('バンド', 'バンド'),
+    ('\u3099', '\u3099'), ('か', 'か'), ('é\u3099', 'é\u3099'), ('~\u309a', '~\u309a'), ('\u00bf\u3099', '\u00bf\u3099'),
+    ('は\u309a\u3099', 'ぱ\u3099'), ('\U0001f3b5\u3099か\u3099', '\U0001f3b5\u3099が'),
+])
+def test_a_mark_takes_only_its_own_kana(fw, heap, text, want):
+    block = heap.string(text.encode())
+    fw.fn('ringnav_kana', None, C.c_void_p)(block)
+    assert C.string_at(block).decode() == want
+
+
+def test_kana_marks_in_exact_size_buffers(fw, heap):
+    """Any text of kana, marks and others: UTF-8 stays UTF-8 and is its NFC, an unmarked string is as it was, and no byte is read or written
+    past the block."""
+    compose = fw.fn('ringnav_kana', None, C.c_void_p)
+    rng = random.Random(0x3099)
+    pool = [*KANA, *'\u3099\u309a' * 40, *'ab~\x7f', '\xbf', '\u07ff', '\uffff', '\u4e2d', '\U0001f3b5']
+    for _ in range(3000):
+        text = ''.join(rng.choice(pool) for _ in range(rng.randrange(1, 24)))
+        block = heap.string(text.encode())
+        compose(block)
+        assert C.string_at(block).decode() == unicodedata.normalize('NFC', text)
+        heap.free(block)
+    for raw in hostile(rng, [s.encode() for s in ('か\u3099は\u309a', '\u3099', 'a\u309a\u3099b', 'バンド')]):
         block = heap.string(raw)
         compose(block)
-        assert C.string_at(block, len(expected) + 1) == expected + b'\0'
+        got = C.string_at(block)
+        assert len(got) <= len(raw) and (got == raw or b'\xe3\x82\x99' in raw or b'\xe3\x82\x9a' in raw)
         heap.free(block)
 
 
