@@ -1,4 +1,4 @@
-/* Card apps without root (docs/internals.md#card-apps): a card app,
+/* Card apps without root (docs/internals.md#card-apps): a card app or a
  * card game runs as APP_UID, in groups video (the screen) and audio (ALSA,
  * and Bluetooth through bluealsa), unless its q2app says root=1 (addon.c). So a bug in an app's
  * server, which anyone on the same Wi-Fi can reach, can't read /mnt/data's secrets or change the

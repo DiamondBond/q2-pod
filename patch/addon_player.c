@@ -7,7 +7,8 @@
  * (now_tag, as Now Playing shows them), track, disc, its CUE range in ms, sec and len
  * (player_playtime_and_length), volume, maxvolume, output, shuffle, repeat (playback_shown), group
  * (playback_option), heart (checkFavExist, asked again on a new track, a favourite change or a
- * heart command), pos and count, the queue's queue_hash in hex, accent (accent_tone(0), rrggbb) and
+ * heart command), pos and count, the queue's queue_hash in hex, accent (accent_tone(0), rrggbb),
+ * screen (on while the backlight is, else off) and
  * upnext, up to UPNEXT indices of playback_upcoming, empty when they are the queue's own from pos
  * on. PLAYER_QUEUE is written whole whenever that hash changes: the hash, then a line a record, up
  * to QUEUE_LINES, "more\t<count>" after them for a longer queue. With no such app running both

@@ -735,7 +735,7 @@ static unsigned save_limited(const void *data, unsigned size, unsigned n, void *
     return curl_save(data, size, n, out->file);
 }
 
-/* xfer: a cancel flag followed by a percentage, nu's or the Apps page's. */
+/* xfer: a cancel flag followed by a percentage, nu's or the App Store's. */
 static int progress(void *xfer, long long total, long long now, long long c, long long d) {
     volatile int *x = xfer;
     if (total >= 1024)

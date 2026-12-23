@@ -1,4 +1,5 @@
-/* Development-only key-gated remote shell and read-only framebuffer capture. */
+/* Development-only key-gated remote shell, read-only framebuffer capture (--shot) and thread
+ * sampler (--prof). */
 #ifndef PORT
 #define PORT 2302
 #endif

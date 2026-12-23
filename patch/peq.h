@@ -676,11 +676,11 @@ void tidal_all(int press, char *out, unsigned size), tidal_poll(void), tidal_all
  * and addon_open its Streaming row's click (ctx: that slot, which a later scan's sort leaves on its
  * app). An app whose q2app says row=library is a row on Library's Apps page
  * (addon_apps) instead: addon_libs (how many, a scan), addon_lib_name and addon_lib_open, its click
- * (ctx: its place by name). addon_forget and addon_quit: the Apps page replaces or removes the
- * files of the app in folder dir (".<id>"): asked to end and waited for on the Apps page's worker,
+ * (ctx: its place by name). addon_forget and addon_quit: the App Store replaces or removes the
+ * files of the app in folder dir (".<id>"): asked to end and waited for on the App Store's worker,
  * then, once replaced or removed, forgotten on the UI thread. */
 /* Card apps on the card at once, independent of the App Store catalogue. ponytail: a fixed table in
- * .scratch, 532 bytes a slot over addon.c, addon_library.c, addon_eq.c and navigation.h, its pages
+ * .scratch, some 820 bytes a slot with the other files' arrays of APPS_MAX, its pages
  * untouched until a slot is used; an app past the last slot gets no row and nothing says so. A heap
  * table that grows, if a card ever holds more. */
 #define APPS_MAX 64
@@ -719,7 +719,7 @@ void addon_poll(void), addon_stop(void), addon_paint(widget_t *w, canvas_t *canv
     addon_card_away(void);
 void addon_forget(const char *dir);
 int addon_quit(const char *dir); /* 1 once the app has stopped */
-/* addon.c's card games (q2app game=1, or any app whose row=games), Games' rows after its own: how
+/* addon.c's card games (q2app game=1, or any app whose row=games), Games' rows: how
  * many (a scan), one's name, its press (a game's start over the screen, another app's page: 1 when
  * it runs or opened), whether it is in front (addon_game_front: not behind Now Playing), whether
  * chord_gate leaves Centre to it (addon_game_keys), and ringnav_input's events for it */
@@ -738,7 +738,7 @@ const char *addon_game_name(int k);
 #define POPUP_ENV 512
 void popup_env(char *out, unsigned size);
 int addon_game_input(event_t *e);
-/* where app id's row is, as the screen names it: "Streaming", "Library's Games" or "Library" */
+/* where app id's row is, as the screen names it ("Library's Apps"), or 0 for a hidden app */
 const char *addon_where(const char *id);
 void ringnav_wdt_long(void);   /* system.c: the watchdog's long count for a long pass */
 int ringnav_smart_awake(void); /* now_playing.c: Smart Awake (IPOD KEEPLIT) is on */
