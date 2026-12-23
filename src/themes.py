@@ -23,12 +23,12 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
     "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
-    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var carbon".split(),
+    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var carbon after".split(),
 }
 captions = {
     "minimal": "Fine lettering and a small dot beside the selected row.",
@@ -43,6 +43,7 @@ captions = {
     "studio": "A split Home screen, graphite panels and a cyan time scale. Audio details appear when available.",
     "marquee": "Large Atkinson Hyperlegible lettering on midnight blue. Song details fill the width of the screen.",
     "carbon": "A dot matrix record, Doto lettering and a red indicator that changes when you pause.",
+    "after": 'Five photos beside a torn paper menu. Your album cover spins on a brushed steel CD player inspired by <a href="https://after.band/music/">After’s music page</a>.',
     "sorbet-peach": "Two peaches and dark cherry lettering on cream.",
     "sorbet-pistachio": "A green sprig with orange berries on pale pistachio.",
     "sorbet-blueberry": "Blueberries with star-shaped centres on ice blue.",
@@ -165,7 +166,9 @@ def cards(key):
             notes.append("Updates keep your saved layout. Change it in <b>Appearance → Now Playing → Layout</b>, then reopen Now Playing.")
         if key in ("atelier", "studio", "sorbet", "marquee", "carbon"):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
-        if spins:
+        if key == "after":
+            notes.append("Turn on <b>Appearance → Reduce Motion</b> to keep the cover still.")
+        elif spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "neo-light", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
