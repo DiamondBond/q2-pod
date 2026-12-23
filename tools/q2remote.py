@@ -407,7 +407,8 @@ def reboot(wait):
     for _ in range(REBOOT_WAIT_S // 5):
         time.sleep(5)
         with contextlib.suppress(ConnectionError, TimeoutError):
-            if shell("cat /proc/sys/kernel/random/boot_id", timeout=5) != boot:
+            now = shell("cat /proc/sys/kernel/random/boot_id", timeout=5)
+            if now and now != boot:  # empty: cut off while shutting down
                 print(f"back after {time.monotonic() - start:.0f} s")
                 return
     raise TimeoutError(f"the Q2 did not answer within {REBOOT_WAIT_S} s")
