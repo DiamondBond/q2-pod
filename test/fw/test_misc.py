@@ -1527,6 +1527,14 @@ def test_a_slider_stays_put_over_a_peq_the_switch_could_not_stop(fw):
     assert e.adjusting == 0 and e.status == b'Switch failed; EQ unchanged'
 
 
+def test_a_touched_slider_stays_put_over_a_peq_the_switch_could_not_stop(fw):
+    u, e, card = simple(fw, saved_state(fw, 2))
+    u.draft.bypass = 0
+    fw.mock('fw_fopen', lambda path, mode, *_: card.fopen(path, mode) if C.string_at(mode)[:1] == b'r' else 0)
+    fw.fn('peq_ui__e3_touch', C.c_int, C.c_void_p, C.c_void_p)(None, pointer(0x100, 50, 138))
+    assert (e.dragging, e.adjusting, e.gain[0], e.dirty) == (0, 0, 0, 0) and e.status == b'Switch failed; EQ unchanged'
+
+
 def test_reset_is_flat_saved_at_once(fw):
     _, e, card = simple(fw, saved_state(fw, 1))
     e.gain[0], e.gain[1], e.gain[2], e.focus = 1, 2, 3, E3_RESET

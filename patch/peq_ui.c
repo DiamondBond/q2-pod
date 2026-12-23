@@ -1692,11 +1692,11 @@ static int e3_touch(void *ctx, event_t *event) {
         }
         e3.focus = E3_LOW + (xy[0] < 125 ? 0 : xy[0] < 250 ? 1 : 2);
         e3_take();
-        e3.dragging = 1;
+        e3.dragging = ui.draft.bypass; /* as adjusting: not over a PEQ the switch failed to stop */
     }
     if (type == EVT_POINTER_UP_BEFORE)
         e3_done();
-    else {
+    else if (e3.dragging) {
         double half = (e3_bottom() - e3_top()) / 2.0,
                g = ((int)((e3_top() + e3_bottom()) / 2) - xy[1]) * E3_MAX / half;
         e3_set(e3.focus - E3_LOW, (int)(g * 2 + (g < 0 ? -0.5 : 0.5)) / 2.0);
