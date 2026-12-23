@@ -17,6 +17,33 @@ component outputs tools/thirdparty.py caches (a build has made them).
 import json, os, pathlib, re, shutil, ssl, subprocess, sys, tarfile, tempfile, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 import thirdparty
+from build import STARTUP
+
+# Headless Q2 framebuffer for the packaged q2startup. Report each page flip without
+# penalising the emulated decoder for running more slowly than a physical player.
+FRAMEBUFFER = r'''
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+__attribute__((constructor)) static void player_only(void) { unsetenv("LD_PRELOAD"); }
+int clock_gettime(clockid_t id, struct timespec *t) { t->tv_sec = t->tv_nsec = 0; return 0; }
+int usleep(useconds_t delay) { return 0; }
+int ioctl(int fd, unsigned cmd, unsigned *v) {
+    switch (cmd) {
+    case 0x4600: /* FBIOGET_VSCREENINFO */
+        memset(v, 0, 160);
+        v[0] = v[2] = 320; v[1] = 375; v[3] = 750; v[6] = 32; v[8] = 16;
+        return 0;
+    case 0x4602: /* FBIOGET_FSCREENINFO */
+        v[5] = 750 * 1280; v[11] = 1280;
+        return 0;
+    case 0x4606: /* FBIOPAN_DISPLAY */
+        return write(1, v[5] == 375 ? "b" : v[5] ? "?" : "a", 1) != 1;
+    }
+    return -1;
+}
+'''
 
 PNG_TEST = r'''
 #include <stdio.h>
@@ -185,6 +212,23 @@ def main(argv):
                              ' -i /' + icon + ' -filter_complex "[0][1]hstack,scale=80:40" -frames:v 1 -y a.jpg'
                              ' && /usr/bin/ffmpeg -nostdin -v error -i a.jpg -f rawvideo -pix_fmt rgb24 - | wc -c', timeout=300)
             expect('ffmpeg decodes PNG, stacks, scales, writes and reads JPEG', code == 0 and out.split()[-1:] == ['9600'],
+                   f'exit {code}: {out}')
+            # Exercise the real player and its FFmpeg, including the last frame of a five-second clip.
+            (tmp/'fb.c').write_text(FRAMEBUFFER)
+            subprocess.run([*thirdparty.Env({}, 0).cc.split(), '-shared', '-fPIC', tmp/'fb.c', '-o', tools/'fb.so'], check=True)
+            whole = tools/'clip.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=376x320:rate=25:duration=5', '-pix_fmt', 'yuv420p',
+                            '-c:v', 'libx264', '-profile:v', 'baseline', '-maxrate', '1200k', '-bufsize', '1200k', whole], check=True)
+            data = whole.read_bytes()
+            (tools/'damaged.mp4').write_bytes(data[:4000] + bytes(len(data)//2) + data[4000 + len(data)//2:])
+            def played(name):
+                return mips('/bin/sh', '-c', 'dd if=/dev/zero of=/dev/fb0 bs=1280 count=750 2>/dev/null && '
+                            f'LD_PRELOAD=/opt/q2test/fb.so /{STARTUP} /opt/q2test/{name}', timeout=300)
+            pages = 'ba'*62 + 'b'
+            code, out = played('clip.mp4')
+            expect('startup player shows every frame', code == 0 and out == pages, f'exit {code}: {out}')
+            code, out = played('damaged.mp4')
+            expect('startup player ends on a damaged clip', 0 <= code < 126 and 0 < len(out) <= 125 and pages.startswith(out),
                    f'exit {code}: {out}')
         # Every stock program on a replaced library still finds all of its libraries, and the Q2's own loader binds
         # every symbol it imports (LD_BIND_NOW and LD_WARN: ldd -r).

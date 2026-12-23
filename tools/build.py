@@ -319,29 +319,18 @@ MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
-# Startup Screen's GIF (patch/startup_pick.c, docs/boot.md#startup-animation): BOOT_GIF names its slot, BOOT_GIF-a or
-# -b, which holds the card's GIF (BOOT_PLAY_GIF, below) or, saved before, JPEG frames, which BOOT_HOOK streams through
-# one ffmpeg (BOOT_PLAY) at BOOT_GIF_FPS; that run is killed past
-# BOOT_GIF_FRAME_MS for each frame in the slot plus BOOT_GIF_MARGIN_MS (6.6 s for 46 frames). A frame is 67 ms at
-# 15 fps, so 100 ms leaves room for a slow decode; the margin is ffmpeg's start from a cold flash.
-BOOT_GIF, BOOT_GIF_FPS, BOOT_GIF_FRAME_MS, BOOT_GIF_MARGIN_MS = '/mnt/data/boot-gif', 15, 100, 2000
-# One process for the run, where 2.0.1 started display_logo for each frame (100 ms or more each, so about 10 fps).
-# -re paces the frames by -framerate's timestamps (fbdev has no pacing of its own); -threads 1: 4.2's mjpeg decoder
-# has no threads, so it only keeps a later FFmpeg from adding a frame thread's buffers. -probesize 32: image2 gives
-# no frame rate, so the probe would otherwise read the whole slot (up to 3 MB) into memory before the first frame.
-# fbdev writes each frame into the page shown, in the screen's own BGRA, matched against the driver's bpp and red,
-# green and blue offsets (an unsupported layout ends ffmpeg and the boot goes on).
-BOOT_PLAY = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -framerate {BOOT_GIF_FPS} -f image2 '
-             f'-i {BOOT_GIF}-$s/%03d.jpg -pix_fmt bgra -f fbdev /dev/fb0')
-# A slot saved by this picker holds the card's GIF itself (startup_pick.c SP_GIF), up to 3 s (BOOT_GIF_CS) and 30 fps:
-# one ffmpeg plays it at the GIF's own rate (-re follows its delays), turned a quarter clockwise as the splash is
-# stored (transpose=1), so nothing is converted at the pick. JPEG frames (BOOT_PLAY) are what a slot saved before
-# holds. A GIF frame costs ffmpeg far less than a JPEG one: palette lookups and LZW, no IDCT and no swscale scaler.
-# The run is cut at 1.5 times the GIF's longest length plus BOOT_GIF_MARGIN_MS (6.5 s), as it has no frame count here.
-BOOT_GIF_FILE, BOOT_GIF_CS = 'anim.gif', 300
-BOOT_GIF_GIF_MS = BOOT_GIF_CS * 10 * 3 // 2 + BOOT_GIF_MARGIN_MS
-BOOT_PLAY_GIF = (f'/usr/bin/ffmpeg -nostdin -v quiet -threads 1 -probesize 32 -re -f gif -i {BOOT_GIF}-$s/{BOOT_GIF_FILE} '
-                 f'-vf transpose=1 -pix_fmt bgra -f fbdev /dev/fb0')
+# Startup Screen. The picker saves a display-ready JPEG for both a picture and a clip's first
+# frame. Both boot scripts use the same slot and skip the whole clip under Reduce Motion.
+STARTUP = 'usr/bin/q2startup'
+BOOT_PICK, BOOT_CLIP_S = '/mnt/data/startup-screen', 5
+BOOT_CLIP_MS = BOOT_CLIP_S * 1000 + 2000  # two seconds for a cold start
+BOOT_MEDIA = f'''s=
+    [ -f {BOOT_PICK} ] && read s < {BOOT_PICK}
+    case "$s" in
+        a|b) s={BOOT_PICK}-$s
+             if [ -f "$s.mp4" ] && grep -qx REDUCEMOTION=1 /mnt/data/config.ini 2>/dev/null; then s=; fi ;;
+        *) s= ;;
+    esac'''
 # An app in demo's place has no Wi-Fi (Rockbox can't use it) and the radio costs battery, so app() below stops it.
 # Nothing is saved or restored here: demo, which follows every app's exit, restarts Wi-Fi from WIFI in config.ini, which wifi_switch writes on
 # every toggle. That covers a forced reset during the app too, and writing the config here would lose the user's choice.
@@ -419,29 +408,15 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # Boot to's app: an id as valid_id passes it (addon.c), as it goes in a path; q2pod or else, Q2 Pod
         t=$(cat /mnt/data/boot-target 2>/dev/null)
         case $t in q2pod|*[!a-z0-9-]*|'') t= ;; esac
-        # Startup Screen's animation, with one built (BOOT_GIF): Play/Pause is read before it, as a hold at power-on
-        # can end while it plays. One ffmpeg plays the slot's GIF (BOOT_PLAY_GIF, the whole run BOOT_GIF_GIF_MS at
-        # most) or, in a slot saved before, its JPEG frames (BOOT_PLAY, at BOOT_GIF_FPS, the whole run
-        # BOOT_GIF_FRAME_MS a frame, $# counting them, plus BOOT_GIF_MARGIN_MS at most): past it ffmpeg is killed by
-        # its own pid (S11's display_logo is left) and the boot goes on.
-        # Reduce Motion on (settings.c REDUCEMOTION): none of it, so the splash stays.
-        [ -f {BOOT_GIF} ] && ! grep -qx REDUCEMOTION=1 /mnt/data/config.ini 2>/dev/null && {{
+        # Read Play/Pause before the animation in case the button is released during playback.
+        {BOOT_MEDIA}
+        if [ "$s" ] && [ -f "$s.mp4" ]; then
             [ "$t" ] && /usr/bin/q2boot && t=
-            read s < {BOOT_GIF}
-            case $s in a|b)
-                if [ -f {BOOT_GIF}-$s/{BOOT_GIF_FILE} ]; then
-                    {BOOT_PLAY_GIF} & p=$!
-                    b={BOOT_GIF_GIF_MS}
-                else
-                    set -- {BOOT_GIF}-$s/*.jpg
-                    {BOOT_PLAY} & p=$!
-                    b=$(($#*{BOOT_GIF_FRAME_MS}+{BOOT_GIF_MARGIN_MS}))
-                fi
-                (usleep $((b*1000)); kill -9 $p) 2>/dev/null & w=$!
-                wait $p
-                kill -9 $w 2>/dev/null ;;
-            esac
-        }}
+            /{STARTUP} "$s.mp4" & p=$!
+            (usleep {BOOT_CLIP_MS * 1000}; kill -9 $p) 2>/dev/null & w=$!
+            wait $p
+            kill -9 $w 2>/dev/null
+        fi
         if [ "$t" ] && ! /usr/bin/q2boot; then
             for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
                 [ -e /tmp/mmc_add ] && break
@@ -2139,7 +2114,9 @@ TIMEZONES = (
 # the same defaults, invalid times and midnight crossing as nightshift.c's time_key and auto_within.
 LOGO_ZONES = ' '.join(f"{i}) z='{zone}';;" for i, (_, zone) in enumerate(TIMEZONES)) + f" *) z='{TIMEZONES[22][1]}';;"
 LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\n',
-             rf'''    l=/mnt/data/boot-logo.jpg
+             rf'''    {BOOT_MEDIA}
+    l=/mnt/data/boot-logo.jpg
+    [ "$s" ] && [ -s "$s.jpg" ] && l=$s.jpg
     if [ ! -f $l ]; then
         l=/{LOGO}
         cfg=/mnt/data/config.ini
@@ -3094,8 +3071,7 @@ def stock_header(context, ranges, themes, dev=0, repo=REPO):
     header.append(f'#define SETTINGS_ICON_NAMES "{names}"')
     header.append(f'#define WLAN_WANT "{WLAN_WANT}"')  # smart_wifi.c, for wifi_connect.sh
     header.append(f'#define TAKEOVER_FLAG "{TAKEOVER_FLAG}"')  # a takeover app's id, for S90play
-    header += [f'#define BOOT_GIF "{BOOT_GIF}"', f'#define BOOT_GIF_CS {BOOT_GIF_CS}',
-               f'#define BOOT_GIF_FILE "{BOOT_GIF_FILE}"']  # startup_pick.c, for S90play
+    header += [f'#define BOOT_PICK "{BOOT_PICK}"', f'#define BOOT_CLIP_S {BOOT_CLIP_S}']  # startup_pick.c
     header.append(f'#define APP_UID {APP_UID}')  # card apps' uid (app_user.c), the card's at each mount
     # About: the stock firmware's version on its own row, and this build's on the CFW. Version row.
     header += [f'#define STOCK_VERSION "{STOCK_VERSION}"', f'#define Q2POD_VERSION "{VERSION}{f" dev {dev}" if dev else f" beta {BETA}" if BETA else ""}"',
@@ -4294,6 +4270,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                Q2WLAN: ('etc/init.d/S20urandom', Q2WLAN_SH),
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
+                               STARTUP: (HELPER_LIKE, compile_helper(out, cat, 'startup_play', 'q2startup', HELPER_LIBS[:1])),
                                **({LOGO_LIGHT: (xx+'list_tidal.png', light)} if light else {}),  # the swapped logo.jpg has no stock inode left
                                BOLD_TTF: (FONT, bold),
                                CLASSIC_LIGHT_TTF: (FONT, classic_light),
@@ -4301,7 +4278,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                **({REMOTE: (HELPER_LIKE, compile_helper(out, cat, 'remote', 'q2remote', HELPER_LIBS[:1]))} if dev else {})}.items():
         stock = need(inode(p, like.encode()), f'Missing stock inode for {path}')
         name = path.rsplit('/', 1)[-1]
-        if path not in (HELPER, BOOT, REMOTE, MPRIS): (out/name).write_bytes(data)  # package the hashed bytes, as the logo
+        if path not in (HELPER, BOOT, STARTUP, REMOTE, MPRIS): (out/name).write_bytes(data)  # package the hashed bytes, as the logo
         if inode(p, path.encode()):  # stock has a file of that name (V1.39's own menu_coverflow*.png): ours takes its inode
             changed_assets[path] = dict(original_sha256=sha(cat(path)), sha256=sha(data))
             p = swap_inode(p, path.encode(), out/name)
@@ -4396,7 +4373,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         rootfs_sha256=sha(blobs['recovery-update/rootfs.squashfs']), kernel_sha256=sha(blobs['recovery-update/xImage']),
         patch_bytes=len(payload), **room, ring_step_pixels=RING_STEP,
         audio_extension_calls=[dict(address=hex(a), original='0x0320f809', replacement=hex(jal(ps['ringnav_audio_extension']))) for a in AUDIO_EXTENSION_CALLS],
-        version=version, dev=dev, lastfm_app=(out/'lastfm_app.h').exists(), update_repo=repo, peq=audio, bluealsa_sha256=sha(bluealsa), q2video_sha256=sha((out/'q2video').read_bytes()), q2boot_sha256=sha((out/'q2boot').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, thirdparty=thirdparty, logo_sha256=sha(logo_data),
+        version=version, dev=dev, lastfm_app=(out/'lastfm_app.h').exists(), update_repo=repo, peq=audio, bluealsa_sha256=sha(bluealsa), q2video_sha256=sha((out/'q2video').read_bytes()), q2boot_sha256=sha((out/'q2boot').read_bytes()), q2startup_sha256=sha((out/'q2startup').read_bytes()), **({'q2remote_sha256': sha((out/'q2remote').read_bytes())} if dev else {}), compact_code=code_changes, changed_assets=changed_assets, thirdparty=thirdparty, logo_sha256=sha(logo_data),
         patch_symbols={n:hex(v) for n,v in ps.items() if n.startswith('stock_')},
         tools={t:run(t,'--version').splitlines()[0] for t in ['clang','ld.lld','llvm-objcopy']} |
               {'imagemagick': imagemagick('-version', data=b'').decode().splitlines()[0]})

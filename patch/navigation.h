@@ -950,10 +950,11 @@ void accent_paint(widget_t *row, canvas_t *canvas);
 
 /* startup_pick.c: Appearance's Startup Screen picker (settings.c ringnav_display) */
 void startup_rows(widget_t *view);
-int startup_offered(void);    /* startup_pick.c: a GIF to pick, or one in use */
+int startup_offered(void);    /* a picture or clip on the card */
 void startup_card_away(void); /* navigation.c ringnav_usbmode ends its job */
 
 /* system.c */
+unsigned jpeg_size(const unsigned char *b, unsigned n); /* a JPEG stock display_logo can draw */
 typedef struct {
     void *f;
     unsigned at, end;

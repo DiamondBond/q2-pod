@@ -1,10 +1,10 @@
 # Boot
 
-The Q2 splash shown on the screen at power-on is a JPEG inside the rootfs. A JPEG on the microSD card replaces it without a firmware update; a build can also change the built-in one ([Custom boot logo](#custom-boot-logo)).
+Use [Startup Screen](#startup-screen) to pick a picture or a short video for power-on. With **Default** selected, the Q2 shows its usual splash. You can also [replace that logo](#custom-boot-logo) on the card or in a build.
 
 | What       | Where                                                                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image      | `/mnt/data/boot-logo.jpg` when present, else under Light Mode `logo-light.jpg`, else `/release/assets/default/raw/images/xx/logo.jpg` (320x375 JPEGs) |
+| Default    | `/mnt/data/boot-logo.jpg` when present, else under Light Mode `logo-light.jpg`, else `/release/assets/default/raw/images/xx/logo.jpg` (320x375 JPEGs) |
 | Drawn by   | `/usr/bin/display_logo` (libjpeg, writes `/dev/fb0`)                                                                                                  |
 | Started by | `/etc/init.d/S11logo_display_shell`, as soon as `/dev/fb0` exists                                                                                     |
 
@@ -13,10 +13,10 @@ The Q2 splash shown on the screen at power-on is a JPEG inside the rootfs. A JPE
 BusyBox `init` runs `/etc/init.d/rcS`, which starts the `S??*` scripts in order:
 
 1. `S10mdev`, `S10mount_ubifs`: devices and the data partition.
-2. `S11logo_display_shell`: in the background, polls every 20 ms for `/dev/fb0`, then runs `display_logo` on `/mnt/data/boot-logo.jpg` if it exists, else on the built-in splash ([Light Mode](#light-mode)).
+2. `S11logo_display_shell`: in the background, polls every 20 ms for `/dev/fb0`, then runs `display_logo` on the selected picture, the first frame of a clip or the [default splash](#light-mode).
 3. `S11module_driver_default`: `/module_driver/driver_default_init_script.sh` loads the drivers, among them `soc_fb.sh` (the framebuffer, so `/dev/fb0` appears and the splash is drawn) and the LCD panel.
 4. `S20urandom`, `S40network`.
-5. `S90play`: starts `dbus-daemon`, then the player: `/release/bin/demo`, or Boot to's app first when the card has it ([Rockbox](#rockbox)). A startup animation, when one is set, plays first ([Startup animation](#startup-animation)).
+5. `S90play`: starts `dbus-daemon`, then the player: `/release/bin/demo`, or Boot to's app first when the card has it ([Rockbox](#rockbox)). When you choose a [startup clip](#startup-screen), `q2startup` plays it before either app starts.
 
 demo's `platform_init` starts `checkappprocess.sh &`, the watchdog: it checks with `pgrep` that `/release/bin/demo` runs and reboots if not. Stock checks every 2 s; Q2 Pod every 10 s ([internals.md](internals.md#battery)).
 
@@ -100,14 +100,31 @@ magick assets/boot-logo.jpg -negate -colorspace sRGB -type TrueColor -strip -int
   -sampling-factor 4:4:4 -quality 92 assets/boot-logo-light.jpg
 ```
 
-## Startup animation
+<a id="startup-animation"></a>
 
-**System settings → Appearance → Startup Screen**, shown while the card's `bootanimations` folder has a GIF or one is in use, plays a short GIF at every start, after the splash and before Q2 Pod or Boot to's app: at power-on, and every time the Q2 starts again by itself, after **Restart to apply?** (a **Theme** or **Row Art** change, a language pick) and after a firmware update. The page lists **Default**, then each `.gif` in the card's `bootanimations` folder by file name, up to 32, with the one in use ticked. A GIF whose name is 96 bytes or longer is not listed. The page ticks no row when the GIF in use is no longer in the card's folder: the animation is kept on the Q2, and **Default** still removes it. **Default** removes `/mnt/data/boot-gif` first and the frames only after; if that file can't be removed, it shows "Could not save startup animation" and changes nothing.
+## Startup Screen
 
-- **The GIF: 375x320, upright, at most 512 KB, 3 s in all, each frame shown 1/30 s or longer.** `startup_fits` reads the file as it is picked (`patch/startup_pick.c`); one past a limit shows "Startup GIF must be 375x320, up to 512 KB, 3 s and 30 fps" and nothing changes. A frame's delay under 2 hundredths reads as 10, and a frame with none is 10, as ffmpeg's GIF reader resets the delay after each frame.
-- **The GIF on the Q2.** The GIF is copied as it is (busybox `cp`) to `/mnt/data/boot-gif-a/anim.gif` or `-b/anim.gif`: the slot not in use, so the animation in use stays until the new copy is whole. Nothing is converted, so the GIF keeps its own frame rate and takes on the Q2 the space it takes on the card (512 KB at most). `cp` is killed after 30 s, or at once if the copy passes 512 KB (a card file changed after the check). Then busybox `sync` puts it on flash, `/mnt/data/boot-gif` names the slot and the GIF (through a synced temporary file and rename), and the other slot goes. "Startup animation saved" says it worked; "Could not save startup animation" that it didn't, the old animation kept; "Startup animation is too large" a copy past 512 KB. A pick needs 5 MB free on `/mnt/data` ("Not enough room for the startup animation"). A pick while one is being made shows "Preparing startup animation". An animation saved before this version is kept as JPEG frames (`001.jpg` on) and still plays as below until another GIF or **Default** is picked.
-- **At power-on.** With no `/mnt/data/boot-gif`, `S90play` runs one shell test and nothing else. With **Reduce Motion** on (`REDUCEMOTION=1` in `/mnt/data/config.ini`) it plays nothing and the splash stays; the animation is kept. With one, it reads Play/Pause first while Boot to names an app ([Rockbox](#rockbox)), so holding it at power-on still starts Q2 Pod. Play/Pause pressed while the animation plays starts Q2 Pod too. It then runs one `ffmpeg` for the whole animation, reading one frame at a time (`-probesize 32`) and writing each into the page shown (`-f fbdev /dev/fb0`) in the screen's BGRA. For the slot's GIF (`BOOT_PLAY_GIF` in `tools/build.py`) `-re` follows the GIF's own delays and `transpose=1` turns each frame 90° clockwise, as the splash is stored; the run is bounded at 6.5 s (1.5 times the longest GIF plus 2 s for `ffmpeg`'s start). For an older slot's JPEG frames (`BOOT_PLAY`) `-re -framerate 15` shows each 1/15 s, and the run is bounded at 100 ms a frame plus 2 s (6.6 s for 46 frames); a frame missing in the middle ends the animation there. Past its bound `ffmpeg` is killed by its PID and `S11`'s `display_logo` never is. A framebuffer layout `ffmpeg` doesn't support ends it at once. Then the boot goes on. A `boot-gif` that names no slot plays nothing. Until 2.0.1 a `display_logo` was started for every frame, at 100 ms or more each, so an animation played at about 10 fps.
-- The card's GIF is read only when picked: changing or removing it later doesn't change the animation. Pick it again, or pick **Default**.
+1. Create a folder called `bootanimations` at the root of the microSD card. Put a JPEG, PNG or MP4 directly in it, for example `/bootanimations/sunrise.jpg`.
+2. Open **System settings → Appearance → Startup Screen**. The row appears only while the folder contains a file with a supported extension. The picker lists **Default** and up to 32 files sorted by name. It skips hidden files, subfolders and names of 96 bytes or more.
+3. Pick a file and wait for **Startup screen saved**. The Q2 needs 5 MB free in internal storage. If the save fails, the previous screen stays in place.
+
+The Q2 keeps its own copy, so you can take the card out after saving. To restore the usual logo, choose **Default**. If the row is hidden, put a supported file back in the folder first. Older GIFs and saved frame sequences no longer play.
+
+### Pictures
+
+Use an upright **JPEG or PNG** up to **720 × 540 pixels** and **2.5 MB**. The Q2 crops the centre to fill the display. For an exact fit, use **375 × 320**. A still replaces the splash without adding a playback delay.
+
+### Video
+
+Use a silent **H.264 MP4** at **376 × 320 pixels**, up to **1 MB**, **5 seconds** and **25 fps**. Export it upright as a single, unfragmented file. The Q2 ignores rotation metadata and drops the rightmost column to fit its 375-pixel screen. Any opening delay counts towards the five seconds.
+
+This [FFmpeg](https://ffmpeg.org) command takes the first five seconds, crops the video to fill the screen and removes audio. Replace `input.mp4` with your video. To start 12 seconds in, add `-ss 12` before `-i`.
+
+```sh
+ffmpeg -i input.mp4 -t 5 -an -vf "scale=376:320:force_original_aspect_ratio=increase,crop=376:320,fps=25,format=yuv420p" -c:v libx264 -profile:v baseline -preset slow -crf 24 -maxrate 1200k -bufsize 1200k -movflags +faststart clip.mp4
+```
+
+The first frame replaces the splash. The clip plays on each start, including restarts after an update or a settings change. Q2 Pod or your **Boot to** app starts when playback finishes or after a seven-second timeout. **Reduce Motion** skips the clip and its first frame. A selected still picture stays visible. Holding Play/Pause at power-on still starts Q2 Pod for that session.
 
 ## Making a logo that works
 
