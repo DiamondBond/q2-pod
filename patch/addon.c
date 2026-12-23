@@ -1511,11 +1511,12 @@ int addon_game_input(event_t *e) {
             gm.held = 0;
         else if (!gm.held && type == EVT_KEY_DOWN)
             gm.held = (unsigned)time_now_ms() | 1;
-    } else if (keyish && key == KEY_RETURN)
-        gm.held = type == EVT_KEY_UP ? 0
-                  : type == EVT_KEY_DOWN && !gm.held
-                      ? (unsigned)time_now_ms() | 1 /* not a repeat's */
-                      : gm.held;
+    } else if (keyish && key == KEY_RETURN) {
+        if (type == EVT_KEY_UP)
+            gm.held = 0;
+        else if (!gm.held && type == EVT_KEY_DOWN) /* not a repeat's */
+            gm.held = (unsigned)time_now_ms() | 1;
+    }
     char m[32];
     m[0] = 0;
     if (type == EVT_KEY_DOWN || type == EVT_KEY_UP)
@@ -2122,10 +2123,13 @@ static void progress_row(widget_t *item, long permille) {
     set_pml(bar, permille);
 }
 
+static unsigned uri_hash(int i) {
+    return hash_bytes(FNV_SEED, (const unsigned char *)cell(i, 1), strlen(cell(i, 1)));
+}
+
 /* Row i's cover's file:// URL written to out (ART_URL bytes); no file is touched. */
 static void art_url(int i, char *out) {
-    unsigned key = hash_bytes(FNV_SEED, (const unsigned char *)cell(i, 1), strlen(cell(i, 1)));
-    key = hash_bytes(key, (const unsigned char *)"\t", 1);
+    unsigned key = hash_bytes(uri_hash(i), (const unsigned char *)"\t", 1);
     key = hash_bytes(key, (const unsigned char *)cell(i, 4), strlen(cell(i, 4)));
     tk_snprintf(out, ART_URL, "file:///tmp/q2-%s.art/%08x.jpg", app()->id, key);
 }
@@ -2177,10 +2181,6 @@ static void page_next(lv_t *l) {
     pg.act = 0;
     if ((pg.paging = cursor_args(l, a, sizeof a, pg.f[3])))
         req_send(app()->browse, l->op, a), l->id = req.id;
-}
-
-static unsigned uri_hash(int i) {
-    return hash_bytes(FNV_SEED, (const unsigned char *)cell(i, 1), strlen(cell(i, 1)));
 }
 
 static int is_tall(int i) { return i < ADDON_PAGES * ADDON_ROWS && pg.tall[i / 32] >> i % 32 & 1; }

@@ -153,6 +153,33 @@ static void badge(canvas_t *canvas, int right, int cy, int n, int open) {
     ui_ink_raw(0);
 }
 
+enum { LEFT, MID, RIGHT }; /* text_at's align */
+/* s (UTF-8, its first 40 characters) in the theme's face at px, h rows from 0: from x, centred on
+ * it or ending at it. A theme with capitals on Home (Minimal) takes them here too, SUDO_TRACK
+ * apart. Returns its width.
+ * ponytail: capitals of a to z alone; a translation's other letters stay as written.
+ */
+static int text_at(canvas_t *canvas, const char *s, int x, int h, unsigned px, unsigned color,
+                   int align) {
+    unsigned wide[41], n = wide_text(wide, 41, s);
+    int cw[40], w = 0, caps = theme()->caps_home, fpx = (int)px;
+    for (unsigned k = 0; caps && k < n; ++k)
+        if (wide[k] >= 'a' && wide[k] <= 'z') wide[k] -= 32;
+    if (!n) return 0;
+    unsigned step = caps ? 1 : n; /* capitals a letter at a time, to space them */
+    int track = caps ? SUDO_TRACK : 0;
+    canvas_set_font(canvas, theme_face(wide, (int)n, &fpx), (unsigned)fpx);
+    for (unsigned k = 0; k < n; k += step)
+        w += cw[k] = (int)(canvas_measure_text(canvas, &wide[k], step) + 0.5f) + track;
+    w -= track;
+    x -= w * align / 2;
+    for (unsigned k = 0; k < n; x += cw[k], k += step) {
+        int r[4] = { x - 1, 0, cw[k] - track + 2, h };
+        draw_centred(canvas, &wide[k], step, r, px, color);
+    }
+    return w;
+}
+
 static void paint_strip(widget_t *w, canvas_t *canvas) {
     const theme_t *T = theme();
     int h = I(w, W_H), tab = widget_get_prop_int(w, "_tab", 0), n[3] = { 0 };
