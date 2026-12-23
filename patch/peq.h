@@ -1127,11 +1127,25 @@ void playlist_open(widget_t *win, int cd_num);
 unsigned playlist_index(void *lists, int cd_num);
 void playlists_edit(int edit);
 int rockbox_available(void); /* theme_engine.c: a regular Rockbox binary on the card */
-#define SHORTCUT_APP 0       /* IPOD SHORTCUT's card app, IPOD SHORTCUT_APP its id */
-#define SHORTCUT_NONE 11     /* IPOD SHORTCUT's None: Home has no Shortcut row */
-/* IPOD SHORTCUT's Rated Artists: Ratings → Artists */
-#define SHORTCUT_RATED_ARTISTS 12
-#define SHORTCUT_SLEEP 13 /* IPOD SHORTCUT's Sleep Timer: Power's Sleep Timer page */
+/* IPOD SHORTCUT's stored values, in tools/theme.py's order, a new one last. APP: the card app IPOD
+ * SHORTCUT_APP names; PLAYLISTS: the default; OLD_APP: an older build's (settings_read); NONE: no
+ * Shortcut row on Home; RATED_ARTISTS: Ratings → Artists; SLEEP: Power's Sleep Timer page */
+enum {
+    SHORTCUT_APP,
+    SHORTCUT_ARTISTS,
+    SHORTCUT_ALBUMS,
+    SHORTCUT_FAVOURITES,
+    SHORTCUT_RATED_ALBUMS,
+    SHORTCUT_SHUFFLE,
+    SHORTCUT_GAMES,
+    SHORTCUT_PLAYLISTS,
+    SHORTCUT_PODCASTS,
+    SHORTCUT_AUDIOBOOKS,
+    SHORTCUT_OLD_APP,
+    SHORTCUT_NONE,
+    SHORTCUT_RATED_ARTISTS,
+    SHORTCUT_SLEEP
+};
 int page_keyup(void *ctx, event_t *event); /* navigation.c: Return leaves a payload page */
 int ringnav_localclass(int cls);           /* library_pages.c: load_localclass_list's hook */
 int shelf_open(void *ctx, event_t *event); /* netupdate.c: Library's App Store page */

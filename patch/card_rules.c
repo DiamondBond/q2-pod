@@ -294,10 +294,10 @@ void card_rules_lyrics(void) {
             /* A song change can show “No lyrics”. Restore stock white and its Light Mode flip. */
             char key[STYLE_KEY];
             widget_set_prop_int(msg, "_final_n", 0);
-            for (int i = 0; i < 5; ++i)
+            for (int i = 0; i < INK_BUTTON; ++i)
                 widget_set_prop_int(msg, style_key(key, ink_state[i], "text_color"), -1);
         } else
-            text_ink(msg, cr.ink[LYRICS], 5);
+            text_ink(msg, cr.ink[LYRICS], INK_BUTTON);
     }
     if (!lrc || !(cr.flags[LYRICS] & (CR_MOVE | CR_SIZE))) return;
     if (st.np_full) {
@@ -334,7 +334,7 @@ static void info_column(widget_t *view) {
         int dy = I(w, W_Y) - top;
         if (cr.flags[INFO] & (CR_MOVE | CR_SIZE))
             widget_move_resize(w, r.x, r.y + dy, r.w, dy == 8 * pitch ? r.h - dy : pitch);
-        if (cr.ink[INFO]) text_ink(w, cr.ink[INFO], 5);
+        if (cr.ink[INFO]) text_ink(w, cr.ink[INFO], INK_BUTTON);
     }
 }
 
@@ -385,7 +385,7 @@ void card_rules_apply(widget_t *win, int page) {
             if (!shared && (f & CR_COLOR)) {
                 char key[STYLE_KEY];
                 unsigned ink = RGBA(cr.ink[i] & 0xffffff);
-                for (int s = 0; s < 5; ++s) {
+                for (int s = 0; s < INK_BUTTON; ++s) {
                     widget_set_prop_int(w, style_key(key, ink_state[s], "selected_fg_color"),
                                         (int)ink);
                     widget_set_prop_int(w, style_key(key, ink_state[s], "fg_color"),
@@ -426,7 +426,7 @@ void card_rules_apply(widget_t *win, int page) {
         }
         font(w, px);
         /* A label over playing.png can have a different background from the page. */
-        if (f & CR_COLOR) text_ink(w, cr.ink[i], 5);
+        if (f & CR_COLOR) text_ink(w, cr.ink[i], INK_BUTTON);
         if (f & (CR_MOVE | CR_SIZE) && rows[i].acts & CR_SHOW) widget_set_visible(w, 1, 0);
         if (f & CR_HIDE) hide(w);
         if (i != ART) continue;

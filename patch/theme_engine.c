@@ -307,7 +307,7 @@ __attribute__((noinline)) static void settings_read(void) {
     /* Shortcut's card app, SHORTCUT_APP's id: an older build's 0 (no key) was Rockbox and its 10
      * Groovebox, both read as that app */
     char id[256] = "groovebox";
-    if (st.shortcut == 10)
+    if (st.shortcut == SHORTCUT_OLD_APP)
         st.shortcut = SHORTCUT_APP;
     else
         toolsReadConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", id, "rockbox");
@@ -416,7 +416,8 @@ const char *np_page(void) {
  * (shortcut_target). SHORTCUT_APP is the card app shortcut_app names. */
 int shortcut(void) {
     accent();
-    return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != 10 ? st.shortcut : 7;
+    return st.shortcut < SETTING_N_SHORTCUT && st.shortcut != SHORTCUT_OLD_APP ? st.shortcut
+                                                                               : SHORTCUT_PLAYLISTS;
 }
 const char *shortcut_app(void) { return accent(), shortcut_id; }
 const char *pinned_app(void) { return accent(), pinned_id; }
@@ -439,7 +440,7 @@ void shortcut_set(int v, const char *id) {
  * cards too); a card left out would need re-adding with the setting. */
 static int shortcut_target(void) {
     int s = shortcut();
-    return s == SHORTCUT_NONE ? 7 : s;
+    return s == SHORTCUT_NONE ? SHORTCUT_PLAYLISTS : s;
 }
 /* Whether the Shortcut opens a card app (coverflow_home.c's pane: its pane.png, else the Games
  * icon). */
@@ -495,14 +496,18 @@ int pinned_shown(void) {
     return shown;
 }
 /* The Shortcut's values' names, in English, a card app's (SHORTCUT_APP) its own. */
-const char *const shortcut_names[SETTING_N_SHORTCUT] = {
-    [1] = N_("Artists"), N_("Albums"),
-    N_("Favourites"),    N_("Rated Albums"),
-    N_("Shuffle"),       N_("Games"),
-    N_("Playlists"),     N_("Podcasts"),
-    N_("Audiobooks"),    [SHORTCUT_NONE] = N_("None"),
-    N_("Rated Artists"), N_("Sleep Timer")
-};
+const char *const shortcut_names[SETTING_N_SHORTCUT] = { [SHORTCUT_ARTISTS] = N_("Artists"),
+                                                         N_("Albums"),
+                                                         N_("Favourites"),
+                                                         N_("Rated Albums"),
+                                                         N_("Shuffle"),
+                                                         N_("Games"),
+                                                         N_("Playlists"),
+                                                         N_("Podcasts"),
+                                                         N_("Audiobooks"),
+                                                         [SHORTCUT_NONE] = N_("None"),
+                                                         N_("Rated Artists"),
+                                                         N_("Sleep Timer") };
 _Static_assert(SHORTCUT_SLEEP + 1 == SETTING_N_SHORTCUT, "Sleep Timer is the last");
 /* The Shortcut's name: coverflow_home.c's pane compares it, and tr() shows it. */
 const char *ipod_home_shortcut(void) {
@@ -527,26 +532,27 @@ int home_shortcut_open(void *ctx, event_t *event) {
 }
 int shortcut_open(int s, const char *id, void *ctx, event_t *event) {
     if (s == SHORTCUT_APP) return home_app_open(id);
-    if (s == 4) return rated_albums(ctx, event);
+    if (s == SHORTCUT_RATED_ALBUMS) return rated_albums(ctx, event);
     if (s == SHORTCUT_RATED_ARTISTS) return rated_artists(ctx, event);
     if (s == SHORTCUT_SLEEP) /* stock's Sleep Timer page, Power's first row */
         return navigator_to_with_context("systemset/sleepshutdown_page", (void *)0);
-    if (s == 5) return shuffle_menu(ctx, event);
-    if (s == 6) return games_open(ctx, event);
-    if (s == 8 || s == 9) return media_click((void *)(long)(s == 8 ? PODCASTS : AUDIOBOOKS), event);
-    if (s == 7)
+    if (s == SHORTCUT_SHUFFLE) return shuffle_menu(ctx, event);
+    if (s == SHORTCUT_GAMES) return games_open(ctx, event);
+    if (s == SHORTCUT_PODCASTS || s == SHORTCUT_AUDIOBOOKS)
+        return media_click((void *)(long)(s == SHORTCUT_PODCASTS ? PODCASTS : AUDIOBOOKS), event);
+    if (s == SHORTCUT_PLAYLISTS)
         return navigator_to_with_context("localmusic/playlist_page",
                                          (void *)0); /* as stock's Home */
-    if (s == 2) {
+    if (s == SHORTCUT_ALBUMS) {
         struct {
             int cls;
             void *record;
         } album = { 0xf003, 0 };
         return navigator_to_with_context("localmusic/album_page", &album);
     }
-    return navigator_to_with_context(s == 1 ? "localmusic/localclass_page"
-                                            : "localmusic/allmusic_page",
-                                     (void *)(long)(s == 1 ? 0xf004 : 0xf00a));
+    return navigator_to_with_context(s == SHORTCUT_ARTISTS ? "localmusic/localclass_page"
+                                                           : "localmusic/allmusic_page",
+                                     (void *)(long)(s == SHORTCUT_ARTISTS ? 0xf004 : 0xf00a));
 }
 /* Light Mode keeps a coloured accent's tones; a neutral one (Graphite, Ivory) takes its silver red
  * tone for both, which flips dark, and a pale one (Pink) its deeper light tone, which reads on the

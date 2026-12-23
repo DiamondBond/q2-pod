@@ -662,7 +662,7 @@ enum {
 #define INK_LABEL 1
 #define INK_EDIT 15
 #define INK_TAB 10
-#define INK_BUTTON 5
+#define INK_BUTTON 5 /* normal to focused: a button's, and a label stock keeps disabled */
 enum { PODCASTS = 1, AUDIOBOOKS };
 enum { TIME_OFF, TIME_ON, TIME_HOME };
 enum { TONE_LIGHT = 2, TONE_RED = 3 }; /* columns of ACCENTS */
