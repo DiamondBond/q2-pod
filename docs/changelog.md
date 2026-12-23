@@ -18,6 +18,7 @@
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - Fixed a restart when choosing **Go to Artist** or **Go to Album** in **Now Playing** opened over a card app’s covers, then pressing Centre on one of those covers.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
+  - After a restart, removing a song from a playlist in **Now Playing** takes it out of the playlist that’s playing. Before, the playlist kept the song, and a different playlist could lose it. The same happened with a song added by **Play Next** or **Add to Queue**, which now leaves only the queue.
   - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.
   - Opening Rockbox while music plays on an **AirPlay** speaker no longer leaves headphones, Bluetooth and USB silent afterwards. Your headphone volume and **Volume Limit** come back first.
   - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately. If you have a ratings backup, the Q2 saves it in the new folder before moving your current ratings.

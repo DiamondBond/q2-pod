@@ -708,14 +708,17 @@ for cls in (0xf001,0xff10,0xff11):
                     checks+=1
 
 # Stock List Play must discard advanced repeat preloads and retain queue provenance on reboot.
-for cls in (0xf001,0xff10,1):
+for cls in (0xf001,0xff10,0xff13,1):
     for skip in (0,1):
         m=PlaybackMachine(); m.word(O['MCL_TYPE'],cls); m.word(O['MCL_POS'],6)
+        if cls==0xff13: # a playlist's rows hold its number where the library's have their discs, 0 and 1
+            for row in m.items(m.get(syms['mcl_pdeqplaylist'])): m.word(row+O['REC_DISC'],2)
         m.options(0,5,0); m.fn('ringnav_preload'); m.fn('playback_save')
         r=PlaybackMachine(m.files); r.byte(syms['g_memory_play'],2); out=r.deque([])
         assert r.fn('ringnav_memory',out)==6
         assert r.mcl('MCL_TYPE')==cls
         assert r.get(syms['g_memory_info'])==cls
+        assert {r.get(row+O['REC_DISC']) for row in r.items(out)}==({2} if cls==0xff13 else {0,1})
         r.fn('ringnav_load',out,6,1) # legacy startup caller must not reclassify the restored queue
         assert r.mcl('MCL_TYPE')==cls
         r.fn('ringnav_preload'); assert r.mcl('MCL_PRELOAD')==1

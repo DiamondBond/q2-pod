@@ -2827,6 +2827,94 @@ def test_a_snapshot_restores_what_it_saved(saved):
     assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 33
 
 
+PLAYLIST = 0xff13
+
+
+def disc(record):
+    return C.c_int.from_address(record + O['REC_DISC'])
+
+
+def playlist_queue(saved, number, advanced=True):
+    """A playlist's own queue, its rows naming it as getMusicByPlayList's do, the library's their tags' discs."""
+    rows = full_queue(saved) if advanced else plain_queue(saved)
+    saved.mcl.type = PLAYLIST
+    saved.deques[saved.library][:] = [
+        saved.song(b'/m/%c/%02d.flac' % (65 + i % 3, i), b'%c' % (65 + i % 3), track=i, cue=(i, i * 2)) if advanced else
+        plain_song(saved, b'/m/%d.flac' % i, i) for i in range(len(rows))]
+    for i, (row, song) in enumerate(zip(rows, saved.deques[saved.library])):
+        disc(row).value, disc(song).value = number, i % 3
+    return rows
+
+
+@pytest.mark.parametrize('advanced', [True, False])
+@pytest.mark.parametrize('number', [0, 1, 7, 100])
+def test_a_playlist_s_restored_rows_name_that_playlist(saved, number, advanced):
+    """Now Playing's Delete puts the row's REC_DISC in its SQL as the playlist's number (toolsDeleteDbTable), and the
+    library's rows, which the restore reads, have the tag's disc there: here the song is in playlists 0 to 2 as well."""
+    count = len(playlist_queue(saved, number, advanced))
+    saved.checkpoint()
+    assert snapshot(saved.queue_file())['type'] == PLAYLIST | number + 1 << 16
+    for _ in range(2):  # and again after another restart
+        pos = restore(saved)
+        rows = saved.deques[saved.handle]
+        assert pos >= 0 and [disc(r).value for r in rows] == [number] * count and saved.s.active == advanced
+        assert saved.mcl.type == PLAYLIST == saved.fw.var('fw_ctx_g_memory_info', C.c_int).value
+        saved.checkpoint()
+    table = sqlite3.connect(':memory:')
+    table.execute('create table playmusic(fileurl, time, time_end, cd_num)')
+    song = (paths([rows[pos]])[0].decode(), C.c_int.from_address(rows[pos] + O['REC_CUE_START']).value,
+            C.c_int.from_address(rows[pos] + O['REC_CUE_END']).value)
+    lists = {0, 1, 2, number}
+    table.executemany('insert into playmusic values (?, ?, ?, ?)', [(*song, n) for n in lists])
+    table.execute('delete from playmusic where fileurl=? and time=? and time_end=? and cd_num=?', (*song, disc(rows[pos]).value))
+    assert {n for n, in table.execute('select cd_num from playmusic')} == lists - {number}
+
+
+def test_a_playlist_snapshot_without_its_number_names_none(saved):
+    """One an earlier build wrote: Delete then takes the song out of the queue and no playlist."""
+    playlist_queue(saved, 7)
+    saved.checkpoint()
+    data = bytearray(saved.queue_file())
+    struct.pack_into('<I', data, 13 * 4, PLAYLIST)
+    saved.disk.files[QUEUE_FILE] = sealed(data)
+    assert restore(saved) >= 0 and {disc(r).value for r in saved.deques[saved.handle]} == {-1}
+    saved.checkpoint()
+    assert snapshot(saved.queue_file())['type'] == PLAYLIST
+
+
+@pytest.mark.parametrize('kind', [LIBRARY, 0xff10, FOLDER])
+def test_only_a_playlist_s_snapshot_has_a_number(saved, kind):
+    """Any other class keeps its rows' discs and the type word it always had; one with a number is refused."""
+    playlist_queue(saved, 7)
+    saved.mcl.type = kind
+    saved.checkpoint()
+    data = bytearray(saved.queue_file())
+    assert struct.unpack_from('<I', data, 13 * 4) == (kind,)
+    assert restore(saved) >= 0 and [disc(r).value for r in saved.deques[saved.handle]] == [0, 1, 2] * 3
+    struct.pack_into('<I', data, 13 * 4, kind | 8 << 16)
+    saved.disk.files[QUEUE_FILE] = sealed(data)
+    assert restore(saved) == -7
+
+
+@pytest.mark.parametrize('next_', [0, 1])
+@pytest.mark.parametrize('kind, want', [(PLAYLIST, -1), (LIBRARY, 1), (FOLDER, 1)])
+def test_a_song_added_to_a_playlist_s_queue_names_no_playlist(saved, kind, want, next_):
+    """Play Next and Add to Queue put a library row in, whose disc 1 is the second playlist's number. The playlist's own
+    rows still give the snapshot its number, wherever the added one lands."""
+    playlist_queue(saved, 7)
+    saved.mcl.type, saved.mcl.pos = kind, 0
+    add = [saved.song(b'/m/N/1.flac', disc=1), saved.song(b'/m/N/2.flac', disc=1)]
+    queue_insert(saved.fw, saved, add, next_)
+    queue = saved.deques[saved.handle]
+    assert len(queue) == 11 and sorted(disc(r).value for r in queue) == sorted([7] * 9 + [want] * 2)
+    if kind == PLAYLIST:
+        added = [r for r in queue if disc(r).value == -1]
+        assert sorted(paths(added)) == [b'/m/N/1.flac', b'/m/N/2.flac']
+        saved.deques[saved.handle][:] = [*added, *(r for r in queue if r not in added)]
+        saved.checkpoint()
+        assert snapshot(saved.queue_file())['type'] == PLAYLIST | 8 << 16
+
+
 @pytest.mark.parametrize('populated', [False, True])
 def test_an_incomplete_restore_leaves_the_callers_list_for_stock(saved, populated):
     rows = full_queue(saved)
