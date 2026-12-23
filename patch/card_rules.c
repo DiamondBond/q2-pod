@@ -103,6 +103,28 @@ int card_words(char *to, const char *s, unsigned n) {
     return chars <= 24;
 }
 
+/* homeart's KINDS (n bytes) and SECONDS, as card_rule_line's comment has them */
+static void homeart(const char *kinds, unsigned n, int secs) {
+    unsigned i = 0;
+    while (i < n && (kinds[i] == 'j' || kinds[i] == 'g')) ++i;
+    if (!i || i < n || i > 24) return;
+    cr.secs = (short)fit(secs, 3, 600), cr.arts = 0;
+    for (unsigned j = 0; j < i; ++j)
+        if (kinds[j] == 'j') cr.art[cr.arts++] = (unsigned char)(j + 1);
+}
+
+/* v, a size's W and H, held to rows[i]'s box */
+static void hold_size(unsigned i, int v[2]) {
+    const short *b = box_of(i);
+    int bw = b[0], bh = b[1],
+        least = rows[i].acts & CR_FONT            ? 12
+                : (i == PLAY_BAR || i == VOL_BAR) ? 4
+                                                  : 40;
+    if (rows[i].acts & CR_SQUARE)
+        v[0] = v[1] = v[0] < v[1] ? v[0] : v[1], bw = bh = bw < bh ? bw : bh;
+    v[0] = fit(v[0], least, bw), v[1] = fit(v[1], least, bh);
+}
+
 /* card_theme_parse, each line at q: page NAME, hide W, move W X Y, size W W H, font W PX and text W
  * WORDS, as the Studio's reader takes them: words at each single space (its split(' ')) to the
  * line's end (an LF, or a CR and its LF), each verb its exact count of words (text at least
@@ -147,12 +169,7 @@ void card_rule_line(const char *q) {
         return;
     }
     if (k == 3 && is(w[0], n[0], "homeart")) {
-        unsigned i = 0;
-        while (i < n[2] && (w[2][i] == 'j' || w[2][i] == 'g')) ++i;
-        if (!i || i < n[2] || i > 24 || !card_whole(w[1], n[1], v)) return;
-        cr.secs = (short)fit(v[0], 3, 600), cr.arts = 0;
-        for (unsigned j = 0; j < i; ++j)
-            if (w[2][j] == 'j') cr.art[cr.arts++] = (unsigned char)(j + 1);
+        if (card_whole(w[1], n[1], v)) homeart(w[2], n[2], v[0]);
         return;
     }
     for (unsigned j = 0; j < sizeof verbs / sizeof *verbs; ++j) {
@@ -182,16 +199,7 @@ void card_rule_line(const char *q) {
             cr.font[i] = (unsigned char)(px == rows[i].font ? 0 : px);
             return;
         }
-        if (act == CR_SIZE && rows[i].acts & CR_SIZE) {
-            const short *b = box_of(i);
-            int bw = b[0], bh = b[1],
-                least = rows[i].acts & CR_FONT            ? 12
-                        : (i == PLAY_BAR || i == VOL_BAR) ? 4
-                                                          : 40;
-            if (rows[i].acts & CR_SQUARE)
-                v[0] = v[1] = v[0] < v[1] ? v[0] : v[1], bw = bh = bw < bh ? bw : bh;
-            v[0] = fit(v[0], least, bw), v[1] = fit(v[1], least, bh);
-        }
+        if (act == CR_SIZE && rows[i].acts & CR_SIZE) hold_size(i, v);
         if (act != CR_HIDE) {
             short *at = cr.box[i] + (act == CR_SIZE ? 2 : 0);
             at[0] = (short)v[0], at[1] = (short)v[1];
@@ -357,6 +365,21 @@ static int pin(widget_t *win, widget_t *w) {
     return 0;
 }
 
+/* The page dots' rules; a theme made for Left gives Centred (shared) only the move. */
+static void apply_dots(widget_t *win, widget_t *dots, int shared) {
+    unsigned f = cr.flags[DOTS];
+    if (f & CR_MOVE) move_dots(win, dots);
+    if (card_dots_hidden()) hide(dots);
+    if (shared || !(f & CR_COLOR)) return;
+    char key[STYLE_KEY];
+    unsigned ink = RGBA(cr.ink[DOTS] & 0xffffff);
+    for (int s = 0; s < INK_BUTTON; ++s) {
+        widget_set_prop_int(dots, style_key(key, ink_state[s], "selected_fg_color"), (int)ink);
+        widget_set_prop_int(dots, style_key(key, ink_state[s], "fg_color"),
+                            (int)(ink & 0x4dffffff));
+    }
+}
+
 /* ringnav_playing, before rate_bind (so the heart's rating fill goes where the heart is), and
  * lockscreen_init, after big_clock: page's rules on its window, once. A size is the rule's,
  * or, on a row that keeps its own, the box the Studio drew it in, the widget centred in
@@ -384,18 +407,7 @@ void card_rules_apply(widget_t *win, int page) {
             (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
         if (!w) continue;
         if (i == DOTS) {
-            if (f & CR_MOVE) move_dots(win, w);
-            if (card_dots_hidden()) hide(w);
-            if (!shared && (f & CR_COLOR)) {
-                char key[STYLE_KEY];
-                unsigned ink = RGBA(cr.ink[i] & 0xffffff);
-                for (int s = 0; s < INK_BUTTON; ++s) {
-                    widget_set_prop_int(w, style_key(key, ink_state[s], "selected_fg_color"),
-                                        (int)ink);
-                    widget_set_prop_int(w, style_key(key, ink_state[s], "fg_color"),
-                                        (int)(ink & 0x4dffffff));
-                }
-            }
+            apply_dots(win, w, shared);
             continue;
         }
         if (i == INFO) {
