@@ -138,14 +138,34 @@ def saved(flash, path=INI):
 
 def test_a_save_rewrites_a_copy_and_renames_it_over_the_file(fw):
     """Stock's writer truncates the file it is given and writes it again: it is given the copy, so the file is whole
-    whenever it is cut off. The copy is on the flash before the rename, and the folder after."""
+    whenever it is cut off. The copy is on the flash before the rename, and the file's new name and its folder after."""
     flash = Flash(fw, {INI: WHOLE})
     assert saved(flash) == 0
     assert flash.during == {INI: WHOLE, NEW: WHOLE}
     assert flash.files == {INI: WHOLE.replace(b'BLUETOOTH=0', b'BLUETOOTH=1')}
     assert flash.events == [('copy', INI, NEW), ('stock', NEW), ('sync', NEW), ('rename', NEW, INI),
-                            ('sync', '/mnt/data')]
+                            ('sync', INI), ('sync', '/mnt/data')]
     assert flash.depth == 0 and not flash.fds
+
+
+SCROBBLE = '/mnt/mmc/.q2/data/scrobble.ini'
+
+
+def test_the_card_s_scrobble_ini_is_on_the_card_under_its_name(fw):
+    """FAT writes a renamed file's first cluster and size with its inode, up to half a minute later: a card pulled before
+    then would hold no tokens at all, the old file replaced. The value counts as saved even if that sync fails, as the
+    file reads back with it."""
+    held = b'[SCROBBLE]\nTOKEN=0123-abc\nUSER=J\xc3\xb6rg\nPASSWORD=p=w\nAUTO=0'
+    for fails in False, True:
+        flash = Flash(fw, {SCROBBLE: held})
+        renamed = []
+        sync, rename = flash.sync, flash.rename
+        fw.mock('fw_rename', lambda *a: renamed.append(1) or rename(*a))
+        fw.mock('fw_fsync', lambda fd, *_: sync(fd) or -(fails and bool(renamed)))
+        assert flash.save(SCROBBLE.encode(), b'SCROBBLE', b'AUTO', b'1') == 0
+        assert flash.files == {SCROBBLE: held[:-1] + b'1\n'}
+        after = flash.events[flash.events.index(('rename', SCROBBLE + '.new', SCROBBLE)) + 1:]
+        assert after == [('sync', SCROBBLE), ('sync', '/mnt/mmc/.q2/data')] and not flash.fds and not flash.depth
 
 
 def test_a_file_that_is_there_takes_the_copy_whatever_its_mode(fw):

@@ -45,6 +45,7 @@
   - If the player can’t read your ratings, play counts or listening positions and can’t set the file aside, it keeps the original and tries again on the next use.
   - If a card app that runs without root access uses up the Q2’s memory, the system now stops the app first. It could stop the player instead, which restarts the Q2.
   - If the card can’t tell the player whether the scrobble log exists, the player keeps earlier listens. An empty log at the card’s root stays in use after a failed write.
+  - Turning **Automatic Uploads** on or off, or linking **Last.fm**, now writes your scrobble settings to the card at once. Before, taking the card out within about half a minute could lose the change and, later, your ListenBrainz and Last.fm sign-ins.
   - **USB Storage** pauses a **Network Update** download. A delayed reply no longer adds another chunk to the card after cancellation. Press **Network Update** after disconnecting to resume it. USB DAC mode lets the download continue.
   - If a card has two partitions of the same size, **USB Storage** and standby now unmount both. Before, the Q2 and a computer could write to the same partition at once.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
