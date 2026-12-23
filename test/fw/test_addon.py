@@ -174,7 +174,7 @@ class World:
     def rename(self, a, b, *_):
         a, b = C.string_at(a), C.string_at(b)
         self.log.append(('rename', a, b))
-        self.files[b] = self.written.get(a, self.files.get(a, b''))
+        self.files[b] = self.written.get(a, self.files.pop(a, b''))
 
     def unlink(self, p, *_):
         self.log.append(('unlink', C.string_at(p)))
@@ -2959,6 +2959,35 @@ def test_places_apply_in_order_and_a_final_no_op_still_saves_the_earlier_changes
     world.files[places] = b'400\t/mnt/mmc/a.mp3\n0\t/mnt/mmc/b.mp3\n'
     addon_poll(fw, world)
     assert places not in world.files and world.log.count(('rename', ring + b'.tmp', ring)) == 1
+
+
+def test_places_the_app_writes_during_the_save_wait_for_the_next_poll(fw):
+    """The save is a flash write long: a second file the app renames in meanwhile isn't the one that was read."""
+    world, _ = running(fw)
+    ring, places = b'/mnt/data/ringnav-resume', b'/tmp/q2-foo.places'
+    key = lambda name: fnv1a(b'/mnt/mmc/' + name) * 16777619 & 0xffffffff  # fnv over FNV_SEED
+    later = [b'200\t/mnt/mmc/b.mp3\n']
+    world.files[ring] = bytes(8 * O['RESUME_SLOTS'])
+
+    def saving(name):
+        if name == ring + b'.tmp' and later:
+            world.files[places] = later.pop()
+        return False
+
+    world.fail_write = saving
+    world.files[places] = b'100\t/mnt/mmc/a.mp3\n'
+    addon_poll(fw, world)
+    assert not later and world.files[places] == b'200\t/mnt/mmc/b.mp3\n'
+    addon_poll(fw, world)
+    kept = lambda: [p for p in struct.iter_unpack('<Ii', world.files[ring]) if p[0]]
+    assert kept() == [(key(b'b.mp3'), 200), (key(b'a.mp3'), 100)]
+    assert not [f for f in world.files if f.startswith(places)]
+    # demo ended in a save, so the file it had taken is still there: read first, the newer one after it
+    world.files |= {places + b'.read': b'300\t/mnt/mmc/a.mp3\n', places: b'400\t/mnt/mmc/a.mp3\n'}
+    addon_poll(fw, world)
+    assert kept()[0] == (key(b'a.mp3'), 300) and world.files[places] == b'400\t/mnt/mmc/a.mp3\n'
+    addon_poll(fw, world)
+    assert kept()[0] == (key(b'a.mp3'), 400) and not [f for f in world.files if f.startswith(places)]
 
 
 def test_importing_places_after_two_failed_reads_leaves_the_resume_ring_alone(fw):

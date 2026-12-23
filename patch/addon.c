@@ -1094,12 +1094,16 @@ static void sleep_check(void) {
  * PLACES_MAX), no digits before its tab or more than 7, or a path card_path refuses is passed
  * over; a CR before the newline is dropped. Apply in file order, then sync the ring once. */
 static void places_read(app_t *a) {
-    char path[48];
+    char path[48], taken[56];
     tk_snprintf(path, sizeof path, "/tmp/q2-%s.places", a->id);
-    if (access(path, 0)) return;
+    /* Taken by another name first: one the app puts there during the save below stays for the next
+     * poll, not removed unread. One still there was taken before a crash, and goes first. */
+    tk_snprintf(taken, sizeof taken, "%s.read", path);
+    if (access(taken, 0) && (access(path, 0) || rename(path, taken))) return;
     char *raw = calloc(1, PLACES_MAX + 2); /* state_read's leading newline, and its nul */
+    if (!raw) return;
     int changed = 0;
-    if (raw && state_read(path, raw, PLACES_MAX + 2))
+    if (state_read(taken, raw, PLACES_MAX + 2))
         for (char *line = raw + 1, *end; (end = strstr(line, "\n")); line = end + 1) {
             *end = 0;
             if (end > line && end[-1] == '\r') end[-1] = 0;
@@ -1112,7 +1116,7 @@ static void places_read(app_t *a) {
         }
     free(raw);
     if (changed) ringnav_places_save();
-    unlink(path);
+    unlink(taken);
 }
 
 /* An app's status bar icon from its status file's bar=: 1 is bar.png, a word of 1 to 8 of a-z0-9
