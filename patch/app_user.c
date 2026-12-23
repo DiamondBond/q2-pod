@@ -79,6 +79,10 @@ void app_system(const char *cmd) {
     }
     int status, pid = fork();
     if (!pid) {
+        /* Out of memory, the app goes before demo, whose end reboots the Q2: its loop and program
+         * inherit this. Under child_oom_first's 1000, so a cover's ffmpeg goes before a stream. */
+        int adj = open("/proc/self/oom_score_adj", 1); /* O_WRONLY; closed with demo's */
+        if (adj >= 0) write(adj, "900", 3);
         for (int fd = 3; fd < 1024; ++fd)
             close(fd); /* demo's: the watchdog, the database, sockets */
         app_user();
