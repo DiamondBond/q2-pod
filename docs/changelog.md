@@ -32,6 +32,7 @@
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **Scan music now** and **Full scan** keep your library and hidden folders if no card is in. Before, a full scan without a card emptied the library.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
+  - The Q2 no longer turns off or enters Standby by itself while **Cover Flow** prepares artwork, so you can leave a big library to finish. The screen still turns off.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - In a playlist’s **More…**, **Delete Playlist**, **Edit Playlist** and **Rename** still act on that playlist after you make a new one from **Now Playing** with the page open. Before, they could act on a different one.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
