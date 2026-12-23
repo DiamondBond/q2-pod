@@ -17,6 +17,7 @@
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
+  - If **Power → Boot to** opens Rockbox, the Q2 now waits until the card is ready to use, up to three seconds. Before, it could start Q2 Pod instead. Rockbox also starts from a card that has become read-only.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
