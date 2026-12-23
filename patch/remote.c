@@ -35,6 +35,7 @@
 #define O_SAVE (O_WRONLY | O_CREAT | O_TRUNC)
 #else
 #define O_SAVE 0x301 /* MIPS O_WRONLY | O_CREAT | O_TRUNC */
+#define O_NOFOLLOW 0x20000
 #define AF_INET 2
 #define SOCK_STREAM 2
 #define SOL_SOCKET 0xffff
@@ -84,7 +85,9 @@ static int line(int fd, char *s, int cap) {
 }
 
 static int key_load(const char *path, char *key) {
-    int fd = open(path, 0), n = 0;
+    /* never through a link, which an NTFS card can hold: the Wi-Fi transfer page may write the file
+     * it leads to */
+    int fd = open(path, O_NOFOLLOW), n = 0;
     if (fd < 0) return -1;
     while (n < 128) {
         int r = read(fd, key + n, 128 - n);
