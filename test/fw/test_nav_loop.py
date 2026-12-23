@@ -1296,6 +1296,61 @@ def test_the_ratings_copy_is_synced_under_its_final_name(fw):
     assert ('fsync', RC_FILE + '.tmp') in log[:at] and log[at + 1] == ('fsync', RC_FILE)
 
 
+class MineFaults:
+    """A read error (EIO) at the open of RC_MINE, while bad; every other file as Files has it."""
+    def __init__(self, lib):
+        self.lib, self.bad = lib, True
+        lib.fw.mock('fw_fopen', self.fopen)
+        lib.fw.mock('fw_access', lib.card.access)
+
+    def fopen(self, path, mode, *_):
+        if self.bad and C.string_at(path) == RC_MINE.encode() and b'r' in C.string_at(mode):
+            self.lib.card.errno()[0] = 5
+            return 0
+        return self.lib.card.fopen(path, mode)
+
+    def polls(self, n):
+        for _ in range(n):
+            self.lib.clock.now += 5000
+            self.lib.poll()
+
+
+def rated_and_cleared(fw):
+    """A song rated and copied to the card, then its rating cleared, before the next copy."""
+    path, lib = b'/mnt/mmc/a.flac', Library(fw)
+    lib.song(path)
+    lib.rate(path, 3)
+    assert lib.run() and b'a.flac' in lib.copy()
+    lib.rate(path, 0)
+    return lib, lib.listen_key(record(lib.keep, path))
+
+
+def test_a_cleared_rating_stays_cleared_when_the_copys_record_cant_be_read(fw):
+    """Without its record the card's copy passes for another Q2's, whose ratings are taken in."""
+    lib, key = rated_and_cleared(fw)
+    was, faults = lib.copy(), MineFaults(lib)
+    faults.polls(2)
+    assert lib.kept(0, key) == 0 and lib.copy() == was and not lib.rc().db and not lib.card.open
+    faults.bad = False
+    assert lib.run() and lib.kept(0, key) == 0 and b'a.flac' not in lib.copy()
+
+
+def test_a_copys_record_that_stays_unreadable_is_set_aside_at_the_third_try_in_a_row(fw):
+    lib, _ = rated_and_cleared(fw)
+    faults = MineFaults(lib)
+    faults.polls(2)
+    faults.bad = False
+    assert lib.run()
+    faults.bad = True
+    lib.rate(b'/mnt/mmc/a.flac', 4)
+    faults.polls(2)
+    assert RC_MINE + '.bad' not in lib.card.files  # the read between starts the count again
+    faults.polls(1)
+    assert RC_MINE + '.bad' in lib.card.files
+    faults.bad = False
+    assert lib.run() and b'a.flac' in lib.copy()
+
+
 @pytest.mark.parametrize('error', ['open', 'read', 'close'])
 def test_an_unreadable_ratings_copy_waits_for_a_retry(fw, error):
     theirs = b'song\t3\t/mnt/mmc/theirs.flac\t\n'

@@ -56,6 +56,7 @@
   - **USB Storage** pauses a **Network Update** download. A delayed reply no longer adds another chunk to the card after cancellation. Press **Network Update** after disconnecting to resume it. USB DAC mode lets the download continue.
   - If a card has two partitions of the same size, **USB Storage** and standby now unmount both. Before, the Q2 and a computer could write to the same partition at once.
   - If the card can’t save a backup of your ratings, the player waits and retries before writing a shorter ratings file.
+  - If the player can’t read its record of the ratings backup, it waits and tries again, so ratings you cleared don’t come back from the card.
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
   - **Wi-Fi Transfer** now has an uploaded file safely on the card before it says the upload is done. Before, losing power within a minute or so could leave the file empty, or cost you both it and an older one it replaced.
   - With Wi-Fi and Bluetooth both off for 30 seconds, the Wi-Fi chip now switches off too, to save battery. Wi-Fi can take a moment longer to connect when you turn it back on.
