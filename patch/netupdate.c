@@ -615,7 +615,9 @@ int shelf_remove(int i) {
         snprintf(dir, sizeof dir, SD_APPS "/%s", apps[i].id);
         nested = 1;
     }
-    if (!nested && !shared && remove_extra(i, dir)) return SH_CARD;
+    /* The folder may be the root copy's too: while there is one, its own Remove takes it. */
+    snprintf(path, sizeof path, CARD "/%s", apps[i].dir);
+    if (!shared && (!nested || card_absent(path)) && remove_extra(i, dir)) return SH_CARD;
     if (*apps[i].bin && !retry) { /* first: a part remove still boots Q2 Pod */
         snprintf(path, sizeof path, "%s/%s", dir, inside(i, apps[i].bin));
         if (nested ? rename(path, pending) : !erase(path)) return SH_CARD;
