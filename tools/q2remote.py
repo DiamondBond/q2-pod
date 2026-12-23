@@ -452,6 +452,7 @@ def profile(seconds, all_threads, build):
     hz = 100 if not all_threads else 20
     n = int(seconds * hz)
     raw, rc = run(f"{os.environ.get('Q2_PROF_BIN', 'q2remote')} --prof {1000 // hz} {n} {' '.join(tids)}", timeout=TIMEOUT + seconds * 3)
+    if rc: raise RuntimeError(raw.decode() or "q2remote --prof failed")
     cache = pathlib.Path.home() / ".cache/q2-prof"
     cache.mkdir(parents=True, exist_ok=True)
     tables = {}
