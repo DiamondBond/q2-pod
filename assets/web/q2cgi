@@ -147,16 +147,17 @@ hidden() { # absolute path already returned by validate(); true when it reaches 
 # the root by inode, so by any path that reaches it. Then by the file, as hidden() does and held open
 # for its reason: on FAT update.tar.part also answers to a short name (UPDATE~1.PAR), and a rename
 # over that name replaces the part itself. q2remote.key is the same: on a --dev build whoever knows it has
-# q2remote's root shell, and it is read again at each connection, so one put here would be let in.
+# q2remote's root shell, and it is read again at each connection, so one put here would be let in. So is
+# q2remote.key.part, the new key while q2remote push syncs it, before its rename over the old one.
 firmware() { # <folder> <file name>
   [ "$1" -ef "$CARD" ] || return 1
   n=$(printf '%s' "$2" | tr 'A-Z' 'a-z')
   while :; do case $n in *.|*' ') n=${n%?};; *) break;; esac; done
-  case $n in update.tar|update.tar.part|q2remote.key) return 0;; esac
+  case $n in update.tar|update.tar.part|q2remote.key|q2remote.key.part) return 0;; esac
   [ -f "$1/$2" ] || return 1
   same=1                                               # stays 1 when the open fails
   { same=0
-    for h in "$CARD/update.tar" "$CARD/update.tar.part" "$CARD/q2remote.key"; do [ "$1/$2" -ef "$h" ] && same=1; done
+    for h in update.tar update.tar.part q2remote.key q2remote.key.part; do [ "$1/$2" -ef "$CARD/$h" ] && same=1; done
   } 2>/dev/null 3< "$1/$2"
   [ "$same" = 1 ]
 }
@@ -237,8 +238,9 @@ case $name in
     f=$(path_from "$QUERY_STRING") || fail 400 Bad
     confine "$f" || fail 400 Bad
     [ -f "$f" ] || fail 404 NotFound
-    # q2remote's key by any name, held open as in hidden(): a file that can't be opened has nothing to send
-    { [ ! "$f" -ef "$CARD/q2remote.key" ]; } 2>/dev/null 3< "$f" || fail 400 Bad
+    # q2remote's key, or the one push is writing, by any name, held open as in hidden(): a file that can't
+    # be opened has nothing to send
+    { [ ! "$f" -ef "$CARD/q2remote.key" ] && [ ! "$f" -ef "$CARD/q2remote.key.part" ]; } 2>/dev/null 3< "$f" || fail 400 Bad
     hdrname=$(printf '%s' "${f##*/}" | tr -d '"\000-\037')
     emit "Content-Disposition:attachment;filename=\"$hdrname\""
     fsize "$f"; emit "Content-Length:$sz"
