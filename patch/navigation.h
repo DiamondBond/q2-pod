@@ -625,6 +625,7 @@ void bar_title(widget_t *bar, widget_t *top);
 int home_hold_row(widget_t *row);
 int home_menu(widget_t *top); /* Home's page in front (navigation.c) */
 int coverflow_home_main(void);
+int coverflow_home_settings(widget_t *win);
 const char *coverflow_home_title(void); /* Home's title (coverflow_home.c) */
 void slider_fill(widget_t *slider, unsigned color);
 void slider_knobless(widget_t *slider);
@@ -768,7 +769,6 @@ const stops_t *card_theme_sep(const stops_t *own);
 #define STOCK_XX (sizeof LIST_INTO_WHITE - sizeof "list_into.png") /* its folder's length */
 int card_theme_stock_switch(void);
 int card_theme_no_arrows(void);
-int card_theme_menu_backdrop(void);
 int card_theme_knob(const scheme_t *S, const char *name, unsigned tint[2]);
 int card_theme_muted(unsigned *color);
 unsigned card_theme_quiet(void);

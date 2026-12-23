@@ -518,6 +518,7 @@ const char *shortcut_app(void) { return "rockbox"; } /* no pane.png on this card
 int card_app_dir(char *dir, const char *id) { sprintf(dir, PEQ_ROOT "/mnt/mmc/.%s", id); return 0; }
 int card_home; /* card_rules.c's: no card theme here */
 int card_theme_home_mark(void) { return 0; }
+int card_theme_menu_backdrop(void) { return 0; }
 void card_rules_home(void *list) {}
 unsigned card_rules_art(const char **cover, unsigned key) { return key; }
 const char *ipod_home_shortcut(void) { return "Rockbox"; }
