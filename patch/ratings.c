@@ -25,6 +25,7 @@ static struct {
     unsigned rate_at;                   /* when a hold opened the picker (never 0), else 0 */
     unsigned rate_hold, rate_tick, rate_album;
     unsigned rate_fails[3]; /* the songs', albums' and artists' saves' failed reads (blob_load) */
+    unsigned mine_fails;    /* RC_MINE's in a row */
     widget_t *rt_menu;
     int rt_held; /* the list a Play/Pause hold on the menu shuffles */
     unsigned *artist_rates;
@@ -1083,12 +1084,15 @@ static void rc_start(void) {
         rc_end();
         return;
     }
-    blob_load(RC_MINE, rc.mine, sizeof rc.mine, 0); /* zeros: none kept */
-    if (rc_read(card_ratings()->file, 0) < 0) {
+    /* zeros: none kept. Not read, the card's copy would pass for another Q2's and bring back the
+     * hearts cleared since. */
+    if (!blob_load(RC_MINE, rc.mine, sizeof rc.mine, &ra.mine_fails) ||
+        rc_read(card_ratings()->file, 0) < 0) {
         rc_due = 1;
         rc_end();
         return;
     }
+    ra.mine_fails = 0;
     if (rc.file[1] && memcmp(rc.file, rc.mine, sizeof rc.file))
         rc.table = RC_KEYS; /* My Fav's keys first, then the card's lines */
     else
