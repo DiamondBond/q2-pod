@@ -79,14 +79,14 @@ void btmeta_seek(int target) {
     bm.seek_pending = 1;
 }
 
-/* A tag as one line: control characters become spaces, and a cut falls on a UTF-8 character
- * boundary (a continuation byte is 10xxxxxx), so q2mpris never gets a torn character. */
+/* A tag as one line: control characters become spaces, and the bytes of no whole UTF-8 character,
+ * the tag's own or a cut's, go: q2mpris refuses a record with any, and the receiver would keep the
+ * song before. */
 static void bm_field(char *out, const char *in) {
     unsigned n = 0;
     for (; in[n] && n < FIELD - 1; n++) out[n] = (unsigned char)in[n] < 32 ? ' ' : in[n];
-    if (in[n]) /* cut: back over any continuation bytes to the start of the torn character */
-        while (n && ((unsigned char)in[n] & 0xc0) == 0x80) n--;
     out[n] = 0;
+    utf8_mend(out);
 }
 
 /* Each UI pass (playback_poll). */

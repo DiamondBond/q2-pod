@@ -1,6 +1,7 @@
 """patch/btmeta.c: with Bluetooth on, /tmp/q2-bt/nowplaying holds the record q2mpris sends (patch/mpris.c, whose
 test/mpris.py writes the same lines), written whole when the track, the status or the position changes."""
 import ctypes as C
+import random
 import struct
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from conftest import O, Config, Files
 from test_nav_painters import bluetooth_options, row
 from test_headset import links, status_callback, stock_status  # noqa: F401
+from test_navigation import hostile
 from test_onlinematch import Queue, records  # noqa: F401  the play queue and its songs
 
 FILE = '/tmp/q2-bt/nowplaying'
@@ -88,6 +90,35 @@ class Receiver:
         self.now += ms
         self.fw.fn('btmeta_poll', None)()
         return self.files.files.pop(FILE, None)
+
+
+@pytest.mark.parametrize('tag, sent', [
+    ('タ\u3099ンス'.encode(), 'ンス'),  # a mark apart from its kana, as macOS writes it: composed (tags.c) past a UTF-8 byte
+    (b'caf\xe9 noir', 'caf noir'), (b'caf\xc3', 'caf'), (b'\xe3\x82', ''), (b'\xed\xa0\x80\xf5x\x02', 'x '),
+    ('夜に駆ける 🎵 é'.encode(), '夜に駆ける 🎵 é'), ('é'.encode() * 99 + 'é'.encode(), 'é' * 99),
+    (b'a' + '🎵'.encode() * 50, 'a' + '🎵' * 49)])
+@pytest.mark.parametrize('field', ['ID3_TITLE', 'ID3_ARTIST', 'ID3_ALBUM'])
+def test_a_tag_that_is_not_utf_8_costs_its_own_bytes_not_the_record(fw, field, tag, sent):
+    """q2mpris takes a record whole or not at all (mpris.c, dbus_validate_utf8)."""
+    receiver = Receiver(fw)
+    info = C.addressof(fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)) + O[field]
+    C.memmove(info, tag + b'\0', len(tag) + 1)
+    fw.fn('ringnav_kana', None, C.c_void_p)(info)  # stock's tag read ends with it
+    lines = dict(line.split('=', 1) for line in receiver.poll().decode().splitlines())
+    want = {'ID3_TITLE': 'Moment s Notice', 'ID3_ARTIST': 'John Coltrane', 'ID3_ALBUM': 'Blue Train', field: sent}
+    assert [lines[k] for k in ('title', 'artist', 'album')] == list(want.values())
+
+
+def test_any_bytes_in_a_tag_leave_a_record_q2mpris_takes(fw):
+    receiver, rng = Receiver(fw), random.Random(0xb7)
+    info = C.addressof(fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)) + O['ID3_ARTIST']
+    for raw in hostile(rng, ['タ\u3099'.encode(), 'é🎵'.encode() * 40, b'\xed\xa0\x80', b'\xf4\x90\x80\x80'], 2000, limit=250):
+        raw = raw.split(b'\0')[0]
+        C.memmove(info, raw + b'\0', len(raw) + 1)
+        receiver.track_starts()
+        record = receiver.poll()
+        if record:  # none for the text sent last
+            assert record.decode().count('\n') == 9
 
 
 def named(record):
