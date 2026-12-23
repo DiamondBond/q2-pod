@@ -843,15 +843,16 @@ def test_reboot_without_waiting(shell):
 
 
 def test_reboot_waits_for_a_new_boot_id(shell, monkeypatch, capsys):
-    fake = shell(b'old', b'', ConnectionError('down'), TimeoutError('down'), b'old', b'new', b'never')
+    # b'' after the reboot's own: let in and cut off as the Q2 went down, before it said a boot id
+    fake = shell(b'old', b'', b'', ConnectionError('down'), TimeoutError('down'), b'old', b'new', b'never')
     naps = []
     monkeypatch.setattr(time, 'sleep', naps.append)
     clock = iter([100, 142.4])
     monkeypatch.setattr(time, 'monotonic', lambda: next(clock))
     q.reboot(True)
     assert fake.calls[0].cmd == 'cat /proc/sys/kernel/random/boot_id' and fake.calls[0].timeout == q.TIMEOUT
-    assert [(c.cmd, c.timeout) for c in fake.calls[2:6]] == [('cat /proc/sys/kernel/random/boot_id', 5)] * 4
-    assert naps == [5] * 4 and capsys.readouterr().out == 'back after 42 s\n'
+    assert [(c.cmd, c.timeout) for c in fake.calls[2:7]] == [('cat /proc/sys/kernel/random/boot_id', 5)] * 5
+    assert naps == [5] * 5 and capsys.readouterr().out == 'back after 42 s\n'
 
 
 def test_reboot_gives_up(shell, monkeypatch):
