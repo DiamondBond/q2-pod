@@ -12,6 +12,7 @@ import host
 from conftest import Files
 from test_addon import Page as AppPage  # a card app's page on its world
 from test_nav_library_pages import Config
+from test_nav_loop import bt_link, hand_over
 from test_navigation import A_KEY, A_MAC, B_MAC, bt_device
 from test_onlinematch import More, Queue, records  # noqa: F401  Now Playing's ⋯ page, the play queue and its songs
 
@@ -221,6 +222,39 @@ def test_a_speaker_takes_its_own_volume_and_the_earphones_level_and_limit_come_b
     assert tap.saved()[1:] == [(20, b'Q2POD', b'AIRVOL'), (60, b'PLAYSET', b'VOLUME')]  # the speaker's, for its next time
     tap.poll()
     assert tap.t.volume == -1
+
+
+def test_a_takeover_app_started_while_a_speaker_plays_leaves_the_next_player_its_sound(fw):
+    """Rockbox opened with a speaker on: demo ends before another pass and /tmp is kept, so the file's volume stayed the
+    speaker's and the filter of the player started afterwards took it as playing on one: silent until a restart."""
+    tap = Tap(fw)
+    tap.shown(state=CAST_ON, spk=20)
+    tap.poll()
+    assert tap.t.volume == 20
+    hand_over(fw)
+    assert tap.t.volume == -1
+    assert (tap.volume.value, tap.limit.value) == (60, 80) and tap.set() == [(60, 1)]
+    assert tap.saved()[1:] == [(20, b'Q2POD', b'AIRVOL'), (60, b'PLAYSET', b'VOLUME')]  # saved now: no later pass
+
+
+def test_a_takeover_app_gets_a_headset_opened_to_the_earphones_limit_not_the_speakers(fw, st):
+    tap = Tap(fw)
+    tap.limit.value = 60
+    bt_link(fw)
+    fw.mock('btctl_transport_get_volume', lambda *_: 40)
+    tap.shown(state=CAST_ON, spk=20)
+    assert tap.limit.value == 100
+    hand_over(fw)
+    assert fw.calls('btctl_transport_set_volume')[-1][1][0] == 76  # 60 of 100, on Bluetooth's 127 steps
+
+
+@pytest.mark.parametrize('running', [True, False], ids=['no speaker on', 'no app'])
+def test_a_takeover_app_started_with_no_speaker_playing_changes_no_volume(fw, running):
+    tap = Tap(fw, running=running)
+    tap.poll()
+    hand_over(fw)
+    assert (tap.volume.value, tap.limit.value) == (60, 80) and not tap.set() and not tap.saved()
+    assert tap.t.volume == (-1 if running else 0)  # 0: a file demo never opened
 
 
 # Require Output (#388) is the earphones' too: a speaker plays with none connected.

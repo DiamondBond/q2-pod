@@ -781,7 +781,7 @@ int addon_scrobbles(const char *path); /* addon.c: not when path's app says scro
 int addon_more(void); /* addon.c: Now Playing's ⋯ opens the playing queue's app's page */
 void addon_open_id(const char *id); /* a card app's page by its id, hidden or not */
 /* airplay.c: the q2-airplay app's side (docs/internals.md#airplay-sender) */
-void airplay_poll(void);
+void airplay_poll(void), airplay_end(void);
 int airplay_more(widget_t *view); /* whether it added its row */
 int airplay_on(void), airplay_lyrics(int *ms);
 /* addon.c: a heart's press, appended to the app's fav.log for it to send (docs/librespot.md);
