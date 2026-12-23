@@ -113,7 +113,7 @@ python3 tools/check_app.py q2-example example.zip
 python3 tools/check_app.py q2-example example.zip --keep profiles --keep old.ini
 ```
 
-The checker reads the ZIP without running the app. It checks the layout, launcher, manifest size and unpacked size. It rejects `userdata`, `settings`, `login`, `credentials`, `token` and `tokens` at the top of the app folder, including extensions, and the paths you give it. Matching ignores case. **`--keep` only checks the ZIP.** The installer has no list of these paths. Review other files for personal data and test the app on a Q2.
+The checker reads the ZIP without running the app. It checks the layout, launcher, manifest size and unpacked size. It also unpacks every file in memory and refuses a ZIP with a damaged or encrypted one, or a name that a FAT32 or exFAT card can’t store. It rejects `userdata`, `settings`, `login`, `credentials`, `token` and `tokens` at the top of the app folder, including extensions, and the paths you give it. Matching ignores case. **`--keep` only checks the ZIP.** The installer has no list of these paths. Review other files for personal data and test the app on a Q2.
 
 ## Publish and disclose access
 
