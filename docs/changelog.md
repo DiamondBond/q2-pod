@@ -9,6 +9,7 @@
   - Saving, importing or exporting an **EQ** preset now skips the file if the player can’t tell whether the name is already taken.
   - The App Store installs a whole theme collection in one download. Choose a look under **System settings → Appearance → Variant**. Updates keep your choice when it’s still available.
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and show a background picture only on Home, Library and System.
+  - If the player can’t read your saved **EQ** for a moment, a change made then says it wasn’t saved. It used to replace your other **EQ** settings with the defaults.
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.

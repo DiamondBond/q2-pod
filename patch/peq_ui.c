@@ -27,6 +27,20 @@ void peq_boot(void) {
     }
 }
 
+/* The saved state, for an edit to change and save whole: 1 with what the file holds, or with
+ * eq_load's defaults when there is none or it holds no record, which the save then replaces. 0 when
+ * it can't be read, so no edit is saved over the bands and gains in it; one that stays unreadable
+ * is set aside at the third try (blob_load). ponytail: a page opened during such a fault shows the
+ * defaults, and an edit made on it once the file reads again saves the ones it shows. */
+static int eq_edit(eq_state *s) {
+    static unsigned fails __attribute__((section(".scratch")));
+    char raw[8 + sizeof *s];
+    if (eq_load(s)) return 1;
+    if (!blob_load(PEQ_ACTIVE, raw, sizeof raw, &fails)) return 0;
+    eq_load(s);
+    return 1;
+}
+
 /* Every EQ change goes through here: s saved, the stock switch's config key (boot instantiates
  * the filter only when it is set) written when on/off changes, and the player told. */
 static int eq_commit(eq_state *s) {
@@ -692,7 +706,7 @@ static void save_candidate(int replace) {
  * Presets; 3EQ goes off). 0 if it cannot be saved. */
 static int apply(int on) {
     eq_state s;
-    eq_load(&s);
+    if (!eq_edit(&s)) return 0;
     s.peq = ui.draft;
     if (on) s.peq.bypass = s.hold = 0;
     if (!s.peq.bypass) s.mode = EQ_PEQ; /* the draft shows On only while PEQ plays */
@@ -716,7 +730,7 @@ const char *eq_set(const peq_preset *p, int mode) {
     if (ui.edit) return "The EQ page on the Q2 is editing a value";
     e3_done();
     if (e3.dirty) return "Couldn't save the EQ";
-    eq_load(&s);
+    if (!eq_edit(&s)) return "Couldn't save the EQ";
     if (p) s.peq = *p, s.peq.bypass = 0, mode = EQ_PEQ;
     s.mode = mode;
     s.hold = 0;
@@ -796,10 +810,10 @@ static int action(void *ctx, event_t *event) {
         /* Takes effect at once and keeps unapplied band edits out of the active preset. On turns
          * 3EQ off. */
         eq_state s;
-        eq_load(&s);
+        int read = eq_edit(&s);
         s.mode = ui.draft.bypass ? EQ_PEQ : EQ_OFF;
         s.hold = 0;
-        if (eq_commit(&s))
+        if (read && eq_commit(&s))
             ui.draft.bypass = s.mode != EQ_PEQ;
         else
             snprintf(ui.status, sizeof(ui.status), "%s", tr("Switch failed; EQ unchanged"));
@@ -1472,9 +1486,9 @@ static int e3_flush(void) {
     stop_timer(&e3.save);
     if (!e3.dirty) return 1;
     eq_state s;
-    eq_load(&s);
+    int read = eq_edit(&s);
     e3_preset(&s.eq3);
-    if (!eq_save(&s)) {
+    if (!read || !eq_save(&s)) {
         e3.status = tr("Save failed; EQ unchanged"); /* kept dirty: the next edit tries again */
         return 0;
     }
@@ -1507,11 +1521,11 @@ static void e3_done(void) {
  * comparing against bypass is not suddenly louder; turning a playing PEQ off holds nothing. */
 static void e3_switch(int on) {
     eq_state s;
-    eq_load(&s);
+    int read = eq_edit(&s);
     e3_preset(&s.eq3);
     s.mode = on ? EQ_3 : EQ_OFF;
     s.hold = !on && e3.on;
-    if (!eq_commit(&s)) {
+    if (!read || !eq_commit(&s)) {
         e3.status = tr("Switch failed; EQ unchanged");
         return;
     }

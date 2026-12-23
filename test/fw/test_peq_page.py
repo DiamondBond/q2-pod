@@ -84,6 +84,7 @@ class Card:
     def fopen(self, path, mode, *_):
         path, mode = C.string_at(path).decode(), C.string_at(mode).decode()
         if 'w' in mode and self.fail_writes or 'r' in mode and path not in self.files:
+            self.errno()[0] = 28 if 'w' in mode else 2  # ENOSPC, ENOENT
             return 0
         self.folders.add(path.rpartition('/')[0])
         handle = 0x2000 + len(self.open) + len(self.files)
@@ -909,6 +910,87 @@ def test_a_failed_save_says_so(fw):
     p.card.fail_writes = True
     p.click('Save as Manual 01')
     assert p.title() == 'Save failed; settings unchanged' and f'{SAVED}/Manual 01.peq' not in p.card.files
+
+
+EDITS = {  # each edit that saves the whole EQ state, and whether it says it was saved
+    '3EQ slider': lambda fw, p: fw.fn('peq_ui__e3_flush', C.c_int)() == 1,
+    '3EQ switch': lambda fw, p: (fw.fn('peq_ui__e3_switch', None, C.c_int)(1), p.e3.status != b'Switch failed; EQ unchanged')[1],
+    'Apply': lambda fw, p: fw.fn('peq_ui__apply', C.c_int, C.c_int)(0) == 1,
+    'PEQ switch': lambda fw, p: (p.click('Enabled'), p.title() != 'Switch failed; EQ unchanged')[1],
+    'card app': lambda fw, p: not fw.fn('eq_set', C.c_char_p, C.c_void_p, C.c_int)(None, EQ_OFF),
+}
+
+
+def edited(fw, s):
+    """Advanced over the saved state s, a slider's and a band's gain changed and not saved yet."""
+    p = page(fw, s).advanced()
+    p.e3.gain[0], p.e3.dirty, p.ui.draft.bands[0].gain, p.ui.dirty = 5, 1, 4, 1
+    return p
+
+
+def unreadable(fw, card, error):
+    """peq-active fails to open for reading with errno error, or with error None opens and fails its reads."""
+    def fopen(path, mode, *_):
+        if C.string_at(path) == ACTIVE.encode() and b'r' in C.string_at(mode) and error:
+            card.errno()[0] = error
+            return 0
+        return card.fopen(path, mode)
+    active = lambda f: f in card.open and card.open[f][0] == ACTIVE
+    fw.mock('fw_fopen', fopen)
+    fw.mock('fw_fread', lambda out, size, n, f, *_: 0 if not error and active(f) else card.fread(out, size, n, f))
+    fw.mock('fw_ferror', lambda f, *_: int(not error and active(f)))
+
+
+def readable(fw, card):
+    fw.mock('fw_fopen', card.fopen)
+    fw.mock('fw_fread', card.fread)
+    fw.mock('fw_ferror', lambda *_: 0)
+
+
+@pytest.mark.parametrize('error', [24, 12, 5, None], ids=['EMFILE', 'ENOMEM', 'EIO', 'a failed read'])
+@pytest.mark.parametrize('edit', EDITS)
+def test_an_edit_isnt_saved_over_an_eq_that_cant_be_read(fw, edit, error):
+    """Each edit reads the saved state, changes its part and saves it whole. With the read failed it went on from the
+    defaults, so a slider's save lost the PEQ's bands and Apply the 3EQ's gains. It says it wasn't saved, the file stays
+    as it was, and the same edit goes through once the file reads again, with the rest of the state kept."""
+    p = edited(fw, state(fw, EQ_PEQ, gains=(3, -2, 1), peq=peak(fw, 6)))
+    if edit == 'card app':
+        p.e3.dirty = 0  # a slider's unsaved gain is saved first, and would stop it there
+    before = dict(p.card.files)
+    unreadable(fw, p.card, error)
+    assert not EDITS[edit](fw, p)
+    assert p.card.files == before
+    readable(fw, p.card)
+    if edit != '3EQ slider':
+        p.e3.status = None
+    assert EDITS[edit](fw, p)
+    after = p.card.state()
+    assert after.eq3.bands[1].gain == -2 and after.eq3.bands[2].gain == 1
+    assert after.peq.bands[0].gain == (4 if edit == 'Apply' else 6)
+
+
+@pytest.mark.parametrize('held', [None, b'junk'], ids=['no file', 'no record'])
+@pytest.mark.parametrize('edit', EDITS)
+def test_an_edit_replaces_a_missing_or_damaged_eq(fw, edit, held):
+    p = edited(fw, state(fw, EQ_PEQ, peq=peak(fw, 6)))
+    del p.card.files[ACTIVE]
+    if held:
+        p.card.files[ACTIVE] = held
+    assert EDITS[edit](fw, p) and p.card.state()
+
+
+@pytest.mark.parametrize('error, aside', [(5, True), (None, True), (24, False)], ids=['EIO', 'a failed read', 'EMFILE'])
+def test_an_eq_that_stays_unreadable_is_set_aside_at_the_third_edit(fw, error, aside):
+    """So the EQ can be changed again (blob_load), with the old file kept; a Q2 short of descriptors sets nothing aside."""
+    p = edited(fw, state(fw, EQ_PEQ, peq=peak(fw, 6)))
+    before = p.card.files[ACTIVE]
+    unreadable(fw, p.card, error)
+    slider = EDITS['3EQ slider']
+    assert [slider(fw, p) for _ in range(3)] == [False, False, aside]
+    if aside:
+        assert p.card.files[ACTIVE + '.bad'] == before and p.card.state().eq3.bands[0].gain == 5
+    else:
+        assert p.card.files[ACTIVE] == before and ACTIVE + '.bad' not in p.card.files
 
 
 def test_deleting_asks_then_deletes(fw):
