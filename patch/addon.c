@@ -2899,8 +2899,10 @@ int addon_cover_art(unsigned i, char *url) {
 /* Centre on the covers' row i (coverflow.c app_pressed), as the row's click, or Return (-1), the
  * page's. An action row's press keeps the covers up, its level asked again drawing them anew
  * (covers_up): 1. On a quick Return from Now Playing the old covers can still be up while their
- * new rows load. Ignore presses on them. Other rows and Return close the covers: 0. */
+ * new rows load. Ignore presses on them. Other rows and Return close the covers: 0, as with no
+ * page under them. */
 int addon_cover_press(int i) {
+    if (!pg.page) return 0;
     lv_t *l = top();
     if (i < 0)
         rearm(&pg.leave, leave, 0);
@@ -3189,7 +3191,10 @@ static void page_opened(const app_t *a) {
 static int page_at(int k, const char *op, const char *args, const char *title, int qr,
                    int replace) {
     widget_t *old = pg.page;
-    if (replace && old) closed(old, 0), window_manager_close_window_force(window_manager(), old);
+    if (replace && old) {
+        coverflow_app(0, 0); /* its covers, under Now Playing: they read this page's level */
+        closed(old, 0), window_manager_close_window_force(window_manager(), old);
+    }
     const char *busy = shelf_busy(); /* a job on this app's folder */
     app_t *b = &ap.a[k];
     /* A page is refused when the folder is being deleted or moved into, and while an update

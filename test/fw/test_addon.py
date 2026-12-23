@@ -7160,6 +7160,29 @@ def test_go_to_replaces_the_page_already_open(fw):
     assert p.pg.depth == 1 and p.top.op == b'goto' and len(fw.calls('window_manager_close_window_force')) == 1
 
 
+def test_go_to_over_an_apps_covers_closes_them_with_the_page_they_read(fw):
+    """Now Playing over an app's covers, and Go to Artist there: the covers stayed up under it with their page gone, and
+    Centre on one read the page's level through a null pointer, so the player crashed and the Q2 restarted."""
+    from test_coverflow import CLASSIC, Cf, Ui, themed
+    themed(fw, CLASSIC), Ui(fw), Deques(fw)
+    p = Page(fw, b'name=Foo\ngoto=1\n')
+    fw.mock('window_create', lambda *_: block(fw, size=4096))  # a window of its own for the covers and the new page
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    p.answer(msg=b'covers', rows=rows_of(0, 5))
+    covers, old = fw.var('cf', Cf).page, p.pg.page
+    assert covers and covers != old
+    assert goto(fw, b'/mnt/mmc/.foo/a.flac', album=0) == 1
+    assert [a[1] for _, a in fw.calls('window_manager_close_window_force')] == [covers, old]
+    assert p.pg.depth == 1 and p.top.op == b'goto'
+
+
+@pytest.mark.parametrize('row', [0, 4, -1])
+def test_a_press_on_covers_with_no_page_under_them_only_closes_them(fw, row):
+    p = Page(fw, opens=False)
+    assert fw.fn('addon_cover_press', C.c_int, C.c_int)(row) == 0
+    assert not p.pg.leave and not p.pg.go and not p.pg.page
+
+
 class Qa(C.Structure):
     _fields_ = [('app', C.c_void_p), ('loads', C.c_uint)]
 

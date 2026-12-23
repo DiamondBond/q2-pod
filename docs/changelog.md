@@ -11,6 +11,7 @@
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and show a background picture only on Home, Library and System.
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
+  - Fixed a restart when choosing **Go to Artist** or **Go to Album** in **Now Playing** opened over a card app’s covers, then pressing Centre on one of those covers.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
   - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.
   - After an update moves apps, themes, logins and ratings into `.q2`, the Q2 saves those changes to the card immediately. If you have a ratings backup, the Q2 saves it in the new folder before moving your current ratings.
