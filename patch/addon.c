@@ -762,20 +762,22 @@ static struct {
     int swept;                /* now_sweep has run: this demo's .now files are its own */
 } nw __attribute__((section(".scratch")));
 
-static void now_write(int state, int sec, int total) {
+/* 0 when /tmp had no room: nothing is noted as written, so a later pass writes it. */
+static int now_write(int state, int sec, int total) {
     static const char *const names[] = { "stopped", "playing", "paused" }; /* status 1, 2, 3 */
     char path[48], line[96];
     int k = tk_snprintf(line, sizeof line, "%s\t%d\t%s\t%d\t%d\n", nw.seq, nw.n, names[state - 1],
                         sec, total);
     tk_snprintf(path, sizeof path, "/tmp/q2-%s.now", ap.a[nw.owner - 1].id);
-    blob_io(path, "/tmp/q2-now.tmp", line, (unsigned)k, 1);
+    if (!blob_io(path, "/tmp/q2-now.tmp", line, (unsigned)k, 1)) return 0;
     nw.state = state, nw.sec = sec, nw.total = total, nw.live = state != 1;
+    return 1;
 }
 
 /* a's URL queue started: the queue before it, if its file says it plays, stopped */
 static void now_start(app_t *a) {
     if (nw.live) now_write(1, nw.sec, nw.total);
-    nw.owner = (int)(a - ap.a) + 1, nw.n = -1, nw.stopped = 0;
+    nw.owner = (int)(a - ap.a) + 1, nw.n = -1, nw.stopped = nw.live = 0;
     tk_snprintf(nw.seq, sizeof nw.seq, "%s", sm.seq);
 }
 
@@ -829,8 +831,11 @@ static void now_poll(void) {
     player_playtime_and_length(&sec, &total);
     if ((status != 2 && status != 3) || sec < 0) return; /* between tracks: a later pass decides */
     if (!nw.live || n != nw.n || status != nw.state || total != nw.total ||
-        (sec != nw.sec && (status == 3 || sec < nw.sec || sec >= nw.sec + NOW_STEP_S)))
-        nw.n = n, now_write(status, sec, total);
+        (sec != nw.sec && (status == 3 || sec < nw.sec || sec >= nw.sec + NOW_STEP_S))) {
+        int was = nw.n;
+        nw.n = n;
+        if (!now_write(status, sec, total)) nw.n = was;
+    }
 }
 
 /* A URL queue's start, on a timer as stream_start's (a window opens); then the session is done:
