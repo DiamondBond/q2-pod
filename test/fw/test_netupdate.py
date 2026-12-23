@@ -1846,6 +1846,29 @@ def test_when_an_install_ends_the_first_app_waiting_starts_unless_github_cant_be
         assert p.sh.job == 0 and waiting(p) == [] and [p.label(r) for r in (2, 3)] == ['Install', 'Install']
 
 
+@pytest.mark.parametrize('end', ['usb storage', 'restart', 'power-off', 'firmware update', 'takeover'])
+def test_the_apps_waiting_go_with_the_install_that_a_clean_end_or_usb_storage_stops(fw, end):
+    """Each would start in its turn with the card gone to the computer, its free space 0, or behind the update's
+    dialog."""
+    p = Page(fw, b'me/a', b'me/b', b'me/c', b'me/d')
+    for r in range(1, 4):
+        p.click(r)  # a installs; b and c wait
+    p.sh.queued = 1  # d, which an install before needs
+    assert waiting(p) == [1, 2]
+    def stops(*_):
+        p.sh.running = 0
+    fw.mock('fw_usleep', stops)
+    hook, args, last = ENDS[end]
+    fw.mock(last, lambda *_: 0)
+    fw.fn(hook, C.c_int, *[C.c_void_p] * len(args))(*args)
+    assert p.sh.cancel == 1 and waiting(p) == [] and p.sh.queued == 0
+    install_ends(p, SH_CANCELLED)
+    assert p.sh.job == 0 and [p.label(r) for r in (1, 2, 3, 4)] == ['Install'] * 4
+    assert p.toasts == ['Download cancelled']
+    p.click(2)  # and a press after it installs as ever
+    assert p.sh.job == JOB_INSTALL and p.sh.app == 1
+
+
 def test_an_app_installed_while_it_waited_is_skipped_at_its_turn(fw):
     """The first app waiting that still offers Install or Update starts (docs/internals.md, The queue): one installed
     meanwhile, as an app the install before it needs can be, is skipped rather than installed again."""

@@ -2109,9 +2109,11 @@ int shelf_hold_restart(void) {
  * into place or writes its list and tag, or a remove deletes. Cancel ends a download at once, else
  * the step it is in, and never lands once moving starts: the job stops before placing or finishes.
  * Polled, not joined: the join is the UI thread's (sh_wait), which this may be. ponytail:
- * SH_SETTLE_MS a call, so a stalled job doesn't hold the end; one still placing then is cut. */
+ * SH_SETTLE_MS a call, so a stalled job doesn't hold the end; one still placing then is cut. The
+ * apps waiting go with it: each would start in its turn with the card gone, or behind the update's
+ * dialog. */
 void shelf_settle(void) {
-    sh.cancel = 1;
+    sh.cancel = 1, sh.waiting = sh.queued = 0;
     for (int k = 0; sh.running && k < SH_SETTLE_MS / 100; ++k) usleep(100000);
 }
 
