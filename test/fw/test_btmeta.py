@@ -93,7 +93,8 @@ class Receiver:
 
 
 @pytest.mark.parametrize('tag, sent', [
-    ('タ\u3099ンス'.encode(), 'ンス'),  # a mark apart from its kana, as macOS writes it: composed (tags.c) past a UTF-8 byte
+    ('タ\u3099ンス'.encode(), 'ダンス'),  # a mark apart from its kana, as macOS writes it: joined (tags.c)
+    (b'\xe3\x82\xc0\xe3\x83\xb3\xe3\x82\xb9', 'ンス'),  # the same name as stock joined it
     (b'caf\xe9 noir', 'caf noir'), (b'caf\xc3', 'caf'), (b'\xe3\x82', ''), (b'\xed\xa0\x80\xf5x\x02', 'x '),
     ('夜に駆ける 🎵 é'.encode(), '夜に駆ける 🎵 é'), ('é'.encode() * 99 + 'é'.encode(), 'é' * 99),
     (b'a' + '🎵'.encode() * 50, 'a' + '🎵' * 49)])

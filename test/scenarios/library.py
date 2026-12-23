@@ -391,11 +391,13 @@ class LibraryRowMachine(Machine):
         return rows[0] if rows else None
 
 stock_rows, new_rows = LibraryRowMachine(False), LibraryRowMachine(True)
-# Compare bytes, including the marks stock folds into non-kana and truncated UTF-8.
+# Compare bytes with stock's, truncated UTF-8 too; a mark stock folds into a letter that takes none, which leaves
+# broken UTF-8 or another letter, stays as it is.
 # Even a name full of marks needs no moves of the remaining suffix.
 voiced, semi = b'\xe3\x82\x99', b'\xe3\x82\x9a'
 for raw in (b'', b'Track 01.flac', voiced, semi + voiced, b'x' + voiced + semi, b'\xff' + voiced,
-            'か\u3099は\u309a'.encode() * 20, '音楽'.encode() + voiced[:2], b'a\xe3', b'b\xe3\x82\x9b'):
+            'か\u3099は\u309a'.encode() * 20, '音楽'.encode() + voiced[:2], b'a\xe3', b'b\xe3\x82\x9b',
+            'タ\u3099'.encode()):
     results = []
     for m in (stock_rows, new_rows):
         buf = m.alloc(len(raw) + 2)
@@ -404,7 +406,9 @@ for raw in (b'', b'Track 01.flac', voiced, semi + voiced, b'x' + voiced + semi, 
         m.call(address=syms['tools_fix_kana_combining_marks'], args=(buf, 0, 0, 0), gap=0)
         assert m.u.mem_read(buf + len(raw) + 1, 1) == b'!'
         results.append(m.raw(buf))
-    assert results[0] == results[1], raw
+    own = {semi + voiced: semi + voiced, b'x' + voiced + semi: b'x' + voiced + semi,
+           b'\xff' + voiced: b'\xff' + voiced, 'タ\u3099'.encode(): 'ダ'.encode()}.get(raw)
+    assert results[1] == (results[0] if own is None else own) and (own is None or results[0] != own), raw
     assert not any(c[0] in ('memmove', 'strlen@GLIBC_2.0') for c in new_rows.calls)
 
 song = ['92', 'song.flac', '/m/song.flac', 'Album', 'Éva', 'Rock', 'Title', 'Writer', 'Band',
