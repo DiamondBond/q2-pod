@@ -26,6 +26,7 @@ static const struct {
     short hold_w, hold_h, big_hold_y, big_hold_h;
 } G = { 36,  339, 16, 44, 40, 17, 25, 19,  15, 50,  104, 122, 24, 168, 18, 76,  150, 8,  124,
         174, 12,  20, 38, 16, 60, 15, 104, 14, 234, 48,  66,  40, 4,   24, 220, 80,  44, 126 };
+#define GL_TRAVEL (G.right - G.x - G.knob_w - 2 * G.knob_in) /* the knob's, px along the track */
 #define GL_TEXT_A 209   /* the album, place and count's ink, of 255 */
 #define GL_DAY_A 220    /* ... the large clock's date's */
 #define GL_BAND_H 88    /* over a picture, the flat band behind the clock */
@@ -677,7 +678,7 @@ int glance_wheel(widget_t *wm, unsigned type, unsigned key) {
         return 0;
     reset_poweroptions_timer(1, 1, 1);
     if (type != EVT_KEY_DOWN || gl.step || gl.drag) return 1;
-    int travel = G.right - G.x - G.knob_w - 2 * G.knob_in, done = travel * GL_DONE / 1000;
+    int travel = GL_TRAVEL, done = travel * GL_DONE / 1000;
     int at = gl.knob + (key == KEY_NEXT ? 1 : -1) * (done / GL_WHEEL_TICKS + 1);
     gl.knob = at < 0 ? 0 : at > travel ? travel : at;
     unsigned t = (unsigned)time_now_ms();
@@ -707,7 +708,7 @@ int lockscreen_touch(widget_t *wm, event_t *e, unsigned type) {
     /* an input event's place is the panel's, a quarter turn from the screen's: x up the screen
      * from its bottom edge, y across it */
     int x = I(e, EVENT_Y), y = GL_H - 1 - I(e, EVENT_X);
-    int travel = G.right - G.x - G.knob_w - 2 * G.knob_in;
+    int travel = GL_TRAVEL;
     int was = gl.knob, drag = gl.drag, hold = gl.hold;
     if (type == EVT_POINTER_FIRST) {
         int kx = G.x + G.knob_in + gl.knob, ky = G.track_y + (G.track_h - G.knob_h) / 2;

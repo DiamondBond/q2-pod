@@ -3,7 +3,8 @@
 #include "peq.h"
 
 #define WALLS 6
-#define WALL_GRID 5 /* the colour field is evaluated every 5 pixels and interpolated */
+#define WALL_BLACK (WALLS - 1) /* q2pod:black, the last: the window's own ground */
+#define WALL_GRID 5            /* the colour field is evaluated every 5 pixels and interpolated */
 
 typedef struct {
     float u, v, r, g, b;
@@ -458,7 +459,7 @@ static void info_screen(widget_t *win, widget_t *img, int id) {
     lk.hint = hint;
     lk.large = large;
     lk.clock = !info || widget_get_visible(info); /* Show Time: stock hid view_timeinfo for off */
-    lk.black = id == WALLS - 1;
+    lk.black = id == WALL_BLACK;
     lk.page = id < 0 && (!*PICTURE || !tk_strcmp(PICTURE, "screensaver_default"));
     if (lk.page) image_base_set_image(img, ""); /* the page paints here */
     lk.img = img;
@@ -513,7 +514,7 @@ int lockscreen_init(widget_t *win, void *ctx) {
         lk.img = img;
         if (!lk.full || lk.full_key != key) {
             if (lk.full) bitmap_destroy(lk.full);
-            lk.full = id == WALLS - 1
+            lk.full = id == WALL_BLACK
                           ? 0
                           : wall_bitmap(I(img, W_W), I(img, W_H), id); /* Black: the window's own */
             lk.full_key = key;
@@ -523,7 +524,7 @@ int lockscreen_init(widget_t *win, void *ctx) {
     if (glance) {
         /* a picture of the user's, or a built-in but Black; stock's default counts as none */
         int picture =
-            id >= 0 ? id != WALLS - 1 : *PICTURE && tk_strcmp(PICTURE, "screensaver_default");
+            id >= 0 ? id != WALL_BLACK : *PICTURE && tk_strcmp(PICTURE, "screensaver_default");
         if (id < 0 && !picture) image_base_set_image(img, ""); /* the clock on black */
         glance_init(win, img, picture, id >= 0 ? lk.full : (void *)0);
         return result;

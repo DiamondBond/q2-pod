@@ -14,6 +14,7 @@
 #define VIS_H 186            /* tools/ipod.py NP_SLIDE_H, the page's height, from the lyrics' top */
 #define VIS_ART 88           /* the Halo's centre */
 #define VIS_ROWS 20          /* the Pulsar's lines, a tick each */
+#define VIS_REST_MS 1500     /* after the last sound, until all is at rest; a style's name shows as long */
 #define CONTOUR_LINES 18     /* the contour's ridgelines */
 #define CONTOUR_STEP 10      /* px between a ridgeline's points */
 #define CONTOUR_N ((VIS_W - 1) / CONTOUR_STEP + 2) /* its points: every step and the right edge */
@@ -322,7 +323,7 @@ static unsigned capture(void) {
 int visualizer_live(void) {
     if (!vz.timer) return 0;
     unsigned now = time_now_ms();
-    return now - vz.heard <= 1500 || now - vz.named <= 1500;
+    return now - vz.heard <= VIS_REST_MS || now - vz.named <= VIS_REST_MS;
 }
 
 /* Each 1000 / VIS_FPS ms while showing: the levels rise fast and fall at VIS_DECAY a second, a cap
@@ -343,7 +344,7 @@ static int tick(const void *unused) {
     float dt = (now - vz.last) / 1000.0f;
     vz.last = now;
     if (dt > 0.1f) dt = 0.1f;
-    if (rate || now - vz.heard <= 1500) vis_analyze(vz.style, rate, dt, now);
+    if (rate || now - vz.heard <= VIS_REST_MS) vis_analyze(vz.style, rate, dt, now);
     /* 1.5 s after the audio stops everything has come to rest (a cap's hold and fall, the wave's
      * fade) and the style's name has faded: one repaint puts the track's name under it, then none
      * until it plays again. */
@@ -353,8 +354,8 @@ static int tick(const void *unused) {
      */
     int still = settled();
     halo_art(still);
-    if (still &&
-        vz.quiet != (now - vz.heard > 1500 && now - vz.named > 1500 && mclGetPlayStatus() != 2)) {
+    if (still && vz.quiet != (now - vz.heard > VIS_REST_MS && now - vz.named > VIS_REST_MS &&
+                              mclGetPlayStatus() != 2)) {
         vz.quiet = !vz.quiet; /* at rest, the style's name gone: the track's name, or back */
         widget_invalidate_force(vz.slide, 0);
     }
@@ -368,7 +369,7 @@ static int tick(const void *unused) {
 static void arm(void) {
     if (vz.timer || !showing()) return;
     vz.last = time_now_ms();
-    if (vz.last - vz.heard > 1500) vis_reset();
+    if (vz.last - vz.heard > VIS_REST_MS) vis_reset();
     vz.timer = timer_add(tick, 0, 1000 / VIS_FPS);
 }
 
@@ -594,7 +595,7 @@ static float bell(float z, float w) {
  * shades by height, the accent's dark shade low to its bright tint high, a stroke a shade (as the
  * Halo's). The field is separable, so each point is a few multiply-adds on tables of x and of
  * line. */
-static void contour(void *vg, unsigned tone) {
+static void contour(vgcanvas_t *vg, unsigned tone) {
     static const unsigned alpha[6] = { 0x90, 0xb0, 0xd0, 0xe8, 0xff, 0xff };
     int n = (PAGE_W - 1) / CONTOUR_STEP + 2;
     float t = vz.spin * 6, mid = bands_mean(16, 40), high = bands_mean(40, VIS_HALO),
@@ -709,9 +710,10 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
     }
     unsigned shown = now - vz.named;
     unsigned raw = vz.ink ? ui_ink_raw(1) : 0, ink = vz.ink ? vz.ink : CF_GREY;
-    if (vz.named && shown < 1500)
+    if (vz.named && shown < VIS_REST_MS)
         caption(canvas, tr(names[vz.style]), 0, VIS_H - 22, vz.w, 20, 14,
-                (ink & 0xffffff) | (shown < 1000 ? 255u : 255 * (1500 - shown) / 500) << 24);
+                (ink & 0xffffff) |
+                    (shown < VIS_REST_MS - 500 ? 255u : 255 * (VIS_REST_MS - shown) / 500) << 24);
     else if (vz.quiet) { /* the track: title · artist, or the title alone, trimmed to fit */
         widget_t *tl = widget_lookup(vz.win, "scrlabel_title", 1),
                  *al = widget_lookup(vz.win, "scrlabel_artist", 1);
