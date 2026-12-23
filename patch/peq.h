@@ -1092,6 +1092,8 @@ int confirm_over(const char *text, const char *verb, int tray);
  * format keeps its checks), N_ marking a static table's English for the pack's list (translated
  * where it is shown), and the card's languages kept in step */
 const char *tr(const char *en) __attribute__((format_arg(1)));
+/* language.c: a key's text, as a label's tr_text shows it */
+const char *tr_key(const char *key);
 #define N_(en) en
 void language_sync(void);
 int language_pack(const char *dir);

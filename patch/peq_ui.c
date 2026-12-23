@@ -1125,11 +1125,17 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         fit(row(view, n++, tr("Replace existing preset? Confirm"), YES));
         row(view, n++, tr("Cancel replacement"), CANCEL);
     } else if (ui.screen == SAVES) {
-        static const char *const gains[] = { N_("Keep current"), N_("Low"), N_("High") };
-        static const char *const levels[] = { N_("Keep current"), N_("Off"), N_("Low"),
-                                              N_("Medium"), N_("High") };
-        row_dim(view, n++, tr("Output gain"), tr(gains[ui.candidate.output_gain]), OUTPUT_GAIN, 0);
-        row_dim(view, n++, tr("Crossfeed"), tr(levels[ui.candidate.crossfeed]), CROSSFEED, 0);
+        /* Not tr("Low") and tr("High"), Simple's sliders: a translation says bass and treble.
+         * Gain's words are stock's, Crossfeed's the ends of its Playback row's. */
+        static const char *const levels[] = { N_("Crossfeed: Off"), N_("Crossfeed: Low"),
+                                              N_("Crossfeed: Medium"), N_("Crossfeed: High") };
+        unsigned gain = ui.candidate.output_gain, feed = ui.candidate.crossfeed;
+        const char *level = feed ? tr(levels[feed - 1]) : tr("Keep current");
+        const char *end = feed ? strstr(level, ": ") : 0;
+        row_dim(view, n++, tr("Output gain"),
+                gain ? tr_key(gain == 1 ? "gain_low" : "gain_high") : tr("Keep current"),
+                OUTPUT_GAIN, 0);
+        row_dim(view, n++, tr("Crossfeed"), end ? end + 2 : level, CROSSFEED, 0);
         if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
             snprintf(value, sizeof(value), "Manual %02d", i + 1);

@@ -430,8 +430,6 @@ void keyboard_rows(widget_t *view, int (*pick)(void *, event_t *));
 /* language.c: the Language page's rows and pick, shared with Setup's Language screen */
 int language_rows(widget_t *view, void (*row)(widget_t *, int, const char *, int));
 int language_pick(int i, int ask);
-/* language.c: a key's text, as a label's tr_text shows it */
-const char *tr_key(const char *key);
 widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                         void *ctx, int w, int into);
 void prop(widget_t *w, const char *name, int value);

@@ -8,7 +8,8 @@ import struct
 
 import pytest
 
-from conftest import Dirent, O
+from conftest import Config, Dirent, O
+from test_language import COPY, lang, lines  # noqa: F401
 from test_nav_paint import rgb_of as rgb
 from test_nav_painters import bright, i32
 
@@ -187,6 +188,8 @@ class Page:
         fw.mock('timer_add', lambda fn, ctx, ms, *_: self.timers.append((fn, i32(ms))) or len(self.timers))
         fw.mock('timer_remove', lambda timer, *_: self.removed.add(timer))
         fw.mock('time_now_ms', lambda *_: self.now)
+        stock = {b'gain_low': C.create_string_buffer(b'Low'), b'gain_high': C.create_string_buffer(b'High')}
+        fw.mock('stock_locale_tr_trampoline', lambda info, key, *_: C.addressof(stock[k]) if (k := C.string_at(key)) in stock else key)
         self.im, self.keyboard, self.panel = C.create_string_buffer(0x20), 0, 0
         fw.mock('input_method', lambda *_: C.addressof(self.im))
         fw.mock('input_method_request', self.request)
@@ -1422,6 +1425,22 @@ def test_two_presets_on_the_same_jack_switch_gain_and_crossfeed_with_the_eq(fw):
     simple_presets(p)
     p.click('Headphones.peq')
     assert gain[-1] == 1 and shared['/tmp/q2crossfeed'] == 0
+
+
+def test_a_translated_gain_and_crossfeed_do_not_read_as_the_sliders_bass_and_treble(fw, lang):  # noqa: F811
+    Config(fw, LANG='de')
+    lang.files[COPY] = lines(('Low', 'Low', 'Tiefen'), ('High', 'High', 'Höhen'), ('gain_low', 'Low', 'Niedrig'), ('gain_high', 'High', 'Hoch'),
+                             *((f'Crossfeed: {en}',) * 2 + (f'Crossfeed: {de}',)
+                               for en, de in (('Off', 'Aus'), ('Low', 'Niedrig'), ('Medium', 'Mittel'), ('High', 'Hoch'))))
+    assert lang.tr('High') == 'Höhen'
+    p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
+    p.click('Presets', 'Save editor preset')
+    seen = [p.captions()[:2]]
+    for _ in range(4):
+        p.click('Output gain', 'Crossfeed')
+        seen.append(p.captions()[:2])
+    assert [g.removeprefix('Output gain ') for g, _ in seen] == ['Keep current', 'Niedrig', 'Hoch', 'Keep current', 'Niedrig']
+    assert [c.removeprefix('Crossfeed ') for _, c in seen] == ['Keep current', 'Aus', 'Niedrig', 'Mittel', 'Hoch']
 
 
 def test_advanced_recalls_the_choices_only_on_apply_and_only_once(fw):
