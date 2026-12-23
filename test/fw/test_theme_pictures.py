@@ -445,13 +445,46 @@ def test_a_window_has_the_backdrop_from_the_screens_top_under_the_bar(fw, card, 
     assert (flags & OPAQUE, fmt) == (OPAQUE, BGRA8888) and data[:8] == bytes((7, 0, 0, 255, 7, 0, 1, 255))  # alpha dropped
 
 
-@pytest.mark.parametrize('name, shown', [('home_page', True), ('localmusic_page', True), ('sysset_page', True),
-                                          ('localclass_page', False), ('playing_page', False)])
-def test_menu_backdrop_only_behind_menu_rows(fw, card, st, world, name, shown):
-    pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30)}, name, False, lines=(b'backdrop menus',))
+@pytest.mark.parametrize('name, shown', [('home_page', True), ('localmusic_page', True), ('sysset_page', False),
+                                          ('playset_page', False), ('localclass_page', False), ('playing_page', False)])
+def test_menu_backdrop_stays_on_home_and_library(fw, card, st, world, name, shown):
+    pics = window_paint(fw, card, st, world, {'backdrop.png': png(40, 30)}, name, False,
+                        lines=(b'backdrop menus', b'color bg #112233'))
     assert bool(pics.draws) == shown
-    st('paint_w', C.c_void_p).value = world.add(world.window(name), 'list_view_set', 'list_view')
-    assert gradient_hook(fw, [rgba(0)])[0][0] == (0 if shown else rgba(0))
+    st('paint_w', C.c_void_p).value = world.add(world.top, 'list_view_set', 'list_view')
+    assert gradient_hook(fw, [rgba(0)])[0][0] == (0 if shown else rgba(0x112233))
+
+
+@pytest.mark.parametrize('lines, behind_settings', [((b'backdrop menus',), False), ((), True)])
+def test_homes_backdrop_follows_the_list_through_settings_and_return(fw, card, st, world, lines, behind_settings):
+    from test_coverflow import Home
+    picked(fw, card, {'backdrop.png': png(40, 30)}, lines=(b'color bg #112233', *lines))
+    home = fw.var('coverflow_home__home', Home)
+    home.win = world.window('home_page')
+    home.list = world.add(home.win, 'list_view_home', 'list_view')
+    home.sets = world.add(home.win, 'list_view_homeset', 'list_view')
+    world[home.sets].visible = 0
+    canvas, pics = Canvas(fw), Pictures(fw, card)
+
+    def check(view, shown):
+        assert world[view].visible
+        pics.draws.clear()
+        paint_bg(fw, home.win, canvas)
+        assert bool(pics.draws) == shown
+        st('paint_w', C.c_void_p).value = view
+        assert gradient_hook(fw, [rgba(0)])[0][0] == (0 if shown else rgba(0x112233))
+
+    check(home.list, True)
+    world.invalid.clear()
+    fw.fn('coverflow_home__home_settings', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    check(home.sets, behind_settings)
+    assert fw.fn('coverflow_home_back', C.c_int, C.c_void_p)(home.win)
+    check(home.list, True)
+    # The wallpaper extends below the list. Both swaps must repaint the whole window.
+    assert world.invalid.count((home.win, None)) == (0 if behind_settings else 2)
+    world[home.list].visible = 0
+    home.lib = world.add(home.win, 'list_view_homelib', 'list_view')
+    check(home.lib, True)
 
 
 def test_now_playing_has_the_backdrop_then_its_picture(fw, card, st, world):

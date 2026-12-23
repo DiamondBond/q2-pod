@@ -842,9 +842,8 @@ int headset_button_test(int code) {
     return 1;
 }
 
-/* Stock names each button by its original index. Keep the switch, Scan now (4) and all the
- * device groups in order, then Options. The radio's own timer rebuilds this page on every
- * search or link change. */
+/* Stock names each button by its original index. Put Options between the switch and Scan now
+ * (4) each time the radio rebuilds the list on a search or link change. */
 int ringnav_btrows(widget_t *win, void *ctx) {
     int result = stock_btrows_trampoline(win, ctx);
     if (!win || !g_bluetoothflag) return result;
@@ -855,6 +854,7 @@ int ringnav_btrows(widget_t *win, void *ctx) {
     widget_set_text_utf8(label, tr("Bluetooth Options"));
     widget_t *item = P(P(label, W_PARENT), W_PARENT);
     widget_resize(item, I(item, W_W), 78);
+    widget_restack(item, 1);
     return result;
 }
 

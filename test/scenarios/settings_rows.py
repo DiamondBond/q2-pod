@@ -225,10 +225,10 @@ for clock,hooked in (((22,0),True),((6,59),True),((7,0),False),('localtime',Fals
     m,fb,end=tint_machine({'NIGHTSHIFT':'2'},clock=clock); m.call(address=payload_syms['night_paint'],args=(m.canvas,0,0,0),gap=0)
     assert (m.get(m.lcd+0x7c)==payload_syms['night_end'])==hooked,clock
 passed()
-# Keep the switch, Scan now and both device lists in stock order. Options wraps from the switch.
+# Options sits between the switch and Scan now, above both device lists.
 m,rows,texts,icons,click=settings_page('btrows','scroll_view_bluetooth',stock_rows=7)
 assert texts()==['Bluetooth Options'] and m.get(rows[0]+O['W_H'])==78
-assert m.nodes[m.settings_view]['children']==[m.entries[0],*m.entries[4:],rows[0]]
+assert m.nodes[m.settings_view]['children']==[m.entries[0],rows[0],*m.entries[4:]]
 f,bt_sub=m.handler(m.nodes[rows[0]]['children'][0],O['EVT_CLICK'])
 assert f==payload_syms['display_open']
 # Bluetooth Options uses Display's page. Stock builds Quality, and the four switches keep their keys.

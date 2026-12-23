@@ -2228,7 +2228,7 @@ def bluetooth_options(fw, ui, win, view):
 
 
 @pytest.mark.parametrize('bt, count', [(0, 1), (1, 5), (1, 9)])
-def test_bluetooth_leaves_the_switch_scan_and_device_groups_ahead_of_options(fw, bt, count):
+def test_bluetooth_puts_options_between_the_switch_and_scan_now(fw, bt, count):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', count, row_h=78)
     fw.mock('stock_btrows_trampoline', build)
     g(fw, 'g_bluetoothflag', bt)
@@ -2236,8 +2236,9 @@ def test_bluetooth_leaves_the_switch_scan_and_device_groups_ahead_of_options(fw,
     if not bt:
         assert [r.name for r in view.children] == ['s0']
         return
-    assert [r.name for r in view.children[:-1]] == ['s0', *[f's{i}' for i in range(4, count)]]
-    options = view.children[-1]
+    switch_row, options, scan, *devices = view.children
+    assert switch_row.name == 's0' and scan.name == 's4'
+    assert [r.name for r in devices] == [f's{i}' for i in range(5, count)]
     assert ui.text(label_of(options)) == 'Bluetooth Options' and options.box[3] == 78
     assert any(c.props.get('image') == 'list_into' for c in options.walk())
 

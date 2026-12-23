@@ -419,11 +419,12 @@ static void paint_mask(widget_t *w, canvas_t *canvas, const struct cover_mask *m
         tp_blit(canvas, b, 0, 0, bw, bh, x + (ww - bw) / 2, y + (wh - bh) / 2);
     }
 }
-/* Keep the same ground under the window and its lists. */
+/* Settings shares Home's window. Keep the same ground under the window and its visible list. */
 static int backdrop(widget_t *w) {
-    return pictures()[PIC_BACKDROP] &&
-           (!card_theme_menu_backdrop() || named_in("home_page\0localmusic_page\0sysset_page\0",
-                                                    widget_get_prop_str(w, "name", "")));
+    if (!pictures()[PIC_BACKDROP]) return 0;
+    if (!card_theme_menu_backdrop()) return 1;
+    return named_in("home_page\0localmusic_page\0", widget_get_prop_str(w, "name", "")) &&
+           !coverflow_home_settings(w);
 }
 /* A solid corner painted in the cover's sampled colour would show over the picture.
  * A mask, when supplied, already gives the art its shape. */

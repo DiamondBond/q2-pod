@@ -1060,6 +1060,8 @@ static void home_width(widget_t *w, int outer, int inner, int x, int end, int de
 void home_show(widget_t *w, int on) {
     widget_set_visible(w, on, 0);
     widget_set_sensitive(w, on);
+    /* Opening or closing Settings also changes the backdrop below the list. */
+    if (w == home.sets && card_theme_menu_backdrop()) widget_invalidate_force(home.win, 0);
 }
 
 /* Stored HOME=0/1/2 is Split/Full/Carousel in every theme: Split halves the screen, the art in the
@@ -1245,6 +1247,10 @@ void coverflow_home_top(void) {
 }
 
 int coverflow_home_main(void) { return !home_open(); }
+
+int coverflow_home_settings(widget_t *win) {
+    return win == home.win && home.sets && widget_get_visible(home.sets);
+}
 
 /* Classic's bar title on Home (status_bar.c bar_title_sync). */
 const char *coverflow_home_title(void) {
