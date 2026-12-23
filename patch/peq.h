@@ -601,6 +601,9 @@ int night_on(void), night_kelvin(void); /* night_on: 0 Off, 1 On, 2 Auto */
  * Mode's. */
 int auto_time(int i), auto_within(int light, int minute);
 void auto_set(int i, int minute);
+/* crossfade.c: the settings that share its slider page, by the ctx their rows open xfade_open with;
+ * XFADE_AUTO + i is auto_time(i)'s */
+enum { XFADE_LENGTH, XFADE_WHEEL, XFADE_RESUME, XFADE_NIGHT, XFADE_AUTO };
 void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),
     night_clock(int dark);

@@ -1054,7 +1054,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
     if (sub == PLAY_MAIN) {
         static const unsigned char order[] = { 1, 0, 2 }; /* Play Mode, EQ, Gapless */
         reorder(view, order, sizeof order);
-        xfade_row(list_row_into(view, "playset_gapless", xfade_open, (void *)0));
+        xfade_row(list_row_into(view, "playset_gapless", xfade_open, (void *)XFADE_LENGTH));
         xfade_gapless_row(view);
         for (int i = PLAY_RESUME; i <= PLAY_LIBRARY; ++i)
             widget_set_text_utf8(list_row_into(view, groups[i].icon, playset_open, (void *)(long)i),
@@ -1062,7 +1062,7 @@ int ringnav_audioset(widget_t *win, void *ctx) {
     } else if (sub == PLAY_RESUME) {
         static const unsigned char order[] = { 0, 2, 1,
                                                3 }; /* Resume Songs after Memory Playback */
-        resume_row(list_row_into(view, "playset_memplay", xfade_open, (void *)2));
+        resume_row(list_row_into(view, "playset_memplay", xfade_open, (void *)XFADE_RESUME));
         pod_row(view, POD_ALBUM_SKIP, "playset_folderjump");
         reorder(view, order, sizeof order);
     } else if (sub == PLAY_VOLUME) {
@@ -1616,17 +1616,17 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_NIGHT) { /* Night Shift's slider page, then its Auto's two hours' */
-        night_row(list_row_into(view, "display_backlight", xfade_open, (void *)3));
-        auto_row(list_row_into(view, "display_backlight", xfade_open, (void *)4), 0);
-        auto_row(list_row_into(view, "display_backlight", xfade_open, (void *)5), 1);
+        night_row(list_row_into(view, "display_backlight", xfade_open, (void *)XFADE_NIGHT));
+        auto_row(list_row_into(view, "display_backlight", xfade_open, (void *)XFADE_AUTO), 0);
+        auto_row(list_row_into(view, "display_backlight", xfade_open, (void *)(XFADE_AUTO + 1)), 1);
         return result;
     }
     if (sub == DISPLAY_LIGHT) { /* Light Mode's switch and its Auto times */
         light_row = list_row(view, "system_display", setting_click, (void *)SETTING_LIGHT);
         widget_on(light_row, EVT_DESTROY, setting_gone, light_row);
         setting_text(SETTING_LIGHT);
-        auto_row(list_row_into(view, "system_display", xfade_open, (void *)6), 2);
-        auto_row(list_row_into(view, "system_display", xfade_open, (void *)7), 3);
+        auto_row(list_row_into(view, "system_display", xfade_open, (void *)(XFADE_AUTO + 2)), 2);
+        auto_row(list_row_into(view, "system_display", xfade_open, (void *)(XFADE_AUTO + 3)), 3);
         return result;
     }
     if (sub == DISPLAY_COVERFLOW) {
@@ -1717,7 +1717,7 @@ int ringnav_display(widget_t *win, void *ctx) {
         for (unsigned i = 0; i < sizeof hides; ++i) pod_row(view, hides[i], "system_display");
         return result;
     }
-    wheel_row(list_row_into(view, "system_display", xfade_open, (void *)1));
+    wheel_row(list_row_into(view, "system_display", xfade_open, (void *)XFADE_WHEEL));
     pod_rows(win, "scroll_view_display", POD_HOLD_HOME, 1, hold_icon);
     widget_set_text_utf8(
         list_row_into(view, "playset_folderjump", display_open, (void *)DISPLAY_CENTRE_RETURN),
