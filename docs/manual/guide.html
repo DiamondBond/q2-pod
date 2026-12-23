@@ -485,6 +485,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Disc numbers</b> show as <b>Disc 1</b>, <b>Disc 2</b> and so on at the first song of each disc. To hide them, turn off <b>Disc Headings</b> in <a href="#tags-sorting">Playback → Library &amp; Folders → Tags &amp; Sorting</a>.</li>
     <li><b>The Artists list</b> uses Album Artist (default) or Artist (<a href="#tags-sorting">Tags &amp; Sorting</a>). This does not change the albums.</li>
     <li><b>A song shows its genres as its title:</b> start Update Library one time. A playlist shows the previous title until you add the song again.</li>
+    <li><b>Japanese names show a broken character:</b> from Q2 Pod 2.0.8, start Update Library one time to correct them.</li>
   </ul>
   </div>
 
@@ -880,6 +881,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="eqgear">Switch headphones on the same jack</h2>
+  <p>From Q2 Pod 2.0.8, you can save the EQ, output gain and crossfeed for each pair of headphones. Open <b>Playback → EQ</b> and follow these steps for each pair.</p>
   <ol class="steps">
     <li>In <b>Advanced</b>, set up the EQ or choose a saved or imported preset under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Select <b>Output gain</b> to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the Gain setting in Quick Settings. <b>Preamp</b> adjusts the EQ level in dB separately.</li>
@@ -889,7 +891,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p>For example, save <b>Headphones</b> with High gain and crossfeed Off, and <b>IEMs</b> with Low gain and Low crossfeed. Saving leaves playback unchanged.</p>
   <p>Choose a preset in <b>Simple → Presets</b> to switch immediately. In <b>Advanced</b>, load it and select <b>Apply changes</b>. If Advanced EQ is off, turn on <b>Enabled</b> to hear the curve.</p>
   <p>High gain can sound louder at the same volume. Line Out locks gain. The Q2 keeps these choices in the saved preset. The card’s <code>.txt</code> files hold the EQ curve. Switching outputs automatically leaves gain and crossfeed alone.</p>
-  <p>If the EQ changes but the Q2 cannot save gain or crossfeed, check the message at the top. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b>.</p>
+  <p>If the EQ changes but the Q2 cannot save gain or crossfeed, check the message at the top. If gain is still High, turn the volume down before listening. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b> before making another edit. If you left the page or restarted the Q2, choose the preset again.</p>
   </div>
 
   <div class="sec">
@@ -1092,7 +1094,7 @@ TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   <p class="task">To upload your listens:</p>
   <ol class="steps">
     <li>Put the card in the Q2 and open <b>Library</b>. <b>Upload Scrobbles</b> appears when the file has a ListenBrainz token, a Last.fm session key, your own Last.fm API key and secret, or <code>SECRETS=1</code> for a service whose login an app keeps.</li>
-    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads.</li>
+    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads. From Q2 Pod 2.0.8, uploads skip listens dated before October 2002, such as those from before you set the clock.</li>
     <li>Connect to Wi-Fi, then select <b>Upload Scrobbles</b>.</li>
   </ol>
   </div>
