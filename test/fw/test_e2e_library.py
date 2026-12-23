@@ -1238,6 +1238,17 @@ def test_shuffle_songs_plays_each_song_once_a_pass_and_the_next_list_picked_play
     assert [title_of(q, p) for p in q.opened[14:]] == ['Rise', 'Fall'] and q.status == STOPPED
 
 
+def test_an_albums_own_shuffle_plays_only_its_songs_each_once_a_pass(q2):
+    files, tags = music_card()
+    q = q2(files, tags)
+    q.update()
+    q.albums()
+    q.menu(QM['ALBUM'], ALBUMS, 0, 4, q.rows()[0], QA['SHUFFLE'])
+    q.play_for(9 * SONG - 1)
+    played = [title_of(q, p) for p in q.opened]
+    assert [sorted(played[i:i + 3]) for i in range(0, len(played), 3)] == [['Dawn', 'Dusk', 'Noon']] * 3
+
+
 # Crossfade's fade for the next change, which hciplayer's filter reads from /tmp/q2xfade.
 ECHO = BETA + 'Second/03 Echo.dsf'
 

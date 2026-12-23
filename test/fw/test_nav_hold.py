@@ -2228,6 +2228,23 @@ def test_shuffle_albums_puts_skipping_the_album_first(hold, recs, ui, fw):
     assert hold.menu()[:2] == ['Next Album', 'Previous Album']
 
 
+@pytest.mark.parametrize('by_folder, group, first', [(0, 'Album', 1), (1, 'Folder', 2)])
+def test_the_first_two_rows_play_the_next_album_or_folder_and_the_one_before(hold, recs, ui, fw, mcl, by_folder, group,
+                                                                             first):
+    """Group by says what Shuffle: Albums keeps together, so what these rows name and skip. The queue has two of each:
+    albums P and Q, both with a song in the folders X and Y."""
+    hold.now_playing([recs(path=f'/mnt/mmc/Music/{folder}/{album}.flac', title=album, album=album, artist='A',
+                           album_artist='A', track=track) for track, folder in enumerate('XY', 1) for album in 'PQ'], at=0)
+    assert advanced(fw, 2, by_folder) and advanced(fw, 0, 3)
+    hold.hold()
+    rows = hold.menu()
+    assert rows[:2] + rows[-1:] == [f'Next {group}', f'Previous {group}', f'Group by: {group}']
+    hold.pick(rows[0])
+    assert mcl.pos == first
+    hold.choose(rows[1])
+    assert mcl.pos == 0 and ui.toasts == []
+
+
 def test_a_skip_with_no_other_album_says_so(hold, recs, ui, fw):
     hold.now_playing([song(recs, i) for i in range(3)])
     advanced(fw, 0, 3)
