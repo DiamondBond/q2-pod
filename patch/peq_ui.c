@@ -749,6 +749,108 @@ const char *eq_set(const peq_preset *p, int mode) {
 static void load(eq_state *s);
 static void e3_show(void);
 
+/* Return on a screen under the main one: the screen it was opened from. 0 on the main one. */
+static int step_back(void) {
+    if (ui.screen == HOME) return 0;
+    if (ui.screen == PICK)
+        ui.screen = ui.pick == GAIN ? BAND : HOME;
+    else if (ui.screen == ADJUST)
+        ui.screen = BAND;
+    else if (ui.screen == NAMING)
+        ui.screen = RENAMES;
+    else
+        ui.screen = ui.from_simple || ui.screen == BAND || ui.screen == PRESETS ||
+                            (ui.screen == CONFIRM && ui.previous == HOME)
+                        ? HOME
+                        : PRESETS;
+    return 1;
+}
+
+/* YES on a Confirm screen: the reset, the delete or the save it asked about. */
+static void confirmed(void) {
+    if (ui.previous == HOME) {
+        /* The draft returns to peq_default; On/Off is live state, not part of the edit. */
+        int bypass = ui.draft.bypass;
+        peq_default(&ui.draft);
+        ui.draft.bypass = bypass;
+        follow_auto();
+        ui.name[0] = 0;
+        ui.dirty = 1;
+        snprintf(ui.status, sizeof(ui.status), "%s", tr("Reset; choose Apply to activate"));
+        ui.screen = HOME;
+        return;
+    }
+    ui.screen = ui.previous;
+    if (ui.screen != DELETES) save_candidate(1);
+    /* Saved presets are copies; the active EQ and the editor draft are untouched. */
+    else if (unlink(ui.destination))
+        snprintf(ui.status, sizeof(ui.status), "%s", tr("Delete failed; preset kept"));
+    else
+        snprintf(ui.status, sizeof(ui.status), tr("Deleted %.100s; active EQ unchanged"),
+                 deleting());
+}
+
+/* A list row (ids under 256), by the screen it is on: a band, a picked value, a stock preset, a
+ * slot or a file. b: the open band. */
+static void row_chosen(int id, peq_band *b) {
+    int file = ui.file_page * FILE_PAGE + id - first_file_id();
+    if (ui.screen == HOME && id < PEQ_BANDS) {
+        ui.band = id;
+        ui.channel = 0;
+        ui.screen = BAND;
+    } else if (ui.screen == PICK && id < picks[ui.pick - BALANCE].rows) {
+        /* Preamp's Auto row: the band-edit cut, which later band edits then keep up to date. */
+        *picked() = ui.pick == PREAMP && !id
+                        ? autos()[1]
+                        : picks[ui.pick - BALANCE].first + picks[ui.pick - BALANCE].step * id;
+        if (ui.pick == PREAMP) ui.draft.automatic = id ? 2 : 1, remember_preamp();
+        if (ui.pick == GAIN && !b->enabled)
+            b->enabled = ui.channel ? ui.channel : 1; /* picking a gain is using the band */
+        ui.dirty = 1;
+        ui.screen = ui.pick == GAIN ? BAND : HOME;
+    } else if (ui.screen == STOCKS && id < STOCK_N) {
+        peq_preset p;
+        peq_default(&p);
+        for (int k = 0; k < 10; ++k)
+            p.bands[k].enabled = (p.bands[k].gain = stock_gains[id][k]) != 0;
+        p.automatic = 1; /* load_draft sets the preamp */
+        load_draft(&p, stock_names[id], sizeof(stock_names[id]));
+    } else if (ui.screen == SAVES && id < 10) {
+        snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/Manual %02d.peq", id + 1);
+        ui.candidate = ui.draft;
+        save_candidate(0);
+    } else if (file < ui.count && ui.screen == IMPORTS) {
+        char path[600];
+        peq_error error;
+        snprintf(path, sizeof(path), PEQ_IMPORT "/%s", ui.names[file]);
+        if (!peq_import_file(path, &ui.candidate, &error))
+            snprintf(ui.status, sizeof(ui.status), tr("Line %u: %s"), error.line,
+                     tr(error.reason)); /* peq.c's reasons, marked N_ */
+        else {
+            unsigned n = strlen(ui.names[file]) - 4;
+            snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%.*s.peq", (int)n,
+                     ui.names[file]);
+            save_candidate(0);
+        }
+    } else if (file < ui.count && ui.screen == RENAMES) {
+        snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", ui.names[file]);
+        ui.screen = NAMING;
+    } else if (file < ui.count && ui.screen == DELETES) {
+        snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", ui.names[file]);
+        ui.previous = DELETES;
+        ui.screen = CONFIRM;
+    } else if ((ui.screen == PRESETS || ui.from_simple) && file >= 0 && file < ui.count) {
+        char path[600];
+        snprintf(path, sizeof(path), PEQ_SAVED "/%s", ui.names[file]);
+        peq_preset p;
+        if (peq_load(path, &p))
+            load_draft(&p, ui.names[file], (int)strlen(ui.names[file]) - 4);
+        else
+            snprintf(ui.status, sizeof(ui.status), "%s",
+                     tr("Cannot read preset; settings unchanged"));
+    }
+}
+
 static int action(void *ctx, event_t *event) {
     int id = (int)(long)ctx;
     if (id < 0) return 0; /* display-only rows */
@@ -771,21 +873,10 @@ static int action(void *ctx, event_t *event) {
     /* Band edits keep the preamp on Auto (just enough cut for the boosts) only if it was there. */
     int edit = (id >= ENABLE && id < STEP) || (id < 256 && ui.screen == PICK && ui.pick == GAIN);
     if (id == BACK) {
-        if (ui.screen == HOME) {
+        if (!step_back()) {
             navigator_back();
             return 0;
         }
-        if (ui.screen == PICK)
-            ui.screen = ui.pick == GAIN ? BAND : HOME;
-        else if (ui.screen == ADJUST)
-            ui.screen = BAND;
-        else if (ui.screen == NAMING)
-            ui.screen = RENAMES;
-        else
-            ui.screen = ui.from_simple || ui.screen == BAND || ui.screen == PRESETS ||
-                                (ui.screen == CONFIRM && ui.previous == HOME)
-                            ? HOME
-                            : PRESETS;
     } else if (id == MENU)
         ui.screen = PRESETS;
     else if (id == IMPORT)
@@ -846,89 +937,16 @@ static int action(void *ctx, event_t *event) {
     } else if (id == RESET) {
         ui.previous = HOME; /* asks first: the unsaved band edits cannot be got back */
         ui.screen = CONFIRM;
-    } else if (id == YES && ui.previous == HOME) {
-        /* The draft returns to peq_default; On/Off is live state, not part of the edit. */
-        int bypass = ui.draft.bypass;
-        peq_default(&ui.draft);
-        ui.draft.bypass = bypass;
-        follow_auto();
-        ui.name[0] = 0;
-        ui.dirty = 1;
-        snprintf(ui.status, sizeof(ui.status), "%s", tr("Reset; choose Apply to activate"));
-        ui.screen = HOME;
-    } else if (id == YES) {
-        ui.screen = ui.previous;
-        if (ui.screen != DELETES) save_candidate(1);
-        /* Saved presets are copies; the active EQ and the editor draft are untouched. */
-        else if (unlink(ui.destination))
-            snprintf(ui.status, sizeof(ui.status), "%s", tr("Delete failed; preset kept"));
-        else
-            snprintf(ui.status, sizeof(ui.status), tr("Deleted %.100s; active EQ unchanged"),
-                     deleting());
-    } else if (id == CANCEL)
+    } else if (id == YES)
+        confirmed();
+    else if (id == CANCEL)
         ui.screen = ui.previous;
     else if (id == IMPORT_ALL)
         import_all();
     else if (id == EXPORT)
         export_all();
-    else if (id < 256) {
-        int file = ui.file_page * FILE_PAGE + id - first_file_id();
-        if (ui.screen == HOME && id < PEQ_BANDS) {
-            ui.band = id;
-            ui.channel = 0;
-            ui.screen = BAND;
-        } else if (ui.screen == PICK && id < picks[ui.pick - BALANCE].rows) {
-            /* Preamp's Auto row: the band-edit cut, which later band edits then keep up to date. */
-            *picked() = ui.pick == PREAMP && !id
-                            ? autos()[1]
-                            : picks[ui.pick - BALANCE].first + picks[ui.pick - BALANCE].step * id;
-            if (ui.pick == PREAMP) ui.draft.automatic = id ? 2 : 1, remember_preamp();
-            if (ui.pick == GAIN && !b->enabled)
-                b->enabled = ui.channel ? ui.channel : 1; /* picking a gain is using the band */
-            ui.dirty = 1;
-            ui.screen = ui.pick == GAIN ? BAND : HOME;
-        } else if (ui.screen == STOCKS && id < STOCK_N) {
-            peq_preset p;
-            peq_default(&p);
-            for (int k = 0; k < 10; ++k)
-                p.bands[k].enabled = (p.bands[k].gain = stock_gains[id][k]) != 0;
-            p.automatic = 1; /* load_draft sets the preamp */
-            load_draft(&p, stock_names[id], sizeof(stock_names[id]));
-        } else if (ui.screen == SAVES && id < 10) {
-            snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/Manual %02d.peq", id + 1);
-            ui.candidate = ui.draft;
-            save_candidate(0);
-        } else if (file < ui.count && ui.screen == IMPORTS) {
-            char path[600];
-            peq_error error;
-            snprintf(path, sizeof(path), PEQ_IMPORT "/%s", ui.names[file]);
-            if (!peq_import_file(path, &ui.candidate, &error))
-                snprintf(ui.status, sizeof(ui.status), tr("Line %u: %s"), error.line,
-                         tr(error.reason)); /* peq.c's reasons, marked N_ */
-            else {
-                unsigned n = strlen(ui.names[file]) - 4;
-                snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%.*s.peq", (int)n,
-                         ui.names[file]);
-                save_candidate(0);
-            }
-        } else if (file < ui.count && ui.screen == RENAMES) {
-            snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", ui.names[file]);
-            ui.screen = NAMING;
-        } else if (file < ui.count && ui.screen == DELETES) {
-            snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s", ui.names[file]);
-            ui.previous = DELETES;
-            ui.screen = CONFIRM;
-        } else if ((ui.screen == PRESETS || ui.from_simple) && file >= 0 && file < ui.count) {
-            char path[600];
-            snprintf(path, sizeof(path), PEQ_SAVED "/%s", ui.names[file]);
-            peq_preset p;
-            if (peq_load(path, &p))
-                load_draft(&p, ui.names[file], (int)strlen(ui.names[file]) - 4);
-            else
-                snprintf(ui.status, sizeof(ui.status), "%s",
-                         tr("Cannot read preset; settings unchanged"));
-        }
-    }
+    else if (id < 256)
+        row_chosen(id, b);
     if (edit) { /* ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL and a picked gain */
         ui.dirty = 1;
         follow_auto();
