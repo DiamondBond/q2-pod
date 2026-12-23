@@ -9,6 +9,7 @@ import subprocess
 
 import pytest
 
+import faults
 from conftest import FNV_PRIME, O, Deques, Files, Rows, claim, fnv1a, high_halves, in_fork, libc  # noqa: F401
 
 MAGIC = 0x5132524e
@@ -445,6 +446,40 @@ def test_grouping_and_both_draws_read_each_queue_row_once(fw, player, shuffle):
     assert read == list(range(len(rows)))
     if not shuffle: assert player.cycle() == player.order()
     check_order(player, shuffle, 0)
+
+
+class TestQueueTables(faults.NoRoom):
+    def test_new_modes_and_a_new_queue_of_the_same_size_reuse_the_tables(self, fw, player):
+        # Past SAVE_LIMIT so only the queue tables need memory. Shuffle Songs
+        # swaps the two orders before Shuffle Albums needs the sort space.
+        player.load(player.albums(500, 500))
+        assert player.set(1, ONE_PASS)
+        faults.arm(fw, calloc_from=1)
+        for shuffle in (1, 3, 2, 4, 0):
+            assert player.set(0, shuffle)
+            check_order(player, shuffle, 0)
+        player.s.seen[5] = 1
+        player.load([player.song(b'/m/A', b'A')] * 1000)
+        player.ringnav_load(player.handle, 0, LIBRARY)
+        assert player.s.active and player.seen() == {0}
+        assert player.s.groups[:1000] == [0] * 1000
+        assert not faults.failed(fw)
+
+    def test_resize_releases_the_old_orders_before_allocating_the_new_ones(self, fw, player):
+        live, peak = (fw.var(name, C.c_long) for name in ('q2m_live', 'q2m_peak'))
+        before = live.value
+        player.load(player.albums(1000))
+        assert player.set(0, 1)
+        peak.value = live.value
+        player.load(player.albums(1001))
+        player.ringnav_load(player.handle, 0, LIBRARY)
+        assert player.s.active and player.s.n == 1001
+        assert peak.value == live.value
+        faults.arm(fw, calloc_from=8000)  # fail only the orders, not the smaller tables
+        player.load(player.albums(1002))
+        player.ringnav_load(player.handle, 0, LIBRARY)
+        assert faults.failed(fw) and not player.s.active
+        assert live.value == before
 
 
 @pytest.mark.parametrize('folder', [0, 1])
@@ -3937,13 +3972,14 @@ def test_a_pick_over_advanced_play_groups_once(saved, shuffle):
 
 @pytest.mark.parametrize('other', ['song', 'track', 'size'])
 def test_another_queue_loaded_while_grouping_is_grouped_anew(saved, other):
-    """Only the pick's own queue, entry for entry, at the order's first track, keeps its tables. Loaded while
+    """Only the pick's own queue, entry for entry, at the order's first track, keeps its draw. Loaded while
     s.grouping is set (another start landing during the pick), each of these is grouped anew and started where it
     is loaded, as rebuild(0) starts it: the rows with one song changed (an album of its own then), the same rows
     at another track, and the rows with one more song."""
     rows = saved.albums(3, 3)
     shuffle_pick(saved, rows, 0)
-    before, at, groups = tables(saved), saved.mcl.pos, [saved.s.groups[i] for i in range(6)]
+    rng = saved.fw.var('playback__rng', C.c_uint)
+    before, at, groups = rng.value, saved.mcl.pos, [saved.s.groups[i] for i in range(6)]
     j = max(i for i in range(6) if i != at and groups[i] != i)  # in an album an earlier entry starts
     queue, start = list(rows), at
     if other == 'song':
@@ -3955,7 +3991,7 @@ def test_another_queue_loaded_while_grouping_is_grouped_anew(saved, other):
     saved.s.grouping = 1
     saved.fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)(saved.deques.new(queue), start, 0xf001)
     saved.s.grouping = 0
-    assert tables(saved) != before and saved.s.active == 1 and saved.s.n == len(queue)
+    assert rng.value != before and saved.s.active == 1 and saved.s.n == len(queue)
     assert saved.order()[saved.s.cursor] == start and saved.history() == [start]
     assert other != 'song' or saved.s.groups[j] == j != groups[j]
 

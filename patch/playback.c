@@ -459,18 +459,21 @@ int ringnav_open_preload(void) {
     }
     return stock_open_preload_trampoline();
 }
-static void release(void) {
-    up_next_changed();
-    s.next_valid = 0;
+static void release_orders(void) {
     free(s.order);
     free(s.cycle);
     free(s.groups);
-    free(s.seen);
-    free(s.history);
     free(ids);
     ids = 0;
     s.order = s.cycle = 0;
     s.groups = s.ranks = 0;
+}
+static void release(void) {
+    up_next_changed();
+    s.next_valid = 0;
+    release_orders();
+    free(s.seen);
+    free(s.history);
     s.seen = 0;
     s.history = 0;
     s.n = s.hn = s.cursor = s.npend = 0;
@@ -481,7 +484,7 @@ static void release(void) {
     s.dirty = 1; /* the next save writes a plain snapshot whole */
 }
 /* The hash finds candidate groups. Compare their actual tags or paths to settle collisions.
- * Link just the first row of each group, using one-based indices so calloc gives empty chains. */
+ * Link just the first row of each group, using one-based indices so zero means an empty chain. */
 typedef struct {
     unsigned head, next;
 } group_link;
@@ -582,59 +585,52 @@ static unsigned rec_id(void *r) {
 }
 /* Group repeat plays one album or folder, the only repeat that reads groups (upcoming). */
 static int category_repeat(void) { return s.repeat == 1 || s.repeat == 4; }
+/* An edit has already resized the played marks and changed s.n. The rank half of
+ * the groups block still starts at the old order length. */
+static int queue_tables(unsigned n, int keep, int grouped) {
+    if (!ids || (unsigned)(s.ranks - s.groups) != n) release_orders();
+    if (!s.seen || n != s.n) {
+        unsigned char *seen = calloc(n + 1, sizeof *seen);
+        if (!seen) return 0;
+        if (keep && s.seen) memcpy(seen, s.seen, (s.n < n ? s.n : n) * sizeof *seen);
+        free(s.seen);
+        s.seen = seen;
+    } else if (!keep)
+        memset(s.seen, 0, n * sizeof *s.seen);
+    if (!ids) {
+        /* After a swap either order can hold the grouping sort. A queue_row
+         * fits in an entry on the Q2, but may be larger on a 64-bit host. */
+        unsigned width = sizeof(queue_row) > sizeof(entry) ? sizeof(queue_row) : sizeof(entry);
+        s.order = calloc(n + 1, width);
+        s.cycle = calloc(n + 1, width);
+        s.groups = calloc(n + 1, 2 * sizeof *s.groups);
+        ids = calloc(n + 1, sizeof *ids);
+        if (!s.order || !s.cycle || !s.groups || !ids) return 0;
+        s.ranks = s.groups + n;
+    } else if (grouped)
+        memset(s.order, 0, n * sizeof(group_link));
+    if (!s.history) s.history = calloc(HISTORY_LIMIT, sizeof *s.history);
+    return s.history != 0;
+}
 /* Set up the queue tables before drawing the orders or restoring them from a snapshot. */
 static int group_queue(void *q, int keep) {
     up_next_changed();
     s.next_valid = 0;
     unsigned n = q ? deque_size(q) : 0;
-    if (n > QUEUE_LIMIT) { /* before the tables below take 25 B a song */
-        playback_clear();
-        return 0;
-    }
-    /* The cycle's storage holds the grouping sort first. A queue_row fits in an entry on
-     * the Q2, but may be larger on a 64-bit host. */
-    entry *order = calloc(n + 1, sizeof *order),
-          *cycle =
-              calloc(n + 1, sizeof(queue_row) > sizeof(entry) ? sizeof(queue_row) : sizeof(entry));
-    unsigned short *groups = calloc(n + 1, 2 * sizeof *groups);
-    /* Inserts and deletes already remapped the played marks to the new size. The history
-     * has a fixed capacity, even when changing queues. */
-    int reuse = keep && n == s.n;
-    unsigned char *seen = reuse ? s.seen : calloc(n + 1, sizeof *seen);
-    if (!s.history) s.history = calloc(HISTORY_LIMIT, sizeof *s.history);
-    unsigned *id = calloc(n + 1, sizeof *id);
-    if (!order || !cycle || !groups || !seen || !s.history || !id) {
-        free(order);
-        free(cycle);
-        free(groups);
-        if (!reuse) free(seen);
-        free(id);
+    int grouped = s.shuffle != 1 || category_repeat();
+    if (n > QUEUE_LIMIT || !queue_tables(n, keep, grouped)) {
         playback_clear(); /* every caller ends advanced play: no older queue's snapshot stays */
         return 0;
-    }
-    free(s.order);
-    free(s.cycle);
-    if (s.groups) free(s.groups); /* the guard keeps clang-tidy's analyzer from losing s.n */
-    free(ids);
-    ids = id;
-    s.order = order;
-    s.cycle = cycle;
-    s.groups = groups;
-    s.ranks = groups + n;
-    if (!reuse) {
-        if (keep) memcpy(seen, s.seen, (s.n < n ? s.n : n) * sizeof *seen);
-        free(s.seen);
-        s.seen = seen;
     }
     s.n = n;
     if (!keep) s.hn = 0;
     /* Shuffle Songs needs groups only for group repeat. Otherwise borrow both empty orders
      * for the group lookup and the records. Only modes that keep track order need a sort. */
-    queue_row *rows = s.shuffle == 1 && !category_repeat() ? 0 : (void *)cycle;
+    queue_row *rows = grouped ? (void *)s.cycle : 0;
     for (unsigned i = 0; i < n; ++i) {
         void *r = deque_at(q, i);
-        id[i] = rec_id(r);
-        groups[i] = (unsigned short)(rows ? group_index((void *)order, rows, i, r) : i);
+        ids[i] = rec_id(r);
+        s.groups[i] = (unsigned short)(rows ? group_index((void *)s.order, rows, i, r) : i);
         if (rows) rows[i] = (queue_row){ r, i };
     }
     if (rows && (!s.shuffle || s.shuffle == 3)) {
@@ -678,7 +674,7 @@ static int rebuild(int keep) {
     if (at < n) {
         if (!keep) history(at);
         int pin = keep == 2 || (keep && s.shuffle == 1);
-        unsigned current = pin && s.shuffle < 2 ? 0 : order_find(0, at);
+        unsigned current = !s.shuffle ? s.ranks[at] : pin && s.shuffle == 1 ? 0 : order_find(0, at);
         if (s.shuffle >= 2) {
             /* make_order leaves each category in one run. Move only that run and the
              * tracks before it to finish the current category first in a group shuffle. */
