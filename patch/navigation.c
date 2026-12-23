@@ -1895,6 +1895,52 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
  * Row paint and ringnav_paint
  **************************************************************************************************/
 
+/* A prompt's lit cell itself, not nudged; the row and place kept as paint_selection keeps them. */
+static void paint_confirm_cell(canvas_t *canvas, widget_t *w, int form, int i) {
+    widget_t *e = g_menu.at[i];
+    rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
+    if (flat_dialogs())
+        confirm_lit(canvas, &cell);
+    else if (form == FORM_TRAY) {
+        /* The tray's lit cell: an outer ring. */
+        rect_t ring = { cell.x - 1, cell.y - 1, cell.w + 2, cell.h + 2 };
+        round_ring(canvas, &ring, 7, 0x77000000u);
+        lit_rows(canvas, &cell, ROUND_LEFT | ROUND_RIGHT);
+    } else
+        pale_lit(canvas, &cell, !i);
+    st.sel_w = w;
+    st.sel_row = i;
+    st.sel_y = cell.y + cell.h / 2;
+}
+
+/* Classic's full-width band over r. */
+static void paint_band(canvas_t *canvas, const scheme_t *S, const rect_t *r) {
+    int lid = !!S->sel_top, tall = S->sel_tall_edge && r->h > geom(G_PITCH),
+        edge = tall ? 2 : !!S->sel_edge;
+    if (tall) paint_stops(canvas, r->x, r->y, r->w, r->h, S->sel); /* its lines go over them */
+    if (lid) bar_rect(canvas, RGBA(S->sel_top), r->x, r->y, r->w, 1);
+    if (tall && S->sel_tall_top) bar_rect(canvas, RGBA(S->sel_tall_top), r->x, r->y + lid, r->w, 1);
+    if (!tall) paint_stops(canvas, r->x, r->y + lid, r->w, r->h - lid - edge, S->sel);
+    if (tall) {
+        bar_rect(canvas, RGBA(S->sel_tall_edge), r->x, r->y + r->h - 2, r->w, 1);
+        bar_rect(canvas, RGBA(S->sel_tall_line), r->x, r->y + r->h - 1, r->w, 1);
+    } else if (edge) {
+        bar_rect(canvas, RGBA(S->sel_edge), r->x, r->y + r->h - 1, r->w, 1);
+    }
+}
+
+/* More's Speed row over its band: cells on the paper, the wheel's (speed_cell, at cell) framed. */
+static void paint_speed_cells(canvas_t *canvas, widget_t *speed_cell, const rect_t *cell) {
+    widget_t *button = P(speed_cell, W_PARENT);
+    for (unsigned c = 0, n = widget_count_children(button); c < n; ++c) {
+        widget_t *e = widget_get_child(button, c);
+        if (!speed_stop(e) || !widget_get_visible(e)) continue;
+        rect_t plate = { cell->x + I(e, W_X) - I(speed_cell, W_X), cell->y, I(e, W_W), cell->h };
+        fill_box(canvas, &plate, RGBA(0), SEL_RADIUS); /* black in stock's terms: the paper */
+    }
+    frame_box(canvas, cell, 0xffffffff, SEL_RADIUS);
+}
+
 /* Load and settle the painted surface's selection, then draw it behind the rows: Minimal's card
  * (a dot on Home), Modern's full-width accent bar (SEL_BAR) or Classic's stops band (SEL_STOPS). */
 static void paint_selection(widget_t *w, canvas_t *canvas) {
@@ -1938,21 +1984,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     unsigned stroke_color = (unsigned)I(lcd, LCD_STROKE_COLOR);
     if (!clip_surface(canvas, &g_menu, &old)) return;
     int form = g_menu.kind == 4 ? confirm_form(g_menu.w) : FORM_NONE;
-    if (form) { /* the cell itself, not nudged */
-        widget_t *e = g_menu.at[i];
-        rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
-        if (flat_dialogs())
-            confirm_lit(canvas, &cell);
-        else if (form == FORM_TRAY) {
-            /* The tray's lit cell: an outer ring. */
-            rect_t ring = { cell.x - 1, cell.y - 1, cell.w + 2, cell.h + 2 };
-            round_ring(canvas, &ring, 7, 0x77000000u);
-            lit_rows(canvas, &cell, ROUND_LEFT | ROUND_RIGHT);
-        } else
-            pale_lit(canvas, &cell, !i);
-        st.sel_w = w;
-        st.sel_row = i;
-        st.sel_y = cell.y + cell.h / 2;
+    if (form) {
+        paint_confirm_cell(canvas, w, form, i);
         stock_canvas_set_fill_color(canvas, fill_color);
         stock_canvas_set_stroke_color(canvas, stroke_color);
         canvas_set_clip_rect(canvas, &old);
@@ -2018,20 +2051,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         else if (painter == SEL_STOPS && pill) {
             ui_ink_raw(1); /* As on the square band, Graphite stays dark on paper. */
             fill_box(canvas, &bar, RGBA(S->tones[0]), pill);
-        } else if (painter == SEL_STOPS) { /* Classic's full-width band */
-            int lid = !!S->sel_top, tall = S->sel_tall_edge && r.h > geom(G_PITCH),
-                edge = tall ? 2 : !!S->sel_edge;
-            if (tall) paint_stops(canvas, r.x, r.y, r.w, r.h, S->sel); /* its lines go over them */
-            if (lid) bar_rect(canvas, RGBA(S->sel_top), r.x, r.y, r.w, 1);
-            if (tall && S->sel_tall_top)
-                bar_rect(canvas, RGBA(S->sel_tall_top), r.x, r.y + lid, r.w, 1);
-            if (!tall) paint_stops(canvas, r.x, r.y + lid, r.w, r.h - lid - edge, S->sel);
-            if (tall) {
-                bar_rect(canvas, RGBA(S->sel_tall_edge), r.x, r.y + r.h - 2, r.w, 1);
-                bar_rect(canvas, RGBA(S->sel_tall_line), r.x, r.y + r.h - 1, r.w, 1);
-            } else if (edge) {
-                bar_rect(canvas, RGBA(S->sel_edge), r.x, r.y + r.h - 1, r.w, 1);
-            }
+        } else if (painter == SEL_STOPS) {
+            paint_band(canvas, S, &r);
         } else if (pressed) {
             fill_box(canvas, &bar, RGBA(mix(S->tones[0], 0, 1, 5)), pill);
         } else {
@@ -2049,29 +2070,18 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         else
             fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
     }
-    if (home) {
-        if (mark == HOME_MARK_DOT || (!mark && !band)) {
-            unsigned mc = card_theme_home_mark_color();
-            int size = HOME_DOT + 2 * pressed;
-            rect_t dot = { HOME_DOT_X - pressed, r.y + (r.h - size) / 2, size, size };
-            if (!mc && band && st.sel_accent) mc = sel_text(S) ?: 0xffffff;
-            if (mc) ui_ink_raw(1);
-            fill_box(canvas, &dot,
-                     mc ? RGBA(mc & 0xffffff) : (S->flags & SCHEME_SEL ? RGBA(S->ink) : 0xffffffff),
-                     size / 2);
-        }
+    if (home && (mark == HOME_MARK_DOT || (!mark && !band))) {
+        unsigned mc = card_theme_home_mark_color();
+        int size = HOME_DOT + 2 * pressed;
+        rect_t dot = { HOME_DOT_X - pressed, r.y + (r.h - size) / 2, size, size };
+        if (!mc && band && st.sel_accent) mc = sel_text(S) ?: 0xffffff;
+        if (mc) ui_ink_raw(1);
+        fill_box(canvas, &dot,
+                 mc ? RGBA(mc & 0xffffff) : (S->flags & SCHEME_SEL ? RGBA(S->ink) : 0xffffffff),
+                 size / 2);
     }
     ui_ink_raw(raw);
-    if (speed) {
-        widget_t *button = P(speed_cell, W_PARENT);
-        for (unsigned c = 0, n = widget_count_children(button); c < n; ++c) {
-            widget_t *e = widget_get_child(button, c);
-            if (!speed_stop(e) || !widget_get_visible(e)) continue;
-            rect_t plate = { cell.x + I(e, W_X) - I(speed_cell, W_X), cell.y, I(e, W_W), cell.h };
-            fill_box(canvas, &plate, RGBA(0), SEL_RADIUS); /* black in stock's terms: the paper */
-        }
-        frame_box(canvas, &cell, 0xffffffff, SEL_RADIUS);
-    }
+    if (speed) paint_speed_cells(canvas, speed_cell, &cell);
     st.sel_w = w;
     st.sel_row = i;
     st.sel_y = r.y + r.h / 2;
