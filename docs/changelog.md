@@ -33,6 +33,7 @@
   - Downloads write to the card in smaller bursts, so music from the card is less likely to stutter while one runs.
   - With Wi-Fi and Bluetooth both off for 30 seconds, the Wi-Fi chip now switches off too, to save battery. Wi-Fi can take a moment longer to connect when you turn it back on.
   - Fixed a freeze that could restart the Q2 when switching Wi-Fi networks with **DLNA** on.
+  - When the Q2’s storage is almost full, a large queue that can’t be saved no longer uses up the last space. Settings, ratings and listening positions can still be saved.
   - Text, icons, covers and wallpapers take less processing time to draw on every screen, especially covers and wallpapers shown at their original size.
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
