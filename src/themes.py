@@ -23,7 +23,7 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "cupertino luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow".split(),
@@ -34,6 +34,8 @@ captions = {
     "modern": "A solid selection bar, coloured icons and square album covers.",
     "classic": "The familiar iPod menus, with a tilted cover and its reflection.",
     "classic-modern": "Classic menus with flat controls and Quick Settings.",
+    "cupertino": "Inter lettering on soft white, with a rose selection and centred album art.",
+    "cupertino-dark": "Inter lettering on charcoal, with a plum selection and centred album art.",
     "dial": "An orange pointer on ivory, with fine dial markings around the cover.",
     "dial-ink": "An ivory pointer and fine dial markings on black.",
     "neo": "Blue on charcoal, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
@@ -142,6 +144,8 @@ def cards(key):
             notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
+        if key in ("cupertino", "cupertino-dark"):
+            notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "neo-light", "oled", "terminus"):
