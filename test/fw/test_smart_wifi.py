@@ -6,14 +6,14 @@ import ctypes as C
 import pytest
 
 import host
-from conftest import Files, O
+from conftest import Config, Files, O
 from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
 from test_nav_library_pages import Up
 from test_nav_painters import Ui, strings  # noqa: F401  the window stack
 from test_navigation import Sa
 from test_netupdate import JOB_INSTALL, NU_RUNNING, Nu, Sh
 from test_onlinematch import Al
-from test_station import Stn
+from test_station import KEY_PLAY, Player, Stn
 from test_streaming import Td
 
 IDLE, POLL, CONNECT = O['SMART_IDLE_MS'], O['SMART_POLL_MS'], O['SMART_CONNECT_MS']
@@ -248,6 +248,39 @@ def test_the_radio_goes_off_after_five_idle_minutes_associated_or_not_and_unsave
     assert q2.saved == []  # config.ini keeps the user's On: a reboot starts with Wi-Fi
     q2.pass_(2 * IDLE)
     assert q2.switched == ['off']  # once, not a toggle each poll
+
+
+def test_a_station_played_again_waits_for_the_link_of_the_radio_it_wakes(q2, fw):
+    """Stopped, a station lets the radio go. Play wakes it, and q2video starts once the link is up; Play again before
+    then ends the wait, and the link brings nothing."""
+    Config(fw, SMARTWIFI=1)
+    Files(fw, {'/tmp/q2-a.stations': b'#Q2STATIONS/1\nhttp://a.example/live\tAlpha\n'})
+    q2video = Player(fw)
+    fw.mock('fw_waitpid', lambda pid, *_: pid * (q2video.keys().count(b'q') == len(q2video.started)))  # on until a q
+    play = fw.fn('media_key', None, C.c_uint)
+
+    def on(ms):
+        for _ in range(ms // POLL):
+            q2.pass_(POLL)
+            fw.fn('station_poll', None)()
+        return len(q2video.started)
+    q2.up()
+    assert fw.fn('stations_play', C.c_int, *[C.c_char_p] * 3)(b'/tmp/q2-a.stations', b'a', b'Radio App') and on(IDLE) == 1
+    play(KEY_PLAY)
+    on(POLL + IDLE)
+    assert q2video.keys() == [b'q'] and q2.switched == ['off']
+    play(KEY_PLAY)
+    assert on(4 * POLL) == 1 and q2.switched == ['off', 'on']
+    q2.up()
+    assert on(POLL) == 2
+
+    play(KEY_PLAY)
+    on(POLL + IDLE)
+    play(KEY_PLAY)
+    on(POLL)
+    play(KEY_PLAY)
+    q2.up()
+    assert on(4 * POLL) == 2 and q2.switched == ['off', 'on'] * 2
 
 
 @pytest.mark.parametrize('link', [False, True])
