@@ -131,7 +131,7 @@ STATUS_PAD = 2
 STATUS_MARGIN = corner_x(7, 16) + STATUS_PAD
 CLOCK_MIN = 105
 CLOCK_TEXT = 70
-# Seven full-width Home rows share one left edge clear of the rounded glass. The payload lays them out
+# Home's full-width rows share one left edge clear of the rounded glass. The payload lays them out
 # at runtime (coverflow_home_layout): Split narrows the list to HOME_SPLIT_W, the art right of it.
 
 
@@ -307,7 +307,7 @@ def artist_tabs(root):
 
 # Home: Carousel's carousel: stock's cards, plus clones of Local Music for Coverflow at index 2 and
 # the Shortcut (rockbox) after Folder, each on its own icons; their
-# images (patch/coverflow.c binds them) are the click targets. Stock translates label_* by name and
+# images (patch/coverflow_home.c binds them) are the click targets. Stock translates label_* by name and
 # ignores these, so their text is literal (the Shortcut's is set at runtime). Local Music's label is
 # literal too, "Library": stock would set label_localmusic's text to small_local ("Local Songs"), a key only
 # Home uses. Each also has its English as tr_text, after it, which a language pack translates (language.c).
@@ -316,8 +316,7 @@ LIBRARY = {'name': 'label_library', 'text': 'Library', 'tr_text': 'Library'}
 
 
 def home_text(row, text):
-    """A literal label's text. Not the Shortcut's tr_text: coverflow_home_layout writes its text, translated, and a
-    language change (the first-boot guide's) would put the tr_text back over it."""
+    """A literal label's text. Not the Shortcut's tr_text: coverflow_home_layout writes its text, translated."""
     return {'text': text} if row == 'rockbox' else {'text': text, 'tr_text': text}
 
 

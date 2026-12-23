@@ -150,7 +150,7 @@ t.word(payload_syms['scan_counts']+4,65536); before=bytes(t.files['/tmp/q2-scan.
 t.word(payload_syms['scan_counts'],1999); t.album_artist('/mnt/mmc/2000.opus')
 assert t.files['/tmp/q2-scan.log']==before and t.files['/tmp/q2-scan-file']==b'/mnt/mmc/2000.opus\n'  # capped
 assert not t.fds and not t.handles; passed()
-# Coverflow's shared folders (coverflow.c folders_shared, one sorted pass): exactly the old rule, an album
+# Coverflow's shared folders (coverflow_art.c folders_shared, one sorted pass): exactly the old rule, an album
 # shares when another album key has a track in its folder, the folder compared whole, so an FNV collision
 # never shares.
 

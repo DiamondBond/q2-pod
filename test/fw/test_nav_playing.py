@@ -1400,7 +1400,7 @@ def test_classics_home_keeps_the_clock_with_time_in_title_on(fw, st, ui):
 LATIN, CYRILLIC, CJK = 'Albums', 'Альбом', '专辑'
 VIETNAMESE = ('Mỹ Anh', 'Tiếng Việt')  # letters with tone marks, past the Latin block
 TITLE_PX = CLASSIC['font_px[ROLE_TITLE]']
-FACES = [b'default', b'bold', b'classic-light']  # navigation.c's font_faces, by FONT_*
+FACES = [b'default', b'bold', b'classic-light']  # theme_fonts.c's font_faces, by FONT_*
 
 
 def first_face(ranges, text):

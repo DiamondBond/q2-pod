@@ -369,9 +369,9 @@ GEOM_RANGES = {
     'search_meta_h': (16, lambda g: g.search_body),
     'toolbar': (0, 1),
 }
-THEME_GEOM_OFF = 4  # offsetof(theme_t, geom), right after name so no field moves it; asserted in navigation.c; test/patch.py pokes it
-THEME_MOTION_OFF = 8  # offsetof(theme_t, motion), right after geom; asserted in navigation.c; test/patch.py pokes it
-SCHEME_MODE_OFF = 5  # offsetof(scheme_t, mode) on MIPS, right after flags; asserted in navigation.c; test/patch.py pokes it
+THEME_GEOM_OFF = 4  # offsetof(theme_t, geom), right after name so no field moves it; asserted in theme_engine.c; test/patch.py pokes it
+THEME_MOTION_OFF = 8  # offsetof(theme_t, motion), right after geom; asserted in theme_engine.c; test/patch.py pokes it
+SCHEME_MODE_OFF = 5  # offsetof(scheme_t, mode) on MIPS, right after flags; asserted in theme_engine.c; test/patch.py pokes it
 
 
 def sets(t):
@@ -939,7 +939,7 @@ def validate(t, name):
         if settings.count(s) > 1:
             err(f'{s} declared twice')
     flat = t['painter[PAINT_PAGES]'] & list(CHOICES['pages.own.painter']).index('flat')
-    if t['art_final'] and t['id'] != 'classic-light' and not flat:  # navigation.c's image hook knows its names alone
+    if t['art_final'] and t['id'] != 'classic-light' and not flat:  # theme_images.c's final_art knows its names alone
         err('pages.own: art_final is for classic-light\'s own images and the flat look\'s only')
     if (t['qs_ground'] or t['date_gap']) and not flat:
         err('pages.quick.light_ground and pages.date.gap are the flat look\'s')
@@ -1006,7 +1006,7 @@ def validate(t, name):
             err('scheme.paper: must be lighter than ink')
     if 'SETTING_LIGHT' in settings and any(s['mode'] for s in t['schemes']):
         err('light: a scheme with its own mode has no Light Mode option')
-    shelf = t['cf.top'] + 160 + t['cf.reflect']  # 160: coverflow.c's ART_SIZE
+    shelf = t['cf.top'] + 160 + t['cf.reflect']  # 160: coverflow.h's ART_SIZE
     if shelf > t['cf.view_h']:
         err(f"coverflow.shelf: top + 160 + reflect = {shelf} exceeds {t['cf.view_h']}")
     near = 80 * math.sin(math.radians(t['cf.tilt']))  # half a side cover's width turned toward the eye
@@ -1091,7 +1091,7 @@ def c_name(t):
 
 
 def theme_keys(themes):
-    """The themes' own IPOD keys in read order, after the payload's thirteen: each theme's own accent key and own
+    """The themes' own IPOD keys in read order, after the payload's own: each theme's own accent key and own
     options, theme then declaration order, each key once. key -> (value count, default, the own option or None
     for an accent key)."""
     keys = {}

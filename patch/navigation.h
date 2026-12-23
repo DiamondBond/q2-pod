@@ -239,7 +239,7 @@ typedef struct {
         raw_ink,                             /* a final colour's draw: ui_ink leaves it alone */
         geom;             /* the geometry set theme_boot wrote; 0, SET0, until then */
     int own[THEME_KEYS];  /* the themes' own keys' values (theme_keys[], tools/theme.py), read after
-                             the thirteen */
+                             the payload's */
     int card_page;        /* a card theme's page (card_theme_load): 0 none, 1 dark, 2 light */
     int card_rules;       /* the pages a card theme's rules reach (card_rules_used): 1 << CARD_* */
     widget_t *sel_accent; /* the row on a coloured selection, for Light Mode's ink */
