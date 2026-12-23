@@ -326,14 +326,16 @@ case $name in
     # The one write. The closing boundary goes to the card with the file and is held against what it
     # must be (CR, LF and NUL made visible, as $() drops trailing LFs); a short or wrong ending is a
     # refused upload, never a file with bytes missing or added. dd with no count, from /dev/null,
-    # then cuts it off: a truncate to the seek, no copy. A rename within the card puts the file in
-    # place, so a reader never sees a half-written file, and a failed write leaves none under its name.
+    # then cuts it off: a truncate to the seek, no copy, and conv=fsync waits until the file is on the
+    # card, so power lost after the rename can't leave its name on bytes never written. A rename within
+    # the card puts the file in place, so a reader never sees a half-written file, and a failed write
+    # leaves none under its name.
     head -c "$rest" > "$out" || fail 507 Full          # a write error here means the card filled
     fsize "$out"; [ "$sz" = "$rest" ] || fail 400 Bad  # the client stopped short
     vis() { tr '\r\n\0' '\1\2\3'; }
     eol=$(printf '\1\2')
     [ "$(tail -c "$slen" "$out" | vis)" = "$eol$bb--$eol" ] || fail 400 Bad
-    dd if=/dev/null of="$out" bs=1 seek="$((rest - slen))" 2>/dev/null || fail 500 Fail
+    dd if=/dev/null of="$out" bs=1 seek="$((rest - slen))" conv=fsync 2>/dev/null || fail 500 Fail
     fsize "$out"; [ "$sz" = "$((rest - slen))" ] || fail 500 Fail
     # The destination's checks again, now that the bytes are in: they came at the client's pace, and
     # meanwhile a hidden entry may have taken this name (on FAT a new one answers to its short name), as
@@ -344,6 +346,11 @@ case $name in
     firmware "$dir" "$fname" && fail 400 Bad
     [ -d "$dest" ] && fail 400 Bad
     mv -f -- "$out" "$dest" 2>/dev/null || fail 500 Fail
+    # FAT writes a renamed file's size and first cluster later than its name: for most of a minute a
+    # power cut could leave a new file empty, or an older one's name on data already freed. So the page
+    # hears "done" only after this. All of the card, as a folder made above and the work folder count
+    # too: a work name left there shares the file's data, and the next upload's reaping would free it.
+    sync
     emit 'Content-type: application/json; charset=utf-8'; crlf
     printf '{"files":[{"name":"%s"}]}' "$(json_escape "$fname")"
     ;;

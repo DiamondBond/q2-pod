@@ -44,7 +44,7 @@ rm -rf /mnt/mmc/* /mnt/mmc/.[!.]* 2>/dev/null
 # (notably NO bare `stat`), so a reliance on a tool the device lacks fails here too.
 BB=$(command -v busybox)
 DEV=/tmp/devbin; rm -rf "$DEV"; mkdir -p "$DEV"
-for a in sh ash sed tr grep awk tail head cat ls date mkdir rm rmdir mv cut printf dd wc mountpoint realpath busybox; do ln -sf "$BB" "$DEV/$a"; done
+for a in sh ash sed tr grep awk tail head cat ls date mkdir rm rmdir mv cut printf dd wc sync mountpoint realpath busybox; do ln -sf "$BB" "$DEV/$a"; done
 DEVPATH="$DEV"
 # The transfer page's own request, as thttpd passes it: Host cut at its ':', the port apart, the page as
 # Referer. Every request below sends this unless a case sets TH or TR; PAGE_ENV is it for the env -i calls.
@@ -418,6 +418,35 @@ mp /tmp/mp_w4 ----q2w4 /mnt/mmc/ Arrived.txt UPLOADED
 midway /tmp/mp_w4 ----q2w4 'printf EARLIER > /mnt/mmc/Arrived.txt'
 { [ -e /tmp/midway.ran ] && ! refused && leaks '"files"' && [ "$(cat /mnt/mmc/Arrived.txt)" = UPLOADED ]; } && ok "an ordinary file made at an upload's name during it is replaced, as an upload replaces any" || bad "ordinary file made during an upload ($(status), now='$(cat /mnt/mmc/Arrived.txt 2>/dev/null)')"
 rm -rf /mnt/mmc/Arrived*
+
+echo; echo "############ UPLOAD FLUSH: the file is on the card before it replaces another"
+# dd as on a card that answers an fsync with an error: the cut is made, the status is dd's own for that.
+# sync prints what it finds on the card, ahead of the answer if it runs ahead of it
+printf 'old song' > /mnt/mmc/keep.flac; mp /tmp/bsync SY /mnt/mmc keep.flac 'new song'
+synced() { OUT=$(env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME=/upload REQUEST_METHOD=POST CONTENT_TYPE='multipart/form-data; boundary=SY' \
+  CONTENT_LENGTH="$(stat -c %s /tmp/bsync)" $SH -c "dd() { command dd \"\$@\" || return; case \" \$* \" in *' conv=fsync '*) return $1;; esac; }
+    sync() { echo \"synced \$(cat /mnt/mmc/keep.flac), \$(ls /mnt/mmc/.q2upload | wc -l) work files\"; }; . \"\$0\"" "$CGI" < /tmp/bsync 2>/dev/null); }
+synced 1; [ "$(status)" = 500 ] && [ "$(cat /mnt/mmc/keep.flac)" = 'old song' ] && ok "a card that can't flush the upload keeps the old file (500)" || bad "flush failed ($(status)): $(cat /mnt/mmc/keep.flac)"
+[ -z "$(ls /mnt/mmc/.q2upload)" ] && ok "and no work file is left" || bad "work file left: $(ls /mnt/mmc/.q2upload)"
+synced 0; [ -z "$(status)" ] && body | grep -q '"name":"keep.flac"' && [ "$(cat /mnt/mmc/keep.flac)" = 'new song' ] && ok "one that can replaces it" || bad "flush worked ($(status)): $(cat /mnt/mmc/keep.flac)"
+[ "${OUT%%$'\n'*}" = 'synced new song, 0 work files' ] && ok "and the rename is flushed before the page is answered" || bad "rename not flushed first: $OUT"
+if [ "$FS" = vfat ]; then
+  # A power cut: a copy of the image has only what was written to the card by then. $1 is the script's sync.
+  cut_after() {
+    rm -rf /mnt/mmc/Cut; mkdir /mnt/mmc/Cut; printf 'old song' > /mnt/mmc/Cut/old.flac; sync; CUT=
+    for f in Cut/old.flac Cut/New/new.flac; do
+      mp /tmp/bsync SY "/mnt/mmc/${f%/*}" "${f##*/}" 'new song'
+      env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME=/upload REQUEST_METHOD=POST CONTENT_TYPE='multipart/form-data; boundary=SY' \
+        CONTENT_LENGTH="$(stat -c %s /tmp/bsync)" $SH -c "sync() { $1; }; . \"\$0\"" "$CGI" < /tmp/bsync > /dev/null 2>&1
+    done
+    cp "$IMG" /tmp/q2cut.img; mkdir -p /tmp/q2cut; "${root[@]}" mount -t vfat -o loop,ro /tmp/q2cut.img /tmp/q2cut || return
+    for f in Cut/old.flac Cut/New/new.flac; do CUT="$CUT[$(cat "/tmp/q2cut/$f" 2>/dev/null | tr -d '\0')]"; done
+    CUT="$CUT $(ls /tmp/q2cut/.q2upload | wc -l)"; "${root[@]}" umount /tmp/q2cut; rm -rf /tmp/q2cut /tmp/q2cut.img /mnt/mmc/Cut
+  }
+  cut_after :; echo "  NOTE: with no sync, power lost after two uploads leaves (files, work files): $CUT"
+  cut_after 'command sync'; [ "$CUT" = '[new song][new song] 0' ] && ok "power lost after the answer leaves both files whole" || bad "power cut left: $CUT"
+fi
+rm -f /mnt/mmc/keep.flac /tmp/bsync
 
 echo; echo "############ PATH ROBUSTNESS: sibling-prefix, double-encoding, mid-name dot"
 post create '/mnt/mmcEVIL'
