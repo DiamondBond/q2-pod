@@ -971,83 +971,10 @@ static int action(void *ctx, event_t *event) {
 static widget_t *bar(widget_t *page, int x, int w);
 static int e3_touch(void *ctx, event_t *event);
 
-static int render(const void *unused) {
-    ui.timer = 0;
-    if (!ui.page) return 7;
-    stop_timer(&ui.keyboard_timer);
-    /* Release T9 before replacing its editing target, as the search fields do. */
-    if (ui.edit) {
-        ui.edit = 0; /* Ignore blur callbacks from the field being replaced. */
-        input_method_request(input_method(), 0);
-    }
-    if (ui.tab == SIMPLE) { /* the sliders' view, under the tabs */
-        ui.view = ui.graph = ui.edit = 0;
-        ui.rendered = -1;
-        widget_destroy_children(ui.page);
-        e3.view = widget_factory_create_widget(widget_factory(), "view", ui.page, 0, 0, 375, e3.h);
-        widget_on(e3.view, EVT_POINTER_DOWN, e3_touch, 0);
-        ui.bar = bar(ui.page, 0, 375);
-        e3_show();
-        return 7;
-    }
-    e3.view = 0;
-    int selection = 0, offset = 0;
-    int height = widget_get_prop_int(ui.page, "h", 320),
-        graph = ui.screen == HOME || ui.screen == BAND;
-    int head = graph * graph_head(), rh = page_h(48);
-    /* Whole rows only, so the last row is never clipped. */
-    int rows = (height - 48) / rh * rh;
-    int fresh = !(ui.view && ui.rendered == ui.screen),
-        reset_back = ui.screen == HOME && ui.rendered == CONFIRM && ui.previous == HOME;
-    if (!fresh) {
-        selection = widget_get_prop_int(ui.view, "_ringnav_index", 0);
-        offset = widget_get_prop_int(ui.view, "yoffset", 0);
-    } else if (ui.screen ==
-               PICK) { /* opens on the nearest row to the current value (Auto if on it), centred */
-        int last = picks[ui.pick - BALANCE].rows - 1;
-        double r =
-            (*picked() - picks[ui.pick - BALANCE].first) / picks[ui.pick - BALANCE].step + 0.5;
-        selection = r < 0 ? 0 : r > last ? last : (int)r;
-        if (ui.pick == PREAMP && on_auto())
-            selection = 0;
-        else if (ui.pick == PREAMP && !selection)
-            selection = 1;
-        offset = selection * rh - (rows - rh) / 2;
-        /* clang-format off */
-        offset = offset < 0 ? 0 : offset > (last + 1) * rh - rows ? (last + 1) * rh - rows : offset;
-        /* clang-format on */
-    } else if (ui.screen == CONFIRM) {
-        /* Cancel, as every confirm opens: a second Centre deletes or replaces nothing */
-        selection = 1;
-    }
-    if (reset_back) selection = 1; /* the Reset to defaults row, where the user was */
-    ui.rendered = ui.screen;
-    ui.edit = 0;
-    widget_destroy_children(ui.page);
-    /* No item_height: stock's layout (0x601434) would give the graph a row's height; the rows are
-     * the theme's high themselves. */
-    widget_t *list = list_view_create(ui.page, 0, 48, 375, rows);
-    /* The theme's default list_view is a light card; stock pages paint theirs black inline. */
-    widget_set_prop_int(list, "style:normal:bg_color", (int)0xff000000u);
-    widget_set_prop_int(list, "style:normal:border_color", 0);
-    widget_t *view = scroll_view_create(list, 0, 0, 375, rows);
-    ui.view = view;
-    widget_set_prop_int(view, "yslidable", 1);
-    widget_set_prop_int(view, "xslidable", 0);
-    widget_set_prop_int(view, "_ringnav_index", ui.tabs && ui.screen == HOME ? -1 : selection);
-    /* The graph heads the list and scrolls off with it. It takes no click, so ringnav's rows, row 0
-     * first, are the ones under it; peq_paint draws it from its own paint, inside the list's clip.
-     * A press on a band's ring drags its gain (graph_touch).
-     */
-    ui.drag = 0; /* a new view, which scrolls */
-    ui.graph =
-        graph ? widget_factory_create_widget(widget_factory(), "view", view, 0, 0, 375, head) : 0;
-    if (graph) {
-        curve();
-        widget_on(ui.graph, EVT_POINTER_DOWN, e3_touch, 0);
-        widget_on(ui.graph, EVT_POINTER_ABORT, e3_touch, 0);
-    }
-    char text[sizeof ui.status], value[96]; /* text holds a status; value a translated Auto */
+/* The open screen's rows into view, rh high each: how many. fresh: the screen just opened; *offset:
+ * 0 when the page of files it was on has gone. */
+static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
+    char text[sizeof ui.status], value[96]; /* value holds a translated Auto */
     int n = 0;
     static const char *const types[] = { N_("Peaking"), N_("Low shelf"), N_("High shelf") };
     /* No Back row: Return steps back on every screen (keyup). */
@@ -1163,7 +1090,7 @@ static int render(const void *unused) {
         int last = ui.count ? (ui.count - 1) / FILE_PAGE : 0;
         if (ui.file_page < 0) ui.file_page = 0;
         if (ui.file_page > last) { /* the card lost the page's files: its last page, from the top */
-            ui.file_page = last, offset = 0;
+            ui.file_page = last, *offset = 0;
             widget_set_prop_int(view, "_ringnav_index", 0); /* set above, from the page that went */
         }
         /* Import all is one tick up from the first file, so a stray Centre imports one file */
@@ -1179,6 +1106,135 @@ static int render(const void *unused) {
     }
     if (ui.screen == STOCKS)
         for (int i = 0; i < STOCK_N; ++i) row(view, n++, tr(stock_names[i]), i);
+    return n;
+}
+
+/* The title bar's words: a message until the next action, else the screen's name, "" on the main
+ * one. */
+static void title_text(char *text, unsigned size) {
+    text[0] = 0;
+    if (ui.status[0])
+        snprintf(text, size, "%s", ui.status);
+    else if (ui.screen == CONFIRM && ui.previous == HOME)
+        snprintf(text, size, "%s", tr("Reset to defaults"));
+    else if (ui.screen == BAND)
+        snprintf(text, size, tr("Band %d"), ui.band + 1);
+    else if (ui.screen == PICK && ui.pick == GAIN)
+        snprintf(text, size, tr("Band %d Gain"), ui.band + 1);
+    else if (ui.screen == PICK)
+        snprintf(text, size, "%s", ui.pick == PREAMP ? tr("Preamp") : tr("Balance"));
+    else if (has_file_rows() && ui.count > FILE_PAGE)
+        snprintf(text, size, tr("Presets %d/%d"), ui.file_page + 1, (ui.count - 1) / FILE_PAGE + 1);
+    else if (ui.screen != HOME && ui.screen != ADJUST && ui.screen != NAMING)
+        snprintf(text, size, "%s", tr("Presets"));
+}
+
+/* The value or name in an edit over the title, after it so a tap reaches the edit, as the
+ * search fields': its bottom (page y 28) clears T9's top (page y 30), so the keyboard neither
+ * covers it nor moves the page. Under T9, as row 0, it showed nothing the user typed and lost
+ * the keys. Action text "done": stock edit_on_event acts on the keyboard's OK only for "done"
+ * (close the keyboard, then EVT_VALUE_CHANGED) or "next". Text input: typed() validates on
+ * Done, as stock's numeric edit rewrites unfinished decimals. */
+static void edit_open(void) {
+    peq_band *b = &ui.draft.bands[ui.band];
+    char s[256]; /* a whole name, as rename_preset reads it */
+    ui.edit = edit_create(ui.page);
+    if (ui.screen == NAMING)
+        snprintf(s, sizeof s, "%.*s", (int)strlen(deleting()) - 4, deleting());
+    else
+        snprintf(s, sizeof s, ui.adjust == QUALITY ? "%.2f" : "%.0f",
+                 ui.adjust == QUALITY ? b->q : b->frequency);
+    widget_set_text_utf8(ui.edit, s);
+    widget_on(ui.edit, EVT_VALUE_CHANGED, ui.screen == NAMING ? named : typed, 0);
+    if (ui.screen == ADJUST)
+        widget_on(ui.edit, EVT_FOCUS, focused, 0);
+    else {
+        /* The name opens with the keyboard up and the cursor where stock's text setter leaves
+         * it, at the end (0x62afd8). Stock's focus otherwise selects it all (an idle,
+         * 0x6263a0), so a key replaced the name. Done confirms an unchanged name too. */
+        widget_set_prop_int(ui.edit, "select_none_when_focused", 1);
+        widget_on(ui.edit, EVT_IM_ACTION, named, 0);
+        widget_set_focused(ui.edit, 1);
+    }
+}
+
+static int render(const void *unused) {
+    ui.timer = 0;
+    if (!ui.page) return 7;
+    stop_timer(&ui.keyboard_timer);
+    /* Release T9 before replacing its editing target, as the search fields do. */
+    if (ui.edit) {
+        ui.edit = 0; /* Ignore blur callbacks from the field being replaced. */
+        input_method_request(input_method(), 0);
+    }
+    if (ui.tab == SIMPLE) { /* the sliders' view, under the tabs */
+        ui.view = ui.graph = ui.edit = 0;
+        ui.rendered = -1;
+        widget_destroy_children(ui.page);
+        e3.view = widget_factory_create_widget(widget_factory(), "view", ui.page, 0, 0, 375, e3.h);
+        widget_on(e3.view, EVT_POINTER_DOWN, e3_touch, 0);
+        ui.bar = bar(ui.page, 0, 375);
+        e3_show();
+        return 7;
+    }
+    e3.view = 0;
+    int selection = 0, offset = 0;
+    int height = widget_get_prop_int(ui.page, "h", 320),
+        graph = ui.screen == HOME || ui.screen == BAND;
+    int head = graph * graph_head(), rh = page_h(48);
+    /* Whole rows only, so the last row is never clipped. */
+    int rows = (height - 48) / rh * rh;
+    int fresh = !(ui.view && ui.rendered == ui.screen),
+        reset_back = ui.screen == HOME && ui.rendered == CONFIRM && ui.previous == HOME;
+    if (!fresh) {
+        selection = widget_get_prop_int(ui.view, "_ringnav_index", 0);
+        offset = widget_get_prop_int(ui.view, "yoffset", 0);
+    } else if (ui.screen ==
+               PICK) { /* opens on the nearest row to the current value (Auto if on it), centred */
+        int last = picks[ui.pick - BALANCE].rows - 1;
+        double r =
+            (*picked() - picks[ui.pick - BALANCE].first) / picks[ui.pick - BALANCE].step + 0.5;
+        selection = r < 0 ? 0 : r > last ? last : (int)r;
+        if (ui.pick == PREAMP && on_auto())
+            selection = 0;
+        else if (ui.pick == PREAMP && !selection)
+            selection = 1;
+        offset = selection * rh - (rows - rh) / 2;
+        /* clang-format off */
+        offset = offset < 0 ? 0 : offset > (last + 1) * rh - rows ? (last + 1) * rh - rows : offset;
+        /* clang-format on */
+    } else if (ui.screen == CONFIRM) {
+        /* Cancel, as every confirm opens: a second Centre deletes or replaces nothing */
+        selection = 1;
+    }
+    if (reset_back) selection = 1; /* the Reset to defaults row, where the user was */
+    ui.rendered = ui.screen;
+    ui.edit = 0;
+    widget_destroy_children(ui.page);
+    /* No item_height: stock's layout (0x601434) would give the graph a row's height; the rows are
+     * the theme's high themselves. */
+    widget_t *list = list_view_create(ui.page, 0, 48, 375, rows);
+    /* The theme's default list_view is a light card; stock pages paint theirs black inline. */
+    widget_set_prop_int(list, "style:normal:bg_color", (int)0xff000000u);
+    widget_set_prop_int(list, "style:normal:border_color", 0);
+    widget_t *view = scroll_view_create(list, 0, 0, 375, rows);
+    ui.view = view;
+    widget_set_prop_int(view, "yslidable", 1);
+    widget_set_prop_int(view, "xslidable", 0);
+    widget_set_prop_int(view, "_ringnav_index", ui.tabs && ui.screen == HOME ? -1 : selection);
+    /* The graph heads the list and scrolls off with it. It takes no click, so ringnav's rows, row 0
+     * first, are the ones under it; peq_paint draws it from its own paint, inside the list's clip.
+     * A press on a band's ring drags its gain (graph_touch).
+     */
+    ui.drag = 0; /* a new view, which scrolls */
+    ui.graph =
+        graph ? widget_factory_create_widget(widget_factory(), "view", view, 0, 0, 375, head) : 0;
+    if (graph) {
+        curve();
+        widget_on(ui.graph, EVT_POINTER_DOWN, e3_touch, 0);
+        widget_on(ui.graph, EVT_POINTER_ABORT, e3_touch, 0);
+    }
+    int n = screen_rows(view, rh, fresh, &offset);
     widget_set_prop_int(view, "virtual_h", head + n * rh);
     /* ringnav keeps the selection above on a view whose row count it already knows. */
     if (ui.screen == PICK || ui.screen == CONFIRM || reset_back)
@@ -1193,51 +1249,10 @@ static int render(const void *unused) {
      * main screen the bar otherwise shows the tabs (peq_paint). */
     widget_t *title = ui.screen == HOME ? bar(ui.page, 0, 375) : bar(ui.page, 8, 359);
     ui.bar = ui.screen == HOME ? title : 0;
-    text[0] = 0;
-    if (ui.status[0])
-        snprintf(text, sizeof(text), "%s", ui.status);
-    else if (ui.screen == CONFIRM && ui.previous == HOME)
-        snprintf(text, sizeof(text), "%s", tr("Reset to defaults"));
-    else if (ui.screen == BAND)
-        snprintf(text, sizeof(text), tr("Band %d"), ui.band + 1);
-    else if (ui.screen == PICK && ui.pick == GAIN)
-        snprintf(text, sizeof(text), tr("Band %d Gain"), ui.band + 1);
-    else if (ui.screen == PICK)
-        snprintf(text, sizeof(text), "%s", ui.pick == PREAMP ? tr("Preamp") : tr("Balance"));
-    else if (has_file_rows() && ui.count > FILE_PAGE)
-        snprintf(text, sizeof(text), tr("Presets %d/%d"), ui.file_page + 1,
-                 (ui.count - 1) / FILE_PAGE + 1);
-    else if (ui.screen != HOME && ui.screen != ADJUST && ui.screen != NAMING)
-        snprintf(text, sizeof(text), "%s", tr("Presets"));
+    char text[sizeof ui.status];
+    title_text(text, sizeof text);
     widget_set_text_utf8(title, text);
-    /* The value or name in an edit over the title, after it so a tap reaches the edit, as the
-     * search fields': its bottom (page y 28) clears T9's top (page y 30), so the keyboard neither
-     * covers it nor moves the page. Under T9, as row 0, it showed nothing the user typed and lost
-     * the keys. Action text "done": stock edit_on_event acts on the keyboard's OK only for "done"
-     * (close the keyboard, then EVT_VALUE_CHANGED) or "next". Text input: typed() validates on
-     * Done, as stock's numeric edit rewrites unfinished decimals. */
-    if (ui.screen == ADJUST || ui.screen == NAMING) {
-        peq_band *b = &ui.draft.bands[ui.band];
-        char s[256]; /* a whole name, as rename_preset reads it */
-        ui.edit = edit_create(ui.page);
-        if (ui.screen == NAMING)
-            snprintf(s, sizeof s, "%.*s", (int)strlen(deleting()) - 4, deleting());
-        else
-            snprintf(s, sizeof s, ui.adjust == QUALITY ? "%.2f" : "%.0f",
-                     ui.adjust == QUALITY ? b->q : b->frequency);
-        widget_set_text_utf8(ui.edit, s);
-        widget_on(ui.edit, EVT_VALUE_CHANGED, ui.screen == NAMING ? named : typed, 0);
-        if (ui.screen == ADJUST)
-            widget_on(ui.edit, EVT_FOCUS, focused, 0);
-        else {
-            /* The name opens with the keyboard up and the cursor where stock's text setter leaves
-             * it, at the end (0x62afd8). Stock's focus otherwise selects it all (an idle,
-             * 0x6263a0), so a key replaced the name. Done confirms an unchanged name too. */
-            widget_set_prop_int(ui.edit, "select_none_when_focused", 1);
-            widget_on(ui.edit, EVT_IM_ACTION, named, 0);
-            widget_set_focused(ui.edit, 1);
-        }
-    }
+    if (ui.screen == ADJUST || ui.screen == NAMING) edit_open();
     widget_invalidate_force(ui.page, 0);
     return 7; /* RET_REMOVE */
 }
