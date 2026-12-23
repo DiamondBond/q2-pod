@@ -24,6 +24,7 @@
   - When **Update All** runs several updates and some don’t finish, the Store tells you how many succeeded, failed or were skipped. Select **Update All** again to retry the remaining updates.
   - After you leave Rockbox, **Crossfade** follows its setting again. Songs on the same album could fade into each other, even with **Crossfade** off, until the Q2 restarted.
   - Before removing a card app, the Store warns that it will delete the app’s data. If removal stops partway through, you can retry from the same row even if another copy is on the card.
+  - Connecting **USB Storage** while **Cover Flow** prepares artwork now stops the work after the current album. Before, the Q2 could keep writing covers to the card while the computer was using it, which can damage files. The rest are made the next time you open Cover Flow.
   - **Export Settings** checks the new backup before replacing the one on the card. If the check fails, the previous backup stays in place.
   - If the library is busy or a temporary read error interrupts **Scan music now**, your existing library stays intact. Run the scan again to pick up changes.
   - **Scan music now** and **Full scan** keep your library and hidden folders if no card is in. Before, a full scan without a card emptied the library.
