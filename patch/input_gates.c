@@ -1,5 +1,6 @@
-/* What every input event passes before the window manager: the wheel, chord and wake gates, a touch
- * whose release went missing, the keys' hold time and the key tone. */
+/* What every input event passes before the window manager: the wheel, chord, Centre + Return and
+ * wake gates, the dimmed screen's touch, a touch whose release went missing, the keys' hold time,
+ * posted keys and the key tone. */
 #include "navigation.h"
 
 /* The window manager's pointer stays "pressed" when a touch's release never reaches it: every tick
@@ -313,9 +314,6 @@ static int remote_key(event_t *e) {
     return 0;
 }
 
-/* window_manager_dispatch_input_event: a card game (addon.c) takes every event but the music's
- * keys of one without the sound or gameview=1, and none while Now Playing is over it, nor a key
- * pressed there, to its release. Every event times ringnav_sleep's idle. */
 int ringnav(void *ctx, event_t *event);
 /* A wheel tick needs a ring frame with pressure within WHEEL_FRESH_MS (wheel_sample stamps it
  * before it posts), and no stop from Return, so a tick with no finger behind it goes no further,
@@ -392,6 +390,9 @@ static int dim_input(unsigned type) {
     return 1;
 }
 
+/* window_manager_dispatch_input_event. Only an event the gates above pass times ringnav_sleep's
+ * idle. A card game (addon.c) takes every event but the music's keys of one without the sound or
+ * gameview=1, and none while Now Playing is over it, nor a key pressed there, to its release. */
 int ringnav_input(widget_t *wm, event_t *e) {
     if (e && dim_input((unsigned)I(e, EVENT_TYPE))) return 0;
     if (e && tick_gate(e)) return 0;

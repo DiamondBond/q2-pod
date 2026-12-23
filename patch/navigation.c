@@ -9,18 +9,18 @@
  * - Paint primitives
  * - Chevrons, letters and marquees
  * - Row paint and ringnav_paint
- * - Tap select, the playing track and seeking
+ * - Tap select and seeking
  * - Geometry sets
- * - Sliders and UI load
+ * - Final colours, USB's eject and UI load
  * - Album tiles
- * - Pressed rows and the bar's title
+ * - Pressed rows and empty pages
  * - Background paint hook
  * - Accent colours
  * - Touch and click dispatch
  * - Boot resume and the Return hold
  * - Play hold, record hashes and class queries
  * - Toast, song lists and page Return
- * - Folders, USB mode and About
+ * - USB mode and the player's start
  * - Long keys and shuffle
  * - Window paint and key press
  * - Setting editors
@@ -715,8 +715,9 @@ static int paint_rows(widget_t *w) {
     return 1;
 }
 
-/* The Theme, Accent or Shortcut picker's rows, while it shows. ponytail: compared, never
- * dereferenced; a picker is its only caller in use. */
+/* The rows of the picker page opened last (settings.c ringnav_display: Theme, Accent, Shortcut and
+ * the like). ponytail: never cleared, so it can be a freed page's: compared, and followed only by
+ * accent_pick.c's refresh, which runs with the Accent page open. */
 widget_t *theme_view __attribute__((section(".scratch")));
 
 /* A row holding stock's "select" check image: a CHOICE picker's current option. */
@@ -1454,10 +1455,9 @@ static int clip_surface(canvas_t *canvas, menu_t *m, rect_t *old) {
     return 1;
 }
 
-/* Text centred in r in the default font at px, in color; text color and alignment are restored,
- * the font is not (stock sets it before its own text). Shared with peq_ui.c and visualizer.c.
- * Right-to-left text goes through AWTK's bidi, as the label it may shadow draws it (bidi_text.c).
- */
+/* Text centred in r in face at px, in color; text color and alignment are restored, the font is not
+ * (stock sets it before its own text). Right-to-left text goes through AWTK's bidi, as the label it
+ * may shadow draws it (bidi_text.c). */
 static void draw_in_face(canvas_t *canvas, const char *face, const unsigned *s, unsigned n,
                          const void *r, unsigned px, unsigned color) {
     unsigned text = (unsigned)I(P(canvas, CANVAS_LCD), LCD_TEXT_COLOR);
@@ -1478,10 +1478,10 @@ unsigned wide_len(const unsigned *s) {
     while (s && s[n]) ++n;
     return n;
 }
+/* draw_in_face in the theme's face, or the system default font. */
 void draw_centred(canvas_t *canvas, const unsigned *s, unsigned n, const void *r, unsigned px,
                   unsigned color) {
     int fpx = (int)px;
-    /* the theme's face, or the system default font */
     const char *face = theme_face(s, (int)n, &fpx);
     draw_in_face(canvas, face, s, n, r, (unsigned)fpx, color);
 }
@@ -2366,7 +2366,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
 }
 
 /***************************************************************************************************
- * Tap select, the playing track and seeking
+ * Tap select and seeking
  **************************************************************************************************/
 
 /* Nearest collected ancestor of a tap: a clickable child selects the row that owns it. */
@@ -2520,11 +2520,6 @@ int ringnav_ab_x(int t) {
     return I(st.np_slider, W_X) + (x - x0) * I(st.np_slider, W_W) / w0;
 }
 
-/* ui_loader_load_widget_with_parent, every window's asset (window_open's): the theme's layout
- * (np_layout(); Centred Now Playing forces NP_CENTRED) picks the page. Stock's own page
- * (tools/ipod.py PLAYING_STOCK) is named playing_page too, which ringnav_playing binds as the iPod
- * one; any opener comes through here. */
-extern widget_t *stock_ui_load_trampoline(const char *name, widget_t *parent);
 /* key: STYLE_KEY bytes. */
 const char *style_key(char *key, const char *state, const char *name) {
     tk_snprintf(key, STYLE_KEY, "style:%s:%s", state, name);
@@ -2532,7 +2527,7 @@ const char *style_key(char *key, const char *state, const char *name) {
 }
 
 /***************************************************************************************************
- * Sliders and UI load
+ * Final colours, USB's eject and UI load
  **************************************************************************************************/
 
 /* A label's final ink, 0xAARRGGBB in its first n states, stored as what Light Mode's style hook
@@ -2586,7 +2581,7 @@ void final_text(canvas_t *canvas, const char *face, const unsigned *s, const voi
                      (RGBA(color & 0xffffffu) & 0xffffffu) | (color & 0xff000000u));
     st.raw_ink = raw;
 }
-/* The dark strip behind Classic's search field (once every dark bar's): its rows and its line,
+/* The dark strip behind Classic's search fields (Search's, t9_box's): its rows and its line,
  * the last of h rows from y: the scheme's dark half in either half, over the bar's own line, with
  * no second one; a flat Status Bar's plain black. Final colours. */
 void dark_bar_rows(canvas_t *canvas, int y, int h) {
@@ -2658,6 +2653,11 @@ static int usb_poll(const void *info) {
 }
 
 static int shutdown_opening;
+/* ui_loader_load_widget_with_parent, every window's asset (window_open's): the theme's layout
+ * (np_layout(); Centred Now Playing forces NP_CENTRED) picks the page. Stock's own page
+ * (tools/ipod.py PLAYING_STOCK) is named playing_page too, which ringnav_playing binds as the iPod
+ * one; any opener comes through here. */
+extern widget_t *stock_ui_load_trampoline(const char *name, widget_t *parent);
 widget_t *ringnav_ui_load(const char *name, widget_t *parent) {
     char path[64]; /* this call's own: a window stock loads inside this one keeps its name */
     /* application_init's first window. theme_boot reads the settings through theme(). */
@@ -2761,7 +2761,7 @@ unsigned sel_text(const scheme_t *S) {
 }
 
 /***************************************************************************************************
- * Pressed rows and the bar's title
+ * Pressed rows and empty pages
  **************************************************************************************************/
 
 /* A list row's touch target: its own (page rows), else a button over its top (the Library's,
@@ -3377,7 +3377,7 @@ int page_keyup(void *ctx, event_t *event) {
 }
 
 /***************************************************************************************************
- * Folders, USB mode and About
+ * USB mode and the player's start
  **************************************************************************************************/
 
 /* usbmode_page_init, as a cable to a computer opens USB mode, before stock unmounts the card for
@@ -3501,16 +3501,16 @@ int ringnav_wm_paint(widget_t *wm) {
     return paint ? paint(wm) : away ? 0 : 0x10; /* RET_BAD_PARAMS, as stock */
 }
 
+/* The keys a list takes: the wheel's ticks and Centre. */
+static int menu_key(unsigned key) {
+    return key == KEY_PREV || key == KEY_NEXT || key == KEY_CENTER;
+}
 /* on_wm_keydown_before_fun. Stock clicks (buzzeer_switch, which reads g_keytone_flag) on the press,
  * before the release moves anything. A wheel press on a page whose release ringnav() takes as row
  * navigation runs the whole stock body with the flag off for that one synchronous call, so its
  * gates and latches still run, and the release clicks when the selection changes. The test reads
  * the tree only: nothing is loaded, selected or restored. Carousels, the pixel-scroll fallback,
  * scrub, the volume and every other key keep the stock click. */
-/* The keys a list takes: the wheel's ticks and Centre. */
-static int menu_key(unsigned key) {
-    return key == KEY_PREV || key == KEY_NEXT || key == KEY_CENTER;
-}
 int ringnav_keydown(void *ctx, event_t *event) {
     unsigned key = event ? (unsigned)I(event, EVENT_KEY) : 0;
     if (ple_key(key, 1) || side_seek(key, 1)) return STOP;

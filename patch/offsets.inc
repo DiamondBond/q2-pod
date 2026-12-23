@@ -1,4 +1,4 @@
-/* Stock V1.39 layout and ABI constants shared by patch/navigation.c and test/patch.py.
+/* Stock V1.39 layout and ABI constants and the payload's shared numbers, for patch/, tools/ and the tests.
  * The test harness parses this file, so a field change cannot leave the mocks behind.
  * Fields marked "same slot" are class-specific views of one offset. */
 #define I(p, o) (*(int *)((char *)(p) + (o)))
@@ -302,8 +302,6 @@ static inline int arc_out(int r, int y) {
 #define HOME_DOT_X 25
 #define HOME_DOT 6
 #define HOME_DOT_GAP 8
-/* Modern's Now Playing progress bar is an NP_BAR_CLASSIC capsule (Minimal's NP_BAR_MINIMAL line, Classic's NP_BAR_IPOD). Minimal's settings icons are grey and list_into
- * MINIMAL_CHEVRON under every accent; its own accent (MINIMAL_ACCENT) fills with MINIMAL_FILL. */
 #define HOME_SPLIT_W 187
 #define LOCALMUSIC_BG 0x538ac0 /* the Library page's EVT_WINDOW_BACKGROUND: stops its play gif's timer */
 #define STREAM_BG 0x544830 /* Streaming's, the same */
@@ -328,6 +326,8 @@ static inline int arc_out(int r, int y) {
 #define HOME_MODERN_ROW 369
 #define HOME_MODERN_TEXT_X 33
 #define HOME_MODERN_LABEL_END 33
+/* Modern's Now Playing progress bar is an NP_BAR_CLASSIC capsule (Minimal's NP_BAR_MINIMAL line, Classic's NP_BAR_IPOD). Minimal's settings icons are grey and list_into
+ * MINIMAL_CHEVRON under every accent; its own accent (MINIMAL_ACCENT) fills with MINIMAL_FILL. */
 #define NP_BAR_CLASSIC 8
 #define NP_BAR_MINIMAL 4
 #define MINIMAL_FILL 0xeeeeec
@@ -742,7 +742,6 @@ static inline int arc_out(int r, int y) {
  * so a query has no second one: SQLite takes an album's name from the last min() or max()'s row. */
 #define ALBUM_DATE "max(case when year between 10000000 and 99999999 then year else (" SONG_YEAR ")*10000 end)"
 #define ALBUM_YEAR "(" ALBUM_DATE "/10000)"
-/* One row per album, as album_cmp tells them apart (coverflow_albums.c; library_lists.c's Era). */
 /* An album group's art track: its lowest disc then track then path, as Coverflow lists it. A bare
  * fileurl would be whichever row SQLite saw last, so an album whose tracks carry different covers
  * showed a random one. Each number is clamped to 0-9999 so its prefix stays four digits (a date as
@@ -751,6 +750,7 @@ static inline int arc_out(int r, int y) {
     "substr(10000+min(max(ifnull(cd_num,0),0),9999),2)||" \
     "substr(10000+min(max(ifnull(track,0),0),9999),2)||fileurl"
 #define ALBUM_TRACK "substr(min(" ALBUM_TRACK_KEY "),9)"
+/* One row per album, as album_cmp tells them apart (coverflow_albums.c; library_lists.c's Era). */
 #define ALBUM_GROUP " group by album COLLATE NOCASE," \
     "ifnull(albumsonger,'') COLLATE NOCASE,case ifnull(albumsonger,'') when '' then rtrim(fileurl,replace(fileurl,'/','')) end"
 #define CLASS_ARTIST_ALBUMS 0xff01 /* an artist's albums (load_localclass_list 0xff11) */

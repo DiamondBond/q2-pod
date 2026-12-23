@@ -229,7 +229,7 @@ typedef struct {
     /* The Display settings, read from config.ini on first use, and the display page's value labels.
      */
     int settings_read, accent, minimal_accent, home, battery, home_app, home_pin,
-        theme,                               /* app rows as last laid out */
+        theme,                               /* home_app, home_pin: the rows as last laid out */
         shortcut, rounded, light, light_day, /* light_day: Auto's answer for now (LIGHT=2) */
         keep_lit,                            /* Smart Awake (#57, keep_lit_poll) */
         np_centred,                          /* Now Playing layout and switches (np_options) */

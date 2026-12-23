@@ -41,8 +41,8 @@ static int np_animating(void) {
  * repaints every window once, so nothing drawn while dark, or only partly, stays on screen until
  * the next input; after a centre press woke it, it also restarts Wake's window for a dropped press
  * (woke_at). With the screen on, a pass idles IDLE_SLEEP_MS once input and window animations have
- * been still for IDLE_MS, except while Now Playing animates or the volume row's push runs (it
- * leaves 5.3 s after the last key). */
+ * been still for IDLE_MS, except while Now Playing animates or a card game is in front
+ * (np_animating), or Cover Flow flips a cover or lands a song (coverflow_turning). */
 static volatile int dark_quiet; /* read by ringnav_dark_usleep on stock's threads */
 int tone_dark;                  /* this pass clicked with the screen off (ringnav_buzzer) */
 int ringnav_dark_usleep(unsigned us) {
