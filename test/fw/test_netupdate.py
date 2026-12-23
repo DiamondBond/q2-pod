@@ -2313,7 +2313,8 @@ class Disk(Card):
                 return 0
             folder = args[args.index('-d') + 1]
             for e in entries:
-                self.files[f'{folder}/{e.filename}'.encode()] = z.read(e)
+                if not e.is_dir():  # unzip -l lists directories, find -type f skips them
+                    self.files[f'{folder}/{e.filename}'.encode()] = z.read(e)
         return self.unpack_fails
 
     def moves(self, into):
@@ -3180,7 +3181,7 @@ def test_an_install_cancelled_while_it_asks_for_the_list_installs_nothing(fw):
                                           (b'name=Foo\nhidden=1\n', None)])  # no row to name
 def test_an_app_installs_into_place_and_removes_without_a_trace(fw, q2app, where):
     card = Disk(fw)
-    store_net(fw, {**FOO, '.foo/q2app': q2app})
+    store_net(fw, {**FOO, '.foo/': b'', '.foo/lib/': b'', '.foo/q2app': q2app})
     s = Store(fw, card)
     s.run()
 
