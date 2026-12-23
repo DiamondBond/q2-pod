@@ -1,5 +1,6 @@
 #include "peq.h"
 #include "card_paths.h"
+#include "card_sync.h"
 #include "offsets.inc"
 
 extern int stock_eq_trampoline(int mode);
@@ -510,7 +511,8 @@ static void import_all(void) {
 /* Every saved preset to the card's /EQ as the text Import reads back (peq_parse): the preamp, the
  * balance as a side's Preamp, and every band, an off one as OFF, under a Channel line where its
  * side changes. A name already on the card (FAT matches it case aside) is kept and counted; a
- * file is written under .tmp and renamed, so a failed write leaves none. Numbers go to 15
+ * file is written under .tmp, renamed and synced under its name, so a failed write leaves none and
+ * the card can come out once the page counts it. Numbers go to 15
  * significant digits (%.15g), so one that needs 16 or 17 comes back to 15 digits.
  * ponytail: Import makes every preamp Auto, so a picked one comes back as Auto with its value; the
  * loop holds the UI thread for every saved preset, a card write, fsync and rename each, with no
@@ -558,11 +560,12 @@ static void export_all(void) {
                 b->enabled ? "ON" : "OFF", (const char *[]){ "PK", "LSC", "HSC" }[b->type],
                 b->frequency, b->gain, b->q);
         }
-        if (blob_io(path, tmp, text, n, 1))
+        if (blob_io(path, tmp, text, n, 1) && sync_file(path))
             ++made;
         else
-            unlink(tmp), ++bad;
+            unlink(tmp), unlink(path), ++bad; /* never left half there: the next export keeps it */
     }
+    if (made) sync_file(PEQ_IMPORT); /* its own entry in the card's root, when mkdir made it */
     snprintf(ui.status, sizeof(ui.status), tr("Exported %u; %u already there; %u failed"), made,
              kept, bad);
 }

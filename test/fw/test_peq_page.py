@@ -67,13 +67,17 @@ class Card:
         fw.mock('fw_fread', self.fread)
         fw.mock('fw_fwrite', self.fwrite)
         fw.mock('fw_fclose', self.fclose)
-        fw.mock('fw_rename', lambda old, new, *_: self.files.__setitem__(C.string_at(new).decode(), self.files.pop(C.string_at(old).decode())))
+        fw.mock('fw_rename', self.rename)
         fw.mock('fw_unlink', lambda path, *_: 0 if self.files.pop(C.string_at(path).decode(), None) is not None else -1)
         self.errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
         fw.mock('fw_access', self.access)
         fw.mock('fw_opendir', self.opendir)
         fw.mock('fw_readdir', lambda d, *_: next(self.dirs[d], 0))
         fw.mock('fw_mkdir', lambda path, *_: self.folders.add(C.string_at(path).decode()))
+
+    def rename(self, old, new, *_):
+        self.files[C.string_at(new).decode()] = self.files.pop(C.string_at(old).decode())
+        return 0
 
     def access(self, path, *_):
         if C.string_at(path).decode() in self.files:
@@ -1087,6 +1091,35 @@ def test_export_then_import_all_gives_the_presets_back(fw):
         for g, w in zip(got.bands[:got.count], want.bands[:want.count]):
             assert (g.enabled, g.type, g.gain) == (w.enabled, w.type, w.gain)
             assert g.frequency == pytest.approx(w.frequency, rel=1e-14) and g.q == pytest.approx(w.q, rel=1e-14)
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_export_counts_a_preset_once_it_is_on_the_card_under_its_name(fw, fails):
+    """The page's "Exported" is when the card comes out. FAT writes a renamed file's first cluster and size with its
+    inode, up to half a minute later, so each file is synced under its name; one that can't be counts as failed and is
+    gone, as the next export keeps any file it finds."""
+    x = b'Q2PEQ02\0' + bytes(default(fw))
+    names = ['Björk', 'Rock 100%']
+    p = page(fw, files={**MOUNTED, **{f'{SAVED}/{n}.peq': x for n in names}}).advanced()
+    events, rename = [], p.card.rename
+    fw.mock('fw_fileno', lambda f, *_: f)
+    def sync(f, *_):
+        path = p.card.open[f][0]
+        events.append(('sync', path))
+        return -(fails and path == f'{IMPORT}/Björk.txt')
+    fw.mock('fw_fsync', sync)
+    fw.mock('fw_rename', lambda old, new, *_: events.append(('rename', C.string_at(new).decode())) or rename(old, new))
+    p.click('Presets', 'Export to SD /EQ')
+    for n in names:
+        file = f'{IMPORT}/{n}.txt'
+        assert [e for e in events if e[1].startswith(file)] == [('sync', file + '.tmp'), ('rename', file), ('sync', file)]
+    assert C.string_at(fw.calls('fw_fopen')[-1][1][0]).decode() == IMPORT  # the folder, new to the card as well
+    assert p.title() == ('Exported 1; 0 already there; 1 failed' if fails else 'Exported 2; 0 already there; 0 failed')
+    assert (f'{IMPORT}/Björk.txt' in p.card.files) == (not fails) and not p.card.open
+    fw.mock('fw_fsync', lambda *_: 0)
+    p.click('Export to SD /EQ')
+    assert p.title() == ('Exported 1; 1 already there; 0 failed' if fails else 'Exported 0; 2 already there; 0 failed')
+    assert all(p.card.files[f'{IMPORT}/{n}.txt'].startswith(b'Preamp: ') for n in names)
 
 
 def test_export_keeps_a_file_already_on_the_card(fw):

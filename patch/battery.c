@@ -1,6 +1,7 @@
 /* Battery History: the level's falls since the charger was last unplugged, kept on the flash, and
  * Power's page that graphs and lists them and exports them to the card. */
 #include "navigation.h"
+#include "card_sync.h"
 
 /* Battery History (docs/internals.md#battery-history): charge_poll hands battery_tick the level it
  * reads every CHARGE_POLL_MS. With the cable out, a level under the last row's is a row, the time
@@ -206,7 +207,8 @@ unsigned battery_log(char *out, unsigned size) {
     return strlen(out);
 }
 
-/* Export Log: the log written whole to the card's root, temp and rename; not while a computer has
+/* Export Log: the log written whole to the card's root, temp, rename and a sync of its name, as the
+ * card may come out once the toast says Saved; not while a computer has
  * the card (USB storage) or without a megabyte free. */
 static int bh_export(void *ctx, event_t *event) {
     char out[BH_ROWS * 64 + 64];
@@ -216,7 +218,8 @@ static int bh_export(void *ctx, event_t *event) {
         toast(tr("Storage unavailable"));
     else if (!card_room(PEQ_ROOT "/mnt/mmc", 1, 0))
         toast(tr("The card is full"));
-    else if (!blob_io(BH_LOG, BH_LOG ".tmp", out, battery_log(out, sizeof out), 1))
+    else if (!blob_io(BH_LOG, BH_LOG ".tmp", out, battery_log(out, sizeof out), 1) ||
+             !sync_file(BH_LOG))
         unlink(BH_LOG ".tmp"), toast(tr("Couldn't save"));
     else
         toast(tr("Saved to battery-log.txt"));
