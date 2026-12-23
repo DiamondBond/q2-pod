@@ -75,6 +75,7 @@
   - Exporting **EQ** presets or the **battery log** to the SD card now says it’s done only once the files are safely on the card. Before, a card taken out right after could hold empty files.
   - **Scan Folders** updates songs already in your library faster.
   - The App Store reads the card less and redraws only the rows that change while a download runs.
+  - If the Q2’s temporary storage is full as a song pauses, stops or changes, the app playing it hears of it as soon as there’s room. Before, your server could keep showing the song as playing.
   - In Classic, picking a song on a Cover Flow album flies its cover to **Centred** Now Playing and back on Return, as it does with **Left**. It works with the status bar shown or hidden.
   - If the card fills up while playlist covers are being made, the Q2 tries those covers again once there’s room. Before, the playlists could stay without one.
   - **System settings → Appearance → [Startup Screen](boot.md#startup-screen)** appears when the card’s `bootanimations` folder contains a JPEG, PNG or MP4. Choose a still picture or a silent H.264 clip up to five seconds long. The picker explains why a file cannot be used. The new boot player skips older GIFs and saved frame sequences.

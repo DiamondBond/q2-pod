@@ -9016,6 +9016,48 @@ def test_stopping_the_apps_tells_a_stop_at_once(fw, mcl):
     assert len(n.writes()) == writes
 
 
+def full_tmp(n, full=True):
+    """/tmp with no room for the .now file, or room again."""
+    n.world.fail_write = (lambda name: name == b'/tmp/q2-now.tmp') if full else (lambda name: False)
+
+
+@pytest.mark.parametrize('change, told', [
+    (dict(status=STOPPED), b'4\t0\tstopped\t30\t200\n'), (dict(status=PAUSED), b'4\t0\tpaused\t30\t200\n'),
+    (dict(pos=1, sec=0), b'4\t1\tplaying\t0\t200\n'), (dict(pos=1), b'4\t1\tplaying\t30\t200\n'),
+    (dict(sec=90), b'4\t0\tplaying\t90\t200\n')])
+def test_a_change_tmp_had_no_room_for_is_told_once_it_has(fw, mcl, change, told):
+    """The file is all the app sees: a stop, a pause or a song it never got would leave it reporting the old one for
+    good."""
+    n = Now(fw, mcl)
+    n.start()
+    n.step(sec=30)
+    was = n.now()
+    full_tmp(n)
+    n.step(**change), n.step(ms=3000), n.step()
+    assert n.now() == was == b'4\t0\tplaying\t30\t200\n'
+    full_tmp(n, False)
+    n.step()
+    assert n.now() == told
+    writes = len(n.writes())
+    n.step()
+    assert len(n.writes()) == writes
+
+
+def test_a_new_queue_says_nothing_of_the_old_one_s_unwritten_stop(fw, mcl):
+    """The old queue's stop found no room as the next one started: the new queue's file is not written before it
+    plays."""
+    n = Now(fw, mcl)
+    n.start()
+    n.step(sec=30)
+    full_tmp(n)
+    n.start(seq=b'5')
+    full_tmp(n, False)
+    n.step(status=STOPPED), n.step(ms=3000), n.step()
+    assert n.now() == b'4\t0\tplaying\t30\t200\n'
+    n.step(status=PLAYING, sec=2)
+    assert n.now() == b'5\t0\tplaying\t2\t200\n'
+
+
 def test_a_restart_tells_a_stop_for_every_song_left_playing(fw):
     """demo restarted (a crash, the watchdog) with /tmp kept: at its first poll, every /tmp/q2-<id>.now that says
     playing or paused says stopped at its last place, its seq and n kept; anything else is left alone, and so is
