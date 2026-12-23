@@ -591,7 +591,7 @@ WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE 
 # are unbound (MSC1, never the card's MSC2; patch_msc_remove makes that safe) and WL_DIS_N (PD01) goes low. on: the
 # reverse, until wlan0 is there, with one more try. Bluetooth's line (PD20) stays as it is.
 Q2WLAN = 'usr/bin/q2wlan'
-Q2WLAN_SH = f'''#!/bin/sh
+Q2WLAN_SH = '''#!/bin/sh
 # The Wi-Fi side of the radio chip: q2wlan off, q2wlan on (tools/build.py)
 h=/sys/bus/platform/drivers/md_ingenic,sdhci
 d=md_ingenic,sdhci.1
@@ -603,13 +603,13 @@ until mkdir /tmp/q2-wlan.lock 2>/dev/null; do
 	i=$((i+1))
 done
 trap 'rmdir /tmp/q2-wlan.lock 2>/dev/null' EXIT
-cut() {{
+cut() {
 	for f in /sys/bus/sdio/drivers/*/mmc*:*:*; do
-		[ -e $f ] && echo ${{f##*/}} > ${{f%/*}}/unbind
+		[ -e $f ] && echo ${f##*/} > ${f%/*}/unbind
 	done
 	[ -e $h/$d ] && echo $d > $h/unbind
 	/usr/bin/cmd_gpio set_func PD01 output0
-}}
+}
 case $1 in
 off)
 	[ -e $h/$d ] || exit 0
@@ -1655,7 +1655,6 @@ def font_letters(data):
     3.0), which stb_truetype, finding glyphs by cmap's ids, never reads."""
     # ponytail: marks sit at fixed offsets from the base's box (stb_truetype reads no GPOS), tuned on stock
     # V1.36's font; a new base font needs them looked at again.
-    import unicodedata
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     from fontTools.ttLib import TTFont
     # As in font_quotes, each new glyph gets its own recalcBounds below.
@@ -2526,8 +2525,7 @@ FUNCTIONS = {
  'updateBtLinkStatus': ('int', 'int, char *'), 'checkPairDev': ('int', 'char *'),
  'getBtService': ('int', 'char *'),
  'btctl_create_daemon_thread': ('int', 'void *'),
- 'btctl_notify_track_changed': ('void', 'const void *'),  # the track to bluetoothd over D-Bus, waiting for its answer
- 'sendBtHeadsetPlayInfo': ('int', 'void'),  # the playing track to a linked device (btmeta.c), nothing when stopped
+ 'sendBtHeadsetPlayInfo': ('int', 'void'),  # no payload call: test/q2emu.py answers it for stock's
  'initBluetoothParam': ('void', 'void'),
  'btctl_set_prompt_callback': ('void', 'void *, void *'),
  'btctl_device_status_callback': ('void', 'void *, void *'),
