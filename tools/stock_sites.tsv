@@ -290,6 +290,7 @@ demo	0x501be4	0x4	config_bt_init	the only call to initBluetoothParam; tools/buil
 demo	0x503318	0x4	batch_add_file	`addiu $2, $zero, 0x8` (2nd of 4 such), before 1st of 2 calls to memset, after "stSongInfo"; patch/queue_menu.c qm_own_songs
 demo	0x503af0	0x4	remove_file	the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x503af4	0x4	remove_file	`addiu $6, $6, 0x7cd8, forming "rm -rf "%s""`, the delay slot of the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
+demo	0x504b50	0x4	delete_playqueue_file	`ori $2, $zero, 0xff13`, before 1st of 5 calls to deque_at; patch/playback.c PLAYLIST_QUEUE
 demo	0x5059f0	0x4	screen_action	the only call to disable_fb; tools/build.py LOCK_DARK_CALL
 demo	0x505e5c	0x4	device_standby	4th of 7 calls to system, after "/tmp/mmc_add"; tools/build.py CARD_UMOUNTS
 demo	0x505ed8	0x4	device_standby	the only call to awake_screen, after "rmmod soc_msc"; tools/build.py STANDBY_WAKE
@@ -608,7 +609,7 @@ demo	0x5d9f2c	0x4	toolsParseM3u8Format	`addiu $7, $17, 0x13cc, forming "/tmp/tmp
 demo	0x5d9f30	0x4	toolsParseM3u8Format	2nd of 2 calls to sprintf, after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_CMD_CALLS
 demo	0x5da054	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (6th of 12 such), after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_WORDS
 demo	0x5da668	0x50	tools_scan_folder_list	the load of $25 for 1st of 10 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
-demo	0x5da76c	0x1c	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py SCAN_STRINGS, tools/build.py SCAN_DIRS
+demo	0x5da76c	0x1c	tools_scan_folder_list	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py SCAN_STRINGS
 demo	0x5da814	0x4	tools_scan_folder_list	3rd of 13 calls to strcmp, after "%s/%s"; tools/build.py SCAN_DIRS
 demo	0x5da924	0x88	tools_scan_folder_list	`addiu $22, $sp, 0xd2c`, before 1st of 3 calls to strrchr, after ".Trashes"; tools/build.py LISTING_SUFFIXES
 demo	0x5da9ac	0x1c	tools_scan_folder_list	2nd of 5 calls to strstr, after ".Trashes"; tools/build.py AUDIO_EXTENSION_CALLS
@@ -679,6 +680,7 @@ demo	0x67ab18	0x4	widget_on_pointer_move	`addiu $2, $zero, 0x102`, before the on
 demo	0x67ada8	0x4	widget_on_pointer_up	`addiu $2, $zero, 0x104`, before the only call to emitter_dispatch; patch/ipod.json event_abi_words
 demo	0x68c070	0x4	font_stb_get_glyph	`addiu $22, $4, 0x3c`; patch/offsets.inc STB_INFO
 demo	0x68c140	0x4	font_stb_get_glyph	the only call to stbtt_FindGlyphIndex; tools/build.py PRIVATE_FUNCTIONS
+demo	0x698380	0x4	stb_load_image	`bne $4, $3, +9 words`, before the only call to sub_698110, after "convert_1_to_4"; tools/build.py build
 demo	0x6a11c8	0x4	window_manager_default_close_window	`lw $5, GOT[a page]` (1st of 2 such), before 1st of 2 calls to widget_get_prop_int; patch/offsets.inc WINDOW_STAGE_OPENED
 demo	0x6a314c	0x4	input_method_default_on_win_close	`sw $zero, 0xc($16)`, the delay slot of the only call to sub_6a2f8c; patch/offsets.inc IM_KEYBOARD
 demo	0x6a36e4	0x4	input_method_default_request	`sw $22, 0x4($16)`, before 1st of 2 calls to sub_6a304c, after "suggest_words_zh_cn.dat"; patch/language.c language_keyboard
