@@ -29,13 +29,13 @@ crlf() { printf '\r\n'; }
 fail() { emit "Status: $1 $2"; emit 'Content-type: application/json; charset=utf-8'; crlf; printf '{}'; exit 0; }
 
 # URL-decode: '+' -> space, %XX -> byte. Literal backslashes are escaped first so printf %b cannot
-# misread them. Call reject_nul on the raw string first.
+# misread them. Call has_nul on the raw string first.
 urldecode() {
   dec=$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/+/ /g; s/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')
   printf '%b' "$dec"
 }
 # Refuse a NUL, encoded or raw (a raw NUL cannot survive in a shell variable, but be explicit).
-has_nul() { case $1 in *%00*|*%0[0-9A-Fa-f]0*) return 0;; esac; return 1; }
+has_nul() { case $1 in *%00*) return 0;; esac; return 1; }
 
 # Validate an ALREADY-DECODED path. Echo it on success; return 1 (no output) on anything unsafe.
 # Shell metacharacters ($ ` " \ & ; etc.) are NOT rejected — they are legal filename bytes, safe
