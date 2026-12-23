@@ -338,8 +338,10 @@ void xfade_gapless_row(widget_t *view) {
     if (sw) widget_on(P(sw, W_PARENT), EVT_CLICK, gapless_click, 0);
 }
 /* config_init, before it loads stock's Gapless (playback.c ringnav_bootmode): Crossfade saved on,
- * so is Gapless, which stock then loads and sets. */
+ * so is Gapless, which stock then loads and sets. A fade an earlier demo left in /tmp goes first (a
+ * takeover app ran since): the new player would map it and never see this demo's. */
 void xfade_boot(void) {
+    unlink(XFADE_FILE);
     settings();
     if (xf.on && config_value("PLAYSET", "GAPLESS", 2, 0) != 1)
         write_int_config(1, "PLAYSET", "GAPLESS");

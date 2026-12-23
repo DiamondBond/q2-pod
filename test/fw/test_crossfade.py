@@ -50,6 +50,7 @@ class Shared:
         fw.mock('fw_write', lambda fd, data, n, *_: -1 if self.full else n)
         fw.mock('fw_mmap', lambda at, n, prot, flags, fd, *_: C.addressof(self.made[fd][1]))
         fw.mock('fw_rename', self.rename)
+        fw.mock('fw_unlink', lambda path, *_: 0 if self.files.pop(C.string_at(path).decode(), None) else -1)
 
     def open(self, path, *_):
         fd = 10 + len(self.made)
@@ -169,6 +170,17 @@ def test_the_fade_s_word_is_made_once_however_many_fades_follow(fade):
     fade.load('A', 'B', 'B', 'C')
     assert [fade.fade(pos) for pos in range(3)] == [7000, 0, 7000]  # another album, the same, another
     assert len(fade.shared.renamed) == 1
+
+
+def test_a_fade_an_earlier_demo_left_is_gone_before_the_player_can_map_it(fw, fade):
+    """Rockbox and back: demo and hciplayer are new, /tmp is not. The player mapped the old word and kept it, fading
+    inside an album and cutting a queue's last song short, with Crossfade off too."""
+    fade.shared.files[XFADE] = C.c_int(7000)
+    fw.fn('xfade_boot', None)()
+    assert XFADE not in fade.shared.files
+    fade.load('A', 'A', 'B')
+    assert fade.fade(0) == 0 and XFADE not in fade.shared.files  # an album stays gapless
+    assert fade.fade(1) == 7000 and len(fade.shared.renamed) == 1  # this demo's, the one the player will map
 
 
 def test_a_fade_s_word_that_cannot_be_mapped_is_never_put_in_place(fw, fade):
