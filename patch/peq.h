@@ -621,6 +621,7 @@ int library_update(void *path, void *drop); /* library_scan.c: scanAllMusicFile'
 int library_counting(void);                 /* coverflow_home.c: a song count reads songtable */
 /* coverflow.c: the library's generation, one up each rewrite (Most Played's too) */
 extern volatile unsigned library_gen;
+extern unsigned library_failed; /* library_query.c: failed library reads, as albums_made's */
 /* durations.c: cache-only reads for Cover Flow; no file probes on the UI thread. */
 int duration_seconds(void *song);
 const char *duration_text(char *text, unsigned size, void *song);

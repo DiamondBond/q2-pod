@@ -800,11 +800,13 @@ static void *of_names(const char *sql, void *list, int *count) {
  * whenever any album exists, stays only when the grouping has an untagged music song (a -1 row of
  * its own, which album_rows leaves out of m); with artist, of list's names alone (of_names), and
  * its Unknown row kept as given: artist_albums keeps it only for an untagged music song of the
- * artist's. The card's files stay untouched. Out of memory, audiobooks and the Unknown row stay. */
+ * artist's. The card's files stay untouched. If the query or allocation fails, keep the
+ * original list, including audiobooks and the Unknown row. */
 void *music_albums(void *list, int artist) {
-    int n;
+    int n = 0;
     void *rows = artist ? of_names(MUSIC_ALBUM_SQL, list, &n) : 0, *out;
     if (!rows) rows = staged(split_query, MUSIC_ALBUM_SQL, &n);
+    if (n < 0) return deque_destroy(rows), list;
     unsigned m;
     row_t *v = album_rows(rows, &m, album_cmp, 0);
     if (!v) return deque_destroy(rows), list;

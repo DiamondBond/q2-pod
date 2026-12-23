@@ -892,7 +892,7 @@ static void load_albums(unsigned t0) {
     cf.body =
         widget_factory_create_widget(widget_factory(), "view", cf.page, 0, 0, 375, client_h());
     int n = 0;
-    unsigned gen = library_gen;
+    unsigned gen = library_gen, failed = library_failed;
     if ((cf.albums_gen != gen || stock_dups != pod_value(POD_CF_DUP_ALBUMS)) && !cf.scoped)
         drop_albums();
     if (cf.scoped)
@@ -923,6 +923,8 @@ static void load_albums(unsigned t0) {
         cf.albums = sorted();
         cf_trace(t0, "sorted albums=", deque_size(cf.albums), 0);
     }
+    /* A failed read can leave part of the list, or of its order: read again at the next open. */
+    if (failed != library_failed) cf.albums_gen = ~gen;
     if (n <= 0) {
         drop_albums();      /* only a real list is kept */
         cf.screen = COVERS; /* Return goes Home */
