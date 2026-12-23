@@ -116,11 +116,11 @@ static unsigned state_text(char *out, unsigned size) {
     if (r) player_playtime_and_length(&sec, &len);
     key(&t, "status", status == 2 ? "playing" : status == 3 ? "paused" : "stopped");
     key(&t, "owner",
-        addon_game_audio() ? "game"
-        : owner == 3       ? "radio"
-        : owner == 4       ? "source"
-        : r                ? "player"
-                           : "none");
+        addon_game_audio()       ? "game"
+        : owner == OWNER_STATION ? "radio"
+        : owner == OWNER_SOURCE  ? "source"
+        : r                      ? "player"
+                                 : "none");
     num(&t, "kind", "%x", (int)type);
     key(&t, "path", r ? on_card(P(r, REC_PATH)) : "");
     key(&t, "title", r ? title(r) : "");
@@ -328,7 +328,7 @@ static void heart_set(void *r, int on) {
 
 /* A start of the Q2's own player, Require Output asked first (stock's message shown) */
 static int refused(void) {
-    return media_owner() == 1 && !addon_game_audio() && check_forbid_play_no_headset(0);
+    return media_owner() == OWNER_LOCAL && !addon_game_audio() && check_forbid_play_no_headset(0);
 }
 
 /* The screen's and keys' commands (the caps word "input"), as the hardware's: a key's press, or
@@ -385,7 +385,7 @@ static const char *run(char *l, const char *id) {
     int v = arg_number(arg), none = !sp;
     unsigned pos, n, at = (unsigned)v;
     void *r = queue_now(&pos, &n), *q = P(mcl_pdeqplaylist, 0), *lq = local_queue();
-    int loaded = r || media_owner() != 1;
+    int loaded = r || media_owner() != OWNER_LOCAL;
     if (!strcmp(l, "play") || !strcmp(l, "pause") || !strcmp(l, "toggle")) {
         int play = l[0] == 't' ? !media_playing() : l[1] == 'l';
         if (!none) return BAD;
@@ -401,7 +401,7 @@ static const char *run(char *l, const char *id) {
     } else if (!strcmp(l, "seek")) {
         int sec, len = -1, status = mclGetPlayStatus();
         if (v < 0) return BAD;
-        if (!r || media_owner() != 1 || (status != 2 && status != 3)) return NOTHING;
+        if (!r || media_owner() != OWNER_LOCAL || (status != 2 && status != 3)) return NOTHING;
         player_playtime_and_length(&sec, &len);
         sec = (v + 500) / 1000;
         seek_position(len > 0 && sec > len ? len : sec);

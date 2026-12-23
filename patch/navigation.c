@@ -3719,7 +3719,7 @@ static int filter_release(void *ctx, event_t *event, unsigned key, int *owned) {
     if (key == KEY_PLAY && hold_released()) return STOP;
     /* Media controls follow the active source, including when local Now Playing is visible; while
      * the Bluetooth receive page is open they are the phone's, so they go on to stock. */
-    if (!result && !media_receiving() && (media_focused() || media_owner() != 1) &&
+    if (!result && !media_receiving() && (media_focused() || media_owner() != OWNER_LOCAL) &&
         (key == KEY_PLAY || key == KEY_FWD_BTN || key == KEY_BACK_BTN)) {
         media_key(key);
         return STOP;

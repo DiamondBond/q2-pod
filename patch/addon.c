@@ -812,7 +812,8 @@ static void now_poll(void) {
     unsigned ms = time_now_ms();
     if (!nw.owner || ms - nw.polled < ADDON_POLL_MS) return;
     nw.polled = ms;
-    int n = media_owner() == 1 ? app_urls_at() : -1, status = n < 0 ? 1 : mclGetPlayStatus();
+    int n = media_owner() == OWNER_LOCAL ? app_urls_at() : -1,
+        status = n < 0 ? 1 : mclGetPlayStatus();
     if (n < 0) { /* another queue or player */
         nw.stopped = 0;
         if (nw.live) now_write(1, nw.sec, nw.total);
@@ -1022,8 +1023,8 @@ static void sleep_read(app_t *a) {
     sl.owner = slot + 1, sl.at = 0, sl.end = 0; /* and this app's earlier one */
     const char *req = raw + 1;                  /* state_read puts a newline first, for field() */
     if (tk_str_start_with(req, "end")) {
-        sl.end =
-            media_owner() == 1 && mclGetPlayStatus() != 1; /* the local player, playing or paused */
+        sl.end = media_owner() == OWNER_LOCAL &&
+                 mclGetPlayStatus() != 1; /* the local player, playing or paused */
         sl.pos = (unsigned)I(MCL_POS, 0), sl.nexts = auto_nexts, sl.sec = -1, sl.total = 0;
         sl.stopped = 0;
         if (!sl.end) sleep_done();
@@ -1062,7 +1063,7 @@ static void sleep_check(void) {
             return;
         }
         sl.stopped = 0;
-        if (media_owner() != 1) {
+        if (media_owner() != OWNER_LOCAL) {
             sleep_done(); /* another player: nothing to wait for */
             return;
         }
@@ -1369,7 +1370,7 @@ static void game_sound(void) {
     int take = !gm.audio, len = 0;
     gm.audio = 1; /* first: a Bluetooth link coming up during the take starts nothing */
     if (take) {
-        gm.back = media_owner() == 1 ? mclGetPlayStatus() : 0;
+        gm.back = media_owner() == OWNER_LOCAL ? mclGetPlayStatus() : 0;
         headset_manual();
         media_yield();
         station_stop();

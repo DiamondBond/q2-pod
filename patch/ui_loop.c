@@ -90,8 +90,8 @@ int ringnav_mainscheduling(void) {
      * DAC off after 31 s stopped, ask hciplayer to drain and close it (player_off).
      * Send only the command: demo's mclOrderStop also clears the next start's seek. */
     int timer = I(g_dacoff_time, 0);
-    if (counting && timer < 0 && status == 1 && !mclGetOutputWay() && media_owner() == 1 &&
-        I(MCL_PRELOAD, 0) != 1 && I(MCL_FD, 0) >= 0) {
+    if (counting && timer < 0 && status == 1 && !mclGetOutputWay() &&
+        media_owner() == OWNER_LOCAL && I(MCL_PRELOAD, 0) != 1 && I(MCL_FD, 0) >= 0) {
         static const char close_pcm[] = "{mcl-orderstop\\null}";
         send(I(MCL_FD, 0), close_pcm, sizeof close_pcm - 1, 0x4040); /* DONTWAIT | NOSIGNAL */
     }

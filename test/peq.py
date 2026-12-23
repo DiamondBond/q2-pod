@@ -3150,6 +3150,7 @@ static int play_type;
 static int addon_fav(const char *id, const char *kind, const char *key, int on) { return 0; }
 static int addon_wake(const char *id) { return 0; }
 static int addon_answers(const char *id) { return 1; }
+enum { OWNER_LOCAL = 1 };
 static int media_owner(void) { return 1; }
 static int media_playing(void) { return 0; }
 static int addon_game_audio(void) { return 0; }

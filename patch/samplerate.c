@@ -96,7 +96,7 @@ static int sr_way(void) { return mclGetOutputWay(); }
  * (np_sync) take none. */
 static int sr_song_is_dsd(void) {
     int status = mclGetPlayStatus();
-    if ((status != 2 && status != 3) || media_owner() != 1) return 0;
+    if ((status != 2 && status != 3) || media_owner() != OWNER_LOCAL) return 0;
     unsigned at, n;
     void *r = queue_now(&at, &n);
     const char *p = r ? P(r, REC_PATH) : 0, *e = p ? strrchr(p, '.') : 0;

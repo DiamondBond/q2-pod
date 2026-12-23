@@ -461,7 +461,7 @@ void ringnav_read_artistype(void) {
 int ringnav_bt_connect_start(int pause) {
     if (addon_game_audio()) return 0;
     if (pod_value(POD_RESUME)) return player_save_start(pause);
-    int saved = media_owner() == 1 ? mclGetSavePlayStatus() : 0; /* 2 playing, 3 paused */
+    int saved = media_owner() == OWNER_LOCAL ? mclGetSavePlayStatus() : 0; /* 2 playing, 3 paused */
     return saved == 2 || saved == 3 ? player_save_start(saved == 3) : 0;
 }
 /* Show in Library, in Library order. The saved HIDE keys still mean hidden. */
@@ -826,15 +826,15 @@ int headset_button_test(int code) {
         button_test_click(sg.button_test, 0);
         return 0;
     }
-    const char *name = code == 163                  ? tr("Next")
-                       : code == 165                ? tr("Previous")
-                       : code == 164                ? tr("Play/Pause")
-                       : code == 200 || code == 207 ? tr("Play")
-                       : code == 119 || code == 201 ? tr("Pause")
-                       : code == 166                ? tr("Stop")
-                       : code == 115                ? tr("Volume up")
-                       : code == 114                ? tr("Volume down")
-                                                    : tr("Key");
+    const char *name = code == HK_NEXT                          ? tr("Next")
+                       : code == HK_PREVIOUS                    ? tr("Previous")
+                       : code == HK_PLAYPAUSE                   ? tr("Play/Pause")
+                       : code == HK_PLAYCD || code == HK_PLAY   ? tr("Play")
+                       : code == HK_PAUSE || code == HK_PAUSECD ? tr("Pause")
+                       : code == HK_STOP                        ? tr("Stop")
+                       : code == 115                            ? tr("Volume up")
+                       : code == 114                            ? tr("Volume down")
+                                                                : tr("Key");
     char text[96];
     tk_snprintf(text, sizeof text, "%u · %s (%d)", ++sg.presses, name, code);
     widget_set_text_utf8(sg.button_test, text);

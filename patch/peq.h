@@ -894,14 +894,27 @@ void airpods_update(airpods_t pods), headset_listen(int mode);
 int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
 void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
 void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
+/* media_owner: what holds the output; LOCAL is stock's player, Tidal's queue too */
+enum { OWNER_LOCAL = 1, OWNER_STATION = 3, OWNER_SOURCE = 4 };
 int media_owner(void), media_playing(void), media_focused(void), media_receiving(void);
+/* a headset's keys (headset_command): Linux input codes */
+enum {
+    HK_PAUSE = 119,
+    HK_NEXT = 163,
+    HK_PLAYPAUSE = 164,
+    HK_PREVIOUS = 165,
+    HK_STOP = 166,
+    HK_PLAYCD = 200,
+    HK_PAUSECD = 201,
+    HK_PLAY = 207
+};
 void media_set_playing(int playing), media_key(unsigned key);
 int station_media(unsigned key);
 int headset_gain(void);
 int station_status(void);
 unsigned station_session(void);
 void station_set_playing(int playing);
-/* source.c: a card app with source=1 as Now Playing's source (media owner 4); headset.c's
+/* source.c: a card app with source=1 as Now Playing's source (OWNER_SOURCE); headset.c's
  * media_yield hands the output over from it */
 void source_poll(int slot, const char *id, const char *raw);
 void source_open(int slot, const char *name), source_yield(void), media_yield(void);
@@ -910,7 +923,7 @@ int source_key(widget_t *top, unsigned key); /* its page's Centre scrub (q2app s
 int addon_seek(int slot);                    /* addon.c: app slot's q2app says seek=1 */
 unsigned source_session(void);
 void source_set_playing(int playing);
-/* station.c: a source app's list of stations (URL mode) played in q2video -r (media owner 3), and
+/* station.c: a source app's list of stations (URL mode) played in q2video -r (OWNER_STATION), and
  * for source.c's Now Playing while it has the keys: the station as a source's status file, its art,
  * its heart (to the app's fav.log) and whether that is set */
 void station_poll(void);

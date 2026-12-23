@@ -734,7 +734,9 @@ typedef struct {
  * job started meanwhile (the app's wait) mustn't take the PCM from it; one that didn't wait
  * goes as before. Stock's own player isn't asked: an earlier URL still inside stock's start lands
  * after app_track's mclStop. */
-static int au_other(void) { return (media_owner() > 1 && media_playing()) || addon_game_audio(); }
+static int au_other(void) {
+    return (media_owner() > OWNER_LOCAL && media_playing()) || addon_game_audio();
+}
 
 static void *app_start(void *arg) {
     au_job *j = arg;
