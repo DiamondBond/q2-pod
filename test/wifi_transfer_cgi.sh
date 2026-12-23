@@ -449,21 +449,25 @@ run upload POST '' "multipart/form-data; boundary=\"$BND\"" "$B"
 
 echo; echo "############ USB STORAGE: a computer has the card, still mounted here"
 # The gadget's LUN names the card's partition from the cable going in to the eject, and its state is configured with
-# a computer. /tmp/usb.on holds both for the script's cat; head makes it as the upload's last byte arrives when $1 is late.
+# a computer. /tmp/usb.on holds both for the script's cat. $1 is when a computer comes, before the request (now), as its
+# first line is read (headers) or as its last byte is (late), or what is there instead. /tmp/usb.wrote: head ran.
 rm -rf /tmp/usb.on /mnt/mmc/Usb*; mkdir /mnt/mmc/Usb; printf 'KEEP' > /mnt/mmc/Usb/a.flac
 HOST='configured /dev/mmcblk4p1'
-usb() { # usb <now|late|never|charger|dac|ejected> <name> <content type> <body file>
-  rm -f /tmp/usb.on
+usb() { # usb <now|headers|late|never|charger|dac|ejected> <name> <content type> <body file>
+  rm -f /tmp/usb.on /tmp/usb.wrote
   case $1 in now) echo "$HOST";; charger) echo 'default /dev/mmcblk4p1';; dac|ejected) echo 'configured ';; esac > /tmp/usb.on
   OUT=$(env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME="/$2" REQUEST_METHOD=POST CONTENT_TYPE="$3" CONTENT_LENGTH="$(stat -c %s "$4")" \
     $SH -c "cat() { case \$1 in */udc/*/state) cut -d' ' -f1 /tmp/usb.on;; */lun.0/file) cut -d' ' -f2 /tmp/usb.on;; *) command cat \"\$@\";; esac; }
-      head() { command head \"\$@\" || return; [ $1 = late ] && echo '$HOST' > /tmp/usb.on; return 0; }; . \"\$0\"" "$CGI" < "$4" 2>/dev/null); }
+      wc() { [ $1 = headers ] && echo '$HOST' > /tmp/usb.on; command wc \"\$@\"; }
+      head() { : > /tmp/usb.wrote; command head \"\$@\" || return; [ $1 = late ] && echo '$HOST' > /tmp/usb.on; return 0; }; . \"\$0\"" "$CGI" < "$4" 2>/dev/null); }
 FORM=application/x-www-form-urlencoded; MP='multipart/form-data; boundary=USB'
 printf 'path=/mnt/mmc/UsbNew' > /tmp/busb1; printf 'path=/mnt/mmc/Usb' > /tmp/busb2; mp /tmp/busb3 USB /mnt/mmc/Usb a.flac 'NEW'
 left() { ls /mnt/mmc/.q2upload/out.* 2>/dev/null; }
 usb now create "$FORM" /tmp/busb1; { [ "$(status)" = 507 ] && [ ! -e /mnt/mmc/UsbNew ]; } && ok "New Folder refused (507)" || bad "create under USB storage ($(status))"
 usb now delete "$FORM" /tmp/busb2; { [ "$(status)" = 507 ] && [ -e /mnt/mmc/Usb/a.flac ]; } && ok "Delete refused, the folder stays" || bad "delete under USB storage ($(status))"
 usb now upload "$MP" /tmp/busb3; { [ "$(status)" = 507 ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = KEEP ] && [ -z "$(left)" ]; } && ok "an upload refused before its first byte is written" || bad "upload under USB storage ($(status), $(left))"
+mp /tmp/busb4 USB /mnt/mmc/UsbNew b.flac 'NEW'
+usb headers upload "$MP" /tmp/busb4; { [ "$(status)" = 507 ] && [ ! -e /tmp/usb.wrote ] && [ ! -e /mnt/mmc/UsbNew ] && [ -z "$(left)" ]; } && ok "one still sending its headers as the cable goes in writes nothing" || bad "upload with late headers under USB storage ($(status), $(left))"
 usb late upload "$MP" /tmp/busb3; { [ "$(status)" = 507 ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = KEEP ] && [ -z "$(left)" ]; } && ok "one that ends after the cable went in replaces nothing" || bad "upload ending under USB storage ($(status), $(left))"
 usb never upload "$MP" /tmp/busb3; { [ -z "$(status)" ] && [ "$(cat /mnt/mmc/Usb/a.flac)" = NEW ]; } && ok "the same upload with no computer goes in" || bad "upload without USB storage ($(status))"
 for how in never charger dac ejected; do

@@ -317,6 +317,7 @@ case $name in
     # What is left of the request is the file's bytes and then "\r\n--bnd--\r\n".
     rest=$((CONTENT_LENGTH - used)); slen=$((${#bb} + 6))
     [ "$rest" -ge "$slen" ] || fail 400 Bad
+    card_mounted || fail 507 NoCard                    # the lines above came at the client's pace too
     mkdir -p -- "$dir" 2>/dev/null
     up=$CARD/.q2upload; mkdir -p "$up" 2>/dev/null     # on the card (hidden dotdir), so the rename below is one filesystem's
     # Reap work files an earlier upload left behind when it was killed before its trap ran (client
