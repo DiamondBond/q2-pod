@@ -509,8 +509,7 @@ def test_an_export_the_card_refuses_leaves_no_temporary_file(fw, q2):
     q2.files.fail_rename = True
     page.open()
     page.tap(0)
-    assert page.toasts == ["Couldn't save"] and LOG not in q2.files.files
-    assert [C.string_at(a[0]).decode() for _, a in fw.calls('fw_unlink')] == [LOG + '.tmp']
+    assert page.toasts == ["Couldn't save"] and not {LOG, LOG + '.tmp'} & set(q2.files.files)
 
 
 def test_every_row_takes_the_wheel(fw, q2):

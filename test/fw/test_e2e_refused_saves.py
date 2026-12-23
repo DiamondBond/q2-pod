@@ -61,6 +61,11 @@ def kept(q):
     return {path: data for path, data in q.disk.files.items() if path in (RATINGS, ALBUM_RATINGS)}
 
 
+def parts(q):
+    """What refused saves left on the flash beside the files."""
+    return [path for path in q.disk.files if path.startswith('/mnt/data/') and path.endswith('.tmp')]
+
+
 def play(q, title):
     """Library → Albums → Alpha's First, and its song picked."""
     q.albums()
@@ -184,6 +189,7 @@ def test_a_rating_the_flash_refuses_says_so_and_stays_as_it_was_until_a_save_goe
     refused = flash.refused
     rate(q, 2)  # Noon, never rated: refused too
     assert flash.refused > refused and q.toasts == [REFUSED] * 2 and hearts(q) == 0 and kept(q) == saved
+    assert not parts(q)  # neither keeps the room the next save needs
 
     flash.mend()
     rate(q, 2)  # Noon's two go through, and Dawn's refused four are not saved with them
@@ -203,11 +209,12 @@ def test_a_restart_after_a_refused_rating_reads_the_last_one_saved(q2, restart, 
     rate(q, 3)
     saved = kept(q)
     flash = Flash(q, step)
+    q.fw.mock('fw_unlink', lambda *_: 0)  # the power cut before the refused save cleans up
     rate(q, 1)
     assert flash.refused and q.toasts == [REFUSED] and kept(q) == saved
 
-    # the flash as the refused save left it: no temporary file, an empty one, half of one or a whole one
-    # beside the table
+    # the flash as the cut left it: no temporary file, an empty one, half of one or a whole one beside the table
+    assert len(parts(q)) == (step != 'open')
     q = restart(q)
     play(q, 'Dawn')
     assert hearts(q) == 3

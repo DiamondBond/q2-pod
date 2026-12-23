@@ -1493,9 +1493,9 @@ def test_blob_io_a_failed_sync_or_rename_is_a_failed_write(fw):
     card = Card(fw, {'/a': b'old!'})
     buf = (C.c_ubyte * 4)(1, 2, 3, 4)
     card.fail_sync = True
-    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files['/a'] == b'old!'
+    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files == {'/a': b'old!'}  # its part gone with it
     card.fail_sync, card.fail_rename = False, True
-    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files['/a'] == b'old!'
+    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files == {'/a': b'old!'}
 
 
 @pytest.mark.parametrize('step', ['fw_fflush', 'fw_fclose'])
@@ -1506,7 +1506,32 @@ def test_blob_io_a_failed_flush_or_close_is_a_failed_write_too(fw, step):
     card = Card(fw, {'/a': b'old!'})
     fw.mock(step, lambda *_: -1)
     buf = (C.c_ubyte * 4)(1, 2, 3, 4)
-    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files['/a'] == b'old!'
+    assert g.blob_io(b'/a', b'/a.tmp', buf, 4, 1) == 0 and card.files == {'/a': b'old!'}
+
+
+def test_blob_io_a_save_that_ran_out_of_room_gives_it_back_to_the_next(fw):
+    """A flash with 10 bytes free beside the old files: a 40-byte save fails with 10 of its bytes written. They go, so
+    the 8-byte save after it fits, and both old files were whole all along."""
+    g = api(fw)
+    card = Card(fw, {'/queue': b'q' * 20, '/ratings': b'r' * 8})
+    size = 28 + 10
+
+    def fwrite(p, n, count, f, *_):
+        free = size - sum(map(len, card.files.values()))
+        card.fwrite(p, 1, min(n * count, free), f)
+        return count if n * count <= free else 0
+    fw.mock('fw_fwrite', fwrite)
+    big, small = (C.c_ubyte * 40)(*[1] * 40), (C.c_ubyte * 8)(*[2] * 8)
+    assert g.blob_io(b'/queue', b'/queue.tmp', big, 40, 1) == 0
+    assert card.files == {'/queue': b'q' * 20, '/ratings': b'r' * 8}
+    assert g.blob_io(b'/ratings', b'/ratings.tmp', small, 8, 1) == 1
+    assert card.files == {'/queue': b'q' * 20, '/ratings': bytes(small)}
+
+
+def test_blob_io_an_empty_write_s_temporary_stays_for_copy_buf(fw):
+    g = api(fw)
+    card = Card(fw, {'/a': b'old!'})
+    assert g.blob_io(b'/a', b'/a.tmp', b'', 0, 1) == 0 and card.files == {'/a': b'old!', '/a.tmp': b''}
 
 
 FF_WAIT_MS = 10000

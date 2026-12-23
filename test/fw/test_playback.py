@@ -2511,6 +2511,7 @@ def test_a_failed_write_stays_due(saved):
     saved.disk.fail_rename = True
     saved.save()
     assert saved.s.save_failed == 1 and saved.s.dirty == 1
+    assert QUEUE_FILE + '.tmp' not in saved.disk.files
     saved.disk.fail_rename = False
     saved.save()
     assert saved.s.save_failed == 0 and saved.s.dirty == 0 and QUEUE_FILE in saved.disk.files
