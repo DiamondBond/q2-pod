@@ -28,18 +28,23 @@ void peq_boot(void) {
     }
 }
 
-/* The saved state, for an edit to change and save whole: 1 with what the file holds, or with
- * eq_load's defaults when there is none or it holds no record, which the save then replaces. 0 when
- * it can't be read, so no edit is saved over the bands and gains in it; one that stays unreadable
- * is set aside at the third try (blob_load). ponytail: a page opened during such a fault shows the
- * defaults, and an edit made on it once the file reads again saves the ones it shows. */
+/* path's state: 1 with what the file holds, -1 with eq_load's defaults when there is none or it
+ * holds no record, 0 when it can't be read; one that stays unreadable is set aside at the third try
+ * (blob_load). */
+static int eq_read(const char *path, eq_state *s, unsigned *fails) {
+    char raw[8 + sizeof *s];
+    if (eq_load_from(path, s)) return 1;
+    if (!blob_load(path, raw, sizeof raw, fails)) return 0;
+    return eq_load_from(path, s) ? 1 : -1;
+}
+
+/* The saved state, for an edit to change and save whole, over a file that is missing or holds no
+ * record too. 0 when it can't be read, so no edit is saved over the bands and gains in it.
+ * ponytail: a page opened during such a fault shows the defaults, and an edit made on it once the
+ * file reads again saves the ones it shows. */
 static int eq_edit(eq_state *s) {
     static unsigned fails __attribute__((section(".scratch")));
-    char raw[8 + sizeof *s];
-    if (eq_load(s)) return 1;
-    if (!blob_load(PEQ_ACTIVE, raw, sizeof raw, &fails)) return 0;
-    eq_load(s);
-    return 1;
+    return eq_read(PEQ_ACTIVE, s, &fails);
 }
 
 /* Every EQ change goes through here: s saved, the stock switch's config key (boot instantiates
@@ -216,10 +221,16 @@ void eq_output(const char *key) {
     if (!strcmp(key, eq_owner)) return;
     eq_state now, next;
     char to[256];
+    static unsigned fails __attribute__((section(".scratch"))); /* a slot's reads, in a row */
     e3_done();
-    if (e3.dirty || !eq_file(&now)) return; /* kept for the next pass: nothing is lost */
+    if (e3.dirty) return; /* kept for the next pass: nothing is lost */
+    /* A slot that can't be read waits too: taken for none, the next swap would file over it. */
     eq_slot(to, sizeof to, key);
-    if (!eq_load_from(to, &next)) next = now;
+    int slot = eq_read(to, &next, &fails);
+    if (!slot) return;
+    fails = 0;
+    if (!eq_file(&now)) return;
+    if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
     if (memcmp(&next, &now, sizeof next) &&

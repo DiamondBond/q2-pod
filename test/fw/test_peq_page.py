@@ -932,17 +932,17 @@ def edited(fw, s):
     return p
 
 
-def unreadable(fw, card, error):
-    """peq-active fails to open for reading with errno error, or with error None opens and fails its reads."""
+def unreadable(fw, card, error, name=ACTIVE):
+    """name fails to open for reading with errno error, or with error None opens and fails its reads."""
     def fopen(path, mode, *_):
-        if C.string_at(path) == ACTIVE.encode() and b'r' in C.string_at(mode) and error:
+        if C.string_at(path) == name.encode() and b'r' in C.string_at(mode) and error:
             card.errno()[0] = error
             return 0
         return card.fopen(path, mode)
-    active = lambda f: f in card.open and card.open[f][0] == ACTIVE
+    bad = lambda f: f in card.open and card.open[f][0] == name
     fw.mock('fw_fopen', fopen)
-    fw.mock('fw_fread', lambda out, size, n, f, *_: 0 if not error and active(f) else card.fread(out, size, n, f))
-    fw.mock('fw_ferror', lambda f, *_: int(not error and active(f)))
+    fw.mock('fw_fread', lambda out, size, n, f, *_: 0 if not error and bad(f) else card.fread(out, size, n, f))
+    fw.mock('fw_ferror', lambda f, *_: int(not error and bad(f)))
 
 
 def readable(fw, card):
@@ -1693,6 +1693,62 @@ def test_a_new_output_s_eq_that_can_t_be_saved_keeps_the_old_owner(fw):
     fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(path).startswith(ACTIVE.encode()) and b'w' in C.string_at(mode) else real(path, mode))
     output(b'usb')
     assert owner(card) == '3.5mm' and card.state().mode == EQ_3 and len(fw.calls('fw_rename')) == renames + 1  # only 3.5mm's slot
+
+
+def two_outputs(fw):
+    """3.5 mm's EQ plays, and USB has its own."""
+    card = Card(fw, {ACTIVE: saved(state(fw, EQ_3, gains=(3, 0, 0))), f'{OUTPUTS}/usb': saved(state(fw, EQ_3, gains=(-4, 0, 0)))})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'3.5mm')
+    return card, output
+
+
+@pytest.mark.parametrize('error', [24, 12, 5, None], ids=['EMFILE', 'ENOMEM', 'EIO', 'a failed read'])
+def test_an_output_s_eq_that_can_t_be_read_waits_for_the_next_pass(fw, error):
+    """Taken for an output with none, USB kept the 3.5 mm EQ, and the next change filed that over its own. Nothing is
+    written while it waits: a pass comes every 500 ms."""
+    card, output = two_outputs(fw)
+    before = dict(card.files)
+    for _ in range(2):  # and again after a good read: two in a row set nothing aside
+        unreadable(fw, card, error, f'{OUTPUTS}/usb')
+        output(b'usb')
+        output(b'usb')
+        assert card.files == before and owner(card) == '3.5mm'
+        readable(fw, card)
+        output(b'usb')
+        assert owner(card) == 'usb' and card.state().eq3.bands[0].gain == -4
+        output(b'3.5mm')
+        assert owner(card) == '3.5mm' and card.state().eq3.bands[0].gain == 3
+        before = dict(card.files)
+    assert card.state(f'{OUTPUTS}/usb').eq3.bands[0].gain == -4
+
+
+def test_an_output_s_eq_that_reads_at_the_second_try_plays_at_once(fw):
+    card, output = two_outputs(fw)
+    tries = []
+
+    def fopen(path, mode, *_):
+        if C.string_at(path) == f'{OUTPUTS}/usb'.encode() and not tries:
+            tries.append(1)
+            card.errno()[0] = 24  # EMFILE
+            return 0
+        return card.fopen(path, mode)
+    fw.mock('fw_fopen', fopen)
+    output(b'usb')
+    assert tries and owner(card) == 'usb' and card.state().eq3.bands[0].gain == -4
+
+
+@pytest.mark.parametrize('error, aside', [(5, True), (None, True), (24, False)], ids=['EIO', 'a failed read', 'EMFILE'])
+def test_an_output_s_eq_that_stays_unreadable_is_set_aside_at_the_third_pass(fw, error, aside):
+    card, output = two_outputs(fw)
+    slot = f'{OUTPUTS}/usb'
+    own = card.files[slot]
+    unreadable(fw, card, error, slot)
+    for _ in range(3):
+        assert owner(card) == '3.5mm'
+        output(b'usb')
+    assert (owner(card) == 'usb') == aside and card.files[f'{slot}.bad' if aside else slot] == own
+    assert card.state().eq3.bands[0].gain == 3  # what played, on it now
 
 
 @pytest.mark.parametrize('kept', (31, 32))  # EQ_DEVICES (peq.h) less one, and all of them
