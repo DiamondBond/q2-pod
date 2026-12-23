@@ -598,6 +598,7 @@ def test_with_the_switch_off_an_update_measures_nothing(fw, tmp_path):
 @pytest.mark.parametrize('stop', (0, 1, 2))  # Back; /mnt/data full
 def test_update_local_music_and_a_folder_scan_ask_for_a_pass_unless_stopped(fw, stop):
     Config(fw, SCANDURATIONS=b'1')
+    Files(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
     fw.fn('pod_settings', None)()
     fw.mock('toolsGetUserStop', lambda *_: stop)
     state = fw.var('durations__ds', Ds)

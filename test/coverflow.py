@@ -875,6 +875,7 @@ int album_row(void *a, int n, char **v, char **c) {
 int db_song_row_callback(void *a, int n, char **v, char **c) { return 0; }
 int toolsUpdateDbTable(const char *db, const char *sql) { return 1; } /* only a drop-flag scan writes */
 int toolsGetUserStop(void) { return 0; }
+int card_mounted(void) { return 1; }
 int msg_counting(void) { return 0; }
 int toolsQueryDbTable(const char *db, const char *sql, void *row, int sort) {
     assert(!strcmp(db, "/mnt/data/database.db") && !sort && strstr(sql, "group by album COLLATE NOCASE,ifnull(albumsonger"));

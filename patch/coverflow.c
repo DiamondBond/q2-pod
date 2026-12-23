@@ -45,11 +45,13 @@ static int library_write(int (*stock)(void *, void *), void *a, void *b) {
  * skipped the update without a word.
  *
  * So the scan's thread waits for the counts first (library_counting), outside SQLite; Back ends
- * the wait and the scan. */
+ * the wait and the scan. With no card, which stock doesn't ask, the walk would find nothing to put
+ * back in the dropped table, nor any folder's marker (library_scope_scan). */
 static int library_scan(int (*stock)(void *, void *), void *a, void *b, int drops) {
     if (drops) {
         while (library_counting() && !toolsGetUserStop()) usleep(100000);
-        if (toolsGetUserStop()) return 1; /* as wait_scan skips a stopped scan: nothing changes */
+        /* as wait_scan skips a stopped scan: nothing changes */
+        if (toolsGetUserStop() || !card_mounted()) return 1;
     }
     library_scope_scan();
     int result = library_write(stock, a, b);

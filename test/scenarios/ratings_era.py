@@ -153,20 +153,20 @@ for writer in WRITERS:
     m.calls=[]; m.open(); assert not m.queried(); m.close(); passed()
 # Update Library while the dialog's count reads songtable on its own connection: stock's
 # scanAllMusicFile and toolsInitDatabase run on a real SQLite file. The scan's thread waits for the
-# count, so the drop commits and the scan runs. Back ends the wait and the scan: no drop is tried.
+# count, so the drop commits and the scan runs. Back ends the wait and the scan, and so does no card: no drop is tried.
 with tempfile.TemporaryDirectory() as directory:
     path=str(pathlib.Path(directory)/'database.db'); disk=sqlite3.connect(path)
     disk.execute('create table songtable(id INTEGER PRIMARY KEY AUTOINCREMENT,filename)')
     disk.executemany('insert into songtable(filename) values(?)',[(f'{i}.flac',) for i in range(1000)]); disk.commit(); disk.close()
-    for back in (1,0):
-        m=classic_light_new(ScanLockMachine,path=path); msg_win(m,'Updating No.0'); assert len(m.threads)==1  # Classic's msg_count, its thread not yet run
+    for back,card in ((1,1),(0,0),(0,1)):
+        m=classic_light_new(ScanLockMachine,path=path); m.scans_card(card); msg_win(m,'Updating No.0'); assert len(m.threads)==1  # Classic's msg_count, its thread not yet run
         m.reading=sqlite3.connect(path,timeout=0).execute('select id from songtable'); m.reading.fetchone()  # its read lock
         m.byte(STOP,back)  # toolsStopUpdateMusic's flag
         m.call(address=HOOKS['scanAllMusicFile'][0],args=(m.string('/mnt/mmc'),1,0,0),gap=0); m.reading.close()
         ran=[c[0] for c in m.calls if c[0].startswith('tools') or c[0]=='usleep']
-        assert ran==([] if back else ['usleep','toolsClearDbCount','toolsLoadAllFile','toolsUpdateDbTable']),(ran,m.sqls)
-        assert m.sqls if not back else not m.sqls,m.sqls
-        assert m.db.execute('select count(*) from songtable').fetchone()[0]==(1000 if back else 0); m.db.close()  # kept, or made again
+        assert ran==([] if back else ['usleep','toolsClearDbCount','toolsLoadAllFile','toolsUpdateDbTable'][:4 if card else 1]),(ran,m.sqls)
+        scanned=card and not back; assert any('drop' in s.lower() for s in m.sqls)==scanned and bool(m.sqls)==(not back),m.sqls  # the count's own reads
+        assert m.db.execute('select count(*) from songtable').fetchone()[0]==(0 if scanned else 1000); m.db.close()  # kept, or made again
 passed()
 # Albums without art start the thread behind a progress screen; destroy joins it and drops the poll.
 m=CoverflowMachine(cached=False); page=m.open()
