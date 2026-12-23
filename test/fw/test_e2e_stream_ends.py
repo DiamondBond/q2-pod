@@ -18,12 +18,12 @@ RUNNING = {'/tmp/q2-foo', '/tmp/q2-radio'}  # an app's pid file, there while its
 
 class Radio:
     """Foo and Radio on the card, and what the firmware forks: q2video playing Radio's station, which ends at the q on
-    its socket, and a game, which ends when the test says so."""
+    its socket, and a game (game, its pid), which ends when the test says so."""
     def __init__(self, w):
         installed(w, extra={'.radio/q2-radio': b'b', '.radio/q2app': b'name=Radio\nsource=1\n', '.radio/run': b'',
                             '.rockbox/q2-rockbox': b'b', '.rockbox/q2app': b'name=Rockbox\nrow=library\ntakeover=1\n',
                             '.snake/q2-snake': b'b', '.snake/q2app': b''})
-        self.w, self.forked, self.alive, self.local_presses = w, [], set(), 0
+        self.w, self.forked, self.alive, self.game, self.local_presses = w, [], set(), 0, 0
         w.mock('fw_fork', self.fork)
         w.mock('fw_waitpid', lambda pid, *_: 0 if pid in self.alive else pid)
         w.mock('player_stop', lambda *_: setattr(w, 'playing', 1))
@@ -41,12 +41,12 @@ class Radio:
 
     def key(self, data):
         if data == b'q':
-            self.alive.discard(self.forked[0])
+            self.alive &= {self.game}
 
     @property
     def on(self):
-        """Whether the station's process, the first forked, still plays."""
-        return self.forked[0] in self.alive
+        """Whether a station's process, the first or a later one, still plays."""
+        return bool(self.alive - {self.game})
 
     def owner(self):
         return self.w.fn('media_owner', C.c_int)()
@@ -143,6 +143,7 @@ def test_a_game_taking_the_sound_ends_the_station_and_leaves_the_local_player_th
     page = radio.click('games_open')
     w.ui.press(page, 'Snake')
     station, game = radio.forked
+    radio.game = game
     if audio == 2:  # it starts without the sound, over the station
         w.ui.run(1000)
         assert radio.on and radio.owner() == STATION
@@ -169,4 +170,7 @@ def test_a_station_whose_stream_drops_stays_silent_until_the_headsets_button_sta
     assert not playing() and radio.owner() == STATION and len(radio.forked) == 1
     radio.headset_button()
     w.ui.run(1000)
-    assert playing() and len(radio.forked) == 2 and radio.local_presses == 0
+    assert playing() and radio.on and len(radio.forked) == 2
+    radio.headset_button()  # and ends it, the new process as the first
+    w.ui.run(1000)
+    assert not playing() and not radio.on and len(radio.forked) == 2 and radio.local_presses == 0
