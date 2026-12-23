@@ -532,10 +532,8 @@ void headset_ears(unsigned report) {
         hs.known = 1;
         hs.ears = ears;
     }
-    if (hs.known && !hs.ears && media_playing()) {
-        media_set_playing(0);
-        if (!hs.paused) hs.want = 0; /* first report never grants auto-resume */
-    }
+    if (hs.known && !hs.ears && media_playing())
+        media_set_playing(0); /* hs.paused isn't set: a first report never grants auto-resume */
 }
 /* Resume on Connect off: a car can send PLAY as soon as A2DP comes up. Drop the first start
  * only, so the driver's next press works even inside the window. Keep the full window for
