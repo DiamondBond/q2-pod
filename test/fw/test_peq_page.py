@@ -1505,17 +1505,18 @@ def test_a_preset_changes_only_the_settings_it_needs_to(fw, gain, crossfeed, exp
     assert p.config == expected and bool(fw.calls('mclSetGainMode')) == (gain == 2)
 
 
-@pytest.mark.parametrize('failed, gain, message', [
-    ('GAIN', 2, b'EQ applied. Could not save gain'),
-    ('CROSSFEED', 2, b'EQ applied. Gain and crossfeed unchanged'),
-    ('CROSSFEED', 1, b'EQ applied. Could not save crossfeed'),
-    ('Line Out', 2, b'EQ applied. Gain locked on Line Out'),
+@pytest.mark.parametrize('failed, gain, line_out, message', [
+    ('GAIN', 2, False, b'EQ applied. Could not save gain'),
+    ('CROSSFEED', 2, False, b'EQ applied. Gain and crossfeed unchanged'),
+    ('CROSSFEED', 1, False, b'EQ applied. Could not save crossfeed'),
+    (None, 2, True, b'EQ applied. Gain locked on Line Out'),
+    ('CROSSFEED', 2, True, b'EQ applied. Gain locked. Crossfeed not saved'),
 ])
-def test_a_failed_setting_or_line_out_never_raises_gain(fw, failed, gain, message):
+def test_a_failed_setting_or_line_out_never_raises_gain(fw, failed, gain, line_out, message):
     preset = peak(fw)
     preset.output_gain, preset.crossfeed = gain, 2
     p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).open()
-    fw.var('g_output_way', C.c_ubyte).value = failed == 'Line Out'
+    fw.var('g_output_way', C.c_ubyte).value = line_out
     fw.mock('mclGetGainMode', lambda *_: int(gain == 1))
     keys = []
     fw.mock('write_int_config', lambda v, s, k, *_: keys.append(C.string_at(k).decode()) or -int(keys[-1] == failed))
@@ -1523,7 +1524,7 @@ def test_a_failed_setting_or_line_out_never_raises_gain(fw, failed, gain, messag
     p.click('Pair.peq')
     assert p.e3.status == message and p.card.state().peq.bands[0].gain == 6
     assert [args[0] for _, args in fw.calls('mclSetGainMode')] == ([0] if gain == 1 else [])
-    assert ('GAIN' in keys) == (failed == 'GAIN' or gain == 1)
+    assert 'CROSSFEED' in keys and ('GAIN' in keys) == (failed == 'GAIN' or gain == 1)
 
 
 def test_simple_lists_saved_presets_first_and_plays_the_file_even_with_a_stock_name(fw):
