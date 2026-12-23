@@ -334,7 +334,9 @@ static int four(pl_songs_t *s, const char *at, unsigned kills) {
     /* stopped (the page closed, a join waits): nothing named, no marker; the 2x2 its own time */
     unsigned left = FF_WAIT_MS;
     int made = k && !pl.cancel && tile(cover, k, at, &left) && publish(at, &left);
-    if (!made && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0)) mark(at);
+    /* a card that filled up meanwhile is no answer either: the next open with room tries again */
+    if (!made && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0) && card_space(ART_DIR))
+        mark(at);
     for (unsigned i = 0; i < 4; ++i)
         if (temp & 1u << i) unlink(cover[i]);
     return made;
@@ -362,8 +364,9 @@ static int pl_build(pl_job_t *j, pl_batch_t *b, int waiting) {
             publish(at, &left))
             return 1;
         unlink(path);
-        if (pl.cancel || access(src, 4) || access(ART_DIR, 0) || kills != ff_kills)
-            return 0; /* stopped, gone, or ffmpeg killed */
+        if (pl.cancel || access(src, 4) || access(ART_DIR, 0) || !card_space(ART_DIR) ||
+            kills != ff_kills)
+            return 0; /* stopped, gone, the card full, or ffmpeg killed */
         mark(at);
     }
     if (__atomic_exchange_n(&pl_changed, 0, __ATOMIC_ACQUIRE)) pl_drop(b);

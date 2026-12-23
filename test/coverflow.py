@@ -969,11 +969,13 @@ int toolsGetExternCover(const char *src, const char *dst, int ww, int h) {
     return extern_found ? write_art(dst, "extern") : 0;
 }
 static unsigned free_blocks = 1 << 20, card_blocks = 1 << 21, statfs_calls; /* 4 GB free of 8 GB */
+static unsigned fills_after; /* the look at the space after which the card is full (under 16 MB) */
 int shim_statfs(const char *p, void *out) {
     assert(!strcmp(p, PEQ_ROOT "/mnt/mmc/.coverflow"));
     ++statfs_calls;
     unsigned *s = out;
     s[1] = 4096, s[3] = card_blocks, s[7] = free_blocks; /* MIPS o32 statfs: f_bsize, f_blocks, f_bavail */
+    if (statfs_calls == fills_after) free_blocks = 4000;
     return 0;
 }
 
@@ -7478,6 +7480,33 @@ static void playlist_art_gone(void) {
     embedded_fails = fails;
 }
 
+/* The card fills while a playlist's art is built, so the build fails: neither its own picture nor its 2x2 is
+   marked as none, and the next ask with room builds it. */
+static void playlist_art_full(void) {
+    char url[700];
+    int empty = 0, fails = embedded_fails;
+    static const char own[] = PEQ_ROOT "/mnt/mmc/_explaylist_data/Full.jpg";
+    pl_n = 0;
+    pl_song(124, 2401, "PL Full");
+    pl_refresh();
+    for (int picture = 0; picture < 2; ++picture) {
+        if (picture) pl_picture(own, 300, 300, 0);
+        embedded_fails = 1, fills_after = statfs_calls + 1; /* after the build's own look */
+        assert(!playlist_art(124, "Full", 0, url, sizeof url));
+        run();
+        assert(free_blocks == 4000 && !pl_files("plc", 124, &empty) && !pl_files("pl", 124, &empty) && !tmp_files());
+        free_blocks = 1 << 20, embedded_fails = 0;
+        if (picture) pl_picture(own, 300, 300, 1);
+        assert(!playlist_art(124, "Full", 0, url, sizeof url));
+        run();
+        assert(pl_files(picture ? "plc" : "pl", 124, &empty) == 1 && !empty);
+        if (!picture) assert(playlist_art(124, "Full", 0, url, sizeof url) && !unlink(url + 7));
+    }
+    fills_after = 0;
+    unlink(own);
+    embedded_fails = fails;
+}
+
 /* Refresh Cover Flow with Playlists open under Settings, mid-build: the build stops first (a join),
    so the 2x2 whose cached cover Refresh deletes is not tiled from a missing file and marked as
    none: no pl_ file, empty or not, and the next ask builds it. */
@@ -9160,6 +9189,7 @@ int main(void) {
     playlist_art_kills();
     playlist_art_order();
     playlist_art_gone();
+    playlist_art_full();
     playlist_covers();
     playlist_covers_back();
     playlist_art_messy();
