@@ -7,10 +7,10 @@ It listens on TCP port 2302 and sends the key and every command **unencrypted**.
 ## Setup
 
 1. Install a `--dev` update on the Q2 and join it to the same Wi-Fi network as your PC.
-2. Put a key on the card: 16-126 characters from `A-Z a-z 0-9 _ -`, one line, in a file rather than a link to one. With the Q2 connected over USB storage:
+2. Connect the Q2 over USB storage. If `q2remote.key` is a symbolic link, remove the link first so the command below leaves its target untouched. Save the key in a regular file at the card's root, on one line of 16-126 characters from `A-Z a-z 0-9 _ -`.
 
    ```sh
-   openssl rand -hex 16 > /run/media/$USER/<card>/q2remote.key
+   openssl rand -hex 16 > "/run/media/$USER/<card>/q2remote.key"
    ```
 
 3. **Eject, then unplug the cable or restart the Q2.** While the card is shared over USB storage the Q2 unmounts it, so a new key is read only once the cable is out, or at the next boot, before USB storage takes the card. q2remote keeps a copy in `/mnt/data/q2remote.key` and uses it while the card is away, so a cable in, even from boot, doesn't lock you out.
