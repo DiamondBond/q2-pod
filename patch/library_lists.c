@@ -696,6 +696,8 @@ static void *era_record(unsigned i, void **songs, int *n) {
 static void *era_songs(void) {
     void *all = song_list();
     unsigned failed = 0;
+    /* a query an album: until a scan has made songtable_album, each reads the whole table */
+    ringnav_wdt_long();
     for (unsigned i = 0; i < era.m; ++i) {
         int n;
         void *songs, *r = era_record(i, &songs, &n);
