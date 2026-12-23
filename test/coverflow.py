@@ -2207,6 +2207,30 @@ static void ref_column(const cf_style_t *c, unsigned paper, unsigned *d0, int pi
         return;
     solid[0] = (short)s0, solid[1] = (short)s1;
 }
+#define RND() (r = r * 1103515245u + 12345u, r >> 8)
+void cf_paper_row(unsigned *, unsigned);
+/* paper_row() byte for byte put() on every pixel: random rows of runs, each clear, whole, of any alpha or an alpha
+   next to an end, 1 to 12 pixels long, so they start and end anywhere in a group of five; the guard columns kept. */
+static void paper_fuzz(void) {
+    static const unsigned papers[4] = { 0xffffffu, 0xf4f4f4u, 0x000001u, 0x123456u }, near[4] = { 0, 1, 254, 255 };
+    unsigned a[PITCH], b[PITCH], r = 777, groups[3] = { 0 };
+    for (int n = 0; n < 40000; ++n) {
+        for (int x = 0, left = 0, kind = 0; x < PITCH; ++x, --left) {
+            if (!left) left = (int)(RND() % 12) + 1, kind = (int)(RND() % 4);
+            unsigned c = RND() & 0xffffffu;
+            a[x] = b[x] = kind == 0 ? 0u : c | (kind == 1 ? 255u : kind == 2 ? RND() % 256 : near[RND() % 4]) << 24;
+        }
+        for (int x = 0; x < CF_VIEW_W; x += 5) {
+            int whole = 0, clear = 0;
+            for (int k = 0; k < 5; ++k) whole += a[x + k] >> 24 == 255, clear += !a[x + k];
+            ++groups[whole == 5 ? 0 : clear == 5 ? 1 : 2];
+        }
+        for (int x = 0; x < CF_VIEW_W; ++x) ref_put(a + x, papers[n % 4], 256);
+        cf_paper_row(b, papers[n % 4]);
+        assert(!memcmp(a, b, sizeof a));
+    }
+    assert(groups[0] > 1000 && groups[1] > 1000 && groups[2] > 1000);
+}
 void cf_column(unsigned *, int, short *, int, const unsigned *, int, int, int);
 /* column() byte for byte its reference, over many random columns in Minimal and Classic, dark and
    light: any height to three times the rest's, brightness (whole half the time), corner inset,
@@ -2215,7 +2239,6 @@ static void column_fuzz(void) {
     enum { ROWS = 300, N = 40000 };
     static unsigned a[ROWS * PITCH], b[ROWS * PITCH], tex[160 * 160];
     unsigned r = 12345;
-#define RND() (r = r * 1103515245u + 12345u, r >> 8)
     for (int i = 0; i < 160 * 160; ++i) tex[i] = RND() << 8 ^ RND();
     for (classic = 0; classic < 2; ++classic) {
         open_page();
@@ -2298,6 +2321,7 @@ static void depth(void) {
     pinned();
     bgra_frames();
     screen_bytes();
+    paper_fuzz();
     column_fuzz();
     /* On the page: the slide_menu spans the frame, one album per CF_STRIDE px, with empty children
        under the drawn covers; the captions sit under the covers, over the reflections' tail. */
