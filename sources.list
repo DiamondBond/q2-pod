@@ -44,6 +44,7 @@ ozbytes/q2-yandexmusic Yandex Music
 hadad95/q2-musicsync Music Sync
 YoYoGavri/q2-tunnel Home Tunnel
 bryanmario/q2-recap Recap
+causeburn/q2-pocket Pocket
 [Games]
 DiamondBond/q2-fidget Buddy
 lampsonlnguyen/q2-arcade Arcade Games
@@ -69,6 +70,7 @@ lampsonlnguyen/q2-dailyred Daily Red
 causeburn/airhead Airhead!
 causeburn/q2-magic8 Magic 8 Ball
 causeburn/q2pinball Q2 Pinball
+causeburn/marblemayhem Marble Mayhem
 # Languages last, behind [Apps]: firmware 1.9.0 and older, which has no language support, never reads it.
 # [Languages]: the lines after it are language packs. [Apps] stays above it for a reader that knows only [Games] and
 # [Apps]; the firmware reads any header but [Games] as apps.

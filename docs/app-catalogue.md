@@ -191,6 +191,11 @@
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-pocket">Pocket</a></b></td>
+    <td>Your Pocket Casts shows, Up Next and places on the Q2. Episodes download to the card with ads and sponsor reads cut out. You can turn that off for one show or all of them. Works without an account too: search for a show or add its feed.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
@@ -341,6 +346,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
   <tr valign="top">
     <td><b><a href="https://github.com/causeburn/q2pinball">Q2 Pinball</a></b></td>
     <td>Previous and Next move the flippers. Hold Play/Pause to pull the plunger back, and release it to fire. Score 100,000 points to open the gate for 30 seconds, then shoot the ball through it to escape. Centre nudges the table.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/marblemayhem">Marble Mayhem</a></b></td>
+    <td>Drop marbles into the jar and merge matching pairs, from Jellyfish up to Sunset. Turn the wheel to aim and press Centre to drop. Play/Pause shakes the jar once you earn a Shake. Your top five scores stay on the card.</td>
     <td></td>
   </tr>
 </table>
