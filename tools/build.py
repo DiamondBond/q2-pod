@@ -2526,6 +2526,8 @@ FUNCTIONS = {
  'album_covermode': ('int', 'void *, event_t *'),  # album_page's list/grid switch's click (library_lists.c album_view_toggle)
  # a sound helper's start (output_volume.c output_device, dac_take): the output in use, the music stopped, the DAC's power, and the standby timeouts held off
  'mclGetOutputWay': ('int', 'void'),
+ 'mclGetGainMode': ('int', 'void'),  # Playback and Quick Settings: 0 Low, 1 High
+ 'mclSetGainMode': ('int', 'int, int'),  # gain, remember (config_gainmode)
  'awake_screen': ('int', 'void'),  # the screen lit if dark, no lock window (a card app's wake)
  'mclGetLyricSize': ('int', 'void'),  # the playing track's lyric lines, 0 without
  'player_play_pause': ('int', 'void'),

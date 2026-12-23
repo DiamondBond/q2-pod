@@ -37,7 +37,7 @@ class Band(C.Structure):
 
 class Preset(C.Structure):
     _fields_ = [('count', C.c_int), ('bypass', C.c_int), ('preamp', C.c_double), ('bands', Band * BANDS),
-                ('balance', C.c_double), ('automatic', C.c_int), ('spare', C.c_int)]
+                ('balance', C.c_double), ('automatic', C.c_int), ('output_gain', C.c_ushort), ('crossfeed', C.c_ushort)]
 
 
 class EqState(C.Structure):
@@ -49,7 +49,8 @@ class Ui(C.Structure):
                 *((k, C.c_int) for k in 'screen band step count previous rendered dirty pick adjust tries capacity file_page tab tabs channel from_simple'.split()),
                 ('typed', C.c_double), ('draft', Preset), ('candidate', Preset), ('named', Preset), ('names', C.c_void_p),
                 ('destination', C.c_char * 600), ('status', C.c_char * 256), ('name', C.c_char * 256), ('applied', C.c_char * 256),
-                ('curve', (C.c_float * GRAPH_W) * 2), ('drag', C.c_int)]
+                ('curve', (C.c_float * GRAPH_W) * 2), ('drag', C.c_int),
+                ('from_file', C.c_int), ('applied_file', C.c_int), ('recall', C.c_int)]
 
 
 class E3(C.Structure):
@@ -552,7 +553,7 @@ def test_a_file_s_name_too_long_for_its_row_ellipsises_in_the_box_a_plain_row_s_
     name = 'LETSHUOER DEFIANT-to-iBASSO Exemplar'
     p = page(fw, files={f'{SAVED}/{name}.peq': b'x', f'{IMPORT}/{name}.txt': b'Preamp: -3 dB\n'}).advanced()
     p.click('Presets', 'Save editor preset')
-    plain = p.children(p.rows()[0][1])[0]  # Save as Manual 01: a row's plain label
+    plain = p.children(dict(p.rows())['Save as Manual 01'])[0]
     x, _, w, _ = struct.unpack_from('<4i', p.blocks[plain], 0)
     assert style[plain] == 's_label_white20l'
     p.ret()
@@ -872,10 +873,12 @@ def test_a_page_the_card_no_longer_fills_is_its_last(fw):
 def test_saving_offers_ten_slots_and_asks_before_replacing(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
     p.click('Presets', 'Save editor preset')
-    assert p.captions() == [f'Save as Manual {k:02}' for k in range(1, 11)] and p.title() == 'Presets'
+    assert p.captions()[:2] == ['Output gain Keep current', 'Crossfeed Keep current']
+    assert p.captions()[2:] == [f'Save as Manual {k:02}' for k in range(1, 11)] and p.title() == 'Save editor preset'
     p.click('Save as Manual 03')
     assert f'{SAVED}/Manual 03.peq' in p.card.files and p.title() == 'Preset saved; active EQ unchanged'
-    p.click('Save as Manual 03')
+    assert 'Save as Manual 03' not in p.captions()
+    p.click('Update Manual 03')
     assert p.captions() == ['Replace existing preset? Confirm', 'Cancel replacement'] and p.ui.screen == CONFIRM
     assert p.props[(p.ui.view, '_ringnav_index')] == 1  # it opens on Cancel, as every confirm does
     assert p.props[(p.ui.view, '_ringnav_count')] == 2  # which the list keeps only on a view it knows the rows of
@@ -919,7 +922,7 @@ def test_a_failed_save_says_so(fw):
 EDITS = {  # each edit that saves the whole EQ state, and whether it says it was saved
     '3EQ slider': lambda fw, p: fw.fn('peq_ui__e3_flush', C.c_int)() == 1,
     '3EQ switch': lambda fw, p: (fw.fn('peq_ui__e3_switch', None, C.c_int)(1), p.e3.status != b'Switch failed; EQ unchanged')[1],
-    'Apply': lambda fw, p: fw.fn('peq_ui__apply', C.c_int, C.c_int)(0) == 1,
+    'Apply': lambda fw, p: not fw.fn('peq_ui__apply', C.c_char_p, C.c_int)(0),
     'PEQ switch': lambda fw, p: (p.click('Enabled'), p.title() != 'Switch failed; EQ unchanged')[1],
     'card app': lambda fw, p: not fw.fn('eq_set', C.c_char_p, C.c_void_p, C.c_int)(None, EQ_OFF),
 }
@@ -1375,6 +1378,152 @@ def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
 def simple_presets(p):
     p.touch(p.e3.view, EVT_POINTER_DOWN, 230, 70)
     p.settle()
+
+
+def test_two_presets_on_the_same_jack_switch_gain_and_crossfeed_with_the_eq(fw):
+    from test_crossfade import Shared
+    shared = Shared(fw)
+    fw.var('g_headset_output', C.c_ubyte).value = fw.var('g_bal_status', C.c_ubyte).value = 1  # 4.4 mm
+    gain = [0]
+    fw.mock('mclGetGainMode', lambda *_: gain[-1])
+    fw.mock('mclSetGainMode', lambda mode, remember, *_: gain.append(mode) or 1)
+    text = b'Preamp: -3.5 dB\nFilter: ON PK Fc 220 Hz Gain -3 dB Q 0.9\n'
+    p = page(fw, state(fw, EQ_3), {f'{IMPORT}/Headphones.txt': text}, {('Q2POD', 'CROSSFEED'): '1'}).advanced()
+    fw.mock('fw_rename', lambda src, dst, *_: (shared if C.string_at(dst).startswith(b'/tmp/') else p.card).rename(src, dst))
+    before = p.card.files[ACTIVE]
+    p.click('Presets', 'Import from SD /EQ', 'Headphones.txt')
+    p.ret()
+    p.click('Headphones.peq', 'Presets', 'Save editor preset')
+    assert p.captions()[:3] == ['Output gain Keep current', 'Crossfeed Keep current', 'Update Headphones']
+    p.click('Output gain', 'Output gain Low', 'Crossfeed', 'Update Headphones', 'Replace existing preset? Confirm')
+    assert p.captions()[:2] == ['Output gain High', 'Crossfeed Off']
+    p.ret()
+    p.ret()
+    p.click('1  ', 'Gain', '+2.0 dB')
+    p.ret()
+    p.click('Presets', 'Save editor preset', 'Output gain High', 'Output gain Keep current', 'Crossfeed Off', 'Save as Manual 01')
+    assert p.captions()[:2] == ['Output gain Low', 'Crossfeed Low']
+    assert p.card.files[ACTIVE] == before and p.card.files[f'{IMPORT}/Headphones.txt'] == text
+    assert not p.config and gain == [0]
+    p.ret()
+    p.ret()
+    p.tab(50)
+    simple_presets(p)
+    p.click('Headphones.peq')
+    assert p.ui.tab == SIMPLE and p.e3.status is None
+    assert p.card.state().mode == EQ_PEQ and p.card.state().peq.bands[0].gain == -3
+    assert gain[-1] == 1 and shared['/tmp/q2crossfeed'] == 0
+    assert ('Q2POD', 'CROSSFEED', 0) in p.config and ('PLAYSET', 'GAIN', 1) in p.config
+    simple_presets(p)
+    p.click('Manual 01.peq')
+    assert p.card.state().peq.bands[0].gain == 2 and shared['/tmp/q2crossfeed'] == 1
+    assert ('Q2POD', 'CROSSFEED', 1) in p.config and ('PLAYSET', 'GAIN', 0) in p.config
+    assert gain == [0, 1, 0] and [args[:2] for _, args in fw.calls('mclSetGainMode')] == [(1, 1), (0, 1)]
+    simple_presets(p)
+    p.click('Headphones.peq')
+    assert gain[-1] == 1 and shared['/tmp/q2crossfeed'] == 0
+
+
+def test_advanced_recalls_the_choices_only_on_apply_and_only_once(fw):
+    preset = peak(fw)
+    preset.output_gain, preset.crossfeed = 2, 3
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
+    p.click('Presets', 'Pair.peq')
+    assert p.title() == 'Apply will select High gain'
+    p.click('Presets', 'Save editor preset')
+    assert p.captions()[:3] == ['Output gain High', 'Crossfeed Medium', 'Update Pair']
+    p.click('Crossfeed Medium', 'Crossfeed High', 'Output gain High', 'Update Pair', 'Cancel replacement')
+    assert p.captions()[:2] == ['Output gain Keep current', 'Crossfeed Keep current']
+    p.ret()
+    p.ret()
+    assert not p.config and not fw.calls('mclSetGainMode')
+    p.card.fail_writes = True
+    p.click('Apply changes')
+    assert not p.config and not fw.calls('mclSetGainMode')
+    p.card.fail_writes = False
+    p.click('Apply changes')
+    assert p.title() == 'Applied' and sorted(p.config) == [('PLAYSET', 'GAIN', 1), ('Q2POD', 'CROSSFEED', 2)]
+    p.click('1  ', 'Gain', '+4.0 dB')
+    p.ret()
+    p.click('Apply changes')
+    assert p.card.state().peq.bands[0].gain == 4 and len(fw.calls('mclSetGainMode')) == 1
+
+
+def test_deleting_the_loaded_file_frees_its_save_slot_and_keeps_the_active_eq(fw):
+    path = f'{SAVED}/Manual 04.peq'
+    p = page(fw, files={path: b'Q2PEQ02\0' + bytes(peak(fw))}).advanced()
+    p.click('Presets', 'Manual 04.peq', 'Apply changes')
+    active = p.card.files[ACTIVE]
+    p.click('Presets', 'Delete a preset', 'Manual 04.peq', 'Delete Manual 04.peq? Confirm')
+    p.ret()
+    p.click('Save editor preset')
+    assert 'Update Manual 04' not in p.captions() and 'Save as Manual 04' in p.captions()
+    assert path not in p.card.files and p.card.files[ACTIVE] == active
+
+
+def test_an_output_change_cancels_replacement_of_a_different_draft_without_recalling_gain(fw):
+    pair = peak(fw, 2)
+    pair.output_gain, pair.crossfeed = 2, 3
+    path = f'{SAVED}/Desk.peq'
+    original = b'Q2PEQ02\0' + bytes(peak(fw))
+    p = page(fw, files={path: original, f'{OUTPUTS}/usb': saved(state(fw, peq=pair))}, values={('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'4.4mm')
+    p.advanced()
+    p.click('Presets', 'Desk.peq', 'Apply changes', 'Presets', 'Save editor preset', 'Output gain', 'Update Desk')
+    assert p.ui.screen == CONFIRM
+    output(b'usb')
+    p.settle()
+    assert p.ui.screen == SAVES and p.captions()[:3] == ['Output gain High', 'Crossfeed Medium', 'Save as Manual 01']
+    assert p.card.files[path] == original and p.ui.draft.bands[0].gain == 2
+    assert not p.config and not fw.calls('mclSetGainMode')
+
+
+def test_a_stock_preset_cannot_update_a_same_named_file_or_recall_its_gain(fw):
+    preset = peak(fw)
+    preset.output_gain = 2
+    path, original = f'{SAVED}/Rock.peq', b'Q2PEQ02\0' + bytes(preset)
+    p = page(fw, files={path: original}).advanced()
+    p.click('Presets', 'Rock.peq', 'Presets', 'Stock presets', 'Rock', 'Apply changes', 'Preamp', '-3.0 dB')
+    p.click('Presets', 'Save editor preset')
+    assert p.captions()[2] == 'Save as Manual 01'
+    assert p.card.files[path] == original and not p.config and not fw.calls('mclSetGainMode')
+
+
+@pytest.mark.parametrize('gain, crossfeed, expected', [
+    (0, 0, []),  # the old zeroed spare word
+    (1, 2, []),  # both already set
+    (0, 4, [('Q2POD', 'CROSSFEED', 3)]),
+    (2, 0, [('PLAYSET', 'GAIN', 1)]),
+])
+def test_a_preset_changes_only_the_settings_it_needs_to(fw, gain, crossfeed, expected):
+    preset = peak(fw)
+    preset.output_gain, preset.crossfeed = gain, crossfeed
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}, values={('Q2POD', 'CROSSFEED'): '1'}).open()
+    simple_presets(p)
+    p.click('Pair.peq')
+    assert p.config == expected and bool(fw.calls('mclSetGainMode')) == (gain == 2)
+
+
+@pytest.mark.parametrize('failed, gain, message', [
+    ('GAIN', 2, b'EQ applied. Could not save gain'),
+    ('CROSSFEED', 2, b'EQ applied. Gain and crossfeed unchanged'),
+    ('CROSSFEED', 1, b'EQ applied. Could not save crossfeed'),
+    ('Line Out', 2, b'EQ applied. Gain locked on Line Out'),
+])
+def test_a_failed_setting_or_line_out_never_raises_gain(fw, failed, gain, message):
+    preset = peak(fw)
+    preset.output_gain, preset.crossfeed = gain, 2
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).open()
+    fw.var('g_output_way', C.c_ubyte).value = failed == 'Line Out'
+    fw.mock('mclGetGainMode', lambda *_: int(gain == 1))
+    keys = []
+    fw.mock('write_int_config', lambda v, s, k, *_: keys.append(C.string_at(k).decode()) or -int(keys[-1] == failed))
+    simple_presets(p)
+    p.click('Pair.peq')
+    assert p.e3.status == message and p.card.state().peq.bands[0].gain == 6
+    assert [args[0] for _, args in fw.calls('mclSetGainMode')] == ([0] if gain == 1 else [])
+    assert ('GAIN' in keys) == (failed == 'GAIN' or gain == 1)
 
 
 def test_simple_lists_saved_presets_first_and_plays_the_file_even_with_a_stock_name(fw):

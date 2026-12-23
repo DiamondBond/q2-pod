@@ -28,7 +28,8 @@ static int valid_band(const peq_band *b) {
 
 int peq_valid(const peq_preset *p) {
     if (!p || p->count < 0 || p->count > PEQ_BANDS || (p->bypass != 0 && p->bypass != 1) ||
-        !between(p->preamp, -60, 24) || !between(p->balance, -12, 12) || (unsigned)p->automatic > 2)
+        !between(p->preamp, -60, 24) || !between(p->balance, -12, 12) ||
+        (unsigned)p->automatic > 2 || p->output_gain > 2 || p->crossfeed > 4)
         return 0;
     for (int i = 0; i < p->count; ++i)
         if (!valid_band(&p->bands[i])) return 0;
@@ -343,7 +344,7 @@ int eq_load_from(const char *path, eq_state *s) {
         peq_preset eq3;
         memcpy(&eq3, (char *)&file.s.peq + PEQ_PRESET_V2, sizeof(eq3));
         file.s.eq3 = eq3;
-        file.s.peq.automatic = file.s.peq.spare = 0;
+        file.s.peq.automatic = file.s.peq.output_gain = file.s.peq.crossfeed = 0;
     }
     if (ok && !memcmp(file.magic, "Q2PEQ03", 8) && eq_valid(&file.s)) {
         *s = file.s;

@@ -183,6 +183,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li class="chap" data-n="5"><a class="t" href="#c5">EQ and Sound</a><span class="n">{{p:c5}}</span></li>
     <li><a class="t" href="#eq3">Simple EQ</a><span class="n">{{p:eq3}}</span></li>
     <li><a class="t" href="#eq">Advanced EQ</a><span class="n">{{p:eq}}</span></li>
+    <li><a class="t" href="#eqgear">Switch headphones on the same jack</a><span class="n">{{p:eqgear}}</span></li>
     <li><a class="t" href="#eqimport">Import a preset</a><span class="n">{{p:eqimport}}</span></li>
     <li><a class="t" href="#eqout">A different EQ for each output</a><span class="n">{{p:eqout}}</span></li>
     <li><a class="t" href="#audio">Playback settings</a><span class="n">{{p:audio}}</span></li>
@@ -852,7 +853,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td>Set a slider</td><td>Turn to it, push Centre, turn, then push Centre or Return. Or move it with your finger.</td></tr>
       <tr><td>Set Simple on or off</td><td>Select <b>Enabled</b>. On sets Advanced off. The Q2 keeps edits made while Simple is off. While the page is open, Off keeps the headroom cut, thus the sound is not suddenly louder when you compare.</td></tr>
-      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. Choose one to hear it immediately through Advanced EQ on the current output. The switch shows its name and the sliders dim. Move a slider to go back to Simple.</td></tr>
+      <tr><td>Use a preset</td><td>Open <b>Presets</b>. Your saved and imported <code>.peq</code> files come first, followed by the built-in presets. Choose one to hear it immediately through Advanced EQ, including any <a href="#eqgear">output gain and crossfeed you saved with it</a>. The switch shows its name and the sliders dim. Move a slider to go back to Simple.</td></tr>
       <tr><td>Reset</td><td>Select <b>R</b>: the three sliders go to 0 dB.</td></tr>
     </tbody>
   </table>
@@ -868,13 +869,26 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
-      <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Save editor preset</b> saves the bands as Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
+      <tr><td>Presets</td><td><b>Stock presets</b> loads the Shanling curves into the ten bands. <b>Import from SD /EQ</b> loads AutoEQ files (below). <b>Export to SD /EQ</b> copies all saved presets to the <code>EQ</code> folder on the card as <code>.txt</code> files. A file with the same name on the card does not change. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Save editor preset</b> updates a saved preset or makes a copy in Manual 01–10. <b>Delete a preset</b> removes one.</td></tr>
       <tr><td>Apply changes</td><td>Select this to hear changes you made in Advanced, including presets you loaded there.</td></tr>
       <tr><td>Enabled</td><td>Sets Advanced on or off immediately. On sets Simple off.</td></tr>
       <tr><td>Reset to defaults</td><td>Asks first, then sets the bands, preamp and balance flat. Select Apply changes to hear it. Enabled and saved presets do not change.</td></tr>
       <tr><td>EQ per Output</td><td>Each output keeps its own EQ (<a href="#eqout">below</a>).</td></tr>
     </tbody>
   </table>
+  </div>
+
+  <div class="sec">
+  <h2 id="eqgear">Switch headphones on the same jack</h2>
+  <ol class="steps">
+    <li>In <b>Advanced</b>, set up the EQ or choose a saved or imported preset under <b>Presets</b>.</li>
+    <li>Open <b>Presets → Save editor preset</b>. Select <b>Output gain</b> to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the Gain setting in Quick Settings. <b>Preamp</b> adjusts the EQ level in dB separately.</li>
+    <li>Set <b>Crossfeed</b> to <b>Off</b>, <b>Low</b>, <b>Medium</b> or <b>High</b>. For either setting, <b>Keep current</b> leaves it alone when you choose the preset.</li>
+    <li>Choose <b>Update</b> beside the preset’s name and confirm, or save a new copy as <b>Manual 01–10</b>. Use <b>Rename a preset</b> to give each pair a name.</li>
+  </ol>
+  <p>For example, save <b>Headphones</b> with High gain and crossfeed Off, and <b>IEMs</b> with Low gain and Low crossfeed. Saving leaves playback unchanged.</p>
+  <p>Choose a preset in <b>Simple → Presets</b> to switch immediately. In <b>Advanced</b>, load it and select <b>Apply changes</b>. If Advanced EQ is off, turn on <b>Enabled</b> to hear the curve.</p>
+  <p>High gain can sound louder at the same volume. Line Out locks gain. The Q2 keeps these choices in the saved preset. The card’s <code>.txt</code> files hold the EQ curve. Switching outputs automatically leaves gain and crossfeed alone.</p>
   </div>
 
   <div class="sec">

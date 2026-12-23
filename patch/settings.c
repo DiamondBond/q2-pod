@@ -449,6 +449,31 @@ int ringnav_eq_output_toggle(void) {
     if (!on) eq_output_forget();
     return 1;
 }
+
+/* Only a preset the listener chose, once its EQ is saved. As on Playback (0x4bd18c), Line Out
+ * locks gain. Save first: if crossfeed failed we can still lower gain, never raise it. */
+const char *eq_preset_output(const peq_preset *p) {
+    int gain = p->output_gain - 1, level = p->crossfeed - 1;
+    const char *error = 0;
+    if (level >= 0 && level != pod_value(POD_CROSSFEED)) {
+        if (write_int_config(level, "Q2POD", pod_key(POD_CROSSFEED)))
+            error = tr("EQ applied. Could not save crossfeed");
+        else {
+            st.crossfeed = level;
+            pod_text(POD_CROSSFEED);
+            crossfeed_sync();
+        }
+    }
+    if (gain >= 0 && gain != mclGetGainMode()) {
+        if (g_output_way) return tr("EQ applied. Gain locked on Line Out");
+        if ((error && gain) || write_int_config(gain, "PLAYSET", "GAIN"))
+            return error ? tr("EQ applied. Gain and crossfeed unchanged")
+                         : tr("EQ applied. Could not save gain");
+        mclSetGainMode(gain, 1);
+    }
+    return error;
+}
+
 /* read_artistype_value (a Library list's or artist page's init) and boot (playback.c
  * ringnav_bootmode): Artists as stock reads it, PLAYSET ARTISTTYPE, but Album Artist when no choice
  * is saved; stock writes the key only when Artists or the artist page's switch toggles. */

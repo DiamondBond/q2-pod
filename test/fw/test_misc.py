@@ -925,7 +925,7 @@ def renamer(fw, text, old='Rock', others=(), lookup_error=0):
     u = ui(fw)
     u.edit, u.screen = 0x7000, 11
     u.destination = f'{SAVED}/{old}.peq'.encode()
-    u.name, u.applied = old.encode(), b'Other'
+    u.name, u.applied, u.from_file, u.applied_file = old.encode(), b'Other', 1, 1
     card = Card(fw, {f'{SAVED}/{old}.peq': b'p', **{f'{SAVED}/{n}.peq': b'q' for n in others}})
     card.fail_access = lookup_error
     typed(fw, text)
@@ -1020,7 +1020,7 @@ def test_load_draft_keeps_the_switch_and_follows_auto(fw):
     u.draft.bypass, u.screen = 1, 2
     p = peak_preset(6)
     p.automatic = 1
-    fw.fn('peq_ui__load_draft', None, C.c_void_p, C.c_char_p, C.c_int)(r(p), b'Rock.peq', 4)
+    fw.fn('peq_ui__load_draft', None, C.c_void_p, C.c_char_p, C.c_int)(r(p), b'Rock.peq', 1)
     assert u.draft.bypass == 1 and u.draft.preamp == pytest.approx(-6, abs=1e-6)
     assert u.name == b'Rock' and u.screen == 0 and u.dirty == 1 and b'Apply' in u.status
 
@@ -1028,12 +1028,13 @@ def test_load_draft_keeps_the_switch_and_follows_auto(fw):
 def test_a_preamp_pick_sticks_to_the_saved_preset(fw):
     u = ui(fw)
     p = peak_preset(6)
-    p.automatic = 2
+    p.automatic, p.output_gain, p.crossfeed = 2, 2, 1
     card = Card(fw, {f'{SAVED}/Rock.peq': b'Q2PEQ02\0' + bytes(p)})
-    u.name, u.draft.automatic, u.draft.preamp = b'Rock', 2, -9
+    u.name, u.from_file, u.draft.automatic, u.draft.preamp = b'Rock', 1, 2, -9
     fw.fn('peq_ui__remember_preamp', None)()
     saved = Preset.from_buffer_copy(card.files[f'{SAVED}/Rock.peq'], 8)
     assert saved.preamp == -9 and saved.automatic == 2 and saved.bands[0].gain == 6
+    assert saved.output_gain == 2 and saved.crossfeed == 1
 
 
 def test_a_preamp_pick_of_a_stock_preset_writes_nothing(fw):
@@ -1135,7 +1136,7 @@ def test_apply_makes_the_draft_play_under_its_name(fw):
     u = ui(fw)
     u.draft = peak_preset(6)
     u.name, u.dirty = b'Rock', 1
-    assert fw.fn('peq_ui__apply', C.c_int, C.c_int)(0) == 1
+    assert not fw.fn('peq_ui__apply', C.c_char_p, C.c_int)(0)
     s = EqState.from_buffer_copy(card.files[ACTIVE], 8)
     assert s.mode == 2 and s.peq.bands[0].gain == 6 and s.eq3.bands[2].gain == 3  # 3EQ kept for later
     assert u.dirty == 0 and u.applied == b'Rock' and bytes(u.named) == bytes(u.draft)
@@ -1147,10 +1148,10 @@ def test_apply_bypassed_keeps_the_mode(fw):
     u = ui(fw)
     u.draft = peak_preset(6)
     u.draft.bypass = 1
-    fw.fn('peq_ui__apply', C.c_int, C.c_int)(0)
+    fw.fn('peq_ui__apply', C.c_char_p, C.c_int)(0)
     s = EqState.from_buffer_copy(card.files[ACTIVE], 8)
     assert s.mode == 1 and s.peq.bypass == 1
-    fw.fn('peq_ui__apply', C.c_int, C.c_int)(1)  # on: a preset picked from Simple
+    fw.fn('peq_ui__apply', C.c_char_p, C.c_int)(1)  # on: a preset picked from Simple
     s = EqState.from_buffer_copy(card.files[ACTIVE], 8)
     assert s.mode == 2 and not s.peq.bypass and u.draft.bypass == 0
 
@@ -1163,7 +1164,7 @@ def test_a_preamp_pick_sticks_to_a_long_named_preset(fw):
     p.automatic = 2
     path = f'{SAVED}/{name}.peq'
     card = Card(fw, {path: b'Q2PEQ02\0' + bytes(p)})
-    fw.fn('peq_ui__load_draft', None, C.c_void_p, C.c_char_p, C.c_int)(r(p), (name + '.peq').encode(), len(name))
+    fw.fn('peq_ui__load_draft', None, C.c_void_p, C.c_char_p, C.c_int)(r(p), (name + '.peq').encode(), 1)
     u.draft.automatic, u.draft.preamp = 2, -9
     fw.fn('peq_ui__remember_preamp', None)()
     assert Preset.from_buffer_copy(card.files[path], 8).preamp == -9
@@ -1344,13 +1345,12 @@ def test_saving_takes_a_slot_and_asks_before_replacing_it(fw):
     card = Card(fw)
     u = ui(fw)
     u.draft = peak_preset(6)
-    u.screen = SAVES
-    act(fw, 0)
+    act(fw, ACT_SAVE, 0)
     path = f'{SAVED}/Manual 01.peq'
     assert card.files[path][:8] == b'Q2PEQ02\0' and b'saved' in u.status
     first = card.files[path]
     u.draft.bands[0].gain = 3
-    act(fw, 0)
+    act(fw, ACT_SAVE, 0)
     assert u.screen == CONFIRM and u.previous == SAVES and card.files[path] == first
     act(fw, ACT_CANCEL)
     assert u.screen == SAVES and card.files[path] == first
