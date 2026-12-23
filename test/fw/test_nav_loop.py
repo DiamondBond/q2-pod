@@ -1278,6 +1278,24 @@ def test_a_failed_sync_of_the_rotated_ratings_copy_preserves_it_for_retry(fw, pa
     assert synced == [(None, original)] * (2 if restore else 3)
 
 
+def test_the_ratings_copy_is_synced_under_its_final_name(fw):
+    lib = Library(fw)
+    lib.song(b'/mnt/mmc/a.flac')
+    lib.rate(b'/mnt/mmc/a.flac', 3)
+    card, log = lib.card, []
+
+    def rename(old, new, *_):
+        log.append(('rename', C.string_at(new).decode()))
+        return card.rename(old, new)
+
+    fw.mock('fw_fileno', lambda f, *_: f)
+    fw.mock('fw_fsync', lambda fd, *_: log.append(('fsync', card.open[fd][0])) or 0)
+    fw.mock('fw_rename', rename)
+    assert lib.run() and lib.copy() != RC_HEADER
+    at = log.index(('rename', RC_FILE))
+    assert ('fsync', RC_FILE + '.tmp') in log[:at] and log[at + 1] == ('fsync', RC_FILE)
+
+
 @pytest.mark.parametrize('error', ['open', 'read', 'close'])
 def test_an_unreadable_ratings_copy_waits_for_a_retry(fw, error):
     theirs = b'song\t3\t/mnt/mmc/theirs.flac\t\n'

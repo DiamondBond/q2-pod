@@ -1022,6 +1022,7 @@ static void rc_write(int whole) {
             if (backup) rename(paths->backup, paths->file);
             goto failed;
         }
+        sync_file(paths->file); /* its new name too; its data was synced before the rename */
     }
     unsigned mine[4] = { hash_bytes(FNV_SEED, (const unsigned char *)rc.out, rc.len), rc.len,
                          rc.mine[2], (unsigned)whole };
