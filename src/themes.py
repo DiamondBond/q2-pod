@@ -158,7 +158,7 @@ def cards(key):
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
         if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d"):
-            notes.append("Choose one of five colours in <b>Appearance → Accent</b> for the menu highlight and Quick Settings.")
+            notes.append("Choose from 16 colours in <b>Appearance → Accent</b>. <b>Rose</b> is the default. <b>Wine</b> brings back the original dark highlight with white text. <b>Magenta</b> stands out more in Quick Settings.")
             if key in ("cupertino-32", "cupertino-32d"):
                 notes.append("Now Playing starts with the artwork on the <b>Left</b> and the track number and queue length above it.")
             else:
