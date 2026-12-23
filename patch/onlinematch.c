@@ -404,8 +404,9 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
             plain_put(f, text);
         else
             fputs(text, f);
-        /* a failed write shows at close */
-        found = fclose(f) ? LRC_CARD : is_plain ? LRC_PLAIN : LRC_SAVED;
+        /* fclose tells only of its own last write: an earlier one that failed shows here */
+        int bad = ferror(f);
+        found = fclose(f) || bad ? LRC_CARD : is_plain ? LRC_PLAIN : LRC_SAVED;
     }
     cJSON_Delete(json);
     free(body);
@@ -481,6 +482,7 @@ static int lrc_copy(const char *tmp, const char *lrc) {
     void *in = fopen(tmp, "rb"), *out = in ? fopen(part, "wbx") : 0;
     int ok = out != 0;
     while (ok && (got = fread(buf, 1, sizeof buf, in))) ok = fwrite(buf, 1, got, out) == got;
+    if (in && ferror(in)) ok = 0; /* cut short, not at its end */
     if (in) fclose(in);
     if (out && fclose(out)) ok = 0; /* a failed write shows at close */
     if (ok && !rename(part, lrc)) return !strncmp(lrc, "/tmp/", 5) || sync_file(lrc) ? 1 : -1;

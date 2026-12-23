@@ -39,6 +39,7 @@
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.
   - In a playlist’s **More…**, **Delete Playlist**, **Edit Playlist** and **Rename** still act on that playlist after you make a new one from **Now Playing** with the page open. Before, they could act on a different one.
   - Classic Modern now defaults to the Minimal status bar. It keeps your saved style.
+  - Lyrics cut short by a full or failing card are no longer kept as if they were whole.
   - Long list titles end in an ellipsis again by default. Turn on **System → Appearance → Show Both Ends** to see the beginning and end before the title scrolls. These previews now line up with the other rows.
   - If the Q2’s temporary storage is full, the visualizer stays still until there’s room. Before, opening it could crash the player.
   - When stopping a card app that runs without root access, the Q2 checks that the process belongs to the app user. It also leaves the process running if its launch folder identifies a different app.
