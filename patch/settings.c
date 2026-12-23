@@ -468,9 +468,11 @@ const char *eq_preset_output(const peq_preset *p) {
         if (g_output_way)
             return error ? tr("EQ applied. Gain locked. Crossfeed not saved")
                          : tr("EQ applied. Gain locked on Line Out");
-        if ((error && gain) || write_int_config(gain, "PLAYSET", "GAIN"))
-            return error ? tr("EQ applied. Gain and crossfeed unchanged")
-                         : tr("EQ applied. Could not save gain");
+        if (error && gain) return tr("EQ applied. Gain and crossfeed unchanged");
+        if (write_int_config(gain, "PLAYSET", "GAIN")) {
+            if (error) return tr("Gain still High. Only EQ applied");
+            return gain ? tr("EQ applied. Could not save gain") : tr("EQ applied. Gain still High");
+        }
         mclSetGainMode(gain, 1);
     }
     return error;

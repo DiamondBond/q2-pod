@@ -50,7 +50,7 @@ class Ui(C.Structure):
                 ('typed', C.c_double), ('draft', Preset), ('candidate', Preset), ('named', Preset), ('names', C.c_void_p),
                 ('destination', C.c_char * 600), ('status', C.c_char * 256), ('name', C.c_char * 256), ('applied', C.c_char * 256),
                 ('curve', (C.c_float * GRAPH_W) * 2), ('drag', C.c_int),
-                ('from_file', C.c_int), ('applied_file', C.c_int), ('recall', C.c_int)]
+                ('from_file', C.c_int), ('applied_file', C.c_int), ('recall', C.c_int), ('retry_output', C.c_int)]
 
 
 class E3(C.Structure):
@@ -1449,6 +1449,36 @@ def test_advanced_recalls_the_choices_only_on_apply_and_only_once(fw):
     assert p.card.state().peq.bands[0].gain == 4 and len(fw.calls('mclSetGainMode')) == 1
 
 
+def test_advanced_can_retry_low_gain_without_rewriting_the_eq(fw):
+    preset = peak(fw)
+    preset.output_gain, preset.crossfeed = 1, 2
+    p = page(fw, files={f'{SAVED}/IEM.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
+    fw.mock('mclGetGainMode', lambda *_: 1)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'GAIN'))
+    p.click('Presets', 'IEM.peq', 'Apply changes')
+    assert p.title() == 'EQ applied. Gain still High' and not fw.calls('mclSetGainMode')
+    assert p.card.state().peq.bands[0].gain == 6
+    p.card.fail_writes = True  # Retry only needs the missing setting
+    fw.mock('write_int_config', lambda v, s, k, *_: p.config.append((C.string_at(s).decode(), C.string_at(k).decode(), v)))
+    p.click('Retry preset settings')
+    assert p.title() == 'Applied' and p.config == [('PLAYSET', 'GAIN', 0)]
+    assert fw.calls('mclSetGainMode')[-1][1][:2] == (0, 1) and 'Retry preset settings' not in p.captions()
+
+
+def test_a_band_edit_after_a_failed_high_gain_pick_never_retries_it(fw):
+    preset = peak(fw)
+    preset.output_gain = 2
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
+    fw.mock('write_int_config', lambda *_: -1)
+    p.click('Presets', 'Pair.peq', 'Apply changes')
+    assert 'Retry preset settings' in p.captions()
+    fw.mock('write_int_config', lambda *_: 0)
+    p.click('1  ', 'Gain', '+4.0 dB')
+    p.ret()
+    p.click('Apply changes')
+    assert p.card.state().peq.bands[0].gain == 4 and not fw.calls('mclSetGainMode')
+
+
 def test_deleting_the_loaded_file_frees_its_save_slot_and_keeps_the_active_eq(fw):
     path = f'{SAVED}/Manual 04.peq'
     p = page(fw, files={path: b'Q2PEQ02\0' + bytes(peak(fw))}).advanced()
@@ -1507,6 +1537,8 @@ def test_a_preset_changes_only_the_settings_it_needs_to(fw, gain, crossfeed, exp
 
 @pytest.mark.parametrize('failed, gain, line_out, message', [
     ('GAIN', 2, False, b'EQ applied. Could not save gain'),
+    ('GAIN', 1, False, b'EQ applied. Gain still High'),
+    ('both', 1, False, b'Gain still High. Only EQ applied'),
     ('CROSSFEED', 2, False, b'EQ applied. Gain and crossfeed unchanged'),
     ('CROSSFEED', 1, False, b'EQ applied. Could not save crossfeed'),
     (None, 2, True, b'EQ applied. Gain locked on Line Out'),
@@ -1519,11 +1551,11 @@ def test_a_failed_setting_or_line_out_never_raises_gain(fw, failed, gain, line_o
     fw.var('g_output_way', C.c_ubyte).value = line_out
     fw.mock('mclGetGainMode', lambda *_: int(gain == 1))
     keys = []
-    fw.mock('write_int_config', lambda v, s, k, *_: keys.append(C.string_at(k).decode()) or -int(keys[-1] == failed))
+    fw.mock('write_int_config', lambda v, s, k, *_: keys.append(C.string_at(k).decode()) or -int(failed in (keys[-1], 'both')))
     simple_presets(p)
     p.click('Pair.peq')
     assert p.e3.status == message and p.card.state().peq.bands[0].gain == 6
-    assert [args[0] for _, args in fw.calls('mclSetGainMode')] == ([0] if gain == 1 else [])
+    assert [args[0] for _, args in fw.calls('mclSetGainMode')] == ([0] if gain == 1 and failed == 'CROSSFEED' else [])
     assert 'CROSSFEED' in keys and ('GAIN' in keys) == (failed == 'GAIN' or gain == 1)
 
 

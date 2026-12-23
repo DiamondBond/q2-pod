@@ -83,7 +83,7 @@ enum {
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, /* these three open the picker, in picks[] order */
        FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
-       OUTPUT_GAIN, CROSSFEED, UPDATE_PRESET };
+       OUTPUT_GAIN, CROSSFEED, UPDATE_PRESET, RETRY_OUTPUT };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -109,7 +109,8 @@ static struct {
     float curve[2][GRAPH_W]; /* the left and right response, in graph rows */
     int drag;                /* the band a finger holds on the graph, + 1 (graph_touch) */
     int from_file, applied_file; /* a built-in and a saved file can have the same name */
-    int recall; /* apply the preset's output choices once, never on later band edits */
+    int recall;       /* apply the preset's output choices once, never on later band edits */
+    int retry_output; /* Advanced can retry just the failed settings until the next action */
 } ui __attribute__((section(".scratch")));
 
 static const int steps[] = { 1, 10, 100, 1000 };
@@ -904,8 +905,10 @@ static int action(void *ctx, event_t *event) {
     }
     if (id == NAMED && ui.screen != NAMING)
         return 0; /* the row's click after the edit's blur renamed */
+    if (id == RETRY_OUTPUT && !ui.retry_output) return 0; /* the output or draft changed */
     peq_band *b = &ui.draft.bands[ui.band];
     ui.status[0] = 0;
+    ui.retry_output = 0;
     ui.tabs = 0;
     /* Band edits keep the preamp on Auto (just enough cut for the boosts) only if it was there. */
     int edit = (id >= ENABLE && id < STEP) || (id < 256 && ui.screen == PICK && ui.pick == GAIN);
@@ -977,8 +980,9 @@ static int action(void *ctx, event_t *event) {
         *value = id == TYPED ? ui.typed : *value + (id == RAISE ? step : -step);
         if (*value < (k ? 0.1 : 20)) *value = k ? 0.1 : 20;
         if (*value > (k ? 10 : 20000)) *value = k ? 10 : 20000;
-    } else if (id == APPLY) {
-        const char *error = apply(0);
+    } else if (id == APPLY || id == RETRY_OUTPUT) {
+        const char *error = id == APPLY ? apply(0) : eq_preset_output(&ui.draft);
+        ui.retry_output = error && !ui.dirty; /* the EQ itself was saved */
         snprintf(ui.status, sizeof(ui.status), "%s", error ? error : tr("Applied"));
     } else if (id == RESET) {
         ui.previous = HOME; /* asks first: the unsaved band edits cannot be got back */
@@ -1025,8 +1029,11 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
     static const char *const types[] = { N_("Peaking"), N_("Low shelf"), N_("High shelf") };
     /* No Back row: Return steps back on every screen (keyup). */
     if (ui.screen == HOME) {
-        row(view, n++, ui.dirty ? tr("Apply changes") : tr("Nothing to apply"),
-            ui.dirty ? APPLY : -1);
+        if (ui.retry_output)
+            row(view, n++, tr("Retry preset settings"), RETRY_OUTPUT);
+        else
+            row(view, n++, ui.dirty ? tr("Apply changes") : tr("Nothing to apply"),
+                ui.dirty ? APPLY : -1);
         row(view, n++, tr("Reset to defaults"), RESET);
         list_toggle(row(view, n++, "", BYPASS), tr("Enabled"), !ui.draft.bypass);
         list_toggle(row(view, n++, "", PER_OUTPUT), tr("EQ per Output"), pod_value(POD_EQ_OUTPUT));
@@ -1473,6 +1480,7 @@ static void tab_to(int tab) {
     ui.tab = tab;
     ui.tabs = 1;
     ui.screen = HOME;
+    ui.retry_output = 0;
     ui.status[0] = 0;
     e3.focus = E3_TABS;
     e3.status = 0;
@@ -1501,6 +1509,7 @@ static widget_t *bar(widget_t *page, int x, int w) {
 static void page_load(void) {
     eq_state s;
     peq_preset edits = ui.draft;
+    ui.retry_output = 0;
     const char *output = eq_output_caption();
     eq_load(&s);
     ui.draft = s.peq;
@@ -1761,6 +1770,7 @@ static int graph_touch(int type, int x, int y) {
     b->gain = g;
     ui.band = ui.drag - 1;
     ui.dirty = 1;
+    ui.retry_output = 0;
     ui.status[0] = 0;
     curve();
     widget_invalidate_force(ui.graph, 0);
