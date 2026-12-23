@@ -212,8 +212,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     vd.vol_drawn = level;
     if (!vd.vol_timer) vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
     if (!beside) dots_back();
-    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), s[12] = { 'V', 'o', 'l', 'u', 'm', 'e', ' ' },
-             k = np ? 7 : 0;
+    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     if (qs || gloss || flat) { /* no number */
         if (qs)
             quick_vol_flat(top, canvas, qs_dy, level, max);
@@ -259,6 +258,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         vol_percent(top, canvas, px, level, max);
         return;
     }
+    unsigned s[40], k = 0;
+    if (np) k = wide_text(s, 32, tr("Volume")), s[k++] = ' ';
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));
     draw_centred(canvas, s, k, &text, px ? px : NP_TIMES_PX, 0xffffffff);
 }
