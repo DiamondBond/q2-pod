@@ -32,6 +32,10 @@ unsigned np_track(void) {
  * Now Playing: scrub and Smart Awake
  **************************************************************************************************/
 
+/* Scrub (docs/internals.md#scrub-ipod) follows stock's own key seek (0x541b20): the page's 250 ms
+ * timer stops, the slider and label_playtime preview the target, player_seek_time commits it once
+ * on exit in track seconds (it adds a CUE track's start), and the timer restarts. */
+
 /* Paused, the seek waits for Play (scrub_end) and the player's second stands still until then,
  * and the page's timer would put the bar back on it. The bar keeps the
  * target until the player reports it, the track changes or stops, or SETTLE_PLAY_MS of playing

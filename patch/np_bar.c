@@ -291,11 +291,7 @@ void slider_knobless(widget_t *slider) {
         widget_set_prop_int(slider, knob[i], 0);
 }
 
-/* Scrub (docs/internals.md#scrub-ipod) follows stock's own key seek (0x541b20): the page's 250 ms
- * timer stops, the slider and label_playtime preview the target, player_seek_time commits it once
- * on exit in track seconds (it adds a CUE track's start), and the timer restarts. */
-/* The accent's light tone (Minimal's own accent: MINIMAL_FILL) fills the progress bar in every
- * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */
+/* A plain slider's fill in color, in every state a touch passes through, and no knob. */
 void slider_fill(widget_t *slider, unsigned color) {
     static const char *const fill[] = { "style:normal:fg_color", "style:pressed:fg_color",
                                         "style:over:fg_color", "style:focused:fg_color" };
@@ -311,6 +307,8 @@ static int track_height(int h) {
     }
     return h;
 }
+/* The accent's light tone (Minimal's own accent: MINIMAL_FILL) fills the progress bar in every
+ * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */
 void np_fill(int scrub) {
     if (!st.np_slider) return;
     slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));

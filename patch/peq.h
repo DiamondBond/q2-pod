@@ -1030,7 +1030,7 @@ void glance_poll(void), glance_cover(widget_t *cover);
 int glance_paint(widget_t *w, canvas_t *canvas);
 int lockscreen_touch(widget_t *wm, event_t *e, unsigned type);
 int glance_wheel(widget_t *wm, unsigned type, unsigned key);
-void info_poll(void);          /* lockscreen.c: the info screen's timer, with the screen lit */
+void info_poll(void);          /* lockscreen.c: the lit lock screen's song lines and timers */
 int xfade_page(widget_t *top); /* crossfade.c */
 int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a percentage */
 int title_gone(void *w, event_t *event); /* status_bar.c: forgets a title source that went */

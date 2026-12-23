@@ -372,7 +372,7 @@ static void sync(int force) {
     if (changed) widget_invalidate_force(gl.win, 0);
 }
 
-/* The shine that crosses slide to unlock (Classic Slider's): a step of GL_SHINE_STEP px each
+/* The shine that crosses slide to unlock (Slider: Classic): a step of GL_SHINE_STEP px each
  * GL_SHINE_MS while the screen is lit, the slider repainted only while a band is over the words
  * or has just left them. It stops with the screen, and glance_poll starts it again. */
 static int shine_lit(int at) {
@@ -527,9 +527,9 @@ static void paint_picture(canvas_t *canvas) {
     }
 }
 
-/* The slider. Flat (Classic Slider off): its track the labels' ink at GL_TRACK_A, the knob where
+/* The slider. Flat: its track the labels' ink at GL_TRACK_A, the knob where
  * the finger has it in the theme's "on" colour with a plain arrow, the words right of the knob's
- * rest in the ink, fading as the knob leaves. Classic Slider on, alike in every theme and either
+ * rest in the ink, fading as the knob leaves. Classic, alike in every theme and either
  * half (the user's pick, the one place the flat rule is lifted): a white rim round a see-through
  * black track, a grey two-tone knob with a grey arrow, the words white, and the shine: the same
  * words brighter inside its bands, the innermost brightest, on the words alone. */

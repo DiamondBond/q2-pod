@@ -17,13 +17,6 @@ static struct {
     int np_tap_x, np_tap_y;
 } nl __attribute__((section(".scratch")));
 
-/* scroll_lrc's rows are 20 px, or 25 a line when wrapped (0x53f358), and its 178 px are no whole
- * number of them, so the view's end (content height - view height), where stock's follow and the
- * wheel stop, cut the top row. The content grows to the first row top at or past that end plus the
- * view: under a row of blank space below the last. A relayout (scroll_view's, 0x6085e8) puts the
- * height back and clamps the offset; the next follow, tick or glide step pads it again. ponytail:
- * the wheel and a drag stop anywhere, so a row can be cut at the top until the page follows. iPod's
- * lyrics page (lyrics.c) ends with its last line in the middle. */
 /* The offset that centres row i of lrc in its view. */
 static int lyric_centre(widget_t *lrc, int i) {
     widget_t *row = widget_get_child(lrc, i);
@@ -31,6 +24,13 @@ static int lyric_centre(widget_t *lrc, int i) {
     return I(row, W_Y) + (I(row, W_H) - I(lrc, W_H)) / 2;
 }
 
+/* scroll_lrc's rows are 20 px, or 25 a line when wrapped (0x53f358), and its 178 px are no whole
+ * number of them, so the view's end (content height - view height), where stock's follow and the
+ * wheel stop, cut the top row. The content grows to the first row top at or past that end plus the
+ * view: under a row of blank space below the last. A relayout (scroll_view's, 0x6085e8) puts the
+ * height back and clamps the offset; the next follow, tick or glide step pads it again. ponytail:
+ * the wheel and a drag stop anywhere, so a row can be cut at the top until the page follows. iPod's
+ * lyrics page (lyrics.c) ends with its last line in the middle. */
 static void lyric_pad(widget_t *lrc) {
     if (lyrics_on(lrc)) {
         I(lrc, VIEW_CONTENT_H) = lyric_centre(lrc, widget_count_children(lrc) - 1) + I(lrc, W_H);

@@ -20,7 +20,7 @@
  * bytes (lrc_parse cuts the tag at a line end there, else a character whole), and none from an Ogg
  * file whose comment header is over OGG_TAGS_MAX (xiph.h: TagLib would hold it ~4 times over). The
  * lines keep their milliseconds and A2 word stamps
- * ("<mm:ss.xx>" before a word, cut from the text) for iPod's lyrics page (lyrics.c), lose the
+ * ("<mm:ss.xx>" before a word, cut from the text) for iPod's lyrics page (below), lose the
  * spaces at their ends, and blank ones go; a .lrc's synced lines replace stock's, read alike. */
 #define LYRIC_TAG_MAX 65536
 
@@ -39,7 +39,7 @@ static unsigned utf8_char(const unsigned char *t, unsigned n, unsigned *i) {
     return k ? v : c;
 }
 /* s's characters (utf8_char's) into to, at most room - 1 of them and a 0; how many. Shared with
- * the painters that draw a tr() text (classic_pages.c, np_bar.c, clock.c). */
+ * the painters that draw a tr() text. */
 unsigned wide_text(unsigned *to, unsigned room, const char *s) {
     unsigned n = 0, len = (unsigned)strlen(s);
     for (unsigned i = 0; i < len && n + 1 < room;)

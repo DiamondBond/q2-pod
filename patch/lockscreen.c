@@ -550,12 +550,7 @@ int lockscreen_cover(widget_t *win) {
 static widget_t *layout_row __attribute__((section(".scratch")));
 static widget_t *rows_win __attribute__((section(".scratch")));
 
-/* The Lock screen page's list (stock 0x4d05a0), rebuilt whole when its switch turns: Time show and
- * About, then the picture grid with the switch on. Layout (settings.c's POD_LOCKLAYOUT) follows
- * Time show, then Clock under Default, or Background and Slider under At a Glance, then
- * Return Unlocks, and Wheel Unlocks under At a Glance, 78 high as stock's rows, and the built-ins'
- * thumbnails are found for lockscreen_paint.
- */
+/* settings.c's row pod added to view as its child at, 78 high as stock's rows. */
 static widget_t *pod_row(widget_t *win, widget_t *view, int pod, int at) {
     static const char *const icons[] = { 0 };
     pod_rows(win, "scroll_view", pod, 1, icons);
@@ -564,6 +559,12 @@ static widget_t *pod_row(widget_t *win, widget_t *view, int pod, int at) {
     widget_restack(row, at);
     return row;
 }
+/* The Lock screen page's list (stock 0x4d05a0), rebuilt whole when its switch turns: Time show and
+ * About, then the picture grid with the switch on. Layout (settings.c's POD_LOCKLAYOUT) follows
+ * Time show, then Clock under Default, or Background and Slider under At a Glance, then
+ * Return Unlocks, and Wheel Unlocks under At a Glance, 78 high as stock's rows, and the built-ins'
+ * thumbnails are found for lockscreen_paint.
+ */
 int lockscreen_rows(widget_t *win) {
     int result = stock_saverrows_trampoline(win);
     widget_t *view = widget_lookup(win, "scroll_view", 1);

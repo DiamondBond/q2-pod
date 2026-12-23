@@ -113,11 +113,6 @@ int bar_repaint(const void *info) {
     return 0;
 }
 
-/* The status bar's codec badge, then the Battery setting (docs/ipod.md#status-bar-and-clock):
- * view_battery paints the charge-level icon, the percentage, both, or the percentage inside, sized
- * to its ink so every gap is STATUS_GAP, and the icon wherever the group's ink would reach more
- * than BATT_ROOM (a wide badge while it shows). widget_set_visible does nothing for an unchanged
- * state and relayouts the view for a new one. */
 /* The bar's title's place, where the lock screen's date sits on the bar: its text's first column
  * (an hscroll_label keeps 2 px each side of its box) and its row, set for bar_px. */
 int bar_title_x(void) { return st.bar_title ? I(st.bar_title, W_X) + 2 : 0; }
@@ -153,6 +148,11 @@ static unsigned battery_now(void) {
 }
 /* That key now, for a screen that repaints itself when it changes (the lock screen's tick). */
 unsigned bar_battery_key(void) { return st.bar_icon && st.bar_pct ? battery_now() : 0; }
+/* The status bar's codec badge, then the Battery setting (docs/ipod.md#status-bar-and-clock):
+ * view_battery paints the charge-level icon, the percentage, both, or the percentage inside, sized
+ * to its ink so every gap is STATUS_GAP, and the icon wherever the group's ink would reach more
+ * than BATT_ROOM (a wide badge while it shows). widget_set_visible does nothing for an unchanged
+ * state and relayouts the view for a new one. */
 void bar_sync(widget_t *bar) {
     if (bar_state_sync(bar) && !st.bar_timer) st.bar_timer = timer_add(bar_repaint, (void *)0, 0);
     if (!st.bar_bt || !st.bar_wifi || !st.bar_pct || !st.bar_slot || !st.bar_icon) return;
@@ -452,8 +452,9 @@ static widget_t *page_caption(widget_t *win) {
     return first;
 }
 
-/* The bar title for window win: Now Playing, Coverflow and EQ by name; else 0, and *label is
- * a stock page's (hidden) navbar title, else a payload page's 48 px caption row (page_title). */
+/* The bar title for window win: its own for a page named here, "" for no title and no clock; else
+ * 0, and *label is a stock page's (hidden) navbar title, else a payload page's 48 px caption row
+ * (page_title). */
 const char *bar_title_of(widget_t *win, widget_t **label) {
     const char *name = widget_get_prop_str(win, "name", "");
     if (tk_str_start_with(name, "playing_page")) return tr("Now Playing");
