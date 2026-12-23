@@ -40,12 +40,9 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     if (width || d->width || d->ramp) width_run(d, a, frames, width);
     int room = level == FEED_SURROUND;
     if (!room) d->unavailable = 0;
-    if (room && !d->room && !d->unavailable) {
-        d->unavailable = d->feed.rate != 44100 && d->feed.rate != 48000;
 #ifdef __mips__
-        if (!d->unavailable) d->unavailable = !have_msa();
+    if (room && !d->room && !d->unavailable) d->unavailable = !have_msa();
 #endif
-    }
     if (d->room || (room && !d->unavailable))
         surround_run(d, a, frames, level);
     else if ((!room && level) || d->feed.on)
