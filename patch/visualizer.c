@@ -147,6 +147,58 @@ void vis_reset(void) {
     cz.kick = 0;
 }
 
+static void spectrum_caps(float dt, unsigned now) {
+    for (int i = 0; i < VIS_BARS; ++i) {
+        if (bar(i) >= vz.peak[i]) {
+            vz.peak[i] = bar(i);
+            vz.fall[i] = 0;
+            vz.held[i] = now + VIS_HOLD_MS;
+        } else if ((int)(now - vz.held[i]) > 0) {
+            vz.fall[i] += VIS_GRAVITY * dt;
+            vz.peak[i] -= vz.fall[i] * dt;
+            if (vz.peak[i] < bar(i)) vz.peak[i] = bar(i);
+        }
+    }
+}
+
+/* A new line: the bands, tilted to the treble, over the RIDGE_SPAN under the running peak and
+ * squared, tapered to flat over each end's 22% by a raised cosine. A silent band stays flat. */
+static void pulsar_line(float dt) {
+    float *line = vz.ridge[vz.row = (vz.row + 1) % VIS_ROWS], top = vz.top - RIDGE_FALL * dt;
+    for (int b = 0; b < VIS_HALO; ++b)
+        if (vz.level[b] + RIDGE_TILT * (b - 31.5f) > top)
+            top = vz.level[b] + RIDGE_TILT * (b - 31.5f);
+    vz.top = top = top < RIDGE_LOW ? RIDGE_LOW : top;
+    float low = top + RIDGE_ROOM - RIDGE_SPAN;
+    for (int b = 0; b < VIS_HALO; ++b) {
+        float x = axis(b), edge = (x < 1 - x ? x : 1 - x) / 0.22f,
+              v = vz.level[b] ? (vz.level[b] + RIDGE_TILT * (b - 31.5f) - low) / RIDGE_SPAN : 0;
+        v = v < 0 ? 0 : v > 1 ? 1 : v;
+        line[b] = v * v * (edge < 1 ? 0.5f - 0.5f * cosf(TAU / 2 * edge) : 1);
+    }
+}
+
+/* A kick is the bass's rise, unsmoothed, 40 to 120 Hz, over the lowest of its last three
+ * frames, so an attack two or three frames share counts whole: 8.5 dB is a full lift
+ * (levels span VIS_FLOOR_DB). Under -15 dB it fades out, so quiet music kicks less, and a
+ * held bassline lifts nothing. It lifts at once and falls away in about a quarter second. */
+static void contour_kick(const float *target, float dt) {
+    float raw = 0;
+    for (int b = 0; b < 12; ++b) raw += target[b] / 12;
+    float floor = cz.last[0];
+    for (int i = 1; i < 3; ++i)
+        if (cz.last[i] < floor) floor = cz.last[i];
+    float gate = (raw - 0.35f) / 0.4f, hit = (raw - floor) * VIS_FLOOR_DB / 8.5f,
+          fall = cz.kick * (1 - dt * 5) - dt * 1.5f;
+    hit *= gate < 0 ? 0 : gate > 1 ? 1 : gate;
+    hit = hit > 1 ? 1 : hit;
+    cz.last[2] = cz.last[1];
+    cz.last[1] = cz.last[0];
+    cz.last[0] = raw;
+    cz.kick = hit > fall ? hit : fall;
+    if (cz.kick < 0) cz.kick = 0;
+}
+
 /* Only the visible style consumes analysis work; scope and meters do not need an FFT. */
 void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
     float target[VIS_HALO] = { 0 };
@@ -159,18 +211,7 @@ void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
                                                   : fall;
         }
     }
-    if (style == SPECTRUM)
-        for (int i = 0; i < VIS_BARS; ++i) {
-            if (bar(i) >= vz.peak[i]) {
-                vz.peak[i] = bar(i);
-                vz.fall[i] = 0;
-                vz.held[i] = now + VIS_HOLD_MS;
-            } else if ((int)(now - vz.held[i]) > 0) {
-                vz.fall[i] += VIS_GRAVITY * dt;
-                vz.peak[i] -= vz.fall[i] * dt;
-                if (vz.peak[i] < bar(i)) vz.peak[i] = bar(i);
-            }
-        }
+    if (style == SPECTRUM) spectrum_caps(dt, now);
     if (style == SCOPE) {
         int at = 0;
         for (int i = 1; rate && i < VIS_N - VIS_W && !at; ++i)
@@ -195,43 +236,8 @@ void vis_analyze(int style, unsigned rate, float dt, unsigned now) {
         float bass = (vz.level[0] + vz.level[2] + vz.level[4] + vz.level[6]) / 4;
         vz.bass += (bass - vz.bass) * 0.5f;
     }
-    /* A new line: the bands, tilted to the treble, over the RIDGE_SPAN under the running peak and
-     * squared, tapered to flat over each end's 22% by a raised cosine. A silent band stays flat. */
-    if (style == PULSAR) {
-        float *line = vz.ridge[vz.row = (vz.row + 1) % VIS_ROWS], top = vz.top - RIDGE_FALL * dt;
-        for (int b = 0; b < VIS_HALO; ++b)
-            if (vz.level[b] + RIDGE_TILT * (b - 31.5f) > top)
-                top = vz.level[b] + RIDGE_TILT * (b - 31.5f);
-        vz.top = top = top < RIDGE_LOW ? RIDGE_LOW : top;
-        float low = top + RIDGE_ROOM - RIDGE_SPAN;
-        for (int b = 0; b < VIS_HALO; ++b) {
-            float x = axis(b), edge = (x < 1 - x ? x : 1 - x) / 0.22f,
-                  v = vz.level[b] ? (vz.level[b] + RIDGE_TILT * (b - 31.5f) - low) / RIDGE_SPAN : 0;
-            v = v < 0 ? 0 : v > 1 ? 1 : v;
-            line[b] = v * v * (edge < 1 ? 0.5f - 0.5f * cosf(TAU / 2 * edge) : 1);
-        }
-    }
-    if (style == CONTOUR) {
-        /* A kick is the bass's rise, unsmoothed, 40 to 120 Hz, over the lowest of its last three
-         * frames, so an attack two or three frames share counts whole: 8.5 dB is a full lift
-         * (levels span VIS_FLOOR_DB). Under -15 dB it fades out, so quiet music kicks less, and a
-         * held bassline lifts nothing. It lifts at once and falls away in about a quarter second.
-         */
-        float raw = 0;
-        for (int b = 0; b < 12; ++b) raw += target[b] / 12;
-        float floor = cz.last[0];
-        for (int i = 1; i < 3; ++i)
-            if (cz.last[i] < floor) floor = cz.last[i];
-        float gate = (raw - 0.35f) / 0.4f, hit = (raw - floor) * VIS_FLOOR_DB / 8.5f,
-              fall = cz.kick * (1 - dt * 5) - dt * 1.5f;
-        hit *= gate < 0 ? 0 : gate > 1 ? 1 : gate;
-        hit = hit > 1 ? 1 : hit;
-        cz.last[2] = cz.last[1];
-        cz.last[1] = cz.last[0];
-        cz.last[0] = raw;
-        cz.kick = hit > fall ? hit : fall;
-        if (cz.kick < 0) cz.kick = 0;
-    }
+    if (style == PULSAR) pulsar_line(dt);
+    if (style == CONTOUR) contour_kick(target, dt);
 }
 
 #ifndef PEQ_HOST
