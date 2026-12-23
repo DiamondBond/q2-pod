@@ -979,8 +979,8 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
                 if f<BASE or not texts or any(k.get('image')=='list_into' or k.get('name')=='_setting_switch' or k.get('name')=='_setting_value' and k.get('text') in ('On','Off')
                                               for k in (m.nodes[k] for k in m.nodes[b]['children'])): break
                 assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
-        if builder==HOOKS['btmenu_rows'][0]:  # the switch, Scan now and the new Options row
-            _,_,options=m.nodes[view]['children']
+        if builder==HOOKS['btmenu_rows'][0]:  # the switch, Options and Scan now
+            _,options,_=m.nodes[view]['children']
             f,sub=m.nodes[m.nodes[options]['children'][0]]['click']
             assert f==payload_syms['display_open']
             # Run stock's Quality builder and measure the English title and codec in their own boxes.

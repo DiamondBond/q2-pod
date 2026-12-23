@@ -1206,7 +1206,7 @@ Memory Playback's `ringnav_memory` restores the saved snapshot from the library'
 
 ## Bluetooth device list
 
-`ringnav_btrows` in `patch/settings.c` runs stock's list builder (`0x4c4068`) on each scan or link change. With the radio off only the switch remains. With it on, the hook keeps the switch, **Scan now** and the device groups in stock order. The buttons keep their original indices. **Bluetooth Options** comes last so the wheel can reach it from the switch with the usual bump, pause and wrap.
+`ringnav_btrows` in `patch/settings.c` runs stock's list builder (`0x4c4068`) on each scan or link change. With the radio off only the switch remains. With it on, the hook puts **Bluetooth Options** between the switch and **Scan now**. The device groups stay in stock order and the buttons keep their original indices.
 
 Options uses the Display sub-page mechanism to avoid starting another scan. Stock's `btmenu_setting_row_build` supplies Quality, Bluetooth Name when available and manual headset volume on an output link. The four saved switches are available before pairing. While the page is in front, `bt_options_poll` follows the link, name availability and codec choice on the existing headset poll. A change rebuilds the rows after the finger lifts. Hide Track Info checks the receiver's address again on click.
 
