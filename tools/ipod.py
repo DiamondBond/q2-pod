@@ -356,6 +356,7 @@ HOME_OURS = {'coverflow': 'cover_flow'}
 # The theme default list_view is a light rounded card; Home's lists clear it to transparent.
 LIST_CLEAR = {f'style:{state}:{prop}': '#00000000' for state in ('normal', 'disable', 'focused')
               for prop in ('bg_color', 'border_color')}
+BORDER_CLEAR = {f'style:{state}:border_color': '#00000000' for state in ('normal', 'disable', 'focused')}
 
 
 HOME_LISTED = {'localmusic': 'img_library', 'stream': 'img_services'}  # under home_lib: renamed, so stock's name match binds them nowhere
@@ -510,7 +511,7 @@ def status_bar(root, g=SET0):
     left, right = root[3]
     root[2]['style:normal:bg_color'] = '#000000'
     # Clear, not black: AWTK draws the border over the bar's fill, and Light Mode flips black to paper.
-    root[2].update({f'style:{s}:border_color': '#00000000' for s in ('normal', 'disable', 'focused')})
+    root[2].update(BORDER_CLEAR)
     check([left[2].get('name'), right[2].get('name')] == ['view_left', 'view_right'], 'Unexpected status bar')
     check(root[1][3] == left[1][3] == right[1][3] == 30, 'Unexpected status bar height')
     root[1][3] = left[1][3] = right[1][3] = g.bar
@@ -989,7 +990,7 @@ def confirm_dialog(root):
     check([n[2].get('name') for n in root[3]] == ['img_cancel', 'img_enter'] and
             all(n[1][2:] == [CONFIRM_TILE, CONFIRM_TILE] for n in root[3]), 'Unexpected confirm dialog')
     # Clear, as the status bar's: the dialog's border is drawn over the bar's ends, paper in Light Mode.
-    root[2].update({f'style:{s}:border_color': '#00000000' for s in ('normal', 'disable', 'focused')})
+    root[2].update(BORDER_CLEAR)
     # Two full-width text rows under the prompt instead of the disc tiles, so the wheel's selection
     # is the lists' own bar or card. Stock looks both up by name and binds the same callbacks.
     for i, n in enumerate(root[3]):
@@ -1015,7 +1016,7 @@ def volume_dialog(root):
             root[2].get('highlight') == 'default(alpha=200)', 'Unexpected volume dialog')
     del root[2]['highlight']
     # Clear, as the status bar's: stock's black border rings the screen, paper in Light Mode.
-    root[2].update({f'style:{s}:border_color': '#00000000' for s in ('normal', 'disable', 'focused')})
+    root[2].update(BORDER_CLEAR)
     # Snapshot paints can precede vol_paint; never expose the stock full-screen controls.
     check([(n[0], n[2].get('name')) for n in root[3]] ==
           [('slider', 'slider_vol'), ('label', 'label_vol')], 'Unexpected volume controls')
