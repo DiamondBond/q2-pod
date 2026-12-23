@@ -680,6 +680,15 @@ def test_a_file_that_cant_open_or_close_is_a_card_error(fw):
     assert search(fw) == LRC_CARD
 
 
+def test_a_write_that_failed_before_the_close_is_a_card_error(fw):
+    """glibc's fclose answers for its own last write only: on a full card a text longer than its buffer fails in fputs,
+    empties the buffer and closes with 0."""
+    Net(fw, {LRCLIB: results('[00:01.00] x\n')})
+    file = Written(fw)
+    fw.mock('fw_ferror', lambda *_: 1)
+    assert search(fw) == LRC_CARD and file.text
+
+
 def lrclib(fw, title, artist=b'A', plain=1):
     fn = fw.fn('onlinematch__lrclib', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_int)
     return fn(title, artist, b'/a/1.lrc.part', None, None, plain)
@@ -879,6 +888,13 @@ def test_a_copy_that_fails_leaves_no_part_file(fw):
         copy = Copy(fw, b'x', **kind)
         assert copy.fn(b'/tmp/t', b'/a/1.lrc') == 0
         assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2, kind  # cleared, then gone
+
+
+def test_a_copy_cut_short_by_a_read_error_leaves_no_file(fw):
+    copy = Copy(fw, b'x' * 5000)
+    fw.mock('fw_ferror', lambda f, *_: f == 1)  # the source's
+    assert copy.fn(b'/mnt/mmc/a.lrc', b'/a/1.lrc') == 0
+    assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2  # cleared, then gone: never renamed
 
 
 def test_our_covers_go_before_stocks_kugou_search(fw):
