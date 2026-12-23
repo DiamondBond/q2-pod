@@ -3644,6 +3644,22 @@ def test_play_all_plays_the_decade_s_albums_in_order(fw, ui, song):
     assert [field(r, 'title') for r in queue] == [b'B1', b'B2', b'G1', b'R1'] and at == 0 and cls == LIBRARY
 
 
+def long_span(power):
+    """The watchdog open, on its usual span; wdt_long is then 1 once a pass has asked for the long one."""
+    power('wdt').value, power('wdt_long').value, power('ended').value = 5, 0, 0
+    return lambda: power('wdt_long').value
+
+
+def test_play_all_reads_the_decade_s_albums_under_the_watchdog_s_long_span(fw, ui, song, power):
+    """A query an album in one pass: without songtable_album each reads the whole table."""
+    albums, seen = Albums(fw, ui, song), []
+    db, page = era_decade(fw, ui)
+    asked = long_span(power)
+    fw.mock('getMusicByAlbum', lambda name, *_: seen.append(asked()) or albums.load(name))
+    ui.click(page, 0)
+    assert seen == [1] * len(ERA_ALBUMS)
+
+
 def test_play_all_with_the_card_away_says_so(fw, ui, song):
     Albums(fw, ui, song, gone={b'/m/blue/1.flac'})
     db, page = era_decade(fw, ui)
@@ -3942,6 +3958,16 @@ def test_an_album_s_unfavourite_is_told_only_for_songs_that_were_favourites(fw, 
     fw.fn('rate_album_favs', None, C.c_void_p, C.c_int)(song(kind=4, disc=7), 0)
     assert files.files['/mnt/mmc/.jf/fav.log'] == b'\npath\t0\t/mnt/mmc/Jellyfin/A/2.flac\n'
     assert len(fw.calls('deleteMusicFromFav')) == 2  # My Fav is cleared of both as before
+
+
+@pytest.mark.parametrize('on, write', [(1, 'batch_add_file'), (0, 'deleteMusicFromFav')])
+def test_an_album_s_favourite_is_written_under_the_watchdog_s_long_span(fw, ui, song, qm, power, on, write):
+    """A write a song in one pass, and the Unknown Album card holds every song without an album."""
+    album_songs(fw, ui, song, qm)
+    seen, asked = [], long_span(power)
+    fw.mock(write, lambda *_: seen.append(asked()) or 0)
+    fw.fn('rate_album_favs', None, C.c_void_p, C.c_int)(song(kind=4, disc=7), on)
+    assert seen and set(seen) == {1}
 
 
 def test_an_album_s_favourite_stops_telling_at_the_first_refusal(fw, ui, song, qm):

@@ -183,6 +183,7 @@ int fav_told(void *r, int on) {
  * into My Fav through batch-select's Add (0xf00a skips those already in it), or out.
  * ponytail: taking an album out takes every song; nothing records which were favourites first. */
 void rate_album_favs(void *album, int on) {
+    ringnav_wdt_long(); /* a write a song: the Unknown Album card holds every untagged one */
     void *t = qm_collect(album);
     unsigned n = deque_size(t);
     if (on && n) {
