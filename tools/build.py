@@ -371,11 +371,11 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             [ -f $l ] && mv -f $l $l.1
             mv -f $l.new $l && sync && rm -f $c
         ) &
-        # card folder .$1's binary $2 in demo's place, its log $2.log beside it
         portable() {{
             [ -f "$1/$2" ] && [ -f "$1/q2app" ] || return 1
             head -c 510 "$1/q2app" | grep -m1 '^relocatable=' | grep -qE "^relocatable=1$(printf '\\r')?$"
         }}
+        # card folder .$1's binary $2 in demo's place, its log $2.log beside it
         app() {{
             [ ${{#1}} -le 15 ] || return
             d=/mnt/mmc/.$1
