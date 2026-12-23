@@ -148,6 +148,9 @@ static unsigned tone(unsigned avg) {
  * drawn back bilinearly, each pixel tone()'s. Shapes and colours stay; nothing in it is sharp. */
 #define GL_GW 47 /* the grid: the screen at a cell each 8 px */
 #define GL_GH 40
+/* so no sample or cell in blur falls outside */
+_Static_assert(GL_BLUR_PX >= GL_W && GL_GW * 8 >= GL_W && GL_GH * 8 >= GL_H,
+               "the grid covers the screen");
 static int blur(const unsigned char *data, const unsigned char *o, unsigned w, unsigned h,
                 unsigned stride) {
     unsigned short (*grid)[GL_GW][3] = calloc(2 * GL_GH, sizeof *grid);
@@ -166,8 +169,7 @@ static int blur(const unsigned char *data, const unsigned char *o, unsigned w, u
                 int sx = i * 8 + 2 + (k & 1) * 4 + (px - GL_W) / 2,
                     sy = j * 8 + 2 + (k >> 1) * 4 + (px - GL_H) / 2;
                 unsigned u = (unsigned)sx * w / (unsigned)px, v = (unsigned)sy * h / (unsigned)px;
-                const unsigned char *p =
-                    data + (v < h ? v : h - 1) * stride + (u < w ? u : w - 1) * 4;
+                const unsigned char *p = data + v * stride + u * 4; /* sx, sy < px: u < w, v < h */
                 sum[0] += p[o[0]], sum[1] += p[o[1]], sum[2] += p[o[2]];
             }
             for (int c = 0; c < 3; ++c) grid[j][i][c] = (unsigned short)(sum[c] / 4);
@@ -189,17 +191,15 @@ static int blur(const unsigned char *data, const unsigned char *o, unsigned w, u
     for (int y = 0; y < GL_H; ++y) {
         int gy = y * 256 / 8 - 128, j = gy < 0 ? 0 : gy >> 8, fy = gy < 0 ? 0 : gy & 255;
         int j1 = j + 1 < GL_GH ? j + 1 : GL_GH - 1;
-        if (j >= GL_GH) j = GL_GH - 1;
         for (int x = 0; x < GL_W; ++x) {
             int gx = x * 256 / 8 - 128, i = gx < 0 ? 0 : gx >> 8, fx = gx < 0 ? 0 : gx & 255;
             int i1 = i + 1 < GL_GW ? i + 1 : GL_GW - 1;
-            if (i >= GL_GW) i = GL_GW - 1;
             unsigned rgb = 0;
             for (int c = 0; c < 3; ++c) {
                 int top = grid[j][i][c] * (256 - fx) + grid[j][i1][c] * fx,
                     bottom = grid[j1][i][c] * (256 - fx) + grid[j1][i1][c] * fx;
                 unsigned v = (unsigned)(top * (256 - fy) + bottom * fy) >> 16;
-                rgb |= (v > 255 ? 255 : v) << (16 - 8 * c);
+                rgb |= v << (16 - 8 * c);
             }
             d[(unsigned)y * line + (unsigned)x] = RGBA(tone(rgb));
         }
