@@ -10,6 +10,7 @@
   - The App Store installs a whole theme collection in one download. Choose a look under **System settings → Appearance → Variant**. Updates keep your choice when it’s still available.
   - Card themes can show a `>` to the left of the selected Home row, hide right-hand list arrows and show a background picture only on Home, Library and System.
   - Card themes can use full-screen pictures, cover masks and custom layouts on Centred Now Playing. Themes can keep all four buttons in place as you swipe and put the heart and play mode below the artwork.
+  - Turning the Q2 off, restarting it or opening Rockbox while a podcast, audiobook or long track plays now keeps your exact place. Before, it could start up to a minute back, or from the beginning after less than a minute of play.
   - On Left and Centred, themes can place the audio format line and page dots lower, colour the dots and resize the volume number. The volume controls keep the picture behind them.
   - **Library → Hi-Res** now opens at **Artists**. Hold Play/Pause on **Hi-Res** to choose **Artists**, **Albums** or the original **All Songs** list.
   - The App Store downloads app and game icons and keeps them on the card, so they show beside each name even offline.

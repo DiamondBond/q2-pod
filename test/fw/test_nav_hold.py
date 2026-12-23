@@ -3769,6 +3769,57 @@ def test_low_battery_keeps_only_the_settled_long_tracks_place(player, recs, fw, 
     assert player.places() == ([(key_of(LONG), want)] if want else [])
 
 
+@pytest.mark.parametrize('end', ['ringnav_clean_end', 'ringnav_standby', 'ringnav_reboot', 'ringnav_hand_over'])
+@pytest.mark.parametrize('change', ['playing', 'stopped', 'next', 'pending'])
+def test_a_clean_end_and_standby_keep_the_settled_long_track_s_place(player, recs, fw, st, end, change):
+    """Power-off without a charger, Restart and a takeover end demo with no poll after the stop, so the place is saved
+    as they begin: up to a minute was lost, or all of a first play under one."""
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    player.poll(100), player.poll(101), player.poll(120)
+    player.sec = 129
+    if change == 'next':
+        player.mcl.pos = 1
+    if change == 'pending':
+        st('rs_pending').value = 220
+    if change == 'stopped':
+        player.status, player.total = 1, 0
+    assert player.places() == []
+    fw.fn(end, C.c_int)()
+    want = {'playing': 129, 'stopped': 120}.get(change)
+    assert player.places() == ([(key_of(LONG), want)] if want else [])
+
+
+def test_a_clean_end_leaves_a_newer_place_for_a_paused_track(player, recs, fw):
+    """A card app's place for the paused song (ringnav_place) came after the pause was saved: it stays."""
+    player.play([recs(path=LONG)])
+    for _ in range(5):
+        player.poll(140)
+    player.poll(150), player.poll(150), player.poll(150)
+    assert player.places() == [(key_of(LONG), 150)]
+    assert fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(LONG.encode(), 900) == 1
+    fw.fn('ringnav_clean_end', None)()
+    assert player.places() == [(key_of(LONG), 900)]
+
+
+def test_a_second_clean_end_reads_no_queue(player, recs, fw):
+    """A firmware update's reboot is a clean end of its own, on the update's thread; its dialog's, on the UI thread,
+    has saved the place."""
+    player.play([recs(path=LONG)])
+    player.poll(100), player.poll(101), player.poll(120)
+    fw.fn('ringnav_clean_end', None)()
+    player.poll(125)  # on since, with no save due
+    player.sec, reads = 300, len(fw.calls('player_playtime_and_length'))
+    fw.fn('ringnav_clean_end', None)()
+    assert player.places() == [(key_of(LONG), 120)] and len(fw.calls('player_playtime_and_length')) == reads
+
+
+def test_a_short_track_leaves_no_place_at_a_clean_end(player, recs, fw):
+    player.play([recs(path='/mnt/mmc/Music/short.flac')], total=200)
+    player.poll(60), player.poll(61), player.poll(90)
+    fw.fn('ringnav_clean_end', None)()
+    assert player.places() == []
+
+
 def test_a_pause_keeps_the_place_after_two_still_polls(player, recs):
     player.play([recs(path=LONG)])
     player.poll(100), player.poll(101), player.poll(140)

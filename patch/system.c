@@ -386,9 +386,12 @@ static void state_poll(void) {
     }
 }
 
-/* Before each clean end and Standby's suspend, which the battery may not outlast. */
+/* Before each clean end and Standby's suspend, which the battery may not outlast. A long track's
+ * place first, when it moved since its last save (a paused one's may be older than one a card app
+ * set since), and once: a later clean end can be the update's, off the UI thread. */
 static void flush_saves(void) {
     volume_save_flush();
+    if (!pw.ended && st.rs_sec != st.rs_saved) resume_checkpoint();
     ringnav_places_save();
     playback_flush();
     xfade_save(); /* the slider page's, open as Power is held */
