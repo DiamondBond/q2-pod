@@ -813,25 +813,28 @@ rm -rf /mnt/mmc/Keep
 
 echo; echo "############ REMOTE KEY: q2remote's key neither leaves nor arrives by this page"
 # On a --dev build whoever knows the card root's q2remote.key has a root shell (docs/remote.md), and
-# it is read again at each connection.
+# it is read again at each connection. q2remote push writes a new one to q2remote.key.part first.
 rm -f /mnt/mmc/q2remote.key; keep
-for f in q2remote.key Q2REMOTE.KEY Q2Remote.Key. 'q2remote.key '; do
+for f in q2remote.key Q2REMOTE.KEY Q2Remote.Key. 'q2remote.key ' q2remote.key.part; do
   fw_up /mnt/mmc/ "$f"
   { refused && kept; } && ok "upload of '$f' to the card's root refused, nothing made" || bad "upload of '$f' ($(status))"
   rm -f "/mnt/mmc/$f"
 done
-printf SECRETKEY > /mnt/mmc/q2remote.key
-fw_up /mnt/mmc/ q2remote.key; { refused && [ "$(cat /mnt/mmc/q2remote.key)" = SECRETKEY ]; } && ok "the owner's key is not replaced" || bad "q2remote.key replaced ($(status))"
-run download GET 'path=/mnt/mmc/q2remote.key' '' -; { refused && ! leaks SECRETKEY; } && ok "download of q2remote.key refused" || bad "q2remote.key download ($(status))"
-run download GET 'path=/mnt/mmc/Keep/../q2remote.key' '' -; ! leaks SECRETKEY && ok "nor by a path back up to it" || bad "q2remote.key by a path ($(status))"
-if [ "$FS" = vfat ]; then
-  run download GET 'path=/mnt/mmc/Q2REMOTE.KEY' '' -; { refused && ! leaks SECRETKEY; } && ok "nor in another case" || bad "q2remote.key in another case ($(status))"
-fi
-if ln /mnt/mmc/q2remote.key /mnt/mmc/Second.bin 2>/dev/null; then
-  run download GET 'path=/mnt/mmc/Second.bin' '' -; { refused && ! leaks SECRETKEY; } && ok "nor by a second name for it" || bad "q2remote.key by a second name ($(status))"
-  fw_up /mnt/mmc/ Second.bin; { refused && [ "$(cat /mnt/mmc/q2remote.key)" = SECRETKEY ]; } && ok "nor replaced by one" || bad "upload to a second name ($(status))"
-  rm -f /mnt/mmc/Second.bin
-fi
+for k in q2remote.key.part q2remote.key; do
+  printf SECRETKEY > "/mnt/mmc/$k"
+  fw_up /mnt/mmc/ "$k"; { refused && [ "$(cat "/mnt/mmc/$k")" = SECRETKEY ]; } && ok "the owner's $k is not replaced" || bad "$k replaced ($(status))"
+  run download GET "path=/mnt/mmc/$k" '' -; { refused && ! leaks SECRETKEY; } && ok "download of $k refused" || bad "$k download ($(status))"
+  run download GET "path=/mnt/mmc/Keep/../$k" '' -; ! leaks SECRETKEY && ok "nor by a path back up to it" || bad "$k by a path ($(status))"
+  if [ "$FS" = vfat ]; then
+    run download GET "path=/mnt/mmc/${k^^}" '' -; { refused && ! leaks SECRETKEY; } && ok "nor in another case" || bad "$k in another case ($(status))"
+  fi
+  if ln "/mnt/mmc/$k" /mnt/mmc/Second.bin 2>/dev/null; then
+    run download GET 'path=/mnt/mmc/Second.bin' '' -; { refused && ! leaks SECRETKEY; } && ok "nor by a second name for it" || bad "$k by a second name ($(status))"
+    fw_up /mnt/mmc/ Second.bin; { refused && [ "$(cat "/mnt/mmc/$k")" = SECRETKEY ]; } && ok "nor replaced by one" || bad "upload to a second name for $k ($(status))"
+    rm -f /mnt/mmc/Second.bin
+  fi
+done
+rm -f /mnt/mmc/q2remote.key.part
 post delete /mnt/mmc/q2remote.key; [ ! -e /mnt/mmc/q2remote.key ] && ok "q2remote.key can be deleted, which ends q2remote's access" || bad "q2remote.key delete ($(status))"
 # the name is the root's alone, and no other name is its
 fw_up /mnt/mmc/Keep q2remote.key; run download GET 'path=/mnt/mmc/Keep/q2remote.key' '' -
