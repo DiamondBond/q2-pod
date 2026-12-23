@@ -452,7 +452,8 @@ static int rp_gone(void *owner, event_t *event) {
 void repair_playlist(widget_t *page, int cd_num) {
     if (rp.running && rp.cd == RP_FAV && cd_num >= 0) {
         __atomic_store_n(&rp.cancel, 1, __ATOMIC_RELEASE);
-        pthread_join(rp.thread, 0); /* at its next row; what it wrote stands */
+        pthread_join(rp.thread, 0);          /* at its next row; what it wrote stands */
+        if (rp.repaired) ratings_copy_due(); /* rp_poll, which says so, never runs for it */
         stop_timer(&rp.timer);
         rp.running = 0;
         __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE);
