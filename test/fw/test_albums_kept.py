@@ -465,7 +465,7 @@ def test_sort_reads_ranks_without_making_another_albums_list(lib, by):
     lookups = len(q.fw.calls('fw_deque_at'))
     assert sort(q, by) == 1
     assert len(queries.sql) == reads + 1 and len(q.fw.calls('album_row')) == made
-    assert len(q.fw.calls('fw_deque_at')) - lookups <= 2 * len(before)  # once to index, once if moved
+    assert len(q.fw.calls('fw_deque_at')) - lookups == len(before)  # the index also supplies the moves
     assert sorted(rows(q)) == sorted(before) and rows(q)[-1][0] == -1
 
 

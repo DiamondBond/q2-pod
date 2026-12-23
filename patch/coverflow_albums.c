@@ -576,14 +576,6 @@ int coverflow_letter_next(widget_t *w, int from, int dir, int n, unsigned *lette
     return *letter ? to : coverflow_letter_first(dir > 0 ? 0 : n - 1, letter);
 }
 
-typedef struct {
-    void *r;
-    const char *artist; /* Artist: the artist's sort key, without its article */
-    unsigned rank;
-    int idx;
-    unsigned short year; /* Year: the query's, 0 undated or unranked */
-} order_t;
-
 const char *album_name(void *r) {
     const char *s = P(r, REC_ALBUM);
     return s ? s : "";
@@ -593,6 +585,12 @@ typedef struct album_ref {
     void *a;
     unsigned j;
 } row_t;
+typedef struct {
+    row_t row;
+    const char *artist; /* Artist: the artist's sort key, without its article */
+    unsigned rank;
+    unsigned short year; /* Year: the query's, 0 undated or unranked */
+} order_t;
 static int name_cmp(void *a, void *b) { return strcasecmp(album_name(a), album_name(b)); }
 static int tie(int d, const row_t *p, const row_t *q) {
     return d ? d : (p->j > q->j) - (p->j < q->j);
@@ -603,9 +601,19 @@ static int by_key(const void *x, const void *y) {
     const row_t *p = x, *q = y;
     return tie(row_key(p->a, q->a), p, q);
 }
+/* Stock often returns albums in name order and tracks in play order. */
+static void sort_if_needed(void *rows, unsigned n, unsigned size,
+                           int (*cmp)(const void *, const void *)) {
+    unsigned char *p = rows;
+    for (unsigned i = 1; i < n; ++i, p += size)
+        if (cmp(p, p + size) > 0) {
+            qsort(rows, n, size, cmp);
+            break;
+        }
+}
 static void sort_rows(row_t *v, unsigned n, int (*cmp)(void *, void *)) {
     row_key = cmp;
-    qsort(v, n, sizeof *v, by_key);
+    sort_if_needed(v, n, sizeof *v, by_key);
 }
 /* The first of v's n rows not before r by cmp. */
 static unsigned lower(row_t *v, unsigned n, void *r, int (*cmp)(void *, void *)) {
@@ -852,7 +860,7 @@ static unsigned distinct_albums(row_t *v, unsigned n) {
         else if (I(v[kept - 1].a, REC_ID) == -2)
             v[kept - 1].a = v[i].a; /* first disc with music, still in the first disc's place */
     }
-    if (n > 2) qsort(v, kept, sizeof *v, by_position);
+    if (n > 2) sort_if_needed(v, kept, sizeof *v, by_position);
     return kept;
 }
 
@@ -958,13 +966,13 @@ static void rank_by(order_t *v, const char *sql) {
 }
 static int by_rank(const void *a, const void *b) {
     const order_t *x = a, *y = b;
-    int unknown = (I(x->r, REC_ID) == -1) - (I(y->r, REC_ID) == -1); /* the Unknown card last */
+    int unknown = (I(x->row.a, REC_ID) == -1) - (I(y->row.a, REC_ID) == -1); /* Unknown last */
     if (unknown) return unknown;
-    return x->rank != y->rank ? (x->rank < y->rank ? -1 : 1) : x->idx - y->idx;
+    return x->rank != y->rank ? (x->rank < y->rank ? -1 : 1) : tie(0, &x->row, &y->row);
 }
 static int by_artist(const void *a, const void *b) {
     const order_t *x = a, *y = b;
-    int d = (I(x->r, REC_ID) == -1) - (I(y->r, REC_ID) == -1);
+    int d = (I(x->row.a, REC_ID) == -1) - (I(y->row.a, REC_ID) == -1);
     if (!d) d = strcasecmp(x->artist, y->artist);
     return d ? d : by_rank(a, b);
 }
@@ -984,14 +992,16 @@ static order_t *ordered(void *list, int sort, unsigned n) {
     }
     stock_n = 0;
     for (unsigned i = 0; i < n; ++i) {
-        void *r = v[i].r = deque_at(list, i);
-        v[i].rank = ~0u, v[i].idx = (int)i;
-        if (ranked && I(r, REC_ID) != -1) stock_rows[stock_n++] = (row_t){ r, i };
+        void *r = deque_at(list, i);
+        v[i].row = (row_t){ r, i };
+        v[i].rank = ~0u;
+        if (ranked && I(r, REC_ID) != -1) stock_rows[stock_n++] = v[i].row;
         if (keys) v[i].artist = album_sort_key(keys + i * ARTIST_KEY, cover_artist(r));
     }
     if (ranked) sort_rows(stock_rows, stock_n, album_cmp);
     if (sort == SORT_RATING)
-        for (unsigned i = 0; i < n; ++i) v[i].rank = 5u - (unsigned)rate_kept(1, album_id(v[i].r));
+        for (unsigned i = 0; i < n; ++i)
+            v[i].rank = 5u - (unsigned)rate_kept(1, album_id(v[i].row.a));
     else if (sum) {
         album_plays(album_index, sum);
         for (unsigned i = 0; i < n; ++i)
@@ -1000,7 +1010,7 @@ static order_t *ordered(void *list, int sort, unsigned n) {
         for (unsigned i = 0; i < n; ++i) v[i].rank = rand_below(~0u);
     else
         rank_by(v, sort == SORT_ADDED ? SORT_SQL "max(time_create) desc" : year_sql());
-    qsort(v, n, sizeof *v, artist ? by_artist : by_rank);
+    sort_if_needed(v, n, sizeof *v, artist ? by_artist : by_rank);
     free(sum), free(keys), free(stock_rows), stock_rows = 0;
     return v;
 }
@@ -1016,7 +1026,7 @@ void *sorted(void) {
         return cf.stock;
     }
     void *out = song_list();
-    for (unsigned i = 0; i < n; ++i) _deque_push_back(out, v[i].r);
+    for (unsigned i = 0; i < n; ++i) _deque_push_back(out, v[i].row.a);
     if (!cf.scoped && cf.sort == SORT_YEAR) {
         free(years);
         years = calloc(n + 1, sizeof *years); /* out of memory, all undated: one group */
@@ -1026,15 +1036,39 @@ void *sorted(void) {
     free(v);
     return out;
 }
+/* v[i] names the row wanted at i, by address and original index. Save it and
+ * fill its old slot from the next row in the cycle, marking each slot done.
+ * Only whole owning rows move. The deque stays put until all cycles finish. */
+static void apply_rows(row_t *v, unsigned n) {
+    unsigned saved[REC_SIZE / 4];
+    for (unsigned i = 0; i < n; ++i) {
+        row_t gap = v[i];
+        if (gap.j == i) continue;
+        if (v[gap.j].j == i) {
+            song_exchange(gap.a, v[gap.j].a);
+            v[gap.j].j = gap.j;
+            continue;
+        }
+        song_copy_words(saved, gap.a);
+        do {
+            row_t next = v[gap.j];
+            v[gap.j].j = gap.j;
+            song_copy_words(gap.a, next.a);
+            gap = next;
+        } while (gap.j != i);
+        song_copy_words(gap.a, saved);
+    }
+}
 /* Library -> Albums' list in place, as the covers' (album_sort.c); 0, as it was, out of memory. */
 int coverflow_sort(void *list, int sort) {
-    unsigned n = deque_size(list), *to = calloc(n + 1, sizeof *to);
-    order_t *v = to ? ordered(list, sort, n) : 0;
-    if (!v) return free(to), 0;
-    for (unsigned i = 0; i < n; ++i) to[v[i].idx] = i + 1;
+    unsigned n = deque_size(list);
+    order_t *v = ordered(list, sort, n);
+    if (!v) return 0;
+    /* The sort keys are spent. Compact the references into the same allocation. */
+    row_t *rows = (void *)v;
+    for (unsigned i = 0; i < n; ++i) rows[i] = v[i].row;
+    apply_rows(rows, n);
     free(v);
-    songs_order(list, to, n);
-    free(to);
     return 1;
 }
 /* albums in place by year, as year_sql, or by name (Playback's Artist album order
@@ -1087,19 +1121,17 @@ static int album_before(const void *pa, const void *pb) {
  * Out of memory, return the original deque in stock's name order. */
 void *album_tracks_in_order(void *tracks, void *album) {
     unsigned n = 0, count = deque_size(tracks), end = count;
-    row_t *v = calloc(count + 1, sizeof *v + sizeof(unsigned));
+    row_t *v = calloc(count + 1, sizeof *v);
     if (!v) return tracks;
-    unsigned *to = (void *)(v + count);
     for (unsigned i = 0; i < count; ++i) {
         void *r = deque_at(tracks, i);
         if (I(album, REC_ID) == -1 || !album_cmp(r, album))
             v[n++] = (row_t){ r, i };
         else
-            to[i] = end--;
+            v[--end] = (row_t){ r, i };
     }
-    qsort(v, n, sizeof *v, album_before);
-    for (unsigned i = 0; i < n; ++i) to[v[i].j] = i + 1;
-    songs_order(tracks, to, count);
+    sort_if_needed(v, n, sizeof *v, album_before);
+    if (n) apply_rows(v, count);
     free(v);
     for (; count > n; --count) deque_pop_back(tracks);
     return tracks;

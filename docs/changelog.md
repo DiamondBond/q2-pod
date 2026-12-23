@@ -33,6 +33,7 @@
   - **Scan music now** and **Full scan** keep your library and hidden folders if no card is in. Before, a full scan without a card emptied the library.
   - Folder view and library scans do less work matching songs to CUE sheets, especially in folders with several sheets.
   - Changing Shuffle or Repeat and editing a long queue use less memory.
+  - Sorting albums and their tracks uses less memory and skips a full sort when the list is already in order.
   - **USB Storage** now retries for about two seconds if the Q2 is still reading the card. If a read takes longer, the Q2 detaches the card and retries mounting it after you disconnect.
   - The Q2 no longer turns off or enters Standby by itself while **Cover Flow** prepares artwork, so you can leave a big library to finish. The screen still turns off.
   - In Minimal and Modern, Cover Flow shows each song’s artist on compilations. It uses the album artist only when the song has no artist tag.

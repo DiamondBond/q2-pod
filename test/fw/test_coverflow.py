@@ -1286,6 +1286,18 @@ def test_by_name_and_by_album_sort_with_ties_in_order(fw):
 CMP = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
 
 
+def test_an_ordered_album_index_needs_only_adjacent_comparisons(fw):
+    sort = fw.fn('coverflow_albums__sort_rows', None, C.c_void_p, C.c_uint, CMP)
+    v = (Row * 128)(*(Row(i + 1, i) for i in range(128)))
+    pairs = []
+    cmp = CMP(lambda a, b: pairs.append((a, b)) or a - b)
+    sort(v, len(v), cmp)
+    assert pairs == [(i, i + 1) for i in range(1, len(v))]
+    v[-1].a = 1  # the last pair is out of order, the two equal keys keep their order
+    sort(v, len(v), cmp)
+    assert [row.j for row in v] == [0, 127, *range(1, 127)]
+
+
 @pytest.mark.parametrize('values', ([], [5], [1, 3, 5], [1, 1, 1], [1, 2, 2, 2, 3], list(range(100))))
 def test_lower_is_the_first_not_before(fw, values):
     g = api(fw)
@@ -2984,6 +2996,18 @@ def test_song_order_looks_up_only_moved_rows_once_per_slot(fw):
     fw.fn('songs_order', None, C.c_void_p, C.POINTER(C.c_uint), C.c_uint)(tracks, to, len(to))
     assert [C.string_at(r, O['REC_SIZE']) for r in q[tracks]] == [before[i] for i in (4, 1, 5, 0, 3, 6, 2)]
     assert sorted(args[1] for _, args in fw.calls('fw_deque_at')) == [0, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.parametrize('sequence', [(0, 1, 2), (2, 1, 0, 4, 3), (*range(1, 32), 0), (4, 1, 5, 0, 3, 6, 2)])
+def test_track_sort_moves_whole_rows_using_only_the_original_lookups(fw, sequence):
+    q = Rows(fw)
+    recs = [Rec('A', f'/m/A/{i:02}.flac', id=i) for i in sequence]
+    tracks = q.rows(r.p for r in recs)
+    original = {i: C.string_at(r, O['REC_SIZE']) for i, r in zip(sequence, q[tracks])}
+    order = fw.fn('album_tracks_in_order', C.c_void_p, C.c_void_p, C.c_void_p)
+    assert order(tracks, q[tracks][0]) == tracks
+    assert [C.string_at(r, O['REC_SIZE']) for r in q[tracks]] == [original[i] for i in sorted(sequence)]
+    assert [args[1] for _, args in fw.calls('fw_deque_at')] == list(range(len(sequence)))
 
 
 def test_order_album_tracks_borrows_a_row_from_the_same_list_and_never_copies_it(fw):
