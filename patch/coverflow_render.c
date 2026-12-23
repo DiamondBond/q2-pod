@@ -606,6 +606,27 @@ void fx_unletter(int c) {
     free(fx.more);
     fx.more = 0, fx.no_more = 0;
 }
+/* fx_window's want (albums + 1), in the order it loads, and how many: the window r either side of
+ * c; going by letters (lean), the letter's gone to first, then c's, the albums ahead towards it and
+ * the letters' either side. */
+static int fx_wanted(int *want, int c, int n, int r, int lean) {
+    if (!lean) return fx_around(want, 0, c, n, r);
+    /* each letter's window sh on from its first album, as it is with the row there */
+    int at = I(cf.slide, SLIDE_INDEX), sh = coverflow_window(0), to = at + cf_round(th.goal);
+    int k = fx_around(want, 0, to + sh, n, r);
+    k = fx_around(want, k, c, n, r);
+    int go = cf_round(th.goal) - cf_round(th.pos), dir = go < 0 ? -1 : 1;
+    for (int d = r + 1; d < ABS(go) - r && d <= r + CF_WIDE; ++d)
+        k = fx_want(want, k, c + dir * d, n);
+    to = (to % n + n) % n;
+    if (fx.letters_at != to + 1) {
+        unsigned letter;
+        fx.letters_at = to + 1;
+        fx.next = coverflow_letter_next(cf.slide, to, 1, n, &letter);
+        fx.prev = coverflow_letter_next(cf.slide, to, -1, n, &letter);
+    }
+    return fx_around(want, fx_around(want, k, fx.next + sh, n, r), fx.prev + sh, n, r);
+}
 /* The covers wanted around album c of n stay loaded, others are dropped as movement crosses albums;
  * ring gets each ring slot's texture: ring[j] the cover j - CF_REACH from the centre, so a thumb
  * theme's goes either side of the seven (the callers' wide). A small library repeats albums round
@@ -615,7 +636,7 @@ void fx_unletter(int c) {
  * order and the rules in docs/internals.md#coverflow-thumb. A cover not loaded shows the
  * placeholder until a later frame (fx.todo) loads it. */
 static void fx_window(int c, int n, const unsigned **ring) {
-    int want[FX_POOL], r = fx_reach(), k = 0, at = 0, sh = 0, to = 0;
+    int want[FX_POOL], r = fx_reach();
     unsigned t0 = (unsigned)time_now_ms();
     int lean = th.on && th.jump && th.enter <= 0, late = (int)(t0 - fx.paint_at) >= FX_LATE_MS;
     int half = th.on && (th.jump || th.fold), full = !th.on || (lean && th.pos == th.goal), any = 0;
@@ -629,24 +650,7 @@ static void fx_window(int c, int n, const unsigned **ring) {
                      !(fx.more = calloc((unsigned)(FX_POOL - fx_base()), CF_TEXELS * 4));
     }
     if (half && !fx.more) lean = 0;
-    if (lean) { /* each letter's window sh on from its first album, as it is with the row there */
-        at = I(cf.slide, SLIDE_INDEX), sh = coverflow_window(0), to = at + cf_round(th.goal);
-        k = fx_around(want, 0, to + sh, n, r);
-    }
-    k = fx_around(want, k, c, n, r);
-    if (lean) {
-        int go = cf_round(th.goal) - cf_round(th.pos), dir = go < 0 ? -1 : 1;
-        for (int d = r + 1; d < ABS(go) - r && d <= r + CF_WIDE; ++d)
-            k = fx_want(want, k, c + dir * d, n);
-        to = (to % n + n) % n;
-        if (fx.letters_at != to + 1) {
-            unsigned letter;
-            fx.letters_at = to + 1;
-            fx.next = coverflow_letter_next(cf.slide, to, 1, n, &letter);
-            fx.prev = coverflow_letter_next(cf.slide, to, -1, n, &letter);
-        }
-        k = fx_around(want, fx_around(want, k, fx.next + sh, n, r), fx.prev + sh, n, r);
-    }
+    int k = fx_wanted(want, c, n, r, lean);
     for (int i = 0; i < fx_slots(); ++i) {
         int keep = 0;
         for (int j = 0; j < k; ++j) keep |= fx.album[i] == want[j];
