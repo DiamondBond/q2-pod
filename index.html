@@ -111,6 +111,15 @@ h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; font-weight: 700; let
 @media (hover: hover) {
   .ipod:hover span { max-width: 5em; }
 }
+@media (hover: hover) and (max-width: 670px) {
+  #features .head h2 { font-size: clamp(21px, 4.6vw, 32px); }
+  #features .head h2:lang(en) { font-size: min(6vw, 32px); }
+}
+@media (hover: hover) and (max-width: 520px) {
+  .ipod:not(:lang(en)) { display: inline; }
+  .ipod:not(:lang(en))::before { content: "\A"; white-space: pre; }
+  .ipod:not(:lang(en)) span { display: inline-block; vertical-align: bottom; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .ipod span { transition: max-width .36s cubic-bezier(.3,.75,.3,1); }
 }
