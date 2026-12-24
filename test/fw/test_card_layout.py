@@ -7,8 +7,9 @@ from conftest import Config
 from test_addon import ap, scan
 from test_card_theme import DARK, LIGHT, PAIR, PICK
 from test_language import MB, statfs_free
+from test_nav_library_pages import Up
 from test_nav_loop import jpeg
-from test_netupdate import Disk, FOO, MOUNTS, SOURCES, Store, store_net, theme_store, theme_txt
+from test_netupdate import Disk, FOO, MOUNTS, SOURCES, Sh, Store, store_net, theme_store, theme_txt
 from test_scrobble import HEADER, LB_ONLY, LOG, Card, Net, Upload, config, line
 
 ROOT = b'/mnt/mmc/'
@@ -164,6 +165,25 @@ def test_read_only_busy_full_then_swapped_over_usb(fw):
     card.away()
     card.files = {MOUNTS: RW, OLD + b'q2app': b'name=Other\n', OLD + b'q2-foo': b'other'}
     assert scan(fw) == 1 and ap(fw).n == 1 and ap(fw).a[0].bin == OLD + b'q2-foo'
+
+
+def test_a_mount_during_an_upload_or_a_store_job_moves_their_files_at_the_next(fw):
+    """scrobble.ini and the sent list are an upload's, an app's folder the App Store's job's, until each ends."""
+    names = {b'.scrobble.ini': b'data/scrobble.ini', b'.scrobbler.log.sent': b'data/scrobbler.log.sent',
+             b'.foo/q2app': b'apps/foo/q2app', b'.foo/q2-foo': b'apps/foo/q2-foo'}
+    old = {ROOT + k: PORTABLE if k.endswith(b'q2app') else k for k in names}
+    card = Volume(fw, dict(old))
+    upload, store = fw.var('scrobble__up', Up), fw.var('netupdate__sh', Sh)
+    upload.running, store.running = 1, 1
+    card.mount()
+    assert {p: v for p, v in card.files.items() if p != MOUNTS} == old
+    upload.running = 0
+    card.again()
+    moved = {POD + names[k] if b'scrobble' in k else ROOT + k: old[ROOT + k] for k in names}
+    assert {p: v for p, v in card.files.items() if p != MOUNTS} == moved
+    store.running = 0
+    card.again()
+    assert {p: v for p, v in card.files.items() if p != MOUNTS} == {POD + names[k]: old[ROOT + k] for k in names}
 
 
 @pytest.mark.parametrize('source, files', [

@@ -984,6 +984,19 @@ def test_a_long_press_of_a_side_button_is_the_editors(editor, ui, fw):
     assert not fw.calls('stock_keylong_trampoline') and not editor.table.log
 
 
+@pytest.mark.parametrize('locked, mode, seeks', [(0, 2, True), (1, 0, True), (1, 1, True), (1, 2, False), (1, 3, False)])
+def test_a_dark_hold_seeks_only_while_buttons_lock_leaves_the_side_buttons(fw, locked, mode, seeks):
+    """Buttons lock's Everything (2) and Buttons only (3) take them; its other two and an open lock don't."""
+    fw.var('g_backlight_status', C.c_ubyte).value = 0
+    fw.var('g_keylock_flag', C.c_ubyte).value, fw.var('g_keylock_mode', C.c_ubyte).value = locked, mode
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('player_playtime_and_length', lambda sec, total, *_: struct.pack_into('<i', (C.c_char * 4).from_address(sec), 0, 60)
+            or struct.pack_into('<i', (C.c_char * 4).from_address(total), 0, 200))
+    side_seek = fw.fn('side_seek', C.c_int, C.c_uint, C.c_int)
+    assert [side_seek(KEY_BACK_BTN, phase) for phase in (3, 1, 2)] == [int(seeks)] * 3
+    assert [args[0] for _, args in fw.calls('player_seek_time')] == ([55] if seeks else [])
+
+
 def test_a_dark_held_next_seeks_the_song_and_a_press_still_skips(fw):
     """side_seek: with the screen off stock's long press of Next arms it, each repeat moves the target 5 s on, and
     the release seeks there once, through stock's filter but never its skip; a press without the long press stays stock's."""
