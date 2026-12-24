@@ -22,7 +22,7 @@
   "wheel": "Tekerlek",
   "wheelText": "Tekerleği ne kadar hızlı çevirirseniz liste o kadar hızlı kayar. Menüler kaldığınız yeri hatırlar. Çalma ekranına dönmek için Geri düğmesini basılı tutun. Tekerlekle İngilizce ve 35 ek klavye düzeninde yazı yazabilirsiniz.",
   "eq": "Ekolayzır ve stereo ses",
-  "eqText": "30 banda kadar parametrik EQ ayarı yapın veya AutoEQ ve APO ön ayarlarını içe aktarın. Her {1:kulaklık profili} kazanç, kanal karışımı, stereo genişliği ve {2} ayarlarını saklayabilir.",
+  "eqText": "30 banda kadar parametrik EQ ayarı yapın veya AutoEQ ve APO ön ayarlarını içe aktarın. Her {1:kulaklık profili} kazanç, kanal karışımı, stereo genişliği ve {2} ayarlarını saklayabilir. NOS dahil beş {3:dijital filtre} de sunulur.",
   "lyrics": "Şarkı sözleri ve kapaklar",
   "lyricsText": "Zamanlanmış {1} şarkı sözleri çalma ekranında veya tam ekranda görünür. Q2 kapakları ve şarkı sözlerini indirebilir.",
   "library": "Kitaplığınız",

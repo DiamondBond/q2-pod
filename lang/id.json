@@ -22,7 +22,7 @@
   "wheel": "Roda kontrol",
   "wheelText": "Makin cepat roda diputar, makin cepat daftar bergulir. Menu mengingat posisi Anda. Tahan Kembali untuk membuka layar pemutaran. Anda juga dapat mengetik dengan roda menggunakan tata letak bahasa Inggris atau 35 tata letak lainnya.",
   "eq": "EQ dan suara stereo",
-  "eqText": "Atur hingga 30 pita EQ parametrik atau impor preset AutoEQ dan APO. Setiap {1:preset headphone} dapat menyimpan pengaturan penguatan, crossfeed, lebar stereo, dan {2}.",
+  "eqText": "Atur hingga 30 pita EQ parametrik atau impor preset AutoEQ dan APO. Setiap {1:preset headphone} dapat menyimpan pengaturan penguatan, crossfeed, lebar stereo, dan {2}. Tersedia juga lima {3:filter digital}, termasuk NOS.",
   "lyrics": "Lirik dan sampul",
   "lyricsText": "Lirik tersinkron dalam format {1} dapat ditampilkan di layar pemutaran atau layar penuh. Q2 dapat mengunduh sampul dan lirik.",
   "library": "Pustaka Anda",

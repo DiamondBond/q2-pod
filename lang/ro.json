@@ -22,7 +22,7 @@
   "wheel": "Rotița",
   "wheelText": "Cu cât învârți rotița mai repede, cu atât lista se derulează mai rapid. Meniurile îți rețin poziția. Ține apăsat Înapoi ca să revii la redare. Poți scrie cu rotița în engleză sau cu alte 35 de aranjamente de tastatură.",
   "eq": "Egalizator și sunet stereo",
-  "eqText": "Reglează până la 30 de benzi ale egalizatorului parametric sau importă presetări AutoEQ și APO. Fiecare {1:profil de căști} poate memora amplificarea, mixarea canalelor, lățimea stereo și {2}.",
+  "eqText": "Reglează până la 30 de benzi ale egalizatorului parametric sau importă presetări AutoEQ și APO. Fiecare {1:profil de căști} poate memora amplificarea, mixarea canalelor, lățimea stereo și {2}. Ai la dispoziție și cinci {3:filtre digitale}, inclusiv NOS.",
   "lyrics": "Versuri și coperte",
   "lyricsText": "Versurile sincronizate în format {1} apar pe ecranul de redare sau pe tot ecranul. Q2 poate descărca versuri și coperte.",
   "library": "Biblioteca ta",

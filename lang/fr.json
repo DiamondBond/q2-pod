@@ -22,7 +22,7 @@
   "wheel": "La molette",
   "wheelText": "Plus vous tournez vite, plus la liste défile vite. Les menus retiennent votre position. Maintenez Retour pour revenir à la lecture en cours. La molette permet aussi de saisir du texte en anglais ou avec 35 autres dispositions de clavier.",
   "eq": "Égaliseur et stéréo",
-  "eqText": "Réglez jusqu’à 30 bandes d’égalisation paramétrique ou importez des préréglages AutoEQ et APO. Chaque {1:profil de casque} peut mémoriser le gain, le Crossfeed, la largeur stéréo et {2}.",
+  "eqText": "Réglez jusqu’à 30 bandes d’égalisation paramétrique ou importez des préréglages AutoEQ et APO. Chaque {1:profil de casque} peut mémoriser le gain, le Crossfeed, la largeur stéréo et {2}. Cinq {3:filtres numériques} sont aussi proposés, dont NOS.",
   "lyrics": "Paroles et pochettes",
   "lyricsText": "Les paroles synchronisées au format {1} s’affichent sur l’écran de lecture ou en plein écran. Le Q2 peut télécharger les paroles et les pochettes.",
   "library": "Votre bibliothèque",

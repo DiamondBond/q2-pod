@@ -22,7 +22,7 @@
   "wheel": "Roda de controlo",
   "wheelText": "Quanto mais depressa rodar, mais depressa avança a lista. Os menus guardam a posição. Mantenha Voltar premido para ver o que está a tocar. Também pode escrever com a roda em inglês ou com mais 35 esquemas de teclado.",
   "eq": "Equalizador e som estéreo",
-  "eqText": "Ajuste até 30 bandas de equalização paramétrica ou importe predefinições AutoEQ e APO. Cada {1:perfil de auscultadores} pode guardar o ganho, o crossfeed, a largura estéreo e o {2}.",
+  "eqText": "Ajuste até 30 bandas de equalização paramétrica ou importe predefinições AutoEQ e APO. Cada {1:perfil de auscultadores} pode guardar o ganho, o crossfeed, a largura estéreo e o {2}. Há também cinco {3:filtros digitais}, incluindo NOS.",
   "lyrics": "Letras e capas",
   "lyricsText": "As letras sincronizadas em formato {1} aparecem no ecrã de reprodução ou em ecrã inteiro. O Q2 pode descarregar capas e letras.",
   "library": "A sua biblioteca",

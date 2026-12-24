@@ -252,7 +252,7 @@
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
       <tr><td>Search your songs</td><td>Pull down in Library, or in Classic and Classic Modern turn to <b>Search</b> and push Centre. Type by touch or with <a href="#keyboard">Wheel Typing</a>. To browse by letter, turn quickly in Songs.</td></tr>
-      <tr><td>Use quick settings</td><td>With the screen on, press <b>Centre + Return</b> together and release both. Repeat to close. You can also swipe down from the top edge.</td></tr>
+      <tr><td>Use quick settings</td><td>Swipe down from the top edge. By default you can also press <b>Centre + Return</b> together and release both. Repeat to close. Change the shortcut in <a href="#settings-controls">Controls</a>.</td></tr>
       <tr><td>Rate a song</td><td>On Now Playing, hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. For a favourite, tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Open the EQ</td><td>Hold <b>Playback</b> in quick settings or select <b>Settings → Playback → EQ</b>.</td></tr>
       <tr><td>Fix a typo</td><td><b>Touch required.</b> Hold the keyboard’s space bar until the keys fade, then slide left or right to move the cursor. Lift your finger to type there.</td></tr>
@@ -263,6 +263,7 @@
       <tr><td>Go to a point in a song</td><td>On Now Playing, push Centre two times, then turn the wheel. Each tick is 5 s, up to 40 s in a fast turn (<a href="#np">Now Playing</a>).</td></tr>
       <tr><td>Open Update Library</td><td>On Home, highlight <b>Library</b> and hold Play/Pause.</td></tr>
       <tr><td>Open the Cover Flow settings</td><td>Hold Play/Pause on the <a href="#cfset">Cover Flow</a> row of Home.</td></tr>
+      <tr><td>Change your <a href="#home-screen">Shortcut or Pinned App</a></td><td>On Home, highlight the row and hold Play/Pause. Choose a new destination or push Return to cancel.</td></tr>
       <tr><td>Stop a wheel that continues after you lift</td><td>Push Return two times quickly.</td></tr>
     </tbody>
   </table>
@@ -280,7 +281,7 @@
     <li><b>Cover Flow:</b> your albums as covers (<a href="#cf">Cover Flow</a>).</li>
     <li><b>Folder:</b> the folders on the card. If an OTG drive is connected, select SD or OTG first.</li>
     <li><b>Shortcut:</b> Playlists. To change it, open <a href="#home-screen">System settings → Appearance → Home Screen → Shortcut</a>. It can also open a card app or game. <b>None</b> removes the row.</li>
-    <li>Use <b>Pinned App</b> in <a href="#home-screen">Home Screen</a> to add an app or game below Shortcut in Split and Full. The row hides while the app is missing and returns when the app is back on the card.</li>
+    <li>Use <b>Pinned App</b> in <a href="#home-screen">Home Screen</a> to put Apps, Games, App Store or an individual app or game below Shortcut in Split and Full.</li>
     <li><b>Streaming:</b> TIDAL, your card apps (Spotify is one), Tidal Downloads, AirPlay and Configuration (<a href="#c6">Chapter 6</a>).</li>
     <li><b>Settings:</b> shows <b>Playback</b> and <b>System</b> where the list was, as on an iPod.</li>
   </ul>
@@ -536,12 +537,13 @@
       <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
       <tr><td>Move quickly</td><td>Turn quickly. The speed increases to 20 albums a second, and the Album and Artist sorts go by first letter, shown large. Turn slowly to go album by album.</td></tr>
       <tr><td>Rate, queue or add an album to favourites</td><td>Hold Play/Pause on it. You can also go to the album’s artist.</td></tr>
+      <tr><td>Find a random album</td><td>Hold Play/Pause on a cover and select <b>Random Album</b>. A different album moves to the middle. Playback and the sort order stay the same.</td></tr>
       <tr><td>Change the sequence</td><td>Hold Play/Pause on a cover. Select <b>Sort</b>, the last row, then the sequence. The cover stays in the middle.</td></tr>
     </tbody>
   </table>
   <ul>
     <li><b>Sequence:</b> by album title, without a first “The”, “A” or “An”. <b>Sort</b> changes it, in the options of a cover or in <a href="#cfset">Cover Flow settings</a>.</li>
-    <li><b>Artwork:</b> embedded art first, then a <code>cover</code> or <code>folder</code> image (<code>.jpg</code>, <code>.png</code> or <code>.webp</code>) in the album folder, or a grey disc. The Q2 does not use the image of a folder with more than one album.</li>
+    <li>Cover Flow tries embedded art first. In a single-album folder it also looks for <code>cover</code>, <code>folder</code>, <code>front</code>, <code>albumart</code>, <code>album</code> or <code>artwork</code> with <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code> or <code>.webp</code>. A grey disc means no cover was found.</li>
     <li><b>Audiobooks</b> do not show: albums of <code>.m4b</code> files, or albums in <code>Audiobooks/</code>.</li>
     <li><b>Go to Album</b> in a song’s options opens its album in Cover Flow.</li>
   </ul>
@@ -938,12 +940,26 @@
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
-      <tr><td>Digital Filters</td><td>Choose one of the four original filters or <b>NOS</b>, which emulates non-oversampling for PCM on the Q2’s DAC.</td></tr>
+      <tr><td>Digital Filters</td><td>Choose one of five filters that shape the sound of the Q2’s DAC. See <a href="#digital-filters">Digital Filters</a> below.</td></tr>
       <tr><td>DAC Boost (+1 dB)</td><td>On by default for the Q2’s original output level. Off makes both headphone jacks and Line Out about 1 dB quieter at every volume. Bluetooth and external USB DACs stay the same. Select <b>Restart</b> to apply the change.</td></tr>
       <tr><td>DSD Output Mode</td><td>Choose how to send DSD to a connected device.</td></tr>
       <tr><td>USB Audio Output</td><td>Set the audio output for a USB DAC.</td></tr>
     </tbody>
   </table>
+  <h4 id="digital-filters">Digital Filters</h4>
+  <p>A digital filter smooths the sound as the DAC changes your music from digital to analogue. The differences are small. Play a song that you know, open <b>Playback → Audio Output → Digital Filters</b> and select each filter to compare.</p>
+  <table>
+    <thead><tr><th>Filter</th><th>What it does</th><th>How it can sound</th></tr></thead>
+    <tbody>
+      <tr><td data-label="Filter">Fast Roll-off</td><td data-label="What it does">Keeps the full treble, then cuts sharply above it.</td><td data-label="How it can sound">Clean, detailed and neutral</td></tr>
+      <tr><td data-label="Filter">Slow Roll-off</td><td data-label="What it does">Cuts more gradually above the treble.</td><td data-label="How it can sound">A little softer and smoother</td></tr>
+      <tr><td data-label="Filter">Low Delay Fast Roll-off</td><td data-label="What it does">The sharp cut, with less delay and no echo before a drum hit.</td><td data-label="How it can sound">Crisp, with firm attacks</td></tr>
+      <tr><td data-label="Filter">Low Delay Slow Roll-off (default)</td><td data-label="What it does">The gradual cut, with less delay and no echo before a drum hit.</td><td data-label="How it can sound">Relaxed, with natural attacks</td></tr>
+      <tr><td data-label="Filter">NOS</td><td data-label="What it does">Emulates a DAC without oversampling, with the least processing. The highest treble is quieter at 44.1 and 48 kHz.</td><td data-label="How it can sound">Warm, smooth and less bright</td></tr>
+    </tbody>
+  </table>
+  <p><b>The author recommends:</b> if you use <a href="#channels">Realistic Surround</a>, use <b>NOS</b> with it. Surround adds the reflections of a room and makes sounds at the far left and right a little brighter. NOS softens the highest treble, so the two balance each other. They are a natural pair: smooth, open and easy to listen to. Without Surround, use the default, <b>Low Delay Slow Roll-off</b>.</p>
+  <p>The filters work on both headphone jacks and Line Out. They do not change DSD, Bluetooth, USB DACs or AirPlay.</p>
   </div>
 
 </section>
@@ -1255,10 +1271,10 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
+      <tr><td>Refresh Cover Flow</td><td>Makes all artwork again when Cover Flow next opens, with Library album covers and playlist pictures. Use it after you change covers or tags.</td></tr>
       <tr><td>Sort</td><td>Album (default), Artist (then year), Year, Recently Added, Most Played or Random. Random shuffles again each time.</td></tr>
       <tr><td>Fast Navigation</td><td>Off by default. On: when you turn quickly, the Year sort also goes by years. The large letter stays until you lift your thumb. It keeps small copies of the covers on the card.</td></tr>
       <tr><td>Position Bar</td><td>Off by default. On: a thin bar shows your position. Drag it to jump (<b>touch required</b>), or turn the wheel quickly to move through albums.</td></tr>
-      <tr><td>Refresh Cover Flow</td><td>Makes all artwork again when Cover Flow next opens, with Library album covers and playlist pictures. Use it after you change covers or tags.</td></tr>
       <tr><td>Scan Song Durations</td><td>On by default: the song lists in Cover Flow show song lengths, measured after each <b>Scan music now</b>. Off: no lengths.</td></tr>
       <tr><td>Hide Duplicate Albums</td><td>On by default. Two copies of an album appear as one cover. Turn it off to show every copy.</td></tr>
       <tr><td>Hide Duplicate Songs</td><td>On by default. A song that appears twice on one album appears once in its track list. Turn it off to show both copies.</td></tr>
@@ -1306,7 +1322,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Layout</td><td><b>Split</b> (default) puts the menu beside the cover. <b>Full</b> uses the whole screen for the menu. <b>Carousel</b> shows Shanling’s eight cards. Turn the wheel to move between them and push Centre to open one.</td></tr>
       <tr><td>Shortcut</td><td>The shortcut row on Home. Push it to see a list: Favourites, Shuffle, Rated Albums, Rated Artists, Playlists (default), Artists, Albums, Games, Podcasts, Audiobooks, Sleep Timer and None, then the card apps, then the card games. Select one.</td></tr>
-      <tr><td>Pinned App</td><td>Keep your Shortcut and add a second Home row for an app or game. Choose from the installed apps, then the games, each group in alphabetical order. Choose <b>None</b> (default) to remove the row. Carousel stays the same.</td></tr>
+      <tr><td>Pinned App</td><td><b>All Apps</b> puts <b>Apps</b> on Home and opens the same list as <b>Library → Apps</b>. Apps and <b>Games</b> open on the left in Split where the theme supports it, or as a full list elsewhere. <b>App Store</b> opens the full store. You can also pin one installed app or game. Its row hides while it’s missing. Choose <b>None</b> (default) to remove the pin. Carousel stays the same.</td></tr>
       <tr><td>Show Folder</td><td>Show the Folder row on Home. On by default.</td></tr>
       <tr><td>Show Streaming</td><td>Show the Streaming row on Home. On by default.</td></tr>
       <tr><td>Library on Home</td><td>In Split on Classic and Classic Modern, open the Library beside the preview pane (default). Turn this off to open it on a separate page.</td></tr>
@@ -1356,7 +1372,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Wheel Sensitivity</td><td>10–200%, 50% by default (a seventh of a turn for each tick). Higher is more sensitive.</td></tr>
       <tr><td>Hold Return</td><td>Recent (default): a hold opens Now Playing, and a second hold goes back. Home: a hold goes to Home.</td></tr>
-      <tr><td>Shortcut Gesture</td><td>Set <b>Centre + Return</b> to open <b>Quick Settings</b> (default), <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, or an app or game on the card. Choose <b>None</b> to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
+      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b> (default), <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a sound control below. Choose <b>None</b> to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
       <tr><td>Single Press Scrub</td><td>Off by default. On: on Now Playing, one push starts the scrub and two pushes put the Q2 to sleep, as on other pages.</td></tr>
       <tr><td><a href="#keyboard">Keyboard</a></td><td>Choose an Extra Layout, Full Keyboard or Wheel Typing. All three are off by default. Check Keyboard Fonts for missing letters.</td></tr>
       <tr><td>Key Tone</td><td>The Q2 speaker clicks for each row in a list, when no headphones, Bluetooth or USB DAC are connected.</td></tr>
@@ -1366,6 +1382,12 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Buttons Lock</td><td>With the screen off, locks <b>Everything</b>, <b>Buttons only</b> or <b>Volume only</b>. The lock tile in quick settings has the same values.</td></tr>
     </tbody>
   </table>
+  <h4>Sound shortcuts</h4>
+  <ul>
+    <li><b>EQ Presets</b> opens <a href="#eq3">Simple → Presets</a>. Pick a preset to hear it immediately, including any saved output settings. You return to your screen with the preset name. Press Return to cancel.</li>
+    <li><b>Cycle Crossfeed</b> steps through Off → Low → Medium → High → Off. If Crossfeed is paused, the first press restores the last level.</li>
+    <li><b>Toggle Surround</b> turns <a href="#channels">Realistic Surround</a> on or off. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
+  </ul>
   </div>
 
   <div class="sec">

@@ -22,7 +22,7 @@
   "wheel": "Točkić",
   "wheelText": "Što brže okrećete točkić, brže se krećete kroz listu. Meniji pamte vašu poziciju. Držite tipku Nazad za povratak na ekran reprodukcije. Točkićem možete i pisati koristeći engleski i još 35 rasporeda tastature.",
   "eq": "Ekvilajzer i stereo zvuk",
-  "eqText": "Podesite do 30 pojaseva parametarskog ekvilajzera ili uvezite postavke AutoEQ i APO. Svaki {1:profil slušalica} može sačuvati pojačanje, miješanje kanala, širinu stereo zvuka i {2}.",
+  "eqText": "Podesite do 30 pojaseva parametarskog ekvilajzera ili uvezite postavke AutoEQ i APO. Svaki {1:profil slušalica} može sačuvati pojačanje, miješanje kanala, širinu stereo zvuka i {2}. Dostupno je i pet {3:digitalnih filtera}, uključujući NOS.",
   "lyrics": "Tekstovi i omoti",
   "lyricsText": "Usklađeni tekstovi pjesama u formatu {1} prikazuju se na ekranu reprodukcije ili preko cijelog ekrana. Q2 može preuzeti omote i tekstove.",
   "library": "Vaša biblioteka",
