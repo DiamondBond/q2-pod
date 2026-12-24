@@ -122,7 +122,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-devices">Devices</a></b></td>
-    <td>Use a Bluetooth Classic or LE keyboard, remote or gamepad to control the Q2. A keyboard can also type in text fields on Q2 Pod 2.0.9 or later. Pair in <b>System settings → Wireless → Bluetooth</b>. Devices runs while Bluetooth is on.</td>
+    <td>Use a Bluetooth Classic or LE keyboard, remote or gamepad to control the Q2. A keyboard can also type in text fields on Q2 Pod 2.0.9 or later. Pair in <b>System settings → Wireless → Bluetooth</b>. Devices starts when Bluetooth is on. It runs as root to send button presses and text to the Q2 and to claim USB keyboards. For controller compatibility it temporarily disables Bluetooth enhanced retransmission (ERTM) and restores the previous setting on exit.</td>
     <td></td>
   </tr>
   <tr valign="top">
