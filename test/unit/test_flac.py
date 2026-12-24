@@ -76,7 +76,7 @@ class Player:
 
 @pytest.fixture(scope='module')
 def elf(tmp_path_factory):
-    if not shutil.which('ld.lld'): pytest.skip('no LLVM')
+    if not (shutil.which('clang') and shutil.which('ld.lld')): pytest.skip('no LLVM')
     out = tmp_path_factory.mktemp('flac')
     subprocess.run(['clang', *build.FLAGS, '-mnan=2008', '-c', *(build.ROOT/'patch'/name for name in peq.FLAC_SOURCES)], cwd=out, check=True)
     subprocess.run(['ld.lld', '-m', 'elf32ltsmip', f'-Ttext={peq.PLAYER_BASE:#x}', '-e', 'flac_lpc32',
