@@ -540,6 +540,26 @@ def test_a_bluetooth_level_is_saved_under_its_device_and_comes_back_with_it(fw):
     assert volume.value == 70
 
 
+def test_a_second_headphone_s_level_loads_though_stock_set_the_output_to_bluetooth_again(fw):
+    """Stock moves the output with the new device already in the link list (bt_volume.c). From Bluetooth to Bluetooth no
+    level loads there, so the device must still be new to the next look."""
+    config, now = Config(fw, **{A_KEY.decode(): b'60', B_KEY.decode(): b'20'}), [1000]
+    fw.mock('stock_write_config_trampoline', lambda v, s, k, *_: config.values.__setitem__(C.string_at(k), b'%d' % v) or 0)
+    fw.mock('time_now_ms', lambda *_: now[0])
+    way = [0]
+    fw.mock('mclGetOutputWay', lambda *_: way[0])
+    fw.var('g_maxvolume', C.c_ubyte).value = 100
+    volume, output = fw.var('g_volume', C.c_ubyte), fw.fn('ringnav_output', C.c_int, C.c_int)
+    for mac, want in ((A_MAC, 60), (B_MAC, 20), (A_MAC, 60)):
+        bt_device(fw, mac)
+        output(1)
+        way[0] = 1
+        now[0] += 500
+        fw.fn('bt_device_poll', None)()
+        assert volume.value == want and fw.calls('device_set_volume')[-1][1][0] == want
+    assert (config.values[A_KEY], config.values[B_KEY]) == (b'60', b'20')
+
+
 def test_the_device_look_waits_and_leaves_the_wire_alone(fw):
     now, way = [1000], [0]
     bt_device(fw, A_MAC)

@@ -164,6 +164,15 @@ def test_only_as_many_buds_back_as_were_worn_resume(fw):
     assert ears(fw, player, 3) == [2]
 
 
+def test_a_second_bud_out_while_the_player_is_slow_to_pause_still_waits_for_both(fw):
+    player = Player(fw)
+    ears(fw, player, 3, 1)
+    player.status = PLAYING  # the player still says so 200 ms on
+    toggles, = ears(fw, player, 0)
+    player.status = PAUSED
+    assert ears(fw, player, 1, 3) == [toggles, toggles + 1]
+
+
 def test_both_out_at_once_pauses_once(fw):
     player = Player(fw)
     assert ears(fw, player, 3, 0, 0) == [0, 1, 1]

@@ -2281,6 +2281,18 @@ def test_the_headsets_own_keys_move_the_q2s_volume_to_the_limit(fw, stock_bytes,
     assert [(c[1][0], C.string_at(c[1][1]), C.string_at(c[1][2])) for c in fw.calls('write_int_config')] == [(want, b'PLAYSET', b'VOLUME')]
 
 
+def test_a_headset_turned_down_to_silence_by_its_own_keys_stays_silent(fw, stock_bytes):
+    """Level 0 is a level: taken for a lost reading, the Q2 would put its old volume back in the ears."""
+    stock_bytes(0xa527f5, 1)
+    vol = VolPoll(fw, volume=40)
+    vol.headset.level = 0
+    for _ in range(3):
+        vol.poll()
+        vol.clock.now += O['BT_VOLUME_SLOW_MS']
+    assert fw.var('g_volume', C.c_ubyte).value == 0 and vol.headset.level == 0
+    assert [(c[1][0], C.string_at(c[1][2])) for c in fw.calls('write_int_config')] == [(0, b'VOLUME')]
+
+
 def test_the_volume_dialogs_slider_follows_the_headset(fw, stock_bytes):
     stock_bytes(0xa527f5, 1)
     vol = VolPoll(fw, volume=40)
