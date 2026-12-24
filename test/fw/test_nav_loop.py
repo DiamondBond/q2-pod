@@ -339,6 +339,15 @@ def test_the_same_logo_is_not_written_again(fw, power):
     assert opens == [b'rb', b'rb']  # read both, wrote nothing (the card theme's check reads the mounts)
 
 
+@pytest.mark.parametrize('over, kept', [(0, True), (1, False)])
+def test_a_boot_logo_of_512_kb_is_taken_and_a_larger_one_is_not(fw, power, over, kept):
+    """docs/boot.md: a baseline JPEG, at most 512 KB."""
+    old, logo = jpeg(320, 375, tag=b'old'), jpeg(320, 375)
+    logo += b'\0' * ((512 << 10) - len(logo) + over)
+    files = Card(fw, {LOGO_SRC: logo, LOGO_DST: old}).files
+    assert bool(logo_sync(fw, power)) != kept and files[LOGO_DST] == (logo if kept else old)
+
+
 def test_a_landscape_logo_is_turned_upright_by_ffmpeg(fw, power):
     card = Card(fw, {LOGO_SRC: jpeg(375, 320)})
     card.rot = jpeg(320, 375, tag=b'turned')
