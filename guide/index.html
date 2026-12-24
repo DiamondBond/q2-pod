@@ -165,7 +165,7 @@
   <main id="reader">
     <div class="intro">
       <h1>User Guide</h1>
-      <p>This guide includes changes for Q2 Pod 2.0.8 on the Shanling Q2. You can also <a href="#downloads">read it offline</a>.</p>
+      <p>This guide covers Q2 Pod 2.0.9 on the Shanling Q2. You can also <a href="#downloads">read it offline</a>.</p>
       <nav aria-label="Quick links">
         <a href="#start">Play your first song</a>
         <a href="#controls">Shortcuts</a>
@@ -1116,8 +1116,8 @@ http://stream.radioparadise.com/mp3-128</pre>
   <ol class="steps">
     <li>Connect the Q2 to Wi-Fi, then open <b>System settings → Network Services → Link Last.fm</b>.</li>
     <li>Scan the code with your phone, then approve access on Last.fm.</li>
-    <li>Select <b>Done</b> on the Q2. It saves your session key in <code>.q2/data/scrobble.ini</code> and uploads your listens.</li>
-    <li>To upload automatically, turn on <b>Automatic Uploads</b> below <b>Link Last.fm</b>.</li>
+    <li>Select <b>Done</b> on the Q2. It saves your session key in <code>.q2/data/scrobble.ini</code>. If <b>Automatic Uploads</b> is off, your listens stay on the card.</li>
+    <li>To send them now, choose <b>Library → Upload Scrobbles</b>. To upload automatically, turn on <b>Automatic Uploads</b> below <b>Link Last.fm</b>.</li>
   </ol>
   </div>
   <div class="sub">
@@ -1129,7 +1129,7 @@ TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   <p class="task">To upload your listens:</p>
   <ol class="steps">
     <li>Put the card in the Q2 and open <b>Library</b>. <b>Upload Scrobbles</b> appears when the file has a ListenBrainz token, a Last.fm session key, your own Last.fm API key and secret, or <code>SECRETS=1</code> for a service whose login an app keeps.</li>
-    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads. From Q2 Pod 2.0.8, uploads skip listens dated before October 2002, such as those from before you set the clock.</li>
+    <li>Set the Q2’s date, time and time zone. An incorrect clock can stop uploads. The Q2 skips listens dated before October 2002, such as those from before you set the clock.</li>
     <li>Connect to Wi-Fi, then select <b>Upload Scrobbles</b>.</li>
   </ol>
   </div>
@@ -1139,7 +1139,7 @@ TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   <p>The Q2 records a song after you play half of it or four minutes, the shorter of the two. If <b>Connect to Wi-Fi first</b> shows after Upload Scrobbles, the Q2 is not online.</p>
   <h4>Listen without scrobbling</h4>
   <p>Turn on <b>System settings → Network Services → Private Session</b>. Now Playing shows <b>Private</b> in place of the queue number or beside the cover with the centred controls. Turn it off or restart to resume scrobbling with your next listen.</p>
-  <p>Private listens stay out of the card log and later uploads. From Q2 Pod 2.0.9, they also stay out of Most Played, even if you turn off Private Session before the song ends. Earlier log entries can still upload. Streaming services and card apps can keep their own history.</p>
+  <p>Private listens stay out of Most Played, the card log and later uploads, even if you turn off Private Session before the song ends. Earlier log entries can still upload. Streaming services and card apps can keep their own history.</p>
   <div class="sub">
   <h4>Settings in the file</h4>
   <p>Add these lines, as necessary, below a <code>[SCROBBLE]</code> section in the same file:</p>
