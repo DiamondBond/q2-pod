@@ -39,6 +39,7 @@ captions = {
     "cupertino-dark": "Inter lettering on charcoal, with a full-width Home menu and 39 px rows.",
     "cupertino-32": "Split Home puts album art beside the menu on soft white. The 32 px rows fit nine entries on the Library menu.",
     "cupertino-32d": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
+    "cupertino-32d-wine": "A flat burgundy highlight with pale pink lettering and a matching arrow. Split Home keeps the 32 px menu rows.",
     "atelier": "Space Grotesk lettering, a vermilion tab and a geometric print on warm ivory.",
     "studio": "A split Home screen, graphite panels and a cyan time scale. Audio details appear when available.",
     "marquee": "Large Atkinson Hyperlegible lettering on midnight blue. Song details fill the width of the screen.",
@@ -129,7 +130,8 @@ def cards(key):
 
     author = "DiamondBond" if credit == "Q2 Pod" or credit.endswith("ported by Q2 Pod") else credit.split(", inspired by")[0]
     for i, (variant, label) in enumerate(looks or [("", "")]):
-        slug = f"{key}-{variant}" if variant else key
+        # A light or dark partner links to the package id. Keep the default variant there.
+        slug = f"{key}-{variant}" if variant and (i or not pair) else key
         title = f"{name} · {label}" if variant else name
         # A newer firmware capture can replace an older paired screenshot for this version.
         if key not in builtins:
@@ -158,7 +160,14 @@ def cards(key):
         if key in ("dial", "dial-ink"):
             notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
         if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d"):
-            notes.append("Choose from 16 colours in <b>Appearance → Accent</b>. <b>Rose</b> is the default. <b>Wine</b> brings back the original dark highlight with white text. <b>Magenta</b> stands out more in Quick Settings.")
+            if key == "cupertino-32d":
+                if variant == "wine":
+                    notes.append("The menu and Quick Settings stay Wine. <b>Appearance → Accent</b> still changes playback progress and switches.")
+                else:
+                    notes.append("<b>Follow Accent</b> is the default. Choose from 16 colours in <b>Appearance → Accent</b> to change the menu, Quick Settings and playback progress.")
+                notes.append("Confirm <b>Restart</b> when you switch variants.")
+            else:
+                notes.append("Choose from 16 colours in <b>Appearance → Accent</b>. <b>Rose</b> is the default. <b>Wine</b> brings back the original dark highlight with white text. <b>Magenta</b> stands out more in Quick Settings.")
             if key in ("cupertino-32", "cupertino-32d"):
                 notes.append("Now Playing starts with the artwork on the <b>Left</b> and the track number and queue length above it.")
             else:
@@ -184,7 +193,8 @@ def cards(key):
         if i == 0:
             if looks:
                 if url in releases:
-                    one = f'One {escape(name)} download includes all {len(looks)} variants. Requires Q2 Pod 2.0.8 or later.'
+                    count = "both" if len(looks) == 2 else f"all {len(looks)}"
+                    one = f'One {escape(name)} download includes {count} variants. Requires Q2 Pod 2.0.8 or later.'
                 else:
                     one = f'All {len(looks)} variants will be available in one {escape(name)} download for Q2 Pod 2.0.8.'
                 one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → Variant</b>.'
