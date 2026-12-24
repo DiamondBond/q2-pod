@@ -3163,6 +3163,7 @@ class Keys:
 
 @pytest.fixture
 def keys(fw, stock_bytes):
+    fw.mock('stock_keyup_trampoline', lambda *_: 0)  # stock lets the release reach the page
     return Keys(fw, stock_bytes)
 
 
