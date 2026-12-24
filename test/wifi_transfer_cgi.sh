@@ -324,7 +324,7 @@ B=/tmp/mp_pp; BND=----q2pp
 part() { printf -- "--$BND\r\nContent-Disposition: form-data; $1\r\n$2\r\n$3\r\n"; }
 { part 'name="path"' '' /mnt/mmc/Gone/First; part 'name="path"' '' /mnt/mmc/Gone/Second; part 'name="files[]"; filename="up.txt"' '' X; printf -- "--$BND--\r\n"; } > "$B"
 run upload POST '' "multipart/form-data; boundary=$BND" "$B"
-{ refused && [ "$(ls /mnt/mmc/Gone | xargs)" = 'Empty New' ]; } && ok "an upload that names two folders is refused, neither made" || bad "two path fields ($(status), $(ls /mnt/mmc/Gone))"
+{ refused && [ ! -e /mnt/mmc/Gone/First ] && [ ! -e /mnt/mmc/Gone/Second ]; } && ok "an upload that names two folders is refused, neither made" || bad "two path fields ($(status), $(ls /mnt/mmc/Gone))"
 { part 'name="files[]"; filename="nowhere.txt"' '' X; printf -- "--$BND--\r\n"; } > "$B"
 run upload POST '' "multipart/form-data; boundary=$BND" "$B"
 { refused && [ ! -e /mnt/mmc/nowhere.txt ]; } && ok "an upload that names no folder is refused, nothing on the card's root" || bad "no path field ($(status))"

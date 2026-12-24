@@ -14,13 +14,21 @@ from test_nav_library_pages import (ERA_ALBUMS, EraDb, Files, Library, LENGTHS, 
 from test_peq_page import ACTIVE, EVT_VALUE_CHANGED, IMPORT, SAVED, Canvas, Card, Page, page, paint, peak, saved, state
 
 UNITS = r'\b(Hz|dB|Q|L|R|x)\b|\.peq|\.txt|Manual \d\d'  # a preset's own name among them
+DECADE = 'Musik aus den Jahren um 19%02d'
+
+
+@pytest.fixture(scope='module')
+def translations():
+    """Mark both halves of a caption and value that the EQ page can display separately."""
+    rows = [(t, t, DECADE if t == '%02ds' else f'[{t}]'.replace(': ', ']: ['))
+            for t, _ in langpack.own_strings() if '\t' not in t and '\n' not in t]
+    return lines(*rows, ('gain_low', 'Low', '[Low]'), ('gain_high', 'High', '[High]'))
 
 
 @pytest.fixture
-def marked(fw, lang):  # noqa: F811
-    """The language's table read, before the page's own files stand in for it."""
-    own = [t for t, _ in langpack.own_strings() if not re.search(r'[\t\n]', t)]
-    lang.files[COPY] = lines(*((t, t, f'[{t}]') for t in own), ('gain_low', 'Low', '[Low]'), ('gain_high', 'High', '[High]'))
+def marked(fw, lang, translations):  # noqa: F811
+    """Load the translation table before the page's own files stand in for it."""
+    lang.files[COPY] = translations
     Config(fw, LANG='de')
     assert lang.tr('Presets') == '[Presets]'
 
@@ -30,7 +38,6 @@ def english(texts):
     def bare(text):
         while (cut := re.sub(r'\[[^][]*\]', '', text)) != text:
             text = cut
-        text = re.sub(r'^[^][]*\]|\[[^][]*$', '', text)  # a text split into caption and value
         return re.search('[A-Za-z]', re.sub(UNITS, '', text))
     return [t for t in texts if bare(t)]
 
@@ -67,7 +74,7 @@ def test_the_eq_pages_screens_are_all_in_the_language(fw, marked):
     w.click('[Presets]', '[Stock presets]')
     w.back()
     w.click('[Import from SD /EQ]', '2.txt')
-    assert w.p.title().startswith('[Line 1: [')
+    assert w.p.title().startswith('[Line 1]: [[')
     w.back()
     w.click('[Save editor preset]', *('[Output gain]', '[Crossfeed]', '[Realistic Surround]') * 3, '[Stereo Width]')
     w.back()
@@ -161,19 +168,15 @@ def test_long_songs_measures_and_lists_none_in_the_language(fw, marked, song, ui
     assert '[Long Songs]' in ui.shown(page) and ui.rows(page) == [('[No songs over 10 minutes]', None)]
 
 
-def test_eras_pages_are_in_the_language_with_room_for_a_long_decade(fw, lang, ui):  # noqa: F811
-    long = 'Musik aus den Jahren um 19%02d'  # the page's row, title and album count keep it whole
-    own = [t for t, _ in langpack.own_strings() if '\n' not in t and '\t' not in t]
-    lang.files[COPY] = lines(*((t, t, long if t == '%02ds' else f'[{t}]') for t in own))
-    Config(fw, LANG='de')
-    assert lang.tr('Era') == '[Era]'
+def test_eras_pages_are_in_the_language_with_room_for_a_long_decade(fw, marked, ui):  # noqa: F811
     db = EraDb(fw, decades=[(b'1990', b'3')], albums=[(b'%d' % i, b'', *a[2:]) for i, a in enumerate(ERA_ALBUMS)])
     call(fw, 'era_menu')
-    assert ui.rows(ui.top()) == [(long % 90, '[3 albums]')]
+    assert ui.rows(ui.top()) == [(DECADE % 90, '[3 albums]')]
     ui.click(ui.top(), 0)
     page = ui.top()
-    assert long % 90 in ui.shown(page) and ui.rows(page)[:2] == [('[Play All]', '[3 albums]'), ('[Shuffle]', '[Every song, shuffled]')]
-    ui.close(page), ui.close(ui.top())
+    assert DECADE % 90 in ui.shown(page) and ui.rows(page)[:2] == [('[Play All]', '[3 albums]'), ('[Shuffle]', '[Every song, shuffled]')]
+    ui.close(page)
+    ui.close(ui.top())
     db.decades = []
     call(fw, 'era_menu')
     assert ui.toasts == ['[No dated albums yet]']

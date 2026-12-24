@@ -562,6 +562,13 @@ def test_dot_colour_and_hide_are_opt_in_on_centred(page, layout, rule):
             assert p.ui.ints[dots, f'style:{state}:{prop}'.encode()] & 0xffffffff == rgba(0x123456, alpha)
 
 
+@pytest.mark.parametrize('layout, rule', [(1, b'playing lock centred'), (2, b'playing icons keep')])
+@pytest.mark.parametrize('name', ['img_cover', 'scrlabel_artist'])
+def test_hide_works_on_centred_for_a_theme_made_for_it(page, layout, rule, name):
+    p = page(rule, b'hide ' + name.encode(), t=MINIMAL, NPCENTRED=layout)
+    assert not p.ui.shown[p.w[name]] and p.calls('widget_set_sensitive', name) == [0]
+
+
 @pytest.mark.parametrize('layout, slide_h, lyric_h', [(0, 186, 178), (1, 225, 205), (17, 195, 175)])
 def test_full_height_boxes_fit_the_open_layout(fw, card, ui, mcl, st, layout, slide_h, lyric_h):
     card.files[DST] = rules(b'size scroll_lrc 327 205', b'move view_info 24 0', b'size view_info 327 225')
@@ -600,6 +607,15 @@ def test_moved_centred_lyrics_keep_room_for_the_highlight(fw, card, st, ui, mcl,
     page = test_lyrics.Page(fw, [(1, '歌' * 28)], width=ui.box(now.lrc)[2])  # 280 px before bold
     assert page.rows() == 1
     assert (test_lyrics.field(page.label(0), 'W_H') > test_lyrics.SLOT) == bool(layout)
+
+
+@pytest.mark.parametrize('line, x', [((), O['LYRIC_X']), ((b'move scroll_lrc 12 7', b'size scroll_lrc 300 150'), 0)])
+def test_a_line_starts_at_the_left_of_the_theme_s_own_lyrics_box(fw, card, st, line, x):
+    card.files[DST] = rules(*line)
+    theme(fw, st, MODERN)
+    lyrics = test_lyrics.lit_page(fw, b'[00:01.00]one two\n', [(1, 'one two')])
+    inks, _ = lyrics.paint(0)
+    assert inks and min(at for _, _, drawn in inks for _, at, _ in drawn) == x
 
 
 def test_a_lyric_colour_keeps_word_highlighting_on_a_light_page(fw, card):

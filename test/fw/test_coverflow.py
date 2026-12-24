@@ -1432,6 +1432,31 @@ def test_initial_goes_by_the_artist_in_artist_order(fw):
     assert a.g.initial(0) == ord('B')
 
 
+def test_by_album_artist_the_letters_are_the_album_artists(fw):
+    """Artists set to Album Artist: the covers' order, so a turn's letter and its stops, go by it, whoever sings the first
+    song of a compilation."""
+    fw.var('fw_ctx_artist_type', C.c_int).value = 1
+    names = [('Abba', 'Abba'), ('Various', 'Queen'), ('Various', 'Beck'), ('Zappa', 'Zappa')]
+    covers = Albums(fw, artists=[n for n, _ in names], sort=SORT_ARTIST)
+    covers.recs = [Rec(artist=sings, album_artist=owner) for owner, sings in names]
+    assert [chr(covers.g.initial(i)) for i in range(4)] == ['A', 'V', 'V', 'Z']
+    assert covers.jump(0, 1) == (1, ord('V')) and covers.jump(1, 1) == (2, ord('Z'))  # past both of Various's
+
+
+@pytest.mark.parametrize('song, shown', [
+    (dict(album='Comp', artist='Beck', path='/m/C/2.flac'), 1),  # the page's own album, another of its singers
+    (dict(album='Comp', artist='Queen', path='/m/D/1.flac'), 0),  # its namesake in another folder
+    (dict(album='Other', artist='Queen', path='/m/C/3.flac'), 0)])
+def test_go_to_album_has_nowhere_to_go_only_from_the_page_of_that_album(fw, song, shown):
+    ALBUM_TRACKS = 3
+    page = Rec(album='Comp', artist='Queen', path='/m/C/1.flac')
+    track = Rec(**song)
+    q = Deques(fw)
+    c = cf(fw)
+    c.page, c.scoped, c.albums = 0x77, ALBUM_TRACKS, q.new([page.p])
+    assert fw.fn('coverflow_shows_album', C.c_int, C.c_void_p)(track.p) == shown
+
+
 @pytest.mark.parametrize('raw', (b'\xc3', b'\xc3A', b'\xe2\x82', b'\xe2\x82A', b'\xf0\x9f\x98', b'\xf0\x9f\x98A'))
 def test_initial_a_cut_sequence_is_hash(fw, raw):
     assert Albums(fw, [raw]).g.initial(0) == ord('#')
@@ -3272,7 +3297,7 @@ THEMES = host.tools_theme.builtins()
 MINIMAL, CLASSIC, MODERN = range(3)
 EVT_CLICK, EVT_WINDOW_FOREGROUND = O['EVT_CLICK'], O['EVT_WINDOW_FOREGROUND']
 PANE_NOW, PANE_LIBRARY, PANE_SHUFFLE, PANE_COVERFLOW, PANE_FOLDER, PANE_GAMES, PANE_ROCKBOX, PANE_STREAM, PANE_SETTINGS, \
-    PANE_SERVICE = range(10)
+    PANE_SERVICE, PANE_SLEEP = range(11)
 SPLIT_W, BACK_W = 187, 294
 
 
@@ -3736,6 +3761,24 @@ def test_now_playing_s_row_shows_only_while_a_song_is_loaded(fw, mcl, loaded, ho
     others = [h.rows[n] for n in h.ROWS if n != 'img_playing']
     assert ui[h.view].kids == ([row] + others if loaded else others + [row])
     assert ui[row].visible == ui[row].sensitive == loaded
+
+
+@pytest.mark.parametrize('front', ['Home', 'a page over it'])
+def test_homes_now_playing_row_follows_the_queue_as_the_bar_paints(fw, mcl, front):
+    ui, h = now_playing_home(fw, 0)
+    h.open(fw)
+    row, queue = h.rows['img_playing'], fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p)
+    bar = ui.make(0, 'system_bar', 0, 0, 375, 30)
+    for name, kind in (('img_bt', 'image'), ('img_wifi', 'image'), ('label_battery', 'label'), ('view_battery', 'view'),
+                       ('img_battery', 'image')):
+        ui.make(bar, kind, 0, 0, 20, 30, name=name)
+    if front != 'Home':
+        ui.top = ui.make(0, 'window', 0, 30, 375, 290, name='album_page')
+    sync = fw.fn('bar_sync', None, C.c_void_p)
+    for songs in ([1], [], [1]):
+        queue.value = Deques(fw).new(songs) if songs else 0
+        sync(bar)
+        assert (ui[h.view].kids.index(row) == 0, ui[row].visible) == (bool(songs), bool(songs))
 
 
 def test_carousel_s_now_playing_card_with_nothing_loaded_opens_nothing(fw, mcl):
@@ -4672,6 +4715,16 @@ def test_split_repaints_between_two_apps_and_falls_back_to_games(fw, theme):
         assert bitmaps.loads[-1] == (path or ('classic_light_icon_game' if theme == CLASSIC else 'flat_pane_icon_game'))
 
 
+@pytest.mark.parametrize('theme, gear', [(CLASSIC, 'classic_light_icon_gear'), (CLASSIC_MODERN, 'flat_pane_icon_gear')])
+def test_a_sleep_timer_shortcut_shows_the_gear_with_no_caption(fw, theme, gear):
+    _, ui, h, home = home_open(fw, theme, SHORTCUT='13')
+    assert home_row(fw, h.view, h.rows['img_rockbox']) == PANE_SLEEP
+    bitmaps = Bitmaps(fw, {gear: (96, 96, (C.c_ubyte * (96 * 96 * 4))())})
+    canvas = Canvas(fw)
+    fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 0, 0, HOME_PW, 294)
+    assert bitmaps.loads == [gear] and len(canvas.images) == 1 and not canvas.texts
+
+
 def test_a_card_app_s_pane_png_takes_the_games_icon_s_place_in_classic_s_look(fw):
     t, home, b, canvas, paint = app_rig(fw)
     paint()
@@ -4685,6 +4738,27 @@ def test_a_card_app_s_pane_png_takes_the_games_icon_s_place_in_classic_s_look(fw
     assert 0 < inner < edge <= 255  # the gradient's fill, the outline over it at the clear's side
     paint()
     assert b.loads == [PANE] and len(canvas.images) == 1  # drawn from its copy
+
+
+def test_an_apps_pane_png_put_on_the_card_since_shows_once_home_is_back_after_a_minute(fw):
+    """docs/librespot.md: read when the row is first shown, and again once Home comes back a minute or more later."""
+    _, home, bitmaps, canvas, paint = app_rig(fw, files=False)
+    now = [100000]
+    fw.mock('time_now_ms', lambda *_: now[0])
+    fw.mock('fw_pthread_create', lambda *_: 11)  # the counts' thread, not this test's
+    back = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p)
+    back(None)
+    paint()
+    bitmaps.loads.clear()
+    paint()
+    assert bitmaps.loads == ['classic_light_icon_game']
+    Files(fw, {PANE[7:]: png_head(10, 6)})
+    for later, shown in (30000, False), (60001, True):
+        now[0] = 100000 + later
+        back(None)
+        bitmaps.loads.clear()
+        paint()
+        assert (PANE in bitmaps.loads) == shown, later
 
 
 @pytest.mark.parametrize('light, ink', ((0, 0xffffff), (1, 0x1e1c1c)))

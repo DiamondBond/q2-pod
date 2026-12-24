@@ -2315,6 +2315,31 @@ def test_options_follow_the_radio_name_quality_and_output_and_stop_when_closed(f
     assert len(choices.children) == 6
 
 
+def test_bluetooth_options_and_listening_mode_that_closed_are_forgotten(fw, st):
+    """With AirPods on, whose reports write both pages, and the Headset Button Test running, which writes its row."""
+    from test_headset import BATTERY, Player, flags, hs, mode_packet, parse, poll
+    ui, win, view, _, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
+    fw.mock('stock_btrows_trampoline', build)
+    flags(fw)
+    player, state = Player(fw), hs(fw)
+    state.running = state.linked = state.airpods = 1
+    view = bluetooth_options(fw, ui, win, view)
+    options = ui.top
+    parse(fw, BATTERY), parse(fw, mode_packet(2))
+    poll(fw, player)
+    click(ui, row(ui, view, 'Headset Button Test'))
+    listening = ui.window('display_page')
+    ui.add('scroll_view', listening, name='scroll_view_display')
+    fw.mock('navigator_to', lambda *_: fw.fn('ringnav_display', C.c_int, C.c_void_p, C.c_void_p)(listening.addr, None))
+    click(ui, view.children[0])
+    options_view, mode, button = (st(name, C.c_void_p) for name in ('bt_view', 'listening', 'button_test'))
+    assert options_view.value == view.addr and mode.value and button.value
+    free(ui, listening)
+    assert mode.value is None and options_view.value == view.addr
+    free(ui, options)
+    assert options_view.value is None and button.value is None
+
+
 @pytest.mark.parametrize('way, sent', [(1, 1), (0, 0)])
 def test_device_volume_off_gives_stock_its_gain_back_at_once(fw, way, sent):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 5, BTVOLLINK=b'1')

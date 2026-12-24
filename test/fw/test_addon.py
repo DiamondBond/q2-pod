@@ -3923,6 +3923,21 @@ def test_a_game_gives_now_playing_the_screen_the_way_stock_s_own_button_opens_it
     assert g.switched == [(b'playing_page', [0, 0, 0xff, 2])] * 2
 
 
+def test_centre_and_return_together_over_now_playing_leave_the_game_behind_its_keys(fw):
+    g, current = game_with_view(fw)
+    assert g.start() == 1
+    now_playing_opened(g, current)
+    Config(fw, CENTRERETURN=14)
+    window = C.create_string_buffer(b'window')
+    fw.mock('widget_get_type', lambda *_: C.addressof(window))
+    for kind, code in (KEY_DOWN, CENTRE), (KEY_DOWN, RETURN), (KEY_UP, CENTRE), (KEY_UP, RETURN):
+        g.world.ms += 40
+        ringnav_key(fw, kind, code)
+    game_given_back(g, current)
+    sent = len(g.sent)
+    assert g.key(KEY_DOWN, CENTRE) == 1 and g.sent[sent:][0][1] == b'k d 218'
+
+
 def test_a_dimmed_game_reads_its_sound_request_every_500_ms_still(fw):
     g, gm = switched(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
@@ -4876,6 +4891,44 @@ def test_a_page_opened_on_a_running_app_starts_nothing(fw):
     assert p.world.of('system') == [(b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)]  # its one start
 
 
+def followed(fw):
+    """An app that follows Bluetooth (bt=1), on and running, its page open; passes runs the follower some more."""
+    p = Page(fw, b'name=Foo\nbt=1\n', opens=False)
+    on = fw.var('g_bluetoothflag', C.c_ubyte)
+    follow = fw.fn('addon_wifi_poll', None)
+
+    def passes(bluetooth):
+        on.value = bluetooth
+        for _ in range(4):
+            p.world.ms += 500
+            follow()
+        return p.world.of('system').count(FOO_RUN)
+    del p.world.files[b'/tmp/q2-foo']
+    assert passes(1) == 1
+    p.world.files[b'/tmp/q2-foo'] = b'1234'
+    fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
+    return p, passes
+
+
+@pytest.mark.parametrize('how', ['its own stop row', 'Stop on its page', 'ended by itself'])
+def test_an_app_that_follows_bluetooth_stays_stopped_until_bluetooth_is_turned_on_again(fw, how):
+    p, passes = followed(fw)
+    if how == 'its own stop row':
+        p.answer(rows=[(b'action', b'stop', b'Stop', b'', b'', b'')])
+        p.click(0)
+        p.answer()
+    elif how == 'Stop on its page':
+        p.answer(status=b'error', msg=b'Not now')
+        assert p.top.state == K_ERROR
+        p.click(1)
+        assert p.toasts[-1] == b'Foo stopped'
+    del p.world.files[b'/tmp/q2-foo']  # its loop is gone
+    addon_poll(fw, p.world, 20000)
+    assert ap(fw).a[0].launched == 0 and passes(1) == 1
+    passes(0)
+    assert passes(1) == 2
+
+
 def test_rows_show_with_a_trailing_more_when_theres_a_cursor(fw):
     p = answered(fw, rows=[item(1), item(2)])
     assert p.top.state == K_READY and p.top.n == 2 and p.drawn == 2
@@ -5041,6 +5094,20 @@ def test_working_comes_back_on_a_list_drawn_again_while_the_action_waits(fw):
     assert written == [(kids[items[0]][1], 'Working…'.encode())] and p.pg.busy == 1
 
 
+def test_a_row_held_while_another_works_gives_the_other_its_own_text_back(fw):
+    rows = [item(1), item(2, hold=b'held')]
+    p = answered(fw, msg=b'refresh', rows=rows)
+    items, kids, written, _ = row_walk(p, rows)
+    p.click(0)
+    p.world.ms += 400
+    p.tick()
+    assert written == [(kids[items[0]][1], 'Working…'.encode())]
+    p.sel = 1
+    fw.mock('widget_get_prop_int', lambda w, key, default, *_: 1 if C.string_at(key) == b'_ringnav_index' else default)
+    assert fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 1
+    assert written[1:] == [(kids[items[0]][1], b'sub')] and p.request().endswith(b'\theld\n')
+
+
 def test_an_action_that_fails_puts_its_row_back_with_the_toast(fw):
     rows = [row_of(b'a', b'One', b'one')]
     p = answered(fw, msg=b'refresh', rows=rows)
@@ -5115,6 +5182,22 @@ def test_a_reply_to_another_request_is_dropped(fw):
     p = Page(fw)
     p.answer(id=p.req.id + 1, rows=[item(1)])
     assert p.top.state == K_ERROR
+
+
+def test_a_page_opened_after_a_sign_in_waits_for_an_app_that_starts_again(fw):
+    """A field's text is never sent twice; a list's request is."""
+    p = answered(fw, rows=[PASSWORD])
+    field(p, 0)
+    p.answer(rows=[item(1, b'list')])
+    p.ap.a[0].restart = 1
+    p.click(0)
+    p.answer(**NONE)
+    assert p.top.state == K_WAIT and p.pg.again == p.world.ms + 500
+    p.ap.a[0].restart = 0
+    p.world.ms += 500
+    p.tick()
+    p.answer(rows=[item(2)])
+    assert p.top.state == K_READY and p.cell(0, 2) == b'Row 2'
 
 
 def test_no_socket_while_it_starts_waits(fw):
@@ -8415,6 +8498,16 @@ def test_the_import_waits_for_the_scan_to_be_over(fw):
     assert lib.imports == [[b'a.m3u']] and lib.answer() == b'7 ok\n'
 
 
+def test_an_import_reads_its_songs_under_the_watchdog_s_long_span(fw, power):
+    from test_nav_library_pages import long_span
+    lib, seen = Library(fw, 'a.m3u'), []
+    asked, listing = long_span(power), lib.listing
+    fw.mock('toolsGetDirectoryM3u8', lambda *a: seen.append(asked()) or listing(*a))
+    lib.request(f'7\nimport {LIB_DIR}a.m3u\n'.encode())
+    lib.poll()
+    assert lib.imports == [[b'a.m3u']] and seen == [1]
+
+
 def test_a_scan_alone_is_answered_once_it_is_over(fw):
     lib = Library(fw)
     lib.request(b'7\nscan\n')
@@ -8430,6 +8523,22 @@ def test_a_scan_never_seen_is_an_error_not_an_ok(fw):
     lib.poll()
     lib.poll()
     assert lib.scans == 1 and lib.answer() == b"7 error Couldn't start the scan\n"
+
+
+def test_a_scan_over_before_the_next_look_is_ok_and_one_that_never_started_is_not(fw, monkeypatch):
+    lib = Library(fw)
+    monkeypatch.setattr(lib, 'poll', lambda: None)  # stock's dialog is over before a pass comes
+    lib.lingers = True  # the scan still shows as the dialog's call returns
+    lib.request(b'7\nscan\n')
+    addon_poll(fw, lib.world)
+    lib.scanning = False
+    addon_poll(fw, lib.world)
+    assert lib.scans == 1 and lib.answer() == b'7 ok\n'
+    lib.dialog = False
+    lib.request(b'8\nscan\n')
+    addon_poll(fw, lib.world)
+    addon_poll(fw, lib.world)
+    assert lib.scans == 2 and lib.answer() == b"8 error Couldn't start the scan\n"
 
 
 def test_a_playlist_stock_didnt_create_is_the_answer(fw):

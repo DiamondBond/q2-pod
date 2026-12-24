@@ -1,7 +1,6 @@
 """A card app's list shown as Cover Flow, from the app's replies through the covers' own Return, clicks and pictures to
 the page under them (coverflow.c's app_pressed and coverflow_app over addon.c's rows; docs/internals.md#card-apps)."""
 import ctypes as C
-import struct
 
 import pytest
 
@@ -98,10 +97,30 @@ def test_covers_of_three_pages_open_with_all_their_rows(fw, covers):
 def test_a_hold_on_a_cover_without_one_is_no_albums_menu(fw, covers):
     covers.open([item(0), item(1, hold=b'more')])
     page = covers.cf.page
-    at = lambda i: struct.pack_into('<i', (C.c_char * 4096).from_address(covers.cf.slide), O['SLIDE_INDEX'], i)
-    at(0)
+    at = C.c_int.from_address(covers.cf.slide + O['SLIDE_INDEX'])
+    at.value = 0
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(page) == 0
     for record in ('coverflow_album', 'coverflow_playlist'):  # what the hold menu would act on
         assert not fw.fn(record, C.c_void_p, C.c_void_p)(page)
-    at(1)
+    at.value = 1
     assert fw.fn('addon_hold', C.c_int, C.c_void_p)(page) == 1 and covers.p.request().endswith(b'\tmore\n')
+
+
+def test_covers_held_while_their_next_rows_come_do_nothing(fw, covers):
+    """The centre's row may not be the one it was: the covers up are read again after an action."""
+    p = covers.p
+
+    def rows(at, n):
+        return [(*r[:5], b'hold') for r in rows_of(at, n)]
+    p.answer(msg=b'covers', rows=rows(0, ADDON_ROWS), cursor=b'50')
+    covers.open(rows(ADDON_ROWS, 20))
+    cf, hold = covers.cf, fw.fn('addon_hold', C.c_int, C.c_void_p)
+    C.c_int.from_address(cf.slide + O['SLIDE_INDEX']).value = 2
+    assert hold(cf.page) == 1 and p.request().endswith(b'\thold\n')
+    p.answer(msg=b'refresh')
+    assert p.request().endswith(b'\tmenu\n')
+    p.answer(msg=b'covers', rows=rows(0, ADDON_ROWS), cursor=b'50')
+    asked = p.request()
+    assert p.pg.paging == 1 and hold(cf.page) == 0 and p.request() == asked
+    p.answer(msg=b'covers', rows=rows(ADDON_ROWS, 20))
+    assert p.pg.paging == 0 and hold(cf.page) == 1 and p.request().endswith(b'\thold\n')

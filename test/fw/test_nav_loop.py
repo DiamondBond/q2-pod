@@ -339,13 +339,14 @@ def test_the_same_logo_is_not_written_again(fw, power):
     assert opens == [b'rb', b'rb']  # read both, wrote nothing (the card theme's check reads the mounts)
 
 
-@pytest.mark.parametrize('over, kept', [(0, True), (1, False)])
-def test_a_boot_logo_of_512_kb_is_taken_and_a_larger_one_is_not(fw, power, over, kept):
+@pytest.mark.parametrize('size, accepted', [(512 * 1024, True), (512 * 1024 + 1, False)])
+def test_a_boot_logo_of_512_kb_is_taken_and_a_larger_one_is_not(fw, power, size, accepted):
     """docs/boot.md: a baseline JPEG, at most 512 KB."""
-    old, logo = jpeg(320, 375, tag=b'old'), jpeg(320, 375)
-    logo += b'\0' * ((512 << 10) - len(logo) + over)
-    files = Card(fw, {LOGO_SRC: logo, LOGO_DST: old}).files
-    assert bool(logo_sync(fw, power)) != kept and files[LOGO_DST] == (logo if kept else old)
+    old = jpeg(320, 375, tag=b'old')
+    logo = jpeg(320, 375).ljust(size, b'\0')
+    card = Card(fw, {LOGO_SRC: logo, LOGO_DST: old})
+    assert (logo_sync(fw, power) is None) == accepted
+    assert card.files[LOGO_DST] == (logo if accepted else old)
 
 
 def test_a_landscape_logo_is_turned_upright_by_ffmpeg(fw, power):
@@ -1174,6 +1175,20 @@ def test_the_card_copy_names_each_rated_artist_once_by_either_tag(fw, st):
     assert lib.run()
     # Nobody isn't in the library: named by its key, so the copy is still whole
     assert lib.copy() == RC_HEADER + b'artist\t5\tWings\nartist\t2\tPaul McCartney\n' + key_line(1, 2, artist_id(b'Nobody')) + RC_END
+
+
+@pytest.mark.parametrize('name', [b'Ban\td', b'Ban\nd', b'Ban\rd'])
+def test_an_artist_whose_name_would_break_a_line_keeps_its_hearts_over_the_card(fw, st, name):
+    lib = Library(fw)
+    lib.song(b'/mnt/mmc/a.flac', songer=name)
+    key = fw.fn('artist_id', C.c_uint, C.c_char_p)(name)
+    assert lib.keep_fn(2, key, 4) == 1
+    assert lib.run() and lib.copy() == RC_HEADER + key_line(4, 2, key) + RC_END
+    lib.keep_fn(2, key, 0)  # a reset, the card left in
+    del lib.card.files[RC_MINE]
+    fw.fn('ratings_copy_due', None)()
+    assert lib.kept(2, key) == 0 and RC_FILE in lib.card.files
+    assert lib.run() and lib.kept(2, key) == 4
 
 
 def test_a_cue_track_keeps_its_start(fw, st):
@@ -2032,6 +2047,21 @@ def test_a_copy_that_wins_removes_nothing_until_every_step_finishes(fw, st):
     assert lib.run(100) and hearts(lib) == THEIRS_WON and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
 
 
+def test_a_rating_given_while_a_winning_copy_clears_favourites_stops_it(fw, st):
+    lib = two_q2s(fw, THEIRS + rc_end(OLDER))
+    for _ in range(100):
+        lib.clock.now += 1000
+        lib.poll()
+        if lib.deletes:
+            break
+    assert len(lib.deletes) == 1  # one favourite cleared there is out, one to go
+    lib.rate(M + b'gone.flac', 4)
+    assert lib.run(100) and len(lib.deletes) == 1
+    songs, albums, artists = hearts(lib)
+    assert (songs['gone'], songs['mine'], songs['both']) == (4, 5, 5) and albums[1] == 2 and artists[1] == 3  # this Q2's stay
+    assert b'song\t4\t' + M + b'gone.flac\t\n' in lib.copy() and b'song\t5\t' + M + b'mine.flac\t\n' in lib.copy()
+
+
 @pytest.mark.parametrize('fault', ['my fav unread', 'table'])
 def test_a_copy_that_wins_waits_for_my_fav_s_rows_and_its_own_tables(fw, st, fault):
     theirs = THEIRS + rc_end(OLDER)
@@ -2095,6 +2125,12 @@ def test_a_marked_copy_past_its_bound_only_adds(fw, st):
     the lines it would have to keep in memory are bounded."""
     lib = two_q2s(fw, THEIRS + b'artist\t4\tBand\n' * O['RATE_SLOTS'] + rc_end(OLDER))
     assert lib.run(600) and hearts(lib) == ADDED and not lib.deletes
+
+
+def test_a_copy_over_half_its_bound_still_wins(fw, st):
+    """Its lines are read twice, to add and then to clear: they count once towards the most a copy may hold."""
+    lib = two_q2s(fw, THEIRS + b'artist\t5\tBand\n' * (O['RATE_SLOTS'] // 2 + 1) + rc_end(OLDER))
+    assert lib.run(600) and hearts(lib) == THEIRS_WON and len(lib.deletes) == 2
 
 
 def test_a_ratings_import_keeps_the_first_hearts_across_index_growth(fw):
@@ -2371,6 +2407,21 @@ def test_the_headsets_level_is_read_at_its_pace(fw, lit, failed, limit, gap):
     vol.clock.now += 1
     vol.poll()
     assert vol.reads() == reads + 1
+
+
+def test_a_headset_that_takes_a_level_after_refusing_one_is_read_at_the_usual_pace(fw, stock_bytes):
+    stock_bytes(0xa527f5, 1)  # stock responseSetVolume's level
+    vol = VolPoll(fw, level=128, ready=False)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    fw.mock('device_set_volume', lambda v, *_: vol.headset.btvol(v, v) and 0)  # as stock's reaches it
+    vol.headset.btvol(50, 50)  # refused: no absolute volume yet
+    vol.headset.level = 64
+    vol.clock.now += O['BT_VOLUME_SLOW_MS']
+    vol.poll()
+    vol.headset.level = 100
+    vol.clock.now += 400
+    vol.poll()
+    assert fw.var('g_volume', C.c_ubyte).value == round(100 * 100 / 127)
 
 
 @pytest.mark.parametrize('limit, want', [(100, reads_as(100)), (60, 60)])
@@ -4166,6 +4217,15 @@ def open_time(fw, ui, twelve=True, at=(4, 2, 4, 21, 5)):
     fw.fn('ringnav_manualtime', C.c_int, C.c_void_p, C.c_void_p)(top.p, None)
     assert fw.fn('time_form', C.c_int, C.c_void_p)(top.p) == 1
     return top, title
+
+
+def test_after_a_swipe_to_the_time_the_wheel_turns_the_hour_and_no_hidden_month(fw, keys, classic):
+    """A 12-hour clock's page has six fields, its AM or PM the last."""
+    top, _ = open_time(fw, Ui(fw))
+    top.ints[b'_edit_field'] = 1  # the month
+    top.find(b'slide_view').ints[b'value'] = 1  # swiped to the time
+    keys(KEY_NEXT)
+    assert (index(top, 'tselector_hour'), index(top, 'tselector_month')) == (22, 2)
 
 
 DATE = {b'tselector_year': 2022, b'tselector_month': 1, b'tselector_day': 1}  # what each stock selector's option 0 means

@@ -538,6 +538,29 @@ def free(ui, w):
     C.memset(w.addr, 0, 0x78)
 
 
+@pytest.mark.parametrize('look', [0, 1])  # Minimal, Classic
+@pytest.mark.parametrize('path, label', [
+    ('Controls', 'SETTING_KEYTONEHP'), ('Appearance', 'SETTING_THEME'),
+    ('Appearance/Light Mode', 'settings__light_row'), ('Appearance/Accent/Custom', 'accent_editor'),
+    ('Appearance/Home Screen', 'settings__pinned_label'), ('Appearance/Status Bar', 'SETTING_BATTERY'),
+    ('Appearance/Now Playing', 'SETTING_NPCENTRED')])
+def test_a_settings_page_that_closed_is_forgotten(fw, st, path, label, look):
+    Config(fw, THEME=look)
+    ui = Ui(fw)
+    system, page = Settings(fw, ui), Display(fw, ui)
+    view = system.view
+    for name in path.split('/'):
+        ui.click(button_of(view, name))
+        view = page.view()
+    settings = c_enum('SETTING_ACCENT')
+    slot = st('setting_label', C.c_void_p, settings[label]) if label in settings else fw.var(label, C.c_void_p)
+    win = page.pages[-1]
+    assert slot.value
+    ui.wm.children.remove(win)
+    free(ui, win)
+    assert slot.value is None
+
+
 @pytest.mark.parametrize('row, write', [('Accent', ('CLASSIC_LIGHT_ACCENT', ACCENT_VALUE['Tidal'])),
                                         ('Show Sample Rate', ('SAMPLERATE', 1))])
 @in_fork  # a freed label's parent is 0: the Q2's crash (1.9.9, Classic) read address 0 here
@@ -1402,6 +1425,21 @@ def test_status_bar_steps_its_looks_and_repaints_the_bar_without_a_restart(fw, s
     assert not fw.calls('navigator_to_with_context') and st('pct_digit').value == 0  # the digits, measured again
     after = repaints(fw)
     assert after[0] == before[0] and after[1] == before[1] + 4  # the bar alone, no art dropped
+
+
+def test_show_sample_rate_shows_as_its_row_is_switched_on(fw):
+    from test_bar_rate import Pcm
+    ui = Ui(fw)
+    page = appearance(fw, ui)
+    Pcm(fw)
+    bar = ui.add('view').addr
+    fw.var('fw_ctx_system_bar', C.c_void_p).value = bar
+    ui.click(button_of(page.view(), 'Status Bar'))
+    fw.var('fw_log_n', C.c_int).value = 0
+    ui.click(button_of(page.view(), 'Show Sample Rate'))
+    assert readings(page.view())['Show Sample Rate'] == 'On'
+    assert bar in [a[0] for _, a in fw.calls('widget_invalidate_force')]
+    assert fw.fn('bar_rate_stale', C.c_int)() == 0  # read then, not a second later
 
 
 class Prompts:
@@ -4372,6 +4410,17 @@ def test_an_albums_row_opens_only_its_own_albums_songs(fw, records, opened, info
     load = Localclass(fw, lib, songs)
     n = load(0xff10)
     assert load.shown() == (want or [field(s, 'title') for s in songs]) and n == len(load.shown())
+
+
+def test_go_to_album_lists_its_own_albums_songs_of_two_with_one_name(fw, records):
+    lib = Library(fw)
+    songs = gh_songs(records)
+    playing = records.song(album=b'Greatest Hits', artist=b'Queen', album_artist=b'Queen',
+                           path=b'/m/Queen/GH/01.flac', id_=3)
+    load = Localclass(fw, lib, songs)
+    fw.fn('queue_menu__qm_goto', None, C.c_void_p, C.c_int)(playing, 1)
+    assert [C.string_at(a[0]) for _, a in fw.calls('navigator_to')] == [b'playerjumpinfo_page']
+    assert load(0xff10) == 2 and load.shown() == [b'Queen 1', b'Queen 2']
 
 
 def test_an_album_opened_from_elsewhere_forgets_the_last_albums_row(fw, records):

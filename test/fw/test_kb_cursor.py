@@ -15,7 +15,7 @@ DOWN, MOVE, UP, ABORT, GONE = (O[n] for n in ('EVT_POINTER_DOWN', 'EVT_POINTER_M
 class Keyboard:
     """A keyboard of two pages over a text box, and a finger on it. cursor: the box's; selected: what its
     next key would replace; faded: the keys' opacity; aborted: the presses cancelled, which type nothing."""
-    def __init__(self, fw, text='Blue Train', cursor=10, kind='edit'):
+    def __init__(self, fw, text='Blue Train', cursor=10, kind='edit', *, attach=True):
         self.fw, self.ui, self.now = fw, Ui(fw), 5000
         ui = self.ui
         self.kb = ui.window('kb_default_t9', (0, 60, 375, 260), 'keyboard')
@@ -39,7 +39,8 @@ class Keyboard:
         fw.mock('widget_set_opacity', lambda w, v, *_: setattr(self, 'faded', v) if w == panel.addr else None)
         fw.mock('pointer_event_init', lambda out, what, *_: C.memmove(out, struct.pack('<i', what), 4) and out)
         fw.mock('widget_dispatch_event_to_target_recursive', self.dispatch)
-        fw.fn('kb_cursor', None, C.c_void_p)(self.kb.addr)
+        if attach:
+            fw.fn('kb_cursor', None, C.c_void_p)(self.kb.addr)
 
     def timer_add(self, fn, ctx, ms, *_):
         self.timers[len(self.timers) + 7] = (fn, ms)

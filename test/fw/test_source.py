@@ -731,6 +731,19 @@ def test_an_output_change_while_it_plays_rewrites_the_out_file_once_and_tells_th
     assert [d for p, d, _ in src.sent if p == SINK] == [b'v' + bytes([gain])]
 
 
+@pytest.mark.parametrize('level, gain', [(0, 100), (128, VOLUME)], ids=['the headset keeps it', 'no absolute volume'])
+def test_a_source_on_bluetooth_gets_full_gain_while_the_headset_has_the_volume(fw, level, gain):
+    """The app's file (its sink's device and volume) and the sink that plays already: 100, never the volume twice."""
+    from test_nav_loop import Headset, bt_link
+    bt_link(fw)
+    src, headset = playing(fw), Headset(fw, level)
+    src.way = 1
+    headset.btvol(VOLUME, VOLUME)
+    src.poll()
+    assert src.world.files[b'/tmp/q2-fm.out'] == b'plug:bluealsa %d\n' % gain
+    assert [d for p, d, _ in src.sent if p == SINK] == [b'v' + bytes([gain])]
+
+
 def test_an_out_file_tmp_has_no_room_for_keeps_the_last_one_until_it_can_be_written(fw):
     """An empty file in its place gave the app's q2video no device, and was taken as written, so nothing wrote it again."""
     src = playing(fw)
@@ -857,6 +870,38 @@ def test_a_seek_app_s_page_scrubs_and_sends_s_and_the_ms(fw):
     src.world.ms += O['SCRUB_MS']
     np.tick()
     assert not np.ui.scrub and src.to(b'fm') == [b'S%d' % (start + 5000), b'S%d' % np.ui.scrub_ms]
+
+
+def test_the_wheel_moves_the_times_and_the_bar_while_a_source_scrubs(fw):
+    from test_peq_page import Canvas
+    src, np, press = scrubbing(fw)
+    redrawn = []
+    fw.mock('widget_invalidate_force', lambda w, *_: redrawn.append(w))
+    fw.mock('canvas_fill_rounded_rect', lambda *_: -1)  # no vgcanvas: square corners at the same places
+    src.heard(b'fm', PAUSED_TRACK)  # held at 5 s of 200 s
+    np.tick()
+
+    def played():
+        """The bar's played part as it paints: its colour and width."""
+        canvas = Canvas(fw)
+        fw.fn('source_paint', None, C.c_void_p, C.c_void_p)(np.ui.bar, canvas.p)
+        (_, _, _, bar, _), (color, x, _, w, _) = canvas.rects
+        assert bar == O['SPOT_BAR_W'] and x == 0
+        return color, w
+
+    def times():
+        return np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]
+    color, width = played()
+    assert times() == ('0:05', '-3:15') and color != 0xffffffff
+    press(O['KEY_CENTER'])
+    redrawn.clear()
+    press(O['KEY_CENTER'])
+    assert np.ui.scrub and redrawn == [np.ui.bar] and played() == (0xffffffff, width)  # white at once, in its place
+    for _ in range(19):
+        press(O['KEY_NEXT'])
+    assert times() == ('1:40', '-1:40') and played() == (0xffffffff, O['SPOT_BAR_W'] // 2)
+    press(O['KEY_CENTER'])
+    assert src.to(b'fm') == [b'S100000'] and played()[0] == color
 
 
 @pytest.mark.parametrize('end', ['3 s without a tick', 'Return', 'the page closing'])

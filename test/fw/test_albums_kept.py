@@ -551,6 +551,25 @@ def test_covers_retry_a_failed_album_query_on_the_next_open(lib, fails, late):
         assert count.take()['getAllAlbum'] == reads and c.albums_gen == gen.value
 
 
+def test_homes_album_count_is_the_librarys_while_copies_are_hidden(lib):
+    """coverflow_count is Home's quick count, the covers' own list when that is every album, and -1 when Home must ask."""
+    q, _ = lib
+    q.library.tags['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = dict(q.library.tags['/mnt/mmc/Music/Zeta/Live/01 D.flac'], album_artist='')
+    q.disk.files['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = b'\0' * 64
+    q.update()
+    q.fw.fn('cf_restyle', None)()
+    opened, closed = (q.fw.fn(f, C.c_int, C.c_void_p, C.c_void_p) for f in ('coverflow_open', 'coverflow__closed'))
+    c, gen, counts = q.fw.var('cf', Cf), q.fw.var('library_gen', C.c_uint), []
+    for hide in '0', '1', '0':
+        q.st('pod_read').value, q.config['CFDUPALBUMS'] = 0, hide
+        opened(None, None)
+        counts.append((q.fw.fn('coverflow_count', C.c_int, C.c_uint)(gen.value), len(q.deques[c.albums])))
+        closed(c.page, None)
+        c.page = None
+    (every, shown), (hidden, fewer), last = counts
+    assert every == shown and fewer == shown - 1 and hidden == -1 and last == (every, shown)
+
+
 def named(q, c, artist, album='Live'):
     """The artist's album among the covers: its place and its record."""
     return next((i, r) for i, r in enumerate(q.deques[c.albums])

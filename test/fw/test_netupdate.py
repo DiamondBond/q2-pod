@@ -1919,6 +1919,40 @@ def test_a_job_that_can_t_start_at_its_turn_takes_the_rest_of_the_queue_with_it(
     assert [p.label(r) for r in (2, 3)] == ['Install', 'Install']
 
 
+def test_a_check_begun_during_an_install_s_toast_ends_the_queue_its_new_list_would_mix_up(fw):
+    """The apps waiting are kept by their places in the list, which the check replaces: none starts, or another app than the
+    one pressed would be installed."""
+    p = Page(fw, b'me/a', b'me/b', b'me/c')
+    p.click(1)
+    p.click(2)
+    assert waiting(p) == [1]
+
+    def toast(path, info, *_):
+        p.toasts.append(C.string_at(info + 8).decode())
+        if len(p.toasts) == 1:
+            p.click(0)  # Check for Updates, in the toast's own loop
+    fw.mock('navigator_to_with_context', toast)
+    install_ends(p)
+    assert p.sh.job == JOB_CHECK and waiting(p) == [1]  # b waits behind the check
+    p.sh.next = p.table
+    p.sh.next[1], p.sh.next[2] = p.table[2], p.table[1]  # GitHub's list has c before b now
+    p.sh.n, p.sh.running, p.sh.result = 3, 0, SH_OK
+    fw.fn('netupdate__sh_wait', C.c_int, C.c_void_p)(None)
+    assert p.table[1].id == b'c' and waiting(p) == [] and p.sh.job == 0
+
+
+def test_the_page_closed_during_a_check_is_not_touched_at_its_end(fw):
+    view = block(fw, size=0x200)
+    fw.mock('scroll_view_create', lambda *_: view)
+    s = Store(fw, Disk(fw))
+    s.net = store_net(fw)
+    assert s.sh.view == view and s.sh.job == JOB_CHECK
+    s.close()
+    asked = []
+    fw.mock('widget_get_prop_int', lambda w, k, d, *_: asked.append(w) or d)
+    assert s.run() == 0 and view not in asked and not s.sh.view
+
+
 def test_the_next_check_isnt_check_for_updates_unless_pressed_again(fw):
     p = Page(fw, b'me/foo')
     p.click(0)
@@ -4386,6 +4420,9 @@ def test_the_language_pack_is_the_lists_entry_under_languages_installed_as_an_ap
     s.close()
     assert stage(1) == 'Checking…'.encode() and s.sh.job == JOB_LANG and s.sh.app == -1
     assert s.run() == 0 and s.toasts[-1] == 'Languages is ready in System settings' and stage() is None
+    # Setup can be the first use of a card. Create each parent before staging the download.
+    folders = [row[1] for row in card.log if row[0] == 'mkdir']
+    assert folders.index(b'/mnt/mmc/.q2') < folders.index(b'/mnt/mmc/.q2/store') < folders.index(STAGING.encode())
     assert card.files[b'/mnt/mmc/.langs/lang/de.tsv'] == b'# Deutsch\n' and card.files[b'/mnt/mmc/.q2/store/apps/langs.tag'] == b'2.0'
     assert s.net.urls.count(LIST_URL) == 1  # the list fetched once, for the entry and the install
     table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')

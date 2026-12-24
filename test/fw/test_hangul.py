@@ -1,10 +1,12 @@
 """Two-set typing through the same keys as the Q2, including combined vowels and final clusters."""
 import ctypes as C
+import struct
 import unicodedata
 
 import pytest
 
-from test_kb_cursor import Keyboard, GONE
+from conftest import O
+from test_kb_cursor import Keyboard, GONE, STOP
 
 
 STARTS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
@@ -71,13 +73,20 @@ def test_korean_only_replaces_the_last_jamo_in_the_active_edit(fw):
 
     fw.mock('input_method_commit_text', commit)
 
-    def key(name):
+    event = C.create_string_buffer(64)
+    struct.pack_into('<i', event, O['EVENT_TYPE'], O['EVT_CLICK'])
+    dispatch = fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)
+
+    def key(name, touch=False):
         button.name = name
         ui.set_text(button, name)
+        if touch:
+            return dispatch(button.addr, C.addressof(event)) == STOP
         return click(button.addr)
 
     for c in 'ㅎㅏㄴ':
-        assert key(c)
+        assert key(c, touch=True)
+    assert not fw.calls('stock_dispatch_trampoline')
     assert ui.text(k.box) == 'Mix 한'
     assert typed == [(4, 4, 'ㅎ'), (4, 5, '하'), (4, 5, '한')]
     assert key('key:backspace') and ui.text(k.box) == 'Mix 하'

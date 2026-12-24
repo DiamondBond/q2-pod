@@ -702,6 +702,23 @@ def test_hi_res_and_the_full_library_each_remember_their_own_row_on_return(fw, u
     assert again.selected == 25
 
 
+def test_recently_addeds_albums_and_albums_each_remember_their_own_row(fw, ui):
+    """One page and one class for both; Recently Added's is by date (albums_by_date)."""
+    fw.var('fw_ctx_g_class_type', C.c_int).value = O['CLASS_ALBUMS']
+    by_date = fw.var('albums_by_date', C.c_int)
+
+    def opened(recent):
+        by_date.value = recent
+        page = Page(ui, titles(40), name='album_page')
+        paint(fw, page)
+        return page
+    chosen(fw, ui, opened(0), 25)
+    recent = opened(1)
+    assert recent.selected == 0  # its newest album
+    chosen(fw, ui, recent, 8)
+    assert [opened(r).selected for r in (0, 1, 0)] == [25, 8, 25]
+
+
 def folder(fw, path):
     data = path.encode() + b'\0'
     C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), data, len(data))

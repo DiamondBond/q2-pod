@@ -177,6 +177,17 @@ def test_an_app_gone_from_the_card_since_the_scan_isnt_started(fw):
     assert link.starts() == 1 and vpn(fw).present == 0
 
 
+def test_an_app_taken_off_the_card_under_wifi_is_not_started_again(fw):
+    world, link = running_vpn(fw)
+    for name in b'q2app', b'q2-vpn':
+        del world.files[b'/mnt/mmc/.vpn/' + name]
+    del world.files[b'/tmp/q2-vpn']
+    fw.fn('addon_forget', None, C.c_char_p)(b'.vpn')  # the App Store's Remove
+    for _ in range(4):
+        link.poll(1, 500)
+    assert link.starts() == 1 and (vpn(fw).present, vpn(fw).launched) == (0, 0)
+
+
 def test_an_app_whose_q2app_is_gone_isnt_started_by_the_next_link(fw):
     # a folder without its q2app is no app, its binary there or not: the next link's scan finds it gone
     world, link = running_vpn(fw)

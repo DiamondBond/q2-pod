@@ -642,6 +642,18 @@ def test_a_password_last_fm_refuses_asks_for_the_link_and_a_passing_error_does_n
     assert Upload(fw).run()[1:] == (1, 1)
 
 
+def test_an_upload_with_no_connection_after_a_refused_login_was_linked_is_only_a_failure(fw):
+    log = HEADER + line()
+    refused = failing(lambda url, body, code, text: (403, '{"error":4,"message":"No"}') if 'getMobile' in body else (code, text))
+    (_, result, _), card, net = upload(fw, log, reply=refused)
+    assert result == -2  # Link Last.fm asks for an approval
+    config(fw, {**ACCOUNT, ('LASTFM', 'SESSION_KEY'): 'SK9'})  # given
+    net.reply = lambda url, body: (None, '')
+    assert Upload(fw).run() == (1, -1, 0) and card.files[LOG] == log
+    net.reply = Net.ok
+    assert Upload(fw).run() == (1, 1, 1)
+
+
 def utf8_only(url, body):
     """The services reading a body as their servers do: as UTF-8, a 400 when it isn't. ListenBrainz's submit-listens
     decodes the JSON so before reading it; Last.fm's form is %-escaped, and its bytes are read the same way."""
@@ -1110,6 +1122,16 @@ def test_opening_the_page_loads_the_api_pair_and_the_key_it_may_replace(fw, ini,
     assert len(fw.calls('window_create')) == opened and link.toasts[:1] == toasts[:1]
     if opened:
         assert (link.fm.api, link.fm.secret, link.fm.previous) == (b'key', b'sec', b'old')
+
+
+def test_link_last_fm_opens_with_q2_pods_own_pair_on_a_card_without_one(fw):
+    app_pair(fw)
+    link = Link(fw, {}, page=None, running=0, token=b'', session=b'', api=b'', secret=b'')
+    fw.mock('window_create', lambda *_: 77)
+    fw.mock('timer_add', lambda *_: 3)
+    fw.fn('lastfm_link', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert link.toasts == [] and len(link.threads) == 1 and link.fm.page == 77  # a code asked for
+    assert (link.fm.api, link.fm.secret, link.fm.previous) == (b'appkey', b'sec', b'')
 
 
 def test_link_last_fm_opened_again_while_its_last_request_ends_waits_for_it(fw):

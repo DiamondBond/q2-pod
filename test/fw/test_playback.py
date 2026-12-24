@@ -4078,9 +4078,13 @@ def test_shuffle_groups_starts_at_an_albums_first_track(saved):
     assert saved.track(saved.mcl.pos) == 1 and saved.s.shuffle == 3 and saved.s.active == 1
 
 
-def test_cancelled_shuffle_never_installs_the_library_over_the_playing_queue(saved, fw):
+@pytest.mark.parametrize('advanced', [False, True])
+def test_cancelled_shuffle_never_installs_the_library_over_the_playing_queue(saved, fw, advanced):
     """Now Playing can still refuse the pick if the output disappears while the groups are being drawn."""
-    previous = saved.load(saved.albums(3), 2)
+    previous = saved.load(saved.albums(7 if advanced else 3), 2)
+    if advanced:
+        assert saved.set(0, 1) == 1 and saved.s.active
+    fw.mock('stock_next_trampoline', lambda *_: 33)
     all_ = saved.deques.new(saved.albums(4, 2, 1))
     seen = []
 
@@ -4091,18 +4095,7 @@ def test_cancelled_shuffle_never_installs_the_library_over_the_playing_queue(sav
     assert seen == [(b'playing_page', all_, 1, 0)] and not fw.calls('mclLoadPlayList')
     assert saved.deques[saved.handle] == previous and saved.mcl.pos == 2
     assert not saved.s.active and not saved.s.grouping and tables(saved) == (None, None, None)
-
-
-def test_a_refused_shuffle_over_advanced_play_leaves_no_order_of_the_new_list_on_the_old_queue(saved, fw):
-    """The old queue's order went for the draw and the new one was never loaded: the queue plays on in stock's order."""
-    previous = saved.load(saved.albums(3), 1)
-    assert saved.set(0, 1) == 1 and saved.s.active == 1
-    fw.mock('stock_next_trampoline', lambda *_: 33)
-    during = []
-    fw.mock('navigator_to_with_context', lambda *_: during.append(saved.s.active))
-    assert fw.fn('playback_groups', C.c_int, C.c_void_p, C.c_int)(saved.deques.new(saved.albums(4, 3)), 0) == 1
-    assert during == [0] and not saved.s.active and tables(saved) == (None, None, None)
-    assert saved.deques[saved.handle] == previous and saved.mcl.pos == 1 and saved.next(0) == 33
+    assert saved.next(0) == 33  # the old queue continues in stock order
 
 
 def test_shuffle_songs_refused_by_now_playing_does_not_shuffle_the_old_queue(saved, fw):

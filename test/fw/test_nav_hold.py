@@ -814,6 +814,30 @@ def test_search_filters_by_title_case_aside(editor, ui):
     assert editor.rows() == ['Search: tW', 'Two', 'Twenty'] and editor.ticked() == ['Two']
 
 
+def test_the_add_songs_search_waits_for_done_and_lets_the_keyboard_go_first(editor, ui, fw):
+    order = []
+    fw.mock('input_method_request', lambda im, w, *_: order.append('keyboard') if not w else 0)
+    editor.pick('Add Songs')
+    editor.pick('Search')
+    box = ui.lookup(editor.ple.page, 'search_edit', 1)
+    ui.nodes[box].text = 't'
+    ui.fire(box, O['EVT_VALUE_CHANGED'])
+    assert not ui.due('ple_run') and ui.lookup(editor.ple.page, 'search_edit', 1) == box  # still typing
+    ui.nodes[box].text = 'tw'
+    ui.fire(box, EVT_IM_ACTION)
+    assert order == ['keyboard'] and ui.lookup(editor.ple.page, 'search_edit', 1) == box  # gone before its box is
+    ui.due('ple_run')
+    assert editor.rows() == ['Search: tw', 'Two', 'Twenty']
+
+
+def test_add_songs_asks_for_the_librarys_music_alone(editor, fw):
+    """Audiobooks and podcasts are in no music list: the query leaves them out while library_music is set."""
+    music, asked = fw.var('library_music', C.c_int), []
+    fw.mock('getAllMusic', lambda *_: asked.append(music.value) or editor.table.fill(editor.table.library))
+    editor.pick('Add Songs')
+    assert asked == [1] and music.value == 0
+
+
 def test_a_search_that_matches_nothing_says_so(editor, ui):
     editor.pick('Add Songs')
     editor.pick('Search')
@@ -2104,6 +2128,51 @@ def test_a_press_during_the_blink_is_dropped_and_return_ends_it(hold, recs, ui):
     assert not ui.timers and len(hold.deques[hold.queue]) == 4  # closed mid-blink: no timer, the song kept
 
 
+@pytest.mark.parametrize('choice', ['Shuffle', 'Repeat', 'Group by: Album'])
+def test_a_choice_left_with_return_is_not_the_next_holds(hold, recs, ui, choice):
+    hold.now_playing([song(recs, i) for i in range(3)])
+    hold.choose(choice)
+    assert hold.menu() != PLAYING_ROWS
+    ui.key(hold.dialog, KEY_RETURN)
+    hold.hold()
+    assert hold.menu() == PLAYING_ROWS and hold.title() == 'Song 1'
+
+
+def test_an_album_lists_sorts_left_with_return_are_not_the_next_holds(hold, recs, ui):
+    hold.songs_page('album_page', [recs(album=a, artist='The Beatles', kind=4, id_=i + 1) for i, a in enumerate(('Help!', 'Revolver'))],
+                    sel=1, cls=O['CLASS_ALBUMS'])
+    hold.open_menu()
+    rows = hold.menu()
+    hold.pick('Sort: Album')
+    assert hold.title() == 'Sort'
+    ui.key(hold.dialog, KEY_RETURN)
+    hold.hold()
+    assert hold.menu() == rows and hold.title() == 'Revolver'
+
+
+def test_a_card_apps_options_left_with_return_are_not_now_playings(hold, recs, ui, fw):
+    ui.window('addon_page')
+    mn = fw.var('addon__mn', Mn)
+    mn.n, mn.title, mn.text[0].value = 1, b'Song 2', b'Remove from Queue'
+    fw.fn('qm_app', None)()
+    assert hold.menu() == ['Remove from Queue']
+    ui.key(hold.dialog, KEY_RETURN)
+    hold.now_playing([song(recs, i) for i in range(3)])
+    hold.hold()
+    assert hold.menu() == PLAYING_ROWS and hold.title() == 'Song 1'
+
+
+def test_hi_res_views_left_with_return_are_not_now_playings(hold, recs, ui):
+    hires_button(hold)
+    hold.hold()
+    assert hold.menu() == ['Artists', 'Albums', 'All Songs']
+    ui.key(hold.dialog, KEY_RETURN)
+    hold.now_playing([song(recs, i) for i in range(3)])
+    ui.press(at=0x2345678901)  # another press
+    hold.hold()
+    assert hold.menu() == PLAYING_ROWS
+
+
 def test_a_wheel_tick_during_the_blink_is_dropped(hold, recs, ui, st, fw):
     hold.now_playing([song(recs, i) for i in range(3)], at=0, held=True)
     hold.open_menu()
@@ -2310,6 +2379,20 @@ def test_go_to_album_from_the_menu(hold, recs, ui):
     assert C.string_at(C.addressof(classinfo(hold.fw)) + 0xd) == b'Abbey Road'
 
 
+@pytest.mark.parametrize('row, kind, name', [('Go to Album', b'album', b'Abbey Road'), ('Go to Artist', b'artist', b'The Beatles')])
+def test_go_to_on_a_card_apps_song_opens_the_apps_page(hold, recs, ui, fw, row, kind, name):
+    from test_addon import Ap, Pg
+    hold.now_playing([recs(path='/mnt/mmc/.foo/a.flac', title='A', album='Abbey Road', artist='The Beatles')] * 2)
+    ap = fw.var('addon__ap', Ap)
+    ap.n, a = 1, ap.a[0]
+    a.id, a.name, a.bin, a.pid, a.launched, a.present = b'foo', b'Foo', b'/mnt/mmc/.foo/q2-foo', b'/tmp/q2-foo', 1, 1
+    hold.card.files.update({'/mnt/mmc/.foo/q2app': b'name=Foo\ngoto=1\n', '/mnt/mmc/.foo/q2-foo': b'', '/tmp/q2-foo': b'1'})
+    hold.choose(row)
+    pg = fw.var('addon__pg', Pg)
+    assert ui.nodes[ui.top()].name == 'addon_page' and ui.went == ['dialog/sortselect_dialog']  # the menu alone, no page of stock's
+    assert pg.lv[0].op == b'goto' and pg.lv[0].args == b'\t' + kind + b'\t/mnt/mmc/.foo/a.flac' and pg.lv[0].title == name
+
+
 def test_more_clicks_now_playings_own_more(hold, recs, ui, st):
     hold.now_playing([song(recs, i) for i in range(3)])
     st('np_win', C.c_void_p).value = hold.page
@@ -2361,6 +2444,18 @@ def test_more_opens_the_apps_page_while_its_queue_plays(hold, recs, ui, st):
     qa.app, qa.loads = C.addressof(a), hold.fw.var('playback_loads', C.c_uint).value
     hold.choose('More…')
     assert ui.dispatched == [] and ui.nodes[ui.top()].name == 'addon_page'
+
+
+@pytest.mark.parametrize('shuffle, first', [(0, 'Play Next'), (3, 'Next Album'), (4, 'Next Album')])
+def test_rate_is_in_the_playing_songs_menu_once_whatever_the_shuffle(hold, recs, ui, st, fw, shuffle, first):
+    hold.now_playing([song(recs, i, album=a) for i, a in enumerate(('A', 'A', 'B'))])
+    st('rate_win', C.c_void_p).value = hold.page
+    advanced(fw, 0, shuffle)
+    hold.hold()
+    rows = hold.menu()
+    assert rows[0] == first and rows.count('Rate') == 1
+    if shuffle:
+        assert rows[:3] == ['Next Album', 'Previous Album', 'Rate']
 
 
 def test_now_playings_rate_opens_the_picker_over_it(hold, recs, ui, st, rates):
@@ -2537,6 +2632,21 @@ def test_a_pick_in_the_guarded_picker_adds_the_menus_song(hold, recs, ui, st, fw
     log = stock_handler(PLAYLIST_PICK, 0)
     ui.click(row, 200)
     assert log[0] == row and log[2] == 200 and [a[0] for _, a in fw.calls('batch_set_selectitem')][-1] == 1
+
+
+@in_fork
+@pytest.mark.parametrize('look, at', [(CLASSIC, 0), (MINIMAL, 340)])
+def test_a_tap_where_classics_picker_shows_no_dots_picks_the_playlist(fw, ui, st, recs, mcl, look, at):
+    """Stock's pick opens the playlist's More page for a tap on its row's three dots, by the tap's place."""
+    use_set(st, look)
+    menu = Hold(fw, ui, st, recs, mcl).now_playing([song(recs, i) for i in range(3)])
+    ui.routes['localmusic/playlist_page'] = lambda ctx: ui.window('playlist_page')
+    menu.choose('Add to Playlist')
+    row = ui.child(ui.top(), 'button')
+    ui.bind(row, EVT_CLICK, ui.fn('qm_playlist_pick'), row)
+    log = stock_handler(PLAYLIST_PICK, 0)
+    ui.click(row, 340)
+    assert (log[0], log[2]) == (row, at)
 
 
 @in_fork
@@ -2859,6 +2969,23 @@ def added(hold, recs, ui, fw, songs, playlists=2):
     held_cover(hold, recs, ui, fw, songs)
     hold.pick('Add to Playlist')
     return rows, headers, lists
+
+
+def test_a_pick_while_an_add_is_checked_does_nothing(hold, recs, ui, fw):
+    songs = [song(recs, i, track=i + 1) for i in range(3)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    lists.rows = [(1, field(songs[-1], REC_PATH))]  # part of the album is there: each song is looked up after the add
+
+    def check(r, dest, *_):
+        lists.now += SLICE_MS
+        return (dest, field(r, REC_PATH)) in lists.rows
+    fw.mock('checkPlayListExist', check)
+    ui.click(rows[0])
+    ui.due('pl_add_pass')
+    assert len(lists.calls) == 3 and not ui.toasts and adding(ui) is not None  # all added, the check begun
+    ui.click(rows[1])
+    passes(ui)
+    assert not lists.paths(2) and {dest for _, _, dest in lists.calls} == {1} and ui.toasts == ['Added to Playlist']
 
 
 @pytest.mark.parametrize('name, cd_num, adds', [('0', 1, True), ('7', 1, False), ('', 1, False), ('0', 100, False),

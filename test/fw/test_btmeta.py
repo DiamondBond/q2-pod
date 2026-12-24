@@ -168,6 +168,23 @@ def test_hide_track_info_on_switch_seek_and_skip(fw, mcl, records, stock_status)
     assert b'title=Private\n' in r.poll(ms=1)
 
 
+def test_a_record_begun_for_the_last_headphones_is_not_written_for_the_ones_that_hide(fw):
+    """Bluetooth's own thread asks for a refresh as the link changes, whatever the UI's pass is doing."""
+    r = Receiver(fw, BTH1A2B3C4D5E6F=1)
+    links(fw, (3, HOME))
+
+    def changes(sec, total, *_):
+        C.c_int.from_address(total).value = 200
+        links(fw, (3, CAR))
+        fw.fn('btmeta_refresh', None)()
+        return 0
+    fw.mock('player_playtime_and_length', changes)
+    assert r.poll() is None
+    fw.mock('player_playtime_and_length', lambda sec, total, *_: C.memmove(total, struct.pack('<i', 200), 4) and 0)
+    record = r.poll(ms=1)  # the next pass, at once
+    assert record.startswith(b'status=Playing\ntitle=Q2 Pod\nartist=\n') and not named(record)
+
+
 def bluetooth_page(fw):
     from test_nav_painters import MINIMAL, settings_page
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)

@@ -759,7 +759,11 @@ def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
     shared = Shared(fw)
     page = opened(fw, 8)
     assert page.text[page.title] == 'Stereo Width' and page.label() == '100%'
+    assert [fw.doubles(f'slider_set_{k}')[-1] for k in ('min', 'max', 'step', 'value')] == [0, 20, 1, 10]
+    before = len(fw.calls('widget_lookup'))
     page.key(NEXT)
+    rows = {C.string_at(args[1]) for _, args in fw.calls('widget_lookup')[before:]}
+    assert rows == {b'label_xfade', b'label_wheel', b'label_resumemin'}
     assert page.label() == '105%' and shared['/tmp/q2crossfeed'] == 17 << 3
     for pos in (*range(21), 15):
         page.shows = pos

@@ -823,6 +823,20 @@ def test_a_render_lets_t9_go_before_replacing_its_edit(fw):
     assert requests[-1] == 0 and p.edit() != old and p.ui.keyboard_timer == 0
 
 
+def test_the_keyboards_ok_takes_the_name_typed(fw):
+    """Stock's edit acts on it (closes the keyboard, then EVT_VALUE_CHANGED) only when its action text is done or next."""
+    p = page(fw, files={f'{SAVED}/Rock.peq': b'x'}).advanced()
+    props: dict[tuple[int, bytes], bytes] = {}
+    fw.mock('widget_set_prop_str', lambda w, k, v, *_: props.__setitem__((w, C.string_at(k)), C.string_at(v)))
+    p.click('Presets', 'Rename a preset', 'Rock.peq')
+    edit = p.edit()
+    p.text[edit] = 'Jazz'
+    if props.get((edit, b'action_text'), b'') in (b'done', b'next'):
+        p.handler(edit, EVT_VALUE_CHANGED)()
+        p.settle()
+    assert f'{SAVED}/Jazz.peq' in p.card.files and p.title() == 'Renamed to Jazz'
+
+
 @pytest.mark.parametrize('pick, value, title, rows, row', (('Balance', 0, 'Balance', 49, 24), ('Balance', -3, 'Balance', 49, 18),
                                                           ('Preamp', None, 'Preamp', 74, 0), ('Preamp', -3, 'Preamp', 74, 31)))
 def test_a_picker_opens_centred_on_its_value(fw, pick, value, title, rows, row):
@@ -842,6 +856,13 @@ def test_a_picker_opens_centred_on_its_value(fw, pick, value, title, rows, row):
         assert p.captions()[0] == 'L 12.0 dB' and p.captions()[24] == 'Centre' and p.captions()[-1] == 'R 12.0 dB'
     else:
         assert p.captions()[0].startswith('Auto (') and p.captions()[1] == '+12.0 dB' and p.captions()[-1] == '-24.0 dB'
+
+
+def test_the_width_picked_leaves_the_wheel_on_its_row(fw):
+    p = page(fw).advanced()
+    p.click('Presets', 'Save editor preset', 'Stereo Width', '140%')
+    at, count = (p.props[(p.ui.view, k)] for k in ('_ringnav_index', '_ringnav_count'))
+    assert p.captions()[at] == 'Stereo Width 140%' and count == len(p.rows())  # another count, and ringnav starts at the top
 
 
 def test_a_picked_preamp_at_its_top_opens_on_its_row_not_auto(fw):
@@ -1583,6 +1604,18 @@ def test_the_shortcut_over_now_playing_leaves_the_preset_being_saved_under_it(fw
     assert p.ui.screen == SAVES and p.captions() == choices
 
 
+@pytest.mark.parametrize('tab', [SIMPLE, ADVANCED])
+def test_the_shortcuts_presets_closed_by_a_hold_home_leave_the_tab_as_it_was(fw, tab):
+    p = page(fw)
+    p.ui.tab = tab
+    before = p.card.files[ACTIVE]
+    shortcut_presets(p)
+    p.handler(p.page, EVT_DESTROY)()  # no Return first
+    assert not p.ui.origin
+    p.open()
+    assert p.ui.tab == tab and p.ui.screen == HOME and p.card.files[ACTIVE] == before
+
+
 def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     p = page(fw, state(fw, EQ_3, gains=(2, 0, 0))).open()
     p.e3.focus = E3_PRESETS
@@ -1599,6 +1632,16 @@ def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     assert [s.peq.bands[k].enabled for k in range(10)] == [int(g != 0) for g in rock]  # a band at 0 dB is off
     assert p.ui.tab == SIMPLE and p.e3.focus == E3_PRESETS and p.e3.status is None and p.e3.view
     assert p.ui.applied == b'Rock'
+
+
+def test_simples_presets_with_the_last_saved_file_deleted_are_the_built_in_ones(fw):
+    p = page(fw, files={f'{SAVED}/Rock.peq': b'Q2PEQ02\0' + bytes(peak(fw))}).advanced()
+    p.click('Presets', 'Delete a preset', 'Rock.peq', 'Delete Rock.peq? Confirm')
+    assert SAVED in p.card.folders and not [f for f in p.card.files if f.startswith(SAVED)]
+    p.ret(), p.ret()
+    p.tab(50)
+    simple_presets(p)
+    assert p.title() == 'Presets' and len(p.captions()) == 8 and p.captions()[:2] == ['Pop', 'Rock']
 
 
 def simple_presets(p):
@@ -1918,6 +1961,25 @@ def test_a_retry_of_a_preset_s_settings_ends_with_its_page_tab_or_output(fw, lea
     assert not fw.calls('mclSetGainMode')
 
 
+def test_dragging_a_ring_after_a_failed_setting_is_an_edit_to_apply(fw):
+    preset = peak(fw)
+    preset.output_gain = 2
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
+    fw.mock('write_int_config', lambda *_: -1)
+    p.click('Presets', 'Pair.peq', 'Apply changes')
+    assert 'Retry preset settings' in p.captions()
+    fw.mock('write_int_config', lambda *_: 0)
+    graph, x = p.ui.graph, round(fw.fn('peq_ui__graph_x', C.c_float, C.c_double)(1000))
+    y = lambda db: 48 + 42 - round(db * 2.4)  # page y
+    p.touch(graph, EVT_POINTER_DOWN, x, y(6))
+    p.touch(graph, EVT_POINTER_MOVE_BEFORE, x, y(-5))
+    p.touch(graph, EVT_POINTER_UP_BEFORE, x, y(-5))
+    p.settle()
+    assert 'Apply changes' in p.captions() and 'Retry preset settings' not in p.captions()
+    p.click('Apply changes')
+    assert p.card.state().peq.bands[0].gain == -5 and not fw.calls('mclSetGainMode')
+
+
 @pytest.mark.parametrize('busy', ['list', 'name', 'unsaved slider'])
 def test_the_shortcut_leaves_a_list_a_name_or_a_slider_not_saved_yet_as_it_is(fw, busy):
     p = page(fw, state(fw, EQ_3, gains=(2, 0, 0)), files={f'{SAVED}/Rock.peq': b'x'})
@@ -1953,6 +2015,22 @@ def test_an_output_change_cancels_replacement_of_a_different_draft_without_recal
     assert p.captions()[4] == 'Save as Manual 01'
     assert p.card.files[path] == original and p.ui.draft.bands[0].gain == 2
     assert not p.config and not fw.calls('mclSetGainMode')
+
+
+def test_an_output_change_under_the_width_list_saves_the_new_outputs_eq(fw):
+    """EQ per Output: the editor shows the output that plays, and so does a preset saved from it."""
+    p = page(fw, files={f'{OUTPUTS}/usb': saved(state(fw, peq=peak(fw, 2)))}, values={('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'4.4mm')
+    p.advanced()
+    p.click('Presets', 'Save editor preset', 'Stereo Width')
+    assert p.title() == 'Stereo Width'
+    output(b'usb')
+    p.settle()
+    assert p.ui.screen == SAVES and p.ui.draft.bands[0].gain == 2
+    p.click('Stereo Width', '120%', 'Save as Manual 01')
+    data = p.card.files[f'{SAVED}/Manual 01.peq']
+    assert data.startswith(b'Q2PEQ02\0') and Preset.from_buffer_copy(data, 8).bands[0].gain == 2
 
 
 def test_a_stock_preset_cannot_update_a_same_named_file_or_recall_its_gain(fw):

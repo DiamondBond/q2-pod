@@ -196,6 +196,18 @@ def test_the_song_s_lines_and_the_clock(fw, mcl, now):
     assert g.text('words') == 'slide to unlock'
 
 
+def test_the_lock_screens_count_under_the_shuffle_button_is_the_songs_heard(fw, mcl, now):
+    mcl.mode, mcl.type = 2, 0xf001
+    g = Glance(fw, mcl, queue=3, pos=1)
+    assert g.text('count') == '1 of 3'
+    mcl.pos = 0
+    tick(fw)
+    assert g.text('count') == '2 of 3'
+    mcl.mode = 3  # Shuffle off: its place in the queue
+    tick(fw)
+    assert g.text('count') == '1 of 3'
+
+
 @pytest.mark.parametrize('hour, twelve, day', [(0, ('12:05', 'AM'), '0:05'), (11, ('11:05', 'AM'), '11:05'), (12, ('12:05', 'PM'), '12:05'),
                                                (18, ('6:05', 'PM'), '18:05')])
 @pytest.mark.parametrize('queue', [0, 1])  # the large clock, and the small one over a song

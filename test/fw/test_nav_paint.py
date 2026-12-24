@@ -2551,6 +2551,38 @@ def search_paint(fw, world, st, results=True, keyboard=False, typed=''):
     return win, bar, canvas
 
 
+@pytest.mark.parametrize('look', [MINIMAL, CLASSIC, MODERN])
+def test_a_keyboard_loaded_slides_the_cursor_by_its_held_space(fw, st, look):
+    from test_kb_cursor import Keyboard, STOP
+    k = Keyboard(fw, attach=False)
+    theme(fw, look)
+    ui_load(fw, st, b'kb_default_t9', k.kb.addr)
+    k.down()
+    k.wait(500)
+    assert k.move(230) == [STOP] and k.cursor == 7
+
+
+@pytest.mark.parametrize('look', [CLASSIC, MODERN])
+def test_search_t9_and_the_playlists_box_take_classics_layout_in_classic_alone(fw, world, st, look):
+    theme(fw, look)
+    classic = look == CLASSIC
+
+    def held(name):
+        return st(name, C.c_void_p).value
+
+    win = search_window(world)
+    navbar, tabs = world[named(world, win, 'view_navbar')], named(world, win, 'tab_control')
+    stock = world.at(tabs)
+    ui_load(fw, st, b'search_dialog', win)
+    assert (held('search_win') == win, not navbar.visible, world.at(tabs) != stock) == (classic,) * 3
+    kb = world.window('kb_default_t9', box=(0, 60, 375, 260), top=False)
+    ui_load(fw, st, b'kb_default_t9', kb)
+    assert held('kb_win') == (kb if classic else None)
+    box = playlist_box(world)
+    ui_load(fw, st, b'addplaylist_dialog', box)
+    assert held('pl_box') == (box if classic else None)
+
+
 def test_search_s_tabs_split_the_field_s_width_under_it_with_no_gap(fw, world, st):
     win, _, canvas = search_paint(fw, world, st)
     x, y, w, h = field_image(canvas)

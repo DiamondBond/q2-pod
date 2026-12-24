@@ -28,7 +28,12 @@ def visualizer(fw, card, st):
     now = vis.Now(fw, style='1', now=100001)
     now.handler(now.v.page, O['EVT_CLICK'])()
     canvas = vis.Canvas(fw)
-    return lambda: vis.paint(fw, now.v.page, canvas) or vis.paint(fw, now.win, canvas) or canvas.drawn
+
+    def paint():
+        vis.paint(fw, now.v.page, canvas)
+        vis.paint(fw, now.win, canvas)
+        return canvas.drawn
+    return paint
 
 
 def prompt(fw, card, st):

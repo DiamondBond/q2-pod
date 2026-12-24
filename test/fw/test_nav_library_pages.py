@@ -366,6 +366,47 @@ def test_hide_duplicate_songs_lists_a_title_and_artist_once(fw, song, on):
     assert len(q.lists) == 2
 
 
+@pytest.fixture(params=[('0', [b'1.flac', b'1.mp3', b'2.flac']), ('1', [b'1.flac', b'2.flac'])], ids=['show copies', 'hide copies'])
+def held_twice(fw, ui, song, request):
+    """Two albums by one artist, each with the first track in two formats."""
+    from test_coverflow import ARTIST_ALBUMS, MINIMAL, Fx, cf, themed
+    hide, songs = request.param
+    themed(fw, MINIMAL, CFDUPSONGS=hide)
+    Files(fw)
+    made = {}
+    for album in (b'Blue', b'Red'):
+        made[album] = [song(b'/m/%s/%d.%s' % (album, n, kind), b'Song %d' % n, b'Joni', album, track=n)
+                       for n, kind in ((1, b'flac'), (1, b'mp3'), (2, b'flac'))]
+    staging = fw.var('fw_ctx_tools_pdeq_directory', C.c_uint)
+
+    def load(name, *_):
+        rows = made[C.string_at(name)]
+        ui.deques[staging.value].extend(rows)
+        return len(rows)
+    fw.mock('getMusicByAlbum', load)
+    c = cf(fw)
+    page = ui.new('window_create', 0, 0, 0, 0, 0)
+    c.page, c.body, c.covers, c.scoped = page, page, ui.new('view', page, 0, 0, 0, 0), ARTIST_ALBUMS
+    c.albums = ui.deques.new([song(b'/m/%s/1.flac' % a, b'Song 1', b'Joni', a, id_=k + 1) for k, a in enumerate(made)])
+    fw.var('fx', Fx).frame = 1
+    return c, songs
+
+
+def test_an_opened_cover_lists_a_song_held_twice_once_while_copies_are_hidden(fw, ui, held_twice):
+    c, songs = held_twice
+    c.album = 0
+    fw.fn('coverflow__to_tracks', C.c_int, C.c_void_p)(None)
+    assert [field(r, 'path') for r in ui.deques[c.tracks]] == [b'/m/Blue/' + s for s in songs]
+    assert len(ui.kids[ui.view(c.page)]) == len(songs)
+
+
+def test_all_albums_plays_a_song_held_twice_once_while_copies_are_hidden(fw, ui, held_twice):
+    _, songs = held_twice
+    fw.fn('coverflow__play_all', C.c_int, C.c_void_p)(None)
+    (queue, at, _), = ui.played
+    assert [field(r, 'path') for r in queue] == [b'/m/%s/%s' % (a, s) for a in (b'Blue', b'Red') for s in songs] and at == 0
+
+
 @pytest.mark.parametrize('albums', [4, 40])
 def test_an_artists_albums_keep_split_order_and_share_one_unknown_card(fw, ui, song, albums):
     rows = [song(b'/m/%d/1.flac' % i, album=b'Same') for i in range(albums)]
@@ -467,10 +508,11 @@ def test_shuffle_opens_one_page_of_three_picks(fw, ui):
     assert ui.windows == [page]
 
 
-def test_shuffle_page_opens_again_once_closed(fw, ui):
-    call(fw, 'shuffle_menu')
+@pytest.mark.parametrize('name', ['shuffle_menu', 'most_played', 'long_songs', 'ratings_menu'])
+def test_a_library_page_opens_again_once_closed(fw, ui, name):
+    call(fw, name)
     ui.close(ui.top())
-    call(fw, 'shuffle_menu')
+    call(fw, name)
     assert len(ui.windows) == 1
 
 
@@ -900,6 +942,23 @@ def test_a_ratings_menu_closed_before_its_shuffle_plays_nothing(fw, ui, song, mc
     assert not ui.played and not ui.toasts
 
 
+def test_long_songs_left_while_it_measures_frees_no_list_a_held_ratings_row_played(fw, ui, song, mcl, st):
+    """Its page's close frees the songs its rows play, none yet; the shuffle's list was the hold's own, gone by then."""
+    rated = Rated(fw, ui, song)
+    call(fw, 'ratings_menu')
+    fw.fn('ratings__rt_shuffle', C.c_int, C.c_void_p)(None)  # Top Rated held
+
+    def freed():
+        return [a[0] for _, a in fw.calls('fw_deque_destroy')]
+    (queue, *_), = ui.played
+    held = freed()[-1]
+    assert sorted(queue) == sorted([rated.fav, rated.four]) and st('rt_list', C.c_void_p).value != held
+    Probe(fw, {b'/m/fav.flac': 700})
+    call(fw, 'long_songs')
+    ui.close(ui.top())  # Measuring songs
+    assert freed().count(held) == 1
+
+
 def test_no_rated_albums_says_so(fw, ui, song):
     Files(fw)
     fw.mock('getAllAlbum', lambda *_: 0)
@@ -977,6 +1036,21 @@ def test_a_rated_artists_row_opens_its_artist_page(fw, ui):
         (C.string_at(name), C.c_int.from_address(ctx).value, field(C.c_void_p.from_address(ctx + 8).value, 'artist'))))
     ui.click(ui.top(), 0)
     assert seen == [(b'localmusic/artistinfo_page', 0xf004, b'Queen')]
+
+
+def test_rated_artists_give_the_wheel_the_row_pitch_past_512(fw, ui):
+    """A page of more than ROWS_MAX rows gives the wheel their pitch, for it to go by; the rows it collects end at 512."""
+    Files(fw)
+    db = ArtistDb(fw)
+    names = [b'Artist %03d' % i for i in range(520)]
+    db.lib.executemany('insert into songtable(id, fileurl, songer, albumsonger) values (?, ?, ?, ?)',
+                       [(100 + i, f'/m/a{i}.flac', name.decode(), '') for i, name in enumerate(names)])
+    rate_artists(fw, *((name, 3) for name in names))
+    call(fw, 'rated_artists')
+    page = ui.top()
+    view, rows = ui.view(page), ui.rows(page)
+    assert [name for name, _ in rows] == [name.decode() for name in names]
+    assert ui.props[view, '_ringnav_pitch'] * len(names) == ui.props[view, 'virtual_h']
 
 
 def test_rated_artists_close_with_their_page(fw, ui, library):
@@ -1306,6 +1380,15 @@ def test_upload_reports_how_it_went(fw, ui, ok, sent, toast, pending):
     scrobbler.ends(ok, sent)
     assert ui.fire('upload_wait') == 0 and ui.toasts[1:] == [toast]
     assert scrobbler.sa.pending == pending  # listens sent no longer count toward the automatic upload
+
+
+@pytest.mark.parametrize('token', [b'', b'tok'])
+def test_upload_with_a_pair_and_no_login_opens_link_last_fm(fw, ui, token):
+    scrobbler = Scrobbler(fw, token=token)
+    scrobbler.values.update({b'API_KEY': b'key', b'API_SECRET': b'sec'})
+    call(fw, 'upload_scrobbles')
+    assert ui.toasts == [] and ui.name[ui.top()] == 'qrcode_page' and not ui.pending('upload_wait')
+    assert scrobbler.threads == [ui.fn('authorize')]  # the link's, no upload's
 
 
 def test_upload_scrobbles_opens_link_last_fm_when_last_fm_refuses_the_password(fw, ui):
@@ -3644,23 +3727,18 @@ def test_era_opened_again_lists_each_decade_once_and_reads_its_years_again(fw, u
     assert tab(era, O['KEY_FWD_BTN']) == 1 and ui.rows(era) == [('1999', '1 album')]
 
 
-def test_a_tap_on_a_tab_opens_it(fw, ui):
-    db = EraDb(fw, decades=[(b'1990', b'3')], albums=ERA_ALBUMS)
+def test_a_tap_on_eras_years_tab_opens_it_after_the_event(fw, ui):
+    db = EraDb(fw, decades=[(b'1990', b'3')])
     call(fw, 'era_menu')
-    era, run = ui.top(), db.run
-
-    def years(d, sql, *a):
-        if b'select year,count(*)' in C.string_at(sql):
-            db.decades = [tuple(str(v).encode() for v in r) for r in era_library().execute(C.string_at(sql).decode())]
-        return run(d, sql, *a)
-    fw.mock('sqlite3_exec', years)
+    era = ui.top()
+    db.decades = [(b'2022', b'1')]  # the next count query is Years
     strip, = {w for w, evt, fn, _ in ui.handlers if evt == EVT_POINTER_DOWN and fn == ui.fn('tab_touch')}
     event = (C.c_int * 16)()
     event[O['EVENT_X'] // 4] = fw.var('app_store__tab_x', C.c_int * 3)[1] + 20
     ui.handler(strip, EVT_POINTER_DOWN)(C.addressof(event))
     assert ui.rows(era) == [('90s', '3 albums')]  # after the tap's own event, not inside it
     ui.fire('tab_go')
-    assert ui.rows(era)[0] == ('2022', '1 album') and len(ui.rows(era)) == 7
+    assert ui.rows(era) == [('2022', '1 album')]
 
 
 def test_a_failing_years_query_says_era_unavailable_and_stays_on_decades(fw, ui):
