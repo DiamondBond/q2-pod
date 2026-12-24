@@ -3229,6 +3229,20 @@ def test_a_remote_key_passes_the_buttons_lock(fw, post, guard):
     assert seen == [0, 1]
 
 
+def test_a_remote_key_s_release_passes_the_buttons_lock_too(fw, post, guard):
+    """docs/internals.md: SyncLink's keys are posted as a press and a release, and stock acts on the release (#113)."""
+    lock, seen = fw.var('g_keylock_flag', C.c_ubyte), []
+    lock.value = 1
+    fw.mock('stock_input_trampoline', lambda wm, e, *_: seen.append(lock.value) and 0)
+    send = fw.fn('ringnav_input', C.c_int, C.c_void_p, C.c_void_p)
+    post(KEY_PLAY), post(KEY_PLAY)  # from 1001 to 1002, and to 1004
+    send(None, input_event(DOWN, KEY_PLAY, 1001))
+    send(None, input_event(UP, KEY_PLAY, 1003))
+    assert seen == [0, 0] and lock.value == 1
+    send(None, input_event(UP, KEY_PLAY, 5000))  # the button's own
+    assert seen == [0, 0, 1]
+
+
 def test_a_dropped_key_never_reaches_stock(fw, guard):
     fw.mock('time_now_ms', lambda *_: 1000)
     fw.fn('ringnav_input', C.c_int, C.c_void_p, C.c_void_p)(None, input_event(DOWN, KEY_RETURN, 1000))
