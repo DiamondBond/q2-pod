@@ -10,7 +10,7 @@ static const rect_t places[] = {
 #define IDLE_CLOSE_MS 5000
 
 static struct {
-    widget_t *dialog, *value[CELLS], *percent;
+    widget_t *dialog, *caller, *value[CELLS], *percent;
     int at, route, eq, active[CELLS], x, y;
     unsigned used, checked, touch;
 } panel __attribute__((section(".scratch")));
@@ -216,7 +216,11 @@ static int dismiss(void *ctx, event_t *event) {
 static int closed(void *ctx, event_t *event) {
     if (sound_panel_page(ctx)) {
         panel.dialog = 0;
-        sound_eq_close();
+        /* Report once on the screen behind the panel. Output polling can
+         * retry quietly. shortcut_notice checks that the caller still exists. */
+        if (!sound_eq_close())
+            shortcut_notice(panel.caller, tr("EQ off. Level may still be reduced"));
+        panel.caller = 0;
     }
     return 0;
 }
@@ -293,6 +297,7 @@ void sound_panel_open(widget_t *top) {
     widget_on(close, EVT_CLICK, dismiss, page);
     line(close, 0, 48, "×", 30, 1);
     panel.dialog = page;
+    panel.caller = top;
     panel.at = EQ;
     panel.touch = 0;
     foreground(page, 0);

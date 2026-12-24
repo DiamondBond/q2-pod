@@ -243,8 +243,7 @@ void eq_output(const char *key) {
     int slot = eq_read(to, &next, &fails);
     if (!slot) return;
     fails = 0;
-    sound_eq_close();
-    if (panel_hold || !eq_file(&now)) return;
+    if (!sound_eq_close() || !eq_file(&now)) return;
     if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
@@ -1740,9 +1739,10 @@ void sound_eq_toggle(widget_t *top) {
     shortcut_notice(top, tr("Switch failed; EQ unchanged"));
 }
 
-void sound_eq_close(void) {
+int sound_eq_close(void) {
     /* A failed write waits for the next close or output change. */
     if (panel_hold && end_comparison(peq_chained)) panel_hold = 0;
+    return !panel_hold;
 }
 
 void peq_presets(widget_t *top) {

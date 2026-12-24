@@ -535,7 +535,7 @@ void peq_attach(void);                /* peq_ui.c */
 void peq_page_replace(widget_t *old); /* peq_ui.c: the open EQ page closed for a new one */
 void peq_presets(widget_t *top);      /* Centre + Return straight to Simple's Presets */
 void sound_eq_toggle(widget_t *top);
-void sound_eq_close(void);
+int sound_eq_close(void); /* 0 while Simple's comparison level still needs releasing */
 void shortcut_notice(widget_t *page, const char *text);
 /* resume.c: 1 for a change to an app's place. Save once after all the lines in addon.c. */
 int ringnav_place(const char *path, int sec);

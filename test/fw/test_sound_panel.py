@@ -200,6 +200,7 @@ def test_close_releases_simple_comparison_preamp_and_forgets_the_dialog(fw, how)
     assert fw.calls('window_close')[-1][1][0] == p.dialog.addr
     p.fire(p.dialog, O['EVT_DESTROY'])
     assert not p.card.state().hold and not p.key('CENTER')
+    assert not p.caller.children
 
 
 @pytest.mark.parametrize('retry', ['close', 'output'])
@@ -209,11 +210,14 @@ def test_failed_comparison_release_retries_before_changing_output(fw, retry):
     output(b'3.5mm')
     p.click(0)
     p.card.fail_writes = True
+    told = []
+    fw.mock('stock_eq_trampoline', lambda *_: told.append(p.card.state().hold))
     p.fire(p.dialog, O['EVT_DESTROY'])
-    assert p.card.state().hold
+    assert p.card.state().hold and not told
+    assert p.text(p.caller.children[-1]) == 'EQ off. Level may still be reduced'
     if retry == 'output':
         output(b'usb')
-        assert owner(p.card) == '3.5mm'
+        assert owner(p.card) == '3.5mm' and not told
         p.card.fail_writes = False
         output(b'usb')
         assert owner(p.card) == 'usb'
@@ -223,6 +227,7 @@ def test_failed_comparison_release_retries_before_changing_output(fw, retry):
         fw.fn('centre_return_open', None, C.c_void_p, C.c_int)(p.caller.addr, 22)
         p.fire(p.top, O['EVT_DESTROY'])
     assert p.card.state().mode == EQ_OFF and not p.card.state().hold
+    assert told and told[0] == 0
 
 
 def test_bypassed_channels_explain_why_without_overwriting_the_preset(fw):
