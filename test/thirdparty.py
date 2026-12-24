@@ -212,7 +212,10 @@ def main(argv):
                                    ('https://lrclib.net/api/search?track_name=x',),
                                    ('https://musicbrainz.org/ws/2/release/?fmt=json&limit=1&query=x',),
                                    ('https://itunes.apple.com/search?entity=album&limit=1&term=x',), ('https://coverartarchive.org/',)):
-                    code, out = mips('/opt/q2test/curl', *ca, '--compressed', *more, url)
+                    cmd = ('/opt/q2test/curl', *ca, '--compressed', *more, url)
+                    code, out = mips(*cmd)
+                    if code == 28:  # retry a live host once on timeout
+                        code, out = mips(*cmd)
                     expect(f'{url} verifies against /etc/scrobble-ca.pem', code == 0 and out.strip().isdigit() and out.strip() != '000', f'exit {code}: {out}')
                 code, out = mips('/opt/q2test/curl', *ca, 'https://example.com/')
                 expect('https://example.com, whose root the bundle lacks, is refused', code == 60, f'exit {code}: {out}')
