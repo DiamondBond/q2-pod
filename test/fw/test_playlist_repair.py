@@ -893,6 +893,15 @@ def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, pat
     assert run.threads[1:] == []  # no playlist art asked for
 
 
+def test_the_silent_repair_of_favourites_stays_silent_when_it_cannot_start(fw, path):
+    build_favs(path)
+    run = Run(fw, path)
+    fw.mock('fw_pthread_create', lambda *_: 11)
+    fw.fn('favourites_scanned', None)()
+    fw.fn('favourites_poll', None)()
+    assert run.said == [] and not run.rp.running
+
+
 def test_favourites_repaired_as_a_playlists_repair_starts_leave_the_ratings_copy_due(fw, path):
     build_favs(path)
     run = Run(fw, path)
