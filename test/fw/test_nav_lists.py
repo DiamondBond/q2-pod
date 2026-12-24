@@ -2667,6 +2667,14 @@ def test_a_text_shadow_is_its_text_in_black_at_its_alpha(fw):
     assert len(canvas.boxes) == 1
 
 
+def test_a_right_to_left_text_s_shadow_is_drawn_as_the_label_over_it(fw):
+    canvas, r, drawn = Canvas(fw), Rect(10, 20, 200, 30), []
+    fw.mock('canvas_draw_text_bidi_in_rect', lambda c, s, n, box, *_: drawn.append(((C.c_uint * n).from_address(s)[:], box)) or 0)
+    shadow = fw.fn('text_shadow', None, C.c_void_p, C.c_char_p, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)
+    shadow(canvas.at, b'default', wide('שלום'), C.byref(r), 20, 0x4d)
+    assert drawn == [([ord(c) for c in 'שלום'], C.addressof(r))] and canvas.boxes == []
+
+
 def test_without_vgcanvas_the_letters_box_is_square(fw, ui):
     page, canvas = spun(fw, ui, titles(200))
     canvas.declines = 1
