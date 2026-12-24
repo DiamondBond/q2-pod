@@ -1610,3 +1610,96 @@ def test_a_cue_books_place_is_the_files_and_resume_takes_it_back_into_the_chapte
     q.play_for(3)
     # the chapter holding the place, then into it once it plays (a new track waits a poll), and on from there
     assert q.opened[-1] == (SAGA, 600) and q.seeks == [100] and 100 < q.elapsed() <= 100 + 3
+
+
+def saga(q2, *others):
+    """A Q2 with a CUE book in three parts, others (files) beside it in its folder."""
+    files, tags = music_card()
+    tags[SAGA] = dict(album='Saga', artist='Teller', seconds=2400,
+                      cue=[(0, 600, 'Part 1'), (600, 1500, 'Part 2'), (1500, 0, 'Part 3')])
+    for path in (SAGA, *others):
+        files[path] = b'\0' * 64
+    q = q2(files, tags)
+    q.update()
+    return q
+
+
+def hear(q, part, seconds, start=0):
+    """A part of the book picked in its folder and heard from start, then a podcast."""
+    q.folder('/mnt/mmc/Audiobooks/Saga')
+    q.pick_file(part)
+    if start:
+        q.call('player_seek_time', start)
+    q.play_for(seconds)
+    q.folder('/mnt/mmc/Podcasts/Show')
+    q.pick_file('Episode 1.mp3')
+    q.play_for(3)
+
+
+def test_a_cue_book_left_near_the_end_of_a_middle_part_goes_on_there(q2):
+    """Only the last part's end is the book's: a place in the last 30 s of another is one to go on from."""
+    q = saga(q2)
+    hear(q, 'Part 2', 10, start=880)  # 10 s before Part 3
+    assert place(q, SAGA) == 600 + 890
+    q.folder('/mnt/mmc/Audiobooks/Saga')
+    q.hold('Part 1', QA['RESUME'])
+    q.play_for(3)
+    assert q.opened[-1] == (SAGA, 600) and q.seeks[-1] == 890
+    hear(q, 'Part 3', 10, start=880)
+    assert place(q, SAGA) is None  # the book's own end: finished
+
+
+def test_a_cue_books_first_part_is_a_part_as_the_others_are(q2):
+    """docs/manual/guide.html: a chapter you select plays from its start, and becomes your position after 30 seconds.
+    The first part starts where the file does, which makes it no plain file."""
+    q = saga(q2)
+    hear(q, 'Part 2', 100)
+    hear(q, 'Part 1', 20)
+    assert place(q, SAGA) == 700  # 20 s of Part 1 are no place yet
+    hear(q, 'Part 1', 100)
+    assert place(q, SAGA) == 100
+    q.folder('/mnt/mmc/Audiobooks/Saga')
+    q.pick_file('Part 1')
+    q.play_for(8)
+    assert q.opened[-1] == SAGA and q.seeks == [] and q.elapsed() == 8  # from its start, not from the place
+
+
+def test_the_first_chapter_picked_as_a_book_starts_is_where_it_plays(q2):
+    """The book's place would take it from its first seconds to where it was left (resume_poll): not once the user has
+    picked the chapter there."""
+    files, tags = music_card()
+    tags[NOVEL]['seconds'] = 3 * 3600
+    q = q2(files, tags)
+    Ffmpeg(q, CHAPTERS)
+    q.update()
+    q.disk.files[RESUME_FILE] = struct.pack('<2I', file_key(NOVEL.encode()), 3060).ljust(8 * O['RESUME_SLOTS'], b'\0')
+    q.folder('/mnt/mmc/Audiobooks/Novel')
+    q.pick_file('Novel.m4b')
+    chapters(q)
+    q.tap('Opening')
+    q.play_for(8)
+    assert q.seeks == [0] and q.elapsed() == 8
+
+
+def test_the_long_recording_playing_picked_again_goes_on_from_its_second(q2):
+    """Its row in View Queue leaves it playing; its row in another list starts that list on it, then takes it back."""
+    files, tags = music_card()
+    dawn = ALPHA + '01 Dawn.flac'
+    tags[dawn]['seconds'] = 45 * 60
+    q = q2(files, tags)
+    q.update()
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(0, 1)  # the hold menu's Shuffle All Songs: View Queue is Up Next
+    q.call('player_seek_time', 20 * 60)
+    q.play_for(5)
+    q.hold_playing(QA['QUEUE'])
+    # Now Playing as it is: playback_np's context is laid out for the device's 32-bit pointers, so navigate can't read it
+    q.fw.mock('navigator_switch_to_with_context', lambda name, *_: q.pages.append(C.string_at(name).decode()))
+    q.tap('\u25b6 Dawn')
+    q.play_for(3)
+    assert q.opened == [dawn] and q.seeks == [20 * 60] and q.elapsed() == 20 * 60 + 8 and q.pages[-1] == 'playing_page'
+    q.folder(ALPHA[:-1])
+    q.pick_file('01 Dawn.flac')
+    q.play_for(3)
+    assert q.opened == [dawn, dawn] and q.seeks[1:] == [20 * 60 + 8] and q.elapsed() > 20 * 60 + 8
