@@ -692,7 +692,8 @@ void pod_text(int i) {
 }
 
 /* A paused Crossfeed takes its turn at the remembered level before cycling again. */
-static int channel_step(int i) {
+int channel_step(int i) {
+    pod_settings();
     if (i == POD_WIDTH_MODE || i == POD_DYNAMICS) {
         if (!save_channel(i, (pod_value(i) + 1) % pod_choices(i))) return 0;
         crossfeed_sync();

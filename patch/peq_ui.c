@@ -6,6 +6,9 @@
 extern int stock_eq_trampoline(int mode);
 int peq_chained __attribute__((
     section(".scratch"))); /* a peq_stock_eq since hciplayer connected: the filter is in */
+/* Sound Panel remembers the last switch on this output. Off by itself names neither EQ. */
+static int last_eq __attribute__((section(".scratch")));
+static int panel_hold __attribute__((section(".scratch")));
 /* All calls, including restored playback, instantiate the replacement even in bypass.
  * Afterwards the flag only drives the status-bar EQ icon (systembar_showface @0x545570): on
  * while 3EQ or PEQ is. */
@@ -16,6 +19,7 @@ int peq_stock_eq(int mode) {
     eq_state s;
     eq_load(&s);
     g_equalizer_flag = s.mode != EQ_OFF;
+    if (s.mode) last_eq = s.mode;
     return result;
 }
 
@@ -234,6 +238,7 @@ void eq_output(const char *key) {
     int slot = eq_read(to, &next, &fails);
     if (!slot) return;
     fails = 0;
+    sound_eq_close();
     if (!eq_file(&now)) return;
     if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
@@ -245,6 +250,7 @@ void eq_output(const char *key) {
      * A failed save is the same at the next boot; RAM moves on either way, as staying would file
      * the new EQ over the old slot at the next pass. */
     owner_set(key);
+    last_eq = next.mode;
     if (ui.page) {
         page_load();
         if (!ui.timer) ui.timer = timer_add(render, 0, 1);
@@ -766,6 +772,17 @@ static const char *apply(int on) {
     return error;
 }
 
+/* The panel and card apps both leave the editor open on its current tab. */
+static int switch_eq(eq_state *s, int preset) {
+    if (!eq_commit(s)) return 0;
+    if (ui.page) {
+        if (preset) ui.dirty = ui.channel = 0; /* another preset: none of the open band's */
+        page_load();
+        if (!ui.timer) ui.timer = timer_add(render, 0, 1);
+    }
+    return 1;
+}
+
 /* A card app's EQ (addon_eq.c): p, if not 0, into the PEQ and playing, as Apply from Simple's
  * Presets (3EQ goes off); else mode, EQ_PEQ or EQ_OFF, as Advanced's switch. An open EQ page
  * follows (page_load): p replaces the draft and its unapplied edits, which are the page's alone
@@ -782,13 +799,7 @@ const char *eq_set(const peq_preset *p, int mode) {
     if (p) s.peq = *p, s.peq.bypass = 0, mode = EQ_PEQ;
     s.mode = mode;
     s.hold = 0;
-    if (!eq_commit(&s)) return "Couldn't save the EQ";
-    if (ui.page) {
-        if (p) ui.dirty = ui.channel = 0; /* another preset: none of the open band's */
-        page_load();
-        if (!ui.timer) ui.timer = timer_add(render, 0, 1);
-    }
-    return 0;
+    return switch_eq(&s, p != 0) ? 0 : "Couldn't save the EQ";
 }
 
 static void load(eq_state *s);
@@ -1685,20 +1696,46 @@ void peq_page_replace(widget_t *old) {
     window_manager_close_window_force(window_manager(), old);
 }
 
-void peq_presets(widget_t *top) {
-    if (ui.page) {
-        if (ui.page == top && ui.from_simple) {
-            action((void *)(long)BACK, 0);
+static int shortcut_ready(widget_t *top) {
+    if (!ui.page) return 1;
+    e3_done();
+    /* The save page can hold output choices without a band edit, even under Now Playing. */
+    if (!ui.edit && !ui.dirty && !e3.dirty && ui.screen == HOME) return 1;
+    shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
+    return 0;
+}
+
+/* A short press restores the last mode on this output. An Off file has no
+ * mode to restore after a restart, so use its saved Advanced curve. Only an
+ * explicit preset pick recalls output settings. */
+void sound_eq_toggle(widget_t *top) {
+    if (!shortcut_ready(top)) return;
+    eq_state s;
+    if (eq_edit(&s)) {
+        int mode = g_equalizer_flag ? s.mode : EQ_OFF;
+        s.mode = mode ? EQ_OFF : last_eq ? last_eq : EQ_PEQ;
+        s.hold = mode == EQ_3;
+        if (switch_eq(&s, 0)) {
+            if (mode) last_eq = mode;
+            panel_hold = s.hold;
             return;
         }
-        e3_done();
-        /* The save page can hold output choices without a band edit, even under Now Playing. */
-        if (ui.edit || ui.dirty || e3.dirty || ui.screen != HOME) {
-            shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
-            return;
-        }
-        if (ui.page != top) peq_page_replace(ui.page);
     }
+    shortcut_notice(top, tr("Switch failed; EQ unchanged"));
+}
+
+void sound_eq_close(void) {
+    if (panel_hold) peq_boot(); /* release Simple's comparison preamp as its page does */
+    panel_hold = 0;
+}
+
+void peq_presets(widget_t *top) {
+    if (ui.page == top && ui.from_simple) {
+        action((void *)(long)BACK, 0);
+        return;
+    }
+    if (!shortcut_ready(top)) return;
+    if (ui.page && ui.page != top) peq_page_replace(ui.page);
     ui.origin = top;
     ui.origin_tab = ui.tab;
     if (ui.page) {

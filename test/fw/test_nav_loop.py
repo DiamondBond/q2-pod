@@ -4900,7 +4900,7 @@ def test_centre_return_cancels_the_hold_and_toggles_quick_settings_after_both_re
 
 
 @pytest.mark.parametrize('value, page', [(15, b'systemset/sysset_page'), (16, b'playset/playset_page'),
-                                         (17, b'playset/equalizer_page'),
+                                         (17, b'playset/equalizer_page'), (22, b'dialog/sortselect_dialog'),
                                          (7, b'localmusic/playlist_page'), (13, b'systemset/sleepshutdown_page')])
 def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
     keys = Input(fw, stock_bytes)

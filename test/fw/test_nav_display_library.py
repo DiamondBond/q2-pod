@@ -602,7 +602,7 @@ FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 
 
 @pytest.mark.parametrize('saved, app, picked', [(None, b'', 'None'), (14, b'', 'Quick Settings'),
                                               (15, b'', 'System Settings'),
-                                              (17, b'', 'EQ Presets'), (18, b'', 'Cycle Crossfeed'),
+                                              (22, b'', 'Sound Panel'), (17, b'', 'EQ Presets'), (18, b'', 'Cycle Crossfeed'),
                                               (19, b'', 'Toggle Surround'), (20, b'', 'Toggle Width Mode'), (21, b'', 'Cycle Dynamics'),
                                               (16, b'', 'Playback Settings'), (7, b'', 'Playlists'),
                                               (11, b'', 'None'), (0, b'snake', 'Snake'), (10, b'', 'None'),
@@ -614,7 +614,7 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
     ui.click(button_of(page.view(), 'Shortcut Gesture'))
-    names = ['Quick Settings', 'System Settings', 'Playback Settings', 'EQ Presets', 'Cycle Crossfeed',
+    names = ['Quick Settings', 'System Settings', 'Playback Settings', 'Sound Panel', 'EQ Presets', 'Cycle Crossfeed',
              'Toggle Surround', 'Toggle Width Mode', 'Cycle Dynamics'] + FIXED + ['alpha', 'Snake']
     assert page.title() == 'Centre+Return'
     assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
@@ -622,7 +622,7 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
 
 
 @pytest.mark.parametrize('pick, value, app', [('Quick Settings', 14, None), ('System Settings', 15, None),
-                                               ('EQ Presets', 17, None), ('Cycle Crossfeed', 18, None),
+                                               ('Sound Panel', 22, None), ('EQ Presets', 17, None), ('Cycle Crossfeed', 18, None),
                                                ('Toggle Surround', 19, None), ('Toggle Width Mode', 20, None), ('Cycle Dynamics', 21, None),
                                                ('Playback Settings', 16, None), ('Sleep Timer', 13, None),
                                                ('None', 11, None), ('Snake', 0, b'snake')])

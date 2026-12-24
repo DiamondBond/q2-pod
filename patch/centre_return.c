@@ -12,6 +12,7 @@ enum {
     SURROUND,
     WIDTH_MODE,
     DYNAMICS,
+    SOUND_PANEL,
     TARGETS
 };
 static const char *const actions[] = { N_("Quick Settings"),    N_("System Settings"),
@@ -34,7 +35,11 @@ int centre_return_target(void) {
 
 int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const char **chosen) {
     int s = centre_return_target();
-    for (int i = QUICK; i < TARGETS; ++i) pick_row(view, s == i, tr(actions[i - QUICK]), press, i);
+    for (int i = QUICK; i < SOUND_PANEL; ++i) {
+        /* First among the sound shortcuts, last in config.ini so the IDs stay put. */
+        if (i == PRESETS) pick_row(view, s == SOUND_PANEL, tr("Sound Panel"), press, SOUND_PANEL);
+        pick_row(view, s == i, tr(actions[i - QUICK]), press, i);
+    }
     *chosen = app;
     return s;
 }
@@ -57,9 +62,11 @@ void centre_return_open(widget_t *top, int target) {
         if (tk_strcmp(page, "sysset_page")) navigator_to("systemset/sysset_page");
     } else if (target == PLAYBACK) {
         if (tk_strcmp(page, "playset_page")) navigator_to("playset/playset_page");
-    } else if (target == PRESETS)
+    } else if (target == SOUND_PANEL)
+        sound_panel_open(top);
+    else if (target == PRESETS)
         peq_presets(top);
-    else if (target >= CROSSFEED && target < TARGETS) {
+    else if (target >= CROSSFEED && target < SOUND_PANEL) {
         static const unsigned char channel[] = { POD_CROSSFEED, POD_SURROUND, POD_WIDTH_MODE,
                                                  POD_DYNAMICS };
         channel_shortcut(top, channel[target - CROSSFEED]);
