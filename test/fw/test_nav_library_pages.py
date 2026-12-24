@@ -1701,13 +1701,15 @@ def test_another_window_s_end_leaves_the_heart(fw, ui, song, mcl, st):
     assert st('rate_win', C.c_void_p).value == heart.win and ui.pending('rate_tick')
 
 
+@pytest.mark.parametrize('kept', [4, 0])
 @in_fork
-def test_five_hearts_are_a_my_fav_through_the_heart_s_own_click(fw, ui, song, mcl):
-    heart = Heart(fw, ui, song, mcl, kept=4)
+def test_five_hearts_are_a_my_fav_through_the_heart_s_own_click(fw, ui, song, mcl, kept):
+    heart = Heart(fw, ui, song, mcl, kept=kept)
     log = (C.c_long * 3)()
     stock_stub(FAV_CLICK, 0, log)
     heart.hold()
-    heart.key(KEY_NEXT)
+    for _ in range(5 - kept):
+        heart.key(KEY_NEXT)
     heart.key(KEY_CENTER)
     assert list(log[:2]) == [Heart.CTX, 0]  # stock's toggle, with its own context
     assert heart.kept() == 0 and heart.copy_due()  # 5 is My Fav's, not kept here
@@ -1722,6 +1724,17 @@ def test_fewer_hearts_on_a_my_fav_take_it_out(fw, ui, song, mcl):
     heart.key(KEY_PREV)
     heart.key(KEY_CENTER)
     assert log[0] == Heart.CTX and heart.kept() == 4
+
+
+@in_fork
+def test_a_tap_on_the_heart_goes_to_the_card_s_copy(fw, ui, song, mcl):
+    """docs/internals.md: the copy on the card names My Fav's songs too; a tap changes no rating kept here."""
+    heart = Heart(fw, ui, song, mcl)
+    log = (C.c_long * 3)()
+    stock_stub(FAV_CLICK, 0, log)
+    ui.handler(heart.heart, EVT_POINTER_DOWN)()
+    ui.handler(heart.heart, EVT_CLICK)()
+    assert log[0] == Heart.CTX and heart.kept() == 0 and heart.copy_due()
 
 
 @in_fork
@@ -1823,6 +1836,18 @@ def test_a_rating_that_cannot_be_written_says_so(fw, ui, song, mcl):
     heart.key(KEY_NEXT)
     heart.key(KEY_CENTER)
     assert ui.toasts == ['Rating not saved'] and heart.kept() == 2 and heart.badge() == '2'
+
+
+@in_fork
+def test_a_favourite_lowered_while_the_rating_can_t_be_kept_stays_one(fw, ui, song, mcl):
+    heart = Heart(fw, ui, song, mcl, fav=True)
+    log = (C.c_long * 3)()
+    stock_stub(FAV_CLICK, 0, log)
+    heart.files.fail_rename = True
+    heart.hold()
+    heart.key(KEY_PREV)
+    heart.key(KEY_CENTER)
+    assert ui.toasts == ['Rating not saved'] and heart.kept() == 0 and not any(log)  # stock's toggle not asked
 
 
 # An album's rating, from the queue menu of an artist's albums.
@@ -1950,6 +1975,24 @@ def test_an_album_s_fifth_heart_is_its_songs_my_fav(fw, ui, song, st, qm, was, k
     key(win, KEY_CENTER)
     assert [(a[0], a[1]) for _, a in fw.calls('batch_add_file')] == [(0xf001, 0xf00a)] * added
     assert len(fw.calls('deleteMusicFromFav')) == removed
+
+
+@pytest.mark.parametrize('leave', ['return', 'not saved'])
+def test_an_album_s_hearts_turned_to_and_not_kept_change_nothing(fw, ui, song, st, qm, leave):
+    """docs/internals.md: Return closes unsaved; a failed write puts the slot back and says so."""
+    files = Files(fw)
+    win, ids = album_menu(fw, ui, song, st, qm)
+    track = song(b'/m/y/1.flac', album=b'Y')
+    fw.mock('getMusicByAlbumAndSonger', lambda *_: ui.deques[fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value]
+            .append(track) or 0)
+    assert fw.fn('rate_show', C.c_int, C.c_void_p, C.c_int, C.c_int, C.c_uint)(win, 4, 1, 0xa1b0) == 1
+    files.fail_rename = leave == 'not saved'
+    key = fw.fn('rate_key', C.c_int, C.c_void_p, C.c_uint)
+    key(win, KEY_NEXT)
+    key(win, KEY_RETURN if leave == 'return' else KEY_CENTER)
+    assert ui.toasts == ([] if leave == 'return' else ['Rating not saved'])
+    assert fw.fn('rate_kept', C.c_int, C.c_int, C.c_uint)(1, 0xa1b0) == 0 and ALBUM_RATINGS not in files.files
+    assert not fw.calls('batch_add_file')
 
 
 def test_an_album_no_longer_under_the_picker_is_not_rated(fw, ui, song, st, qm):
