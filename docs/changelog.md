@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.0.9**:
+  - In **Cover Flow**, hold **Play/Pause** on a cover and choose **Random Album** to jump to another cover without changing the sort order or interrupting playback.
+  - **Cover Flow** also finds pictures named `front`, `albumart`, `album` or `artwork` in a single-album folder and accepts `.jpeg` alongside `.jpg`, `.png` and `.webp`. For albums already showing a grey disc, use **Refresh Cover Flow**.
   - In [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls), set **Centre + Return** to open **EQ Presets**, cycle **Crossfeed** or toggle **Realistic Surround**. Picking a preset takes you back to your screen with its name. Switching effects shows which one paused or resumed.
   - [**Pinned App**](https://diamondbond.github.io/q2-pod/guide/#home-screen) can put **Apps**, **Games** or **App Store** on Home. Apps and Games open on the left in Split where the theme supports it.
   - On Home, highlight your **Shortcut** or **Pinned App** and hold **Play/Pause** to change it.

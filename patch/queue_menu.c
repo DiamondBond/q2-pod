@@ -60,7 +60,8 @@ enum {
     QA_SAVE_QUEUE,
     QA_START_RANGE,
     QA_ADD_RANGE,
-    QA_CANCEL_RANGE
+    QA_CANCEL_RANGE,
+    QA_RANDOM_ALBUM
 };
 #define QA_CHOICE 100 /* a choice's row 0 (qm_open), past every QA_* */
 
@@ -466,6 +467,8 @@ static int qm_run(const void *unused) {
     } else if (r && a == QA_SORT) {
         qm.qm_choice = QM_SORTS;
         qm_open(0);
+    } else if (a == QA_RANDOM_ALBUM) {
+        if (r) coverflow_random_album(1);
     } else if (r && (a == QA_FAV || a == QA_UNFAV)) {
         if (a == QA_FAV) /* tags a folder file as batch-select's Add to My Fav does */
             qm_select(), batch_add_file(cls, 0xf00a, qm_list(), P(p_vector_select_record, 0), 0);
@@ -799,6 +802,7 @@ static int qm_open(const void *info) {
         acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
     }
     if (range && !marked) acts[n++] = QA_START_RANGE;
+    if (qm.qm_kind == QM_COVERALBUM && coverflow_random_album(0)) acts[n++] = QA_RANDOM_ALBUM;
     unsigned orders_n;
     int order;
     if (qm_orders(&orders_n, &order)) acts[n++] = QA_SORT; /* last: the list's, not the album's */
@@ -829,7 +833,8 @@ static int qm_open(const void *info) {
                                         N_("Save Queue as Playlist"),
                                         N_("Start Selection"),
                                         N_("Add Selection to Playlist"),
-                                        N_("Cancel Selection") };
+                                        N_("Cancel Selection"),
+                                        N_("Random Album") };
     char rated[128];
     /* stock sortselect row styles */
     int painted = own_hold(), pitch = painted ? theme()->page_row : QM_ROW;

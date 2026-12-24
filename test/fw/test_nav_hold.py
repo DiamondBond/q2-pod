@@ -2055,22 +2055,45 @@ def test_a_cover_s_menu_reads_its_cover_through_the_blink(hold, recs, ui, fw):
     slide = C.create_string_buffer(0x100)
     cf.slide, cf.albums = C.addressof(slide), hold.deques.new([album])
     hold.open_menu()
+    assert 'Random Album' not in ui.rows(hold.view())
     assert hold.dialog in ui.stack and fw.fn('qm_record', C.c_void_p)() == album  # the menu on top: the cover still
 
 
 LIBRARY_SORTS = ['Album', 'Artist', 'Year', 'Recently Added', 'Most Played', 'Random']
 
 
-def on_a_cover(hold, recs, ui, fw, scoped=0):
-    """Cover Flow on two covers, the second at the centre, its hold menu open."""
+def on_a_cover(hold, recs, ui, fw, scoped=0, centre=1):
+    """Cover Flow on two covers, its hold menu open. An artist or Ratings has one extra card."""
     albums = [recs(path=f'/mnt/mmc/Music/{a}', album=a, artist='The Beatles', kind=4, id_=i + 7) for i, a in enumerate('ab')]
     cf = cover_flow(fw, ui, 1)  # COVERS
     cf.scoped = scoped
-    hold.slide = C.create_string_buffer(0x100)
-    struct.pack_into('<i', hold.slide, O['SLIDE_INDEX'], 1)
-    cf.slide, cf.albums = C.addressof(hold.slide), hold.deques.new(albums)
+    cf.slide, cf.albums = ui.child(cf.page, 'slide_menu'), hold.deques.new(albums)
+    for _ in range(len(albums) + bool(scoped)):
+        ui.child(cf.slide, 'image')
+    C.c_int.from_address(cf.slide + O['SLIDE_INDEX']).value = centre
     hold.hold()
     return cf, hold.menu()
+
+
+@pytest.mark.parametrize('scoped, centre', [(0, 0), (0, 1), (1, 1), (2, 0)])
+def test_random_album_moves_only_the_cover(hold, recs, ui, fw, scoped, centre):
+    hold.now_playing([song(recs, i) for i in range(3)])
+    fw.mock('slide_menu_item_width', lambda *_: 110)
+    cf, rows = on_a_cover(hold, recs, ui, fw, scoped, centre)
+    assert 'Random Album' in rows
+    albums, queue, files = list(hold.deques[cf.albums]), list(hold.deques[hold.queue]), hold.card.files.copy()
+    hold.pick('Random Album')
+    assert ui.top() == cf.page and not ui.toasts
+    assert [(a[0], a[1]) for _, a in fw.calls('slide_menu_set_value')] == [(cf.slide, 1 - centre)]
+    assert hold.deques[cf.albums] == albums and hold.card.files == files and not cf.resort
+    assert hold.deques[hold.queue] == queue and hold.mcl.pos == 1 and not fw.calls('mclLoadPlayList')
+
+
+def test_random_album_ignores_a_cover_that_changed_under_the_menu(hold, recs, ui, fw):
+    cf, _ = on_a_cover(hold, recs, ui, fw)
+    C.c_int.from_address(cf.slide + O['SLIDE_INDEX']).value = 0
+    hold.pick('Random Album')
+    assert ui.top() == cf.page and not fw.calls('slide_menu_set_value')
 
 
 def test_a_cover_s_sort_lists_the_library_s_orders_and_saves_the_one_picked(hold, recs, ui, fw):

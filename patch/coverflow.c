@@ -106,6 +106,21 @@ static void *centred(widget_t *page, int playlists) {
     return cf.albums && i < deque_size(cf.albums) ? deque_at(cf.albums, i) : 0;
 }
 void *coverflow_album(widget_t *page) { return centred(page, 0); }
+
+/* An album's hold menu asks first, then picks. Draw from the other albums in this view,
+ * leaving the order alone and the extra cards out of the draw. */
+int coverflow_random_album(int pick) {
+    unsigned n = cf.albums ? deque_size(cf.albums) : 0;
+    if (n < 2 || !covers_live()) return 0;
+    if (!pick) return 1;
+    if (th.on) coverflow_wheel_land();
+    int from = I(cf.slide, SLIDE_INDEX), to = (int)rand_below(n - 1);
+    if (to >= from) ++to;
+    carousel_glide(cf.slide, (from - to) * stride_of(cf.slide), 0, 0);
+    widget_invalidate_force(cf.slide, 0);
+    return 1;
+}
+
 /* The playlist a hold is on (queue_menu.c), its container record, a copy of the list's */
 void *coverflow_playlist(widget_t *page) { return centred(page, 1); }
 

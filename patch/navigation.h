@@ -323,6 +323,7 @@ void scrobble_pair(char *key, char *secret);
 int lastfm_link(void *ctx, event_t *event);
 extern void *coverflow_tracks(widget_t *page);
 extern void *coverflow_album(widget_t *page);
+extern int coverflow_random_album(int pick);
 extern const unsigned char *coverflow_sorts(unsigned *n, int *now);
 extern void coverflow_sort_pick(int sort, void *r);
 extern const char *sort_text(int sort);

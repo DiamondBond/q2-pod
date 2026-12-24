@@ -607,12 +607,13 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
       <tr><td>Move quickly</td><td>Turn quickly. The speed increases to 20 albums a second, and the Album and Artist sorts go by first letter, shown large. Turn slowly to go album by album.</td></tr>
       <tr><td>Rate, queue or add an album to favourites</td><td>Hold Play/Pause on it. You can also go to the album’s artist.</td></tr>
+      <tr><td>Find a random album</td><td>Hold Play/Pause on a cover and select <b>Random Album</b>. A different album moves to the middle. Playback and the sort order stay the same.</td></tr>
       <tr><td>Change the sequence</td><td>Hold Play/Pause on a cover. Select <b>Sort</b>, the last row, then the sequence. The cover stays in the middle.</td></tr>
     </tbody>
   </table>
   <ul>
     <li><b>Sequence:</b> by album title, without a first “The”, “A” or “An”. <b>Sort</b> changes it, in the options of a cover or in <a href="#cfset">Cover Flow settings</a>.</li>
-    <li><b>Artwork:</b> embedded art first, then a <code>cover</code> or <code>folder</code> image (<code>.jpg</code>, <code>.png</code> or <code>.webp</code>) in the album folder, or a grey disc. The Q2 does not use the image of a folder with more than one album.</li>
+    <li>Cover Flow tries embedded art first. In a single-album folder it also looks for <code>cover</code>, <code>folder</code>, <code>front</code>, <code>albumart</code>, <code>album</code> or <code>artwork</code> with <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code> or <code>.webp</code>. A grey disc means no cover was found.</li>
     <li><b>Audiobooks</b> do not show: albums of <code>.m4b</code> files, or albums in <code>Audiobooks/</code>.</li>
     <li><b>Go to Album</b> in a song’s options opens its album in Cover Flow.</li>
   </ul>

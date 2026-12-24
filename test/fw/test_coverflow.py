@@ -1721,13 +1721,13 @@ def test_build_art_a_hung_ffmpeg_leaves_no_marker_so_the_next_open_retries(fw):
     assert hung.killed and art(0xabc) not in card.files
 
 
-BESIDE = ('cover.jpg', 'folder.jpg', 'cover.png', 'folder.png', 'cover.webp', 'folder.webp')
+BESIDE = tuple(f'{name}.{ext}' for name in ('cover', 'folder', 'front', 'albumart', 'album', 'artwork')
+               for ext in ('jpg', 'jpeg', 'png', 'webp'))
 
 
-def test_build_art_an_album_whose_every_file_hangs_costs_one_budget_not_seven(fw):
-    """Six cover files beside the track and the track itself, each hanging ffmpeg, were seven 10 s runs, 70 s, all
-    of which a join after Cover Flow's close waited out: the album has one FF_WAIT_MS for all of them, so one run
-    starts and is killed, and the later names start none (each is still looked at)."""
+def test_build_art_an_album_whose_every_file_hangs_costs_one_budget(fw):
+    """All folder images and the track share one FF_WAIT_MS. One run starts and is killed, and the later
+    names start none (each is still looked at)."""
     g = api(fw)
     card = Card(fw, {'/m/a.mp3': b'', **{'/m/' + n: b'x' for n in BESIDE}})
     builder(fw, card)  # stock decodes none of them
@@ -1834,7 +1834,7 @@ def test_build_art_a_cancelled_worker_writes_no_marker(fw):
 
 
 def test_player_cover_with_every_candidate_hanging_holds_its_lock_one_budget(fw):
-    """Now Playing's art runs under stock's g_playcover_mutex, which Cover Flow's worker waits for: six hanging cover
+    """Now Playing's art runs under stock's g_playcover_mutex, which Cover Flow's worker waits for: hanging cover
     files and the track are one FF_WAIT_MS in all."""
     g = api(fw)
     Card(fw, {'/m/a.flac': b'', **{'/m/' + n: b'x' for n in BESIDE}})
@@ -1881,13 +1881,27 @@ def test_build_art_embedded_art_is_the_cache_file(fw):
     assert card.files[art(0xabc)] == b'art' and art(0xabc, '.tmp') not in card.files
 
 
-def test_build_art_the_image_beside_the_track_is_next(fw):
+@pytest.mark.parametrize('name', BESIDE)
+def test_build_art_the_image_beside_the_track_is_next(fw, name):
     g = api(fw)
-    card = Card(fw, {'/m/a.mp3': b'', '/m/folder.png': b'x'})
+    card = Card(fw, {'/m/a.mp3': b'', '/m/' + name: b'x'})
     builder(fw, card, thumb=True)
     j = job(b'/m/a.mp3')
     g.build_art(r(j))
     assert card.files[art(0xabc)] == b'art'
+
+
+def test_build_art_existing_names_take_priority_over_the_new_ones(fw):
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b'', '/m/folder.webp': b'x', '/m/front.jpg': b'y', '/m/cover.jpeg': b'z'})
+    builder(fw, card)
+
+    def stock(src, dst, *_):
+        card.files[C.string_at(dst).decode()] = card.files[C.string_at(src).decode()]
+        return 1
+    fw.mock('toolsThumbSpecCover', stock)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert card.files[art(0xabc)] == b'x'
 
 
 def test_build_art_a_folder_too_long_for_its_cover_s_path_lends_no_file(fw):
@@ -1902,7 +1916,7 @@ def test_build_art_a_folder_too_long_for_its_cover_s_path_lends_no_file(fw):
 
 def test_build_art_a_shared_folder_s_cover_is_not_this_album_s(fw):
     g = api(fw)
-    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': b'x'})
+    card = Card(fw, {'/m/a.mp3': b'', **{'/m/' + name: b'x' for name in BESIDE}})
     builder(fw, card, thumb=True, ff=0)
     j = job(b'/m/a.mp3', shared=1)
     g.build_art(r(j))
@@ -2235,7 +2249,8 @@ def test_player_cover_a_folder_image_kept_from_stock_goes_to_ffmpeg(fw, head, re
     refuse it and show the folder's back.jpg instead; a small one is stock's, with no process."""
     g = api(fw)
     player_rig(fw)
-    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/m/back.jpg': jpeg(0xc0, 600, 600), '/d.ff': b'jpg'})
+    card = Card(fw, {'/m/a.mp3': b'', '/m/cover.jpg': head, '/m/back.jpg': jpeg(0xc0, 600, 600),
+                     '/m/front.jpg': jpeg(0xc2, 3000, 3000), '/d.ff': b'jpg'})
     builder(fw, card, ff=0)
     finder(fw, card)
     assert g.coverflow_player_cover(b'/m/a.mp3', b'/d', 240, 240) == 1
