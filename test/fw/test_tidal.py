@@ -9,7 +9,7 @@ import re
 import pytest
 
 import host
-from conftest import O, Deques, Files, Game, claim, dir_readdir, high_halves, in_fork, libc, stock_stub
+from conftest import O, Deques, Files, Game, Rows, block, claim, dir_readdir, high_halves, in_fork, libc, stock_stub
 from test_headset import source  # a source app the owner
 from test_streaming import Td
 
@@ -633,6 +633,50 @@ def test_a_second_song_while_the_app_starts_waits_without_starting_it_again(fw, 
     assert w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run'] and w.slept == 100000 and w.played == [b'http://127.0.0.1/d.flac']
 
 
+@in_fork
+def test_a_streamed_song_started_arms_the_move_to_the_next(fw, queue, mcl):
+    """As stock's stream thread leaves it (docs/internals.md, Stream mode: URL queues): Now Playing's online tick goes on
+    to the next song at the end only once transposition is set. Dropped for a later start, it leaves that alone."""
+    w, armed = Wake(fw, queue, mcl, running=True), fw.var('transposition', C.c_ubyte)
+    dropped, job = w.start(1), w.start(2)
+    armed.value = 0
+    w.run(dropped)
+    assert armed.value == 0 and w.played == []
+    w.run(job)
+    assert armed.value == 1 and w.played == [b'http://127.0.0.10/c.flac']
+
+
+@in_fork
+def test_a_card_song_in_an_app_s_queue_plays_offline_where_a_streamed_one_stops(fw, queue, mcl):
+    """A synced song is on the card: it needs no link, and mclStartPlayer plays its file once this answers 1."""
+    w = Wake(fw, queue, mcl, running=True)
+    fw.mock('networkGetConnectStatus', lambda *_: 0)
+    row = C.create_string_buffer(0x60)
+    C.c_void_p.from_buffer(row, O['REC_TIDAL_ID']).value = queue.string('app:1:1')
+    C.c_void_p.from_buffer(row, O['REC_PATH']).value = queue.string('/mnt/mmc/Jellyfin/b.flac')
+    queue.deques[queue.handle].append(C.addressof(row))
+    mcl.pos = len(WAKE)
+    start = fw.fn('ringnav_tidal_track', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)
+    assert start(0, 0, 0, 0) == 1 and not w.jobs and list(w.log)[:1] == [1] and not fw.calls('mclStop')
+    mcl.pos = 1
+    assert start(0, 0, 0, 0) == 0 and not w.jobs  # no link: stock's own answer, and nothing starts
+
+
+@pytest.mark.parametrize('tidal_id, kind', [('app:1:0', 2), ('12345', 4), (None, 4)])
+@in_fork
+def test_an_app_s_cover_is_fetched_as_a_url_and_tidal_s_own_as_tidal_s(fw, queue, tidal_id, kind):
+    """player_set_coverinfo's type (tidal.c app_coverinfo): 2 is a URL, 4 an image id for Tidal's server and session."""
+    log = (C.c_ulonglong * 3)()
+    stock_stub(int(re.findall(r'#define player_set_coverinfo \(\(.*\)(0x[0-9a-f]+)u\)', (host.ROOT/'patch/tidal.c').read_text())[0], 16),
+               0, log)
+    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
+    if tidal_id:
+        queue.row(tidal_id)
+    row = queue.deques[queue.handle][0] if tidal_id else None
+    fw.fn('app_coverinfo', C.c_int, C.c_char_p, C.c_char_p, C.c_int, C.c_void_p)(b'cover', b'Song', 4, row)
+    assert log[2] & 0xffffffff == kind and C.string_at(log[0]) == b'cover'
+
+
 def test_a_url_queue_takes_web_urls_and_card_paths_alone(fw):
     """A server's line reaches stock's player as a URL or as a card path, nothing else (the rule a Stream mode
     playlist's lines pass in addon.c); a cover is fetched by stock's curl thread, so it is a web URL or none."""
@@ -694,6 +738,84 @@ def test_the_song_playing_is_told_only_for_the_latest_queue_that_asked(fw, mcl, 
     assert at() == -1
     au.now, mcl.type = 1, 0xf001  # a local queue: its records are never an app's
     assert at() == -1
+
+
+class Sent(Rows):
+    """What app_urls_play hands to Now Playing (playing_page, which copies it at once): each song's record, and the
+    song it starts at."""
+    def __init__(self, fw):
+        super().__init__(fw)
+        self.fw, self.start, self.songs = fw, None, []
+        fw.mock('navigator_to_with_context', self.open)
+
+    def open(self, name, ctx, *_):
+        assert C.string_at(name) == b'playing_page'
+        self.start = C.c_int.from_address(ctx + 8).value
+        self.songs = [bytearray(C.string_at(r, 0x60)) for r in self[C.c_void_p.from_address(ctx).value]]
+
+    def holds(self, at, **want):
+        """Each field of song at given in want, as the record has it (None: no string). Its pointers are a 32-bit word
+        apart, so the next field's took a pointer's high half here: a block of want's size, made now, lends its own."""
+        got = {}
+        for field, text in want.items():
+            low = C.c_uint.from_buffer(self.songs[at], O['REC_' + field]).value
+            got[field] = C.string_at(block(self.fw, text or b'') >> 32 << 32 | low) if low else None
+        return got == want
+
+
+FOUR = [b'https://x/%c.flac\t%c' % (c, c - 32) for c in b'abcd']
+
+
+@pytest.mark.parametrize('header, start', [
+    (b'#Q2URLS/1\tstart=2', 2), (b'#Q2URLS/1\tnow=1\tstart=3', 3), (b'#Q2URLS/1\tstart=1\r', 1), (b'#Q2URLS/1', 0),
+    (b'#Q2URLS/1\tstart=4', 0), (b'#Q2URLS/1\tstart=-1', 0), (b'#Q2URLS/1\tstart=99999', 0)])
+def test_a_url_queue_starts_at_the_song_its_header_names(fw, header, start):
+    """The song pressed in the app's list. One the queue hasn't got is its first; a song's own text is no header."""
+    sent = Sent(fw)
+    assert urls_play(fw, Files(fw), [FOUR[0] + b' start=3', *FOUR[1:]], header=header) == 1
+    assert sent.start == start and len(sent.songs) == 4
+
+
+def test_a_url_queue_s_line_passed_over_is_not_counted_and_a_long_path_is_passed_over(fw):
+    """docs/librespot.md: a URL of 1,024 bytes or more is no song, and start= counts the songs kept."""
+    sent = Sent(fw)
+    fits = b'https://x/' + b'l' * 1013
+    assert len(fits) == 1023 and urls_play(fw, Files(fw), [fits + b'l\tLong', FOUR[0], b'\tNo URL', fits + b'\tFits', FOUR[1]],
+                                           header=b'#Q2URLS/1\tstart=1') == 1
+    assert len(sent.songs) == 3 and all(sent.holds(i, TITLE=t) for i, t in enumerate((b'A', b'Fits', b'B'))) and sent.start == 1
+    au = fw.var('tidal__au', Au)
+    assert (au.n, au.urls[1]) == (3, fits)
+
+
+def test_a_url_queue_s_records_hold_each_line_s_own_names(fw):
+    """What Now Playing, the lock screen and the app's cover and heart go by. A streamed song has no path, so nothing
+    takes it for a file on the card; a synced one in the queue has its own."""
+    sent = Sent(fw)
+    lines = [b'https://x/a.flac\tSong\tSinger', b'/mnt/mmc/Jellyfin/b.flac\tTwo', b'https://x/c.flac', b'https://x/d.flac\tD\t\tRecord']
+    assert urls_play(fw, Files(fw), lines) == 1 and len(sent.songs) == 4
+    assert sent.holds(0, TIDAL_ID=b'app:1:0', NAME=b'Song', PATH=b'', TITLE=b'Song', ARTIST=b'Singer')
+    assert sent.holds(1, TIDAL_ID=b'app:1:1', NAME=b'Two', PATH=b'/mnt/mmc/Jellyfin/b.flac', TITLE=b'Two', ARTIST=None)
+    assert sent.holds(2, TIDAL_ID=b'app:1:2', NAME=b'Unknown', PATH=b'', TITLE=b'Unknown', ARTIST=None)
+    assert sent.holds(3, TITLE=b'D', ALBUM=b'Record')
+    assert {C.c_int.from_buffer(r, O['REC_TYPE']).value for r in sent.songs} == {8}  # a song, not a folder
+
+
+@pytest.mark.parametrize('header', [b'#Q2STATIONS/1\tstart=0', b'#EXTM3U', b'#Q2URLS/', b''])
+def test_a_file_that_is_no_url_queue_plays_nothing(fw, header):
+    sent = Sent(fw)
+    assert urls_play(fw, Files(fw), FOUR, header=header) == 0 and sent.start is None and not fw.var('tidal__au', Au).n
+
+
+def test_a_url_queue_past_256_kb_or_5000_songs_keeps_its_whole_lines_alone(fw):
+    """The file is read to 256 KB: the line cut there would be a song with a cut URL."""
+    sent = Sent(fw)
+    line = b'https://x/' + b'l' * 989 + b'\tT\n'  # 1,002 bytes: the limit falls within the 262nd
+    assert urls_play(fw, Files(fw), [line[:-1]] * 300) == 1
+    assert len(sent.songs) == ((256 << 10) - len(b'#Q2URLS/1\n')) // len(line) == 261
+    assert fw.var('tidal__au', Au).urls[260] == line[:-3]
+    assert urls_play(fw, Files(fw), [b'https://x/a'] * 5001) == 1 and len(sent.songs) == 5000
+    Files(fw, {'/tmp/q2-b.urls': b'#Q2URLS/1\nhttps://x/a\nhttps://x/b'})  # a short file's last line is whole without its end
+    assert free_stubbed(lambda: fw.fn('app_urls_play', C.c_int, C.c_char_p)(b'/tmp/q2-b.urls')) == 1 and len(sent.songs) == 2
 
 
 def test_a_full_card_streams_without_a_download(fw):
