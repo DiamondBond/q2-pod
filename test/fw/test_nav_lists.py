@@ -235,6 +235,7 @@ def ui(fw):
         C.memset(a, 0, 1)
     C.memset(O['SCAN_DONE'], 0, 4)
     fw.var('g_backlight_status', C.c_ubyte).value = 1
+    fw.mock('stock_keyup_trampoline', lambda *_: 0)  # unlocked, so stock accepts the release
     yield Ui(fw)
     for a, b in zip(STOCK_BYTES + [O['SCAN_DONE']], saved):
         C.memmove(a, b, len(b))
@@ -602,8 +603,9 @@ def test_a_new_page_on_top_cancels_the_click(fw, ui):
 def chosen(fw, ui, page, row):
     """The user's pick on page: the wheel to row, then the page's paint."""
     paint(fw, page)
-    while page.selected < row:
+    while (before := page.selected) < row:
         key(fw, ui, KEY_NEXT, ui.now + SLOW)
+        assert page.selected > before
     paint(fw, page)
     return page
 
