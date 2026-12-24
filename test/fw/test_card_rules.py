@@ -37,7 +37,8 @@ FAV_CLICK = 0x540488  # Now Playing's heart: stock's My Fav toggle (ratings.c ra
 EVERY = theme_file(b'page playing_page', b'hide img_cover', b'move scrlabel_title 10 20', b'size label_ipod_album 100 30',
                    b'color scrlabel_title #f2f3f5', b'playing lock centred', b'playing icons keep', b'move slide_indicator1 80 2',
                    b'size scroll_lrc 300 140', b'color view_info #123456', b'move visualizer 35 0',
-                   b'font scrlabel_artist 30', b'volume font 22', b'hide slider_play', b'page saverscreen_page', b'hide clock_time',
+                   b'font scrlabel_artist 30', b'align scrlabel_title right', b'volume font 22', b'hide slider_play',
+                   b'page saverscreen_page', b'hide clock_time',
                    b'move img_slide 5 9', b'page home_page', b'hide btn_playing', b'text btn_folder Albums',
                    b'font btn_settings 24', b'homeart 12 jgj', b'battery inside')
 
@@ -650,6 +651,27 @@ def test_widget_colour_requires_a_playing_label_and_six_hex_digits(fw, line):
     assert fw.fn('card_rules_used', C.c_int)() == 0
 
 
+@pytest.mark.parametrize('layout, opt_in', [(0, b''), (1, b'playing lock centred'), (2, b'playing icons keep'), (1, b'')])
+def test_alignment_applies_to_each_playing_label_in_the_chosen_layout(page, layout, opt_in):
+    labels = [name for (pg, _), name, acts, *_ in ROWS if pg == 0 and 'CR_FONT' in acts]
+    words = [b'left', b'center', b'right']
+    lines = [b'align ' + name.encode() + b' ' + words[i % 3] for i, name in enumerate(labels)]
+    p = page(opt_in, b'align scrlabel_title right', *lines, b'align scrlabel_title bad', NPCENTRED=layout)
+    for i, name in enumerate(labels):
+        for state in ('normal', 'focused', 'disable'):
+            want = words[i % 3] if not layout or opt_in else None
+            assert p.ui.prop(p.w[name], f'style:{state}:text_align_h'.encode()) == want
+    assert not p.ui.shown[p.w[QUALITY]]
+
+
+@pytest.mark.parametrize('line', [b'align img_cover right', b'align missing center', b'align scrlabel_title middle',
+                                  b'align scrlabel_title right ', b'align  scrlabel_title left',
+                                  b'page home_page\nalign btn_folder left', b'page saverscreen_page\nalign clock_date right'])
+def test_bad_alignment_or_a_label_outside_now_playing_sets_no_rule(fw, line):
+    parse(fw, rules(line))
+    assert fw.fn('card_rules_used', C.c_int)() == 0
+
+
 def test_font_is_held_to_the_labels_height(page):
     p = page(b'font scrlabel_title 60', b'font scrlabel_artist 9', b'font label_playtime 120')
     px = {name: {k: p.ui.ints.get((p.w[name], k)) for k in (b'style:normal:font_size', b'style:focused:font_size',
@@ -678,6 +700,20 @@ def test_minimal_capitals_follow_the_albums_rules(fw, page, lines, want):
     canvas = Canvas(fw)
     fw.fn('navigation__paint_caps', None, C.c_void_p, C.c_void_p)(p.w['view_album'], C.addressof(canvas.raw))
     assert {(y, px) for _, y, px in canvas.drawn} == ({want} if want else set())
+
+
+@pytest.mark.parametrize('align, x', [(b'left', 196), (b'center', 253), (b'right', 311)])
+def test_minimal_aligns_short_albums_and_scrolls_long_ones_from_the_left(fw, page, st, align, x):
+    p = page(b'align label_ipod_album ' + align)
+    canvas = Canvas(fw)
+    paint = fw.fn('navigation__paint_caps', None, C.c_void_p, C.c_void_p)
+    for title, start in [('Blue', x), ('A much longer album title', 196)]:
+        p.ui.set_text(p.w['label_ipod_album'], title)
+        canvas.drawn.clear()
+        paint(p.w['view_album'], C.addressof(canvas.raw))
+        assert canvas.drawn[0][0] == start
+        assert len(canvas.drawn) == min(len(title), 13)
+        assert (st.np_over > 0) == (len(title) > 13)
 
 
 def test_minimals_album_capitals_use_the_final_widget_colour(fw, page, st):

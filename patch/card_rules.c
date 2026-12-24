@@ -1,5 +1,5 @@
 /* A card theme's widget rules (docs/internals.md, Themes: Card themes): a Q2 Theme Studio file's
- * page, hide, move, size, font, color, text and volume font lines, read in card_theme_parse's pass
+ * page, hide, move, size, font, align, color, text and volume rules, in card_theme_parse's pass
  * as the Studio's reader reads them, card_widgets.inc standing in for its catalogue; applied as Now
  * Playing and the lock screen open, and at each layout of Home, under a theme that takes
  * a card theme's look (card_theme_load drops them under any other). And its homeart line, Home's
@@ -8,6 +8,7 @@
 #include "navigation.h"
 
 enum {
+    CR_ALIGN = 0, /* takes CR_FONT and stores the choice separately from the flags */
     CR_HIDE = 1,
     CR_MOVE = 2,
     CR_SIZE = 4,
@@ -28,7 +29,7 @@ static const struct {
 #define ROWS (sizeof rows / sizeof *rows)
 #define ART 0 /* rows[ART], the art: its glyph and spinner follow it */
 #define POS 6 /* rows[POS], label_ipod_pos, which ends at More's x */
-enum { QUALITY = 7, ELAPSED, REMAIN, PLAY_BAR, VOL_BAR, DOTS, LYRICS, INFO, VIS };
+enum { ALBUM = 3, QUALITY = 7, ELAPSED, REMAIN, PLAY_BAR, VOL_BAR, DOTS, LYRICS, INFO, VIS };
 /* rows[i]'s box on the set the theme boots: label_ipod_pos's 3 px narrower off the ipod set, on the
  * one other set a theme with card colours runs on (tools/theme.py: Compact's, its bar 4 px shorter,
  * More 3 px left). The theme's, not st.geom: the parse runs in settings_read, before theme_boot
@@ -40,6 +41,7 @@ static const short *box_of(unsigned i) {
     return i >= ELAPSED && i <= VOL_BAR ? page_c : rows[i].box;
 }
 static const char *const pages[] = { "playing_page", "saverscreen_page", "home_page" }; /* CARD_* */
+static const char *const aligns[] = { "left", "center", "right" }; /* cr.align is one-based */
 /* rows[HOME] on: Home's main list, in HOME_ROWS' order */
 #define HOME (ROWS - 8)
 /* Room for either layout's Home picture. */
@@ -52,7 +54,7 @@ static const char *const pages[] = { "playing_page", "saverscreen_page", "home_p
  * picture's number (0: refused), url its name. vol_px: volume font's px, 0 none. All zero: no
  * rules. */
 static struct {
-    unsigned char flags[ROWS], font[ROWS], page, arts, art[24], shown, vol_px;
+    unsigned char flags[ROWS], font[ROWS], align[ROWS], page, arts, art[24], shown, vol_px;
     short box[ROWS][4], secs;
     char words[ROWS - HOME][41], url[sizeof ART_URL];
     unsigned slot, ink[ROWS];
@@ -138,14 +140,15 @@ static void hold_size(unsigned i, int v[2]) {
  * page: SECONDS a whole number held to 3..600, KINDS 1 to 24 of j (a JPEG) and g (a GIF, never
  * read), the turns going over the j letters, each keeping its number among them all.
  * theme_motion_words (fade, blink, grow, motion) and theme_pictures_words (playing slide, cover
- * spin) see each line first. Q2 Pod's color W #rrggbb gives a Now Playing label its own ink, and
- * its volume font PX, 8 to 28, on any page, is the volume readout's size. */
+ * spin) see each line first. Now Playing labels take color W #rrggbb and align W left|center|right.
+ * The volume font PX, 8 to 28, on any page, is the volume readout's size. */
 void card_rule_line(const char *q) {
     static const struct {
         char verb[6];
         unsigned char words, act;
-    } verbs[] = { { "hide", 2, CR_HIDE }, { "move", 4, CR_MOVE },   { "size", 4, CR_SIZE },
-                  { "font", 3, CR_FONT }, { "color", 3, CR_COLOR }, { "text", 3, CR_TEXT } };
+    } verbs[] = { { "hide", 2, CR_HIDE },  { "move", 4, CR_MOVE },   { "size", 4, CR_SIZE },
+                  { "font", 3, CR_FONT },  { "color", 3, CR_COLOR }, { "text", 3, CR_TEXT },
+                  { "align", 3, CR_ALIGN } };
     const char *w[8] = { 0 };
     unsigned n[8] = { 0 }, k = 0;
     for (const char *p = q;; ++p) {
@@ -177,10 +180,17 @@ void card_rule_line(const char *q) {
         if ((act == CR_TEXT ? k < 3 : k != verbs[j].words) || !is(w[0], n[0], verbs[j].verb))
             continue;
         unsigned takes = act == CR_SIZE ? CR_SIZE | CR_MOVE : act; /* a size on a row that moves */
+        if (act == CR_ALIGN) takes = CR_FONT;
         while (i < ROWS && (rows[i].page + 1 != cr.page || !(rows[i].acts & takes) ||
                             !is(w[1], n[1], rows[i].name)))
             ++i;
         if (i == ROWS) return;
+        if (act == CR_ALIGN) {
+            if (rows[i].page != CARD_PLAYING) return;
+            for (unsigned a = 0; a < sizeof aligns / sizeof *aligns; ++a)
+                if (is(w[2], n[2], aligns[a])) cr.align[i] = (unsigned char)(a + 1);
+            return;
+        }
         if (act == CR_COLOR) {
             unsigned c = card_colour(w[2], "#");
             if (c) cr.ink[i] = 0xff000000u | c, cr.flags[i] |= CR_COLOR;
@@ -220,7 +230,7 @@ void card_rules_clear(void) {
 int card_rules_used(void) {
     st.card_rules = cr.vol_px || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
-        if (cr.flags[i] | cr.font[i]) st.card_rules |= 1 << rows[i].page;
+        if (cr.flags[i] | cr.font[i] | cr.align[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
     return st.card_rules | card_home;
 }
@@ -404,9 +414,9 @@ void card_rules_apply(widget_t *win, int page) {
     for (unsigned i = 0; i < ROWS; ++i) {
         if (i == VOL_BAR || i == LYRICS || i == VIS || (shared && i < DOTS)) continue;
         unsigned f = cr.flags[i];
-        int px = cr.font[i];
-        widget_t *w =
-            (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
+        int px = cr.font[i], al = cr.align[i];
+        widget_t *w = (f || px || al) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1)
+                                                              : (void *)0;
         if (!w) continue;
         if (i == DOTS) {
             apply_dots(win, w, shared);
@@ -443,6 +453,12 @@ void card_rules_apply(widget_t *win, int page) {
             widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, bottom - h), ww, h);
         }
         font(w, px);
+        if (al) {
+            widget_set_prop_str(w, "style:normal:text_align_h", aligns[al - 1]);
+            widget_set_prop_str(w, "style:focused:text_align_h", aligns[al - 1]);
+            widget_set_prop_str(w, "style:disable:text_align_h", aligns[al - 1]);
+            if (i == ALBUM) widget_set_prop_int(w, "_card_align", al);
+        }
         /* A label over playing.png can have a different background from the page. */
         if (f & CR_COLOR) text_ink(w, cr.ink[i], INK_BUTTON);
         if (f & (CR_MOVE | CR_SIZE) && rows[i].acts & CR_SHOW) widget_set_visible(w, 1, 0);

@@ -1868,10 +1868,18 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
         int room = I(a, W_W) - NP_CAPS_INSET;
         /* Minimal paints the capitals itself, so take text_ink's final colour from the label. */
         unsigned ink = rules ? (unsigned)widget_get_prop_int(a, "_final", 0) : 0;
-        unsigned raw = ui_ink_raw(st.raw_ink | !!ink);
-        st.np_over = draw_spaced(canvas, widget_get_text(a), I(a, W_X) + NP_CAPS_INSET - st.np_off,
-                                 I(a, W_Y) + (I(a, W_H) - px) / 2, px,
-                                 RGBA(ink ? ink & 0xffffff : NP_ALBUM_RGB), room + st.np_off) -
+        unsigned raw = ui_ink_raw(st.raw_ink | !!ink),
+                 color = RGBA(ink ? ink & 0xffffff : NP_ALBUM_RGB);
+        const unsigned *s = widget_get_text(a);
+        int x = I(a, W_X) + NP_CAPS_INSET, y = I(a, W_Y) + (I(a, W_H) - px) / 2;
+        int align = rules ? widget_get_prop_int(a, "_card_align", 0) : 0;
+        /* Minimal draws the album itself. Only centre and right need the width up front. */
+        if (align > 1 && !st.np_off) {
+            int width = draw_spaced(canvas, s, x, y, px, color, -1) - SUDO_TRACK;
+            int gap = room - NP_CAPS_INSET - width;
+            if (gap > 0) x += align == 2 ? gap / 2 : gap;
+        }
+        st.np_over = draw_spaced(canvas, s, x - st.np_off, y, px, color, room + st.np_off) -
                      SUDO_TRACK - room;
         ui_ink_raw(raw);
         canvas_set_clip_rect(canvas, old);
