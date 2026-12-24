@@ -8,7 +8,7 @@ import ctypes as C
 import pytest
 
 import host
-from conftest import O, dir_readdir, in_fork
+from conftest import O, dir_readdir, fnv1a, in_fork
 from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, appearance, boot, controls, dark, lit
 from test_netupdate import JOB_LANG, SH_OK, Sh, Sw, apps
 
@@ -1238,6 +1238,51 @@ def test_missing_card_or_damaged_backup_never_prompts_or_restarts(saved):
         assert said[-1] == 'SD card unavailable'
     assert CONFIRM not in q.dialogs and q.flash.files[CONFIG] == PREFS + PERSONAL
     assert not q.fw.calls('stock_reboot_trampoline')
+
+
+class Option(C.Structure):  # settings_backup.c's: a key, its section and how many values it has
+    _fields_ = [('key', C.c_char_p), ('section', C.c_int), ('count', C.c_int)]
+
+
+def altered(q, key, value):
+    """The backup on the card with key's value changed and its checksum made right again, as a sound file has it."""
+    keys, sums = (Option * 256)(), (C.c_uint * 10)()  # each layout's own start of the checksum
+    q.fw.fn('settings_backup__options', None, C.c_void_p, C.c_void_p)(keys, sums)
+    data = bytearray(q.flash.files[BACKUP])
+    kept, words = int.from_bytes(data[4:8], 'little'), len(data) // 2 - 4  # an odd count of values is padded
+    end, start = next((8 + 2 * n, s) for n in (words, words - 1) for s in sums if fnv1a(data[8:8 + 2 * n], s) == kept)
+    at = 8 + 2 * [k.key for k in keys].index(key)
+    data[at:at + 2] = (value + 1).to_bytes(2, 'little')
+    data[4:8] = fnv1a(data[8:end], start).to_bytes(4, 'little')
+    return bytes(data)
+
+
+@pytest.mark.parametrize('key, good, bad', [(b'MONO', 3, 4), (b'RESUMEMIN', 25, 27), (b'RESUMEMIN', 0, 15), (b'NIGHTFROM', 2359, 2160),
+                                            (b'WHEELSENSITIVITY', 90, 95), (b'WHEELSENSITIVITY', 10, 0),
+                                            (b'XFADESEC', 1, 0), (b'NIGHTFROM', 0, 2360)])
+def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, good, bad):
+    q, said = saved
+    files = q.flash.files
+    exported, before = files[BACKUP], files[CONFIG]
+    files[BACKUP] = altered(q, key, bad)
+    q.tap('Import Settings')
+    assert said[-1] == 'No valid settings backup' and files[CONFIG] == before and CONFIRM not in q.dialogs
+    assert not q.fw.calls('stock_reboot_trampoline')
+    files[BACKUP] = exported
+    files[BACKUP] = altered(q, key, good)
+    q.tap('Import Settings')
+    assert b'%s=%d\n' % (key, good) in files[CONFIG] and len(q.fw.calls('stock_reboot_trampoline')) == 1
+
+
+@pytest.mark.parametrize('line', [b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993'])
+def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
+    q, said = saved
+    files = q.flash.files
+    assert files[CONFIG].count(b'MONO=3\n') == 1
+    files[CONFIG] = files[CONFIG].replace(b'MONO=3\n', line + b'\n')
+    before = files.copy()
+    q.tap('Export Settings')
+    assert said[-1] == 'Could not export settings' and files == before
 
 
 @pytest.mark.parametrize('action', ['Import Settings', 'Export Settings'])
