@@ -475,6 +475,16 @@ def test_bad_new_files_do_not_hide_the_usable_logo_studio_or_app(fw):
     assert all(card.files[k] == v for k, v in files.items())
 
 
+def test_a_good_new_logo_and_studio_file_win_over_the_old_folder_s(fw):
+    """docs/internals.md#card-layout: readers prefer a usable copy under .q2."""
+    old, new = jpeg(320, 375), jpeg(320, 375) + b'new'
+    studio = b'q2theme 1\naccent 112233\nend\n'
+    card = Volume(fw, {ROOT + b'Q2Pod/boot/boot-logo.jpg': old, POD + b'boot/boot-logo.jpg': new,
+                       ROOT + b'Q2Pod/theme.txt': b'q2theme 1\naccent 445566\nend\n', POD + b'theme.txt': studio})
+    fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
+    assert card.files[b'/mnt/data/boot-logo.jpg'] == new and card.files[b'/mnt/data/q2pod-theme'] == studio
+
+
 def test_empty_hidden_cache_and_tag_leave_the_offline_store_usable(fw):
     old = POD + b'sources.list'
     legacy_tag = POD + b'apps/foo.tag'

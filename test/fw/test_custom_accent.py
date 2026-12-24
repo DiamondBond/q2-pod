@@ -9,7 +9,7 @@ import host
 from conftest import Config, Files, O, rgba
 from test_card_theme import scheme
 from test_card_theme_colors import ratio
-from test_nav_display_library import Ui, appearance, button_of, free, picks, readings, writes
+from test_nav_display_library import Ui, appearance, button_of, free, pick, picks, readings, remember_looks, theme_of, theme_picker, writes
 from test_nav_paint import Canvas, bitmaps, image_add, px, strings  # noqa: F401
 from test_nav_painters import Page, text_ink
 
@@ -167,6 +167,22 @@ def test_each_key_restores_its_own_input_including_zero(fw, look):
     ui.click(button_of(picker, 'Tidal'))
     ui.click(button_of(picker, 'Custom'))
     assert preview(fw)[0] == rgb and writes(fw) == [(SLOTS[look], 2)]
+
+
+def test_a_custom_accent_comes_back_with_its_theme(fw):
+    """docs/changelog.md: each theme remembers its accent, though another on its base has mixed a colour since."""
+    mixed = 0x3a7bd5
+    mine = {k: b'%d' % v for k, v in saved('MINIMAL_ACCENT', mixed).items()}
+    disk = Files(fw, {INI: config({'THEME': 0})})
+    ui, page, _ = theme_picker(fw, **mine)
+    values = remember_looks(fw, **mine)
+    shown = scheme(fw)[0][0]
+    pick(ui, page, theme_of(2))
+    values.update({k.encode(): b'%d' % v for k, v in saved('MINIMAL_ACCENT', 0x112233).items()})
+    pick(ui, page, theme_of(0))
+    assert fw.fn('accent', C.c_int)() == CUSTOM and scheme(fw)[0][0] == shown
+    kept = dict(line.split('=') for line in disk.files[INI].decode().splitlines() if '=' in line)
+    assert {k: kept[k] for k in mine} == {k: str(v) for k, v in saved('MINIMAL_ACCENT', mixed).items()}
 
 
 def test_wheel_grid_and_exact_hex_in_both_halves_and_auto(fw, st):
