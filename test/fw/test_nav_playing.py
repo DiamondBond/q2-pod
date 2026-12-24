@@ -1830,6 +1830,16 @@ def test_a_scrub_ends_by_itself_after_its_time_and_seeks(fw, ui, now, st):
     assert st.scrub == 0 and now.seeks() == [now.sec + O['SCRUB_STEP']]
 
 
+def test_each_tick_gives_a_scrub_its_whole_time_again(fw, ui, now):
+    """Counted from the scrub's start, it would seek in the middle of a turn longer than that."""
+    scrub(now)
+    begun, = ui.due('scrub_expire')
+    ui.now += 300
+    now.key(KEY_NEXT)
+    again, = ui.due('scrub_expire')
+    assert again != begun and ui.timers[again][2] == O['SCRUB_MS']
+
+
 def test_another_track_drops_the_scrub_without_a_seek(fw, ui, mcl, now, st):
     scrub(now)
     ui.now += 300

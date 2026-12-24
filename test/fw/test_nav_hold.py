@@ -1004,6 +1004,24 @@ def test_a_dark_held_next_seeks_the_song_and_a_press_still_skips(fw):
     assert len(fw.calls('stock_keyup_trampoline')) == 2 and len(fw.calls('player_seek_time')) == 1
 
 
+@pytest.mark.parametrize('ended', [False, True])
+def test_a_dark_hold_seeks_the_song_it_began_on_and_never_the_next(fw, mcl, recs, ended):
+    """The song ends under the held button: its target says nothing of the next one, which keeps its own start."""
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([recs(path='/m/1.flac'), recs(path='/m/2.flac')])
+    fw.var('g_backlight_status', C.c_ubyte).value = 0
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('player_playtime_and_length', lambda sec, total, *_: struct.pack_into('<i', (C.c_char * 4).from_address(sec), 0, 190)
+            or struct.pack_into('<i', (C.c_char * 4).from_address(total), 0, 200))
+    event = C.create_string_buffer(0x40)
+    struct.pack_into('<i', event, EVENT_KEY, KEY_FWD_BTN)
+    long, down, up = (fw.fn(name, C.c_int, C.c_void_p, C.c_void_p) for name in ('ringnav_keylong', 'ringnav_keydown', 'ringnav'))
+    long(None, event)
+    down(None, event)
+    mcl.pos = int(ended)
+    assert up(None, event) == STOP
+    assert [args[0] for _, args in fw.calls('player_seek_time')] == ([] if ended else [195]) and not fw.calls('player_next_music')
+
+
 STAND_IN_LOGS = []  # each stand-in's log: its code writes there at every call, until the child exits
 
 
