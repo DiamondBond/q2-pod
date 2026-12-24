@@ -46,10 +46,10 @@ a.web { color: #2a7fcf; }
 .toc { page: toc; break-before: page; }
 .toc h1 { font: 600 22pt "Open Sans", sans-serif; margin: 0 0 0.3in; color: #1d1d1f; }
 .toc ol { list-style: none; margin: 0; padding: 0 0 0 0.45in; }
-.toc li { display: flex; position: relative; line-height: 1.28; font-size: 9.2pt; }
+.toc li { display: flex; position: relative; line-height: 1.23; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
-.toc li.chap { margin-top: 0.12in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
+.toc li.chap { margin-top: 0.1in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
 .toc li.chap::before { content: attr(data-n); position: absolute; left: -0.45in; width: 0.3in; text-align: right; color: #1d1d1f; font-weight: 600; }
 .toc li.chap .n { color: #222; font-weight: 600; font-size: 9.2pt; padding-top: 1.5pt; }
 .toc li.chap:first-child { margin-top: 0; }
@@ -120,7 +120,7 @@ pre { background: #f1f2f3; padding: 7pt 10pt; font: 8.4pt/1.45 "DejaVu Sans Mono
 p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { break-after: avoid; }
 .toc ol { break-inside: auto; }
 .toc li.chap { break-after: avoid; }
-.pagebreak { break-before: page; }
+.pagebreak { break-before: page; margin-top: 0; }
 </style>
 </head>
 <body>
@@ -151,8 +151,8 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <ol>
     <li class="chap" data-n="1"><a class="t" href="#c1">Q2 Pod Basics</a><span class="n">{{p:c1}}</span></li>
     <li><a class="t" href="#glance">Q2 Pod at a glance</a><span class="n">{{p:glance}}</span></li>
-    <li><a class="t" href="#essentials">The controls</a><span class="n">{{p:essentials}}</span></li>
     <li><a class="t" href="#centre">Sleep, shutdown and restart</a><span class="n">{{p:centre}}</span></li>
+    <li><a class="t" href="#essentials">The controls</a><span class="n">{{p:essentials}}</span></li>
     <li><a class="t" href="#controls">Shortcuts and gestures</a><span class="n">{{p:controls}}</span></li>
     <li><a class="t" href="#ui">Home</a><span class="n">{{p:ui}}</span></li>
     <li><a class="t" href="#menus">Menus and quick settings</a><span class="n">{{p:menus}}</span></li>
@@ -165,10 +165,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#formats">Supported formats</a><span class="n">{{p:formats}}</span></li>
     <li><a class="t" href="#sync-folder">Sync a folder over Wi-Fi</a><span class="n">{{p:sync-folder}}</span></li>
     <li><a class="t" href="#tagging">Music tags</a><span class="n">{{p:tagging}}</span></li>
+    <li><a class="t" href="#larger-card">Move to a larger card</a><span class="n">{{p:larger-card}}</span></li>
     <li><a class="t" href="#card">Files on the microSD card</a><span class="n">{{p:card}}</span></li>
 
     <li class="chap" data-n="3"><a class="t" href="#c3">Play Music</a><span class="n">{{p:c3}}</span></li>
     <li><a class="t" href="#browse">The Library</a><span class="n">{{p:browse}}</span></li>
+    <li><a class="t" href="#search">Search</a><span class="n">{{p:search}}</span></li>
     <li><a class="t" href="#more">More ways to find music</a><span class="n">{{p:more}}</span></li>
     <li><a class="t" href="#cf">Cover Flow</a><span class="n">{{p:cf}}</span></li>
     <li><a class="t" href="#np">Now Playing</a><span class="n">{{p:np}}</span></li>
@@ -176,12 +178,14 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
     <li class="chap" data-n="4"><a class="t" href="#c4">Ratings, Playlists and Shuffle</a><span class="n">{{p:c4}}</span></li>
     <li><a class="t" href="#ratings">Rate songs, albums and artists</a><span class="n">{{p:ratings}}</span></li>
+    <li><a class="t" href="#keep-ratings">Find and keep your ratings</a><span class="n">{{p:keep-ratings}}</span></li>
     <li><a class="t" href="#playlists">Playlists</a><span class="n">{{p:playlists}}</span></li>
     <li><a class="t" href="#manage-playlists">Manage playlists</a><span class="n">{{p:manage-playlists}}</span></li>
     <li><a class="t" href="#import">Import playlists</a><span class="n">{{p:import}}</span></li>
     <li><a class="t" href="#plfiles">Playlist files and pictures</a><span class="n">{{p:plfiles}}</span></li>
     <li><a class="t" href="#shuffle">Shuffle the library</a><span class="n">{{p:shuffle}}</span></li>
     <li><a class="t" href="#queue">The queue, shuffle and repeat</a><span class="n">{{p:queue}}</span></li>
+    <li><a class="t" href="#shuffle-queue">How the queue changes during shuffle</a><span class="n">{{p:shuffle-queue}}</span></li>
 
     <li class="chap" data-n="5"><a class="t" href="#c5">EQ and Sound</a><span class="n">{{p:c5}}</span></li>
     <li><a class="t" href="#eq3">Simple EQ</a><span class="n">{{p:eq3}}</span></li>
@@ -277,6 +281,16 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
+  <h2 id="centre">Sleep, shutdown and restart</h2>
+  <div class="note"><p><span class="label">Sleep and shutdown:</span> In sleep, the screen is off and the music continues. Shutdown stops the Q2. With <b>Standby Limit</b>, a Q2 in sleep can shut down after a time (<a href="#powerset">Power settings</a>).</p></div>
+  <p class="task">If the Q2 does not start, or the screen stays black and no button operates:</p>
+  <ol class="steps">
+    <li>Connect the Q2 to the charger.</li>
+    <li>Hold Centre for 15 seconds, through the shutdown prompt, until the Q2 starts again.</li>
+  </ol>
+  </div>
+
+  <div class="sec">
   <h2 id="essentials" class="pagebreak">The controls</h2>
   <p>In this guide, <b>select</b> means turn the wheel to highlight a row and push Centre. At each →, do the same again. <b>Touch required</b> marks a step that needs the screen.</p>
   <p>Hold Play/Pause on a song, album or playlist for options. Hold Return to open Now Playing. Hold it again to go back. See <a href="#controls">Shortcuts and gestures</a> for button routes to search, ratings and settings.</p>
@@ -305,16 +319,6 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     </tbody>
   </table>
   <p>With <b>Single Press Scrub</b> on (<a href="#settings-controls">Controls</a>), one push on Now Playing starts the scrub. Two pushes put the Q2 to sleep, as on other pages.</p>
-  </div>
-
-  <div class="sec">
-  <h2 id="centre">Sleep, shutdown and restart</h2>
-  <div class="note"><p><span class="label">Sleep and shutdown:</span> In sleep, the screen is off and the music continues. Shutdown stops the Q2. With <b>Standby Limit</b>, a Q2 in sleep can shut down after a time (<a href="#powerset">Power settings</a>).</p></div>
-  <p class="task">If the Q2 does not start, or the screen stays black and no button operates:</p>
-  <ol class="steps">
-    <li>Connect the Q2 to the charger.</li>
-    <li>Hold Centre for 15 seconds, through the shutdown prompt, until the Q2 starts again.</li>
-  </ol>
   </div>
 
   <div class="sec">
@@ -512,6 +516,16 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
+  <h2 id="larger-card">Move to a larger card</h2>
+  <ol class="steps">
+    <li>Finish transfers and close apps. Shut down the Q2 fully before removing or inserting a card. Use a card reader to copy the old card to your computer, including hidden files.</li>
+    <li>Copy the contents to the new card’s root. Keep the same folder names so playlists and ratings still find your songs. Include <code>Q2 Pod Settings.q2</code> if you <a href="#reset">exported settings</a>.</li>
+    <li>Eject the card, put it in the Q2 and start the player. Run <b>Library → Update Library → Scan music now</b>. Try a playlist, check your ratings and play a download before reusing the old card.</li>
+  </ol>
+  <p>To save space you can skip <code>.coverflow/</code> and <code>.sldp/</code>. Keep Rockbox settings in <code>.rockbox/</code> and original playlist pictures in <code>_explaylist_data/</code>. <b>Refresh Cover Flow</b> rebuilds artwork as you browse. Leave at least 16 MB free for Cover Flow. Set download limits in <a href="#stream-config">Streaming Configuration</a>.</p>
+  </div>
+
+  <div class="sec">
   <h2 id="card">Files on the microSD card</h2>
   <p>The root is the first level you see when you open the card. Put these folders there. Capital letters are optional. Keep your music, covers, lyrics and CUE sheets together.</p>
   <table class="paths">
@@ -551,16 +565,6 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p>If you go back to older firmware, restore the card backup you made <a href="#update">before updating</a>. Older firmware may only find files in their original locations.</p>
   </div>
 
-  <div class="sec">
-  <h3>Move to a larger card</h3>
-  <ol class="steps">
-    <li>Finish transfers and close apps. Shut down the Q2 fully before removing or inserting a card. Use a card reader to copy the old card to your computer, including hidden files.</li>
-    <li>Copy the contents to the new card’s root. Keep the same folder names so playlists and ratings still find your songs. Include <code>Q2 Pod Settings.q2</code> if you <a href="#reset">exported settings</a>.</li>
-    <li>Eject the card, put it in the Q2 and start the player. Run <b>Library → Update Library → Scan music now</b>. Try a playlist, check your ratings and play a download before reusing the old card.</li>
-  </ol>
-  <p>To save space you can skip <code>.coverflow/</code> and <code>.sldp/</code>. Keep Rockbox settings in <code>.rockbox/</code> and original playlist pictures in <code>_explaylist_data/</code>. <b>Refresh Cover Flow</b> rebuilds artwork as you browse. Leave at least 16 MB free for Cover Flow. Set download limits in <a href="#stream-config">Streaming Configuration</a>.</p>
-  </div>
-
 </section>
 
 <!-- ============ 3 LISTENING ============ -->
@@ -593,7 +597,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
-  <h3>Search</h3>
+  <h2 id="search">Search</h2>
   <p>In Classic and Classic Modern, turn to <b>Search</b> and push Centre. If there is no Search row, pull down until “Release to search” appears. <b>Touch required</b> for the pull and to change result tabs. Tap the search field, then type by touch or with <a href="#keyboard">Wheel Typing</a>. Search finds songs, artists, albums and genres. Hold Play/Pause on a result to see its options. In Cover Flow, turn quickly to go one letter at a time.</p>
   </div>
 
@@ -700,7 +704,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
-  <h3>Find and keep your ratings</h3>
+  <h2 id="keep-ratings">Find and keep your ratings</h2>
   <ul>
     <li><b>Library → Favourites</b> opens the same list as the Home shortcut. Turn on <a href="#hide">Show in Library → Favourites</a> to see it below <b>Playlists</b>. You can keep a different shortcut on Home.</li>
     <li><b>Library → Ratings</b> shows <b>Top Rated</b> (4 and 5 hearts), <b>Loved</b> (5), <b>All Rated</b> and <b>Disliked</b> (1). A row plays the list from that song. To shuffle a list, hold Play/Pause on it.</li>
@@ -856,7 +860,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
-  <h3>How the queue changes during shuffle</h3>
+  <h2 id="shuffle-queue">How the queue changes during shuffle</h2>
   <ul>
     <li><b>A shuffle plays all songs one time</b> before a song plays again. Each new cycle has a new shuffle.</li>
     <li><b>With shuffle, Now Playing counts the songs in play order</b> (1 of 600, 2 of 600, and so on). Each new cycle starts at 1. With <b>Shuffle</b> from the button on Now Playing, the count starts at 1 when you set Shuffle, start a list or start the Q2. Going back one song lowers the count by one. A random pick with Previous leaves the count unchanged.</li>
