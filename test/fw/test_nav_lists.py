@@ -2866,3 +2866,17 @@ def test_a_source_takes_play_on_every_page_but_while_a_phone_plays_to_the_q2(fw,
     ui.top = ui.widget(kind, ui.wm, (0, 30, 375, 290), name=page)
     assert (key(fw, ui, O['KEY_PLAY']) == STOP) == (not flag)
     assert sent(fw) == ([] if flag else [b'p'])  # the source's Play/Pause, as test_headset.py sends it
+
+
+@pytest.mark.parametrize('button, command', [('KEY_FWD_BTN', b'n'), ('KEY_BACK_BTN', b'b')])
+@pytest.mark.parametrize('page', ['playing_page', 'songs_page'])
+def test_a_source_takes_next_and_previous_too_but_not_a_press_stock_refused(fw, ui, button, command, page):
+    """docs/internals.md: playing or paused, the source owns Play/Pause and the side buttons. A press stock's filter
+    stops (Buttons Lock, dark) is nobody's."""
+    source(fw)
+    ui.top = ui.widget('window', ui.wm, (0, 30, 375, 290), name=page)
+    refused = [STOP]
+    fw.mock('stock_keyup_trampoline', lambda *_: refused.pop() if refused else 0)
+    assert key(fw, ui, O[button]) == STOP and sent(fw) == []
+    assert key(fw, ui, O[button]) == STOP and sent(fw) == [command]
+    assert not fw.calls('next_quick_click') and not fw.calls('prev_quick_click')
