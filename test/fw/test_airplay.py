@@ -300,6 +300,16 @@ def test_a_speaker_stopping_pauses_only_with_the_switch_on_none_connected_and_pl
     assert switch.value == on and pauses() == 0
 
 
+def test_a_speaker_stopping_plays_on_in_balanced_headphones(fw):
+    tap = Tap(fw)
+    switch, pauses = required(fw, 1)
+    fw.var('g_bal_status', C.c_ubyte).value = 1
+    tap.shown(state=CAST_ON, spk=20)
+    tap.status = PLAYING
+    tap.shown(state=CAST_OFF)
+    assert switch.value == 1 and pauses() == 0
+
+
 def test_the_switch_turned_on_while_a_speaker_plays_stays_on(fw):
     tap = Tap(fw)
     switch, _ = required(fw, 0, jack=1)

@@ -65,6 +65,25 @@ def test_the_record_is_written_whole_on_a_change(fw, mcl, records):
     assert look() == record('Playing', 0, 19500, title='02 Moment.flac', track=2)  # written again on Bluetooth's return
 
 
+def test_a_place_picked_while_paused_is_the_car_s_only_until_the_song_plays_on(fw):
+    """btmeta_seek: stock keeps the old second until Play, so the picked one stands in for it, and only till then."""
+    receiver, at = Receiver(fw), {'status': PAUSED, 'sec': 12}
+    fw.mock('mclGetPlayStatus', lambda *_: at['status'])
+    fw.mock('player_playtime_and_length', lambda s, t, *_: C.memmove(s, struct.pack('<i', at['sec']), 4)
+            and C.memmove(t, struct.pack('<i', 200), 4) and 0)
+
+    def told(ms=250, **change):
+        at.update(change)
+        sent = receiver.poll(ms)
+        return sent and [line for line in sent.decode().split('\n') if line.startswith(('status=', 'position='))]
+    assert told() == ['status=Paused', 'position=12000']
+    fw.fn('btmeta_seek', None, C.c_int)(60)
+    assert told() == ['status=Paused', 'position=60000']
+    assert told(status=PLAYING, sec=60) == ['status=Playing', 'position=60000']
+    assert [told(1000, sec=60 + s) for s in range(1, 31)] == [None] * 30  # playing on, as the car counts
+    assert told(sec=20) == ['status=Playing', 'position=20000']  # a jump of the player's own
+
+
 CAR, HOME = '1A:2B:3C:4D:5E:6F', 'AA:BB:CC:DD:EE:FF'
 
 
@@ -223,6 +242,21 @@ def test_the_row_turns_it_on_and_off_for_the_device_connected(fw):
     assert switch(item) == 'switch_on'
     refresh()
     assert not any(ui.text(w) == 'Hide Track Info' for w in view.walk())
+
+
+@pytest.mark.parametrize('saved', [0, 1])
+def test_the_row_opens_as_saved_and_says_when_a_change_can_t_be(fw, saved):
+    from test_nav_painters import click, switch
+    ui, win, view = bluetooth_page(fw)
+    r, said = Receiver(fw, BTH1A2B3C4D5E6F=saved), []
+    links(fw, (3, CAR))
+    r.poll()
+    fw.mock('navigator_to_with_context', lambda page, info, *_: said.append(C.string_at(info + 8)) or 0)
+    fw.mock('write_int_config', lambda *_: -1)
+    item = row(ui, bluetooth_options(fw, ui, win, view), 'Hide Track Info')
+    assert switch(item) == ('switch_on' if saved else 'switch_off') and not said
+    click(ui, item)
+    assert switch(item) == ('switch_on' if saved else 'switch_off') and said == [b'Could not save setting']
 
 
 def test_no_row_without_a_connected_device_s_address(fw):
