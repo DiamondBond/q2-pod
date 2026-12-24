@@ -77,5 +77,6 @@ lampsonlnguyen/q2-poker Poker
 # [Languages]: the lines after it are language packs. [Apps] stays above it for a reader that knows only [Games] and
 # [Apps]; the firmware reads any header but [Games] as apps.
 [Apps]
+DiamondBond/q2-manga Manga
 [Languages]
 DiamondBond/q2-langs Languages
