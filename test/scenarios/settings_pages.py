@@ -1006,7 +1006,7 @@ CONFIG.clear()
 # caption in the theme's tall face at its px (the 20 px style's where it sets none), the line under it in its meta face at
 # its px or 16, each in the row's 375 - 2 * page_x box.
 TIPS_TEXT=re.findall(r'N_\("([^"]+)"\),\s*N_\("([^"]+)"\)',re.search(r'tips\[\]\[2\] = \{(.*?)\n\};',(ROOT/'patch/setup.c').read_text(),re.S)[1])
-assert len(TIPS_TEXT)==10,TIPS_TEXT
+assert len(TIPS_TEXT)==14,TIPS_TEXT
 for tip_theme in theme_builtins():
     for tip,role,px in [(c,'ROLE_TALL',20) for c,_ in TIPS_TEXT]+[(d,'ROLE_META',16) for _,d in TIPS_TEXT]:
         tip_face=('default','bold','classic-light')[tip_theme[f'font[{role}]']]  # theme_fonts.c font_faces

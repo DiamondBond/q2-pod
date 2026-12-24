@@ -44,13 +44,16 @@ static const char *const lines[THEME_ROWS] = {
     N_("Classic with flat Quick Settings and prompts"),
 };
 
-/* The Tips screen's rows, a control or a setting over what it does: the controls the screen does
- * not show (the user guide's "Learn them first" and Centre's double push), then the pocket's
- * settings. test/patch.py checks that each English text fits its row in every theme. */
+/* Setup and About share these tips. test/patch.py checks that each English caption and
+ * detail fits its row in every theme. */
 static const char *const tips[][2] = {
     { N_("Hold Play/Pause"), N_("Options for a song, album or playlist.") },
     { N_("Hold Return"), N_("Opens Now Playing. Hold it again to go back.") },
+    { N_("Press and release Centre + Return"), N_("Opens or closes Quick Settings by default.") },
+    { N_("Controls → Shortcut Gesture"), N_("Choose what Centre + Return does.") },
     { N_("Hold the heart"), N_("On Now Playing: rate the song, 0 to 5 hearts.") },
+    { N_("Highlight Library on Home"), N_("Hold Play/Pause to open Update Library.") },
+    { N_("Shortcut or Pinned App on Home"), N_("Highlight it and hold Play/Pause to change it.") },
     { N_("Pull the Library list down"), N_("Search. In the Classic themes, select Search.") },
     { N_("Swipe down from the top"), N_("Quick Settings. Hold Play/Pause there: volume.") },
     { N_("Push Centre two times"), N_("Screen off. On Now Playing, push one time.") },

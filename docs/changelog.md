@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.0.9**:
+  - Open **Tips** in Setup or **System settings → About** to learn how to use and customise **Centre + Return**. Two new tips show how to open **Update Library** or change your **Shortcut** or **Pinned App** by holding **Play/Pause** on Home.
   - With [**Devices**](https://github.com/DiamondBond/q2-devices) 1.2.0, use a Bluetooth keyboard to type in search boxes and other text fields. The app also adds Bluetooth LE input, more remote buttons and button layouts for DualShock 4 and DualSense controllers.
   - In **Cover Flow**, hold **Play/Pause** on a cover and choose **Random Album** to jump to another cover without changing the sort order or interrupting playback.
   - **Cover Flow** also finds pictures named `front`, `albumart`, `album` or `artwork` in a single-album folder and accepts `.jpeg` alongside `.jpg`, `.png` and `.webp`. For albums already showing a grey disc, use **Refresh Cover Flow**.
