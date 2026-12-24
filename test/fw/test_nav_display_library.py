@@ -1580,6 +1580,19 @@ def test_picking_classic_asks_to_restart_and_saves_its_preset_alone(fw, st, answ
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10)
 
 
+def test_a_theme_left_by_a_restart_keeps_the_same_look_as_one_left_live(fw, st):
+    """docs/changelog.md: each theme remembers its accent, rounded corners and layout."""
+    ui, page, _ = theme_picker(fw, HOME=1, ROUNDED=0, MINIMAL_ACCENT=3, NPCENTRED=2)
+    kept, look = remember_looks(fw), f'LOOK_{MINIMAL}_'.encode()
+    pick(ui, page, theme_of(MODERN))
+    live = kept[look]
+    pick(ui, page, theme_of(MINIMAL))
+    del kept[look]
+    Prompts(fw, 10, st)
+    pick(ui, page, theme_of(CLASSIC))
+    assert fw.calls('stock_reboot_trampoline') and kept[look] == live
+
+
 def test_classic_and_classic_modern_switch_live(fw, st):
     """Classic Modern has Classic's geometry sets, so picking it from Classic asks no restart, and back."""
     cm = next(t for t in THEMES if t['id'] == 'classic-modern')
@@ -1837,6 +1850,31 @@ def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw,
     written = dict(writes(fw))
     assert written['NPCENTRED'] == 2
     assert [written[k] for k in ('HOME', 'ROUNDED', 'TIMETITLE', 'THEME_ACCENT')] == [1, 0, 1, 1]
+
+
+THREE = b'accent #ff0022 Red', b'accent #007733 Green', b'accent #0044cc Blue'
+
+
+@pytest.mark.parametrize('own, at', [((), 0), (THREE, 0), (THREE, 2)])
+def test_an_installed_theme_comes_back_with_the_corners_and_accent_it_was_left_with(fw, st, own, at):
+    """docs/internals.md: the file's own presets apply on the first pick alone."""
+    theme = theme_txt(b'corners 8 2 2', *own)
+    ThemeCard(fw, [('slate', theme)], {PICK: theme})
+    theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', ROUNDED=0, THEME_ACCENT=at)
+    saved = remember_looks(fw, THEME_ID=b'slate', THEME_ACCENT=at)
+    fw.fn('theme_remember', None)()
+    st('rounded').value, saved[b'THEME_ACCENT'] = 1, b'1'  # as another theme left them
+    palette = fw.fn('restart_into', C.c_int, C.c_int, C.c_int, C.c_char_p)(3, COMPACT, b'slate')
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
+    written = [v for k, v in writes(fw) if k == 'ROUNDED']
+    assert written == [0] and [v for k, v in writes(fw) if k == 'THEME_ACCENT'][-1:] == [at]
+
+
+def test_a_theme_without_variants_has_no_variant_row(fw):
+    root = theme_txt()
+    ThemeCard(fw, [('slate', root)], {PICK: root})
+    page = appearance(fw, Ui(fw), THEME=b'4', THEME_ID=b'slate')
+    assert titles(page.view())[:2] == ['Theme', 'Light Mode']
 
 
 @pytest.mark.parametrize('answer', [0, 10])
