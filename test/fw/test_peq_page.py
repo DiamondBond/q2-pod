@@ -1709,7 +1709,8 @@ def test_two_presets_on_the_same_jack_switch_gain_and_stereo_effects_with_the_eq
     simple_presets(p)
     p.click('Manual 01.peq')
     assert p.card.state().peq.bands[0].gain == 2 and shared['/tmp/q2crossfeed'] == 1
-    assert (p.card.state().peq.width_mode, p.card.state().peq.dynamics) == (1, 1)
+    manual = Preset.from_buffer_copy(p.card.files[f'{SAVED}/Manual 01.peq'], 8)
+    assert (manual.width_mode, manual.dynamics) == (1, 1)
     assert ('Q2POD', 'CROSSFEED', 1) in p.config and ('PLAYSET', 'GAIN', 0) in p.config
     assert gain == [(1, 1), (0, 1)]
     simple_presets(p)
@@ -1843,10 +1844,32 @@ def test_apply_straight_after_a_save_takes_the_stereo_settings_just_saved(fw):
     assert not p.config
     p.click('Apply changes')
     s = p.card.state()
-    assert (s.peq.surround, s.peq.width, s.peq.width_mode, s.peq.dynamics) == (2, 8, 2, 3)
+    assert (s.peq.surround, s.peq.width, s.peq.width_mode, s.peq.dynamics) == (2, 8, 0, 0)
     assert set(p.config) == {('Q2POD', 'SURROUND', 1), ('Q2POD', 'STEREOWIDTH', 7),
                              ('Q2POD', 'WIDTHMODE', 1), ('Q2POD', 'DYNAMICS', 2)}
     assert shared['/tmp/q2crossfeed'] == (8 << 3) | 256 | (2 << 9)
+    reopen(p).click('Presets', 'Save editor preset')
+    assert p.captions()[4:7] == ['Width Mode Smart', 'Dynamics High', 'Update Manual 01']
+
+
+def test_only_the_named_preset_needs_a_new_reader_for_smart_and_dynamics(fw):
+    pair = peak(fw, 5)
+    pair.width_mode, pair.dynamics = 2, 3
+    path = f'{SAVED}/Desk.peq'
+    p = page(fw, files={path: b'Q2PEQ02\0' + bytes(pair), f'{OUTPUTS}/usb': saved(state(fw))})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'3.5mm')
+    p.advanced().click('Presets', 'Desk.peq', 'Apply changes')
+    active = p.card.files[ACTIVE]
+    output(b'usb')
+    p.settle()
+    assert (p.ui.draft.width_mode, p.ui.draft.dynamics) == (0, 0)
+    assert p.card.files[path] == b'Q2PEQ02\0' + bytes(pair)
+    assert p.card.files[f'{OUTPUTS}/3.5mm'] == active
+    previous = EqState.from_buffer_copy(active, 8).peq
+    assert previous.bands[0].gain == 5
+    # Older firmware reads all four bytes as the Auto preamp choice.
+    assert C.c_int.from_buffer_copy(previous, Preset.automatic.offset).value == pair.automatic
 
 
 def test_an_import_is_a_copy_that_leaves_the_draft_being_edited_alone(fw):

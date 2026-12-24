@@ -360,8 +360,6 @@ int settings_transfer(void *ctx, event_t *event) {
             toast(tr("Could not import settings"));
     } else {
         int missing = access(BACKUP, 0);
-        if (!missing && confirm_over(tr("Replace the settings backup?"), tr("Replace"), 0) != 10)
-            return 0;
         int ok =
             (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
         /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
@@ -376,6 +374,12 @@ int settings_transfer(void *ctx, event_t *event) {
             b.value[KB_LAYOUT_SLOTS + 1] > 1)
             layout = LAYOUT_CHANNELS;
         if (b.value[CHANNEL_SLOTS] > 1 || b.value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
+        if (ok && !missing) {
+            const char *ask = layout == LAYOUT_DSP
+                                  ? tr("Replace backup?\nOlder versions can't import it.")
+                                  : tr("Replace the settings backup?");
+            if (confirm_over(ask, tr("Replace"), 0) != 10) return 0;
+        }
         unsigned slots = layouts[layout];
         unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
         b.checksum =

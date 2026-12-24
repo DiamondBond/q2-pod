@@ -23,14 +23,19 @@ int peq_stock_eq(int mode) {
     return result;
 }
 
-/* Off's comparison preamp belongs to the open page, which cannot survive a restart. */
-void peq_boot(void) {
+/* Off's comparison preamp belongs to the open page. Tell the player only
+ * after the new level has reached the file it reads. */
+static int end_comparison(int notify) {
     eq_state s;
-    if (eq_load(&s) && s.hold) {
-        s.hold = 0;
-        if (eq_save(&s) && peq_chained) peq_stock_eq(1);
-    }
+    if (!eq_load(&s)) return 0;
+    if (!s.hold) return 1;
+    s.hold = 0;
+    if (!eq_save(&s)) return 0;
+    if (notify) peq_stock_eq(1);
+    return 1;
 }
+
+void peq_boot(void) { end_comparison(peq_chained); }
 
 /* path's state: 1 with what the file holds, -1 with eq_load's defaults when there is none or it
  * holds no record, 0 when it can't be read; one that stays unreadable is set aside at the third try
@@ -239,7 +244,7 @@ void eq_output(const char *key) {
     if (!slot) return;
     fails = 0;
     sound_eq_close();
-    if (!eq_file(&now)) return;
+    if (panel_hold || !eq_file(&now)) return;
     if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
@@ -760,6 +765,9 @@ static const char *apply(int on) {
     eq_state s;
     if (!eq_edit(&s)) return tr("Apply failed; active EQ unchanged");
     s.peq = ui.draft;
+    /* Only named presets need these choices. Older readers of the active
+     * and per-output EQ include both bytes in the Auto preamp word. */
+    s.peq.width_mode = s.peq.dynamics = 0;
     if (on) s.peq.bypass = s.hold = 0;
     if (!s.peq.bypass) s.mode = EQ_PEQ; /* the draft shows On only while PEQ plays */
     if (!eq_commit(&s)) return tr("Apply failed; active EQ unchanged");
@@ -1545,8 +1553,7 @@ static int closed(void *ctx, event_t *event) {
     if (ctx != ui.page) return 0;
     stop_timer(&e3.press);
     e3_flush();
-    eq_state s;
-    if (eq_load(&s) && s.hold && (s.hold = 0, eq_save(&s))) peq_stock_eq(1);
+    end_comparison(1);
     memset(&e3, 0, sizeof e3);
     if (ui.from_simple) ui.tab = ui.origin ? ui.origin_tab : SIMPLE;
     ui.from_simple = 0;
@@ -1631,9 +1638,18 @@ static void page_load(void) {
      * to apply. */
     follow_auto();
     load(&s);
-    ui.named.bypass = ui.draft.bypass;
-    /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; named copies the draft */
-    if (memcmp(&ui.draft, &ui.named, sizeof(ui.named))) ui.applied[0] = 0; /* replaced since */
+    if (ui.applied[0]) {
+        /* Keep the preset's choices for Update while its curve still matches. */
+        ui.draft.width_mode = ui.named.width_mode;
+        ui.draft.dynamics = ui.named.dynamics;
+        ui.named.bypass = ui.draft.bypass;
+        /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding in peq_preset */
+        if (memcmp(&ui.draft, &ui.named, sizeof(ui.named))) {
+            ui.applied[0] = 0;
+            ui.draft.width_mode = s.peq.width_mode;
+            ui.draft.dynamics = s.peq.dynamics;
+        }
+    }
     if (ui.dirty) {
         edits.bypass = ui.draft.bypass; /* live state, as load_draft */
         ui.draft = edits;
@@ -1725,8 +1741,8 @@ void sound_eq_toggle(widget_t *top) {
 }
 
 void sound_eq_close(void) {
-    if (panel_hold) peq_boot(); /* release Simple's comparison preamp as its page does */
-    panel_hold = 0;
+    /* A failed write waits for the next close or output change. */
+    if (panel_hold && end_comparison(peq_chained)) panel_hold = 0;
 }
 
 void peq_presets(widget_t *top) {
