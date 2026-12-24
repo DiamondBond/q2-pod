@@ -342,6 +342,23 @@ def test_failed_tag_write_restores_the_prior_layout_and_saves(fw, installed):
     assert {k: v for k, v in card.files.items() if k.startswith(ROOT)} == saved
 
 
+def test_a_failed_update_leaves_an_app_at_the_root_that_was_about_to_move(fw):
+    """docs/internals.md: the replaced files go back and a folder move is reversed. The old q2app has no relocatable=1."""
+    card = Volume(fw, {SOURCES: b'me/q2-foo Foo\n', OLD + b'q2app': b'name=Foo\n', OLD + b'q2-foo': b'old',
+                       OLD + b'userdata/save': b'mine', POD + b'store/apps/foo.tag': b'1.0', POD + b'store/apps/foo.files': b'.foo/q2-foo\n'})
+    store_net(fw, {**FOO, '.foo/q2app': PORTABLE})
+    s = Store(fw, card)
+    s.run()
+    saved = {k: v for k, v in card.files.items() if k.startswith(ROOT)}
+    card.blocked.add(POD + b'store/apps/foo.tag.tmp')
+    s.click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card"
+    assert {k: v for k, v in card.files.items() if k.startswith(ROOT)} == saved
+    scan(fw)
+    assert ap(fw).n == 1 and ap(fw).a[0].id == b'foo'
+
+
 def test_a_mixed_case_binary_moves_back_to_the_root_after_its_assets(fw):
     class Fat(Volume):
         # Lookups ignore case. find keeps the stored spelling.
