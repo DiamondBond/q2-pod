@@ -158,6 +158,20 @@ HOT void put(unsigned *px, unsigned colour, unsigned cov) {
 /* What dimming washes towards: black, or Light Mode's paper (set per frame). */
 static unsigned cf_paper;
 
+/* The paper under a row of the frame, every pixel's alpha 255 after. Most are in runs whole or
+ * clear, so five at a time: only a group with an edge or a reflection in it takes put. */
+_Static_assert(CF_VIEW_W % 5 == 0, "paper_row's groups");
+static void paper_row(unsigned *p) {
+    unsigned solid = cf_paper | 0xff000000u;
+    for (int x = CF_VIEW_W; x; x -= 5, p += 5) {
+        if ((p[0] & p[1] & p[2] & p[3] & p[4]) >= 0xff000000u) continue;
+        if (!(p[0] | p[1] | p[2] | p[3] | p[4]))
+            p[0] = p[1] = p[2] = p[3] = p[4] = solid;
+        else
+            for (int k = 0; k < 5; ++k) put(p + k, cf_paper, 256);
+    }
+}
+
 /* One texture column (its texels adjacent: coverflow.h's CF_TEXELS) h high (1/256 px) on the
  * horizon at frame column col, its partial end rows by coverage, then its reflection fading out
  * below. */
@@ -248,6 +262,8 @@ void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *te
     column(&f, col, tex, h, bright, inset);
     solid[0] = f.solid_top[col], solid[1] = f.solid_bottom[col];
 }
+/* test/coverflow.py's paper_fuzz: paper_row() alone. */
+void cf_paper_row(unsigned *p, unsigned paper) { cf_paper = paper, paper_row(p); }
 #endif
 
 unsigned short cf_inset[ART_SIZE] __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
@@ -396,11 +412,10 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
      * texels are the screen's BGRA8888 already. */
     for (int y = 0; y < cfs.view_h; ++y) {
         unsigned *p = d + y * pitch;
-        int x = CF_VIEW_W; /* count-down loops, which -Oz keeps tight */
         if (cf_paper) {
-            do put(p, cf_paper, 256), ++p; /* put leaves every pixel's alpha 255 */
-            while (--x);
+            paper_row(p);
         } else {
+            int x = CF_VIEW_W; /* a count-down loop, which -Oz keeps tight */
 #pragma GCC unroll 5
             do *p++ |= 0xff000000u;
             while (--x);

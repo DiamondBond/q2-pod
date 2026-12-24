@@ -5,6 +5,7 @@
   - **Cover Flow** also finds pictures named `front`, `albumart`, `album` or `artwork` in a single-album folder and accepts `.jpeg` alongside `.jpg`, `.png` and `.webp`. For albums already showing a grey disc, use **Refresh Cover Flow**.
   - In [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls), set **Centre + Return** to open **EQ Presets**, cycle **Crossfeed** or toggle **Realistic Surround**. Picking a preset takes you back to your screen with its name. Switching effects shows which one paused or resumed.
   - [**Pinned App**](https://diamondbond.github.io/q2-pod/guide/#home-screen) can put **Apps**, **Games** or **App Store** on Home. Apps and Games open on the left in Split where the theme supports it.
+  - Cover Flow uses less processing time while scrolling with **Light Mode** on.
   - On Home, highlight your **Shortcut** or **Pinned App** and hold **Play/Pause** to change it.
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
   - In Classic and Classic Modern, the cover flying between **Cover Flow** and **Now Playing** is smooth. It looked blocky, most of all with the **Centred** layout.
