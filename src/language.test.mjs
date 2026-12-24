@@ -6,7 +6,7 @@ import { matchLanguage } from './language.mjs';
 const html = readFileSync('index.html', 'utf8');
 const choices = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
 const keys = new Set([...html.matchAll(/data-t="(\w+)"/g)].map((m) => m[1]));
-for (const key of ['synced', 'albums', 'quick', 'advanced']) keys.add(key);
+for (const key of ['home', 'playing', 'synced', 'albums', 'quick', 'advanced']) keys.add(key);
 
 test('the picker and translation files agree', () => {
   assert.equal(choices[0], 'en');
@@ -27,7 +27,7 @@ test('regional preferences, scripts and fallbacks', () => {
 const slots = {
   coverText: 1, eqText: 3, lyricsText: 1, libraryText: 1, streamingText: 1, podcastsText: 1, storeText: 1,
   boot: 1, rockboxText: 1, step1: 1, step3: 1, step4: 1, wifi: 1, backup: 1, stock: 2,
-  recover: 2, setup: 3, review: 1, summary: 1, compare: 2, scope: 1, listen: 1, license: 1,
+  recover: 2, setup: 3, review: 1, summary: 1, compare: 2, scope: 1, license: 1,
 };
 for (const lang of choices.slice(1)) test(lang, () => {
   const words = JSON.parse(readFileSync(`lang/${lang}.json`, 'utf8'));
