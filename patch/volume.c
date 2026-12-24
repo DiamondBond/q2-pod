@@ -103,6 +103,7 @@ static void vol_flat(widget_t *top, canvas_t *canvas, rect_t *area, int level, i
  * since the art's reflection runs under them, and vol_poll (the restore's only way back, so
  * not without it) repaints the page without them: a paint's own invalidate is lost. */
 static void vol_percent(widget_t *top, canvas_t *canvas, int px, int level, int max) {
+    if (px == 1) return; /* volume font 0: hide N%, keep page dots visible */
     unsigned s[4], k; /* "100%" */
     widget_t *dots = widget_lookup(st.np_win, "slide_indicator1", 1);
     if (!dots || !vd.vol_timer) return;
@@ -170,8 +171,10 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         bar = (rect_t){ I(slider, W_X), y + (I(slider, W_H) - bh) / 2, I(slider, W_W), bh };
         text = (rect_t){ 0, ty, I(st.np_win, W_W), I(times, W_H) };
         area = (rect_t){ 0, y, text.w, ty + text.h - y };
-        /* Classic's times share the bar's rows: their boxes, and the bar with its reflection */
-        beside = np_beside();
+        /* Classic's times share the bar's rows: their boxes, and the bar with its reflection.
+         * Opt-in `volume beside` lets moved inline times use speakers and N% over the dots. */
+        beside = np_beside() ||
+                 (card_volume_beside() && st.np_remain && ty < y + (I(slider, W_H) + bh) / 2);
         progress = bar;
         custom = card_rules_vol(&bar, dy) || card_rules_bar_moved();
         if (beside || custom) {
@@ -258,6 +261,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         vol_percent(top, canvas, px, level, max);
         return;
     }
+    if (px == 1) return; /* volume font 0: hide "Volume N" */
     unsigned s[40], k = 0;
     if (np) k = wide_text(s, 32, tr("Volume")), s[k++] = ' ';
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));
