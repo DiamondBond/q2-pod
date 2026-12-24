@@ -12,11 +12,12 @@ import pytest
 
 import host
 from test_btmeta import ARTIST, FILE, record
+from test_video import POLLHUP, POLLIN, PollFd
 from video_host import declared
 
 PLAYER, ADAPTER, MEDIA = '/q2pod/player', '/org/bluez/hci0', 'org.bluez.Media1'
 BUS, OBJECTS = 'org.freedesktop.DBus', 'org.freedesktop.DBus.ObjectManager'
-SIGTERM, SIG_BLOCK, EINTR, POLLIN, POLLHUP = 15, 0, 4, 1, 16
+SIGTERM, SIG_BLOCK, EINTR = 15, 0, 4
 NOTIFY_FD, BUS_FD, RECORD_FD = 5, 6, 7
 # _exit ends the run, as it ends the process; get_args' three strings come among more arguments than a stub takes.
 HARNESS = '''
@@ -71,18 +72,12 @@ class Car:
         self.player, self.refuse, self.asked, self.sent, self.changed, self.queue, self.handler, self.masked = None, None, [], [], [], [], None, False
         self.connected, self.made, self.keep, self.full, self.filter, self.vtable = True, [None], [], None, None, None
         self.unclosed, self.held = 0, set()  # containers open in a message being written, and messages the helper has to release
+        self.unregister = None
         self.rules, self.folder, self.hung_up, self.ended = [], True, False, False
         self.errno, self.errors = C.c_int.from_address(fw.fn('fw___errno_location', C.c_void_p)()), []
-        for name in ('open', 'read', 'inotify_init1', 'inotify_add_watch', 'clock_gettime', 'signal', 'sigprocmask', 'ppoll'):
-            fw.mock(f'fw_{name}', self.kept(getattr(self, name)))
-        for name in ('bus_get_private', 'bus_name_has_owner', 'bus_add_match', 'connection_register_object_path', 'connection_add_filter', 'connection_get_unix_fd',
-                     'connection_read_write_dispatch', 'connection_get_dispatch_status', 'connection_send', 'connection_send_with_reply_and_block',
-                     'connection_get_is_connected', 'error_has_name', 'error_is_set', 'validate_utf8', 'message_new_method_call', 'message_new_method_return',
-                     'message_new_signal', 'message_is_method_call', 'message_is_signal', 'message_has_sender', 'message_get_destination',
-                     'message_get_args', 'message_append_args', 'message_unref', 'message_iter_init', 'message_iter_init_append', 'message_iter_get_arg_type',
-                     'message_iter_get_basic', 'message_iter_next', 'message_iter_recurse', 'message_iter_open_container',
-                     'message_iter_close_container', 'message_iter_append_basic'):
-            fw.mock(f'fw_dbus_{name}', self.kept(getattr(self, name)))
+        for stub in fw.stubs:
+            mock = getattr(self, stub.removeprefix('fw_').removeprefix('dbus_'), None)
+            if callable(mock): fw.mock(stub, self.kept(mock))
 
     def kept(self, mock):
         """mock, its failure kept for the run's end, as ctypes would drop it; the bus goes, so the helper ends."""
@@ -100,6 +95,7 @@ class Car:
         if fd == NOTIFY_FD:
             n, self.fresh = min(self.fresh, 1), 0
             return n or -1
+        assert fd == RECORD_FD
         C.memmove(to, self.record, min(n, len(self.record)))
         return min(n, len(self.record))
 
@@ -126,6 +122,8 @@ class Car:
         assert not self.ended and len(self.seen) < 50, 'it never ends'
         self.seen.append(self.player and dict(self.player))
         assert (n, timeout) == (2, 0), 'it wakes only for a record or the bus'
+        poll = (PollFd * 2).from_address(fds)
+        assert [(p.fd, p.events) for p in poll] == [(NOTIFY_FD, POLLIN), (BUS_FD, POLLIN)]
         if self.steps:
             self.steps.pop(0)()
         notify, bus = POLLIN if self.fresh else 0, POLLHUP if self.hung_up else POLLIN if self.queue or not self.connected else 0
@@ -135,15 +133,16 @@ class Car:
             C.CFUNCTYPE(None, C.c_int)(self.handler)(SIGTERM)
             self.errno.value = EINTR
             return -1
-        C.memmove(fds, struct.pack('<ihhihh', NOTIFY_FD, POLLIN, notify, BUS_FD, POLLIN, bus), 16)
-        return 1
+        poll[0].revents, poll[1].revents = notify, bus
+        return bool(notify) + bool(bus)
 
     def run(self, *steps):
         """The helper from its start to its end: BlueZ's player each time it had nothing left to do, before each step and at the end."""
         self.steps, self.seen = list(steps), []
         self.status = self.fw.fn('mpris_run', C.c_int)()
         if self.errors: raise self.errors[0]
-        assert self.status or not self.held, 'a message it never released'
+        # The last UnregisterPlayer request may be released explicitly or left to process exit.
+        assert self.status or self.held <= {self.unregister}, 'a message it never released'
         return self.seen
 
     # a run's steps
@@ -162,7 +161,10 @@ class Car:
         return step
 
     # the bus
-    def bus_get_private(self, *_): return int(self.connected)
+    def bus_get_private(self, bus, *_):
+        assert bus == 1  # DBUS_BUS_SYSTEM
+        return int(self.connected)
+
     def bus_add_match(self, conn, rule, *_): self.rules.append(dict(re.findall("(\\w+)='([^']*)'", text(rule))))
     def bus_name_has_owner(self, conn, name, *_): return int(self.up and text(name) == 'org.bluez')
     def connection_register_object_path(self, conn, path, vtable, *_): self.vtable = text(path), vtable; return 1
@@ -261,19 +263,24 @@ class Car:
         kind, entries, signature = array
         assert (kind, signature) == ('a', '{sv}')
         for entry in entries:
-            (_, name), (variant, (value,), signature) = entry[1]
-            assert (entry[0], variant, signature) == ('e', 'v', reads.get(name)), f'BlueZ reads no such {name}: {signature}'
+            (key, name), (variant, (value,), signature) = entry[1]
+            assert (entry[0], key, variant, signature) == ('e', 's', 'v', reads.get(name)), f'BlueZ reads no such {name}: {signature}'
             if signature == 'as':
-                assert value[0] + value[2] == signature
+                assert (value[0], value[2]) == ('a', 's') and all(t == 's' for t, _ in value[1])
                 value = [v for _, v in value[1]]
             elif signature == 'a{sv}': value = dict(self.properties(value, self.TAGS))
-            else: value = value[1]
+            else:
+                assert value[0] == signature
+                value = value[1]
             yield name, value
 
     def take(self, array):
+        names = []
         for name, value in self.properties(array, self.READS):
+            names.append(name)
             if name == 'Metadata': self.player['Position'] = 0
             self.player[name] = value
+        return names
 
     def connection_send(self, conn, m, *_):
         assert not self.unclosed
@@ -282,15 +289,15 @@ class Car:
         if m.kind == 'signal':
             assert m.head == (PLAYER, BUS + '.Properties', 'PropertiesChanged') and m.args[0] == ('s', 'org.mpris.MediaPlayer2.Player')
             assert m.args[2] == ('a', [], 's') and self.player is not None
-            self.changed.append([name for name, _ in self.properties(m.args[1], self.READS)])
-            self.take(m.args[1])
+            self.changed.append(self.take(m.args[1]))
         return 1
 
     def connection_send_with_reply_and_block(self, conn, at, *_):
         assert not self.unclosed
         m, self.refused = self.made[at], None
         to, path, iface, name = m.head
-        if name == 'UnregisterPlayer': self.held.remove(at)  # the process ends with it
+        assert name in ('RegisterPlayer', 'UnregisterPlayer')
+        if name == 'UnregisterPlayer': self.unregister = at
         assert (to, path, iface) == ('org.bluez', ADAPTER, MEDIA) and m.args[0] == ('o', PLAYER)
         self.asked.append(name)
         if not self.up or not self.media: self.refused = BUS + '.Error.UnknownObject'
