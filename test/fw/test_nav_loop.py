@@ -530,6 +530,20 @@ def test_the_offer_to_finish_downloads_waits_for_the_card_and_an_unlocked_screen
     assert len(said) == 2 and not fw.calls('fw_sem_post')
 
 
+@pytest.mark.parametrize('paused', [True, False])
+def test_the_charger_offers_to_finish_downloads_only_when_some_were_paused(fw, stock_bytes, paused):
+    """Through the UI loop's own passes, as a Q2 put on the charger runs them."""
+    loop = Loop(fw, stock_bytes)
+    Mounts(fw, Card(fw, {'/mnt/mmc/.tidal/.paused': b'11\n'} if paused else {}))
+    said = []
+    fw.mock('navigator_to_with_context', lambda page, ctx, *_: said.append(C.string_at(ctx + 8)) or 0)
+    for cable in 0, 1:
+        fw.var('g_usbdet_value', C.c_ubyte).value = cable
+        for _ in range(4):
+            loop(O['CHARGE_POLL_MS'])
+        assert said == ([b'Finish paused downloads in Tidal Downloads'] if paused and cable else [])
+
+
 def test_the_card_mounting_lit_syncs_the_logo(fw, power):
     clock = Clock(fw)
     card = Card(fw, {LOGO_SRC: jpeg(320, 375)})
