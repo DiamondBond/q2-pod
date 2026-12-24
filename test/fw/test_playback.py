@@ -1265,6 +1265,27 @@ def test_stocks_delete_off_the_ui_thread_waits_for_its_pass(fw, player):
     assert player.s.n == 4 and player.pending() == [3]
 
 
+def test_after_stocks_delete_previous_and_the_preload_wait_for_the_ui_thread_too(fw, player):
+    """The UI thread is the one that polls, whatever its number (never 0 on the Q2). Until its pass a headset's Previous
+    is stock's and the player's thread preloads nothing: the tables still name the rows as they were."""
+    poll, thread = fw.fn('playback_poll', None), 7
+    fw.mock('fw_pthread_self', lambda *_: thread)
+    fw.mock('stock_prev_trampoline', lambda *_: 33)
+    album(player, 6)
+    player.run(2)  # 1, 2, 3 played
+    player.s.pend[0], player.s.npend = 5, 1  # Play Next: track 6
+    poll()
+    delete(player, 1)  # track 2
+    thread = 9
+    assert player.prev() == 33 and fw.fn('ringnav_preload', C.c_int)() == 1 and not fw.calls('mcl_open_preload')
+    assert player.s.n == 6 and player.history() == [0, 1, 2] and player.pending() == [5]
+    thread = 7
+    poll()
+    assert player.s.n == 5 and tracks(player, player.history()) == [1, 3] and tracks(player, player.pending()) == [6]
+    assert player.next(0) >= 0 and player.track(player.mcl.pos) == 6
+    assert player.prev() == 0 and player.track(player.mcl.pos) == 3
+
+
 def test_a_queue_stock_grew_gets_a_new_order(fw, player):
     album(player, 4)
     player.run(1)
@@ -4070,6 +4091,18 @@ def test_cancelled_shuffle_never_installs_the_library_over_the_playing_queue(sav
     assert seen == [(b'playing_page', all_, 1, 0)] and not fw.calls('mclLoadPlayList')
     assert saved.deques[saved.handle] == previous and saved.mcl.pos == 2
     assert not saved.s.active and not saved.s.grouping and tables(saved) == (None, None, None)
+
+
+def test_a_refused_shuffle_over_advanced_play_leaves_no_order_of_the_new_list_on_the_old_queue(saved, fw):
+    """The old queue's order went for the draw and the new one was never loaded: the queue plays on in stock's order."""
+    previous = saved.load(saved.albums(3), 1)
+    assert saved.set(0, 1) == 1 and saved.s.active == 1
+    fw.mock('stock_next_trampoline', lambda *_: 33)
+    during = []
+    fw.mock('navigator_to_with_context', lambda *_: during.append(saved.s.active))
+    assert fw.fn('playback_groups', C.c_int, C.c_void_p, C.c_int)(saved.deques.new(saved.albums(4, 3)), 0) == 1
+    assert during == [0] and not saved.s.active and tables(saved) == (None, None, None)
+    assert saved.deques[saved.handle] == previous and saved.mcl.pos == 1 and saved.next(0) == 33
 
 
 def test_shuffle_songs_refused_by_now_playing_does_not_shuffle_the_old_queue(saved, fw):
