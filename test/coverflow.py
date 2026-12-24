@@ -734,7 +734,10 @@ void _deque_push_back(void *d, ...) {
     ((deque *)d)->at[((deque *)d)->n++] = va_arg(a, void *);
     va_end(a);
 }
-void deque_destroy(void *d) { free(d); }
+void deque_destroy(void *d) {
+    if (shim_queue == d) shim_queue = 0; /* np_opens borrows the panel's deque */
+    free(d);
+}
 void deque_pop_back(void *d) { --((deque *)d)->n; }
 unsigned deque_size(const void *d) { return ((const deque *)d)->n; }
 void *deque_at(const void *d, unsigned i) { return i < ((const deque *)d)->n ? ((const deque *)d)->at[i] : 0; }
