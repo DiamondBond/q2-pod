@@ -378,6 +378,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Run a café and serve each order before the customer walks out. Press Centre to time espresso shots, turn the wheel to steam milk and spend tips on upgrades. Set <b>Sound</b> to <b>Off</b> to keep your music playing. Removing the game deletes your saved progress.</td>
     <td><a href="https://github.com/causeburn/q2-latte#how-to-play">Guide</a></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-surfadelic">Surfadelic</a></b></td>
+    <td>Surf for points or distance. Turn the wheel to carve a wave or spin in the air. Press Centre to boost when the meter fills. Starting the game stops your music. Removing it deletes your high scores from the card.</td>
+    <td><a href="https://github.com/causeburn/q2-surfadelic#play">Guide</a></td>
+  </tr>
 </table>
 
 With [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, a Bluetooth gamepad turns the wheel and presses the buttons. Games can also read the controller’s sticks, triggers and buttons directly.
