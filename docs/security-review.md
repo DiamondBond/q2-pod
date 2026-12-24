@@ -2,7 +2,9 @@
 
 [Read the report (PDF)](security/q2-pod-2.0.9.pdf) · [Markdown](security/q2-pod-2.0.9.md) · [Evidence and model replies (ZIP)](security/q2-pod-2.0.9-evidence.zip)
 
-Fable 5.2 and Astra 6.3 reviewed the same evidence separately. Both recommend [2.0.9](https://github.com/DiamondBond/q2-pod/releases/tag/2.0.9) for everyday listening with moderate confidence. Check your download and install only apps you trust. Card apps can read saved logins.
+Fable 5.2 and Astra 6.3 reviewed the same evidence separately. Both recommend [2.0.9](https://github.com/DiamondBond/q2-pod/releases/tag/2.0.9) for everyday listening with moderate confidence.
+
+Q2 Pod apps can read files on your microSD card, including any logins saved there. Whether you use the App Store or install apps manually, choose only apps you trust.
 
 The public download matched GitHub’s SHA-256 and two local builds of [the tagged source](https://github.com/DiamondBond/q2-pod/tree/96429d8650e787cb0479c4eaa368234a72ac8053) byte for byte. Q2 Pod ran the checks and supplied the records. The report covers the release file, selected tests and documented behavior.
 
