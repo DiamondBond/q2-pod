@@ -75,10 +75,13 @@ class Database(Library):
 
 
 @pytest.fixture
-def new(tmp_path):
+def new(tmp_path, request):
     """A Q2 never used: nothing on its flash or in its database."""
-    return lambda tags: SimpleNamespace(disk=SimpleNamespace(files={}), config={},
-                                        library=Database(tags, tmp_path/f'database{len(list(tmp_path.iterdir()))}.db'))
+    def player(tags):
+        library = Database(tags, tmp_path/f'database{len(list(tmp_path.iterdir()))}.db')
+        request.addfinalizer(library.db.close)
+        return SimpleNamespace(disk=SimpleNamespace(files={}), config={}, library=library)
+    return player
 
 
 @pytest.fixture

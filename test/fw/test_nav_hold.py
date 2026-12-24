@@ -1995,12 +1995,11 @@ def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
     hold.open_menu()
     if failure == 'queue changed':
         hold.deques[hold.queue][2] = b
-    reader = sqlite3.connect(path, isolation_level=None)  # the covers' worker reading: BEGIN IMMEDIATE works, COMMIT is busy
-    if failure == 'busy commit':
-        reader.execute('begin')
-        reader.execute('select * from playlist').fetchall()
-    hold.pick('Save Queue as Playlist')
-    reader.close()
+    with db:
+        if failure == 'busy commit':  # the covers' worker reading: BEGIN IMMEDIATE works, COMMIT is busy
+            db.execute('begin')
+            db.execute('select * from playlist').fetchall()
+        hold.pick('Save Queue as Playlist')
     assert fw.var('g_delete_flag', C.c_ubyte).value == (0 if failure else 1)
 
     with sqlite3.connect(path) as db:

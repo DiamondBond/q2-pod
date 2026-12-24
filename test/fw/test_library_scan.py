@@ -1076,9 +1076,10 @@ def test_a_folder_scan_takes_the_tags_of_a_song_with_an_oversized_ogg_header(lib
     lib.scan()
     lib.files.files[song] = ogg(OGG_TAGS_MAX + 1)
     lib.card[song][2] = 'New'
-    lib.fw.mock('taglib_file_new', lambda path, *_: pytest.fail('TagLib read it'))
+    before = len(lib.fw.calls('taglib_file_new'))
     lib.fw.mock('toolsCheckItemExist', lambda *_: 1)
     assert lib.refresh(lib.row(song), b'songtable', 0) == 1
+    assert len(lib.fw.calls('taglib_file_new')) == before
     update = lib.wrote()[-1]
     assert update.startswith(b'update songtable') and b"name='New'" in update
 

@@ -851,10 +851,12 @@ def test_a_seek_app_s_page_scrubs_and_sends_s_and_the_ms(fw):
     start = np.ui.scrub_ms
     assert press(O['KEY_NEXT']) == press(O['KEY_NEXT']) == press(O['KEY_PREV']) == 1 and np.ui.scrub_ms == start + 5000
     assert press(O['KEY_CENTER']) == 1 and not np.ui.scrub and src.to(b'fm') == [b'S%d' % (start + 5000)]
+    src.world.ms += O['DOUBLE_CLICK_MS'] + 1
     press(O['KEY_CENTER']), press(O['KEY_CENTER'])  # again, then left alone
+    assert np.ui.scrub
     src.world.ms += O['SCRUB_MS']
     np.tick()
-    assert not np.ui.scrub and src.to(b'fm')[-1] == b'S%d' % np.ui.scrub_ms
+    assert not np.ui.scrub and src.to(b'fm') == [b'S%d' % (start + 5000), b'S%d' % np.ui.scrub_ms]
 
 
 @pytest.mark.parametrize('end', ['3 s without a tick', 'Return', 'the page closing'])
@@ -870,9 +872,7 @@ def test_a_scrub_left_any_other_way_seeks_where_the_wheel_took_it(fw, end):
     np.tick()
     assert np.ui.scrub and src.to(b'fm') == []  # each tick gave it its whole time again
     if end == 'Return':
-        event = C.create_string_buffer(0x40)
-        C.c_int.from_buffer(event, O['EVENT_KEY']).value = O['KEY_RETURN']
-        assert fw.fn('source__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, C.addressof(event)) == 11 and not np.ui.leave
+        assert released(fw, 'KEY_RETURN') == 11 and not np.ui.leave
     elif end == 'the page closing':
         fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     else:

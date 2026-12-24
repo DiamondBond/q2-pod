@@ -9,7 +9,7 @@ import re
 import pytest
 
 import host
-from conftest import O, Deques, Files, Game, Rows, block, claim, dir_readdir, high_halves, in_fork, libc, stock_stub
+from conftest import O, Deques, Files, Game, Rows, claim, dir_readdir, high_halves, in_fork, libc, stock_stub
 from test_headset import source  # a source app the owner
 from test_streaming import Td
 
@@ -776,22 +776,18 @@ class Sent(Rows):
     song it starts at."""
     def __init__(self, fw):
         super().__init__(fw)
-        self.fw, self.start, self.songs = fw, None, []
+        self.start, self.songs = None, []
         fw.mock('navigator_to_with_context', self.open)
 
     def open(self, name, ctx, *_):
         assert C.string_at(name) == b'playing_page'
         self.start = C.c_int.from_address(ctx + 8).value
-        self.songs = [bytearray(C.string_at(r, 0x60)) for r in self[C.c_void_p.from_address(ctx).value]]
+        self.songs = [self.copies[r] for r in self[C.c_void_p.from_address(ctx).value]]
 
-    def holds(self, at, **want):
-        """Each field of song at given in want, as the record has it (None: no string). Its pointers are a 32-bit word
-        apart, so the next field's took a pointer's high half here: a block of want's size, made now, lends its own."""
-        got = {}
-        for field, text in want.items():
-            low = C.c_uint.from_buffer(self.songs[at], O['REC_' + field]).value
-            got[field] = C.string_at(block(self.fw, text or b'') >> 32 << 32 | low) if low else None
-        return got == want
+    def text(self, at, field):
+        """Only a field with no adjacent write over its high word holds a whole host pointer.
+        test/scenarios/card_apps.py checks all the neighbouring fields on the 32-bit player."""
+        return C.c_char_p.from_buffer(self.songs[at], O['REC_' + field]).value
 
 
 FOUR = [b'https://x/%c.flac\t%c' % (c, c - 32) for c in b'abcd']
@@ -813,21 +809,20 @@ def test_a_url_queue_s_line_passed_over_is_not_counted_and_a_long_path_is_passed
     fits = b'https://x/' + b'l' * 1013
     assert len(fits) == 1023 and urls_play(fw, Files(fw), [fits + b'l\tLong', FOUR[0], b'\tNo URL', fits + b'\tFits', FOUR[1]],
                                            header=b'#Q2URLS/1\tstart=1') == 1
-    assert len(sent.songs) == 3 and all(sent.holds(i, TITLE=t) for i, t in enumerate((b'A', b'Fits', b'B'))) and sent.start == 1
+    assert len(sent.songs) == 3 and sent.start == 1
+    assert [sent.text(i, 'TITLE') for i in range(3)] == [b'A', b'Fits', b'B']
     au = fw.var('tidal__au', Au)
     assert (au.n, au.urls[1]) == (3, fits)
 
 
 def test_a_url_queue_s_records_hold_each_line_s_own_names(fw):
-    """What Now Playing, the lock screen and the app's cover and heart go by. A streamed song has no path, so nothing
-    takes it for a file on the card; a synced one in the queue has its own."""
+    """What Now Playing and the lock screen show for songs with different tags."""
     sent = Sent(fw)
     lines = [b'https://x/a.flac\tSong\tSinger', b'/mnt/mmc/Jellyfin/b.flac\tTwo', b'https://x/c.flac', b'https://x/d.flac\tD\t\tRecord']
     assert urls_play(fw, Files(fw), lines) == 1 and len(sent.songs) == 4
-    assert sent.holds(0, TIDAL_ID=b'app:1:0', NAME=b'Song', PATH=b'', TITLE=b'Song', ARTIST=b'Singer')
-    assert sent.holds(1, TIDAL_ID=b'app:1:1', NAME=b'Two', PATH=b'/mnt/mmc/Jellyfin/b.flac', TITLE=b'Two', ARTIST=None)
-    assert sent.holds(2, TIDAL_ID=b'app:1:2', NAME=b'Unknown', PATH=b'', TITLE=b'Unknown', ARTIST=None)
-    assert sent.holds(3, TITLE=b'D', ALBUM=b'Record')
+    assert [sent.text(i, 'TITLE') for i in range(3)] == [b'Song', b'Two', b'Unknown']
+    assert [sent.text(i, 'ARTIST') for i in range(3)] == [b'Singer', None, None]
+    assert sent.text(3, 'ALBUM') == b'Record'
     assert {C.c_int.from_buffer(r, O['REC_TYPE']).value for r in sent.songs} == {8}  # a song, not a folder
 
 
@@ -1475,6 +1470,7 @@ def test_finish_paused_downloads_takes_the_paused_list_alone_whatever_plays(fw, 
     """docs/internals.md: the list is rebuilt from the card, not from the queue playing."""
     card = Card(fw, {PAUSED_IDS: b'11\n22\n'})
     a = All(fw, queue, mcl, card, ['33', '44'])
+    Cdn(fw, {URL: b'fLaC', NEXT: b'fLaC'})
 
     def copy(q, r, *_):  # stock copies the strings: the list's own buffer is freed after
         id_ = C.c_char_p.from_address(r + O['REC_TIDAL_ID']).value
@@ -1485,6 +1481,13 @@ def test_finish_paused_downloads_takes_the_paused_list_alone_whatever_plays(fw, 
         queue.deques[q].append(C.addressof(row))
     fw.mock('fw__deque_push_back', copy)
     assert a.row() == 'Finish Paused Downloads' and a.row(press=1) == 'Downloading 1 of 2. Press to stop'
+    for url, song in ((URL, '11'), (NEXT, '22')):
+        a.poll()
+        assert a.asked() == song
+        a.answer(url, song)
+        a.t.run()
+    a.poll()
+    assert card.listing() == ['11-0.flac', '22-0.flac'] and PAUSED_IDS not in card.files
 
 
 def test_stop_streaming_services_discards_the_paused_list(fw, queue, mcl):

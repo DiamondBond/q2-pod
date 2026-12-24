@@ -1246,11 +1246,12 @@ class Option(C.Structure):  # settings_backup.c's: a key, its section and how ma
 
 def altered(q, key, value):
     """The backup on the card with key's value changed and its checksum made right again, as a sound file has it."""
-    keys, sums = (Option * 256)(), (C.c_uint * 10)()  # each layout's own start of the checksum
+    layouts = q.fw.var('settings_backup__layouts', C.c_ubyte * q.fw.sizes['settings_backup__layouts'])
+    keys, sums = (Option * max(layouts))(), (C.c_uint * len(layouts))()
     q.fw.fn('settings_backup__options', None, C.c_void_p, C.c_void_p)(keys, sums)
     data = bytearray(q.flash.files[BACKUP])
-    kept, words = int.from_bytes(data[4:8], 'little'), len(data) // 2 - 4  # an odd count of values is padded
-    end, start = next((8 + 2 * n, s) for n in (words, words - 1) for s in sums if fnv1a(data[8:8 + 2 * n], s) == kept)
+    kept = int.from_bytes(data[4:8], 'little')
+    end, start = next((8 + 2 * n, s) for n, s in zip(layouts, sums) if fnv1a(data[8:8 + 2 * n], s) == kept)
     at = 8 + 2 * [k.key for k in keys].index(key)
     data[at:at + 2] = (value + 1).to_bytes(2, 'little')
     data[4:8] = fnv1a(data[8:end], start).to_bytes(4, 'little')

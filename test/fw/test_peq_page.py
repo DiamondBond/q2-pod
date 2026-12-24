@@ -1396,7 +1396,7 @@ def test_closing_on_the_off_comparison_gives_the_full_level_back_at_once(fw):
 def reopen(p):
     """The page left, then opened again on the tab it was on."""
     p.handler(p.page, EVT_DESTROY)()
-    p.open()
+    return p.open()
 
 
 def test_a_preset_only_looked_at_is_gone_once_the_page_is_left(fw):
@@ -1840,12 +1840,6 @@ def test_deleting_the_loaded_file_frees_its_save_slot_and_keeps_the_active_eq(fw
     assert path not in p.card.files and p.card.files[ACTIVE] == active
 
 
-def reopened(p):
-    """Return from the page, then the page again on Advanced, from what plays."""
-    p.handler(p.page, EVT_DESTROY)()
-    return p.advanced()
-
-
 @pytest.mark.parametrize('then, offered', [('rename', 'Update Road'), ('delete', None)])
 def test_the_playing_preset_is_known_by_its_file_s_new_name_and_by_none_once_deleted(fw, then, offered):
     p = page(fw, files={f'{SAVED}/Desk.peq': b'Q2PEQ02\0' + bytes(peak(fw)), f'{SAVED}/Other.peq': b'Q2PEQ02\0' + bytes(peak(fw, 3))}).advanced()
@@ -1862,7 +1856,7 @@ def test_the_playing_preset_is_known_by_its_file_s_new_name_and_by_none_once_del
     assert 'Update Other' in p.captions()  # the draft's own file is another
     p.ret(), p.ret()
     p.ui.dirty = 0
-    reopened(p).click('Presets', 'Save editor preset')
+    reopen(p).click('Presets', 'Save editor preset')
     assert [c for c in p.captions() if c.startswith('Update')] == ([offered] if offered else [])
 
 
@@ -1905,7 +1899,7 @@ def test_a_retry_of_a_preset_s_settings_ends_with_its_page_tab_or_output(fw, lea
         p.tab(60)
         p.tab(300)
     elif leave == 'page':
-        reopened(p)
+        reopen(p)
     else:
         output(b'usb')
         p.settle()
