@@ -8,7 +8,7 @@ import struct
 
 import pytest
 
-from conftest import O, Deques, libc
+from conftest import O, Deques, key_event, libc
 
 PAGE = 0x7000
 EVT_CLICK, EVT_DESTROY, SEL, COUNT = O['EVT_CLICK'], O['EVT_DESTROY'], b'_ringnav_index', b'_ringnav_count'
@@ -369,6 +369,18 @@ def test_a_hold_on_a_row_no_longer_listed_says_the_queue_changed(fw, up, low):
     fw.fn('playback_poll', None)()
     assert page.names == before  # defer the refresh until the hold checks its snapshot
     assert page.run() == 0 and page.toasts == ['Queue changed'] and 'Late.flac' in page.names
+
+
+def test_play_pause_held_on_a_row_moves_it_and_plays_or_pauses_nothing(fw, up):
+    """docs/internals.md, un_hold: the button's own hold (ringnav_keylong) on the shuffle's list is Play Next."""
+    queue, page = up
+    page.open()
+    before = page.names
+    page.props[C.addressof(page.view), SEL] = 5
+    fw.mock('window_manager_get_top_window', lambda *_: PAGE)
+    held = fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)
+    assert held(None, key_event(O['KEY_PLAY'])) == 11 and page.run() == 0  # RET_STOP
+    assert queue.played(1) == [before[5]] and not fw.calls('stock_keylong_trampoline')
 
 
 def test_the_page_follows_the_playing_track(fw, up):

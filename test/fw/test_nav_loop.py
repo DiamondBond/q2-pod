@@ -3426,6 +3426,17 @@ def test_a_finished_scans_dialog_closes_at_once(fw, keys, done, closed):
     assert len(fw.calls('dialog_quit')) == closed
 
 
+def test_after_a_scan_centre_and_return_are_the_page_s_again(fw, keys):
+    """Stock clears SCAN_DONE only as its next scan's dialog opens."""
+    ui, _ = list_ui(fw, 1)
+    C.c_int.from_address(O['SCAN_DONE']).value = 3
+    assert keys(KEY_CENTER) == STOP
+    keys.clock.now += O['DOUBLE_CLICK_MS']
+    ui.fire('navigation__confirm_center')
+    assert ui.clicks == [(b'row1', EVT_CLICK)]
+    assert keys(KEY_RETURN, 1000) == 0 and not fw.calls('dialog_quit')  # stock's, which goes back
+
+
 def search_edit(fw, ui, name):
     im, edit = C.create_string_buffer(0x40), W(ui, 'edit', name)
     struct.pack_into('<Q', im, O['IM_WIDGET'], edit.p)
@@ -4996,6 +5007,49 @@ def test_a_second_next_on_the_restart_toast_skips(fw, keys, age, skipped):
     fw.var('playback__restart_key', C.c_int).value = 1
     assert (keys(KEY_FWD_BTN) == STOP) == bool(skipped) and len(fw.calls('next_quick_click')) == skipped
     assert not fw.calls('prev_quick_click')
+
+
+@pytest.mark.parametrize('asked, skipped', [(0, 1), (1, 0)])  # the button that asked: Previous, or Next
+def test_a_second_previous_on_the_restart_toast_goes_back(fw, keys, asked, skipped):
+    """docs/internals.md: a second press of the same key goes ahead."""
+    ui = Ui(fw)
+    ui.window('msginfo_dialog', 'dialog')
+    fw.var('playback__restart_at', C.c_uint).value = keys.clock.now - 1000
+    fw.var('playback__restart_key', C.c_int).value = asked
+    assert (keys(KEY_BACK_BTN) == STOP) == bool(skipped) and len(fw.calls('prev_quick_click')) == skipped
+    assert not fw.calls('next_quick_click')
+
+
+# The pages with keys of their own: each page's tests call its function; here its presses come from the buttons.
+def test_crossfade_s_page_gets_the_wheel_and_centre_from_the_buttons(fw, keys, stock_gapless):
+    from test_crossfade import opened
+    page, timers = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 5}), []
+    fw.mock('timer_add', lambda fn, *_: timers.append(fn) or 5)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    seconds, on = page.label(), page.switch()
+    assert keys(KEY_NEXT) == STOP and page.label() != seconds
+    assert keys(KEY_PREV, 200) == STOP and page.label() == seconds
+    assert keys(KEY_CENTER, 200) == STOP
+    C.CFUNCTYPE(C.c_int, C.c_void_p)(timers[-1])(None)  # no second press: the screen stays on
+    assert page.switch() != on
+
+
+def test_the_eq_page_gets_the_wheel_from_the_buttons(fw, keys):
+    from test_peq_page import page
+    p = page(fw).open()
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    focus = p.e3.focus
+    assert keys(KEY_NEXT) == STOP and p.e3.focus == focus + 1
+    assert keys(KEY_PREV) == STOP and p.e3.focus == focus
+
+
+def test_the_wheel_sets_a_page_s_brightness_though_the_pull_down_s_is_the_volume(fw, keys):
+    """docs/internals.md: Quick Settings' switch (QSVOLUME) is its own wheel's."""
+    Config(fw, QSVOLUME=b'1')
+    ui = Ui(fw)
+    slider_window(ui)
+    assert keys(KEY_NEXT) == STOP and ui.clicks == [(b'img_add', EVT_CLICK)]
 
 
 def slides_page(ui):

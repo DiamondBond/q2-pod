@@ -17,6 +17,7 @@ from test_navigation import directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
 from test_e2e_library import QA  # queue_menu.c's actions by name
 from test_playlist_art import real_sqlite
+from test_nav_loop import stock_bytes  # noqa: F401 (fixture)
 from test_nav_playing import rename_row  # noqa: F401
 from test_playlist_repair import PLAYLIST, Repair  # playlist_repair.c's state
 
@@ -959,6 +960,34 @@ def test_the_previous_button_moves_it_up(editor, ui, fw):
 def test_a_button_on_add_and_done_moves_nothing(editor, ui, fw):
     ui.nodes[editor.view()].props['_ringnav_index'] = 1
     assert ple_key(fw, KEY_FWD_BTN, 1) == 1 and not editor.table.log
+
+
+@pytest.mark.parametrize('var, value', [('g_backlight_status', 0), ('g_lockscreen_pageflag', 1)])
+def test_a_side_button_in_a_pocket_reorders_nothing(editor, ui, fw, var, value):
+    """Each edit is saved at once and can't be undone: with the screen off or locked a press is no edit."""
+    ui.nodes[editor.view()].props['_ringnav_index'] = 3
+    fw.var(var, C.c_ubyte).value = value
+    ple_key(fw, KEY_FWD_BTN, 1)
+    assert editor.table.songs(3) == ['One', 'Two', 'Three'] and not editor.table.log
+
+
+def test_a_side_button_moves_the_song_a_row_each_press_and_never_the_music(fw, ui, recs, st, stock_bytes):
+    """docs/manual/guide.html: push Next to move it down. The press moves it and its key repeats don't; the release is
+    the editor's too, or stock's would skip the song playing. The list and its highlight follow the song."""
+    for at in ('KEY_LOCKOUT', 'BOOT_KEY_GUARD', 'RETURN_RELEASE_LATCH'):
+        stock_bytes(O[at], 1)
+    use_set(st, MINIMAL)
+    editor = Editor(fw, ui, recs, songs=('a', 'b', 'c', 'e'))
+    assert editor.open(3, None) == 0
+    ui.nodes[editor.view()].props['_ringnav_index'] = 2  # One
+    event = C.create_string_buffer(0x40)
+    struct.pack_into('<i', event, EVENT_KEY, KEY_FWD_BTN)
+    down, up = (fw.fn(name, C.c_int, C.c_void_p, C.c_void_p) for name in ('ringnav_keydown', 'ringnav'))
+    for want in (['Two', 'One', 'Three', 'Five'], ['Two', 'Three', 'One', 'Five']):
+        assert down(None, event) == STOP and editor.table.songs(3) == want
+        assert editor.rows()[2:] == want and ui.nodes[editor.view()].props['_ringnav_index'] == 2 + want.index('One')
+        assert down(None, event) == STOP and up(None, event) == STOP and editor.table.songs(3) == want
+    assert not fw.calls('stock_keydown_trampoline') and not fw.calls('stock_keyup_trampoline')
 
 
 def test_a_button_under_another_window_is_held_but_moves_nothing(editor, ui, fw):

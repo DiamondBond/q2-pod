@@ -19,6 +19,7 @@ from conftest import Rows as HeldRows  # Rows here is Folder view's list
 from test_addon import Pg  # test_addon.py keeps the mirror
 from test_coverflow import SONGTABLE
 from test_nav_display_library import Ple  # playlists.c's editor state
+from test_nav_loop import Keys, stock_bytes  # noqa: F401 (fixture)
 from test_nav_painters import i32 as signed
 from test_navigation import Sa, listen_key  # test_navigation.py keeps the mirror
 from test_tidal import HEARTS, urls_play
@@ -1601,6 +1602,17 @@ def test_centre_keeps_the_picked_rating(fw, ui, song, mcl, moves, kept, badge):
         heart.key(KEY_NEXT if moves > 0 else KEY_PREV)
     assert heart.key(KEY_CENTER) == 1 and heart.picker() is None
     assert heart.kept() == kept and heart.copy_due() and heart.badge() == badge
+
+
+def test_the_picker_gets_the_wheel_and_centre_from_the_buttons(fw, ui, song, mcl, stock_bytes):
+    """docs/manual/guide.html: turn to a number of hearts and push Centre. The page beneath gets neither."""
+    heart = Heart(fw, ui, song, mcl, kept=3)
+    heart.hold()
+    fw.mock('window_manager_get_top_window', lambda *_: heart.win)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    keys = Keys(fw, stock_bytes)
+    assert keys(KEY_NEXT) == STOP and heart.picker() == ('4 of 5', hearts(4))
+    assert keys(KEY_CENTER) == STOP and heart.picker() is None and heart.kept() == 4
 
 
 def test_the_picker_leaves_other_keys_and_windows_alone(fw, ui, song, mcl):
