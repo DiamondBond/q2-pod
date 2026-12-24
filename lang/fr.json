@@ -18,7 +18,7 @@
   "intro": "Q2 Pod remplace les menus du Q2 par une interface inspirée de l’iPod.",
   "gapless": "Lecture sans interruption",
   "gaplessText": "Les morceaux FLAC, MP3, AAC, Opus et Ogg Vorbis s’enchaînent sans pause, même avec un DAC USB. Fondu enchaîné jusqu’à 15 s.",
-  "coverText": "Tournez la molette ou faites défiler les pochettes du doigt. Maintenez Lecture/Pause sur une pochette pour trier par album, artiste, année, ajout récent ou nombre d’écoutes, ou pour choisir un ordre aléatoire.",
+  "coverText": "Tournez la molette ou faites défiler les pochettes du doigt. Maintenez Lecture/Pause sur une pochette pour trier vos albums ou passer à un {1:album au hasard} sans interrompre la musique.",
   "wheel": "La molette",
   "wheelText": "Plus vous tournez vite, plus la liste défile vite. Les menus retiennent votre position. Maintenez Retour pour revenir à la lecture en cours. La molette permet aussi de saisir du texte en anglais ou avec 35 autres dispositions de clavier.",
   "eq": "Égaliseur et stéréo",

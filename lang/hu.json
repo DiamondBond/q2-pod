@@ -18,7 +18,7 @@
   "intro": "A Q2 Pod az iPod kezelőfelületét idéző menükre cseréli a Q2 menüit.",
   "gapless": "Szünetmentes lejátszás",
   "gaplessText": "A FLAC, MP3, AAC, Opus és Ogg Vorbis számok szünet nélkül követik egymást, akár USB-s DAC-on is. Az átúsztatás akár 15 másodpercig tarthat.",
-  "coverText": "Lapozz az albumborítók között a tárcsával vagy az ujjaddal. Tartsd lenyomva a lejátszás/szünet gombot egy borítón. Rendezhetsz album, előadó, év, hozzáadás ideje vagy lejátszások száma szerint, illetve véletlenszerűen.",
+  "coverText": "Lapozz az albumborítók között a tárcsával vagy az ujjaddal. Tartsd lenyomva a lejátszás/szünet gombot egy borítón. Rendezheted az albumokat, vagy egy {1:véletlenszerű albumra} ugorhatsz, miközben a zene tovább szól.",
   "wheel": "A tárcsa",
   "wheelText": "Minél gyorsabban forgatod, annál gyorsabban gördül a lista. A menük megjegyzik, hol jártál. A Vissza gombot nyomva tartva a lejátszási képernyőre jutsz. A tárcsával gépelhetsz is angol és 35 további billentyűzetkiosztással.",
   "eq": "Hangszínszabályzó és sztereó hang",

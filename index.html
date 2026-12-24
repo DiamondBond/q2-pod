@@ -321,7 +321,7 @@ html:lang(ar) { letter-spacing: normal; }
         <a class="btn" id="dl" href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar" data-t="download">Download</a>
         <a class="btn ghost" href="guide/" data-t="userGuide">User Guide</a>
       </div>
-      <p class="meta" id="meta" data-t="latest">Latest release</p>
+      <p class="meta"><a id="meta" href="https://github.com/DiamondBond/q2-pod/releases/latest"><span data-t="latest">Latest release</span> · <bdi>v2.0.9</bdi></a></p>
     </div>
     <div class="flatq2">
       <svg viewBox="0 0 500 800" aria-hidden="true">
@@ -352,7 +352,7 @@ html:lang(ar) { letter-spacing: normal; }
     </div>
     <div class="grid">
       <div class="card reveal" style="--i:0"><h3 data-t="gapless">Gapless</h3><p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p></div>
-      <div class="card reveal" style="--i:1"><h3>Cover Flow</h3><p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort by album, artist, year, Recently Added, Most Played or Random.</p></div>
+      <div class="card reveal" style="--i:1"><h3>Cover Flow</h3><p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort your albums or choose <a href="guide/#cf">Random Album</a> to jump to another cover while the music keeps playing.</p></div>
       <div class="card reveal" style="--i:2"><h3 data-t="wheel">The wheel</h3><p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p></div>
       <div class="card reveal" style="--i:0"><h3 data-t="eq">EQ and stereo sound</h3><p data-t="eqText">Adjust up to 30 parametric EQ bands or import AutoEQ and APO presets. Each <a href="guide/#eqgear">headphone preset</a> can set gain, Crossfeed, Stereo Width and <a href="guide/#channels">Realistic Surround</a>. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p></div>
       <div class="card reveal" style="--i:1"><h3 data-t="lyrics">Lyrics and covers</h3><p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p></div>
@@ -464,8 +464,8 @@ html:lang(ar) { letter-spacing: normal; }
     <div id="check" hidden>
       <p data-t="summary">Codex checked <bdi>2.0.8</bdi>. The download matched GitHub’s SHA-256. The Q2 checks for updates over Wi-Fi by default. Card apps can access saved logins. Install only apps you trust. This AI-assisted review provides no certification.</p>
       <h3 data-t="verify">Check your download</h3>
-      <p data-t="compare">For <a id="checked-version" href="https://github.com/DiamondBond/q2-pod/releases/tag/2.0.8">2.0.8</a> only, compare the SHA-256 of <code>update.tar</code> with the value below. Run the command in your download folder. If the values differ, do not install the file.</p>
-      <code id="sha" dir="ltr">25bea362a862acc64adbae4f7ada787efb5f33203886422d8d07b9e782f7a929</code>
+      <p data-t="compare">For <a id="checked-version" href="https://github.com/DiamondBond/q2-pod/releases/tag/2.0.9">2.0.9</a> only, compare the SHA-256 of <code>update.tar</code> with the value below. Run the command in your download folder. If the values differ, do not install the file.</p>
+      <code id="sha" dir="ltr">f687c859e7e31817883c02c6dbde4f685875d48a0f391cc6a1b4cf34bf65f68d</code>
       <dl>
         <dt>Windows PowerShell</dt><dd><code dir="ltr">Get-FileHash .\update.tar -Algorithm SHA256</code></dd>
         <dt>macOS</dt><dd><code dir="ltr">shasum -a 256 update.tar</code></dd>

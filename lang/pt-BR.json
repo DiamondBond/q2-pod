@@ -18,7 +18,7 @@
   "intro": "O Q2 Pod troca os menus do Q2 por uma interface inspirada no iPod.",
   "gapless": "Sem pausas",
   "gaplessText": "Ouça FLAC, MP3, AAC, Opus e Ogg Vorbis sem intervalos entre as faixas, inclusive com um DAC USB. Use transições suaves de até 15 segundos.",
-  "coverText": "Gire a roda ou deslize o dedo pelas capas. Segure o botão de reproduzir/pausar sobre uma capa para ordenar por álbum, artista, ano, adições recentes ou mais tocados, ou escolha a ordem aleatória.",
+  "coverText": "Gire a roda ou deslize o dedo pelas capas. Segure o botão de reproduzir/pausar sobre uma capa para ordenar os álbuns ou ir até um {1:álbum aleatório} sem interromper a música.",
   "wheel": "A roda",
   "wheelText": "Quanto mais rápido você gira a roda, mais rápido a lista se move. Os menus lembram sua posição. Segure Voltar para ver o que está tocando. Você também pode digitar com a roda em inglês ou em mais 35 layouts de teclado.",
   "eq": "Equalizador e som estéreo",

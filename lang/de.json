@@ -18,7 +18,7 @@
   "intro": "Q2 Pod ersetzt die Menüs des Q2 durch eine Oberfläche nach dem Vorbild des iPod.",
   "gapless": "Lückenlose Wiedergabe",
   "gaplessText": "FLAC, MP3, AAC, Opus und Ogg Vorbis laufen ohne Pause zwischen den Titeln, auch über einen USB-DAC. Bis zu 15 Sekunden Überblendung sind möglich.",
-  "coverText": "Dreh am Rad oder wische durch die Albumcover. Halte auf einem Cover die Wiedergabe-/Pausentaste gedrückt, um nach Album, Interpret, Jahr, zuletzt hinzugefügt oder meistgespielt zu sortieren oder die Reihenfolge zu mischen.",
+  "coverText": "Dreh am Rad oder wische durch die Albumcover. Halte auf einem Cover die Wiedergabe-/Pausentaste gedrückt, um die Alben zu sortieren oder zu einem {1:zufälligen Album} zu springen. Die Musik läuft weiter.",
   "wheel": "Das Rad",
   "wheelText": "Je schneller du drehst, desto schneller scrollst du. Menüs merken sich deine Position. Halte die Zurück-Taste gedrückt, um zur Wiedergabe zu gelangen. Zum Tippen stehen Englisch und 35 weitere Tastaturbelegungen zur Auswahl.",
   "eq": "EQ und Stereoklang",

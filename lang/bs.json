@@ -18,7 +18,7 @@
   "intro": "Q2 Pod zamjenjuje menije na Q2 sučeljem nadahnutim iPodom.",
   "gapless": "Bez pauza",
   "gaplessText": "Slušajte FLAC, MP3, AAC, Opus i Ogg Vorbis bez prekida između pjesama, čak i preko USB DAC-a. Postepeni prijelaz između pjesama može trajati do 15 sekundi.",
-  "coverText": "Okrećite točkić ili pređite prstom preko omota albuma. Na omotu držite tipku za reprodukciju i pauzu kako biste odabrali redoslijed po albumu, izvođaču, godini, datumu dodavanja ili broju slušanja ili nasumični redoslijed.",
+  "coverText": "Okrećite točkić ili pređite prstom preko omota albuma. Na omotu držite tipku za reprodukciju i pauzu da biste sortirali albume ili prešli na {1:nasumični album} bez prekidanja muzike.",
   "wheel": "Točkić",
   "wheelText": "Što brže okrećete točkić, brže se krećete kroz listu. Meniji pamte vašu poziciju. Držite tipku Nazad za povratak na ekran reprodukcije. Točkićem možete i pisati koristeći engleski i još 35 rasporeda tastature.",
   "eq": "Ekvilajzer i stereo zvuk",

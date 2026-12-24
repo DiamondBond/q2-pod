@@ -18,7 +18,7 @@
   "intro": "Q2 Pod înlocuiește meniurile de pe Q2 cu o interfață inspirată de iPod.",
   "gapless": "Redare fără pauze",
   "gaplessText": "Ascultă FLAC, MP3, AAC, Opus și Ogg Vorbis fără pauze între piese, inclusiv prin DAC USB. Suprapune finalul unei piese cu începutul următoarei timp de până la 15 secunde.",
-  "coverText": "Rotește rotița sau glisează printre coperte. Ține apăsat Redare/Pauză pe o copertă pentru a sorta după album, artist, an, data adăugării ori numărul de ascultări sau alege ordinea aleatorie.",
+  "coverText": "Rotește rotița sau glisează printre coperte. Ține apăsat Redare/Pauză pe o copertă pentru a sorta albumele sau a trece la un {1:album aleatoriu} fără a întrerupe muzica.",
   "wheel": "Rotița",
   "wheelText": "Cu cât învârți rotița mai repede, cu atât lista se derulează mai rapid. Meniurile îți rețin poziția. Ține apăsat Înapoi ca să revii la redare. Poți scrie cu rotița în engleză sau cu alte 35 de aranjamente de tastatură.",
   "eq": "Egalizator și sunet stereo",

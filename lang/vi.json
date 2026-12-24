@@ -18,7 +18,7 @@
   "intro": "Q2 Pod thay các trình đơn của Q2 bằng giao diện lấy cảm hứng từ iPod.",
   "gapless": "Phát liền mạch",
   "gaplessText": "Nghe FLAC, MP3, AAC, Opus và Ogg Vorbis không ngắt quãng giữa các bài, kể cả qua DAC USB. Chuyển tiếp mượt mà giữa hai bài trong tối đa 15 giây.",
-  "coverText": "Xoay vòng hoặc vuốt để duyệt bìa album. Nhấn giữ Phát/Tạm dừng trên một bìa để sắp xếp theo album, nghệ sĩ, năm, thời điểm thêm, số lượt phát hoặc thứ tự ngẫu nhiên.",
+  "coverText": "Xoay vòng hoặc vuốt để duyệt bìa album. Nhấn giữ Phát/Tạm dừng trên một bìa để sắp xếp album hoặc chuyển đến bìa của một {1:album ngẫu nhiên} mà không làm gián đoạn nhạc.",
   "wheel": "Vòng điều khiển",
   "wheelText": "Xoay càng nhanh, danh sách cuộn càng nhanh. Các trình đơn ghi nhớ vị trí của bạn. Nhấn giữ Quay lại để về màn hình đang phát. Bạn cũng có thể dùng vòng để nhập chữ với bố cục tiếng Anh và 35 bố cục bàn phím khác.",
   "eq": "EQ và âm thanh nổi",

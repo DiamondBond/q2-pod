@@ -18,7 +18,7 @@
   "intro": "Q2 Pod nahradí ponuky prehrávača Q2 rozhraním inšpirovaným iPodom.",
   "gapless": "Prehrávanie bez medzier",
   "gaplessText": "Skladby FLAC, MP3, AAC, Opus a Ogg Vorbis hrajú bez prestávok aj cez USB DAC. Prelínanie skladieb môžete nastaviť až na 15 sekúnd.",
-  "coverText": "Prechádzajte obaly albumov kolieskom alebo potiahnutím prsta. Na obale podržte tlačidlo prehrávania a pozastavenia a zoraďte albumy podľa názvu, interpreta, roku, dátumu pridania či počtu prehratí alebo zvoľte náhodné poradie.",
+  "coverText": "Prechádzajte obaly albumov kolieskom alebo potiahnutím prsta. Na obale podržte tlačidlo prehrávania a pozastavenia. Môžete zoradiť albumy alebo prejsť na {1:náhodný album} bez prerušenia hudby.",
   "wheel": "Koliesko",
   "wheelText": "Čím rýchlejšie otáčate, tým rýchlejšie sa zoznam posúva. Ponuky si pamätajú vašu polohu. Podržaním tlačidla Späť sa vrátite k prehrávaniu. Kolieskom môžete písať v anglickom alebo v 35 ďalších rozloženiach klávesnice.",
   "eq": "Ekvalizér a stereofónny zvuk",

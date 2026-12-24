@@ -18,7 +18,7 @@
   "intro": "Q2 Pod erstatter menuerne på Q2 med en brugerflade inspireret af iPod.",
   "gapless": "Afspilning uden pauser",
   "gaplessText": "Afspil FLAC, MP3, AAC, Opus og Ogg Vorbis uden pauser mellem numrene, også via en USB-DAC. Lad numrene glide over i hinanden i op til 15 sekunder.",
-  "coverText": "Drej på hjulet, eller stryg gennem albumomslagene. Hold Afspil/Pause nede på et omslag for at sortere efter album, kunstner, år, senest tilføjet eller mest afspillet, eller vælg tilfældig rækkefølge.",
+  "coverText": "Drej på hjulet, eller stryg gennem albumomslagene. Hold Afspil/Pause nede på et omslag for at sortere dine album eller gå til et {1:tilfældigt album}, mens musikken spiller videre.",
   "wheel": "Hjulet",
   "wheelText": "Jo hurtigere du drejer, desto hurtigere ruller listen. Menuerne husker, hvor du var. Hold Tilbage nede for at gå til Afspilles nu. Du kan også skrive med hjulet på engelsk eller med 35 andre tastaturlayout.",
   "eq": "EQ og stereolyd",

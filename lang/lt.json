@@ -18,7 +18,7 @@
   "intro": "Q2 Pod pakeičia Q2 meniu „iPod“ įkvėpta sąsaja.",
   "gapless": "Atkūrimas be tarpų",
   "gaplessText": "Klausykitės FLAC, MP3, AAC, Opus ir Ogg Vorbis be pauzių tarp kūrinių, net per USB DAC. Kūrinius galima sulieti iki 15 sekundžių.",
-  "coverText": "Sukite ratuką arba braukite per albumų viršelius. Pasirinkę viršelį palaikykite atkūrimo ir pristabdymo mygtuką. Rikiuokite pagal albumą, atlikėją, metus, pridėjimo laiką ar perklausų skaičių arba pasirinkite atsitiktinę tvarką.",
+  "coverText": "Sukite ratuką arba braukite per albumų viršelius. Palaikykite nuspaudę atkūrimo ir pristabdymo mygtuką ties viršeliu, kad surikiuotumėte albumus arba nenutraukdami muzikos pereitumėte prie {1:atsitiktinio albumo}.",
   "wheel": "Ratukas",
   "wheelText": "Kuo greičiau sukate, tuo greičiau slenka sąrašas. Meniu įsimena jūsų vietą. Palaikykite grįžimo mygtuką, kad atvertumėte atkūrimo ekraną. Ratuku taip pat galite rašyti naudodami anglišką arba dar 35 klaviatūros išdėstymus.",
   "eq": "Glodintuvas ir stereogarsas",

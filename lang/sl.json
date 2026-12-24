@@ -18,7 +18,7 @@
   "intro": "Q2 Pod zamenja menije predvajalnika Q2 z vmesnikom po vzoru iPoda.",
   "gapless": "Brez premorov",
   "gaplessText": "Poslušajte FLAC, MP3, AAC, Opus in Ogg Vorbis brez premorov med skladbami, tudi prek pretvornika USB DAC. Prelivanje skladb lahko traja do 15 sekund.",
-  "coverText": "Zavrtite kolesce ali podrsajte po naslovnicah albumov. Na naslovnici pridržite gumb za predvajanje in premor. Izberite razvrstitev po albumu, izvajalcu, letu, času dodajanja ali številu predvajanj ali pa naključni vrstni red.",
+  "coverText": "Zavrtite kolesce ali podrsajte po naslovnicah albumov. Na naslovnici pridržite gumb za predvajanje in premor, da razvrstite albume ali skočite na {1:naključni album}, ne da bi prekinili glasbo.",
   "wheel": "Kolesce",
   "wheelText": "Hitreje kot vrtite kolesce, hitreje se pomika seznam. Meniji si zapomnijo položaj. Pridržite Nazaj za vrnitev na zaslon predvajanja. S kolescem lahko tudi pišete v angleški in 35 drugih razporeditvah tipk.",
   "eq": "Izenačevalnik in stereo zvok",

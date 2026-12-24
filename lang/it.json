@@ -18,7 +18,7 @@
   "intro": "Q2 Pod sostituisce i menu del Q2 con un’interfaccia ispirata all’iPod.",
   "gapless": "Senza pause",
   "gaplessText": "Riproduci FLAC, MP3, AAC, Opus e Ogg Vorbis senza interruzioni tra i brani, anche tramite DAC USB. Dissolvenza incrociata fino a 15 secondi.",
-  "coverText": "Gira la ghiera o scorri le copertine con il dito. Tieni premuto Riproduci/Pausa su una copertina per ordinare per album, artista, anno, aggiunte recenti o numero di ascolti, oppure scegli l’ordine casuale.",
+  "coverText": "Gira la ghiera o scorri le copertine con il dito. Tieni premuto Riproduci/Pausa su una copertina per ordinare gli album o passare a un {1:album a caso} senza interrompere la musica.",
   "wheel": "La ghiera",
   "wheelText": "Più veloce giri la ghiera, più veloce scorre l’elenco. I menu ricordano la posizione. Tieni premuto Indietro per tornare alla riproduzione. Puoi anche scrivere con la ghiera in inglese o con altri 35 layout di tastiera.",
   "eq": "EQ e suono stereo",

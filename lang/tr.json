@@ -18,7 +18,7 @@
   "intro": "Q2 Pod, Q2 menülerini iPod’dan esinlenen bir arayüzle değiştirir.",
   "gapless": "Kesintisiz çalma",
   "gaplessText": "FLAC, MP3, AAC, Opus ve Ogg Vorbis parçaları USB DAC üzerinden bile aralıksız çalar. Parçalar arasında 15 saniyeye kadar yumuşak geçiş ayarlayabilirsiniz.",
-  "coverText": "Tekerleği çevirin veya parmağınızı albüm kapakları üzerinde kaydırın. Bir kapakta Çal/Duraklat düğmesini basılı tutarak albüme, sanatçıya, yıla, eklenme tarihine veya çalma sayısına göre sıralayın ya da rastgele sıralamayı seçin.",
+  "coverText": "Tekerleği çevirin veya parmağınızı albüm kapakları üzerinde kaydırın. Bir kapakta Çal/Duraklat düğmesini basılı tutarak albümleri sıralayın veya müziği kesmeden {1:rastgele bir albüme} geçin.",
   "wheel": "Tekerlek",
   "wheelText": "Tekerleği ne kadar hızlı çevirirseniz liste o kadar hızlı kayar. Menüler kaldığınız yeri hatırlar. Çalma ekranına dönmek için Geri düğmesini basılı tutun. Tekerlekle İngilizce ve 35 ek klavye düzeninde yazı yazabilirsiniz.",
   "eq": "Ekolayzır ve stereo ses",

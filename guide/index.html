@@ -549,7 +549,7 @@
 
   <div class="sec">
   <h3 id="cf"><img class="hicon" src="img/menu_coverflow.png" alt="">Cover Flow</h3>
-  <p>Cover Flow shows your albums as covers. Start <b>Update Library</b> first. The first time, it prepares the artwork. You can leave a big library to finish: the screen goes off, but the Q2 stays on until it’s done. <b>Cancel</b>, or connecting USB storage, keeps the completed part. After that, it adds only new albums, and tries again the albums that it could not complete.</p>
+  <p>Run <b>Update Library</b> first. While Cover Flow prepares the artwork, the screen can turn off but the Q2 stays on. If you select <b>Cancel</b> or connect USB storage, it keeps finished covers. Next time it works only on new or unfinished albums.</p>
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
@@ -558,7 +558,7 @@
       <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
       <tr><td>Move quickly</td><td>Turn quickly. The speed increases to 20 albums a second, and the Album and Artist sorts go by first letter, shown large. Turn slowly to go album by album.</td></tr>
       <tr><td>Rate, queue or add an album to favourites</td><td>Hold Play/Pause on it. You can also go to the album’s artist.</td></tr>
-      <tr><td>Find a random album</td><td>Hold Play/Pause on a cover and select <b>Random Album</b>. A different album moves to the middle. Playback and the sort order stay the same.</td></tr>
+      <tr><td>Find a random album</td><td>Hold Play/Pause on a cover and choose <b>Random Album</b>. Another album moves to the middle without changing playback or sort order.</td></tr>
       <tr><td>Change the sequence</td><td>Hold Play/Pause on a cover. Select <b>Sort</b>, the last row, then the sequence. The cover stays in the middle.</td></tr>
     </tbody>
   </table>
@@ -570,7 +570,7 @@
   </ul>
   <div class="sub">
   <h4 id="cf-position">Where Cover Flow opens</h4>
-  <p>From Home, Cover Flow opens on the current song’s album, even when paused. If it cannot find that album, it opens on the last album you stopped at. It keeps that place through a restart.</p>
+  <p>From Home, Cover Flow shows the current album, even when paused. If it’s missing, the last cover you browsed stays in the middle, even after a restart.</p>
   <p>In Q2 Pod 2.0.5 and later, <b>Playlists</b> and <b>Ratings → Albums</b> each remember the last cover in the middle. For each of the last 16 artists you browsed, the artist’s albums and <b>Also Appears On…</b> keep separate places. You can leave without opening a cover. These places last until you turn off the Q2.</p>
   </div>
   </div>
@@ -1137,9 +1137,9 @@ TOKEN=12345678-1234-1234-1234-123456789abc</pre>
   <div class="sec">
   <h3 id="scrobble-options">Scrobble options</h3>
   <p>The Q2 records a song after you play half of it or four minutes, the shorter of the two. If <b>Connect to Wi-Fi first</b> shows after Upload Scrobbles, the Q2 is not online.</p>
-  <h4>Listen without scrobbling</h4>
+  <h4 id="private-session">Listen without scrobbling</h4>
   <p>Turn on <b>System settings → Network Services → Private Session</b>. Now Playing shows <b>Private</b> in place of the queue number or beside the cover with the centred controls. Turn it off or restart to resume scrobbling with your next listen.</p>
-  <p>Private listens stay out of Most Played, the card log and later uploads, even if you turn off Private Session before the song ends. Earlier log entries can still upload. Streaming services and card apps can keep their own history.</p>
+  <p>Private listens stay out of Most Played, the log and uploads even if you turn this off mid-song. Earlier entries can upload. Apps and services may keep their own history.</p>
   <div class="sub">
   <h4>Settings in the file</h4>
   <p>Add these lines, as necessary, below a <code>[SCROBBLE]</code> section in the same file:</p>
@@ -1478,6 +1478,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Use the arrow for capitals, <b>+</b> for extra letters and accents where available, <b>123</b> for numbers and <b>sym</b> for symbols. Hold the space bar and slide your finger to move the text cursor.</p>
   <p><b>Wheel Typing</b> highlights a key in orange. Turn the wheel to move along a row. Push Return to move up or Play/Pause to move down. Move up from the top row to reach pinyin suggestions. Push Centre once for each tap. Choose Enter to finish, or hold Return to close the keyboard.</p>
   <p>Touch still works. The wheel and buttons resume their usual functions when the keyboard closes.</p>
+  <h4 id="external-keyboard">Use a Bluetooth or USB keyboard</h4>
+  <p>Install <b>Devices</b> 1.3.0 or later from <a href="#apps">Library → App Store</a>. Pair a keyboard in <b>System settings → Wireless → Bluetooth</b> or connect a USB keyboard or its receiver with a USB-C OTG adapter. Open <b>Library → Apps → Devices → Try Typing</b> to test the US layout without saving any text.</p>
   </div>
 
   <div class="sec">

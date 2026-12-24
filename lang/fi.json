@@ -18,7 +18,7 @@
   "intro": "Q2 Pod vaihtaa Q2:n valikot iPodista tuttuun käyttöliittymään.",
   "gapless": "Tauoton toisto",
   "gaplessText": "FLAC-, MP3-, AAC-, Opus- ja Ogg Vorbis -kappaleet soivat ilman taukoja myös USB-DACin kautta. Ristihäivytys kestää enintään 15 sekuntia.",
-  "coverText": "Selaa levynkansia kiekolla tai pyyhkäisemällä. Pidä toisto- ja taukopainiketta painettuna kannen kohdalla. Voit järjestää levyt albumin, esittäjän, vuoden, lisäysajan tai soittokertojen mukaan tai satunnaisesti.",
+  "coverText": "Selaa levynkansia kiekolla tai pyyhkäisemällä. Pidä toisto- ja taukopainiketta painettuna kannen kohdalla. Voit järjestää albumit tai siirtyä {1:satunnaiseen albumiin} musiikin soidessa.",
   "wheel": "Valintakiekko",
   "wheelText": "Mitä nopeammin pyörität kiekkoa, sitä nopeammin luettelo liikkuu. Valikot muistavat paikkasi. Palaa toistonäkymään pitämällä paluupainiketta painettuna. Kirjoittamiseen on englannin lisäksi 35 näppäinasettelua.",
   "eq": "Taajuuskorjain ja stereoääni",

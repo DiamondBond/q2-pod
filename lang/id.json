@@ -18,7 +18,7 @@
   "intro": "Q2 Pod mengganti menu Q2 dengan antarmuka bergaya iPod.",
   "gapless": "Tanpa jeda",
   "gaplessText": "Nikmati FLAC, MP3, AAC, Opus, dan Ogg Vorbis tanpa jeda antarlagu, bahkan melalui DAC USB. Atur transisi silang hingga 15 detik.",
-  "coverText": "Putar roda atau usap layar untuk menelusuri sampul album. Tahan Putar/Jeda pada sampul untuk mengurutkan menurut album, artis, tahun, waktu penambahan, atau jumlah pemutaran, atau pilih urutan acak.",
+  "coverText": "Putar roda atau usap layar untuk menelusuri sampul album. Tahan Putar/Jeda pada sampul untuk mengurutkan album atau beralih ke {1:album acak} tanpa menghentikan musik.",
   "wheel": "Roda kontrol",
   "wheelText": "Makin cepat roda diputar, makin cepat daftar bergulir. Menu mengingat posisi Anda. Tahan Kembali untuk membuka layar pemutaran. Anda juga dapat mengetik dengan roda menggunakan tata letak bahasa Inggris atau 35 tata letak lainnya.",
   "eq": "EQ dan suara stereo",

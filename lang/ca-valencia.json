@@ -18,7 +18,7 @@
   "intro": "El Q2 Pod substituïx els menús del Q2 per una interfície inspirada en l’iPod.",
   "gapless": "Sense pauses",
   "gaplessText": "Escolta FLAC, MP3, AAC, Opus i Ogg Vorbis sense pauses entre pistes, fins i tot amb un DAC USB. Fosa creuada de fins a 15 segons.",
-  "coverText": "Gira la roda o passa el dit per les portades dels àlbums. Mantén premut el botó de reproducció i pausa sobre una portada per ordenar per àlbum, artista, any, data d’addició o nombre de reproduccions, o selecciona l’ordre aleatori.",
+  "coverText": "Gira la roda o passa el dit per les portades dels àlbums. Mantín premut el botó de reproducció i pausa sobre una portada per a ordenar els àlbums o anar a un {1:àlbum aleatori} sense interrompre la música.",
   "wheel": "La roda",
   "wheelText": "Com més ràpid gires la roda, més de pressa avança la llista. Els menús recorden la posició. Mantén premut Enrere per tornar a la reproducció. També pots escriure amb la roda en anglés o amb 35 distribucions de teclat més.",
   "eq": "Equalitzador i so estèreo",
