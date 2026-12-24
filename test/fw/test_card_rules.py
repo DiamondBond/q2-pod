@@ -1071,9 +1071,9 @@ def test_a_card_s_picture_is_no_track_s_cover(fw, mcl, art):
     card_home = fw.var('card_home', C.c_int)
     turns, card_home.value = card_home.value, 0
     a.paint(0)
-    assert a.home.print and a.bitmaps.loads == ['file:///tmp/coverpic.jpg']
+    assert a.home.from_ and a.bitmaps.loads == ['file:///tmp/coverpic.jpg']
     card_home.value = turns
-    assert a.paint(0) == 1 and a.home.tw and not a.home.print and not a.home.album
+    assert a.paint(0) == 1 and a.home.tw and not a.home.from_ and not a.home.album
     card_home.value = 0
     a.paint(0)
     assert a.bitmaps.loads[-1] == 'file:///tmp/coverpic.jpg' and a.home.album

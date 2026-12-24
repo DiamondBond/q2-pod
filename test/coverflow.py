@@ -48,6 +48,7 @@ static unsigned char shim_artist_type[4] __attribute__((unused)); /* Artists: Ar
 int shim_join(pthread_t, void **);
 #define pthread_join shim_join
 #define statfs shim_statfs
+#define __fxstat shim_fxstat
 #define __xstat shim_xstat /* o32's stat: st_size word 12, st_mtime word 16 */
 #define tk_snprintf snprintf
 void toolsTimeItoa(char *, int);
@@ -65,7 +66,7 @@ extern unsigned char shim_memory[0x800];
 extern unsigned char shim_guide;
 #define g_guideflag shim_guide
 int shim_lock(void *), shim_unlock(void *), shim_statfs(const char *, void *);
-int shim_xstat(int, const char *, void *);
+int shim_xstat(int, const char *, void *), shim_fxstat(int, int, void *);
 int tk_str_start_with(const char *, const char *);
 const unsigned *widget_get_text(void *);
 int canvas_set_font(void *, const char *, unsigned);
@@ -6919,6 +6920,14 @@ int shim_xstat(int ver, const char *path, void *out) {
     struct stat s;
     unsigned *o = out;
     if (stat(path, &s)) return -1;
+    memset(o, 0, 36 * 4);
+    o[5] = s.st_mode, o[12] = (unsigned)s.st_size, o[16] = (unsigned)s.st_mtime;
+    return 0;
+}
+int shim_fxstat(int ver, int fd, void *out) {
+    struct stat s;
+    unsigned *o = out;
+    if (fstat(fd, &s)) return -1;
     memset(o, 0, 36 * 4);
     o[5] = s.st_mode, o[12] = (unsigned)s.st_size, o[16] = (unsigned)s.st_mtime;
     return 0;
