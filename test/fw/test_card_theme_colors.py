@@ -747,6 +747,34 @@ def test_a_stated_tint_is_final_even_on_a_dark_page(fw, card, bitmaps, name, tin
     assert bm.rows() == [[px(tint)]]
 
 
+@pytest.mark.parametrize('name', [b'list_folder', b'player_playlist'])
+@pytest.mark.parametrize('fmt', [1, 2, 3, 4])
+def test_a_dark_tint_on_light_paper_fills_the_grey_disc_and_keeps_its_white_symbol(fw, card, bitmaps, name, fmt):
+    load(fw, card, theme_file(b'color bg #efe8db', b'icon #62574c'), 'minimal')
+    bm = bitmaps(fw, [[px(0x737373, 64), px(0x777777), px(0xbbbbbb), px(0xffffff, 180)]], fmt=fmt)
+    image_add(fw, name, bm)
+    edge = mix(0x62574c, 0xffffff, 1, 2)
+    assert bm.rows() == [[px(0x62574c, 64), px(0x62574c), px(edge), px(0xffffff, 180)]]
+    assert bm.padding() == {b'\x5a' * 8}
+
+
+def test_a_white_symbol_with_no_disc_still_takes_the_dark_tint_on_light_paper(fw, card, bitmaps):
+    load(fw, card, theme_file(b'color bg #efe8db', b'icon #000000'), 'modern')
+    bm = bitmaps(fw, [[px(0x777777, 0), px(0xffffff)]])
+    image_add(fw, b'list_music', bm)
+    assert bm.get(1, 0) == px(0)
+
+
+@pytest.mark.parametrize('paper, tint, peak', [(0xefe8db, 0x62574c, 55), (0x112233, 0x62574c, 100), (0xefe8db, 0xe86a24, 100)])
+def test_a_pastel_settings_disc_reaches_full_dark_tint_on_light_paper(fw, card, bitmaps, paper, tint, peak):
+    load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #%06x' % tint), 'modern')
+    bm = bitmaps(fw, [[px(0x9bffff), px(0xc3ffff), px(0xe4ffff, 128), px(0xffffff)]])
+    image_add(fw, b'system_time', bm)
+    def colour(sat, a=255):
+        return (*(255 - (255 - v) * min(sat, peak) // peak for v in channels(tint)), a)
+    assert bm.rows() == [[px(tint), colour(60), colour(27, 128), px(0xffffff)]]
+
+
 def test_tinted_disc_keeps_its_white_glyph_and_alpha(fw, card, bitmaps):
     load(fw, card, theme_file(b'icon #ff8040'), 'modern')
     bm = bitmaps(fw, [[px(0x20a040, 180), px(0xffffff)]])

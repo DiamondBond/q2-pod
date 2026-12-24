@@ -550,15 +550,20 @@ int card_theme_icons_mono(int def) {
 unsigned card_theme_icon_tint(void) {
     return palette()->icon_tint >> 24 ? palette()->icon_tint : 0;
 }
-/* A list disc blends towards its white glyph as its saturation falls. A grey image
- * already has its shading. The shared list marks (into) keep their own grey. */
+/* A list disc blends towards its white glyph as its saturation falls. On light pages a dark
+ * tint goes on the disc itself. A glyph without a disc still takes the stated tint. */
 void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
                      unsigned chevron) {
     unsigned tint = card_theme_icon_tint(), stride = bitmap_get_line_length(bitmap);
     unsigned rgb = tint ? tint : (chevron & 255) * 0x010101;
     int disc = 0, ch[3] = { (int)(rgb >> 16 & 255), (int)(rgb >> 8 & 255), (int)(rgb & 255) };
+    int dark =
+        tint && !square && (ch[0] * 299 + ch[1] * 587 + ch[2] * 114 < 128000) && ipod_light();
+    int base = MINIMAL_CHEVRON & 255, low = 255;
     for (int pass = !icon; pass < 2; ++pass) {
         if (pass && icon && !disc && !tint) return; /* already grey */
+        /* The centre of a pastel Settings disc is less saturated than its rim. */
+        if (pass && dark && disc > 1) disc = disc * 55 / 100;
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = px + y * stride, *end = p + 4 * I(bitmap, 0); p < end; p += 4) {
                 if (!icon) {
@@ -566,7 +571,11 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                     continue;
                 }
                 if (pass && !disc) { /* stock's grey list discs are MINIMAL_CHEVRON */
-                    unsigned c = disc_tint(p[o[0]], MINIMAL_CHEVRON & 255, tint);
+                    int grey = p[o[0]];
+                    unsigned c =
+                        dark && low == base
+                            ? (grey <= base ? tint : mix(tint, 0xffffff, grey - base, 255 - base))
+                            : disc_tint(grey, base, tint);
                     for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));
                     continue;
                 }
@@ -575,8 +584,10 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                           (r < g ? (r < b ? r : b) : (g < b ? g : b));
                 if (!pass) {
                     if (sat > disc) disc = sat;
+                    if (dark && r < low && p[o[3]] == 255) low = r;
                     continue;
                 }
+                if (sat > disc) sat = disc;
                 /* Without a tint the three channels are identical. */
                 for (int k = 0; k < (tint ? 3 : 1); ++k) {
                     int ink = (255 - ch[k]) * sat / disc;
