@@ -500,6 +500,25 @@ def logo_poll(fw):
     fw.fn('system__logo_poll', None)()
 
 
+@pytest.mark.parametrize('busy', ['confirm', 'power-off', 'game'])
+def test_the_offer_to_finish_downloads_comes_once_the_question_power_off_or_game_is_over(fw, power, st, busy):
+    card = Card(fw, {'/mnt/mmc/.tidal/.paused': b'11\n'})
+    Mounts(fw, card)
+    said = []
+    fw.mock('navigator_to_with_context', lambda page, ctx, *_: said.append(C.string_at(ctx + 8)))
+    fw.var('g_backlight_status', C.c_ubyte).value = fw.var('g_usbdet_value', C.c_ubyte).value = 1
+    state = {'confirm': st('confirm_win', C.c_void_p), 'power-off': fw.var('g_poweroff_state', C.c_ubyte),
+             'game': fw.var('addon__gm', C.c_int)}[busy]  # its first field, the game's pid
+    logo_poll(fw)
+    offer = fw.fn('system__offer_downloads', None)
+    state.value = 1
+    offer()
+    assert not said
+    state.value = 0
+    offer(), offer()
+    assert said == [b'Finish paused downloads in Tidal Downloads']
+
+
 def test_the_offer_to_finish_downloads_waits_for_the_card_and_an_unlocked_screen(fw, power):
     clock = Clock(fw)
     card = Card(fw, {'/mnt/mmc/.tidal/.paused': b'11\n'})
