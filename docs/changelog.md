@@ -3,6 +3,7 @@
 - **2.0.9**:
   - In [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls), set **Centre + Return** to open **EQ Presets**, cycle **Crossfeed** or toggle **Realistic Surround**. Picking a preset takes you back to your screen with its name. Switching effects shows which one paused or resumed.
   - [**Pinned App**](https://diamondbond.github.io/q2-pod/guide/#home-screen) can put **Apps**, **Games** or **App Store** on Home. Apps and Games open on the left in Split where the theme supports it.
+  - On Home, highlight your **Shortcut** or **Pinned App** and hold **Play/Pause** to change it.
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
 - **2.0.8**:
   - **Updating from 2.0.5 or earlier?** Q2 Pod moves files into the hidden `.q2` folder. If you might switch back, [back up your card](https://diamondbond.github.io/q2-pod/guide/#update), including hidden files. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
