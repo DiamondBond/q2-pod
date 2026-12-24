@@ -1976,7 +1976,7 @@ def test_view_queue_opens_stocks_queue_in_order(hold, recs, ui):
     assert ui.went[-1] == 'playerqueue_page'
 
 
-@pytest.mark.parametrize('failure', ['', 'missing track', 'insert error', 'queue changed'])
+@pytest.mark.parametrize('failure', ['', 'missing track', 'insert error', 'queue changed', 'busy commit'])
 def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
     path = tmp_path / 'database.db'
     first, second = "/mnt/mmc/It's here.flac", '/mnt/mmc/Cue.flac'
@@ -1995,7 +1995,12 @@ def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
     hold.open_menu()
     if failure == 'queue changed':
         hold.deques[hold.queue][2] = b
+    reader = sqlite3.connect(path, isolation_level=None)  # the covers' worker reading: BEGIN IMMEDIATE works, COMMIT is busy
+    if failure == 'busy commit':
+        reader.execute('begin')
+        reader.execute('select * from playlist').fetchall()
     hold.pick('Save Queue as Playlist')
+    reader.close()
     assert fw.var('g_delete_flag', C.c_ubyte).value == (0 if failure else 1)
 
     with sqlite3.connect(path) as db:
@@ -4702,6 +4707,18 @@ def test_a_counted_song_joins_most_played_kept_tracks_unless_its_page_shows(play
     for s in range(60):
         player.poll(s)
     assert len(player.deques[kept]) == 2 and lists('mp_gen', C.c_uint).value == ~fw.var('library_gen', C.c_uint).value & 0xffffffff
+
+
+def test_a_song_most_played_has_already_joins_it_no_second_time(player, recs, st, lists):
+    a, b = recs(path='/mnt/mmc/Music/a.flac'), recs(path='/mnt/mmc/Music/b.flac')
+    kept = player.deques.new([a, b])
+    st('mp_list', C.c_void_p).value = kept
+    for again in (a, b, a):
+        player.play([again], total=100)
+        for s in range(60):
+            player.poll(s)
+    assert sorted(player.deques[kept]) == sorted([a, b])
+    assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 2), (key_of('/mnt/mmc/Music/b.flac'), 1)]
 
 
 def test_a_full_table_replaces_the_least_played_least_recent(player, recs, st):

@@ -2617,6 +2617,23 @@ def test_a_failed_delete_rolls_back_and_says_so(fw):
     assert sql.log[-1] == b'rollback' and not fw.calls('navigator_back') and seen[-1] == b'dialog/msginfo_dialog'
 
 
+@pytest.mark.parametrize('fail, says', [((), b'Playlist deleted'), ((b'delete',), b'Could not delete playlist'),
+                                        ((b'commit',), b'Could not delete playlist')])
+def test_a_delete_is_called_done_only_once_it_is(fw, fail, says):
+    Sql(fw, fail=fail)
+    said = []
+
+    def navigate(name, info, *_):
+        if b'confirm' in C.string_at(name):
+            return 10
+        said.append(C.string_at(info + 8))
+        return 0
+    fw.mock('navigator_to_with_context', navigate)
+    fw.mock('widget_get_prop_int', lambda *_: 3)
+    fw.fn('ringnav_playlist_delete', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert said == [says] and len(fw.calls('navigator_back')) == (not fail)
+
+
 @pytest.mark.parametrize('id_', [-1, 100])
 def test_a_page_of_no_playlist_deletes_nothing(fw, id_):
     sql, seen = playlist_delete(fw, id_=id_)
@@ -2749,6 +2766,11 @@ def test_every_id_taken_is_refused(fw):
 
 def test_a_failed_insert_says_so(fw):
     made, sql = create(fw, b'Mine', fail=(b'insert',))
+    assert made == -1 and sql.log[-1] == b'rollback'
+
+
+def test_a_new_playlist_whose_commit_fails_is_none(fw):
+    made, sql = create(fw, b'Mine', fail=(b'commit',))
     assert made == -1 and sql.log[-1] == b'rollback'
 
 
