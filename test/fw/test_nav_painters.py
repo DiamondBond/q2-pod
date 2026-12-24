@@ -2669,6 +2669,22 @@ def test_album_view_runs_stocks_switch_on_an_open_albums_page(fw, acts):
     assert ui.text(label_of(row_)) == 'Album View: Grid' and settings.written == ([] if acts else [('ALBUMTYPE', 1)])
 
 
+@pytest.mark.parametrize('pod, key, says', [
+    ('POD_ARTIST_CF', 'ARTISTCF', ('Artist View: Grid', 'Artist View: Cover Flow', 'Artist View: List')),
+    ('POD_PL_CF', 'PLAYLISTCF', ('Playlist View: List', 'Playlist View: Cover Flow')),
+    ('POD_ADDED_ALBUMS', 'ADDEDALBUMS', ('Recently Added: Songs', 'Recently Added: Albums')),
+    ('POD_ARTIST_AZ', 'ARTISTAZ', ('Artist Album Order: Year', 'Artist Album Order: A–Z')),
+    ('POD_YEAR_OLD', 'YEAROLD', ('Year Order: Newest First', 'Year Order: Oldest First'))])
+def test_a_library_and_folders_row_says_the_choice_each_saved_number_is(fw, pod, key, says):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', **{key: b'0'})
+    pod_rows(fw, win, 'scroll_view_playset', POD[pod], 1)
+    seen = [((key, 0), ui.text(label_of(view.children[0])))]
+    for _ in says[1:]:
+        click(ui, view.children[0])
+        seen.append((settings.written[-1], ui.text(label_of(view.children[0]))))
+    assert seen == [((key, i), text) for i, text in enumerate(says)]
+
+
 def pod_rows(fw, win, view_name, first, n):
     fw.fn('pod_rows', None, C.c_void_p, C.c_char_p, C.c_int, C.c_int, C.c_void_p)(
         win.addr, view_name.encode(), first, n, (C.c_char_p * n)(*[b'icon'] * n))
