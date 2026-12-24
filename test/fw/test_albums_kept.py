@@ -638,6 +638,69 @@ def test_a_page_closed_before_the_pick_s_load_takes_the_order_at_its_next_open(c
     assert centre(q, c) == ('Live', 'Zeta')
 
 
+def shut(q, c):
+    q.fw.fn('coverflow__closed', C.c_int, C.c_void_p, C.c_void_p)(c.page, None)
+
+
+def reopen(q):
+    q.fw.fn('coverflow_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+
+
+def test_an_artist_s_covers_open_after_sort_was_changed_and_the_library_s_take_it_next(covers):
+    """docs/internals.md: Display's Sort is taken by Cover Flow's next open; an artist's covers have their own order."""
+    q, c = covers
+    shut(q, c)
+    q.fw.fn('coverflow_sort_step', None)()
+    mine = [r for r in q.deques[c.stock] if text_of(r, 'artist') == 'Beta']
+    assert len(mine) == 2
+    assert q.fw.fn('coverflow_artist', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint)(q.deques.new(mine), None, None, 5) == 1
+    assert sorted(text_of(r, 'album') for r in q.deques[c.albums]) == ['First', 'Second']
+    shut(q, c)
+    reopen(q)
+    names = [text_of(r, 'artist').lower() for r in q.deques[c.albums] if int_of(r, 'id') != -1]
+    assert c.sort == SORT_ARTIST and names == sorted(names) and len(names) > 4
+
+
+def test_the_rated_covers_keep_a_last_cover_of_their_own(covers):
+    """docs/ipod.md: Playlists and Ratings, Albums each keep their own place."""
+    q, c = covers
+    album_id, keep = q.fw.fn('album_id', C.c_uint, C.c_void_p), q.fw.fn('rate_keep', C.c_int, C.c_int, C.c_uint, C.c_int)
+    for artist in ('Delta', 'Eps'):
+        assert keep(1, album_id(named(q, c, artist)[1]), 5) == 1
+    saved(q, c, named(q, c, 'Zeta')[1])
+    shut(q, c)
+    assert q.fw.fn('coverflow_rated', C.c_int)() == 1 and centre(q, c)[1] in ('Delta', 'Eps')
+    shut(q, c)
+    reopen(q)
+    assert centre(q, c) == ('Live', 'Zeta')
+
+
+def test_hide_duplicate_albums_is_taken_at_the_next_open(lib):
+    """docs/internals.md: the kept list is built again when the switch has changed since."""
+    q, _ = lib
+    q.library.tags['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = dict(q.library.tags['/mnt/mmc/Music/Zeta/Live/01 D.flac'], album_artist='')
+    q.disk.files['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = b'\0' * 64
+    q.update()
+    q.fw.fn('cf_restyle', None)()
+    c = q.fw.var('cf', Cf)
+    cards = []
+    for hide in '101':
+        q.st('pod_read').value, q.config['CFDUPALBUMS'] = 0, hide
+        reopen(q)
+        cards.append([text_of(r, 'artist') for r in q.deques[c.albums]].count('Zeta'))
+        shut(q, c)
+    assert cards == [1, 2, 1]
+
+
+def test_a_song_played_from_an_album_s_cover_is_no_playlist_s(covers):
+    """docs/manual/guide.html: a song played from a playlist's cover has no Delete; an album's keeps it."""
+    q, c = covers
+    c.album, r = named(q, c, 'Alpha', 'First')
+    c.tracks = q.fw.fn('coverflow_album_tracks', C.c_void_p, C.c_void_p)(r)
+    q.fw.fn('coverflow_play', None, C.c_int)(1)
+    assert q.opened[-1].endswith('/02 Noon.flac') and q.fw.fn('coverflow_playlist_queue', C.c_int)() == 0
+
+
 def test_the_rated_covers_order_leaves_the_library_s_years(covers):
     q, c = covers
     pick(q, SORT_YEAR, named(q, c, 'Eps')[1])

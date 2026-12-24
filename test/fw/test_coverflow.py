@@ -2371,6 +2371,19 @@ def test_grid_cover_a_miss_is_remembered(fw):
     assert len(fw.calls('fw_fork')) == 1
 
 
+@pytest.mark.parametrize('ask', ['coverflow_grid_cover', 'coverflow_album_cover'])
+def test_an_ogg_file_s_own_picture_is_made_each_time_it_is_asked_for(fw, ask):
+    """Refresh Cover Flow clears the Library's covers too, and they are asked for again."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.opus': b''})
+    builder(fw, card, ff=0)
+    for _ in range(2):
+        card.files.pop('/d', None)
+        card.files['/d.ff'] = b'jpg'
+        assert getattr(g, ask)(b'/m/a.opus', b'/d', 110, 110) == 1 and card.files['/d'] == b'jpg'
+    assert len(fw.calls('fw_fork')) == 2
+
+
 def test_grid_cover_a_killed_ffmpeg_or_a_gone_card_is_not_a_miss(fw):
     g = api(fw)
     card = ogg_rig(fw, status=9)
