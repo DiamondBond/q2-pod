@@ -1915,17 +1915,26 @@ def test_cjk_fonts_full_cuts_nothing_above_u_ffff_either(monkeypatch):
     assert set(TTFont(io.BytesIO(cut)).getBestCmap()) == {0x41, 0x4e02, 0x20000}
 
 
-@pytest.mark.skipif(not shutil.which('llvm-objcopy'), reason='no LLVM')
-def test_bluetooth_player(tmp_path, monkeypatch):
-    raw = image(0x130000, 0, null=True)
+BLUETOOTHD_SHA = '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee'
+
+
+def bluetooth_daemon():
+    """Stock's hook sites, with its file offsets mapped at the same offsets in memory."""
+    raw = program((1, 0, 0, 0, 0x13f000, 0x13f000, 5, 0x1000), NULL, size=0x13f000)
     for offset, word in [(0x11f6dc, 0x38c14), (0x3d0bc, 0x24040044), (0x3d260, 0x8f9995b0),
                          (0x39c38, 0x8f8595b0), (0x3e930, 0x8e110000),
                          (0x3e934, 0x9622002e), (0x3d474, 0x34440106), (0x3d488, 0x34422106)]:
         struct.pack_into('<I', raw, offset, word)
+    return bytes(raw)
+
+
+@pytest.mark.skipif(not all(map(shutil.which, ('clang', 'llvm-objcopy', 'readelf'))), reason='need clang, llvm-objcopy and readelf')
+def test_bluetooth_player(tmp_path, monkeypatch):
+    raw = bluetooth_daemon()
     with pytest.raises(ValueError, match='Unexpected bluetoothd'):
-        build.patch_avrcp(tmp_path, bytes(raw))
-    monkeypatch.setattr(build, 'sha', lambda _: '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee')
-    patched = build.patch_avrcp(tmp_path, bytes(raw))
+        build.patch_avrcp(tmp_path, raw)
+    monkeypatch.setattr(build, 'sha', lambda _: BLUETOOTHD_SHA)
+    patched = build.patch_avrcp(tmp_path, raw)
     assert patched[0x3bf74:0x3c260] != raw[0x3bf74:0x3c260]
     assert struct.unpack_from('<I', patched, 0x11f6dc)[0] == 0x140100
     assert struct.unpack_from('<I', patched, 0x3d260)[0] == 0x27991be0  # disconnect
@@ -1937,4 +1946,4 @@ def test_bluetooth_player(tmp_path, monkeypatch):
         offset = ph[1] + addr - ph[2]
         assert code and patched[offset:offset + len(code)] == code
     with pytest.raises(ValueError, match='position hook mismatch'):
-        build.patch_avrcp(tmp_path, bytes(raw[:0x39c38] + bytes(4) + raw[0x39c3c:]))
+        build.patch_avrcp(tmp_path, raw[:0x39c38] + bytes(4) + raw[0x39c3c:])

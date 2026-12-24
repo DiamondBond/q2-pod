@@ -1,9 +1,7 @@
 """tools/peq.py flac_words: the words the FLAC fast paths patch. And those paths themselves, patch/flac_*.c, compiled as
 the player's payload is and run on a MIPS: what they decode, and what they leave to stock's own."""
 import gc
-import pathlib
 import random
-import runpy
 import shutil
 import struct
 import subprocess
@@ -12,6 +10,7 @@ import pytest
 
 import build
 import peq
+from test_build import mips
 
 SYMBOLS = {'flac_sync_check': 0x00b01234, 'flac_lpc32': 0x00b12340, 'flac_lpc64': 0x00b22340,
            'flac_output_s16i': 0x00b30000, 'flac_output_s32i': 0x00b40000,
@@ -34,7 +33,6 @@ def test_flac_words_all_in_order():
     assert len(words) == 5 + 4 + 8 and words[0][0] == 0x5b77f4 and words[5][0] == 0x40a1dc and words[9][0] == 0x40a2b4
 
 
-mips = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1]/'mips.py'))  # test/'s harness
 LPC = {'flac_lpc32': 0x5bbd0c, 'flac_lpc64': 0x5bbe8c}  # each with stock's own (V1.39), as below
 OUTPUT = {'flac_output_s16i': 0x5b91d0, 'flac_output_s32i': 0x5ba068, 'flac_output_s16p': 0x5b9ef0, 'flac_output_s32p': 0x5bbb8c}
 BEAT = 0x42b710  # stock's locked heartbeat, which also answers whether to stop
@@ -45,22 +43,15 @@ DATA, COEFFICIENTS, PLANES, INPUTS, LEFT, RIGHT = (mips['HEAP'] + 0x10000 * i fo
 class Player:
     """The fast paths on a MIPS, with stock's functions stood in for: each notes its five arguments and answers self.answer."""
     def __init__(self, elf):
-        from unicorn import UC_HOOK_CODE
-        from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_SP,
-                                        UC_MIPS_REG_V0)
         gc.collect()  # a hooked Unicorn is in a cycle, and holds 1 GB of address space until it's collected
         self.u, self.at, self.stock, self.answer = mips['player'](elf.read_bytes()), build.symbols(elf), [], 0
-        registers = UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3
 
-        def note(u, address, size, _):
-            fifth = mips['read'](u, u.reg_read(UC_MIPS_REG_SP) + 16)
-            self.stock.append((address, *(u.reg_read(a) for a in registers), fifth))
-            u.reg_write(UC_MIPS_REG_V0, self.answer)
+        def note(address, *args):
+            self.stock.append((address, *args))
+            return self.answer
         stock = BEAT, *LPC.values(), *OUTPUT.values()
         for page in sorted({address & ~4095 for address in (*stock, ALIVE)}): self.u.mem_map(page, 4096)
-        for address in stock:
-            self.u.mem_write(address, struct.pack('<2I', 0x03e00008, 0))  # jr $ra
-            self.u.hook_add(UC_HOOK_CODE, note, None, address, address)
+        mips['stub_calls'](self.u, stock, note, 5)
 
     def call(self, name, *args):
         sp = mips['STACK']
@@ -76,7 +67,7 @@ class Player:
 
 @pytest.fixture(scope='module')
 def elf(tmp_path_factory):
-    if not (shutil.which('clang') and shutil.which('ld.lld')): pytest.skip('no LLVM')
+    if not all(map(shutil.which, ('clang', 'ld.lld', 'readelf'))): pytest.skip('need clang, ld.lld and readelf')
     out = tmp_path_factory.mktemp('flac')
     subprocess.run(['clang', *build.FLAGS, '-mnan=2008', '-c', *(build.ROOT/'patch'/name for name in peq.FLAC_SOURCES)], cwd=out, check=True)
     subprocess.run(['ld.lld', '-m', 'elf32ltsmip', f'-Ttext={peq.PLAYER_BASE:#x}', '-e', 'flac_lpc32',
@@ -100,10 +91,12 @@ def test_a_flac_s_residuals_decode_to_its_samples(player, path, bits, precision)
     rand, wide = random.Random(1), 0
     for order in range(1, 13):
         for shift in (0, 1, 9, 15):
-            top = 1 << (precision - 1 if shift else 4)  # unshifted, a prediction must stay near the samples
+            # Even at order 12, the residual has to fit a signed word before reconstruction.
+            top = 1 << min(precision - 1, 4 + shift)
             coefficients = [rand.randrange(-top, top) for _ in range(order)]
             samples = [rand.randrange(-1 << (bits - 1), 1 << (bits - 1)) for _ in range(order + 40)]
             residuals = [s - predicted(samples[:i], coefficients, shift) if i >= order else s for i, s in enumerate(samples)]
+            assert all(abs(r) < 1 << 31 for r in residuals)
             wide += any(abs(predicted(samples[:i], coefficients, 0)) >> 31 for i in range(order, len(samples)))
             player.write(DATA, [*residuals, 77])
             player.write(COEFFICIENTS, coefficients)

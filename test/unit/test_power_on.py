@@ -2,8 +2,6 @@
 (patch/boot.c), whether Play/Pause is held, and q2startup (patch/startup_play.c), the startup clip on the framebuffer.
 Linux and glibc are stood in for, with MIPS's numbers."""
 import gc
-import pathlib
-import runpy
 import shutil
 import struct
 import subprocess
@@ -11,8 +9,8 @@ import subprocess
 import pytest
 
 import build
+from test_build import mips
 
-mips = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1]/'mips.py'))  # test/'s harness
 CALLS = ['open', 'close', 'read', 'ioctl', 'strcmp', 'fork', 'execv', 'waitpid', 'dup2', 'pipe2', 'fcntl', 'usleep',
          'clock_gettime', 'mmap', 'malloc', 'memcpy', 'memset', 'getpid', 'getppid', 'prctl', '_exit']
 ARGS, SCREEN, FRAME = mips['HEAP'], mips['HEAP'] + 0x100000, mips['HEAP'] + 0x800000
@@ -23,7 +21,7 @@ W, H, FRAME_MS = 320, 375, 40
 
 @pytest.fixture(scope='module')
 def programs(tmp_path_factory):
-    if not (shutil.which('clang') and shutil.which('ld.lld')): pytest.skip('no LLVM')
+    if not all(map(shutil.which, ('clang', 'ld.lld', 'readelf'))): pytest.skip('need clang, ld.lld and readelf')
     out = tmp_path_factory.mktemp('power-on')
     for name in ('boot', 'startup_play'):
         subprocess.run(['clang', *build.FLAGS, '-mnan=2008', '-c', build.ROOT/'patch'/f'{name}.c', '-o', out/f'{name}.o'], check=True)
@@ -35,22 +33,18 @@ def programs(tmp_path_factory):
 class Q2:
     """The program on a MIPS; each call it makes is this class's method of that name, or answers 0. log: those calls."""
     def __init__(self, elf):
-        from unicorn import UC_HOOK_CODE
-        from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_RA,
-                                        UC_MIPS_REG_V0)
+        from unicorn.mips_const import UC_MIPS_REG_RA
         gc.collect()  # a hooked Unicorn is in a cycle, and holds 1 GB of address space until it's collected
         self.u, self.main, self.log = mips['player'](elf.read_bytes()), build.symbols(elf)['main'], []
 
-        def answer(u, address, size, _):
+        def answer(address, *args):
             name = CALLS[(address - mips['STUBS']) // 8]
-            args = [u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)]
-            self.log.append((name, *args))
-            u.reg_write(UC_MIPS_REG_V0, getattr(self, name, lambda *_: 0)(*args) & 0xffffffff)
-            if name == '_exit': u.reg_write(UC_MIPS_REG_V0, args[0]), u.reg_write(UC_MIPS_REG_RA, mips['DONE'])
-        for i in range(len(CALLS)):
-            stub = mips['STUBS'] + 8 * i
-            self.u.mem_write(stub, struct.pack('<2I', 0x03e00008, 0))  # jr $ra
-            self.u.hook_add(UC_HOOK_CODE, answer, None, stub, stub)
+            if name not in ('memcpy', 'memset'): self.log.append((name, *args))
+            if name == '_exit':
+                self.u.reg_write(UC_MIPS_REG_RA, mips['DONE'])
+                return args[0]
+            return getattr(self, name, lambda *_: 0)(*args)
+        mips['stub_calls'](self.u, (mips['STUBS'] + 8 * i for i in range(len(CALLS))), answer, 6)
 
     def run(self, *argv):
         at = ARGS + 0x100
@@ -62,7 +56,7 @@ class Q2:
 
     def text(self, address): return bytes(self.u.mem_read(address, 256)).split(b'\0')[0]
     def words(self, address, *values): self.u.mem_write(address, struct.pack(f'<{len(values)}I', *values))
-    def names(self): return [name for name, *_ in self.log if name not in ('memcpy', 'memset')]
+    def names(self): return [call[0] for call in self.log]
     def memcpy(self, to, source, n, *_): self.u.mem_write(to, bytes(self.u.mem_read(source, n))); return to
     def memset(self, to, value, n, *_): self.u.mem_write(to, bytes([value & 255]) * n); return to
 
@@ -164,9 +158,7 @@ class Screen(Q2):
         return 0
 
     def mmap(self, _, *args):
-        from unicorn.mips_const import UC_MIPS_REG_SP
-        rest = struct.unpack('<2I', self.u.mem_read(self.u.reg_read(UC_MIPS_REG_SP) + 16, 8))
-        assert (*args, *rest) == (self.fix[5], 3, 1, 4, 0)  # all of /dev/fb0, to read and write, MAP_SHARED
+        assert args == (self.fix[5], 3, 1, 4, 0)  # all of /dev/fb0, to read and write, MAP_SHARED
         return SCREEN
 
     def usleep(self, us, *_): self.now += us // 1000; return 0
@@ -247,7 +239,7 @@ def test_it_says_how_the_clip_ended(programs, frames, status, code):
 def test_ffmpeg_ends_with_the_player_and_writes_to_the_pipe(programs):
     q2 = Screen(programs, pid=0)
     assert q2.play() == 127  # execv came back
-    child = [call for call in q2.log if call[0] in q2.names()][q2.names().index('fork') + 1:]
+    child = q2.log[q2.names().index('fork') + 1:]
     assert [name for name, *_ in child] == ['prctl', 'getppid', 'dup2', 'fcntl', 'execv', '_exit']
     assert child[0][1:3] == (1, 9)     # PR_SET_PDEATHSIG, SIGKILL
     assert child[2][1:3] == (6, 3)     # the pipe's end to write
@@ -256,10 +248,14 @@ def test_ffmpeg_ends_with_the_player_and_writes_to_the_pipe(programs):
     args: list[bytes] = []
     while p := mips['read'](q2.u, argv + 4 * len(args)): args.append(q2.text(p))
     assert q2.text(path) == args[0] == b'/usr/bin/ffmpeg'
-    assert args[args.index(b'-i') + 1] == CLIP and args[-3:] == [b'-f', b'rawvideo', b'pipe:3']
-    # frames of the size, depth and rate the player reads them at
-    assert args[args.index(b'-vf') + 1].endswith(b',format=bgra,crop=%d:%d:0:0' % (W, H))
+    source = args.index(b'-i')
+    assert args[source + 1] == CLIP and b'-noautorotate' in args[:source]
+    assert args[args.index(b'-t', 0, source) + 1] == b'5'
+    assert args[args.index(b'-map') + 1] == b'0:v:0'
+    assert args[args.index(b'-vf') + 1] == b'transpose=clock,format=bgra,crop=%d:%d:0:0' % (W, H)
     assert args[args.index(b'-r') + 1] == b'%d' % (1000 // FRAME_MS)
+    assert args[args.index(b'-frames:v') + 1] == b'%d' % (5000 // FRAME_MS)
+    assert args[-3:] == [b'-f', b'rawvideo', b'pipe:3']
 
 
 def test_ffmpeg_does_not_start_once_the_player_is_gone(programs, monkeypatch):

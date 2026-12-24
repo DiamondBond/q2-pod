@@ -1,17 +1,14 @@
 """What bluetoothd's added handlers tell a car or a headset of the song and its place (docs/internals.md#bluetooth-track-information):
 patch/btposition.c and patch/btitem.c, put into a stand-in daemon as tools/build.py puts them into stock's, and run on a MIPS."""
 import gc
-import pathlib
-import runpy
 import shutil
 import struct
 
 import pytest
 
 import build
-from test_build import NULL, program
+from test_build import BLUETOOTHD_SHA, bluetooth_daemon, mips
 
-mips = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1]/'mips.py'))  # test/'s harness
 LOAD = 0x7700000  # bluetoothd is loaded anywhere
 STOCK = {0x37324: 'play_status', 0x351f0: 'send', 0x38c14: 'register', 0x36f38: 'attributes'}  # V1.39's own functions
 GOT = {0x13749c: 'timeout_add', 0x137604: 'source_remove', 0x1379d0: 'free', 0x137570: 'list_prepend', 0x1378a0: 'list_free'}
@@ -25,26 +22,19 @@ STATUS, TRACK, RESET = 1, 2, 5  # change()'s events
 
 @pytest.fixture(scope='module')
 def daemon(tmp_path_factory):
-    if not (shutil.which('clang') and shutil.which('llvm-objcopy')): pytest.skip('no LLVM')
-    raw = program((1, 0, 0, 0, 0x13f000, 0x13f000, 5, 0x1000), NULL, size=0x13f000)
-    for offset, word in [(0x11f6dc, 0x38c14), (0x3d0bc, 0x24040044), (0x3d260, 0x8f9995b0), (0x39c38, 0x8f8595b0), (0x3e930, 0x8e110000),
-                         (0x3e934, 0x9622002e), (0x3d474, 0x34440106), (0x3d488, 0x34422106)]:
-        struct.pack_into('<I', raw, offset, word)  # stock's, as patch_avrcp checks them
+    if not all(map(shutil.which, ('clang', 'llvm-objcopy', 'readelf'))): pytest.skip('need clang, llvm-objcopy and readelf')
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(build, 'sha', lambda _: '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee')
-        return build.patch_avrcp(tmp_path_factory.mktemp('avrcp'), bytes(raw))
+        patch.setattr(build, 'sha', lambda _: BLUETOOTHD_SHA)
+        return build.patch_avrcp(tmp_path_factory.mktemp('avrcp'), bluetooth_daemon())
 
 
 class Receiver:
     """A receiver's session with the daemon and the one player: at (ms) and status (1 plays, 2 is paused), or no player. Stock's
     functions and GLib's are this class's methods. timers: {id: ms}; sent: each position it was told, with its label."""
     def __init__(self, daemon):
-        from unicorn import UC_HOOK_CODE
-        from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_SP,
-                                        UC_MIPS_REG_V0)
         gc.collect()  # a hooked Unicorn is in a cycle, and holds 1 GB of address space until it's collected
         self.u = mips['machine'](daemon, SCRATCH, LOAD)
-        self.at, self.status, self.player, self.refuse = 60000, 1, True, False
+        self.at, self.status, self.refuse = 60000, 1, False
         self.timers, self.added, self.sent, self.freed, self.to_stock = {}, 0, [], [], []
         self.tags, self.lists = {}, []
         stubs = {LOAD + at: name for at, name in STOCK.items()}
@@ -52,13 +42,9 @@ class Receiver:
             stubs[STUBS + 8 * i] = name
             self.word(LOAD + slot, STUBS + 8 * i)  # as the loader fills the GOT
 
-        def answer(u, address, size, _):
-            args = [u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)]
-            fifth = mips['read'](u, u.reg_read(UC_MIPS_REG_SP) + 16)
-            u.reg_write(UC_MIPS_REG_V0, getattr(self, stubs[address])(*args, fifth) & 0xffffffff)
-        for address in stubs:
-            self.u.mem_write(address, struct.pack('<2I', 0x03e00008, 0))  # jr $ra
-            self.u.hook_add(UC_HOOK_CODE, answer, None, address, address)
+        def answer(address, *args):
+            return getattr(self, stubs[address])(*args)
+        mips['stub_calls'](self.u, stubs, answer, 6)
         self.word(SESSION + 4, LINK), self.word(SESSION + 12, PLAYER), self.word(PLAYER, PLAYER + 0x40)
         self.word(SESSION + 0x2c, POSITION)  # what it may ask for, and at 0x2e what it has
         self.word(LINK + 0x24, CHANNEL), self.mtu(672)
@@ -73,12 +59,12 @@ class Receiver:
         self.u.mem_write(reply + 7, struct.pack('>IIB', 200000, self.at, self.status))
         return 12
 
-    def send(self, link, label, code, opcode, body):
-        assert (link, code, opcode) == (LINK, 13, 9)  # CHANGED, for a vendor's command
-        if not self.refuse: self.sent.append((label, bytes(self.u.mem_read(body, 12))))
+    def send(self, link, label, code, opcode, body, length):
+        assert (link, code, opcode, length) == (LINK, 13, 9, 12)  # CHANGED, including the four position bytes
+        if not self.refuse: self.sent.append((label, bytes(self.u.mem_read(body, length))))
         return -1 if self.refuse else 0
 
-    def attributes(self, player, ids, field, size, _):
+    def attributes(self, player, ids, field, size, *_):
         """The control channel's formatter, one attribute at a time: the ids left, if it doesn't fit its 502 bytes."""
         assert player == PLAYER + 0x40
         tag = self.tags.get(ids, b'')
@@ -100,10 +86,10 @@ class Receiver:
     def free(self, session, *_): self.freed.append((session, dict(self.timers))); return 0
 
     # the receiver's side
-    def subscribe(self, seconds, event=5, length=5):
+    def subscribe(self, seconds, label=LABEL):
         """RegisterNotification: what it's answered with, and the packet's place in the song."""
-        self.u.mem_write(PDU, bytes.fromhex('001958310000') + bytes([length, event]) + struct.pack('>I', seconds))
-        return self.call(SUBSCRIBE, SESSION, PDU, LABEL), int.from_bytes(self.packet(12)[8:], 'big')
+        self.u.mem_write(PDU, bytes.fromhex('0019583100000505') + struct.pack('>I', seconds))
+        return self.call(SUBSCRIBE, SESSION, PDU, label), int.from_bytes(self.packet(12)[8:], 'big')
 
     def waits(self): return self.u.mem_read(SESSION + 0x2e, 1)[0] & POSITION != 0
 
@@ -117,11 +103,10 @@ class Receiver:
 
 @pytest.fixture
 def receiver(daemon):
-    if daemon is None: pytest.skip('no LLVM')
     return Receiver(daemon)
 
 
-def told(at): return LABEL, bytes.fromhex('0019583100000505') + struct.pack('>I', at)
+def told(at, label=LABEL): return label, bytes.fromhex('0019583100000505') + struct.pack('>I', at)
 
 
 # The position
@@ -183,9 +168,11 @@ def test_nothing_is_told_or_timed_for_a_receiver_that_has_not_asked(receiver):
 def test_a_new_request_replaces_the_last_one_and_its_timer(receiver):
     receiver.subscribe(10), receiver.call(CHANGE, SESSION, TRACK)
     receiver.at = 5000
-    assert receiver.subscribe(20) == (15, 5000) and list(receiver.timers.values()) == [20000]
+    assert receiver.subscribe(20, label=3) == (15, 5000) and list(receiver.timers.values()) == [20000]
     receiver.at = 24999
     assert receiver.wake() == 20000 and receiver.sent == []  # counted from the new request's place
+    receiver.at += 1
+    assert receiver.wake() == 1 and receiver.sent == [told(25000, label=3)]
 
 
 def test_a_player_reset_ends_the_request_unanswered(receiver):

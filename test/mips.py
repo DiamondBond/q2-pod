@@ -92,6 +92,21 @@ def word(u, address, value): u.mem_write(address, struct.pack('<I', value & 0xff
 def read(u, address): return struct.unpack('<I', u.mem_read(address, 4))[0]
 
 
+def stub_calls(u, addresses, answer, nargs=4):
+    """Return answer(address, *args) from each stub. o32 puts arguments after a3 at sp + 16."""
+    from unicorn import UC_HOOK_CODE
+
+    def hook(u, address, size, _):
+        args = [u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)]
+        sp = u.reg_read(UC_MIPS_REG_SP)
+        args.extend(read(u, sp + 4 * i) for i in range(4, nargs))
+        u.reg_write(UC_MIPS_REG_V0, answer(address, *args) & 0xffffffff)
+
+    for address in addresses:
+        u.mem_write(address, struct.pack('<2I', 0x03e00008, 0))  # jr $ra, nop
+        u.hook_add(UC_HOOK_CODE, hook, None, address, address)
+
+
 def player(raw):
     """The built hciplayer on a 24KF with its FPU on (CU1, FR), and DONE, STUBS, HEAP and the stack mapped."""
     u = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
