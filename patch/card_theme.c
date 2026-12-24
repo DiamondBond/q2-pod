@@ -566,8 +566,18 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                     continue;
                 }
                 if (pass && !disc) { /* stock's grey list discs are MINIMAL_CHEVRON */
-                    unsigned c = disc_tint(p[o[0]], MINIMAL_CHEVRON & 255, tint);
-                    for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));
+                    int g0 = p[o[0]], base = MINIMAL_CHEVRON & 255;
+                    int dark_tint = tint && (ch[0] * 299 + ch[1] * 587 + ch[2] * 114) / 1000 < 128;
+                    if (dark_tint) {
+                        for (int k = 0; k < 3; ++k)
+                            p[o[k]] = g0 <= base ? (unsigned char)ch[k]
+                                                 : (unsigned char)(ch[k] + (255 - ch[k]) *
+                                                                               (g0 - base) /
+                                                                               (255 - base));
+                    } else {
+                        unsigned c = disc_tint(g0, base, tint);
+                        for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));
+                    }
                     continue;
                 }
                 int r = p[o[0]], g = p[o[1]], b = p[o[2]];
@@ -577,9 +587,14 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                     if (sat > disc) disc = sat;
                     continue;
                 }
+                /* Saturate pastel/gradient Settings discs (e.g. Appearance, Date & Time) so every
+                 * icon lands at full tint while white glyphs and their anti-aliased edges stay soft. */
+                int eff = !square && tint ? disc * 55 / 100 : disc;
+                if (eff < 1) eff = 1;
+                int s = sat > eff ? eff : sat;
                 /* Without a tint the three channels are identical. */
                 for (int k = 0; k < (tint ? 3 : 1); ++k) {
-                    int ink = (255 - ch[k]) * sat / disc;
+                    int ink = (255 - ch[k]) * s / eff;
                     p[o[k]] = (unsigned char)(square ? ch[k] + ink : 255 - ink);
                 }
                 if (!tint) p[o[1]] = p[o[2]] = p[o[0]];
