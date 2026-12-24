@@ -9,17 +9,19 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { language } from './language.mjs';
+
 const SCREENS = [
-  ['classic-home', 'Classic: Home'],
-  ['classic-now-playing', 'Classic: Now Playing'],
-  ['classic-cover-flow', 'Classic: Cover Flow'],
-  ['home', 'Home'],
+  ['classic-home', 'Home', 'home'],
+  ['classic-now-playing', 'Now Playing', 'playing'],
+  ['classic-cover-flow', 'Cover Flow'],
+  ['home', 'Home', 'home'],
   ['cover-flow', 'Cover Flow'],
-  ['now-playing', 'Now Playing'],
-  ['lyrics', 'Synced lyrics, full screen'],
-  ['albums', 'Albums'],
-  ['quick-settings', 'Quick Settings'],
-  ['eq', 'Advanced EQ, with an imported headphone preset'],
+  ['now-playing', 'Now Playing', 'playing'],
+  ['lyrics', 'Synced lyrics, full screen', 'synced'],
+  ['albums', 'Albums', 'albums'],
+  ['quick-settings', 'Quick Settings', 'quick'],
+  ['eq', 'Advanced EQ with an imported headphone preset', 'advanced'],
 ];
 const AUTO_MS = 3500; // left alone for this long, the Q2 shows the next screen by itself
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -188,7 +190,7 @@ function start() {
     idle = 0;
     cap.setAttribute('aria-live', auto ? 'off' : 'polite'); // a screen reader says the screens you ask for, not these
     cap.textContent = SCREENS[cur][1];
-    canvas.setAttribute('aria-label', 'Q2 Pod on a Shanling Q2: ' + SCREENS[cur][1]);
+    canvas.setAttribute('aria-label', 'Q2 Pod · Shanling Q2 · ' + SCREENS[cur][1]);
     invalidate();
   };
 
@@ -229,6 +231,7 @@ function start() {
       startS = clamp(((h - 52) * 0.78) / (H * pxmm), 0.34, 0.72);
       startY = (h / 2 - (52 + (h - 52) / 2)) / pxmm;
       startX = (Math.min(w, 980) * 0.26) / pxmm;
+      if (document.dir === 'rtl') startX *= -1;
     } else {
       startS = clamp((room * 0.9) / (H * pxmm), 0.34, 0.7);
       startY = (h / 2 - (below + room / 2)) / pxmm;
@@ -402,13 +405,19 @@ function reveals() {
   els.forEach((e) => io.observe(e));
 }
 
-// The latest release's version, date and size. The page works without them.
+// Update the checksum and its version together. The review always names the version actually reviewed.
 function release() {
   fetch('https://api.github.com/repos/DiamondBond/q2-pod/releases/latest')
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((j) => {
-      const date = new Date(j.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      $('#meta').textContent = `Version ${j.tag_name} · ${date}`;
+      const date = new Date(j.published_at).toLocaleDateString(document.documentElement.lang, { day: 'numeric', month: 'long', year: 'numeric' });
+      $('#meta').textContent = `v${j.tag_name} · ${date}`;
+      const tar = j.assets?.find((a) => a.name === 'update.tar');
+      if (/^sha256:[0-9a-f]{64}$/.test(tar?.digest) && /^\d+\.\d+\.\d+$/.test(j.tag_name)) {
+        $('#checked-version').textContent = j.tag_name;
+        $('#checked-version').href = `https://github.com/DiamondBond/q2-pod/releases/tag/${j.tag_name}`;
+        $('#sha').textContent = tar.digest.slice(7);
+      }
     })
     .catch(() => {});
 }
@@ -433,7 +442,7 @@ function apps() {
         li.appendChild(a);
         (lists[sec] || lists.Apps).push(li);
       }
-      const names = new Intl.Collator('en', { sensitivity: 'base' });
+      const names = new Intl.Collator(document.documentElement.lang, { sensitivity: 'base' });
       const byName = (a, b) => names.compare(a.textContent, b.textContent);
       $('#apps-list').append(...lists.Apps.sort(byName));
       $('#games-list').append(...lists.Games.sort(byName));
@@ -487,7 +496,7 @@ function peek() {
     icon.onerror = () => icon.remove();
     const top = el('div', ''), words = el('div', '');
     top.className = 'who';
-    words.append(el('b', a.textContent), el('small', `by ${owner}`));
+    words.append(el('b', a.textContent), el('small', `@${owner}`));
     top.append(icon, words);
     return top;
   };
@@ -500,10 +509,10 @@ function peek() {
     const [lines, img, rel, meta] = await info(a.dataset.repo);
     if (on !== a) return;
     const line = lines[a.dataset.repo.toLowerCase()];
-    const at = rel.published_at && new Date(rel.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const at = rel.published_at && new Date(rel.published_at).toLocaleDateString(document.documentElement.lang, { day: 'numeric', month: 'short', year: 'numeric' });
     const stars = meta.stargazers_count;
-    const facts = [rel.tag_name?.replace(/^q2-/, ''), at, stars > 0 && `${stars} star${stars === 1 ? '' : 's'}`].filter(Boolean);
-    const kids = [top, line && el('p', line), facts.length && el('small', facts.join(' · '))];
+    const facts = [rel.tag_name?.replace(/^q2-/, ''), at, stars > 0 && `★ ${stars.toLocaleString(document.documentElement.lang)}`].filter(Boolean);
+    const kids = [top, line && Object.assign(el('p', line), { lang: 'en', dir: 'ltr' }), facts.length && el('small', facts.join(' · '))];
     if (img) {
       const i = Object.assign(new Image(), { src: img, alt: '', className: 'shot' });
       i.onload = place;
@@ -521,7 +530,23 @@ function peek() {
   store.addEventListener('focusout', hide);
 }
 
-if (!start()) fallback();
-reveals();
-release();
-apps();
+const check = $('#check'), toggle = $('.strip button');
+toggle.hidden = false;
+toggle.addEventListener('click', () => {
+  check.hidden = !check.hidden;
+  toggle.setAttribute('aria-expanded', String(!check.hidden));
+});
+
+language().then((words) => {
+  for (const screen of SCREENS) {
+    const [image, label, key] = screen;
+    screen[1] = (image.startsWith('classic-') ? 'Classic · ' : '') + (words[key] || label);
+  }
+  $('#cap').textContent = SCREENS[0][1];
+  $('#q2').setAttribute('aria-label', 'Q2 Pod · Shanling Q2 · ' + SCREENS[0][1]);
+  document.documentElement.classList.replace('no-js', 'js');
+  reveals();
+  release();
+  apps();
+  if (!start()) fallback();
+});

@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Q2 Pod</title>
-<meta name="description" content="Q2 Pod is free, open-source firmware for the Shanling Q2. It gives the Q2 an iPod-style Home, Cover Flow, gapless playback, a parametric EQ and an App Store.">
+<meta data-t="description" name="description" content="Q2 Pod is free, open-source firmware for the Shanling Q2. It gives the Q2 an iPod-style Home, Cover Flow, gapless playback, a parametric EQ and an App Store.">
 <meta property="og:title" content="Q2 Pod">
-<meta property="og:description" content="iPod-style firmware for the Shanling Q2. Free and open source.">
+<meta data-t="tagline" property="og:description" content="iPod-style firmware for the Shanling Q2. Free and open source.">
 <meta property="og:image" content="https://diamondbond.github.io/q2-pod/img/og.png?v=2">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<script>document.documentElement.className = "js";</script>
+
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>
@@ -49,23 +49,18 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 /* Top bar */
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); }
 @supports (backdrop-filter: blur(1px)) { .top { backdrop-filter: saturate(1.8) blur(16px); } }
-.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 52px; }
-.top .name { color: var(--text); font-weight: 600; font-size: 19px; letter-spacing: -0.01em; }
-.top nav a { color: var(--muted); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; margin-left: 24px; }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 52px; gap: 10px; }
+.top .name { white-space: nowrap; color: var(--text); font-weight: 600; font-size: 19px; letter-spacing: -0.01em; }
+.top nav { display: flex; align-items: center; margin-inline-start: auto; }
+.top nav a { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin-inline-start: 18px; }
 .top nav a:hover { color: var(--text); text-decoration: none; }
-@media (max-width: 720px) { .top nav a.opt { display: none; } }
-@media (max-width: 520px) {
-  .top nav a { margin-left: 12px; letter-spacing: .08em; }
-  .top nav .source { display: none; }
-}
-@media (max-width: 355px) { .top nav a { margin-left: 6px; letter-spacing: 0; } }
-
+@media (max-width: 860px) { .top nav a.opt { display: none; } }
 /* The stage: the Q2 rises and turns to face you as you scroll; the page then moves on. */
 .stage { position: relative; height: 240vh; height: 240svh; padding: 0; margin-top: -53px; }
 .sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 #q2 { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; outline: none; opacity: 0; transition: opacity 1.2s ease; }
 #q2.ready { opacity: 1; }
-.hero { position: absolute; left: 0; right: 0; top: calc(52px + 7vh); max-width: 980px; margin: 0 auto; text-align: left; padding: 0 22px; z-index: 1; will-change: opacity, transform; }
+.hero { position: absolute; left: 0; right: 0; top: calc(52px + 7vh); max-width: 980px; margin: 0 auto; text-align: start; padding: 0 22px; z-index: 1; will-change: opacity, transform; }
 .hero h1 { font-size: clamp(52px, 8vw, 84px); line-height: 1; font-weight: 700; letter-spacing: -0.035em; margin: 0; }
 .hero .tag { font-size: clamp(21px, 3vw, 28px); line-height: 1.25; font-weight: 500; letter-spacing: -0.01em; color: var(--muted); margin: 18px 0 30px; max-width: 13em; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -105,7 +100,7 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 section { padding: 96px 0 0; }
 .head { max-width: 720px; margin: 0 0 40px; }
 .kick { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
-.kick::before { content: "•"; color: var(--text); margin-right: .7em; }
+.kick::before { content: "•"; color: var(--text); margin-inline-end: .7em; }
 h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 12px; }
 .head p { font-size: 21px; line-height: 1.4; color: var(--muted); margin: 0; }
 .head.minor h2 { font-size: 32px; }
@@ -114,11 +109,10 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
 .card { background: var(--soft); border-radius: 18px; padding: 26px 26px 24px; }
 .card p { margin: 0; color: var(--muted); font-size: 16px; }
-.card p a { white-space: nowrap; }
 
 #themes { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 18px 24px; border-radius: 18px; background: var(--soft); font-weight: 600; scroll-margin-top: 72px; }
-#themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-right: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
-#themes::after { content: ""; flex: none; width: 9px; height: 9px; margin-left: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+#themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-inline-end: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
+#themes::after { content: ""; flex: none; width: 9px; height: 9px; margin-inline-start: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 #themes:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
@@ -172,7 +166,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0 0 56px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 ol.steps li { counter-increment: s; background: var(--soft); border-radius: 18px; padding: 22px 22px 24px; }
 ol.steps li::before { content: counter(s); display: block; font-size: 44px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; margin: 0 0 14px; }
-.plain { margin: 0 0 28px; padding-left: 20px; }
+.plain { margin: 0 0 28px; padding-inline-start: 20px; }
 .plain li { margin: 0 0 10px; }
 .cols h3 { margin-bottom: 14px; }
 .first-song { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
@@ -194,6 +188,61 @@ ol.steps li::before { content: counter(s); display: block; font-size: 44px; font
 .note { margin: 96px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 footer { padding: 6px 0 48px; font-size: 13px; color: var(--muted); }
 footer a { color: var(--muted); text-decoration: underline; }
+
+/* The native picker lists each language by its own name. */
+.language:not([hidden]) { display: flex; align-items: center; position: relative; gap: 6px; min-height: 44px; padding-inline: 6px; font-size: 14px; }
+.language select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.language:focus-within { outline: 2px solid var(--link); outline-offset: 1px; border-radius: 4px; }
+.language:hover { color: var(--muted); }
+@media (max-width: 760px) {
+  .top .wrap { padding-inline: 14px; }
+  #language-name { display: none; }
+  .language:not([hidden]) { padding-inline: 10px 4px; }
+}
+@media (max-width: 560px) {
+  .top nav a.source { display: none; }
+  .top nav a { margin-inline-start: 12px; letter-spacing: 0; text-transform: none; }
+}
+@media (max-width: 430px) {
+  .top nav a[href="themes/"] { display: none; }
+}
+html:lang(ar) { letter-spacing: normal; }
+:lang(ar) :is(.kick, h2, h3, .tag, .top nav a) { letter-spacing: normal; }
+:dir(rtl) #themes::before { transform: scaleX(-1); }
+:dir(rtl) #themes::after { transform: rotate(-135deg); }
+:dir(rtl) .hero { transform-origin: right; }
+:dir(rtl) code, :dir(rtl) .steps li bdi { direction: ltr; unicode-bidi: isolate; }
+:lang(ja), :lang(zh), :lang(ko) { line-break: strict; }
+.wrap, .hero { overflow-wrap: anywhere; }
+@media (max-width: 500px) {
+  .cta { gap: 8px; }
+  .cta .btn { font-size: 15px; padding-inline: 16px; }
+  .guide-search { flex-wrap: wrap; }
+  .guide-search input { min-width: min(170px, 100%); }
+}
+
+.setup { color: var(--muted); font-size: 15px; margin: 0 0 30px; }
+#security { padding: 0; scroll-margin-top: 72px; border-block: 1px solid var(--line); }
+.strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; min-height: 62px; }
+.strip h2 { font-size: 17px; letter-spacing: 0; line-height: 1.5; margin: 0; margin-inline-end: auto; }
+.strip button, .strip a { background: none; color: var(--text); border: 0; font: inherit; font-size: 15px; cursor: pointer; padding: 10px 0; text-align: start; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.strip button:hover, .strip a:hover, .strip button[aria-expanded=true] { text-decoration-color: currentColor; }
+.strip button::after { content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 10px 2px; margin-bottom: 3px; }
+.strip button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
+.strip a::after { content: " ↗"; color: var(--muted); }
+#check { padding-bottom: 12px; font-size: 16px; max-width: 78ch; }
+#check h3 { margin-top: 24px; }
+#sha { display: block; user-select: all; padding: 12px; }
+#check dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
+#check dd { margin: 0; }
+@media (max-width: 670px) {
+  .strip { padding-block: 10px 2px; column-gap: 16px; }
+  .strip h2 { flex-basis: 100%; font-size: 16px; }
+  .strip button, .strip a { font-size: 14px; min-height: 44px; }
+  #check dl { grid-template-columns: 1fr; }
+  #check dt { font-weight: 600; }
+}
+#security + .first-song { padding-top: 56px; }
 </style>
 </head>
 <body>
@@ -202,28 +251,68 @@ footer a { color: var(--muted); text-decoration: underline; }
   <div class="wrap">
     <a class="name" href="#">Q2 Pod</a>
     <nav>
-      <a class="opt" href="#features">Features</a>
-      <a href="themes/">Themes</a>
-      <a class="opt" href="#apps">Apps</a>
-      <a href="#install">Install</a>
-      <a href="guide/">Guide</a>
-      <a class="source" href="https://github.com/DiamondBond/q2-pod">Source</a>
+      <a class="opt" href="#features" data-t="features">Features</a>
+      <a href="themes/" data-t="themes">Themes</a>
+      <a class="opt" href="#apps" data-t="apps">Apps</a>
+      <a href="#install" data-t="install">Install</a>
+      <a href="guide/" data-t="guide">Guide</a>
+      <a class="source" href="https://github.com/DiamondBond/q2-pod" data-t="source">Source</a>
     </nav>
+    <label class="language" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg>
+      <span id="language-name" aria-hidden="true">English</span>
+      <select id="language" aria-label="Language" data-t="language" dir="auto">
+        <option value="en" lang="en" dir="auto">English</option>
+        <option value="ar" lang="ar" dir="auto">العربية</option>
+        <option value="be" lang="be" dir="auto">Беларуская</option>
+        <option value="bs" lang="bs" dir="auto">Bosanski</option>
+        <option value="ca" lang="ca" dir="auto">Català</option>
+        <option value="ca-valencia" lang="ca-valencia" dir="auto">Valencià</option>
+        <option value="cs" lang="cs" dir="auto">Čeština</option>
+        <option value="da" lang="da" dir="auto">Dansk</option>
+        <option value="de" lang="de" dir="auto">Deutsch</option>
+        <option value="es" lang="es" dir="auto">Español</option>
+        <option value="fi" lang="fi" dir="auto">Suomi</option>
+        <option value="fr" lang="fr" dir="auto">Français</option>
+        <option value="hu" lang="hu" dir="auto">Magyar</option>
+        <option value="id" lang="id" dir="auto">Bahasa Indonesia</option>
+        <option value="it" lang="it" dir="auto">Italiano</option>
+        <option value="ja" lang="ja" dir="auto">日本語</option>
+        <option value="ko" lang="ko" dir="auto">한국어</option>
+        <option value="lt" lang="lt" dir="auto">Lietuvių</option>
+        <option value="nb" lang="nb" dir="auto">Norsk bokmål</option>
+        <option value="nl" lang="nl" dir="auto">Nederlands</option>
+        <option value="pl" lang="pl" dir="auto">Polski</option>
+        <option value="pt-BR" lang="pt-BR" dir="auto">Português (Brasil)</option>
+        <option value="pt-PT" lang="pt-PT" dir="auto">Português (Portugal)</option>
+        <option value="ro" lang="ro" dir="auto">Română</option>
+        <option value="ru" lang="ru" dir="auto">Русский</option>
+        <option value="sk" lang="sk" dir="auto">Slovenčina</option>
+        <option value="sl" lang="sl" dir="auto">Slovenščina</option>
+        <option value="sv" lang="sv" dir="auto">Svenska</option>
+        <option value="th" lang="th" dir="auto">ภาษาไทย</option>
+        <option value="tr" lang="tr" dir="auto">Türkçe</option>
+        <option value="uk" lang="uk" dir="auto">Українська</option>
+        <option value="vi" lang="vi" dir="auto">Tiếng Việt</option>
+        <option value="zh-CN" lang="zh-CN" dir="auto">简体中文</option>
+        <option value="zh-HK" lang="zh-HK" dir="auto">繁體中文</option>
+      </select>
+    </label>
   </div>
 </header>
 
 <main>
 <section class="stage" id="stage" aria-label="Q2 Pod">
   <div class="sticky">
-    <canvas id="q2" tabindex="0" role="img" aria-label="Q2 Pod on a Shanling Q2: Classic: Home"></canvas>
+    <canvas id="q2" tabindex="0" role="img" aria-label="Q2 Pod · Shanling Q2 · Classic · Home"></canvas>
     <div class="hero" id="hero">
       <h1>Q2 Pod</h1>
-      <p class="tag">iPod-style firmware for the Shanling&nbsp;Q2.</p>
+      <p class="tag" data-t="tagline">iPod-style firmware for the Shanling&nbsp;Q2.</p>
       <div class="cta">
-        <a class="btn" id="dl" href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar">Download</a>
-        <a class="btn ghost" href="guide/">User Guide</a>
+        <a class="btn" id="dl" href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar" data-t="download">Download</a>
+        <a class="btn ghost" href="guide/" data-t="userGuide">User Guide</a>
       </div>
-      <p class="meta" id="meta">Latest release</p>
+      <p class="meta" id="meta" data-t="latest">Latest release</p>
     </div>
     <div class="flatq2">
       <svg viewBox="0 0 500 800" aria-hidden="true">
@@ -236,78 +325,78 @@ footer a { color: var(--muted); text-decoration: underline; }
         </g>
       </svg>
       <img id="flat-screen" src="img/classic-home.png" width="375" height="320" alt="">
-      <button id="flat-prev" type="button" aria-label="Previous screen"></button>
-      <button id="flat-next" type="button" aria-label="Next screen"></button>
+      <button id="flat-prev" data-t="prev" type="button" aria-label="Previous screen"></button>
+      <button id="flat-next" data-t="next" type="button" aria-label="Next screen"></button>
     </div>
     <div class="screenbar" id="screenbar">
-      <p class="cap" id="cap" aria-live="polite">Classic: Home</p>
-      <p class="hint">Turn the wheel, or push its buttons.</p>
+      <p class="cap" id="cap" aria-live="polite">Classic · Home</p>
+      <p class="hint" data-t="wheelHint">Turn the wheel, or push its buttons.</p>
     </div>
   </div>
 </section>
 
 <div class="wrap">
   <section id="features">
-    <div class="head minor reveal"><p class="kick">Features</p>
-      <h2>Your Q2, as an iPod.</h2>
-      <p>Q2 Pod replaces the Q2’s menus with an iPod-style interface.</p>
+    <div class="head minor reveal"><p class="kick" data-t="features">Features</p>
+      <h2 data-t="featureTitle">Your Q2, as an iPod.</h2>
+      <p data-t="intro">Q2 Pod replaces the Q2’s menus with an iPod-style interface.</p>
     </div>
     <div class="grid">
-      <div class="card reveal" style="--i:0"><h3>Gapless</h3><p>FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p></div>
-      <div class="card reveal" style="--i:1"><h3>Cover Flow</h3><p>Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort by album, artist, year, Recently Added, Most Played or Random.</p></div>
-      <div class="card reveal" style="--i:2"><h3>The wheel</h3><p>The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p></div>
-      <div class="card reveal" style="--i:0"><h3>EQ and stereo sound</h3><p>Adjust up to 30 parametric EQ bands or import AutoEQ and APO presets. In 2.0.8, each <a href="guide/#eqgear">headphone preset</a> can set gain, Crossfeed, Stereo Width and <a href="guide/#channels">Realistic Surround</a>.</p></div>
-      <div class="card reveal" style="--i:1"><h3>Lyrics and covers</h3><p>Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p></div>
-      <div class="card reveal" style="--i:2"><h3>Your library</h3><p>Search, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. <b>Scan music now</b> reads only new or changed songs.</p></div>
-      <div class="card reveal" style="--i:0"><h3>Streaming</h3><p>Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#installed-apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p></div>
-      <div class="card reveal" style="--i:1"><h3>Bluetooth and AirPods</h3><p>AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p></div>
-      <div class="card reveal" style="--i:2"><h3>Podcasts and audiobooks</h3><p>Podcasts and <code>.m4b</code> audiobooks resume where you stopped. For podcasts on the card, Next skips 30 seconds ahead and Previous skips 15 seconds back. Scrobble to Last.fm or ListenBrainz.</p></div>
+      <div class="card reveal" style="--i:0"><h3 data-t="gapless">Gapless</h3><p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p></div>
+      <div class="card reveal" style="--i:1"><h3>Cover Flow</h3><p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort by album, artist, year, Recently Added, Most Played or Random.</p></div>
+      <div class="card reveal" style="--i:2"><h3 data-t="wheel">The wheel</h3><p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p></div>
+      <div class="card reveal" style="--i:0"><h3 data-t="eq">EQ and stereo sound</h3><p data-t="eqText">Adjust up to 30 parametric EQ bands or import AutoEQ and APO presets. Each <a href="guide/#eqgear">headphone preset</a> can set gain, Crossfeed, Stereo Width and <a href="guide/#channels">Realistic Surround</a>.</p></div>
+      <div class="card reveal" style="--i:1"><h3 data-t="lyrics">Lyrics and covers</h3><p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p></div>
+      <div class="card reveal" style="--i:2"><h3 data-t="library">Your library</h3><p data-t="libraryText">Search, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. <b>Scan music now</b> reads only new or changed songs.</p></div>
+      <div class="card reveal" style="--i:0"><h3 data-t="streaming">Streaming</h3><p data-t="streamingText">Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#installed-apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p></div>
+      <div class="card reveal" style="--i:1"><h3 data-t="bluetooth">Bluetooth and AirPods</h3><p data-t="bluetoothText">AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p></div>
+      <div class="card reveal" style="--i:2"><h3 data-t="podcasts">Podcasts and audiobooks</h3><p data-t="podcastsText">Podcasts and <code>.m4b</code> audiobooks resume where you stopped. For podcasts on the card, Next skips 30 seconds ahead and Previous skips 15 seconds back. Scrobble to Last.fm or ListenBrainz.</p></div>
     </div>
   </section>
 
-  <a id="themes" href="themes/">Browse themes</a>
+  <a id="themes" href="themes/" data-t="browseThemes">Browse themes</a>
 
   <section id="apps">
     <div class="head minor reveal"><p class="kick">App Store</p>
-      <h2>More from the App Store.</h2>
-      <p>Install, update and remove apps, games and themes over Wi-Fi in Library → App Store.</p>
+      <h2 data-t="storeTitle">More from the App Store.</h2>
+      <p data-t="storeText">Install, update and remove apps, games and themes over Wi-Fi in <bdi>Library → App Store</bdi>.</p>
     </div>
     <div class="store reveal">
-      <h3>Apps</h3>
+      <h3 data-t="apps">Apps</h3>
       <ul class="chips" id="apps-list"></ul>
-      <h3>Games</h3>
+      <h3 data-t="games">Games</h3>
       <ul class="chips" id="games-list"></ul>
-      <p class="more"><a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/app-catalogue.md">What each app does</a></p>
+      <p class="more"><a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/app-catalogue.md" data-t="appGuide">What each app does</a></p>
     </div>
     <div class="players" id="players">
-      <div class="head minor reveal"><p class="kick">Players</p>
-        <h2>Three players.</h2>
-        <p>System settings → Power → Boot to lets you choose which OS you want to boot to.</p>
+      <div class="head minor reveal"><p class="kick" data-t="players">Players</p>
+        <h2 data-t="playersTitle">Three players.</h2>
+        <p data-t="boot"><bdi>System settings → Power → Boot to</bdi> lets you choose which OS you want to boot to.</p>
       </div>
       <div class="screens">
-        <figure class="reveal" style="--i:0"><img src="img/cover-flow.png" width="375" height="320" loading="lazy" alt="Q2 Pod: Cover Flow in the Minimal theme"><figcaption><b>Q2 Pod</b>Cover Flow, the parametric EQ, streaming and the App Store.</figcaption></figure>
-        <figure class="reveal" style="--i:1"><a href="https://github.com/DiamondBond/q2-rockbox"><img src="img/rockbox.png" width="375" height="320" loading="lazy" alt="Rockbox on the Q2: Now Playing in the iMMXX theme, with the cover, title, artist and album"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockbox">Rockbox</a></b>The open-source jukebox firmware, with <a href="https://diamondbond.github.io/q2-rockbox-themes/">59 themes</a> ported for the Q2’s screen.</figcaption></figure>
-        <figure class="reveal" style="--i:2"><a href="https://github.com/DiamondBond/q2-rockwheel"><img src="img/rockwheel.png" width="375" height="320" loading="lazy" alt="RockWheel on the Q2: Now Playing, with the cover, title and time"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockwheel">RockWheel</a></b>The iPod’s menus, Cover Flow and Live Lyrics, built on Rockbox.</figcaption></figure>
+        <figure class="reveal" style="--i:0"><img src="img/cover-flow.png" width="375" height="320" loading="lazy" data-t="q2Alt" alt="Q2 Pod: Cover Flow in the Minimal theme"><figcaption><b>Q2 Pod</b><span data-t="q2Text">Cover Flow, the parametric EQ, streaming and the App Store.</span></figcaption></figure>
+        <figure class="reveal" style="--i:1"><a href="https://github.com/DiamondBond/q2-rockbox"><img src="img/rockbox.png" width="375" height="320" loading="lazy" data-t="rockboxAlt" alt="Rockbox on the Q2: Now Playing in the iMMXX theme, with the cover, title, artist and album"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockbox">Rockbox</a></b><span data-t="rockboxText">The open-source jukebox firmware, with <a href="https://diamondbond.github.io/q2-rockbox-themes/">59 themes</a> ported for the Q2’s screen.</span></figcaption></figure>
+        <figure class="reveal" style="--i:2"><a href="https://github.com/DiamondBond/q2-rockwheel"><img src="img/rockwheel.png" width="375" height="320" loading="lazy" data-t="rockwheelAlt" alt="RockWheel on the Q2: Now Playing, with the cover, title and time"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockwheel">RockWheel</a></b><span data-t="rockwheelText">The iPod’s menus, Cover Flow and Live Lyrics, built on Rockbox.</span></figcaption></figure>
       </div>
     </div>
     <div class="community reveal" id="community">
-      <h3 class="love">More from the community <span aria-hidden="true">❤️</span></h3>
-      <p class="muted">Apps for your phone and computer that work with Q2 Pod.</p>
+      <h3 class="love"><span data-t="community">More from the community</span> <span aria-hidden="true">❤️</span></h3>
+      <p class="muted" data-t="communityText">Apps for your phone and computer that work with Q2 Pod.</p>
       <ul class="people">
         <li><a href="https://github.com/DiamondBond/q2-deck">
-          <figure class="phone rot"><img src="img/community/deck.webp" width="300" height="586" alt="Deck on a phone: the Q2's own screen, live, above its click wheel" loading="lazy"><img src="img/community/deck-album.webp" width="300" height="586" alt="Deck on a phone: an album, its song playing" loading="lazy"><img src="img/community/deck-settings.webp" width="300" height="586" alt="Deck on a phone: Settings, following the Q2's Cobalt accent" loading="lazy"></figure>
-          <b>Deck</b><small>Web app · DiamondBond</small></a></li>
+          <figure class="phone rot"><img src="img/community/deck.webp" width="300" height="586" data-t="deckAlt" alt="Deck on a phone: the Q2's own screen, live, above its click wheel" loading="lazy"><img src="img/community/deck-album.webp" width="300" height="586" data-t="deckAlbumAlt" alt="Deck on a phone: an album, its song playing" loading="lazy"><img src="img/community/deck-settings.webp" width="300" height="586" data-t="deckSettingsAlt" alt="Deck on a phone: Settings, following the Q2's Cobalt accent" loading="lazy"></figure>
+          <b>Deck</b><small data-t="webApp">Web app · DiamondBond</small></a></li>
         <li><a href="https://github.com/DiamondBond/q2-eq-studio">
-          <figure class="phone"><img src="img/community/eq-studio.webp" width="300" height="669" alt="EQ Studio on a phone: the EQ curve and its bands" loading="lazy"></figure>
-          <b>EQ Studio</b><small>Web app · DiamondBond</small></a></li>
+          <figure class="phone"><img src="img/community/eq-studio.webp" width="300" height="669" data-t="eqAlt" alt="EQ Studio on a phone: the EQ curve and its bands" loading="lazy"></figure>
+          <b>EQ Studio</b><small data-t="webApp">Web app · DiamondBond</small></a></li>
         <li><a href="https://github.com/js-surya/q2-eq-studio-ios">
-          <figure class="phone"><img src="img/community/q2-studio.webp" width="300" height="652" alt="Q2 Studio on an iPhone: Now Playing, with the album art and the playback controls" loading="lazy"></figure>
-          <b>Q2 Studio</b><small>iPhone and iPad · js-surya</small></a></li>
+          <figure class="phone"><img src="img/community/q2-studio.webp" width="300" height="652" data-t="studioAlt" alt="Q2 Studio on an iPhone: Now Playing, with the album art and the playback controls" loading="lazy"></figure>
+          <b>Q2 Studio</b><small data-t="iOS">iPhone and iPad · js-surya</small></a></li>
         <li class="wide"><a href="https://tyleree.github.io/q2-themes/">
-          <figure class="wide"><img src="img/community/theme-studio.webp" width="960" height="600" alt="Q2 Theme Studio in a browser: a Now Playing screen and its colours" loading="lazy"></figure>
-          <b>Q2 Theme Studio</b><small>Browser · tyleree</small></a></li>
+          <figure class="wide"><img src="img/community/theme-studio.webp" width="960" height="600" data-t="themeAlt" alt="Q2 Theme Studio in a browser: a Now Playing screen and its colours" loading="lazy"></figure>
+          <b>Q2 Theme Studio</b><small data-t="browser">Browser · tyleree</small></a></li>
         <li class="wide"><a href="https://github.com/PaleoLabs/Q2-Sync">
-          <figure class="wide"><img src="img/community/q2-sync.webp" width="960" height="599" alt="Q2 Sync on a Mac: the artists to sync to the Q2" loading="lazy"></figure>
+          <figure class="wide"><img src="img/community/q2-sync.webp" width="960" height="599" data-t="syncAlt" alt="Q2 Sync on a Mac: the artists to sync to the Q2" loading="lazy"></figure>
           <b>Q2 Sync</b><small>Mac · PaleoLabs</small></a></li>
       </ul>
     </div>
@@ -315,70 +404,92 @@ footer a { color: var(--muted); text-decoration: underline; }
 
   <section id="install">
     <div class="head reveal">
-      <h2>Install.</h2>
-      <p>You need a computer and the Q2’s USB-C cable.</p>
+      <h2 data-t="installTitle">Install.</h2>
+      <p data-t="need">You need a computer and the Q2’s USB-C cable.</p>
     </div>
     <ol class="steps reveal">
-          <li>Download <a href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar"><code>update.tar</code></a> from the latest release.</li>
-          <li>Connect the Q2 to your computer with the USB-C cable. The card shows as a drive.</li>
-          <li>Copy <code>update.tar</code> to the card’s root, not into a folder. Eject the card, then disconnect the cable.</li>
-          <li>On the Q2, select System settings → System Update → TF card update. Keep the card in until the Q2 starts again.</li>
+          <li data-t="step1">Download <a href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar"><code>update.tar</code></a> from the latest release.</li>
+          <li data-t="step2">Connect the Q2 to your computer with the USB-C cable. The card shows as a drive.</li>
+          <li data-t="step3">Copy <code>update.tar</code> to the card’s root, not into a folder. Eject the card, then disconnect the cable.</li>
+          <li data-t="step4">On the Q2, select <bdi>System settings → System Update → TF card update</bdi>. Keep the card in until the Q2 starts again.</li>
     </ol>
     <div class="cols reveal">
       <div>
-        <h3>Update</h3>
+        <h3 data-t="update">Update</h3>
         <ul class="plain">
-          <li>Through Wi-Fi: select System settings → System Update → Network update.</li>
-          <li>With a cable: do the install steps again with the newest release.</li>
+          <li data-t="wifi">For Wi-Fi, select <bdi>System settings → System Update → Network update</bdi>.</li>
+          <li data-t="cable">With a cable, repeat the install steps with the newest release.</li>
+          <li data-t="backup">Updating from 2.0.5 or earlier? Read the <a href="guide/#update">backup and Vault instructions</a> first.</li>
         </ul>
       </div>
       <div>
-        <h3>Go back to stock firmware</h3>
+        <h3 data-t="restore">Go back to stock firmware</h3>
         <ul class="plain">
-          <li>Download <a href="https://drive.google.com/file/d/1RkrLMuJQR3_6w4qNDK8skdnY4yVoc1zP/view?usp=drive_link">Shanling Q2 firmware V1.39 (ZIP)</a> and extract <code>update.tar</code>. Use that file in steps 2–4 above.</li>
-          <li>If the Q2 does not start, copy the <code>recovery-update</code> folder from <a href="https://drive.google.com/file/d/1aINQfJu6n0JTQ4hOzzD1uSpSj3TS_NJj/view?usp=drive_link">stock recovery package</a> to the card. Then hold Previous and push Centre to start the Q2.</li>
+          <li data-t="stock">Download <a href="https://drive.google.com/file/d/1RkrLMuJQR3_6w4qNDK8skdnY4yVoc1zP/view?usp=drive_link">Shanling Q2 firmware V1.39 (ZIP)</a> and extract <code>update.tar</code>. Use that file in steps 2–4 above.</li>
+          <li data-t="recover">If the Q2 does not start, copy the <code>recovery-update</code> folder from <a href="https://drive.google.com/file/d/1aINQfJu6n0JTQ4hOzzD1uSpSj3TS_NJj/view?usp=drive_link">stock recovery package</a> to the card. Then hold Previous and push Centre to start the Q2.</li>
         </ul>
       </div>
+    </div>
+    <p class="setup" data-t="setup">The Q2 starts in English. Install <a href="https://github.com/DiamondBond/q2-langs">Languages</a> from <bdi>Library → App Store</bdi>, then select your language in <bdi>System settings → Language</bdi>. The Q2 restarts.</p>
+  </section>
+
+  <section id="security" aria-labelledby="security-title">
+    <div class="strip">
+      <h2 id="security-title" data-t="security">Security</h2>
+      <button type="button" aria-expanded="false" aria-controls="check" hidden data-t="check">Summary &amp; SHA-256</button>
+      <a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/security-review.md" data-t="review">Read the <bdi>2.0.8</bdi> review</a>
+    </div>
+    <div id="check" hidden>
+      <p data-t="summary">Codex checked <bdi>2.0.8</bdi>. The download matched GitHub’s SHA-256. The Q2 checks for updates over Wi-Fi by default. Card apps can access saved logins. Install only apps you trust. This AI-assisted review provides no certification.</p>
+      <h3 data-t="verify">Check your download</h3>
+      <p data-t="compare">For <a id="checked-version" href="https://github.com/DiamondBond/q2-pod/releases/tag/2.0.8">2.0.8</a> only, compare the SHA-256 of <code>update.tar</code> with the value below. Run the command in your download folder. If the values differ, do not install the file.</p>
+      <code id="sha" dir="ltr">25bea362a862acc64adbae4f7ada787efb5f33203886422d8d07b9e782f7a929</code>
+      <dl>
+        <dt>Windows PowerShell</dt><dd><code dir="ltr">Get-FileHash .\update.tar -Algorithm SHA256</code></dd>
+        <dt>macOS</dt><dd><code dir="ltr">shasum -a 256 update.tar</code></dd>
+        <dt>Linux</dt><dd><code dir="ltr">sha256sum update.tar</code></dd>
+      </dl>
+      <p data-t="scope">A match confirms that you have the published file. It does not establish that the firmware is safe. <a href="https://github.com/DiamondBond/q2-pod/blob/main/SECURITY.md">Report a security problem privately</a>.</p>
     </div>
   </section>
 
   <section id="guide" class="first-song reveal">
     <div>
-      <div class="kick">User guide</div>
-      <h2>Play your first song.</h2>
-      <p>Copy an album to the card over USB, eject it and unplug. On the Q2, choose <b>Library → Update Library → Scan music now</b>. Open Albums, turn the wheel to your album and press Centre.</p>
-      <a class="btn" href="guide/#start">Read the walkthrough</a>
+      <div class="kick" data-t="userGuide">User guide</div>
+      <h2 data-t="firstSong">Play your first song.</h2>
+      <p data-t="listen">Copy an album to the card over USB, eject it and unplug. On the Q2, choose <b>Library → Update Library → Scan music now</b>. Open Albums, turn the wheel to your album and press Centre.</p>
+      <a class="btn" href="guide/#start" data-t="walkthrough">Read the walkthrough</a>
     </div>
     <div class="preview">
-      <figure><img src="img/home.png" width="375" height="320" loading="lazy" alt="The Library menu on the Q2 Home screen"><figcaption>Home</figcaption></figure>
-      <figure><img src="img/now-playing.png" width="375" height="320" loading="lazy" alt="Album artwork and playback progress on the Q2"><figcaption>Now Playing</figcaption></figure>
+      <figure><img src="img/home.png" width="375" height="320" loading="lazy" data-t="homeAlt" alt="The Library menu on the Q2 Home screen"><figcaption data-t="home">Home</figcaption></figure>
+      <figure><img src="img/now-playing.png" width="375" height="320" loading="lazy" data-t="playingAlt" alt="Album artwork and playback progress on the Q2"><figcaption data-t="playing">Now Playing</figcaption></figure>
     </div>
   </section>
 
   <section id="help">
     <div class="head reveal">
-      <h2>Help.</h2>
+      <h2 data-t="help">Help.</h2>
       <form class="guide-search" role="search" action="guide/">
-        <input type="search" name="q" aria-label="Search the guide" placeholder="Search the guide" required>
-        <button class="btn">Search</button>
+        <input data-t="searchGuide" type="search" name="q" aria-label="Search the guide" placeholder="Search the guide" required>
+        <button class="btn" data-t="search">Search</button>
       </form>
     </div>
     <div class="help">
-      <a class="card reveal" style="--i:0" href="guide/#trouble"><h3>Troubleshooting</h3><span>Power, music and sound</span></a>
-      <a class="card reveal" style="--i:1" href="https://discord.gg/MY3FTNuAdG"><h3>Discord</h3><span>Ask other Q2 Pod users</span></a>
-      <a class="card reveal" style="--i:2" href="https://github.com/DiamondBond/q2-pod/issues"><h3>Report a problem</h3><span>Issues on GitHub</span></a>
-      <a class="card reveal" style="--i:3" href="https://www.youtube.com/watch?v=cc581MRAtp0"><h3>Video</h3><span>Q2 Pod on YouTube</span></a>
+      <a class="card reveal" style="--i:0" href="guide/#trouble"><h3 data-t="trouble">Troubleshooting</h3><span data-t="troubleText">Power, music and sound</span></a>
+      <a class="card reveal" style="--i:1" href="https://discord.gg/MY3FTNuAdG"><h3>Discord</h3><span data-t="discordText">Ask other Q2 Pod users</span></a>
+      <a class="card reveal" style="--i:2" href="https://github.com/DiamondBond/q2-pod/issues"><h3 data-t="reportIssue">Report a problem</h3><span data-t="issueText">Issues on GitHub</span></a>
+      <a class="card reveal" style="--i:3" href="https://www.youtube.com/watch?v=cc581MRAtp0"><h3 data-t="video">Video</h3><span data-t="videoText">Q2 Pod on YouTube</span></a>
     </div>
   </section>
 
-  <p><a href="guide/#downloads">Offline guide</a> · <a href="guide/#glossary">Glossary</a> · <a href="https://github.com/DiamondBond/q2-pod/tree/main/docs">Developer docs</a></p>
+  <p><a href="guide/#downloads" data-t="offline">Offline guide</a> · <a href="guide/#glossary" data-t="glossary">Glossary</a> · <a href="https://github.com/DiamondBond/q2-pod/tree/main/docs" data-t="developers">Developer docs</a></p>
 
-  <p class="note">Q2 Pod is an independent project. Shanling and Apple do not make or endorse it. You install it at your own risk. Cover Flow, iPod, iPhone, AirPods and AirPlay are trademarks of Apple Inc. Cover Flow in Q2 Pod is Q2 Pod’s own software. It contains no software or artwork from Apple.</p>
+  <p class="note" data-t="legal">Q2 Pod is an independent project. Shanling and Apple do not make or endorse it. You install it at your own risk. Cover Flow, iPod, iPhone, AirPods and AirPlay are trademarks of Apple Inc. Cover Flow in Q2 Pod is Q2 Pod’s own software. It contains no software or artwork from Apple.</p>
 </div>
 </main>
 
 <footer>
-  <div class="wrap">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
+  <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
 <script type="module" src="app.js"></script>
