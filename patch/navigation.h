@@ -829,6 +829,7 @@ int card_rules_used(void);
 int card_dots_moved(void);
 int card_dots_hidden(void);
 int card_volume_px(void);
+int card_volume_beside(void);
 void card_rules_lyrics(void);
 int card_rule_px(widget_t *w, int def);
 void card_rules_grow(widget_t *row, int add);

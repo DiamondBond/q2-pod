@@ -51,10 +51,11 @@ static const char *const aligns[] = { "left", "center", "right" }; /* cr.align i
  * none), ink its final text colour, box a move's x and y and a size's w and h, words a Home row's
  * (rows[HOME + i]); page: the parse's, its CARD_* + 1, 0 none. homeart's: secs a turn, art its
  * JPEGs' numbers (1 on), arts how many; and its turn: slot the one checked + 1, shown its
- * picture's number (0: refused), url its name. vol_px: volume font's px, 0 none. All zero: no
- * rules. */
+ * picture's number (0: refused), url its name. vol_px is the volume readout size, 0 for the
+ * layout's default and -1 to hide it. All zero means no rules. */
 static struct {
-    unsigned char flags[ROWS], font[ROWS], align[ROWS], page, arts, art[24], shown, vol_px;
+    unsigned char flags[ROWS], font[ROWS], align[ROWS], page, arts, art[24], shown, vol_beside;
+    signed char vol_px;
     short box[ROWS][4], secs;
     char words[ROWS - HOME][41], url[sizeof ART_URL];
     unsigned slot, ink[ROWS];
@@ -141,7 +142,8 @@ static void hold_size(unsigned i, int v[2]) {
  * read), the turns going over the j letters, each keeping its number among them all.
  * theme_motion_words (fade, blink, grow, motion) and theme_pictures_words (playing slide, cover
  * spin) see each line first. Now Playing labels take color W #rrggbb and align W left|center|right.
- * The volume font PX, 8 to 28, on any page, is the volume readout's size. */
+ * On any page, volume font PX sets the readout's size (8 to 28, 0 hides it) and volume beside
+ * uses the inline times for speakers. */
 void card_rule_line(const char *q) {
     static const struct {
         char verb[6];
@@ -167,8 +169,14 @@ void card_rule_line(const char *q) {
         return;
     }
     int v[2];
-    if (k == 3 && is(w[0], n[0], "volume") && is(w[1], n[1], "font")) {
-        if (card_whole(w[2], n[2], v) && v[0] >= 8 && v[0] <= 28) cr.vol_px = (unsigned char)v[0];
+    if (is(w[0], n[0], "volume")) {
+        if (k == 2 && is(w[1], n[1], "beside")) cr.vol_beside = 1;
+        if (k == 3 && is(w[1], n[1], "font")) {
+            if (is(w[2], n[2], "0"))
+                cr.vol_px = -1;
+            else if (card_whole(w[2], n[2], v) && v[0] >= 8 && v[0] <= 28)
+                cr.vol_px = (signed char)v[0];
+        }
         return;
     }
     if (k == 3 && is(w[0], n[0], "homeart")) {
@@ -228,7 +236,7 @@ void card_rules_clear(void) {
  * st.card_rules, which the hooks read first, and Home's into card_home, which coverflow_home.c
  * reads; both, 0 for none. */
 int card_rules_used(void) {
-    st.card_rules = cr.vol_px || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
+    st.card_rules = cr.vol_px || cr.vol_beside || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
         if (cr.flags[i] | cr.font[i] | cr.align[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
@@ -530,6 +538,7 @@ int card_rules_bar_moved(void) {
            ((cr.flags[ELAPSED] | cr.flags[REMAIN] | cr.flags[PLAY_BAR]) & (CR_MOVE | CR_SIZE));
 }
 int card_volume_px(void) { return card_playing_layout() ? cr.vol_px : 0; }
+int card_volume_beside(void) { return cr.vol_beside && card_playing_layout(); }
 /* The volume track follows the progress track, including its thickness. A rule
  * can give it its own origin and width in Now Playing's coordinates. */
 int card_rules_vol(rect_t *bar, int dy) {

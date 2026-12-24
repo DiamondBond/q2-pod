@@ -180,6 +180,11 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             hi = remain ? (rect_t){ I(remain, W_X), dy + I(remain, W_Y), I(remain, W_W),
                                     I(remain, W_H) }
                         : lo;
+            /* A card theme can place both times beside progress. Use the speakers here
+             * without letting np_fit_due refit the theme's track. */
+            if (!beside && remain && card_volume_beside())
+                beside = lo.y < progress.y + bh && lo.y + lo.h > progress.y &&
+                         hi.y < progress.y + bh && hi.y + hi.h > progress.y;
         }
         if (!beside && px > text.h) {
             text.y = clamp_step(dy, dy + I(st.np_win, W_H) - px - 2, ty + (text.h - px - 2) / 2);
@@ -211,7 +216,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     vd.vol_dialog = top;
     vd.vol_drawn = level;
     if (!vd.vol_timer) vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
-    if (!beside) dots_back();
+    if (!beside || px < 0) dots_back();
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     if (qs || gloss || flat) { /* no number */
         if (qs)
@@ -255,9 +260,10 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (beside) {
         vol_end(top, canvas, "classic_light_vol_lo", lo.x + lo.w, 1, &bar);
         vol_end(top, canvas, "classic_light_vol_hi", hi.x, 0, &bar);
-        vol_percent(top, canvas, px, level, max);
+        if (px >= 0) vol_percent(top, canvas, px, level, max);
         return;
     }
+    if (px < 0) return; /* volume font 0 leaves just the track */
     unsigned s[40], k = 0;
     if (np) k = wide_text(s, 32, tr("Volume")), s[k++] = ' ';
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));

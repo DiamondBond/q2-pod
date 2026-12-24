@@ -62,7 +62,7 @@ def test_the_card_volume_track_needs_an_opt_in_on_centred(fw, card, st, world, l
         assert canvas.rounded[0][0] == (66, 283, 243, 4)
 
 
-@pytest.mark.parametrize('value', [b'7', b'29', b'-12', b'12px', b'11 12', b' 11', b'4294967304', b'9' * 120])
+@pytest.mark.parametrize('value', [b'1', b'7', b'29', b'-12', b'12px', b'11 12', b' 11', b'0 ', b'4294967304', b'9' * 120])
 def test_bad_volume_font_leaves_the_last_valid_size(fw, card, value):
     load(fw, card, theme_file(b'volume font 8', b'volume font ' + value, nl=b'\r\n'))
     size = fw.fn('card_volume_px', C.c_int)
@@ -88,6 +88,52 @@ def test_volume_font_keeps_the_layout_s_readout_and_fits_the_window(fw, card, st
     if not centred:
         _, y, _, h = world.at(vol)
         assert y + h >= rect[1] + rect[3]
+
+
+@pytest.mark.parametrize('layout, lock', [(0, b'playing lock left'), (1, b'playing lock centred'), (2, b'playing icons keep')])
+@pytest.mark.parametrize('hide', [False, True])
+def test_themes_can_put_speakers_beside_moved_times_without_refitting_the_bar(fw, card, st, world, layout, lock, hide):
+    from test_nav_paint import volume, vol_paint
+    load(fw, card, theme_file(lock, b'volume beside', b'volume font 12', b'volume font 0' if hide else b'',
+                              b'page playing_page', b'move slider_play 66 245', b'move slider_vol 80 242',
+                              b'size slider_vol 200 4'), 'minimal', NPCENTRED=layout)
+    dialog, _, _ = volume(fw, world, st, 37, under='playing_page', np=True, beside=True)
+    win, slider = (st(k, C.c_void_p).value for k in ('np_win', 'np_slider'))
+    st('np_open_layout').value = int(bool(layout))
+    fw.fn('np_centred_open', None, C.c_void_p)(win)
+    dots = world.add(win, 'slide_indicator1', 'slide_indicator', box=(0, 210, 375, 10))
+    assert not fw.fn('np_beside', C.c_int)()
+    fw.fn('np_fit_due', C.c_int, C.c_void_p)(None)
+    assert world.at(slider) == (66, 245, 243, 20)
+    first = vol_paint(fw, dialog)
+    assert not first.texts and bool(world[dots].visible) == hide
+    canvas = vol_paint(fw, dialog)
+    assert canvas.art('classic_light_vol_lo') and canvas.art('classic_light_vol_hi')
+    assert [r for r, *_ in canvas.rounded] == [(80, 242, 200, 4), (80, 242, 74, 4)]
+    assert [(t, f[1]) for t, _, _, f in canvas.texts] == ([] if hide else [('37%', 12)])
+    world.window('home_page')
+    world.fire(1)
+    assert world[dots].visible
+
+
+@pytest.mark.parametrize('line, time_y, expected', [(b'volume font 0', 270, []), (b'volume beside', 270, ['Volume 37']),
+                                                    (b'volume beside', 180, ['Volume 37']), (b'volume beside extra', 247, ['Volume 37'])])
+def test_volume_beside_needs_both_times_on_the_bar(fw, card, st, world, line, time_y, expected):
+    from test_nav_paint import volume, vol_paint
+    load(fw, card, theme_file(line, b'page playing_page', b'move slider_play 66 245'), 'minimal')
+    dialog, _, _ = volume(fw, world, st, under='playing_page', np=True, beside=True)
+    world.box(st('np_remain', C.c_void_p).value, 313, time_y, 46, 16)
+    canvas = vol_paint(fw, dialog)
+    assert not canvas.art('classic_light_vol_lo') and not canvas.art('classic_light_vol_hi')
+    assert [t for t, *_ in canvas.texts] == expected
+    assert canvas.rounded[0][0] == (66, 253, 243, 4)
+
+
+def test_a_hidden_volume_number_still_shows_away_from_now_playing(fw, card, st, world):
+    from test_nav_paint import volume, vol_paint
+    load(fw, card, theme_file(b'volume beside', b'volume font 0'), 'minimal')
+    dialog, _, _ = volume(fw, world, st)
+    assert [t for t, *_ in vol_paint(fw, dialog).texts] == ['37']
 
 
 # The reader

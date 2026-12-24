@@ -3,7 +3,7 @@
 - **2.0.9**:
   - In **Cover Flow**, hold **Play/Pause** on a cover and choose **Random Album** to jump to another cover without changing the sort order or interrupting playback.
   - **Cover Flow** also finds pictures named `front`, `albumart`, `album` or `artwork` in a single-album folder and accepts `.jpeg` alongside `.jpg`, `.png` and `.webp`. For albums already showing a grey disc, use **Refresh Cover Flow**.
-  - Card themes can align individual Now Playing labels to the left, centre or right.
+  - Card themes can align individual Now Playing labels, put speakers beside a custom volume bar or hide its number.
   - On light card themes with a dark icon colour, the symbols on Folder, More and Settings icons are easier to see.
   - In [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls), set **Centre + Return** to open **EQ Presets**, cycle **Crossfeed** or toggle **Realistic Surround**. Picking a preset takes you back to your screen with its name. Switching effects shows which one paused or resumed.
   - In Classic, flying a cover from Cover Flow to Now Playing takes much less processing time.

@@ -37,7 +37,7 @@ FAV_CLICK = 0x540488  # Now Playing's heart: stock's My Fav toggle (ratings.c ra
 EVERY = theme_file(b'page playing_page', b'hide img_cover', b'move scrlabel_title 10 20', b'size label_ipod_album 100 30',
                    b'color scrlabel_title #f2f3f5', b'playing lock centred', b'playing icons keep', b'move slide_indicator1 80 2',
                    b'size scroll_lrc 300 140', b'color view_info #123456', b'move visualizer 35 0',
-                   b'font scrlabel_artist 30', b'align scrlabel_title right', b'volume font 22', b'hide slider_play',
+                   b'font scrlabel_artist 30', b'align scrlabel_title right', b'volume font 22', b'volume beside', b'hide slider_play',
                    b'page saverscreen_page', b'hide clock_time',
                    b'move img_slide 5 9', b'page home_page', b'hide btn_playing', b'text btn_folder Albums',
                    b'font btn_settings 24', b'homeart 12 jgj', b'battery inside')
@@ -264,6 +264,9 @@ def test_rules_are_dropped_wherever_the_file_doesnt_apply(fw, card, t, tried):
 @pytest.mark.parametrize('file, used, home', [(rules(b'hide img_cover'), 1, 0),  # Now Playing's bit
                                              (theme_file(b'playing icons keep'), 1, 0),
                                              (theme_file(b'volume font 18'), 1, 0),
+                                             (theme_file(b'volume font 0'), 1, 0),
+                                             (theme_file(b'volume beside'), 1, 0),
+                                             (rules(b'align scrlabel_artist right'), 1, 0),
                                              (rules(b'color scrlabel_artist #000000'), 1, 0),
                                              (rules(b'text btn_folder Albums', page=b'home_page'), 5, 1),  # Home's, its rows'
                                              (theme_file(b'homeart 5 gj'), 2, 2)])  # its art's
