@@ -612,6 +612,37 @@ def test_something_else_started_during_the_wait_keeps_the_sound(fw, queue, mcl, 
     assert w.slept == 100000 and w.played == [] and w.ran == [b'Q2_APP_DIR=/mnt/mmc/.a /bin/sh /mnt/mmc/.a/run']
 
 
+@in_fork
+def test_another_queue_loaded_during_the_wait_drops_the_song(fw, queue, mcl):
+    w = Wake(fw, queue, mcl, running=False, answers_at=10 ** 6)
+    w.later = lambda: fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)(queue.handle, 0, 1)  # an album picked
+    w.run(w.start(0))
+    assert w.slept == 100000 and w.played == []
+
+
+@pytest.mark.parametrize('overtaken', [None, 'song', 'queue'])
+@in_fork
+def test_a_song_that_was_to_stay_paused_pauses_once_it_has_started_unless_another_did(fw, queue, mcl, overtaken):
+    load = fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)
+    load(queue.handle, 0, 0xf1)
+    w = Wake(fw, queue, mcl, running=True)
+    waits = fw.var('savestartbt', C.c_ubyte)
+    waits.value = 1  # stock's: restored at a restart, to wait for Play
+    pause = (C.c_ulonglong * 3)(*[~0 & (1 << 64) - 1] * 3)  # stock's mclSetPause writes its arguments here once called
+    stock_stub(int(re.findall(r'#define mclSetPause \(\(.*\)(0x[0-9a-f]+)u\)', (host.ROOT/'patch/tidal.c').read_text())[0], 16), 0, pause)
+    before = list(pause)
+    started = []
+
+    def start(url, *_):  # Next, or an album picked, while stock starts this one
+        started.append(C.string_at(url))
+        if overtaken:
+            w.start(1) if overtaken == 'song' else load(queue.handle, 0, 1)
+    fw.mock('stock_tidal_trampoline', start)
+    w.run(w.start(0))
+    assert started == [LOCAL]
+    assert (list(pause) != before, waits.value) == ((False, 1) if overtaken else (True, 0))
+
+
 # A song that didn't wait for its app goes to the player as before, whatever else reads as playing: ringnav_start_player
 # has just moved it off the PCM.
 @in_fork
@@ -1331,6 +1362,14 @@ def test_a_damaged_paused_list_starts_nothing_and_frees_the_row(fw, queue, mcl, 
     a.press()
     assert not a.posts and not a.busy() and a.row() == ALL_ROW
     assert a.toasts == ['Could not read paused downloads']
+
+
+def test_a_paused_list_the_card_cannot_read_now_is_kept_and_still_offered(fw, queue, mcl):
+    card = Card(fw, {PAUSED_IDS: b'11\n22\n'})
+    a = All(fw, queue, mcl, card, ['99'])
+    fw.mock('fw_fread', lambda *_: 0)
+    assert a.row(press=1) == 'Finish Paused Downloads' and a.toasts == ['Could not read paused downloads']
+    assert card.files[PAUSED_IDS] == b'11\n22\n' and not a.busy() and not a.posts
 
 
 def test_a_failed_pause_write_still_stops_the_batch_and_removes_the_temporary_file(fw, queue, mcl):
