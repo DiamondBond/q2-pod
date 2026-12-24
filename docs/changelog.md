@@ -5,6 +5,7 @@
   - [**Pinned App**](https://diamondbond.github.io/q2-pod/guide/#home-screen) can put **Apps**, **Games** or **App Store** on Home. Apps and Games open on the left in Split where the theme supports it.
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
   - Split Home spends less time preparing new covers.
+  - Split Home keeps its cover as an album plays on, instead of loading the same picture for every song.
 - **2.0.8**:
   - **Updating from 2.0.5 or earlier?** Q2 Pod moves files into the hidden `.q2` folder. If you might switch back, [back up your card](https://diamondbond.github.io/q2-pod/guide/#update), including hidden files. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - On the **Now Playing** info page, long album names, genres and folder paths now scroll in both layouts.

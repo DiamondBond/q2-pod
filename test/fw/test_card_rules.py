@@ -14,7 +14,7 @@ import test_lyrics
 import test_visualizer as vis
 from conftest import O, Deques, rgba
 from test_card_theme import DST, INDEX, STYLES, TRY, card, parse, start, theme_file  # noqa: F401 (card: a fixture)
-from test_coverflow import Bitmaps, Home
+from test_coverflow import Bitmaps, Home, Rec, player_rig
 from test_coverflow import Ui as HomeUi
 from test_lockscreen import Bitmaps as LockBitmaps
 from test_lockscreen import Window
@@ -1055,6 +1055,28 @@ def test_one_picture_over_turns_stays_loaded(fw, art):
     a = art(b'homeart 3 j', {1: picture()})
     assert [a.paint(t) for t in (0, 3000, 6000)] == [1, 1, 1]
     assert [what for what, _ in a.events if what != 'open'] == ['unload', 'load']  # coverflow_home_art's, before its load
+
+
+def test_a_card_s_picture_is_no_track_s_cover(fw, mcl, art):
+    """Nor its album's: once the turns end, the track's cover loads again, though it was the last one shown."""
+    a = art(b'homeart 3 j', {1: picture()})
+    a.h.card.files['/tmp/coverpic.jpg'] = b'jpeg'
+    fw.mock('fw___xstat', lambda *_: -1)  # the file's time: none, the same at each look
+    a.bitmaps.images['file:///tmp/coverpic.jpg'] = (64, 64, (C.c_uint * 4096)())
+    rec = Rec(path='/m/a.mp3')
+    player_rig(fw)
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([rec.p])
+    fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = b'/m/a.mp3'
+    fw.var('g_playcover_type', C.c_ubyte).value = 1
+    card_home = fw.var('card_home', C.c_int)
+    turns, card_home.value = card_home.value, 0
+    a.paint(0)
+    assert a.home.print and a.bitmaps.loads == ['file:///tmp/coverpic.jpg']
+    card_home.value = turns
+    assert a.paint(0) == 1 and a.home.tw and not a.home.print and not a.home.album
+    card_home.value = 0
+    a.paint(0)
+    assert a.bitmaps.loads[-1] == 'file:///tmp/coverpic.jpg' and a.home.album
 
 
 @pytest.mark.parametrize('data', [picture(), picture(2000)], ids=['kept', 'refused'])

@@ -16,6 +16,8 @@ static struct {
     unsigned key, repaint; /* repaint: the timer of home_repaint */
     /* drift: home_drift's timer; drift_ms: the pan's phase, ms shown */
     unsigned drift, drift_ms, drift_last;
+    /* what tex shows, 0 unknown: the player's file (cover_print) and the album (tags_key) */
+    unsigned print, album;
     /* home_tex's zoomed cover (tw 0: the still stock image, which never pans) and the panel's
      * frame, drawn from it at du dv (1/256 px, -1 for none yet); ring: home_render's rows */
     unsigned *tex;
@@ -937,12 +939,27 @@ static int home_foreground(void *ctx, event_t *event) {
     return 0;
 }
 
+/* The bytes of the player's cover, hashed a word at a time, and the paper home_tex lays under them;
+ * 0 when it can't be read. An album's songs mostly carry one picture, each written to the file
+ * anew. */
+static unsigned cover_print(const char *file) {
+    unsigned words[1024] = { 0 }, got, print = FNV_SEED ^ flat_page();
+    void *f = fopen(file + 7, "rb"); /* past "file://" */
+    if (!f) return 0;
+    while ((got = (unsigned)fread(words, 1, sizeof words, f)))
+        for (unsigned i = 0; i < (got + 3) / 4; ++i) print = (print ^ words[i]) * 16777619u;
+    fclose(f);
+    return print | 1;
+}
+
 /* The player's cover, else the Coverflow cache of the track's album (now_tag), else the theme's
  * pane or the placeholder. The player's files belong to the track whose path it copies to
  * g_lastcover_url after writing them, so right after a track change they count only once that is
  * this track. Runs whenever a window or the status bar paints (at least once a second), for Home
  * in Split, and reloads only when the track, the cover it can use or its parsed tags change;
- * home_repaint then shows the new art whole. */
+ * home_repaint then shows the new art whole. A cover that pans is not loaded again
+ * when the player's new file holds the same picture, and stays until that file is written when the
+ * new track is of the same album. */
 void coverflow_home_art(widget_t *top) {
     if (!home.art || top != home.win || !widget_get_visible(home.art)) return;
     if (!home.drift && drift_live()) {
@@ -954,13 +971,22 @@ void coverflow_home_art(widget_t *top) {
     const char *path = r ? P(r, REC_PATH) : (void *)0;
     const char *cover;
     unsigned char type = now_cover(r, &cover);
-    unsigned album = tags_key(now_tag(r, REC_ARTIST), now_tag(r, REC_ALBUM));
+    const char *name = now_tag(r, REC_ALBUM);
+    unsigned album = tags_key(now_tag(r, REC_ARTIST), name), written = now_cover_written(cover);
     unsigned key = hash_bytes(hash_bytes(fnv(FNV_SEED, (const unsigned char *)path), &type, 1),
                               (const unsigned char *)&album, sizeof(album)) ^
-                   now_cover_written(cover);
+                   written;
+    const char *player = cover;
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     if (key == home.key) return;
     home.key = key;
+    unsigned print = cover && cover == player ? cover_print(cover) : 0;
+    unsigned held = name && *name ? album : 0; /* untagged songs are no album */
+    int same = cover ? print && print == home.print : !type && held && held == home.album;
+    if (home.tw && same) {
+        home.album = held;
+        return;
+    }
     home.pane = 0;
     char url[600] = "file://";
     if (r) art_path(url + 7, album, "");
@@ -973,6 +999,9 @@ void coverflow_home_art(widget_t *top) {
     if (cover) image_manager_unload_bitmap_by_name(image_manager(), cover);
     int pans = cover ? home_tex(cover) : -1;
     if (pans < 0 && r) pans = home_tex(url), src = url;
+    /* no print for a file written again since it was read: tex may hold half of the new one */
+    home.print = src == cover && now_cover_written(cover) == written ? print : 0;
+    home.album = cover == player ? held : 0;
     if (pans > 0) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
@@ -1149,6 +1178,7 @@ void coverflow_home_layout(void) {
         if (home.sets) home_show(home.sets, 0);
     }
     home.key = ~0u; /* Split shows the current cover again, next frame if laid out mid-paint */
+    home.print = home.album = 0;
     rearm(&home.repaint, home_repaint, 0);
 }
 
