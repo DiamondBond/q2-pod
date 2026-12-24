@@ -2478,6 +2478,29 @@ def test_a_new_timer_replaces_the_old_another_apps_file_removed(fw, slot, remove
     assert sl(fw).owner == slot + 1 and sl(fw).at == s.boot + 900 and s.world.of('unlink') == removed
 
 
+def test_a_timer_changed_to_the_track_s_end_forgets_its_time(fw, mcl):
+    s, t = Sleep(fw), Track(fw, mcl, total=2000)
+    s.read(b'until %d' % (s.world.now + 600))
+    s.read(b'end')
+    s.boot += 601
+    t.at(900)
+    assert s.paused() == 0
+    t.ends()
+    assert s.paused() == 1
+
+
+def test_a_timer_set_for_the_track_s_end_counts_no_track_that_ended_before(fw, mcl):
+    s, t = Sleep(fw), Track(fw, mcl)
+    t.ends()
+    t.ends()
+    s.read(b'end')
+    t.at(50)
+    t.at(5, pos=9)  # another track picked
+    assert s.paused() == 0 and sl(fw).end == 1
+    t.ends()
+    assert s.paused() == 1
+
+
 @pytest.mark.parametrize('raw, shift', [(b'until %dx', 1), (b'until %d 2', 1), (b'until %d\r', 1), (b'until %d:', 10)])
 def test_a_time_still_to_come_with_anything_after_it_is_dropped(fw, raw, shift):
     """The shift-1 rows (x, space) are ten minutes ahead, so only the trailing character can drop them. The shift-10
@@ -5111,6 +5134,29 @@ def test_no_socket_long_after_says_so_and_retry_restarts_it(fw):
     assert p.world.of('system')[-1] == (b'kill 1234 2>/dev/null || rm -f /tmp/q2-foo',)
 
 
+def test_retry_starts_a_stopped_app_once_its_loop_is_gone(fw):
+    """docs/internals.md: the page waits as for a start, and the app starts again once the pid file is gone."""
+    p = Page(fw)
+    p.world.ms += 20000
+    p.answer(fail=SPOT_NOSOCK, raw=b'')
+    p.click(0)
+    start = (b'Q2_APP_DIR=/mnt/mmc/.foo /bin/sh /mnt/mmc/.foo/run',)
+    addon_poll(fw, p.world)
+    p.answer(fail=SPOT_NOSOCK, raw=b'')
+    assert p.top.state == K_WAIT and p.world.of('system').count(start) == 1  # its first start, no second yet
+    del p.world.files[b'/tmp/q2-foo']
+    addon_poll(fw, p.world)
+    addon_poll(fw, p.world)
+    assert p.world.of('system').count(start) == 2 and p.ap.a[0].launched == 1
+
+
+def test_retry_after_an_app_s_own_error_asks_again_and_stops_nothing(fw):
+    p = answered(fw, status=b'error', msg=b'No connection')
+    ran = p.world.of('system')
+    p.click(0)
+    assert p.top.state == K_LOAD and p.request().endswith(b'\tmenu\n') and p.world.of('system') == ran and not p.ap.a[0].restart
+
+
 def test_a_slow_start_offers_to_stop_it(fw):
     p = Page(fw)
     p.world.ms += 2999  # since is now | 1
@@ -5357,6 +5403,14 @@ def test_a_more_row_under_a_section_is_named_for_the_section(fw):
     assert p.top.title == b'S0 1/3'
     p.click(1)
     assert p.top.title == b'S0' and p.pg.depth == 2
+
+
+def test_a_section_s_more_keeps_the_section_s_context(fw):
+    p = answered(fw, msg=b'sections', rows=[(b'list', b'home', b'Home', b'', b'a b', b''), (b'list', b'b', b'B', b'', b'', b'')])
+    assert p.request().endswith(b'\thome\ta b\n')
+    p.answer(rows=[item(0)], cursor=b'c1')
+    p.click(1)
+    assert p.request().endswith(b'\thome\ta b\tc1\n')
 
 
 @pytest.mark.parametrize('kind,sel', [(b'search', 2), (b'sort', 2), (b'action', 1)])
@@ -5632,6 +5686,24 @@ def test_a_live_level_asks_again_on_its_time(fw):
     assert p.req.running == 1 and p.request().endswith(b'\tmenu\n')
 
 
+def test_a_live_level_waits_for_a_slow_answer_and_asks_nothing_while_its_box_is_typed_in(fw):
+    p = live(fw, [SEARCH, *rows_of(0, 1)])
+    p.world.ms += 2000
+    p.tick()
+    asked = p.req.id
+    for _ in range(3):
+        p.world.ms += 2000
+        p.tick()
+    assert p.req.id == asked  # an app may hold a request up to ADDON_WAIT_MS
+    p.answer(msg=b'refresh', rows=[SEARCH, *rows_of(5, 1)])
+    assert p.cell(1, 1) == b'op5'
+    tap_find(p)
+    box = p.pg.edit
+    p.world.ms += 5000
+    p.tick()
+    assert p.pg.edit == box and p.req.id == asked
+
+
 def test_a_refresh_with_the_same_rows_draws_nothing(fw):
     p = live(fw, rows_of(0, 2))
     drawn = len(fw.calls('list_item_create'))
@@ -5878,6 +5950,16 @@ def test_a_held_play_sends_a_rows_hold_op(fw):
     p.sel = 3
     assert hold(p.page) == 0
     assert hold(None) == 0
+
+
+def test_play_pause_held_on_a_row_sends_its_op_from_the_button(fw):
+    """docs/internals.md, addon_hold: the button's own hold (ringnav_keylong), which stock's then never gets."""
+    p = answered(fw, rows=[item(1, b'list', b'c', b'dl'), item(2)])
+    p.sel = 0
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    held = fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)
+    assert held(None, key_event(O['KEY_PLAY'])) == 11 and p.request().endswith(b'\tdl\tc\n')  # RET_STOP
+    assert not fw.calls('stock_keylong_trampoline')
 
 
 # A screen row: the app's binary over the whole screen, as a card game's row runs a game.
@@ -6926,6 +7008,34 @@ def test_a_diagonal_move_up_or_down_is_the_lists_however_far_sideways(fw):
     assert touch(p, 'EVT_POINTER_MOVE_BEFORE', 80, 124) == 0 and not p.pg.sdown and not p.aborts
 
 
+@pytest.mark.parametrize('dx, dy', [(0, 0), (8, 0), (-40, 0), (-100, -60), (-80, -44)])
+def test_a_tap_and_a_scroll_on_a_section_stay_the_list_s(fw, dx, dy):
+    """docs/internals.md: SWIPE_CLAIM_PX up or down first is the list's scroll, however far it went sideways. Less than
+    twice as far sideways as up or down is no swipe either."""
+    p = sections(fw)
+    assert swipe(p, dx, dy) == (0, 0) and p.pg.cur == 0 and not p.aborts
+
+
+def test_a_swipe_past_the_first_or_last_section_asks_nothing(fw):
+    p = sections(fw, 2)
+    p.answer(rows=[item(0)])
+    asked = p.req.id
+    swipe(p, 100)
+    assert p.pg.cur == 0 and p.req.id == asked and p.top.state == K_READY
+    swipe(p, -100)
+    p.answer(rows=[item(1)])
+    asked = p.req.id
+    swipe(p, -100)
+    assert p.pg.cur == 1 and p.req.id == asked and p.top.state == K_READY
+
+
+def test_the_page_s_own_touches_are_its_swipe_s(fw):
+    p = Page(fw)
+    swipes = C.cast(fw.lib.addon__swipe, C.c_void_p).value
+    bound = {a[1] for _, a in fw.calls('widget_on') if a[0] == p.page and a[2] == swipes}
+    assert bound >= {O[k] for k in ('EVT_POINTER_DOWN', 'EVT_POINTER_MOVE_BEFORE', 'EVT_POINTER_UP_BEFORE', 'EVT_POINTER_ABORT')}
+
+
 def test_a_section_keeps_its_selection_context_and_title(fw):
     long_ctx, long_name = b'c' * 300, b'N' * 100
     p = answered(fw, msg=b'sections', rows=[(b'list', b'a', long_name, b'', long_ctx, b''), (b'list', b'b', b'B', b'', b'', b'')])
@@ -7150,6 +7260,16 @@ def test_a_page_the_app_store_is_replacing_waits_for_it(fw, job, stage, running,
     assert p.world.of('system') == []  # the app isn't started in its folder either way
 
 
+@pytest.mark.parametrize('job, stage', [(JOB_INSTALL, 1), (JOB_REMOVE, 4)])
+def test_an_app_the_app_store_isn_t_working_on_opens(fw, job, stage):
+    p = Page(fw, opens=False)
+    shelf(fw, b'me/bar')
+    sh = fw.var('netupdate__sh', Sh)
+    sh.running, sh.job, sh.app, sh.stage = 1, job, 0, stage
+    fw.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
+    assert p.pg.page == p.page and not p.toasts and p.request().endswith(b'\tmenu\n')
+
+
 def test_a_network_row_the_app_store_is_replacing_waits_for_it(fw):
     # A Network Services row presses as Streaming's does: a remove's files going, no page and the App Store's toast
     p = Page(fw, b'name=Foo\nrow=network\n', opens=False)
@@ -7371,6 +7491,18 @@ def test_now_playings_more_tapped_opens_the_apps_page_instead_of_stocks(fw, scra
     struct.pack_into('<i', event, O['EVENT_TYPE'], O['EVT_CLICK'])
     fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)(p.view, C.addressof(event))
     assert (p.pg.page == p.page) == (not stock) and len(fw.calls('stock_dispatch_trampoline')) == stock
+
+
+def test_a_tap_elsewhere_while_an_app_s_queue_plays_is_the_control_s(fw, scratch):
+    p = Page(fw, b'name=Foo\nmore=playlists\n', opens=False)
+    qa = fw.var('addon__qa', Qa)
+    qa.app, qa.loads = C.addressof(p.ap.a[0]), fw.var('playback_loads', C.c_uint).value
+    C.c_void_p.from_address(C.addressof(fw.var('st', C.c_char)) + scratch['np_win']).value = block(fw, size=4096)
+    fw.mock('stock_dispatch_trampoline', lambda *_: 4)
+    event = C.create_string_buffer(0x40)
+    struct.pack_into('<i', event, O['EVENT_TYPE'], O['EVT_CLICK'])
+    fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)(block(fw, size=4096), C.addressof(event))
+    assert not p.pg.page and len(fw.calls('stock_dispatch_trampoline')) == 1
 
 
 def test_a_url_queue_marks_its_queue_the_apps(fw, mcl, songs):
@@ -9360,6 +9492,42 @@ def test_playernow_requires_a_player_app_a_successful_action_and_a_loaded_song(f
     assert p.toasts == ([b'playernow'] if toast else [])
 
 
+@pytest.mark.parametrize('manifest, msg, front, opens', [
+    (b'name=Foo\nplayer=1\n', b'playernow', 'page', 1), (b'name=Foo\nplayer=1\n', b'', 'page', 0),
+    (b'name=Foo\n', b'playernow', 'page', 0), (b'name=Foo\nplayer=1\n', b'playernow', 'another', 0),
+    (b'name=Foo\nplayer=1\n', b'playernow', 'returning', 0)])
+def test_only_a_player_app_in_front_that_asks_opens_now_playing(fw, mcl, manifest, msg, front, opens):
+    """docs/internals.md: with the app still in front and a song loaded."""
+    deques = Deques(fw)
+    queue = deques.new()
+    deques[queue].append(block(fw))
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = queue
+    mcl.pos = 0
+    p = Page(fw, manifest)
+    top = [p.page]
+    fw.mock('window_manager_get_top_window', lambda *_: top[0])
+    p.answer(rows=[item(0)])
+    p.click(0)
+    if front == 'another':
+        top[0] = block(fw, size=4096)
+    elif front == 'returning':
+        fw.fn('addon__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, key_event(RETURN))
+        assert p.pg.leave
+    p.answer(msg=msg)
+    assert len(fw.calls('navigator_switch_to_with_context')) == opens
+
+
+def test_an_app_under_another_page_opens_no_covers_and_takes_no_held_key(fw):
+    p = answered(fw, rows=[item(1, b'list', b'c', b'dl')])
+    over = block(fw, size=4096)
+    fw.mock('window_manager_get_top_window', lambda *_: over)
+    asked, made = p.req.id, len(fw.calls('fw__create_deque'))
+    assert fw.fn('addon_hold', C.c_int, C.c_void_p)(over) == 0 and p.req.id == asked
+    p.click(0)
+    p.answer(msg=b'covers', rows=rows_of(0, 3))
+    assert p.top.n == 3 and len(fw.calls('fw__create_deque')) == made
+
+
 # An action's ok reply "options" (caps word options) is a menu of its action rows over the page, the hold menu's
 # dialog (qm_app), titled as the row: nothing is toasted and the level isn't asked again. A pick sends that row's uri
 # and context as an action of the held row; after it the level is asked again, as after any action.
@@ -9379,6 +9547,42 @@ def test_an_action_s_options_reply_is_a_menu_and_a_pick_sends_its_row(fw):
     assert p.request().endswith(b'\tdrop\ts 2\n') and p.pg.act == 1 and p.pg.arow == 1
     p.answer()
     assert p.request().endswith(b'\tmenu\n')  # the level again
+
+
+def test_a_second_options_menu_has_its_own_rows_alone(fw):
+    """docs/internals.md: up to MENU_ROWS action rows; one whose context doesn't fit is left out, not cut."""
+    rows = [item(1, ctx=b's1', hold=b'more'), item(2, ctx=b's2', hold=b'more')]
+    p = answered(fw, rows=rows)
+    hold, pick = fw.fn('addon_hold', C.c_int, C.c_void_p), fw.fn('addon_menu_pick', None, C.c_int)
+    text = fw.fn('addon_menu_text', C.c_char_p, C.c_int)
+    opened = []
+    fw.mock('timer_add', lambda fn, *_: opened.append(fn))  # 0: no menu pending from the one before
+    menu = lambda s: [(b'action', b'next', b'Play Next', b'', s, b''), (b'action', b'long', b'Long', b'', b'x' * 160, b''),  # noqa: E731
+                      (b'action', b'drop', b'Remove', b'', s, b'')]
+    for sel, s in enumerate((b's1', b's2')):
+        p.sel = sel
+        assert hold(p.page) == 1
+        p.answer(msg=b'options', rows=menu(s))
+        assert [text(i) for i in range(-1, 3)] == [b'Row %d' % (sel + 1), b'Play Next', b'Remove', None]
+        asked = p.req.id
+        pick(2)  # past its last
+        pick(-1)
+        assert p.req.id == asked
+        pick(1)
+        assert p.request().endswith(b'\tdrop\t' + s + b'\n')
+        pick(0)  # one action at a time
+        assert p.request().endswith(b'\tdrop\t' + s + b'\n')
+        p.answer()
+        pick(0)  # its level is being asked again: no row to act on
+        assert p.request().endswith(b'\tmenu\n')
+        p.answer(rows=rows)
+    menus = lambda: opened.count(C.cast(fw.lib.queue_menu__qm_open, C.c_void_p).value)  # noqa: E731
+    assert menus() == 2 and hold(p.page) == 1
+    p.answer(msg=b'options', rows=[(b'info', b'', b'Note', b'', b'', b'')])
+    assert menus() == 2  # no row it can use: no empty menu
+    hold(p.page)
+    p.answer(msg=b'options', rows=[(b'action', b'a%d' % i, b'Row %d' % i, b'', b'', b'') for i in range(8)])
+    assert menus() == 3 and text(5) == b'Row 5' and text(6) is None
 
 
 @pytest.mark.parametrize('msg', (b'', b'pages', b'refresh'))
