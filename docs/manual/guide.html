@@ -1010,12 +1010,26 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
-      <tr><td>Digital Filters</td><td>Choose one of the four original filters or <b>NOS</b>, which emulates non-oversampling for PCM on the Q2’s DAC.</td></tr>
+      <tr><td>Digital Filters</td><td>Choose one of five filters that shape the sound of the Q2’s DAC. See <a href="#digital-filters">Digital Filters</a> below.</td></tr>
       <tr><td>DAC Boost (+1 dB)</td><td>On by default for the Q2’s original output level. Off makes both headphone jacks and Line Out about 1 dB quieter at every volume. Bluetooth and external USB DACs stay the same. Select <b>Restart</b> to apply the change.</td></tr>
       <tr><td>DSD Output Mode</td><td>Choose how to send DSD to a connected device.</td></tr>
       <tr><td>USB Audio Output</td><td>Set the audio output for a USB DAC.</td></tr>
     </tbody>
   </table>
+  <h3 id="digital-filters">Digital Filters</h3>
+  <p>A digital filter smooths the sound as the DAC changes your music from digital to analogue. The differences are small. Play a song that you know, open <b>Playback → Audio Output → Digital Filters</b> and select each filter to compare.</p>
+  <table>
+    <thead><tr><th>Filter</th><th>What it does</th><th>How it can sound</th></tr></thead>
+    <tbody>
+      <tr><td>Fast Roll-off</td><td>Keeps the full treble, then cuts sharply above it.</td><td>Clean, detailed and neutral</td></tr>
+      <tr><td>Slow Roll-off</td><td>Cuts more gradually above the treble.</td><td>A little softer and smoother</td></tr>
+      <tr><td>Low Delay Fast Roll-off</td><td>The sharp cut, with less delay and no echo before a drum hit.</td><td>Crisp, with firm attacks</td></tr>
+      <tr><td>Low Delay Slow Roll-off (default)</td><td>The gradual cut, with less delay and no echo before a drum hit.</td><td>Relaxed, with natural attacks</td></tr>
+      <tr><td>NOS</td><td>Emulates a DAC without oversampling, with the least processing. The highest treble is quieter at 44.1 and 48 kHz.</td><td>Warm, smooth and less bright</td></tr>
+    </tbody>
+  </table>
+  <p><b>The author recommends NOS with <a href="#channels">Realistic Surround</a>.</b> Otherwise, use the default, <b>Low Delay Slow Roll-off</b>.</p>
+  <p>The filters work on both headphone jacks and Line Out. They do not change DSD, Bluetooth, USB DACs or AirPlay.</p>
   </div>
 
 </section>

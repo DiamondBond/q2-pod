@@ -31,7 +31,7 @@
   </tr>
   <tr valign="top">
     <td><b>Playback</b></td>
-    <td>Gapless FLAC, MP3, AAC, Opus and Ogg Vorbis, and gapless USB DAC output. Five digital filters on the Q2’s DAC, including NOS emulation for PCM. Crossfade up to 15 s that follows sample-rate changes and Shuffle. Shuffle by song, album or folder. Playback speed per folder. Resume Songs, and Memory Playback that brings back the queue you left, Play Next and Add to Queue included.</td>
+    <td>Gapless FLAC, MP3, AAC, Opus and Ogg Vorbis, and gapless USB DAC output. Five <a href="https://diamondbond.github.io/q2-pod/guide/#digital-filters">digital filters</a> on the Q2’s DAC, including NOS emulation for PCM. Crossfade up to 15 s that follows sample-rate changes and Shuffle. Shuffle by song, album or folder. Playback speed per folder. Resume Songs, and Memory Playback that brings back the queue you left, Play Next and Add to Queue included.</td>
   </tr>
   <tr valign="top">
     <td><b>EQ</b></td>
