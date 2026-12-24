@@ -215,7 +215,8 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (!vd.vol_timer) {
         vd.vol_drawn = level;
         vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
-    }
+    } else if (level != vd.vol_drawn)
+        vd.vol_drawn = -1; /* this paint may show a step the wheel undoes before the next poll */
     if (!beside || px < 0) dots_back();
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     if (qs || gloss || flat) { /* no number */

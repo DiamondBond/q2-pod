@@ -2362,6 +2362,28 @@ def test_cover_repaints_leave_volume_changes_to_the_poll(fw, world, st, beside):
     assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]
 
 
+@pytest.mark.parametrize('beside', [False, True])
+@pytest.mark.parametrize('partial', [False, True])
+def test_the_volume_wheel_can_reverse_between_polls_after_a_paint(fw, world, st, beside, partial):
+    theme(fw, CLASSIC if beside else MINIMAL)
+    dialog, vol, _ = volume(fw, world, st, 37, under='playing_page', np=True, beside=beside)
+    world.add(st('np_win', C.c_void_p).value, 'slide_indicator1', 'slide_indicator', box=(0, 190, 375, 10))
+    vol_paint(fw, dialog)
+    world.fire(1)
+    before = vol_paint(fw, dialog)
+    world.invalid.clear()
+    world.set(vol, 'value', 38)
+    canvas = Canvas(fw)
+    if partial:
+        canvas.clip = (0, 240, 375, 30)  # the bar, without Classic's percentage
+    vol_paint(fw, dialog, canvas)
+    assert canvas.fills != before.fills or canvas.rounded != before.rounded
+    world.set(vol, 'value', 37)
+    assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]
+    world.invalid.clear()
+    assert world.fire(1) == RET_REPEAT and world.invalid == []
+
+
 def test_dots_hidden_by_another_or_a_volume_without_its_poll_keep_the_dots(fw, world, st, vd):
     theme(fw, CLASSIC)
     dialog, *_ = volume(fw, world, st, 20, under='playing_page', np=True, beside=True)
