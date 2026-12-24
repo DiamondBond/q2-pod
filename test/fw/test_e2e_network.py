@@ -1739,6 +1739,24 @@ def test_a_card_app_reply_that_lands_before_pthread_create_returns_is_still_take
     assert w.ui.rows(page) == [('Sync now', 'From your server'), ('Albums', '')]
 
 
+def test_a_level_left_before_its_reply_gives_the_one_under_it_back(w):
+    """The request in flight is dropped, and the next one is a request of its own."""
+    installed(w)
+    app = Foo(w)
+    w.card.put('/tmp/q2-foo', b'321')
+    assert streaming(w) == ['Foo']
+    w.fn('addon_open', C.c_int, C.c_void_p, C.c_void_p)(0, None)
+    page = w.ui.top()
+    w.ui.run(1000)
+    menu = [('Sync now', 'From your server'), ('Albums', '')]
+    assert w.ui.rows(page) == menu
+    w.ui.press(page, 'Albums')
+    w.ui.run(0)  # asked, not answered
+    w.fn('addon__leave', C.c_int, C.c_void_p)(None)
+    w.ui.run(1000)
+    assert w.ui.rows(page) == menu and app.ops[-1] == b'menu' and not w.ui.toasts
+
+
 # Tidal: a track list paged whole, and the card's copy of each stream
 
 class TidalList:
