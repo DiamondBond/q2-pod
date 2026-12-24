@@ -182,11 +182,12 @@ rendering does. Bilinear would keep a whole-pixel frame's texels but mix a half-
 so the cover's sharpness would pulse with the pan's phase, most visibly in lettering. The
 B-spline blurs every phase about alike but is soft, so `home_tex` sharpens the filtered cover
 once, `[-1,6,-1]/4` across and down (`home_sharpen`), and keeps it inside a border of its edges (a
-texel left and above, two right and below) for the filter's reads past the panel. The art is about
+texel left and above, two right and below) for the filter's reads past the panel. Only the columns
+the pan reaches are made, 222 of a square cover's 319. The art is about
 twice as sharp as a `[1,2,1]/4` softening with bilinear, and its sharpness changes with the phase by
 about a tenth on a photo and a fifth on lettering. A frame costs about 3.65 million instructions,
 five frames a second while Home shows. Each step across a row reuses three of its four texels.
-Both sharpening passes together take about 8.2 million instructions once per 319 × 319 cover.
+Both sharpening passes together take about 5.7 million instructions once per square cover.
 They process red and blue in parallel.
 A cover whose zoomed fit passes `DRIFT_TEXELS` (four panels: wider
 than about 2:1, or taller than 5:1), a decode that is not 32-bit, the placeholder and Full stay still and unzoomed,

@@ -8,6 +8,7 @@
   - Cover Flow uses less processing time while scrolling with **Light Mode** on.
   - On Home, highlight your **Shortcut** or **Pinned App** and hold **Play/Pause** to change it.
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
+  - Split Home spends less time preparing new covers.
   - In Classic and Classic Modern, the cover flying between **Cover Flow** and **Now Playing** is smooth. It looked blocky, most of all with the **Centred** layout.
 - **2.0.8**:
   - **Updating from 2.0.5 or earlier?** Q2 Pod moves files into the hidden `.q2` folder. If you might switch back, [back up your card](https://diamondbond.github.io/q2-pod/guide/#update), including hidden files. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.

@@ -736,14 +736,14 @@ def test_decode_reads_each_32_bit_format(fw, format, order):
 @pytest.mark.parametrize('order', BITMAP_ORDERS)
 def test_home_filter_averages_alpha_over_paper_in_each_format(fw, order):
     ptr, i, u = C.c_void_p, C.c_int, C.c_uint
-    draw = fw.fn('coverflow_home__box_filter', None, ptr, u, ptr, u, u, ptr, i, i, i, u)
+    draw = fw.fn('coverflow_home__box_filter', None, ptr, u, ptr, u, u, ptr, i, i, i, i, i, u)
     rng, paper = random.Random(27), bytes((11, 125, 239))
     for w, h, aw, ah in ((1, 1, 1, 1), (2, 3, 7, 5), (7, 5, 3, 3), (16, 16, 4, 4),
                          (31, 23, 7, 4), (49, 73, 4, 5)):
         stride = w * 4 + 3
         data = rng.randbytes(h * stride)
         out = (u * (ah * (aw + 1)))()
-        draw(data, stride, bytes(order), w, h, out, aw + 1, aw, ah, int.from_bytes(paper, 'little'))
+        draw(data, stride, bytes(order), w, h, out, aw + 1, aw, ah, 0, aw, int.from_bytes(paper, 'little'))
         for y in range(ah):
             y0 = y * h // ah
             y1 = max(y0 + 1, (y + 1) * h // ah)
@@ -758,6 +758,11 @@ def test_home_filter_averages_alpha_over_paper_in_each_format(fw, order):
                     want |= total // (255 * len(pixels)) << (8 * channel)
                 assert out[y * (aw + 1) + x] == want
             assert out[y * (aw + 1) + aw] == 0
+        for left, cols in {(0, 1), (aw - 1, 1), (aw // 3, aw - aw // 3)}:  # some of the columns: the same texels
+            part = exact(u, ah * cols)
+            draw(data, stride, bytes(order), w, h, part, cols, aw, ah, left, cols, int.from_bytes(paper, 'little'))
+            assert list(part) == [out[y * (aw + 1) + left + x] for y in range(ah) for x in range(cols)]
+            libc.free(C.addressof(part))
 
 
 def test_decode_honours_the_stride(fw):
@@ -813,9 +818,45 @@ def test_home_tex_zooms_a_cover_by_a_tenth_with_its_pan_s_margin(fw):
     pixels = rgba(300, 300, lambda x, y: (10, 20, 30, 255))
     tex, home, frame = tex_rig(fw, 300, 300, pixels)
     assert tex(b'x') == 1
-    assert (home.tw, home.rx, home.ry) == (319, 29, 29)  # the fit, 290 square, plus 10%
-    assert (home.u0, home.v0, home.du) == ((290 - 188) // 2, 0, -1)  # the old crop, the frame not drawn yet
+    assert (home.rx, home.ry) == (29, 29)  # the fit, 290 square, plus 10%
+    assert (home.tw, home.u0) == (2 + 188 + 29 + 3, 2)  # the panel at the old crop, its pan and the filters' reach
+    assert (home.v0, home.du) == (0, -1)  # the frame not drawn yet
     assert struct.unpack_from('<H', frame, 0xc)[0] & 1  # opaque
+
+
+# 290 high: each crop from none to three columns, a square, then the widest that pans. The last two: 16:9 and tall.
+@pytest.mark.parametrize('w, h', (*((188 + k, 290) for k in range(8)), (290, 290), (630, 290), (320, 180), (100, 200)))
+def test_home_tex_draws_as_the_whole_cover_s_texture_wherever_the_pan_goes(fw, w, h):
+    ptr, i, u = C.c_void_p, C.c_int, C.c_uint
+    g, data = api(fw), random.Random(w).randbytes(w * h * 4)
+    tex, home, _ = tex_rig(fw, w, h, (C.c_ubyte * len(data)).from_buffer_copy(data))
+    assert tex(b'x') == 1
+    fit_w, fit_h = (i * 1)(), (i * 1)()
+    fw.fn('coverflow_home__home_fit', None, u, u, ptr, ptr)(w, h, fit_w, fit_h)
+    aw, ah = fit_w[0] * 11 // 10, fit_h[0] * 11 // 10
+    ts = aw + 3
+    whole = exact(u, ts * (ah + 3))
+    first = C.addressof(whole) + (ts + 1) * 4
+    fw.fn('coverflow_home__box_filter', None, ptr, u, ptr, u, u, ptr, i, i, i, i, i, u)(
+        data, w * 4, bytes((0, 1, 2, 3)), w, h, first, ts, aw, ah, 0, aw, 0)
+    for y in range(ah):
+        g.home_sharpen(first + y * ts * 4, aw, 1)
+    for x in range(aw):
+        g.home_sharpen(first + x * 4, ah, ts)
+    rows = [whole[y * ts + 1:y * ts + 1 + aw] for y in range(1, ah + 1)]
+    rows = [[row[0], *row, row[-1], row[-1]] for row in (rows[0], *rows, rows[-1], rows[-1])]
+    whole[:] = [texel for row in rows for texel in row]
+    part, tw, part_u, part_v = home.tex, home.tw, home.u0 * 256, home.v0 * 256
+    whole_u = (fit_w[0] - HOME_PW) // 2 * 256
+    frames = [exact(u, HOME_PW * HOME_H) for _ in range(2)]
+    for du, dv in ((0, 0), (home.rx * 256, home.ry * 256), (home.rx * 256 - 1, 0), (777, home.ry * 256 - 1), (128, 300)):
+        g.home_render(frames[0], HOME_PW, part_u + du, part_v + dv)
+        home.tex, home.tw = C.addressof(whole), aw
+        g.home_render(frames[1], HOME_PW, whole_u + du, part_v + dv)
+        home.tex, home.tw = part, tw
+        assert bytes(frames[0]) == bytes(frames[1]), (du, dv)
+    for block in (whole, *frames):
+        libc.free(C.addressof(block))
 
 
 def test_home_tex_a_flat_cover_stays_flat_out_to_its_border(fw):
