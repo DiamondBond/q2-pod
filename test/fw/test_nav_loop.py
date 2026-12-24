@@ -4117,6 +4117,18 @@ def test_classic_twelve_hour_has_an_am_pm_cell_that_crosses_noon(fw, keys, class
     assert index(top, 'tselector_hour') == 9
 
 
+@pytest.mark.parametrize('hour, other', [(12, 0), (0, 12), (23, 11)])
+def test_am_pm_moves_half_a_day_at_noon_and_midnight_too_and_stays_there(fw, keys, classic, hour, other):
+    """The selector tells the window of the change AM/PM made (EVT_VALUE_CHANGED), which must not be taken for a drag."""
+    ui = Ui(fw)
+    top, _ = open_time(fw, ui, at=(4, 2, 4, hour, 5))
+    ampm, = [w for w in top.find(b'time').children if w.kind == b'image']
+    for want in other, hour:
+        ui.emit(ampm, EVT_CLICK)
+        ui.emit(top.find(b'tselector_hour'), EVT_VALUE_CHANGED)
+        assert index(top, 'tselector_hour') == want
+
+
 def test_classic_twenty_four_hour_has_no_am_pm(fw, keys, classic):
     ui = Ui(fw)
     top, _ = open_time(fw, ui, twelve=False)
@@ -4191,6 +4203,29 @@ def test_a_twelve_hour_drag_keeps_the_hours_half(fw, keys, classic):
     hour.int(SELECTOR_INDEX, 8)  # the drag landed on 8, in the AM half
     ui.emit(hour, EVT_VALUE_CHANGED)
     assert index(top, 'tselector_hour') == 20 and field(top) == 3
+
+
+@pytest.mark.parametrize('name, to', [('tselector_day', 5), ('tselector_min', 40), ('tselector_month', 0)])
+def test_a_drag_of_another_field_leaves_the_hour(fw, keys, classic, name, to):
+    ui = Ui(fw)
+    top, _ = open_time(fw, ui, at=(4, 2, 4, 21, 5))  # 9 PM
+    dragged = top.find(name.encode())
+    dragged.int(SELECTOR_INDEX, to)
+    ui.emit(dragged, EVT_VALUE_CHANGED)
+    assert (index(top, name), index(top, 'tselector_hour')) == (to, 21)
+    top.ints[b'_edit_field'] = 3
+    ui.emit(top.find(b'slide_view'), EVT_VALUE_CHANGED)  # a swipe: the drag is not taken for a new one
+    assert field(top) == 3
+
+
+def test_the_wheel_on_the_minute_leaves_the_hour_in_its_half(fw, keys, classic):
+    ui = Ui(fw)
+    top, _ = open_time(fw, ui, at=(4, 2, 4, 21, 5))  # 9 PM
+    top.ints[b'_edit_field'] = 4
+    top.find(b'slide_view').ints[b'value'] = 1
+    keys(KEY_NEXT)
+    ui.emit(top.find(b'tselector_min'), EVT_VALUE_CHANGED)  # the selector tells the window of the wheel's change too
+    assert (index(top, 'tselector_min'), index(top, 'tselector_hour')) == (6, 21)
 
 
 def test_a_swipe_alone_changes_no_field(fw, keys, classic):

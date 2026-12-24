@@ -196,6 +196,18 @@ def test_the_song_s_lines_and_the_clock(fw, mcl, now):
     assert g.text('words') == 'slide to unlock'
 
 
+@pytest.mark.parametrize('hour, twelve, day', [(0, ('12:05', 'AM'), '0:05'), (11, ('11:05', 'AM'), '11:05'), (12, ('12:05', 'PM'), '12:05'),
+                                               (18, ('6:05', 'PM'), '18:05')])
+@pytest.mark.parametrize('queue', [0, 1])  # the large clock, and the small one over a song
+def test_the_clock_follows_the_24_hour_setting(fw, mcl, now, queue, hour, twelve, day):
+    now['tm'] = (5, hour, 1, 0, 4)
+    g = Glance(fw, mcl, queue=queue)
+    assert (g.text('time'), g.text('ampm')) == twelve
+    fw.var('g_time24h_flag', C.c_ubyte).value = 1
+    g = Glance(fw, mcl, queue=queue)
+    assert (g.text('time'), g.text('ampm')) == (day, '')
+
+
 def test_a_cue_track_s_time_is_its_own_not_its_file_s(fw, mcl, now):
     """Now Playing's times (player_playtime_and_length): mclGetPlayTime's place in the file, less the CUE track's start."""
     def in_the_file(sec, total, *_):
@@ -240,6 +252,11 @@ def test_time_show_off_leaves_the_clock_out(fw, mcl, now):
     """Stock's init hid view_timeinfo for Time show off: no time, AM, weekday or date."""
     g = Glance(fw, mcl, queue=1, info=0)
     assert (g.text('time'), g.text('ampm'), g.text('day'), g.text('date')) == ('', '', '', '')
+
+
+def test_time_show_off_leaves_the_large_clock_out_too(fw, mcl, now):
+    g = Glance(fw, mcl, info=0)
+    assert [g.text(name) for name in ('time', 'ampm', 'day', 'date')] == [''] * 4
 
 
 def test_no_queue_and_no_picture_is_the_large_clock(fw, mcl, now):
@@ -719,6 +736,34 @@ def test_a_late_fade_step_still_turns(fw, mcl, now):
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
     assert flip(fw, g, ms, 900) == RET_OK and g.boxes()['time'][1] == 50
+
+
+def test_the_clock_held_again_turns_back_each_time_once(fw, mcl, now):
+    """docs/manual/guide.html: hold the clock to switch, hold again to switch back. The large clock is held where it
+    shows, in the middle; each hold's fade is run to its end, a step each 16 ms: one turn, once the veil is whole."""
+    ms = Clock(fw, 5000)
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    for at, large in ((100, 40), True), ((187, 100), False), ((100, 40), True):
+        touch(fw, DOWN, *at)
+        run(fw, g, 'turn')
+        seen, more = [], RET_REPEAT
+        while more == RET_REPEAT:
+            ms.now += 16
+            more = run(fw, g, 'fade_step')
+            seen.append(g.boxes()['time'][1] == 50)
+        turn = seen.index(large)
+        assert seen == [not large] * turn + [large] * (len(seen) - turn) and turn == len(seen) // 2 - 1
+        touch(fw, UP, *at)
+
+
+def test_a_tap_on_the_clock_turns_nothing(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    touch(fw, DOWN, 100, 40)
+    hold, = g.timers.of(fw, 'turn')
+    touch(fw, UP, 100, 40)
+    assert hold in g.timers.removed or (run(fw, g, 'turn') == RET_OK and not g.timers.of(fw, 'fade_step'))
 
 
 def test_with_a_picture_the_flip_shows_it_and_the_slider_alone(fw, mcl, now):
