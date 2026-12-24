@@ -2192,11 +2192,12 @@ static void ref_column(const cf_style_t *c, unsigned paper, unsigned *d0, int pi
     int solid_top = solid[0], solid_bottom = solid[1];
     int y = clipped_top >> 8, end = (clipped_bottom + 255) >> 8, last = end < c->view_h ? end : c->view_h;
     int first = y, final = end - 1;
-    int v = (((y << 8) + 128 - top) >> 4) * step >> 4;
+    int v = ((y * 256 + 128 - top) >> 4) * step >> 4;
     if (y < 0) v -= y * step, y = 0;
     unsigned *px = d + y * pitch, wash = ref_shade(paper, 256u - (unsigned)bright);
     while (y < last) {
         if (y >= solid_top && y < solid_bottom) {
+            if (solid_bottom >= last) break;
             int skip = solid_bottom - y;
             v += skip * step, px += skip * pitch, y = solid_bottom;
             continue;
@@ -2236,7 +2237,8 @@ static void ref_column(const cf_style_t *c, unsigned paper, unsigned *d0, int pi
         return;
     solid[0] = (short)s0, solid[1] = (short)s1;
 }
-#define RND() (r = r * 1103515245u + 12345u, r >> 8)
+#define PIXEL() (r = r * 1103515245u + 12345u)
+#define RND() (PIXEL() >> 8)
 void cf_paper_row(unsigned *, unsigned);
 /* paper_row() byte for byte put() on every pixel: random rows of runs, each clear, whole, of any alpha or an alpha
    next to an end, 1 to 12 pixels long, so they start and end anywhere in a group of five; the guard columns kept. */
@@ -2268,7 +2270,7 @@ static void column_fuzz(void) {
     enum { ROWS = 300, N = 40000 };
     static unsigned a[ROWS * PITCH], b[ROWS * PITCH], tex[160 * 160];
     unsigned r = 12345;
-    for (int i = 0; i < 160 * 160; ++i) tex[i] = RND() << 8 ^ RND();
+    for (int i = 0; i < 160 * 160; ++i) tex[i] = PIXEL();
     for (classic = 0; classic < 2; ++classic) {
         open_page();
         const cf_style_t *c = &theme()->cf;
@@ -2293,7 +2295,7 @@ static void column_fuzz(void) {
                 }
                 sb[0] = sa[0], sb[1] = sa[1];
                 for (int y = 0; y < ROWS; ++y) {
-                    unsigned k = RND() % 4, p = RND() << 8 ^ RND();
+                    unsigned k = RND() % 4, p = PIXEL();
                     a[y * PITCH + col] = b[y * PITCH + col] = k == 0 ? 0 : k == 1 ? p | 0xff000000u : p;
                 }
                 ref_column(c, light ? scheme()->paper : 0, a, PITCH, sa, col, t, h, bright, inset);
@@ -2303,8 +2305,140 @@ static void column_fuzz(void) {
             }
         close_page();
     }
-#undef RND
     classic = 0, light = 0;
+}
+
+/* land_frame with every pixel worked out by itself: land_fuzz's reference, over the box land_frame gave. */
+static int ref_row(int y, int top, int step, int ah) {
+    int v = ((y + 128 - top) >> 4) * step >> 20;
+    return v < 0 ? 0 : v < ah ? v : ah - 1;
+}
+static unsigned ref_mix(unsigned a, unsigned b, unsigned w) {
+    if (!(a >> 24) || !(b >> 24)) return w < 128 ? a : b;
+    unsigned c = 0xff000000u;
+    for (int k = 0; k < 24; k += 8)
+        c |= ((((a >> k) & 255) * (256 - w) + ((b >> k) & 255) * w) >> 8) << k;
+    return c;
+}
+/* The front at x, y in 1/256 texels. The reflection takes the centre of a row. */
+static unsigned ref_front(const unsigned *t, int x, int y) {
+    int last = (ART_SIZE - 1) * 256;
+    x = x < 128 ? 0 : x > last + 128 ? last : x - 128;
+    y = y < 128 ? 0 : y > last + 128 ? last : y - 128;
+    const unsigned *a = t + (y / 256) * ART_SIZE + x / 256, *b = y == last ? a : a + ART_SIZE;
+    int next = x < last;
+    return ref_mix(ref_mix(*a, a[next], x % 256), ref_mix(*b, b[next], x % 256), y % 256);
+}
+static void ref_land(unsigned *d, int pitch, int ms, const land_t *L, const int box[4], int opaque) {
+    enum { FLIP_H = 294, FLIP_PART = 24, BACK_H = 285 }; /* coverflow.h's */
+    float q[8], deg;
+    land_quad(L->from, L->to, ms, L->len, L->travel, L->flat, q, &deg);
+    float cs = cosf(deg * 3.14159265f / 180);
+    int back = cs < 0, i = back ? 2 : 0, j = 2 - i, aw = back ? BACK_W : ART_SIZE, ah = back ? BACK_H : ART_SIZE;
+    int ra = cs <= 0 || L->flat ? 0 : (int)fminf(SLANT_REFLECT_A * cs / .85150618f, SLANT_REFLECT_A); /* LAND_LEAN_COS */
+    int x0 = (int)(q[i] * 256 + .5f), t0 = (int)(q[i + 1] * 256 + .5f), b0 = (int)(q[7 - i] * 256 + .5f);
+    int x1 = (int)(q[j] * 256 + .5f), t1 = (int)(q[j + 1] * 256 + .5f), b1 = (int)(q[7 - j] * 256 + .5f), w = x1 - x0;
+    unsigned fade = ms <= L->out_at ? 0 : ms >= L->out_at + L->out_ms ? 256 : (unsigned)(256 * (ms - L->out_at) / L->out_ms);
+    const unsigned *t = back ? L->back : L->front;
+    for (int y = 0; y < FLIP_H + L->top; ++y)
+        for (int x = 0; x < CF_VIEW_W; ++x) {
+            unsigned *o = d + y * pitch + x;
+            int sy = y - L->top, in = x >= box[0] && x < box[0] + box[2] && y >= box[1] && y < box[1] + box[3];
+            if (opaque) {
+                *o = L->paper;
+                if (L->shelf && sy >= 0 && sy < cfs.view_h && (x < CF_CX - FLIP_PART || x >= CF_CX + FLIP_PART))
+                    *o = (ref_shade(L->shelf[sy * CF_VIEW_W + (x < CF_CX ? x + FLIP_PART : x - FLIP_PART)], 256 - fade) + ref_shade(L->paper, fade)) | 0xff000000u;
+            } else if (in)
+                *o = 0;
+            int a = x << 8 > x0 ? x << 8 : x0, b = (x + 1) << 8 < x1 ? (x + 1) << 8 : x1, cx = b - a;
+            if (!in || w < 16 || !t || cx <= 0) continue;
+            int s = (((a + b) >> 1) - x0) * 4096 / w, y0 = t0 + ((t1 - t0) * s >> 12), y1 = b0 + ((b1 - b0) * s >> 12), h = y1 - y0;
+            if (h < 256) continue;
+            int u = (s * ((b1 - t1) >> 4) / (h >> 4)) * aw >> 4, col = u >> 8, step = (ah << 20) / (h >> 4);
+            col = col < aw ? col : aw - 1;
+            int cut = L->inset && !back ? h * L->inset[col] / (ART_SIZE * 256) : 0, a0 = y0 + cut, a1 = y1 - cut;
+            int under = h * SLANT_REFLECT_PCT / 100, end = ra ? y1 + under : a1, p = y * 256;
+            int f0 = p > a0 ? p : a0, f1 = p + 256 < a1 ? p + 256 : a1, r0 = p > y1 ? p : y1, r1 = p + 256 < end ? p + 256 : end;
+            unsigned fc = 0, rc = 0, wf = 0, wr = 0;
+            if (f1 > f0) {
+                fc = back ? t[ref_row(p, y0, step, ah) * aw + col] : ref_front(t, u, ((p + 128 - y0) >> 4) * step >> 12);
+                wf = fc >> 24 ? (unsigned)((f1 - f0) * cx >> 8) : 0;
+            }
+            if (r1 > r0) {
+                rc = ref_front(t, u, (ah - 1 - ref_row(p, y1, step, ah)) * 256 + 128);
+                wr = (unsigned)(((r1 - r0) * (ra * (under - ((r0 + r1) >> 1) + y1) / under) >> 8) * cx >> 8);
+            }
+            if (opaque)
+                *o = (ref_shade(*o, 256 - wf - wr) + ref_shade(fc, wf) + ref_shade(rc, wr)) | 0xff000000u;
+            else if (wf + wr) {
+                unsigned r = wr * 256 / (wf + wr), c = !wr ? fc : !wf ? rc : ref_shade(fc, 256 - r) + ref_shade(rc, r);
+                *o = (c & 0xffffffu) | (wf + wr > 255 ? 255 : wf + wr) << 24;
+            }
+        }
+}
+/* land_frame byte for byte its reference, over random landings: the panel and the art any size, on the
+   screen or off it; any ms, half the time a phase's first or last; either page height; Left's or Centred's;
+   the shelf, the back and the corners there or not; texels of any alpha, or a cover's clear bars; fades of
+   no length. The whole buffer is compared, so nothing round the frame is written either. */
+static void land_fuzz(void) {
+    enum { WIDE = CF_VIEW_W + 8, ROWS = 320, PAD = 2, SIZE = WIDE * (ROWS + 2 * PAD), N = 12000 };
+    enum { WHOLE, FACE, FADING, BACK, FRONT, EDGE_ON, SIDE_CUT, END_CUT, KINDS };
+    static unsigned a[SIZE], b[SIZE], shelf[CF_VIEW_W * 294], back[BACK_W * 285], front[ART_SIZE * ART_SIZE];
+    static unsigned short inset[ART_SIZE];
+    static const int panel[4] = { 40, 9, 294, 285 };
+    unsigned r = 4242;
+    int seen[KINDS] = { 0 };
+#define IN(lo, hi) ((lo) + (int)(RND() % (unsigned)((hi) - (lo) + 1)))
+    classic = 1;
+    open_page();
+    for (int n = 0; n < N; ++n) {
+        if (n % 50 == 0) { /* the textures: opaque, any alpha, clear bars */
+            int kind = n / 50 % 3, bar = IN(1, 79), radius = IN(1, 40);
+            unsigned solid = kind == 1 ? 0 : 0xff000000u;
+            for (int i = 0; i < CF_VIEW_W * 294; ++i) shelf[i] = PIXEL();
+            for (int i = 0; i < BACK_W * 285; ++i) back[i] = PIXEL() | solid;
+            for (int i = 0; i < ART_SIZE * ART_SIZE; ++i) {
+                int y = i / ART_SIZE, clear = kind == 1 ? RND() & 1 : kind == 2 && (y < bar || y >= ART_SIZE - bar);
+                front[i] = clear ? RND() & 0xffffffu : PIXEL() | solid;
+            }
+            for (int k = 0; k < ART_SIZE; ++k) {
+                int e = k < ART_SIZE / 2 ? k : ART_SIZE - 1 - k;
+                inset[k] = (unsigned short)(e < radius ? (radius - e) * 256 : 0);
+            }
+        }
+        int top = RND() & 1 ? 26 : 0, rows = 294 + top, len = IN(1, 900), out_at = IN(0, len), np_at = IN(0, len);
+        land_t L = { .from = { IN(-320, 400), IN(-300, 320), IN(1, 330), IN(1, 330) }, .to = { IN(-60, 360), IN(-60, 310), IN(1, 320) },
+                     .len = len, .travel = IN(1, 100), .out_at = out_at, .out_ms = RND() % 4 ? IN(0, len - out_at) : 0, .np_at = np_at,
+                     .np_ms = RND() % 4 ? IN(0, len - np_at) : 0, .shelf = RND() % 8 ? shelf : 0, .back = RND() % 8 ? back : 0, .front = front,
+                     .paper = RND() | 0xff000000u, .top = top, .flat = RND() & 1, .inset = RND() & 1 ? inset : 0 };
+        if (RND() & 1) memcpy(L.from, panel, sizeof panel), L.from[1] += top; /* as Cover Flow's */
+        const int marks[] = { 0, 1, out_at, out_at + 1, out_at + L.out_ms - 1, out_at + L.out_ms, np_at - 1, np_at, np_at + L.np_ms, len };
+        int ms = RND() & 1 ? marks[RND() % 10] : IN(0, len), last = L.flat ? len : len - 1; /* Left's len is slant_render's */
+        ms = ms < 0 ? 0 : ms > last ? last : ms;
+        float q[8], deg;
+        if (n % 8 == 0) /* edge on, the back giving way to the front */
+            for (ms = 0; ms < last && (land_quad(L.from, L.to, ms, len, L.travel, L.flat, q, &deg), deg < 269.5f);) ++ms;
+        int pitch = RND() & 1 ? CF_VIEW_W : WIDE, box[4], veil;
+        for (int i = 0; i < SIZE; ++i) a[i] = b[i] = PIXEL();
+        int got = land_frame(b + PAD * pitch, pitch, ms, &L, box, &veil);
+        ref_land(a + PAD * pitch, pitch, ms, &L, box, got == 1);
+        for (int i = 0; i < SIZE; ++i)
+            if (a[i] != b[i]) {
+                fprintf(stderr, "land_fuzz %d, ms %d of %d: %d, %d is %08x, not %08x\n", n, ms, len, i % pitch, i / pitch - PAD, b[i], a[i]);
+                abort();
+            }
+        land_quad(L.from, L.to, ms, len, L.travel, L.flat, q, &deg);
+        float lo = fminf(q[0], q[2]), hi = fmaxf(q[0], q[2]), high = fminf(q[1], q[3]), low = fmaxf(q[5], q[7]);
+        ++seen[got == 1 ? WHOLE : FACE], ++seen[deg < 270 ? BACK : FRONT];
+        seen[FADING] += got == 1 && L.shelf && ms > out_at && ms < out_at + L.out_ms, seen[EDGE_ON] += hi - lo < 1;
+        seen[SIDE_CUT] += (lo < 0 && hi > 0) || (lo < CF_VIEW_W && hi > CF_VIEW_W), seen[END_CUT] += (high < 0 && low > 0) || (high < rows && low > rows);
+    }
+    close_page();
+    classic = 0;
+    for (int k = 0; k < KINDS; ++k) assert(seen[k] >= 100); /* no kind of frame has dropped out of the draw */
+#undef IN
+#undef RND
+#undef PIXEL
 }
 #undef ART_SIZE
 
@@ -2352,6 +2486,7 @@ static void depth(void) {
     screen_bytes();
     paper_fuzz();
     column_fuzz();
+    land_fuzz();
     /* On the page: the slide_menu spans the frame, one album per CF_STRIDE px, with empty children
        under the drawn covers; the captions sit under the covers, over the reflections' tail. */
     frame_fail = 0;

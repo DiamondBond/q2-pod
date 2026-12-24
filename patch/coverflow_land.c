@@ -48,24 +48,28 @@ void land_quad(const int from[4], const int to[3], int ms, int len, int travel, 
     for (int j = 0; j < 8; ++j) q[j] += (ks[j] - end[j]) * u;
 }
 
+/* n pixels of the shelf from s at o, kept by keep (of 256), under ink, the paper's share. */
+static void land_fade(unsigned *o, const unsigned *s, int n, unsigned ink, unsigned keep) {
+    for (; n > 0; --n) *o++ = (shade(*s++, keep) + ink) | 0xff000000u;
+}
+
 /* land_frame's ground while it is opaque: the paper, and the shelf parted as the flip leaves it,
  * faded to the paper from out_at over out_ms. */
 static void land_shelf(unsigned *d, int pitch, int ms, const land_t *L) {
-    int rows = FLIP_H + L->top;
+    int rows = FLIP_H + L->top, side = CF_CX - FLIP_PART, right = CF_CX + FLIP_PART;
     int f = ms <= L->out_at               ? 0
             : ms >= L->out_at + L->out_ms ? 256
                                           : 256 * (ms - L->out_at) / L->out_ms;
-    for (int y = 0; y < rows; ++y) {
-        unsigned *o = d + y * pitch;
+    unsigned ink = shade(L->paper, (unsigned)f);
+    for (int y = 0; y < rows; ++y, d += pitch) {
         int sy = y - L->top; /* the shelf's row */
-        for (int x = 0; x < CF_VIEW_W; ++x) {
-            int at = x < CF_CX ? x + FLIP_PART : x - FLIP_PART; /* parted */
-            o[x] =
-                L->shelf && sy >= 0 && sy < cfs.view_h &&
-                        (x < CF_CX - FLIP_PART || x >= CF_CX + FLIP_PART)
-                    ? tilt_mix(L->shelf[sy * CF_VIEW_W + at], L->paper, (unsigned)f) | 0xff000000u
-                    : L->paper;
-        }
+        int shown = L->shelf && sy >= 0 && sy < cfs.view_h;
+        for (int x = shown ? side : 0, end = shown ? right : CF_VIEW_W; x < end; ++x)
+            d[x] = L->paper;
+        if (!shown) continue;
+        const unsigned *s = L->shelf + sy * CF_VIEW_W;
+        land_fade(d, s + FLIP_PART, side, ink, 256 - (unsigned)f);
+        land_fade(d + right, s + right - FLIP_PART, CF_VIEW_W - right, ink, 256 - (unsigned)f);
     }
 }
 
@@ -125,14 +129,35 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
         int s = (((a + b) >> 1) - x0) * 4096 / w; /* across, 12 bits */
         int y0 = t0 + ((t1 - t0) * s >> 12), y1 = b0 + ((b1 - b0) * s >> 12), h = y1 - y0;
         if (cx <= 0 || h < 256) continue;
-        int col = (s * ((b1 - t1) >> 4) / (h >> 4)) * aw >> 12, step = (ah << 20) / (h >> 4);
+        int u = (s * ((b1 - t1) >> 4) / (h >> 4)) * aw;
+        int col = u >> 12, step = (ah << 20) / (h >> 4);
         col = col < aw ? col : aw - 1;
         int in = L->inset && !back ? h * L->inset[col] / (ART_SIZE * 256) : 0; /* a corner's */
         int fade = h * SLANT_REFLECT_PCT / 100, end = ra ? y1 + fade : y1 - in, a0 = y0 + in;
         int y = a0 >> 8 < 0 ? 0 : a0 >> 8, last = (end - 1) >> 8, a1 = y1 - in;
         unsigned line[ART_SIZE + 1]; /* the front's column, blended: the art is larger than it */
-        if (!back) texel_line(line, t, 1, aw, (s * ((b1 - t1) >> 4) / (h >> 4)) * aw >> 4);
+        /* Fully covered pixels need no blend with the ground. Inside the face texel_row's
+         * sum needs no clamp and goes up by 16 steps a row. */
+        int solid = a0 < 0 ? 0 : (a0 + 255) >> 8, stop = cx < 256 ? 0 : a1 >> 8;
+        if (stop > rows) stop = rows;
+        int v = solid < stop ? ((solid * 256 + 128 - y0) >> 4) * step : 0;
+        if (back) {
+            for (int k = solid; k < stop; ++k, v += 16 * step) {
+                unsigned c = t[(v >> 20) * BACK_W + col];
+                if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
+            }
+        } else {
+            texel_line(line, t, 1, ART_SIZE, u >> 4);
+            for (int k = solid; k < stop; ++k, v += 16 * step) {
+                unsigned c = texel_down(line, v >> 4);
+                if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
+            }
+        }
         for (; y <= last && y < rows; ++y) {
+            if (y == solid && y < stop) { /* drawn above */
+                y = stop - 1;
+                continue;
+            }
             int p = y << 8, f0 = p > a0 ? p : a0, f1 = p + 256 < a1 ? p + 256 : a1;
             int r0 = p > y1 ? p : y1, r1 = p + 256 < end ? p + 256 : end, wf = 0, wr = 0;
             unsigned fc = 0, rc = 0, *o = d + y * pitch + x;
