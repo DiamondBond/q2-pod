@@ -701,6 +701,20 @@ def test_repeat_all_draws_each_pass_anew(player, shuffle):
     assert not all(same)
 
 
+def test_repeat_alls_shuffle_is_no_two_orders_in_turn(player):
+    """docs/manual/guide.html: each new cycle has a new shuffle, so the pass after the next is no replay of this one."""
+    player.load(player.albums(8))
+    for seed in SEEDS:
+        player.rng(seed)
+        player.clear()
+        assert player.set(0, 1) == 1 and player.set(1, REPEAT_ALL) == 1
+        player.run(8 - player.s.cursor - 1)  # to the end of the pass
+        third, fourth, fifth, sixth = [player.run(8) for _ in range(4)]
+        if third != fifth and fourth != sixth:
+            return
+    raise AssertionError('the same two orders in turn, whatever the seed')
+
+
 @pytest.mark.parametrize('shuffle', range(5))
 def test_repeat_group_stays_in_the_album(player, shuffle):
     player.load(player.albums(3, 4, 2), 2)
@@ -1151,6 +1165,24 @@ def test_stocks_delete_of_a_middle_row_keeps_play_next_and_previous(fw, player):
     assert player.prev() == 0 and player.track(player.mcl.pos) == 1
 
 
+def test_a_played_row_deleted_leaves_the_rest_to_play_once_each(player):
+    album(player, 6)
+    player.run(2)  # 1, 2, 3, playing 3
+    delete(player, 1)  # track 2, before the song playing: every row after it moves up
+    assert tracks(player, player.run(9)) == [4, 5, 6]
+
+
+def test_the_song_opened_ahead_and_then_deleted_does_not_play(fw, player):
+    """Gapless has track 2 open when View Queue deletes it: its index names track 3 now, so the decoder left open would
+    play the deleted song in track 3's place."""
+    album(player, 4)
+    player.mcl.preload, player.mcl.prepos, player.mcl.fd = 1, 1, 9
+    delete(player, 1)
+    assert player.next(1) >= 0 and player.track(player.mcl.pos) == 3
+    assert not fw.calls('stock_next_trampoline')  # stock's change plays what is open
+    assert player.mcl.preload == 0 and [c[1][0] for c in fw.calls('fw_send')] == [9]
+
+
 def test_deleting_a_run_reads_each_survivor_once_for_the_map_and_once_for_grouping(fw, player):
     album(player, 12)
     player.run(2)
@@ -1460,6 +1492,17 @@ def test_queue_insert_shifts_the_shuffle_pool_and_last_index(fw, player, mcl):
     assert fw.fn('playback_queue_insert', C.c_uint, C.c_void_p, C.c_void_p, C.c_int)(player.handle, player.deques.new(add), 1) == 2
     assert paths(player.deques[player.handle]) == want
     assert list(held) == [0, 4, 6] and player.deques[pool][3:] == [2, 3] and mcl.lastpos == 5
+
+
+@pytest.mark.parametrize('last', [0, -1], ids=['before the song playing', 'none'])
+def test_play_next_leaves_a_last_pick_before_it_alone(fw, player, mcl, last):
+    """The Shuffle button's Previous plays the last pick: a song put in after it doesn't move it, and none stays none."""
+    player.load(player.albums(5), 1)
+    mcl.lastpos = last
+    C.c_uint64.from_address(O['MCL_POOL']).value = player.deques.new()
+    add = player.deques.new([player.song(b'/m/N/1.flac')])
+    assert fw.fn('playback_queue_insert', C.c_uint, C.c_void_p, C.c_void_p, C.c_int)(player.handle, add, 1) == 2
+    assert mcl.lastpos == last
 
 
 def play_next(fw, player, mcl, size, pos, n):
@@ -1869,6 +1912,19 @@ def test_a_mode_choice_ends_advanced_play_but_stock_shuffle_keeps_groups(fw, pla
     assert player.s.active == 1
     mode(0)
     assert player.s.active == 0
+
+
+@pytest.mark.parametrize('shuffle, repeat', [(1, ONE_PASS), (2, ONE_PASS), (0, REPEAT_GROUP)],
+                         ids=['shuffle all songs', 'songs in each album', 'repeat album'])
+def test_the_shuffle_button_ends_the_menus_shuffle_and_repeat(fw, player, shuffle, repeat):
+    """docs/manual/guide.html: a play mode chosen with the button clears these options, but not during Shuffle Albums
+    or Folders."""
+    player.load(player.albums(3, 3))
+    assert player.set(0, shuffle) == 1 and player.set(1, repeat) == 1
+    fw.fn('ringnav_mode', C.c_int, C.c_int)(2)
+    option = fw.fn('playback_option', C.c_int, C.c_int)
+    assert (option(0), option(1)) == (0, ONE_PASS)
+    assert [c[1][0] for c in fw.calls('stock_mode_trampoline')] == [2]
 
 
 def test_listable(fw, player, mcl):
