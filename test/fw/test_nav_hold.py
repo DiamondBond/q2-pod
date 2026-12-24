@@ -3505,6 +3505,20 @@ def test_an_artists_favourite_is_kept_by_its_name_and_leaves_its_songs(hold, rec
     assert kept(2, artist_id(b'The Beatles')) == 0 and not fw.calls('deleteMusicFromFav')
 
 
+def test_an_artist_made_a_favourite_and_taken_back_leaves_each_songs_own_heart(hold, recs, ui, fw):
+    """docs/manual/guide.html, Rate an artist: "Its songs stay as they are." An album's go in and out with it."""
+    mine, other = song(recs, 1), song(recs, 2)
+    answers(hold, fw, 'getMusicBySonger', [mine, other])
+    hearted = {mine}
+    fw.mock('checkFavExist', lambda r, *_: r in hearted)
+    fw.mock('batch_add_file', lambda *_: hearted.update((mine, other)))
+    fw.mock('deleteMusicFromFav', lambda r, *_: hearted.discard(r))
+    hold.songs_page('localclass_page', [recs(artist='The Beatles', kind=4, id_=1)], cls=0xf004)
+    for choice in ('Add to Favourites', 'Remove from Favourites'):
+        hold.choose(choice)
+        assert hearted == {mine} and not ui.toasts
+
+
 def test_rate_artist_opens_the_picker_and_rates_that_artist(hold, recs, ui, st, fw):
     artists = [recs(artist=a, kind=4, id_=i + 1) for i, a in enumerate(('The Beatles', 'Wings'))]
     hold.songs_page('localclass_page', artists, sel=1, cls=0xf004)
@@ -3515,6 +3529,19 @@ def test_rate_artist_opens_the_picker_and_rates_that_artist(hold, recs, ui, st, 
         assert key(hold.page, O[k])
     hold.hold()
     assert 'Rate Artist  ♥♥♥♡♡' in hold.menu() and hold.title() == 'Wings'
+
+
+def test_five_hearts_from_rate_artist_and_fewer_again_leave_my_fav_alone(hold, recs, st, fw):
+    """docs/internals.md: five is the artist's favourite and leaves its songs alone."""
+    answers(hold, fw, 'getMusicBySonger', [song(recs, 1)])
+    hold.songs_page('localclass_page', [recs(artist='The Beatles', kind=4, id_=1)], sel=0, cls=0xf004)
+    key = fw.fn('rate_key', C.c_int, C.c_void_p, C.c_uint)
+    for keys, hearts in ((['KEY_NEXT'] * 5, 5), (['KEY_PREV'], 4)):
+        hold.choose('Rate Artist' + ('  ♥♥♥♥♥' if hearts == 4 else ''))
+        for k in (*keys, 'KEY_CENTER'):
+            assert key(hold.page, O[k])
+        assert fw.fn('rate_kept', C.c_int, C.c_int, C.c_uint)(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'The Beatles')) == hearts
+        assert not fw.calls('batch_add_file') and not fw.calls('deleteMusicFromFav')
 
 
 def test_an_artist_changed_under_the_picker_is_not_rated(hold, recs, ui, st, fw):

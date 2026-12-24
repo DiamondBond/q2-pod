@@ -1474,6 +1474,43 @@ def test_an_unreadable_ratings_copy_waits_for_a_retry(fw, error):
     assert lib.run() and lib.copy() == RC_HEADER + theirs + b'song\t4\t/mnt/mmc/mine.flac\t\n' + rc_end(original)
 
 
+@pytest.mark.parametrize('fault', ['seek', 'read', 'close', 'table'])
+def test_another_q2_s_copy_not_read_to_its_end_stays_on_the_card(fw, st, fault):
+    """docs/internals.md: a read that can't finish ends the pass unwritten with no hash kept, and the next one reads the
+    file again. Here a later page of it fails, or the table it changed isn't saved."""
+    first, last = b'/mnt/mmc/first.flac', b'/mnt/mmc/last.flac'
+    line = b'song\t%d\t%s\t\n'
+    theirs = RC_HEADER + line % (3, first) + b'# another line\n' * (2 * RC_LINE // 15) + line % (4, last) + RC_END
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.song(first), lib.song(last)
+    card = lib.card
+    later: set[int] = set()  # the open file, while a page after the first is read through it
+
+    def fread(p, size, n, f, *_):
+        if n == RC_LINE and lib.rc().pos:
+            later.add(f)
+        return 0 if fault == 'read' and f in later else card.fread(p, size, n, f)
+
+    def fclose(f, *_):
+        failed = fault == 'close' and f in later
+        later.discard(f)
+        return card.fclose(f) or -failed
+    fw.mock('fw_fread', fread), fw.mock('fw_fclose', fclose)
+    fw.mock('fw_ferror', lambda f, *_: fault == 'read' and f in later)
+    if fault == 'seek':
+        fw.mock('fw_fseek', lambda f, at, whence, *_: -1 if lib.rc().pos else card.fseek(f, at, whence))
+    elif fault == 'table':
+        rename_fails_onto(lib, '/mnt/data/ringnav-ratings')
+    assert lib.run(100)
+    assert lib.copy() == theirs and RC_MINE not in card.files
+    fw.mock('fw_fseek', card.fseek), fw.mock('fw_fread', card.fread), fw.mock('fw_ferror', lambda *_: 0)
+    fw.mock('fw_fclose', card.fclose), fw.mock('fw_rename', card.rename)
+    if fault == 'table':  # a read that failed is tried again by itself
+        fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and lib.words(0) == {lib.listen_key(record(lib.keep, first)) & ~7 | 3, lib.listen_key(record(lib.keep, last)) & ~7 | 4}
+    assert lib.copy().startswith(RC_HEADER) and lib.copy().endswith(rc_end(theirs))
+
+
 @pytest.mark.parametrize('unreadable', [RC_FILE, RC_FILE + '.1'])
 def test_a_failed_comparison_preserves_both_ratings_copies(fw, unreadable):
     original, backup = RC_HEADER + b'x\n' * 5, RC_HEADER + b'y\n' * 3
@@ -1984,6 +2021,23 @@ def test_a_copy_that_wins_removes_nothing_until_every_step_finishes(fw, st):
     lib.cant_ask = False
     fw.fn('ratings_copy_due', None)()
     assert lib.run(100) and hearts(lib) == THEIRS_WON and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+@pytest.mark.parametrize('fault', ['my fav unread', 'table'])
+def test_a_copy_that_wins_waits_for_my_fav_s_rows_and_its_own_tables(fw, st, fault):
+    theirs = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, theirs)
+    mine, favs = lib.card.files[RC_MINE], list(lib.myfav)
+    if fault == 'table':
+        rename_fails_onto(lib, '/mnt/data/ringnav-ratings')
+    else:
+        fw.mock('stock_dbquery_trampoline', lambda *_: -1)
+    assert lib.run(100) and lib.copy() == theirs and lib.card.files[RC_MINE] == mine
+    assert fault == 'table' or all(f in lib.myfav for f in favs)
+    fw.mock('stock_dbquery_trampoline', lib.fav_page)
+    rename_fails_onto(lib, None)
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run(100) and hearts(lib) == THEIRS_WON
 
 
 def test_a_win_whose_rc_mine_cant_be_kept_writes_no_copy_and_wins_again(fw, st):
