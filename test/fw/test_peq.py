@@ -702,6 +702,35 @@ def test_bypass_is_crossfaded_in_and_out(fw):
     assert math.isnan(play(g, d, samples)[0])  # steady bypass again
 
 
+@pytest.mark.parametrize('before, after', [
+    ({'bypass': 1}, {'bands': ((PK, 1000, 6, 1), (LS, 200, 3, .7))}),
+    ({'bands': ((PK, 1000, 6, 1),)}, {'bands': ((PK, 1000, -6, 1), (LS, 200, 3, .7), (HS, 5000, -4, .7))}),
+], ids=['on in mid-song', 'other bands'])
+def test_bands_fade_in_alike_whatever_the_block(fw, before, after):
+    """docs/internals.md: a change crosses over in the engine's 20 ms ramp, which a player's blocks cut anywhere (at the
+    highest rates a block is shorter than the ramp)."""
+    g = api(fw)
+    tone = [.25 * math.sin(math.tau * 1000 * k / 96000) for k in range(6000)]
+
+    def heard(*blocks):
+        d = dsp(g, preset(g, *before.get('bands', ()), bypass=before.get('bypass', 0)), rate=96000, channels=1)
+        first = play(g, d, tone[:480])
+        g.peq_update(r(d), r(preset(g, *after['bands'])))
+        out, at = [], 480
+        while at < len(tone):
+            for size in blocks:
+                out += play(g, d, tone[at:at + size])
+                at += size
+        assert d.ramp_length > max(blocks) or len(blocks) == 1
+        return first + out[:len(tone) - 480]
+
+    whole, cut = heard(len(tone)), heard(512, 7, 300)
+    assert cut == whole
+    gain = math.sqrt(sum(y * y for y in whole[-960:]) / sum(x * x for x in tone[-960:]))
+    left, _ = response(g, compiled(g, preset(g, *after['bands']), 96000), 96000, 1000)
+    assert gain == pytest.approx(math.sqrt(left), rel=1e-3)
+
+
 def test_a_preamp_edit_keeps_filter_memory_so_no_transient(fw):
     g = api(fw)
     bands = (PK, 1000, 6, 1), (LS, 200, 3, .7)
@@ -807,6 +836,19 @@ def test_eq_effective(fw, mode, hold, automatic):
         assert (out.count, out.preamp, out.balance) == (0, -5, 0)  # 3EQ's preamp alone
     else:
         assert (out.count, out.preamp, out.balance) == (source.count, source.preamp, source.balance)
+
+
+def test_simple_s_off_comparison_plays_no_band_of_either_eq(fw):
+    """docs/internals.md, Hold: plays the 3EQ's preamp alone, so every frequency is as loud, whatever Advanced holds."""
+    g = api(fw)
+    s = EqState(EQ_OFF, 1)
+    s.peq = preset(g, (PK, 1000, 6, 1), bypass=1)
+    s.eq3 = preset(g, (LS, 155, 3, .7), (PK, 1750, 3, .7), (HS, 5000, 3, .7), preamp=-5)
+    out = Preset()
+    g.eq_effective(r(s), r(out))
+    e = compiled(g, out)
+    assert [db(response(g, e, 48000, f)[0]) for f in (50, 155, 1000, 1750, 5000, 15000)] == pytest.approx([0] * 6)
+    assert [db(gain ** 2) for gain in e.gain[:2]] == pytest.approx([-5, -5])
 
 
 # APO text
