@@ -966,6 +966,35 @@ def test_a_button_under_another_window_is_held_but_moves_nothing(editor, ui, fw)
     assert ple_key(fw, KEY_FWD_BTN, 1) == 1 and not editor.table.log and editor.ple.key == 2
 
 
+@pytest.mark.parametrize('steps', [('Two',), ('Two', 'Remove from Playlist'), ('Add Songs',)])
+def test_the_side_buttons_move_a_song_in_the_list_of_songs_alone(editor, ui, fw, steps):
+    for caption in steps:
+        editor.pick(caption)
+    ui.nodes[editor.view()].props['_ringnav_index'] = 3
+    for key in (KEY_FWD_BTN, KEY_BACK_BTN):
+        assert ple_key(fw, key, 1) == 1 and ple_key(fw, key, 2) == 1
+    assert editor.table.songs(3) == ['One', 'Two', 'Three'] and not editor.table.log
+
+
+def test_a_side_button_leaves_the_song_just_picked_where_it_is(editor, ui, fw):
+    ui.nodes[editor.view()].props['_ringnav_index'] = 3
+    ui.click(ui.find(editor.view(), 'Two'))
+    assert ple_key(fw, KEY_FWD_BTN, 1) == 1 and editor.table.songs(3) == ['One', 'Two', 'Three']
+    ui.due('ple_run')
+    assert editor.title() == 'Song Actions: Road Trip'
+    editor.pick('Move Down')
+    assert editor.table.songs(3) == ['One', 'Three', 'Two']
+
+
+def test_return_right_after_a_confirmed_removal_takes_it_back(editor, ui):
+    editor.pick('Two')
+    editor.pick('Remove from Playlist')
+    ui.click(next(b for b in ui.kids(editor.view()) if ui.label(b).startswith('Remove')))
+    assert ui.key(editor.ple.page, KEY_RETURN) == STOP
+    ui.due()
+    assert editor.table.songs(3) == ['One', 'Two', 'Three'] and editor.rows() == ['Add Songs', 'Done', 'One', 'Two', 'Three']
+
+
 def test_a_release_after_the_page_closed_is_still_swallowed(editor, ui, fw):
     ple_key(fw, KEY_BACK_BTN, 1)
     ui.back()
@@ -1929,6 +1958,32 @@ def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
                              (first, "It's here", 0, 0, 0)]
             assert ui.toasts == ['Saved as Queue 2']
             assert hold.deques[hold.queue] == [a, b, a]
+
+
+@pytest.mark.parametrize('songs, refused', [(500, None), (501, 'too many'), (2, 'scanning'), (2, 'database')])
+def test_save_queue_saves_all_of_the_queue_or_none(hold, recs, fw, ui, tmp_path, songs, refused):
+    path = tmp_path / 'database.db'
+    with sqlite3.connect(path) as db:
+        db.execute(PLAYLIST)
+    _, sqls = real_sqlite(fw, path)
+    if refused == 'database':
+        fw.mock('sqlite3_open', lambda *_: 14)  # SQLITE_CANTOPEN
+    hold.card.files['/mnt/mmc/a.flac'] = b''
+    hold.now_playing([recs(path='/mnt/mmc/a.flac', title='A')] * songs)
+    hold.open_menu()
+    claim(O['SCAN_THREAD']), claim(O['SCAN_DONE'])
+    thread, done = (C.c_int.from_address(O[k]) for k in ('SCAN_THREAD', 'SCAN_DONE'))
+    was = thread.value, done.value
+    try:
+        if refused == 'scanning':
+            thread.value, done.value = 1, 0
+        hold.pick('Save Queue as Playlist')
+    finally:
+        thread.value, done.value = was
+    with sqlite3.connect(path) as db:
+        assert db.execute('select count(*) from playlist').fetchone() == (0 if refused else 1 + songs,)
+    said = {None: 'Saved as Queue 1', 'too many': 'Too many songs to add'}.get(refused, 'Could not save playlist')
+    assert ui.toasts == [said] and bool(sqls) != bool(refused)
 
 
 def test_add_to_queue_appends_the_song(hold, recs, ui):
