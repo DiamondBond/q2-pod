@@ -2734,6 +2734,10 @@ def crossfeed_check(tmp):
         impulse = [1.0, 0.0] + [0.0] * (2 * 1999)
         got, want = run(d, impulse, level), bs2b(level, 48000, impulse)
         assert max(abs(g - w) for g, w in zip(got, want)) < 1e-6, level
+        # and each channel is, with a sound of its own in both
+        d = reset(48000)
+        run(d, [0.0] * 2 * 4800, level)
+        assert max(abs(g - w) for g, w in zip(run(d, noise, level), bs2b(level, 48000, noise))) < 1e-6, level
     # a level change or Mono Audio's switch is a slide: no step beyond what bs2b's steady output steps by
     sine = [0.5 * math.sin(2 * math.pi * 1000 * n / 48000) for n in range(4 * 9600)]
     stereo = [v for v in sine for _ in (0, 1)]
@@ -2756,7 +2760,7 @@ def crossfeed_check(tmp):
         out = run(d, body, 3)
         assert all(math.isfinite(v) for v in out) and max(abs(v) for v in out) < 4, rate
         poison = [math.nan, math.inf, -math.inf, math.nan] * 8
-        run(d, poison, 3)
+        assert all(math.isfinite(v) for v in run(d, poison, 3)), rate
         tail = run(d, [0.0] * (2 * rate), 3)
         assert all(v == 0 for v in tail[-2 * 1000:]), rate
         assert rest(d), rate  # not a tail of denormals
