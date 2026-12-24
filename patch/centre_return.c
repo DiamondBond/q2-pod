@@ -10,14 +10,14 @@ static const char *const actions[] = { N_("Quick Settings"),    N_("System Setti
 static char app[16] __attribute__((section(".scratch")));
 
 int centre_return_target(void) {
-    int s = config_value("Q2POD", "CENTRERETURN", TARGETS, QUICK);
+    int s = config_value("Q2POD", "CENTRERETURN", TARGETS, SHORTCUT_NONE);
     if (s == SHORTCUT_APP) {
         char id[256] = "";
         toolsReadConfig("/mnt/data/config.ini", "Q2POD", "CENTRERETURN_APP", id, "");
-        if (!valid_id(id)) return QUICK;
+        if (!valid_id(id)) return SHORTCUT_NONE;
         tk_snprintf(app, sizeof app, "%s", id);
     } else if (s < QUICK && !shortcut_names[s])
-        return QUICK;
+        return SHORTCUT_NONE;
     return s;
 }
 

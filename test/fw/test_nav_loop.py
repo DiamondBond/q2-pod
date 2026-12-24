@@ -4861,7 +4861,7 @@ class Input:
 @pytest.mark.parametrize('reverse', [False, True])
 def test_centre_return_cancels_the_hold_and_toggles_quick_settings_after_both_releases(fw, stock_bytes, first, second, reverse):
     keys = Input(fw, stock_bytes)
-    Config(fw)
+    Config(fw, CENTRERETURN=14)
     keys.ui.window('playing_page')
     up = (second, first) if reverse else (first, second)
     timer = fw.fn('ringnav_hold_timer', C.c_uint, C.c_void_p, C.c_void_p, C.c_uint, C.c_int)

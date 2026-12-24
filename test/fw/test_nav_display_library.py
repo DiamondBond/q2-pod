@@ -600,12 +600,13 @@ def test_key_tone_under_a_closed_second_controls_writes_and_shows_nothing_freed(
 FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 'Artists', 'Albums', 'Games', 'Podcasts', 'Audiobooks', 'Sleep Timer', 'None']
 
 
-@pytest.mark.parametrize('saved, app, picked', [(None, b'', 'Quick Settings'), (15, b'', 'System Settings'),
+@pytest.mark.parametrize('saved, app, picked', [(None, b'', 'None'), (14, b'', 'Quick Settings'),
+                                              (15, b'', 'System Settings'),
                                               (17, b'', 'EQ Presets'), (18, b'', 'Cycle Crossfeed'),
                                               (19, b'', 'Toggle Surround'),
                                               (16, b'', 'Playback Settings'), (7, b'', 'Playlists'),
-                                              (11, b'', 'None'), (0, b'snake', 'Snake'), (10, b'', 'Quick Settings'),
-                                              (0, b'../alpha', 'Quick Settings'), (99, b'', 'Quick Settings')])
+                                              (11, b'', 'None'), (0, b'snake', 'Snake'), (10, b'', 'None'),
+                                              (0, b'../alpha', 'None'), (99, b'', 'None')])
 def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, saved, app, picked):
     ui = Ui(fw)
     card(fw, alpha=b'name=alpha\nrow=library\n', snake=b'name=Snake\ngame=1\n', hidden=b'name=Secret\nhidden=1\n')
@@ -649,7 +650,7 @@ def test_centre_return_stays_in_the_picker_if_the_card_app_choice_cannot_be_save
     fw.mock('toolsWriteConfig', lambda *_: -1)
     ui.click(button_of(page.view(), 'alpha'))
     assert not fw.calls('navigator_back') and not writes(fw)
-    assert picks(page.view())[0] == ('Quick Settings', 'select')
+    assert ('None', 'select') in picks(page.view())
 
 
 def shortcut_page(fw, ui, row='Shortcut', **config):
