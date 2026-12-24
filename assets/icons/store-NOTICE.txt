@@ -1,10 +1,10 @@
-App Store icons in store.png (Q2 Pod, gh-pages at 96d2e784, img/apps/)
+App Store icons in store.png (Q2 Pod, gh-pages at 018233d0, img/apps/)
 
 - Brand marks (Spotify, Deezer, Jellyfin, Plex, Pocket Casts, Tailscale, Internet Archive): Simple Icons, CC0 1.0. Each mark is its owner's trademark, shown only to name the service an app plays from.
 - Rockbox: the clef from Rockbox's docs/logo/rockbox-clef.svg (GPL-2.0-or-later).
 - Dino Runner: the T-rex from Chromium's offline sprite (BSD-3-Clause).
 - 2048, the Bandcamp waveform, the Listen Together headphones, the Home Tunnel arch, the Music Sync arrows and the Yandex Music star were drawn for Q2 Pod.
-- The Airhead!, Magic 8 Ball, Manga, Marble Mayhem, Poker, Q2 Pinball and Yoink-o-Tron 9000 icons were drawn for Q2 Pod.
+- The Airhead!, Latte Problems, Magic 8 Ball, Manga, Marble Mayhem, Poker, Q2 Pinball and Yoink-o-Tron 9000 icons were drawn for Q2 Pod.
 - Ear Lab, Recap and Snapify were redrawn for Q2 Pod from the apps' symbols (hadad95/q2-ear-lab, bryanmario/q2-recap and js-surya/q2-snapify).
 - Other site symbols: Lucide (https://lucide.dev), under this license:
 

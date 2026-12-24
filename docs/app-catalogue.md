@@ -373,6 +373,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Grab the toy shown and drop it down the chute before time runs out. Turn the wheel to aim the claw, hold Centre to lower it and release to grab. Your high score and sound setting stay on the card until you remove the game.</td>
     <td></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-latte">Latte Problems</a></b></td>
+    <td>Run a café and serve each order before the customer walks out. Press Centre to time espresso shots, turn the wheel to steam milk and spend tips on upgrades. Set <b>Sound</b> to <b>Off</b> to keep your music playing. Removing the game deletes your saved progress.</td>
+    <td><a href="https://github.com/causeburn/q2-latte#how-to-play">Guide</a></td>
+  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.
