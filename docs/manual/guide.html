@@ -46,7 +46,7 @@ a.web { color: #2a7fcf; }
 .toc { page: toc; break-before: page; }
 .toc h1 { font: 600 22pt "Open Sans", sans-serif; margin: 0 0 0.3in; color: #1d1d1f; }
 .toc ol { list-style: none; margin: 0; padding: 0 0 0 0.45in; }
-.toc li { display: flex; position: relative; line-height: 1.32; font-size: 9.2pt; }
+.toc li { display: flex; position: relative; line-height: 1.28; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
 .toc li.chap { margin-top: 0.12in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
@@ -162,6 +162,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#start">Play your first song</a><span class="n">{{p:start}}</span></li>
     <li><a class="t" href="#install">Install Q2 Pod</a><span class="n">{{p:install}}</span></li>
     <li><a class="t" href="#addmusic">Add music</a><span class="n">{{p:addmusic}}</span></li>
+    <li><a class="t" href="#formats">Supported formats</a><span class="n">{{p:formats}}</span></li>
     <li><a class="t" href="#sync-folder">Sync a folder over Wi-Fi</a><span class="n">{{p:sync-folder}}</span></li>
     <li><a class="t" href="#tagging">Music tags</a><span class="n">{{p:tagging}}</span></li>
     <li><a class="t" href="#card">Files on the microSD card</a><span class="n">{{p:card}}</span></li>
@@ -472,6 +473,21 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
+  <h2 id="formats">Supported formats</h2>
+  <table>
+    <thead><tr><th>Type</th><th>Files</th></tr></thead>
+    <tbody>
+      <tr><td>Lossless</td><td>FLAC, ALAC (<code>.m4a</code>), WAV, AIFF, APE and TAK, up to 768 kHz and 32-bit</td></tr>
+      <tr><td>Compressed</td><td>MP3, AAC (<code>.m4a</code> or <code>.aac</code>), Ogg Vorbis, Opus, WMA, MP2, AC3 and DTS</td></tr>
+      <tr><td>DSD</td><td>DSF, DFF and SACD ISO, up to DSD512</td></tr>
+      <tr><td>Audiobooks</td><td>M4B, with <a href="#book-chapters">chapters</a></td></tr>
+      <tr><td>With your music</td><td><code>.lrc</code> lyrics, <code>.cue</code> sheets, <code>.m3u</code> and <code>.m3u8</code> <a href="#import">playlists</a></td></tr>
+    </tbody>
+  </table>
+  <p>The Q2 does not show other audio files, such as WavPack (<code>.wv</code>). MQA files play as usual FLAC files.</p>
+  </div>
+
+  <div class="sec">
   <h2 id="sync-folder">Sync a folder over Wi-Fi</h2>
   <ol class="steps">
     <li>Share a music folder from your computer or NAS over SMB, SFTP or WebDAV. Install <b>Music Sync</b> from the <a href="#apps">App Store</a>.</li>
@@ -640,6 +656,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Rate the song, or add it to favourites</td><td>Hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. Tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Go to a point in the song</td><td>Drag the progress bar, or push Centre twice and turn the wheel (5 s a tick, up to 40 s in a fast turn). To go there, push Centre two times, push Return, touch the screen or wait 3 s. A paused song stays paused.</td></tr>
       <tr><td>Change the playback speed</td><td>Hold Play/Pause, select <b>More…</b>, turn to a speed and push Centre. It applies to all files in that folder, not its subfolders, from all lists. The Q2 keeps it until you set the usual speed.</td></tr>
+      <tr><td>Repeat part of a song</td><td>Tap <b>⋯</b>, turn on <b>AB Repeat</b> and go back to Now Playing. Tap the progress bar at the start of the part, then at its end (<b>touch required</b>). The part repeats until you turn AB Repeat off. The points clear when the song changes.</td></tr>
       <tr><td>Put the Q2 to sleep, or go back</td><td>Push Centre one time for sleep. If you came with a hold of Return, hold it again to go back.</td></tr>
     </tbody>
   </table>
@@ -1130,6 +1147,16 @@ http://stream.radioparadise.com/mp3-128</pre>
   <h2 id="airplay">AirPlay</h2>
   <p><b>Streaming → AirPlay</b> opens <b>Network Services</b>. Set the AirPlay receiver to on there, then select the Q2 in your iPhone’s AirPlay menu. It is AirPlay 1: audio from one device, with Apple Music, but not AirPlay 2 multiroom.</p>
   <p>To play the Q2 music on AirPlay or Google Cast speakers, install <b>AirPlay</b> from the App Store. On Now Playing, tap <b>⋯</b> or hold Play/Pause on a local song and select <b>More…</b>. Select <b>AirPlay</b> at the top.</p>
+  <h3 id="dlna">DLNA</h3>
+  <p>With DLNA, a phone or computer sends its own music, or music from a home server, to the Q2.</p>
+  <ol class="steps">
+    <li>Connect the Q2 and the phone or computer to the same Wi-Fi network.</li>
+    <li>Turn on <b>System settings → Network Services → DLNA</b>. It is off by default.</li>
+    <li>In an app that supports DLNA, select the Q2 as the player, then play a song.</li>
+  </ol>
+  <p>You can pause and change the volume from the app. The music from the app replaces the queue on the Q2. The Q2 only receives: it does not share the music on its card through DLNA. Wi-Fi stays on while DLNA is on, thus turn it off when you do not use it to help the battery.</p>
+  <h3 id="synclink">Control the Q2 from your phone</h3>
+  <p>Shanling’s <b>Eddict Player</b> app can play and pause, change the song and browse the folders and playlists on the Q2. Open <b>System settings → Wireless → SyncLink</b> and select <b>Bluetooth</b> or <b>Wi-Fi</b>. For Wi-Fi, use the same network for the phone and the Q2. If the Q2 asks, disconnect your Bluetooth headphones first. Then connect to the Q2 from the SyncLink page of the app. SyncLink is off by default.</p>
   </div>
 
   <div class="sec">
@@ -1352,7 +1379,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="system-settings">System settings</h2>
-  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on DLNA, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
+  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on <a href="#dlna">DLNA</a>, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
   <p>Choose <a href="#display">Display</a> for brightness and screen time, or <a href="#appearance">Appearance</a> for themes and layout. <a href="#settings-controls">Controls</a> sets up the wheel and buttons. <a href="#powerset">Power</a> includes timers and charging.</p>
   <p>In <b>Date &amp; Time</b>, <b>Automatic Time Set</b> gets the time from Wi-Fi. You can also select <b>Set Time Manually</b> and <b>Time Zone Selection</b>. <b>24-Hour</b> sets the clock in the status bar and on the lock screen to 24-hour time.</p>
   <p>For a different language, install <b>Languages</b> from the <a href="#apps">App Store</a> and choose your language in <b>System settings → Language</b>. The Q2 restarts. If new menus appear in English after a firmware update, update <b>Languages</b> in the App Store and restart the Q2. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
