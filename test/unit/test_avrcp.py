@@ -25,7 +25,7 @@ STATUS, TRACK, RESET = 1, 2, 5  # change()'s events
 
 @pytest.fixture(scope='module')
 def daemon(tmp_path_factory):
-    if not shutil.which('ld.lld'): pytest.skip('no LLVM')
+    if not (shutil.which('clang') and shutil.which('llvm-objcopy')): pytest.skip('no LLVM')
     raw = program((1, 0, 0, 0, 0x13f000, 0x13f000, 5, 0x1000), NULL, size=0x13f000)
     for offset, word in [(0x11f6dc, 0x38c14), (0x3d0bc, 0x24040044), (0x3d260, 0x8f9995b0), (0x39c38, 0x8f8595b0), (0x3e930, 0x8e110000),
                          (0x3e934, 0x9622002e), (0x3d474, 0x34440106), (0x3d488, 0x34422106)]:
