@@ -1630,6 +1630,97 @@ def test_deleting_the_loaded_file_frees_its_save_slot_and_keeps_the_active_eq(fw
     assert path not in p.card.files and p.card.files[ACTIVE] == active
 
 
+def reopened(p):
+    """Return from the page, then the page again on Advanced, from what plays."""
+    p.handler(p.page, EVT_DESTROY)()
+    return p.advanced()
+
+
+@pytest.mark.parametrize('then, offered', [('rename', 'Update Road'), ('delete', None)])
+def test_the_playing_preset_is_known_by_its_file_s_new_name_and_by_none_once_deleted(fw, then, offered):
+    p = page(fw, files={f'{SAVED}/Desk.peq': b'Q2PEQ02\0' + bytes(peak(fw)), f'{SAVED}/Other.peq': b'Q2PEQ02\0' + bytes(peak(fw, 3))}).advanced()
+    p.click('Presets', 'Desk.peq', 'Apply changes', 'Presets', 'Other.peq')  # Desk plays, Other is the draft
+    if then == 'rename':
+        p.click('Presets', 'Rename a preset', 'Desk.peq')
+        p.text[p.edit()] = 'Road'
+        p.handler(p.edit(), EVT_IM_ACTION)()
+        p.settle()
+    else:
+        p.click('Presets', 'Delete a preset', 'Desk.peq', 'Delete Desk.peq? Confirm')
+        p.ret()
+    p.click('Save editor preset')
+    assert 'Update Other' in p.captions()  # the draft's own file is another
+    p.ret(), p.ret()
+    p.ui.dirty = 0
+    reopened(p).click('Presets', 'Save editor preset')
+    assert [c for c in p.captions() if c.startswith('Update')] == ([offered] if offered else [])
+
+
+def test_a_built_in_preset_keeps_its_name_when_a_file_of_that_name_is_renamed(fw):
+    p = page(fw, files={f'{SAVED}/Rock.peq': b'Q2PEQ02\0' + bytes(peak(fw))}).advanced()
+    p.click('Presets', 'Stock presets', 'Rock', 'Apply changes', 'Presets', 'Rename a preset', 'Rock.peq')
+    p.text[p.edit()] = 'Desk'
+    p.handler(p.edit(), EVT_IM_ACTION)()
+    p.settle()
+    assert f'{SAVED}/Desk.peq' in p.card.files and p.title() == 'Renamed to Desk'
+    assert (p.ui.applied, p.ui.name) == (b'Rock', b'Rock')  # as Simple's switch says, and the draft
+
+
+def test_a_reset_draft_belongs_to_no_preset_and_its_apply_changes_only_the_curve(fw):
+    preset, path = peak(fw), f'{SAVED}/Desk.peq'
+    preset.output_gain = 2
+    p = page(fw, files={path: b'Q2PEQ02\0' + bytes(preset)}).advanced()
+    p.click('Presets', 'Desk.peq', 'Reset to defaults', 'Reset all bands? Confirm')
+    p.click('Presets', 'Save editor preset')
+    assert not [c for c in p.captions() if c.startswith('Update')]
+    p.ret(), p.ret()
+    p.click('Apply changes')
+    assert p.title() == 'Applied' and not any(band.gain for band in p.card.state().peq.bands)
+    assert not fw.calls('mclSetGainMode') and not p.config
+
+
+@pytest.mark.parametrize('leave', ['tab', 'page', 'output'])
+def test_a_retry_of_a_preset_s_settings_ends_with_its_page_tab_or_output(fw, leave):
+    preset = peak(fw)
+    preset.output_gain = 2
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}, values={('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'4.4mm')
+    p.advanced()
+    fw.mock('write_int_config', lambda *_: -1)
+    p.click('Presets', 'Pair.peq', 'Apply changes')
+    assert 'Retry preset settings' in p.captions()
+    fw.mock('write_int_config', lambda *_: 0)
+    if leave == 'tab':
+        p.tab(60)
+        p.tab(300)
+    elif leave == 'page':
+        reopened(p)
+    else:
+        output(b'usb')
+        p.settle()
+    assert 'Retry preset settings' not in p.captions() and 'Nothing to apply' in p.captions()
+    assert not fw.calls('mclSetGainMode')
+
+
+@pytest.mark.parametrize('busy', ['list', 'name', 'unsaved slider'])
+def test_the_shortcut_leaves_a_list_a_name_or_a_slider_not_saved_yet_as_it_is(fw, busy):
+    p = page(fw, state(fw, EQ_3, gains=(2, 0, 0)), files={f'{SAVED}/Rock.peq': b'x'})
+    if busy == 'unsaved slider':
+        p.open()
+        p.card.fail_writes = True
+        p.e3.gain[0], p.e3.dirty = 4, 1
+    else:
+        p.advanced().click('Presets', *(['Rename a preset', 'Rock.peq'] if busy == 'name' else []))
+    screen = p.ui.screen
+    fw.mock('window_manager', lambda *_: 0)
+    fw.fn('peq_presets', None, C.c_void_p)(p.page)
+    p.settle()
+    assert p.ui.screen == screen and not fw.calls('navigator_to_with_context')
+    if busy == 'unsaved slider':
+        assert (p.e3.gain[0], p.e3.dirty) == (4, 1)
+
+
 def test_an_output_change_cancels_replacement_of_a_different_draft_without_recalling_gain(fw):
     pair = peak(fw, 2)
     pair.output_gain, pair.crossfeed = 2, 3
