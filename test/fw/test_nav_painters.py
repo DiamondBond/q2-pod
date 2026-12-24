@@ -2080,6 +2080,31 @@ def test_full_charge_once_respects_the_usb_guard_and_ends_even_on_a_quick_reconn
     assert usb.gpio == 1 and switch(once) == 'switch_off'
 
 
+def test_full_charge_once_lasts_until_this_cable_is_out(fw, st):
+    """docs/manual/guide.html: unplugging ends it. A cable out before it was turned on doesn't, nor does the detector's
+    next look at the one that is in."""
+    from test_nav_hold import Battery, STOP_AT
+
+    ui, win, _, usb = dac_power(fw, cable=1, never=0)
+    once, battery = row(ui, win.children[0], 'Full Charge Once'), Battery(fw, ui, st)
+    g(fw, 'g_usbdet_value', 1)
+    fw.mock('switch_charge_enable', lambda on, *_: usb.charge(on))  # as hooked by tools/build.py
+    for cable in (0, 1):
+        usb.cable = cable
+        usb.detect()
+    battery.poll(STOP_AT)
+    assert usb.gpio == 1  # held at the limit
+    click(ui, once)
+    for _ in range(2):
+        usb.detect()
+        battery.poll(STOP_AT, state=0)
+        assert usb.gpio == 0 and switch(once) == 'switch_on'
+    usb.cable = 0
+    usb.detect()
+    battery.poll(STOP_AT)
+    assert usb.gpio == 1 and switch(once) == 'switch_off'
+
+
 def test_usb_dac_charging_cycles_off_on_never_and_drives_the_pin_at_once(fw):
     ui, win, dac, q = dac_power(fw, cable=1, never=0)  # Audio and DAC, a wall adapter: no host, no DAC screen
     assert ui.text(label_of(dac)) == 'USB DAC Charging: Off' and q.gpio == 0
@@ -2456,6 +2481,18 @@ def test_dac_boost_keeps_the_running_level_if_the_save_fails(fw, saved, shown):
     click(ui, boost)
     assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save setting']
     assert value(ui, boost) == shown and not fw.calls('stock_reboot_trampoline')
+
+
+def test_cancelling_dac_boost_s_restart_changes_nothing(fw):
+    from test_nav_display_library import Prompts
+    ui, win, view, _, _ = settings_page(fw, CLASSIC, 'playset_page', 'scroll_view_playset', DACBOOST=b'1')
+    fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')['PLAY_OUTPUT']
+    playset(fw, ui, view)
+    fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    boost, prompts = row(ui, view, 'DAC Boost (+1 dB)'), Prompts(fw, 0)
+    click(ui, boost)
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?'] and value(ui, boost) == 'On'
+    assert not fw.calls('write_int_config') and not fw.calls('stock_reboot_trampoline')
 
 
 def test_a_folder_root_that_cannot_be_saved_says_so_and_keeps_its_row(fw):

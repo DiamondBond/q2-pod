@@ -85,6 +85,12 @@ def test_the_estimate_needs_two_rises_and_uses_only_the_last_four_steps(estimate
     assert estimate(80) == 0
 
 
+def test_an_hour_s_charge_is_estimated_from_its_last_steps_alone(estimate):
+    for level in range(20, 60):
+        estimate(level, 120)  # two minutes a percent, then one
+    assert [estimate(level, 60) for level in range(60, 71)][3:] == list(range(17, 9, -1))
+
+
 @pytest.mark.parametrize('reason', ['unplug', 'held', 'otg', 'full', 'invalid', 'fall', 'stall',
                                     'discharging', 'unreadable'])
 def test_an_interrupted_charge_needs_fresh_readings(fw, st, estimate, reason):
@@ -510,6 +516,19 @@ def test_an_export_the_card_refuses_leaves_no_temporary_file(fw, q2):
     page.open()
     page.tap(0)
     assert page.toasts == ["Couldn't save"] and not {LOG, LOG + '.tmp'} & set(q2.files.files)
+
+
+def test_an_export_the_card_refuses_is_never_called_saved_for_the_log_before_it(fw, q2):
+    q2.poll(99)
+    page = Page(fw)
+    q2.files.files['/proc/mounts'] = MOUNTS
+    page.open()
+    page.tap(0)
+    first = q2.files.files[LOG]
+    q2.poll(98)
+    q2.files.fail_rename = True
+    page.tap(0)
+    assert page.toasts[1:] == ["Couldn't save"] and q2.files.files[LOG] == first and LOG + '.tmp' not in q2.files.files
 
 
 @pytest.mark.parametrize('fails', [False, True])

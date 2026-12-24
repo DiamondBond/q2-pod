@@ -1263,6 +1263,20 @@ def test_cancel_and_failed_saves_keep_both_old_files(saved, action, fault):
     assert files == before and not q.disk.open and not q.fw.calls('stock_reboot_trampoline')
 
 
+def test_an_export_the_card_takes_all_but_the_last_step_of_isn_t_called_saved(saved):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'THEME=1', b'THEME=2')
+    before = files.copy()
+    q.fw.mock('fw_rename', lambda old, new, *_: -1 if C.string_at(new).decode() == BACKUP
+              else q.disk.rename(old, new))
+    q.tap('Export Settings')
+    assert said[-1] == 'Could not export settings' and files == before
+    q.fw.mock('fw_rename', q.disk.rename)
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[BACKUP] != before[BACKUP]
+
+
 def test_settings_move_all_three_custom_swatches_including_inactive_ones(saved):
     q, said = saved
     files = q.flash.files
