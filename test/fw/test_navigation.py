@@ -3168,6 +3168,15 @@ def test_an_edge_press_ends_centres_click(fw, st):
     assert st('centre_rim').value == 0  # a late edge press leaves the click
 
 
+def test_centre_clicks_again_after_a_press_whose_release_was_lost(fw, st):
+    gate = Gate(fw, 'chord_gate')
+    gate(DOWN, KEY_CENTER), gate(DOWN, KEY_PLAY, 30)  # the rim's Centre: no click; its release never comes
+    gate(UP, KEY_PLAY, 50)
+    assert st('centre_rim').value == 1
+    gate(DOWN, KEY_CENTER, 1000)
+    assert st('centre_rim').value == 0
+
+
 def test_a_ghost_after_return_held_is_dropped_whole(fw):
     gate = Gate(fw, 'chord_gate')
     gate(DOWN, KEY_RETURN), gate(UP, KEY_RETURN, 700)
