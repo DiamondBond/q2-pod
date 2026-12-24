@@ -300,6 +300,48 @@ run upload POST '' "multipart/form-data; boundary=$BND" "$B"
 [ ! -e /mnt/mmc/two.txt ] && ok "two-file-part upload writes no second file" || bad "two-part upload wrote two.txt ($(status))"
 rm -f /mnt/mmc/one.txt
 
+echo; echo "############ NOT THERE: an empty folder, what is gone since the page listed it, and a name that is taken"
+rm -rf /mnt/mmc/Gone; mkdir -p /mnt/mmc/Gone/Empty; printf 'SONG' > /mnt/mmc/Gone/song.flac
+run list GET 'path=/mnt/mmc/Gone/Empty' '' -
+[ "$(body)" = '[]' ] && ok "an empty folder lists no entry" || bad "empty folder list ($(status), $(body | head -c 200))"
+run list GET 'path=/mnt/mmc/Gone/Missing' '' -
+{ [ "$(status)" = 404 ] && [ "$(body)" != '[]' ]; } && ok "list of a folder that is gone is not found, not an empty folder" || bad "missing folder list ($(status), $(body | head -c 200))"
+run list GET 'path=/mnt/mmc/Gone/song.flac' '' -
+[ "$(status)" = 404 ] && ok "list of a file is not found" || bad "file list ($(status))"
+for p in Missing.flac Empty; do
+  run download GET "path=/mnt/mmc/Gone/$p" '' -
+  { [ "$(status)" = 404 ] && ! leaks attachment; } && ok "download of $p is not found, no file offered" || bad "download of $p ($(status))"
+done
+post create /mnt/mmc/Gone/song.flac
+{ [ "$(status)" = 500 ] && [ "$(cat /mnt/mmc/Gone/song.flac)" = SONG ]; } && ok "New Folder where a file has the name fails, the file stays" || bad "create over a file ($(status))"
+post create /mnt/mmc/Gone/New
+{ [ -z "$(status)" ] && [ "$(body)" = '{}' ] && [ -d /mnt/mmc/Gone/New ]; } && ok "New Folder answers the page once the folder is there" || bad "create's answer ($(status), $(body | head -c 200))"
+post delete /mnt/mmc/Gone/song.flac
+{ [ -z "$(status)" ] && [ "$(body)" = '{}' ] && [ ! -e /mnt/mmc/Gone/song.flac ]; } && ok "delete answers the page once the file is gone" || bad "delete's answer ($(status), $(body | head -c 200))"
+
+echo; echo "############ ROBUST: an upload's fields before the file: one path, no more and no less, and 64 KB of them at most"
+B=/tmp/mp_pp; BND=----q2pp
+part() { printf -- "--$BND\r\nContent-Disposition: form-data; $1\r\n$2\r\n$3\r\n"; }
+{ part 'name="path"' '' /mnt/mmc/Gone/First; part 'name="path"' '' /mnt/mmc/Gone/Second; part 'name="files[]"; filename="up.txt"' '' X; printf -- "--$BND--\r\n"; } > "$B"
+run upload POST '' "multipart/form-data; boundary=$BND" "$B"
+{ refused && [ "$(ls /mnt/mmc/Gone | xargs)" = 'Empty New' ]; } && ok "an upload that names two folders is refused, neither made" || bad "two path fields ($(status), $(ls /mnt/mmc/Gone))"
+{ part 'name="files[]"; filename="nowhere.txt"' '' X; printf -- "--$BND--\r\n"; } > "$B"
+run upload POST '' "multipart/form-data; boundary=$BND" "$B"
+{ refused && [ ! -e /mnt/mmc/nowhere.txt ]; } && ok "an upload that names no folder is refused, nothing on the card's root" || bad "no path field ($(status))"
+for n in 8 10; do                                      # header lines of 7,009 bytes
+  long=$(for i in $(seq $n); do printf 'X-Long: '; head -c 6999 /dev/zero | tr '\0' a; printf '\\r\\n'; done)
+  { part 'name="path"' '' /mnt/mmc/Gone; part "name=\"files[]\"; filename=\"head$n.txt\"" "$long" X; printf -- "--$BND--\r\n"; } > "$B"
+  run upload POST '' "multipart/form-data; boundary=$BND" "$B"
+done
+{ [ "$(cat /mnt/mmc/Gone/head8.txt 2>/dev/null)" = X ] && refused && [ ! -e /mnt/mmc/Gone/head10.txt ]; } && ok "headers of 56 KB pass, of 70 KB are refused and write nothing" || bad "long headers ($(status), $(ls /mnt/mmc/Gone))"
+
+echo; echo "############ UPLOAD LEFTOVERS: the next upload removes a killed one's work file, never a running one's"
+mkdir -p /mnt/mmc/.q2upload; printf 'half' | tee /mnt/mmc/.q2upload/out.4194305 > /mnt/mmc/.q2upload/out.1   # no pid is that high; 1 always runs
+mp "$B" "$BND" /mnt/mmc/Gone next.txt hello
+run upload POST '' "multipart/form-data; boundary=$BND" "$B"
+{ [ "$(cat /mnt/mmc/Gone/next.txt)" = hello ] && [ "$(ls /mnt/mmc/.q2upload)" = out.1 ]; } && ok "the dead upload's file is gone, the live one's stays" || bad "work files left ($(status), $(ls /mnt/mmc/.q2upload))"
+rm -rf /mnt/mmc/Gone /mnt/mmc/.q2upload
+
 echo; echo "############ SYMLINK: no op may follow a symlink off the card (NTFS / reformatted card)"
 mkdir -p /tmp/offcard; printf SECRET > /tmp/offcard/secret
 ln -sf /etc /mnt/mmc/evil 2>/dev/null
