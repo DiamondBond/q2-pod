@@ -65,7 +65,13 @@ void scrobble_auto(void) {
      * still reads and rewrites the log, a window at a time, until it ends; join it in
      * ringnav_usbmode if that ever bites. */
     if (navigator_window_is_exist("usbmode_page")) return;
-    if (get_wifisignal() <= 0) {
+    /* The bars can lag the switch. Only Smart Wi-Fi's own sleep permits a wake. */
+    int asleep = smart_wifi_off();
+    if (!g_wififlag && !asleep) {
+        sa.woke = 0; /* the user cancelled any wake, not a failed connection */
+        return;
+    }
+    if (asleep || get_wifisignal() <= 0) {
         /* after tries that sent nothing, no wake (nor card read) before the wait is over: from the
          * last of misses (1 or more) tries in a row that sent nothing, to the next wake */
         if (sa.misses && now - sa.missed_at < (SA_RETRY_MIN * 60000u
@@ -74,9 +80,9 @@ void scrobble_auto(void) {
             return;
         /* Smart Wi-Fi's radio off: woken for an upload that is on (the card read now), which the
          * next check sends; a wake that brought no link, or AUTO off, again in SA_RETRY_MIN */
-        if (sa.woke || (smart_wifi_off() && !scrobble_flag("AUTO")))
+        if (sa.woke || (asleep && !scrobble_flag("AUTO")))
             sa.woke = 0, sa_retry(now), smart_wifi_release();
-        else if (smart_wifi_off())
+        else if (asleep)
             sa.woke = smart_wifi_auto();
         return;
     }

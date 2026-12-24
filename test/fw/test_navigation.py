@@ -2940,6 +2940,7 @@ def test_a_retry_comes_sooner_with_more_listens(fw):
 
 def auto(fw, now, wifi=1, flag=b'', page=0):
     fw.mock('time_now_ms', lambda *_: now)
+    fw.var('g_wififlag', C.c_ubyte).value = 1
     fw.mock('get_wifisignal', lambda *_: wifi)
     fw.mock('navigator_window_is_exist', lambda *_: page)
     Config(fw, AUTO=flag)

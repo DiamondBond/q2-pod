@@ -781,7 +781,7 @@ int pod_click(void *ctx, event_t *event) {
         if (pods[i].key && write_int_config(next, "Q2POD", pods[i].key)) goto refused;
         *value = next;
         if (i == POD_PRIVATE) {
-            if (*value) st.ls_sent = 1; /* include the current listen even between polls */
+            private_listen();
             st.np_hash = 0;
         }
         if (i == POD_CHARGE && st.charge_once) {

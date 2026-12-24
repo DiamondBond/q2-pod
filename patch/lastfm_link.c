@@ -83,7 +83,11 @@ static void linked(void) {
         return;
     }
     navigator_back();
-    upload_scrobbles(0, 0);
+    /* Done approves the account. Leave the log for Upload Scrobbles unless the user opted in. */
+    if (g_wififlag && scrobble_flag("AUTO"))
+        upload_scrobbles(0, 0);
+    else
+        toast(tr("Done"));
 }
 
 static int link_poll(const void *unused) {

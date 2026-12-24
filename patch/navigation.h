@@ -270,7 +270,7 @@ typedef struct {
     unsigned art_n;
     int charge_once;
     unsigned charge_unplugs; /* USB disconnect count when Full Charge Once was chosen */
-    int private_session;     /* Skip new scrobbles until switched off or the player restarts. */
+    int private_session;     /* Skip play counts and scrobbles until switched off or restarted. */
 } scratch_t;
 
 typedef struct {
@@ -1165,6 +1165,7 @@ static inline unsigned listen_path(const char *path, int cue) {
     return key | !key;
 }
 unsigned listen_key(void *r) __attribute__((pure));
+void private_listen(void);
 int plays_load(unsigned *fails);
 char *scrobble_tag(char *o, char *end, const char *s);
 int spot_at(unsigned key);

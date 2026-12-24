@@ -16,6 +16,9 @@
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
   - Split Home prepares new covers faster and can reuse the same picture across songs on an album.
   - In Classic and Classic Modern, the cover flying between **Cover Flow** and **Now Playing** is smooth. It looked blocky, most of all with the **Centred** layout.
+  - **Private Session** keeps new listens out of **Most Played** as well as the scrobble log, even if you switch it off before the song ends.
+  - With **Automatic Uploads** off, linking Last.fm now saves your login and leaves your listens on the card. Choose **Library → Upload Scrobbles** to send them.
+  - Switching Wi-Fi off blocks new automatic uploads immediately, even while the signal bars are still visible. Smart Wi-Fi can still wake the radio when you leave Wi-Fi on.
 - **2.0.8**:
   - **Updating from 2.0.5 or earlier?** Q2 Pod moves files into the hidden `.q2` folder. If you might switch back, [back up your card](https://diamondbond.github.io/q2-pod/guide/#update), including hidden files. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - On the **Now Playing** info page, long album names, genres and folder paths now scroll in both layouts.

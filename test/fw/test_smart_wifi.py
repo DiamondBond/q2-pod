@@ -582,6 +582,30 @@ def test_each_end_of_the_automatic_upload_s_try_lets_its_radio_go(q2, ending, of
     assert sa.running == 0 and sa.pending == (0 if ending == 'sent' else 1)
 
 
+@pytest.mark.parametrize('after_wake', [False, True])
+def test_wifi_off_blocks_a_due_upload_even_if_the_signal_bars_linger(q2, fw, after_wake):
+    Config(fw, AUTO=1, TOKEN='abc')
+    sa = fw.var('scrobble_ui__sa', Sa)
+    auto = fw.fn('scrobble_auto', None)
+    fw.mock('fw_pthread_create', lambda *_: 0)
+    sa.pending, sa.first_at = 1, (q2.now - 180 * 60000) & 0xffffffff
+    if after_wake:
+        q2.idle()
+        auto()
+        assert q2.switched == ['off', 'on']
+        q2.now += 60000
+    q2.switch()  # the user's Off
+    q2.bars = 1
+    auto()
+    assert not fw.calls('fw_pthread_create') and not sa.running and sa.pending == 1
+    assert not q2.wifi.value and not q2.off() and q2.saved == [SAVED_OFF]
+    q2.switch()
+    q2.up()
+    q2.now += 60000
+    auto()
+    assert sa.running and len(fw.calls('fw_pthread_create')) == 1
+
+
 def test_the_users_own_tap_is_saved_and_the_radio_is_the_users_again(q2):
     q2.idle()
     q2.pass_(IDLE)

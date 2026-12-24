@@ -32,6 +32,20 @@ int plays_load(unsigned *fails) {
 
 unsigned listen_key(void *r) { return listen_path(P(r, REC_PATH), I(r, REC_CUE_START)); }
 
+/* Either end of a Private Session can fall before the first poll of a song or repeat.
+ * Mark the playing listen now, leaving the next one to start its own count as usual. */
+void private_listen(void) {
+    unsigned at, n;
+    void *r = queue_now(&at, &n);
+    if (!r || mclGetPlayStatus() == 1) return;
+    unsigned key = listen_key(r);
+    int sec, total;
+    if (key != st.ls_key || (player_playtime_and_length(&sec, &total) >= 0 && sec < 2))
+        st.ls_sec = st.ls_heard = 0;
+    st.ls_key = key;
+    st.ls_done = st.ls_sent = 1;
+}
+
 /* Moves key's place to the front at sec, or forgets it near either end. 1 for a change. */
 static int spot_update(unsigned key, int sec, int total) {
     if (!spots_load(&st.spots_fails)) return 0; /* never written over a ring not read */
@@ -244,8 +258,8 @@ void resume_poll(void) {
             st.ls_pct = pct >= 1 && pct <= 100 ? pct : 0;
         }
         int d = sec - st.ls_sec;
-        /* Keep this listen out of the log even if the session ends before the threshold. */
-        if (st.private_session) st.ls_sent = 1;
+        /* Keep the whole listen out of Most Played and the log, even after switching off. */
+        if (st.private_session) st.ls_done = st.ls_sent = 1;
         if (d > 0 && d <= 2) st.ls_heard += d;
         st.ls_sec = sec;
         int listen = total / 2 < LISTEN_MAX_S ? total / 2 : LISTEN_MAX_S;

@@ -1349,6 +1349,7 @@ class Scrobbler:
             value = values.get(C.string_at(key), b'')
             C.memmove(out, value + b'\0', len(value) + 1)
         fw.mock('toolsReadConfig', read)
+        fw.var('g_wififlag', C.c_ubyte).value = 1
         fw.mock('get_wifisignal', lambda *_: wifi)
         fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.threads.append(fn) or 0)
 

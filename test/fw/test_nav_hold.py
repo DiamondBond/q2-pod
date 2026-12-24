@@ -4732,19 +4732,20 @@ def test_a_short_counts_file_keeps_what_it_holds(player, recs):
 
 
 @pytest.mark.parametrize('start, end', [(0, 60), (0, 10), (35, 45)])
-def test_a_private_listen_never_enters_the_upload_log_but_a_later_repeat_can(player, recs, fw, st, start, end):
+def test_a_private_listen_skips_most_played_and_the_log_but_a_later_repeat_counts(player, recs, fw, st, start, end):
     log = '/mnt/mmc/.q2/data/scrobbler.log'
     player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
     for sec in range(60):
         st('private_session').value = start <= sec < end
         player.poll(sec)
-    assert log not in player.card.files and PLAYS_FILE in player.card.files
+    assert log not in player.card.files and PLAYS_FILE not in player.card.files
     assert fw.var('scrobble_ui__sa', C.c_uint).value == 0
 
     st('private_session').value = 0
     for sec in range(60):
         player.poll(sec)
     assert player.card.files[log].count(b'A\t') == 1
+    assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 1)]
     assert fw.var('scrobble_ui__sa', C.c_uint).value == 1
 
 

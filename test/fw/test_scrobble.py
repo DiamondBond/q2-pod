@@ -530,7 +530,7 @@ def test_an_api_pair_awaiting_approval_keeps_the_batch_for_both_services(fw):
 
 def test_linking_a_card_without_the_file_writes_its_section_first(fw):
     """Q2 Pod's pair and no .scrobble.ini: save_session makes the file with its [LASTFM] header before stock's writer
-    adds the key, then the upload starts with that key."""
+    adds the key. With no Automatic Uploads setting the log stays on the card."""
     app_pair(fw, key=b'key', secret=b'sec')
     made = []
     fw.var('fw_errno', C.c_int).value = 2  # ENOENT
@@ -985,6 +985,7 @@ class Link:
         for name, value in state.items():
             setattr(self.fm, name, value)
         config(fw, self.ini)
+        fw.var('g_wififlag', C.c_ubyte).value = 1
         fw.mock('toolsWriteConfig', self.put)
         fw.mock('navigator_window_is_exist', lambda name, *_: usb and C.string_at(name) == b'usbmode_page')
         fw.mock('window_manager_get_top_window', lambda *_: 77)
@@ -1006,10 +1007,34 @@ class Link:
     def shown(self):
         return self.text.get(79), self.text.get(80)
 
-    def linked(self):
-        """The page left and Upload Scrobbles started, with nothing said on the page."""
-        return len(self.fw.calls('navigator_back')) == 1 and self.toasts == ['Uploading scrobbles'] and \
-            len(self.threads) == 1 and self.shown() == (None, None)
+    def linked(self, uploading=False):
+        """The page left after saving the key, with an upload only when enabled."""
+        return len(self.fw.calls('navigator_back')) == 1 and self.shown() == (None, None) and \
+            self.toasts == ['Uploading scrobbles' if uploading else 'Done'] and len(self.threads) == int(uploading)
+
+
+@pytest.mark.parametrize('auto', [None, '0', '1'])
+def test_linking_keeps_both_services_listens_for_a_manual_upload_unless_automatic_uploads_are_on(fw, auto):
+    log = HEADER + line()
+    card, net = Card(fw, {INI: b'', LOG: log}), Net(fw)
+    link = Link(fw, {**PAIR, **LB_ONLY})
+    if auto is not None:
+        link.ini['SCROBBLE', 'AUTO'] = auto
+    assert link.poll() == 0 and link.writes == SAVED and link.linked(uploading=auto == '1')
+    if auto != '1':
+        assert card.files[LOG] == log and not net.requests
+        fw.fn('upload_scrobbles', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    worker, = link.threads
+    C.CFUNCTYPE(C.c_void_p, C.c_void_p)(worker)(None)
+    assert net.listens() == [[(1700000000, 'Art', 'Song', 'Album')]]
+    form, = net.forms()
+    assert form['method'] == 'track.scrobble' and form['sk'] == 'new' and card.files[LOG] == HEADER
+
+
+def test_switching_wifi_off_before_last_fm_replies_saves_the_key_without_uploading(fw):
+    link = Link(fw, {**PAIR, ('SCROBBLE', 'AUTO'): '1'})
+    fw.var('g_wififlag', C.c_ubyte).value = 0  # the signal bars still show
+    assert link.poll() == 0 and link.writes == SAVED and link.linked()
 
 
 @pytest.mark.parametrize('ini, previous, usb, write, writes, linked', [
@@ -1028,12 +1053,12 @@ def test_a_session_key_is_saved_and_uploads_start_only_when_it_reads_back(fw, in
                                                                           linked):
     """Done's exchange came back with a key. save_session writes it only while the card's API pair is the page's,
     the card isn't USB storage's and the key there is still the one the page opened with (previous), and counts it
-    saved once it reads back; then the page leaves and Upload Scrobbles starts. Each refusal differs from the first
+    saved once it reads back. With Automatic Uploads on, the upload starts then. Each refusal differs from the first
     row by that one condition."""
-    link = Link(fw, {**PAIR, **ini}, write=write, usb=usb, previous=previous)
+    link = Link(fw, {**PAIR, **ini, ('SCROBBLE', 'AUTO'): '1'}, write=write, usb=usb, previous=previous)
     assert link.poll() == 0 and link.writes == writes and link.fm.running == 0
     if linked:
-        assert link.linked() and link.ini[('LASTFM', 'SESSION_KEY')] == 'new'
+        assert link.linked(uploading=True) and link.ini[('LASTFM', 'SESSION_KEY')] == 'new'
     else:
         assert link.shown() == REFUSED and not fw.calls('navigator_back') and not link.toasts and not link.threads
         if write != 'cut':
@@ -1046,7 +1071,7 @@ def test_retry_after_a_failed_save_saves_the_same_key_without_asking_last_fm_aga
     assert link.poll() == 0 and link.shown() == REFUSED
     link.write, link.text = 'saves', {}
     assert fw.fn('lastfm_link__proceed', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 0  # Retry's press
-    assert link.writes == SAVED * 2 and link.linked()  # its one thread the upload's, no new request
+    assert link.writes == SAVED * 2 and link.linked()  # no new request
 
 
 @pytest.mark.parametrize('token, error, said, kept', [
@@ -1197,7 +1222,7 @@ def test_the_request_takes_only_a_well_formed_token_or_session_key_and_its_error
 
 def test_linking_goes_from_the_code_to_the_key_one_request_at_a_time(fw):
     """docs/manual/guide.html: the page asks for its code as it opens, the phone opens the code's address and approves,
-    and Done fetches the key and uploads. Each step waits for its own answer, whatever is pressed meanwhile."""
+    and Done fetches the key. Each step waits for its own answer, whatever is pressed meanwhile."""
     fw.var('g_backlight_status', C.c_ubyte).value = 1
     link = Link(fw, PAIR)
     C.memset(C.addressof(link.fm), 0, C.sizeof(Fm))
@@ -1222,7 +1247,7 @@ def test_linking_goes_from_the_code_to_the_key_one_request_at_a_time(fw):
             assert 'Scan and approve on your phone' in link.text.values() and not link.writes
             center(None, event)
     assert [f['method'] for f in net.forms()] == ['auth.getToken', 'auth.getSession'] and net.forms()[1]['token'] == 'TOK-1'
-    assert link.writes == [(INI, 'LASTFM', 'SESSION_KEY', 'SK1')] and link.toasts == ['Uploading scrobbles']
+    assert link.writes == [(INI, 'LASTFM', 'SESSION_KEY', 'SK1')] and link.toasts == ['Done'] and len(link.threads) == 2
 
 
 def test_an_upload_keeps_one_handle_and_never_sends_one_host_s_token_to_the_other(fw):
