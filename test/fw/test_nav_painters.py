@@ -2678,11 +2678,11 @@ def test_album_view_runs_stocks_switch_on_an_open_albums_page(fw, acts):
 def test_a_library_and_folders_row_says_the_choice_each_saved_number_is(fw, pod, key, says):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', **{key: b'0'})
     pod_rows(fw, win, 'scroll_view_playset', POD[pod], 1)
-    seen = [((key, 0), ui.text(label_of(view.children[0])))]
-    for _ in says[1:]:
-        click(ui, view.children[0])
-        seen.append((settings.written[-1], ui.text(label_of(view.children[0]))))
-    assert seen == [((key, i), text) for i, text in enumerate(says)]
+    button, = view.children
+    for i, text in enumerate(says):
+        assert ui.text(label_of(button)) == text
+        click(ui, button)
+        assert settings.written[-1] == (key, (i + 1) % len(says))
 
 
 def pod_rows(fw, win, view_name, first, n):

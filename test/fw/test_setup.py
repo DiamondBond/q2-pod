@@ -4,6 +4,7 @@ Auto-standby is off after it, Auto-shutdown's row agrees with the Standby page, 
 language restarts into it and Setup goes on, a theme pick goes on to Tips (through a restart too), Tips' Centre ends it,
 and Return goes back a screen. About's Tips row shows the tips alone, and Return closes them."""
 import ctypes as C
+import struct
 
 import pytest
 
@@ -1475,19 +1476,20 @@ def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
     assert len(q.fw.calls('stock_reboot_trampoline')) == 2
 
 
-@pytest.mark.parametrize('pod, ipod, header', [(b'REDUCEMOTION=1\n', b'CLASSIC_NP=2\n', '51325331454503f4'), (b'TITLEENDS=1\n', b'', '51325331c66af658'),
-                                               (b'KBFULL=1\n', b'', '5132533106266eb0'), (b'KBLAYOUT=21\n', b'', '513253313df9bc99'),
-                                               (b'STEREOWIDTH=7\nSURROUND=1\n', b'', '513253312bffefe5')])
-def test_an_export_from_2_0_8_still_opens(saved, pod, ipod, header):
+@pytest.mark.parametrize('header, tail, expected', [
+    ('5132533180c214d6', (2, 3, 0), (b'REDUCEMOTION=1', b'CLASSIC_NP=2')),
+    ('51325331cb039d50', (0, 0, 2), (b'TITLEENDS=1',)),
+    ('51325331c3254860', (0, 0, 0, 0, 2, 0, 0), (b'KBFULL=1',)),
+    ('51325331d00910c4', (0, 0, 0, 0, 0, 0, 22), (b'KBLAYOUT=21',)),
+    ('5132533196487c67', (0, 0, 0, 0, 0, 0, 0, 8, 2), (b'STEREOWIDTH=7', b'SURROUND=1'))])
+def test_an_export_from_2_0_8_still_opens(saved, header, tail, expected):
     q, _ = saved
     files = q.flash.files
-    files[CONFIG] = PREFS.replace(b'[IPOD]\n', pod + b'[IPOD]\n' + ipod)
-    q.tap('Export Settings')
-    # 2.0.8's export of these preferences has the same slots, under the header it gave them.
-    files[BACKUP] = bytes.fromhex(header) + files[BACKUP][8:]
+    # 2.0.8 exported only the keys above. The 99 slots before Reduce Motion are empty.
+    files[BACKUP] = bytes.fromhex(header) + bytes(99 * 2) + struct.pack(f'<{len(tail)}H', *tail)
     files[CONFIG] = PREFS
     q.tap('Import Settings')
-    assert set((pod + ipod).splitlines()) <= set(files[CONFIG].splitlines())
+    assert set(expected) <= set(files[CONFIG].splitlines())
 
 
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):

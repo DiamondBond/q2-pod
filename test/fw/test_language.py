@@ -1003,25 +1003,15 @@ def test_every_extra_layout_names_a_built_keyboard(fw, full):
     name = fw.fn('keyboard_name', C.c_char_p)
     assert name() == (b'kb_full' if full else b'kb_default_t9')  # Off overrides the old switch
     pick = fw.fn('settings__keyboard_pick', C.c_int, C.c_void_p, C.c_void_p)
-    found = set()
+    found = []
     for i in range(1, fw.fn('keyboard_count', C.c_int)()):
         pick(i, None)
-        found.add(name().decode() + '.bin')
-    assert found == {key for key, (_, code, wide) in host.tools_build.KEYBOARDS.items() if code and wide == full}
-
-
-def test_a_saved_extra_layout_stays_the_one_picked(fw):
-    """KBLAYOUT is a stable index (docs/internals.md), in backups too: these are 2.0.8's from 1, and a new one goes after them."""
+        found.append(name().decode() + '.bin')
+    assert set(found) == {key for key, (_, code, wide) in host.tools_build.KEYBOARDS.items() if code and wide == full}
+    # KBLAYOUT is a saved index. New keyboards follow the ones in 2.0.8.
     codes = 'ru ar be bs bg ca zh cm cs da nl dv fi fr de el hu is it ja ko lt no fa pl pt ro sk sl es sv th tr uk vi'.split()
-    Config(fw, KBLAYOUT=0)
-    name = fw.fn('keyboard_name', C.c_char_p)
-    pick = fw.fn('settings__keyboard_pick', C.c_int, C.c_void_p, C.c_void_p)
-    assert name() == b'kb_default_t9'  # Off
-    picked = []
-    for i in range(1, len(codes) + 1):
-        pick(i, None)
-        picked.append(name().decode())
-    assert picked == [f'kb_{code}' for code in codes]
+    suffix = '_full.bin' if full else '.bin'
+    assert found[:len(codes)] == [f'kb_{code}{suffix}' for code in codes]
 
 
 @pytest.mark.parametrize('choice, asset', [(2, b'kb_ar'), (24, b'kb_fa')])
