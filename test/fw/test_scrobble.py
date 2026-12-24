@@ -590,6 +590,44 @@ def test_a_batch_a_service_refuses_stays_in_the_log(fw, why, reply):
     assert (result, sent) == (-1, 0) and card.files[LOG] == log and LOG + '.sent' not in card.files
 
 
+@pytest.mark.parametrize('answer', [(503, '<html>Service Unavailable</html>'), (None, '')], ids=['a 503 page', 'no connection'])
+def test_listens_last_fm_alone_misses_stay_until_it_has_them(fw, answer):
+    """docs/internals.md: a batch counts as sent only when every configured service answered 200. The session key is in
+    the file, so no sign-in fails first, and the answer holds no "error": to go by."""
+    log = HEADER + line() + line('Bob', time='1700000001')
+    config(fw, {**LB_ONLY, **KEYED})
+    card, net, job = Card(fw, {LOG: log}), Net(fw), Upload(fw)
+    net.reply = lambda url, body: answer if 'audioscrobbler' in url else Net.ok(url, body)
+    assert job.run() == (1, -1, 0) and card.files == {LOG: log}
+    net.reply = Net.ok
+    assert job.run() == (1, 1, 2) and card.files[LOG] == HEADER
+    assert (net.forms()[-1]['artist[0]'], net.forms()[-1]['artist[1]']) == ('Art', 'Bob')
+
+
+@pytest.mark.parametrize('bad', [line(''), line(title=''), line(time='17000x0000'), line(time='17000 0000')],
+                         ids=['no artist', 'no title', 'a letter in its time', 'a space in its time'])
+def test_a_damaged_line_holds_up_no_other_listen(fw, bad):
+    """A desktop's or a Rockbox player's log is taken too. Either service refuses a whole batch for a listen without a
+    name or a time, so one such line left in would stop every upload after it. It leaves unsent, with the junk."""
+    def strict(url, body):
+        if 'listenbrainz' in url:
+            try:
+                listens = [(x['listened_at'], *x['track_metadata'].values()) for x in json.loads(body)['payload']]
+            except ValueError:
+                return 400, '{"code":400,"error":"Cannot parse JSON document"}'
+            if not all(all(names[:2]) for _, *names in listens):
+                return 400, '{"code":400,"error":"JSON document is missing a name."}'
+        elif not all(v.isdigit() if k.startswith('timestamp') else v
+                     for k, v in urllib.parse.parse_qsl(body, keep_blank_values=True) if not k.startswith('album')):
+            return 400, '{"error":6,"message":"Invalid parameters"}'
+        return Net.ok(url, body)
+
+    log = HEADER + line('One') + bad + line('Two', time='1700000001')
+    (_, result, sent), card, net = upload(fw, log, {**LB_ONLY, **KEYED}, reply=strict)
+    assert (result, sent) == (1, 2) and [names for _, names, *_ in net.listens()[0]] == ['One', 'Two']
+    assert card.files[LOG] == HEADER and bad in card.files[LOG + '.sent']
+
+
 @pytest.mark.parametrize('code, result', ((4, -2), (26, -2), (8, -1), (11, -1), (16, -1), (29, -1)))
 def test_a_password_last_fm_refuses_asks_for_the_link_and_a_passing_error_does_not(fw, code, result):
     """A refused auth.getMobileSession (a wrong password, or Last.fm no longer taking one) is scrobble_poll's -2, for
@@ -800,6 +838,27 @@ def test_a_batch_refused_in_a_later_window_keeps_the_rest_and_the_earlier_window
     assert card.files[LOG] == HEADER + b''.join(lines[sent:]) and card.files[LOG + '.sent'] == b''.join(lines[:sent])
 
 
+def test_usb_storage_between_two_windows_ends_the_upload_and_the_next_one_goes_on(fw):
+    """A computer takes the card (system.c card_away) while a long log goes up: the upload touches it no more and says it
+    failed, and with the card back the next one sends the rest."""
+    lines = long_lines(3 * (1 << 20) // 2 // len(line('a' * 1000)))  # a window and a half
+    config(fw, LB_ONLY)
+    card, net, job = Card(fw, {LOG: HEADER + b''.join(lines)}), Net(fw), Upload(fw)
+    away = []
+
+    def fsync(f, *_):
+        if card.open[f][:3:2] == [LOG, None] and not away:  # the first window's end, the log just replaced
+            away.append(len(card.opened))
+            fw.fn('scrobble_card_away', None)()
+        return 0
+    fw.mock('fw_fsync', fsync)
+    started, result, sent = job.run()
+    assert (started, result) == (1, -1) and 0 < sent < len(lines) and len(card.opened) == away[0]
+    assert card.files[LOG] == HEADER + b''.join(lines[sent:])
+    assert job.run() == (1, 1, len(lines) - sent) and card.files[LOG] == HEADER
+    assert sum(map(len, net.listens())) == len(lines)
+
+
 def test_a_megabyte_with_no_newline_is_dropped_as_junk(fw):
     log = HEADER + b'x' * (1 << 20) + b'\n' + line()
     (_, result, sent), card, _ = upload(fw, log, values=LB_ONLY)
@@ -820,6 +879,30 @@ def test_a_log_rewrite_that_fails_keeps_the_listens(fw, fail):
     log = HEADER + line() + b'Art\tAl'  # a line still being written, for the copy-through
     (_, result, sent), card, _ = upload(fw, log, fail=[fail])
     assert (result, sent) == (-1, 1) and card.files[LOG] == log and LOG + '.tmp' not in card.files  # sent, but kept to send again
+
+
+def test_a_line_with_more_fields_than_the_log_has_is_still_a_listen(fw):
+    (_, result, sent), card, net = upload(fw, HEADER + line()[:-1] + b'mbid' + b'\tmore' * 40 + b'\n', values=LB_ONLY)
+    assert (result, sent) == (1, 1) and net.listens() == [[(1700000000, 'Art', 'Song', 'Album')]]
+
+
+@pytest.mark.parametrize('call', ['fw_fflush', 'fw_fsync', 'fw_fclose'])
+@pytest.mark.parametrize('file', ['.tmp', '.sent'])
+def test_the_log_is_replaced_only_once_both_its_files_are_on_the_card(fw, file, call):
+    """docs/internals.md: the rest of the log is written and synced, then .sent, and only then does the rename drop what
+    was sent. One of the two that fails at any step keeps the log."""
+    config(fw, LB_ONLY)
+    log = HEADER + line() + b'Art\tAl'
+    card = Card(fw, {LOG: log})
+    Net(fw)
+
+    def step(f, *_):
+        failed = card.open[f][0] == LOG + file
+        if call == 'fw_fclose':
+            card.fclose(f)
+        return -failed
+    fw.mock(call, step)
+    assert Upload(fw).run() == (1, -1, 1) and card.files[LOG] == log and LOG + '.tmp' not in card.files
 
 
 def test_the_rewrite_holds_the_lock_and_writes_the_new_log_before_sent(fw):
