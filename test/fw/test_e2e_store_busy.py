@@ -82,13 +82,12 @@ def test_after_usb_storage_the_store_lists_and_checks_the_card_that_is_in(w):  #
     w.ui.run(500)
     assert store.rows() == [('Bar', 'Update'), ('Foo', 'Update')]
     w.ui.back()
-    asked = len(w.net.asked)
     w.usb()
     for path in [p for p in w.card.files if p.startswith('/mnt/mmc/')]:  # another card
         w.card.drop(path)
     installed(w, tag='1.1', sources='me/q2-foo Foo\n')
-    GitHub(w, 'me/q2-foo Foo\n')
+    GitHub(w, 'me/q2-foo Foo\n').release('me/q2-foo', '1.2', app_zip('binary 3'))
     store = AppStore(w)
     assert store.rows() == [('Foo', 'Installed')]  # before any answer
     w.ui.run(500)
-    assert len(w.net.asked) > asked  # and asks again, within the ten minutes a check counts for
+    assert store.rows() == [('Foo', 'Update')]  # asked again, within the ten minutes a check counts for
