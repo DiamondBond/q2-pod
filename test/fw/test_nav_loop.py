@@ -5014,6 +5014,19 @@ def test_a_slide_menu_page_steps_its_slides(fw, keys, key, stub):
     assert keys(key) == STOP and [c[1][0] for c in fw.calls(stub)] == [menu.p]
 
 
+def test_a_seek_app_s_page_gets_its_scrub_from_the_buttons(fw, keys):
+    from test_source import on_top, scrubbing
+    src, np, _ = scrubbing(fw)
+    on_top(fw, b'sourcenp_page')
+    kind = C.create_string_buffer(b'window')
+    fw.mock('widget_get_type', lambda *_: C.addressof(kind))
+    fw.mock('window_manager_get_top_window', lambda *_: np.ui.page)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    assert keys(KEY_CENTER) == keys(KEY_CENTER) == STOP and np.ui.scrub
+    start = np.ui.scrub_ms
+    assert keys(KEY_NEXT) == STOP and np.ui.scrub_ms == start + 5000
+
+
 def test_an_overdue_click_that_locks_the_screen_drops_the_next_centre(fw, keys):
     ui, sv = list_ui(fw, 1)
     keys(KEY_CENTER)

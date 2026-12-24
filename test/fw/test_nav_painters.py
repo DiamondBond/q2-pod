@@ -3317,6 +3317,16 @@ def test_a_headset_resumes_only_what_was_going(fw, resume, saved, start):
     assert [c[1][0] for c in fw.calls('player_save_start')] == list(start) and got == (5 if start else 0)
 
 
+@pytest.mark.parametrize('saved', [2, 3])  # the queue left playing, or paused, before the app took the sound
+def test_a_headset_starts_no_queue_over_an_app_that_plays(fw, saved):
+    """docs/manual/guide.html, Resume on Connect off: a connection does not start or stop playback."""
+    from test_headset import source
+    Settings(fw, RESUME=b'0')
+    source(fw)
+    fw.mock('mclGetSavePlayStatus', lambda *_: saved)
+    assert fw.fn('ringnav_bt_connect_start', C.c_int, C.c_int)(1) == 0 and not fw.calls('player_save_start')
+
+
 # The lyrics' follow (LYRIC_FOLLOW) and the page's rebuild of its rows (LYRIC_ROWS).
 def lyrics(fw, st, ui, np=False, page=1):
     g(fw, 'g_backlight_status', 1)
