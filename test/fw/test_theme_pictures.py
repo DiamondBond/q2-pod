@@ -838,6 +838,23 @@ def test_cover_spin_takes_no_step_while_the_cover_is_not_seen(fw, card, st, worl
     assert checks.count(cover) == (away == 'hidden')
 
 
+@pytest.mark.parametrize('under, steps', [('playing_page', 1), ('localmusic_page', 0)])
+def test_cover_spin_under_volume_only_on_now_playing(fw, card, st, world, poll, under, steps):
+    clock = Clock(fw)
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    g(fw, 'g_backlight_status', 1)
+    *_, paint = cover_page(fw, card, st, world, {'mask.png': png(8, 8, 6)}, lines=(b'cover spin',))
+    shown = []
+    fw.mock('widget_invalidate_force', lambda w, r, *_: shown.append(rect(r)) or 0)
+    paint()
+    if under != 'playing_page':
+        world.window(under)
+    world.window('volume_dialog', 'dialog')
+    clock.now += 1000
+    poll()
+    assert shown == [(7, 9, 8, 8)] * steps
+
+
 def test_no_memory_for_the_spin_frame_keeps_a_still_cover(fw, card, st, world, poll):
     Clock(fw)
     g(fw, 'g_backlight_status', 1)

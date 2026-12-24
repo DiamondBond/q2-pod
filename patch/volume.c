@@ -1,7 +1,7 @@
 /* The volume panel: stock's volume dialog, drawn over Now Playing's times or on its own. */
 #include "navigation.h"
 
-/* The dialog vol_paint last drew, its value and the redraw timer; the page dots it hid. */
+/* The volume dialog, its last polled level and timer, and the page dots it hid. */
 static struct {
     widget_t *vol_dialog, *vol_dots;
     int vol_drawn;
@@ -46,9 +46,8 @@ static void dots_back(void) {
     vd.vol_dots = (void *)0;
 }
 
-/* Every VOL_POLL_MS while the dialog vol_paint drew is still on top: a changed volume repaints it
- * whole. Stock's own invalidation of the hidden slider does not reliably reach the screen, so the
- * bar would stop following the wheel after a tick or two. */
+/* Stock's slider invalidation is unreliable. Compare levels here every VOL_POLL_MS, since a
+ * partial paint (such as a spinning cover) can miss the bar or its number. */
 static int vol_poll(const void *info) {
     widget_t *top = window_manager_get_top_window(window_manager());
     widget_t *vol = top && top == vd.vol_dialog ? widget_lookup(top, "slider_vol", 1) : (void *)0;
@@ -58,8 +57,11 @@ static int vol_poll(const void *info) {
         dots_back();
         return 0; /* RET_OK: removed */
     }
-    if (widget_get_prop_int(vol, "value", 0) != vd.vol_drawn)
+    int level = widget_get_prop_int(vol, "value", 0);
+    if (level != vd.vol_drawn) {
+        vd.vol_drawn = level;
         widget_invalidate_force(top, (void *)0);
+    }
     return 8; /* RET_REPEAT */
 }
 
@@ -115,17 +117,13 @@ static void vol_percent(widget_t *top, canvas_t *canvas, int px, int level, int 
     int dy = I(st.np_win, W_Y) - I(top, W_Y), cent = np_centred();
     if (!px) px = cent ? NP_CENT_PCT_PX : VOL_PCT_PX;
     int y = dy + I(P(dots, W_PARENT), W_Y) + I(dots, W_Y) + I(dots, W_H) / 2;
-    rect_t pct = { 0, y - px / 2 - (cent ? 0 : 2), I(st.np_win, W_W), px + 4 }, clip;
+    rect_t pct = { 0, y - px / 2 - (cent ? 0 : 2), I(st.np_win, W_W), px + 4 };
     pct.y = clamp_step(dy, dy + I(st.np_win, W_H) - pct.h, pct.y);
     k = put_num(s, (unsigned)vol_part(100, level, max));
     s[k++] = '%';
     /* White, which the text setter (ui_ink) flips to the ink on Light Mode's paper, as the
      * image hook flips the speakers: flipped here too, it came back white on white. */
     draw_centred(canvas, s, k, &pct, px, RGBA(0xffffff));
-    /* A repaint of the bar's rows alone (stock's, or the page's of its times) leaves the old
-     * number above them: vol_poll then repaints it whole, so the number follows the bar. */
-    canvas_get_clip_rect(canvas, &clip);
-    if (clip.y > pct.y || clip.y + clip.h < pct.y + pct.h) vd.vol_drawn = -1;
 }
 
 #define VOL_CL_X 28 /* Classic's and the flat panel: its ring and corners clear the glass */
@@ -214,8 +212,10 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     if (label) widget_set_visible(label, 0, 0);
     int max = widget_get_prop_int(vol, "max", 100), level = widget_get_prop_int(vol, "value", 0);
     vd.vol_dialog = top;
-    vd.vol_drawn = level;
-    if (!vd.vol_timer) vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
+    if (!vd.vol_timer) {
+        vd.vol_drawn = level;
+        vd.vol_timer = timer_add(vol_poll, (void *)0, VOL_POLL_MS);
+    }
     if (!beside || px < 0) dots_back();
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     if (qs || gloss || flat) { /* no number */

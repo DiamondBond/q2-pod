@@ -2345,6 +2345,23 @@ def test_over_classic_s_now_playing_the_volume_s_percentage_takes_the_page_dots_
     assert vd('vol_dots', C.c_void_p).value is None
 
 
+@pytest.mark.parametrize('beside', [False, True])
+def test_cover_repaints_leave_volume_changes_to_the_poll(fw, world, st, beside):
+    theme(fw, CLASSIC if beside else MINIMAL)
+    dialog, vol, _ = volume(fw, world, st, 20, under='playing_page', np=True, beside=beside)
+    world.add(st('np_win', C.c_void_p).value, 'slide_indicator1', 'slide_indicator', box=(0, 190, 375, 10))
+    vol_paint(fw, dialog)
+    world.fire(1)  # Classic hides the dots on the first paint
+    world.invalid.clear()
+    canvas = Canvas(fw)
+    canvas.clip = (100, 40, 160, 100)  # only the cover
+    vol_paint(fw, dialog, canvas)
+    assert world.fire(1) == RET_REPEAT and world.invalid == []
+    world.set(vol, 'value', 40)
+    vol_paint(fw, dialog, canvas)
+    assert world.fire(1) == RET_REPEAT and world.invalid == [(dialog, None)]
+
+
 def test_dots_hidden_by_another_or_a_volume_without_its_poll_keep_the_dots(fw, world, st, vd):
     theme(fw, CLASSIC)
     dialog, *_ = volume(fw, world, st, 20, under='playing_page', np=True, beside=True)

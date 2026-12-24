@@ -277,8 +277,9 @@ void theme_pictures_poll(void) {
     if (pod_value(POD_REDUCE_MOTION)) return;
     if (now - tp.spin_at < (unsigned)tp.spin) return;
     tp.spin_at = now;
+    widget_t *wm = window_manager();
     widget_t *c = st.np_cover;
-    if (!c || !st.np_win || window_manager_get_top_window(window_manager()) != st.np_win ||
+    if (!c || !st.np_win || (window_manager_get_top_window(wm) != st.np_win && !vol_band(wm)) ||
         !widget_get_visible(c) || mclGetPlayStatus() != 2)
         return;
     widget_t *parent = P(c, W_PARENT);
