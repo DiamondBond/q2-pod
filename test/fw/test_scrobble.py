@@ -1077,6 +1077,36 @@ def test_the_request_takes_only_a_well_formed_token_or_session_key_and_its_error
     assert (fm.error, fm.finished) == (error, 1) and (fm.token.decode(), fm.session.decode()) == kept
 
 
+def test_linking_goes_from_the_code_to_the_key_one_request_at_a_time(fw):
+    """docs/manual/guide.html: the page asks for its code as it opens, the phone opens the code's address and approves,
+    and Done fetches the key and uploads. Each step waits for its own answer, whatever is pressed meanwhile."""
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    link = Link(fw, PAIR)
+    C.memset(C.addressof(link.fm), 0, C.sizeof(Fm))
+    replies = ['{"token":"TOK-1"}', '{"session":{"name":"u","key":"SK1"}}']
+    net, made = Net(fw, lambda url, body: (200, replies.pop(0))), []
+    Json(fw)
+    fw.mock('window_create', lambda *_: 77)
+    fw.mock('timer_add', lambda *_: 5)
+    fw.mock('fw_open', lambda *_: 5)
+    fw.mock('toolsMakeQrcode', lambda text, path, *_: made.append((C.string_at(text), C.string_at(path))) or 1)
+    event = (C.c_uint * 16)()
+    event[O['EVENT_KEY'] // 4] = 218  # KEY_CENTER
+    center = fw.fn('lastfm_link__link_key', C.c_int, C.c_void_p, C.c_void_p)
+    fw.fn('lastfm_link', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert len(link.threads) == 1
+    for step in 1, 2:
+        assert center(None, event) == 11 and len(link.threads) == step and link.poll() == 8  # its answer is still out
+        C.CFUNCTYPE(C.c_void_p, C.c_void_p)(link.threads[-1])(None)
+        assert link.poll() == 0
+        if step == 1:
+            assert made == [(b'https://www.last.fm/api/auth/?api_key=key&token=TOK-1', b'/tmp/q2-lastfm-link.png')]
+            assert 'Scan and approve on your phone' in link.text.values() and not link.writes
+            center(None, event)
+    assert [f['method'] for f in net.forms()] == ['auth.getToken', 'auth.getSession'] and net.forms()[1]['token'] == 'TOK-1'
+    assert link.writes == [(INI, 'LASTFM', 'SESSION_KEY', 'SK1')] and link.toasts == ['Uploading scrobbles']
+
+
 def test_an_upload_keeps_one_handle_and_never_sends_one_host_s_token_to_the_other(fw):
     log = HEADER + b''.join(line(f'A{i}', time=str(1700000000 + i)) for i in range(120))
     result, card, net = upload(fw, log)

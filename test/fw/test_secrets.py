@@ -6,7 +6,7 @@ import ctypes as C
 import pytest
 
 from test_addon import Ap
-from test_nav_library_pages import Up
+from test_nav_library_pages import PROMPT, Up, call, ui  # noqa: F401 (ui: a fixture)
 from test_scrobble import ACCOUNT, HEADER, INI, LB_ONLY, LOG, Card, Net, Upload, config, line
 
 SOCK = b'/tmp/q2-vault.sock'
@@ -186,6 +186,64 @@ def test_nothing_to_upload_moves_nothing(fw):
     assert result == (1, 1, 0) and not vault.requests
 
 
+class Unsure(App):
+    """A secrets app whose answers, by op and by what it was last given to keep, are answer's."""
+    def __init__(self, fw, answer):
+        super().__init__(fw)
+        self.answer = answer
+
+    def recv(self, fd, buf, n, *_):
+        if self.out is None:
+            _, op, body = self.req.split(b'\n', 2)
+            self.requests.append((op.decode(), body))
+            self.copy = body if op == b'put' else self.copy
+            self.out = b'Q2VAULT/1\n' + self.answer(op, self.copy)
+        return super().recv(fd, buf, n)
+
+
+@pytest.mark.parametrize('kept', [lambda copy: copy + b'x', lambda copy: copy[:-2] + b'x\n', lambda copy: copy[:-2]],
+                         ids=['longer', 'different', 'cut'])
+def test_logins_the_app_does_not_give_back_as_put_stay_on_the_card(fw, kept):
+    """docs/internals.md: put in the app and read back. Offered for removal on its word alone, they could be gone from
+    both places."""
+    card = Card(fw, {INI: FILE, LOG: HEADER + line()})
+    ini(fw, card)
+    Net(fw)
+    vault = Unsure(fw, lambda op, copy: b'ok\n' if op == b'put' else b'none\n' if copy is None else b'ok\n' + kept(copy))
+    assert Upload(fw).run() == (1, 1, 1) and [op for op, _ in vault.requests] == ['get', 'put', 'get']
+    assert fw.var('scrobble__up', Up).ask == 0 and strip(fw) == 0 and card.files[INI] == FILE
+
+
+def test_an_app_that_can_t_open_its_copy_yet_is_asked_again_and_sends_nothing(fw):
+    """Any status but ok and none is no answer: the copy may well be there, so the user isn't told to type it again."""
+    fw.mock('fw_usleep', lambda *_: 0)
+    card = Card(fw, {INI: STRIPPED, LOG: HEADER + line()})
+    ini(fw, card)
+    net, vault = Net(fw), Unsure(fw, lambda op, copy: b'locked\n')
+    assert Upload(fw).run() == (1, -1, 0) and not net.requests and card.files[LOG] == HEADER + line()
+    assert len(vault.requests) == 60 and fw.fn('scrobble_missing', C.c_int)() == 2
+
+
+def test_remove_takes_the_logins_off_the_card_and_says_so(fw, ui):  # noqa: F811
+    """Upload Scrobbles, its report, the prompt and Remove."""
+    card = Card(fw, {INI: FILE, LOG: HEADER + line()})
+    ini(fw, card)
+    Net(fw), App(fw)
+    said, threads = [], []
+
+    def dialog(name, info, *_):
+        said.append(C.string_at(info + 8).decode())
+        return 10 if said[-1] == PROMPT else 0
+    fw.mock('navigator_to_with_context', dialog)
+    fw.mock('get_wifisignal', lambda *_: 1)
+    fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: threads.append(fn) or 0)
+    call(fw, 'upload_scrobbles')
+    C.CFUNCTYPE(C.c_void_p, C.c_void_p)(threads.pop())(None)
+    ui.fire('upload_wait')
+    assert said == ['Uploading scrobbles', 'Scrobbles sent: 1', PROMPT, 'Logins removed from the card']
+    assert card.files[INI] == STRIPPED
+
+
 @pytest.mark.parametrize('why', ['no app', 'none saved', 'not answering', "Last.fm's gone", 'another user', 'no API pair'])
 def test_a_marked_section_left_without_its_logins_sends_nothing(fw, why):
     """Nothing goes, not even to ListenBrainz with its token in the file, so no listen leaves the log for one service."""
@@ -197,6 +255,22 @@ def test_a_marked_section_left_without_its_logins_sends_nothing(fw, why):
     assert fw.fn('scrobble_missing', C.c_int)() == (2 if why == 'not answering' else 1)  # 2: Upload Scrobbles says so
     if why == 'no app':
         assert not fw.calls('fw_socket') and not fw.calls('fw___lxstat')
+
+
+LASTFM_ALONE = b'[LASTFM]\nSECRETS=1\nUSER=u\nAPI_KEY=key\nAPI_SECRET=sec\n'
+
+
+@pytest.mark.parametrize('copy', [b'USER=u\nSESSION_KEY=SK123\n', COPY], ids=['its own', "an old ListenBrainz token's too"])
+def test_last_fm_alone_uploads_from_the_app_and_to_last_fm_alone(fw, copy):
+    result, card, net, vault = run(fw, LASTFM_ALONE, copy=copy)
+    assert result == (1, 1, 1) and net.forms()[-1]['sk'] == 'SK123' and not net.to('listenbrainz')
+    assert fw.fn('scrobble_missing', C.c_int)() == 0
+
+
+def test_a_copy_without_the_listenbrainz_token_sends_nothing_to_last_fm_either(fw):
+    result, card, net, vault = run(fw, STRIPPED, copy=b'USER=u\nSESSION_KEY=SK123\n')
+    assert result == (1, -1, 0) and not net.requests and card.files[LOG] == HEADER + line()
+    assert fw.fn('scrobble_missing', C.c_int)() == 1
 
 
 def test_a_session_key_link_last_fm_saved_wins_and_moves_in(fw):

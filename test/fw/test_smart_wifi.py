@@ -719,6 +719,18 @@ def test_a_press_while_the_radio_comes_back_is_held_and_runs_once_the_link_is_up
     assert q2.switched == ['off', 'on', 'off']
 
 
+def test_a_press_after_the_next_idle_minutes_is_held_as_the_first_was(q2):
+    press = Press(q2)
+    for n in 1, 2, 3:
+        q2.switched.clear(), q2.toasts.clear()
+        q2.idle()
+        press.click(n, 0x77)
+        assert len(press.went) == n - 1 and q2.toasts == [WAIT]
+        q2.up()
+        q2.tick()
+        assert press.went[-1] == n and q2.toasts == [WAIT] and q2.timers == []
+
+
 @pytest.mark.parametrize('refused', [0, 1])  # 1: stock would refuse its switch, so the radio is still off at the end
 def test_a_press_held_fifteen_seconds_with_no_link_runs_unheld_to_fail_as_it_would_have(q2, refused):
     q2.idle()
@@ -966,6 +978,17 @@ def test_an_automatic_upload_that_finds_no_link_wakes_the_radio_less_and_less_of
     day = Listening(q2)
     day.run(8 * 60)
     assert day.gaps() == [31, 61, 121, 121] and not day.uploads
+
+
+def test_with_automatic_uploads_off_listening_never_wakes_the_radio(q2):
+    day = Listening(q2, network=True)
+
+    def read(path, section, key, out, default, *_):
+        value = {b'TOKEN': b'abc', b'AUTO': b'0'}.get(C.string_at(key), b'')
+        C.memmove(out, value + b'\0', len(value) + 1)
+    q2.fw.mock('toolsReadConfig', read)
+    day.run(6 * 60)
+    assert not day.wakes and not day.uploads
 
 
 def test_back_on_a_network_the_upload_goes_and_a_success_starts_the_waits_over(q2):

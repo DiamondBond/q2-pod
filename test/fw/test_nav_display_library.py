@@ -2157,6 +2157,17 @@ def test_automatic_uploads_shows_with_listenbrainz_alone(fw):
     assert button.parent.visible and row_of(button.labels()[0]) == ('Automatic Uploads', 'On')
 
 
+def test_automatic_uploads_is_turned_off_as_it_was_turned_on(fw):
+    ui = Ui(fw)
+    config = Config(fw, TOKEN='tok')
+    fw.mock('toolsWriteConfig', lambda path, section, key, value, *_:
+            config.values.__setitem__(C.string_at(key), C.string_at(value)) or 0)
+    button = button_of(Network(fw, ui).view, 'Automatic Uploads')
+    for shown, saved in ('On', b'1'), ('Off', b'0'), ('On', b'1'):
+        ui.click(button)
+        assert row_of(button.labels()[0]) == ('Automatic Uploads', shown) and config.values[b'AUTO'] == saved
+
+
 def test_private_session_works_without_an_account_and_is_never_saved(fw):
     ui = Ui(fw)
     Config(fw)
