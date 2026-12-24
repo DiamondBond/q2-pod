@@ -8,7 +8,7 @@ import pytest
 
 import faults
 from conftest import O, Files, claim, high_halves
-from test_coverflow import SONGTABLE
+from test_coverflow import OGG_TAGS_MAX, SONGTABLE, ogg
 from test_nav_display_library import Config, Ui, button_of, titles
 from test_nav_painters import mapped
 from test_playlist_art import real_sqlite
@@ -336,6 +336,41 @@ def test_a_tracks_new_title_keeps_its_row(lib):
     assert lib.disk.execute('select filename from songtable where fileurl=? order by id', (image,)).fetchall() == [("One's",), ('Two',)]
     lib.scan()
     assert not lib.wrote()
+
+
+TAGS = high_halves(6)  # a sheet's own title, album, artist, genre, composer and album artist, as TAGGED has them
+
+
+def test_an_edited_sheet_s_tracks_take_all_its_tags_the_open_last_one_too(lib):
+    """docs/internals.md: a CUE entry's tags are its sheet's, freshly read; the image's own stay out of it."""
+    image, plain, sheet = f'{ROOT}/A/image.flac', lib.row, {}
+
+    def row(path, start=0, end=0, year=0, title=''):
+        r = plain(path, start, end, year, title)
+        if path == image:
+            words = [PATH, *TAGS]  # each text at the 64-bit address its own word and the next make
+            for low, high, s in zip(words, TAGS, sheet[start][2:]):
+                C.memmove(high << 32 | low, s.encode() + b'\0', len(s.encode()) + 1)
+            struct.pack_into('<7I', lib.record, O['REC_TITLE'], *words)
+            struct.pack_into('<i', lib.record, O['REC_TRACK'], sheet[start][0])
+            struct.pack_into('<i', lib.record, O['REC_DISC'], sheet[start][1])
+        return r
+    lib.row = row
+    lib.card = {image: [[0, 10, 1990, 'One'], [10, 20, 1990, 'Two'], [20, 0, 1990, 'Three']]}
+    for start, name in ((0, 'One'), (10, 'Two'), (20, 'Three')):
+        sheet[start] = (start // 10 + 1, 1, name, 'Live', 'Band', 'Rock', 'Writer', 'Band')
+    kept = 'select time,id,track,cd_num,name,album,songer,style,composer,albumsonger from songtable order by id'
+    with mapped(*((at << 32, 0x8000) for at in TAGS)):
+        lib.scan()
+        ids = [r[:2] for r in lib.disk.execute(kept)]
+        sheet[10] = (12, 2, 'Second', "Live '90", 'Guest', 'Jazz', 'Other', 'Various')
+        sheet[20] = (13, 2, 'Last', 'Encore', 'Host', 'Folk', 'Third', 'Several')
+        lib.card[image][1][3], lib.card[image][2][3] = 'Second', 'Last'
+        lib.scan()
+        assert [r for r in lib.disk.execute(kept)][1:] == [(*ids[1], *sheet[10]), (*ids[2], *sheet[20])]
+        sheet[20] = (*sheet[20][:4], 'New Host', *sheet[20][5:])  # the open last track's artist alone
+        lib.scan()
+        assert len(lib.wrote()) == 1 and [r for r in lib.disk.execute(kept)][2] == (*ids[2], *sheet[20])
 
 
 def test_two_sheets_for_one_image_keep_their_rows(lib):
@@ -1024,6 +1059,28 @@ def test_a_full_scan_stopped_midway_leaves_the_next_one_full(lib):
 def test_a_folder_scan_asks_stock(lib):
     lib.refresh(lib.row(f'{ROOT}/A/0.flac'), b'songtable', 0)
     assert lib.lookups == 1 and not lib.sqls
+
+
+def test_a_folder_scan_after_an_update_still_asks_stock(lib):
+    """docs/internals.md: a folder scan updates rows in place. Unasked, each song it reads would go in again."""
+    lib.scan()
+    for path in lib.card:
+        lib.refresh(lib.row(path), b'songtable', 0)
+    assert lib.lookups == len(lib.card)
+
+
+def test_a_folder_scan_takes_the_tags_of_a_song_with_an_oversized_ogg_header(lib):
+    """docs/internals.md: xiph.c reads such a header, TagLib never does."""
+    song = f'{ROOT}/A/cover.ogg'
+    lib.card = {song: [1, 1, 'Old']}
+    lib.scan()
+    lib.files.files[song] = ogg(OGG_TAGS_MAX + 1)
+    lib.card[song][2] = 'New'
+    lib.fw.mock('taglib_file_new', lambda path, *_: pytest.fail('TagLib read it'))
+    lib.fw.mock('toolsCheckItemExist', lambda *_: 1)
+    assert lib.refresh(lib.row(song), b'songtable', 0) == 1
+    update = lib.wrote()[-1]
+    assert update.startswith(b'update songtable') and b"name='New'" in update
 
 
 class TestNoRoom(faults.NoRoom):

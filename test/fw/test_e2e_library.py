@@ -900,6 +900,15 @@ def test_hi_res_albums_keep_their_own_rows_queue_and_next_album_after_return(mix
     assert q.open_album(*albums[0]) == ['Dawn', 'Dawn', 'Noon', 'Noon', 'Dusk', 'Dusk']
 
 
+def test_albums_is_the_whole_library_again_straight_after_hi_res(mixed_rates, fw):
+    q, active = mixed_rates, fw.var('hires_active', C.c_int)
+    regular = q.albums()
+    active.value = 1
+    assert q.albums() == [('First', 'Alpha'), ('Second', 'Beta')]
+    active.value = 0
+    assert q.albums() == regular and len(regular) == 4
+
+
 def test_opening_hi_res_does_not_filter_the_next_album_of_a_regular_queue(mixed_rates, fw):
     q = mixed_rates
     q.albums()
