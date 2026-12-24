@@ -429,64 +429,36 @@ WPA_RECONNECT = {
 }
 
 
-# WPA3 joins: demo saves every secured network as key_mgmt=WPA-PSK (it knows no other
-# security name), so the supplicant never offers the SAE AKM and a WPA3-only network is
-# visible in the scan but never joins. Three inserts make SAE reachable whatever demo sends.
-# The key_mgmt parser adds SAE, with PMF (ieee80211w=1: an AP that offers SAE alone requires
-# it), to any WPA-PSK network it parses; the control interface's SET_NETWORK runs the same
-# parser, so demo's re-sends of the saved networks at each join gain SAE too, and the
-# supplicant's own config save keeps it. The insert stays off for a network whose only
-# credential is a raw hexadecimal psk: the config writer drops SAE networks that have
-# neither a passphrase nor an sae password (config_file.c's "do not save invalid
-# network"), so adding SAE there would erase the saved profile at the next save, and a
-# raw psk is a WPA2 PMK anyway. An SAE-only network block (the shape an AP's
-# Transition Disable leaves behind in the saved config, and the shape upstream documents
-# for WPA3-Personal-only mode) pins PMF to required while the block leaves ieee80211w
-# unset, so the state survives demo's re-sends and re-adds: the block is re-sent as SAE
-# and re-pins itself. The AKM choice keeps WPA2-PSK when the AP offers it, so only an AP
-# whose RSN IE holds SAE alone joins with SAE — the choice the stock binary made by
-# accident, kept deliberately: ponytail, preferring SAE on a WPA2/WPA3 network is a
-# one-line condition in wpa_supplicant.c once the driver's SAE is proven on a Q2. The
-# nl80211 glue reports the SAE capability, which the RTL8733BS driver may not
-# advertise itself, though its MLME runs SAE and hands the exchange to the supplicant as
-# external auth (docs/third-party.md). A network block or a SET_NETWORK whose ieee80211w is
-# set explicitly keeps it; ieee80211w=0 leaves the block unable to join a WPA3-only AP, as
-# it always was.
+# WPA3-only networks (docs/internals.md#wi-fi-security). Demo knows no security name but WPA-PSK, so SAE is
+# added to its networks here, whichever of key_mgmt and psk it sends first; a raw hexadecimal psk can't do SAE.
+# The file keeps saying WPA-PSK: demo reads a saved password only beside exactly that, and sends a network
+# saved as SAE back as an open one. SAE, and the management frame protection it needs, is used only where the
+# network offers no WPA2-PSK, so every other join is as it was.
 WPA_WPA3 = {
-    'config.c': (
-        '\tos_free(buf);\n\n\tif (val == 0) {\n\t\twpa_printf(MSG_ERROR,\n'
-        '\t\t\t   "Line %d: no key_mgmt values configured.", line);\n\t\terrors++;\n\t}\n\n'
-        '\tif (!errors && ssid->key_mgmt == val)\n\t\treturn 1;\n'
-        '\twpa_printf(MSG_MSGDUMP, "key_mgmt: 0x%x", val);\n'
-        '\tssid->key_mgmt = val;\n\treturn errors ? -1 : 0;\n',
-        '\tos_free(buf);\n\n#ifdef CONFIG_SAE\n\tif ((val & WPA_KEY_MGMT_PSK) &&\n'
-        '\t    !(val & WPA_KEY_MGMT_SAE) &&\n'
-        '\t    (ssid->passphrase || ssid->sae_password)) {\n'
-        '\t\tval |= WPA_KEY_MGMT_SAE;\n'
-        '\t\tif (ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)\n'
-        '\t\t\tssid->ieee80211w = MGMT_FRAME_PROTECTION_OPTIONAL;\n\t}\n'
-        '\tif ((val & WPA_KEY_MGMT_SAE) && !(val & WPA_KEY_MGMT_PSK) &&\n'
-        '\t    ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)\n'
-        '\t\tssid->ieee80211w = MGMT_FRAME_PROTECTION_REQUIRED;\n#endif\n\n'
-        '\tif (val == 0) {\n\t\twpa_printf(MSG_ERROR,\n'
-        '\t\t\t   "Line %d: no key_mgmt values configured.", line);\n\t\terrors++;\n\t}\n\n'
-        '\tif (!errors && ssid->key_mgmt == val)\n\t\treturn 1;\n'
-        '\twpa_printf(MSG_MSGDUMP, "key_mgmt: 0x%x", val);\n'
-        '\tssid->key_mgmt = val;\n\treturn errors ? -1 : 0;\n'),
-    'wpa_supplicant.c': (
-        '\t} else if (sel & WPA_KEY_MGMT_SAE) {\n'
-        '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
-        '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n',
-        '\t} else if ((sel & WPA_KEY_MGMT_SAE) && !(sel & WPA_KEY_MGMT_PSK)) {\n'
-        '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
-        '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n'),
-    '../src/drivers/driver_nl80211_capa.c': (
-        '\tif (flags & NL80211_FEATURE_SAE)\n\t\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n',
-        '\tif (flags & NL80211_FEATURE_SAE)\n\t\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n'
-        '\t/* The Q2\'s RTL8733BS runs SAE in its own MLME and hands the exchange to the\n'
-        '\t * supplicant as external auth, but may not advertise NL80211_FEATURE_SAE.\n'
-        '\t * Report the capability, so SAE stays selectable (WPA_WPA3, third-party.md). */\n'
-        '\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n'),
+    'config.c': ('\tssid->was_recently_reconfigured = true;\n', """\tssid->was_recently_reconfigured = true;
+	if (ssid->passphrase && (ssid->key_mgmt & WPA_KEY_MGMT_PSK))
+		ssid->key_mgmt |= WPA_KEY_MGMT_SAE;
+"""),
+    'config_file.c': ('\tvalue = wpa_config_get(ssid, "key_mgmt");\n', """\tint key_mgmt = ssid->key_mgmt;
+	if (ssid->passphrase && (key_mgmt & WPA_KEY_MGMT_SAE))
+		ssid->key_mgmt = (key_mgmt & ~WPA_KEY_MGMT_SAE) | WPA_KEY_MGMT_PSK;
+	value = wpa_config_get(ssid, "key_mgmt");
+	ssid->key_mgmt = key_mgmt;
+"""),
+    'events.c': ('\t\tif ((ie.capabilities & WPA_CAPABILITY_MFPR) &&\n', """\t\tif ((ie.capabilities & WPA_CAPABILITY_MFPR) &&
+		    !(ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT &&
+		      (ie.key_mgmt & ssid->key_mgmt & WPA_KEY_MGMT_SAE)) &&
+"""),
+    'wpa_supplicant.c': ("""\t} else if (sel & WPA_KEY_MGMT_SAE) {
+		wpa_s->key_mgmt = WPA_KEY_MGMT_SAE;
+""", """\t} else if ((sel & WPA_KEY_MGMT_SAE) && !(sel & WPA_KEY_MGMT_PSK)) {
+		wpa_s->key_mgmt = WPA_KEY_MGMT_SAE;
+		if (ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)
+			ssid->ieee80211w = MGMT_FRAME_PROTECTION_OPTIONAL;
+"""),
+    # The RTL8733BS driver runs SAE through external auth without necessarily advertising it.
+    '../src/drivers/driver_nl80211_capa.c': ('\tif (flags & NL80211_FEATURE_SAE)\n\t\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n',
+                                             '\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n'),
 }
 
 
