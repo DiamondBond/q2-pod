@@ -23,7 +23,7 @@ W, H, FRAME_MS = 320, 375, 40
 
 @pytest.fixture(scope='module')
 def programs(tmp_path_factory):
-    if not shutil.which('ld.lld'): pytest.skip('no LLVM')
+    if not (shutil.which('clang') and shutil.which('ld.lld')): pytest.skip('no LLVM')
     out = tmp_path_factory.mktemp('power-on')
     for name in ('boot', 'startup_play'):
         subprocess.run(['clang', *build.FLAGS, '-mnan=2008', '-c', build.ROOT/'patch'/f'{name}.c', '-o', out/f'{name}.o'], check=True)
@@ -163,10 +163,15 @@ class Screen(Q2):
         self.words(out, self.now // 1000, self.now % 1000 * 1000000)
         return 0
 
+    def mmap(self, _, *args):
+        from unicorn.mips_const import UC_MIPS_REG_SP
+        rest = struct.unpack('<2I', self.u.mem_read(self.u.reg_read(UC_MIPS_REG_SP) + 16, 8))
+        assert (*args, *rest) == (self.fix[5], 3, 1, 4, 0)  # all of /dev/fb0, to read and write, MAP_SHARED
+        return SCREEN
+
     def usleep(self, us, *_): self.now += us // 1000; return 0
     def pipe2(self, out, *_): self.words(out, 5, 6); return 0
     def open(self, path, *_): return 4 if self.text(path) == b'/dev/fb0' else -1
-    def mmap(self, *_): return SCREEN
     def malloc(self, *_): return FRAME
     def fork(self, *_): return self.pid
     def getpid(self, *_): return 70
@@ -251,7 +256,10 @@ def test_ffmpeg_ends_with_the_player_and_writes_to_the_pipe(programs):
     args: list[bytes] = []
     while p := mips['read'](q2.u, argv + 4 * len(args)): args.append(q2.text(p))
     assert q2.text(path) == args[0] == b'/usr/bin/ffmpeg'
-    assert args[args.index(b'-i') + 1] == CLIP and args[-1] == b'pipe:3'
+    assert args[args.index(b'-i') + 1] == CLIP and args[-3:] == [b'-f', b'rawvideo', b'pipe:3']
+    # frames of the size, depth and rate the player reads them at
+    assert args[args.index(b'-vf') + 1].endswith(b',format=bgra,crop=%d:%d:0:0' % (W, H))
+    assert args[args.index(b'-r') + 1] == b'%d' % (1000 // FRAME_MS)
 
 
 def test_ffmpeg_does_not_start_once_the_player_is_gone(programs, monkeypatch):
