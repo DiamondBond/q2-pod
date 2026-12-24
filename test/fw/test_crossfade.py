@@ -771,6 +771,19 @@ def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
     assert page.config.written == [('STEREOWIDTH', 18)]
 
 
+@pytest.mark.parametrize('before, word', [(5, 0), (18, 19 << 3)], ids=['100%', '125%'])
+def test_a_width_the_flash_refuses_goes_back_to_the_saved_one_and_says_so(fw, before, word):
+    shared, toasts = Shared(fw), []
+    page = opened(fw, 8, {'STEREOWIDTH': before})
+    fw.mock('navigator_to_with_context', lambda name, info, *_: toasts.append(C.string_at(info + 8)) and 0)
+    fw.mock('write_int_config', lambda *_: -1)
+    page.key(NEXT)
+    assert shared['/tmp/q2crossfeed'] not in (word, 0)
+    page.fire('page', DESTROY)
+    assert toasts == [b'Could not save setting']
+    assert shared['/tmp/q2crossfeed'] == word  # heard at once, not after the next start
+
+
 def test_a_drag_to_off_keeps_the_length_for_the_switch(fw):
     page = opened(fw, 0, {'XFADE': 1, 'XFADESEC': 6})
     page.shows = 0
