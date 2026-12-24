@@ -474,8 +474,9 @@ def test_wpa_supplicant(env, calls, tmp_path):
         (d/f).write_text(f)
     edits = {}
     for patches in (thirdparty.WPA_RECONNECT, thirdparty.WPA_WPA3):
-        for file, (old, new) in patches.items():
-            edits.setdefault(file, []).append((old, new))
+        for file, edits_for_file in patches.items():
+            seq = edits_for_file if isinstance(edits_for_file[0], tuple) else [edits_for_file]
+            edits.setdefault(file, []).extend(seq)
     for file, file_edits in edits.items():
         path = d/file
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -539,10 +540,12 @@ int tail(int val, int errors, int line, struct wpa_ssid *ssid) {
         result = wpa3.tail(val, errors, 3, ctypes.byref(s))
         return result, s.key_mgmt, s.ieee80211w
 
-    assert run(PSK, DEFAULT) == (0, PSK | SAE, OPTIONAL)  # demo's saved block (quoted psk)
+    assert run(PSK, DEFAULT) == (0, PSK | SAE, DEFAULT)  # demo's saved block (quoted psk):
+    #   SAE, and PMF resolved where the configuration is read (test_wpa_wpa3_pmf) — no
+    #   per-network ieee80211w override is written
     assert run(PSK, DEFAULT, passphrase=None) == (0, PSK, DEFAULT)  # a raw hexadecimal psk:
     #   gains nothing, or the config writer would drop the whole profile at the next save
-    assert run(PSK, DEFAULT, sae_password=b'pw') == (0, PSK | SAE, OPTIONAL)  # sae password works
+    assert run(PSK, DEFAULT, sae_password=b'pw') == (0, PSK | SAE, DEFAULT)  # sae password works
     assert run(PSK, NO) == (0, PSK | SAE, NO)  # the block's own ieee80211w=0 stands
     assert run(PSK, REQUIRED) == (0, PSK | SAE, REQUIRED)
     assert run(PSK | SAE, DEFAULT) == (0, PSK | SAE, DEFAULT)  # both named: no PMF added
@@ -554,6 +557,73 @@ int tail(int val, int errors, int line, struct wpa_ssid *ssid) {
     assert run(SAE, OPTIONAL, key_mgmt=SAE) == (1, SAE, OPTIONAL)  # unchanged
     assert run(NONE, DEFAULT) == (0, NONE, DEFAULT)  # an open network gains nothing
     assert run(0, DEFAULT, errors=1) == (-1, 0, DEFAULT)  # nothing parsed: no SAE out of none
+
+
+def test_wpa_wpa3_pmf(tmp_path):
+    """The wpas_get_ssid_pmf insert: a network the SAE AKMs apply to gets at least optional
+    PMF where the global default would say none, and a global requirement is inherited
+    untouched instead of being replaced by a weaker per-network override."""
+    pmf_edit = thirdparty.WPA_WPA3['wpa_supplicant.c'][1][1]
+    insert = pmf_edit[1]
+    assert insert.count('#endif') == 1  # the wrap below stands in for the OCV block's end
+    resolved_body = insert.split('#endif /* CONFIG_OCV */\n\n', 1)[1] if '#endif /* CONFIG_OCV */' in insert else insert
+    source = """
+#include <stdbool.h>
+#define CONFIG_SAE 1
+#define NO_MGMT_FRAME_PROTECTION 0
+#define MGMT_FRAME_PROTECTION_OPTIONAL 1
+#define MGMT_FRAME_PROTECTION_REQUIRED 2
+#define MGMT_FRAME_PROTECTION_DEFAULT 3
+#define WPA_KEY_MGMT_NONE 1
+#define WPA_KEY_MGMT_WPS 512
+#define WPA_KEY_MGMT_IEEE8021X_NO_WPA 8192
+#define WPA_KEY_MGMT_PSK 2
+#define WPA_KEY_MGMT_SAE 4
+#define WPA_DRIVER_CAPA_ENC_BIP 0
+struct wpa_config { int pmf; };
+struct wpa_supplicant { struct wpa_config *conf; unsigned int drv_enc; };
+struct wpa_ssid { int key_mgmt; };
+static bool wpa_key_mgmt_sae(int akmp) { return akmp == WPA_KEY_MGMT_SAE; }
+int resolved(struct wpa_supplicant *wpa_s, struct wpa_ssid *ssid) {
+	if (wpa_s->conf->pmf == MGMT_FRAME_PROTECTION_OPTIONAL &&
+	    !(wpa_s->drv_enc & WPA_DRIVER_CAPA_ENC_BIP))
+		return NO_MGMT_FRAME_PROTECTION;
+	if ((ssid->key_mgmt & ~(WPA_KEY_MGMT_NONE | WPA_KEY_MGMT_WPS |
+				WPA_KEY_MGMT_IEEE8021X_NO_WPA)) == 0)
+		return NO_MGMT_FRAME_PROTECTION;
+""" + resolved_body + """
+}
+"""
+    so = tmp_path/'pmf.so'
+    subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so],
+                   input=source, text=True, check=True)
+    pmf = ctypes.CDLL(str(so))
+
+    class Conf(ctypes.Structure):
+        _fields_ = [('pmf', ctypes.c_int)]
+
+    class Supp(ctypes.Structure):
+        _fields_ = [('conf', ctypes.POINTER(Conf)), ('drv_enc', ctypes.c_uint)]
+
+    class Ssid(ctypes.Structure):
+        _fields_ = [('key_mgmt', ctypes.c_int)]
+
+    NO, OPTIONAL, REQUIRED = 0, 1, 2
+    PSK, SAE = 2, 4
+    pmf.resolved.restype = ctypes.c_int
+    pmf.resolved.argtypes = [ctypes.POINTER(Supp), ctypes.POINTER(Ssid)]
+
+    def run(conf_pmf, key_mgmt, drv_enc=0):
+        c = Conf(conf_pmf)
+        s = Ssid(key_mgmt)
+        w = Supp(ctypes.pointer(c), drv_enc)
+        return pmf.resolved(ctypes.byref(w), ctypes.byref(s))
+
+    assert run(0, SAE) == OPTIONAL  # the Q2's stock configuration: SAE still gets PMF
+    assert run(2, SAE) == REQUIRED  # a global pmf=2 is inherited, not overridden
+    assert run(1, SAE) == OPTIONAL  # inherited
+    assert run(0, PSK) == NO  # a WPA2 network is unchanged
+    assert run(2, PSK) == REQUIRED  # a global requirement reaches WPA2 networks too
 
 
 def test_wpa_first_scan(tmp_path):

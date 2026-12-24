@@ -440,10 +440,13 @@ WPA_RECONNECT = {
 # neither a passphrase nor an sae password (config_file.c's "do not save invalid
 # network"), so adding SAE there would erase the saved profile at the next save, and a
 # raw psk is a WPA2 PMK anyway. An SAE-only network block (the shape an AP's
-# Transition Disable leaves behind in the saved config, and the shape upstream documents
-# for WPA3-Personal-only mode) pins PMF to required while the block leaves ieee80211w
-# unset, so the state survives demo's re-sends and re-adds: the block is re-sent as SAE
-# and re-pins itself. The AKM choice keeps WPA2-PSK when the AP offers it, so only an AP
+# Transition Disable leaves behind in the saved config) pins PMF to required while the
+# block leaves ieee80211w unset. The PMF the SAE AKMs need is otherwise resolved where
+# the configuration is read (wpas_get_ssid_pmf, wpa_supplicant.c): a network the SAE
+# AKMs apply to gets at least optional PMF where the global default would say none, so
+# a WPA3-only network joins with the Q2's stock configuration and a global pmf=2 is
+# inherited untouched — no per-network ieee80211w override is written to the saved
+# config. The AKM choice keeps WPA2-PSK when the AP offers it, so only an AP
 # whose RSN IE holds SAE alone joins with SAE — the choice the stock binary made by
 # accident, kept deliberately: ponytail, preferring SAE on a WPA2/WPA3 network is a
 # one-line condition in wpa_supplicant.c once the driver's SAE is proven on a Q2. The
@@ -461,10 +464,8 @@ WPA_WPA3 = {
         '\tssid->key_mgmt = val;\n\treturn errors ? -1 : 0;\n',
         '\tos_free(buf);\n\n#ifdef CONFIG_SAE\n\tif ((val & WPA_KEY_MGMT_PSK) &&\n'
         '\t    !(val & WPA_KEY_MGMT_SAE) &&\n'
-        '\t    (ssid->passphrase || ssid->sae_password)) {\n'
+        '\t    (ssid->passphrase || ssid->sae_password))\n'
         '\t\tval |= WPA_KEY_MGMT_SAE;\n'
-        '\t\tif (ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)\n'
-        '\t\t\tssid->ieee80211w = MGMT_FRAME_PROTECTION_OPTIONAL;\n\t}\n'
         '\tif ((val & WPA_KEY_MGMT_SAE) && !(val & WPA_KEY_MGMT_PSK) &&\n'
         '\t    ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)\n'
         '\t\tssid->ieee80211w = MGMT_FRAME_PROTECTION_REQUIRED;\n#endif\n\n'
@@ -473,13 +474,29 @@ WPA_WPA3 = {
         '\tif (!errors && ssid->key_mgmt == val)\n\t\treturn 1;\n'
         '\twpa_printf(MSG_MSGDUMP, "key_mgmt: 0x%x", val);\n'
         '\tssid->key_mgmt = val;\n\treturn errors ? -1 : 0;\n'),
-    'wpa_supplicant.c': (
-        '\t} else if (sel & WPA_KEY_MGMT_SAE) {\n'
-        '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
-        '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n',
-        '\t} else if ((sel & WPA_KEY_MGMT_SAE) && !(sel & WPA_KEY_MGMT_PSK)) {\n'
-        '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
-        '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n'),
+    'wpa_supplicant.c': [
+        (
+            '\t} else if (sel & WPA_KEY_MGMT_SAE) {\n'
+            '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
+            '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n',
+            '\t} else if ((sel & WPA_KEY_MGMT_SAE) && !(sel & WPA_KEY_MGMT_PSK)) {\n'
+            '\t\twpa_s->key_mgmt = WPA_KEY_MGMT_SAE;\n'
+            '\t\twpa_dbg(wpa_s, MSG_DEBUG, "RSN: using KEY_MGMT SAE");\n',
+        ),
+        (
+            '#endif /* CONFIG_OCV */\n\n\t\treturn wpa_s->conf->pmf;\n',
+            '#endif /* CONFIG_OCV */\n\n'
+            '#ifdef CONFIG_SAE\n'
+            '\t\t/* A network the SAE AKMs apply to needs PMF; default to\n'
+            '\t\t * optional where the configuration doesn\'t already require\n'
+            '\t\t * it, or a WPA3-only network could not be joined at all. */\n'
+            '\t\tif (ssid && wpa_key_mgmt_sae(ssid->key_mgmt) &&\n'
+            '\t\t    wpa_s->conf->pmf == NO_MGMT_FRAME_PROTECTION)\n'
+            '\t\t\treturn MGMT_FRAME_PROTECTION_OPTIONAL;\n'
+            '#endif\n\n'
+            '\t\treturn wpa_s->conf->pmf;\n',
+        ),
+    ],
     '../src/drivers/driver_nl80211_capa.c': (
         '\tif (flags & NL80211_FEATURE_SAE)\n\t\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n',
         '\tif (flags & NL80211_FEATURE_SAE)\n\t\tcapa->flags |= WPA_DRIVER_FLAGS_SAE;\n'
@@ -493,11 +510,12 @@ WPA_WPA3 = {
 def build_wpa_supplicant(src, stage, env, log):
     d = src/'wpa_supplicant'
     for label, patches in (('Smart Wi-Fi', WPA_RECONNECT), ('WPA3 joins', WPA_WPA3)):
-        for file, (old, new) in patches.items():
-            source = (d/file).read_text()
-            if source.count(old) != 1:
-                sys.exit(f'thirdparty: unexpected wpa_supplicant/{file} for {label}')
-            (d/file).write_text(source.replace(old, new))
+        for file, edits in patches.items():
+            for old, new in (edits if isinstance(edits[0], tuple) else [edits]):
+                source = (d/file).read_text()
+                if source.count(old) != 1:
+                    sys.exit(f'thirdparty: unexpected wpa_supplicant/{file} for {label}')
+                (d/file).write_text(source.replace(old, new))
     ssl, nl = env.deps['openssl'], env.deps['libnl']
     (d/'.config').write_text(WPA_CONFIG + f'CFLAGS += -I{ssl}/usr/include -I{nl}/usr/include/libnl3\n'
                              f'LIBS += -L{ssl}/usr/lib -L{nl}/usr/lib\n')
