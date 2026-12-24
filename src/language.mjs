@@ -36,6 +36,16 @@ function translate(el, text) {
   }
 }
 
+// Only follow a shared link through a layout change if the reader is still at that section.
+export function keepSection() {
+  const target = document.querySelector(':target');
+  if (!target) return;
+  const margin = parseFloat(getComputedStyle(target).scrollMarginTop);
+  if (Math.abs(target.getBoundingClientRect().top - margin) < 2) {
+    requestAnimationFrame(() => target.scrollIntoView({ behavior: 'instant' }));
+  }
+}
+
 export async function language() {
   const select = document.querySelector('#language');
   const choices = [...select.options].map((o) => o.value);
@@ -54,6 +64,7 @@ export async function language() {
       lang = 'en'; // A missing translation must leave the installation instructions available.
     }
   }
+  keepSection();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   for (const el of document.querySelectorAll('[data-t]')) {

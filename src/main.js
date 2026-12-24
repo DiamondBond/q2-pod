@@ -9,7 +9,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-import { language } from './language.mjs';
+import { keepSection, language } from './language.mjs';
 
 const SCREENS = [
   ['classic-home', 'Home', 'home'],
@@ -444,10 +444,12 @@ function apps() {
       }
       const names = new Intl.Collator(document.documentElement.lang, { sensitivity: 'base' });
       const byName = (a, b) => names.compare(a.textContent, b.textContent);
+      keepSection();
       $('#apps-list').append(...lists.Apps.sort(byName));
       $('#games-list').append(...lists.Games.sort(byName));
     })
     .catch(() => {
+      keepSection();
       document.querySelectorAll('.store h3, .store .chips').forEach((e) => (e.hidden = true));
     });
   if (matchMedia('(hover: hover)').matches) peek();

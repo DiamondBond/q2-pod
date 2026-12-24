@@ -29,8 +29,9 @@
   }
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+html { -webkit-text-size-adjust: 100%; }
+/* Keep initial fragment navigation instant as translations load. */
+@media (prefers-reduced-motion: no-preference) { html:focus-within { scroll-behavior: smooth; } }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, "Segoe UI", Roboto, sans-serif;
@@ -241,6 +242,10 @@ html:lang(ar) { letter-spacing: normal; }
   .strip button, .strip a { font-size: 14px; min-height: 44px; }
   #check dl { grid-template-columns: 1fr; }
   #check dt { font-weight: 600; }
+}
+@media (max-width: 390px) {
+  .strip { column-gap: 12px; }
+  .strip button, .strip a { font-size: 13px; }
 }
 #security + .first-song { padding-top: 56px; }
 </style>
