@@ -315,9 +315,9 @@ done
 post create /mnt/mmc/Gone/song.flac
 { [ "$(status)" = 500 ] && [ "$(cat /mnt/mmc/Gone/song.flac)" = SONG ]; } && ok "New Folder where a file has the name fails, the file stays" || bad "create over a file ($(status))"
 post create /mnt/mmc/Gone/New
-{ [ "$(body)" = '{}' ] && [ -d /mnt/mmc/Gone/New ]; } && ok "New Folder answers the page once the folder is there" || bad "create's answer ($(status), $(body | head -c 200))"
+{ [ -z "$(status)" ] && [ "$(body)" = '{}' ] && [ -d /mnt/mmc/Gone/New ]; } && ok "New Folder answers the page once the folder is there" || bad "create's answer ($(status), $(body | head -c 200))"
 post delete /mnt/mmc/Gone/song.flac
-{ [ "$(body)" = '{}' ] && [ ! -e /mnt/mmc/Gone/song.flac ]; } && ok "delete answers the page once the file is gone" || bad "delete's answer ($(status), $(body | head -c 200))"
+{ [ -z "$(status)" ] && [ "$(body)" = '{}' ] && [ ! -e /mnt/mmc/Gone/song.flac ]; } && ok "delete answers the page once the file is gone" || bad "delete's answer ($(status), $(body | head -c 200))"
 
 echo; echo "############ ROBUST: an upload's fields before the file: one path, no more and no less, and 64 KB of them at most"
 B=/tmp/mp_pp; BND=----q2pp
