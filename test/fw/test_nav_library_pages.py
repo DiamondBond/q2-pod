@@ -1329,6 +1329,26 @@ def test_upload_scrobbles_success_starts_the_automatic_uploads_waits_over(fw, ui
     assert scrobbler.sa.misses == misses
 
 
+def test_upload_scrobbles_success_starts_the_count_of_failed_automatic_uploads_over(fw, ui):
+    """Three in a row turn AUTO off: two that failed, Upload Scrobbles that sent, then two more don't."""
+    scrobbler = Scrobbler(fw, auto=b'1')
+    auto = fw.fn('scrobble_auto', None)
+
+    def fails():
+        scrobbler.up.running, scrobbler.sa.running = 1, 1
+        scrobbler.ends(0, 0)
+        auto()
+    fails(), fails()
+    call(fw, 'upload_scrobbles')
+    scrobbler.ends(1, 2)
+    ui.fire('upload_wait')
+    said = ui.toasts[:]
+    fails(), fails()
+    assert not fw.calls('toolsWriteConfig') and ui.toasts == said
+    fails()
+    assert len(fw.calls('toolsWriteConfig')) == 1 and ui.toasts[len(said):] == ['3 uploads failed: automatic uploads off']
+
+
 def test_upload_while_one_runs(fw, ui):
     scrobbler = Scrobbler(fw)
     call(fw, 'upload_scrobbles')

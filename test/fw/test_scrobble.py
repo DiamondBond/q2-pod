@@ -1029,6 +1029,19 @@ def test_opening_the_page_loads_the_api_pair_and_the_key_it_may_replace(fw, ini,
         assert (link.fm.api, link.fm.secret, link.fm.previous) == (b'key', b'sec', b'old')
 
 
+def test_link_last_fm_opened_again_while_its_last_request_ends_waits_for_it(fw):
+    link = Link(fw, PAIR, page=None, finished=0)
+    fw.mock('window_create', lambda *_: 77)
+    opens = fw.fn('lastfm_link', C.c_int, C.c_void_p, C.c_void_p)
+    opens(None, None)
+    assert link.toasts == ['Finishing Last.fm request'] and not fw.calls('window_create') and not link.threads
+    assert (link.fm.running, link.fm.token) == (1, b'tok')  # the request's own fields, still its thread's
+    link.fm.finished = 1
+    link.poll()
+    opens(None, None)
+    assert len(fw.calls('window_create')) == 1 and link.fm.page == 77
+
+
 class Json:
     """stock cJSON over json.loads: an item has its valuestring at byte 16 and valueint at 20, as the Q2's."""
     def __init__(self, fw):
