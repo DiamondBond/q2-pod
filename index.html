@@ -133,9 +133,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .players summary::-webkit-details-marker { display: none; }
 .players summary svg { flex: none; }
 .players[open] summary::after { transform: rotate(135deg); }
-.players .head { margin: 4px 24px 24px; }
-.players .head .kick { font-size: clamp(13px, 4vw, 17px); }
-.players .head h2 { font-size: clamp(22px, 7vw, 32px); }
+.players > p { margin: 0 24px 20px; color: var(--muted); line-height: 1.4; }
 .players .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); gap: 28px 20px; padding: 0 24px 24px; }
 .players figure { margin: 0; }
 .players img { width: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
@@ -382,10 +380,7 @@ html:lang(ar) { letter-spacing: normal; }
       </svg>
       <span data-t="browsePlayers">Browse players</span>
     </summary>
-    <div class="head minor"><p class="kick" data-t="players">Players</p>
-      <h2 data-t="playersTitle">Three players.</h2>
-      <p data-t="boot"><bdi>System settings → Power → Boot to</bdi> lets you choose which OS you want to boot to.</p>
-    </div>
+    <p data-t="boot"><bdi>System settings → Power → Boot to</bdi> lets you choose which OS you want to boot to.</p>
     <div class="screens">
       <figure><img src="img/cover-flow.png" width="375" height="320" loading="lazy" data-t="q2Alt" alt="Q2 Pod: Cover Flow in the Minimal theme"><figcaption><b>Q2 Pod</b><span data-t="q2Text">Cover Flow, the parametric EQ, streaming and the App Store.</span></figcaption></figure>
       <figure><a href="https://github.com/DiamondBond/q2-rockbox"><img src="img/rockbox.png" width="375" height="320" loading="lazy" data-t="rockboxAlt" alt="Rockbox on the Q2: Now Playing in the iMMXX theme, with the cover, title, artist and album"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockbox">Rockbox</a></b><span data-t="rockboxText">The open-source jukebox firmware, with <a href="https://diamondbond.github.io/q2-rockbox-themes/">59 themes</a> ported for the Q2’s screen.</span></figcaption></figure>
