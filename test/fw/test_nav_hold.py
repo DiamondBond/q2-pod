@@ -4438,6 +4438,18 @@ def test_half_a_song_heard_counts_a_play_and_scrobbles_it(player, recs):
     assert log.splitlines()[-1] == f'The Beatles\tHelp!\tHelp!\t1\t200\tL\t{1700000000 - 100}\t'  # started: now less heard
 
 
+def test_a_folder_row_s_song_scrobbles_the_file_s_own_tags(fw, player, recs):
+    """Issue #7: a folder play's record carries no tags, the file's are what the player read."""
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    for at, value in ((0, b'/mnt/mmc/c.flac'), (O['ID3_TITLE'], b'Dear Boy'), (O['ID3_ARTIST'], b'Paul McCartney'),
+                      (O['ID3_ALBUM'], b'Ram'), (O['ID3_ALBUM'] + O['MUSIC_INFO_ALBUM_ARTIST'], b'Various Artists')):
+        C.memmove(C.addressof(info) + at, value + b'\0', len(value) + 1)
+    player.play([recs(path='/mnt/mmc/c.flac')], total=200)
+    for s in range(0, 102):
+        player.poll(s)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('Paul McCartney\tRam\tDear Boy\t')
+
+
 @pytest.mark.parametrize('takes', (True, False))
 def test_only_a_listen_the_card_takes_counts_for_an_upload(fw, player, recs, takes):
     log = '/mnt/mmc/.q2/data/scrobbler.log'
@@ -4575,6 +4587,14 @@ def test_album_artist_scrobbles_in_the_artists_place_when_asked(player, recs, fw
     for s in range(60):
         player.poll(s)
     assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('A\t')
+
+
+def test_a_song_with_no_album_artist_scrobbles_its_artist_though_the_other_was_asked(player, recs, fw):
+    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_: C.memmove(out, b'1\0', 2) if cstr(key) == 'ALBUM_ARTIST' else 0)
+    player.play([recs(path='/mnt/mmc/Music/a.flac', title='T', artist='A feat. B')], total=100)
+    for s in range(60):
+        player.poll(s)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('A feat. B\t')
 
 
 CREDIT = '、'.join(['高坂穂乃果(CV.新田恵海)'] * 9).encode()  # 312 bytes: stock keeps 255 of a tag, inside 乃
