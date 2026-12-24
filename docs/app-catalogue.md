@@ -122,7 +122,7 @@
   </tr>
   <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-devices">Devices</a></b></td>
-    <td>An Xbox controller turns the wheel and presses the Q2's buttons, a Bluetooth remote plays, pauses and skips, and card games can read the whole controller. Pair it in <b>System settings → Wireless → Bluetooth</b>; it runs while Bluetooth is on.</td>
+    <td>Use a Bluetooth Classic or LE keyboard, remote or gamepad to control the Q2. A keyboard can also type in text fields on Q2 Pod 2.0.9 or later. Pair in <b>System settings → Wireless → Bluetooth</b>. Devices runs while Bluetooth is on.</td>
     <td></td>
   </tr>
   <tr valign="top">
@@ -380,6 +380,6 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
   </tr>
 </table>
 
-**Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.
+With [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, a Bluetooth gamepad turns the wheel and presses the buttons. Games can also read the controller’s sticks, triggers and buttons directly.
 
 [guide]: https://github.com/DiamondBond/q2-pod/releases/tag/guide

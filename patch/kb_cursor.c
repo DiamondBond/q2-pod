@@ -119,7 +119,7 @@ static void fade(widget_t *kb, int opacity) {
 }
 
 /* The text box being typed in, 0 for none. */
-static widget_t *box(void) {
+widget_t *kb_edit(void) {
     input_method_t *im = input_method();
     widget_t *edit = im ? P(im, IM_WIDGET) : (void *)0;
     return edit && !tk_strcmp(widget_get_type(edit), "edit") ? edit : (void *)0;
@@ -131,6 +131,8 @@ static struct {
     widget_t *kb, *edit;
     unsigned pos, last;
 } ko;
+
+void kb_end_composition(void) { ko.last = 0; }
 
 int kb_hangul_click(widget_t *w) {
     if (!ko.kb || window_of(w) != ko.kb) return 0;
@@ -144,7 +146,7 @@ int kb_hangul_click(widget_t *w) {
         key = 0;
     else if (key < 0x3131 || key > 0x3163)
         return 0;
-    widget_t *edit = box();
+    widget_t *edit = kb_edit();
     if (!edit) return 0;
     unsigned at = edit_get_cursor(edit);
     const unsigned *text = widget_get_text(edit);
@@ -167,7 +169,7 @@ int kb_hangul_click(widget_t *w) {
         bytes[3 * i + 1] = (char)(0x80 | (out[i] >> 6 & 63));
         bytes[3 * i + 2] = (char)(0x80 | (out[i] & 63));
     }
-    if (!input_method_commit_text(input_method(), bytes) && ko.kb && edit == box()) {
+    if (!input_method_commit_text(input_method(), bytes) && ko.kb && edit == kb_edit()) {
         ko.edit = edit;
         ko.pos = edit_get_cursor(edit);
         ko.last = (unsigned)out[n - 1];
@@ -175,7 +177,7 @@ int kb_hangul_click(widget_t *w) {
     return 1;
 }
 
-static void put(widget_t *edit, int at) {
+void kb_move_cursor(widget_t *edit, int at) {
     edit_set_cursor(edit, (unsigned)at);
     /* or the next key replaces what focus selected */
     edit_set_select(edit, (unsigned)at, (unsigned)at);
@@ -200,11 +202,11 @@ static int hold_due(const void *info) {
         return 8;
     }
     kc.timer = 0;
-    widget_t *edit = box();
+    widget_t *edit = kb_edit();
     if (!edit) return 0;
     kc.sliding = 1;
     fade(kc.kb, KB_FADE);
-    put(edit, (int)edit_get_cursor(edit));
+    kb_move_cursor(edit, (int)edit_get_cursor(edit));
     return 0;
 }
 
@@ -225,6 +227,7 @@ static int slide(void *kb, event_t *event) {
     if (type == EVT_POINTER_UP_BEFORE && kb == kb_wheel_win && row == 4) leave_strip();
     if (type == EVT_DESTROY && kb == kb_wheel_win) kb_wheel_win = kb_focus = page = strip = 0;
     if (type == EVT_DESTROY && kb == ko.kb) ko.kb = 0;
+    if (type == EVT_DESTROY) typing_closed(kb);
     if (kb != kc.kb) return 0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
         int x = I(event, EVENT_X);
@@ -232,13 +235,13 @@ static int slide(void *kb, event_t *event) {
             kc.x = x;
             return 0;
         }
-        widget_t *edit = box();
+        widget_t *edit = kb_edit();
         int by = (x - kc.x) / KB_STEP_PX;
         if (edit && by) {
             const unsigned *text = widget_get_text(edit);
             int at = (int)edit_get_cursor(edit) + by, n = text ? (int)wide_len(text) : 0;
             kc.x += by * KB_STEP_PX;
-            put(edit, at < 0 ? 0 : at > n ? n : at);
+            kb_move_cursor(edit, at < 0 ? 0 : at > n ? n : at);
         }
         return STOP;
     }

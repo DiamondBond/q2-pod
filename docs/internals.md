@@ -2546,6 +2546,12 @@ Card apps (`patch/addon.c`, apps on the card that Q2 Pod knows only by their fol
 
 **Windows.** An app can keep a long list to a window of it at a time instead (the `window` word, below): a card app such as Jellyfin sends a window of a few `pages` replies, the last ending with a **Next page** row instead of a cursor, and a later window's first reply starting with **Previous page**. A row of kind `page` has a cursor of the level's own list as its context (empty: the list's start, no argument sent); a press asks for the list from it (`page_to`: the list's own arguments up to `base` and that cursor) **in the level's place**, not as a level over it, so Back leaves the list instead of stepping back through its windows, and the firmware holds at most one window, which Back from a deeper level asks for alone. uri `prev` slides the window in from the left and selects its last row once its pages are in; any other uri (the app sends `next`) slides it in from the right and selects row 1, the row after its Previous page (past a Search and a Sort row kept as rows, under a theme without a title bar). A page row is a plain list row with an empty subtitle: `row`'s usual path, so in a list drawn with covers it is 78 px with the cover's room empty when a row of its uri has a cover, else a plain row's height, as the trailing row. Without the word an app pages as before (up to 500 rows, then More…).
 
+### Card keyboard input
+
+With the `typing` capability, a running input app that declares both `root=1` and `typing=1` can send keystrokes to the player’s on-screen keyboard. [`patch/typing.c`](../patch/typing.c) opens `/run/q2-typing` as a Unix datagram socket with mode `0600` while the keyboard is on top, the screen is lit and unlocked, and an edit has focus. Closing or covering the keyboard, changing fields or stopping the app drops the socket and any queued keys.
+
+Connect on key down and send one byte per datagram. Printable ASCII (32–126) goes through the keyboard’s input method. The other accepted bytes are Home (1), Left (2), End (5), Right (6), Backspace (8), Done (13) and Cancel (27). Keep the same connection for repeats and stop on disconnect so a held key cannot follow focus to another field. A missing socket means no field is accepting text.
+
 ### App capabilities
 
 Every Streaming scan writes `/tmp/q2-addon.caps` (`ADDON_CAPS`), so a stale or half-written file never outlives the next scan: one line of words, the card-app features this firmware has, as a set (an app tests for a word, and order means nothing). Firmware without a feature lacks its word. `/tmp` is empty after every reboot and firmware update, so the file always describes the running firmware. Older firmware never writes it, so an app that finds no file knows it is on older firmware and falls back.
@@ -2727,6 +2733,7 @@ Without `row`, a menu app appears in **Streaming**. See **Rows** below for place
 | Network and startup | `wifi=0`, `wifi=1`, `bt=1`, `row=network` | See Wi-Fi apps, Bluetooth apps, Network rows and An app that never uses the network below. |
 | Full screen and sound | `game=1`, `audio=1`, `audio=2`, `gameview=1`, `takeover=1` | See Card games below and [boot behaviour](boot.md#apps-that-take-over-the-device). |
 | Services | `player=1`, `needs=`, `root=1` | See Player, Needed apps and Card apps without root below. |
+| Text input | `typing=1` with `root=1` | See [Card keyboard input](#card-keyboard-input). |
 | Listening history and credentials | `scrobble=0`, `secrets=1` | See [Scrobbling](#scrobbling). |
 
 **Icons.** The folder can also hold `icon.png` (52 px) and `icon-40.png` (40 px), each at most 128 px either way (`ART_MAX`: demo decodes it whole, so a larger one, or one whose size can't be read, is not used): Streaming's row shows the 40 px icon 1:1, else the other scaled down, else the shared `stream_app` (`addon_icon`); a row on Library's Apps or Games page has none; in the Minimal theme it greys as Streaming's own icons do (`addon_is_icon` in `ringnav_image_add`), and Classic keeps its colours. Home uses an optional `pane.png` for the app on either Shortcut or Pinned App (Home's pane, above).

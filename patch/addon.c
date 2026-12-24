@@ -122,7 +122,7 @@
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
     "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold "       \
     "source nowplaying "                                                                           \
-    "covers cjkcustom coverat options playernow"
+    "covers cjkcustom coverat options playernow typing"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
@@ -168,6 +168,7 @@ typedef struct {
     int wifi_hold; /* .state's wifi_hold=1: hold Smart Wi-Fi on while running */
     int source;    /* q2app's source=1: Now Playing's source when it plays (source.c) */
     int seek;      /* q2app's seek=1: its Now Playing scrubs, sending S and the ms (source.c) */
+    int typing;    /* q2app's typing=1: keys for the open keyboard (typing.c) */
 } app_t;
 enum { ROW_STREAMING, ROW_GAMES, ROW_LIBRARY, ROW_NETWORK }; /* as addon_scan's rows[] names them */
 
@@ -281,6 +282,7 @@ static void slots_read(void) {
         a->view = number(raw, "gameview") == 1;
         a->hidden = number(raw, "hidden") == 1;
         a->root = number(raw, "root") == 1;
+        a->typing = a->root && number(raw, "typing") == 1;
         a->takeover = number(raw, "takeover") == 1;
         a->player = number(raw, "player") == 1;
         a->source = number(raw, "source") == 1;
@@ -1764,11 +1766,15 @@ void addon_poll(void) {
     addon_wifi_poll();
     addon_playing_poll();
     int player = 0; /* an app with player=1 launched or restarting: the state is kept */
-    for (int i = 0; i < ap.n; ++i)
+    int typing = 0;
+    for (int i = 0; i < ap.n; ++i) {
+        if (ap.a[i].typing && ap.a[i].launched) typing = 1;
         if (ap.a[i].player && (ap.a[i].launched || ap.a[i].restart)) {
             player = 1;
             if (ap.a[i].launched) addon_player_ask(i, ap.a[i].id);
         }
+    }
+    typing_poll(typing);
     addon_player_poll(player);
     /* the status bar picks its icon as it paints (bar_sync): an app starting, stopping or changing
      * its bar= repaints nothing else, so the bar is repainted when the icon changes */

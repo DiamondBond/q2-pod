@@ -35,6 +35,7 @@ Use one `key=value` per line. The scanner reads the first 510 bytes. Keep the ma
 | Placement | `row=streaming` (default), `library`, `games` or `network`. A game defaults to Games. `hidden=1` omits the row. |
 | Menu | `name=` sets the title, `search=` the search hint, `qr=1` opens a pairing page and `stop=0` hides Stop. |
 | Startup | Omit `wifi` for on-demand network use. `wifi=0` means offline. `wifi=1` follows the Wi-Fi link. `bt=1` follows Bluetooth and takes precedence. `needs=a,b` lists up to four dependency ids. |
+| Text input | An input app with `root=1` and `typing=1` can send [keystrokes to the open keyboard](internals.md#card-keyboard-input). |
 | Playback | `source=1` with optional `seek=1` for your own audio, `player=1` to follow and control the player, `more=<op> <title>` for your queue’s menu, `goto=1` for album and artist actions, `favdir=` for synced favourites. |
 | Full screen | `game=1` launches the executable directly. `audio=1`, `audio=2` and `gameview=1` affect sound and keys. `takeover=1` exits the player and runs your executable as root. |
 | Services | `lang=1` identifies a language pack. `scrobble=0` excludes your songs from scrobbling. `secrets=1` with `root=1` can manage scrobbling credentials. |
@@ -89,6 +90,7 @@ Q2 Pod draws Cover Flow using the current theme. Send usable titles and actions 
 | `more`, `goto`, `fav` | Your queue’s menu, album and artist navigation, and favourite changes. |
 | `source`, `nowplaying` | Supply audio and open your source’s Now Playing page from an action. |
 | `player`, `playernow`, `input` | Control the Q2’s player, open its Now Playing page from an action or send input. |
+| `typing` | Send printable ASCII and editing keys to the active text box. |
 | `game`, `screen`, `gameview`, `seen`, `dim`, `takeover` | Full-screen game, full-screen row, media keys and Now Playing, external input activity, dimming and [takeover](boot.md#apps-that-take-over-the-device). |
 | `audio`, `audio2`, `volume` | Own the output, request it temporarily, or control game volume. |
 

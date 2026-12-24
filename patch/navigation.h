@@ -1086,6 +1086,10 @@ extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing
 void kb_wheel_key(unsigned key);
 void kb_wheel_exit(void);
 void kb_wheel_paint(widget_t *w, canvas_t *canvas);
+widget_t *kb_edit(void);
+void kb_move_cursor(widget_t *edit, int at);
+void kb_end_composition(void);
+void typing_closed(widget_t *kb); /* typing.c */
 int kb_hangul_click(widget_t *w);
 int hangul_step(int prev, int key, int out[2]);
 void kb_open(widget_t *win);
