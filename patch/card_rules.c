@@ -52,7 +52,7 @@ static const char *const pages[] = { "playing_page", "saverscreen_page", "home_p
  * picture's number (0: refused), url its name. vol_px: volume font's px, 0 none. All zero: no
  * rules. */
 static struct {
-    unsigned char flags[ROWS], font[ROWS], page, arts, art[24], shown, vol_px;
+    unsigned char flags[ROWS], font[ROWS], align[ROWS], page, arts, art[24], shown, vol_px;
     short box[ROWS][4], secs;
     char words[ROWS - HOME][41], url[sizeof ART_URL];
     unsigned slot, ink[ROWS];
@@ -168,6 +168,19 @@ void card_rule_line(const char *q) {
         if (card_whole(w[2], n[2], v) && v[0] >= 8 && v[0] <= 28) cr.vol_px = (unsigned char)v[0];
         return;
     }
+    if (k == 3 && is(w[0], n[0], "align")) {
+        unsigned a = is(w[2], n[2], "left")     ? 1
+                     : is(w[2], n[2], "center") ? 2
+                     : is(w[2], n[2], "right")  ? 3
+                                                : 0;
+        unsigned i = 0;
+        if (!a) return;
+        while (i < ROWS && (rows[i].page + 1 != cr.page || !(rows[i].acts & CR_FONT) ||
+                            !is(w[1], n[1], rows[i].name)))
+            ++i;
+        if (i < ROWS) cr.align[i] = (unsigned char)a;
+        return;
+    }
     if (k == 3 && is(w[0], n[0], "homeart")) {
         if (card_whole(w[1], n[1], v)) homeart(w[2], n[2], v[0]);
         return;
@@ -220,7 +233,7 @@ void card_rules_clear(void) {
 int card_rules_used(void) {
     st.card_rules = cr.vol_px || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
-        if (cr.flags[i] | cr.font[i]) st.card_rules |= 1 << rows[i].page;
+        if (cr.flags[i] | cr.font[i] | cr.align[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
     return st.card_rules | card_home;
 }
@@ -404,9 +417,9 @@ void card_rules_apply(widget_t *win, int page) {
     for (unsigned i = 0; i < ROWS; ++i) {
         if (i == VOL_BAR || i == LYRICS || i == VIS || (shared && i < DOTS)) continue;
         unsigned f = cr.flags[i];
-        int px = cr.font[i];
+        int px = cr.font[i], al = cr.align[i];
         widget_t *w =
-            (f || px) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
+            (f || px || al) && rows[i].page == page ? widget_lookup(win, rows[i].name, 1) : (void *)0;
         if (!w) continue;
         if (i == DOTS) {
             apply_dots(win, w, shared);
@@ -443,6 +456,11 @@ void card_rules_apply(widget_t *win, int page) {
             widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, bottom - h), ww, h);
         }
         font(w, px);
+        if (al) {
+            static const char *const aligns[] = { "left", "center", "right" };
+            widget_set_prop_str(w, "style:normal:text_align_h", aligns[al - 1]);
+            widget_set_prop_str(w, "style:disable:text_align_h", aligns[al - 1]);
+        }
         /* A label over playing.png can have a different background from the page. */
         if (f & CR_COLOR) text_ink(w, cr.ink[i], INK_BUTTON);
         if (f & (CR_MOVE | CR_SIZE) && rows[i].acts & CR_SHOW) widget_set_visible(w, 1, 0);
