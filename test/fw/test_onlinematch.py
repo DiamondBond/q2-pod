@@ -159,6 +159,7 @@ def body(fw, s):
     (b'[00:01.00 Mix : A\nSung', b'Sung'),                                    # an unclosed stamp is text
     (b'[00:01.00 Sung\nx', b'[00:01.00 Sung\nx'),
     (b'[', b'['), (b'[1', b'[1'),
+    (b'[00:01.00] Mix : A\n[00:02.00] And I will wait', b'[00:02.00] And I will wait'),  # a one-letter word is no colon
 ])
 def test_opening_credits(fw, s, kept):
     assert body(fw, s) == kept

@@ -441,6 +441,30 @@ def test_the_lyrics_follow_the_speaker_s_place_in_the_song(fw):
     assert place(fw) == (1, 0)
 
 
+def test_the_lyrics_clock_is_the_speaker_s_while_one_plays(fw):
+    tap, clock = Tap(fw), fw.fn('lyrics_now', C.c_int)
+
+    def playtime(sec, total, *_):
+        C.c_int.from_address(sec).value = 32
+    fw.mock('player_playtime_and_length', playtime)
+    tap.app(state=CAST_ON, spk=20, id=7, pos_id=7, pos_ms=30000, pos_run=0)
+    own = range(32000, 33000 + 250)  # the Q2's own second, and at most a poll past it
+    assert clock() in own  # no speaker yet
+    tap.poll()
+    assert clock() == 30000
+    tap.app(state=CAST_OFF)
+    tap.poll()
+    assert clock() in own
+
+
+def test_the_lyrics_follow_the_q2_again_once_the_speaker_has_stopped(fw):
+    tap = Tap(fw)
+    tap.shown(state=CAST_ON, spk=20, id=7, pos_id=7, pos_ms=30000, pos_at=NOW, pos_run=0)
+    assert place(fw) == (1, 30000)
+    tap.shown(state=CAST_OFF)  # its last place stays in the file
+    assert place(fw) == (0, -1)
+
+
 # Now Playing's ⋯ row.
 def test_the_row_names_the_speaker_while_one_plays(fw):
     tap, more = Tap(fw), More(fw)

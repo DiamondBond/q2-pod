@@ -2395,6 +2395,16 @@ def test_a_turn_takes_the_lyrics_a_line_a_ticks_worth_and_holds_them(fw, ui, mcl
     assert lyr.settle() == taken - (detents + 1) * SLOT
 
 
+def test_a_turn_back_takes_the_followed_lyrics_as_a_turn_on_does(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=85)
+    assert lyr.settle() == centre(8)
+    detents = O['LYRIC_PUSH_DETENTS']
+    wheel[0].value = detents * O['WHEEL_TICK_UNITS']
+    lyr.poll(1)
+    assert lyr.settle() == centre(8) - detents * SLOT and st.lyric_held == 1
+
+
 # A scrub (Centre) on the lyrics page takes the wheel as ticks: the lyrics give it up, unmoved, and take it back when
 # the scrub ends. They held it raw before, and their first turn ended the scrub.
 def test_a_scrub_on_the_lyrics_page_has_the_wheel_until_it_ends(fw, ui, mcl, st, wheel):
@@ -2412,6 +2422,17 @@ def test_a_scrub_on_the_lyrics_page_has_the_wheel_until_it_ends(fw, ui, mcl, st,
     st.scrub = 0
     lyr.poll(1)
     assert raw.value == 1
+
+
+def test_a_scrub_s_ticks_on_the_lyrics_page_move_its_target_and_no_lyrics(fw, ui, mcl, st):
+    """docs/changelog.md, 1.8.3: the first turn ended the scrub."""
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home, tick = lyr.settle(), fw.fn('np_lyrics', C.c_int, C.c_uint)
+    st.scrub = 1
+    assert tick(KEY_NEXT) == tick(KEY_PREV) == 0 and st.scrub == 1 and st.lyric_held == 0 and lyr.settle() == home
+    st.scrub = 0
+    assert tick(KEY_NEXT) == 1
 
 
 def test_a_small_turn_only_nudges_and_springs_back_still_following(fw, ui, mcl, st, wheel):
@@ -2799,6 +2820,18 @@ def test_a_new_track_shows_the_name_again_and_the_page_going_stops_it(fw, ui, mc
     st.bc_repaint = ui.timer_add(0, 0, 0)
     ui.emit(big.win, O['EVT_DESTROY'], 0)
     assert ui.due('bc_fade') == [] and st.bc_repaint == 0 and st.ref('bc', 2).value is None
+
+
+def test_the_full_screen_art_names_each_new_song_as_the_player_goes_on(fw, ui, mcl, st):
+    """docs/ipod.md: the name and its shade show again for each new song while the page is open."""
+    theme(fw, st, CLASSIC)
+    big, ui_pass = Big(fw, ui, mcl, st), fw.fn('ringnav_sleep', C.c_int, C.c_void_p)
+    ui.run_all('bc_fade')
+    ui_pass(None)
+    assert big.opacity[big.title][-1] == 0 and not ui.due('bc_fade')  # the same song: the art alone
+    mcl.pos += 1
+    ui_pass(None)
+    assert big.opacity[big.title][-1] == big.opacity[big.shade][-1] == 255 and len(ui.due('bc_fade')) == 1
 
 
 def clears_glass(x, y, w, h):
