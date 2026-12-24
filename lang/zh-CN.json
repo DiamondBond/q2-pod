@@ -33,6 +33,7 @@
   "bluetoothText": "支持 AirPods 耳机柄控制、入耳检测和双向音量调节。蓝牙和有线输出分别记忆音量。",
   "podcasts": "播客与有声书",
   "podcastsText": "播客和 {1} 有声书可从上次停止的位置继续播放。收听存储卡上的播客时，下一曲键快进 30 秒，上一曲键后退 15 秒。支持将播放记录提交到 Last.fm 或 ListenBrainz。",
+  "browsePlayers": "浏览播放器",
   "browseThemes": "浏览主题",
   "storeTitle": "在应用商店探索更多功能。",
   "storeText": "在 {1} 中通过 Wi-Fi 安装、更新和移除应用、游戏及主题。",

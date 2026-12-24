@@ -33,6 +33,7 @@
   "bluetoothText": "Controls a la tija dels AirPods, detecció de l’orella i ajust del volum en tots dos sentits. Les sortides Bluetooth i per cable conserven el volum per separat.",
   "podcasts": "Pòdcasts i audiollibres",
   "podcastsText": "Reprèn els pòdcasts i audiollibres {1} on els vas deixar. Als pòdcasts de la targeta, Següent avança 30 segons i Anterior retrocedeix 15 segons. Envia el registre d’escoltes a Last.fm o ListenBrainz.",
+  "browsePlayers": "Explora els reproductors",
   "browseThemes": "Explora els temes",
   "storeTitle": "Més opcions a l’App Store.",
   "storeText": "A {1} pots instal·lar, actualitzar i eliminar aplicacions, jocs i temes per Wi-Fi.",

@@ -33,6 +33,7 @@
   "bluetoothText": "AirPods-kuulokkeiden varsiohjaus, korvantunnistus ja kaksisuuntainen äänenvoimakkuuden säätö. Q2 muistaa Bluetoothin ja langallisen lähdön äänenvoimakkuudet erikseen.",
   "podcasts": "Podcastit ja äänikirjat",
   "podcastsText": "Podcastit ja {1}-äänikirjat jatkuvat siitä, mihin jäit. Kortilla olevissa podcasteissa Seuraava siirtää 30 sekuntia eteenpäin ja Edellinen 15 sekuntia taaksepäin. Lähetä kuuntelutiedot Last.fm- tai ListenBrainz-palveluun.",
+  "browsePlayers": "Selaa soittimia",
   "browseThemes": "Selaa teemoja",
   "storeTitle": "Lisää App Storesta.",
   "storeText": "Valikossa {1} voit asentaa, päivittää ja poistaa sovelluksia, pelejä ja teemoja Wi-Fi-yhteydellä.",

@@ -33,6 +33,7 @@
   "bluetoothText": "Betjening på stilken af AirPods, registrering i øret og lydstyrkekontrol i begge retninger. Q2 husker lydstyrken for Bluetooth og kabel hver for sig.",
   "podcasts": "Podcasts og lydbøger",
   "podcastsText": "Podcasts og lydbøger i {1}-format fortsætter, hvor du slap. I podcasts på kortet springer Næste 30 sekunder frem og Forrige 15 sekunder tilbage. Send din lyttehistorik til Last.fm eller ListenBrainz.",
+  "browsePlayers": "Se afspillere",
   "browseThemes": "Se temaer",
   "storeTitle": "Mere fra App Store.",
   "storeText": "I {1} kan du installere, opdatere og fjerne apps, spil og temaer via wi-fi.",

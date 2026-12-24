@@ -33,6 +33,7 @@
   "bluetoothText": "Vezérlés az AirPods szárával, fülérzékelés és kétirányú hangerőszabályzás. A Q2 külön tárolja a Bluetooth és a vezetékes kimenet hangerejét.",
   "podcasts": "Podcastok és hangoskönyvek",
   "podcastsText": "A podcastok és az {1} hangoskönyvek ott folytatódnak, ahol abbahagytad. A kártyán lévő podcastoknál a Következő 30 másodpercet előre, az Előző 15 másodpercet visszaugrik. Küldd el hallgatási előzményeidet a Last.fm vagy a ListenBrainz szolgáltatásnak.",
+  "browsePlayers": "Lejátszók böngészése",
   "browseThemes": "Témák böngészése",
   "storeTitle": "További lehetőségek az App Store-ban.",
   "storeText": "A {1} menüben Wi-Fi-n keresztül telepíthetsz, frissíthetsz és törölhetsz alkalmazásokat, játékokat és témákat.",

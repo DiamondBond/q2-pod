@@ -33,6 +33,7 @@
   "bluetoothText": "Commandes sur la tige des AirPods, détection du port et réglage du volume dans les deux sens. Les sorties Bluetooth et filaire gardent chacune leur volume.",
   "podcasts": "Podcasts et livres audio",
   "podcastsText": "Les podcasts et livres audio {1} reprennent là où vous les avez arrêtés. Pour les podcasts sur carte, Suivant avance de 30 s et Précédent recule de 15 s. Envoyez vos écoutes à Last.fm ou ListenBrainz.",
+  "browsePlayers": "Parcourir les lecteurs",
   "browseThemes": "Parcourir les thèmes",
   "storeTitle": "Encore plus sur l’App Store.",
   "storeText": "Dans {1}, installez, mettez à jour et supprimez des applis, des jeux et des thèmes par Wi-Fi.",

@@ -33,6 +33,7 @@
   "bluetoothText": "Obsługa przycisków na trzonkach AirPods, wykrywanie ucha i dwukierunkowe sterowanie głośnością. Q2 zapamiętuje osobne poziomy głośności dla Bluetooth i kabla.",
   "podcasts": "Podcasty i audiobooki",
   "podcastsText": "Podcasty i audiobooki {1} wznawiają się od miejsca przerwania. W podcastach na karcie przycisk Następny przesuwa o 30 sekund w przód, a Poprzedni o 15 wstecz. Wysyłaj historię odsłuchów do Last.fm lub ListenBrainz.",
+  "browsePlayers": "Przeglądaj odtwarzacze",
   "browseThemes": "Przeglądaj motywy",
   "storeTitle": "Więcej w App Store.",
   "storeText": "W {1} możesz przez Wi-Fi instalować, aktualizować i usuwać aplikacje, gry i motywy.",

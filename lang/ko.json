@@ -33,6 +33,7 @@
   "bluetoothText": "AirPods 스템 제어, 착용 감지와 양방향 음량 조절을 지원합니다. Bluetooth와 유선 출력의 음량을 각각 기억합니다.",
   "podcasts": "팟캐스트와 오디오북",
   "podcastsText": "팟캐스트와 {1} 오디오북은 듣던 곳부터 다시 재생합니다. 카드의 팟캐스트는 다음 버튼으로 30초 앞으로, 이전 버튼으로 15초 뒤로 이동합니다. 청취 기록을 Last.fm이나 ListenBrainz로 보낼 수 있습니다.",
+  "browsePlayers": "플레이어 둘러보기",
   "browseThemes": "테마 둘러보기",
   "storeTitle": "앱 스토어에서 더 많은 기능을 만나세요.",
   "storeText": "{1}에서 Wi-Fi로 앱, 게임, 테마를 설치하거나 업데이트하고 삭제할 수 있습니다.",

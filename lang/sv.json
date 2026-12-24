@@ -33,6 +33,7 @@
   "bluetoothText": "Styr med skaftet på AirPods, använd öronavkänning och justera volymen från båda enheterna. Volymen för Bluetooth och kabel sparas var för sig.",
   "podcasts": "Poddar och ljudböcker",
   "podcastsText": "Poddar och ljudböcker i {1}-format fortsätter där du slutade. I poddar på kortet hoppar Nästa 30 sekunder framåt och Föregående 15 sekunder bakåt. Skicka lyssningshistoriken till Last.fm eller ListenBrainz.",
+  "browsePlayers": "Bläddra bland spelare",
   "browseThemes": "Bläddra bland teman",
   "storeTitle": "Mer från App Store.",
   "storeText": "I {1} kan du installera, uppdatera och ta bort appar, spel och teman via wifi.",

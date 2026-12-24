@@ -33,6 +33,7 @@
   "bluetoothText": "支援 AirPods 耳機柄控制、入耳偵測和雙向音量調節。藍牙和有線輸出會分別記住音量。",
   "podcasts": "Podcast 與有聲書",
   "podcastsText": "Podcast 和 {1} 有聲書可從上次停止的位置繼續播放。收聽記憶卡上的 Podcast 時，下一首鍵可快轉 30 秒，上一首鍵可倒轉 15 秒。可將播放紀錄傳送至 Last.fm 或 ListenBrainz。",
+  "browsePlayers": "瀏覽播放器",
   "browseThemes": "瀏覽主題",
   "storeTitle": "在 App Store 探索更多功能。",
   "storeText": "在 {1} 中透過 Wi-Fi 安裝、更新和移除應用程式、遊戲及主題。",

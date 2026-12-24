@@ -33,6 +33,7 @@
   "bluetoothText": "Comenzi pe tija căștilor AirPods, detectarea purtării și reglarea volumului în ambele sensuri. Q2 memorează separat volumul pentru Bluetooth și cablu.",
   "podcasts": "Podcasturi și cărți audio",
   "podcastsText": "Podcasturile și cărțile audio {1} se reiau de unde ai rămas. La podcasturile de pe card, Următorul avansează 30 de secunde, iar Anteriorul revine cu 15 secunde. Trimite istoricul audițiilor către Last.fm sau ListenBrainz.",
+  "browsePlayers": "Vezi playerele",
   "browseThemes": "Vezi temele",
   "storeTitle": "Mai multe în App Store.",
   "storeText": "Din {1} poți instala, actualiza și elimina aplicații, jocuri și teme prin Wi-Fi.",

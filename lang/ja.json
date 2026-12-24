@@ -33,6 +33,7 @@
   "bluetoothText": "AirPods の軸を使った操作、装着検出、双方向の音量調整に対応。Bluetooth と有線の音量を別々に記憶します。",
   "podcasts": "ポッドキャストとオーディオブック",
   "podcastsText": "ポッドキャストと {1} 形式のオーディオブックは前回の続きから再生。カード上のポッドキャストでは次へボタンで 30 秒進み、前へボタンで 15 秒戻ります。再生履歴を Last.fm や ListenBrainz に送信できます。",
+  "browsePlayers": "プレーヤーを見る",
   "browseThemes": "テーマを見る",
   "storeTitle": "App Store でもっと便利に。",
   "storeText": "{1} から Wi-Fi 経由でアプリ、ゲーム、テーマのインストール、更新、削除ができます。",

@@ -33,6 +33,7 @@
   "bluetoothText": "Styr med stilken på AirPods, bruk øregjenkjenning og juster volumet fra begge enhetene. Bluetooth og kabel har hvert sitt lagrede volum.",
   "podcasts": "Podkaster og lydbøker",
   "podcastsText": "Podkaster og lydbøker i {1}-format fortsetter der du slapp. I podkaster på kortet hopper Neste 30 sekunder frem og Forrige 15 sekunder tilbake. Send lyttehistorikken til Last.fm eller ListenBrainz.",
+  "browsePlayers": "Se spillere",
   "browseThemes": "Se temaer",
   "storeTitle": "Mer fra App Store.",
   "storeText": "I {1} kan du installere, oppdatere og fjerne apper, spill og temaer via Wi-Fi.",
