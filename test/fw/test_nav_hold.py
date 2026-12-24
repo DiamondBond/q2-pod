@@ -3193,6 +3193,30 @@ def test_a_hold_on_homes_cover_flow_row_opens_displays_cover_flow_page(hold, rec
     assert seen == opened and hold.menu() is None
 
 
+@pytest.mark.parametrize('sel, shown', [(0, (0, 1)), (1, (1, 0))])
+def test_a_hold_edits_only_the_selected_home_shortcut_or_pin(hold, ui, fw, st, sel, shown):
+    Config(fw, SHORTCUT=6, PINNED_APP=b'@games')  # both rows open Games
+    st('settings_read').value = 0
+    hold.songs_page('home_page', range(2), sel=sel, showlist=False)
+    for item, name in zip(ui.kids(hold.list), ('img_rockbox', 'img_pinned')):
+        ui.nodes[ui.kids(item)[0]].name = name
+
+    def display(ctx):
+        win = ui.window('display_page')
+        ui.nodes[ui.child(win, 'scroll_view')].name = 'scroll_view_display'
+        fw.fn('ringnav_display', C.c_int, C.c_void_p, C.c_void_p)(win, ctx)
+
+    ui.routes['systemset/display_page'] = display
+    assert hold.hold() == STOP
+    release = C.create_string_buffer(0x40)
+    struct.pack_into('<i', release, EVENT_KEY, KEY_PLAY)
+    assert fw.fn('ringnav', C.c_int, C.c_void_p, C.c_void_p)(None, release) == STOP
+    view = ui.lookup(ui.top(), 'scroll_view_display', 1)
+    ui.click(ui.kids(ui.find(view, 'None'))[0])
+    assert ui.top() == hold.page
+    assert (fw.fn('ipod_home_shown', C.c_int)(), fw.fn('pinned_shown', C.c_int)()) == shown
+
+
 @pytest.mark.parametrize('image', ('img_library', 'img_localmusic'))
 def test_a_hold_on_homes_library_row_opens_update_library(hold, recs, ui, image):
     hold.songs_page('home_page', [recs(), recs()], sel=1, showlist=False)
