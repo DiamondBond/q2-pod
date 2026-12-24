@@ -77,10 +77,11 @@ static void land_shelf(unsigned *d, int pitch, int ms, const land_t *L) {
  * clear, for Centred's own ground to show there. The face as coverflow_flip_render draws it, a
  * column at a time in 1/256 px: its left and right edges are upright, so each column's top and
  * bottom lie on the lines between them, u by one divide (u h is linear across, h being 1 / depth),
- * nearest texel, coverage at the ends and edges. The texture's first column is on the screen's
- * left for either face (the back's left is the front's right). The reflection, the front's only,
- * mirrors each column about its bottom, as slant_render's, its alpha growing with the turn to
- * slant_render's at the lean. test/coverflow.py */
+ * the back's nearest texel, the front's blended (texel_line), coverage at the ends and edges. The
+ * texture's first column is on the screen's left for either face (the back's left is the front's
+ * right). The reflection, the front's only, mirrors each column about its bottom, as
+ * slant_render's, its alpha growing with the turn to slant_render's at the lean.
+ * test/coverflow.py */
 int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int *veil) {
     int np = ms - L->np_at, side = L->to[2], rows = FLIP_H + L->top;
     int landed = ms >= L->len, opaque = np < 0 && !(landed && L->flat);
@@ -129,16 +130,19 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
         int in = L->inset && !back ? h * L->inset[col] / (ART_SIZE * 256) : 0; /* a corner's */
         int fade = h * SLANT_REFLECT_PCT / 100, end = ra ? y1 + fade : y1 - in, a0 = y0 + in;
         int y = a0 >> 8 < 0 ? 0 : a0 >> 8, last = (end - 1) >> 8, a1 = y1 - in;
+        unsigned line[ART_SIZE + 1]; /* the front's column, blended: the art is larger than it */
+        if (!back) texel_line(line, t, 1, aw, (s * ((b1 - t1) >> 4) / (h >> 4)) * aw >> 4);
         for (; y <= last && y < rows; ++y) {
             int p = y << 8, f0 = p > a0 ? p : a0, f1 = p + 256 < a1 ? p + 256 : a1;
             int r0 = p > y1 ? p : y1, r1 = p + 256 < end ? p + 256 : end, wf = 0, wr = 0;
             unsigned fc = 0, rc = 0, *o = d + y * pitch + x;
             if (f1 > f0) { /* the face's, its rows a step apart */
-                fc = t[texel_row(p, y0, step, ah) * aw + col];
+                fc = back ? t[texel_row(p, y0, step, ah) * aw + col]
+                          : texel_down(line, ((p + 128 - y0) >> 4) * step >> 4);
                 wf = fc >> 24 ? (f1 - f0) * cx >> 8 : 0;
             }
             if (r1 > r0) { /* the reflection's, as far under the bottom as the texel is above it */
-                rc = t[(ah - 1 - texel_row(p, y1, step, ah)) * aw + col];
+                rc = line[ah - 1 - texel_row(p, y1, step, ah)];
                 wr = (r1 - r0) * (ra * (fade - ((r0 + r1) >> 1) + y1) / fade) >> 8;
                 wr = wr * cx >> 8;
             }

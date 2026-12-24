@@ -209,7 +209,9 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
         /* Full pixels up to the next edge or opaque span share one brightness. */
         int run = final < last ? final : last;
         if (y < solid_top && solid_top < run) run = solid_top;
-        if (whole) {
+        if (cf_lift_hz) { /* back_cover's, whole: tex a texel_line */
+            for (; y < run; ++y, v += step) put(d + y * pitch, texel_down(tex, v), 256);
+        } else if (whole) {
             for (; y < run; ++y, v += step) put(d + y * pitch, tex[v >> 16], 256);
         } else {
             for (; y < run; ++y, v += step)
@@ -326,6 +328,17 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
     if (!back_pose(f, t, &p, tex)) draw_posed(f, &p, side, tex);
 }
 
+/* tex's column at x (1/256 texel, the first's centre at 128) into line, blended from the columns
+ * either side: a texel's neighbours are across apart in tex, a column's texels down apart. The last
+ * is there twice, for texel_down's read past it. */
+void texel_line(unsigned line[ART_SIZE + 1], const unsigned *tex, int across, int down, int x) {
+    x = x < 128 ? 0 : x > ART_SIZE * 256 - 128 ? (ART_SIZE - 1) * 256 : x - 128;
+    const unsigned *a = tex + (x >> 8) * across, *b = x & 255 ? a + across : a;
+    for (int y = 0; y < ART_SIZE; ++y, a += down, b += down)
+        line[y] = texel_mix(*a, *b, (unsigned)x & 255);
+    line[ART_SIZE] = line[ART_SIZE - 1];
+}
+
 /* A cover whose near and far edges have left its pose, between xl and xr (1/16 px right of the
  * centre line), its height hl to hr (1/256 px) straight across; the shorter edge is the far one. */
 void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
@@ -340,10 +353,13 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
         int k = cf_texel(left ? xr - xl - dx : dx, xr - xl, q);
         k = left ? ART_SIZE - 1 - k : k;
         const unsigned *t = tex + k * ART_SIZE;
-        /* Only padding is clear. Tint it for Centred's return without changing the shelf's copy. */
-        unsigned line[ART_SIZE];
-        if (bar && (!t[0] || !t[ART_SIZE - 1])) {
-            for (int y = 0; y < ART_SIZE; ++y) line[y] = t[y] ? t[y] : bar;
+        unsigned line[ART_SIZE + 1];
+        if (cf_lift_hz) { /* the way back's, larger than its texels */
+            float u = left ? 1 - p : p, s = u * (float)q / (256 * (1 - u) + u * (float)q);
+            texel_line(line, tex, ART_SIZE, 1, (int)((left ? 1 - s : s) * (ART_SIZE * 256) + .5f));
+            /* Only padding is clear. Tint it for Centred's return without changing the shelf's
+             * copy. */
+            for (int y = 0; bar && y <= ART_SIZE; ++y) line[y] = line[y] ? line[y] : bar;
             t = line;
         }
         column(f, col, t, (int)((float)hl + (float)(hr - hl) * p), bright, cf_inset[k]);

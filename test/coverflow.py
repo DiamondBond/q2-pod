@@ -1612,6 +1612,20 @@ static void land_geometry_flat(void) {
    and its reflection over alpha 0, the veil going; from the end, slant_render's art exactly, on
    either paper. The back reads as the panel did all the while it shows, the front as the art. */
 void slant_render(unsigned *, int, int, int, const unsigned *, int, unsigned);
+/* A texel that changes fast from one to the next, red across and green down. */
+static double wave(double at) { return 128 + 100 * sin(at * .9); }
+static unsigned wavy(int x, int y) { return 0xff000000u | (unsigned)wave(x) << 16 | (unsigned)wave(y) << 8; }
+/* Whether p is wavy's bilinear stretch to side x side at x, y. */
+static int blended(unsigned p, int x, int y, int side) {
+    int at[2] = { x, y }, ok = 1;
+    for (int i = 0; i < 2; ++i) {
+        double u = (at[i] + .5) * 160 / side - .5;
+        int a = u < 0 ? 0 : (int)u, b = u < 0 || a > 158 ? a : a + 1;
+        double want = (int)wave(a) + ((int)wave(b) - (int)wave(a)) * (u < 0 ? 0 : u - a);
+        ok &= fabs((int)(p >> (16 - 8 * i) & 255) - want) <= 6;
+    }
+    return ok;
+}
 static void land_frames(void) {
     enum { W = 375, H = 294, S = 178, REFL = (178 * 22 + 99) / 100 };
     static unsigned f[W * H], shelf[W * H], back[285 * 294], front[160 * 160], sback[285 * 294], sfront[160 * 160], want[S * (S + REFL)];
@@ -1749,6 +1763,11 @@ static void land_frames(void) {
             if (in) assert(abs((int)R(v) - (x - 83) * 160 / FS) <= 1 && abs((int)G(v) - (y - 12) * 160 / FS) <= 1);
         }
     }
+    /* the cover, smaller than the art, blended between its texels, not some of them repeated */
+    for (int i = 0; i < 160 * 160; ++i) whole[i] = wavy(i % 160, i / 160);
+    land_frame(c, W, 400, &C, box, &veil);
+    for (int y = 0; y < FS; ++y) for (int x = 0; x < FS; ++x) assert(blended(c[(12 + y) * W + 83 + x], x, y, FS));
+    for (int i = 0; i < 160 * 160; ++i) whole[i] = 0xff000000u | (unsigned)(i % 160) << 16 | (unsigned)(i / 160) << 8;
     /* ... even with Now Playing's fade as late as the end */
     land_t end = C;
     end.np_at = 400, end.np_ms = 0;
@@ -1895,6 +1914,16 @@ static void classic_light_shelf(void) {
 #define G(x, y) g[(y) * PITCH + (x)]
     assert(G(21, 31) == colours[3] && G(21, 30 + 176) == colours[3] && G(19, 120) != colours[3]);
     assert(G(196, 120) == colours[3] && G(196, 30 + 8) != colours[3]); /* the far edge shorter: SLANT_FAR */
+    /* its texels blended, none repeated, across and down */
+    static unsigned waves[160 * 160];
+    for (int i = 0; i < 160 * 160; ++i) waves[i] = wavy(i / 160, i % 160);
+    const unsigned *centre = ring[3];
+    ring[3] = waves;
+    coverflow_render(g, PITCH, 0, ring);
+    ring[3] = centre;
+    int repeats = 0;
+    for (int i = 0; i < 140; ++i) repeats += G(40 + i, 120) == G(41 + i, 120) || G(100, 50 + i) == G(100, 51 + i);
+    assert(repeats <= 3);
     cf_back_test(1, 550, 20, 30);
     memcpy(g, f, sizeof g), coverflow_render(g, PITCH, 0, ring); /* f's guard pixels */
     assert(memcmp(f, g, sizeof f));
@@ -8586,14 +8615,19 @@ static void centred_landing(void) {
             int in = x >= left && x < left + side && y >= top && y < top + side;
             int v = in ? (y - top) * 160 / side : 0;
             if (!in) assert(p == (!full && y < 26 ? 0xff777777u : GROUND_BGRA));
-            else { /* the texel there, or one beside it (nearest) */
-                int u = (x - left) * 160 / side, ok = 0;
+            else { /* between the texel there and those beside it, or a wide cover's bar */
+                int u = (x - left) * 160 / side, lo[3] = { 255, 255, 255 }, hi[3] = { 0 }, bar = 0;
                 for (int dv = -1; dv <= 1; ++dv) for (int du = -1; du <= 1; ++du)
                     if (v + dv >= 0 && v + dv < 160 && u + du >= 0 && u + du < 160) {
-                        unsigned t = tex[(v + dv) * 160 + u + du]; /* 0: a wide cover's bar */
-                        ok |= p == (t ? t : GROUND_BGRA);
+                        unsigned t = tex[(v + dv) * 160 + u + du];
+                        bar |= !t;
+                        for (int c = 0; t && c < 3; ++c) {
+                            int b = (int)(t >> 8 * c & 255);
+                            lo[c] = b < lo[c] ? b : lo[c], hi[c] = b > hi[c] ? b : hi[c];
+                        }
                     }
-                assert(ok);
+                for (int c = 0; c < 3 && !(bar && p == GROUND_BGRA); ++c)
+                    assert((int)(p >> 8 * c & 255) >= lo[c] && (int)(p >> 8 * c & 255) <= hi[c]);
             }
         }
         assert(screen[(top + side / 2) * 375 + 187] != GROUND_BGRA);

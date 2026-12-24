@@ -292,6 +292,10 @@ static int home_image(widget_t *row, const char *name) {
 int home_hold_row(widget_t *row) {
     if (home_image(row, "img_cover_flow"))
         display_open((void *)DISPLAY_COVERFLOW, 0);
+    else if (home_image(row, "img_rockbox"))
+        display_open((void *)DISPLAY_SHORTCUT, 0);
+    else if (home_image(row, "img_pinned"))
+        display_open((void *)DISPLAY_PINNED, 0);
     else if (home_image(row, "img_library") || home_image(row, "img_localmusic"))
         navigator_to("updatemusic_page");
     else
