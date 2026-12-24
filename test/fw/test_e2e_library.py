@@ -120,7 +120,7 @@ class Disk:
         if 'r' in mode and path not in self.files:
             return 0
         f = self.handle()
-        self.handles[f] = [path, 0, b'' if 'w' in mode else None]
+        self.handles[f] = [path, 0, b'' if 'w' in mode else self.files.setdefault(path, b'') if 'a' in mode else None]
         return f
 
     def fread(self, out, size, count, f, *_):
