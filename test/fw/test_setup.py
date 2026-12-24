@@ -1475,6 +1475,21 @@ def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
     assert len(q.fw.calls('stock_reboot_trampoline')) == 2
 
 
+@pytest.mark.parametrize('pod, ipod, header', [(b'REDUCEMOTION=1\n', b'CLASSIC_NP=2\n', '51325331454503f4'), (b'TITLEENDS=1\n', b'', '51325331c66af658'),
+                                               (b'KBFULL=1\n', b'', '5132533106266eb0'), (b'KBLAYOUT=21\n', b'', '513253313df9bc99'),
+                                               (b'STEREOWIDTH=7\nSURROUND=1\n', b'', '513253312bffefe5')])
+def test_an_export_from_2_0_8_still_opens(saved, pod, ipod, header):
+    q, _ = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'[IPOD]\n', pod + b'[IPOD]\n' + ipod)
+    q.tap('Export Settings')
+    # 2.0.8's export of these preferences has the same slots, under the header it gave them.
+    files[BACKUP] = bytes.fromhex(header) + files[BACKUP][8:]
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert set((pod + ipod).splitlines()) <= set(files[CONFIG].splitlines())
+
+
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
     q, said = saved
     files = q.flash.files
