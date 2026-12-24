@@ -365,10 +365,18 @@ html:lang(ar) { letter-spacing: normal; }
 
   <details id="players" class="players">
     <summary class="browse">
-      <svg aria-hidden="true" width="57" height="18" viewBox="0 0 57 18">
-        <path fill="#4c92dc" d="M0 2h3v14H0zM15 2v14L4 9z"/>
-        <path fill="#ffb344" d="M22 0v18L37 9z"/>
-        <path fill="#61bda8" d="M54 2h3v14h-3zM42 2v14l11-7z"/>
+      <svg aria-hidden="true" width="57" height="26" viewBox="0 0 57 26">
+        <defs>
+          <g id="mini-q2">
+            <rect width="15" height="24" rx="3"/>
+            <rect x="1.5" y="1.5" width="12" height="10" rx="1.5" fill="#161617"/>
+            <circle cx="7.5" cy="18" r="4.25" fill="#fff"/>
+            <circle cx="7.5" cy="18" r="1.5"/>
+          </g>
+        </defs>
+        <use href="#mini-q2" fill="#4c92dc" transform="translate(3 1) rotate(-12 7.5 18)"/>
+        <use href="#mini-q2" fill="#ffb344" x="21"/>
+        <use href="#mini-q2" fill="#61bda8" transform="translate(39 1) rotate(12 7.5 18)"/>
       </svg>
       <span data-t="browsePlayers">Browse players</span>
     </summary>
