@@ -3644,6 +3644,25 @@ def test_era_opened_again_lists_each_decade_once_and_reads_its_years_again(fw, u
     assert tab(era, O['KEY_FWD_BTN']) == 1 and ui.rows(era) == [('1999', '1 album')]
 
 
+def test_a_tap_on_a_tab_opens_it(fw, ui):
+    db = EraDb(fw, decades=[(b'1990', b'3')], albums=ERA_ALBUMS)
+    call(fw, 'era_menu')
+    era, run = ui.top(), db.run
+
+    def years(d, sql, *a):
+        if b'select year,count(*)' in C.string_at(sql):
+            db.decades = [tuple(str(v).encode() for v in r) for r in era_library().execute(C.string_at(sql).decode())]
+        return run(d, sql, *a)
+    fw.mock('sqlite3_exec', years)
+    strip, = {w for w, evt, fn, _ in ui.handlers if evt == EVT_POINTER_DOWN and fn == ui.fn('tab_touch')}
+    event = (C.c_int * 16)()
+    event[O['EVENT_X'] // 4] = fw.var('app_store__tab_x', C.c_int * 3)[1] + 20
+    ui.handler(strip, EVT_POINTER_DOWN)(C.addressof(event))
+    assert ui.rows(era) == [('90s', '3 albums')]  # after the tap's own event, not inside it
+    ui.fire('tab_go')
+    assert ui.rows(era)[0] == ('2022', '1 album') and len(ui.rows(era)) == 7
+
+
 def test_a_failing_years_query_says_era_unavailable_and_stays_on_decades(fw, ui):
     """A failing Years query toasts "Era unavailable" and stays on Decades (docs/internals.md, Era)."""
     db = EraDb(fw, decades=[(b'1990', b'3')])
@@ -4044,6 +4063,13 @@ def test_a_folder_row_s_tracks_take_in_its_subfolders(fw, ui, song, qm):
     fw.var('fw_ctx_g_folder_path', C.c_char * 1024).value = b'/mnt/mmc/Music'
     assert collect(fw, ui, qm, QM_FOLDER_, song(name=b'Album', kind=4)) == [b'/mnt/mmc/Music/Album/1.flac',
                                                                               b'/mnt/mmc/Music/Album/CD2/2.flac']
+
+
+def test_a_folder_is_queued_under_the_watchdog_s_long_span(fw, ui, qm, song, power):
+    asked, seen = long_span(power), []
+    fw.mock('toolsLoadDirectory', lambda *_: seen.append(asked()) or 0)
+    collect(fw, ui, qm, QM_FOLDER_, song(name=b'Album', kind=4))
+    assert seen == [1]
 
 
 def test_a_playlist_row_s_tracks_leave_out_spoken_ones(fw, ui, song, qm):

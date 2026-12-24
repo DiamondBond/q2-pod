@@ -5170,6 +5170,7 @@ def test_hi_res_artist_views_take_only_qualifying_albums_art_and_years(fw, stand
     else:
         run(timers[0])
         assert [field(r, 'path') for r in lib.d[cf(fw).albums]] == paths
+        assert fw.var('library_music', C.c_int).value == 0  # Search still finds audiobooks and podcasts
 
 
 def test_an_artists_page_groups_only_its_tabs_names(fw, st, stand_in, records):
