@@ -837,6 +837,18 @@ def test_pinned_row_follows_the_card_and_its_own_theme_rules(fw, mcl, home, shor
             offset.value = 39  # Settings at the bottom when the card goes away
 
 
+@pytest.mark.parametrize('row, keys', [('btn_pinned', dict(PINNED_APP='rockbox', SHORTCUT=11)), ('btn_rockbox', dict(SHORTCUT=0))])
+def test_an_app_s_home_row_comes_and_goes_with_the_card_each_second(fw, home, row, keys):
+    """docs/manual/guide.html: its row hides while it is missing. The status bar's look each second is what sees it."""
+    h = home(**keys)
+    showface = fw.fn('ringnav_showface', C.c_int, C.c_void_p)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    for present in (True, False, True):
+        h.rockbox = present
+        showface(h.ui.make(h.win, 'view', 0, 0, 375, 30, name='systembar'))
+        assert h.ui[h.rows[row]].visible == h.ui[h.rows[row]].sensitive == present
+
+
 def test_home_words_come_before_home_width(fw, home):
     """A row's words are on its label before home_width lays the label out, so theme_font picks its face for them."""
     h = home(b'text btn_playing Songs', b'text btn_folder Albums')

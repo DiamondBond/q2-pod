@@ -2864,6 +2864,15 @@ def test_recently_added_albums_replaces_the_song_row_and_respects_hide(fw, ui, h
     assert page_rows(ui, view).count(('Recently Added', True)) == count
 
 
+@pytest.mark.parametrize('albums, opens', [(b'0', []), (b'1', ['added_albums_open'])])
+def test_recently_added_s_row_opens_the_albums_once_set_to(fw, ui, albums, opens):
+    """docs/manual/guide.html, Recently Added: Songs or Albums. Stock's own row, the songs', has the same words."""
+    _, view = library(fw, ui, ADDEDALBUMS=albums)
+    item, = [i for i in ui.kids[view] if row_text(ui, i) == 'Recently Added' and i not in ui.hidden]
+    pressed = [fn for w, e, fn, _ in ui.handlers if w == ui.kids[item][0] and e == EVT_CLICK]
+    assert [fn for fn in pressed if fn == ui.fn('added_albums_open')] == [ui.fn(name) for name in opens]
+
+
 def test_the_library_adds_the_card_s_media_folders_and_upload(fw, ui):
     # Books and Photos have no row: their folders are folders like any other
     win, view = library(fw, ui, folders=['/mnt/mmc/podcasts', '/mnt/mmc/AUDIOBOOKS', '/mnt/mmc/Books', '/mnt/mmc/Photos',
@@ -3203,6 +3212,17 @@ def test_pinned_destinations_open_the_library_pages_in_full_or_without_a_side_li
     assert ui.name[ui.top()] == page
     if page == 'cardapps_page':
         assert ui.captions(ui.top()) == ['Mixtape', 'Utilities']
+
+
+@pytest.mark.parametrize('shortcut, opens', [(4, 'No rated albums yet'), (5, 'shuffle_page'), (6, 'games_page'),
+                                             (8, b'/mnt/mmc/Podcasts'), (9, b'/mnt/mmc/Audiobooks'), (12, 'No rated artists yet')])
+def test_home_s_shortcut_opens_the_page_it_names(fw, ui, st, shortcut, opens):
+    """docs/manual/guide.html, Shortcut: the lists stock's Home hasn't. Here nothing is rated yet."""
+    Disk(fw, BLOCKS, folders=['/mnt/mmc/Podcasts', '/mnt/mmc/Audiobooks'])
+    Config(fw, SHORTCUT=b'%d' % shortcut)
+    CLICK(ui.fn('home_shortcut_open'))(0, 0)
+    root = st('media_root', C.c_char * 32).value
+    assert ui.toasts + ([ui.name[ui.top()]] if ui.windows else []) + ([root] if ui.went == ['folder_page'] else ui.went) == [opens]
 
 
 def test_a_pinned_apps_row_stays_on_its_app_after_another_sorts_ahead_of_it(fw, ui):
