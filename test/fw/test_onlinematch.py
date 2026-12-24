@@ -1415,6 +1415,20 @@ def test_usb_storage_stops_the_job_quietly(fw, mcl, records, more_rows):
     assert job.tick() == 0 and job.toasts == []
 
 
+def test_usb_storage_ends_the_job_before_stock_hands_over_the_card(fw, mcl, records, more_rows):
+    """The worker is joined before stock's page takes the card: none of its lyrics lands under the computer."""
+    disk = greatest_hits(fw, mcl, records)
+    net = lrclib_answers(fw, One='[00:01.00] one\n')
+    job, more = Run(fw), More(fw)
+    more.open()
+    more.click()
+    card, ended = dict(disk.files), []
+    fw.mock('stock_usbmode_trampoline', lambda *_: ended.append(job.ran) or 3)
+    assert fw.fn('ringnav_usbmode', C.c_int, *[C.c_void_p] * 4)(None, None, None, None) == 3
+    job.run()  # a worker still there goes on
+    assert ended == [True] and not net.urls and disk.files == card and job.toasts == []
+
+
 def test_the_page_gone_the_job_runs_on_and_still_says_how_it_went(fw, mcl, records, more_rows):
     greatest_hits(fw, mcl, records)
     lrclib_answers(fw, One='[00:01.00] one\n')
