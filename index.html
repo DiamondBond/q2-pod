@@ -105,6 +105,15 @@ section { padding: 96px 0 0; }
 h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 12px; }
 .head p { font-size: 21px; line-height: 1.4; color: var(--muted); margin: 0; }
 .head.minor h2 { font-size: 32px; }
+.ipod { display: inline-flex; white-space: nowrap; }
+.ipod span { overflow: hidden; max-width: 0; }
+.ipod span::before { content: "mproved "; white-space: pre; }
+@media (hover: hover) {
+  .ipod:hover span { max-width: 5em; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ipod span { transition: max-width .36s cubic-bezier(.3,.75,.3,1); }
+}
 .head.minor p { font-size: 17px; }
 h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
@@ -344,7 +353,7 @@ html:lang(ar) { letter-spacing: normal; }
 <div class="wrap">
   <section id="features">
     <div class="head minor reveal"><p class="kick" data-t="features">Features</p>
-      <h2 data-t="featureTitle">Your Q2, as an iPod.</h2>
+      <h2 data-t="featureTitle">Your Q2, as an <span class="ipod" dir="ltr">i<span aria-hidden="true"></span>Pod</span>.</h2>
       <p data-t="intro">Q2 Pod replaces the Q2’s menus with an iPod-style interface.</p>
     </div>
     <div class="grid">
@@ -469,7 +478,7 @@ html:lang(ar) { letter-spacing: normal; }
         <dt>macOS</dt><dd><code dir="ltr">shasum -a 256 update.tar</code></dd>
         <dt>Linux</dt><dd><code dir="ltr">sha256sum update.tar</code></dd>
       </dl>
-      <p data-t="scope">A match verifies the file against GitHub’s release record. It cannot guarantee the firmware is safe. <a href="https://github.com/DiamondBond/q2-pod/blob/main/SECURITY.md">Report a security problem privately</a>.</p>
+      <p data-t="scope">A match verifies the file against GitHub’s release record. <a href="https://github.com/DiamondBond/q2-pod/blob/main/SECURITY.md">Report a security problem privately</a>.</p>
     </div>
   </section>
 
