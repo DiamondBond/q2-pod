@@ -917,3 +917,34 @@ def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, pat
     assert run.poll() == 0 and run.said == [b'4 songs repaired, 6 songs still missing']
     fw.fn('favourites_poll', None)()  # after the playlist's art worker, My Fav's own again
     assert len(run.threads) == 4 and run.threads[3] == run.threads[0] and run.rp.cd == FAV
+
+
+def test_favourites_wait_for_a_playlist_s_repair_the_ui_polls_through(fw, path):
+    """docs/internals.md: a repair of My Fav that Repair Playlist interrupted runs again afterwards."""
+    build_favs(path)
+    run, poll = Run(fw, path), fw.fn('favourites_poll', None)
+    fw.fn('favourites_scanned', None)()
+    poll()
+    run.start(2)
+    assert [a[0] for _, a in fw.calls('timer_remove')] == [7]  # the interrupted repair's
+    poll(), poll()
+    assert run.rp.fav_due == 1 and run.rp.cd == 2
+    THREAD(run.threads[1])(None)
+    run.poll()
+    poll()
+    assert run.rp.cd == FAV and run.rp.fav_due == 0
+    THREAD(run.threads[0])(None)
+    run.poll()
+    assert favs_of(path)[1][0] == '/mnt/mmc/New/a.flac'
+
+
+def test_a_finished_repair_of_the_favourites_is_not_ended_again(fw, path):
+    build_favs(path)
+    run, poll = Run(fw, path), fw.fn('favourites_poll', None)
+    fw.fn('favourites_scanned', None)()
+    poll()
+    run.work()
+    run.poll()
+    joins = len(fw.calls('fw_pthread_join'))
+    run.start(2)
+    assert len(fw.calls('fw_pthread_join')) == joins and run.rp.fav_due == 0 and run.rp.cd == 2
