@@ -1675,7 +1675,8 @@ void peq_presets(widget_t *top) {
             return;
         }
         e3_done();
-        if (ui.edit || ui.dirty || e3.dirty || (ui.page == top && ui.screen != HOME)) {
+        /* The save page can hold output choices without a band edit, even under Now Playing. */
+        if (ui.edit || ui.dirty || e3.dirty || ui.screen != HOME) {
             shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
             return;
         }

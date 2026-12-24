@@ -1572,6 +1572,17 @@ def test_the_shortcut_over_a_page_above_the_eq_page_moves_the_eq_page_up(fw):
     assert [p.text[c] for c in p.children(origin)] == ['EQ: Jazz'] and len(fw.calls('navigator_back')) == 1
 
 
+def test_the_shortcut_over_now_playing_leaves_the_preset_being_saved_under_it(fw):
+    p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 3))).advanced()
+    p.click('Presets', 'Save editor preset', 'Stereo Width', '140%', 'Output gain', 'Crossfeed', 'Crossfeed Off')
+    choices = p.captions()
+    assert not p.ui.dirty and 'Stereo Width 140%' in choices
+    origin = shortcut_presets(p)
+    assert not fw.calls('window_manager_close_window_force') and not fw.calls('navigator_to_with_context')
+    assert [p.text[c] for c in p.children(origin)] == ['Finish editing EQ first']
+    assert p.ui.screen == SAVES and p.captions() == choices
+
+
 def test_simple_s_presets_play_a_stock_preset_at_once_and_come_back(fw):
     p = page(fw, state(fw, EQ_3, gains=(2, 0, 0))).open()
     p.e3.focus = E3_PRESETS
