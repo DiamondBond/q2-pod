@@ -1288,6 +1288,7 @@ def test_a_download_follows_redirects_to_its_file_and_verifies(fw):
     assert fetch(fw, file=7)[0] == 0
     assert net.opts[52] == 1 and net.opts[10001] == 7 and net.opts[64] == 1 and net.opts[81] == 2
     assert net.opts[78] == 15 and 13 not in net.opts  # no TIMEOUT: an update.tar takes as long as it takes
+    assert (net.opts[19], net.opts[20]) == (1024, 30)  # LOW_SPEED_LIMIT, LOW_SPEED_TIME: one that stalls ends
 
 
 def test_a_download_carried_on_asks_from_its_byte_and_a_new_one_asks_for_no_range(fw):
