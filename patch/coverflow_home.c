@@ -105,7 +105,8 @@ static int drift_at(int range, unsigned period) {
     return (int)((unsigned)range * 256 * ((t < period ? t : 2 * period - t) >> 4) / (period >> 4));
 }
 
-/* Where the panel's top left is in home.tex, in 1/256 px: the old crop, then the pan. */
+/* Where the panel's top left is in home.tex, in 1/256 px: the old crop's place there (u0 v0: the
+ * columns the pan never reaches are left out), then the pan. */
 static int pan_u(void) { return home.u0 * 256 + drift_at(home.rx, DRIFT_X_MS); }
 static int pan_v(void) { return home.v0 * 256 + drift_at(home.ry, DRIFT_Y_MS); }
 
