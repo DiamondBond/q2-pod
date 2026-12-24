@@ -1363,6 +1363,18 @@ def test_a_covers_centre_opens_its_playlist_whatever_mode_a_picker_left(classic,
     assert clicks == [(p.playlist(1), 0)]
 
 
+def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic, ui, fw):
+    p = classic()
+    p.ring(p.win)
+    for i in range(3):
+        ui.nodes[p.playlist(i)].name = str(i)
+    clicks = []
+    fw.mock('stock_dispatch_trampoline', lambda w, *_: clicks.append(w) or 0)
+    for cd_num in (3, 1):
+        fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, cd_num)
+    assert clicks == [p.playlist(2), p.playlist(0)]
+
+
 def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
     p = classic()
     p.ring(p.win)

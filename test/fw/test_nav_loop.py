@@ -4444,6 +4444,116 @@ def test_a_dark_wheel_turn_keeps_stocks_pace(fw, stock_bytes, st):
     assert loop(1) == [O['DARK_IDLE_SLEEP_MS']]
 
 
+class CoversLoop(Loop):
+    """Cover Flow's page open on the library's covers, eight albums, under the UI loop's own pass."""
+    SLIDE_INDEX, SLIDE_SPACER = 0x78, 0x84
+
+    def __init__(self, fw, stock_bytes):
+        from test_coverflow import CLASSIC, COVERS, Fx, Rec, Th, cf, deque_of, themed
+        super().__init__(fw, stock_bytes)
+        themed(fw, CLASSIC)
+        fw.fn('cf_restyle', None)()
+        self.recs = [Rec(n, artist='Band') for n in 'ABCDEFGH']
+        deque_of(fw, self.recs)
+        fw.mock('slide_menu_item_width', lambda *_: 100)
+        self.slide, name, artist = (self.page.add(W(self.ui, k)) for k in ('slide_menu', 'label', 'label'))
+        self.slide.int(self.SLIDE_SPACER, 10)
+        fw.mock('slide_menu_set_value', lambda w, i, *_: self.slide.int(self.SLIDE_INDEX, i) or 0)
+        for _ in self.recs:
+            self.slide.add(W(self.ui, 'image'))
+        c = cf(fw)
+        c.page, c.slide, c.name, c.artist, c.albums, c.screen = self.page.p, self.slide.p, name.p, artist.p, 0x5000, COVERS
+        fw.var('fx', Fx).frame = 1
+        self.raw, self.travel, self.held = (fw.var(f'wheel_{k}', C.c_int) for k in ('raw', 'travel', 'held'))
+        self.th = fw.var('th', Th)
+
+    def turn(self, units, ms=17):
+        """A pass ms later, the wheel turned units more since the last: whether it kept the screen lit, and its clicks."""
+        self.travel.value += units
+        self.fw.var('fw_log_n', C.c_int).value = 0  # the log of stub calls holds 8192
+        self(ms)
+        asked = self.fw.calls()
+        return [('reset_poweroptions_timer', (1, 1, 1)) in [(n, tuple(a[:3])) for n, a in asked], [n for n, _ in asked].count('buzzeer_switch')]
+
+    def touch(self):
+        """The page takes the wheel and a finger comes to rest on it."""
+        self.fw.var('wheel_frame_at', C.c_uint).value = self.clock.now + 1000  # its frames keep coming
+        self.turn(0)
+        self.held.value = 1
+        self.turn(0, 50), self.turn(0, 50)
+
+    def lift(self):
+        self.held.value = 0
+
+    def index(self):
+        return self.slide.int(self.SLIDE_INDEX)
+
+
+@pytest.fixture
+def covers(fw, stock_bytes):
+    loop = CoversLoop(fw, stock_bytes)
+    yield loop
+    for v in (loop.raw, loop.travel, loop.held):
+        v.value = 0
+
+
+def test_the_wheel_turns_cover_flow_s_covers(fw, st, covers):
+    """docs/internals.md: every UI pass while the covers are open. No key event comes, so the turn itself keeps the
+    screen lit and the loop awake, and each album passed clicks."""
+    covers.touch()
+    assert covers.raw.value == 2 and not covers.th.on
+    clicks = 0
+    for _ in range(10):  # clockwise: on through the albums
+        lit, click = covers.turn(-6)
+        clicks += click
+        assert lit and st('last_input', C.c_uint).value == covers.clock.now
+    covers.lift()
+    rest = [covers.turn(0) for _ in range(200)]
+    assert not any(lit for lit, _ in rest) and not covers.th.on  # landed
+    assert covers.index() == clicks + sum(click for _, click in rest) > 0
+
+
+@pytest.mark.parametrize('why', ['a key just pressed', 'return', 'no finger', 'rating', 'dark'])
+def test_a_turn_that_isn_t_cover_flow_s_moves_no_cover_then_or_later(fw, st, covers, why):
+    """docs/internals.md: the gates ticks have, for raw travel; the rating picker over the covers has the wheel itself."""
+    covers.touch()
+    frame, mute = fw.var('wheel_frame_at', C.c_uint), fw.var('wheel_mute', C.c_int)
+    lockout, lit = C.c_byte.from_address(O['KEY_LOCKOUT']), fw.var('g_backlight_status', C.c_ubyte)
+    fresh = frame.value
+
+    def gate(on):
+        if why == 'a key just pressed':
+            lockout.value = 8 * on
+        elif why == 'return':
+            mute.value = on
+        elif why == 'no finger':
+            frame.value = covers.clock.now - O['WHEEL_FRESH_MS'] if on else fresh
+        elif why == 'rating':
+            st('rate_on', C.c_void_p).value = covers.page.p if on else None
+        else:
+            lit.value = not on
+    gate(1)
+    for _ in range(10):
+        assert covers.turn(-6) == [False, 0]
+    assert covers.raw.value == (0 if why in ('rating', 'dark') else 2)
+    gate(0)
+    for _ in range(20):
+        covers.turn(0)
+    assert not covers.th.on and covers.index() == 0
+    for _ in range(10):
+        covers.turn(-6)
+    assert covers.th.on and covers.th.goal > 0
+
+
+def test_the_wheel_is_ticks_again_once_cover_flow_is_left(fw, covers):
+    from test_coverflow import cf
+    covers.touch()
+    c = cf(fw)
+    c.slide = c.page = 0
+    covers.turn(-6)
+    assert covers.raw.value == 0
+
+
 def test_dark_a_pass_clicks_once(fw, stock_bytes):
     loop, buzzer = Loop(fw, stock_bytes, lit=False), Buzzer(fw, lit=False)
     buzzer.click(1), buzzer.click(1)  # two ticks one idle slept through
