@@ -2675,6 +2675,29 @@ def test_the_library_generation_moves_before_and_after_a_scan(fw):
     assert during == [1] and gen.value == 2
 
 
+@pytest.mark.parametrize('back', [False, True])
+def test_update_library_drops_nothing_while_home_still_counts_the_songs(fw, back):
+    """Stock drops songtable first, which a count's reader makes fail: the scan waits for it, and Back ends the wait
+    with the library as it was."""
+    Files(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+    home, waits, scanned = fw.var('coverflow_home__home', Home), [], []
+    home.counting, stop = 1, [0]
+
+    def usleep(us, *_):
+        waits.append(us)
+        assert not scanned
+        if len(waits) == 3:
+            home.counting, stop[0] = int(back), int(back)
+        elif len(waits) == 9:
+            home.counting = 0  # a wait Back did not end
+    fw.mock('fw_usleep', usleep)
+    fw.mock('toolsGetUserStop', lambda *_: stop[0])
+    fw.mock('stock_scan_all_trampoline', lambda *_: scanned.append(len(waits)))
+    fw.fn('coverflow_scan_all', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert len(waits) == 3 and scanned == ([] if back else [3])
+    assert fw.var('library_gen', C.c_uint).value == (0 if back else 2)
+
+
 # Stock's songtable, as demo's CREATE TABLE text has it: VARCHAR columns, so text affinity, which LIKE
 # needs to use a NOCASE index.
 SONGTABLE = ('create table songtable(id INTEGER PRIMARY KEY AUTOINCREMENT, filename VARCHAR(512), fileurl VARCHAR(1024), '

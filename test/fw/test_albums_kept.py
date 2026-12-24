@@ -624,6 +624,27 @@ def test_a_held_album_that_is_gone_leaves_the_last_centre(covers):
     assert centre(q, c) == ('Live', 'Zeta')
 
 
+def test_the_first_covers_after_a_restart_open_on_the_last_centre(covers):
+    q, c = covers
+    saved(q, c, named(q, c, 'Zeta')[1])
+    q.fw.fn('coverflow__closed', C.c_int, C.c_void_p, C.c_void_p)(c.page, None)
+    c.saved_album = 0  # only the card's copy is left
+    q.fw.fn('coverflow_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert centre(q, c) == ('Live', 'Zeta')
+
+
+def test_the_covers_opened_after_a_build_that_died_leave_its_album_without_art(covers):
+    """The build's note names the album it was on; left there, the next build would end on it again."""
+    q, c = covers
+    note, key = '/mnt/mmc/.coverflow/building', q.fw.fn('album_key', C.c_uint, C.c_void_p)(named(q, c, 'Zeta')[1])
+    q.fw.fn('coverflow__closed', C.c_int, C.c_void_p, C.c_void_p)(c.page, None)
+    before = set(q.disk.files)
+    q.disk.files[note] = struct.pack('<I', key) + b'/mnt/mmc/z.flac'
+    q.fw.fn('coverflow_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert note not in q.disk.files
+    assert [p for p in set(q.disk.files) - before if f'{key:08x}' in p and not q.disk.files[p]]  # its "no art" marker
+
+
 def test_a_page_closed_before_the_pick_s_load_takes_the_order_at_its_next_open(covers):
     q, c = covers
     saved(q, c, named(q, c, 'Zeta')[1])
