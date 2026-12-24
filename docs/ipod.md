@@ -159,8 +159,8 @@ start at x 20 and end 20 pixels before the art in Split, 33 from the screen edge
 
 The art is the player's cover once `g_lastcover_url` matches the current queue path, else the
 current album's Cover Flow thumbnail, else the placeholder; the previous track's player file is
-never used as a fallback. It reloads only when its key (the queue path, usable player-cover type
-and parsed album tags) changes, and not at all in Full. The reload runs inside a paint, and AWTK
+never loaded as a fallback. Split checks the queue path, cover type, file size and modification time
+and parsed album tags for changes. Full skips that check. The reload runs inside a paint, and AWTK
 drops what a paint invalidates when the frame ends, so a 0 ms timer then repaints the whole screen;
 otherwise the new art and its fit would reach only the regions repainted later. `g_playcover_finishflag` remains
 stock-owned. Now Playing and a source app's page keep their black background behind the art.
@@ -168,6 +168,10 @@ stock-owned. Now Playing and a source app's page keep their black background beh
 **Carousel** replaces the lists and the art with stock's home carousel. It has eight cards: Now Playing, Library, Cover Flow, Folder, the Shortcut, Streaming, Playback Settings and System Settings. The Now Playing card stays with no song loaded, as the slide menu lays out hidden cards too, and its tap then opens nothing. The Shortcut card is the Shortcut row: it opens what the Shortcut setting chooses, and stays when that row is hidden (its card app not on the card), where tapping it shows a message. With Shortcut: None it stays too, and shows and opens what no choice would (Playlists): None applies to Home's list. The cards keep their own colours, as on the stock Home, whatever the Theme, accent or Light Mode. The wheel moves through the carousel ([internals.md](internals.md#home-carousel)), Centre opens the card and touch drags and taps as in stock; Return keeps stock's behaviour there. Leaving Carousel for Split or Full shows the main list.
 
 The player writes every track's cover to the same `/tmp` file, so before Split loads it `coverflow_home_art` drops AWTK's cached bitmap of that name, as the full-screen art does; otherwise the image manager hands back the last track's cover.
+
+The cover thread removes the old file before writing the new one. Split holds one file open for a panning cover of up to 128 KiB. This bounds the space held in `/tmp` and the work on the UI thread. For two files of the same size, `cover_same` compares their bytes. An exact match on the same background lets Home keep its filtered picture. A change of layout closes the file. Larger covers and still pictures load each time.
+
+While the next track's cover is pending, Split keeps the picture if both tracks share an artist and a nonempty album tag. A track with its own picture on that album shows the previous picture until the player reports the new cover or says it has none. Other tracks use the thumbnail or placeholder while waiting.
 
 In Split a cover pans slowly, as an iPod classic's menu art did: `home_tex` box filters it once
 (at most 4 × 4 samples a texel) to its fit zoomed `DRIFT_ZOOM_PCT` (110), and each axis runs its

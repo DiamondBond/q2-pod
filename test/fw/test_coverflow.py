@@ -43,7 +43,8 @@ class Touch(C.Structure):
 
 class Home(C.Structure):
     _fields_ = [*((k, C.c_void_p) for k in 'win art list sets lib stream'.split()), ('carousel', C.c_void_p * 3),
-                *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()),
+                *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()), ('from_', C.c_void_p),
+                *((k, C.c_uint) for k in 'written paper album'.split()),
                 ('tex', C.c_void_p), ('frame', C.c_void_p), *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
                 *((k, C.c_void_p) for k in 'row row_image row_label svc'.split()), ('svc_name', C.c_char * 72),
                 ('app', C.c_void_p), ('app_name', C.c_char * 72), ('app_look', C.c_int),
@@ -4049,6 +4050,410 @@ def test_home_shows_each_cover_a_url_queue_downloads(fw, mcl):
     downloaded(31000)
     assert paint() == 4
     assert paint() == 4
+
+
+class HomeSongs:
+    """Split Home over a queue of library songs, each (artist, album): play() moves to a song, whose cover is still to
+    come; write() is the cover thread's file for it, a new one: an open file keeps what it held; paint() is a Home
+    paint, and gives the covers it loaded."""
+    FILES = {1: '/tmp/coverpic.jpg', 2: '/tmp/externpic.jpg'}
+
+    def __init__(self, fw, mcl, songs, theme=CLASSIC):
+        _, self.ui, self.h, self.home = home_open(fw, theme)
+        self.fw, self.mcl, self.songs = fw, mcl, songs
+        self.recs = [Rec(path=f'/m/{i}.mp3') for i in range(len(songs))]
+        fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([rec.p for rec in self.recs])
+        self.card, self.writes, self.on_load = Card(fw), 0, None
+        grey = rgba(290, 290, lambda x, y: (50, 50, 50, 255))
+        self.bitmaps = Bitmaps(fw, {'file://' + f: (290, 290, grey) for f in self.FILES.values()})
+        self.times, self.modes, self.held = {}, {}, set()
+        fw.mock('fw___xstat', lambda version, path, info, *_: self.stat(C.string_at(path).decode(), info))
+        fw.mock('fw___fxstat', lambda version, f, info, *_: self.stat(self.card.open[f][0], info))
+        fw.mock('fw_fileno', lambda f, *_: f)
+        fw.mock('fw_fopen', self.fopen)
+        fw.mock('fw_fclose', lambda f, *_: self.held.remove(f) or 0)
+        fw.mock('widget_load_image', self.load)
+
+    def load(self, w, url, b, *_):
+        if self.on_load:
+            self.on_load()
+        return self.bitmaps.load(w, url, b)
+
+    def fopen(self, path, mode, *_):
+        f = self.card.fopen(path, mode)
+        self.held |= {f} - {0}
+        self.modes[f] = C.string_at(mode)
+        return f
+
+    def stat(self, path, info):
+        if path not in self.times:
+            return -1
+        words = (C.c_uint * 36).from_address(info)
+        words[12], words[16], words[17] = len(self.card.files.get(path, b'')), self.times[path], 0
+        return 0
+
+    def play(self, i):
+        self.mcl.pos = i
+        artist, album = self.songs[i]
+        player_rig(self.fw, f'/m/{i}.mp3'.encode(), artist, album)
+
+    def write(self, data, kind=1):
+        self.writes += 1
+        for path in self.FILES.values():  # both removed first
+            gone = f'{path} {self.writes}'
+            for f in self.held:
+                if self.card.open[f][0] == path:
+                    self.card.open[f][0], self.times[gone], self.card.files[gone] = gone, self.times[path], self.card.files[path]
+            self.card.files.pop(path, None)
+        if kind in self.FILES:
+            self.times[self.FILES[kind]] = self.writes
+            if data is None:
+                self.card.files.pop(self.FILES[kind], None)
+            else:
+                self.card.files[self.FILES[kind]] = data
+        self.fw.var('g_playcover_type', C.c_ubyte).value = kind
+        self.fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = f'/m/{self.mcl.pos}.mp3'.encode()
+
+    def paint(self):
+        self.bitmaps.loads.clear()
+        self.fw.fn('coverflow_home_art', None, C.c_void_p)(self.h.win)
+        assert self.held == {self.home.from_} - {None}  # no other file left open
+        return [url.rsplit('/', 1)[1] for url in self.bitmaps.loads]
+
+    def start(self, data):
+        self.play(0)
+        self.write(data)
+        assert self.paint() == ['coverpic.jpg'] and self.home.tw
+
+
+JPEG = bytes(range(256)) * 20 + b'end'  # over one read, and not whole words
+ALBUM = [(b'Art', b'Alb')] * 4
+
+
+def test_home_reads_a_cover_only_of_the_last_one_s_size(fw, mcl):
+    """An album's one cover is kept from its second song on; covers that differ in size are never read."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.play(0)
+    other = b'x' + JPEG[1:]
+    for data, read, loads in ((JPEG, 0, 1), (JPEG, 1, 0), (JPEG, 1, 0), (JPEG[:-1], 0, 1), (JPEG, 0, 1), (other, 1, 1), (other, 1, 0)):
+        before = len(fw.calls('fw_fread'))
+        s.write(data)
+        assert len(s.paint()) == loads and (len(fw.calls('fw_fread')) > before) == read
+        assert s.modes[s.home.from_] == b'rbe'  # closed in the programs demo starts
+        assert s.card.open[s.home.from_][0] == '/tmp/coverpic.jpg'  # and no removed one's memory held
+
+
+@pytest.mark.parametrize('size', (0, 128 * 1024 + 1))
+def test_home_never_holds_or_compares_empty_or_oversized_covers(fw, mcl, size):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(b'a' * size)
+    assert not s.held
+    before = len(fw.calls('fw_fread'))
+    s.write(b'a' * size)
+    assert s.paint() == ['coverpic.jpg'] and not s.held
+    assert len(fw.calls('fw_fread')) == before
+
+
+@pytest.mark.parametrize('size', (1, 2047, 2048, 2049, 4096, 4097, 128 * 1024))
+def test_home_compares_a_cover_to_its_last_byte_whatever_its_size(fw, mcl, size):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(b'a' * size)
+    for data, loads in ((b'a' * size, 0), (b'a' * (size - 1) + b'b', 1), (b'b' + b'a' * (size - 1), size > 1), (b'a' * size, 1)):
+        s.write(data)
+        assert len(s.paint()) == loads
+
+
+def test_home_with_no_file_left_to_open_loads_each_cover(fw, mcl):
+    """demo's file limit, on the load (nothing held) or on the compare (the held one goes)."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.card.fail_open = 24  # EMFILE
+    s.play(0)
+    for _ in range(2):
+        s.write(JPEG)
+        assert s.paint() == ['coverpic.jpg'] and s.home.tw and not s.home.from_
+    s.card.fail_open = 0
+    s.start(JPEG)
+    s.card.fail_open = 24
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg'] and s.home.tw and not s.home.from_
+
+
+def test_home_holds_one_file_however_many_covers_come_while_it_is_hidden(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    held = s.home.from_
+    for i in range(9):
+        s.play(i % 4)
+        s.write(bytes([i]) * 5000)
+        assert s.held == {held}
+    s.write(JPEG)
+    assert s.paint() == [] and s.home.from_ != held
+
+
+@pytest.mark.parametrize('late', (JPEG, b'x' + JPEG[1:], JPEG + b'longer'), ids=('same', 'another', 'same prefix'))
+def test_home_rechecks_a_cover_replaced_between_stat_and_open(fw, mcl, late):
+    """An open file with a different timestamp cannot establish a match, even if its first bytes agree."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    s.write(JPEG)
+    opened = s.fopen
+    def lands(*a):
+        fw.mock('fw_fopen', opened)
+        s.write(late)
+        return opened(*a)
+    fw.mock('fw_fopen', lands)
+    assert s.paint() == ['coverpic.jpg'] and not s.held
+    assert s.paint() == ['coverpic.jpg'] and s.paint() == []
+
+
+def test_home_loads_the_cover_once_after_a_restart(fw, mcl):
+    """demo's state is zeroed and its files closed; the last run's cover is still in /tmp if only demo restarted."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    C.memset(C.addressof(s.home), 0, C.sizeof(s.home))
+    s.held.clear()
+    s.fw.var('g_playcover_type', C.c_ubyte).value = 0
+    s.fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = b''
+    s.h.open(fw)
+    assert 'coverpic.jpg' not in s.paint() and not s.home.tw and not s.home.from_  # no song has claimed it
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg'] and s.home.tw
+    s.play(1)
+    s.write(JPEG)
+    assert s.paint() == []
+
+
+def test_a_new_home_window_closes_the_last_one_s_file(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    s.h.open(fw)
+    assert not s.held
+    assert s.paint() == ['coverpic.jpg'] and s.home.tw
+
+
+@pytest.mark.parametrize('broken', ('closed', 'another file', 'unreadable', 'seek failed', 'cut short', 'new one gone'))
+def test_home_loads_the_cover_when_the_files_cannot_be_compared(fw, mcl, broken):
+    s = HomeSongs(fw, mcl, ALBUM)
+    data = b'a' * 6000 if broken == 'cut short' else JPEG  # each block the last one again
+    s.start(data)
+    s.write(data)
+    if broken == 'closed':  # under demo's feet: EBADF
+        fw.mock('fw___fxstat', lambda version, f, info, *_: s.stat(s.card.open[f][0], info) or -1)
+    elif broken == 'another file':  # its number taken by one since
+        s.card.open[s.home.from_][0] = '/tmp/other'
+        s.card.files['/tmp/other'], s.times['/tmp/other'] = JPEG, 77
+    elif broken == 'unreadable':  # neither: no two reads that fail are the same picture
+        fw.mock('fw_fread', lambda *_: 0)
+    elif broken == 'seek failed':
+        fw.mock('fw_fseek', lambda *_: -1)
+    elif broken == 'cut short':  # after its size was read
+        fw.mock('fw_fread', lambda buf, size, n, f, *_: s.card.fread(buf, size, n, f)
+                if f == s.home.from_ or s.card.open[f][1] < 2048 else 0)
+    else:  # removed for the next song once its size was read
+        opened = s.fopen
+        def gone(*a):
+            s.card.files.pop('/tmp/coverpic.jpg', None)
+            s.times.pop('/tmp/coverpic.jpg', None)
+            return opened(*a)
+        fw.mock('fw_fopen', gone)
+    assert s.paint() == ['coverpic.jpg']
+    if broken == 'new one gone':
+        assert not s.home.from_
+        fw.mock('fw_fopen', opened)
+        s.write(JPEG)
+        assert s.paint() == ['coverpic.jpg'] and s.home.from_
+
+
+@pytest.mark.parametrize('seed', range(8))
+def test_home_never_shows_another_song_s_cover_once_its_own_is_written(fw, st, mcl, seed):
+    """Songs, covers, Home's layout, its paper and the file limit in any order. What tex was made from is the file the
+    song has, or while that is to come the last song's of the same album; paint() finds no second file open."""
+    rng = random.Random(seed)
+    songs = [(b'Art', album) for album in (b'One', b'One', b'Two', b'', b'')]
+    s = HomeSongs(fw, mcl, songs, CLASSIC_MODERN)
+    pictures = [JPEG, b'x' + JPEG[1:], JPEG[:-1] + b'x', JPEG[:-1], JPEG * 2]
+    page = fw.fn('flat_page', C.c_uint)
+    made = written = owner = shown_on = None
+    song = loads = 0
+    s.play(0)
+    for _ in range(400):
+        step = rng.randrange(10)
+        if step < 3:
+            song = rng.randrange(len(songs))
+            s.play(song)
+        elif step < 7:
+            written, owner = rng.choice(pictures[:2] if seed % 2 else pictures), song
+            kind = rng.choice((1, 2))
+            s.write(written, kind)
+        elif step == 7:
+            fw.fn('coverflow_home_layout', None)()
+        elif step == 8:
+            st('light').value ^= 1
+            s.home.key = 0  # as Light Mode's own layout has Home look again
+        else:
+            s.card.fail_open = rng.choice((0, 0, 24))
+        if rng.randrange(3):
+            loaded = s.paint()
+            loads += bool(loaded)
+            if any(name in ('coverpic.jpg', 'externpic.jpg') for name in loaded):
+                made = written, page()
+            if song == owner:
+                assert s.home.tw and made == (written, page())
+                shown_on = songs[song]
+            elif s.home.tw:
+                assert not loaded and songs[song] == shown_on and songs[song][1]
+    assert loads
+
+
+def test_home_compares_with_no_file_written_over_in_place(fw, mcl):
+    """The held file is then the new one itself, or holds what tex was not made from."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    other = b'x' + JPEG[1:]
+    s.card.files['/tmp/coverpic.jpg'], s.times['/tmp/coverpic.jpg'] = other, 50
+    assert s.paint() == ['coverpic.jpg']
+    s.card.files['/tmp/coverpic.jpg'], s.times['/tmp/coverpic.jpg'] = JPEG, 51
+    s.write(JPEG)  # before Home painted
+    assert s.paint() == ['coverpic.jpg']
+
+
+def test_home_keeps_its_cover_while_an_album_s_songs_carry_the_same_one(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    s.ui.timers.clear()
+    dropped = len(fw.calls('image_manager_unload_bitmap_by_name'))
+    for i, kind in ((1, 1), (2, 2), (3, 1)):  # embedded or the folder's, the same picture
+        s.play(i)
+        assert s.paint() == []  # its cover not written yet
+        s.write(JPEG, kind)
+        assert s.paint() == [] and s.home.tw
+    assert not s.ui.timer(address(fw, 'coverflow_home__home_repaint'))
+    assert len(fw.calls('image_manager_unload_bitmap_by_name')) == dropped
+
+
+@pytest.mark.parametrize('data', (JPEG[:-1] + b'x', b'x' + JPEG[1:], JPEG[:4096], JPEG + b'more'),
+                         ids=('last byte', 'first byte', 'cut at a read', 'longer'))
+def test_home_loads_a_song_s_own_cover_on_the_same_album(fw, mcl, data):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    s.play(1)
+    assert s.paint() == []
+    s.write(data)
+    assert s.paint() == ['coverpic.jpg'] and s.paint() == []
+
+
+@pytest.mark.parametrize('songs, kept', (([(b'Art', b'Alb'), (b'Art', b'Other')], False), ([(b'Art', b'Alb'), (b'Else', b'Alb')], False),
+                                         ([(b'', b'')] * 2, False), ([(b'Art', b'')] * 2, False), ([(b'', b'Alb')] * 2, True)),
+                         ids=('album', 'artist', 'untagged', 'no album', 'no artist'))
+def test_home_waits_for_a_song_s_cover_on_the_last_one_s_only_within_an_album(fw, mcl, songs, kept):
+    s = HomeSongs(fw, mcl, songs)
+    s.start(JPEG)
+    s.play(1)
+    loads = s.paint()
+    assert not loads if kept else len(loads) == 1 and loads[0] not in ('coverpic.jpg', 'externpic.jpg')  # Cover Flow's
+    assert bool(s.home.tw) == kept
+    s.write(JPEG)
+    assert s.paint() == ([] if kept else ['coverpic.jpg'])  # the placeholder shows: the same picture loads again
+
+
+def test_home_s_cover_kept_from_another_album_is_that_album_s_from_then_on(fw, mcl):
+    s = HomeSongs(fw, mcl, [(b'Art', b'One'), (b'Art', b'Two'), (b'Art', b'Two'), (b'Art', b'One')])
+    s.start(JPEG)
+    s.play(1)
+    s.write(JPEG)  # written before Home painted
+    assert s.paint() == []
+    s.play(2)
+    assert s.paint() == []
+    s.play(3)
+    assert len(s.paint()) == 1 and not s.home.tw
+
+
+def test_home_drops_the_album_s_cover_once_a_song_is_known_to_have_none(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    s.play(1)
+    assert s.paint() == []
+    s.write(None, 3)
+    assert len(s.paint()) == 1 and not s.home.tw  # Cover Flow's, none here: the placeholder
+    s.play(2)
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg'] and s.home.tw
+
+
+def test_home_s_layout_loads_the_same_cover_again(fw, mcl):
+    """A Theme or Home change: the panel, its paper and the art's place may all differ."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    fw.fn('coverflow_home_layout', None)()
+    assert not s.held  # List and Carousel, which paint no cover, keep no file open
+    assert s.paint() == ['coverpic.jpg']
+    fw.fn('coverflow_home_layout', None)()
+    s.play(1)
+    assert len(s.paint()) == 1  # nothing to wait on either
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg']
+
+
+def test_home_loads_a_cover_it_cannot_read_or_pan_each_time(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.start(JPEG)
+    for i in (1, 2):
+        s.play(i)
+        s.write(None)  # no file to compare
+        assert s.paint() == ['coverpic.jpg'] and not s.home.from_
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (4000, 100, (C.c_ubyte * 1600000)())  # too long for DRIFT_TEXELS
+    for i in (3, 0, 1):
+        s.play(i)
+        s.write(JPEG)
+        assert s.paint()[:1] == ['coverpic.jpg'] and not s.home.tw and not s.home.from_
+
+
+def test_home_does_not_wait_on_a_cover_that_stays_still(fw, mcl):
+    """Its image is the player's file, which the next song's removes."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (4000, 100, (C.c_ubyte * 1600000)())
+    s.play(0)
+    s.write(JPEG)
+    assert s.paint()[0] == 'coverpic.jpg' and not s.home.tw and s.home.album
+    s.play(1)
+    loads = s.paint()
+    assert loads and 'coverpic.jpg' not in loads
+
+
+def test_home_showing_cover_flow_s_for_a_bad_cover_shows_the_next_album_s_too(fw, mcl):
+    """One file no decoder takes on two albums: what shows is each one's own from Cover Flow."""
+    s = HomeSongs(fw, mcl, [(b'Art', b'One'), (b'Art', b'Two')])
+    images, one, two = s.bitmaps.images, *(f'file://{art(tags_key(api(fw), b"Art", album))}' for album in (b'One', b'Two'))
+    images[one] = images[two] = images.pop('file:///tmp/coverpic.jpg')
+    for i, url in ((0, one), (0, one), (1, two)):
+        s.play(i)
+        s.write(JPEG)
+        assert s.paint() == ['coverpic.jpg', url.rsplit('/', 1)[1]] and s.home.tw
+
+
+def test_home_trusts_no_cover_written_again_while_it_was_read(fw, mcl):
+    """The next song's file lands between the compare and the decode, so half of it may be what was decoded."""
+    s = HomeSongs(fw, mcl, ALBUM)
+    s.play(0)
+    s.write(JPEG)
+    s.on_load = lambda: s.times.update({'/tmp/coverpic.jpg': 99})
+    assert s.paint() == ['coverpic.jpg'] and not s.home.from_
+    s.on_load = None
+    s.play(1)
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg'] and s.home.from_
+
+
+def test_home_loads_the_same_cover_again_on_another_paper(fw, st, mcl):
+    """What a cover with alpha is laid over (home_tex)."""
+    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN)
+    s.start(JPEG)
+    page = fw.fn('flat_page', C.c_uint)
+    was, st('light').value = page(), 1
+    assert page() != was
+    s.play(1)
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg']
 
 
 def test_a_dark_screen_arms_no_pan(fw, mcl):

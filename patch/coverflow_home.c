@@ -16,6 +16,10 @@ static struct {
     unsigned key, repaint; /* repaint: the timer of home_repaint */
     /* drift: home_drift's timer; drift_ms: the pan's phase, ms shown */
     unsigned drift, drift_ms, drift_last;
+    /* what tex shows, 0 unknown: the player's file, held open, its cover_stamp and the paper
+     * under it (cover_same), and the album (tags_key) */
+    void *from;
+    unsigned written, paper, album;
     /* home_tex's zoomed cover (tw 0: the still stock image, which never pans) and the panel's
      * frame, drawn from it at du dv (1/256 px, -1 for none yet); ring: home_render's rows */
     unsigned *tex;
@@ -66,18 +70,24 @@ static const char *const player_covers[] = { 0, "file://" PEQ_ROOT "/tmp/coverpi
                                              "file://" PEQ_ROOT "/tmp/externpic.jpg", 0,
                                              "file://" PEQ_ROOT "/tmp/externpic.jpg" };
 
+/* A file's size and modification time, of its o32 stat: st_size word 12, st_mtime word 16, its
+ * nanoseconds 17. */
+static unsigned cover_stamp(const unsigned st[36]) {
+    return hash_bytes(hash_bytes(FNV_SEED, (const unsigned char *)&st[12], 4),
+                      (const unsigned char *)&st[16], 8);
+}
+
 /* The player's file (now_cover's) as last written: its size and modification time, 0 for none. The
  * art's keys take it: a card app's URL queue has no path and a cover by URL leaves g_lastcover_url
  * empty, so type and path are the same for every song, and stock clears its request before the
  * download, so only the file tells one song's cover from the last, even one downloaded after the
  * next song's request. The cover thread waits 100 ms between covers, so two writes never share a
- * time. o32 stat: st_size word 12, st_mtime word 16, its nanoseconds 17.
+ * time.
  * ponytail: a stat of tmpfs each time a key is made. */
 unsigned now_cover_written(const char *file) {
     unsigned st[36];
     if (!file || __xstat(3, file + 7, st)) return 0; /* past "file://" */
-    return hash_bytes(hash_bytes(FNV_SEED, (const unsigned char *)&st[12], 4),
-                      (const unsigned char *)&st[16], 8);
+    return cover_stamp(st);
 }
 
 /* The player's cover of r: its type once the cover thread has parsed r (g_lastcover_url is its
@@ -938,12 +948,41 @@ static int home_foreground(void *ctx, event_t *event) {
     return 0;
 }
 
+/* Limit both the unlinked file kept in /tmp and the bytes compared on the UI thread.
+ * Larger covers load as usual. */
+#define HOME_KEEP_BYTES (128u * 1024)
+
+/* The cover thread unlinks the old file before writing the next. Compare the open files
+ * only if the old one still matches the texture and their sizes agree. */
+static int cover_same(void *f, unsigned left) {
+    unsigned old[36];
+    if (!home.from || home.paper != flat_page() || __fxstat(3, fileno(home.from), old) ||
+        old[12] != left || cover_stamp(old) != home.written || fseek(home.from, 0, 0))
+        return 0;
+    char was[2048], now[2048];
+    for (unsigned n; left; left -= n) {
+        n = left < sizeof now ? left : sizeof now;
+        if (fread(now, 1, n, f) != n || fread(was, 1, n, home.from) != n || memcmp(was, now, n))
+            return 0;
+    }
+    return 1;
+}
+
+/* tex is no longer of home.from, or of an album. */
+static void cover_forget(void) {
+    if (home.from) fclose(home.from);
+    home.from = 0;
+    home.album = 0;
+}
+
 /* The player's cover, else the Coverflow cache of the track's album (now_tag), else the theme's
  * pane or the placeholder. The player's files belong to the track whose path it copies to
  * g_lastcover_url after writing them, so right after a track change they count only once that is
  * this track. Runs whenever a window or the status bar paints (at least once a second), for Home
  * in Split, and reloads only when the track, the cover it can use or its parsed tags change;
- * home_repaint then shows the new art whole. */
+ * home_repaint then shows the new art whole. A cover that pans is kept when the player's new file
+ * holds the same picture (cover_same), and until that file is written when the new track is of the
+ * same album. */
 void coverflow_home_art(widget_t *top) {
     if (!home.art || top != home.win || !widget_get_visible(home.art)) return;
     if (!home.drift && drift_live()) {
@@ -955,13 +994,31 @@ void coverflow_home_art(widget_t *top) {
     const char *path = r ? P(r, REC_PATH) : (void *)0;
     const char *cover;
     unsigned char type = now_cover(r, &cover);
-    unsigned album = tags_key(now_tag(r, REC_ARTIST), now_tag(r, REC_ALBUM));
+    const char *name = now_tag(r, REC_ALBUM);
+    unsigned album = tags_key(now_tag(r, REC_ARTIST), name), written = now_cover_written(cover);
     unsigned key = hash_bytes(hash_bytes(fnv(FNV_SEED, (const unsigned char *)path), &type, 1),
                               (const unsigned char *)&album, sizeof(album)) ^
-                   now_cover_written(cover);
+                   written;
+    const char *player = cover;
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     if (key == home.key) return;
     home.key = key;
+    unsigned held = cover == player && name && *name ? album : 0;
+    if (!cover && !type && home.tw && held && held == home.album && home.paper == flat_page())
+        return;
+    /* A new song can replace the file between the stat and the open. Check the file we got. */
+    unsigned info[36];
+    void *from = cover && cover == player && written ? fopen(cover + 7, "rbe") : 0;
+    if (from && (__fxstat(3, fileno(from), info) || !info[12] || info[12] > HOME_KEEP_BYTES ||
+                 cover_stamp(info) != written)) {
+        fclose(from);
+        from = 0;
+    }
+    int same = from && cover_same(from, info[12]);
+    cover_forget();
+    home.album = held, home.paper = flat_page();
+    home.from = from, home.written = written;
+    if (same) return;
     home.pane = 0;
     char url[600] = "file://";
     if (r) art_path(url + 7, album, "");
@@ -974,6 +1031,11 @@ void coverflow_home_art(widget_t *top) {
     if (cover) image_manager_unload_bitmap_by_name(image_manager(), cover);
     int pans = cover ? home_tex(cover) : -1;
     if (pans < 0 && r) pans = home_tex(url), src = url;
+    /* Only retain the source of a panning cover that stayed put throughout the decode. */
+    if (from && (pans <= 0 || src != cover || now_cover_written(cover) != written)) {
+        fclose(from);
+        home.from = 0;
+    }
     if (pans > 0) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
@@ -1150,6 +1212,7 @@ void coverflow_home_layout(void) {
         if (home.sets) home_show(home.sets, 0);
     }
     home.key = ~0u; /* Split shows the current cover again, next frame if laid out mid-paint */
+    cover_forget();
     rearm(&home.repaint, home_repaint, 0);
 }
 
