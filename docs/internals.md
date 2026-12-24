@@ -2141,7 +2141,7 @@ Demo knows one security name for a network with a password, `WPA-PSK`, so a netw
 
 - **Any order.** `wpa_config_set` adds SAE to a WPA-PSK network once it has a passphrase. At each join demo removes every network and adds it again (`0x5c74f4`), `key_mgmt` before `psk`; the file has them the other way round. A raw hexadecimal `psk` can't do SAE and stays WPA2.
 - **The file says `WPA-PSK`.** The Wi-Fi page reads the saved networks again each time it opens (`networkGetSsidList`, `0x5c8924`) and takes the password only where `key_mgmt` is exactly `WPA-PSK` (`0x5c8b9c`). A network saved as `WPA-PSK SAE` would come back with no password, which the next join hands to `strlen` as a null pointer (`0x5c746c`), and one saved as `SAE` would be added again as an open network (`0x5c7630`). So `write_key_mgmt` leaves SAE out.
-- **WPA2 first.** SAE is chosen only where the network offers no WPA2-PSK. Management frame protection, which SAE needs, is set to optional at that choice, so WPA2 and WPA2/WPA3 networks are joined as they were. A block's own `ieee80211w` stands.
+- **WPA2 first.** SAE is chosen only where the network offers no WPA2-PSK. Management frame protection, which SAE needs, is set to optional at that choice, so WPA2 and WPA2/WPA3 networks are joined as they were. A block's own `ieee80211w` and the file's `pmf` stand.
 - **The driver's SAE.** The nl80211 glue always reports SAE: the driver runs it through external auth ([hardware](hardware.md)) and may not advertise it.
 
 An AP's Transition Disable makes its network SAE only, with frame protection required. That lasts until the supplicant restarts; the file then gives back WPA-PSK with protection still required, until demo adds the network again.

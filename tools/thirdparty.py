@@ -453,7 +453,8 @@ WPA_WPA3 = {
 		wpa_s->key_mgmt = WPA_KEY_MGMT_SAE;
 """, """\t} else if ((sel & WPA_KEY_MGMT_SAE) && !(sel & WPA_KEY_MGMT_PSK)) {
 		wpa_s->key_mgmt = WPA_KEY_MGMT_SAE;
-		if (ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT)
+		if (ssid->ieee80211w == MGMT_FRAME_PROTECTION_DEFAULT &&
+		    wpas_get_ssid_pmf(wpa_s, ssid) == NO_MGMT_FRAME_PROTECTION)
 			ssid->ieee80211w = MGMT_FRAME_PROTECTION_OPTIONAL;
 """),
     # The RTL8733BS driver runs SAE through external auth without necessarily advertising it.

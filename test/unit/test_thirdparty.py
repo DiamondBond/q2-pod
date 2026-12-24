@@ -509,7 +509,8 @@ enum { NONE = 1, WPA_KEY_MGMT_PSK = 2, WPA_KEY_MGMT_SAE = 4, WPA_CAPABILITY_MFPR
 enum { NO_MGMT_FRAME_PROTECTION, MGMT_FRAME_PROTECTION_OPTIONAL, MGMT_FRAME_PROTECTION_DEFAULT = 3 };
 struct wpa_ssid { int key_mgmt, ieee80211w; const char *passphrase; bool was_recently_reconfigured; };
 #define wpa_config_get(ssid, name) ((ssid)->key_mgmt)
-#define wpas_get_ssid_pmf(w, ssid) ((ssid)->ieee80211w == 3 ? 0 : (ssid)->ieee80211w)
+int pmf; /* the file's global setting */
+#define wpas_get_ssid_pmf(w, ssid) ((void)(w), (ssid)->ieee80211w == 3 ? pmf : (ssid)->ieee80211w)
 void set(struct wpa_ssid *ssid) {
 %s}
 int written(struct wpa_ssid *ssid) {
@@ -517,6 +518,7 @@ int written(struct wpa_ssid *ssid) {
 %s    return value;
 }
 int skipped(struct wpa_ssid *ssid, int key_mgmt, int capabilities) {
+    void *wpa_s = 0;
     struct { int key_mgmt, capabilities; } ie = { key_mgmt, capabilities };
 %s		    wpas_get_ssid_pmf(wpa_s, ssid) == NO_MGMT_FRAME_PROTECTION) return 1;
     return 0;
@@ -567,6 +569,9 @@ int chosen(struct wpa_ssid *ssid, int key_mgmt) {
     s = block(PSK, ieee80211w=0)  # the block's own setting stands
     assert wpa3.skipped(ctypes.byref(s), SAE, MFPR)
     assert wpa3.chosen(ctypes.byref(s), SAE) == SAE and s.ieee80211w == 0
+    ctypes.c_int.in_dll(wpa3, 'pmf').value = 2  # and so does the file's
+    s = block(PSK)
+    assert wpa3.chosen(ctypes.byref(s), SAE) == SAE and s.ieee80211w == UNSET
 
 
 def test_wpa_first_scan(tmp_path):
