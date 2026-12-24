@@ -4260,6 +4260,45 @@ def plays(data):
     return [p for p in struct.iter_unpack('<II', data) if p[0]]
 
 
+def test_a_long_track_stopped_in_its_first_seconds_starts_again_from_its_start(player, recs):
+    player.play([recs(path=LONG)])
+    player.poll(0), player.poll(1), player.poll(20)
+    total, player.total, player.status = player.total, 0, 1  # stopped
+    player.poll()
+    player.total, player.status = total, 2
+    player.poll(1), player.poll(2)
+    assert player.seeks == []
+
+
+def test_a_gap_in_the_players_time_is_no_stop_to_come_back_from(player, recs):
+    """player_playtime_and_length has none while stock loads or seeks, still playing: a restart from Now Playing stays
+    at the start."""
+    player.play([recs(path=LONG)])
+    player.poll(0), player.poll(1), player.poll(400)
+    total, player.total = player.total, 0
+    player.poll()
+    player.total = total
+    player.poll(1), player.poll(2)
+    assert player.seeks == []
+
+
+def test_a_long_track_already_scrubbed_on_is_not_taken_back_to_its_place(player, recs):
+    player.card.files[RESUME_FILE] = places_file((key_of(LONG), 900))
+    player.play([recs(path=LONG)])
+    player.poll(0)
+    player.poll(1500), player.poll(1501)  # a scrub before the place was read
+    assert player.seeks == []
+
+
+@pytest.mark.parametrize('row, seconds, kept', [('20', 1199, False), ('20', 1200, True), ('0', 3600, False)])  # 0: Off
+def test_resume_songs_keeps_the_place_of_a_song_as_long_as_its_row_says(player, recs, fw, row, seconds, kept):
+    Config(fw, RESUMEMIN=row)
+    player.play([recs(path=LONG)], total=seconds)
+    for s in (0, 1, 2, 100, 101):
+        player.poll(s)
+    assert player.places() == ([(key_of(LONG), 100)] if kept else [])
+
+
 def test_half_a_song_heard_counts_a_play_and_scrobbles_it(player, recs):
     r = recs(path='/mnt/mmc/Music/a.flac', title='Help!', artist='The Beatles', album='Help!', track=1)
     player.play([r], total=200)
