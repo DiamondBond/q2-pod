@@ -4739,6 +4739,23 @@ def test_next_in_stocks_shuffle_is_the_track_drawn_ahead_for_crossfade(fw, recs,
     assert mcl.pos == 3
 
 
+def test_the_queue_s_first_song_is_next_as_any_other_is(fw, recs, mcl, st):
+    """Its index is 0: Play Next's pick, Previous's way back and the song drawn ahead are each it."""
+    deques, songs = shuffle_queue(fw, recs)
+    shuffle = fw.fn('ringnav_shuffle', C.c_int, C.c_int)
+    mcl.mode, mcl.pos = 2, 2
+    fw.mock('mcl_shuffle_pick', lambda forward, *_: setattr(mcl, 'pos', 1) or 0x10)
+    st('qm_forced', C.c_uint).value, st('qm_forced_hash', C.c_uint).value = 1, rec_hash(fw, songs[0])
+    assert shuffle(1) == 0x10 and mcl.pos == 0  # Play Next's
+    fw.mock('stock_prev_trampoline', lambda *_: setattr(mcl, 'pos', 3))
+    fw.fn('ringnav_prev', C.c_int)()
+    assert mcl.pos == 3 and shuffle(1) == 0x10 and mcl.pos == 0  # back to the song Previous left
+    mcl.pos, drawn = 2, C.c_int(0)
+    C.c_uint64.from_address(O['MCL_POOL']).value = deques.new([C.addressof(drawn)] * 2)
+    fw.fn('playback_poll', None)()
+    assert shuffle(1) == 0x10 and mcl.pos == 0  # drawn ahead for Up Next and Crossfade
+
+
 # Sorting names without their article (ringnav_sort_key).
 @pytest.mark.parametrize('name, key', [
     (b'The Beatles', b'Beatles'), (b'A Tribe Called Quest', b'Tribe Called Quest'), (b'An Horse', b'Horse'),

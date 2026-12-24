@@ -806,6 +806,15 @@ def test_remove_takes_a_row_out_and_every_index_after_it_down(player):
     assert player.ask(b'w\nremove 1\n') == b'w error 1: Not a local queue\n' and player.paths() == [B, C3]
 
 
+def test_a_remove_leaves_the_shuffle_the_songs_it_still_has_to_play(fw, mcl, records):
+    """The Shuffle button's pool holds what it hasn't played, so not the song playing: each of its songs keeps its row
+    as the one removed before them goes, and that one leaves the pool."""
+    p = Player(fw, mcl, records, paths=(A, B, C3, D), pos=1)
+    p.deques[p.pool].pop(1)  # B plays
+    assert p.ask(b'x\nremove 0\n') == b'x ok\n' and p.paths() == [B, C3, D]
+    assert [named(p, C.c_int.from_address(c).value) for c in p.deques[p.pool]] == [C3, D]
+
+
 def test_a_remove_under_advanced_play_keeps_its_play_next(fw, mcl, records):
     p = Player(fw, mcl, records, paths=(A, B, C3, D))
     assert p.ask(b'x\nplaynext 3\n') == b'x ok\n' and p.state()['upnext'] == '3,1,2'

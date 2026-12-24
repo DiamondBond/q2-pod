@@ -1167,6 +1167,24 @@ def test_shuffle_albums_plays_each_album_whole_in_turn_as_up_next_said(q2):
         assert tracks == sorted(tracks)  # and in its order
 
 
+def test_shuffle_albums_goes_on_to_its_next_album_where_the_speed_changes(q2):
+    """An album with a speed of its own can't be opened ahead from one at another speed (ringnav_open_preload): the
+    change then starts Up Next's song afresh, not the queue's next row."""
+    files, tags = music_card()
+    q = q2(files, tags)
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
+    q.update()
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Dawn')
+    q.call('mclSetPlaySpeed', 2)  # kept for Alpha's folder
+    shuffle_albums(q)
+    first, rows = len(q.opened), [title for title, _ in up_next(q)]
+    q.play_for(7 * SONG)
+    assert [title_of(q, p) for p in q.opened[first:]] == rows and q.status == STOPPED
+    assert 0 < len(q.gapless) < len(rows)  # the changes of speed were starts, the others gapless
+
+
 def test_a_replay_from_view_queue_replaces_the_gapless_preload_then_the_pass_plays_on(q2):
     from test_e2e_shuffle_wake import hold_row  # that module imports this one, so not at the top
 
@@ -1500,6 +1518,29 @@ def test_a_shuffle_restarted_with_memory_playback_plays_on_in_the_order_it_had(q
     assert [title for title, _ in up_next(q)] == rows[2:]  # Up Next as it was
     q.play_for(11 * SONG)
     assert [title_of(q, p) for p in q.opened[1:]] == rows[2:]  # the rest of the pass, then the next as it was drawn
+
+
+@pytest.mark.parametrize('mode', [LIST_PLAY, SHUFFLE])
+def test_the_play_mode_put_back_at_start_up_is_no_choice_that_ends_the_shuffle(q2, restart, mode):
+    """The start puts the saved play mode back (ringnav_bootmode) before Memory Playback's queue. A mode the user
+    chooses ends the hold menu's shuffle and its saved queue; this one must not."""
+    files, tags = music_card()
+    q = q2(files, tags)
+    q.fw.var('g_memory_play', C.c_ubyte).value = TRACK
+    q.update()
+    shuffle_albums(q)
+    q.fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(0, 1)
+    q.play_for(SONG + 5)
+    rows = [title for title, _ in up_next(q)]
+    q.call('save_memoryplay_info')
+
+    q = restart(q, TRACK)
+    q.fw.fn('ringnav_bootmode', C.c_int, C.c_int, C.c_int)(mode, 0)
+    q.boot_resume()
+    q.call('player_play_pause')
+    assert q.mcl.mode == mode and [title for title, _ in up_next(q)] == rows
+    q.play_for(len(rows) * SONG)
+    assert [title_of(q, p) for p in q.opened[1:]] == rows
 
 
 # Audiobooks: an M4B's chapters (ffmpeg's ffmetadata) and a CUE book's place.
