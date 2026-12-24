@@ -16,10 +16,6 @@ static int cf_top256 __attribute__((section(".scratch")));
 #define CF_SWING_T (CF_ONE * 45 / 100)
 /* the horizon every cover shares, and a cover h high (1/256 px)'s top row on it */
 #define CF_TOP256(h) (cf_top256 - (h) * cfs.horizon / 100)
-/* A cover drawn off the shelf's line (back_pose): its top at cf_lift_y - h cf_lift_hz / 256, both
- * 1/256 px; cf_lift_hz 0, the shelf's. */
-int cf_lift_y, cf_lift_hz;
-
 int cf_floor(float x) {
     int i = (int)x;
     return i - (x < (float)i);
@@ -197,17 +193,17 @@ static taps_t taps(const unsigned *tex, int k, int d, int span, int bright) {
 /* Split the first two weights between the rows in parallel: 256 * 255 + 128 fits in
  * each half-word. Like Home's tap4, accumulate red and blue together and subtract
  * them from the weighted pixels to leave green. The weights total at most 256. */
-HOT unsigned sample_row(taps_t m, int v) {
+HOT unsigned sample_row(taps_t m, int n, int v) {
     const unsigned *t = m.tex + (v >> 16);
     unsigned y = (unsigned)v >> 8 & 255;
     unsigned down = (m.w0 | (m.w1 << 16)) * y + 0x800080u;
     unsigned d0 = down >> 8 & 255, d1 = down >> 24, u0 = m.w0 - d0, u1 = m.w1 - d1;
-    unsigned a = t[0], b = t[ART_SIZE], c = t[1], d = t[ART_SIZE + 1];
+    unsigned a = t[0], b = t[n], c = t[1], d = t[n + 1];
     unsigned rb =
         (a & 0xff00ffu) * u0 + (b & 0xff00ffu) * u1 + (c & 0xff00ffu) * d0 + (d & 0xff00ffu) * d1;
     unsigned rgb = a * u0 + b * u1 + c * d0 + d * d1;
     if (m.w2) {
-        unsigned e = t[2 * ART_SIZE], f = t[2 * ART_SIZE + 1];
+        unsigned e = t[2 * n], f = t[2 * n + 1];
         unsigned d2 = (m.w2 * y + 128) >> 8, u2 = m.w2 - d2;
         rb += (e & 0xff00ffu) * u2 + (f & 0xff00ffu) * d2;
         rgb += e * u2 + f * d2;
@@ -223,9 +219,10 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
                    const taps_t *filter) {
     if (h < 16) return;
     unsigned *d = f->d + col;
-    int top = cf_lift_hz ? cf_lift_y - h * cf_lift_hz / 256 : CF_TOP256(h), bottom = top + h,
-        step =
-            filter ? (int)(((unsigned)ART_SIZE << 24) / (unsigned)h) : (ART_SIZE << 20) / (h >> 4);
+    lift_t *lift = f->lift;
+    int size = lift && lift->weight == 256 ? lift->size : ART_SIZE;
+    int top = lift ? lift->y - h * lift->hz / 256 : CF_TOP256(h), bottom = top + h,
+        step = filter ? (int)(((unsigned)ART_SIZE << 24) / (unsigned)h) : (size << 20) / (h >> 4);
     int ins = h * inset / (ART_SIZE * 256), clipped_top = top + ins, clipped_bottom = bottom - ins;
     int solid_top = f->solid_top[col], solid_bottom = f->solid_bottom[col];
     int fresh = solid_top < 0; /* no edge or reflection in front either */
@@ -250,13 +247,13 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
         if (y == first || y == final || (filter && (unsigned)v >= (unsigned)limit)) {
             int from = y * 256 > clipped_top ? y * 256 : clipped_top,
                 to = (y + 1) * 256 < clipped_bottom ? (y + 1) * 256 : clipped_bottom;
-            unsigned c = filter ? sample_row(*filter, v < 0        ? 0
-                                                      : v >= limit ? limit - 1
-                                                                   : v)
-                                : shade(tex[v < 0                 ? 0
-                                            : v >> 16 >= ART_SIZE ? ART_SIZE - 1
-                                                                  : v >> 16],
-                                        (unsigned)bright);
+            unsigned c;
+            if (filter)
+                c = sample_row(*filter, ART_SIZE, v < 0 ? 0 : v >= limit ? limit - 1 : v);
+            else {
+                int row = v < 0 ? 0 : v >> 16 >= size ? size - 1 : v >> 16;
+                c = shade(tex[row], (unsigned)bright);
+            }
             put(d + y * pitch, c + wash, (unsigned)(to - from));
             ++y, v += step;
             continue;
@@ -270,18 +267,23 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
             taps_t mix = *filter;
             /* Keep the common four-texel loop free of both the third column and put. */
             if (fresh && !mix.w2) {
-                for (; y < run; ++y, v += step) d[y * pitch] = sample_row(mix, v) + bg;
+                for (; y < run; ++y, v += step) d[y * pitch] = sample_row(mix, ART_SIZE, v) + bg;
             } else {
                 for (; y < run; ++y, v += step) {
-                    unsigned t = sample_row(mix, v) + bg;
+                    unsigned t = sample_row(mix, ART_SIZE, v) + bg;
                     if (fresh)
                         d[y * pitch] = t;
                     else
                         put(d + y * pitch, t, 256);
                 }
             }
-        } else if (cf_lift_hz) { /* back_cover's, whole: tex a texel_line */
-            for (; y < run; ++y, v += step) put(d + y * pitch, texel_down(tex, v), 256);
+        } else if (lift) { /* back_cover, always drawn first */
+            if (step == 65536 && (v & 65535) == 32768) {
+                for (; y < run; ++y, v += step) d[y * pitch] = tex[v >> 16] | 0xff000000u;
+            } else {
+                for (; y < run; ++y, v += step)
+                    d[y * pitch] = texel_down(tex, size, v) | 0xff000000u;
+            }
         } else if (whole) {
             for (; y < run; ++y, v += step) put(d + y * pitch, tex[v >> 16], 256);
         } else {
@@ -300,7 +302,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     if (y >= 0 && y < stop && (y < solid_top || y >= solid_bottom)) {
         int from = bottom + ins, dist = ((from + (y + 1) * 256) >> 1) - bottom;
         if (dist < reflect) {
-            int row = ART_SIZE - 1 - (dist * step >> 24);
+            int row = size - 1 - (dist * step >> 24);
             unsigned cov =
                 (unsigned)((y + 1) * 256 - from) * (256u - (unsigned)(dist * fade >> 16)) >> 8;
             put(d + y * pitch, shade(tex[row], dim) + wash, cov);
@@ -315,8 +317,8 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
         int run = y < solid_top && solid_top < stop ? solid_top : stop;
         int dist = y * 256 + 128 - bottom;
         /* Count back from the bottom texel and full coverage in 16.16. Subtract
-         * before rounding down so these give 159 - floor(row) and 256 - floor(fade). */
-        int row = (ART_SIZE << 16) - 1 - ((dist * step) >> 8);
+         * before rounding down so these give size - 1 - floor(row) and 256 - floor(fade). */
+        int row = (size << 16) - 1 - ((dist * step) >> 8);
         int alpha = (257 << 16) - 1 - dist * fade;
         for (; y < run; ++y, row -= step, alpha -= fade * 256) {
             unsigned cov = (unsigned)alpha >> 16;
@@ -430,15 +432,51 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
     if (!back_pose(f, t, &p, tex)) draw_posed(f, &p, side, tex, CF_ONE);
 }
 
-/* tex's column at x (1/256 texel, the first's centre at 128) into line, blended from the columns
- * either side: a texel's neighbours are across apart in tex, a column's texels down apart. The last
- * is there twice, for texel_down's read past it. */
-void texel_line(unsigned line[ART_SIZE + 1], const unsigned *tex, int across, int down, int x) {
-    x = x < 128 ? 0 : x > ART_SIZE * 256 - 128 ? (ART_SIZE - 1) * 256 : x - 128;
+/* The column at x (1/256 texel) of the square texture, held by rows on the way to
+ * Now Playing and by columns on Return. Duplicate the last sample for texel_down. */
+void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x) {
+    int across = rows ? 1 : size, down = rows ? size : 1;
+    x = x < 128 ? 0 : x > size * 256 - 128 ? (size - 1) * 256 : x - 128;
     const unsigned *a = tex + (x >> 8) * across, *b = x & 255 ? a + across : a;
-    for (int y = 0; y < ART_SIZE; ++y, a += down, b += down)
-        line[y] = texel_mix(*a, *b, (unsigned)x & 255);
-    line[ART_SIZE] = line[ART_SIZE - 1];
+    if (!rows && !(x & 255))
+        memcpy(line, a, (unsigned)size * 4);
+    else
+        for (int y = 0; y < size; ++y)
+            line[y] = texel_mix(a[y * down], b[y * down], (unsigned)x & 255);
+    line[size] = line[size - 1];
+}
+
+/* On Return the player picture starts at its own size. Near the end, blend it
+ * into the shelf column at the same points. The reflection reads that column too. */
+static void lift_line(unsigned *line, const lift_t *lift, const unsigned *tex, float pos,
+                      unsigned bar) {
+    int n = lift->size;
+    int x = (int)(pos * (float)(n * 256) + .5f);
+    if (lift->weight == 256) {
+        texel_line(line, lift->art, n, 0, x);
+    } else {
+        texel_line(line, tex, ART_SIZE, 0, (int)(pos * (ART_SIZE * 256) + .5f));
+        if (lift->weight) {
+            /* n > ART_SIZE. Every shelf row centre falls between two player rows.
+             * At either edge, keep two readable columns and give the inner one no weight. */
+            int u = x < 128 ? 0 : x >= n * 256 - 128 ? (n - 1) * 256 : x - 128;
+            int k = u >> 8;
+            if (k == n - 1) --k;
+            unsigned w = ((unsigned)(u - 256 * k) * lift->weight + 128) >> 8;
+            taps_t mix = { lift->art + k * n, lift->weight - w, w, 0 };
+            int step = (n << 16) / ART_SIZE, v = step / 2 - 32768;
+            for (int y = 0; y < ART_SIZE; ++y, v += step) {
+                unsigned c = shade(line[y], 256 - lift->weight) + sample_row(mix, n, v);
+                line[y] = c | (line[y] & 0xff000000u);
+            }
+            line[ART_SIZE] = line[ART_SIZE - 1];
+        }
+        n = ART_SIZE;
+    }
+    /* Only padding is clear. Tint it for Centred without changing either texture. */
+    if (bar)
+        for (int y = 0; y <= n; ++y)
+            if (!line[y]) line[y] = bar;
 }
 
 /* A cover whose near and far edges have left its pose, between xl and xr (1/16 px right of the
@@ -455,13 +493,12 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
         int k = cf_texel(left ? xr - xl - dx : dx, xr - xl, q, ART_SIZE);
         k = left ? ART_SIZE - 1 - k : k;
         const unsigned *t = tex + k * ART_SIZE;
-        unsigned line[ART_SIZE + 1];
-        if (cf_lift_hz) { /* the way back's, larger than its texels */
+        unsigned line[NP_CENT_ART + 1];
+        if (f->lift) {
+            const lift_t *lift = f->lift;
+            if (lift->weight && (lift->size <= ART_SIZE || lift->size > NP_CENT_ART)) return;
             float u = left ? 1 - p : p, s = u * (float)q / (256 * (1 - u) + u * (float)q);
-            texel_line(line, tex, ART_SIZE, 1, (int)((left ? 1 - s : s) * (ART_SIZE * 256) + .5f));
-            /* Only padding is clear. Tint it for Centred's return without changing the shelf's
-             * copy. */
-            for (int y = 0; bar && y <= ART_SIZE; ++y) line[y] = line[y] ? line[y] : bar;
+            lift_line(line, lift, tex, left ? 1 - s : s, bar);
             t = line;
         }
         column(f, col, t, (int)((float)hl + (float)(hr - hl) * p), bright, cf_inset[k], 0);
@@ -496,7 +533,7 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
     cf_corners();
     cf_paper = back_paper(flat_page() & 0xffffff); /* 0xRRGGBB: the texels' order, the screen's */
     shelf_t f;
-    f.d = d, f.pitch = pitch;
+    f.d = d, f.pitch = pitch, f.lift = 0;
     for (int x = 0; x < CF_VIEW_W; ++x) f.solid_top[x] = -1, f.solid_bottom[x] = 0;
     for (int y = 0; y < cfs.view_h; ++y) memset(d + y * pitch, 0, CF_VIEW_W * 4);
     if (th.on && th.fold)

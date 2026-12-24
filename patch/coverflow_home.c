@@ -294,6 +294,41 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
     }
 }
 
+/* The landing and the way back use the player's loaded picture at the widget's
+ * size, by rows. Leave the original in the image manager for the page's own paint. */
+unsigned *cf_player_art(widget_t *art, int size, int flat) {
+    if (size <= ART_SIZE || size > NP_CENT_ART) return 0;
+    const char *name = widget_get_prop_str(art, "image", "");
+    unsigned bitmap[64]; /* bitmap_t */
+    if (!name || !*name || !tk_strcmp(name, "play_defaultcover") ||
+        widget_load_image(art, name, bitmap))
+        return 0;
+    unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+    unsigned stride = bitmap_get_line_length(bitmap), fit = w > h ? w : h;
+    if (format >= 4 || fit <= ART_SIZE || !cover_rows(w, h, stride)) return 0;
+    unsigned *tex = calloc((unsigned)(size * size), 4);
+    if (!tex) return 0;
+    const unsigned char *data = bitmap_lock_buffer_for_read(bitmap);
+    if (!data) {
+        free(tex);
+        return 0;
+    }
+    /* box_filter writes red low. Reverse the channels for the screen's BGRA. */
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    const unsigned char *p = at[format];
+    const unsigned char order[4] = { p[2], p[1], p[0], p[3] };
+    int aw = (int)((unsigned)size * w / fit), ah = (int)((unsigned)size * h / fit);
+    if (!aw) aw = 1;
+    if (!ah) ah = 1;
+    unsigned paper = flat_page() & 0xffffffu;
+    if (!flat && w != h)
+        for (int i = 0; i < size * size; ++i) tex[i] = 0xff000000u | paper;
+    box_filter(data, stride, order, w, h, tex + (size - ah) / 2 * size + (size - aw) / 2, size, aw,
+               ah, 0, aw, paper);
+    bitmap_unlock_buffer(bitmap);
+    return tex;
+}
+
 /* The cover at url, box filtered once to its fit zoomed DRIFT_ZOOM_PCT (home.tex: only the tw
  * columns the pan reaches, about two thirds of a square cover's) and
  * composited over the page as Coverflow's decode does, for the pan to draw from. It pans across

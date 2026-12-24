@@ -101,6 +101,14 @@ typedef struct {
     int xc, zc, c, s, bright, eye;
 } pose_t;
 
+/* The centre cover on its way back from Now Playing. Its top is y - height * hz / 256.
+ * If the player had a larger picture, mix its column into the shelf's by weight (of 256). */
+typedef struct {
+    int y, hz, size;
+    const unsigned *art;
+    unsigned weight;
+} lift_t;
+
 /* The frame being drawn, nearest cover first: each pixel's alpha byte holds the coverage so far
  * (255 opaque), and a layer only fills what is left, which composites as drawing back to front
  * would. Per column, rows solid_top to solid_bottom are known opaque and skipped outright, so the
@@ -108,6 +116,7 @@ typedef struct {
 typedef struct {
     unsigned *d;
     int pitch;
+    lift_t *lift;
     short solid_top[CF_VIEW_W], solid_bottom[CF_VIEW_W];
 } shelf_t;
 
@@ -170,8 +179,8 @@ HOT unsigned texel_mix(unsigned a, unsigned b, unsigned w) {
 }
 /* A cover flying to or from Now Playing's bigger art is blended, not repeated, between its texels:
  * texel_line's column at v (16.16 texels, their centres at a half), down it. */
-HOT unsigned texel_down(const unsigned line[ART_SIZE + 1], int v) {
-    v = v < 0x8000 ? 0 : v < (ART_SIZE << 16) - 0x8000 ? v - 0x8000 : (ART_SIZE - 1) << 16;
+HOT unsigned texel_down(const unsigned *line, int size, int v) {
+    v = v < 0x8000 ? 0 : v < (size << 16) - 0x8000 ? v - 0x8000 : (size - 1) << 16;
     return texel_mix(line[v >> 16], line[(v >> 16) + 1], (unsigned)v >> 8 & 255);
 }
 /* The texel row, of ah, at y (1/256 px) in a column from top down, step (12 bits) a px. */
@@ -251,6 +260,7 @@ int touched(void);
 int retitle(const void *unused);
 
 /* coverflow_home.c */
+unsigned *cf_player_art(widget_t *art, int size, int flat);
 void slant_render(unsigned *d, int pitch, int side, int rows, const unsigned *tex, int t,
                   unsigned paper);
 void home_show(widget_t *w, int on);
@@ -302,7 +312,7 @@ void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
 void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex, int spread);
-void texel_line(unsigned line[ART_SIZE + 1], const unsigned *tex, int across, int down, int x);
+void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x);
 void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
                unsigned bar);
 int cf_floor(float x);
@@ -356,7 +366,6 @@ void back_arm(void);
 int back_frame(void);
 unsigned back_paper(unsigned paper);
 int back_pose(shelf_t *f, int t, pose_t *p, const unsigned *tex);
-extern int cf_lift_y, cf_lift_hz;
 extern unsigned short cf_inset[ART_SIZE];
 void flip_done(void); /* coverflow.c: the panel's turn over; at rest, the panel shut */
 extern const char *cf_guests_where; /* coverflow_albums.c: an artist's guests' where term, or 0 */
