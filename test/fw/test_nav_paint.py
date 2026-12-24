@@ -1804,6 +1804,9 @@ def test_songs_action_bar_is_found_with_the_title(fw, world, st):
     action = world.add(win, 'view_navbar_allplay')
     sync(fw, win)
     assert st('action_view', C.c_void_p).value == action
+    for gone in world.on(win, EVT_DESTROY):
+        gone()
+    assert st('action_view', C.c_void_p).value is None  # else the next page's paint draws the freed row
 
 
 def action_view(world, n):
