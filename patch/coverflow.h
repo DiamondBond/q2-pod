@@ -162,6 +162,18 @@ HOT unsigned bgra(unsigned p) { /* R and B from p turned half way round (one rot
 HOT unsigned tilt_mix(unsigned a, unsigned b, unsigned w) { /* a to b, w of 256 */
     return shade(a, 256 - w) + shade(b, w);
 }
+/* a to b by w of 256, both opaque; where either is clear (a cover's bars), the nearer as it is */
+HOT unsigned texel_mix(unsigned a, unsigned b, unsigned w) {
+    if (!(a >> 24 && b >> 24)) return w < 128 ? a : b;
+    return 0xff000000u | (((a & 0xff00ffu) * (256 - w) + (b & 0xff00ffu) * w) >> 8 & 0xff00ffu) |
+           (((a & 0xff00u) * (256 - w) + (b & 0xff00u) * w) >> 8 & 0xff00u);
+}
+/* A cover flying to or from Now Playing's bigger art is blended, not repeated, between its texels:
+ * texel_line's column at v (16.16 texels, their centres at a half), down it. */
+HOT unsigned texel_down(const unsigned line[ART_SIZE + 1], int v) {
+    v = v < 0x8000 ? 0 : v < (ART_SIZE << 16) - 0x8000 ? v - 0x8000 : (ART_SIZE - 1) << 16;
+    return texel_mix(line[v >> 16], line[(v >> 16) + 1], (unsigned)v >> 8 & 255);
+}
 /* The texel row, of ah, at y (1/256 px) in a column from top down, step (12 bits) a px. */
 HOT int texel_row(int y, int top, int step, int ah) {
     int v = ((y + 128 - top) >> 4) * step >> 20;
@@ -290,6 +302,7 @@ void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
 void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex);
+void texel_line(unsigned line[ART_SIZE + 1], const unsigned *tex, int across, int down, int x);
 void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
                unsigned bar);
 int cf_floor(float x);
