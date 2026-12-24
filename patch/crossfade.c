@@ -264,7 +264,7 @@ static void level_sync(level_file *f, int level, const char *tmp, const char *pa
     *f->flag = f->last = level;
 }
 
-/* Width follows every stereo output. The two headphone effects share a selector, so a
+/* Width and Dynamics follow every stereo output. The headphone effects share a selector, so a
  * preset or the 500 ms output poll can never ask hciplayer to run both at once. */
 void crossfeed_sync(void) {
     static level_file feed;
@@ -273,6 +273,8 @@ void crossfeed_sync(void) {
     if (surround_active(level, mode)) level = FEED_SURROUND;
     if (level && !headset_headphones()) level = 0;
     if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
+    if (width_percent(width) > 100 && pod_value(POD_WIDTH_MODE)) level |= WIDTH_SMART;
+    level |= pod_value(POD_DYNAMICS) << DYNAMICS_SHIFT;
     level_sync(&feed, level, CROSSFEED_FILE ".tmp", CROSSFEED_FILE);
 }
 /* Night Listening (night_listening.c): Playback's setting (POD_NIGHT_LISTENING) on every output, at

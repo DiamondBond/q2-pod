@@ -1375,7 +1375,8 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
     assert b'TITLEENDS' not in files[CONFIG] and classic in files[CONFIG]
 
 
-@pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT', b'STEREOWIDTH', b'SURROUND'])
+@pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT', b'STEREOWIDTH', b'SURROUND',
+                                 b'WIDTHMODE', b'DYNAMICS'])
 def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them(saved, key):
     q, _ = saved
     files = q.flash.files

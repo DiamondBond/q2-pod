@@ -83,7 +83,7 @@ enum {
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, STEREO_WIDTH, /* pickers in picks[] order */
        FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
-       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT };
+       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT, WIDTH_MODE, DYNAMICS };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -738,6 +738,8 @@ static void save_candidate(int replace) {
         ui.draft.crossfeed = ui.candidate.crossfeed;
         ui.draft.surround = ui.candidate.surround;
         ui.draft.width = ui.candidate.width;
+        ui.draft.width_mode = ui.candidate.width_mode;
+        ui.draft.dynamics = ui.candidate.dynamics;
         draft_source(destination_file(), 1);
         ui.rendered = -1; /* show Update at the top after moving a Manual slot there */
     }
@@ -981,6 +983,10 @@ static int action(void *ctx, event_t *event) {
         ui.candidate.surround = ui.candidate.surround == SURROUND_PAUSED + 1
                                     ? SURROUND_ON + 1
                                     : (ui.candidate.surround + 1) % 3;
+    else if (id == WIDTH_MODE)
+        ui.candidate.width_mode = (ui.candidate.width_mode + 1) % 3;
+    else if (id == DYNAMICS)
+        ui.candidate.dynamics = (ui.candidate.dynamics + 1) % (DYNAMICS_LEVELS + 1);
     else if (id == UPDATE_PRESET) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
         save_candidate(0);
@@ -1207,6 +1213,17 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
             snprintf(value, sizeof(value), "%d%%", width_percent(ui.candidate.width - 1));
         row_dim(view, n++, tr("Stereo Width"), ui.candidate.width ? value : tr("Keep current"),
                 STEREO_WIDTH, INTO);
+        unsigned mode = ui.candidate.width_mode, dynamics = ui.candidate.dynamics;
+        row_dim(view, n++, tr("Width Mode"),
+                !mode       ? tr("Keep current")
+                : mode == 1 ? tr("Standard")
+                            : tr("Smart"),
+                WIDTH_MODE, 0);
+        row_dim(view, n++, tr("Dynamics"),
+                !dynamics       ? tr("Keep current")
+                : dynamics == 1 ? tr("Off")
+                                : tr_key(dynamics == 2 ? "gain_low" : "gain_high"),
+                DYNAMICS, 0);
         if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
             snprintf(value, sizeof(value), "Manual %02d", i + 1);

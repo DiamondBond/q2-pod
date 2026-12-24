@@ -328,7 +328,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
       <tr><td>Search your songs</td><td>Pull down in Library, or in Classic and Classic Modern turn to <b>Search</b> and push Centre. Type by touch or with <a href="#keyboard">Wheel Typing</a>. To browse by letter, turn quickly in Songs.</td></tr>
-      <tr><td>Use quick settings</td><td>Swipe down from the top edge. By default you can also press <b>Centre + Return</b> together and release both. Repeat to close. Change the shortcut in <a href="#settings-controls">Controls</a>.</td></tr>
+      <tr><td>Use quick settings</td><td>Swipe down from the top edge. To use <b>Centre + Return</b> to open and close the panel, choose <b>Quick Settings</b> under <a href="#settings-controls">Controls → Shortcut Gesture</a>.</td></tr>
       <tr><td>Rate a song</td><td>On Now Playing, hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. For a favourite, tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Open the EQ</td><td>Hold <b>Playback</b> in quick settings or select <b>Settings → Playback → EQ</b>.</td></tr>
       <tr><td>Fix a typo</td><td><b>Touch required.</b> Hold the keyboard’s space bar until the keys fade, then slide left or right to move the cursor. Lift your finger to type there.</td></tr>
@@ -387,7 +387,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
   <div class="sub">
   <h3>Quick settings</h3>
-  <p>Swipe down from the top edge or press and release <b>Centre + Return</b> together. By default the buttons open the panel and close it again. To change what the buttons do, choose <a href="#settings-controls">Controls → Shortcut Gesture</a>. Turn the wheel for brightness. Hold Play/Pause to switch the wheel to volume or back. The Q2 remembers your choice.</p>
+  <p>Swipe down from the top edge. If you assigned <b>Quick Settings</b> to <a href="#settings-controls">Centre + Return</a>, press and release both buttons to open or close the panel. Turn the wheel for brightness. Hold Play/Pause to switch the wheel to volume or back. The Q2 remembers your choice.</p>
   <ul>
     <li>Tap Wi-Fi or Bluetooth to switch it on or off, or hold its icon for settings. With buttons, select <b>Settings → System → Wireless → Wi-Fi</b> or <b>Bluetooth</b>. Push Centre on the switch. Enter the password by touch or with <a href="#keyboard">Wheel Typing</a>.</li>
     <li>Hold <b>Playback</b> for the EQ, or select <b>Settings → Playback → EQ</b>. For brightness select <b>Settings → System → Display → Brightness</b>, turn and push Centre.</li>
@@ -922,17 +922,18 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
     <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
-    <li>Open <b>Stereo Width</b> and choose a percentage. <b>100%</b> restores the original width. <b>Keep current</b> on any row keeps your existing choice for that setting.</li>
+    <li>Choose a <b>Stereo Width</b> percentage, <b>Width Mode</b> and <b>Dynamics</b> level. Each row is independent. Choose <b>Keep current</b> to leave that setting alone when you load the preset.</li>
     <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
   <h3>When you change headphones</h3>
-  <p>For example, save <b>Headphones</b> with High gain, Realistic Surround and 120% width. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off and 100% width. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
+  <p>For example, save <b>Headphones</b> with High gain, Realistic Surround, 110% width, Smart mode and Low Dynamics. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width, Standard mode and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
   <ul>
     <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
   </ul>
   <p>If an output setting fails to save, the EQ still changes. Check the message at the top. If gain is still High, lower the volume. Choose the preset again in <b>Simple</b> or select <b>Retry preset settings</b> in <b>Advanced</b> before editing. After leaving EQ or restarting, choose the preset again.</p>
+  <p>To use a preset on older firmware without Width Mode or Dynamics, save a copy with both rows set to <b>Keep current</b>.</p>
   </div>
 
   <div class="sec">
@@ -950,7 +951,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p>With <b>Playback → EQ → Advanced → EQ per Output</b> on, the 3.5 mm jack, the 4.4 mm jack, USB and each Bluetooth device keep their own EQ. It is off by default.</p>
   <ul>
     <li>Play music, check the output shown on the EQ page and set its Simple or Advanced EQ. The Q2 restores that EQ when the output plays again.</li>
-    <li>Switching outputs leaves gain, Crossfeed, Realistic Surround and Stereo Width alone. To change them, <a href="#eqgear">choose a preset</a>. Two pairs on the same jack share one output.</li>
+    <li>Switching outputs leaves gain and the <a href="#channels">Channels</a> settings alone. To change them together, <a href="#eqgear">choose a preset</a>. Two pairs on the same jack share one output.</li>
     <li>A new output starts with the current EQ.</li>
     <li>With the two jacks connected, the last one connected plays, with its EQ.</li>
     <li>The Q2 keeps a maximum of 32 Bluetooth devices, also when you pair a device again.</li>
@@ -970,7 +971,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Crossfade</td><td>Fades one song into the next, 1–15 s (5 s by default). Turn fully down for Off. Centre sets it on or off. It fades only between different albums, thus albums stay gapless. On sets Gapless on, because a fade must have it. Off by default.</td></tr>
       <tr><td><a href="#resume-skip">Resume &amp; Skip</a></td><td>Choose where to resume and whether to continue into the next folder or album.</td></tr>
       <tr><td><a href="#volume">Volume</a></td><td>Set the volume limit, starting volume, gain, ReplayGain and Night Listening.</td></tr>
-      <tr><td><a href="#channels">Channels</a></td><td>Adjust balance and stereo width, choose a headphone effect, listen in mono or swap left and right.</td></tr>
+      <tr><td><a href="#channels">Channels</a></td><td>Adjust balance, stereo width and dynamics, choose a headphone effect, listen in mono or swap left and right.</td></tr>
       <tr><td><a href="#audio-output">Audio Output</a></td><td>Choose how the Q2 sends sound to your headphones or another device.</td></tr>
       <tr><td><a href="#libset">Library &amp; Folders</a></td><td>Choose views, rows, tags, sorting and folder options. See Chapter 9.</td></tr>
     </tbody>
@@ -1016,13 +1017,15 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
-      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>120%</b> to spread them out. Above 100%, centre sounds such as vocals get quieter to leave room for peaks. Push Centre or Return to save.</td></tr>
+      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>110%</b> to spread them out. Push Centre or Return to save.</td></tr>
+      <tr><td>Width Mode</td><td>Above 100%, <b>Standard</b> (default) makes the centre quieter. <b>Smart</b> keeps the centre level and adds more width to the mids and treble than to the bass. It eases off on loud peaks. Both modes sound the same at 100% and below.</td></tr>
+      <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. Sustained notes return to their original level.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
     </tbody>
   </table>
   <h3>Switch between headphone effects</h3>
-  <p>With Crossfeed on, turn on Realistic Surround. Crossfeed shows <b>Paused</b>. Turn Surround off to resume your previous Crossfeed level, or select the paused row to switch back. This works both ways. Stereo Width works with either effect. You can <a href="#eqgear">save all three with a preset</a>.</p>
-  <p>Crossfeed and Realistic Surround work on the headphone jacks and Bluetooth. Stereo Width also works on Line Out and USB DACs. All three need stereo music with Mono Audio off. They skip DSD, AirPlay to a speaker, internet radio and audio from apps such as Spotify.</p>
+  <p>With Crossfeed on, turn on Realistic Surround. Crossfeed shows <b>Paused</b>. Turn Surround off to resume your previous Crossfeed level, or select the paused row to switch back. This works both ways. Stereo Width and Dynamics work with either headphone effect or on their own. You can <a href="#eqgear">save these choices with an EQ preset</a>.</p>
+  <p>Crossfeed and Realistic Surround work on the headphone jacks and Bluetooth. Stereo Width and Dynamics also work on Line Out and USB DACs. These effects need stereo music with Mono Audio off. They skip DSD, AirPlay to a speaker, internet radio and audio from apps such as Spotify.</p>
   </div>
 
   <div class="sec">
@@ -1513,7 +1516,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Wheel Sensitivity</td><td>10–200%, 50% by default (a seventh of a turn for each tick). Higher is more sensitive.</td></tr>
       <tr><td>Hold Return</td><td>Recent (default): a hold opens Now Playing, and a second hold goes back. Home: a hold goes to Home.</td></tr>
-      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b> (default), <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a sound control below. Choose <b>None</b> to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
+      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b>, <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a sound control below. Choose <b>None</b> (default) to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
       <tr><td>Single Press Scrub</td><td>Off by default. On: on Now Playing, one push starts the scrub and two pushes put the Q2 to sleep, as on other pages.</td></tr>
       <tr><td><a href="#keyboard">Keyboard</a></td><td>Choose an Extra Layout, Full Keyboard or Wheel Typing. All three are off by default. Check Keyboard Fonts for missing letters.</td></tr>
       <tr><td>Key Tone</td><td>The Q2 speaker clicks for each row in a list, when no headphones, Bluetooth or USB DAC are connected.</td></tr>
@@ -1528,6 +1531,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>EQ Presets</b> opens <a href="#eq3">Simple → Presets</a>. Pick a preset to hear it immediately, including any saved output settings. You return to your screen with the preset name. Press Return to cancel.</li>
     <li><b>Cycle Crossfeed</b> steps through Off → Low → Medium → High → Off. If Crossfeed is paused, the first press restores the last level.</li>
     <li><b>Toggle Surround</b> turns <a href="#channels">Realistic Surround</a> on or off. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
+    <li><b>Toggle Width Mode</b> switches between Standard and Smart at your current <a href="#channels">Stereo Width</a>. Set the width above 100% to hear the difference.</li>
+    <li><b>Cycle Dynamics</b> steps through Off → Low → High → Off.</li>
   </ul>
   </div>
 

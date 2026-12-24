@@ -3,10 +3,21 @@
 #include "navigation.h"
 
 /* CENTRERETURN stores these numbers. Append new choices. */
-enum { QUICK = SETTING_N_SHORTCUT, SYSTEM, PLAYBACK, PRESETS, CROSSFEED, SURROUND, TARGETS };
+enum {
+    QUICK = SETTING_N_SHORTCUT,
+    SYSTEM,
+    PLAYBACK,
+    PRESETS,
+    CROSSFEED,
+    SURROUND,
+    WIDTH_MODE,
+    DYNAMICS,
+    TARGETS
+};
 static const char *const actions[] = { N_("Quick Settings"),    N_("System Settings"),
                                        N_("Playback Settings"), N_("EQ Presets"),
-                                       N_("Cycle Crossfeed"),   N_("Toggle Surround") };
+                                       N_("Cycle Crossfeed"),   N_("Toggle Surround"),
+                                       N_("Toggle Width Mode"), N_("Cycle Dynamics") };
 static char app[16] __attribute__((section(".scratch")));
 
 int centre_return_target(void) {
@@ -48,9 +59,11 @@ void centre_return_open(widget_t *top, int target) {
         if (tk_strcmp(page, "playset_page")) navigator_to("playset/playset_page");
     } else if (target == PRESETS)
         peq_presets(top);
-    else if (target == CROSSFEED || target == SURROUND)
-        channel_shortcut(top, target == CROSSFEED ? POD_CROSSFEED : POD_SURROUND);
-    else {
+    else if (target >= CROSSFEED && target < TARGETS) {
+        static const unsigned char channel[] = { POD_CROSSFEED, POD_SURROUND, POD_WIDTH_MODE,
+                                                 POD_DYNAMICS };
+        channel_shortcut(top, channel[target - CROSSFEED]);
+    } else {
         /* These pages keep their class in one static word each. A second copy changes it, and the
          * first, back on top, acts on the second's list under its own rows. So an open copy
          * closes. */

@@ -5542,7 +5542,7 @@ class EqOutputMachine(BtLinkMachine):
         if name=='eo:key': self.keys.append(self.text(u.reg_read(REGS[0])))
         if name=='eo:on':
             key=u.reg_read(REGS[0])
-            if key in (POD['POD_CROSSFEED'],POD['POD_SURROUND'],POD['POD_NIGHT_LISTENING']): self.returns(0); return
+            if key in (POD['POD_CROSSFEED'],POD['POD_SURROUND'],POD['POD_NIGHT_LISTENING'],POD['POD_WIDTH_MODE'],POD['POD_DYNAMICS']): self.returns(0); return
             if key==POD['POD_WIDTH']: self.returns(5); return  # 100%
             assert key==POD['POD_EQ_OUTPUT']
         self.returns({'eo:way':self.way,'eo:on':self.on}.get(name,0))

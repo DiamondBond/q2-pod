@@ -1873,11 +1873,160 @@ static void switch_check(int effect) {
     }
     af.uninit(&af);
 }
+enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 << DYNAMICS_SHIFT };
+
+/* The extra side at 150%, against the two filters' difference equations in double. */
+static void smart_check(int rate) {
+    stereo_dsp d;
+    float in[2048], a[2048], b[2048];
+    double k = M_PI * 150 / rate, t = rate > 48000 ? tan(M_PI * 20000 / rate) : 0;
+    double last = 0, high = 0, low = 0;
+    feed_signal(in, &(unsigned){0});
+    in[0] = in[1] = 0.25f; /* centre */
+    in[2] = 0.5f, in[3] = 0; /* hard left */
+    memcpy(a, in, sizeof a);
+    stereo_reset(&d, rate);
+    stereo_run(&d, a, 1024, SMART);
+    for (int i = 0; i < 2048; i += 2) {
+        double side = (in[i] - (double)in[i + 1]) / 2;
+        double hp = ((1 - k) * high + side - last) / (1 + k);
+        low = t ? ((1 - t) * low + t * (hp + high)) / (1 + t) : hp;
+        high = hp, last = side;
+        assert(fabs(a[i] - in[i] - 0.5 * low) < 1e-6);
+        assert(fabs(a[i] - in[i] + (a[i + 1] - in[i + 1])) < 1e-7);
+    }
+    memcpy(b, in, sizeof b);
+    stereo_reset(&d, rate);
+    stereo_run(&d, b, 1, SMART);
+    stereo_run(&d, b + 2, 137, SMART);
+    stereo_run(&d, b + 276, 886, SMART);
+    assert(!memcmp(a, b, sizeof a));
+    /* Both ears get the same brief lift. Steady levels settle back to unity. */
+    for (int level = 1; level <= 2; ++level) {
+        stereo_reset(&d, rate);
+        for (int n = 0; n < rate / 16; n += 1024) {
+            for (int i = 0; i < 2048; i += 2) a[i] = 0.25f, a[i + 1] = -0.125f;
+            stereo_run(&d, a, 1024, level << DYNAMICS_SHIFT);
+            if (!n) assert(fabsf(a[0] - (0.25f + level * 0.05f)) < 0.001f);
+            for (int i = 0; i < 2048; i += 2) assert(a[i] == -2 * a[i + 1]);
+        }
+        assert(a[2046] == 0.25f);
+    }
+}
+static void shape_check(void) {
+    stereo_dsp d;
+    float a[4096], b[4096];
+    int rates[] = {8000, 44100, 48000, 96000, 192000, 384000};
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) smart_check(rates[i]);
+    int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
+    feed_signal(a, &(unsigned){0});
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        stereo_reset(&d, 48000);
+        memcpy(b, a, 2048 * sizeof(float));
+        stereo_run(&d, b, 1024, bad[i]);
+        assert(!memcmp(a, b, 2048 * sizeof(float)));
+    }
+    float peaks[] = {NAN, INFINITY, 0.0001f, 0.0001f, 1.25f, -1.1f, 1, 0, 0.99f, -0.99f};
+    stereo_reset(&d, 48000);
+    stereo_run(&d, peaks, 5, SMART | DYNAMICS_HIGH);
+    assert(!peaks[0] && !peaks[1] && peaks[2] == 0.0001f && peaks[3] == peaks[2]);
+    assert(peaks[4] == 1.25f && peaks[5] == -1.1f && peaks[6] == 1 && !peaks[7]);
+    assert(peaks[8] <= 1 && peaks[8] == -peaks[9]);
+    for (int block = 0; block < 6; ++block) {
+        for (int i = 0; i < 4096; i += 2) a[i] = -(a[i + 1] = i % 4 ? 0.25f : -0.25f);
+        stereo_run(&d, a, 2048, SMART);
+        if (!block) assert(a[0] < 0.251f); /* the peak closed down only the addition */
+    }
+    assert(a[4094] < -0.37f); /* recovered */
+    /* A mode switch goes through unity, even in the middle of a block. */
+    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
+        int to = from ^ WIDTH_SMART;
+        unsigned n = 0;
+        feed_signal(a, &n);
+        stereo_reset(&d, 48000);
+        stereo_run(&d, a, 1024, from);
+        stereo_dsp other = d;
+        feed_signal(a, &n);
+        feed_signal(a + 2048, &n);
+        memcpy(b, a, sizeof a);
+        stereo_run(&d, a, 2048, to);
+        stereo_run(&other, b, 960, 0);
+        stereo_run(&other, b + 1920, 1088, to);
+        assert(!memcmp(a, b, sizeof a));
+    }
+}
+static void shape_player(void) {
+    af_instance af;
+    float a[2048], want[2048];
+    peq_length = 10;
+    /* Dynamics precedes the headphones, Smart follows them, even if the room can't open. */
+    for (int level = 0; level <= FEED_SURROUND; level += 2) {
+        stereo_dsp first, phones, last;
+        stereo_reset(&first, 48000);
+        stereo_reset(&phones, 48000);
+        stereo_reset(&last, 48000);
+        *feed_file = SMART | DYNAMICS_HIGH | (level ? level : FEED_SURROUND);
+        peq_dsp eq;
+        if (level) {
+            peq_preset p = active(-3, 2);
+            peq_reset(&eq, 48000, 2, &p);
+        }
+        track(&af, 48000);
+        if (!level) left = 0;
+        for (unsigned n = 0; n < 4096;) {
+            feed_signal(a, &n);
+            memcpy(want, a, sizeof a);
+            if (level) peq_process(&eq, want, 1024);
+            stereo_run(&first, want, 1024, DYNAMICS_HIGH);
+            stereo_run(&phones, want, 1024, level);
+            stereo_run(&last, want, 1024, SMART);
+            assert(feed_play(&af, a, n, 48000) == 1024 && !memcmp(a, want, sizeof a));
+        }
+        if (!level) assert(left == -1); /* only one attempt */
+        free(phones.room);
+        af.uninit(&af);
+        unlink(PEQ_ACTIVE);
+    }
+    *feed_file = SMART | DYNAMICS_HIGH;
+    enum { JOIN, SKIP, RESUME, RATE, SEEK, BREAK, MONO };
+    for (int kind = JOIN; kind <= MONO; ++kind) {
+        stereo_dsp d;
+        stereo_reset(&d, 48000);
+        track(&af, 48000);
+        feed_signal(a, &(unsigned){0});
+        memcpy(want, a, sizeof a);
+        stereo_run(&d, want, 1024, *feed_file);
+        feed_play(&af, a, 480000, 48000);
+        int rate = kind == RATE ? 44100 : 48000;
+        if (kind == BREAK) {
+            af_data bad = {a, sizeof a, 44100, 2, 0x1d, 4};
+            assert(af.play(&af, &bad) == &bad);
+        } else if (kind != SEEK && kind != MONO) {
+            peq_next_flag = kind == SKIP;
+            af.uninit(&af);
+            peq_next_flag = 0;
+            track(&af, rate);
+        }
+        *mono_file = kind == MONO;
+        for (int i = 0; i < 2048; ++i) a[i] = want[i] = 0.125f;
+        if (kind != JOIN) stereo_reset(&d, rate);
+        stereo_run(&d, want, 1024, *mono_file ? 0 : *feed_file);
+        unsigned end = kind == MONO || kind == BREAK ? 481024 : kind == RESUME ? 96000 : 1024;
+        feed_play(&af, a, end, rate);
+        assert(!memcmp(a, want, sizeof a));
+        af.uninit(&af);
+    }
+    *mono_file = 0;
+}
 static void stereo_check(void) {
     af_instance af;
     float a[2048], in[2048];
     room_check(44100);
     room_check(48000);
+    shape_check();
+    shape_player();
+    switch_check(SMART);
+    switch_check(DYNAMICS_HIGH);
     switch_check(FEED_SURROUND);
     switch_check((width_id(0) + 1) << WIDTH_SHIFT);  /* 50% */
     switch_check((width_id(20) + 1) << WIDTH_SHIFT); /* 150% */
@@ -1937,6 +2086,7 @@ static void stereo_check(void) {
     /* A hit at the end of the outgoing song must not ring in the incoming song
      * a second early. Crossfade has held the hit back for the end of the mix. */
     *mono_file = 0;
+    *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
     xfade_view(1000);
     peq_length = 10;
     track(&af, 48000);
@@ -1958,7 +2108,7 @@ static void stereo_check(void) {
     assert(!xf_ring);
     af.uninit(&af);
     *feed_file = *mono_file = 0;
-    puts("Stereo Width and Realistic Surround: 44.1 to 384 kHz, all four paths, gapless, EQ, bounds, seek, switches and bypass");
+    puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
 }
 
 /* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
@@ -2329,7 +2479,7 @@ static void cast_check(void) {
     assert(t->seq && t->seq % 1024 == 0 && t->seq < n);
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][1] == 8192);
     for (unsigned i = 0; i < 2 * k; ++i) assert(buf[i] == 0); /* muted */
-    *feed_file = 2; /* a speaker gets the song without Crossfeed */
+    *feed_file = 2 | SMART | DYNAMICS_HIGH; /* a speaker gets the song without the stereo effects */
     for (int i = 0; i < 4; ++i) {
         for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = 0.25f, buf[2 * j + 1] = 0;
         feed_play(&a, buf, n += 1024, CAST_RATE);
