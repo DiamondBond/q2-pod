@@ -49,8 +49,8 @@ static const char *const lines[THEME_ROWS] = {
 static const char *const tips[][2] = {
     { N_("Hold Play/Pause"), N_("Options for a song, album or playlist.") },
     { N_("Hold Return"), N_("Opens Now Playing. Hold it again to go back.") },
+    { N_("Controls → Shortcut Gesture"), N_("Set a shortcut for Centre + Return.") },
     { N_("Press and release Centre + Return"), N_("Runs your shortcut. Off by default.") },
-    { N_("Controls → Shortcut Gesture"), N_("Choose what Centre + Return does.") },
     { N_("Hold the heart"), N_("On Now Playing: rate the song, 0 to 5 hearts.") },
     { N_("Highlight Library on Home"), N_("Hold Play/Pause to open Update Library.") },
     { N_("Shortcut or Pinned App on Home"), N_("Highlight it and hold Play/Pause to change it.") },

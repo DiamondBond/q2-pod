@@ -26,8 +26,8 @@ FROM_1X = {'Q2POD_RESUME': '1', 'Q2POD_CHARGELIMIT': '1', 'PLAYSET_ARTISTTYPE': 
 # The Tips screen's rows in order, each caption over its line (setup.c tips)
 TIPS = [('Hold Play/Pause', 'Options for a song, album or playlist.'),
         ('Hold Return', 'Opens Now Playing. Hold it again to go back.'),
+        ('Controls → Shortcut Gesture', 'Set a shortcut for Centre + Return.'),
         ('Press and release Centre + Return', 'Runs your shortcut. Off by default.'),
-        ('Controls → Shortcut Gesture', 'Choose what Centre + Return does.'),
         ('Hold the heart', 'On Now Playing: rate the song, 0 to 5 hearts.'),
         ('Highlight Library on Home', 'Hold Play/Pause to open Update Library.'),
         ('Shortcut or Pinned App on Home', 'Highlight it and hold Play/Pause to change it.'),
