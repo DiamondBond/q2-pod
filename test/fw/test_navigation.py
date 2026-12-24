@@ -1641,6 +1641,15 @@ def test_song_folder_refuses(fw, heap, path):
     assert song_folder(fw, heap, path)[0] == 0
 
 
+def test_a_shorter_folder_after_a_longer_one_keeps_none_of_it(fw, heap):
+    """The hold menu reads every song's folder into one buffer."""
+    keep, out = [], heap.string(b'', 1024)
+    song_folder(fw, heap, b'/mnt/mmc/x.flac')  # each folder is there
+    folder = fw.fn('song_folder', C.c_int, C.c_void_p, C.c_void_p)
+    assert folder(record(keep, b'/mnt/mmc/Music/Artist/Album/a.flac'), out) == 5
+    assert folder(record(keep, b'/mnt/mmc/Music/b.flac'), out) == 3 and C.string_at(out) == b'/mnt/mmc/Music'
+
+
 def test_song_folder_of_a_record_with_no_path(fw, heap):
     assert song_folder(fw, heap, None)[0] == 0
 

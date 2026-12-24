@@ -3032,6 +3032,22 @@ def test_one_count_answers_two_dialogs(fw, world, st):
     assert len(threads) == 1  # still running
 
 
+def test_update_library_drops_nothing_while_its_own_dialog_counts_the_songs(fw, world, st):
+    """docs/internals.md: the drop could not commit while a count still read, and stock skipped the update without a word."""
+    Files(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+    _, threads = scan_dialog(fw, world, st)
+    log = []
+    fw.mock('stock_scan_all_trampoline', lambda *_: log.append('scan'))
+
+    def wait(us, *_):
+        log.append('wait')
+        if len(log) == 3:
+            count(fw, threads, 40)
+    fw.mock('fw_usleep', wait)
+    fw.fn('coverflow_scan_all', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert log == ['wait'] * 3 + ['scan']
+
+
 def test_a_count_that_can_t_start_lets_the_next_dialog_try(fw, world, st):
     _, threads = scan_dialog(fw, world, st, create=11)
     assert len(threads) == 1 and fw.calls('fw_pthread_detach') == []

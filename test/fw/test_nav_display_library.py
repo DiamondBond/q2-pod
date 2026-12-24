@@ -4120,14 +4120,15 @@ def test_an_unknown_rows_menu_asks_for_the_untagged(fw, qm, records):
     (0xff01, 0, 0, ('getMusicByAlbumAndSonger', b'Blue', b'Miles Davis')),
     (0xff01, 1, 0, ('getMusicByAlbumAndAlbumSonger', b'Blue', b'Miles Davis')),
     (0xff01, 0, 1, ('getMusicByAlbumAndSonger', b'Blue', None)),  # an Unknown artist's album
+    (0xff02, 0, 0, ('getMusicByAlbumAndComposer', b'Blue', b'Gil Evans')),
     (0xff03, 0, 0, ('getMusicByAlbumAndGenre', b'Blue', b'Jazz'))])
 def test_an_albums_menu_under_a_group_keeps_the_group(fw, qm, records, cls, artist_type, unknown, query):
     fw.var('fw_ctx_g_artist_type', C.c_int).value = artist_type
     info = fw.var('fw_ctx_g_local_classinfo_save', C.c_char * 912)
     info[0xa + (cls & 0xf) - 1] = bytes([unknown])
-    if cls == 0xff03:
+    if cls != 0xff01:
         r = records.song(album=b'Blue')
-        put(records, r, 0x1c, b'Jazz')
+        put(records, r, {0xff02: 0x20, 0xff03: 0x1c}[cls], query[2])
     else:
         r = records.song(album=b'Blue', artist=b'Miles Davis')
     qm('qm_kind').value, qm('qm_cls', C.c_uint).value = QM_ALBUM, cls
@@ -4813,6 +4814,21 @@ def test_an_artist_album_prefers_its_folder_then_the_first_album_artist(fw, reco
     libc.free(index)
 
 
+@pytest.mark.parametrize('others', [0, 8])
+def test_an_artists_albums_in_one_folder_are_each_their_own_and_no_one_else_s_lends(fw, records, others):
+    q = Deques(fw)
+    rows = [records.song(album=a, album_artist=aa, path=b'/m/All/%d.flac' % i)
+            for i, (a, aa) in enumerate([(b'First', b'Band'), (b'Second', b'Band'), (b'Live', b'Guests')])]
+    rows.extend(records.song(album=b'Studio %d' % i) for i in range(others))
+    albums = q.new(rows)
+    index = fw.fn('artist_names', C.c_void_p, C.c_void_p)(albums)
+    match = fw.fn('artist_album', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p)
+    at = [match(albums, index, records.song(album=a, artist=b'Band', path=p))
+          for a, p in [(b'First', b'/m/All/8.flac'), (b'Second', b'/m/All/9.flac'), (b'Second', b'/m/Else/1.flac'), (b'Live', b'/m/Else/2.flac')]]
+    libc.free(index)
+    assert at == [0, 1, 1, -1]
+
+
 def test_an_artists_grid_and_art_keys_do_not_scan_the_albums_per_row(fw, st, stand_in, records):
     ArtistPage(fw, Ui(fw))
     rows = [records.song(album=b'Live %03d' % i, path=b'/m/%d/1.flac' % i, kind=4) for i in range(120)]
@@ -5238,6 +5254,15 @@ def test_an_artists_long_list_of_names_is_sent_whole(fw, st, stand_in, records):
     assert len(page) == len(flow) == len(tab) and page[-1][0] is None and flow[-1][3] == -1
 
 
+def test_an_artist_with_no_untagged_song_has_no_unknown_album(fw, st, stand_in, records):
+    """Stock's Unknown row over the artist's covers: the songs decide, not the row."""
+    tab: list[tuple[int, str | None, str]] = [(1 + i, VARIOUS[i], f'/mnt/mmc/Music/VA/{i:03}/01.flac') for i in range(12)]
+    tab.append((-1, None, '/mnt/mmc/Music/Else/loose.flac'))
+    songs = [s for s in VARIOUS_LIBRARY if s[3] != 'Various Artists' or s[0] <= 12]
+    _, flow, _ = artist_open(fw, st, stand_in, records, 'Various Artists', tab, songs)
+    assert len(flow) == 12 and all(r[3] != -1 for r in flow)
+
+
 GUESTS = [  # songs with Queen in their Artist tag beside LIBRARY's, as credits or not
     (40, '/mnt/mmc/Music/OST/Highlander/01.flac', 'Highlander', 'Queen', 'Various Artists', 1986, 1, 1),
     (41, '/mnt/mmc/Music/Bowie/Duets/01.flac', 'Duets', 'David Bowie & Queen', 'David Bowie', 1982, 1, 1),
@@ -5358,6 +5383,7 @@ def test_an_artists_term_quotes_its_name_as_written(fw, records, name, like, glo
     ('周杰伦、费玉清'.encode(), '费玉清'.encode(), 1),
     (b'Earth, Wind & Fire feat. The Emotions', b'Earth, Wind & Fire', 1), (b'Queen Latifah', b'Queen', 0),
     (b'Queensryche', b'Queen', 0), (b'Avalanche', b'Ava', 0), (b'The Queen Is Dead', b'Queen', 0),
+    (b'The Fresh Prince', b'Prince', 0), (b'U2 feat. Guest', b'U2', 1),
     (b'A feather B', b'A', 0), (b'Simon and Garfunkel', b'Simon', 0), (None, b'Queen', 0)))
 def test_a_tag_credits_a_name_it_holds_whole_or_joins_to_others(fw, tag, name, credited):
     assert fw.fn('coverflow_albums__credits', C.c_int, C.c_char_p, C.c_char_p)(tag, name) == credited
