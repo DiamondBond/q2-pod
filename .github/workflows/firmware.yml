@@ -44,7 +44,8 @@ jobs:
       - name: Firmware under AddressSanitizer and UBSan
         env:
           Q2_FW_SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+          # quarantine: 256 MB of freed memory a worker by default, on top of what ASan keeps of each test's load of fw.so
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1:quarantine_size_mb=64
         run: LD_PRELOAD="$(cc -print-file-name=libasan.so)" python3 -m pytest test/fw -q -n logical --dist loadfile --max-worker-restart 0
       - name: Host suites  # build: only its checks that need no ZIP or build
         run: |
