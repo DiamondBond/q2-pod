@@ -231,3 +231,52 @@ def test_no_row_without_a_connected_device_s_address(fw):
     links(fw, (5, CAR))
     view = bluetooth_options(fw, ui, win, view)
     assert not any(ui.text(w) == 'Hide Track Info' for w in view.walk())
+
+
+@pytest.fixture
+def car(fw, mcl, records):  # noqa: F811
+    """A connected car and a queue of two songs: look() is what the next poll wrote for it, as (status, track, position
+    in seconds, duration in seconds), None for nothing new; at() is what the player reports from then on."""
+    files, now = Files(fw), {'ms': 10000, 'status': PLAYING, 'sec': 0}
+    fw.mock('time_now_ms', lambda *_: now['ms'])
+    fw.mock('mclGetPlayStatus', lambda *_: now['status'])
+    fw.mock('player_playtime_and_length', lambda s, t, *_: C.memmove(s, struct.pack('<i', now['sec']), 4)
+            and C.memmove(t, struct.pack('<i', 200), 4) and 0)
+    Queue(fw, mcl, [records.song(b'/mnt/mmc/A/01 Blue Train.flac'), records.song(b'/mnt/mmc/A/02 Moment.flac')])
+    fw.var('g_bluetoothflag', C.c_ubyte).value = 1
+    poll = fw.fn('btmeta_poll', None)
+
+    def look(ms=1000, **change):
+        now.update(change)
+        now['ms'] += ms
+        poll()
+        text = files.files.pop(FILE, None)
+        if text is None:
+            return None
+        said = dict(line.split('=', 1) for line in text.decode().splitlines())
+        return said['status'], int(said['track']), int(said['position']) // 1000, int(said['duration']) // 1000
+    return look
+
+
+def test_a_jump_back_within_a_song_reaches_the_car_as_one_ahead_does(car):
+    """One stock makes by itself, as a phone's over DLNA: the Q2's own seeks tell btmeta (btmeta_seek)."""
+    assert car(sec=100) == ('Playing', 1, 100, 200)
+    assert car(sec=98) is None  # a second or three either way is the player's own drift
+    assert car(sec=60) == ('Playing', 1, 60, 200)
+    assert car(sec=61) is None and car(sec=90) == ('Playing', 1, 90, 200)
+
+
+def test_a_song_chosen_while_paused_after_a_seek_shows_its_own_start(car, fw, mcl):
+    assert car(sec=12) == ('Playing', 1, 12, 200) and car(status=PAUSED) == ('Paused', 1, 12, 200)
+    fw.fn('btmeta_seek', None, C.c_int)(60)
+    assert car() == ('Paused', 1, 60, 200)  # stock says 12 until Play
+    mcl.pos = 1
+    assert car(sec=0) == ('Paused', 2, 0, 200) and car() is None
+    assert car(status=PLAYING, sec=1) == ('Playing', 2, 1, 200)
+
+
+def test_a_stop_shows_as_stopped_at_no_time_whatever_the_player_still_reports(car, fw):
+    assert car(sec=12) == ('Playing', 1, 12, 200)
+    assert car(status=1) == ('Stopped', 1, 0, 0) and car() is None
+    fw.fn('btmeta_seek', None, C.c_int)(60)  # Now Playing's slider, with nothing playing
+    assert car() is None
