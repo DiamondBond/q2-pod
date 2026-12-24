@@ -1840,11 +1840,45 @@ static void room_check(int rate) {
     }
     unlink(PEQ_ACTIVE);
 }
+/* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
+ * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. */
+static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
+    *feed_file = effect;
+    peq_pts = end / 48000.0;
+    af_data d = {a, 512 * 8, 48000, 2, 0x1d, 4};
+    assert(af->play(af, &d) == &d && d.len == 512 * 8);
+}
+static void switch_check(int effect) {
+    static float in[12][1024], wet[12][1024], out[12][1024], before[1024];
+    af_instance af;
+    float mix = 0;
+    peq_length = 100;
+    track(&af, 48000);
+    for (unsigned b = 0; b < 12; ++b) {
+        for (int i = 0; i < 1024; ++i) in[b][i] = wet[b][i] = 0.4f * sinf((b * 1024 + i) * (i % 2 ? 0.0137f : 0.01f));
+        switch_block(&af, wet[b], (b + 1) * 512, effect);
+    }
+    af.uninit(&af);
+    track(&af, 48000);
+    switch_block(&af, before, 512, 0);
+    for (unsigned b = 0; b < 12; ++b) {
+        memcpy(out[b], in[b], sizeof in[b]);
+        switch_block(&af, out[b], (b + 2) * 512, b < 6 ? effect : 0);
+        for (int i = 0; i < 1024; ++i) {
+            if (i % 2 == 0) mix = fminf(1, fmaxf(0, mix + (b < 6 ? 1 : -1) / 960.0f));
+            assert(fabsf(out[b][i] - (in[b][i] + (wet[b][i] - in[b][i]) * mix)) < 1e-5f);
+        }
+    }
+    af.uninit(&af);
+}
 static void stereo_check(void) {
     af_instance af;
     float a[2048], in[2048];
     room_check(44100);
     room_check(48000);
+    switch_check(FEED_SURROUND);
+    switch_check((width_id(0) + 1) << WIDTH_SHIFT);  /* 50% */
+    switch_check((width_id(20) + 1) << WIDTH_SHIFT); /* 150% */
     for (int step = 0; step < WIDTH_STEPS; ++step) {
         *feed_file = (width_id(step) + 1) << WIDTH_SHIFT;
         track(&af, 48000);
