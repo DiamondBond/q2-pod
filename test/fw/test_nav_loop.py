@@ -838,6 +838,32 @@ def test_only_a_reader_outlasting_usb_storage_needs_another_mount(fw, end):
     assert mounts.mounted == (end in ('mounted', 'busy'))
 
 
+def test_a_card_a_reader_held_through_usb_storage_comes_back_with_the_cable_still_in(fw):
+    """USB storage left, not unplugged (g_usblink_status 3, charging on): the music is there without pulling the cable."""
+    clock, usb = Clock(fw), fw.var('g_usblink_status', C.c_ubyte)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    card = Card(fw, {'/proc/partitions': PARTS + b' 179 1 204800 mmcblk4p1\n 179 2 2147245056 mmcblk4p2\n'})
+    mounts = Mounts(fw, card)
+
+    def system(cmd, *_):
+        cmd = C.string_at(cmd)
+        if cmd == b'umount /mnt/mmc':
+            return 256  # the reader has it: detached read-only instead
+        if cmd.startswith((b'umount ', b'q2mount ')):
+            mounts.set(cmd.startswith(b'q2mount '))
+        return 0
+    fw.mock('fw_system', system)
+    usb.value = 2
+    fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
+    card.files['/tmp/mmc_add'] = b''
+    logo_poll(fw)
+    assert not mounts.mounted
+    usb.value = 3
+    clock.now += O['CHARGE_POLL_MS']
+    logo_poll(fw)
+    assert mounts.mounted
+
+
 # The card's copy of the ratings (docs/internals.md#ratings).
 RC_FILE, RC_MINE = '/mnt/mmc/.q2/data/ratings.tsv', '/mnt/data/ringnav-ratings-card'
 RC_HEADER = b'#song\thearts\tpath\tcue_start\n#album\thearts\tname\talbum_artist\tfolder\n#artist\thearts\tname\n'

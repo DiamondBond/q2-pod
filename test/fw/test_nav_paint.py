@@ -3242,6 +3242,22 @@ def test_no_lun_open_yet_is_no_eject(fw, world, st, files):
     assert [poll(world) for _ in range(3)] == [RET_REPEAT] * 3 and st('usb_lun').value == 0
 
 
+def test_the_next_connection_waits_for_its_own_eject(fw, world, st):
+    """docs/internals.md: once the file has read a path, an empty read is the eject. The last connection's doesn't count:
+    told so before this computer has let go, a user pulls the cable on a card in use."""
+    files = Files(fw, {USB_LUN: b'/dev/mmcblk0p1\n'})
+    for timer in (1, 2):
+        win = usb_page(fw, world, st)
+        heading = named(world, win, 'msg_heading')
+        was = world[heading].text
+        files.files[USB_LUN] = b''  # the gadget not built yet
+        assert world.fire(timer) == RET_REPEAT and world[heading].text == was
+        files.files[USB_LUN] = b'/dev/mmcblk0p1\n'
+        assert world.fire(timer) == RET_REPEAT and world[heading].text == was
+        files.files[USB_LUN] = b''
+        assert world.fire(timer) == RET_REMOVE and world[heading].text != was
+
+
 # Loading a window.
 
 def test_a_loaded_window_is_stock_s_root(fw, world, st):

@@ -4936,6 +4936,14 @@ def test_a_clean_end_stops_the_watchdog_and_removes_the_state_record(fw, ui):
     assert wdt.calls == [(5, WDT_START, WDT_MS), (5, WDT_STOP, None)] and card.files == {}
 
 
+def test_a_clean_end_mid_cover_build_leaves_no_note_against_the_album(fw, ui):
+    """The note names the album being built, for the next boot to pass over one that ended demo: a power-off is not its
+    fault (coverflow_art.c art_strike)."""
+    card = Card(fw, {'/mnt/mmc/.coverflow/building': b'\xbc\x0a\0\0'})
+    fw.fn('ringnav_clean_end', None)()
+    assert card.files == {}
+
+
 # The state record (state_poll): /mnt/data/q2-state, one line rewritten whenever it changes.
 class State:
     def __init__(self, fw, ui):
