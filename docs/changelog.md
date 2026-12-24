@@ -1,8 +1,9 @@
 # Changelog
 
 - **2.0.9**:
+  - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Open **Tips** in Setup or **System settings → About** to learn how to use and customise **Centre + Return**. Two new tips show how to open **Update Library** or change your **Shortcut** or **Pinned App** by holding **Play/Pause** on Home.
-  - With [**Devices**](https://github.com/DiamondBond/q2-devices) 1.2.0, use a Bluetooth keyboard to type in search boxes and other text fields. The app also adds Bluetooth LE input, more remote buttons and button layouts for DualShock 4 and DualSense controllers.
+  - With [**Devices**](https://github.com/DiamondBond/q2-devices) 1.2.0 or later, use a Bluetooth keyboard to type in search boxes and other text fields. The app also adds Bluetooth LE input, more remote buttons and button layouts for DualShock 4 and DualSense controllers. Devices 1.3.0 adds [USB keyboards and wireless receivers](https://diamondbond.github.io/q2-pod/guide/#external-keyboard).
   - In **Cover Flow**, hold **Play/Pause** on a cover and choose **Random Album** to jump to another cover without changing the sort order or interrupting playback.
   - **Cover Flow** also finds pictures named `front`, `albumart`, `album` or `artwork` in a single-album folder and accepts `.jpeg` alongside `.jpg`, `.png` and `.webp`. For albums already showing a grey disc, use **Refresh Cover Flow**.
   - Card themes can align individual Now Playing labels, put speakers beside a custom volume bar or hide its number.
@@ -16,7 +17,7 @@
   - **Refresh Cover Flow** is now the first option in [**Cover Flow settings**](https://diamondbond.github.io/q2-pod/guide/#cfset).
   - Split Home prepares new covers faster and can reuse the same picture across songs on an album.
   - In Classic and Classic Modern, the cover flying between **Cover Flow** and **Now Playing** is smooth. It looked blocky, most of all with the **Centred** layout.
-  - **Private Session** keeps new listens out of **Most Played** as well as the scrobble log, even if you switch it off before the song ends.
+  - [**Private Session**](https://diamondbond.github.io/q2-pod/guide/#private-session) keeps new listens out of **Most Played** as well as the scrobble log, even if you switch it off before the song ends.
   - With **Automatic Uploads** off, linking Last.fm now saves your login and leaves your listens on the card. Choose **Library → Upload Scrobbles** to send them.
   - Switching Wi-Fi off blocks new automatic uploads immediately, even while the signal bars are still visible. Smart Wi-Fi can still wake the radio when you leave Wi-Fi on.
 - **2.0.8**:
