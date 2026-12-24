@@ -3643,6 +3643,16 @@ def test_the_streaming_row_opens_the_page_in_full(fw, stock_bg):
     assert ui.click(h.rows['img_services']) == [9] and stock_bg[1] == 0
 
 
+@pytest.mark.parametrize('pin, preview, kind', [('@apps', '1', PANE_NOW), ('@games', '1', PANE_GAMES), ('@games', '0', PANE_NOW)])
+def test_empty_pinned_lists_keep_their_preview_instead_of_streaming_s(fw, stock_bg, pin, preview, kind):
+    _, ui, h, home = home_open(fw, PINNED_APP=pin, ROWPREVIEW=preview)
+    fw.mock('button_create', lambda parent, x, y, w, height, *_: ui.make(parent, 'button', x, y, w, height))
+    ui[ui[h.stream].kids[0]].name = 'scroll_view_streamsset'
+    ui.click(h.rows['img_pinned'])
+    assert ui[h.stream].visible and len(rows_of(ui, h.stream)) == 1
+    assert home.kind == kind and not home.row
+
+
 @pytest.mark.parametrize('pin, title, names', [('@apps', b'Apps', ['Atlas', 'Zebra']), ('@games', b'Games', ['Blocks'])])
 def test_pinned_lists_use_split_s_left_side_and_return_to_the_same_home(fw, stock_bg, pin, title, names):
     from test_addon import card

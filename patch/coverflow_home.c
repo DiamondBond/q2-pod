@@ -1284,7 +1284,10 @@ static int home_library(void *ctx, event_t *event) {
 int coverflow_home_apps(int target) {
     if (ipod_home() || !home.stream) return 0;
     if (widget_get_visible(home.stream)) return 1;
-    home.kind = PANE_STREAM;
+    /* An empty pinned list has no selectable row to replace its preview. */
+    home.kind = !target                                   ? PANE_STREAM
+                : target == PIN_GAMES && row_preview_on() ? PANE_GAMES
+                                                          : PANE_NOW;
     home.row = (void *)0;
     home_app_rows(home.stream, target, home.pin);
     home.pin = target;
