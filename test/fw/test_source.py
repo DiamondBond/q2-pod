@@ -473,6 +473,46 @@ def test_a_source_whose_socket_refuses_is_let_go_at_its_check_and_not_taken_agai
     assert owner(fw) == 4
 
 
+def restarted(fw, src, app):
+    """app's loop ends, a poll sees it gone, and it is started again."""
+    a = ap(fw).a[src.slot[app]]
+    pid = src.world.files.pop(a.pid)
+    src.poll()
+    src.world.files[a.pid], a.launched = pid, 1
+    src.poll()
+
+
+def test_an_app_that_never_stopped_when_told_takes_the_output_only_once_started_again(fw):
+    src = Source(fw, pause_after=None, other=b'name=Other\nsource=1\n')
+    src.heard(b'fm', TRACK)
+    src.heard(b'other', TRACK)
+    for _ in range(3):
+        src.poll()
+    assert src_(fw).id == b'other' and src.to(b'fm') == [b's']  # told once; its file says playing still
+    restarted(fw, src, b'fm')
+    assert src_(fw).id == b'fm' and owner(fw) == 4 and src.to(b'other') == [b's']
+
+
+def test_an_app_started_again_finds_the_output_written_anew(fw):
+    src = Source(fw)
+    src.poll()
+    out = src.world.files.pop(b'/tmp/q2-fm.out')  # as its loop's end leaves /tmp
+    src.poll()
+    assert b'/tmp/q2-fm.out' not in src.world.files
+    restarted(fw, src, b'fm')
+    assert src.world.files[b'/tmp/q2-fm.out'] == out
+
+
+def test_local_music_resumed_beside_a_paused_app_has_the_keys_from_the_next_poll(fw):
+    src = playing(fw)
+    src.heard(b'fm', PAUSED_TRACK)
+    assert owner(fw) == 4
+    src.status = PLAYING  # stock went on by itself: no new start told the app
+    src.poll()
+    key(fw, KEY_PLAY)
+    assert owner(fw) == 1 and src.to(b'fm') == [] and len(fw.calls('player_play_pause')) == 1
+
+
 def test_a_stale_playing_file_whose_socket_refuses_takes_nothing(fw):
     src = Source(fw, status=PLAYING)
     src.alive[FM_SOCK] = False
