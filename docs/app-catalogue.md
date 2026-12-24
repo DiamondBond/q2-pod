@@ -368,6 +368,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Drop marbles into the jar and merge matching pairs, from Jellyfish up to Sunset. Turn the wheel to aim and press Centre to drop. Play/Pause shakes the jar once you earn a Shake. Your top five scores stay on the card.</td>
     <td></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-yoinktron">Yoink-o-Tron 9000</a></b></td>
+    <td>Grab the toy shown and drop it down the chute before time runs out. Turn the wheel to aim the claw, hold Centre to lower it and release to grab. Your high score and sound setting stay on the card until you remove the game.</td>
+    <td></td>
+  </tr>
 </table>
 
 **Controllers:** with [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, an Xbox controller over Bluetooth turns the wheel and presses the buttons, in games too.

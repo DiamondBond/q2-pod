@@ -73,6 +73,7 @@ causeburn/q2-magic8 Magic 8 Ball
 causeburn/q2pinball Q2 Pinball
 causeburn/marblemayhem Marble Mayhem
 lampsonlnguyen/q2-poker Poker
+causeburn/q2-yoinktron Yoink-o-Tron 9000
 # Languages last, behind [Apps]: firmware 1.9.0 and older, which has no language support, never reads it.
 # [Languages]: the lines after it are language packs. [Apps] stays above it for a reader that knows only [Games] and
 # [Apps]; the firmware reads any header but [Games] as apps.
