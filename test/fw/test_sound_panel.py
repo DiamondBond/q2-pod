@@ -109,6 +109,16 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     assert p.labels(2) == ['Dynamics', 'Off'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
+def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
+    from test_misc import xf
+    p = Panel(fw)
+    xf(fw).page = p.caller.addr
+    p.click(1)
+    assert p.routes == [b'dialog/sortselect_dialog'] and xf(fw).page == p.caller.addr
+    assert p.labels(1) == ['Width', 'Smart', '100%']
+    assert p.text(p.dialog.children[-1]) == 'Set Stereo Width above 100%'
+
+
 @pytest.mark.parametrize('mode', [EQ_3, EQ_PEQ])
 def test_short_press_restores_eq_without_recalling_output_settings(fw, mode):
     p = Panel(fw, mode, WIDTHMODE=1)

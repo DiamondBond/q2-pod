@@ -183,8 +183,12 @@ static void activate(int i) {
     else if (i == SURROUND && pod_value(POD_CROSSFEED))
         shortcut_notice(page, pod_value(POD_SURROUND) == SURROUND_ON ? tr("Crossfeed: Paused")
                                                                      : tr("Crossfeed resumed"));
-    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) && width_percent(pod_value(POD_WIDTH)) <= 100)
+    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) &&
+             width_percent(pod_value(POD_WIDTH)) <= 100) {
         xfade_open((void *)XFADE_WIDTH, 0);
+        /* The slider page may already be in use behind the panel. */
+        if (front()) shortcut_notice(page, tr("Set Stereo Width above 100%"));
+    }
     if (front()) refresh();
 }
 
