@@ -2207,6 +2207,73 @@ static void mono_check(void) {
     peq_pts = -1;
 }
 
+/* What the tap says of the song (docs/internals.md#airplay-sender): four blocks from `from` seconds into it, a tone of
+ * its own in each ear. After a jump the ring holds the new place alone, from jump_seq. */
+static void cast_song(cast_tap *t, af_instance *af, int rate, double from, unsigned jump) {
+    static float a[2048];
+    unsigned at = t->seq, jumps = t->jumps + jump;
+    for (int i = 0; i < 4 * 1024; ++i) {
+        double s = 6.283185307179586 * (from + (double)i / rate);
+        a[2 * (i % 1024)] = 0.5f * (float)sin(441 * s), a[2 * (i % 1024) + 1] = 0.25f * (float)cos(1000 * s);
+        if (i % 1024 < 1023) continue;
+        t->want = CAST_CLOCK(now_ns());
+        peq_pts = from + (i + 1.0) / rate;
+        af_data d = {a, sizeof a, rate, 2, 0x1d, 4};
+        assert(af->play(af, &d) == &d);
+        assert(t->jumps == jumps && (!jump || t->jump_seq == at) && t->pts_ms == (int)(peq_pts * 1000) && !t->dsd);
+    }
+    assert(fabs(t->seq - at - 4096.0 * CAST_RATE / rate) < 64);
+    for (unsigned i = 64; jump && i < t->seq - at; ++i) { /* past the resampler's run-in */
+        double s = 6.283185307179586 * (from + (double)i / CAST_RATE);
+        short *got = t->ring[(at + i) & (CAST_RING - 1)];
+        assert(fabs(got[0] - 16384 * sin(441 * s)) < 8 && fabs(got[1] - 8192 * cos(1000 * s)) < 8);
+    }
+}
+static void cast_song_check(cast_tap *t) {
+    af_instance a;
+    peq_length = 100;
+    for (int rate = CAST_RATE; rate <= 96000; rate = rate == CAST_RATE ? 48000 : rate * 2) {
+        double played = 4096.0 / rate;
+        track(&a, rate);
+        cast_song(t, &a, rate, 97.6, t->id != 0); /* a skip: the song before was not near its end */
+        unsigned id = t->id;
+        a.uninit(&a);
+        track(&a, rate);
+        cast_song(t, &a, rate, 0, 0); /* within 2.5 s of the end: it ran into this one */
+        assert(t->id != id);
+        id = t->id;
+        cast_song(t, &a, rate, played + 0.4, 0); /* under half a second off is no seek */
+        cast_song(t, &a, rate, 50, 1);
+        cast_song(t, &a, rate, 50 + played - 0.6, 1); /* back */
+        assert(t->id == id);
+        cast_song(t, &a, rate, 97.4 - played, 1);
+        a.uninit(&a);
+        track(&a, rate);
+        cast_song(t, &a, rate, 0, 1); /* more than 2.5 s before the end: a skip */
+        a.uninit(&a);
+    }
+    unsigned seq = t->seq;
+    track(&a, 7999); /* a song the filter leaves alone, as DSD */
+    float pass[2] = {0.5f, 0.5f};
+    af_data d = {pass, sizeof pass, 7999, 2, 0x1d, 4};
+    assert(a.play(&a, &d) == &d && t->dsd == 1 && t->seq == seq);
+    a.uninit(&a);
+    /* Muted, the Q2 leaves the EQ out, so the speaker gets the song without it; with the sound back it starts from rest. */
+    peq_preset p = active(-3, 6);
+    peq_dsp ref;
+    peq_reset(&ref, CAST_RATE, 2, &p);
+    track(&a, CAST_RATE);
+    t->mute = 0;
+    same(&a, &ref, CAST_RATE, 2);
+    t->mute = 1;
+    cast_song(t, &a, CAST_RATE, 50, 1);
+    t->mute = 0;
+    peq_reset(&ref, CAST_RATE, 2, &p);
+    same(&a, &ref, CAST_RATE, 2);
+    a.uninit(&a);
+    unlink(PEQ_ACTIVE);
+}
+
 /* AirPlay's tap (peq_player.c cast_live, cast_copy): CAST_FILE found within a second of audio; while the
  * app beats, what plays goes to the ring at CAST_RATE, 16-bit, and mute silences the Q2's own output;
  * a stale beat gives the sound back and writes nothing; another rate is resampled at unity gain. */
@@ -2263,6 +2330,7 @@ static void cast_check(void) {
         assert(level >= 8192 - 2 && level <= 8192 + 2);
     }
     a.uninit(&a);
+    cast_song_check(t);
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the filter keeps its map: the app gone */
     munmap(t, sizeof *t);
     unlink(CAST_FILE);
