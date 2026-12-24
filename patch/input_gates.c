@@ -213,8 +213,8 @@ static int chord_gate(event_t *e) {
     return eat;
 }
 
-/* A lit page or Quick Settings itself. Prompts, keyboards, wake gestures and games keep
- * their own keys. Check again at release in case the page went away during the chord. */
+/* A lit page, Quick Settings or the Sound Panel itself. Prompts, keyboards, wake gestures and games
+ * keep their own keys. Check again at release in case the page went away during the chord. */
 static widget_t *pair_page(widget_t *wm) {
     if (!usable() || st.dark || g_power_longkey || g_ingore_bootkey_flag ||
         *(volatile unsigned char *)BOOT_KEY_GUARD || addon_game_front() || addon_game_keys() ||
@@ -223,7 +223,7 @@ static widget_t *pair_page(widget_t *wm) {
     widget_t *top = window_manager_get_top_window(wm);
     if (!top) return 0;
     const char *page = widget_get_prop_str(top, "name", "");
-    if (!tk_strcmp(page, "statusbar_dialog")) return top;
+    if (!tk_strcmp(page, "statusbar_dialog") || sound_panel_page(top)) return top;
     if (!tk_strcmp(page, "confirminfo_dialog") || tk_strcmp(widget_get_type(top), "window"))
         return 0;
     return top;

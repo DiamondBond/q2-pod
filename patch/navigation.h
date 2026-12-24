@@ -557,6 +557,7 @@ void quick_scrub(widget_t *w, canvas_t *canvas);
 extern const rect_t qs_bar_card;
 void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max);
 void quick_poll(void);
+extern const unsigned qs_card[2];
 void quick_pull(void);
 int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
@@ -937,6 +938,14 @@ void centre_return_open(widget_t *top, int target);
 int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const char **app);
 int centre_return_set(int target, const char *id);
 
+/* sound_panel.c */
+void sound_panel_open(widget_t *top);
+int sound_panel_key(widget_t *top, unsigned key);
+int sound_panel_page(widget_t *top);
+int sound_panel_hold(void);
+void sound_panel_poll(void);
+void sound_panel_paint(canvas_t *canvas);
+
 /* shortcut_pick.c: Shortcut, Pinned App and Centre + Return, their labels in settings.c */
 void shortcut_rows(widget_t *view, int sub);
 void pinned_text(void);
@@ -1213,6 +1222,7 @@ char *svc_find(char *hide, int i);
 void svc_hidden(char *s);
 int stream_config(void *ctx, event_t *event);
 int pod_click(void *ctx, event_t *event);
+int channel_step(int i);
 void channel_shortcut(widget_t *top, int i);
 void pod_label(widget_t *label, int i);
 void pod_text(int i); /* a pod row's label written again, if it is still there */

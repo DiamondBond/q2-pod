@@ -4900,7 +4900,7 @@ def test_centre_return_cancels_the_hold_and_toggles_quick_settings_after_both_re
 
 
 @pytest.mark.parametrize('value, page', [(15, b'systemset/sysset_page'), (16, b'playset/playset_page'),
-                                         (17, b'playset/equalizer_page'),
+                                         (17, b'playset/equalizer_page'), (22, b'dialog/sortselect_dialog'),
                                          (7, b'localmusic/playlist_page'), (13, b'systemset/sleepshutdown_page')])
 def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
     keys = Input(fw, stock_bytes)
@@ -4957,6 +4957,31 @@ def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resume
     assert press() == 'Could not save setting'
     fw.mock('write_int_config', lambda *_: 0)
     assert press() == 'Crossfeed: Medium'
+
+
+def test_centre_return_explains_how_to_hear_smart_at_the_default_width(fw, stock_bytes):
+    _, _, press = sound_gesture(fw, stock_bytes, 20)
+    assert press() == 'Width Mode: Smart\nSet Stereo Width above 100%'
+    assert press() == 'Width Mode: Standard'
+
+
+def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw, stock_bytes):
+    from test_crossfade import Shared
+    ui, config, press = sound_gesture(fw, stock_bytes, 20, STEREOWIDTH=16)
+    shared = Shared(fw)
+    assert press() == 'Width Mode: Smart'
+    width = 256 | (17 << 3)
+    assert shared['/tmp/q2crossfeed'] == width
+    config.values[b'CENTRERETURN'] = b'21'
+    for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off'), (1, 'Low')]:
+        assert press() == 'Dynamics: ' + name
+        assert shared['/tmp/q2crossfeed'] == width | (level << 9)
+    config.values[b'CENTRERETURN'] = b'20'
+    assert press() == 'Width Mode: Standard'
+    fw.mock('write_int_config', lambda *_: -1)
+    assert press() == 'Could not save setting'
+    assert shared['/tmp/q2crossfeed'] == (17 << 3) | 512
+    assert len(ui.top.children) == 1
 
 
 @pytest.mark.parametrize('case', ['single', 'successive', 'late', 'off', 'wake', 'dark', 'locked', 'game',

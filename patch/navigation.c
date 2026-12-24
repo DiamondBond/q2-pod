@@ -2916,6 +2916,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
     }
     if (!w || P(w, W_PARENT) != wm) return result;
+    if (sound_panel_page(w)) sound_panel_paint(canvas);
     if (w == st.slider_win) { /* one sliding out too */
         if (st.slider_w)
             slider_paint(w, canvas);
@@ -3446,7 +3447,7 @@ static int home_hold(widget_t *top) {
     widget_t *row = cur >= 0 ? g_menu.at[cur] : 0;
     return row && home_hold_row(row);
 }
-/* Stock long-key callback: everything except a taken Play/Pause hold runs the stock body. On
+/* The Sound Panel takes Centre on EQ. Other holds here are Play/Pause. On
  * Home it opens Cover Flow's settings or Update Library, on a card app's row its hold op
  * (addon_hold: a Deezer list downloaded whole), in Quick Settings the wheel's brightness/volume
  * switch, on View Queue's shuffle list Play Next (un_hold), on a Ratings list's row Shuffle
@@ -3458,6 +3459,7 @@ int ringnav_keylong(void *ctx, event_t *event) {
     /* Stock wakes the screen, then opens a modal confirm. Give that button its translation
      * key at load time so it keeps its name through a wake or another window painting over it. */
     if (event && I(event, EVENT_KEY) == KEY_CENTER && !g_poweroff_state) {
+        if (sound_panel_hold()) return STOP;
         shutdown_opening = 1;
         int ret = stock_keylong_trampoline(ctx, event);
         shutdown_opening = 0;
@@ -3800,6 +3802,7 @@ static int page_release(unsigned key) {
 
 static int editor_key(widget_t *top, unsigned key) {
     if (top && top == kb_wheel_win) return kb_wheel_key(key), 1;
+    if (sound_panel_key(top, key)) return STOP;
     if (source_key(top, key)) return STOP; /* a source's page: Centre scrubs (q2app seek=1) */
     if (xfade_key(top, key))
         return STOP; /* Crossfade's page: Centre toggles, the wheel sets the length */

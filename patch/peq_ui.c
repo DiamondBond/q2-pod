@@ -6,6 +6,9 @@
 extern int stock_eq_trampoline(int mode);
 int peq_chained __attribute__((
     section(".scratch"))); /* a peq_stock_eq since hciplayer connected: the filter is in */
+/* Sound Panel remembers the last switch on this output. Off by itself names neither EQ. */
+static int last_eq __attribute__((section(".scratch")));
+static int panel_hold __attribute__((section(".scratch")));
 /* All calls, including restored playback, instantiate the replacement even in bypass.
  * Afterwards the flag only drives the status-bar EQ icon (systembar_showface @0x545570): on
  * while 3EQ or PEQ is. */
@@ -16,17 +19,23 @@ int peq_stock_eq(int mode) {
     eq_state s;
     eq_load(&s);
     g_equalizer_flag = s.mode != EQ_OFF;
+    if (s.mode) last_eq = s.mode;
     return result;
 }
 
-/* Off's comparison preamp belongs to the open page, which cannot survive a restart. */
-void peq_boot(void) {
+/* Off's comparison preamp belongs to the open page. Tell the player only
+ * after the new level has reached the file it reads. */
+static int end_comparison(int notify) {
     eq_state s;
-    if (eq_load(&s) && s.hold) {
-        s.hold = 0;
-        if (eq_save(&s) && peq_chained) peq_stock_eq(1);
-    }
+    if (!eq_load(&s)) return 0;
+    if (!s.hold) return 1;
+    s.hold = 0;
+    if (!eq_save(&s)) return 0;
+    if (notify) peq_stock_eq(1);
+    return 1;
 }
+
+void peq_boot(void) { end_comparison(peq_chained); }
 
 /* path's state: 1 with what the file holds, -1 with eq_load's defaults when there is none or it
  * holds no record, 0 when it can't be read; one that stays unreadable is set aside at the third try
@@ -83,7 +92,7 @@ enum {
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, STEREO_WIDTH, /* pickers in picks[] order */
        FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
-       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT };
+       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT, WIDTH_MODE, DYNAMICS };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -234,7 +243,7 @@ void eq_output(const char *key) {
     int slot = eq_read(to, &next, &fails);
     if (!slot) return;
     fails = 0;
-    if (!eq_file(&now)) return;
+    if (!sound_eq_close() || !eq_file(&now)) return;
     if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
@@ -245,6 +254,7 @@ void eq_output(const char *key) {
      * A failed save is the same at the next boot; RAM moves on either way, as staying would file
      * the new EQ over the old slot at the next pass. */
     owner_set(key);
+    last_eq = next.mode;
     if (ui.page) {
         page_load();
         if (!ui.timer) ui.timer = timer_add(render, 0, 1);
@@ -738,6 +748,8 @@ static void save_candidate(int replace) {
         ui.draft.crossfeed = ui.candidate.crossfeed;
         ui.draft.surround = ui.candidate.surround;
         ui.draft.width = ui.candidate.width;
+        ui.draft.width_mode = ui.candidate.width_mode;
+        ui.draft.dynamics = ui.candidate.dynamics;
         draft_source(destination_file(), 1);
         ui.rendered = -1; /* show Update at the top after moving a Manual slot there */
     }
@@ -752,6 +764,9 @@ static const char *apply(int on) {
     eq_state s;
     if (!eq_edit(&s)) return tr("Apply failed; active EQ unchanged");
     s.peq = ui.draft;
+    /* Only named presets need these choices. Older readers of the active
+     * and per-output EQ include both bytes in the Auto preamp word. */
+    s.peq.width_mode = s.peq.dynamics = 0;
     if (on) s.peq.bypass = s.hold = 0;
     if (!s.peq.bypass) s.mode = EQ_PEQ; /* the draft shows On only while PEQ plays */
     if (!eq_commit(&s)) return tr("Apply failed; active EQ unchanged");
@@ -762,6 +777,17 @@ static const char *apply(int on) {
     const char *error = ui.recall ? eq_preset_output(&ui.draft) : 0;
     ui.dirty = ui.recall = 0;
     return error;
+}
+
+/* The panel and card apps both leave the editor open on its current tab. */
+static int switch_eq(eq_state *s, int preset) {
+    if (!eq_commit(s)) return 0;
+    if (ui.page) {
+        if (preset) ui.dirty = ui.channel = 0; /* another preset: none of the open band's */
+        page_load();
+        if (!ui.timer) ui.timer = timer_add(render, 0, 1);
+    }
+    return 1;
 }
 
 /* A card app's EQ (addon_eq.c): p, if not 0, into the PEQ and playing, as Apply from Simple's
@@ -780,13 +806,7 @@ const char *eq_set(const peq_preset *p, int mode) {
     if (p) s.peq = *p, s.peq.bypass = 0, mode = EQ_PEQ;
     s.mode = mode;
     s.hold = 0;
-    if (!eq_commit(&s)) return "Couldn't save the EQ";
-    if (ui.page) {
-        if (p) ui.dirty = ui.channel = 0; /* another preset: none of the open band's */
-        page_load();
-        if (!ui.timer) ui.timer = timer_add(render, 0, 1);
-    }
-    return 0;
+    return switch_eq(&s, p != 0) ? 0 : "Couldn't save the EQ";
 }
 
 static void load(eq_state *s);
@@ -981,6 +1001,10 @@ static int action(void *ctx, event_t *event) {
         ui.candidate.surround = ui.candidate.surround == SURROUND_PAUSED + 1
                                     ? SURROUND_ON + 1
                                     : (ui.candidate.surround + 1) % 3;
+    else if (id == WIDTH_MODE)
+        ui.candidate.width_mode = (ui.candidate.width_mode + 1) % 3;
+    else if (id == DYNAMICS)
+        ui.candidate.dynamics = (ui.candidate.dynamics + 1) % (DYNAMICS_LEVELS + 1);
     else if (id == UPDATE_PRESET) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
         save_candidate(0);
@@ -1207,6 +1231,17 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
             snprintf(value, sizeof(value), "%d%%", width_percent(ui.candidate.width - 1));
         row_dim(view, n++, tr("Stereo Width"), ui.candidate.width ? value : tr("Keep current"),
                 STEREO_WIDTH, INTO);
+        unsigned mode = ui.candidate.width_mode, dynamics = ui.candidate.dynamics;
+        row_dim(view, n++, tr("Width Mode"),
+                !mode       ? tr("Keep current")
+                : mode == 1 ? tr("Standard")
+                            : tr("Smart"),
+                WIDTH_MODE, 0);
+        row_dim(view, n++, tr("Dynamics"),
+                !dynamics       ? tr("Keep current")
+                : dynamics == 1 ? tr("Off")
+                                : tr_key(dynamics == 2 ? "gain_low" : "gain_high"),
+                DYNAMICS, 0);
         if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
             snprintf(value, sizeof(value), "Manual %02d", i + 1);
@@ -1517,8 +1552,7 @@ static int closed(void *ctx, event_t *event) {
     if (ctx != ui.page) return 0;
     stop_timer(&e3.press);
     e3_flush();
-    eq_state s;
-    if (eq_load(&s) && s.hold && (s.hold = 0, eq_save(&s))) peq_stock_eq(1);
+    end_comparison(1);
     memset(&e3, 0, sizeof e3);
     if (ui.from_simple) ui.tab = ui.origin ? ui.origin_tab : SIMPLE;
     ui.from_simple = 0;
@@ -1603,9 +1637,18 @@ static void page_load(void) {
      * to apply. */
     follow_auto();
     load(&s);
-    ui.named.bypass = ui.draft.bypass;
-    /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; named copies the draft */
-    if (memcmp(&ui.draft, &ui.named, sizeof(ui.named))) ui.applied[0] = 0; /* replaced since */
+    if (ui.applied[0]) {
+        /* Keep the preset's choices for Update while its curve still matches. */
+        ui.draft.width_mode = ui.named.width_mode;
+        ui.draft.dynamics = ui.named.dynamics;
+        ui.named.bypass = ui.draft.bypass;
+        /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding in peq_preset */
+        if (memcmp(&ui.draft, &ui.named, sizeof(ui.named))) {
+            ui.applied[0] = 0;
+            ui.draft.width_mode = s.peq.width_mode;
+            ui.draft.dynamics = s.peq.dynamics;
+        }
+    }
     if (ui.dirty) {
         edits.bypass = ui.draft.bypass; /* live state, as load_draft */
         ui.draft = edits;
@@ -1668,20 +1711,47 @@ void peq_page_replace(widget_t *old) {
     window_manager_close_window_force(window_manager(), old);
 }
 
-void peq_presets(widget_t *top) {
-    if (ui.page) {
-        if (ui.page == top && ui.from_simple) {
-            action((void *)(long)BACK, 0);
+static int shortcut_ready(widget_t *top) {
+    if (!ui.page) return 1;
+    e3_done();
+    /* The save page can hold output choices without a band edit, even under Now Playing. */
+    if (!ui.edit && !ui.dirty && !e3.dirty && ui.screen == HOME) return 1;
+    shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
+    return 0;
+}
+
+/* A short press restores the last mode on this output. An Off file has no
+ * mode to restore after a restart, so use its saved Advanced curve. Only an
+ * explicit preset pick recalls output settings. */
+void sound_eq_toggle(widget_t *top) {
+    if (!shortcut_ready(top)) return;
+    eq_state s;
+    if (eq_edit(&s)) {
+        int mode = g_equalizer_flag ? s.mode : EQ_OFF;
+        s.mode = mode ? EQ_OFF : last_eq ? last_eq : EQ_PEQ;
+        s.hold = mode == EQ_3;
+        if (switch_eq(&s, 0)) {
+            if (mode) last_eq = mode;
+            panel_hold = s.hold;
             return;
         }
-        e3_done();
-        /* The save page can hold output choices without a band edit, even under Now Playing. */
-        if (ui.edit || ui.dirty || e3.dirty || ui.screen != HOME) {
-            shortcut_notice(top, e3.dirty ? e3.status : tr("Finish editing EQ first"));
-            return;
-        }
-        if (ui.page != top) peq_page_replace(ui.page);
     }
+    shortcut_notice(top, tr("Switch failed; EQ unchanged"));
+}
+
+int sound_eq_close(void) {
+    /* A failed write waits for the next close or output change. */
+    if (panel_hold && end_comparison(peq_chained)) panel_hold = 0;
+    return !panel_hold;
+}
+
+void peq_presets(widget_t *top) {
+    if (ui.page == top && ui.from_simple) {
+        action((void *)(long)BACK, 0);
+        return;
+    }
+    if (!shortcut_ready(top)) return;
+    if (ui.page && ui.page != top) peq_page_replace(ui.page);
     ui.origin = top;
     ui.origin_tab = ui.tab;
     if (ui.page) {

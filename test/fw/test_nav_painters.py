@@ -2438,7 +2438,7 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
 @pytest.mark.parametrize('group, order', [
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
-    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Realistic Surround', 'Stereo Width', 'Swap L/R']),
+    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Realistic Surround', 'Stereo Width', 'Width Mode', 'Dynamics', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
                            'Tags & Sorting', 'Folder Root', 'Folder Album Cover']),
@@ -2575,6 +2575,28 @@ def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw)
         seen.append(ui.text(label_of(feed)))
     assert seen == ['Crossfeed: Medium', 'Crossfeed: High', 'Crossfeed: Off', 'Crossfeed: Low', 'Crossfeed: Medium']
     assert settings.written == [('CROSSFEED', 3), ('CROSSFEED', 0), ('CROSSFEED', 1), ('CROSSFEED', 2)]
+
+
+def test_width_mode_and_dynamics_only_change_the_live_sound_if_saved(fw):
+    from test_crossfade import Shared
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', STEREOWIDTH=b'6')
+    shared = Shared(fw)
+    pod_rows(fw, win, 'scroll_view_playset', POD['POD_WIDTH_MODE'], 2)
+    mode, dynamics = view.children
+    click(ui, mode)
+    assert ui.text(label_of(mode)) == 'Width Mode: Smart'
+    width = 256 | (7 << 3)
+    assert shared['/tmp/q2crossfeed'] == width
+    for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off')]:
+        click(ui, dynamics)
+        assert ui.text(label_of(dynamics)) == 'Dynamics: ' + name
+        assert shared['/tmp/q2crossfeed'] == width | (level << 9)
+    assert settings.written == [('WIDTHMODE', 1), ('DYNAMICS', 1), ('DYNAMICS', 2), ('DYNAMICS', 0)]
+    fw.mock('write_int_config', lambda *_: -1)
+    click(ui, mode)
+    click(ui, dynamics)
+    assert shared['/tmp/q2crossfeed'] == width
+    assert [ui.text(label_of(item)) for item in (mode, dynamics)] == ['Width Mode: Smart', 'Dynamics: Off']
 
 
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):

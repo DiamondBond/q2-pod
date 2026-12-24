@@ -3,6 +3,8 @@
 - **2.1.0**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - **Wi-Fi:** you can now join networks secured with **WPA3** only. WPA2/WPA3 networks still connect with WPA2.
+  - In [**Playback → Channels**](https://diamondbond.github.io/q2-pod/guide/#channels), try **Width Mode → Smart** with **Stereo Width** at 110% to widen the sound while keeping the centre level. **Dynamics** brings out the start of drum hits and other short sounds. You can save both choices with an EQ preset or assign either to **Centre + Return**.
+  - Choose **Sound Panel** in [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls) to open a pop-up with **Centre + Return**. Tap or use the wheel to switch EQ, Width, Dynamics and Realistic Surround, or hold Centre on EQ to pick a preset.
 - **2.0.9**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Open **Tips** in Setup or **System settings → About** to learn how to use and customise **Centre + Return**. Two new tips show how to open **Update Library** or change your **Shortcut** or **Pinned App** by holding **Play/Pause** on Home.

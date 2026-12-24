@@ -1,14 +1,14 @@
 """Settings rows: Swap L/R, Folder Root, Crossfade, Resume Songs, wheel sensitivity, Hold Return and Night Shift."""
 from q2emu import *
 
-# Swap L/R uses its own persistent flag, after both headphone effects and the width slider.
+# Swap L/R uses its own persistent flag, after the stereo effects.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=MonoMachine)
-assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Stereo Width: 100%','Swap L/R']
-assert click(4)==[(1,'Q2POD','SWAPLR')] and texts()[4]=='Swap L/R' and m.get(m.flag)==1
-assert click(4)==[(0,'Q2POD','SWAPLR')] and texts()[4]=='Swap L/R' and m.get(m.flag)==0
-cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9'}
+assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Stereo Width: 100%','Width Mode: Standard','Dynamics: Off','Swap L/R']
+assert click(6)==[(1,'Q2POD','SWAPLR')] and texts()[6]=='Swap L/R' and m.get(m.flag)==1
+assert click(6)==[(0,'Q2POD','SWAPLR')] and texts()[6]=='Swap L/R' and m.get(m.flag)==0
+cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
 m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
-assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Stereo Width: 140%','Swap L/R']; passed()
+assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Stereo Width: 140%','Width Mode: Smart','Dynamics: High','Swap L/R']; passed()
 # Folder Root (#49): the row cycles the card's top-level folders, case aside, then the card, saving Q2POD
 # FOLDERROOT each time. Not offered: files, dot-folders, names with an edge space or over 200 bytes (a
 # config.ini line can't keep them). A saved folder gone moves on to the next name after it.

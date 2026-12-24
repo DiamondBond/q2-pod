@@ -128,6 +128,7 @@ int ringnav_sleep(void *loop) {
     quick_poll();
     headset_poll();
     headset_eq_poll();
+    sound_panel_poll();
     bt_device_poll();
     bt_volume_poll();
     volume_save_poll();

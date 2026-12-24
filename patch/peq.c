@@ -28,9 +28,10 @@ static int valid_band(const peq_band *b) {
 
 int peq_valid(const peq_preset *p) {
     if (!p || p->count < 0 || p->count > PEQ_BANDS || (p->bypass != 0 && p->bypass != 1) ||
-        !between(p->preamp, -60, 24) || !between(p->balance, -12, 12) ||
-        (unsigned)p->automatic > 2 || p->output_gain > 2 || p->crossfeed > 4 ||
-        p->width > WIDTH_STEPS || p->surround > 3 || (p->surround == 3 && p->crossfeed < 2))
+        !between(p->preamp, -60, 24) || !between(p->balance, -12, 12) || p->automatic > 2 ||
+        p->width_mode > 2 || p->dynamics > DYNAMICS_LEVELS || p->output_gain > 2 ||
+        p->crossfeed > 4 || p->width > WIDTH_STEPS || p->surround > 3 ||
+        (p->surround == 3 && p->crossfeed < 2))
         return 0;
     for (int i = 0; i < p->count; ++i)
         if (!valid_band(&p->bands[i])) return 0;

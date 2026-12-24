@@ -378,11 +378,19 @@ settings slider and custom volume overlay retain their layouts.
 
 ## Quick settings
 
-**Centre + Return** opens Quick Settings by default. In **System settings → Controls → Shortcut Gesture**
-you can assign one action instead. **EQ Presets** opens Simple's preset list. Pick one to apply it and
+**Centre + Return** is off by default. In **System settings → Controls → Shortcut Gesture**
+you can assign one action. **Sound Panel** opens a pop-up above your current screen. Tap a
+control or turn the wheel and press Centre. The wheel starts on **EQ** at the top and moves
+clockwise to **Width**, **Dynamics** and **Surround**. With EQ selected, press Centre to switch
+EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Press Return or
+Centre + Return, tap × or tap outside to close the panel. It also closes after five idle seconds.
+
+You can also choose a single action. **EQ Presets** opens Simple's preset list. Pick one to apply it and
 return, or press Return to cancel. **Cycle Crossfeed** steps through Off, Low, Medium and High.
 **Toggle Surround** switches Realistic Surround on or off. A paused effect resumes at its previous
-setting on the first press. The result appears briefly on the current page.
+setting on the first press. **Toggle Width Mode** switches between Standard and Smart, keeping the
+width percentage. **Cycle Dynamics** steps through Off, Low and High. The result appears briefly
+on the current page.
 
 The pull-down (`dialog/statusbar_dialog.bin`) covers the whole screen when open. Under Minimal its eight 60-pixel
 controls keep their four columns in two rows from y 20. Every label is the stock 16-pixel white
