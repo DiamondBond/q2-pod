@@ -472,11 +472,17 @@ def test_wpa_supplicant(env, calls, tmp_path):
     d.mkdir(parents=True)
     for f in ('wpa_supplicant', 'wpa_cli', 'libwpa_client.so'):
         (d/f).write_text(f)
-    for file, (old, _) in thirdparty.WPA_RECONNECT.items():
-        (d/file).write_text(old)
+    edits = {}
+    for patches in (thirdparty.WPA_RECONNECT, thirdparty.WPA_WPA3):
+        for file, (old, new) in patches.items():
+            edits.setdefault(file, []).append((old, new))
+    for file, file_edits in edits.items():
+        path = d/file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(''.join(old for old, _ in file_edits))
     thirdparty.build_wpa_supplicant(src, stage, env, log)
-    for file, (_, new) in thirdparty.WPA_RECONNECT.items():
-        assert (d/file).read_text() == new
+    for file, file_edits in edits.items():
+        assert (d/file).read_text() == ''.join(new for _, new in file_edits)
     for copies in (0, 2):
         (d/'wpa_supplicant.c').write_text(thirdparty.WPA_RECONNECT['wpa_supplicant.c'][0] * copies)
         with pytest.raises(SystemExit, match='unexpected wpa_supplicant/wpa_supplicant.c'):
@@ -491,6 +497,63 @@ def test_wpa_supplicant(env, calls, tmp_path):
     assert make == dict(expected, PKG_CONFIG='false', CFLAGS='-O2 -pipe -MMD')
     for f in ('usr/sbin/wpa_supplicant', 'usr/sbin/wpa_cli', 'usr/lib/libwpa_client.so'):
         assert (stage/f).read_text() == pathlib.Path(f).name
+
+
+def test_wpa_wpa3_parse(tmp_path):
+    """The key_mgmt parser's insert, as the parser's tail: a WPA-PSK network with a passphrase
+    gains SAE and PMF unless the block sets ieee80211w itself; a network whose only credential
+    is a raw hexadecimal psk gains nothing (the config writer would drop an SAE network
+    without one), and an open network gains nothing."""
+    snippet = thirdparty.WPA_WPA3['config.c'][1]
+    assert snippet.startswith('\tos_free(buf);\n')  # the wrap below stands in for the parser
+    assert snippet.endswith('\treturn errors ? -1 : 0;\n')  # ...whose tail the insert ends
+    source = """
+#include <stdio.h>
+#define CONFIG_SAE 1
+#define os_free(p) ((void) (p))
+enum { MSG_ERROR = 1, MSG_MSGDUMP = 2 };
+enum { NO_MGMT_FRAME_PROTECTION = 0, MGMT_FRAME_PROTECTION_OPTIONAL = 1,
+       MGMT_FRAME_PROTECTION_REQUIRED = 2, MGMT_FRAME_PROTECTION_DEFAULT = 3 };
+enum { WPA_KEY_MGMT_NONE = 1, WPA_KEY_MGMT_PSK = 2, WPA_KEY_MGMT_SAE = 4 };
+struct wpa_ssid { int key_mgmt, ieee80211w; const char *passphrase, *sae_password; };
+#define wpa_printf(level, ...) ((void) (level))
+int tail(int val, int errors, int line, struct wpa_ssid *ssid) {
+	char *buf = 0;
+""" + snippet + "}\n"
+    so = tmp_path/'wpa3.so'
+    subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so],
+                   input=source, text=True, check=True)
+    wpa3 = ctypes.CDLL(str(so))
+
+    class Ssid(ctypes.Structure):
+        _fields_ = [('key_mgmt', ctypes.c_int), ('ieee80211w', ctypes.c_int),
+                    ('passphrase', ctypes.c_char_p), ('sae_password', ctypes.c_char_p)]
+
+    PSK, SAE, NONE = 2, 4, 1
+    NO, OPTIONAL, REQUIRED, DEFAULT = 0, 1, 2, 3
+    wpa3.tail.restype = ctypes.c_int
+    wpa3.tail.argtypes = [ctypes.c_int] * 3 + [ctypes.POINTER(Ssid)]
+
+    def run(val, ieee, errors=0, key_mgmt=0, passphrase=b'password-password', sae_password=None):
+        s = Ssid(key_mgmt, ieee, passphrase, sae_password)
+        result = wpa3.tail(val, errors, 3, ctypes.byref(s))
+        return result, s.key_mgmt, s.ieee80211w
+
+    assert run(PSK, DEFAULT) == (0, PSK | SAE, OPTIONAL)  # demo's saved block (quoted psk)
+    assert run(PSK, DEFAULT, passphrase=None) == (0, PSK, DEFAULT)  # a raw hexadecimal psk:
+    #   gains nothing, or the config writer would drop the whole profile at the next save
+    assert run(PSK, DEFAULT, sae_password=b'pw') == (0, PSK | SAE, OPTIONAL)  # sae password works
+    assert run(PSK, NO) == (0, PSK | SAE, NO)  # the block's own ieee80211w=0 stands
+    assert run(PSK, REQUIRED) == (0, PSK | SAE, REQUIRED)
+    assert run(PSK | SAE, DEFAULT) == (0, PSK | SAE, DEFAULT)  # both named: no PMF added
+    assert run(PSK | SAE, OPTIONAL, key_mgmt=PSK | SAE) == (1, PSK | SAE, OPTIONAL)  # unchanged
+    assert run(SAE, DEFAULT) == (0, SAE, REQUIRED)  # an SAE-only block pins PMF required:
+    #   the shape an AP's Transition Disable leaves behind, so demo's re-sends and re-adds
+    #   of the saved network keep the AP-directed downgrade protection in place
+    assert run(SAE, NO) == (0, SAE, NO)  # an explicit ieee80211w=0 still stands
+    assert run(SAE, OPTIONAL, key_mgmt=SAE) == (1, SAE, OPTIONAL)  # unchanged
+    assert run(NONE, DEFAULT) == (0, NONE, DEFAULT)  # an open network gains nothing
+    assert run(0, DEFAULT, errors=1) == (-1, 0, DEFAULT)  # nothing parsed: no SAE out of none
 
 
 def test_wpa_first_scan(tmp_path):
