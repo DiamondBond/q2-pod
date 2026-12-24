@@ -104,7 +104,7 @@ typedef struct {
 /* The frame being drawn, nearest cover first: each pixel's alpha byte holds the coverage so far
  * (255 opaque), and a layer only fills what is left, which composites as drawing back to front
  * would. Per column, rows solid_top to solid_bottom are known opaque and skipped outright, so the
- * hidden parts of side covers cost nothing. */
+ * hidden parts of side covers cost nothing. A negative solid_top marks an untouched column. */
 typedef struct {
     unsigned *d;
     int pitch;
@@ -301,7 +301,7 @@ void turn(int a, int other, pose_t *p);
 void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
-void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex);
+void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex, int spread);
 void texel_line(unsigned line[ART_SIZE + 1], const unsigned *tex, int across, int down, int x);
 void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
                unsigned bar);

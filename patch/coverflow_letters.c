@@ -433,7 +433,7 @@ void draw_fold(shelf_t *f, const unsigned *const *ring, int t16, int lean, int o
             continue;
         }
         p[i].xc *= side, p[i].s *= side;
-        draw_posed(f, &p[i], side, tex);
+        draw_posed(f, &p[i], side, tex, t16);
     }
 }
 

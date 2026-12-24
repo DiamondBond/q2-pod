@@ -606,6 +606,35 @@ def test_the_centre_cover_comes_out_texel_for_texel(fw):
         libc.free(C.addressof(t))
 
 
+def test_thin_lines_on_a_side_cover_do_not_blink_as_it_turns(fw):
+    """Red in alternate columns, green in alternate rows, blue a ramp across the art."""
+    g = api(fw)
+    tex = exact(C.c_uint, ART * ART)
+    tex[:] = [0xff000000 | (x % 2) * 0xff0000 | (y % 2) * 0xff00 | x for x in range(ART) for y in range(ART)]
+    d = exact(C.c_uint, VIEW_W * VIEW_H)
+    ring = Ring()
+    ring[4] = C.addressof(tex)
+    horizon = THEMES[MINIMAL]['cf.horizon']
+    for frac in range(-ONE // 16, ONE // 16 + 1, ONE // 256):
+        g.coverflow_render(d, VIEW_W, frac, ring.at)
+        p = pose(g, ONE - frac)
+        for dx in range(85, 103):  # the steep part, several texture columns to a pixel
+            u, h = C.c_int(), C.c_int()
+            assert g.unproject(r(p), 16 * dx + 8, r(u), r(h))
+            top = TOP * 256 + ART * 256 * horizon // 100 - h.value * horizon // 100
+            for y in (72, 112, 132):
+                pixel = d[y * VIEW_W + CX + dx]
+                red, green, blue = pixel >> 16 & 255, pixel >> 8 & 255, pixel & 255
+                v = (y * 256 + 128 - top) * ART / h.value - .5
+                # The narrow stripes average to half red. The rows blend at their
+                # projected centres, and the ramp still points at the same column.
+                assert abs(red - p.bright / 2) <= 3, (frac, dx, y)
+                assert abs(green - (1 - abs(v % 2 - 1)) * p.bright) <= 4, (frac, dx, y)
+                assert abs(blue - (u.value / 16 + ART / 2 - .5) * p.bright / 256) <= 2, (frac, dx, y)
+    for t in (tex, d):
+        libc.free(C.addressof(t))
+
+
 def test_the_reflection_mirrors_the_cover_and_fades_out_in_46_px(fw):
     g = api(fw)
     tex = exact(C.c_uint, ART * ART)
@@ -645,13 +674,14 @@ def test_covers_mirror_when_the_frame_does(fw):
     flip[:] = [0xff000000 | (ART - 1 - x + 40) | (y + 40) << 8 for x in range(ART) for y in range(ART)]
     a, b = exact(C.c_uint, VIEW_W * VIEW_H), exact(C.c_uint, VIEW_W * VIEW_H)
     ring = Ring()
-    ring[2] = C.addressof(tex)
-    g.coverflow_render(a, VIEW_W, 0, ring.at)
-    ring[2], ring[4] = None, C.addressof(flip)
-    g.coverflow_render(b, VIEW_W, 0, ring.at)
-    for y in range(0, VIEW_H, 11):
-        for x in range(0, 2 * CX):
-            assert a[y * VIEW_W + x] == b[y * VIEW_W + 2 * CX - 1 - x], (x, y)
+    for frac in (0, 12345, -ONE // 4):
+        ring[2], ring[4] = C.addressof(tex), None
+        g.coverflow_render(a, VIEW_W, frac, ring.at)
+        ring[2], ring[4] = None, C.addressof(flip)
+        g.coverflow_render(b, VIEW_W, -frac, ring.at)
+        for y in range(0, VIEW_H, 11):
+            for x in range(0, 2 * CX):
+                assert a[y * VIEW_W + x] == b[y * VIEW_W + 2 * CX - 1 - x], (frac, x, y)
     for t in (tex, flip, a, b):
         libc.free(C.addressof(t))
 

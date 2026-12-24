@@ -2298,9 +2298,10 @@ static void column_fuzz(void) {
                     sa[0] = (short)(s0 < s1 ? s0 : s1), sa[1] = (short)(s0 < s1 ? s1 : s0);
                 }
                 sb[0] = sa[0], sb[1] = sa[1];
+                if (h >= 16 && !sb[1] && (n & 1)) sb[0] = -1; /* an untouched column */
                 for (int y = 0; y < ROWS; ++y) {
                     unsigned k = RND() % 4, p = PIXEL();
-                    a[y * PITCH + col] = b[y * PITCH + col] = k == 0 ? 0 : k == 1 ? p | 0xff000000u : p;
+                    a[y * PITCH + col] = b[y * PITCH + col] = sb[0] < 0 || k == 0 ? 0 : k == 1 ? p | 0xff000000u : p;
                 }
                 ref_column(c, light ? scheme()->paper : 0, a, PITCH, sa, col, t, h, bright, inset);
                 cf_column(b, PITCH, sb, col, t, h, bright, inset);
@@ -2480,7 +2481,7 @@ static void screen_bytes(void) {
     }
     light = 0, card_page = 0;
     loads = was[0], unloads = was[1], reads = was[2], next_pixels = was[3];
-    assert(hash == 0x3b501743u);
+    assert(hash == 0xb80e4d29u);
 }
 
 static void depth(void) {
@@ -4140,12 +4141,11 @@ static void enter_frames(void) {
     classic = 0, square_art = 0;
 }
 
-/* ---- At rest, nothing moving (a whole album at the middle), each built-in theme's frame is the bytes
-   it has always been, dark and light, square and rounded art: only frames while the covers move draw
-   the cover coming in at the edge. ---- */
+/* ---- Pin each built-in shelf at rest, dark and light, square and rounded art.
+   Only moving frames draw the cover coming in at the edge. ---- */
 void cf_shelf_still(int still);
 static void rest_pinned(void) {
-    static const unsigned pinned[3] = { 0x09b59e69u, 0x40a22303u, 0x09b59e69u };
+    static const unsigned pinned[3] = { 0x4df84dedu, 0x73df61b1u, 0x4df84dedu };
     static unsigned f[300 * PITCH], art[15][160 * 160];
     const cf_style_t fixture = shim_themes[1].cf;
     for (int i = 0; i < 15; ++i)
@@ -9758,7 +9758,7 @@ def main():
     cf_style.append('-DCF_SHIPPED={ ' + ', '.join(f'.{f[3:]} = {v}' for f, v in classic_light.items() if f.startswith('cf.')) + ' }')
     cf_style.append('-DCF_SHIPPED0={ ' + ', '.join(f'.{f[3:]} = {v}' for f, v in builtins()[0].items() if f.startswith('cf.')) + ' }')
     cf_style.append('-DCF_SHIPPED2={ ' + ', '.join(f'.{f[3:]} = {v}' for f, v in builtins()[2].items() if f.startswith('cf.')) + ' }')
-    cf_style.append('-DPINNED_FRAMES=0x055534d4u')
+    cf_style.append('-DPINNED_FRAMES=0x3c0f81b4u')
     # The built-in numbers the checks use, as these files have them
     cf_style += [f'-D{k}={v}' for k, v in re.findall(r'^#define (CF_FOLD_MS|CF_ENTER_SPEED|FOLD_FROM|FOLD_TO|ENTER_RUN|LD_SLOTS|FX_ENTER_MS|FX_LETTERS_MS|FX_SLACK_MS|FX_LATE_MS|HALF_GAP_MS) (\d+)',
                                                  ''.join((ROOT/'patch'/f).read_text() for f in ('coverflow.h', 'coverflow_render.c', 'coverflow_letters.c', 'coverflow_loader.c')), re.M)]
