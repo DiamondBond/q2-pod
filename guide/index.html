@@ -49,6 +49,7 @@
 <a href="#start">Play your first song</a>
 <a href="#install">Install Q2 Pod</a>
 <a href="#addmusic">Add music</a>
+<a href="#formats">Supported formats</a>
 <a href="#sync-folder">Sync a folder over Wi-Fi</a>
 <a href="#tagging">Music tags</a>
 <a href="#card">Files on the microSD card</a>
@@ -83,6 +84,7 @@
 <a href="#volume">Volume</a>
 <a href="#channels">Channels</a>
 <a href="#audio-output">Audio Output</a>
+<a href="#usb-dac">USB modes and USB DACs</a>
 </details>
 <details><summary>Streaming</summary>
 <a href="#c6">Overview</a>
@@ -401,6 +403,21 @@
   </div>
 
   <div class="sec">
+  <h3 id="formats">Supported formats</h3>
+  <table>
+    <thead><tr><th>Type</th><th>Files</th></tr></thead>
+    <tbody>
+      <tr><td>Lossless</td><td>FLAC, ALAC (<code>.m4a</code>), WAV, AIFF, APE and TAK, up to 768 kHz and 32-bit</td></tr>
+      <tr><td>Compressed</td><td>MP3, AAC (<code>.m4a</code> or <code>.aac</code>), Ogg Vorbis, Opus, WMA, MP2, AC3 and DTS</td></tr>
+      <tr><td>DSD</td><td>DSF, DFF and SACD ISO, up to DSD512</td></tr>
+      <tr><td>Audiobooks</td><td>M4B, with <a href="#book-chapters">chapters</a></td></tr>
+      <tr><td>With your music</td><td><code>.lrc</code> lyrics, <code>.cue</code> sheets, <code>.m3u</code> and <code>.m3u8</code> <a href="#import">playlists</a></td></tr>
+    </tbody>
+  </table>
+  <p>The Q2 does not show other audio files, such as WavPack (<code>.wv</code>). MQA files play as usual FLAC files.</p>
+  </div>
+
+  <div class="sec">
   <h3 id="sync-folder">Sync a folder over Wi-Fi</h3>
   <ol class="steps">
     <li>Share a music folder from your computer or NAS over SMB, SFTP or WebDAV. Install <b>Music Sync</b> from the <a href="#apps">App Store</a>.</li>
@@ -569,6 +586,7 @@
       <tr><td>Rate the song, or add it to favourites</td><td>Hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. Tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Go to a point in the song</td><td>Drag the progress bar, or push Centre twice and turn the wheel (5 s a tick, up to 40 s in a fast turn). To go there, push Centre two times, push Return, touch the screen or wait 3 s. A paused song stays paused.</td></tr>
       <tr><td>Change the playback speed</td><td>Hold Play/Pause, select <b>More…</b>, turn to a speed and push Centre. It applies to all files in that folder, not its subfolders, from all lists. The Q2 keeps it until you set the usual speed.</td></tr>
+      <tr><td>Repeat part of a song</td><td>Tap <b>⋯</b>, turn on <b>AB Repeat</b> and go back to Now Playing. Tap the progress bar at the start of the part, then at its end (<b>touch required</b>). The part repeats until you turn AB Repeat off. The points clear when the song changes.</td></tr>
       <tr><td>Put the Q2 to sleep, or go back</td><td>Push Centre one time for sleep. If you came with a hold of Return, hold it again to go back.</td></tr>
     </tbody>
   </table>
@@ -908,7 +926,7 @@
       <tr><td>Max Volume</td><td>Limits the volume: turn the wheel to set it, then push Centre. The volume bar shows a triangle at the limit.</td></tr>
       <tr><td>Default Volume</td><td>Choose the volume the Q2 uses at start-up.</td></tr>
       <tr><td>Gain</td><td>Choose Low or High for your headphones. You can <a href="#eqgear">save the gain with an EQ preset</a>. Line Out locks gain.</td></tr>
-      <tr><td>ReplayGain</td><td>Use the gain stored in music tags to even out playback levels.</td></tr>
+      <tr><td>ReplayGain</td><td>Evens out the volume between songs. <b>Off</b> (default). <b>Song</b> makes all songs equally loud. <b>Album</b> keeps the quiet and loud songs of an album as they are. It needs ReplayGain tags, which you add with a tag program on your computer. MP3 files must have them in ID3v2 tags: the Q2 does not read gain that is only in APEv2 tags.</td></tr>
       <tr><td>Night Listening</td><td>Makes quiet passages louder, so you hear them at a low volume at night. Loud passages do not change, except that one can start louder for a moment after a quiet passage. Off (default), Low or High. Not for DSD, Internet Radio, AirPlay or Spotify.</td></tr>
     </tbody>
   </table>
@@ -942,8 +960,8 @@
       <tr><td>Require Output</td><td>Plays only to headphones, Bluetooth, a USB DAC or AirPlay. Off by default. If headphones do not play, set it off and on.</td></tr>
       <tr><td>Digital Filters</td><td>Choose one of five filters that shape the sound of the Q2’s DAC. See <a href="#digital-filters">Digital Filters</a> below.</td></tr>
       <tr><td>DAC Boost (+1 dB)</td><td>On by default for the Q2’s original output level. Off makes both headphone jacks and Line Out about 1 dB quieter at every volume. Bluetooth and external USB DACs stay the same. Select <b>Restart</b> to apply the change.</td></tr>
-      <tr><td>DSD Output Mode</td><td>Choose how to send DSD to a connected device.</td></tr>
-      <tr><td>USB Audio Output</td><td>Set the audio output for a USB DAC.</td></tr>
+      <tr><td>DSD Output Mode</td><td>Choose <a href="#dsd-output">how to send DSD</a> to a USB DAC.</td></tr>
+      <tr><td>USB Audio Output</td><td>Choose <a href="#usb-volume">who controls the volume</a> of a USB DAC.</td></tr>
     </tbody>
   </table>
   <h4 id="digital-filters">Digital Filters</h4>
@@ -960,6 +978,40 @@
   </table>
   <p><b>The author recommends:</b> if you use <a href="#channels">Realistic Surround</a>, use <b>NOS</b> with it. Surround adds the reflections of a room and makes sounds at the far left and right a little brighter. NOS softens the highest treble, so the two balance each other. They are a natural pair: smooth, open and easy to listen to. Without Surround, use the default. The default provided by Shanling is <b>Low Delay Slow Roll-off</b>.</p>
   <p>The filters work on both headphone jacks and Line Out. They do not change DSD, Bluetooth, USB DACs or AirPlay.</p>
+  </div>
+
+  <div class="sec">
+  <h3 id="usb-dac">USB modes and USB DACs</h3>
+  <p>The <b>USB</b> tile in <a href="#menus">Quick Settings</a> sets what the USB-C port does. <b>Touch required.</b> Tap the tile to go to the next mode. The Q2 remembers your choice.</p>
+  <table>
+    <thead><tr><th>Mode</th><th>Use it to</th></tr></thead>
+    <tbody>
+      <tr><td>USB AUDIO (default)</td><td>Play from the Q2 to a USB DAC or USB-C headphones. If you connect a computer, the card shows as a drive.</td></tr>
+      <tr><td>USB Storage</td><td>Copy files. The card shows as a drive on your computer.</td></tr>
+      <tr><td>USB DAC</td><td>Listen to your phone or computer through the Q2. The card stays with the Q2.</td></tr>
+    </tbody>
+  </table>
+  <h4>Use the Q2 as a USB DAC</h4>
+  <ol class="steps">
+    <li>Before you connect the cable, tap the <b>USB</b> tile until it shows <b>USB DAC</b>.</li>
+    <li>Connect the Q2 to your phone or computer. The Q2 shows <b>Connected</b>.</li>
+    <li>On the phone or computer, select the Q2 as the sound output. Windows can need a <a href="#trouble-sound">driver</a>.</li>
+    <li>When you finish, disconnect the cable and set the tile back to <b>USB AUDIO</b>.</li>
+  </ol>
+  <p>To choose if the phone or computer also charges the Q2, see <a href="#charging">USB DAC Charging</a>.</p>
+  <h4 id="usb-volume">Play to a USB DAC</h4>
+  <p>With <b>USB AUDIO</b> on, connect the DAC and play a song. Then open <b>Playback → Audio Output → USB Audio Output</b>. <b>Volume Variable</b> (default) lets the Q2 set the volume. <b>Volume Fixed</b> always sends full volume, for an amplifier with its own volume control. Turn that amplifier down before you select it, and do not use it with headphones that have no volume control.</p>
+  <h4 id="dsd-output">DSD Output Mode</h4>
+  <p>This setting is only for USB DACs. The headphone jacks and Bluetooth ignore it.</p>
+  <table>
+    <thead><tr><th>Mode</th><th>What it does</th><th>When to use it</th></tr></thead>
+    <tbody>
+      <tr><td data-label="Mode">D2P (default)</td><td data-label="What it does">Changes DSD to PCM.</td><td data-label="When to use it">With all DACs</td></tr>
+      <tr><td data-label="Mode">DOP</td><td data-label="What it does">Sends DSD inside a PCM signal.</td><td data-label="When to use it">If your DAC supports DoP</td></tr>
+      <tr><td data-label="Mode">Native</td><td data-label="What it does">Sends DSD without a change.</td><td data-label="When to use it">If your DAC supports native DSD</td></tr>
+    </tbody>
+  </table>
+  <p>A DAC that does not support the mode can play loud noise. Turn the volume down before you try <b>DOP</b> or <b>Native</b>. If you hear noise, go back to <b>D2P</b>.</p>
   </div>
 
 </section>
@@ -1025,6 +1077,16 @@ http://stream.radioparadise.com/mp3-128</pre>
   <h3 id="airplay">AirPlay</h3>
   <p><b>Streaming → AirPlay</b> opens <b>Network Services</b>. Set the AirPlay receiver to on there, then select the Q2 in your iPhone’s AirPlay menu. It is AirPlay 1: audio from one device, with Apple Music, but not AirPlay 2 multiroom.</p>
   <p>To play the Q2 music on AirPlay or Google Cast speakers, install <b>AirPlay</b> from the App Store. On Now Playing, tap <b>⋯</b> or hold Play/Pause on a local song and select <b>More…</b>. Select <b>AirPlay</b> at the top.</p>
+  <h4 id="dlna">DLNA</h4>
+  <p>With DLNA, a phone or computer sends its own music, or music from a home server, to the Q2.</p>
+  <ol class="steps">
+    <li>Connect the Q2 and the phone or computer to the same Wi-Fi network.</li>
+    <li>Turn on <b>System settings → Network Services → DLNA</b>. It is off by default.</li>
+    <li>In an app that supports DLNA, select the Q2 as the player, then play a song.</li>
+  </ol>
+  <p>You can pause and change the volume from the app. The music from the app replaces the queue on the Q2. The Q2 only receives: it does not share the music on its card through DLNA. Wi-Fi stays on while DLNA is on, thus turn it off when you do not use it to help the battery.</p>
+  <h4 id="synclink">Control the Q2 from your phone</h4>
+  <p>Shanling’s <b>Eddict Player</b> app can play and pause, change the song and browse the folders and playlists on the Q2. Open <b>System settings → Wireless → SyncLink</b> and select <b>Bluetooth</b> or <b>Wi-Fi</b>. For Wi-Fi, use the same network for the phone and the Q2. If the Q2 asks, disconnect your Bluetooth headphones first. Then connect to the Q2 from the SyncLink page of the app. SyncLink is off by default.</p>
   </div>
 
   <div class="sec">
@@ -1186,14 +1248,19 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Open <b>Settings → System → Wireless → Bluetooth</b> or hold Bluetooth in quick settings. Turn Bluetooth on. Paired devices and nearby devices appear below <b>Scan now</b>. Select a device to connect. To pair new headphones, put them in pairing mode and select <b>Scan now</b> if they do not appear.</p>
   <p>When headphones connect, the status bar shows the codec (AAC, LDAC…) for a short time. Music and Spotify play through Bluetooth. The Q2 keeps the volume of each device. A new device starts at the wired volume or lower.</p>
   <table>
-    <thead><tr><th>LDAC quality</th><th>Bitrate</th></tr></thead>
+    <thead><tr><th>Quality</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>LDAC HQ</td><td>990 kbps (909 for 44.1 kHz music): the best sound, but it breaks up most easily</td></tr>
       <tr><td>LDAC Standard</td><td>660 kbps (606)</td></tr>
-      <tr><td>LDAC Connection (auto)</td><td>Changes with the connection, to a minimum of 492 and 396 kbps at 48/96 kHz. Try it if LDAC HQ breaks up</td></tr>
+      <tr><td>LDAC Connection (auto)</td><td>The default. Changes with the connection, to a minimum of 492 and 396 kbps at 48/96 kHz. Try it if LDAC HQ breaks up</td></tr>
+      <tr><td>aptX HD</td><td>Up to 576 kbps, 24-bit: for headphones with aptX HD but not LDAC</td></tr>
+      <tr><td>aptX</td><td>Up to 384 kbps, 16-bit: for headphones with aptX</td></tr>
+      <tr><td>AAC</td><td>The usual choice for AirPods and other Apple headphones</td></tr>
+      <tr><td>SBC HQ</td><td>SBC at a higher bitrate</td></tr>
+      <tr><td>SBC</td><td>Works with all Bluetooth headphones. Try it if the others break up</td></tr>
     </tbody>
   </table>
-  <p>Choose <b>Bluetooth Options → Quality</b> to set LDAC. Rockbox uses the last one that you selected.</p>
+  <p>Set it in <b>Bluetooth Options → Quality</b>. Your headphones must support the same codec, so look at the status bar when they connect. Rockbox uses the last LDAC quality that you selected.</p>
   </div>
 
   <div class="sec">
@@ -1242,7 +1309,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="system-settings">System settings</h3>
-  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on DLNA, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
+  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on <a href="#dlna">DLNA</a>, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
   <p>Choose <a href="#display">Display</a> for brightness and screen time, or <a href="#appearance">Appearance</a> for themes and layout. <a href="#settings-controls">Controls</a> sets up the wheel and buttons. <a href="#powerset">Power</a> includes timers and charging.</p>
   <p>In <b>Date &amp; Time</b>, <b>Automatic Time Set</b> gets the time from Wi-Fi. You can also select <b>Set Time Manually</b> and <b>Time Zone Selection</b>. <b>24-Hour</b> sets the clock in the status bar and on the lock screen to 24-hour time.</p>
   <p>For a different language, install <b>Languages</b> from the <a href="#apps">App Store</a> and choose your language in <b>System settings → Language</b>. The Q2 restarts. If new menus appear in English after a firmware update, update <b>Languages</b> in the App Store and restart the Q2. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
