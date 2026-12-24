@@ -1,5 +1,7 @@
 # Changelog
 
+- **2.1.0**:
+  - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
 - **2.0.9**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Open **Tips** in Setup or **System settings → About** to learn how to use and customise **Centre + Return**. Two new tips show how to open **Update Library** or change your **Shortcut** or **Pinned App** by holding **Play/Pause** on Home.
