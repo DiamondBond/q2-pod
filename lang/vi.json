@@ -75,7 +75,7 @@
   "security": "Bảo mật",
   "check": "Tóm tắt và SHA-256",
   "review": "Báo cáo {1} (PDF, EN)",
-  "summary": "Fable 5.2 và Astra 6.3 khuyên dùng bản {1} với mức độ tin cậy vừa phải. Tệp tải về khớp từng byte với kết quả của hai lần biên dịch cục bộ. Ứng dụng trên thẻ có thể đọc thông tin đăng nhập đã lưu, vì vậy chỉ cài ứng dụng bạn tin tưởng.",
+  "summary": "Fable 5.2 và Astra 6.3 khuyên dùng bản {1} với mức độ tin cậy vừa phải. Tệp tải về khớp từng byte với kết quả của hai lần biên dịch cục bộ. Ứng dụng Q2 Pod có thể đọc các tệp trên thẻ microSD, bao gồm cả thông tin đăng nhập bạn lưu trên thẻ. Dù cài từ App Store hay cài thủ công, hãy chỉ chọn những ứng dụng bạn tin tưởng.",
   "evidence": "Dữ liệu kiểm chứng (ZIP)",
   "verify": "Kiểm tra tệp tải về",
   "compare": "Giá trị dưới đây chỉ áp dụng cho bản {1}. Chạy lệnh trong thư mục tải xuống và so sánh mã SHA-256 của {2} với giá trị này. Nếu khác nhau, đừng cài tệp đó.",

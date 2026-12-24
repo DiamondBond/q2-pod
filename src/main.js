@@ -533,11 +533,17 @@ function peek() {
 }
 
 const check = $('#check'), toggle = $('.strip button');
+function showCheck(open) {
+  check.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+}
+function openLinkedCheck() {
+  if (location.hash === '#security') showCheck(true);
+}
 toggle.hidden = false;
-toggle.addEventListener('click', () => {
-  check.hidden = !check.hidden;
-  toggle.setAttribute('aria-expanded', String(!check.hidden));
-});
+toggle.addEventListener('click', () => showCheck(check.hidden));
+openLinkedCheck();
+window.addEventListener('hashchange', openLinkedCheck);
 
 language().then((words) => {
   for (const screen of SCREENS) {

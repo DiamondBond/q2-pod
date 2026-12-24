@@ -75,7 +75,7 @@
   "security": "Keamanan",
   "check": "Ringkasan dan SHA-256",
   "review": "Laporan {1} (PDF, EN)",
-  "summary": "Fable 5.2 dan Astra 6.3 merekomendasikan versi {1} dengan tingkat keyakinan sedang. Berkas yang diunduh identik hingga setiap bita dengan dua hasil kompilasi lokal. Aplikasi di kartu dapat membaca data masuk yang tersimpan, jadi instal hanya aplikasi yang Anda percayai.",
+  "summary": "Fable 5.2 dan Astra 6.3 merekomendasikan versi {1} dengan tingkat keyakinan sedang. Berkas yang diunduh identik hingga setiap bita dengan dua hasil kompilasi lokal. Aplikasi Q2 Pod dapat membaca berkas di kartu microSD Anda, termasuk data login yang tersimpan di sana. Baik saat menginstal dari App Store maupun secara manual, pilih hanya aplikasi yang Anda percayai.",
   "evidence": "Bukti (ZIP)",
   "verify": "Periksa hasil unduhan",
   "compare": "Nilai di bawah hanya berlaku untuk {1}. Jalankan perintah di folder unduhan dan bandingkan SHA-256 berkas {2} dengan nilai tersebut. Jika berbeda, jangan pasang berkas itu.",

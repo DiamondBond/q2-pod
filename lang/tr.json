@@ -75,7 +75,7 @@
   "security": "Güvenlik",
   "check": "Özet ve SHA-256",
   "review": "{1} raporu (PDF, EN)",
-  "summary": "Fable 5.2 ve Astra 6.3, {1} sürümünü orta düzeyde güvenle öneriyor. İndirilen dosya, iki yerel derlemeyle bayt bayt eşleşti. Karttaki uygulamalar kayıtlı giriş bilgilerini okuyabilir, bu yüzden yalnızca güvendiğiniz uygulamaları yükleyin.",
+  "summary": "Fable 5.2 ve Astra 6.3, {1} sürümünü orta düzeyde güvenle öneriyor. İndirilen dosya, iki yerel derlemeyle bayt bayt eşleşti. Q2 Pod uygulamaları, microSD kartınızdaki dosyaları ve kartta kayıtlı giriş bilgilerini okuyabilir. Uygulamaları ister App Store’dan ister elle yükleyin, yalnızca güvendiğiniz uygulamaları seçin.",
   "evidence": "Doğrulama kayıtları (ZIP)",
   "verify": "İndirdiğiniz dosyayı doğrulayın",
   "compare": "Aşağıdaki değer yalnızca {1} sürümü içindir. İndirilenler klasöründe komutu çalıştırın ve {2} dosyasının SHA-256 değerini aşağıdakiyle karşılaştırın. Değerler farklıysa dosyayı yüklemeyin.",

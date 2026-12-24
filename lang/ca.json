@@ -75,7 +75,7 @@
   "security": "Seguretat",
   "check": "Resum i SHA-256",
   "review": "Informe {1} (PDF, EN)",
-  "summary": "Fable 5.2 i Astra 6.3 recomanen la versió {1} amb un grau de confiança moderat. El fitxer baixat coincideix byte a byte amb dues compilacions locals. Les aplicacions de la targeta poden llegir les credencials desades. Instal·la’n només de confiança.",
+  "summary": "Fable 5.2 i Astra 6.3 recomanen la versió {1} amb un grau de confiança moderat. El fitxer baixat coincideix byte a byte amb dues compilacions locals. Les aplicacions del Q2 Pod poden llegir els fitxers de la targeta microSD, incloses les credencials que hi hagis desat. Tant si les instal·les des de l’App Store com si ho fas manualment, tria només aplicacions de confiança.",
   "evidence": "Proves (ZIP)",
   "verify": "Comprova la baixada",
   "compare": "El valor següent només correspon a la versió {1}. Executa l’ordre a la carpeta de baixades i compara el SHA-256 de {2} amb aquest valor. Si no coincideixen, no instal·lis el fitxer.",

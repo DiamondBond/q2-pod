@@ -228,6 +228,7 @@ html:lang(ar) { letter-spacing: normal; }
 .strip button::after { content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 10px 2px; margin-bottom: 3px; }
 .strip button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
 .strip a::after { content: " ↗"; color: var(--muted); }
+.no-js #security:target #check { display: block; }
 #check { padding-bottom: 12px; font-size: 16px; max-width: 78ch; }
 #check h3 { margin-top: 24px; }
 #sha { display: block; user-select: all; padding: 12px; }
@@ -458,7 +459,7 @@ html:lang(ar) { letter-spacing: normal; }
       <a href="security/q2-pod-2.0.9.pdf" type="application/pdf" data-t="review">Read the <bdi>2.0.9</bdi> review (PDF)</a>
     </div>
     <div id="check" hidden>
-      <p data-t="summary">Fable 5.2 and Astra 6.3 recommend <bdi>2.0.9</bdi> with moderate confidence. The download matched two local builds byte for byte. Card apps can read saved logins, so install only apps you trust.</p>
+      <p data-t="summary">Fable 5.2 and Astra 6.3 recommend <bdi>2.0.9</bdi> with moderate confidence. The download matched two local builds byte for byte. Q2 Pod apps can read files on your microSD card, including any logins saved there. Whether you use the App Store or install apps manually, choose only apps you trust.</p>
       <p><a href="security/q2-pod-2.0.9.md" type="text/markdown" download>Markdown</a> · <a href="security/q2-pod-2.0.9-evidence.zip" data-t="evidence" download>Evidence (ZIP)</a></p>
       <h3 data-t="verify">Check your download</h3>
       <p data-t="compare">For <a id="checked-version" href="https://github.com/DiamondBond/q2-pod/releases/tag/2.0.9">2.0.9</a>, run the command below in the folder containing <code>update.tar</code>. If the SHA-256 differs from this value, do not install the file.</p>
@@ -498,6 +499,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2.0.9"></script>
 </body>
 </html>

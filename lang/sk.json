@@ -75,7 +75,7 @@
   "security": "Zabezpečenie",
   "check": "Súhrn a SHA-256",
   "review": "Správa {1} (PDF, EN)",
-  "summary": "Fable 5.2 a Astra 6.3 odporúčajú verziu {1} so strednou mierou istoty. Stiahnutý súbor sa bajt po bajte zhodoval s dvoma lokálnymi zostaveniami. Aplikácie na karte môžu čítať uložené prihlasovacie údaje, preto inštalujte len tie, ktorým dôverujete.",
+  "summary": "Fable 5.2 a Astra 6.3 odporúčajú verziu {1} so strednou mierou istoty. Stiahnutý súbor sa bajt po bajte zhodoval s dvoma lokálnymi zostaveniami. Aplikácie pre Q2 Pod môžu čítať súbory na karte microSD vrátane prihlasovacích údajov, ktoré ste tam uložili. Či už aplikácie inštalujete z App Store alebo ručne, vyberajte si iba tie, ktorým dôverujete.",
   "evidence": "Podklady (ZIP)",
   "verify": "Overenie stiahnutého súboru",
   "compare": "Uvedená hodnota platí len pre verziu {1}. V priečinku so stiahnutým súborom spustite príkaz a porovnajte SHA-256 súboru {2} s hodnotou nižšie. Ak sa líšia, súbor neinštalujte.",

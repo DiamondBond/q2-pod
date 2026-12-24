@@ -75,7 +75,7 @@
   "security": "Seguridad",
   "check": "Resumen y SHA-256",
   "review": "Informe {1} (PDF, EN)",
-  "summary": "Fable 5.2 y Astra 6.3 recomiendan la versión {1} con un nivel de confianza moderado. El archivo descargado coincidió byte por byte con dos compilaciones locales. Las aplicaciones de la tarjeta pueden leer las credenciales guardadas. Instala solo aplicaciones de confianza.",
+  "summary": "Fable 5.2 y Astra 6.3 recomiendan la versión {1} con un nivel de confianza moderado. El archivo descargado coincidió byte por byte con dos compilaciones locales. Las aplicaciones de Q2 Pod pueden leer los archivos de la tarjeta microSD, incluidas las credenciales que hayas guardado en ella. Tanto si las instalas desde la App Store como si lo haces manualmente, elige solo aplicaciones de confianza.",
   "evidence": "Pruebas (ZIP)",
   "verify": "Comprobar la descarga",
   "compare": "El valor de abajo solo corresponde a la versión {1}. Ejecuta el comando en la carpeta de descargas y compara el SHA-256 de {2} con ese valor. Si no coinciden, no instales el archivo.",

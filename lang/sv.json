@@ -75,7 +75,7 @@
   "security": "Säkerhet",
   "check": "Översikt och SHA-256",
   "review": "Rapport {1} (PDF, EN)",
-  "summary": "Fable 5.2 och Astra 6.3 rekommenderar {1} med måttlig säkerhet. Den hämtade filen var identisk med två lokala byggen, byte för byte. Appar på kortet kan läsa sparade inloggningsuppgifter, så installera bara appar du litar på.",
+  "summary": "Fable 5.2 och Astra 6.3 rekommenderar {1} med måttlig säkerhet. Den hämtade filen var identisk med två lokala byggen, byte för byte. Appar för Q2 Pod kan läsa filer på microSD-kortet, inklusive inloggningsuppgifter som sparats där. Välj bara appar du litar på, oavsett om du installerar dem från App Store eller manuellt.",
   "evidence": "Underlag (ZIP)",
   "verify": "Kontrollera filen",
   "compare": "Värdet nedan gäller bara {1}. Kör kommandot i hämtningsmappen och jämför SHA-256 för {2} med värdet. Installera inte filen om de skiljer sig åt.",

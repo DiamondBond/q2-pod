@@ -75,7 +75,7 @@
   "security": "Bezpieczeństwo",
   "check": "Skrót i SHA-256",
   "review": "Raport {1} (PDF, EN)",
-  "summary": "Modele Fable 5.2 i Astra 6.3 zalecają wersję {1} z umiarkowaną pewnością. Pobrany plik był identyczny bajt po bajcie z wynikami dwóch lokalnych kompilacji. Aplikacje na karcie mogą odczytać zapisane dane logowania, więc instaluj tylko te, którym ufasz.",
+  "summary": "Modele Fable 5.2 i Astra 6.3 zalecają wersję {1} z umiarkowaną pewnością. Pobrany plik był identyczny bajt po bajcie z wynikami dwóch lokalnych kompilacji. Aplikacje Q2 Pod mogą odczytywać pliki na karcie microSD, w tym zapisane na niej dane logowania. Niezależnie od tego, czy instalujesz aplikacje z App Store, czy ręcznie, wybieraj tylko te, którym ufasz.",
   "evidence": "Materiały (ZIP)",
   "verify": "Sprawdź pobrany plik",
   "compare": "Poniższa wartość dotyczy tylko wersji {1}. Wykonaj polecenie w folderze pobierania i porównaj sumę SHA-256 pliku {2} z podaną wartością. Jeśli się różnią, nie instaluj pliku.",

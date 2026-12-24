@@ -75,7 +75,7 @@
   "security": "Tietoturva",
   "check": "Yhteenveto ja SHA-256",
   "review": "Arvio {1} (PDF, EN)",
-  "summary": "Fable 5.2 ja Astra 6.3 suosittelevat versiota {1} kohtalaisella varmuudella. Ladattu tiedosto vastasi kahta paikallista koontiversiota tavu tavulta. Kortin sovellukset voivat lukea tallennettuja kirjautumistietoja, joten asenna vain sovelluksia, joihin luotat.",
+  "summary": "Fable 5.2 ja Astra 6.3 suosittelevat versiota {1} kohtalaisella varmuudella. Ladattu tiedosto vastasi kahta paikallista koontiversiota tavu tavulta. Q2 Podin sovellukset voivat lukea microSD-kortin tiedostoja, myös kortille tallennettuja kirjautumistietoja. Valitse vain sovelluksia, joihin luotat, asensitpa ne App Storesta tai käsin.",
   "evidence": "Tarkistusaineisto (ZIP)",
   "verify": "Tarkista lataus",
   "compare": "Alla oleva arvo koskee vain versiota {1}. Suorita komento latauskansiossa ja vertaa tiedoston {2} SHA-256-arvoa alla olevaan. Jos arvot eroavat, älä asenna tiedostoa.",
