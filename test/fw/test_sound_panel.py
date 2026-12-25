@@ -4,6 +4,7 @@ import ctypes as C
 import pytest
 
 from conftest import Config, O, key_event, pod_value, rgba
+from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
 from test_peq_page import ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, Card, owner, saved, state
 
@@ -273,3 +274,21 @@ def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):
     fw.mock('mclGetOutputWay', lambda *_: 1)
     p.poll(500)
     assert p.labels(3) == ['Surround', 'On'] and not fw.calls('write_int_config')
+
+
+def test_hold_return_closes_the_panel_before_it_opens_now_playing(fw, stand_in):
+    """Left open underneath, the panel kept the compared EQ level, so an EQ that read Off stayed turned down."""
+    p = Panel(fw, EQ_3)
+    p.caller.name = 'album_page'
+    hold = Hold(fw, p, stand_in)
+    p.click(0)
+    assert p.card.state().hold == 1
+
+    def close(wm, w, *_):
+        node = p.nodes[w]
+        p.wm.children.remove(node)
+        p.fire(node, O['EVT_DESTROY'])
+
+    fw.mock('window_manager_close_window_force', close)
+    fw.mock('window_manager_get_top_window', lambda *_: p.wm.children[-1].addr)
+    assert hold() == ['album_page', 'playing_page'] and p.card.state().hold == 0

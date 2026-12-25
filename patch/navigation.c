@@ -3245,6 +3245,11 @@ int compact_now_playing(void) {
     fx_cancel();
     if (usable() && top && !window_manager_is_animating(wm)) {
         if (top == kb_wheel_win) return kb_wheel_exit(), 0;
+        /* The DSP Panel closes, letting go of the EQ level it compares: the hold is its page's */
+        if (sound_panel_page(top)) {
+            window_manager_close_window_force(wm, top);
+            top = window_manager_get_top_window(wm);
+        }
         const char *name = widget_get_prop_str(top, "name", "");
         if (!tk_strcmp(name, "statusbar_dialog")) {
             if (!dialog_quit(top, 0)) st.qs_hold = (unsigned)time_now_ms(); /* not one refused */
