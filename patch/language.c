@@ -389,6 +389,7 @@ static int table_code(const char *name, char *code) {
  * copy, /mnt/data/q2-lang-<code>.tsv, into copy, is there. A config.ini replaced (Reset) or
  * emptied, or a copy gone (Remove), is English: 0, code "". */
 static int active(char *code, char *copy, unsigned n) {
+    *code = 0; /* stock leaves it alone when the key is missing */
     toolsReadConfig("/mnt/data/config.ini", "Q2POD", "LANG", code, "");
     code[255] = 0;
     if (*code && code_len(code) == strlen(code)) {
