@@ -5531,7 +5531,8 @@ def shows_empty(m,bar,message,name): assert message in [n.get('text') for n in m
 def empty_row(m):  # Local Music's row, opened
     view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)]); m.top=m.node('window','localmusic_page',[view])
     assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0,count=5_000_000)==0
-    f,ctx=m.handler(m.nodes[m.nodes[view]['children'][11]]['children'][0],O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0; m.page=m.top
+    row,=(r for r in m.nodes[view]['children'] if m.nodes[r]['children'] and row_text(m,r)=='Most Played')
+    f,ctx=m.handler(m.nodes[row]['children'][0],O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0,count=5_000_000)==0; m.page=m.top
 
 class EqOutputMachine(BtLinkMachine):
     def __init__(self,links=(),way=0,headset=0,po=0,bal=0,on=1):
