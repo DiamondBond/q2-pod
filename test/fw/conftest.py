@@ -382,6 +382,7 @@ class Rows(Deques):
         self.held, self.copies, self.peak = set(), {}, 0
         fw.mock('fw__create_deque', lambda name, *_: self.rows() if C.string_at(name) == b'stSongInfo' else self.new())
         fw.mock('fw__deque_push_back', lambda q, v, *_: self.push(q, v))
+        fw.mock('fw__deque_push_front', lambda q, v, *_: self.push(q, v, front=True))
         fw.mock('fw_deque_pop_back', lambda q, *_: self.pop(q))
         fw.mock('fw_deque_clear', lambda q, *_: self.free(q))
         fw.mock('fw_deque_destroy', lambda q, *_: self.free(q) or self.lists.pop(q & 0xffffffff) and 0)
@@ -393,13 +394,16 @@ class Rows(Deques):
             self.push(handle, r)
         return handle
 
-    def push(self, q, v):
+    def push(self, q, v, front=False):
         if (q & 0xffffffff) in self.held:
             copy = C.create_string_buffer(C.string_at(v, O['REC_SIZE']), O['REC_SIZE'])
             v = C.addressof(copy)
             self.copies[v] = copy
             self.peak = max(self.peak, self.live())
-        self[q].append(v)
+        if front:
+            self[q].insert(0, v)
+        else:
+            self[q].append(v)
 
     def pop(self, q):
         v = self[q].pop()

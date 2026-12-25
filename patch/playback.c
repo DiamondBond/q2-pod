@@ -8,6 +8,8 @@
 #define M(a) (*(volatile int *)(a))
 #define QUEUE_FILE "/mnt/data/ringnav-queue"
 #define CHECKPOINT_FILE QUEUE_FILE "-elapsed"
+#define PREVIOUS "/tmp/q2-previous-queue"
+#define PREVIOUS_BIG QUEUE_FILE "-previous"
 #define QUEUE_LIMIT 65536
 #define HISTORY_LIMIT 4096
 /* ponytail: Play Next's pending list holds 64 queue indices; a new one past that drops the oldest
@@ -440,12 +442,15 @@ static int
  */
 static char started[1024];
 static void *refused; /* the queue record last refused here, until a start fits (next_song) */
+static int index_fits(const char *path) {
+    return !path || !strcmp(path, started) || mp4_start_fits(path, started);
+}
 int playback_start_fits(void) {
     void *r = rec_at(M(MCL_POS));
     refused = r;
     if (no_room(r)) return 0;
     const char *path = track_path(r);
-    if (path && strcmp(path, started) && !mp4_start_fits(path, started)) {
+    if (!index_fits(path)) {
         too_long = 1;
         return 0;
     }
@@ -1076,6 +1081,11 @@ extern void ringnav_read_artistype(void);
  * setting, so no paint reads one (nightshift.c night_paint); and Crossfade's Gapless, saved
  * before config_init loads it (xfade_boot). */
 int ringnav_bootmode(int mode, int notify) {
+    /* The return slot's mode and pool lasted only for the previous session. Reclaim its
+     * flash copy and any unfinished writes, leaving Memory Playback's files alone. */
+    unlink(PREVIOUS_BIG);
+    unlink(PREVIOUS_BIG ".new");
+    unlink(PREVIOUS_BIG ".tmp");
     peq_boot();
     ringnav_read_artistype();
     night_on();
@@ -1827,8 +1837,6 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
 /* One return trip within this session. Keep ordinary picks off flash. A library-wide queue can
  * be too big for /tmp, so only that one uses a file beside Memory Playback's. The choice and the
  * Shuffle button's unplayed pool live with the pick, never in the startup checkpoint. */
-#define PREVIOUS "/tmp/q2-previous-queue"
-#define PREVIOUS_BIG QUEUE_FILE "-previous"
 typedef struct {
     const char *file, *draft;
     unsigned loads, checksum, count;
@@ -2249,7 +2257,9 @@ static int restore_snapshot(void *out, remembered *back) {
             if (pos == ~0u) pos = 0;
             h.elapsed = 0;
         }
-        if (back && (no_room(deque_at(q, pos)) || !prepare_previous(plain ? 0 : deque_size(q))))
+        void *current = deque_at(q, pos);
+        if (back && (no_room(current) || !index_fits(track_path(current)) ||
+                     !prepare_previous(plain ? 0 : deque_size(q))))
             goto done;
         s.restoring = 1;
         /* A large queue goes straight to Home's player_start, with no preliminary copy. */
@@ -2300,7 +2310,6 @@ static int restore_snapshot(void *out, remembered *back) {
             if (q != out) deque_assign(out, q);
             if (large) transfer = out;
             I(g_memory_info, 0) = (int)h.type;
-            void *current = deque_at(q, pos);
             s.resume_key = fnv(FNV_SEED, P(current, REC_PATH));
             s.resume_pos = pos;
             s.resume_pending = s.resume_wait = 1;

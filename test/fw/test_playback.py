@@ -439,7 +439,7 @@ def test_an_ordered_queue_plays_album_by_album_in_track_order(player):
 @pytest.mark.parametrize('shuffle', range(5))
 def test_grouping_and_both_draws_read_each_queue_row_once(fw, player, shuffle):
     """Grouping and the queue ids share a pass. Both draws use ranks alone."""
-    rows = player.load(player.albums(*([10] * 100)))  # past SAVE_LIMIT so there are no snapshot reads
+    rows = player.load(player.albums(*([10] * 100)))  # unedited and past SAVE_BATCH, so no snapshot reads
     read = []
     fw.mock('fw_deque_at', lambda q, i, *_: read.append(i) or player.deques[q][i])
     assert player.set(0, shuffle) == 1
@@ -450,7 +450,7 @@ def test_grouping_and_both_draws_read_each_queue_row_once(fw, player, shuffle):
 
 class TestQueueTables(faults.NoRoom):
     def test_new_modes_and_a_new_queue_of_the_same_size_reuse_the_tables(self, fw, player):
-        # Past SAVE_LIMIT so only the queue tables need memory. Shuffle Songs
+        # Unedited and past SAVE_BATCH so only the queue tables need memory. Shuffle Songs
         # swaps the two orders before Shuffle Albums needs the sort space.
         player.load(player.albums(500, 500))
         assert player.set(1, ONE_PASS)
@@ -2720,6 +2720,30 @@ def test_a_large_plain_queue_rechecks_ids_and_keeps_occurrences_across_batches(f
     assert restore(saved) == 1000 and saved.deques[saved.handle] == [c] * 1000 + [a]
 
 
+def test_home_transfers_a_large_restored_queue_one_owned_row_at_a_time(fw, player, mcl):
+    rows = Rows(fw)
+    queue = rows.rows()
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = queue
+    mcl.pool = rows.new()
+    wanted = player.albums(500, 501)
+    temporary = rows.rows(wanted)
+    fw.var('playback__transfer', C.c_void_p).value = temporary
+    player.s.restoring = 2
+
+    def load(q, at, kind, *_):
+        rows.assign(queue, q)
+        mcl.pos, mcl.type = at, kind
+
+    fw.mock('stock_load_trampoline', load)
+    player.ringnav_load(temporary, 501, LIBRARY)
+    assert (mcl.pos, mcl.type) == (501, LIBRARY)
+    assert rows.peak == 1002 and rows.live() == 1001
+    assert not rows[temporary] and paths(rows[queue]) == paths(wanted)
+    assert rows[mcl.pool] == list(range(1001))
+    rows.free(queue)
+    assert not rows.live()
+
+
 def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw, saved):
     song = saved.song(b'/m/' + b'x' * 1020)
     saved.load([song] * 999, 1)
@@ -3943,6 +3967,15 @@ def test_boot_restores_with_its_mode_unsaved(fw, player):
     assert player.s.restoring == 0
 
 
+def test_boot_reclaims_the_large_session_slot_but_keeps_the_resume_queue(fw, saved):
+    slot = QUEUE_FILE + '-previous'
+    for name in (slot, slot + '.tmp', slot + '.new', QUEUE_FILE, CHECKPOINT):
+        saved.disk.files[name] = b'file'
+    fw.fn('ringnav_bootmode', C.c_int, C.c_int, C.c_int)(0, 0)
+    assert not any(name.startswith(slot) for name in saved.disk.files)
+    assert saved.queue_file() == saved.disk.files[CHECKPOINT] == b'file'
+
+
 def test_preload_in_advanced_play_opens_the_successor(fw, player, mcl):
     plan(player, [0, 1, 2], seen=(0,))
     fw.mock('mcl_open_preload', lambda *_: 4)
@@ -3968,6 +4001,24 @@ def test_a_track_too_long_for_ram_is_refused_and_toasted_once(saved, fw):
     assert flag.value == 1
     fw.fn('playback_poll', None)()
     assert flag.value == 0
+
+
+def test_restore_checks_the_books_index_before_replacing_the_current_queue(saved, fw):
+    book = saved.song(b'/b/book.m4b')
+    saved.load([book], 0)
+    saved.mcl.type = FOLDER
+    saved.deques[saved.library][:] = [book]
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.fn('playback_pick_begin', None)()
+    fw.var('playback_loads', C.c_uint).value += 1
+    fw.fn('playback_pick_end', None)()
+    current = saved.load(saved.albums(2), 1)
+    saved.disk.files['/b/book.m4b'] = mp4(1 << 20)
+    saved.disk.files['/proc/meminfo'] = b'MemAvailable: 12000 kB\n'
+    assert not fw.fn('playback_restore_previous', C.c_int)()
+    assert fw.fn('playback_has_previous', C.c_int)()
+    assert saved.mcl.pos == 1 and saved.deques[saved.handle] == current
+    assert not fw.calls('stock_player_start_trampoline') and not fw.calls('mclSetStartSeekTime')
 
 
 def test_a_track_that_fits_is_not_refused(saved, fw):
