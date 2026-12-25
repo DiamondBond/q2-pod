@@ -1650,6 +1650,38 @@ def test_a_podcast_skipped_to_its_end_goes_on_to_the_next_episode(q2):
     assert q.seeks == [45 * 60 - 1] and q.opened == [EPISODE, second] and q.elapsed() == 2
 
 
+@pytest.mark.parametrize('large', [False, True], ids=['album', 'past 999'])
+def test_the_shuffle_button_keeps_play_next_across_a_restart_once(q2, restart, large):
+    q = q2(*music_card())
+    q.fw.var('g_memory_play', C.c_ubyte).value = LOCATION
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    if large:
+        songs = q.deques[q.queue]
+        songs[:] = [q.now()] * 999
+        q.mcl.pos = 998
+    q.play_for(6)
+    q.hold('Gem', QA['NEXT'])
+    q.call('save_memoryplay_info')
+
+    q = restart(q, LOCATION)
+    q.fw.fn('ringnav_bootmode', C.c_int, C.c_int, C.c_int)(SHUFFLE, 0)
+    q.boot_resume()
+    q.call('player_play_pause')
+    assert q.elapsed() == 6 and title_of(q, q.opened[-1]) == 'Dawn'
+    assert q.fw.fn('shuffle_forced', C.c_int)() == q.mcl.pos + 1
+    q.next_key()
+    assert title_of(q, q.opened[-1]) == 'Gem'
+    q.call('save_memoryplay_info')
+
+    q = restart(q, LOCATION)
+    q.fw.fn('ringnav_bootmode', C.c_int, C.c_int, C.c_int)(SHUFFLE, 0)
+    q.boot_resume()
+    assert q.fw.fn('shuffle_forced', C.c_int)() == -1
+
+
 def test_a_shuffle_restarted_with_memory_playback_plays_on_in_the_order_it_had(q2, restart):
     files, tags = music_card()
     q = q2(files, tags)

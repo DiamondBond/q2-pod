@@ -1050,7 +1050,7 @@ int ringnav_load(void *q, int at, int type) {
     int result = move ? load_restore(q, at, type) : stock_load_trampoline(q, at, type);
     albumskip_loaded(queue(), type);
     heard.n = heard.ahead = back_to = 0;
-    queue_force(-1);
+    queue_force(s.restoring == 2 && !s.active && s.npend ? (int)s.pend[0] : -1);
     if (s.restoring == 2)
         s.restoring = 0;
     else if (!s.restoring) {
@@ -1640,7 +1640,7 @@ int playback_move(unsigned from) {
 /* Snapshot fields are little-endian uint32 on this MIPS target, no pointers. Version 3: after the
  * history comes the pending Play Next list, npend indices. Version 2 had one run of it, forced and
  * force_end in the header, and restores as the list. Version 4 is version 3's layout for a queue
- * without advanced play (plain): queue order, no history or list, restored without advanced play.
+ * without advanced play (plain): queue order, no history, at most one stock Shuffle Play Next.
  * A playlist queue's type has the playlist's number + 1 in its high half, for its rows' REC_DISC.
  * ponytail: firmware before this refuses such a type, so after a downgrade that queue comes back
  * once as stock's own resume has it. */
@@ -1732,12 +1732,21 @@ static unsigned pack_paths(unsigned char *buf, unsigned room, unsigned first, un
     }
     return used;
 }
+/* Shuffle's button holds a single Play Next outside advanced playback. Include it in the
+ * same table and notice when stock has consumed it, even if the queue itself hasn't changed. */
+static void plain_next(void) {
+    if (s.active) return;
+    int next = playback_stock_shuffle() ? shuffle_forced() : -1;
+    if (s.npend != (unsigned)(next >= 0) || (s.npend && s.pend[0] != (unsigned)next)) s.dirty = 1;
+    s.npend = next >= 0;
+    if (s.npend) s.pend[0] = (unsigned)next;
+}
 /* Versions 5 and 6 add library row ids after the tables of 3 and 4. They are hints only: a
  * rescan can change them. Hash the batches in file order, then write one temporary file. */
 static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigned type,
                           unsigned pos, int sec, unsigned *sum) {
     int plain = !s.active;
-    unsigned hn = plain ? 0 : s.hn, npend = plain ? 0 : s.npend;
+    unsigned hn = plain ? 0 : s.hn, npend = s.npend;
     unsigned base = sizeof(snapshot) + (n * (n > SAVE_BATCH ? 4 : 3) + hn + npend) * 4;
     unsigned size = base;
     for (unsigned i = 0; i < n; ++i) {
@@ -1769,7 +1778,7 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
                    type };
     memcpy(buf, &h, sizeof h);
     /* The three tables have one word per occurrence. A plain queue keeps the zeroed
-     * seen table and has neither history nor pending tracks. */
+     * seen table and has no listening history. */
     unsigned *order = (unsigned *)(buf + sizeof h), *cycle = order + n, *seen = cycle + n;
     for (unsigned i = 0; i < n; ++i) {
         order[i] = plain ? i : s.order[i].index;
@@ -1860,6 +1869,7 @@ void playback_pick_begin(void) {
     int sec = 0, total = 0;
     player_playtime_and_length(&sec, &total); /* relative to the track, also on a CUE image */
     if (n > SAVE_BATCH) ringnav_wdt_long();
+    plain_next();
     if (write_snapshot(p->draft, n > SAVE_BATCH ? PREVIOUS_BIG ".tmp" : PREVIOUS ".tmp", n,
                        (unsigned)M(MCL_TYPE), pos, sec > 0 ? sec : 0, &p->checksum))
         leaving = p;
@@ -1931,6 +1941,7 @@ void playback_save(void) {
         return;
     }
     if (pos >= n) return; /* no track: the snapshot keeps the last one */
+    plain_next();
     /* A large queue's own edits set dirty, and stock's delete changes its size. Avoid a full
      * queue_hash on each checkpoint. */
     unsigned qsum = !plain ? 0 : n > SAVE_BATCH ? n : queue_hash(queue());
@@ -2164,7 +2175,7 @@ static int restore_snapshot(void *out, remembered *back) {
     ok = ok && local_class(h.type) && h.n && h.n <= QUEUE_LIMIT && large == (h.n > SAVE_BATCH) &&
          h.pos < h.n && h.cursor < h.n && h.hn <= HISTORY_LIMIT &&
          (h.version == 2 ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
-                         : h.npend <= PEND_LIMIT) &&
+                         : h.npend <= (plain ? 1u : PEND_LIMIT)) &&
          h.shuffle < 5 && h.repeat < 6 && h.folder < 2 && h.elapsed <= 0x7fffffff;
     unsigned base = header_size + (h.n * (large ? 4 : 3) + h.hn + h.npend) * 4;
     ok = ok && h.size >= base + h.n * 14 && h.size <= base + h.n * 1036;
@@ -2269,6 +2280,9 @@ static int restore_snapshot(void *out, remembered *back) {
                     unsigned at = map[pending[i]];
                     if (at != ~0u) pend_front(at);
                 }
+        } else if (plain) {
+            s.npend = h.npend && map[pending[0]] != ~0u;
+            if (s.npend) s.pend[0] = map[pending[0]];
         }
         if (s.active || plain) {
             s.added = back ? back->added : large;
