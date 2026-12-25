@@ -70,6 +70,11 @@ static widget_t *title_in(widget_t *child) {
     return (void *)0;
 }
 
+int inset_album_px(widget_t *image) {
+    int side = card_theme_album_px();
+    return side && !tk_strcmp(widget_get_prop_str(image, "name", ""), "img_icon") ? side : 0;
+}
+
 /* After stock's layout: an art row's leading image and its text on the theme's columns. Stock's
  * choice box keeps stock's places. */
 static void place_art_row(const theme_t *T, widget_t *row, unsigned count, widget_t *text) {
@@ -79,10 +84,10 @@ static void place_art_row(const theme_t *T, widget_t *row, unsigned count, widge
         if (!widget_get_visible(child)) continue;
         if (tk_str_start_with(widget_get_prop_str(child, "name", ""), "img_choice")) return;
         art = art ?: child;
-        int x = T->art_x - I(row, W_X);
-        if (card_theme_inset_album(child)) {
+        int x = T->art_x - I(row, W_X), side = inset_album_px(child);
+        if (side) {
             /* Size the cover and its nested playing shade and GIF from the reusable row. */
-            int pad = 4, side = I(row, W_H) - 2 * pad;
+            int pad = (I(row, W_H) - side) / 2;
             widget_move_resize(child, x + pad, pad, side, side);
             while (widget_count_children(child)) {
                 child = widget_get_child(child, 0);

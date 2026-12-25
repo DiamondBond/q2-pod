@@ -1401,6 +1401,23 @@ def test_album_art_inset_sizes_the_cover_and_playing_mark_once(fw, card, world, 
         assert shape(row, (C.c_int * 4)(0, 0, 375, 52)) == 11
 
 
+@pytest.mark.parametrize('name, size', [(b'default_album_small', 52), (b'file:///mnt/mmc/.sldp/abc0.jpg', 80)])
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_album_art_inset_has_matching_corners_after_scaling(fw, card, bitmaps, name, size, rounded):
+    strings(fw)
+    card.files[DST] = theme_file(b'album art inset')
+    start(fw, THEME=INDEX['compact'], ROUNDED=rounded)
+    rows = [[WHITE] * size for _ in range(size)]
+    if size == 52:  # the placeholder already has transparent corners
+        rows[0][:3] = [(0, 0, 0, 0)] * 3
+    bm = bitmaps(fw, rows)
+    image_add(fw, name, bm)
+    samples = [i * size // 44 for i in range(44)]
+    alpha = [[bm.get(x, y)[3] for x in samples] for y in samples]
+    assert alpha == alpha[::-1] and all(row == row[::-1] for row in alpha)
+    assert alpha[0][0] == (0 if rounded else 255) and alpha[0][3] == 255
+
+
 @pytest.mark.parametrize('reverse', [False, True])
 def test_a_pair_follows_the_stored_auto_hours_from_start_and_across_midnight(fw, card, clock, scheme_at, reverse):
     card.files.update({PICK: DARK, PAIR: LIGHT} if reverse else {PICK: LIGHT, PAIR: DARK})

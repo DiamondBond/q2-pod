@@ -1261,7 +1261,7 @@ static int pill_radius(widget_t *row, int h, int inset, int up) {
             continue;
         int x = I(c, W_X) - inset, y = I(c, W_Y) - up, ch = I(c, W_H);
         /* The inset cover is relative to its button, the highlight to the full row. */
-        if (card_theme_inset_album(c)) x += I(row, W_X);
+        if (inset_album_px(c)) x += I(row, W_X);
         if (I(c, W_W) <= 0 || ch <= 0 || x < 0 || x >= r) continue;
         if (h - y - ch < y) y = h - y - ch; /* the nearer of its top and bottom corners */
         while (r > 2 && y >= 0 && y < r && (r - x) * (r - x) + (r - y) * (r - y) > r * r) --r;
