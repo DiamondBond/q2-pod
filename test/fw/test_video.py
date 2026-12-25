@@ -889,7 +889,7 @@ def test_a_station_connects_plays_and_follows_its_titles(q2):
     assert radio(q2) == 0
     names = [name for name, _ in q2.v.calls()]
     assert names.index('fw_rename') < names.index('fw_snd_pcm_open')  # connecting at once, the PCM waited for after
-    assert names.index('fw_socket') < names.index('fw_snd_pcm_open')  # a volume sent during that wait is kept
+    assert names.index('fw_bind') < names.index('fw_snd_pcm_open')  # already listening while the output is busy
     states = q2.radio_states()
     assert states[0]['state'] == 'connecting'
     assert all(set(s) == {'state', 'title', 'codec', 'bitrate', 'at', 'error'} for s in states)  # each whole
@@ -957,6 +957,24 @@ def test_a_volume_key_sets_the_station_s_soft_gain(q2, device, volume, gain):
     tune(q2, 1500)
     assert radio(q2, device, *volume) == 0
     assert q2.au.gain == gain
+
+
+@pytest.mark.parametrize('device', [BT, USB])
+def test_a_station_starts_at_the_last_volume_sent_while_the_output_was_busy(q2, device):
+    q2.busy['plughw:1,0' if device == USB else device] = 1500
+    q2.press(b'v' + bytes([60]), 500)
+    q2.press(b'v' + bytes([20]), 1000)
+    tune(q2, 2500)
+    gains = []
+    q2.v.mock('fw_pthread_create', lambda *args: gains.append(q2.au.gain) or q2.thread(*args))
+    assert radio(q2, device, '100') == 0 and gains == [curve(20)]
+
+
+def test_a_quit_while_the_output_is_busy_starts_no_station(q2):
+    q2.params_busy[BT] = 1500
+    q2.press(b'q', 500)
+    assert radio(q2, BT, '100') == 0 and not q2.runs and not q2.threads
+    assert STATION_STATE not in q2.files and STATION_SOCK not in q2.files
 
 
 def test_a_station_on_an_output_that_won_t_open_says_why(q2):

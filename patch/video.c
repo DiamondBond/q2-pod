@@ -330,12 +330,14 @@ static void radio_key(int sock, int soft, int *quit) {
  * TITLE an Ogg station's stream starts with. q quits, unlinking the state; giving up leaves
  * state=error. */
 static int radio(int argc, char **argv) {
-    radio_state("connecting");
-    /* listening first: a volume sent while the output is waited for is read once it opens */
     int sock = dgram_listen(STATION_SOCK);
+    radio_state("connecting");
     int soft = argc > 3 && argv[3][0] != 'h',
         dac = sound_open(argv[1], argc > 3 ? argv[3] : 0, RATE);
     int on = 1, quit = 0, tries = 0;
+    /* Apply every key queued while the output was busy before the writer can play a sample. */
+    struct pollfd keys = { sock, 1, 0 };
+    while (!quit && poll(&keys, 1, 0) > 0 && (keys.revents & 1)) radio_key(sock, soft, &quit);
     while (au.pcm && !quit && tries++ < STATION_TRIES) {
         int ap[2], ep[2] = { -1, -1 }, len = 0;
         if (pipe2(ap, O_CLOEXEC) || pipe2(ep, O_CLOEXEC)) break;
