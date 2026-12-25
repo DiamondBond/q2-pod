@@ -550,32 +550,60 @@ int card_theme_icons_mono(int def) {
 unsigned card_theme_icon_tint(void) {
     return palette()->icon_tint >> 24 ? palette()->icon_tint : 0;
 }
-/* A list disc blends towards its white glyph as its saturation falls. On light pages a dark
- * tint goes on the disc itself. A glyph without a disc still takes the stated tint. */
+/* Return the solid monochrome disc's exact grey (0..191) when bitmap is an opaque neutral disc
+ * holding white symbols (e.g. list_tidal, list_folder, stream_config, card apps), else -1. */
+int card_theme_mono_disc(void *bitmap, const unsigned char *px, const unsigned char *o) {
+    int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
+    int op = 0, dark = 0, hi = 0;
+    unsigned short bins[24] = { 0 }; /* 0..191 in steps of 8 */
+    unsigned char bmax[24] = { 0 };
+    for (int y = 0; y < h; ++y)
+        for (const unsigned char *p = px + y * stride, *end = p + 4 * w; p < end; p += 4) {
+            if (p[o[3]] < 240) continue;
+            int r = p[o[0]], g = p[o[1]], b = p[o[2]];
+            int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            int mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            if (mx - mn > 32) return -1;
+            int grey = (r * 299 + g * 587 + b * 114) / 1000;
+            ++op;
+            if (grey > hi) hi = grey;
+            if (grey < 192) {
+                int k = grey >> 3;
+                ++dark, ++bins[k];
+                if (grey > bmax[k]) bmax[k] = (unsigned char)grey;
+            }
+        }
+    if (op * 3 < w * h || dark * 2 < op || hi < 210) return -1;
+    int best = 0;
+    for (int i = 1; i < 24; ++i)
+        if (bins[i] > bins[best]) best = i;
+    return bmax[best];
+}
+/* With icon #rrggbb, every round list, Settings or Streaming disc fills with tint and keeps
+ * white symbols legible on both light and dark pages. A bare glyph still takes the stated tint. */
 void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
                      unsigned chevron) {
     unsigned tint = card_theme_icon_tint(), stride = bitmap_get_line_length(bitmap);
     unsigned rgb = tint ? tint : (chevron & 255) * 0x010101;
     int disc = 0, ch[3] = { (int)(rgb >> 16 & 255), (int)(rgb >> 8 & 255), (int)(rgb & 255) };
-    int dark =
-        tint && !square && (ch[0] * 299 + ch[1] * 587 + ch[2] * 114 < 128000) && ipod_light();
-    int base = MINIMAL_CHEVRON & 255, low = 255;
+    int fill = tint && !square, mono_base = -1;
+    int base = MINIMAL_CHEVRON & 255;
     for (int pass = !icon; pass < 2; ++pass) {
         if (pass && icon && !disc && !tint) return; /* already grey */
+        /* Neutral solid discs (More, Folder, TIDAL, Configuration) share one detector. */
+        if (pass && fill && !disc) mono_base = card_theme_mono_disc(bitmap, px, o);
         /* The centre of a pastel Settings disc is less saturated than its rim. */
-        if (pass && dark && disc > 1) disc = disc * 55 / 100;
+        if (pass && fill && disc > 1) disc = disc * 55 / 100;
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = px + y * stride, *end = p + 4 * I(bitmap, 0); p < end; p += 4) {
                 if (!icon) {
                     p[o[0]] = p[o[1]] = p[o[2]] = (unsigned char)(MINIMAL_CHEVRON & 255);
                     continue;
                 }
-                if (pass && !disc) { /* stock's grey list discs are MINIMAL_CHEVRON */
-                    int grey = p[o[0]];
-                    unsigned c =
-                        dark && low == base
-                            ? (grey <= base ? tint : mix(tint, 0xffffff, grey - base, 255 - base))
-                            : disc_tint(grey, base, tint);
+                if (pass && !disc) {
+                    int grey = (p[o[0]] * 299 + p[o[1]] * 587 + p[o[2]] * 114) / 1000;
+                    unsigned c = mono_base >= 0 ? disc_fill(grey, mono_base, tint)
+                                                : disc_tint(grey, base, tint);
                     for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));
                     continue;
                 }
@@ -584,7 +612,6 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                           (r < g ? (r < b ? r : b) : (g < b ? g : b));
                 if (!pass) {
                     if (sat > disc) disc = sat;
-                    if (dark && r < low && p[o[3]] == 255) low = r;
                     continue;
                 }
                 if (sat > disc) sat = disc;

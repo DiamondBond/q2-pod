@@ -200,18 +200,31 @@ static void cut_disc(void *bitmap, int alpha) {
         }
     bitmap_unlock_buffer(bitmap);
 }
+static int stream_icon(const char *name) {
+    return (tk_str_start_with(name, "stream_") || tk_str_start_with(name, "tidal_") ||
+            named_in("airplay\0dlna\0wifitransport\0", name)) &&
+           !named_in("tidal_user\0", name) && !tk_str_start_with(name, "tidal_shan");
+}
 /* Minimal: a card app's Streaming icon (addon.c, a file:// image) greys as Streaming's own stream_
- * icons do (mono_name), so its row matches theirs; Classic keeps its colours. */
+ * icons do (mono_name), so its row matches theirs; Classic keeps its colours. With icon #rrggbb,
+ * solid neutral discs fill with tint and keep white symbols, matching Settings. */
 static void grey_app_icon(void *bitmap, const unsigned char *o, unsigned tint) {
     int w = I(bitmap, 0), h = I(bitmap, 4), stride = bitmap_get_line_length(bitmap);
     unsigned char *px = cover_rows(w, h, stride) ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
     if (!px) return;
+    int base = tint ? card_theme_mono_disc(bitmap, px, o) : -1;
     for (int y = 0; y < h; ++y)
         for (unsigned char *p = px + y * stride, *end = p + 4 * w; p < end; p += 4) {
-            unsigned c = mono_icon(p[o[0]], p[o[1]], p[o[2]], tint, 0);
-            p[o[0]] = (unsigned char)c;
-            p[o[1]] = (unsigned char)(c >> 8);
-            p[o[2]] = (unsigned char)(c >> 16);
+            if (base >= 0) {
+                int grey = (p[o[0]] * 299 + p[o[1]] * 587 + p[o[2]] * 114) / 1000;
+                unsigned c = disc_fill(grey, base, tint);
+                for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));
+            } else {
+                unsigned c = mono_icon(p[o[0]], p[o[1]], p[o[2]], tint, 0);
+                p[o[0]] = (unsigned char)c;
+                p[o[1]] = (unsigned char)(c >> 8);
+                p[o[2]] = (unsigned char)(c >> 16);
+            }
         }
     bitmap_unlock_buffer(bitmap);
 }
@@ -331,7 +344,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     int icon = s && !*s &&
                (settings_icon(name) || tk_str_start_with(name, "local_") ||
                 (tk_str_start_with(name, "list_") && !into) || tk_str_start_with(name, "small_") ||
-                tk_str_start_with(name, "player_"));
+                tk_str_start_with(name, "player_") || stream_icon(name));
     int icons_mono = card_theme_icons_mono(T->icons_mono),
         addon_mono = card_theme_icons_mono(T->icons_addon_mono);
     unsigned tint = card_theme_icon_tint();

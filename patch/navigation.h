@@ -779,11 +779,16 @@ int card_theme_icons_mono(int def);
 unsigned card_theme_icon_tint(void);
 void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
                      unsigned chevron);
+int card_theme_mono_disc(void *bitmap, const unsigned char *px, const unsigned char *o);
 /* Stock's grey discs have white lines. Keep the disc and use the grey above it as the line's
  * coverage, so its soft edge blends from the original grey to the stated tint. */
 static inline unsigned disc_tint(int grey, int base, unsigned tint) {
     return grey <= base ? (unsigned)grey * 0x010101
                         : mix((unsigned)base * 0x010101, tint, grey - base, 255 - base);
+}
+/* Fill a solid monochrome disc with tint (0xRRGGBB) and blend its white glyph toward white. */
+static inline unsigned disc_fill(int grey, int base, unsigned tint) {
+    return grey <= base ? tint : mix(tint, 0xffffff, grey - base, 255 - base);
 }
 /* A built-in or app icon pixel, red low. Quick Settings' grey discs are #444444.
  * Other icons scale the tint by brightness in each channel. */
