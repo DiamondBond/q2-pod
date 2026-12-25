@@ -49,6 +49,7 @@
   "dspGuide": "Explore a cadeia de DSP recomendada",
   "storeTitle": "Mais opções na App Store.",
   "storeText": "Em {1}, instale, atualize e remova aplicações, jogos e temas por Wi-Fi.",
+  "hoverHint": "Passe o rato sobre uma aplicação para ver os detalhes.",
   "games": "Jogos",
   "appGuide": "Função de cada aplicação",
   "boot": "Em {1}, escolha o sistema operativo a iniciar quando liga o aparelho.",

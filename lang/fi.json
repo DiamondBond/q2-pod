@@ -49,6 +49,7 @@
   "dspGuide": "Tutustu suositeltuun DSP-ketjuun",
   "storeTitle": "Lisää App Storesta.",
   "storeText": "Valikossa {1} voit asentaa, päivittää ja poistaa sovelluksia, pelejä ja teemoja Wi-Fi-yhteydellä.",
+  "hoverHint": "Näet lisätiedot viemällä osoittimen sovelluksen päälle.",
   "games": "Pelit",
   "appGuide": "Sovellusten esittely",
   "boot": "Valitse kohdasta {1}, mikä käyttöjärjestelmä käynnistyy, kun kytket virran.",

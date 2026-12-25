@@ -49,6 +49,7 @@
   "dspGuide": "Önerilen DSP zincirini keşfedin",
   "storeTitle": "App Store’da daha fazlası.",
   "storeText": "{1} menüsünden Wi-Fi ile uygulama, oyun ve tema yükleyebilir, güncelleyebilir ve kaldırabilirsiniz.",
+  "hoverHint": "Ayrıntılar için imleci uygulamanın üzerine getirin.",
   "games": "Oyunlar",
   "appGuide": "Uygulamaların işlevleri",
   "boot": "Q2 açıldığında başlayacak işletim sistemini {1} menüsünden seçin.",

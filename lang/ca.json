@@ -49,6 +49,7 @@
   "dspGuide": "Descobreix la cadena de processament recomanada",
   "storeTitle": "Més opcions a l’App Store.",
   "storeText": "A {1} pots instal·lar, actualitzar i eliminar aplicacions, jocs i temes per Wi-Fi.",
+  "hoverHint": "Passa el cursor per sobre d’una aplicació per veure’n els detalls.",
   "games": "Jocs",
   "appGuide": "Què fa cada aplicació",
   "boot": "A {1} pots triar quin sistema operatiu s’inicia en engegar el Q2.",

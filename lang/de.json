@@ -49,6 +49,7 @@
   "dspGuide": "Die empfohlene DSP-Kette entdecken",
   "storeTitle": "Mehr aus dem App Store.",
   "storeText": "Unter {1} kannst du per WLAN Apps, Spiele und Designs installieren, aktualisieren und entfernen.",
+  "hoverHint": "Für Details mit der Maus über eine App fahren.",
   "games": "Spiele",
   "appGuide": "Was die einzelnen Apps können",
   "boot": "Unter {1} legst du fest, welches System beim Einschalten startet.",

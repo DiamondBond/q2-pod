@@ -49,6 +49,7 @@
   "dspGuide": "Prozkoumejte doporučený řetězec DSP",
   "storeTitle": "Více v App Store.",
   "storeText": "V nabídce {1} můžete přes Wi-Fi instalovat, aktualizovat a odebírat aplikace, hry a motivy.",
+  "hoverHint": "Podrobnosti zobrazíte najetím myší na aplikaci.",
   "games": "Hry",
   "appGuide": "Co jednotlivé aplikace umí",
   "boot": "V nabídce {1} vyberte systém, který se má po zapnutí spustit.",

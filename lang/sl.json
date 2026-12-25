@@ -49,6 +49,7 @@
   "dspGuide": "Oglejte si priporočeno verigo DSP",
   "storeTitle": "Več v trgovini App Store.",
   "storeText": "V meniju {1} lahko prek omrežja Wi-Fi nameščate, posodabljate in odstranjujete aplikacije, igre in teme.",
+  "hoverHint": "Za podrobnosti pomaknite kazalec nad aplikacijo.",
   "games": "Igre",
   "appGuide": "Kaj omogoča posamezna aplikacija",
   "boot": "V meniju {1} izberite sistem, ki se bo zagnal ob vklopu.",

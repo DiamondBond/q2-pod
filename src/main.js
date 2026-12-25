@@ -447,6 +447,18 @@ function release() {
     .catch(() => {});
 }
 
+function appPanels() {
+  const compact = matchMedia('(max-width: 760px)');
+  const catalogue = $('#catalogue'), community = $('#community');
+  const layout = () => {
+    keepSection();
+    catalogue.open = community.open = !compact.matches;
+  };
+  catalogue.addEventListener('toggle', apps, { once: true });
+  compact.addEventListener('change', layout);
+  layout();
+}
+
 // The App Store's list is sources.list in the firmware's repo: "owner/repo Name"; [Games] starts the games.
 function apps() {
   const lists = { Apps: [], Games: [] };
@@ -472,17 +484,18 @@ function apps() {
       keepSection();
       $('#apps-list').append(...lists.Apps.sort(byName));
       $('#games-list').append(...lists.Games.sort(byName));
+      if (lists.Apps.length && matchMedia('(hover: hover)').matches) peek();
     })
     .catch(() => {
       keepSection();
       document.querySelectorAll('.store h3, .store .chips').forEach((e) => (e.hidden = true));
     });
-  if (matchMedia('(hover: hover)').matches) peek();
 }
 
 // With a mouse, an app's name shows its icon, catalogue description, its README's first picture and its release.
 // ponytail: GitHub's API allows 60 requests an hour without a key, two per app; past that the card shows less.
 function peek() {
+  $('.store-head p').hidden = false;
   const raw = 'https://raw.githubusercontent.com/';
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const said = fetch(raw + 'DiamondBond/q2-pod/main/docs/app-catalogue.md').then((r) => r.text()).then((t) => {
@@ -588,6 +601,6 @@ language().then((words) => {
     }, { rootMargin: '800px 0px' });
     near.observe($('#github'));
   } else repoStats();
-  apps();
+  appPanels();
   if (!start()) fallback();
 });

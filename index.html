@@ -51,7 +51,9 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); }
 @supports (backdrop-filter: blur(1px)) { .top { backdrop-filter: saturate(1.8) blur(16px); } }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 52px; gap: 10px; }
-.top .name { white-space: nowrap; color: var(--text); font-weight: 600; font-size: 19px; letter-spacing: -0.01em; }
+.top .name { display: flex; align-items: center; gap: 9px; min-height: 44px; white-space: nowrap; color: var(--text); font-weight: 650; font-size: 20px; letter-spacing: -.035em; text-decoration: none; }
+.top .name svg { fill: currentColor; }
+.top .name:hover { color: var(--muted); }
 .top nav { display: flex; align-items: center; margin-inline-start: auto; }
 .top nav a { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin-inline-start: 18px; }
 .top nav a:hover { color: var(--text); text-decoration: none; }
@@ -124,9 +126,32 @@ h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; font-weight: 700; let
 }
 .head.minor p { font-size: 17px; }
 h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px; }
-.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
 .card { background: var(--soft); border-radius: 18px; padding: 26px 26px 24px; }
-.card p { margin: 0; color: var(--muted); font-size: 16px; }
+
+#features .head { margin-bottom: 24px; }
+.features { background: var(--soft); border-radius: 20px; padding: 4px 24px; }
+.features summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 0; cursor: pointer; list-style: none; font-weight: 600; line-height: 1.3; }
+.features summary::-webkit-details-marker { display: none; }
+.features summary svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.features summary::after { content: "+"; margin-inline-start: auto; color: var(--muted); font-size: 22px; font-weight: 400; line-height: 1; }
+.features summary:hover::after { color: var(--text); }
+.features details[open] summary::after { content: "−"; }
+.features details:not(:last-child) summary { border-bottom: 1px solid var(--line); }
+.features p { margin: 0; padding: 16px 0 20px; font-size: 16px; color: var(--muted); }
+@media (min-width: 880px) {
+  @supports selector(details::details-content) {
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-flow: dense; column-gap: 32px; }
+    .features details { display: contents; }
+    .features details:not([open])::details-content { display: none; }
+    .features details::details-content { grid-column: 1 / -1; }
+    .features details:nth-last-child(-n+3) summary { border-bottom: 0; }
+    .features p { max-width: 80ch; }
+  }
+}
+@media (max-width: 600px) {
+  .features { padding-inline: 18px; }
+  .features summary { min-height: 54px; font-size: 16px; }
+}
 
 .players, #themes { margin-top: 16px; scroll-margin-top: 72px; border-radius: 18px; background: var(--soft); }
 .browse { display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 18px 24px; font-weight: 600; }
@@ -200,6 +225,8 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
 .store h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
+.store-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0 16px; flex-wrap: wrap; }
+.store-head p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; padding: 0; list-style: none; }
 .chips li a { display: inline-block; padding: 6px 13px; border-radius: 999px; background: var(--bg); color: var(--text); font-size: 15px; text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 .chips li a:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--muted); }
@@ -225,6 +252,24 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .store .more { margin: 0; font-size: 15px; }
 .more a:not(:hover) { text-decoration: none; }
 .community { margin-top: 64px; }
+#community { scroll-margin-top: 72px; }
+#apps > details > summary { border-radius: 18px; background: var(--soft); }
+#apps > details > summary::-webkit-details-marker { display: none; }
+#apps > details > summary svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#apps > details[open] > summary::after { transform: rotate(135deg); }
+@media (min-width: 761px) {
+  .js #apps > details > summary { display: none; }
+}
+@media (max-width: 760px) {
+  #apps { padding-top: 72px; }
+  #apps .browse { padding: 16px 18px; gap: 12px; font-size: 16px; line-height: 1.35; }
+  #apps .head { margin: 16px 0; }
+  #apps .head h2, #apps .kick, #apps .love { display: none; }
+  #apps .head p, #apps .community > p { font-size: 16px; }
+  #apps .community { margin-top: 12px; }
+  #apps .community > p { margin-top: 16px; }
+  #apps .store { padding: 20px; }
+}
 .community h3 { font-size: 19px; margin: 0 0 4px; }
 .community h3.love { font-size: 28px; letter-spacing: -0.02em; }
 .community > p { margin: 0; font-size: 17px; }
@@ -358,10 +403,16 @@ html:lang(ar) { letter-spacing: normal; }
 
 <header class="top">
   <div class="wrap">
-    <a class="name" href="#">Q2 Pod</a>
+    <a class="name" href="#" dir="ltr">
+      <svg width="17" height="27" viewBox="0 0 18 28" aria-hidden="true">
+        <rect width="18" height="28" rx="3"/>
+        <g fill="var(--bg)"><rect x="2" y="2" width="14" height="12" rx="1.5"/><circle cx="9" cy="21" r="5"/></g>
+        <circle cx="9" cy="21" r="1.8"/>
+      </svg>
+      Q2 Pod
+    </a>
     <nav>
       <a class="opt" href="#features" data-t="features">Features</a>
-      <a class="opt" href="#dsp">DSP</a>
       <a class="opt" href="#apps" data-t="apps">Apps</a>
       <a href="#install" data-t="install">Install</a>
     </nav>
@@ -444,20 +495,47 @@ html:lang(ar) { letter-spacing: normal; }
 
 <div class="wrap">
   <section id="features">
-    <div class="head minor reveal"><p class="kick" data-t="features">Features</p>
+    <div class="head minor reveal">
       <h2 data-t="featureTitle">Your Q2, as an <span class="ipod" dir="ltr">i<span aria-hidden="true"></span>Pod</span>.</h2>
       <p data-t="intro">Q2 Pod replaces the Q2’s menus with an iPod-style interface.</p>
     </div>
-    <div class="grid">
-      <div class="card reveal" style="--i:0"><h3 data-t="gapless">Gapless</h3><p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p></div>
-      <div class="card reveal" style="--i:1"><h3>Cover Flow</h3><p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort your albums or choose <a href="guide/#cf">Random Album</a> to jump to another cover while the music keeps playing.</p></div>
-      <div class="card reveal" style="--i:2"><h3 data-t="wheel">The wheel</h3><p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p></div>
-      <div class="card reveal" style="--i:0"><h3 data-t="eq">EQ and stereo sound</h3><p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In 2.1.0, try <a href="guide/#dsp">Realistic Surround</a> with Smart Width on and Stereo Width at 105–115%. Try Dynamics on Low or High. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p></div>
-      <div class="card reveal" style="--i:1"><h3 data-t="lyrics">Lyrics and covers</h3><p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p></div>
-      <div class="card reveal" style="--i:2"><h3 data-t="library">Your library</h3><p data-t="libraryText">Search, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. <b>Scan music now</b> reads only new or changed songs.</p></div>
-      <div class="card reveal" style="--i:0"><h3 data-t="streaming">Streaming</h3><p data-t="streamingText">Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#installed-apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p></div>
-      <div class="card reveal" style="--i:1"><h3 data-t="bluetooth">Bluetooth and AirPods</h3><p data-t="bluetoothText">AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p></div>
-      <div class="card reveal" style="--i:2"><h3 data-t="podcasts">Podcasts and audiobooks</h3><p data-t="podcastsText">Podcasts and <code>.m4b</code> audiobooks resume where you stopped. For podcasts on the card, Next skips 30 seconds ahead and Previous skips 15 seconds back. Scrobble to Last.fm or ListenBrainz.</p></div>
+    <div class="features reveal">
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-14 3 16 2-8h4"/></svg><span data-t="gapless">Gapless</span></summary>
+        <p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="4" width="11" height="16" rx="2"/><path d="M3 6v12m18-12v12"/></svg><span>Cover Flow</span></summary>
+        <p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort your albums or choose <a href="guide/#cf">Random Album</a> to jump to another cover while the music keeps playing.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.2"/><path d="M11 5h2"/></svg><span data-t="wheel">The wheel</span></summary>
+        <p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ and stereo sound</span></summary>
+        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In 2.1.0, try <a href="guide/#dsp">Realistic Surround</a> with Smart Width on and Stereo Width at 105–115%. Try Dynamics on Low or High. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
+        <p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16M14 5l6 15"/></svg><span data-t="library">Your library</span></summary>
+        <p data-t="libraryText">Search, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. <b>Scan music now</b> reads only new or changed songs.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a13.5 13.5 0 0 1 18 0M6.5 12a8 8 0 0 1 11 0M10 16a3.3 3.3 0 0 1 4 0"/><circle cx="12" cy="20" r=".6"/></svg><span data-t="streaming">Streaming</span></summary>
+        <p data-t="streamingText">Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#installed-apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg><span data-t="bluetooth">Bluetooth and AirPods</span></summary>
+        <p data-t="bluetoothText">AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 17a9 9 0 1 1 13 0M8.5 14a5 5 0 1 1 7 0"/><circle cx="12" cy="10" r="1"/><path d="M10 16c0-2 4-2 4 0l-1 5h-2z"/></svg><span data-t="podcasts">Podcasts and audiobooks</span></summary>
+        <p data-t="podcastsText">Podcasts and <code>.m4b</code> audiobooks resume where you stopped. For podcasts on the card, Next skips 30 seconds ahead and Previous skips 15 seconds back. Scrobble to Last.fm or ListenBrainz.</p>
+      </details>
     </div>
   </section>
 
@@ -531,18 +609,31 @@ html:lang(ar) { letter-spacing: normal; }
   </section>
 
   <section id="apps">
-    <div class="head minor reveal"><p class="kick">App Store</p>
-      <h2 data-t="storeTitle">More from the App Store.</h2>
-      <p data-t="storeText">Install, update and remove apps, games and themes over Wi-Fi in <bdi>Library → App Store</bdi>.</p>
-    </div>
-    <div class="store reveal">
-      <h3 data-t="apps">Apps</h3>
-      <ul class="chips" id="apps-list"></ul>
-      <h3 data-t="games">Games</h3>
-      <ul class="chips" id="games-list"></ul>
-      <p class="more"><a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/app-catalogue.md" data-t="appGuide">What each app does</a></p>
-    </div>
-    <div class="community reveal" id="community">
+    <details id="catalogue">
+      <summary class="browse">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        App Store
+      </summary>
+      <div class="head minor reveal"><p class="kick">App Store</p>
+        <h2 data-t="storeTitle">More from the App Store.</h2>
+        <p data-t="storeText">Install, update and remove apps, games and themes over Wi-Fi in <bdi>Library → App Store</bdi>.</p>
+      </div>
+      <div class="store reveal">
+        <div class="store-head">
+          <h3 data-t="apps">Apps</h3>
+          <p data-t="hoverHint" hidden>Hover over an app for details.</p>
+        </div>
+        <ul class="chips" id="apps-list"></ul>
+        <h3 data-t="games">Games</h3>
+        <ul class="chips" id="games-list"></ul>
+        <p class="more"><a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/app-catalogue.md" data-t="appGuide">What each app does</a></p>
+      </div>
+    </details>
+    <details class="community reveal" id="community">
+      <summary class="browse">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
+        <span data-t="community">More from the community</span>
+      </summary>
       <h3 class="love"><span data-t="community">More from the community</span> <span aria-hidden="true">❤️</span></h3>
       <p class="muted" data-t="communityText">Apps for your phone and computer that work with Q2 Pod.</p>
       <ul class="people">
@@ -562,7 +653,7 @@ html:lang(ar) { letter-spacing: normal; }
           <figure class="wide"><img src="img/community/q2-sync.webp" width="960" height="599" data-t="syncAlt" alt="Q2 Sync on a Mac: the artists to sync to the Q2" loading="lazy"></figure>
           <b>Q2 Sync</b><small>Mac · PaleoLabs</small></a></li>
       </ul>
-    </div>
+    </details>
   </section>
 
   <section id="install">
@@ -652,6 +743,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0-4"></script>
+<script type="module" src="app.js?v=2.1.0-5"></script>
 </body>
 </html>

@@ -49,6 +49,7 @@
   "dspGuide": "Se den anbefalede DSP-kæde",
   "storeTitle": "Mere fra App Store.",
   "storeText": "I {1} kan du installere, opdatere og fjerne apps, spil og temaer via wi-fi.",
+  "hoverHint": "Hold musen over en app for at se detaljer.",
   "games": "Spil",
   "appGuide": "Hvad hver app kan",
   "boot": "Vælg under {1}, hvilket system der skal starte, når du tænder for Q2.",

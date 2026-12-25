@@ -49,6 +49,7 @@
   "dspGuide": "Ismerd meg az ajánlott DSP-láncot",
   "storeTitle": "További lehetőségek az App Store-ban.",
   "storeText": "A {1} menüben Wi-Fi-n keresztül telepíthetsz, frissíthetsz és törölhetsz alkalmazásokat, játékokat és témákat.",
+  "hoverHint": "A részletekért vidd az egeret az alkalmazás fölé.",
   "games": "Játékok",
   "appGuide": "Melyik alkalmazás mire jó?",
   "boot": "A {1} menüben választhatod ki, hogy bekapcsoláskor melyik rendszer induljon el.",

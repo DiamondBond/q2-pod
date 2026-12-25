@@ -49,6 +49,7 @@
   "dspGuide": "Se den rekommenderade DSP-kedjan",
   "storeTitle": "Mer från App Store.",
   "storeText": "I {1} kan du installera, uppdatera och ta bort appar, spel och teman via wifi.",
+  "hoverHint": "Håll muspekaren över en app för att se detaljer.",
   "games": "Spel",
   "appGuide": "Vad apparna gör",
   "boot": "Välj i {1} vilket system som ska starta när du slår på Q2.",

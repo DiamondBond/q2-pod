@@ -49,6 +49,7 @@
   "dspGuide": "Descubre la cadena de procesamiento recomendada",
   "storeTitle": "Más en la App Store.",
   "storeText": "En {1} puedes instalar, actualizar y eliminar apps, juegos y temas por Wi-Fi.",
+  "hoverHint": "Pasa el cursor sobre una app para ver los detalles.",
   "games": "Juegos",
   "appGuide": "Para qué sirve cada app",
   "boot": "En {1} eliges el sistema operativo que se inicia al encender el Q2.",

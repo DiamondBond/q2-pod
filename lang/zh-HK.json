@@ -49,6 +49,7 @@
   "dspGuide": "查看建議的 DSP 處理流程",
   "storeTitle": "在 App Store 探索更多功能。",
   "storeText": "在 {1} 中透過 Wi-Fi 安裝、更新和移除應用程式、遊戲及主題。",
+  "hoverHint": "將滑鼠指標移到應用程式上即可查看詳情。",
   "games": "遊戲",
   "appGuide": "各個應用程式的功能",
   "boot": "在 {1} 中選擇開機時要啟動的系統。",
