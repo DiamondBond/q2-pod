@@ -4,9 +4,11 @@
 
 enum { EQ, WIDTH, DYNAMICS, SURROUND, CELLS };
 static const int channels[] = { 0, POD_WIDTH_MODE, POD_DYNAMICS, POD_SURROUND };
+/* The touch targets and the painted tiles share a 12 px margin and 8 px row gaps. */
 static const rect_t places[] = {
-    { 82, 4, 179, 76 }, { 210, 82, 126, 80 }, { 82, 164, 179, 76 }, { 7, 82, 126, 80 }
+    { 104, 12, 135, 76 }, { 196, 96, 135, 76 }, { 104, 180, 135, 76 }, { 12, 96, 135, 76 }
 };
+static const rect_t close_button = { 282, 9, 48, 48 };
 #define IDLE_CLOSE_MS 5000
 
 static struct {
@@ -19,7 +21,10 @@ int sound_panel_page(widget_t *top) { return top && panel.dialog == top; }
 static int front(void) {
     return panel.dialog && panel.dialog == window_manager_get_top_window(window_manager());
 }
-static int card_y(void) { return BAR_ROWS + (client_h() - 244) / 2; }
+static rect_t panel_box(void) {
+    int h = 268;
+    return (rect_t){ 16, BAR_ROWS + (client_h() - h) / 2, 343, h };
+}
 
 /* A stopped player can be set up before plugging in. Only the headphone effect
  * needs a particular output. */
@@ -80,34 +85,39 @@ void sound_panel_paint(canvas_t *canvas) {
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     int light = ipod_light();
     unsigned paper = panel_color(QS_COL_BG, qs_card[light]);
-    unsigned edge = RGBA(panel_color(QS_COL_TEXT, flat_quiet[light]));
+    unsigned edge = panel_color(QS_COL_TEXT, flat_quiet[light]);
     unsigned accent = panel_color(QS_COL_ACCENT, flat_on());
     unsigned lit = panel_color(QS_COL_TILE_ON, accent);
-    int y = card_y();
-    rect_t card = { 16, y, 343, 244 }, cell = places[panel.at];
+    unsigned rest = panel_color(QS_COL_TILE, mix(paper, edge, 1, 10));
+    rect_t card = panel_box();
     rect_t face = { card.x + 2, card.y + 2, card.w - 4, card.h - 4 };
-    flat_box(canvas, &card, edge, 24);
+    flat_box(canvas, &card, RGBA(edge), 24);
     flat_box(canvas, &face, RGBA(paper), 22);
-    cell.x += card.x;
-    cell.y += y;
-    flat_box(canvas, &cell, RGBA(accent), 18);
-    rect_t inside = { cell.x + 3, cell.y + 3, cell.w - 6, cell.h - 6 };
-    flat_box(canvas, &inside, RGBA(paper), 15);
-    for (int i = 0; i < CELLS; ++i)
+    for (int i = 0; i < CELLS; ++i) {
+        rect_t r = places[i];
+        r.x += card.x;
+        r.y += card.y;
+        flat_box(canvas, &r, RGBA(i == panel.at ? accent : rest), 16);
+        if (i == panel.at) {
+            rect_t inside = { r.x + 2, r.y + 2, r.w - 4, r.h - 4 };
+            flat_box(canvas, &inside, RGBA(mix(paper, accent, light ? 1 : 2, 10)), 14);
+        }
         if (panel.active[i]) {
-            const rect_t *r = &places[i];
-            rect_t mark = { card.x + r->x + r->w / 2 - 10, y + r->y + r->h - 9, 20, 4 };
+            rect_t mark = { r.x + r.w / 2 - 9, r.y + r.h - 10, 18, 3 };
             flat_box(canvas, &mark, RGBA(lit), 2);
         }
+    }
     /* Four small arrows point out to the controls. The centre stays clear. */
     int cx = card.x + card.w / 2, cy = card.y + card.h / 2;
     for (int i = 0; i < 4; ++i) {
         int n = 2 * i + 1;
-        bar_rect(canvas, edge, cx - i, cy - 29 + i, n, 1);
-        bar_rect(canvas, edge, cx - i, cy + 29 - i, n, 1);
-        bar_rect(canvas, edge, cx - 29 + i, cy - i, 1, n);
-        bar_rect(canvas, edge, cx + 29 - i, cy - i, 1, n);
+        bar_rect(canvas, RGBA(edge), cx - i, cy - 16 + i, n, 1);
+        bar_rect(canvas, RGBA(edge), cx - i, cy + 16 - i, n, 1);
+        bar_rect(canvas, RGBA(edge), cx - 16 + i, cy - i, 1, n);
+        bar_rect(canvas, RGBA(edge), cx + 16 - i, cy - i, 1, n);
     }
+    rect_t close = { card.x + close_button.x + 9, card.y + close_button.y + 9, 30, 30 };
+    flat_box(canvas, &close, RGBA(mix(paper, edge, 1, 6)), 15);
     stock_canvas_set_fill_color(canvas, fill);
 }
 
@@ -276,8 +286,9 @@ void sound_panel_open(widget_t *top) {
     if (!outside) goto failed;
     widget_set_prop_int(outside, "clickable", 1);
     widget_on(outside, EVT_CLICK, dismiss, page);
+    rect_t box = panel_box();
     widget_t *card =
-        widget_factory_create_widget(widget_factory(), "view", page, 16, card_y(), 343, 244);
+        widget_factory_create_widget(widget_factory(), "view", page, box.x, box.y, box.w, box.h);
     if (!card) goto failed;
     static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"),
                                           N_("Surround") };
@@ -288,22 +299,23 @@ void sound_panel_open(widget_t *top) {
         widget_use_style(b, "s_btn_listitem");
         widget_set_prop_int(b, "style:normal:bg_color", 0);
         widget_on(b, EVT_CLICK, tap, (void *)(long)i);
-        int y = i == EQ ? 3 : i == WIDTH ? 5 : 14;
-        line(b, y, 21, tr(titles[i]), 17, 0);
-        panel.value[i] = line(b, y + 19, 26, "", 20, 1);
+        int y = i == EQ || i == WIDTH ? 6 : 15;
+        line(b, y, 19, tr(titles[i]), 16, 0);
+        panel.value[i] = line(b, y + 18, 24, "", 20, 1);
         if (i == EQ) {
-            line(b, 47, 19, tr("Hold for presets"), 14, 0);
+            line(b, 46, 18, tr("Hold for presets"), 14, 0);
             widget_on(b, EVT_POINTER_DOWN, eq_touch, b);
             widget_on(b, EVT_POINTER_UP_BEFORE, eq_touch, b);
             widget_on(b, EVT_POINTER_ABORT, eq_touch, b);
         } else if (i == WIDTH)
-            panel.percent = line(b, 49, 22, "", 17, 0);
+            panel.percent = line(b, 46, 18, "", 14, 0);
     }
-    widget_t *close = button_create(card, 282, 9, 48, 48);
+    widget_t *close =
+        button_create(card, close_button.x, close_button.y, close_button.w, close_button.h);
     if (!close) goto failed;
     widget_use_style(close, "s_btn_listitem");
     widget_on(close, EVT_CLICK, dismiss, page);
-    line(close, 0, 48, "×", 30, 1);
+    line(close, 0, 41, "×", 25, 1);
     panel.dialog = page;
     panel.caller = top;
     panel.at = EQ;

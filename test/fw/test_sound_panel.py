@@ -4,7 +4,7 @@ import ctypes as C
 import pytest
 
 from conftest import Config, O, key_event, pod_value, rgba
-from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g
+from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
 from test_peq_page import ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, Card, owner, saved, state
 
 
@@ -61,9 +61,15 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', '110%'],
                                               ['Dynamics', 'Low'], ['Surround', 'On']]
     x, y = p.view.box[:2]
+    tiles = [(x + bx, y + by, w, h) for bx, by, w, h in (b.box for b in p.buttons[:4])]
+    assert [b.box for b in p.buttons[:4]] == [(104, 12, 135, 76), (196, 96, 135, 76),
+                                              (104, 180, 135, 76), (12, 96, 135, 76)]
+    accent = rgba(fw.fn('flat_on', C.c_uint)())
     for i in (0, 1, 2, 3, 0):
-        bx, by, w, h = p.buttons[i].box
-        assert p.paint().boxes[2][0] == (x + bx, y + by, w, h)
+        boxes = p.paint().boxes
+        assert [box for box, _, radius in boxes if radius == 16] == tiles
+        assert [box for box, ink, radius in boxes if radius == 16 and ink == accent] == [tiles[i]]
+        assert sum(radius == 2 for _, _, radius in boxes) == 4
         assert p.key('NEXT')
     assert p.key('PREV') and p.key('PREV')
     assert p.key('CENTER') and p.labels(3) == ['Surround', 'Off']
@@ -83,11 +89,17 @@ def test_panel_uses_quick_settings_colours(fw, theme, light):
     canvas = p.paint()
     half = fw.fn('ipod_light', C.c_int)()
     x, y = p.view.box[:2]
-    paper = rgba(0xffffff if half else 0x1c1c1e)
-    assert canvas.boxes[0] == ((x, y, 343, 244), rgba(0x6e6e73 if half else 0x98989d), 24)
-    assert canvas.boxes[1] == ((x + 2, y + 2, 339, 240), paper, 22)
-    assert canvas.boxes[2][1] == rgba(fw.fn('flat_on', C.c_uint)())
-    assert canvas.boxes[3][1] == paper
+    paper = 0xffffff if half else 0x1c1c1e
+    edge = 0x6e6e73 if half else 0x98989d
+    accent = fw.fn('flat_on', C.c_uint)()
+    assert canvas.boxes[0] == ((x, y, 343, 268), rgba(edge), 24)
+    assert canvas.boxes[1] == ((x + 2, y + 2, 339, 264), rgba(paper), 22)
+    assert canvas.boxes[2][1] == rgba(accent)
+    assert canvas.boxes[3] == ((x + 106, y + 14, 131, 72), rgba(mix(paper, accent, 1 if half else 2, 10)), 14)
+    assert [ink for _, ink, radius in canvas.boxes[4:] if radius == 16] == [rgba(mix(paper, edge, 1, 10))] * 3
+    bx, by, w, h = p.buttons[4].box
+    assert (w, h) == (48, 48)
+    assert canvas.boxes[-1][0] == (x + bx + 9, y + by + 9, 30, 30)
     assert canvas.fill == canvas.start[0]
 
 
