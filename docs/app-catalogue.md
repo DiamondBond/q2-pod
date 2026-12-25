@@ -196,6 +196,11 @@
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-somafm">SomaFM</a></b></td>
+    <td>Listen to every SomaFM station, with station pictures, Cover Flow and song titles. Browse by genre, see recent songs and what each station is playing, or turn on the data saver. Hold Play/Pause on a station to add it to Favourites. In <b>Streaming → SomaFM</b>. Needs Q2 Pod 2.0.8 for everything. This is a fan project, not made or supported by SomaFM.</td>
+    <td></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-manga">Manga</a></b></td>
     <td>Read manga while your music plays. Turn the wheel to follow panels or pages, bookmark a spot and pick up where you left off. Open CBZ, ZIP or image folders from the card, browse MangaDex or add a catalogue and save chapters offline. Open <b>Library → Apps → Manga</b>.</td>
     <td><a href="https://github.com/DiamondBond/q2-manga#sources">Sources</a></td>
