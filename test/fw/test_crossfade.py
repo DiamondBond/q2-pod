@@ -183,6 +183,14 @@ def test_a_fade_an_earlier_demo_left_is_gone_before_the_player_can_map_it(fw, fa
     assert fade.fade(1) == 7000 and len(fade.shared.renamed) == 1  # this demo's, the one the player will map
 
 
+@pytest.mark.parametrize('path', [MONO, SWAP])
+def test_a_mono_or_swap_an_earlier_demo_left_is_gone_before_the_player_can_map_it(fw, fade, path):
+    """The player keeps the first file it maps, so an old one left Mono Audio and Swap L/R doing nothing."""
+    fade.shared.files[path] = C.c_int(0)
+    fw.fn('xfade_boot', None)()
+    assert path not in fade.shared.files
+
+
 def test_a_fade_s_word_that_cannot_be_mapped_is_never_put_in_place(fw, fade):
     """shared_int renames a word's file into place only once it is mapped: one whose mmap fails is not published (a
     second made later would put another inode under hciplayer's mapping), and the next pass makes it."""
