@@ -36,7 +36,7 @@
   "browsePlayers": "Se afspillere",
   "browseThemes": "Se temaer",
   "dsp": "Avanceret DSP",
-  "dspText": "Q2 simulerer lydens fire veje fra to højttalere til dine ører. Det og en parametrisk EQ med 30 bånd kræver kun 128 MB RAM i afspilleren.",
+  "dspText": "Med kun 128 MB RAM leverer Q2 foldningsbaseret surroundlyd og en parametrisk EQ med 30 bånd.",
   "dspPhones": "Lyt med hovedtelefoner eller IEM’er",
   "demoPlay": "Afspil demo",
   "demoPause": "Sæt demo på pause",

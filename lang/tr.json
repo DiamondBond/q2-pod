@@ -36,7 +36,7 @@
   "browsePlayers": "Oynatıcılara göz atın",
   "browseThemes": "Temalara göz atın",
   "dsp": "Gelişmiş DSP",
-  "dspText": "Q2, iki hoparlörden kulaklarınıza giden dört ses yolunu simüle eder. Bunun ve 30 bantlı parametrik ekolayzerin çalışması için yalnızca 128 MB RAM yeterlidir.",
+  "dspText": "Q2, yalnızca 128 MB RAM ile konvolüsyon tabanlı çevresel ses ve 30 bantlı parametrik EQ sunar.",
   "dspPhones": "Kulaklıkla veya kulak içi monitörle (IEM) dinleyin",
   "demoPlay": "Demoyu oynat",
   "demoPause": "Demoyu duraklat",

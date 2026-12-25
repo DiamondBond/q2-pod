@@ -36,7 +36,7 @@
   "browsePlayers": "Procházet přehrávače",
   "browseThemes": "Procházet motivy",
   "dsp": "Pokročilé DSP",
-  "dspText": "Q2 simuluje čtyři cesty zvuku ze dvou reproduktorů k vašim uším. Na to i na 30pásmový parametrický ekvalizér mu stačí 128 MB paměti RAM.",
+  "dspText": "Q2 zvládne prostorový zvuk založený na konvoluci i 30pásmový parametrický ekvalizér s pouhými 128 MB RAM.",
   "dspPhones": "Poslouchejte se sluchátky nebo IEM",
   "demoPlay": "Přehrát ukázku",
   "demoPause": "Pozastavit ukázku",

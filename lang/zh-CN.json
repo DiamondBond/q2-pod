@@ -36,7 +36,7 @@
   "browsePlayers": "浏览播放器",
   "browseThemes": "浏览主题",
   "dsp": "高级 DSP",
-  "dspText": "Q2 模拟两只音箱到双耳的四条声音路径。仅用 128 MB 内存，还能运行 30 段参数均衡器。",
+  "dspText": "Q2 仅用 128 MB 内存就能运行基于卷积的环绕声处理和 30 段参数均衡器。",
   "dspPhones": "请用头戴式耳机或入耳式监听耳机（IEM）试听",
   "demoPlay": "播放示例",
   "demoPause": "暂停示例",

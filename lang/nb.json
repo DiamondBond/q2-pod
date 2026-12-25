@@ -36,7 +36,7 @@
   "browsePlayers": "Se spillere",
   "browseThemes": "Se temaer",
   "dsp": "Avansert DSP",
-  "dspText": "Q2 simulerer lydens fire veier fra to høyttalere til ørene dine. Det og en parametrisk EQ med 30 bånd får plass i en spiller med bare 128 MB RAM.",
+  "dspText": "Med bare 128 MB RAM leverer Q2 konvolusjonsbasert surroundlyd og en parametrisk EQ med 30 bånd.",
   "dspPhones": "Lytt med hodetelefoner eller in-ear-monitorer (IEM)",
   "demoPlay": "Spill av demo",
   "demoPause": "Sett demo på pause",

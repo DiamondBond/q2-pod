@@ -36,7 +36,7 @@
   "browsePlayers": "Vezi playerele",
   "browseThemes": "Vezi temele",
   "dsp": "DSP avansat",
-  "dspText": "Q2 simulează cele patru trasee ale sunetului de la două boxe la urechi. Pentru asta și pentru egalizatorul parametric cu 30 de benzi sunt suficienți doar 128 MB de RAM.",
+  "dspText": "Cu doar 128 MB de memorie RAM, Q2 oferă sunet surround bazat pe convoluție și un egalizator parametric cu 30 de benzi.",
   "dspPhones": "Ascultă cu căști sau monitoare in-ear (IEM)",
   "demoPlay": "Redați demonstrația",
   "demoPause": "Întrerupeți demonstrația",
