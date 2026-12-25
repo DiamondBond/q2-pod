@@ -28,7 +28,7 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons;
+    unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons, bar_lock;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -194,6 +194,10 @@ static int card_theme_parse(char *text, unsigned n) {
                 ct.playing = 1 + NP_CENTRED;
             else if (line(q, "playing icons keep"))
                 ct.keep_icons = 1;
+            else if (line(q, "playing bar off"))
+                ct.bar_lock = 1;
+            else if (line(q, "playing bar on"))
+                ct.bar_lock = 2;
             else
                 card_rule_line(q);
         }
@@ -207,7 +211,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = ct.keep_icons = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -398,8 +402,8 @@ static int panel_used(void) {
 /* The file's own colours, capitals, marks and layout, for load's count and card_theme_on's tick.
  * ponytail: a lone fade line shows and isn't seen here; it needs a test in theme_motion.c. */
 static int look_used(void) {
-    return (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | ct.playing | ct.no_arrows |
-            ct.round[0] | panel_used()) != 0;
+    return (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | ct.playing | ct.bar_lock |
+            ct.no_arrows | ct.round[0] | panel_used()) != 0;
 }
 /* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
  * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
@@ -634,16 +638,24 @@ int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what) {
     return 1;
 }
 
-/* A lock selects only the layout. The two status bar choices and Centred's switches stay
- * the owner's, even while a different layout is showing. */
+/* A lock selects the layout. Optional `playing bar off|on` locks Show Status Bar on both
+ * Left (NP_LEFT_FULL) and Centred (NP_CENTRED_BAR), leaving the other switches to the owner. */
 int card_theme_playing(int saved) {
-    return ct.playing ? (saved & ~NP_CENTRED) | (ct.playing - 1) : saved;
+    if (ct.playing) saved = (saved & ~NP_CENTRED) | (ct.playing - 1);
+    if (ct.bar_lock) {
+        if (saved & NP_CENTRED)
+            saved = ct.bar_lock == 2 ? saved | NP_CENTRED_BAR : saved & ~NP_CENTRED_BAR;
+        else
+            saved = ct.bar_lock == 2 ? saved & ~NP_LEFT_FULL : saved | NP_LEFT_FULL;
+    }
+    return saved;
 }
 /* A theme made for Left must not rearrange Centred when the listener switches layouts. */
 int card_playing_layout(void) {
     return st.np_open_layout == NP_IPOD || ct.playing == 1 + NP_CENTRED || ct.keep_icons;
 }
 int card_theme_keep_icons(void) { return ct.keep_icons; }
+int card_theme_bar_locked(void) { return ct.bar_lock != 0; }
 
 /* The card theme sets Accent while it supplies one, but a list of its own, which Accent picks
  * among, and Light Mode for a single fixed page.
@@ -741,7 +753,7 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max) 
         /* Layout rules can follow the first-pick preset. */
         if (!strcmp(key, "playing ") &&
             (!strncmp(q + k, "lock ", 5) || !strncmp(q + k, "icons ", 6) ||
-             !strncmp(q + k, "slide ", 6)))
+             !strncmp(q + k, "bar ", 4) || !strncmp(q + k, "slide ", 6)))
             continue;
         if (!strcmp(key, "home ") && !strncmp(q + k, "mark ", 5)) continue;
         unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');
