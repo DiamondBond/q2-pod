@@ -12,7 +12,7 @@
   - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
-  - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Centred Now Playing** from **Cover Flow**. If the picture loads slowly, the song starts while the selected row stays lit.
+  - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Now Playing** from **Cover Flow** and returns to the shelf, in both **Left** and **Centred**. If the picture loads slowly, the song starts while the selected row stays lit.
   - **Sleep Timer** remembers your last duration, even after shutdown. Press Centre to start it again, choose a time in 15-minute steps up to two hours, or set an exact time under **Custom**.
   - On dark card themes, dark icon colours now fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping their symbols white.
   - The App Store has room for 128 official listings, up from 96.

@@ -294,51 +294,28 @@ static void box_filter(const unsigned char *data, unsigned stride, const unsigne
     }
 }
 
-/* The landing and the way back use the player's loaded picture at the widget's
- * size, by rows. Leave the original in the image manager for the page's own paint. */
+static void *slant_image(widget_t *w, const char *url, unsigned paper);
+
+/* The landing and the way back take their own copy in screen order by columns.
+ * Left can first need its frame and a texture twice the size in each direction.
+ * slant_image frees that texture before we allocate the copy. */
 unsigned *cf_player_art(widget_t *art, int size, int flat) {
     if (size <= ART_SIZE || size > NP_CENT_ART) return 0;
     const char *name = widget_get_prop_str(art, "image", "");
-    unsigned bitmap[64]; /* bitmap_t */
-    if (!name || !*name || !tk_strcmp(name, "play_defaultcover") ||
-        widget_load_image(art, name, bitmap))
+    if (!name || !*name || !tk_strcmp(name, "play_defaultcover")) return 0;
+    unsigned need = (unsigned)size * (flat ? size : 4 * size + I(art, W_H));
+    if (mem_available_kb() < MP4_SPARE_KB + (need + 255) / 256) return 0;
+    unsigned original[64], *bitmap = original; /* bitmap_t */
+    if (!flat) {
+        bitmap = slant_image(art, name, scheme()->paper & 255);
+        if (!bitmap) return 0;
+    } else if (widget_load_image(art, name, bitmap))
         return 0;
-    unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
-    unsigned stride = bitmap_get_line_length(bitmap), fit = w > h ? w : h;
-    if (format >= 4 || !cover_rows(w, h, stride)) return 0;
     unsigned *tex = calloc((unsigned)(size * size), 4);
-    if (!tex) return 0;
-    const unsigned char *data = bitmap_lock_buffer_for_read(bitmap);
-    if (!data) {
+    if (tex && !cf_pixels(bitmap, tex, (unsigned)size, CF_CLEAR, !flat)) {
         free(tex);
         return 0;
     }
-    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    const unsigned char *p = at[format];
-    int aw = (int)((unsigned)size * w / fit), ah = (int)((unsigned)size * h / fit);
-    if (!aw) aw = 1;
-    if (!ah) ah = 1;
-    unsigned *out = tex + (size - ah) / 2 * size + (size - aw) / 2;
-    if (flat) {
-        /* Centred draws the bitmap itself. Take exactly the samples ringnav_blend
-         * takes, from the top left in 24.8 steps. Averaging them first made fine
-         * lettering change as soon as Now Playing took over. Leave the bars clear. */
-        unsigned dx = w * 256 / (unsigned)aw, dy = h * 256 / (unsigned)ah;
-        unsigned paper = RGBA(flat_page());
-        for (int y = 0; y < ah; ++y) {
-            const unsigned char *row = data + ((unsigned)y * dy >> 8) * stride;
-            for (int x = 0; x < aw; ++x)
-                out[y * size + x] = cover_pixel(row + 4 * ((unsigned)x * dx >> 8), p, paper);
-        }
-    } else {
-        /* Left filters the picture before leaning it. box_filter writes red low. */
-        const unsigned char order[4] = { p[2], p[1], p[0], p[3] };
-        unsigned paper = flat_page() & 0xffffffu;
-        if (w != h)
-            for (int i = 0; i < size * size; ++i) tex[i] = 0xff000000u | paper;
-        box_filter(data, stride, order, w, h, out, size, aw, ah, 0, aw, paper);
-    }
-    bitmap_unlock_buffer(bitmap);
     return tex;
 }
 
@@ -544,21 +521,17 @@ void coverflow_slant_close(void) {
     memset(&slant, 0, sizeof slant);
 }
 
-void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
+static void *slant_image(widget_t *w, const char *url, unsigned paper) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned bitmap[64];       /* bitmap_t */
-    if (coverflow_landing()) { /* the landing's art, not rendered under it */
-        land_art(w, canvas);
-        return;
-    }
-    const char *url = widget_get_prop_str(w, "image", (void *)0);
-    if (!url || !*url || widget_load_image(w, url, bitmap)) return; /* stock's copy: kept loaded */
+    unsigned bitmap[64]; /* bitmap_t */
+    if (!url || !*url || widget_load_image(w, url, bitmap))
+        return 0; /* stock's copy: kept loaded */
     unsigned bw = bitmap[0], bh = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
     unsigned stride = bitmap_get_line_length(bitmap);
     const unsigned char *data = format < 4 && cover_rows_fit(bw, bh, stride, 8192)
                                     ? bitmap_lock_buffer_for_read(bitmap)
                                     : 0;
-    if (!data) return;
+    if (!data) return 0;
     int side = I(w, W_W), rows = I(w, W_H), t = 2 * side;
     unsigned key =
         hash_bytes(fnv(FNV_SEED, (const unsigned char *)url), (const unsigned char *)bitmap, 8) ^
@@ -584,8 +557,19 @@ void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
     }
     free(tex);
     bitmap_unlock_buffer(bitmap);
-    int r[4] = { 0, 0, side, rows };
-    if (slant.frame && slant.key == key) canvas_draw_image(canvas, slant.frame, r, r);
+    return slant.key == key ? slant.frame : 0;
+}
+
+void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper) {
+    if (coverflow_landing()) {
+        land_art(w, canvas);
+        return;
+    }
+    void *frame = slant_image(w, widget_get_prop_str(w, "image", (void *)0), paper);
+    if (frame) {
+        int r[4] = { 0, 0, I(w, W_W), I(w, W_H) };
+        canvas_draw_image(canvas, frame, r, r);
+    }
 }
 
 /* The theme's pane shadow down the panel's left edge at x, y. */
