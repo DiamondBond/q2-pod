@@ -406,43 +406,14 @@ function reveals() {
   els.forEach((e) => io.observe(e));
 }
 
-const repo = 'https://api.github.com/repos/DiamondBond/q2-pod';
-const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-
-// Count stable firmware packages, including the older ZIPs. Never show a partial total.
-async function firmwareDownloads() {
-  let total = 0;
-  for (let page = 1; ; page++) {
-    const releases = await json(`${repo}/releases?per_page=100&page=${page}`);
-    if (!Array.isArray(releases)) return;
-    for (const release of releases) {
-      if (release.draft || release.prerelease) continue;
-      for (const { name, download_count } of release.assets) {
-        if (/^update(-legacy)?\.tar$/.test(name) || (/^Q2\.Firmware\..+\.zip$/.test(name) && !name.endsWith('-stock.zip'))) {
-          total += download_count;
-        }
-      }
-    }
-    if (releases.length < 100) return total;
-  }
-}
-
-async function repoStats() {
-  const [{ stargazers_count: stars }, downloads] = await Promise.all([json(repo), firmwareDownloads()]);
-  if (!Number.isInteger(stars) || !Number.isInteger(downloads)) return;
-  const lang = document.documentElement.lang;
-  $('#stars').textContent = stars.toLocaleString(lang);
-  $('#downloads').textContent = downloads.toLocaleString(lang);
-  keepSection();
-  $('.repo-stats').hidden = false;
-}
-
 function release() {
-  fetch(`${repo}/releases/latest`)
+  fetch('https://api.github.com/repos/DiamondBond/q2-pod/releases/latest')
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((j) => {
       const date = new Date(j.published_at).toLocaleDateString(document.documentElement.lang, { day: 'numeric', month: 'long', year: 'numeric' });
-      $('#meta').textContent = `v${j.tag_name} · ${date}`;
+      const version = 'v' + j.tag_name.replace(/^v/, '');
+      $('#meta').textContent = `${version} · ${date}`;
+      $('#version').textContent = version;
     })
     .catch(() => {});
 }
@@ -498,6 +469,7 @@ function peek() {
   $('.store-head p').hidden = false;
   const raw = 'https://raw.githubusercontent.com/';
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   const said = fetch(raw + 'DiamondBond/q2-pod/main/docs/app-catalogue.md').then((r) => r.text()).then((t) => {
     const m = {};
     for (const tr of new DOMParser().parseFromString(t, 'text/html').querySelectorAll('tr')) {
@@ -593,14 +565,6 @@ language().then((words) => {
   listeningDemo();
   reveals();
   release();
-  if ('IntersectionObserver' in window) {
-    const near = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      near.disconnect();
-      repoStats();
-    }, { rootMargin: '800px 0px' });
-    near.observe($('#github'));
-  } else repoStats();
   appPanels();
   if (!start()) fallback();
 });
