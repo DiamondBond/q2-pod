@@ -27,7 +27,7 @@ test('regional preferences, scripts and fallbacks', () => {
 const slots = {
   featureTitle: 1, coverText: 1, eqText: 3, lyricsText: 1, libraryText: 1, streamingText: 1, podcastsText: 1, storeText: 1,
   boot: 1, rockboxText: 1, step1: 1, step3: 1, step4: 1, wifi: 1, backup: 1, stock: 2,
-  recover: 2, setup: 3, review: 1, summary: 1, compare: 2, scope: 1, license: 1,
+  recover: 2, setup: 3, review: 1, summary: 1, license: 1,
 };
 for (const lang of choices.slice(1)) test(lang, () => {
   const words = JSON.parse(readFileSync(`lang/${lang}.json`, 'utf8'));

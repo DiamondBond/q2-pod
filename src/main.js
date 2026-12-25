@@ -406,19 +406,12 @@ function reveals() {
   els.forEach((e) => io.observe(e));
 }
 
-// Update the checksum and its version together. The review always names the version actually reviewed.
 function release() {
   fetch('https://api.github.com/repos/DiamondBond/q2-pod/releases/latest')
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((j) => {
       const date = new Date(j.published_at).toLocaleDateString(document.documentElement.lang, { day: 'numeric', month: 'long', year: 'numeric' });
       $('#meta').textContent = `v${j.tag_name} · ${date}`;
-      const tar = j.assets?.find((a) => a.name === 'update.tar');
-      if (/^sha256:[0-9a-f]{64}$/.test(tar?.digest) && /^\d+\.\d+\.\d+$/.test(j.tag_name)) {
-        $('#checked-version').textContent = j.tag_name;
-        $('#checked-version').href = `https://github.com/DiamondBond/q2-pod/releases/tag/${j.tag_name}`;
-        $('#sha').textContent = tar.digest.slice(7);
-      }
     })
     .catch(() => {});
 }
@@ -533,18 +526,18 @@ function peek() {
   store.addEventListener('focusout', hide);
 }
 
-const check = $('#check'), toggle = $('.strip button');
-function showCheck(open) {
-  check.hidden = !open;
+const summary = $('#review-summary'), toggle = $('#security button');
+function showSummary(open) {
+  summary.hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
 }
-function openLinkedCheck() {
-  if (location.hash === '#security') showCheck(true);
+function openLinkedSummary() {
+  if (location.hash === '#security') showSummary(true);
 }
 toggle.hidden = false;
-toggle.addEventListener('click', () => showCheck(check.hidden));
-openLinkedCheck();
-window.addEventListener('hashchange', openLinkedCheck);
+toggle.addEventListener('click', () => showSummary(summary.hidden));
+openLinkedSummary();
+window.addEventListener('hashchange', openLinkedSummary);
 
 language().then((words) => {
   for (const screen of SCREENS) {

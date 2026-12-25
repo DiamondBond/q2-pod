@@ -310,20 +310,12 @@ html:lang(ar) { letter-spacing: normal; }
 .strip button::after { content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 10px 2px; margin-bottom: 3px; }
 .strip button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
 .strip a::after { content: " ↗"; color: var(--muted); }
-.no-js #security:target #check { display: block; }
-#check { padding-bottom: 12px; font-size: 16px; max-width: 78ch; }
-#check h3 { margin-top: 24px; }
-#sha { display: block; user-select: all; padding: 12px; }
-#check dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
-#check dd { margin: 0; }
-#check dd code { display: inline-block; }
-#check dd span { white-space: nowrap; }
+.no-js #security:target #review-summary { display: block; }
+#review-summary { padding-bottom: 12px; font-size: 16px; max-width: 78ch; }
 @media (max-width: 670px) {
   .strip { padding-block: 10px 2px; column-gap: 16px; }
   .strip h2 { flex-basis: 100%; font-size: 16px; }
   .strip button, .strip a { font-size: 14px; min-height: 44px; }
-  #check dl { grid-template-columns: 1fr; }
-  #check dt { font-weight: 600; }
 }
 @media (max-width: 390px) {
   .strip { column-gap: 12px; }
@@ -401,7 +393,7 @@ html:lang(ar) { letter-spacing: normal; }
         <a class="btn" id="dl" href="https://github.com/DiamondBond/q2-pod/releases/latest/download/update.tar" data-t="download">Download</a>
         <a class="btn ghost" href="guide/" data-t="userGuide">User Guide</a>
       </div>
-      <p class="meta"><a id="meta" href="https://github.com/DiamondBond/q2-pod/releases/latest"><span data-t="latest">Latest release</span> · <bdi>v2.0.9</bdi></a></p>
+      <p class="meta"><a id="meta" href="https://github.com/DiamondBond/q2-pod/releases/latest"><span data-t="latest">Latest release</span> · <bdi>v2.1.0</bdi></a></p>
     </div>
     <div class="flatq2">
       <svg viewBox="0 0 500 800" aria-hidden="true">
@@ -581,21 +573,12 @@ html:lang(ar) { letter-spacing: normal; }
   <section id="security" aria-labelledby="security-title">
     <div class="strip">
       <h2 id="security-title" data-t="security">Security</h2>
-      <button type="button" aria-expanded="false" aria-controls="check" hidden data-t="check">Summary &amp; SHA-256</button>
+      <button type="button" aria-expanded="false" aria-controls="review-summary" hidden data-t="reviewSummary">Summary</button>
       <a href="security/q2-pod-2.0.9.pdf" type="application/pdf" data-t="review">Read the <bdi>2.0.9</bdi> review (PDF)</a>
     </div>
-    <div id="check" hidden>
+    <div id="review-summary" hidden>
       <p data-t="summary">Fable 5.2 and Astra 6.3 recommend <bdi>2.0.9</bdi> with moderate confidence. The download matched two local builds byte for byte. Q2 Pod apps can read files on your microSD card, including any logins saved there. Whether you use the App Store or install apps manually, choose only apps you trust.</p>
       <p><a href="security/q2-pod-2.0.9.md" type="text/markdown" download>Markdown</a> · <a href="security/q2-pod-2.0.9-evidence.zip" data-t="evidence" download>Evidence (ZIP)</a></p>
-      <h3 data-t="verify">Check your download</h3>
-      <p data-t="compare">For <a id="checked-version" href="https://github.com/DiamondBond/q2-pod/releases/tag/2.0.9">2.0.9</a>, run the command below in the folder containing <code>update.tar</code>. If the SHA-256 differs from this value, do not install the file.</p>
-      <code id="sha" dir="ltr">f687c859e7e31817883c02c6dbde4f685875d48a0f391cc6a1b4cf34bf65f68d</code>
-      <dl>
-        <dt>Windows PowerShell</dt><dd><code dir="ltr">Get-FileHash .\update.tar <span>-Algorithm SHA256</span></code></dd>
-        <dt>macOS</dt><dd><code dir="ltr">shasum -a 256 update.tar</code></dd>
-        <dt>Linux</dt><dd><code dir="ltr">sha256sum update.tar</code></dd>
-      </dl>
-      <p data-t="scope">A match verifies the file against GitHub’s release record. <a href="https://github.com/DiamondBond/q2-pod/blob/main/SECURITY.md">Report a security problem privately</a>.</p>
     </div>
   </section>
 
@@ -625,6 +608,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0-2"></script>
+<script type="module" src="app.js?v=2.1.0-3"></script>
 </body>
 </html>
