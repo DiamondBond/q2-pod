@@ -44,6 +44,18 @@ void sleep_row(widget_t *win) {
 enum { STEP = 15, PRESETS = 8 };
 #define LAST "_sleep_minutes"
 
+/* Insert the saved duration before the next longer preset. Zero means it is a preset. */
+static int extra_row(int last) {
+    if (last > PRESETS * STEP) return PRESETS + 1;
+    return last % STEP ? last / STEP + 1 : 0;
+}
+
+static int minutes_at(int row, int last) {
+    int extra = extra_row(last);
+    if (!extra || row < extra) return row * STEP;
+    return row == extra ? last : (row - 1) * STEP;
+}
+
 /* Only an explicit choice changes the countdown. Off leaves the last duration to start again. */
 static int start(widget_t *win, int minutes) {
     int save = minutes && minutes != widget_get_prop_int(win, LAST, 0);
@@ -58,7 +70,7 @@ static int start(widget_t *win, int minutes) {
 static int pick(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     widget_t *win = window_manager_get_top_window(window_manager());
-    return start(win, i > PRESETS ? widget_get_prop_int(win, LAST, 0) : i * STEP);
+    return start(win, minutes_at(i, widget_get_prop_int(win, LAST, 30)));
 }
 
 static int custom_start(void *ctx, event_t *event) {
@@ -114,16 +126,17 @@ int ringnav_sleeptimer(widget_t *win, void *ctx) {
     widget_set_enable(body, 1);
     char t[96];
     int running = time_left(t, sizeof t);
-    int extra = last % STEP || last > PRESETS * STEP, n = PRESETS + extra;
+    int extra = extra_row(last), n = PRESETS + (extra != 0);
+    int selected = extra ? extra : last / STEP;
     widget_t *view = page_list(win, body, 0, running ? t : tr("Sleep Timer"), n + 2, 48);
     widget_set_name(P(view, W_PARENT), "_sleep_list");
     page_row_detail(view, 0, tr("Off"), 0, pick);
     for (int i = 1; i <= n; ++i) {
-        int minutes = i > PRESETS ? last : i * STEP;
+        int minutes = minutes_at(i, last);
         tk_snprintf(t, sizeof t, tr("%d min"), minutes);
         page_row_detail(view, i, t, 0, pick);
     }
     page_row_into(view, n + 1, tr("Custom"), custom);
-    ringnav_select(view, running ? 0 : extra ? n : last / STEP, n + 2);
+    ringnav_select(view, running ? 0 : selected, n + 2);
     return 0;
 }

@@ -439,7 +439,7 @@ static int qm_run(const void *unused) {
         playlist_save_queue(qm.qm_queue);
     } else if (r && a == QA_RESTORE_QUEUE) {
         if (!check_forbid_play_no_headset(0) && !playback_restore_previous())
-            toast(tr("Queue unchanged"));
+            toast(tr("Could not restore previous queue"));
     } else if (r && a == QA_QUEUE) {
         /* The Shuffle button draws one song at a time. Show its history and held next song
          * without starting a new shuffle or consuming a Play Next pick. */

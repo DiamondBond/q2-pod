@@ -159,7 +159,9 @@ for boot in (classic_light_on,lambda _:None):
 # Custom reuses stock's two selectors. The minute starts the countdown without a separate OK stop.
 m,view,panel=sleep_page(classic_light_on,94)
 minute=named(m,panel,'tselector_min'); m.nodes[minute]['options']=60
-assert m.selected(view)==9 and m.call()==11 and m.confirm()==11 and m.nodes[panel]['visible']
+assert m.selected(view)==7  # 94 minutes, between 90 and 105
+for i in (8,9,10): assert m.call()==11 and m.selected(view)==i  # 105, 120, Custom
+assert m.confirm()==11 and m.nodes[panel]['visible']
 assert m.get(minute+O['SELECTOR_INDEX'])==34 and m.confirm()==11 and m.call()==11 and m.confirm()==11
 assert m.get(syms['g_sleep_time'])==95*60; passed()
 # The lock window: a built-in drops stock's picture name (the wallpaper paints over it); Large lays

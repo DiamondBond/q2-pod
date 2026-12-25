@@ -45,11 +45,16 @@ typedef struct {
     unsigned ordinal;
 } queue_row;
 typedef struct {
-    int active, shuffle, repeat, folder, restoring, dirty, grouping;
+    int active, shuffle, repeat, folder;
+    /* Preserve the queue while applying a mode and through Home's next load at startup. */
+    enum { RESTORE_NONE, RESTORE_APPLYING, RESTORE_HOME_LOAD } restoring;
+    enum { QUEUE_CLEAN, QUEUE_CHANGED, PLACE_CHANGED } dirty;
+    int grouping;
     unsigned n, cursor, npend, hn, stamp;
     unsigned pend[PEND_LIMIT]; /* Play Next: queue indices, the first plays first */
     int saved_elapsed, save_failed, resume_pending, resume_elapsed, resume_wait;
-    unsigned saved_pos, saved_sum, saved_queue; /* saved_queue: a plain snapshot's queue_hash */
+    unsigned saved_pos, saved_sum;
+    unsigned saved_queue; /* plain queue hash, or track count above SAVE_BATCH */
     int next_valid, next_value;
     unsigned next_pos;
     unsigned resume_key, resume_pos;
@@ -57,7 +62,7 @@ typedef struct {
     unsigned short *groups, *ranks; /* two halves of one allocation, indexed by queue position */
     unsigned char *seen;
     unsigned *history;
-    unsigned poll_stamp, snap_at; /* snap_at: the last snapshot write's (playback_poll) */
+    unsigned poll_stamp, snap_at; /* last position poll and last save that starts the skip delay */
     int added;                    /* Play Next or Add to Queue, until another list loads */
     unsigned ahead;               /* history[hn..hn+ahead): the way back to cursor */
 } playback;
@@ -496,7 +501,7 @@ static void release(void) {
     unlink(QUEUE_FILE);
     unlink(CHECKPOINT_FILE); /* or it would fit the same queue picked again at the same row */
     s.saved_queue = 0;
-    s.dirty = 1; /* the next save writes a plain snapshot whole */
+    s.dirty = QUEUE_CHANGED;
 }
 /* The hash finds candidate groups. Compare their actual tags or paths to settle collisions.
  * Link just the first row of each group, using one-based indices so zero means an empty chain. */
@@ -657,7 +662,7 @@ static int group_queue(void *q, int keep) {
             }
         for (unsigned i = 0; i < n; ++i) s.ranks[rows[i].ordinal] = (unsigned short)i;
     }
-    s.dirty = 1;
+    s.dirty = QUEUE_CHANGED;
     return 1;
 }
 /* The first order entry from i on that plays queue index x; s.n when none does. */
@@ -970,7 +975,12 @@ static void play_now(unsigned next) {
         move_back(i, s.cursor + 1);
     }
     s.seen[next] = 0;
-    s.dirty = 1; /* the order changed: saved at once (playback_poll) */
+    s.dirty = QUEUE_CHANGED;
+}
+/* A skip can wait up to five seconds. Never defer a pending queue edit. */
+static void place_changed(void) {
+    s.next_valid = 0;
+    if (s.dirty != QUEUE_CHANGED) s.dirty = PLACE_CHANGED;
 }
 /* replay: Repeat Song's own replay at a song's end, which stays in its round.
  * ponytail: a manual Next at a round's end may start a new round with the playing song, which plays
@@ -980,8 +990,7 @@ static void commit(unsigned next, int replay) {
     if (s.ahead && s.history[s.hn] == next) {
         ++s.hn;
         --s.ahead;
-        s.next_valid = 0;
-        if (s.dirty != 1) s.dirty = 2;
+        place_changed();
         return;
     }
     if (pend_take(next)) play_now(next);
@@ -992,7 +1001,7 @@ static void commit(unsigned next, int replay) {
         make_order(s.cycle);
         i = order_find(0, next);
         from = 0; /* a new round: what it draws ahead of the pick was jumped over */
-        s.dirty = 1;
+        s.dirty = QUEUE_CHANGED;
     }
     if (i < s.n) {
         /* Shuffle Off / Songs in Album: the entries jumped over stay skipped, so behind the cursor
@@ -1008,8 +1017,7 @@ static void commit(unsigned next, int replay) {
      * Shuffle button, Previous goes to the preceding distinct entry. */
     if (!s.shuffle || s.repeat != 5 || s.n == 1 || !s.hn || s.history[s.hn - 1] != next)
         history(next);
-    s.next_valid = 0;
-    if (s.dirty != 1) s.dirty = 2; /* the place alone: playback_poll may hold it */
+    place_changed();
 }
 /* player_start_queue: stock's View Queue row (and its queue delete, DLNA and URL plays) start queue
  * index at. In advanced play the pick is committed first: a shuffle's through Play Next's path, so
@@ -1048,7 +1056,7 @@ static int keep_drawn(void) {
     s.cursor = s.hn = s.ahead = 0;
     history(at);
     s.next_valid = 0;
-    s.dirty = 1;
+    s.dirty = QUEUE_CHANGED;
     return 1;
 }
 /* Home destroys its temporary list after player_start (0x538808). For a large restore, let
@@ -1074,16 +1082,16 @@ int ringnav_load(void *q, int at, int type) {
     app_fav_load(); /* tidal.c: an app song's heart isn't the new queue's */
     int move = s.restoring && transfer && q == transfer;
     transfer = 0;
-    if (s.restoring == 2 && !move) type = M(MCL_TYPE);
+    if (s.restoring == RESTORE_HOME_LOAD && !move) type = M(MCL_TYPE);
     close_preload();
     /* After Shuffle Songs, before stock loads; ringnav_mode's playback_clear ends its shuffle. */
     if (unshuffle && !s.restoring) config_playmode(playback_unshuffle(), 1);
     int result = move ? load_restore(q, at, type) : stock_load_trampoline(q, at, type);
     albumskip_loaded(queue(), type);
     heard.n = heard.ahead = back_to = 0;
-    queue_force(s.restoring == 2 && !s.active && s.npend ? (int)s.pend[0] : -1);
-    if (s.restoring == 2)
-        s.restoring = 0;
+    queue_force(s.restoring == RESTORE_HOME_LOAD && !s.active && s.npend ? (int)s.pend[0] : -1);
+    if (s.restoring == RESTORE_HOME_LOAD)
+        s.restoring = RESTORE_NONE;
     else if (!s.restoring) {
         press_stamp(); /* a list pick, after stock's load names the queue's type */
         s.added = 0;
@@ -1116,9 +1124,9 @@ int ringnav_bootmode(int mode, int notify) {
     ringnav_read_artistype();
     night_on();
     xfade_boot();
-    s.restoring = 1;
+    s.restoring = RESTORE_APPLYING;
     int result = config_playmode(mode, notify);
-    s.restoring = 0;
+    s.restoring = RESTORE_NONE;
     return result;
 }
 void playback_clear(void) {
@@ -1248,13 +1256,12 @@ int ringnav_prev(void) {
         if (i < s.n && i > s.cursor) {
             move_back(i, s.cursor);
             i = s.cursor;
-            s.dirty = 1;
+            s.dirty = QUEUE_CHANGED;
         }
         if (i < s.n) s.cursor = i;
         s.seen[at] = 1;
     }
-    s.next_valid = 0;
-    if (s.dirty != 1) s.dirty = 2; /* the place alone: playback_poll may hold it */
+    place_changed();
     return mclStartPlayer();
 }
 /* Would this manual Next/Prev start the playing file again? With more tracks stock moves on, Repeat
@@ -1459,7 +1466,7 @@ int playback_group_skip(int forward) {
         leave_history();
         for (unsigned i = 0; i < s.n; ++i)
             if (s.groups[i] == group) s.seen[i] = 1;
-        if (s.npend) s.dirty = 1;
+        if (s.npend) s.dirty = QUEUE_CHANGED;
         s.npend = 0;
         commit(next, 0);
     } else {
@@ -1506,7 +1513,7 @@ int playback_group_skip(int forward) {
         s.seen[next] = 1;
         s.npend = s.resume_key = s.resume_pending = 0;
         s.next_valid = 0;
-        s.dirty = 1;
+        s.dirty = QUEUE_CHANGED;
     }
     close_preload();
     M(MCL_POS) = (int)next;
@@ -1523,12 +1530,15 @@ int ringnav_preload(void) {
     M(MCL_PREPOS) = next;
     return mcl_open_preload();
 }
-void playback_added(void) { s.added = s.dirty = 1; }
+void playback_added(void) {
+    s.added = 1;
+    s.dirty = QUEUE_CHANGED;
+}
 void playback_insert(unsigned at, unsigned n, int next) {
     if (n) playback_added();
     if (!s.active) {
         up_next_changed();
-        s.dirty = 1; /* the plain snapshot, on the next UI pass */
+        s.dirty = QUEUE_CHANGED;
         return;
     }
     /* Remap occurrences before grouping is recomputed. */
@@ -1660,7 +1670,7 @@ int playback_queue_remove(unsigned at) {
         back_to = (unsigned)back_to - 1 == at ? 0 : back_to - 1;
     if (!s.active) {
         up_next_changed();
-        s.dirty = 1; /* the plain snapshot, on the next UI pass */
+        s.dirty = QUEUE_CHANGED;
         return 1;
     }
     follow_queue();
@@ -1680,25 +1690,47 @@ int playback_move(unsigned from) {
     leave_history();
     close_preload();
     s.next_valid = 0;
-    s.dirty = 1;
+    s.dirty = QUEUE_CHANGED;
     pend_front(from);
     up_next_changed();
     playback_save();
     return (int)from;
 }
 
-/* Snapshot fields are little-endian uint32 on this MIPS target, no pointers. Version 3: after the
- * history comes the pending Play Next list, npend indices. Version 2 had one run of it, forced and
- * force_end in the header, and restores as the list. Version 4 is version 3's layout for a queue
- * without advanced play (plain): queue order, no history, at most one stock Shuffle Play Next.
- * A playlist queue's type has the playlist's number + 1 in its high half, for its rows' REC_DISC.
- * ponytail: firmware before this refuses such a type, so after a downgrade that queue comes back
- * once as stock's own resume has it. */
+/* Little-endian 32-bit words on the Q2. Version 2 held one Play Next run in the header.
+ * From version 3 the pending indices follow the history. Large queues add library row IDs
+ * after those indices. A rescan can change the IDs, so the path and CUE times still decide. */
+enum {
+    SNAP_MAGIC = 0x5132524e,
+    SNAP_RUN = 2,
+    SNAP_ADVANCED = 3,
+    SNAP_PLAIN = 4,
+    SNAP_LARGE_ADVANCED = 5,
+    SNAP_LARGE_PLAIN = 6
+};
 typedef struct {
     unsigned magic, version, size, checksum, n, pos, elapsed, shuffle, repeat, folder, cursor, hn,
         npend, type;
 } snapshot;
-/* Elapsed time for the snapshot whose checksum is snapshot. */
+/* Each path follows its header immediately. Its length includes the final NUL. */
+typedef struct {
+    unsigned len, start, end;
+} track_header;
+_Static_assert(sizeof(snapshot) == 56 && sizeof(track_header) == 12, "queue snapshot layout");
+enum {
+    SNAP_PATH_MAX = 1024,
+    SNAP_TRACK_MAX = sizeof(track_header) + SNAP_PATH_MAX,
+    SNAP_BATCH_MAX = SAVE_BATCH * SNAP_TRACK_MAX
+};
+
+/* The paths start after the two orders, played marks, history, pending picks and optional IDs. */
+static unsigned snapshot_base(unsigned header, unsigned n, unsigned hn, unsigned npend) {
+    unsigned words = 3 * n + hn + npend;
+    if (n > SAVE_BATCH) words += n;
+    return header + words * sizeof(unsigned);
+}
+
+/* The snapshot checksum ties a checkpoint to the queue it advances. */
 typedef struct {
     unsigned checksum, snapshot, pos, elapsed;
 } checkpoint;
@@ -1708,6 +1740,11 @@ typedef struct {
     checkpoint place;
     unsigned cursor, hn, history[];
 } traversal;
+/* Both checkpoint formats start with a checksum of all the bytes after it. */
+static unsigned checkpoint_hash(const void *data, unsigned size) {
+    unsigned skip = sizeof(unsigned);
+    return hash_bytes(FNV_SEED, (const unsigned char *)data + skip, size - skip);
+}
 /* A queue index fits in 16 bits. During a Repeat All walk, the upper half of cursor
  * counts the history entries ahead of the playing one. The last leads back to the order. */
 static unsigned saved_cursor(void) { return s.cursor | (s.ahead << 16); }
@@ -1716,11 +1753,11 @@ static int saved_place(const snapshot *h, const unsigned *order, unsigned pos, u
     unsigned i = cursor & 0xffff, ahead = cursor >> 16;
     if (i >= h->n) return 0;
     if (!ahead) return order[i] == pos;
-    return (h->version == 3 || h->version == 5) && h->repeat == 5 && ahead < hn &&
-           played[hn - ahead - 1] == pos && played[hn - 1] == order[i];
+    return (h->version == SNAP_ADVANCED || h->version == SNAP_LARGE_ADVANCED) && h->repeat == 5 &&
+           ahead < hn && played[hn - ahead - 1] == pos && played[hn - 1] == order[i];
 }
 static unsigned traversal_size(unsigned n, unsigned hn) {
-    return sizeof(traversal) + 4 * hn + (n + 7) / 8;
+    return sizeof(traversal) + sizeof(unsigned) * hn + (n + 7) / 8;
 }
 static int save_traversal(checkpoint c) {
     unsigned size = traversal_size(s.n, s.hn + s.ahead);
@@ -1729,11 +1766,11 @@ static int save_traversal(checkpoint c) {
     t->place = c;
     t->cursor = saved_cursor();
     t->hn = s.hn + s.ahead;
-    memcpy(t->history, s.history, t->hn * 4);
+    memcpy(t->history, s.history, t->hn * sizeof *t->history);
     unsigned char *bits = (unsigned char *)(t->history + t->hn);
     for (unsigned i = 0; i < s.n; ++i)
         if (s.seen[i]) bits[i / 8] |= 1u << (i % 8);
-    t->place.checksum = hash_bytes(FNV_SEED, (unsigned char *)t + 4, size - 4);
+    t->place.checksum = checkpoint_hash(t, size);
     int ok = blob_io(CHECKPOINT_FILE, CHECKPOINT_FILE ".tmp", t, size, 1);
     free(t);
     return ok;
@@ -1747,7 +1784,7 @@ static void save_elapsed(unsigned pos, int sec) {
         s.save_failed = !save_traversal(c);
         return;
     }
-    c.checksum = hash_bytes(FNV_SEED, (const unsigned char *)&c.snapshot, 3 * 4);
+    c.checksum = checkpoint_hash(&c, sizeof c);
     s.save_failed = !BLOB_IO(CHECKPOINT_FILE, c, 1);
 }
 static traversal *read_traversal(snapshot *h, unsigned *indices) {
@@ -1761,7 +1798,7 @@ static traversal *read_traversal(snapshot *h, unsigned *indices) {
     ok = ok && t && t->hn <= HISTORY_LIMIT && size == traversal_size(h->n, t->hn) &&
          t->place.snapshot == h->checksum && t->place.elapsed <= 0x7fffffff &&
          saved_place(h, indices, t->place.pos, t->cursor, t->history, t->hn) &&
-         hash_bytes(FNV_SEED, (unsigned char *)t + 4, size - 4) == t->place.checksum;
+         checkpoint_hash(t, size) == t->place.checksum;
     for (unsigned i = 0; ok && i < t->hn; ++i)
         if (t->history[i] >= h->n) ok = 0;
     if (!ok) {
@@ -1783,13 +1820,12 @@ static unsigned pack_paths(unsigned char *buf, unsigned room, unsigned first, un
         void *r = deque_at(queue(), i);
         const char *path = P(r, REC_PATH);
         unsigned len = path ? strlen(path) : 0;
-        if (!len || len >= 1024 || 13 + len > room - used) return 0;
-        unsigned identity[] = { len + 1, (unsigned)I(r, REC_CUE_START),
-                                (unsigned)I(r, REC_CUE_END) };
-        memcpy(buf + used, identity, sizeof identity);
-        used += sizeof identity;
-        memcpy(buf + used, path, len + 1);
-        used += len + 1;
+        if (!len || len >= SNAP_PATH_MAX || sizeof(track_header) + len + 1 > room - used) return 0;
+        track_header id = { len + 1, (unsigned)I(r, REC_CUE_START), (unsigned)I(r, REC_CUE_END) };
+        memcpy(buf + used, &id, sizeof id);
+        used += sizeof id;
+        memcpy(buf + used, path, id.len);
+        used += id.len;
     }
     return used;
 }
@@ -1798,7 +1834,8 @@ static unsigned pack_paths(unsigned char *buf, unsigned room, unsigned first, un
 static void plain_next(void) {
     if (s.active) return;
     int next = playback_stock_shuffle() ? shuffle_forced() : -1;
-    if (s.npend != (unsigned)(next >= 0) || (s.npend && s.pend[0] != (unsigned)next)) s.dirty = 1;
+    if (s.npend != (unsigned)(next >= 0) || (s.npend && s.pend[0] != (unsigned)next))
+        s.dirty = QUEUE_CHANGED;
     s.npend = next >= 0;
     if (s.npend) s.pend[0] = (unsigned)next;
 }
@@ -1814,37 +1851,39 @@ typedef struct {
 } remembered;
 static remembered *previous, *leaving;
 
-/* Versions 5 and 6 add library row ids after the tables of 3 and 4. They are hints only: a
- * rescan can change them. Hash the batches in file order, then write one temporary file. */
+/* Hash the batches in file order, then write one temporary file. */
 static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigned type,
                           unsigned pos, int sec, remembered *back) {
-    int plain = !s.active;
+    int plain = !s.active, large = n > SAVE_BATCH;
     unsigned hn = plain ? 0 : s.hn + s.ahead, npend = s.npend;
-    unsigned base = sizeof(snapshot) + (n * (n > SAVE_BATCH ? 4 : 3) + hn + npend) * 4;
+    unsigned base = snapshot_base(sizeof(snapshot), n, hn, npend);
     unsigned size = base;
     for (unsigned i = 0; i < n; ++i) {
         void *r = deque_at(queue(), i);
         const char *path = P(r, REC_PATH);
-        /* The first row that has a playlist number: an added song has none. */
+        /* Store the first playlist number plus one in type's high half. Added songs have none.
+         * ponytail: older firmware rejects this type and falls back to stock resume once. */
         if (type == PLAYLIST_QUEUE) type |= (unsigned)(I(r, REC_DISC) + 1) << 16;
         unsigned len = path ? strlen(path) : 0;
-        if (!len || len >= 1024) return 0;
-        size += 12 + len + 1;
+        if (!len || len >= SNAP_PATH_MAX) return 0;
+        size += sizeof(track_header) + len + 1;
     }
     unsigned room = size - base;
-    if (room > SAVE_BATCH * 1036) room = SAVE_BATCH * 1036;
+    if (room > SNAP_BATCH_MAX) room = SNAP_BATCH_MAX;
     unsigned char *buf = calloc(base + room, 1);
     if (!buf) return 0;
     /* Picking another song in the same large list changes only our place. Keep that in
      * memory for a plain return trip so the file, including its checksum, stays identical. */
-    if (back && plain && n > SAVE_BATCH) {
+    if (back && plain && large) {
         back->pos = pos;
         back->elapsed = (unsigned)sec;
         pos = 0;
         sec = 0;
     }
-    snapshot h = { 0x5132524e,
-                   (plain ? 4u : 3u) + (n > SAVE_BATCH ? 2 : 0),
+    unsigned version = large ? (plain ? SNAP_LARGE_PLAIN : SNAP_LARGE_ADVANCED)
+                             : (plain ? SNAP_PLAIN : SNAP_ADVANCED);
+    snapshot h = { SNAP_MAGIC,
+                   version,
                    size,
                    0,
                    n,
@@ -1865,7 +1904,7 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
         order[i] = plain ? i : s.order[i].index;
         cycle[i] = plain ? i : s.cycle[i].index;
         if (!plain) seen[i] = s.seen[i];
-        if (n > SAVE_BATCH) seen[n + hn + npend + i] = (unsigned)I(deque_at(queue(), i), REC_ID);
+        if (large) seen[n + hn + npend + i] = (unsigned)I(deque_at(queue(), i), REC_ID);
     }
     if (hn) memcpy(seen + n, s.history, hn * sizeof *s.history);
     if (npend) memcpy(seen + n + hn, s.pend, npend * sizeof *s.pend);
@@ -1887,7 +1926,7 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
         free(buf);
         return 0;
     }
-    if (n <= SAVE_BATCH)
+    if (!large)
         ok = blob_io(file, tmp, buf, size, 1);
     else if (back && plain && previous && previous->checksum == hash &&
              !strcmp(previous->file, back->file) && !access(back->file, 0)) {
@@ -2025,14 +2064,14 @@ void playback_save(void) {
     unsigned type = (unsigned)M(MCL_TYPE), pos = (unsigned)M(MCL_POS);
     if (plain && ((!g_memory_play && !g_carmode) || !queue() || !local_class(type) ||
                   airplayGetFlag() == 2)) {
-        s.dirty = 0;
+        s.dirty = QUEUE_CLEAN;
         return;
     }
     unsigned n = plain ? deque_size(queue()) : s.n;
     if (plain && !n) return; /* boot's empty queue, before the snapshot restores */
     if (!n || n > QUEUE_LIMIT || (n > SAVE_BATCH && !s.added)) {
         unlink(QUEUE_FILE);
-        s.dirty = 0;
+        s.dirty = QUEUE_CLEAN;
         s.saved_queue = 0;
         return;
     }
@@ -2041,18 +2080,17 @@ void playback_save(void) {
     /* A large queue's own edits set dirty, and stock's delete changes its size. Avoid a full
      * queue_hash on each checkpoint. */
     unsigned qsum = !plain ? 0 : n > SAVE_BATCH ? n : queue_hash(queue());
-    if (qsum != s.saved_queue) s.dirty = 1;
+    if (qsum != s.saved_queue) s.dirty = QUEUE_CHANGED;
     int sec = file_second(pos);
     if (!s.dirty && !s.save_failed && sec == s.saved_elapsed && pos == s.saved_pos) return;
     s.stamp = time_now_ms();
-    /* A plain queue's track change moves nothing but the position, which the checkpoint holds: the
-     * snapshot written when the queue last changed (saved_queue, its hash) stays as it is. Advanced
-     * play's moves the cursor, the played marks and the history too.
-     * ponytail: firmware before this takes a checkpoint at another track for a stale one, so after
-     * a downgrade a plain queue comes back at the track its snapshot was written on. */
-    if (s.active && n > SAVE_BATCH && s.dirty != 1) {
+    /* A large advanced queue checkpoints its traversal. A small one rewrites the snapshot
+     * when the track changes. Plain queues need only the track and elapsed time.
+     * ponytail: older firmware ignores a checkpoint on another track, so a downgraded player
+     * resumes a plain queue at the track in its last full snapshot. */
+    if (s.active && n > SAVE_BATCH && s.dirty != QUEUE_CHANGED) {
         if (s.dirty) s.snap_at = s.stamp;
-        s.dirty = 0;
+        s.dirty = QUEUE_CLEAN;
         save_elapsed(pos, sec);
         return;
     }
@@ -2061,11 +2099,11 @@ void playback_save(void) {
         return;
     }
     s.save_failed = 1;
-    s.dirty = 1;
+    s.dirty = QUEUE_CHANGED;
     s.snap_at = s.stamp;
     if (write_snapshot(QUEUE_FILE, QUEUE_FILE ".tmp", n, type, pos, sec, 0)) {
         s.saved_queue = qsum;
-        s.dirty = 0;
+        s.dirty = QUEUE_CLEAN;
         save_elapsed(pos, sec);
     }
 }
@@ -2159,7 +2197,7 @@ static int resume_lookup(void *all, const char **paths, unsigned n, unsigned *ma
         if (k) continue;
         folders[i].next = *head;
         *head = i + 1;
-        char parent[1024];
+        char parent[SNAP_PATH_MAX];
         memcpy(parent, path, len);
         parent[len] = 0;
         int count;
@@ -2192,18 +2230,18 @@ static int restore_rows(snapshot *h, int list, void *q, unsigned *map, const uns
         if (f) p = batch;
         int by_id = 0;
         for (unsigned i = 0; i < count; ++i) {
-            unsigned id[3];
-            if (left < 12 || (f && fread(p, 12, 1, f) != 1)) return 0;
-            memcpy(id, p, 12);
-            p += 12;
-            unsigned len = id[0];
-            if (len < 2 || len > 1024 || len > left - 12 || (f && fread(p, len, 1, f) != 1) ||
-                p[len - 1] || strlen((const char *)p) != len - 1 || id[1] > 0x7fffffff ||
-                id[2] > 0x7fffffff)
+            track_header id;
+            if (left < sizeof id || (f && fread(p, sizeof id, 1, f) != 1)) return 0;
+            memcpy(&id, p, sizeof id);
+            p += sizeof id;
+            unsigned len = id.len;
+            if (len < 2 || len > SNAP_PATH_MAX || len > left - sizeof id ||
+                (f && fread(p, len, 1, f) != 1) || p[len - 1] ||
+                strlen((const char *)p) != len - 1 || id.start > 0x7fffffff || id.end > 0x7fffffff)
                 return 0;
             paths[i] = (const char *)p;
             p += len;
-            left -= 12 + len;
+            left -= sizeof id + len;
             if (rowids && (int)rowids[first + i] > 0) by_id = 1;
         }
         if (first + count == h->n && left) return 0;
@@ -2225,7 +2263,7 @@ static int restore_rows(snapshot *h, int list, void *q, unsigned *map, const uns
 /* Reserve all traversal storage before letting go of the current queue. group_queue can then
  * reuse these tables without another allocation. */
 static int prepare_previous(unsigned n) {
-    playback fresh = { .n = n, .dirty = 1 };
+    playback fresh = { .n = n, .dirty = QUEUE_CHANGED };
     unsigned *keys = 0;
     if (n && !queue_tables(&fresh, &keys, n, 0, 0)) {
         release_tables(&fresh, &keys);
@@ -2239,38 +2277,44 @@ static int prepare_previous(unsigned n) {
 static int restore_snapshot(void *out, remembered *back) {
     void *f = fopen(back ? back->file : QUEUE_FILE, "rb");
     if (!f) return -1;
-    snapshot h = { 0 };
-    /* Raw header words, as the file has them: version 3 and 4 end with npend, type; version 2 with
-     * forced, force_end, type, its one run, which the restore turns into the list. */
-    unsigned head[15] = { 0 }, header_size, run = 0, run_end = 0;
-    int ok = fread(head, 48, 1, f) == 1 && head[0] == 0x5132524e && head[1] >= 2 && head[1] <= 6;
-    header_size = head[1] == 2 ? 60 : 56;
-    ok = ok && fread(head + 12, header_size - 48, 1, f) == 1;
-    memcpy(&h, head, 48);
-    if (h.version == 2) {
-        run = head[12], run_end = head[13];
-        h.type = head[14];
-    } else {
-        h.npend = head[12];
-        h.type = head[13];
+    /* Keep the original bytes for the checksum. Version 2 ends in forced, force_end, type
+     * where later headers end in npend, type. */
+    struct {
+        snapshot header;
+        unsigned type_v2;
+    } raw = { 0 };
+    unsigned prefix = __builtin_offsetof(snapshot, npend);
+    int ok = fread(&raw, prefix, 1, f) == 1 && raw.header.magic == SNAP_MAGIC &&
+             raw.header.version >= SNAP_RUN && raw.header.version <= SNAP_LARGE_PLAIN;
+    unsigned header_size = raw.header.version == SNAP_RUN ? sizeof raw : sizeof(snapshot);
+    ok = ok && fread((unsigned char *)&raw + prefix, header_size - prefix, 1, f) == 1;
+    snapshot h = raw.header;
+    unsigned run = 0, run_end = 0;
+    if (h.version == SNAP_RUN) {
+        run = h.npend;
+        run_end = h.type;
+        h.npend = 0;
+        h.type = raw.type_v2;
     }
     int list = (int)(h.type >> 16) - 1; /* a playlist queue's own, -1 none */
     h.type &= 0xffff;
     ok = ok && (list < 0 || h.type == PLAYLIST_QUEUE) && (!back || back->checksum == h.checksum);
-    int large = h.version >= 5, plain = h.version == 4 || h.version == 6;
+    int large = h.version >= SNAP_LARGE_ADVANCED;
+    int plain = h.version == SNAP_PLAIN || h.version == SNAP_LARGE_PLAIN;
     ok = ok && local_class(h.type) && h.n && h.n <= QUEUE_LIMIT && large == (h.n > SAVE_BATCH) &&
          h.pos < h.n && (h.cursor & 0xffff) < h.n && h.hn <= HISTORY_LIMIT &&
-         (h.version == 2 ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
-                         : h.npend <= (plain ? 1u : PEND_LIMIT)) &&
+         (h.version == SNAP_RUN ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
+                                : h.npend <= (plain ? 1u : PEND_LIMIT)) &&
          h.shuffle < 5 && h.repeat < 6 && h.folder < 2 && h.elapsed <= 0x7fffffff;
-    unsigned base = header_size + (h.n * (large ? 4 : 3) + h.hn + h.npend) * 4;
-    ok = ok && h.size >= base + h.n * 14 && h.size <= base + h.n * 1036;
+    unsigned base = snapshot_base(header_size, h.n, h.hn, h.npend);
+    ok = ok && h.size >= base + h.n * (sizeof(track_header) + 2) &&
+         h.size <= base + h.n * SNAP_TRACK_MAX;
     unsigned room = h.size - base;
-    if (room > SAVE_BATCH * 1036) room = SAVE_BATCH * 1036;
+    if (room > SNAP_BATCH_MAX) room = SNAP_BATCH_MAX;
     unsigned char *buf = ok ? calloc(base + room, 1) : 0;
     if (buf) {
         if (large) ringnav_wdt_long();
-        memcpy(buf, head, header_size);
+        memcpy(buf, &raw, header_size);
         ((snapshot *)buf)->checksum = 0;
         ok = fread(buf + header_size, base + room - header_size, 1, f) == 1;
         unsigned hash = hash_bytes(FNV_SEED, buf, base + room);
@@ -2298,7 +2342,7 @@ static int restore_snapshot(void *out, remembered *back) {
     for (unsigned i = 0; ok && i < h.n * 3 + h.hn + h.npend; ++i)
         if (i >= h.n * 2 && i < h.n * 3 ? indices[i] > 1 : indices[i] >= h.n) ok = 0;
     for (unsigned cycle = 0; ok && cycle < 2; ++cycle) {
-        memset(map, 0, h.n * 4);
+        memset(map, 0, h.n * sizeof *map);
         for (unsigned i = 0; i < h.n; ++i)
             if (map[indices[cycle * h.n + i]]++) ok = 0;
     }
@@ -2313,13 +2357,13 @@ static int restore_snapshot(void *out, remembered *back) {
                           h.size - base);
     }
     if (f && fclose(f)) ok = 0;
-    traversal *t = ok && !back && h.version == 5 ? read_traversal(&h, indices) : 0;
+    traversal *t =
+        ok && !back && h.version == SNAP_LARGE_ADVANCED ? read_traversal(&h, indices) : 0;
     if (t) played = t->history;
     checkpoint c;
-    if (ok && !back && h.version != 5 && BLOB_IO(CHECKPOINT_FILE, c, 0) &&
+    if (ok && !back && h.version != SNAP_LARGE_ADVANCED && BLOB_IO(CHECKPOINT_FILE, c, 0) &&
         c.snapshot == h.checksum && (c.pos == h.pos || (plain && c.pos < h.n)) &&
-        c.elapsed <= 0x7fffffff &&
-        hash_bytes(FNV_SEED, (const unsigned char *)&c.snapshot, 3 * 4) == c.checksum) {
+        c.elapsed <= 0x7fffffff && checkpoint_hash(&c, sizeof c) == c.checksum) {
         h.elapsed = c.elapsed;
         if (plain) h.pos = h.cursor = c.pos;
     }
@@ -2342,7 +2386,7 @@ static int restore_snapshot(void *out, remembered *back) {
         if (back && (no_room(current) || !index_fits(track_path(current)) ||
                      !prepare_previous(plain ? 0 : deque_size(q))))
             goto done;
-        s.restoring = 1;
+        s.restoring = RESTORE_APPLYING;
         /* A large queue goes straight to Home's player_start, with no preliminary copy. */
         if (!large && !back) mclLoadPlayList(q, (int)pos, (int)h.type);
         s.shuffle = (int)h.shuffle;
@@ -2369,7 +2413,7 @@ static int restore_snapshot(void *out, remembered *back) {
             unsigned found = order_find(0, latest);
             if (found < s.n) s.cursor = found;
             s.npend = 0;
-            if (h.version == 2) {
+            if (h.version == SNAP_RUN) {
                 /* the run [forced-1, force_end), in order */
                 for (unsigned i = run_end; run && i-- > run - 1;)
                     if (map[i] != ~0u) pend_front(map[i]);
@@ -2389,7 +2433,7 @@ static int restore_snapshot(void *out, remembered *back) {
                 s.saved_elapsed = (int)h.elapsed;
                 s.saved_sum = h.checksum;
                 s.saved_queue = plain ? h.n : 0;
-                s.dirty = deque_size(q) != h.n;
+                s.dirty = deque_size(q) == h.n ? QUEUE_CLEAN : QUEUE_CHANGED;
             }
             if (q != out) deque_assign(out, q);
             if (large) transfer = out;
@@ -2409,7 +2453,7 @@ static int restore_snapshot(void *out, remembered *back) {
             }
             result = (int)pos;
         }
-        s.restoring = !back && result >= 0 ? 2 : 0;
+        s.restoring = !back && result >= 0 ? RESTORE_HOME_LOAD : RESTORE_NONE;
     }
 done:
     if (q && q != out) deque_destroy(q);
@@ -2597,18 +2641,12 @@ void playback_poll(void) {
     up_next_poll(); /* after the draw above, which the Shuffle button's list shows next */
     mono_sync();
     unsigned now = time_now_ms();
-    /* playback_save writes only what changed, at most every 5 s. A track that just plays on
-     * writes its elapsed second every 30 s instead (a synced flash write each); a new track, a
-     * pause or a seek go within 5 s, a failed write retries every 30 s, and power-off saves
-     * exactly (ringnav_savequeue). A change to the queue or its order is saved on the next pass;
-     * so is advanced play's track change (dirty 2: the place alone, in an order that stays), unless
-     * a snapshot was written in the last 5 s: then it waits for the 5 s, so quick skips are two
-     * whole snapshots, not one each. A clean end and Standby write it (playback_flush).
-     * ponytail: an end that isn't clean (a crash, the watchdog) within those 5 s comes back at the
-     * place of the last snapshot, the skips since lost; a save a skip would lift it, at a whole
-     * snapshot each. Standby's flush comes after stock stopped the player, so a skip held then is
-     * saved at its song's second 0. */
-    if (s.dirty == 2 && now - s.snap_at < 5000) return;
+    /* Save edits on the next pass. Group quick skips within 5 s of the last save.
+     * Poll the position every 5 s, saving steady playback and retrying failures every 30 s.
+     * ponytail: a crash can lose the grouped skips. Saving each one would write a whole
+     * small advanced queue per skip. Standby flushes after stock stops the player, so a
+     * pending skip then resumes at the start of its song. */
+    if (s.dirty == PLACE_CHANGED && now - s.snap_at < 5000) return;
     if (!(s.dirty && !s.save_failed)) {
         if (now - s.stamp < (s.save_failed ? 30000u : 5000u) || now - s.poll_stamp < 5000) return;
         s.poll_stamp = now;

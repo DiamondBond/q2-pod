@@ -1167,7 +1167,8 @@ def test_restore_keeps_the_latest_queue_and_waits_for_a_playable_output_and_card
     q.fw.mock('check_forbid_play_no_headset', lambda *_: 0)
     missing = {p: files.pop(p) for p in list(files) if p.startswith(ALPHA)}
     q.hold_playing(QA['RESTORE_QUEUE'])
-    assert q.toasts == ['Queue unchanged'] and q.elapsed() == 4 and title_of(q, q.opened[-1]) == 'Fall'
+    assert q.toasts == ['Could not restore previous queue']
+    assert q.elapsed() == 4 and title_of(q, q.opened[-1]) == 'Fall'
     files.update(missing)
     q.hold_playing(QA['RESTORE_QUEUE'])
     assert q.elapsed() == 12 and title_of(q, q.opened[-1]) == 'Dusk'

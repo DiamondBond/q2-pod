@@ -198,7 +198,7 @@ typedef struct {
      * scan's dialog. usb_lun: USB Storage's card has read open (usb_poll). */
     widget_t *usb_win, *msg_win;
     int usb_lun;
-    /* Classic's T9 keyboard window, and Search with its tab group (search_open). */
+    /* Classic's keyboard and search windows. All themes use search_tabs for navigation. */
     widget_t *kb_win, *search_win, *search_tabs, *pl_box;
     const char *number_face; /* the slider page's value's, as slider_number last set it */
     unsigned char slider_kind;
@@ -1092,7 +1092,7 @@ void rate_fill_paint(widget_t *w, canvas_t *canvas);
 
 /* classic_pages.c */
 int kb_key(widget_t *w);
-extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing */
+extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: Library Search or Wheel Typing */
 void kb_tap(widget_t *key);
 void kb_wheel_key(unsigned key);
 void kb_wheel_exit(void);

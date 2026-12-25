@@ -1231,6 +1231,24 @@ def test_long_songs_with_none_says_so(fw, ui, song):
     assert len(ui.windows) == 1
 
 
+class TestLongSongs(faults.NoRoom):
+    def test_no_memory_to_rank_the_songs_and_a_later_retry(self, fw, ui, song, clock_text):
+        Library(fw, ui, [song(b'/m/a.flac', b'A')])
+        Files(fw)
+        probe = Probe(fw, {b'/m/a.flac': 900})
+        call(fw, 'long_songs')
+        probe.run()
+        failed = faults.failed(fw)
+        faults.arm(fw, calloc_from=1)
+        ui.fire('ls_poll')
+        faults.arm(fw)
+        assert faults.failed(fw) == failed + 1
+        assert ui.rows(ui.top()) == [('Not enough memory', None)]
+        ui.close(ui.top())
+        call(fw, 'long_songs')
+        assert ui.rows(ui.top()) == [('A', '15:00')]
+
+
 def test_long_songs_measures_the_unknown_first_then_lists_them(fw, ui, song, clock_text):
     a, b, c = song(b'/m/a.flac', b'A'), song(b'/m/b.flac', b'B'), song(b'/m/c.flac', b'C')
     Library(fw, ui, [a, b, c])

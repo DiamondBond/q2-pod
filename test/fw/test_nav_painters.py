@@ -3078,6 +3078,17 @@ def test_sleep_timer_restores_its_last_duration_for_one_press(fw, saved, selecte
     assert g(fw, 'g_sleepflag') and not settings.written
 
 
+@pytest.mark.parametrize('saved, pick', [(1, 15), (20, 20), (20, 30), (119, 120), (135, 135)])
+def test_sleep_timer_inserts_the_saved_time_among_the_presets(fw, saved, pick):
+    ui, win, view, settings, seconds = sleep_page(fw, SLEEPMIN=str(saved).encode())
+    minutes = sorted([*range(15, 121, 15), saved])
+    assert [ui.text(label_of(item)) for item in view.children] == ['Off', *(f'{m} min' for m in minutes), 'Custom']
+    assert view.props['_ringnav_index'] == minutes.index(saved) + 1
+    ui.fire(row(ui, view, f'{pick} min'), EVT_CLICK)
+    assert seconds.value == pick * 60
+    assert settings.written == ([] if pick == saved else [('SLEEPMIN', pick)])
+
+
 def test_running_sleep_timer_keeps_count_while_browsing_and_off_keeps_the_duration(fw):
     ui, win, view, settings, seconds = sleep_page(fw, left=37, SLEEPMIN=b'45')
     assert ui.text(win.child('view_navbar').children[0]) == 'Sleep Timer: 1 min' and view.props['_ringnav_index'] == 0

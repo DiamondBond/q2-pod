@@ -901,7 +901,11 @@ static void ls_show(void) {
                     artist && *artist ? artist : "", t);
         page_row_detail(view, (int)i, track_name(name, sizeof name, r), detail, rt_play);
     }
-    if (!n) page_row_detail(view, 0, tr("No songs over 10 minutes"), 0, 0);
+    if (!n) {
+        const char *empty =
+            size && !rank ? tr("Not enough memory") : tr("No songs over 10 minutes");
+        page_row_detail(view, 0, empty, 0, 0);
+    }
     free(rank);
 }
 
