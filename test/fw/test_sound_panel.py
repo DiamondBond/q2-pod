@@ -168,12 +168,11 @@ def centre_hold(fw):
 @pytest.mark.parametrize('i, page', HOLDS)
 def test_hold_centre_takes_only_eq_and_smart_width_and_consumes_its_release(fw, i, page):
     p = Panel(fw)
-    for _ in range(4):  # Surround, Dynamics, then back round to i
+    for _ in range(2):  # Surround, Dynamics: stock's hold
         p.key('PREV')
-        if len(fw.calls('stock_keylong_trampoline')) < 2:
-            centre_hold(fw)
-    assert len(p.routes) == 1
-    if i:
+        centre_hold(fw)
+    assert len(p.routes) == 1 and len(fw.calls('stock_keylong_trampoline')) == 2
+    for _ in range(2 + i):  # round to EQ, Smart Width
         p.key('NEXT')
     assert centre_hold(fw) == 11
     assert p.routes[-1] == page and p.card.state().mode == EQ_OFF and pod_value(fw, 'POD_WIDTH_MODE') == 0
@@ -218,7 +217,9 @@ def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw,
     page = p.top
     assert page.name == 'bootvol_page' and xf(fw).page == page.addr and p.text(page.child('label_vol')) == '110%'
     assert fw.fn('xfade_key', C.c_int, C.c_void_p, C.c_uint)(page.addr, O['KEY_NEXT'])
+    p.card.files['/mnt/data/config.ini'] = b''
     p.fire(page, O['EVT_DESTROY'])
+    assert [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')] == [(b'STEREOWIDTH', 17)]  # 115%
     p.top = p.dialog
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
     assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and len(p.dialog.children) == 3  # no notice
