@@ -629,7 +629,7 @@ static const char *pod_name(int i, int v) {
         { N_("Stereo Width: %d%%") },
         { N_("Realistic Surround: Off"), N_("Realistic Surround: On"),
           N_("Realistic Surround: Paused") },
-        { N_("Width Mode: Standard"), N_("Width Mode: Smart") },
+        { N_("Smart Width: Off"), N_("Smart Width: On") },
         { N_("Dynamics: Off"), N_("Dynamics: Low"), N_("Dynamics: High") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");

@@ -1232,10 +1232,10 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         row_dim(view, n++, tr("Stereo Width"), ui.candidate.width ? value : tr("Keep current"),
                 STEREO_WIDTH, INTO);
         unsigned mode = ui.candidate.width_mode, dynamics = ui.candidate.dynamics;
-        row_dim(view, n++, tr("Width Mode"),
+        row_dim(view, n++, tr("Smart Width"),
                 !mode       ? tr("Keep current")
-                : mode == 1 ? tr("Standard")
-                            : tr("Smart"),
+                : mode == 1 ? tr("Off")
+                            : tr("On"),
                 WIDTH_MODE, 0);
         row_dim(view, n++, tr("Dynamics"),
                 !dynamics       ? tr("Keep current")

@@ -4961,15 +4961,15 @@ def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resume
 
 def test_centre_return_explains_how_to_hear_smart_at_the_default_width(fw, stock_bytes):
     _, _, press = sound_gesture(fw, stock_bytes, 20)
-    assert press() == 'Width Mode: Smart\nSet Stereo Width above 100%'
-    assert press() == 'Width Mode: Standard'
+    assert press() == 'Smart Width: On\nSet Stereo Width above 100%'
+    assert press() == 'Smart Width: Off'
 
 
 def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw, stock_bytes):
     from test_crossfade import Shared
     ui, config, press = sound_gesture(fw, stock_bytes, 20, STEREOWIDTH=16)
     shared = Shared(fw)
-    assert press() == 'Width Mode: Smart'
+    assert press() == 'Smart Width: On'
     width = 256 | (17 << 3)
     assert shared['/tmp/q2crossfeed'] == width
     config.values[b'CENTRERETURN'] = b'21'
@@ -4977,7 +4977,7 @@ def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw,
         assert press() == 'Dynamics: ' + name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
     config.values[b'CENTRERETURN'] = b'20'
-    assert press() == 'Width Mode: Standard'
+    assert press() == 'Smart Width: Off'
     fw.mock('write_int_config', lambda *_: -1)
     assert press() == 'Could not save setting'
     assert shared['/tmp/q2crossfeed'] == (17 << 3) | 512

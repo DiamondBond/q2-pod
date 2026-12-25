@@ -65,7 +65,7 @@ static void refresh(void) {
     panel.eq = g_equalizer_flag;
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
     show(SURROUND, active ? tr("On") : room ? tr("Paused") : tr("Off"), active);
-    show(WIDTH, width ? tr("Smart") : tr("Standard"), width && percent > 100);
+    show(WIDTH, width ? tr("On") : tr("Off"), width && percent > 100);
     show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
     char number[12];
     tk_snprintf(number, sizeof number, "%d%%", percent);
@@ -276,7 +276,8 @@ void sound_panel_open(widget_t *top) {
     widget_t *card =
         widget_factory_create_widget(widget_factory(), "view", page, 16, card_y(), 343, 244);
     if (!card) goto failed;
-    static const char *const titles[] = { N_("EQ"), N_("Width"), N_("Dynamics"), N_("Surround") };
+    static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"),
+                                          N_("Surround") };
     for (int i = 0; i < CELLS; ++i) {
         const rect_t *r = &places[i];
         widget_t *b = button_create(card, r->x, r->y, r->w, r->h);

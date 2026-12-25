@@ -15,10 +15,10 @@ enum {
     SOUND_PANEL,
     TARGETS
 };
-static const char *const actions[] = { N_("Quick Settings"),    N_("System Settings"),
-                                       N_("Playback Settings"), N_("EQ Presets"),
-                                       N_("Cycle Crossfeed"),   N_("Toggle Surround"),
-                                       N_("Toggle Width Mode"), N_("Cycle Dynamics") };
+static const char *const actions[] = { N_("Quick Settings"),     N_("System Settings"),
+                                       N_("Playback Settings"),  N_("EQ Presets"),
+                                       N_("Cycle Crossfeed"),    N_("Toggle Surround"),
+                                       N_("Toggle Smart Width"), N_("Cycle Dynamics") };
 static char app[16] __attribute__((section(".scratch")));
 
 int centre_return_target(void) {
