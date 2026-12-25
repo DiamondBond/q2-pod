@@ -1154,6 +1154,7 @@ def test_long_songs_lists_those_over_ten_minutes_longest_first(fw, ui, song, clo
     one of exactly ten minutes is left out."""
     a, b, c = song(b'/m/a.flac', b'A', b'X'), song(b'/m/b.flac', b'B'), song(b'/m/c.flac', b'C', b'Z')
     d, e = song(b'/m/d.flac', b'D'), song(b'/m/e.flac', b'E')
+    expected = records([e, b, d, a])
     Library(fw, ui, [d, a, e, b, c])
     Files(fw, {LENGTHS: lengths((b'/m/a.flac', 700), (b'/m/b.flac', 1200), (b'/m/c.flac', LONG_SONG_S),
                                 (b'/m/d.flac', 900), (b'/m/e.flac', 1500))})
@@ -1164,7 +1165,31 @@ def test_long_songs_lists_those_over_ten_minutes_longest_first(fw, ui, song, clo
     assert ui.rows(page) == [('E', '25:00'), ('B', '20:00'), ('D', '15:00'), ('A', f'X {DOT} 11:40')]
     assert not probe.threads  # every length known
     ui.click(page, 1)
-    assert ui.played == [([e, b, d, a], 1, LIBRARY)]
+    (queue, at, kind), = ui.played
+    assert (records(queue), at, kind) == (expected, 1, LIBRARY)
+
+
+def test_long_songs_keeps_one_copy_through_a_cycle_and_a_cut(fw, ui, song, clock_text):
+    """Each slot holds its own row. The longest tracks displace earlier ones, including a short song."""
+    ui.deques = held = HeldRows(fw)
+    staging = fw.var('fw_ctx_tools_pdeq_directory', C.c_uint)
+    paths = [b'/m/%d.flac' % i for i in range(20)]
+    tracks = [song(path, id_=i + 1) for i, path in enumerate(paths)]
+    order = [*range(1, 16), 0, 19, 17]
+    seconds = {i: 900 - pos for pos, i in enumerate(order)}
+    Files(fw, {LENGTHS: lengths(*[(path, seconds.get(i, 60)) for i, path in enumerate(paths)])})
+
+    def load(*_):
+        for r in tracks: held.push(staging.value, r)
+        return len(tracks)
+    fw.mock('getAllMusic', load)
+    call(fw, 'long_songs')
+    assert held.peak == len(tracks) and held.live() == len(order)
+    ui.click(ui.top(), 16)
+    (queue, at, kind), = ui.played
+    assert (records(queue), at, kind) == (records(tracks[i] for i in order), 16, LIBRARY)
+    ui.close(ui.top())
+    assert not held.live()
 
 
 @pytest.mark.parametrize('use', ['shuffle songs', 'long songs', 'most played', 'era play all'])

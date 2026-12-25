@@ -2393,6 +2393,8 @@ While a pass runs, `durations_poll` calls `reset_poweroptions_timer(1, 1, 0)`, a
 
 ## Long Songs
 
+Long Songs and Most Played share `keep_ranked`. They sort song indices by length or play count, then swap whole records into place in the library deque. Dropping the remaining rows frees their strings. The page takes over that deque, so even a library of long tracks needs only one copy of each song.
+
 Long Songs lists the library's tracks over `LONG_SONG_S` (600 seconds), longest first, with artist and length, and the same queue and hold actions as other library lists. Each open runs the shared pass above over its own `staged()` copy of the library, whatever Scan Song Durations is, unless a complete pass already covered this `library_gen` or every song already has a length (so a restart walks nothing, except that a song whose file went before any pass measured it stays without a length until an update drops its row, so the first open after each power-on checks every song; edits in place with the switch off go unmeasured until an update's pass with it on), and shows "Measuring songs… n/N" over a Cancel row on a 250 ms timer. A running pass, Long Songs' own or an update's, is observed, never doubled. With Scan Song Durations off, closing the page stops the pass as Cancel does, keeping what was measured; on, the pass goes on. Cancel shows once the current file's read returns; the poll then joins and lists what is known.
 
 ## Scrobbling

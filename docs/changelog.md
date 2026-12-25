@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.1**:
+  - **Long Songs** uses less memory when you have many tracks over ten minutes.
   - Halfway through an album and want to hear something else? Start another song, then hold **Play/Pause** on **Now Playing** and choose **Restore Previous Queue**. Your song resumes where you left it, with the same shuffle order and upcoming songs. The Q2 remembers one queue until you restore it or restart.
   - **Previous** follows your listening history with either Shuffle control. **Next** takes you back to the song you left, even after you switch Shuffle off during Repeat All.
   - With **Memory Playback** on, **Play Next** and **Add to Queue** survive a restart even when the queue grows past 999 songs.

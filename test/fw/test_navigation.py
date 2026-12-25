@@ -2250,8 +2250,8 @@ def ranked_songs(fw, songs):
     assert fw.fn('library_lists__plays_index', C.c_int, C.c_void_p)(index)
     deques = Rows(fw)
     queue = deques.rows(songs)
-    score = (C.c_uint * O['PLAYS_TOP'])()
-    top = fw.fn('library_lists__mp_rank', C.c_int, *([C.c_void_p] * 3))(queue, score, index)
+    rank = (C.c_uint * 2 * O['PLAYS_TOP'])()
+    top = fw.fn('library_lists__mp_rank', C.c_int, *([C.c_void_p] * 3))(queue, rank, index)
     assert len(deques[queue]) == deques.live() == top and deques.peak == len(songs)
     original = {C.string_at(r, O['REC_SIZE']): i for i, r in enumerate(songs)}
     return [original[C.string_at(r, O['REC_SIZE'])] for r in deques[queue]]
