@@ -49,7 +49,7 @@ a.web { color: #2a7fcf; }
 .toc li { display: flex; position: relative; line-height: 1.2; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
-.toc li.chap { margin-top: 0.1in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
+.toc li.chap { margin-top: 0.07in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
 .toc li.chap::before { content: attr(data-n); position: absolute; left: -0.45in; width: 0.3in; text-align: right; color: #1d1d1f; font-weight: 600; }
 .toc li.chap .n { color: #222; font-weight: 600; font-size: 9.2pt; padding-top: 1.5pt; }
 .toc li.chap:first-child { margin-top: 0; }
@@ -255,6 +255,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
     <li class="chap" data-n="11"><a class="t" href="#c11">Tips and Troubleshooting</a><span class="n">{{p:c11}}</span></li>
     <li><a class="t" href="#tips">Useful tips</a><span class="n">{{p:tips}}</span></li>
+    <li><a class="t" href="#pmic-reset">The Q2 does not charge (PMIC reset)</a><span class="n">{{p:pmic-reset}}</span></li>
     <li><a class="t" href="#trouble">Problems with the Q2 and your library</a><span class="n">{{p:trouble}}</span></li>
     <li><a class="t" href="#check-card">Check and repair a microSD card</a><span class="n">{{p:check-card}}</span></li>
     <li><a class="t" href="#trouble-sound">Problems with Cover Flow, sound and streaming</a><span class="n">{{p:trouble-sound}}</span></li>
@@ -290,6 +291,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Connect the Q2 to the charger.</li>
     <li>Hold Centre for 15 seconds, through the shutdown prompt, until the Q2 starts again.</li>
   </ol>
+  <div class="note important"><p><span class="label">The Q2 does not charge?</span> There is a different reset for this: <a href="#pmic-reset">PMIC reset</a>.</p></div>
   </div>
 
   <div class="sec">
@@ -1808,7 +1810,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 <!-- ============ 11 TIPS ============ -->
 <section class="chapter" style="page: ch11">
   <div class="opener"><h1 id="c11">Tips and Troubleshooting</h1><div class="num">11</div></div>
-  <p class="lead">Find help with <a href="#trouble">power, updates and missing songs</a>, <a href="#check-card">card errors</a> or <a href="#trouble-sound">artwork, sound and streaming</a>. Look up unfamiliar terms in the <a href="#glossary">glossary</a>.</p>
+  <p class="lead">Find help with <a href="#pmic-reset">charging</a>, <a href="#trouble">power, updates and missing songs</a>, <a href="#check-card">card errors</a> or <a href="#trouble-sound">artwork, sound and streaming</a>. Look up unfamiliar terms in the <a href="#glossary">glossary</a>.</p>
 
   <div class="sec">
   <h2 id="tips">Useful tips</h2>
@@ -1826,10 +1828,21 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   </div>
 
   <div class="sec">
+  <h2 id="pmic-reset">The Q2 does not charge (PMIC reset)</h2>
+  <p>The PMIC is the power controller that charges the battery. Reset it if the Q2 does not charge, or if the charge sign shows but the battery level decreases. The 15-second restart is not the same reset.</p>
+  <ol class="steps">
+    <li>Disconnect the charger.</li>
+    <li>Hold Centre, then select <b>Shut Down</b>. Wait until the Q2 is fully off.</li>
+    <li><b>Hold Centre while you connect the charger.</b> Do not connect the charger first.</li>
+  </ol>
+  <div class="note important"><p><span class="label">If the battery is empty,</span> this reset does not operate, because it needs some battery power. If the Q2 starts again and again on the charger, use the <code>recovery-update</code> folder (<a href="#restore">Restore the stock firmware</a>). Then charge the Q2 before you install Q2 Pod again.</p></div>
+  </div>
+
+  <div class="sec">
   <h2 id="trouble">Problems with the Q2 and your library</h2>
-  <p><b>The Q2 does not start, does not charge, or is frozen.</b> Connect it to the charger. Hold Centre for 15 seconds, through the shutdown prompt, until it starts again (in Rockbox, hold Play/Pause). A Q2 that gives no response starts again in less than one minute, and <code>q2-crash.log</code> on the card can help identify where it stopped. A Q2 that freezes when it goes into or comes out of Standby does not start again by itself.</p>
+  <p><b>The Q2 does not charge, or the battery level decreases on the charger.</b> Do a <a href="#pmic-reset">PMIC reset</a>.</p>
+  <p><b>The Q2 does not start, or is frozen.</b> Connect it to the charger. Hold Centre for 15 seconds, through the shutdown prompt, until it starts again (in Rockbox, hold Play/Pause). A Q2 that gives no response starts again in less than one minute, and <code>q2-crash.log</code> on the card can help identify where it stopped. A Q2 that freezes when it goes into or comes out of Standby does not start again by itself.</p>
   <p><b>The Q2 freezes or restarts when you switch Wi-Fi networks.</b> On Q2 Pod 2.0.7, turn off <b>System settings → Network Services → DLNA</b> while still connected to the old network. Once the Q2 joins the new network, turn DLNA back on if you use it. From Q2 Pod 2.0.8, you can leave DLNA on.</p>
-  <p><b>The charge sign shows, but the battery level decreases.</b> Hold Centre while you connect the Q2 to the charger. This resets its power controller.</p>
   <p><b>A song is missing.</b> Start Update Library. DRM-protected files do not show. Then examine its tags (<a href="#tagging">Music tags</a>).</p>
   <p><b>An album shows as two.</b> Give its tracks the same Album Artist, then start Update Library.</p>
   <p><b>The screen goes off when you select a row.</b> Centre pushed two times quickly puts the Q2 to sleep. Push one time and wait.</p>
