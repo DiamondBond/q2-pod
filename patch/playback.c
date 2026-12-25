@@ -2632,22 +2632,13 @@ int ringnav_savequeue(void) {
     return stock_savequeue_trampoline();
 }
 
-/* into_poweroff is stock's only save_memoryplay_info call, so a reboot (device_reboot: Restart, a
- * Bluetooth recovery) or a firmware update came back to the queue and second of the last power-off.
- * Both save first. The update's dialog (dialog_checkfw_dialog_init, the TF card update's and
- * Network Update's) stops the player before its thread flashes and reboots, so it saves on open.
- * Stopped, nothing is saved: stock's save skips it and the snapshot keeps its second. */
-static void reboot_save(void) {
-    ringnav_clean_end();
-    if (mclGetPlayStatus() != 1) save_memoryplay_info(); /* ringnav_savequeue */
-}
 int ringnav_reboot(void) {
     reboot_record(__builtin_return_address(0)); /* a Bluetooth abnormal reboot's crash log */
-    reboot_save();
+    reboot_save(0);
     return stock_reboot_trampoline();
 }
 int ringnav_checkfw(widget_t *win, void *ctx) {
-    reboot_save();
+    reboot_save(win);
     return stock_checkfw_trampoline(win, ctx);
 }
 

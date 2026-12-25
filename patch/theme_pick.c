@@ -245,6 +245,7 @@ static int pick_copy(const char *id, const char *wanted) {
 
 /* IPOD THEME_ID, the pick's theme, into id (256 bytes, a config line): 1 when it names one. */
 int theme_id(char *id) {
+    *id = 0; /* stock leaves it alone when the key is missing */
     toolsReadConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", id, "");
     return *id != 0;
 }

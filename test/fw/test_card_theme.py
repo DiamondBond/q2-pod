@@ -1013,6 +1013,13 @@ def test_a_pick_without_its_theme_id_goes_and_the_studios_copy_loads(fw, card, c
     assert PICK not in card.files and ct('store', C.c_int).value == 0 and fw.fn('card_theme_on', C.c_int)() == 1
 
 
+def test_a_missing_theme_id_is_none_whatever_the_buffer_held(fw):
+    """Stock's toolsReadConfig leaves the buffer alone when the key is missing and the default is empty."""
+    fw.mock('toolsReadConfig', lambda *_: -1)
+    held = C.create_string_buffer(b'slate', 256)
+    assert fw.fn('theme_id', C.c_int, C.c_void_p)(held) == 0 and held.value == b''
+
+
 def test_the_tick_is_the_built_in_with_nothing_applied(fw, card):
     card.files[DST] = AUBERGINE
     start(fw, THEME=INDEX['classic-light'])  # Classic takes only its battery style

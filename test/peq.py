@@ -1551,6 +1551,8 @@ static peq_preset active(double preamp, double gain) {
 }
 
 static int negotiate(af_instance *af, af_data *in) { return af->control(af, 0x10000100, in); }
+static int command_thread; /* gettid is getpid but there */
+int hci_id(int number) { return command_thread && number == 4222; }
 
 static void *mapped_file(const char *path, size_t size) {
     int fd = open(path, O_RDWR | O_CREAT, 0644);
@@ -2086,6 +2088,14 @@ static void stereo_check(void) {
         }
     }
     assert(top > 0.999f && d->room && !d->feed.on);
+    /* a volume change adds stock's filter from the command thread: the song's memory stays as it was */
+    struct surround *room = d->room;
+    af_data again = {0, 0, 48000, 2, 0x1d, 4};
+    command_thread = 1;
+    assert(negotiate(&af, &again) == 1 && d->room == room && !((player_state *)af.setup)->fresh);
+    again = (af_data){0, 0, 48000, 2, 2, 2};
+    assert(!negotiate(&af, &again) && again.format == 0x1d && again.bps == 4 && d->room == room);
+    command_thread = 0;
     memset(a, 0, sizeof a);
     feed_play(&af, a, 480000, 48000); /* seek: none of that tone rings on */
     for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
@@ -2833,10 +2843,17 @@ int main(void) {
     float gains[10]; /* stock's graphic EQ array */
     struct { float *gain; int channel; } ext = {gains, 1};
     peq_preset second = active(-3, -4);
+    /* A volume change between saving a preset and its gain command must not reset the filter. */
+    command_thread = 1;
+    assert(negotiate(&af, &in) == 1 && !memcmp(&s->preset, &first, sizeof(first)));
+    command_thread = 0;
     assert(af.control(&af, 0x40001d00, &ext) == 1 && !memcmp(&s->preset, &first, sizeof(first)));
     same(&af, &ref, 48000, 2);
     ext.channel = 0;
     assert(af.control(&af, 0x40001d00, &ext) == 1 && !memcmp(&s->preset, &second, sizeof(second)));
+    command_thread = 1;
+    assert(negotiate(&af, &in) == 1 && s->dsp.waiting); /* the pending edit survives too */
+    command_thread = 0;
     assert(peq_update(&ref, &second));
     for (int i = 0; i < 4; ++i) same(&af, &ref, 48000, 2); /* through the crossfade */
     /* An unchanged or unreadable active file keeps the current filter. */

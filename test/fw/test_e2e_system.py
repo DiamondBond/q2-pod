@@ -1498,6 +1498,49 @@ def test_the_watchdog_starts_with_the_ui_loop_is_fed_each_pass_and_rests_through
     assert events == [(9, WDT_STOP, None), 'suspend', (9, WDT_START, O['WDT_MS']), (9, WDT_FEED, None)]
 
 
+@pytest.mark.parametrize('out_of_memory', [False, True])
+def test_a_refused_update_gives_the_watchdog_and_the_state_record_back(q2, out_of_memory):
+    """Stock leaves the modal loop on refusal, even if no destroy handler could be installed."""
+    events = watchdog(q2)
+    q2.loop()
+    if out_of_memory:
+        q2.fw.mock('widget_on', lambda *_: 0)
+    win = q2.build('ringnav_checkfw', 'checkfw_dialog', 'view')
+    q2.loop()
+    assert events[1:] == [(9, WDT_STOP, None)] and STATE not in q2.flash.files  # resting while the flash may be written
+    if out_of_memory:
+        q2.fw.mock('idle_add', lambda *_: 0)  # the close itself need not be queued for feeding to resume
+    close = q2.fw.fn('ringnav_dialog_close', C.c_int, C.c_void_p, C.c_void_p)
+    close(0x65618c, win)
+    q2.loop()
+    assert events[2:] == [(9, WDT_START, O['WDT_MS']), (9, WDT_FEED, None)] and STATE in q2.flash.files
+    del events[:]
+    close(0x65618c, win)  # the same address later belongs to another dialog
+    assert not events
+    q2.screen.back()
+    standby(q2, 3600)
+    q2.loop()
+    assert events[-2:] == [(9, WDT_START, O['WDT_MS']), (9, WDT_FEED, None)]
+
+
+def test_another_dialog_and_standby_leave_the_watchdog_off_during_an_update(q2):
+    events = watchdog(q2)
+    q2.loop()
+    win = q2.build('ringnav_checkfw', 'checkfw_dialog', 'view')
+    other = q2.screen.window('confirminfo_dialog')
+    close = q2.fw.fn('ringnav_dialog_close', C.c_int, C.c_void_p, C.c_void_p)
+    close(0x65618c, other)
+    q2.screen.back()
+    standby(q2, 3600)
+    q2.loop()
+    assert events[1:] == [(9, WDT_STOP, None), (9, WDT_STOP, None), 'suspend']
+    q2.fw.fn('ringnav_reboot', C.c_int)()  # success commits to reboot even if the window later closes
+    close(0x65618c, win)
+    q2.loop()
+    assert STATE not in q2.flash.files
+    assert events[-1] == 'suspend'
+
+
 def test_the_state_record_says_what_the_q2_does_and_a_power_off_removes_it(q2):
     events = watchdog(q2)
     q2.fw.var('fw_ctx_g_power_capacity', C.c_int).value = 64

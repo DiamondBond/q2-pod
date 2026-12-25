@@ -798,8 +798,10 @@ int ratings_menu(void *ctx, event_t *event) {
 #define RC_MARK "#end"
 #define RC_FAVS 65000 /* the card's 5 lines noted at most: the library's songs */
 #define RC_PAGE 64
-#define RC_WAIT_MS 5000 /* after a change, so a run of them writes once; between checks */
-#define RC_LINE 3200    /* the fields' limits below, and room */
+#define RC_WAIT_MS 5000    /* after a change, so a run of them writes once; between checks */
+#define RC_TRIES 3         /* passes RC_WAIT_MS apart on a card that takes no copy, */
+#define RC_RETRY_MS 600000 /* then this far apart until a change, scan, mount or success */
+#define RC_LINE 3200       /* the fields' limits below, and room */
 #define RC_GROW 0x10000
 #define RC_QUIET_MS 1000 /* no pages this soon after input: a long walk stays off the wheel */
 #define RC_READ 16       /* the card's lines that name something, read a poll, or up to a listing */
@@ -827,9 +829,11 @@ static struct {
     int changed;           /* a rating given, or My Fav changed, since the pass began */
 } rc __attribute__((section(".scratch")));
 static int rc_due __attribute__((section(".scratch")));
+static int rc_tries __attribute__((section(".scratch"))); /* passes since one ended well */
 
 void ratings_copy_due(void) {
     rc_due = rc.changed = 1;
+    rc_tries = 0;
     rc.at = time_now_ms();
 }
 
@@ -1032,6 +1036,7 @@ static void rc_write(int whole) {
     unsigned mine[4] = { hash_bytes(FNV_SEED, (const unsigned char *)rc.out, rc.len), rc.len,
                          rc.mine[2], (unsigned)whole };
     if (memcmp(mine, rc.mine, sizeof mine)) blob_io(RC_MINE, RC_MINE ".tmp", mine, sizeof mine, 1);
+    rc_tries = 0;
     return;
 failed:
     unlink(paths->tmp);
@@ -1378,7 +1383,7 @@ static void rc_unfav(void) {
     rc_begin();
 }
 
-/* A page of the pass, then its end. A failed card replacement is retried after RC_WAIT_MS.
+/* A page of the pass, then its end. A failed card replacement leaves the copy due.
  * A scan rewriting the library ends the pass, and library_gen starts another after it. */
 static void rc_page(void) {
     char sql[128];
@@ -1439,6 +1444,7 @@ static void rc_page(void) {
 void ratings_card_away(void) {
     if (rc.db) rc_end();
     rc_due = 1;
+    rc_tries = 0;
 }
 
 /* Every RC_WAIT_MS: a change, the boot (stock's own My Fav rows change it unseen) or the library
@@ -1454,10 +1460,15 @@ void ratings_copy_poll(void) {
         return;
     }
     if (now - rc.at < RC_WAIT_MS) return;
+    if (rc.gen != library_gen) rc.gen = library_gen, rc_due = 1, rc_tries = 0;
+    if (rc_tries == RC_TRIES) {
+        if (now - rc.at < RC_RETRY_MS) return;
+        --rc_tries; /* keep this retry available if the player isn't idle yet */
+    }
     rc.at = now;
-    if (rc.gen != library_gen) rc.gen = library_gen, rc_due = 1;
     if (!rc_due || library_scanning() || !card_mounted() || now - st.last_input < RC_QUIET_MS)
         return;
     rc_due = 0;
+    ++rc_tries;
     rc_start();
 }

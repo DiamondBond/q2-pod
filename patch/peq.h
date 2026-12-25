@@ -44,6 +44,7 @@ void child_oom_first(
     void); /* between fork and exec: the OOM killer takes this child, not demo (#169) */
 void ringnav_clean_end(
     void); /* a clean end begins: the watchdog stops, the state record goes (system.c) */
+void reboot_save(widget_t *win);  /* win: firmware update dialog, 0 for a reboot */
 void reboot_record(void *caller); /* a Bluetooth abnormal reboot's q2-crash.log (system.c) */
 /* The crash log's record of a long job's current file and demo's memory (tags.c) */
 void crash_note(const char *path, const char *file, const char *log, unsigned every, unsigned *n);
@@ -977,7 +978,7 @@ struct unix_addr { /* sockaddr_un */
     unsigned short family;
     char path[108];
 };
-void dgram_send(int *sock, const char *path, const char *c, unsigned n);
+int dgram_send(int *sock, const char *path, const char *c, unsigned n);
 int hex(char c); /* a hex digit's value, -1 for any other character; headset.c's too */
 /* source.c's */
 widget_t *label(widget_t *parent, int x, int y, int w, int h, const char *style, int px,

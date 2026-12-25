@@ -243,14 +243,16 @@ int opt_on(int k) {
     return xf.opt[k];
 }
 void mono_sync(void) {
-    if (!xf.opt_flag[1] && opt_on(1)) xf.opt_flag[1] = shared_int(SWAP_FILE ".tmp", SWAP_FILE);
-    if (xf.opt_flag[1]) *xf.opt_flag[1] = opt_on(1);
-    if (opt_on(1)) peq_chain();
-    if (!xf.opt_flag[0] &&
-        (!opt_on(0) || !(xf.opt_flag[0] = shared_int(MONO_FILE ".tmp", MONO_FILE))))
-        return; /* no file reads as off */
-    *xf.opt_flag[0] = opt_on(0);
-    if (opt_on(0)) peq_chain();
+    int swap = opt_on(1);
+    if (!xf.opt_flag[1] && swap) xf.opt_flag[1] = shared_int(SWAP_FILE ".tmp", SWAP_FILE);
+    if (xf.opt_flag[1]) *xf.opt_flag[1] = swap;
+    if (swap) peq_chain();
+    int mono = opt_on(0);
+    if (!xf.opt_flag[0] && mono) xf.opt_flag[0] = shared_int(MONO_FILE ".tmp", MONO_FILE);
+    if (xf.opt_flag[0]) {
+        *xf.opt_flag[0] = mono;
+        if (mono) peq_chain();
+    }
 }
 
 /* A level for hciplayer's filter, put in the chain while it is on, as Mono Audio's. The file is
@@ -341,9 +343,12 @@ void xfade_gapless_row(widget_t *view) {
 }
 /* config_init, before it loads stock's Gapless (playback.c ringnav_bootmode): Crossfade saved on,
  * so is Gapless, which stock then loads and sets. A fade an earlier demo left in /tmp goes first (a
- * takeover app ran since): the new player would map it and never see this demo's. */
+ * takeover app ran since), its Mono Audio and Swap L/R too: the new player would map them and never
+ * see this demo's. */
 void xfade_boot(void) {
     unlink(XFADE_FILE);
+    unlink(MONO_FILE);
+    unlink(SWAP_FILE);
     settings();
     if (xf.on && config_value("PLAYSET", "GAPLESS", 2, 0) != 1)
         write_int_config(1, "PLAYSET", "GAPLESS");

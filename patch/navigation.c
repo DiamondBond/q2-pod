@@ -3245,6 +3245,12 @@ int compact_now_playing(void) {
     fx_cancel();
     if (usable() && top && !window_manager_is_animating(wm)) {
         if (top == kb_wheel_win) return kb_wheel_exit(), 0;
+        /* Close the DSP Panel before routing the hold. Its destroy handler releases comparison. */
+        if (sound_panel_page(top)) {
+            if (window_manager_close_window_force(wm, top)) return 0;
+            top = window_manager_get_top_window(wm);
+            if (!top) return 0;
+        }
         const char *name = widget_get_prop_str(top, "name", "");
         if (!tk_strcmp(name, "statusbar_dialog")) {
             if (!dialog_quit(top, 0)) st.qs_hold = (unsigned)time_now_ms(); /* not one refused */

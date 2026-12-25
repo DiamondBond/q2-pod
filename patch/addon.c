@@ -2785,6 +2785,7 @@ static void got(void) {
     pg.act = 0;
     if (act && ok && n > 0 && !strcmp(f[2], "options")) { /* a menu of them: nothing changed yet */
         options_open(g, n);
+        if (pg.paging) page_next(l); /* the action dropped its request */
         free(reply);
         return;
     }

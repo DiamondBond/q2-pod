@@ -12,6 +12,14 @@
   - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
+  - After a firmware update is refused, such as when `update.tar` is missing, the Q2 no longer restarts itself a minute after its next Standby.
+  - Turning Bluetooth or USB volume down from full no longer resets **EQ** mid-song. On Bluetooth with **Realistic Surround** on, it could also stop the music.
+  - Turning the volume down just after starting a radio station takes effect once the station starts, even if Bluetooth or USB is slow to connect.
+  - After you return from an app that replaces the player, such as Rockbox, **Mono Audio** and **Swap L/R** work again when you turn them on.
+  - Holding **Return** over the **DSP Panel** closes it first, so the sound no longer stays turned down with **EQ** off.
+  - **Reset Settings** removes an installed theme based on Minimal, as it does other themes.
+  - A long list in a card app keeps loading when you open a row’s menu.
+  - When the card is full or read-only, the Q2 stops trying to save its ratings copy every few seconds, which used battery.
   - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Now Playing** from **Cover Flow** and returns to the shelf, in both **Left** and **Centred**. If the picture loads slowly, the song starts while the selected row stays lit.
   - **Sleep Timer** remembers your last duration, even after shutdown. Press Centre to start it again, choose a time in 15-minute steps up to two hours, or set an exact time under **Custom**.
   - On dark card themes, dark icon colours now fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping their symbols white.

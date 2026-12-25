@@ -9658,6 +9658,16 @@ def test_an_action_s_options_reply_is_a_menu_and_a_pick_sends_its_row(fw):
     assert p.request().endswith(b'\tmenu\n')  # the level again
 
 
+def test_an_options_menu_opened_while_the_next_page_loads_lets_the_list_finish(fw):
+    p = answered(fw, msg=b'pages', cursor=b'c1', rows=[item(k, hold=b'more') for k in range(ADDON_ROWS)])
+    assert p.pg.paging == 1 and fw.fn('addon_hold', C.c_int, C.c_void_p)(p.page) == 1
+    asked = p.req.id
+    p.answer(msg=b'options', rows=[(b'action', b'next', b'Play Next', b'', b's', b'')])
+    assert p.req.id != asked and p.request().endswith(b'\tmenu\tc1\n')  # the page the action dropped, asked again
+    p.answer(rows=rows_of(ADDON_ROWS, 3))
+    assert p.top.n == ADDON_ROWS + 3 and p.pg.paging == 0
+
+
 def test_a_second_options_menu_has_its_own_rows_alone(fw):
     """docs/internals.md: up to MENU_ROWS action rows; one whose context doesn't fit is left out, not cut."""
     rows = [item(1, ctx=b's1', hold=b'more'), item(2, ctx=b's2', hold=b'more')]

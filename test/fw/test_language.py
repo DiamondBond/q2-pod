@@ -264,6 +264,14 @@ def test_a_reset_or_a_bad_lang_is_english(fw, lang):
     assert lang.tr('Saved') == 'Saved'
 
 
+def test_a_missing_lang_ignores_a_previous_code_even_if_its_copy_remains(fw, lang):
+    lang.files[COPY] = lines(('Saved', 'Saved', 'Gespeichert'))
+    fw.mock('toolsReadConfig', lambda *_: -1)  # an empty default leaves the buffer alone
+    code, path = C.create_string_buffer(b'de', 256), C.create_string_buffer(96)
+    active = fw.fn('language__active', C.c_int, C.c_void_p, C.c_void_p, C.c_uint)
+    assert active(code, path, len(path)) == 0 and code.value == b''
+
+
 @pytest.mark.parametrize('value', ['', '..', 'de/../x', 'd', 'abcdefghijkl', 'fr'])
 def test_lang_names_only_a_code_with_its_copy(fw, lang, value):
     lang.files[COPY] = lines(('Saved', 'Saved', 'Gespeichert'))
