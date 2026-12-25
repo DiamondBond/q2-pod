@@ -1430,9 +1430,9 @@ int ringnav_player_start(void *q, int at, int cls, int mode) {
 }
 int playback_group_skip(int forward) {
     if (!s.active && !playback_set(2, s.folder)) return 0;
+    leave_history();
     unsigned at = (unsigned)M(MCL_POS), next = s.n;
     if (at >= s.n) return 0;
-    leave_history();
     unsigned group = s.groups[at];
     if (forward) {
         for (unsigned i = s.cursor + 1; i < s.n; ++i)
