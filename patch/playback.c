@@ -982,7 +982,10 @@ static void commit(unsigned next, int replay) {
         s.cursor = i;
     }
     s.seen[next] = 1;
-    history(next);
+    /* Shuffle can draw the same entry on both sides of a round boundary. As with the
+     * Shuffle button, Previous goes to the preceding distinct entry. */
+    if (!s.shuffle || s.repeat != 5 || s.n == 1 || !s.hn || s.history[s.hn - 1] != next)
+        history(next);
     s.next_valid = 0;
     if (s.dirty != 1) s.dirty = 2; /* the place alone: playback_poll may hold it */
 }
@@ -1217,8 +1220,14 @@ int ringnav_prev(void) {
     /* Played before this order was drawn (the last round, a Shuffle or Repeat change), it can lie
      * past the track left: it moves just ahead of it, so Next comes back there. Leave the last
      * song at the end only when wrapping the ordered round would itself return to that track. */
-    int wrap = !s.shuffle && s.repeat == 5 && !s.cursor && i + 1 == s.n && s.cycle[0].index == left;
-    if (i < s.n && i > s.cursor && !wrap) {
+    int wrap = !s.shuffle && s.repeat == 5 && !s.cursor && i + 1 == s.n && !gone;
+    for (unsigned j = 0; wrap && j < s.n; ++j)
+        if (s.seen[j] || s.order[j].index != s.cycle[j].index) wrap = 0;
+    if (wrap) {
+        /* Back in a completed round. Earlier songs belong to the next cycle unless
+         * another Previous puts them back in the path to the track left. */
+        memset(s.seen, 1, s.n);
+    } else if (i < s.n && i > s.cursor) {
         move_back(i, s.cursor);
         i = s.cursor;
         s.dirty = 1; /* the order changed: saved at once */

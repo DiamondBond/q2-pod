@@ -999,6 +999,24 @@ def test_previous_after_a_shuffle_change_then_next_comes_back(player, repeat):
         assert not left_behind(player)
 
 
+@pytest.mark.parametrize('order, steps, first, back, after', [
+    ((1, 3, 0, 2), 2, 0, (3, 1), [3, 0, 2]),        # the last track was heard in this round
+    ((2, 0, 1, 3), 4, 0, (3, 1), [3, 0, 1, 2, 3]),  # the last track ended the preceding round
+    ((2, 1, 3, 0), 4, 0, (3, 1), [3, 0, 1, 2, 3]),  # the same entry played across the boundary
+    ((1, 2, 3, 0), 4, 2, (0, 3), [0, 2])])          # the first song was reached by Previous
+def test_previous_twice_after_leaving_shuffle(player, order, steps, first, back, after):
+    player.load([player.song(b'/m/A/%d.flac' % i, b'A', track=i + 1) for i in range(4)], order[0])
+    assert player.set(0, 1) and player.set(1, REPEAT_ALL)
+    for i, x in enumerate(order):
+        player.s.order[i].index = x
+        player.s.cycle[i].index = (i + first) % 4
+    assert player.run(steps)[-1] == first and player.set(0, 0)
+    for expected in back:
+        assert player.prev() == 0 and player.mcl.pos == expected
+    assert player.up_next()[:len(after)] == after
+    assert player.run(len(after)) == after
+
+
 def test_previous_at_a_rounds_start_leaves_no_song_behind(player):
     """Shuffle Songs and Repeat All draw each round's order at its first song. Previous there goes back to the last
     round's last song; Next comes back to the new round's first, and the rest of the round still follows."""
