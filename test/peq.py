@@ -1826,7 +1826,7 @@ static void room_check(int rate) {
     FILE *f = fopen(rate == 44100 ? PEQ_ROOT "/etc/surround-44100.wav" : PEQ_ROOT "/etc/surround-48000.wav", "rb");
     assert(f && !fseek(f, 56, SEEK_SET) && fread(h, sizeof *h, count, f) == count && !fclose(f));
     for (unsigned i = 0; i < count; ++i)
-        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 44100.0f / rate; /* 48 kHz plays as loud as 44.1 */
+        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 0.7943f * 44100 / rate; /* 2 dB of headroom, and 48 kHz as loud as 44.1 */
     high_room(rate, 2, rate == 44100 ? 230 : 152, h, count);
     high_room(rate, 4, rate == 44100 ? 496 : 340, h, count);
     high_room(rate, 8, rate == 44100 ? 1012 : 700, h, count);
