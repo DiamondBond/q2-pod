@@ -333,6 +333,20 @@ static inline int have_msa(void) {
     return 0;
 }
 
+/* One gain for all channels. Catch a sample overload immediately and release
+ * over 100 ms. Ease any remaining cut out by the last frame of a mix. */
+static inline float peak_gain(float *held, float top, float release, unsigned left) {
+    float over = top > 1 ? top - 1 : 0;
+    if (!over && !*held) return 1;
+    float next = over >= *held ? over : over + (*held - over) * release;
+    if (next > over && left) {
+        float end = *held - *held / left;
+        if (end < next) next = end > over ? end : over;
+    }
+    *held = next > 1e-7f ? next : 0;
+    return *held ? (1.0f - 0x1p-23f) / (1 + *held) : 1;
+}
+
 /* Crossfeed's filter (crossfeed.c): bs2b's two one-poles a channel, the coefficients sliding to the
  * level asked. */
 typedef struct {
@@ -341,6 +355,7 @@ typedef struct {
     double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
+    float peak, release;
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);

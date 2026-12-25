@@ -212,6 +212,7 @@ static struct {
     unsigned head, len;   /* frames held from head */
     unsigned total, left; /* the mix: its frames at the next track's rate, and those still to go */
     double pos, step;     /* its read position in the held frames, and held frames per frame out */
+    float peak;           /* linked across the channels of this mix */
     int out, mixer;       /* the mix's output rate, and the instance that mixed last */
     int rate, nch, owner, length; /* the holder's format, instance and length when it began */
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
@@ -284,6 +285,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
         } else if (!xf.total) {
             if (!stopped && now - xf.last <= (xf.ended ? XF_COLD_NS : XF_STALE_NS)) {
                 xf.step = (double)xf.rate / rate, xf.pos = 0, xf.out = rate;
+                xf.peak = 0;
                 xf.total = xf.left = (unsigned)(xf.len / xf.step);
             }
             if (!xf.total) xf.len = 0;
@@ -292,6 +294,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
             int hn = xf.nch; /* the ring holds the holder's channels */
             unsigned hcap = XF_FLOATS / (unsigned)hn;
             unsigned n = frames < xf.left ? frames : xf.left;
+            float release = 1 - 10.0f / rate;
             /* The gains turn by a fixed angle a frame: exact at each block's start, rotated after,
              * in double (and cos d as 1 - 2 sin^2 d/2) or a long fade's rounding drifts to 1e-4. */
             float d = 1.5707963f / xf.total, p = (xf.total - xf.left + 0.5f) * d, h = sinf(d / 2);
@@ -302,11 +305,18 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                 if ((at += xf.head) >= hcap) at -= hcap;
                 if ((next += xf.head) >= hcap) next -= hcap;
                 const float *h0 = xf.ring + at * hn, *h1 = xf.ring + next * hn;
+                float top = 0;
                 for (int c = 0; c < nch; ++c) {
                     /* stereo under mono is its mean, as Mono Audio's; mono is both sides */
                     int l = hn > nch ? 0 : c % hn, r = hn > nch ? 1 : l;
                     float x0 = (h0[l] + h0[r]) * 0.5f, x1 = (h1[l] + h1[r]) * 0.5f;
                     a[i * nch + c] = a[i * nch + c] * fi + (x0 + (x1 - x0) * frac) * fo;
+                    float v = __builtin_fabsf(a[i * nch + c]);
+                    if (v > top) top = v;
+                }
+                if (top > 1 || xf.peak) {
+                    float gain = peak_gain(&xf.peak, top, release, xf.left - i);
+                    for (int c = 0; c < nch; ++c) a[i * nch + c] *= gain;
                 }
                 double t = in * cd + out * sd;
                 out = out * cd - in * sd, in = t;
