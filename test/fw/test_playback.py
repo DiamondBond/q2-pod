@@ -4480,6 +4480,14 @@ def test_what_restarts_outside_advanced_play(fw, held, player, tracks, kind, mod
     assert bool(held.armed(key)) == asks and went != asks
 
 
+def test_previous_in_a_one_song_shuffle_still_uses_stock_s_restart(fw, player, mcl):
+    player.load(player.albums(1), 0)
+    mcl.type, mcl.mode = FOLDER, 2
+    fw.fn('playback__heard_step', None)()
+    fw.mock('stock_prev_trampoline', lambda *_: 33)
+    assert player.prev() == 33
+
+
 def test_in_advanced_play_next_asks_when_it_comes_round_to_itself(held, player):
     assert player.set(1, REPEAT_ALL) == 1
     held.change(1)

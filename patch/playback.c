@@ -1184,7 +1184,7 @@ int ringnav_prev(void) {
     if (follow_queue() || !s.active) {
         if (playback_stock_shuffle() && heard.n) {
             heard_step();
-            return heard_play(0);
+            if (heard.size > 1) return heard_play(0);
         }
         int left = M(MCL_POS), result = stock_prev_trampoline();
         back_to = M(MCL_MODE) == 2 && M(MCL_POS) != left ? left + 1 : 0;
@@ -1297,7 +1297,8 @@ static int change_music(int next) {
     press_stamp();
     if (playback_stock_shuffle()) {
         heard_step();
-        heard.walking = !next || (heard.ahead && shuffle_forced() < 0);
+        /* With just one track, keep stock's restart and Folder Skip paths. */
+        heard.walking = heard.size > 1 && (!next || (heard.ahead && shuffle_forced() < 0));
     }
     if (!s.active && !heard.walking) {
         if (!next || !list_end()) return stock_change_trampoline(next);
