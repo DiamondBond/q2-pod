@@ -2079,7 +2079,7 @@ def test_save_queue_saves_all_of_the_queue_or_none(hold, recs, fw, ui, tmp_path,
         thread.value, done.value = was
     with sqlite3.connect(path) as db:
         assert db.execute('select count(*) from playlist').fetchone() == (0 if refused else 1 + songs,)
-    said = {None: 'Saved as Queue 1', 'too many': 'Too many songs to add'}.get(refused, 'Could not save playlist')
+    said = {None: 'Saved as Queue 1', 'too many': 'Save up to 500 songs. Queue unchanged.'}.get(refused, 'Could not save playlist')
     assert ui.toasts == [said] and bool(sqls) != bool(refused)
 
 

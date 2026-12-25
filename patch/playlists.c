@@ -538,7 +538,7 @@ static int pl_queue_track(void *db, void *r, int id, int dest) {
 void playlist_save_queue(void *queue) {
     unsigned count = deque_size(queue);
     if (count > PL_ADD_MAX) {
-        toast(tr("Too many songs to add"));
+        toast(tr("Save up to 500 songs. Queue unchanged."));
         return;
     }
     void *db = 0;
