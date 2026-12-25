@@ -65,7 +65,7 @@ class Panel(Ui):
 def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DYNAMICS=1, SURROUND=1)
     assert not p.dialog.child('stock').visible and p.caller.visible
-    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', '110%'],
+    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', 'Hold · 110%'],
                                               ['Dynamics', 'Low'], ['Surround', 'On']]
     x, y = p.view.box[:2]
     tiles = [(x + bx, y + by, w, h) for bx, by, w, h in (b.box for b in p.buttons[:4])]
@@ -113,12 +113,12 @@ def test_panel_uses_quick_settings_colours(fw, theme, light):
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)
-    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Smart Width', 'On', '100%']
+    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
     fw.fn('width_preview', None, C.c_int)(6)
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
-    assert p.labels(1) == ['Smart Width', 'On', '110%']
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', '110%']
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
     p.click(1)
     assert len(p.routes) == 2
     for level in ('Low', 'High', 'Off'):
@@ -137,7 +137,7 @@ def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
     xf(fw).page = p.caller.addr
     p.click(1)
     assert p.routes == [b'dialog/sortselect_dialog'] and xf(fw).page == p.caller.addr
-    assert p.labels(1) == ['Smart Width', 'On', '100%']
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
     assert p.text(p.dialog.children[-1]) == 'Set Stereo Width above 100%'
 
 
@@ -221,7 +221,7 @@ def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw,
     p.fire(page, O['EVT_DESTROY'])
     p.top = p.dialog
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
-    assert p.labels(1) == ['Smart Width', 'On', '115%'] and len(p.dialog.children) == 3  # no notice
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and len(p.dialog.children) == 3  # no notice
 
 
 def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
@@ -230,7 +230,7 @@ def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
     xf(fw).page = p.caller.addr
     p.key('NEXT')
     assert centre_hold(fw) == 11
-    assert p.routes == [b'dialog/sortselect_dialog'] and p.labels(1) == ['Smart Width', 'Off', '110%']
+    assert p.routes == [b'dialog/sortselect_dialog'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
     assert p.text(p.dialog.children[-1]) == 'Close the open slider first'
 
 

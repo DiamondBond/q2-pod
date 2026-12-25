@@ -72,9 +72,9 @@ static void refresh(void) {
     show(SURROUND, active ? tr("On") : room ? tr("Paused") : tr("Off"), active);
     show(WIDTH, width ? tr("On") : tr("Off"), width && percent > 100);
     show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
-    char number[12];
-    tk_snprintf(number, sizeof number, "%d%%", percent);
-    widget_set_text_utf8(panel.percent, number);
+    char foot[48];
+    tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
+    widget_set_text_utf8(panel.percent, foot);
     widget_invalidate_force(panel.dialog, 0);
 }
 
