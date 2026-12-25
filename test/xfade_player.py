@@ -11,7 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 from build import fileoff, symbols
 from mips import STUBS, HEAP, helpers, peq_lib, player
 from peq import EQ_OPEN_SLOT, PLAYER_BASE
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_INTR
 from unicorn.mips_const import *
 
 out = pathlib.Path(sys.argv[1])/'peq'
@@ -77,6 +77,11 @@ def written_pts(u, address, size, _):
     ret_d(pts[0])
     u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 u.hook_add(UC_HOOK_CODE, written_pts, begin=WRITTEN_PTS, end=WRITTEN_PTS)
+def main_thread(u, intno, _):
+    """gettid and getpid, the filter's only syscalls here, answer alike."""
+    assert u.reg_read(UC_MIPS_REG_V0) in (4222, 4020)
+    u.reg_write(UC_MIPS_REG_V0, 1)
+u.hook_add(UC_HOOK_INTR, main_thread)
 
 
 def track(rate, nch=2):

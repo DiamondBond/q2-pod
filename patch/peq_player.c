@@ -89,23 +89,33 @@ static void adopt(player_state *s) {
 #define AF_CONTROL_COMMAND_LINE 0x20000300
 #define AF_CONTROL_EQUALIZER_GAIN 0x40001d00 /* set; | 1 gets */
 #define AF_FORMAT_FLOAT_LE 0x1d
+extern int hci_id(int number);
 static int control(af_instance *af, int command, void *arg) {
     player_state *s = af->setup;
     if (command == AF_CONTROL_REINIT) {
         af_data *in = arg;
         if (!in || in->nch < 1 || in->nch > PEQ_CHANNELS) return -2;
-        leave(s);
+        /* The command thread (gettid != getpid) adds or takes out stock's volume filter mid-song
+         * and asks every filter again, while the main thread may be inside play: in the format
+         * already playing there is nothing to reset, and the room it uses isn't freed. */
+        int same =
+            hci_id(4222) != hci_id(4020) && in->rate == s->dsp.rate && in->nch == s->dsp.channels;
+        if (!same) leave(s);
         *af->data = *in;
-        s->position = -1;
-        s->ending = 0;
-        stereo_reset(&s->stereo, in->rate);
+        if (!same) {
+            s->position = -1;
+            s->ending = 0;
+            stereo_reset(&s->stereo, in->rate);
+        }
         if (in->rate < 8000 || in->rate > 384000 || (in->format & ~63) || dsd()) {
             s->dsp.channels = 0; /* play leaves every block alone */
             return 1;
         }
-        peq_load_active(&s->preset);
-        peq_reset(&s->dsp, in->rate, in->nch, &s->preset);
-        s->fresh = 1;
+        if (!same) {
+            peq_load_active(&s->preset);
+            peq_reset(&s->dsp, in->rate, in->nch, &s->preset);
+            s->fresh = 1;
+        }
         af->data->format = AF_FORMAT_FLOAT_LE;
         af->data->bps = 4;
         if (in->format != AF_FORMAT_FLOAT_LE || in->bps != 4) {
@@ -1570,7 +1580,6 @@ void hci_command(void *buf) {
  * preload thread's decode of a next file reaching one still stops the song. */
 #define PROBE_LOOP_RA                                                                              \
     0x486554u /* after the unsafe pass's jalr; the forced path comes back elsewhere */
-extern int hci_id(int number);
 __asm__(".globl hci_id\nhci_id:\nmove $v0, $a0\nsyscall\njr $ra\nnop\n");
 /* The stop flag's low half: the probe loop reads it through $18 (lw $2, 0x22b0($18)). */
 #define STOP_LOW ((unsigned)&STOP_FLAG & 0xffff)
