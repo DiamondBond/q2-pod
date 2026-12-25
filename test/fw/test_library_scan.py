@@ -16,7 +16,7 @@ from test_playlist_art import real_sqlite
 NAME, PATH = (h for h in high_halves(2))
 NAME_AT, PATH_AT = NAME << 32, PATH << 32 | NAME
 ROOT, STAMPS = '/mnt/mmc', '/mnt/data/q2-scan'
-MAGIC = b'Q2SCAN1\0'
+MAGIC = b'Q2SCAN2\0'
 MOUNTS, MOUNTED = '/proc/mounts', b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'
 
 
@@ -236,7 +236,14 @@ def test_a_missing_or_old_stamp_header_skips_the_library_read(lib):
         assert lib.drops == 1 and not any(sql.startswith(b'select id,fileurl') for sql in lib.sqls)
 
 
-def test_scan_keys_still_match_q2scan1(lib):
+def test_a_scan_before_the_kana_fix_is_read_again(lib):
+    lib.scan()
+    lib.files.files[STAMPS] = b'Q2SCAN1\0' + lib.files.files[STAMPS][8:]
+    lib.scan()
+    assert lib.drops == 1 and sorted(lib.read) == sorted(lib.card) and lib.files.files[STAMPS][:8] == MAGIC
+
+
+def test_scan_keys_still_match_q2scan2(lib):
     lib.card = {f'{ROOT}/Música/É.flac': [1, 1, 'Song'], f'{ROOT}/Disc.CUE': [[0, 98, 1990], [98, 0, 1990]]}
     lib.scan()
     keys = [k for k, _ in struct.iter_unpack('<QI', lib.files.files[STAMPS][8:])]

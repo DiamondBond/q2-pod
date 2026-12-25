@@ -6,7 +6,7 @@
 
 /* Raise SCAN_VERSION when what a scan stores for a song changes (tags.c, xiph.c, a stock rebase):
  * the next Update Library is then a full one. */
-#define SCAN_VERSION "1"
+#define SCAN_VERSION "2"
 #define SCAN_MAGIC "Q2SCAN" SCAN_VERSION /* and its NUL: 8 bytes, then the records */
 #define SCAN_FILE "/mnt/data/q2-scan"
 #define SCAN_DB "/mnt/data/database.db"
