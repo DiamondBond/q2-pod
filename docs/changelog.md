@@ -11,7 +11,7 @@
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
   - After a firmware update is refused, such as when `update.tar` is missing, the Q2 no longer restarts itself a minute after its next Standby.
-  - With **Realistic Surround** on, turning a Bluetooth or USB volume down from full no longer risks stopping the music or restarting the effect mid-song.
+  - Turning Bluetooth or USB volume down from full no longer resets **EQ** mid-song. On Bluetooth with **Realistic Surround** on, it could also stop the music.
   - Turning the volume down just after starting a radio station takes effect once the station starts, even if Bluetooth or USB is slow to connect.
   - After you return from an app that replaces the player, such as Rockbox, **Mono Audio** and **Swap L/R** work again when you turn them on.
   - Holding **Return** over the **DSP Panel** closes it first, so the sound no longer stays turned down with **EQ** off.
