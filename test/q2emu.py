@@ -3925,10 +3925,10 @@ class ShuffleMachine(CoverflowMachine):
         self.calls.append(('toolsQueryDbTable' if address==syms['toolsQueryDbTable'] else 'dbquery',a,b,c))
         self.returns(len(rows),clobber=True); return True
 
-def shuffle_note(m,row=1):  # Search comes first in every Library
+def shuffle_note(m):  # Search comes first in every Library
     view=m.node('scroll_view','scroll_view_localmusic',[m.node('list_item') for _ in range(11)]); m.top=m.node('window','localmusic_page',[view])
     assert m.call(address=HOOKS['localmusic_page_init'][0],args=(m.top,5,0,0),gap=0)==0
-    f,ctx=m.handler(m.nodes[m.nodes[view]['children'][row]]['children'][0],O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
+    f,ctx=m.handler(m.nodes[m.nodes[view]['children'][1]]['children'][0],O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0
     note=m.nodes[m.top]['children'][-1]; assert m.nodes[note]['text']=='Albums and folders take a moment to shuffle' and m.nodes[note]['style:normal:font_size']==16
     return note
 

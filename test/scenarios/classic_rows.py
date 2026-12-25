@@ -451,7 +451,7 @@ assert m.names(m.get(syms['tools_pdeq_directory']))==['staged'] and not m.toasts
 for t in ('0',):
     CONFIG['THEME']=t; nm=ShuffleMachine(); del CONFIG['THEME']; note=shuffle_note(nm)
     assert [nm.get(note+O[k]) for k in ('W_X','W_Y','W_W','W_H')]==[20,200,335,24] and 'style:normal:font_name' not in nm.nodes[note],t
-nm=classic_light_new(ShuffleMachine); classic_light_on(nm); note=shuffle_note(nm,1)
+nm=classic_light_new(ShuffleMachine); classic_light_on(nm); note=shuffle_note(nm)
 x,y,w,h=[nm.get(note+O[k]) for k in ('W_X','W_Y','W_W','W_H')]; assert (x,y,w,h)==(46,262,283,24) and x+w/2==375/2 and y+h<=294
 assert nm.nodes[note]['style:normal:font_name']=='classic-light' and h>=16 and nm.nodes[note]['style']=='s_scrlabel_white20c'
 assert x>=max(corner_inset(26+y),corner_inset(26+y+h))

@@ -147,12 +147,13 @@ int search_controls(widget_t *top, unsigned key) {
         if (to >= 0) {
             if ((unsigned)to >= widget_count_children(st.search_tabs)) return 1;
             target = widget_get_child(st.search_tabs, to);
-            /* A tap sets the button (and its page) before the dialog queries the new tab. */
-            widget_set_prop_int(target, "value", 1);
         }
     }
     drop_input(); /* a pending Centre on the old results must not follow the tab change */
-    if (!target) {
+    if (target) {
+        /* A tap sets the button (and its page) before the dialog queries the new tab. */
+        widget_set_prop_int(target, "value", 1);
+    } else {
         target = widget_lookup(top, "list_item_search", 1);
         if (!target) return 1;
         prop(st.search_tabs, SEARCH_WHEEL, 1);

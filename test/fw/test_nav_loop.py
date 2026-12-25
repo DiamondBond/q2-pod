@@ -3693,10 +3693,11 @@ def test_the_wheel_over_the_keyboard_and_centre_over_the_volume_stay_stocks(fw, 
     assert keys(KEY_CENTER, 1000) == 0  # stock's screen off
 
 
-def typing(fw, on=1, edit='search_edit', name='kb_default_t9'):
+def typing(fw, on=1, edit='search_edit', name='kb_default_t9', ui=None):
     Config(fw, KBWHEEL=on)
-    ui = Ui(fw)
-    ui.window('search_dialog', 'dialog')
+    if ui is None:
+        ui = Ui(fw)
+        ui.window('search_dialog', 'dialog')
     search_edit(fw, ui, edit)
     kb = ui.window(name, 'keyboard')
     panel = kb.add(W(ui, 'pages', 'panel', active=0))
@@ -3709,6 +3710,67 @@ def typing(fw, on=1, edit='search_edit', name='kb_default_t9'):
                 line.add(W(ui, 'button', key, w=68, h=60))
     fw.fn('kb_cursor', None, C.c_void_p)(kb.p)
     return ui, kb, panel
+
+
+def library_search(fw, results=False, rows=0):
+    ui = Ui(fw)
+    sv = list_page(ui, 'search_dialog', rows)
+    win = ui.top
+    win.kind = b'dialog'
+    field = win.add(W(ui, 'list_item', 'list_item_search', click=True))
+    field.add(W(ui, 'edit', 'search_edit'))
+    tabs = win.add(W(ui, 'tab_control', 'tab_control'))
+    tabs.visible = int(results)
+    group = tabs.add(W(ui, 'tab_button_group', 'tab_button_group'))
+    pages = tabs.add(W(ui, 'pages', 'pages', active=0))
+    for name in ('track', 'artist', 'album', 'genre'):
+        group.add(W(ui, 'tab_button', 'btn_' + name, click=True))
+        pages.add(W(ui, 'view', name))
+    fw.fn('ringnav_search_init', C.c_int, C.c_void_p, C.c_void_p)(win.p, None)
+    return ui, sv, pages
+
+
+@pytest.mark.parametrize('results, rows, key', [
+    (False, 0, KEY_CENTER), (False, 2, KEY_BACK_BTN), (False, 2, KEY_FWD_BTN),
+    (True, 2, KEY_BACK_BTN), (True, 0, KEY_CENTER)])
+def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw, keys, results, rows, key):
+    ui, _, _ = library_search(fw, results, rows)
+    assert keys(key) == STOP and ui.clicks == [(b'list_item_search', EVT_CLICK)]
+    assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
+    _, kb, _ = typing(fw, on=0, ui=ui)
+    assert keys(KEY_NEXT, 100) == STOP and keys(KEY_CENTER, 100) == STOP
+    assert ui.clicks[-1] == (b'abc', EVT_CLICK)
+    ui.emit(kb, EVT_DESTROY)
+    typing(fw, on=0, ui=ui)  # the next one opened by touch
+    assert keys(KEY_NEXT, 100) == 0
+
+
+def test_search_keys_change_category_without_opening_a_pending_row_or_skipping_music(fw, keys):
+    ui, sv, pages = library_search(fw, True, 3)
+    select(fw, sv, 0)
+    assert keys(KEY_NEXT) == STOP and sv.ints[SEL] == 1
+    assert keys(KEY_CENTER, 100) == STOP and ui.due('navigation__confirm_center')
+    for before, after in [(0, 1), (1, 2), (2, 3), (3, 3), (3, 2), (2, 1), (1, 0)]:
+        pages.ints[b'active'] = before
+        count = len(ui.clicks)
+        assert keys(KEY_BACK_BTN if after < before else KEY_FWD_BTN, 100) == STOP
+        assert not ui.due('navigation__confirm_center')
+        if after == before:
+            assert len(ui.clicks) == count
+        else:
+            button = ui.top.find((b'btn_track', b'btn_artist', b'btn_album', b'btn_genre')[after])
+            assert button.ints[b'value'] == 1 and ui.clicks[count:] == [(button.name, EVT_CLICK)]
+    ui.window('other_page')
+    assert keys(KEY_FWD_BTN, 100) == 0
+
+
+def test_library_search_history_still_opens_by_wheel(fw, keys):
+    ui, sv, _ = library_search(fw, rows=3)
+    select(fw, sv, 0)
+    assert keys(KEY_NEXT) == STOP and keys(KEY_CENTER, 100) == STOP
+    keys.clock.now += O['DOUBLE_CLICK_MS']
+    ui.fire('navigation__confirm_center')
+    assert ui.clicks == [(b'row1', EVT_CLICK)]
 
 
 def test_wheel_typing_wraps_each_row_and_centre_uses_the_keys_own_click(fw, keys):
