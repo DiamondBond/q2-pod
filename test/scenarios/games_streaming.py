@@ -302,7 +302,7 @@ for r in srows:
     assert [m.get(ll+O[o]) for o in ('W_X','W_Y','W_W','W_H')]==[20,0,147,32],(names[-1],[m.get(ll+O[o]) for o in ('W_X','W_Y','W_W','W_H')])  # the row holds the 27 px font: AWTK draws nothing in a shorter box
     assert not m.nodes[m.nodes[b]['children'][0]]['visible'],names[-1]  # the icon; a list_into stays, stock's is empty
 assert names==['TIDAL','A long name for a card app here','Soulseek','Tidal Downloads','AirPlay','Configuration'],names
-want=['classic_light_list_tidal','file:///mnt/mmc/.deezer/icon.png','classic_light_stream_app','classic_light_list_tidal','classic_light_stream_airplay','classic_light_stream_config']
+want=['classic_light_stream_tidal','file:///mnt/mmc/.deezer/icon.png','classic_light_stream_app','classic_light_stream_tidal','classic_light_stream_airplay','classic_light_stream_config']
 assert m.image_loads[:5]==[w for w in want if not w.startswith('file:')],m.image_loads  # the build's decoded here, not on the wheel's path; a card app's file waits for the pane
 passed()
 # The pane on each row, by the wheel: 96 px at 46, 62 of the pane, whatever the icon's size; the name, cut to the pane's count_w.
@@ -342,7 +342,7 @@ for rowart,light in (('0','1'),('1','0'),('0','0')):
     krows=k.nodes[kview]['children']; kb=k.nodes[krows[0]]['children'][0]
     assert [k.get(kb+O[o]) for o in ('W_X','W_Y','W_W','W_H')]==[0,0,O['HOME_SPLIT_W'],32],(rowart,light)
     k.art_size=(40,40); k.paint(kview); k.advance(10); k.paint(kview)
-    loaded,draws,caption=stream_shows(k); assert loaded==['classic_light_list_tidal'] and draws==[((0,0,40,40),PANE)] and caption==['TIDAL'],(rowart,light,loaded,draws,caption)
+    loaded,draws,caption=stream_shows(k); assert loaded==['classic_light_stream_tidal'] and draws==[((0,0,40,40),PANE)] and caption==['TIDAL'],(rowart,light,loaded,draws,caption)
     assert k.letters[0]['color']==color_t(0xffffff),(rowart,light,k.letters[0]['color'])
     k.calls=[]; assert k.call()==11; loaded,draws,caption=stream_shows(k); assert loaded==['classic_light_stream_app'] and caption==['Soulseek'],(rowart,light,loaded,caption)
 passed()
