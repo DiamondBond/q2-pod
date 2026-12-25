@@ -1122,6 +1122,9 @@ def validate_assets(directory):
     # Library's Apps and App Store rows: the card app's 52 px square disc, stock's System Update icon
     assert read('rootfs.squashfs', xx+'local_apps.png') == (ROOT/'assets/icons/stream_app.png').read_bytes()
     assert read('rootfs.squashfs', xx+'local_store.png') == read('stock.squashfs', xx+'system_update.png')
+    # Only Streaming uses the smaller TIDAL logo. Folder still has the stock copy.
+    assert read('rootfs.squashfs', xx+'list_tidal.png') == read('stock.squashfs', xx+'list_tidal.png')
+    assert png_header(read('rootfs.squashfs', xx+'stream_tidal.png')) == (SET_ICON, SET_ICON, 8, 6)
     # The Store ships the credits. Check the published sheet's fallback and every listed square.
     art = ROOT/'assets/icons'
     assert read('rootfs.squashfs', xx+'store-NOTICE.txt') == (art/'store-NOTICE.txt').read_bytes()

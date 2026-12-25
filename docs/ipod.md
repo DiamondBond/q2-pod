@@ -363,9 +363,9 @@ place, keeping its inode metadata. The build fails if an input's hash or format 
 output is not 40-pixel 8-bit RGBA with the same transparency; the manifest records both hashes
 and the ImageMagick version under `changed_assets` and `tools`. `test/build.py` checks the
 packaged bytes, the sizes, and that each icon's average colour on black and on the Graphite
-selection grey matches the stock icon's, and that Minimal's runtime grey is neutral on black. Other 52-pixel images that land in settings rows, such as
-Streaming's Tidal logo (`list_tidal`, which the folder root may also use) and the card app rows'
-build-added icon (`stream_app`), keep their bytes and still scale down. A
+selection grey matches the stock icon's, and that Minimal's runtime grey is neutral on black.
+Streaming uses a 40-pixel copy (`stream_tidal`) for TIDAL and Tidal Downloads, like its other
+built-in row icons. Folder keeps the original 52-pixel `list_tidal`. A
 source app's Now Playing page uses Now Playing's layout (`NP_*`), rounded art included. The recolouring of accent-red artwork
 (`ringnav_image_add`) works on the decoded bitmap, so it applies at either size.
 

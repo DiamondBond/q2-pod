@@ -5,6 +5,7 @@
   - Fine lines and small lettering on side covers shimmer less when you scroll slowly through **Cover Flow**.
   - In Classic, covers stay sharper as they move between Cover Flow and **Now Playing** in both Left and Centred.
   - Card themes can show or hide the **Now Playing** status bar in both Left and Centred while leaving you free to switch layouts. Your saved choices stay the same.
+  - The **TIDAL** and **Tidal Downloads** icons have smoother edges in Streaming.
   - **Wi-Fi:** you can now join networks secured with **WPA3** only. WPA2/WPA3 networks still connect with WPA2.
   - In [**Playback → Channels**](https://diamondbond.github.io/q2-pod/guide/#channels), try **Width Mode → Smart** with **Stereo Width** at 110% to widen the sound while keeping the centre level. **Dynamics** brings out the start of drum hits and other short sounds. You can save both choices with an EQ preset or assign either to **Centre + Return**.
   - Choose **Sound Panel** in [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls) to open a pop-up with **Centre + Return**. Tap or use the wheel to switch EQ, Width, Dynamics and Realistic Surround, or hold Centre on EQ to pick a preset.
