@@ -140,7 +140,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 #dsp h2 { text-wrap: balance; }
 #dsp .kick { font-size: 13px; font-weight: 600; }
 .listening:not([hidden]) { display: grid; grid-template-columns: 1.14fr 1fr; gap: 32px; padding: 30px; border-radius: 24px; color: #fafafa; background: #101115; color-scheme: dark; }
-.listening { --signal: #71dccb; --sub: #b1b4bf; }
+.listening { --signal: #e3e3e6; --sub: #bcbcc2; }
 .listening :focus-visible { outline-color: #fff; }
 .listening input, .listening button, .compare label { cursor: pointer; }
 .listening input { accent-color: var(--signal); margin: 0; }
@@ -162,10 +162,9 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .demo-volume input { accent-color: #eee; }
 .demo-error { color: #ffc199; font-size: 14px; margin: 12px 0 0; }
 .compare fieldset { border: none; padding: 0; margin: 0; min-width: 0; display: grid; gap: 8px; }
-.compare fieldset label { padding: 14px 16px; border-radius: 14px; display: flex; gap: 14px; align-items: center; background: #1d1f25; border: 1px solid transparent; }
-.compare fieldset label:hover { background: #272a31; }
-.compare label:has(:checked) { color: var(--signal); }
-.compare fieldset label:has(:checked) { border-color: var(--signal); background: #18292a; }
+.compare fieldset label { padding: 14px 16px; border-radius: 14px; display: flex; gap: 14px; align-items: center; background: #1c1c1e; border: 1px solid transparent; }
+.compare fieldset label:hover { background: #252528; }
+.compare fieldset label:has(:checked) { border-color: #c7c7cc; background: #2c2c2e; }
 .compare input[type=radio] { flex: none; width: 18px; height: 18px; }
 .compare b, .compare small { display: block; line-height: 1.35; }
 .compare b, .track b { font-weight: 600; }
@@ -467,8 +466,8 @@ html:lang(ar) { letter-spacing: normal; }
 
   <section id="dsp" aria-labelledby="dsp-title">
     <div class="head reveal">
-      <p class="kick"><span data-t="dsp">Advanced DSP</span> · <bdi>2.1.0</bdi></p>
-      <h2 id="dsp-title" data-t="dspTitle">Studio grade DSP</h2>
+      <p class="kick"><bdi>2.1.0</bdi></p>
+      <h2 id="dsp-title" data-t="dsp">Advanced DSP</h2>
       <p data-t="dspText">The Q2 simulates the four paths from two speakers to your ears. That and a 30-band parametric EQ fit on a player with just 128 MB of RAM.</p>
     </div>
     <div class="listening reveal" hidden>
@@ -621,6 +620,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0"></script>
+<script type="module" src="app.js?v=2.1.0-1"></script>
 </body>
 </html>

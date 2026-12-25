@@ -47,7 +47,7 @@ function field(canvas, room, percent, time, energy) {
   for (const ear of [-1, 1]) {
     const colour = g.createLinearGradient(480, 0, 480 + ear * 450, 0);
     colour.addColorStop(0, '#576abe70');
-    colour.addColorStop(.65, !room ? '#9dbaec98' : ear < 0 ? '#35d5bda8' : '#a591ffa8');
+    colour.addColorStop(.65, !room ? '#9dbaec98' : ear < 0 ? '#69aeffa8' : '#a591ffa8');
     colour.addColorStop(1, '#6b9ffe10');
     g.strokeStyle = colour;
     for (let n = 0; n < 24; n++) {
