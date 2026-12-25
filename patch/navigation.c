@@ -1594,6 +1594,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
               st.sel_w == w &&
               !widget_load_image(w, sel_only ? "classic_light_chevron" : LIST_INTO_WHITE, white);
     unsigned mc = home ? card_theme_home_mark_color() : 0;
+    if (home && card_theme_raised() && !mc) mc = sel_text(scheme()) ?: 0xffffff;
     for (int i = 0; i < g_menu.n; ++i) {
         rect_t r = bounds(&g_menu, i);
         /* the row's own tests last: an unmarked row under a selected-only chevron pays nothing */
@@ -1607,6 +1608,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
                           (home ? (ipod_home() == 1 ? HOME_FULL_CHEVRON_SHIFT : HOME_CHEVRON_SHIFT)
                                 : 0);
             int cy = home ? st.sel_y : r.y + r.h / 2;
+            if (home && card_theme_raised() && ipod_home() != 1) cx -= 5;
             if (mc) {
                 unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
                 for (int k = -5; k <= 5; ++k) {
@@ -2058,6 +2060,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (raised_hold(w)) {
             st.sel_accent = g_menu.at[i];
             raised_button(canvas, &bar, ipod_light() ? 0x25272b : 0xf4f5f7, pill);
+        } else if (pill && !pressed && !S->sel_edge && card_theme_raised()) {
+            raised_button(canvas, &bar, S->tones[0], pill);
         } else if (S->flags & SCHEME_CUSTOM)
             custom_selection(canvas, S, &bar, pill, pressed);
         else if (painter == SEL_STOPS && pill) {

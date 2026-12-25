@@ -8,7 +8,8 @@
 
 #define HOME_PW (375 - HOME_SPLIT_W) /* Split's art panel, client_h() high */
 #define HOME_COVER 128
-#define HOME_COVER_Y ((client_h() - HOME_COVER - 58) / 2)
+#define HOME_COVER_X ((HOME_PW - HOME_COVER) / 2)
+#define HOME_COVER_Y ((320 - HOME_COVER - 60) / 2) /* cover and two lines, centred */
 /* iPod Home (docs/ipod.md): the playing track's art beside the list. */
 static struct {
     widget_t *win, *art, *list, *sets; /* sets: the Settings list, in the list's place while open */
@@ -368,7 +369,7 @@ static int home_tex(const char *url) {
                 const unsigned char *o = at[format];
                 unsigned char bgra[4] = { o[2], o[1], o[0], o[3] };
                 int pitch = (int)bitmap_get_line_length(home.blur) / 4;
-                dst += (320 - client_h() + HOME_COVER_Y) * pitch + (HOME_PW - HOME_COVER) / 2;
+                dst += HOME_COVER_Y * pitch + HOME_COVER_X;
                 box_filter(data, stride, bgra, w, h, dst, pitch, HOME_COVER, HOME_COVER, 0,
                            HOME_COVER, flat_page());
                 bitmap_unlock_buffer(home.blur);
@@ -466,17 +467,25 @@ static void home_render(unsigned *d, int pitch, int u, int v) {
 /* The pan's frame over the art (its image is empty), rendered again only once the pan moved. */
 static void home_paint(canvas_t *canvas) {
     if (home.blur) {
-        int y = HOME_COVER_Y;
+        int y = HOME_COVER_Y + HOME_COVER + 12 - (320 - client_h());
         blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
         unsigned pos, n;
         void *track = queue_now(&pos, &n);
         for (int i = 0; i < 2; ++i) {
             const char *tag = now_tag(track, i ? REC_ARTIST : REC_TITLE);
             if (!tag || !*tag) continue;
-            unsigned text[96];
-            wide_text(text, 96, tag);
-            int box[4] = { 8, y + HOME_COVER + 10 + 24 * i, HOME_PW - 16, 24 };
-            final_text(canvas, 0, text, box, i ? 16 : 18,
+            unsigned text[48], len = wide_text(text, 48, tag);
+            int px = i ? 20 : 22;
+            const char *face = !i && script_face(FONT_BOLD, text, (int)len, 0) ? "bold" : 0;
+            canvas_set_font(canvas, face, (unsigned)px);
+            int width = (int)canvas_measure_text(canvas, text, len);
+            while (len > 1 && width > HOME_PW - HOME_COVER_X - 8) {
+                text[--len - 1] = 0x2026;
+                width = (int)canvas_measure_text(canvas, text, len);
+            }
+            text[len] = 0;
+            int box[4] = { HOME_COVER_X, y + 23 * i, width, 24 };
+            final_text(canvas, face, text, box, (unsigned)px,
                        (i ? 0xd0000000u : 0xff000000u) | (ipod_light() ? 0x111215 : 0xffffff));
         }
         return;

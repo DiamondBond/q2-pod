@@ -384,6 +384,7 @@ const unsigned *widget_get_text(void *w) { return 0; }
 int canvas_set_font(void *c, const char *f, unsigned px) { return 0; }
 float canvas_measure_text(void *c, const unsigned *s, unsigned n) { return 0; }
 const char *theme_face(const unsigned *s, int n, int *px) { return 0; }
+int script_face(int face, const unsigned *s, int n, int *px) { return face; }
 void face_states(void *w, const char *f, int px) {
     static const char *const names[] = { "style:normal:font_name", "style:focused:font_name", "style:disable:font_name" },
                              *const sizes[] = { "style:normal:font_size", "style:focused:font_size", "style:disable:font_size" };

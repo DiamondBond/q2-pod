@@ -624,6 +624,18 @@ class Paint:
         return canvas
 
 
+def test_rounded_battery_fits_the_slot_and_fills_from_the_left(fw, st, ui, ct):
+    theme(fw, st, BATTERY=0)
+    ct('raised', C.c_int).value = 1
+    bar = Bar(fw, ui)
+    paint = Paint(fw, ui, bar)
+    for level, width in [(1, 2), (50, 9), (100, 18)]:
+        canvas = paint(f'{level}%')
+        assert slot_width(ui, bar) == 26
+        assert any(x == 3 and w == width and c == 0xffffffff for x, y, w, h, c in canvas.rects)
+        assert all(0 <= x < x + w <= 26 for x, y, w, h, c in canvas.rects)
+
+
 def test_percent_alone_is_the_level_and_a_percent_sign_centred_in_the_slot(fw, st, ui):
     theme(fw, st, BATTERY=1)
     bar = Bar(fw, ui)
@@ -1138,6 +1150,21 @@ def test_classics_home_clock_uses_the_titles_left_edge_only_on_home(fw, st, ui):
     bar_title(fw, bar, window(ui, 'display_page'))
     assert ui.box(bar.clock)[0] == 150 and ui.text(bar.clock) == '' and st.bar_titled == 1
     assert ui.prop(bar.clock, b'style:disable:text_align_h') == b'center'
+
+
+def test_only_the_visible_split_cover_moves_the_clock_to_the_right(fw, st, ui):
+    from test_coverflow import Home
+    theme(fw, st, TIMETITLE=1)
+    bar = Bar(fw, ui, title=True)
+    st.bar_title = bar.title
+    bar.sync()
+    home = fw.var('coverflow_home__home', Home)
+    home.win, home.art, home.blur = window(ui, 'home_page'), bar.slot, 1
+    bar_title(fw, bar, home.win)
+    assert ui.box(bar.clock)[0] >= 187 and ui.prop(bar.clock, b'style:disable:text_align_h') == b'right'
+    home.blur = None
+    bar_title(fw, bar, home.win)
+    assert ui.box(bar.clock)[0] == 150 and ui.prop(bar.clock, b'style:disable:text_align_h') == b'center'
 
 
 def test_with_time_in_title_on_the_clock_stays(fw, st, ui):

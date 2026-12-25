@@ -48,9 +48,9 @@ void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius) {
 /* A solid face with a one-pixel lip. Keep the control's bounds and hit area. */
 void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius) {
     round_fill(canvas, r, rgb, radius);
-    round_row(canvas, r, radius, 0, 0x40ffffff);
-    round_row(canvas, r, radius, r->h - 1, 0x30000000);
-    row_below(canvas, r, radius, 0x48000000);
+    round_row(canvas, r, radius, 0, 0x38ffffff);
+    round_row(canvas, r, radius, r->h - 1, 0x36000000);
+    row_below(canvas, r, radius, 0x58000000);
 }
 
 /* The same 36 px control, with its marks outside the track. The thumb travels

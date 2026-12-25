@@ -815,7 +815,6 @@ int card_theme_corners(const char *s, unsigned char v[3]);
 int card_theme_round(int *x, int *y);
 enum { QS_COL_BG, QS_COL_TILE, QS_COL_TILE_ON, QS_COL_TEXT, QS_COL_ACCENT, QS_COL_N };
 int quick_style(void);
-int card_theme_raised(void);
 unsigned panel_color(int role, unsigned fallback);
 static inline int qs_own(void) { return quick_style() != PAGES_STOCK; }
 static inline int qs_flat(void) { return !!(quick_style() & PAGES_FLAT); }

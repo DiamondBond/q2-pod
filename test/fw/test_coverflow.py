@@ -4142,8 +4142,8 @@ class HomeSongs:
     paint, and gives the covers it loaded."""
     FILES = {1: '/tmp/coverpic.jpg', 2: '/tmp/externpic.jpg'}
 
-    def __init__(self, fw, mcl, songs, theme=CLASSIC):
-        _, self.ui, self.h, self.home = home_open(fw, theme)
+    def __init__(self, fw, mcl, songs, theme=CLASSIC, **keys):
+        _, self.ui, self.h, self.home = home_open(fw, theme, **keys)
         self.fw, self.mcl, self.songs = fw, mcl, songs
         self.recs = [Rec(path=f'/m/{i}.mp3') for i in range(len(songs))]
         fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([rec.p for rec in self.recs])
@@ -4212,6 +4212,19 @@ class HomeSongs:
 
 JPEG = bytes(range(256)) * 20 + b'end'  # over one read, and not whole words
 ALBUM = [(b'Art', b'Alb')] * 4
+
+
+def test_blurred_home_keeps_one_still_frame_and_aligns_the_labels_with_the_cover(fw, mcl):
+    s = HomeSongs(fw, mcl, [(b'A very long artist name', b'Alb')], BLUR=1)
+    s.start(JPEG)
+    assert s.home.blur and not s.home.frame and not s.home.tex
+    fw.mock('window_manager_get_top_window', lambda *_: s.home.win)
+    assert fw.fn('bar_blur', C.c_void_p, C.c_void_p)(None) == s.home.blur
+    canvas = Canvas(fw)
+    fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
+    assert canvas.images[0][0] == s.home.blur
+    assert all(box[0] == (HOME_PW - 128) // 2 and box[0] + box[2] <= HOME_PW - 8 for _, box, _ in canvas.texts)
+    assert canvas.texts[-1][0].endswith('…')
 
 
 def test_home_reads_a_cover_only_of_the_last_one_s_size(fw, mcl):
@@ -4679,18 +4692,40 @@ def test_album_blur_keeps_native_rows_and_reuses_the_frame(fw):
     assert max(red) > min(red) + 20 and max(abs(a - b) for a, b in zip(red, red[1:])) <= 2
 
 
-def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
-    Config(fw, BLUR=1, POPUPBLUR=1)
-    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+def screen_pixels(canvas):
     fb = (C.c_uint * (375 * 320))()
     for key, value in [('LCD_W', 375), ('LCD_H', 320), ('LCD_FORMAT', 3), ('LCD_LINE_LENGTH', 375 * 4)]:
         C.c_int.from_buffer(canvas.lcd, O[key]).value = value
     C.c_void_p.from_buffer(canvas.lcd, O['LCD_OFFLINE_FB']).value = C.addressof(fb)
+    return fb
+
+
+def test_halo_restores_just_the_corners_and_blends_the_edge_symmetrically(fw):
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    bg = bitmaps.create(375, 320, 375 * 4, 3)
+    C.memset(bitmaps.data[bg][0], 255, 375 * 320 * 4)
+    clip = (C.c_int * 4)(0, 0, 375, 320)
+    fw.mock('canvas_get_clip_rect', lambda c, out, *_: C.memmove(out, clip, 16) and 0)
+    draw = fw.fn('blur_circle', C.c_int, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    assert draw(canvas.p, bg, 127, 80, 120)
+    top = fb[80 * 375 + 127:80 * 375 + 247]
+    assert top[0] == 0xffffffff and any(0 < (p & 255) < 255 for p in top) and not fb[140 * 375 + 187]
+    assert top == top[::-1] == fb[199 * 375 + 127:199 * 375 + 247]
+    assert not fb[80 * 375 + 126] and not draw(canvas.p, bg, -1, 0, 120)
+    C.c_int.from_buffer(canvas.lcd, O['LCD_FORMAT']).value = 1
+    assert not draw(canvas.p, bg, 127, 80, 120)
+
+
+def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
+    Config(fw, BLUR=1, POPUPBLUR=1)
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
     fw.mock('widget_on', lambda *_: 1)
     box = (C.c_int * 4)(38, 248, 299, 56)
     draw = fw.fn('popup_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
     assert draw(1, canvas.p, box, 12) and draw(1, canvas.p, box, 12)
-    assert not draw(2, canvas.p, box, 12) and len(bitmaps.made) == 1
+    assert not draw(2, canvas.p, box, 12) and len(bitmaps.made) == 1 and not any(fb)
     assert tuple(bitmaps.made[0][0][:3]) == (299, 56, 299 * 4)
     for _, (x, y, w, h), dst in canvas.images:
         assert 0 <= x < x + w <= 299 and 0 <= y < y + h <= 56 and dst == (x + 38, y + 248, w, h)

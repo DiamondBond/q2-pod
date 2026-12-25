@@ -9,6 +9,7 @@ import struct
 import pytest
 
 from conftest import O
+from test_card_theme import ct, ct_fields  # noqa: F401 (fixtures)
 from test_nav_paint import channels, rgb_of as rgb
 
 N, HALO, BARS, W, ROWS = 1024, 64, 32, 343, 20
@@ -2022,6 +2023,21 @@ def test_a_meter_s_led_is_bright_until_its_400_ms_end(fw, ms, bright):
 
 def same_angle(a, b):
     return abs(math.remainder(a - b, 2 * math.pi)) < 1e-4
+
+
+def test_raised_controls_start_on_the_larger_halo_and_honour_a_saved_style(fw, ct):
+    fw.fn('accent', C.c_int)()  # load the theme before setting its control style
+    ct('raised', C.c_int).value = 1
+    now = Now(fw)
+    assert now.v.style == HALO_STYLE
+    assert struct.unpack('<4i', C.string_at(now.v.art, 16)) == (127, now.v.oy + 22, 120, 120)
+    pen = Pen(fw)
+    paint(fw, now.win, Canvas(fw))
+    _, ring, *shades = pen.marks()
+    assert circle(ring[1][0]) == pytest.approx((187.5, 82, 63))
+    assert rgb(ring[2]['stroke_color']) == 0xffffff
+    assert sum(len(path) for _, path, _ in shades) == HALO
+    assert Now(fw, style=str(SCOPE)).v.style == SCOPE
 
 
 def test_the_halo_rounds_the_art_and_mirrors_64_bars_round_it(fw):
