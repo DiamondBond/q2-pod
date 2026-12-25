@@ -1,12 +1,12 @@
 """Stock's scan of the card and what it stores, music scope, Search kept, Liked Songs and Playlists' rows."""
 from q2emu import *
 
-# Previous then Next in stock Shuffle returns to the track Previous left, not a new random pick.
+# Stock Shuffle draws twice. Previous and Next can then walk both steps without a new draw.
 m=QueueMachine(mode=2); m.mock('pthread_mutex_lock@GLIBC_2.0','pthread_mutex_unlock@GLIBC_2.0')
 m.call(address=syms['mclNextSong'],args=(0,0,0,0),gap=0); m.word(O['MCL_POS'],1)
-m.call(address=syms['mclPrevSong'],args=(0,0,0,0),gap=0); assert m.picks[-1]==0 and m.mcl('MCL_POS')==0
-for want in (1,2):
-    m.call(address=syms['mclNextSong'],args=(0,0,0,0),gap=0); assert m.mcl('MCL_POS')==want
+for key,want in (('Prev',0),('Next',1),('Next',2),('Prev',1),('Prev',0),('Next',1),('Next',2)):
+    m.call(address=syms['mcl'+key+'Song'],args=(0,0,0,0),gap=0); assert m.mcl('MCL_POS')==want
+assert m.picks==[1,1]
 passed()
 # Scan Folders' row click (#254): a tap past stock's tick column on a folder with no folders inside moves to x 0, which
 # ticks; one holding folders opens as it was, and a tap already in the column, or off any row, is never listed.
