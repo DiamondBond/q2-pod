@@ -4,6 +4,7 @@
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Fine lines and small lettering on side covers shimmer less when you scroll slowly through **Cover Flow**.
   - In Classic, covers stay sharper as they move between Cover Flow and **Now Playing** in both Left and Centred.
+  - Card themes can show or hide the **Now Playing** status bar in both Left and Centred while leaving you free to switch layouts. Your saved choices stay the same.
   - **Wi-Fi:** you can now join networks secured with **WPA3** only. WPA2/WPA3 networks still connect with WPA2.
   - In [**Playback → Channels**](https://diamondbond.github.io/q2-pod/guide/#channels), try **Width Mode → Smart** with **Stereo Width** at 110% to widen the sound while keeping the centre level. **Dynamics** brings out the start of drum hits and other short sounds. You can save both choices with an EQ preset or assign either to **Centre + Return**.
   - Choose **Sound Panel** in [**System settings → Controls → Shortcut Gesture**](https://diamondbond.github.io/q2-pod/guide/#settings-controls) to open a pop-up with **Centre + Return**. Tap or use the wheel to switch EQ, Width, Dynamics and Realistic Surround, or hold Centre on EQ to pick a preset.

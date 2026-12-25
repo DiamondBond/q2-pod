@@ -195,9 +195,9 @@ static int card_theme_parse(char *text, unsigned n) {
             else if (line(q, "playing icons keep"))
                 ct.keep_icons = 1;
             else if (line(q, "playing bar off"))
-                ct.bar_lock = 1;
+                ct.bar_lock = NP_LEFT_FULL;
             else if (line(q, "playing bar on"))
-                ct.bar_lock = 2;
+                ct.bar_lock = NP_CENTRED_BAR;
             else
                 card_rule_line(q);
         }
@@ -638,16 +638,11 @@ int card_theme_caps(unsigned *to, unsigned room, const unsigned *s, int what) {
     return 1;
 }
 
-/* A lock selects the layout. Optional `playing bar off|on` locks Show Status Bar on both
- * Left (NP_LEFT_FULL) and Centred (NP_CENTRED_BAR), leaving the other switches to the owner. */
+/* Apply the two locks to the displayed options only. Left saves a hidden bar and Centred a
+ * visible one, so setting just one bit forces the same choice on both layouts. */
 int card_theme_playing(int saved) {
     if (ct.playing) saved = (saved & ~NP_CENTRED) | (ct.playing - 1);
-    if (ct.bar_lock) {
-        if (saved & NP_CENTRED)
-            saved = ct.bar_lock == 2 ? saved | NP_CENTRED_BAR : saved & ~NP_CENTRED_BAR;
-        else
-            saved = ct.bar_lock == 2 ? saved & ~NP_LEFT_FULL : saved | NP_LEFT_FULL;
-    }
+    if (ct.bar_lock) saved = (saved & ~(NP_LEFT_FULL | NP_CENTRED_BAR)) | ct.bar_lock;
     return saved;
 }
 /* A theme made for Left must not rearrange Centred when the listener switches layouts. */

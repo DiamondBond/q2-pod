@@ -828,10 +828,12 @@ a hidden status bar on Left (32). Each layout keeps its own status bar choice wh
 background and the status bar. `np_click` updates the rows only after the write succeeds.
 
 In a card theme's `theme.txt`, `playing lock left` or `playing lock centred` fixes the
-layout while the theme is active. `np_options` applies the last valid lock to the low bit
-only. Pressing the layout row says “Set by theme”. Changing the status bar, button fade
-or background keeps the saved layout. For a default the user can change, an installed
-theme can still use `playing left`, `playing centred` or `playing centred 1.x` on first pick.
+layout while the theme is active. Independently, `playing bar on` or `playing bar off`
+sets the status bar for both layouts. `np_options` applies the last valid line of each
+kind. Pressing a locked row says “Set by theme”. Changes to other rows start from
+`np_saved`, so neither lock overwrites the listener's choices. For a default the user
+can change, an installed theme can still use `playing left`, `playing centred` or
+`playing centred 1.x` on first pick.
 
 A theme opts into Centred pictures, cover masks and control positions with either
 `playing lock centred` or `playing icons keep`. Only `playing icons keep` pins Return,

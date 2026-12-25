@@ -2001,6 +2001,7 @@ def test_from_a_theme_sharing_its_settings_the_line_is_saved_all_the_same(fw, st
                                         ((b'home mark none', b'home full'), [('HOME', 1)]), ((b'home mark dot',), []),
                                         ((b'playing left', b'playing centred 1.x'), [('NPCENTRED', 2)]),
                                         ((b'playing centred', b'playing lock left'), [('NPCENTRED', 1)]),
+                                        ((b'playing centred', b'playing bar off'), [('NPCENTRED', 1)]),
                                         ((b'playing centred', b'playing icons keep', b'playing slide 0 0 375 201'), [('NPCENTRED', 1)]),
                                         ((b'playing lock centred', b'playing left'), [('NPCENTRED', 0)]),
                                         ((b'playing lock centred',), []),

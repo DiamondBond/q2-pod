@@ -15,7 +15,7 @@ from test_coverflow import ART, bgra, decoded, tex_rig
 from test_coverflow import bitmap as cover
 from test_coverflow import rgba as cover_pixels
 from test_language import MB, statfs_free
-from test_nav_display_library import Ui, appearance, button_of, row_of, writes
+from test_nav_display_library import Ui, appearance, button_of, readings, row_of, writes
 from test_nav_display_library import picks as picker
 from test_navigation import clock  # noqa: F401 (fixture)
 from test_nav_loop import Card, Clock, Mounts, logo_poll, toasts
@@ -649,7 +649,29 @@ def test_a_theme_can_lock_only_the_playing_layout(fw, card, mode, saved, page_na
     assert fw.fn('np_options', C.c_int)() == after_bar
 
 
-@pytest.mark.parametrize('line', [b'playing left', b'playing lock', b'playing lock  left', b'playing lock left '])
+@pytest.mark.parametrize('bar, saved', [('off', 16), ('on', 32)])
+def test_a_theme_can_set_the_bar_across_layouts_without_saving_either_bar_choice(fw, card, bar, saved):
+    card.files[DST] = theme_file(b'playing bar ' + bar.encode(), nl=b'\r\n')
+    ui, seen = Ui(fw), toasts(fw)
+    page = appearance(fw, ui, 'Now Playing', THEME=b'%d' % INDEX['modern'], NPCENTRED=b'%d' % saved)
+    assert card.files[TRY] == b'1'
+    for layout in ('Left', 'Centred'):
+        if layout == 'Centred':
+            ui.click(button_of(page.view(), 'Layout'))
+        rows = readings(page.view())
+        assert (rows['Layout'], rows['Show Status Bar']) == (layout, bar.title())
+        ui.click(button_of(page.view(), 'Show Status Bar'))
+        assert seen[-1] == b'Set by theme'
+    assert fw.fn('np_page', C.c_char_p)() == (b'playing_page_bar' if bar == 'on' else b'playing_page_stock')
+    ui.click(button_of(page.view(), 'Fade Buttons'))
+    assert writes(fw) == [('NPCENTRED', saved | 1), ('NPCENTRED', saved | 5)]
+    del card.files[DST]
+    fw.fn('card_theme_load', None)()
+    assert fw.fn('np_options', C.c_int)() == (saved | 5)
+
+
+@pytest.mark.parametrize('line', [b'playing left', b'playing lock', b'playing lock  left', b'playing lock left ',
+                                  b'playing bar', b'playing bar auto', b'playing bar on '])
 def test_a_preset_or_incomplete_lock_leaves_the_layout_alone(fw, card, line):
     card.files[DST] = theme_file(line)
     start(fw, THEME=INDEX['minimal'], NPCENTRED=1)
