@@ -1174,7 +1174,7 @@ def settings_icon(name, data):
 QUIET_ICONS = AUDIT['quiet_icons']
 SETTINGS_SLIDERS = ('systemset/backlight_page.bin', 'playset/balance_page.bin',
                     'playset/maxvol_page.bin', 'playset/bootvol_page.bin')
-# Pages whose init puts an on/off switch in the toolbar (img_bootswitch, img_switch); they keep it.
+# Pages whose init puts an on/off switch in the toolbar (img_bootswitch, img_switch); they keep it. Sleep Timer's holds its list instead (sleep_row.c).
 TOOLBAR_SWITCHES = ('systemset/sleepshutdown_page.bin', 'playset/bootvol_page.bin', 'systemset/screensaver_page.bin')
 # Pages that keep their toolbar under any set: the slider page's is Crossfade's and its own; these two hold buttons or have no switch to move.
 KEEP_TOOLBAR = ('playset/bootvol_page.bin', 'playerjumpinfo_page.bin', 'specfolder_page.bin')
@@ -1318,7 +1318,7 @@ def patch_asset(path, data, g=SET0):  # pragma: no mutate block
             box[1] -= 50
         elif path in NAVBAR_ONLY:  # settings panels and notes keep their size; text ends clear of a top corner
             check(box[1] >= 50, f'{path}: unexpected content under the toolbar')
-            box[1] -= 50 - (g.set_row if path == SLEEP_TIMER and plain else 0)  # under the row its switch moves to
+            box[1] -= 50 - (g.set_row if path == SLEEP_TIMER and plain else 0)  # a row's space above its Custom fields
             if kind in ('label', 'hscroll_label') and corner_inset(g.bar + box[1]):
                 box[2] = min(box[2], 375 - box[0] - corner_x(g.bar + box[1], 0))
     if path in NAVBAR_ONLY:
