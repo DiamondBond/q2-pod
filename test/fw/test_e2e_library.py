@@ -1221,6 +1221,29 @@ def test_restore_previous_queue_keeps_shuffle_draws_history_and_play_next(q2, ot
     assert q.mcl.mode == LIST_PLAY  # Shuffle Songs still puts the original mode back
 
 
+def test_restore_while_walking_back_through_shuffle_songs(q2):
+    q = q2(*music_card())
+    q.update()
+    q.fw.fn('shuffle_menu', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    q.tap('Shuffle Songs')
+    q.play_for(4 * SONG)
+    path = q.opened[-4:]
+    for _ in range(3):
+        q.previous_key()
+    q.play_for(4)
+    assert q.opened[-1] == path[0]
+    before = up_next(q)
+    q.back()
+    q.albums()
+    q.open_album('Second', 'Beta')
+    q.pick('Rise' if title_of(q, path[0]) != 'Rise' else 'Fall')
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert q.opened[-1] == path[0] and q.elapsed() == 4 and up_next(q) == before
+    q.back()
+    q.play_for(3 * SONG - 4)
+    assert q.opened[-4:] == path
+
+
 @pytest.mark.parametrize('previous', [0, 2])
 def test_restore_the_shuffle_buttons_history_pool_and_held_draw(q2, previous):
     q = q2(*music_card())

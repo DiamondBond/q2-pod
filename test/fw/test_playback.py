@@ -36,7 +36,8 @@ class State(C.Structure):
                 fields('saved_pos saved_sum saved_queue', C.c_uint) + fields('next_valid next_value') +
                 fields('next_pos resume_key resume_pos', C.c_uint) + fields('order cycle', C.POINTER(Entry)) +
                 fields('groups ranks', C.POINTER(C.c_ushort)) + fields('seen', C.POINTER(C.c_ubyte)) +
-                fields('history', C.POINTER(C.c_uint)) + fields('poll_stamp snap_at', C.c_uint) + fields('added'))
+                fields('history', C.POINTER(C.c_uint)) + fields('poll_stamp snap_at', C.c_uint) + fields('added') +
+                fields('ahead', C.c_uint))
 
 
 class Player:
@@ -1015,6 +1016,20 @@ def test_previous_twice_after_leaving_shuffle(player, order, steps, first, back,
         assert player.prev() == 0 and player.mcl.pos == expected
     assert player.up_next()[:len(after)] == after
     assert player.run(len(after)) == after
+
+
+def test_repeat_all_can_retrace_two_visits_to_the_same_rows_across_a_shuffle_change(player):
+    player.load([player.song(b'/m/%d.flac' % i, track=i + 1) for i in range(3)])
+    assert player.set(0, 1) and player.set(1, REPEAT_ALL)
+    for i in range(3):
+        player.s.order[i].index = i
+        player.s.cycle[i].index = (i + 1) % 3
+    assert player.run(4) == [1, 2, 1, 2] and player.set(0, 0)
+    upcoming = player.up_next()
+    for expected in (1, 2, 1, 0):
+        assert player.prev() == 0 and player.mcl.pos == expected
+    assert player.up_next() == [1, 2, 1, 2] + upcoming
+    assert player.run(4) == [1, 2, 1, 2] and player.up_next() == upcoming
 
 
 def test_previous_at_a_rounds_start_leaves_no_song_behind(player):
@@ -2694,6 +2709,39 @@ def test_a_queue_growing_past_999_keeps_the_addition_and_play_order(fw, saved, n
     assert saved.s.added
 
 
+@pytest.mark.parametrize('n', [9, 1000])
+def test_restart_part_way_back_through_repeat_all_history(fw, saved, n):
+    rows = full_queue(saved, n)
+    saved.s.npend = 0
+    queue_insert(fw, saved, [rows[7]], 0)
+    start = saved.mcl.pos
+    path = saved.run(3)
+    after = saved.up_next()
+    for _ in path:
+        assert saved.prev() == 0
+    saved.sec = 22
+    saved.save()
+    assert restore(saved) == start and saved.s.resume_elapsed == 22
+    assert saved.s.ahead == len(path) and saved.up_next() == (path + after)[:64]
+    assert saved.run(3) == path and saved.up_next() == after
+
+
+@pytest.mark.parametrize('gone', [0, 1, 2, 3])
+def test_a_missing_song_on_the_return_trip_is_skipped_at_restart(fw, saved, gone):
+    rows = full_queue(saved)
+    saved.s.npend = 0
+    heard = [saved.mcl.pos] + saved.run(3)
+    for _ in range(3):
+        assert saved.prev() == 0
+    saved.checkpoint(27)
+    route = [rows[i] for i in heard]
+    lost = paths([route.pop(gone)])[0]
+    fw.mock('fw_access', lambda path, *_: -1 if C.string_at(path) == lost else 0)
+    assert restore(saved) >= 0 and saved.s.resume_elapsed == (27 if gone else 0)
+    returned = [saved.mcl.pos] + saved.run(2)
+    assert [saved.deques[saved.handle][i] for i in returned] == route
+
+
 def test_an_edited_library_queue_saves_its_progress_without_rewriting_the_paths(fw, saved):
     rows = full_queue(saved, 1050)
     saved.s.npend = 0
@@ -3499,6 +3547,23 @@ def test_a_list_as_long_as_a_save_writes_restores_and_one_longer_is_refused(save
     assert restore(saved) == -7
 
 
+@pytest.mark.parametrize('bad', ['depth', 'playing', 'last'])
+def test_a_return_trip_must_match_its_history_and_order(saved, bad):
+    full_queue(saved)
+    assert saved.prev() == 0
+    saved.checkpoint(17)
+    h = snapshot(saved.queue_file())
+    assert h['cursor'] >> 16 == 1
+    if bad == 'depth':
+        h['cursor'] |= h['hn'] << 16
+    elif bad == 'playing':
+        h['pos'] = (h['pos'] + 1) % h['n']
+    else:
+        h['history'][-1] = (h['history'][-1] + 1) % h['n']
+    saved.disk.files[QUEUE_FILE] = packed(h)
+    assert restore(saved) == -7
+
+
 @pytest.mark.parametrize('mode, last', [('shuffle', 4), ('repeat', 5), ('folder', 1)])
 def test_the_last_of_each_mode_a_save_writes_restores(saved, mode, last):
     h = whole(saved)
@@ -3808,6 +3873,7 @@ def test_a_change_of_order_inside_the_5_s_saves_at_once(skips, change):
         skips.after(1)
     if change == 'previous_moves_back':
         skips.skip()  # the new round, saved at once
+        assert skips.set(1, ONE_PASS)  # outside Repeat All, Previous still changes the order
         skips.after(1000)
         order, saved = skips.order(), len(skips.snapshots())
         assert skips.prev() >= 0

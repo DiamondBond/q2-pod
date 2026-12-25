@@ -59,6 +59,7 @@ typedef struct {
     unsigned *history;
     unsigned poll_stamp, snap_at; /* snap_at: the last snapshot write's (playback_poll) */
     int added;                    /* Play Next or Add to Queue, until another list loads */
+    unsigned ahead;               /* history[hn..hn+ahead): the way back to cursor */
 } playback;
 static playback s __attribute__((section(".scratch")));
 /* Each queue entry's identity (its path's hash and CUE start) as the last rebuild took the queue,
@@ -490,7 +491,7 @@ static void release(void) {
     up_next_changed();
     s.next_valid = 0;
     release_tables(&s, &ids);
-    s.n = s.hn = s.cursor = s.npend = 0;
+    s.n = s.hn = s.ahead = s.cursor = s.npend = 0;
     s.resume_key = s.resume_pending = s.resume_wait = s.save_failed = 0;
     unlink(QUEUE_FILE);
     unlink(CHECKPOINT_FILE); /* or it would fit the same queue picked again at the same row */
@@ -637,7 +638,7 @@ static int group_queue(void *q, int keep) {
         return 0;
     }
     s.n = n;
-    if (!keep) s.hn = 0;
+    if (!keep) s.hn = s.ahead = 0;
     /* Shuffle Songs needs groups only for group repeat. Otherwise borrow both empty orders
      * for the group lookup and the records. Only modes that keep track order need a sort. */
     queue_row *rows = grouped ? (void *)s.cycle : 0;
@@ -663,6 +664,16 @@ static int group_queue(void *q, int keep) {
 static unsigned order_find(unsigned i, unsigned x) {
     while (i < s.n && s.order[i].index != x) ++i;
     return i;
+}
+/* A pick, edit or mode change starts from the song we're hearing. The entries we walked
+ * back over are available again in the new order. Do this before edits remap the indices. */
+static void leave_history(void) {
+    if (!s.ahead) return;
+    while (s.ahead) s.seen[s.history[s.hn + --s.ahead]] = 0;
+    unsigned at = s.history[s.hn - 1];
+    s.seen[at] = 1;
+    s.cursor = order_find(0, at);
+    s.next_valid = 0;
 }
 /* Order entry i moves back to place to, the entries from to on one place later. */
 static void move_back(unsigned i, unsigned to) {
@@ -753,6 +764,7 @@ static int follow_queue(void) {
     unsigned m = queue() ? deque_size(queue()) : 0, j = 0, k = 0;
     if (m == s.n) return 0;
     if (pthread_self() != ui_thread) return 1;
+    leave_history();
     close_preload();
     /* Either rebuild replaces ids. Reuse each slot as soon as its old key is consumed. */
     unsigned *map = m < s.n ? ids : 0;
@@ -796,6 +808,7 @@ int playback_option(int kind) {
 static int set_option(int kind, int value, int keep_stock) {
     if (kind < 0 || kind > 2 || value < 0 || value >= (kind == 0 ? 5 : kind == 1 ? 6 : 2)) return 0;
     if (s.active && playback_option(kind) == value) return 1;
+    leave_history();
     if (!s.active) {
         /* Start with both settings in place. An ordered rebuild before enabling Shuffle
          * would mark every row before the playing one as already played. */
@@ -905,7 +918,9 @@ static unsigned upcoming(unsigned *out, unsigned max) {
     unsigned at = (unsigned)M(MCL_POS), k = 0;
     if (!s.active || at >= s.n) return 0;
     int category = category_repeat();
-    /* Play Next's list first, in order; the order walk below skips its members */
+    k = s.ahead < max ? s.ahead : max;
+    if (k) memcpy(out, s.history + s.hn, k * sizeof *out);
+    /* Play Next's list follows the return trip; the order walk below skips its members. */
     for (unsigned j = 0; j < s.npend && k < max; ++j) {
         unsigned x = s.pend[j];
         if (!category || s.groups[x] == s.groups[at]) out[k++] = x;
@@ -962,6 +977,13 @@ static void play_now(unsigned next) {
  * once more, as under Repeat All; skipping it needs upcoming and the preload to agree */
 static void commit(unsigned next, int replay) {
     s.resume_key = s.resume_pending = 0;
+    if (s.ahead && s.history[s.hn] == next) {
+        ++s.hn;
+        --s.ahead;
+        s.next_valid = 0;
+        if (s.dirty != 1) s.dirty = 2;
+        return;
+    }
     if (pend_take(next)) play_now(next);
     unsigned i = order_find(s.cursor + 1, next), from = s.cursor + 1;
     if ((i == s.n || s.seen[next]) && !replay) {
@@ -1005,6 +1027,7 @@ int ringnav_start_queue(int at) {
     }
     if (s.active && x < s.n && x != (unsigned)M(MCL_POS) && queue() && deque_size(queue()) == s.n) {
         close_preload();
+        leave_history();
         if (s.shuffle == 1 && pend_find(x) == s.npend) play_now(x);
         commit(x, 0);
     }
@@ -1022,7 +1045,7 @@ static int keep_drawn(void) {
         if (rec_id(deque_at(queue(), i)) != ids[i]) return 0;
     memset(s.seen, 0, s.n * sizeof *s.seen);
     s.seen[at] = 1;
-    s.cursor = s.hn = 0;
+    s.cursor = s.hn = s.ahead = 0;
     history(at);
     s.next_valid = 0;
     s.dirty = 1;
@@ -1212,28 +1235,24 @@ int ringnav_prev(void) {
     s.hn -= !gone;
     unsigned at = s.history[s.hn - 1];
     close_preload();
-    /* The track left is unplayed again, so Next comes back to it rather than skipping it. */
     unsigned left = (unsigned)M(MCL_POS);
-    if (left < s.n) s.seen[left] = 0;
     M(MCL_POS) = (int)at;
-    unsigned i = order_find(0, at);
-    /* Played before this order was drawn (the last round, a Shuffle or Repeat change), it can lie
-     * past the track left: it moves just ahead of it, so Next comes back there. Leave the last
-     * song at the end only when wrapping the ordered round would itself return to that track. */
-    int wrap = !s.shuffle && s.repeat == 5 && !s.cursor && i + 1 == s.n && !gone;
-    for (unsigned j = 0; wrap && j < s.n; ++j)
-        if (s.seen[j] || s.order[j].index != s.cycle[j].index) wrap = 0;
-    if (wrap) {
-        /* Back in a completed round. Earlier songs belong to the next cycle unless
-         * another Previous puts them back in the path to the track left. */
-        memset(s.seen, 1, s.n);
-    } else if (i < s.n && i > s.cursor) {
-        move_back(i, s.cursor);
-        i = s.cursor;
-        s.dirty = 1; /* the order changed: saved at once */
+    if (s.repeat == 5 && !gone) {
+        /* Repeat All can visit a row more than once across rounds. Keep both orders at
+         * the point we left and walk the history in either direction, as in stock Shuffle. */
+        ++s.ahead;
+    } else {
+        if (!gone) s.seen[left] = 0;
+        unsigned i = order_find(0, at);
+        /* A change of order can put the previous entry past the track left. */
+        if (i < s.n && i > s.cursor) {
+            move_back(i, s.cursor);
+            i = s.cursor;
+            s.dirty = 1;
+        }
+        if (i < s.n) s.cursor = i;
+        s.seen[at] = 1;
     }
-    if (i < s.n) s.cursor = i;
-    s.seen[at] = 1;
     s.next_valid = 0;
     if (s.dirty != 1) s.dirty = 2; /* the place alone: playback_poll may hold it */
     return mclStartPlayer();
@@ -1413,6 +1432,7 @@ int playback_group_skip(int forward) {
     if (!s.active && !playback_set(2, s.folder)) return 0;
     unsigned at = (unsigned)M(MCL_POS), next = s.n;
     if (at >= s.n) return 0;
+    leave_history();
     unsigned group = s.groups[at];
     if (forward) {
         for (unsigned i = s.cursor + 1; i < s.n; ++i)
@@ -1503,6 +1523,7 @@ void playback_insert(unsigned at, unsigned n, int next) {
         return;
     }
     /* Remap occurrences before grouping is recomputed. */
+    leave_history();
     unsigned char *seen = n <= QUEUE_LIMIT - s.n ? calloc(s.n + n + 1, sizeof *seen) : 0;
     if (!seen) {
         playback_clear();
@@ -1647,6 +1668,7 @@ int playback_move(unsigned from) {
     unsigned pos = (unsigned)M(MCL_POS);
     if (!s.active || !q || deque_size(q) != s.n || pos >= s.n || from >= s.n || from == pos)
         return -1;
+    leave_history();
     close_preload();
     s.next_valid = 0;
     s.dirty = 1;
@@ -1677,18 +1699,29 @@ typedef struct {
     checkpoint place;
     unsigned cursor, hn, history[];
 } traversal;
+/* A queue index fits in 16 bits. During a Repeat All walk, the upper half of cursor
+ * counts the history entries ahead of the playing one. The last leads back to the order. */
+static unsigned saved_cursor(void) { return s.cursor | (s.ahead << 16); }
+static int saved_place(const snapshot *h, const unsigned *order, unsigned pos, unsigned cursor,
+                       const unsigned *played, unsigned hn) {
+    unsigned i = cursor & 0xffff, ahead = cursor >> 16;
+    if (i >= h->n) return 0;
+    if (!ahead) return order[i] == pos;
+    return (h->version == 3 || h->version == 5) && h->repeat == 5 && ahead < hn &&
+           played[hn - ahead - 1] == pos && played[hn - 1] == order[i];
+}
 static unsigned traversal_size(unsigned n, unsigned hn) {
     return sizeof(traversal) + 4 * hn + (n + 7) / 8;
 }
 static int save_traversal(checkpoint c) {
-    unsigned size = traversal_size(s.n, s.hn);
+    unsigned size = traversal_size(s.n, s.hn + s.ahead);
     traversal *t = calloc(size, 1);
     if (!t) return 0;
     t->place = c;
-    t->cursor = s.cursor;
-    t->hn = s.hn;
-    memcpy(t->history, s.history, s.hn * 4);
-    unsigned char *bits = (unsigned char *)(t->history + s.hn);
+    t->cursor = saved_cursor();
+    t->hn = s.hn + s.ahead;
+    memcpy(t->history, s.history, t->hn * 4);
+    unsigned char *bits = (unsigned char *)(t->history + t->hn);
     for (unsigned i = 0; i < s.n; ++i)
         if (s.seen[i]) bits[i / 8] |= 1u << (i % 8);
     t->place.checksum = hash_bytes(FNV_SEED, (unsigned char *)t + 4, size - 4);
@@ -1717,8 +1750,8 @@ static traversal *read_traversal(snapshot *h, unsigned *indices) {
     int ok = !ferror(f);
     if (fclose(f)) ok = 0;
     ok = ok && t && t->hn <= HISTORY_LIMIT && size == traversal_size(h->n, t->hn) &&
-         t->place.snapshot == h->checksum && t->place.elapsed <= 0x7fffffff && t->cursor < h->n &&
-         indices[t->cursor] == t->place.pos &&
+         t->place.snapshot == h->checksum && t->place.elapsed <= 0x7fffffff &&
+         saved_place(h, indices, t->place.pos, t->cursor, t->history, t->hn) &&
          hash_bytes(FNV_SEED, (unsigned char *)t + 4, size - 4) == t->place.checksum;
     for (unsigned i = 0; ok && i < t->hn; ++i)
         if (t->history[i] >= h->n) ok = 0;
@@ -1765,7 +1798,7 @@ static void plain_next(void) {
 static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigned type,
                           unsigned pos, int sec, unsigned *sum) {
     int plain = !s.active;
-    unsigned hn = plain ? 0 : s.hn, npend = s.npend;
+    unsigned hn = plain ? 0 : s.hn + s.ahead, npend = s.npend;
     unsigned base = sizeof(snapshot) + (n * (n > SAVE_BATCH ? 4 : 3) + hn + npend) * 4;
     unsigned size = base;
     for (unsigned i = 0; i < n; ++i) {
@@ -1791,7 +1824,7 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
                    plain ? 0 : (unsigned)s.shuffle,
                    plain ? 2 : (unsigned)s.repeat,
                    plain ? 0 : (unsigned)s.folder,
-                   plain ? pos : s.cursor,
+                   plain ? pos : saved_cursor(),
                    hn,
                    npend,
                    type };
@@ -2194,7 +2227,7 @@ static int restore_snapshot(void *out, remembered *back) {
     ok = ok && (list < 0 || h.type == PLAYLIST_QUEUE) && (!back || back->checksum == h.checksum);
     int large = h.version >= 5, plain = h.version == 4 || h.version == 6;
     ok = ok && local_class(h.type) && h.n && h.n <= QUEUE_LIMIT && large == (h.n > SAVE_BATCH) &&
-         h.pos < h.n && h.cursor < h.n && h.hn <= HISTORY_LIMIT &&
+         h.pos < h.n && (h.cursor & 0xffff) < h.n && h.hn <= HISTORY_LIMIT &&
          (h.version == 2 ? run <= h.n && run_end <= h.n && (!run || run <= run_end)
                          : h.npend <= (plain ? 1u : PEND_LIMIT)) &&
          h.shuffle < 5 && h.repeat < 6 && h.folder < 2 && h.elapsed <= 0x7fffffff;
@@ -2237,8 +2270,8 @@ static int restore_snapshot(void *out, remembered *back) {
         for (unsigned i = 0; i < h.n; ++i)
             if (map[indices[cycle * h.n + i]]++) ok = 0;
     }
-    if (ok && indices[h.cursor] != h.pos) ok = 0;
     unsigned *played = ok ? indices + h.n * 3 : 0, *pending = ok ? played + h.hn : 0;
+    if (ok && !saved_place(&h, indices, h.pos, h.cursor, played, h.hn)) ok = 0;
     void *q = 0;
     if (ok) {
         /* Home passes a new song deque (V1.39, 0x538770). Leave an already populated list
@@ -2260,8 +2293,10 @@ static int restore_snapshot(void *out, remembered *back) {
     }
     int result = -1;
     if (ok) {
-        unsigned pos = map[h.pos];
+        unsigned pos = map[h.pos], ahead = h.cursor >> 16;
+        h.cursor &= 0xffff;
         if (pos == ~0u) {
+            while (ahead && pos == ~0u) pos = map[played[h.hn - ahead--]];
             for (unsigned i = h.cursor; i < h.n && pos == ~0u; ++i) pos = map[indices[i]];
             if (pos == ~0u) pos = 0;
             h.elapsed = 0;
@@ -2285,13 +2320,16 @@ static int restore_snapshot(void *out, remembered *back) {
             for (unsigned i = 0; i < h.n; ++i)
                 if (map[indices[h.n + i]] != ~0u)
                     s.cycle[k++] = (entry){ .index = map[indices[h.n + i]] };
-            for (unsigned i = 0; i < h.hn; ++i)
+            for (unsigned i = 0; i < h.hn - ahead; ++i)
                 if (map[played[i]] != ~0u) history(map[played[i]]);
             if (!s.hn || s.history[s.hn - 1] != pos) history(pos);
+            for (unsigned i = h.hn - ahead; i < h.hn; ++i)
+                if (map[played[i]] != ~0u) s.history[s.hn + s.ahead++] = map[played[i]];
             for (unsigned i = 0; i < h.n; ++i)
                 if (map[i] != ~0u) s.seen[map[i]] = indices[h.n * 2 + i] != 0;
-            s.seen[pos] = 1;
-            unsigned found = order_find(0, pos);
+            unsigned latest = s.history[s.hn + s.ahead - 1];
+            s.seen[latest] = 1;
+            unsigned found = order_find(0, latest);
             if (found < s.n) s.cursor = found;
             s.npend = 0;
             if (h.version == 2) {
@@ -2461,9 +2499,11 @@ int playback_held(void) { return playback_stock_shuffle() ? shuffle_next(0) : -1
  * next round; under the Shuffle button heard's count, from 1 again past N; at, its queue index,
  * otherwise. */
 unsigned playback_place(unsigned at) {
-    if (s.active)
-        return s.shuffle && at < s.n && s.cursor < s.n && s.order[s.cursor].index == at ? s.cursor
-                                                                                        : at;
+    if (s.active) {
+        if (!s.shuffle || at >= s.n || s.cursor >= s.n) return at;
+        if (s.ahead && s.history[s.hn - 1] == at) return (s.cursor + s.n - s.ahead % s.n) % s.n;
+        return s.order[s.cursor].index == at ? s.cursor : at;
+    }
     heard_step();
     return heard.n && at == heard.idx[heard.n - 1] ? (heard.count - 1) % heard.size : at;
 }
