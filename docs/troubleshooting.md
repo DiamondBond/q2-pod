@@ -16,7 +16,7 @@ If the error persists, try the [install steps](setup.md#1-install-q2-pod) with a
 
 ## Music and artwork
 
-**My music is on the card but missing from Songs.** Look in **Folder** first. If the files are there, run **Library → Update Library → Scan music now**. A large card can show **No.0** while the player reads the folders. If the scan finishes and a whole folder is missing, check it and its parent folders for [`database.ignore`](library.md). If changed tags still don't appear, try **Update Library → Full scan**.
+**My music is on the card but missing from Songs.** Look in **Folder** first. If the files are there, run **Library → Update Library → Scan music now**. On a large card, the first scan may show **Reading folders…** for a while before it counts songs. If the scan finishes and a whole folder is missing, check it and its parent folders for [`database.ignore`](library.md). If changed tags still don't appear, try **Update Library → Full scan**.
 
 **One album appears twice.** Check that the tracks have the same Album and Album Artist tags. [Correct the tags](https://diamondbond.github.io/q2-pod/guide/#tagging), then scan again.
 

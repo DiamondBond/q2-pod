@@ -54,7 +54,7 @@ static const char *const tips[][2] = {
     { N_("Hold the heart"), N_("On Now Playing: rate the song, 0 to 5 hearts.") },
     { N_("Highlight Library on Home"), N_("Hold Play/Pause to open Update Library.") },
     { N_("Shortcut or Pinned App on Home"), N_("Highlight it and hold Play/Pause to change it.") },
-    { N_("Pull the Library list down"), N_("Search. In the Classic themes, select Search.") },
+    { N_("Library → Search"), N_("Open with Centre to type with the wheel.") },
     { N_("Swipe down from the top"), N_("Quick Settings. Hold Play/Pause there: volume.") },
     { N_("Push Centre two times"), N_("Screen off. On Now Playing, push one time.") },
     { N_("Controls → Volume Guard"), N_("Turn on: a brush in a pocket keeps the volume.") },
