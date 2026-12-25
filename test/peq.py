@@ -251,6 +251,19 @@ def dsp_check(lib):
     reference = process(lib, b, tone)[10000:]
     fade = [1 - (1 - 10**(-6/20)) * min(i + 1, 960) / 960 for i in range(10000)]
     assert max(abs(x - r*f) for x, r, f in zip(after, reference, fade)) < 1e-6
+    # A treble cut's state in a new bass cut used to ring above full scale, even into silence.
+    treble = parse(lib, 'Filter: ON PK Fc 8500 Hz Gain -8 dB Q 3')
+    bass = parse(lib, 'Filter: ON PK Fc 50 Hz Gain -4 dB Q 2')
+    for rate in (44100, 48000, 96000, 384000):
+        high_tone = [.25*math.cos(math.tau*8500*i/rate) for i in range(1024)]
+        for d in (a, b):
+            lib.peq_reset(C.byref(d), rate, 1, C.byref(treble))
+            process(lib, d, high_tone)
+        assert lib.peq_update(C.byref(a), C.byref(bass))
+        silence = [0.] * (a.ramp_length * 2)
+        tail, old = process(lib, a, silence), process(lib, b, silence)
+        assert max(abs(y - x*max(0, 1 - (i+1)/a.ramp_length))
+                   for i, (y, x) in enumerate(zip(tail, old))) < 1e-6
     # A band switched off mid-play drains its carried memory before it is skipped, then passes x through.
     p = parse(lib, 'Filter: ON PK Fc 100 Hz Gain 6 dB Q 1'); p.automatic = 2  # 0 dB picked, as below
     lib.peq_reset(C.byref(a), 48000, 1, C.byref(p))

@@ -7,6 +7,7 @@
   - Picking another song in the same large list reuses the saved queue. If space is low, the new song still plays and **Restore Previous Queue** may be unavailable.
   - **Save Queue as Playlist** tells you the 500-song limit if your queue is too long. Your queue stays intact.
   - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
+  - Switching EQ presets during playback no longer makes a brief loud thump when a bass filter replaces a treble filter.
   - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.

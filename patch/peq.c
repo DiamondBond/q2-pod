@@ -648,13 +648,18 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
             d->next = d->pending;
             d->waiting = 0;
             d->ramp = d->ramp_length;
-            /* Carry filter memory over so unchanged bands and preamp-only edits crossfade without a
-             * transient. */
-            if (!d->current.bypass) memcpy(d->next.z, d->current.z, sizeof(d->next.z));
-            /* Bands dropped from the end still run until their carried memory drains. */
-            for (int b = d->next.used; b < d->current.used; ++b)
-                for (int ch = 0; ch < PEQ_CHANNELS; ++ch)
-                    if (d->next.z[ch][b][0] || d->next.z[ch][b][1]) d->next.used = b + 1;
+            /* A transposed biquad's memory belongs to its coefficients. A new bass
+             * filter can ring loudly on a treble filter's state. Keep unchanged
+             * bands warm and let removed bands drain through the identity. */
+            for (int b = 0; !d->current.bypass && b < d->current.used; ++b) {
+                const peq_coeff *c = &d->next.c[b];
+                if (!identity(c) && memcmp(c, &d->current.c[b], sizeof *c)) continue;
+                for (int ch = 0; ch < d->channels; ++ch) {
+                    double *z = d->current.z[ch][b];
+                    memcpy(d->next.z[ch][b], z, sizeof d->next.z[ch][b]);
+                    if (b >= d->next.used && (z[0] || z[1])) d->next.used = b + 1;
+                }
+            }
             nn = live(&d->next, nxt);
         }
         for (int ch = 0; ch < d->channels; ++ch, ++audio) {

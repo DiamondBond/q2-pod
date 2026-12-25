@@ -1390,6 +1390,8 @@ Checks in `test/patch.py`: the row from each saved value and its place at the li
 
 ## Parametric EQ
 
+During the 20 ms preset change, `peq_process` carries a band’s filter memory only when its coefficients match or the band is draining through the identity. A replacement filter starts at rest while the old one fades out. This prevents a treble filter’s state from exciting a low-frequency resonance and keeps preamp-only edits continuous.
+
 **Preset output settings.** In **Advanced → Presets → Save editor preset**, Output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics edit `ui.candidate`. **Update** writes the loaded file after confirmation. A Manual slot saves a copy. The draft takes the choices only on a successful save. The editor distinguishes built-ins from files with the same name for Update, Rename and Preamp.
 
 The last six bytes of the 992-byte `peq_preset` hold `width_mode`, `dynamics`, `output_gain`, `width`, `crossfeed` and `surround`, in that order. Each is zero for **Keep current** or the Playback value plus one. The first two reuse the zero high bytes of the old little-endian `automatic` word. Width and Surround reuse the high bytes of gain and Crossfeed. An older preset thus leaves later choices alone. Stock presets and text imports start with all six zero. Firmware that reads all four bytes of `automatic` rejects presets with an explicit Smart Width or Dynamics choice. Text export carries only the EQ. A preset can store both headphone effects and which one is paused.
