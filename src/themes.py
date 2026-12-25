@@ -23,13 +23,15 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "vinyl-shelf after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
     "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
-    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var carbon after".split(),
+    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var vinyl-shelf carbon after".split(),
 }
+# The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
+needs = {"vinyl-shelf": "2.1.0"}
 captions = {
     "minimal": "Fine lettering and a small dot beside the selected row.",
     "modern": "A solid selection bar, coloured icons and square album covers.",
@@ -74,6 +76,22 @@ captions = {
     "luminous-var-molten": "White lettering and a bright orange record on deep copper.",
     "luminous-var-sunlit": "Brown lettering and gold accents on ivory.",
     "luminous-var-solar": "Black lettering and a vivid yellow record on amber.",
+    "vinyl-shelf-oak": "A black record behind the cover on an oak shelf, against a warm linen wall.",
+    "vinyl-shelf-vienna": "A champagne gold record on a brass shelf, against burgundy panelling.",
+    "vinyl-shelf-bluenote": "A dark record on a brass shelf, against navy slats.",
+    "vinyl-shelf-sage": "A cream record on a light oak shelf, against sage panelling.",
+    "vinyl-shelf-city": "A mint record on a teal shelf, against a cream wall.",
+    "vinyl-shelf-sakura": "A pink record on a dusty rose shelf, against a soft blush wall.",
+    "vinyl-shelf-chrome": "An ice-blue CD on a metal rail, against aluminium panels.",
+    "vinyl-shelf-walnut": "An amber record on a dark shelf, against walnut planks.",
+    "vinyl-shelf-brick": "An amber record on a warm wooden shelf, against dark brick.",
+    "vinyl-shelf-rock": "A vermilion record on a steel shelf, against corrugated metal.",
+    "vinyl-shelf-midnight": "A magenta record against purple acoustic hexagons.",
+    "vinyl-shelf-acid": "An acid green record against concrete slabs.",
+    "vinyl-shelf-bauhaus": "An ochre yellow record on a black shelf, against a concrete grey wall.",
+    "vinyl-shelf-mist": "A white record on a frosted shelf, against an ice-blue wall.",
+    "vinyl-shelf-bamboo": "A jade record on a bamboo shelf, against dark green shoji rails.",
+    "vinyl-shelf-noir": "A silver record against slate Venetian blinds.",
     "unix-summer": "A sage title bar, clay accents and a miniature ASCII Q2.",
     "unix-cumulus": "Clouds and roses behind a pine green terminal.",
     "unix-shore": "A warm grey desktop with six muted colour swatches.",
@@ -194,9 +212,9 @@ def cards(key):
             if looks:
                 if url in releases:
                     count = "both" if len(looks) == 2 else f"all {len(looks)}"
-                    one = f'One {escape(name)} download includes {count} variants. Requires Q2 Pod 2.0.8 or later.'
+                    one = f'One {escape(name)} download includes {count} variants. Requires Q2 Pod {needs.get(key, "2.0.8")} or later.'
                 else:
-                    one = f'All {len(looks)} variants will be available in one {escape(name)} download for Q2 Pod 2.0.8.'
+                    one = f'All {len(looks)} variants will be available in one {escape(name)} download for Q2 Pod {needs.get(key, "2.0.8")}.'
                 one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → Variant</b>.'
                 package = f'<div class="package"><p>{one}</p>{link}</div>'
             elif link:
