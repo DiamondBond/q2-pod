@@ -276,19 +276,41 @@ def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):
     assert p.labels(3) == ['Surround', 'On'] and not fw.calls('write_int_config')
 
 
-def test_hold_return_closes_the_panel_before_it_opens_now_playing(fw, stand_in):
+@pytest.mark.parametrize('result', ['open', 'back', 'home', 'refused', 'empty'])
+def test_hold_return_closes_the_panel_and_acts_on_the_page_below(fw, st, stand_in, result):
     """Left open underneath, the panel kept the compared EQ level, so an EQ that read Off stayed turned down."""
     p = Panel(fw, EQ_3)
-    p.caller.name = 'album_page'
+    home = p.window('home_page', top=False)
+    if result in ('back', 'home'):
+        album = p.window('album_page', top=False)
+        p.wm.children[:] = [home, album, p.caller, p.dialog]
+        if result == 'back':
+            st('np_origin', C.c_void_p).value = album.addr
+    else:
+        p.caller.name = 'album_page'
+        p.wm.children[:] = [home, p.caller, p.dialog]
     hold = Hold(fw, p, stand_in)
     p.click(0)
     assert p.card.state().hold == 1
 
     def close(wm, w, *_):
-        node = p.nodes[w]
-        p.wm.children.remove(node)
-        p.fire(node, O['EVT_DESTROY'])
+        if result == 'refused':
+            return 1
+        p.wm.children.remove(p.nodes[w])
+        if result == 'empty':
+            p.wm.children.clear()
+        return 0
 
     fw.mock('window_manager_close_window_force', close)
-    fw.mock('window_manager_get_top_window', lambda *_: p.wm.children[-1].addr)
-    assert hold() == ['album_page', 'playing_page'] and p.card.state().hold == 0
+    fw.mock('window_manager_get_top_window', lambda *_: p.wm.children[-1].addr if p.wm.children else 0)
+    pages = hold()
+    if result == 'refused':
+        assert pages[-1] == 'sortselect_dialog' and p.card.state().hold == 1 and not hold.opened
+        return
+    p.fire(p.dialog, O['EVT_DESTROY'])  # stock removes the child, then destroys it on idle
+    assert p.card.state().hold == 0
+    assert pages == {'open': ['home_page', 'album_page', 'playing_page'], 'back': ['home_page', 'album_page'],
+                     'home': ['home_page'], 'empty': []}[result]
+    assert bool(hold.opened) == (result == 'open')
+    assert bool(fw.calls('navigator_back')) == (result == 'back')
+    assert bool(fw.calls('navigator_back_to_home')) == (result == 'home')
