@@ -2805,10 +2805,17 @@ int main(void) {
     float gains[10]; /* stock's graphic EQ array */
     struct { float *gain; int channel; } ext = {gains, 1};
     peq_preset second = active(-3, -4);
+    /* A volume change between saving a preset and its gain command must not reset the filter. */
+    command_thread = 1;
+    assert(negotiate(&af, &in) == 1 && !memcmp(&s->preset, &first, sizeof(first)));
+    command_thread = 0;
     assert(af.control(&af, 0x40001d00, &ext) == 1 && !memcmp(&s->preset, &first, sizeof(first)));
     same(&af, &ref, 48000, 2);
     ext.channel = 0;
     assert(af.control(&af, 0x40001d00, &ext) == 1 && !memcmp(&s->preset, &second, sizeof(second)));
+    command_thread = 1;
+    assert(negotiate(&af, &in) == 1 && s->dsp.waiting); /* the pending edit survives too */
+    command_thread = 0;
     assert(peq_update(&ref, &second));
     for (int i = 0; i < 4; ++i) same(&af, &ref, 48000, 2); /* through the crossfade */
     /* An unchanged or unreadable active file keeps the current filter. */

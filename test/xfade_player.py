@@ -77,11 +77,13 @@ def written_pts(u, address, size, _):
     ret_d(pts[0])
     u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 u.hook_add(UC_HOOK_CODE, written_pts, begin=WRITTEN_PTS, end=WRITTEN_PTS)
-def main_thread(u, intno, _):
-    """gettid and getpid, the filter's only syscalls here, answer alike."""
-    assert u.reg_read(UC_MIPS_REG_V0) in (4222, 4020)
-    u.reg_write(UC_MIPS_REG_V0, 1)
-u.hook_add(UC_HOOK_INTR, main_thread)
+tid = 1
+def thread_id(u, intno, _):
+    """Only the main thread has gettid equal to getpid."""
+    nr = u.reg_read(UC_MIPS_REG_V0)
+    assert intno == 17 and nr in (4222, 4020)
+    u.reg_write(UC_MIPS_REG_V0, tid if nr == 4222 else 1)
+u.hook_add(UC_HOOK_INTR, thread_id)
 
 
 def track(rate, nch=2):
@@ -387,6 +389,15 @@ af = track(48000)
 for n in range(0, 10 * 48000, 1024):
     k, got = block(af, 1024, n, 1.0, 48000)
     assert k == 1024 and got[0] == (float(n), 1.0)
+# Volume renegotiates the sample format on the command thread. Only a new track resets the filter.
+setup = r(af + 16)
+before = bytes(u.mem_read(setup, sizes[setup]))
+tid = 2
+w(DATA, 0, 0, 48000, 2, 2, 2)
+assert call(r(af + 4), af, 0x10000100, DATA) == 0 and (r(DATA + 16), r(DATA + 20)) == (0x1d, 4)
+assert u.mem_read(setup, sizes[setup]) == before
+tid = 1
+assert call(r(af + 4), af, 0x10000100, DATA) == 1 and u.mem_read(setup, sizes[setup]) != before
 uninit(af)
 # The EQ: a 10-band PEQ's 1,024 stereo frames, its memory settled, go through in runs with both channels in step and
 # two bands a pass (patch/peq.c stereo) rather than a channel and a band at a time, or sample()'s tests at each.
