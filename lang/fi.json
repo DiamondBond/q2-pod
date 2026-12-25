@@ -4,6 +4,8 @@
   "features": "Ominaisuudet",
   "apps": "Sovellukset",
   "install": "Asenna",
+  "guide": "Opas",
+  "themes": "Teemat",
   "source": "Lähdekoodi GitHubissa",
   "version": "Versio",
   "downloads": "Lataukset",
