@@ -55,7 +55,6 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .top nav { display: flex; align-items: center; margin-inline-start: auto; }
 .top nav a { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin-inline-start: 18px; }
 .top nav a:hover { color: var(--text); text-decoration: none; }
-@media (max-width: 860px) { .top nav a.opt { display: none; } }
 /* The stage: the Q2 rises and turns to face you as you scroll; the page then moves on. */
 .stage { position: relative; height: 240vh; height: 240svh; padding: 0; margin-top: -53px; }
 .sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
@@ -280,11 +279,8 @@ footer a { color: var(--muted); text-decoration: underline; }
   .language:not([hidden]) { padding-inline: 10px 4px; }
 }
 @media (max-width: 560px) {
-  .top nav a.source { display: none; }
+  .top nav a.opt { display: none; }
   .top nav a { margin-inline-start: 12px; letter-spacing: 0; text-transform: none; }
-}
-@media (max-width: 430px) {
-  .top nav a[href="themes/"] { display: none; }
 }
 html:lang(ar) { letter-spacing: normal; }
 :lang(ar) :is(.kick, h2, h3, .tag, .top nav a) { letter-spacing: normal; }
@@ -321,6 +317,39 @@ html:lang(ar) { letter-spacing: normal; }
   .strip { column-gap: 12px; }
   .strip button, .strip a { font-size: 13px; }
 }
+#github { margin-top: 32px; scroll-margin-top: 168px; }
+#github a {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 18px;
+  padding: 28px 30px; border-radius: 24px;
+  background: #101115; color: #fafafa; text-decoration: none; line-height: 1.3;
+}
+#github b { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; }
+#github bdi { display: inline-block; margin-top: 4px; font-size: 15px; color: #bcbcc2; }
+#github .arrow { grid-column: 4; grid-row: 1; padding: 10px; border-radius: 50%; background: #303034; }
+#github a:hover .arrow, #github a:focus-visible .arrow { color: #101115; background: #fafafa; }
+#github a:focus-visible { outline: none; }
+#github a:focus-visible .arrow { outline: 2px solid #fafafa; outline-offset: 3px; }
+.repo-stats:not([hidden]) { display: flex; align-items: center; }
+.repo-stats > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 9px; padding-inline: 32px; }
+.repo-stats > span + span { border-inline-start: 1px solid #373739; }
+.repo-stats small { grid-column: 2; font-size: 14px; color: #bcbcc2; }
+.repo-stats svg, #github .arrow { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  #github a { grid-template-columns: auto 1fr auto; padding: 22px; gap: 20px 14px; }
+  #github .arrow { grid-column: 3; }
+  .repo-stats { grid-column: 1 / -1; border-top: 1px solid #373739; padding-top: 18px; }
+  .repo-stats > span { flex: 1; justify-content: center; padding-inline: 6px; }
+  .repo-stats svg { justify-self: end; }
+  .repo-stats small { grid-column: 1 / -1; text-align: center; }
+}
+@media (max-width: 480px) {
+  #github a { padding: 20px 16px; gap: 16px 10px; }
+  #github b { font-size: 18px; }
+  #github bdi, .repo-stats small { font-size: 13px; }
+  #github a > svg { width: 34px; height: 34px; }
+  #github .arrow { padding: 7px; }
+  .repo-stats { padding-top: 14px; }
+}
 #help { padding-top: 56px; }
 #guide { scroll-margin-top: 72px; }
 </style>
@@ -333,11 +362,8 @@ html:lang(ar) { letter-spacing: normal; }
     <nav>
       <a class="opt" href="#features" data-t="features">Features</a>
       <a class="opt" href="#dsp">DSP</a>
-      <a href="themes/" data-t="themes">Themes</a>
       <a class="opt" href="#apps" data-t="apps">Apps</a>
       <a href="#install" data-t="install">Install</a>
-      <a href="guide/" data-t="guide">Guide</a>
-      <a class="source" href="https://github.com/DiamondBond/q2-pod" data-t="source">Source</a>
     </nav>
     <label class="language" hidden>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg>
@@ -582,6 +608,24 @@ html:lang(ar) { letter-spacing: normal; }
     </div>
   </section>
 
+  <div id="github" class="reveal">
+    <a href="https://github.com/DiamondBond/q2-pod">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>
+      <span><b data-t="source">Source on GitHub</b><bdi>DiamondBond/q2-pod</bdi></span>
+      <span class="repo-stats" hidden>
+        <span>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.3 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-4.9 7-1Z"/></svg>
+          <b id="stars"></b><small data-t="stars">Stars</small>
+        </span>
+        <span>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          <b id="downloads"></b><small data-t="downloads">Downloads</small>
+        </span>
+      </span>
+      <svg class="arrow" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+    </a>
+  </div>
+
   <section id="help">
     <div id="guide" class="head reveal">
       <h2 data-t="help">Help.</h2>
@@ -608,6 +652,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0-3"></script>
+<script type="module" src="app.js?v=2.1.0-4"></script>
 </body>
 </html>
