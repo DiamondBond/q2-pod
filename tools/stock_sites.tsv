@@ -181,6 +181,7 @@ demo	0x4bae24	0x4	playset_filter_page_init	the load of $25 for the only call to 
 demo	0x4baea0	0x4	playset_filter_page_init	`addiu $2, $zero, 0x4`, after "s_listitem_black"; tools/build.py patch_filter_page
 demo	0x4bc42c	0x4	playset_memplay_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_memplay"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x4bcf2c	0x4	playset_playmode_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_playmode"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
+demo	0x4bd18c	0x4	playset_playset_row_on_click	`lw $2, GOT[a page]` (2nd of 2 such), before the only call to mclGetGainMode; patch/settings.c eq_preset_output
 demo	0x4bd284	0x4	playset_playset_row_on_click	`addiu $4, $4, 0x22b0, forming "playset/equalizer_page"` (2nd of 9 such), after "playset/filter_page"; patch/quick_settings.c quick_long
 demo	0x4bd2c8	0x4	playset_playset_row_on_click	the load of $25 for the only call to mclGetGaplessMode, after "playset/memplay_page"; patch/crossfade.c gapless_on
 demo	0x4bd78c	0x4	playset_playset_page_init	the load of $25 for the only call to widget_move_resize, after "list_view_playset"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
@@ -373,6 +374,7 @@ demo	0x517208	0x4	load_localclass_list	`lw $25, GOT[getAllAlbum]` (13th of 34 su
 demo	0x517d18	0x18	load_searchsong_list	the load of $25 for 1st of 2 calls to deque_size; tools/build.py QUEUE_ROWS
 demo	0x517e18	0x390	load_searchsong_list	the load of $25 for 2nd of 2 calls to deque_at; tools/build.py QUEUE_ROWS
 demo	0x5181a8	0x14	load_searchsong_list	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
+demo	0x51bd14	0x4	saveExternM3uFile	1st of 2 calls to snprintf; tools/build.py M3U_NAME_CALL
 demo	0x51c218	0x4	importPlayList	the only call to toolsGetDirectoryM3u8, after "stSongInfo"; tools/build.py M3U_DIR_CALL
 demo	0x5207b4	0x4	check_mem_thd	`addiu $gp, $gp, -0x690`; tools/build.py DROP_CACHES
 demo	0x520cf8	0x4	platform_init	the only call to btctl_create_daemon_thread, after "int"; tools/build.py BT_INIT
@@ -424,8 +426,9 @@ demo	0x53786c	0x4	folder_row_pool_init	`addiu $5, $zero, 0x4` (1st of 2 such), b
 demo	0x5378d4	0x4	folder_row_pool_init	`addiu $6, $zero, 0x9` (2nd of 2 such), before the only call to gif_image_create, after "list_folder"; patch/ipod.json immediates art_inset (artwork and playing overlay at the 8px top/left inset)
 demo	0x538728	0x4	home_page_init	1st of 9 calls to widget_on, after "guide_page"; tools/build.py HOME_KEYUP
 demo	0x53874c	0x4	home_page_init	`bnez $2, +61 words` (1st of 7 such), after "guide_page"; tools/ipod.py patch_code
-demo	0x538770	0x4	home_page_init	`lw $4, GOT[a page]` (3rd of 12 such), before the only call to _create_deque, after "guide_page"; patch/playback.c ringnav_memory
+demo	0x538770	0x4	home_page_init	`lw $4, GOT[a page]` (3rd of 12 such), before the only call to _create_deque, after "guide_page"; patch/playback.c restore_snapshot
 demo	0x5387f8	0x4	home_page_init	the only call to navigator_to_with_context, after "playing_page"; tools/ipod.py patch_code
+demo	0x538808	0x4	home_page_init	the only call to deque_destroy, after "playing_page"; patch/playback.c keep_drawn
 demo	0x538884	0x4	home_page_init	`addiu $5, $zero, 0x112`, before 2nd of 9 calls to widget_on, after "PE31"; patch/ipod.json event_abi_words, patch/offsets.inc EVT_KEY_DOWN_BEFORE
 demo	0x538898	0x4	home_page_init	`addiu $5, $zero, 0x115`, before 3rd of 9 calls to widget_on, after "PE31"; patch/ipod.json event_abi_words, patch/offsets.inc EVT_KEY_UP_BEFORE
 demo	0x5388d0	0x4	home_page_init	`addiu $5, $zero, 0x114` (2nd of 2 such), before 5th of 9 calls to widget_on, after "PE31"; patch/ipod.json event_abi_words, patch/offsets.inc EVT_KEY_UP
@@ -521,7 +524,9 @@ demo	0x5c0b98	0x4	mclLoadPlayList	`lw $gp, 0x10($sp)` (5th of 5 such); tools/bui
 demo	0x5c14c0	0x4	mclSetPlayMode	`move $16, $2`; patch/playback.c playback_queue_insert
 demo	0x5c33f8	0x4	mcl_send_play_url	3rd of 4 calls to mclSetMute, after "killall -9 hciplayer"; patch/crossfade.c press_stamp, patch/peq_player.c DSD_FILE, tools/build.py START_MUTE_CALL
 demo	0x5c3410	0x4	mcl_send_play_url	3rd of 3 calls to usleep, after "killall -9 hciplayer"; patch/crossfade.c press_stamp, patch/tidal.c app_track, tools/build.py START_SLEEP_CALL
+demo	0x5c3cc4	0x4	mclStartPlayer	`lw $19, 0x5ca4($2)` (1st of 2 such), before the only call to memset; patch/playback.c file_second
 demo	0x5c3cdc	0x4	mclStartPlayer	`addiu $6, $zero, 0x600`, before the only call to memset; tools/build.py build
+demo	0x5c3e88	0x4	mclStartPlayer	`lw $19, 0x48($2)` (2nd of 2 such), after "%0x7d"; patch/playback.c file_second
 demo	0x5c43a4	0x4	mclNextSong	the only call to mcl_shuffle_pick, after "{mcl-orderstop\null}"; tools/build.py SHUFFLE_CALL
 demo	0x5c58ac	0x4	networkStart	`lw $3, 0x5d14($2)`, before the only call to toolsSystemd; tools/build.py NET_TYPE_READS
 demo	0x5c58b0	0x4	networkStart	`addiu $2, $zero, 0x2`, before the only call to toolsSystemd; tools/build.py NET_TYPE_READS
@@ -848,7 +853,13 @@ hciplayer	0x5b8478	0x4	flac_decode_frame	`move $2, $20` (1st of 5 such); patch/p
 hciplayer	0x5b86e8	0x4	flac_decode_frame	`lui $6, 0x8f` (15th of 24 such), before 9th of 21 calls to av_log; tools/peq.py FLAC_GATE
 hciplayer	0x5b9114	0x4	flac_decode_frame	`b -651 words` (47th of 53 such), before 18th of 21 calls to av_log; patch/peq_player.c flac_last, tools/peq.py FLAC_GATE
 bluealsa	0x403efc	0x4	sub_403920	`sh $5, 0x1580($2)`, after "v1.3"; tools/build.py BT_SINK_DEFAULT
+bluealsa	0x4058c0	0x4	sub_4055b8	`sb $9, 0x6($16)` (5th of 7 such), before 1st of 16 calls to sub_403890; tools/bt_receive.S failed
 bluealsa	0x40647c	0x4	sub_4060c0	`bgtz $2, +22 words` (1st of 2 such), before 3rd of 4 calls to __errno_location, after "PCM poll and read error: %s"; tools/build.py BT_PCM_CALLERS
+bluealsa	0x406948	0x4	sub_406918	`lui $6, 0x43` (2nd of 2 such), before 2nd of 2 calls to sub_40cba0, after "ba-a2dp-sbc"; tools/bt_receive.S 2, tools/build.py patch_bt_receive
+bluealsa	0x406b28	0x4	sub_406acc	`jr $ra` (1st of 2 such), before the only call to strncasecmp; tools/bt_receive.S idle
+bluealsa	0x406b88	0x4	sub_406acc	`lb $4, 0x1($2)`; tools/bt_receive.S failed, tools/build.py patch_bt_receive
+bluealsa	0x409020	0x4	sub_4086f8	`lw $4, 0x4($18)`, before 10th of 21 calls to sub_4082c4, after "Unsupported +ANDROID value: %s%s%s"; tools/build.py patch_bt_receive
+bluealsa	0x4092d0	0x4	sub_4086f8	`move $4, $20`, the delay slot of 3rd of 4 calls to sub_40c12c, after "ERROR"; tools/build.py patch_bt_receive
 bluealsa	0x41463c	0x4	sub_4145b0	`lw $6, 0x30($18)`, before the only call to poll; tools/bt_silence.S, tools/build.py BT_SILENCE_SITES
 bluealsa	0x414644	0x4	sub_4145b0	`addiu $4, $sp, 0x18`, before the only call to poll; tools/bt_silence.S 1
 bluealsa	0x414664	0x4	sub_4145b0	`move $5, $zero` (2nd of 6 such), before 2nd of 4 calls to pthread_setcancelstate; tools/bt_silence.S 1, tools/build.py BT_SILENCE_SITES

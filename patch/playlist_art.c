@@ -222,6 +222,15 @@ static void fat_name(char *out, unsigned size, const char *name) {
     if (size) out[i] = 0;
 }
 
+/* M3U_NAME_CALL: stock's export makes its path from the playlist's name with this snprintf, then
+ * says it exported whether or not the file opened. ponytail: names that differ only in the
+ * characters FAT refuses share a file, the last one exported. */
+int ringnav_m3u_name(char *out, unsigned size, const char *fmt, const char *dir, const char *name) {
+    char fat[256];
+    fat_name(fat, sizeof fat, name);
+    return tk_snprintf(out, size, fmt, dir, fat);
+}
+
 /* The playlist's own picture in src (600 bytes), and a hash of its name, size and time; 0: none.
  * stat is o32's: st_mode word 5, st_size word 12, st_mtime word 16. */
 static unsigned picture(const char *name, char *src) {

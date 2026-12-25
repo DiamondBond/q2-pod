@@ -78,6 +78,14 @@ def test_fat_name(fw):
     assert out.value == b'Roa'
 
 
+def test_an_exported_playlist_s_file_name_is_one_fat_takes(fw):
+    path = fw.fn('ringnav_m3u_name', C.c_int, C.c_char_p, C.c_uint, C.c_char_p, C.c_char_p, C.c_char_p)
+    out = C.create_string_buffer(256)
+    for name, file in ((b'What? AC/DC', b'What_ AC_DC'), (b'Road Trip', b'Road Trip')):
+        path(out, 256, b'%s/%s.m3u', b'/mnt/mmc/_explaylist_data', name)
+        assert out.value == b'/mnt/mmc/_explaylist_data/' + file + b'.m3u'
+
+
 def test_quad(fw):
     quad = fw.fn('playlist_art__quad', C.c_uint, C.c_uint, C.c_uint)
     cells = {k: [quad(k, i) for i in range(4)] for k in (1, 2, 3, 4)}
