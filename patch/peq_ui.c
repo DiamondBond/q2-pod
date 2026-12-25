@@ -180,7 +180,7 @@ static int owner_finish(void) {
      * output. Restore it before peq_attach can save Off over the incoming curve. */
     eq_state s;
     if (*__errno_location() != 2 || !eq_load(&s)) return 0;
-    int on = s.mode != EQ_OFF;
+    unsigned char on = s.mode != EQ_OFF;
     g_equalizer_flag = on;
     if (config_value("PLAYSET", "EQFLAG", 2, !on) != on &&
         write_int_config(on, "PLAYSET", "EQFLAG"))
