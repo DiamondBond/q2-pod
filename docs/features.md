@@ -35,7 +35,7 @@
   </tr>
   <tr valign="top">
     <td><b>EQ</b></td>
-    <td>Simple has Low, Mid and High sliders with presets. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
+    <td>Simple has Low, Mid and High sliders with presets. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones or IEMs. Use the <a href="https://diamondbond.github.io/q2-pod/guide/#sound-shortcuts">DSP Panel</a> to compare effects without leaving the current screen. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
   </tr>
   <tr valign="top">
     <td><b>Lyrics and covers</b></td>
