@@ -36,6 +36,8 @@
   "podcasts": "Podcast 與有聲書",
   "podcastsText": "Podcast 和 {1} 有聲書可從上次停止的位置繼續播放。收聽記憶卡上的 Podcast 時，下一首鍵可快轉 30 秒，上一首鍵可倒轉 15 秒。可將播放紀錄傳送至 Last.fm 或 ListenBrainz。",
   "browsePlayers": "瀏覽播放器",
+  "tryEmulator": "在瀏覽器中試用 Q2 Pod",
+  "emulatorText": "選擇版本，然後按 {1}。下載檔案約 50 MB，只會儲存在此瀏覽器。目前仍未能播放歌曲。{2:在新分頁開啟模擬器}",
   "browseThemes": "瀏覽主題",
   "dsp": "進階 DSP",
   "dspText": "Q2 只需 128 MB 記憶體，即可支援卷積式環迴聲及 30 段參數等化器。",

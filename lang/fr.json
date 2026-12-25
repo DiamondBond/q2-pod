@@ -36,6 +36,8 @@
   "podcasts": "Podcasts et livres audio",
   "podcastsText": "Les podcasts et livres audio {1} reprennent là où vous les avez arrêtés. Pour les podcasts sur carte, Suivant avance de 30 s et Précédent recule de 15 s. Envoyez vos écoutes à Last.fm ou ListenBrainz.",
   "browsePlayers": "Parcourir les lecteurs",
+  "tryEmulator": "Essayer Q2 Pod dans votre navigateur",
+  "emulatorText": "Choisissez une version, puis appuyez sur {1}. Le téléchargement pèse environ 50 Mo et reste dans ce navigateur. La lecture des morceaux ne fonctionne pas encore. {2:Ouvrir l’émulateur dans un nouvel onglet}",
   "browseThemes": "Parcourir les thèmes",
   "dsp": "DSP avancé",
   "dspText": "Avec seulement 128 Mo de RAM, le Q2 offre un son surround par convolution et un égaliseur paramétrique à 30 bandes.",

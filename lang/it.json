@@ -36,6 +36,8 @@
   "podcasts": "Podcast e audiolibri",
   "podcastsText": "Podcast e audiolibri {1} riprendono da dove li hai lasciati. Per i podcast sulla scheda, il tasto Successivo avanza di 30 secondi e Precedente torna indietro di 15. Invia gli ascolti a Last.fm o ListenBrainz.",
   "browsePlayers": "Sfoglia i lettori",
+  "tryEmulator": "Prova Q2 Pod nel browser",
+  "emulatorText": "Scegli una versione, poi premi {1}. Il download è di circa 50 MB e resta in questo browser. I brani non si possono ancora riprodurre. {2:Apri l’emulatore in una nuova scheda}",
   "browseThemes": "Sfoglia i temi",
   "dsp": "DSP avanzato",
   "dspText": "Con soli 128 MB di RAM, il Q2 offre audio surround a convoluzione e un equalizzatore parametrico a 30 bande.",

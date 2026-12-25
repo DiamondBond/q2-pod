@@ -10,6 +10,10 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 `src/dsp.mjs` matches the three mixes to the room alone at −21.85 LUFS, including the 2 dB of headroom in Q2 Pod 2.1.1. For a new recording, measure integrated loudness over the same loop at 48 kHz. Set the dry gain to `10 ** ((roomLUFS - dryLUFS) / 20)` and the width coefficient to `(10 ** ((wideLUFS - roomLUFS) / 10) - 1) / (1.5 ** 2 - 1)` using 150% for wide. Check the level and peaks at every 5% step. This demo stays below the firmware’s peak guard.
 
+## Web emulator
+
+“Try Q2 Pod in your browser” shows the [Q2 Web Emulator](https://github.com/lampsonlnguyen/q2-emulation) in a frame from its own site. The frame loads only when a reader opens the section. `#emulator` links to it already open.
+
 ## Refresh the user guide
 
 Edit the manual in the firmware checkout, `docs/manual/guide.html`. Preserve heading IDs for bookmarks. From this site checkout, run the following with the path to that checkout.

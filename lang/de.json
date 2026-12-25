@@ -36,6 +36,8 @@
   "podcasts": "Podcasts und Hörbücher",
   "podcastsText": "Podcasts und {1}-Hörbücher laufen dort weiter, wo du aufgehört hast. Bei Podcasts auf der Karte springst du mit Weiter 30 Sekunden vor und mit Zurück 15 Sekunden zurück. Übermittle gehörte Titel an Last.fm oder ListenBrainz.",
   "browsePlayers": "Player ansehen",
+  "tryEmulator": "Q2 Pod im Browser ausprobieren",
+  "emulatorText": "Wähle eine Version und klicke auf {1}. Der Download ist etwa 50 MB groß und bleibt in diesem Browser. Songs lassen sich noch nicht abspielen. {2:Emulator in neuem Tab öffnen}",
   "browseThemes": "Designs ansehen",
   "dsp": "Erweitertes DSP",
   "dspText": "Mit nur 128 MB RAM bietet der Q2 Surround-Sound per Faltung und einen parametrischen 30-Band-EQ.",

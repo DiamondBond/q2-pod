@@ -36,6 +36,8 @@
   "podcasts": "Podcasti i audioknjige",
   "podcastsText": "Podcasti i audioknjige u formatu {1} nastavljaju se tamo gdje ste stali. U podcastima na kartici tipka Sljedeće preskače 30 sekundi naprijed, a Prethodno vraća 15 sekundi. Pošaljite historiju slušanja na Last.fm ili ListenBrainz.",
   "browsePlayers": "Pregledajte plejere",
+  "tryEmulator": "Isprobajte Q2 Pod u pregledniku",
+  "emulatorText": "Odaberite verziju, zatim pritisnite {1}. Preuzimanje ima oko 50 MB i ostaje u ovom pregledniku. Pjesme se još ne mogu reproducirati. {2:Otvorite emulator u novoj kartici}",
   "browseThemes": "Pregledajte teme",
   "dsp": "Napredni DSP",
   "dspText": "Q2 uz samo 128 MB RAM-a nudi prostorni zvuk zasnovan na konvoluciji i 30-pojasni parametarski ekvilajzer.",

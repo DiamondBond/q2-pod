@@ -36,6 +36,8 @@
   "podcasts": "Podcastok és hangoskönyvek",
   "podcastsText": "A podcastok és az {1} hangoskönyvek ott folytatódnak, ahol abbahagytad. A kártyán lévő podcastoknál a Következő 30 másodpercet előre, az Előző 15 másodpercet visszaugrik. Küldd el hallgatási előzményeidet a Last.fm vagy a ListenBrainz szolgáltatásnak.",
   "browsePlayers": "Lejátszók böngészése",
+  "tryEmulator": "Próbáld ki a Q2 Podot a böngésződben",
+  "emulatorText": "Válassz egy verziót, majd nyomd meg ezt: {1}. A letöltés körülbelül 50 MB, és ebben a böngészőben marad. A dalok lejátszása még nem működik. {2:Emulátor megnyitása új lapon}",
   "browseThemes": "Témák böngészése",
   "dsp": "Fejlett DSP",
   "dspText": "A Q2 mindössze 128 MB RAM-mal kínál konvolúciós térhangzást és 30 sávos parametrikus hangszínszabályozót.",

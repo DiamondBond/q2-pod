@@ -36,6 +36,8 @@
   "podcasts": "Tinklalaidės ir garsinės knygos",
   "podcastsText": "Tinklalaidės ir {1} garsinės knygos tęsiamos nuo ten, kur sustojote. Kortelėje įrašytose tinklalaidėse mygtukas „Kitas“ persuka 30 sekundžių pirmyn, o „Ankstesnis“ – 15 atgal. Siųskite perklausas į „Last.fm“ arba „ListenBrainz“.",
   "browsePlayers": "Peržiūrėti grotuvus",
+  "tryEmulator": "Išbandykite Q2 Pod naršyklėje",
+  "emulatorText": "Pasirinkite versiją ir paspauskite {1}. Atsisiunčiama apie 50 MB, failas lieka šioje naršyklėje. Dainų kol kas groti negalima. {2:Atidaryti emuliatorių naujoje kortelėje}",
   "browseThemes": "Peržiūrėti temas",
   "dsp": "Pažangus DSP",
   "dspText": "Q2 pakanka vos 128 MB operatyviosios atminties sąsūka pagrįstam erdviniam garsui ir 30 juostų parametriniam glodintuvui.",

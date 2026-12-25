@@ -36,6 +36,8 @@
   "podcasts": "Podcastit ja äänikirjat",
   "podcastsText": "Podcastit ja {1}-äänikirjat jatkuvat siitä, mihin jäit. Kortilla olevissa podcasteissa Seuraava siirtää 30 sekuntia eteenpäin ja Edellinen 15 sekuntia taaksepäin. Lähetä kuuntelutiedot Last.fm- tai ListenBrainz-palveluun.",
   "browsePlayers": "Selaa soittimia",
+  "tryEmulator": "Kokeile Q2 Podia selaimessa",
+  "emulatorText": "Valitse versio ja paina {1}. Lataus on noin 50 Mt ja pysyy tässä selaimessa. Kappaleita ei voi vielä toistaa. {2:Avaa emulaattori uudessa välilehdessä}",
   "browseThemes": "Selaa teemoja",
   "dsp": "Edistynyt DSP",
   "dspText": "Q2 tuottaa konvoluutioon perustuvan tilaäänen ja käyttää 30-kaistaista parametrista taajuuskorjainta vain 128 Mt:n RAM-muistilla.",

@@ -36,6 +36,8 @@
   "podcasts": "Podcasty i audiobooki",
   "podcastsText": "Podcasty i audiobooki {1} wznawiają się od miejsca przerwania. W podcastach na karcie przycisk Następny przesuwa o 30 sekund w przód, a Poprzedni o 15 wstecz. Wysyłaj historię odsłuchów do Last.fm lub ListenBrainz.",
   "browsePlayers": "Przeglądaj odtwarzacze",
+  "tryEmulator": "Wypróbuj Q2 Pod w przeglądarce",
+  "emulatorText": "Wybierz wersję i naciśnij {1}. Pobierany plik ma około 50 MB i pozostaje w tej przeglądarce. Utworów nie można jeszcze odtwarzać. {2:Otwórz emulator w nowej karcie}",
   "browseThemes": "Przeglądaj motywy",
   "dsp": "Zaawansowane DSP",
   "dspText": "Q2 oferuje dźwięk przestrzenny oparty na splocie i 30-pasmowy korektor parametryczny przy zaledwie 128 MB pamięci RAM.",

@@ -36,6 +36,8 @@
   "podcasts": "Podcasturi și cărți audio",
   "podcastsText": "Podcasturile și cărțile audio {1} se reiau de unde ai rămas. La podcasturile de pe card, Următorul avansează 30 de secunde, iar Anteriorul revine cu 15 secunde. Trimite istoricul audițiilor către Last.fm sau ListenBrainz.",
   "browsePlayers": "Vezi playerele",
+  "tryEmulator": "Încearcă Q2 Pod în browser",
+  "emulatorText": "Alege o versiune, apoi apasă {1}. Descărcarea are aproximativ 50 MB și rămâne în acest browser. Melodiile nu pot fi redate încă. {2:Deschide emulatorul într-o filă nouă}",
   "browseThemes": "Vezi temele",
   "dsp": "DSP avansat",
   "dspText": "Cu doar 128 MB de memorie RAM, Q2 oferă sunet surround bazat pe convoluție și un egalizator parametric cu 30 de benzi.",

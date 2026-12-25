@@ -36,6 +36,8 @@
   "podcasts": "Podcasts og lydbøger",
   "podcastsText": "Podcasts og lydbøger i {1}-format fortsætter, hvor du slap. I podcasts på kortet springer Næste 30 sekunder frem og Forrige 15 sekunder tilbage. Send din lyttehistorik til Last.fm eller ListenBrainz.",
   "browsePlayers": "Se afspillere",
+  "tryEmulator": "Prøv Q2 Pod i din browser",
+  "emulatorText": "Vælg en version, og tryk på {1}. Filen fylder ca. 50 MB og bliver i denne browser. Sange kan endnu ikke afspilles. {2:Åbn emulatoren i en ny fane}",
   "browseThemes": "Se temaer",
   "dsp": "Avanceret DSP",
   "dspText": "Med kun 128 MB RAM leverer Q2 foldningsbaseret surroundlyd og en parametrisk EQ med 30 bånd.",

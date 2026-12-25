@@ -36,6 +36,8 @@
   "podcasts": "Poddaje in zvočne knjige",
   "podcastsText": "Poddaje in zvočne knjige {1} se nadaljujejo tam, kjer ste končali. Pri poddajah na kartici gumb Naprej preskoči 30 sekund naprej, Nazaj pa 15 sekund nazaj. Pošljite zgodovino poslušanja na Last.fm ali ListenBrainz.",
   "browsePlayers": "Prebrskajte predvajalnike",
+  "tryEmulator": "Preizkusite Q2 Pod v brskalniku",
+  "emulatorText": "Izberite različico in pritisnite {1}. Prenos obsega približno 50 MB in ostane v tem brskalniku. Skladb še ni mogoče predvajati. {2:Odpri emulator v novem zavihku}",
   "browseThemes": "Prebrskajte teme",
   "dsp": "Napredni DSP",
   "dspText": "Q2 s samo 128 MB pomnilnika RAM omogoča prostorski zvok na osnovi konvolucije in 30-pasovni parametrični izenačevalnik.",

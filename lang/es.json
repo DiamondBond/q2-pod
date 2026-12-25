@@ -36,6 +36,8 @@
   "podcasts": "Pódcast y audiolibros",
   "podcastsText": "Retoma los pódcast y audiolibros {1} donde los dejaste. En los pódcast de la tarjeta, Siguiente avanza 30 segundos y Anterior retrocede 15. Envía tus escuchas a Last.fm o ListenBrainz.",
   "browsePlayers": "Explorar reproductores",
+  "tryEmulator": "Prueba Q2 Pod en tu navegador",
+  "emulatorText": "Elige una versión y pulsa {1}. La descarga ocupa unos 50 MB y se queda en este navegador. Las canciones aún no se reproducen. {2:Abrir el emulador en una pestaña nueva}",
   "browseThemes": "Explorar temas",
   "dsp": "DSP avanzado",
   "dspText": "Con solo 128 MB de RAM, el Q2 ofrece sonido envolvente por convolución y un ecualizador paramétrico de 30 bandas.",

@@ -36,6 +36,8 @@
   "podcasts": "Podcast’ler ve sesli kitaplar",
   "podcastsText": "Podcast’ler ve {1} sesli kitaplar kaldığınız yerden devam eder. Karttaki podcast’lerde Sonraki düğmesi 30 saniye ileri, Önceki düğmesi 15 saniye geri gider. Dinleme geçmişinizi Last.fm veya ListenBrainz’e gönderin.",
   "browsePlayers": "Oynatıcılara göz atın",
+  "tryEmulator": "Q2 Pod’u tarayıcınızda deneyin",
+  "emulatorText": "Bir sürüm seçin, ardından {1} düğmesine basın. İndirme yaklaşık 50 MB’tır ve bu tarayıcıda kalır. Şarkılar henüz çalınamıyor. {2:Emülatörü yeni sekmede aç}",
   "browseThemes": "Temalara göz atın",
   "dsp": "Gelişmiş DSP",
   "dspText": "Q2, yalnızca 128 MB RAM ile konvolüsyon tabanlı çevresel ses ve 30 bantlı parametrik EQ sunar.",

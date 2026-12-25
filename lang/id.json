@@ -36,6 +36,8 @@
   "podcasts": "Podcast dan buku audio",
   "podcastsText": "Lanjutkan podcast dan buku audio {1} dari titik terakhir. Untuk podcast di kartu, tombol Berikutnya memajukan 30 detik dan Sebelumnya memundurkan 15 detik. Kirim riwayat dengar ke Last.fm atau ListenBrainz.",
   "browsePlayers": "Jelajahi pemutar",
+  "tryEmulator": "Coba Q2 Pod di peramban",
+  "emulatorText": "Pilih versi, lalu tekan {1}. Unduhan berukuran sekitar 50 MB dan tetap berada di peramban ini. Lagu belum dapat diputar. {2:Buka emulator di tab baru}",
   "browseThemes": "Jelajahi tema",
   "dsp": "DSP canggih",
   "dspText": "Hanya dengan RAM 128 MB, Q2 menghadirkan suara surround berbasis konvolusi dan EQ parametrik 30 band.",

@@ -36,6 +36,8 @@
   "podcasts": "Podcasts en luisterboeken",
   "podcastsText": "Podcasts en {1}-luisterboeken gaan verder waar je bent gebleven. Bij podcasts op de kaart spring je met Volgende 30 seconden vooruit en met Vorige 15 seconden terug. Stuur je luistergeschiedenis naar Last.fm of ListenBrainz.",
   "browsePlayers": "Spelers bekijken",
+  "tryEmulator": "Probeer Q2 Pod in je browser",
+  "emulatorText": "Kies een versie en druk op {1}. De download is ongeveer 50 MB en blijft in deze browser. Nummers kunnen nog niet worden afgespeeld. {2:Open de emulator in een nieuw tabblad}",
   "browseThemes": "Thema’s bekijken",
   "dsp": "Geavanceerde DSP",
   "dspText": "Met slechts 128 MB RAM biedt de Q2 surroundgeluid op basis van convolutie en een parametrische 30-bands equalizer.",

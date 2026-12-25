@@ -36,6 +36,8 @@
   "podcasts": "Podcast và sách nói",
   "podcastsText": "Podcast và sách nói {1} tiếp tục từ chỗ bạn dừng. Với podcast trên thẻ, nút Tiếp theo tua tới 30 giây và nút Trước tua lại 15 giây. Gửi lịch sử nghe tới Last.fm hoặc ListenBrainz.",
   "browsePlayers": "Xem các trình phát",
+  "tryEmulator": "Dùng thử Q2 Pod trong trình duyệt",
+  "emulatorText": "Chọn một phiên bản, rồi nhấn {1}. Tệp tải về khoảng 50 MB và được lưu trong trình duyệt này. Hiện chưa phát được bài hát. {2:Mở trình giả lập trong thẻ mới}",
   "browseThemes": "Xem các giao diện",
   "dsp": "DSP nâng cao",
   "dspText": "Chỉ với 128 MB RAM, Q2 mang đến âm thanh vòm dựa trên phép tích chập và bộ EQ tham số 30 băng tần.",

@@ -36,6 +36,8 @@
   "podcasts": "Pòdcasts i audiollibres",
   "podcastsText": "Reprén els pòdcasts i audiollibres {1} on els vas deixar. Als pòdcasts de la targeta, Següent avança 30 segons i Anterior retrocedeix 15 segons. Envia el registre d’escoltes a Last.fm o ListenBrainz.",
   "browsePlayers": "Explora els reproductors",
+  "tryEmulator": "Prova Q2 Pod en el navegador",
+  "emulatorText": "Tria una versió i prem {1}. La baixada ocupa uns 50 MB i es queda en este navegador. Les cançons encara no es reproduïxen. {2:Obri l’emulador en una pestanya nova}",
   "browseThemes": "Explora els temes",
   "dsp": "DSP avançat",
   "dspText": "Amb només 128 MB de RAM, el Q2 oferix so envoltant per convolució i un equalitzador paramètric de 30 bandes.",

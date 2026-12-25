@@ -555,6 +555,18 @@ toggle.addEventListener('click', () => showSummary(summary.hidden));
 openLinkedSummary();
 window.addEventListener('hashchange', openLinkedSummary);
 
+// The emulator is another site's page: load it only when a reader opens the section, then keep it running.
+const emulator = $('#emulator');
+function openLinkedEmulator() {
+  if (location.hash === '#emulator') emulator.open = true;
+}
+emulator.addEventListener('toggle', () => {
+  const frame = $('#emulator iframe');
+  if (emulator.open && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
+});
+openLinkedEmulator();
+window.addEventListener('hashchange', openLinkedEmulator);
+
 language().then((words) => {
   for (const screen of SCREENS) {
     const [image, label, key] = screen;

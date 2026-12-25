@@ -36,6 +36,8 @@
   "podcasts": "Podcasty a audioknihy",
   "podcastsText": "Podcasty a audioknihy {1} pokračujú tam, kde ste skončili. Pri podcastoch na karte tlačidlo Ďalej preskočí o 30 sekúnd dopredu a Predchádzajúce o 15 sekúnd späť. Históriu počúvania môžete posielať na Last.fm alebo ListenBrainz.",
   "browsePlayers": "Prehľadávať prehrávače",
+  "tryEmulator": "Vyskúšajte Q2 Pod v prehliadači",
+  "emulatorText": "Vyberte verziu a stlačte {1}. Sťahovaný súbor má asi 50 MB a zostane v tomto prehliadači. Skladby sa zatiaľ nedajú prehrávať. {2:Otvoriť emulátor na novej karte}",
   "browseThemes": "Prehľadávať motívy",
   "dsp": "Pokročilé DSP",
   "dspText": "Q2 zvládne priestorový zvuk založený na konvolúcii aj 30-pásmový parametrický ekvalizér len so 128 MB RAM.",

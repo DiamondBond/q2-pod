@@ -264,6 +264,8 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .players figcaption b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
 .players figcaption a { color: inherit; }
 .players figcaption > a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+#emulator summary svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#emulator iframe { display: block; width: 100%; height: min(860px, 85vh); height: min(860px, 85svh); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; background: #101419; }
 .store .more { margin: 0; font-size: 15px; }
 .more a:not(:hover) { text-decoration: none; }
 .community { margin-top: 64px; }
@@ -590,6 +592,14 @@ html:lang(ar) { letter-spacing: normal; }
       <figure><a href="https://github.com/DiamondBond/q2-rockwheel"><img src="img/rockwheel.png" width="375" height="320" loading="lazy" data-t="rockwheelAlt" alt="RockWheel on the Q2: Now Playing, with the cover, title and time"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockwheel">RockWheel</a></b><span data-t="rockwheelText">The iPod’s menus, Cover Flow and Live Lyrics, built on Rockbox.</span></figcaption></figure>
     </div>
   </details>
+  <details id="emulator" class="players">
+    <summary class="browse">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="17" rx="2.5"/><path d="M2 8h20M10 11.5v5.5l4.5-2.75z"/></svg>
+      <span data-t="tryEmulator">Try Q2 Pod in your browser</span>
+    </summary>
+    <p data-t="emulatorText">Choose a version, then press <bdi lang="en">Download and run</bdi>. The download is about 50 MB and stays in this browser. Songs do not play yet. <a href="https://lampsonlnguyen.github.io/q2-emulation/runtime/" target="_blank" rel="noopener">Open the emulator in a new tab</a></p>
+    <iframe title="Q2 Web Emulator" data-src="https://lampsonlnguyen.github.io/q2-emulation/runtime/" allow="autoplay"></iframe>
+  </details>
   <a id="themes" class="browse" href="themes/" data-t="browseThemes">Browse themes</a>
 
   <section id="dsp" aria-labelledby="dsp-title">
@@ -810,6 +820,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.1"></script>
+<script type="module" src="app.js?v=2.1.1-1"></script>
 </body>
 </html>

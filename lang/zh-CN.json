@@ -36,6 +36,8 @@
   "podcasts": "播客与有声书",
   "podcastsText": "播客和 {1} 有声书可从上次停止的位置继续播放。收听存储卡上的播客时，下一曲键快进 30 秒，上一曲键后退 15 秒。支持将播放记录提交到 Last.fm 或 ListenBrainz。",
   "browsePlayers": "浏览播放器",
+  "tryEmulator": "在浏览器中试用 Q2 Pod",
+  "emulatorText": "选择版本，然后按 {1}。下载文件约 50 MB，仅保存在此浏览器中。目前还不能播放歌曲。{2:在新标签页中打开模拟器}",
   "browseThemes": "浏览主题",
   "dsp": "高级 DSP",
   "dspText": "Q2 仅用 128 MB 内存就能运行基于卷积的环绕声处理和 30 段参数均衡器。",
