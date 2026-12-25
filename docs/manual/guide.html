@@ -46,7 +46,7 @@ a.web { color: #2a7fcf; }
 .toc { page: toc; break-before: page; }
 .toc h1 { font: 600 22pt "Open Sans", sans-serif; margin: 0 0 0.3in; color: #1d1d1f; }
 .toc ol { list-style: none; margin: 0; padding: 0 0 0 0.45in; }
-.toc li { display: flex; position: relative; line-height: 1.23; font-size: 9.2pt; }
+.toc li { display: flex; position: relative; line-height: 1.2; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
 .toc li.chap { margin-top: 0.1in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
@@ -196,11 +196,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#audio">Playback settings</a><span class="n">{{p:audio}}</span></li>
     <li><a class="t" href="#resume-skip">Resume &amp; Skip</a><span class="n">{{p:resume-skip}}</span></li>
     <li><a class="t" href="#volume">Volume</a><span class="n">{{p:volume}}</span></li>
+    <li><a class="t" href="#dsp">Recommended DSP pipeline</a><span class="n">{{p:dsp}}</span></li>
     <li><a class="t" href="#channels">Channels</a><span class="n">{{p:channels}}</span></li>
     <li><a class="t" href="#audio-output">Audio Output</a><span class="n">{{p:audio-output}}</span></li>
     <li><a class="t" href="#usb-dac">USB modes and USB DACs</a><span class="n">{{p:usb-dac}}</span></li>
 
-    <li class="chap" data-n="6"><a class="t" href="#c6">Streaming</a><span class="n">{{p:c6}}</span></li>
+    <li class="chap pagebreak" data-n="6"><a class="t" href="#c6">Streaming</a><span class="n">{{p:c6}}</span></li>
     <li><a class="t" href="#spinstall">Install Spotify</a><span class="n">{{p:spinstall}}</span></li>
     <li><a class="t" href="#spuse">Use Spotify</a><span class="n">{{p:spuse}}</span></li>
     <li><a class="t" href="#spdl">Spotify downloads</a><span class="n">{{p:spdl}}</span></li>
@@ -232,6 +233,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#status-bar">Status Bar</a><span class="n">{{p:status-bar}}</span></li>
     <li><a class="t" href="#now-playing-settings">Now Playing settings</a><span class="n">{{p:now-playing-settings}}</span></li>
     <li><a class="t" href="#settings-controls">Controls</a><span class="n">{{p:settings-controls}}</span></li>
+    <li><a class="t" href="#sound-shortcuts">Sound shortcuts</a><span class="n">{{p:sound-shortcuts}}</span></li>
     <li><a class="t" href="#keyboard">Keyboard and Wheel Typing</a><span class="n">{{p:keyboard}}</span></li>
     <li><a class="t" href="#power">Power and battery</a><span class="n">{{p:power}}</span></li>
     <li><a class="t" href="#powerset">Power settings</a><span class="n">{{p:powerset}}</span></li>
@@ -1008,9 +1010,22 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
 
   <div class="sec">
+  <h2 id="dsp">Recommended DSP pipeline</h2>
+  <p>Play a familiar stereo track on headphones. Listen for a voice in the centre, instruments to either side and the first beat of a drum.</p>
+  <ol>
+    <li>Start with your usual <a href="#eqgear">headphone EQ preset</a> or leave EQ off. Open <a href="#channels">Playback → Channels</a> and set <b>Mono Audio</b> to <b>Off</b>.</li>
+    <li>Turn on <b>Realistic Surround</b>. It gives headphones the sound of two speakers in a room. Crossfeed pauses automatically.</li>
+    <li>Set <b>Stereo Width</b> to <b>110%</b> and turn <b>Smart Width</b> <b>On</b>. Try <b>105–115%</b>. The instruments should spread out while the voice stays at the same level.</li>
+    <li>Compare <b>Dynamics</b> at <b>Off</b>, <b>Low</b> and <b>High</b>. Listen for the attack of the drum. Leave it off if you prefer the original sound.</li>
+    <li>For wired headphones, try <b>NOS</b> under <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. It softens the highest treble. Skip this step on Bluetooth.</li>
+  </ol>
+  <p>The signal follows <b>EQ → Dynamics → Realistic Surround → Smart Width</b>. For wired headphones, the DAC applies its filter last.</p>
+  <p>Use the <a href="#sound-shortcuts">Sound Panel</a> to compare one effect at a time. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
+  </div>
+
+  <div class="sec">
   <h2 id="channels">Channels</h2>
-  <p>Open <b>Playback → Channels</b>. These controls work with Simple EQ, Advanced EQ or EQ off.</p>
-  <p>With <b>Realistic Surround</b> on, turn on <b>Smart Width</b> and try <b>105–115%</b> Stereo Width. Start at <b>110%</b>. For more punch on drum hits, try <b>Dynamics</b> on <b>Low</b> or <b>High</b>.</p>
+  <p>Open <b>Playback → Channels</b>. These controls work with Simple EQ, Advanced EQ or EQ off. For a starting point, try the <a href="#dsp">recommended DSP pipeline</a>.</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
@@ -1517,7 +1532,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Wheel Sensitivity</td><td>10–200%, 50% by default (a seventh of a turn for each tick). Higher is more sensitive.</td></tr>
       <tr><td>Hold Return</td><td>Recent (default): a hold opens Now Playing, and a second hold goes back. Home: a hold goes to Home.</td></tr>
-      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b>, <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a sound control below. Choose <b>None</b> (default) to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
+      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b>, <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a <a href="#sound-shortcuts">sound shortcut</a>. Choose <b>None</b> (default) to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
       <tr><td>Single Press Scrub</td><td>Off by default. On: on Now Playing, one push starts the scrub and two pushes put the Q2 to sleep, as on other pages.</td></tr>
       <tr><td><a href="#keyboard">Keyboard</a></td><td>Choose an Extra Layout, Full Keyboard or Wheel Typing. All three are off by default. Check Keyboard Fonts for missing letters.</td></tr>
       <tr><td>Key Tone</td><td>The Q2 speaker clicks for each row in a list, when no headphones, Bluetooth or USB DAC are connected.</td></tr>
@@ -1527,8 +1542,11 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Buttons Lock</td><td>With the screen off, locks <b>Everything</b>, <b>Buttons only</b> or <b>Volume only</b>. The lock tile in quick settings has the same values.</td></tr>
     </tbody>
   </table>
-  <h3>Sound shortcuts</h3>
-  <p>Choose <b>Sound Panel</b> to open four controls over your current screen. Press and release <b>Centre + Return</b> to open it. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
+  </div>
+
+  <div class="sec">
+  <h2 id="sound-shortcuts">Sound shortcuts</h2>
+  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>Sound Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Turning on <b>Smart Width</b> at 100% or below opens the Stereo Width slider. If another slider is already open, the panel shows a reminder instead. Try 110%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>
