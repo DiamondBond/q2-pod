@@ -1802,10 +1802,22 @@ static void plain_next(void) {
     s.npend = next >= 0;
     if (s.npend) s.pend[0] = (unsigned)next;
 }
+/* One return trip within this session. Keep ordinary picks off flash. A library-wide queue can
+ * be too big for /tmp, so only that one uses a file beside Memory Playback's. The choice and the
+ * Shuffle button's unplayed pool live with the pick, never in the startup checkpoint. */
+typedef struct {
+    const char *file, *draft;
+    unsigned checksum, count, pos, elapsed;
+    int mode, unshuffle, added, held, forced;
+    shuffle_history heard;
+    unsigned pool[];
+} remembered;
+static remembered *previous, *leaving;
+
 /* Versions 5 and 6 add library row ids after the tables of 3 and 4. They are hints only: a
  * rescan can change them. Hash the batches in file order, then write one temporary file. */
 static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigned type,
-                          unsigned pos, int sec, unsigned *sum) {
+                          unsigned pos, int sec, remembered *back) {
     int plain = !s.active;
     unsigned hn = plain ? 0 : s.hn + s.ahead, npend = s.npend;
     unsigned base = sizeof(snapshot) + (n * (n > SAVE_BATCH ? 4 : 3) + hn + npend) * 4;
@@ -1823,6 +1835,14 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
     if (room > SAVE_BATCH * 1036) room = SAVE_BATCH * 1036;
     unsigned char *buf = calloc(base + room, 1);
     if (!buf) return 0;
+    /* Picking another song in the same large list changes only our place. Keep that in
+     * memory for a plain return trip so the file, including its checksum, stays identical. */
+    if (back && plain && n > SAVE_BATCH) {
+        back->pos = pos;
+        back->elapsed = (unsigned)sec;
+        pos = 0;
+        sec = 0;
+    }
     snapshot h = { 0x5132524e,
                    (plain ? 4u : 3u) + (n > SAVE_BATCH ? 2 : 0),
                    size,
@@ -1861,7 +1881,7 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
         hash = hash_bytes(hash, batch, len);
         packed += len;
     }
-    *sum = ((snapshot *)buf)->checksum = hash;
+    ((snapshot *)buf)->checksum = hash;
     int ok = 0;
     if (packed != size) {
         free(buf);
@@ -1869,7 +1889,12 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
     }
     if (n <= SAVE_BATCH)
         ok = blob_io(file, tmp, buf, size, 1);
-    else {
+    else if (back && plain && previous && previous->checksum == hash &&
+             !strcmp(previous->file, back->file) && !access(back->file, 0)) {
+        back->draft = 0; /* keep the file, publish the new place only if the pick succeeds */
+        ok = 1;
+    } else if (!back || card_room("/mnt/data", 2 + ((size + (1u << 20) - 1) >> 20), 0)) {
+        /* Leave 2 MiB for the library and settings before writing an optional return trip. */
         void *f = fopen(tmp, "wb");
         ok = f && fwrite(buf, base, 1, f) == 1;
         unsigned written = base;
@@ -1882,20 +1907,15 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
         if (f) ok = blob_finish(file, tmp, f, ok && written == size && prefix == hash);
     }
     free(buf);
+    if (ok) {
+        if (back)
+            back->checksum = hash;
+        else
+            s.saved_sum = hash;
+    }
     return ok;
 }
 
-/* One return trip within this session. Keep ordinary picks off flash. A library-wide queue can
- * be too big for /tmp, so only that one uses a file beside Memory Playback's. The choice and the
- * Shuffle button's unplayed pool live with the pick, never in the startup checkpoint. */
-typedef struct {
-    const char *file, *draft;
-    unsigned checksum, count;
-    int mode, unshuffle, added, held, forced;
-    shuffle_history heard;
-    unsigned pool[];
-} remembered;
-static remembered *previous, *leaving;
 static unsigned pick_loads;
 static int picking;
 int playback_has_previous(void) { return previous != 0; }
@@ -1944,7 +1964,7 @@ void playback_pick_begin(void) {
     if (n > SAVE_BATCH) ringnav_wdt_long();
     plain_next();
     if (write_snapshot(p->draft, n > SAVE_BATCH ? PREVIOUS_BIG ".tmp" : PREVIOUS ".tmp", n,
-                       (unsigned)M(MCL_TYPE), pos, sec, &p->checksum))
+                       (unsigned)M(MCL_TYPE), pos, sec, p))
         leaving = p;
     else
         free(p);
@@ -1952,8 +1972,8 @@ void playback_pick_begin(void) {
 void playback_pick_end(void) {
     if (--picking) return;
     int loaded = pick_loads != playback_loads;
-    if (leaving && (!loaded || rename(leaving->draft, leaving->file))) {
-        unlink(leaving->draft);
+    if (leaving && (!loaded || (leaving->draft && rename(leaving->draft, leaving->file)))) {
+        if (leaving->draft) unlink(leaving->draft);
         free(leaving);
         leaving = 0;
     }
@@ -2043,9 +2063,7 @@ void playback_save(void) {
     s.save_failed = 1;
     s.dirty = 1;
     s.snap_at = s.stamp;
-    unsigned sum;
-    if (write_snapshot(QUEUE_FILE, QUEUE_FILE ".tmp", n, type, pos, sec, &sum)) {
-        s.saved_sum = sum;
+    if (write_snapshot(QUEUE_FILE, QUEUE_FILE ".tmp", n, type, pos, sec, 0)) {
         s.saved_queue = qsum;
         s.dirty = 0;
         save_elapsed(pos, sec);
@@ -2304,6 +2322,11 @@ static int restore_snapshot(void *out, remembered *back) {
         hash_bytes(FNV_SEED, (const unsigned char *)&c.snapshot, 3 * 4) == c.checksum) {
         h.elapsed = c.elapsed;
         if (plain) h.pos = h.cursor = c.pos;
+    }
+    if (ok && back && large && plain) {
+        h.pos = h.cursor = back->pos;
+        h.elapsed = back->elapsed;
+        ok = h.pos < h.n;
     }
     int result = -1;
     if (ok) {

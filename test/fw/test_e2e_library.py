@@ -1174,6 +1174,57 @@ def test_restore_keeps_the_latest_queue_and_waits_for_a_playable_output_and_card
     assert not q.fw.fn('playback_has_previous', C.c_int)()
 
 
+@pytest.mark.parametrize('change', ['place', 'refused', 'reordered', 'lost file', 'low space'])
+def test_picking_another_song_reuses_only_an_unchanged_large_return_queue(q2, change):
+    q = q2(*music_card())
+    q.update()
+    names = q.songs()
+    q.deques[q.showlist].extend([q.rows()[names.index('Gem')]] * (1000 - len(names)))
+    slot = '/mnt/data/ringnav-queue-previous'
+    writes = []
+    free = 3  # MiB, enough for the snapshot and two left over
+
+    def space(path, fs, *_):
+        words = (C.c_uint * 32).from_address(fs)
+        words[1], words[7] = 4096, free * 256
+
+    def opened(path, mode, *_):
+        if C.string_at(path).decode() == slot + '.tmp':
+            writes.append(free)
+        return q.disk.fopen(path, mode)
+
+    q.fw.mock('fw_statfs', space)
+    q.fw.mock('fw_fopen', opened)
+    q.pick('Dawn', SONGS)
+    q.play_for(5)
+    q.pick('Noon', SONGS)
+    assert slot in q.disk.files and writes == [3]
+    q.play_for(12)
+    if change in ('reordered', 'low space'):
+        rows = q.deques[q.queue]
+        rows[0], rows[-1] = rows[-1], rows[0]
+    if change == 'lost file':
+        del q.disk.files[slot]
+    if change == 'refused':
+        q.fw.mock('stock_player_start_trampoline', lambda *_: -1)
+    if change in ('place', 'low space'):
+        free = 2
+    q.pick('Dusk', SONGS)
+    q.fw.mock('stock_player_start_trampoline', q.player_start)
+    assert writes == ([3, 3] if change in ('reordered', 'lost file') else [3])
+    assert title_of(q, q.opened[-1]) == ('Noon' if change == 'refused' else 'Dusk')
+    if change == 'low space':
+        assert not q.fw.fn('playback_has_previous', C.c_int)() and slot not in q.disk.files
+        return
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert (title_of(q, q.opened[-1]), q.elapsed()) == (('Dawn', 5) if change == 'refused' else ('Noon', 12))
+    expected = list(names) + ['Gem'] * (1000 - len(names))
+    if change == 'reordered':
+        expected[0], expected[-1] = expected[-1], expected[0]
+    assert [text_of(r, 'title') for r in q.deques[q.queue]] == expected
+    assert slot not in q.disk.files
+
+
 @pytest.mark.parametrize('failure', ['save', 'publish', 'refused'])
 def test_restore_never_skips_back_two_queues(q2, failure):
     q = q2(*music_card())

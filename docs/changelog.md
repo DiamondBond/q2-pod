@@ -4,6 +4,7 @@
   - Halfway through an album and want to hear something else? Start another song, then hold **Play/Pause** on **Now Playing** and choose **Restore Previous Queue**. Your song resumes where you left it, with the same shuffle order and upcoming songs. The Q2 remembers one queue until you restore it or restart.
   - **Previous** follows your listening history with either Shuffle control. **Next** takes you back to the song you left, even after you switch Shuffle off during Repeat All.
   - With **Memory Playback** on, **Play Next** and **Add to Queue** survive a restart even when the queue grows past 999 songs.
+  - Picking another song in the same large list reuses the saved queue. If space is low, the new song still plays and **Restore Previous Queue** may be unavailable.
   - **Save Queue as Playlist** tells you the 500-song limit if your queue is too long. Your queue stays intact.
   - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
   - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
