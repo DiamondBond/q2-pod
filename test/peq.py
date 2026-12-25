@@ -1971,6 +1971,23 @@ static void shape_check(void) {
             }
         }
     }
+    /* Each hit out of a quieter passage gets the whole lift that fits, and a louder one stays louder. */
+    for (int level = 1; level <= 2; ++level) {
+        float last = 0;
+        for (int hit = 26; hit <= 100; ++hit) {
+            float x = hit * 0.01f, most = fminf(0.2f * level, 1 - x);
+            stereo_reset(&d, 48000);
+            for (int block = 0; block < 4; ++block) {
+                for (int i = 0; i < 4096; ++i) a[i] = 0.1f;
+                stereo_run(&d, a, 2048, level << DYNAMICS_SHIFT);
+            }
+            assert(a[4095] == 0.1f);
+            a[0] = a[1] = x;
+            stereo_run(&d, a, 1, level << DYNAMICS_SHIFT);
+            assert(fabsf(a[0] - x * (1 + most)) < 1e-3f && a[0] >= last && a[0] <= 1);
+            last = a[0];
+        }
+    }
 }
 static void shape_player(void) {
     af_instance af;

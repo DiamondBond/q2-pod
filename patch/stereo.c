@@ -58,8 +58,9 @@ static inline float peak(float l, float r) {
 }
 
 /* Follow a hit at once. Once its body catches up the lift vanishes, even on a loud
- * sustained note. One gain for both ears, at most 20% or 40%. Above half scale taper
- * that lift to zero at full scale, so even the loudest sample fits without clipping. */
+ * sustained note. One gain for both ears, at most 20% or 40%, reached once the hit is
+ * 2.5 times its body. Never lift by more than the room left below full scale: p * (2 - p)
+ * can't pass 1, and a louder hit still comes out louder. */
 static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
@@ -76,8 +77,8 @@ static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
         if (h->body < 0.001f) h->body = 0.001f;
         float rise = h->peak - 1.25f * h->body;
         if (rise > 0 && h->peak < 1) {
-            float lift = amount * (rise / h->peak);
-            if (h->peak > 0.5f) lift *= 2 * (1 - h->peak);
+            float room = 1 - h->peak, lift = 2 * rise / h->peak;
+            lift = (amount < room ? amount : room) * (lift < 1 ? lift : 1);
             l *= 1 + lift;
             r *= 1 + lift;
         }
