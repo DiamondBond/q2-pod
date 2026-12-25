@@ -144,7 +144,9 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .listening :focus-visible { outline-color: #fff; }
 .listening input, .listening button, .compare label { cursor: pointer; }
 .listening input { accent-color: var(--signal); margin: 0; }
-.listening [type=range] { display: block; min-width: 0; width: 100%; height: 34px; }
+.listening [type=range] { display: block; min-width: 0; width: 100%; height: 36px; appearance: none; background: linear-gradient(to right, var(--signal) var(--level), #48484a var(--level)) center / 100% 4px no-repeat; }
+.listening [type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.listening [type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
 .audition { display: flex; flex-direction: column; min-width: 0; }
 .phones, .demo-volume, .transport { display: flex; align-items: center; gap: 10px; }
 .phones, .demo-volume { font-size: 14px; color: var(--sub); }
@@ -159,21 +161,22 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .track { line-height: 1.4; white-space: nowrap; }
 .track span { display: block; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sub); }
 .demo-volume { width: 106px; min-width: 44px; margin-inline-start: auto; }
-.demo-volume input { accent-color: #eee; }
 .demo-error { color: #ffc199; font-size: 14px; margin: 12px 0 0; }
-.compare fieldset { border: none; padding: 0; margin: 0; min-width: 0; display: grid; gap: 8px; }
-.compare fieldset label { padding: 14px 16px; border-radius: 14px; display: flex; gap: 14px; align-items: center; background: #1c1c1e; border: 1px solid transparent; }
+.compare fieldset { border: none; padding: 0; margin: 0; min-width: 0; border-radius: 16px; overflow: hidden; background: #1c1c1e; }
+.compare fieldset label { padding: 15px 18px; display: flex; gap: 12px; align-items: center; }
+.compare fieldset label + label { border-top: 1px solid #373739; }
 .compare fieldset label:hover { background: #252528; }
-.compare fieldset label:has(:checked) { border-color: #c7c7cc; background: #2c2c2e; }
-.compare input[type=radio] { flex: none; width: 18px; height: 18px; }
+.compare fieldset label:has(:checked) { background: #303034; }
+.compare input[type=radio] { appearance: none; order: 1; margin-inline-start: auto; flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
+.compare input[type=radio]:checked::after { content: ""; width: 6px; height: 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 .compare b, .compare small { display: block; line-height: 1.35; }
 .compare b, .track b { font-weight: 600; }
 .compare small { margin-top: 3px; font-size: 14px; color: var(--sub); }
-.width-controls { padding: 14px 3px 0; display: grid; grid-template-columns: 1fr auto; font-size: 15px; }
-.width-controls label { display: flex; gap: 10px; align-items: center; width: fit-content; min-height: 40px; font-weight: 600; }
-.width-controls output { font-variant-numeric: tabular-nums; align-self: center; }
-#width-on { appearance: none; border-radius: 18px; width: 36px; background: #52545c; padding: 3px; }
-#width-on::after { content: ""; display: block; border-radius: 50%; width: 16px; height: 16px; background: #fff; }
+.width-controls { padding: 16px 3px 0; display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 12px; font-size: 15px; }
+.width-controls label { display: flex; align-items: center; min-height: 40px; font-weight: 600; }
+.width-controls output { font-variant-numeric: tabular-nums; color: var(--sub); }
+#width-on { appearance: none; border-radius: 18px; width: 40px; background: #52545c; padding: 3px; }
+#width-on::after { content: ""; display: block; border-radius: 50%; width: 18px; height: 18px; background: #fff; }
 #width-on:checked { background: var(--signal); }
 #width-on:checked::after { margin-inline-start: auto; background: #101115; }
 #demo-width { grid-column: 1 / -1; }
@@ -192,7 +195,10 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .compare fieldset label { padding: 12px; gap: 10px; }
   .compare b { font-size: 16px; }
 }
-@media (forced-colors: active) { #width-on { appearance: auto; } }
+@media (forced-colors: active) {
+  #width-on, .compare input[type=radio], .listening [type=range] { appearance: auto; }
+  #width-on::after, .compare input[type=radio]:checked::after { content: none; }
+}
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
 .store h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
@@ -486,7 +492,7 @@ html:lang(ar) { letter-spacing: normal; }
           <div class="track" dir="ltr"><b>Side Street</b><span><bdi>FLAC · 48 kHz · </bdi><time>0:00</time> / 0:20</span></div>
           <label class="demo-volume">
             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg>
-            <input type="range" min="0" max="100" value="55" aria-label="Volume" data-t="demoVolume">
+            <input type="range" min="0" max="100" value="55" dir="ltr" aria-label="Volume" data-t="demoVolume">
           </label>
         </div>
         <p class="demo-error" role="alert" data-t="demoError" hidden>Couldn’t play the demo. Try again or use another browser.</p>
@@ -498,8 +504,9 @@ html:lang(ar) { letter-spacing: normal; }
           <label><input type="radio" name="mix" value="wide"><span><b>Surround + Smart Width</b><small data-t="dspWide">Spread the instruments while keeping the centre steady.</small></span></label>
         </fieldset>
         <div class="width-controls">
-          <label><input id="width-on" type="checkbox" role="switch">Stereo Width</label>
+          <label for="width-on">Stereo Width</label>
           <output for="demo-width" dir="ltr">100%</output>
+          <input id="width-on" type="checkbox" role="switch">
           <input id="demo-width" type="range" min="100" max="150" step="5" value="100" aria-label="Stereo Width" dir="ltr">
         </div>
       </div>
@@ -620,6 +627,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0-1"></script>
+<script type="module" src="app.js?v=2.1.0-2"></script>
 </body>
 </html>

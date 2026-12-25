@@ -75,11 +75,16 @@ export function listeningDemo() {
   let mode = 'dry', percent = 110, visible = false;
   const bins = new Uint8Array(32);
 
+  function level(slider) {
+    slider.style.setProperty('--level', (slider.value - slider.min) * 100 / (slider.max - slider.min) + '%');
+  }
+
   function select(next) {
     mode = next;
     find('[value="' + mode + '"]').checked = true;
     toggle.checked = mode === 'wide';
     width.value = toggle.checked ? percent : 100;
+    level(width);
     find('output').value = width.value + '%';
     width.setAttribute('aria-valuetext', width.value + '%');
     mix?.(mode, percent);
@@ -91,7 +96,11 @@ export function listeningDemo() {
     if (+width.value > 100) percent = +width.value;
     select(+width.value > 100 ? 'wide' : 'room');
   });
-  volume.addEventListener('input', () => master?.gain.setTargetAtTime(volume.value / 100, ctx.currentTime, .01));
+  level(volume);
+  volume.addEventListener('input', () => {
+    level(volume);
+    master?.gain.setTargetAtTime(volume.value / 100, ctx.currentTime, .01);
+  });
 
   function animate(now) {
     if (now - last >= (reduced.matches ? 200 : 40)) {
@@ -146,6 +155,7 @@ export function listeningDemo() {
       }
     } catch {
       mix = null;
+      master = null;
       ctx?.close();
       ctx = null;
       error.hidden = false;
