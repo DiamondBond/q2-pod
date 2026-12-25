@@ -1346,6 +1346,25 @@ def test_a_failed_ratings_replacement_keeps_the_old_copy_and_retries(fw, failed)
     assert lib.card.files[RC_FILE + '.1'] == original
 
 
+def test_a_card_that_takes_no_ratings_copy_is_tried_three_times_then_left_alone(fw, st):
+    lib = Library(fw)
+    lib.song(b'/mnt/mmc/a.flac')
+    lib.rate(b'/mnt/mmc/a.flac', 3)
+    lib.card.fail_rename = True
+
+    def passes(ms):
+        before = len(fw.calls('sqlite3_open'))
+        for _ in range(ms // 100):
+            lib.clock.now += 100
+            lib.poll()
+        return len(fw.calls('sqlite3_open')) - before
+
+    assert passes(60000) == 3
+    lib.card.fail_rename = False
+    lib.rate(b'/mnt/mmc/a.flac', 4)  # a change is worth another try at once
+    assert passes(10000) == 1 and b'song\t4\t/mnt/mmc/a.flac' in lib.copy()
+
+
 @pytest.mark.parametrize('path', [RC_FILE, '/mnt/mmc/.ratings.tsv'])
 @pytest.mark.parametrize('restore', [True, False], ids=['restore', 'restore-refused'])
 def test_a_failed_sync_of_the_rotated_ratings_copy_preserves_it_for_retry(fw, path, restore):
