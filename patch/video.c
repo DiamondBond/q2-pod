@@ -331,10 +331,11 @@ static void radio_key(int sock, int soft, int *quit) {
  * state=error. */
 static int radio(int argc, char **argv) {
     radio_state("connecting");
+    /* listening first: a volume sent while the output is waited for is read once it opens */
+    int sock = dgram_listen(STATION_SOCK);
     int soft = argc > 3 && argv[3][0] != 'h',
         dac = sound_open(argv[1], argc > 3 ? argv[3] : 0, RATE);
     int on = 1, quit = 0, tries = 0;
-    int sock = dgram_listen(STATION_SOCK);
     while (au.pcm && !quit && tries++ < STATION_TRIES) {
         int ap[2], ep[2] = { -1, -1 }, len = 0;
         if (pipe2(ap, O_CLOEXEC) || pipe2(ep, O_CLOEXEC)) break;

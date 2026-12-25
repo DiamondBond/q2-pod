@@ -889,6 +889,7 @@ def test_a_station_connects_plays_and_follows_its_titles(q2):
     assert radio(q2) == 0
     names = [name for name, _ in q2.v.calls()]
     assert names.index('fw_rename') < names.index('fw_snd_pcm_open')  # connecting at once, the PCM waited for after
+    assert names.index('fw_socket') < names.index('fw_snd_pcm_open')  # a volume sent during that wait is kept
     states = q2.radio_states()
     assert states[0]['state'] == 'connecting'
     assert all(set(s) == {'state', 'title', 'codec', 'bitrate', 'at', 'error'} for s in states)  # each whole
