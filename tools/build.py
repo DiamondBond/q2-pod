@@ -2804,7 +2804,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('clang',*FLAGS,'-c',out/'trampoline.S','-o',out/'trampoline.o')
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
-        '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_listing_name',
+        '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_find_cue',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
@@ -3176,17 +3176,9 @@ def patch_pinyin(data, lw, syms):  # pragma: no mutate block
             0x2442ffff, branch(0x10000000, table + 20, table + 36), 0xafc20034)
     struct.pack_into(f'<{len(code)}I', data, fileoff(data, table), *code)
 
-def sort_copies(data, setup, clears, copies, sort_copy):  # pragma: no mutate block
-    """After checking a pair of buffers, replace the %s calls and omit their clears."""
-    from ipod import patch_word
-    for offset in clears:
-        patch_word(data, setup + offset, 0x0320f809, 0, 'the sort copy terminates the key')
-    for offset in copies:
-        patch_word(data, setup + offset, 0x0320f809, jal(sort_copy), 'copy the sort key without formatting')
-
-def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mutate block
-    """V1.39 copies into two 1 KB buffers. Keep the trim and blank-title fallback in place."""
-    from ipod import branch
+def patch_sort_buffers(data, lw, start, key, trim, ps):  # pragma: no mutate block
+    """Only titles need private copies. Keep the trim and blank-title fallback in place."""
+    from ipod import branch, patch_word
     title, folder = key == 'title', key == 'folder'
     setup = start - (264 if title else 160)
     if folder:
@@ -3198,6 +3190,12 @@ def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mut
                     'song sort clear for type 8')
 
     zeros = tuple(range(0xafa01680, 0xafa016a0, 4))
+    if title:
+        # The title sorts interleave the old loop's register setup with the eight stores.
+        zeros = (0x0000b025, zeros[0], 0x0000a825, zeros[1], 0x2413ffff, zeros[2], 0x27b40028, *zeros[3:])
+    entry = start - 4 * len(zeros)
+    check_words(data, entry, zeros, 'sort digit buffers')
+
     if title:
         # Each title goes through toolsTrimLeft. Only an empty result loads the file name.
         def fallback(at, row, arg, load):
@@ -3211,9 +3209,10 @@ def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mut
             lw['memset'], 0x27b10c60, 0x24060400, 0x00002825, 0x0320f809, 0x02202025,
             0x2666fb64, 0x8fbc0020, 0x24050400, 0x8e870010, lw['snprintf'], 0x0320f809, 0x02202025,
             *fallback(setup + 168, 0x8e870008, 0x02202025, 0x83a20c60)), 'sort title buffers')
-        clears, copies = (12, 124), (44, 96, 152, 204)
-        # The title sorts interleave the old loop's register setup with the eight stores.
-        zeros = (0x0000b025, zeros[0], 0x0000a825, zeros[1], 0x2413ffff, zeros[2], 0x27b40028, *zeros[3:])
+        for offset in (12, 124):
+            patch_word(data, setup + offset, 0x0320f809, 0, 'the sort copy terminates the key')
+        for offset in (44, 96, 152, 204):
+            patch_word(data, setup + offset, 0x0320f809, jal(ps['ringnav_sort_copy']), 'copy the title sort key')
     else:
         check_words(data, setup, (
             0x27b01060, 0x24060400, 0x00002825, 0x0320f809, 0x02002025, 0x24050400, 0x8fbc0020,
@@ -3222,12 +3221,12 @@ def patch_sort_buffers(data, lw, start, key, trim, sort_copy):  # pragma: no mut
             lw['memset'], 0x0320f809, 0x02202025, 0x2686fb64, 0x8fbc0020, 0x24050400, 0x8e670008,
             0x02202025, 0x0000a025, lw['snprintf'], 0x0320f809, 0x00009825 if folder else 0x2413ffff,
             0x8fbc0020), 'sort file name buffers')
-        clears, copies = (12, 80), (56, 116)
-
-    # Both integers are written before either is read. Leave the pinyin output clears alone.
-    entry = start - 4 * len(zeros)
-    check_words(data, entry, zeros, 'sort digit buffers')
-    sort_copies(data, setup, clears, copies, sort_copy)
+        # Both entries have s0 = sp+4192 at setup+4. Keep the returned keys in
+        # s0 and s1 for the digit scan and every subsequent string comparison.
+        file = jal(ps['ringnav_sort_file'])
+        code = (0x8e250008, file, 0x02002025, 0x00408025,  # s0 = file(s0, s1->name)
+                0x8e650008, file, 0x27a40c60, j(entry), 0x00408825)  # s1 = file(sp+3168, s3->name)
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, setup + 4), *code)
     return entry
 
 def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
@@ -3249,10 +3248,16 @@ def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
             0x00002825, lw['memset'], 0x0320f809, 0x02a02025, 0x2606fb64, 0x8fbc0020,
             0x24050400, 0x8e67000c, 0x02a02025, lw['snprintf'], 0x0320f809, 0x27b00644,
             0x2406061b, 0x8fbc0020), 'CUE sort path buffers')
-        sort_copies(data, at, (44, 108), (84, 140), ps['ringnav_sort_copy'])
+        # The two path inputs live in s6 and s5. Stock still writes its pinyin
+        # output at sp+1604 and sp+40 and restores gp after the second call.
+        file = jal(ps['ringnav_sort_file'])
+        code = (0x02002825, file, 0x27a41060, 0x0040b025,  # s6 = file(sp+4192, s0)
+                0x8e65000c, file, 0x27a40c60, 0x0040a825,  # s5 = file(sp+3168, s3->path)
+                0x27b10028, j(at + 148), 0x27b00644)
+        struct.pack_into(f'<{len(code)}I', data, fileoff(data, at + 28), *code)
     for start, clear, left, right, key, jp in SORT_DIGITS:
         folder = key == 'folder'
-        entry = patch_sort_buffers(data, lw, start, key, syms['toolsTrimLeft'], ps['ringnav_sort_copy'])
+        entry = patch_sort_buffers(data, lw, start, key, syms['toolsTrimLeft'], ps)
         # Guard the entire original block, including the two loop backs and their slots.
         x, _, first, _ = left
         y, _, second, _ = right
@@ -3297,6 +3302,13 @@ def patch_sort_digits(data, lw, syms, ps):  # pragma: no mutate block
             lw['strncmp'], 0x02603025, 0x02202825, 0x0320f809, 0x02002025, 0x14400000 | (skip - 10),
             0x8fbc0020, lw['atoi'], 0x0320f809, 0x27a41690, 0x27a41680, 0x8fbc0020, *convert, 0x0053182a),
             'sort prefix and number comparison')
+        if key != 'title':
+            # With first = 0 the branch takes its left initial from the delay
+            # slot, then the right at the target (one word later in Japanese).
+            right_byte = 0x93a20c60 if jp else slots[1]
+            patch_word(data, start + 272, slots[0], 0x92000000 | (slots[0] & 0x1f0000), 'left sort initial from s0')
+            patch_word(data, start + 272 + 4 * (skip + jp), right_byte, 0x92200000 | (right_byte & 0x1f0000),
+                       'right sort initial from s1')
         compare = start + 332 + 4 * len(convert)
         code = (0x02002025, 0x02202825, jal(ps['ringnav_sort_numbers']), 0x27a61680,  # a0=s0, a1=s1, a2=old digit buffer
                 0x8fbc0020, branch(0x10400000, entry + 20, start + 268), first << 11 | 0x25,

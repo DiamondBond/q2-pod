@@ -76,13 +76,23 @@ m = NameMachine()
 # trampolines and the original entries trim the same text.
 original = NameMachine(False)
 frame = 0x7000f000 - 5832  # all six comparators use the same stack layout
+
+
+def check_file_key(machine, row, field, offset, key):
+    """A fitting file name or CUE path leaves the old copy buffer untouched."""
+    source = machine.get(row + O[field])
+    assert (machine.raw(source) if source else None) == key
+    buf = bytes(machine.u.mem_read(frame + offset, 1024))
+    assert buf == (key[:1023] + b'\0' if key and len(key) >= 1024 else b'9' * 1024)
+
+
 digits = random.Random(0x5caf50)
 number_pairs = [(b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac',
                  b'Track ' + str(digits.randrange(10**n)).encode() + b'.flac') for n in range(1, 13)]
 for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510),
                  (0x5ce954, 0x5ce954), *zip(ENTRY, STOCK)):
     files = [(b'x' * 1023 + b'Z', b'x' * 1023 + b'A'), (b'a' * 1022 + '歌'.encode(), b'a' * 1022 + b'Z'),
-             (None, b'(null)'), (b'', None)]
+             (b'A' * 1024, b'Z'), (None, b'(null)'), (b'', None)]
     for a, b in ((b'', b'x'), (b'1', b'2'), (b'X2', b'X10'), (b'x02', b'x2'),
                  (b'X2', b'x10'), (b'XYZ', b'XY9'), (b'X1y3', b'X1y12'),
                  (b'X2147483646', b'X2147483647'), (b'x2147483648', b'x2147483647'),
@@ -103,8 +113,11 @@ for old, new in ((0x5cab40, 0x5cab40), (0x5cde34, 0x5cde34), (0x5cb510, 0x5cb510
             fallbacks = (a, b).count(b'') if old in ENTRY else 0
             assert original.formats == 2 + fallbacks and m.formats == 0
             assert not any(c[0] == 'memset' and c[3] == 1024 for c in m.calls)
-            for offset in (3168, 4192):
-                assert m.raw(frame + offset) == original.raw(frame + offset)
+            for r, offset in ((left, 4192), (right, 3168)):
+                if old in ENTRY:
+                    assert m.raw(frame + offset) == original.raw(frame + offset)
+                else:
+                    check_file_key(m, r, 'REC_NAME', offset, a if r == p else b)
             if a and len(a) == 1023:
                 assert sum(c[0].startswith('strlen@') for c in original.calls) >= 2048
                 assert sum(c[0].startswith('strlen@') for c in m.calls) <= 2
@@ -245,7 +258,7 @@ for at in (0x5cab40, 0x5cde34):
             assert clears.count(1024) == machine.formats
             answers.append((answer, clears.count(1563)))  # keep stock’s pinyin output clears
             for r, offset, path in ((x, 4192, a), (y, 3168, b)):
-                if a != b: assert machine.raw(frame + offset) == path[:1023]
-                assert machine.raw(machine.get(r + O['REC_PATH'])) == path
+                if machine is m: check_file_key(machine, r, 'REC_PATH', offset, path)
+                elif a != b: assert machine.raw(frame + offset) == path[:1023]
         assert answers[0] == answers[1]
 passed()

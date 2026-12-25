@@ -141,8 +141,18 @@ numbers_at(const unsigned char *a, const unsigned char *b, unsigned i, unsigned 
     return 1;
 }
 
-/* The sort comparators use snprintf only for "%s", and ignore its result.
- * Keep glibc's spelling of a missing name and the 1 KB buffer's byte limit. */
+/* The folder and file name orders only read their keys. Borrow the record's
+ * string unless V1.39's 1 KB buffer would have truncated it. */
+const char *ringnav_sort_file(char *buf, const char *name) {
+    if (!name) return "(null)";
+    if (strlen(name) < 1024) return name;
+    memcpy(buf, name, 1023);
+    buf[1023] = 0;
+    return buf;
+}
+
+/* Titles need writable copies for the trim, and the CUE walk keeps the
+ * name after erasing the row. Both use snprintf only for "%s". */
 void ringnav_sort_copy(char *dst, unsigned size, const char *format, const char *name) {
     if (!size) return;
     if (!name) name = "(null)";
@@ -152,7 +162,7 @@ void ringnav_sort_copy(char *dst, unsigned size, const char *format, const char 
     dst[n] = 0;
 }
 
-/* V1.39's six comparators pass their NUL-terminated local copies and reuse
+/* V1.39's six comparators pass their NUL-terminated keys and reuse
  * the digit buffer for the two integers. Stock still breaks a numeric tie. */
 int ringnav_sort_numbers(const unsigned char *a, const unsigned char *b, unsigned *pair) {
     return numbers_at(a, b, name_prefix(a, b, 1023), pair);
