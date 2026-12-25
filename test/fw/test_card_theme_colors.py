@@ -795,8 +795,9 @@ def test_a_stated_tint_is_final_even_on_a_dark_page(fw, card, bitmaps, name, tin
 
 @pytest.mark.parametrize('name', [b'list_folder', b'player_playlist'])
 @pytest.mark.parametrize('fmt', [1, 2, 3, 4])
-def test_a_dark_tint_on_light_paper_fills_the_grey_disc_and_keeps_its_white_symbol(fw, card, bitmaps, name, fmt):
-    load(fw, card, theme_file(b'color bg #efe8db', b'icon #62574c'), 'minimal')
+@pytest.mark.parametrize('paper', [0xefe8db, 0x112233])
+def test_a_dark_tint_fills_the_grey_disc_and_keeps_its_white_symbol(fw, card, bitmaps, name, fmt, paper):
+    load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #62574c'), 'minimal')
     bm = bitmaps(fw, [[px(0x737373, 64), px(0x777777), px(0xbbbbbb), px(0xffffff, 180)]], fmt=fmt)
     image_add(fw, name, bm)
     edge = mix(0x62574c, 0xffffff, 1, 2)
@@ -805,10 +806,11 @@ def test_a_dark_tint_on_light_paper_fills_the_grey_disc_and_keeps_its_white_symb
 
 
 @pytest.mark.parametrize('name, colour', [
-    (b'list_tidal', 0), (b'stream_tidal', 0), (b'stream_config', 0x8e8e93),
+    (b'list_tidal', 0), (b'small_sysset', 0x666666), (b'stream_tidal', 0), (b'stream_config', 0x8e8e93),
     (b'stream_airplay', 0x00a0ff), (b'stream_app', 0x6c75e6)])
-def test_dark_streaming_discs_keep_white_symbols_on_light_paper(fw, card, bitmaps, name, colour):
-    load(fw, card, theme_file(b'color bg #efe8db', b'icon #62574c'), 'minimal')
+@pytest.mark.parametrize('paper', [0xefe8db, 0x112233])
+def test_dark_discs_keep_white_symbols(fw, card, bitmaps, name, colour, paper):
+    load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #62574c'), 'minimal')
     bm = bitmaps(fw, [[px(colour), px(0xffffff, 180)]])
     image_add(fw, name, bm)
     assert bm.rows() == [[px(0x62574c), px(0xffffff, 180)]]
@@ -822,6 +824,13 @@ def test_streaming_controls_and_rows_keep_their_contrast(fw, card, bitmaps, name
     bm = bitmaps(fw, [[px(0x00ffff), px(0)]])
     image_add(fw, name, bm)
     assert bm.rows() == [[px(c) for c in expected]]
+
+
+def test_a_near_grey_disc_with_a_stronger_rim_still_fills_on_a_dark_page(fw, card, bitmaps):
+    load(fw, card, theme_file(b'color bg #112233', b'icon #62574c'), 'minimal')
+    bm = bitmaps(fw, [[px(0x86868f), px(0x8e8e93), px(0xffffff)]])  # stream_config's rim, body and symbol
+    image_add(fw, b'stream_config', bm)
+    assert bm.rows() == [[px(0x62574c), px(0x62574c), px(0xffffff)]]
 
 
 def test_a_white_symbol_with_no_disc_still_takes_the_dark_tint_on_light_paper(fw, card, bitmaps):
