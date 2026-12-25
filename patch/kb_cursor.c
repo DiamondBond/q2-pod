@@ -128,7 +128,6 @@ widget_t *kb_edit(void) {
 /* Search's field and tabs are outside the list the wheel turns through. Previous from Songs,
  * either side key on the history, or Centre with no rows opens the field. Stock binds clicks
  * on list_item_search (the edit itself is disabled) and on the four tab buttons. */
-#define SEARCH_WHEEL "_search_wheel"
 int search_controls(widget_t *top, unsigned key) {
     if (!st.search_tabs || !top ||
         (key != KEY_CENTER && key != KEY_BACK_BTN && key != KEY_FWD_BTN) ||
@@ -150,13 +149,13 @@ int search_controls(widget_t *top, unsigned key) {
         }
     }
     drop_input(); /* a pending Centre on the old results must not follow the tab change */
+    st.touch_mode = 0;
     if (target) {
         /* A tap sets the button (and its page) before the dialog queries the new tab. */
         widget_set_prop_int(target, "value", 1);
     } else {
         target = widget_lookup(top, "list_item_search", 1);
         if (!target) return 1;
-        prop(st.search_tabs, SEARCH_WHEEL, 1);
     }
     unsigned click[12];
     stock_dispatch_trampoline(target, pointer_event_init(click, EVT_CLICK, target, 0, 0));
@@ -304,10 +303,13 @@ void kb_cursor(widget_t *kb) {
         ko.kb = kb;
         ko.last = 0;
     }
-    /* A key opened Library Search's field. Give just this keyboard the wheel, even when
-     * keyboards opened by touch use the wheel for volume. */
-    int search = st.search_tabs && widget_get_prop_int(st.search_tabs, SEARCH_WHEEL, 0);
-    if (search) prop(st.search_tabs, SEARCH_WHEEL, 0);
+    /* Centre on Library's Search row can bring up the keyboard immediately. The field can
+     * also be reopened from the results. A touch in either place keeps the user's setting. */
+    widget_t *search = st.search_tabs && !st.touch_mode ? window_of(st.search_tabs) : 0;
+    if (search && search != window_manager_get_top_window(window_manager())) {
+        widget_t *edit = kb_edit();
+        if (!edit || window_of(edit) != search) search = 0;
+    }
     if (panel && !tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9") &&
         (search || pod_value(POD_KB_WHEEL))) {
         kb_wheel_win = kb;

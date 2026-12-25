@@ -1106,6 +1106,7 @@ int hangul_step(int prev, int key, int out[2]);
 void kb_open(widget_t *win);
 void kb_paint_key(widget_t *w, canvas_t *canvas);
 void msg_open(widget_t *win);
+void msg_initial(widget_t *win);
 void msg_paint(widget_t *w, canvas_t *canvas);
 void paint_field(widget_t *w, canvas_t *canvas, int x, int y, int fw);
 void paint_ramp(canvas_t *canvas, int top);

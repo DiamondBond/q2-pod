@@ -387,12 +387,13 @@ void search_paint(widget_t *w, canvas_t *canvas) {
 extern int stock_search_init_trampoline(widget_t *win, void *ctx);
 int ringnav_search_init(widget_t *win, void *ctx) {
     static const char *const names[] = { N_("Songs"), N_("Artists"), N_("Albums"), N_("Genres") };
-    int result = stock_search_init_trampoline(win, ctx);
-    unsigned name[32];
     if (win != st.search_win) { /* stock's tabs, which search_tabs_paint only fits */
         st.search_tabs = widget_lookup(win, "tab_button_group", 1);
         if (st.search_tabs) widget_on(win, EVT_DESTROY, search_gone, win);
-    } else
+    }
+    int result = stock_search_init_trampoline(win, ctx);
+    unsigned name[32];
+    if (win == st.search_win)
         for (unsigned i = 0, n = widget_count_children(st.search_tabs); i < n && i < 4; ++i) {
             wide_text(name, 32, tr(names[i]));
             widget_set_text(widget_get_child(st.search_tabs, i), name);
@@ -626,6 +627,22 @@ static int msg_gone(void *win, event_t *event) {
     }
     return 0;
 }
+/* Stock translates the words around the running count. A message with no number is
+ * already useful as it is, including the one that closes the dialog. */
+static int scan_number(const char *p) {
+    while (*p && (*p < '0' || *p > '9')) ++p;
+    return *p ? atoi(p) : -1;
+}
+/* Minimal keeps stock's dialog. Change just its zero before the label itself paints.
+ * Stock writes the next number over this text as soon as it has one. */
+void msg_initial(widget_t *win) {
+    if (tk_strcmp(widget_get_prop_str(win, "name", ""), "updatemusic_dialog")) return;
+    widget_t *src = widget_lookup(win, "label_msg", 1);
+    if (!src) return;
+    char now[sizeof cp.msg_seen] = { 0 };
+    widget_get_text_utf8(src, now, sizeof now);
+    if (!scan_number(now)) widget_set_text_utf8(src, tr("Reading folders…"));
+}
 /* Follows stock's label_msg, which it writes from the running count in the language's format, one
  * number, and which is hidden here: "312 of 704 songs" and the bar's part, held under its end until
  * the dialog closes. With no total to measure against (the first scan, a scan past it, a folder's
@@ -647,17 +664,14 @@ static int msg_sync(void) {
     widget_get_text_utf8(cp.msg_src, now, sizeof now);
     if (!tk_strcmp(now, cp.msg_seen)) return 0;
     tk_snprintf(cp.msg_seen, sizeof cp.msg_seen, "%s", now);
-    const char *p = now;
-    while (*p && (*p < '0' || *p > '9')) ++p;
-    int count = atoi(p), total = cp.msg_total, bar = flat_pages() ? MSG_FLAT_W : MSG_BAR_W;
+    int count = scan_number(now), total = cp.msg_total, bar = flat_pages() ? MSG_FLAT_W : MSG_BAR_W;
     cp.msg_part = -1;
-    if (*p && total && count <= total && *(volatile char *)SCAN_WHOLE == 1) {
+    if (count >= 0 && total && count <= total && *(volatile char *)SCAN_WHOLE == 1) {
         cp.msg_part = (short)(bar * count / total);
         if (cp.msg_part > bar * 99 / 100) cp.msg_part = (short)(bar * 99 / 100);
         tk_snprintf(line, sizeof line, tr("%d of %d songs"), count, total);
         widget_set_text_utf8(cp.msg_line, line);
-    } else if (*p && !count && !total && *(volatile char *)SCAN_WHOLE == 1 &&
-               !*(volatile int *)SCAN_DONE)
+    } else if (!count && !total && *(volatile char *)SCAN_WHOLE == 1 && !*(volatile int *)SCAN_DONE)
         widget_set_text_utf8(cp.msg_line, tr("Reading folders…"));
     else
         widget_set_text_utf8(cp.msg_line, now);

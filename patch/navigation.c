@@ -2926,7 +2926,10 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     if (qs_own() && P(canvas, CANVAS_LCD) &&
         !tk_strcmp(widget_get_prop_str(w, "name", ""), "statusbar_dialog"))
         quick_page(w, canvas);
-    if (w == st.msg_win || w == st.usb_win) msg_paint(w, canvas);
+    if (w == st.msg_win || w == st.usb_win)
+        msg_paint(w, canvas);
+    else if (*(volatile char *)SCAN_WHOLE == 1 && !*(volatile int *)SCAN_DONE)
+        msg_initial(w);
     if (w == st.search_win) search_paint(w, canvas);
     if (w && w == st.pl_box) pl_box_paint(w, canvas);
     if (w == st.t9_page && P(canvas, CANVAS_LCD)) {

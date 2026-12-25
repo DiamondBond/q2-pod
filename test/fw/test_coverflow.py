@@ -3934,11 +3934,10 @@ def test_a_paint_s_row_change_shows_in_the_next_frame(fw):
 
 def test_the_pane_in_home_s_other_lists(fw):
     _, ui, h, _ = home_open(fw)
-    search = fw.fn('library_search', C.c_int)()
     sets_view, lib_view, stream_view = (ui[lst].kids[0] for lst in (h.sets, h.lib, h.stream))
     assert home_row(fw, sets_view, ui[sets_view].kids[0]) == PANE_SETTINGS
-    assert home_row(fw, lib_view, ui[lib_view].kids[0], id=search) == PANE_SHUFFLE  # Search's row: Shuffle's count, the songs
-    assert home_row(fw, lib_view, ui[lib_view].kids[1], id=search + 1) == PANE_LIBRARY
+    assert home_row(fw, lib_view, ui[lib_view].kids[0], id=0) == PANE_LIBRARY  # Search
+    assert home_row(fw, lib_view, ui[lib_view].kids[1], id=1) == PANE_SHUFFLE
     assert home_row(fw, stream_view, ui[stream_view].kids[0]) == PANE_SERVICE
     ui.dirty.clear()
     home_row(fw, stream_view, ui[stream_view].kids[1])

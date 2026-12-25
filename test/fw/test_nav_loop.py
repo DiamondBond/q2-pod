@@ -3624,7 +3624,9 @@ def test_after_a_scan_centre_and_return_are_the_page_s_again(fw, keys):
 
 
 def search_edit(fw, ui, name):
-    im, edit = C.create_string_buffer(0x40), W(ui, 'edit', name)
+    im = C.create_string_buffer(0x40)
+    field = ui.top.find(name.encode()) if ui.top else None
+    edit = field or W(ui, 'edit', name)
     struct.pack_into('<Q', im, O['IM_WIDGET'], edit.p)
     fw.mock('input_method', lambda *_: C.addressof(im))
     return im, edit
@@ -3734,16 +3736,30 @@ def library_search(fw, results=False, rows=0):
 @pytest.mark.parametrize('results, rows, key', [
     (False, 0, KEY_CENTER), (False, 2, KEY_BACK_BTN), (False, 2, KEY_FWD_BTN),
     (True, 2, KEY_BACK_BTN), (True, 0, KEY_CENTER)])
-def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw, keys, results, rows, key):
+def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw, keys, st, results, rows, key):
     ui, _, _ = library_search(fw, results, rows)
+    win = ui.top
+    st('touch_mode').value = 1
     assert keys(key) == STOP and ui.clicks == [(b'list_item_search', EVT_CLICK)]
     assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
     _, kb, _ = typing(fw, on=0, ui=ui)
     assert keys(KEY_NEXT, 100) == STOP and keys(KEY_CENTER, 100) == STOP
     assert ui.clicks[-1] == (b'abc', EVT_CLICK)
     ui.emit(kb, EVT_DESTROY)
+    ui.top = win
+    st('touch_mode').value = 1
     typing(fw, on=0, ui=ui)  # the next one opened by touch
     assert keys(KEY_NEXT, 100) == 0
+
+
+@pytest.mark.parametrize('touch, other', [(False, False), (True, False), (False, True)])
+def test_search_can_focus_its_keyboard_as_the_dialog_opens(fw, keys, st, touch, other):
+    ui, _, _ = library_search(fw)
+    st('touch_mode').value = touch
+    if other:
+        ui.window('other_dialog', 'dialog')
+    typing(fw, on=0, ui=ui)
+    assert (keys(KEY_NEXT) == STOP) == (not touch and not other)
 
 
 def test_search_keys_change_category_without_opening_a_pending_row_or_skipping_music(fw, keys):
