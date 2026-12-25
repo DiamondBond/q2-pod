@@ -356,7 +356,7 @@ typedef struct {
     double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
-    float peak, release;
+    float peak, release, mix;     /* mix: 0 Off to 1 at any level, over the slide */
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);

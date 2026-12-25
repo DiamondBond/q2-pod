@@ -3031,7 +3031,7 @@ class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
     _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
                 ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
                 ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2),
-                ('peak', C.c_float), ('release', C.c_float)]
+                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float)]
 
 def crossfeed_check(tmp):
     """crossfeed.c (bs2b): Off is bit-exact, a settled level is bs2b's impulse response, a level change or Mono Audio's
@@ -3090,6 +3090,15 @@ def crossfeed_check(tmp):
         left, right = run(d, hot, level)[-2:]
         assert l > 1 and .99999 < left <= 1 and abs(right - r/l) < 1e-6
         assert run(d, noise, 0)[2*960:] == f32(noise)[2*960:]
+        # Switched on or off while the song is over full scale, the cut comes and goes with the slide. A change of level
+        # keeps it, and a song within full scale never leaves it.
+        d, loud = reset(48000), [1.25, .625] * 2000
+        parts = [run(d, loud, want) for want in (level, level % 3 + 1, 0)]
+        right = [.625] + [v for part in parts for v in part[1::2]]
+        assert max(abs(b - a) for a, b in zip(right, right[1:])) < .005 and parts[2][-2:] == [1.25, .625]
+        assert max(parts[0][2*960:]) <= 1 and max(parts[1]) <= 1
+        d = reset(48000)
+        assert max(abs(v) for want in (level, 0) for v in run(d, [-1., 1.] * 1200 + [1., 1.] * 1200, want)) <= 1
     # a level change or Mono Audio's switch is a slide: no step beyond what bs2b's steady output steps by
     sine = [0.5 * math.sin(2 * math.pi * 1000 * n / 48000) for n in range(4 * 9600)]
     stereo = [v for v in sine for _ in (0, 1)]

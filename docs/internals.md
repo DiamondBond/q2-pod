@@ -1785,7 +1785,7 @@ A level change slides the coefficients over 20 ms (rate / 50 frames), so a chang
 
 ponytail: a station and a source app (through q2video) get no Crossfeed; only this filter has it. `writer` in `patch/video.c` would need the same design to lift that. Line Out and the USB DAC get none by design.
 
-When the two ears differ, the filtered sum can exceed full scale. Crossfeed uses the same linked sample peak protection as Realistic Surround, with immediate attack and a 100 ms release. The gain returns to unity as Crossfeed slides off. Each effect keeps its own peak history. This protection covers PCM samples only. Peaks between samples can still exceed full scale.
+When the two ears differ, the filtered sum can exceed full scale. Crossfeed uses the same linked sample peak protection as Realistic Surround, with immediate attack and a 100 ms release. The gain returns to unity as Crossfeed slides off. Peaks already over full scale before Crossfeed are eased down as it slides on and back up as it slides off. Each effect keeps its own peak history. This protection covers PCM samples only. Peaks between samples can still exceed full scale.
 
 Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response against a Python bs2b reference at the three levels, the slide, the carry, the rate range and a NaN burst; and in the player, each block against that filter run beside it: each level, Mono Audio, what carries the memory and what does not, Crossfade after it, and AirPlay without it. `test/fw/test_crossfeed.py`: the output rule, and the filter in the chain with the EQ off.
 
