@@ -1430,12 +1430,19 @@ int ringnav_player_start(void *q, int at, int cls, int mode) {
 }
 int playback_group_skip(int forward) {
     if (!s.active && !playback_set(2, s.folder)) return 0;
-    leave_history();
     unsigned at = (unsigned)M(MCL_POS), next = s.n;
     if (at >= s.n) return 0;
     unsigned group = s.groups[at];
     if (forward) {
-        for (unsigned i = s.cursor + 1; i < s.n; ++i)
+        /* Follow the same route as Next. An album skip with nowhere to go leaves it intact. */
+        for (unsigned i = 0; i < s.ahead; ++i) {
+            unsigned x = s.history[s.hn + i];
+            if (s.groups[x] != group) {
+                next = x;
+                break;
+            }
+        }
+        for (unsigned i = s.cursor + 1; next == s.n && i < s.n; ++i)
             if (!s.seen[s.order[i].index] && s.groups[s.order[i].index] != group) {
                 next = s.order[i].index;
                 break;
@@ -1449,6 +1456,7 @@ int playback_group_skip(int forward) {
                     break;
                 }
         if (next == s.n) return 0;
+        leave_history();
         for (unsigned i = 0; i < s.n; ++i)
             if (s.groups[i] == group) s.seen[i] = 1;
         if (s.npend) s.dirty = 1;
@@ -1458,6 +1466,7 @@ int playback_group_skip(int forward) {
         unsigned h = s.hn;
         while (h && s.groups[s.history[h - 1]] == group) --h;
         if (!h) return 0;
+        leave_history();
         group = s.groups[s.history[h - 1]];
         unsigned left = s.cursor;
         for (unsigned i = 0; i < s.n; ++i)
@@ -1466,7 +1475,7 @@ int playback_group_skip(int forward) {
                 s.cursor = i;
                 break;
             }
-        if (next == s.n) return 0;
+        if (next >= s.n) return 0;
         /* As Previous: drawn since (a new round, a Shuffle or Repeat change), the group can lie
          * past the track left; it moves in front of it, so the groups between still play. A plain
          * ordered Repeat All round can already wrap from the last group to the first. */

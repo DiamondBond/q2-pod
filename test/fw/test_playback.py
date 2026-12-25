@@ -1791,12 +1791,28 @@ def test_next_album_at_a_pass_s_last_album(fw, player, shuffle, repeat):
 
 
 @pytest.mark.parametrize('shuffle', [3, 4])
-def test_next_and_previous_album_in_a_one_album_queue_move_nothing(fw, player, shuffle):
+def test_next_album_while_walking_back_follows_the_history_shown_in_up_next(player, shuffle):
+    player.load(player.albums(2, 2, 2))
+    assert player.set(0, shuffle) and player.set(1, REPEAT_ALL)
+    path = player.run(5)
+    for _ in range(4):
+        assert player.prev() == 0
+    assert player.mcl.pos == path[0] and player.up_next()[:4] == path[1:]
+    expected = next(x for x in path[1:] if player.album(x) != player.album(path[0]))
+    assert player.group_skip(1) == 1 and player.mcl.pos == expected
+
+
+@pytest.mark.parametrize('shuffle', [3, 4])
+@pytest.mark.parametrize('back', [False, True])
+def test_next_and_previous_album_in_a_one_album_queue_move_nothing(fw, player, shuffle, back):
     player.load(player.albums(3), 0)
     assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
-    state = (player.mcl.pos, player.order(), player.seen(), player.history())
+    if back:
+        player.run(2)
+        assert player.prev() == 0
+    state = (player.mcl.pos, player.order(), player.seen(), player.history(), player.up_next())
     assert player.group_skip(1) == 0 and player.group_skip(0) == 0
-    assert (player.mcl.pos, player.order(), player.seen(), player.history()) == state
+    assert (player.mcl.pos, player.order(), player.seen(), player.history(), player.up_next()) == state
 
 
 @pytest.mark.parametrize('repeat', [ONE_PASS, REPEAT_ALL])
