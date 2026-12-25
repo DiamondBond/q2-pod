@@ -3241,7 +3241,7 @@ class Land(C.Structure):  # coverflow_land.c's land, the landing's state
                 ('inset', C.c_void_p), ('pixels', C.c_int), ('win', C.c_void_p), ('art', C.c_void_p),
                 ('frame', C.c_void_p), ('top', C.c_void_p), ('back', C.c_void_p), ('front', C.c_void_p),
                 ('timer', C.c_uint), ('at', C.c_uint), ('t0', C.c_uint), ('path', C.c_uint), ('row', C.c_int),
-                ('ms', C.c_int), ('got', C.c_int), ('veil', C.c_int), ('box', C.c_int * 4)]
+                ('ms', C.c_int), ('got', C.c_int), ('veil', C.c_int), ('box', C.c_int * 4), ('waiting', C.c_int)]
 
 
 LIBC = C.CDLL(None)

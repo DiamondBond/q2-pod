@@ -621,14 +621,7 @@ int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
                     out[x * ART_SIZE + y] = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
                     continue;
                 }
-                const unsigned char *px = data + sy * stride + xoff[x];
-                unsigned a = px[o[3]], r = px[o[0]], g = px[o[1]], b = px[o[2]], k = 255 - a;
-                /* over the page: black, or Light Mode's paper (the placeholder's corners) */
-                if (a < 255)
-                    r = (r * a + (paper & 255) * k) / 255,
-                    g = (g * a + (paper >> 8 & 255) * k) / 255,
-                    b = (b * a + (paper >> 16 & 255) * k) / 255;
-                out[x * ART_SIZE + y] = 0xff000000u | r << 16 | g << 8 | b;
+                out[x * ART_SIZE + y] = cover_pixel(data + sy * stride + xoff[x], o, paper);
             }
         }
         bitmap_unlock_buffer(bitmap);

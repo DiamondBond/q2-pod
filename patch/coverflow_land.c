@@ -125,6 +125,9 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
         for (int y = box[1]; y < box[1] + box[3]; ++y)
             memset(d + y * pitch + box[0], 0, (unsigned)box[2] * 4);
     if (w < 16 || !t) return landed ? 2 : opaque; /* edge on */
+    /* Once the square is on its own pixel grid, going through s (12 bits across
+     * the whole cover) would still mix in a little of the preceding column. */
+    int aligned = L->flat && size > ART_SIZE && w == size * 256 && t0 == t1 && b0 == b1;
     for (int x = box[0]; x < box[0] + box[2]; ++x) {
         int a = x << 8 > x0 ? x << 8 : x0, b = (x + 1) << 8 < x1 ? (x + 1) << 8 : x1, cx = b - a;
         int s = (((a + b) >> 1) - x0) * 4096 / w; /* across, 12 bits */
@@ -151,7 +154,7 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
                 if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
             }
         } else {
-            texel_line(line, t, size, 1, u * size >> 4);
+            texel_line(line, t, size, 1, aligned ? ((a + b) >> 1) - x0 : u * size >> 4);
             for (int k = solid; k < stop; ++k, v += 16 * step) {
                 unsigned c = texel_down(line, size, v >> 4);
                 if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
@@ -190,9 +193,9 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
 
 /* The landing's state (land_start to land_end): the picked row, then Now Playing's window and
  * art; the frame, the panel's back and the art (the screen's BGRA); top the window under the press,
- * at the time Now Playing opened, t0 the first paint's (slid on by a late tick); ms the frame
- * rendered (-1 before the first paint), got and veil land_frame's, box its rect; path the song's
- * (song_key). */
+ * at the time Now Playing opened, t0 the first paint's (reset when the wait for art ends and slid
+ * on by a late tick); ms the frame rendered (-1 before the first paint), got and veil land_frame's,
+ * box its rect; path the song's (song_key). */
 static struct {
     land_t L;
     widget_t *win;
@@ -201,7 +204,7 @@ static struct {
     widget_t *top;
     unsigned *back, *front;
     unsigned timer, at, t0, path;
-    int row, ms, got, veil, box[4];
+    int row, ms, got, veil, box[4], waiting;
 } land __attribute__((section(".scratch")));
 
 int coverflow_landing(void) { return land.front != 0; }
@@ -213,14 +216,15 @@ static unsigned song_key(void *r) {
 
 /* From the click until the motion ends (coverflow_turning). */
 int land_turning(void) {
-    return land.front && (land.ms < 0 || (unsigned)time_now_ms() - land.t0 < (unsigned)land.L.len);
+    return land.front && (land.ms < 0 || land.waiting ||
+                          (unsigned)time_now_ms() - land.t0 < (unsigned)land.L.len);
 }
 
 /* The landing's lifecycle (docs/internals.md, the flip). The click lights the row and keeps the
  * panel standing for land_press ms, its back captured and its art turned to the screen's BGRA; the
- * press opens Now Playing (coverflow_play), and over that window, from its first paint, the frames
- * run for land_ms; then the landed art stays over Now Playing's own until that is this song's
- * (np_art_ready), or for land_hold ms at most. Anything else ends it at once, Now Playing then
+ * press opens Now Playing (coverflow_play). Its first paint shows the captured panel. Once this
+ * song's picture is ready (np_art_ready) the turn runs for land_ms. A read still pending after
+ * land_hold ms skips the turn. Anything else ends it at once, Now Playing then
  * shown as it is: no first paint within LAND_FIRST_PAINT_MS of the open, another window on top,
  * another song, a touch on it, the wheel or Return (ringnav, land_key). */
 extern int np_layout(void), np_art_ready(void), card_playing_layout(void);
@@ -333,6 +337,15 @@ static int land_gone(void *ctx, event_t *event) {
     return 0;
 }
 
+/* Drop the overlay and let Now Playing paint the whole window and name the bar. */
+static int land_reveal(void) {
+    widget_invalidate_force(*(void *const *)system_bar, 0);
+    widget_invalidate_force(land.win, 0);
+    land.timer = 0;
+    land_end();
+    return 0;
+}
+
 /* Each FLIP_TICK_MS of the motion: the frame at the clock's ms (a tick more than two late renders
  * one on from the last frame and slides t0 with it, so a slow frame slows the motion), the window
  * (while the frame is opaque or veiled, or was) or the face's old and new boxes invalidated; the
@@ -359,19 +372,23 @@ static int land_tick(const void *unused) {
         /* ponytail: Centre is dropped for up to LAND_FIRST_PAINT_MS + ms if Now Playing never
          * paints; a Now Playing that shows dark sooner would need its own end */
         if (now - land.at < LAND_FIRST_PAINT_MS) return 8; /* RET_REPEAT: no first paint yet */
+    } else if (land.waiting) {
+        /* Leave the selected row lit while the player reads this track. The song
+         * already plays and input still cancels the turn. Never show a stretched
+         * thumbnail for a slow read and then replace it in mid-air. */
+        if (np_art_ready()) {
+            land.waiting = 0;
+            land.t0 = now;
+            return 8;
+        }
+        return ms < hold ? 8 : land_reveal();
     } else if (land.ms < len) {
         /* late: one tick on from the last frame, never a skip */
         if (ms - land.ms > 2 * FLIP_TICK_MS)
             ms = land.ms + FLIP_TICK_MS, land.t0 = now - (unsigned)ms;
         /* Once the player can paint the final frame, let it. In particular this
          * avoids rendering Left's slant twice at the same place. */
-        if (ms >= len && land.L.pixels > ART_SIZE && np_art_ready()) {
-            widget_invalidate_force(*(void *const *)system_bar, 0);
-            widget_invalidate_force(land.win, 0);
-            land.timer = 0;
-            land_end();
-            return 0;
-        }
+        if (ms >= len && land.L.pixels > ART_SIZE && np_art_ready()) return land_reveal();
         int was = land.got == 1 || land.veil, b[4];
         memcpy(b, land.box, sizeof b);
         if (land.back) {
@@ -468,6 +485,7 @@ static int land_open(const void *unused) {
         return 0;
     }
     land.L = L, land.win = win, land.art = art, land.at = (unsigned)time_now_ms();
+    land.waiting = s->land_hold && !np_art_ready();
     widget_on(win, EVT_DESTROY, land_gone, win);
     return 0;
 }

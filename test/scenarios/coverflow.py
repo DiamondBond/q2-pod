@@ -637,9 +637,39 @@ def centred_flight(full):
     m.advance(200); assert not [t for t in m.timers.values() if t[1]==payload_syms['back_tick']] and set(m.frames)-set(m.destroyed)<=held
     assert not paint_of(m,m.bar) and not m.bands and len(paint_of(m,m.slide))==1
 for full in (1,0): centred_flight(full); passed()
-for k in (O['KEY_NEXT'],O['KEY_RETURN']):
-    m=land_click(); m.advance(1); land_paint(m); m.word(m.wm+O['W_KEY_TARGET'],m.np); m.advance(100)
-    assert m.call(k,gap=0)!=11 and not landing(m) and len(m.plays)==1; passed()  # cut short, the key on to Now Playing
+# A 320px player cover, as player_parsecover_thd asks for it. Fine lines in the last moving
+# frame must match Now Playing's own bitmap scaler, including the phase of each row and column.
+def centred_detail(full):
+    m=land_click(full); m.art_sizes={'coverpic.jpg':(320,320)}
+    m.byte(syms['g_playcover_type'],1 if full else 0); m.advance(1)
+    first=paint_of(m,m.np)
+    if not full:  # the song starts while the player is still reading its cover
+        m.advance(800)
+        assert len(m.plays)==1 and flip_backs(m) and paint_of(m,m.np)==first
+        m.byte(syms['g_playcover_type'],1); m.byte(syms['g_backlight_status'],1)
+        m.call(address=payload_syms['np_art_poll'],args=(0,0,0,0),gap=0)
+        m.advance(16)
+    m.advance(592)
+    frame=paint_of(m,m.np)[0][1]; x,y,n,_=wbox(m,m.np_art)
+    def bitmap(side,px,fmt):
+        b=m.alloc(0x48); m.u.mem_write(b,struct.pack('<3IHHII',side,side,side*4,0,fmt,0,px))
+        rect=m.alloc(16); m.u.mem_write(rect,struct.pack('<4f',0,0,side,side))
+        return b,rect
+    src,sr=bitmap(320,m.pixels['file:///tmp/coverpic.jpg'],1)
+    out=m.big_alloc(n*n*4); dst,dr=bitmap(n,out,3)
+    assert m.call(address=payload_syms['ringnav_blend'],args=(dst,src,dr,sr),stack=(255,),gap=0)==0
+    for j in range(8,n-8):  # outside the rounded corners
+        row=m.get(frame+0x14)+(y+j)*m.get(frame+8)+4*x
+        assert m.u.mem_read(row,n*4)==m.u.mem_read(out+j*n*4,n*4),(n,j)
+    m.advance(16); assert not landing(m)
+for full in (1,0): centred_detail(full); passed()
+for waiting in (0,1):
+    for k in (O['KEY_NEXT'],O['KEY_RETURN']):
+        m=land_click()
+        if waiting: m.byte(syms['g_playcover_type'],0)
+        m.advance(1); land_paint(m); m.word(m.wm+O['W_KEY_TARGET'],m.np); m.advance(800 if waiting else 100)
+        assert landing(m) and flip_backs(m)
+        assert m.call(k,gap=0)!=11 and not landing(m) and len(m.plays)==1; passed()  # cut short, the key on to Now Playing
 for k,stop in ((O['KEY_NEXT'],0),(O['KEY_RETURN'],1)):
     m=land_click(); m.word(m.wm+O['W_KEY_TARGET'],m.page); ret=m.call(k,gap=0)  # Cover Flow's page has the keys
     assert (ret==11)==stop, ret

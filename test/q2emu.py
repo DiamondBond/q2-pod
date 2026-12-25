@@ -3538,13 +3538,14 @@ class LandMachine(FlipMachine):
                 place(self,self.np,0,0 if self.full else 26,375,320 if self.full else 294)
                 place(self,self.page,0,26,375,294)
                 self.bar=self.node('window','system_bar'); self.word(syms['system_bar'],self.bar); place(self,self.bar,0,0,375,26)
-                # Let Now Playing record the open layout as it does on the player.
-                init=HOOKS['playing_page_init'][0]; self.handlers[init+12]='stock_playing'
-                assert self.nested(init,self.np,ctx,0,0)==0
+            # Bind the layout and the playing track's artwork as on the player.
+            init=HOOKS['playing_page_init'][0]; self.handlers[init+12]='stock_playing'
+            assert self.nested(init,self.np,ctx,0,0)==0
         return ret
 def land_click(full=None):
     m=classic_light_new(LandMachine) if full is None else built_with(LandMachine,{'THEME':'1','LIGHT':'1','CLASSIC_NP':'1' if full else '17'})
     m.full=full; m.stock_load=1; m.open(); flip_click(m); m.advance(300); view=m.find('scroll_view'); r=m.nodes[view]['children'][1]
+    m.byte(syms['g_playcover_type'],3); m.u.mem_write(syms['g_lastcover_url'],b'/p/T2\0')  # no picture, use the album's
     f,ctx=m.handler(r,O['EVT_CLICK']); m.call(address=f,args=(ctx,m.event,0,0),gap=0); assert not m.plays
     return m
 def landing(m): return m.call(address=payload_syms['coverflow_landing'],args=(0,0,0,0),gap=0)

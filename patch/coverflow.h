@@ -168,6 +168,14 @@ HOT unsigned shade(unsigned p, unsigned b) {
 HOT unsigned bgra(unsigned p) { /* R and B from p turned half way round (one rotr) */
     return 0xff000000u | (p & 0xff00u) | ((p >> 16 | p << 16) & 0xff00ffu);
 }
+/* A decoded cover pixel over the page (RGBA), in the screen's BGRA. */
+HOT unsigned cover_pixel(const unsigned char *px, const unsigned char *o, unsigned paper) {
+    unsigned a = px[o[3]], r = px[o[0]], g = px[o[1]], b = px[o[2]], k = 255 - a;
+    if (a < 255)
+        r = (r * a + (paper & 255) * k) / 255, g = (g * a + (paper >> 8 & 255) * k) / 255,
+        b = (b * a + (paper >> 16 & 255) * k) / 255;
+    return 0xff000000u | r << 16 | g << 8 | b;
+}
 HOT unsigned tilt_mix(unsigned a, unsigned b, unsigned w) { /* a to b, w of 256 */
     return shade(a, 256 - w) + shade(b, w);
 }

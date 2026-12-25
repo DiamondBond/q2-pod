@@ -305,7 +305,7 @@ unsigned *cf_player_art(widget_t *art, int size, int flat) {
         return 0;
     unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
     unsigned stride = bitmap_get_line_length(bitmap), fit = w > h ? w : h;
-    if (format >= 4 || fit <= ART_SIZE || !cover_rows(w, h, stride)) return 0;
+    if (format >= 4 || !cover_rows(w, h, stride)) return 0;
     unsigned *tex = calloc((unsigned)(size * size), 4);
     if (!tex) return 0;
     const unsigned char *data = bitmap_lock_buffer_for_read(bitmap);
@@ -313,18 +313,31 @@ unsigned *cf_player_art(widget_t *art, int size, int flat) {
         free(tex);
         return 0;
     }
-    /* box_filter writes red low. Reverse the channels for the screen's BGRA. */
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     const unsigned char *p = at[format];
-    const unsigned char order[4] = { p[2], p[1], p[0], p[3] };
     int aw = (int)((unsigned)size * w / fit), ah = (int)((unsigned)size * h / fit);
     if (!aw) aw = 1;
     if (!ah) ah = 1;
-    unsigned paper = flat_page() & 0xffffffu;
-    if (!flat && w != h)
-        for (int i = 0; i < size * size; ++i) tex[i] = 0xff000000u | paper;
-    box_filter(data, stride, order, w, h, tex + (size - ah) / 2 * size + (size - aw) / 2, size, aw,
-               ah, 0, aw, paper);
+    unsigned *out = tex + (size - ah) / 2 * size + (size - aw) / 2;
+    if (flat) {
+        /* Centred draws the bitmap itself. Take exactly the samples ringnav_blend
+         * takes, from the top left in 24.8 steps. Averaging them first made fine
+         * lettering change as soon as Now Playing took over. Leave the bars clear. */
+        unsigned dx = w * 256 / (unsigned)aw, dy = h * 256 / (unsigned)ah;
+        unsigned paper = RGBA(flat_page());
+        for (int y = 0; y < ah; ++y) {
+            const unsigned char *row = data + ((unsigned)y * dy >> 8) * stride;
+            for (int x = 0; x < aw; ++x)
+                out[y * size + x] = cover_pixel(row + 4 * ((unsigned)x * dx >> 8), p, paper);
+        }
+    } else {
+        /* Left filters the picture before leaning it. box_filter writes red low. */
+        const unsigned char order[4] = { p[2], p[1], p[0], p[3] };
+        unsigned paper = flat_page() & 0xffffffu;
+        if (w != h)
+            for (int i = 0; i < size * size; ++i) tex[i] = 0xff000000u | paper;
+        box_filter(data, stride, order, w, h, out, size, aw, ah, 0, aw, paper);
+    }
     bitmap_unlock_buffer(bitmap);
     return tex;
 }

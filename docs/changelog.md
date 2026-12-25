@@ -2,6 +2,7 @@
 
 - **2.1.1**:
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
+  - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Centred Now Playing** from **Cover Flow**. If the picture loads slowly, the song starts while the selected row stays lit.
 - **2.1.0**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Fine lines and small lettering on side covers shimmer less when you scroll slowly through **Cover Flow**.
