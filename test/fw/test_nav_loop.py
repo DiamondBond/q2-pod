@@ -3716,6 +3716,7 @@ def library_search(fw, results=False, rows=0):
     ui = Ui(fw)
     sv = list_page(ui, 'search_dialog', rows)
     win = ui.top
+    assert win is not None
     win.kind = b'dialog'
     field = win.add(W(ui, 'list_item', 'list_item_search', click=True))
     field.add(W(ui, 'edit', 'search_edit'))
