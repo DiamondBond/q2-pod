@@ -37,7 +37,7 @@
   "browseThemes": "Témák böngészése",
   "dsp": "Fejlett DSP",
   "dspText": "A Q2 szimulálja a hang négy útját a két hangszórótól a füledig. Ehhez és a 30 sávos parametrikus hangszínszabályzóhoz mindössze 128 MB RAM is elég.",
-  "dspPhones": "Hallgasd fejhallgatóval",
+  "dspPhones": "Hallgasd fejhallgatóval vagy fülmonitorral (IEM)",
   "demoPlay": "Bemutató lejátszása",
   "demoPause": "Bemutató szüneteltetése",
   "demoVolume": "Hangerő",
