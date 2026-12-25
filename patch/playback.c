@@ -2648,6 +2648,7 @@ int ringnav_reboot(void) {
 }
 int ringnav_checkfw(widget_t *win, void *ctx) {
     reboot_save();
+    widget_on(win, EVT_DESTROY, update_refused, 0);
     return stock_checkfw_trampoline(win, ctx);
 }
 

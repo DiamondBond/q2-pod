@@ -414,6 +414,14 @@ void ringnav_clean_end(void) {
     card_theme_ran();
     coverflow_clean_end();
 }
+/* An update's dialog only closes on a refusal (one that installs reboots under it): demo runs on,
+ * so the watchdog and the state record do too. */
+int update_refused(void *ctx, event_t *event) {
+    pw.ended = 0;
+    pw.state[0] = 0;
+    wdt_set(1);
+    return 0;
+}
 /* Reboot record (docs/internals.md#bluetooth-boot-reconnect): when its Bluetooth controller never
  * answers rtk_hciattach, stock's openBluetooth sets bt_rtk_error, checkBluetoothStatus makes that
  * bt_initstatus BT_ABNORMAL, and on_wm_idle_status, on its next pass, shows "Bluetooth abnormal"
