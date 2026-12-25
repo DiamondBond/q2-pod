@@ -376,7 +376,6 @@ int ipod_home(void) { return home_mode; }
 int home_lib_on(void) { return 1; }
 int row_preview_on(void) { return 1; }
 int show_q2pod(void) { return 1; }
-int library_search(void) { return 1; }
 void library_rows(void *list) {}
 int addon_apps_sync(void *win, void *event) { return 0; }
 void home_app_rows(void *list, int target, int previous) {}

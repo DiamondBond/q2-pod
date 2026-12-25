@@ -28,17 +28,12 @@ enum {
     L_STOCK
 };
 
-/* 1 when the Library leads with Search, in a set without Library icons (Classic): the pull-down's
- * own stock search (0x538bf4, which ignores its arguments) shown, as Home's Split list hides the
- * pull. Home's pane counts Shuffle's row from it (coverflow_home.c coverflow_home_row). */
-int library_search(void) { return !geom_val(V_LIB_ART); }
-
 /* Every Library row, stock's and the added ones: its label takes the list titles' role. In a set
  * without Library icons (Classic) it also drops its icon and starts its label at the set's
  * text inset on screen, its right edge kept. */
 static void library_look(widget_t *view) {
     const theme_t *T = theme();
-    int bare = library_search();
+    int bare = !geom_val(V_LIB_ART);
     if (!bare && !T->font[ROLE_TITLE] && !T->font_px[ROLE_TITLE]) return;
     for (unsigned i = 0, n = widget_count_children(view); i < n; ++i) {
         widget_t *row = widget_get_child(view, i);
@@ -59,7 +54,7 @@ static void library_look(widget_t *view) {
     }
 }
 
-/* The Library: Search (library_search), one Shuffle row opening its menu, browsing, the user's own
+/* The Library: Search, one Shuffle row opening its menu, browsing, the user's own
  * lists, listening history, the card's other media, Apps (the card apps whose q2app says
  * row=library, addon.c addon_apps), Games (the card games, addon_games) and App Store
  * (netupdate.c), then upkeep; Show in Library can hide all but Search, Shuffle, Artists,
@@ -74,8 +69,9 @@ int ringnav_localmusic(widget_t *win, void *ctx) {
     widget_t *stock[L_STOCK];
     for (int i = 0; i < L_STOCK; i++) stock[i] = widget_get_child(view, i);
     unsigned n = 0; /* each row moves to n as it comes, so Update Library, left, ends last */
-    if (library_search())
-        widget_restack(library_row(view, (void *)0, stock_search, 0, tr("Search"), 1), n++);
+    /* The pull-down's own Search, reachable with Centre in every theme and in Split. */
+    const char *glass = geom_val(V_LIB_ART) ? "navbar_search" : 0;
+    widget_restack(library_row(view, glass, stock_search, 0, tr("Search"), 1), n++);
     widget_restack(library_row(view, "local_shuffle", shuffle_menu, 0, tr("Shuffle"), 1), n++);
     /* Keep hidden stock rows in place so stock's click keeps its index. */
     static const unsigned char hidden[][2] = { { L_GENRES, POD_HIDE_GENRES },

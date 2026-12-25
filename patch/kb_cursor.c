@@ -125,6 +125,43 @@ widget_t *kb_edit(void) {
     return edit && !tk_strcmp(widget_get_type(edit), "edit") ? edit : (void *)0;
 }
 
+/* Search's field and tabs are outside the list the wheel turns through. Previous from Songs,
+ * either side key on the history, or Centre with no rows opens the field. Stock binds clicks
+ * on list_item_search (the edit itself is disabled) and on the four tab buttons. */
+#define SEARCH_WHEEL "_search_wheel"
+int search_controls(widget_t *top, unsigned key) {
+    if (!st.search_tabs || !top ||
+        (key != KEY_CENTER && key != KEY_BACK_BTN && key != KEY_FWD_BTN) ||
+        window_of(st.search_tabs) != top)
+        return 0;
+    if (pointer_down() || window_manager_is_animating(window_manager())) return 1;
+    widget_t *target = 0;
+    if (key == KEY_CENTER) {
+        widget_t *view = surface(0, 0);
+        if (view && widget_count_children(view)) return 0;
+    } else if (widget_get_visible(P(st.search_tabs, W_PARENT))) {
+        widget_t *pages = widget_lookup(top, "pages", 1);
+        if (!pages) return 1;
+        int at = widget_get_prop_int(pages, "active", 0);
+        int to = at + (key == KEY_FWD_BTN ? 1 : -1);
+        if (to >= 0) {
+            if ((unsigned)to >= widget_count_children(st.search_tabs)) return 1;
+            target = widget_get_child(st.search_tabs, to);
+            /* A tap sets the button (and its page) before the dialog queries the new tab. */
+            widget_set_prop_int(target, "value", 1);
+        }
+    }
+    drop_input(); /* a pending Centre on the old results must not follow the tab change */
+    if (!target) {
+        target = widget_lookup(top, "list_item_search", 1);
+        if (!target) return 1;
+        prop(st.search_tabs, SEARCH_WHEEL, 1);
+    }
+    unsigned click[12];
+    stock_dispatch_trampoline(target, pointer_event_init(click, EVT_CLICK, target, 0, 0));
+    return 1;
+}
+
 /* The last character typed in this field, while it is still open to composition. Never
  * combine into a prefilled name or into the text at a new cursor position. */
 static struct {
@@ -266,8 +303,12 @@ void kb_cursor(widget_t *kb) {
         ko.kb = kb;
         ko.last = 0;
     }
+    /* A key opened Library Search's field. Give just this keyboard the wheel, even when
+     * keyboards opened by touch use the wheel for volume. */
+    int search = st.search_tabs && widget_get_prop_int(st.search_tabs, SEARCH_WHEEL, 0);
+    if (search) prop(st.search_tabs, SEARCH_WHEEL, 0);
     if (panel && !tk_strcmp(widget_get_prop_str(kb, "name", ""), "kb_default_t9") &&
-        pod_value(POD_KB_WHEEL)) {
+        (search || pod_value(POD_KB_WHEEL))) {
         kb_wheel_win = kb;
         new_page(panel, 0);
         widget_on(panel, EVT_VALUE_CHANGED, new_page, panel);

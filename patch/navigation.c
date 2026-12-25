@@ -3653,6 +3653,7 @@ static int priority_key(unsigned key) {
         return kb_wheel_key(key), STOP;
     if (usable() && field_key(front, key)) return STOP;      /* before stock's track skip */
     if (usable() && store_tabs_key(front, key)) return STOP; /* the App Store's and Era's tabs */
+    if (key != KEY_CENTER && usable() && search_controls(front, key)) return STOP;
     /* The restart toast's msginfo_dialog stops Previous and Next itself (0x49b948), for its 2 s of
      * the 3 s: the same key goes on. ponytail: the toast stays up its time; another key is still
      * stopped. */
@@ -3802,6 +3803,7 @@ static int page_release(unsigned key) {
 
 static int editor_key(widget_t *top, unsigned key) {
     if (top && top == kb_wheel_win) return kb_wheel_key(key), 1;
+    if (key == KEY_CENTER && search_controls(top, key)) return STOP;
     if (sound_panel_key(top, key)) return STOP;
     if (source_key(top, key)) return STOP; /* a source's page: Centre scrubs (q2app seek=1) */
     if (xfade_key(top, key))

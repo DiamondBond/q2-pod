@@ -1095,6 +1095,7 @@ int kb_key(widget_t *w);
 extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing */
 void kb_wheel_key(unsigned key);
 void kb_wheel_exit(void);
+int search_controls(widget_t *top, unsigned key);
 void kb_wheel_paint(widget_t *w, canvas_t *canvas);
 widget_t *kb_edit(void);
 void kb_move_cursor(widget_t *edit, int at);

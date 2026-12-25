@@ -55,7 +55,7 @@ static struct {
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), pinned_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_pinned_open(void *, event_t *), home_lib_on(void),
-    row_preview_on(void), show_q2pod(void), library_search(void);
+    row_preview_on(void), show_q2pod(void);
 extern void view_still(widget_t *w);
 extern void library_rows(widget_t *list), home_app_rows(widget_t *list, int target, int previous);
 extern void home_pane_read(int *services, int *games, int *free_tenths);
@@ -892,7 +892,7 @@ void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting) 
     else if (list == home.sets)
         kind = PANE_SETTINGS;
     else if (list == home.lib)
-        kind = id == library_search() ? PANE_SHUFFLE : PANE_LIBRARY;
+        kind = id == 1 ? PANE_SHUFFLE : PANE_LIBRARY; /* after Search */
     else if (list == home.stream) {
         kind = PANE_SERVICE;
         home.row_image = widget_lookup_by_type(row, "image", 0);
