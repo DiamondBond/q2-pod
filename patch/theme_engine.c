@@ -11,7 +11,8 @@ int config_value(const char *section, const char *key, int n, int def) {
     tk_snprintf(d, sizeof d, "%d", def);
     toolsReadConfig("/mnt/data/config.ini", section, key, s, d);
     int v = 0, i = 0;
-    for (; i < 3 && s[i] >= '0' && s[i] <= '9'; ++i) v = v * 10 + s[i] - '0';
+    int digits = n > 1000 ? 4 : 3; /* Sleep Timer can remember 23:59 (1439 minutes). */
+    for (; i < digits && s[i] >= '0' && s[i] <= '9'; ++i) v = v * 10 + s[i] - '0';
     return i && !s[i] && v < n ? v : def;
 }
 

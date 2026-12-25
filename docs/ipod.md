@@ -265,10 +265,10 @@ The navbar is hidden, as on the local pages, on the settings pages
 (`systemset/*`, `playset/*`), `audiosetting_page` and `stream_page`, listed in
 `navbar_only` in `ipod.json` with their pinned hashes. Their native
 inits destroy the navbar's children and create an unnamed title `hscroll_label`,
-back, Home and Now Playing buttons; none has a control the keys lack, except the on/off switches
-of the sleep timer, Startup volume (`img_bootswitch`, which `playset_bootvol_page_init` puts in
-the navbar; Crossfade reuses the page) and Lock screen (`img_switch`), whose fields hide while off:
-those three pages (`TOOLBAR_SWITCHES`) keep it. There the switch takes the toolbar's right-hand
+back, Home and Now Playing buttons. Startup volume (`img_bootswitch`, which `playset_bootvol_page_init`
+puts in the navbar, also used for Crossfade) and Lock screen (`img_switch`) keep a switch. Sleep Timer shares their
+`TOOLBAR_SWITCHES` asset layout and uses its navbar for the duration list at runtime.
+On the two switch pages the switch takes the toolbar's right-hand
 slot and the title runs up to it (225 pixels); the Home and Now Playing buttons are 0 wide, as the
 keys do what they did (`immediates` in `ipod.json`). A set with `toolbar` 0 (Classic) hides those toolbars
 too, Startup volume's aside: `settings.c`'s `switch_row` makes the switch a row whose click is

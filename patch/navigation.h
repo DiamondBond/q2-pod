@@ -1217,7 +1217,6 @@ int song_folder(void *r, char *path);
 
 /* settings.c */
 int root_dir(char *path);
-int switch_click(void *ctx, event_t *event);
 void pod_settings(void);
 int pod_choices(unsigned i);
 extern const unsigned standby_hours[];

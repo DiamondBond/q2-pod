@@ -137,15 +137,14 @@ void list_value(widget_t *label, const char *title, const char *value) {
     value_row(label, title, value, 142);
 }
 
-/* Under a set without stock's toolbars (toolbar 0) a page's switch is a row: stock's img_switch
- * stays, hidden with its toolbar, for stock's callbacks to find by name, and the row's click is
- * its click. A click rebuilds Lock Screen's list, this row with it, so it waits for the next loop
- * pass. Under Lock Screen the row is first in the list; the Sleep Timer's list-less page has it
- * over its fields, tools/ipod.py moving them down. The row reads what the image shows. */
+/* Under a set without stock's toolbars (toolbar 0) Lock Screen's switch is a row: stock's
+ * img_switch stays, hidden with its toolbar, for stock's callbacks to find by name, and the row's
+ * click is its click. A click rebuilds Lock Screen's list, this row with it, so it waits for the
+ * next loop pass. The row reads what the image shows. */
 #define SWITCH_ROW "_switch_row"
 static void switch_text(widget_t *win, widget_t *label) {
     widget_t *sw = widget_lookup(win, "img_switch", 1);
-    list_toggle(label, widget_lookup(win, "view_sleep", 1) ? tr("Sleep Timer") : tr("Lock Screen"),
+    list_toggle(label, tr("Lock Screen"),
                 sw && !tk_strcmp(widget_get_prop_str(sw, "image", ""), "switch_on"));
 }
 static int switch_due(const void *info) {
@@ -158,7 +157,7 @@ static int switch_due(const void *info) {
     if (label) switch_text(win, label);
     return 0;
 }
-int switch_click(void *ctx, event_t *event) {
+static int switch_click(void *ctx, event_t *event) {
     timer_add(switch_due, (void *)0, 0);
     return 0;
 }
@@ -168,23 +167,6 @@ void switch_row(widget_t *win, widget_t *view) {
     widget_set_name(label, SWITCH_ROW);
     switch_text(win, label);
     widget_restack(P(P(label, W_PARENT), W_PARENT), 0);
-}
-extern int stock_sleeptimer_trampoline(widget_t *win, void *ctx);
-int ringnav_sleeptimer(widget_t *win, void *ctx) {
-    int result = stock_sleeptimer_trampoline(win, ctx);
-    if (win && !geom_val(V_TOOLBAR)) {
-        int h = geom_val(V_SET_ROW);
-        widget_t *button = button_create(win, 0, 0, 375, h);
-        widget_use_style(button, "s_btn_listitem");
-        widget_on(button, EVT_CLICK, switch_click, (void *)0);
-        widget_t *label = hscroll_label_create(button, geom_val(V_TEXT_X), 0, 200, h);
-        widget_use_style(label, "s_scrlabel_white24l");
-        set_hscroll_label_attribute(label);
-        widget_set_name(label, SWITCH_ROW);
-        switch_text(win, label);
-        theme_font(label, ROLE_TITLE, FONT_ROW);
-    }
-    return result;
 }
 
 /* A settings row's "Title: value" text; a set_text theme shows it as list_value, its bare text

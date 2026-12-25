@@ -175,7 +175,7 @@ HOOKS = {
     'search_load_results': (0x49caa4, 'ringnav_search_query', 'search_query'),
     'search_dialog_on_foreground': (0x49faa4, 'ringnav_search_foreground', 'search_foreground'),
     'search_run_query': (0x49fde8, 'ringnav_search_confirm', 'search_confirm'),
-    # The sleep timer's switch as a row, under a set that hides its toolbar (settings.c)
+    # Sleep Timer's presets and its Custom fields (sleep_row.c)
     'systemset_sleepshutdown_page_init': (0x4d18c4, 'ringnav_sleeptimer', 'sleeptimer'),
     # Classic's Set Date and Set Time: the title and the selectors' changes, after stock's init (clock.c)
     'systemset_manualtime_page_init': (0x4cc93c, 'ringnav_manualtime', 'manualtime'),

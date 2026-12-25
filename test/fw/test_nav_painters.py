@@ -3038,44 +3038,88 @@ def test_closing_quick_settings_forgets_the_press(fw, st):
     assert [c[1][0] for c in fw.calls('widget_invalidate_force')] == [quick.icons['img_gain'].addr]
 
 
-# A page's switch as a row, under a set without stock's toolbars.
-def sleep_page(fw, st, geom=CLASSIC_SET):
-    theme(fw, CLASSIC)
-    st('geom').value = geom
+def sleep_page(fw, which=MINIMAL, left=0, **config):
+    settings = theme(fw, which, **config)
     ui = Ui(fw)
-    win = ui.window('sleeptimer_page')
-    toolbar = ui.add('view', win, (0, 270, 375, 50), 'view_toolbar')
-    sw = ui.add('image', toolbar, (300, 0, 50, 50), 'img_switch', image='switch_off')
-    ui.add('view', win, (0, 60, 375, 200), 'view_sleep')
-    timers = []
-    fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 1)
+    win = ui.window('sleepshutdown_page', (0, 0, 375, 290))
+    nav = ui.add('view', win, (0, 0, 375, 50), 'view_navbar')
+    nav.visible = int(which == MINIMAL)
+    panel = ui.add('view', win, (0, 50, 375, 240), 'view_sleep')
+    for name in ('hour', 'min'):
+        ui.add('text_selector', panel, name='tselector_' + name)
+    ui.add('button', panel, name='btn_enter')
+    fw.mock('list_view_create', lambda w, x, y, width, h, *_: ui.add('list_view', ui.nodes[w], (x, y, width, h)).addr)
+    fw.mock('text_selector_set_selected_index', lambda w, i, *_: setattr(ui.nodes[w].int_at(O['SELECTOR_INDEX']), 'value', i))
+    g(fw, 'g_sleepflag', int(left > 0))
+    seconds = fw.var('fw_ctx_g_sleep_time', C.c_int)
+    seconds.value = left
     fw.fn('ringnav_sleeptimer', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
-    return ui, win, sw, timers
+    assert nav.visible and not panel.visible
+    return ui, win, win.child('_sleep_list').children[0], settings, seconds
 
 
-def test_the_sleep_timers_switch_is_its_first_row_reading_the_switch(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st)
-    label = win.child('_switch_row')
-    button = label.parent
-    s = SETS[CLASSIC_SET]
-    assert button.box == (0, 0, 375, s.set_row) and button.props['style'] == 's_btn_listitem'
-    assert label.box[0] == s.text_x and ui.text(label) == 'Sleep Timer' and value(ui, button) == 'Off'
+@pytest.mark.parametrize('which', [MINIMAL, MODERN, CLASSIC, CLASSIC_MODERN])
+def test_sleep_timer_opens_at_half_an_hour_and_a_tap_starts_it(fw, which):
+    ui, win, view, settings, seconds = sleep_page(fw, which)
+    assert [ui.text(label_of(item)) for item in view.children] == ['Off', '15 min', '30 min', '45 min', '60 min',
+                                                                  '75 min', '90 min', '105 min', '120 min', 'Custom']
+    assert view.props['_ringnav_index'] == 2 and seconds.value == 0 and not g(fw, 'g_sleepflag')
+    ui.fire(row(ui, view, '45 min'), EVT_CLICK)
+    assert g(fw, 'g_sleepflag') == 1 and seconds.value == 2700
+    assert settings.written == [('SLEEPMIN', 45)] and len(fw.calls('navigator_back')) == 1
 
 
-def test_the_rows_click_is_the_switchs_on_the_next_pass(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st)
-    fw.mock('stock_dispatch_trampoline', lambda target, *_: sw.props.__setitem__('image', 'switch_on') or 0)
-    button = win.child('_switch_row').parent
-    ui.fire(button, EVT_CLICK)
-    assert not fw.calls('stock_dispatch_trampoline')  # a click rebuilds Lock Screen's list: it waits
-    C.CFUNCTYPE(C.c_int, C.c_void_p)(timers[-1])(None)
-    assert [c[1][0] for c in fw.calls('stock_dispatch_trampoline')] == [sw.addr]
-    assert value(ui, button) == 'On'
+@pytest.mark.parametrize('saved, selected', [(b'90', 6), (b'1439', 9), (b'0', 2), (b'1440', 2), (b'bad', 2)])
+def test_sleep_timer_restores_its_last_duration_for_one_press(fw, saved, selected):
+    ui, win, view, settings, seconds = sleep_page(fw, SLEEPMIN=saved)
+    assert view.props['_ringnav_index'] == selected
+    ui.fire(view.children[selected], EVT_CLICK)
+    assert seconds.value == (1439 if selected == 9 else selected * 15) * 60
+    assert g(fw, 'g_sleepflag') and not settings.written
 
 
-def test_a_set_with_toolbars_keeps_stocks_switch(fw, st):
-    ui, win, sw, timers = sleep_page(fw, st, geom=0)
-    assert not any(c.name == '_switch_row' for c in win.walk())
+def test_running_sleep_timer_keeps_count_while_browsing_and_off_keeps_the_duration(fw):
+    ui, win, view, settings, seconds = sleep_page(fw, left=37, SLEEPMIN=b'45')
+    assert ui.text(win.child('view_navbar').children[0]) == 'Sleep Timer: 1 min' and view.props['_ringnav_index'] == 0
+    ui.fire(row(ui, view, 'Custom'), EVT_CLICK)
+    assert not view.parent.visible and win.child('view_sleep').visible
+    minute = win.child('tselector_min').int_at(O['SELECTOR_INDEX'])
+    assert minute.value == 45
+    minute.value = 9
+    seconds.value -= 1
+    assert ui.fire(win, O['EVT_KEY_UP'], key_event(O['KEY_RETURN'])) == [11]
+    assert view.parent.visible and not win.child('view_sleep').visible and not fw.calls('navigator_back')
+    ui.fire(win.child('btn_enter'), EVT_CLICK)  # a late release after Return
+    assert seconds.value == 36 and g(fw, 'g_sleepflag') and not settings.written
+    ui.fire(row(ui, view, 'Off'), EVT_CLICK)
+    assert not g(fw, 'g_sleepflag') and seconds.value == 0 and not settings.written
+
+
+def test_sleep_timer_start_custom_rejects_zero_and_saves_exact_minutes(fw):
+    ui, win, view, settings, seconds = sleep_page(fw, left=511, SLEEPMIN=b'1439')
+    ui.fire(row(ui, view, 'Custom'), EVT_CLICK)
+    start = win.child('btn_enter')
+    hour, minute = (win.child('tselector_' + name).int_at(O['SELECTOR_INDEX']) for name in ('hour', 'min'))
+    assert (hour.value, minute.value) == (23, 59) and ui.text(start) == 'Start'
+    hour.value = minute.value = 0
+    ui.fire(start, EVT_CLICK)
+    assert seconds.value == 511 and not settings.written and not fw.calls('navigator_back')
+    hour.value, minute.value = 1, 34
+    ui.fire(start, EVT_CLICK)
+    assert seconds.value == 94 * 60 and g(fw, 'g_sleepflag') and settings.written == [('SLEEPMIN', 94)]
+
+
+def test_return_from_the_sleep_timer_makes_no_change(fw):
+    ui, win, view, settings, seconds = sleep_page(fw, left=1570, SLEEPMIN=b'60')
+    assert ui.fire(win, O['EVT_KEY_UP'], key_event(O['KEY_RETURN'])) == [11]
+    assert len(fw.calls('navigator_back')) == 1 and seconds.value == 1570 and g(fw, 'g_sleepflag') and not settings.written
+
+
+def test_a_sleep_timer_starts_even_if_the_preference_cannot_be_saved(fw):
+    ui, win, view, settings, seconds = sleep_page(fw)
+    fw.mock('write_int_config', lambda *_: -1)
+    ui.fire(row(ui, view, '15 min'), EVT_CLICK)
+    assert seconds.value == 900 and g(fw, 'g_sleepflag') and fw.calls('navigator_to_with_context')
 
 
 def test_lock_screens_switch_row_heads_its_list(fw, st):

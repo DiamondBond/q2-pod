@@ -138,17 +138,30 @@ assert m.nodes[label]['text']=='Lock Screen' and m.nodes[value]['text']=='Off'
 f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and not m.dispatched()
 m.nodes[sw]['image']='switch_on'; m.advance(0); assert [c[1] for c in m.dispatched()]==[sw] and m.nodes[value]['text']=='On'; passed()
 m,sw,view,stock=lock_switch(lambda _:None); assert m.nodes[view]['children'][0]==stock[0] and len(m.nodes[view]['children'])==5; passed()
-# The sleep timer has no list: the row sits over its fields, in the row's font. With the switch off only the row shows, and Centre is its click; on, Centre walks the fields as
-# stock's page has it. Minimal has no row, and its Centre walks the fields either way.
-m,sw,fields_,ok=sleep_page(classic_light_on); button=m.nodes[m.top]['children'][-1]; label,value=m.nodes[button]['children'][:2]
-assert wbox(m,button)==(0,0,375,32) and wbox(m,label)[3]==32 and wbox(m,value)[3]==32 and m.nodes[label]['text']=='Sleep Timer' and m.nodes[value]['text']=='Off'
-assert m.nodes[label]['style:normal:font_name']=='classic-light' and m.nodes[label]['style:normal:font_size']<=28 and wbox(m,label)[0]==20
-m.nodes[sw]['image']='switch_on'; assert m.confirm()==11 and [c[1] for c in m.dispatched()]==[sw] and m.nodes[value]['text']=='On' and not m.nodes[m.top].get('_edit_field')
-m.nodes[fields_]['visible']=1; assert m.confirm()==11 and m.nodes[m.top]['_edit_field']==1; passed()
-m,sw,fields_,ok=sleep_page(lambda _:None); assert len(m.nodes[m.top]['children'])==2 and m.confirm()==11 and m.nodes[m.top]['_edit_field']==1 and not m.dispatched(); passed()
-# The sleep timer under Classic stays its two fields, OK stop and outline.
-m,sw,fields_,ok=sleep_page(classic_light_on); m.nodes[fields_]['visible']=1; slide=m.nodes[fields_]['children'][0]; hour=m.nodes[slide]['children'][0]
-assert m.confirm()==11 and m.nodes[m.top]['_edit_field']==1 and m.confirm()==11 and m.nodes[m.top]['_edit_field']==2 and not m.clicks and m.confirm()==11 and m.clicks==[ok]; passed()
+# The Sleep Timer opens at the previous duration. One tick and Centre start a new one. Running, Off is first.
+for boot in (classic_light_on,lambda _:None):
+    m,view,panel=sleep_page(boot,45)
+    assert m.selected(view)==3 and not m.nodes[panel]['visible']
+    assert m.call()==11 and m.selected(view)==4 and m.confirm()==11 and m.get(syms['g_sleep_time'])==3600
+    assert m.get(syms['g_sleepflag'])&255 and [c[0] for c in m.calls].count('navigator_back')==1
+    assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(60,'Q2POD','SLEEPMIN')]
+    m,view,panel=sleep_page(boot,60,3541)
+    assert m.selected(view)==0 and m.confirm()==11 and not m.get(syms['g_sleep_time']) and not (m.get(syms['g_sleepflag'])&255)
+    assert not any(c[0]=='write_int_config' for c in m.calls); passed()
+    m,view,panel=sleep_page(boot)
+    m.click(m.nodes[view]['children'][-1])
+    assert m.nodes[panel]['visible'] and m.nodes[panel]['enable']
+    for name in ('tselector_hour','tselector_min','btn_enter'):
+        w=named(m,panel,name); x,y,ww,h=screen_box(m,w)
+        assert m.nodes[w]['visible'] and m.nodes[w]['enable'] and 0<=x<x+ww<=375 and 0<=y<y+h<=290
+    m.click(named(m,panel,'btn_enter'))
+    assert m.get(syms['g_sleep_time'])==1800; passed()
+# Custom reuses stock's two selectors. The minute starts the countdown without a separate OK stop.
+m,view,panel=sleep_page(classic_light_on,94)
+minute=named(m,panel,'tselector_min'); m.nodes[minute]['options']=60
+assert m.selected(view)==9 and m.call()==11 and m.confirm()==11 and m.nodes[panel]['visible']
+assert m.get(minute+O['SELECTOR_INDEX'])==34 and m.confirm()==11 and m.call()==11 and m.confirm()==11
+assert m.get(syms['g_sleep_time'])==95*60; passed()
 # The lock window: a built-in drops stock's picture name (the wallpaper paints over it); Large lays
 # the date, battery and time out across the top; Standard and card pictures stay stock's.
 def lock_window(picture,config={}):

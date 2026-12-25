@@ -5077,13 +5077,20 @@ def warmed(c,k=3400):
     i=(k-2000)//100; g,b=[137,142,146,151,155,159,163,167,170,174,177,180,184,187,190,193,195,198,201,203,206,208,211,213,215,218,220,222,224,226,228][i],[14,27,39,50,61,70,79,87,95,103,110,117,123,129,135,141,146,151,157,161,166,171,175,179,183,187,191,195,199,202,206][i]
     return 0xf7000000|c&0xff0000|((c>>8&255)*g+127)//255<<8|((c&255)*b+127)//255
 
-def sleep_page(boot):
-    m,sels,ok,slide=time_page('sleepshutdown_page'); boot(m); sw=m.node('image','img_switch',image='switch_off'); fields_=m.node('view','view_sleep',[slide,ok],visible=0)
-    m.top=m.node('window','sleepshutdown_page',[m.node('view','view_navbar',[sw],visible=0),fields_]); m.word(m.top+O['W_PARENT'],m.wm); m.nodes[m.wm]={'children':[m.top]}
-    m.handlers[int(manifest['patch_symbols']['stock_sleeptimer_trampoline'],16)]='stock_sleeptimer'
-    m.mock('button_create','hscroll_label_create','widget_use_style','set_hscroll_label_attribute','widget_set_name','widget_on')
-    assert m.call(address=HOOKS['systemset_sleepshutdown_page_init'][0],args=(m.top,0,0,0),gap=0)==0 and m.calls[0][0]=='stock_sleeptimer'
-    return m,sw,fields_,ok
+def sleep_page(boot, last=30, left=0):
+    m=CoverflowMachine(); boot(m)
+    m.config['SLEEPMIN']=str(last)
+    m.byte(syms['g_sleepflag'],int(left>0)); m.word(syms['g_sleep_time'],left)
+    path='../classic-light_sleepshutdown_page.bin' if boot is classic_light_on else 'systemset/sleepshutdown_page.bin'
+    m.top=asset_tree(m,path); m.nodes[m.wm]={'children':[m.top]}
+    nav=named(m,m.top,'view_navbar')
+    m.mock('widget_set_enable','widget_set_visible','widget_set_name','widget_set_text_utf8','widget_use_style',
+           'hscroll_label_create','list_item_create','image_create','set_hscroll_label_attribute','navigator_back')
+    m.on_click=lambda w,e: m.nested(m.handler(w,O['EVT_CLICK'])[0],m.handler(w,O['EVT_CLICK'])[1],e)
+    assert m.call(address=HOOKS['systemset_sleepshutdown_page_init'][0],args=(m.top,0,0,0),gap=0)==0
+    assert m.nodes[nav]['enable'] and m.nodes[nav]['visible']
+    view=m.nodes[named(m,m.top,'_sleep_list')]['children'][0]
+    return m,view,named(m,m.top,'view_sleep')
 
 def hand_tip(m,x,y): return [b for b in m.bands if b[3]==1 and b[4]&0xffffff==0xffffff and b[0]<=x+1 and b[0]+b[2]>=x-1 and abs(b[1]-y)<=1]
 def screen_box(m,w):
