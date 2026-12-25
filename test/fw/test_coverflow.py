@@ -4664,6 +4664,40 @@ class Canvas:
         fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: self.rects.append((self.fills[-1], *(C.c_int(v).value for v in (x, y, w, h)))))
 
 
+def test_album_blur_keeps_native_rows_and_reuses_the_frame(fw):
+    bitmaps, out = Bitmaps(fw), C.c_void_p()
+    disk = Files(fw, {'/proc/meminfo': b'MemAvailable: 12000 kB\n'})
+    blur = fw.fn('cover_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_uint, C.c_uint, C.c_int)
+    args = (r(out), rgba(16, 16, lambda x, y: (y * 17, 0, 0, 255)), (C.c_ubyte * 3)(0, 1, 2), 16, 16, 64, 1)
+    assert not blur(*args) and not out.value and not bitmaps.made
+    disk.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    assert blur(*args) and blur(*args) and len(bitmaps.made) == 1
+    b, pixels = bitmaps.made[0]
+    assert tuple(b[:3]) == (375, 320, 375 * 4)
+    assert pixels[0] == pixels[1] == 0 and pixels[3] == 255
+    red = pixels[2::375 * 4]
+    assert max(red) > min(red) + 20 and max(abs(a - b) for a, b in zip(red, red[1:])) <= 2
+
+
+def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
+    Config(fw, BLUR=1, POPUPBLUR=1)
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = (C.c_uint * (375 * 320))()
+    for key, value in [('LCD_W', 375), ('LCD_H', 320), ('LCD_FORMAT', 3), ('LCD_LINE_LENGTH', 375 * 4)]:
+        C.c_int.from_buffer(canvas.lcd, O[key]).value = value
+    C.c_void_p.from_buffer(canvas.lcd, O['LCD_OFFLINE_FB']).value = C.addressof(fb)
+    fw.mock('widget_on', lambda *_: 1)
+    box = (C.c_int * 4)(38, 248, 299, 56)
+    draw = fw.fn('popup_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    assert draw(1, canvas.p, box, 12) and draw(1, canvas.p, box, 12)
+    assert not draw(2, canvas.p, box, 12) and len(bitmaps.made) == 1
+    assert tuple(bitmaps.made[0][0][:3]) == (299, 56, 299 * 4)
+    for _, (x, y, w, h), dst in canvas.images:
+        assert 0 <= x < x + w <= 299 and 0 <= y < y + h <= 56 and dst == (x + 38, y + 248, w, h)
+    fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
+    assert len(fw.calls('bitmap_destroy')) == 1
+
+
 def service_rig(fw, icon, name='Spotify', images=None):
     t, ui, h, home = home_open(fw)
     row = ui.make(0, 'view')

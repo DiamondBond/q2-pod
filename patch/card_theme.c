@@ -26,12 +26,11 @@ static struct card_theme {
     unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text,
         panel_col[QS_COL_N];
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed, raw;
+    int battery, store, caps, home_mark, listed, raw, raised;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons, bar_lock;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
-    int raised;
-    int playing; /* 1 + NP_* for a fixed layout, 0 follows Appearance */
+    int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
     const scheme_t *base;
     stops_t sep[2];
@@ -213,10 +212,11 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
-    ct.panel_style = ct.raised = ct.playing = ct.keep_icons = ct.bar_lock = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
+    ct.raised = 0;
     if (all) ct.battery = ct.store = alt_page = 0;
     card_rules_clear();
     theme_motion_clear();
