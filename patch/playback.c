@@ -1890,12 +1890,13 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
  * Shuffle button's unplayed pool live with the pick, never in the startup checkpoint. */
 typedef struct {
     const char *file, *draft;
-    unsigned loads, checksum, count;
+    unsigned checksum, count;
     int mode, unshuffle, added, held, forced;
     shuffle_history heard;
     unsigned pool[];
 } remembered;
 static remembered *previous, *leaving;
+static unsigned pick_loads;
 static int picking;
 int playback_has_previous(void) { return previous != 0; }
 /* mclStartPlayer uses the saved second in place of the CUE start (0x5c3cc4, 0x5c3e88).
@@ -1914,7 +1915,9 @@ static int file_second(unsigned pos) {
 /* Shuffle Songs and Shuffle Albums start a pick before changing modes or drawing new orders.
  * player_start is nested inside those picks. A refused pick leaves the last return trip alone. */
 void playback_pick_begin(void) {
-    if (picking++ || s.restoring || press_natural || !local_class(M(MCL_TYPE)) || !queue()) return;
+    if (picking++) return;
+    pick_loads = playback_loads;
+    if (s.restoring || press_natural || !local_class(M(MCL_TYPE)) || !queue()) return;
     int status = mclGetPlayStatus();
     if ((status != 2 && status != 3) || airplayGetFlag() == 2) return;
     unsigned n = deque_size(queue()), pos = (unsigned)M(MCL_POS);
@@ -1924,7 +1927,6 @@ void playback_pick_begin(void) {
     if (count > n) return;
     remembered *p = calloc(1, sizeof *p + count * sizeof *p->pool);
     if (!p) return;
-    p->loads = playback_loads;
     p->mode = M(MCL_MODE);
     p->unshuffle = unshuffle;
     p->added = s.added;
@@ -1948,15 +1950,18 @@ void playback_pick_begin(void) {
         free(p);
 }
 void playback_pick_end(void) {
-    if (--picking || !leaving) return;
-    if (leaving->loads == playback_loads || rename(leaving->draft, leaving->file)) {
+    if (--picking) return;
+    int loaded = pick_loads != playback_loads;
+    if (leaving && (!loaded || rename(leaving->draft, leaving->file))) {
         unlink(leaving->draft);
         free(leaving);
-    } else {
-        if (previous && strcmp(previous->file, leaving->file)) unlink(previous->file);
-        free(previous);
-        previous = leaving;
+        leaving = 0;
     }
+    /* Once a new queue loads, a failed save must not offer the queue before last. */
+    if (!loaded) return;
+    if (previous && (!leaving || strcmp(previous->file, leaving->file))) unlink(previous->file);
+    free(previous);
+    previous = leaving;
     leaving = 0;
 }
 static void restore_shuffle(unsigned *map, unsigned n) {

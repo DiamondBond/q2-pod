@@ -1174,6 +1174,40 @@ def test_restore_keeps_the_latest_queue_and_waits_for_a_playable_output_and_card
     assert not q.fw.fn('playback_has_previous', C.c_int)()
 
 
+@pytest.mark.parametrize('failure', ['save', 'publish', 'refused'])
+def test_restore_never_skips_back_two_queues(q2, failure):
+    q = q2(*music_card())
+    available = q.fw.fn('playback_has_previous', C.c_int)
+    q.update()
+    q.songs()
+    q.pick('Gem', SONGS)
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Dusk')
+    assert available()
+    slot = b'/tmp/q2-previous-queue'
+
+    def rename(src, dst, *_):
+        if C.string_at(dst) == (slot if failure == 'publish' else slot + b'.new'):
+            return -1
+        return q.disk.rename(src, dst)
+
+    q.songs()
+    q.fw.mock('fw_rename', rename)
+    if failure == 'refused':
+        q.fw.mock('stock_player_start_trampoline', lambda *_: -1)
+    q.pick('Fall', SONGS)
+    q.fw.mock('fw_rename', q.disk.rename)
+    q.fw.mock('stock_player_start_trampoline', q.player_start)
+    if failure == 'refused':  # Dusk never gave way to Fall, so Gem is still the previous queue
+        assert available() and title_of(q, q.opened[-1]) == 'Dusk'
+        q.hold_playing(QA['RESTORE_QUEUE'])
+        assert title_of(q, q.opened[-1]) == 'Gem'
+    else:
+        assert title_of(q, q.opened[-1]) == 'Fall' and not available()
+        assert not any(p.startswith(slot.decode()) for p in q.disk.files)
+
+
 # Library → Shuffle, and Up Next: View Queue while a shuffle is on.
 def shuffle_albums(q):
     q.fw.fn('shuffle_menu', C.c_int, C.c_void_p, C.c_void_p)(None, None)
