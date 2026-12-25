@@ -1,6 +1,12 @@
 # Changelog
 
 - **2.1.1**:
+  - Halfway through an album and want to hear something else? Start another song, then hold **Play/Pause** on **Now Playing** and choose **Restore Previous Queue**. Your song resumes where you left it, with the same shuffle order and upcoming songs. The Q2 remembers one queue until you restore it or restart.
+  - **Previous** follows your listening history with either Shuffle control. **Next** takes you back to the song you left, even after you switch Shuffle off during Repeat All.
+  - With **Memory Playback** on, **Play Next** and **Add to Queue** survive a restart even when the queue grows past 999 songs.
+  - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
+  - Every theme has **Library → Search**. Use the wheel to type and **Previous** and **Next** to switch result categories.
+  - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
   - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Centred Now Playing** from **Cover Flow**. If the picture loads slowly, the song starts while the selected row stays lit.
 - **2.1.0**:

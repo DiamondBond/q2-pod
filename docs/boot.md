@@ -105,10 +105,10 @@ magick assets/boot-logo.jpg -negate -colorspace sRGB -type TrueColor -strip -int
 ## Startup Screen
 
 1. Create a folder called `bootanimations` at the root of the microSD card. Put a JPEG, PNG or MP4 directly in it, for example `/bootanimations/sunrise.jpg`.
-2. Open **System settings → Appearance → Startup Screen**. The row appears only while the folder contains a file with a supported extension. The picker lists **Default** and up to 32 files sorted by name. It skips hidden files, subfolders and names of 96 bytes or more.
+2. Open **System settings → Appearance → Startup Screen**. The row appears when the folder contains a supported file or you have a custom screen saved. The picker lists **Default** and up to 32 files sorted by name. It skips hidden files, subfolders and names of 96 bytes or more.
 3. Pick a file and wait for **Startup screen saved**. The Q2 needs 5 MB free in internal storage. If the save fails, the previous screen stays in place.
 
-The Q2 keeps its own copy, so you can take the card out after saving. To restore the usual logo, choose **Default**. If the row is hidden, put a supported file back in the folder first. Older GIFs and saved frame sequences no longer play.
+The Q2 keeps its own copy. To restore the usual logo, choose **Default**, even if you’ve removed the card or deleted the original file. Older GIFs and saved frame sequences no longer play.
 
 ### Pictures
 
