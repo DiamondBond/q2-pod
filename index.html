@@ -224,6 +224,22 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
 .store h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
+.store .verified-title { display: flex; align-items: center; gap: 8px; margin: 0 0 24px; color: var(--text); font-size: 21px; line-height: 1.3; }
+.verified-title svg { flex: none; fill: var(--accent); }
+.verified-title path { fill: none; stroke: var(--on-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.verified { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 28px 32px; }
+.verified section { padding: 0; }
+.verified h4 { margin: 0 0 6px; color: var(--muted); font-size: 15px; font-weight: 600; }
+.verified ul { margin: 0; padding: 0; list-style: none; }
+.app { display: flex; align-items: center; gap: 14px; margin-inline: -10px; padding: 10px; border-radius: 14px; color: var(--text); }
+.app:hover { background: var(--bg); text-decoration: none; }
+.app img { flex: none; }
+.app b { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.app small { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; }
+#more-apps { margin: 24px 0 20px; border-block: 1px solid var(--line); }
+#apps #more-apps summary { padding-inline: 0 3px; }
+#more-apps[open] summary::after { transform: rotate(135deg); }
+#more-apps summary::-webkit-details-marker { display: none; }
 .store-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0 16px; flex-wrap: wrap; }
 .store-head p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; padding: 0; list-style: none; }
@@ -272,25 +288,36 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .community h3 { font-size: 19px; margin: 0 0 4px; }
 .community h3.love { font-size: 28px; letter-spacing: -0.02em; }
 .community > p { margin: 0; font-size: 17px; }
-.people { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 14px; grid-template-columns: repeat(6, 1fr); }
+.people { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 16px; grid-template-columns: repeat(6, 1fr); }
 .people li { grid-column: span 2; }
 .people li.wide { grid-column: span 3; }
-.people li a { display: block; color: var(--text); text-decoration: none; }
-.people figure { margin: 0 0 12px; height: 250px; padding: 18px; border-radius: 18px; background: var(--soft); display: flex; align-items: center; justify-content: center; transition: background .2s; }
-.people a:hover figure { background: color-mix(in srgb, var(--soft) 82%, var(--line)); }
-.people img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 6px; border: 1px solid var(--line); }
-.people .phone img { border-radius: 14px; border: 3px solid #2c2e34; }
-.people figure.rot { display: grid; grid-template: 100% / 100%; place-items: center; }
-.rot img { grid-area: 1 / 1; opacity: 0; animation: rot 10.5s infinite; }
-.rot img:nth-child(1) { animation-delay: -.5s; }
-.rot img:nth-child(2) { animation-delay: 3s; }
-.rot img:nth-child(3) { animation-delay: 6.5s; }
-@keyframes rot { 0% { opacity: 0; } 5%, 33% { opacity: 1; } 38%, 100% { opacity: 0; } }
+.people li a { display: flex; flex-direction: column; height: 100%; padding-top: 22px; border-radius: 22px; overflow: hidden; background: var(--soft); color: var(--text); text-decoration: none; transition: background .2s; }
+.people li a:hover { background: color-mix(in srgb, var(--soft) 82%, var(--line)); }
+.people b { padding-inline: 24px; font-weight: 600; font-size: 19px; line-height: 1.3; }
+.people small { padding-inline: 24px; color: var(--muted); font-size: 14px; }
+/* The screenshot runs off the card's bottom edge, so it can be large enough to read. */
+.people figure { order: 1; display: grid; justify-items: center; align-items: start; margin: 20px 0 0; aspect-ratio: 303 / 345; overflow: hidden; }
+.people figure.wide { aspect-ratio: 461 / 245; }
+.people img { grid-area: 1 / 1; width: 90%; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); margin-top: 1px; }
+.people .phone img { width: 76%; border-radius: 26px; border: 4px solid #2c2e34; box-shadow: none; margin: 0; }
+/* This picture has its window's shadow in it: trim to the window. */
+.people img[src*=q2-sync] { width: 92.7%; clip-path: inset(.4% 1.5% 0 1.4% round 10px 10px 0 0); }
+.rot img { opacity: 0; animation: rot 10.5s infinite; }
+.rot img:nth-child(1) { animation-delay: -.6s; }
+.rot img:nth-child(2) { animation-delay: 2.9s; }
+.rot img:nth-child(3) { animation-delay: 6.4s; }
+/* Each picture stays solid until the next one covers it: two half-clear pictures show the card through both. */
+@keyframes rot { 0% { opacity: 0; } 5%, 38.4% { opacity: 1; } 43%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rot img { animation: none; } .rot img:first-child { opacity: 1; } }
-.people b { display: block; font-weight: 600; font-size: 17px; line-height: 1.3; }
-.people small { display: block; color: var(--muted); font-size: 13px; margin: 1px 0 4px; }
-@media (max-width: 900px) { .people { grid-template-columns: 1fr 1fr 1fr; } .people li { grid-column: span 1; } .people li.wide { grid-column: span 3; } }
-@media (max-width: 600px) { .people { grid-template-columns: 1fr 1fr; } .people li.wide { grid-column: span 2; } }
+@media (max-width: 600px) {
+  .people { gap: 12px; }
+  .people li { grid-column: span 3; }
+  .people li:nth-child(n+3) { grid-column: 1 / -1; }
+  .people li:nth-child(3) figure { aspect-ratio: 3 / 2; }
+  .people li:nth-child(3) img { width: 58%; }
+  .people li a { padding-top: 18px; }
+  .people b, .people small { padding-inline: 18px; }
+}
 
 .cols { display: grid; gap: 40px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0 0 56px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
@@ -619,13 +646,52 @@ html:lang(ar) { letter-spacing: normal; }
         <p data-t="storeText">Install, update and remove apps, games and themes over Wi-Fi in <bdi>Library → App Store</bdi>.</p>
       </div>
       <div class="store reveal">
-        <div class="store-head">
-          <h3 data-t="apps">Apps</h3>
-          <p data-t="hoverHint" hidden>Hover over an app for details.</p>
+        <h3 class="verified-title"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg><span data-t="verified">Verified apps</span></h3>
+        <div class="verified">
+          <section>
+            <h4 data-t="verifiedMusic">Music</h4>
+            <ul>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-airplay" data-repo="DiamondBond/q2-airplay"><img src="img/apps/q2-airplay.svg" width="52" height="52" alt="" loading="lazy"><span><b>AirPlay</b><small data-t="airplayText">Play to AirPlay and Google Cast speakers.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-mixtape" data-repo="DiamondBond/q2-mixtape"><img src="img/apps/q2-mixtape.svg" width="52" height="52" alt="" loading="lazy"><span><b>Mixtape</b><small data-t="mixtapeText">Make mixes from your own music.</small></span></a></li>
+              <li><a class="app" href="https://github.com/hadad95/q2-podcasts" data-repo="hadad95/q2-podcasts"><img src="img/apps/q2-podcasts.svg" width="52" height="52" alt="" loading="lazy"><span><b>Podcasts</b><small data-t="showsText">Subscribe to shows and download episodes.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-upcoming" data-repo="DiamondBond/q2-upcoming"><img src="img/apps/q2-upcoming.svg" width="52" height="52" alt="" loading="lazy"><span><b>Upcoming</b><small data-t="upcomingText">Browse the queue in Cover Flow.</small></span></a></li>
+            </ul>
+          </section>
+          <section>
+            <h4 data-t="verifiedConnect">Connect</h4>
+            <ul>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-deck" data-repo="DiamondBond/q2-deck"><img src="img/apps/q2-deck.svg" width="52" height="52" alt="" loading="lazy"><span><b>Deck</b><small data-t="deckText">Control the Q2 from your phone or computer.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-devices" data-repo="DiamondBond/q2-devices"><img src="img/apps/q2-devices.svg" width="52" height="52" alt="" loading="lazy"><span><b>Devices</b><small data-t="devicesText">Use a Bluetooth keyboard, remote or gamepad.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-eq-studio" data-repo="DiamondBond/q2-eq-studio"><img src="img/apps/q2-eq-studio.svg" width="52" height="52" alt="" loading="lazy"><span><b>EQ Studio</b><small data-t="eqStudioText">Edit the EQ on your phone.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-filebrowser" data-repo="DiamondBond/q2-filebrowser"><img src="img/apps/q2-filebrowser.svg" width="52" height="52" alt="" loading="lazy"><span><b>File Browser</b><small data-t="filesText">Browse the card and upload files over Wi-Fi.</small></span></a></li>
+            </ul>
+          </section>
+          <section>
+            <h4 data-t="verifiedWatch">Read and watch</h4>
+            <ul>
+              <li><a class="app" href="https://github.com/lampsonlnguyen/q2-books" data-repo="lampsonlnguyen/q2-books"><img src="img/apps/q2-books.svg" width="52" height="52" alt="" loading="lazy"><span><b>Books</b><small data-t="booksText">Read EPUB and TXT books.</small></span></a></li>
+              <li><a class="app" href="https://github.com/lampsonlnguyen/q2-photos" data-repo="lampsonlnguyen/q2-photos"><img src="img/apps/q2-photos.svg" width="52" height="52" alt="" loading="lazy"><span><b>Photos</b><small data-t="photosText">See your pictures in a grid, Cover Flow or slideshow.</small></span></a></li>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-videos" data-repo="DiamondBond/q2-videos"><img src="img/apps/q2-videos.svg" width="52" height="52" alt="" loading="lazy"><span><b>Videos</b><small data-t="videosText">Watch videos with subtitles and chapters.</small></span></a></li>
+            </ul>
+          </section>
+          <section>
+            <h4 data-t="verifiedTools">Tools</h4>
+            <ul>
+              <li><a class="app" href="https://github.com/DiamondBond/q2-langs" data-repo="DiamondBond/q2-langs"><img src="img/apps/q2-langs.svg" width="52" height="52" alt="" loading="lazy"><span><b>Languages</b><small data-t="languagesText">Use Q2 Pod in your language.</small></span></a></li>
+              <li><a class="app" href="https://github.com/lampsonlnguyen/q2-utilities" data-repo="lampsonlnguyen/q2-utilities"><img src="img/apps/q2-utilities.svg" width="52" height="52" alt="" loading="lazy"><span><b>Utilities</b><small data-t="utilitiesText">Stopwatch, calendar, to-do list, calculator and weather.</small></span></a></li>
+            </ul>
+          </section>
         </div>
-        <ul class="chips" id="apps-list"></ul>
-        <h3 data-t="games">Games</h3>
-        <ul class="chips" id="games-list"></ul>
+        <details id="more-apps">
+          <summary class="browse" data-t="moreApps">More apps and games</summary>
+          <div class="store-head">
+            <h3 data-t="apps">Apps</h3>
+            <p data-t="hoverHint" hidden>Hover over an app for details.</p>
+          </div>
+          <ul class="chips" id="apps-list"></ul>
+          <h3 data-t="games">Games</h3>
+          <ul class="chips" id="games-list"></ul>
+        </details>
         <p class="more"><a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/app-catalogue.md" data-t="appGuide">What each app does</a></p>
       </div>
     </details>
@@ -743,6 +809,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.0-7"></script>
+<script type="module" src="app.js?v=2.1.0-8"></script>
 </body>
 </html>

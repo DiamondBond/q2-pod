@@ -443,6 +443,7 @@ function apps() {
         const m = s.match(/^\[(.+)\]$/);
         if (m) { sec = m[1]; continue; }
         const [repo, ...name] = s.split(/\s+/);
+        if (document.querySelector(`.verified a[data-repo="${repo}"]`)) continue;
         const li = document.createElement('li'), a = document.createElement('a');
         a.href = `https://github.com/${repo}`;
         a.dataset.repo = repo;
@@ -459,7 +460,7 @@ function apps() {
     })
     .catch(() => {
       keepSection();
-      document.querySelectorAll('.store h3, .store .chips').forEach((e) => (e.hidden = true));
+      $('#more-apps').hidden = true;
     });
 }
 
@@ -534,7 +535,7 @@ function peek() {
     place();
   };
   const hide = () => { on = null; card.hidden = true; };
-  const store = $('.store');
+  const store = $('#more-apps');
   store.addEventListener('mouseover', (e) => { const a = e.target.closest('a[data-repo]'); if (a && a !== on) show(a); });
   store.addEventListener('mouseout', (e) => { const a = e.target.closest('a[data-repo]'); if (a && !a.contains(e.relatedTarget)) hide(); });
   store.addEventListener('focusin', (e) => { const a = e.target.closest('a[data-repo]'); if (a) show(a); });
