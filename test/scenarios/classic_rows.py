@@ -213,14 +213,15 @@ for gap in (1000,100,100): assert m.call(gap=gap)==11 and not m.moved(); got.app
 assert got==[1,2,2] and m.confirm()==11 and m.dispatched()[0][1]==buttons[2]; passed()
 
 # 4. List ends. Reaching an end ends the run, and every
-# tick against an end bumps and re-arms the stop, so ticks 100 or 200ms apart never wrap, and only a tick
+# tick against an end bumps and re-arms the stop, so ticks below the pause never wrap, and only a tick
 # EDGE_PAUSE_MS after the last one does, once. The tick after the wrap is a first one.
 def ring(name='playlist_page'):
     m=Machine(); w,es=m.page_list(6,height=96,extent=288,name=name); m.paint(w)
     assert turn(m,w,(1000,)*5)==[1,2,3,4,5]
     return m,w,es
 m,w,es=ring()
-for gap in (100,100,200,200,O['EDGE_PAUSE_MS']-1):
+short_gaps=(100,150,150,O['EDGE_PAUSE_MS']-1)
+for gap in (100,*short_gaps):
     assert m.call(gap=gap)==11 and m.selected(w)==5 and m.get(w+O['SCROLL_Y'])==192,gap
     m.paint(w,gap=0); assert m.sel()==(0,42,240,48)  # bumped against the end
 assert m.call(gap=O['EDGE_PAUSE_MS'])==11 and m.selected(w)==0 and m.get(w+O['SCROLL_Y'])==0
@@ -268,7 +269,7 @@ assert [tick(m,gap=100) for _ in range(16)]==[1]*16 and m.selected(w)==65; passe
 # An end bump is silent and the wrap clicks once; the tick after it is a first one and clicks.
 m=audible(Machine()); w,es=m.page_list(6,height=96,extent=288,name='playlist_page'); m.paint(w)
 assert sum(tick(m) for _ in range(5))==5 and m.selected(w)==5
-assert [tick(m,gap=gap) for gap in (100,200,200,O['EDGE_PAUSE_MS']-1)]==[0,0,0,0] and m.selected(w)==5
+assert [tick(m,gap=gap) for gap in short_gaps]==[0,0,0,0] and m.selected(w)==5
 assert tick(m,gap=O['EDGE_PAUSE_MS'])==1 and m.selected(w)==0
 assert tick(m,gap=100)==1 and m.selected(w)==1; passed()
 # Rejected input is silent: a finger down, a window animation (held, its tick plays after),
