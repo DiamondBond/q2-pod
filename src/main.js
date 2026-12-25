@@ -10,6 +10,7 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { keepSection, language } from './language.mjs';
+import { listeningDemo } from './dsp.mjs';
 
 const SCREENS = [
   ['classic-home', 'Home', 'home'],
@@ -553,6 +554,7 @@ language().then((words) => {
   $('#cap').textContent = SCREENS[0][1];
   $('#q2').setAttribute('aria-label', 'Q2 Pod · Shanling Q2 · ' + SCREENS[0][1]);
   document.documentElement.classList.replace('no-js', 'js');
+  listeningDemo();
   reveals();
   release();
   apps();

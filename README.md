@@ -4,6 +4,12 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 `index.html` is the page. `src/main.js` is the 3D Q2 and the page's script; build it into `app.js` with `npm install && npm run build`.
 
+## Headphone demo
+
+“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads the lossless track and the [firmware’s four-channel 48 kHz impulse response](https://github.com/DiamondBond/q2-pod/tree/d81cf9529d6351349327588a231fab60730cff10/assets/surround). See the [Realistic Surround credits](audio/surround-notice.txt) and [GPL v2 license](audio/surround-license.txt).
+
+`src/dsp.mjs` switches mixes on the same loop. If you change the recording, check the peaks through 150% width. This demo stays below the firmware’s peak guard.
+
 ## Refresh the user guide
 
 Edit the manual in the firmware checkout, `docs/manual/guide.html`. Preserve heading IDs for bookmarks. From this site checkout, run the following with the path to that checkout.

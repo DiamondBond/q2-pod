@@ -80,7 +80,7 @@ const keywords = [
   ['help', 'bug report', 'report issue bug crash log'],
   ['downloads', 'PDF', 'manual userguide pdf'],
   ['settings-controls', 'Shortcut Gesture', 'shortcut gesture centre return'],
-  ['sound-shortcuts', 'choose Sound Panel', 'sound panel audio shortcuts'],
+  ['sound-shortcuts', 'choose DSP Panel', 'dsp panel sound panel audio shortcuts'],
   ['menus', 'press and release', 'qs'],
   ['menus', 'tap wi-fi', 'wifi settings network'],
   ['system-settings', 'network services', 'network services'],
