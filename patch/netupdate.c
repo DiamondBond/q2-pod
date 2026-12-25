@@ -27,7 +27,7 @@ const char *netupdate_tag(const char *location) {
 #define SH_CAP (1u << 30) /* the most an install may unpack */
 /* The list and the card have independent limits. Each slot takes 224 bytes in shelf_apps and
  * again in sh.next. The list's test checks that every published line fits. */
-#define SH_LIST_MAX 96
+#define SH_LIST_MAX 128
 #define SH_CUSTOM_MAX 16
 #define SH_MAX (SH_LIST_MAX + SH_CUSTOM_MAX)
 
@@ -1128,7 +1128,6 @@ static struct {
     int manual;                                           /* the check is Check for Updates' */
     unsigned need;                                        /* SH_SPACE's MB */
     unsigned long long checked;                           /* now_ms_on(7) of the last whole check */
-    shelf_app next[SH_MAX]; /* the check's list (n apps), the page's once the check ends */
     widget_t *page, *view, *row[SH_MAX + 2];
     char kept[sizeof apps->id];   /* selected row's sh_key, empty for none */
     int kept_at;                  /* and its place, kept if its row goes */
@@ -1143,6 +1142,9 @@ static struct {
     const char *note; /* the theme job's toast for the pick (theme_sync, theme_removing), else 0 */
     unsigned char batch[SH_MAX]; /* Update All's result per app, 0 for other jobs in sh.wait */
     unsigned char icons[SH_MAX]; /* square plus one (at most 200), zero without a sheet */
+    /* The check's list (n apps), the page's once the check ends. Last, as at 32 KB it would put any
+     * field after it past a load's 16-bit offset. */
+    shelf_app next[SH_MAX];
 } sh __attribute__((section(".scratch")));
 
 /* Whether row i is app id's: a theme's row (sh.app, TH_ROW on) is none. */

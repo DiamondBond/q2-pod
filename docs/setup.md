@@ -81,7 +81,7 @@ someone/q2-myapp My App
 someone/q2-mygame My Game
 ```
 
-The store reads up to 16 personal entries separately from the 96 official entries. Older firmware shares one limit between both files. If a row is missing, check the repository name. In `q2-myapp`, the id is `myapp`. Use 1 to 15 lower-case letters, digits or hyphens and an id the store doesn't already list or reserve. The latest release needs a zip containing `.myapp/q2-myapp`.
+The store reads up to 16 personal entries separately from the 128 official entries (96 from 2.0.4 through 2.1.0). Older firmware shares one limit between both files. If a row is missing, check the repository name. In `q2-myapp`, the id is `myapp`. Use 1 to 15 lower-case letters, digits or hyphens and an id the store doesn't already list or reserve. The latest release needs a zip containing `.myapp/q2-myapp`.
 
 Back up important files before updating. The store replaces any file included in the new ZIP. To stop following a personal listing, delete its line. To delete the app and its data, use **Remove** on the player before deleting the line.
 

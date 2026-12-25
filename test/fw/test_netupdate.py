@@ -22,7 +22,7 @@ _n = int(TAG.replace(b'.', b'')) + 1
 NEWER = b'%d.%d.%d' % (_n // 100, _n // 10 % 10, _n % 10)
 OLDER = b'0.9.9'
 
-SH_LIST_MAX, SH_CUSTOM_MAX = 96, 16
+SH_LIST_MAX, SH_CUSTOM_MAX = 128, 16
 SH_MAX = SH_LIST_MAX + SH_CUSTOM_MAX
 SH_CAP = 1 << 30
 SH_OK, SH_NET, SH_SPACE, SH_CARD, SH_MISSING, SH_BAD, SH_CANCELLED, SH_BUSY = range(8)
@@ -45,12 +45,12 @@ class App(C.Structure):
 
 class Sh(C.Structure):
     _fields_ = [('thread', C.c_ulong), *((n, C.c_int) for n in ('running', 'cancel', 'percent', 'stage', 'result', 'job', 'app', 'armed', 'rows', 'n')),
-                ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong), ('next', App * SH_MAX),
+                ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong),
                 ('page', C.c_void_p), ('view', C.c_void_p), ('row', C.c_void_p * (SH_MAX + 2)), ('kept', C.c_char * 16),
                 ('kept_at', C.c_int), ('tab', C.c_int), ('strip', C.c_void_p),
                 ('clicks', C.c_int), ('queue', C.c_int * 4), ('queued', C.c_int), ('chained', C.c_int), ('needer', C.c_char * 32),
                 ('wait', C.c_int * SH_MAX), ('waiting', C.c_int), ('updates', C.c_int), ('note', C.c_char_p),
-                ('batch', C.c_ubyte * SH_MAX), ('icons', C.c_ubyte * SH_MAX)]
+                ('batch', C.c_ubyte * SH_MAX), ('icons', C.c_ubyte * SH_MAX), ('next', App * SH_MAX)]
 
 
 class Nu(C.Structure):
@@ -2228,7 +2228,7 @@ def test_a_dropped_app_never_installs_and_shows_only_while_installed(fw):
 def test_a_full_list_keeps_the_cards_list_inside_its_buffer(fw):
     card = Card(fw)
     Net(fw, {b'https://raw': (0, 200, None), b'https://github.com/': redirect(b'1.0')})
-    lines = b''.join(b'%s/%s%02d %s\n' % (b'o' * 39, b'a' * 13, i, b'n' * 31) for i in range(SH_LIST_MAX))
+    lines = b''.join(b'%s/%s%03d %s\n' % (b'o' * 39, b'a' * 12, i, b'n' * 31) for i in range(SH_LIST_MAX))
     card.files[JSON_PATH] = lines
     fw.mock('fw_fopen', fw_fopen_list(card))
     check(fw)
