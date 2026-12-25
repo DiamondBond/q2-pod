@@ -24,6 +24,7 @@ static struct {
     int logo_mounted;
     volatile int logo_busy;
     const char *volatile logo_err;
+    widget_t *update; /* the update's modal dialog, compared only */
 } pw __attribute__((section(".scratch")));
 
 /* Standby unloads the card's driver and waits at most 1.55 s for the mount after reloading it, so
@@ -59,7 +60,19 @@ static int dialog_close(const void *idle) {
         if (widget_get_child(wm, i) == dialog) return window_close(dialog);
     return 0;
 }
-int ringnav_dialog_close(void *close, void *dialog) { return (int)idle_add(dialog_close, dialog); }
+
+static void wdt_set(int on);
+int ringnav_dialog_close(void *close, void *dialog) {
+    /* A refusal quits the update's modal loop. Resume here, even if the toolkit cannot
+     * register a destroy handler or queue the idle. An accepted update reboots under it. */
+    if (pw.update && pw.update == dialog) {
+        pw.update = 0;
+        pw.ended = 0;
+        pw.state[0] = 0;
+        wdt_set(1);
+    }
+    return (int)idle_add(dialog_close, dialog);
+}
 
 /* Charge limit (docs/internals.md#charge-limit): get_battery_capacity keeps g_power_capacity and
  * g_power_chargestate (1 Charging, 2 Full, the AXP2101's battery status); switch_charge_enable
@@ -414,13 +427,15 @@ void ringnav_clean_end(void) {
     card_theme_ran();
     coverflow_clean_end();
 }
-/* An update's dialog only closes on a refusal (one that installs reboots under it): demo runs on,
- * so the watchdog and the state record do too. */
-int update_refused(void *ctx, event_t *event) {
-    pw.ended = 0;
-    pw.state[0] = 0;
-    wdt_set(1);
-    return 0;
+/* into_poweroff is stock's only save_memoryplay_info call, so a reboot (device_reboot: Restart, a
+ * Bluetooth recovery) or a firmware update came back to the queue and second of the last power-off.
+ * Both save first. The update's dialog (dialog_checkfw_dialog_init, the TF card update's and
+ * Network Update's) stops the player before its thread flashes and reboots, so it saves on open.
+ * Stopped, nothing is saved: stock's save skips it and the snapshot keeps its second. */
+void reboot_save(widget_t *win) {
+    pw.update = win;
+    ringnav_clean_end();
+    if (mclGetPlayStatus() != 1) save_memoryplay_info(); /* ringnav_savequeue */
 }
 /* Reboot record (docs/internals.md#bluetooth-boot-reconnect): when its Bluetooth controller never
  * answers rtk_hciattach, stock's openBluetooth sets bt_rtk_error, checkBluetoothStatus makes that
