@@ -9,6 +9,7 @@
     - With the Shuffle button on, a **Play Next** song that you pick from **View Queue** yourself no longer plays a second time.
     - **Save Queue as Playlist** explains the 500-song limit and leaves longer queues intact.
   - **Library & Controls**
+    - **Appearance → Blur** puts the playing cover’s colours behind Split Home, Now Playing and the visualizer. Turn it on to see **Popup Blur**. **Cover Flow → Blurred Background** follows the selected album separately. All three start off unless your theme enables them.
     - [**Library → Search**](https://diamondbond.github.io/q2-pod/guide/#library-search) works with the wheel in every theme, even with **Wheel Typing** off. Tap a key or turn to it and press **Centre**. Switch between touch and wheel as you type. Press **Return** once to close the keyboard. **Previous** and **Next** switch categories from any result.
     - **Sleep Timer** remembers your last duration after shutdown. Press **Centre** to start it again. Choose 15 to 120 minutes in 15-minute steps or set an exact time under **Custom**. A saved 20-minute timer now sits between 15 and 30 minutes.
     - **Long Songs** uses less memory for large lists. If the Q2 runs out of memory sorting the songs, it now says so.

@@ -156,15 +156,18 @@ static unsigned cf_paper;
 
 /* The paper under a row of the frame, every pixel's alpha 255 after. Most are in runs whole or
  * clear, so five at a time: only a group with an edge or a reflection in it takes put. */
-_Static_assert(CF_VIEW_W == 5 * BLUR_W, "one background sample per group");
+_Static_assert(CF_VIEW_W % 5 == 0, "paper_row's groups");
 static void paper_row(unsigned *p, const unsigned *bg) {
     for (int x = CF_VIEW_W; x; x -= 5, p += 5) {
         if ((p[0] & p[1] & p[2] & p[3] & p[4]) >= 0xff000000u) continue;
-        unsigned solid = bg ? bg[(CF_VIEW_W - x) / 5] : cf_paper | 0xff000000u;
-        if (!(p[0] | p[1] | p[2] | p[3] | p[4]))
-            p[0] = p[1] = p[2] = p[3] = p[4] = solid;
-        else
-            for (int k = 0; k < 5; ++k) put(p + k, solid, 256);
+        const unsigned *row = bg ? bg + CF_VIEW_W - x : 0;
+        if (!(p[0] | p[1] | p[2] | p[3] | p[4])) {
+            if (row)
+                __builtin_memcpy(p, row, 5 * sizeof *p);
+            else
+                p[0] = p[1] = p[2] = p[3] = p[4] = cf_paper | 0xff000000u;
+        } else
+            for (int k = 0; k < 5; ++k) put(p + k, row ? row[k] : cf_paper, 256);
     }
 }
 
@@ -571,10 +574,13 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
      * texels are the screen's BGRA8888 already. */
     const unsigned *bg = fx.blurred ? (const unsigned *)bitmap_lock_buffer_for_read(fx.blur) : 0;
     int line = bg ? (int)bitmap_get_line_length(fx.blur) / 4 : 0;
+    int bar = bg ? 320 - client_h() : 0;
     for (int y = 0; y < cfs.view_h; ++y) {
         unsigned *p = d + y * pitch;
-        if (bg || cf_paper) {
-            paper_row(p, bg && y < 5 * BLUR_H ? bg + (y / 5) * line : 0);
+        if (bg && y + bar < BLUR_SHELF_H) {
+            paper_row(p, bg + (y + bar) * line);
+        } else if (cf_paper) {
+            paper_row(p, 0);
         } else {
             int x = CF_VIEW_W; /* just the alpha byte of each BGRA pixel */
 #pragma GCC unroll 15
@@ -630,6 +636,7 @@ static void fit_axis(unsigned short *at, unsigned size, unsigned span, unsigned 
     }
 }
 
+#define CF_DISC (~1u) /* use the disc's own grey under its transparent corners */
 /* A 32-bit image into a square of screen pixels, by columns. Left's already
  * tilted cover occupies the first square of the frame above its reflection. */
 int cf_pixels(unsigned *bitmap, unsigned *out, unsigned size, unsigned bar, int lean) {
@@ -641,7 +648,12 @@ int cf_pixels(unsigned *bitmap, unsigned *out, unsigned size, unsigned bar, int 
     if (!data) return 0;
     unsigned short sx[NP_CENT_ART], sy[NP_CENT_ART];
     unsigned side = w > h ? w : h;
-    unsigned paper = RGBA(flat_page()), pad = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
+    unsigned paper = RGBA(flat_page());
+    if (bar == CF_DISC) {
+        bar = data[4 * (w / 2) + at[format][0]];
+        paper = bar * 0x010101u;
+    }
+    unsigned pad = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
     fit_axis(sx, size, w, side);
     fit_axis(sy, size, h, side);
     for (unsigned y = 0; y < size; ++y)
@@ -682,7 +694,7 @@ void fx_close(void) {
 
 static void fx_placeholder(void) {
     unsigned *placeholder = FX_PLACEHOLDER;
-    if (!cf_decode(PLACEHOLDER, placeholder, 0, 0)) /* a theme image: the manager keeps it */
+    if (!cf_decode(PLACEHOLDER, placeholder, 0, pod_value(POD_CF_BLUR) ? CF_DISC : 0))
         for (int i = 0; i < CF_TEXELS; ++i) placeholder[i] = 0xff3a3a3au;
     fx.light = ipod_light();
 }

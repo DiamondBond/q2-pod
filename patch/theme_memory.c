@@ -34,8 +34,8 @@ void theme_remember(void) {
     }
     unsigned rgb = *T->accent_slot == CUSTOM_ACCENT ? accent_input(T) : 0;
     tk_snprintf(text + 2 * sizeof look_fields, 9, "%02d%06x", card_theme_accent(), rgb);
-    /* A trailing digit for the two optional backgrounds. Old layouts have both off. */
-    int blur = pod_value(POD_COVER_BLUR) | pod_value(POD_CF_BLUR) << 1;
+    /* A trailing digit for the blur switches. Old layouts have them off. */
+    int blur = pod_value(POD_BLUR) | pod_value(POD_CF_BLUR) << 1 | pod_value(POD_POPUP_BLUR) << 2;
     if (blur) tk_snprintf(text + 2 * sizeof look_fields + 8, 2, "%d", blur);
     if (toolsWriteConfig(LOOK_CONFIG, "IPOD", key, text)) toast(tr("Could not save setting"));
 }
@@ -46,7 +46,7 @@ int theme_recall(const theme_t *T, const char *id, theme_look *look) {
     toolsReadConfig(LOOK_CONFIG, "IPOD", key, text, "");
     unsigned n = strlen(text);
     look->blur = 0;
-    if (n == 2 * sizeof look_fields + 9 && text[n - 1] >= '1' && text[n - 1] <= '3')
+    if (n == 2 * sizeof look_fields + 9 && text[n - 1] >= '1' && text[n - 1] <= '7')
         look->blur = text[n - 1] - '0';
     else if (n != 2 * sizeof look_fields + 8)
         return 0;

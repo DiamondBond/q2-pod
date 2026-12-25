@@ -649,8 +649,9 @@ enum {
     POD_SURROUND,
     POD_WIDTH_MODE,
     POD_DYNAMICS,
-    POD_COVER_BLUR,
+    POD_BLUR,
     POD_CF_BLUR,
+    POD_POPUP_BLUR,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
@@ -1149,13 +1150,15 @@ static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
     return cover_rows_fit(w, h, stride, 4096);
 }
 /* cover_blur.c */
-enum { BLUR_LOCK, BLUR_PAGE, BLUR_SHELF };
-#define BLUR_W 75
-#define BLUR_H 64
+enum { BLUR_LOCK, BLUR_PAGE, BLUR_HOME, BLUR_SHELF, BLUR_POPUP };
+#define BLUR_SHELF_H 208 /* first plain row at the foot of the shelf */
+void *coverflow_blur(widget_t *win);
+void *playing_blur(void);
+void blur_corners(canvas_t *canvas, void *image, int x, int y, int radius);
 unsigned cover_tone(unsigned avg);
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind);
-void blur_draw(canvas_t *canvas, void *image, int x, int y, int w, int h);
+void blur_draw(canvas_t *canvas, void *image, int x, int sy, int w, int h);
 
 /* now_playing.c */
 unsigned np_art_key(void);    /* the playing track and its cover file, 0 none */

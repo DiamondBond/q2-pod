@@ -577,6 +577,7 @@ void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
 void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius);
 int raised_hold(widget_t *view);
+int popup_blur(widget_t *w, canvas_t *canvas, const rect_t *r, int radius);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -591,7 +592,7 @@ unsigned np_ground(void);
 void ground_fill(canvas_t *canvas, unsigned g, unsigned a);
 void np_centred_cover(void);
 void np_blur_clear(void);
-void *playing_blur(void);
+
 void np_centred_paint(widget_t *w, canvas_t *canvas);
 void np_centred_open(widget_t *win);
 

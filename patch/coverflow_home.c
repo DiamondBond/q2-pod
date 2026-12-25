@@ -8,6 +8,7 @@
 
 #define HOME_PW (375 - HOME_SPLIT_W) /* Split's art panel, client_h() high */
 #define HOME_COVER 128
+#define HOME_COVER_Y ((client_h() - HOME_COVER - 58) / 2)
 /* iPod Home (docs/ipod.md): the playing track's art beside the list. */
 static struct {
     widget_t *win, *art, *list, *sets; /* sets: the Settings list, in the list's place while open */
@@ -150,6 +151,12 @@ static const char *const pane_icons[] = { "classic_light_note",        "classic_
                                           "classic_light_icon_game",   "classic_light_icon_wave",
                                           "classic_light_icon_gear" };
 static int pane_covers(void) { return home.kind <= PANE_LIBRARY && !home.pane; }
+/* Continue a visible cover up behind the status bar, never over another page. */
+void *coverflow_blur(widget_t *win) {
+    if (win == cf.page && cf.screen == COVERS && fx.blurred) return fx.blur;
+    return win == home.win && home.blur && pane_covers() && widget_get_visible(home.art) ? home.blur
+                                                                                         : 0;
+}
 /* A row's image: the theme's, or in the flat look the flat family's (tools/art.py flat_pane_*), the
  * ink's (_l) on the light half's pane; a flat pane that doesn't follow the rows shows the note. */
 static const char *pane_art(unsigned kind, char *to, unsigned size) {
@@ -345,31 +352,37 @@ static int home_tex(const char *url) {
     if (cols > aw - left) cols = aw - left;
     const unsigned char *data = 0;
     unsigned stride = bitmap_get_line_length(bitmap);
-    if (!home.frame) home.frame = opaque_frame(HOME_PW, client_h(), 1);
-    if (home.frame && pod_value(POD_COVER_BLUR) && format < 4 && cover_rows(w, h, stride)) {
-        data = bitmap_lock_buffer_for_read(bitmap);
-        if (data) {
-            unsigned *dst = (unsigned *)bitmap_lock_buffer_for_write(home.frame);
+    if (pod_value(POD_BLUR) && format < 4 && cover_rows(w, h, stride) &&
+        (data = bitmap_lock_buffer_for_read(bitmap))) {
+        /* Put the cover directly in the same native frame as the still background. */
+        home.tw = 0;
+        if (cover_blur(&home.blur, data, at[format], w, h, stride, BLUR_HOME)) {
+            unsigned *dst = (unsigned *)bitmap_lock_buffer_for_write(home.blur);
             if (dst) {
-                if (cover_blur(&home.blur, data, at[format], w, h, stride, BLUR_PAGE)) {
-                    /* Keep the whole cover. A static pane needs no zoomed pan texture. */
-                    free(home.tex);
-                    home.tex = 0;
-                    home.tw = HOME_COVER;
-                    box_filter(data, stride, at[format], w, h, dst,
-                               (int)bitmap_get_line_length(home.frame) / 4, HOME_COVER, HOME_COVER,
-                               0, HOME_COVER, RGBA(flat_page()) & 0xffffff);
-                }
-                bitmap_unlock_buffer(home.frame);
+                const unsigned char *o = at[format];
+                unsigned char bgra[4] = { o[2], o[1], o[0], o[3] };
+                int pitch = (int)bitmap_get_line_length(home.blur) / 4;
+                dst += (320 - client_h() + HOME_COVER_Y) * pitch + (HOME_PW - HOME_COVER) / 2;
+                box_filter(data, stride, bgra, w, h, dst, pitch, HOME_COVER, HOME_COVER, 0,
+                           HOME_COVER, flat_page());
+                bitmap_unlock_buffer(home.blur);
+                home.tw = HOME_COVER;
             }
-            bitmap_unlock_buffer(bitmap);
-            if (home.tw) {
-                widget_unload_image(home.art, bitmap);
-                return 1;
-            }
-            data = 0;
         }
+        bitmap_unlock_buffer(bitmap);
+        if (home.tw) {
+            free(home.tex);
+            home.tex = 0;
+            if (home.frame) bitmap_destroy(home.frame);
+            home.frame = 0;
+            widget_unload_image(home.art, bitmap);
+            return 1;
+        }
+        data = 0;
     }
+    if (home.blur) bitmap_destroy(home.blur);
+    home.blur = 0;
+    if (!home.frame) home.frame = opaque_frame(HOME_PW, client_h(), 1);
     if (home.frame && format < 4 && cover_rows_fit(w, h, stride, 8192) && aw <= DRIFT_TEXELS / ah) {
         free(home.tex);
         home.tex = calloc((unsigned)(ah + 3) * (unsigned)(cols + 3), 4);
@@ -447,10 +460,8 @@ static void home_render(unsigned *d, int pitch, int u, int v) {
 /* The pan's frame over the art (its image is empty), rendered again only once the pan moved. */
 static void home_paint(canvas_t *canvas) {
     if (home.blur) {
-        int x = (HOME_PW - HOME_COVER) / 2, y = (client_h() - HOME_COVER - 58) / 2;
-        int src[4] = { 0, 0, HOME_COVER, HOME_COVER }, dst[4] = { x, y, HOME_COVER, HOME_COVER };
-        blur_draw(canvas, home.blur, 0, 0, HOME_PW, client_h());
-        canvas_draw_image(canvas, home.frame, src, dst);
+        int y = HOME_COVER_Y;
+        blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
         unsigned pos, n;
         void *track = queue_now(&pos, &n);
         for (int i = 0; i < 2; ++i) {
@@ -1094,8 +1105,6 @@ void coverflow_home_art(widget_t *top) {
     home.album = held, home.paper = flat_page();
     home.from = from, home.written = written;
     if (same) return;
-    if (home.blur) bitmap_destroy(home.blur);
-    home.blur = 0;
     home.pane = 0;
     char url[600] = "file://";
     if (r) art_path(url + 7, album, "");
@@ -1108,6 +1117,10 @@ void coverflow_home_art(widget_t *top) {
     if (cover) image_manager_unload_bitmap_by_name(image_manager(), cover);
     int pans = cover ? home_tex(cover) : -1;
     if (pans < 0 && r) pans = home_tex(url), src = url;
+    if (pans <= 0 && home.blur) {
+        bitmap_destroy(home.blur);
+        home.blur = 0;
+    }
     /* Only retain the source of a panning cover that stayed put throughout the decode. */
     if (from && (pans <= 0 || src != cover || now_cover_written(cover) != written)) {
         fclose(from);

@@ -59,7 +59,7 @@ static void thumb_bar(canvas_t *canvas, const rect_t *r, int part, unsigned rest
                       int marks) {
     int pad = marks == BAR_PLAIN ? 13 : 40;
     rect_t track = { r->x + pad, r->y + 13, r->w - 2 * pad, 10 };
-    int pos = (part - r->h) * track.w / (r->w - r->h);
+    int pos = part <= r->h ? 0 : (part - r->h) * track.w / (r->w - r->h);
     round_fill(canvas, &track, rest, 5);
     inset_top(canvas, &track, 5, 0x50);
     if (pos >= 10) {
@@ -134,7 +134,7 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     unsigned grey = form == FORM_TRAY ? CONFIRM_TRAY_REST : flat_rest[light];
     if (form == FORM_TRAY) {
         rect_t tray = { 38, 248, 299, 56 };
-        flat_box(canvas, &tray, TOAST_RGBA, 12);
+        if (!popup_blur(w, canvas, &tray, 12)) flat_box(canvas, &tray, TOAST_RGBA, 12);
     } else {
         bar_rect(canvas, RGBA(flat_page()), 0, BAR_ROWS, 375, 320 - BAR_ROWS);
         paint_bar(w, canvas); /* over Quick Settings nothing else draws it */

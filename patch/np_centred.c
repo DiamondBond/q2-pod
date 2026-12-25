@@ -139,7 +139,7 @@ void np_blur_clear(void) {
 void np_centred_cover(void) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     int ground = np_centred() && !(nc.options & NP_PLAIN);
-    int background = pod_value(POD_COVER_BLUR);
+    int background = pod_value(POD_BLUR);
     const char *name =
         (ground || background) && st.np_cover ? widget_get_prop_str(st.np_cover, "image", "") : "";
     nc.read = 0;
@@ -170,7 +170,7 @@ void np_centred_cover(void) {
  * column, which np_full makes black */
 void np_centred_paint(widget_t *w, canvas_t *canvas) {
     if (w && w == st.np_win && blur) {
-        blur_draw(canvas, blur, 0, 0, I(w, W_W), I(w, W_H));
+        blur_draw(canvas, blur, 0, 320 - I(w, W_H), I(w, W_W), I(w, W_H));
         return;
     }
     unsigned g = w && P(canvas, CANVAS_LCD) ? np_ground() : 0;

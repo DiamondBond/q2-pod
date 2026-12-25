@@ -299,7 +299,7 @@ static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
-static int blur[2] __attribute__((section(".scratch")));
+static int blur[3] __attribute__((section(".scratch")));
 static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
@@ -392,8 +392,9 @@ static const struct {
              { &surround, "SURROUND" },
              { &width_mode, "WIDTHMODE" },
              { &dynamics, "DYNAMICS" },
-             { &blur[0], "COVERBLUR" },
-             { &blur[1], "CFBLUR" } };
+             { &blur[0], "BLUR" },
+             { &blur[1], "CFBLUR" },
+             { &blur[2], "POPUPBLUR" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -616,8 +617,9 @@ static const char *pod_name(int i, int v) {
           N_("Realistic Surround: Paused") },
         { N_("Smart Width: Off"), N_("Smart Width: On") },
         { N_("Dynamics: Off"), N_("Dynamics: Low"), N_("Dynamics: High") },
-        { N_("Cover Blur") },
+        { N_("Blur") },
         { N_("Blurred Background") },
+        { N_("Popup Blur") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
@@ -715,6 +717,14 @@ void channel_shortcut(widget_t *top, int i) {
         shortcut_notice(top, value);
 }
 
+/* Keep a layout's choices in their rows, out of the wheel and touch paths while unused. */
+static void show_setting(widget_t *label, int on) {
+    if (!label) return;
+    widget_t *item = P(P(label, W_PARENT), W_PARENT);
+    widget_set_sensitive(item, on);
+    list_row_show(item, on);
+}
+
 /* Centre or tap toggles and saves. Charge limit takes effect on the next UI loop pass
  * (power_poll), Smart Wi-Fi within SMART_POLL_MS; Artists on the next load of an artist list, as
  * the artist page's switch does; Album View at Albums' next open, or at once on one that is open;
@@ -799,7 +809,10 @@ int pod_click(void *ctx, event_t *event) {
         }
         if (i == POD_SCAN_DURATIONS && !*value) durations_cancel();
         if (i == POD_CF_POSITION) coverflow_position_reset();
-        if (i == POD_COVER_BLUR) coverflow_home_layout();
+        if (i == POD_BLUR) {
+            show_setting(sg.pod_label[POD_POPUP_BLUR], *value);
+            coverflow_home_layout();
+        }
         if (i == POD_REDUCE_MOTION && *value) motion_cut();
         if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
         if (i == POD_SAMPLERATE && bar_rate_stale()) bar_repaint(0); /* the tick's read, now */
@@ -1249,13 +1262,6 @@ void pinned_text(void) {
     tk_snprintf(text, sizeof text, tr("Pinned App: %s"), value);
     widget_set_text_utf8(pinned_label, text);
 }
-/* Keep a layout's choices in their rows, out of the wheel and touch paths while unused. */
-static void show_setting(widget_t *label, int on) {
-    if (!label) return;
-    widget_t *item = P(P(label, W_PARENT), W_PARENT);
-    widget_set_sensitive(item, on);
-    list_row_show(item, on);
-}
 static void home_visibility(void) {
     int list = st.home != 2; /* Carousel has its own cards */
     show_setting(pinned_label, list);
@@ -1366,10 +1372,10 @@ static void setting_put(int *value, int v, const char *key) {
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
     int saved = theme_recall(T, id, &look);
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         int next = saved ? (look.blur >> i) & 1 : 0;
-        if (pod_value(POD_COVER_BLUR + i) != next &&
-            !write_int_config(next, "Q2POD", pod_key(POD_COVER_BLUR + i)) && live)
+        if (pod_value(POD_BLUR + i) != next &&
+            !write_int_config(next, "Q2POD", pod_key(POD_BLUR + i)) && live)
             blur[i] = next;
     }
     int buf[11];
@@ -1509,6 +1515,7 @@ static void theme_switch(int t, int labels) {
     theme_remember();
     setting_put(&st.theme, t, "THEME");
     theme_preset(theme(), was, 1, 0);
+    show_setting(sg.pod_label[POD_POPUP_BLUR], pod_value(POD_BLUR));
     coverflow_home_layout();
     settings_layout(window_manager());
     np_theme();
@@ -1710,9 +1717,11 @@ static void appearance_rows(widget_t *view) {
     display_link(view, "playset_covermode", DISPLAY_HOME);
     display_link(view, "system_display", DISPLAY_STATUS);
     display_link(view, "playset_covermode", DISPLAY_PLAYING);
+    pod_row(view, POD_BLUR, "system_display");
+    pod_row(view, POD_POPUP_BLUR, "system_display");
+    show_setting(sg.pod_label[POD_POPUP_BLUR], pod_value(POD_BLUR));
     pod_row(view, POD_REDUCE_MOTION, "system_display");
     pod_row(view, POD_TITLE_ENDS, "system_display");
-    pod_row(view, POD_COVER_BLUR, "system_display");
     /* A theme's other keys (Row Art on both Classics) follow the shared rows. */
     for (int k = 0; k < T->n_opts; ++k) {
         int i = T->opts[k].setting, own = i - SETTING_OWN;

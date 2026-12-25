@@ -354,7 +354,7 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 def appearance_titles(t):
     shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing',
-              'Reduce Motion', 'Show Both Ends', 'Cover Blur']
+              'Blur', 'Popup Blur', 'Reduce Motion', 'Show Both Ends']
     return shared + (['Row Art'] if t['id'].startswith('classic') else [])
 
 
@@ -1580,14 +1580,15 @@ def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
     assert fw.fn('accent', C.c_int)() == 3 and st('light').value == 2
 
 
-@pytest.mark.parametrize('page_blur, shelf', [(1, 0), (0, 1), (1, 1)])
-def test_the_two_blur_switches_belong_to_the_theme(fw, page_blur, shelf):
-    ui, page, _ = theme_picker(fw, COVERBLUR=page_blur, CFBLUR=shelf)
+@pytest.mark.parametrize('page_blur, shelf, popup', [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)])
+def test_the_blur_switches_belong_to_the_theme(fw, page_blur, shelf, popup):
+    ui, page, _ = theme_picker(fw, BLUR=page_blur, CFBLUR=shelf, POPUPBLUR=popup)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
     remember_looks(fw)
     pick(ui, page, theme_of(MODERN))
-    assert (pod_value(fw, 'POD_COVER_BLUR'), pod_value(fw, 'POD_CF_BLUR')) == (0, 0)
+    assert not any(pod_value(fw, key) for key in keys)
     pick(ui, page, theme_of(MINIMAL))
-    assert (pod_value(fw, 'POD_COVER_BLUR'), pod_value(fw, 'POD_CF_BLUR')) == (page_blur, shelf)
+    assert tuple(pod_value(fw, key) for key in keys) == (page_blur, shelf, popup)
 
 
 def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st, geometry):
@@ -2118,7 +2119,7 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
                      'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork', 'Blurred Background']
 
 
-@pytest.mark.parametrize('row, key, pod', [('Cover Blur', 'COVERBLUR', 'POD_COVER_BLUR'),
+@pytest.mark.parametrize('row, key, pod', [('Blur', 'BLUR', 'POD_BLUR'),
                                            ('Blurred Background', 'CFBLUR', 'POD_CF_BLUR')])
 def test_blur_is_off_by_default_and_each_page_writes_its_own_switch(fw, row, key, pod):
     ui = Ui(fw)
@@ -2130,6 +2131,21 @@ def test_blur_is_off_by_default_and_each_page_writes_its_own_switch(fw, row, key
     assert not pod_value(fw, pod)
     ui.click(button_of(page.view(), row))
     assert writes(fw) == [(key, 1)] and pod_value(fw, pod)
+
+
+def test_blur_hides_the_popup_row_without_forgetting_its_value(fw):
+    ui = Ui(fw)
+    page = appearance(fw, ui)
+    master, popup = [button_of(page.view(), name) for name in ('Blur', 'Popup Blur')]
+    assert not popup.parent.visible and not pod_value(fw, 'POD_POPUP_BLUR')
+    ui.click(master)
+    assert popup.parent.visible
+    ui.click(popup)
+    ui.click(master)
+    assert not popup.parent.visible and pod_value(fw, 'POD_POPUP_BLUR')
+    ui.click(master)
+    assert popup.parent.visible and readings(page.view())['Popup Blur'] == 'On'
+    assert writes(fw) == [('BLUR', 1), ('POPUPBLUR', 1), ('BLUR', 0), ('BLUR', 1)]
 
 
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])

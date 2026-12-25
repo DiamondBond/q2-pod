@@ -517,11 +517,13 @@ static void meters(vgcanvas_t *vg, canvas_t *canvas, unsigned tone, unsigned now
  * in a circle, turning slowly, with the bass pulsing the ring. */
 static void halo(vgcanvas_t *vg, unsigned tone) {
     float cx = vz.w / 2.0f, cy = VIS_H / 2.0f, art = VIS_ART / 2.0f, r0 = art + 7 + 5 * vz.bass;
-    vgcanvas_set_line_width(vg, art * 0.42f + 2); /* round the art: black over its corners */
-    vgcanvas_begin_path(vg);
-    vgcanvas_arc(vg, cx, cy, art * 1.21f + 1, 0, TAU, 0);
-    vgcanvas_set_stroke_color(vg, rgba(0, 255));
-    vgcanvas_stroke(vg);
+    if (!playing_blur()) {
+        vgcanvas_set_line_width(vg, art * 0.42f + 2); /* round the art: black over its corners */
+        vgcanvas_begin_path(vg);
+        vgcanvas_arc(vg, cx, cy, art * 1.21f + 1, 0, TAU, 0);
+        vgcanvas_set_stroke_color(vg, rgba(0, 255));
+        vgcanvas_stroke(vg);
+    }
     vgcanvas_set_line_width(vg, 2);
     vgcanvas_begin_path(vg);
     vgcanvas_arc(vg, cx, cy, art + 3, 0, TAU, 0);
@@ -695,6 +697,9 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
     I(canvas, CANVAS_X) +=
         x; /* the slide area's origin, for the vector drawing and the text alike */
     I(canvas, CANVAS_Y) += y;
+    if (vz.style == HALO && playing_blur())
+        blur_corners(canvas, playing_blur(), (vz.w - VIS_ART) / 2, (VIS_H - VIS_ART) / 2,
+                     VIS_ART / 2);
     vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
     unsigned tone = accent_tone(2), now = time_now_ms(); /* 2: TONE_LIGHT (navigation.h) */
     if (vg) {

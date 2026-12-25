@@ -201,7 +201,14 @@ static void tp_draw(widget_t *w, canvas_t *canvas, int k, int centre) {
 }
 
 /* ringnav_paint_bg, the flat status bar after its fill: bar.png, its alpha over the fill. */
-void theme_pictures_bar(widget_t *bar, canvas_t *canvas) { tp_draw(bar, canvas, PIC_BAR, 0); }
+void theme_pictures_bar(widget_t *bar, canvas_t *canvas) {
+    if (pod_value(POD_BLUR) || pod_value(POD_CF_BLUR)) {
+        widget_t *top = window_manager_get_top_window(window_manager());
+        unsigned *image = top == st.np_win ? playing_blur() : coverflow_blur(top);
+        if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
+    }
+    tp_draw(bar, canvas, PIC_BAR, 0);
+}
 int theme_pictures_has_select(widget_t *w) { return tp_pic(w, PIC_SELECT) != 0; }
 /* paint_selection, a list row's (r): select.png by stock's nine-patch, its corners a third of the
  * smaller of the tile and the row each way (canvas_draw_image_patch9), in place of the theme's own
@@ -499,7 +506,8 @@ void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area) 
     canvas_set_clip_rect(canvas, clip);
     I(canvas, CANVAS_Y) += dy;
     if (playing_blur())
-        blur_draw(canvas, playing_blur(), 0, 0, I(st.np_win, W_W), I(st.np_win, W_H));
+        blur_draw(canvas, playing_blur(), 0, 320 - I(st.np_win, W_H), I(st.np_win, W_W),
+                  I(st.np_win, W_H));
     if (tp_shown(st.np_win)) paint_ground(st.np_win, canvas);
     I(canvas, CANVAS_Y) -= dy;
     canvas_set_clip_rect(canvas, old);
