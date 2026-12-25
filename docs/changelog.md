@@ -17,6 +17,7 @@
     - Exporting a playlist with a character such as **?** or **/** in its name now writes its file, with **_** in place of that character. Before, the Q2 said the export worked but wrote nothing.
     - In Classic and Classic Modern, cover details stay sharp as you move between **Cover Flow** and **Now Playing** in both **Left** and **Centred** layouts. If the picture loads slowly, the song starts while the selected row stays lit.
     - On dark card themes, dark icon colours fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping the symbols white.
+    - Compact card themes can leave a 4 px gap around album covers. The whole row still responds to a tap.
   - **Sound**
     - **EQ per Output** recovers from an interrupted switch without overwriting another output’s EQ.
     - Switching EQ presets during playback no longer causes a loud thump when a bass filter replaces a treble filter.
