@@ -4389,16 +4389,16 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     for n in ('app', 'config'):  # Streaming's card app and Configuration rows
         icons[f'stream_{n}.png'] = ('list_tidal.png', (ROOT/'assets/icons'/f'stream_{n}.png').read_bytes())
     icons['stream_airplay.png'] = ('list_tidal.png', cat(xx+'netservice_airplay.png'))  # iPod resizes stock's
+    icons['stream_tidal.png'] = ('list_tidal.png', cat(xx+'list_tidal.png'))
     # a station's art on Now Playing (station.c station_art), at a row icon's size, never scaled up
     icons['stream_radio.png'] = ('list_tidal.png', row_icon((ROOT/'assets/icons/stream_radio.png').read_bytes(), sharp=True))
     art = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     # Streaming's rows draw them at SET_ICON; Home's placeholder at the art panel's 290px
     pane = max(t['pane_svc_px'] for t in themes)  # Home's pane on Streaming's list, 1:1 (coverflow_home.c pane_service)
-    for n in ('app', 'airplay', 'config'):
+    for n in ('app', 'airplay', 'config', 'tidal'):
         like, data = icons[f'stream_{n}.png']
         icons[f'classic_light_stream_{n}.png'] = (like, pane_icon(data, pane))
         icons[f'stream_{n}.png'] = (like, row_icon(data, sharp=True))
-    icons['classic_light_list_tidal.png'] = ('list_tidal.png', pane_icon(cat(xx+'list_tidal.png'), pane))
     icons['default_album_home.png'] = ('default_album_big.png', art)
     icons['default_album_flow.png'] = ('default_album_big.png', sized_art(art, 160))
     stock_playing = cat(ui+PLAYING_PAGE)

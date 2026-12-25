@@ -181,11 +181,14 @@ void library_rows(widget_t *list) {
     widget_off_by_ctx(list, list);
 }
 
-/* Whether w, or a widget in it, shows the image name. */
-static int shows_image(widget_t *w, const char *name) {
-    if (!tk_strcmp(widget_get_prop_str(w, "image", ""), name)) return 1;
+/* Whether w, or a widget in it, shows the image name (and replaces it with to when given). */
+static int shows_image(widget_t *w, const char *name, const char *to) {
+    if (!tk_strcmp(widget_get_prop_str(w, "image", ""), name)) {
+        if (to) image_base_set_image(w, to);
+        return 1;
+    }
     for (unsigned i = 0, n = widget_count_children(w); i < n; ++i)
-        if (shows_image(widget_get_child(w, i), name)) return 1;
+        if (shows_image(widget_get_child(w, i), name, to)) return 1;
     return 0;
 }
 
@@ -226,7 +229,7 @@ int ringnav_stream(widget_t *win, void *ctx) {
     int result = stock_stream_trampoline(win, ctx);
     widget_t *view = win ? widget_lookup(win, "scroll_view_streamsset", 1) : (void *)0;
     for (int i = view ? (int)widget_count_children(view) : 0; i-- > 0;)
-        if (shows_image(widget_get_child(view, (unsigned)i), "list_baidu"))
+        if (shows_image(widget_get_child(view, (unsigned)i), "list_baidu", (void *)0))
             widget_destroy(widget_get_child(view, (unsigned)i));
     if (view) {
         char hide[SVC_HIDE];
@@ -234,14 +237,14 @@ int ringnav_stream(widget_t *win, void *ctx) {
         st.svc_n = addon_scan(); /* at most APPS_MAX */
         svc_hidden(hide);
         for (unsigned c = 0, stock = widget_count_children(view); c < stock; ++c)
-            if (shows_image(widget_get_child(view, c), "list_tidal"))
+            if (shows_image(widget_get_child(view, c), "list_tidal", "stream_tidal"))
                 svc_row(widget_get_child(view, c), 0, hide);
         for (int k = 0; k < st.svc_n; ++k)
             svc_row(library_row(view, addon_icon(k), addon_open, (void *)(long)addon_slot(k),
                                 addon_name(k), 1),
                     i++, hide);
-        svc_row(library_row(view, "list_tidal", tidal_downloads, 0, tr("Tidal Downloads"), 1), i++,
-                hide);
+        svc_row(library_row(view, "stream_tidal", tidal_downloads, 0, tr("Tidal Downloads"), 1),
+                i++, hide);
         /* Streaming's AirPlay row: stock's own receiver (Shairport 1.1.1, AirPlay 1), whose switch
          * is on System settings' Network service page; that page, one press from Streaming. */
         svc_row(library_row(view, "stream_airplay", to_page, (void *)"systemset/netservice_page",
