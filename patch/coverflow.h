@@ -157,6 +157,8 @@ typedef struct {
     unsigned *more; /* going by letters, FX_POOL's slots past the shelf's; freed as they end */
     int no_more;    /* refused (MemAvailable short) or their calloc failed: not asked again until
                        letters end */
+    void *blur;
+    int blurred; /* last settled album + 1, 0 for plain paper */
 } cf_depth_t;
 extern cf_depth_t fx;
 

@@ -1731,6 +1731,20 @@ def test_a_pick_of_a_theme_starts_on_the_first_of_its_accents(fw, store, st, sav
     assert writes(fw) == written
 
 
+@pytest.mark.parametrize('palette, written', [(-1, [('COVERBLUR', 1), ('CFBLUR', 1)]), (0, [])])
+def test_the_blur_presets_apply_only_on_first_pick(fw, store, st, palette, written):
+    store.files[PICK] = theme_file(b'name Slate', b'base compact', b'cover blur on', b'coverflow blur on')
+    st('light').value = 2
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
+    assert writes(fw) == written
+
+
+def test_raised_controls_are_opt_in(fw):
+    raised = fw.fn('card_theme_raised', C.c_int)
+    for line, on in [(b'controls raised', 1), (b'controls raised extra', 0), (b'panel modern', 0)]:
+        assert parse(fw, theme_file(line)) and raised() == on
+
+
 # A theme's corners line: the selected row's radius and insets under Rounded Corners
 def corners(fw, ct):
     x, y = C.c_int(-1), C.c_int(-1)

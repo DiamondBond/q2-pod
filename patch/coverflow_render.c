@@ -156,15 +156,15 @@ static unsigned cf_paper;
 
 /* The paper under a row of the frame, every pixel's alpha 255 after. Most are in runs whole or
  * clear, so five at a time: only a group with an edge or a reflection in it takes put. */
-_Static_assert(CF_VIEW_W % 5 == 0, "paper_row's groups");
-static void paper_row(unsigned *p) {
-    unsigned solid = cf_paper | 0xff000000u;
+_Static_assert(CF_VIEW_W == 5 * BLUR_W, "one background sample per group");
+static void paper_row(unsigned *p, const unsigned *bg) {
     for (int x = CF_VIEW_W; x; x -= 5, p += 5) {
         if ((p[0] & p[1] & p[2] & p[3] & p[4]) >= 0xff000000u) continue;
+        unsigned solid = bg ? bg[(CF_VIEW_W - x) / 5] : cf_paper | 0xff000000u;
         if (!(p[0] | p[1] | p[2] | p[3] | p[4]))
             p[0] = p[1] = p[2] = p[3] = p[4] = solid;
         else
-            for (int k = 0; k < 5; ++k) put(p + k, cf_paper, 256);
+            for (int k = 0; k < 5; ++k) put(p + k, solid, 256);
     }
 }
 
@@ -357,7 +357,7 @@ void cf_column(unsigned *d, int pitch, short *solid, int col, const unsigned *te
     solid[0] = f.solid_top[col], solid[1] = f.solid_bottom[col];
 }
 /* test/coverflow.py's paper_fuzz: paper_row() alone. */
-void cf_paper_row(unsigned *p, unsigned paper) { cf_paper = paper, paper_row(p); }
+void cf_paper_row(unsigned *p, unsigned paper) { cf_paper = paper, paper_row(p, 0); }
 #endif
 
 unsigned short cf_inset[ART_SIZE] __attribute__((section(".scratch"))); /* 1/256 texel, symmetric */
@@ -569,10 +569,12 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
     /* Over black, or Light Mode's paper as the page's black flips to it, opaque, as stock copies it
      * (opaque_frame): stock's blends and Night Shift read the alpha it leaves on the screen. The
      * texels are the screen's BGRA8888 already. */
+    const unsigned *bg = fx.blurred ? (const unsigned *)bitmap_lock_buffer_for_read(fx.blur) : 0;
+    int line = bg ? (int)bitmap_get_line_length(fx.blur) / 4 : 0;
     for (int y = 0; y < cfs.view_h; ++y) {
         unsigned *p = d + y * pitch;
-        if (cf_paper) {
-            paper_row(p);
+        if (bg || cf_paper) {
+            paper_row(p, bg && y < 5 * BLUR_H ? bg + (y / 5) * line : 0);
         } else {
             int x = CF_VIEW_W; /* just the alpha byte of each BGRA pixel */
 #pragma GCC unroll 15
@@ -580,6 +582,7 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
             while (--x);
         }
     }
+    if (bg) bitmap_unlock_buffer(fx.blur);
 }
 
 /* The ring offset of the frontmost cover body (not its reflection) drawn at frame pixel x, y at
@@ -670,6 +673,7 @@ void cf_transpose(unsigned *t, int n) {
 
 void fx_close(void) {
     ld_quit();
+    if (fx.blur) bitmap_destroy(fx.blur);
     if (fx.frame) bitmap_destroy(fx.frame);
     free(fx.tex);
     free(fx.more);
@@ -913,6 +917,7 @@ int cf_fx_letters(void) {
 static void fx_ring(int c, int n, const unsigned **ring) {
     if (fx.light != ipod_light()) {
         fx_placeholder();
+        fx.blurred = 0;
         memset(fx.album, 0, sizeof fx.album); /* decoded art may have transparent corners too */
         fx.drawn = 0;
     }
@@ -1189,6 +1194,18 @@ void coverflow_paint(widget_t *w, canvas_t *canvas) {
         unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(fx.frame);
         if (!d) return;
         cf_still = still;
+        /* Hold the last background throughout a gesture. Only sample a settled cover. */
+        if (still && pod_value(POD_CF_BLUR)) {
+            static const unsigned char bgra[] = { 2, 1, 0, 3 };
+            const unsigned *tex = ring[CF_REACH];
+            if (!tex || tex == FX_PLACEHOLDER)
+                fx.blurred = 0;
+            else if (fx.blurred != c + 1)
+                fx.blurred = cover_blur(&fx.blur, (const unsigned char *)tex, bgra, ART_SIZE,
+                                        ART_SIZE, ART_SIZE * 4, BLUR_SHELF)
+                                 ? c + 1
+                                 : 0;
+        }
         coverflow_render(d, (int)(bitmap_get_line_length(fx.frame) / 4), frac, ring);
         cf_still = 0;
         bitmap_unlock_buffer(fx.frame);

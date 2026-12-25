@@ -575,6 +575,8 @@ void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsig
                  unsigned on, int custom_rest);
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
+void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius);
+int raised_hold(widget_t *view);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -588,6 +590,8 @@ void np_marks(widget_t *w, canvas_t *canvas);
 unsigned np_ground(void);
 void ground_fill(canvas_t *canvas, unsigned g, unsigned a);
 void np_centred_cover(void);
+void np_blur_clear(void);
+void *playing_blur(void);
 void np_centred_paint(widget_t *w, canvas_t *canvas);
 void np_centred_open(widget_t *win);
 
@@ -722,7 +726,7 @@ extern int *const setting_values[];
 typedef struct {
     int value[SETTING_OWN + THEME_KEYS]; /* -1 for options outside the saved layout */
     unsigned rgb;
-    int palette;
+    int palette, blur;
 } theme_look;
 void theme_remember(void);
 int theme_recall(const theme_t *T, const char *id, theme_look *look);
@@ -809,6 +813,7 @@ int card_theme_corners(const char *s, unsigned char v[3]);
 int card_theme_round(int *x, int *y);
 enum { QS_COL_BG, QS_COL_TILE, QS_COL_TILE_ON, QS_COL_TEXT, QS_COL_ACCENT, QS_COL_N };
 int quick_style(void);
+int card_theme_raised(void);
 unsigned panel_color(int role, unsigned fallback);
 static inline int qs_own(void) { return quick_style() != PAGES_STOCK; }
 static inline int qs_flat(void) { return !!(quick_style() & PAGES_FLAT); }

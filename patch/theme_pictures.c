@@ -434,8 +434,8 @@ static int backdrop(widget_t *w) {
 /* A solid corner painted in the cover's sampled colour would show over the picture.
  * A mask, when supplied, already gives the art its shape. */
 int theme_cover_square(void) {
-    return np_centred() && card_playing_layout() &&
-           (pictures()[PIC_PLAYING] || backdrop(st.np_win));
+    return playing_blur() || (np_centred() && card_playing_layout() &&
+                              (pictures()[PIC_PLAYING] || backdrop(st.np_win)));
 }
 /* A window gets the backdrop and, on Now Playing's art page, the centred picture. */
 static void paint_ground(widget_t *w, canvas_t *canvas) {
@@ -491,13 +491,15 @@ void theme_pictures_paint(widget_t *w, canvas_t *canvas) {
 /* The volume dialog has covered the progress bar and times with the page colour. Put the
  * page's pictures back inside that band, at the window's origin, before drawing the volume. */
 void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area) {
-    if (!pictures()[PIC_BACKDROP] && !pictures()[PIC_PLAYING]) return;
+    if (!playing_blur() && !pictures()[PIC_BACKDROP] && !pictures()[PIC_PLAYING]) return;
     int old[4], clip[4], dy = I(st.np_win, W_Y) - I(top, W_Y);
     if (!clip_within(canvas, old, clip, I(canvas, CANVAS_X) + area->x,
                      I(canvas, CANVAS_Y) + area->y, area->w, area->h))
         return;
     canvas_set_clip_rect(canvas, clip);
     I(canvas, CANVAS_Y) += dy;
+    if (playing_blur())
+        blur_draw(canvas, playing_blur(), 0, 0, I(st.np_win, W_W), I(st.np_win, W_H));
     if (tp_shown(st.np_win)) paint_ground(st.np_win, canvas);
     I(canvas, CANVAS_Y) -= dy;
     canvas_set_clip_rect(canvas, old);

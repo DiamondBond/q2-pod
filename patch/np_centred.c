@@ -125,15 +125,29 @@ static void ground_of(const unsigned char *data, const unsigned char *o, unsigne
     nc.colour = c[0] << 16 | c[1] << 8 | c[2];
 }
 
+static void *blur __attribute__((section(".scratch")));
+
+void *playing_blur(void) { return blur; }
+
+void np_blur_clear(void) {
+    if (blur) bitmap_destroy(blur);
+    blur = 0;
+}
+
 /* np_art_load: the cover img_cover was just given, read for the ground; one that can't be read
  * leaves the theme's. Left in the image manager's cache, for img_cover's paint. */
 void np_centred_cover(void) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    const char *name = np_centred() && !(nc.options & NP_PLAIN) && st.np_cover
-                           ? widget_get_prop_str(st.np_cover, "image", "")
-                           : "";
+    int ground = np_centred() && !(nc.options & NP_PLAIN);
+    int background = pod_value(POD_COVER_BLUR);
+    const char *name =
+        (ground || background) && st.np_cover ? widget_get_prop_str(st.np_cover, "image", "") : "";
     nc.read = 0;
-    if (!name || !*name) return;
+    if (!name || !*name) {
+        np_blur_clear();
+        return;
+    }
+    int made = 0;
     unsigned bitmap[64]; /* bitmap_t: width @0, height @4, format @14 */
     memset(bitmap, 0, sizeof bitmap);
     if (!widget_load_image(st.np_cover, name, bitmap)) {
@@ -142,16 +156,23 @@ void np_centred_cover(void) {
         const unsigned char *data =
             format < 4 && cover_rows(w, h, stride) ? bitmap_lock_buffer_for_read(bitmap) : 0;
         if (data) {
-            ground_of(data, at[format], w, h, stride);
+            if (ground) ground_of(data, at[format], w, h, stride);
+            if (background && tk_strcmp(name, "play_defaultcover"))
+                made = cover_blur(&blur, data, at[format], w, h, stride, BLUR_PAGE);
             bitmap_unlock_buffer(bitmap);
         }
     }
-    widget_invalidate_force(nc.win, (void *)0);
+    if (!made) np_blur_clear();
+    widget_invalidate_force(st.np_win, (void *)0);
 }
 
 /* ringnav_paint_bg, after stock's: the ground under the page, and under full-screen lyrics'
  * column, which np_full makes black */
 void np_centred_paint(widget_t *w, canvas_t *canvas) {
+    if (w && w == st.np_win && blur) {
+        blur_draw(canvas, blur, 0, 0, I(w, W_W), I(w, W_H));
+        return;
+    }
     unsigned g = w && P(canvas, CANVAS_LCD) ? np_ground() : 0;
     if (!g || (w != nc.win && !(st.np_full && st.np_slide && w == P(st.np_slide, W_PARENT))))
         return;

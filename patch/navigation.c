@@ -2055,7 +2055,10 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (speed) st.sel_accent = speed;
         rect_t bar = r;
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
-        if (S->flags & SCHEME_CUSTOM)
+        if (raised_hold(w)) {
+            st.sel_accent = g_menu.at[i];
+            raised_button(canvas, &bar, ipod_light() ? 0x25272b : 0xf4f5f7, pill);
+        } else if (S->flags & SCHEME_CUSTOM)
             custom_selection(canvas, S, &bar, pill, pressed);
         else if (painter == SEL_STOPS && pill) {
             ui_ink_raw(1); /* As on the square band, Graphite stays dark on paper. */
@@ -3048,7 +3051,7 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
                 if (!widget_get_prop_bool(w, "enable", 1)) enabled = 0;
             *color = (*color & 0xff000000u) | (enabled ? 0xffffff : 0xaaaaaa);
         }
-        unsigned ink = sel_text(S);
+        unsigned ink = raised_hold(st.paint_w) ? (ipod_light() ? 0xffffff : 0x17181c) : sel_text(S);
         /* Modern's coloured bar: stock's grey second line is a soft white, 3/16 of the way from
          * white to the bar (Cobalt's #D7E3F7), a step under the row's white, in both halves; a card
          * theme's stated muted stays its own */

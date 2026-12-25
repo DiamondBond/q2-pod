@@ -258,6 +258,7 @@ void hold_paint(widget_t *w, canvas_t *canvas, int over) {
     if (!list || !P(canvas, CANVAS_LCD)) return;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     rect_t card = { I(nav, W_X), I(nav, W_Y), BACK_W, I(nav, W_H) + I(list, W_H) + HOLD_FOOT };
+    if (!over && flat && card_theme_raised()) bar_rect(canvas, 0x70000000, 0, 0, 375, 320);
     if (flat)
         hold_card_flat(canvas, &card, I(nav, W_H), over);
     else

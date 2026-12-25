@@ -30,7 +30,8 @@ static struct card_theme {
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons, bar_lock;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
-    int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
+    int raised;
+    int playing; /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
     const scheme_t *base;
     stops_t sep[2];
@@ -178,6 +179,7 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.home_mark = HOME_MARK_PROMPT, ct.home_mark_color = 0;
         else if (line(q, "home mark none"))
             ct.home_mark = HOME_MARK_NONE, ct.home_mark_color = 0;
+        if (line(q, "controls raised")) ct.raised = 1;
         if (!strncmp(q, "panel ", 6)) {
             if (line(q, "panel minimal"))
                 ct.panel_style = 1 + PAGES_STOCK;
@@ -211,7 +213,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
+    ct.panel_style = ct.raised = ct.playing = ct.keep_icons = ct.bar_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -394,7 +396,7 @@ static void load_pair(const char *text, const char *id) {
 }
 
 static int panel_used(void) {
-    if (ct.panel_style) return 1;
+    if (ct.panel_style || ct.raised) return 1;
     for (int k = 0; k < QS_COL_N; ++k)
         if (ct.panel_col[k]) return 1;
     return 0;
@@ -624,6 +626,7 @@ int quick_style(void) {
     const theme_t *T = theme();
     return ct.panel_style ? ct.panel_style - 1 : T->painter[PAINT_PAGES];
 }
+int card_theme_raised(void) { return ct.raised; }
 unsigned panel_color(int role, unsigned fallback) {
     unsigned c = palette()->panel_col[role];
     return c ? c & 0xffffff : fallback;

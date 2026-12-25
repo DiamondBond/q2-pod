@@ -353,7 +353,8 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 
 def appearance_titles(t):
-    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing', 'Reduce Motion', 'Show Both Ends']
+    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing',
+              'Reduce Motion', 'Show Both Ends', 'Cover Blur']
     return shared + (['Row Art'] if t['id'].startswith('classic') else [])
 
 
@@ -1579,6 +1580,16 @@ def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
     assert fw.fn('accent', C.c_int)() == 3 and st('light').value == 2
 
 
+@pytest.mark.parametrize('page_blur, shelf', [(1, 0), (0, 1), (1, 1)])
+def test_the_two_blur_switches_belong_to_the_theme(fw, page_blur, shelf):
+    ui, page, _ = theme_picker(fw, COVERBLUR=page_blur, CFBLUR=shelf)
+    remember_looks(fw)
+    pick(ui, page, theme_of(MODERN))
+    assert (pod_value(fw, 'POD_COVER_BLUR'), pod_value(fw, 'POD_CF_BLUR')) == (0, 0)
+    pick(ui, page, theme_of(MINIMAL))
+    assert (pod_value(fw, 'POD_COVER_BLUR'), pod_value(fw, 'POD_CF_BLUR')) == (page_blur, shelf)
+
+
 def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st, geometry):
     names, _ = geometry
     theme_picker(fw, THEME=CLASSIC, ROWART=0)
@@ -2104,7 +2115,21 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
     assert page.title() == 'Cover Flow'
     found = titles(page.view())
     assert found == ['Refresh Cover Flow', 'Sort', 'Fast Navigation', 'Position Bar', 'Scan Song Durations',
-                     'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork']
+                     'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork', 'Blurred Background']
+
+
+@pytest.mark.parametrize('row, key, pod', [('Cover Blur', 'COVERBLUR', 'POD_COVER_BLUR'),
+                                           ('Blurred Background', 'CFBLUR', 'POD_CF_BLUR')])
+def test_blur_is_off_by_default_and_each_page_writes_its_own_switch(fw, row, key, pod):
+    ui = Ui(fw)
+    if key == 'CFBLUR':
+        page = display(fw, ui)
+        ui.click(button_of(page.view(), 'Cover Flow'))
+    else:
+        page = appearance(fw, ui)
+    assert not pod_value(fw, pod)
+    ui.click(button_of(page.view(), row))
+    assert writes(fw) == [(key, 1)] and pod_value(fw, pod)
 
 
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])

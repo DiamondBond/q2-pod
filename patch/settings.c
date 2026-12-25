@@ -299,6 +299,7 @@ static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
+static int blur[2] __attribute__((section(".scratch")));
 static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
@@ -390,7 +391,9 @@ static const struct {
              { &stereo_width, "STEREOWIDTH" },
              { &surround, "SURROUND" },
              { &width_mode, "WIDTHMODE" },
-             { &dynamics, "DYNAMICS" } };
+             { &dynamics, "DYNAMICS" },
+             { &blur[0], "COVERBLUR" },
+             { &blur[1], "CFBLUR" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -613,6 +616,8 @@ static const char *pod_name(int i, int v) {
           N_("Realistic Surround: Paused") },
         { N_("Smart Width: Off"), N_("Smart Width: On") },
         { N_("Dynamics: Off"), N_("Dynamics: Low"), N_("Dynamics: High") },
+        { N_("Cover Blur") },
+        { N_("Blurred Background") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
@@ -794,6 +799,7 @@ int pod_click(void *ctx, event_t *event) {
         }
         if (i == POD_SCAN_DURATIONS && !*value) durations_cancel();
         if (i == POD_CF_POSITION) coverflow_position_reset();
+        if (i == POD_COVER_BLUR) coverflow_home_layout();
         if (i == POD_REDUCE_MOTION && *value) motion_cut();
         if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
         if (i == POD_SAMPLERATE && bar_rate_stale()) bar_repaint(0); /* the tick's read, now */
@@ -1360,6 +1366,12 @@ static void setting_put(int *value, int v, const char *key) {
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
     int saved = theme_recall(T, id, &look);
+    for (int i = 0; i < 2; ++i) {
+        int next = saved ? (look.blur >> i) & 1 : 0;
+        if (pod_value(POD_COVER_BLUR + i) != next &&
+            !write_int_config(next, "Q2POD", pod_key(POD_COVER_BLUR + i)) && live)
+            blur[i] = next;
+    }
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
@@ -1700,6 +1712,7 @@ static void appearance_rows(widget_t *view) {
     display_link(view, "playset_covermode", DISPLAY_PLAYING);
     pod_row(view, POD_REDUCE_MOTION, "system_display");
     pod_row(view, POD_TITLE_ENDS, "system_display");
+    pod_row(view, POD_COVER_BLUR, "system_display");
     /* A theme's other keys (Row Art on both Classics) follow the shared rows. */
     for (int k = 0; k < T->n_opts; ++k) {
         int i = T->opts[k].setting, own = i - SETTING_OWN;
@@ -1808,7 +1821,8 @@ int ringnav_display(widget_t *win, void *ctx) {
         static const unsigned char rows[] = { POD_CF_REFRESH,     POD_CF_SORT,
                                               POD_BIG_LIB,        POD_CF_POSITION,
                                               POD_SCAN_DURATIONS, POD_CF_DUP_ALBUMS,
-                                              POD_CF_DUP_SONGS,   POD_CF_ART_LOG };
+                                              POD_CF_DUP_SONGS,   POD_CF_ART_LOG,
+                                              POD_CF_BLUR };
         for (unsigned i = 0; i < sizeof rows; ++i)
             pod_row(view, rows[i],
                     rows[i] == POD_CF_REFRESH ? "system_update" : "playset_covermode");

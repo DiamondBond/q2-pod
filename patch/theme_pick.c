@@ -309,6 +309,12 @@ static void pick_lines(int palette) {
     if (palette < 0 && b && card_theme_words(b, "corners ", words, sizeof words) &&
         card_theme_corners(words, round))
         write_int_config(1, "IPOD", option_key(theme(), SETTING_ROUNDED));
+    if (palette < 0 && b) {
+        if (card_theme_words(b, "cover blur ", words, sizeof words) && !strcmp(words, "on"))
+            write_int_config(1, "Q2POD", pod_key(POD_COVER_BLUR));
+        if (card_theme_words(b, "coverflow blur ", words, sizeof words) && !strcmp(words, "on"))
+            write_int_config(1, "Q2POD", pod_key(POD_CF_BLUR));
+    }
     card_theme_accent_restore(palette < 0 ? 0 : palette);
     /* A manual pick shows the selected half. Auto keeps the owner's schedule. */
     char other[16];
