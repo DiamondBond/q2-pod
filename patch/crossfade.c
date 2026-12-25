@@ -243,14 +243,16 @@ int opt_on(int k) {
     return xf.opt[k];
 }
 void mono_sync(void) {
-    if (!xf.opt_flag[1] && opt_on(1)) xf.opt_flag[1] = shared_int(SWAP_FILE ".tmp", SWAP_FILE);
-    if (xf.opt_flag[1]) *xf.opt_flag[1] = opt_on(1);
-    if (opt_on(1)) peq_chain();
-    if (!xf.opt_flag[0] &&
-        (!opt_on(0) || !(xf.opt_flag[0] = shared_int(MONO_FILE ".tmp", MONO_FILE))))
-        return; /* no file reads as off */
-    *xf.opt_flag[0] = opt_on(0);
-    if (opt_on(0)) peq_chain();
+    int swap = opt_on(1);
+    if (!xf.opt_flag[1] && swap) xf.opt_flag[1] = shared_int(SWAP_FILE ".tmp", SWAP_FILE);
+    if (xf.opt_flag[1]) *xf.opt_flag[1] = swap;
+    if (swap) peq_chain();
+    int mono = opt_on(0);
+    if (!xf.opt_flag[0] && mono) xf.opt_flag[0] = shared_int(MONO_FILE ".tmp", MONO_FILE);
+    if (xf.opt_flag[0]) {
+        *xf.opt_flag[0] = mono;
+        if (mono) peq_chain();
+    }
 }
 
 /* A level for hciplayer's filter, put in the chain while it is on, as Mono Audio's. The file is
