@@ -368,8 +368,8 @@ typedef struct {
 } stereo_ramp;
 typedef struct {
     stereo_ramp smart, dynamics;
-    float bass, treble, cut; /* Smart Width's two one-poles and peak protection */
-    float peak, body;        /* Dynamics' linked envelopes */
+    float bass, over; /* Smart Width's one-pole and peak protection */
+    float peak, body; /* Dynamics' linked envelopes */
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;
@@ -377,7 +377,7 @@ typedef struct {
     int started, unavailable;
     stereo_ramp width;
     stereo_history history;
-    float low, high, release, follow;
+    float low, release, follow;
 } stereo_dsp;
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);

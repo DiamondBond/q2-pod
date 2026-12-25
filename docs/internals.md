@@ -1795,13 +1795,13 @@ Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response again
 
 **Smart Width** defaults to **Off** (`Q2POD WIDTHMODE` 0). With it off or Stereo Width at 100% or below, the original calculation applies. For width ratio `w`, `patch/stereo.c` scales the centre `(L + R) / 2` by `1 / max(1, w)` and the side `(L − R) / 2` by `w / max(1, w)`. The implementation folds that into two coefficients whose absolute values sum to one. Above 100% the centre gets quieter, so widening a full-scale stereo pair leaves it in range. At a settled 100% the samples are untouched.
 
-With **Smart Width** set to **On** (1) and Stereo Width above 100%, widening runs after the active headphone effect, or on the stereo pair if neither is active. It high-passes the side at 150 Hz and, above 48 kHz, low-passes it at 20 kHz. Only the addition passes through these one-pole filters. Adding `(w − 1) × filtered side` to the left and subtracting it from the right preserves the sum to float precision. The addition fits the spare room below full scale. A peak reduces it immediately with a 50 ms recovery. Existing peaks above full scale pass unchanged.
+With **Smart Width** set to **On** (1) and Stereo Width above 100%, widening runs after the active headphone effect, or on the stereo pair if neither is active. It high-passes the side at 150 Hz. Only the addition passes through this one-pole filter. Adding `(w − 1) × filtered side` to the left and subtracting it from the right preserves the sum. Peaks that no longer fit below full scale get the same linked protection as Crossfeed and Realistic Surround, with its own peak history. Both channels ease down together, so a song mastered up to full scale is widened as much as a quiet one.
 
 ## Dynamics
 
 **Playback → Channels → Dynamics** (`Q2POD DYNAMICS` 0 Off, 1 Low, 2 High) runs before width and the headphone effect on the same outputs as Stereo Width. A peak follower across both channels rises immediately and decays over 50 ms. A second envelope follows it over 25 ms. When the peak exceeds 1.25 times that envelope, both channels get the same brief lift, up to 20% on Low or 40% on High. The lift tapers above half scale and reaches zero by full scale. The detectors have a floor of −60 dBFS.
 
-Width and Dynamics changes ramp over 20 ms. When Smart Width changes, the old stage reaches unity before the new stage fades in. The new filters add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
+Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so the width holds. The filter and envelopes add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
 
 ## Realistic Surround
 

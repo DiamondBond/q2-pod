@@ -1893,12 +1893,11 @@ static void switch_check(int effect) {
 }
 enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 << DYNAMICS_SHIFT };
 
-/* The extra side at 150%, against the two filters' difference equations in double. */
+/* The extra side at 150%, against the filter's difference equation in double. */
 static void smart_check(int rate) {
     stereo_dsp d;
     float in[2048], a[2048], b[2048];
-    double k = M_PI * 150 / rate, t = rate > 48000 ? tan(M_PI * 20000 / rate) : 0;
-    double last = 0, high = 0, low = 0;
+    double k = M_PI * 150 / rate, last = 0, high = 0;
     feed_signal(in, &(unsigned){0});
     in[0] = in[1] = 0.25f; /* centre */
     in[2] = 0.5f, in[3] = 0; /* hard left */
@@ -1907,10 +1906,8 @@ static void smart_check(int rate) {
     stereo_run(&d, a, 1024, SMART);
     for (int i = 0; i < 2048; i += 2) {
         double side = (in[i] - (double)in[i + 1]) / 2;
-        double hp = ((1 - k) * high + side - last) / (1 + k);
-        low = t ? ((1 - t) * low + t * (hp + high)) / (1 + t) : hp;
-        high = hp, last = side;
-        assert(fabs(a[i] - in[i] - 0.5 * low) < 1e-6);
+        high = ((1 - k) * high + side - last) / (1 + k), last = side;
+        assert(fabs(a[i] - in[i] - 0.5 * high) < 1e-6);
         assert(fabs(a[i] - in[i] + (a[i + 1] - in[i + 1])) < 1e-7);
     }
     memcpy(b, in, sizeof b);
@@ -1948,29 +1945,31 @@ static void shape_check(void) {
     stereo_reset(&d, 48000);
     stereo_run(&d, peaks, 5, SMART | DYNAMICS_HIGH);
     assert(!peaks[0] && !peaks[1] && peaks[2] == 0.0001f && peaks[3] == peaks[2]);
-    assert(peaks[4] == 1.25f && peaks[5] == -1.1f && peaks[6] == 1 && !peaks[7]);
-    assert(peaks[8] <= 1 && peaks[8] == -peaks[9]);
+    assert(peaks[4] > 0.999f && peaks[4] <= 1 && peaks[8] == -peaks[9]);
+    for (int i = 4; i < 10; ++i) assert(fabsf(peaks[i]) <= 1);
+    /* A song at full scale is widened as much as any other, with both ears turned down alike. */
+    stereo_reset(&d, 48000);
     for (int block = 0; block < 6; ++block) {
-        for (int i = 0; i < 4096; i += 2) a[i] = -(a[i + 1] = i % 4 ? 0.25f : -0.25f);
-        stereo_run(&d, a, 2048, SMART);
-        if (!block) assert(a[0] < 0.251f); /* the peak closed down only the addition */
-    }
-    assert(a[4094] < -0.37f); /* recovered */
-    /* A mode switch goes through unity, even in the middle of a block. */
-    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
-        int to = from ^ WIDTH_SMART;
-        unsigned n = 0;
-        feed_signal(a, &n);
-        stereo_reset(&d, 48000);
-        stereo_run(&d, a, 1024, from);
-        stereo_dsp other = d;
-        feed_signal(a, &n);
-        feed_signal(a + 2048, &n);
+        for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.99f : 0.51f, a[i + 1] = 1.5f - a[i];
         memcpy(b, a, sizeof a);
-        stereo_run(&d, a, 2048, to);
-        stereo_run(&other, b, 960, 0);
-        stereo_run(&other, b + 1920, 1088, to);
-        assert(!memcmp(a, b, sizeof a));
+        stereo_run(&d, a, 2048, SMART);
+        for (int i = 0; i < 4096; i += 2) {
+            float was = (b[i] - b[i + 1]) / (b[i] + b[i + 1]), now = (a[i] - a[i + 1]) / (a[i] + a[i + 1]);
+            assert(fabsf(a[i]) <= 1 && fabsf(a[i + 1]) <= 1 && a[i] + a[i + 1] > 1.3f);
+            if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
+        }
+    }
+    /* A mode switch keeps the width all the way across. */
+    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 4; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.3f : 0.1f, a[i + 1] = 0.4f - a[i];
+            stereo_run(&d, a, 2048, block < 2 ? from : from ^ WIDTH_SMART);
+            for (int i = 0; block && i < 4096; i += 2) {
+                float wide = 2 * fabsf(a[i] - a[i + 1]) / (a[i] + a[i + 1]);
+                assert(wide > 1.499f && wide < 1.57f);
+            }
+        }
     }
 }
 static void shape_player(void) {
