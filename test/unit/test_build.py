@@ -1438,6 +1438,27 @@ def test_bt_silence():
     assert symbols['timeout'] == build.BT_SILENCE  # its entry
 
 
+def test_bt_receive_pins_the_worker_and_only_hooks_idle_close_and_successful_open(monkeypatch):
+    raw = image(0xa000, null=True)
+    with pytest.raises(ValueError, match='Unexpected bluealsa-aplay'):
+        build.patch_bt_receive(raw)
+    monkeypatch.setattr(build, 'sha', lambda _: 'b23d32462cf3a8537ae257349b25934ace806fefb08710151b6505eeb3320b3a')
+    sites = {0x406948: (0x409020, 'idle'), 0x406b88: (0x4092d0, 'ready')}
+    for site, (old, _) in sites.items():
+        struct.pack_into('<I', raw, build.fileoff(raw, site), build.jal(old))
+    code, symbols = build.assemble('bt_receive', 0x420000, f'-DSILENCE_BYTES={build.BT_RECEIVE_BYTES}')
+    patched = build.patch_bt_receive(raw)
+    segment = build.segments(patched)[-1][1]
+    assert segment[2] == 0x420000 and patched.endswith(code)
+    assert segment[4:6] == (len(code), len(code) + 128 * 1024)
+    for site, (_, name) in sites.items():
+        assert build.word(patched, site) == build.jal(symbols[name])
+        struct.pack_into('<I', raw, build.fileoff(raw, site), build.jal(symbols[name]))
+    header = build.segments(raw)[-1][0]
+    raw[header:header+32] = patched[header:header+32]
+    assert patched[:len(raw)] == raw
+
+
 def bluealsa():
     raw = image(0x4e000, 0x400000, null=True)
     for caller, _ in build.BT_PCM_CALLERS:

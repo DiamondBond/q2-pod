@@ -1067,6 +1067,7 @@ def validate_assets(directory):
     # Stock's other executables and libraries ship their .pdr zeroed too (build.py zero_pdr), each otherwise stock's;
     # hciplayer's, patched, too.
     from build import zero_pdr, DAC_CODEC, patch_dac_filter, AIC, patch_aic_clocks, MSC, patch_msc_remove, PTHRES, patch_pthres
+    from build import BLUEALSA_APLAY, patch_bt_receive
     for rel in ('usr/bin/shairport', 'release/bin/libawtk.so', 'usr/lib/libasound.so.2.0.0'):
         old = read('stock.squashfs', rel)
         assert read('rootfs.squashfs', rel) == zero_pdr(old, rel) != old, rel
@@ -1104,7 +1105,7 @@ def validate_assets(directory):
     patched_ui = set(UI_ASSETS)
     assert set(changed) == {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
-        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, *WEB} | {
+        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
         xx+n for n in STOCK_NAMED_ICONS}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
@@ -1276,6 +1277,11 @@ def validate_assets(directory):
         installed = read('rootfs.squashfs', BLUETOOTHD)
         assert installed == expected and BT_GRACE[1] in installed
     check_avrcp(installed)
+    old, new = read('stock.squashfs', BLUEALSA_APLAY), read('rootfs.squashfs', BLUEALSA_APLAY)
+    assert new == patch_bt_receive(old)
+    assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
+    for card, address in ((0, 0x7879f0), (1, 0x7879cc)):  # bt_usb_output(0) for the jacks, (1) for USB
+        assert demo.startswith(f'bluealsa-aplay -D plug:hw:{card} %s &\0'.encode(), fileoff(demo, address))
     # bluealsa: the A2DP Sink default, the two DROP jumps, the silence sites, and one appended LOAD payload.
     from build import BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_SILENCE_SITES, BT_SINK_DEFAULT, patch_bluealsa
     old, new = read('stock.squashfs', BLUEALSA), read('rootfs.squashfs', BLUEALSA)

@@ -10,7 +10,7 @@ import keyboards
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZIP_SHA = 'e70d0d16e2bfc843f563287d3554c0f746eba31f4a74751b1353b80447ff656d'
 DEMO_SHA = '64f6ffbeb8690bda210f32c8d16204fe16bb80fe0b7c10c3926703ac7352b04a'
-VERSION = '2.1.0'  # major.minor.patch, single digits, shown as is (About and release tag)
+VERSION = '2.1.1'  # major.minor.patch, single digits, shown as is (About and release tag)
 BETA = 0  # a pre-release's beta number (1-9), 0 for the release itself
 REPO = 'DiamondBond/q2-pod'  # whose releases Network Update fetches (--update-repo) and release.py publishes
 # The updater's identity (firmware_v20.info and demo's version literal) must be 5 characters and
@@ -512,6 +512,8 @@ WHEEL_LOG_HOOK = (b'        # card folder .$1\'s binary $2 in demo\'s place, its
                   b'            mv -f $w $w.m && cat $w.m >> $c && sync && rm -f $w.m\n'
                   b'        ) &\n'
                   b'        # card folder .$1\'s binary $2 in demo\'s place, its log $2.log beside it\n')
+BLUEALSA_APLAY = 'usr/bin/bluealsa-aplay'
+BT_RECEIVE_BYTES = 128 * 1024  # aic_dma.c's maximum PCM buffer, zero-filled on demand
 BLUEALSA = 'usr/bin/bluealsa'
 # Its launcher: keep the A2DP transport open 5 s after hciplayer closes the PCM (a stop, a skip, a cold start), so
 # a track change doesn't restart the stream (true-wireless buds started one ear first).
@@ -3047,6 +3049,19 @@ def bt_silence():
     """tools/bt_silence.S linked at BT_SILENCE: its bytes and symbols."""
     return assemble('bt_silence', BT_SILENCE, f'-DBUDGET={BT_SILENCE_SAMPLES}')
 
+def patch_bt_receive(raw):
+    """Mute the jacks over bluealsa-aplay's idle close and reopen."""
+    from ipod import patch_word
+    check(sha(raw) == 'b23d32462cf3a8537ae257349b25934ace806fefb08710151b6505eeb3320b3a',
+          'Unexpected bluealsa-aplay')
+    image = bytearray(zero_pdr(raw, BLUEALSA_APLAY))
+    base = 0x420000
+    code, syms = assemble('bt_receive', base, f'-DSILENCE_BYTES={BT_RECEIVE_BYTES}')
+    append_payload(image, code, base, len(code) + BT_RECEIVE_BYTES, 'bluealsa-aplay')
+    patch_word(image, 0x406948, jal(0x409020), jal(syms['idle']), 'Bluetooth receiver idle close')
+    patch_word(image, 0x406b88, jal(0x4092d0), jal(syms['ready']), 'Bluetooth receiver PCM ready')
+    return bytes(image)
+
 def patch_bluealsa(raw):
     """The A2DP Sink left to -p, DROP's flush in the control thread, and silence through a skip."""
     from ipod import patch_word
@@ -4451,6 +4466,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         removed.append(line.group().split()[:6])
         p = p[:line.start()]+p[line.end():]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
+                            (BLUEALSA_APLAY, patch_bt_receive, 'bluealsa-aplay'),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),
