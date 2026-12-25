@@ -1959,6 +1959,17 @@ static void shape_check(void) {
             if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
         }
     }
+    /* Switching on or off while the song is over full scale eases the cut in and out. */
+    for (int step = 11; step <= 20; ++step) {
+        float was = 0.625f;
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 6; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = 1.25f, a[i + 1] = 0.625f;
+            stereo_run(&d, a, 2048, block % 5 ? WIDTH_SMART | (width_id(step) + 1) << WIDTH_SHIFT : 0);
+            for (int i = 1; i < 4096; was = a[i], i += 2) assert(fabsf(a[i] - was) < 0.005f);
+            assert(block % 5 ? a[4094] <= 1 && a[4095] < 0.51f : a[4094] == 1.25f && a[4095] == 0.625f);
+        }
+    }
     /* A mode switch keeps the width all the way across. */
     for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
         stereo_reset(&d, 48000);

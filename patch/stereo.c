@@ -99,7 +99,6 @@ static inline float lowpass(float x, float *z, float k) {
 static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
-        unsigned left = h->smart.choice ? 0 : h->smart.left;
         float amount = advance(&h->smart);
         if (!amount) {
             h->bass = h->over = 0;
@@ -109,7 +108,9 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
         side = amount * (side - lowpass(side, &h->bass, d->low));
         l += side;
         r -= side;
-        float gain = peak_gain(&h->over, peak(l, r), d->feed.release, left);
+        float gain = peak_gain(&h->over, peak(l, r), d->feed.release, 0);
+        /* 105% adds 0.05. Below that it is switching on or off, so ease the cut with it. */
+        if (amount < 0.04f) gain = 1 + (gain - 1) * (25 * amount);
         a[0] = l * gain;
         a[1] = r * gain;
     }
