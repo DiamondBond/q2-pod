@@ -340,8 +340,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
      * soft. Minimal greys it inverted below (a grey disc, the logo white), as its neighbours. */
     int square = s && !*s && !tk_strcmp(name, "list_baidu");
     int fill = tint && s && !*s && !square &&
-               (tint >> 16 & 255) * 299 + (tint >> 8 & 255) * 587 + (tint & 255) * 114 < 128000 &&
-               ipod_light();
+               (tint >> 16 & 255) * 299 + (tint >> 8 & 255) * 587 + (tint & 255) * 114 < 128000;
     /* A dark tint would black out the symbols on Streaming's rows and TIDAL's OK and Cancel. */
     if (fill && (named_in("stream_tidal\0stream_config\0stream_airplay\0stream_app\0", name) ||
                  tk_str_start_with(name, "tidal_confirm_")))

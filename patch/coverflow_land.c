@@ -26,6 +26,8 @@ static void land_face(float cx, float cy, float w, float h, float sn, float cs, 
     q[4] = q[2], q[5] = cy + h / 2 * kr, q[6] = q[0], q[7] = cy + h / 2 * kl;
 }
 
+static float land_angle(float u, int flat) { return 180 + (flat ? 180 : 180 - LAND_LEAN) * u; }
+
 /* The landing at ms of len: the front face's TL, TR, BR, BL into q, its turn into *deg. from is the
  * panel's box (x, y, w, h), to the art's (x, y, side). The centre travels by travel percent of the
  * time; size and turn ease over all of it, from 180 (the back, as the panel shows it) on the flip
@@ -35,7 +37,7 @@ static void land_face(float cx, float cy, float w, float h, float sn, float cs, 
 void land_quad(const int from[4], const int to[3], int ms, int len, int travel, int flat,
                float q[8], float *deg) {
     float x = (float)ms / len, m = land_ease(x * 100 / travel), u = land_ease(x), s = to[2],
-          i = s * (256 - SLANT_FAR) / 512, end[8], d = 180 + (flat ? 180 : 180 - LAND_LEAN) * u;
+          i = s * (256 - SLANT_FAR) / 512, end[8], d = land_angle(u, flat);
     float ax = to[0] + s / 2, ay = to[1] + s / 2, px = from[0] + from[2] / 2.f,
           py = from[1] + from[3] / 2.f, rad = d * 3.14159265f / 180;
     const float ks[8] = { to[0],     to[1],         to[0] + s, to[1] + i,
@@ -77,8 +79,8 @@ static void land_shelf(unsigned *d, int pitch, int ms, const land_t *L) {
  * it: the paper, the shelf parted as the flip leaves it and faded to the paper from out_at over
  * out_ms, the face and its reflection. Then 0: in box only the face and its reflection, over alpha
  * 0 (straight alpha); *veil the paper's alpha over Now Playing as it comes in over np_ms. From len,
- * 2: slant_render's art at to, box its rect, opaque; flat, the face at to, its corners and any bars
- * clear, for Centred's own ground to show there. The face as coverflow_flip_render draws it, a
+ * 2: the face at to, its corners and any clear bars showing the ground. Only Left's fallback
+ * thumbnail still needs slant_render here. The face as coverflow_flip_render draws it, a
  * column at a time in 1/256 px: its left and right edges are upright, so each column's top and
  * bottom lie on the lines between them, u by one divide (u h is linear across, h being 1 / depth),
  * the back's nearest texel, the front's blended (texel_line), coverage at the ends and edges. The
@@ -89,9 +91,10 @@ static void land_shelf(unsigned *d, int pitch, int ms, const land_t *L) {
 int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int *veil) {
     int np = ms - L->np_at, side = L->to[2], rows = FLIP_H + L->top;
     int size = L->pixels > ART_SIZE && L->pixels <= NP_CENT_ART ? L->pixels : ART_SIZE;
-    int landed = ms >= L->len, opaque = np < 0 && !(landed && L->flat);
-    *veil = opaque ? 255 : np >= L->np_ms ? 0 : 255 - 255 * np / L->np_ms;
-    if (landed && !L->flat) {
+    int lean = !L->flat && size == NP_IPOD_ART;
+    int landed = ms >= L->len, opaque = np < 0 && !landed;
+    *veil = np < 0 ? 255 : np >= L->np_ms ? 0 : 255 - 255 * np / L->np_ms;
+    if (landed && !L->flat && !lean) {
         box[0] = L->to[0], box[1] = L->to[1], box[2] = side;
         box[3] = side + (side * SLANT_REFLECT_PCT + 99) / 100;
         slant_render(d + box[1] * pitch + box[0], pitch, side, box[3], L->front, size,
@@ -130,11 +133,16 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
     int aligned = L->flat && size > ART_SIZE && w == size * 256 && t0 == t1 && b0 == b1;
     for (int x = box[0]; x < box[0] + box[2]; ++x) {
         int a = x << 8 > x0 ? x << 8 : x0, b = (x + 1) << 8 < x1 ? (x + 1) << 8 : x1, cx = b - a;
-        int s = (((a + b) >> 1) - x0) * 4096 / w; /* across, 12 bits */
+        int dx = ((a + b) >> 1) - x0, s = dx * 4096 / w; /* across, 12 bits */
         int y0 = t0 + ((t1 - t0) * s >> 12), y1 = b0 + ((b1 - b0) * s >> 12), h = y1 - y0;
         if (cx <= 0 || h < 256) continue;
         int u = s * ((b1 - t1) >> 4) / (h >> 4);
-        int col = u * BACK_W >> 12, step = (ah << 20) / (h >> 4);
+        int col = u * BACK_W >> 12, ht = h;
+        int tx = lean && !back ? slant_column((float)dx / w, b0 - t0, b1 - t1, &ht)
+                 : aligned     ? dx
+                               : u * size >> 4;
+        int step = (ah << 20) / (ht >> 4);
+        int top = (y0 + y1 - ht) / 2;
         col = col < BACK_W ? col : BACK_W - 1;
         int corner = u * ART_SIZE >> 12;
         int in = L->inset && !back
@@ -142,21 +150,21 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
                      : 0; /* a corner's */
         int fade = h * SLANT_REFLECT_PCT / 100, end = ra ? y1 + fade : y1 - in, a0 = y0 + in;
         int y = a0 >> 8 < 0 ? 0 : a0 >> 8, last = (end - 1) >> 8, a1 = y1 - in;
-        unsigned line[NP_CENT_ART + 1];
+        unsigned line[NP_CENT_ART];
         /* Fully covered pixels need no blend with the ground. Inside the face texel_row's
          * sum needs no clamp and goes up by 16 steps a row. */
         int solid = a0 < 0 ? 0 : (a0 + 255) >> 8, stop = cx < 256 ? 0 : a1 >> 8;
         if (stop > rows) stop = rows;
-        int v = solid < stop ? ((solid * 256 + 128 - y0) >> 4) * step : 0;
+        int v = solid < stop ? ((solid * 256 + 128 - top) >> 4) * step : 0;
         if (back) {
             for (int k = solid; k < stop; ++k, v += 16 * step) {
                 unsigned c = t[(v >> 20) * BACK_W + col];
                 if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
             }
         } else {
-            texel_line(line, t, size, 1, aligned ? ((a + b) >> 1) - x0 : u * size >> 4);
+            texel_line(line, t, size, size == ART_SIZE, tx, lean);
             for (int k = solid; k < stop; ++k, v += 16 * step) {
-                unsigned c = texel_down(line, size, v >> 4);
+                unsigned c = texel_down(line, size, v >> 4, lean);
                 if (c >> 24) d[k * pitch + x] = c | 0xff000000u;
             }
         }
@@ -170,11 +178,11 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
             unsigned fc = 0, rc = 0, *o = d + y * pitch + x;
             if (f1 > f0) { /* the face's, its rows a step apart */
                 fc = back ? t[texel_row(p, y0, step, ah) * aw + col]
-                          : texel_down(line, size, ((p + 128 - y0) >> 4) * step >> 4);
+                          : texel_down(line, size, ((p + 128 - top) >> 4) * step >> 4, lean);
                 wf = fc >> 24 ? (f1 - f0) * cx >> 8 : 0;
             }
             if (r1 > r0) { /* the reflection's, as far under the bottom as the texel is above it */
-                rc = line[ah - 1 - texel_row(p, y1, step, ah)];
+                rc = line[ah - 1 - texel_row(p, y1 - (ht - h) / 2, step, ah)];
                 wr = (r1 - r0) * (ra * (fade - ((r0 + r1) >> 1) + y1) / fade) >> 8;
                 wr = wr * cx >> 8;
             }
@@ -278,7 +286,8 @@ static void land_render(int ms) {
     bitmap_unlock_buffer(fx.frame);
     bitmap_unlock_buffer(land.frame);
     unsigned short *flags = (unsigned short *)((char *)land.frame + 0xc); /* BITMAP_FLAG_OPAQUE */
-    *flags = land.got && !(land.got == 2 && land.L.flat) ? *flags | 1 : *flags & ~1u;
+    int solid = land.got == 1 || (land.got == 2 && !land.L.flat && land.L.pixels <= ART_SIZE);
+    *flags = solid ? *flags | 1 : *flags & ~1u;
     land.ms = ms;
 }
 
@@ -346,6 +355,20 @@ static int land_reveal(void) {
     return 0;
 }
 
+/* Prepare Left's slant while the panel is still standing. A missing picture
+ * or a failed allocation leaves the album thumbnail in place for the turn. */
+static int land_picture(void) {
+    if (!np_art_ready()) return 0;
+    int side = land.L.to[2];
+    unsigned *art = cf_player_art(land.art, side, land.L.flat);
+    if (art) {
+        free(land.front);
+        land.front = art;
+        land.L.pixels = side;
+    }
+    return 1;
+}
+
 /* Each FLIP_TICK_MS of the motion: the frame at the clock's ms (a tick more than two late renders
  * one on from the last frame and slides t0 with it, so a slow frame slows the motion), the window
  * (while the frame is opaque or veiled, or was) or the face's old and new boxes invalidated; the
@@ -376,9 +399,9 @@ static int land_tick(const void *unused) {
         /* Leave the selected row lit while the player reads this track. The song
          * already plays and input still cancels the turn. Never show a stretched
          * thumbnail for a slow read and then replace it in mid-air. */
-        if (np_art_ready()) {
+        if (land_picture()) {
             land.waiting = 0;
-            land.t0 = now;
+            land.t0 = (unsigned)time_now_ms();
             return 8;
         }
         return ms < hold ? 8 : land_reveal();
@@ -386,28 +409,12 @@ static int land_tick(const void *unused) {
         /* late: one tick on from the last frame, never a skip */
         if (ms - land.ms > 2 * FLIP_TICK_MS)
             ms = land.ms + FLIP_TICK_MS, land.t0 = now - (unsigned)ms;
-        /* Once the player can paint the final frame, let it. In particular this
-         * avoids rendering Left's slant twice at the same place. */
+        /* Once the player can paint the final frame, let it. */
         if (ms >= len && land.L.pixels > ART_SIZE && np_art_ready()) return land_reveal();
         int was = land.got == 1 || land.veil, b[4];
         memcpy(b, land.box, sizeof b);
-        if (land.back) {
-            float q[8], deg = 360;
-            if (ms < len)
-                land_quad(land.L.from, land.L.to, ms, len, land.L.travel, land.L.flat, q, &deg);
-            if (deg > 270) free(land.back), land.back = 0;
-        }
-        /* The back has made room for this song's picture. Keep the album thumbnail
-         * if it is late. Once ready, try the larger copy only once. */
-        if (!land.back && !land.L.pixels && ms < len && np_art_ready()) {
-            int side = land.L.to[2];
-            unsigned *art = cf_player_art(land.art, side, land.L.flat);
-            land.L.pixels = art ? side : ART_SIZE;
-            if (art) {
-                free(land.front);
-                land.front = art;
-            }
-        }
+        if (land.back && land_angle(land_ease((float)ms / len), land.L.flat) > 270)
+            free(land.back), land.back = 0;
         land_render(ms);
         if (was || land.got == 1 || land.veil)
             widget_invalidate_force(land.win, 0);
@@ -485,7 +492,7 @@ static int land_open(const void *unused) {
         return 0;
     }
     land.L = L, land.win = win, land.art = art, land.at = (unsigned)time_now_ms();
-    land.waiting = s->land_hold && !np_art_ready();
+    land.waiting = !land_picture() && s->land_hold;
     widget_on(win, EVT_DESTROY, land_gone, win);
     return 0;
 }
@@ -596,22 +603,27 @@ static void back_end(void) {
 }
 
 static float back_ease(int at) { return land_ease((float)(bk.ms - at) / theme()->cf.land_back_ms); }
+/* Round to the nearest subpixel so the last moving frame meets the shelf grid. */
+static int back_at(int a, int b, float u) { return a + cf_round((float)(b - a) * u); }
+
 /* The centre cover's line at e of its path in the shelf's frame, as lift.y and *hz: eased from
  * the art's middle to the shelf's, top 256 top + (rest - h) horizon / 100, so at h 0 and its slope.
  */
 static int back_line(float e, int *hz) {
     int top = 256 * cfs.top + ART_SIZE * 256 * cfs.horizon / 100, y0 = bk.y + bk.side * 256 / 2;
     float u = 1 - e;
-    *hz = (int)(256.f * cfs.horizon / 100 * e + 128 * u);
-    return (int)((float)top * e + (float)y0 * u);
+    /* Keep the shelf's percentage. Truncating 64% to 163/256 left the
+     * cover half a pixel too low until the first frame at rest. */
+    *hz = back_at(256 * cfs.horizon, 256 * 50, u);
+    return back_at(top, y0, u);
 }
 /* Whether the cover still reaches above the shelf's frame. */
 static int back_above(void) {
     if (!bk.strip) return 0;
     float e = back_ease(theme()->cf.land_back_at);
     int hz, y = back_line(e, &hz);
-    int h = (int)((float)(ART_SIZE * 256) * e + (float)(bk.side * 256) * (1 - e));
-    return y < h * hz / 256;
+    int h = back_at(ART_SIZE * 256, bk.side * 256, 1 - e);
+    return y < h * hz / 25600;
 }
 
 static int back_tick(const void *unused) {
@@ -667,11 +679,8 @@ static int back_close(void *ctx, event_t *event) {
     bk.x = ax * 256, bk.y = ay * 256, bk.t0 = (unsigned)time_now_ms(), bk.on = 1, bk.ms = 0;
     if (pod_value(POD_REDUCE_MOTION) || !(bk.timer = timer_add(back_tick, 0, FLIP_TICK_MS)))
         back_end();
-    else if (np_art_ready() &&
-             mem_available_kb() >= MP4_SPARE_KB + ((unsigned)(side * side) + 255) / 256) {
+    else if (np_art_ready())
         bk.player = cf_player_art(art, side, bk.flat);
-        if (bk.player) cf_transpose(bk.player, side);
-    }
     widget_invalidate_force(cf.covers, 0);
     return 0;
 }
@@ -709,15 +718,14 @@ static void back_cover(shelf_t *f, const unsigned *tex, float e, int down) {
     short reflect = cfs.reflect;
     float u = 1 - e;
     int x0 = bk.x / 16 - 16 * CF_CX, x1 = (bk.x + side) / 16 - 16 * CF_CX;
-    int xl = (int)((float)(-8 * ART_SIZE) * e + (float)x0 * u);
-    int xr = (int)((float)(8 * ART_SIZE) * e + (float)x1 * u);
-    int hl = (int)((float)rest * e + (float)side * u),
-        hr = (int)((float)rest * e + (float)(side - 2 * in) * u);
+    int xl = back_at(-8 * ART_SIZE, x0, u), xr = back_at(8 * ART_SIZE, x1, u);
+    int hl = back_at(rest, side, u), hr = back_at(rest, side - 2 * in, u);
     lift_t lift;
     lift.y = back_line(e, &lift.hz) + 256 * down;
     /* Stay sharp until the cover is close to the shelf. Fade onto the album's
      * picture over the remaining eighth of the distance. */
     lift.art = bk.player, lift.size = bk.side;
+    lift.lean = bk.player && !bk.flat;
     lift.weight = bk.player ? (u >= .125f ? 256u : (unsigned)(2048 * u)) : 0;
     f->lift = &lift;
     unsigned bar = 0;

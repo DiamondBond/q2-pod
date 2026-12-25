@@ -554,8 +554,8 @@ int card_theme_icons_mono(int def) {
 unsigned card_theme_icon_tint(void) {
     return palette()->icon_tint >> 24 ? palette()->icon_tint : 0;
 }
-/* A list disc blends towards its white glyph as its saturation falls. On light pages a dark
- * tint goes on the disc itself. A glyph without a disc still takes the stated tint. */
+/* A list disc blends towards its white glyph as its saturation falls. A dark tint goes on
+ * the disc itself. A glyph without a disc still takes the stated tint. */
 void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
                      unsigned chevron, int fill) {
     unsigned tint = card_theme_icon_tint(), stride = bitmap_get_line_length(bitmap);
@@ -564,7 +564,8 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
     int base = MINIMAL_CHEVRON & 255, low = 255;
     for (int pass = !icon; pass < 2; ++pass) {
         if (pass && icon && !disc && !tint) return; /* already grey */
-        /* The centre of a pastel Settings disc is less saturated than its rim. */
+        /* Settings' pastel discs and Streaming's near-grey Configuration have a stronger
+         * rim than centre. Bring both to the full dark tint on either page colour. */
         if (pass && fill && disc > 1) disc = disc * 55 / 100;
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = px + y * stride, *end = p + 4 * I(bitmap, 0); p < end; p += 4) {
@@ -572,10 +573,10 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                     p[o[0]] = p[o[1]] = p[o[2]] = (unsigned char)(MINIMAL_CHEVRON & 255);
                     continue;
                 }
-                if (pass && !disc) { /* TIDAL's disc is black, the others grey. */
+                if (pass && !disc) { /* TIDAL's disc is black, System's #666, the others base. */
                     int grey = p[o[0]];
                     unsigned c =
-                        fill && (low == base || low == 0)
+                        fill && low <= base
                             ? (grey <= low ? tint : mix(tint, 0xffffff, grey - low, 255 - low))
                             : disc_tint(grey, base, tint);
                     for (int k = 0; k < 3; ++k) p[o[k]] = (unsigned char)(c >> (16 - 8 * k));

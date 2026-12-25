@@ -101,10 +101,12 @@ typedef struct {
     int xc, zc, c, s, bright, eye;
 } pose_t;
 
-/* The centre cover on its way back from Now Playing. Its top is y - height * hz / 256.
- * If the player had a larger picture, mix its column into the shelf's by weight (of 256). */
+/* The centre cover on its way back from Now Playing. hz is the horizon in 1/256 percent.
+ * Mix the player's picture (already slanted for Left, lean) into the shelf's by weight of
+ * 256. lift_line sets the column's rows and how far it extends above and below the face
+ * in 1/256 px. */
 typedef struct {
-    int y, hz, size;
+    int y, hz, size, lean, rows, above, below;
     const unsigned *art;
     unsigned weight;
 } lift_t;
@@ -182,15 +184,25 @@ HOT unsigned tilt_mix(unsigned a, unsigned b, unsigned w) { /* a to b, w of 256 
 /* a to b by w of 256, both opaque; where either is clear (a cover's bars), the nearer as it is */
 HOT unsigned texel_mix(unsigned a, unsigned b, unsigned w) {
     if (!(a >> 24 && b >> 24)) return w < 128 ? a : b;
-    return 0xff000000u | (((a & 0xff00ffu) * (256 - w) + (b & 0xff00ffu) * w) >> 8 & 0xff00ffu) |
-           (((a & 0xff00u) * (256 - w) + (b & 0xff00u) * w) >> 8 & 0xff00u);
+    unsigned rb = (a & 0xff00ffu) * (256 - w) + (b & 0xff00ffu) * w;
+    unsigned rgb = a * (256 - w) + b * w;
+    return 0xff000000u | ((rb >> 8) & 0xff00ffu) | (((rgb - rb) >> 8) & 0xff00u);
 }
-/* A cover flying to or from Now Playing's bigger art is blended, not repeated, between its texels:
- * texel_line's column at v (16.16 texels, their centres at a half), down it. */
-HOT unsigned texel_down(const unsigned *line, int size, int v) {
-    v = v < 0x8000 ? 0 : v < (size << 16) - 0x8000 ? v - 0x8000 : (size - 1) << 16;
-    return texel_mix(line[v >> 16], line[(v >> 16) + 1], (unsigned)v >> 8 & 255);
+/* Down texel_line's column at v (16.16 texels). Left's slant has already been
+ * filtered at display size. On its way to and from the shelf, blend only over
+ * the middle half between pixel centres, holding fine strokes near either end. */
+static inline unsigned texel_down(const unsigned *line, int size, int v, int filtered) {
+    int y = v - 0x8000;
+    if ((unsigned)y >= (unsigned)(size - 1) << 16) return line[y < 0 ? 0 : size - 1];
+    unsigned w = (unsigned)y >> 8 & 255;
+    line += y >> 16;
+    if (filtered) {
+        if (w < 64 || w >= 192) return line[w >> 7];
+        w = 2 * w - 128;
+    }
+    return texel_mix(line[0], line[1], w);
 }
+
 /* The texel row, of ah, at y (1/256 px) in a column from top down, step (12 bits) a px. */
 HOT int texel_row(int y, int top, int step, int ah) {
     int v = ((y + 128 - top) >> 4) * step >> 20;
@@ -303,6 +315,7 @@ void *appearances(void *guests, void *own);
 
 /* coverflow_render.c */
 #define CF_CLEAR ~0u /* cf_decode's bar: none */
+int cf_pixels(unsigned *bitmap, unsigned *out, unsigned size, unsigned bar, int lean);
 int cf_decode(const char *url, unsigned *out, int unload, unsigned bar);
 void cf_transpose(unsigned *t, int n);
 /* the texture pool (fx_window): the shelf's slots, then the placeholder */
@@ -320,7 +333,8 @@ void pose(int t, pose_t *p);
 int project(const pose_t *p, int u);
 int unproject(const pose_t *p, int dx, int *u, int *h);
 void draw_posed(shelf_t *f, const pose_t *p, int side, const unsigned *tex, int spread);
-void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x);
+void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x, int filtered);
+int slant_column(float p, int left, int right, int *height);
 void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, int bright,
                unsigned bar);
 int cf_floor(float x);

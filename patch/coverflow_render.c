@@ -220,9 +220,11 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     if (h < 16) return;
     unsigned *d = f->d + col;
     lift_t *lift = f->lift;
-    int size = lift && lift->weight == 256 ? lift->size : ART_SIZE;
-    int top = lift ? lift->y - h * lift->hz / 256 : CF_TOP256(h), bottom = top + h,
-        step = filter ? (int)(((unsigned)ART_SIZE << 24) / (unsigned)h) : (size << 20) / (h >> 4);
+    int size = lift ? lift->rows : ART_SIZE;
+    int above = lift ? lift->above : 0, below = lift ? lift->below : 0;
+    int top = lift ? lift->y - h * lift->hz / 25600 : CF_TOP256(h), bottom = top + h,
+        step = filter ? (int)(((unsigned)ART_SIZE << 24) / (unsigned)h)
+                      : (size << 20) / ((h + above + below) >> 4);
     int ins = h * inset / (ART_SIZE * 256), clipped_top = top + ins, clipped_bottom = bottom - ins;
     int solid_top = f->solid_top[col], solid_bottom = f->solid_bottom[col];
     int fresh = solid_top < 0; /* no edge or reflection in front either */
@@ -230,7 +232,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     int y = clipped_top >> 8, end = (clipped_bottom + 255) >> 8,
         last = end < cfs.view_h ? end : cfs.view_h;
     int first = y, final = end - 1; /* the rows the edges cross */
-    int dy = y * 256 + 128 - top, pitch = f->pitch;
+    int dy = y * 256 + 128 - top + above, pitch = f->pitch;
     int v = filter ? (int)(((long long)dy * step) >> 8) - 0x8000 : (dy >> 4) * step >> 4;
     if (y < 0) v -= y * step, y = 0;
     unsigned wash = shade(cf_paper, 256u - (unsigned)bright);
@@ -282,7 +284,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
                 for (; y < run; ++y, v += step) d[y * pitch] = tex[v >> 16] | 0xff000000u;
             } else {
                 for (; y < run; ++y, v += step)
-                    d[y * pitch] = texel_down(tex, size, v) | 0xff000000u;
+                    d[y * pitch] = texel_down(tex, size, v, lift->lean) | 0xff000000u;
             }
         } else if (whole) {
             for (; y < run; ++y, v += step) put(d + y * pitch, tex[v >> 16], 256);
@@ -302,7 +304,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
     if (y >= 0 && y < stop && (y < solid_top || y >= solid_bottom)) {
         int from = bottom + ins, dist = ((from + (y + 1) * 256) >> 1) - bottom;
         if (dist < reflect) {
-            int row = size - 1 - (dist * step >> 24);
+            int row = size - 1 - ((dist + below) * step >> 24);
             unsigned cov =
                 (unsigned)((y + 1) * 256 - from) * (256u - (unsigned)(dist * fade >> 16)) >> 8;
             put(d + y * pitch, shade(tex[row], dim) + wash, cov);
@@ -318,7 +320,7 @@ static void column(shelf_t *f, int col, const unsigned *tex, int h, int bright, 
         int dist = y * 256 + 128 - bottom;
         /* Count back from the bottom texel and full coverage in 16.16. Subtract
          * before rounding down so these give size - 1 - floor(row) and 256 - floor(fade). */
-        int row = (size << 16) - 1 - ((dist * step) >> 8);
+        int row = (size << 16) - 1 - (((dist + below) * step) >> 8);
         int alpha = (257 << 16) - 1 - dist * fade;
         for (; y < run; ++y, row -= step, alpha -= fade * 256) {
             unsigned cov = (unsigned)alpha >> 16;
@@ -432,50 +434,63 @@ static void draw_cover(shelf_t *f, int t, const unsigned *tex) {
     if (!back_pose(f, t, &p, tex)) draw_posed(f, &p, side, tex, CF_ONE);
 }
 
-/* The column at x (1/256 texel) of the square texture, held by rows on the way to
- * Now Playing and by columns on Return. Duplicate the last sample for texel_down. */
-void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x) {
+/* The column at x (1/256 texel) of the square texture. Only the landing's fallback
+ * thumbnail is in rows, for slant_render. */
+void texel_line(unsigned *line, const unsigned *tex, int size, int rows, int x, int filtered) {
     int across = rows ? 1 : size, down = rows ? size : 1;
     x = x < 128 ? 0 : x > size * 256 - 128 ? (size - 1) * 256 : x - 128;
     const unsigned *a = tex + (x >> 8) * across, *b = x & 255 ? a + across : a;
-    if (!rows && !(x & 255))
-        memcpy(line, a, (unsigned)size * 4);
+    unsigned w = (unsigned)x & 255;
+    if (filtered) w = w < 64 ? 0 : w > 192 ? 256 : 2 * w - 128; /* as in texel_down */
+    if (!rows && !(w & 255))
+        memcpy(line, w ? b : a, (unsigned)size * 4);
     else
-        for (int y = 0; y < size; ++y)
-            line[y] = texel_mix(a[y * down], b[y * down], (unsigned)x & 255);
-    line[size] = line[size - 1];
+        for (int y = 0; y < size; ++y) line[y] = texel_mix(a[y * down], b[y * down], w);
 }
 
-/* On Return the player picture starts at its own size. Near the end, blend it
- * into the shelf column at the same points. The reflection reads that column too. */
-static void lift_line(unsigned *line, const lift_t *lift, const unsigned *tex, float pos,
-                      unsigned bar) {
+/* Left's picture already leans. Project its enclosing square: the right edge
+ * extends by 256/SLANT_FAR and the height between the two edges is linear.
+ * At Now Playing's position both edges are equal, so every pixel maps to itself. */
+int slant_column(float p, int left, int right, int *height) {
+    float far = right * (256.f / SLANT_FAR);
+    float h = left + (far - left) * p;
+    *height = (int)(h + .5f);
+    return (int)(NP_IPOD_ART * 256 * p * far / h + .5f);
+}
+
+/* On Return, h is the visible column and height the player's enclosing square
+ * projected there. During the fade, sample both pictures at each screen row
+ * before mixing. Scaling one to the other first blurred the column twice.
+ * The reflection reads the same finished column. */
+static void lift_line(unsigned *line, lift_t *lift, const unsigned *tex, float pos, int x, int h,
+                      int height, unsigned bar) {
     int n = lift->size;
-    int x = (int)(pos * (float)(n * 256) + .5f);
-    if (lift->weight == 256) {
-        texel_line(line, lift->art, n, 0, x);
-    } else {
-        texel_line(line, tex, ART_SIZE, 0, (int)(pos * (ART_SIZE * 256) + .5f));
-        if (lift->weight) {
-            /* n > ART_SIZE. Every shelf row centre falls between two player rows.
-             * At either edge, keep two readable columns and give the inner one no weight. */
-            int u = x < 128 ? 0 : x >= n * 256 - 128 ? (n - 1) * 256 : x - 128;
-            int k = u >> 8;
-            if (k == n - 1) --k;
-            unsigned w = ((unsigned)(u - 256 * k) * lift->weight + 128) >> 8;
-            taps_t mix = { lift->art + k * n, lift->weight - w, w, 0 };
-            int step = (n << 16) / ART_SIZE, v = step / 2 - 32768;
-            for (int y = 0; y < ART_SIZE; ++y, v += step) {
-                unsigned c = shade(line[y], 256 - lift->weight) + sample_row(mix, n, v);
-                line[y] = c | (line[y] & 0xff000000u);
-            }
-            line[ART_SIZE] = line[ART_SIZE - 1];
+    unsigned player[NP_CENT_ART], album[ART_SIZE];
+    int mix = lift->weight && lift->weight < 256;
+    if (lift->weight) texel_line(mix ? player : line, lift->art, n, 0, x, lift->lean);
+    if (lift->weight < 256)
+        texel_line(mix ? album : line, tex, ART_SIZE, 0, (int)(pos * (ART_SIZE * 256) + .5f),
+                   lift->lean);
+    lift->rows = lift->weight ? n : ART_SIZE;
+    lift->above = lift->below = lift->weight ? (height - h) / 2 : 0;
+    if (mix) {
+        /* Include the two partial rows so column reads this line 1:1. In the
+         * last eighth of the flight even the 209 px cover is under 167 px tall. */
+        int top = lift->y - h * lift->hz / 25600;
+        lift->above = top & 255, lift->below = (-(top + h)) & 255;
+        lift->rows = (h + lift->above + lift->below) >> 8;
+        int ds = (ART_SIZE << 20) / (h >> 4), dp = (n << 20) / (height >> 4);
+        int dy = 128 - lift->above;
+        int s = (dy >> 4) * ds >> 4, p = ((dy + (height - h) / 2) >> 4) * dp >> 4;
+        for (int y = 0; y < lift->rows; ++y, s += ds, p += dp) {
+            unsigned a = texel_down(album, ART_SIZE, s, lift->lean),
+                     b = texel_down(player, n, p, lift->lean);
+            line[y] = tilt_mix(a, b, lift->weight) | (a & 0xff000000u);
         }
-        n = ART_SIZE;
     }
     /* Only padding is clear. Tint it for Centred without changing either texture. */
     if (bar)
-        for (int y = 0; y <= n; ++y)
+        for (int y = 0; y < lift->rows; ++y)
             if (!line[y]) line[y] = bar;
 }
 
@@ -493,15 +508,20 @@ void draw_quad(shelf_t *f, int xl, int xr, int hl, int hr, const unsigned *tex, 
         int k = cf_texel(left ? xr - xl - dx : dx, xr - xl, q, ART_SIZE);
         k = left ? ART_SIZE - 1 - k : k;
         const unsigned *t = tex + k * ART_SIZE;
-        unsigned line[NP_CENT_ART + 1];
+        unsigned line[NP_CENT_ART];
+        int h = (int)((float)hl + (float)(hr - hl) * p);
         if (f->lift) {
-            const lift_t *lift = f->lift;
+            lift_t *lift = f->lift;
             if (lift->weight && (lift->size <= ART_SIZE || lift->size > NP_CENT_ART)) return;
             float u = left ? 1 - p : p, s = u * (float)q / (256 * (1 - u) + u * (float)q);
-            lift_line(line, lift, tex, left ? 1 - s : s, bar);
+            float pos = left ? 1 - s : s;
+            int height = h;
+            int x = lift->lean ? slant_column(p, hl, hr, &height)
+                               : (int)(pos * (float)(lift->size * 256) + .5f);
+            lift_line(line, lift, tex, pos, x, h, height, bar);
             t = line;
         }
-        column(f, col, t, (int)((float)hl + (float)(hr - hl) * p), bright, cf_inset[k], 0);
+        column(f, col, t, h, bright, cf_inset[k], 0);
     }
 }
 
@@ -591,43 +611,52 @@ unsigned *fx_buf(int i) { /* slot i's texture */
     return i < fx_base() ? fx.tex + i * CF_TEXELS : fx.more + (i - fx_base()) * CF_TEXELS;
 }
 
-/* A decoded image copied into a texture: fitted whole and centred, nearest sampled to ART_SIZE,
- * over bar (a grey level: 0 black), so a non-square cover shows uncropped between
- * bars, as Now Playing shows it. By columns (CF_TEXELS): column() walks down one. In the screen's
- * BGRA8888, opaque, so a frame needs no swap.
- * Only 32-bit formats (BITMAP_RGBA_AT). Covers have straight alpha and are
- * composited over the page (black or Light Mode's paper). The image manager's copy is only read,
- * and a cover's load is dropped again at once, as stock does. bar CF_CLEAR: none, its texels 0. */
-int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
+/* Source positions along one axis of the fitted picture. The shelf samples
+ * the padded square. The player starts at the picture's top left and steps
+ * in 24.8 as ringnav_blend does. Positions outside the image are bars. */
+static void fit_axis(unsigned short *at, unsigned size, unsigned span, unsigned side) {
+    if (size == ART_SIZE) {
+        for (unsigned i = 0; i < size; ++i)
+            at[i] = (unsigned short)(i * side / ART_SIZE - (side - span) / 2);
+    } else {
+        unsigned n = size * span / side;
+        if (!n) n = 1;
+        unsigned start = (size - n) / 2, step = span * 256 / n;
+        for (unsigned i = 0; i < size; ++i)
+            at[i] = i - start < n ? (unsigned short)((i - start) * step >> 8) : 0xffff;
+    }
+}
+
+/* A 32-bit image into a square of screen pixels, by columns. Left's already
+ * tilted cover occupies the first square of the frame above its reflection. */
+int cf_pixels(unsigned *bitmap, unsigned *out, unsigned size, unsigned bar, int lean) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned w = bitmap[0], h = lean ? w : bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
+    unsigned stride = bitmap_get_line_length(bitmap);
+    if (size > NP_CENT_ART || h > bitmap[1] || format >= 4 || !cover_rows(w, h, stride)) return 0;
+    const unsigned char *data = bitmap_lock_buffer_for_read(bitmap);
+    if (!data) return 0;
+    unsigned short sx[NP_CENT_ART], sy[NP_CENT_ART];
+    unsigned side = w > h ? w : h;
+    unsigned paper = RGBA(flat_page()), pad = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
+    fit_axis(sx, size, w, side);
+    fit_axis(sy, size, h, side);
+    for (unsigned y = 0; y < size; ++y)
+        for (unsigned x = 0; x < size; ++x)
+            out[x * size + y] =
+                sy[y] >= h || sx[x] >= w
+                    ? pad
+                    : cover_pixel(data + sy[y] * stride + 4 * sx[x], at[format], paper);
+    bitmap_unlock_buffer(bitmap);
+    return 1;
+}
+
+int cf_decode(const char *url, unsigned *out, int unload, unsigned bar) {
     unsigned bitmap[64]; /* bitmap_t */
     if (widget_load_image(cf.page, url, bitmap)) return 0;
-    unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
-    unsigned stride = bitmap_get_line_length(bitmap);
-    const unsigned char *data =
-        format < 4 && cover_rows(w, h, stride) ? bitmap_lock_buffer_for_read(bitmap) : 0;
-    if (data) {
-        const unsigned char *o = at[format];
-        unsigned side = w > h ? w : h, xoff[ART_SIZE];
-        unsigned paper = RGBA(flat_page());
-        for (unsigned x = 0; x < ART_SIZE; ++x) { /* ~0u: a bar; left of the image wraps to one */
-            unsigned sx = x * side / ART_SIZE - (side - w) / 2;
-            xoff[x] = sx < w ? sx * 4 : ~0u;
-        }
-        for (unsigned y = 0; y < ART_SIZE; ++y) {
-            unsigned sy = y * side / ART_SIZE - (side - h) / 2; /* wraps above the image */
-            for (unsigned x = 0; x < ART_SIZE; ++x) {
-                if (sy >= h || xoff[x] == ~0u) {
-                    out[x * ART_SIZE + y] = bar == CF_CLEAR ? 0 : 0xff000000u | bar * 0x010101u;
-                    continue;
-                }
-                out[x * ART_SIZE + y] = cover_pixel(data + sy * stride + xoff[x], o, paper);
-            }
-        }
-        bitmap_unlock_buffer(bitmap);
-    }
+    int ok = cf_pixels(bitmap, out, ART_SIZE, bar, 0);
     if (unload) widget_unload_image(cf.page, bitmap);
-    return data != 0;
+    return ok;
 }
 
 /* The n x n square t turned about its diagonal, in place: rows to columns and back. */
