@@ -270,6 +270,8 @@ class Q2:
         self.fw, self.mcl, self.scratch, self.qm_fields, self.memory = fw, mcl, scratch, qm_fields, memory
         files.setdefault('/proc/mounts', b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n')  # the card is in (card_mounted)
         self.disk = Disk(fw, files)
+        fw.mock('fw_statfs', lambda path, fs, *_: C.memmove(fs + 28, struct.pack('<I', 4096), 4) and
+                C.memmove(fs + 4, struct.pack('<I', 4096), 4) and 0)  # 16 MiB free
         self.library = library or Library(tags or {})
         self.config = dict(config or {})
         self.ms = 1_000_000

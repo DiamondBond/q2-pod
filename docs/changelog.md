@@ -4,14 +4,17 @@
   - **Playback**
     - To return to an album after playing something else, hold **Play/Pause** on **Now Playing** and choose [**Restore Previous Queue**](https://diamondbond.github.io/q2-pod/guide/#queue). Your song resumes at the same second with the same shuffle order and upcoming songs. You can restore the last local queue once before restarting the Q2, even with **Memory Playback** off.
     - Picking another song in the same large list can reuse the saved queue. If internal storage is low, the song still plays but **Restore Previous Queue** may be unavailable. If a restore fails, the Q2 tells you and you can try again.
-    - With **Memory Playback** on, **Play Next** and **Add to Queue** choices survive a restart in queues of up to 65,536 songs, up from 999.
+    - With **Memory Playback** on, **Play Next** and **Add to Queue** choices survive a restart in queues of up to 65,536 songs, up from 999. Queues over 999 songs need free internal storage.
     - With either Shuffle control, **Previous** follows your listening history and **Next** retraces your steps. This also works if you turn Shuffle off during Repeat All.
+    - With the Shuffle button on, a **Play Next** song that you pick from **View Queue** yourself no longer plays a second time.
     - **Save Queue as Playlist** explains the 500-song limit and leaves longer queues intact.
   - **Library & Controls**
     - [**Library → Search**](https://diamondbond.github.io/q2-pod/guide/#library-search) works with the wheel in every theme, even with **Wheel Typing** off. Tap a key or turn to it and press **Centre**. Switch between touch and wheel as you type. Press **Return** once to close the keyboard. **Previous** and **Next** switch categories from any result.
     - **Sleep Timer** remembers your last duration after shutdown. Press **Centre** to start it again. Choose 15 to 120 minutes in 15-minute steps or set an exact time under **Custom**. A saved 20-minute timer now sits between 15 and 30 minutes.
     - **Long Songs** uses less memory for large lists. If the Q2 runs out of memory sorting the songs, it now says so.
     - The first library scan starts with **Reading folders…**.
+    - **Scan music now** corrects the Japanese names that 2.0.8 fixed for newly scanned songs. The first scan after this update reads every song again, so it takes as long as a **Full scan**.
+    - Exporting a playlist with a character such as **?** or **/** in its name now writes its file, with **_** in place of that character. Before, the Q2 said the export worked but wrote nothing.
     - In Classic and Classic Modern, cover details stay sharp as you move between **Cover Flow** and **Now Playing** in both **Left** and **Centred** layouts. If the picture loads slowly, the song starts while the selected row stays lit.
     - On dark card themes, dark icon colours fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping the symbols white.
   - **Sound**

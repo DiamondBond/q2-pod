@@ -1039,7 +1039,11 @@ int ringnav_start_queue(int at) {
         if (s.shuffle == 1 && pend_find(x) == s.npend) play_now(x);
         commit(x, 0);
     }
-    if (playback_stock_shuffle()) heard_step();
+    if (playback_stock_shuffle()) {
+        heard_step();
+        if (x != (unsigned)M(MCL_POS)) back_to = 0;  /* a pick isn't the last Previous again */
+        if (at == shuffle_forced()) queue_force(-1); /* Play Next's song, picked by hand */
+    }
     return stock_start_queue_trampoline(at);
 }
 /* playback_groups' own start (s.grouping): Now Playing's load of the queue it has just grouped and
@@ -1932,8 +1936,9 @@ static int write_snapshot(const char *file, const char *tmp, unsigned n, unsigne
              !strcmp(previous->file, back->file) && !access(back->file, 0)) {
         back->draft = 0; /* keep the file, publish the new place only if the pick succeeds */
         ok = 1;
-    } else if (!back || card_room("/mnt/data", 2 + ((size + (1u << 20) - 1) >> 20), 0)) {
-        /* Leave 2 MiB for the library and settings before writing an optional return trip. */
+    } else if (card_room("/mnt/data", 2 + ((size + (1u << 20) - 1) >> 20), 0)) {
+        /* Leave 2 MiB for the library and settings: stock empties config.ini before it writes it.
+         */
         void *f = fopen(tmp, "wb");
         ok = f && fwrite(buf, base, 1, f) == 1;
         unsigned written = base;

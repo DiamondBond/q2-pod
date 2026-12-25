@@ -804,7 +804,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h2 id="plfiles">Playlist files and pictures</h2>
   <p>These rules are for the files in <code>_explaylist_data</code>:</p>
   <ul>
-    <li><b>The file’s name</b> is the playlist’s name: <code>Road Trip.m3u</code> makes the playlist <b>Road Trip</b>.</li>
+    <li><b>The file’s name</b> is the playlist’s name: <code>Road Trip.m3u</code> makes the playlist <b>Road Trip</b>. When you export a playlist, the Q2 writes <code>_</code> for each <code>\ / : * ? " &lt; &gt; |</code> in its name.</li>
     <li><b>One song on each line:</b> paths such as <code>A:\Music\Artist\Album\01 Song.m4a</code>, as iTunes exporters write them, or <code>/mnt/mmc/Music/…</code>.</li>
     <li><b>For emoji in a path,</b> save the file as UTF-8 with BOM.</li>
     <li><b>Comment lines</b> must contain <code>#EXT</code>, such as <code>#EXTM3U</code> and <code>#EXTINF</code>. Other lines that start with <code>#</code> show as broken songs. Remove them.</li>
@@ -876,7 +876,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Albums</b> are the same as in Cover Flow (<a href="#tagging">Music tags</a>). With <b>Group by: Folder</b>, each folder is a group, and the menu shows Folder, not Album.</li>
     <li><b>Next Album</b> and <b>Previous Album</b> are at the top of the menu when Shuffle is Albums, or Albums and Songs.</li>
     <li>A play mode selected with the button on Now Playing clears these options, but not during Shuffle Albums or Folders.</li>
-    <li>With <a href="#resume-skip">Memory Playback</a> on, the Q2 restores the current queue after a restart and skips missing files. For lists over 999 songs, using <b>Play Next</b> or <b>Add to Queue</b> saves the edited queue, up to 65,536 songs. An unedited list that large resumes from its source.</li>
+    <li>With <a href="#resume-skip">Memory Playback</a> on, the Q2 restores the current queue after a restart and skips missing files. For lists over 999 songs, using <b>Play Next</b> or <b>Add to Queue</b> saves the edited queue, up to 65,536 songs, if the internal storage has room. An unedited list that large resumes from its source.</li>
   </ul>
   </div>
 </section>

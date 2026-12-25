@@ -2445,7 +2445,7 @@ The shared audio writer keeps partial ALSA writes and retries the remaining fram
 
 Up to `SAVE_BATCH` (999 tracks), a plain queue’s hash catches stock edits as well as Play Next and Add to Queue. Above that size, only queues with explicit additions keep a startup snapshot, up to `QUEUE_LIMIT` (65,536 tracks). A large plain queue tracks edits by its length and `QUEUE_CHANGED`. Unedited large lists resume through stock.
 
-Versions 5 and 6 extend 3 and 4 with library row IDs after the playback tables. The IDs can change on a rescan, so the path and CUE times still identify each occurrence. Both reader and writer use `snapshot_base` to locate the first `track_header` (path length including NUL, CUE start and CUE end). Each path immediately follows its header. The writer sizes and hashes the paths in batches, then verifies size and checksum again as it writes the temporary file. The reader validates the header, checksum and both permutations before resolving the tracks in batches of up to 999.
+Versions 5 and 6 extend 3 and 4 with library row IDs after the playback tables. The IDs can change on a rescan, so the path and CUE times still identify each occurrence. Both reader and writer use `snapshot_base` to locate the first `track_header` (path length including NUL, CUE start and CUE end). Each path immediately follows its header. The writer sizes and hashes the paths in batches, then verifies size and checksum again as it writes the temporary file. Without room on `/mnt/data` for the file rounded up to a whole MiB plus 2 MiB (stock empties `config.ini` before it writes it), nothing is written: the last snapshot stays and `playback_poll` tries again every 30 s. The reader validates the header, checksum and both permutations before resolving the tracks in batches of up to 999.
 
 During `RESTORE_APPLYING`, setting the play mode and loading the saved list preserve the queue state. A successful startup restore leaves `RESTORE_HOME_LOAD` set until Home loads that list. A manual restore starts the player itself and returns directly to `RESTORE_NONE`.
 
@@ -2528,6 +2528,8 @@ Holding Playback (`img_playset`) the same way opens `playset/equalizer_page`, th
 ## Local playlist editing
 
 **Import Playlists** runs on the UI thread. After confirmation, stock queues the dialog's close for the next idle. Before listing the files, `addon_m3u_dir` covers that dialog with **Importing…** and paints it immediately. The label goes with the dialog when the import returns. Card apps' playlist requests skip this step.
+
+**Export Playlists.** Stock's `saveExternM3uFile` (`0x51bca0`) makes the path from the playlist's name, and `exportPlayList` returns 1 whether or not the file opened, so a name with a character FAT refuses said **Export successful** and wrote nothing. `ringnav_m3u_name` (`patch/playlist_art.c`, at `M3U_NAME_CALL`) writes `_` for each of those characters, as an own picture's name does. Importing `What next_.m3u` makes a playlist named that beside **What next?**. ponytail: names that differ only in those characters share a file, the last one exported; an export the card refuses for another reason (full, read-only) still says it worked.
 
 `ple_filter` stops at the 501st match. The extra match tells `ple_show` to offer Search for more songs. Each new query starts from the full picker, so a narrow search can reach the last song.
 

@@ -2567,8 +2567,14 @@ class Saved(Player):
         fw.var('g_memory_play', C.c_ubyte).value = 2
         self.library = self.deques.new()  # the library's rows, getAllMusic(3)'s order
         fw.mock('getAllMusic', lambda *_: self.fill(self.library))
+        self.free = 16  # MiB on /mnt/data
+        fw.mock('fw_statfs', self.space)
         fw.mock('stock_dbquery_trampoline', self.by_path)
         self.out = self.deques.new()
+
+    def space(self, path, fs, *_):
+        words = (C.c_uint * 32).from_address(fs)
+        words[1], words[7] = 4096, self.free * 256
 
     def checkpoint(self, sec=None):
         """The state marked changed (at sec, if given) and saved."""
@@ -2723,6 +2729,17 @@ def test_a_queue_growing_past_999_keeps_the_addition_and_play_order(fw, saved, n
     assert (saved.order(), saved.cycle(), saved.history(), saved.pending(), saved.up_next()) == before
     assert seeks == [42]
     assert saved.s.added
+
+
+def test_a_large_queue_is_saved_only_with_room_left_for_the_settings(fw, saved):
+    rows = full_queue(saved, 1050)
+    saved.free = 2  # the snapshot takes part of one more
+    queue_insert(fw, saved, [rows[7]], 0)
+    assert QUEUE_FILE not in saved.disk.files and QUEUE_FILE + '.tmp' not in saved.disk.files
+    assert saved.s.save_failed and saved.s.dirty
+    saved.free = 3
+    saved.save()
+    assert snapshot(saved.queue_file())['n'] == 1051 and not saved.s.save_failed
 
 
 @pytest.mark.parametrize('n', [9, 1000])

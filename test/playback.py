@@ -27,7 +27,7 @@ class PlaybackMachine(QueueMachine):
         self.sent_speed = None; self.toasts = []
         for name in ('calloc@GLIBC_2.0','qsort@GLIBC_2.0','memcmp@GLIBC_2.0','strcmp@GLIBC_2.0',
                      'fopen@GLIBC_2.2','fread@GLIBC_2.0','fwrite@GLIBC_2.0','fclose@GLIBC_2.2',
-                     'rename@GLIBC_2.0','unlink@GLIBC_2.0','access@GLIBC_2.0','mclGetPlayTime',
+                     'rename@GLIBC_2.0','unlink@GLIBC_2.0','access@GLIBC_2.0','statfs@GLIBC_2.0','mclGetPlayTime',
                      'mclStartPlayer','mclStop','mclSetStartSeekTime','mcl_open_preload','toolsRandnum','getAllMusic'):
             self.handlers[syms[name]] = 'p:'+name.split('@')[0]
         self.word(0xa3f8d4, 0x1000010); self.handlers[0x1000010] = 'p:free'
@@ -87,6 +87,7 @@ class PlaybackMachine(QueueMachine):
             else: self.files[self.text(b)]=self.files.pop(self.text(a))
         elif name=='unlink': self.files.pop(self.text(a),None)
         elif name=='access': ret=-1 if self.text(a) in self.missing else 0
+        elif name=='statfs': self.word(b+4,4096); self.word(b+28,4096)  # 16 MiB free
         elif name=='speed': self.sent_speed=a; ret=1
         elif name=='toast': self.toasts.append(self.text(a))
         elif name=='mp4_fits': self.mp4_checks.append(self.text(a)); ret=self.fits

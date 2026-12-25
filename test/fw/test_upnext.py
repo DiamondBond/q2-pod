@@ -543,6 +543,30 @@ def test_previous_under_the_shuffle_button_counts_back_one(fw, mcl, low):
     assert count(fw, mcl) == 3
 
 
+def test_a_pick_of_the_song_previous_landed_on_is_no_second_previous(fw, mcl, low):
+    stock(fw, mcl, low)
+    pick = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
+    mcl.pos = 6
+    count(fw, mcl)
+    previous(fw, mcl, 2)
+    for k, pos in ((2, 6), (3, 2)):  # View Queue's rows
+        pick(pos)
+        mcl.pos = pos
+        assert count(fw, mcl) == k
+    assert played(fw) == [2, 6]
+
+
+def test_play_next_s_song_picked_by_hand_is_not_played_again(fw, mcl, low):
+    stock(fw, mcl, low)
+    force, forced = fw.fn('queue_force', None, C.c_int), fw.fn('shuffle_forced', C.c_int)
+    pick = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
+    force(3)
+    pick(5)
+    assert forced() == 3  # another song's pick leaves it next
+    pick(3)
+    assert forced() == -1
+
+
 def played(fw, most=300):
     """View Queue's rows before the playing one under the Shuffle button: the songs counted before it, oldest first."""
     out = (C.c_uint * most)()
