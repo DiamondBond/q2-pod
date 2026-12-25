@@ -564,10 +564,9 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
     int base = MINIMAL_CHEVRON & 255, low = 255;
     for (int pass = !icon; pass < 2; ++pass) {
         if (pass && icon && !disc && !tint) return; /* already grey */
-        /* The centre of a pastel Settings disc is less saturated than its rim, and so is
-         * Streaming's near-grey Configuration. This thins the symbol, so a dark page's coloured
-         * discs skip it. */
-        if (pass && fill && disc > 1 && (disc < 64 || ipod_light())) disc = disc * 55 / 100;
+        /* Settings' pastel discs and Streaming's near-grey Configuration have a stronger
+         * rim than centre. Bring both to the full dark tint on either page colour. */
+        if (pass && fill && disc > 1) disc = disc * 55 / 100;
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = px + y * stride, *end = p + 4 * I(bitmap, 0); p < end; p += 4) {
                 if (!icon) {

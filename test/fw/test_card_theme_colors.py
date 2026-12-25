@@ -818,7 +818,7 @@ def test_dark_discs_keep_white_symbols(fw, card, bitmaps, name, colour, paper):
 
 @pytest.mark.parametrize('name', [b'tidal_confirm_ok', b'tidal_confirm_cancel', b'stream_tidal', b'stream_config'])
 @pytest.mark.parametrize('paper, tint, expected', [
-    (0x112233, 0xffffff, [0xb2b2b2, 0]), (0xefe8db, 0, [0, 0xffffff])])
+    (0x112233, 0xffffff, [0xb2b2b2, 0]), (0xefe8db, 0, [0, 0xffffff]), (0x112233, 0x587722, [0x587722, 0xffffff])])
 def test_streaming_controls_and_rows_keep_their_contrast(fw, card, bitmaps, name, paper, tint, expected):
     load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #%06x' % tint), 'minimal')
     bm = bitmaps(fw, [[px(0x00ffff), px(0)]])
@@ -840,8 +840,8 @@ def test_a_white_symbol_with_no_disc_still_takes_the_dark_tint_on_light_paper(fw
     assert bm.get(1, 0) == px(0)
 
 
-@pytest.mark.parametrize('paper, tint, peak', [(0xefe8db, 0x62574c, 55), (0x112233, 0x62574c, 100), (0xefe8db, 0xe86a24, 100)])
-def test_a_pastel_settings_disc_reaches_full_dark_tint_on_light_paper(fw, card, bitmaps, paper, tint, peak):
+@pytest.mark.parametrize('paper, tint, peak', [(0xefe8db, 0x62574c, 55), (0x112233, 0x62574c, 55), (0xefe8db, 0xe86a24, 100)])
+def test_a_pastel_settings_disc_reaches_full_dark_tint(fw, card, bitmaps, paper, tint, peak):
     load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #%06x' % tint), 'modern')
     bm = bitmaps(fw, [[px(0x9bffff), px(0xc3ffff), px(0xe4ffff, 128), px(0xffffff)]])
     image_add(fw, b'system_time', bm)
