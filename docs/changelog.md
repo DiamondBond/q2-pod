@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.1**:
+  - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - **Playback**
     - To return to an album after playing something else, hold **Play/Pause** on **Now Playing** and choose [**Restore Previous Queue**](https://diamondbond.github.io/q2-pod/guide/#queue). Your song resumes at the same second with the same shuffle order and upcoming songs. You can restore the last local queue once before restarting the Q2, even with **Memory Playback** off.
     - Picking another song in the same large list can reuse the saved queue. If internal storage is low, the song still plays but **Restore Previous Queue** may be unavailable. If a restore fails, the Q2 tells you and you can try again.
@@ -23,7 +24,7 @@
     - **Crossfeed** and **Crossfade** reduce peaks that would clip when sounds overlap, keeping both channels in balance.
     - **Smart Width** widens loud songs as much as quiet ones. It used to hold back on songs mastered close to full volume.
     - **Dynamics** brings out drum hits more clearly on **Low** and **High**, including the loudest hits. The most it can add hasn’t changed.
-    - **Realistic Surround** sounds cleaner on loud songs. It plays 2 dB quieter to make room for their peaks, so turn the volume up a little.
+    - [**Realistic Surround**](https://diamondbond.github.io/q2-pod/guide/#dsp) plays 2 dB quieter to leave room for peaks. The limiter works less often, so loud passages sound cleaner.
     - Turning Bluetooth or USB volume down from full no longer resets **EQ** mid-song. On Bluetooth with **Realistic Surround** on, it could also stop the music.
     - If you turn the volume down while a radio station loads, the new level takes effect when playback starts, even if Bluetooth or USB connects slowly.
     - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio. This prevents hiss during a pause and a pop when playback resumes.
