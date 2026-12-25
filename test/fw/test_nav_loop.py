@@ -3781,6 +3781,24 @@ def test_search_keys_change_category_without_opening_a_pending_row_or_skipping_m
     assert keys(KEY_FWD_BTN, 100) == 0
 
 
+@pytest.mark.parametrize('rows', [0, 1, 3])
+@pytest.mark.parametrize('tab, key, target', [
+    (None, KEY_PREV, b'list_item_search'), (0, KEY_PREV, b'list_item_search'),
+    (0, KEY_NEXT, b'btn_artist'), (1, KEY_NEXT, b'btn_album'), (2, KEY_NEXT, b'btn_genre'),
+    (3, KEY_PREV, b'btn_album'), (3, KEY_NEXT, b'list_item_search')])
+def test_the_wheel_alone_can_leave_a_search_list_for_the_next_tab_or_the_field(fw, keys, rows, tab, key, target):
+    ui, sv, pages = library_search(fw, tab is not None, rows)
+    pages.ints[b'active'] = tab or 0
+    if rows:
+        end = rows - 1 if key == KEY_NEXT else 0
+        select(fw, sv, end)
+        assert keys(key) == STOP and keys(key, O['EDGE_PAUSE_MS'] - 1) == STOP
+        assert sv.ints[SEL] == end and not ui.clicks
+    assert keys(key, O['EDGE_PAUSE_MS']) == STOP
+    assert ui.clicks == [(target, EVT_CLICK)]
+    assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
+
+
 def test_library_search_history_still_opens_by_wheel(fw, keys):
     ui, sv, _ = library_search(fw, rows=3)
     select(fw, sv, 0)

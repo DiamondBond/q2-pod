@@ -5,7 +5,7 @@
   - **Previous** follows your listening history with either Shuffle control. **Next** takes you back to the song you left, even after you switch Shuffle off during Repeat All.
   - With **Memory Playback** on, **Play Next** and **Add to Queue** survive a restart even when the queue grows past 999 songs.
   - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
-  - Every theme has **Library → Search**. Use the wheel to type and **Previous** and **Next** to switch result categories.
+  - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
   - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Centred Now Playing** from **Cover Flow**. If the picture loads slowly, the song starts while the selected row stays lit.

@@ -91,14 +91,15 @@ int context_id(const char *name) {
     return -1;
 }
 
-/* One rule for list ends: every list of two rows or more carries over after the pause, but a
+/* Every list of two rows or more carries over after the pause, but a
  * confirm's buttons (BUTTONS) and a list that loads more at its end (MORE), where the next rows
- * are still to come. By the top window's name, not m->ctx: a dynamic page (the hold menu) has no
- * memory context. */
+ * are still to come. Search carries over to the next tab even with a single row. By the top
+ * window's name, not m->ctx: a dynamic page (the hold menu) has no memory context. */
 static int ring_list(const menu_t *m) {
     widget_t *top = window_manager_get_top_window(window_manager());
     int ctx = context_id(top ? widget_get_prop_str(top, "name", (void *)0) : (void *)0);
-    return m->w && ctx >= 0 && !(contexts[ctx].flags & (BUTTONS | MORE)) && m->rows >= 2;
+    return m->w && ctx >= 0 && !(contexts[ctx].flags & (BUTTONS | MORE)) &&
+           (m->rows >= 2 || (st.search_tabs && window_of(st.search_tabs) == top));
 }
 
 /* The view kinds load() actually navigates: a vertical scroll view, a table client, a slide
@@ -3656,7 +3657,8 @@ static int priority_key(unsigned key) {
         return kb_wheel_key(key), STOP;
     if (usable() && field_key(front, key)) return STOP;      /* before stock's track skip */
     if (usable() && store_tabs_key(front, key)) return STOP; /* the App Store's and Era's tabs */
-    if (key != KEY_CENTER && usable() && search_controls(front, key)) return STOP;
+    if ((key == KEY_BACK_BTN || key == KEY_FWD_BTN) && usable() && search_controls(front, key))
+        return STOP;
     /* The restart toast's msginfo_dialog stops Previous and Next itself (0x49b948), for its 2 s of
      * the 3 s: the same key goes on. ponytail: the toast stays up its time; another key is still
      * stopped. */
@@ -3806,7 +3808,6 @@ static int page_release(unsigned key) {
 
 static int editor_key(widget_t *top, unsigned key) {
     if (top && top == kb_wheel_win) return kb_wheel_key(key), 1;
-    if (key == KEY_CENTER && search_controls(top, key)) return STOP;
     if (sound_panel_key(top, key)) return STOP;
     if (source_key(top, key)) return STOP; /* a source's page: Centre scrubs (q2app seek=1) */
     if (xfade_key(top, key))
@@ -3963,6 +3964,7 @@ static int wheel_move(widget_t *top, widget_t *w, int cur, int dir, unsigned now
         if (next == 0 || next == g_menu.rows - 1) drop_wheel();
         if (next == id) {
             if (!wheel_wrap(w, id, dir, now)) return STOP;
+            if (search_controls(top, dir > 0 ? KEY_NEXT : KEY_PREV)) return STOP;
             next = dir > 0 ? 0 : g_menu.rows - 1;
         }
         st.edge_id = -1; /* left the end: the next boundary detent bumps again */
@@ -4031,7 +4033,9 @@ int ringnav(void *ctx, event_t *event) {
     if (!dir) coverflow_wheel_land(); /* Centre opens the album the caption names */
     widget_t *w = surface_under(top, (void *)0, (void *)0, dir != 0);
     if (!is_home(top, w) || w != st.home_surface) st.home_surface = (void *)0;
-    if (!w || !load(&g_menu, w, 1)) {
+    int loaded = w && load(&g_menu, w, 1);
+    if ((!loaded || !g_menu.n) && search_controls(top, key)) return STOP;
+    if (!loaded) {
         drop_input();
         return dir ? hold_wheel(ctx, event, dir) : result;
     }
