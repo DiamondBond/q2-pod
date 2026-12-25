@@ -804,6 +804,26 @@ def test_a_dark_tint_on_light_paper_fills_the_grey_disc_and_keeps_its_white_symb
     assert bm.padding() == {b'\x5a' * 8}
 
 
+@pytest.mark.parametrize('name, colour', [
+    (b'list_tidal', 0), (b'stream_tidal', 0), (b'stream_config', 0x8e8e93),
+    (b'stream_airplay', 0x00a0ff), (b'stream_app', 0x6c75e6)])
+def test_dark_streaming_discs_keep_white_symbols_on_light_paper(fw, card, bitmaps, name, colour):
+    load(fw, card, theme_file(b'color bg #efe8db', b'icon #62574c'), 'minimal')
+    bm = bitmaps(fw, [[px(colour), px(0xffffff, 180)]])
+    image_add(fw, name, bm)
+    assert bm.rows() == [[px(0x62574c), px(0xffffff, 180)]]
+
+
+@pytest.mark.parametrize('name', [b'tidal_confirm_ok', b'tidal_confirm_cancel', b'stream_tidal', b'stream_config'])
+@pytest.mark.parametrize('paper, tint, expected', [
+    (0x112233, 0xffffff, [0xb2b2b2, 0]), (0xefe8db, 0, [0, 0xffffff])])
+def test_streaming_controls_and_rows_keep_their_contrast(fw, card, bitmaps, name, paper, tint, expected):
+    load(fw, card, theme_file(b'color bg #%06x' % paper, b'icon #%06x' % tint), 'minimal')
+    bm = bitmaps(fw, [[px(0x00ffff), px(0)]])
+    image_add(fw, name, bm)
+    assert bm.rows() == [[px(c) for c in expected]]
+
+
 def test_a_white_symbol_with_no_disc_still_takes_the_dark_tint_on_light_paper(fw, card, bitmaps):
     load(fw, card, theme_file(b'color bg #efe8db', b'icon #000000'), 'modern')
     bm = bitmaps(fw, [[px(0x777777, 0), px(0xffffff)]])

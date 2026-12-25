@@ -339,12 +339,19 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     /* Baidu's is a white square, the only list icon without a disc: cut to one, its edge a pixel
      * soft. Minimal greys it inverted below (a grey disc, the logo white), as its neighbours. */
     int square = s && !*s && !tk_strcmp(name, "list_baidu");
+    int fill = tint && s && !*s && !square &&
+               (tint >> 16 & 255) * 299 + (tint >> 8 & 255) * 587 + (tint & 255) * 114 < 128000 &&
+               ipod_light();
+    /* A dark tint would black out the symbols on Streaming's rows and TIDAL's OK and Cancel. */
+    if (fill && (named_in("stream_tidal\0stream_config\0stream_airplay\0stream_app\0", name) ||
+                 tk_str_start_with(name, "tidal_confirm_")))
+        icon = 1;
     if (square && format < 4) cut_disc(bitmap, at[format][3]);
     unsigned char *px = ((icon && icons_mono) || into) && format < 4
                             ? bitmap_lock_buffer_for_write(bitmap)
                             : (void *)0;
     if (px) {
-        card_theme_disc(bitmap, px, at[format], icon, square, sc->chevron);
+        card_theme_disc(bitmap, px, at[format], icon, square, sc->chevron, fill);
         bitmap_unlock_buffer(bitmap);
     }
     int mapped = px && icon && tint; /* an explicit tint or an accent-mapped image is final */

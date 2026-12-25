@@ -779,7 +779,7 @@ unsigned card_theme_quiet(void);
 int card_theme_icons_mono(int def);
 unsigned card_theme_icon_tint(void);
 void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
-                     unsigned chevron);
+                     unsigned chevron, int fill);
 /* Stock's grey discs have white lines. Keep the disc and use the grey above it as the line's
  * coverage, so its soft edge blends from the original grey to the stated tint. */
 static inline unsigned disc_tint(int grey, int base, unsigned tint) {
