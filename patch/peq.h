@@ -356,7 +356,7 @@ typedef struct {
     double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
-    float peak, release;
+    float peak, release, mix;     /* mix: 0 Off to 1 at any level, over the slide */
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
@@ -368,8 +368,8 @@ typedef struct {
 } stereo_ramp;
 typedef struct {
     stereo_ramp smart, dynamics;
-    float bass, treble, cut; /* Smart Width's two one-poles and peak protection */
-    float peak, body;        /* Dynamics' linked envelopes */
+    float bass, over; /* Smart Width's one-pole and peak protection */
+    float peak, body; /* Dynamics' linked envelopes */
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;
@@ -377,7 +377,7 @@ typedef struct {
     int started, unavailable;
     stereo_ramp width;
     stereo_history history;
-    float low, high, release, follow;
+    float low, release, follow;
 } stereo_dsp;
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);

@@ -5,14 +5,10 @@ void stereo_reset(stereo_dsp *d, int rate) {
     *d = (stereo_dsp){ 0 };
     xfeed_reset(&d->feed, rate);
     if (!d->feed.rate) return;
-    /* Bilinear one-poles, k / (1 + k) with k = tan(pi * Hz / rate).
+    /* A bilinear one-pole, k / (1 + k) with k = tan(pi * Hz / rate).
      * At 150 Hz the small-angle approximation suffices even at 8 kHz. */
     const float pi = 3.14159265f;
     d->low = (pi * 150) / (rate + pi * 150);
-    if (rate > 48000) {
-        float w = (pi * 20000) / rate, s = sinf(w);
-        d->high = s / (s + cosf(w));
-    }
     d->release = 1 - 20.0f / rate; /* 50 ms */
     d->follow = 40.0f / rate;      /* 25 ms */
 }
@@ -62,8 +58,9 @@ static inline float peak(float l, float r) {
 }
 
 /* Follow a hit at once. Once its body catches up the lift vanishes, even on a loud
- * sustained note. One gain for both ears, at most 20% or 40%. Above half scale taper
- * that lift to zero at full scale, so even the loudest sample fits without clipping. */
+ * sustained note. One gain for both ears, at most 20% or 40%, reached once the hit is
+ * 2.5 times its body. Never lift by more than the room left below full scale: p * (2 - p)
+ * can't pass 1, and a louder hit still comes out louder. */
 static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
@@ -80,8 +77,8 @@ static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
         if (h->body < 0.001f) h->body = 0.001f;
         float rise = h->peak - 1.25f * h->body;
         if (rise > 0 && h->peak < 1) {
-            float lift = amount * (rise / h->peak);
-            if (h->peak > 0.5f) lift *= 2 * (1 - h->peak);
+            float room = 1 - h->peak, lift = 2 * rise / h->peak;
+            lift = (amount < room ? amount : room) * (lift < 1 ? lift : 1);
             l *= 1 + lift;
             r *= 1 + lift;
         }
@@ -97,29 +94,25 @@ static inline float lowpass(float x, float *z, float k) {
 }
 
 /* Filter only the extra side signal. Equal and opposite corrections preserve the
- * centre. If a peak leaves too little room, reduce the addition at once and let
- * it recover slowly. Never turn down the original pair, even above full scale. */
+ * centre. One gain for both ears catches what no longer fits below full scale, as after
+ * Crossfeed and Realistic Surround, so a loud song is widened as much as a quiet one. */
 static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
         float amount = advance(&h->smart);
         if (!amount) {
-            h->bass = h->treble = h->cut = 0;
+            h->bass = h->over = 0;
             break;
         }
         float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-        side -= lowpass(side, &h->bass, d->low);
-        if (d->high) side = lowpass(side, &h->treble, d->high);
-        float add = side * amount, room = 1 - peak(l, r);
-        if (room < 0) room = 0;
-        h->cut = h->cut > 1e-7f ? h->cut * d->release : 0;
-        if (__builtin_fabsf(add) * (1 - h->cut) > room) {
-            h->cut = 1 - room / __builtin_fabsf(add);
-            add = __builtin_copysignf(room, add);
-        } else
-            add *= 1 - h->cut;
-        a[0] = l + add;
-        a[1] = r - add;
+        side = amount * (side - lowpass(side, &h->bass, d->low));
+        l += side;
+        r -= side;
+        float gain = peak_gain(&h->over, peak(l, r), d->feed.release, 0);
+        /* 105% adds 0.05. Below that it is switching on or off, so ease the cut with it. */
+        if (amount < 0.04f) gain = 1 + (gain - 1) * (25 * amount);
+        a[0] = l * gain;
+        a[1] = r * gain;
     }
 }
 
@@ -142,14 +135,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     }
     if (smart != h->smart.choice)
         slide(&h->smart, smart, smart ? (percent - 100) * 0.01f : 0, fade);
-    /* On a mode change, let the old stage reach unity before the new one starts.
-     * The switch can fall anywhere within a decoder block. */
-    unsigned wait = smart ? d->width.left : h->smart.left;
-    if (wait > frames) wait = frames;
-    if (ramp_on(&d->width)) {
-        unsigned skip = smart ? 0 : wait;
-        width_run(&d->width, a + 2 * skip, frames - skip);
-    }
+    if (ramp_on(&d->width)) width_run(&d->width, a, frames);
     int room = level == FEED_SURROUND;
     if (!room) d->unavailable = 0;
 #ifdef __mips__
@@ -159,9 +145,6 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         surround_run(d, a, frames, level);
     else if ((!room && level) || d->feed.on)
         xfeed_run(&d->feed, a, frames, room ? 0 : level);
-    if (ramp_on(&h->smart)) {
-        unsigned skip = smart ? wait : 0;
-        smart_run(d, a + 2 * skip, frames - skip);
-    }
+    if (ramp_on(&h->smart)) smart_run(d, a, frames);
     d->started = 1;
 }

@@ -1826,7 +1826,7 @@ static void room_check(int rate) {
     FILE *f = fopen(rate == 44100 ? PEQ_ROOT "/etc/surround-44100.wav" : PEQ_ROOT "/etc/surround-48000.wav", "rb");
     assert(f && !fseek(f, 56, SEEK_SET) && fread(h, sizeof *h, count, f) == count && !fclose(f));
     for (unsigned i = 0; i < count; ++i)
-        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 44100.0f / rate; /* 48 kHz plays as loud as 44.1 */
+        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 0.7943f * 44100 / rate; /* 2 dB of headroom, and 48 kHz as loud as 44.1 */
     high_room(rate, 2, rate == 44100 ? 230 : 152, h, count);
     high_room(rate, 4, rate == 44100 ? 496 : 340, h, count);
     high_room(rate, 8, rate == 44100 ? 1012 : 700, h, count);
@@ -1893,12 +1893,11 @@ static void switch_check(int effect) {
 }
 enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 << DYNAMICS_SHIFT };
 
-/* The extra side at 150%, against the two filters' difference equations in double. */
+/* The extra side at 150%, against the filter's difference equation in double. */
 static void smart_check(int rate) {
     stereo_dsp d;
     float in[2048], a[2048], b[2048];
-    double k = M_PI * 150 / rate, t = rate > 48000 ? tan(M_PI * 20000 / rate) : 0;
-    double last = 0, high = 0, low = 0;
+    double k = M_PI * 150 / rate, last = 0, high = 0;
     feed_signal(in, &(unsigned){0});
     in[0] = in[1] = 0.25f; /* centre */
     in[2] = 0.5f, in[3] = 0; /* hard left */
@@ -1907,10 +1906,8 @@ static void smart_check(int rate) {
     stereo_run(&d, a, 1024, SMART);
     for (int i = 0; i < 2048; i += 2) {
         double side = (in[i] - (double)in[i + 1]) / 2;
-        double hp = ((1 - k) * high + side - last) / (1 + k);
-        low = t ? ((1 - t) * low + t * (hp + high)) / (1 + t) : hp;
-        high = hp, last = side;
-        assert(fabs(a[i] - in[i] - 0.5 * low) < 1e-6);
+        high = ((1 - k) * high + side - last) / (1 + k), last = side;
+        assert(fabs(a[i] - in[i] - 0.5 * high) < 1e-6);
         assert(fabs(a[i] - in[i] + (a[i + 1] - in[i + 1])) < 1e-7);
     }
     memcpy(b, in, sizeof b);
@@ -1948,29 +1945,59 @@ static void shape_check(void) {
     stereo_reset(&d, 48000);
     stereo_run(&d, peaks, 5, SMART | DYNAMICS_HIGH);
     assert(!peaks[0] && !peaks[1] && peaks[2] == 0.0001f && peaks[3] == peaks[2]);
-    assert(peaks[4] == 1.25f && peaks[5] == -1.1f && peaks[6] == 1 && !peaks[7]);
-    assert(peaks[8] <= 1 && peaks[8] == -peaks[9]);
+    assert(peaks[4] > 0.999f && peaks[4] <= 1 && peaks[8] == -peaks[9]);
+    for (int i = 4; i < 10; ++i) assert(fabsf(peaks[i]) <= 1);
+    /* A song at full scale is widened as much as any other, with both ears turned down alike. */
+    stereo_reset(&d, 48000);
     for (int block = 0; block < 6; ++block) {
-        for (int i = 0; i < 4096; i += 2) a[i] = -(a[i + 1] = i % 4 ? 0.25f : -0.25f);
-        stereo_run(&d, a, 2048, SMART);
-        if (!block) assert(a[0] < 0.251f); /* the peak closed down only the addition */
-    }
-    assert(a[4094] < -0.37f); /* recovered */
-    /* A mode switch goes through unity, even in the middle of a block. */
-    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
-        int to = from ^ WIDTH_SMART;
-        unsigned n = 0;
-        feed_signal(a, &n);
-        stereo_reset(&d, 48000);
-        stereo_run(&d, a, 1024, from);
-        stereo_dsp other = d;
-        feed_signal(a, &n);
-        feed_signal(a + 2048, &n);
+        for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.99f : 0.51f, a[i + 1] = 1.5f - a[i];
         memcpy(b, a, sizeof a);
-        stereo_run(&d, a, 2048, to);
-        stereo_run(&other, b, 960, 0);
-        stereo_run(&other, b + 1920, 1088, to);
-        assert(!memcmp(a, b, sizeof a));
+        stereo_run(&d, a, 2048, SMART);
+        for (int i = 0; i < 4096; i += 2) {
+            float was = (b[i] - b[i + 1]) / (b[i] + b[i + 1]), now = (a[i] - a[i + 1]) / (a[i] + a[i + 1]);
+            assert(fabsf(a[i]) <= 1 && fabsf(a[i + 1]) <= 1 && a[i] + a[i + 1] > 1.3f);
+            if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
+        }
+    }
+    /* Switching on or off while the song is over full scale eases the cut in and out. */
+    for (int step = 11; step <= 20; ++step) {
+        float was = 0.625f;
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 6; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = 1.25f, a[i + 1] = 0.625f;
+            stereo_run(&d, a, 2048, block % 5 ? WIDTH_SMART | (width_id(step) + 1) << WIDTH_SHIFT : 0);
+            for (int i = 1; i < 4096; was = a[i], i += 2) assert(fabsf(a[i] - was) < 0.005f);
+            assert(block % 5 ? a[4094] <= 1 && a[4095] < 0.51f : a[4094] == 1.25f && a[4095] == 0.625f);
+        }
+    }
+    /* A mode switch keeps the treble's width all the way across. (Smart Width widens bass less: smart_check.) */
+    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 4; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.3f : 0.1f, a[i + 1] = 0.4f - a[i];
+            stereo_run(&d, a, 2048, block < 2 ? from : from ^ WIDTH_SMART);
+            for (int i = 0; block && i < 4096; i += 2) {
+                float wide = 2 * fabsf(a[i] - a[i + 1]) / (a[i] + a[i + 1]);
+                assert(wide > 1.499f && wide < 1.57f);
+            }
+        }
+    }
+    /* Each hit out of a quieter passage gets the whole lift that fits, and a louder one stays louder. */
+    for (int level = 1; level <= 2; ++level) {
+        float last = 0;
+        for (int hit = 26; hit <= 100; ++hit) {
+            float x = hit * 0.01f, most = fminf(0.2f * level, 1 - x);
+            stereo_reset(&d, 48000);
+            for (int block = 0; block < 4; ++block) {
+                for (int i = 0; i < 4096; ++i) a[i] = 0.1f;
+                stereo_run(&d, a, 2048, level << DYNAMICS_SHIFT);
+            }
+            assert(a[4095] == 0.1f);
+            a[0] = a[1] = x;
+            stereo_run(&d, a, 1, level << DYNAMICS_SHIFT);
+            assert(fabsf(a[0] - x * (1 + most)) < 1e-3f && a[0] >= last && a[0] <= 1);
+            last = a[0];
+        }
     }
 }
 static void shape_player(void) {
@@ -3004,7 +3031,7 @@ class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
     _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
                 ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
                 ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2),
-                ('peak', C.c_float), ('release', C.c_float)]
+                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float)]
 
 def crossfeed_check(tmp):
     """crossfeed.c (bs2b): Off is bit-exact, a settled level is bs2b's impulse response, a level change or Mono Audio's
@@ -3063,6 +3090,15 @@ def crossfeed_check(tmp):
         left, right = run(d, hot, level)[-2:]
         assert l > 1 and .99999 < left <= 1 and abs(right - r/l) < 1e-6
         assert run(d, noise, 0)[2*960:] == f32(noise)[2*960:]
+        # Switched on or off while the song is over full scale, the cut comes and goes with the slide. A change of level
+        # keeps it, and a song within full scale never leaves it.
+        d, loud = reset(48000), [1.25, .625] * 2000
+        parts = [run(d, loud, want) for want in (level, level % 3 + 1, 0)]
+        right = [.625] + [v for part in parts for v in part[1::2]]
+        assert max(abs(b - a) for a, b in zip(right, right[1:])) < .005 and parts[2][-2:] == [1.25, .625]
+        assert max(parts[0][2*960:]) <= 1 and max(parts[1]) <= 1
+        d = reset(48000)
+        assert max(abs(v) for want in (level, 0) for v in run(d, [-1., 1.] * 1200 + [1., 1.] * 1200, want)) <= 1
     # a level change or Mono Audio's switch is a slide: no step beyond what bs2b's steady output steps by
     sine = [0.5 * math.sin(2 * math.pi * 1000 * n / 48000) for n in range(4 * 9600)]
     stereo = [v for v in sine for _ in (0, 1)]
