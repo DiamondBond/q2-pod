@@ -51,8 +51,7 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); }
 @supports (backdrop-filter: blur(1px)) { .top { backdrop-filter: saturate(1.8) blur(16px); } }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 52px; gap: 10px; }
-.top .name { display: flex; align-items: center; gap: 9px; min-height: 44px; white-space: nowrap; color: var(--text); font-weight: 650; font-size: 20px; letter-spacing: -.035em; text-decoration: none; }
-.top .name svg { fill: currentColor; }
+.top .name { display: flex; align-items: center; min-height: 44px; white-space: nowrap; color: var(--text); font-weight: 650; font-size: 20px; letter-spacing: -.035em; text-decoration: none; }
 .top .name:hover { color: var(--muted); }
 .top nav { display: flex; align-items: center; margin-inline-start: auto; }
 .top nav a { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin-inline-start: 18px; }
@@ -403,14 +402,7 @@ html:lang(ar) { letter-spacing: normal; }
 
 <header class="top">
   <div class="wrap">
-    <a class="name" href="#" dir="ltr">
-      <svg width="17" height="27" viewBox="0 0 18 28" aria-hidden="true">
-        <rect width="18" height="28" rx="3"/>
-        <g fill="var(--bg)"><rect x="2" y="2" width="14" height="12" rx="1.5"/><circle cx="9" cy="21" r="5"/></g>
-        <circle cx="9" cy="21" r="1.8"/>
-      </svg>
-      Q2 Pod
-    </a>
+    <a class="name" href="#" dir="ltr">Q2 Pod</a>
     <nav>
       <a class="opt" href="#features" data-t="features">Features</a>
       <a class="opt" href="#apps" data-t="apps">Apps</a>
