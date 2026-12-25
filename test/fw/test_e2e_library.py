@@ -273,7 +273,7 @@ class Q2:
         self.library = library or Library(tags or {})
         self.config = dict(config or {})
         self.ms = 1_000_000
-        self.status, self.file_sec, self.start_seek = STOPPED, 0, 0
+        self.status, self.file_sec, self.start_seek = STOPPED, 0, None
         self.opened, self.seeks, self.toasts, self.pages, self.texts = [], [], [], [], {}
         self.blocks, self.keep, self.made, self.children, self.handlers, self.np = [], [], [], {}, {}, {}
         self.timers, self.timer_n = {}, 0
@@ -619,7 +619,9 @@ class Q2:
         if r is None:
             return -1
         self.opened.append(text_of(r, 'path') if not int_of(r, 'cue_start') else (text_of(r, 'path'), int_of(r, 'cue_start')))
-        self.status, self.file_sec, self.start_seek = PLAYING, int_of(r, 'cue_start') + self.start_seek, 0
+        # Stock takes the saved second instead of the CUE start, both relative to the file.
+        self.file_sec = int_of(r, 'cue_start') if self.start_seek is None else self.start_seek
+        self.status, self.start_seek = PLAYING, None
         self.mcl.preload, self.mcl.prepos = 0, -1
         return 0
 
@@ -1806,12 +1808,14 @@ def test_an_audiobooks_chapter_takes_it_there_and_its_place_follows_it(q2):
 SAGA = '/mnt/mmc/Audiobooks/Saga/Saga.mp3'
 
 
-def test_restore_previous_queue_seeks_within_the_right_cue_track(q2):
+@pytest.mark.parametrize('mode, elapsed', [(TRACK, 0), (LOCATION, 105)])
+def test_restore_previous_queue_seeks_within_the_right_cue_track(q2, restart, mode, elapsed):
     files, tags = music_card()
     tags[SAGA] = dict(album='Saga', artist='Teller', seconds=2400,
                       cue=[(0, 600, 'Part 1'), (600, 1500, 'Part 2'), (1500, 0, 'Part 3')])
     files[SAGA] = b'\0' * 64
     q = q2(files, tags)
+    q.fw.var('g_memory_play', C.c_ubyte).value = mode
     q.update()
     q.folder('/mnt/mmc/Audiobooks/Saga')
     q.pick_file('Part 2')
@@ -1823,6 +1827,10 @@ def test_restore_previous_queue_seeks_within_the_right_cue_track(q2):
     assert q.opened[-1] == (SAGA, 600) and q.elapsed() == 100
     q.play_for(5)
     assert q.elapsed() == 105 and not q.seeks
+    q.call('save_memoryplay_info')
+    q = restart(q, mode)
+    q.boot_resume()
+    assert q.opened == [(SAGA, 600)] and q.elapsed() == elapsed
 
 
 def test_a_cue_books_place_is_the_files_and_resume_takes_it_back_into_the_chapter(q2):

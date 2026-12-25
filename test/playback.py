@@ -465,7 +465,8 @@ for corrupt in (b'',files['/mnt/data/ringnav-queue'][:-1],b'bad'+files['/mnt/dat
     r=PlaybackMachine({'/mnt/data/ringnav-queue':corrupt}); r.byte(syms['g_memory_play'],2)
     before=r.names(); assert r.fn('ringnav_memory',r.deque([]))==-1 and r.names()==before
 r=PlaybackMachine(files); r.byte(syms['g_memory_play'],1)
-assert r.fn('ringnav_memory',r.deque([]))>=0 and r.seek==0
+assert r.fn('ringnav_memory',r.deque([]))==want
+assert r.seek==r.get(r.items(r.get(syms['mcl_pdeqplaylist']))[want]+O['REC_CUE_START'])
 r=PlaybackMachine(files); assert r.fn('ringnav_memory',r.deque([]))==-1
 # A failed index or SQL allocation must leave the snapshot and existing queue intact; the SQL's
 # fails before any query.

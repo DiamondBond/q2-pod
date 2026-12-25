@@ -1839,6 +1839,19 @@ typedef struct {
 static remembered *previous, *leaving;
 static int picking;
 int playback_has_previous(void) { return previous != 0; }
+/* mclStartPlayer uses the saved second in place of the CUE start (0x5c3cc4, 0x5c3e88).
+ * Both kinds of snapshot therefore need the file's time, including the CUE offset. */
+static int file_second(unsigned pos) {
+    int sec = 0, total = 0;
+    mclGetPlayTime(&sec, &total);
+    if (!sec && s.resume_wait && s.resume_key && pos == s.resume_pos)
+        sec = s.resume_elapsed;
+    else if (sec > 0)
+        s.resume_wait = 0;
+    else if (pos == s.saved_pos && mclGetPlayStatus() == 1)
+        sec = s.saved_elapsed; /* stopped: player_stop zeroed the time, the saved second stays */
+    return sec > 0 ? sec : 0;
+}
 /* Shuffle Songs and Shuffle Albums start a pick before changing modes or drawing new orders.
  * player_start is nested inside those picks. A refused pick leaves the last return trip alone. */
 void playback_pick_begin(void) {
@@ -1866,12 +1879,11 @@ void playback_pick_begin(void) {
         p->count = count;
         for (unsigned i = 0; i < count; ++i) p->pool[i] = *(unsigned *)deque_at(pool, i);
     }
-    int sec = 0, total = 0;
-    player_playtime_and_length(&sec, &total); /* relative to the track, also on a CUE image */
+    int sec = file_second(pos);
     if (n > SAVE_BATCH) ringnav_wdt_long();
     plain_next();
     if (write_snapshot(p->draft, n > SAVE_BATCH ? PREVIOUS_BIG ".tmp" : PREVIOUS ".tmp", n,
-                       (unsigned)M(MCL_TYPE), pos, sec > 0 ? sec : 0, &p->checksum))
+                       (unsigned)M(MCL_TYPE), pos, sec, &p->checksum))
         leaving = p;
     else
         free(p);
@@ -1946,15 +1958,7 @@ void playback_save(void) {
      * queue_hash on each checkpoint. */
     unsigned qsum = !plain ? 0 : n > SAVE_BATCH ? n : queue_hash(queue());
     if (qsum != s.saved_queue) s.dirty = 1;
-    int sec = 0, total = 0;
-    mclGetPlayTime(&sec, &total);
-    if (!sec && s.resume_wait && s.resume_key && (unsigned)M(MCL_POS) == s.resume_pos)
-        sec = s.resume_elapsed;
-    else if (sec > 0)
-        s.resume_wait = 0;
-    else if (pos == s.saved_pos && mclGetPlayStatus() == 1)
-        sec = s.saved_elapsed; /* stopped: player_stop zeroed the time, the saved second stays */
-    if (sec < 0) sec = 0;
+    int sec = file_second(pos);
     if (!s.dirty && !s.save_failed && sec == s.saved_elapsed && pos == s.saved_pos) return;
     s.stamp = time_now_ms();
     /* A plain queue's track change moves nothing but the position, which the checkpoint holds: the
@@ -2296,15 +2300,16 @@ static int restore_snapshot(void *out, remembered *back) {
             if (q != out) deque_assign(out, q);
             if (large) transfer = out;
             I(g_memory_info, 0) = (int)h.type;
-            s.resume_key = fnv(FNV_SEED, P(deque_at(q, pos), REC_PATH));
+            void *current = deque_at(q, pos);
+            s.resume_key = fnv(FNV_SEED, P(current, REC_PATH));
             s.resume_pos = pos;
             s.resume_pending = s.resume_wait = 1;
             s.resume_elapsed = back || g_memory_play == 2 || g_carmode ? (int)h.elapsed : 0;
-            mclSetStartSeekTime(s.resume_elapsed);
+            mclSetStartSeekTime(s.resume_elapsed ? s.resume_elapsed : I(current, REC_CUE_START));
             if (back) {
                 unshuffle = back->unshuffle;
                 if (M(MCL_MODE) != back->mode) config_playmode(back->mode, 1);
-                if (h.type == 0xff10) album_memory(deque_at(q, pos));
+                if (h.type == 0xff10) album_memory(current);
                 press_stamp();
                 stock_player_start_trampoline(out, (int)pos, (int)h.type, 2);
                 restore_shuffle(map, h.n);

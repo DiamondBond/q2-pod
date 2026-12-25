@@ -2557,6 +2557,10 @@ class Saved(Player):
     def queue_file(self):
         return self.disk.files[QUEUE_FILE]
 
+    def cue_start(self):
+        row = self.deques[self.handle][self.mcl.pos]
+        return C.c_int.from_address(row + O['REC_CUE_START']).value
+
     def forget(self):
         """A reboot: nothing but the files stays."""
         self.clear()
@@ -3228,12 +3232,12 @@ def test_a_stale_checkpoint_is_ignored(saved):
     assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 10
 
 
-def test_memory_playback_off_seeks_nowhere(saved):
+def test_memory_playback_track_starts_at_the_cue_offset(saved):
     full_queue(saved)
     saved.checkpoint(10)
     saved.fw.var('g_memory_play', C.c_ubyte).value = 1
     restore(saved)
-    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 0
+    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == saved.cue_start() > 0
 
 
 @pytest.mark.parametrize('queue', ['advanced', 'plain'])
@@ -3313,7 +3317,7 @@ def test_a_lost_current_track_starts_the_next_from_the_top(saved):
     saved.fw.mock('fw_access', lambda path, *_: b'/%02d.' % pos in C.string_at(path))
     at = restore(saved)
     assert saved.deques[saved.handle][at] == rows[order[cursor + 1]]
-    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 0
+    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == saved.cue_start()
 
 
 def test_all_lost_is_stocks(saved):
@@ -3508,7 +3512,7 @@ def test_a_lost_current_track_with_none_left_after_it_starts_the_queue_s_first(s
     assert 0 < cursor
     saved.fw.mock('fw_access', lambda path, *_: any(b'/%02d.' % i in C.string_at(path) for i in lost))
     assert restore(saved) == 0 and len(saved.deques[saved.handle]) == cursor
-    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == 0
+    assert saved.fw.calls('mclSetStartSeekTime')[-1][1][0] == saved.cue_start()
 
 
 def version2(data):
@@ -4358,7 +4362,8 @@ def test_the_power_off_second_outlasts_the_stop_after_it(polled, status, sec, mo
     polled.status, at = status, polled.mcl.pos
     for _ in range(10):
         polled.after(6000, sec=sec)
-    assert restore(polled) == at and polled.fw.calls('mclSetStartSeekTime')[-1][1][0] == resumed
+    assert restore(polled) == at and polled.s.resume_elapsed == resumed
+    assert polled.fw.calls('mclSetStartSeekTime')[-1][1][0] == (resumed or polled.cue_start())
 
 
 def snapshot_of(paths, cut=0):
