@@ -86,6 +86,7 @@
 <a href="#audio">Playback settings</a>
 <a href="#resume-skip">Resume &amp; Skip</a>
 <a href="#volume">Volume</a>
+<a href="#dsp">Recommended DSP pipeline</a>
 <a href="#channels">Channels</a>
 <a href="#audio-output">Audio Output</a>
 <a href="#usb-dac">USB modes and USB DACs</a>
@@ -126,6 +127,7 @@
 <a href="#status-bar">Status Bar</a>
 <a href="#now-playing-settings">Now Playing settings</a>
 <a href="#settings-controls">Controls</a>
+<a href="#sound-shortcuts">Sound shortcuts</a>
 <a href="#keyboard">Keyboard and Wheel Typing</a>
 <a href="#power">Power and battery</a>
 <a href="#powerset">Power settings</a>
@@ -165,7 +167,7 @@
   <main id="reader">
     <div class="intro">
       <h1>User Guide</h1>
-      <p>This guide covers Q2 Pod 2.1.0 on the Shanling Q2. The <a href="#downloads">offline guide</a> follows the latest released firmware.</p>
+      <p>This guide covers Q2 Pod 2.1.0 on the Shanling Q2. You can also <a href="#downloads">read it offline</a>.</p>
       <nav aria-label="Quick links">
         <a href="#start">Play your first song</a>
         <a href="#controls">Shortcuts</a>
@@ -938,9 +940,22 @@
   </div>
 
   <div class="sec">
+  <h3 id="dsp">Recommended DSP pipeline</h3>
+  <p>Play a familiar stereo track on headphones. Listen for a voice in the centre, instruments to either side and the first beat of a drum.</p>
+  <ol>
+    <li>Start with your usual <a href="#eqgear">headphone EQ preset</a> or leave EQ off. Open <a href="#channels">Playback → Channels</a> and set <b>Mono Audio</b> to <b>Off</b>.</li>
+    <li>Turn on <b>Realistic Surround</b>. It gives headphones the sound of two speakers in a room. Crossfeed pauses automatically.</li>
+    <li>Set <b>Stereo Width</b> to <b>110%</b> and turn <b>Smart Width</b> <b>On</b>. Try <b>105–115%</b>. The instruments should spread out while the voice stays at the same level.</li>
+    <li>Compare <b>Dynamics</b> at <b>Off</b>, <b>Low</b> and <b>High</b>. Listen for the attack of the drum. Leave it off if you prefer the original sound.</li>
+    <li>For wired headphones, try <b>NOS</b> under <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. It softens the highest treble. Skip this step on Bluetooth.</li>
+  </ol>
+  <p>The signal follows <b>EQ → Dynamics → Realistic Surround → Smart Width</b>. For wired headphones, the DAC applies its filter last.</p>
+  <p>Use the <a href="#sound-shortcuts">Sound Panel</a> to compare one effect at a time. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
+  </div>
+
+  <div class="sec">
   <h3 id="channels">Channels</h3>
-  <p>Open <b>Playback → Channels</b>. These controls work with Simple EQ, Advanced EQ or EQ off.</p>
-  <p>With <b>Realistic Surround</b> on, turn on <b>Smart Width</b> and try <b>105–115%</b> Stereo Width. Start at <b>110%</b>. For more punch on drum hits, try <b>Dynamics</b> on <b>Low</b> or <b>High</b>.</p>
+  <p>Open <b>Playback → Channels</b>. These controls work with Simple EQ, Advanced EQ or EQ off. For a starting point, try the <a href="#dsp">recommended DSP pipeline</a>.</p>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
@@ -1447,7 +1462,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <tbody>
       <tr><td>Wheel Sensitivity</td><td>10–200%, 50% by default (a seventh of a turn for each tick). Higher is more sensitive.</td></tr>
       <tr><td>Hold Return</td><td>Recent (default): a hold opens Now Playing, and a second hold goes back. Home: a hold goes to Home.</td></tr>
-      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b>, <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a sound control below. Choose <b>None</b> (default) to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
+      <tr><td>Shortcut Gesture</td><td>Choose one action for <b>Centre + Return</b>. Open <b>Quick Settings</b>, <b>System Settings</b>, <b>Playback Settings</b>, a destination from Home’s Shortcut list, an app or a game. You can also choose a <a href="#sound-shortcuts">sound shortcut</a>. Choose <b>None</b> (default) to turn the gesture off. Home’s Shortcut stays as you set it.</td></tr>
       <tr><td>Single Press Scrub</td><td>Off by default. On: on Now Playing, one push starts the scrub and two pushes put the Q2 to sleep, as on other pages.</td></tr>
       <tr><td><a href="#keyboard">Keyboard</a></td><td>Choose an Extra Layout, Full Keyboard or Wheel Typing. All three are off by default. Check Keyboard Fonts for missing letters.</td></tr>
       <tr><td>Key Tone</td><td>The Q2 speaker clicks for each row in a list, when no headphones, Bluetooth or USB DAC are connected.</td></tr>
@@ -1457,8 +1472,11 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Buttons Lock</td><td>With the screen off, locks <b>Everything</b>, <b>Buttons only</b> or <b>Volume only</b>. The lock tile in quick settings has the same values.</td></tr>
     </tbody>
   </table>
-  <h4>Sound shortcuts</h4>
-  <p>Choose <b>Sound Panel</b> to open four controls over your current screen. Press and release <b>Centre + Return</b> to open it. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
+  </div>
+
+  <div class="sec">
+  <h3 id="sound-shortcuts">Sound shortcuts</h3>
+  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>Sound Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Turning on <b>Smart Width</b> at 100% or below opens the Stereo Width slider. If another slider is already open, the panel shows a reminder instead. Try 110%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>
