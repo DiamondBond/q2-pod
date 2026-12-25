@@ -28,7 +28,11 @@ export function headphoneMix(ctx, source, impulse, output) {
   let first = true;
   return (mode, percent) => {
     const now = ctx.currentTime;
-    const levels = [mode === 'dry' ? 1 : 0, mode === 'dry' ? 0 : 1, mode === 'wide' ? (percent - 100) / 200 : 0];
+    // Match Side Street to the room alone. The added side is high-passed,
+    // so its K-weighted energy grows with the square of the width ratio.
+    const ratio = mode === 'wide' ? percent / 100 : 1;
+    const gain = 1 / Math.sqrt(1 + .07726847 * (ratio * ratio - 1));
+    const levels = [mode === 'dry' ? .89116 : 0, mode === 'dry' ? 0 : gain, gain * (ratio - 1) / 2];
     [dry, wet, width].forEach(({gain}, i) => {
       if (first) gain.value = levels[i];
       else gain.setTargetAtTime(levels[i], now, .005);

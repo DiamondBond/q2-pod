@@ -8,7 +8,7 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 “Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads the lossless track and the [firmware’s four-channel 48 kHz impulse response](https://github.com/DiamondBond/q2-pod/tree/d81cf9529d6351349327588a231fab60730cff10/assets/surround). See the [Realistic Surround credits](audio/surround-notice.txt) and [GPL v2 license](audio/surround-license.txt).
 
-`src/dsp.mjs` switches mixes on the same loop. If you change the recording, check the peaks through 150% width. This demo stays below the firmware’s peak guard.
+`src/dsp.mjs` matches the three mixes to the room alone at −19.85 LUFS. For a new recording, measure integrated loudness over the same loop at 48 kHz. Set the dry gain to `10 ** ((roomLUFS - dryLUFS) / 20)` and the width coefficient to `(10 ** ((wideLUFS - roomLUFS) / 10) - 1) / (1.5 ** 2 - 1)` using 150% for wide. Check the level and peaks at every 5% step. This demo stays below the firmware’s peak guard.
 
 ## Refresh the user guide
 
