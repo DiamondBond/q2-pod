@@ -1,33 +1,38 @@
 # Changelog
 
 - **2.1.1**:
-  - **Long Songs** uses less memory when you have many tracks over ten minutes.
-  - Halfway through an album and want to hear something else? Start another song, then hold **Play/Pause** on **Now Playing** and choose **Restore Previous Queue**. Your song resumes where you left it, with the same shuffle order and upcoming songs. The Q2 remembers one queue until you restore it or restart.
-  - **Previous** follows your listening history with either Shuffle control. **Next** takes you back to the song you left, even after you switch Shuffle off during Repeat All.
-  - With **Memory Playback** on, **Play Next** and **Add to Queue** survive a restart even when the queue grows past 999 songs.
-  - Picking another song in the same large list reuses the saved queue. If space is low, the new song still plays and **Restore Previous Queue** may be unavailable.
-  - **Save Queue as Playlist** tells you the 500-song limit if your queue is too long. Your queue stays intact.
-  - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
-  - Switching EQ presets during playback no longer makes a brief loud thump when a bass filter replaces a treble filter.
-  - **Crossfeed** and **Crossfade** ease back loud peaks that would clip when sounds overlap. Both channels stay in balance.
-  - **Smart Width** widens loud songs as much as quiet ones. It used to hold back on songs mastered close to full volume.
-  - **Dynamics** brings out drum hits more clearly on **Low** and **High**, including the loudest hits. The most it can add hasn’t changed.
-  - **Realistic Surround** sounds cleaner on loud songs. It plays 2 dB quieter to make room for their peaks, so turn the volume up a little.
-  - Every theme has **Library → Search**. Tap a key or turn the wheel through all the rows and press **Centre** to type. Switch between touch and wheel at any time. Press **Return** once to close the keyboard. **Previous** and **Next** switch categories from any result.
-  - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
-  - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
-  - After a firmware update is refused, such as when `update.tar` is missing, the Q2 no longer restarts itself a minute after its next Standby.
-  - Turning Bluetooth or USB volume down from full no longer resets **EQ** mid-song. On Bluetooth with **Realistic Surround** on, it could also stop the music.
-  - Turning the volume down just after starting a radio station takes effect once the station starts, even if Bluetooth or USB is slow to connect.
-  - After you return from an app that replaces the player, such as Rockbox, **Mono Audio** and **Swap L/R** work again when you turn them on.
-  - Holding **Return** over the **DSP Panel** closes it first, so the sound no longer stays turned down with **EQ** off.
-  - **Reset Settings** removes an installed theme based on Minimal, as it does other themes.
-  - A long list in a card app keeps loading when you open a row’s menu.
-  - When the card is full or read-only, the Q2 stops trying to save its ratings copy every few seconds, which used battery.
-  - In Classic and Classic Modern, fine detail stays sharp as the cover settles into **Now Playing** from **Cover Flow** and returns to the shelf, in both **Left** and **Centred**. If the picture loads slowly, the song starts while the selected row stays lit.
-  - **Sleep Timer** remembers your last duration, even after shutdown. Press Centre to start it again, choose a time in 15-minute steps up to two hours, or set an exact time under **Custom**.
-  - On dark card themes, dark icon colours now fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping their symbols white.
-  - The App Store has room for 128 official listings, up from 96.
+  - **Playback**
+    - To return to an album after playing something else, hold **Play/Pause** on **Now Playing** and choose [**Restore Previous Queue**](https://diamondbond.github.io/q2-pod/guide/#queue). Your song resumes at the same second with the same shuffle order and upcoming songs. You can restore the last local queue once before restarting the Q2, even with **Memory Playback** off.
+    - Picking another song in the same large list can reuse the saved queue. If internal storage is low, the song still plays but **Restore Previous Queue** may be unavailable. If a restore fails, the Q2 tells you and you can try again.
+    - With **Memory Playback** on, **Play Next** and **Add to Queue** choices survive a restart in queues of up to 65,536 songs, up from 999.
+    - With either Shuffle control, **Previous** follows your listening history and **Next** retraces your steps. This also works if you turn Shuffle off during Repeat All.
+    - **Save Queue as Playlist** explains the 500-song limit and leaves longer queues intact.
+  - **Library & Controls**
+    - [**Library → Search**](https://diamondbond.github.io/q2-pod/guide/#library-search) works with the wheel in every theme, even with **Wheel Typing** off. Tap a key or turn to it and press **Centre**. Switch between touch and wheel as you type. Press **Return** once to close the keyboard. **Previous** and **Next** switch categories from any result.
+    - **Sleep Timer** remembers your last duration after shutdown. Press **Centre** to start it again. Choose 15 to 120 minutes in 15-minute steps or set an exact time under **Custom**. A saved 20-minute timer now sits between 15 and 30 minutes.
+    - **Long Songs** uses less memory for large lists. If the Q2 runs out of memory sorting the songs, it now says so.
+    - The first library scan starts with **Reading folders…**.
+    - In Classic and Classic Modern, cover details stay sharp as you move between **Cover Flow** and **Now Playing** in both **Left** and **Centred** layouts. If the picture loads slowly, the song starts while the selected row stays lit.
+    - On dark card themes, dark icon colours fill the discs in **Folder**, **More**, **Streaming** and **Settings**, keeping the symbols white.
+  - **Sound**
+    - **EQ per Output** recovers from an interrupted switch without overwriting another output’s EQ.
+    - Switching EQ presets during playback no longer causes a loud thump when a bass filter replaces a treble filter.
+    - **Crossfeed** and **Crossfade** reduce peaks that would clip when sounds overlap, keeping both channels in balance.
+    - **Smart Width** widens loud songs as much as quiet ones. It used to hold back on songs mastered close to full volume.
+    - **Dynamics** brings out drum hits more clearly on **Low** and **High**, including the loudest hits. The most it can add hasn’t changed.
+    - **Realistic Surround** sounds cleaner on loud songs. It plays 2 dB quieter to make room for their peaks, so turn the volume up a little.
+    - Turning Bluetooth or USB volume down from full no longer resets **EQ** mid-song. On Bluetooth with **Realistic Surround** on, it could also stop the music.
+    - If you turn the volume down while a radio station loads, the new level takes effect when playback starts, even if Bluetooth or USB connects slowly.
+    - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio. This prevents hiss during a pause and a pop when playback resumes.
+    - **Mono Audio** and **Swap L/R** work again after you return from an app that replaces the player, such as Rockbox.
+    - Holding **Return** closes the **DSP Panel** first, so the volume returns to normal with **EQ** off.
+  - **Other Fixes**
+    - If the Q2 refuses a firmware update, for example because `update.tar` is missing, it no longer restarts a minute after its next Standby.
+    - **Startup Screen → Default** stays available after you remove your picture or video from the card.
+    - **Reset Settings** now removes themes based on Minimal along with other installed themes.
+    - The Q2 no longer wastes battery retrying the ratings backup every few seconds on a full or read-only card.
+    - Long lists in card apps keep loading while a row’s menu is open.
+    - The **App Store** has room for 128 official listings, up from 96.
 - **2.1.0**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - Fine lines and small lettering on side covers shimmer less when you scroll slowly through **Cover Flow**.

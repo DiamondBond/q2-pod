@@ -61,7 +61,7 @@ If the Q2 says **Memory is not enough** on a nearly empty 2 TB card, [try a smal
 | **Hold Play/Pause**            | View the playing queue, or open track, playlist and shuffle/repeat options.              |
 | **Hold Return**                | Jump to Now Playing; hold again to go back. Controls can make it go Home.                |
 | **Hold the heart**             | On Now Playing: rate the song.                                                           |
-| **Library → Search**           | Press Centre to type with the wheel. You can also pull down in Library.                  |
+| **Library → Search**           | Tap a key or turn the wheel and press Centre. You can also pull down in Library.         |
 | **Swipe down from the top**    | Quick Settings. Hold Play/Pause there to switch the wheel between brightness and volume. |
 
 The [user guide][guide] covers every control, EQ, Cover Flow and more tips.

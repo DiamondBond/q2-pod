@@ -310,7 +310,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Play or pause</td><td>Push Play/Pause.</td></tr>
       <tr><td>Go to the next or previous song</td><td>Push Next or Previous. After 10 s of a song, Previous goes to its start.</td></tr>
       <tr><td>Move forward or back in a song, screen off</td><td>Hold Next or Previous while a song plays. Release it to play from that point.</td></tr>
-      <tr><td>Change the volume</td><td>Turn the wheel when no list shows. During Wheel Typing, it moves through the keys.</td></tr>
+      <tr><td>Change the volume</td><td>Turn the wheel when no list shows. If a key is highlighted, the wheel moves between keys.</td></tr>
     </tbody>
   </table>
   <p class="task">The Centre button has different functions on different screens:</p>
@@ -319,7 +319,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <tbody>
       <tr><td>Menus and lists</td><td>Opens the highlighted item</td><td>Puts the Q2 to sleep</td><td>Shuts down the Q2</td></tr>
       <tr><td>Now Playing</td><td>Puts the Q2 to sleep</td><td>Starts the scrub (<a href="#np">Now Playing</a>)</td><td>Shuts down the Q2</td></tr>
-      <tr><td><a href="#keyboard">Wheel Typing</a></td><td>Types the highlighted key</td><td>Presses the key twice</td><td>Shuts down the Q2</td></tr>
+      <tr><td><a href="#keyboard">Keyboard</a> with a key highlighted</td><td>Types the highlighted key</td><td>Presses the key twice</td><td>Shuts down the Q2</td></tr>
     </tbody>
   </table>
   <p>With <b>Single Press Scrub</b> on (<a href="#settings-controls">Controls</a>), one push on Now Playing starts the scrub. Two pushes put the Q2 to sleep, as on other pages.</p>
@@ -331,7 +331,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <table>
     <thead><tr><th>To</th><th>Do this</th></tr></thead>
     <tbody>
-      <tr><td>Search your songs</td><td>In Library, turn to <a href="#library-search">Search</a> and push Centre. Type with the wheel. If the keyboard is closed, push Previous to open it.</td></tr>
+      <tr><td>Search your songs</td><td>Open <a href="#library-search">Library → Search</a>. Turn to a key and push Centre to type. From history or the Songs tab, push Previous to reopen the keyboard.</td></tr>
       <tr><td>Use quick settings</td><td>Swipe down from the top edge. To use <b>Centre + Return</b> to open and close the panel, choose <b>Quick Settings</b> under <a href="#settings-controls">Controls → Shortcut Gesture</a>.</td></tr>
       <tr><td>Rate a song</td><td>On Now Playing, hold the heart or hold Play/Pause and select <b>Rate</b>. Turn to 0–5 hearts and push Centre. For a favourite, tap the heart or hold Play/Pause and select <b>Add to Favourites</b>.</td></tr>
       <tr><td>Open the EQ</td><td>Hold <b>Playback</b> in quick settings or select <b>Settings → Playback → EQ</b>.</td></tr>
@@ -602,8 +602,9 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="library-search">Search</h2>
-  <p>In Library, turn to <b>Search</b> and push Centre, or pull down until “Release to search” appears. To type a new search, turn past the start of your history or push <b>Previous</b>. With no rows, push Centre. Tap a key or turn the wheel and push Centre. You can switch between the two at any time, even with <a href="#keyboard">Wheel Typing</a> off. Push Return once to close the keyboard and keep your search.</p>
-  <p>To move between <b>Songs</b>, <b>Artists</b>, <b>Albums</b> and <b>Genres</b>, turn until the list bumps, pause and turn again. On an empty list, just turn. Before Songs and after Genres, the keyboard opens again. <b>Next</b> and <b>Previous</b> switch categories from any row. Push Centre to open a result or hold Play/Pause for options.</p>
+  <p>In Library, turn to <b>Search</b> and push Centre, or pull down until “Release to search” appears. From search history, push <b>Previous</b> or turn past either end to open the keyboard. If the list is empty, push Centre.</p>
+  <p>Tap a key or turn the wheel and push Centre. You can switch between touch and wheel at any time, even with <a href="#keyboard">Wheel Typing</a> off. Push Return once to close the keyboard and keep your search.</p>
+  <p>From any result, push <b>Previous</b> or <b>Next</b> to move between <b>Songs</b>, <b>Artists</b>, <b>Albums</b> and <b>Genres</b>. Previous on Songs reopens the keyboard. With the wheel, turn to the end of a list, pause and turn again. On an empty list, just turn. Turning past the start of Songs or the end of Genres reopens the keyboard. Push Centre to open a result or hold Play/Pause for options.</p>
   </div>
 
   <div class="sec">
@@ -614,7 +615,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </div>
   <div class="sub">
   <h3>Long Songs</h3>
-  <p><b>Library → Long Songs</b> shows songs longer than 10 minutes, with their length. The first time, it measures songs without a length (“Measuring songs… n/N”). Cancel keeps the lengths. With <b>Scan Song Durations</b> on (<a href="#cfset">Cover Flow settings</a>), it measures the remaining songs in the background.</p>
+  <p><b>Library → Long Songs</b> shows songs longer than 10 minutes, longest first. It measures any missing lengths (“Measuring songs… n/N”). Cancel keeps the lengths already measured. With <b>Scan Song Durations</b> on (<a href="#cfset">Cover Flow settings</a>), measurement continues in the background after you leave the page. If you see “Not enough memory”, close the list and try again.</p>
   </div>
   <div class="sub">
   <h3>Folder</h3>
@@ -842,7 +843,8 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Shuffle</b> in the Play/Pause menu sets the order for the whole queue. In <b>View Queue</b>, hold Play/Pause on a song to play it next.</li>
   </ul>
   <p>With either control, <b>Previous</b> goes back through the songs you heard. <b>Next</b> retraces your steps. After 10 seconds Previous restarts the song first. Push it again to go back.</p>
-  <p>To return to an album after playing something else, hold Play/Pause on Now Playing and select <b>Restore Previous Queue</b>. Playback resumes at the same second, with the same shuffle order and upcoming songs. The Q2 remembers one previous queue of local music until you restore it, start another list or restart the Q2. If the Q2 is low on internal storage, it may skip saving a large queue. The new song still plays.</p>
+  <p>To return to an album after playing something else, hold Play/Pause on Now Playing and select <b>Restore Previous Queue</b>. Your song resumes at the same second with the same shuffle order and upcoming songs, even with <a href="#resume-skip">Memory Playback</a> off.</p>
+  <p>You can restore the last queue of local music once. Starting another list replaces it and restarting the Q2 clears it. If internal storage is low, the Q2 may skip saving a large queue. The new song still plays. If a restore fails, the current queue stays in place and you can try again.</p>
   <p><b>Save Queue as Playlist</b>, below <b>View Queue</b>, saves the whole queue of local songs in order as <b>Queue 1</b>, <b>Queue 2</b>, and so on under <b>Library → Playlists</b>. If the queue has more than 500 songs, it stays as it is and no playlist is created. The menu also sets <b>Shuffle</b>, <b>Repeat</b> and <b>Group by: Album / Folder</b>. Changes do not move the current song.</p>
   <table>
     <thead><tr><th>Shuffle</th><th>How the queue plays</th></tr></thead>
@@ -874,7 +876,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Albums</b> are the same as in Cover Flow (<a href="#tagging">Music tags</a>). With <b>Group by: Folder</b>, each folder is a group, and the menu shows Folder, not Album.</li>
     <li><b>Next Album</b> and <b>Previous Album</b> are at the top of the menu when Shuffle is Albums, or Albums and Songs.</li>
     <li>A play mode selected with the button on Now Playing clears these options, but not during Shuffle Albums or Folders.</li>
-    <li>With <a href="#resume-skip">Memory Playback</a> on, the Q2 restores your queue after a restart and skips missing files. With more than 999 songs, use <b>Play Next</b> or <b>Add to Queue</b> and it saves the edited queue, up to 65,536 songs. An unedited list that large resumes from its source.</li>
+    <li>With <a href="#resume-skip">Memory Playback</a> on, the Q2 restores the current queue after a restart and skips missing files. For lists over 999 songs, using <b>Play Next</b> or <b>Add to Queue</b> saves the edited queue, up to 65,536 songs. An unedited list that large resumes from its source.</li>
   </ul>
   </div>
 </section>
@@ -990,7 +992,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td>Memory Playback</td><td>At start-up, brings your queue back, paused: Track at the start of the song, Location where you stopped.</td></tr>
+      <tr><td>Memory Playback</td><td>Restores the current <a href="#queue">queue</a> after a restart, paused. Choose <b>Track</b> for the start of the song or <b>Location</b> for the point where you stopped.</td></tr>
       <tr><td>Resume Songs</td><td>Songs of this length or longer continue where you stopped, as podcasts do: 20 to 120 minutes, 30 by default, or Off.</td></tr>
       <tr><td>Folder Skip</td><td>On (default): at the end of a folder, playback continues into the next folder. Next or Previous at the ends also go to the next or previous folder. Library lists do not go to other folders.</td></tr>
       <tr><td>Album Skip</td><td>Off (default). On: at the end of an album, the next album in the same list plays. Shuffle, repeat or a changed queue stop this.</td></tr>
@@ -1604,7 +1606,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td>Sleep Timer</td><td>Shuts down the Q2 once, with or without playback. Tap a duration or push Centre to start it immediately. Choose 15 to 120 minutes in 15-minute steps. The wheel starts on your last choice, initially 30 minutes. For an exact time, choose <b>Custom</b>. Set the hours, push Centre, set the minutes and push Centre again or tap <b>Start</b>. Return cancels an edit. While the timer runs, <b>Power</b> shows the time left and opening Sleep Timer highlights <b>Off</b> so you can cancel it.</td></tr>
+      <tr><td>Sleep Timer</td><td>Shuts down the Q2 once, with or without playback. Tap a duration or push Centre to start. The list opens at your last choice, initially 30 minutes. Presets run from 15 to 120 minutes in 15-minute steps. For an exact time, choose <b>Custom</b>. Set the hours, push Centre, set the minutes and push Centre again or tap <b>Start</b>. Return cancels an edit. Your last custom time appears in order among the presets. While the timer runs, <b>Power</b> shows the time left and Sleep Timer opens on <b>Off</b> so you can cancel it.</td></tr>
       <tr><td>Standby</td><td>Choose <a href="#power">Auto-standby or Auto-shutdown</a> and how long to wait.</td></tr>
       <tr><td>Standby Limit</td><td>Off by default. Choose 1, 8, 12 or 24 h to shut down the Q2 after that long in Standby. Standby Limit needs Auto-standby. When Auto-standby is off, the row shows <b>Standby Limit: Standby Off</b>.</td></tr>
       <tr><td><a href="#charging">Battery &amp; Charging</a></td><td>Manage charging or check your battery history.</td></tr>
