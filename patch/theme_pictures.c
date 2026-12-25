@@ -202,11 +202,8 @@ static void tp_draw(widget_t *w, canvas_t *canvas, int k, int centre) {
 
 /* ringnav_paint_bg, the flat status bar after its fill: bar.png, its alpha over the fill. */
 void theme_pictures_bar(widget_t *bar, canvas_t *canvas) {
-    if (pod_value(POD_BLUR) || pod_value(POD_CF_BLUR)) {
-        widget_t *top = window_manager_get_top_window(window_manager());
-        unsigned *image = top == st.np_win ? playing_blur() : coverflow_blur(top);
-        if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
-    }
+    unsigned *image = bar_blur(st.np_win);
+    if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
     tp_draw(bar, canvas, PIC_BAR, 0);
 }
 int theme_pictures_has_select(widget_t *w) { return tp_pic(w, PIC_SELECT) != 0; }

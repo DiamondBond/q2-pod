@@ -1152,9 +1152,10 @@ static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
 /* cover_blur.c */
 enum { BLUR_LOCK, BLUR_PAGE, BLUR_HOME, BLUR_SHELF, BLUR_POPUP };
 #define BLUR_SHELF_H 208 /* first plain row at the foot of the shelf */
-void *coverflow_blur(widget_t *win);
+void *home_blur(widget_t *win);
+void *bar_blur(widget_t *playing);
 void *playing_blur(void);
-void blur_corners(canvas_t *canvas, void *image, int x, int y, int radius);
+int blur_circle(canvas_t *canvas, void *image, int x, int y, int size);
 unsigned cover_tone(unsigned avg);
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind);

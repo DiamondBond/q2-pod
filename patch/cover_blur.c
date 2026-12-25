@@ -112,19 +112,40 @@ void blur_draw(canvas_t *canvas, void *image, int x, int sy, int w, int h) {
     canvas_draw_image(canvas, image, src, dst);
 }
 
-/* Restore just the four corners of Halo's square image from the page behind it. */
-void blur_corners(canvas_t *canvas, void *image, int x, int y, int r) {
-    int ox = I(canvas, CANVAS_X), oy = I(canvas, CANVAS_Y);
-    if (x + ox < 0 || y + oy < 0 || x + ox + 2 * r > 375 || y + oy + 2 * r > 320) return;
-    for (int i = 0; i < r; ++i) {
-        int n = (arc_out(r, i) + 8) >> 4;
-        if (!n) break;
-        for (int k = 0; k < 4; ++k) {
-            int u = x + (k & 1 ? 2 * r - n : 0), v = y + (k & 2 ? 2 * r - 1 - i : i);
-            rect_t src = { u + ox, v + oy, n, 1 }, dst = { u, v, n, 1 };
-            canvas_draw_image(canvas, image, &src, &dst);
+/* Only the unrotated, native screen has these pixel coordinates and stride. */
+static unsigned *screen_pixels(canvas_t *canvas) {
+    void *lcd = P(canvas, CANVAS_LCD);
+    if (!lcd || I(lcd, LCD_W) != 375 || I(lcd, LCD_H) != 320 ||
+        I(lcd, LCD_FORMAT) != LCD_BGRA8888 || I(lcd, LCD_LINE_LENGTH) != 375 * 4)
+        return 0;
+    return P(lcd, LCD_OFFLINE_FB);
+}
+
+/* Keep Halo's inscribed circle. At pixel centres in half pixels, the one-pixel
+ * edge runs from squared radius (size - 1)^2 to (size + 1)^2. */
+int blur_circle(canvas_t *canvas, void *image, int x, int y, int size) {
+    if (!image) return 0;
+    unsigned *fb = screen_pixels(canvas);
+    int old[4], clip[4];
+    x += I(canvas, CANVAS_X);
+    y += I(canvas, CANVAS_Y);
+    if (!fb || x < 0 || y < 0 || x + size > 375 || y + size > 320) return 0;
+    if (!clip_within(canvas, old, clip, x, y, size, size)) return 1;
+    const unsigned *bg = (const unsigned *)bitmap_lock_buffer_for_read(image);
+    if (!bg) return 0;
+    int stride = (int)bitmap_get_line_length(image) / 4;
+    for (int j = clip[1]; j < clip[1] + clip[3]; ++j) {
+        int dy = 2 * (j - y) + 1 - size;
+        for (int i = clip[0]; i < clip[0] + clip[2]; ++i) {
+            int dx = 2 * (i - x) + 1 - size;
+            int a = dx * dx + dy * dy - (size - 1) * (size - 1);
+            if (a <= 0) continue;
+            unsigned *pixel = fb + j * 375 + i, c = bg[j * stride + i];
+            *pixel = a >= 4 * size ? c : 0xff000000u | mix(*pixel, c, a, 4 * size);
         }
     }
+    bitmap_unlock_buffer(image);
+    return 1;
 }
 
 /* One snapshot per dialog. Never sample the previous paint of the dialog itself.
@@ -142,17 +163,15 @@ static int panel_gone(void *ctx, event_t *event) {
 int popup_blur(widget_t *w, canvas_t *canvas, const rect_t *r, int radius) {
     if (!pod_value(POD_BLUR) || !pod_value(POD_POPUP_BLUR)) return 0;
     if (!owner) {
-        void *lcd = P(canvas, CANVAS_LCD);
+        unsigned *fb = screen_pixels(canvas);
         int x = r->x + I(canvas, CANVAS_X), y = r->y + I(canvas, CANVAS_Y);
-        if (!lcd || I(lcd, LCD_W) != 375 || I(lcd, LCD_H) != 320 ||
-            I(lcd, LCD_FORMAT) != LCD_BGRA8888 || I(lcd, LCD_LINE_LENGTH) != 375 * 4 ||
-            !P(lcd, LCD_OFFLINE_FB) || x < 0 || y < 0 || r->w < 2 * radius || r->h < 2 * radius ||
-            x + r->w > 375 || y + r->h > 320 || !widget_on(w, EVT_DESTROY, panel_gone, w))
+        if (!fb || x < 0 || y < 0 || r->w < 2 * radius || r->h < 2 * radius || x + r->w > 375 ||
+            y + r->h > 320 || !widget_on(w, EVT_DESTROY, panel_gone, w))
             return 0;
         owner = w;
         static const unsigned char bgra[] = { 2, 1, 0 };
-        const unsigned char *fb = P(lcd, LCD_OFFLINE_FB);
-        cover_blur(&panel, fb + (y * 375 + x) * 4, bgra, r->w, r->h, 375 * 4, BLUR_POPUP);
+        cover_blur(&panel, (const unsigned char *)(fb + y * 375 + x), bgra, r->w, r->h, 375 * 4,
+                   BLUR_POPUP);
     }
     unsigned *b = panel;
     if (w != owner || !b || (int)b[0] != r->w || (int)b[1] != r->h) return 0;

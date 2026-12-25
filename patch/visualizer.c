@@ -515,9 +515,9 @@ static void meters(vgcanvas_t *vg, canvas_t *canvas, unsigned tone, unsigned now
 
 /* Apple's radial spectrum: VIS_HALO bars, mirrored left and right, radiating from Now Playing's art
  * in a circle, turning slowly, with the bass pulsing the ring. */
-static void halo(vgcanvas_t *vg, unsigned tone) {
+static void halo(vgcanvas_t *vg, unsigned tone, int rounded) {
     float cx = vz.w / 2.0f, cy = VIS_H / 2.0f, art = VIS_ART / 2.0f, r0 = art + 7 + 5 * vz.bass;
-    if (!playing_blur()) {
+    if (!rounded) {
         vgcanvas_set_line_width(vg, art * 0.42f + 2); /* round the art: black over its corners */
         vgcanvas_begin_path(vg);
         vgcanvas_arc(vg, cx, cy, art * 1.21f + 1, 0, TAU, 0);
@@ -697,9 +697,8 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
     I(canvas, CANVAS_X) +=
         x; /* the slide area's origin, for the vector drawing and the text alike */
     I(canvas, CANVAS_Y) += y;
-    if (vz.style == HALO && playing_blur())
-        blur_corners(canvas, playing_blur(), (vz.w - VIS_ART) / 2, (VIS_H - VIS_ART) / 2,
-                     VIS_ART / 2);
+    int rounded = vz.style == HALO && blur_circle(canvas, playing_blur(), (vz.w - VIS_ART) / 2,
+                                                  (VIS_H - VIS_ART) / 2, VIS_ART);
     vgcanvas_t *vg = canvas_get_vgcanvas(canvas);
     unsigned tone = accent_tone(2), now = time_now_ms(); /* 2: TONE_LIGHT (navigation.h) */
     if (vg) {
@@ -712,7 +711,7 @@ void visualizer_paint(widget_t *w, canvas_t *canvas) {
         else if (vz.style == METERS)
             meters(vg, canvas, tone, now);
         else if (vz.style == HALO)
-            halo(vg, tone);
+            halo(vg, tone, rounded);
         else if (vz.style == PULSAR)
             pulsar(vg, tone);
         else

@@ -415,6 +415,7 @@ unsigned stops_row(const stops_t *s, int j, int h) __attribute__((pure));
 extern int sr_setting;
 int bar_rate_stale(void);
 void bar_rate_room(int used);
+int bar_clock_end(int split);
 void bar_rate_paint(widget_t *bar, canvas_t *canvas);
 void clock_text(widget_t *label, int negative, int t);
 widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_t *), void *ctx);

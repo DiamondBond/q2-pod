@@ -152,10 +152,16 @@ static const char *const pane_icons[] = { "classic_light_note",        "classic_
                                           "classic_light_icon_gear" };
 static int pane_covers(void) { return home.kind <= PANE_LIBRARY && !home.pane; }
 /* Continue a visible cover up behind the status bar, never over another page. */
-void *coverflow_blur(widget_t *win) {
-    if (win == cf.page && cf.screen == COVERS && fx.blurred) return fx.blur;
+void *home_blur(widget_t *win) {
     return win == home.win && home.blur && pane_covers() && widget_get_visible(home.art) ? home.blur
                                                                                          : 0;
+}
+void *bar_blur(widget_t *playing) {
+    if (!playing_blur() && !fx.blurred && !home.blur) return 0;
+    widget_t *win = window_manager_get_top_window(window_manager());
+    if (win == playing) return playing_blur();
+    if (win == cf.page && cf.screen == COVERS && fx.blurred) return fx.blur;
+    return home_blur(win);
 }
 /* A row's image: the theme's, or in the flat look the flat family's (tools/art.py flat_pane_*), the
  * ink's (_l) on the light half's pane; a flat pane that doesn't follow the rows shows the note. */
