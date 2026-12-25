@@ -323,6 +323,9 @@ static int listed(const struct dirent *e) {
 }
 
 int startup_offered(void) {
+    /* Default can remove a pick after its card file has gone. */
+    char slot = mark_slot(0);
+    if (slot == 'a' || slot == 'b') return 1;
     int found = 0;
     void *d = opendir(SP_DIR);
     for (struct dirent *e; d && !found && (e = readdir(d));) found = listed(e);

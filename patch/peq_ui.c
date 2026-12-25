@@ -58,11 +58,14 @@ static int eq_edit(eq_state *s) {
 
 /* Every EQ change goes through here: s saved, the stock switch's config key (boot instantiates
  * the filter only when it is set) written when on/off changes, and the player told. */
-static int eq_commit(eq_state *s) {
-    if (!eq_save(s)) return 0;
+static void eq_notify(const eq_state *s) {
     int on = s->mode != EQ_OFF;
     if (on != g_equalizer_flag) write_int_config(on, "PLAYSET", "EQFLAG");
     peq_stock_eq(1);
+}
+static int eq_commit(eq_state *s) {
+    if (!eq_save(s)) return 0;
+    eq_notify(s);
     return 1;
 }
 
@@ -158,26 +161,57 @@ static struct {
  * output keeps what plays. An open EQ page follows it (page_load). owner is on disk so an edit just
  * before power-off still goes to the right output. */
 static char eq_owner[20] __attribute__((section(".scratch")));
+#define OWNER EQ_OUTPUTS "/owner"
+#define OWNER_NEXT OWNER ".next"
+#define ACTIVE_NEXT PEQ_ACTIVE ".next"
 static void eq_slot(char *path, unsigned n, const char *key) {
     snprintf(path, n, EQ_OUTPUTS "/%s", key);
 }
-static void owner_set(const char *key) {
+/* Stage both records before replacing PEQ_ACTIVE. Its rename is the commit: with ACTIVE_NEXT
+ * still there the old owner stands, without it OWNER_NEXT names what plays, even after an edit.
+ * Finish or discard the pair before filing another output, including on the first pass at boot. */
+static int owner_finish(void) {
+    if (access(OWNER_NEXT, 0)) return *__errno_location() == 2;
+    if (!access(ACTIVE_NEXT, 0)) {
+        if (unlink(OWNER_NEXT)) return 0;
+        unlink(ACTIVE_NEXT);
+        return 1;
+    }
+    return *__errno_location() == 2 && !rename(OWNER_NEXT, OWNER);
+}
+static int owner_set(const char *key, const eq_state *change) {
     char file[sizeof eq_owner] = { 0 };
     snprintf(file, sizeof file, "%s", key);
-    memcpy(eq_owner, file, sizeof file);
     mkdir(EQ_OUTPUTS, 0700);
-    peq_save_file(EQ_OUTPUTS "/owner", "Q2OWNER", file, sizeof file);
+    if (change && !eq_save_to(ACTIVE_NEXT, change)) return 0;
+    if (!peq_save_file(change ? OWNER_NEXT : OWNER, "Q2OWNER", file, sizeof file)) {
+        if (change) unlink(ACTIVE_NEXT);
+        return 0;
+    }
+    if (change && rename(ACTIVE_NEXT, PEQ_ACTIVE)) {
+        if (!owner_finish()) eq_owner[0] = 0;
+        return 0;
+    }
+    if (change && rename(OWNER_NEXT, OWNER))
+        eq_owner[0] = 0; /* owner_read will retry before using the old name */
+    else
+        memcpy(eq_owner, file, sizeof file);
+    return 1;
 }
-static void owner_read(void) {
+static int owner_read(void) {
+    if (eq_owner[0]) return 1;
+    if (!owner_finish()) return 0;
     struct {
         char magic[8], key[sizeof eq_owner];
     } file = { { 0 }, { 0 } };
-    void *f = fopen(EQ_OUTPUTS "/owner", "rb");
-    if (!f) return;
+    void *f = fopen(OWNER, "rb");
+    if (!f) return *__errno_location() == 2;
     unsigned n = fread(&file, 1, sizeof file, f);
-    fclose(f);
+    int bad = ferror(f);
+    if (fclose(f) || bad) return 0;
     if (n == sizeof file && !memcmp(file.magic, "Q2OWNER", 8) && !file.key[sizeof file.key - 1])
         memcpy(eq_owner, file.key, sizeof eq_owner);
+    return 1;
 }
 /* Bluetooth slots kept, a MAC's 17 characters naming them. */
 static int eq_devices(void) {
@@ -192,7 +226,7 @@ static int eq_devices(void) {
 /* The bar's message as the EQ page opens: which output's EQ this is. */
 static const char *eq_output_caption(void) {
     if (!pod_value(POD_EQ_OUTPUT)) return 0;
-    if (!eq_owner[0]) owner_read();
+    owner_read();
     return !eq_owner[0]                 ? 0
            : !strcmp(eq_owner, "3.5mm") ? tr("EQ for 3.5 mm")
            : !strcmp(eq_owner, "4.4mm") ? tr("EQ for 4.4 mm")
@@ -218,9 +252,9 @@ static int eq_file(eq_state *now) {
  * can't hold unsaved gains here: the row is on Advanced, and tab_to won't leave them behind. */
 void eq_output_forget(void) {
     eq_state now;
-    if (!eq_owner[0]) owner_read();
-    eq_file(&now);
-    unlink(EQ_OUTPUTS "/owner");
+    if (owner_read()) eq_file(&now);
+    unlink(OWNER_NEXT);
+    unlink(OWNER);
     eq_owner[0] = 0;
 }
 static void e3_done(void);
@@ -231,8 +265,7 @@ static int render(const void *unused);
  * output's EQ plays until it closes; the rebuild would have to keep the typing to do better. */
 void eq_output(const char *key) {
     if (ui.edit) return;
-    if (!eq_owner[0]) owner_read();
-    if (!strcmp(key, eq_owner)) return;
+    if (!owner_read() || !strcmp(key, eq_owner)) return;
     eq_state now, next;
     char to[256];
     static unsigned fails __attribute__((section(".scratch"))); /* a slot's reads, in a row */
@@ -247,13 +280,9 @@ void eq_output(const char *key) {
     if (slot < 0) next = now;
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
-    if (memcmp(&next, &now, sizeof next) &&
-        !(now.mode == EQ_OFF && next.mode == EQ_OFF ? eq_save(&next) : eq_commit(&next)))
-        return;
-    /* ponytail: power lost before owner is saved files the new output's EQ under the old one, once.
-     * A failed save is the same at the next boot; RAM moves on either way, as staying would file
-     * the new EQ over the old slot at the next pass. */
-    owner_set(key);
+    int changed = memcmp(&next, &now, sizeof next);
+    if (!owner_set(key, changed ? &next : 0)) return;
+    if (changed && (now.mode != EQ_OFF || next.mode != EQ_OFF)) eq_notify(&next);
     last_eq = next.mode;
     if (ui.page) {
         page_load();

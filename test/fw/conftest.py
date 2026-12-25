@@ -351,6 +351,7 @@ class Deques:
         fw.mock('fw_deque_size', lambda q, *_: len(self[q]))
         fw.mock('fw_deque_at', lambda q, i, *_: self[q][i])
         fw.mock('fw__deque_push_back', lambda q, v, *_: self[q].append(v))
+        fw.mock('fw__deque_push_front', lambda q, v, *_: self[q].insert(0, v))
         fw.mock('fw_deque_pop_back', lambda q, *_: self[q].pop() and 0)
         fw.mock('fw_deque_clear', lambda q, *_: self[q].clear())
         fw.mock('fw_deque_assign', lambda q, other, *_: self.assign(q, other))

@@ -6,16 +6,22 @@
 
 /* Write the whole buffer to tmp, sync it, then rename it over path. A write that fails takes tmp
  * away: on a full flash, what it got written would keep the space from every later save. */
+int blob_finish(const char *path, const char *tmp, void *f, int ok) {
+    if (fflush(f) || fsync(fileno(f))) ok = 0;
+    if (fclose(f)) ok = 0;
+    if (!tmp) return 0; /* language.c copy_buf renames an empty one itself */
+    if (ok && !rename(tmp, path)) return 1;
+    unlink(tmp);
+    return 0;
+}
 int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write) {
     void *f = fopen(write ? tmp : path, write ? "wb" : "rb");
     if (!f) return 0;
-    int ok = write ? fwrite(buf, size, 1, f) == 1 : fread(buf, size, 1, f) == 1;
-    if (write && (fflush(f) || fsync(fileno(f)))) ok = 0;
+    if (write) return blob_finish(path, size ? tmp : 0, f, fwrite(buf, size, 1, f) == 1);
+    int ok = fread(buf, size, 1, f) == 1;
     if (fclose(f)) ok = 0;
-    if (!write && !ok) memset(buf, 0, size);
-    if (!write || (ok && !rename(tmp, path))) return ok;
-    if (size) unlink(tmp); /* language.c copy_buf renames an empty one itself */
-    return 0;
+    if (!ok) memset(buf, 0, size);
+    return ok;
 }
 
 /* A table kept whole in path (play counts, saved places, ratings) read into buf: 1 with what the

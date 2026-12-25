@@ -1228,14 +1228,22 @@ def test_a_clip_of_exactly_1_mb_is_taken(fw):
 @pytest.mark.parametrize('names, shown', [([], False), (['old.gif', 'notes.txt'], False), (['.hidden.jpg'], False),
                                           (['folder.mp4/'], False), (['wave.mp4'], True), (['pic.JPEG'], True),
                                           (['star.jpg'], True), (['sky.PNG'], True)])
-def test_startup_screen_requires_a_visible_picture_or_clip_on_the_card(fw, names, shown):
-    Startup(fw, names, {BOOT_PICK: b'a\nwave.mp4', **copied('a')})
+def test_startup_screen_without_a_pick_requires_a_visible_picture_or_clip(fw, names, shown):
+    Startup(fw, names, {})
     assert ('Startup Screen' in titles(appearance(fw, Ui(fw)).view())) is shown
 
 
-def test_no_bootanimations_folder_hides_startup_screen_even_with_a_saved_pick(fw):
-    Startup(fw, ['wave.mp4'], {BOOT_PICK: b'a\nwave.mp4', **copied('a')})
-    fw.mock('fw_opendir', lambda *_: 0)
+@pytest.mark.parametrize('folder', [True, False])
+@pytest.mark.parametrize('name, files', [('sky.jpg', picture('a')), ('wave.mp4', copied('a'))])
+def test_default_is_still_available_after_removing_the_startup_file(fw, folder, name, files):
+    start = Startup(fw, [], {BOOT_PICK: b'a\n' + name.encode(), **files})
+    if not folder:
+        fw.mock('fw_opendir', lambda *_: 0)
+    ui = Ui(fw)
+    page = start.page(ui)
+    assert picks(page.view()) == [('Default', 'unselect')]
+    start.pick(ui, page, 'Default')
+    assert start.back and not start.files
     assert 'Startup Screen' not in titles(appearance(fw, Ui(fw)).view())
 
 

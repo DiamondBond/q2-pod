@@ -50,7 +50,7 @@ void *songs_by_path(const char *const *paths, unsigned n) {
 /* The same for the rows of n ids that are the Library's music (MUSIC_WHERE, its scope token
  * expanded here as library_query would, and without memory for that the whole library), a rowid
  * lookup each, in getAllMusic(3)'s order: its walk of songtable_time_create, equal stamps by id. */
-void *songs_by_id(const unsigned *ids, unsigned n) { /* and albumskip.c's */
+static void *id_rows(const unsigned *ids, unsigned n, int scoped) {
     static const char head[] = "select * from songtable not indexed where id in (";
     static const char tail[] = ") and " MUSIC_WHERE " order by time_create desc,id";
     unsigned size = sizeof head + sizeof tail + 11 * n, at = sizeof head - 1;
@@ -59,8 +59,11 @@ void *songs_by_id(const unsigned *ids, unsigned n) { /* and albumskip.c's */
     memcpy(sql, head, at);
     for (unsigned i = 0; i < n; ++i) /* 10 digits and a comma at most */
         at += (unsigned)tk_snprintf(sql + at, size - at, i ? ",%u" : "%u", ids[i]);
-    memcpy(sql + at, tail, sizeof tail);
-    char *expanded = library_scope_query(sql);
+    if (scoped)
+        memcpy(sql + at, tail, sizeof tail);
+    else
+        sql[at] = ')';
+    char *expanded = scoped ? library_scope_query(sql) : 0;
     int count;
     void *out = staged(path_query, expanded ? expanded : sql, &count);
     if (count < 0) ++library_failed; /* path_query bypasses the hook that counts failed reads */
@@ -68,6 +71,9 @@ void *songs_by_id(const unsigned *ids, unsigned n) { /* and albumskip.c's */
     free(sql);
     return out;
 }
+void *songs_by_id(const unsigned *ids, unsigned n) { return id_rows(ids, n, 1); }
+/* Like songs_by_path, a restored queue includes songs outside the current Library scope. */
+void *resume_by_id(const unsigned *ids, unsigned n) { return id_rows(ids, n, 0); }
 
 /* Collection Shuffle is Shuffle Songs over the collection. */
 int shuffle_play(void *all) {
@@ -83,10 +89,12 @@ int shuffle_play(void *all) {
         }
         if (check_forbid_play_no_headset(0)) return size;
         unsigned loads = playback_loads;
+        playback_pick_begin();
         int mode = playback_unshuffle();
         playback_clear(); /* stock Shuffle keeps Shuffle Albums/Folders otherwise */
         config_playmode(2, 1);
         play_folder(all, at, 0xf001);
+        playback_pick_end();
         /* Now Playing checks Require Output again. Without a load this is still the old queue. */
         if (playback_loads == loads)
             config_playmode(mode, 1);

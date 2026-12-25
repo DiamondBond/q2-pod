@@ -151,7 +151,7 @@ LIBC = {
     'deque_init_copy': ('void', 'void *, const void *'), 'deque_size': ('unsigned', 'const void *'),
     'deque_at': ('void *', 'const void *, unsigned'), '_deque_push_back': ('void', 'void *, ...'),
     'deque_assign': ('void', 'void *, const void *'), 'deque_clear': ('void', 'void *'),
-    'deque_pop_back': ('void', 'void *'),
+    'deque_pop_back': ('void', 'void *'), '_deque_push_front': ('void', 'void *, ...'),
     'deque_destroy': ('void', 'void *'), 'send': ('int', 'int, const void *, unsigned, int'),
     # libcstl's seven-word iterators are returned through the first argument on o32.
     'deque_begin': ('void', 'void *, const void *'), 'deque_end': ('void', 'void *, const void *'),

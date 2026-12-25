@@ -735,6 +735,7 @@ void coverflow_letter_hold(widget_t *w, unsigned letter);
 #define CF_YEAR 0x80000000u
 /* persistence.c: whole files and fixed-size tables. */
 int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write);
+int blob_finish(const char *path, const char *tmp, void *f, int ok);
 int blob_load(const char *path, void *buf, unsigned size, unsigned *fails);
 #define BLOB_IO(file, buf, write) blob_io(file, file ".tmp", &(buf), sizeof(buf), write)
 /* card_theme.c: 1 when path holds these n bytes, read at most max */

@@ -23,6 +23,10 @@ int shuffle_forced(void);       /* navigation.c: a Play next stock Shuffle goes 
 unsigned playback_upcoming(unsigned *out, unsigned max); /* Up Next: queue indices, in play order */
 /* Play Next / Add: the tracks land at pos+1 (next) or the end; returns that index */
 unsigned playback_queue_insert(void *queue, void *add, int next);
+void playback_added(void); /* also when an empty queue takes its first songs */
+void playback_pick_begin(void), playback_pick_end(void); /* also around a new shuffle's redraw */
+int playback_has_previous(void), playback_restore_previous(void);
+void queue_force(int at); /* queue_menu.c: stock Shuffle's Play Next, -1 clears it */
 void playback_insert(unsigned at, unsigned n, int next); /* the advanced part alone */
 int playback_queue_remove(unsigned at); /* a row out, not the playing one; 0 when none goes */
 int playback_move(unsigned from); /* Up Next's hold: from plays next; its new index, else -1 */
