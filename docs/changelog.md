@@ -28,6 +28,7 @@
     - If you turn the volume down while a radio station loads, the new level takes effect when playback starts, even if Bluetooth or USB connects slowly.
     - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio. This prevents hiss during a pause and a pop when playback resumes.
     - **Mono Audio** and **Swap L/R** work again after you return from an app that replaces the player, such as Rockbox.
+    - In the **DSP Panel**, hold **Smart Width** to change the **Stereo Width**.
     - Holding **Return** closes the **DSP Panel** first, so the volume returns to normal with **EQ** off.
   - **Other Fixes**
     - If the Q2 refuses a firmware update, for example because `update.tar` is missing, it no longer restarts a minute after its next Standby.
