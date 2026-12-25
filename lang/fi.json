@@ -22,7 +22,7 @@
   "wheel": "Valintakiekko",
   "wheelText": "Mitä nopeammin pyörität kiekkoa, sitä nopeammin luettelo liikkuu. Valikot muistavat paikkasi. Palaa toistonäkymään pitämällä paluupainiketta painettuna. Kirjoittamiseen on englannin lisäksi 35 näppäinasettelua.",
   "eq": "Taajuuskorjain ja stereoääni",
-  "eqText": "Säädä jopa 30 parametrista taajuuskaistaa tai tuo AutoEQ- ja APO-asetuksia. Voit tallentaa vahvistuksen, kanavien ristiinsyötön, stereoleveyden ja {2} -asetuksen jokaiseen {1:kuulokeprofiiliin}. Valittavana on myös viisi {3:digitaalisuodatinta}, mukaan lukien NOS.",
+  "eqText": "Säädä jopa 30 parametrista taajuuskaistaa tai tuo AutoEQ- ja APO-asetuksia. Voit tallentaa vahvistuksen ja kanavien ristiinsyötön jokaiseen {1:kuulokeprofiiliin}. Kokeile versiossa 2.1.0 {2} -toimintoa Smart Width käytössä ja säädä stereoleveydeksi 105–115 %. Vertaa Dynamics-asetuksen tasoja Low ja High. Valittavana on myös viisi {3:digitaalisuodatinta}, mukaan lukien NOS.",
   "lyrics": "Sanoitukset ja kannet",
   "lyricsText": "Tahdistetut {1}-sanoitukset näkyvät toistonäkymässä tai koko näytöllä. Q2 voi ladata levynkansia ja sanoituksia.",
   "library": "Kirjastosi",

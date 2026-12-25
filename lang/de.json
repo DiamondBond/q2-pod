@@ -22,7 +22,7 @@
   "wheel": "Das Rad",
   "wheelText": "Je schneller du drehst, desto schneller scrollst du. Menüs merken sich deine Position. Halte die Zurück-Taste gedrückt, um zur Wiedergabe zu gelangen. Zum Tippen stehen Englisch und 35 weitere Tastaturbelegungen zur Auswahl.",
   "eq": "EQ und Stereoklang",
-  "eqText": "Stell bis zu 30 parametrische EQ-Bänder ein oder importiere AutoEQ- und APO-Profile. Jedes {1:Kopfhörerprofil} kann Verstärkung, Crossfeed, Stereobreite und {2} speichern. Dazu kommen fünf {3:Digitalfilter}, darunter NOS.",
+  "eqText": "Stell bis zu 30 parametrische EQ-Bänder ein oder importiere AutoEQ- und APO-Profile. Jedes {1:Kopfhörerprofil} kann Verstärkung und Crossfeed speichern. Probiere in 2.1.0 {2} mit aktiviertem Smart Width und 105–115 % Stereobreite aus. Vergleiche unter Dynamics die Stufen Low und High. Dazu kommen fünf {3:Digitalfilter}, darunter NOS.",
   "lyrics": "Songtexte und Cover",
   "lyricsText": "Synchronisierte Songtexte im Format {1} erscheinen auf dem Wiedergabebildschirm oder im Vollbild. Der Q2 kann Cover und Songtexte herunterladen.",
   "library": "Deine Bibliothek",

@@ -22,7 +22,7 @@
   "wheel": "Het wiel",
   "wheelText": "Hoe sneller je draait, hoe sneller de lijst schuift. Menu’s onthouden waar je was. Houd Terug ingedrukt om naar het huidige nummer te gaan. Je kunt ook typen met het wiel, met de Engelse of 35 andere toetsenbordindelingen.",
   "eq": "EQ en stereogeluid",
-  "eqText": "Stel tot 30 parametrische EQ-banden in of importeer AutoEQ- en APO-profielen. Elk {1:hoofdtelefoonprofiel} kan de versterking, crossfeed, stereobreedte en {2} onthouden. Er zijn ook vijf {3:digitale filters}, waaronder NOS.",
+  "eqText": "Stel tot 30 parametrische EQ-banden in of importeer AutoEQ- en APO-profielen. Elk {1:hoofdtelefoonprofiel} kan de versterking en crossfeed onthouden. Probeer in versie 2.1.0 {2} met Smart Width aan en een stereobreedte van 105–115%. Vergelijk Low en High bij Dynamics. Er zijn ook vijf {3:digitale filters}, waaronder NOS.",
   "lyrics": "Songteksten en hoezen",
   "lyricsText": "Bekijk gesynchroniseerde {1}-teksten op het afspeelscherm of op het volledige scherm. De Q2 kan hoezen en songteksten downloaden.",
   "library": "Je bibliotheek",

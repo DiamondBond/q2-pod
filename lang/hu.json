@@ -22,7 +22,7 @@
   "wheel": "A tárcsa",
   "wheelText": "Minél gyorsabban forgatod, annál gyorsabban gördül a lista. A menük megjegyzik, hol jártál. A Vissza gombot nyomva tartva a lejátszási képernyőre jutsz. A tárcsával gépelhetsz is angol és 35 további billentyűzetkiosztással.",
   "eq": "Hangszínszabályzó és sztereó hang",
-  "eqText": "Állíts be akár 30 parametrikus EQ-sávot, vagy importálj AutoEQ- és APO-beállításokat. Minden {1:fejhallgatóprofil} külön tárolhatja az erősítést, a csatornák keverését, a sztereó szélességet és a {2} beállítását. Öt {3:digitális szűrő} is választható, köztük a NOS.",
+  "eqText": "Állíts be akár 30 parametrikus EQ-sávot, vagy importálj AutoEQ- és APO-beállításokat. Minden {1:fejhallgatóprofil} külön tárolhatja az erősítést és a csatornák keverését. A 2.1.0-s verzióban próbáld ki a {2} funkciót bekapcsolt Smart Width mellett, 105–115%-os sztereó szélességgel. Hasonlítsd össze a Dynamics Low és High fokozatát. Öt {3:digitális szűrő} is választható, köztük a NOS.",
   "lyrics": "Dalszövegek és borítók",
   "lyricsText": "Az időzített {1} dalszövegek a lejátszási képernyőn vagy teljes képernyőn jelennek meg. A Q2 borítókat és dalszövegeket is le tud tölteni.",
   "library": "Zenekönyvtár",

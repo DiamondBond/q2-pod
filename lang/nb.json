@@ -22,7 +22,7 @@
   "wheel": "Hjulet",
   "wheelText": "Jo raskere du dreier hjulet, desto raskere ruller listen. Menyene husker hvor du var. Hold inne Tilbake for å gå til Spilles nå. Du kan også skrive med hjulet på engelsk eller med 35 andre tastaturoppsett.",
   "eq": "EQ og stereolyd",
-  "eqText": "Juster opptil 30 parametriske EQ-bånd eller importer oppsett fra AutoEQ og APO. Hver {1:hodetelefonprofil} kan lagre forsterkning, crossfeed, stereobredde og {2}. Det finnes også fem {3:digitale filtre}, inkludert NOS.",
+  "eqText": "Juster opptil 30 parametriske EQ-bånd eller importer oppsett fra AutoEQ og APO. Hver {1:hodetelefonprofil} kan lagre forsterkning og crossfeed. I versjon 2.1.0 kan du prøve {2} med Smart Width på og en stereobredde på 105–115 %. Sammenlign Low og High under Dynamics. Det finnes også fem {3:digitale filtre}, inkludert NOS.",
   "lyrics": "Sangtekster og omslag",
   "lyricsText": "Synkroniserte sangtekster i {1}-format vises på avspillingsskjermen eller i fullskjerm. Q2 kan laste ned omslag og tekster.",
   "library": "Biblioteket ditt",

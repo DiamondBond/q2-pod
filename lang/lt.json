@@ -22,7 +22,7 @@
   "wheel": "Ratukas",
   "wheelText": "Kuo greičiau sukate, tuo greičiau slenka sąrašas. Meniu įsimena jūsų vietą. Palaikykite grįžimo mygtuką, kad atvertumėte atkūrimo ekraną. Ratuku taip pat galite rašyti naudodami anglišką arba dar 35 klaviatūros išdėstymus.",
   "eq": "Glodintuvas ir stereogarsas",
-  "eqText": "Reguliuokite iki 30 parametrinio glodintuvo juostų arba importuokite „AutoEQ“ ir APO nuostatas. Kiekviename {1:ausinių profilyje} galima įrašyti stiprinimą, kanalų maišymą, stereogarso plotį ir „{2}“. Taip pat galima rinktis iš penkių {3:skaitmeninių filtrų}, įskaitant NOS.",
+  "eqText": "Reguliuokite iki 30 parametrinio glodintuvo juostų arba importuokite „AutoEQ“ ir APO nuostatas. Kiekviename {1:ausinių profilyje} galima įrašyti stiprinimą ir kanalų maišymą. 2.1.0 versijoje išbandykite „{2}“ įjungę „Smart Width“ ir nustatę 105–115 % stereogarso plotį. Palyginkite „Dynamics“ lygius „Low“ ir „High“. Taip pat galima rinktis iš penkių {3:skaitmeninių filtrų}, įskaitant NOS.",
   "lyrics": "Dainų tekstai ir viršeliai",
   "lyricsText": "Sinchronizuoti {1} formato tekstai matomi atkūrimo ekrane arba per visą ekraną. Q2 gali atsisiųsti viršelius ir dainų tekstus.",
   "library": "Jūsų biblioteka",

@@ -22,7 +22,7 @@
   "wheel": "La roda",
   "wheelText": "Com més de pressa gires la roda, més ràpid es desplaça la llista. Els menús recorden la posició. Mantén premut Enrere per tornar a la reproducció. També pots escriure amb la roda en anglès o amb 35 distribucions de teclat més.",
   "eq": "Equalitzador i so estèreo",
-  "eqText": "Ajusta fins a 30 bandes d’equalització paramètrica o importa perfils d’AutoEQ i APO. Cada {1:perfil d’auriculars} permet desar el guany, la mescla de canals, l’amplada estèreo i {2}. També hi ha cinc {3:filtres digitals}, inclòs NOS.",
+  "eqText": "Ajusta fins a 30 bandes d’equalització paramètrica o importa perfils d’AutoEQ i APO. Cada {1:perfil d’auriculars} permet desar el guany i la mescla de canals. A la versió 2.1.0, prova {2} amb Smart Width activat i l’amplada estèreo al 105–115%. Compara els nivells Low i High de Dynamics. També hi ha cinc {3:filtres digitals}, inclòs NOS.",
   "lyrics": "Lletres i portades",
   "lyricsText": "Les lletres sincronitzades en format {1} apareixen a la pantalla de reproducció o a pantalla completa. El Q2 pot baixar portades i lletres.",
   "library": "La teva biblioteca",

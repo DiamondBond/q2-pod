@@ -22,7 +22,7 @@
   "wheel": "La ghiera",
   "wheelText": "Più veloce giri la ghiera, più veloce scorre l’elenco. I menu ricordano la posizione. Tieni premuto Indietro per tornare alla riproduzione. Puoi anche scrivere con la ghiera in inglese o con altri 35 layout di tastiera.",
   "eq": "EQ e suono stereo",
-  "eqText": "Regola fino a 30 bande di EQ parametrico o importa preset AutoEQ e APO. Ogni {1:preset per cuffie} può memorizzare guadagno, crossfeed, ampiezza stereo e {2}. Sono disponibili anche cinque {3:filtri digitali}, incluso NOS.",
+  "eqText": "Regola fino a 30 bande di EQ parametrico o importa preset AutoEQ e APO. Ogni {1:preset per cuffie} può memorizzare guadagno e crossfeed. Nella versione 2.1.0, prova {2} con Smart Width attivo e ampiezza stereo al 105–115%. Confronta i livelli Low e High di Dynamics. Sono disponibili anche cinque {3:filtri digitali}, incluso NOS.",
   "lyrics": "Testi e copertine",
   "lyricsText": "I testi sincronizzati in formato {1} appaiono nella schermata di riproduzione o a schermo intero. Il Q2 può scaricare copertine e testi.",
   "library": "La tua libreria",

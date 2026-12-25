@@ -22,7 +22,7 @@
   "wheel": "Kolesce",
   "wheelText": "Hitreje kot vrtite kolesce, hitreje se pomika seznam. Meniji si zapomnijo položaj. Pridržite Nazaj za vrnitev na zaslon predvajanja. S kolescem lahko tudi pišete v angleški in 35 drugih razporeditvah tipk.",
   "eq": "Izenačevalnik in stereo zvok",
-  "eqText": "Prilagodite do 30 pasov parametričnega izenačevalnika ali uvozite prednastavitve AutoEQ in APO. Vsak {1:profil slušalk} lahko shrani ojačanje, mešanje kanalov, širino stereo zvoka in {2}. Na voljo je tudi pet {3:digitalnih filtrov}, vključno z NOS.",
+  "eqText": "Prilagodite do 30 pasov parametričnega izenačevalnika ali uvozite prednastavitve AutoEQ in APO. Vsak {1:profil slušalk} lahko shrani ojačanje in mešanje kanalov. V različici 2.1.0 preizkusite {2} z vklopljeno funkcijo Smart Width in širino stereo zvoka 105–115 %. Primerjajte ravni Low in High pri nastavitvi Dynamics. Na voljo je tudi pet {3:digitalnih filtrov}, vključno z NOS.",
   "lyrics": "Besedila in naslovnice",
   "lyricsText": "Časovno usklajena besedila v obliki {1} se prikažejo med predvajanjem ali čez ves zaslon. Q2 lahko prenese naslovnice in besedila.",
   "library": "Vaša knjižnica",
