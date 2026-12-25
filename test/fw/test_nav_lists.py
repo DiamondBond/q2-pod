@@ -406,10 +406,10 @@ def test_a_ring_list_bumps_at_its_end_and_wraps_after_a_pause(fw, ui):
     assert page.selected == 29  # the first detent past the end bumps
     (bump,) = ui.due('fx_expire')
     assert ui.timers[bump][2] == O['BUMP_MS']
-    key(fw, ui, KEY_NEXT, ui.now + O['EDGE_PAUSE_MS'] - 1)
-    assert page.selected == 29  # a spin hard-stops at the end
-    key(fw, ui, KEY_NEXT, ui.now + O['EDGE_PAUSE_MS'])
-    assert page.selected == 0 and page.offset == 0  # a detent after a pause carries over
+    key(fw, ui, KEY_NEXT, ui.now + 199)
+    assert page.selected == 29  # a short pause restarts the wait
+    key(fw, ui, KEY_NEXT, ui.now + 200)
+    assert page.selected == 0 and page.offset == 0  # 200 ms since the last detent
 
 
 def test_the_wheel_and_centre_cross_the_512_row_boundary_in_a_long_list(fw, ui):
