@@ -800,7 +800,7 @@ int ratings_menu(void *ctx, event_t *event) {
 #define RC_PAGE 64
 #define RC_WAIT_MS 5000    /* after a change, so a run of them writes once; between checks */
 #define RC_TRIES 3         /* passes RC_WAIT_MS apart on a card that takes no copy, */
-#define RC_RETRY_MS 600000 /* then this far apart until a change, a mount or a copy written */
+#define RC_RETRY_MS 600000 /* then this far apart until a change, scan, mount or success */
 #define RC_LINE 3200       /* the fields' limits below, and room */
 #define RC_GROW 0x10000
 #define RC_QUIET_MS 1000 /* no pages this soon after input: a long walk stays off the wheel */
@@ -1383,7 +1383,7 @@ static void rc_unfav(void) {
     rc_begin();
 }
 
-/* A page of the pass, then its end. A failed card replacement is retried after RC_WAIT_MS.
+/* A page of the pass, then its end. A failed card replacement leaves the copy due.
  * A scan rewriting the library ends the pass, and library_gen starts another after it. */
 static void rc_page(void) {
     char sql[128];
@@ -1459,12 +1459,16 @@ void ratings_copy_poll(void) {
         rc_due = 1, rc.at = now | !now;
         return;
     }
-    if (now - rc.at < (rc_tries < RC_TRIES ? RC_WAIT_MS : RC_RETRY_MS)) return;
+    if (now - rc.at < RC_WAIT_MS) return;
+    if (rc.gen != library_gen) rc.gen = library_gen, rc_due = 1, rc_tries = 0;
+    if (rc_tries == RC_TRIES) {
+        if (now - rc.at < RC_RETRY_MS) return;
+        --rc_tries; /* keep this retry available if the player isn't idle yet */
+    }
     rc.at = now;
-    if (rc.gen != library_gen) rc.gen = library_gen, rc_due = 1;
     if (!rc_due || library_scanning() || !card_mounted() || now - st.last_input < RC_QUIET_MS)
         return;
     rc_due = 0;
-    rc_tries += rc_tries < RC_TRIES;
+    ++rc_tries;
     rc_start();
 }

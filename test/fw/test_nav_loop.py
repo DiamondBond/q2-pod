@@ -1346,23 +1346,44 @@ def test_a_failed_ratings_replacement_keeps_the_old_copy_and_retries(fw, failed)
     assert lib.card.files[RC_FILE + '.1'] == original
 
 
-def test_a_card_that_takes_no_ratings_copy_is_tried_three_times_then_left_alone(fw, st):
+@pytest.mark.parametrize('retry', ['timer', 'busy', 'rating', 'card', 'scan'])
+def test_a_card_that_takes_no_ratings_copy_is_tried_three_times_then_less_often(fw, st, retry):
     lib = Library(fw)
     lib.song(b'/mnt/mmc/a.flac')
     lib.rate(b'/mnt/mmc/a.flac', 3)
     lib.card.fail_rename = True
-
-    def passes(ms):
-        before = len(fw.calls('sqlite3_open'))
-        for _ in range(ms // 100):
-            lib.clock.now += 100
-            lib.poll()
-        return len(fw.calls('sqlite3_open')) - before
-
-    assert passes(60000) == 3
+    start = lib.clock.now
+    for attempt in (1, 2, 3):
+        assert lib.run(10) and lib.rc().at == start + attempt * 5000
+    assert not lib.run(45) and len(fw.calls('sqlite3_open')) == 3
+    lib.clock.now = lib.rc().at + 599999
+    lib.poll()
+    assert not lib.rc().db and len(fw.calls('sqlite3_open')) == 3
+    lib.clock.now += 1
+    if retry == 'busy':
+        st('last_input', C.c_uint).value = lib.clock.now
+        lib.poll()
+        assert not lib.rc().db
+        lib.clock.now += 5000
+    lib.poll()
+    assert lib.rc().db and len(fw.calls('sqlite3_open')) == 4
+    assert lib.run(10) and not lib.copy()  # still full, so the next pass is ten minutes away too
     lib.card.fail_rename = False
-    lib.rate(b'/mnt/mmc/a.flac', 4)  # a change is worth another try at once
-    assert passes(10000) == 1 and b'song\t4\t/mnt/mmc/a.flac' in lib.copy()
+    if retry == 'rating':
+        lib.rate(b'/mnt/mmc/a.flac', 4)
+    elif retry == 'card':
+        fw.fn('ratings_card_away', None)()
+    elif retry == 'scan':
+        C.c_uint.in_dll(fw.lib, 'library_gen').value += 1
+    else:
+        lib.clock.now = lib.rc().at + 599999
+        lib.poll()
+        assert not lib.rc().db
+        lib.clock.now += 1
+        lib.poll()
+        assert lib.rc().db
+    assert lib.run(10) and len(fw.calls('sqlite3_open')) == 5
+    assert b'song\t%d\t/mnt/mmc/a.flac' % (4 if retry == 'rating' else 3) in lib.copy()
 
 
 @pytest.mark.parametrize('path', [RC_FILE, '/mnt/mmc/.ratings.tsv'])
