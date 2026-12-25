@@ -668,6 +668,7 @@ int navigator_back(void) { return ++backs; }
 int navigator_to_with_context(const char *page, const void *ctx) { return 0; }
 void shortcut_notice(void *page, const char *text) {}
 static int eqflag = -1;
+int config_value(const char *s, const char *k, int n, int def) { return eqflag < 0 ? def : eqflag; }
 int write_int_config(int v, const char *s, const char *k) { if (!strcmp(s, "PLAYSET") && !strcmp(k, "EQFLAG")) eqflag = v; return 0; }
 int shim_eqflag(void) { return eqflag; }
 

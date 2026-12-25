@@ -35,8 +35,6 @@ static int end_comparison(int notify) {
     return 1;
 }
 
-void peq_boot(void) { end_comparison(peq_chained); }
-
 /* path's state: 1 with what the file holds, -1 with eq_load's defaults when there is none or it
  * holds no record, 0 when it can't be read; one that stays unreadable is set aside at the third try
  * (blob_load). */
@@ -58,10 +56,11 @@ static int eq_edit(eq_state *s) {
 
 /* Every EQ change goes through here: s saved, the stock switch's config key (boot instantiates
  * the filter only when it is set) written when on/off changes, and the player told. */
-static void eq_notify(const eq_state *s) {
+static int eq_notify(const eq_state *s) {
     int on = s->mode != EQ_OFF;
-    if (on != g_equalizer_flag) write_int_config(on, "PLAYSET", "EQFLAG");
+    int saved = on == g_equalizer_flag || !write_int_config(on, "PLAYSET", "EQFLAG");
     peq_stock_eq(1);
+    return saved;
 }
 static int eq_commit(eq_state *s) {
     if (!eq_save(s)) return 0;
@@ -177,9 +176,22 @@ static int owner_finish(void) {
         unlink(ACTIVE_NEXT);
         return 1;
     }
-    return *__errno_location() == 2 && !rename(OWNER_NEXT, OWNER);
+    /* A cut or failed config write after the commit can leave the boot switch on the old
+     * output. Restore it before peq_attach can save Off over the incoming curve. */
+    eq_state s;
+    if (*__errno_location() != 2 || !eq_load(&s)) return 0;
+    int on = s.mode != EQ_OFF;
+    g_equalizer_flag = on;
+    if (config_value("PLAYSET", "EQFLAG", 2, !on) != on &&
+        write_int_config(on, "PLAYSET", "EQFLAG"))
+        return 0;
+    return !rename(OWNER_NEXT, OWNER);
 }
-static int owner_set(const char *key, const eq_state *change) {
+void peq_boot(void) {
+    owner_finish();
+    end_comparison(peq_chained);
+}
+static int owner_set(const char *key, const eq_state *change, int notify) {
     char file[sizeof eq_owner] = { 0 };
     snprintf(file, sizeof file, "%s", key);
     mkdir(EQ_OUTPUTS, 0700);
@@ -192,7 +204,7 @@ static int owner_set(const char *key, const eq_state *change) {
         if (!owner_finish()) eq_owner[0] = 0;
         return 0;
     }
-    if (change && rename(OWNER_NEXT, OWNER))
+    if (change && ((notify && !eq_notify(change)) || rename(OWNER_NEXT, OWNER)))
         eq_owner[0] = 0; /* owner_read will retry before using the old name */
     else
         memcpy(eq_owner, file, sizeof file);
@@ -281,8 +293,7 @@ void eq_output(const char *key) {
     /* Off to Off is silent, so the filter stays out of the chain (peq_chain may still want it). */
     /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding; any changed bit saves */
     int changed = memcmp(&next, &now, sizeof next);
-    if (!owner_set(key, changed ? &next : 0)) return;
-    if (changed && (now.mode != EQ_OFF || next.mode != EQ_OFF)) eq_notify(&next);
+    if (!owner_set(key, changed ? &next : 0, now.mode != EQ_OFF || next.mode != EQ_OFF)) return;
     last_eq = next.mode;
     if (ui.page) {
         page_load();

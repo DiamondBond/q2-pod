@@ -2533,6 +2533,32 @@ def test_power_loss_at_each_rename_of_an_output_change(fw, cut):
     assert set(card.files) == {ACTIVE, *(f'{OUTPUTS}/{name}' for name in ('owner', '3.5mm', 'usb'))}
 
 
+@pytest.mark.parametrize('on', [0, 1])
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_failed_output_switch_setting_is_recovered_with_the_curve(fw, on, restart):
+    modes = (EQ_OFF, EQ_3)
+    card = Card(fw, {ACTIVE: saved(state(fw, modes[1 - on])), f'{OUTPUTS}/usb': saved(state(fw, modes[on]))})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    flag = fw.var('g_equalizer_flag', C.c_ubyte)
+    flag.value = 1 - on
+    Config(fw, EQFLAG=flag.value)
+    output(b'3.5mm')
+    fw.mock('write_int_config', lambda *_: -1)
+    output(b'usb')
+    assert card.state().mode == modes[on] and flag.value == on and f'{OUTPUTS}/owner.next' in card.files
+    if restart:
+        flag.value = 1 - on
+        fw.var('peq_ui__eq_owner', C.c_char * 20).value = b''
+        fw.fn('peq_boot', None)()
+    assert flag.value == on and f'{OUTPUTS}/owner.next' in card.files
+    writes = []
+    fw.mock('write_int_config', lambda v, s, k, *_: writes.append((C.string_at(s), C.string_at(k), v)))
+    output(b'usb')
+    assert writes == [(b'PLAYSET', b'EQFLAG', on)] and owner(card) == 'usb' and f'{OUTPUTS}/owner.next' not in card.files
+    output(b'3.5mm')
+    assert flag.value == 1 - on and card.state().mode == modes[1 - on]
+
+
 @pytest.mark.parametrize('fail', [ACTIVE, f'{OUTPUTS}/owner.next', ACTIVE + '.next'])
 def test_a_failed_output_change_retries_on_the_next_pass(fw, fail):
     card, output = two_outputs(fw)
