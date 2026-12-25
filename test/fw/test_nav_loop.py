@@ -3780,7 +3780,10 @@ def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw
     ui, _, _ = library_search(fw, results, rows)
     win = ui.top
     st('touch_mode').value = 1
+    lockout = C.c_ubyte.from_address(O['KEY_LOCKOUT'])
+    lockout.value = 8
     assert keys(key) == STOP and ui.clicks == [(b'list_item_search', EVT_CLICK)]
+    assert not lockout.value
     assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
     _, kb, _ = typing(fw, on=0, ui=ui)
     assert keys(KEY_NEXT, 100) == STOP and keys(KEY_CENTER, 100) == STOP
@@ -3789,17 +3792,17 @@ def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw
     ui.top = win
     st('touch_mode').value = 1
     typing(fw, on=0, ui=ui)  # the next one opened by touch
-    assert keys(KEY_NEXT, 100) == 0
+    assert keys(KEY_NEXT, 100) == STOP
 
 
-@pytest.mark.parametrize('touch, other', [(False, False), (True, False), (False, True)])
+@pytest.mark.parametrize('touch, other', [(False, False), (True, False), (False, True), (True, True)])
 def test_search_can_focus_its_keyboard_as_the_dialog_opens(fw, keys, st, touch, other):
     ui, _, _ = library_search(fw)
     st('touch_mode').value = touch
     if other:
         ui.window('other_dialog', 'dialog')
     typing(fw, on=0, ui=ui)
-    assert (keys(KEY_NEXT) == STOP) == (not touch and not other)
+    assert (keys(KEY_NEXT) == STOP) == (not other)
 
 
 def test_search_keys_change_category_without_opening_a_pending_row_or_skipping_music(fw, keys):
@@ -3848,25 +3851,43 @@ def test_library_search_history_still_opens_by_wheel(fw, keys):
     assert ui.clicks == [(b'row1', EVT_CLICK)]
 
 
-def test_wheel_typing_wraps_each_row_and_centre_uses_the_keys_own_click(fw, keys):
+def test_search_alternates_taps_and_turns_and_return_keeps_the_query(fw, keys, st):
+    ui, _, _ = library_search(fw)
+    st('touch_mode').value = 1
+    edit = ui.top.find(b'search_edit')
+    edit.utf8 = b'abc'
+    _, kb, _ = typing(fw, on=0, ui=ui)
+    fw.mock('widget_index_of', lambda w, *_: ui.by[w].parent.children.index(ui.by[w]))
+    tap = fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)
+    for name, step, next_key in [(b'shift', KEY_NEXT, b'pqrs'), (b'sym', KEY_PREV, b'action')]:
+        tap(kb.find(name).p, key_event(0, EVT_CLICK))
+        assert keys(step) == STOP and keys(KEY_CENTER) == STOP
+        assert ui.clicks[-2:] == [(name, EVT_CLICK), (next_key, EVT_CLICK)]
+    assert keys(KEY_PLAY) == 0  # normal playback
+    assert keys(KEY_RETURN) == STOP and len(fw.calls('input_method_request')) == 1
+    assert edit.utf8 == b'abc' and not fw.calls('navigator_back')
+
+
+def test_wheel_typing_scrolls_through_all_rows_and_centre_clicks_the_key(fw, keys):
     ui, kb, panel = typing(fw)
     canvas = Canvas(fw)
     focus = fw.var('kb_focus', C.c_void_p)
     assert focus.value == kb.find(b'.').p
     fw.fn('kb_wheel_paint', None, C.c_void_p, C.c_void_p)(focus.value, canvas.p)
     assert 'canvas_fill_rect' in canvas.drawn and canvas.fill() == 0xff123456
-    sequence = [KEY_NEXT, KEY_CENTER, KEY_CENTER, KEY_CENTER, KEY_PLAY, KEY_CENTER, KEY_RETURN, KEY_PREV,
-                KEY_PREV, KEY_CENTER, KEY_RETURN, KEY_CENTER, KEY_NEXT, KEY_CENTER, KEY_PLAY, KEY_CENTER]
-    for key in sequence:
-        assert keys(key, 100) == STOP
-    assert ui.clicks == [(word, EVT_CLICK) for word in (b'abc', b'abc', b'abc', b'jkl', b'del', b'space', b'sym', b'.')]
+    buttons = [key for line in panel.children[0].children for key in line.children]
+    for step in (KEY_NEXT, KEY_PREV):
+        for button in (buttons if step == KEY_NEXT else [buttons[0], *buttons[:0:-1]]):
+            assert focus.value == button.p and keys(KEY_CENTER, 100) == STOP
+            assert ui.clicks[-1] == (button.name, EVT_CLICK)
+            assert keys(step, 100) == STOP
+        assert focus.value == buttons[0].p
     assert not screen_offs(fw) and not fw.calls('input_method_request')
-    assert len(fw.calls('stock_keyup_trampoline')) == sum(k not in (KEY_PLAY, KEY_RETURN) for k in sequence)
     # Touch and wheel page changes both go through the panel, including a direct jump to numbers.
     panel.ints[b'active'] = 1
     ui.emit(panel, O['EVT_VALUE_CHANGED'])
     assert keys(KEY_CENTER) == STOP and ui.clicks[-1] == (b'1', EVT_CLICK)
-    assert keys(KEY_PLAY) == STOP and keys(KEY_CENTER) == STOP and ui.clicks[-1] == (b'4', EVT_CLICK)
+    assert keys(KEY_NEXT) == STOP and keys(KEY_CENTER) == STOP and ui.clicks[-1] == (b'2', EVT_CLICK)
 
 
 def test_wheel_typing_reaches_only_live_pinyin_candidates_and_returns_to_the_keypad(fw, keys):
@@ -3878,19 +3899,18 @@ def test_wheel_typing_reaches_only_live_pinyin_candidates_and_returns_to_the_key
     strip.add(W(ui, 'button', 'unused', text='old')).visible = 0
     panel.children[0].name = b'chinese'
     ui.emit(panel, EVT_VALUE_CHANGED)
-    assert keys(KEY_RETURN) == STOP and focus.value == syllable.p
     assert keys(KEY_PREV) == STOP and focus.value == hanzi.p and strip.ints[b'xoffset'] == 20
-    assert keys(KEY_NEXT) == STOP and focus.value == syllable.p and strip.ints[b'xoffset'] == 0
+    assert keys(KEY_PREV) == STOP and focus.value == syllable.p and strip.ints[b'xoffset'] == 0
     assert keys(KEY_NEXT) == STOP and keys(KEY_CENTER) == STOP
     assert ui.clicks == [(b'choice', EVT_CLICK)] and focus.value == kb.find(b'.').p
-    assert keys(KEY_RETURN) == STOP and focus.value == syllable.p
+    assert keys(KEY_PREV) == STOP and focus.value == hanzi.p
     ui.emit(kb, O['EVT_POINTER_UP_BEFORE'])  # a tap can replace the suggestions
     assert focus.value == kb.find(b'.').p
-    assert keys(KEY_RETURN) == STOP and keys(KEY_NEXT) == STOP
+    assert keys(KEY_PREV) == STOP
     hanzi.visible = 0
     assert keys(KEY_CENTER) == STOP and len(ui.clicks) == 1
     syllable.set_text('')
-    assert keys(KEY_RETURN) == STOP and focus.value == kb.find(b'sym').p
+    assert keys(KEY_PREV) == STOP and focus.value == kb.find(b'space').p
 
 
 @pytest.mark.parametrize('on, name', [(0, 'kb_default_t9'), (2, 'kb_default_t9'), (1, 'other_keyboard')])
@@ -3919,11 +3939,14 @@ def test_wheel_typing_only_while_frontmost_and_lit(fw, keys):
 
 
 @pytest.mark.parametrize('edit', ['search_edit', EDIT_NAME, 'playlist_name'])
-def test_wheel_typing_hold_return_closes_the_edit_and_keeps_the_page(fw, keys, edit):
+@pytest.mark.parametrize('hold', [False, True])
+def test_wheel_typing_return_closes_the_edit_and_keeps_the_page(fw, keys, edit, hold):
     ui, kb, panel = typing(fw, edit=edit)
-    assert keys(KEY_RETURN) == STOP and not fw.calls('input_method_request')
-    C.c_ubyte.from_address(O['RETURN_RELEASE_LATCH']).value = 1
-    assert fw.fn('compact_now_playing', C.c_int)() == 0
+    if hold:
+        C.c_ubyte.from_address(O['RETURN_RELEASE_LATCH']).value = 1
+        assert fw.fn('compact_now_playing', C.c_int)() == 0
+    else:
+        assert keys(KEY_RETURN) == STOP
     assert len(fw.calls('input_method_request')) == 1
     assert not fw.calls('navigator_back_to_home') and not fw.calls('navigator_to')
     assert bool(fw.calls('widget_set_text_utf8')) == (edit == EDIT_NAME)

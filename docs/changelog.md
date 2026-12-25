@@ -9,7 +9,7 @@
   - **EQ per Output** recovers an interrupted switch without saving one output’s EQ over another’s.
   - Switching EQ presets during playback no longer makes a brief loud thump when a bass filter replaces a treble filter.
   - **Crossfeed** and **Crossfade** ease back loud peaks that would clip when sounds overlap. Both channels stay in balance.
-  - Every theme has **Library → Search**. Use the wheel to open Search, type and switch categories. **Previous** and **Next** also switch categories from any result.
+  - Every theme has **Library → Search**. Tap a key or turn the wheel through all the rows and press **Centre** to type. Switch between touch and wheel at any time. Press **Return** once to close the keyboard. **Previous** and **Next** switch categories from any result.
   - A first library scan shows **Reading folders…** while it gets started. **Startup Screen → Default** stays available after you remove your picture or video from the card.
   - With **Bluetooth Options → Receive Audio**, the Q2 mutes the headphone jacks when your phone stops sending audio to prevent hiss during a pause and a pop when playback resumes.
   - After a firmware update is refused, such as when `update.tar` is missing, the Q2 no longer restarts itself a minute after its next Standby.

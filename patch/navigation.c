@@ -3192,6 +3192,7 @@ int ringnav_dispatch(widget_t *target, event_t *event) {
     if (st.pull_page && (!event || !pull_live() || I(event, EVENT_TYPE) == EVT_KEY_DOWN_BEFORE))
         pull_cancel();
     if (target && event && I(event, EVENT_TYPE) == EVT_CLICK) {
+        if (kb_wheel_win) kb_tap(target);
         if (kb_hangul_click(target)) return STOP;
         for (widget_t *w = target; w; w = P(w, W_PARENT))
             if (widget_get_prop_int(w, PULL_SUPPRESS, 0)) return STOP;
@@ -3657,10 +3658,9 @@ int search_key(unsigned key) {
 /* These pages get first refusal before the stock key-up filter. */
 static int priority_key(unsigned key) {
     widget_t *front = window_manager_get_top_window(window_manager());
-    if (front && front == kb_wheel_win && usable() &&
-        (key == KEY_PLAY ||
-         (key == KEY_RETURN && !*(volatile unsigned char *)RETURN_RELEASE_LATCH)))
-        return kb_wheel_key(key), STOP;
+    if (front && front == kb_wheel_win && usable() && key == KEY_RETURN &&
+        !*(volatile unsigned char *)RETURN_RELEASE_LATCH)
+        return kb_wheel_exit(), STOP;
     if (usable() && field_key(front, key)) return STOP;      /* before stock's track skip */
     if (usable() && store_tabs_key(front, key)) return STOP; /* the App Store's and Era's tabs */
     if ((key == KEY_BACK_BTN || key == KEY_FWD_BTN) && usable() && search_controls(front, key))

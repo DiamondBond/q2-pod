@@ -304,11 +304,11 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Put the Q2 to sleep (screen off)</td><td>Push Centre two times quickly. On Now Playing, push it one time. The music continues.</td></tr>
       <tr><td>Scroll a list</td><td>Turn the wheel. Each tick moves one row. Turn more quickly to move more rows.</td></tr>
       <tr><td>Select the highlighted item</td><td>Push Centre.</td></tr>
-      <tr><td>Go back</td><td>Push Return. During <a href="#keyboard">Wheel Typing</a>, hold Return to close the keyboard.</td></tr>
-      <tr><td>Play or pause</td><td>Push Play/Pause. During Wheel Typing, it moves down a row.</td></tr>
+      <tr><td>Go back</td><td>Push Return. If the keyboard is open, Return closes it first.</td></tr>
+      <tr><td>Play or pause</td><td>Push Play/Pause.</td></tr>
       <tr><td>Go to the next or previous song</td><td>Push Next or Previous. After 10 s of a song, Previous goes to its start.</td></tr>
       <tr><td>Move forward or back in a song, screen off</td><td>Hold Next or Previous while a song plays. Release it to play from that point.</td></tr>
-      <tr><td>Change the volume</td><td>Turn the wheel when no list shows. During Wheel Typing, it moves along a row.</td></tr>
+      <tr><td>Change the volume</td><td>Turn the wheel when no list shows. During Wheel Typing, it moves through the keys.</td></tr>
     </tbody>
   </table>
   <p class="task">The Centre button has different functions on different screens:</p>
@@ -600,7 +600,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
 
   <div class="sec">
   <h2 id="library-search">Search</h2>
-  <p>In Library, turn to <b>Search</b> and push Centre, or pull down until “Release to search” appears. To type a new search, turn past the start of your history or push <b>Previous</b>. With no rows, push Centre. Opening Search with the buttons gives you <a href="#keyboard">Wheel Typing</a> even if it’s off in Settings. Hold Return to close the keyboard.</p>
+  <p>In Library, turn to <b>Search</b> and push Centre, or pull down until “Release to search” appears. To type a new search, turn past the start of your history or push <b>Previous</b>. With no rows, push Centre. Tap a key or turn the wheel and push Centre. You can switch between the two at any time, even with <a href="#keyboard">Wheel Typing</a> off. Push Return once to close the keyboard and keep your search.</p>
   <p>To move between <b>Songs</b>, <b>Artists</b>, <b>Albums</b> and <b>Genres</b>, turn until the list bumps, pause and turn again. On an empty list, just turn. Before Songs and after Genres, the keyboard opens again. <b>Next</b> and <b>Previous</b> switch categories from any row. Push Centre to open a result or hold Play/Pause for options.</p>
   </div>
 
@@ -909,7 +909,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
-      <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return or hold it if Wheel Typing is on. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
+      <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
       <tr><td>Presets → Export to SD /EQ</td><td>Copies your saved presets to the card’s <code>EQ</code> folder as <code>.txt</code> files. The Q2 skips existing names. Output settings stay in the Q2’s <code>.peq</code> files.</td></tr>
       <tr><td>Apply changes</td><td>Apply the curve and any output settings in the preset you loaded. Later band edits and switching EQ off and on leave those settings alone.</td></tr>
       <tr><td>Enabled</td><td>Sets Advanced on or off immediately. On sets Simple off.</td></tr>
@@ -1578,8 +1578,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h3>Choose key size and controls</h3>
   <p>Turn on <b>Full Keyboard</b> and select <b>ABC</b> or <b>АБВ</b> for one letter per key. Try French for AZERTY or German for QWERTZ. Select <b>T9</b> for larger keys. Some layouts, including Colemak and Dvorak, always show individual letters.</p>
   <p>Use the arrow for capitals, <b>+</b> for extra letters and accents where available, <b>123</b> for numbers and <b>sym</b> for symbols. Hold the space bar and slide your finger to move the text cursor.</p>
-  <p><b>Wheel Typing</b> highlights a key in orange. Turn the wheel to move along a row. Push Return to move up or Play/Pause to move down. Move up from the top row to reach pinyin suggestions. Push Centre once for each tap. Choose Enter to finish, or hold Return to close the keyboard.</p>
-  <p>Touch still works. The wheel and buttons resume their usual functions when the keyboard closes.</p>
+  <p><b>Library → Search</b> always accepts the wheel. Turn on <b>Wheel Typing</b> to use it in other text boxes too. Turn in either direction to move the orange outline through all the rows, including pinyin suggestions. Push Centre to type. Tap any key and the wheel continues from there. Choose Enter to finish or press Return to close the keyboard.</p>
   <h3 id="external-keyboard">Use a Bluetooth or USB keyboard</h3>
   <p>Install <b>Devices</b> 1.3.0 or later from <a href="#apps">Library → App Store</a>. Pair a keyboard in <b>System settings → Wireless → Bluetooth</b> or connect a USB keyboard or its receiver with a USB-C OTG adapter. Open <b>Library → Apps → Devices → Try Typing</b> to test the US layout without saving any text.</p>
   </div>

@@ -39,11 +39,10 @@ static unsigned candidates(void) {
     return n;
 }
 
-static void select_key(int step) {
+static void select_key(void) {
     widget_t *line = row == 4 ? strip : page ? widget_get_child(page, row) : 0;
     unsigned n = row == 4 ? candidates() : line ? widget_count_children(line) : 0;
     if (col >= n) col = n ? n - 1 : 0;
-    if (step && n) col = (col + n + step) % n;
     kb_focus = n ? widget_get_child(line, col) : 0;
     if (row == 4 && kb_focus) {
         int left = I(kb_focus, W_X), right = left + I(kb_focus, W_W) - I(strip, W_W);
@@ -53,11 +52,21 @@ static void select_key(int step) {
     }
 }
 
+/* Continue the next turn from the key that was actually tapped. */
+void kb_tap(widget_t *key) {
+    widget_t *line = P(key, W_PARENT);
+    if (!page || !line || P(line, W_PARENT) != page || key == kb_focus) return;
+    row = widget_index_of(line);
+    col = widget_index_of(key);
+    kb_focus = key;
+    widget_invalidate_force(page, (void *)0);
+}
+
 /* A tap or Centre can change all of the candidates, including the one under the
  * highlight. Leave the strip before stock updates it. */
 static void leave_strip(void) {
     row = col = 0;
-    select_key(0);
+    select_key();
     widget_invalidate_force(kb_wheel_win, (void *)0);
 }
 
@@ -68,7 +77,7 @@ static int new_page(void *panel, event_t *event) {
                 ? widget_lookup(kb_wheel_win, "candidates", 1)
                 : 0;
     row = col = 0;
-    select_key(0);
+    select_key();
     return 0;
 }
 
@@ -77,7 +86,7 @@ void kb_wheel_key(unsigned key) {
     if (key == KEY_CENTER) {
         widget_t *target = kb_focus;
         if (row == 4) {
-            select_key(0);
+            select_key();
             if (target != kb_focus) target = 0;
             leave_strip();
             if (!target) return;
@@ -88,11 +97,20 @@ void kb_wheel_key(unsigned key) {
         stock_dispatch_trampoline(target, pointer_event_init(click, EVT_CLICK, target, 0, 0));
         return; /* Done may have closed the keyboard */
     }
-    if (key == KEY_PLAY || key == KEY_RETURN) {
-        unsigned rows = candidates() ? 5 : 4;
-        row = (row + (key == KEY_PLAY ? 1 : rows - 1)) % rows;
+    /* One continuous turn through the rows, including any live pinyin suggestions. */
+    if (key == KEY_NEXT) {
+        unsigned n = row == 4 ? candidates() : widget_count_children(P(kb_focus, W_PARENT));
+        if (++col >= n) {
+            row = (row + 1) % (candidates() ? 5 : 4);
+            col = 0;
+        }
+    } else if (col) {
+        --col;
+    } else {
+        row = row ? row - 1 : candidates() ? 4 : 3;
+        col = ~0u; /* select_key clamps to this row's last key */
     }
-    select_key(key == KEY_NEXT ? 1 : key == KEY_PREV ? -1 : 0);
+    select_key();
     if (row == 4 && !kb_focus) return leave_strip();
     widget_invalidate_force(strip ? kb_wheel_win : page, (void *)0);
 }
@@ -151,6 +169,7 @@ int search_controls(widget_t *top, unsigned key) {
     } else {
         target = widget_lookup(top, "list_item_search", 1);
         if (!target) return 1;
+        *(volatile unsigned char *)KEY_LOCKOUT = 0;
     }
     unsigned click[12];
     stock_dispatch_trampoline(target, pointer_event_init(click, EVT_CLICK, target, 0, 0));
@@ -298,9 +317,8 @@ void kb_cursor(widget_t *kb) {
         ko.kb = kb;
         ko.last = 0;
     }
-    /* Centre on Library's Search row can bring up the keyboard immediately. The field can
-     * also be reopened from the results. A touch in either place keeps the user's setting. */
-    widget_t *search = st.search_tabs && !st.touch_mode ? window_of(st.search_tabs) : 0;
+    /* Library Search accepts touch and wheel together, however the field opened. */
+    widget_t *search = st.search_tabs ? window_of(st.search_tabs) : 0;
     if (search && search != window_manager_get_top_window(window_manager())) {
         widget_t *edit = kb_edit();
         if (!edit || window_of(edit) != search) search = 0;

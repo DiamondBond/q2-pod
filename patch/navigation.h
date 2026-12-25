@@ -1093,6 +1093,7 @@ void rate_fill_paint(widget_t *w, canvas_t *canvas);
 /* classic_pages.c */
 int kb_key(widget_t *w);
 extern widget_t *kb_wheel_win, *kb_focus; /* kb_cursor.c: only with Wheel Typing */
+void kb_tap(widget_t *key);
 void kb_wheel_key(unsigned key);
 void kb_wheel_exit(void);
 int search_controls(widget_t *top, unsigned key);
