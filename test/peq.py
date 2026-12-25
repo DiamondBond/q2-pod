@@ -251,6 +251,19 @@ def dsp_check(lib):
     reference = process(lib, b, tone)[10000:]
     fade = [1 - (1 - 10**(-6/20)) * min(i + 1, 960) / 960 for i in range(10000)]
     assert max(abs(x - r*f) for x, r, f in zip(after, reference, fade)) < 1e-6
+    # A treble cut's state in a new bass cut used to ring above full scale, even into silence.
+    treble = parse(lib, 'Filter: ON PK Fc 8500 Hz Gain -8 dB Q 3')
+    bass = parse(lib, 'Filter: ON PK Fc 50 Hz Gain -4 dB Q 2')
+    for rate in (44100, 48000, 96000, 384000):
+        high_tone = [.25*math.cos(math.tau*8500*i/rate) for i in range(1024)]
+        for d in (a, b):
+            lib.peq_reset(C.byref(d), rate, 1, C.byref(treble))
+            process(lib, d, high_tone)
+        assert lib.peq_update(C.byref(a), C.byref(bass))
+        silence = [0.] * (a.ramp_length * 2)
+        tail, old = process(lib, a, silence), process(lib, b, silence)
+        assert max(abs(y - x*max(0, 1 - (i+1)/a.ramp_length))
+                   for i, (y, x) in enumerate(zip(tail, old))) < 1e-6
     # A band switched off mid-play drains its carried memory before it is skipped, then passes x through.
     p = parse(lib, 'Filter: ON PK Fc 100 Hz Gain 6 dB Q 1'); p.automatic = 2  # 0 dB picked, as below
     lib.peq_reset(C.byref(a), 48000, 1, C.byref(p))
@@ -1590,12 +1603,14 @@ static af_instance *track(af_instance *af, int rate) {
 }
 /* One stereo block: channel 0 a ramp from *n (the track's frame count), channel 1 level. Returns
  * the frames put out, into out. */
+static float scale = 1; /* keep frame numbers below the peak guard when mixing them */
 static unsigned block(af_instance *af, float *out, unsigned frames, unsigned *n, float level, int rate) {
-    for (unsigned i = 0; i < frames; ++i) out[2 * i] = (float)(*n + i), out[2 * i + 1] = level;
+    for (unsigned i = 0; i < frames; ++i) out[2 * i] = (*n + i) / scale, out[2 * i + 1] = level / scale;
     *n += frames;
     peq_pts = (double)*n / rate;
     af_data d = {out, (int)(frames * 8), rate, 2, 0x1d, 4};
     assert(af->play(af, &d) == &d && d.audio == out && d.len % 8 == 0);
+    for (int i = 0; i < d.len / 4; ++i) out[i] *= scale;
     return (unsigned)d.len / 8;
 }
 
@@ -2183,6 +2198,29 @@ static void lift_check(void) {
     puts("PEQ night listening: each level, one lift across tracks, Crossfade after it");
 }
 
+/* Two identical loud tracks would overload halfway through. Preserve the pan
+ * and get back to unity at the end of the mix, even within a short block. */
+static void mix_peak_check(void) {
+    af_instance a;
+    float buf[2048];
+    unlink(PEQ_ACTIVE);
+    xfade_view(1000);
+    peq_length = 10;
+    for (int track_no = 0; track_no < 2; ++track_no) {
+        track(&a, 48000);
+        for (unsigned n = 0; n < (track_no ? 50000u : 480000u); n += 1024) {
+            for (int i = 0; i < 2048; i += 2) buf[i] = 0.875f, buf[i+1] = -0.4375f;
+            unsigned k = feed_play(&a, buf, n + 1024, 48000);
+            for (unsigned i = 0; i < k; ++i) {
+                float l = buf[2*i];
+                assert(l <= 1 && buf[2*i+1] == -0.5f*l);
+                if (track_no && n + i == 24000) assert(l > .9999f);
+                if (!track_no || n + i >= 48000) assert(l == 0.875f);
+            }
+        }
+        a.uninit(&a);
+    }
+}
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -2277,7 +2315,7 @@ static void crossfade_check(void) {
         af_data d1 = {buf, 1024 * 4, 48000, 1, 0x1d, 4};
         assert(b.play(&b, &d1) == &d1 && d1.len == 1024 * 4);
         for (unsigned i = 0; i < 1024 && m + i < 48000; ++i)
-            assert(fabsf(buf[i] - (out + m + i + 1.0f) / 2 * cosf((m + i + 0.5f) / 48000 * 1.5707963f)) < 1);
+            assert(fabsf(buf[i] * scale - (out + m + i + 1.0f) / 2 * cosf((m + i + 0.5f) / 48000 * 1.5707963f)) < 1);
     }
     b.uninit(&b);
     /* The flag clearing in the hold finishes it: in order, no jump, what is held mixed next. */
@@ -2919,8 +2957,11 @@ int main(void) {
     lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     stereo_check();
+    mix_peak_check();
+    scale = 0x1p24f;
     crossfade_check();
     midmix_check();
+    scale = 1;
     mono_check();
     cast_check();
     carry_check();
@@ -2962,7 +3003,8 @@ int main(void) {
 class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
     _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
                 ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
-                ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2)]
+                ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2),
+                ('peak', C.c_float), ('release', C.c_float)]
 
 def crossfeed_check(tmp):
     """crossfeed.c (bs2b): Off is bit-exact, a settled level is bs2b's impulse response, a level change or Mono Audio's
@@ -3014,6 +3056,13 @@ def crossfeed_check(tmp):
         d = reset(48000)
         run(d, [0.0] * 2 * 4800, level)
         assert max(abs(g - w) for g, w in zip(run(d, noise, level), bs2b(level, 48000, noise))) < 1e-6, level
+        # A reversal on the left adds its high-pass overshoot to the other ear's bass.
+        hot = [-1., 1.] * 4800 + [1., 1.]
+        l, r = bs2b(level, 48000, hot)[-2:]
+        d = reset(48000)
+        left, right = run(d, hot, level)[-2:]
+        assert l > 1 and .99999 < left <= 1 and abs(right - r/l) < 1e-6
+        assert run(d, noise, 0)[2*960:] == f32(noise)[2*960:]
     # a level change or Mono Audio's switch is a slide: no step beyond what bs2b's steady output steps by
     sine = [0.5 * math.sin(2 * math.pi * 1000 * n / 48000) for n in range(4 * 9600)]
     stereo = [v for v in sine for _ in (0, 1)]

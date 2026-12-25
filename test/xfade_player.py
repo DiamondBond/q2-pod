@@ -95,26 +95,27 @@ def track(rate, nch=2):
     return af
 
 BUF, DATA, MAX = alloc(8 * 4096), alloc(24), 4096
+SCALE = 1 << 24  # keep the frame-number ramps below the mixer's peak guard
 def block(af, frames, n, level, rate):
     """One stereo block: channel 0 a ramp from n (the track's frame count), channel 1 level. Returns
     the frames put out and them as (ch0, ch1) pairs."""
     pcm = []
-    for i in range(frames): pcm += [float(n + i), level]
+    for i in range(frames): pcm += [(n + i) / SCALE, level / SCALE]
     u.mem_write(BUF, struct.pack(f'<{2 * frames}f', *pcm))
     pts[0] = (n + frames) / rate
     w(DATA, BUF, frames * 8, rate, 2, 0x1d, 4)
     assert call(r(af + 12), af, DATA) == DATA and r(DATA) == BUF and r(DATA + 4) % 8 == 0
     k = r(DATA + 4) // 8
     got = struct.unpack(f'<{2 * k}f', u.mem_read(BUF, 8 * k))
-    return k, list(zip(got[::2], got[1::2]))
+    return k, [(l * SCALE, r * SCALE) for l, r in zip(got[::2], got[1::2])]
 def wide(af, frames, n, rate, nch):
     """One block of nch channels, each the ramp from n: the frames put out and the samples."""
-    u.mem_write(BUF, struct.pack(f'<{nch * frames}f', *[float(n + i) for i in range(frames) for _ in range(nch)]))
+    u.mem_write(BUF, struct.pack(f'<{nch * frames}f', *[(n + i) / SCALE for i in range(frames) for _ in range(nch)]))
     pts[0] = (n + frames) / rate
     w(DATA, BUF, frames * 4 * nch, rate, nch, 0x1d, 4)
     assert call(r(af + 12), af, DATA) == DATA and r(DATA) == BUF
     k = r(DATA + 4) // (4 * nch)
-    return k, struct.unpack(f'<{nch * k}f', u.mem_read(BUF, 4 * nch * k))
+    return k, [v * SCALE for v in struct.unpack(f'<{nch * k}f', u.mem_read(BUF, 4 * nch * k))]
 def uninit(af): call(r(af + 8), af)
 def skipped(af):
     """The instance freed by a press: the next flag up while it goes, as the idle loop clears it later."""
