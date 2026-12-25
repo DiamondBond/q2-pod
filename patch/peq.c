@@ -652,8 +652,10 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
              * filter can ring loudly on a treble filter's state. Keep unchanged
              * bands warm and let removed bands drain through the identity. */
             for (int b = 0; !d->current.bypass && b < d->current.used; ++b) {
-                const peq_coeff *c = &d->next.c[b];
-                if (!identity(c) && memcmp(c, &d->current.c[b], sizeof *c)) continue;
+                const peq_coeff *c = &d->next.c[b], *old = &d->current.c[b];
+                if (!identity(c) && (c->b0 != old->b0 || c->b1 != old->b1 || c->b2 != old->b2 ||
+                                     c->a1 != old->a1 || c->a2 != old->a2))
+                    continue;
                 for (int ch = 0; ch < d->channels; ++ch) {
                     double *z = d->current.z[ch][b];
                     memcpy(d->next.z[ch][b], z, sizeof d->next.z[ch][b]);
