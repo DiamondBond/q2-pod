@@ -383,6 +383,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td>Surf for points or distance. Turn the wheel to carve a wave or spin in the air. Press Centre to boost when the meter fills. Starting the game stops your music. Removing it deletes your high scores from the card.</td>
     <td><a href="https://github.com/causeburn/q2-surfadelic#play">Guide</a></td>
   </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-infernal">Infernal Rhythms</a></b></td>
+    <td>Scratch demons out of haunted records. Turn the wheel to pull the demon out, stop when the record turns red and press Centre when the demon growls. Starting the game stops your music. Removing it deletes your settings and best level from the card.</td>
+    <td><a href="https://github.com/causeburn/q2-infernal#how-to-play">Guide</a></td>
+  </tr>
 </table>
 
 With [Devices](https://github.com/DiamondBond/q2-devices) from the Apps tab, a Bluetooth gamepad turns the wheel and presses the buttons. Games can also read the controller’s sticks, triggers and buttons directly.
