@@ -1,4 +1,4 @@
-/* Centre + Return's Sound Panel. The same non-modal dialog as the hold menu,
+/* Centre + Return's DSP Panel. The same non-modal dialog as the hold menu,
  * with a wheel stop for each of four buttons, clockwise from EQ. */
 #include "navigation.h"
 
@@ -78,12 +78,16 @@ void sound_panel_paint(canvas_t *canvas) {
     void *lcd = P(canvas, CANVAS_LCD);
     if (!lcd) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
-    unsigned paper = panel_color(QS_COL_BG, qs_card[ipod_light()]);
+    int light = ipod_light();
+    unsigned paper = panel_color(QS_COL_BG, qs_card[light]);
+    unsigned edge = RGBA(panel_color(QS_COL_TEXT, flat_quiet[light]));
     unsigned accent = panel_color(QS_COL_ACCENT, flat_on());
     unsigned lit = panel_color(QS_COL_TILE_ON, accent);
     int y = card_y();
     rect_t card = { 16, y, 343, 244 }, cell = places[panel.at];
-    flat_box(canvas, &card, RGBA(paper), 24);
+    rect_t face = { card.x + 2, card.y + 2, card.w - 4, card.h - 4 };
+    flat_box(canvas, &card, edge, 24);
+    flat_box(canvas, &face, RGBA(paper), 22);
     cell.x += card.x;
     cell.y += y;
     flat_box(canvas, &cell, RGBA(accent), 18);
@@ -97,13 +101,12 @@ void sound_panel_paint(canvas_t *canvas) {
         }
     /* Four small arrows point out to the controls. The centre stays clear. */
     int cx = card.x + card.w / 2, cy = card.y + card.h / 2;
-    unsigned arrow = RGBA(panel_color(QS_COL_TEXT, flat_quiet[ipod_light()]));
     for (int i = 0; i < 4; ++i) {
         int n = 2 * i + 1;
-        bar_rect(canvas, arrow, cx - i, cy - 29 + i, n, 1);
-        bar_rect(canvas, arrow, cx - i, cy + 29 - i, n, 1);
-        bar_rect(canvas, arrow, cx - 29 + i, cy - i, 1, n);
-        bar_rect(canvas, arrow, cx + 29 - i, cy - i, 1, n);
+        bar_rect(canvas, edge, cx - i, cy - 29 + i, n, 1);
+        bar_rect(canvas, edge, cx - i, cy + 29 - i, n, 1);
+        bar_rect(canvas, edge, cx - 29 + i, cy - i, 1, n);
+        bar_rect(canvas, edge, cx + 29 - i, cy - i, 1, n);
     }
     stock_canvas_set_fill_color(canvas, fill);
 }

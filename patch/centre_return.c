@@ -37,7 +37,7 @@ int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const ch
     int s = centre_return_target();
     for (int i = QUICK; i < SOUND_PANEL; ++i) {
         /* First among the sound shortcuts, last in config.ini so the IDs stay put. */
-        if (i == PRESETS) pick_row(view, s == SOUND_PANEL, tr("Sound Panel"), press, SOUND_PANEL);
+        if (i == PRESETS) pick_row(view, s == SOUND_PANEL, tr("DSP Panel"), press, SOUND_PANEL);
         pick_row(view, s == i, tr(actions[i - QUICK]), press, i);
     }
     *chosen = app;

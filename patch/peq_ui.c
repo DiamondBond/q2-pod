@@ -6,7 +6,7 @@
 extern int stock_eq_trampoline(int mode);
 int peq_chained __attribute__((
     section(".scratch"))); /* a peq_stock_eq since hciplayer connected: the filter is in */
-/* Sound Panel remembers the last switch on this output. Off by itself names neither EQ. */
+/* DSP Panel remembers the last switch on this output. Off by itself names neither EQ. */
 static int last_eq __attribute__((section(".scratch")));
 static int panel_hold __attribute__((section(".scratch")));
 /* All calls, including restored playback, instantiate the replacement even in bypass.

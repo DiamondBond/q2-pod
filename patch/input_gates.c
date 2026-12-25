@@ -213,7 +213,7 @@ static int chord_gate(event_t *e) {
     return eat;
 }
 
-/* A lit page, Quick Settings or the Sound Panel itself. Prompts, keyboards, wake gestures and games
+/* A lit page, Quick Settings or the DSP Panel itself. Prompts, keyboards, wake gestures and games
  * keep their own keys. Check again at release in case the page went away during the chord. */
 static widget_t *pair_page(widget_t *wm) {
     if (!usable() || st.dark || g_power_longkey || g_ingore_bootkey_flag ||

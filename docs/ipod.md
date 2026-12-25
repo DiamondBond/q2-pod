@@ -379,7 +379,7 @@ settings slider and custom volume overlay retain their layouts.
 ## Quick settings
 
 **Centre + Return** is off by default. In **System settings → Controls → Shortcut Gesture**
-you can assign one action. **Sound Panel** opens a pop-up above your current screen. Tap a
+you can assign one action. **DSP Panel** opens a pop-up above your current screen. Tap a
 control or turn the wheel and press Centre. The wheel starts on **EQ** at the top and moves
 clockwise to **Smart Width**, **Dynamics** and **Surround**. With EQ selected, press Centre to switch
 EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Press Return or

@@ -934,7 +934,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
   </ul>
-  <p>The Q2 saves the curve first, then each output setting separately. If a save fails or the Q2 loses power, only some choices may have changed. Check the message at the top. If gain is still High, lower the volume. In <b>Advanced</b>, select <b>Retry preset settings</b> before editing. In <b>Simple</b>, in the Sound Panel or after a restart, choose the preset again.</p>
+  <p>The Q2 saves the curve first, then each output setting separately. If a save fails or the Q2 loses power, only some choices may have changed. Check the message at the top. If gain is still High, lower the volume. In <b>Advanced</b>, select <b>Retry preset settings</b> before editing. In <b>Simple</b>, in the DSP Panel or after a restart, choose the preset again.</p>
   <p>To use a preset on older firmware without Smart Width or Dynamics, save a copy with both rows set to <b>Keep current</b>.</p>
   </div>
 
@@ -1020,7 +1020,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>For wired headphones, try <b>NOS</b> under <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. It softens the highest treble. Skip this step on Bluetooth.</li>
   </ol>
   <p>The signal follows <b>EQ → Dynamics → Realistic Surround → Smart Width</b>. For wired headphones, the DAC applies its filter last.</p>
-  <p>Use the <a href="#sound-shortcuts">Sound Panel</a> to compare one effect at a time. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
+  <p>Use the <a href="#sound-shortcuts">DSP Panel</a> to compare one effect at a time. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
   </div>
 
   <div class="sec">
@@ -1546,7 +1546,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="sound-shortcuts">Sound shortcuts</h2>
-  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>Sound Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
+  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Turning on <b>Smart Width</b> at 100% or below opens the Stereo Width slider. If another slider is already open, the panel shows a reminder instead. Try 110%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>

@@ -1,4 +1,4 @@
-"""Centre + Return's Sound Panel, with the real page handlers and EQ files."""
+"""Centre + Return's DSP Panel, with the real page handlers and EQ files."""
 import ctypes as C
 
 import pytest
@@ -63,7 +63,7 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     x, y = p.view.box[:2]
     for i in (0, 1, 2, 3, 0):
         bx, by, w, h = p.buttons[i].box
-        assert p.paint().boxes[1][0] == (x + bx, y + by, w, h)
+        assert p.paint().boxes[2][0] == (x + bx, y + by, w, h)
         assert p.key('NEXT')
     assert p.key('PREV') and p.key('PREV')
     assert p.key('CENTER') and p.labels(3) == ['Surround', 'Off']
@@ -82,9 +82,12 @@ def test_panel_uses_quick_settings_colours(fw, theme, light):
     p = Panel(fw, THEME=theme, LIGHT=light, ACCENT=4)
     canvas = p.paint()
     half = fw.fn('ipod_light', C.c_int)()
-    assert canvas.boxes[0][1] == rgba(0xffffff if half else 0x1c1c1e)
-    assert canvas.boxes[1][1] == rgba(fw.fn('flat_on', C.c_uint)())
-    assert canvas.boxes[2][1] == canvas.boxes[0][1]
+    x, y = p.view.box[:2]
+    paper = rgba(0xffffff if half else 0x1c1c1e)
+    assert canvas.boxes[0] == ((x, y, 343, 244), rgba(0x6e6e73 if half else 0x98989d), 24)
+    assert canvas.boxes[1] == ((x + 2, y + 2, 339, 240), paper, 22)
+    assert canvas.boxes[2][1] == rgba(fw.fn('flat_on', C.c_uint)())
+    assert canvas.boxes[3][1] == paper
     assert canvas.fill == canvas.start[0]
 
 
