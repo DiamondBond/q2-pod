@@ -1578,6 +1578,15 @@ class BodyMachine(PickMachine):
         self.handlers[ps['stock_load_trampoline']]='x:loaded'; self.handlers[syms['mclStartPlayer']]='x:started'
 m=BodyMachine(); r=[e for e in m.picked(q=m.rows_of('/a/1'),at=0) if e!='body']; assert r==['go_back','loaded','started'],r
 m=BodyMachine(); r=[e for e in m.picked() if e!='body']; assert r==[],r
+# Leave the second track at 37 seconds and return through stock's player_start and mclLoadPlayList.
+m=BodyMachine(); m.handlers.pop(ps['stock_load_trampoline'])
+m.handlers[syms['mclStartPlayer']]='p:mclStartPlayer'
+m.word(O['MCL_TYPE'],0xf001); m.mock('pthread_mutex_lock@GLIBC_2.0','pthread_mutex_unlock@GLIBC_2.0')
+m.picked(q=m.other,at=0,cls=0xf001)
+assert m.names()==['/a/y','/a/z'] and m.starts==[0] and m.fn('playback_has_previous')
+m.elapsed=5
+assert m.fn('playback_restore_previous') and m.names()==['x','1'] and m.starts==[0,1] and m.seek==37
+assert not m.fn('playback_has_previous') and not m.fn('playback_restore_previous'); checks+=1
 # The return itself, through the real poll: stock's load plays the file from 0, the poll seeks back and the place stands.
 class ReturnMachine(RealKeyMachine):
     def __init__(self):
