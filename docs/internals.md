@@ -1799,9 +1799,9 @@ With **Smart Width** set to **On** (1) and Stereo Width above 100%, widening run
 
 ## Dynamics
 
-**Playback → Channels → Dynamics** (`Q2POD DYNAMICS` 0 Off, 1 Low, 2 High) runs before width and the headphone effect on the same outputs as Stereo Width. A peak follower across both channels rises immediately and decays over 50 ms. A second envelope follows it over 25 ms. When the peak exceeds 1.25 times that envelope, both channels get the same brief lift. It reaches 20% on Low or 40% on High once the peak is 2.5 times the envelope, and never more than the fraction of full scale left above the peak. A louder hit still comes out louder and none passes full scale. The detectors have a floor of −60 dBFS.
+**Playback → Channels → Dynamics** (`Q2POD DYNAMICS` 0 Off, 1 Low, 2 High) runs before width and the headphone effect on the same outputs as Stereo Width. A peak follower across both channels rises immediately and decays over 50 ms. A second envelope follows it over 25 ms. When the peak exceeds 1.25 times that envelope, both channels get the same brief lift. It reaches 20% on Low or 40% on High once the peak is 2.5 times the envelope, and never more than the fraction of full scale left above the peak. A louder hit still comes out louder, and the lift never takes a peak past full scale. A peak already above it passes through Dynamics unchanged. The detectors have a floor of −60 dBFS.
 
-Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so the width holds. The filter and envelopes add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
+Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so mids and treble keep their width. Bass slides between its two widths. The filter and envelopes add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
 
 ## Realistic Surround
 

@@ -1970,7 +1970,7 @@ static void shape_check(void) {
             assert(block % 5 ? a[4094] <= 1 && a[4095] < 0.51f : a[4094] == 1.25f && a[4095] == 0.625f);
         }
     }
-    /* A mode switch keeps the width all the way across. */
+    /* A mode switch keeps the treble's width all the way across. (Smart Width widens bass less: smart_check.) */
     for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
         stereo_reset(&d, 48000);
         for (int block = 0; block < 4; ++block) {
