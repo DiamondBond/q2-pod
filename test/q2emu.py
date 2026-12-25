@@ -1311,7 +1311,7 @@ class QueueMachine(Machine):
         super().__init__()
         self.deqs={}; self.toasts=[]; self.sent=[]; self.picks=[]; self.airplay=0
         self.imports=[]; self.import_ret=1; self.m3u_files=[]; self.uncreated=set(); self.on_toast=None; self.on_open=None
-        for n in ('_create_deque','deque_init','deque_init_copy','deque_size','deque_at','_deque_push_back',
+        for n in ('_create_deque','deque_init','deque_init_copy','deque_size','deque_at','_deque_push_back','_deque_push_front',
                   'deque_assign','deque_clear','deque_destroy','deque_pop_back','send@GLIBC_2.0','window_manager_get_input_device_status',
                   'navigator_to','navigator_to_with_context','window_close','widget_on','widget_destroy_children',
                   'getMusicByAlbum','getMusicByAlbumAndSonger','getMusicByAlbumAndAlbumSonger','toolsLoadDirectory',
@@ -1382,6 +1382,7 @@ class QueueMachine(Machine):
         elif name=='deque_size': ret=len(self.items(a))
         elif name=='deque_at': ret=self.items(a)[b]
         elif name=='_deque_push_back': self.items(a).append(self.copy(self.deqs[a][0],b))
+        elif name=='_deque_push_front': self.items(a).insert(0,self.copy(self.deqs[a][0],b))
         elif name=='deque_destroy': del self.deqs[a]
         elif name=='deque_pop_back': self.items(a).pop()
         elif name=='send@GLIBC_2.0': self.sent.append((a,bytes(u.mem_read(b,c)),c,d)); ret=c

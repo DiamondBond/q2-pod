@@ -103,7 +103,8 @@ class PlaybackMachine(QueueMachine):
             self.deqs[self.get(syms['tools_pdeq_directory'])][1]=[self.copy('stSongInfo',e) for e in self.library_rows]; ret=len(self.library_rows)
         elif name=='dbquery':  # songs_by_path's SQL on stock's toolsQueryDbTable: select * rows (0x509ed8), unsorted
             assert self.text(a)=='/mnt/data/database.db' and (c,d)==(0x509ed8,0)
-            assert self.text(b).startswith('select * from songtable not indexed where fileurl in (')
+            assert self.text(b).startswith(('select * from songtable not indexed where fileurl in (',
+                                            'select * from songtable not indexed where id in ('))
             found=self.songtable(self.text(b),self.library_rows); self.fetched+=len(found)
             self.deqs[self.get(syms['tools_pdeq_directory'])][1]+=[self.copy('stSongInfo',e) for e in found]; ret=len(found)
         elif name=='folder_skip': self.folder_skips+=1
@@ -229,10 +230,27 @@ for tracks in ((1, 2, 3, 4), (1, 2, 4, 3)):
     assert [tracks[i] for i in m.sequence()]==[1,2,3,4]
     checks+=1
 
-# Over SAVE_LIMIT (999) tracks nothing is saved, and an older snapshot goes.
+# Unedited lists past one batch (999) still resume from their source.
 for n,kept in ((999,True),(1000,False)):
     m=PlaybackMachine({'/mnt/data/ringnav-queue':b'old'}); m.budget=100000000; m.install([(f't{i}',f'/L/{i}.flac','L',1,i,0,0) for i in range(n)])
     assert m.fn('playback_shuffle')==1 and ('/mnt/data/ringnav-queue' in m.files)==kept and m.files.get('/mnt/data/ringnav-queue')!=b'old'; checks+=1
+
+# Play Next at the end of a 999-track list. Home's stock load hands the temporary rows to
+# the queue, each once, with a full shuffle pool and the inserted track still next.
+tracks=[(f't{i}',f'/L/{i}.flac','L',1,i,0,0) for i in range(1000)]
+m=PlaybackMachine(); m.budget=100000000; m.install(tracks[:999],998)
+for i,row in enumerate(m.library_rows): m.word(row+O['REC_ID'],i)
+m.byte(syms['g_memory_play'],2); m.word(O['MCL_MODE'],2)
+extra=m.song('t999'); m.word(extra+O['REC_PATH'],m.string('/L/999.flac')); m.word(extra+O['REC_ID'],999)
+at=m.fn('playback_queue_insert',m.get(syms['mcl_pdeqplaylist']),m.deque([extra]),1)
+assert at==999
+m.fn('queue_force',at); m.fn('playback_save')
+r=PlaybackMachine(m.files); r.budget=100000000; r.install(tracks)
+r.byte(syms['g_memory_play'],2); r.word(O['MCL_MODE'],2)
+out=r.deque([]); assert r.fn('ringnav_memory',out)==998 and r.seek==37
+r.fn('ringnav_load',out,998,r.get(syms['g_memory_info']))
+assert not r.items(out) and r.names()==[t[0] for t in tracks] and r.pool()==list(range(1000))
+assert r.current()==998 and r.fn('shuffle_forced')==999; checks+=1
 
 # A second draw reuses the tables. Only saving asks for memory, so a failed
 # save leaves the last good snapshot. A resize really needs new tables: a
