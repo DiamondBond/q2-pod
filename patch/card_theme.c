@@ -159,7 +159,8 @@ static int card_theme_parse(char *text, unsigned n) {
         ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
         if (line(q, "switch stock")) ct.stock_switch = 1;
         if (line(q, "list mark none")) ct.no_arrows = 1;
-        if (line(q, "album art inset")) ct.album_px = 44;
+        /* nothing to inset without art columns, so nothing for load to count */
+        if (themes[st.theme].art_x && line(q, "album art inset")) ct.album_px = 44;
         if (line(q, "backdrop menus")) ct.menu_backdrop = 1;
         if (line(q, "icon color"))
             ct.icon_tint = 1;

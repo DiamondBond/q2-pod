@@ -1401,6 +1401,20 @@ def test_album_art_inset_sizes_the_cover_and_playing_mark_once(fw, card, world, 
         assert shape(row, (C.c_int * 4)(0, 0, 375, 52)) == 11
 
 
+@pytest.mark.parametrize('base', ['minimal', 'modern'])
+def test_album_art_inset_is_nothing_without_art_columns(fw, card, world, base):
+    """Its start isn't counted, so it is there for a switch to Compact, and the highlight keeps clear of the full-size cover."""
+    row = world.add(None, 'row', 'button', (20, 0, 335, 68))
+    world.add(row, 'img_icon', 'image', (8, 0, 52, 68))
+    shape = fw.fn('navigation__sel_shape', C.c_int, C.c_void_p, C.c_void_p)
+    card.files[DST] = theme_file(b'album art inset')
+    start(fw, THEME=INDEX[base])
+    assert TRY not in card.files and fw.fn('card_theme_on', C.c_int)() == 0
+    card.files[DST] = theme_file(b'album art inset', b'corners 11 6 0')
+    fw.fn('card_theme_load', None)()
+    assert shape(row, (C.c_int * 4)(0, 0, 375, 68)) == 2
+
+
 @pytest.mark.parametrize('name, size', [(b'default_album_small', 52), (b'file:///mnt/mmc/.sldp/abc0.jpg', 80)])
 @pytest.mark.parametrize('rounded', [0, 1])
 def test_album_art_inset_has_matching_corners_after_scaling(fw, card, bitmaps, name, size, rounded):

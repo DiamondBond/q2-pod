@@ -276,7 +276,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
      * Flow insets its covers' own corners); playing covers are rounded after scaling. */
     int valid = format < 4 && name, square_art = valid && ipod_square_art();
     int album = valid && tk_str_start_with(name, "file:///mnt/mmc/.sldp/");
-    int side = valid && T->art_x ? card_theme_album_px() : 0;
+    int side = valid ? card_theme_album_px() : 0;
     int disc = side && !tk_strcmp(name, "default_album_small");
     if (square_art || disc) square_disc(name, bitmap, at[format]);
     if (valid && !square_art &&
