@@ -1500,20 +1500,31 @@ def test_the_watchdog_starts_with_the_ui_loop_is_fed_each_pass_and_rests_through
 
 def test_a_refused_update_gives_the_watchdog_and_the_state_record_back(q2):
     """The update's dialog stops both as it opens; closing with nothing installed, it leaves the Q2 running."""
-    events, closed = watchdog(q2), []
+    events = watchdog(q2)
     q2.loop()
-    q2.fw.mock('widget_on', lambda w, kind, fn, *_: closed.append((w, kind, fn)))
-    q2.fw.fn('ringnav_checkfw', C.c_int, C.c_void_p, C.c_void_p)(0x5200, 0)
+    win = q2.build('ringnav_checkfw', 'checkfw_dialog', 'view')
     q2.loop()
     assert events[1:] == [(9, WDT_STOP, None)] and STATE not in q2.flash.files  # resting while the flash may be written
-    [(_, _, fn)] = [c for c in closed if c[:2] == (0x5200, O['EVT_DESTROY'])]
-    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(0, 0)
+    [(fn, ctx)] = [(fn, ctx) for w, kind, fn, ctx in q2.screen.handlers if w == win and kind == O['EVT_DESTROY']]
+    C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(fn)(ctx, None)
+    q2.screen.back()
     q2.loop()
     assert events[2:] == [(9, WDT_START, O['WDT_MS']), (9, WDT_FEED, None)] and STATE in q2.flash.files
     del events[:]
     standby(q2, 3600)
     q2.loop()
     assert events[-2:] == [(9, WDT_START, O['WDT_MS']), (9, WDT_FEED, None)]
+
+
+def test_standby_never_starts_a_watchdog_that_a_clean_end_wont_feed(q2):
+    events = watchdog(q2)
+    q2.loop()
+    q2.fw.mock('widget_on', lambda *_: 0)  # no destroy handler if the toolkit ran out of memory
+    q2.build('ringnav_checkfw', 'checkfw_dialog', 'view')
+    q2.screen.back()
+    standby(q2, 3600)
+    q2.loop()
+    assert not any(e[1] == WDT_START for e in events[1:] if e != 'suspend')
 
 
 def test_the_state_record_says_what_the_q2_does_and_a_power_off_removes_it(q2):

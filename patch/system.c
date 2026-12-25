@@ -620,7 +620,8 @@ int ringnav_standby(void) {
     state_poll(); /* the record a resume that never comes leaves behind */
     wdt_set(0);   /* it would count through the suspend */
     int result = stock_standby_trampoline();
-    wdt_set(1);
+    /* Never start a count the UI loop won't feed. */
+    if (!pw.ended) wdt_set(1);
     pw.suspended = 0; /* the next pass records the resume */
     pw.card_quiet = 1, pw.card_at = (unsigned)time_now_ms();
     if (armed) {
