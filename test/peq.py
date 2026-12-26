@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 import sys; sys.path.insert(0, sys.path[0] + '/../tools')  # tools/ first
-from build import FUNCTIONS, ROOT
+from build import FUNCTIONS, ROOT, sha
 from peq import LIBC
 sys.path.insert(0, str(ROOT/'test/fw'))  # the EQ structs, one copy: test/fw/test_peq.py's
 from test_peq import Band, Dsp as DSP, Engine, EqState as State, EQ_OFF, EQ_3, EQ_PEQ, Error, Preset, V2  # noqa: E402
@@ -1897,7 +1897,9 @@ enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 <
 static void smart_check(int rate) {
     stereo_dsp d;
     float in[2048], a[2048], b[2048];
-    double k = M_PI * 150 / rate, last = 0, high = 0;
+    double g = M_PI * 166 / rate, k = (sqrt(3) - sqrt(2)) * g;
+    double a0 = 1 + sqrt(2) * g + g * g, a1 = 2 * (g * g - 1), a2 = 1 - sqrt(2) * g + g * g;
+    double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     feed_signal(in, &(unsigned){0});
     in[0] = in[1] = 0.25f; /* centre */
     in[2] = 0.5f, in[3] = 0; /* hard left */
@@ -1906,8 +1908,9 @@ static void smart_check(int rate) {
     stereo_run(&d, a, 1024, SMART);
     for (int i = 0; i < 2048; i += 2) {
         double side = (in[i] - (double)in[i + 1]) / 2;
-        high = ((1 - k) * high + side - last) / (1 + k), last = side;
-        assert(fabs(a[i] - in[i] - 0.5 * high) < 1e-6);
+        double extra = ((0.5 + k) * side - x1 + (0.5 - k) * x2 - a1 * y1 - a2 * y2) / a0;
+        x2 = x1, x1 = side, y2 = y1, y1 = extra;
+        assert(fabs(a[i] - in[i] - extra) < 1e-6);
         assert(fabs(a[i] - in[i] + (a[i + 1] - in[i + 1])) < 1e-7);
     }
     memcpy(b, in, sizeof b);
@@ -1916,6 +1919,40 @@ static void smart_check(int rate) {
     stereo_run(&d, b + 2, 137, SMART);
     stereo_run(&d, b + 276, 886, SMART);
     assert(!memcmp(a, b, sizeof a));
+    /* Measure the side over complete cycles after settling. */
+    for (int bass = 0; bass <= 1; ++bass) {
+        int hz = bass ? 60 : 1000;
+        double sum = 0;
+        stereo_reset(&d, rate);
+        for (int i = 0; i < rate / 5; ++i) {
+            a[0] = 0.25 * sin(2 * M_PI * hz * i / rate), a[1] = -a[0];
+            stereo_run(&d, a, 1, SMART);
+            if (i >= rate / 10) sum += a[0] * a[0];
+        }
+        double gain = sqrt(2 * sum / (rate / 10)) / 0.25;
+        assert(bass ? fabs(gain - 1) < 0.012 : fabs(gain - 1.5) < 0.001);
+    }
+    /* A preset change through 100% blends the two outputs without a level bump.
+     * 80% and 125% have the same cut and opposite mixes. */
+    for (int equal = 0; equal <= 1; ++equal) {
+        int from = equal ? 6 : 0, to = equal ? 15 : 20, n = rate / 50;
+        float start = equal ? 0.1f : 0.25f, end = equal ? 0.1f : 1.0f / 6;
+        stereo_reset(&d, rate);
+        a[0] = 1, a[1] = 0;
+        stereo_run(&d, a, 1, (width_id(from) + 1) << WIDTH_SHIFT);
+        /* Go there and back, then repeat with a change of direction halfway out. */
+        for (int leg = 0; leg < 4; ++leg) {
+            int target = leg % 2 ? from : to, frames = leg == 2 ? n / 2 : n;
+            float left = a[0], right = a[1], mix = leg % 2 ? start : -end;
+            for (int i = 1; i <= frames; ++i) {
+                float t = (float)i / n;
+                a[0] = 1, a[1] = 0;
+                stereo_run(&d, a, 1, (width_id(target) + 1) << WIDTH_SHIFT);
+                assert(fabsf(a[0] - (left * (1 - t) + (1 - fabsf(mix)) * t)) < 1e-6f);
+                assert(fabsf(a[1] - (right * (1 - t) + mix * t)) < 1e-6f);
+            }
+        }
+    }
     /* Both ears get the same brief lift. Steady levels settle back to unity. */
     for (int level = 1; level <= 2; ++level) {
         stereo_reset(&d, rate);
@@ -1928,11 +1965,73 @@ static void smart_check(int rate) {
         assert(a[2046] == 0.25f);
     }
 }
+static void dynamics_check(int rate) {
+    int n = rate / 50; /* 20 ms */
+    float a[2 * 7680], b[2 * 7680];
+    stereo_dsp d, split;
+    for (int level = 1; level <= 2; ++level) {
+        int setting = level << DYNAMICS_SHIFT;
+        stereo_reset(&d, rate);
+        split = d;
+        /* After a quiet lead-in, a roll of 3 ms hits, the softer ones on the right.
+         * Each should stand out on its own, even across a read ending on its first frame. */
+        for (int beat = -10; beat < 12; ++beat) {
+            int ear = beat & 1;
+            float hit = ear ? 0.35f : 0.5f;
+            for (int i = 0; i < n; ++i) {
+                float v = beat >= 0 && i < 3 * rate / 1000 ? hit : 0.08f;
+                a[2 * i + ear] = v;
+                a[2 * i + !ear] = -0.5f * v;
+            }
+            memcpy(b, a, n * 2 * sizeof(float));
+            stereo_run(&d, a, n, setting);
+            stereo_run(&split, b, 1, setting);
+            stereo_run(&split, b + 2, n - 1, setting);
+            assert(!memcmp(a, b, n * 2 * sizeof(float)));
+            if (beat < 0) continue;
+            assert(a[ear] > hit * (1 + level * 0.12f) && a[ear] == -2 * a[!ear]);
+            assert(a[2 * (n - 1) + ear] == 0.08f);
+        }
+        for (int loud = 0; loud <= 1; ++loud) {
+            stereo_reset(&d, rate);
+            for (int i = 0; i < 2 * n; ++i) b[i] = loud ? 0.8f : 0.1f;
+            for (int block = 0; block < 10; ++block) {
+                memcpy(a, b, n * 2 * sizeof(float));
+                stereo_run(&d, a, n, setting);
+            }
+            if (loud) { /* A hit less than 25% above a loud passage. */
+                a[0] = 0.98f, a[1] = -0.49f;
+                stereo_run(&d, a, 1, setting);
+                assert(a[0] > 0.99f && a[0] <= 1 && a[0] == -2 * a[1]);
+            }
+            /* A 3 ms hit at or above full scale mustn't lift the sound after it. */
+            for (int over = 0; over <= 1; ++over) {
+                for (int i = 0; i < 3 * rate / 1000; ++i)
+                    b[2 * i] = over ? 1.25f : 1.0f, b[2 * i + 1] = -b[2 * i] / 2;
+                memcpy(a, b, n * 2 * sizeof(float));
+                stereo_run(&d, a, n, setting);
+                assert(!memcmp(a, b, n * 2 * sizeof(float)));
+            }
+        }
+        /* A sustained bass note mustn't retrigger the lift at every peak. */
+        stereo_reset(&d, rate);
+        for (int k = 0; k < 16; ++k) {
+            for (int i = 0; i < n; ++i)
+                a[2 * i] = a[2 * i + 1] = 0.98 * sin(2 * M_PI * 20 * (k * n + i) / rate);
+            memcpy(b, a, n * 2 * sizeof(float));
+            stereo_run(&d, a, n, setting);
+            if (k >= 8) assert(!memcmp(a, b, n * 2 * sizeof(float)));
+        }
+    }
+}
 static void shape_check(void) {
     stereo_dsp d;
     float a[4096], b[4096];
     int rates[] = {8000, 44100, 48000, 96000, 192000, 384000};
-    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) smart_check(rates[i]);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        smart_check(rates[i]);
+        dynamics_check(rates[i]);
+    }
     int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
@@ -1959,8 +2058,15 @@ static void shape_check(void) {
             if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
         }
     }
-    /* Switching on or off while the song is over full scale eases the cut in and out. */
     for (int step = 11; step <= 20; ++step) {
+        /* No overshoot even while sliding in from full-scale stereo. */
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 3; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 1 : -1, a[i + 1] = -a[i];
+            stereo_run(&d, a, 2048, block == 1 ? WIDTH_SMART | (width_id(step) + 1) << WIDTH_SHIFT : 0);
+            for (int i = 0; i < 4096; i += 2) assert(fabsf(a[i]) <= 1 && a[i] == -a[i + 1]);
+        }
+        /* Switching on or off while the song is over full scale eases the cut in and out. */
         float was = 0.625f;
         stereo_reset(&d, 48000);
         for (int block = 0; block < 6; ++block) {
@@ -3210,8 +3316,14 @@ def player_check(tmp):
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
     (root/'etc').mkdir()
-    for wav in (ROOT/'assets/surround').glob('*.wav'):
-        (root/'etc'/wav.name).write_bytes(wav.read_bytes())
+    # JamesDSPRefreshBlob (surround-notice.txt), all four paths interleaved as little-endian
+    # floats before Q2's level trim. room_check compares the player against every one of these taps.
+    for rate, digest in ((44100, '79e16023adce1d6a6dda698c5c0abb781084e38d9b563436ccd7412f0ccb0e25'),
+                         (48000, '8ecde7258b940c933ca5b659bbe4ebc52622a390679d5fb9b2a30a37e1ef0b5e')):
+        wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
+        data = wav.read_bytes()
+        assert sha(data[56:]) == digest, wav
+        (root/'etc'/wav.name).write_bytes(data)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
     sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',

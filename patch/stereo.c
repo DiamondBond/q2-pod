@@ -5,12 +5,11 @@ void stereo_reset(stereo_dsp *d, int rate) {
     *d = (stereo_dsp){ 0 };
     xfeed_reset(&d->feed, rate);
     if (!d->feed.rate) return;
-    /* A bilinear one-pole, k / (1 + k) with k = tan(pi * Hz / rate).
-     * At 150 Hz the small-angle approximation suffices even at 8 kHz. */
-    const float pi = 3.14159265f;
-    d->low = (pi * 150) / (rate + pi * 150);
-    d->release = 1 - 20.0f / rate; /* 50 ms */
-    d->follow = 40.0f / rate;      /* 25 ms */
+    /* A 150 Hz high shelf at 150% width has its pole at 150 * 1.5^(1/4) Hz.
+     * The small-angle approximation to tan(pi * Hz / rate) suffices even at 8 kHz. */
+    d->shelf = 3.14159265f * 166 / rate;
+    d->norm = 1 / (1 + d->shelf * (1.41421356f + d->shelf));
+    d->follow = 40.0f / rate; /* 25 ms */
 }
 
 static void slide(stereo_ramp *r, int choice, float to, int frames) {
@@ -24,26 +23,31 @@ static void slide(stereo_ramp *r, int choice, float to, int frames) {
 }
 
 static inline float advance(stereo_ramp *r) {
-    if (r->left) r->mix = --r->left ? r->mix + r->step : r->to;
+    /* Counting back from the target avoids accumulating roundoff in long slides. */
+    if (r->left) {
+        --r->left;
+        r->mix = r->to - r->step * r->left;
+    }
     return r->mix;
 }
 
-static inline void widen(float *a, float mix) {
-    float l = a[0], r = a[1], own = 1 - __builtin_fabsf(mix);
+static inline void widen(float *a, float own, float mix) {
+    float l = a[0], r = a[1];
     if (!__builtin_isfinite(l)) l = 0;
     if (!__builtin_isfinite(r)) r = 0;
     a[0] = own * l + mix * r;
     a[1] = own * r + mix * l;
 }
 
-/* Scale the side (L-R) relative to the centre (L+R). Above 100%, attenuate the centre
- * instead of boosting the sides. The absolute weights sum to one, so a full-scale pair
- * can't overload the next stage. The wheel and preset changes slide over 20 ms. */
-static void width_run(stereo_ramp *r, float *a, unsigned frames) {
-    for (; frames && r->left; --frames, a += 2) widen(a, advance(r));
-    if (!r->mix) return;
-    float mix = r->mix;
-    for (float *end = a + 2 * frames; a < end; a += 2) widen(a, mix);
+/* Scale the side (L-R) relative to the centre (L+R). Above 100%, attenuate the centre.
+ * The absolute weights sum to at most one. Slide both weights, since deriving the cut
+ * from the mix as it changes sign would bring a hard-panned instrument to full volume. */
+static void width_run(stereo_dsp *d, float *a, unsigned frames) {
+    for (; frames && (d->width.left || d->cross.left); --frames, a += 2)
+        widen(a, 1 - advance(&d->width), advance(&d->cross));
+    if (!d->width.mix) return;
+    float own = 1 - d->width.mix, mix = d->cross.mix;
+    for (float *end = a + 2 * frames; a < end; a += 2) widen(a, own, mix);
 }
 
 static inline float sample(float x) {
@@ -57,28 +61,46 @@ static inline float peak(float l, float r) {
     return l > r ? l : r;
 }
 
-/* Follow a hit at once. Once its body catches up the lift vanishes, even on a loud
- * sustained note. One gain for both ears, at most 20% or 40%, reached once the hit is
- * 2.5 times its body. Never lift by more than the room left below full scale: p * (2 - p)
- * can't pass 1, and a louder hit still comes out louder. */
+/* Use the squared crest factor to shorten the envelopes on percussive passages.
+ * A separate peak for this comparison keeps the fast release going through the gap
+ * before the next hit. A steady sine (peak squared / mean square = 2) stays slow. */
 static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
         float l = sample(a[0]), r = sample(a[1]), top = peak(l, r);
         float amount = advance(&h->dynamics);
         if (!amount) {
-            h->peak = h->body = 0;
+            h->peak = h->body = h->hit = h->power = h->peak_power = 0;
             break;
         }
         if (top < 0.001f) top = 0.001f; /* don't lift a noise floor */
-        h->peak *= d->release;
+        if (top > 1) top = 1;
+        float power = top * top;
+        h->power += (power - h->power) * d->follow;
+        h->peak_power += (power - h->peak_power) * d->follow;
+        if (power > h->peak_power) h->peak_power = power;
+        float fast = 0;
+        if (h->peak_power > 2.5f * h->power)
+            fast = h->peak_power >= 4.5f * h->power ? 1 : (h->peak_power / h->power - 2.5f) * 0.5f;
+
+        /* Above half scale, cap both the rise needed and the fall between bass peaks.
+         * A small attack can then stand out on a loud master without lifting every cycle. */
+        float fall = 0.5f * (h->peak > 0.5f ? 0.5f : h->peak);
+        h->peak -= (fall + fast * (4 * h->peak - fall)) * d->follow;
         if (top > h->peak) h->peak = top;
-        h->body += (h->peak - h->body) * d->follow;
         if (h->body < 0.001f) h->body = 0.001f;
-        float rise = h->peak - 1.25f * h->body;
-        if (rise > 0 && h->peak < 1) {
-            float room = 1 - h->peak, lift = 2 * rise / h->peak;
-            lift = (amount < room ? amount : room) * (lift < 1 ? lift : 1);
+        float edge = h->body + 0.25f * (h->body > 0.5f ? 0.5f : h->body);
+        h->body += (h->peak - h->body) * ((1 + fast) * d->follow);
+
+        /* Keep the tightest headroom until the attack ends. A full-scale hit mustn't
+         * lift its own decay. For a peak p the output is at most p * (2 - p) <= 1. */
+        if (h->peak <= edge)
+            h->hit = 0;
+        else {
+            if (h->peak > h->hit) h->hit = h->peak;
+            float lift = amount;
+            if (h->peak < 2 * edge) lift *= 2 * (h->peak - edge) / h->peak;
+            if (lift > 1 - h->hit) lift = 1 - h->hit;
             l *= 1 + lift;
             r *= 1 + lift;
         }
@@ -87,10 +109,17 @@ static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     }
 }
 
-static inline float lowpass(float x, float *z, float k) {
-    float step = k * (x - *z), y = *z + step, next = *z + 2 * step;
-    *z = __builtin_fabsf(next) > 1e-20f ? next : 0; /* no denormal tails */
-    return y;
+/* The extra side for a second-order shelf. Two trapezoidal integrators keep the
+ * low corner accurate even at 384 kHz. At full width the numerator is
+ * 1.5 s^2 + sqrt(3) s + 1 over s^2 + sqrt(2) s + 1. Blend in just the difference. */
+static inline float extra_side(stereo_dsp *d, float side) {
+    stereo_history *h = &d->history;
+    float g = d->shelf;
+    float high = (side - h->bass - (1.41421356f + g) * h->band) * d->norm;
+    float band = h->band + g * high;
+    h->band = sample(band + g * high);
+    h->bass = sample(h->bass + 2 * g * band);
+    return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
 /* Filter only the extra side signal. Equal and opposite corrections preserve the
@@ -101,18 +130,23 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
     for (float *end = a + 2 * frames; a < end; a += 2) {
         float amount = advance(&h->smart);
         if (!amount) {
-            h->bass = h->over = 0;
+            h->bass = h->band = h->over = 0;
             break;
         }
         float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-        side = amount * (side - lowpass(side, &h->bass, d->low));
-        l += side;
-        r -= side;
-        float gain = peak_gain(&h->over, peak(l, r), d->feed.release, 0);
-        /* 105% adds 0.05. Below that it is switching on or off, so ease the cut with it. */
-        if (amount < 0.04f) gain = 1 + (gain - 1) * (25 * amount);
-        a[0] = l * gain;
-        a[1] = r * gain;
+        side = amount * extra_side(d, side);
+        float left = l + side, right = r - side, top = peak(left, right);
+        float gain = peak_gain(&h->over, top, d->feed.release, 0);
+        /* 105% adds 0.05. Below that, ease out any cut left from an earlier peak or
+         * already needed by the input. Always catch the overload widening itself adds. */
+        if (amount < 0.04f && gain < 1) {
+            gain = 1 + (gain - 1) * (25 * amount);
+            float limit = peak(l, r);
+            if (limit < 1) limit = 1;
+            if (top * gain > limit) gain = (1 - 0x1p-23f) * limit / top;
+        }
+        a[0] = left * gain;
+        a[1] = right * gain;
     }
 }
 
@@ -131,11 +165,13 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     if (smart) width = 0;
     if (width != d->width.choice) {
         int w = width ? percent : 100;
-        slide(&d->width, width, (100 - w) / (2.0f * (w > 100 ? w : 100)), fade);
+        float mix = (100 - w) / (2.0f * (w > 100 ? w : 100));
+        slide(&d->width, width, __builtin_fabsf(mix), fade);
+        slide(&d->cross, width, mix, fade);
     }
     if (smart != h->smart.choice)
         slide(&h->smart, smart, smart ? (percent - 100) * 0.01f : 0, fade);
-    if (ramp_on(&d->width)) width_run(&d->width, a, frames);
+    if (ramp_on(&d->width)) width_run(d, a, frames);
     int room = level == FEED_SURROUND;
     if (!room) d->unavailable = 0;
 #ifdef __mips__
