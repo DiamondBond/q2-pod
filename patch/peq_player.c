@@ -200,6 +200,8 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
 extern double peq_pts;
 extern int peq_length, peq_next_flag, peq_s16_out;
 static int s16_out(void) { return peq_s16_out; }
+extern float peq_volume;
+static float volume_after(const af_instance *af) { return peq_volume; }
 static double decoded(void) { return peq_pts; }
 #define LENGTH peq_length
 #define NEXT_FLAG peq_next_flag
@@ -215,6 +217,7 @@ static double decoded(void) {
 #define NEXT_FLAG (*(volatile int *)0xb122acu)
 #define STOP_FLAG (*(volatile int *)0xb122b0u)
 static int s16_out(void); /* what plays is rounded to 16 bits after this filter */
+static float volume_after(const af_instance *af); /* a software volume's gain after it, else 1 */
 #endif
 static struct {
     float *ring;
@@ -542,6 +545,25 @@ static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigne
     t->seq = seq;
 }
 
+/* An EQ's peaks over full scale, which the output's converter would clip. A cut makes them too: it
+ * shifts the phases that kept a loud song's peaks down. room is the gain of a software volume after
+ * this, which may bring them under. One cut for every instance: a gapless join carries on. */
+static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, int on) {
+    static float over;
+    if (!on && !over) return;
+    float release = 1 - 10.0f / rate;
+    for (float *end = a + frames * nch; a < end; a += nch) {
+        float top = 0;
+        for (int c = 0; on && c < nch; ++c) {
+            float v = __builtin_fabsf(a[c]) * room;
+            if (v > top) top = v;
+        }
+        if (top <= 1 && !over) continue;
+        float gain = peak_gain(&over, top, release, 0);
+        for (int c = 0; c < nch; ++c) a[c] *= gain;
+    }
+}
+
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
     if (!data || !data->audio || data->len <= 0 || data->nch < 1) return data;
@@ -612,6 +634,8 @@ static af_data *play(af_instance *af, af_data *data) {
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         frames = crossfade(s, data->audio, frames, data->nch, data->rate);
         data->len = (int)(frames * 4 * data->nch);
+        eq_limit(data->audio, frames, data->nch, data->rate, volume_after(af),
+                 !mute && (!s->dsp.current.bypass || s->dsp.ramp));
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute)
@@ -716,6 +740,13 @@ static void mixer_full(af_stream *s) {
     }
 }
 
+static float soft_gain; /* the volume filter's, on its louder side */
+static float volume_after(const af_instance *af) {
+    for (const af_instance *f = af->next; f; f = f->next)
+        if (f->info == AF_VOLUME) return soft_gain;
+    return 1;
+}
+
 int mixer_volume(af_stream *s, const float *level, float *gain) {
     if (level[0] == 100 && level[1] == 100) {
         mixer_full(s);
@@ -728,6 +759,7 @@ int mixer_volume(af_stream *s, const float *level, float *gain) {
         gain[i] = level[i] < 50 ? level[i] * low : 0.1 + (level[i] - 50) * 0.018;
     for (int i = 2; i < 8; i++)
         gain[i] = level[0] < 50 ? (level[0] + level[1]) * low * 0.5 : gain[0];
+    soft_gain = gain[0] > gain[1] ? gain[0] : gain[1];
     return 1;
 }
 

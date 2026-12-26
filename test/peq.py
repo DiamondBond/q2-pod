@@ -1510,6 +1510,7 @@ double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
 int peq_length;      /* {media-info}'s whole seconds */
 int peq_s16_out;     /* what plays is rounded to 16 bits after the filter */
+float peq_volume = 1; /* a software volume after the filter */
 int sought;          /* mp3_filter's: this block is the first since a seek */
 static unsigned clock_reads;
 static long clock_skew; /* seconds added: a pause without waiting for one */
@@ -2831,6 +2832,56 @@ static void s16_check(void) {
     a.uninit(&a);
 }
 
+/* The EQ's limiter (peq_player.c eq_limit): a boosted tone stays under full scale with its shape and both
+ * channels' ratio, however the blocks are cut; one that fits, or that the volume after the EQ brings under
+ * it, plays as filtered; and with the EQ off what is over full scale is left alone. */
+static void eq_limit_check(void) {
+    enum { N = 44100 };
+    static float in[2 * N], got[2][2 * N];
+    static peq_dsp ref;
+    af_instance a;
+    for (int i = 0; i < N; ++i) in[2 * i] = 0.9f * sinf(i * 6.2831853f * 1000 / 44100), in[2 * i + 1] = in[2 * i] / 2;
+    peq_preset p = active(0, 6);
+    for (int cut = 0; cut < 2; ++cut) {
+        memcpy(got[cut], in, sizeof in);
+        track(&a, 44100);
+        for (int at = 0, n; at < N; at += n) {
+            n = cut ? 1 + at % 777 : 1024;
+            if (n > N - at) n = N - at;
+            af_data d = {got[cut] + 2 * at, n * 8, 44100, 2, 0x1d, 4};
+            assert(a.play(&a, &d) == &d && d.len == n * 8);
+        }
+        /* Quiet for the limiter's release, so the next play starts from rest. */
+        for (int i = 0; i < 100; ++i) {
+            float quiet[2048] = {0};
+            feed_play(&a, quiet, 0, 44100);
+        }
+        a.uninit(&a);
+    }
+    assert(!memcmp(got[0], got[1], sizeof got[0]));
+    double sum = 0, peak = 0;
+    for (int i = 0; i < N; ++i) {
+        assert(fabsf(got[0][2 * i]) <= 1 && fabsf(got[0][2 * i + 1] * 2 - got[0][2 * i]) < 1e-5f);
+        if (i >= N / 2) sum += got[0][2 * i] * (double)got[0][2 * i], peak = fmax(peak, fabsf(got[0][2 * i]));
+    }
+    assert(peak > 0.99 && fabs(sqrt(sum / (N - N / 2)) / peak - 0.7071) < 0.01); /* a sine still: a clipped one is 0.83 */
+    for (int kind = 0; kind < 3; ++kind) { /* fits; brought under by the volume; the EQ off */
+        if (kind == 2) unlink(PEQ_ACTIVE);
+        track(&a, 44100);
+        peq_volume = kind == 1 ? 0.5f : 1;
+        peq_reset(&ref, 44100, 2, &p);
+        for (int at = 0; at + 1024 <= N; at += 1024) {
+            float x[2048], y[2048];
+            for (int i = 0; i < 2048; ++i) x[i] = y[i] = in[2 * at + i] * (kind == 0 ? 0.5f : kind == 1 ? 1.0f : 1.5f);
+            feed_play(&a, x, 0, 44100);
+            if (kind < 2) peq_process(&ref, y, 1024);
+            assert(!memcmp(x, y, sizeof x));
+        }
+        a.uninit(&a);
+    }
+    peq_volume = 1;
+}
+
 /* A gapless change (#137): the next instance, or this one renegotiated, carries on the last one's filter
  * memory, so a continuous signal comes out as one uninterrupted DSP puts it; another preset, a skip
  * mid-track, a pause and a passed-through track start from zero. */
@@ -3282,6 +3333,7 @@ int main(void) {
     mono_check();
     cast_check();
     s16_check();
+    eq_limit_check();
     carry_check();
 
     /* Exact VBR seeking: a 44.1 kHz stereo MPEG-1 Layer III Xing frame, 3600 s long, whose table

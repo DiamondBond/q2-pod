@@ -528,6 +528,28 @@ for name, mode, way, rate, eq in [('gain.mp3', 2, 1, 48000, False), ('gain.flac'
     assert steps[1::2] == loud[1::2], (name, mode, way, rate, eq)
     for i in (0, 2): assert 0.08 < sample_peak(steps[i]) / sample_peak(loud[i]) < 0.10, (name, mode, way, rate, eq, i)
 
+# The EQ's limiter (peq_player.c eq_limit): the tone, half of full scale, passes it 9 dB up. It comes out a sine just under
+# it, a clipped one's rms being well over 0.8 of its peak, and at a low software volume, which leaves it room, untouched.
+def preset(preamp, *bands):  # peq_preset, the preamp as picked
+    rows = [*bands, *[(1, 0, 1000, 0, 1)] * (30 - len(bands))]
+    return struct.pack('<2id', len(bands), 0, preamp) + b''.join(struct.pack('<2i3d', *b) for b in rows) + struct.pack('<dH6B', 0, 2, *[0] * 6)
+def boosted(way, level):
+    p = heard(way, None, level)
+    (p.e.tmp/'mnt_data_peq-active').write_bytes(b'Q2PEQ03\0' + struct.pack('<2i', 2, 0) + preset(0, (1, 0, TONE, 9, 0.7)) + preset(0, *[(1, 0, 1000, 0, 1)] * 3))
+    p.e.send_cmd('{mcl-seteq\\0|0|0|0|0|0|0|0|0|0|1}')
+    p.run(0.05)
+    p.song('gain.flac')
+    p.run(1.2)
+    s = p.e.pcm.samples()
+    return tone(s[len(s) // 2:], p.e.pcm.rate)
+for way in (0, 1, 2):
+    f, rms, peak = boosted(way, 100)
+    assert abs(f - TONE) < 2 and 0.98 < peak <= 1 and abs(rms / peak - 0.707) < 0.02, (way, f, rms, peak)
+    if not way: continue  # the jacks' volume is the DAC's
+    f, rms, peak = boosted(way, 45)
+    assert abs(peak - 0.5 * 10**0.45 * 0.09) < 0.002 and abs(rms / peak - 0.707) < 0.02, (way, f, rms, peak)
+print('EQ over full scale: limited, still a sine, on the jacks, Bluetooth and USB; at a low software volume, untouched.')
+
 _, off = mixed('gain.mp3', 0, 100, [])
 _, on = mixed('gain.mp3', 2, 100, [(100, 0), (0, 100), (0, 0), (75, 25), (25, 75), full])
 album = sample_peak(on[0])

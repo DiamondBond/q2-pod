@@ -712,8 +712,8 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
                 double mix = (double)(d->ramp_length - d->ramp + 1) / d->ramp_length;
                 y += (wet - y) * mix;
             }
-            /* Keep float headroom for downstream volume; the output converter owns full-scale
-             * clipping. */
+            /* Keep float headroom: the player limits what the volume after this leaves over full
+             * scale (peq_player.c eq_limit). */
             *audio = (float)y;
         }
         /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.UninitializedRead): only cur[0..nc) is read */
