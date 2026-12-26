@@ -1032,6 +1032,44 @@ def test_repeat_all_can_retrace_two_visits_to_the_same_rows_across_a_shuffle_cha
     assert player.run(4) == [1, 2, 1, 2] and player.up_next() == upcoming
 
 
+@pytest.mark.parametrize('edit', ['play next', 'moved up in up next', 'picked', 'deleted'])
+def test_an_edit_on_the_way_back_through_repeat_all_leaves_the_songs_walked_back_over_to_play(fw, player, edit):
+    """The way forward ends at an edit (playback.c leave_history): the songs Previous went back over play again in their
+    round, each once, and Previous goes on from the song that was playing."""
+    rows = paths(player.load([player.song(b'/m/%d.flac' % i, track=i) for i in range(9)]))
+    at = lambda indices: paths(player.deques[player.handle][i] for i in indices)  # an insert moves the rows' contents
+    player.mcl.type = LIBRARY
+    player.rng(0xbeef)
+    assert player.set(0, 1) == 1 and player.set(1, REPEAT_ALL) == 1
+    heard = at([player.mcl.pos] + player.run(4))
+    assert player.prev() == player.prev() == 0
+    owed = set(rows) - set(heard[:3])
+    new = next(r for r in rows if r not in heard)  # one not heard yet
+    if edit == 'play next':
+        new = b'/m/new.flac'
+        queue_insert(fw, player, [player.song(new, track=9)], 1)
+    elif edit == 'moved up in up next':
+        assert fw.fn('playback_move', C.c_int, C.c_uint)(rows.index(new)) >= 0
+    elif edit == 'picked':
+        fw.mock('stock_start_queue_trampoline', lambda at, *_: setattr(player.mcl, 'pos', at))
+        player.start_queue(rows.index(new))
+    else:
+        owed.remove(new)
+        delete(player, rows.index(new))
+        fw.fn('playback_poll', None)()
+    if edit != 'deleted':
+        if edit != 'picked':
+            player.next(0)
+        assert at([player.mcl.pos]) == [new]
+        owed.discard(new)
+    coming = at(player.up_next()[:len(owed)])
+    assert set(coming) == owed and at(player.run(len(owed))) == coming
+    for _ in range(len(owed) + (edit != 'deleted')):
+        assert player.prev() == 0
+    assert at([player.mcl.pos]) == [heard[2]]
+    assert player.prev() == 0 and at([player.mcl.pos]) == [heard[1]]
+
+
 def test_previous_at_a_rounds_start_leaves_no_song_behind(player):
     """Shuffle Songs and Repeat All draw each round's order at its first song. Previous there goes back to the last
     round's last song; Next comes back to the new round's first, and the rest of the round still follows."""
@@ -1800,6 +1838,22 @@ def test_next_album_while_walking_back_follows_the_history_shown_in_up_next(play
     assert player.mcl.pos == path[0] and player.up_next()[:4] == path[1:]
     expected = next(x for x in path[1:] if player.album(x) != player.album(path[0]))
     assert player.group_skip(1) == 1 and player.mcl.pos == expected
+
+
+@pytest.mark.parametrize('shuffle', [2, 3, 4])
+@pytest.mark.parametrize('forward', [0, 1])
+@pytest.mark.parametrize('back', [2, 3])
+def test_an_album_skip_part_way_back_goes_on_from_the_album_it_lands_on(player, shuffle, forward, back):
+    """Three albums of two songs heard once, Previous back into the second: the next album's songs, or the first album's
+    again and then the ones walked back over. What was heard before that stays heard."""
+    player.load(player.albums(2, 2, 2))
+    assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
+    path = [player.mcl.pos] + player.run(5)
+    for _ in range(back):
+        assert player.prev() == 0
+    assert player.group_skip(forward) == 1 and player.mcl.pos == path[4 if forward else 0]
+    rest = path[5:] if forward else path[1:2] + path[6 - back:]
+    assert player.up_next()[:len(rest)] == rest == player.run(len(rest))
 
 
 @pytest.mark.parametrize('shuffle', [3, 4])

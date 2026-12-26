@@ -1391,6 +1391,47 @@ def test_the_shuffle_button_retraces_listening_history_in_both_directions(q2, po
     assert q.opened[-1] not in heard
 
 
+@pytest.mark.parametrize('gapless', [0, 1])
+def test_songs_that_end_by_themselves_retrace_what_previous_went_back_over(q2, gapless):
+    q = q2(*music_card())
+    q.update()
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value, q.mcl.fd = gapless, 7
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.play_for(3 * SONG)
+    heard, pool = list(q.opened), q.pool_left()
+    for _ in range(3):
+        q.previous_key()
+    q.play_for(3 * SONG)
+    assert q.opened[-4:] == heard and q.pool_left() == pool
+    q.play_for(SONG)
+    assert q.opened[-1] not in heard
+
+
+@pytest.mark.parametrize('then', ['next', 'the end', 'restore'])
+def test_play_next_after_previous_comes_before_the_songs_previous_left(q2, then):
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.play_for(3 * SONG)
+    q.previous_key(), q.previous_key()
+    pick = next(t for t in ('Gem', 'Rise', 'Fall', 'Dusk') if t not in [title_of(q, p) for p in q.opened[-3:]])
+    q.hold(pick, QA['NEXT'])
+    if then == 'restore':
+        q.albums()
+        q.open_album('First', 'Beta')
+        q.pick('Other')
+        q.hold_playing(QA['RESTORE_QUEUE'])
+    if then == 'the end':
+        q.play_for(SONG)
+    else:
+        q.next_key()
+    assert title_of(q, q.opened[-1]) == pick
+
+
 def test_view_queue_keeps_the_shuffle_buttons_history_and_next_song(q2):
     files, tags = music_card()
     q = q2(files, tags)
