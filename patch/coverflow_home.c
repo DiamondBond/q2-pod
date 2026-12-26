@@ -1142,13 +1142,14 @@ void coverflow_home_art(widget_t *top) {
         key = hash_bytes(key, (const unsigned char *)&pos, sizeof pos); /* shared CUE path */
     }
     int same_paper = home.paper == paper;
-    int new_track = pos != home.caption_pos;
-    home.caption_pos = pos;
     if (key == home.key && same_paper) {
-        if (new_track && card_theme_glass() && pane_covers())
-            rearm(&home.pane_timer, pane_after, 0);
+        if (pos != home.caption_pos && card_theme_glass() && pane_covers()) {
+            if (!home.pane_timer) rearm(&home.pane_timer, pane_after, 0);
+            if (home.pane_timer) home.caption_pos = pos;
+        }
         return;
     }
+    home.caption_pos = pos;
     home.key = key;
     unsigned held = cover == player && name && *name ? album : 0;
     if (!cover && !type && home.tw && held && held == home.album && same_paper) goto retained;

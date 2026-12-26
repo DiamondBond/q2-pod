@@ -10,7 +10,7 @@ from test_card_theme import DST, INDEX, PAIR, card, parse, start, theme_file  # 
 from test_card_theme_colors import STOCK_XX
 from test_coverflow import Bitmaps, screen_pixels
 from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, style_color, world  # noqa: F401 (fixtures)
-from test_nav_painters import g, mix
+from test_nav_painters import LIST_INTO_WHITE, Mark, g, mix
 from test_nav_playing import KEY_NEXT, STOP, Now, State, Ui, clock, press, scrub
 from test_reduce_motion import switch
 from test_theme_motion import Np, PAUSED, Rows
@@ -114,7 +114,8 @@ def test_split_native_cover_keeps_its_proportions_and_clips_before_the_captions(
     assert [(x + r[0], y + r[1]) for _, r, _ in canvas.texts] == [(217, 206), (217, 229)]
 
 
-def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_image(fw, card, mcl):
+@pytest.mark.parametrize('retry', [False, True])
+def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_image(fw, card, mcl, retry):
     picked(fw, card, {}, lines=(b'material glass', b'blur off'), HOME=0, LIGHT=0)
     s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
     s.play(0)
@@ -127,6 +128,10 @@ def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_ima
     mcl.pos = 1
     info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
     C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Second\0', 7)
+    if retry:
+        fw.mock('timer_add', lambda *_: 0)
+        assert s.paint() == [] and not s.home.pane_timer
+        fw.mock('timer_add', s.ui.add_timer)
     assert s.paint() == [] and s.home.pane_timer
     s.ui.fire(s.home.pane_timer)
     assert s.ui.dirty == [cover.pane_rect(fw, s.h)]
@@ -170,6 +175,16 @@ def highlight(rows, at):
     rows.canvas.fills.clear()
     rows.paint(at)
     return bounds(rows.canvas)
+
+
+def test_selected_chevron_leaves_the_glass_visible_in_light_mode(fw, card, st):
+    card.files[DST] = theme_file(b'material glass', b'accent #163867')
+    mark = Mark(fw, st, INDEX['modern'], 'list_into', LIGHT=b'1')
+    fw.mock('stock_paint_trampoline', lambda *_: 0)
+    mark.canvas.art[LIST_INTO_WHITE] = (50, 50)
+    canvas = mark.paint()
+    assert fw.fn('card_theme_glass', C.c_int)()
+    assert canvas.icons == [((50, 50), 25, 24)] and not canvas.boxes
 
 
 def test_wheel_retargets_the_visible_pill_without_queuing_or_moving_rows(fw, card, st):
@@ -219,8 +234,8 @@ def test_reduce_motion_selects_immediately(fw, card, st, rounded):
     assert not rows.ours()
 
 
-@pytest.mark.parametrize('reduced', [0, 1])
-def test_press_compresses_the_surface_and_settles_on_the_same_timer(fw, card, st, reduced):
+@pytest.mark.parametrize('reduced, failures', [(0, 0), (1, 0), (0, 1), (0, 2)])
+def test_press_compresses_the_surface_and_clears_the_whole_row_on_release(fw, card, st, reduced, failures):
     rows = Rows(fw, card, st, GLASS, ROUNDED=1, REDUCEMOTION=reduced)
     paint = fw.fn('navigation__pressed_pill', C.c_int, C.c_void_p, C.c_void_p)
     button = rows.rows[1]
@@ -232,12 +247,29 @@ def test_press_compresses_the_surface_and_settles_on_the_same_timer(fw, card, st
         paint(row.addr, rows.canvas.p)
         return bounds(rows.canvas)
 
-    if reduced:
-        assert press('pressed') == (6, 1, 369, 47)
+    assert press('pressed') == ((6, 1, 369, 47) if reduced else (8, 2, 367, 46))
+    if failures:
+        def add(fn, ctx, ms, *_):
+            nonlocal failures
+            if failures:
+                failures -= 1
+                return 0
+            rows.timers.append((fn, ctx, ms))
+            return len(rows.timers)
+
+        fw.mock('timer_add', add)
+    if reduced or failures:
+        if failures == 2:  # the cleanup timer also fails, retry on the next paint
+            assert not press('normal') and not st('press_timer', C.c_uint).value
         assert not press('normal') and not rows.ours()
+        timer = st('press_timer', C.c_uint).value
+        assert timer and not fw.fn('glass_contact', C.c_int, C.c_void_p)(row.addr)
+        rows.invalid.clear()
+        assert C.CFUNCTYPE(C.c_int, C.c_void_p)(rows.timers[timer - 1][0])(0) == 0
+        assert rows.invalid == [(rows.win.addr, None)]
         return
-    assert press('pressed') == (8, 2, 367, 46)
     assert press('normal') == (8, 2, 367, 46)
+    assert not st('press_timer', C.c_uint).value
     peak = max(c >> 24 for *_, c in rows.canvas.fills)
     assert rows.fire(70) == 8 and press('normal') == (7, 1, 368, 47)
     assert 0 < max(c >> 24 for *_, c in rows.canvas.fills) < peak

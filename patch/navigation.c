@@ -2293,8 +2293,9 @@ static void paint_into(widget_t *w, canvas_t *canvas) {
     rect_t clear = { x - (int)bitmap[0] / 4, y - (int)bitmap[1] / 4, (int)bitmap[0] / 2,
                      (int)bitmap[1] / 2 };
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    /* none on a card theme's selection: the flip would turn its tone, and it covers select.png */
-    if (!sel_only && !(scheme()->flags & SCHEME_SEL)) fill_box(canvas, &clear, RGBA(tones()[0]), 0);
+    /* Keep the surface visible under the glyph on glass and on a card's own selection. */
+    if (!sel_only && !(scheme()->flags & SCHEME_SEL) && !card_theme_glass())
+        fill_box(canvas, &clear, RGBA(tones()[0]), 0);
     canvas_draw_icon(canvas, bitmap, x, y);
     stock_canvas_set_fill_color(canvas, fill);
 }
@@ -2863,10 +2864,14 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
     rect_t pill = { 0, 0, I(w, W_W), I(w, W_H) };
     int radius = setting(SETTING_ROUNDED) ? sel_shape(b, &pill) : 0;
     if (card_theme_glass()) {
-        /* With no release animation, press_repaint still clears the edges
-         * outside the button, just as it does on the plain rows. */
-        if (down && pod_value(POD_REDUCE_MOTION)) st.press_row = w;
-        return glass_touch(w, canvas, &pill, radius, down) && b == w;
+        int painted = glass_touch(w, canvas, &pill, radius, down);
+        /* With Reduce Motion or a failed release timer, the row still needs
+         * a repaint outside the button. Keep it pending if both timers fail. */
+        if (!glass_contact(w)) {
+            if (!down) rearm(&st.press_timer, press_repaint, 0);
+            if (down || !st.press_timer) st.press_row = w;
+        }
+        return painted && b == w;
     }
     st.press_row = w;
     fill_box(canvas, &pill, PRESS_GREY, radius);
