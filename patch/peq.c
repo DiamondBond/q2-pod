@@ -454,21 +454,31 @@ void peq_response(const peq_engine *e, int rate, double f, double *l, double *r)
     response_at(e, cos(w), sin(w), l, r);
 }
 
+typedef struct {
+    double power, cosine;
+} peq_peak;
+
+static void check_peak(const peq_engine *e, peq_peak top[2], double c, double s) {
+    double power[2];
+    response_at(e, c, s, &power[0], &power[1]);
+    for (int ch = 0; ch < 2; ++ch)
+        if (power[ch] > top[ch].power) top[ch] = (peq_peak){ power[ch], c };
+}
+
 /* The loudest |H|^2 of e (p compiled at rate), either channel, at least 1 (Auto never boosts) and
  * at most 60 dB. Includes DC, Nyquist and each band's centre: near Nyquist a peak can be narrower
  * than the grid. shortcut: sampled steady-state peaks, not a transient or intersample bound. */
 static double peak(const peq_engine *e, const peq_preset *p, int rate) {
-    double nyquist = rate * 0.5, best = 1;
+    double nyquist = rate * 0.5;
+    peq_peak top[2] = { { 1, 1 }, { 1, 1 } };
     for (int k = -2; k < 1024 + p->count; ++k) {
         double f = k == -2    ? 0
                    : k == -1  ? nyquist
                    : k < 1024 ? pow(nyquist, k / 1023.0)
                               : p->bands[k - 1024].frequency;
         if (f >= nyquist && k != -1) continue;
-        double l, r;
-        peq_response(e, rate, f, &l, &r);
-        if (l > best) best = l;
-        if (r > best) best = r;
+        double w = 6.283185307179586 * f / rate;
+        check_peak(e, top, cos(w), sin(w));
     }
     /* A resonant shelf peaks away from its centre. In x = (tan(w/2) / tan(w0/2))^2
      * its two extrema solve x + 1/x = 2h. Check the whole chain at the maximum. */
@@ -480,11 +490,20 @@ static double peak(const peq_engine *e, const peq_preset *p, int rate) {
         double x = h + __builtin_sqrt(h * h - 1);
         if ((b->type == 1) == (b->gain > 0)) x = 1 / x; /* low boost or high cut */
         double c = cos(6.283185307179586 * b->frequency / rate), u = 1 + c, v = x * (1 - c);
-        double l, r;
-        response_at(e, (u - v) / (u + v), 2 * __builtin_sqrt(u * v) / (u + v), &l, &r);
-        if (l > best) best = l;
-        if (r > best) best = r;
+        check_peak(e, top, (u - v) / (u + v), 2 * __builtin_sqrt(u * v) / (u + v));
     }
+    /* Overlapping bands can peak between centres. Refine each channel's loudest point
+     * in cos(w). A step proportional to sin²(w) narrows with the bands at both ends. */
+    for (int ch = 0; e->used > 1 && ch < 2; ++ch) {
+        if (ch && top[0].cosine == top[1].cosine) break;
+        double c = top[ch].cosine, step = (1 - c * c) / 32;
+        for (int k = 0; k < 12 && step > 0; ++k, step *= 0.5) {
+            double lo = top[ch].cosine - step, hi = top[ch].cosine + step;
+            check_peak(e, top, lo, __builtin_sqrt(1 - lo * lo));
+            check_peak(e, top, hi, __builtin_sqrt(1 - hi * hi));
+        }
+    }
+    double best = top[0].power > top[1].power ? top[0].power : top[1].power;
     return best < 1.0000230261 ? 1 : best > 1e6 ? 1e6 : best; /* under 0.0001 dB is none */
 }
 

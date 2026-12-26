@@ -172,7 +172,7 @@ class Player:
         KernelEmu.transport = transport
         KernelEmu.reads = 0
         self.e = e = KernelEmu(player, root, work, log=work/'player.log', fsmap={'/mnt/mmc': str(aud)}, auth_off=True)
-        for name in 'mnt_data_peq-active', 'tmp_q2xfade', 'tmp_q2press', 'tmp_q2nightlisten':
+        for name in 'mnt_data_peq-active', 'tmp_q2xfade', 'tmp_q2press', 'tmp_q2nightlisten', 'tmp_q2crossfeed':
             (e.tmp/name).unlink(missing_ok=True)
         self.excess, self.jumped, self.looks = None, 0, 0
         e.watch_fn(ps['ao_write'], self.first_write)
@@ -604,6 +604,21 @@ for way, transport in ROUTES:
             frames = len(data) // pcm.bytes() - lead
             assert abs(frames - SECONDS * pcm.rate) < 64, (way, transport, second, frames)  # the resampler's few short of a file
 print('Bluetooth and USB: Gapless off, another bit depth and channels reopen, with what the buffer held drained first, tone and level right on both sides.')
+# The same tone twice. A reopened PCM starts Crossfeed and the resampler from rest,
+# whether Gapless was turned off for the next song or the buffer ran dry first.
+for way, transport in ROUTES:
+    for gapless in (0, 1):
+        p = heard(way, transport)
+        (p.e.tmp/'tmp_q2crossfeed').write_bytes(struct.pack('<i', 2))
+        p.e.send_cmd('{mcl-seteq\\0|0|0|0|0|0|0|0|0|0|1}')
+        p.song('a44.flac')
+        assert p.until(p.ended, 8)
+        if gapless: p.run(0.85)
+        p.song('b44.flac', gapless)
+        p.run(SECONDS + 0.8)
+        first, second = p.e.streams
+        before = written(first.chunks)
+        assert any(before) and written(second.chunks) == before, (way, transport, gapless)
 # A DAC fixed at 48 kHz: two different file rates, no change at the DAC.
 p = heard(2, 48000)
 p.cold('a44.flac', 'b48.flac', marked=False)

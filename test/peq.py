@@ -2905,8 +2905,7 @@ static void midmix_check(void) {
     m = 5 * 48000;
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && fabsf(buf[1] - cosf((1024 + 0.5f) / 48000 * 1.5707963f)) < 1e-5f);
-    xfade_view(1000);
-    m = 2 * 48000; /* a seek during the mix leaves the outgoing track behind */
+    m = 2 * 48000; /* the Resume mark is still set when the listener seeks during the mix */
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && !xf_ring);
     alone(buf, k, m);
