@@ -10,8 +10,8 @@ export function headphoneMix(ctx, source, impulse, output) {
 
   room.normalize = false;
   room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
-  // Match the 2 dB of headroom in surround.c and keep the original level-matched.
-  // The loop peaks at .43 even at 150%, so the player's limiter would never act on it.
+  // The player's room has 6 dB of headroom for loud songs. This quiet loop peaks below .4
+  // even at 150%, so it plays 4 dB louder here, and the player's limiter would never act on it.
   const headroom = .7943;
   const trim = new GainNode(ctx, {gain: headroom * 44100 / 48000});
   room.connect(trim).connect(wet).connect(output);
@@ -21,8 +21,8 @@ export function headphoneMix(ctx, source, impulse, output) {
     const now = ctx.currentTime;
     // Match Side Street to the room alone at every width, with Dynamics on Low.
     const dse = mode === 'wide', extra = dse ? percent / 100 - 1 : 0;
-    const gain = dse ? 1 / Math.sqrt(1.048335 + .03475 * extra + .093429 * extra * extra) : 1;
-    const levels = [mode === 'dry' ? headroom * .88356 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
+    const gain = dse ? 1 / Math.sqrt(1.047595 + .034266 * extra + .089014 * extra * extra) : 1;
+    const levels = [mode === 'dry' ? headroom * .86417 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
     [dry.gain, wet.gain, engine.parameters.get('width'), engine.parameters.get('lift')].forEach((param, i) => {
       if (first) param.value = levels[i];
       else param.setTargetAtTime(levels[i], now, .005);
