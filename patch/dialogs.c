@@ -260,8 +260,8 @@ void hold_paint(widget_t *w, canvas_t *canvas, int over) {
     rect_t card = { I(nav, W_X), I(nav, W_Y), BACK_W, I(nav, W_H) + I(list, W_H) + HOLD_FOOT };
     if (!over && flat && card_theme_raised()) bar_rect(canvas, 0x70000000, 0, 0, 375, 320);
     if (flat) {
-        if (over || !popup_blur(w, canvas, &card, card_theme_raised() ? 13 : 10))
-            hold_card_flat(canvas, &card, I(nav, W_H), over);
+        int blurred = !over && popup_blur(w, canvas, &card, card_theme_raised() ? 13 : 10);
+        hold_card_flat(canvas, &card, I(nav, W_H), over, blurred);
     } else
         coverflow_panel_paint(canvas, I(nav, W_X), I(nav, W_Y), I(nav, W_H),
                               I(nav, W_H) + I(list, W_H), over);

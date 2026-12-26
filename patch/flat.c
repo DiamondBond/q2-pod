@@ -180,13 +180,13 @@ int raised_hold(widget_t *view) {
  * rows of it, the height of its corners, so the last row's band stays inside them. over: 0 before
  * the dialog's children (the card, and a line under its header), 1 after them (a hairline round the
  * card, a pixel outside it, over whatever lies there). Final colours. */
-void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over) {
+void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over, int blurred) {
     unsigned line = ipod_light() ? 0xd1d1d6 : 0x38383a, paper = flat_page();
     if (card_theme_raised()) {
         unsigned base = ipod_light() ? 0xf0f1f4 : 0x22272c;
         if (over)
             round_ring(canvas, card, 13, ipod_light() ? 0x30000000 : 0x35ffffff);
-        else
+        else if (!blurred)
             round_fill(canvas, card, base, 13);
         return;
     }
@@ -195,6 +195,6 @@ void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over) {
         round_ring(canvas, &ring, 11, 0xff000000u | line);
         return;
     }
-    round_fill(canvas, card, paper, 10);
+    if (!blurred) round_fill(canvas, card, paper, 10);
     bar_rect(canvas, RGBA(line), card->x, card->y + head - 1, card->w, 1);
 }

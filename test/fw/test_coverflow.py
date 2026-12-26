@@ -4262,12 +4262,56 @@ def test_blurred_home_keeps_one_still_frame_and_aligns_the_labels_with_the_cover
     s.start(JPEG)
     assert s.home.blur and not s.home.frame and not s.home.tex
     fw.mock('window_manager_get_top_window', lambda *_: s.home.win)
-    assert fw.fn('bar_blur', C.c_void_p, C.c_void_p)(None) == s.home.blur
+    assert fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)(s.home.win, None) == s.home.blur
     canvas = Canvas(fw)
     fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
     assert canvas.images[0][0] == s.home.blur
     assert all(box[0] == (HOME_PW - 128) // 2 and box[0] + box[2] <= HOME_PW - 8 for _, box, _ in canvas.texts)
     assert canvas.texts[-1][0].endswith('…')
+
+
+@pytest.mark.parametrize('written', [False, True])
+def test_same_art_repaints_the_split_caption_without_another_decode(fw, mcl, written):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.start(JPEG)
+    image = s.home.blur
+    s.play(1)
+    if written:
+        s.write(JPEG)
+    assert s.paint() == [] and s.home.blur == image
+    s.ui.dirty.clear()
+    s.ui.fire(s.home.pane_timer)
+    assert s.ui.dirty == [pane_rect(fw, s.h)]
+    assert s.paint() == [] and not s.home.pane_timer
+
+
+@pytest.mark.parametrize('w,h', [(256, 128), (128, 256)])
+def test_split_foreground_crops_the_middle_square_without_squeezing(fw, mcl, w, h):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+
+    def colour(x, y):
+        return (0, 220, 0, 255) if 64 <= (x if w > h else y) < 192 else (220, 0, 0, 255)
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (w, h, rgba(w, h, colour))
+    s.start(JPEG)
+    pixels = pixels_of(s.bitmaps, s.home.blur)
+    left = (HOME_PW - 128) // 2
+    assert {p & 0xffffff for row in pixels[66:194] for p in row[left:left + 128]} == {0x00dc00}
+
+
+def test_status_bar_uses_the_split_page_below_stacked_popups(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.start(JPEG)
+    ui = s.ui
+    ui[ui.wm].kids.append(s.home.win)
+    ui.make(ui.wm, 'dialog')
+    ui.top = ui.make(ui.wm, 'dialog')
+    bar = fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)
+    assert bar(None, None) == s.home.blur
+    s.home.pane = 1
+    assert not bar(None, None)
+    s.home.pane = 0
+    ui.top = ui.make(ui.wm, 'window')
+    assert not bar(None, None)
 
 
 def test_home_reads_a_cover_only_of_the_last_one_s_size(fw, mcl):

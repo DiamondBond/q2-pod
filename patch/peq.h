@@ -962,7 +962,7 @@ void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
  * screen's corners: the ring is at 39) */
 #define HOLD_FOOT 10
 #define QM_FOOT 308
-void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over);
+void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over, int blurred);
 /* theme_engine.c: from towards to, j parts of n. const: the result rests on the arguments alone, so
  * clang can keep one call for several, as with navigation.h's pure ones, whose results rest on
  * memory too. */
@@ -1154,7 +1154,8 @@ static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
 enum { BLUR_LOCK, BLUR_PAGE, BLUR_HOME, BLUR_SHELF, BLUR_POPUP };
 #define BLUR_SHELF_H 208 /* first plain row at the foot of the shelf */
 void *home_blur(widget_t *win);
-void *bar_blur(widget_t *playing);
+widget_t *bar_page(widget_t *top);
+void *bar_blur(widget_t *win, widget_t *playing);
 void bar_background_changed(void);
 void *playing_blur(void);
 int blur_circle(canvas_t *canvas, void *image, int x, int y, int size);

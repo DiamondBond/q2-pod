@@ -523,7 +523,9 @@ static rect_t halo_box(void) {
 static void halo(vgcanvas_t *vg, canvas_t *canvas, unsigned tone) {
     rect_t box = halo_box();
     int large = box.w == 120;
-    float art = box.w / 2.0f, cx = vz.w / 2.0f, cy = box.y + art, r0 = art + 7 + 5 * vz.bass;
+    float art = box.w / 2.0f, cx = vz.w / 2.0f, cy = box.y + art;
+    /* Leave room for the spectrum even at full bass with the larger cover. */
+    float r0 = art + 7 + (large ? 2 : 5) * vz.bass;
     if (!blur_circle(canvas, playing_blur(), box.x, box.y, box.w)) {
         vgcanvas_set_line_width(vg, art * 0.42f + 2); /* round the art: black over its corners */
         vgcanvas_begin_path(vg);
@@ -545,8 +547,8 @@ static void halo(vgcanvas_t *vg, canvas_t *canvas, unsigned tone) {
             float v = bar(i < VIS_HALO / 2 ? i : VIS_HALO - 1 - i),
                   a = vz.spin + TAU * i / VIS_HALO;
             if ((v >= 1 ? 5 : (int)(v * 6)) != level) continue;
-            float c = cosf(a), s = sinf(a), rest = large ? 7 : 3;
-            float len = rest + v * (cy - r0 - rest - 3);
+            float c = cosf(a), s = sinf(a);
+            float len = 3 + v * (cy - r0 - 6);
             vgcanvas_move_to(vg, cx + c * r0, cy + s * r0);
             vgcanvas_line_to(vg, cx + c * (r0 + len), cy + s * (r0 + len));
         }

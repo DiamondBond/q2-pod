@@ -1086,7 +1086,7 @@ static void panel_paint(canvas_t *canvas, int over) {
         stock_canvas_set_fill_color(canvas, (ipod_light() ? scheme()->paper : 0) | 0xff000000u);
         canvas_fill_rect(canvas, 0, 0, BACK_W, BACK_H);
     }
-    hold_card_flat(canvas, &card, PANEL_HEAD - 1, over);
+    hold_card_flat(canvas, &card, PANEL_HEAD - 1, over, 0);
 }
 
 /* ringnav_paint over the panel's widgets; 1 when w was the frame's. */

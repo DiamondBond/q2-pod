@@ -2040,6 +2040,23 @@ def test_raised_controls_start_on_the_larger_halo_and_honour_a_saved_style(fw, c
     assert Now(fw, style=str(SCOPE)).v.style == SCOPE
 
 
+@pytest.mark.parametrize('bass', [0, 1])
+def test_large_halo_keeps_spectrum_travel_at_full_bass(fw, ct, bass):
+    fw.fn('accent', C.c_int)()
+    ct('raised', C.c_int).value = 1
+    _, pen, _ = styled(fw, HALO_STYLE, level=bars_at([i % 2 for i in range(BARS)]), bass=bass)
+    _, ring, *shades = pen.marks()
+    cx, cy, radius = circle(ring[1][0])
+    lengths = []
+    for _, path, state in shades:
+        for (_, start), (_, stop) in path:
+            inner = polar(cx, cy, *start)[1]
+            outer = polar(cx, cy, *stop)[1]
+            assert radius < inner and outer + state['line_width'] / 2 <= cy
+            lengths.append(outer - inner)
+    assert max(lengths) - min(lengths) >= 6.99
+
+
 def test_the_halo_rounds_the_art_and_mirrors_64_bars_round_it(fw):
     levels, spin = [j / (BARS - 1) for j in range(BARS)], 0.3
     now, pen, _ = styled(fw, HALO_STYLE, level=bars_at(levels), spin=spin)

@@ -112,7 +112,7 @@ int np_sync(widget_t *top) {
 /* The page in front: top, or under a pop-up the window it is over, read from the window manager's
  * stack, so a page that went from under a pop-up (the lock screen, opened over Search and closed)
  * is not still the one in front. The scan's dialog counts: it names the bar it covers. */
-static widget_t *page_of(widget_t *top) {
+widget_t *bar_page(widget_t *top) {
     widget_t *wm = window_manager();
     unsigned i = widget_count_children(wm);
     while (top && top != st.msg_win && tk_strcmp(widget_get_type(top), "window"))
@@ -207,7 +207,14 @@ static const unsigned *page_words(widget_t *top, unsigned named[48]) {
 void bar_title(widget_t *bar, widget_t *top) {
     static const unsigned none = 0;
     unsigned named[48]; /* page_words' title, read below */
-    widget_t *page = page_of(top);
+    widget_t *page = bar_page(top);
+    /* The pane or shelf can change under a stationary bar, including under a popup. */
+    static unsigned long previous;
+    unsigned long background = (unsigned long)bar_blur(page, st.np_win);
+    if (background != previous) {
+        previous = background;
+        bar_background_changed();
+    }
     static int bare; /* a page with no clock in front (above); the last one's with none found */
     if (page) {
         const char *name = widget_get_prop_str(page, "name", "");
@@ -220,7 +227,7 @@ void bar_title(widget_t *bar, widget_t *top) {
     int home_only = st.time_title == TIME_HOME;
     int left = home_only && home_menu(page) && coverflow_home_main();
     int clock_on = st.time_title == TIME_ON || left;
-    int right = bar_clock_end(!bare && st.time_title == TIME_ON && home_blur(top));
+    int right = bar_clock_end(!bare && st.time_title == TIME_ON && home_blur(page));
     if (st.bar_title) { /* this bar names the page in its own label: off, the clock makes way */
         const unsigned *own = widget_get_text(st.bar_title);
         static int home; /* Home in front: no clock under its title though it is empty */

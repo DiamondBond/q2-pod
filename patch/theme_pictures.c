@@ -202,7 +202,7 @@ static void tp_draw(widget_t *w, canvas_t *canvas, int k, int centre) {
 
 /* ringnav_paint_bg, the flat status bar after its fill: bar.png, its alpha over the fill. */
 void theme_pictures_bar(widget_t *bar, canvas_t *canvas) {
-    unsigned *image = bar_blur(st.np_win);
+    unsigned *image = bar_blur(0, st.np_win);
     if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
     tp_draw(bar, canvas, PIC_BAR, 0);
 }

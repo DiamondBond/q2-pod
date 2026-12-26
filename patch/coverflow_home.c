@@ -157,9 +157,10 @@ void *home_blur(widget_t *win) {
     return win == home.win && home.blur && pane_covers() && widget_get_visible(home.art) ? home.blur
                                                                                          : 0;
 }
-void *bar_blur(widget_t *playing) {
+void *bar_blur(widget_t *win, widget_t *playing) {
     if (!playing_blur() && !fx.blurred && !home.blur) return 0;
-    widget_t *win = window_manager_get_top_window(window_manager());
+    if (!win) win = bar_page(window_manager_get_top_window(window_manager()));
+    if (!win) return 0;
     if (win == playing) return playing_blur();
     if (win == cf.page && cf.screen == COVERS && fx.blurred) return fx.blur;
     return home_blur(win);
@@ -370,7 +371,10 @@ static int home_tex(const char *url) {
                 unsigned char bgra[4] = { o[2], o[1], o[0], o[3] };
                 int pitch = (int)bitmap_get_line_length(home.blur) / 4;
                 dst += HOME_COVER_Y * pitch + HOME_COVER_X;
-                box_filter(data, stride, bgra, w, h, dst, pitch, HOME_COVER, HOME_COVER, 0,
+                /* Centre-crop the foreground square. The blur still samples the whole cover. */
+                unsigned side = w < h ? w : h;
+                const unsigned char *square = data + (h - side) / 2 * stride + (w - side) / 2 * 4;
+                box_filter(square, stride, bgra, side, side, dst, pitch, HOME_COVER, HOME_COVER, 0,
                            HOME_COVER, flat_page());
                 bitmap_unlock_buffer(home.blur);
                 home.tw = HOME_COVER;
@@ -1104,12 +1108,15 @@ void coverflow_home_art(widget_t *top) {
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     /* A blurred panel also bakes in Light Mode, even on the same paper. */
     unsigned paper = flat_page();
-    if (pod_value(POD_BLUR)) paper |= 1u << (24 + ipod_light());
+    if (pod_value(POD_BLUR)) {
+        paper |= 1u << (24 + ipod_light());
+        key = hash_bytes(key, (const unsigned char *)&pos, sizeof pos); /* shared CUE path */
+    }
     int same_paper = home.paper == paper;
     if (key == home.key && same_paper) return;
     home.key = key;
     unsigned held = cover == player && name && *name ? album : 0;
-    if (!cover && !type && home.tw && held && held == home.album && same_paper) return;
+    if (!cover && !type && home.tw && held && held == home.album && same_paper) goto retained;
     /* A new song can replace the file between the stat and the open. Check the file we got. */
     unsigned info[36];
     void *from = cover && cover == player && written ? fopen(cover + 7, "rbe") : 0;
@@ -1122,7 +1129,7 @@ void coverflow_home_art(widget_t *top) {
     cover_forget();
     home.album = held, home.paper = paper;
     home.from = from, home.written = written;
-    if (same) return;
+    if (same) goto retained;
     home.pane = 0;
     char url[600] = "file://";
     if (r) art_path(url + 7, album, "");
@@ -1161,6 +1168,10 @@ void coverflow_home_art(widget_t *top) {
     }
     widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, (ch - fh) / 2, fw, fh);
     rearm(&home.repaint, home_repaint, 0);
+    return;
+retained:
+    /* The title and artist can change even when we reuse the same pixels. */
+    if (home.blur) rearm(&home.pane_timer, pane_after, 0);
 }
 
 /* The art paints only inside its panel and the lists only left of it, so a sliding list
