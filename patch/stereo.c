@@ -255,7 +255,9 @@ void smart_run(stereo_dsp *d, float *a, unsigned frames, const float *source) {
             const float amount = h->smart.mix, g = d->shelf, norm = d->norm,
                         release = d->feed.release;
             float bass = h->bass, band = h->band, over = h->over;
-            for (; a < end; a += 2, source += 2) {
+            /* Stop every 128 frames, so sample() below drops a decaying tail before denormals. */
+            float *stop = end - a > 2 * 128 ? a + 2 * 128 : end;
+            for (; a < stop; a += 2, source += 2) {
                 float l = a[0], r = a[1];
                 if (!(__builtin_fabsf(l) < 1e6f && __builtin_fabsf(r) < 1e6f)) break;
                 float high = (0.5f * (l - r) - bass - (1.41421356f + g) * band) * norm;

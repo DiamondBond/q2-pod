@@ -2037,6 +2037,20 @@ static void dse_check(int rate) {
     stereo_run(&quiet, a, 1024, SMART);
     assert(!fetestexcept(FE_UNDERFLOW) && !quiet.history.dse.sum.mid);
     assert(a[2046] == 1e-19f && a[2047] == 7e-20f);
+    /* Nor may the filter itself decay that far when a song stops, wherever in a block that is. */
+    for (int phase = 0; phase < 64; ++phase) {
+        float block[2 * 1408];
+        for (int k = 0; k < 12; ++k) {
+            for (int i = 0; i < 1408; ++i) {
+                int playing = k * 1408 + i < 5 * 1408 + 22 * phase;
+                block[2 * i] = playing ? 0.3 * sin(2 * M_PI * 440 * (k * 1408 + i) / rate) : 0;
+                block[2 * i + 1] = -block[2 * i] / 2;
+            }
+            feclearexcept(FE_UNDERFLOW);
+            stereo_run(&quiet, block, 1408, SMART);
+            assert(!fetestexcept(FE_UNDERFLOW));
+        }
+    }
     for (int kind = MONO; kind <= NARROW; ++kind) {
         int level = kind == PAN || kind == NARROW ? 2 : 0;
         stereo_dsp smart, split, plain;
