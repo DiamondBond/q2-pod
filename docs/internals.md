@@ -2273,7 +2273,7 @@ The nine RGB channels follow the original Q2S1 slots. `HIDEFAV` follows the chan
 
 In a 99-slot export, Reduce Motion uses the two padding bytes after slot 99, outside that checksum. Only the exact bytes `rm` (off) and `RM` (on) count. Other padding, including the two zero bytes written for an absent key, restores the default. Older readers ignore both bytes.
 
-Enabling Smart Width or Dynamics adds `WIDTHMODE` and `DYNAMICS` after Stereo Width and Surround. Export warns before replacing a backup with this layout because older firmware rejects the whole file. Leaving both off keeps the oldest layout that holds the other settings.
+Enabling Smart Width or Dynamics adds `WIDTHMODE` and `DYNAMICS` after Stereo Width and Surround. Export warns before replacing a backup with any layout from `LAYOUT_TITLE` (Show Both Ends) on, because older firmware rejects the whole file. Leaving both off keeps the oldest layout that holds the other settings.
 
 ponytail: the merged config must fit in 32 KiB, allocated only during import or an accent save. A larger file needs a streaming merge. A change to the portable key table needs a reader for the old layout to keep accepting older backups.
 
