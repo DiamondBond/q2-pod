@@ -433,6 +433,22 @@ def test_centred_cover_keeps_its_rounding_only_on_a_plain_ground(fw, card, st, w
     assert bool(canvas.fills) == (not square)
 
 
+@pytest.mark.parametrize('name', ['playing.png', 'backdrop.png', None])
+def test_glass_over_a_blur_fills_no_corners_when_a_picture_is_under_the_cover(fw, card, st, world, name):
+    window_paint(fw, card, st, world, {name: png(375, 320)} if name else {}, lines=(b'playing lock centred', b'material glass'),
+                 NPCENTRED=1, theme='compact', ROUNDED=1)
+    win = st('np_win', C.c_void_p).value
+    fw.fn('np_centred_open', None, C.c_void_p)(win)
+    cover = st('np_cover', C.c_void_p).value = world.add(win, 'img_cover', 'image', (83, 12, 209, 209))
+    pics = Pictures(fw, card)
+    blur = pics.create(375, 320, 375 * 4, BGRA8888, 0)
+    C.memmove(pics.pixels[blur][0], bytes((0x88, 0x44, 0x22, 0xff)) * (375 * 320), 375 * 320 * 4)
+    fw.var('np_centred__blur', C.c_void_p).value = blur
+    canvas = Canvas(fw)
+    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
+    assert bool(canvas.fills) == (name is None)
+
+
 def test_fullscreen_centred_picture_and_slide_reach_the_last_row(fw, card, st, world):
     screen = (0, 0, 375, 320)
     pics = window_paint(fw, card, st, world, {'playing.png': png(375, 320)}, box=screen,

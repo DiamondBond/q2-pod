@@ -435,11 +435,12 @@ static int backdrop(widget_t *w) {
     return named_in("home_page\0localmusic_page\0", widget_get_prop_str(w, "name", "")) &&
            !coverflow_home_settings(w);
 }
-/* A solid corner painted in the cover's sampled colour would show over the picture.
- * A mask, when supplied, already gives the art its shape. */
+/* A solid corner painted in the cover's sampled colour would show over the picture or the blur;
+ * glass_art takes the blur's own pixels. A mask, when supplied, already gives the art its shape. */
 int theme_cover_square(void) {
-    return playing_blur() || (np_centred() && card_playing_layout() &&
-                              (pictures()[PIC_PLAYING] || backdrop(st.np_win)));
+    return (playing_blur() && !card_theme_glass()) ||
+           (np_centred() && card_playing_layout() &&
+            (pictures()[PIC_PLAYING] || backdrop(st.np_win)));
 }
 /* A window gets the backdrop and, on Now Playing's art page, the centred picture. */
 static void paint_ground(widget_t *w, canvas_t *canvas) {
