@@ -893,6 +893,18 @@ def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, pat
     assert run.threads[1:] == []  # no playlist art asked for
 
 
+@pytest.mark.parametrize('stop', (0, 1, 2))  # Back; /mnt/data full
+def test_only_a_scan_that_was_not_stopped_repairs_favourites(fw, stop):
+    """docs/internals.md: a stopped one leaves part of the library, where a favourite's twin may be missing."""
+    rp = fw.var('playlist_repair__rp', Repair)
+    Card(fw, {'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+    fw.mock('toolsGetUserStop', lambda *_: stop)
+    for scan, asks in (('coverflow_scan_all', not stop), ('coverflow_scan_folder', not stop), ('coverflow_delete_song', 0)):
+        rp.fav_due = 0
+        fw.fn(scan, C.c_int, C.c_void_p, C.c_void_p)(None, None)
+        assert rp.fav_due == asks, scan
+
+
 def test_the_silent_repair_of_favourites_stays_silent_when_it_cannot_start(fw, path):
     build_favs(path)
     run = Run(fw, path)
