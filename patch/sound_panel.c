@@ -121,18 +121,21 @@ void sound_panel_paint(canvas_t *canvas) {
     stock_canvas_set_fill_color(canvas, fill);
 }
 
+/* The slider page may already be in use behind the panel: then this says busy. */
+static void width_slider(const char *busy) {
+    xfade_open((void *)XFADE_WIDTH, 0);
+    if (front()) shortcut_notice(panel.dialog, busy);
+}
+
 /* EQ holds for its presets, Smart Width for the Stereo Width slider. */
 static void open_held(int i) {
     panel.at = i;
     panel.used = time_now_ms();
     widget_invalidate_force(panel.dialog, 0);
-    if (i == EQ) {
+    if (i == EQ)
         peq_presets(panel.dialog);
-        return;
-    }
-    xfade_open((void *)XFADE_WIDTH, 0);
-    /* The slider page may already be in use behind the panel. */
-    if (front()) shortcut_notice(panel.dialog, tr("Close the open slider first"));
+    else
+        width_slider(tr("Close the open slider first"));
 }
 
 /* Centre normally holds for Shut Down. Only a hold on EQ or Smart Width takes it, including
@@ -204,12 +207,8 @@ static void activate(int i) {
     else if (i == SURROUND && pod_value(POD_CROSSFEED))
         shortcut_notice(page, pod_value(POD_SURROUND) == SURROUND_ON ? tr("Crossfeed: Paused")
                                                                      : tr("Crossfeed resumed"));
-    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) &&
-             width_percent(pod_value(POD_WIDTH)) <= 100) {
-        xfade_open((void *)XFADE_WIDTH, 0);
-        /* The slider page may already be in use behind the panel. */
-        if (front()) shortcut_notice(page, tr("Set Stereo Width above 100%"));
-    }
+    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) && width_percent(pod_value(POD_WIDTH)) <= 100)
+        width_slider(tr("Set Stereo Width above 100%"));
     if (front()) refresh();
 }
 

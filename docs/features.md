@@ -19,11 +19,11 @@
   </tr>
   <tr valign="top">
     <td><b>Library</b></td>
-    <td>Search, albums by genre, Era (albums by decade or year), Most Played, Long Songs and favourites. Sort Albums and Cover Flow by album, artist, year, Recently Added or Most Played, and turn quickly to see the sort letter (C for The Cure). Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. An empty <code>database.ignore</code> file <a href="library.md">hides a folder</a>.</td>
+    <td><a href="https://diamondbond.github.io/q2-pod/guide/#library-search">Search by wheel or touch</a>, albums by genre, Era (albums by decade or year), Most Played, Long Songs and favourites. Sort Albums and Cover Flow by album, artist, year, Recently Added or Most Played, and turn quickly to see the sort letter (C for The Cure). Playlists with Edit Playlist and M3U import and export. Play Next, Add to Queue, View Queue and Save Queue as Playlist. <a href="https://diamondbond.github.io/q2-pod/guide/#queue">Restore Previous Queue</a> returns to the song and second you left, with the same shuffle order. An empty <code>database.ignore</code> file <a href="library.md">hides a folder</a>.</td>
   </tr>
   <tr valign="top">
     <td><b>Fast library scan</b></td>
-    <td>Update Library's Scan music now reads only the songs that are new or changed since the last scan, so a second scan takes much less time. Full scan reads them all again.</td>
+    <td>The first Scan music now after updating to 2.1.1 reads every song to correct Japanese names. Later scans read only new or changed songs. Full scan reads them all again.</td>
   </tr>
   <tr valign="top">
     <td><b>Ratings</b></td>
@@ -35,7 +35,7 @@
   </tr>
   <tr valign="top">
     <td><b>EQ</b></td>
-    <td>Simple has Low, Mid and High sliders with presets. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones or IEMs. Use the <a href="https://diamondbond.github.io/q2-pod/guide/#sound-shortcuts">DSP Panel</a> to compare effects without leaving the current screen. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
+    <td>Simple has Low, Mid and High sliders with presets. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones or IEMs. Use the <a href="https://diamondbond.github.io/q2-pod/guide/#sound-shortcuts">DSP Panel</a> to compare effects without leaving the current screen. Hold Smart Width to adjust Stereo Width. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
   </tr>
   <tr valign="top">
     <td><b>Lyrics and covers</b></td>
