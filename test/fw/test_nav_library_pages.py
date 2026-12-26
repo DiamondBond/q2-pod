@@ -3888,8 +3888,9 @@ class Albums:
 
 
 def test_era_counts_both_controls_and_play_all_includes_albums_beyond_row_512(fw, ui, song):
-    Albums(fw, ui, song)
-    _, page = era_decade(fw, ui, [ERA_ALBUMS[1]] * 510 + [ERA_ALBUMS[2]])
+    albums = Albums(fw, ui, song)
+    albums.songs.update({b'G%d' % i: [song(b'/m/g%d/1.flac' % i, b'T%d' % i, album=b'G%d' % i)] for i in range(510)})
+    _, page = era_decade(fw, ui, [(b'G%d' % i, b'', b'1995', b'/m/g%d/1.flac' % i) for i in range(510)] + [ERA_ALBUMS[2]])
     view = ui.view(page)
     assert ui.props[view, '_ringnav_pitch'] * 513 == ui.props[view, 'virtual_h']
     assert ui.captions(page)[512] == 'Red'
@@ -3905,6 +3906,17 @@ def test_play_all_plays_the_decade_s_albums_in_order(fw, ui, song):
     assert len(fw.calls('getMusicByAlbum')) == len(ERA_ALBUMS)
     (queue, at, cls), = ui.played
     assert [field(r, 'title') for r in queue] == [b'B1', b'B2', b'G1', b'R1'] and at == 0 and cls == LIBRARY
+
+
+def test_play_all_queues_an_album_split_into_disc_folders_once(fw, ui, song):
+    """Each disc folder is a row with no album artist, but Live is one album: its songs are queued at its first row only."""
+    albums = Albums(fw, ui, song)
+    albums.songs[b'Live'] = [song(b'/m/live/CD1/1.flac', b'L1', album=b'Live'), song(b'/m/live/CD2/1.flac', b'L2', album=b'Live')]
+    _, page = era_decade(fw, ui, [(b'Live', b'', b'1995', b'/m/live/CD1/1.flac'), (b'Live', b'', b'1995', b'/m/live/CD2/1.flac'),
+                                  ERA_ALBUMS[2]])
+    ui.click(page, 0)
+    (queue, at, cls), = ui.played
+    assert [field(r, 'title') for r in queue] == [b'L1', b'L2', b'R1'] and at == 0 and cls == LIBRARY
 
 
 def long_span(power):

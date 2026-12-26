@@ -720,6 +720,9 @@ static void *era_songs(void) {
         int n;
         void *songs, *r = era_record(i, &songs, &n);
         failed += n < 0;
+        /* a disc folder is its own row (ALBUM_GROUP), but its album's songs are queued already */
+        for (unsigned j = 0; r && j < deque_size(all); ++j)
+            if (!album_cmp(deque_at(all, j), r)) r = 0;
         if (r && n >= 0) {
             songs = album_tracks_in_order(songs, r);
             for (unsigned j = 0; j < deque_size(songs); ++j)
