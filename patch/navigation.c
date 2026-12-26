@@ -3546,7 +3546,6 @@ int ringnav_keylong(void *ctx, event_t *event) {
     }
     if (!event || I(event, EVENT_KEY) != KEY_PLAY) return stock_keylong_trampoline(ctx, event);
     widget_t *top = window_manager_get_top_window(window_manager());
-    if (top && top == kb_wheel_win && usable()) return STOP;
     const char *said = quick_wheel_toggle(top);
     int taken = said || addon_hold(top) || un_hold(top) || home_hold(top) || rated_hold(top);
     if (!taken && qm_hold()) return STOP;
@@ -4036,8 +4035,9 @@ static int wheel_move(widget_t *top, widget_t *w, int cur, int dir, unsigned now
         int next = clamp_step(id < 0 ? (cur >= 0 ? g_menu.id[cur] : 0) : id, g_menu.rows - 1,
                               id < 0 ? 0 : dir * step);
         if (next == 0 || next == g_menu.rows - 1) drop_wheel();
+        if (next == id && !wheel_wrap(w, id, dir, now)) return STOP;
+        if (owned && id >= 0) buzzeer_switch(1); /* one click per row or tab change, however far */
         if (next == id) {
-            if (!wheel_wrap(w, id, dir, now)) return STOP;
             if (search_controls(top, dir > 0 ? KEY_NEXT : KEY_PREV)) return STOP;
             next = dir > 0 ? 0 : g_menu.rows - 1;
         }
@@ -4050,7 +4050,6 @@ static int wheel_move(widget_t *top, widget_t *w, int cur, int dir, unsigned now
         /* Home's pane repaints in this frame, with the row. */
         if (home_menu(top) && index_of(&g_menu, next) >= 0)
             coverflow_home_row(w, g_menu.at[index_of(&g_menu, next)], next, 0);
-        if (owned && id >= 0) buzzeer_switch(1); /* one click per row change, however far */
     } else {
         /* no row to select: the view's own end, not the selection's list_end */
         int at = view_top(&g_menu), end = scroll_end(&g_menu, g_menu.height);

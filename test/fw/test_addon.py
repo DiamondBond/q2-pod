@@ -1586,6 +1586,17 @@ def test_the_card_going_away_marks_an_app_waiting_on_retry_to_start_again(fw):
     assert [(a.a[i].relaunch, a.a[i].restart) for i in range(2)] == [(1, 0), (0, 0)]
 
 
+def test_a_second_card_away_keeps_an_app_marked_to_start_again(fw):
+    World(fw)
+    a = ap(fw)
+    a.n = 1
+    a.a[0].pid, a.a[0].launched = b'/tmp/q2-a', 1
+    fw.fn('addon_card_away', None)()
+    assert a.a[0].relaunch == 1
+    fw.fn('addon_card_away', None)()
+    assert a.a[0].relaunch == 1
+
+
 def card_id(fw, path):
     out = block(fw, size=16)
     return C.string_at(out) if fw.fn('addon__card_id', C.c_int, C.c_char_p, C.c_void_p)(path, out) else None

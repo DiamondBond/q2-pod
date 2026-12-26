@@ -3423,6 +3423,17 @@ def test_a_pinned_apps_row_stays_on_its_app_after_another_sorts_ahead_of_it(fw, 
     assert page_rows(ui, view) == [('No apps', True)] and not row_click(ui, view, 'No apps')
 
 
+def test_a_pinned_app_removed_over_usb_says_it_isnt_on_the_card(fw, ui):
+    disk = Disk(fw, TOOLS.copy()).files
+    Config(fw)
+    fw.mock('fw_pthread_create', lambda *_: 0)
+    win, view = stock_page(ui, 'scroll_view_streamsset')
+    fw.fn('home_app_rows', None, C.c_void_p, C.c_int, C.c_int)(win, 1, 0)
+    disk.clear()
+    assert fw.fn('addon_libs', C.c_int)() == 0
+    assert press_row(fw, ui, view, 'Utilities') == (b'Utilities', b"Utilities isn't on the card")
+
+
 @in_fork
 @pytest.mark.parametrize('job', ['install', 'remove'])
 @pytest.mark.parametrize('sort', ['the job ends on Home', 'Home is back on top', 'the AirPlay row', 'none'])
