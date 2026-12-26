@@ -2325,14 +2325,16 @@ def test_full_cover_only_in_split_keeps_the_themes_other_switches(fw, line, mask
     assert bool(button_of(view, 'Full Cover').parent.visible) == (line == b'material glass')
 
 
-@pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])
-def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, stored, on):
+@pytest.mark.parametrize('row, key, pod', [('Log Failed Artwork', 'CFARTLOG', 'POD_CF_ART_LOG'),
+                                           ('Position Bar', 'CFPOSITION', 'POD_CF_POSITION')])
+@pytest.mark.parametrize('stored, on', [(None, 0), (b'0', 0), (b'1', 1), (b'2', 0)])
+def test_the_cover_flow_switches_off_by_default_are_off_unless_1_and_save_their_key(fw, row, key, pod, stored, on):
     ui = Ui(fw)
-    page = display(fw, ui, **({'CFARTLOG': stored} if stored else {}))
+    page = display(fw, ui, **({key: stored} if stored else {}))
     ui.click(button_of(page.view(), 'Cover Flow'))
-    assert pod_value(fw, 'POD_CF_ART_LOG') == on
-    ui.click(button_of(page.view(), 'Log Failed Artwork'))
-    assert writes(fw) == [('CFARTLOG', 1 - on)] and pod_value(fw, 'POD_CF_ART_LOG') == 1 - on
+    assert pod_value(fw, pod) == on
+    ui.click(button_of(page.view(), row))
+    assert writes(fw) == [(key, 1 - on)] and pod_value(fw, pod) == 1 - on
 
 
 @pytest.mark.parametrize('row, key, pod', [('Hide Duplicate Albums', 'CFDUPALBUMS', 'POD_CF_DUP_ALBUMS'),
