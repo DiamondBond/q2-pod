@@ -579,7 +579,7 @@ unsigned card_theme_icon_tint(void) {
 }
 /* A list disc blends towards its white glyph as its saturation falls. A dark tint goes on
  * the disc itself. A glyph without a disc still takes the stated tint. */
-void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
+void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon,
                      unsigned chevron, int fill) {
     unsigned tint = card_theme_icon_tint(), stride = bitmap_get_line_length(bitmap);
     unsigned rgb = tint ? tint : (chevron & 255) * 0x010101;
@@ -617,7 +617,7 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                 /* Without a tint the three channels are identical. */
                 for (int k = 0; k < (tint ? 3 : 1); ++k) {
                     int ink = (255 - ch[k]) * sat / disc;
-                    p[o[k]] = (unsigned char)(square ? ch[k] + ink : 255 - ink);
+                    p[o[k]] = (unsigned char)(255 - ink);
                 }
                 if (!tint) p[o[1]] = p[o[2]] = p[o[0]];
             }

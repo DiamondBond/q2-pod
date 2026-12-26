@@ -212,22 +212,6 @@ static int mono_name(const char *name) {
            !named_in("play_defaultcover\0playlist_default\0tidal_user\0", name) &&
            !tk_str_start_with(name, "tidal_shan");
 }
-/* A square image cut to a disc in its alpha (byte alpha of a pixel), its edge a pixel soft. */
-static void cut_disc(void *bitmap, int alpha) {
-    unsigned char *px = bitmap_lock_buffer_for_write(bitmap);
-    if (!px) return;
-    unsigned stride = bitmap_get_line_length(bitmap);
-    int w = I(bitmap, 0), h = I(bitmap, 4), r = (w < h ? w : h) - 2; /* radius x2 */
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x) {
-            unsigned char *a = px + y * stride + 4 * x + alpha;
-            int dx = 2 * x + 1 - w, dy = 2 * y + 1 - h, d = dx * dx + dy * dy;
-            int q = r - 2; /* sqrt(d), in the two-pixel band only */
-            while (q < r + 2 && (q + 1) * (q + 1) <= d) ++q;
-            *a = (unsigned char)(*a * (r + 2 - q) / 4);
-        }
-    bitmap_unlock_buffer(bitmap);
-}
 /* Minimal: a card app's Streaming icon (addon.c, a file:// image) greys as Streaming's own stream_
  * icons do (mono_name), so its row matches theirs; Classic keeps its colours. */
 static void grey_app_icon(void *bitmap, const unsigned char *o, unsigned tint) {
@@ -370,21 +354,17 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         addon_mono = card_theme_icons_mono(T->icons_addon_mono);
     unsigned tint = card_theme_icon_tint();
     int mono = s && !*s && icons_mono && mono_name(name);
-    /* Baidu's is a white square, the only list icon without a disc: cut to one, its edge a pixel
-     * soft. Minimal greys it inverted below (a grey disc, the logo white), as its neighbours. */
-    int square = s && !*s && !tk_strcmp(name, "list_baidu");
-    int fill = tint && s && !*s && !square &&
+    int fill = tint && s && !*s &&
                (tint >> 16 & 255) * 299 + (tint >> 8 & 255) * 587 + (tint & 255) * 114 < 128000;
     /* A dark tint would black out the symbols on Streaming's rows and TIDAL's OK and Cancel. */
     if (fill && (named_in("stream_tidal\0stream_config\0stream_airplay\0stream_app\0", name) ||
                  tk_str_start_with(name, "tidal_confirm_")))
         icon = 1;
-    if (square && format < 4) cut_disc(bitmap, at[format][3]);
     unsigned char *px = ((icon && icons_mono) || into) && format < 4
                             ? bitmap_lock_buffer_for_write(bitmap)
                             : (void *)0;
     if (px) {
-        card_theme_disc(bitmap, px, at[format], icon, square, sc->chevron, fill);
+        card_theme_disc(bitmap, px, at[format], icon, sc->chevron, fill);
         bitmap_unlock_buffer(bitmap);
     }
     int mapped = px && icon && tint; /* an explicit tint or an accent-mapped image is final */
