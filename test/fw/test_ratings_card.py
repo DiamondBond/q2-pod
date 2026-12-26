@@ -434,6 +434,19 @@ def test_a_failed_migration_rotates_ratings_at_the_root_only(fw, st):
     assert RC_FILE not in lib.card.files and RC_FILE + '.1' not in lib.card.files
 
 
+@pytest.mark.parametrize('live, backup', [(RC_FILE, '/mnt/mmc/.ratings.tsv.1'), ('/mnt/mmc/.ratings.tsv', RC_FILE + '.1')])
+def test_a_backup_stranded_in_the_other_folder_is_not_rotated_over(fw, st, live, backup):
+    shorter, longer = RC_HEADER + b'x\n' * 6, RC_HEADER + b'x\n' * 9
+    lib = Library(fw, {live: shorter, backup: longer})
+    lib.song(b'/mnt/mmc/a.flac')
+    lib.rate(b'/mnt/mmc/a.flac', 3)
+    assert lib.run() and lib.card.files[live] == shorter and lib.card.files[backup] == longer
+    assert live + '.1' not in lib.card.files  # no rating history lost to a second .1
+    lib.card.files[live + '.1'] = lib.card.files.pop(backup)  # the next mount puts the backup beside the live copy
+    assert lib.run() and lib.card.files[live + '.1'] == longer
+    assert b'song\t3\t/mnt/mmc/a.flac' in lib.card.files[live]
+
+
 def test_a_dot_1_with_more_lines_still_is_kept(fw, st):
     longest, longer = RC_HEADER + b'x\n' * 9, RC_HEADER + b'x\n' * 3
     lib = Library(fw, {RC_FILE: longer, RC_FILE + '.1': longest})
