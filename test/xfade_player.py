@@ -380,7 +380,7 @@ for mid in (0, 1):
     if mid: hold(48000, 10, 1000, 0)
     w(flag, 1000 * (not mid)), w(LENGTH, 10)
     af = track(48000)
-    for n in range(0, 4 * 1024 if mid else 9 * 48000, 1024): k, got = block(af, 1024, n, 1.0, 48000)
+    for n in range(0, 4 * 1024 if mid else 7 * 48000, 1024): k, got = block(af, 1024, n, 1.0, 48000)
     assert r(ps['xf']) and (mid or k < 1024)
     w(SEEKED, 1)
     k, got = block(af, 1024, 48000, 0.0, 48000)
