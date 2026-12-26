@@ -1426,10 +1426,29 @@ def test_album_art_inset_has_matching_corners_after_scaling(fw, card, bitmaps, n
         rows[0][:3] = [(0, 0, 0, 0)] * 3
     bm = bitmaps(fw, rows)
     image_add(fw, name, bm)
-    samples = [i * size // 44 for i in range(44)]
+    samples = [i * ((size << 16) // 44) >> 16 for i in range(44)]
     alpha = [[bm.get(x, y)[3] for x in samples] for y in samples]
     assert alpha == alpha[::-1] and all(row == row[::-1] for row in alpha)
     assert alpha[0][0] == (0 if rounded else 255) and alpha[0][3] == 255
+
+
+@pytest.mark.parametrize('name, size', [(b'default_album_small', 52), (b'file:///mnt/mmc/.sldp/abc0.jpg', 80)])
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_inset_covers_filter_both_axes_at_the_displayed_pixel_centres(fw, card, bitmaps, name, size, rounded):
+    strings(fw)
+    card.files[DST] = theme_file(b'album art inset')
+    start(fw, THEME=INDEX['compact'], ROUNDED=rounded)
+    rows = [[(0, 255 * (y % 2), 255 * (x % 2), 255) for x in range(size)] for y in range(size)]
+    bm = bitmaps(fw, rows, fmt=3)
+    image_add(fw, name, bm)
+    for i in range(44):
+        p = (i + .5) * size / 44 - .5
+        expected = 255 * (1 - abs(p % 2 - 1))
+        x, mid = i * ((size << 16) // 44) >> 16, size // 2 - 1
+        assert bm.get(x, mid)[2] == pytest.approx(expected, abs=1)
+        assert bm.get(mid, x)[1] == pytest.approx(expected, abs=1)
+        assert bm.get(x, mid)[::3] == (0, 255)
+    assert bm.padding() == {b'\x5a' * 8}
 
 
 @pytest.mark.parametrize('reverse', [False, True])

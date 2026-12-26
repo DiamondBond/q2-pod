@@ -5,6 +5,28 @@
  * ipod.json): their red is a category colour, like the purple and orange ones, not an accent. */
 static int settings_icon(const char *name) { return named_in(SETTINGS_ICON_NAMES, name); }
 
+/* Stock steps by a truncated scale, sampling the top left of each pixel. Put a
+ * bilinear sample of its centre there once, before caching. When shrinking,
+ * each write is behind the next read, so the input buffer doubles as output. */
+static void smooth_thumbnail(unsigned char *px, int w, int h, int stride, int side) {
+    if (w <= side || h <= side) return;
+    int dx = (w << 16) / side, dy = (h << 16) / side;
+    for (int y = 0; y < side; ++y) {
+        int v = (y * dy + dy / 2 - 32768 + 128) >> 8, fy = v & 255;
+        unsigned char *row = px + (y * dy >> 16) * stride;
+        for (int x = 0; x < side; ++x) {
+            int u = (x * dx + dx / 2 - 32768 + 128) >> 8, fx = u & 255;
+            const unsigned char *a = px + (v >> 8) * stride + 4 * (u >> 8), *b = a + stride;
+            unsigned char *d = row + 4 * (x * dx >> 16);
+            for (int c = 0; c < 4; ++c) {
+                int top = a[c] * (256 - fx) + a[c + 4] * fx;
+                int bottom = b[c] * (256 - fx) + b[c + 4] * fx;
+                d[c] = (unsigned char)((top * (256 - fy) + bottom * fy + 32768) >> 16);
+            }
+        }
+    }
+}
+
 /* Clamp straight alpha to the arc coverage. For inset albums, mirror on the displayed
  * square and mark the source pixels stock samples. Scaling skips the last row and column. */
 static void round_corners(unsigned char *px, int w, int h, int stride, int alpha, int side) {
@@ -278,8 +300,9 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     int album = valid && tk_str_start_with(name, "file:///mnt/mmc/.sldp/");
     int side = valid ? card_theme_album_px() : 0;
     int disc = side && !tk_strcmp(name, "default_album_small");
+    int thumb = side && (disc || (album && tk_str_end_with(name, "0.jpg")));
     if (square_art || disc) square_disc(name, bitmap, at[format]);
-    if (valid && !square_art &&
+    if (valid && (thumb || !square_art) &&
         (disc || album || tk_str_start_with(name, "file:///mnt/mmc/.downpic/fd") ||
          (tk_str_start_with(name, "file:///mnt/mmc/.coverflow/pl") &&
           tk_str_end_with(name, "_s.jpg")))) {
@@ -287,9 +310,11 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
         if (cover_rows(w, h, stride)) {
             unsigned char *px = bitmap_lock_buffer_for_write(bitmap);
             if (px) {
-                int small = disc || (album && tk_str_end_with(name, "0.jpg"));
-                round_corners(px, w, h, stride, at[format][3], small ? side : 0);
-                *(unsigned short *)((char *)bitmap + 0xc) &= ~1u;
+                if (thumb) smooth_thumbnail(px, w, h, stride, side);
+                if (!square_art) {
+                    round_corners(px, w, h, stride, at[format][3], thumb ? side : 0);
+                    *(unsigned short *)((char *)bitmap + 0xc) &= ~1u;
+                }
                 bitmap_unlock_buffer(bitmap);
             }
         }
