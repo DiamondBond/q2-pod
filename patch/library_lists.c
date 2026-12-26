@@ -689,11 +689,12 @@ static int era_closed(void *ctx, event_t *event) {
     if (ctx == era.albums) era.albums = 0, era_free();
     return 0;
 }
-/* A row's name: "60s" to "90s", then "2000s" on, in the language's words; a year on Years. */
+/* A row's name: "60s" to "90s" for the 1900s, every other decade whole ("1820s", "2000s"), in the
+ * language's words; a year on Years. */
 static const char *era_name(char *buf, unsigned size, int at) {
     if (era.tab)
         tk_snprintf(buf, size, "%d", at);
-    else if (at < 2000)
+    else if (at >= 1900 && at < 2000)
         tk_snprintf(buf, size, tr("%02ds"), at % 100);
     else
         tk_snprintf(buf, size, tr("%ds"), at);
