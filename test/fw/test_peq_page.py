@@ -2829,7 +2829,7 @@ def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_chan
     b'get width=105', b'set', b'set ', b'set smart=on smart=off', b'set width=55 width=55',
     b'set smart=on gain=high', b'set width=105 volume=5', b'set dynamics=medium', b'set crossfeed=1',
     b'set smart=yes', b'set surround=paused', b'set surround=paused crossfeed=off', b'set surround=',
-    b'set width=45', b'set width=151', b'set width=155', b'set width=101', b'set width=-55', b'set width=105%',
+    b'set width=45', b'set width=151', b'set width=155', b'set width=101', b'set width=-55', b'set width=+55', b'set width=055', b'set width=105%',
     b'set width=4294967401', b'set width=105\0more', b'set smart=on\noff', b'set smart=on\n\n',
 ])
 def test_invalid_app_dsp_changes_nothing(fw, body):

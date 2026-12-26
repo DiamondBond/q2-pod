@@ -125,7 +125,7 @@ dsp width=115 smart=on dynamics=low crossfeed=medium surround=off
 
 Crossfeed and Realistic Surround take turns. Setting a Crossfeed level pauses Surround if it was on. An explicit `surround=on` wins even if the request also sets a level. Use `surround=paused` to restore a pair with Crossfeed in front. Turning off the selected effect resumes the other if remembered.
 
-Send changes on **Apply**. They persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
+Send changes when the listener confirms them in your app, not during a drag: each changed setting rewrites the Q2’s settings file. Changes persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
 
 An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While the Stereo Width slider is open, reads show the live preview and requests that set `width` are rejected. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
 
