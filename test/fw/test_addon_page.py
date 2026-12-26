@@ -1011,6 +1011,34 @@ def test_a_search_box_opened_while_a_live_refresh_is_out_keeps_its_page(fw, how)
     assert p.request().endswith(b'\tmenu\n')  # the live level asks again once its box has closed
 
 
+@pytest.mark.parametrize('how', ['search icon', 'field row'])
+@pytest.mark.parametrize('out', ['next page', 'action'])
+def test_a_search_box_opened_over_a_next_page_or_an_action_lets_it_finish(fw, out, how):
+    p = Page(fw)
+    p.answer(msg=b'pages' if out == 'next page' else b'', cursor=b'c0' if out == 'next page' else b'',
+             rows=[SEARCH, USER, *rows_of(0, 2)])  # the search row is the title bar's icon, so USER is row 0
+    if out == 'action':
+        p.click(1)
+    asked = p.req.id
+    assert p.req.running == 1 and (p.pg.paging, p.pg.act) == ((1, 0) if out == 'next page' else (0, 1))
+    if how == 'search icon':
+        tap_find(p)
+    else:
+        box = edit_box(fw)
+        p.click(0)
+        assert p.pg.edit == box and p.pg.field == 1
+    assert p.req.running == 1 and p.req.id == asked
+    if out == 'action':
+        p.answer(msg=b'Added')
+        assert p.toasts == [b'Added'] and p.pg.act == 0
+        return
+    p.answer(rows=rows_of(2, 2))
+    assert p.pg.edit and not p.pg.paging  # the rows wait under the box
+    fw.fn('addon__search_left', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.pg.view and [p.cell(i, 1) for i in range(1, p.top.n)] == [b'op0', b'op1', b'op2', b'op3']
+
+
 def test_a_refresh_with_the_same_rows_draws_nothing(fw):
     p = live(fw, rows_of(0, 2))
     drawn = len(fw.calls('list_item_create'))
