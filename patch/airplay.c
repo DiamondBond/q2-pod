@@ -212,6 +212,7 @@ int airplay_more(widget_t *view) {
     widget_t *label = list_row(view, "airplay", air_open, 0);
     widget_resize(label, 253, I(label, W_H));
     if (air.on && air.t->speaker[0]) snprintf(text, sizeof text, "AirPlay: %.63s", air.t->speaker);
+    utf8_mend(text); /* the app cuts a long name at 63 bytes, maybe inside a character */
     widget_set_text_utf8(label, text);
     widget_restack(P(P(label, W_PARENT), W_PARENT), 0);
     return 1;
