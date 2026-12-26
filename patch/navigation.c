@@ -3546,7 +3546,6 @@ int ringnav_keylong(void *ctx, event_t *event) {
     }
     if (!event || I(event, EVENT_KEY) != KEY_PLAY) return stock_keylong_trampoline(ctx, event);
     widget_t *top = window_manager_get_top_window(window_manager());
-    if (top && top == kb_wheel_win && usable()) return STOP;
     const char *said = quick_wheel_toggle(top);
     int taken = said || addon_hold(top) || un_hold(top) || home_hold(top) || rated_hold(top);
     if (!taken && qm_hold()) return STOP;

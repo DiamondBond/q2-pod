@@ -3937,10 +3937,14 @@ def test_a_hold_on_a_page_with_no_list_is_stocks(hold, ui, fw):
     assert hold.hold() == 0x77 and not ui.timers
 
 
-def test_classic_swallows_a_hold_with_no_menu(fw, ui, st, recs, mcl):
+@pytest.mark.parametrize('under', ['notes_page', 'wheel_keyboard'])
+def test_classic_swallows_a_hold_with_no_menu(fw, ui, st, recs, mcl, under):
     use_set(st, CLASSIC)
     hold = Hold(fw, ui, st, recs, mcl)
-    ui.window('notes_page')
+    if under == 'notes_page':
+        ui.window('notes_page')
+    else:
+        fw.var('kb_wheel_win', C.c_void_p).value = ui.window('kb_default_t9', 'keyboard')
     assert hold.hold() == STOP and not fw.calls('stock_keylong_trampoline') and st('qm_press', C.c_ulonglong).value == 0x51
 
 
