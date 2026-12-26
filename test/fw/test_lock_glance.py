@@ -423,7 +423,7 @@ def tile(pixels):
 
 
 def near(a, b):
-    return max(abs((a >> s & 255) - (b >> s & 255)) for s in (0, 8, 16, 24)) <= 4
+    return max(abs((a >> s & 255) - (b >> s & 255)) for s in (0, 8, 16, 24)) <= 1
 
 
 def test_blurred_cover_makes_its_bitmap_only_then_and_frees_it_with_the_window(fw, mcl, now):

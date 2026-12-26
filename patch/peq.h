@@ -1167,6 +1167,22 @@ void bar_background_changed(void);
 void *playing_blur(void);
 int blur_circle(canvas_t *canvas, void *image, int x, int y, int size);
 unsigned cover_tone(unsigned avg);
+/* The panel takes 16-bit pixels (lcd_h0209s.ko sets it up with 3A 55): 5 bits of red and blue, 6 of
+ * green. A plain fade shows as stripes there, and a grey one changes tint at each, as the three
+ * step at different places. So each pixel is one of the two nearest levels the panel has, in an
+ * ordered 4 x 4 pattern: copy such an image pixel for pixel, as stretched, the pattern shows.
+ * v is the channel, 0 to 255, in 1/65536. */
+static inline unsigned panel_level(unsigned v, int green, int x, int y) {
+    static const unsigned char bayer[4][4] = {
+        { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 }
+    };
+    unsigned q = (v / 255 * (green ? 63 : 31) + (2u * bayer[y & 3][x & 3] + 1) * 2048) >> 16;
+    return green ? q << 2 | q >> 4 : q << 3 | q >> 2;
+}
+/* A plain 0xRRGGBB as the panel shows it. */
+static inline unsigned panel_plain(unsigned rgb) {
+    return (rgb & 0xf8fcf8) | (rgb >> 5 & 0x070007) | (rgb >> 6 & 0x000300);
+}
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind);
 void blur_draw(canvas_t *canvas, void *image, int x, int sy, int w, int h);

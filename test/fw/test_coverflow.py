@@ -4784,7 +4784,7 @@ def test_album_blur_keeps_native_rows_and_reuses_the_frame(fw):
     assert blur(*args) and blur(*args) and len(bitmaps.made) == 1
     b, pixels = bitmaps.made[0]
     assert tuple(b[:3]) == (375, 320, 375 * 4)
-    assert pixels[0] >> 3 == pixels[1] >> 2 == 0 and pixels[3] == 255  # nothing of the 5 and 6 bits the panel keeps
+    assert pixels[0] == pixels[1] == 0 and pixels[3] == 255
     red = [sum(pixels[(y + j) * 1500 + 4 * i + 2] for j in range(4) for i in range(4)) / 16 for y in range(0, 320, 4)]
     assert max(red) > min(red) + 20 and max(abs(a - b) for a, b in zip(red, red[1:])) <= 4
 

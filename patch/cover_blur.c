@@ -10,12 +10,7 @@ unsigned cover_tone(unsigned avg) {
 
 /* Sample four points per cell, smooth twice, then expand once at screen resolution.
  * The lock screen keeps its 8 px grid. Backgrounds use 32 px cells and native
- * opaque pixels, so a repaint is a copy, including during visualizer playback.
- *
- * The panel takes 16-bit pixels (lcd_h0209s.ko sets it up with 3A 55): 5 bits of red and blue, 6 of
- * green. A plain fade shows as stripes there, and a grey one changes tint at each, as the three
- * step at different places. So each pixel is one of the two nearest levels the panel has, in an
- * ordered 4 x 4 pattern. Copy these images pixel for pixel: stretched, the pattern shows. */
+ * opaque pixels, so a repaint is a copy, including during visualizer playback. */
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind) {
     int lock = kind == BLUR_LOCK, shelf = kind == BLUR_SHELF;
@@ -77,6 +72,7 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
     unsigned line = bitmap_get_line_length(*out) / 4;
     unsigned page = popup ? (light ? 0xf0f1f4 : 0x1c2228) : flat_page();
     if (glass && popup) page = panel_color(QS_COL_BG, flat_page());
+    page = panel_plain(page); /* no edge where one meets the plain page */
     /* Tint the grid before interpolation. Rounding a tint per row leaves bands. */
     for (int i = 0; lock && i < gw * gh; ++i) {
         unsigned rgb = cover_tone((unsigned)grid[i][0] << 16 | grid[i][1] << 8 | grid[i][2]);
@@ -95,9 +91,6 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
                 *v = (unsigned char)((tint * (4 - fade) + paper * fade) / 4);
             }
     }
-    static const unsigned char bayer[4][4] = {
-        { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 }
-    };
     int dx = popup ? gw * 256 / width : lock ? 32 : kind == BLUR_HOME ? 16 : 8;
     int dy = popup ? gh * 256 / height : lock ? 32 : 8;
     for (int y = 0; y < height; ++y) {
@@ -109,18 +102,13 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
             /* A smoothstep leaves no ledge at the split. */
             unsigned f = x < menu ? (unsigned)x * 256 / (unsigned)(menu - 1) : 256;
             int veil = 207 - (int)(207 * f * f * (768 - 2 * f) >> 24);
-            unsigned rgb = 0, least = 2u * bayer[y & 3][x & 3] + 1;
+            unsigned rgb = 0;
             for (int c = 0; c < 3; ++c) {
                 int top = grid[j * gw + i][c] * (256 - fx) + grid[j * gw + i1][c] * fx,
                     bottom = grid[j1 * gw + i][c] * (256 - fx) + grid[j1 * gw + i1][c] * fx;
                 int v = top * (256 - fy) + bottom * fy, paper = page >> (16 - 8 * c) & 255;
                 v += ((paper << 16) - v) / 256 * veil;
-                /* v is in 1/65536: up to the panel's next level (4 of green, else 8) by turns,
-                 * kept as the level's middle, so the panel's rounding can't move it */
-                int drop = c == 1 ? 2 : 3;
-                unsigned q = ((unsigned)v + (least << (11 + drop))) >> (16 + drop);
-                if (q > 255u >> drop) q = 255u >> drop;
-                rgb |= (q << drop | ((1u << (drop - 1)) - 1)) << (16 - 8 * c);
+                rgb |= panel_level((unsigned)v, c == 1, x, y) << (16 - 8 * c);
             }
             d[(unsigned)y * line + (unsigned)x] = lock ? RGBA(rgb) : 0xff000000u | rgb;
         }

@@ -562,7 +562,7 @@ def test_a_grey_cover_fades_with_no_stripes_or_tint_on_the_16_bit_panel(fw, card
     columns = [[seen(x, y) for y in range(0, height - 8, 8)] for x in range(0, width - 8, 61)]
     tint = max(max(rgb) - min(rgb) for column in columns for rgb in column)
     flat = sum(a[0] == b[0] for column in columns for a, b in zip(column, column[1:])) / sum(map(len, columns))
-    assert tint < 2 and flat < .2
+    assert tint < 1 and flat < .2
 
 
 def test_home_draws_its_ground_once_with_the_menus_side(fw, card, mcl):
