@@ -2094,10 +2094,11 @@ def test_stock_shuffle_mode_is_not_kept_to_restore(fw, player, mcl):
     assert fw.fn('playback_unshuffle', C.c_int)() == 1
 
 
-def test_load_restores_the_mode_shuffle_songs_replaced(fw, player):
+@pytest.mark.parametrize('kind', [FOLDER, LIBRARY, 0xf1, 0xf2])  # 0xf1, 0xf2: a Tidal or an app's album
+def test_load_restores_the_mode_shuffle_songs_replaced(fw, player, kind):
     player.load(player.albums(3))
     fw.fn('playback_shuffle', C.c_int, C.c_int)(3)
-    fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)(player.handle, 0, FOLDER)
+    fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)(player.handle, 0, kind)
     assert [c[1][:2] for c in fw.calls('config_playmode')] == [(3, 1)]
 
 
