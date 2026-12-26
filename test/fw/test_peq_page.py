@@ -1622,6 +1622,18 @@ def test_the_shortcut_over_now_playing_leaves_the_preset_being_saved_under_it(fw
     assert p.ui.screen == SAVES and p.captions() == choices
 
 
+@pytest.mark.parametrize('clicks', [('Rename a preset', 'Rock.peq'), ('Save editor preset', 'Crossfeed')], ids=['name', 'choices'])
+def test_the_panels_eq_switch_waits_for_an_edit_left_under_now_playing(fw, clicks):
+    p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 3)), files={f'{SAVED}/Rock.peq': saved(state(fw))}).advanced()
+    p.click('Presets', *clicks)
+    before = p.ui.screen, p.captions(), dict(p.card.files)
+    origin = p.new(0, 0, 0, 375, 290)
+    p.fw.fn('sound_eq_toggle', None, C.c_void_p)(origin)
+    assert [p.text[c] for c in p.children(origin)] == ['Finish editing EQ first']
+    p.settle()
+    assert (p.ui.screen, p.captions(), p.card.files) == before
+
+
 @pytest.mark.parametrize('tab', [SIMPLE, ADVANCED])
 def test_the_shortcuts_presets_closed_by_a_hold_home_leave_the_tab_as_it_was(fw, tab):
     p = page(fw)
@@ -2828,7 +2840,7 @@ def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_chan
 @pytest.mark.parametrize('body', [
     b'get width=105', b'set', b'set ', b'set smart=on smart=off', b'set width=55 width=55',
     b'set smart=on gain=high', b'set width=105 volume=5', b'set dynamics=medium', b'set crossfeed=1',
-    b'set smart=yes', b'set surround=paused', b'set surround=paused crossfeed=off', b'set surround=',
+    b'set smart=yes', b'set gain=105', b'set smart=on foo=125', b'set surround=paused', b'set surround=paused crossfeed=off', b'set surround=',
     b'set width=45', b'set width=151', b'set width=155', b'set width=101', b'set width=-55', b'set width=+55', b'set width=055', b'set width=105%',
     b'set width=4294967401', b'set width=105\0more', b'set smart=on\noff', b'set smart=on\n\n',
 ])
@@ -2858,6 +2870,8 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert not p.config and shared['/tmp/q2crossfeed'] == 7 << 3
     assert ask(fw, p.card, b'b\ndsp set dynamics=low').startswith(b'b ok\ndsp width=110 smart=off dynamics=low ')
     assert p.config == [('Q2POD', 'DYNAMICS', 1)]
+    xf(fw).ctx = 0  # Crossfade's slider: another setting's
+    assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
 def test_a_seq_is_acted_on_once_after_demo_restarts_too(fw):

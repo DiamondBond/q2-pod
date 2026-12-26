@@ -1309,6 +1309,38 @@ def test_restore_previous_queue_keeps_shuffle_draws_history_and_play_next(q2, ot
     assert q.mcl.mode == LIST_PLAY  # Shuffle Songs still puts the original mode back
 
 
+@pytest.mark.parametrize('back', [0, 1])
+def test_restore_brings_back_a_large_shuffled_queue_where_it_was(q2, back):
+    """More songs than a restart keeps as they are, shuffled and repeated: the same place in it, before and after."""
+    q = q2(*music_card())
+    q.update()
+    names = q.songs()
+    q.deques[q.showlist].extend([q.rows()[names.index('Gem')]] * (1000 - len(names)))
+    q.pick('Dawn', SONGS)
+    for kind, value in ((0, 1), (1, 5)):  # Shuffle Songs, Repeat All
+        assert q.fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(kind, value) == 1
+    q.play_for(3 * SONG)
+    for _ in range(back):
+        q.previous_key()
+    q.play_for(5)
+    coming = (C.c_int * 50)()
+
+    def upcoming():
+        q.fw.fn('playback_upcoming', C.c_int, C.c_void_p, C.c_int)(coming, 50)
+        return q.mcl.pos, list(coming)
+
+    before = upcoming()
+    q.albums()
+    q.open_album('First', 'Beta')
+    q.pick('Other')
+    q.play_for(3)
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert upcoming() == before and len(q.deques[q.queue]) == 1000 and q.elapsed() == 5
+    q.previous_key()
+    q.next_key()
+    assert upcoming() == before
+
+
 def test_restore_while_walking_back_through_shuffle_songs(q2):
     q = q2(*music_card())
     q.update()
@@ -1357,6 +1389,95 @@ def test_restore_the_shuffle_buttons_history_pool_and_held_draw(q2, previous):
     assert q.opened[-1] == here
 
 
+@pytest.mark.parametrize('gone', [False, True], ids=['all there', 'two gone'])
+def test_restore_brings_back_what_the_shuffle_button_played(q2, gone):
+    """Previous goes back through the songs heard before the other list, and Next retraces them. A song gone from the card
+    meanwhile drops out of them, or of the ones left to play."""
+    files, tags = music_card()
+    q = q2(files, tags)
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.play_for(4 * SONG)
+    heard = list(q.opened)
+    q.previous_key()
+    q.play_for(4)
+    unheard = [p for p in (text_of(r, 'path') for r in q.deques[q.queue]) if p not in heard]
+    assert len(heard) == 5 and len(unheard) == 2 and q.now_playing()[0] == '4 of 7'
+    q.albums()
+    q.open_album('Second', 'Beta')
+    q.pick('Rise')
+    if gone:
+        for path in heard[1], unheard[0]:
+            del files[path]
+        heard, unheard = heard[:1] + heard[2:], unheard[1:]
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert q.opened[-1] == heard[-2] and q.elapsed() == 4
+    if not gone:
+        assert q.now_playing()[0] == '4 of 7'
+    q.next_key()
+    assert q.opened[-1] == heard[-1]
+    for path in heard[-2::-1]:
+        q.previous_key()
+        assert q.opened[-1] == path
+    for path in heard[1:]:
+        q.next_key()
+        assert q.opened[-1] == path
+    n = len(q.opened)
+    q.play_for(len(unheard) * SONG)
+    assert sorted(q.opened[n:]) == sorted(unheard)  # the rest of the pass, each once
+
+
+@pytest.mark.parametrize('ended', [False, True], ids=['playing', 'ended'])
+def test_restore_is_offered_for_a_queue_that_was_playing_and_never_for_the_one_before_it(q2, ended):
+    q = q2(*music_card())
+    available = q.fw.fn('playback_has_previous', C.c_int)
+    q.update()
+    q.songs()
+    q.pick('Gem', SONGS)
+    q.albums()
+    q.open_album('Second', 'Beta')
+    q.pick('Fall')
+    assert available()  # Songs, from Gem
+    q.play_for(SONG if ended else 5)
+    assert q.status == (STOPPED if ended else PLAYING)
+    q.albums()
+    q.open_album('First', 'Beta')
+    q.pick('Other')
+    q.play_for(3)
+    assert bool(available()) != ended
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert title_of(q, q.opened[-1]) == ('Other' if ended else 'Fall') and q.elapsed() == (3 if ended else 5)
+
+
+@pytest.mark.parametrize('first', ['large', 'small'])
+def test_one_return_queue_is_kept_whatever_the_size_of_the_last(q2, first):
+    """A queue of over 999 songs waits on the internal storage, a smaller one in RAM: the last goes as the next is kept."""
+    small, large = '/tmp/q2-previous-queue', '/mnt/data/ringnav-queue-previous'
+    q = q2(*music_card())
+    q.update()
+    kept = lambda: [p for p in q.disk.files if p.startswith((small, large))]
+
+    def album():
+        q.albums()
+        q.open_album('First', 'Alpha')
+        q.pick('Dusk')
+
+    def songs():
+        names = q.songs()
+        q.deques[q.showlist].extend([q.rows()[names.index('Gem')]] * (1000 - len(names)))
+        q.pick('Dawn', SONGS)
+
+    steps = [songs, album, songs] if first == 'large' else [album, songs, album]
+    for step in steps[:2]:
+        step()
+        q.play_for(5)
+    assert kept() == [large if first == 'large' else small]
+    steps[2]()
+    assert kept() == [small if first == 'large' else large]
+
+
 @pytest.mark.parametrize('poll', [True, False], ids=['with display updates', 'quick presses'])
 def test_the_shuffle_button_retraces_listening_history_in_both_directions(q2, poll):
     files, tags = music_card()
@@ -1389,6 +1510,47 @@ def test_the_shuffle_button_retraces_listening_history_in_both_directions(q2, po
     assert q.pool_left() == pool and q.now_playing()[0] == '5 of 7'
     q.play_for(SONG)
     assert q.opened[-1] not in heard
+
+
+@pytest.mark.parametrize('gapless', [0, 1])
+def test_songs_that_end_by_themselves_retrace_what_previous_went_back_over(q2, gapless):
+    q = q2(*music_card())
+    q.update()
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value, q.mcl.fd = gapless, 7
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.play_for(3 * SONG)
+    heard, pool = list(q.opened), q.pool_left()
+    for _ in range(3):
+        q.previous_key()
+    q.play_for(3 * SONG)
+    assert q.opened[-4:] == heard and q.pool_left() == pool
+    q.play_for(SONG)
+    assert q.opened[-1] not in heard
+
+
+@pytest.mark.parametrize('then', ['next', 'the end', 'restore'])
+def test_play_next_after_previous_comes_before_the_songs_previous_left(q2, then):
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    q.play_for(3 * SONG)
+    q.previous_key(), q.previous_key()
+    pick = next(t for t in ('Gem', 'Rise', 'Fall', 'Dusk') if t not in [title_of(q, p) for p in q.opened[-3:]])
+    q.hold(pick, QA['NEXT'])
+    if then == 'restore':
+        q.albums()
+        q.open_album('First', 'Beta')
+        q.pick('Other')
+        q.hold_playing(QA['RESTORE_QUEUE'])
+    if then == 'the end':
+        q.play_for(SONG)
+    else:
+        q.next_key()
+    assert title_of(q, q.opened[-1]) == pick
 
 
 def test_view_queue_keeps_the_shuffle_buttons_history_and_next_song(q2):

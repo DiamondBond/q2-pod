@@ -482,6 +482,32 @@ class TestQueueTables(faults.NoRoom):
         assert faults.failed(fw) and not player.s.active
         assert live.value == before
 
+    def test_a_restore_with_no_room_for_its_orders_leaves_the_shuffle_playing_and_can_be_tried_again(self, fw, saved):
+        """Restore Previous Queue takes its memory before it lets go of the queue playing (docs/internals.md, Queue menu)."""
+        load = lambda q, at, kind, *_: saved.ringnav_load(q, at, kind)
+        state = lambda: (saved.mcl.pos, list(saved.deques[saved.handle]), saved.s.shuffle, saved.s.repeat, saved.order(), saved.cycle(),
+                         saved.seen(), saved.history(), saved.pending())
+        fw.mock('mclGetPlayStatus', lambda *_: 2)
+        fw.mock('stock_load_trampoline', saved.stock_load)
+        fw.mock('stock_player_start_trampoline', load)
+        back, waits = fw.fn('playback_restore_previous', C.c_int), fw.fn('playback_has_previous', C.c_int)
+        full_queue(saved)
+        saved.sec = 21
+        first = state()
+        fw.fn('playback_pick_begin', None)()
+        load(saved.deques.new(saved.albums(3, 4)), 2, LIBRARY)
+        fw.fn('playback_pick_end', None)()
+        assert saved.set(0, 3) == 1
+        saved.run(2)
+        second, held = state(), faults.held(fw)
+
+        faults.arm(fw, calloc_from=4 * 4096)  # the history, the largest of the tables
+        assert not back() and faults.failed(fw) == 1
+        assert waits() and state() == second and faults.held(fw) == held
+        faults.arm(fw)
+        assert back() and not waits()
+        assert state() == first and fw.calls('mclSetStartSeekTime')[-1][1][0] == 21
+
 
 @pytest.mark.parametrize('folder', [0, 1])
 def test_shuffle_groups_reuses_track_ranks_across_draws(fw, player, folder):
@@ -1030,6 +1056,44 @@ def test_repeat_all_can_retrace_two_visits_to_the_same_rows_across_a_shuffle_cha
         assert player.prev() == 0 and player.mcl.pos == expected
     assert player.up_next() == [1, 2, 1, 2] + upcoming
     assert player.run(4) == [1, 2, 1, 2] and player.up_next() == upcoming
+
+
+@pytest.mark.parametrize('edit', ['play next', 'moved up in up next', 'picked', 'deleted'])
+def test_an_edit_on_the_way_back_through_repeat_all_leaves_the_songs_walked_back_over_to_play(fw, player, edit):
+    """The way forward ends at an edit (playback.c leave_history): the songs Previous went back over play again in their
+    round, each once, and Previous goes on from the song that was playing."""
+    rows = paths(player.load([player.song(b'/m/%d.flac' % i, track=i) for i in range(9)]))
+    at = lambda indices: paths(player.deques[player.handle][i] for i in indices)  # an insert moves the rows' contents
+    player.mcl.type = LIBRARY
+    player.rng(0xbeef)
+    assert player.set(0, 1) == 1 and player.set(1, REPEAT_ALL) == 1
+    heard = at([player.mcl.pos] + player.run(4))
+    assert player.prev() == player.prev() == 0
+    owed = set(rows) - set(heard[:3])
+    new = next(r for r in rows if r not in heard)  # one not heard yet
+    if edit == 'play next':
+        new = b'/m/new.flac'
+        queue_insert(fw, player, [player.song(new, track=9)], 1)
+    elif edit == 'moved up in up next':
+        assert fw.fn('playback_move', C.c_int, C.c_uint)(rows.index(new)) >= 0
+    elif edit == 'picked':
+        fw.mock('stock_start_queue_trampoline', lambda at, *_: setattr(player.mcl, 'pos', at))
+        player.start_queue(rows.index(new))
+    else:
+        owed.remove(new)
+        delete(player, rows.index(new))
+        fw.fn('playback_poll', None)()
+    if edit != 'deleted':
+        if edit != 'picked':
+            player.next(0)
+        assert at([player.mcl.pos]) == [new]
+        owed.discard(new)
+    coming = at(player.up_next()[:len(owed)])
+    assert set(coming) == owed and at(player.run(len(owed))) == coming
+    for _ in range(len(owed) + (edit != 'deleted')):
+        assert player.prev() == 0
+    assert at([player.mcl.pos]) == [heard[2]]
+    assert player.prev() == 0 and at([player.mcl.pos]) == [heard[1]]
 
 
 def test_previous_at_a_rounds_start_leaves_no_song_behind(player):
@@ -1800,6 +1864,22 @@ def test_next_album_while_walking_back_follows_the_history_shown_in_up_next(play
     assert player.mcl.pos == path[0] and player.up_next()[:4] == path[1:]
     expected = next(x for x in path[1:] if player.album(x) != player.album(path[0]))
     assert player.group_skip(1) == 1 and player.mcl.pos == expected
+
+
+@pytest.mark.parametrize('shuffle', [2, 3, 4])
+@pytest.mark.parametrize('forward', [0, 1])
+@pytest.mark.parametrize('back', [2, 3])
+def test_an_album_skip_part_way_back_goes_on_from_the_album_it_lands_on(player, shuffle, forward, back):
+    """Three albums of two songs heard once, Previous back into the second: the next album's songs, or the first album's
+    again and then the ones walked back over. What was heard before that stays heard."""
+    player.load(player.albums(2, 2, 2))
+    assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
+    path = [player.mcl.pos] + player.run(5)
+    for _ in range(back):
+        assert player.prev() == 0
+    assert player.group_skip(forward) == 1 and player.mcl.pos == path[4 if forward else 0]
+    rest = path[5:] if forward else path[1:2] + path[6 - back:]
+    assert player.up_next()[:len(rest)] == rest == player.run(len(rest))
 
 
 @pytest.mark.parametrize('shuffle', [3, 4])
@@ -2799,6 +2879,67 @@ def test_an_edited_library_queue_saves_its_progress_without_rewriting_the_paths(
         assert restore(saved) == start and saved.history() == old['history']
 
 
+def large_edited_queue(fw, saved, n=1050):
+    """n songs in Shuffle Songs' order and one more added, as the edit's own save left them (version 5)."""
+    rows = full_queue(saved, n)
+    saved.s.npend = 0
+    queue_insert(fw, saved, [rows[7]], 0)
+    return rows
+
+
+def traversal(saved):
+    return saved.order(), saved.cycle(), saved.seen(), saved.history(), saved.pending(), saved.up_next()
+
+
+@pytest.mark.parametrize('n', [1050, 999], ids=['still past 999', 'back to 999'])
+def test_a_large_edited_queue_that_lost_a_song_goes_on_from_its_new_place_at_the_next_restart(fw, saved, n):
+    """The checkpoint of a skip belongs to the queue it was made in: the one restored without the song, not the longer one
+    on the flash, whose own place would come back instead."""
+    rows = large_edited_queue(fw, saved, n)
+    lost = paths([rows[next(i for i in saved.up_next() if i not in (7, n))]])[0]
+    fw.mock('fw_access', lambda path, *_: -1 if C.string_at(path) == lost else 0)
+    assert restore(saved) >= 0 and saved.s.n == n
+    saved.run(2)
+    saved.sec = 40
+    saved.save()
+    pos, before = saved.mcl.pos, traversal(saved)
+    assert restore(saved) == pos and saved.s.resume_elapsed == 40
+    assert traversal(saved) == before
+
+
+@pytest.mark.parametrize('forward', [1, 0], ids=['next album', 'previous album'])
+def test_an_album_skip_in_a_large_edited_queue_drops_play_next_for_the_next_restart_too(fw, saved, forward):
+    rows = large_edited_queue(fw, saved)
+    assert saved.set(0, 3) == 1  # Shuffle Albums
+    if not forward:
+        assert saved.group_skip(1) == 1
+    queue_insert(fw, saved, [rows[8]], 1)
+    assert snapshot(saved.queue_file())['pending'] == saved.pending() == [saved.mcl.pos + 1]
+    assert saved.group_skip(forward) == 1
+    pos, before = saved.mcl.pos, traversal(saved)
+    assert not saved.pending()
+    assert restore(saved) == pos and traversal(saved) == before
+
+
+@pytest.mark.parametrize('end', ['ringnav_standby', 'ringnav_clean_end'])
+def test_a_large_edited_queues_refused_checkpoint_is_written_at_the_next_clean_end(fw, saved, end):
+    large_edited_queue(fw, saved)
+    body = saved.queue_file()
+    saved.disk.fail_rename = True
+    saved.run(2)
+    saved.sec = 40
+    saved.save()
+    assert saved.s.save_failed
+    saved.disk.fail_rename = False
+    saved.sec = 0  # stock stops the player, and its time with it
+    fw.mock('mclGetPlayStatus', lambda *_: 1)
+    fw.fn(end, None)()
+    pos, before = saved.mcl.pos, traversal(saved)
+    assert not saved.s.save_failed and saved.queue_file() is body  # the place alone, not the paths again
+    assert restore(saved) == pos and saved.s.resume_elapsed == 40
+    assert traversal(saved) == before
+
+
 def test_a_large_plain_queue_rechecks_ids_and_keeps_occurrences_across_batches(fw, saved):
     a, b, c = plain_queue(saved)
     C.c_int.from_address(b + O['REC_ID']).value = 1
@@ -3553,7 +3694,7 @@ def identity(path, start=0, end=0):
 
 def packed(h, songs=None, tail=b''):
     """snapshot()'s inverse, sealed: h's lists, and songs (h's own unless given, each an identity) then tail."""
-    words = h['order'] + h['cycle'] + h['seen'] + h['history'] + h['pending']
+    words = h['order'] + h['cycle'] + h['seen'] + h['history'] + h['pending'] + h.get('ids', [])
     body = struct.pack(f'<{len(words)}I', *words) + b''.join(songs or [identity(*s) for s in h['songs']]) + tail
     head = [h[k] for k in 'magic version size checksum n pos elapsed shuffle repeat folder cursor hn npend type'.split()]
     head[2], head[11], head[12] = 56 + len(body), len(h['history']), len(h['pending'])
@@ -3595,6 +3736,74 @@ def test_a_return_trip_must_match_its_history_and_order(saved, bad):
         h['history'][-1] = (h['history'][-1] + 1) % h['n']
     saved.disk.files[QUEUE_FILE] = packed(h)
     assert restore(saved) == -7
+
+
+@pytest.mark.parametrize('broken', ['checksum', 'another snapshot', 'second', 'cursor past the queue', 'another song',
+                                    'history longer than kept', 'history past the queue', 'a byte short', 'a byte over'])
+def test_a_large_queues_checkpoint_with_one_rule_broken_leaves_the_snapshots_own_place(fw, saved, broken):
+    """Sealed again, so the rule itself refuses it and not the checksum."""
+    large_edited_queue(fw, saved)
+    saved.sec = 12
+    saved.checkpoint()
+    start, before = saved.mcl.pos, traversal(saved)
+    saved.run(3)
+    saved.sec = 93
+    saved.save()
+    pos, check = saved.mcl.pos, saved.disk.files[CHECKPOINT]
+    assert restore(saved) == pos and saved.s.resume_elapsed == 93  # whole, it is read
+    word = {'another snapshot': (1, 1), 'second': (3, 0x80000000), 'cursor past the queue': (4, 1051),
+            'another song': (2, start), 'history past the queue': (6, 1051)}.get(broken)
+    data = bytearray(check)
+    if word:
+        struct.pack_into('<I', data, word[0] * 4, word[1])
+    elif broken == 'history longer than kept':
+        n = struct.unpack_from('<I', data, 5 * 4)[0]
+        last = data[24 + 4 * (n - 1):24 + 4 * n]
+        data[20:24] = struct.pack('<I', 4097)
+        data[24 + 4 * n:24 + 4 * n] = last * (4097 - n)
+    elif broken == 'a byte short':
+        del data[-1]
+    elif broken == 'a byte over':
+        data.append(0)
+    data[:4] = struct.pack('<I', fnv1a(bytes(data[4:])) ^ (broken == 'checksum'))
+    saved.disk.files[CHECKPOINT] = bytes(data)
+    assert restore(saved) == start and saved.s.resume_elapsed == 12 and traversal(saved) == before
+
+
+@pytest.mark.parametrize('kind', ['walking back', 'play next', 'plain'])
+def test_a_large_queue_2_1_1_saved_still_opens(saved, kind):
+    """2.1.1's two files for an edited queue of over 999 songs, put together here from its layout (docs/internals.md, Audio
+    writes and the queue checkpoint): the reader and the writer of a later release can't change it together unseen."""
+    n = 1000
+    songs = [(b'/m/%04d.flac' % i, i, 2 * i) for i in range(n)]
+    rows = saved.deques[saved.library][:] = [saved.song(path, cue=(start, end)) for path, start, end in songs]
+    ints = lambda *words: struct.pack(f'<{len(words)}I', *words)
+    h = dict(magic=MAGIC, size=0, checksum=0, n=n, elapsed=12, folder=0, hn=0, npend=0, type=LIBRARY, songs=songs, ids=list(range(n)))
+    if kind == 'plain':  # version 6: a plain queue, its track and second in the 16-byte checkpoint
+        h.update(version=6, pos=3, cursor=3, shuffle=0, repeat=2, order=list(range(n)), cycle=list(range(n)),
+                 seen=[0] * n, history=[], pending=[])
+        pos, place = 987, ints(987, 71)
+    else:  # version 5: Shuffle Songs with Repeat All, seven songs into its order
+        order, cycle = [i * 7 % n for i in range(n)], [(i * 3 + 1) % n for i in range(n)]
+        played, ahead = order[:7], 2 if kind == 'walking back' else 0  # Previous pressed twice since
+        h.update(version=5, pos=order[4], cursor=4, shuffle=1, repeat=REPEAT_ALL, order=order, cycle=cycle,
+                 seen=[int(i in order[:5]) for i in range(n)], history=order[:5],
+                 pending=[] if ahead else [order[30], order[20]])
+        pos = played[6 - ahead]
+        place = (ints(pos, 71, ahead << 16 | 6, 7, *played) +
+                 bytes(sum((8 * i + bit in played) << bit for bit in range(8)) for i in range(n // 8)))
+    body = packed(h)
+    place = body[12:16] + place  # the snapshot it belongs to
+    saved.disk.files.update({QUEUE_FILE: body, CHECKPOINT: ints(fnv1a(place)) + place})
+    assert restore(saved) == pos and saved.s.resume_elapsed == 71
+    assert saved.deques[saved.handle] == rows and saved.fw.var('fw_ctx_g_memory_info', C.c_int).value == LIBRARY
+    if kind == 'plain':
+        assert not saved.s.active
+        return
+    assert (saved.s.active, saved.s.shuffle, saved.s.repeat) == (1, 1, REPEAT_ALL)
+    assert (saved.order(), saved.cycle(), saved.seen()) == (order, cycle, set(played))
+    assert saved.history() == played[:7 - ahead] and saved.pending() == h['pending']
+    assert saved.up_next()[:2] == (played[5:] if ahead else h['pending'])
 
 
 @pytest.mark.parametrize('mode, last', [('shuffle', 4), ('repeat', 5), ('folder', 1)])

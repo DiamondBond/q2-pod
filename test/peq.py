@@ -2057,7 +2057,7 @@ static void dse_check(int rate) {
             stereo_run(&smart, a, 1024, level | SMART);
             if (kind == NARROW) {
                 for (int i = 0; i < 1024; ++i) stereo_run(&split, b + 2 * i, 1, level | SMART);
-                assert(!memcmp(a, b, sizeof a));
+                for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - b[i]) < 1e-7f); /* x87 */
             }
             for (int i = 0; i < 2048; i += 2) {
                 double delta = a[i] - ref[i];
@@ -2076,7 +2076,7 @@ static void dse_check(int rate) {
                 memcpy(b, a, 8 * n);
                 stereo_run(&smart, a, n, setting);
                 for (int i = 0; i < n; ++i) stereo_run(&split, b + 2 * i, 1, setting);
-                assert(!memcmp(a, b, 8 * n));
+                for (int i = 0; i < 2 * n; ++i) assert(fabsf(a[i] - b[i]) < 1e-7f);
             }
             /* Return to mono, then silence after a bad sample and an overload. */
             for (int at = 0; at < rate / 10; at += 1024) {
@@ -2130,7 +2130,7 @@ static void smart_check(int rate) {
     shelf(&d, b, 1);
     shelf(&d, b + 2, 137);
     shelf(&d, b + 276, 886);
-    assert(!memcmp(a, b, sizeof a));
+    for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - b[i]) < 1e-7f); /* x87 keeps more bits within a read */
     /* Measure the side over complete cycles after settling. */
     for (int bass = 0; bass <= 1; ++bass) {
         int hz = bass ? 60 : 1000;
@@ -2330,6 +2330,25 @@ static void shape_check(void) {
             last = a[0];
         }
     }
+    /* The lift starts 25% above the body and grows with the hit, to the whole of it at 2.5 times. A full-scale hit
+     * shortly before, which gets none, leaves the next its own. */
+    for (int level = 1; level <= 2; ++level)
+        for (int after = 0; after <= 1; ++after) {
+            float last = 0;
+            for (int hit = 12; hit <= 25; ++hit) {
+                stereo_reset(&d, 48000);
+                for (int block = 0; block < 16; ++block) {
+                    for (int i = 0; i < 4096; ++i) a[i] = after && !block && i > 4000 ? 1 : 0.1f;
+                    stereo_run(&d, a, 2048, level << DYNAMICS_SHIFT);
+                }
+                assert(a[4095] == 0.1f);
+                a[0] = a[1] = hit * 0.01f;
+                stereo_run(&d, a, 1, level << DYNAMICS_SHIFT);
+                float lift = a[0] / (hit * 0.01f) - 1;
+                assert(hit == 12 ? !lift : hit == 25 ? fabsf(lift - 0.2f * level) < 1e-3f : lift > last && lift < 0.199f * level);
+                last = lift;
+            }
+        }
 }
 static void shape_player(void) {
     af_instance af;
@@ -2361,7 +2380,8 @@ static void shape_player(void) {
             stereo_run(&phones, want, 1024, level);
             smart_run(&last, want, 1024, source);
             memmove(source, source + 2048, 2 * delay * sizeof(float));
-            assert(feed_play(&af, a, n, 48000) == 1024 && !memcmp(a, want, sizeof a));
+            assert(feed_play(&af, a, n, 48000) == 1024);
+            for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - want[i]) < 1e-7f);
         }
         assert(last.history.dse.gain > 0.1f);
         if (!level) assert(left == -1); /* only one attempt */
@@ -3752,6 +3772,12 @@ def night_check(tmp):
                 assert loudest(part, out) < 1e-6, (block, hit, top, loudest(part, out))
                 assert all(abs(r / 9 - l) < 1e-6 for l, r in zip(out[2 * hit::2], out[2 * hit + 1::2])), (block, hit, top)
                 assert top < 0.3 or out[2 * (hit + 128):] == part[2 * (hit + 128):], (block, hit)
+    # one sharp peak takes the lift, and it comes back over about 0.2 s
+    d = Night.from_buffer_copy(quiet)
+    part = sine(-45, 48000); part[0] = part[1] = 0.2
+    out = run(d, part, 2)
+    def lift(ms): return db(out[96 * ms:96 * ms + 960]) - db(part[96 * ms:96 * ms + 960])  # over 10 ms
+    assert lift(10) < 5 and 7 < lift(200) < 11 and lift(800) > 10, (lift(10), lift(200), lift(800))
     # what the EQ already took past full scale is not lifted, nor pulled back
     d = Night.from_buffer_copy(quiet)
     over = sine(3, 4800); out = run(d, over, 2)

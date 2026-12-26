@@ -1236,9 +1236,10 @@ def test_startup_screen_without_a_pick_requires_a_visible_picture_or_clip(fw, na
 
 
 @pytest.mark.parametrize('folder', [True, False])
-@pytest.mark.parametrize('name, files', [('sky.jpg', picture('a')), ('wave.mp4', copied('a'))])
-def test_default_is_still_available_after_removing_the_startup_file(fw, folder, name, files):
-    start = Startup(fw, [], {BOOT_PICK: b'a\n' + name.encode(), **files})
+@pytest.mark.parametrize('slot', ['a', 'b'])
+@pytest.mark.parametrize('name, files', [('sky.jpg', picture), ('wave.mp4', copied)])
+def test_default_is_still_available_after_removing_the_startup_file(fw, folder, slot, name, files):
+    start = Startup(fw, [], {BOOT_PICK: f'{slot}\n{name}'.encode(), **files(slot)})
     if not folder:
         fw.mock('fw_opendir', lambda *_: 0)
     ui = Ui(fw)
@@ -2242,6 +2243,18 @@ def test_full_cover_stays_hidden_and_off_unless_the_theme_names_it(fw, tid, save
     assert not row.visible and not pod_value(fw, 'POD_FULL_COVER')
     ui.click(button_of(page.pages[1].find('scroll_view_display'), 'Blur'))
     assert not row.visible
+
+
+@pytest.mark.parametrize('gone', ['set aside', 'removed'])
+def test_a_theme_that_is_gone_takes_its_blur_with_it(fw, gone):
+    """A start without the picked theme's copy shows, and saves, the base's own switches."""
+    theme = theme_txt(b'blur on', b'popup blur on')
+    card = ThemeCard(fw, files={PICK: theme, TRY: b'2'} if gone == 'set aside' else {})
+    ui, _, under = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_slate=7, BLUR_4_=2)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER')
+    assert PICK not in card.files and [pod_value(fw, key) for key in keys] == [0, 1, 0, 0]
+    ui.click(button_of(under, 'Blur'))
+    assert writes(fw) == [('BLUR_4_', 3)]
 
 
 @pytest.mark.parametrize('line, mask', [(b'blur on', 7), (b'material glass', 6)])

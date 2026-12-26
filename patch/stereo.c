@@ -231,9 +231,47 @@ static inline float dse_gain(stereo_dsp *d, const float *source, float mid, floa
 
 /* Add only what fits at both ears. Giving up some width first keeps a peak
  * from turning down a simultaneous centre note. Keep the linked limiter last. */
+static float correction(stereo_dsp *d, const float *source, float l, float r, float add) {
+    float width = dse_gain(d, source, 0.5f * (l + r), 0.5f * (l - r));
+    float side = width * add;
+    if (peak(l + side, r - side) > 1 && side) {
+        float edge = l > -r ? l : -r;
+        if (side < 0) edge = r > -l ? r : -l;
+        float room = edge < 1 ? 1 - edge : 0;
+        if (room < __builtin_fabsf(side)) {
+            side = side > 0 ? room : -room;
+            d->history.dse.gain = side / add;
+        }
+    }
+    return side;
+}
+
 void smart_run(stereo_dsp *d, float *a, unsigned frames, const float *source) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2, source += 2) {
+        /* Keep the settled filter in registers. Reject invalid inputs before updating
+         * the detector so the careful frame below measures them only once. */
+        if (!h->smart.left && h->smart.mix) {
+            const float amount = h->smart.mix, g = d->shelf, norm = d->norm,
+                        release = d->feed.release;
+            float bass = h->bass, band = h->band, over = h->over;
+            for (; a < end; a += 2, source += 2) {
+                float l = a[0], r = a[1];
+                if (!(__builtin_fabsf(l) < 1e6f && __builtin_fabsf(r) < 1e6f)) break;
+                float high = (0.5f * (l - r) - bass - (1.41421356f + g) * band) * norm;
+                float mid = band + g * high;
+                float side = correction(d, source, l, r, amount * (high + 0.63567449f * mid));
+                float left = l + side, right = r - side, top = peak(left, right);
+                if (top > 1 || over) {
+                    float gain = peak_gain(&over, top, release, 0);
+                    left *= gain, right *= gain;
+                }
+                band = mid + g * high, bass += 2 * g * mid;
+                a[0] = left, a[1] = right;
+            }
+            h->bass = sample(bass), h->band = sample(band), h->over = over;
+            if (a == end) break;
+        }
         float amount = advance(&h->smart);
         if (!amount) {
             h->bass = h->band = h->over = 0;
@@ -241,18 +279,7 @@ void smart_run(stereo_dsp *d, float *a, unsigned frames, const float *source) {
             break;
         }
         float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-        float width = dse_gain(d, source, 0.5f * (l + r), side);
-        float add = amount * extra_side(d, side);
-        side = width * add;
-        if (peak(l + side, r - side) > 1 && side) {
-            float edge = l > -r ? l : -r;
-            if (side < 0) edge = r > -l ? r : -l;
-            float room = edge < 1 ? 1 - edge : 0;
-            if (room < __builtin_fabsf(side)) {
-                side = side > 0 ? room : -room;
-                h->dse.gain = side / add;
-            }
-        }
+        side = correction(d, source, l, r, amount * extra_side(d, side));
         float left = l + side, right = r - side, top = peak(left, right);
         float gain = peak_gain(&h->over, top, d->feed.release, 0);
         /* 105% adds 0.05. Below that, ease out any cut left from an earlier peak or

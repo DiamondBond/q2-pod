@@ -453,3 +453,34 @@ def test_classic_s_panel_puts_the_caption_left_of_a_song_s_length_and_keeps_the_
             x, _, w, _ = struct.unpack_from('<4i', ui.blocks[cap])
             time_x, title_x = (struct.unpack_from('<i', ui.blocks[k])[0] for k in (time, title))
             assert ui.text[time] == '3:45' and x + w == time_x - 8 and title_x == 12
+
+
+@pytest.mark.parametrize('cls, everything, album, header', [(ALBUM, 0, b'Album', True), (0xff11, 1, b'Album', False), (ALBUM, 0, b'', False)],
+                         ids=['album', "an artist's All", 'Unknown'])
+def test_the_header_comes_with_a_single_album_s_page_and_names_the_bar(fw, ui, st, stand_in, cls, everything, album, header):  # noqa: F811
+    """docs/internals.md: an artist's All list and the Unknown album keep the usual rows."""
+    Config(fw, THEME=b'4')
+    st('geom').value = fw.fn('theme_geom', C.c_int, C.c_void_p)(fw.fn('theme', C.c_void_p)())
+    assert parse(fw, theme_file(b'album header'))
+    classinfo(fw, cls, everything)
+    stand_in(O['ALBUMINFO_ROW'], struct.pack('<i', 0))
+    songs, by = Songs(fw), C.create_string_buffer(b'Band')
+    songs.show([1, 1], album)
+    fw.var('fw_ctx_artist_type', C.c_int).value = 1
+    C.c_void_p.from_buffer(songs.recs[0], O['REC_ALBUM_ARTIST']).value = C.addressof(by)
+    fw.mock('toolsMd5String', lambda s, out, size, *_: C.memmove(out, b'cover\0', 6))
+    fw.mock('widget_load_image', lambda *_: 0)
+    bar = ui.add('hscroll_label', ui.window('system_bar', (0, 0, 375, 26)), (142, 0, 91, 26))
+    st('bar_title', C.c_void_p).value = bar.addr
+    playing, win = [ui.window(name, (0, 26, 375, 294)) for name in ('playing_page', 'albuminfo_page')]
+    ui.add('hscroll_label', ui.add('view', win, (0, 0, 375, 32), 'view_navbar'), (0, 0, 300, 32)).text = 'Tracks'
+    action = ui.add('view', win, (0, 0, 375, 32), 'view_navbar_allplay')
+    listing = ui.add('list_view', win, (0, 32, 375, 262), 'list_view')
+    usual, sync = len(win.children), fw.fn('bar_title_sync', None, C.c_void_p)
+    for page, title in ((win, 'Album' if header else 'Tracks'), (playing, 'Now Playing')) * 2:
+        fw.mock('window_manager_get_top_window', lambda *_: page.addr)
+        sync(page.addr)
+        assert bar.text == title
+        assert (action.box, listing.box) == (((0, 94, 375, 32), (0, 126, 375, 168)) if header else
+                                             ((0, 0, 375, 32), (0, 32, 375, 262)))
+        assert len(win.children) == usual + (4 if header else 0)  # the art, the album, its artist and its songs
