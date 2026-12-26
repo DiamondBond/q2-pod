@@ -2165,7 +2165,8 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
     assert page.title() == 'Cover Flow'
     found = titles(page.view())
     assert found == ['Refresh Cover Flow', 'Sort', 'Fast Navigation', 'Position Bar', 'Scan Song Durations',
-                     'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork', 'Blurred Background']
+                     'Show Action Covers', 'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork',
+                     'Blurred Background']
 
 
 @pytest.mark.parametrize('row, bit, pod', [('Blur', 1, 'POD_BLUR'), ('Blurred Background', 2, 'POD_CF_BLUR')])
@@ -2239,9 +2240,10 @@ def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, store
 
 
 @pytest.mark.parametrize('row, key, pod', [('Hide Duplicate Albums', 'CFDUPALBUMS', 'POD_CF_DUP_ALBUMS'),
-                                           ('Hide Duplicate Songs', 'CFDUPSONGS', 'POD_CF_DUP_SONGS')])
+                                           ('Hide Duplicate Songs', 'CFDUPSONGS', 'POD_CF_DUP_SONGS'),
+                                           ('Show Action Covers', 'CFCARDS', 'POD_CF_CARDS')])
 @pytest.mark.parametrize('stored, on', [(None, 1), (b'0', 0), (b'1', 1), (b'2', 1)])
-def test_the_hide_duplicate_switches_are_on_unless_0_and_save_their_key(fw, row, key, pod, stored, on):
+def test_the_cover_flow_switches_on_by_default_are_off_at_0_and_save_their_key(fw, row, key, pod, stored, on):
     ui = Ui(fw)
     page = display(fw, ui, **({key: stored} if stored else {}))
     ui.click(button_of(page.view(), 'Cover Flow'))
@@ -5260,16 +5262,17 @@ def test_cover_albums_groups_once_in_stock_order_with_the_first_music_track(fw, 
     assert len(lib.d.lists) == 4  # Library's three and the result
 
 
+@pytest.mark.parametrize('config', [{}, {'CFCARDS': 0}], ids=('action covers', 'albums only'))
 @pytest.mark.parametrize('hearted', [(1,), (0, 1, 2), ()])
-def test_an_artists_favourites_include_every_hearted_track_on_an_album(fw, stand_in, records, hearted):
-    """Opera's cover uses track one. Track two alone can give the artist a Favourites card."""
+def test_an_artists_favourites_include_every_hearted_track_on_an_album(fw, stand_in, records, hearted, config):
+    """Opera's cover uses track one. Track two alone can give the artist a Favourites card, unless Show Action Covers is off."""
     ui = Ui(fw)
     ArtistPage(fw, ui)
     fw.mock('window_create', lambda *_: ui.window('coverflow_page').addr)
     fw.mock('widget_factory_create_widget', lambda f, kind, parent, x, y, w, *_: ui.new(C.string_at(kind).decode(), parent, x, y, w, 0))
     rows = [records.song(kind=4, path=p.encode(), album=(a or '').encode(), artist=b'Queen') for _, p, a, *_ in (LIBRARY[0], LIBRARY[2])]
     songs = [records.song(path=p.encode(), album=(a or '').encode(), album_artist=b'Queen') for _, p, a, *_ in LIBRARY[:3]]
-    lib = artist(fw, stand_in, records, rows, songs)
+    lib = artist(fw, stand_in, records, rows, songs, **config)
     Songtable(fw, lib, records)
     lib.query('getAllFav', [records.song(path=b'/m/other.flac'), *(songs[i] for i in reversed(hearted))])
     timers = []
@@ -5277,7 +5280,8 @@ def test_an_artists_favourites_include_every_hearted_track_on_an_album(fw, stand
     fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1)
     run(timers[0])
     c = cf(fw)
-    assert len(ui.at[c.slide].children) == 3 + bool(hearted)  # the two covers, Favourites if any, All Albums
+    # the two covers, then Favourites if any and All Albums
+    assert len(ui.at[c.slide].children) == (2 if config else 3 + bool(hearted))
     shown = lib.d[c.favs] if c.favs else []
     assert [field(r, 'path') for r in shown] == [LIBRARY[i][1].encode() for i in hearted]
     assert len(fw.calls('getMusicBySonger')) == len(fw.calls('getAllFav')) == 1

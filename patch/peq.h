@@ -604,6 +604,7 @@ enum {
      * coverflow_cover_tracks */
     POD_CF_DUP_ALBUMS,
     POD_CF_DUP_SONGS,
+    POD_CF_CARDS,   /* Display's Show Action Covers: coverflow.h CARDS, on by default */
     POD_LOCKLAYOUT, /* the Lock Screen's Layout: 1 At a Glance (lock_glance.c), else Default */
     POD_LOCKGROUND, /* At a Glance's Background: 0 Cover Colour, 1 Plain, 2 Blurred Cover */
     POD_LOCKSLIDER, /* At a Glance's Slider: 0 (default) Flat, 1 Classic, the grey slider and its

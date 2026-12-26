@@ -523,9 +523,10 @@ for cf_open,view,found,want in ((True,'0',True,'coverflow_page'),(False,'1',True
     page=m.top; assert m.run(4,steps=2) is None and m.top!=page
     assert m.nodes[m.top].get('name')==want or m.opened[-1][0]==want; passed()
 # An artist's All Albums card, after the covers, plays every album from the first song as a library queue: the
-# covers' order, each album's songs in album order. A Play/Pause hold on it opens nothing; one album has no card.
-for albums,want in (([1,0],['c','d','a','b']),([0],None)):
-    m=AllAlbums(); m.by_album={'Album 0':[track(m,'b','/p/b',1,2),track(m,'a','/p/a',1,1)],
+# covers' order, each album's songs in album order. A Play/Pause hold on it opens nothing; one album has no card, nor
+# have two with Show Action Covers off.
+for albums,want,config in (([1,0],['c','d','a','b'],{}),([0],None,{}),([1,0],None,{'CFCARDS':'0'})):
+    m=AllAlbums(); m.config.update(config); m.by_album={'Album 0':[track(m,'b','/p/b',1,2),track(m,'a','/p/a',1,1)],
                                'Album 1':[track(m,'d','/p/d',2,1),track(m,'c','/p/c',1,1)]}
     m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
     assert m.call(address=payload_syms['coverflow_artist'],args=(m.deque([m.albums[i] for i in albums]),0,0,0),gap=0)==1

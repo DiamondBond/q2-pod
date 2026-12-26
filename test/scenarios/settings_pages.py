@@ -23,12 +23,12 @@ keep_lit=kids[2]
 assert m.icons_set==['system_display','switch_off','display_backlight','list_into','playset_covermode','list_into']
 f,ctx=m.handler(m.nodes[kids[5]]['children'][0],O['EVT_CLICK']); m.calls=[]
 assert ctx==2 and m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.opened[-1]==('systemset/display_page',None) and m.get(payload_syms['display_sub'])==0; passed()
-cfv=display_page(m,2); cf_refresh,cf_sort,cf_big,cf_position,cf_durations,cf_dup_albums,cf_dup_songs,cf_art_log,cf_blur=m.nodes[cfv]['children']
+cfv=display_page(m,2); cf_refresh,cf_sort,cf_big,cf_position,cf_durations,cf_cards,cf_dup_albums,cf_dup_songs,cf_art_log,cf_blur=m.nodes[cfv]['children']
 assert [row_text(m,r) for r in m.nodes[cfv]['children']]==['Refresh Cover Flow','Sort: Album','Fast Navigation','Position Bar',
-    'Scan Song Durations','Hide Duplicate Albums','Hide Duplicate Songs','Log Failed Artwork','Blurred Background']
+    'Scan Song Durations','Show Action Covers','Hide Duplicate Albums','Hide Duplicate Songs','Log Failed Artwork','Blurred Background']
 assert m.icons_set==['system_update','playset_covermode','playset_covermode','switch_off','playset_covermode','switch_off',
-                     'playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_off',
-                     'playset_covermode','switch_off']
+                     'playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_on','playset_covermode','switch_on',
+                     'playset_covermode','switch_off','playset_covermode','switch_off']
 ctl=display_page(m,3); wheel,hold,gesture,scrub_one,keyboard,tone,hp,lock,wake,guard=m.nodes[ctl]['children']
 assert [row_text(m,r) for r in (hold,gesture,scrub_one,keyboard)]==['Hold Return: Recent','Shortcut Gesture','Single Press Scrub','Keyboard']
 assert m.handler(m.nodes[keyboard]['children'][0],O['EVT_CLICK'])[1]==DISPLAY_KEYBOARD

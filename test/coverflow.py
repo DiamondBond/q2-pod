@@ -878,10 +878,12 @@ static int big_library;
 static int artist_view;
 static int cf_position; /* Cover Flow's Position Bar */
 static int reduce_motion;
+static int cf_cards = 1; /* Show Action Covers, on by default; action_covers_off has it off */
 /* settings.c's: those above, the rest (Artist Album Order, Hide ... on Home) off */
 int pod_value(int i) {
     return i == POD_YEAR_OLD ? year_old : i == POD_BIG_LIB ? big_library : i == POD_ARTIST_CF ? artist_view
-           : i == POD_CF_POSITION ? cf_position : i == POD_REDUCE_MOTION ? reduce_motion : 0;
+           : i == POD_CF_POSITION ? cf_position : i == POD_REDUCE_MOTION ? reduce_motion
+           : i == POD_CF_CARDS ? cf_cards : 0;
 }
 /* Stock's row maker for a ranking query (split_row's first four columns): the album named by v[1]
    as a row of its own, added to the staged deque. */
@@ -5211,6 +5213,97 @@ static void also_appears(void) {
     assert(loads == unloads);
 }
 
+/* Show Action Covers off: an artist's covers and the rated albums end with their last album. Turned off with a page
+   open, Return from Also Appears On… centres a cover, as the card it came from is gone, and so does the Sort card. */
+static void action_covers_off(void) {
+    rescan();
+    for (int late = 0; late < 2; ++late) {
+        deque *d = _create_deque(0), *guests = _create_deque(0), *favs = _create_deque(0);
+        d->at[d->n++] = records[6], d->at[d->n++] = records[8];
+        guests->at[guests->n++] = records[0], favs->at[favs->n++] = records[6];
+        cf_cards = late;
+        page = &w[nw + 1];
+        assert(coverflow_artist(d, guests, favs, 3));
+        free(guests);
+        run();
+        widget *s = slide();
+        assert(s->nkids == (late ? 5 : 2));
+        slide_menu_set_value(s, 1);
+        changed_fn(0, 0);
+        assert(!strcmp(album_caption(&w[s->parent]), "Tight"));
+        if (late) {
+            w[s->kids[2]].click(w[s->kids[2]].ctx, 0);
+            run();
+            cf_cards = 0;
+            key(KEY_RETURN);
+            s = slide();
+            assert(s->nkids == 2 && *(int *)(s->raw + SLIDE_INDEX) == 1);
+            assert(!strcmp(album_caption(&w[s->parent]), "Tight"));
+        }
+        close_page();
+        cf_cards = late;
+        page = &w[nw + 1];
+        assert(coverflow_rated());
+        run();
+        s = slide();
+        int n = s->nkids;
+        if (late) {
+            cf_cards = 0;
+            w[s->kids[n - 1]].click(w[s->kids[n - 1]].ctx, 0);
+            run();
+            s = slide();
+            assert(s->nkids == n - 1 && *(int *)(s->raw + SLIDE_INDEX) < s->nkids);
+        }
+        slide_menu_set_value(s, (unsigned)s->nkids - 1);
+        changed_fn(0, 0);
+        assert(strncmp(album_caption(&w[s->parent]), "Sort: ", 6));
+        close_page();
+    }
+    unlink(PEQ_ROOT "/mnt/data/ringnav-ratedsort");
+    cf_cards = 1;
+    assert(loads == unloads);
+}
+
+/* key(KEY_RETURN) with its timer left to the caller. */
+static void press_return(void) { int e[16] = {0}; e[EVENT_KEY / 4] = KEY_RETURN; w[16382].click(0, e); }
+/* Show Action Covers turned off in Settings (Shortcut Gesture) over the build of a load that centres a card, Return
+   from Also Appears On… or the rated albums' Sort: the page is built without the card, on the last cover. */
+static void action_covers_off_mid_build(void) {
+    char art[600];
+    rescan();
+    for (int rated = 0; rated < 2; ++rated) {
+        page = &w[nw + 1];
+        if (rated)
+            assert(coverflow_rated());
+        else {
+            deque *d = _create_deque(0), *guests = _create_deque(0);
+            d->at[d->n++] = records[6], d->at[d->n++] = records[8], guests->at[guests->n++] = records[0];
+            assert(coverflow_artist(d, guests, 0, 4));
+            free(guests);
+        }
+        run();
+        widget *s = slide();
+        int n = s->nkids, card = rated ? n - 1 : 2;
+        w[s->kids[card]].click(w[s->kids[card]].ctx, 0);
+        if (!rated) run(), press_return();
+        unlink(art_file(art, "Tight"));
+        block_at = calls;
+        int (*f)(const void *) = timer_fn;
+        timer_fn = 0, f(0);
+        while (!blocked) usleep(1000);
+        assert(!strncmp(title(), "Preparing artwork", 17));
+        cf_cards = 0, block_at = -1, blocked = 0;
+        run();
+        s = slide();
+        assert(s->nkids == (rated ? n - 1 : 2) && *(int *)(s->raw + SLIDE_INDEX) == s->nkids - 1);
+        assert(*album_caption(&w[s->parent]) && strncmp(album_caption(&w[s->parent]), "Sort: ", 6));
+        close_page();
+        cf_cards = 1;
+    }
+    unlink(PEQ_ROOT "/mnt/data/ringnav-ratedsort");
+    assert(loads == unloads);
+}
+
 /* The build's Cancel row, as Return: the album in hand finishes, the rest wait for the next open. */
 static void cancel_build(void) {
     album("Hold", "cover.jpg"), album("Back", "cover.jpg");
@@ -9494,6 +9587,8 @@ int main(void) {
     reduced_motion();
     scoped_pages();
     also_appears();
+    action_covers_off();
+    action_covers_off_mid_build();
     favourites_after_guests();
     cancel_build();
     usb_storage_mid_build();
