@@ -382,7 +382,8 @@ settings slider and custom volume overlay retain their layouts.
 you can assign one action. **DSP Panel** opens a pop-up above your current screen. Tap a
 control or turn the wheel and press Centre. The wheel starts on **EQ** at the top and moves
 clockwise to **Smart Width**, **Dynamics** and **Surround**. With EQ selected, press Centre to switch
-EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Press Return or
+EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Do the same on
+**Smart Width** to set the Stereo Width. Press Return or
 Centre + Return, tap × or tap outside to close the panel. It also closes after five idle seconds.
 
 You can also choose a single action. **EQ Presets** opens Simple's preset list. Pick one to apply it and

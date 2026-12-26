@@ -13,7 +13,7 @@ static const rect_t close_button = { 282, 9, 48, 48 };
 
 static struct {
     widget_t *dialog, *caller, *value[CELLS], *percent;
-    int at, route, eq, active[CELLS], x, y;
+    int at, route, eq, active[CELLS], x, y, held;
     unsigned used, checked, touch;
 } panel __attribute__((section(".scratch")));
 
@@ -72,9 +72,9 @@ static void refresh(void) {
     show(SURROUND, active ? tr("On") : room ? tr("Paused") : tr("Off"), active);
     show(WIDTH, width ? tr("On") : tr("Off"), width && percent > 100);
     show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
-    char number[12];
-    tk_snprintf(number, sizeof number, "%d%%", percent);
-    widget_set_text_utf8(panel.percent, number);
+    char foot[48];
+    tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
+    widget_set_text_utf8(panel.percent, foot);
     widget_invalidate_force(panel.dialog, 0);
 }
 
@@ -121,27 +121,38 @@ void sound_panel_paint(canvas_t *canvas) {
     stock_canvas_set_fill_color(canvas, fill);
 }
 
-static void presets(void) {
-    panel.at = EQ;
-    panel.used = time_now_ms();
-    widget_invalidate_force(panel.dialog, 0);
-    peq_presets(panel.dialog);
+/* The slider page may already be in use behind the panel: then this says busy. */
+static void width_slider(const char *busy) {
+    xfade_open((void *)XFADE_WIDTH, 0);
+    if (front()) shortcut_notice(panel.dialog, busy);
 }
 
-/* Centre normally holds for Shut Down. Only a hold on EQ takes it, including
- * its release, so it cannot also select a preset in the newly opened list. */
+/* EQ holds for its presets, Smart Width for the Stereo Width slider. */
+static void open_held(int i) {
+    panel.at = i;
+    panel.used = time_now_ms();
+    widget_invalidate_force(panel.dialog, 0);
+    if (i == EQ)
+        peq_presets(panel.dialog);
+    else
+        width_slider(tr("Close the open slider first"));
+}
+
+/* Centre normally holds for Shut Down. Only a hold on EQ or Smart Width takes it, including
+ * its release, so it cannot also act on the newly opened page. */
 int sound_panel_hold(void) {
-    if (!front() || panel.at != EQ || !usable() || pointer_down() || st.dark ||
+    if (!front() || panel.at > WIDTH || !usable() || pointer_down() || st.dark ||
         window_manager_is_animating(window_manager()))
         return 0;
     st.centre_rim = 1;
-    presets();
+    open_held(panel.at);
     return 1;
 }
 
-static int eq_touch(void *ctx, event_t *event) {
+static int hold_touch(void *ctx, event_t *event) {
     panel.touch = 0;
     if (I(event, EVENT_TYPE) == EVT_POINTER_DOWN) {
+        panel.held = (int)(long)ctx;
         panel.touch = (unsigned)time_now_ms() | 1;
         panel.x = st.touch_x;
         panel.y = st.touch_y;
@@ -165,7 +176,7 @@ void sound_panel_poll(void) {
             unsigned abort_event[12];
             pointer_event_init(abort_event, EVT_POINTER_ABORT, panel.dialog, 0, 0);
             widget_dispatch_event_to_target_recursive(panel.dialog, (event_t *)abort_event);
-            presets();
+            open_held(panel.held);
         }
         return;
     }
@@ -196,12 +207,8 @@ static void activate(int i) {
     else if (i == SURROUND && pod_value(POD_CROSSFEED))
         shortcut_notice(page, pod_value(POD_SURROUND) == SURROUND_ON ? tr("Crossfeed: Paused")
                                                                      : tr("Crossfeed resumed"));
-    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) &&
-             width_percent(pod_value(POD_WIDTH)) <= 100) {
-        xfade_open((void *)XFADE_WIDTH, 0);
-        /* The slider page may already be in use behind the panel. */
-        if (front()) shortcut_notice(page, tr("Set Stereo Width above 100%"));
-    }
+    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) && width_percent(pod_value(POD_WIDTH)) <= 100)
+        width_slider(tr("Set Stereo Width above 100%"));
     if (front()) refresh();
 }
 
@@ -299,16 +306,15 @@ void sound_panel_open(widget_t *top) {
         widget_use_style(b, "s_btn_listitem");
         widget_set_prop_int(b, "style:normal:bg_color", 0);
         widget_on(b, EVT_CLICK, tap, (void *)(long)i);
-        int y = i == EQ || i == WIDTH ? 6 : 15;
+        int y = i <= WIDTH ? 6 : 15;
         line(b, y, 19, tr(titles[i]), 16, 0);
         panel.value[i] = line(b, y + 18, 24, "", 20, 1);
-        if (i == EQ) {
-            line(b, 46, 18, tr("Hold for presets"), 14, 0);
-            widget_on(b, EVT_POINTER_DOWN, eq_touch, b);
-            widget_on(b, EVT_POINTER_UP_BEFORE, eq_touch, b);
-            widget_on(b, EVT_POINTER_ABORT, eq_touch, b);
-        } else if (i == WIDTH)
-            panel.percent = line(b, 46, 18, "", 14, 0);
+        if (i > WIDTH) continue;
+        widget_t *foot = line(b, 46, 18, i == EQ ? tr("Hold for presets") : "", 14, 0);
+        if (i == WIDTH) panel.percent = foot;
+        widget_on(b, EVT_POINTER_DOWN, hold_touch, (void *)(long)i);
+        widget_on(b, EVT_POINTER_UP_BEFORE, hold_touch, 0);
+        widget_on(b, EVT_POINTER_ABORT, hold_touch, 0);
     }
     widget_t *close =
         button_create(card, close_button.x, close_button.y, close_button.w, close_button.h);

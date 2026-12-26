@@ -8,6 +8,8 @@ from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by 
 from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
 from test_peq_page import ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, Card, owner, saved, state
 
+HOLDS = [(0, b'playset/equalizer_page'), (1, b'playset/bootvol_page')]  # EQ and Smart Width
+
 
 class Panel(Ui):
     def __init__(self, fw, mode=EQ_OFF, **settings):
@@ -40,6 +42,10 @@ class Panel(Ui):
     def click(self, i):
         self.fire(self.buttons[i], O['EVT_CLICK'])
 
+    def touch(self, i):
+        self.pressed = 1
+        self.fire(self.buttons[i], O['EVT_POINTER_DOWN'], key_event(0, O['EVT_POINTER_DOWN']))
+
     def key(self, name):
         return self.fw.fn('sound_panel_key', C.c_int, C.c_void_p, C.c_uint)(self.top.addr, O['KEY_' + name])
 
@@ -59,7 +65,7 @@ class Panel(Ui):
 def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DYNAMICS=1, SURROUND=1)
     assert not p.dialog.child('stock').visible and p.caller.visible
-    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', '110%'],
+    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', 'Hold · 110%'],
                                               ['Dynamics', 'Low'], ['Surround', 'On']]
     x, y = p.view.box[:2]
     tiles = [(x + bx, y + by, w, h) for bx, by, w, h in (b.box for b in p.buttons[:4])]
@@ -107,12 +113,12 @@ def test_panel_uses_quick_settings_colours(fw, theme, light):
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)
-    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Smart Width', 'On', '100%']
+    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
     fw.fn('width_preview', None, C.c_int)(6)
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
-    assert p.labels(1) == ['Smart Width', 'On', '110%']
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', '110%']
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
     p.click(1)
     assert len(p.routes) == 2
     for level in ('Low', 'High', 'Off'):
@@ -131,7 +137,7 @@ def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
     xf(fw).page = p.caller.addr
     p.click(1)
     assert p.routes == [b'dialog/sortselect_dialog'] and xf(fw).page == p.caller.addr
-    assert p.labels(1) == ['Smart Width', 'On', '100%']
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
     assert p.text(p.dialog.children[-1]) == 'Set Stereo Width above 100%'
 
 
@@ -155,38 +161,83 @@ def test_first_short_press_switches_on_the_saved_advanced_curve(fw):
     assert p.routes == [b'dialog/sortselect_dialog']
 
 
-def test_hold_centre_takes_only_eq_and_consumes_its_release(fw):
+def centre_hold(fw):
+    return fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)(None, key_event(O['KEY_CENTER'], O['EVT_KEY_LONG']))
+
+
+@pytest.mark.parametrize('i, page', HOLDS)
+def test_hold_centre_takes_only_eq_and_smart_width_and_consumes_its_release(fw, i, page):
     p = Panel(fw)
-    hold = fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)
-    event = key_event(O['KEY_CENTER'], O['EVT_KEY_LONG'])
-    p.key('NEXT')
-    hold(None, event)
-    assert len(fw.calls('stock_keylong_trampoline')) == 1
-    p.key('PREV')
-    assert hold(None, event) == 11
-    assert p.routes[-1] == b'playset/equalizer_page' and p.card.state().mode == EQ_OFF
-    assert len(fw.calls('stock_keylong_trampoline')) == 1
-    p.window('equalizer_page')
+    for _ in range(2):  # Surround, Dynamics: stock's hold
+        p.key('PREV')
+        centre_hold(fw)
+    assert len(p.routes) == 1 and len(fw.calls('stock_keylong_trampoline')) == 2
+    for _ in range(2 + i):  # round to EQ, Smart Width
+        p.key('NEXT')
+    assert centre_hold(fw) == 11
+    assert p.routes[-1] == page and p.card.state().mode == EQ_OFF and pod_value(fw, 'POD_WIDTH_MODE') == 0
+    assert len(fw.calls('stock_keylong_trampoline')) == 2
     rim = fw.fn('rim_centre', C.c_int, C.c_uint)
     assert rim(O['KEY_CENTER']) and not rim(O['KEY_CENTER'])
 
 
-def test_touch_and_hold_on_eq_opens_presets_once_without_toggling(fw):
+@pytest.mark.parametrize('i, page', HOLDS)
+def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
     p = Panel(fw)
-    p.pressed = 1
-    p.fire(p.buttons[0], O['EVT_POINTER_DOWN'], key_event(0, O['EVT_POINTER_DOWN']))
+    p.touch(i)
     p.poll(O['RATE_HOLD_MS'] - 1)
     assert len(p.routes) == 1
     p.poll(1)
     p.poll(1000)
-    assert p.routes == [b'dialog/sortselect_dialog', b'playset/equalizer_page']
-    assert fw.calls('widget_dispatch_event_to_target_recursive') and p.card.state().mode == EQ_OFF
+    assert p.routes == [b'dialog/sortselect_dialog', page]
+    assert fw.calls('widget_dispatch_event_to_target_recursive')
+    assert p.card.state().mode == EQ_OFF and pod_value(fw, 'POD_WIDTH_MODE') == 0
+
+
+@pytest.mark.parametrize('how', ['centre', 'touch'])
+def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw, how):
+    from test_misc import xf
+    p = Panel(fw, STEREOWIDTH=6, WIDTHMODE=1)
+
+    def slider(path, *_):
+        p.open(path)
+        page = p.window('bootvol_page')
+        p.add('label', p.add('view', page, name='view_navbar'))
+        for name in ('img_bootswitch', 'view_bootvol', 'slider_bootvol', 'img_dec', 'img_add', 'label_vol'):
+            p.add('view', page, name=name)
+
+    fw.mock('navigator_to', slider)
+    if how == 'centre':
+        p.key('NEXT')
+        assert centre_hold(fw) == 11
+    else:
+        p.touch(1)
+        p.poll(O['RATE_HOLD_MS'])
+        p.pressed = 0
+    page = p.top
+    assert page.name == 'bootvol_page' and xf(fw).page == page.addr and p.text(page.child('label_vol')) == '110%'
+    assert fw.fn('xfade_key', C.c_int, C.c_void_p, C.c_uint)(page.addr, O['KEY_NEXT'])
+    p.card.files['/mnt/data/config.ini'] = b''
+    p.fire(page, O['EVT_DESTROY'])
+    assert [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')] == [(b'STEREOWIDTH', 17)]  # 115%
+    p.top = p.dialog
+    p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and len(p.dialog.children) == 3  # no notice
+
+
+def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
+    from test_misc import xf
+    p = Panel(fw, STEREOWIDTH=6)
+    xf(fw).page = p.caller.addr
+    p.key('NEXT')
+    assert centre_hold(fw) == 11
+    assert p.routes == [b'dialog/sortselect_dialog'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
+    assert p.text(p.dialog.children[-1]) == 'Close the open slider first'
 
 
 def test_dragging_away_cancels_the_touch_hold(fw, st):
     p = Panel(fw)
-    p.pressed = 1
-    p.fire(p.buttons[0], O['EVT_POINTER_DOWN'], key_event(0, O['EVT_POINTER_DOWN']))
+    p.touch(0)
     st('touch_x').value = 11
     p.poll(O['RATE_HOLD_MS'])
     assert p.routes == [b'dialog/sortselect_dialog'] and p.card.state().mode == EQ_OFF

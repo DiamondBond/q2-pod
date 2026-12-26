@@ -515,7 +515,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Disc numbers</b> show as <b>Disc 1</b>, <b>Disc 2</b> and so on at the first song of each disc. To hide them, turn off <b>Disc Headings</b> in <a href="#tags-sorting">Playback → Library &amp; Folders → Tags &amp; Sorting</a>.</li>
     <li><b>The Artists list</b> uses Album Artist (default) or Artist (<a href="#tags-sorting">Tags &amp; Sorting</a>). This does not change the albums.</li>
     <li><b>A song shows its genres as its title:</b> start Update Library one time. A playlist shows the previous title until you add the song again.</li>
-    <li><b>Japanese names show a broken character:</b> from Q2 Pod 2.0.8, start Update Library one time to correct them.</li>
+    <li>If a Japanese name has a broken character, select <b>Library → Update Library → Scan music now</b> on Q2 Pod 2.1.1 or later. On 2.0.8 through 2.1.0, choose <b>Full scan</b>.</li>
   </ul>
   </div>
 
@@ -1020,13 +1020,13 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <p>Play a familiar stereo track on headphones or IEMs. Listen for a voice in the centre, instruments to either side and the first beat of a drum.</p>
   <ol>
     <li>Start with your usual <a href="#eqgear">headphone EQ preset</a> or leave EQ off. Open <a href="#channels">Playback → Channels</a> and set <b>Mono Audio</b> to <b>Off</b>.</li>
-    <li>Turn on <b>Realistic Surround</b>. It gives headphones the sound of two speakers in a room. Crossfeed pauses automatically.</li>
-    <li>Set <b>Stereo Width</b> to <b>110%</b> and turn <b>Smart Width</b> <b>On</b>. Try <b>105–115%</b>. The instruments should spread out while the voice stays at the same level.</li>
+    <li>Turn on <b>Realistic Surround</b>. It gives headphones the sound of two speakers in a room. In 2.1.1 it plays 2 dB quieter so the limiter has less work to do on loud tracks. Crossfeed pauses automatically.</li>
+    <li>Set <b>Stereo Width</b> to <b>110%</b> and turn <b>Smart Width</b> <b>On</b>. Try <b>105–115%</b>. Listen for the instruments to spread out around the voice. On loud peaks, both channels turn down together to keep that spread.</li>
     <li>Compare <b>Dynamics</b> at <b>Off</b>, <b>Low</b> and <b>High</b>. Listen for the attack of the drum. Leave it off if you prefer the original sound.</li>
     <li>For wired headphones or IEMs, try <b>NOS</b> under <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. It softens the highest treble. Skip this step on Bluetooth.</li>
   </ol>
   <p>The signal follows <b>EQ → Dynamics → Realistic Surround → Smart Width</b>. For wired headphones or IEMs, the DAC applies its filter last.</p>
-  <p>Use the <a href="#sound-shortcuts">DSP Panel</a> to compare one effect at a time. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
+  <p>Use the <a href="#sound-shortcuts">DSP Panel</a> to compare one effect at a time. Hold <b>Smart Width</b> to adjust Stereo Width. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
   </div>
 
   <div class="sec">
@@ -1554,7 +1554,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h2 id="sound-shortcuts">Sound shortcuts</h2>
   <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
-  <p>Turning on <b>Smart Width</b> at 100% or below opens the Stereo Width slider. If another slider is already open, the panel shows a reminder instead. Try 110%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
+  <p>Hold <b>Smart Width</b> on the screen or hold Centre with it selected to change the <a href="#channels">Stereo Width</a>. Turning on Smart Width at 100% or below opens the same slider. If another slider is already open, the panel shows a reminder instead. Try 110%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>
   <p>Turning off Simple EQ keeps its level while you compare. If you see <b>EQ off. Level may still be reduced</b>, leave the volume where it is and open and close the panel again to retry.</p>
   <p>For a single action, assign one of these shortcuts instead.</p>
@@ -1734,6 +1734,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p><b>Before updating from 2.0.5 or earlier</b>, back up the card, including hidden files, if you might go back. Q2 Pod moves files into the hidden <code>.q2</code> folder. If you use Vault, update it to <a class="web" href="https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5">v0.5</a> or later first so it recognises apps that move and keeps their saved logins.</p>
   <p>On Wi-Fi, select <b>System settings → System Update → Network update</b>. It downloads and examines the newest release, then shows an install prompt. To cancel, push the row again. While Wi-Fi is on, Home tells you one time when a new release is available (<b>Update Notifications</b>). The row then shows <b>Update to</b> and the version number.</p>
   <p>Or do the <a href="#install">install steps</a> again with the newest <code>update.tar</code>. Your settings, ratings and play counts stay. The Q2 skips a version that is installed.</p>
+  <p>After updating to 2.1.1, allow extra time for the first <b>Library → Update Library → Scan music now</b>. It reads every song again to correct Japanese names. Later scans read only new or changed songs.</p>
   </div>
 
   <div class="sec">

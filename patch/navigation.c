@@ -3460,7 +3460,7 @@ static int home_hold(widget_t *top) {
     widget_t *row = cur >= 0 ? g_menu.at[cur] : 0;
     return row && home_hold_row(row);
 }
-/* The DSP Panel takes Centre on EQ. Other holds here are Play/Pause. On
+/* The DSP Panel takes Centre on EQ and Smart Width. Other holds here are Play/Pause. On
  * Home it opens Cover Flow's settings or Update Library, on a card app's row its hold op
  * (addon_hold: a Deezer list downloaded whole), in Quick Settings the wheel's brightness/volume
  * switch, on View Queue's shuffle list Play Next (un_hold), on a Ratings list's row Shuffle

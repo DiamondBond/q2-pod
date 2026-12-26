@@ -82,7 +82,7 @@ class Node:
     def clickable(self, ctx=0):
         """An EVT_CLICK on its emitter (V1.39: emitter @0x60, its first item, type @8, next @0x20)."""
         item = C.create_string_buffer(0x28)
-        struct.pack_into('<Q', item, 0, ctx)
+        struct.pack_into('<q', item, 0, ctx)  # a slider's - steps by -1
         struct.pack_into('<i', item, O['EMIT_TYPE'], EVT_CLICK)
         if self.items:
             struct.pack_into('<Q', self.items[-1], O['EMIT_NEXT'], C.addressof(item))
