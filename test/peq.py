@@ -1354,6 +1354,12 @@ def night_check(tmp):
     out = run(d, part, 2)
     def lift(ms): return db(out[96 * ms:96 * ms + 960]) - db(part[96 * ms:96 * ms + 960])  # over 10 ms
     assert lift(10) < 5 and 7 < lift(200) < 11 and lift(800) > 10, (lift(10), lift(200), lift(800))
+    # a passage that starts just over -20 dBFS may be louder at first, and is as it was within about 40 ms
+    d = Night.from_buffer_copy(quiet)
+    part = sine(-19, 9600)
+    out = run(d, part, 2)
+    def louder(ms, end): return db(out[96 * ms:96 * end]) - db(part[96 * ms:96 * end])
+    assert louder(0, 5) < 7.5 and louder(40, 60) < 1 and louder(100, 200) < 0.2, (louder(0, 5), louder(40, 60), louder(100, 200))
     # what the EQ already took past full scale is not lifted, nor pulled back
     d = Night.from_buffer_copy(quiet)
     over = sine(3, 4800); out = run(d, over, 2)
