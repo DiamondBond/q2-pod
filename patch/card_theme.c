@@ -434,13 +434,13 @@ void card_theme_load(void) {
     memcpy(flat_ink, flat_ink0, sizeof flat_ink); /* level2 writes a stated text's and muted's */
     memcpy(flat_quiet, flat_quiet0, sizeof flat_quiet);
     char *b = read_all(CT_PICK, CT_MAX, &n), id[256];
-    if (b && (!theme_id(id) || card_theme_head(b, n, ct.name) != st.theme))
+    if (b && (!theme_id(id) || !valid_id(id) || card_theme_head(b, n, ct.name) != st.theme))
         free(b), b = 0, theme_unpick();
     ct.store = b != 0;
     if (b) load_pair(b, id);
     if (!b) b = read_all(CT_DST, CT_MAX, &n);
     int accepted = card_theme_parse(b, n); /* a missing copy clears the previous palette too */
-    theme_blur_load(ct.store && valid_id(id) ? id : 0, accepted ? b : 0);
+    theme_blur_load(ct.store ? id : 0, accepted ? b : 0);
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);

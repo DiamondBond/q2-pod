@@ -2205,6 +2205,15 @@ def test_only_accepted_studio_text_supplies_unsaved_blur_defaults(fw, valid, sav
     assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
 
 
+def test_bad_pick_id_cannot_supply_blur_defaults_for_the_studio(fw):
+    pick = theme_txt(b'blur on', b'popup blur on', base=b'minimal')
+    studio = theme_txt(b'coverflow blur on', name=None, base=None)
+    card = ThemeCard(fw, files={PICK: pick, STUDIO_COPY: studio})
+    theme_picker(fw, THEME=MINIMAL, THEME_ID=b'bad id')
+    assert PICK not in card.files
+    assert [pod_value(fw, key) for key in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')] == [0, 1, 0]
+
+
 @pytest.mark.parametrize('saved, want', [(None, 7), (0, 0), (2, 2), (8, 7)])
 def test_installed_theme_blur_uses_its_own_word_before_file_defaults(fw, saved, want):
     theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on')
