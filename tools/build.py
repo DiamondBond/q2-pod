@@ -578,10 +578,11 @@ WIFI_RESCAN = b'''	(
 	) </dev/null >/dev/null 2>&1 &
 '''
 WIFI_CONNECT = 'usr/bin/wifi_connect.sh'
-# The chip's Wi-Fi side comes back first when q2wlan has it off. WLAN_WANT goes if Wi-Fi is switched off again meanwhile
-# (smart_wifi.c smart_config): stock's off has then already killed the supplicant, so none may start after it.
+# The chip's Wi-Fi side comes back first when q2wlan has it off or is switching it off now: its lock.
+# WLAN_WANT goes if Wi-Fi is switched off again meanwhile (smart_wifi.c smart_config): stock's off has
+# then already killed the supplicant, so none may start after it.
 WLAN_WANT = '/tmp/q2-wlan.want'
-WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] || {{
+WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] && [ ! -e /tmp/q2-wlan.lock ] || {{
 \t\t: > {WLAN_WANT}
 \t\t/usr/bin/q2wlan on
 \t\t[ -e {WLAN_WANT} ] || exit 0
