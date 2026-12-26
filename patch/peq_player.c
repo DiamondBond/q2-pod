@@ -103,10 +103,7 @@ static int control(af_instance *af, int command, void *arg) {
          * (0x42b244: at full volume Bluetooth's mute adds the volume filter). Nothing carries. */
         if (!same) s->ending = 0, leave(s);
         *af->data = *in;
-        if (!same) {
-            s->position = -1;
-            stereo_reset(&s->stereo, in->rate);
-        }
+        if (!same) stereo_reset(&s->stereo, in->rate);
         if (in->rate < 8000 || in->rate > 384000 || (in->format & ~63) || dsd()) {
             s->dsp.channels = 0; /* play leaves every block alone */
             return 1;
@@ -197,7 +194,7 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
 #define XF_LEAD_S 2.0        /* the hold starts this much early, for the length's whole seconds */
 #define XF_STALE_NS 3000000000LL /* a tail cut short, or a mix, not taken on this soon is dropped */
 #define XF_COLD_NS 30000000000LL /* the same for a tail its file's end left: a cold start */
-#define XF_SEEK_S 1.5        /* a position jump this large while holding or mixing is a seek */
+#define XF_OVER_S 1.5        /* from this near the end to this near the start: another track */
 /* clang-format on */
 #ifdef PEQ_HOST
 extern double peq_pts;
@@ -276,9 +273,9 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
     double pts = decoded();
     /* The next track: another instance, or this one starting over from the end (should the player
      * keep the chain across a gapless change); xf.total marks a mix under way. */
-    int moved = pts >= 0 && xf.pts >= 0 && __builtin_fabs(pts - xf.pts) > XF_SEEK_S;
+    int moved = sought;
     int mine = xf.len && xf.owner == s->id,
-        restart = mine && xf.pts >= xf.length - XF_SEEK_S && pts >= 0 && pts < XF_SEEK_S;
+        restart = mine && xf.pts >= xf.length - XF_OVER_S && pts >= 0 && pts < XF_OVER_S;
     if (xf.len && (xf.total || !mine || restart)) {
         /* The mix begins on the first block after the hold, unless demo saw a stop since it began.
          * A tail whose file ended by itself waits XF_COLD_NS for a cold start, one cut short
@@ -378,8 +375,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
  * Dither (TPDF, 1 LSB) only where a sample isn't 16-bit already. */
 #define RS_PHASES 512
 #define RS_ZEROS 12
-#define CAST_SEEK_S 0.5 /* the song's place moving this much off its run: a seek */
-#define CAST_END_S 2.5  /* a song left this close to its end runs into the next: no skip */
+#define CAST_END_S 2.5 /* a song left this close to its end runs into the next: no skip */
 static struct {
     cast_tap *t;
     unsigned look;      /* frames since the file or, idle, its beat was last looked at */
@@ -512,21 +508,18 @@ static unsigned cast_copy(cast_tap *t, const float *a, unsigned frames, int nch,
     return seq;
 }
 
-/* A block about to play (frames in, before a fade holds any back): a seek, or a skip (a new song
+/* A block about to play (before a fade holds any back): a seek, or a skip (a new song
  * while the last wasn't near its end), marks jump_seq, and the resampler starts afresh there. */
-static void cast_jump(cast_tap *t, player_state *s, unsigned frames, int rate) {
-    double pts = decoded(), start = pts - (double)frames / rate;
-    int jump =
-        cs.id && ((unsigned)s->id != cs.id
-                      ? !(cs.len > 0 && cs.pts >= cs.len - CAST_END_S)
-                      : pts >= 0 && cs.pts >= 0 && __builtin_fabs(start - cs.pts) > CAST_SEEK_S);
+static void cast_jump(cast_tap *t, player_state *s) {
+    int jump = cs.id &&
+               ((unsigned)s->id != cs.id ? !(cs.len > 0 && cs.pts >= cs.len - CAST_END_S) : sought);
     if (jump) {
         t->jump_seq = t->seq;
         __asm__ volatile("" ::: "memory");
         ++t->jumps;
         if (cs.rate) rs_reset();
     }
-    cs.id = (unsigned)s->id, cs.pts = pts, cs.len = LENGTH;
+    cs.id = (unsigned)s->id, cs.pts = decoded(), cs.len = LENGTH;
 }
 
 static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigned frames, int nch,
@@ -553,27 +546,23 @@ static af_data *play(af_instance *af, af_data *data) {
         int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
         if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
             stereo_on(&s->stereo)) {
-            double pts = decoded(), start = pts - (double)frames / data->rate;
-            int jump =
-                s->position >= 0 && pts >= 0 && __builtin_fabs(start - s->position) > CAST_SEEK_S;
+            double pts = decoded();
             /* A seek, resume or overlapping tail breaks continuity. Drop the old sound
              * from both sides of an EQ slide, keeping the slide and the room buffer. */
-            if (jump || (fresh && (xf.len || pts < 0 || start > CAST_SEEK_S))) {
+            if (sought || (fresh && xf.len)) {
                 memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
                 if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
                 if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, data->rate);
                 s->stereo.started = 0;
             }
-            s->position = pts;
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
-        } else
-            s->position = -1; /* not followed while all is off: the next effect on is no seek */
+        }
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);
         /* silent while the app mutes, and until demo has the earphones' volume back (volume -1) */
         int mute = (cast && cast->mute) || (cs.t && cs.t->volume >= 0);
-        if (cast) cast_jump(cast, s, frames, data->rate);
+        if (cast) cast_jump(cast, s);
         if (mute != cs.muted && !(cs.muted = mute)) /* the EQ's filters start again from rest */
             peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
         if (!mute) peq_process(&s->dsp, data->audio, frames);
@@ -747,7 +736,6 @@ _Static_assert(sizeof(lavc_resample) == 0x48 && __builtin_offsetof(lavc_resample
                "lavcresample ABI");
 #define SWR_INIT ((int (*)(void *))0x41e38cu) /* drops what is held, keeps the filter's table */
 #define SWR_FREE ((void (*)(void **))0x41e330u)
-#define SEEKED (*(volatile int *)0xb121a0u) /* seek sets it (0x42b0a4), stock never reads it */
 static struct {
     void *swr;
     char ctx[32];
@@ -767,9 +755,8 @@ static af_data *rs_play(af_instance *af, af_data *data) {
             s->swr = swr, swr = fresh;
         }
         SWR_FREE(&swr);
-    } else if (SEEKED)
+    } else if (sought)
         SWR_INIT(s->swr);
-    SEEKED = 0;
     double pts = decoded();
     rs_end = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S ? now_ns() : 0;
     return ((af_data * (*)(af_instance *, af_data *))0x4ad6acu)(af, data);

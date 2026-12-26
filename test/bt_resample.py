@@ -25,7 +25,7 @@ raw = (out/'hciplayer').read_bytes()
 ps = symbols(out/'peq.elf')
 assert struct.unpack_from('<I', raw, fileoff(raw, RS_OPEN_SLOT))[0] == ps['rs_open']
 INFO = RS_OPEN_SLOT - 20
-STOP, NEXT, SEEKED = 0xb122b0, 0xb122ac, 0xb121a0
+STOP, NEXT, SEEKED = 0xb122b0, 0xb122ac, 0xb121a0  # SEEKED: stock's seek sets it
 
 u = player(raw)
 imports = stubs(u, out/'hciplayer', STUBS)
@@ -127,13 +127,15 @@ def instance(rate, output_rate, open_fn):
     return af
 
 def play(af, pcm, block=4096):
-    got = b''
+    """pcm through mp3_filter and stock's af_play, with af alone in the chain."""
+    got, chain, sh = b'', alloc(8), alloc(256)
+    w(chain, af, af)
     for at in range(0, len(pcm), block):
         chunk = pcm[at:at + block]
         buf, data = alloc(len(chunk)), alloc(24)
         u.mem_write(buf, chunk)
         w(data, buf, len(chunk), 0, 2, 9, 2)
-        result = call(r(af + 12), af, data)
+        result = call(ps['mp3_filter'], chain, data, sh)
         got += bytes(u.mem_read(r(result), r(result + 4)))
     return got
 
@@ -169,7 +171,7 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     for flag in (NEXT, STOP):  # even in the last two seconds
         assert change(first, second, rate, output_rate, flag=flag)[1] == fresh
     assert change(first, second, rate, output_rate, pause=4 * 10**9)[1] == fresh
-    # A seek in the track (stock's seek sets SEEKED) starts fresh, once.
+    # A seek in the track starts fresh, once.
     af = instance(rate, output_rate, ps['rs_open'])
     before = play(af, first)
     w(SEEKED, 1)

@@ -1509,6 +1509,7 @@ char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
 int peq_length;      /* {media-info}'s whole seconds */
+int sought;          /* mp3_filter's: this block is the first since a seek */
 static unsigned clock_reads;
 static long clock_skew; /* seconds added: a pause without waiting for one */
 int __real_clock_gettime(clockid_t clock, struct timespec *t);
@@ -1760,7 +1761,9 @@ static void feed_check(void) {
     feed_end(&a, &n);
     n = 48000;
     xfeed_reset(&feed_want, 48000);
+    sought = 1;
     feed_block(&a, &n, 48000, 2);
+    sought = 0;
     a.uninit(&a);
     feed_next(48000, 0);
     *feed_file = clock_skew = 0;
@@ -1816,7 +1819,9 @@ static void high_room(int base, int factor, int delay, float h[][4], unsigned ta
         }
     }
     memset(a, 0, sizeof a);
+    sought = 1;
     feed_play(&af, a, 10 * rate, rate); /* a seek also clears the delay and filter history */
+    sought = 0;
     for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
     stereo_dsp *d = &((player_state *)af.setup)->stereo;
     assert(d->room && !d->feed.on);
@@ -1870,7 +1875,7 @@ static void room_check(int rate) {
 }
 /* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
  * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. Switched on again a
- * second after it went off, it blends in the same way. */
+ * second after it went off, with a seek in between, it blends in the same way. */
 static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
     *feed_file = effect;
     peq_pts = end / 48000.0;
@@ -1894,6 +1899,7 @@ static void switch_check(int effect) {
     for (unsigned n = 0; n < 24; ++n) {
         unsigned b = n % 12;
         memcpy(out, in[b], sizeof in[b]);
+        sought = n == 11;
         switch_block(&af, out, n / 12 * 48000 + (b + 2) * 512, b < 6 ? effect : 0);
         assert(!memcmp(out + 1024, in[0], sizeof in[0]));
         for (int i = 0; i < 1024; ++i) {
@@ -2180,7 +2186,9 @@ static void shape_player(void) {
         if (kind != JOIN) stereo_reset(&d, rate);
         stereo_run(&d, want, 1024, *mono_file ? 0 : *feed_file);
         unsigned end = kind == MONO || kind == BREAK ? 481024 : kind == RESUME ? 96000 : 1024;
+        sought = kind == SEEK || kind == RESUME;
         feed_play(&af, a, end, rate);
+        sought = 0;
         assert(!memcmp(a, want, sizeof a));
         af.uninit(&af);
     }
@@ -2247,7 +2255,9 @@ static void stereo_check(void) {
     assert(!negotiate(&af, &again) && again.format == 0x1d && again.bps == 4 && d->room == room);
     command_thread = 0;
     memset(a, 0, sizeof a);
+    sought = 1;
     feed_play(&af, a, 480000, 48000); /* seek: none of that tone rings on */
+    sought = 0;
     for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
     *feed_file = 2;
     feed_play(&af, a, 481024, 48000);
@@ -2287,6 +2297,50 @@ static void stereo_check(void) {
     assert(!unlink(PEQ_ACTIVE));
     *feed_file = *mono_file = 0;
     puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
+}
+
+/* WMA and old Monkey's Audio move the position a decoded packet (step blocks) at a time, and a WMA file's starts about
+ * 3 s in. Without a seek that changes nothing: through a song, a gapless join and a mix it sounds as it does with the
+ * position moving a block at a time (step 1). */
+enum { PACKET_END = 469, PACKET_BLOCKS = 640 }; /* 10 s, then the next song */
+static void packet_play(float *out, int step, int join, int fade) {
+    af_instance af;
+    unsigned n = 0;
+    clock_skew += 4; /* nothing carried in */
+    xfade_view(fade);
+    track(&af, 48000);
+    for (int b = 0; b < PACKET_BLOCKS; ++b, out += 2048) {
+        int next = join && b >= PACKET_END, at = next ? b - PACKET_END : b;
+        if (next && !at) {
+            af.uninit(&af);
+            track(&af, 48000);
+            xfade_view(0);
+        }
+        int by = fade && !next ? 1 : step; /* the hold starts at the same block */
+        feed_signal(out, &n);
+        unsigned k = feed_play(&af, out, (at / by + 1) * by * 1024 + (next && step > 1 ? 120000 : 0), 48000);
+        assert(k == 1024 || (fade && !next));
+    }
+    af.uninit(&af);
+}
+static void packet_check(void) {
+    static float want[PACKET_BLOCKS * 2048], got[PACKET_BLOCKS * 2048];
+    active(-3, 6);
+    *feed_file = 2 | SMART | DYNAMICS_HIGH;
+    peq_length = 10;
+    packet_play(want, 1, 0, 0);
+    packet_play(got, 28, 0, 0); /* 0.6 s */
+    assert(!memcmp(got, want, sizeof got));
+    packet_play(got, 28, 1, 0);
+    assert(!memcmp(got, want, sizeof got));
+    packet_play(want, 1, 1, 3000);
+    for (int step = 28; step <= 80; step += 52) { /* and 1.7 s */
+        packet_play(got, step, 1, 3000);
+        assert(!memcmp(got, want, sizeof got));
+    }
+    assert(!unlink(PEQ_ACTIVE));
+    *feed_file = clock_skew = 0;
+    puts("PEQ long packets: a position 0.6 or 1.7 s on with no seek changes nothing in a song, a join or a mix");
 }
 
 /* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
@@ -2428,7 +2482,9 @@ static void crossfade_check(void) {
     track(&a, 48000);
     for (n = 0; n < 9 * 48000;) block(&a, buf, 1024, &n, 1, 48000);
     n = 2 * 48000; /* back to 2 s */
+    sought = 1;
     assert(block(&a, buf, 1024, &n, 1, 48000) == 1024 && buf[0] == 2 * 48000);
+    sought = 0;
     a.uninit(&a);
     /* A tail followed by another rate plays at that rate, linearly interpolated: 48000 held frames
      * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains. */
@@ -2599,7 +2655,9 @@ static void mono_check(void) {
 static void cast_song(cast_tap *t, af_instance *af, int rate, double from, unsigned jump) {
     static float a[2048];
     unsigned at = t->seq, jumps = t->jumps + jump;
+    int seek = jump && t->id == (unsigned)((player_state *)af->setup)->id; /* a skip has no mark */
     for (int b = 0; b < 4; ++b) {
+        sought = seek && !b;
         for (int i = 0; i < 1024; ++i) {
             double s = 6.283185307179586 * (from + (double)(b * 1024 + i) / rate);
             a[2 * i] = 0.5f * (float)sin(441 * s), a[2 * i + 1] = 0.25f * (float)cos(1000 * s);
@@ -2633,9 +2691,9 @@ static void cast_song_check(cast_tap *t) {
         cast_song(t, &a, rate, 0, 0); /* within 2.5 s of the end: it ran into this one */
         assert(t->id != id);
         id = t->id;
-        cast_song(t, &a, rate, played + 0.4, 0); /* under half a second off is no seek */
+        cast_song(t, &a, rate, played + 0.6, 0); /* a long packet's position is no seek */
         cast_song(t, &a, rate, 50, 1);
-        cast_song(t, &a, rate, 50 + played - 0.6, 1); /* back */
+        cast_song(t, &a, rate, 50 + played - 0.1, 1); /* back a little */
         assert(t->id == id);
         cast_song(t, &a, rate, 97.4 - played, 1);
         a.uninit(&a);
@@ -2808,7 +2866,9 @@ static void carry_check(void) {
     peq_length = 60, peq_pts = 10;
     track(&b, 44100); /* a resume 10 s in, even after a track that ended */
     peq_reset(&ref, 44100, 2, &p);
+    sought = 1;
     continues(&b, &ref, &n);
+    sought = 0;
     b.uninit(&b);
     peq_length = 1, peq_pts = 0.5;
     track(&a, 44100);
@@ -2819,7 +2879,7 @@ static void carry_check(void) {
     peq_length = 60, peq_pts = 10;
     track(&a, 44100);
     peq_reset(&ref, 44100, 2, &p);
-    for (int i = 0; i < 100; ++i) continues(&a, &ref, &n);
+    for (int i = 0; i < 100; ++i) sought = !i, continues(&a, &ref, &n);
     unsigned reads = clock_reads;
     for (int i = 0; i < 20; ++i) continues(&a, &ref, &n);
     assert(clock_reads == reads);
@@ -2832,9 +2892,10 @@ static void carry_check(void) {
     af_data data = {buf, sizeof buf, 44100, 2, 0x1d, 4};
     buf[1022] = 1;
     assert(a.play(&a, &data) == &data && dsp->ramp);
-    peq_pts = 30;
+    peq_pts = 30, sought = 1;
     memset(buf, 0, sizeof buf);
     assert(a.play(&a, &data) == &data && !dsp->ramp);
+    sought = 0;
     for (int i = 0; i < 1024; ++i) assert(buf[i] == 0);
     assert(fabs(dsp->current.gain[0] - pow(10, -6.0 / 20)) < 1e-12);
     a.uninit(&a);
@@ -2903,10 +2964,12 @@ static void midmix_check(void) {
     assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[1] > 0.9f);
     xfade_view(1000 | XF_RESUMED); /* Resume Songs' own jump: the outgoing track fades on under it */
     m = 5 * 48000;
+    sought = 1;
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && fabsf(buf[1] - cosf((1024 + 0.5f) / 48000 * 1.5707963f)) < 1e-5f);
     m = 2 * 48000; /* the Resume mark is still set when the listener seeks during the mix */
     k = block(&b, buf, 1024, &m, 0, 48000);
+    sought = 0;
     assert(k == 1024 && !xf_ring);
     alone(buf, k, m);
     b.uninit(&b);
@@ -3159,6 +3222,7 @@ int main(void) {
     lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     stereo_check();
+    packet_check();
     mix_peak_check();
     scale = 0x1p24f;
     crossfade_check();

@@ -401,9 +401,11 @@ typedef struct {
     peq_dsp dsp;
     peq_preset preset;
     stereo_dsp stereo;
-    double position; /* the last decoded block, to drop filter history on a seek */
     int id, fresh, ending;
 } player_state;
+/* mp3_filter: the block going through the filters is the first since a seek, by stock's own mark.
+ * No position test: WMA and old APE files move the position over half a second at a time. */
+extern int sought;
 
 /* The payload's shared helpers: coverflow.c's pages and hashes, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);
