@@ -152,11 +152,11 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .features summary { min-height: 54px; font-size: 16px; }
 }
 
-.players, #themes { margin-top: 16px; scroll-margin-top: 72px; border-radius: 18px; background: var(--soft); }
+.players, #themes, #emulator { margin-top: 16px; scroll-margin-top: 72px; border-radius: 18px; background: var(--soft); }
 .browse { display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 18px 24px; font-weight: 600; }
 #themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-inline-end: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
 .browse::after { content: ""; flex: none; width: 9px; height: 9px; margin-inline-start: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-#themes:hover, .players:has(summary:hover) { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
+#themes:hover, #emulator:hover, .players:has(summary:hover) { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 
 /* One continuous loop, three headphone mixes. */
 #dsp .head { margin-bottom: 30px; }
@@ -264,8 +264,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .players figcaption b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
 .players figcaption a { color: inherit; }
 .players figcaption > a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-#emulator summary svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#emulator iframe { display: block; width: 100%; height: min(860px, 85vh); height: min(860px, 85svh); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; background: #101419; }
+#emulator svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .store .more { margin: 0; font-size: 15px; }
 .more a:not(:hover) { text-decoration: none; }
 .community { margin-top: 64px; }
@@ -721,14 +720,10 @@ html:lang(ar) { letter-spacing: normal; }
           <figure class="wide"><img src="img/community/q2-sync.webp" width="960" height="599" data-t="syncAlt" alt="Q2 Sync on a Mac: the artists to sync to the Q2" loading="lazy"></figure>
           <b>Q2 Sync</b><small>Mac · PaleoLabs</small></a></li>
       </ul>
-      <details id="emulator" class="players">
-        <summary class="browse">
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="17" rx="2.5"/><path d="M2 8h20M10 11.5v5.5l4.5-2.75z"/></svg>
-          <span data-t="tryEmulator">Try Q2 Pod in your browser</span>
-        </summary>
-        <p data-t="emulatorText">Choose a version, then press <bdi lang="en">Download and run</bdi>. The download is about 50 MB and stays in this browser. Songs do not play yet. <a href="https://lampsonlnguyen.github.io/q2-emulation/runtime/" target="_blank" rel="noopener">Open the emulator in a new tab</a></p>
-        <iframe title="Q2 Web Emulator" data-src="https://lampsonlnguyen.github.io/q2-emulation/runtime/" allow="autoplay"></iframe>
-      </details>
+      <a id="emulator" class="browse" href="https://lampsonlnguyen.github.io/q2-emulation/runtime/" target="_blank" rel="noopener">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="17" rx="2.5"/><path d="M2 8h20M10 11.5v5.5l4.5-2.75z"/></svg>
+        <span data-t="tryEmulator">Try Q2 Pod in your browser</span>
+      </a>
     </details>
   </section>
 

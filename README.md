@@ -12,7 +12,7 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 ## Web emulator
 
-“Try Q2 Pod in your browser” shows the [Q2 Web Emulator](https://github.com/lampsonlnguyen/q2-emulation) in a frame from its own site. The frame loads only when a reader opens the section. `#emulator` links to it already open.
+“Try Q2 Pod in your browser” opens the [Q2 Web Emulator](https://github.com/lampsonlnguyen/q2-emulation) in a new tab, from its own site. `#emulator` links to the row.
 
 ## Refresh the user guide
 
