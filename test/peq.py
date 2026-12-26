@@ -1940,12 +1940,17 @@ static void smart_check(int rate) {
         stereo_reset(&d, rate);
         a[0] = 1, a[1] = 0;
         stereo_run(&d, a, 1, (width_id(from) + 1) << WIDTH_SHIFT);
-        for (int i = 1; i <= n; ++i) {
-            float t = (float)i / n;
-            a[0] = 1, a[1] = 0;
-            stereo_run(&d, a, 1, (width_id(to) + 1) << WIDTH_SHIFT);
-            assert(fabsf(a[0] - (1 - start * (1 - t) - end * t)) < 1e-6f);
-            assert(fabsf(a[1] - (start * (1 - t) - end * t)) < 1e-6f);
+        /* Go there and back, then repeat with a change of direction halfway out. */
+        for (int leg = 0; leg < 4; ++leg) {
+            int target = leg % 2 ? from : to, frames = leg == 2 ? n / 2 : n;
+            float left = a[0], right = a[1], mix = leg % 2 ? start : -end;
+            for (int i = 1; i <= frames; ++i) {
+                float t = (float)i / n;
+                a[0] = 1, a[1] = 0;
+                stereo_run(&d, a, 1, (width_id(target) + 1) << WIDTH_SHIFT);
+                assert(fabsf(a[0] - (left * (1 - t) + (1 - fabsf(mix)) * t)) < 1e-6f);
+                assert(fabsf(a[1] - (right * (1 - t) + mix * t)) < 1e-6f);
+            }
         }
     }
     /* Both ears get the same brief lift. Steady levels settle back to unity. */
