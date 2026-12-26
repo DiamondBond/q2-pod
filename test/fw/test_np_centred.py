@@ -15,8 +15,8 @@ DOWN, UP, ABORT = O['EVT_POINTER_DOWN'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POIN
 
 class Page(Now):
     """Now Playing, its icons' view in the window, opened under theme t, Centred or not."""
-    def __init__(self, fw, ui, mcl, st, t=MINIMAL, centred=1, light=0):
-        theme(fw, st, t, light, NPCENTRED=centred, CLASSIC_NP=centred)
+    def __init__(self, fw, ui, mcl, st, t=MINIMAL, centred=1, light=0, **keys):
+        theme(fw, st, t, light, NPCENTRED=centred, CLASSIC_NP=centred, **keys)
         self.opacity, self.sensitive = {}, {}
         fw.mock('widget_set_opacity', lambda w, v, *_: self.opacity.__setitem__(w, v))
         fw.mock('widget_set_sensitive', lambda w, v, *_: self.sensitive.__setitem__(w, int(bool(v))))
@@ -365,6 +365,32 @@ def test_no_cover_leaves_the_theme_s_ground(fw, ui, page):
     ui.set_str(page.cover, b'image', b'')
     fw.fn('np_centred_cover', None)()
     assert ground(fw) == 0 and len(fw.calls('widget_load_image')) == 1  # the first cover's load only
+
+
+@pytest.mark.parametrize('centred', [0, 1])
+def test_playing_blur_tracks_auto_light_and_repaints_the_bar_on_load_and_clear(fw, ui, mcl, st, centred):
+    from test_coverflow import Bitmaps, rgba
+    page = Page(fw, ui, mcl, st, centred=centred, BLUR=1)
+    pixels = rgba(16, 16, lambda x, y: (180, 20, 50, 255))
+    images = Bitmaps(fw, {'cover': (16, 16, pixels)})
+    ui.set_str(page.cover, b'image', b'cover')
+    ui.dirty.clear()
+    fw.fn('np_centred_cover', None)()
+    assert page.win in ui.invalidated() and ui.due('bar_repaint')
+    image = images.made[0][1]
+    dark = image[2]
+    st.light, st.light_day = 2, 0
+    noon = (C.c_int * 11)(0, 0, 12)
+    apply = fw.fn('light_apply', None, C.c_void_p)
+    apply(noon)
+    apply(noon)
+    assert image[2] > dark and len(images.made) == 1 and images.loads == ['cover', 'cover']
+    ui.run(ui.due('bar_repaint')[0])
+    ui.set_str(page.cover, b'image', b'')
+    ui.dirty.clear()
+    fw.fn('np_centred_cover', None)()
+    assert not fw.fn('playing_blur', C.c_void_p)()
+    assert page.win in ui.invalidated() and ui.due('bar_repaint')
 
 
 def test_a_grey_cover_after_a_coloured_one_is_its_own_grey(fw, ui, page):

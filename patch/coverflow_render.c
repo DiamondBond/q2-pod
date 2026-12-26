@@ -692,11 +692,13 @@ void fx_close(void) {
     memset(&fx, 0, sizeof(fx));
 }
 
+static int shelf_look(void) { return ipod_light() | pod_value(POD_CF_BLUR) << 1; }
+
 static void fx_placeholder(void) {
     unsigned *placeholder = FX_PLACEHOLDER;
     if (!cf_decode(PLACEHOLDER, placeholder, 0, pod_value(POD_CF_BLUR) ? CF_DISC : 0))
         for (int i = 0; i < CF_TEXELS; ++i) placeholder[i] = 0xff3a3a3au;
-    fx.light = ipod_light();
+    fx.style = shelf_look();
 }
 /* A w x h bitmap of format (1 RGBA8888, or LCD_BGRA8888) the renderers fill whole, so flagged
  * opaque; 0 when out of memory. Stock's draw_image copies an opaque 1:1 image of the screen's own
@@ -927,8 +929,9 @@ int cf_fx_letters(void) {
 
 /* The covers round album c of n for this frame, in Light Mode's colours. */
 static void fx_ring(int c, int n, const unsigned **ring) {
-    if (fx.light != ipod_light()) {
+    if (fx.style != shelf_look()) {
         fx_placeholder();
+        if (fx.blurred) bar_background_changed();
         fx.blurred = 0;
         memset(fx.album, 0, sizeof fx.album); /* decoded art may have transparent corners too */
         fx.drawn = 0;
@@ -1209,6 +1212,7 @@ void coverflow_paint(widget_t *w, canvas_t *canvas) {
         /* Hold the last background throughout a gesture. Only sample a settled cover. */
         if (still && pod_value(POD_CF_BLUR)) {
             static const unsigned char bgra[] = { 2, 1, 0, 3 };
+            int previous = fx.blurred;
             const unsigned *tex = ring[CF_REACH];
             if (!tex || tex == FX_PLACEHOLDER)
                 fx.blurred = 0;
@@ -1217,6 +1221,7 @@ void coverflow_paint(widget_t *w, canvas_t *canvas) {
                                         ART_SIZE, ART_SIZE * 4, BLUR_SHELF)
                                  ? c + 1
                                  : 0;
+            if (fx.blurred != previous) bar_background_changed();
         }
         coverflow_render(d, (int)(bitmap_get_line_length(fx.frame) / 4), frac, ring);
         cf_still = 0;

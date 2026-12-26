@@ -812,6 +812,7 @@ int pod_click(void *ctx, event_t *event) {
         if (i == POD_BLUR) {
             show_setting(sg.pod_label[POD_POPUP_BLUR], *value);
             coverflow_home_layout();
+            if (st.np_win) np_centred_cover();
         }
         if (i == POD_REDUCE_MOTION && *value) motion_cut();
         if (i == POD_HIDE_STREAM || i == POD_HIDE_FOLDER) coverflow_home_layout();
@@ -1484,6 +1485,7 @@ static int setting_click(void *ctx, event_t *event) {
         int buf[11];
         st.light_day = light_day(clock_now(buf));
         card_theme_light();
+        if (playing_blur()) np_centred_cover();
     }
     if (i == SETTING_OWN + OWN_STATUSBAR)
         st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again at its size */
@@ -1515,10 +1517,12 @@ static void theme_switch(int t, int labels) {
     theme_remember();
     setting_put(&st.theme, t, "THEME");
     theme_preset(theme(), was, 1, 0);
+    for (int i = POD_BLUR; i <= POD_POPUP_BLUR; ++i) pod_text(i);
     show_setting(sg.pod_label[POD_POPUP_BLUR], pod_value(POD_BLUR));
     coverflow_home_layout();
     settings_layout(window_manager());
     np_theme();
+    if (st.np_win && (playing_blur() || pod_value(POD_BLUR))) np_centred_cover();
     st.pct_digit = st.pct_sign = 0; /* the battery's digits, measured again in t's font */
     if (labels) {
         const theme_t *T = theme();

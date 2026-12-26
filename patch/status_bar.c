@@ -113,6 +113,10 @@ int bar_repaint(const void *info) {
     return 0;
 }
 
+void bar_background_changed(void) {
+    if (!st.bar_timer) st.bar_timer = timer_add(bar_repaint, 0, 0);
+}
+
 /* The bar's title's place, where the lock screen's date sits on the bar: its text's first column
  * (an hscroll_label keeps 2 px each side of its box) and its row, set for bar_px. */
 int bar_title_x(void) { return st.bar_title ? I(st.bar_title, W_X) + 2 : 0; }

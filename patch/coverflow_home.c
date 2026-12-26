@@ -1057,8 +1057,8 @@ static int home_foreground(void *ctx, event_t *event) {
  * only if the old one still matches the texture and their sizes agree. */
 static int cover_same(void *f, unsigned left) {
     unsigned old[36];
-    if (!home.from || home.paper != flat_page() || __fxstat(3, fileno(home.from), old) ||
-        old[12] != left || cover_stamp(old) != home.written || fseek(home.from, 0, 0))
+    if (!home.from || __fxstat(3, fileno(home.from), old) || old[12] != left ||
+        cover_stamp(old) != home.written || fseek(home.from, 0, 0))
         return 0;
     char was[2048], now[2048];
     for (unsigned n; left; left -= n) {
@@ -1102,11 +1102,14 @@ void coverflow_home_art(widget_t *top) {
                    written;
     const char *player = cover;
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
-    if (key == home.key) return;
+    /* A blurred panel also bakes in Light Mode, even on the same paper. */
+    unsigned paper = flat_page();
+    if (pod_value(POD_BLUR)) paper |= 1u << (24 + ipod_light());
+    int same_paper = home.paper == paper;
+    if (key == home.key && same_paper) return;
     home.key = key;
     unsigned held = cover == player && name && *name ? album : 0;
-    if (!cover && !type && home.tw && held && held == home.album && home.paper == flat_page())
-        return;
+    if (!cover && !type && home.tw && held && held == home.album && same_paper) return;
     /* A new song can replace the file between the stat and the open. Check the file we got. */
     unsigned info[36];
     void *from = cover && cover == player && written ? fopen(cover + 7, "rbe") : 0;
@@ -1115,9 +1118,9 @@ void coverflow_home_art(widget_t *top) {
         fclose(from);
         from = 0;
     }
-    int same = from && cover_same(from, info[12]);
+    int same = same_paper && from && cover_same(from, info[12]);
     cover_forget();
-    home.album = held, home.paper = flat_page();
+    home.album = held, home.paper = paper;
     home.from = from, home.written = written;
     if (same) return;
     home.pane = 0;

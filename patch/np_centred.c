@@ -129,9 +129,16 @@ static void *blur __attribute__((section(".scratch")));
 
 void *playing_blur(void) { return blur; }
 
+static void background_changed(void) {
+    if (st.np_win) widget_invalidate_force(st.np_win, 0);
+    bar_background_changed();
+}
+
 void np_blur_clear(void) {
-    if (blur) bitmap_destroy(blur);
+    if (!blur) return;
+    bitmap_destroy(blur);
     blur = 0;
+    background_changed();
 }
 
 /* np_art_load: the cover img_cover was just given, read for the ground; one that can't be read
@@ -147,7 +154,7 @@ void np_centred_cover(void) {
         np_blur_clear();
         return;
     }
-    int made = 0;
+    int made = 0, had = blur != 0;
     unsigned bitmap[64]; /* bitmap_t: width @0, height @4, format @14 */
     memset(bitmap, 0, sizeof bitmap);
     if (!widget_load_image(st.np_cover, name, bitmap)) {
@@ -162,8 +169,12 @@ void np_centred_cover(void) {
             bitmap_unlock_buffer(bitmap);
         }
     }
-    if (!made) np_blur_clear();
-    widget_invalidate_force(st.np_win, (void *)0);
+    if (!made && blur)
+        np_blur_clear();
+    else if (made || had)
+        background_changed();
+    else
+        widget_invalidate_force(st.np_win, (void *)0);
 }
 
 /* ringnav_paint_bg, after stock's: the ground under the page, and under full-screen lyrics'

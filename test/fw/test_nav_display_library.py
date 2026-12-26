@@ -1582,13 +1582,17 @@ def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
 
 @pytest.mark.parametrize('page_blur, shelf, popup', [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)])
 def test_the_blur_switches_belong_to_the_theme(fw, page_blur, shelf, popup):
-    ui, page, _ = theme_picker(fw, BLUR=page_blur, CFBLUR=shelf, POPUPBLUR=popup)
+    ui, page, under = theme_picker(fw, BLUR=page_blur, CFBLUR=shelf, POPUPBLUR=popup)
     keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
     remember_looks(fw)
     pick(ui, page, theme_of(MODERN))
     assert not any(pod_value(fw, key) for key in keys)
+    assert readings(under)['Blur'] == 'Off' and not button_of(under, 'Popup Blur').parent.visible
     pick(ui, page, theme_of(MINIMAL))
     assert tuple(pod_value(fw, key) for key in keys) == (page_blur, shelf, popup)
+    assert readings(under)['Blur'] == ('Off', 'On')[page_blur]
+    if page_blur:
+        assert readings(under)['Popup Blur'] == ('Off', 'On')[popup]
 
 
 def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st, geometry):

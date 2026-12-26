@@ -2966,7 +2966,7 @@ class Ld(C.Structure):
 class Fx(C.Structure):
     _fields_ = [('frame', C.c_void_p), ('tex', C.c_void_p), ('album', C.c_int * FX_POOL), ('art', C.c_void_p * FX_POOL),
                 ('half', C.c_ubyte * FX_POOL),
-                *((k, C.c_int) for k in 'c frac drawn light lead arch todo mode letters_at next prev halves'.split()),
+                *((k, C.c_int) for k in 'c frac drawn style lead arch todo mode letters_at next prev halves'.split()),
                 ('half_at', C.c_uint), ('half_ms', C.c_int), ('full_ms', C.c_int),
                 ('ld', Ld * LD_SLOTS), ('stage', C.c_void_p), ('gate', C.c_uint * 8), ('loader', C.c_ulong),
                 ('ld_on', C.c_int), ('ld_stop', C.c_int), ('paint_at', C.c_uint), ('more', C.c_void_p), ('no_more', C.c_int),
@@ -2976,6 +2976,24 @@ class Fx(C.Structure):
 def deque_of(fw, recs):
     fw.mock('fw_deque_size', lambda *_: len(recs))
     fw.mock('fw_deque_at', lambda d, i, *_: recs[i].p if i < len(recs) else 0)
+
+
+def test_playlist_art_refresh_only_drops_the_affected_cover_flow_blur(fw):
+    shelf = Shelf(fw, n=2, scoped=PLAYLISTS)
+    recs = [Rec('First'), Rec('Second')]
+    for i, rec in enumerate(recs):
+        struct.pack_into('<i', rec.raw, O['REC_DISC'], i + 10)
+    deque_of(fw, recs)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    fx = fw.var('fx', Fx)
+    fx.frame, fx.blurred, fx.drawn = 1, 2, 1
+    fx.album[:2], fx.art[:2] = (1, 2), (10, 20)
+    ready = fw.fn('coverflow__playlist_ready', None, C.c_int)
+    ready(10)
+    assert fx.blurred == 2 and fx.art[1] == 20 and not fx.drawn
+    fx.drawn = 1
+    ready(11)
+    assert not fx.blurred and not fx.drawn and not fx.art[1] and shelf.p == cf(fw).slide
 
 
 def test_the_live_album_is_the_centre_card_while_the_covers_show(fw):
@@ -4551,6 +4569,16 @@ def test_home_loads_the_same_cover_again_on_another_paper(fw, st, mcl):
     s.play(1)
     s.write(JPEG)
     assert s.paint() == ['coverpic.jpg']
+
+
+def test_home_blur_rebuilds_once_when_light_mode_changes_on_the_same_song(fw, st, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN, BLUR=1)
+    s.start(JPEG)
+    frame = s.home.blur
+    assert frame and not s.paint()
+    st('light').value = 1
+    assert s.paint() == ['coverpic.jpg'] and s.home.blur == frame
+    assert not s.paint()
 
 
 def test_a_dark_screen_arms_no_pan(fw, mcl):

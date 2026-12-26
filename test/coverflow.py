@@ -516,6 +516,7 @@ void final_text(void *c, const char *face, const unsigned *s, const void *r, uns
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }
 void *playing_blur(void) { return 0; }
+void bar_background_changed(void) { ++bar_repaints; }
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind) { return 0; }
 void blur_draw(canvas_t *c, void *image, int x, int y, int w, int h) {}

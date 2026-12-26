@@ -1154,6 +1154,7 @@ enum { BLUR_LOCK, BLUR_PAGE, BLUR_HOME, BLUR_SHELF, BLUR_POPUP };
 #define BLUR_SHELF_H 208 /* first plain row at the foot of the shelf */
 void *home_blur(widget_t *win);
 void *bar_blur(widget_t *playing);
+void bar_background_changed(void);
 void *playing_blur(void);
 int blur_circle(canvas_t *canvas, void *image, int x, int y, int size);
 unsigned cover_tone(unsigned avg);

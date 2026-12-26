@@ -288,6 +288,7 @@ void light_apply(const int *tm) {
     if (st.light != 2 || card_theme_sets(SETTING_LIGHT) || light_day(tm) == st.light_day) return;
     st.light_day = !st.light_day;
     card_theme_light();
+    if (playing_blur()) np_centred_cover();
     np_fill(0);
     text_inks(window_manager());
     image_manager_unload_all(image_manager());
