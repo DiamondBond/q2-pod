@@ -349,6 +349,18 @@ def test_peak_takes_the_louder_channel(fw):
     assert db(g.peak(r(compiled(g, p)), r(p), 48000)) == pytest.approx(8, abs=1e-9)
 
 
+@pytest.mark.parametrize('rate,low,high', [(32000, 15840, 15848), (44100, 19820, 19920), (48000, 1000, 1040)])
+def test_auto_finds_the_peak_between_overlapping_bands(fw, rate, low, high):
+    g = api(fw)
+    # At 32 kHz the left peak wins on the grid, but the right pair wins between its centres.
+    p = preset(g, (PK, 500, 9.2, 1, 2), (PK, low, 6, 10, 3), (PK, high, 6, 10, 3), automatic=1)
+    e = compiled(g, p, rate)
+    freqs = (low + (high - low) * i / 4000 for i in range(4001))
+    peak = max(biquad(e.c[1], f, rate) * biquad(e.c[2], f, rate) for f in freqs)
+    assert db(peak) > 9.2
+    assert g.peq_auto(r(p), rate) == pytest.approx(-db(peak), abs=1e-5)
+
+
 def test_peak_never_boosts_and_ignores_a_trace(fw):
     g = api(fw)
     p = preset(g, (PK, 1000, -6, 1))
