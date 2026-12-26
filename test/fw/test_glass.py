@@ -115,7 +115,7 @@ def test_split_native_cover_keeps_its_proportions_and_clips_before_the_captions(
 
 
 def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_image(fw, card, mcl):
-    picked(fw, card, {}, lines=GLASS + (b'blur off',), HOME=0)
+    picked(fw, card, {}, lines=(b'material glass', b'blur off'), HOME=0, LIGHT=0)
     s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
     s.play(0)
     s.write(cover.JPEG)
@@ -132,19 +132,26 @@ def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_ima
     assert s.ui.dirty == [cover.pane_rect(fw, s.h)]
     assert s.paint() == [] and not s.home.pane_timer
     canvas = cover.Canvas(fw)
+    inks = []
+    fw.mock('canvas_set_text_color', lambda c, ink, *_: inks.append(ink & 0xffffffff))
     fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
     assert [text for text, _, _ in canvas.texts] == ['Second', 'Art']
+    assert inks == [rgba(0xffffff), 0, rgba(0x98989d), 0]  # restore the canvas after each line
 
 
-def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st):
+@pytest.mark.parametrize('paired', [False, True])
+def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st, paired):
     card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #ffffff',
                                  b'color text #112233', b'color muted #45331c')
-    picked(fw, card, {}, lines=GLASS + (b'color muted #B4BBCB', b'pair day'), LIGHT=2)
+    lines = GLASS + (b'color muted #B4BBCB', b'pair day') if paired else (b'material glass',)
+    picked(fw, card, {}, lines=lines, LIGHT=2)
     _, ui, c, _ = cover.captions(fw, INDEX['compact'])
     c.page = ui.make(ui.wm, 'window')
     c.body = ui.make(c.page, 'view')
     fw.fn('coverflow__covers', None, C.c_int)(0)
-    for hour, title, artist in [(19, 0xf7f9ff, 0xb4bbcb), (7, 0x112233, 0x45331c)]:
+    night = (0xf7f9ff, 0xb4bbcb) if paired else (0xffffff, 0x98989d)
+    day = (0x112233, 0x45331c) if paired else (0x161616, 0x6e6e73)
+    for hour, (title, artist) in [(19, night), (7, day)]:
         fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
         for label, ink in [(c.name, title), (c.artist, artist)]:
             st('paint_w', C.c_void_p).value = label

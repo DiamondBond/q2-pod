@@ -508,7 +508,7 @@ static void home_paint(canvas_t *canvas) {
             text[len] = 0;
             int box[4] = { art.x, y + 23 * i, width, 24 };
             unsigned ink =
-                glass ? 0xff000000u | (i ? flat_quiet[ipod_light()] : scheme()->ink)
+                glass ? 0xff000000u | (i ? flat_quiet[ipod_light()] : flat_page_ink())
                       : (i ? 0xd0000000u : 0xff000000u) | (ipod_light() ? 0x111215 : 0xffffff);
             final_text(canvas, face, text, box, (unsigned)px, ink);
         }

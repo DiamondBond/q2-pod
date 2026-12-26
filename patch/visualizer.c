@@ -538,7 +538,7 @@ static void halo(vgcanvas_t *vg, canvas_t *canvas, unsigned tone) {
     vgcanvas_arc(vg, cx, cy, art + 3, 0, TAU, 0);
     if (large) tone = ipod_light() ? 0x17181c : 0xffffff;
     int glass = card_theme_glass();
-    if (glass) tone = mix(scheme()->tones[0], scheme()->ink, 2, 3);
+    if (glass) tone = mix(scheme()->tones[0], flat_page_ink(), 2, 3);
     float spin = glass && pod_value(POD_REDUCE_MOTION) ? 0 : vz.spin;
     vgcanvas_set_stroke_color(vg, rgba(tone, large ? 0x99 : 0x50 + (unsigned)(0xaf * vz.bass)));
     vgcanvas_stroke(vg);

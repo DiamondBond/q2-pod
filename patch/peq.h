@@ -1184,7 +1184,8 @@ int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a p
 int title_gone(void *w, event_t *event); /* status_bar.c: forgets a title source that went */
 int bar_title_fits(widget_t *label);     /* label's text fits the bar's title box */
 int ipod_light(void);                    /* theme_engine.c: Light Mode */
-unsigned flat_page(void);    /* flat.c: the page's ground, 0xRRGGBB, 0 unless the flip is on */
+/* flat.c: the page's ground and text, 0xRRGGBB, black and white unless the flip is on */
+unsigned flat_page(void), flat_page_ink(void);
 unsigned unflip(unsigned v); /* theme_engine.c: the grey Light Mode's flip turns into v */
 int ipod_square_art(void);   /* navigation.c: Classic, and Modern under Square */
 /* card_rules.c: a card theme's rules for a page, on its window as it opens */

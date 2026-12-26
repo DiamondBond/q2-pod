@@ -756,7 +756,7 @@ int retitle(const void *unused) {
 /* A card palette's ink is final. Refit both captions when its half changes. */
 void coverflow_inks(void) {
     if (!cf.covers) return;
-    text_ink(cf.name, 0xff000000u | scheme()->ink, 1);
+    text_ink(cf.name, 0xff000000u | flat_page_ink(), 1);
     text_ink(cf.artist, 0xff000000u | flat_quiet[ipod_light()], 1);
 }
 

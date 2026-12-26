@@ -515,6 +515,7 @@ unsigned flat_ink[2];
 void final_text(void *c, const char *face, const unsigned *s, const void *r, unsigned px, unsigned color) {}
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }
+unsigned flat_page_ink(void) { return light ? scheme()->ink : 0xffffff; }
 void *playing_blur(void) { return 0; }
 widget_t *bar_page(widget_t *top) { return top; }
 void bar_background_changed(void) { ++bar_repaints; }
