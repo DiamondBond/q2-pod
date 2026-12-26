@@ -1646,6 +1646,7 @@ def test_a_library_rewritten_after_a_copy_makes_another_and_none_comes_unasked(f
     C.c_uint.in_dll(fw.lib, 'library_gen').value += 1
     assert lib.run() and len(fw.calls('sqlite3_open')) == passes + 1
     assert lib.copy() == RC_HEADER + b'album\t4\tAlbum\tArtist\t\n' + RC_END
+    assert not lib.run(12) and len(fw.calls('sqlite3_open')) == passes + 1  # nor a second for the same scan
 
 
 def test_a_card_gone_by_the_end_makes_the_copy_due_again(fw, st):
