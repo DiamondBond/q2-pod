@@ -1441,8 +1441,8 @@ def player_check(tmp):
     (root/'etc').mkdir()
     # JamesDSPRefreshBlob, recentred (surround-notice.txt), all four paths interleaved as little-endian
     # floats before Q2's level trim. room_check compares the player against every one of these taps.
-    for rate, digest in ((44100, '886e31d594c5997c574162e4b8297e08a0330bcb9e5d77f26a5058547a3d8953'),
-                         (48000, '2d5e3ef21c12588bc64c8dbf086ccda96c7b389a4b971e51a7cc7e2b5e52931e')):
+    for rate, digest in ((44100, 'b09a781874690d524153a94b3496d5f4d01417aa0dfb4da0a2e95eb1d7bf7ee8'),
+                         (48000, 'a868eb7c3f8d139fea3612330dd0b57a546b2ccee1b0005a6cf4c78d90135658')):
         wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
         data = wav.read_bytes()
         assert sha(data[56:]) == digest, wav
