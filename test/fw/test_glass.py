@@ -85,7 +85,7 @@ def test_compact_switch_has_a_round_thumb_in_the_same_image_box(fw, card, bitmap
 
 @pytest.mark.parametrize('lines', [(b'blur on',), GLASS + (b'blur on',), GLASS])
 def test_full_cover_fills_split_home_and_switches_back_on_the_same_song(fw, card, mcl, lines):
-    picked(fw, card, {}, lines=lines, HOME=0)
+    picked(fw, card, {}, lines=lines + (b'full cover off',), HOME=0)
     s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
     s.play(0)
     s.write(cover.JPEG)

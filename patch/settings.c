@@ -302,6 +302,7 @@ static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
 static int blur[4] __attribute__((section(".scratch")));
+static int full_cover __attribute__((section(".scratch"))); /* the theme's file has the line */
 static char blur_key[32] __attribute__((section(".scratch")));
 static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
@@ -416,10 +417,11 @@ void theme_blur_load(const char *id, const char *text) {
     tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
     int mask = config_value("Q2POD", blur_key, 16, -1);
     char word[8];
-    for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i)
-        blur[i] = mask >= 0 ? (mask >> i) & 1
-                            : text && card_theme_words(text, keys[i], word, sizeof word) &&
-                                  !strcmp(word, "on");
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
+        full_cover = text && card_theme_words(text, keys[i], word, sizeof word); /* the last key */
+        blur[i] = mask >= 0 ? (mask >> i) & 1 : full_cover && !strcmp(word, "on");
+    }
+    blur[3] &= full_cover;
 }
 
 int pod_choices(unsigned i) {
@@ -746,10 +748,10 @@ static void show_setting(widget_t *label, int on) {
     list_row_show(item, on);
 }
 
-/* Plain Split Home already fills the pane. */
+/* For a theme that names it, on or off. Plain Split Home already fills the pane. */
 static void show_full_cover(void) {
     show_setting(sg.pod_label[POD_FULL_COVER],
-                 !st.home && (pod_value(POD_BLUR) || card_theme_glass()));
+                 full_cover && !st.home && (pod_value(POD_BLUR) || card_theme_glass()));
 }
 
 /* Centre or tap toggles and saves. Charge limit takes effect on the next UI loop pass

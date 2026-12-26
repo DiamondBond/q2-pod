@@ -2230,9 +2230,23 @@ def test_installed_theme_blur_uses_its_own_word_before_file_defaults(fw, saved, 
     assert pod_value(fw, keys[0]) == (want & 1) and writes(fw) == [('BLUR_4_slate', want ^ 1)]
 
 
+@pytest.mark.parametrize('saved', [None, 15])
+@pytest.mark.parametrize('tid', [b'slate', b''])
+def test_full_cover_stays_hidden_and_off_unless_the_theme_names_it(fw, tid, saved):
+    theme = theme_txt(b'blur on', b'material glass')
+    ThemeCard(fw, [('slate', theme)], {PICK: theme} if tid else {})
+    options = {} if saved is None else {'BLUR_4_slate': saved, 'BLUR_4_': saved}
+    ui = Ui(fw)
+    page = appearance(fw, ui, 'Home Screen', THEME=COMPACT, THEME_ID=tid, **options)
+    row = button_of(page.view(), 'Full Cover').parent
+    assert not row.visible and not pod_value(fw, 'POD_FULL_COVER')
+    ui.click(button_of(page.pages[1].find('scroll_view_display'), 'Blur'))
+    assert not row.visible
+
+
 @pytest.mark.parametrize('line, mask', [(b'blur on', 7), (b'material glass', 6)])
 def test_full_cover_only_in_split_keeps_the_themes_other_switches(fw, line, mask):
-    theme = theme_txt(line, b'coverflow blur on', b'popup blur on')
+    theme = theme_txt(line, b'coverflow blur on', b'popup blur on', b'full cover off')
     ThemeCard(fw, [('slate', theme)], {PICK: theme})
     ui = Ui(fw)
     page = appearance(fw, ui, 'Home Screen', THEME=COMPACT, THEME_ID=b'slate')
