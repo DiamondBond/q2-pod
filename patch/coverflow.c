@@ -982,7 +982,7 @@ static void load_albums(unsigned t0) {
     unsigned have, *keys = art_keys(&have); /* 0: nothing is built this open, the next retries */
     cf_trace(t0, "keys=", have, 0);
     cf.jobs = calloc(count, sizeof(job_t));
-    unsigned char *shared = folders_shared(cf.albums, count);
+    unsigned char *shared = 0;
     for (unsigned i = 0; i < count; ++i) {
         if (i && !(i % 1000)) cf_trace(t0, "jobs ", i, count);
         void *r = deque_at(cf.albums, i);
@@ -995,6 +995,8 @@ static void load_albums(unsigned t0) {
         if (j && keys && P(r, REC_PATH) && !has_key(keys, have, key) &&
             (j->track = strdup(P(r, REC_PATH)))) {
             cf_cold(t0);
+            /* most opens build no cover, so the folders are found at the first job alone */
+            if (!cf.total) shared = folders_shared(cf.albums, count);
             j->key = key;
             j->shared = shared ? shared[i] : 1; /* no memory: no cover.jpg that may be another's */
             ++cf.total;
