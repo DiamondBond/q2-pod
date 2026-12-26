@@ -497,10 +497,11 @@ static double peak(const peq_engine *e, const peq_preset *p, int rate) {
     for (int ch = 0; e->used > 1 && ch < 2; ++ch) {
         if (ch && top[0].cosine == top[1].cosine) break;
         double c = top[ch].cosine, step = (1 - c * c) / 32;
-        for (int k = 0; k < 12 && step > 0; ++k, step *= 0.5) {
+        for (int k = 0; k < 12 && step > 0; ++k) {
             double lo = top[ch].cosine - step, hi = top[ch].cosine + step;
             check_peak(e, top, lo, __builtin_sqrt(1 - lo * lo));
             check_peak(e, top, hi, __builtin_sqrt(1 - hi * hi));
+            step *= 0.5;
         }
     }
     double best = top[0].power > top[1].power ? top[0].power : top[1].power;
