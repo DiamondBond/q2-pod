@@ -404,8 +404,10 @@ static int radio(int argc, char **argv) {
                     if (*x >= 'a' && *x <= 'z') *x -= 32;
                 *x = 0;
             }
-            if (meta(line, "StreamTitle", rs.title, sizeof rs.title) ||
-                meta(line, "icy-br", rs.bitrate, sizeof rs.bitrate))
+            int titled = meta(line, "StreamTitle", rs.title, sizeof rs.title);
+            if (titled && strlen(rs.title) == sizeof rs.title - 1)
+                tag_text(rs.title, sizeof rs.title - 1); /* cut: whole characters */
+            if (titled || meta(line, "icy-br", rs.bitrate, sizeof rs.bitrate))
                 radio_state(rs.at ? "playing" : "connecting");
             else if (tag_line(line, "ARTIST", rs.artist, sizeof rs.artist) ||
                      tag_line(line, "TITLE", rs.song, sizeof rs.song)) {

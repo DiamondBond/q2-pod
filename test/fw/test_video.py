@@ -923,6 +923,13 @@ def test_an_ogg_station_shows_the_song_its_stream_starts_with(q2, artist, title,
     assert [n for n, _ in outputs(run.argv)] == [4]  # the sound alone
 
 
+def test_a_utf_8_title_cut_inside_a_character_ends_before_that_character(q2):
+    q2.stations[URL] = [Station(icy('a' * 254 + '\u00e9' + 'b' * 9), sound=500)]  # the é's first byte is the 255th
+    q2.press(b'q', 3000)
+    assert radio(q2) == 0
+    assert songs(q2) == ['a' * 254]
+
+
 def test_a_dropped_stream_starts_again_at_once_then_a_second_later_each_silent_start(q2):
     q2.stations[URL] = [Station(icy(), sound=500, end=3000), Station(REFUSED, end=0)]
     assert radio(q2) == 0
