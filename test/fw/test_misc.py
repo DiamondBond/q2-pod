@@ -880,7 +880,7 @@ def listed(fw):
 
 def test_list_files_by_extension_sorted(fw):
     files(fw, [b'b.peq', b'a.peq', b'x.txt', b'.peq', b'c.PEQ', b'peq'])(b'/d', b'.peq')
-    assert listed(fw) == [b'a.peq', b'b.peq']
+    assert listed(fw) == [b'a.peq', b'b.peq', b'c.PEQ']
     assert ui(fw).capacity == 128
 
 

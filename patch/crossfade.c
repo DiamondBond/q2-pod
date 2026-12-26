@@ -308,8 +308,12 @@ static void opt_row(widget_t *label, int k) {
     opt_text(k);
 }
 static int opt_click(int k) {
-    xf.opt[k] = (opt_on(k) + 1) % opt_count[k];
-    write_int_config(xf.opt[k], "Q2POD", opt_key[k]);
+    int next = (opt_on(k) + 1) % opt_count[k];
+    if (write_int_config(next, "Q2POD", opt_key[k])) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    xf.opt[k] = next;
     mono_sync();
     opt_text(k);
     return 0;

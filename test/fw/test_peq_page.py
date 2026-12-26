@@ -1153,6 +1153,13 @@ def test_an_import_with_a_bad_line_says_which(fw):
     assert p.title() == 'Line 2: unsupported command' and f'{SAVED}/x.peq' not in p.card.files
 
 
+def test_an_import_file_with_a_capital_extension_is_listed_and_imported(fw):
+    p = importing(fw, {'HD600.TXT': b'Preamp: -3 dB\n'})
+    assert 'HD600.TXT' in p.captions()
+    p.click('HD600.TXT')
+    assert f'{SAVED}/HD600.peq' in p.card.files
+
+
 def test_an_import_list_leaves_out_macos_sidecar_files(fw):
     p = page(fw, files={f'{IMPORT}/x.txt': b'Preamp: -3 dB\n', f'{IMPORT}/._x.txt': b'\x00\x05\x16\x07'}).advanced()
     p.click('Presets', 'Import from SD /EQ')
@@ -1367,6 +1374,22 @@ def test_return_steps_back_and_leaves_from_the_main_screen(fw):
     assert p.ui.screen == HOME and not fw.calls('navigator_back')
     p.ret()
     assert fw.calls('navigator_back')
+
+
+def test_return_on_a_confirm_goes_back_to_the_screen_it_came_from(fw):
+    """Cancel on a confirm goes back to the screen it came from, and Return must too: from Save editor preset,
+    Return on Update used to land on the Presets menu and drop the save choices made."""
+    p = page(fw, files={f'{SAVED}/Desk.peq': b'Q2PEQ02\0' + bytes(peak(fw))}).advanced()
+    p.click('Presets', 'Desk.peq', 'Apply changes', 'Presets', 'Save editor preset', 'Output gain', 'Output gain')
+    p.click('Update Desk')
+    assert p.ui.screen == CONFIRM
+    p.ret()
+    assert p.ui.screen == SAVES and 'Output gain High' in p.captions()
+    p.ret()
+    p.click('Delete a preset', 'Desk.peq')
+    assert p.ui.screen == CONFIRM
+    p.ret()
+    assert p.ui.screen == DELETES
 
 
 def test_the_switch_and_per_output_rows(fw):
@@ -2486,6 +2509,22 @@ def test_off_to_off_leaves_the_filter_out(fw):
     output(b'3.5mm')
     output(b'usb')
     assert card.state().eq3.bands[0].gain == 1 and not fw.calls('stock_eq_trampoline')
+
+
+def test_an_off_comparison_held_on_the_page_ends_when_the_output_changes(fw):
+    """Off on the 3.5 mm jack holds its preamp for comparison; the plug moves to USB, whose EQ is Off too. The player
+    must hear that the hold is gone, or it keeps the old level until the next track."""
+    p = page(fw, state(fw, EQ_3, gains=(6, 0, 0)), {f'{OUTPUTS}/usb': saved(state(fw, EQ_OFF, gains=(1, 0, 0)))},
+             {('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'3.5mm')
+    p.open()
+    fw.fn('peq_ui__e3_switch', None, C.c_int)(0)
+    assert p.card.state().hold == 1
+    told = len(fw.calls('stock_eq_trampoline'))
+    output(b'usb')
+    assert p.card.state().hold == 0 and p.card.state().eq3.bands[0].gain == 1
+    assert len(fw.calls('stock_eq_trampoline')) > told
 
 
 def test_a_new_output_s_eq_that_can_t_be_saved_keeps_the_old_owner(fw):
