@@ -1406,6 +1406,24 @@ def test_the_wheel_alone_can_leave_a_search_list_for_the_next_tab_or_the_field(f
     assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
 
 
+@pytest.mark.parametrize('rows', [0, 1, 3])
+@pytest.mark.parametrize('tab, key', [(None, KEY_PREV), (0, KEY_NEXT), (1, KEY_NEXT), (3, KEY_PREV)])
+def test_key_tone_clicks_once_when_the_wheel_leaves_a_search_list(fw, keys, rows, tab, key):
+    ui, sv, pages = library_search(fw, tab is not None, rows)
+    pages.ints[b'active'] = tab or 0
+    tone = fw.var('g_keytone_flag', C.c_ubyte)
+    tone.value = 1
+    seen = []
+    fw.mock('stock_keydown_trampoline', lambda *_: seen.append(tone.value) and 0)
+    if rows:
+        select(fw, sv, rows - 1 if key == KEY_NEXT else 0)
+        keys.press(key)  # the bump at the end: no click
+        keys(key)
+    keys.press(key, O['EDGE_PAUSE_MS'])
+    keys(key)
+    assert seen.count(1) + len(fw.calls('buzzeer_switch')) == 1  # one click, from stock's press or the wheel's
+
+
 def test_library_search_history_still_opens_by_wheel(fw, keys):
     ui, sv, _ = library_search(fw, rows=3)
     select(fw, sv, 0)
