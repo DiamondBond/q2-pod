@@ -3309,10 +3309,10 @@ static int row_press(int row, void *ctx) {
 int addon_lib_open(void *ctx, event_t *event) { return row_press(ROW_LIBRARY, ctx); }
 
 /* Home's left list can survive a scan that reorders the card. Keep each click on the same
- * slot, as Streaming does, but launch immediately as on the Library's Apps and Games pages. */
+ * slot, as Streaming does, but launch immediately as on the Library's Apps and Games pages; a
+ * removed app's says it isn't on the card. */
 static int home_press(void *ctx, event_t *event) {
-    int slot = (int)(long)ctx;
-    if (addon_slot_id(slot)) press(slot);
+    press((int)(long)ctx);
     return 0;
 }
 void addon_home_rows(widget_t *view, int games) {
