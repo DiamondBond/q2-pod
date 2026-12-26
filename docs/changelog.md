@@ -1,7 +1,7 @@
 # Changelog
 
 - **2.1.2**:
-  - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on themes that support it, and each theme remembers your choice.
+  - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on Split Home, in themes that support it, while **Blur** is on or the theme uses `material glass`. Each theme remembers your choice.
   - Card themes can opt into translucent controls with `material glass`. The selection follows the wheel and the playhead pulses gently during playback. **Reduce Motion** keeps both still between steps.
   - **Dynamics** follows fast drum rolls more closely and brings out smaller hits on loud recordings. A hit at full volume no longer lifts the sound just after it.
   - **Smart Width** now treats the slider as a maximum. It adds less width on drum hits and leaves mono recordings alone even with **Realistic Surround** on. On loud peaks it gives up extra width before turning down both channels.
@@ -20,6 +20,20 @@
   - **Appearance → Blur** puts the playing cover’s colours behind Split Home, Now Playing and the visualizer. Turn it on to see **Popup Blur**. **Cover Flow → Blurred Background** follows the selected album separately. All three start off unless your theme enables them.
   - Lock Screen: a blurred cover and the built-in wallpapers fade smoothly. They showed stripes that changed tint, most of all in greys.
   - On **Now Playing** in card themes that move the progress bar, such as After, a swipe across the page no longer changes the volume while the wheel shows it. Only the volume bar and its number respond to touch. The number takes the colour of the times, so it stays readable.
+  - Going back with **Previous** to a song you set to play next no longer skips part of a shuffle.
+  - With Bluetooth headphones linked but the music on a jack or USB DAC, the headphones no longer pause it when they disconnect or when you take them off.
+  - **Era → Play All** plays an album split over several disc folders once, not once for each disc. **Play All** there and on Cover Flow’s **All Albums** starts at the first song still on the card, instead of stopping at a missing one. Decades before 1900 show their full year.
+  - Lyrics files of 64 KB or more show all their lines again.
+  - Radio stations whose titles have accents show the artist and song instead of a blank line.
+  - A server error at the start of a firmware or app download is tried again, instead of ending in **No update for this build**.
+  - Turning **Wi-Fi** on while it is still switching off no longer leaves it dead.
+  - Wi-Fi Transfer: clicking a file name no longer opens a rename box that always failed.
+  - **EQ** import also lists files that end in **.TXT**. **Return** on a question goes back to the page that asked it.
+  - A resumed Ogg Vorbis song runs into the next one without a gap.
+  - A search box in a card app no longer closes when its list refreshes. An app that was open when you connected USB starts again even if you reconnect the cable first. An app you deleted over USB says it isn’t on the card when you press it on Home.
+  - In Classic, holding **Play/Pause** with the wheel keyboard open no longer plays or pauses when you let go. With **Key Tone** on, the wheel also clicks when it moves from a Search list to the next tab.
+  - Card games’ menus stay readable with a grey **Custom** accent in Light Mode.
+  - If the Q2 can’t save an accent, album sort, Home Shortcut or Crossfade option, it says so and keeps your old choice.
 - **2.1.1**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - **Playback**
