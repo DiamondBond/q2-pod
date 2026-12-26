@@ -540,6 +540,29 @@ static int pl_files(const char *kind, int cd, int *empty) {
     if (d) closedir(d);
     return n;
 }
+/* A picture replaced under its own name shows at the playlist's next ask, also after one refused for its size: told apart
+ * by its time alone, or by its length alone. */
+static void playlist_art_replaced(void) {
+    static const struct { int w, h, longer; long time; } put[] = { { 4081, 3072, 0, 1000 }, { 640, 640, 0, 2000 }, { 640, 640, 1, 2000 } };
+    const char *path = PEQ_ROOT "/mnt/mmc/_explaylist_data/Swap.jpg";
+    char url[700], last[700] = "";
+    int fails = embedded_fails;
+    embedded_fails = 0;
+    pl_n = 0;
+    pl_song(134, 2105, "PL A");
+    pl_refresh();
+    for (int i = 0; i < 3; ++i) {
+        pl_picture(path, put[i].w, put[i].h, 1);
+        if (put[i].longer) assert(!truncate(path, 40));
+        const struct timespec times[2] = { { put[i].time, 0 }, { put[i].time, 0 } };
+        assert(!utimensat(AT_FDCWD, path, times, 0) && !playlist_art(134, "Swap", 0, url, sizeof url));
+        run();
+        assert(playlist_art(134, "Swap", 0, url, sizeof url) && strstr(url, i ? "/plc_" : "/pl_") && strcmp(url, last));
+        strcpy(last, url);
+    }
+    unlink(path);
+    embedded_fails = fails;
+}
 /* The user's own picture is decoded up to 12 MP (PL_PICTURE_PX) by its header: 4080 x 3072 (a Pixel's
    12 MP photo) runs ffmpeg, 4081 x 3072 is marked at once with no run and its 2x2 shows. One ffmpeg won't decode is
    marked too; one whose ffmpeg is killed (Big.png: memory short just then) is tried again at the
