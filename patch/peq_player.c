@@ -228,6 +228,7 @@ static struct {
     int rate, nch, owner, length; /* the holder's format, instance and length when it began */
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
+    int over;       /* a software volume let held frames go over full scale */
     long long last; /* now_ns of the last block held or mixed */
     double pts;     /* the last block's position, holding or mixing */
 } xf;
@@ -357,8 +358,9 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
         return frames;
     if (!xf.len) {
         xf.head = 0, xf.owner = s->id, xf.rate = rate, xf.nch = nch, xf.length = length;
-        xf.stops = said >> XF_STOPS, xf.ended = 0;
+        xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
     }
+    if (s->stereo.cut > 0) xf.over = 1;
     ring_copy(a, (xf.head + xf.len) % cap, frames, cap, nch, 1);
     xf.len += frames;
     unsigned k = (frames + 1) / 2;
@@ -624,6 +626,10 @@ static af_data *play(af_instance *af, af_data *data) {
             if (s->stereo.room) free(s->stereo.room);
             stereo_reset(&s->stereo, data->rate);
         }
+        /* What may play over full scale here, as the volume after this brings it under. AirPlay's
+         * tap comes before that volume. */
+        float room = cast ? 1 : volume_after(af);
+        s->stereo.cut = 1 - room;
         if (data->nch == 2 && !mute) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
         /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
          * tail isn't lifted twice. One lift for every instance: a gapless join carries on. Mute
@@ -637,7 +643,8 @@ static af_data *play(af_instance *af, af_data *data) {
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         frames = crossfade(s, data->audio, frames, data->nch, data->rate);
         data->len = (int)(frames * 4 * data->nch);
-        eq_limit(data->audio, frames, data->nch, data->rate, volume_after(af), eq);
+        /* The volume may have risen since Crossfade held these frames back. */
+        eq_limit(data->audio, frames, data->nch, data->rate, room, eq || (xf.len && xf.over));
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

@@ -1158,7 +1158,7 @@ def crossfeed_check(tmp):
     so.xfeed_reset.argtypes = [C.POINTER(Xfeed), C.c_int]
     so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_void_p]
     class Output(C.Structure):
-        _fields_ = [('dry', C.c_void_p), ('smart', C.c_int), ('left', C.c_int)]
+        _fields_ = [('dry', C.c_void_p), ('smart', C.c_int), ('left', C.c_int), ('cut', C.c_float)]
     solo = C.byref(Output())
     def reset(rate):
         d = Xfeed(); so.xfeed_reset(C.byref(d), rate); return d

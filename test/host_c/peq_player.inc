@@ -401,8 +401,9 @@ static void room_check(int rate) {
     unlink(PEQ_ACTIVE);
 }
 /* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
- * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. Switched on again a
- * second after it went off, with a seek in between, it blends in the same way. */
+ * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own, and hears the song
+ * fade in over 5 ms: an echo of its cut edge would tick. Dynamics finds no hit in this one. Switched on again a second
+ * after it went off, with a seek in between, it blends in the same way. */
 static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
     *feed_file = effect;
     peq_pts = end / 48000.0;
@@ -417,7 +418,8 @@ static void switch_check(int effect) {
     track(&af, 48000);
     for (unsigned b = 0; b < 12; ++b) {
         for (int i = 0; i < 1024; ++i) in[b][i] = wet[b][i] = 0.4f * sinf((b * 1024 + i) * (i % 2 ? 0.0137f : 0.01f));
-        switch_block(&af, wet[b], (b + 1) * 512, effect);
+        for (int i = 0; !b && effect == FEED_SURROUND && i < 480; ++i) wet[0][i] *= i / 2 / 240.0f;
+        switch_block(&af, wet[b], (b + 1) * 512, effect >> DYNAMICS_SHIFT ? 0 : effect);
     }
     af.uninit(&af);
     track(&af, 48000);
@@ -586,6 +588,25 @@ static void dynamics_check(int rate) {
         }
     }
 }
+/* Turned on mid-song, Dynamics doesn't take what already plays for a hit. 60 ms on, a real one gets its lift. */
+static void dynamics_on_check(int rate) {
+    int n = rate / 50; /* 20 ms */
+    float a[2 * 7680], b[2 * 7680];
+    for (int smart = 0; smart <= SMART; smart += SMART) {
+        stereo_dsp d, ref;
+        stereo_reset(&d, rate);
+        stereo_reset(&ref, rate);
+        for (int block = 0; block < 7; ++block) {
+            for (int i = 0; i < 2 * n; ++i) a[i] = 0.3f * sinf((block * n + i / 2) * (i % 2 ? 2700.0f : 700.0f) / rate);
+            if (block == 6) a[0] = a[1] = 0.7f;
+            memcpy(b, a, n * 2 * sizeof(float));
+            stereo_run(&d, a, n, smart | (block < 3 ? 0 : DYNAMICS_HIGH));
+            stereo_run(&ref, b, n, smart);
+            for (int i = 0; block < 6 && i < 2 * n; ++i) assert(fabsf(a[i] - b[i]) < 1e-6f);
+        }
+        assert(fmaxf(a[0], a[1]) > 0.9f && fmaxf(a[0], a[1]) <= 1);
+    }
+}
 /* The first peak gets the larger of the two lifts, in the same L/R ratio as Smart Width.
  * Check each pan both ways, from 105% to 150%, before the headphone effect or limiter can help. */
 static void shared_check(int rate) {
@@ -661,6 +682,7 @@ static void shape_check(void) {
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         smart_check(rates[i]);
         dynamics_check(rates[i]);
+        dynamics_on_check(rates[i]);
         shared_check(rates[i]);
     }
     /* The shelf's stored energy can take the next peak past its steady gain.
@@ -1619,6 +1641,15 @@ static void cast_check(void) {
     /* The speaker takes the song with Surround and the stereo effects on. The muted block lets their room and
      * history go (stereo_reset), so when the speaker lets go the Q2 plays silence, not the tail of what played. */
     t->mute = 0, t->volume = -1;
+    /* Until it mutes the Q2, the app hears the sound ahead of a software volume, whose room would clip its 16 bits. */
+    peq_volume = 0.5f;
+    for (int i = 0; i < 20; ++i) {
+        for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = -(buf[2 * j + 1] = 0.9f * sinf(0.3f * (n + j)));
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+        for (unsigned j = 0; j < 2048; ++j) assert(fabsf(buf[j]) <= 1);
+    }
+    peq_volume = 1;
     *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
     for (int i = 0; i < 20; ++i) {
         for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = buf[2 * j + 1] = 0.5f * sinf(0.05f * (n + j));
@@ -1771,6 +1802,43 @@ static void eq_limit_check(void) {
         feed_play(&a, quiet, 0, 44100);
     }
     a.uninit(&a);
+}
+
+/* A software volume of a half leaves the stereo effects room up to twice full scale: nothing under that is turned down.
+ * Turned up, the volume brings the limit back to full scale at once, also for what Crossfade held back before. */
+static void volume_check(void) {
+    af_instance a;
+    stereo_dsp ref;
+    float x[2048], y[2048];
+    unlink(PEQ_ACTIVE);
+    *feed_file = SMART | 2;
+    xfade_view(1000);
+    peq_length = 10;
+    track(&a, 48000);
+    stereo_reset(&ref, 48000);
+    for (unsigned n = 5 * 48000; n < 10 * 48000; n += 1024) {
+        for (int i = 0; i < 2048; ++i) y[i] = (x[i] = (i % 2 ? -0.9f : 0.9f) * sinf((n + i / 2) * 0.3f)) / 2;
+        peq_volume = n < 8 * 48000 ? 0.5f : 1; /* the hold starts at 6 s */
+        unsigned k = feed_play(&a, x, n + 1024, 48000);
+        if (n < 6 * 48000 - 1024) {
+            stereo_run(&ref, y, 1024, SMART | 2);
+            for (int i = 0; i < 2048; ++i) assert(fabsf(x[i] - 2 * y[i]) < 1e-6f);
+        }
+        float top = 0;
+        for (unsigned i = 0; i < 2 * k; ++i) top = fmaxf(top, fabsf(x[i]));
+        assert(peq_volume == 1 ? top <= 1 : top > 1.04f);
+    }
+    a.uninit(&a);
+    *feed_file = 0;
+    xfade_view(0);
+    clock_skew += 31; /* the held tail has gone stale */
+    track(&a, 48000);
+    for (int i = 0; i < 100; ++i) { /* the limiter's release, so the later checks start from rest */
+        memset(x, 0, sizeof x);
+        feed_play(&a, x, (i + 1) * 1024, 48000);
+    }
+    a.uninit(&a);
+    peq_length = peq_pts = clock_skew = 0;
 }
 
 /* A gapless change (#137): the next instance, or this one renegotiated, carries on the last one's filter
@@ -2225,6 +2293,7 @@ int main(void) {
     cast_check();
     s16_check();
     eq_limit_check();
+    volume_check();
     carry_check();
 
     /* Exact VBR seeking: a 44.1 kHz stereo MPEG-1 Layer III Xing frame, 3600 s long, whose table

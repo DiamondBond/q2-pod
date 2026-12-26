@@ -366,6 +366,7 @@ void xfeed_reset(xfeed_dsp *d, int rate);
 typedef struct {
     const float *dry; /* input peaks still allowed through as Smart Width slides to or from Off */
     int smart, left;  /* target on, frames until Off */
+    float cut;        /* 1 - the gain of a software volume after the filter, 0 without one */
 } stereo_output;
 unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
 static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
@@ -380,6 +381,7 @@ static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, floa
     }
     float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
     if (top <= 1 && !d->peak) return;
+    top *= 1 - out->cut, dry *= 1 - out->cut; /* full scale is what the volume leaves */
     /* Fade an overload already on the dry input. Catch any added by the effects at once. */
     if (dry > 1 && bypass > 0 && __builtin_isfinite(dry)) top /= 1 + (dry - 1) * bypass;
     float gain = peak_gain(&d->peak, top, d->release, out->smart ? 0 : left);
@@ -404,7 +406,7 @@ typedef struct {
     int started, unavailable;
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
-    float shelf, norm, follow;
+    float shelf, norm, follow, cut; /* cut: stereo_output's */
 } stereo_dsp;
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);

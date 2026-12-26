@@ -204,7 +204,7 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
  * each frame applies the linked gain, after both paths of a switch have met. */
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
     stereo_ramp *r = &d->history.smart;
-    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left };
+    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
     shape_run(d, a, frames, dry);
     int room = level == FEED_SURROUND;
     unsigned n = 0;
@@ -228,7 +228,12 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         width = level = dynamics = 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
-    if (dynamics != h->dynamics.choice) slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
+    if (dynamics != h->dynamics.choice) {
+        /* Turned on mid-song. From rest, what already plays would count as a hit and be lifted, so
+         * let the envelopes fall to it from full scale. */
+        if (fade && !ramp_on(&h->dynamics)) h->peak = h->body = 1;
+        slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
+    }
 
     int percent = width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
