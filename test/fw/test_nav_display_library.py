@@ -3185,6 +3185,21 @@ def test_a_tap_on_the_brightness_slider_is_its_press_and_release(fw, st):
     assert stock.seen == [(s.addr, POINTER_DOWN, 100, 210), (s.addr, POINTER_UP, 101, 211)]
 
 
+def test_each_touch_on_the_brightness_slider_is_the_sliders_or_the_swipes_afresh(fw, st):
+    ui = Ui(fw)
+    qs = QuickPage(fw, ui, st)
+    stock = Stock(fw, ui)
+    s = qs.slider
+    up, along = (102, 210 - SLIDE_PX), (100 + SLIDE_PX, 212)
+    for x, y in (up, along, up, along):
+        stock.seen.clear()
+        stock.send(s, POINTER_DOWN, x=100, y=210)
+        stock.send(s, POINTER_MOVE, x=x, y=y)
+        stock.send(s, POINTER_UP, x=x, y=y)
+        assert stock.seen == ([] if (x, y) == up else [
+            (s.addr, POINTER_DOWN, 100, 210), (s.addr, POINTER_MOVE, *along), (s.addr, POINTER_UP, *along)])
+
+
 def test_the_slider_loses_its_drag_while_the_pull_down_slides(fw, st):
     ui = Ui(fw)
     qs = QuickPage(fw, ui, st)
