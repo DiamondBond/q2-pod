@@ -207,12 +207,9 @@ static int forget(void *ctx, event_t *event) {
 }
 
 /* get_screensaver_image: stock lists screensaver_default and up to five card images, and resets a
- * picture that is neither the default nor a file. The built-ins go between them, and a built-in
- * that was picked is kept. */
+ * picture that is neither the default nor a file. The built-ins go between them. */
 int lockscreen_images(void) {
-    char saved[256], cards[5][256];
-    memcpy(saved, PICTURE, sizeof saved);
-    saved[255] = 0;
+    char cards[5][256];
     int result = stock_saverlist_trampoline();
     void *list = PICTURES;
     unsigned n = list ? deque_size(list) : 0, kept = 0;
@@ -225,7 +222,6 @@ int lockscreen_images(void) {
         for (int i = 0; i < WALLS; ++i) _deque_push_back(list, walls[i]);
         while (kept) _deque_push_back(list, cards[--kept]);
     }
-    if (wall_id(saved) >= 0 && strcmp(PICTURE, saved)) { memcpy(PICTURE, saved, sizeof saved); }
     return result;
 }
 
