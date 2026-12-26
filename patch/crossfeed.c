@@ -100,7 +100,13 @@ void xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want) {
         if (d->ramp) {
             for (int k = 0; k < 5; ++k) d->c[k] += d->dc[k];
             d->mix += (!!d->to - d->mix) / d->ramp;
-            if (!--d->ramp) memcpy(d->c, d->to_c, sizeof d->c);
+            if (!--d->ramp) {
+                if (!d->to) {
+                    xfeed_reset(d, d->rate);
+                    return; /* identity from this frame on */
+                }
+                memcpy(d->c, d->to_c, sizeof d->c);
+            }
         }
         double l = a[0], r = a[1];
         if (!__builtin_isfinite(l)) l = 0;
@@ -112,22 +118,13 @@ void xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want) {
         d->prev[0] = l, d->prev[1] = r;
         a[0] = (float)(hi_l + lo_r);
         a[1] = (float)(hi_r + lo_l);
-        if (d->to || d->ramp) {
-            float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
-            if (d->ramp) { /* what was over full scale without Crossfeed is eased in and out */
-                double dry =
-                    __builtin_fabs(l) > __builtin_fabs(r) ? __builtin_fabs(l) : __builtin_fabs(r);
-                if (dry > 1) top /= (float)(dry + (1 - dry) * d->mix);
-            }
-            float gain = peak_gain(&d->peak, top, d->release, d->to ? 0 : d->ramp + 1);
-            a[0] *= gain, a[1] *= gain;
+        float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
+        if (d->ramp) { /* what was over full scale without Crossfeed is eased in and out */
+            double dry =
+                __builtin_fabs(l) > __builtin_fabs(r) ? __builtin_fabs(l) : __builtin_fabs(r);
+            if (dry > 1) top /= (float)(dry + (1 - dry) * d->mix);
         }
-    }
-    if (!d->ramp && !d->to) { /* the slide to Off has landed: the identity, nothing to remember */
-        d->on = 0;
-        d->peak = 0;
-        memset(d->lo, 0, sizeof d->lo);
-        memset(d->hi, 0, sizeof d->hi);
-        memset(d->prev, 0, sizeof d->prev);
+        float gain = peak_gain(&d->peak, top, d->release, d->to ? 0 : d->ramp + 1);
+        a[0] *= gain, a[1] *= gain;
     }
 }

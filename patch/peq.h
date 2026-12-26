@@ -219,7 +219,8 @@ unsigned long long now_ms_on(int clock);
 #define XFADE_FILE                                                                                 \
     PEQ_ROOT "/tmp/q2xfade" /* the next fade's ms (XF_MS), under demo's count of stops (XF_STOPS)  \
                              */
-#define XF_MS 0xffff
+#define XF_MS 0x7fff
+#define XF_RESUMED 0x8000 /* demo sought the playing track to its saved place itself */
 #define XF_STOPS 16
 /* Mono Audio: 0 stereo, 1 mean, 2 left, 3 right in both ears. hciplayer's filter and q2video
  * map it read-only (video.c keeps its own copy of the path). */
@@ -388,9 +389,9 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level);
  * lift. */
 #define NL_LEVELS 3 /* Off, Low, High */
 typedef struct {
-    double heard;     /* the level heard, as mean square */
-    float lift, room; /* what it asks for, and the most the peaks allow */
-    float gain;       /* what the last frame got */
+    double heard;      /* the level heard, as mean square */
+    double lift, room; /* even a one-frame step at 384 kHz must move the gain */
+    float gain;        /* what the last frame got */
     int on;
 } night_dsp;
 void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level);
@@ -400,9 +401,11 @@ typedef struct {
     peq_dsp dsp;
     peq_preset preset;
     stereo_dsp stereo;
-    double position; /* the last decoded block, to drop the room's tail on a seek */
     int id, fresh, ending;
 } player_state;
+/* mp3_filter: the block going through the filters is the first since a seek, by stock's own mark.
+ * No position test: WMA and old APE files move the position over half a second at a time. */
+extern int sought;
 
 /* The payload's shared helpers: coverflow.c's pages and hashes, navigation.c's. */
 widget_t *text(widget_t *parent, int x, int y, int w, int h);

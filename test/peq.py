@@ -1509,6 +1509,7 @@ char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
 int peq_length;      /* {media-info}'s whole seconds */
+int sought;          /* mp3_filter's: this block is the first since a seek */
 static unsigned clock_reads;
 static long clock_skew; /* seconds added: a pause without waiting for one */
 int __real_clock_gettime(clockid_t clock, struct timespec *t);
@@ -1646,11 +1647,12 @@ static void feed_end(af_instance *af, unsigned *n) { /* a track from rest, playe
     *n = 9 * 48000;
     for (int i = 0; i < 4; ++i) feed_block(af, n, 48000, 2);
 }
-static void feed_next(unsigned *n, int rate, int carried) { /* the next track: carries on, or starts from rest */
+static void feed_next(int rate, int carried) { /* the next track: carries on, or starts from rest */
     af_instance b;
+    unsigned n = 0;
     if (!carried) xfeed_reset(&feed_want, rate);
     track(&b, rate);
-    for (int i = 0; i < 4; ++i) feed_block(&b, n, rate, 2);
+    for (int i = 0; i < 4; ++i) feed_block(&b, &n, rate, 2);
     b.uninit(&b);
 }
 #define FEED_MIX 60 /* blocks of the next track: the 1 s mix, and after it */
@@ -1670,6 +1672,7 @@ static void feed_mix(float *out, int filtered) { /* a crossfade of two tracks, e
     }
     af.uninit(&af);
     xfade_view(0);
+    xfeed_reset(&feed_want, 48000); /* the old track's last samples are still in the held tail */
     track(&af, 48000);
     for (unsigned i = 0; i < FEED_MIX; ++i, out += 2048) {
         feed_signal(a, &n);
@@ -1711,25 +1714,32 @@ static void feed_check(void) {
     peq_length = 10;
     feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
     a.uninit(&a);
-    feed_next(&n, 48000, 1);
-    feed_end(&a, &n); /* the same instance, negotiated again, and again before it plays */
+    feed_next(48000, 1);
+    feed_end(&a, &n); /* a seek to the start: the same instance, negotiated again, and again before it plays */
     af_data in = {0, 0, 48000, 2, 0x1d, 4};
     assert(negotiate(&a, &in) == 1 && negotiate(&a, &in) == 1);
+    xfeed_reset(&feed_want, 48000);
+    n = 0;
     feed_block(&a, &n, 48000, 2);
     a.uninit(&a);
+    feed_end(&a, &n); /* Next pressed in the last two seconds is still a skip */
+    peq_next_flag = 1;
+    a.uninit(&a);
+    peq_next_flag = 0;
+    feed_next(48000, 0);
     feed_end(&a, &n); /* a pause: 3 s */
     a.uninit(&a);
     clock_skew += 4;
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     feed_end(&a, &n); /* another rate */
     a.uninit(&a);
-    feed_next(&n, 44100, 0);
+    feed_next(44100, 0);
     feed_end(&a, &n); /* a track passed through in between, its instance still there */
     a.uninit(&a);
     track(&p, 7999);
     af_data d = {mono, sizeof mono, 7999, 2, 0x1d, 4};
     assert(p.play(&p, &d) == &d);
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     p.uninit(&p);
     feed_end(&a, &n); /* a mono track in between, untouched, to its end */
     a.uninit(&a);
@@ -1743,16 +1753,19 @@ static void feed_check(void) {
         assert(p.play(&p, &d) == &d && !memcmp(mono, as, sizeof mono));
     }
     p.uninit(&p);
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     feed_mix(mix[0], 1); /* Crossfade mixes what Crossfeed made of each track: the mix is not crossfed again */
     feed_mix(mix[1], 0);
     assert(!memcmp(mix[0], mix[1], sizeof mix[0]));
-    *feed_file = 2; /* a skip mid-track */
+    *feed_file = 2; /* seek back into the track, then skip */
     feed_end(&a, &n);
     n = 48000;
+    xfeed_reset(&feed_want, 48000);
+    sought = 1;
     feed_block(&a, &n, 48000, 2);
+    sought = 0;
     a.uninit(&a);
-    feed_next(&(unsigned){48000}, 48000, 0);
+    feed_next(48000, 0);
     *feed_file = clock_skew = 0;
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
@@ -1806,7 +1819,9 @@ static void high_room(int base, int factor, int delay, float h[][4], unsigned ta
         }
     }
     memset(a, 0, sizeof a);
+    sought = 1;
     feed_play(&af, a, 10 * rate, rate); /* a seek also clears the delay and filter history */
+    sought = 0;
     for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
     stereo_dsp *d = &((player_state *)af.setup)->stereo;
     assert(d->room && !d->feed.on);
@@ -1859,7 +1874,8 @@ static void room_check(int rate) {
     unlink(PEQ_ACTIVE);
 }
 /* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
- * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. */
+ * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. Switched on again a
+ * second after it went off, with a seek in between, it blends in the same way. */
 static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
     *feed_file = effect;
     peq_pts = end / 48000.0;
@@ -1880,9 +1896,11 @@ static void switch_check(int effect) {
     track(&af, 48000);
     switch_block(&af, out, 512, 0);
     memcpy(out + 1024, in[0], sizeof in[0]); /* the slide must leave the next 512 frames untouched */
-    for (unsigned b = 0; b < 12; ++b) {
+    for (unsigned n = 0; n < 24; ++n) {
+        unsigned b = n % 12;
         memcpy(out, in[b], sizeof in[b]);
-        switch_block(&af, out, (b + 2) * 512, b < 6 ? effect : 0);
+        sought = n == 11;
+        switch_block(&af, out, n / 12 * 48000 + (b + 2) * 512, b < 6 ? effect : 0);
         assert(!memcmp(out + 1024, in[0], sizeof in[0]));
         for (int i = 0; i < 1024; ++i) {
             if (i % 2 == 0) mix = fminf(1, fmaxf(0, mix + (b < 6 ? 1 : -1) / 960.0f));
@@ -2168,7 +2186,9 @@ static void shape_player(void) {
         if (kind != JOIN) stereo_reset(&d, rate);
         stereo_run(&d, want, 1024, *mono_file ? 0 : *feed_file);
         unsigned end = kind == MONO || kind == BREAK ? 481024 : kind == RESUME ? 96000 : 1024;
+        sought = kind == SEEK || kind == RESUME;
         feed_play(&af, a, end, rate);
+        sought = 0;
         assert(!memcmp(a, want, sizeof a));
         af.uninit(&af);
     }
@@ -2235,7 +2255,9 @@ static void stereo_check(void) {
     assert(!negotiate(&af, &again) && again.format == 0x1d && again.bps == 4 && d->room == room);
     command_thread = 0;
     memset(a, 0, sizeof a);
+    sought = 1;
     feed_play(&af, a, 480000, 48000); /* seek: none of that tone rings on */
+    sought = 0;
     for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
     *feed_file = 2;
     feed_play(&af, a, 481024, 48000);
@@ -2251,6 +2273,7 @@ static void stereo_check(void) {
      * a second early. Crossfade has held the hit back for the end of the mix. */
     *mono_file = 0;
     *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
+    active(-3, 6);
     xfade_view(1000);
     peq_length = 10;
     track(&af, 48000);
@@ -2271,8 +2294,53 @@ static void stereo_check(void) {
     }
     assert(!xf_ring);
     af.uninit(&af);
+    assert(!unlink(PEQ_ACTIVE));
     *feed_file = *mono_file = 0;
     puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
+}
+
+/* WMA and old Monkey's Audio move the position a decoded packet (step blocks) at a time, and a WMA file's starts about
+ * 3 s in. Without a seek that changes nothing: through a song, a gapless join and a mix it sounds as it does with the
+ * position moving a block at a time (step 1). */
+enum { PACKET_END = 469, PACKET_BLOCKS = 640 }; /* 10 s, then the next song */
+static void packet_play(float *out, int step, int join, int fade) {
+    af_instance af;
+    unsigned n = 0;
+    clock_skew += 4; /* nothing carried in */
+    xfade_view(fade);
+    track(&af, 48000);
+    for (int b = 0; b < PACKET_BLOCKS; ++b, out += 2048) {
+        int next = join && b >= PACKET_END, at = next ? b - PACKET_END : b;
+        if (next && !at) {
+            af.uninit(&af);
+            track(&af, 48000);
+            xfade_view(0);
+        }
+        int by = fade && !next ? 1 : step; /* the hold starts at the same block */
+        feed_signal(out, &n);
+        unsigned k = feed_play(&af, out, (at / by + 1) * by * 1024 + (next && step > 1 ? 120000 : 0), 48000);
+        assert(k == 1024 || (fade && !next));
+    }
+    af.uninit(&af);
+}
+static void packet_check(void) {
+    static float want[PACKET_BLOCKS * 2048], got[PACKET_BLOCKS * 2048];
+    active(-3, 6);
+    *feed_file = 2 | SMART | DYNAMICS_HIGH;
+    peq_length = 10;
+    packet_play(want, 1, 0, 0);
+    packet_play(got, 28, 0, 0); /* 0.6 s */
+    assert(!memcmp(got, want, sizeof got));
+    packet_play(got, 28, 1, 0);
+    assert(!memcmp(got, want, sizeof got));
+    packet_play(want, 1, 1, 3000);
+    for (int step = 28; step <= 80; step += 52) { /* and 1.7 s */
+        packet_play(got, step, 1, 3000);
+        assert(!memcmp(got, want, sizeof got));
+    }
+    assert(!unlink(PEQ_ACTIVE));
+    *feed_file = clock_skew = 0;
+    puts("PEQ long packets: a position 0.6 or 1.7 s on with no seek changes nothing in a song, a join or a mix");
 }
 
 /* Night Listening in hciplayer's chain with the EQ bypassed: what plays is night_listening.c's filter on the same signal
@@ -2414,7 +2482,17 @@ static void crossfade_check(void) {
     track(&a, 48000);
     for (n = 0; n < 9 * 48000;) block(&a, buf, 1024, &n, 1, 48000);
     n = 2 * 48000; /* back to 2 s */
+    sought = 1;
     assert(block(&a, buf, 1024, &n, 1, 48000) == 1024 && buf[0] == 2 * 48000);
+    sought = 0;
+    a.uninit(&a);
+    /* A seek from the last second to the start is no next track: nothing of the end is under it. */
+    track(&a, 48000);
+    for (n = 0; n < 465 * 1024;) block(&a, buf, 1024, &n, 1, 48000);
+    n = 0;
+    sought = 1;
+    assert(block(&a, buf, 1024, &n, 0, 48000) == 1024 && buf[1] == 0 && buf[2 * 1023] == 1023 && buf[2 * 1023 + 1] == 0);
+    sought = 0;
     a.uninit(&a);
     /* A tail followed by another rate plays at that rate, linearly interpolated: 48000 held frames
      * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains. */
@@ -2584,8 +2662,10 @@ static void mono_check(void) {
  * its own in each ear. After a jump the ring holds the new place alone, from jump_seq. */
 static void cast_song(cast_tap *t, af_instance *af, int rate, double from, unsigned jump) {
     static float a[2048];
-    unsigned at = t->seq, jumps = t->jumps + jump;
+    unsigned at = t->seq, jumps = t->jumps + !!jump; /* jump 2: with no seek mark */
+    int seek = jump == 1 && t->id == (unsigned)((player_state *)af->setup)->id; /* a skip has no mark */
     for (int b = 0; b < 4; ++b) {
+        sought = seek && !b;
         for (int i = 0; i < 1024; ++i) {
             double s = 6.283185307179586 * (from + (double)(b * 1024 + i) / rate);
             a[2 * i] = 0.5f * (float)sin(441 * s), a[2 * i + 1] = 0.25f * (float)cos(1000 * s);
@@ -2619,9 +2699,14 @@ static void cast_song_check(cast_tap *t) {
         cast_song(t, &a, rate, 0, 0); /* within 2.5 s of the end: it ran into this one */
         assert(t->id != id);
         id = t->id;
-        cast_song(t, &a, rate, played + 0.4, 0); /* under half a second off is no seek */
+        cast_song(t, &a, rate, played + 0.6, 0); /* a long packet's position is no seek */
         cast_song(t, &a, rate, 50, 1);
-        cast_song(t, &a, rate, 50 + played - 0.6, 1); /* back */
+        cast_song(t, &a, rate, 50 + played - 0.1, 1); /* back a little */
+        /* The app quiet for a second, which hides any seek from it: its return is a jump. */
+        static float quiet[2048];
+        t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER;
+        for (int b = 0; b <= (rate + 1023) / 1024; ++b) feed_play(&a, quiet, 60 * rate + b * 1024, rate);
+        cast_song(t, &a, rate, 70, 2);
         assert(t->id == id);
         cast_song(t, &a, rate, 97.4 - played, 1);
         a.uninit(&a);
@@ -2666,6 +2751,13 @@ static void cast_check(void) {
     assert(t->seq && t->seq % 1024 == 0 && t->seq < n);
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][1] == 8192);
     for (unsigned i = 0; i < 2 * k; ++i) assert(buf[i] == 0); /* muted */
+    /* Non-finite samples are silent. Large finite ones saturate, even past int range. */
+    float extremes[] = {NAN, INFINITY, -INFINITY, -0.f, 1e20f, -1e20f, .5f, -.5f};
+    const short expected[] = {0, 0, 0, 0, 32767, -32768, 16384, -16384};
+    memcpy(buf, extremes, sizeof extremes);
+    unsigned at = t->seq;
+    feed_play(&a, buf, n += 1024, CAST_RATE);
+    assert(!memcmp(t->ring[at], expected, sizeof expected));
     *feed_file = 2 | SMART | DYNAMICS_HIGH; /* a speaker gets the song without the stereo effects */
     for (int i = 0; i < 4; ++i) {
         for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = 0.25f, buf[2 * j + 1] = 0;
@@ -2743,7 +2835,15 @@ static void carry_check(void) {
     track(&b, 44100);
     continues(&b, &ref, &n);
     af_data in = {0, 0, 44100, 2, 0x1d, 4};
+    assert(negotiate(&b, &in) == 1); /* only a seek asks again: from zero, and so if a Next ends it first */
+    peq_reset(&ref, 44100, 2, &p);
+    continues(&b, &ref, &n);
     assert(negotiate(&b, &in) == 1);
+    peq_next_flag = 1;
+    b.uninit(&b);
+    peq_next_flag = 0;
+    track(&b, 44100);
+    peq_reset(&ref, 44100, 2, &p);
     continues(&b, &ref, &n);
     p = active(-3, 3);
     peq_reset(&ref, 44100, 2, &p);
@@ -2777,8 +2877,11 @@ static void carry_check(void) {
     clock_skew = 0;
     /* A skip mid-track (or a stop): the next track starts from silence, so from zero. */
     peq_length = 60, peq_pts = 10;
-    track(&b, 44100); /* still after a track that ended */
+    track(&b, 44100); /* a resume 10 s in, even after a track that ended */
+    peq_reset(&ref, 44100, 2, &p);
+    sought = 1;
     continues(&b, &ref, &n);
+    sought = 0;
     b.uninit(&b);
     peq_length = 1, peq_pts = 0.5;
     track(&a, 44100);
@@ -2788,10 +2891,26 @@ static void carry_check(void) {
     /* Mid-track with EQ on, once the unwatched tap settles: no clock reads. */
     peq_length = 60, peq_pts = 10;
     track(&a, 44100);
-    for (int i = 0; i < 100; ++i) continues(&a, &ref, &n);
+    peq_reset(&ref, 44100, 2, &p);
+    for (int i = 0; i < 100; ++i) sought = !i, continues(&a, &ref, &n);
     unsigned reads = clock_reads;
     for (int i = 0; i < 20; ++i) continues(&a, &ref, &n);
     assert(clock_reads == reads);
+    /* Seek into silence during a preset change. Both filters forget the old sound,
+     * but the 20 ms slide continues and lands on the new gain. */
+    p.preamp = -6;
+    peq_dsp *dsp = &((player_state *)a.setup)->dsp;
+    assert(peq_update(dsp, &p));
+    float buf[1024] = {0};
+    af_data data = {buf, sizeof buf, 44100, 2, 0x1d, 4};
+    buf[1022] = 1;
+    assert(a.play(&a, &data) == &data && dsp->ramp);
+    peq_pts = 30, sought = 1;
+    memset(buf, 0, sizeof buf);
+    assert(a.play(&a, &data) == &data && !dsp->ramp);
+    sought = 0;
+    for (int i = 0; i < 1024; ++i) assert(buf[i] == 0);
+    assert(fabs(dsp->current.gain[0] - pow(10, -6.0 / 20)) < 1e-12);
     a.uninit(&a);
     peq_length = 0, peq_pts = -1;
     assert(!unlink(PEQ_ACTIVE));
@@ -2848,6 +2967,36 @@ static void midmix_check(void) {
     xfade_view(1000 | 1 << XF_STOPS); /* a stop since the tail was held */
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024);
+    alone(buf, k, m);
+    b.uninit(&b);
+
+    xfade_view(1000);
+    hold_tail(&a);
+    track(&b, 48000);
+    m = 0;
+    assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[1] > 0.9f);
+    xfade_view(1000 | XF_RESUMED); /* Resume Songs' own jump: the outgoing track fades on under it */
+    m = 5 * 48000;
+    sought = 1;
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    assert(k == 1024 && fabsf(buf[1] - cosf((1024 + 0.5f) / 48000 * 1.5707963f)) < 1e-5f);
+    m = 2 * 48000; /* the Resume mark is still set when the listener seeks during the mix */
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    sought = 0;
+    assert(k == 1024 && !xf_ring);
+    alone(buf, k, m);
+    b.uninit(&b);
+
+    xfade_view(1000);
+    hold_tail(&a);
+    track(&b, 48000);
+    m = 0;
+    block(&b, buf, 1024, &m, 0, 48000);
+    m = 5 * 48000; /* no Resume mark: the listener's first seek drops the tail */
+    sought = 1;
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    sought = 0;
+    assert(k == 1024 && !xf_ring);
     alone(buf, k, m);
     b.uninit(&b);
 
@@ -2936,6 +3085,9 @@ int main(void) {
     af_data in = {0, 0, 48000, 0, 0x1d, 4};
     assert(negotiate(&af, 0) == -2);
     assert(negotiate(&af, &in) == -2);
+    float empty = 0;
+    af_data unconfigured = {&empty, 4, 0, 0, 0x1d, 4};
+    assert(af.play(&af, &unconfigured) == &unconfigured);
     in.nch = PEQ_CHANNELS + 1; assert(negotiate(&af, &in) == -2);
     in.nch = 2; in.rate = 7999; assert(negotiate(&af, &in) == 1 && af.data->rate == 7999);
     in.rate = 384001; assert(negotiate(&af, &in) == 1 && af.data->rate == 384001);
@@ -2971,6 +3123,7 @@ int main(void) {
     af_data bad[] = {
         {a, 256, 44100, 2, 0x1d, 4}, {a, 256, 48000, 1, 0x1d, 4}, {a, 256, 48000, 2, 0x11, 4},
         {a, 256, 48000, 2, 0x1d, 2}, {a, 252, 48000, 2, 0x1d, 4}, {a, 0, 48000, 2, 0x1d, 4},
+        {0, 256, 48000, 2, 0x1d, 4},
     };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
         assert(af.play(&af, &bad[i]) == &bad[i] && !memcmp(a, keep, sizeof(a)));
@@ -3095,6 +3248,7 @@ int main(void) {
     lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
     stereo_check();
+    packet_check();
     mix_peak_check();
     scale = 0x1p24f;
     crossfade_check();
@@ -3181,6 +3335,11 @@ def crossfeed_check(tmp):
     run(d, noise, 2); assert run(d, noise, 0)[-2 * 100:] == f32(noise)[-2 * 100:] and not d.on
     rest = lambda d: not any((*d.lo, *d.hi, *d.prev))
     assert rest(d)  # and nothing remembered for the next time it is on
+    # Reaching Off partway through a block must also leave signed zeros and NaNs alone.
+    run(d, noise, 2)
+    tail = (C.c_uint32 * 1924)(*([0] * 1918 + [0x80000000, 0x7fc00001] * 3))
+    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0)
+    assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
     # a settled level is bs2b's impulse response from rest (the slide ends in 20 ms: silence first)
@@ -3240,7 +3399,7 @@ def crossfeed_check(tmp):
 
 
 class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
-    _fields_ = [('heard', C.c_double), ('lift', C.c_float), ('room', C.c_float), ('gain', C.c_float), ('on', C.c_int)]
+    _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int)]
 
 def night_check(tmp):
     """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
@@ -3269,6 +3428,10 @@ def night_check(tmp):
     assert run(d, sine(-45, 3 * 48000), 2) != sine(-45, 3 * 48000) and d.lift > 2
     run(d, sine(-45, 48000), 0)
     assert not d.on and run(d, noise, 0) == noise
+    # At the end of the slide to Off, a one-frame step can be below a float's resolution.
+    d = Night(.01, 1.0009, 3, 1.0009, 1)
+    run(d, [0.] * 19200, 0, rate=384000, nch=1, block=1)
+    assert not d.on
 
     # 2:1 under -20 dBFS, up to 6 and 12 dB; nothing above it is touched
     for level, most in ((1, 6), (2, 12)):
@@ -3279,6 +3442,10 @@ def night_check(tmp):
     assert run(Night(), loud, 2) == loud
     def loudest(x, y):  # the most a sample came out over the louder of itself and -10 dBFS
         return max(abs(b) - max(abs(a), 0.31623) for a, b in zip(x, y))
+    # A slow fall lets the peak cap rise a little over each 512-frame step.
+    falling = [0.29 - i * .000009 for i in range(16) for _ in range(512)]
+    d = Night(.001, 3, 3, 3, 1)
+    assert max(run(d, falling, 2, rate=384000, nch=1, block=512)) < .316231
     # a hit after a quiet passage, wherever it lands in a block: never louder than it was, its channels in their ratio while
     # it is limited, and as it was within two steps
     quiet = Night(); run(quiet, sine(-45, 8 * 48000), 2); assert quiet.lift > 3.9
