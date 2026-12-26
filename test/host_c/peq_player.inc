@@ -2004,6 +2004,52 @@ static void eq_limit_check(void) {
     a.uninit(&a);
 }
 
+/* The EQ's cut outlives it: switched off on a loud song, the level comes back over the limiter's 100 ms, and the next
+ * track of a gapless album starts under the cut the last one left. */
+static void eq_release_check(void) {
+    enum { CYCLE = 42, BLOCK = 24 * CYCLE, HALF = 40 }; /* 1050 Hz, whole cycles a block */
+    static float whole[2 * HALF][2 * BLOCK];
+    af_instance a;
+    peq_preset p = active(0, 6);
+    int length = peq_length;
+    xfade_view(0);
+    for (int pass = 0; pass < 3; ++pass) { /* one track, two joined, the EQ off halfway */
+        float was = 1;
+        peq_length = 1, peq_pts = 0.5; /* each track filtered to its end */
+        track(&a, 44100);
+        for (int at = 0; at < 2 * HALF; ++at) {
+            float x[2 * BLOCK];
+            for (int i = 0; i < 2 * BLOCK; ++i) x[i] = 0.9f * sinf(6.2831853f / CYCLE * (i / 2));
+            if (at == HALF && pass == 1) a.uninit(&a), track(&a, 44100);
+            if (at == HALF && pass == 2) {
+                float gains[10];
+                struct { float *gain; int channel; } off = { gains, 0 };
+                p.bypass = 1;
+                assert(peq_save(PEQ_ACTIVE, &p, 1) == 1 && a.control(&a, 0x40001d00, &off) == 1);
+            }
+            af_data d = {x, sizeof x, 44100, 2, 0x1d, 4};
+            assert(a.play(&a, &d) == &d && d.len == sizeof x);
+            if (!pass) memcpy(whole[at], x, sizeof x);
+            if (pass == 1 || (pass && at < HALF)) assert(!memcmp(whole[at], x, sizeof x));
+            for (int c = 0; pass == 2 && at >= HALF && c < 24; ++c) {
+                float top = 0;
+                for (int i = 0; i < 2 * CYCLE; ++i) top = fmaxf(top, fabsf(x[2 * CYCLE * c + i]));
+                assert(top > 0.9f * was && top < 1.03f * was);
+                was = top;
+            }
+        }
+        assert(pass < 2 || fabsf(was - 0.9f) < 0.01f);
+        for (int i = 0; i < 100; ++i) { /* the limiter's release, so the next pass and check start from rest */
+            float quiet[2048] = {0};
+            feed_play(&a, quiet, 0, 44100);
+        }
+        a.uninit(&a);
+        clock_skew += 4; /* and none carries on the last one's filter */
+    }
+    unlink(PEQ_ACTIVE);
+    peq_length = length, peq_pts = -1, clock_skew = 0;
+}
+
 /* A software volume of a half leaves the stereo effects room up to twice full scale: nothing under that is turned down.
  * Turned up, the volume brings the limit back to full scale at once, also for what Crossfade held back before. */
 static void volume_check(void) {
@@ -2513,6 +2559,7 @@ int main(void) {
     cast_check();
     s16_check();
     eq_limit_check();
+    eq_release_check();
     volume_check();
     carry_check();
 
