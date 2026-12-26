@@ -1872,7 +1872,7 @@ void addon_card_away(void) {
         if (!access(a->pid, 0)) stop_cmd(a->pid, cmd, sizeof cmd), system(cmd), left = 1;
         a->launched = a->hold = a->wifi_hold = a->restart = 0;
         a->barword[0] = a->baricon[0] = 0;
-        a->relaunch = running;
+        a->relaunch |= running; /* one still waiting from the last USB storage stays marked */
     }
     for (unsigned start = time_now_ms(); left && time_now_ms() - start < AWAY_MS;) {
         sleep_ms(50);
