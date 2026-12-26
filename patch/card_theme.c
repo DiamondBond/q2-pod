@@ -226,7 +226,7 @@ static void drop(int all) {
     ct.glass = ct.raised = ct.album_header = 0;
     if (all) {
         ct.battery = ct.store = alt_page = 0;
-        theme_blur_load(0, 0);
+        theme_blur_load(0, "");
     }
     card_rules_clear();
     theme_motion_clear();
@@ -365,19 +365,21 @@ void card_theme_accent_restore(int value) {
         write_int_config(value, "IPOD", "THEME_ACCENT");
 }
 /* accent_pick: accent i of the list, saved, and both halves' tones and selected row's text fitted
- * to it, their rows made again (card_theme_row).
+ * to it, their rows made again (card_theme_row). 0 when the save is refused, nothing changed.
  * ponytail: one THEME_ACCENT for both halves of a pair, whose lists load cuts to the shorter;
  * tools/check.py in q2-pod-themes holds them to the same names in the same order, and a half's
  * own names show in the picker only once it is opened again. A key each would let them differ.
  * With no page colour only a raw accent gets its own fitted selection text. */
-void card_theme_accent_pick(int i) {
-    write_int_config(accent_at = i, "IPOD", "THEME_ACCENT");
+int card_theme_accent_pick(int i) {
+    if (write_int_config(i, "IPOD", "THEME_ACCENT")) return 0;
+    accent_at = i;
     for (struct card_theme *p = &ct; p; p = p == &ct && alt_page ? &alt : 0) {
         listed_accent(p);
         accent_tones(p);
         if (p->bg) selected(p); /* level 2's, which rides the page */
         p->base = 0;
     }
+    return 1;
 }
 
 /* Both palettes are fitted at startup, each in its own half of flat_ink and flat_quiet.
@@ -452,7 +454,7 @@ void card_theme_load(void) {
     /* A glass file offered as a Studio theme must not turn on any of
      * Classic's blurs. Keep its saved switches and older files' defaults. */
     if (ct.glass && !themes[st.theme].card_colors) accepted = 0;
-    theme_blur_load(ct.store ? id : 0, accepted ? b : 0);
+    theme_blur_load(ct.store ? id : 0, accepted ? b : "");
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);
@@ -577,7 +579,7 @@ unsigned card_theme_icon_tint(void) {
 }
 /* A list disc blends towards its white glyph as its saturation falls. A dark tint goes on
  * the disc itself. A glyph without a disc still takes the stated tint. */
-void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
+void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon,
                      unsigned chevron, int fill) {
     unsigned tint = card_theme_icon_tint(), stride = bitmap_get_line_length(bitmap);
     unsigned rgb = tint ? tint : (chevron & 255) * 0x010101;
@@ -615,7 +617,7 @@ void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, in
                 /* Without a tint the three channels are identical. */
                 for (int k = 0; k < (tint ? 3 : 1); ++k) {
                     int ink = (255 - ch[k]) * sat / disc;
-                    p[o[k]] = (unsigned char)(square ? ch[k] + ink : 255 - ink);
+                    p[o[k]] = (unsigned char)(255 - ink);
                 }
                 if (!tint) p[o[1]] = p[o[2]] = p[o[0]];
             }

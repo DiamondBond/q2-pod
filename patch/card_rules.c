@@ -468,7 +468,10 @@ void card_rules_apply(widget_t *win, int page) {
             if (i == ALBUM) widget_set_prop_int(w, "_card_align", al);
         }
         /* A label over playing.png can have a different background from the page. */
-        if (f & CR_COLOR) text_ink(w, cr.ink[i], INK_BUTTON);
+        if (f & CR_COLOR) {
+            text_ink(w, cr.ink[i], INK_BUTTON);
+            widget_set_prop_int(w, "_card_ink", (int)cr.ink[i]); /* np_centred_inks keeps it */
+        }
         if (f & (CR_MOVE | CR_SIZE) && rows[i].acts & CR_SHOW) widget_set_visible(w, 1, 0);
         if (f & CR_HIDE) hide(w);
         if (i != ART) continue;
@@ -512,8 +515,8 @@ void card_rules_home(widget_t *list) {
         if (row[i] && !widget_get_visible(row[i])) widget_restack(row[i], ROWS - HOME - 1);
 }
 
-/* paint_caps, for Minimal's capitals over label w (Now Playing's album, Home's labels): the px a
- * font rule gave it, 0 when a rule hid it, else def. */
+/* paint_caps, for Minimal's capitals over label w (Now Playing's album, Home's labels, Centred's
+ * times under glass): the px a font rule gave it, 0 when a rule hid it, else def. */
 int card_rule_px(widget_t *w, int def) {
     if (!st.card_rules) return def;
     return widget_get_visible(w) ? widget_get_prop_int(w, "_card_px", def) : 0;

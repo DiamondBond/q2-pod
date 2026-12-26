@@ -302,7 +302,8 @@ static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
 static int blur[4] __attribute__((section(".scratch")));
-static int full_cover __attribute__((section(".scratch"))); /* the theme's file has the line */
+/* The last theme file's switches, and 16 when it has the Full Cover line. */
+static int file_blur __attribute__((section(".scratch")));
 static char blur_key[32] __attribute__((section(".scratch")));
 static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
@@ -411,18 +412,19 @@ _Static_assert(sizeof standby_hours / sizeof *standby_hours == sizeof standby_ne
 const char *pod_key(unsigned i) { return pods[i].key; }
 
 /* One word per theme, written only on a click. A switch (even across a restart)
- * just reads that theme's word. Older firmware can still read every LOOK_ record. */
+ * just reads that theme's word. Older firmware can still read every LOOK_ record.
+ * text 0 keeps the last file's defaults (a live switch keeps its Studio copy); "" has none. */
 void theme_blur_load(const char *id, const char *text) {
     static const char *const keys[] = { "blur ", "coverflow blur ", "popup blur ", "full cover " };
-    tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
-    int mask = config_value("Q2POD", blur_key, 16, -1), named[4];
     char word[8];
-    for (int i = 0; i < 4; ++i) {
-        named[i] = text && card_theme_words(text, keys[i], word, sizeof word);
-        blur[i] = mask >= 0 ? (mask >> i) & 1 : named[i] && !strcmp(word, "on");
-    }
-    full_cover = named[3];
-    blur[3] &= full_cover;
+    if (text) file_blur = 0;
+    for (int i = 0; text && i < 4; ++i)
+        if (card_theme_words(text, keys[i], word, sizeof word))
+            file_blur |= !strcmp(word, "on") << i | (i == 3) << 4;
+    tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
+    int mask = config_value("Q2POD", blur_key, 16, file_blur & 15);
+    for (int i = 0; i < 4; ++i) blur[i] = mask >> i & 1;
+    blur[3] &= file_blur >> 4;
 }
 
 int pod_choices(unsigned i) {
@@ -752,7 +754,7 @@ static void show_setting(widget_t *label, int on) {
 /* For a theme that names it, on or off. Plain Split Home already fills the pane. */
 static void show_full_cover(void) {
     show_setting(sg.pod_label[POD_FULL_COVER],
-                 full_cover && !st.home && (pod_value(POD_BLUR) || card_theme_glass()));
+                 file_blur >> 4 && !st.home && (pod_value(POD_BLUR) || card_theme_glass()));
 }
 
 /* Centre or tap toggles and saves. Charge limit takes effect on the next UI loop pass

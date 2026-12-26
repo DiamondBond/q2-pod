@@ -976,6 +976,16 @@ def test_minimal_homes_other_rows_take_the_stated_muted(fw, card, st, ct, lines,
     assert st('raw_ink', C.c_uint).value == 0
 
 
+@pytest.mark.parametrize('theme', ['compact', 'modern'])
+def test_a_grey_flipped_while_a_grey_custom_accent_s_row_is_held_leaves_that_row_as_it_was(fw, card, scheme_at, theme):
+    """A pop-up holds scheme()'s row across the greys it flips, so the flip must not rewrite that row under it."""
+    load(fw, card, theme_file(b'color bg #101820'), theme, ACCENT=O['CUSTOM_ACCENT'], ACCENT_R=0xc0, ACCENT_G=0xc0, ACCENT_B=0xc0)
+    s = fw.fn('scheme', C.c_void_p)()
+    held = (C.c_ubyte.from_address(s + scheme_at['flags']).value, C.c_uint.from_address(s + scheme_at['sel_text']).value)
+    fw.fn('ui_ink', C.c_uint, C.c_uint)(0xff808080)
+    assert (C.c_ubyte.from_address(s + scheme_at['flags']).value, C.c_uint.from_address(s + scheme_at['sel_text']).value) == held
+
+
 @pytest.mark.parametrize('theme', ['modern', 'compact'])
 @pytest.mark.parametrize('selection, ink', [(0xffddaa, 0x231104), (0x231104, 0xffddaa)])
 def test_home_dot_on_a_band_uses_the_selected_text(fw, card, theme, selection, ink):

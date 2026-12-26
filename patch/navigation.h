@@ -737,7 +737,7 @@ const char *shortcut_app(void);
 const char *pinned_app(void);
 int pinned_set(int target, const char *id);
 extern const char *const shortcut_names[];
-void shortcut_set(int v, const char *id);
+int shortcut_set(int v, const char *id);
 int shortcut_open(int s, const char *id, void *ctx, event_t *event);
 int shortcut_app_there(const char *id);
 unsigned tone_of(const unsigned *a, int tone);
@@ -814,7 +814,7 @@ int card_theme_muted(unsigned *color);
 unsigned card_theme_quiet(void);
 int card_theme_icons_mono(int def);
 unsigned card_theme_icon_tint(void);
-void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon, int square,
+void card_theme_disc(void *bitmap, unsigned char *px, const unsigned char *o, int icon,
                      unsigned chevron, int fill);
 /* Stock's grey discs have white lines. Keep the disc and use the grey above it as the line's
  * coverage, so its soft edge blends from the original grey to the stated tint. */
@@ -838,7 +838,7 @@ int card_theme_accents(void);
 int card_theme_accent(void);
 const char *card_theme_accent_name(int i);
 unsigned card_theme_accent_rgb(int i);
-void card_theme_accent_pick(int i);
+int card_theme_accent_pick(int i);
 void card_theme_accent_restore(int value);
 /* A card theme's corners line: the selected row's radius and insets under Rounded Corners */
 int card_theme_corners(const char *s, unsigned char v[3]);

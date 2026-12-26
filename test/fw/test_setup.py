@@ -1394,8 +1394,10 @@ def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them
     assert key not in files[CONFIG] and b'TITLEENDS=1' in files[CONFIG].splitlines()
 
 
-@pytest.mark.parametrize('key', [b'WIDTHMODE', b'DYNAMICS'])
-def test_replacing_a_backup_warns_only_when_a_new_effect_needs_newer_firmware(saved, key):
+@pytest.mark.parametrize('key, plain, new', [(b'WIDTHMODE', b'0', b'1'), (b'DYNAMICS', b'0', b'1'), (b'STEREOWIDTH', b'5', b'16'),
+                                             (b'SURROUND', b'0', b'1'), (b'KBFULL', b'0', b'1'), (b'KBWHEEL', b'0', b'1'),
+                                             (b'TITLEENDS', b'0', b'1'), (b'KBLAYOUT', None, b'0')])
+def test_replacing_a_backup_warns_only_when_a_new_effect_needs_newer_firmware(saved, key, plain, new):
     q, _ = saved
     files = q.flash.files
     old = files[BACKUP]
@@ -1407,8 +1409,8 @@ def test_replacing_a_backup_warns_only_when_a_new_effect_needs_newer_firmware(sa
         return 0
 
     q.fw.mock('navigator_to_with_context', cancel)
-    for value in (b'0', b'1'):
-        files[CONFIG] = PREFS.replace(b'[IPOD]', key + b'=' + value + b'\n[IPOD]')
+    for value in (plain, new):
+        files[CONFIG] = PREFS if value is None else PREFS.replace(b'[IPOD]', key + b'=' + value + b'\n[IPOD]')
         q.tap('Export Settings')
         assert files[BACKUP] == old
     assert prompts == [(b'Replace the settings backup?', b''), (b'Replace backup?', b"Older versions can't import it.")]

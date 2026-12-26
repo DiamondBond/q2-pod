@@ -1750,11 +1750,11 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         return;
     }
     if (ipod_square_art()) return;
-    if (w == st.np_cover && card_theme_glass() && (playing_blur() || !theme_cover_square())) {
+    if (w == st.np_cover && theme_cover_square()) return;
+    if (w == st.np_cover && card_theme_glass()) {
         glass_art(canvas, playing_blur(), &(rect_t){ 0, 0, I(w, W_W), I(w, W_H) }, 0);
         return;
     }
-    if (w == st.np_cover && theme_cover_square()) return;
     int x = 0, y0 = 0;
     if (w == st.bc[2]) {
         w = widget_lookup(w, "img_bigcover", 1);

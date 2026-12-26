@@ -689,6 +689,21 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     assert readings(page.pages[-2].find('scroll_view_display'))['Shortcut'] == row
 
 
+@pytest.mark.parametrize('row', ['Albums', 'Zed'])
+def test_a_shortcut_pick_the_flash_refuses_keeps_the_old_shortcut_and_says_so(fw, row):
+    ui = Ui(fw)
+    page = shortcut_page(fw, ui)
+    back, said = [], []
+    fw.mock('navigator_back', lambda *_: back.append(1) or 0)
+    fw.mock('navigator_to_with_context', lambda name, info, *_: said.append(C.string_at(info + 8)))
+    fw.mock('write_int_config', lambda *_: -1)
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    before = fw.fn('shortcut', C.c_int)()
+    (item,) = [item for item in page.view().children if item.labels()[0].text == row]
+    ui.click(item.children[0])
+    assert fw.fn('shortcut', C.c_int)() == before and back == [] and said == [b'Could not save setting']
+
+
 @pytest.mark.parametrize('pin, chosen', [(b'', 'None'), (b'../alpha', 'None'), (b'alpha', 'alpha'), (b'snake', 'Snake'),
                                          (b'@apps', 'All Apps'), (b'@games', 'Games'), (b'@store', 'App Store'), (b'@other', 'None')])
 def test_pinned_app_offers_lists_and_store_then_individual_apps_and_games_and_keeps_the_other_pick(fw, pin, chosen):
@@ -2207,6 +2222,16 @@ def test_only_accepted_studio_text_supplies_unsaved_blur_defaults(fw, valid, sav
     theme_picker(fw, THEME=MINIMAL, **({} if saved is None else {'BLUR_0_': saved}))
     keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
     assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
+
+
+@pytest.mark.parametrize('saved, want', [(None, [1, 1, 1, 1]), (2, [0, 1, 0, 0])])
+def test_a_live_pick_keeps_the_studio_copy_s_blur_defaults_unless_the_theme_saved_its_own(fw, saved, want):
+    ThemeCard(fw, files={STUDIO_COPY: theme_txt(b'blur on', b'coverflow blur on', b'popup blur on', b'full cover on',
+                                                b'material glass', name=None, base=None)})
+    ui, page, _ = theme_picker(fw, THEME=MINIMAL)
+    remember_looks(fw, **({} if saved is None else {'BLUR_2_': saved}))
+    pick(ui, page, theme_of(MODERN))
+    assert [pod_value(fw, key) for key in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER')] == want
 
 
 def test_bad_pick_id_cannot_supply_blur_defaults_for_the_studio(fw):
