@@ -104,7 +104,6 @@ struct surround {
      * the last reconstructed group and a partial vector. */
     float samples[2 * (HIGH_BLOCK + MAX_FACTOR + 2)];
     int wet;
-    float peak, release;
     unsigned factor;  /* native frames per room frame */
     high_rate high[]; /* only allocated above 48 kHz */
 };
@@ -388,7 +387,6 @@ static int load(struct surround *s, int fd, int rate) {
         frames -= n;
     }
 
-    s->release = (float)pow(2.718281828459045, -10.0 / (rate * s->factor));
     return 1;
 }
 
@@ -591,14 +589,6 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
     h->pending -= n;
 }
 
-/* Full-scale protection linked across the two ears. Only an overload reduces gain,
- * with immediate attack and 100 ms release. No per-sample division below threshold. */
-static inline void limit(struct surround *s, float *l, float *r) {
-    float a = __builtin_fabsf(*l), b = __builtin_fabsf(*r);
-    float gain = peak_gain(&s->peak, a > b ? a : b, s->release, 0);
-    *l *= gain, *r *= gain;
-}
-
 static inline int above_limit(four l, four r) {
     words above = (l > 1.0f) | (r > 1.0f) | (l < -1.0f) | (r < -1.0f);
 #ifdef __mips_msa
@@ -611,38 +601,43 @@ static inline int above_limit(four l, four r) {
 
 /* Take the wet and dry signals from the same input. During the 20 ms switch the dry
  * path can be Crossfeed, but its output never goes through the room or vice versa. */
-void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
     int on = level == FEED_SURROUND, fade = d->feed.rate / 50;
     struct surround *s = d->room;
     if (!s || !d->started) {
         if (!s) s = d->room = start(d->feed.rate);
         if (!s) {
             d->unavailable = 1;
-            xfeed_run(&d->feed, a, frames, 0);
-            return;
+            return 0;
         }
         /* A new track or seek starts with the selected effect. A live switch fades in. */
         clear(&s->room);
         s->have = 0;
-        s->peak = 0;
         s->wet = d->started ? 0 : fade;
         if (s->factor > 1) high_reset(s, d->feed.rate / (int)s->factor);
     }
     high_rate *h = s->factor > 1 ? s->high : 0;
+    unsigned used = 0;
     while (frames) {
+        /* Return the first fully dry frame to Crossfeed or Smart Width. */
+        if (!on && s->wet <= 1) {
+            free(s);
+            d->room = 0;
+            break;
+        }
         unsigned n = BLOCK - s->have;
         if (h) {
             n = n * s->factor + h->pending;
             if (n > HIGH_BLOCK) n = HIGH_BLOCK;
         }
         if (n > frames) n = frames;
+        if (!on && n >= (unsigned)s->wet) n = s->wet - 1;
         if (h)
             high_run(s, a, n);
         else
             room(s, a, s->samples, n);
-        if (!on || d->feed.on) xfeed_run(&d->feed, a, n, on ? 0 : level);
         unsigned i = 0;
-        if (on && s->wet == fade && !s->peak) {
+        if (on && s->wet == fade && !d->feed.peak && !d->feed.on && !out->dry) {
             for (; i + 4 <= n; i += 4, a += 8) {
                 four u = LOAD(s->samples + 2 * i), v = LOAD(s->samples + 2 * i + 4);
                 if (h) {
@@ -660,28 +655,31 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
                 l += h->dry[2 * i];
                 r += h->dry[2 * i + 1];
             }
-            limit(s, &l, &r);
+            float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
+            float dry = x > y ? x : y, bypass = 0;
+            /* Only during a switch. Follow the actual Crossfeed mix even if the
+             * listener changes direction halfway through the slide. */
+            if (d->feed.on || (!on && level)) xfeed_run(&d->feed, a, 1, on ? 0 : level, 0);
             if (on && s->wet == fade) {
                 a[0] = l, a[1] = r;
-            } else if (s->wet || on) {
+            } else {
                 s->wet += on ? 1 : -1;
                 float mix = (float)s->wet / fade;
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
+                bypass = (1 - mix) * (1 - d->feed.mix);
                 a[0] += (l - a[0]) * mix;
                 a[1] += (r - a[1]) * mix;
             }
+            int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
+            stereo_limit(&d->feed, out, a, dry, bypass, level ? 0 : left);
         }
         frames -= n;
-        if (!on && !s->wet) {
-            free(s);
-            d->room = 0;
-            if (frames) xfeed_run(&d->feed, a, frames, level);
-            return;
-        }
+        used += n;
         if (h) {
             memmove(h->dry, h->dry + 2 * n, 8 * h->delay);
             if (h->pending) memmove(s->samples, s->samples + 2 * n, 8 * h->pending);
         }
     }
+    return used;
 }

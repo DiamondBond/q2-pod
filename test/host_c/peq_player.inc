@@ -139,7 +139,7 @@ static void feed_block(af_instance *af, unsigned *n, int rate, int level) {
     if (*mono_file)
         for (int i = 0; i < 1024; ++i) in[2 * i] = in[2 * i + 1] = (in[2 * i] + in[2 * i + 1]) * 0.5f;
     memcpy(want, in, sizeof in);
-    xfeed_run(&feed_want, want, 1024, level);
+    xfeed_run(&feed_want, want, 1024, level, &(stereo_output){0});
     assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
     assert(!feed_want.on || memcmp(out, in, sizeof out)); /* a level is heard */
 }
@@ -170,7 +170,7 @@ static void feed_mix(float *out, int filtered) { /* a crossfade of two tracks, e
     track(&af, 48000);
     while (n < 10 * 48000) {
         feed_signal(a, &n);
-        if (filtered) xfeed_run(&feed_want, a, 1024, 2);
+        if (filtered) xfeed_run(&feed_want, a, 1024, 2, &(stereo_output){0});
         feed_play(&af, a, n, 48000);
     }
     af.uninit(&af);
@@ -179,7 +179,7 @@ static void feed_mix(float *out, int filtered) { /* a crossfade of two tracks, e
     track(&af, 48000);
     for (unsigned i = 0; i < FEED_MIX; ++i, out += 2048) {
         feed_signal(a, &n);
-        if (filtered) xfeed_run(&feed_want, a, 1024, 2);
+        if (filtered) xfeed_run(&feed_want, a, 1024, 2, &(stereo_output){0});
         assert(feed_play(&af, a, (i + 1) * 1024, 48000) == 1024);
         memcpy(out, a, sizeof a);
     }
@@ -865,6 +865,64 @@ static void handover_check(int level) {
     assert(top > 0.8f && top <= 1); /* 0.74 when it is cut twice */
     free(d.room);
 }
+/* Neither the room nor Medium Crossfeed needs a cut here. Even during their
+ * switch the pair must match a quiet copy, although width alone goes over. */
+static void mix_level_check(int from, int to, int hz, float l, float r) {
+    stereo_dsp loud, quiet;
+    stereo_reset(&loud, 48000);
+    quiet = loud;
+    float a[2048], b[2048];
+    int sizes[] = {1, 317, 1024, 741};
+    for (int at = 0, block = 0; at < 9600; ++block) {
+        int n = sizes[block % 4], setting = at < 3000 ? from : to;
+        for (int i = 0; i < n; ++i) {
+            float v = sin(2 * M_PI * hz * (at + i) / 48000);
+            a[2 * i] = l * v, a[2 * i + 1] = r * v;
+        }
+        for (int i = 0; i < 2 * n; ++i) b[i] = 0.25f * a[i];
+        stereo_run(&loud, a, n, setting);
+        stereo_run(&quiet, b, n, setting);
+        for (int i = 0; i < 2 * n; ++i) assert(fabsf(a[i] - 4 * b[i]) < 1e-5f && fabsf(a[i]) <= 1);
+        at += n;
+    }
+    free(loud.room);
+    free(quiet.room);
+}
+/* A read can straddle the last frame of either slide. A reversal just before
+ * Off must keep limiting, then bypass must leave even a hot signal alone. */
+static void mix_off_check(void) {
+    stereo_dsp d;
+    float a[2048];
+    int mode[] = {SMART | FEED_SURROUND, 0, SMART | 2, 0};
+    int size[] = {1024, 959, 317, 1024};
+    stereo_reset(&d, 48000);
+    for (int block = 0; block < 4; ++block) {
+        for (int i = 0; i < 1024; ++i) a[2 * i] = -(a[2 * i + 1] = i % 2 ? 1 : -1);
+        if (block == 3)
+            for (int i = 2 * 959; i < 2048; ++i) a[i] = 1.25f;
+        stereo_run(&d, a, size[block], mode[block]);
+        for (int i = 0; i < 2 * size[block]; ++i)
+            assert(block == 3 && i >= 2 * 959 ? a[i] == 1.25f : fabsf(a[i]) <= 1);
+    }
+    assert(!d.room && !d.feed.on && !d.feed.peak);
+    /* Reverse a slide on a signal already over full scale. The dry contribution
+     * mustn't disappear on the first frame of the room. */
+    for (int i = 0; i < 26; ++i) a[i] = 1.25f;
+    stereo_run(&d, a, 12, 2);
+    stereo_run(&d, a + 24, 1, SMART | FEED_SURROUND);
+    assert(fabsf(a[24] - a[22]) < 0.005f);
+    free(d.room);
+    /* A seek clears a held cut even when Crossfeed itself wasn't running. */
+    stereo_reset(&d, 48000);
+    a[0] = 1.5f, a[1] = -1.5f;
+    stereo_run(&d, a, 1, SMART);
+    assert(d.feed.peak);
+    d.started = 0;
+    d.history = (stereo_history){0};
+    a[0] = a[1] = 0.5f;
+    stereo_run(&d, a, 1, SMART);
+    assert(a[0] == 0.5f && a[1] == 0.5f);
+}
 static void stereo_check(void) {
     af_instance af;
     float a[2048], in[2048];
@@ -879,6 +937,11 @@ static void stereo_check(void) {
     for (int i = 0; i < 4; ++i) loud_check(i & 2 ? FEED_SURROUND : 2, i & 1);
     handover_check(0);
     handover_check(FEED_SURROUND);
+    mix_level_check(SMART | FEED_SURROUND, SMART | 2, 300, 0.95f, 0.24f);
+    mix_level_check(2, SMART | FEED_SURROUND, 500, 0.9f, -0.9f);
+    mix_level_check(0, SMART | FEED_SURROUND, 300, 0.95f, 0.24f);
+    mix_level_check(2, 2 | WIDTH_SMART | ((width_id(11) + 1) << WIDTH_SHIFT), 400, 1, -1);
+    mix_off_check();
     shape_check();
     shape_player();
     switch_check(SMART);

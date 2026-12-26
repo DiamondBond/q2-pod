@@ -357,10 +357,34 @@ typedef struct {
     double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
-    float peak, release, mix;     /* mix: 0 Off to 1 at any level, over the slide */
+    float peak, release, mix;     /* output envelope, release and Crossfeed mix (0 Off to 1) */
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
-void xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want);
+/* A headphone effect returns the number of frames it processed. The last effect
+ * on each frame applies one linked gain. Crossfeed under a room mix gets a null
+ * output so the gain is applied only after the two paths meet. */
+typedef struct {
+    const float *dry; /* input peaks still allowed through as Smart Width slides to or from Off */
+    int smart, left;  /* target on, frames until Off */
+} stereo_output;
+unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
+static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
+                                int left) {
+    if (out->dry)
+        dry = *out->dry++;
+    else if (out->smart)
+        dry = 0;
+    if (out->left) {
+        if (left && out->left > left) left = out->left;
+        --out->left;
+    }
+    float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
+    if (top <= 1 && !d->peak) return;
+    /* Fade an overload already on the dry input. Catch any added by the effects at once. */
+    if (dry > 1 && bypass > 0 && __builtin_isfinite(dry)) top /= 1 + (dry - 1) * bypass;
+    float gain = peak_gain(&d->peak, top, d->release, out->smart ? 0 : left);
+    a[0] *= gain, a[1] *= gain;
+}
 /* The stereo stage after the EQ and Swap L/R. Only a running Realistic Surround owns a
  * convolution buffer. Move it with the filter state across a gapless join. */
 typedef struct {
@@ -369,10 +393,9 @@ typedef struct {
 } stereo_ramp;
 typedef struct {
     stereo_ramp smart, dynamics;
-    float bass, band, over; /* Smart Width's shelf and peak protection */
-    int phones, fade;       /* the headphone effect after it, and frames until that has faded in */
-    float peak, body, hit;  /* Dynamics' linked envelopes and the highest peak of this attack */
-    int wait;               /* frames left before their fast release */
+    float bass, band;      /* Smart Width's shelf */
+    float peak, body, hit; /* Dynamics' linked envelopes and the highest peak of this attack */
+    int wait;              /* frames left before their fast release */
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;
@@ -385,7 +408,7 @@ typedef struct {
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
-void surround_run(stereo_dsp *d, float *a, unsigned frames, int level);
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */
 #define NL_LEVELS 3 /* Off, Low, High */

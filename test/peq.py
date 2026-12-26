@@ -1156,12 +1156,15 @@ def crossfeed_check(tmp):
     poison the state."""
     so = compile_host(tmp, 'crossfeed.so', ROOT/'patch/crossfeed.c')
     so.xfeed_reset.argtypes = [C.POINTER(Xfeed), C.c_int]
-    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int]
+    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_void_p]
+    class Output(C.Structure):
+        _fields_ = [('dry', C.c_void_p), ('smart', C.c_int), ('left', C.c_int)]
+    solo = C.byref(Output())
     def reset(rate):
         d = Xfeed(); so.xfeed_reset(C.byref(d), rate); return d
     def run(d, values, want):  # interleaved stereo in, out
         buf = (C.c_float * len(values))(*values)
-        so.xfeed_run(C.byref(d), buf, len(values) // 2, want)
+        so.xfeed_run(C.byref(d), buf, len(values) // 2, want, solo)
         return list(buf)
     def bs2b(level, rate, values):  # bs2b's own arithmetic (libbs2b 3.1.0, as M1+'s stereo.c), from zero memory
         fc, feed = {1: (650, 9.5), 2: (700, 6.0), 3: (700, 4.5)}[level]
@@ -1190,7 +1193,7 @@ def crossfeed_check(tmp):
     # Reaching Off partway through a block must also leave signed zeros and NaNs alone.
     run(d, noise, 2)
     tail = (C.c_uint32 * 1924)(*([0] * 1918 + [0x80000000, 0x7fc00001] * 3))
-    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0)
+    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0, solo)
     assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
@@ -1261,7 +1264,10 @@ def width_tail_check(tmp):
 #include <fenv.h>
 #include <math.h>
 #include "peq.h"
-void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) { (void)d, (void)a, (void)frames, (void)level; }
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
+    (void)d, (void)a, (void)frames, (void)level, (void)out;
+    return 0;
+}
 int underflows(int rate, int read, float rest) {
     static float a[2 * 3840];
     int bad = 0;

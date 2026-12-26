@@ -1805,7 +1805,7 @@ A level change slides the coefficients over 20 ms (rate / 50 frames), so a chang
 
 ponytail: a station and a source app (through q2video) get no Crossfeed; only this filter has it. `writer` in `patch/video.c` would need the same design to lift that. Line Out and the USB DAC get none by design.
 
-When the two ears differ, the filtered sum can exceed full scale. Crossfeed uses the same linked sample peak protection as Realistic Surround, with immediate attack and a 100 ms release. The gain returns to unity as Crossfeed slides off. Peaks already over full scale before Crossfeed are eased down as it slides on and back up as it slides off. Each effect keeps its own peak history. This protection covers PCM samples only. Peaks between samples can still exceed full scale.
+When the two ears differ, the filtered sum can exceed full scale. Crossfeed uses the same linked sample peak protection as Realistic Surround, with immediate attack and a 100 ms release. The gain returns to unity as the last active effect slides off. Peaks already over full scale before Crossfeed are eased down as it slides on and back up as it slides off. This protection covers PCM samples only. Peaks between samples can still exceed full scale.
 
 Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response against a Python bs2b reference at the three levels, the slide, the carry, the rate range and a NaN burst; and in the player, each block against that filter run beside it: each level, Mono Audio, what carries the memory and what does not, Crossfade after it, and AirPlay without it. `test/fw/test_crossfeed.py`: the output rule, and the filter in the chain with the EQ off.
 
@@ -1819,7 +1819,9 @@ With **Smart Width** set to **On** (1) and Stereo Width above 100%, widening run
 
 Two trapezoidal integrators from Andrew Simper’s [*Linear Trapezoidal State Variable Filter*](https://cytomic.com/files/dsp/SvfLinearTrapezoidalSin.pdf) keep the low corner accurate at high sample rates. Lower width settings blend in proportionally less of the change. Adding that change to the left and subtracting it from the right preserves the sum.
 
-Peaks that no longer fit below full scale get the same linked protection as Crossfeed and Realistic Surround, with a separate peak history. With either effect on, its own protection takes over once it has faded in, because it moves the peaks and Surround leaves 2 dB for them. Turning the effect off brings Smart Width’s protection back at once. Leaving Crossfeed also hands over the cut it is holding, so a loud song is not cut twice. A live switch eases the cut in and out for a signal already over full scale. Any overload the widening adds is caught immediately, even during the slide.
+Smart Width, Crossfeed and Realistic Surround share one linked peak limiter. Only the last stage on each frame checks the two output samples. During a switch between headphone effects, the check comes after the blend. A peak that fits once the headphone effect has moved it leaves the volume alone. A peak that still goes over full scale turns down both ears together, with immediate attack and 100 ms release.
+
+As Smart Width slides to or from Off, the filter keeps the input peaks for up to 512 frames at a time. This lets a signal already over full scale fade through with the dry part of the mix while catching any overload the effects add. If a slide ends partway through a decoder read, the remaining frames go straight to the next active stage.
 
 ## Dynamics
 
@@ -1831,7 +1833,7 @@ For 30 ms after each new peak, the peak envelope decays over 50 ms and the body 
 
 The lift starts when the peak exceeds the body by 25% and reaches 20% on Low or 40% on High at 2.5 times the body. Above half scale, the rise needed stays at one eighth of full scale so smaller hits on a loud recording count too. The slow decay then lowers the peak by at most one eighth of full scale per 12.5 ms, so a bass note's peaks don't each sound like a new hit. The lift is capped by the room above the highest peak of the attack until the body catches up. For peak `p` the result is at most `p × (2 − p)`. A peak at or above full scale passes unchanged and its decay gets no extra lift.
 
-Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so mids and treble keep their width. Bass slides between its two widths. The filter and envelopes add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
+Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so mids and treble keep their width. Bass slides between its two widths. The filter and envelopes add no delay. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
 
 ## Realistic Surround
 

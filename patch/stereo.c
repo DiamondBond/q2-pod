@@ -121,20 +121,16 @@ static inline float extra_side(stereo_dsp *d, float side) {
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
-/* Filter only the extra side signal. Equal and opposite corrections preserve the
- * centre, so the headphone effect after this answers a centred voice as it does at 100%.
- * One gain for both ears catches what no longer fits below full scale, so a loud song is
- * widened as much as a quiet one. A headphone effect does that itself once it has faded in.
- * A cut here too would turn the voice down for peaks that still fit after it. */
-static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
+/* Add only the recording's side. Leave peak protection to the final output,
+ * where the headphone effect has already moved the peaks. */
+static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
         /* Settled: keep the filter in registers. One range check on the result also catches a bad
          * sample before it reaches the state. The careful frame below handles that one. */
-        if (!h->smart.left && h->smart.mix && !h->fade) {
-            const float amount = h->smart.mix, g = d->shelf, norm = d->norm,
-                        release = d->feed.release;
-            float bass = h->bass, band = h->band, over = h->over;
+        if (!h->smart.left && h->smart.mix) {
+            const float amount = h->smart.mix, g = d->shelf, norm = d->norm;
+            float bass = h->bass, band = h->band;
             /* Stop every 128 frames, so sample() below drops a decaying tail before denormals. */
             float *stop = end - a > 2 * 128 ? a + 2 * 128 : end;
             for (; a < stop; a += 2) {
@@ -142,38 +138,48 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
                 float high = (0.5f * (l - r) - bass - (1.41421356f + g) * band) * norm;
                 float mid = band + g * high, side = amount * (high + 0.63567449f * mid);
                 float left = l + side, right = r - side, top = peak(left, right);
-                if (!(top <= 1) || over) {
-                    if (!(top < 1e6f)) break;
-                    float gain = peak_gain(&over, h->phones ? 0 : top, release, 0);
-                    left *= gain, right *= gain;
-                }
+                if (!(top < 1e6f)) break;
                 band = mid + g * high, bass += 2 * g * mid;
                 a[0] = left, a[1] = right;
             }
-            h->bass = sample(bass), h->band = sample(band), h->over = over;
+            h->bass = sample(bass), h->band = sample(band);
             if (a == end) break;
         }
         float amount = advance(&h->smart);
         if (!amount) {
-            h->bass = h->band = h->over = 0;
+            if (dry) *dry = peak(a[0], a[1]);
+            h->bass = h->band = 0;
             break;
         }
         float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
         side = amount * extra_side(d, side);
-        float left = l + side, right = r - side, top = peak(left, right);
-        float gain = peak_gain(&h->over, h->phones && !h->fade ? 0 : top, d->feed.release, 0);
-        if (h->fade) --h->fade;
-        /* 105% adds 0.05. Below that, ease out any cut left from an earlier peak or
-         * already needed by the input. Always catch the overload widening itself adds. */
-        if (amount < 0.04f && gain < 1) {
-            gain = 1 + (gain - 1) * (25 * amount);
-            float limit = peak(l, r);
-            if (limit < 1) limit = 1;
-            if (top * gain > limit) gain = (1 - 0x1p-23f) * limit / top;
+        if (dry) {
+            float top = peak(l, r);
+            *dry++ = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
         }
-        a[0] = left * gain;
-        a[1] = right * gain;
+        a[0] = l + side, a[1] = r - side;
     }
+}
+
+/* A slide from or to bypass can straddle a read. Only the final effect on
+ * each frame applies the linked gain, after both paths of a switch have met. */
+static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
+    stereo_ramp *r = &d->history.smart;
+    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left };
+    if (ramp_on(r)) smart_run(d, a, frames, dry);
+    int room = level == FEED_SURROUND;
+    unsigned n = 0;
+    if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
+    if (n < frames && ((!room && level) || d->feed.on))
+        n += xfeed_run(&d->feed, a + 2 * n, frames - n, room ? 0 : level, &out);
+    for (a += 2 * n; n < frames; ++n, a += 2) {
+        if (!out.smart && out.left <= 1) {
+            d->feed.peak = 0;
+            break;
+        }
+        stereo_limit(&d->feed, &out, a, 0, 1, out.left);
+    }
+    d->started = 1;
 }
 
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
@@ -203,24 +209,18 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
 #ifdef __mips__
     if (room && !d->room && !d->unavailable) d->unavailable = !have_msa();
 #endif
-    /* Open the room first: Smart Width leaves the peaks to it only if it can run. A room
-     * starts a track or seek at full level. Crossfeed slides in. */
-    if (room && !d->room && !d->unavailable) surround_run(d, a, 0, level);
-    int phones = d->unavailable ? 0 : level;
-    if (phones != h->phones || !d->started) {
-        h->phones = phones;
-        h->fade = !phones ? 0 : room ? fade : d->feed.mix < 1 ? d->feed.rate / 50 : 0;
-        /* Take over the cut Crossfeed is holding, so a loud song is not cut twice. */
-        if ((!phones || h->fade) && ramp_on(&h->smart) && d->feed.peak > h->over)
-            h->over = d->feed.peak, d->feed.peak = 0;
+    if (!d->started) d->feed.peak = 0; /* seek, including when Crossfeed was off */
+    /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
+     * of the slide that can still pass an overload through from the input. */
+    while (frames && h->smart.left && (!smart || h->smart.mix < 0.04f)) {
+        enum { BLOCK = 512 };
+        float dry[BLOCK];
+        unsigned n = h->smart.left;
+        if (n > frames) n = frames;
+        if (n > BLOCK) n = BLOCK;
+        output(d, a, n, level, dry);
+        a += 2 * n;
+        frames -= n;
     }
-    if (ramp_on(&h->smart))
-        smart_run(d, a, frames);
-    else
-        h->fade = h->fade > (int)frames ? h->fade - (int)frames : 0;
-    if (d->room || (room && !d->unavailable))
-        surround_run(d, a, frames, level);
-    else if ((!room && level) || d->feed.on)
-        xfeed_run(&d->feed, a, frames, room ? 0 : level);
-    d->started = 1;
+    if (frames) output(d, a, frames, level, 0);
 }
