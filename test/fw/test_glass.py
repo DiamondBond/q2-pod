@@ -5,7 +5,7 @@ import struct
 import pytest
 
 import test_coverflow as cover
-from conftest import O, pod_value, rgba
+from conftest import O, POD, pod_value, rgba
 from test_card_theme import DST, INDEX, PAIR, card, parse, start, theme_file  # noqa: F401 (fixture)
 from test_card_theme_colors import STOCK_XX
 from test_coverflow import Bitmaps, screen_pixels
@@ -81,6 +81,29 @@ def test_compact_switch_has_a_round_thumb_in_the_same_image_box(fw, card, bitmap
     assert rows[24][cx - 8:cx + 8] == [row[cx] for row in rows[17:33]]
     if flags:
         assert all(max(p[:3]) <= p[3] for row in rows for p in row)
+
+
+@pytest.mark.parametrize('lines', [(b'blur on',), GLASS + (b'blur on',), GLASS])
+def test_full_cover_fills_split_home_and_switches_back_on_the_same_song(fw, card, mcl, lines):
+    picked(fw, card, {}, lines=lines, HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    toggle = fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)
+    toggle(POD['POD_FULL_COVER'], None)
+    assert s.paint() == ['coverpic.jpg'] and not s.home.blur
+    assert cover.rect(s.h.art) == cover.pane_rect(fw, s.h)[1]
+    canvas = cover.Canvas(fw)
+    fw.fn('coverflow_home_clip', None, C.c_void_p, C.c_void_p, C.c_int)(s.h.art, canvas.p, 0)
+    pane = (0, 0, cover.HOME_PW, fw.fn('client_h', C.c_int)())
+    assert canvas.images == [(s.home.frame, pane, pane)] and not canvas.texts
+    toggle(POD['POD_FULL_COVER'], None)
+    s.paint()
+    assert not s.home.frame and not s.home.tex
+    assert bool(s.home.blur) == (b'blur on' in lines)
+    if not s.home.blur:
+        assert cover.rect(s.h.art)[2:] == (128, 128)
 
 
 @pytest.mark.parametrize('w,h', [(360, 240), (240, 360), (240, 240)])

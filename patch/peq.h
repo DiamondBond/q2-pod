@@ -658,6 +658,7 @@ enum {
     POD_BLUR,
     POD_CF_BLUR,
     POD_POPUP_BLUR,
+    POD_FULL_COVER,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.

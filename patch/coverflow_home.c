@@ -203,10 +203,14 @@ static int home_drift(const void *unused) {
     return 8; /* RET_REPEAT */
 }
 
+/* Full Cover uses Split's usual pan. Glass otherwise keeps the square even without Blur. */
+static int glass_cover(void) { return card_theme_glass() && !pod_value(POD_FULL_COVER); }
+static int blurred_cover(void) { return pod_value(POD_BLUR) && !pod_value(POD_FULL_COVER); }
+
 /* Fit the panel or its foreground square at the image's proportions. */
 static void home_fit(unsigned w, unsigned h, int *fw, int *fh) {
     int pw = HOME_PW, ph = client_h();
-    if (card_theme_glass()) pw = ph = HOME_COVER;
+    if (glass_cover()) pw = ph = HOME_COVER;
     *fw = pw, *fh = ph;
     if (w && h && w <= 8192 && h <= 8192) {
         if ((unsigned)pw * h > (unsigned)ph * w)
@@ -363,7 +367,15 @@ static int home_tex(const char *url) {
     if (cols > aw - left) cols = aw - left;
     const unsigned char *data = 0;
     unsigned stride = bitmap_get_line_length(bitmap);
-    if (pod_value(POD_BLUR) && format < 4 && cover_rows(w, h, stride) &&
+    int blur = blurred_cover();
+    /* Give the pan's memory back before loading the square, even on solid paper. */
+    if (home.frame && (blur || glass_cover())) {
+        free(home.tex);
+        home.tex = 0;
+        bitmap_destroy(home.frame);
+        home.frame = 0;
+    }
+    if (blur && format < 4 && cover_rows(w, h, stride) &&
         (data = bitmap_lock_buffer_for_read(bitmap))) {
         /* Put the cover directly in the same native frame as the still background. */
         home.tw = 0;
@@ -385,10 +397,6 @@ static int home_tex(const char *url) {
         }
         bitmap_unlock_buffer(bitmap);
         if (home.tw) {
-            free(home.tex);
-            home.tex = 0;
-            if (home.frame) bitmap_destroy(home.frame);
-            home.frame = 0;
             widget_unload_image(home.art, bitmap);
             return 1;
         }
@@ -398,7 +406,7 @@ static int home_tex(const char *url) {
     home.blur = 0;
     /* With Blur off or the cache unavailable, keep the native image on
      * solid paper. A zoom texture would cost more than the failed cache. */
-    if (card_theme_glass()) {
+    if (glass_cover()) {
         widget_unload_image(home.art, bitmap);
         return 0;
     }
@@ -485,7 +493,7 @@ static rect_t home_cover(void) {
 
 /* The pan's frame over the art (its image is empty), rendered again only once the pan moved. */
 static void home_paint(canvas_t *canvas) {
-    if (home.blur || card_theme_glass()) {
+    if (home.blur || glass_cover()) {
         rect_t art = home_cover();
         int y = art.y + HOME_COVER + 12;
         if (home.blur) blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
@@ -1137,13 +1145,13 @@ void coverflow_home_art(widget_t *top) {
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     /* A blurred panel also bakes in Light Mode, even on the same paper. */
     unsigned paper = flat_page();
-    if (pod_value(POD_BLUR)) {
+    if (blurred_cover()) {
         paper |= 1u << (24 + ipod_light());
         key = hash_bytes(key, (const unsigned char *)&pos, sizeof pos); /* shared CUE path */
     }
     int same_paper = home.paper == paper;
     if (key == home.key && same_paper) {
-        if (pos != home.caption_pos && card_theme_glass() && pane_covers()) {
+        if (pos != home.caption_pos && glass_cover() && pane_covers()) {
             if (!home.pane_timer) rearm(&home.pane_timer, pane_after, 0);
             if (home.pane_timer) home.caption_pos = pos;
         }
@@ -1202,7 +1210,7 @@ void coverflow_home_art(widget_t *top) {
             home_fit(size[0], size[1], &fw, &fh);
         }
     }
-    int y = card_theme_glass() && !home.pane && !home.blur
+    int y = glass_cover() && !home.pane && !home.blur
                 ? HOME_COVER_Y - (320 - ch) - (fh - HOME_COVER) / 2
                 : (ch - fh) / 2;
     widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, y, fw, fh);
@@ -1224,14 +1232,14 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
     if (!w ||
         (w != home.art && w != home.list && w != home.sets && w != home.lib && w != home.stream))
         return;
-    int native = w == home.art && !home.blur && pane_covers() && card_theme_glass();
+    int native = w == home.art && !home.blur && pane_covers() && glass_cover();
     if (!begin) {
         if (native && home.clipped) { /* the captions sit below the crop */
             canvas_set_clip_rect(canvas, home.clip);
             home.clipped = 0;
         }
         int covers = pane_covers();
-        if (w == home.art && covers && (home.tw || card_theme_glass())) home_paint(canvas);
+        if (w == home.art && covers && (home.tw || native)) home_paint(canvas);
         /* The art's box is the image's fit, so the panel's edge and rows are measured from it. */
         else if (w == home.art && !covers)
             home_pane_paint(canvas, HOME_SPLIT_W - I(w, W_X), -I(w, W_Y), HOME_PW, client_h());

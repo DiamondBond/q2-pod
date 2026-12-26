@@ -421,7 +421,8 @@ def test_appearance_and_its_groups_follow_the_active_theme(fw, t):
     classic = t['id'].startswith('classic')
     ui.click(button_of(parent, 'Home Screen'))
     assert titles(page.view()) == ['Layout', 'Shortcut', 'Pinned App', 'Show Folder', 'Show Streaming'] + (
-        ['Library on Home', 'Row Preview'] if classic else [])
+        ['Library on Home', 'Row Preview'] if classic else []) + ['Full Cover']
+    assert not button_of(page.view(), 'Full Cover').parent.visible
     home = readings(page.view())
     assert (home['Layout'], home['Shortcut'], home['Pinned App']) == ('Split', 'Playlists', 'None')
     for title, key in [('Show Folder', 'HIDEFOLDER'), ('Show Streaming', 'HIDESTREAM')]:
@@ -1307,7 +1308,7 @@ def test_home_layout_updates_visible_rows_and_keeps_hidden_choices(fw, t):
     ui = Ui(fw)
     page = appearance(fw, ui, 'Home Screen', THEME=b'%d' % t['index'])
     view = page.view()
-    split = titles(view)
+    split = [title for title in titles(view) if title != 'Full Cover']
     ui.click(button_of(view, 'Show Folder'))
     for i, (layout, visible) in enumerate([('Full', split[:5]), ('Carousel', split[:2]), ('Split', split)]):
         assert clicks_of(fw, ui, page, 'Layout', 1) == [(layout, [('HOME', (i + 1) % 3)])]
@@ -2215,18 +2216,35 @@ def test_bad_pick_id_cannot_supply_blur_defaults_for_the_studio(fw):
     assert [pod_value(fw, key) for key in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')] == [0, 1, 0]
 
 
-@pytest.mark.parametrize('saved, want', [(None, 7), (0, 0), (2, 2), (8, 7)])
+@pytest.mark.parametrize('saved, want', [(None, 15), (0, 0), (2, 2), (7, 7), (8, 8), (16, 15)])
 def test_installed_theme_blur_uses_its_own_word_before_file_defaults(fw, saved, want):
-    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on')
+    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on', b'full cover on')
     ThemeCard(fw, [('slate', theme)], {PICK: theme})
     options = {} if saved is None else {'BLUR_4_slate': saved}
     ui, page, under = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_other=3, **options)
-    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER')
     assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
     master = button_of(under, 'Blur')
     fw.mock('write_int_config', lambda *_: -1)
     ui.click(master)
     assert pod_value(fw, keys[0]) == (want & 1) and writes(fw) == [('BLUR_4_slate', want ^ 1)]
+
+
+@pytest.mark.parametrize('line, mask', [(b'blur on', 7), (b'material glass', 6)])
+def test_full_cover_only_in_split_keeps_the_themes_other_switches(fw, line, mask):
+    theme = theme_txt(line, b'coverflow blur on', b'popup blur on')
+    ThemeCard(fw, [('slate', theme)], {PICK: theme})
+    ui = Ui(fw)
+    page = appearance(fw, ui, 'Home Screen', THEME=COMPACT, THEME_ID=b'slate')
+    view = page.view()
+    assert readings(view)['Full Cover'] == 'Off'
+    assert clicks_of(fw, ui, page, 'Full Cover', 1) == [('On', [('BLUR_4_slate', mask | 8)])]
+    for visible in (False, False, True):
+        ui.click(button_of(view, 'Layout'))
+        assert bool(button_of(view, 'Full Cover').parent.visible) == visible
+    assert clicks_of(fw, ui, page, 'Full Cover', 1) == [('Off', [('BLUR_4_slate', mask)])]
+    ui.click(button_of(page.pages[1].find('scroll_view_display'), 'Blur'))
+    assert bool(button_of(view, 'Full Cover').parent.visible) == (line == b'material glass')
 
 
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])

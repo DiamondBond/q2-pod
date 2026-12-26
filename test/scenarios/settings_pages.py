@@ -44,8 +44,9 @@ assert shown==['Genres','Era','Favourites','Ratings','Recently Added','Recently 
 assert m.icons_set[::2]==['system_display']*len(shown)
 assert m.icons_set[1::2]==['switch_off' if r in ('Favourites','Hi-Res','Long Songs') else 'switch_on' for r in shown]; passed()
 home_rows=m.nodes[display_page(m,DISPLAY_HOME)]['children']
-layout,shortcut,pinned,folder,stream=home_rows
-assert [row_text(m,r) for r in home_rows]==['Layout: Split','Shortcut: Playlists','Pinned App: None','Show Folder','Show Streaming']
+layout,shortcut,pinned,folder,stream,full_cover=home_rows
+assert [row_text(m,r) for r in home_rows]==['Layout: Split','Shortcut: Playlists','Pinned App: None','Show Folder','Show Streaming','Full Cover']
+assert not m.nodes[full_cover]['visible'] and switch_image(m,full_cover)=='switch_off'
 assert switch_image(m,folder)==switch_image(m,stream)=='switch_on'
 bar_rows=m.nodes[display_page(m,DISPLAY_STATUS)]['children']
 status_row,battery,time_title,show_q2,show_eq,rate=bar_rows
@@ -386,7 +387,7 @@ def title_value(r):  # (title, value) of a value row, or None
 assert [title_value(r) for r in dm.nodes[dv]['children']]==[('Theme','Classic'),('Light Mode','On'),('Accent','Classic Blue'),
     ('Rounded Corners','Off'),None,None,None,('Blur','Off'),('Popup Blur','Off'),('Reduce Motion','Off'),('Show Both Ends','Off'),('Row Art','On')]
 for sub,values in [
-    (DISPLAY_HOME,[('Layout','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Show Folder','On'),('Show Streaming','On'),('Library on Home','On'),('Row Preview','On')]),
+    (DISPLAY_HOME,[('Layout','Split'),('Shortcut','Playlists'),('Pinned App','None'),('Show Folder','On'),('Show Streaming','On'),('Library on Home','On'),('Row Preview','On'),('Full Cover','Off')]),
     (DISPLAY_STATUS,[('Style','Theme'),('Battery','Icon'),('Time in Title','Only on Home'),('Show Wordmark','Off'),('Show Sample Rate','Off')]),
     (DISPLAY_PLAYING,[('Layout','Left'),('Show Status Bar','On'),('Fade Buttons','On'),('Coloured Background','On'),('playset_covermode','Off'),('Animate Now Playing','On')])]:
     dm,dv=classic_light_display(sub=sub)
