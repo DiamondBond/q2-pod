@@ -10,7 +10,7 @@ import subprocess
 import pytest
 
 import faults
-from conftest import FNV_PRIME, O, Deques, Files, Rows, claim, fnv1a, high_halves, in_fork, libc  # noqa: F401
+from conftest import FNV_PRIME, O, Deques, Files, Rows, block, claim, fnv1a, high_halves, in_fork, libc  # noqa: F401
 
 MAGIC = 0x5132524e
 HEADER = '<14I'
@@ -2191,6 +2191,69 @@ def test_audio_extension(fw):
     assert hook(keep, ext) == C.addressof(ext)
     assert hook(keep, C.create_string_buffer(b'.flac')) == C.addressof(keep) + 4
     assert hook(keep, C.create_string_buffer(b'.mp4')) is None
+
+
+# Stock's folder listing and scan, where they call ours.
+@pytest.mark.parametrize('sheets, song, found', [
+    ([b'Live at Leeds.cue', b'Live.cue'], b'Live.flac', 1), ([b'Live.cue', b'Live at Leeds.cue'], b'Live at Leeds.flac', 1),
+    ([b'A.cue', b'ab.cue', b'a.b.cue'], b'a.flac', None), ([b'live.cue', b'live.x.CUE'], b'live.x.flac', 1),
+    ([b'a.cue', b'a.CUE'], b'a.flac', 0), ([], b'a.flac', None), ([b'01'], b'01', 0)])
+def test_a_song_takes_the_first_sheet_of_its_own_whole_name(fw, sheets, song, found):
+    """The iterator stays on the match: stock erases that entry next."""
+    texts, at = [C.create_string_buffer(s) for s in sheets], [0]
+    fw.mock('fw_deque_begin', lambda *_: at.__setitem__(0, 0))
+    fw.mock('fw_iterator_next', lambda *_: at.__setitem__(0, at[0] + 1))
+    fw.mock('fw_iterator_get_pointer', lambda *_: C.addressof(texts[at[0]]))
+    it = (C.c_void_p * 7)()
+    got = fw.fn('ringnav_find_cue', C.c_void_p, C.c_void_p, C.c_char_p, C.c_uint, C.c_void_p)(1, song, len(sheets), it)
+    assert got == (None if found is None else C.addressof(texts[found])) and (found is None or at[0] == found)
+
+
+class PlaylistEntry(C.Structure):
+    """playback.c's struct playlist_entry: stock's stack at toolsGetDirectoryM3u8."""
+    _fields_ = [('path', C.c_char * 512), ('row', C.c_uint * (O['REC_SIZE'] // 4)), ('dot', C.c_void_p)]
+
+
+def at_low(low, n):
+    """The n bytes at each readable address ending in these 32 bits: a record's 4-byte word keeps no more of a pointer here."""
+    found = []
+    with open('/proc/self/maps') as maps, open('/proc/self/mem', 'rb', 0) as memory:
+        for line in maps:
+            start, end = (int(x, 16) for x in line.split()[0].split('-'))
+            address = start & ~0xffffffff | low
+            if start <= address < end - n and line.split()[1][0] == 'r' and '[v' not in line:
+                memory.seek(address)
+                found.append(memory.read(n))
+    return found
+
+
+FOLDER_M3U = b'/mnt/mmc/_explaylist_data'
+
+
+@pytest.mark.parametrize('name, title', [
+    (b'Vol. 2.m3u', b'Vol. 2'), (b'Road trip.m3u8', b'Road trip'),
+    (b'n' * (506 - len(FOLDER_M3U)) + b'.m3u', b'n' * (506 - len(FOLDER_M3U))), (b'n' * (507 - len(FOLDER_M3U)) + b'.m3u', None)])
+def test_a_playlist_file_is_listed_by_its_name_up_to_the_last_dot(fw, name, title):
+    """Its path with the NUL fits stock's 512 bytes, or it is left out."""
+    entry, text, rows = PlaylistEntry(), C.create_string_buffer(name), []
+    entry.dot = C.addressof(text) + name.rindex(b'.')
+    fw.mock('fw__deque_push_back', lambda q, row, *_: rows.append(
+        (q, entry.path, title + b'\0' in at_low(C.c_uint.from_address(row + O['REC_NAME']).value, len(title) + 1))))
+    fw.fn('ringnav_playlist_row', None, C.c_char_p, C.c_void_p, C.c_void_p, C.c_void_p)(FOLDER_M3U, text, 5, C.byref(entry))
+    assert rows == ([(5, FOLDER_M3U + b'/' + name, True)] if title else [])
+
+
+@pytest.mark.parametrize('folder, name, path', [
+    (b'/mnt/mmc', b'a.flac', b'/mnt/mmc/a.flac'), (b'/mnt/mmc/', b'a.flac', b'/mnt/mmc/a.flac'),
+    (b'/' * 1000, b'n' * 21, b'/' * 1000 + b'n' * 21), (b'd' * 1000, b'n' * 21, b'd' * 1000 + b'/' + b'n' * 21),
+    (b'd' * 1000, b'n' * 22, None)])
+def test_a_listed_file_s_path_has_one_slash_and_fits_1024_bytes(fw, folder, name, path):
+    """Its shown name is a copy, as stock composes a kana's marks in it: the path keeps the card's bytes."""
+    buf, at = block(fw, size=0x800), C.c_void_p()
+    shown = fw.fn('ringnav_listing_name', C.c_void_p, C.c_char_p, C.c_char_p, C.c_void_p, C.c_void_p)(folder, name, buf, C.byref(at))
+    assert shown == buf + 0x400 and C.string_at(shown) == name
+    C.memmove(shown, b'?', 1)
+    assert (C.string_at(at.value) if at.value else None) == path
 
 
 # The wheel: WHEEL_POST and everything after it is stock's, so a stand-in logs each post.
