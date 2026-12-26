@@ -2,6 +2,7 @@
 
 - **2.1.2**:
   - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.
+  - Compact card themes can leave a 4 px gap around album covers. The thumbnails are smoothed once when loaded, and the whole row still responds to a tap.
 - **2.1.1**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - **Playback**
