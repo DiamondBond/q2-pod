@@ -947,6 +947,7 @@ int sound_panel_key(widget_t *top, unsigned key);
 int sound_panel_page(widget_t *top);
 int sound_panel_hold(void);
 void sound_panel_poll(void);
+void sound_panel_changed(void);
 void sound_panel_paint(canvas_t *canvas);
 
 /* shortcut_pick.c: Shortcut, Pinned App and Centre + Return, their labels in settings.c */

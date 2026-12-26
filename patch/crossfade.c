@@ -519,6 +519,7 @@ static int gone(void *ctx, event_t *event) {
 }
 
 int xfade_page(widget_t *top) { return xf.page && top == xf.page; }
+int width_editing(void) { return xf.page && xf.ctx == XFADE_WIDTH; }
 
 /* The row's click: stock's Boot volume page, its handlers swapped for these; ctx the setting
  * (XFADE_LENGTH and on). */
