@@ -9,6 +9,7 @@
   - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
   - Seeking clears the old sound from **EQ** and **Crossfeed** and ends an active **Crossfade**. Skipping near the end of a song clears the old filters on Bluetooth too.
   - With **Gapless** off, or when the next song is slow to load, **EQ**, **Crossfeed** and **Realistic Surround** no longer carry the last song’s sound into its start.
+  - **Realistic Surround** no longer sends low notes in the centre to the left ear first. In the room recording, most notes between 100 and 500 Hz arrived there early, by up to about 0.3 ms.
   - Bluetooth keeps the highest treble. On 48 kHz headphones, songs at 44.1 kHz (most music) lost 3 dB at 18 kHz and 9 dB at 20 kHz. Now they lose nothing at 18 kHz and 1 dB at 20 kHz.
   - Quiet passages stay cleaner when **EQ** or another effect changes a 16-bit song. With every effect off, 16-bit songs play exactly as before.
   - **EQ** no longer clips loud songs. A peak that a preset pushes past full volume is turned down for a moment instead, even with a preset that only cuts or a **Preamp** set by hand. Everything else plays as before.

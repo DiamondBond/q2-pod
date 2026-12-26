@@ -1377,16 +1377,49 @@ def night_check(tmp):
     print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
 
 
+def surround_check():
+    """Both WAVs against CCConv.flac: a sound equal in both channels no longer reaches the left ear first, each speaker
+    gives the two ears together what it did, and the centre still has a room around it."""
+    folder = ROOT/'assets/surround'
+    gains = [float(g) for g in re.findall(r'0\.\d{15}', (folder/'surround-notice.txt').read_text())]
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(folder/'CCConv.flac'), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout
+    def listen(paths, rate):
+        lean, both = {}, []
+        for band in (125, 160, 200, 250, 315, 400, 500):  # nine tones across each 1/3 octave
+            cross = 0
+            for k in range(-4, 5):
+                z, tones = cmath.exp(-2j * math.pi * band * 2 ** (k / 24) / rate), []
+                for path in paths:
+                    total = 0
+                    for v in reversed(path): total = total * z + v
+                    tones.append(total / rate)
+                ll, lr, rl, rr = tones  # speaker, ear
+                cross += (ll + rl) * (lr + rr).conjugate()
+                both += [ll + lr, rl + rr]
+            lean[band] = cmath.phase(cross) / (2 * math.pi * band) * 1e6  # us, + the left ear first
+        return lean, both, sum((ll + rl - lr - rr) ** 2 for ll, lr, rl, rr in zip(*paths)) / rate
+    lean, both, apart = listen([[v * gain for v in array.array('f', raw)[ch::4]] for ch, gain in enumerate(gains)], 48000)
+    assert lean[160] > 150 and lean[315] > 200, lean  # as recorded
+    for rate in (44100, 48000):
+        data = array.array('f', (folder/f'surround-{rate}.wav').read_bytes()[56:])
+        now, sums, room = listen([data[ch::4] for ch in range(4)], rate)
+        assert max(map(abs, now.values())) < 60, (rate, now)
+        assert all(abs(a - b) < 0.03 * abs(b) for a, b in zip(sums, both)), rate
+        assert room > 0.8 * apart, (rate, room / apart)
+        assert max(data[::4]) > 3 * max(data[1::4]) and max(data[3::4]) > 3 * max(data[2::4]), rate  # each speaker loudest in its own ear
+    print('surround recording: the centre between the ears, both ears together and the room')
+
+
 def player_check(tmp):
     """hciplayer's filter: negotiation, track changes, live updates and cleanup."""
     root = tmp/'player'
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
     (root/'etc').mkdir()
-    # JamesDSPRefreshBlob (surround-notice.txt), all four paths interleaved as little-endian
+    # JamesDSPRefreshBlob, recentred (surround-notice.txt), all four paths interleaved as little-endian
     # floats before Q2's level trim. room_check compares the player against every one of these taps.
-    for rate, digest in ((44100, '79e16023adce1d6a6dda698c5c0abb781084e38d9b563436ccd7412f0ccb0e25'),
-                         (48000, '8ecde7258b940c933ca5b659bbe4ebc52622a390679d5fb9b2a30a37e1ef0b5e')):
+    for rate, digest in ((44100, '79f4b213d5139918d40c80519053562bf1825079caf3f2a2444dfdc0a13dd438'),
+                         (48000, 'd5cf9eb41d7a48238d0f26a9c94d071dc8a51ec0cc87c6efa3328e7ce1d54eb4')):
         wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
         data = wav.read_bytes()
         assert sha(data[56:]) == digest, wav
@@ -2068,6 +2101,7 @@ if __name__ == '__main__':
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
         output_check(tmp)
+        surround_check()
         player_check(tmp)
         visualizer_check(tmp)
         scrobble_check(tmp)
