@@ -78,7 +78,7 @@ ol.refs li::marker { color: #54545b; }
 <tr><th>Room response</th><th>Added delay</th><th>Memory</th><th>Voice change**</th></tr>
 <tr><td>0.68 seconds</td><td>None*</td><td>1.8 MB</td><td>None</td></tr>
 </table>
-<p class="small">* At 44.1 kHz and 48 kHz. At higher sample rates, the delay is 1.2 ms to 2.4 ms. ** Smart Width does not change a voice in the centre when the signal is below the limiter.</p>
+<p class="small">* At 44.1 kHz and 48 kHz. At higher sample rates, the delay is 1.2 ms to 2.4 ms. ** Smart Width does not change a voice in the centre. If the signal is above full scale, the limiter decreases the level of all sounds equally.</p>
 
 <h3>Full room response</h3>
 <p>DSE uses four impulse responses. Each response is the path from one speaker to one ear. DSE uses the full length of each response. We corrected the responses to make the room neutral. Smart Width controls the width.</p>
@@ -230,7 +230,7 @@ for each frame, before Smart Width:
 <p>The wait time of 30 ms separates a drum hit from a continuous note. A continuous note above approximately 33 Hz gets to its peak again before the wait time ends. Thus the note goes back to its original level. The limit <code>1 - hit</code> keeps a peak at or below full scale when you use only Dynamics.</p>
 
 <h3>Shared lift</h3>
-<p>Smart Width also increases the level of a hit that is on one side. DSE measures this increase. Then Dynamics adds only the remaining part of the lift. Without this step, the last two hits increase by 2.5 dB.</p>
+<p>Smart Width also increases the level of a hit that is on one side. DSE measures this increase. Then Dynamics adds only the remaining part of the lift. Without this step, the last two rows show +2.5 dB.</p>
 <pre>for each frame, after Smart Width:
     if hit == 0: wide = 0
     if lift > 0:
@@ -318,7 +318,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 <section id="results">
 <h2><small>07</small>Results</h2>
 <h3>Neutral room</h3>
-<p>These values show the effect of the room on the position of a sound. They do not show which room is better. The DSE room has less effect on the position.</p>
+<p>These values show the effect of the room on the position of a sound. They do not show which room is better. The DSE room has less effect than the original room.</p>
 <table>
 <tr><th style="width:33%">Measurement</th><th>Original</th><th>DSE</th><th style="width:41%">Effect in DSE</th></tr>
 <tr><td>Maximum time difference between the ears, voice in the centre</td><td class="n">0.29 ms</td><td class="n">0.03 ms</td><td>The room keeps the voice near the centre.</td></tr>
@@ -376,7 +376,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 </ol>
 <h3>More information</h3>
 <p>These papers give more information about headphone sound. DSE does not use the methods in them.</p>
-<ol class="refs" style="counter-reset: list-item 13">
+<ol class="refs" style="counter-reset: list-item 14">
 <li>F. Menzer and C. Faller. Stereo-to-binaural conversion using interaural coherence matching. AES, 2010. <a href="https://aes2.org/publications/elibrary-page/?id=15283">AES 15283</a></li>
 <li>J. He, E.-L. Tan and W.-S. Gan. Linear estimation based primary-ambient extraction for stereo audio signals. <i>IEEE/ACM TASLP</i> 22(2), 2014. <a href="https://doi.org/10.1109/TASLP.2013.2297015">doi:10.1109/TASLP.2013.2297015</a></li>
 <li>M. Lavandier, L. Heine and F. Perrin. Comparing the auditory distance and externalization of virtual sound sources simulated using nonindividualized stimuli. <i>Trends in Hearing</i> 28, 2024. <a href="https://doi.org/10.1177/23312165241285695">doi:10.1177/23312165241285695</a></li>
