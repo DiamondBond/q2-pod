@@ -2447,7 +2447,8 @@ def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, 
 
 def test_more_opens_the_apps_page_while_its_queue_plays(hold, recs, ui, st):
     # addon.c addon_more: an app's q2app said more=, and the queue playing is the one its .play started.
-    from test_addon import Ap, Qa
+    from test_addon import Ap
+    from test_addon_page import Qa
     hold.now_playing([song(recs, i) for i in range(3)])
     st('np_win', C.c_void_p).value = hold.page
     ui.nodes[ui.child(hold.page, 'image')].name = 'img_more'
