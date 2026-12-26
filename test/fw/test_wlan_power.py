@@ -125,6 +125,17 @@ def test_standby_with_the_slots_driver_out_is_left_alone(tmp_path):
     assert chip.wlan('on') == chip.wlan('off') == (0, [])
 
 
+def test_the_saved_networks_stay_readable_by_root_alone(tmp_path):
+    """The supplicant saves a network to a new file that it renames over the old: that one is 600 as well."""
+    chip = Chip(tmp_path)
+    chip.fake('wpa_supplicant', f'''for a; do case $a in -c*) c=${{a#-c}} ;; esac; done
+stat -c %a "$c" >> {chip.log}
+cat "$c" > "$c.tmp" && mv "$c.tmp" "$c"
+stat -c %a "$c" >> {chip.log}''')
+    code, log = chip.connect()
+    assert code == 0 and [line for line in log if line.isdigit()] == ['600', '600']
+
+
 def test_wifi_on_waits_for_the_chip_before_the_supplicant(tmp_path):
     chip = Chip(tmp_path)
     off(chip)
