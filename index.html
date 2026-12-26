@@ -396,20 +396,28 @@ html:lang(ar) { letter-spacing: normal; }
   .strip { column-gap: 12px; }
   .strip button, .strip a { font-size: 13px; }
 }
-#github { margin-top: 32px; scroll-margin-top: 168px; }
+#github { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; scroll-margin-top: 168px; }
 #github a {
-  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 18px;
+  flex: 1 1 auto; max-width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 18px;
   padding: 28px 30px; border-radius: 24px;
   background: #101115; color: #fafafa; text-decoration: none; line-height: 1.3;
 }
 #github b { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; }
-#github bdi { display: inline-block; margin-top: 4px; font-size: 15px; color: #bcbcc2; }
+#github bdi, .papers small { display: inline-block; margin-top: 4px; font-size: 15px; color: #bcbcc2; }
 #github .arrow { grid-column: 4; grid-row: 1; padding: 10px; border-radius: 50%; background: #303034; }
 #github a:hover .arrow, #github a:focus-visible .arrow { color: #101115; background: #fafafa; }
 #github a:focus-visible { outline: none; }
 #github a:focus-visible .arrow { outline: 2px solid #fafafa; outline-offset: 3px; }
+#github .papers { grid-template-columns: 1fr auto; }
+#github .papers .arrow { grid-column: 2; }
+:dir(rtl) .papers .arrow { transform: scaleX(-1); }
+#github b { overflow-wrap: normal; }
+@media (min-width: 900px) {
+  #github { flex-wrap: nowrap; }
+  #github .papers { flex: 0 1 auto; }
+}
 .repo-stats { display: flex; align-items: center; }
-.repo-stats > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; padding-inline: 32px; }
+.repo-stats > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; padding-inline: 20px; }
 .repo-stats > span + span { border-inline-start: 1px solid #373739; }
 .repo-stats svg { grid-row: 1 / 3; color: #bcbcc2; }
 .repo-stats small { font-size: 14px; color: #bcbcc2; }
@@ -424,7 +432,7 @@ html:lang(ar) { letter-spacing: normal; }
 @media (max-width: 480px) {
   #github a { padding: 20px 16px; gap: 16px 10px; }
   #github b { font-size: 18px; }
-  #github bdi, .repo-stats small { font-size: 13px; }
+  #github bdi, #github small { font-size: 13px; }
   #github a > svg { width: 34px; height: 34px; }
   #github .arrow { padding: 7px; }
   .repo-stats { padding-top: 14px; }
@@ -774,7 +782,7 @@ html:lang(ar) { letter-spacing: normal; }
   </section>
 
   <div id="github" class="reveal">
-    <a href="https://github.com/DiamondBond/q2-pod">
+    <a class="repo" href="https://github.com/DiamondBond/q2-pod">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>
       <span><b data-t="source">Source on GitHub</b><bdi>DiamondBond/q2-pod</bdi></span>
       <span class="repo-stats">
@@ -788,6 +796,10 @@ html:lang(ar) { letter-spacing: normal; }
         </span>
       </span>
       <svg class="arrow" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+    </a>
+    <a class="papers" href="publications/">
+      <span><b data-t="publications">Publications</b><small data-t="publicationsText">Reports and guides</small></span>
+      <svg class="arrow" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
     </a>
   </div>
 

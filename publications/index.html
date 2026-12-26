@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publications · Q2 Pod</title>
+<meta name="description" content="The white paper, security review and user guide for Q2 Pod.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
+<style>
+:root { color-scheme: light dark; --bg: #fff; --text: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; }
+@media (prefers-color-scheme: dark) { :root { --bg: #000; --text: #f5f5f7; --muted: #a1a1a6; --line: #38383a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+header { border-bottom: 1px solid var(--line); }
+header .wrap, nav { display: flex; align-items: center; }
+header .wrap { justify-content: space-between; height: 52px; }
+.name { font-weight: 650; font-size: 20px; letter-spacing: -.035em; white-space: nowrap; }
+nav { gap: 18px; font-size: 14px; }
+nav a, .name { line-height: 44px; }
+nav a { color: var(--muted); }
+nav a:hover { color: var(--text); }
+h1 { font-size: clamp(40px, 7vw, 64px); line-height: 1.05; letter-spacing: -.035em; margin: 72px 0 14px; }
+.lead { font-size: 21px; line-height: 1.4; color: var(--muted); margin: 0; }
+ul { list-style: none; margin: 56px 0 0; padding: 0; border-bottom: 1px solid var(--line); }
+li { display: grid; grid-template-columns: 190px 1fr; gap: 0 24px; padding: 26px 0; border-top: 1px solid var(--line); }
+.kind { font-size: 15px; line-height: 1.6; color: var(--muted); }
+.kind time { display: block; }
+h2 { font-size: 23px; line-height: 1.3; letter-spacing: -.02em; font-weight: 600; margin: 0 0 6px; }
+h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+li p { margin: 0; max-width: 62ch; }
+.files { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 6px; font-size: 15px; }
+.files a { padding: 8px 0; }
+.files a, .foot a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.files a:hover, .foot a:hover { text-decoration-color: currentColor; }
+.foot { margin: 40px 0 72px; font-size: 15px; color: var(--muted); }
+@media (max-width: 640px) {
+  header .wrap { padding-inline: 14px; }
+  nav { gap: 12px; font-size: 12px; }
+  h1 { margin-top: 48px; }
+  li { display: block; }
+  .kind { margin-bottom: 8px; }
+  .kind time { display: inline; }
+  .kind time::before { content: "· "; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="name" href="../">Q2 Pod</a>
+    <nav aria-label="Website">
+      <a href="../#install">Install</a>
+      <a href="../guide/">Guide</a>
+      <a href="../themes/">Themes</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>Publications</h1>
+  <p class="lead">Our white paper, security review and user guide.</p>
+
+  <!-- Newest first. -->
+  <ul>
+    <li id="dse">
+      <div class="kind">White paper <time datetime="2026-12-27">27 December 2026</time></div>
+      <div>
+        <h2><a href="../dse/diamond-sound-engine.pdf" type="application/pdf">Diamond Sound Engine</a></h2>
+        <p>How the headphone sound of Q2 Pod works. The paper gives the design, the formulas, the test results and the references, so that you can make your own version.</p>
+        <div class="files">
+          <a href="../dse/diamond-sound-engine.pdf" type="application/pdf">PDF</a>
+          <a href="https://github.com/DiamondBond/q2-pod/blob/main/docs/dse/reference.py">Reference program (Python)</a>
+        </div>
+      </div>
+    </li>
+    <li id="security">
+      <div class="kind">Security review <time datetime="2026-12-25">25 December 2026</time></div>
+      <div>
+        <h2><a href="../security/q2-pod-2.0.9.pdf" type="application/pdf">Q2 Pod 2.0.9 security and privacy review</a></h2>
+        <p>Two AI models, Fable 5.2 and Astra 6.3, examined the same records separately. The two models recommend 2.0.9 with moderate confidence if you use only apps that you trust.</p>
+        <div class="files">
+          <a href="../security/q2-pod-2.0.9.pdf" type="application/pdf">PDF</a>
+          <a href="../security/q2-pod-2.0.9.md" type="text/markdown" download>Markdown</a>
+          <a href="../security/q2-pod-2.0.9-evidence.zip" download>Evidence (ZIP)</a>
+        </div>
+      </div>
+    </li>
+    <li>
+      <div class="kind">Guide</div>
+      <div>
+        <h2><a href="../guide/">Q2 Pod user guide</a></h2>
+        <p>How to install and use Q2 Pod, with all its controls and settings.</p>
+        <div class="files">
+          <a href="../guide/">Web</a>
+          <a href="https://github.com/DiamondBond/q2-pod/releases/download/guide/Q2-Pod-User-Guide.pdf">PDF</a>
+          <a href="https://github.com/DiamondBond/q2-pod/releases/download/guide/Q2-Pod-User-Guide.epub">EPUB</a>
+          <a href="https://github.com/DiamondBond/q2-pod/releases/download/guide/Q2-Pod-User-Guide.md">Markdown</a>
+        </div>
+      </div>
+    </li>
+  </ul>
+
+  <p class="foot">Did you find an error? <a href="https://github.com/DiamondBond/q2-pod/issues">Tell us on GitHub</a>.</p>
+</main>
+</body>
+</html>

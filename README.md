@@ -12,6 +12,10 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 `dse/diamond-sound-engine.pdf` is a copy of the [white paper in the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Change it there and copy it here.
 
+## Publications
+
+`publications/index.html` lists the reports and guides. For a new one, add its file to this branch and an `<li>` to the list, newest first.
+
 ## Web emulator
 
 “Try Q2 Pod in your browser” opens the [Q2 Web Emulator](https://github.com/lampsonlnguyen/q2-emulation) in a new tab, from its own site. `#emulator` links to the row.
