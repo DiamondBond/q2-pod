@@ -1991,6 +1991,15 @@ def test_build_art_embedded_art_is_the_cache_file(fw):
     assert card.files[art(0xabc)] == b'art' and art(0xabc, '.tmp') not in card.files
 
 
+@pytest.mark.parametrize('size, whole', [(0, 0), (100, 0), (80 * 80 * 4, 1)])
+def test_a_half_copy_cut_short_is_removed_and_a_whole_one_kept(fw, size, whole):
+    """A power cut can leave a copy short: it reads as none, and goes, so the next idle pass makes it again."""
+    disk = Files(fw, {art(0xabc, '.half'): b'\x01' * size})
+    tex = C.create_string_buffer(ART * ART * 4)
+    assert fw.fn('half_read', C.c_int, C.c_uint, C.c_void_p)(0xabc, tex) == whole
+    assert (art(0xabc, '.half') in disk.files) == bool(whole)
+
+
 def test_build_art_syncs_the_cover_once_it_has_its_name(fw):
     """An empty file is the no-art marker, so the cover's own name is synced once the rename has put it in place."""
     g = api(fw)
