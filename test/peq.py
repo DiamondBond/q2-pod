@@ -1398,33 +1398,37 @@ def surround_check():
                 cross += (ll + rl) * (lr + rr).conjugate()
                 both += [ll + lr, rl + rr]
             lean[band] = cmath.phase(cross) / (2 * math.pi * band) * 1e6  # us, + the left ear first
-        return lean, both, sum((ll + rl - lr - rr) ** 2 for ll, lr, rl, rr in zip(*paths)) / rate
+        return lean, both
     def balance(paths, rate):
         # A resonator about a third octave wide. Compare the near-to-far level difference
-        # for opposite pans, independently of the bands used to fit the reflections.
+        # for opposite pans, independently of the bands used to fit the reflections, and the
+        # ears' difference with their sum for a centred sound: how much room is around it.
         def power(path, pole):
             y, energy = 0j, 0
             for x in path:
                 y = pole * y + x
                 energy += abs(y) ** 2
             return energy
-        errors = []
+        errors, room = [], 0
+        apart, together = ([ll + rl + sign * (lr + rr) for ll, lr, rl, rr in zip(*paths)] for sign in (-1, 1))
         for hz in (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500):
             pole = cmath.exp(2 * math.pi * hz / rate * (1j - (2 ** (1/6) - 2 ** (-1/6)) / 2))
             ll, lr, rl, rr = (power(path, pole) for path in paths)
             errors.append(10 * math.log10((ll / lr) / (rr / rl)))
-        return math.sqrt(sum(e * e for e in errors) / len(errors))
-    lean, both, apart = listen([[v * gain for v in array.array('f', raw)[ch::4]] for ch, gain in enumerate(gains)], 48000)
+            room += power(apart, pole) / power(together, pole)
+        return math.sqrt(sum(e * e for e in errors) / len(errors)), room
+    source = [[v * gain for v in array.array('f', raw)[ch::4]] for ch, gain in enumerate(gains)]
+    (lean, both), (_, recorded) = listen(source, 48000), balance(source, 48000)
     assert lean[160] > 150 and lean[315] > 200, lean  # as recorded
     for rate in (44100, 48000):
         data = array.array('f', (folder/f'surround-{rate}.wav').read_bytes()[56:])
         paths = [data[ch::4] for ch in range(4)]
-        now, sums, room = listen(paths, rate)
-        error = balance(paths, rate)
+        now, sums = listen(paths, rate)
+        error, room = balance(paths, rate)
         assert error < 0.4, (rate, error)  # dB RMS, 0.89 before the reflection edit
         assert max(map(abs, now.values())) < 60, (rate, now)
         assert all(abs(a - b) < 0.03 * abs(b) for a, b in zip(sums, both)), rate
-        assert room > 0.8 * apart, (rate, room / apart)
+        assert room > 0.8 * recorded, (rate, room / recorded)
         assert max(data[::4]) > 3 * max(data[1::4]) and max(data[3::4]) > 3 * max(data[2::4]), rate  # each speaker loudest in its own ear
     print('surround recording: centred bass, balanced pans, both ears together and the room')
 
@@ -1437,8 +1441,8 @@ def player_check(tmp):
     (root/'etc').mkdir()
     # JamesDSPRefreshBlob, recentred (surround-notice.txt), all four paths interleaved as little-endian
     # floats before Q2's level trim. room_check compares the player against every one of these taps.
-    for rate, digest in ((44100, 'd3835797288b8d322773fea7e6817f5aca35fd42a2e244fc25dd069de0b507c2'),
-                         (48000, 'dc92bc152c567db153681592713baad904319b5b8b58f0050ea98af0be68cdc3')):
+    for rate, digest in ((44100, '886e31d594c5997c574162e4b8297e08a0330bcb9e5d77f26a5058547a3d8953'),
+                         (48000, '2d5e3ef21c12588bc64c8dbf086ccda96c7b389a4b971e51a7cc7e2b5e52931e')):
         wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
         data = wav.read_bytes()
         assert sha(data[56:]) == digest, wav

@@ -83,7 +83,7 @@ def room(x, rate, paths):
     """paths: left to left, left to right, right to left, right to right, shape (frames, 4)."""
     size = 1 << (len(x) + len(paths) - 1).bit_length()
     left, right = np.fft.rfft(x, size, axis=0).T
-    ll, lr, rl, rr = np.fft.rfft(paths * .7943 * 44100 / rate, size, axis=0).T
+    ll, lr, rl, rr = np.fft.rfft(paths * .5012 * 44100 / rate, size, axis=0).T
     ears = np.stack([left * ll + right * rl, left * lr + right * rr], axis=1)
     return np.fft.irfft(ears, size, axis=0)[:len(x)]
 
@@ -160,4 +160,4 @@ if __name__ == "__main__":
     check("Crossfeed Medium", engine(click, 48000, feed="Medium"),
           {0: (0.40898, 0.01462), 1: (-0.0091, 0.01334), 10: (-0.00288, 0.00585)})
     check("Room", engine(click, 48000, paths=load_paths(48000)),
-          {20: (0.15943, 0.00036), 21: (0.07293, 0.00195), 1000: (-0.00147, 0.00049)})
+          {20: (0.09053, 0.00016), 21: (0.03663, 0.00105), 1000: (-0.00122, 0.00024)})

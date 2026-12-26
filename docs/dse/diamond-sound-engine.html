@@ -105,7 +105,7 @@ ol.refs li::marker { color: #54545b; }
 <tr><th style="width:27%">Goal</th><th>Method</th></tr>
 <tr><td>Keep the centre stable</td><td>Voices, bass drums and bass are usually equal in the two channels. Smart Width does not change this equal part. The room sends it to the two ears at almost the same time.</td></tr>
 <tr><td>Keep the sound natural</td><td>When the signals at the two ears are less equal, a sound seems wider. DSE changes the width before the room. Thus the two ears continue to hear the same room.</td></tr>
-<tr><td>Keep the direct sound</td><td>The first sound at the ears tells us the position of its source.<sup><a href="#r4">4</a></sup> Reflections help us to hear a voice in front of us and not in the head.<sup><a href="#r5">5</a>, <a href="#r8">8</a></sup> The level correction changes only the reflections.</td></tr>
+<tr><td>Keep the direct sound</td><td>The first sound at the ears tells us the position of its source.<sup><a href="#r4">4</a></sup> Reflections help us to hear a voice in front of us and not in the head.<sup><a href="#r5">5</a>, <a href="#r8">8</a></sup> The correction of left and right changes only the reflections.</td></tr>
 <tr><td>Use different methods for bass and treble</td><td>The frequency of a sound changes how wide it seems.<sup><a href="#r6">6</a></sup> Smart Width makes almost no change to the bass. In the room, we corrected the time of low frequencies and the level of higher frequencies.</td></tr>
 <tr><td>Use only the recording</td><td>Smart Width uses only the stereo signal in the recording. It does not add an echo.</td></tr>
 </table>
@@ -140,11 +140,12 @@ w = 1 for 20 ms after the direct sound, then a cosine fade to 0 at 40 ms
 LL -= w*e    RL -= w*e    LR += w*e    RR += w*e</pre>
 <p>The sum of the two ear signals does not change. The direct sound is at frame 19 at 44.1 kHz and at frame 20 at 48 kHz.</p>
 
-<h3>Correction 2: level of left and right</h3>
+<h3>Correction 2: level</h3>
 <p>In the original responses, a sound on the left is not a mirror image of the same sound on the right. At some frequencies, the reflections are stronger on one side. In a room, the level difference between the ears is more reliable than the time difference.<sup><a href="#r7">7</a></sup> Thus we corrected the level.</p>
 <p>A program calculates new reflections from 2 ms to 80 ms after the direct sound. It does not change the direct sound or the sound after 80 ms. The formula uses four paths: mid to mid <code>a</code>, mid to side <code>b</code>, side to mid <code>c</code> and side to side <code>d</code>. For a sound with a mid of 1 and a side of <code>p</code>, the mirror difference is:</p>
 <pre>difference(p) = 4 Re[ conj(a + p d) (b + p c) ]</pre>
 <p>The program decreases this difference for all values of <code>p</code>. Its frequency bands are almost the same as the bands of human hearing.<sup><a href="#r2">2</a></sup> The range is approximately 0.8 kHz to 13 kHz. The program also keeps the mid energy and the side energy almost constant. Thus the tone stays almost the same. The solver is L-BFGS-B.<sup><a href="#r3">3</a></sup> The full program has <a href="https://github.com/DiamondBond/q2-pod/blob/main/assets/surround/mirror.py">124 lines of Python</a>.</p>
+<p>Two peak filters<sup><a href="#r9">9</a></sup> keep the level almost constant at high frequencies: −1.4 dB at 3 kHz (Q = 2) and −2.5 dB at 8.5 kHz (Q = 1.2). They are the same for the four responses. From 2 kHz to 12.5 kHz, the level of a voice in the centre is less than 1 dB different from lower frequencies.</p>
 
 <p class="key" style="margin-top:12pt; break-after:avoid"><i style="background:#a3a9b3"></i>Original <i style="background:#257de0"></i>DSE</p>
 <div class="two">
@@ -160,7 +161,7 @@ LL -= w*e    RL -= w*e    LR += w*e    RR += w*e</pre>
 <tr><td>Add no delay</td><td>The decoder can supply a small number of frames at a time. When this occurs, DSE calculates only the current block again. Thus the music has no added delay.</td></tr>
 <tr><td>Keep high frequencies</td><td>Above 48 kHz, half-band filters make a copy of the music at 44.1 kHz or 48 kHz. DSE uses this copy to calculate only the <b>change</b> from the room. DSE delays the original music by the same time and adds the change to it. Frequencies above the range of the room do not change.</td></tr>
 </table>
-<p>The gain of the room is <code>0.7943 × 44100 / base rate</code>. The value 0.7943 decreases the level by 2 dB, because the room can increase the peaks of loud songs. The other part gives the two files the same loudness. Before you compare the room with the original music, set the two to the same loudness.</p>
+<p>The gain of the room is <code>0.5012 × 44100 / base rate</code>. The value 0.5012 decreases the level by 6 dB, because the room can increase the peaks of loud songs. The other part gives the two files the same loudness. Before you compare the room with the original music, set the two to the same loudness.</p>
 </section>
 
 <section id="width">
@@ -303,7 +304,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 <tr><td>Width 120%, Dynamics High</td><td>Left constant 0.5, right 0</td><td class="n">0: 0.70000, −0.06315</td><td class="n">100: 0.63584, 0.00101</td></tr>
 <tr><td>Limiter (width 120%)</td><td>1.5 one time, then 0.5</td><td class="n">1: 0.33336, 0.33336</td><td class="n">4,799: 0.42231, 0.42231</td></tr>
 <tr><td>Crossfeed Medium</td><td>Left 0.5 for one frame</td><td class="n">0: 0.40898, 0.01462</td><td class="n">10: −0.00288, 0.00585</td></tr>
-<tr><td>Room</td><td>Left 0.5 for one frame</td><td class="n">20: 0.15943, 0.00036</td><td class="n">1,000: −0.00147, 0.00049</td></tr>
+<tr><td>Room</td><td>Left 0.5 for one frame</td><td class="n">20: 0.09053, 0.00016</td><td class="n">1,000: −0.00122, 0.00024</td></tr>
 </table>
 </section>
 
@@ -333,7 +334,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 <tr><td>Continuous C major chord with Dynamics on High</td><td>+0.0004 dB, after the start</td></tr>
 <tr><td>Full-scale noise with 96 combinations of settings</td><td>No sample above full scale</td></tr>
 <tr><td>Input of 1 frame to 48,000 frames at a time</td><td>Maximum difference of 0.0000003</td></tr>
-<tr><td>Room at 88.2 kHz to 384 kHz, compared with the room at 44.1 kHz or 48 kHz, to 20 kHz</td><td>Difference below −126 dB</td></tr>
+<tr><td>Room at 88.2 kHz to 384 kHz, compared with the room at 44.1 kHz or 48 kHz, to 20 kHz</td><td>Difference below −122 dB</td></tr>
 <tr><td>Python version compared with the player, 96 combinations with music, hits and noise at 44.1 kHz and 48 kHz</td><td>Maximum difference of 0.00003</td></tr>
 </table>
 <h3>Test method</h3>
@@ -348,7 +349,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 
 <section id="credits">
 <h2><small>08</small>Credits and references</h2>
-<p>DSE uses work from other projects. The room starts from the Realistic Surround responses by <b>Joe0Bloggs</b>, with the path gains from <b>JamesDSP</b>. JamesDSP and <b>RootlessJamesDSP</b> use the original responses. We corrected the time of the low frequencies and the level of the reflections. JamesDSP gives credit to Joseph Young for its impulse responses. Crossfeed uses the bs2b design from <b>Boris Mikhaylov</b>, in a version from Xin for M1+ Music. The room files use the GNU GPL version 2 and the DSE code uses version 3. If you share the room files, include the license and the <a href="https://github.com/DiamondBond/q2-pod/blob/main/assets/surround/surround-notice.txt">notice</a> with our changes.</p>
+<p>DSE uses work from other projects. The room starts from the Realistic Surround responses by <b>Joe0Bloggs</b>, with the path gains from <b>JamesDSP</b>. JamesDSP and <b>RootlessJamesDSP</b> use the original responses. We corrected the time of the low frequencies and the level. JamesDSP gives credit to Joseph Young for its impulse responses. Crossfeed uses the bs2b design from <b>Boris Mikhaylov</b>, in a version from Xin for M1+ Music. The room files use the GNU GPL version 2 and the DSE code uses version 3. If you share the room files, include the license and the <a href="https://github.com/DiamondBond/q2-pod/blob/main/assets/surround/surround-notice.txt">notice</a> with our changes.</p>
 <h3>References for DSE</h3>
 <ol class="refs">
 <li id="r1">JamesDSP Manager, CCConv impulse responses and path gains. <a href="https://github.com/timschneeb/JamesDSPManager/tree/1b9f89dbd4b332a07724beb41d58bc2ffcb05395/Main">Source code</a>.</li>
