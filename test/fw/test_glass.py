@@ -99,11 +99,29 @@ def test_full_cover_fills_split_home_and_switches_back_on_the_same_song(fw, card
     pane = (0, 0, cover.HOME_PW, fw.fn('client_h', C.c_int)())
     assert canvas.images == [(s.home.frame, pane, pane)] and not canvas.texts
     toggle(POD['POD_FULL_COVER'], None)
-    s.paint()
+    held = []  # the pan's memory goes back before the square's decode
+    s.on_load = lambda: held.append((s.home.frame, s.home.tex))
+    assert s.paint() == ['coverpic.jpg'] and not any(held[0])
+    s.on_load = None
     assert not s.home.frame and not s.home.tex
     assert bool(s.home.blur) == (b'blur on' in lines)
     if not s.home.blur:
         assert cover.rect(s.h.art)[2:] == (128, 128)
+
+
+@pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
+def test_the_square_shows_the_albums_picture_when_the_players_file_does_not_load(fw, card, mcl, blur):
+    picked(fw, card, {}, lines=GLASS + (blur,), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    picture = s.bitmaps.images.pop('file:///tmp/coverpic.jpg')
+    s.write(cover.JPEG)
+    player, album = s.paint()[:2]
+    assert player == 'coverpic.jpg' and s.home.pane  # neither loads
+    s.bitmaps.images[s.bitmaps.loads[1]] = picture
+    s.write(cover.JPEG)
+    assert s.paint() == [player, album] and not s.home.pane
+    assert bool(s.home.blur) == (blur == b'blur on')
 
 
 @pytest.mark.parametrize('w,h', [(360, 240), (240, 360), (240, 240)])

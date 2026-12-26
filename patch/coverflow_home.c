@@ -355,6 +355,15 @@ unsigned *cf_player_art(widget_t *art, int size, int flat) {
 static int home_tex(const char *url) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     unsigned bitmap[64]; /* bitmap_t */
+    int blur = blurred_cover();
+    /* Give the pan's memory back before the decode. */
+    if (home.frame && (blur || glass_cover())) {
+        free(home.tex);
+        home.tex = 0;
+        bitmap_destroy(home.frame);
+        home.frame = 0;
+    }
+    if (!blur && glass_cover()) return 0; /* the widget's own image, decoded once */
     if (widget_load_image(home.art, url, bitmap)) return -1;
     unsigned w = bitmap[0], h = bitmap[1], format = ((unsigned short *)bitmap)[7] - 1u;
     int fw, fh;
@@ -367,14 +376,6 @@ static int home_tex(const char *url) {
     if (cols > aw - left) cols = aw - left;
     const unsigned char *data = 0;
     unsigned stride = bitmap_get_line_length(bitmap);
-    int blur = blurred_cover();
-    /* Give the pan's memory back before loading the square, even on solid paper. */
-    if (home.frame && (blur || glass_cover())) {
-        free(home.tex);
-        home.tex = 0;
-        bitmap_destroy(home.frame);
-        home.frame = 0;
-    }
     if (blur && format < 4 && cover_rows(w, h, stride) &&
         (data = bitmap_lock_buffer_for_read(bitmap))) {
         /* Put the cover directly in the same native frame as the still background. */
@@ -1199,6 +1200,7 @@ void coverflow_home_art(widget_t *top) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
         int shown = pans == 0 && image_show(home.art, src, size);
+        if (!shown && pans == 0 && src != url && r) shown = image_show(home.art, url, size);
         if (!shown && (theme()->home_pane[ipod_light()].n || card_theme_glass())) {
             image_base_set_image(home.art, ""); /* home_pane_paint draws it, the whole panel */
             home.pane = 1;
