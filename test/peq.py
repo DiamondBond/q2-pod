@@ -1156,12 +1156,15 @@ def crossfeed_check(tmp):
     poison the state."""
     so = compile_host(tmp, 'crossfeed.so', ROOT/'patch/crossfeed.c')
     so.xfeed_reset.argtypes = [C.POINTER(Xfeed), C.c_int]
-    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int]
+    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_void_p]
+    class Output(C.Structure):
+        _fields_ = [('dry', C.c_void_p), ('smart', C.c_int), ('left', C.c_int)]
+    solo = C.byref(Output())
     def reset(rate):
         d = Xfeed(); so.xfeed_reset(C.byref(d), rate); return d
     def run(d, values, want):  # interleaved stereo in, out
         buf = (C.c_float * len(values))(*values)
-        so.xfeed_run(C.byref(d), buf, len(values) // 2, want)
+        so.xfeed_run(C.byref(d), buf, len(values) // 2, want, solo)
         return list(buf)
     def bs2b(level, rate, values):  # bs2b's own arithmetic (libbs2b 3.1.0, as M1+'s stereo.c), from zero memory
         fc, feed = {1: (650, 9.5), 2: (700, 6.0), 3: (700, 4.5)}[level]
@@ -1190,7 +1193,7 @@ def crossfeed_check(tmp):
     # Reaching Off partway through a block must also leave signed zeros and NaNs alone.
     run(d, noise, 2)
     tail = (C.c_uint32 * 1924)(*([0] * 1918 + [0x80000000, 0x7fc00001] * 3))
-    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0)
+    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0, solo)
     assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
@@ -1252,6 +1255,41 @@ def crossfeed_check(tmp):
 
 class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
     _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int)]
+
+def width_tail_check(tmp):
+    """Smart Width's filter must not decay into denormals when a song stops: a MIPS FPU traps on each. Built apart from
+    the player's test, whose x87 registers would hold them without a sign."""
+    harness = tmp/'width_tail.c'
+    harness.write_text(r"""
+#include <fenv.h>
+#include <math.h>
+#include "peq.h"
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
+    (void)d, (void)a, (void)frames, (void)level, (void)out;
+    return 0;
+}
+int underflows(int rate, int read, float rest, int dynamics) {
+    static float a[2 * 3840];
+    int bad = 0;
+    stereo_dsp d;
+    stereo_reset(&d, rate);
+    for (int at = 0; at < 2 * rate; at += read) {
+        for (int i = 0; i < read; ++i) a[2 * i] = at + i < rate / 2 ? 0.3f * sinf(0.05f * (at + i)) : rest, a[2 * i + 1] = -0.5f * a[2 * i];
+        feclearexcept(FE_UNDERFLOW);
+        stereo_run(&d, a, read, WIDTH_SMART | (11 << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));
+        bad += !!fetestexcept(FE_UNDERFLOW);
+    }
+    return bad;
+}
+""")
+    lib = compile_host(tmp, 'width_tail.so', harness, ROOT/'patch/stereo.c', ROOT/'patch/crossfeed.c', '-I', ROOT/'patch')
+    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int]
+    for rate in (8000, 22050, 44100, 96000, 384000):
+        for read in (1376, 3840):
+            for rest in (0, 0.01):  # silence, and a constant offset
+                for dynamics in (0, 2):
+                    assert lib.underflows(rate, read, rest, dynamics) == 0, (rate, read, rest, dynamics)
+    print('Smart Width: no denormals when a song stops, 8-384 kHz')
 
 def night_check(tmp):
     """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
@@ -1340,23 +1378,74 @@ def night_check(tmp):
     print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
 
 
+def surround_check():
+    """Both WAVs against CCConv.flac: a sound equal in both channels no longer reaches the left ear first, each speaker
+    gives the two ears together what it did, and the centre still has a room around it."""
+    folder = ROOT/'assets/surround'
+    gains = [float(g) for g in re.findall(r'0\.\d{15}', (folder/'surround-notice.txt').read_text())]
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(folder/'CCConv.flac'), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout
+    def listen(paths, rate):
+        lean, both = {}, []
+        for band in (125, 160, 200, 250, 315, 400, 500):  # nine tones across each 1/3 octave
+            cross = 0
+            for k in range(-4, 5):
+                z, tones = cmath.exp(-2j * math.pi * band * 2 ** (k / 24) / rate), []
+                for path in paths:
+                    total = 0
+                    for v in reversed(path): total = total * z + v
+                    tones.append(total / rate)
+                ll, lr, rl, rr = tones  # speaker, ear
+                cross += (ll + rl) * (lr + rr).conjugate()
+                both += [ll + lr, rl + rr]
+            lean[band] = cmath.phase(cross) / (2 * math.pi * band) * 1e6  # us, + the left ear first
+        return lean, both, sum((ll + rl - lr - rr) ** 2 for ll, lr, rl, rr in zip(*paths)) / rate
+    def balance(paths, rate):
+        # A resonator about a third octave wide. Compare the near-to-far level difference
+        # for opposite pans, independently of the bands used to fit the reflections.
+        def power(path, pole):
+            y, energy = 0j, 0
+            for x in path:
+                y = pole * y + x
+                energy += abs(y) ** 2
+            return energy
+        errors = []
+        for hz in (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500):
+            pole = cmath.exp(2 * math.pi * hz / rate * (1j - (2 ** (1/6) - 2 ** (-1/6)) / 2))
+            ll, lr, rl, rr = (power(path, pole) for path in paths)
+            errors.append(10 * math.log10((ll / lr) / (rr / rl)))
+        return math.sqrt(sum(e * e for e in errors) / len(errors))
+    lean, both, apart = listen([[v * gain for v in array.array('f', raw)[ch::4]] for ch, gain in enumerate(gains)], 48000)
+    assert lean[160] > 150 and lean[315] > 200, lean  # as recorded
+    for rate in (44100, 48000):
+        data = array.array('f', (folder/f'surround-{rate}.wav').read_bytes()[56:])
+        paths = [data[ch::4] for ch in range(4)]
+        now, sums, room = listen(paths, rate)
+        error = balance(paths, rate)
+        assert error < 0.4, (rate, error)  # dB RMS, 0.89 before the reflection edit
+        assert max(map(abs, now.values())) < 60, (rate, now)
+        assert all(abs(a - b) < 0.03 * abs(b) for a, b in zip(sums, both)), rate
+        assert room > 0.8 * apart, (rate, room / apart)
+        assert max(data[::4]) > 3 * max(data[1::4]) and max(data[3::4]) > 3 * max(data[2::4]), rate  # each speaker loudest in its own ear
+    print('surround recording: centred bass, balanced pans, both ears together and the room')
+
+
 def player_check(tmp):
     """hciplayer's filter: negotiation, track changes, live updates and cleanup."""
     root = tmp/'player'
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
     (root/'etc').mkdir()
-    # JamesDSPRefreshBlob (surround-notice.txt), all four paths interleaved as little-endian
+    # JamesDSPRefreshBlob, recentred (surround-notice.txt), all four paths interleaved as little-endian
     # floats before Q2's level trim. room_check compares the player against every one of these taps.
-    for rate, digest in ((44100, '79e16023adce1d6a6dda698c5c0abb781084e38d9b563436ccd7412f0ccb0e25'),
-                         (48000, '8ecde7258b940c933ca5b659bbe4ebc52622a390679d5fb9b2a30a37e1ef0b5e')):
+    for rate, digest in ((44100, 'd3835797288b8d322773fea7e6817f5aca35fd42a2e244fc25dd069de0b507c2'),
+                         (48000, 'dc92bc152c567db153681592713baad904319b5b8b58f0050ea98af0be68cdc3')):
         wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
         data = wav.read_bytes()
         assert sha(data[56:]) == digest, wav
         (root/'etc'/wav.name).write_bytes(data)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c',
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
                ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
@@ -2026,10 +2115,12 @@ if __name__ == '__main__':
         parser_check(lib, tmp)
         dsp_check(lib)
         crossfeed_check(tmp)
+        width_tail_check(tmp)
         night_check(tmp)
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
         output_check(tmp)
+        surround_check()
         player_check(tmp)
         visualizer_check(tmp)
         scrobble_check(tmp)
