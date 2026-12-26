@@ -1117,6 +1117,37 @@ def test_a_dark_hold_seeks_the_song_it_began_on_and_never_the_next(fw, mcl, recs
     assert [args[0] for _, args in fw.calls('player_seek_time')] == ([] if ended else [195]) and not fw.calls('player_next_music')
 
 
+def dark(fw, at, total=200, status=2, lit=0):
+    fw.var('g_backlight_status', C.c_ubyte).value = lit
+    fw.mock('mclGetPlayStatus', lambda *_: status)
+    fw.mock('player_playtime_and_length', lambda sec, length, *_: struct.pack_into('<i', (C.c_char * 4).from_address(sec), 0, at)
+            or struct.pack_into('<i', (C.c_char * 4).from_address(length), 0, total))
+    return fw.fn('side_seek', C.c_int, C.c_uint, C.c_int)
+
+
+@pytest.mark.parametrize('key, at, total, lands', [(KEY_BACK_BTN, 7, 200, 0), (KEY_FWD_BTN, 192, 200, 200), (KEY_FWD_BTN, 60, 0, 75)])
+def test_a_dark_hold_stops_at_the_songs_ends(fw, key, at, total, lands):
+    """docs/internals.md: the target moves within [0, length]; a length the player can't tell is no end."""
+    side_seek = dark(fw, at, total)
+    assert [side_seek(key, phase) for phase in (3, 1, 1, 1, 2)] == [1] * 5
+    assert [args[0] for _, args in fw.calls('player_seek_time')] == [lands]
+
+
+def test_a_song_paused_under_a_dark_hold_stays_where_it_was(fw):
+    side_seek = dark(fw, 60)
+    side_seek(KEY_FWD_BTN, 3)
+    side_seek(KEY_FWD_BTN, 1)
+    fw.mock('mclGetPlayStatus', lambda *_: 3)  # a headset or a call paused it
+    assert side_seek(KEY_FWD_BTN, 2) == 1 and not fw.calls('player_seek_time')
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    assert side_seek(KEY_FWD_BTN, 1) == 0 and side_seek(KEY_FWD_BTN, 2) == 0  # the next press is stock's
+
+
+def test_a_lit_hold_of_a_side_button_is_left_to_stock(fw):
+    side_seek = dark(fw, 60, lit=1)
+    assert [side_seek(KEY_FWD_BTN, phase) for phase in (3, 1, 2)] == [0, 0, 0] and not fw.calls('player_seek_time')
+
+
 STAND_IN_LOGS = []  # each stand-in's log: its code writes there at every call, until the child exits
 
 
