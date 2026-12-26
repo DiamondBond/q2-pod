@@ -1699,6 +1699,14 @@ def test_a_pick_among_them_is_saved_and_the_scheme_takes_its_tones_at_once(fw, c
     assert scheme(fw)[0] == tones(0xc04a8a)
 
 
+def test_a_pick_the_flash_refuses_is_not_taken(fw, card):
+    card.files[DST] = OWN
+    start(fw, THEME=INDEX['compact'])
+    fw.mock('write_int_config', lambda *_: -1)
+    assert fw.fn('card_theme_accent_pick', C.c_int, C.c_int)(1) == 0
+    assert own(fw)[1] == 0 and scheme(fw)[0] == tones(0x336699)
+
+
 def test_a_pick_fits_the_selected_rows_text_again_from_the_stated_one(fw, card, scheme_at):
     """A stated grey reads on a dark accent as it is, and is darkened to read on a pale one. Back on the dark one it
     is the stated grey again, not the pale one's text fitted a second time."""

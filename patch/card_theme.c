@@ -365,19 +365,21 @@ void card_theme_accent_restore(int value) {
         write_int_config(value, "IPOD", "THEME_ACCENT");
 }
 /* accent_pick: accent i of the list, saved, and both halves' tones and selected row's text fitted
- * to it, their rows made again (card_theme_row).
+ * to it, their rows made again (card_theme_row). 0 when the save is refused, nothing changed.
  * ponytail: one THEME_ACCENT for both halves of a pair, whose lists load cuts to the shorter;
  * tools/check.py in q2-pod-themes holds them to the same names in the same order, and a half's
  * own names show in the picker only once it is opened again. A key each would let them differ.
  * With no page colour only a raw accent gets its own fitted selection text. */
-void card_theme_accent_pick(int i) {
-    write_int_config(accent_at = i, "IPOD", "THEME_ACCENT");
+int card_theme_accent_pick(int i) {
+    if (write_int_config(i, "IPOD", "THEME_ACCENT")) return 0;
+    accent_at = i;
     for (struct card_theme *p = &ct; p; p = p == &ct && alt_page ? &alt : 0) {
         listed_accent(p);
         accent_tones(p);
         if (p->bg) selected(p); /* level 2's, which rides the page */
         p->base = 0;
     }
+    return 1;
 }
 
 /* Both palettes are fitted at startup, each in its own half of flat_ink and flat_quiet.

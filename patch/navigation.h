@@ -838,7 +838,7 @@ int card_theme_accents(void);
 int card_theme_accent(void);
 const char *card_theme_accent_name(int i);
 unsigned card_theme_accent_rgb(int i);
-void card_theme_accent_pick(int i);
+int card_theme_accent_pick(int i);
 void card_theme_accent_restore(int value);
 /* A card theme's corners line: the selected row's radius and insets under Rounded Corners */
 int card_theme_corners(const char *s, unsigned char v[3]);
