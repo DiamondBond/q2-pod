@@ -744,7 +744,7 @@ static void shape_check(void) {
         }
     }
     /* A mode switch keeps the treble's width all the way across. (Smart Width widens bass less: smart_check.) */
-    for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
+    for (int from = WIDE; from <= (SMART | DYNAMICS_HIGH); from += from == SMART ? DYNAMICS_HIGH - WIDTH_SMART : WIDTH_SMART) {
         stereo_reset(&d, 48000);
         for (int block = 0; block < 4; ++block) {
             for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.3f : 0.1f, a[i + 1] = 0.4f - a[i];
@@ -1042,6 +1042,62 @@ static void mix_off_check(void) {
     stereo_run(&d, a, 1, SMART);
     assert(a[0] == 0.5f && a[1] == 0.5f);
 }
+/* A song over full scale, one ear at half the other: the effect switched off on it, over what stays on (rest), eases
+ * its cut out to the end of the slide, with no jump in level there. */
+static void loud_off_check(int rate, int rest, int effect) {
+    static float a[2 * 7680];
+    float was = 0;
+    stereo_dsp d;
+    stereo_reset(&d, rate);
+    for (int block = 0; block < 12; ++block) {
+        for (int i = 0; i < 2 * 7680; i += 2) a[i] = 1.25f, a[i + 1] = 0.625f;
+        stereo_run(&d, a, 7680, rest | (block < 10 ? effect : 0));
+        for (int i = 0; block > 9 && i < 7680; was = a[2 * i++]) assert(fabsf(a[2 * i] - was) < 250.0f / rate);
+        was = a[2 * 7679];
+        assert(block > 9 ? was == 1.25f && a[2 * 7679 + 1] == 0.625f : was <= 1);
+    }
+    free(d.room);
+}
+/* Crossfeed off, or changed for the room, under Smart Width: the limiter is still in use, so its cut goes on coming
+ * back over 100 ms where Crossfeed's slide ends. */
+static void cut_stays_check(int level) {
+    float a[2];
+    stereo_dsp d;
+    stereo_reset(&d, 48000);
+    for (int i = 0; i < 9600 + 1024; ++i) {
+        float was = d.feed.peak;
+        a[0] = a[1] = i == 9600 ? 1.5f : 0.5f;
+        stereo_run(&d, a, 1, (i <= 9600 ? 2 : level) | SMART);
+        assert(i <= 9600 || (was > 0.2f && d.feed.peak > 0.999f * was));
+    }
+    free(d.room);
+}
+/* Dynamics changed while it lifts a hit slides to the new amount in 20 ms, and a hit after the change gets the whole of it. */
+static void dynamics_change_check(int rate) {
+    int quiet = rate / 10, on = rate / 1000, slide = rate / 50;
+    for (int off = 0; off <= 1; ++off) {
+        int from = (off ? 2 : 1) << DYNAMICS_SHIFT, to = off ? 0 : DYNAMICS_HIGH;
+        float a[2], was = 0, top = 0;
+        stereo_dsp d;
+        stereo_reset(&d, rate);
+        for (int i = 0; i < quiet + on + slide + 1; ++i, was = a[0]) {
+            a[0] = a[1] = i < quiet ? 0.1f : 0.5f;
+            stereo_run(&d, a, 1, i < quiet + on ? from : to);
+            if (i < quiet + on) continue;
+            assert(was - a[0] < 60.0f / rate && (!off || a[0] < was + 1e-6f));
+            top = fmaxf(top, a[0]);
+        }
+        assert(off ? was == 0.5f : top > 0.6f);
+    }
+    float a[2];
+    stereo_dsp d;
+    stereo_reset(&d, rate);
+    for (int i = 0; i <= quiet + slide; ++i) {
+        a[0] = a[1] = i < quiet + slide ? 0.1f : 0.5f;
+        stereo_run(&d, a, 1, i < quiet ? 1 << DYNAMICS_SHIFT : DYNAMICS_HIGH);
+    }
+    assert(fabsf(a[0] - 0.7f) < 1e-3f);
+}
 static void stereo_check(void) {
     af_instance af;
     float a[2048], in[2048];
@@ -1062,6 +1118,13 @@ static void stereo_check(void) {
     mix_level_check(0, SMART | FEED_SURROUND, 300, 0.95f, 0.24f);
     mix_level_check(2, 2 | WIDTH_SMART | ((width_id(11) + 1) << WIDTH_SHIFT), 400, 1, -1);
     mix_off_check();
+    for (int rate = 48000; rate <= 96000; rate *= 2) {
+        loud_off_check(rate, 0, FEED_SURROUND);
+        loud_off_check(rate, DYNAMICS_HIGH, SMART);
+        dynamics_change_check(rate);
+    }
+    cut_stays_check(0);
+    cut_stays_check(FEED_SURROUND);
     shape_check();
     shape_player();
     switch_check(SMART);
