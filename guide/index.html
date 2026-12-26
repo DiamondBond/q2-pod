@@ -865,7 +865,7 @@
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
   <h4>When you change headphones</h4>
-  <p>For example, save <b>Headphones</b> with High gain, <a href="#channels">Realistic Surround</a>, 120% Stereo Width, <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width and both Smart Width and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
+  <p>For example, save <b>Headphones</b> with High gain, <a href="#channels">Realistic Surround</a>, 115% Stereo Width, <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width and both Smart Width and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
   <ul>
     <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
@@ -949,7 +949,7 @@
   <h3 id="dsp">Recommended DSP pipeline</h3>
   <ol>
     <li><b>Realistic Surround:</b> On</li>
-    <li><b>Stereo Width:</b> 120%, with <b>Smart Width</b> On</li>
+    <li><b>Stereo Width:</b> 115%, with <b>Smart Width</b> On</li>
     <li><b>Dynamics:</b> Low</li>
     <li><b>Digital filter:</b> NOS (optional, for wired headphones)</li>
   </ol>
@@ -967,7 +967,7 @@
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It lowers the level by 2 dB to leave room for loud peaks, so turn the volume up a little when you compare. It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
-      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>120%</b> to spread them out. Push Centre or Return to save.</td></tr>
+      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
       <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> (default) and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
       <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. Sustained notes return to their original level.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
@@ -1003,7 +1003,7 @@
       <tr><td data-label="Filter">NOS</td><td data-label="What it does">Emulates a DAC without oversampling, with the least processing. The highest treble is quieter at 44.1 and 48 kHz.</td><td data-label="How it can sound">Warm, smooth and less bright</td></tr>
     </tbody>
   </table>
-  <p>For wired headphones or IEMs, the author recommends <b>NOS</b> with <a href="#channels">Realistic Surround</a>. NOS softens the highest treble, balancing the extra brightness Surround adds at the far left and right. In <a href="#channels">Channels</a>, try <b>120%</b> Stereo Width with <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Without Surround, use Shanling’s default, <b>Low Delay Slow Roll-off</b>.</p>
+  <p>For wired headphones or IEMs, the author recommends <b>NOS</b> with <a href="#channels">Realistic Surround</a>. NOS softens the highest treble, balancing the extra brightness Surround adds at the far left and right. In <a href="#channels">Channels</a>, try <b>115%</b> Stereo Width with <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Without Surround, use Shanling’s default, <b>Low Delay Slow Roll-off</b>.</p>
   <p>The filters work on both headphone jacks and Line Out. They do not change DSD, Bluetooth, USB DACs or AirPlay.</p>
   </div>
 
@@ -1487,7 +1487,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h3 id="sound-shortcuts">Sound shortcuts</h3>
   <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
-  <p>Hold <b>Smart Width</b> on the screen or hold Centre with it selected to change the <a href="#channels">Stereo Width</a>. Turning on Smart Width at 100% or below opens the same slider. If another slider is already open, the panel shows a reminder instead. Try 120%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
+  <p>Hold <b>Smart Width</b> on the screen or hold Centre with it selected to change the <a href="#channels">Stereo Width</a>. Turning on Smart Width at 100% or below opens the same slider. If another slider is already open, the panel shows a reminder instead. Try 115%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>
   <p>Turning off Simple EQ keeps its level while you compare. If you see <b>EQ off. Level may still be reduced</b>, leave the volume where it is and open and close the panel again to retry.</p>
   <p>For a single action, assign one of these shortcuts instead.</p>

@@ -66,7 +66,7 @@ export function listeningDemo() {
   const clock = find('time'), error = find('.demo-error');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let ctx, mix, master, meter, started, frame, last = 0;
-  let mode = 'dry', percent = 120, visible = false;
+  let mode = 'dry', percent = 115, visible = false;
   const bins = new Uint8Array(32);
 
   function level(slider) {
