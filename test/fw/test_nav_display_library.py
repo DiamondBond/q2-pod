@@ -2244,6 +2244,18 @@ def test_full_cover_stays_hidden_and_off_unless_the_theme_names_it(fw, tid, save
     assert not row.visible
 
 
+@pytest.mark.parametrize('gone', ['set aside', 'removed'])
+def test_a_theme_that_is_gone_takes_its_blur_with_it(fw, gone):
+    """A start without the picked theme's copy shows, and saves, the base's own switches."""
+    theme = theme_txt(b'blur on', b'popup blur on')
+    card = ThemeCard(fw, files={PICK: theme, TRY: b'2'} if gone == 'set aside' else {})
+    ui, _, under = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_slate=7, BLUR_4_=2)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER')
+    assert PICK not in card.files and [pod_value(fw, key) for key in keys] == [0, 1, 0, 0]
+    ui.click(button_of(under, 'Blur'))
+    assert writes(fw) == [('BLUR_4_', 3)]
+
+
 @pytest.mark.parametrize('line, mask', [(b'blur on', 7), (b'material glass', 6)])
 def test_full_cover_only_in_split_keeps_the_themes_other_switches(fw, line, mask):
     theme = theme_txt(line, b'coverflow blur on', b'popup blur on', b'full cover off')
