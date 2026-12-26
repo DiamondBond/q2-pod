@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 import sys; sys.path.insert(0, sys.path[0] + '/../tools')  # tools/ first
-from build import FUNCTIONS, ROOT
+from build import FUNCTIONS, ROOT, sha
 from peq import LIBC
 sys.path.insert(0, str(ROOT/'test/fw'))  # the EQ structs, one copy: test/fw/test_peq.py's
 from test_peq import Band, Dsp as DSP, Engine, EqState as State, EQ_OFF, EQ_3, EQ_PEQ, Error, Preset, V2  # noqa: E402
@@ -3311,8 +3311,14 @@ def player_check(tmp):
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
     (root/'etc').mkdir()
-    for wav in (ROOT/'assets/surround').glob('*.wav'):
-        (root/'etc'/wav.name).write_bytes(wav.read_bytes())
+    # JamesDSPRefreshBlob (surround-notice.txt), all four paths interleaved as little-endian
+    # floats before Q2's level trim. room_check compares the player against every one of these taps.
+    for rate, digest in ((44100, '79e16023adce1d6a6dda698c5c0abb781084e38d9b563436ccd7412f0ccb0e25'),
+                         (48000, '8ecde7258b940c933ca5b659bbe4ebc52622a390679d5fb9b2a30a37e1ef0b5e')):
+        wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
+        data = wav.read_bytes()
+        assert sha(data[56:]) == digest, wav
+        (root/'etc'/wav.name).write_bytes(data)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
     sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
