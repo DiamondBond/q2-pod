@@ -4,7 +4,7 @@ import ctypes as C
 import pytest
 
 from conftest import Config, O, key_event, pod_value, rgba
-from test_headset import source
+from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
 from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
@@ -422,8 +422,9 @@ def test_bypassed_channels_explain_why_without_overwriting_the_preset(fw):
 
 
 @pytest.mark.parametrize('playing, why', [('dsd', 'DSD bypasses sound effects'), ('app', 'Play music on the Q2'),
-                                         ('phone', 'Play music on the Q2'), ('flac', None)])
-def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, playing, why):
+                                         ('phone', 'Play music on the Q2'), ('speaker', 'Play music on the Q2'),
+                                         ('flac', None)])
+def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, library, playing, why):
     """Before Mono Audio's own reason, and with nothing saved by a tap."""
     fw.mock('mclGetPlayStatus', lambda *_: 2)
     fw.mock('mclGetOutputWay', lambda *_: 1)
@@ -431,6 +432,7 @@ def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, pl
     if playing == 'app':
         source(fw)
     fw.var('bt__recv_pageflag', C.c_ubyte).value = 2 if playing == 'phone' else 0
+    speaker_on(fw, library).value = playing == 'speaker'
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DYNAMICS=1, SURROUND=1, MONO=int(why is not None))
     assert [p.labels(i)[1] for i in range(4)] == (['Bypassed'] * 4 if why else ['On', 'On', 'Low', 'On'])
     if why:
