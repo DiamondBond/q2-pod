@@ -3036,6 +3036,33 @@ def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
     fw.fn('fx_close', None)()
 
 
+def test_the_track_panel_stands_on_the_plain_page_and_the_blur_returns_with_the_shelf(fw):
+    """Classic's track panel stands on the plain page, as its status bar does: the shelf drawn for the turn has no
+    blur, and the next paint of the settled shelf brings it back."""
+    Config(fw, BLUR_0_=2)
+    shelf = Shelf(fw, n=1, index=0, scoped=0)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    path = art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p))
+    Files(fw, {path: b'cover', '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = Bitmaps(fw, {'file://' + path: (16, 16, rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx, canvas = fw.var('fx', Fx), Canvas(fw)
+    paint = fw.fn('coverflow_paint', None, C.c_void_p, C.c_void_p)
+    paint(shelf.p, canvas.p)
+    blurred = pixels_of(images, fx.frame)[4]
+    fw.var('fl', Flip).panel = 0x6000  # the track panel stands
+    fw.fn('flip_sides', None)()
+    rows = pixels_of(images, fx.frame)
+    assert rows[0] == rows[4] == rows[8] != blurred and fx.blurred == 1
+    fw.var('fl', Flip).panel = 0
+    paint(shelf.p, canvas.p)
+    assert pixels_of(images, fx.frame)[4] == blurred
+    fw.fn('fx_close', None)()
+
+
 def test_cover_flows_blur_follows_the_settled_album_and_the_bar_follows_the_blur(fw, st):
     """docs/internals.md: Cover Flow samples the centre cover when the shelf settles, and holds the last until then."""
     Config(fw, BLUR_0_=2)
