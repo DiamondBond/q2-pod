@@ -1161,6 +1161,39 @@ static void stereo_check(void) {
     *feed_file = *mono_file = 0;
     puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
 }
+/* The white paper's test values (docs/dse/reference.py, its Python version's). A change that moves them makes another
+ * version of the engine. Crossfeed gives them once it has slid on, 20 ms in. */
+static void paper_check(void) {
+    enum { CLICK, STEP, SIDE, LOUD, ROLL };
+    const int wide = WIDTH_SMART | ((width_id(14) + 1) << WIDTH_SHIFT); /* 120% */
+    const struct { int setting, sound; struct { int at; float l, r; } want[3]; } tests[] = {
+        {SMART, CLICK, {{0, 0.62394f, -0.12394f}, {10, -0.00202f, 0.00202f}, {100, -0.00039f, 0.00039f}}},
+        {DYNAMICS_HIGH, STEP, {{0, 0.7f, 0.7f}, {1440, 0.5501f, 0.5501f}, {2000, 0.5f, 0.5f}}},
+        {wide | DYNAMICS_HIGH, SIDE, {{0, 0.7f, -0.06315f}, {100, 0.63584f, 0.00101f}, {2000, 0.5f, 0}}},
+        {wide, LOUD, {{0, 1, 1}, {1, 0.33336f, 0.33336f}, {4799, 0.42231f, 0.42231f}}},
+        {2, CLICK, {{0, 0.40898f, 0.01462f}, {1, -0.0091f, 0.01334f}, {10, -0.00288f, 0.00585f}}},
+        /* reference.py's own: 1 ms hits of 0.6 and then 0.4 over 0.1, 40 ms apart (Dynamics' release) */
+        {DYNAMICS_HIGH, ROLL, {{0, 0.84f, 0.84f}, {1920, 0.47667f, 0.47667f}, {3840, 0.50758f, 0.50758f}}},
+        {FEED_SURROUND, CLICK, {{20, 0.09368f, 0.00018f}, {21, 0.03896f, 0.00111f}, {1000, -0.00114f, 0.0003f}}},
+    };
+    for (unsigned t = 0; t < sizeof tests / sizeof *tests; ++t) {
+        static float a[2 * 4800];
+        stereo_dsp d;
+        int sound = tests[t].sound;
+        stereo_reset(&d, 48000);
+        memset(a, 0, sizeof a);
+        if (tests[t].setting == 2) stereo_run(&d, a, 960, 2);
+        for (int i = 0; i < 4800; ++i) a[2 * i] = sound == CLICK && i ? 0 : 0.5f, a[2 * i + 1] = sound == STEP || sound == LOUD ? 0.5f : 0;
+        if (sound == LOUD) a[0] = a[1] = 1.5f;
+        for (int i = 0; sound == ROLL && i < 4800; ++i) a[2 * i] = a[2 * i + 1] = i < 48 ? 0.6f : i % 1920 < 48 ? 0.4f : 0.1f;
+        stereo_run(&d, a, 4800, tests[t].setting);
+        for (int i = 0; i < 3; ++i) {
+            const float *got = a + 2 * tests[t].want[i].at;
+            assert(fabsf(got[0] - tests[t].want[i].l) < 2e-5f && fabsf(got[1] - tests[t].want[i].r) < 2e-5f);
+        }
+        free(d.room);
+    }
+}
 
 /* WMA and old Monkey's Audio move the position a decoded packet (step blocks) at a time, and a WMA file's starts about
  * 3 s in. Without a seek that changes nothing: through a song, a gapless join and a mix it sounds as it does with the
@@ -2285,6 +2318,7 @@ int main(void) {
     stereo_check();
     packet_check();
     mix_peak_check();
+    paper_check();
     scale = 0x1p24f;
     crossfade_check();
     midmix_check();
