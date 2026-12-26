@@ -1928,11 +1928,73 @@ static void smart_check(int rate) {
         assert(a[2046] == 0.25f);
     }
 }
+static void dynamics_check(int rate) {
+    int n = rate / 50; /* 20 ms */
+    float a[2 * 7680], b[2 * 7680];
+    stereo_dsp d, split;
+    for (int level = 1; level <= 2; ++level) {
+        int setting = level << DYNAMICS_SHIFT;
+        stereo_reset(&d, rate);
+        split = d;
+        /* After a quiet lead-in, a roll of 3 ms hits, the softer ones on the right.
+         * Each should stand out on its own, even across a read ending on its first frame. */
+        for (int beat = -10; beat < 12; ++beat) {
+            int ear = beat & 1;
+            float hit = ear ? 0.35f : 0.5f;
+            for (int i = 0; i < n; ++i) {
+                float v = beat >= 0 && i < 3 * rate / 1000 ? hit : 0.08f;
+                a[2 * i + ear] = v;
+                a[2 * i + !ear] = -0.5f * v;
+            }
+            memcpy(b, a, n * 2 * sizeof(float));
+            stereo_run(&d, a, n, setting);
+            stereo_run(&split, b, 1, setting);
+            stereo_run(&split, b + 2, n - 1, setting);
+            assert(!memcmp(a, b, n * 2 * sizeof(float)));
+            if (beat < 0) continue;
+            assert(a[ear] > hit * (1 + level * 0.12f) && a[ear] == -2 * a[!ear]);
+            assert(a[2 * (n - 1) + ear] == 0.08f);
+        }
+        for (int loud = 0; loud <= 1; ++loud) {
+            stereo_reset(&d, rate);
+            for (int i = 0; i < 2 * n; ++i) b[i] = loud ? 0.8f : 0.1f;
+            for (int block = 0; block < 10; ++block) {
+                memcpy(a, b, n * 2 * sizeof(float));
+                stereo_run(&d, a, n, setting);
+            }
+            if (loud) { /* A hit less than 25% above a loud passage. */
+                a[0] = 0.98f, a[1] = -0.49f;
+                stereo_run(&d, a, 1, setting);
+                assert(a[0] > 0.99f && a[0] <= 1 && a[0] == -2 * a[1]);
+            }
+            /* A 3 ms hit at or above full scale mustn't lift the sound after it. */
+            for (int over = 0; over <= 1; ++over) {
+                for (int i = 0; i < 3 * rate / 1000; ++i)
+                    b[2 * i] = over ? 1.25f : 1.0f, b[2 * i + 1] = -b[2 * i] / 2;
+                memcpy(a, b, n * 2 * sizeof(float));
+                stereo_run(&d, a, n, setting);
+                assert(!memcmp(a, b, n * 2 * sizeof(float)));
+            }
+        }
+        /* A sustained bass note mustn't retrigger the lift at every peak. */
+        stereo_reset(&d, rate);
+        for (int k = 0; k < 16; ++k) {
+            for (int i = 0; i < n; ++i)
+                a[2 * i] = a[2 * i + 1] = 0.98 * sin(2 * M_PI * 20 * (k * n + i) / rate);
+            memcpy(b, a, n * 2 * sizeof(float));
+            stereo_run(&d, a, n, setting);
+            if (k >= 8) assert(!memcmp(a, b, n * 2 * sizeof(float)));
+        }
+    }
+}
 static void shape_check(void) {
     stereo_dsp d;
     float a[4096], b[4096];
     int rates[] = {8000, 44100, 48000, 96000, 192000, 384000};
-    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) smart_check(rates[i]);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        smart_check(rates[i]);
+        dynamics_check(rates[i]);
+    }
     int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {

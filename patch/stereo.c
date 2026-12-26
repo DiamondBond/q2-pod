@@ -9,8 +9,7 @@ void stereo_reset(stereo_dsp *d, int rate) {
      * At 150 Hz the small-angle approximation suffices even at 8 kHz. */
     const float pi = 3.14159265f;
     d->low = (pi * 150) / (rate + pi * 150);
-    d->release = 1 - 20.0f / rate; /* 50 ms */
-    d->follow = 40.0f / rate;      /* 25 ms */
+    d->follow = 40.0f / rate; /* 25 ms */
 }
 
 static void slide(stereo_ramp *r, int choice, float to, int frames) {
@@ -57,28 +56,46 @@ static inline float peak(float l, float r) {
     return l > r ? l : r;
 }
 
-/* Follow a hit at once. Once its body catches up the lift vanishes, even on a loud
- * sustained note. One gain for both ears, at most 20% or 40%, reached once the hit is
- * 2.5 times its body. Never lift by more than the room left below full scale: p * (2 - p)
- * can't pass 1, and a louder hit still comes out louder. */
+/* Use the squared crest factor to shorten the envelopes on percussive passages.
+ * A separate peak for this comparison keeps the fast release going through the gap
+ * before the next hit. A steady sine (peak squared / mean square = 2) stays slow. */
 static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
         float l = sample(a[0]), r = sample(a[1]), top = peak(l, r);
         float amount = advance(&h->dynamics);
         if (!amount) {
-            h->peak = h->body = 0;
+            h->peak = h->body = h->hit = h->power = h->peak_power = 0;
             break;
         }
         if (top < 0.001f) top = 0.001f; /* don't lift a noise floor */
-        h->peak *= d->release;
+        if (top > 1) top = 1;
+        float power = top * top;
+        h->power += (power - h->power) * d->follow;
+        h->peak_power += (power - h->peak_power) * d->follow;
+        if (power > h->peak_power) h->peak_power = power;
+        float fast = 0;
+        if (h->peak_power > 2.5f * h->power)
+            fast = h->peak_power >= 4.5f * h->power ? 1 : (h->peak_power / h->power - 2.5f) * 0.5f;
+
+        /* Above half scale, cap both the rise needed and the fall between bass peaks.
+         * A small attack can then stand out on a loud master without lifting every cycle. */
+        float fall = 0.5f * (h->peak > 0.5f ? 0.5f : h->peak);
+        h->peak -= (fall + fast * (4 * h->peak - fall)) * d->follow;
         if (top > h->peak) h->peak = top;
-        h->body += (h->peak - h->body) * d->follow;
         if (h->body < 0.001f) h->body = 0.001f;
-        float rise = h->peak - 1.25f * h->body;
-        if (rise > 0 && h->peak < 1) {
-            float room = 1 - h->peak, lift = 2 * rise / h->peak;
-            lift = (amount < room ? amount : room) * (lift < 1 ? lift : 1);
+        float edge = h->body + 0.25f * (h->body > 0.5f ? 0.5f : h->body);
+        h->body += (h->peak - h->body) * ((1 + fast) * d->follow);
+
+        /* Keep the tightest headroom until the attack ends. A full-scale hit mustn't
+         * lift its own decay. For a peak p the output is at most p * (2 - p) <= 1. */
+        if (h->peak <= edge)
+            h->hit = 0;
+        else {
+            if (h->peak > h->hit) h->hit = h->peak;
+            float lift = amount;
+            if (h->peak < 2 * edge) lift *= 2 * (h->peak - edge) / h->peak;
+            if (lift > 1 - h->hit) lift = 1 - h->hit;
             l *= 1 + lift;
             r *= 1 + lift;
         }
