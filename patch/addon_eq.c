@@ -14,7 +14,8 @@
  * ponytail: each change saves PEQ_ACTIVE on the data partition, fsynced, as the page's Apply does,
  * since the player reads only that file: at most once an ADDON_POLL_MS for each app, so a phone's
  * drag of a minute writes it 120 times. A RAM-only preview would need the player to read another
- * file. */
+ * file.
+ * "dsp get" and "dsp set" (the caps word "dsp") share the file and its answers: dsp_request. */
 #include "navigation.h"
 
 #define EQ_SEQ 24 /* a seq's bytes and its line end */
