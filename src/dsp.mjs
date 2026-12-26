@@ -7,7 +7,9 @@ export function headphoneMix(ctx, source, impulse, output) {
   room.normalize = false;
   room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
   const trim = ctx.createGain();
-  trim.gain.value = 44100 / 48000;
+  // Match the 2 dB of headroom in surround.c and keep the original level-matched.
+  const headroom = .7943;
+  trim.gain.value = headroom * 44100 / 48000;
   source.connect(room).connect(trim).connect(wet).connect(output);
 
   // stereo.c: high-pass the extra side signal at 150 Hz, then add it to L and
@@ -32,7 +34,7 @@ export function headphoneMix(ctx, source, impulse, output) {
     // so its K-weighted energy grows with the square of the width ratio.
     const ratio = mode === 'wide' ? percent / 100 : 1;
     const gain = 1 / Math.sqrt(1 + .07726847 * (ratio * ratio - 1));
-    const levels = [mode === 'dry' ? .89116 : 0, mode === 'dry' ? 0 : gain, gain * (ratio - 1) / 2];
+    const levels = [mode === 'dry' ? headroom * .89116 : 0, mode === 'dry' ? 0 : gain, gain * (ratio - 1) / 2];
     [dry, wet, width].forEach(({gain}, i) => {
       if (first) gain.value = levels[i];
       else gain.setTargetAtTime(levels[i], now, .005);
