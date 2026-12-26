@@ -3030,6 +3030,7 @@ static int swipe(void *ctx, event_t *event) {
  * so a key would replace it. */
 static void search_box(int field) {
     keep_sel();
+    if (!pg.act && !pg.paging) req_cancel(); /* a live level's: its rows would take the box down */
     pg.field = field;
     widget_destroy_children(pg.page), pg.view = 0; /* the box alone */
     pg.edit = edit_create(pg.page);
