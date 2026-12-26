@@ -482,6 +482,32 @@ class TestQueueTables(faults.NoRoom):
         assert faults.failed(fw) and not player.s.active
         assert live.value == before
 
+    def test_a_restore_with_no_room_for_its_orders_leaves_the_shuffle_playing_and_can_be_tried_again(self, fw, saved):
+        """Restore Previous Queue takes its memory before it lets go of the queue playing (docs/internals.md, Queue menu)."""
+        load = lambda q, at, kind, *_: saved.ringnav_load(q, at, kind)
+        state = lambda: (saved.mcl.pos, list(saved.deques[saved.handle]), saved.s.shuffle, saved.s.repeat, saved.order(), saved.cycle(),
+                         saved.seen(), saved.history(), saved.pending())
+        fw.mock('mclGetPlayStatus', lambda *_: 2)
+        fw.mock('stock_load_trampoline', saved.stock_load)
+        fw.mock('stock_player_start_trampoline', load)
+        back, waits = fw.fn('playback_restore_previous', C.c_int), fw.fn('playback_has_previous', C.c_int)
+        full_queue(saved)
+        saved.sec = 21
+        first = state()
+        fw.fn('playback_pick_begin', None)()
+        load(saved.deques.new(saved.albums(3, 4)), 2, LIBRARY)
+        fw.fn('playback_pick_end', None)()
+        assert saved.set(0, 3) == 1
+        saved.run(2)
+        second, held = state(), faults.held(fw)
+
+        faults.arm(fw, calloc_from=4 * 4096)  # the history, the largest of the tables
+        assert not back() and faults.failed(fw) == 1
+        assert waits() and state() == second and faults.held(fw) == held
+        faults.arm(fw)
+        assert back() and not waits()
+        assert state() == first and fw.calls('mclSetStartSeekTime')[-1][1][0] == 21
+
 
 @pytest.mark.parametrize('folder', [0, 1])
 def test_shuffle_groups_reuses_track_ranks_across_draws(fw, player, folder):
