@@ -1244,35 +1244,15 @@ LABELS = tuple((k.encode(), o.encode(), n.encode()) for k, o, n in (
     ('scan_startscan', 'Scanning', 'Scan')))  # Scan specified folders' button; wifi_scan keeps its "Scanning"
 
 # Wi-Fi transfer's web page (stock thttpd on :8888): in English, an Upload Folder button, and a folder,
-# picked or dropped, keeps its tree: each file's folders are made with stock's create (a plain mkdir) before
-# it goes, as stock's upload only moves a file into an existing folder. The formats Q2 Pod's pages read, and videos and books, are allowed too.
-MKDIR_JS = r'''// Each folder of a folder upload is made once per batch, parents first; stock's create is a plain mkdir,
-// so a folder that exists fails harmlessly and a real failure shows as its files' upload error.
-// ponytail: the stock CGIs run mkdir and mv through system() in double quotes, so a name with " ` or $
-// can't be uploaded (plain files too); replacing the CGIs would lift it.
-var _made = {};
-function _mkdir(path, base) {
-  if (path == base)
-    return $.Deferred().resolve();
-  if (!_made[path]) {
-    var made = $.Deferred();
-    _mkdir(path.replace(/[^\/]*\/$/, ""), base).always(function() {
-      $.ajax({url: 'create', type: 'POST', data: {path: path.slice(0, -1)}, dataType: 'json'})
-        .always(function() { made.resolve(); });
-    });
-    _made[path] = made;
-  }
-  return _made[path];
-}
-
-function _showError('''
+# picked or dropped, keeps its tree: each file names its folder, and q2cgi's upload makes it and its parents.
+# The formats Q2 Pod's pages read, and videos and books, are allowed too.
 WEB = {
   'usr/share/web/index.html': [
     ('山灵音乐', 'Shanling Q2'),
     ('<meta charset="utf-8">', '<meta charset="utf-8"><script>if(top!==self){stop();document.documentElement.remove()}</script>'),
     ('支持音频格式:ISO,DFF,DSF,APE,FLAC,AIF,AIFF,WAV,M4A,AAC,MP2,AC3,DTS,MP3,OGG,WMA,CUE,M3U,M3U8<br/>图片格式:PNG,JPG,JPEG<br/>歌词格式:LRC<br/>固件升级包:BIN',
      'Audio: ISO, DFF, DSF, APE, FLAC, AIF, AIFF, WAV, M4A, M4B, AAC, MP2, AC3, DTS, MP3, OGG, WMA, CUE, M3U, M3U8<br/>'
-     'Pictures: PNG, JPG, JPEG<br/>Lyrics: LRC<br/>Videos: MP4, M4V, MKV, WEBM, AVI, MOV, MPG, MPEG, WMV, FLV, TS, M2TS, 3GP, OGV<br/>Books: TXT, EPUB, MOBI, PRC<br/>Firmware: BIN'),
+     'Pictures: PNG, JPG, JPEG<br/>Lyrics: LRC<br/>Videos: MP4, M4V, MKV, WEBM, AVI, MOV, MPG, MPEG, WMV, FLV, TS, M2TS, 3GP, OGV<br/>Books: TXT, EPUB, MOBI, PRC'),
     ('''上传文件
           <input id="fileupload" type="file" name="files[]" multiple>
         </button>''', '''Upload Files
@@ -1283,10 +1263,10 @@ WEB = {
           <input id="folderupload" type="file" name="files[]" multiple webkitdirectory>
         </button>'''),
     ('创建文件夹', 'New Folder'), ('返回上一级', 'Up'), ('正在进行文件上传', 'Uploading'), ('新建文件夹', 'New Folder'),
-    ('请输入要创建的文件夹的名称:', 'Folder name:'), ('取消', 'Cancel'), ('移动项目', 'Move'), ('请输入此项的新位置:', 'New location:')],
+    ('请输入要创建的文件夹的名称:', 'Folder name:'), ('取消', 'Cancel'), ('移动项目', 'Move'), ('请输入此项的新位置:', 'New location:'),
+    ('<p class="edit">', '<p>')],  # stock's click-to-rename posts to a `move` neither stock nor q2cgi has
   'usr/share/web/js/index.js': [
     ('"LRC","BIN"];', '"LRC","BIN","M4B","MP4","M4V","MKV","WEBM","AVI","MOV","MPG","MPEG","WMV","FLV","TS","M2TS","3GP","OGV","TXT","EPUB","MOBI","PRC"];'),
-    ('function _showError(', MKDIR_JS),
     ('''  $("#upload-file").click(function(event) {
     $("#fileupload").click();
   });
@@ -1299,10 +1279,6 @@ WEB = {
 '''),
     ('$("#fileupload").click(function(event) {', '$("#fileupload, #folderupload").click(function(event) {'),
     ('    dropZone: $(document),', '    fileInput: $("#fileupload, #folderupload"),\n    dropZone: $(document),'),
-    ('''      $(".uploading").hide();''', '''      if (!$("#uploads").children().length) {  // rows still waiting on their folders keep it up
-        $(".uploading").hide();
-        _made = {};
-      }'''),
     ('''      var file = data.files[0];
       if(_isValidFileType(file.name)) {
         data.formData = {
@@ -1310,11 +1286,7 @@ WEB = {
         };
         data.context = $(tmpl("template-uploads", {
           path: _path + file.name
-        })).appendTo("#uploads");
-        var jqXHR = data.submit();
-        data.context.find("button").click(function(event) {
-          jqXHR.abort();
-        });''', '''      var file = data.files[0];
+        })).appendTo("#uploads");''', '''      var file = data.files[0];
       // a dropped folder's files carry relativePath ("Album/CD1/"), a picked one's webkitRelativePath ("Album/CD1/01.flac")
       var dir = _path + (file.relativePath || (file.webkitRelativePath || "").replace(/[^\\/]*$/, ""));
       if (dir != _path && file.name.charAt(0) == ".")
@@ -1325,16 +1297,7 @@ WEB = {
         };
         data.context = $(tmpl("template-uploads", {
           path: dir + file.name
-        })).appendTo("#uploads");
-        $(".uploading").show();  // before its upload starts: it may wait on its folders
-        var jqXHR = null;
-        _mkdir(dir, _path).always(function() {
-          if (data.context.parent().length)  // not cancelled while its folder was made
-            jqXHR = data.submit();
-        });
-        data.context.find("button").click(function(event) {
-          if (jqXHR) jqXHR.abort(); else data.context.remove();
-        });'''),
+        })).appendTo("#uploads");'''),
     ('"无法获取列表内容 - \\""', '"Can\'t list \\""'),
     ('"无法创建\\"" + name + "\\"到\\""', '"Can\'t create \\"" + name + "\\" in \\""'), ('"无法移动\\""', '"Can\'t move \\""'), ('"\\"到\\""', '"\\" to \\""'),
     ('"无效的命名 - \'\'"', '"Invalid name - \'\'"'), ('"你确定要删除吗?"', '"Delete this item?"'),
