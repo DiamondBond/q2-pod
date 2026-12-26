@@ -1236,9 +1236,10 @@ def test_startup_screen_without_a_pick_requires_a_visible_picture_or_clip(fw, na
 
 
 @pytest.mark.parametrize('folder', [True, False])
-@pytest.mark.parametrize('name, files', [('sky.jpg', picture('a')), ('wave.mp4', copied('a'))])
-def test_default_is_still_available_after_removing_the_startup_file(fw, folder, name, files):
-    start = Startup(fw, [], {BOOT_PICK: b'a\n' + name.encode(), **files})
+@pytest.mark.parametrize('slot', ['a', 'b'])
+@pytest.mark.parametrize('name, files', [('sky.jpg', picture), ('wave.mp4', copied)])
+def test_default_is_still_available_after_removing_the_startup_file(fw, folder, slot, name, files):
+    start = Startup(fw, [], {BOOT_PICK: f'{slot}\n{name}'.encode(), **files(slot)})
     if not folder:
         fw.mock('fw_opendir', lambda *_: 0)
     ui = Ui(fw)
