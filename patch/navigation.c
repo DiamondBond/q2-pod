@@ -2573,10 +2573,9 @@ const char *style_key(char *key, const char *state, const char *name) {
  * Final colours, USB's eject and UI load
  **************************************************************************************************/
 
-/* A label's final ink, 0xAARRGGBB in its first n states, stored as what Light Mode's style hook
- * turns into it, so stored for this half: on a card page, whose flip is no inverse of itself, as
- * it is, which the style hook passes by (_final_n). text_inks writes it again when the half
- * changes. */
+/* A label's final ink, 0xAARRGGBB in its first n states. Card pages and glass controls
+ * use the resolved colour directly, even without a card background. The style hook skips
+ * those states (_final_n). Elsewhere store the half's input to the Light Mode flip. */
 const char *const ink_state[] = { "normal",
                                   "pressed",
                                   "over",
@@ -2594,7 +2593,8 @@ const char *const ink_state[] = { "normal",
                                   "changed" };
 void text_ink(widget_t *w, unsigned color, int n) {
     char key[STYLE_KEY];
-    unsigned c = color & 0xffffffu, ink = st.card_page ? c : flip_if(ipod_light(), c);
+    unsigned c = color & 0xffffffu;
+    unsigned ink = st.card_page || card_theme_glass() ? c : flip_if(ipod_light(), c);
     ink = (RGBA(ink) & 0xffffffu) | (color & 0xff000000u);
     widget_set_prop_int(w, "_final", (int)color);
     widget_set_prop_int(w, "_final_n", n);
@@ -3072,8 +3072,8 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
         return color;
     }
     if (st.paint_w && name && tk_str_end_with(name, "text_color")) {
-        if (st.card_page && widget_get_prop_int(st.paint_w, "_final_n", 0))
-            return color;         /* text_ink's final: a card page's flip is no inverse of itself */
+        if ((st.card_page || card_theme_glass()) && widget_get_prop_int(st.paint_w, "_final_n", 0))
+            return color;         /* text_ink already resolved this half's colour */
         if (kb_key(st.paint_w)) { /* kb_paint_key draws it */
             *color &= 0xffffff;
             return color;

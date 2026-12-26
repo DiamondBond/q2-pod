@@ -55,6 +55,8 @@ static struct {
     widget_t *view; /* main list's scroll view */
     int content;    /* height of its shown rows only */
     int pin;        /* home.stream holds PIN_APPS, PIN_GAMES or 0 for Streaming */
+    /* CUE tracks can share the same native image. */
+    unsigned caption_pos;
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), pinned_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_pinned_open(void *, event_t *), home_lib_on(void),
@@ -1140,7 +1142,13 @@ void coverflow_home_art(widget_t *top) {
         key = hash_bytes(key, (const unsigned char *)&pos, sizeof pos); /* shared CUE path */
     }
     int same_paper = home.paper == paper;
-    if (key == home.key && same_paper) return;
+    int new_track = pos != home.caption_pos;
+    home.caption_pos = pos;
+    if (key == home.key && same_paper) {
+        if (new_track && card_theme_glass() && pane_covers())
+            rearm(&home.pane_timer, pane_after, 0);
+        return;
+    }
     home.key = key;
     unsigned held = cover == player && name && *name ? album : 0;
     if (!cover && !type && home.tw && held && held == home.album && same_paper) goto retained;

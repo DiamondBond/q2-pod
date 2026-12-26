@@ -52,7 +52,7 @@ class Home(C.Structure):
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
-                ('view', C.c_void_p), ('content', C.c_int), ('pin', C.c_int)]
+                ('view', C.c_void_p), ('content', C.c_int), ('pin', C.c_int), ('caption_pos', C.c_uint)]
 
 
 class Row(C.Structure):

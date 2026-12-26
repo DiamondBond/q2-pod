@@ -1490,11 +1490,17 @@ def test_a_pair_leaves_light_mode_open_for_off_on_and_auto(fw, card, clock, sche
     assert writes(fw) == [('LIGHT', 1), ('LIGHT', 2), ('LIGHT', 0)]
 
 
-def test_centred_glass_labels_follow_auto_from_settings_and_the_clock(fw, card, clock, st):
+@pytest.mark.parametrize('paired', [False, True])
+def test_centred_glass_labels_follow_auto_from_settings_and_the_clock(fw, card, clock, st, paired):
     strings(fw)
     fw.mock('stock_systemset_trampoline', lambda *_: 0)
-    card.files[PICK] = DARK.replace(b'end\n', b'material glass\ncolor muted #b4bbcb\nend\n')
-    card.files[PAIR] = LIGHT.replace(b'end\n', b'color muted #45331c\nend\n')
+    if paired:
+        card.files[PICK] = DARK.replace(b'end\n', b'material glass\ncolor muted #b4bbcb\nend\n')
+        card.files[PAIR] = LIGHT.replace(b'end\n', b'color muted #45331c\nend\n')
+        day, night = 0x45331c, 0xb4bbcb
+    else:
+        card.files[PICK] = theme_file(b'name Ink', b'base compact', b'material glass')
+        day, night = 0x6e6e73, 0x98989d  # the base's quiet colours without a card page
     clock['hour'] = 22
     ui = Ui(fw)
     win = ui.window('playing_page')
@@ -1506,17 +1512,21 @@ def test_centred_glass_labels_follow_auto_from_settings_and_the_clock(fw, card, 
     fw.fn('np_centred_open', None, C.c_void_p)(win.addr)
     fw.fn('np_theme', None)()
 
-    def inks():
-        return {w.props['style:' + state + ':text_color'] & 0xffffffff
-                for w in labels for state in ('normal', 'disable')}
+    def check(ink):
+        for label in labels:
+            st('paint_w', C.c_void_p).value = label.addr
+            for state in ('normal', 'disable'):
+                stored = label.props['style:' + state + ':text_color']
+                assert style_color(fw, stored, b'text_color') == rgba(ink)
+        st('paint_w', C.c_void_p).value = None
 
-    assert inks() == {rgba(0x45331c)}
+    check(day)
     ui.click(button_of(page.view(), 'Light Mode'))
     ui.click(button_of(page.view(), 'Light Mode'))  # On to Auto, already night
-    assert inks() == {rgba(0xb4bbcb)}
-    for hour, ink in [(7, 0x45331c), (19, 0xb4bbcb)]:
+    check(night)
+    for hour, ink in [(7, day), (19, night)]:
         fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
-        assert inks() == {rgba(ink)}
+        check(ink)
 
 
 @pytest.mark.parametrize('partner', [None, DARK[:-5], DARK.replace(b'compact', b'modern'), DARK.replace(b'slate', b'other'),

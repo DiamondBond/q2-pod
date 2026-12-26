@@ -114,6 +114,28 @@ def test_split_native_cover_keeps_its_proportions_and_clips_before_the_captions(
     assert [(x + r[0], y + r[1]) for _, r, _ in canvas.texts] == [(217, 206), (217, 229)]
 
 
+def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_image(fw, card, mcl):
+    picked(fw, card, {}, lines=GLASS + (b'blur off',), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    s.ui.fire(s.home.repaint)
+    s.ui.dirty.clear()
+    # The second CUE track shares the file, album, artist and cover stamp.
+    C.memmove(s.recs[1].p + O['REC_PATH'], s.recs[0].p + O['REC_PATH'], C.sizeof(C.c_void_p))
+    mcl.pos = 1
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Second\0', 7)
+    assert s.paint() == [] and s.home.pane_timer
+    s.ui.fire(s.home.pane_timer)
+    assert s.ui.dirty == [cover.pane_rect(fw, s.h)]
+    assert s.paint() == [] and not s.home.pane_timer
+    canvas = cover.Canvas(fw)
+    fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
+    assert [text for text, _, _ in canvas.texts] == ['Second', 'Art']
+
+
 def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st):
     card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #ffffff',
                                  b'color text #112233', b'color muted #45331c')
