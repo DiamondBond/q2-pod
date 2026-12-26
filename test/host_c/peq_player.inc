@@ -1649,6 +1649,26 @@ static void cast_check(void) {
         feed_play(&a, buf, n += 1024, CAST_RATE);
         for (unsigned j = 0; j < 2048; ++j) assert(fabsf(buf[j]) <= 1);
     }
+    active(0, 6); /* nor may the EQ's peaks: its limiter holds them at full scale too, not at the volume's room */
+    *feed_file = 0;
+    a.uninit(&a);
+    track(&a, CAST_RATE);
+    for (int i = 0; i < 20; ++i) {
+        for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = buf[2 * j + 1] = 0.9f * sinf(6.2831853f * 1000 / CAST_RATE * (n + j));
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+        float top = 0;
+        for (unsigned j = 0; j < 2048; ++j) top = fmaxf(top, fabsf(buf[j]));
+        assert(top <= 1 && top > 0.99f);
+    }
+    unlink(PEQ_ACTIVE);
+    for (int i = 0; i < 100; ++i) { /* the limiter's release */
+        memset(buf, 0, sizeof buf);
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+    }
+    a.uninit(&a);
+    track(&a, CAST_RATE);
     peq_volume = 1;
     *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
     for (int i = 0; i < 20; ++i) {
@@ -1712,6 +1732,28 @@ static void cast_check(void) {
         assert(level >= 8192 - 2 && level <= 8192 + 2);
     }
     a.uninit(&a);
+    /* A speaker gets the crossfade as the jack does: while the last second is held only what is put out, at the song's own
+     * speed, then the two songs mixed, and no jump between them. */
+    unsigned jumps = 0;
+    t->mute = 0, t->volume = -1;
+    xfade_view(1000);
+    peq_length = 10;
+    for (int next = 0; next < 2; ++next) {
+        track(&a, CAST_RATE);
+        for (n = 0; n < (next ? 1u : 10u) * CAST_RATE;) {
+            for (int i = 0; i < 2048; ++i) buf[i] = next ? 0 : 0.25f;
+            t->want = CAST_CLOCK(now_ns());
+            seq = t->seq;
+            k = feed_play(&a, buf, n += 1024, CAST_RATE);
+            if (n == 1024 && !next) jumps = t->jumps;
+            assert(t->seq == seq + k && t->jumps == jumps);
+            for (unsigned i = 0; i < k; ++i) assert(abs(t->ring[(seq + i) & (CAST_RING - 1)][0] - (int)lrintf(buf[2 * i] * 32768)) <= 1);
+            assert(!next || n > 30000 || buf[0] > 0.1f);
+        }
+        a.uninit(&a);
+    }
+    t->mute = 1;
+    xfade_view(0);
     cast_song_check(t);
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the filter keeps its map: the app gone */
     munmap(t, sizeof *t);
