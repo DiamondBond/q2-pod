@@ -1162,6 +1162,15 @@ def test_only_the_visible_split_cover_moves_the_clock_to_the_right(fw, st, ui):
     home.win, home.art, home.blur = window(ui, 'home_page'), bar.slot, 1
     bar_title(fw, bar, home.win)
     assert ui.box(bar.clock)[0] >= 187 and ui.prop(bar.clock, b'style:disable:text_align_h') == b'right'
+    x = ui.box(bar.clock)[0]
+    ui.run_all('bar_repaint')
+    ui.shown[bar.wifi] = 1
+    bar.sync()
+    bar_title(fw, bar, home.win)
+    assert ui.box(bar.clock)[0] < x and len(ui.due('bar_repaint')) == 1
+    ui.run_all('bar_repaint')
+    bar_title(fw, bar, home.win)
+    assert not ui.due('bar_repaint')
     home.blur = None
     bar_title(fw, bar, home.win)
     assert ui.box(bar.clock)[0] == 150 and ui.prop(bar.clock, b'style:disable:text_align_h') == b'center'

@@ -178,7 +178,10 @@ void bar_rate_room(int used) { rb.used = used; }
 int bar_clock_end(int split) {
     widget_t *slot = st.bar_slot, *row = split && slot ? P(slot, W_PARENT) : (void *)0;
     int end = row ? I(row, W_X) + I(slot, W_X) + I(slot, W_W) - rb.used - STATUS_GAP : 0;
-    rb.clock_end = end >= HOME_SPLIT_W + 48 ? end : 0;
+    if (end < HOME_SPLIT_W + 48) end = 0;
+    /* An icon can move the clock during a paint clipped to the icon's old box. */
+    if (end != rb.clock_end) bar_background_changed();
+    rb.clock_end = end;
     return rb.clock_end;
 }
 
