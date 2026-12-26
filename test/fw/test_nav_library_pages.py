@@ -3983,6 +3983,21 @@ def test_shuffle_plays_the_decade_s_songs_shuffled(fw, ui, song, mcl):
     assert [c[1][:2] for c in fw.calls('config_playmode')] == [(2, 1)]  # Shuffle Songs: stock's Shuffle mode saved
 
 
+def test_shuffle_plays_a_decade_whose_first_song_is_off_the_card(fw, ui, song, mcl):
+    songs = [song(b'/m/%d.flac' % i, id_=i) for i in (5, 9, 1)]
+    Library(fw, ui, songs)
+    gone = {b'/m/9.flac'}
+    fw.mock('fw_access', lambda p, *_: -1 if C.string_at(p) in gone else 0)
+    db, page = era_decade(fw, ui)
+    db.albums = [(b'2',), (b'3',)]
+    ui.click(page, 1)
+    (queue, _, cls), = ui.played
+    assert queue == songs[1:] and cls == LIBRARY and not ui.toasts
+    gone.add(b'/m/1.flac')  # none left
+    ui.click(page, 1)
+    assert len(ui.played) == 1 and ui.toasts == ['Storage unavailable']
+
+
 def test_shuffle_s_query_groups_only_the_names_dated_in_the_decade(fw, ui):
     """Shuffle's song query narrows its grouping as the decade's page does, finds the songs grouping every song finds,
     and keeps to the Library's music, its scope token expanded, in both its grouping and its rows: an audiobook and an
