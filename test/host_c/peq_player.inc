@@ -10,7 +10,6 @@ char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
 int peq_length;      /* {media-info}'s whole seconds */
-int peq_s16_out;     /* what plays is rounded to 16 bits after the filter */
 float peq_volume = 1; /* a software volume after the filter */
 int sought;          /* mp3_filter's: this block is the first since a seek */
 static unsigned clock_reads;
@@ -1689,28 +1688,16 @@ static void cast_check(void) {
     peq_pts = -1;
 }
 
-/* An output of 16 bits (peq_player.c dithered): whole steps play as they are, and what falls between two
- * averages out to where it was, which rounding alone doesn't. A wider output gets every sample as it is. */
+/* The 16-bit converter's rounding (peq_player.c s16, tools/peq.py PCM16): whole steps play as they are, what falls
+ * between two averages out to where it was, which rounding alone doesn't, and full scale is held. */
+short s16(float x);
 static void s16_check(void) {
-    float buf[2 * 1024], keep[2 * 1024];
-    af_instance a;
-    unsigned n = 0;
-    unlink(PEQ_ACTIVE); /* bypass */
-    track(&a, 44100);
-    for (int wide = 0; wide < 2; ++wide) {
-        peq_s16_out = !wide;
-        for (int i = 0; i < 2048; ++i) keep[i] = buf[i] = (float)(32 * (i - 1024)) / 32768;
-        feed_play(&a, buf, n += 1024, 44100);
-        assert(!memcmp(buf, keep, sizeof buf));
-        for (int i = 0; i < 2048; ++i) keep[i] = buf[i] = 100.25f / 32768;
-        feed_play(&a, buf, n += 1024, 44100);
-        assert((memcmp(buf, keep, sizeof buf) == 0) == wide);
-        double sum = 0;
-        for (int i = 0; i < 2048; ++i) sum += lrintf(buf[i] * 32768);
-        assert(wide || fabs(sum / 2048 - 100.25) < 0.05);
-    }
-    peq_s16_out = 0;
-    a.uninit(&a);
+    for (int i = -32768; i < 32768; ++i) assert(s16(i / 32768.0f) == i);
+    double sum = 0;
+    for (int i = 0; i < 65536; ++i) sum += s16(100.25f / 32768);
+    assert(fabs(sum / 65536 - 100.25) < 0.02);
+    for (int i = 0; i < 4096; ++i) assert(s16(0.99999f) >= 32766 && s16(-0.99999f) <= -32766);
+    assert(s16(1.5f) == 32767 && s16(-1.5f) == -32768 && !s16(__builtin_nanf("")));
 }
 
 /* The EQ's limiter (peq_player.c eq_limit): a boosted tone stays under full scale with its shape and both

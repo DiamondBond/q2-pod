@@ -525,7 +525,8 @@ for name, mode, way, rate, eq in [('gain.mp3', 2, 1, 48000, False), ('gain.flac'
     repeat, _ = mixed(name, mode, 100, [full] * 3, way, rate, eq)
     assert any(ref) and repeat == ref, (name, mode, way, rate, eq)
     _, steps = mixed(name, mode, 45, [full, low, full], way, rate, eq)
-    assert steps[1::2] == loud[1::2], (name, mode, way, rate, eq)
+    for x, y in zip(steps[1::2], loud[1::2]):  # each play's own dither, under 1.5 of 16 bits either way
+        assert len(x) == len(y) and max(abs(v - w) for v, w in zip(x, y)) <= 3 << 8 * x.itemsize - 16, (name, mode, way, rate, eq)
     for i in (0, 2): assert 0.08 < sample_peak(steps[i]) / sample_peak(loud[i]) < 0.10, (name, mode, way, rate, eq, i)
 
 # The EQ's limiter (peq_player.c eq_limit): the tone, half of full scale, passes it 9 dB up. It comes out a sine just under
@@ -559,6 +560,9 @@ for part, pair in zip(on[1:], [(1, 0), (0, 1), (0, 0), (0.55, 0.05), (0.05, 0.55
     for c, want in enumerate(pair):
         got = sample_peak(part[c::2])
         assert (abs(got / album - want) < 0.01 if want else got == 0), (pair, c, got)
+# Stock's integer volume was silent at 1 and the same at 2 and 3: the filter takes floats (tools/peq.py VOLUME_FLOAT).
+_, low = mixed('gain.mp3', 0, 100, [(n, n) for n in (1, 2, 3)])
+for n, part in enumerate(low[1:], 1): assert abs(sample_peak(part) / sample_peak(low[0]) - n * 0.002) < 0.0002, (n, sample_peak(part))
 print('Software volume, repeated and switched: ReplayGain and EQ keep float, the balance and mute hold, plain 24-bit returns intact.')
 
 ROUTES = (1, None), (1, 96000), (2, None)  # Bluetooth at AAC's and SBC's 48 kHz, at LDAC's 96 kHz; a USB DAC

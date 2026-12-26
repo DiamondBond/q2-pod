@@ -198,8 +198,7 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
 /* clang-format on */
 #ifdef PEQ_HOST
 extern double peq_pts;
-extern int peq_length, peq_next_flag, peq_s16_out;
-static int s16_out(void) { return peq_s16_out; }
+extern int peq_length, peq_next_flag;
 extern float peq_volume;
 static float volume_after(const af_instance *af) { return peq_volume; }
 static double decoded(void) { return peq_pts; }
@@ -216,7 +215,6 @@ static double decoded(void) {
 #define LENGTH (*(volatile int *)0xb122c4u)
 #define NEXT_FLAG (*(volatile int *)0xb122acu)
 #define STOP_FLAG (*(volatile int *)0xb122b0u)
-static int s16_out(void); /* what plays is rounded to 16 bits after this filter */
 static float volume_after(const af_instance *af); /* a software volume's gain after it, else 1 */
 #endif
 static struct {
@@ -453,7 +451,9 @@ static float dithered(float x) {
     return v;
 }
 
-static short s16(float x) {
+/* Also the rounding in stock's float to 16-bit converter (tools/peq.py PCM16), after any software
+ * volume: rounding alone distorts what is quiet. */
+short s16(float x) {
     if (!__builtin_isfinite(x)) return 0;
     float v = dithered(x);
     return v >= 32767.0f ? 32767 : v <= -32768.0f ? -32768 : (short)(v + (v >= 0 ? 0.5f : -0.5f));
@@ -640,11 +640,7 @@ static af_data *play(af_instance *af, af_data *data) {
         eq_limit(data->audio, frames, data->nch, data->rate, volume_after(af), eq);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
-        if (mute)
-            memset(data->audio, 0, (unsigned)data->len);
-        else if (s16_out()) /* stock's converter only rounds, which distorts what is quiet */
-            for (float *a = data->audio, *end = a + frames * data->nch; a < end; ++a)
-                *a = dithered(*a) * 0x1p-15f;
+        if (mute) memset(data->audio, 0, (unsigned)data->len);
     } else if (!s->dsp.channels) {
         if (feed_carry_id) feed_adopt(s); /* discard any pending stereo history across DSD */
         xf.len = xf.total =
@@ -861,8 +857,6 @@ int rs_open(af_instance *af) {
 #define ALSA_PCM (*(void *volatile *)0xb22980u)
 #define AO_RATE (*(volatile int *)0xafb5e0u)
 #define AO_FORMAT (*(volatile int *)0xafb5e8u)
-/* The output is 16-bit, or Bluetooth's resampler, which takes 16-bit samples, is in the chain. */
-static int s16_out(void) { return (AO_FORMAT >> 3 & 3) == 1 || rs_last; }
 #define PCM_STATE ((int (*)(void *))0xadcdb0u)
 #define PCM_PREPARED 2 /* SND_PCM_STATE_* */
 #define PCM_RUNNING 3

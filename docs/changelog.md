@@ -12,6 +12,7 @@
   - With **Gapless** off, or when the next song is slow to load, **EQ**, **Crossfeed** and **Realistic Surround** no longer carry the last song’s sound into its start.
   - **Realistic Surround** keeps low notes closer to the centre. Instruments panned left and right sound more evenly balanced.
   - Bluetooth keeps the highest treble. On 48 kHz headphones, songs at 44.1 kHz (most music) lost 3 dB at 18 kHz and 9 dB at 20 kHz. Now they lose nothing at 18 kHz and 1 dB at 20 kHz.
+  - On Bluetooth with **Control Device Volume** off, and on USB DACs without their own volume control, every volume step now changes the level. Volume 1 was silent, and from 2 to 49 only every second step did anything. Quiet passages are cleaner at low volume, and 24-bit songs keep their full detail on a 24-bit USB DAC.
   - Quiet passages stay cleaner when **EQ** or another effect changes a 16-bit song. With every effect off, 16-bit songs play exactly as before.
   - **EQ** no longer clips loud songs. A peak that a preset pushes past full volume is turned down for a moment instead, even with a preset that only cuts or a **Preamp** set by hand. Everything else plays as before.
   - **Auto preamp** leaves room for narrow peaks between overlapping EQ bands and near a shelf filter’s corner, even when the shelf cuts the bass or treble.

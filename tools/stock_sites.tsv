@@ -797,6 +797,9 @@ hciplayer	0x439a90	0x4	ao_alsa_init	`sw $3, 0x17c($fp)`, after "hw:1,0"; tools/p
 hciplayer	0x439b8c	0x4	ao_alsa_init	the only call to ao_alsa_init, after "hw:1,0"; patch/peq_player.c OUTPUT_WAY
 hciplayer	0x439d44	0x4	ao_alsa_reset	the only call to ao_alsa_init; patch/peq_player.c OUTPUT_WAY
 hciplayer	0x43b47c	0x4	ao_alsa_play	the only call to snd_pcm_writei; patch/peq_player.c ao_write, tools/peq.py DAC_RELEASE
+hciplayer	0x4521a0	0x4	sub_452104	the only call to lrintf; tools/peq.py PCM16
+hciplayer	0x4521a4	0x4	sub_452104	`mul.s $f12, $f12, $f20`, the delay slot of the only call to lrintf; tools/peq.py PCM16_SCALE
+hciplayer	0x45ca24	0x4	sub_45c88c	`beqz $3, +9 words`; tools/peq.py VOLUME_FLOAT
 hciplayer	0x46c674	0x4	sacd_iso_fill	`sw $3, 0x22b4($2)` (1st of 2 such); patch/peq_player.c PROBE_OPEN_RA, patch/peq_player.c STOP_STORE, tools/peq.py STOP_FILL
 hciplayer	0x479030	0x4	demux_sacd_iso_open	`lui $2, 0xb1` (11th of 14 such), before the only call to scarletbook_output_destroy, after "dsf"; tools/peq.py STOP_SITES
 hciplayer	0x479040	0x4	demux_sacd_iso_open	`lui $2, 0xb1` (12th of 14 such), before the only call to scarletbook_output_destroy, after "dsf"; tools/peq.py STOP_NOPS
