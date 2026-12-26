@@ -1363,6 +1363,36 @@ static void lift_check(void) {
     puts("PEQ night listening: each level, one lift across tracks, Crossfade after it");
 }
 
+/* Night Listening hears a song after the EQ and the stereo effects, so a hit that they raise is still held at -10 dBFS. */
+static void lift_last_check(void) {
+    static float out[2048], want[2048];
+    int setting = 2 | SMART | DYNAMICS_HIGH;
+    peq_preset p = active(-3, 6);
+    peq_dsp eq;
+    stereo_dsp stereo;
+    night_dsp lift = {0};
+    af_instance a;
+    clock_skew += 31; /* carries on nothing */
+    peq_length = 1000;
+    *feed_file = setting, *lift_file = 2;
+    peq_reset(&eq, 48000, 2, &p);
+    stereo_reset(&stereo, 48000);
+    track(&a, 48000);
+    for (unsigned n = 0; n < 230 * 1024;) {
+        float level = n < 200 * 1024 ? 0.01f : 0.25f;
+        for (int i = 0; i < 1024; ++i, ++n) out[2 * i] = level * sinf(0.13f * n), out[2 * i + 1] = level * cosf(0.1f * n);
+        memcpy(want, out, sizeof out);
+        peq_process(&eq, want, 1024);
+        stereo_run(&stereo, want, 1024, setting);
+        night_run(&lift, want, 1024, 2, 48000, 2);
+        feed_play(&a, out, n, 48000);
+        assert(!memcmp(out, want, sizeof out));
+    }
+    a.uninit(&a);
+    *feed_file = *lift_file = 0;
+    unlink(PEQ_ACTIVE);
+    peq_length = peq_pts = clock_skew = 0;
+}
 /* Two identical loud tracks would overload halfway through. Preserve the pan
  * and get back to unity at the end of the mix, even within a short block. */
 static void mix_peak_check(void) {
@@ -2470,6 +2500,7 @@ int main(void) {
     assert(!af.data && !af.setup);
     lift_check();
     feed_check(); /* before mono_check, which unlinks the Mono file the player has mapped */
+    lift_last_check();
     stereo_check();
     packet_check();
     mix_peak_check();
