@@ -2750,6 +2750,12 @@ def test_a_long_name_is_cut_and_not_matched(fw):
     assert not any(s.startswith(b'select count') for s in sql.log)
 
 
+def test_a_long_name_cut_inside_a_character_ends_on_a_whole_one(fw):
+    """A name of 40 Cyrillic letters is 80 bytes: cut at 63, its 32nd letter would be half a letter in the file."""
+    made, sql = create(fw, ('я' * 40).encode())
+    assert made == 0 and any(b"(0,'" + 'я'.encode() * 31 + b"'," in s for s in sql.log)
+
+
 def test_no_name_is_playlist_and_its_id(fw):
     made, sql = create(fw, b'', (0,))
     assert made == 1 and any(b"(1,'Playlist1'" in s for s in sql.log)
