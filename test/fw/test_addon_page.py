@@ -990,6 +990,27 @@ def test_a_live_level_waits_for_a_slow_answer_and_asks_nothing_while_its_box_is_
     assert p.pg.edit == box and p.req.id == asked
 
 
+@pytest.mark.parametrize('how', ['search icon', 'field row'])
+def test_a_search_box_opened_while_a_live_refresh_is_out_keeps_its_page(fw, how):
+    p = live(fw, [SEARCH, USER, *rows_of(0, 1)])  # the search row is the title bar's icon, so USER is row 0
+    p.world.ms += 2000
+    p.tick()
+    assert p.req.running == 1
+    if how == 'search icon':
+        tap_find(p)
+    else:
+        box = edit_box(fw)
+        p.click(0)
+        assert p.pg.edit == box and p.pg.field == 1
+    assert p.pg.edit and p.req.running == 0  # the refresh is cancelled: its reply would take the box down
+    fw.fn('addon__search_left', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.pg.view and not p.pg.edit
+    p.world.ms += 2000
+    p.tick()
+    assert p.request().endswith(b'\tmenu\n')  # the live level asks again once its box has closed
+
+
 def test_a_refresh_with_the_same_rows_draws_nothing(fw):
     p = live(fw, rows_of(0, 2))
     drawn = len(fw.calls('list_item_create'))
