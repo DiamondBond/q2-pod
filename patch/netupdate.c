@@ -883,7 +883,7 @@ static int update(void) {
             state = NU_CARD;
         else if (!err && code == (have ? 206 : 200))
             break;
-        else if (!err && !have)
+        else if (!err && code == 404)
             state = NU_MISSING;
         else {
             /* A reply that wasn't the range asked for (curl's RANGE_ERROR, or no 206) left the
@@ -1579,7 +1579,12 @@ static int install(int i) {
     sh.stage = 1;
     int err = fetch_on(0, url, f, 0, 0, &code, &sh.cancel, 0), bad = ferror(f);
     bad = fclose(f) || bad;
-    r = sh.cancel ? SH_CANCELLED : bad ? SH_CARD : err ? SH_NET : code != 200 ? SH_MISSING : SH_OK;
+    r = sh.cancel     ? SH_CANCELLED
+        : bad         ? SH_CARD
+        : err         ? SH_NET
+        : code == 404 ? SH_MISSING
+        : code != 200 ? SH_BUSY
+                      : SH_OK;
     if (!r) sh.stage = 2;
     if (!r && *want)
         r = !netupdate_sha256(part, got, &n) ? SH_CARD

@@ -2578,6 +2578,7 @@ def test_a_download_finished_off_the_page_waits_for_the_card_update(fw):
     (replies(api=(0, 200, None, github(NEWER.decode(), ('update.tar', len(BODY))))), 'No update for this build'),  # no digest
     (replies(asset=(0, 404, None, b'Not Found')), 'No update for this build'),
     (replies(asset=(28, 0, None)), "Can't reach GitHub"),  # timed out, each try
+    (replies(asset=(0, 503, None, b'')), "Can't reach GitHub"),  # a server error is tried again, not 'no update'
     (replies(asset=(0, 200, None, BODY[:-1] + b'!')), 'The download was damaged, try again'),
 ])
 def test_each_ending_says_why_and_keeps_the_old_tar(fw, answers, said):
@@ -3715,6 +3716,7 @@ ROOM = 64 << 20  # left free beyond what a download or an unpack needs
     (dict(api=(7, 0, None)), "Can't reach GitHub"),
     (dict(zip=(0, 404, None, b'Not Found')), 'No update for this build'),
     (dict(zip=(28, 200, None, b'PK partial')), "Can't reach GitHub"),
+    (dict(zip=(0, 503, None, b'')), 'GitHub is busy, try later'),
     (dict(files={'INSTALL.txt': b'x', 'other/q2-foo': b'y'}), 'The download is not a usable app'),
     (dict(files={**FOO, '.foo/../x': b'up'}), 'The download is not a usable app'),
     (dict(unpack=1), "Can't write to the card"),
