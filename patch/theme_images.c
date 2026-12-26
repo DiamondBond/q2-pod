@@ -156,6 +156,10 @@ static void mark_image(const scheme_t *sc, const char *name, unsigned mark, void
     int premul = *(unsigned short *)((char *)bitmap + 0xc) & BITMAP_PREMULTI;
     unsigned tint[2] = { mark, mark }, lo = 255, stride = bitmap_get_line_length(bitmap);
     int knob = card_theme_knob(sc, name, tint);
+    if (knob && card_theme_glass() &&
+        named_in("switch_on.png\0switch_off.png\0", name + STOCK_XX) &&
+        glass_switch(bitmap, one, o, !tk_strcmp(name + STOCK_XX, "switch_on.png"), tint))
+        return;
     for (int pass = !knob; pass < 2; ++pass)
         for (int y = 0; y < I(bitmap, 4); ++y)
             for (unsigned char *p = one + y * stride, *end = p + 4 * I(bitmap, 0); p < end;
@@ -455,7 +459,12 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
      * size. */
     if (T->art_placeholder && s && !*s && format < 4 && named_in("list_folder\0list_song\0", name))
         shrink_centred(bitmap, T->art_placeholder, at[format][3]);
-    if (card_theme_glass() && s && !*s && format < 4 && named_in("switch_on\0switch_off\0", name))
-        glass_switch(bitmap, at[format][3], !tk_strcmp(name, "switch_on"));
+    if (card_theme_glass() && s && !*s && format < 4 && named_in("switch_on\0switch_off\0", name)) {
+        data = bitmap_lock_buffer_for_write(bitmap);
+        if (data) {
+            glass_switch(bitmap, data, at[format], !tk_strcmp(name, "switch_on"), 0);
+            bitmap_unlock_buffer(bitmap);
+        }
+    }
     return stock_image_trampoline(manager, name, bitmap);
 }

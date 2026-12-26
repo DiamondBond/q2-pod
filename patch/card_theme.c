@@ -383,9 +383,14 @@ void card_theme_accent_pick(int i) {
 /* Both palettes are fitted at startup, each in its own half of flat_ink and flat_quiet.
  * Changing the active half needs no file access or widget layout. */
 void card_theme_light(void) {
-    if (!alt_page) return;
-    st.card_page = 1 + (st.light == 2 ? st.light_day : st.light);
-    theme_pictures_pair(st.card_page == alt_page);
+    if (alt_page) {
+        st.card_page = 1 + (st.light == 2 ? st.light_day : st.light);
+        theme_pictures_pair(st.card_page == alt_page);
+    }
+    if (ct.glass && st.settings_read) {
+        np_centred_inks();
+        coverflow_inks();
+    }
 }
 
 /* Read the partner before the pick. The pick's parse clears all the widget, motion and slide

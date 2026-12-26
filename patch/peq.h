@@ -1267,7 +1267,7 @@ void netupdate_poll(void);             /* power_poll: a newer release told on Ho
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_home_layout(void);      /* coverflow_home.c: Home laid out for its HOME and rows */
 void ringnav_sort_key(char *s);        /* name_sort.c: a name made to sort without its article */
-void coverflow_sort_step(void), coverflow_refresh_art(void);
+void coverflow_sort_step(void), coverflow_refresh_art(void), coverflow_inks(void);
 void coverflow_card_away(void); /* coverflow.c: USB storage ends its art build */
 void coverflow_clean_end(void); /* coverflow_art.c: a clean end mid-build strikes no album */
 /* Playlists as Cover Flow: coverflow.c's covers of lists (p_deque_playlist), 0 when it has none,

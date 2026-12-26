@@ -4,11 +4,13 @@ import struct
 
 import pytest
 
+import test_coverflow as cover
 from conftest import O, pod_value, rgba
-from test_card_theme import DST, INDEX, card, parse, start, theme_file  # noqa: F401 (fixture)
+from test_card_theme import DST, INDEX, PAIR, card, parse, start, theme_file  # noqa: F401 (fixture)
+from test_card_theme_colors import STOCK_XX
 from test_coverflow import Bitmaps, screen_pixels
-from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, world  # noqa: F401 (fixtures)
-from test_nav_painters import g
+from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, style_color, world  # noqa: F401 (fixtures)
+from test_nav_painters import g, mix
 from test_nav_playing import KEY_NEXT, STOP, Now, State, Ui, clock, press, scrub
 from test_reduce_motion import switch
 from test_theme_motion import Np, PAUSED, Rows
@@ -51,27 +53,82 @@ def test_blur_defaults_keep_the_last_line_unless_saved(fw, card, nl, saved, expe
     assert tuple(pod_value(fw, k) for k in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')) == expected
 
 
+@pytest.mark.parametrize('selected', [False, True])
 @pytest.mark.parametrize('on', [False, True])
 @pytest.mark.parametrize('fmt', [1, 2, 3, 4])
 @pytest.mark.parametrize('flags', [0, O['BITMAP_PREMULTI']])
-def test_compact_switch_has_a_round_thumb_in_the_same_image_box(fw, card, bitmaps, on, fmt, flags):
-    picked(fw, card, {}, lines=GLASS)
+def test_compact_switch_has_a_round_thumb_in_the_same_image_box(fw, card, bitmaps, selected, on, fmt, flags):
+    picked(fw, card, {}, lines=GLASS + (b'color select #161513', b'color select-text #f3efe6'))
     name = b'switch_on' if on else b'switch_off'
     track = px(0xFF1448 if on else 0x777777)
-    swatch = bitmaps(fw, [[track]], fmt=fmt, flags=flags)
-    image_add(fw, name, swatch)  # the accent mapping alone, outside the 50 px box
+    if selected:
+        name = STOCK_XX.encode() + name + b'.png'
+        thumb = 0x161513
+        mapped = px(0xf3efe6 if on else mix(0xf3efe6, thumb, 1, 2))
+    else:
+        swatch = bitmaps(fw, [[track]], fmt=fmt, flags=flags)
+        image_add(fw, name, swatch)  # the accent mapping alone, outside the 50 px box
+        mapped, thumb = swatch.get(0, 0), 0xffffff
     bm = bitmaps(fw, fill(50, 50, track), fmt=fmt, flags=flags | 1)
     image_add(fw, name, bm)
     assert bm.flags == flags and bm.padding() == {b'\x5a' * 8}
     rows = bm.rows()
-    assert rows == rows[::-1] and rows[25][12 if on else 37] == swatch.get(0, 0)
+    assert rows == rows[::-1] and rows[25][12 if on else 37] == mapped
     assert sum(bool(p[3]) for p in rows[25]) == 40
     assert sum(bool(row[25][3]) for row in rows) == 20
     cx = 35 if on else 15
-    assert rows[24][cx] == px(0xffffff)
+    assert rows[24][cx] == px(thumb)
     assert rows[24][cx - 8:cx + 8] == [row[cx] for row in rows[17:33]]
     if flags:
         assert all(max(p[:3]) <= p[3] for row in rows for p in row)
+
+
+@pytest.mark.parametrize('w,h', [(360, 240), (240, 360), (240, 240)])
+@pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
+def test_split_native_cover_keeps_its_proportions_and_clips_before_the_captions(fw, card, mcl, w, h, blur):
+    picked(fw, card, {}, lines=GLASS + (blur,), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    fw.mock('bitmap_create_ex', lambda *_: 0)  # Blur on but no frame available
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (w, h, cover.rgba(w, h, lambda x, y: (50, 50, 50, 255)))
+    s.play(0)
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(C.addressof(info) + O['ID3_TITLE'], b'Song\0', 5)
+    s.write(cover.JPEG)
+    s.paint()
+    x, y, width, height = cover.rect(s.h.art)
+    assert bool(fw.calls('bitmap_create_ex')) == (blur == b'blur on')
+    assert not s.home.blur and min(width, height) == 128 and width * h == height * w
+    y += 320 - fw.fn('client_h', C.c_int)()
+    assert (x + width // 2, y + height // 2) == (281, 130)
+    canvas = cover.Canvas(fw)
+    struct.pack_into('<ii', canvas.raw, 0, x, y)
+    old = (C.c_int * 4)(0, 0, 375, 320)
+    clips = []
+    fw.mock('canvas_get_clip_rect', lambda c, out, *_: C.memmove(out, old, 16) and 0)
+    fw.mock('canvas_set_clip_rect', lambda c, r, *_: clips.append(cover.rect(r)))
+    clip = fw.fn('coverflow_home_clip', None, C.c_void_p, C.c_void_p, C.c_int)
+    clip(s.h.art, canvas.p, 1)
+    assert clips[-1] == (217, 66, 128, 128)
+    clip(s.h.art, canvas.p, 0)
+    assert clips[-1] == tuple(old)
+    assert [(x + r[0], y + r[1]) for _, r, _ in canvas.texts] == [(217, 206), (217, 229)]
+
+
+def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st):
+    card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #ffffff',
+                                 b'color text #112233', b'color muted #45331c')
+    picked(fw, card, {}, lines=GLASS + (b'color muted #B4BBCB', b'pair day'), LIGHT=2)
+    _, ui, c, _ = cover.captions(fw, INDEX['compact'])
+    c.page = ui.make(ui.wm, 'window')
+    c.body = ui.make(c.page, 'view')
+    fw.fn('coverflow__covers', None, C.c_int)(0)
+    for hour, title, artist in [(19, 0xf7f9ff, 0xb4bbcb), (7, 0x112233, 0x45331c)]:
+        fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
+        for label, ink in [(c.name, title), (c.artist, artist)]:
+            st('paint_w', C.c_void_p).value = label
+            stored = ui[label].props['style:normal:text_color']
+            assert style_color(fw, stored, b'text_color') == rgba(ink)
+            assert ui[label].props['_final_n'] == 1
 
 
 def bounds(canvas):

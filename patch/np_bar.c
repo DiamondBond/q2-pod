@@ -436,6 +436,16 @@ void paint_rows_bar(canvas_t *canvas, int x, int y, int w, int h, int fill_w) {
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
+/* Resolve the muted colour again when Auto changes the palette under an open page. */
+void np_centred_inks(void) {
+    if (!np_centred()) return;
+    unsigned ink = 0xff000000u | flat_quiet[ipod_light()];
+    widget_t *artist = widget_lookup(st.np_win, "scrlabel_artist", 1);
+    if (st.np_elapsed) text_ink(st.np_elapsed, ink, INK_BUTTON);
+    if (st.np_remain) text_ink(st.np_remain, ink, INK_BUTTON);
+    if (artist) text_ink(artist, ink, INK_BUTTON);
+}
+
 /* The Theme's progress bar over the asset's (Minimal's square 4px line): its np_bar, Modern's
  * NP_BAR_CLASSIC capsule or Classic's NP_BAR_IPOD (paint_scrubber draws it), Centred's
  * NP_BAR_MINIMAL line in every theme, and stock's play-state
@@ -454,13 +464,9 @@ void np_theme(void) {
     if (st.np_slider) widget_set_prop_int(st.np_slider, "bar_size", h);
     if (glyph) widget_set_opacity(glyph, card_rules_art_hidden() ? 0 : T->np_state_op);
     if (np_centred() && card_theme_glass()) {
-        widget_t *labels[] = { st.np_elapsed, st.np_remain,
-                               widget_lookup(st.np_win, "scrlabel_artist", 1) };
-        for (unsigned i = 0; i < 3; ++i) {
-            if (!labels[i]) continue;
-            if (i < 2) face_states(labels[i], "default", 16);
-            text_ink(labels[i], 0xff000000 | flat_quiet[ipod_light()], INK_BUTTON);
-        }
+        if (st.np_elapsed) face_states(st.np_elapsed, "default", 16);
+        if (st.np_remain) face_states(st.np_remain, "default", 16);
+        np_centred_inks();
     }
     /* Minimal: the album is paint_caps' capitals. */
     if (st.np_album) widget_set_opacity(st.np_album, T->np_album_op);

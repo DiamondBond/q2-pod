@@ -19,18 +19,20 @@ static unsigned coverage(int radius, int x, int y) {
     return (unsigned)clamp_step(0, 255, (d * d - dx * dx - dy * dy) * 32 / radius);
 }
 
-/* Resizing stock's switch also flattens its thumb. Keep the mapped track
- * colour and the 50 px image box, but draw a 40 × 20 capsule and a round
- * 16 px thumb once, as the manager caches the image. */
-void glass_switch(void *bitmap, int alpha, int on) {
-    if (I(bitmap, 0) != 50 || I(bitmap, 4) != 50) return;
+/* Draw a 40 × 20 capsule and round 16 px thumb in stock's 50 px image box.
+ * The selected row supplies both colours. Otherwise sample the mapped track. */
+int glass_switch(void *bitmap, unsigned char *data, const unsigned char *o, int on,
+                 const unsigned *tint) {
+    if (I(bitmap, 0) != 50 || I(bitmap, 4) != 50) return 0;
     unsigned stride = bitmap_get_line_length(bitmap);
-    unsigned char *data = bitmap_lock_buffer_for_write(bitmap);
-    if (!data) return;
     unsigned short *flags = (unsigned short *)((char *)bitmap + 0xc);
     int premul = *flags & BITMAP_PREMULTI;
-    unsigned char track[4];
-    memcpy(track, data + 25 * stride + 4 * (on ? 12 : 37), 4);
+    unsigned char track[3], thumb[3];
+    const unsigned char *sample = data + 25 * stride + 4 * (on ? 12 : 37);
+    for (int c = 0; c < 3; ++c) {
+        track[c] = tint ? (unsigned char)(tint[0] >> (16 - 8 * c)) : sample[o[c]];
+        thumb[c] = tint ? (unsigned char)(tint[1] >> (16 - 8 * c)) : 255;
+    }
     for (int y = 0; y < 50; ++y) memset(data + y * stride, 0, 50 * 4);
     for (int y = 0; y < 20; ++y) {
         unsigned char *p = data + (15 + y) * stride + 5 * 4;
@@ -40,15 +42,16 @@ void glass_switch(void *bitmap, int alpha, int on) {
             if (!a) continue;
             int u = x - (on ? 22 : 2);
             unsigned k = coverage(8, u < 8 ? u : 15 - u, dy - 2);
-            for (int c = 0; c < 4; ++c) {
-                unsigned v = track[c] + (255 - track[c]) * k / 255;
+            p[o[3]] = (unsigned char)a;
+            for (int c = 0; c < 3; ++c) {
+                unsigned v = (track[c] * (255 - k) + thumb[c] * k) / 255;
                 if (premul) v = v * a / 255;
-                p[c] = (unsigned char)(c == alpha ? a : v);
+                p[o[c]] = (unsigned char)v;
             }
         }
     }
     *flags &= ~1u;
-    bitmap_unlock_buffer(bitmap);
+    return 1;
 }
 
 static void face_row(canvas_t *canvas, const rect_t *r, int radius, int i, unsigned c) {

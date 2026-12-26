@@ -1490,6 +1490,35 @@ def test_a_pair_leaves_light_mode_open_for_off_on_and_auto(fw, card, clock, sche
     assert writes(fw) == [('LIGHT', 1), ('LIGHT', 2), ('LIGHT', 0)]
 
 
+def test_centred_glass_labels_follow_auto_from_settings_and_the_clock(fw, card, clock, st):
+    strings(fw)
+    fw.mock('stock_systemset_trampoline', lambda *_: 0)
+    card.files[PICK] = DARK.replace(b'end\n', b'material glass\ncolor muted #b4bbcb\nend\n')
+    card.files[PAIR] = LIGHT.replace(b'end\n', b'color muted #45331c\nend\n')
+    clock['hour'] = 22
+    ui = Ui(fw)
+    win = ui.window('playing_page')
+    labels = [ui.add('label', win, name=k) for k in ('label_playtime', 'label_ipod_remain', 'scrlabel_artist')]
+    page = appearance(fw, ui, THEME=str(INDEX['compact']).encode(), THEME_ID=b'ink', NPCENTRED=b'1', LIGHT=b'1')
+    for key, w in zip(('np_win', 'np_elapsed', 'np_remain'), (win, *labels[:2])):
+        st(key, C.c_void_p).value = w.addr
+    st('np_open_layout').value = 1
+    fw.fn('np_centred_open', None, C.c_void_p)(win.addr)
+    fw.fn('np_theme', None)()
+
+    def inks():
+        return {w.props['style:' + state + ':text_color'] & 0xffffffff
+                for w in labels for state in ('normal', 'disable')}
+
+    assert inks() == {rgba(0x45331c)}
+    ui.click(button_of(page.view(), 'Light Mode'))
+    ui.click(button_of(page.view(), 'Light Mode'))  # On to Auto, already night
+    assert inks() == {rgba(0xb4bbcb)}
+    for hour, ink in [(7, 0x45331c), (19, 0xb4bbcb)]:
+        fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
+        assert inks() == {rgba(ink)}
+
+
 @pytest.mark.parametrize('partner', [None, DARK[:-5], DARK.replace(b'compact', b'modern'), DARK.replace(b'slate', b'other'),
                                      DARK.replace(b'121212', b'ffffff'), DARK.replace(b'color bg', b'unused')])
 def test_a_missing_or_incompatible_partner_leaves_the_pick_fixed(fw, picks, partner, scheme_at):

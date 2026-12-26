@@ -576,7 +576,8 @@ int glass_contact(widget_t *w);
 int glass_touch(widget_t *w, canvas_t *canvas, const rect_t *r, int radius, int down);
 void glass_track(canvas_t *canvas, const rect_t *r, int part, unsigned on);
 void glass_thumb(canvas_t *canvas, const rect_t *track, int part, unsigned on);
-void glass_switch(void *bitmap, int alpha, int on);
+int glass_switch(void *bitmap, unsigned char *data, const unsigned char *o, int on,
+                 const unsigned *tint);
 void glass_progress(widget_t *w, canvas_t *canvas, int part);
 unsigned glass_tick(widget_t *top, unsigned now);
 
@@ -658,6 +659,7 @@ void slider_fill(widget_t *slider, unsigned color);
 void slider_clear(widget_t *slider);
 void slider_knobless(widget_t *slider);
 void np_theme(void);
+void np_centred_inks(void);
 void paint_scrubber(widget_t *w, canvas_t *canvas);
 /* One row of final colour, its alpha the row's. Inline: the round boxes' edges call it a pixel at a
  * time, and an exported call passes w on the stack. */

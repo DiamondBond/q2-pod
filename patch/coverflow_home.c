@@ -201,9 +201,10 @@ static int home_drift(const void *unused) {
     return 8; /* RET_REPEAT */
 }
 
-/* A w x h image's size just covering the panel at its proportions; unknown sizes fill it. */
+/* Fit the panel or its foreground square at the image's proportions. */
 static void home_fit(unsigned w, unsigned h, int *fw, int *fh) {
     int pw = HOME_PW, ph = client_h();
+    if (card_theme_glass()) pw = ph = HOME_COVER;
     *fw = pw, *fh = ph;
     if (w && h && w <= 8192 && h <= 8192) {
         if ((unsigned)pw * h > (unsigned)ph * w)
@@ -474,18 +475,20 @@ static void home_render(unsigned *d, int pitch, int u, int v) {
     }
 }
 
+/* The foreground square in the coordinates of the panel or the fitted native image. */
+static rect_t home_cover(void) {
+    return (rect_t){ HOME_SPLIT_W + HOME_COVER_X - I(home.art, W_X),
+                     HOME_COVER_Y - (320 - client_h()) - I(home.art, W_Y), HOME_COVER, HOME_COVER };
+}
+
 /* The pan's frame over the art (its image is empty), rendered again only once the pan moved. */
 static void home_paint(canvas_t *canvas) {
     if (home.blur || card_theme_glass()) {
-        int x = home.blur ? HOME_COVER_X : 0;
-        int top = home.blur ? HOME_COVER_Y - (320 - client_h()) : 0;
-        int y = top + HOME_COVER + 12;
+        rect_t art = home_cover();
+        int y = art.y + HOME_COVER + 12;
         if (home.blur) blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
         int glass = card_theme_glass();
-        if (glass && !ipod_square_art()) {
-            rect_t art = { x, top, HOME_COVER, HOME_COVER };
-            glass_art(canvas, home.blur, &art, 1);
-        }
+        if (glass && !ipod_square_art()) glass_art(canvas, home.blur, &art, 1);
         unsigned pos, n;
         void *track = queue_now(&pos, &n);
         for (int i = 0; i < 2; ++i) {
@@ -501,7 +504,7 @@ static void home_paint(canvas_t *canvas) {
                 width = (int)canvas_measure_text(canvas, text, len);
             }
             text[len] = 0;
-            int box[4] = { x, y + 23 * i, width, 24 };
+            int box[4] = { art.x, y + 23 * i, width, 24 };
             unsigned ink =
                 glass ? 0xff000000u | (i ? flat_quiet[ipod_light()] : scheme()->ink)
                       : (i ? 0xd0000000u : 0xff000000u) | (ipod_light() ? 0x111215 : 0xffffff);
@@ -1179,9 +1182,7 @@ void coverflow_home_art(widget_t *top) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
         int shown = pans == 0 && image_show(home.art, src, size);
-        if (shown && card_theme_glass())
-            fw = fh = HOME_COVER;
-        else if (!shown && (theme()->home_pane[ipod_light()].n || card_theme_glass())) {
+        if (!shown && (theme()->home_pane[ipod_light()].n || card_theme_glass())) {
             image_base_set_image(home.art, ""); /* home_pane_paint draws it, the whole panel */
             home.pane = 1;
         } else {
@@ -1192,8 +1193,9 @@ void coverflow_home_art(widget_t *top) {
             home_fit(size[0], size[1], &fw, &fh);
         }
     }
-    int y =
-        card_theme_glass() && !home.pane && !home.blur ? HOME_COVER_Y - (320 - ch) : (ch - fh) / 2;
+    int y = card_theme_glass() && !home.pane && !home.blur
+                ? HOME_COVER_Y - (320 - ch) - (fh - HOME_COVER) / 2
+                : (ch - fh) / 2;
     widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, y, fw, fh);
     rearm(&home.repaint, home_repaint, 0);
     return;
@@ -1213,7 +1215,12 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
     if (!w ||
         (w != home.art && w != home.list && w != home.sets && w != home.lib && w != home.stream))
         return;
+    int native = w == home.art && !home.blur && pane_covers() && card_theme_glass();
     if (!begin) {
+        if (native && home.clipped) { /* the captions sit below the crop */
+            canvas_set_clip_rect(canvas, home.clip);
+            home.clipped = 0;
+        }
         int covers = pane_covers();
         if (w == home.art && covers && (home.tw || card_theme_glass())) home_paint(canvas);
         /* The art's box is the image's fit, so the panel's edge and rows are measured from it. */
@@ -1233,9 +1240,15 @@ void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
     if (w == home.list && home.view) I(home.view, VIEW_CONTENT_H) = home.content;
     int clip[4], art = w == home.art, x = HOME_SPLIT_W,
                  pane = widget_get_visible(home.art) ? x : 375;
-    clip_within(canvas, home.clip, clip, I(canvas, CANVAS_X) - I(w, W_X) + (art ? x : 0),
-                I(canvas, CANVAS_Y) - I(w, W_Y) + (art ? 0 : I(w, W_Y)), art ? 375 - x : pane,
-                art ? client_h() : I(w, W_H));
+    if (native) {
+        rect_t r = home_cover();
+        clip_within(canvas, home.clip, clip, I(canvas, CANVAS_X) + r.x, I(canvas, CANVAS_Y) + r.y,
+                    r.w, r.h);
+    } else {
+        clip_within(canvas, home.clip, clip, I(canvas, CANVAS_X) - I(w, W_X) + (art ? x : 0),
+                    I(canvas, CANVAS_Y) - I(w, W_Y) + (art ? 0 : I(w, W_Y)), art ? 375 - x : pane,
+                    art ? client_h() : I(w, W_H));
+    }
     canvas_set_clip_rect(canvas, clip);
     home.clipped = 1;
 }
