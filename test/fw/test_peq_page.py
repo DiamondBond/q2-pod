@@ -2840,7 +2840,7 @@ def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_chan
 @pytest.mark.parametrize('body', [
     b'get width=105', b'set', b'set ', b'set smart=on smart=off', b'set width=55 width=55',
     b'set smart=on gain=high', b'set width=105 volume=5', b'set dynamics=medium', b'set crossfeed=1',
-    b'set smart=yes', b'set surround=paused', b'set surround=paused crossfeed=off', b'set surround=',
+    b'set smart=yes', b'set gain=105', b'set smart=on foo=125', b'set surround=paused', b'set surround=paused crossfeed=off', b'set surround=',
     b'set width=45', b'set width=151', b'set width=155', b'set width=101', b'set width=-55', b'set width=+55', b'set width=055', b'set width=105%',
     b'set width=4294967401', b'set width=105\0more', b'set smart=on\noff', b'set smart=on\n\n',
 ])
@@ -2870,6 +2870,8 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert not p.config and shared['/tmp/q2crossfeed'] == 7 << 3
     assert ask(fw, p.card, b'b\ndsp set dynamics=low').startswith(b'b ok\ndsp width=110 smart=off dynamics=low ')
     assert p.config == [('Q2POD', 'DYNAMICS', 1)]
+    xf(fw).ctx = 0  # Crossfade's slider: another setting's
+    assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
 def test_a_seq_is_acted_on_once_after_demo_restarts_too(fw):
