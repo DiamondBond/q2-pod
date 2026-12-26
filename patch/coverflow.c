@@ -891,7 +891,8 @@ int coverflow_count(unsigned gen) {
                                                                          : -1;
 }
 static void load_albums(unsigned t0) {
-    int on_sort = cf.on_sort, held = cf.held_id; /* taken whatever this load shows */
+    /* taken whatever this load shows; no card to centre once Show Action Covers is turned off */
+    int on_sort = cf.on_sort && CARDS, held = cf.held_id;
     cf.on_sort = cf.held_id = 0;
     if (cf.resort && !cf.scoped) { /* Sort changed: its order read again */
         cf.resort = cf.sort_read = 0;

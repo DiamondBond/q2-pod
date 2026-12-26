@@ -20,10 +20,13 @@ enum { ARTIST_ALBUMS = 1, RATED_ALBUMS, ALBUM_TRACKS, PLAYLISTS, APP_COVERS }; /
 #define FAVS_CARD (cf.favs && !cf.appearing) /* the artist's Favourites card */
 /* after the albums: an artist's Also Appears On… and All Albums (two or more), the rated albums'
  * Sort; none after the library's, whose Sort and Refresh are Cover Flow settings' Sort and Refresh
- * Cover Flow (coverflow_sort_step, coverflow_refresh_art), nor after the playlists or an app's */
+ * Cover Flow (coverflow_sort_step, coverflow_refresh_art), nor after the playlists or an app's, nor
+ * anywhere with Show Action Covers off */
 #define CARDS                                                                                      \
-    (cf.scoped == ARTIST_ALBUMS ? ALSO_CARD + FAVS_CARD + (deque_size(cf.albums) > 1)              \
-                                : cf.scoped && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS)
+    (!pod_value(POD_CF_CARDS) ? 0                                                                  \
+     : cf.scoped == ARTIST_ALBUMS                                                                  \
+         ? ALSO_CARD + FAVS_CARD + (deque_size(cf.albums) > 1)                                     \
+         : cf.scoped && cf.scoped != PLAYLISTS && cf.scoped != APP_COVERS)
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
 typedef struct {

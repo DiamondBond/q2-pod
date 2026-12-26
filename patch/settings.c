@@ -294,6 +294,8 @@ static int cf_art_log __attribute__((section(".scratch")));
 /* Cover Flow's Hide Duplicate Albums and Hide Duplicate Songs (CFDUPALBUMS, CFDUPSONGS):
  * coverflow_albums.c album_copies and coverflow_cover_tracks. */
 static int cf_dups[2] __attribute__((section(".scratch")));
+/* Cover Flow's Show Action Covers (CFCARDS): coverflow.h CARDS. */
+static int cf_cards __attribute__((section(".scratch")));
 /* Tags & Sorting's Split Artists and Split Genres (SPLITARTISTS, SPLITGENRES): tag_split.c. */
 static int split_on[2] __attribute__((section(".scratch")));
 static int added_albums __attribute__((section(".scratch")));
@@ -351,6 +353,7 @@ static const struct {
              { &cf_art_log, "CFARTLOG" },
              { &cf_dups[0], "CFDUPALBUMS" },
              { &cf_dups[1], "CFDUPSONGS" },
+             { &cf_cards, "CFCARDS" },
              { &lock_rows[0], "LOCKLAYOUT" },
              { &lock_rows[1], "LOCKGROUND" },
              { &lock_rows[2], "LOCKSLIDER" },
@@ -570,6 +573,7 @@ static const char *pod_name(int i, int v) {
         { N_("Log Failed Artwork") },
         { N_("Hide Duplicate Albums") },
         { N_("Hide Duplicate Songs") },
+        { N_("Show Action Covers") },
         { N_("Layout: Default"), N_("Layout: At a Glance") },
         { N_("Background: Cover Colour"), N_("Background: Plain"),
           N_("Background: Blurred Cover") },
@@ -1805,10 +1809,11 @@ int ringnav_display(widget_t *win, void *ctx) {
         return result;
     }
     if (sub == DISPLAY_COVERFLOW) {
-        static const unsigned char rows[] = { POD_CF_REFRESH,     POD_CF_SORT,
-                                              POD_BIG_LIB,        POD_CF_POSITION,
-                                              POD_SCAN_DURATIONS, POD_CF_DUP_ALBUMS,
-                                              POD_CF_DUP_SONGS,   POD_CF_ART_LOG };
+        static const unsigned char rows[] = {
+            POD_CF_REFRESH,    POD_CF_SORT,        POD_BIG_LIB,
+            POD_CF_POSITION,   POD_SCAN_DURATIONS, POD_CF_CARDS,
+            POD_CF_DUP_ALBUMS, POD_CF_DUP_SONGS,   POD_CF_ART_LOG
+        };
         for (unsigned i = 0; i < sizeof rows; ++i)
             pod_row(view, rows[i],
                     rows[i] == POD_CF_REFRESH ? "system_update" : "playset_covermode");

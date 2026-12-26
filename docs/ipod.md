@@ -430,7 +430,7 @@ brightness), all in the top 220 pixels of the page
 the artist under that in 20-pixel grey (`#AAAAAA`, stock secondary text), and both, like the
 track list's title and rows and the progress and empty messages, keep 36 pixels (`CF_EDGE`) from
 each side, where the lowest visible track row's text clears the bottom corners. The covers stand as an iPod's do in every theme, from the Cover Flow Parameter Lab in [#329](https://github.com/DiamondBond/q2-pod/issues/329); Classic's side covers have no darkening. Long names still
-scroll within that. A card (an artist's Also Appears On… and All Albums, the rated albums' Sort) uses the album line.
+scroll within that. A card (an artist's Also Appears On… and All Albums, the rated albums' Sort, all with [Show Action Covers](internals.md#action-covers) on) uses the album line.
 Values are `coverflow.shelf` in Minimal's `theme.xml` and `CF_*` in `patch/offsets.inc`.
 
 From Home, Cover Flow centres the current song’s album when it can, otherwise the last album you highlighted. Playlists and Ratings → Albums each keep their own place until power-off. For the last 16 artists you opened in Cover Flow, the artist’s albums and **Also Appears On…** each keep a separate place. You only need to bring a cover to the middle. Opening it is optional.
@@ -852,7 +852,7 @@ pixels high). The build drops the fourth, Show Navigation Bar, and restacks the 
   or not, with no idle quit ([Card games](internals.md#card-apps)). Enlarged Album Art never opens off the art page (#57): while Now Playing's slide view is on
   another page, each `ringnav_sleep` pass holds stock's countdown (`BC_IDLE`) at its full 10 s; under Classic it holds it over the rating picker too, whose Return and taps the art would take.
   Before, the window opened and closed a pass later, flashing over the lyrics every 10 s (#153).
-- **Cover Flow** has Refresh Cover Flow (clears the cached art, including playlists), Sort, Fast Navigation (`Q2POD BIGLIBRARY`, off), Position Bar (`CFPOSITION`, off), Scan Song Durations (`SCANDURATIONS`, on), Hide Duplicate Albums and Hide Duplicate Songs (`CFDUPALBUMS`, `CFDUPSONGS`, on), and Log Failed Artwork (`CFARTLOG`, off). See [Cover Flow](internals.md#coverflow).
+- **Cover Flow** has Refresh Cover Flow (clears the cached art, including playlists), Sort, Fast Navigation (`Q2POD BIGLIBRARY`, off), Position Bar (`CFPOSITION`, off), Scan Song Durations (`SCANDURATIONS`, on), Show Action Covers (`CFCARDS`, off), Hide Duplicate Albums and Hide Duplicate Songs (`CFDUPALBUMS`, `CFDUPSONGS`, on), and Log Failed Artwork (`CFARTLOG`, off). See [Cover Flow](internals.md#coverflow).
   **Artist View** (`ARTISTCF`) and **Playlist View** (`PLAYLISTCF`) are in **Playback → Library & Folders**. Both default to Cover Flow. Artists also offer Grid and List ([Artist albums](internals.md#artist-albums-in-coverflow)), and playlists offer List ([Playlists as covers](#cover-flow)).
 - Controls: Wheel Sensitivity, which opens its slider page; "Hold Return: Recent"
   (`Q2POD HOLDRETURN`, [Hold Return](#hold-return), `playset_folderjump`); a "Single Press Scrub" switch (`IPOD SCRUBSINGLE`, off; `np_key`): on Now Playing a single

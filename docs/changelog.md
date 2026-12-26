@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.2**:
+  - Cover Flow shows only albums. The grey covers after an artist’s albums (**Also Appears On…**, **Favourites** and **All Albums**) and the **Sort** cover after your rated albums are now off by default. To bring them back, turn on **Display → Cover Flow → Show Action Covers**. To sort rated albums without it, hold **Play/Pause** on a cover.
   - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.
   - Compact card themes can leave a 4 px gap around album covers. The thumbnails are smoothed once when loaded, and the whole row still responds to a tap.
 - **2.1.1**:

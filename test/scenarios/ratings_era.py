@@ -479,7 +479,7 @@ m=at_theme('1',CoverflowMachine); m.config['ARTISTCF']='2'; m.mock('widget_anima
 assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.calls=[]
 assert m.call(address=payload_syms['coverflow_goto_album'],args=(m.albums[0],0,0,0),gap=0)==1 and m.x_pushes()==[]; passed()
 # An artist's albums in Coverflow (coverflow_artist) have the same rows and picker; Return leaves the picker first.
-m=AlbumRateMachine(); dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
+m=AlbumRateMachine(); m.config['CFCARDS']='1'; dq=m.deque(m.albums[:2]); m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
 assert m.call(address=payload_syms['coverflow_artist'],args=(dq,0,0,0),gap=0)==1; m.page=m.top; m.slide=m.find('slide_menu')
 assert m.menu()==[*COVER_ALBUM,'Add to Playlist','Go to Artist','Random Album'] and m.rate(5) is None and m.kept()==[(m.aid(m.albums[0])&~7)|5]
 assert m.run(4) is None and m.call(O['KEY_RETURN'])==11 and m.panel() is None and m.top==m.page; passed()
@@ -523,9 +523,10 @@ for cf_open,view,found,want in ((True,'0',True,'coverflow_page'),(False,'1',True
     page=m.top; assert m.run(4,steps=2) is None and m.top!=page
     assert m.nodes[m.top].get('name')==want or m.opened[-1][0]==want; passed()
 # An artist's All Albums card, after the covers, plays every album from the first song as a library queue: the
-# covers' order, each album's songs in album order. A Play/Pause hold on it opens nothing; one album has no card.
-for albums,want in (([1,0],['c','d','a','b']),([0],None)):
-    m=AllAlbums(); m.by_album={'Album 0':[track(m,'b','/p/b',1,2),track(m,'a','/p/a',1,1)],
+# covers' order, each album's songs in album order. A Play/Pause hold on it opens nothing; one album has no card, and
+# two have none with Show Action Covers off, the default.
+for cards_on,albums,want in (('1',[1,0],['c','d','a','b']),('1',[0],None),(None,[1,0],None)):
+    m=AllAlbums(); m.config.update({'CFCARDS':cards_on} if cards_on else {}); m.by_album={'Album 0':[track(m,'b','/p/b',1,2),track(m,'a','/p/a',1,1)],
                                'Album 1':[track(m,'d','/p/d',2,1),track(m,'c','/p/c',1,1)]}
     m.top=m.node('window','artistinfo_page'); m.stack=[m.top]
     assert m.call(address=payload_syms['coverflow_artist'],args=(m.deque([m.albums[i] for i in albums]),0,0,0),gap=0)==1
