@@ -499,11 +499,12 @@ class TestQueueTables(faults.NoRoom):
         fw.fn('playback_pick_end', None)()
         assert saved.set(0, 3) == 1
         saved.run(2)
-        second, held = state(), faults.held(fw)
+        told = lambda: [fw.calls(n) for n in ('mclStop', 'mclLoadPlayList', 'mclSetStartSeekTime', 'stock_player_start_trampoline')]
+        second, held, before = state(), faults.held(fw), told()
 
         faults.arm(fw, calloc_from=4 * 4096)  # the history, the largest of the tables
         assert not back() and faults.failed(fw) == 1
-        assert waits() and state() == second and faults.held(fw) == held
+        assert waits() and state() == second and faults.held(fw) == held and told() == before
         faults.arm(fw)
         assert back() and not waits()
         assert state() == first and fw.calls('mclSetStartSeekTime')[-1][1][0] == 21
@@ -3741,7 +3742,7 @@ def test_a_return_trip_must_match_its_history_and_order(saved, bad):
 @pytest.mark.parametrize('broken', ['checksum', 'another snapshot', 'second', 'cursor past the queue', 'another song',
                                     'history longer than kept', 'history past the queue', 'a byte short', 'a byte over'])
 def test_a_large_queues_checkpoint_with_one_rule_broken_leaves_the_snapshots_own_place(fw, saved, broken):
-    """Sealed again, so the rule itself refuses it and not the checksum."""
+    """Sealed again, so the rule itself refuses it and not the checksum. A history longer than kept breaks the length too."""
     large_edited_queue(fw, saved)
     saved.sec = 12
     saved.checkpoint()

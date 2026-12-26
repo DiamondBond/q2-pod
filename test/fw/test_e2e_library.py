@@ -1323,10 +1323,10 @@ def test_restore_brings_back_a_large_shuffled_queue_where_it_was(q2, back):
     for _ in range(back):
         q.previous_key()
     q.play_for(5)
-    coming = (C.c_int * 50)()
 
     def upcoming():
-        q.fw.fn('playback_upcoming', C.c_int, C.c_void_p, C.c_int)(coming, 50)
+        coming = (C.c_int * 50)()
+        assert q.fw.fn('playback_upcoming', C.c_int, C.c_void_p, C.c_int)(coming, 50) == 50
         return q.mcl.pos, list(coming)
 
     before = upcoming()
