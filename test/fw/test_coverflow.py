@@ -2978,6 +2978,31 @@ def deque_of(fw, recs):
     fw.mock('fw_deque_at', lambda d, i, *_: recs[i].p if i < len(recs) else 0)
 
 
+def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
+    settings = Config(fw, BLUR_0_=2)
+    shelf = Shelf(fw, n=1, index=0, scoped=0)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    path = art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p))
+    Files(fw, {path: b'cover', '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = Bitmaps(fw, {'file://' + path: (16, 16, rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx, canvas = fw.var('fx', Fx), Canvas(fw)
+    paint = fw.fn('coverflow_paint', None, C.c_void_p, C.c_void_p)
+    paint(shelf.p, canvas.p)
+    assert fx.drawn and fx.blurred == 1
+    reads = images.reads
+    paint(shelf.p, canvas.p)
+    assert images.reads == reads
+    settings.values[b'BLUR_0_'] = b'0'
+    fw.fn('theme_blur_load', None, C.c_void_p, C.c_void_p)(None, None)
+    paint(shelf.p, canvas.p)
+    assert fx.drawn and not fx.blurred
+    fw.fn('fx_close', None)()
+
+
 def test_playlist_art_refresh_only_drops_the_affected_cover_flow_blur(fw):
     shelf = Shelf(fw, n=2, scoped=PLAYLISTS)
     recs = [Rec('First'), Rec('Second')]
