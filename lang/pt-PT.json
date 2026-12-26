@@ -41,7 +41,7 @@
   "tryEmulator": "Experimente o Q2 Pod no navegador",
   "browseThemes": "Explorar temas",
   "dsp": "DSP avançado",
-  "dspText": "Simulação binaural de sala para auscultadores estéreo, com Smart Width e Dynamics.",
+  "dspText": "Simulação binaural de sala para IEM e auscultadores, com Smart Width e Dynamics.",
   "dspPhones": "Ouça com auscultadores ou monitores intra-auriculares (IEM)",
   "demoPlay": "Reproduzir demonstração",
   "demoPause": "Pausar demonstração",

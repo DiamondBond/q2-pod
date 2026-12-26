@@ -41,7 +41,7 @@
   "tryEmulator": "ลองใช้ Q2 Pod ในเบราว์เซอร์",
   "browseThemes": "ดูธีมทั้งหมด",
   "dsp": "DSP ขั้นสูง",
-  "dspText": "การจำลองห้องแบบไบนอรัลสำหรับหูฟังสเตอริโอ พร้อม Smart Width และ Dynamics",
+  "dspText": "การจำลองห้องแบบไบนอรัลสำหรับ IEM และหูฟัง พร้อม Smart Width และ Dynamics",
   "dspPhones": "ฟังด้วยหูฟังหรืออินเอียร์มอนิเตอร์ (IEM)",
   "demoPlay": "เล่นตัวอย่าง",
   "demoPause": "หยุดตัวอย่างชั่วคราว",

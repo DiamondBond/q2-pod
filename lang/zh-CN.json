@@ -41,7 +41,7 @@
   "tryEmulator": "在浏览器中试用 Q2 Pod",
   "browseThemes": "浏览主题",
   "dsp": "高级 DSP",
-  "dspText": "面向立体声耳机的双耳房间模拟，配合 Smart Width 和 Dynamics。",
+  "dspText": "面向入耳式和头戴式耳机的双耳房间模拟，配合 Smart Width 和 Dynamics。",
   "dspPhones": "请用头戴式耳机或入耳式监听耳机（IEM）试听",
   "demoPlay": "播放示例",
   "demoPause": "暂停示例",
