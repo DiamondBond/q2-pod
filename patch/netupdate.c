@@ -517,7 +517,6 @@ int shelf_place(int i) {
         app_file(path, sizeof path, apps[i].id, ".tag");
         snprintf(tmp, sizeof tmp, "%s.tmp", path);
         err = !blob_io(path, tmp, apps[i].latest, strlen(apps[i].latest), 1);
-        if (err) unlink(tmp);
     }
 #endif
     if (err) {
@@ -1454,15 +1453,11 @@ static void icons_fetch(void) {
         free(list);
         return;
     }
-    unsigned bytes;
-    char *old = read_all(STORE_ART ".list", ICON_LIST_MAX, &bytes);
-    if (!old || bytes != n || memcmp(old, list, n)) {
-        if (blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
-            sync_file(STORE_ART ".list");
-            sync_file(SD_STORE);
-        }
+    if (!file_holds(STORE_ART ".list", list, n, ICON_LIST_MAX) &&
+        blob_io(STORE_ART ".list", STORE_ART ".list.tmp", list, n, 1)) {
+        sync_file(STORE_ART ".list");
+        sync_file(SD_STORE);
     }
-    free(old);
     free(list);
 }
 
