@@ -1909,6 +1909,18 @@ def test_a_playlist_of_artless_albums_then_four_with_art_still_gets_its_2x2(fw):
     assert st['run'] == 16 and card.files[PL_AT + '.jpg'] == b'2x2' and PL_AT + '_s.jpg' in card.files
 
 
+def test_a_playlist_s_small_copy_is_synced_before_the_2x2_is_named(fw):
+    card = Card(fw, {'/mnt/mmc/.coverflow': b''})
+    s = pl_albums(fw, card, 16)
+    pl_runs(fw, card, ['cover'] * 4 + ['tile'])
+    fw.mock('fw_fileno', lambda f, *_: f)
+    synced = []
+    fw.mock('fw_fsync', lambda f, *_: synced.append((card.open[f][0], PL_AT + '.jpg' in card.files)) or 0)
+    four = fw.fn('playlist_art__four', C.c_int, C.c_void_p, C.c_char_p, C.c_uint)
+    assert four(C.byref(s), PL_AT.encode(), fw.var('ff_kills', C.c_uint).value) == 1
+    assert [e for e in synced if e[0].startswith(PL_AT)] == [(PL_AT + '_s.jpg', False), (PL_AT + '.jpg', True)]
+
+
 def test_a_playlist_job_cancelled_mid_way_stops_before_the_2x2(fw):
     card = Card(fw, {'/mnt/mmc/.coverflow': b''})
     s = pl_albums(fw, card, 6)
@@ -1977,6 +1989,18 @@ def test_build_art_embedded_art_is_the_cache_file(fw):
     j = job(b'/m/a.mp3')
     g.build_art(r(j))
     assert card.files[art(0xabc)] == b'art' and art(0xabc, '.tmp') not in card.files
+
+
+def test_build_art_syncs_the_cover_once_it_has_its_name(fw):
+    """An empty file is the no-art marker, so the cover's own name is synced once the rename has put it in place."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b''})
+    builder(fw, card, cover=True)
+    fw.mock('fw_fileno', lambda f, *_: f)
+    synced = []
+    fw.mock('fw_fsync', lambda f, *_: synced.append((card.open[f][0], art(0xabc) in card.files)) or 0)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert synced == [(art(0xabc), True)]
 
 
 @pytest.mark.parametrize('name', BESIDE)
