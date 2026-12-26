@@ -309,10 +309,6 @@ static void pick_lines(int palette) {
     if (palette < 0 && b && card_theme_words(b, "corners ", words, sizeof words) &&
         card_theme_corners(words, round))
         write_int_config(1, "IPOD", option_key(theme(), SETTING_ROUNDED));
-    static const char *const blur[] = { "blur ", "coverflow blur ", "popup blur " };
-    for (int i = 0; palette < 0 && b && i < 3; ++i)
-        if (card_theme_words(b, blur[i], words, sizeof words) && !strcmp(words, "on"))
-            write_int_config(1, "Q2POD", pod_key(POD_BLUR + i));
     card_theme_accent_restore(palette < 0 ? 0 : palette);
     /* A manual pick shows the selected half. Auto keeps the owner's schedule. */
     char other[16];

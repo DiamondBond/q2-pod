@@ -4233,7 +4233,7 @@ ALBUM = [(b'Art', b'Alb')] * 4
 
 
 def test_blurred_home_keeps_one_still_frame_and_aligns_the_labels_with_the_cover(fw, mcl):
-    s = HomeSongs(fw, mcl, [(b'A very long artist name', b'Alb')], BLUR=1)
+    s = HomeSongs(fw, mcl, [(b'A very long artist name', b'Alb')], BLUR_1_=1)
     s.start(JPEG)
     assert s.home.blur and not s.home.frame and not s.home.tex
     fw.mock('window_manager_get_top_window', lambda *_: s.home.win)
@@ -4572,7 +4572,7 @@ def test_home_loads_the_same_cover_again_on_another_paper(fw, st, mcl):
 
 
 def test_home_blur_rebuilds_once_when_light_mode_changes_on_the_same_song(fw, st, mcl):
-    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN, BLUR=1)
+    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN, BLUR_3_=1)
     s.start(JPEG)
     frame = s.home.blur
     assert frame and not s.paint()
@@ -4746,7 +4746,8 @@ def test_halo_restores_just_the_corners_and_blends_the_edge_symmetrically(fw):
 
 
 def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
-    Config(fw, BLUR=1, POPUPBLUR=1)
+    Config(fw, BLUR_0_=5)
+    fw.fn('accent', C.c_int)()
     bitmaps, canvas = Bitmaps(fw), Canvas(fw)
     fb = screen_pixels(canvas)
     fw.mock('widget_on', lambda *_: 1)

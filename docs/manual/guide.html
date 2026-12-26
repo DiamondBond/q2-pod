@@ -1437,6 +1437,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
+      <tr><td>Blurred Background</td><td>Use the selected cover as a soft background when the shelf stops moving. This works independently of Blur in Appearance.</td></tr>
       <tr><td>Refresh Cover Flow</td><td>Makes all artwork again when Cover Flow next opens, with Library album covers and playlist pictures. Use it after you change covers or tags.</td></tr>
       <tr><td>Sort</td><td>Album (default), Artist (then year), Year, Recently Added, Most Played or Random. Random shuffles again each time.</td></tr>
       <tr><td>Fast Navigation</td><td>Off by default. On: when you turn quickly, the Year sort also goes by years. The large letter stays until you lift your thumb. It keeps small copies of the covers on the card.</td></tr>
@@ -1461,6 +1462,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Light Mode</td><td>Choose Off (dark), On (light) or Auto. <b>Auto From</b> and <b>Auto Until</b> set the light hours, 7:00 to 19:00 by default. Classic and Modern turn Light Mode on unless you chose Auto.</td></tr>
       <tr><td>Accent</td><td>Pick a colour to use it immediately or choose <a href="#themes">Custom</a> to make your own. Classic starts on Classic Blue and Modern on Cobalt.</td></tr>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Each theme remembers your choice. It starts on in Minimal and off in Modern, Classic and Classic Modern.</td></tr>
+      <tr><td>Blur</td><td>Use the playing cover as the background on Split Home, Now Playing and its visualizer. A theme can turn this on by default.</td></tr>
+      <tr><td>Popup Blur</td><td>Soften the part of the screen under a supported menu or dialog. Turning off Blur hides this switch and remembers its value.</td></tr>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
@@ -1636,7 +1639,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Under <b>System settings → Backup &amp; Reset</b>, choose <b>Run Setup Again</b> to revisit the first-run screens. Only the choices you change take effect.</p>
   <p><b>Export Settings</b> saves your display, controls, library and playback preferences to <code>Q2 Pod Settings.q2</code> at the top of the SD card. The Q2 asks before replacing a backup. Copy the file to your computer to keep another copy.</p>
   <p>Older firmware cannot import a backup made with <b>Smart Width</b> or <b>Dynamics</b> enabled. To export for a player without these controls, turn both off first.</p>
-  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
+  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. Each theme’s Blur, Popup Blur and Cover Flow background choices also stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
   <p>Below these options, <b>Reset Settings Only</b> and <b>Full Factory Reset</b> each ask for confirmation.</p>
   </div>
 

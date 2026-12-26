@@ -370,7 +370,7 @@ def test_no_cover_leaves_the_theme_s_ground(fw, ui, page):
 @pytest.mark.parametrize('centred', [0, 1])
 def test_playing_blur_tracks_auto_light_and_repaints_the_bar_on_load_and_clear(fw, ui, mcl, st, centred):
     from test_coverflow import Bitmaps, rgba
-    page = Page(fw, ui, mcl, st, centred=centred, BLUR=1)
+    page = Page(fw, ui, mcl, st, centred=centred, BLUR_0_=1)
     pixels = rgba(16, 16, lambda x, y: (180, 20, 50, 255))
     images = Bitmaps(fw, {'cover': (16, 16, pixels)})
     ui.set_str(page.cover, b'image', b'cover')

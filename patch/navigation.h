@@ -728,9 +728,10 @@ extern int *const setting_values[];
 typedef struct {
     int value[SETTING_OWN + THEME_KEYS]; /* -1 for options outside the saved layout */
     unsigned rgb;
-    int palette, blur;
+    int palette;
 } theme_look;
 void theme_remember(void);
+void theme_blur_load(const char *id, const char *text);
 int theme_recall(const theme_t *T, const char *id, theme_look *look);
 
 /* card_theme.c */

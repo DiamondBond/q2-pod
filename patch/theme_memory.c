@@ -25,7 +25,7 @@ static void look_key(char key[32], const theme_t *T, const char *id) {
 
 void theme_remember(void) {
     const theme_t *T = theme();
-    char id[256] = "", key[32], text[2 * sizeof look_fields + 10];
+    char id[256] = "", key[32], text[2 * sizeof look_fields + 9];
     if (card_theme_on() == 2 && (!theme_id(id) || !valid_id(id))) return;
     look_key(key, T, id);
     for (unsigned i = 0; i < sizeof look_fields; ++i) {
@@ -34,9 +34,6 @@ void theme_remember(void) {
     }
     unsigned rgb = *T->accent_slot == CUSTOM_ACCENT ? accent_input(T) : 0;
     tk_snprintf(text + 2 * sizeof look_fields, 9, "%02d%06x", card_theme_accent(), rgb);
-    /* A trailing digit for the blur switches. Old layouts have them off. */
-    int blur = pod_value(POD_BLUR) | pod_value(POD_CF_BLUR) << 1 | pod_value(POD_POPUP_BLUR) << 2;
-    if (blur) tk_snprintf(text + 2 * sizeof look_fields + 8, 2, "%d", blur);
     if (toolsWriteConfig(LOOK_CONFIG, "IPOD", key, text)) toast(tr("Could not save setting"));
 }
 
@@ -44,12 +41,7 @@ int theme_recall(const theme_t *T, const char *id, theme_look *look) {
     char key[32], text[256] = "";
     look_key(key, T, id);
     toolsReadConfig(LOOK_CONFIG, "IPOD", key, text, "");
-    unsigned n = strlen(text);
-    look->blur = 0;
-    if (n == 2 * sizeof look_fields + 9 && text[n - 1] >= '1' && text[n - 1] <= '7')
-        look->blur = text[n - 1] - '0';
-    else if (n != 2 * sizeof look_fields + 8)
-        return 0;
+    if (strlen(text) != 2 * sizeof look_fields + 8) return 0;
     memset(look->value, -1, sizeof look->value);
     for (unsigned i = 0; i < sizeof look_fields; ++i) {
         int s = look_fields[i], v;

@@ -300,6 +300,7 @@ static int added_albums __attribute__((section(".scratch")));
 static int np_anim __attribute__((section(".scratch")));
 static int reduce_motion __attribute__((section(".scratch")));
 static int blur[3] __attribute__((section(".scratch")));
+static char blur_key[32] __attribute__((section(".scratch")));
 static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
@@ -392,9 +393,9 @@ static const struct {
              { &surround, "SURROUND" },
              { &width_mode, "WIDTHMODE" },
              { &dynamics, "DYNAMICS" },
-             { &blur[0], "BLUR" },
-             { &blur[1], "CFBLUR" },
-             { &blur[2], "POPUPBLUR" } };
+             { &blur[0], 0 },
+             { &blur[1], 0 },
+             { &blur[2], 0 } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -403,6 +404,20 @@ const unsigned standby_hours[] = { 0, STANDBY_LIMIT_1, STANDBY_LIMIT_2, STANDBY_
 _Static_assert(sizeof standby_hours / sizeof *standby_hours == sizeof standby_next,
                "hours for each Standby Limit choice");
 const char *pod_key(unsigned i) { return pods[i].key; }
+
+/* One word per theme, written only on a click. A switch (even across a restart)
+ * just reads that theme's word. Older firmware can still read every LOOK_ record. */
+void theme_blur_load(const char *id, const char *text) {
+    static const char *const keys[] = { "blur ", "coverflow blur ", "popup blur " };
+    tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
+    int mask = config_value("Q2POD", blur_key, 8, -1);
+    char word[8];
+    for (int i = 0; i < 3; ++i)
+        blur[i] = mask >= 0 ? (mask >> i) & 1
+                            : text && card_theme_words(text, keys[i], word, sizeof word) &&
+                                  !strcmp(word, "on");
+}
+
 int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
@@ -798,6 +813,10 @@ int pod_click(void *ctx, event_t *event) {
         int *value = pods[i].value;
         int next = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
         if (pods[i].key && write_int_config(next, "Q2POD", pods[i].key)) goto refused;
+        if (i >= POD_BLUR && i <= POD_POPUP_BLUR) {
+            int mask = blur[0] | blur[1] << 1 | blur[2] << 2;
+            if (write_int_config(mask ^ (1 << (i - POD_BLUR)), "Q2POD", blur_key)) goto refused;
+        }
         *value = next;
         if (i == POD_PRIVATE) {
             private_listen();
@@ -1373,12 +1392,6 @@ static void setting_put(int *value, int v, const char *key) {
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
     int saved = theme_recall(T, id, &look);
-    for (int i = 0; i < 3; ++i) {
-        int next = saved ? (look.blur >> i) & 1 : 0;
-        if (pod_value(POD_BLUR + i) != next &&
-            !write_int_config(next, "Q2POD", pod_key(POD_BLUR + i)) && live)
-            blur[i] = next;
-    }
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
@@ -1512,11 +1525,16 @@ static int setting_click(void *ctx, event_t *event) {
 /* A switch to theme t that keeps the set: THEME, then t's preset, Home and the settings inset
  * relaid, the Appearance rows (Theme and t's options) redrawn if labels is set (Setup's pick
  * has none to write), the per-theme caches dropped and everything repainted. */
-static void theme_switch(int t, int labels) {
+static int theme_switch(int t, int labels) {
     const theme_t *was = theme();
     theme_remember();
-    setting_put(&st.theme, t, "THEME");
+    if (write_int_config(t, "IPOD", "THEME")) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
+    st.theme = t;
     theme_preset(theme(), was, 1, 0);
+    theme_blur_load(0, 0);
     for (int i = POD_BLUR; i <= POD_POPUP_BLUR; ++i) pod_text(i);
     show_setting(sg.pod_label[POD_POPUP_BLUR], pod_value(POD_BLUR));
     coverflow_home_layout();
@@ -1533,6 +1551,7 @@ static void theme_switch(int t, int labels) {
     np_fill(0);
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
+    return 1;
 }
 int theme_restart(int t) {
     const theme_t *T = &themes[t];
@@ -1549,8 +1568,7 @@ int theme_setup(int t) {
     accent();
     if (t == st.theme) return 1;
     if (theme_restart(t)) return restart_confirm(SETTING_THEME, t);
-    theme_switch(t, 0);
-    return 1;
+    return theme_switch(t, 0);
 }
 /* The Restart to apply? confirm: 1 when the user says yes. */
 int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Restart"), 0) == 10; }
@@ -1590,7 +1608,7 @@ static int theme_pick(void *ctx, event_t *event) {
         restart_confirm(SETTING_THEME, t);
         return 0;
     }
-    theme_switch(t, 1);
+    if (!theme_switch(t, 1)) return 0;
     widget_t *win = window_manager_get_top_window(window_manager());
     widget_t *view = win ? widget_lookup(win, "scroll_view_display", 1) : (void *)0;
     for (unsigned i = 0;

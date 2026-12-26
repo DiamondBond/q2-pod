@@ -217,7 +217,10 @@ static void drop(int all) {
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
     ct.raised = 0;
-    if (all) ct.battery = ct.store = alt_page = 0;
+    if (all) {
+        ct.battery = ct.store = alt_page = 0;
+        theme_blur_load(0, 0);
+    }
     card_rules_clear();
     theme_motion_clear();
     theme_pictures_clear();
@@ -434,6 +437,10 @@ void card_theme_load(void) {
     if (b) load_pair(b, id);
     if (!b) b = read_all(CT_DST, CT_MAX, &n);
     card_theme_parse(b, n); /* a missing copy clears the previous palette too */
+    if (ct.store && valid_id(id))
+        theme_blur_load(id, b);
+    else
+        theme_blur_load(0, 0);
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);

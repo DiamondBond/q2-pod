@@ -304,6 +304,7 @@ void light_now(void) {
 static int boot_battery;
 void theme_fallback(void) {
     st.theme = 0;
+    theme_blur_load(0, 0);
     st.battery = boot_battery;
     st.rounded = config_value("IPOD", setting_keys[SETTING_ROUNDED], SETTING_N_CORNERS, 1);
     st.np_centred = config_value("IPOD", setting_keys[SETTING_NPCENTRED], NP_CHOICES, NP_IPOD);

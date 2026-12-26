@@ -1582,10 +1582,12 @@ def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
 
 @pytest.mark.parametrize('page_blur, shelf, popup', [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)])
 def test_the_blur_switches_belong_to_the_theme(fw, page_blur, shelf, popup):
-    ui, page, under = theme_picker(fw, BLUR=page_blur, CFBLUR=shelf, POPUPBLUR=popup)
+    mask = page_blur | shelf << 1 | popup << 2
+    ui, page, under = theme_picker(fw, BLUR_0_=mask)
     keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
-    remember_looks(fw)
+    saved = remember_looks(fw, BLUR_0_=mask)
     pick(ui, page, theme_of(MODERN))
+    assert len(saved[b'LOOK_0_']) == 28  # a rollback still reads the layout
     assert not any(pod_value(fw, key) for key in keys)
     assert readings(under)['Blur'] == 'Off' and not button_of(under, 'Popup Blur').parent.visible
     pick(ui, page, theme_of(MINIMAL))
@@ -1593,6 +1595,17 @@ def test_the_blur_switches_belong_to_the_theme(fw, page_blur, shelf, popup):
     assert readings(under)['Blur'] == ('Off', 'On')[page_blur]
     if page_blur:
         assert readings(under)['Popup Blur'] == ('Off', 'On')[popup]
+    assert not any(k.startswith('BLUR') for k, v in writes(fw))
+
+
+def test_refused_live_switch_keeps_the_active_themes_blur(fw, st):
+    ui, page, under = theme_picker(fw, BLUR_0_=5)
+    fw.mock('write_int_config', lambda *_: -1)
+    pick(ui, page, theme_of(MODERN))
+    assert st('theme').value == MINIMAL and readings(under)['Blur'] == 'On'
+    assert pod_value(fw, 'POD_POPUP_BLUR') and writes(fw) == [('THEME', MODERN)]
+    assert [name for name, image in picks(page.view()) if image == 'select'] == [theme_of(MINIMAL)['name']]
+    assert not fw.fn('theme_setup', C.c_int, C.c_int)(MODERN)
 
 
 def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st, geometry):
@@ -2123,18 +2136,17 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
                      'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork', 'Blurred Background']
 
 
-@pytest.mark.parametrize('row, key, pod', [('Blur', 'BLUR', 'POD_BLUR'),
-                                           ('Blurred Background', 'CFBLUR', 'POD_CF_BLUR')])
-def test_blur_is_off_by_default_and_each_page_writes_its_own_switch(fw, row, key, pod):
+@pytest.mark.parametrize('row, bit, pod', [('Blur', 1, 'POD_BLUR'), ('Blurred Background', 2, 'POD_CF_BLUR')])
+def test_blur_is_off_by_default_and_each_page_changes_its_own_bit(fw, row, bit, pod):
     ui = Ui(fw)
-    if key == 'CFBLUR':
+    if bit == 2:
         page = display(fw, ui)
         ui.click(button_of(page.view(), 'Cover Flow'))
     else:
         page = appearance(fw, ui)
     assert not pod_value(fw, pod)
     ui.click(button_of(page.view(), row))
-    assert writes(fw) == [(key, 1)] and pod_value(fw, pod)
+    assert writes(fw) == [('BLUR_0_', bit)] and pod_value(fw, pod)
 
 
 def test_blur_hides_the_popup_row_without_forgetting_its_value(fw):
@@ -2149,7 +2161,21 @@ def test_blur_hides_the_popup_row_without_forgetting_its_value(fw):
     assert not popup.parent.visible and pod_value(fw, 'POD_POPUP_BLUR')
     ui.click(master)
     assert popup.parent.visible and readings(page.view())['Popup Blur'] == 'On'
-    assert writes(fw) == [('BLUR', 1), ('POPUPBLUR', 1), ('BLUR', 0), ('BLUR', 1)]
+    assert writes(fw) == [('BLUR_0_', mask) for mask in (1, 5, 4, 5)]
+
+
+@pytest.mark.parametrize('saved, want', [(None, 7), (0, 0), (2, 2), (8, 7)])
+def test_installed_theme_blur_uses_its_own_word_before_file_defaults(fw, saved, want):
+    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on')
+    ThemeCard(fw, [('slate', theme)], {PICK: theme})
+    options = {} if saved is None else {'BLUR_4_slate': saved}
+    ui, page, under = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_other=3, **options)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
+    master = button_of(under, 'Blur')
+    fw.mock('write_int_config', lambda *_: -1)
+    ui.click(master)
+    assert pod_value(fw, keys[0]) == (want & 1) and writes(fw) == [('BLUR_4_slate', want ^ 1)]
 
 
 @pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])

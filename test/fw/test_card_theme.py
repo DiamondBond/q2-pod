@@ -1731,12 +1731,11 @@ def test_a_pick_of_a_theme_starts_on_the_first_of_its_accents(fw, store, st, sav
     assert writes(fw) == written
 
 
-@pytest.mark.parametrize('palette, written', [(-1, [('BLUR', 1), ('CFBLUR', 1), ('POPUPBLUR', 1)]), (0, [])])
-def test_the_blur_presets_apply_only_on_first_pick(fw, store, st, palette, written):
+def test_a_pick_never_transfers_blur_from_the_running_theme(fw, store, st):
     store.files[PICK] = theme_file(b'name Slate', b'base compact', b'blur on', b'coverflow blur on', b'popup blur on')
     st('light').value = 2
-    fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
-    assert writes(fw) == written
+    fw.fn('theme_pick__pick_lines', None, C.c_int)(-1)
+    assert not writes(fw)
 
 
 def test_raised_controls_are_opt_in(fw):
