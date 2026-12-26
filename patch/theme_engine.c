@@ -455,14 +455,18 @@ int pinned_set(int target, const char *id) {
     pin_read(id);
     return 1;
 }
-/* The picker's choice: v, and for SHORTCUT_APP the app's id, saved. */
-void shortcut_set(int v, const char *id) {
+/* The picker's choice: v, and for SHORTCUT_APP the app's id, saved first: 0 when refused. */
+int shortcut_set(int v, const char *id) {
     accent();
-    if (v == SHORTCUT_APP) {
-        tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", id);
-        toolsWriteConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", shortcut_id);
+    if ((v == SHORTCUT_APP &&
+         toolsWriteConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", id)) ||
+        write_int_config(v, "IPOD", "SHORTCUT")) {
+        toast(tr("Could not save setting"));
+        return 0;
     }
-    write_int_config(st.shortcut = v, "IPOD", "SHORTCUT");
+    if (v == SHORTCUT_APP) tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", id);
+    st.shortcut = v;
+    return 1;
 }
 /* What the Shortcut opens and names: None's card, in Carousel, is the default's.
  * ponytail: Carousel keeps the card (home_card clones in stock's slide_menu, which lays out hidden

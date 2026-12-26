@@ -737,7 +737,7 @@ const char *shortcut_app(void);
 const char *pinned_app(void);
 int pinned_set(int target, const char *id);
 extern const char *const shortcut_names[];
-void shortcut_set(int v, const char *id);
+int shortcut_set(int v, const char *id);
 int shortcut_open(int s, const char *id, void *ctx, event_t *event);
 int shortcut_app_there(const char *id);
 unsigned tone_of(const unsigned *a, int tone);

@@ -688,6 +688,21 @@ def test_a_shortcut_pick_saves_it_and_goes_back(fw, row, saved, app):
     assert readings(page.pages[-2].find('scroll_view_display'))['Shortcut'] == row
 
 
+@pytest.mark.parametrize('row', ['Albums', 'Zed'])
+def test_a_shortcut_pick_the_flash_refuses_keeps_the_old_shortcut_and_says_so(fw, row):
+    ui = Ui(fw)
+    page = shortcut_page(fw, ui)
+    back, said = [], []
+    fw.mock('navigator_back', lambda *_: back.append(1) or 0)
+    fw.mock('navigator_to_with_context', lambda name, info, *_: said.append(C.string_at(info + 8)))
+    fw.mock('write_int_config', lambda *_: -1)
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    before = fw.fn('shortcut', C.c_int)()
+    (item,) = [item for item in page.view().children if item.labels()[0].text == row]
+    ui.click(item.children[0])
+    assert fw.fn('shortcut', C.c_int)() == before and back == [] and said == [b'Could not save setting']
+
+
 @pytest.mark.parametrize('pin, chosen', [(b'', 'None'), (b'../alpha', 'None'), (b'alpha', 'alpha'), (b'snake', 'Snake'),
                                          (b'@apps', 'All Apps'), (b'@games', 'Games'), (b'@store', 'App Store'), (b'@other', 'None')])
 def test_pinned_app_offers_lists_and_store_then_individual_apps_and_games_and_keeps_the_other_pick(fw, pin, chosen):
