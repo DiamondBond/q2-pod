@@ -1,6 +1,7 @@
 
 #include <assert.h>
 #include <fenv.h>
+#include <malloc.h>
 #include "stereo.c"  /* check the shelf apart from the width decision */
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
@@ -213,6 +214,31 @@ static void feed_check(void) {
     for (int i = 0; i < 3; ++i) feed_block(&a, &n, 48000, 0);
     a.uninit(&a);
 
+    /* Surround's room is kept for a gapless next track (feed_leave). A track that comes after a pause (clock_skew)
+     * takes no carry and frees the room (feed_adopt): five rounds leave no more heap than two, and the new track
+     * starts from silence, not from the tail of the last. */
+    peq_length = 10;
+    *feed_file = FEED_SURROUND;
+    size_t heap[5];
+    for (int round = 0; round < 5; ++round) {
+        float x[2048], quiet[2048] = {0};
+        track(&a, 48000);
+        n = 9 * 48000; /* 9 s on of 10: the track ends within the carry's reach */
+        for (int i = 0; i < 4; ++i) {
+            feed_signal(x, &n);
+            feed_play(&a, x, n, 48000);
+        }
+        assert(((player_state *)a.setup)->stereo.room); /* the room is on: a stale carry would have kept it */
+        a.uninit(&a);
+        clock_skew += 4;
+        track(&a, 48000);
+        feed_play(&a, quiet, 0, 48000);
+        for (int i = 0; i < 2048; ++i) assert(quiet[i] == 0);
+        a.uninit(&a);
+        heap[round] = mallinfo2().uordblks;
+    }
+    assert(heap[4] == heap[1]);
+    *feed_file = 2;
     *feed_file = 2;
     peq_length = 10;
     feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
@@ -1179,30 +1205,30 @@ static void mix_peak_check(void) {
         a.uninit(&a);
     }
 }
-static void crossfade_check(void) {
-    static float buf[2 * 1024];
+/* A fade of ms over a track of the given seconds: the hold's tail comes out in order, and the next track's first
+ * ms mix it in at equal power. */
+static void fade_check(float *buf, unsigned ms, unsigned seconds) {
     af_instance a, b;
-    unlink(PEQ_ACTIVE); /* the defaults: bypass, so the filter leaves samples exact */
-    xfade_view(1000);
-    peq_length = 10;
-    /* Outgoing: untouched until the hold window (2 x 1 s + 2 s before the end), then half of each
-     * block until a second is held; what comes out is the track in order, nothing skipped. */
+    int length = peq_length;
+    xfade_view(ms);
+    peq_length = seconds;
+    /* Outgoing: untouched until the hold window (2 x fade + 2 s before the end), then half of each
+     * block until the fade's length is held; what comes out is the track in order, nothing skipped. */
     track(&a, 48000);
-    unsigned n = 0, out = 0, held;
-    while (n < 10 * 48000) {
+    unsigned n = 0, out = 0, held, m = 0, mixed = 0, hold = (seconds - 2 * ms / 1000 - 2) * 48000;
+    while (n < seconds * 48000) {
         unsigned k = block(&a, buf, 1024, &n, 1, 48000);
-        if (n <= 6 * 48000) assert(k == 1024);
+        if (n <= hold) assert(k == 1024);
         for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == (float)out++);
     }
     held = n - out;
-    assert(held == 48000);
+    assert(held == ms * 48);
     a.uninit(&a);
-    /* Incoming: its first second mixed with the held tail, equal power (ch 1: 1 out, 0 in, so the
+    /* Incoming: its first fade mixed with the held tail, equal power (ch 1: 1 out, 0 in, so the
      * tail's cos), the tail's frames in order; then the track alone. Every frame comes out. */
     track(&b, 48000);
     xfade_view(0); /* disabling the next fade must still finish the already held tail */
-    unsigned m = 0, mixed = 0;
-    while (m < 2 * 48000) {
+    while (m < held + 48000) { /* the held tail, and a second of the track alone */
         unsigned start = m, k = block(&b, buf, 1024, &m, 0, 48000);
         assert(k == 1024);
         for (unsigned i = 0; i < k; ++i, ++mixed) {
@@ -1218,6 +1244,17 @@ static void crossfade_check(void) {
     float p = (held / 2 + 0.5f) / held * 1.5707963f;
     assert(fabsf(cosf(p) - 0.70710678f) < 1e-3f);
     b.uninit(&b);
+    peq_length = length;
+}
+
+static void crossfade_check(void) {
+    static float buf[2 * 1024];
+    af_instance a, b;
+    unlink(PEQ_ACTIVE); /* the defaults: bypass, so the filter leaves samples exact */
+    fade_check(buf, 1000, 10);
+    /* A 12 s fade holds 26 s of the track: more than the ring's 786,432 frames, so its head and reads wrap. */
+    fade_check(buf, 12000, 60);
+    unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
     /* No fade asked (another album next, Crossfade off, Gapless off): every block whole. */
     xfade_view(0);
@@ -1516,7 +1553,33 @@ static void cast_check(void) {
         feed_play(&a, buf, n += 1024, CAST_RATE);
     }
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][0] == 8192 && !t->ring[(t->seq - i) & (CAST_RING - 1)][1]);
+    /* The speaker takes the song with Surround and the stereo effects on. The muted block lets their room and
+     * history go (stereo_reset), so when the speaker lets go the Q2 plays silence, not the tail of what played. */
+    t->mute = 0, t->volume = -1;
+    *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
+    for (int i = 0; i < 20; ++i) {
+        for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = buf[2 * j + 1] = 0.5f * sinf(0.05f * (n + j));
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+    }
+    assert(((player_state *)a.setup)->stereo.room); /* the room is on: its tail is what a kept room would play */
+    t->mute = 1;
+    for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = buf[2 * j + 1] = 0.5f * sinf(0.05f * (n + j));
+    t->want = CAST_CLOCK(now_ns());
+    feed_play(&a, buf, n += 1024, CAST_RATE);
+    for (unsigned j = 0; j < 2048; ++j) assert(buf[j] == 0);
+    assert(!((player_state *)a.setup)->stereo.room);
+    t->mute = 0;
+    for (int i = 0; i < 2; ++i) {
+        memset(buf, 0, sizeof buf);
+        t->want = CAST_CLOCK(now_ns());
+        feed_play(&a, buf, n += 1024, CAST_RATE);
+        for (unsigned j = 0; j < 2048; ++j) assert(buf[j] == 0);
+    }
     *feed_file = 0;
+    memset(buf, 0, sizeof buf); /* the room fades out and goes */
+    t->want = CAST_CLOCK(now_ns());
+    feed_play(&a, buf, n += 1024, CAST_RATE);
     *lift_file = 2; /* nor lifted, from the block the mute starts in: 0.02 stays */
     for (int i = 0; i < 100; ++i) {
         for (unsigned j = 0; j < 2048; ++j) buf[j] = 0.0200042725f;
@@ -1528,6 +1591,10 @@ static void cast_check(void) {
     assert(t->ring[(t->seq - 1) & (CAST_RING - 1)][0] >= 655 && t->ring[(t->seq - 1) & (CAST_RING - 1)][0] <= 656);
     *lift_file = 0;
     unsigned seq = t->seq;
+    t->want = CAST_CLOCK(now_ns()) + 50; /* a beat landed after demo read the clock: still a live app */
+    block(&a, buf, 1024, &n, 0.25f, CAST_RATE);
+    assert(t->seq == seq + 1024);
+    seq = t->seq;
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the app stopped beating */
     t->volume = 40; /* demo still at the speaker's level: silent */
     k = block(&a, buf, 1024, &n, 0.25f, CAST_RATE);
@@ -1630,6 +1697,29 @@ static void eq_limit_check(void) {
         a.uninit(&a);
     }
     peq_volume = 1;
+    /* Switched off inside a block: its 20 ms slide out lies in that block, and the limiter must hold the boosted
+     * peaks there under full scale too, though the EQ is off by the time the slide has ended. */
+    p = active(0, 6);
+    track(&a, 44100);
+    for (int i = 0; i < 100; ++i) {
+        float quiet[2048] = {0};
+        feed_play(&a, quiet, 0, 44100);
+    }
+    p.bypass = 1;
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    float gains[10];
+    struct { float *gain; int channel; } off = { gains, 0 };
+    assert(a.control(&a, 0x40001d00, &off) == 1);
+    static float burst[2 * 1360];
+    for (int i = 0; i < 1360; ++i) burst[2 * i] = burst[2 * i + 1] = i < 400 ? 0.9f * sinf(i * 6.2831853f * 1000 / 44100) : 0;
+    af_data d = {burst, 1360 * 8, 44100, 2, 0x1d, 4};
+    assert(a.play(&a, &d) == &d && d.len == 1360 * 8);
+    for (int i = 0; i < 2 * 1360; ++i) assert(fabsf(burst[i]) <= 1);
+    for (int i = 0; i < 100; ++i) { /* the limiter's release, so the later checks start from rest */
+        float quiet[2048] = {0};
+        feed_play(&a, quiet, 0, 44100);
+    }
+    a.uninit(&a);
 }
 
 /* A gapless change (#137): the next instance, or this one renegotiated, carries on the last one's filter

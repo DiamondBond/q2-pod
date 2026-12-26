@@ -415,7 +415,8 @@ static cast_tap *cast_live(int rate, unsigned frames) {
         close(fd);
         if (!cs.t) return 0;
     }
-    cs.live = CAST_CLOCK(now_ns()) - cs.t->want < CAST_STALE_PLAYER;
+    /* signed: a beat may land after the clock is read, one tick ahead of it */
+    cs.live = (int)(CAST_CLOCK(now_ns()) - cs.t->want) < CAST_STALE_PLAYER;
     return cs.live ? cs.t : 0;
 }
 
@@ -598,6 +599,8 @@ static af_data *play(af_instance *af, af_data *data) {
             cs.id = ~0u, cs.len = 0;
         if (mute != cs.muted && !(cs.muted = mute)) /* the EQ's filters start again from rest */
             peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
+        /* before the block: an EQ switched off slides out inside one */
+        int eq = !mute && (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting);
         if (!mute) peq_process(&s->dsp, data->audio, frames);
         static watched mono = {
             0, ~0u
@@ -634,8 +637,7 @@ static af_data *play(af_instance *af, af_data *data) {
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         frames = crossfade(s, data->audio, frames, data->nch, data->rate);
         data->len = (int)(frames * 4 * data->nch);
-        eq_limit(data->audio, frames, data->nch, data->rate, volume_after(af),
-                 !mute && (!s->dsp.current.bypass || s->dsp.ramp));
+        eq_limit(data->audio, frames, data->nch, data->rate, volume_after(af), eq);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute)

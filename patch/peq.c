@@ -62,8 +62,6 @@ int peq_number(const char *s, double *out) {
         ++n;
     }
     buf[n] = 0;
-    const char *p = buf + (buf[0] == '+' || buf[0] == '-');
-    if (!n || (p[0] == '0' && (p[1] | 32) == 'x')) return 0; /* no hex floats */
     int len = 0;
     double v;
     if (__isoc99_sscanf(buf, "%lf%n", &v, &len) != 1 || len != (int)n || !__builtin_isfinite(v))
