@@ -3003,6 +3003,48 @@ def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
     fw.fn('fx_close', None)()
 
 
+def test_cover_flows_blur_follows_the_settled_album_and_the_bar_follows_the_blur(fw, st):
+    """docs/internals.md: Cover Flow samples the centre cover when the shelf settles, and holds the last until then."""
+    Config(fw, BLUR_0_=2)
+    shelf = Shelf(fw, n=3, index=0, scoped=0)
+    page = cf(fw).page = 0x7000
+    cf(fw).albums = 0x5000
+    recs = [Rec(name, artist='Band') for name in ('Red', 'Blue', 'None')]
+    deque_of(fw, recs)
+    paths = [art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p)) for rec in recs]
+    Files(fw, {**dict.fromkeys(paths[:2], b'cover'), '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = Bitmaps(fw, {'file://' + path: (16, 16, rgba(16, 16, lambda x, y, c=c: c))
+                          for path, c in zip(paths, [(230, 0, 0, 255), (0, 0, 230, 255)])})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx, canvas, bar = fw.var('fx', Fx), Canvas(fw), fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)
+    repaint = st('bar_timer', C.c_uint)
+    fw.mock('timer_add', lambda *_: 7)
+
+    def paint(index, sliding=0):
+        """Until the shelf's covers are in: the hue of the background, and whether the status bar is to be repainted."""
+        shelf.set(0x78, index)
+        struct.pack_into('<Q', shelf.raw, O['SLIDE_ANIMATOR'], sliding)
+        repaint.value = 0
+        for _ in range(4):
+            fw.fn('coverflow_paint', None, C.c_void_p, C.c_void_p)(shelf.p, canvas.p)
+        if not fx.blurred:
+            assert not bar(page, None)
+            return None, bool(repaint.value)
+        assert bar(page, None) == fx.blur and not bar(0x7001, None)
+        p = pixels_of(images, fx.blur)[150][150]
+        return 'red' if p >> 16 & 255 > p & 255 else 'blue', bool(repaint.value)
+
+    assert paint(0) == ('red', True) and paint(0) == ('red', False)
+    assert paint(1, sliding=1) == ('red', False)
+    assert paint(1) == ('blue', True)
+    assert paint(2) == (None, True)
+    assert paint(0) == ('red', True)
+    cf(fw).screen = TRACKS
+    assert not bar(page, None)
+    fw.fn('fx_close', None)()
+
+
 def test_playlist_art_refresh_only_drops_the_affected_cover_flow_blur(fw):
     shelf = Shelf(fw, n=2, scoped=PLAYLISTS)
     recs = [Rec('First'), Rec('Second')]
@@ -4285,6 +4327,52 @@ def test_same_art_repaints_the_split_caption_without_another_decode(fw, mcl, wri
     assert s.paint() == [] and not s.home.pane_timer
 
 
+def test_tracks_of_one_cue_file_change_the_caption_without_another_decode(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.recs = [s.recs[0]] * len(ALBUM)  # one path for every track
+    s.start(JPEG)
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([rec.p for rec in s.recs])
+    assert s.paint() == [] and not s.home.pane_timer
+    s.mcl.pos = 1
+    assert s.paint() == [] and s.home.pane_timer
+    s.ui.dirty.clear()
+    s.ui.fire(s.home.pane_timer)
+    assert s.ui.dirty == [pane_rect(fw, s.h)]
+
+
+def test_home_drops_the_blur_for_a_song_with_no_cover_and_blurs_the_next(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    bar = fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)
+    s.start(JPEG)
+    assert s.home.blur and bar(s.h.win, None) == s.home.blur
+    s.play(1)
+    s.write(None, 3)
+    s.paint()
+    assert not s.home.blur and not bar(s.h.win, None)
+    s.play(2)
+    s.write(JPEG)
+    assert s.paint() == ['coverpic.jpg'] and s.home.blur
+
+
+@pytest.mark.parametrize('short', ['memory', 'bitmap'])
+def test_home_keeps_its_plain_cover_while_there_is_no_room_to_blur_it(fw, mcl, short):
+    """docs/internals.md: low memory leaves the original painter in charge."""
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.card.files['/proc/meminfo'] = b'MemAvailable: %d kB\n' % (12000 if short == 'memory' else 64000)
+    make = s.bitmaps.create
+    if short == 'bitmap':
+        fw.mock('bitmap_create_ex', lambda *_: 0)
+    s.play(0)
+    s.write(JPEG)
+    assert set(s.paint()) == {'coverpic.jpg'} and not s.home.blur
+    assert s.home.tw or s.ui[s.h.art].image.endswith('/coverpic.jpg')
+    s.card.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    fw.mock('bitmap_create_ex', make)
+    s.play(1)
+    s.write(JPEG + b'other')
+    assert s.paint() == ['coverpic.jpg'] and s.home.blur
+
+
 @pytest.mark.parametrize('w,h', [(256, 128), (128, 256)])
 def test_split_foreground_crops_the_middle_square_without_squeezing(fw, mcl, w, h):
     s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
@@ -4829,6 +4917,29 @@ def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
         assert 0 <= x < x + w <= 299 and 0 <= y < y + h <= 56 and dst == (x + 38, y + 248, w, h)
     fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
     assert len(fw.calls('bitmap_destroy')) == 1
+
+
+def test_each_popup_blurs_the_screen_it_opens_over(fw):
+    """One snapshot a dialog, even at the address of the one before it, and only its own close lets it go."""
+    Config(fw, BLUR_0_=5)
+    fw.fn('accent', C.c_int)()
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    fw.mock('widget_on', lambda *_: 1)
+    box = (C.c_int * 4)(38, 248, 299, 56)
+    draw = fw.fn('popup_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    gone = fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)
+    for n, (dialog, colour) in enumerate([(1, 0xffe00000), (1, 0xff0000e0), (2, 0xffe00000)], 1):
+        fb[:] = [colour] * len(fb)
+        canvas.images.clear()
+        assert draw(dialog, canvas.p, box, 12) and len(bitmaps.made) == n
+        gone(3, None)  # another window's
+        assert draw(dialog, canvas.p, box, 12) and len(bitmaps.made) == n and len(fw.calls('bitmap_destroy')) == n - 1
+        shown = canvas.images[-1][0]
+        p = pixels_of(bitmaps, shown)[28][150]
+        assert (p >> 16 & 255 > p & 255) == (colour == 0xffe00000)
+        gone(dialog, None)
+        assert len(fw.calls('bitmap_destroy')) == n
 
 
 def service_rig(fw, icon, name='Spotify', images=None):

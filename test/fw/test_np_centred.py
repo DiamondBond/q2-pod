@@ -6,7 +6,7 @@ import struct
 import pytest
 
 import test_nav_playing as NP
-from conftest import O, pod_value, ui_name
+from conftest import POD, O, pod_value, ui_name
 from test_nav_loop import Land
 from test_nav_playing import CLASSIC, MINIMAL, MODERN, RET_REPEAT, Canvas, Now, rgba, tap, theme, ui, st  # noqa: F401 (fixtures)
 
@@ -391,6 +391,34 @@ def test_playing_blur_tracks_auto_light_and_repaints_the_bar_on_load_and_clear(f
     fw.fn('np_centred_cover', None)()
     assert not fw.fn('playing_blur', C.c_void_p)()
     assert page.win in ui.invalidated() and ui.due('bar_repaint')
+
+
+@pytest.mark.parametrize('centred', [0, 1])
+@pytest.mark.parametrize('how', ['no picture', 'unreadable', 'switched off'])
+def test_the_last_covers_colours_go_with_it_and_the_next_covers_come(fw, ui, mcl, st, centred, how):
+    from test_coverflow import Bitmaps, rgba
+    page = Page(fw, ui, mcl, st, centred=centred, BLUR_0_=1)
+    pixels = rgba(16, 16, lambda x, y: (180, 20, 50, 255))
+    Bitmaps(fw, {'cover': (16, 16, pixels), 'next': (16, 16, pixels), 'play_defaultcover': (16, 16, pixels)})
+    cover, blur = fw.fn('np_centred_cover', None), fw.fn('playing_blur', C.c_void_p)
+    toggle = fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)
+    ui.set_str(page.cover, b'image', b'cover')
+    cover()
+    assert blur()
+    ui.run(ui.due('bar_repaint')[0])
+    ui.dirty.clear()
+    if how == 'switched off':
+        toggle(POD['POD_BLUR'], None)
+    else:
+        ui.set_str(page.cover, b'image', b'play_defaultcover' if how == 'no picture' else b'gone')
+        cover()
+    assert not blur() and page.win in ui.invalidated() and ui.due('bar_repaint')
+    if how == 'switched off':
+        toggle(POD['POD_BLUR'], None)  # on again, over the same song
+    else:
+        ui.set_str(page.cover, b'image', b'next')
+        cover()
+    assert blur()
 
 
 def test_a_grey_cover_after_a_coloured_one_is_its_own_grey(fw, ui, page):
