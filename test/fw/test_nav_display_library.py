@@ -2223,6 +2223,16 @@ def test_only_accepted_studio_text_supplies_unsaved_blur_defaults(fw, valid, sav
     assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
 
 
+@pytest.mark.parametrize('saved, want', [(None, [1, 1, 1, 1]), (2, [0, 1, 0, 0])])
+def test_a_live_pick_keeps_the_studio_copy_s_blur_defaults_unless_the_theme_saved_its_own(fw, saved, want):
+    ThemeCard(fw, files={STUDIO_COPY: theme_txt(b'blur on', b'coverflow blur on', b'popup blur on', b'full cover on',
+                                                b'material glass', name=None, base=None)})
+    ui, page, _ = theme_picker(fw, THEME=MINIMAL)
+    remember_looks(fw, **({} if saved is None else {'BLUR_2_': saved}))
+    pick(ui, page, theme_of(MODERN))
+    assert [pod_value(fw, key) for key in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER')] == want
+
+
 def test_bad_pick_id_cannot_supply_blur_defaults_for_the_studio(fw):
     pick = theme_txt(b'blur on', b'popup blur on', base=b'minimal')
     studio = theme_txt(b'coverflow blur on', name=None, base=None)

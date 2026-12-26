@@ -226,7 +226,7 @@ static void drop(int all) {
     ct.glass = ct.raised = ct.album_header = 0;
     if (all) {
         ct.battery = ct.store = alt_page = 0;
-        theme_blur_load(0, 0);
+        theme_blur_load(0, "");
     }
     card_rules_clear();
     theme_motion_clear();
@@ -454,7 +454,7 @@ void card_theme_load(void) {
     /* A glass file offered as a Studio theme must not turn on any of
      * Classic's blurs. Keep its saved switches and older files' defaults. */
     if (ct.glass && !themes[st.theme].card_colors) accepted = 0;
-    theme_blur_load(ct.store ? id : 0, accepted ? b : 0);
+    theme_blur_load(ct.store ? id : 0, accepted ? b : "");
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);
