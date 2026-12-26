@@ -562,7 +562,8 @@ static af_data *play(af_instance *af, af_data *data) {
             s->position = pts;
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
-        }
+        } else
+            s->position = -1; /* not followed while all is off: the next effect on is no seek */
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);
         /* silent while the app mutes, and until demo has the earphones' volume back (volume -1) */

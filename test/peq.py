@@ -1868,7 +1868,8 @@ static void room_check(int rate) {
     unlink(PEQ_ACTIVE);
 }
 /* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
- * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. */
+ * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own. Switched on again a
+ * second after it went off, it blends in the same way. */
 static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
     *feed_file = effect;
     peq_pts = end / 48000.0;
@@ -1889,9 +1890,10 @@ static void switch_check(int effect) {
     track(&af, 48000);
     switch_block(&af, out, 512, 0);
     memcpy(out + 1024, in[0], sizeof in[0]); /* the slide must leave the next 512 frames untouched */
-    for (unsigned b = 0; b < 12; ++b) {
+    for (unsigned n = 0; n < 24; ++n) {
+        unsigned b = n % 12;
         memcpy(out, in[b], sizeof in[b]);
-        switch_block(&af, out, (b + 2) * 512, b < 6 ? effect : 0);
+        switch_block(&af, out, n / 12 * 48000 + (b + 2) * 512, b < 6 ? effect : 0);
         assert(!memcmp(out + 1024, in[0], sizeof in[0]));
         for (int i = 0; i < 1024; ++i) {
             if (i % 2 == 0) mix = fminf(1, fmaxf(0, mix + (b < 6 ? 1 : -1) / 960.0f));
