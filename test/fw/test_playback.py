@@ -1027,6 +1027,33 @@ def test_previous_after_a_shuffle_change_then_next_comes_back(player, repeat):
         assert not left_behind(player)
 
 
+@pytest.mark.parametrize('automatic', [0, 1])
+@pytest.mark.parametrize('shuffle', [1, 2, 3])
+def test_a_song_held_to_play_next_that_previous_lands_on_plays_again_in_the_same_round(fw, player, shuffle, automatic):
+    player.load(player.albums(4, 4, 4))
+    assert player.set(0, shuffle) == 1 and player.set(1, ONE_PASS) == 1
+    played = player.run(3)
+    assert fw.fn('playback_move', C.c_int, C.c_uint)(played[-2]) == played[-2]
+    player.prev()
+    up = player.up_next()
+    assert player.mcl.pos == up[0] == played[-2]
+    assert player.next(automatic) >= 0
+    assert [player.mcl.pos] + player.run(99) == up
+
+
+@pytest.mark.parametrize('shuffle', [1, 2, 3])
+def test_under_repeat_all_a_held_song_previous_lands_on_still_plays_what_up_next_lists(fw, player, shuffle):
+    player.load(player.albums(4, 4, 4))
+    assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
+    played = player.run(3)
+    assert fw.fn('playback_move', C.c_int, C.c_uint)(played[-2]) == played[-2]
+    player.prev()
+    queue_insert(fw, player, [player.song(b'/m/N/1.flac')], 0)
+    up = player.up_next()[:8]
+    assert player.next(1) >= 0
+    assert [player.mcl.pos] + player.run(7) == up
+
+
 @pytest.mark.parametrize('order, steps, first, back, after', [
     ((1, 3, 0, 2), 2, 0, (3, 1), [3, 0, 2]),        # the last track was heard in this round
     ((2, 0, 1, 3), 4, 0, (3, 1), [3, 0, 1, 2, 3]),  # the last track ended the preceding round

@@ -993,7 +993,11 @@ static void commit(unsigned next, int replay) {
         place_changed();
         return;
     }
-    if (pend_take(next)) play_now(next);
+    if (pend_take(next)) {
+        /* Previous can land on a song still held to play next: it plays again in this round. */
+        replay |= next == (unsigned)M(MCL_POS);
+        play_now(next);
+    }
     unsigned i = order_find(s.cursor + 1, next), from = s.cursor + 1;
     if ((i == s.n || s.seen[next]) && !replay) {
         swap_orders();
