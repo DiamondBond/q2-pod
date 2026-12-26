@@ -587,6 +587,66 @@ static void dynamics_check(int rate) {
         }
     }
 }
+/* The first peak gets the larger of the two lifts, in the same L/R ratio as Smart Width.
+ * Check each pan both ways, from 105% to 150%, before the headphone effect or limiter can help. */
+static void shared_check(int rate) {
+    stereo_dsp d, split;
+    float input[][2] = {{0.4f, 0.4f}, {0.4f, 0}, {0, 0.4f}, {-0.4f, 0.4f}, {0.4f, -0.4f}, {0.75f, -0.1f}};
+    for (int step = 11; step <= 20; ++step) {
+        int smart = WIDTH_SMART | ((width_id(step) + 1) << WIDTH_SHIFT);
+        for (int level = 1; level <= 2; ++level) {
+            int dyn = level << DYNAMICS_SHIFT;
+            for (unsigned i = 0; i < sizeof input / sizeof *input; ++i) {
+                float hit[2], wide[2], both[2];
+                memcpy(hit, input[i], sizeof hit);
+                memcpy(wide, hit, sizeof hit);
+                memcpy(both, hit, sizeof hit);
+                stereo_reset(&d, rate);
+                stereo_run(&d, hit, 1, dyn);
+                stereo_reset(&d, rate);
+                stereo_run(&d, wide, 1, smart);
+                stereo_reset(&d, rate);
+                stereo_run(&d, both, 1, smart | dyn);
+                float wanted = fmaxf(fabsf(hit[0]), fabsf(hit[1]));
+                float top = fmaxf(fabsf(wide[0]), fabsf(wide[1]));
+                float gain = fmaxf(1, wanted / top);
+                for (int j = 0; j < 2; ++j) assert(fabsf(both[j] - gain * wide[j]) < 2e-6f);
+            }
+        }
+    }
+    /* A hard left attack at 120%, Low. Its quieter centre samples mustn't get the full
+     * lift between peaks. A read ending at the first peak makes no difference. */
+    int mode = WIDTH_SMART | ((width_id(14) + 1) << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
+    float a[512] = {0.5f, 0}, b[512];
+    for (int i = 2; i < 512; ++i) a[i] = 0.125f;
+    memcpy(b, a, sizeof a);
+    stereo_reset(&d, rate);
+    split = d;
+    stereo_run(&d, a, 256, mode);
+    stereo_run(&split, b, 1, mode);
+    stereo_run(&split, b + 2, 255, mode);
+    for (int i = 0; i < 512; ++i) assert(fabsf(a[i] - b[i]) < 2e-6f);
+    assert(fabsf(a[0] - 0.6f) < 2e-6f);
+    assert(fabsf(a[2] + a[3] - (a[0] + a[1]) / 2) < 2e-6f);
+    /* Switch Smart Width off mid-hit. Any held reduction must ease out with the slide. */
+    stereo_reset(&d, rate);
+    stereo_reset(&split, rate);
+    a[0] = b[0] = 0.5f;
+    a[1] = b[1] = -0.5f;
+    stereo_run(&d, a, 1, SMART | DYNAMICS_HIGH);
+    stereo_run(&split, b, 1, DYNAMICS_HIGH);
+    int fade = rate / 50;
+    float last = 0;
+    for (int i = 0; i <= fade; ++i) {
+        a[0] = a[1] = b[0] = b[1] = 0.375f;
+        stereo_run(&d, a, 1, DYNAMICS_HIGH);
+        stereo_run(&split, b, 1, DYNAMICS_HIGH);
+        float sum = a[0] + a[1];
+        if (i) assert(fabsf(sum - last) < 0.01f);
+        if (i >= fade - 1) assert(a[0] == b[0] && a[1] == b[1]);
+        last = sum;
+    }
+}
 static void shape_check(void) {
     stereo_dsp d;
     float a[4096], b[4096];
@@ -594,6 +654,7 @@ static void shape_check(void) {
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         smart_check(rates[i]);
         dynamics_check(rates[i]);
+        shared_check(rates[i]);
     }
     int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
@@ -692,11 +753,10 @@ static void shape_player(void) {
     af_instance af;
     float a[2048], want[2048];
     peq_length = 10;
-    /* Dynamics, then Smart, then the headphones, even if the room can't open. */
+    /* Dynamics and Smart Width together precede the headphones, even if the room can't open. */
     for (int level = 0; level <= FEED_SURROUND; level += 2) {
-        stereo_dsp first, smart, phones;
+        stereo_dsp first, phones;
         stereo_reset(&first, 48000);
-        stereo_reset(&smart, 48000);
         stereo_reset(&phones, 48000);
         *feed_file = SMART | DYNAMICS_HIGH | (level ? level : FEED_SURROUND);
         peq_dsp eq;
@@ -710,8 +770,7 @@ static void shape_player(void) {
             feed_signal(a, &n);
             memcpy(want, a, sizeof a);
             if (level) peq_process(&eq, want, 1024);
-            stereo_run(&first, want, 1024, DYNAMICS_HIGH);
-            stereo_run(&smart, want, 1024, SMART);
+            stereo_run(&first, want, 1024, SMART | DYNAMICS_HIGH);
             stereo_run(&phones, want, 1024, level);
             assert(feed_play(&af, a, n, 48000) == 1024);
             for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - want[i]) < 1e-7f); /* x87, as in smart_check */

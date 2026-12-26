@@ -1268,7 +1268,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
-int underflows(int rate, int read, float rest) {
+int underflows(int rate, int read, float rest, int dynamics) {
     static float a[2 * 3840];
     int bad = 0;
     stereo_dsp d;
@@ -1276,18 +1276,19 @@ int underflows(int rate, int read, float rest) {
     for (int at = 0; at < 2 * rate; at += read) {
         for (int i = 0; i < read; ++i) a[2 * i] = at + i < rate / 2 ? 0.3f * sinf(0.05f * (at + i)) : rest, a[2 * i + 1] = -0.5f * a[2 * i];
         feclearexcept(FE_UNDERFLOW);
-        stereo_run(&d, a, read, WIDTH_SMART | (11 << WIDTH_SHIFT));
+        stereo_run(&d, a, read, WIDTH_SMART | (11 << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));
         bad += !!fetestexcept(FE_UNDERFLOW);
     }
     return bad;
 }
 """)
     lib = compile_host(tmp, 'width_tail.so', harness, ROOT/'patch/stereo.c', ROOT/'patch/crossfeed.c', '-I', ROOT/'patch')
-    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float]
+    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int]
     for rate in (8000, 22050, 44100, 96000, 384000):
         for read in (1376, 3840):
             for rest in (0, 0.01):  # silence, and a constant offset
-                assert lib.underflows(rate, read, rest) == 0, (rate, read, rest)
+                for dynamics in (0, 2):
+                    assert lib.underflows(rate, read, rest, dynamics) == 0, (rate, read, rest, dynamics)
     print('Smart Width: no denormals when a song stops, 8-384 kHz')
 
 def night_check(tmp):

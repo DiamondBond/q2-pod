@@ -64,48 +64,35 @@ static inline float peak(float l, float r) {
 /* Follow a hit at once, then let its peak fall slowly for 30 ms and quickly after that, so a
  * softer hit in a roll stands out too. A note above about 33 Hz reaches its peak again before
  * then, so it stays on the slow release. */
-static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
+static inline float dynamics_lift(stereo_dsp *d, float top, float amount) {
     stereo_history *h = &d->history;
-    for (float *end = a + 2 * frames; a < end; a += 2) {
-        float l = sample(a[0]), r = sample(a[1]), top = peak(l, r);
-        float amount = advance(&h->dynamics);
-        if (!amount) {
-            h->peak = h->body = h->hit = h->wait = 0;
-            break;
-        }
-        if (top < 0.001f) top = 0.001f; /* don't lift a noise floor */
-        if (top > 1) top = 1;
-        int fast = !h->wait;
-        if (!fast) --h->wait;
+    if (top < 0.001f) top = 0.001f; /* don't lift a noise floor */
+    if (top > 1) top = 1;
+    int fast = !h->wait;
+    if (!fast) --h->wait;
 
-        /* Above half scale, cap both the rise needed and the fall between bass peaks.
-         * A small attack can then stand out on a loud master without lifting every cycle. */
-        float fall = 0.5f * (h->peak > 0.5f ? 0.5f : h->peak);
-        h->peak -= (fast ? 4 * h->peak : fall) * d->follow;
-        if (top > h->peak) {
-            h->peak = top;
-            /* ponytail: fixed 30 ms, misses hits under 40 ms apart, can lift notes under 33 Hz */
-            h->wait = 3 * d->feed.rate / 100;
-        }
-        if (h->body < 0.001f) h->body = 0.001f;
-        float edge = h->body + 0.25f * (h->body > 0.5f ? 0.5f : h->body);
-        h->body += (h->peak - h->body) * (fast ? 2 * d->follow : d->follow);
-
-        /* Keep the tightest headroom until the attack ends. A full-scale hit mustn't
-         * lift its own decay. For a peak p the output is at most p * (2 - p) <= 1. */
-        if (h->peak <= edge)
-            h->hit = 0;
-        else {
-            if (h->peak > h->hit) h->hit = h->peak;
-            float lift = amount;
-            if (h->peak < 2 * edge) lift *= 2 * (h->peak - edge) / h->peak;
-            if (lift > 1 - h->hit) lift = 1 - h->hit;
-            l *= 1 + lift;
-            r *= 1 + lift;
-        }
-        a[0] = l;
-        a[1] = r;
+    /* Above half scale, cap both the rise needed and the fall between bass peaks.
+     * A small attack can then stand out on a loud master without lifting every cycle. */
+    float fall = 0.5f * (h->peak > 0.5f ? 0.5f : h->peak);
+    h->peak -= (fast ? 4 * h->peak : fall) * d->follow;
+    if (top > h->peak) {
+        h->peak = top;
+        /* ponytail: fixed 30 ms, misses hits under 40 ms apart, can lift notes under 33 Hz */
+        h->wait = 3 * d->feed.rate / 100;
     }
+    if (h->body < 0.001f) h->body = 0.001f;
+    float edge = h->body + 0.25f * (h->body > 0.5f ? 0.5f : h->body);
+    h->body += (h->peak - h->body) * (fast ? 2 * d->follow : d->follow);
+
+    /* Keep the tightest headroom until the attack ends. A full-scale hit mustn't
+     * lift its own decay. For a peak p the output is at most p * (2 - p) <= 1. */
+    if (h->peak <= edge) {
+        h->hit = h->wide = 0;
+        return 0;
+    }
+    if (h->peak > h->hit) h->hit = h->peak;
+    if (h->peak < 2 * edge) amount *= 2 * (h->peak - edge) / h->peak;
+    return amount > 1 - h->hit ? 1 - h->hit : amount;
 }
 
 /* The extra side for a second-order shelf. Two trapezoidal integrators keep the
@@ -121,8 +108,39 @@ static inline float extra_side(stereo_dsp *d, float side) {
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
-/* Add only the recording's side. Leave peak protection to the final output,
- * where the headphone effect has already moved the peaks. */
+static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
+    stereo_history *h = &d->history;
+    float amount = advance(&h->smart);
+    if (!amount) {
+        if (dry) *dry = peak(a[0], a[1]);
+        h->bass = h->band = 0;
+        return;
+    }
+    float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
+    side = amount * extra_side(d, side);
+    if (dry) {
+        float top = peak(l, r);
+        *dry = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
+    }
+    a[0] = l + side, a[1] = r - side;
+}
+
+/* Spend only the part of the attack lift that widening hasn't supplied already.
+ * Hold both peaks across zero crossings. Keep the full width even when the wider
+ * peak alone exceeds the target, leaving overloads to the final linked limiter. */
+static inline float shared_gain(stereo_history *h, float lift, float top) {
+    if (top > h->wide) h->wide = top;
+    /* Let go of a held peak as the width slides off. */
+    if (!h->smart.choice) {
+        float limit = h->hit * (1 + h->smart.mix);
+        if (h->wide > limit) h->wide = limit;
+    }
+    if (h->wide <= h->hit) return 1 + lift;
+    float target = h->hit * (1 + lift);
+    return target > h->wide ? target / h->wide : 1;
+}
+
+/* Smart Width on its own, including the rest of a block after Dynamics slides off. */
 static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
@@ -145,20 +163,43 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
             h->bass = sample(bass), h->band = sample(band);
             if (a == end) break;
         }
-        float amount = advance(&h->smart);
+        smart_frame(d, a, dry);
+        if (dry) ++dry;
+        if (!h->smart.mix) break;
+    }
+}
+
+/* Detect a hit on the input. Plain width only cuts, so it can follow the lift.
+ * Smart Width can add level, so apply the shared gain after widening instead. */
+static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
+    stereo_history *h = &d->history;
+    for (; frames && ramp_on(&h->dynamics); --frames, a += 2) {
+        float amount = advance(&h->dynamics);
         if (!amount) {
-            if (dry) *dry = peak(a[0], a[1]);
-            h->bass = h->band = 0;
+            h->peak = h->body = h->hit = h->wide = h->wait = 0;
             break;
         }
-        float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-        side = amount * extra_side(d, side);
-        if (dry) {
-            float top = peak(l, r);
-            *dry++ = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
+        a[0] = sample(a[0]);
+        a[1] = sample(a[1]);
+        float lift = dynamics_lift(d, peak(a[0], a[1]), amount);
+        if (ramp_on(&h->smart)) {
+            /* Both width modes run during a switch between them. */
+            if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
+            smart_frame(d, a, dry);
+            if (dry) ++dry;
+            if (lift) {
+                float gain = shared_gain(h, lift, peak(a[0], a[1]));
+                a[0] *= gain;
+                a[1] *= gain;
+            }
+        } else {
+            a[0] *= 1 + lift;
+            a[1] *= 1 + lift;
+            if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
         }
-        a[0] = l + side, a[1] = r - side;
     }
+    if (ramp_on(&d->width)) width_run(d, a, frames);
+    if (ramp_on(&h->smart)) smart_run(d, a, frames, dry);
 }
 
 /* A slide from or to bypass can straddle a read. Only the final effect on
@@ -166,7 +207,7 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
     stereo_ramp *r = &d->history.smart;
     stereo_output out = { dry, r->choice, r->choice ? 0 : r->left };
-    if (ramp_on(r)) smart_run(d, a, frames, dry);
+    shape_run(d, a, frames, dry);
     int room = level == FEED_SURROUND;
     unsigned n = 0;
     if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
@@ -190,7 +231,6 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
     if (dynamics != h->dynamics.choice) slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
-    if (ramp_on(&h->dynamics)) dynamics_run(d, a, frames);
 
     int percent = width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
@@ -203,7 +243,6 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     }
     if (smart != h->smart.choice)
         slide(&h->smart, smart, smart ? (percent - 100) * 0.01f : 0, fade);
-    if (ramp_on(&d->width)) width_run(d, a, frames);
     int room = level == FEED_SURROUND;
     if (!room) d->unavailable = 0;
 #ifdef __mips__

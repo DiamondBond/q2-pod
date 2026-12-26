@@ -4,6 +4,7 @@
   - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on Split Home, in themes that support it, while **Blur** is on or the theme uses `material glass`. Each theme remembers your choice.
   - Card themes can opt into translucent controls with `material glass`. The selection follows the wheel and the playhead pulses gently during playback. **Reduce Motion** keeps both still between steps.
   - **Dynamics** follows fast drum rolls more closely and brings out smaller hits on loud recordings. A hit at full volume no longer lifts the sound just after it.
+  - **Dynamics** adds less punch to hits that **Smart Width** already makes louder. A cymbal crash out to one side keeps its width without getting both boosts in full.
   - **Smart Width** no longer spreads a centred voice when **Realistic Surround** is on. It widens the recording before the room is added, so the voice sounds as it does at 100% while the instruments and ambience around it still spread out.
   - Switching between **Crossfeed** and **Realistic Surround** with **Smart Width** on no longer causes a brief drop in volume on loud tracks.
   - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
