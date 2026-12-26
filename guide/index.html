@@ -841,7 +841,7 @@
     <tbody>
       <tr><td>Curve</td><td>The response, shown as you edit, with a ring on each band. Drag a band up or down, or select the band, <b>Gain</b> and the value you want.</td></tr>
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
-      <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. It is not a limiter. Or select +12 to −24 dB: this is the same at all rates, and can clip with large boosts.</td></tr>
+      <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. Or select +12 to −24 dB: this is the same at all rates. On Q2 Pod 2.1.2 or later, a limiter turns down loud peaks that can clip. On older versions, large boosts can clip.</td></tr>
       <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
       <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
       <tr><td>Presets → Export to SD /EQ</td><td>Copies your saved presets to the card’s <code>EQ</code> folder as <code>.txt</code> files. The Q2 skips existing names. Output settings stay in the Q2’s <code>.peq</code> files.</td></tr>
@@ -1367,11 +1367,13 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
+      <tr><td>Blurred Background</td><td>Use the selected cover as a soft background when the shelf stops moving. This works independently of Blur in Appearance.</td></tr>
       <tr><td>Refresh Cover Flow</td><td>Makes all artwork again when Cover Flow next opens, with Library album covers and playlist pictures. Use it after you change covers or tags.</td></tr>
       <tr><td>Sort</td><td>Album (default), Artist (then year), Year, Recently Added, Most Played or Random. Random shuffles again each time.</td></tr>
       <tr><td>Fast Navigation</td><td>Off by default. On: when you turn quickly, the Year sort also goes by years. The large letter stays until you lift your thumb. It keeps small copies of the covers on the card.</td></tr>
       <tr><td>Position Bar</td><td>Off by default. On: a thin bar shows your position. Drag it to jump (<b>touch required</b>), or turn the wheel quickly to move through albums.</td></tr>
       <tr><td>Scan Song Durations</td><td>On by default: the song lists in Cover Flow show song lengths, measured after each <b>Scan music now</b>. Off: no lengths.</td></tr>
+      <tr><td>Show Action Covers</td><td>On by default: grey covers after an artist’s albums (<b>Also Appears On…</b>, <b>Favourites</b>, <b>All Albums</b>) and your rated albums (<b>Sort</b>). Turn it off to show only albums.</td></tr>
       <tr><td>Hide Duplicate Albums</td><td>On by default. Two copies of an album appear as one cover. Turn it off to show every copy.</td></tr>
       <tr><td>Hide Duplicate Songs</td><td>On by default. A song that appears twice on one album appears once in its track list. Turn it off to show both copies.</td></tr>
       <tr><td>Log Failed Artwork</td><td>Off by default. On: <code>q2-crash.log</code> records art that does not load.</td></tr>
@@ -1391,6 +1393,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Light Mode</td><td>Choose Off (dark), On (light) or Auto. <b>Auto From</b> and <b>Auto Until</b> set the light hours, 7:00 to 19:00 by default. Classic and Modern turn Light Mode on unless you chose Auto.</td></tr>
       <tr><td>Accent</td><td>Pick a colour to use it immediately or choose <a href="#themes">Custom</a> to make your own. Classic starts on Classic Blue and Modern on Cobalt.</td></tr>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Each theme remembers your choice. It starts on in Minimal and off in Modern, Classic and Classic Modern.</td></tr>
+      <tr><td>Blur</td><td>Use the playing cover as the background on Split Home, Now Playing and its visualizer. A theme can turn this on by default.</td></tr>
+      <tr><td>Popup Blur</td><td>Soften the part of the screen under a supported menu or dialog. Turning off Blur hides this switch and remembers its value.</td></tr>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
@@ -1421,6 +1425,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Pinned App</td><td><b>All Apps</b> puts <b>Apps</b> on Home and opens the same list as <b>Library → Apps</b>. Apps and <b>Games</b> open on the left in Split where the theme supports it, or as a full list elsewhere. <b>App Store</b> opens the full store. You can also pin one installed app or game. Its row hides while it’s missing. Choose <b>None</b> (default) to remove the pin. Carousel stays the same.</td></tr>
       <tr><td>Show Folder</td><td>Show the Folder row on Home. On by default.</td></tr>
       <tr><td>Show Streaming</td><td>Show the Streaming row on Home. On by default.</td></tr>
+      <tr><td>Full Cover</td><td>Fill the right side of Split Home with album art. Turn it off to see the smaller cover with the song title and artist. This switch appears only on themes that support it. Each theme remembers your choice.</td></tr>
       <tr><td>Library on Home</td><td>In Split on Classic and Classic Modern, open the Library beside the preview pane (default). Turn this off to open it on a separate page.</td></tr>
       <tr><td>Row Preview</td><td>In Split on Classic and Classic Modern, preview the highlighted row (default). Turn this off to show the current song instead.</td></tr>
     </tbody>
@@ -1566,7 +1571,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Under <b>System settings → Backup &amp; Reset</b>, choose <b>Run Setup Again</b> to revisit the first-run screens. Only the choices you change take effect.</p>
   <p><b>Export Settings</b> saves your display, controls, library and playback preferences to <code>Q2 Pod Settings.q2</code> at the top of the SD card. The Q2 asks before replacing a backup. Copy the file to your computer to keep another copy.</p>
   <p>Older firmware cannot import a backup made with <b>Smart Width</b> or <b>Dynamics</b> enabled. To export for a player without these controls, turn both off first.</p>
-  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
+  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. Each theme’s Blur, Popup Blur and Cover Flow background choices also stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
   <p>Below these options, <b>Reset Settings Only</b> and <b>Full Factory Reset</b> each ask for confirmation.</p>
   </div>
 
