@@ -368,7 +368,21 @@ typedef struct {
     float mix, to, step;
 } stereo_ramp;
 typedef struct {
+    float mid, side, cross;  /* input mid and side powers and their cross-product */
+    float ear_mid, ear_side; /* mid and side powers at the ears */
+} dse_power;
+enum { DSE_RATE = 48000 }; /* upper rate of the delay check */
+typedef struct {
+    dse_power sum, mean;
+    int frames;
+    float attack, target, gain;
+    int skip, count, hold; /* frames to skip, samples kept, intervals guarding an onset or delay */
+    float low_l, low_r, low2_l, low2_r; /* only the delay check reduces the sample rate */
+    float probe[2][DSE_RATE / 500];     /* last 2 ms */
+} dse_width;
+typedef struct {
     stereo_ramp smart, dynamics;
+    dse_width dse;
     float bass, band, over; /* Smart Width's shelf and peak protection */
     float peak, body, hit;  /* Dynamics' linked envelopes and the highest peak of this attack */
     int wait;               /* frames left before their fast release */
@@ -380,10 +394,13 @@ typedef struct {
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
     float shelf, norm, follow;
+    float low, narrow, widen; /* DSE's analysis filter and gain rates */
 } stereo_dsp;
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
+void smart_run(stereo_dsp *d, float *a, unsigned frames, const float *source);
+void stereo_feed(stereo_dsp *d, float *a, unsigned frames, int level);
 void surround_run(stereo_dsp *d, float *a, unsigned frames, int level);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */

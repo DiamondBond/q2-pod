@@ -4,6 +4,7 @@
   - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on themes that support it, and each theme remembers your choice.
   - Card themes can opt into translucent controls with `material glass`. The selection follows the wheel and the playhead pulses gently during playback. **Reduce Motion** keeps both still between steps.
   - **Dynamics** follows fast drum rolls more closely and brings out smaller hits on loud recordings. A hit at full volume no longer lifts the sound just after it.
+  - **Smart Width** now treats the slider as a maximum. It adds less width on drum hits and leaves mono recordings alone even with **Realistic Surround** on. On loud peaks it gives up extra width before turning down both channels.
   - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
   - Seeking clears the old sound from **EQ** and **Crossfeed** and ends an active **Crossfade**. Skipping near the end of a song clears the old filters on Bluetooth too.
   - With **Gapless** off, or when the next song is slow to load, **EQ**, **Crossfeed** and **Realistic Surround** no longer carry the last song’s sound into its start.
