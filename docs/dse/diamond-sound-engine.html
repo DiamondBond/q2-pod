@@ -28,6 +28,7 @@ h2 { font: 500 25pt/1.14 "Noto Serif", serif; letter-spacing: -.7pt; margin: 0 0
 h2 small { font: 800 9pt/1.2 Lato, sans-serif; color: #3d424b; display: block; letter-spacing: 1.3pt; text-transform: uppercase; margin-bottom: 7pt; }
 h3 { font: 800 13pt/1.26 Lato, sans-serif; color: #3d424b; margin: 12pt 0 4pt; break-after: avoid; }
 h2 + h3 { margin-top: 0; }
+#build h3 { margin-top: 10pt; }
 a { color: #3d424b; text-decoration: underline; text-decoration-color: #88888f; }
 code { font: .89em "Source Code Pro", monospace; }
 pre { font: 8.7pt/1.44 "Source Code Pro", monospace; background: #f5f5f7; border-left: 2.4pt solid #3d424b; padding: 6pt 10pt; margin: 6pt 0 9pt; break-inside: avoid; }
@@ -65,12 +66,12 @@ ol.refs li::marker { color: #54545b; }
 <body>
 
 <section id="summary" style="break-before: auto">
-<h1 class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" width="15pt" height="15pt" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3" stroke="#3d424b" stroke-width="1.7" stroke-linecap="round"/></svg>Diamond Sound Engine</h1>
+<h1 class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" width="15pt" height="15pt" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3" stroke="#3d424b" stroke-width="1.7" stroke-linecap="round"/></svg>Diamond Sound Engine™</h1>
 <p class="title">Technical white paper</p>
 <p class="meta">27 December 2026 · DSE 1.0, in Q2 Pod 2.1.2 · <a href="https://github.com/DiamondBond/q2-pod">Source code</a> · <a href="https://diamondbond.github.io/q2-pod/#dsp">Demo</a></p>
 
 <h3>Summary</h3>
-<p class="lead">The Diamond Sound Engine (DSE) gives headphones the sound of two speakers in a room. The voice stays in the centre.</p>
+<p class="lead">The Diamond Sound Engine™ (DSE) gives headphones the sound of two speakers in a room. The voice stays in the centre.</p>
 <p>DSE operates in real time on the Shanling Q2, a small music player with 128 MB of memory. It is not a virtual 7.1 mode. The input is stereo and the output is stereo. This paper gives the formulas, constants and test values that are necessary to make your own version.</p>
 
 <table>
@@ -270,7 +271,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 
 <section id="build">
 <h2><small>06</small>Make your own version</h2>
-<p>Sections 02 to 05 give the full design. Do the stages in this sequence:</p>
+<p>Sections 02 to 05 give the full design. If you use it, please say “Based on the Diamond Sound Engine”. Use the name DSE 1.0 only if your version passes the test values. Do the stages in this sequence:</p>
 <pre>1. Equalizer                     5. Shared lift
 2. Dynamics finds each hit       6. Stereo Width, if Smart Width is off
 3. Smart Width                   7. Room or Crossfeed
