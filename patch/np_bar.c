@@ -436,14 +436,17 @@ void paint_rows_bar(canvas_t *canvas, int x, int y, int w, int h, int fill_w) {
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
+/* Glass's muted ink on Centred's label w, or the theme's own color line for it. */
+static void centred_ink(widget_t *w) {
+    unsigned quiet = 0xff000000u | flat_quiet[ipod_light()];
+    if (w) text_ink(w, (unsigned)widget_get_prop_int(w, "_card_ink", (int)quiet), INK_BUTTON);
+}
 /* Resolve the muted colour again when Auto changes the palette under an open page. */
 void np_centred_inks(void) {
     if (!np_centred()) return;
-    unsigned ink = 0xff000000u | flat_quiet[ipod_light()];
-    widget_t *artist = widget_lookup(st.np_win, "scrlabel_artist", 1);
-    if (st.np_elapsed) text_ink(st.np_elapsed, ink, INK_BUTTON);
-    if (st.np_remain) text_ink(st.np_remain, ink, INK_BUTTON);
-    if (artist) text_ink(artist, ink, INK_BUTTON);
+    centred_ink(st.np_elapsed);
+    centred_ink(st.np_remain);
+    centred_ink(widget_lookup(st.np_win, "scrlabel_artist", 1));
 }
 
 /* The Theme's progress bar over the asset's (Minimal's square 4px line): its np_bar, Modern's
@@ -464,8 +467,8 @@ void np_theme(void) {
     if (st.np_slider) widget_set_prop_int(st.np_slider, "bar_size", h);
     if (glyph) widget_set_opacity(glyph, card_rules_art_hidden() ? 0 : T->np_state_op);
     if (np_centred() && card_theme_glass()) {
-        if (st.np_elapsed) face_states(st.np_elapsed, "default", 16);
-        if (st.np_remain) face_states(st.np_remain, "default", 16);
+        if (st.np_elapsed) face_states(st.np_elapsed, "default", card_rule_px(st.np_elapsed, 16));
+        if (st.np_remain) face_states(st.np_remain, "default", card_rule_px(st.np_remain, 16));
         np_centred_inks();
     }
     /* Minimal: the album is paint_caps' capitals. */
