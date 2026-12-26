@@ -26,10 +26,10 @@ static struct card_theme {
     unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text,
         panel_col[QS_COL_N];
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed, raw, raised, album_header;
+    int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
-        glass;
+        glass, raised, album_header;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;

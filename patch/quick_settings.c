@@ -361,7 +361,13 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
     if (glass) {
         rect_t panel = { 9, 16, 357, 288 };
         popup_capture(win, canvas, &panel);
-        bar_rect(canvas, RGBA(flat_page()), 0, 0, I(win, W_W), I(win, W_H));
+        /* the page shows only round the panel, as far in as its corners */
+        int w = I(win, W_W), top = panel.y + 21, foot = panel.y + panel.h - 21;
+        unsigned page = RGBA(flat_page());
+        bar_rect(canvas, page, 0, 0, w, top);
+        bar_rect(canvas, page, 0, top, panel.x, foot - top);
+        bar_rect(canvas, page, panel.x + panel.w, top, w - panel.x - panel.w, foot - top);
+        bar_rect(canvas, page, 0, foot, w, I(win, W_H) - foot);
         glass_panel(win, canvas, &panel, 21);
     } else
         bar_rect(canvas, RGBA(raised ? card : ground), 0, 0, I(win, W_W), I(win, W_H));

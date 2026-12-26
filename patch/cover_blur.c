@@ -143,7 +143,10 @@ int blur_circle(canvas_t *canvas, void *image, int x, int y, int size) {
         for (int i = clip[0]; i < clip[0] + clip[2]; ++i) {
             int dx = 2 * (i - x) + 1 - size;
             int a = dx * dx + dy * dy - (size - 1) * (size - 1);
-            if (a <= 0) continue;
+            if (a <= 0) { /* inside, and so is the row up to its mirror */
+                if (dx < 0) i = 2 * x + size - 1 - i;
+                continue;
+            }
             unsigned *pixel = fb + j * 375 + i, c = bg[j * stride + i];
             *pixel = a >= 4 * size ? c : 0xff000000u | mix(*pixel, c, a, 4 * size);
         }
