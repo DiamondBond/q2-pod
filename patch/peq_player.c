@@ -931,7 +931,7 @@ int ao_init(int rate, int channels, int format, int flags) {
     if (OUTPUT_WAY && was_open && held && (rate != ao_got[0] || format != ao_got[1]) &&
         ao_playing())
         rate = ao_got[0], format = ao_got[1];
-    int natural = ao_natural;
+    int natural = ao_natural, reopens = 1;
     ao_natural = 0;
     ao_stayed = 0;
     if (natural == OUTPUT_WAY + 1 && was_open && !DSD_FILE) {
@@ -942,10 +942,10 @@ int ao_init(int rate, int channels, int format, int flags) {
             ao_playing() && bt_margin(rate))
             PREV_CHANNELS = channels, PREV_RATE = rate,
             PREV_FORMAT = format; /* nothing to reopen for */
+        reopens = !KEEP_GAPLESS || channels != PREV_CHANNELS || rate != PREV_RATE ||
+                  format != PREV_FORMAT;
         if (OUTPUT_WAY !=
             1) { /* Bluetooth's stock drains unmuted, and its plugin stops at its own underrun */
-            int reopens = !KEEP_GAPLESS || channels != PREV_CHANNELS || rate != PREV_RATE ||
-                          format != PREV_FORMAT;
             /* Ran dry: stop_threshold and silence_size are the boundary (0x43950c, 0x439520, every
              * way), so the PCM still runs, on silence, with hw_ptr past appl_ptr, and the new
              * track's first frames would land behind it. */
@@ -964,6 +964,12 @@ int ao_init(int rate, int channels, int format, int flags) {
                 ao_wait = was == 1 && !NEXT_FLAG && !STOP_FLAG && (told || preloaded);
             }
         }
+    }
+    /* A natural end can still leave silence between tracks, even at the same rate.
+     * Only a continuous PCM can carry the EQ, stereo history and resampler tail. */
+    if (reopens) {
+        last_id = 0;
+        if (rs.swr) SWR_FREE(&rs.swr);
     }
     int r = ((int (*)(int, int, int, int))0x4389b8u)(rate, channels, format, flags);
     ao_wait = 0;
