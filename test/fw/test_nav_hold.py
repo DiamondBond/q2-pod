@@ -1561,6 +1561,19 @@ def test_done_leaves_select_mode_for_the_list_on_edit(classic, ui, fw):
     assert p.title() == 'Playlists'
 
 
+@pytest.mark.parametrize('lit, then', [('Select All', 'Gym'), ('Gym', 'Gym'), ('Sleep', 'Sleep'),
+                                       ('Import Playlists', 'Select Playlists…'), ('Done', 'Select Playlists…')])
+def test_leaving_select_mode_keeps_a_playlists_highlight_and_moves_an_actions(classic, ui, fw, lit, then):
+    p = classic()
+    p.ring(p.win)
+    select_mode(p, ui, fw)
+    at = ui.nodes[p.view].props
+    at['_ringnav_index'] = [row[0] for row in p.shown()].index(lit)
+    fw.var('g_navbar_status', C.c_ubyte).value = 0  # stock's Done
+    p.ring(p.win)
+    assert p.shown()[at['_ringnav_index']][0] == then
+
+
 @in_fork
 def test_a_mark_outside_select_mode_changes_nothing(classic, ui, fw):
     p = classic()
