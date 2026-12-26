@@ -572,7 +572,9 @@ void coverflow_render(unsigned *d, int pitch, int frac, const unsigned *const *r
     /* Over black, or Light Mode's paper as the page's black flips to it, opaque, as stock copies it
      * (opaque_frame): stock's blends and Night Shift read the alpha it leaves on the screen. The
      * texels are the screen's BGRA8888 already. */
-    const unsigned *bg = fx.blurred ? (const unsigned *)bitmap_lock_buffer_for_read(fx.blur) : 0;
+    /* the track panel, its gap and the status bar over it are the plain page */
+    const unsigned *bg =
+        fx.blurred && !fl.panel ? (const unsigned *)bitmap_lock_buffer_for_read(fx.blur) : 0;
     int line = bg ? (int)bitmap_get_line_length(fx.blur) / 4 : 0;
     int bar = bg ? 320 - client_h() : 0;
     for (int y = 0; y < cfs.view_h; ++y) {

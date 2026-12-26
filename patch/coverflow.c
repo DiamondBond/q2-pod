@@ -99,8 +99,8 @@ void *coverflow_tracks(widget_t *page) {
 /* The live cover at the centre, an album's or a playlist's: never a Sort or All Albums card, nor
  * with a screen change due */
 static void *centred(widget_t *page, int playlists) {
-    if (page != cf.page || cf.screen != COVERS || !cf.slide || cf.timer ||
-        (cf.scoped == PLAYLISTS) != playlists || cf.scoped == APP_COVERS)
+    if (page != cf.page || !covers_live() || (cf.scoped == PLAYLISTS) != playlists ||
+        cf.scoped == APP_COVERS)
         return 0;
     unsigned i = (unsigned)I(cf.slide, SLIDE_INDEX);
     return cf.albums && i < deque_size(cf.albums) ? deque_at(cf.albums, i) : 0;
@@ -982,7 +982,7 @@ static void load_albums(unsigned t0) {
     unsigned have, *keys = art_keys(&have); /* 0: nothing is built this open, the next retries */
     cf_trace(t0, "keys=", have, 0);
     cf.jobs = calloc(count, sizeof(job_t));
-    unsigned char *shared = folders_shared(cf.albums, count);
+    unsigned char *shared = 0;
     for (unsigned i = 0; i < count; ++i) {
         if (i && !(i % 1000)) cf_trace(t0, "jobs ", i, count);
         void *r = deque_at(cf.albums, i);
@@ -995,6 +995,8 @@ static void load_albums(unsigned t0) {
         if (j && keys && P(r, REC_PATH) && !has_key(keys, have, key) &&
             (j->track = strdup(P(r, REC_PATH)))) {
             cf_cold(t0);
+            /* most opens build no cover, so the folders are found at the first job alone */
+            if (!cf.total) shared = folders_shared(cf.albums, count);
             j->key = key;
             j->shared = shared ? shared[i] : 1; /* no memory: no cover.jpg that may be another's */
             ++cf.total;
@@ -1460,8 +1462,9 @@ static int to_tracks(const void *unused) {
 }
 
 /* The All Albums card: every album's tracks, the covers' order and each album's in album order,
- * from the first, as a library queue (0xff10 would resume one album of the name). ponytail: a
- * query per album; one artist query split back into albums if a large artist drags. */
+ * from the first with a file on the card, as a library queue (0xff10 would resume one album of
+ * the name). ponytail: a query per album; one artist query split back into albums if a large
+ * artist drags. */
 static int play_all(const void *unused) {
     cf.timer = 0;
     void *all = song_list();
@@ -1470,8 +1473,9 @@ static int play_all(const void *unused) {
         for (unsigned j = 0; j < deque_size(t); ++j) _deque_push_back(all, deque_at(t, j));
         deque_destroy(t);
     }
-    if (deque_size(all) && !access(P(deque_at(all, 0), REC_PATH), 0))
-        play_folder(all, 0, 0xf001);
+    unsigned at = first_on_card(all);
+    if (at < deque_size(all))
+        play_folder(all, (int)at, 0xf001);
     else
         widget_set_text_utf8(cf.name, tr("Storage unavailable"));
     deque_destroy(all);
@@ -1847,7 +1851,7 @@ unsigned playlist_index(void *lists, int cd_num) {
 static int all_playlists(void *unused) { return getAllPlayList(); }
 static int playlists_again(const void *unused) {
     pl_again = 0;
-    if (cf.scoped != PLAYLISTS || cf.screen != COVERS || !cf.slide || cf.timer) return 0;
+    if (cf.scoped != PLAYLISTS || !covers_live()) return 0;
     int n;
     void *now = staged(all_playlists, 0, &n), *was = centred(cf.page, 1);
     unsigned k = deque_size(now), c = (unsigned)I(cf.slide, SLIDE_INDEX),
@@ -1937,10 +1941,8 @@ int coverflow_app(int n, int at) {
 }
 /* The centre cover's row while an app's covers are up on w, for its Play/Pause hold; else -1. */
 int coverflow_app_at(widget_t *w) {
-    return w && w == cf.page && cf.scoped == APP_COVERS && cf.screen == COVERS && cf.slide &&
-                   !cf.timer
-               ? I(cf.slide, SLIDE_INDEX)
-               : -1;
+    return w && w == cf.page && cf.scoped == APP_COVERS && covers_live() ? I(cf.slide, SLIDE_INDEX)
+                                                                         : -1;
 }
 /* The same whatever is over them: its options' menu, still closing as the level's reply comes. */
 int coverflow_app_row(void) { return coverflow_app_at(cf.page); }

@@ -432,14 +432,15 @@ static int pl_create(void *db, int id, const char *name) {
         tk_snprintf(title, sizeof title, "%s", name);
     else
         tk_snprintf(title, sizeof title, "Playlist%d", id);
+    int cut = name && strlen(name) >= sizeof title; /* maybe inside a character */
+    if (cut) utf8_mend(title);
     if (!scan_quote(quoted, sizeof quoted, &n, title)) return -1;
     int exists = 0;
     tk_snprintf(sql, sizeof sql, "select count(*) from playlist where id <= 100 and filename=%s",
                 quoted);
     /* As stock, the whole name: a cut one matching would make importPlayList file its songs
      * under -2. */
-    if ((!name || strlen(name) < sizeof title) && sqlite3_exec(db, sql, ple_number, &exists, 0))
-        return -1;
+    if (!cut && sqlite3_exec(db, sql, ple_number, &exists, 0)) return -1;
     if (exists) return -2;
     tk_snprintf(sql, sizeof sql,
                 "insert into playlist values (%d,%s,'','','','',%s,'','',0,0,%d,0,0,0,0,0,0);"

@@ -442,6 +442,18 @@ def test_recently_added_albums_keeps_its_title_and_leaves_normal_albums_alone(li
     assert load(q) == normal and titled(q)[-1] == ALBUMS  # cached foreground load
 
 
+def test_a_recently_added_open_that_is_refused_leaves_albums_in_their_order(lib):
+    """Recently Added with no page to open: the order is not its, so Albums after it keeps the saved one."""
+    q, _ = lib
+    order(q, 1)
+    page(q, 0)  # the page's load is refused: no album_page
+    q.fw.fn('added_albums_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert q.fw.fn('album_order', C.c_int)() == SORT_ARTIST
+    page(q, PAGE)
+    load(q)
+    assert titled(q)[-1] == ALBUMS
+
+
 def test_most_played_is_by_the_albums_listens(lib):
     q, _ = lib
     plays = {'Beta/Second/01 Rise.flac': 2, 'Beta/Second/02 Fall.flac': 5, 'Junk/Keep/Gem.flac': 6, 'Zeta/Live/01 D.flac': 9}

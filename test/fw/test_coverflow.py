@@ -1909,6 +1909,18 @@ def test_a_playlist_of_artless_albums_then_four_with_art_still_gets_its_2x2(fw):
     assert st['run'] == 16 and card.files[PL_AT + '.jpg'] == b'2x2' and PL_AT + '_s.jpg' in card.files
 
 
+def test_a_playlist_s_small_copy_is_synced_before_the_2x2_is_named(fw):
+    card = Card(fw, {'/mnt/mmc/.coverflow': b''})
+    s = pl_albums(fw, card, 16)
+    pl_runs(fw, card, ['cover'] * 4 + ['tile'])
+    fw.mock('fw_fileno', lambda f, *_: f)
+    synced = []
+    fw.mock('fw_fsync', lambda f, *_: synced.append((card.open[f][0], PL_AT + '.jpg' in card.files)) or 0)
+    four = fw.fn('playlist_art__four', C.c_int, C.c_void_p, C.c_char_p, C.c_uint)
+    assert four(C.byref(s), PL_AT.encode(), fw.var('ff_kills', C.c_uint).value) == 1
+    assert [e for e in synced if e[0].startswith(PL_AT)] == [(PL_AT + '_s.jpg', False), (PL_AT + '.jpg', True)]
+
+
 def test_a_playlist_job_cancelled_mid_way_stops_before_the_2x2(fw):
     card = Card(fw, {'/mnt/mmc/.coverflow': b''})
     s = pl_albums(fw, card, 6)
@@ -1977,6 +1989,27 @@ def test_build_art_embedded_art_is_the_cache_file(fw):
     j = job(b'/m/a.mp3')
     g.build_art(r(j))
     assert card.files[art(0xabc)] == b'art' and art(0xabc, '.tmp') not in card.files
+
+
+@pytest.mark.parametrize('size, whole', [(0, 0), (100, 0), (80 * 80 * 4, 1)])
+def test_a_half_copy_cut_short_is_removed_and_a_whole_one_kept(fw, size, whole):
+    """A power cut can leave a copy short: it reads as none, and goes, so the next idle pass makes it again."""
+    disk = Files(fw, {art(0xabc, '.half'): b'\x01' * size})
+    tex = C.create_string_buffer(ART * ART * 4)
+    assert fw.fn('half_read', C.c_int, C.c_uint, C.c_void_p)(0xabc, tex) == whole
+    assert (art(0xabc, '.half') in disk.files) == bool(whole)
+
+
+def test_build_art_syncs_the_cover_once_it_has_its_name(fw):
+    """An empty file is the no-art marker, so the cover's own name is synced once the rename has put it in place."""
+    g = api(fw)
+    card = Card(fw, {'/m/a.mp3': b''})
+    builder(fw, card, cover=True)
+    fw.mock('fw_fileno', lambda f, *_: f)
+    synced = []
+    fw.mock('fw_fsync', lambda f, *_: synced.append((card.open[f][0], art(0xabc) in card.files)) or 0)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert synced == [(art(0xabc), True)]
 
 
 @pytest.mark.parametrize('name', BESIDE)
@@ -3000,6 +3033,33 @@ def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
     fw.fn('theme_blur_load', None, C.c_void_p, C.c_void_p)(None, None)
     paint(shelf.p, canvas.p)
     assert fx.drawn and not fx.blurred
+    fw.fn('fx_close', None)()
+
+
+def test_the_track_panel_stands_on_the_plain_page_and_the_blur_returns_with_the_shelf(fw):
+    """Classic's track panel stands on the plain page, as its status bar does: the shelf drawn for the turn has no
+    blur, and the next paint of the settled shelf brings it back."""
+    Config(fw, BLUR_0_=2)
+    shelf = Shelf(fw, n=1, index=0, scoped=0)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    path = art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p))
+    Files(fw, {path: b'cover', '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = Bitmaps(fw, {'file://' + path: (16, 16, rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx, canvas = fw.var('fx', Fx), Canvas(fw)
+    paint = fw.fn('coverflow_paint', None, C.c_void_p, C.c_void_p)
+    paint(shelf.p, canvas.p)
+    blurred = pixels_of(images, fx.frame)[4]
+    fw.var('fl', Flip).panel = 0x6000  # the track panel stands
+    fw.fn('flip_sides', None)()
+    rows = pixels_of(images, fx.frame)
+    assert rows[0] == rows[4] == rows[8] != blurred and fx.blurred == 1
+    fw.var('fl', Flip).panel = 0
+    paint(shelf.p, canvas.p)
+    assert pixels_of(images, fx.frame)[4] == blurred
     fw.fn('fx_close', None)()
 
 
@@ -4957,8 +5017,8 @@ def test_each_popup_blurs_the_screen_it_opens_over(fw):
         assert len(fw.calls('bitmap_destroy')) == n
 
 
-def service_rig(fw, icon, name='Spotify', images=None):
-    t, ui, h, home = home_open(fw)
+def service_rig(fw, icon, name='Spotify', images=None, **keys):
+    t, ui, h, home = home_open(fw, **keys)
     row = ui.make(0, 'view')
     image, label = ui.make(row, 'image'), ui.make(row, 'hscroll_label')
     ui[image].image, ui[label].text = icon, name
@@ -5085,6 +5145,23 @@ def test_an_apps_pane_png_put_on_the_card_since_shows_once_home_is_back_after_a_
         assert (PANE in bitmaps.loads) == shown, later
 
 
+def test_a_card_app_s_icon_put_on_the_card_since_shows_once_home_is_back_after_a_minute(fw):
+    """The App Store updates a card app's icon in place: its pane shows the new one once Home is back a minute later."""
+    now = [100000]
+    t, ui, home, b, canvas, paint = service_rig(fw, ICON, images={ICON: (52, 52, rgba(52, 52, lambda x, y: (200, 100, 50, 255)))})
+    fw.mock('time_now_ms', lambda *_: now[0])
+    fw.mock('fw_pthread_create', lambda *_: 11)  # the counts' thread, not this test's
+    back = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p)
+    back(None)
+    paint()
+    old = pixels_of(b, home.svc)[20][20]
+    b.images[ICON] = (52, 52, rgba(52, 52, lambda x, y: (5, 6, 7, 255)))
+    now[0] += 60001
+    back(None)
+    paint()
+    assert pixels_of(b, home.svc)[20][20] != old
+
+
 @pytest.mark.parametrize('light, ink', ((0, 0xffffff), (1, 0x1e1c1c)))
 def test_a_card_app_s_pane_png_in_the_flat_look_is_the_ink_whole(fw, light, ink):
     t, home, b, canvas, paint = app_rig(fw, CLASSIC_MODERN, light=light)
@@ -5121,6 +5198,25 @@ def test_a_long_service_name_shrinks_to_three_quarters_then_loses_its_end(fw):
     assert box == name_at(t) and px <= px0 * 3 // 4
     assert text.endswith('…') and 'Spotify Connect Receiver'.startswith(text[:-1])
     assert len(text) * (px0 * 3 // 4) * .75 <= box[2] < (len(text) + 1) * (px0 * 3 // 4) * .75  # as much as fits
+
+
+def test_a_service_s_pane_stays_when_its_page_closes(fw):
+    """Return from a Streaming app's page: Home's foreground comes before its list names the row again, and the pane
+    must not blank for that frame."""
+    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_app')
+    side = t['pane_svc_px']
+    b.images['classic_light_stream_app'] = (side, side, rgba(1, 1, lambda x, y: (0, 0, 0, 0)))
+    paint()
+    assert len(canvas.images) == 1 and len(canvas.texts) == 1
+    ui.click(home.win, EVT_WINDOW_FOREGROUND)
+    paint()
+    assert len(canvas.images) == 1 and len(canvas.texts) == 1
+
+
+def test_a_service_s_row_is_forgotten_on_return_once_row_preview_is_off(fw):
+    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_app', ROWPREVIEW='0')
+    ui.click(home.win, EVT_WINDOW_FOREGROUND)
+    assert not home.row
 
 
 def test_no_service_row_or_name_draws_no_service(fw):

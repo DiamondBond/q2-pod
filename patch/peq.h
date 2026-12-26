@@ -787,6 +787,8 @@ int blob_load(const char *path, void *buf, unsigned size, unsigned *fails);
 int file_holds(const char *path, const void *b, unsigned n, unsigned max);
 int clip_within(canvas_t *canvas, int *old, int *clip, int x, int y, int w, int h);
 void play_folder(void *dq, int idx, int cls);
+/* albumskip.c: q's first song with a file, or q's size when none has one */
+unsigned first_on_card(void *q);
 int app_urls_play(const char *path); /* tidal.c: a card app's Q2URLS/1 queue, played */
 int app_lyrics(const char *id, char *out, unsigned size); /* tidal.c: an app track's .lrc path */
 int app_fav(void);         /* tidal.c: Now Playing's heart on an app's streamed song, -1 not one */

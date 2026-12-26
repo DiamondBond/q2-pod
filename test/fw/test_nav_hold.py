@@ -3454,6 +3454,16 @@ def test_an_album_rows_sort_saves_the_order_before_the_menu_closes(hold, recs, u
     assert (row, scope) == (1, C.c_int(props['_ringnav_scope']).value)  # the next open's row too, + 1
 
 
+def test_an_album_sort_that_cannot_be_saved_keeps_the_order_and_says_so(hold, recs, ui, fw):
+    albums = [recs(album=a, artist='The Beatles', kind=4, id_=i + 1) for i, a in enumerate(('Help!', 'Revolver'))]
+    hold.songs_page('album_page', albums, sel=1, cls=0xf003)
+    fw.mock('write_int_config', lambda *_: -1)  # the config can't be written
+    hold.choose('Sort: Album')
+    hold.pick('Year')
+    assert fw.fn('album_order', C.c_int)() == 0 and ui.toasts == ['Could not save setting']  # SORT_ALBUM stays
+    assert not fw.var('album_sort__held', C.c_int).value
+
+
 @pytest.mark.parametrize('page, held', [('artistinfo_page', 1), ('album_page', 9)])
 def test_another_page_s_rows_or_a_gone_album_s_are_left_alone(hold, recs, ui, fw, page, held):
     hold.songs_page(page, [recs(album='Help!', artist='The Beatles', kind=4, id_=1)], sel=0, cls=0xf003)
