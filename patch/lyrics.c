@@ -257,9 +257,11 @@ void *ringnav_lrc_open(const char *path, const char *mode) {
  * and knew no 4-byte character, so a UTF-8 .lrc with an emoji, or a character crossing those 6
  * bytes (an accent, then a ’ four letters on), was converted and loaded garbled or cut short.
  * This checks the first LYRIC_TAG_MAX bytes, as the loader parses them.
- * ponytail: a character cut at that limit fails it; a .lrc that long has not been seen. */
+ * The bytes of a character cut at that limit, and any non-ASCII ones just before it,
+ * are left out. */
 int ringnav_lrc_utf8(const char *path) {
     char *s = file_text(path);
+    for (unsigned n = LYRIC_TAG_MAX; s && n && (s[n - 1] & 0x80);) s[--n] = 0;
     int ok = s && utf8_text(s);
     free(s);
     return ok;
@@ -276,11 +278,13 @@ int ringnav_lyric(void) {
     void *q = P(mcl_pdeqplaylist, 0), *r = 0, *f = 0;
     lrc_file = 0;
     if (file) { /* synced lines replace stock's; plain ones wait for the tags' when it read none */
-        int stock_has = mclGetLyricSize() > 0, timed;
+        int stock_has = mclGetLyricSize() > 0, timed, cut = file[LYRIC_TAG_MAX - 1] != 0;
         n = lrc_parse(file + 3 * !memcmp(file, "\xef\xbb\xbf", 3), &l, &m);
         timed = n > 0 && l[0].time != LRC_FAR;
         plain = n > 0 && !timed && !stock_has;
-        if (timed && stock_has) {
+        /* A .lrc that fills the copy may go on past it: without word stamps, stock's whole reading
+         * stays, at whole seconds. */
+        if (timed && stock_has && (m || !cut)) {
             lrc_push(l, n, 1);
         } else if (!plain) { /* nothing to show: lrc_parse's arrays go */
             free(l), free(m), l = 0, m = 0, n = 0;

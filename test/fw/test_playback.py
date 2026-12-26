@@ -509,6 +509,18 @@ class TestQueueTables(faults.NoRoom):
         assert back() and not waits()
         assert state() == first and fw.calls('mclSetStartSeekTime')[-1][1][0] == 21
 
+    def test_shuffle_albums_with_no_room_leaves_the_queue_playing_and_the_next_try_works(self, fw, saved):
+        rows = full_queue(saved)
+        pos, held = saved.mcl.pos, faults.held(fw)
+        faults.arm(fw, calloc_from=1)
+        assert fw.fn('playback_groups', C.c_int, C.c_void_p, C.c_int)(saved.deques.new(saved.albums(3, 3)), 0) == 0
+        assert faults.failed(fw) and list(saved.deques[saved.handle]) == rows and saved.mcl.pos == pos
+        assert not fw.calls('mclLoadPlayList') and not fw.calls('navigator_to_with_context')
+        assert faults.held(fw) <= held and fw.var('playback__picking', C.c_int).value == 0  # no pick left open
+        faults.arm(fw)
+        shuffle_pick(saved, saved.albums(3, 3), 0)
+        assert saved.track(saved.mcl.pos) == 1 and saved.s.shuffle == 3 and saved.s.active == 1
+
 
 @pytest.mark.parametrize('folder', [0, 1])
 def test_shuffle_groups_reuses_track_ranks_across_draws(fw, player, folder):
@@ -1025,6 +1037,33 @@ def test_previous_after_a_shuffle_change_then_next_comes_back(player, repeat):
         assert player.up_next()[0] == player.successor(1) == left
         assert player.next(0) >= 0 and player.mcl.pos == left
         assert not left_behind(player)
+
+
+@pytest.mark.parametrize('automatic', [0, 1])
+@pytest.mark.parametrize('shuffle', [1, 2, 3])
+def test_a_song_held_to_play_next_that_previous_lands_on_plays_again_in_the_same_round(fw, player, shuffle, automatic):
+    player.load(player.albums(4, 4, 4))
+    assert player.set(0, shuffle) == 1 and player.set(1, ONE_PASS) == 1
+    played = player.run(3)
+    assert fw.fn('playback_move', C.c_int, C.c_uint)(played[-2]) == played[-2]
+    player.prev()
+    up = player.up_next()
+    assert player.mcl.pos == up[0] == played[-2]
+    assert player.next(automatic) >= 0
+    assert [player.mcl.pos] + player.run(99) == up
+
+
+@pytest.mark.parametrize('shuffle', [1, 2, 3])
+def test_under_repeat_all_a_held_song_previous_lands_on_still_plays_what_up_next_lists(fw, player, shuffle):
+    player.load(player.albums(4, 4, 4))
+    assert player.set(0, shuffle) == 1 and player.set(1, REPEAT_ALL) == 1
+    played = player.run(3)
+    assert fw.fn('playback_move', C.c_int, C.c_uint)(played[-2]) == played[-2]
+    player.prev()
+    queue_insert(fw, player, [player.song(b'/m/N/1.flac')], 0)
+    up = player.up_next()[:8]
+    assert player.next(1) >= 0
+    assert [player.mcl.pos] + player.run(7) == up
 
 
 @pytest.mark.parametrize('order, steps, first, back, after', [

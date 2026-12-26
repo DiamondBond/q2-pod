@@ -288,10 +288,12 @@ static void sync(int force) {
         /* another song, or its cover file written since (np_art_key holds the file's size and
          * time): every song's cover shares one file name, so the ground is sampled again; and
          * when the half turned under the window (Light Mode's Auto): the ground is toned for its
-         * half, and a label's ink turns with the half as it paints */
+         * half, and a label's ink turns with the half as it paints. A key of 0 (the player still
+         * parsing the new song's cover, its file deleted) keeps the last ground, as the window
+         * keeps the last cover; stock's new cover then sets resample */
         unsigned key = np_art_key();
         int paper = ipod_paper();
-        if (gl.resample || key != gl.art_key || paper != gl.paper) {
+        if (gl.resample || (key && key != gl.art_key) || paper != gl.paper) {
             gl.art_key = key, gl.paper = paper, gl.resample = 0, changed = 1;
             sample();
         }

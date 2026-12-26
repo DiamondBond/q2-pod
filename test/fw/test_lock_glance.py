@@ -527,6 +527,26 @@ def test_the_ground_follows_the_playing_song_and_stock_s_new_cover(fw, mcl, now)
     assert fw.fn('lockscreen_cover', C.c_int, C.c_void_p)(0x7700) == 12 and cover.loads == loads + 2
 
 
+def test_a_song_whose_cover_is_still_being_parsed_keeps_the_last_ground(fw, mcl, now):
+    cover = Cover(fw)
+    _, g = cover_window(fw, mcl, cover, queue=2)
+    g.path(g.records[0], b'/mnt/mmc/a.flac')
+    g.path(g.records[1], b'/mnt/mmc/b.flac')
+    url = fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024)
+    url.value = b'/mnt/mmc/a.flac'
+    fw.var('g_playcover_type', C.c_ubyte).value = 1
+    tick(fw)
+    loads, ground_a = cover.loads, ground(fw, g)
+    mcl.pos, cover.ok = 1, False
+    fw.var('g_playcover_type', C.c_ubyte).value = 0  # stock is parsing B's cover: no key yet
+    tick(fw)
+    assert cover.loads == loads and ground(fw, g) == ground_a
+    cover.ok, url.value = True, b'/mnt/mmc/b.flac'
+    fw.var('g_playcover_type', C.c_ubyte).value = 1
+    fw.mock('stock_savercover_trampoline', lambda *_: 12)
+    assert fw.fn('lockscreen_cover', C.c_int, C.c_void_p)(0x7700) == 12 and cover.loads == loads + 1
+
+
 def test_no_queue_reads_no_cover(fw, mcl, now):
     cover = Cover(fw)
     bitmaps, _ = cover_window(fw, mcl, cover, queue=0)

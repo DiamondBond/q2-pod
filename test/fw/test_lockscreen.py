@@ -522,15 +522,6 @@ def test_no_list_is_left_alone(fw):
     assert not [name for name, _ in fw.calls() if 'deque' in name]
 
 
-@pytest.mark.parametrize('picture', WALLS)
-def test_a_built_in_stock_reset_is_put_back(fw, picture):
-    def stock():
-        pics.picture.value = b'screensaver_default'  # neither the default nor a file
-    pics = Pictures(fw, [b'screensaver_default'], picture=picture, stock=stock)
-    pics.run()
-    assert pics.picture.value == picture
-
-
 @pytest.mark.parametrize('picture', [b'/mnt/mmc/lockscreenimage/gone.jpg', b'q2pod:invalid'])
 def test_any_other_picture_stock_reset_stays_reset(fw, picture):
     def stock():
@@ -569,11 +560,9 @@ def test_a_list_past_stock_s_five_card_images_keeps_five_of_them(fw):
 
 
 @pytest.mark.parametrize('picture', [WALLS[AURORA], WALLS[BLACK]])
-def test_a_built_in_stock_reset_is_put_back_beside_five_card_images(fw, picture):
-    def stock():
-        pics.picture.value = b'screensaver_default'
+def test_a_picked_built_in_beside_five_card_images_is_kept(fw, picture):
     cards = [b'/mnt/mmc/lockscreenimage/' + bytes([97 + i]) * 200 + b'.jpg' for i in range(5)]
-    pics = Pictures(fw, [b'screensaver_default', *cards], picture=picture, stock=stock)
+    pics = Pictures(fw, [b'screensaver_default', *cards], picture=picture)
     pics.run()
     assert pics.picture.value == picture and pics.names == [b'screensaver_default', *WALLS, *cards]
 

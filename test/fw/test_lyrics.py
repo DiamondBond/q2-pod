@@ -906,6 +906,12 @@ def test_a_missing_lrc_is_not_utf8(fw):
     assert fw.fn('ringnav_lrc_utf8', C.c_int, C.c_char_p)(b'a.lrc') == 0
 
 
+@pytest.mark.parametrize('pad', [0, 1, 2])
+def test_a_character_cut_at_the_check_limit_leaves_a_utf8_file_utf8(fw, pad):
+    File(fw, b'[00:01.00]' + b'x' * pad + '中'.encode() * TAG_MAX)
+    assert fw.fn('ringnav_lrc_utf8', C.c_int, C.c_char_p)(b'a.lrc') == 1
+
+
 # The loader: a .lrc stock opened, or the track's tags, into stock's list and the page's next table.
 LRC = '/mnt/mmc/a.lrc'
 LIST, LOCK = 0x5157, O['MCL_LYRIC_LOCK']
@@ -994,6 +1000,25 @@ def test_a_synced_lrc_replaces_stocks_reading_of_it_under_its_lock(fw, mcl, stoc
     assert loader.events[:5] == [('lock', LOCK), ('clear', LIST), ('push', LIST), ('push', LIST), ('unlock', LOCK)]
     assert lines_of(state(fw).next) == [(1000, 'one', []), (2500, 'two words', [(2500, 0), (3100, 4)])]
     assert not fw.var('lyrics__lrc_file', C.c_void_p).value  # the copy goes with the load
+
+
+def test_a_timed_lrc_longer_than_its_copy_keeps_stocks_reading_of_the_whole_file(fw, mcl, stock_words):
+    stock = [(s, b'line %d' % s) for s in range(1, 4000)]
+    raw = b''.join(b'[%02d:%02d.00]line %d\n' % (s // 60, s % 60, s) for s in range(1, 4000))
+    assert len(raw) > TAG_MAX
+    loader = Loader(fw, mcl, raw, stock)
+    assert loader.load() == 1 and loader.list == stock
+    assert not [e for e in loader.events if e[0] in ('clear', 'push')] and not state(fw).next
+
+
+def test_a_timed_lrc_longer_than_its_copy_with_word_stamps_is_read_to_the_copy(fw, mcl, stock_words):
+    stock = [(s, b'line %d' % s) for s in range(1, 4000)]
+    raw = b''.join(b'[%02d:%02d.00]<%02d:%02d.00>line %d\n' % (s // 60, s % 60, s // 60, s % 60, s)
+                   for s in range(1, 4000))
+    loader = Loader(fw, mcl, raw, stock)
+    assert loader.load() == 1 and ('clear', LIST) in loader.events
+    assert 0 < len(loader.list) < len(stock)
+    assert loader.list[:-1] == stock[:len(loader.list) - 1]  # the last one is the copy's cut, not a line
 
 
 def test_an_lrc_with_no_stamp_this_reader_knows_leaves_stocks_reading(fw, mcl, stock_words):
