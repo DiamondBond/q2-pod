@@ -270,6 +270,23 @@ def test_repeat_all_s_next_round_counts_from_1_again(fw, up):
     assert queue.count() == 1
 
 
+def test_repeat_all_counts_back_with_previous_and_into_the_round_before(fw, up):
+    queue, _ = up
+    assert fw.fn('playback_set', C.c_int, C.c_int, C.c_int)(1, 5) == 1  # Repeat All
+    queue.played(3)
+    counted = []
+    for step in 'back', 'back', 'on':
+        queue.back() if step == 'back' else queue.played(1)
+        counted.append(queue.count())
+    assert counted == [3, 2, 3]
+    queue.played(len(NAMES) - 2)  # the rest of the round and the next one's first
+    assert queue.count() == 1
+    queue.back()
+    assert queue.count() == len(NAMES)
+    queue.played(1)
+    assert queue.count() == 1
+
+
 def test_view_queue_takes_500_rows_around_the_playing_one_of_a_longer_queue(fw, mcl):
     low = Low(1 << 18)
     queue, page = Queue(fw, mcl, low, names=[b'%03d Song.flac' % k for k in range(600)]), Page(fw)
