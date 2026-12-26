@@ -4,7 +4,8 @@ import ctypes as C
 import pytest
 
 from conftest import Config
-from test_addon import App, ap, bar_icon, goes, png, scan
+from test_addon import App, ap, bar_icon, png, scan
+from test_addon_page import goes
 from test_card_theme import DARK, LIGHT, PAIR, PICK
 from test_language import MB, statfs_free
 from test_nav_library_pages import Up

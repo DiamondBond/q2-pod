@@ -8,7 +8,9 @@ import re
 import pytest
 
 from conftest import O, ROOT, Config, block, key_event
-from test_addon import CardGame, Page, ap, card, scan
+from test_addon import ap, card, scan
+from test_addon_games import CardGame
+from test_addon_page import Page
 from test_nav_loop import jpeg
 
 class Widgets:
