@@ -40,6 +40,7 @@
   "browsePlayers": "Parcourir les lecteurs",
   "tryEmulator": "Essayer Q2 Pod dans votre navigateur",
   "browseThemes": "Parcourir les thèmes",
+  "dsp": "DSP avancé",
   "dspText": "Simulation binaurale de pièce pour IEM et casques, avec Smart Width et Dynamics.",
   "dspPhones": "Écoutez au casque ou avec des écouteurs intra-auriculaires (IEM)",
   "demoPlay": "Lire la démo",
