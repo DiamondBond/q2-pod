@@ -5118,6 +5118,23 @@ def test_an_apps_pane_png_put_on_the_card_since_shows_once_home_is_back_after_a_
         assert (PANE in bitmaps.loads) == shown, later
 
 
+def test_a_card_app_s_icon_put_on_the_card_since_shows_once_home_is_back_after_a_minute(fw):
+    """The App Store updates a card app's icon in place: its pane shows the new one once Home is back a minute later."""
+    now = [100000]
+    t, ui, home, b, canvas, paint = service_rig(fw, ICON, images={ICON: (52, 52, rgba(52, 52, lambda x, y: (200, 100, 50, 255)))})
+    fw.mock('time_now_ms', lambda *_: now[0])
+    fw.mock('fw_pthread_create', lambda *_: 11)  # the counts' thread, not this test's
+    back = fw.fn('coverflow_home__home_counts', C.c_int, C.c_void_p)
+    back(None)
+    paint()
+    old = pixels_of(b, home.svc)[20][20]
+    b.images[ICON] = (52, 52, rgba(52, 52, lambda x, y: (5, 6, 7, 255)))
+    now[0] += 60001
+    back(None)
+    paint()
+    assert pixels_of(b, home.svc)[20][20] != old
+
+
 @pytest.mark.parametrize('light, ink', ((0, 0xffffff), (1, 0x1e1c1c)))
 def test_a_card_app_s_pane_png_in_the_flat_look_is_the_ink_whole(fw, light, ink):
     t, home, b, canvas, paint = app_rig(fw, CLASSIC_MODERN, light=light)

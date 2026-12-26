@@ -1076,8 +1076,8 @@ static int home_counts(const void *unused) {
     if (!home.pane_read || now - home.pane_read >= PANE_READ_MS) {
         home.pane_read = now | 1;
         home_pane_read(&home.services, &home.games, &home.free_tenths);
-        home.app_name[0] = 0; /* the Shortcut app's pane.png, read again */
-        unsigned bitmap[64];  /* bitmap_t: decoded once, so no row's first show reads it */
+        home.app_name[0] = home.svc_name[0] = 0; /* the apps' pane.png and icon, read again */
+        unsigned bitmap[64]; /* bitmap_t: decoded once, so no row's first show reads it */
         char name[40];
         for (unsigned i = 0; i < sizeof pane_icons / sizeof *pane_icons; ++i)
             widget_load_image(home.art, pane_art(i, name, sizeof name), bitmap);
