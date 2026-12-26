@@ -10,9 +10,6 @@ void stereo_reset(stereo_dsp *d, int rate) {
     d->shelf = 3.14159265f * 166 / rate;
     d->norm = 1 / (1 + d->shelf * (1.41421356f + d->shelf));
     d->follow = 40.0f / rate; /* 25 ms */
-    d->low = 12000.0f / rate;
-    d->narrow = 200.0f / rate; /* 5 ms */
-    d->widen = 6.25f / rate;   /* 160 ms */
 }
 
 static void slide(stereo_ramp *r, int choice, float to, int frames) {
@@ -124,196 +121,65 @@ static inline float extra_side(stereo_dsp *d, float side) {
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
-static inline float unit(float x) { return x > 1 ? 1 : x > 0 ? x : 0; }
-
-/* An EQ tail that is safe to play can underflow when squared on MIPS.
- * Ignore it in the detector only, well below the silence threshold. */
-static inline float dse_sample(float x) {
-    float v = __builtin_fabsf(x);
-    return v > 1e-8f && v < 1e6f ? x : 0;
-}
-
-/* A delayed copy also has side power. Look for an almost perfect match
- * within 1 ms, including halfway between samples. The factor of two in
- * the interpolated value cancels in the squared correlation.
- * ponytail: a longer probe could catch larger delays, at more cost per update. */
-static int delayed(const float *l, const float *r, int n) {
-    int step = n > 24 ? 2 : 1;
-    for (int lag = 1; lag <= n; ++lag) {
-        float ll = 0, rr = 0, lr = 0, lh = 0, hh = 0;
-        for (int i = 0; i < n; i += step) {
-            float x = l[i], y = r[i + lag], half = y + r[i + lag - 1];
-            ll += x * x;
-            rr += y * y;
-            lr += x * y;
-            lh += x * half;
-            hh += half * half;
-        }
-        if ((double)lr * lr > 0.993 * ll * rr || (double)lh * lh > 0.993 * ll * hh) return 1;
-    }
-    return 0;
-}
-
-static float average(float old, float sum) {
-    float next = old + 0.25f * (sum - old);
-    return __builtin_fabsf(next) > 1e-16f ? next : 0; /* drop a decaying tail before denormals */
-}
-
-static float width_room(float mid, float side) {
-    return unit(2 * (mid - side) / (mid + side) - 0.25f);
-}
-
-/* Diamond Sound Engine (DSE). Every 5 ms update the same moving average for all
- * five measurements. The determinant of the input covariance vanishes for a single
- * pan, including opposite polarity. Separately leave already wide signals alone,
- * both in the recording and at the ears. */
-static void dse_update(dse_width *w) {
-    dse_power *p = &w->mean, *s = &w->sum;
-    p->mid = average(p->mid, s->mid);
-    p->side = average(p->side, s->side);
-    p->cross = average(p->cross, s->cross);
-    p->ear_mid = average(p->ear_mid, s->ear_mid);
-    p->ear_side = average(p->ear_side, s->ear_side);
-    float in = p->mid + p->side, out = p->ear_mid + p->ear_side;
-    float floor = 1e-10f * w->frames;
-    w->attack = 16 * in / w->frames;
-    w->target = 0;
-    if (w->hold) --w->hold;
-    if (in > floor && out > floor && s->side > floor) {
-        float spread = 4 * (p->mid * p->side - p->cross * p->cross) / (in * in);
-        float source = unit(3 * spread - 0.05f) * width_room(p->mid, p->side);
-        float target = source * width_room(p->ear_mid, p->ear_side);
-        int n = w->count / 2;
-        if (target &&
-            (delayed(w->probe[0], w->probe[1], n) || delayed(w->probe[1], w->probe[0], n)))
-            w->hold = 4; /* 20 ms across brief losses of the match */
-        if (!w->hold) w->target = target;
-    }
-    *s = (dse_power){ 0 };
-    w->frames = w->count = w->skip = 0;
-}
-
-/* Measure the original stereo pair alongside its render. Suppress an onset
- * immediately, close in 5 ms and reopen in 160 ms, independently of slider changes. */
-static inline float dse_gain(stereo_dsp *d, const float *source, float mid, float side) {
-    dse_width *w = &d->history.dse;
-    float l = dse_sample(source[0]), r = dse_sample(source[1]);
-    float m = 0.5f * (l + r), s = 0.5f * (l - r);
-    mid = dse_sample(mid);
-    side = dse_sample(side);
-    w->sum.mid += m * m;
-    w->sum.side += s * s;
-    w->sum.cross += m * s;
-    w->sum.ear_mid += mid * mid;
-    w->sum.ear_side += side * side;
-    int rate = d->feed.rate;
-    if (rate > DSE_RATE) {
-        l = w->low_l = dse_sample(w->low_l + d->low * (l - w->low_l));
-        r = w->low_r = dse_sample(w->low_r + d->low * (r - w->low_r));
-        l = w->low2_l = dse_sample(w->low2_l + d->low * (l - w->low2_l));
-        r = w->low2_r = dse_sample(w->low2_r + d->low * (r - w->low2_r));
-    }
-    /* A stride of ceil(rate / DSE_RATE) bounds the number of samples kept. */
-    if (w->frames >= rate / 200 - rate / 500 && !w->skip--) {
-        w->probe[0][w->count] = l;
-        w->probe[1][w->count++] = r;
-        w->skip = (rate - 1) / DSE_RATE;
-    }
-    if (m * m + s * s > w->attack) {
-        w->target = w->gain = 0;
-        w->hold = 4;
-    }
-    if (++w->frames >= rate / 200) dse_update(w);
-    w->gain += (w->target - w->gain) * (w->target < w->gain ? d->narrow : d->widen);
-    if (w->gain < 1e-7f) w->gain = 0;
-    return w->gain;
-}
-
-/* Add only what fits at both ears. Giving up some width first keeps a peak
- * from turning down a simultaneous centre note. Keep the linked limiter last. */
-static float correction(stereo_dsp *d, const float *source, float l, float r, float add) {
-    float width = dse_gain(d, source, 0.5f * (l + r), 0.5f * (l - r));
-    float side = width * add;
-    if (peak(l + side, r - side) > 1 && side) {
-        float edge = l > -r ? l : -r;
-        if (side < 0) edge = r > -l ? r : -l;
-        float room = edge < 1 ? 1 - edge : 0;
-        if (room < __builtin_fabsf(side)) {
-            side = side > 0 ? room : -room;
-            d->history.dse.gain = side / add;
-        }
-    }
-    return side;
-}
-
-void smart_run(stereo_dsp *d, float *a, unsigned frames, const float *source) {
+/* Add only the recording's side. Leave peak protection to the final output,
+ * where the headphone effect has already moved the peaks. */
+static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     stereo_history *h = &d->history;
-    for (float *end = a + 2 * frames; a < end; a += 2, source += 2) {
-        /* Keep the settled filter in registers. Reject invalid inputs before updating
-         * the detector so the careful frame below measures them only once. */
+    for (float *end = a + 2 * frames; a < end; a += 2) {
+        /* Settled: keep the filter in registers. One range check on the result also catches a bad
+         * sample before it reaches the state. The careful frame below handles that one. */
         if (!h->smart.left && h->smart.mix) {
-            const float amount = h->smart.mix, g = d->shelf, norm = d->norm,
-                        release = d->feed.release;
-            float bass = h->bass, band = h->band, over = h->over;
+            const float amount = h->smart.mix, g = d->shelf, norm = d->norm;
+            float bass = h->bass, band = h->band;
             /* Stop every 128 frames, so sample() below drops a decaying tail before denormals. */
             float *stop = end - a > 2 * 128 ? a + 2 * 128 : end;
-            for (; a < stop; a += 2, source += 2) {
+            for (; a < stop; a += 2) {
                 float l = a[0], r = a[1];
-                if (!(__builtin_fabsf(l) < 1e6f && __builtin_fabsf(r) < 1e6f)) break;
                 float high = (0.5f * (l - r) - bass - (1.41421356f + g) * band) * norm;
-                float mid = band + g * high;
-                float side = correction(d, source, l, r, amount * (high + 0.63567449f * mid));
+                float mid = band + g * high, side = amount * (high + 0.63567449f * mid);
                 float left = l + side, right = r - side, top = peak(left, right);
-                if (top > 1 || over) {
-                    float gain = peak_gain(&over, top, release, 0);
-                    left *= gain, right *= gain;
-                }
+                if (!(top < 1e6f)) break;
                 band = mid + g * high, bass += 2 * g * mid;
                 a[0] = left, a[1] = right;
             }
-            h->bass = sample(bass), h->band = sample(band), h->over = over;
+            h->bass = sample(bass), h->band = sample(band);
             if (a == end) break;
         }
         float amount = advance(&h->smart);
         if (!amount) {
-            h->bass = h->band = h->over = 0;
-            h->dse = (dse_width){ 0 };
+            if (dry) *dry = peak(a[0], a[1]);
+            h->bass = h->band = 0;
             break;
         }
         float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-        side = correction(d, source, l, r, amount * extra_side(d, side));
-        float left = l + side, right = r - side, top = peak(left, right);
-        float gain = peak_gain(&h->over, top, d->feed.release, 0);
-        /* 105% adds 0.05. Below that, ease out any cut left from an earlier peak or
-         * already needed by the input. Always catch the overload widening itself adds. */
-        if (amount < 0.04f && gain < 1) {
-            gain = 1 + (gain - 1) * (25 * amount);
-            float limit = peak(l, r);
-            if (limit < 1) limit = 1;
-            if (top * gain > limit) gain = (1 - 0x1p-23f) * limit / top;
+        side = amount * extra_side(d, side);
+        if (dry) {
+            float top = peak(l, r);
+            *dry++ = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
         }
-        a[0] = left * gain;
-        a[1] = right * gain;
+        a[0] = l + side, a[1] = r - side;
     }
 }
 
-/* Crossfeed overwrites its input. Keep a short copy only when both effects
- * are running. Surround already keeps the source samples in its own buffers. */
-void stereo_feed(stereo_dsp *d, float *a, unsigned frames, int level) {
-    if (!level && !d->feed.on) {
-        if (ramp_on(&d->history.smart)) smart_run(d, a, frames, a);
-        return;
+/* A slide from or to bypass can straddle a read. Only the final effect on
+ * each frame applies the linked gain, after both paths of a switch have met. */
+static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
+    stereo_ramp *r = &d->history.smart;
+    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left };
+    if (ramp_on(r)) smart_run(d, a, frames, dry);
+    int room = level == FEED_SURROUND;
+    unsigned n = 0;
+    if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
+    if (n < frames && ((!room && level) || d->feed.on))
+        n += xfeed_run(&d->feed, a + 2 * n, frames - n, room ? 0 : level, &out);
+    for (a += 2 * n; n < frames; ++n, a += 2) {
+        if (!out.smart && out.left <= 1) {
+            d->feed.peak = 0;
+            break;
+        }
+        stereo_limit(&d->feed, &out, a, 0, 1, out.left);
     }
-    while (frames && ramp_on(&d->history.smart)) {
-        float source[2 * 128];
-        unsigned n = frames > 128 ? 128 : frames;
-        memcpy(source, a, 2 * n * sizeof(float));
-        xfeed_run(&d->feed, a, n, level);
-        smart_run(d, a, n, source);
-        a += 2 * n;
-        frames -= n;
-    }
-    if (frames) xfeed_run(&d->feed, a, frames, level);
+    d->started = 1;
 }
 
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
@@ -343,9 +209,18 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
 #ifdef __mips__
     if (room && !d->room && !d->unavailable) d->unavailable = !have_msa();
 #endif
-    if (d->room || (room && !d->unavailable))
-        surround_run(d, a, frames, level);
-    else
-        stereo_feed(d, a, frames, room ? 0 : level);
-    d->started = 1;
+    if (!d->started) d->feed.peak = 0; /* seek, including when Crossfeed was off */
+    /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
+     * of the slide that can still pass an overload through from the input. */
+    while (frames && h->smart.left && (!smart || h->smart.mix < 0.04f)) {
+        enum { BLOCK = 512 };
+        float dry[BLOCK];
+        unsigned n = h->smart.left;
+        if (n > frames) n = frames;
+        if (n > BLOCK) n = BLOCK;
+        output(d, a, n, level, dry);
+        a += 2 * n;
+        frames -= n;
+    }
+    if (frames) output(d, a, frames, level, 0);
 }

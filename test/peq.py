@@ -1156,12 +1156,15 @@ def crossfeed_check(tmp):
     poison the state."""
     so = compile_host(tmp, 'crossfeed.so', ROOT/'patch/crossfeed.c')
     so.xfeed_reset.argtypes = [C.POINTER(Xfeed), C.c_int]
-    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int]
+    so.xfeed_run.argtypes = [C.POINTER(Xfeed), C.POINTER(C.c_float), C.c_uint, C.c_int, C.c_void_p]
+    class Output(C.Structure):
+        _fields_ = [('dry', C.c_void_p), ('smart', C.c_int), ('left', C.c_int)]
+    solo = C.byref(Output())
     def reset(rate):
         d = Xfeed(); so.xfeed_reset(C.byref(d), rate); return d
     def run(d, values, want):  # interleaved stereo in, out
         buf = (C.c_float * len(values))(*values)
-        so.xfeed_run(C.byref(d), buf, len(values) // 2, want)
+        so.xfeed_run(C.byref(d), buf, len(values) // 2, want, solo)
         return list(buf)
     def bs2b(level, rate, values):  # bs2b's own arithmetic (libbs2b 3.1.0, as M1+'s stereo.c), from zero memory
         fc, feed = {1: (650, 9.5), 2: (700, 6.0), 3: (700, 4.5)}[level]
@@ -1190,7 +1193,7 @@ def crossfeed_check(tmp):
     # Reaching Off partway through a block must also leave signed zeros and NaNs alone.
     run(d, noise, 2)
     tail = (C.c_uint32 * 1924)(*([0] * 1918 + [0x80000000, 0x7fc00001] * 3))
-    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0)
+    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0, solo)
     assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
@@ -1252,6 +1255,40 @@ def crossfeed_check(tmp):
 
 class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
     _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int)]
+
+def width_tail_check(tmp):
+    """Smart Width's filter must not decay into denormals when a song stops: a MIPS FPU traps on each. Built apart from
+    the player's test, whose x87 registers would hold them without a sign."""
+    harness = tmp/'width_tail.c'
+    harness.write_text(r"""
+#include <fenv.h>
+#include <math.h>
+#include "peq.h"
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
+    (void)d, (void)a, (void)frames, (void)level, (void)out;
+    return 0;
+}
+int underflows(int rate, int read, float rest) {
+    static float a[2 * 3840];
+    int bad = 0;
+    stereo_dsp d;
+    stereo_reset(&d, rate);
+    for (int at = 0; at < 2 * rate; at += read) {
+        for (int i = 0; i < read; ++i) a[2 * i] = at + i < rate / 2 ? 0.3f * sinf(0.05f * (at + i)) : rest, a[2 * i + 1] = -0.5f * a[2 * i];
+        feclearexcept(FE_UNDERFLOW);
+        stereo_run(&d, a, read, WIDTH_SMART | (11 << WIDTH_SHIFT));
+        bad += !!fetestexcept(FE_UNDERFLOW);
+    }
+    return bad;
+}
+""")
+    lib = compile_host(tmp, 'width_tail.so', harness, ROOT/'patch/stereo.c', ROOT/'patch/crossfeed.c', '-I', ROOT/'patch')
+    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float]
+    for rate in (8000, 22050, 44100, 96000, 384000):
+        for read in (1376, 3840):
+            for rest in (0, 0.01):  # silence, and a constant offset
+                assert lib.underflows(rate, read, rest) == 0, (rate, read, rest)
+    print('Smart Width: no denormals when a song stops, 8-384 kHz')
 
 def night_check(tmp):
     """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
@@ -1356,7 +1393,7 @@ def player_check(tmp):
         (root/'etc'/wav.name).write_bytes(data)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c',
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
                ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
@@ -2026,6 +2063,7 @@ if __name__ == '__main__':
         parser_check(lib, tmp)
         dsp_check(lib)
         crossfeed_check(tmp)
+        width_tail_check(tmp)
         night_check(tmp)
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
