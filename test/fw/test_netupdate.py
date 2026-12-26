@@ -4846,11 +4846,12 @@ def test_a_card_theme_s_strip_is_its_stated_select_and_its_other_name_its_muted(
     no card theme keeps Modern's switch, the other name the row's colour. The selected app's word is the select-text
     too, final (Paper's was its select's own #161513)."""
     import test_nav_loop
+    import test_system
     from test_card_theme import DST, INDEX, theme_file
     from test_games import rgba, tone, words
     from test_nav_paint import strings
     test_nav_loop.Clock(fw)
-    test_nav_loop.Card(fw, {DST: theme_file(*lines)} if lines else {})
+    test_system.Card(fw, {DST: theme_file(*lines)} if lines else {})
     strings(fw)
     s = Strip(fw, str(INDEX['compact']).encode())
     ops = s.paint(tab, (0, 0))
@@ -4873,11 +4874,12 @@ def test_a_card_theme_s_other_name_on_minimal_is_its_muted(fw, lines, muted, tab
     """A store theme on Minimal, whose strip is the names: the other name is its muted too, as the switch's, not
     Minimal's #5c5c5c flipped (Zune's #313131 on black, Paper's #a4a19a on its #f3efe6)."""
     import test_nav_loop
+    import test_system
     from test_card_theme import DST, INDEX, theme_file
     from test_games import rgba, words
     from test_nav_paint import strings
     test_nav_loop.Clock(fw)
-    test_nav_loop.Card(fw, {DST: theme_file(*lines)})
+    test_system.Card(fw, {DST: theme_file(*lines)})
     strings(fw)
     got = {t.lower(): c for t, c, _ in words(Strip(fw, str(INDEX['minimal']).encode()).paint(tab, (0, 0)))}
     assert got[['apps', 'games'][1 - tab]] == rgba(muted)

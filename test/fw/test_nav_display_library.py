@@ -21,7 +21,8 @@ from test_games import run
 from test_language import lang, statfs_free  # noqa: F401 (lang: a fixture)
 from test_navigation import clock
 from test_addon import card
-from test_nav_loop import Card, jpeg
+from test_nav_loop import jpeg
+from test_system import Card
 from test_netupdate import JOB_CHECK, JOB_INSTALL, Sh
 
 W_PARENT, EVT_CLICK, EVENT_TYPE, EVENT_KEY, EVENT_X = O['W_PARENT'], O['EVT_CLICK'], O['EVENT_TYPE'], O['EVENT_KEY'], O['EVENT_X']

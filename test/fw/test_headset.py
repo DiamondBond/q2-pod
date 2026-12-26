@@ -1923,7 +1923,8 @@ def test_bluetooth_settings_offer_the_button_test_only_for_a_headset(fw, incomin
 
 
 def test_a_declined_phone_is_not_an_output_for_volume_or_app_handover(fw, incoming, power):
-    from test_nav_loop import Headset, bt_link, hand_over
+    from test_nav_loop import hand_over
+    from test_output_volume import Headset, bt_link
     _, flag, _, timer = incoming
     assert timer() == 0 and flag.value == 0
     bt_link(fw)  # codec ready, output still set to Bluetooth and Control Device Volume on

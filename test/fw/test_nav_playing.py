@@ -1199,7 +1199,8 @@ def test_the_bar_names_the_page_in_front(fw, st, ui, name, navbar, want):
 
 
 def test_a_card_themes_caps_bar_names_the_page_in_capitals_once(fw, st, ui):
-    from test_nav_loop import Card, Clock
+    from test_nav_loop import Clock
+    from test_system import Card
     Clock(fw)
     Card(fw, {'/mnt/data/q2pod-theme': b'q2theme 1\ncaps bar\nend\n'})
     theme(fw, st, TIMETITLE=0)
