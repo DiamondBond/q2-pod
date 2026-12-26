@@ -5436,16 +5436,6 @@ class HeadsetMachine(Machine):
     def ears(self,mask,gap=100): return self.fn('headset_ears',4|mask,gap)
     def command(self,code,gap=200): return self.fn('headset_command',code,gap)
 
-def ready_gain(m,ready,volume):
-    m.way=1; m.config['BTVOLLINK']='1'; m.word(payload_syms['bt_vol_link'],1)  # Control Device Volume on, read or not
-    for name in ('g_bluetoothflag','bt_linkstatus'): m.byte(syms[name],1)
-    m.word(syms['bt_showcoding'],1); m.byte(syms['g_volume'],volume)
-    m.word(payload_syms['btvol']+4 if 'btvol' in payload_syms else payload_syms['btvol.1'],ready)  # clang may split scalar fields
-
-def conf_open(m):
-    m.top=m.node('window','home_page'); m.stream(); view=m.nodes[m.top]['children'][0]
-    m.click(m.nodes[m.nodes[view]['children'][3]]['children'][0]); m.page=m.top
-
 GATE=syms['check_forbid_play_no_headset']
 def hp_on(m,**state):
     """m with stock's gate run, not answered, and the switch on; state's bytes are an output, test mode or the switch off."""
