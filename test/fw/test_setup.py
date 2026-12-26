@@ -1502,11 +1502,12 @@ def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
     ('51325331cb039d50', (0, 0, 2), (b'TITLEENDS=1',)),
     ('51325331c3254860', (0, 0, 0, 0, 2, 0, 0), (b'KBFULL=1',)),
     ('51325331d00910c4', (0, 0, 0, 0, 0, 0, 22), (b'KBLAYOUT=21',)),
-    ('5132533196487c67', (0, 0, 0, 0, 0, 0, 0, 8, 2), (b'STEREOWIDTH=7', b'SURROUND=1'))])
+    ('5132533196487c67', (0, 0, 0, 0, 0, 0, 0, 8, 2), (b'STEREOWIDTH=7', b'SURROUND=1')),
+    ('51325331449438bb', (0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3), (b'WIDTHMODE=1', b'DYNAMICS=2'))])  # 2.1.0's
 def test_an_export_from_2_0_8_still_opens(saved, header, tail, expected):
     q, _ = saved
     files = q.flash.files
-    # 2.0.8 exported only the keys above. The 99 slots before Reduce Motion are empty.
+    # 2.0.8 (2.1.0 in the last) exported only the keys above. The 99 slots before Reduce Motion are empty.
     files[BACKUP] = bytes.fromhex(header) + bytes(99 * 2) + struct.pack(f'<{len(tail)}H', *tail)
     files[CONFIG] = PREFS
     q.tap('Import Settings')
