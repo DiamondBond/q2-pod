@@ -6,9 +6,11 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 ## Headphone demo
 
-“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads the lossless track and the [firmware’s four-channel 48 kHz impulse response](https://github.com/DiamondBond/q2-pod/tree/2.1.1/assets/surround). See the [Realistic Surround credits](audio/surround-notice.txt) and [GPL v2 license](audio/surround-license.txt).
+“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads the lossless track and the [firmware’s four-channel 48 kHz impulse response](https://github.com/DiamondBond/q2-pod/tree/main/assets/surround). See the [Realistic Surround credits](audio/surround-notice.txt) and [GPL v2 license](audio/surround-license.txt).
 
-`src/dsp.mjs` matches the three mixes to the room alone at −21.85 LUFS, including the 2 dB of headroom in Q2 Pod 2.1.1. For a new recording, measure integrated loudness over the same loop at 48 kHz. Set the dry gain to `10 ** ((roomLUFS - dryLUFS) / 20)` and the width coefficient to `(10 ** ((wideLUFS - roomLUFS) / 10) - 1) / (1.5 ** 2 - 1)` using 150% for wide. Check the level and peaks at every 5% step. This demo stays below the firmware’s peak guard.
+`src/dsp.mjs` runs Smart Width before the room, as the player does, and matches the three mixes to the room alone at −21.92 LUFS, including the room’s 2 dB of headroom. For a new recording, measure integrated loudness over the same loop at 48 kHz. Set the dry gain to `10 ** ((roomLUFS - dryLUFS) / 20)`. For each 5% step of width, take `x = percent / 100 - 1` and `10 ** ((wideLUFS - roomLUFS) / 10) - 1`, and fit `b * x + c * x ** 2` for the two width coefficients. Check the level and peaks at every step. This demo stays below the firmware’s peak limiter.
+
+`dse/diamond-sound-engine.pdf` is a copy of the [white paper in the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Change it there and copy it here.
 
 ## Web emulator
 

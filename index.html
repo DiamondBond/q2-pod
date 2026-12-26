@@ -172,6 +172,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .audition { display: flex; flex-direction: column; min-width: 0; }
 .phones, .demo-volume, .transport { display: flex; align-items: center; gap: 10px; }
 .phones, .demo-volume { font-size: 14px; color: var(--sub); }
+.dse { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-end: auto; padding-inline-end: 14px; color: #fafafa; font-size: 13px; font-weight: 700; letter-spacing: .06em; }
 .phones svg, .demo-volume svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex: none; }
 #field { width: 100%; flex: 1; min-height: 160px; margin-block: 12px; }
 .transport { gap: 14px; }
@@ -202,8 +203,8 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 #width-on:checked { background: var(--signal); }
 #width-on:checked::after { margin-inline-start: auto; background: #101115; }
 #demo-width { grid-column: 1 / -1; }
-.dsp-link { margin: 20px 0 0; font-weight: 500; }
-.dsp-link a::after { content: " ›"; }
+.dsp-link { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 20px 0 0; font-weight: 500; }
+.dsp-link a::after { content: "\a0›"; }
 .dsp-link a { text-underline-offset: 4px; }
 @media (max-width: 800px) {
   .listening:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px; padding: clamp(16px, 5vw, 30px); }
@@ -601,6 +602,7 @@ html:lang(ar) { letter-spacing: normal; }
     <div class="listening reveal" hidden>
       <div class="audition">
         <div class="phones">
+          <span class="dse" role="img" aria-label="Diamond Sound Engine" title="Diamond Sound Engine"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>DSE</span>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg>
           <span data-t="dspPhones">Listen with headphones or IEMs</span>
         </div>
@@ -633,7 +635,7 @@ html:lang(ar) { letter-spacing: normal; }
         </div>
       </div>
     </div>
-    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a></p>
+    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a> <a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">Read the DSE white paper (PDF)</a></p>
   </section>
 
   <section id="apps">

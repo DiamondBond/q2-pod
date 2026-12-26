@@ -3,38 +3,39 @@
 export function headphoneMix(ctx, source, impulse, output) {
   const dry = ctx.createGain(), wet = ctx.createGain(), width = ctx.createGain();
   source.connect(dry).connect(output);
-  const room = ctx.createConvolver();
-  room.normalize = false;
-  room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
-  const trim = ctx.createGain();
-  // Match the 2 dB of headroom in surround.c and keep the original level-matched.
-  const headroom = .7943;
-  trim.gain.value = headroom * 44100 / 48000;
-  source.connect(room).connect(trim).connect(wet).connect(output);
 
-  // stereo.c: high-pass the extra side signal at 150 Hz, then add it to L and
-  // subtract it from R. The loop stays below the peak guard even at 150%.
-  const k = Math.PI * 150 / (ctx.sampleRate + Math.PI * 150);
-  const side = ctx.createIIRFilter([1 - k, k - 1], [1, 2 * k - 1]);
-  const split = trim.connect(ctx.createChannelSplitter(2));
-  const invert = ctx.createGain(), opposite = ctx.createGain();
-  invert.gain.value = opposite.gain.value = -1;
+  // Smart Width in stereo.c: a high shelf lifts the side signal around 150 Hz, by
+  // 1.5 times at 150%. Add only what the shelf adds, before the room. L and R get
+  // equal and opposite amounts, so a sound in the centre stays as it is.
+  const room = ctx.createConvolver();
+  const split = source.connect(ctx.createChannelSplitter(2));
+  const flip = () => new GainNode(ctx, {gain: -1});
+  const side = ctx.createGain();
   split.connect(side, 0);
-  split.connect(invert, 1).connect(side);
-  side.connect(width);
+  split.connect(flip(), 1).connect(side);
+  side.connect(new BiquadFilterNode(ctx, {type: 'highshelf', frequency: 150, gain: 20 * Math.log10(1.5)})).connect(width);
+  side.connect(flip()).connect(width);
   const pair = ctx.createChannelMerger(2);
   width.connect(pair, 0, 0);
-  width.connect(opposite).connect(pair, 0, 1);
-  pair.connect(output);
+  width.connect(flip()).connect(pair, 0, 1);
+  source.connect(room);
+  pair.connect(room);
+
+  room.normalize = false;
+  room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
+  // Match the 2 dB of headroom in surround.c and keep the original level-matched.
+  // The loop stays below the peak limiter even at 150%.
+  const headroom = .7943;
+  const trim = new GainNode(ctx, {gain: headroom * 44100 / 48000});
+  room.connect(trim).connect(wet).connect(output);
 
   let first = true;
   return (mode, percent) => {
     const now = ctx.currentTime;
-    // Match Side Street to the room alone. The added side is high-passed,
-    // so its K-weighted energy grows with the square of the width ratio.
-    const ratio = mode === 'wide' ? percent / 100 : 1;
-    const gain = 1 / Math.sqrt(1 + .07726847 * (ratio * ratio - 1));
-    const levels = [mode === 'dry' ? headroom * .89116 : 0, mode === 'dry' ? 0 : gain, gain * (ratio - 1) / 2];
+    // Match Side Street to the room alone at every width.
+    const extra = mode === 'wide' ? percent / 100 - 1 : 0;
+    const gain = 1 / Math.sqrt(1 + .105871 * extra + .049809 * extra * extra);
+    const levels = [mode === 'dry' ? headroom * .88356 : 0, mode === 'dry' ? 0 : gain, extra];
     [dry, wet, width].forEach(({gain}, i) => {
       if (first) gain.value = levels[i];
       else gain.setTargetAtTime(levels[i], now, .005);
