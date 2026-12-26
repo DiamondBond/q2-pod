@@ -183,17 +183,20 @@ static void scoped_pages(void) {
     widget *s = slide(), *cv = &w[s->parent];
     assert(s->nkids == 3);
     navs = 0;
+    const char *songs[] = { paths[6], paths[8] };
+    char away[2][620];
+    for (unsigned i = 0; i < 2; ++i) { /* take each song away in turn: same queue, next start */
+        w[s->kids[2]].click(w[s->kids[2]].ctx, 0);
+        run();
+        assert(navs == i + 1 && !strcmp(nav_to, "playing_page") && nav_ctx.cls == 0xf001 && nav_ctx.idx == (int)i && nav_ctx.mode == 2);
+        assert(nav_n == 2 && !memcmp(nav_queue[0], records[6], REC_SIZE) && !memcmp(nav_queue[1], records[8], REC_SIZE));
+        snprintf(away[i], sizeof away[i], "%.600s.away", songs[i]);
+        assert(!rename(songs[i], away[i]));
+    }
     w[s->kids[2]].click(w[s->kids[2]].ctx, 0);
     run();
-    assert(navs == 1 && !strcmp(nav_to, "playing_page") && nav_ctx.cls == 0xf001 && !nav_ctx.idx && nav_ctx.mode == 2);
-    assert(nav_n == 2 && !memcmp(nav_queue[0], records[6], REC_SIZE) && !memcmp(nav_queue[1], records[8], REC_SIZE));
-    char away[620];
-    snprintf(away, sizeof away, "%.600s.away", paths[6]);
-    rename(paths[6], away);
-    w[s->kids[2]].click(w[s->kids[2]].ctx, 0);
-    run();
-    assert(navs == 1 && !strcmp(album_caption(cv), "Storage unavailable"));
-    rename(away, paths[6]);
+    assert(navs == 2 && !strcmp(album_caption(cv), "Storage unavailable"));
+    for (unsigned i = 0; i < 2; ++i) assert(!rename(away[i], songs[i]));
     widget *artist_page = make(0, "artistinfo_page");
     wm_stack[0] = artist_page, wm_stack[1] = page, wm_n = 2;
     backs = force_closes = 0;
