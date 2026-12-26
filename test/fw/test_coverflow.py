@@ -13,7 +13,7 @@ import pytest
 
 import host
 import test_playlist_art
-from conftest import O, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, Rows, ask_cover, block, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
+from conftest import O, POD, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, Rows, ask_cover, block, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CX, TOP, ART, ONE, MISS = 187, 13, 160, 65536, 99
@@ -3813,6 +3813,21 @@ def test_hidden_folder_and_streaming_rows_go_last_and_take_no_taps(fw, folder, s
     assert ui[h.view].kids == [h.rows[n] for n in h.ROWS if h.rows[n] not in hidden] + hidden
     for n in ('img_folder', 'img_services'):
         assert ui[h.rows[n]].visible == ui[h.rows[n]].sensitive == (h.rows[n] not in hidden)
+
+
+@pytest.mark.parametrize('switch, row', [('POD_HIDE_FOLDER', 'img_folder'), ('POD_HIDE_STREAM', 'img_services')])
+def test_show_folder_and_show_streaming_change_an_open_home_at_once(fw, switch, row):
+    themed(fw, CLASSIC, HOME='1')
+    ui = Ui(fw)
+    h = Homes(ui, rockbox=True)
+    ui[h.rows['img_folder']].name, ui[h.rows['img_services']].name = 'btn_folder', 'btn_stream'
+    h.open(fw)
+    whole = list(ui[h.view].kids)
+    click, row = fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p), h.rows[row]
+    click(POD[switch], None)
+    assert ui[h.view].kids == [w for w in whole if w != row] + [row] and not ui[row].visible and not ui[row].sensitive
+    click(POD[switch], None)
+    assert ui[h.view].kids == whole and ui[row].visible and ui[row].sensitive
 
 
 # Now Playing's row shows only while a song is loaded (queue_loaded), as an iPod's: with none it goes last, as a hidden
