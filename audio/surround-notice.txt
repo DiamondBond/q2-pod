@@ -62,7 +62,7 @@ git show 037358bb408f013ec58cb113dd9c5217aa6a7a96:assets/surround/surround-$rate
 
 Then run all four paths through two peaking filters (the Audio EQ
 Cookbook's peakingEQ, in double precision): -1.4 dB at 3000 Hz, Q 2,
-and -2.5 dB at 8500 Hz, Q 1.2.
+and -1.5 dB at 8500 Hz, Q 1.2.
 
 The original audio and both conversions are available together at
 https://github.com/DiamondBond/q2-pod/tree/main/assets/surround

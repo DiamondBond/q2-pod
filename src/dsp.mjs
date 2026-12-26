@@ -21,8 +21,8 @@ export function headphoneMix(ctx, source, impulse, output) {
     const now = ctx.currentTime;
     // Match Side Street to the room alone at every width, with Dynamics on Low.
     const dse = mode === 'wide', extra = dse ? percent / 100 - 1 : 0;
-    const gain = dse ? 1 / Math.sqrt(1.047595 + .034266 * extra + .089014 * extra * extra) : 1;
-    const levels = [mode === 'dry' ? headroom * .86417 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
+    const gain = dse ? 1 / Math.sqrt(1.047855 + .034409 * extra + .090559 * extra * extra) : 1;
+    const levels = [mode === 'dry' ? headroom * .87069 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
     [dry.gain, wet.gain, engine.parameters.get('width'), engine.parameters.get('lift')].forEach((param, i) => {
       if (first) param.value = levels[i];
       else param.setTargetAtTime(levels[i], now, .005);
