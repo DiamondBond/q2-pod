@@ -107,6 +107,8 @@ pre { background: #f1f2f3; padding: 7pt 10pt; font: 8.4pt/1.45 "DejaVu Sans Mono
 .pair { display: flex; gap: 0.3in; justify-content: center; margin: 0.1in 0 0.2in; }
 .pair figure { margin: 0; text-align: center; font-size: 7.6pt; color: #666; }
 .pair img { display: block; width: 1.8in; border-radius: 0.1in; margin-bottom: 4pt; }
+.panel { margin: 0.12in 0 0.2in; text-align: center; font-size: 7.6pt; color: #666; }
+.panel img { display: block; width: 3.2in; margin: 0 auto 5pt; }
 .legal { margin-top: 0.25in; padding-top: 0.12in; border-top: 0.6pt solid #b9bec2; font-size: 7.6pt; color: #777; }
 .m { position: absolute; font-size: 1px; color: #fff; }
 
@@ -116,7 +118,7 @@ pre { background: #f1f2f3; padding: 7pt 10pt; font: 8.4pt/1.45 "DejaVu Sans Mono
    line ("…:") always goes with what follows. A section taller than a page
    would have to break, so keep every section under a page: split a long one
    into two h2 sections. Size sections so pages fill; check with a build. */
-.sec, .sub, p, li, tr, ul, ol, table, pre, .note, .icons, .glance, .pair { break-inside: avoid; }
+.sec, .sub, p, li, tr, ul, ol, table, pre, .note, .icons, .glance, .pair, .panel { break-inside: avoid; }
 p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { break-after: avoid; }
 .toc ol { break-inside: auto; }
 .toc li.chap { break-after: avoid; }
@@ -1024,6 +1026,8 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><b>Digital filter:</b> NOS (optional, for wired headphones)</li>
   </ol>
   <p>Steps 1 to 3 are in <a href="#channels">Playback → Channels</a>. Step 4 is in <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>.</p>
+  <p>You can also do steps 1 to 3 in the <a href="#sound-shortcuts">DSP Panel</a>. In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Then push <b>Centre + Return</b>. Hold <b>Smart Width</b> to set the width.</p>
+  <figure class="panel"><img src="../../assets/screenshots/dsp-panel.svg" alt="DSP Panel: EQ Off at the top, Smart Width On at 115% on the right, Dynamics Low at the bottom and Surround On on the left">DSP Panel with these settings</figure>
   <p>Optionally, add an <a href="#eqgear">EQ preset</a>. If your headphones or IEMs already sound good to you, you do not need EQ.</p>
   </div>
 
