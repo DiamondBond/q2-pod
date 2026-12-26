@@ -134,7 +134,7 @@ class Library:
     def file(self, path, name=None, cue=0, end=0, kind=8, rid=0, listed=True):
         """A file on the card, as its folder's listing has it: a CUE track with its own title, start and end. Stock's
         record holds 4-byte pointers a word apart and P() reads 8 here, so REC_NAME's high half is REC_PATH's low
-        half: as test_addon.py's Songs, each name goes below 4 GB and each path on a page of its own at a multiple of
+        half: as test_addon_stream.py's Songs, each name goes below 4 GB and each path on a page of its own at a multiple of
         4 GB (conftest.high_halves), kept for the session."""
         lib = Library
         lib.NAMES = lib.NAMES or libc.mmap(0, 0x10000, 3, 0x62, -1, 0)  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT

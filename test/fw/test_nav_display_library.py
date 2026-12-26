@@ -2343,7 +2343,7 @@ def test_card_apps_with_a_network_row_follow_stocks_network_rows(fw):
     card(fw, zeta=b'name=Zeta\nrow=network\n', alpha=b'name=Alpha\nrow=network\n', foo=b'name=Foo\n')
     page = Network(fw, ui)
     assert titles(page.view) == ['stock_0', 'stock_1', 'stock_2', 'Private Session', 'Alpha', 'Zeta']
-    # each opens its app's page by its place (test_addon.py PRESSES: the press itself)
+    # each opens its app's page by its place (test_addon_page.py PRESSES: the press itself)
     open_fn = C.cast(fw.lib.addon_network_open, C.c_void_p).value
     for k, title in enumerate(('Alpha', 'Zeta')):
         button = button_of(page.view, title)

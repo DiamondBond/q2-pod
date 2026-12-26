@@ -10,7 +10,7 @@ import pytest
 
 import host
 from conftest import Files
-from test_addon import Page as AppPage  # a card app's page on its world
+from test_addon_page import Page as AppPage  # a card app's page on its world
 from test_nav_library_pages import Config
 from test_nav_loop import hand_over
 from test_output_volume import bt_link

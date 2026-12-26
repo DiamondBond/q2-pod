@@ -874,7 +874,7 @@ def test_another_page_where_the_closed_one_was_does_not_get_its_press(q2):
 
 @pytest.mark.parametrize('row, press, held', [(b'streaming', 'addon_open', True), (b'library', 'addon_lib_open', False)])
 def test_a_card_app_s_streaming_row_is_held_for_the_link_and_its_library_row_is_not(fw, q2, row, press, held):
-    """What a Library app lists is on the card: its row waits for no link (its page: test_addon.py)."""
+    """What a Library app lists is on the card: its row waits for no link (its page: test_addon_page.py)."""
     q2.idle()
     card(fw, foo=b'name=Foo\nrow=%s\n' % row)  # its files; the clock stays the Q2's
     fw.mock('time_now_ms', lambda *_: q2.now & 0xffffffff)
