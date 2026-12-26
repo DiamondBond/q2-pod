@@ -1815,11 +1815,19 @@ Checks in `test/peq.py` (host builds): Off bit-exact, the impulse response again
 
 **Smart Width** defaults to **Off** (`Q2POD WIDTHMODE` 0). With it off or Stereo Width at 100% or below, the original calculation applies. For width ratio `w`, `patch/stereo.c` scales the centre `(L + R) / 2` by `1 / max(1, w)` and the side `(L − R) / 2` by `w / max(1, w)`. The implementation folds that into two coefficients whose absolute values sum to one. Both slide linearly between settings, so a switch from 50% to 150% never takes a hard-panned instrument above the louder of the two settings. Above 100% the centre gets quieter, so widening a full-scale stereo pair leaves it in range. At a settled 100% the samples are untouched.
 
-With **Smart Width** set to **On** (1) and Stereo Width above 100%, widening runs after the active headphone effect, or on the stereo pair if neither is active. A second-order high shelf acts on the side. At 150% it follows Robert Bristow-Johnson’s [highShelf formula in the W3C *Audio EQ Cookbook*](https://www.w3.org/TR/2021/NOTE-audio-eq-cookbook-20210608/#highshelf-eqn) with shelf slope `S = 1`. Q2 Pod centres the shelf at 150 Hz, giving about 0.09 dB of boost at 60 Hz and 3.52 dB at 1 kHz.
+With **Smart Width** set to **On** (1) and Stereo Width above 100%, the slider sets an upper limit. Diamond Sound Engine (DSE) measures the stereo pair after Dynamics, before the headphone effect. It adds width after that effect, or on the original pair if neither is active. A mono recording through Realistic Surround still has different signals at the two ears. Those differences alone cannot trigger widening.
+
+Every 5 ms, DSE updates moving averages of mid power `M`, side power `S` and their cross-product `C`. The score `4 × (M × S − C²) / (M + S)²` falls to zero for a single panned source. A separate check reduces the addition as side power approaches mid power, both in the recording and at the ears. Silence gets no extra width. A sudden attack stops the addition immediately. Otherwise it falls with a 5 ms time constant and comes back over 160 ms.
+
+Crossfeed saves up to 128 input frames at a time. Surround reuses its input buffer with 20 more frames at the front, so DSE sees the source at the direct peak of each same-ear response. Above 48 kHz the room’s delayed original already lines up. No second convolution or extra audio delay is needed.
+
+ponytail: one gain covers the whole spectrum. DSE checks for a delayed copy within 1 ms using 2 ms of input at up to 48 kHz. Longer delays, filtered copies and unrelated dry instruments can resemble reflections. A longer search or separate estimates per band would cost more player time.
+
+A second-order high shelf acts on the side. At 150% it follows Robert Bristow-Johnson’s [highShelf formula in the W3C *Audio EQ Cookbook*](https://www.w3.org/TR/2021/NOTE-audio-eq-cookbook-20210608/#highshelf-eqn) with shelf slope `S = 1`. Q2 Pod centres the shelf at 150 Hz, giving at most about 0.09 dB of boost at 60 Hz and 3.52 dB at 1 kHz.
 
 Two trapezoidal integrators from Andrew Simper’s [*Linear Trapezoidal State Variable Filter*](https://cytomic.com/files/dsp/SvfLinearTrapezoidalSin.pdf) keep the low corner accurate at high sample rates. Lower width settings blend in proportionally less of the change. Adding that change to the left and subtracting it from the right preserves the sum.
 
-Peaks that no longer fit below full scale get the same linked protection as Crossfeed and Realistic Surround, with a separate peak history. A live switch eases the cut in and out for a signal already over full scale. Any overload the widening adds is caught immediately, even during the slide.
+If the addition would take either channel past full scale, Smart Width trims just the extra side to fit and lets it recover at the usual rate. The same linked sample peak protection as Crossfeed and Realistic Surround catches any remaining overload, with a separate peak history. A live switch eases the cut in and out for a signal already over full scale.
 
 ## Dynamics
 
@@ -1831,7 +1839,7 @@ For 30 ms after each new peak, the peak envelope decays over 50 ms and the body 
 
 The lift starts when the peak exceeds the body by 25% and reaches 20% on Low or 40% on High at 2.5 times the body. Above half scale, the rise needed stays at one eighth of full scale so smaller hits on a loud recording count too. The slow decay then lowers the peak by at most one eighth of full scale per 12.5 ms, so a bass note's peaks don't each sound like a new hit. The lift is capped by the room above the highest peak of the attack until the body catches up. For peak `p` the result is at most `p × (2 − p)`. A peak at or above full scale passes unchanged and its decay gets no extra lift.
 
-Width and Dynamics changes ramp over 20 ms. When Smart Width changes, one stage fades out as the other fades in, so mids and treble keep their width. Bass slides between its two widths. The filter and envelopes add no delay or sample buffers. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
+Width and Dynamics settings ramp over 20 ms, independently of the gain that follows the music. When Smart Width changes, one stage fades out as the other fades in. Their history follows a same-rate gapless join. A seek, skip, stop, rate change or overlapping crossfade starts them afresh.
 
 ## Realistic Surround
 

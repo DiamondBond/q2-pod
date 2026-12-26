@@ -1500,7 +1500,7 @@ def eq3_editor_check(lib, ui, tmp):
 # so the file's ABI asserts hold; checked against the shared DSP driven directly.
 PLAYER = r"""
 #include <assert.h>
-#include "peq.h"
+#include "stereo.c"  /* check the shelf apart from the width decision */
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
 int peq_open(af_instance *af);
@@ -1772,11 +1772,38 @@ static void feed_check(void) {
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
+enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, SMART120 = WIDTH_SMART | (8 << WIDTH_SHIFT),
+       DYNAMICS_HIGH = 2 << DYNAMICS_SHIFT };
+
+/* DSE Centre. A mono impulse keeps the room's own ear differences right through
+ * the decay. The detector sees it on precisely the direct frame at each rate. */
+static void dse_room(int rate, int delay) {
+    static float ref[2 * 32768], a[2 * 32768];
+    int n = rate == 44100 ? 30106 : 32768;
+    int settings[] = {0, SMART120, SMART};
+    for (int k = 0; k < 3; ++k) {
+        stereo_dsp d;
+        stereo_reset(&d, rate);
+        memset(a, 0, sizeof a);
+        a[0] = a[1] = 1;
+        int setting = FEED_SURROUND | settings[k];
+        stereo_run(&d, a, delay, setting);
+        assert(d.room && !d.history.dse.sum.mid);
+        stereo_run(&d, a + 2 * delay, 1, setting);
+        assert(d.history.dse.sum.mid == (k != 0));
+        stereo_run(&d, a + 2 * (delay + 1), n - delay - 1, setting);
+        free(d.room);
+        if (!k) memcpy(ref, a, sizeof a);
+        for (int i = 0; i < 2 * n; ++i) assert(fabsf(a[i] - ref[i]) < 1e-6f);
+    }
+}
+
 /* Turn Surround on during playback with EQ off. At 1 kHz the left speaker must reach
  * both ears with the recorded gain and phase. A 30 kHz tone on the right passes through
  * with the same delay as the direct sound. Check after the whole room has filled. */
 static void high_room(int base, int factor, int delay, float h[][4], unsigned taps) {
     int rate = base * factor, direct = (base == 44100 ? 19 : 20) * factor;
+    dse_room(rate, delay);
     double w = 6.283185307179586 * 1000 / rate, re[2] = {0}, im[2] = {0};
     for (unsigned i = 0; i < taps; ++i)
         for (int ch = 0; ch < 2; ++ch) {
@@ -1911,7 +1938,143 @@ static void switch_check(int effect) {
     }
     af.uninit(&af);
 }
-enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 << DYNAMICS_SHIFT };
+static void reflections(float *a, int at, int n, int rate) {
+    for (int i = 0; i < n; ++i) {
+        double t = 2 * M_PI * (at + i) / rate;
+        float m = 0.06 * sin(521 * t) + 0.04 * cos(1139 * t);
+        float s = 0.021 * sin(877 * t) + 0.017 * cos(2273 * t);
+        a[2 * i] = m + s;
+        a[2 * i + 1] = m - s;
+    }
+}
+
+/* A centre note enters over continuing stereo reflections. Render the side alone
+ * through a second room here only. Its shelf correction excludes the ears' different
+ * responses to the centre. Compare before, during and after the note. */
+static void dse_scene(int rate) {
+    stereo_dsp room, side, smart;
+    stereo_reset(&room, rate);
+    stereo_reset(&side, rate);
+    stereo_reset(&smart, rate);
+    int sizes[] = {1, 127, 2048, 319, 4101}, hit = rate / 2;
+    double error = 0, fixed = 0, extra[3] = {0}, full[3] = {0};
+    static float a[2 * 4101], b[2 * 4101], c[2 * 4101];
+    for (int at = 0, block = 0; at < 2 * hit + rate / 4; ++block) {
+        int n = sizes[block % 5];
+        reflections(a, at, n, rate);
+        for (int i = 0; i < n; ++i) {
+            int j = at + i;
+            c[2 * i] = (a[2 * i] - a[2 * i + 1]) * 0.5f;
+            c[2 * i + 1] = -c[2 * i];
+            if (j >= hit && j < hit + rate / 6) {
+                double t = 2 * M_PI * j / rate;
+                float note = 0.45 * cos(197 * t) + 0.18 * cos(591 * t);
+                a[2 * i] += note;
+                a[2 * i + 1] += note;
+            }
+        }
+        memcpy(b, a, n * 8);
+        stereo_run(&room, a, n, FEED_SURROUND);
+        stereo_run(&smart, b, n, FEED_SURROUND | SMART120);
+        stereo_run(&side, c, n, FEED_SURROUND);
+        assert(room.room && smart.room && side.room);
+        for (int i = 0; i < n; ++i) {
+            int j = at + i;
+            double old = 0.2f * extra_side(&room, (a[2 * i] - a[2 * i + 1]) * 0.5f);
+            double want = 0.2f * extra_side(&side, (c[2 * i] - c[2 * i + 1]) * 0.5f);
+            double got = b[2 * i] - a[2 * i];
+            assert(fabs(got + b[2 * i + 1] - a[2 * i + 1]) < 1e-6);
+            int k = j < hit ? 0 : j < hit + rate / 6 ? 1 : 2;
+            if (k == 1) {
+                error += (got - want) * (got - want);
+                fixed += (old - want) * (old - want);
+            } else if (j < hit - rate / 10 || (k == 2 && j < rate)) continue;
+            extra[k] += got * got;
+            full[k] += old * old;
+        }
+        at += n;
+    }
+    /* A lower fixed setting cannot do both. Retain at least half the added
+     * side power outside the note while cutting its error by at least 90%. */
+    assert(error < 0.1 * fixed && extra[1] < 0.05 * full[1]);
+    assert(extra[0] > 0.5 * full[0] && extra[2] > 0.5 * full[2]);
+    free(room.room);
+    free(side.room);
+    free(smart.room);
+}
+
+/* Keep a single pan, a delayed copy and an already wide pair in place.
+ * Only a narrower scene should open. Change the read size across control updates. */
+static void dse_check(int rate) {
+    enum { MONO, HARD, PAN, INVERT, DELAY, WIDE_PAIR, NARROW };
+    float a[2048], b[2048], ref[2048];
+    for (int kind = MONO; kind <= NARROW; ++kind) {
+        int level = kind == PAN || kind == NARROW ? 2 : 0;
+        stereo_dsp smart, split, plain;
+        stereo_reset(&smart, rate);
+        split = plain = smart;
+        double change = 0;
+        for (int at = 0; at < rate / 6; at += 1024) {
+            for (int i = 0; i < 1024; ++i) {
+                double t = 2 * M_PI * (at + i) / rate;
+                float x = 0.2 * sin(1000 * t), y = 0.2 * sin(1600 * t);
+                float right[] = {x, 0, x * 0.4f, -x, 0.17 * sin(1000 * t - M_PI / 4), y, x - 0.35f * y};
+                a[2 * i] = kind == NARROW ? x + 0.35f * y : x;
+                a[2 * i + 1] = right[kind];
+            }
+            memcpy(b, a, sizeof b);
+            memcpy(ref, a, sizeof ref);
+            stereo_run(&plain, ref, 1024, level);
+            stereo_run(&smart, a, 1024, level | SMART);
+            if (kind == NARROW) {
+                for (int i = 0; i < 1024; ++i) stereo_run(&split, b + 2 * i, 1, level | SMART);
+                assert(!memcmp(a, b, sizeof a));
+            }
+            for (int i = 0; i < 2048; i += 2) {
+                double delta = a[i] - ref[i];
+                assert(fabs(delta + a[i + 1] - ref[i + 1]) < 1e-6);
+                change += delta * delta;
+            }
+        }
+        if (kind != NARROW) assert(change < 1e-8);
+        else {
+            assert(change > 1e-3);
+            /* Reverse the slider before each 20 ms slide finishes. */
+            for (int j = 0; j < 6; ++j) {
+                int setting = 2 | (j % 3 == 0 ? SMART120 : j % 3 == 1 ? 0 : SMART);
+                int n = rate / 500;
+                reflections(a, j * n, n, rate);
+                memcpy(b, a, 8 * n);
+                stereo_run(&smart, a, n, setting);
+                for (int i = 0; i < n; ++i) stereo_run(&split, b + 2 * i, 1, setting);
+                assert(!memcmp(a, b, 8 * n));
+            }
+            /* Return to mono, then silence after a bad sample and an overload. */
+            for (int at = 0; at < rate / 10; at += 1024) {
+                for (int i = 0; i < 2048; ++i) a[i] = 0.1f;
+                stereo_run(&smart, a, 1024, 2 | SMART);
+            }
+            assert(a[2046] == a[2047] && !smart.history.dse.gain);
+            a[0] = NAN, a[1] = INFINITY, a[2] = 2, a[3] = -2;
+            stereo_run(&smart, a, 2, 2 | SMART);
+            for (int i = 0; i < 4; ++i) assert(fabsf(a[i]) <= 1);
+            for (int at = 0; at < rate / 2; at += 1024) {
+                memset(a, 0, sizeof a);
+                stereo_run(&smart, a, 1024, 2 | SMART);
+            }
+            for (int i = 0; i < 2048; ++i) assert(a[i] == 0);
+            assert(!smart.history.dse.gain);
+        }
+    }
+}
+
+static void shelf(stereo_dsp *d, float *a, int n) {
+    for (int i = 0; i < 2 * n; i += 2) {
+        float delta = 0.5f * extra_side(d, (a[i] - a[i + 1]) * 0.5f);
+        a[i] += delta;
+        a[i + 1] -= delta;
+    }
+}
 
 /* The extra side at 150%, against the filter's difference equation in double. */
 static void smart_check(int rate) {
@@ -1925,7 +2088,7 @@ static void smart_check(int rate) {
     in[2] = 0.5f, in[3] = 0; /* hard left */
     memcpy(a, in, sizeof a);
     stereo_reset(&d, rate);
-    stereo_run(&d, a, 1024, SMART);
+    shelf(&d, a, 1024);
     for (int i = 0; i < 2048; i += 2) {
         double side = (in[i] - (double)in[i + 1]) / 2;
         double extra = ((0.5 + k) * side - x1 + (0.5 - k) * x2 - a1 * y1 - a2 * y2) / a0;
@@ -1935,9 +2098,9 @@ static void smart_check(int rate) {
     }
     memcpy(b, in, sizeof b);
     stereo_reset(&d, rate);
-    stereo_run(&d, b, 1, SMART);
-    stereo_run(&d, b + 2, 137, SMART);
-    stereo_run(&d, b + 276, 886, SMART);
+    shelf(&d, b, 1);
+    shelf(&d, b + 2, 137);
+    shelf(&d, b + 276, 886);
     assert(!memcmp(a, b, sizeof a));
     /* Measure the side over complete cycles after settling. */
     for (int bass = 0; bass <= 1; ++bass) {
@@ -1946,7 +2109,7 @@ static void smart_check(int rate) {
         stereo_reset(&d, rate);
         for (int i = 0; i < rate / 5; ++i) {
             a[0] = 0.25 * sin(2 * M_PI * hz * i / rate), a[1] = -a[0];
-            stereo_run(&d, a, 1, SMART);
+            shelf(&d, a, 1);
             if (i >= rate / 10) sum += a[0] * a[0];
         }
         double gain = sqrt(2 * sum / (rate / 10)) / 0.25;
@@ -2055,6 +2218,7 @@ static void shape_check(void) {
     int rates[] = {8000, 44100, 48000, 96000, 192000, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         smart_check(rates[i]);
+        dse_check(rates[i]);
         dynamics_check(rates[i]);
     }
     int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
@@ -2071,16 +2235,21 @@ static void shape_check(void) {
     assert(!peaks[0] && !peaks[1] && peaks[2] == 0.0001f && peaks[3] == peaks[2]);
     assert(peaks[4] > 0.999f && peaks[4] <= 1 && peaks[8] == -peaks[9]);
     for (int i = 4; i < 10; ++i) assert(fabsf(peaks[i]) <= 1);
-    /* A song at full scale is widened as much as any other, with both ears turned down alike. */
+    /* Give up excess width before touching the mid. At most 0.01 fits on either side here. */
     stereo_reset(&d, 48000);
+    unsigned random = 1;
     for (int block = 0; block < 6; ++block) {
-        for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.99f : 0.51f, a[i + 1] = 1.5f - a[i];
+        for (int i = 0; i < 4096; i += 2) {
+            random = 1664525u * random + 1013904223u;
+            a[i] = random >> 31 ? 0.99f : 0.51f;
+            a[i + 1] = 1.5f - a[i];
+        }
         memcpy(b, a, sizeof a);
         stereo_run(&d, a, 2048, SMART);
         for (int i = 0; i < 4096; i += 2) {
-            float was = (b[i] - b[i + 1]) / (b[i] + b[i + 1]), now = (a[i] - a[i + 1]) / (a[i] + a[i + 1]);
-            assert(fabsf(a[i]) <= 1 && fabsf(a[i + 1]) <= 1 && a[i] + a[i + 1] > 1.3f);
-            if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
+            assert(fabsf(a[i]) <= 1 && fabsf(a[i + 1]) <= 1);
+            assert(fabsf(a[i] + a[i + 1] - 1.5f) < 1e-6f);
+            if (block) assert(fabsf(a[i] - b[i]) > 0.001f && !d.history.over);
         }
     }
     for (int step = 11; step <= 20; ++step) {
@@ -2101,15 +2270,17 @@ static void shape_check(void) {
             assert(block % 5 ? a[4094] <= 1 && a[4095] < 0.51f : a[4094] == 1.25f && a[4095] == 0.625f);
         }
     }
-    /* A mode switch keeps the treble's width all the way across. (Smart Width widens bass less: smart_check.) */
+    /* Switching from fixed to adaptive width lets the centre return over the full slide. */
     for (int from = WIDE; from <= SMART; from += WIDTH_SMART) {
         stereo_reset(&d, 48000);
         for (int block = 0; block < 4; ++block) {
             for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.3f : 0.1f, a[i + 1] = 0.4f - a[i];
             stereo_run(&d, a, 2048, block < 2 ? from : from ^ WIDTH_SMART);
             for (int i = 0; block && i < 4096; i += 2) {
-                float wide = 2 * fabsf(a[i] - a[i + 1]) / (a[i] + a[i + 1]);
-                assert(wide > 1.499f && wide < 1.57f);
+                float t = block < 2 ? 0 : block > 2 || i >= 1920 ? 1 : (i / 2 + 1) / 960.0f;
+                float centre = 1 - (from == WIDE ? 1 - t : t) / 3;
+                assert(fabsf(a[i] + a[i + 1] - 0.4f * centre) < 1e-6f);
+                assert(fabsf(fabsf(a[i] - a[i + 1]) - 0.2f) < 1e-6f);
             }
         }
     }
@@ -2135,12 +2306,15 @@ static void shape_player(void) {
     af_instance af;
     float a[2048], want[2048];
     peq_length = 10;
-    /* Dynamics precedes the headphones, Smart follows them, even if the room can't open. */
+    /* DSE reads the pair after Dynamics and adds width after the headphones, even on fallback. */
     for (int level = 0; level <= FEED_SURROUND; level += 2) {
         stereo_dsp first, phones, last;
+        float source[2 * (1024 + 20)] = {0};
+        int delay = level == FEED_SURROUND ? 20 : 0;
         stereo_reset(&first, 48000);
         stereo_reset(&phones, 48000);
         stereo_reset(&last, 48000);
+        slide(&last.history.smart, 11, 0.5f, 0);
         *feed_file = SMART | DYNAMICS_HIGH | (level ? level : FEED_SURROUND);
         peq_dsp eq;
         if (level) {
@@ -2149,15 +2323,18 @@ static void shape_player(void) {
         }
         track(&af, 48000);
         if (!level) left = 0;
-        for (unsigned n = 0; n < 4096;) {
-            feed_signal(a, &n);
+        for (unsigned n = 1024; n <= 8192; n += 1024) {
+            reflections(a, n - 1024, 1024, 48000);
             memcpy(want, a, sizeof a);
             if (level) peq_process(&eq, want, 1024);
             stereo_run(&first, want, 1024, DYNAMICS_HIGH);
+            memcpy(source + 2 * delay, want, sizeof want);
             stereo_run(&phones, want, 1024, level);
-            stereo_run(&last, want, 1024, SMART);
+            smart_run(&last, want, 1024, source);
+            memmove(source, source + 2048, 2 * delay * sizeof(float));
             assert(feed_play(&af, a, n, 48000) == 1024 && !memcmp(a, want, sizeof a));
         }
+        assert(last.history.dse.gain > 0.1f);
         if (!level) assert(left == -1); /* only one attempt */
         free(phones.room);
         af.uninit(&af);
@@ -2169,10 +2346,13 @@ static void shape_player(void) {
         stereo_dsp d;
         stereo_reset(&d, 48000);
         track(&af, 48000);
-        feed_signal(a, &(unsigned){0});
-        memcpy(want, a, sizeof a);
-        stereo_run(&d, want, 1024, *feed_file);
-        feed_play(&af, a, 480000, 48000);
+        for (int i = 0; i < 8192; i += 1024) {
+            reflections(a, i, 1024, 48000);
+            memcpy(want, a, sizeof a);
+            stereo_run(&d, want, 1024, *feed_file);
+            feed_play(&af, a, 480000 - 7168 + i, 48000);
+        }
+        assert(d.history.dse.gain > 0.1f);
         int rate = kind == RATE ? 44100 : 48000;
         if (kind == BREAK) {
             af_data bad = {a, sizeof a, 44100, 2, 0x1d, 4};
@@ -2184,7 +2364,10 @@ static void shape_player(void) {
             track(&af, rate);
         }
         *mono_file = kind == MONO;
-        for (int i = 0; i < 2048; ++i) a[i] = want[i] = 0.125f;
+        reflections(a, 8192, 1024, rate);
+        memcpy(want, a, sizeof a);
+        if (*mono_file)
+            for (int i = 0; i < 2048; i += 2) want[i] = want[i + 1] = (a[i] + a[i + 1]) * 0.5f;
         if (kind != JOIN) stereo_reset(&d, rate);
         stereo_run(&d, want, 1024, *mono_file ? 0 : *feed_file);
         unsigned end = kind == MONO || kind == BREAK ? 481024 : kind == RESUME ? 96000 : 1024;
@@ -2201,6 +2384,10 @@ static void stereo_check(void) {
     float a[2048], in[2048];
     room_check(44100);
     room_check(48000);
+    dse_room(44100, 19);
+    dse_room(48000, 20);
+    dse_scene(44100);
+    dse_scene(48000);
     shape_check();
     shape_player();
     switch_check(SMART);
@@ -3576,7 +3763,7 @@ def player_check(tmp):
         (root/'etc'/wav.name).write_bytes(data)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
-    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
+    sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c',
                ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
     subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),

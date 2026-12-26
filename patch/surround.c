@@ -6,6 +6,7 @@
 
 enum {
     BLOCK = 2048,
+    MAX_DIRECT = 20, /* keep this much of the last input block for Smart Width */
     N = 2 * BLOCK,
     PARTS = 32768 / BLOCK,
     BINS = BLOCK / 4 + 1,
@@ -77,7 +78,7 @@ enum {
     WING = sizeof half_88 / sizeof *half_88,
     LEVELS = 3,
     MAX_FACTOR = 1 << LEVELS,
-    MAX_DELAY = (20 + WING * 4) * MAX_FACTOR
+    MAX_DELAY = (MAX_DIRECT + WING * 4) * MAX_FACTOR
 };
 typedef struct {
     float coeff[WING][4];
@@ -99,7 +100,7 @@ struct surround {
     unsigned rev[N / 4];
     bank room, early;
     unsigned have;
-    float input[2 * BLOCK];
+    float input[2 * (MAX_DIRECT + BLOCK)];
     /* Room output, also the four-channel WAVE buffer at open. Leave space for
      * the last reconstructed group and a partial vector. */
     float samples[2 * (HIGH_BLOCK + MAX_FACTOR + 2)];
@@ -484,24 +485,25 @@ static void convolve(struct surround *s, bank *b, const float *input, float *out
  * transforms can also share the sum from past partitions. */
 static void room(struct surround *s, const float *in, float *out, unsigned n) {
     unsigned at = s->have;
-    if (!at && n < BLOCK) memset(s->input + 2 * n, 0, 8 * (BLOCK - n));
-    clean(s->input + 2 * at, in, n);
+    float *input = s->input + 2 * MAX_DIRECT;
+    if (!at && n < BLOCK) memset(input + 2 * n, 0, 8 * (BLOCK - n));
+    clean(input + 2 * at, in, n);
     s->have = (at + n) % BLOCK;
     if (s->factor == 1) {
-        convolve(s, &s->room, s->input, out, BLOCK, at, n);
+        convolve(s, &s->room, input, out, BLOCK, at, n);
         return;
     }
     for (unsigned i = 0; i < n;) {
         unsigned pos = (at + i) % EARLY, m = EARLY - pos;
         if (m > n - i) m = n - i;
-        convolve(s, &s->early, s->input + 2 * (at + i - pos), out + 2 * i, EARLY, pos, m);
+        convolve(s, &s->early, input + 2 * (at + i - pos), out + 2 * i, EARLY, pos, m);
         i += m;
     }
     float *v = s->high->late + 2 * at;
     unsigned i = 0;
     for (; i + 4 <= 2 * n; i += 4) STORE(out + i, LOAD(out + i) + LOAD(v + i));
     for (; i < 2 * n; ++i) out[i] += v[i];
-    if (!s->have) convolve(s, &s->room, s->input, s->high->late, BLOCK, 0, BLOCK);
+    if (!s->have) convolve(s, &s->room, input, s->high->late, BLOCK, 0, BLOCK);
 }
 
 /* Work from the outside in. Reuse each symmetric tap across 32 stereo frames.
@@ -618,11 +620,12 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
         if (!s) s = d->room = start(d->feed.rate);
         if (!s) {
             d->unavailable = 1;
-            xfeed_run(&d->feed, a, frames, 0);
+            stereo_feed(d, a, frames, 0);
             return;
         }
         /* A new track or seek starts with the selected effect. A live switch fades in. */
         clear(&s->room);
+        memset(s->input, 0, 2 * MAX_DIRECT * sizeof(float));
         s->have = 0;
         s->peak = 0;
         s->wet = d->started ? 0 : fade;
@@ -630,12 +633,17 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
     }
     high_rate *h = s->factor > 1 ? s->high : 0;
     while (frames) {
+        /* DSE measures the pair from before the room at its direct arrival.
+         * The high-rate dry path already includes the half-band filters' delay. */
+        unsigned at = s->have;
         unsigned n = BLOCK - s->have;
         if (h) {
             n = n * s->factor + h->pending;
             if (n > HIGH_BLOCK) n = HIGH_BLOCK;
         }
         if (n > frames) n = frames;
+        /* Once the room fades out, measure the undelayed source again. */
+        if (!on && ramp_on(&d->history.smart) && n > (unsigned)s->wet) n = s->wet;
         if (h)
             high_run(s, a, n);
         else
@@ -672,11 +680,17 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
                 a[1] += (r - a[1]) * mix;
             }
         }
+        if (ramp_on(&d->history.smart)) {
+            const float *source =
+                h ? h->dry : s->input + 2 * (MAX_DIRECT + at - direct_frame(d->feed.rate));
+            smart_run(d, a - 2 * n, n, source);
+        }
+        if (!h && !s->have) memcpy(s->input, s->input + 2 * BLOCK, 2 * MAX_DIRECT * sizeof(float));
         frames -= n;
         if (!on && !s->wet) {
             free(s);
             d->room = 0;
-            if (frames) xfeed_run(&d->feed, a, frames, level);
+            if (frames) stereo_feed(d, a, frames, level);
             return;
         }
         if (h) {
