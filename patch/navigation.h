@@ -567,7 +567,7 @@ const char *quick_wheel_toggle(widget_t *top);
 /* glass.c */
 void glass_button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb, int active,
                   int pressure);
-void glass_selection(widget_t *list, canvas_t *canvas, const rect_t *box, int radius, int pressed);
+void glass_selection(widget_t *list, canvas_t *canvas, rect_t *box, int radius, int pressed);
 void glass_chevron(canvas_t *canvas, int x, int y, int selected, unsigned custom);
 void glass_panel(widget_t *win, canvas_t *canvas, const rect_t *r, int radius);
 void glass_frame(canvas_t *canvas, const rect_t *r, int over, int blurred);

@@ -184,7 +184,7 @@ static rect_t in_window(widget_t *win, canvas_t *canvas, rect_t r) {
 
 static struct {
     widget_t *list, *win, *pressed, *owner, *playing;
-    rect_t from, to, contact, head;
+    rect_t from, to, path, contact, head;
     unsigned moved, released, pulse;
     int sliding, lifting;
 } motion __attribute__((section(".scratch")));
@@ -234,7 +234,17 @@ void glass_chevron(canvas_t *canvas, int x, int y, int selected, unsigned custom
 static void row_box(rect_t *r, int radius) {
     if (radius && r->w > 300 && r->h >= 48) r->w -= 6;
 }
-void glass_selection(widget_t *list, canvas_t *canvas, const rect_t *box, int radius, int pressed) {
+
+/* The damage of a glide: every place between its ends. One that sets off between two rows has the
+ * nearer one lit, so half a row more each way. */
+static rect_t glide_path(rect_t a, rect_t b, int moving) {
+    int more = moving ? b.h / 2 + 2 : 0;
+    int x = a.x < b.x ? a.x : b.x, y = a.y < b.y ? a.y : b.y;
+    return (rect_t){ x, y - more, a.x + b.x - 2 * x + b.w, a.y + b.y - 2 * y + b.h + 2 * more };
+}
+
+/* The selection of the row at box, drawn where its glide has got to: box is moved there. */
+void glass_selection(widget_t *list, canvas_t *canvas, rect_t *box, int radius, int pressed) {
     widget_t *win = window_of(list);
     rect_t r = *box;
     row_box(&r, radius);
@@ -247,12 +257,14 @@ void glass_selection(widget_t *list, canvas_t *canvas, const rect_t *box, int ra
             motion.sliding = 0;
         } else if (to.x != motion.to.x || to.y != motion.to.y) {
             motion.from = position(now);
+            motion.path = glide_path(motion.from, to, motion.sliding);
             motion.moved = now;
             motion.sliding = theme_motion_arm(GLASS_STEP_MS);
         }
         motion.list = list, motion.win = win, motion.to = to;
         rect_t p = position(now);
-        r.x += p.x - to.x, r.y += p.y - to.y;
+        box->x += p.x - to.x, box->y += p.y - to.y;
+        r.x = box->x, r.y = box->y;
     } else {
         motion.list = 0;
         motion.sliding = 0;
@@ -325,13 +337,7 @@ unsigned glass_tick(widget_t *top, unsigned now) {
     if (hidden || top != motion.win || st.touch_mode) motion.sliding = 0, motion.list = 0;
     if (hidden || top != motion.owner) motion.lifting = 0, motion.pressed = 0;
     if (motion.sliding) {
-        rect_t r = motion.to;
-        int dx = motion.from.x - r.x, dy = motion.from.y - r.y;
-        if (dx < 0) r.x += dx;
-        if (dy < 0) r.y += dy;
-        r.w += dx < 0 ? -dx : dx;
-        r.h += dy < 0 ? -dy : dy;
-        widget_invalidate_force(top, &r);
+        widget_invalidate_force(top, &motion.path);
         if (reduce || now - motion.moved >= GLASS_GLIDE_MS) motion.sliding = 0;
     }
     if (motion.lifting) {

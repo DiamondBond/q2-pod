@@ -223,6 +223,24 @@ def test_wheel_retargets_the_visible_pill_without_queuing_or_moving_rows(fw, car
     assert len(rows.ours()) == 1
 
 
+def test_the_ink_and_the_arrow_go_with_the_gliding_selection(fw, card, st):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=1)
+    highlight(rows, 1)
+
+    def lit(at):  # the row whose ink is the selection's, with the arrow's place (paint_into's on Home) in its middle
+        _, top, _, foot = highlight(rows, at)
+        assert st('sel_y').value == (top + foot) // 2
+        assert st('sel_accent', C.c_void_p).value == rows.rows[st('sel_row').value].addr
+        return st('sel_row').value
+    assert lit(1) == 1 and lit(3) == 1  # the step itself: still where it was
+    assert [(rows.fire(20), lit(3))[1] for _ in range(6)] == [2, 2, 3, 3, 3, 3]
+    assert lit(1) == 3 and rows.fire(30) == 8
+    y = highlight(rows, 1)[1]
+    assert lit(3) == 2 and rows.fire(20) == 8  # sent back from between two rows: the lit one is all repainted
+    _, top, _, h = rows.invalid[-1][1]
+    assert y > 96 and top <= 26 + 96 and top + h >= 26 + 192
+
+
 @pytest.mark.parametrize('case', ['dark', 'hidden', 'touch', 'reduce'])
 def test_decorative_motion_stops_and_next_paint_lands(fw, card, st, case):
     rows = Rows(fw, card, st, GLASS, ROUNDED=1)

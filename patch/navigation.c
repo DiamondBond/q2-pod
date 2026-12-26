@@ -1915,12 +1915,27 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
  * Row paint and ringnav_paint
  **************************************************************************************************/
 
+/* Row i's glass selection at r, which is moved to where its glide has got to. Returns the row
+ * nearest to it: its ink and arrow go with the selection, not ahead of it. */
+static int glass_lit(widget_t *w, canvas_t *canvas, rect_t *r, int radius, int pressed, int i) {
+    rect_t to = *r;
+    glass_selection(w, canvas, r, radius, pressed);
+    if (r->x == to.x && r->y == to.y) return i;
+    for (int k = 0, best = 1 << 30; k < g_menu.n; ++k) {
+        rect_t b = bounds(&g_menu, k);
+        int dx = 2 * (b.x - r->x) + b.w - r->w, dy = 2 * (b.y - r->y) + b.h - r->h;
+        int far = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (far < best) best = far, i = k;
+    }
+    return i;
+}
+
 /* A prompt's lit cell itself, not nudged; the row and place kept as paint_selection keeps them. */
 static void paint_confirm_cell(canvas_t *canvas, widget_t *w, int form, int i) {
     widget_t *e = g_menu.at[i];
     rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
     if (flat_dialogs() && card_theme_glass())
-        glass_selection(w, canvas, &cell, 18, 0);
+        i = glass_lit(w, canvas, &cell, 18, 0, i);
     else if (flat_dialogs())
         confirm_lit(canvas, &cell);
     else if (form == FORM_TRAY) {
@@ -2059,6 +2074,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
                         ? (home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i])
                         : (void *)0;
     unsigned raw = ui_ink_raw(st.raw_ink | !!(S->flags & SCHEME_SEL)); /* a card theme's: final */
+    int lit = i, off = 0; /* glass: the row its gliding selection is over, and how far from row i */
     if (mark == HOME_MARK_PROMPT) {
         unsigned ink = RGBA(S->flags & SCHEME_SEL ? S->sel_text : S->ink);
         for (int y = 0; y < 16; ++y)
@@ -2070,7 +2086,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         rect_t bar = r;
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
         if (card_theme_glass()) {
-            glass_selection(w, canvas, &bar, pill, pressed);
+            lit = glass_lit(w, canvas, &bar, pill, pressed, i);
+            off = bar.y - r.y - (r.h - bar.h) / 2;
         } else if (raised_hold(w)) {
             st.sel_accent = g_menu.at[i];
             st.sel_raised = 1;
@@ -2097,16 +2114,21 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         int radius = !corners ? 0 : tile ? SEL_RADIUS : sel_shape(g_menu.at[i], &card);
         unsigned color = S->flags & SCHEME_CARD ? S->fill : S->tones[0];
         if (card_theme_glass())
-            glass_selection(w, canvas, &card, radius, pressed);
+            lit = glass_lit(w, canvas, &card, radius, pressed, i);
         else if (S->flags & SCHEME_CUSTOM)
             custom_selection(canvas, S, &card, radius, pressed);
         else
             fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
     }
+    if (lit != i) {
+        widget_t *at = home ? P(g_menu.at[lit], W_PARENT) : g_menu.at[lit];
+        if (st.sel_widget) st.sel_widget = at;
+        if (st.sel_accent) st.sel_accent = at;
+    }
     if (home && (mark == HOME_MARK_DOT || (!mark && !band))) {
         unsigned mc = card_theme_home_mark_color();
         int size = HOME_DOT + 2 * pressed;
-        rect_t dot = { HOME_DOT_X - pressed, r.y + (r.h - size) / 2, size, size };
+        rect_t dot = { HOME_DOT_X - pressed, r.y + off + (r.h - size) / 2, size, size };
         if (!mc && band && st.sel_accent) mc = sel_text(S) ?: 0xffffff;
         if (mc) ui_ink_raw(1);
         fill_box(canvas, &dot,
@@ -2116,8 +2138,8 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     ui_ink_raw(raw);
     if (speed) paint_speed_cells(canvas, speed_cell, &cell);
     st.sel_w = w;
-    st.sel_row = i;
-    st.sel_y = r.y + r.h / 2;
+    st.sel_row = lit;
+    st.sel_y = r.y + r.h / 2 + off;
     theme_motion_row(w, canvas, &r); /* theme_motion.c: the fade's and the blink's row */
     marq_select(g_menu.at[i], g_menu.id[i]);
     /* a pop-up button's tile: framed white on any accent; Classic's band has its own top line and
