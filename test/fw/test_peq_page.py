@@ -1622,6 +1622,18 @@ def test_the_shortcut_over_now_playing_leaves_the_preset_being_saved_under_it(fw
     assert p.ui.screen == SAVES and p.captions() == choices
 
 
+@pytest.mark.parametrize('clicks', [('Rename a preset', 'Rock.peq'), ('Save editor preset', 'Crossfeed')], ids=['name', 'choices'])
+def test_the_panels_eq_switch_waits_for_an_edit_left_under_now_playing(fw, clicks):
+    p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 3)), files={f'{SAVED}/Rock.peq': saved(state(fw))}).advanced()
+    p.click('Presets', *clicks)
+    before = p.ui.screen, p.captions(), dict(p.card.files)
+    origin = p.new(0, 0, 0, 375, 290)
+    p.fw.fn('sound_eq_toggle', None, C.c_void_p)(origin)
+    assert [p.text[c] for c in p.children(origin)] == ['Finish editing EQ first']
+    p.settle()
+    assert (p.ui.screen, p.captions(), p.card.files) == before
+
+
 @pytest.mark.parametrize('tab', [SIMPLE, ADVANCED])
 def test_the_shortcuts_presets_closed_by_a_hold_home_leave_the_tab_as_it_was(fw, tab):
     p = page(fw)
