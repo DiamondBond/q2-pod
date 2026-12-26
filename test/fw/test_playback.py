@@ -509,6 +509,18 @@ class TestQueueTables(faults.NoRoom):
         assert back() and not waits()
         assert state() == first and fw.calls('mclSetStartSeekTime')[-1][1][0] == 21
 
+    def test_shuffle_albums_with_no_room_leaves_the_queue_playing_and_the_next_try_works(self, fw, saved):
+        rows = full_queue(saved)
+        pos, held = saved.mcl.pos, faults.held(fw)
+        faults.arm(fw, calloc_from=1)
+        assert fw.fn('playback_groups', C.c_int, C.c_void_p, C.c_int)(saved.deques.new(saved.albums(3, 3)), 0) == 0
+        assert faults.failed(fw) and list(saved.deques[saved.handle]) == rows and saved.mcl.pos == pos
+        assert not fw.calls('mclLoadPlayList') and not fw.calls('navigator_to_with_context')
+        assert faults.held(fw) <= held and fw.var('playback__picking', C.c_int).value == 0  # no pick left open
+        faults.arm(fw)
+        shuffle_pick(saved, saved.albums(3, 3), 0)
+        assert saved.track(saved.mcl.pos) == 1 and saved.s.shuffle == 3 and saved.s.active == 1
+
 
 @pytest.mark.parametrize('folder', [0, 1])
 def test_shuffle_groups_reuses_track_ranks_across_draws(fw, player, folder):
