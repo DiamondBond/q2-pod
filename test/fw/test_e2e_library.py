@@ -1712,6 +1712,30 @@ def test_a_long_file_paused_and_powered_off_comes_back_at_its_place(q2, restart,
     assert q.seeks == seeks + [0] and len(q.opened) == opened and q.elapsed() == 1 and place(q, path) is None
 
 
+def test_the_jump_to_a_saved_place_is_marked_for_a_crossfade_under_way(q2):
+    files, tags = music_card()
+    rise = BETA + 'Second/01 Rise.flac'
+    tags[rise]['seconds'] = 45 * 60
+    files[RESUME_FILE] = struct.pack('<Ii', file_key(rise.encode()), 20 * 60)
+    q = q2(files, tags, config={'XFADE': '1', 'XFADESEC': '6'})
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
+    marked, seek = [], q.seek
+    q.fw.mock('stock_seek_time_trampoline', lambda sec, *_: marked.append(fade(q)[0] & 0x8000) or seek(sec))
+    q.update()
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick('Noon')
+    q.songs()
+    q.hold('Rise', QA['NEXT'])
+    q.play_for(SONG - 1)
+    assert fade(q) == (6000, 0)
+    q.play_for(4)
+    assert q.opened[-1] == rise and q.seeks == [20 * 60] and marked == [0x8000]
+    q.next_key()
+    q.ui_pass()
+    assert q.opened[-1] != rise and not fade(q)[0] & 0x8000  # the next change starts without it
+
+
 def test_picking_another_file_before_play_after_a_restart_keeps_both_places(q2, restart):
     files, tags = music_card()
     tags[EPISODE]['seconds'] = tags[NOVEL]['seconds'] = 45 * 60

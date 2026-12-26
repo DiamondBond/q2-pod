@@ -282,10 +282,11 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
          * A tail whose file ended by itself waits XF_COLD_NS for a cold start, one cut short
          * XF_STALE_NS. Another rate plays it through linear interpolation (step held frames an
          * output frame), a fading tail, so that is enough. Mid-mix, its track's pause only waits; a
-         * stop, a seek, or a track more than XF_STALE_NS on, drops what is left. A track shorter
-         * than the fade hands the rest to the next, retimed at another rate.
+         * stop, a seek but Resume's own, or a track more than XF_STALE_NS on, drops what is left. A
+         * track shorter than the fade hands the rest to the next, retimed at another rate.
          * ponytail: limits in docs/internals.md. */
-        if (xf.total && (stopped || (s->id == xf.mixer ? moved : now - xf.last > XF_STALE_NS)))
+        if (xf.total && (stopped || (s->id == xf.mixer ? moved && !(said & XF_RESUMED)
+                                                       : now - xf.last > XF_STALE_NS)))
             xf.len = xf.total = 0;
         else if (xf.total && rate != xf.out) {
             double step = (double)xf.rate / rate;

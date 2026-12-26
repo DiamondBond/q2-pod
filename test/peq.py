@@ -2892,7 +2892,12 @@ static void midmix_check(void) {
     track(&b, 48000);
     m = 0;
     assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[1] > 0.9f);
-    m = 5 * 48000; /* a seek during the mix leaves the outgoing track behind */
+    xfade_view(1000 | XF_RESUMED); /* Resume Songs' own jump: the outgoing track fades on under it */
+    m = 5 * 48000;
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    assert(k == 1024 && fabsf(buf[1] - cosf((1024 + 0.5f) / 48000 * 1.5707963f)) < 1e-5f);
+    xfade_view(1000);
+    m = 2 * 48000; /* a seek during the mix leaves the outgoing track behind */
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && !xf_ring);
     alone(buf, k, m);
