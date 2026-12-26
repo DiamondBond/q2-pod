@@ -337,7 +337,7 @@ class Q2:
     # What the test reads
     def radio_states(self):
         """Each STATION_STATE demo could read, as key=value lines."""
-        return [{k: v for k, _, v in (line.partition('=') for line in data.decode().splitlines())}
+        return [{k: v for k, _, v in (line.partition('=') for line in data.decode(errors='surrogateescape').splitlines())}
                 for _, path, data in self.renamed if path == STATION_STATE]
 
     def events(self, *what):
@@ -704,7 +704,7 @@ class Q2:
         lines = [] if '-hide_banner' in run.argv else [(0, x) for x in BANNER]
         lines += self.station(run, run.opt('-i'))
         if report is not None and run.opt('-loglevel') != 'quiet':
-            report.feed(run, sorted((run.start + t, (x + '\n').encode()) for t, x in lines))
+            report.feed(run, sorted((run.start + t, (x + '\n').encode(errors='surrogateescape')) for t, x in lines))
 
     def station(self, run, url):
         tries = self.stations.get(url) or [Station(REFUSED, end=0)]
@@ -928,6 +928,15 @@ def test_a_utf_8_title_cut_inside_a_character_ends_before_that_character(q2):
     q2.press(b'q', 3000)
     assert radio(q2) == 0
     assert songs(q2) == ['a' * 254]
+
+
+def test_a_latin_1_title_keeps_its_last_accent(q2):
+    """docs/internals.md: only a title that fills its 255 bytes is cut; the station player reads one that isn't UTF-8."""
+    title = 'Halo - Beyonc\udce9'  # the byte e9, which in UTF-8 starts a character of three
+    q2.stations[URL] = [Station(icy(title), sound=500)]
+    q2.press(b'q', 3000)
+    assert radio(q2) == 0
+    assert songs(q2) == [title]
 
 
 def test_a_dropped_stream_starts_again_at_once_then_a_second_later_each_silent_start(q2):
