@@ -2041,6 +2041,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     const scheme_t *S = scheme();
     st.sel_widget = band ? (void *)0 : home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i];
     st.sel_home = home && !band;
+    st.sel_raised = 0;
     /* Light Mode: ink on a coloured bar or card stays white (ringnav_style_color); so does the
      * stops band's, or its sel_text, and a card theme's own selection's. */
     st.sel_accent = (painter == SEL_STOPS || (!neutral(S->tones[0]) && !(S->flags & SCHEME_CARD)) ||
@@ -2061,6 +2062,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
         if (raised_hold(w)) {
             st.sel_accent = g_menu.at[i];
+            st.sel_raised = 1;
             raised_button(canvas, &bar, ipod_light() ? 0x25272b : 0xf4f5f7, pill);
         } else if (pill && !pressed && !S->sel_edge && card_theme_raised()) {
             raised_button(canvas, &bar, S->tones[0], pill);
@@ -3061,7 +3063,7 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
                 if (!widget_get_prop_bool(w, "enable", 1)) enabled = 0;
             *color = (*color & 0xff000000u) | (enabled ? 0xffffff : 0xaaaaaa);
         }
-        unsigned ink = raised_hold(st.paint_w) ? (ipod_light() ? 0xffffff : 0x17181c) : sel_text(S);
+        unsigned ink = st.sel_raised ? (ipod_light() ? 0xffffff : 0x17181c) : sel_text(S);
         /* Modern's coloured bar: stock's grey second line is a soft white, 3/16 of the way from
          * white to the bar (Cobalt's #D7E3F7), a step under the row's white, in both halves; a card
          * theme's stated muted stays its own */

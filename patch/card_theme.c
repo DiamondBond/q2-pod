@@ -439,11 +439,8 @@ void card_theme_load(void) {
     ct.store = b != 0;
     if (b) load_pair(b, id);
     if (!b) b = read_all(CT_DST, CT_MAX, &n);
-    card_theme_parse(b, n); /* a missing copy clears the previous palette too */
-    if (ct.store && valid_id(id))
-        theme_blur_load(id, b);
-    else
-        theme_blur_load(0, 0);
+    int accepted = card_theme_parse(b, n); /* a missing copy clears the previous palette too */
+    theme_blur_load(ct.store && valid_id(id) ? id : 0, accepted ? b : 0);
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
     if (!ct.bg) memset(ct.col, 0, sizeof ct.col);

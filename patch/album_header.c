@@ -11,6 +11,18 @@ static void album_line(widget_t *win, int y, const char *s, int title) {
             -1);
 }
 
+/* Stock may still be writing the cover. The image owns this timer until it loads or closes. */
+static int album_art_ready(const void *info) {
+    widget_t *art = P(info, TIMER_CTX);
+    const char *url = widget_get_prop_str(art, "_cover", "");
+    if (!*url) return 7; /* RET_REMOVE */
+    long size = file_size(url + 7);
+    if (size <= 0 || size == widget_get_prop_int(art, "_tried", 0)) return 8; /* RET_REPEAT */
+    if (image_show(art, url, 0)) return 7;
+    widget_set_prop_int(art, "_tried", size); /* wait for more bytes before decoding again */
+    return 8;
+}
+
 int album_header(widget_t *win, widget_t *action) {
     if (tk_strcmp(widget_get_prop_str(win, "name", ""), "albuminfo_page") || !one_album()) return 0;
     if (I(action, W_Y) == ALBUM_HEADER_H) return 1; /* coming back from Now Playing */
@@ -34,7 +46,11 @@ int album_header(widget_t *win, widget_t *action) {
     tk_snprintf(buf, sizeof buf, "file:///mnt/mmc/.sldp/%s1.jpg", key);
     widget_t *art = image_create(win, 32, 14, 72, 72);
     image_set_draw_type(art, IMAGE_DRAW_FILL);
-    if (!image_show(art, buf, 0)) image_base_set_image(art, "default_album_big");
+    if (!image_show(art, buf, 0)) {
+        image_base_set_image(art, "default_album_big");
+        widget_set_prop_str(art, "_cover", buf);
+        widget_add_timer(art, album_art_ready, 1000);
+    }
 
     const char *by = cover_artist(r);
     album_line(win, 14, album, 1);

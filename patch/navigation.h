@@ -243,6 +243,7 @@ typedef struct {
     int card_page;        /* a card theme's page (card_theme_load): 0 none, 1 dark, 2 light */
     int card_rules;       /* the pages a card theme's rules reach (card_rules_used): 1 << CARD_* */
     widget_t *sel_accent; /* the row on a coloured selection, for Light Mode's ink */
+    int sel_raised;       /* this row actually received the hold menu's raised fill */
     int style_depth;      /* nested style hooks (a mutable style's fallback) map nothing */
     widget_t *setting_label[12 + THEME_KEYS]; /* SETTING_OWN + THEME_KEYS */
     unsigned tone_key;  /* the wheel key whose press ringnav_keydown silenced, 0 when none */

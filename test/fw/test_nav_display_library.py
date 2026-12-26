@@ -1908,6 +1908,38 @@ def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, an
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and st('theme').value == MINIMAL
 
 
+@pytest.mark.parametrize('fail', ['unlink', 'id', 'publish', None])
+def test_same_base_pick_never_publishes_a_copy_under_another_themes_id(fw, st, fail):
+    old, new = theme_txt(b'blur on'), theme_txt(b'popup blur on', name=b'Ember')
+    card = ThemeCard(fw, [('slate', old), ('ember', new)], {PICK: old})
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_slate=5)
+    saved = Config(fw, THEME_ID=b'slate', BLUR_4_slate=5).values
+    during = []
+
+    def save(path, section, key, value, *_):
+        if C.string_at(key) == b'THEME_ID':
+            during.append(card.files.get(PICK))
+            if fail == 'id':
+                return -1
+        saved[C.string_at(key)] = C.string_at(value)
+        return 0
+
+    fw.mock('toolsWriteConfig', save)
+    if fail == 'unlink':
+        fw.mock('fw_unlink', lambda p, *_: -1 if C.string_at(p).decode() == PICK else card.files.pop(C.string_at(p).decode(), None) and 0)
+    if fail == 'publish':
+        fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PICK else card.rename(a, b))
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Ember')
+    assert during == {'unlink': [], 'id': [None], 'publish': [None, None], None: [None]}[fail]
+    assert saved[b'THEME_ID'] == (b'slate' if fail else b'ember')
+    assert saved[b'BLUR_4_slate'] == b'5' and b'BLUR_4_ember' not in saved
+    assert card.files.get(PICK) == (old if fail == 'unlink' else None if fail else new)
+    assert bool(fw.calls('stock_reboot_trampoline')) == (fail is None)
+    if fail:
+        assert prompts.seen[-1][3] == 'Could not save theme'
+
+
 def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw, st):
     lines = (b'playing left', b'home split', b'clock off', b'corners 8 2 2', b'accent #ff0022 Red', b'accent #007733 Green')
     theme = theme_txt(*lines)
@@ -2162,6 +2194,15 @@ def test_blur_hides_the_popup_row_without_forgetting_its_value(fw):
     ui.click(master)
     assert popup.parent.visible and readings(page.view())['Popup Blur'] == 'On'
     assert writes(fw) == [('BLUR_0_', mask) for mask in (1, 5, 4, 5)]
+
+
+@pytest.mark.parametrize('valid, saved, want', [(True, None, 7), (True, 0, 0), (True, 2, 2), (False, None, 0)])
+def test_only_accepted_studio_text_supplies_unsaved_blur_defaults(fw, valid, saved, want):
+    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on', name=None, base=None)
+    ThemeCard(fw, files={STUDIO_COPY: theme if valid else theme[:-4]})
+    theme_picker(fw, THEME=MINIMAL, **({} if saved is None else {'BLUR_0_': saved}))
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
 
 
 @pytest.mark.parametrize('saved, want', [(None, 7), (0, 0), (2, 2), (8, 7)])

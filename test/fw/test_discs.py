@@ -295,6 +295,20 @@ def test_album_header_uses_stock_art_and_moves_the_list_only_once(fw, ui, stand_
         assert win.children[2].props['image'] == (b'file:///mnt/mmc/.sldp/cover1.jpg' if year else b'default_album_big')
         assert [w.text for w in win.children[3:]] == ['Album', 'Band', '2024 · 3 songs' if year else '1 song']
         assert len(fw.calls('toolsMd5String')) == 1
+    assert len(fw.calls('widget_add_timer')) == (0 if year else 1)
+    if not year:
+        art = win.children[2]
+        timer = C.create_string_buffer(O['TIMER_CTX'] + C.sizeof(C.c_void_p))
+        C.c_void_p.from_buffer(timer, O['TIMER_CTX']).value = art.addr
+        tick = fw.fn('album_header__album_art_ready', C.c_int, C.c_void_p)
+        cache, path = Files(fw), '/mnt/mmc/.sldp/cover1.jpg'
+        assert tick(timer) == 8 and len(fw.calls('widget_load_image')) == 1
+        cache.files[path] = b'partial'
+        assert tick(timer) == tick(timer) == 8 and len(fw.calls('widget_load_image')) == 2
+        assert art.props['image'] == b'default_album_big'
+        cache.files[path] += b'complete'
+        fw.mock('widget_load_image', lambda *_: 0)
+        assert tick(timer) == 7 and art.props['image'] == b'file:///mnt/mmc/.sldp/cover1.jpg'
 
 
 def test_go_to_album_s_pooled_button_takes_the_caption_of_the_row_it_shows(fw, ui, st, geometry):  # noqa: F811

@@ -1113,7 +1113,7 @@ EARLIER = {PICK: theme_file(b'name Ember', b'base modern')} | {COPY[f]: b'ember 
 
 
 def pick_copy(fw, variant=None):
-    return fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p)(b'slate', variant)
+    return fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'slate', variant, 0)
 
 
 def copies(card):
@@ -1555,7 +1555,7 @@ def test_a_pick_without_a_partner_keeps_none_of_the_last_one_s_and_leaves_light_
     store.files.update({THEME_DIR + 'theme.txt': LIGHT, INK_DIR + 'theme.txt': DARK, INK_DIR + 'playing.png': b'night',
                         ember + 'theme.txt': STORE.replace(b'Slate', b'Ember')})
     assert pick_copy(fw) == INDEX['compact'] and PAIR + '.playing.png' in store.files
-    assert fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p)(b'ember', None) == INDEX['compact']
+    assert fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'ember', None, 0) == INDEX['compact']
     assert not any(p.startswith(PAIR) for p in store.files)
     st('light').value = 0
     store.files[PICK] = LIGHT  # names a partner the card hasn't

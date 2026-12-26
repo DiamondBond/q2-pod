@@ -12,7 +12,7 @@ import pytest
 from conftest import O, block, rgba
 from test_card_theme import DST, INDEX, PICK, TRY, card, start, theme_file  # noqa: F401 (card: a fixture)
 from test_nav_loop import Clock, stock_bytes  # noqa: F401 (stock_bytes: a fixture)
-from test_nav_paint import Canvas, gradient_hook, paint_bg, rect, strings, system_bar, world  # noqa: F401 (world: a fixture)
+from test_nav_paint import Canvas, gradient_hook, paint_bg, rect, strings, style_color, system_bar, world  # noqa: F401 (world: a fixture)
 from test_nav_painters import Canvas as RowCanvas
 from test_nav_painters import Ui, g, library
 from test_nav_painters import paint_bg as paint_rows
@@ -175,7 +175,7 @@ def test_the_pictures_are_read_once_and_a_bad_one_not_again(fw, card, world):
 
 
 # The selection
-def selection(fw, card, files, theme='compact', base=None, width=375, lines=(), **config):
+def selection(fw, card, files, theme='compact', base=None, width=375, lines=(), hold=None, **config):
     """A lit list of four rows (width wide: a grid's tiles under half the list's) on a pick's start, its second
     selected and painted: (Pictures, canvas)."""
     picked(fw, card, files, theme, lines, base, **config)
@@ -187,10 +187,21 @@ def selection(fw, card, files, theme='compact', base=None, width=375, lines=(), 
     for i in range(4):
         ui.add('button', ui.add('list_item', view, (0, i * 48, width, 48)), (0, 0, width, 48), f'row{i}').clickable()
     view.props.update({'_ringnav_count': 4, '_ringnav_scope': 1, '_ringnav_index': 1})
+    if hold:
+        hold('qm_dialog', C.c_void_p).value = view.parent.addr
+        hold('paint_w', C.c_void_p).value = ui.add('label', view.children[1].children[0]).addr
     canvas = Canvas(fw)
     pics = Pictures(fw, card)
     fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)(view.addr, canvas.p)
     return pics, canvas
+
+
+@pytest.mark.parametrize('tile, ink', [(True, 0xffffff), (False, 0x17181c)])
+def test_hold_ink_follows_the_selection_that_was_drawn(fw, card, st, tile, ink):
+    lines = (b'controls raised', b'color bg #111111', b'color select #121212', b'color select-text #ffffff')
+    pics, _ = selection(fw, card, {'select.png': png(12, 32)} if tile else {}, lines=lines, hold=st)
+    assert bool(pics.nine) == tile
+    assert style_color(fw, rgba(0xaaaaaa), b'text_color') == rgba(ink)
 
 
 @pytest.mark.parametrize('theme', ['compact', 'modern', 'minimal'])
