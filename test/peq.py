@@ -1797,6 +1797,26 @@ static void dse_room(int rate, int delay) {
         if (!k) memcpy(ref, a, sizeof a);
         for (int i = 0; i < 2 * n; ++i) assert(fabsf(a[i] - ref[i]) < 1e-6f);
     }
+    /* Switch both ways with Crossfeed. The first left impulse arrives again
+     * through the room just as a right impulse arrives on the undelayed path. */
+    for (int enter = 0; enter <= 1; ++enter) {
+        stereo_dsp d;
+        stereo_reset(&d, rate);
+        memset(a, 0, 8 * (delay + 1));
+        stereo_run(&d, a, 1, SMART | (enter ? 2 : FEED_SURROUND));
+        a[0] = a[2 * delay + 1] = 1;
+        int to = SMART | (enter ? FEED_SURROUND : 2);
+        stereo_run(&d, a, delay, to);
+        stereo_run(&d, a + 2 * delay, 1, to);
+        float step = 1.0f / (rate / 50), first = enter ? 1 - step : step;
+        float side = 2 * (delay + 1) * step - 1;
+        dse_power p = d.history.dse.sum;
+        assert(d.room && d.history.dse.frames == delay + 2);
+        assert(fabsf(4 * p.mid - first * first - 1) < 1e-6f);
+        assert(fabsf(4 * p.side - first * first - side * side) < 1e-6f);
+        assert(fabsf(4 * p.cross - first * first - (enter ? side : -side)) < 1e-6f);
+        free(d.room);
+    }
 }
 
 /* Turn Surround on during playback with EQ off. At 1 kHz the left speaker must reach

@@ -1819,7 +1819,7 @@ With **Smart Width** set to **On** (1) and Stereo Width above 100%, the slider s
 
 Every 5 ms, DSE updates moving averages of mid power `M`, side power `S` and their cross-product `C`. The score `4 × (M × S − C²) / (M + S)²` falls to zero for a single panned source. A separate check reduces the addition as side power approaches mid power, both in the recording and at the ears. Silence gets no extra width. A sudden attack stops the addition immediately. Otherwise it falls with a 5 ms time constant and comes back over 160 ms.
 
-Crossfeed saves up to 128 input frames at a time. Surround reuses its input buffer with 20 more frames at the front, so DSE sees the source at the direct peak of each same-ear response. Above 48 kHz the room’s delayed original already lines up. No second convolution or extra audio delay is needed.
+Crossfeed saves up to 128 input frames at a time. Surround reuses its input buffer with 20 more frames at the front, so DSE sees the source at the direct peak of each same-ear response. Above 48 kHz the room’s delayed original already lines up. While Surround fades in or out, DSE blends the undelayed and delayed inputs in the same proportions as the two outputs, even if the dry path uses Crossfeed. No second convolution or extra audio delay is needed.
 
 ponytail: one gain covers the whole spectrum. DSE checks for a delayed copy within 1 ms using 2 ms of input at up to 48 kHz. Longer delays, filtered copies and unrelated dry instruments can resemble reflections. A longer search or separate estimates per band would cost more player time.
 

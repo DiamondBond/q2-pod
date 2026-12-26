@@ -632,10 +632,12 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
         if (s->factor > 1) high_reset(s, d->feed.rate / (int)s->factor);
     }
     high_rate *h = s->factor > 1 ? s->high : 0;
+    unsigned delay = h ? h->delay : direct_frame(d->feed.rate);
     while (frames) {
         /* DSE measures the pair from before the room at its direct arrival.
          * The high-rate dry path already includes the half-band filters' delay. */
-        unsigned at = s->have;
+        const float *source = h ? h->dry : s->input + 2 * (MAX_DIRECT + s->have - delay);
+        int smart = ramp_on(&d->history.smart);
         unsigned n = BLOCK - s->have;
         if (h) {
             n = n * s->factor + h->pending;
@@ -643,13 +645,13 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
         }
         if (n > frames) n = frames;
         /* Once the room fades out, measure the undelayed source again. */
-        if (!on && ramp_on(&d->history.smart) && n > (unsigned)s->wet) n = s->wet;
+        if (!on && smart && n > (unsigned)s->wet) n = s->wet;
         if (h)
             high_run(s, a, n);
         else
             room(s, a, s->samples, n);
         if (!on || d->feed.on) xfeed_run(&d->feed, a, n, on ? 0 : level);
-        unsigned i = 0;
+        unsigned i = 0, mixed = 0;
         if (on && s->wet == fade && !s->peak) {
             for (; i + 4 <= n; i += 4, a += 8) {
                 four u = LOAD(s->samples + 2 * i), v = LOAD(s->samples + 2 * i + 4);
@@ -678,13 +680,19 @@ void surround_run(stereo_dsp *d, float *a, unsigned frames, int level) {
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
                 a[0] += (l - a[0]) * mix;
                 a[1] += (r - a[1]) * mix;
+                if (smart) {
+                    /* Blend the two input arrivals before either headphone effect.
+                     * Reuse only room samples already played, leaving pending frames intact. */
+                    const float *wet = source + 2 * i, *dry = wet + 2 * delay;
+                    s->samples[2 * i] = dry[0] + (wet[0] - dry[0]) * mix;
+                    s->samples[2 * i + 1] = dry[1] + (wet[1] - dry[1]) * mix;
+                    ++mixed;
+                }
             }
         }
-        if (ramp_on(&d->history.smart)) {
-            const float *source =
-                h ? h->dry : s->input + 2 * (MAX_DIRECT + at - direct_frame(d->feed.rate));
-            smart_run(d, a - 2 * n, n, source);
-        }
+        if (mixed) smart_run(d, a - 2 * n, mixed, s->samples);
+        if (mixed < n && ramp_on(&d->history.smart))
+            smart_run(d, a - 2 * (n - mixed), n - mixed, source + 2 * mixed);
         if (!h && !s->have) memcpy(s->input, s->input + 2 * BLOCK, 2 * MAX_DIRECT * sizeof(float));
         frames -= n;
         if (!on && !s->wet) {
