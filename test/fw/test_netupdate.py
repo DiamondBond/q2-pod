@@ -1173,6 +1173,12 @@ def test_a_reply_that_isnt_the_range_asked_for_starts_the_part_again(fw, ignored
     assert (PART,) in card.of('unlink')
 
 
+@pytest.mark.parametrize('code', [403, 429, 503])
+def test_an_error_page_at_the_start_is_thrown_away_and_the_next_try_starts_at_byte_0(fw, code):
+    state, net, card = update(fw, asset=[(0, code, None, b'<html>Try again later'), (0, 200, None, BODY)])
+    assert state == NU_DONE and net.froms[2:] == [0, 0] and card.files[TAR] == BODY and PART not in card.files
+
+
 @pytest.mark.parametrize('cancel, kept', [(1, False), (2, True)])
 def test_a_cancel_between_tries_ends_the_wait(fw, cancel, kept):
     """A press's cancel deletes the part; leaving the page keeps it."""
@@ -2579,6 +2585,7 @@ def test_a_download_finished_off_the_page_waits_for_the_card_update(fw):
     (replies(asset=(0, 404, None, b'Not Found')), 'No update for this build'),
     (replies(asset=(28, 0, None)), "Can't reach GitHub"),  # timed out, each try
     (replies(asset=(0, 503, None, b'')), "Can't reach GitHub"),  # a server error is tried again, not 'no update'
+    (replies(asset=[(0, 429, None, b'Too many requests'), (0, 429, None, b'')]), "Can't reach GitHub"),  # its page is no part of the tar
     (replies(asset=(0, 200, None, BODY[:-1] + b'!')), 'The download was damaged, try again'),
 ])
 def test_each_ending_says_why_and_keeps_the_old_tar(fw, answers, said):
@@ -3717,6 +3724,7 @@ ROOM = 64 << 20  # left free beyond what a download or an unpack needs
     (dict(zip=(0, 404, None, b'Not Found')), 'No update for this build'),
     (dict(zip=(28, 200, None, b'PK partial')), "Can't reach GitHub"),
     (dict(zip=(0, 503, None, b'')), 'GitHub is busy, try later'),
+    (dict(zip=(0, 429, None, b'')), 'GitHub is busy, try later'),
     (dict(files={'INSTALL.txt': b'x', 'other/q2-foo': b'y'}), 'The download is not a usable app'),
     (dict(files={**FOO, '.foo/../x': b'up'}), 'The download is not a usable app'),
     (dict(unpack=1), "Can't write to the card"),
