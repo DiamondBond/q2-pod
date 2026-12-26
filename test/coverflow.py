@@ -516,11 +516,12 @@ void final_text(void *c, const char *face, const unsigned *s, const void *r, uns
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }
 void *playing_blur(void) { return 0; }
+widget_t *bar_page(widget_t *top) { return top; }
 void bar_background_changed(void) { ++bar_repaints; }
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind) { return 0; }
 void blur_draw(canvas_t *c, void *image, int x, int y, int w, int h) {}
-void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over) {} /* flat.c's: no theme here takes it */
+void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over, int blurred) {} /* flat.c's: no theme here takes it */
 static int square_art;
 int ipod_square_art(void) { return square_art; }
 int ipod_home_shown(void) { return 0; }
