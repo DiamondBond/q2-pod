@@ -139,7 +139,7 @@ def play(af, pcm, block=4096):
         got += bytes(u.mem_read(r(result), r(result + 4)))
     return got
 
-def tone(rate, frames): return b''.join(struct.pack('<hh', s, s) for s in (int(16000 * math.sin(2 * math.pi * 220 * i / rate)) for i in range(frames)))
+def tone(rate, frames, hz=220): return b''.join(struct.pack('<hh', s, s) for s in (int(16000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(frames)))
 
 def change(first, second, rate, output_rate, rate2=None, ending=1, pause=0, open_fn=ps['rs_open'], flag=None):
     """first through one instance, then second through the next one, as at a track change."""
@@ -163,9 +163,11 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     x, y = change(first, second, rate, output_rate)
     assert x + y == whole, (rate, output_rate, len(x + y), len(whole))
     # Stock's own open loses the first file's tail and resets the second file's phase.
+    stock = play(instance(rate, output_rate, RS_OPEN), pcm)
     x, y = change(first, second, rate, output_rate, open_fn=RS_OPEN)
-    lost = (len(whole) - len(x + y)) // 4
-    assert lost > 0 and y == fresh and x == whole[:len(x)], (rate, output_rate, lost)
+    lost = (len(stock) - len(x + y)) // 4
+    assert lost > 0 and x == stock[:len(x)], (rate, output_rate, lost)
+    assert y == play(instance(rate, output_rate, RS_OPEN), second), (rate, output_rate)
     # A skip, a pause past CARRY_STALE_NS, or another input rate starts fresh.
     assert change(first, second, rate, output_rate, ending=0)[1] == fresh
     for flag in (NEXT, STOP):  # even in the last two seconds
@@ -181,6 +183,16 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     assert change(first, other, rate, output_rate, rate2=rate2)[1] == play(instance(rate2, output_rate, ps['rs_open']), other)
     print(f'Bluetooth resampler {rate}->{output_rate}: continuous samples across a change '
           f'(stock loses {lost} frames); skip, seek, pause and input-rate change start fresh.')
+
+# The treble (rs_open's filter): 18 kHz keeps its level, where stock's filter takes 3 dB off it.
+def loss(rate, output_rate, open_fn):
+    got = play(instance(rate, output_rate, open_fn), tone(rate, 8192, 18000))
+    left = [s for s, _ in struct.iter_unpack('<hh', got)][500:-500]
+    return -20 * math.log10(math.sqrt(2 * sum(s * s for s in left) / len(left)) / 16000)
+for rate, output_rate in ((44100, 48000), (96000, 48000)):
+    ours, stocks = loss(rate, output_rate, ps['rs_open']), loss(rate, output_rate, RS_OPEN)
+    assert abs(ours) < 0.1 and stocks > 2.5, (rate, output_rate, ours, stocks)
+print('Bluetooth resampler: 18 kHz keeps its level to 48 kHz.')
 
 # A USB DAC's init across a change (patch/peq_player.c ao_init, on ao_alsa's init slot). The stub is
 # stock's init as a DAC: it keeps the PCM open when the request equals the saved triple (the last

@@ -198,7 +198,8 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
 /* clang-format on */
 #ifdef PEQ_HOST
 extern double peq_pts;
-extern int peq_length, peq_next_flag;
+extern int peq_length, peq_next_flag, peq_s16_out;
+static int s16_out(void) { return peq_s16_out; }
 static double decoded(void) { return peq_pts; }
 #define LENGTH peq_length
 #define NEXT_FLAG peq_next_flag
@@ -213,6 +214,7 @@ static double decoded(void) {
 #define LENGTH (*(volatile int *)0xb122c4u)
 #define NEXT_FLAG (*(volatile int *)0xb122acu)
 #define STOP_FLAG (*(volatile int *)0xb122b0u)
+static int s16_out(void); /* what plays is rounded to 16 bits after this filter */
 #endif
 static struct {
     float *ring;
@@ -436,14 +438,20 @@ static void rs_kernel(int rate) {
     cs.rate = cs.kernel ? rate : 0;
 }
 
-static short s16(float x) {
-    if (!__builtin_isfinite(x)) return 0;
+/* x in 16-bit steps, dithered unless it is a whole step already. */
+static float dithered(float x) {
     float v = x * 32768.0f;
     /* A float at 2^23 or above has no fractional bits and may not fit in an int. */
     if (__builtin_fabsf(v) < 0x1p23f && v != (float)(int)v) { /* TPDF dither */
         cs.noise = cs.noise * 1664525u + 1013904223u;
         v += (float)((int)(cs.noise >> 16 & 255) - (int)(cs.noise >> 24)) * (1.0f / 256);
     }
+    return v;
+}
+
+static short s16(float x) {
+    if (!__builtin_isfinite(x)) return 0;
+    float v = dithered(x);
     return v >= 32767.0f ? 32767 : v <= -32768.0f ? -32768 : (short)(v + (v >= 0 ? 0.5f : -0.5f));
 }
 
@@ -606,7 +614,11 @@ static af_data *play(af_instance *af, af_data *data) {
         data->len = (int)(frames * 4 * data->nch);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
-        if (mute) memset(data->audio, 0, (unsigned)data->len);
+        if (mute)
+            memset(data->audio, 0, (unsigned)data->len);
+        else if (s16_out()) /* stock's converter only rounds, which distorts what is quiet */
+            for (float *a = data->audio, *end = a + frames * data->nch; a < end; ++a)
+                *a = dithered(*a) * 0x1p-15f;
     } else if (!s->dsp.channels) {
         if (feed_carry_id) feed_adopt(s); /* discard any pending stereo history across DSD */
         xf.len = xf.total =
@@ -730,7 +742,7 @@ int mixer_volume(af_stream *s, const float *level, float *gain) {
  * player's buffers but not this one, so the first block after it starts the context afresh. */
 typedef struct {
     void *swr, *in, *tmp;
-    int alloc[2], filter[3];
+    int alloc[2], length, linear, phase;
     double cutoff;
     char ctx[32]; /* ctx_out_rate, ctx_in_rate, filter size, phase shift, linear (+pad), ctx_cutoff
                    */
@@ -776,8 +788,12 @@ static void rs_uninit(af_instance *af) {
     }
     ((void (*)(af_instance *))0x4ad884u)(af);
 }
+/* Stock's 16 taps at 0.8 of the lower rate's half take 3 dB off 18 kHz and 9 off 20 on the way from
+ * 44.1 to 48 kHz. These take 0.1 off 19 and 1 off 20. */
 int rs_open(af_instance *af) {
     int r = ((int (*)(af_instance *))0x4ad610u)(af);
+    lavc_resample *s = af->setup;
+    if (s) s->length = 32, s->cutoff = 0.9;
     af->play = rs_play, af->uninit = rs_uninit;
     return r;
 }
@@ -811,6 +827,8 @@ int rs_open(af_instance *af) {
 #define ALSA_PCM (*(void *volatile *)0xb22980u)
 #define AO_RATE (*(volatile int *)0xafb5e0u)
 #define AO_FORMAT (*(volatile int *)0xafb5e8u)
+/* The output is 16-bit, or Bluetooth's resampler, which takes 16-bit samples, is in the chain. */
+static int s16_out(void) { return (AO_FORMAT >> 3 & 3) == 1 || rs_last; }
 #define PCM_STATE ((int (*)(void *))0xadcdb0u)
 #define PCM_PREPARED 2 /* SND_PCM_STATE_* */
 #define PCM_RUNNING 3

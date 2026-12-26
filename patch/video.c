@@ -40,9 +40,9 @@ int bt_gain(int v) {
     return 65536 * (v < 50 ? 2 * v : 18 * v - 800) / 1000;
 }
 
-/* n samples times gain g (at most 65536, so no sample overflows). */
+/* n samples times gain g (at most 65536, so no sample overflows), to the nearest step. */
 void scale(short *s, unsigned n, int g) {
-    for (unsigned i = 0; i < n; ++i) s[i] = (short)(s[i] * g >> 16);
+    for (unsigned i = 0; i < n; ++i) s[i] = (short)((s[i] * g + 32768) >> 16);
 }
 
 /* Mono Audio: both channels mixed, or one channel in both ears. */

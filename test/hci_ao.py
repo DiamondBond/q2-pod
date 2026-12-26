@@ -577,7 +577,8 @@ for transport in (None, 96000):
         s, rate = pcm.samples(), pcm.rate
         change = int(LONG.get(first, SECONDS) * rate)
         frames = len(written(pcm.chunks)) // pcm.bytes()
-        assert abs(frames - change - SECONDS * rate) < 64, (transport, first, frames)
+        # Each file's resampler keeps its last 16 frames of input, up to 35 at 96 kHz.
+        assert abs(frames - change - SECONDS * rate) < 72, (transport, first, frames)
         for part in s[:change], s[change:]:
             f, rms, peak = tone(part, rate)
             assert abs(f - TONE) < 2 and abs(rms / peak - 0.707) < 0.03, (transport, first, f, rms, peak)
@@ -604,6 +605,10 @@ for way, transport in ROUTES:
             frames = len(data) // pcm.bytes() - lead
             assert abs(frames - SECONDS * pcm.rate) < 64, (way, transport, second, frames)  # the resampler's few short of a file
 print('Bluetooth and USB: Gapless off, another bit depth and channels reopen, with what the buffer held drained first, tone and level right on both sides.')
+def as_preload(pcm, other):
+    """Every frame in its place. Not bytes: the mix's gains are exact at each block's start, and the routes cut blocks apart, a 16-bit LSB at most, and a 16-bit output's dither moves each play up to 1.5. Bluetooth's resampler may keep a few more of the very last frames, by where the last blocks were cut."""
+    x, y = pcm.samples(), other.samples()
+    return abs(len(x) - len(y)) < 16 and all(abs(v - w) < 5 / 32768 for v, w in zip(x, y))
 # The same tone twice. A reopened PCM starts Crossfeed and the resampler from rest,
 # whether Gapless was turned off for the next song or the buffer ran dry first.
 for way, transport in ROUTES:
@@ -617,8 +622,7 @@ for way, transport in ROUTES:
         p.song('b44.flac', gapless)
         p.run(SECONDS + 0.8)
         first, second = p.e.streams
-        before = written(first.chunks)
-        assert any(before) and written(second.chunks) == before, (way, transport, gapless)
+        assert any(first.samples()) and as_preload(second, first), (way, transport, gapless)
 # A DAC fixed at 48 kHz: two different file rates, no change at the DAC.
 p = heard(2, 48000)
 p.cold('a44.flac', 'b48.flac', marked=False)
@@ -659,10 +663,6 @@ def fade_over(way, transport, first, second, preload=False):
     p.run(4)
     assert total[0] > 40000, (way, transport, first, total)
     return p
-def as_preload(pcm, other):
-    """Every frame in its place. Not bytes: the mix's gains are exact at each block's start, and the routes cut blocks apart, a 16-bit LSB at most."""
-    x, y = pcm.samples(), other.samples()
-    return len(x) == len(y) and all(abs(v - w) < 2**-14 for v, w in zip(x, y))
 def holes(s):
     run = worst = 0
     for v in s:

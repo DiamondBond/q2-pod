@@ -7,6 +7,8 @@
   - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
   - Seeking clears the old sound from **EQ** and **Crossfeed** and ends an active **Crossfade**. Skipping near the end of a song clears the old filters on Bluetooth too.
   - With **Gapless** off, or when the next song is slow to load, **EQ**, **Crossfeed** and **Realistic Surround** no longer carry the last song’s sound into its start.
+  - Bluetooth keeps the highest treble. On 48 kHz headphones, songs at 44.1 kHz (most music) lost 3 dB at 18 kHz and 9 dB at 20 kHz. Now they lose nothing at 18 kHz and 1 dB at 20 kHz.
+  - Quiet passages stay cleaner when **EQ** or another effect changes a 16-bit song. With every effect off, 16-bit songs play exactly as before.
   - **Auto preamp** leaves room for narrow peaks between overlapping EQ bands and near a shelf filter’s corner, even when the shelf cuts the bass or treble.
   - Cover Flow can show only albums. To hide the grey covers after an artist’s albums (**Also Appears On…**, **Favourites** and **All Albums**) and the **Sort** cover after your rated albums, turn off **Display → Cover Flow → Show Action Covers**. It is on by default. You can still sort rated albums by holding **Play/Pause** on a cover.
   - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.

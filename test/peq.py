@@ -1509,6 +1509,7 @@ char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */
 int peq_length;      /* {media-info}'s whole seconds */
+int peq_s16_out;     /* what plays is rounded to 16 bits after the filter */
 int sought;          /* mp3_filter's: this block is the first since a seek */
 static unsigned clock_reads;
 static long clock_skew; /* seconds added: a pause without waiting for one */
@@ -2806,6 +2807,30 @@ static void cast_check(void) {
     peq_pts = -1;
 }
 
+/* An output of 16 bits (peq_player.c dithered): whole steps play as they are, and what falls between two
+ * averages out to where it was, which rounding alone doesn't. A wider output gets every sample as it is. */
+static void s16_check(void) {
+    float buf[2 * 1024], keep[2 * 1024];
+    af_instance a;
+    unsigned n = 0;
+    unlink(PEQ_ACTIVE); /* bypass */
+    track(&a, 44100);
+    for (int wide = 0; wide < 2; ++wide) {
+        peq_s16_out = !wide;
+        for (int i = 0; i < 2048; ++i) keep[i] = buf[i] = (float)(32 * (i - 1024)) / 32768;
+        feed_play(&a, buf, n += 1024, 44100);
+        assert(!memcmp(buf, keep, sizeof buf));
+        for (int i = 0; i < 2048; ++i) keep[i] = buf[i] = 100.25f / 32768;
+        feed_play(&a, buf, n += 1024, 44100);
+        assert((memcmp(buf, keep, sizeof buf) == 0) == wide);
+        double sum = 0;
+        for (int i = 0; i < 2048; ++i) sum += lrintf(buf[i] * 32768);
+        assert(wide || fabs(sum / 2048 - 100.25) < 0.05);
+    }
+    peq_s16_out = 0;
+    a.uninit(&a);
+}
+
 /* A gapless change (#137): the next instance, or this one renegotiated, carries on the last one's filter
  * memory, so a continuous signal comes out as one uninterrupted DSP puts it; another preset, a skip
  * mid-track, a pause and a passed-through track start from zero. */
@@ -3256,6 +3281,7 @@ int main(void) {
     scale = 1;
     mono_check();
     cast_check();
+    s16_check();
     carry_check();
 
     /* Exact VBR seeking: a 44.1 kHz stereo MPEG-1 Layer III Xing frame, 3600 s long, whose table
@@ -3811,7 +3837,7 @@ def video_check(tmp):
         [0, 0, 131, 3276, 6422, 6553, 36044, 64356, 65536, 65536]
     pcm = (C.c_short * 6)(32767, -32768, 1000, -1000, 1, -1)
     lib.scale(pcm, 6, 65536); assert list(pcm) == [32767, -32768, 1000, -1000, 1, -1]
-    lib.scale(pcm, 5, lib.bt_gain(50)); assert list(pcm) == [3276, -3277, 99, -100, 0, -1]
+    lib.scale(pcm, 5, lib.bt_gain(50)); assert list(pcm) == [3276, -3276, 100, -100, 0, -1]
     lib.scale(pcm, 6, 0); assert list(pcm) == [0] * 6
     # Mono Audio: each frame's mean in both channels, never clipping at the ends.
     pcm = (C.c_short * 8)(32767, 32767, -32768, -32768, 1000, -3000, 7, 0)

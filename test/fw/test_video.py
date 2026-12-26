@@ -1012,7 +1012,7 @@ def test_a_source_s_sound_reaches_alsa_at_the_soft_volume_then_drains(q2, volume
     q2.real_writer = True
     q2.stdin(sound.tobytes())
     assert sink(q2, BT, volume) == 0
-    assert q2.written == array('h', [s * gain >> 16 for s in sound])
+    assert q2.written == array('h', [(s * gain + 32768) >> 16 for s in sound])
     assert [e[0] for e in q2.pcm_log[-2:]] == ['drain', 'close'] and SINK_SOCK not in q2.files  # the buffer's last 200 ms still play
 
 
@@ -1133,4 +1133,4 @@ def test_a_short_last_block_plays_and_half_a_frame_does_not(q2):
 def test_the_gain_scales_every_sample_down_and_never_wraps(q2):
     sound = pcm(1024)
     writer(q2, sound.tobytes(), gain=curve(99))
-    assert q2.written == array('h', [s * curve(99) >> 16 for s in sound])
+    assert q2.written == array('h', [(s * curve(99) + 32768) >> 16 for s in sound])
