@@ -1399,6 +1399,17 @@ def test_the_playing_line_is_lit_as_far_as_it_is_sung(fw):
     assert restore == (page.base, TEXT)
 
 
+def test_a_table_that_comes_after_the_rows_lights_the_playing_line_word_by_word(fw):
+    page = Page(fw, [(1, 'one two'), (4, 'three')])
+    page.rows()
+    assert page.line(1500) == 0 and {ink[1] for ink in page.paint(0)[0]} == {rgba(O['LYRIC_LIT'])}  # stock's whole seconds
+    published(fw, b'[00:02.00]another\n[00:03.00]song\n')
+    assert page.line(1500) == 0 and lines_of(state(fw).tab)[0][1] == 'one two'  # another song's: left for its own rows
+    made = C.addressof(published(fw, b'[00:01.00]<00:01.00>one <00:02.00>two\n[00:04.00]three\n').contents)
+    assert page.line(1500) == 0 and C.addressof(state(fw).tab.contents) == made and not state(fw).next
+    assert [ink[1] for ink in page.paint(0)[0]].count(rgba(O['LYRIC_DIM'])) == 1  # the word not sung yet
+
+
 def test_other_lines_are_at_rest(fw):
     page = lit_page(fw, b'[00:01.00]<00:01.00>one <00:02.00>two\n[00:04.00]three\n', [(1, 'one two'), (4, 'three')])
     page.line(1500)
