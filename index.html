@@ -203,6 +203,18 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 #width-on:checked { background: var(--signal); }
 #width-on:checked::after { margin-inline-start: auto; background: #101115; }
 #demo-width { grid-column: 1 / -1; }
+/* The engine's stages, in signal order. */
+.stages { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 32px; margin: -10px 0 -12px; padding: 14px 0 0; border-top: 1px solid #373739; list-style: none; line-height: 1.4; }
+.stages li { position: relative; margin: 0; }
+.stages li + li::before { content: ""; position: absolute; inset-inline-start: -21px; top: 7px; width: 6px; height: 6px; border: solid var(--sub); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+:dir(rtl) .stages li + li::before { transform: rotate(-135deg); }
+.stages b, .stages small { display: block; }
+.stages b { font-size: 14px; font-weight: 600; }
+.stages small { font-size: 13px; color: var(--sub); }
+@media (max-width: 760px) {
+  .stages { grid-template-columns: 1fr 1fr; margin-block: 0; }
+  .stages li + li::before { content: none; }
+}
 .dsp-link { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 20px 0 0; font-weight: 500; }
 .dsp-link a::after { content: "\a0›"; }
 .dsp-link a { text-underline-offset: 4px; }
@@ -332,7 +344,9 @@ ol.steps li::before { content: counter(s); display: block; font-size: 44px; font
 .guide-search { display: flex; gap: 10px; max-width: 32rem; margin-top: 24px; }
 .guide-search input { flex: 1; min-width: 0; background: var(--soft); color: var(--text); font: inherit; border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; }
 .guide-search button { border: 0; cursor: pointer; font-family: inherit; }
-.help { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.help { display: grid; gap: 16px; grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 860px) { .help { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .help { grid-template-columns: 1fr; } .help .card { padding: 18px 20px; } }
 .help a.card { display: block; color: var(--text); }
 .help a.card:hover { text-decoration: none; background: color-mix(in srgb, var(--soft) 80%, var(--line)); }
 .help a.card span { display: block; color: var(--muted); font-size: 15px; margin-top: 4px; }
@@ -377,67 +391,58 @@ html:lang(ar) { letter-spacing: normal; }
 }
 
 .setup { color: var(--muted); font-size: 15px; margin: 0 0 30px; }
-#security { padding: 0; scroll-margin-top: 72px; border-block: 1px solid var(--line); }
-.strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; min-height: 62px; }
-.strip h2 { font-size: 17px; letter-spacing: 0; line-height: 1.5; margin: 0; margin-inline-end: auto; }
+#help { padding-top: 56px; }
+#guide { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; max-width: none; margin-bottom: 20px; }
+#guide h2 { margin: 0; }
+#guide .guide-search { flex: 0 1 26rem; margin: 0; }
+
+/* Source, Publications and Security sit on the same four columns as the Help cards. */
+.project { display: grid; gap: 16px; grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
+.project .card { color: var(--text); }
+.project a.card:hover { text-decoration: none; background: color-mix(in srgb, var(--soft) 80%, var(--line)); }
+.project b { display: block; overflow-wrap: normal; }
+#github bdi, .project small { font-size: 15px; color: var(--muted); }
+#github, #publications { display: flex; align-items: center; gap: 16px; }
+#github { grid-column: span 3; }
+#publications { justify-content: space-between; }
+:dir(rtl) #publications .arrow { transform: scaleX(-1); }
+#github > svg:first-child { width: 40px; height: 40px; flex: none; }
+#github > span:first-of-type { margin-inline-end: auto; }
+#github > span:first-of-type b, #publications b, .strip h2 { font-size: 19px; line-height: 1.4; letter-spacing: -.01em; }
+#publications small { display: block; margin-top: 4px; }
+.repo-stats { display: flex; }
+.repo-stats > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 10px; padding-inline: 20px; }
+.repo-stats > span + span { border-inline-start: 1px solid var(--line); }
+.repo-stats svg { grid-row: 1 / 3; color: var(--muted); }
+.repo-stats b { font-size: 17px; line-height: 1.4; }
+.project .repo-stats small { font-size: 13px; }
+.repo-stats svg, .arrow { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.arrow { color: var(--muted); }
+#security { grid-column: 1 / -1; padding-block: 12px; scroll-margin-top: 72px; }
+.strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; }
+.strip h2 { margin: 0; margin-inline-end: auto; font-weight: 700; }
 .strip button, .strip a { background: none; color: var(--text); border: 0; font: inherit; font-size: 15px; cursor: pointer; padding: 10px 0; text-align: start; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .strip button:hover, .strip a:hover, .strip button[aria-expanded=true] { text-decoration-color: currentColor; }
 .strip button::after { content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 10px 2px; margin-bottom: 3px; }
 .strip button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
 .strip a::after { content: " ↗"; color: var(--muted); }
 .no-js #security:target #review-summary { display: block; }
-#review-summary { padding-bottom: 12px; font-size: 16px; max-width: 78ch; }
-@media (max-width: 670px) {
-  .strip { padding-block: 10px 2px; column-gap: 16px; }
-  .strip h2 { flex-basis: 100%; font-size: 16px; }
-  .strip button, .strip a { font-size: 14px; min-height: 44px; }
+#review-summary { padding-block: 4px 10px; font-size: 16px; max-width: 78ch; }
+@media (max-width: 860px) {
+  .project { grid-template-columns: 1fr; }
+  .project > * { grid-column: auto !important; }
 }
-@media (max-width: 390px) {
-  .strip { column-gap: 12px; }
-  .strip button, .strip a { font-size: 13px; }
+@media (max-width: 560px) {
+  #guide .guide-search { flex-basis: 100%; }
+  .project .card { padding-inline: 20px; }
+  #github { flex-wrap: wrap; }
+  #github .arrow { order: 1; }
+  .repo-stats { order: 2; flex-basis: 100%; border-top: 1px solid var(--line); padding-top: 14px; }
+  .repo-stats > span:first-child { padding-inline-start: 0; }
+  .strip h2 { flex-basis: 100%; }
+  .strip { column-gap: 16px; }
+  .strip button, .strip a { min-height: 44px; font-size: 14px; }
 }
-#github { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 32px; scroll-margin-top: 168px; }
-#github a {
-  flex: 1 1 auto; max-width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 18px;
-  padding: 28px 30px; border-radius: 24px;
-  background: #101115; color: #fafafa; text-decoration: none; line-height: 1.3;
-}
-#github b { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; }
-#github bdi, .papers small { display: inline-block; margin-top: 4px; font-size: 15px; color: #bcbcc2; }
-#github .arrow { grid-column: 4; grid-row: 1; padding: 10px; border-radius: 50%; background: #303034; }
-#github a:hover .arrow, #github a:focus-visible .arrow { color: #101115; background: #fafafa; }
-#github a:focus-visible { outline: none; }
-#github a:focus-visible .arrow { outline: 2px solid #fafafa; outline-offset: 3px; }
-#github .papers { grid-template-columns: 1fr auto; }
-#github .papers .arrow { grid-column: 2; }
-:dir(rtl) .papers .arrow { transform: scaleX(-1); }
-#github b { overflow-wrap: normal; }
-@media (min-width: 900px) {
-  #github { flex-wrap: nowrap; }
-  #github .papers { flex: 0 1 auto; }
-}
-.repo-stats { display: flex; align-items: center; }
-.repo-stats > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; padding-inline: 20px; }
-.repo-stats > span + span { border-inline-start: 1px solid #373739; }
-.repo-stats svg { grid-row: 1 / 3; color: #bcbcc2; }
-.repo-stats small { font-size: 14px; color: #bcbcc2; }
-.repo-stats svg, #github .arrow { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 760px) {
-  #github a { grid-template-columns: auto 1fr auto; padding: 22px; gap: 20px 14px; }
-  #github .arrow { grid-column: 3; }
-  .repo-stats { grid-column: 1 / -1; border-top: 1px solid #373739; padding-top: 18px; }
-  .repo-stats > span { flex: 1; justify-content: center; column-gap: 8px; padding-inline: 4px; overflow-wrap: normal; }
-  .repo-stats svg { width: 18px; height: 18px; }
-}
-@media (max-width: 480px) {
-  #github a { padding: 20px 16px; gap: 16px 10px; }
-  #github b { font-size: 18px; }
-  #github bdi, #github small { font-size: 13px; }
-  #github a > svg { width: 34px; height: 34px; }
-  #github .arrow { padding: 7px; }
-  .repo-stats { padding-top: 14px; }
-}
-#help { padding-top: 56px; }
 #guide { scroll-margin-top: 72px; }
 </style>
 </head>
@@ -551,7 +556,7 @@ html:lang(ar) { letter-spacing: normal; }
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ and stereo sound</span></summary>
-        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In 2.1.1, try <a href="guide/#dsp">Realistic Surround</a> with Smart Width on and Stereo Width at 105–115%. Try Dynamics on Low or High. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
+        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In 2.1.1, try <a href="guide/#dsp">Realistic Surround</a> with Smart Width on and Stereo Width at 120%. Set Dynamics to Low. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
@@ -631,9 +636,9 @@ html:lang(ar) { letter-spacing: normal; }
       </div>
       <div class="compare">
         <fieldset aria-labelledby="dsp-title">
-          <label><input type="radio" name="mix" value="dry" checked><span><b data-t="dspOriginal">Original</b><small data-t="dspDry">Surround and Stereo Width off.</small></span></label>
-          <label><input type="radio" name="mix" value="room"><span><b>Realistic Surround</b><small data-t="dspRoom">Hear the band in front of you.</small></span></label>
-          <label><input type="radio" name="mix" value="wide"><span><b>Realistic Surround + Smart Width</b><small data-t="dspWide">Widen the mix. Keep the centre steady.</small></span></label>
+          <label><input type="radio" name="mix" value="dry" checked><span><b data-t="dspOriginal">Original</b><small data-t="dspDry">DSE off.</small></span></label>
+          <label><input type="radio" name="mix" value="room"><span><b>Realistic Surround</b><small data-t="dspRoom">Room modelled by DSE.</small></span></label>
+          <label><input type="radio" name="mix" value="wide"><span><b>DSE</b><small data-t="dspWide">The full engine.</small></span></label>
         </fieldset>
         <div class="width-controls">
           <label for="width-on">Stereo Width</label>
@@ -642,8 +647,14 @@ html:lang(ar) { letter-spacing: normal; }
           <input id="demo-width" type="range" min="100" max="150" step="5" value="100" aria-label="Stereo Width" dir="ltr">
         </div>
       </div>
+      <ol class="stages">
+        <li><b>Smart Width</b><small data-t="dseWidth">Wider edges, stable centre</small></li>
+        <li><b>Dynamics</b><small data-t="dseDynamics">Stronger attack and transients</small></li>
+        <li><b>Realistic Surround</b><small data-t="dseRoom">Room impulse response</small></li>
+        <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Controls peaks, prevents clipping</small></li>
+      </ol>
     </div>
-    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a> <a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">Read the DSE white paper (PDF)</a></p>
+    <p class="dsp-link"><a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">Read the DSE white paper (PDF)</a> <a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a></p>
   </section>
 
   <section id="apps">
@@ -769,40 +780,6 @@ html:lang(ar) { letter-spacing: normal; }
     <p class="setup" data-t="setup">The Q2 starts in English. Install <a href="https://github.com/DiamondBond/q2-langs">Languages</a> from <bdi>Library → App Store</bdi>, then select your language in <bdi>System settings → Language</bdi>. The Q2 restarts.</p>
   </section>
 
-  <section id="security" aria-labelledby="security-title">
-    <div class="strip">
-      <h2 id="security-title" data-t="security">Security</h2>
-      <button type="button" aria-expanded="false" aria-controls="review-summary" hidden data-t="reviewSummary">Summary</button>
-      <a href="security/q2-pod-2.0.9.pdf" type="application/pdf" data-t="review">Read the <bdi>2.0.9</bdi> review (PDF)</a>
-    </div>
-    <div id="review-summary" hidden>
-      <p data-t="summary">Fable 5.2 and Astra 6.3 recommend <bdi>2.0.9</bdi> with moderate confidence. The download matched two local builds byte for byte. Q2 Pod apps can read files on your microSD card, including any logins saved there. Whether you use the App Store or install apps manually, choose only apps you trust.</p>
-      <p><a href="security/q2-pod-2.0.9.md" type="text/markdown" download>Markdown</a> · <a href="security/q2-pod-2.0.9-evidence.zip" data-t="evidence" download>Evidence (ZIP)</a></p>
-    </div>
-  </section>
-
-  <div id="github" class="reveal">
-    <a class="repo" href="https://github.com/DiamondBond/q2-pod">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>
-      <span><b data-t="source">Source on GitHub</b><bdi>DiamondBond/q2-pod</bdi></span>
-      <span class="repo-stats">
-        <span>
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7L21 12.5 12.5 21 3 11.5z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>
-          <b id="version" dir="ltr">v2.1.1</b><small data-t="version">Version</small>
-        </span>
-        <span>
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-          <b dir="ltr">+10k</b><small data-t="downloads">Downloads</small>
-        </span>
-      </span>
-      <svg class="arrow" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
-    </a>
-    <a class="papers" href="publications/">
-      <span><b data-t="publications">Publications</b><small data-t="publicationsText">Reports and guides</small></span>
-      <svg class="arrow" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-    </a>
-  </div>
-
   <section id="help">
     <div id="guide" class="head reveal">
       <h2 data-t="help">Help.</h2>
@@ -819,7 +796,38 @@ html:lang(ar) { letter-spacing: normal; }
     </div>
   </section>
 
-  <p><a href="guide/#downloads" data-t="offline">Offline guide</a> · <a href="guide/#glossary" data-t="glossary">Glossary</a> · <a href="https://github.com/DiamondBond/q2-pod/tree/main/docs" data-t="developers">Developer docs</a></p>
+  <div class="project">
+    <a id="github" class="card reveal" href="https://github.com/DiamondBond/q2-pod">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>
+      <span><b data-t="source">Source on GitHub</b><bdi>DiamondBond/q2-pod</bdi></span>
+      <span class="repo-stats">
+        <span>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7L21 12.5 12.5 21 3 11.5z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>
+          <b id="version" dir="ltr">v2.1.1</b><small data-t="version">Version</small>
+        </span>
+        <span>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          <b dir="ltr">+10k</b><small data-t="downloads">Downloads</small>
+        </span>
+      </span>
+      <svg class="arrow" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10"/></svg>
+    </a>
+    <a id="publications" class="card reveal" href="publications/">
+      <span><b data-t="publications">Publications</b><small data-t="publicationsText">Reports and guides</small></span>
+      <svg class="arrow" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+    </a>
+    <section id="security" class="card reveal" aria-labelledby="security-title">
+      <div class="strip">
+        <h2 id="security-title" data-t="security">Security</h2>
+        <button type="button" aria-expanded="false" aria-controls="review-summary" hidden data-t="reviewSummary">Summary</button>
+        <a href="security/q2-pod-2.0.9.pdf" type="application/pdf" data-t="review">Read the <bdi>2.0.9</bdi> review (PDF)</a>
+      </div>
+      <div id="review-summary" hidden>
+        <p data-t="summary">Fable 5.2 and Astra 6.3 recommend <bdi>2.0.9</bdi> with moderate confidence. The download matched two local builds byte for byte. Q2 Pod apps can read files on your microSD card, including any logins saved there. Whether you use the App Store or install apps manually, choose only apps you trust.</p>
+        <p><a href="security/q2-pod-2.0.9.md" type="text/markdown" download>Markdown</a> · <a href="security/q2-pod-2.0.9-evidence.zip" data-t="evidence" download>Evidence (ZIP)</a></p>
+      </div>
+    </section>
+  </div>
 
   <p class="note" data-t="legal">Q2 Pod is an independent project. Shanling and Apple do not make or endorse it. You install it at your own risk. Cover Flow, iPod, iPhone, AirPods and AirPlay are trademarks of Apple Inc. Cover Flow in Q2 Pod is Q2 Pod’s own software. It contains no software or artwork from Apple.</p>
 </div>
@@ -829,6 +837,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.1-1"></script>
+<script type="module" src="app.js?v=2.1.1-2"></script>
 </body>
 </html>

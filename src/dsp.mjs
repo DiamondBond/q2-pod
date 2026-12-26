@@ -1,30 +1,17 @@
 // One loop feeds all three mixes. Keep the room running while listening to the original
 // so switching back has the same timing and reflections as uninterrupted playback.
 export function headphoneMix(ctx, source, impulse, output) {
-  const dry = ctx.createGain(), wet = ctx.createGain(), width = ctx.createGain();
+  const dry = ctx.createGain(), wet = ctx.createGain(), room = ctx.createConvolver();
   source.connect(dry).connect(output);
 
-  // Smart Width in stereo.c: a high shelf lifts the side signal around 150 Hz, by
-  // 1.5 times at 150%. Add only what the shelf adds, before the room. L and R get
-  // equal and opposite amounts, so a sound in the centre stays as it is.
-  const room = ctx.createConvolver();
-  const split = source.connect(ctx.createChannelSplitter(2));
-  const flip = () => new GainNode(ctx, {gain: -1});
-  const side = ctx.createGain();
-  split.connect(side, 0);
-  split.connect(flip(), 1).connect(side);
-  side.connect(new BiquadFilterNode(ctx, {type: 'highshelf', frequency: 150, gain: 20 * Math.log10(1.5)})).connect(width);
-  side.connect(flip()).connect(width);
-  const pair = ctx.createChannelMerger(2);
-  width.connect(pair, 0, 0);
-  width.connect(flip()).connect(pair, 0, 1);
-  source.connect(room);
-  pair.connect(room);
+  // Smart Width and Dynamics, before the room as on the player. At 0 they change nothing.
+  const engine = new AudioWorkletNode(ctx, 'dse', {outputChannelCount: [2]});
+  source.connect(engine).connect(room);
 
   room.normalize = false;
   room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
   // Match the 2 dB of headroom in surround.c and keep the original level-matched.
-  // The loop stays below the peak limiter even at 150%.
+  // The loop peaks at .43 even at 150%, so the player's limiter would never act on it.
   const headroom = .7943;
   const trim = new GainNode(ctx, {gain: headroom * 44100 / 48000});
   room.connect(trim).connect(wet).connect(output);
@@ -32,13 +19,13 @@ export function headphoneMix(ctx, source, impulse, output) {
   let first = true;
   return (mode, percent) => {
     const now = ctx.currentTime;
-    // Match Side Street to the room alone at every width.
-    const extra = mode === 'wide' ? percent / 100 - 1 : 0;
-    const gain = 1 / Math.sqrt(1 + .105871 * extra + .049809 * extra * extra);
-    const levels = [mode === 'dry' ? headroom * .88356 : 0, mode === 'dry' ? 0 : gain, extra];
-    [dry, wet, width].forEach(({gain}, i) => {
-      if (first) gain.value = levels[i];
-      else gain.setTargetAtTime(levels[i], now, .005);
+    // Match Side Street to the room alone at every width, with Dynamics on Low.
+    const dse = mode === 'wide', extra = dse ? percent / 100 - 1 : 0;
+    const gain = dse ? 1 / Math.sqrt(1.048335 + .03475 * extra + .093429 * extra * extra) : 1;
+    const levels = [mode === 'dry' ? headroom * .88356 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
+    [dry.gain, wet.gain, engine.parameters.get('width'), engine.parameters.get('lift')].forEach((param, i) => {
+      if (first) param.value = levels[i];
+      else param.setTargetAtTime(levels[i], now, .005);
     });
     first = false;
   };
@@ -79,7 +66,7 @@ export function listeningDemo() {
   const clock = find('time'), error = find('.demo-error');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let ctx, mix, master, meter, started, frame, last = 0;
-  let mode = 'dry', percent = 110, visible = false;
+  let mode = 'dry', percent = 120, visible = false;
   const bins = new Uint8Array(32);
 
   function level(slider) {
@@ -145,7 +132,7 @@ export function listeningDemo() {
       } else {
         ctx = new AudioContext({sampleRate: 48000});
         await ctx.resume();
-        const [track, impulse] = await Promise.all([load('side-street.flac'), load('surround-48000.wav')]);
+        const [track, impulse] = await Promise.all([load('side-street.flac'), load('surround-48000.wav'), ctx.audioWorklet.addModule('audio/dse.js')]);
         const source = ctx.createBufferSource();
         source.buffer = track;
         source.loop = true;
