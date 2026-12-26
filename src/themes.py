@@ -25,7 +25,7 @@ builtins = {
 # Editorial picks. A new theme appears automatically, even before it has a caption.
 featured = "vinyl-shelf after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
-    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light".split(),
+    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light q2-midnight q2-prism".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
     "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var vinyl-shelf carbon after".split(),
@@ -56,6 +56,8 @@ captions = {
     "dial-ink": "An ivory pointer and fine dial markings on black.",
     "neo": "Blue on charcoal, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "neo-light": "Blue on white, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
+    "q2-midnight": "Charcoal menus beside the playing cover, with twelve accents that carry into Quick Settings.",
+    "q2-prism": "Smoked glass controls over the cover’s colours, with twelve accents and album art filling half of Home.",
     "cd-noir": "A gunmetal CD player with a dark track display.",
     "cd-discman": "A cream CD player with a pale green track display.",
     "vinyl-strobe": "A charcoal turntable with orange controls. Inspired by FiiO Music.",
@@ -199,6 +201,8 @@ def cards(key):
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "neo-light", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
+        if key in ("q2-midnight", "q2-prism"):
+            notes.append("This preview shows Q2 Pod 2.1.2. Earlier versions leave out the blur and raised controls.")
         if key == "unix":
             notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
         if pair:
