@@ -1751,6 +1751,16 @@ def test_go_to_artist_names_the_artist_as_artists_groups_them(fw, ui, recs, arti
     assert seen == [named] and field(r, REC_ARTIST) == 'Paul McCartney'  # a copy is named, the row stays
 
 
+@pytest.mark.parametrize('artist_type, album_artist, named', [(1, 'The Beatles', 'The Beatles'), (1, '', 'Paul McCartney'),
+                                                             (0, 'The Beatles', 'Paul McCartney')])
+def test_artist_info_names_the_playing_songs_artist_as_go_to_artist_does(fw, recs, artist_type, album_artist, named):
+    fw.var('fw_ctx_artist_type', C.c_int).value = artist_type
+    r = recs(artist='Paul McCartney', album_artist=album_artist, path='/mnt/mmc/p.flac')
+    queue = Deques(fw).new([recs(artist='Other', album_artist='Another', path='/mnt/mmc/o.flac'), r])
+    row = fw.fn('ringnav_more_artist', C.c_void_p, C.c_void_p, C.c_uint)(queue, 1)
+    assert field(row, REC_ARTIST) == named and field(r, REC_ARTIST) == 'Paul McCartney'  # a copy is named, the queue's row stays
+
+
 def test_go_to_artist_takes_the_playing_files_album_artist_a_folder_row_lacks(fw, ui, recs):
     seen = artist_named(ui)
     fw.var('fw_ctx_artist_type', C.c_int).value = 1
