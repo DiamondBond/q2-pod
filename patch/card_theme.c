@@ -28,7 +28,7 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw, raised;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch, no_arrows, menu_backdrop, keep_icons, bar_lock;
+    unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -159,6 +159,8 @@ static int card_theme_parse(char *text, unsigned n) {
         ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
         if (line(q, "switch stock")) ct.stock_switch = 1;
         if (line(q, "list mark none")) ct.no_arrows = 1;
+        /* nothing to inset without art columns, so nothing for load to count */
+        if (themes[st.theme].art_x && line(q, "album art inset")) ct.album_px = 44;
         if (line(q, "backdrop menus")) ct.menu_backdrop = 1;
         if (line(q, "icon color"))
             ct.icon_tint = 1;
@@ -211,7 +213,7 @@ static int card_theme_parse(char *text, unsigned n) {
 static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
-    ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.menu_backdrop = 0;
+    ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.album_px = ct.menu_backdrop = 0;
     ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
@@ -408,7 +410,7 @@ static int panel_used(void) {
  * ponytail: a lone fade line shows and isn't seen here; it needs a test in theme_motion.c. */
 static int look_used(void) {
     return (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | ct.playing | ct.bar_lock |
-            ct.no_arrows | ct.round[0] | panel_used()) != 0;
+            ct.no_arrows | ct.album_px | ct.round[0] | panel_used()) != 0;
 }
 /* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
  * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
@@ -619,6 +621,7 @@ int card_theme_round(int *x, int *y) {
 }
 /* Layout stays with the pick when Light Mode switches palettes. */
 int card_theme_no_arrows(void) { return ct.no_arrows; }
+int card_theme_album_px(void) { return ct.album_px; }
 int card_theme_menu_backdrop(void) { return ct.menu_backdrop; }
 /* Home's selection mark (HOME_MARK_*). */
 int card_theme_home_mark(void) {
