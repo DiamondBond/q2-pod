@@ -805,11 +805,11 @@ static int qm_open(const void *info) {
     if (qm.qm_kind == QM_PLAYLIST && I(r, REC_DISC) >= 0 && I(r, REC_DISC) <= 100)
         acts[n++] = QA_REPAIR_PLAYLIST;
     if (qm.qm_kind == QM_PLAYLIST) acts[n++] = QA_MORE; /* its dots' page */
-    /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode, which
-     * holds Import; a toolbar's page imports from its Import tile */
+    /* the list's own rows, which its covers hide: Select Playlists… is Classic's select mode */
     if (qm.qm_kind == QM_PLAYLIST && coverflow_playlist(page)) {
         acts[n++] = QA_NEW_PLAYLIST;
-        acts[n++] = geom_val(V_TOOLBAR) ? QA_IMPORT_PLAYLISTS : QA_EDIT_PLAYLISTS;
+        if (!geom_val(V_TOOLBAR)) acts[n++] = QA_EDIT_PLAYLISTS;
+        acts[n++] = QA_IMPORT_PLAYLISTS;
     }
     if (range && !marked) acts[n++] = QA_START_RANGE;
     if (qm.qm_kind == QM_COVERALBUM && coverflow_random_album(0)) acts[n++] = QA_RANDOM_ALBUM;

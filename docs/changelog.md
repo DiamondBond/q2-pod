@@ -12,6 +12,7 @@
   - **EQ** no longer clips loud songs. A peak that a preset pushes past full volume is turned down for a moment instead, even with a preset that only cuts or a **Preamp** set by hand. Everything else plays as before.
   - **Auto preamp** leaves room for narrow peaks between overlapping EQ bands and near a shelf filter’s corner, even when the shelf cuts the bass or treble.
   - Cover Flow can show only albums. To hide the grey covers after an artist’s albums (**Also Appears On…**, **Favourites** and **All Albums**) and the **Sort** cover after your rated albums, turn off **Display → Cover Flow → Show Action Covers**. It is on by default. You can still sort rated albums by holding **Play/Pause** on a cover.
+  - In the two Classic themes, **Import Playlists** is easier to find. It is now at the end of the **Playlists** list, and in the menu when you hold **Play/Pause** on a playlist’s cover. **Update Library** scans songs only, so use **Import Playlists** after you add playlist files.
   - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.
   - Compact card themes can leave a 4 px gap around album covers. The thumbnails are smoothed once when loaded, and the whole row still responds to a tap.
   - Compact card themes can show artwork, artist, year and song count above **Play All**, with track numbers beside the songs.

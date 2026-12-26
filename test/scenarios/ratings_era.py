@@ -249,18 +249,17 @@ assert m.call(O['KEY_PLAY'],address=syms['on_wm_keylong_fun'],event_type=O['EVT_
 m.close(); m.advance(0); assert not any(p[0]=='dialog/sortselect_dialog' for p in m.opened); passed()
 
 # Hold Play/Pause on a playlist's cover (queue_menu.c qm_hold): the list's own menu (playlist_hold), New Playlist, then
-# under Classic Select Playlists… (its select mode holds Import), under a toolbar's theme Import Playlists, which its
-# page's Import tile does. The playlist is found in the live list by its cd_num, as New, Rename and Delete
+# under Classic Select Playlists…, then Import Playlists. The playlist is found in the live list by its cd_num, as New, Rename and Delete
 # read that list again under the covers after they copied it: More… opens the More page at its index there, and a
 # playlist gone from it holds nothing.
-PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','Repair Playlist','More…','New Playlist','Select Playlists…']
+PL_COVER_MENU=['Play Next','Add to Queue','Shuffle','Repair Playlist','More…','New Playlist','Select Playlists…','Import Playlists']
 for theme in (None,'1','2'):
     if theme: CONFIG.update(THEME=theme)
     try: m=PlaylistCoverMachine()
     finally: CONFIG.pop('THEME',None)
     if theme=='1': classic_light_boot(m)  # its set, as the first load picks it
     m.word(m.slide+O['SLIDE_INDEX'],1); m.press(100); assert m.hold()==11 and m.release()==0
-    want=PL_COVER_MENU if theme=='1' else PL_COVER_MENU[:-1]+['Import Playlists']
+    want=[r for r in PL_COVER_MENU if theme=='1' or r!='Select Playlists…']
     assert m.labels()==want and m.nodes[m.title]['text']=='List 1',(theme,m.labels()); passed()
 m=PlaylistCoverMachine(); m.word(syms['p_deque_playlist'],m.deque(m.lists[::-1]))  # read again, reordered
 m.press(100); assert m.hold()==11 and m.nodes[m.title]['text']=='List 0'
@@ -275,7 +274,7 @@ def destroyed(m,w):  # w gone from the stack, then its destroy handlers, in orde
     if w in m.stack: m.stack.remove(w); m.top=m.stack[-1]
     for t,f,ctx in list(m.nodes[w].get('handlers',())):
         if t==O['EVT_DESTROY']: m.call(address=f,args=(ctx,m.event,0,0),gap=0,clear=False)
-for row,edit,theme in ((5,0,None),(6,1,'1')):
+for row,edit,theme in ((5,0,None),(6,1,'1'),(7,2,'1')):
     if theme: CONFIG.update(THEME=theme)
     try: m=ClosingCoverMachine()
     finally: CONFIG.pop('THEME',None)
@@ -325,6 +324,7 @@ for classic in (True,False):
     assert m.bar()==m.before or classic,(m.bar(),m.before); passed()  # Minimal's toolbar keeps its own words
 m=pl_edit(1); assert m.shut==1 and m.top==m.page and m.navbar()==1 and not m.dialogs
 assert m.rows()==['Select All']+LISTS+['Import Playlists','Done'] and m.bar()=='Select Playlists'; passed()
+m=pl_edit(2); assert m.shut==1 and m.top==m.page and m.navbar()==0 and m.confirms and any(c[0]=='importPlayList' for c in m.calls); passed()  # Import, not select mode's
 m=pl_edit(0,classic=False,theme='2'); assert m.shut==1 and m.top==m.page and m.dialogs==['dialog/addplaylist_dialog'] and m.navbar()==0 and m.bar()==m.before; passed()
 for edit in (0,1):
     m=pl_edit(edit,covers=False); assert m.shut==1 and m.top==m.page and not m.dialogs and m.navbar()==0; passed()

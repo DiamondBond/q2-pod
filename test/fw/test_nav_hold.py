@@ -1312,11 +1312,11 @@ def classic(fw, ui, recs, st, stock_globals):
     return lambda **kw: Playlists(fw, ui, recs, **kw)
 
 
-def test_classic_playlists_rows_are_new_edit_then_the_playlists_with_their_counts(classic, ui):
+def test_classic_playlists_rows_are_new_edit_the_playlists_with_their_counts_then_import(classic, ui):
     p = classic()
     assert p.ring(p.win) == 0x31
     assert p.shown() == [('New Playlist…',), ('Select Playlists…',), ('Gym', '12 Songs'), ('Road Trip', '1 Song'),
-                         ('Sleep', '0 Songs')]
+                         ('Sleep', '0 Songs'), ('Import Playlists',)]
     assert p.title() == 'Playlists' and not ui.lookup(p.win, '_pl_none', 0)
 
 
@@ -2345,15 +2345,15 @@ def test_a_choice_is_its_sort_text_past_the_colon(fw, text, word):
     assert fw.fn('after_colon', C.c_char_p, C.c_char_p)(text) == word
 
 
-def test_a_playlist_cover_s_hold_under_classic_adds_new_playlist_and_select_playlists(hold, classic, ui, fw):
-    """Classic's Playlists page has no toolbar: its covers' menu offers the list's own two rows."""
+def test_a_playlist_cover_s_hold_under_classic_adds_new_select_and_import_playlists(hold, classic, ui, fw):
+    """Classic's Playlists page has no toolbar: its covers' menu offers the list's own three rows."""
     p = classic()
     cf = cover_flow(fw, ui, 1)  # COVERS
     slide = C.create_string_buffer(0x100)
     cf.slide, cf.albums, cf.scoped = C.addressof(slide), p.deques.new([p.headers[1]]), PLAYLISTS  # Road Trip's cover
     hold.hold()
     assert hold.menu() == ['Play Next', 'Add to Queue', 'Shuffle', 'Repair Playlist', 'More…', 'New Playlist',
-                           'Select Playlists…']
+                           'Select Playlists…', 'Import Playlists']
 
 
 def test_a_playlist_cover_s_hold_under_a_toolbar_adds_new_playlist_and_import_playlists(hold, ui, fw, st, recs,
