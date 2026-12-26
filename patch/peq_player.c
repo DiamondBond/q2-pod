@@ -224,6 +224,7 @@ static struct {
     double pos, step;     /* its read position in the held frames, and held frames per frame out */
     float peak;           /* linked across the channels of this mix */
     int out, mixer;       /* the mix's output rate, and the instance that mixed last */
+    int resumed;          /* the instance whose automatic Resume jump we already saw */
     int rate, nch, owner, length; /* the holder's format, instance and length when it began */
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
@@ -286,8 +287,10 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
          * stop, a seek but Resume's own, or a track more than XF_STALE_NS on, drops what is left. A
          * track shorter than the fade hands the rest to the next, retimed at another rate.
          * ponytail: limits in docs/internals.md. */
-        if (xf.total && (stopped || (s->id == xf.mixer ? moved && !(said & XF_RESUMED)
-                                                       : now - xf.last > XF_STALE_NS)))
+        /* Demo leaves the mark up until the next track. Only the first jump is Resume's. */
+        if (xf.total && s->id == xf.mixer && moved && (said & XF_RESUMED) && xf.resumed != s->id)
+            xf.resumed = s->id, moved = 0;
+        if (xf.total && (stopped || (s->id == xf.mixer ? moved : now - xf.last > XF_STALE_NS)))
             xf.len = xf.total = 0;
         else if (xf.total && rate != xf.out) {
             double step = (double)xf.rate / rate;
