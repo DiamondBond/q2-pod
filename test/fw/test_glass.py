@@ -109,6 +109,34 @@ def test_full_cover_fills_split_home_and_switches_back_on_the_same_song(fw, card
         assert cover.rect(s.h.art)[2:] == (128, 128)
 
 
+def test_the_blur_switch_changes_home_on_the_same_song(fw, card, mcl):
+    picked(fw, card, {}, lines=GLASS + (b'blur on',), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    toggle = fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)
+    for on in (0, 1, 0):
+        assert bool(s.home.blur) != on and not s.paint()  # nothing to do for the same song
+        toggle(POD['POD_BLUR'], None)
+        assert s.paint() == ['coverpic.jpg'] and bool(s.home.blur) == on
+
+
+@pytest.mark.parametrize('full', [b'full cover on', b'full cover off'])
+def test_a_song_with_no_cover_has_the_note_over_the_whole_pane(fw, card, mcl, full):
+    picked(fw, card, {}, lines=GLASS + (b'blur on', full), HOME=0)
+    s = cover.HomeSongs(fw, mcl, [(b'Art', b'Alb'), (b'Other', b'Else')], INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    s.bitmaps.images.clear()
+    s.play(1)
+    s.write(None, 0)
+    s.paint()
+    assert s.home.pane and not s.home.blur and not s.home.tw
+    assert cover.rect(s.h.art) == cover.pane_rect(fw, s.h)[1]
+
+
 @pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
 def test_the_square_shows_the_albums_picture_when_the_players_file_does_not_load(fw, card, mcl, blur):
     picked(fw, card, {}, lines=GLASS + (blur,), HOME=0)

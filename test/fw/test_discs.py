@@ -309,6 +309,9 @@ def test_album_header_uses_stock_art_and_moves_the_list_only_once(fw, ui, stand_
         cache.files[path] += b'complete'
         fw.mock('widget_load_image', lambda *_: 0)
         assert tick(timer) == 7 and art.props['image'] == b'file:///mnt/mmc/.sldp/cover1.jpg'
+        cache.files.clear()  # an album without one: the looking ends
+        art.props['_looks'] = 0
+        assert [tick(timer) for _ in range(31)] == [8] * 30 + [7]
 
 
 def test_go_to_album_s_pooled_button_takes_the_caption_of_the_row_it_shows(fw, ui, st, geometry):  # noqa: F811

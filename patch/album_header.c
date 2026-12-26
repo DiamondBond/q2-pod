@@ -11,11 +11,14 @@ static void album_line(widget_t *win, int y, const char *s, int title) {
             -1);
 }
 
-/* Stock may still be writing the cover. The image owns this timer until it loads or closes. */
+/* Stock may still be writing the cover: looked for once a second for half a minute, as an album
+ * without one never gets it. The image owns this timer until it loads or closes. */
 static int album_art_ready(const void *info) {
     widget_t *art = P(info, TIMER_CTX);
     const char *url = widget_get_prop_str(art, "_cover", "");
-    if (!*url) return 7; /* RET_REMOVE */
+    int looks = widget_get_prop_int(art, "_looks", 0);
+    if (!*url || looks == 30) return 7; /* RET_REMOVE */
+    widget_set_prop_int(art, "_looks", looks + 1);
     long size = file_size(url + 7);
     if (size <= 0 || size == widget_get_prop_int(art, "_tried", 0)) return 8; /* RET_REPEAT */
     if (image_show(art, url, 0)) return 7;
