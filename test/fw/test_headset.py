@@ -2125,6 +2125,31 @@ def test_only_the_current_pairing_request_can_receive_a_queued_choice(fw, stock_
     assert kind == 5 and C.string_at(text) == (b'yes' if answer == 10 else b'no')
 
 
+def test_a_pairing_code_still_being_written_is_shown_once_the_request_is_whole(fw, stock_status):
+    """The timer took the pending byte while the request was odd, its code still being written: the first call gives
+    the byte back and shows nothing; the next, with the request whole, shows the dialog and answers the car."""
+    status_callback(fw)(3, b'11:22:33:44:55:66', None, None)
+    publish = fw.fn('headset_pair_prompt', C.c_int, C.c_int, C.c_char_p)
+    show = fw.fn('headset_pair_code', None, C.c_char_p, C.c_void_p)
+    fw.mock('navigator_to_with_context', lambda *_: 10)
+    queue = []
+    fw.mock('fw_g_idle_add_alone', lambda fn, data, *_: queue.append((fn, data)) or 1)
+    request, pending = fw.var('headset__bt_pairing', C.c_uint), fw.var('fw_ctx_promptinfo_bt', C.c_ubyte)
+    assert publish(5, b'012345') == 1
+    request.value |= 1
+    pending.value = 0
+    show(b'dialog/confirminfo_dialog', 1)
+    assert pending.value == 1 and not fw.calls('navigator_to_with_context') and not queue
+    request.value &= ~1
+    pending.value = 0
+    show(b'dialog/confirminfo_dialog', 1)
+    assert len(fw.calls('navigator_to_with_context')) == 1 and len(queue) == 1
+    fn, data = queue.pop(0)
+    assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(data) == 0
+    (_, (kind, text, *_)), = fw.calls('fw_btctl_reply')
+    assert kind == 5 and C.string_at(text) == b'yes'
+
+
 def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(fw, st, stock_status):
     from test_nav_paint import World, ui_load
     world = World(fw)
