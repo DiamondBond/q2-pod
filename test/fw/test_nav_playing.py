@@ -2645,6 +2645,20 @@ def test_a_drag_holds_the_lyrics_and_a_tap_holds_nothing(fw, ui, mcl, st):
     assert st.lyric_held == 1 and lyr.settle() == at + 70
 
 
+def test_a_touch_that_began_on_another_page_holds_nothing(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35, page=0)
+    lyr.poll(1)
+    lyr.pressed = 1
+    lyr.poll(1)
+    ui.ints[lyr.slide, b'value'] = 1  # the swipe brings the lyrics in under the finger
+    lyr.poll(1)
+    lyr.pressed = 0
+    lyr.poll(1)
+    lyr.sec = 75
+    assert st.lyric_held == 0 and lyr.settle() == centre(7)
+
+
 def test_a_swipe_away_and_back_keeps_the_hold_and_a_new_song_starts_at_the_top(fw, ui, mcl, st, wheel):
     theme(fw, st, CLASSIC)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
@@ -2851,6 +2865,26 @@ def test_full_screen_lyrics_end_with_a_swipe_or_off_their_page(fw, ui, mcl, st, 
     else:
         Lyrics(fw, ui, mcl, st, sec=35)
     assert st.np_full == 0 and ui.box(lyr.col)[::2] == (80, 225)
+
+
+@pytest.mark.parametrize('away', ['a window over the page', 'a dark screen'])
+@pytest.mark.parametrize('t, centred', [(MINIMAL, 1), (CLASSIC, 0)], ids=['Centred', 'iPod'])
+def test_full_screen_lyrics_stay_under_another_window_and_a_dark_screen(fw, ui, mcl, st, t, centred, away):
+    theme(fw, st, t, NPCENTRED=centred, CLASSIC_NP=centred)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    tap(ui, lyr.lyric, O['EVT_POINTER_DOWN'], 100, 100)
+    tap(ui, lyr.lyric, O['EVT_POINTER_UP_BEFORE'], 100, 100)
+    full, col, top = st.np_full, ui.box(lyr.col), ui.top
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    assert full
+    if away == 'a dark screen':
+        lit.value = 0
+    else:
+        ui.top = lyr.win + 1
+    lyr.poll(8, ms=250)
+    assert st.np_full == full
+    ui.top, lit.value, lyr.sec = top, 1, 75
+    assert lyr.settle() == centre(7) and st.np_full == full and ui.box(lyr.col) == col
 
 
 def test_without_lyrics_a_tap_stays_in_the_column(fw, ui, mcl, st):
