@@ -3824,6 +3824,25 @@ def test_search_keys_change_category_without_opening_a_pending_row_or_skipping_m
     assert keys(KEY_FWD_BTN, 100) == 0
 
 
+@pytest.mark.parametrize('key, button', [(KEY_FWD_BTN, b'btn_artist'), (KEY_BACK_BTN, b'btn_track')])
+def test_search_leaves_the_track_keys_to_the_music_in_the_dark(fw, keys, key, button):
+    ui, _, pages = library_search(fw, True, 3)
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    lit.value = 0
+    keys(key)
+    assert not ui.clicks and len(fw.calls('stock_keyup_trampoline')) == 1
+    lit.value = 1
+    pages.ints[b'active'] = 0 if key == KEY_FWD_BTN else 1
+    assert keys(key, 100) == STOP and ui.clicks == [(button, EVT_CLICK)] and len(fw.calls('stock_keyup_trampoline')) == 1
+
+
+@pytest.mark.parametrize('tab', [1, 2, 3])
+def test_centre_on_an_empty_result_opens_the_field_from_any_tab(fw, keys, tab):
+    ui, _, pages = library_search(fw, True, 0)
+    pages.ints[b'active'] = tab
+    assert keys(KEY_CENTER) == STOP and ui.clicks == [(b'list_item_search', EVT_CLICK)]
+
+
 @pytest.mark.parametrize('rows', [0, 1, 3])
 @pytest.mark.parametrize('tab, key, target', [
     (None, KEY_PREV, b'list_item_search'), (0, KEY_PREV, b'list_item_search'),
@@ -3866,6 +3885,37 @@ def test_search_alternates_taps_and_turns_and_return_keeps_the_query(fw, keys, s
     assert keys(KEY_PLAY) == 0  # normal playback
     assert keys(KEY_RETURN) == STOP and len(fw.calls('input_method_request')) == 1
     assert edit.utf8 == b'abc' and not fw.calls('navigator_back')
+
+
+def test_centre_right_after_a_tap_types_that_key_and_a_tapped_suggestion_leaves_the_wheel_on_the_keypad(fw, keys):
+    """docs/manual/guide.html, Search: tap any key and the wheel continues from there."""
+    ui, kb, panel = typing(fw)
+    focus = fw.var('kb_focus', C.c_void_p)
+    fw.mock('widget_index_of', lambda w, *_: ui.by[w].parent.children.index(ui.by[w]))
+    tap = fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)
+    tap(kb.find(b'jkl').p, key_event(0, EVT_CLICK))
+    assert keys(KEY_CENTER) == STOP and ui.clicks == [(b'jkl', EVT_CLICK)] * 2
+    strip = kb.add(W(ui, 'candidates', 'candidates', w=100))
+    syllable = strip.add(W(ui, 'button', 'ni', text='ni', w=40))
+    panel.children[0].name = b'chinese'
+    ui.emit(panel, EVT_VALUE_CHANGED)
+    before = focus.value
+    tap(syllable.p, key_event(0, EVT_CLICK))
+    assert focus.value == before
+
+
+def test_turning_forward_passes_the_live_pinyin_suggestions_and_starts_over(fw, keys):
+    ui, kb, panel = typing(fw)
+    focus = fw.var('kb_focus', C.c_void_p)
+    strip = kb.add(W(ui, 'candidates', 'candidates', w=100))
+    live = [strip.add(W(ui, 'button', name, text=text, w=40)) for name, text in (('ni', 'ni'), ('choice', '你'))]
+    strip.add(W(ui, 'button', 'unused', text='old')).visible = 0
+    panel.children[0].name = b'chinese'
+    ui.emit(panel, EVT_VALUE_CHANGED)
+    round_ = [key.p for line in panel.children[0].children for key in line.children] + [w.p for w in live]
+    assert focus.value == round_[0]
+    for key in round_[1:] + round_[:1]:
+        assert keys(KEY_NEXT, 100) == STOP and focus.value == key
 
 
 def test_wheel_typing_scrolls_through_all_rows_and_centre_clicks_the_key(fw, keys):
