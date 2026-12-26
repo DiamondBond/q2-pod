@@ -207,6 +207,7 @@ int main(void) {
     playlist_art_files();
     playlist_art_crash();
     playlist_art_kills();
+    playlist_art_replaced();
     playlist_art_order();
     playlist_art_gone();
     playlist_art_full();
