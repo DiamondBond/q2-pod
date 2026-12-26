@@ -23,7 +23,7 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "vinyl-shelf after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
     "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light q2-midnight q2-prism".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
