@@ -7,6 +7,7 @@ import struct
 
 import pytest
 
+import host
 from conftest import O, ROOT, Config, Files, Game, claim
 
 KEY_PLAY, KEY_BACK_BTN, KEY_FWD_BTN = O['KEY_PLAY'], O['KEY_BACK_BTN'], O['KEY_FWD_BTN']
@@ -785,6 +786,11 @@ def poll(fw, player, step=100):
     fw.fn('headset_poll', None)()
 
 
+def speaker_on(fw, library):
+    """airplay_on's flag: an AirPlay speaker plays, whatever the output way."""
+    return C.c_int.from_address(C.addressof(fw.var('airplay__air', C.c_char)) + host.offsets(library.parent/'airplay.o', 'air')['on'])
+
+
 def threads(fw, ok=True):
     started = []
     def create(t, attr, fn, arg, *_):
@@ -892,6 +898,45 @@ def test_buds_back_in_on_bluetooth_resume_nothing_paused_before_the_jack_played(
     way[0] = BLUETOOTH
     poll(fw, player)
     assert player.toggles() == 1 and player.status == PAUSED
+
+
+def test_a_link_drop_seen_once_the_jack_has_the_music_pauses_it_once(fw):
+    """The output may have moved by the poll that sees the drop: the headset was what played at the one before."""
+    player, way = Player(fw), [BLUETOOTH]
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: way[0])
+    flags(fw)
+    poll(fw, player)
+    way[0] = HEADPHONE
+    flags(fw, link=0)
+    for _ in range(3):
+        poll(fw, player)
+        assert player.toggles() == 1 and player.status == PAUSED
+
+
+@pytest.mark.parametrize('gone', ['link', 'buds'])
+def test_a_linked_headset_going_leaves_an_airplay_speaker_playing(fw, library, gone):
+    player, speaker = Player(fw), speaker_on(fw, library)
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)  # the way stays the headset's under a speaker
+    flags(fw)
+    hs(fw).report = 4 | 3
+    poll(fw, player)
+    speaker.value = 1
+    poll(fw, player)
+    if gone == 'link':
+        flags(fw, link=0)
+    else:
+        hs(fw).report = 4  # both buds out
+    poll(fw, player)
+    poll(fw, player)
+    assert player.toggles() == 0
+    speaker.value = 0
+    flags(fw)
+    hs(fw).report = 4 | 3
+    poll(fw, player)
+    poll(fw, player)
+    assert player.toggles() == 0 and player.status == PLAYING
 
 
 def queue(fw, *codes):
