@@ -628,6 +628,14 @@ static void shared_check(int rate) {
     for (int i = 0; i < 512; ++i) assert(fabsf(a[i] - b[i]) < 2e-6f);
     assert(fabsf(a[0] - 0.6f) < 2e-6f);
     assert(fabsf(a[2] + a[3] - (a[0] + a[1]) / 2) < 2e-6f);
+    /* Once the hit ends, a softer centred hit gets its own full lift. */
+    for (int i = 0; i < rate / 8; i += 256) {
+        memset(a, 0, sizeof a);
+        stereo_run(&d, a, 256, mode);
+    }
+    a[0] = a[1] = 0.25f;
+    stereo_run(&d, a, 1, mode);
+    assert(fabsf(a[0] - 0.3f) < 2e-6f && a[0] == a[1]);
     /* Switch Smart Width off mid-hit. Any held reduction must ease out with the slide. */
     stereo_reset(&d, rate);
     stereo_reset(&split, rate);
