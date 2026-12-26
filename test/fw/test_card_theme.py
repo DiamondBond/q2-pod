@@ -18,7 +18,8 @@ from test_language import MB, statfs_free
 from test_nav_display_library import Ui, appearance, button_of, readings, row_of, writes
 from test_nav_display_library import picks as picker
 from test_navigation import clock  # noqa: F401 (fixture)
-from test_nav_loop import Card, Clock, Mounts, logo_poll, toasts
+from test_nav_loop import Clock, toasts
+from test_system import Card, Mounts, logo_poll
 from test_nav_painters import mix
 from test_nav_paint import WHITE, Canvas, bitmaps, channels, image_add, paint_bg, px, rgb_of, strings, style_color, system_bar, world  # noqa: F401 (bitmaps, world: fixtures)
 

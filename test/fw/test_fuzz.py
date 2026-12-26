@@ -10,7 +10,7 @@ from conftest import Files, block
 from test_durations import Ds  # each mirror stays in its file's tests
 from test_lyrics import FAR, TAG_MAX, Line, Mark
 from test_nav_library_pages import LENGTHS, lengths, path_key, song  # noqa: F401
-from test_nav_loop import RC_FILE, RC_HEADER, Rc
+from test_ratings_card import RC_FILE, RC_HEADER, Rc
 
 # lrc_space's spaces: none is left at a line's end
 SPACES = (b' ', b'\t', b'\v', b'\f', b'\xc2\xa0', b'\xe3\x80\x80', b'\xe2\x80\x8b', b'\xef\xbb\xbf')
