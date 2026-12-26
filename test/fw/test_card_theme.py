@@ -10,7 +10,7 @@ import pytest
 
 import fuzz
 import host
-from conftest import O, Config, block, rgba
+from conftest import O, Config, block, pod_value, rgba
 from test_coverflow import ART, bgra, decoded, tex_rig
 from test_coverflow import bitmap as cover
 from test_coverflow import rgba as cover_pixels
@@ -376,6 +376,16 @@ def test_the_second_failed_start_sets_the_theme_aside(fw, card, ct):
     assert card.files[BAD] == AUBERGINE and DST not in card.files and TRY not in card.files
     assert ct('accent').value == 0 and fw.fn('ipod_battery', C.c_int)() == 0
     assert said(fw, seen) == 'Theme turned off after a failed start'
+
+
+@pytest.mark.parametrize('pick', [False, True])
+def test_a_theme_turned_off_after_failed_starts_leaves_no_blur_on(fw, card, pick):
+    lines = b'color bg #123456', b'blur on', b'coverflow blur on', b'popup blur on', b'full cover on'
+    theme = theme_file(b'name Slate', b'base compact', *lines) if pick else theme_file(*lines)
+    keys = 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER'
+    card.files.update({PICK if pick else DST: theme, TRY: b'2'})
+    start(fw, THEME=INDEX['compact'], **({'THEME_ID': 'slate'} if pick else {}))
+    assert TRY not in card.files and [pod_value(fw, k) for k in keys] == [0, 0, 0, 0]
 
 
 def test_a_start_that_cant_keep_count_runs_without_the_theme(fw, card, ct):
@@ -1835,6 +1845,33 @@ def test_appearances_accent_names_the_pick_and_its_picker_lists_the_themes_own(f
     assert picker(page.view()) == [('Blue', 'unselect'), ('Rose', 'select'), ('Pale Gold', 'unselect')]
     assert button_of(parent, 'Accent').labels()[0].text == 'Accent: Rose'
     assert scheme(fw)[0] == tones(0xc04a8a)
+
+
+def test_a_themes_own_accent_the_flash_refuses_keeps_the_old_one_ticked_and_says_so(fw, card):
+    card.files[DST] = OWN
+    ui, seen = Ui(fw), toasts(fw)
+    page = appearance(fw, ui, THEME=str(INDEX['compact']).encode())
+    parent = page.view()
+    ui.click(button_of(parent, 'Accent'))
+    fw.mock('write_int_config', lambda *_: -1)
+    ui.click(button_of(page.view(), 'Rose'))
+    assert seen == [b'Could not save setting'] and scheme(fw)[0] == tones(0x336699)
+    assert picker(page.view()) == [('Blue', 'select'), ('Rose', 'unselect'), ('Pale Gold', 'unselect')]
+    assert button_of(parent, 'Accent').labels()[0].text == 'Accent: Blue'
+    fw.mock('write_int_config', lambda *_: 0)
+    ui.click(button_of(page.view(), 'Rose'))
+    assert len(seen) == 1 and scheme(fw)[0] == tones(0xc04a8a)
+
+
+def test_a_themes_own_accent_leaves_the_base_themes_as_it_was(fw, card):
+    """The base's accent is what is remembered for it (theme_memory.c), and what it shows once the theme is off."""
+    card.files[DST] = OWN
+    ui = Ui(fw)
+    page = appearance(fw, ui, THEME=str(INDEX['compact']).encode(), ACCENT=3)
+    accent = fw.fn('accent', C.c_int)
+    ui.click(button_of(page.view(), 'Accent'))
+    ui.click(button_of(page.view(), 'Rose'))
+    assert own(fw)[1] == 1 and accent() == 3
 
 
 def test_the_pickers_swatches_are_the_themes_accents_as_drawn(fw, card):

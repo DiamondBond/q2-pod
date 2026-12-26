@@ -1996,6 +1996,31 @@ def test_an_installed_theme_comes_back_with_the_corners_and_accent_it_was_left_w
     assert written == [0] and [v for k, v in writes(fw) if k == 'THEME_ACCENT'][-1:] == [at]
 
 
+def test_picking_an_installed_theme_again_writes_its_own_look_before_the_restart(fw, st):
+    """docs/changelog.md: switch back to pick up where you left off, even with two installed themes that share a base."""
+    slate, ember = (theme_txt(b'home split', b'corners 8 2 2', *THREE, name=n) for n in (b'Slate', b'Ember'))
+    ThemeCard(fw, [('slate', slate), ('ember', ember)], {PICK: ember})
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'ember', THEME_ACCENT=1)
+    keys = 'home', 'rounded', 'time_title', 'np_centred'
+    here = [st(k).value for k in keys]
+
+    def look(values):
+        for k, v in zip(keys, values):
+            st(k).value = v
+
+    look([1, 0, 1, 2])  # as Slate was left, on its second accent
+    saved = remember_looks(fw, THEME_ID=b'slate', THEME_ACCENT=1)
+    fw.fn('theme_remember', None)()
+    saved.update({b'THEME_ID': b'ember', b'THEME_ACCENT': b'0'})
+    look([0, 1, 0, 0])  # and Ember's own since
+    assert here != [1, 0, 1, 2]
+    at_restart: dict = {}
+    fw.mock('stock_reboot_trampoline', lambda *_: at_restart.update(writes(fw)))
+    Prompts(fw, 10, st)
+    tap(ui, page, 'Slate')
+    assert [at_restart.get(k) for k in ('HOME', 'ROUNDED', 'TIMETITLE', 'NPCENTRED', 'THEME_ACCENT')] == [1, 0, 1, 2, 1]
+
+
 def test_a_theme_without_variants_has_no_variant_row(fw):
     root = theme_txt()
     ThemeCard(fw, [('slate', root)], {PICK: root})
