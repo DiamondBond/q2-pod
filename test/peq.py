@@ -1714,9 +1714,10 @@ static void feed_check(void) {
     feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
     a.uninit(&a);
     feed_next(48000, 1);
-    feed_end(&a, &n); /* the same instance, negotiated again, and again before it plays */
+    feed_end(&a, &n); /* a seek to the start: the same instance, negotiated again, and again before it plays */
     af_data in = {0, 0, 48000, 2, 0x1d, 4};
     assert(negotiate(&a, &in) == 1 && negotiate(&a, &in) == 1);
+    xfeed_reset(&feed_want, 48000);
     n = 0;
     feed_block(&a, &n, 48000, 2);
     a.uninit(&a);
@@ -2763,7 +2764,15 @@ static void carry_check(void) {
     track(&b, 44100);
     continues(&b, &ref, &n);
     af_data in = {0, 0, 44100, 2, 0x1d, 4};
+    assert(negotiate(&b, &in) == 1); /* only a seek asks again: from zero, and so if a Next ends it first */
+    peq_reset(&ref, 44100, 2, &p);
+    continues(&b, &ref, &n);
     assert(negotiate(&b, &in) == 1);
+    peq_next_flag = 1;
+    b.uninit(&b);
+    peq_next_flag = 0;
+    track(&b, 44100);
+    peq_reset(&ref, 44100, 2, &p);
     continues(&b, &ref, &n);
     p = active(-3, 3);
     peq_reset(&ref, 44100, 2, &p);
@@ -2892,7 +2901,12 @@ static void midmix_check(void) {
     track(&b, 48000);
     m = 0;
     assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[1] > 0.9f);
-    m = 5 * 48000; /* a seek during the mix leaves the outgoing track behind */
+    xfade_view(1000 | XF_RESUMED); /* Resume Songs' own jump: the outgoing track fades on under it */
+    m = 5 * 48000;
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    assert(k == 1024 && fabsf(buf[1] - cosf((1024 + 0.5f) / 48000 * 1.5707963f)) < 1e-5f);
+    xfade_view(1000);
+    m = 2 * 48000; /* a seek during the mix leaves the outgoing track behind */
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && !xf_ring);
     alone(buf, k, m);

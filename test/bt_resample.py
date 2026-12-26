@@ -4,7 +4,7 @@ lavcresample and libswresample under Unicorn.
 
 A tone split across two files comes out of two instances exactly as one instance plays it whole
 at AAC/SBC's 48 kHz and LDAC's 96 kHz. Stock's (and a skip mid-track, a rate change or a pause)
-start the second from a fresh resampler, which loses the first's tail.
+start the second from a fresh resampler, which loses the first's tail. So does a seek, in the same instance.
 Then a USB DAC's and Bluetooth's init across a change (ao_init): a repeated request asks for what it negotiated.
 Then the wired outputs' start (dac_*): at stock's own unmute sites a press writes silence, once, before audio flows.
 Then the old track's end (ao_uninit, ao_init): a natural change that reopens drains, mutes, reopens, unmutes and waits;
@@ -25,7 +25,7 @@ raw = (out/'hciplayer').read_bytes()
 ps = symbols(out/'peq.elf')
 assert struct.unpack_from('<I', raw, fileoff(raw, RS_OPEN_SLOT))[0] == ps['rs_open']
 INFO = RS_OPEN_SLOT - 20
-STOP, NEXT = 0xb122b0, 0xb122ac
+STOP, NEXT, SEEKED = 0xb122b0, 0xb122ac, 0xb121a0
 
 u = player(raw)
 imports = stubs(u, out/'hciplayer', STUBS)
@@ -46,6 +46,7 @@ w, r, a, f12, cstr, call = helpers(u)
 def alloc(n, align=16):
     p = (heap[0] + align - 1) & ~(align - 1)
     heap[0] = p + n
+    assert heap[0] < STACK - 0x10000, 'the heap reached the stack'
     u.mem_write(p, bytes(n))
     return p
 MATH = {'sin': math.sin, 'cos': math.cos, 'exp': math.exp, 'floor': math.floor, 'ceil': math.ceil,
@@ -168,11 +169,16 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     for flag in (NEXT, STOP):  # even in the last two seconds
         assert change(first, second, rate, output_rate, flag=flag)[1] == fresh
     assert change(first, second, rate, output_rate, pause=4 * 10**9)[1] == fresh
+    # A seek in the track (stock's seek sets SEEKED) starts fresh, once.
+    af = instance(rate, output_rate, ps['rs_open'])
+    before = play(af, first)
+    w(SEEKED, 1)
+    assert before + play(af, second) == whole[:len(before)] + fresh and not r(SEEKED), (rate, output_rate)
     rate2 = 88200 if rate == 44100 else 44100
     other = tone(rate2, 8192)
     assert change(first, other, rate, output_rate, rate2=rate2)[1] == play(instance(rate2, output_rate, ps['rs_open']), other)
     print(f'Bluetooth resampler {rate}->{output_rate}: continuous samples across a change '
-          f'(stock loses {lost} frames); skip, pause and input-rate change start fresh.')
+          f'(stock loses {lost} frames); skip, seek, pause and input-rate change start fresh.')
 
 # A USB DAC's init across a change (patch/peq_player.c ao_init, on ao_alsa's init slot). The stub is
 # stock's init as a DAC: it keeps the PCM open when the request equals the saved triple (the last

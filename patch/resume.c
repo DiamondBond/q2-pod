@@ -284,6 +284,7 @@ void resume_poll(void) {
         if (sec < 1) return; /* not playing yet: a paused boot resume waits for Play */
         if (sec < RESUME_START_S) {
             /* blocks the UI up to 2 s, as Scrub's commit; past the hook: nobody pressed, no wait */
+            xfade_resumed();
             stock_seek_time_trampoline(st.rs_pending);
             sec = st.rs_pending;
         }

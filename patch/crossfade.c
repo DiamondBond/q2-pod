@@ -664,3 +664,9 @@ void xfade_poll(int next, int shuffled) {
     if (xf.flag) *xf.flag = ms | (xf.stops & 0x7fff) << XF_STOPS;
     xf.done = 1;
 }
+
+/* resume_poll is about to seek the song by itself: a mix under way goes on under the jump. The
+ * next change's word clears the mark. */
+void xfade_resumed(void) {
+    if (xf.flag) *xf.flag |= XF_RESUMED;
+}
