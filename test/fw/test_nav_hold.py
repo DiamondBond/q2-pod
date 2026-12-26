@@ -3035,6 +3035,17 @@ def test_a_pick_while_an_add_is_checked_does_nothing(hold, recs, ui, fw):
     assert not lists.paths(2) and {dest for _, _, dest in lists.calls} == {1} and ui.toasts == ['Added to Playlist']
 
 
+@pytest.mark.parametrize('hide', [1, 0])
+def test_a_covers_menu_takes_a_song_the_album_holds_twice_as_its_tracks_show_it(hold, recs, ui, fw, hide):
+    """docs/internals.md: Hide Duplicate Songs runs over a cover's hold menu too."""
+    Config(fw, CFDUPSONGS=hide)
+    twice = [recs(path=f'/mnt/mmc/Music/1.{kind}', title='Come Together', album='Abbey Road', artist='The Beatles', track=1)
+             for kind in ('flac', 'mp3')]
+    rows, _, lists = added(hold, recs, ui, fw, [*twice, song(recs, 2, track=2)])
+    pick(ui, rows[0])
+    assert len(lists.paths(1)) == (2 if hide else 3) and lists.paths(1)[-1] == '/mnt/mmc/Music/2.flac'
+
+
 @pytest.mark.parametrize('name, cd_num, adds', [('0', 1, True), ('7', 1, False), ('', 1, False), ('0', 100, False),
                                                 ('0', -1, False), ('0', 0, True), ('0', 99, True)])
 def test_the_picked_row_must_be_a_playlist_of_the_list(hold, recs, ui, fw, name, cd_num, adds):

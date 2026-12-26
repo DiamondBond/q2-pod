@@ -713,6 +713,27 @@ def test_an_artist_s_covers_open_after_sort_was_changed_and_the_library_s_take_i
     assert c.sort == SORT_ARTIST and names == sorted(names) and len(names) > 4
 
 
+def test_the_last_sixteen_artists_covers_keep_their_places(covers):
+    """docs/ipod.md: for the last 16 artists opened, each keeps a place; a seventeenth takes the oldest's."""
+    q, c = covers
+    shut(q, c)
+    mine = [r for r in q.deques[c.stock] if text_of(r, 'artist') == 'Beta']
+
+    def opened(artist):
+        assert q.fw.fn('coverflow_artist', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint)(q.deques.new(mine), None, None, artist) == 1
+        titles(c.album)  # the first frame's caption
+        return c.album
+
+    titles = q.fw.fn('titles', None, C.c_uint)
+    for artist in range(1, 17):
+        assert opened(artist) == 0
+        titles(1)  # its second album in the middle
+        shut(q, c)
+    for artist, at in [*((a, 1) for a in range(1, 17)), (17, 0), (2, 1), (1, 0)]:
+        assert opened(artist) == at, artist
+        shut(q, c)
+
+
 def test_the_rated_covers_keep_a_last_cover_of_their_own(covers):
     """docs/ipod.md: Playlists and Ratings, Albums each keep their own place."""
     q, c = covers
@@ -742,6 +763,26 @@ def test_hide_duplicate_albums_is_taken_at_the_next_open(lib):
         cards.append([text_of(r, 'artist') for r in q.deques[c.albums]].count('Zeta'))
         shut(q, c)
     assert cards == [1, 2, 1]
+
+
+def test_a_rated_copy_shows_among_the_rated_covers_when_the_copy_kept_isnt_rated(lib):
+    """docs/internals.md: the rated view drops copies once its hearts are read."""
+    q, _ = lib
+    q.library.tags['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = dict(q.library.tags['/mnt/mmc/Music/Zeta/Live/01 D.flac'], album_artist='')
+    q.disk.files['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = b'\0' * 64
+    q.update()
+    q.fw.fn('cf_restyle', None)()
+    c = q.fw.var('cf', Cf)
+    shown = {}
+    for hide in '01':
+        q.st('pod_read').value, q.config['CFDUPALBUMS'] = 0, hide
+        reopen(q)
+        shown[hide] = {text_of(r, 'path'): q.fw.fn('album_id', C.c_uint, C.c_void_p)(r)
+                       for r in q.deques[c.albums] if text_of(r, 'artist') == 'Zeta'}
+        shut(q, c)
+    (path, rated), = shown['0'].items() - shown['1'].items()
+    assert len(shown['0']) == 2 and q.fw.fn('rate_keep', C.c_int, C.c_int, C.c_uint, C.c_int)(1, rated, 5) == 1
+    assert q.fw.fn('coverflow_rated', C.c_int)() == 1 and [text_of(r, 'path') for r in q.deques[c.albums]] == [path]
 
 
 def test_a_song_played_from_an_album_s_cover_is_no_playlist_s(covers):
