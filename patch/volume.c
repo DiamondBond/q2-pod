@@ -197,7 +197,12 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
             area.h = text.y + text.h - y;
         }
         if (custom) {
-            area = (rect_t){ 0, dy, text.w, I(st.np_win, W_H) };
+            /* The touch: 12 to 44 rows each way from the bar's middle, as far as the number's row.
+             * A theme's times can be anywhere, and over the whole page a swipe set the volume. */
+            int from = bar.y + bar.h / 2 - 44, to = from + 56;
+            from += clamp_step(0, 32, text.y - from);
+            to += clamp_step(0, 32, text.y + text.h - to);
+            area = (rect_t){ bar.x, from, bar.w, to - from };
         } else if (beside) {
             int end = bar.y + bh + SCRUB_REFLECT_ROWS;
             area.y = ty < bar.y ? ty : bar.y;
@@ -213,7 +218,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         bar = (rect_t){ x, area.y + (area.h - VOL_PANEL_BAR) / 2, bw, VOL_PANEL_BAR };
         text = (rect_t){ x + bw, area.y, VOL_PANEL_TEXT, area.h };
     }
-    if (I(vol, W_Y) != area.y || I(vol, W_H) != area.h)
+    if (I(vol, W_Y) != area.y || I(vol, W_H) != area.h || I(vol, W_W) != area.w)
         widget_move_resize(vol, area.x, area.y, area.w, area.h);
     widget_set_visible(vol, 0, 0);
     if (label) widget_set_visible(label, 0, 0);
@@ -273,10 +278,14 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         /* Over Now Playing it is the progress bar's own: the accent's fill */
         if (w) fill_box(canvas, &on, RGBA(np ? accent_tone(TONE_LIGHT) : 0xffffff), bar.h / 2);
     }
-    /* Classic's times' paper under the bar, else the band's or panel's white, as the setter shows
-     * it */
-    limit_mark(canvas, beside ? RGBA(scheme()->ink) : ui_ink(0xffffffffu), bar.x, bar.w,
-               bar.y + bar.h, max);
+    /* Classic's times' paper under the bar, else the times' own colour in a theme that gives one,
+     * or the band's or panel's white, as the setter shows it */
+    unsigned ink = np ? card_volume_ink() : 0, own = RGBA(ink & 0xffffff);
+    limit_mark(canvas,
+               beside ? RGBA(scheme()->ink)
+               : ink  ? own
+                      : ui_ink(0xffffffffu),
+               bar.x, bar.w, bar.y + bar.h, max);
     stock_canvas_set_fill_color(canvas, fill);
     if (beside) {
         vol_end(top, canvas, "classic_light_vol_lo", lo.x + lo.w, 1, &bar);
@@ -288,5 +297,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     unsigned s[40], k = 0;
     if (np) k = wide_text(s, 32, tr("Volume")), s[k++] = ' ';
     k += put_num(s + k, (unsigned)clamp_step(0, 999, level));
-    draw_centred(canvas, s, k, &text, px ? px : NP_TIMES_PX, 0xffffffff);
+    unsigned raw = ui_ink_raw(st.raw_ink | !!ink);
+    draw_centred(canvas, s, k, &text, px ? px : NP_TIMES_PX, ink ? own : 0xffffffff);
+    ui_ink_raw(raw);
 }

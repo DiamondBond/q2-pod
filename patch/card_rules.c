@@ -538,6 +538,8 @@ int card_rules_bar_moved(void) {
            ((cr.flags[ELAPSED] | cr.flags[REMAIN] | cr.flags[PLAY_BAR]) & (CR_MOVE | CR_SIZE));
 }
 int card_volume_px(void) { return card_playing_layout() ? cr.vol_px : 0; }
+/* The volume's number, in the times' place, takes the elapsed time's colour: 0xffRRGGBB, 0 none */
+unsigned card_volume_ink(void) { return card_playing_layout() ? cr.ink[ELAPSED] : 0; }
 int card_volume_beside(void) { return cr.vol_beside && card_playing_layout(); }
 /* The volume track follows the progress track, including its thickness. A rule
  * can give it its own origin and width in Now Playing's coordinates. */
