@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.2**:
+  - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.
   - Compact card themes can leave a 4 px gap around album covers. The thumbnails are smoothed once when loaded, and the whole row still responds to a tap.
   - Compact card themes can show artwork, artist, year and song count above **Play All**, with track numbers beside the songs.
   - **Appearance → Blur** puts the playing cover’s colours behind Split Home, Now Playing and the visualizer. Turn it on to see **Popup Blur**. **Cover Flow → Blurred Background** follows the selected album separately. All three start off unless your theme enables them.

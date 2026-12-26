@@ -666,6 +666,7 @@ static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
 void width_preview(int step);
+int width_editing(void); /* crossfade.c: the slider owns the width until it closes */
 
 int pod_value(int i);
 const char *pod_key(unsigned i);

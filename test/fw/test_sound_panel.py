@@ -6,7 +6,7 @@ import pytest
 from conftest import Config, O, key_event, pod_value, rgba
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
-from test_peq_page import ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, Card, owner, saved, state
+from test_peq_page import ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, Card, ask, owner, saved, state
 
 HOLDS = [(0, b'playset/equalizer_page'), (1, b'playset/bootvol_page')]  # EQ and Smart Width
 
@@ -129,6 +129,15 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
     assert p.labels(2) == ['Dynamics', 'Off'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
+
+
+def test_panel_follows_a_running_apps_dsp_change(fw):
+    p = Panel(fw, EQ_PEQ)
+    assert ask(fw, p.card, b'a\ndsp set smart=on dynamics=low surround=on width=125').startswith(b'a ok\n')
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['Surround', 'On']]
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'WIDTHMODE'))
+    assert ask(fw, p.card, b'b\ndsp set smart=off dynamics=high').startswith(b'b error ')
+    assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'High']]  # what was saved shows
 
 
 def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
