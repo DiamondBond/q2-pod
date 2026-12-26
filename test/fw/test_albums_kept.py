@@ -748,6 +748,96 @@ def test_the_rated_covers_keep_a_last_cover_of_their_own(covers):
     assert centre(q, c) == ('Live', 'Zeta')
 
 
+def rate(q, albums, **hearts):
+    """Those artists' albums rated, as Rate rates them, and their covers opened: Library, Ratings, Albums."""
+    for artist, n in hearts.items():
+        r = next(r for r in albums if text_of(r, 'artist') == artist)
+        assert q.fw.fn('rate_keep', C.c_int, C.c_int, C.c_uint, C.c_int)(1, q.fw.fn('album_id', C.c_uint, C.c_void_p)(r), n) == 1
+
+
+def rated(q):
+    assert q.fw.fn('coverflow_rated', C.c_int)() == 1
+
+
+def artists(q, c):
+    return [text_of(r, 'artist') for r in q.deques[c.albums]]
+
+
+@pytest.mark.parametrize('sort', (0, SORT_ARTIST))
+def test_the_library_s_covers_keep_their_sort_after_the_rated_ones(covers, sort):
+    """docs/manual/guide.html: the Album and Artist sorts go by first letter, whatever page was open before."""
+    q, c = covers
+    rate(q, q.deques[c.albums], Delta=5, Eps=3)
+    pick(q, sort, named(q, c, 'Eps')[1])
+    q.run_timers()
+    want = artists(q, c)
+    shut(q, c)
+    rated(q)
+    shut(q, c)
+    reopen(q)
+    assert c.sort == sort and artists(q, c) == want  # the wheel goes by letters in these two alone
+    shut(q, c)
+    q.update()  # the next open lays the covers out again
+    reopen(q)
+    assert c.sort == sort and artists(q, c) == want
+
+
+def test_the_rated_covers_opened_first_leave_the_library_its_saved_sort(lib):
+    q, _ = lib
+    q.disk.files['/mnt/data/ringnav-coversort'] = SORT_ARTIST.to_bytes(4, 'little')
+    q.fw.fn('cf_restyle', None)()
+    load(q)
+    rate(q, q.rows(), Delta=3, Eps=5)
+    c = q.fw.var('cf', Cf)
+    rated(q)
+    assert c.sort == SORT_RATING and artists(q, c) == ['Eps', 'Delta']
+    shut(q, c)
+    reopen(q)
+    names = [text_of(r, 'artist').lower() for r in q.deques[c.albums] if int_of(r, 'id') != -1]
+    assert c.sort == SORT_ARTIST and names == sorted(names) and len(names) > 4
+
+
+def test_year_order_changed_before_the_rated_covers_is_taken_by_the_library_s(lib, request):
+    q, _ = lib
+    for path, year in (('Zeta/Live/01 D', '1999'), ('Delta/Live/CD1/01 A', '2005'), ('Delta/Live/CD2/01 B', '2005')):
+        q.library.tags[f'/mnt/mmc/Music/{path}.flac']['year'] = year
+    q.update()
+    q, c = request.getfixturevalue('covers')
+    rate(q, q.deques[c.albums], Eps=5)
+    pick(q, SORT_YEAR, named(q, c, 'Eps')[1])
+    q.run_timers()
+    assert artists(q, c)[:2] == ['Delta', 'Zeta']
+    shut(q, c)
+    q.st('pod_read').value, q.config['YEAROLD'] = 0, '1'  # Playback settings, Year Order: Oldest First
+    rated(q)
+    shut(q, c)
+    reopen(q)
+    assert artists(q, c)[:2] == ['Zeta', 'Delta']
+
+
+@pytest.mark.parametrize('of', ('an artist', 'the rated albums'))
+def test_an_album_opened_from_other_covers_leaves_the_library_s_last_cover(covers, of):
+    """docs/manual/guide.html: the last cover browsed stays in the middle, even after a restart; these have their own places."""
+    q, c = covers
+    rate(q, q.deques[c.albums], Eps=5)
+    saved(q, c, named(q, c, 'Zeta')[1])
+    shut(q, c)
+    if of == 'an artist':
+        mine = [r for r in q.deques[c.stock] if text_of(r, 'artist') == 'Beta']
+        assert q.fw.fn('coverflow_artist', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint)(q.deques.new(mine), None, None, 5) == 1
+    else:
+        rated(q)
+    c.album = 0
+    q.fw.fn('coverflow__to_tracks', C.c_int, C.c_int)(0)
+    assert c.screen != COVERS
+    shut(q, c)
+    on_card = q.disk.files['/mnt/mmc/.coverflow/album']
+    reopen(q)
+    assert centre(q, c) == ('Live', 'Zeta')
+    shut(q, c)
+    assert q.disk.files['/mnt/mmc/.coverflow/album'] == on_card
+
+
 def test_hide_duplicate_albums_is_taken_at_the_next_open(lib):
     """docs/internals.md: the kept list is built again when the switch has changed since."""
     q, _ = lib
@@ -763,6 +853,24 @@ def test_hide_duplicate_albums_is_taken_at_the_next_open(lib):
         cards.append([text_of(r, 'artist') for r in q.deques[c.albums]].count('Zeta'))
         shut(q, c)
     assert cards == [1, 2, 1]
+
+
+def test_an_artist_s_hidden_copy_is_no_album_it_also_appears_on(lib):
+    """docs/internals.md: Also Appears On has the guests' albums that are none of the artist's own, hidden or not."""
+    q, _ = lib
+    q.library.tags['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = dict(q.library.tags['/mnt/mmc/Music/Zeta/Live/01 D.flac'], album_artist='')
+    q.disk.files['/mnt/mmc/Music/MP3/Zeta Live/01 D.mp3'] = b'\0' * 64
+    q.update()
+    q.fw.fn('cf_restyle', None)()
+    q.st('pod_read').value, q.config['CFDUPALBUMS'] = 0, '1'
+    load(q)
+    mine, other = ([r for r in q.rows() if text_of(r, 'artist') == artist] for artist in ('Zeta', 'Delta'))
+    c, open_ = q.fw.var('cf', Cf), q.fw.fn('coverflow_artist', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint)
+    assert len(mine) == 2
+    for guests, more in ((mine, 0), (mine + other, 1)):  # songs that credit Zeta, on its two copies and on Delta's album
+        assert open_(q.deques.new(mine), q.deques.new(guests), None, 5) == 1 and len(q.deques[c.albums]) == 1
+        assert (len(q.deques[c.also]) if c.also else 0) == more
+        shut(q, c)
 
 
 def test_a_rated_copy_shows_among_the_rated_covers_when_the_copy_kept_isnt_rated(lib):
