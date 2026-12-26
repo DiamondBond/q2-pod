@@ -1460,8 +1460,9 @@ static int to_tracks(const void *unused) {
 }
 
 /* The All Albums card: every album's tracks, the covers' order and each album's in album order,
- * from the first, as a library queue (0xff10 would resume one album of the name). ponytail: a
- * query per album; one artist query split back into albums if a large artist drags. */
+ * from the first with a file on the card, as a library queue (0xff10 would resume one album of
+ * the name). ponytail: a query per album; one artist query split back into albums if a large
+ * artist drags. */
 static int play_all(const void *unused) {
     cf.timer = 0;
     void *all = song_list();
@@ -1470,8 +1471,9 @@ static int play_all(const void *unused) {
         for (unsigned j = 0; j < deque_size(t); ++j) _deque_push_back(all, deque_at(t, j));
         deque_destroy(t);
     }
-    if (deque_size(all) && !access(P(deque_at(all, 0), REC_PATH), 0))
-        play_folder(all, 0, 0xf001);
+    unsigned at = first_on_card(all);
+    if (at < deque_size(all))
+        play_folder(all, (int)at, 0xf001);
     else
         widget_set_text_utf8(cf.name, tr("Storage unavailable"));
     deque_destroy(all);

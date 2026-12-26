@@ -759,8 +759,8 @@ static void *era_shuffle_songs(void) {
     if (n < 0) deque_destroy(out), out = 0; /* rows then an error: not the decade's songs */
     return out;
 }
-/* Play All from the first song as a library queue, as Coverflow's All Albums; Shuffle is Shuffle
- * Songs over them; an album opens its tracks in Coverflow. */
+/* Play All from the first song with a file as a library queue, as Coverflow's All Albums; Shuffle
+ * is Shuffle Songs over them; an album opens its tracks in Coverflow. */
 static int era_pick(void *ctx, event_t *event) {
     int i = (int)(long)ctx;
     if (i < 2) {
@@ -769,12 +769,13 @@ static int era_pick(void *ctx, event_t *event) {
             toast(tr("Era unavailable")); /* as a decade's albums: not a card that's away */
             return 0;
         }
-        if (!deque_size(all) || access(P(deque_at(all, 0), REC_PATH), 0))
+        unsigned at = first_on_card(all);
+        if (at == deque_size(all))
             toast(tr("Storage unavailable"));
         else if (i)
             shuffle_play(all);
         else
-            play_folder(all, 0, 0xf001);
+            play_folder(all, (int)at, 0xf001);
         deque_destroy(all);
         return 0;
     }
