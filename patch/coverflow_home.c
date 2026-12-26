@@ -1088,7 +1088,9 @@ static int home_counts(const void *unused) {
 
 static int home_foreground(void *ctx, event_t *event) {
     rearm(&home.count_timer, home_counts, PANE_COUNT_MS);
-    home.row = 0; /* the pane's kind again: Row Preview may have changed in Settings */
+    /* The pane's kind again: Row Preview may have changed in Settings. A service's pane paints
+     * before its list names the row again, so its row stays unless the preview went off. */
+    if (home.kind != PANE_SERVICE || !row_preview_on()) home.row = 0;
     return 0;
 }
 

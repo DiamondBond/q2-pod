@@ -4990,8 +4990,8 @@ def test_each_popup_blurs_the_screen_it_opens_over(fw):
         assert len(fw.calls('bitmap_destroy')) == n
 
 
-def service_rig(fw, icon, name='Spotify', images=None):
-    t, ui, h, home = home_open(fw)
+def service_rig(fw, icon, name='Spotify', images=None, **keys):
+    t, ui, h, home = home_open(fw, **keys)
     row = ui.make(0, 'view')
     image, label = ui.make(row, 'image'), ui.make(row, 'hscroll_label')
     ui[image].image, ui[label].text = icon, name
@@ -5171,6 +5171,25 @@ def test_a_long_service_name_shrinks_to_three_quarters_then_loses_its_end(fw):
     assert box == name_at(t) and px <= px0 * 3 // 4
     assert text.endswith('…') and 'Spotify Connect Receiver'.startswith(text[:-1])
     assert len(text) * (px0 * 3 // 4) * .75 <= box[2] < (len(text) + 1) * (px0 * 3 // 4) * .75  # as much as fits
+
+
+def test_a_service_s_pane_stays_when_its_page_closes(fw):
+    """Return from a Streaming app's page: Home's foreground comes before its list names the row again, and the pane
+    must not blank for that frame."""
+    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_app')
+    side = t['pane_svc_px']
+    b.images['classic_light_stream_app'] = (side, side, rgba(1, 1, lambda x, y: (0, 0, 0, 0)))
+    paint()
+    assert len(canvas.images) == 1 and len(canvas.texts) == 1
+    ui.click(home.win, EVT_WINDOW_FOREGROUND)
+    paint()
+    assert len(canvas.images) == 1 and len(canvas.texts) == 1
+
+
+def test_a_service_s_row_is_forgotten_on_return_once_row_preview_is_off(fw):
+    t, ui, home, b, canvas, paint = service_rig(fw, 'stream_app', ROWPREVIEW='0')
+    ui.click(home.win, EVT_WINDOW_FOREGROUND)
+    assert not home.row
 
 
 def test_no_service_row_or_name_draws_no_service(fw):
