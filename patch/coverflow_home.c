@@ -1200,7 +1200,8 @@ void coverflow_home_art(widget_t *top) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
         int shown = pans == 0 && image_show(home.art, src, size);
-        if (!shown && pans == 0 && src != url && r) shown = image_show(home.art, url, size);
+        if (!shown && pans == 0 && src != url && r && glass_cover()) /* not tried in home_tex */
+            shown = image_show(home.art, url, size);
         if (!shown && (theme()->home_pane[ipod_light()].n || card_theme_glass())) {
             image_base_set_image(home.art, ""); /* home_pane_paint draws it, the whole panel */
             home.pane = 1;

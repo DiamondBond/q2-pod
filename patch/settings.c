@@ -415,12 +415,13 @@ const char *pod_key(unsigned i) { return pods[i].key; }
 void theme_blur_load(const char *id, const char *text) {
     static const char *const keys[] = { "blur ", "coverflow blur ", "popup blur ", "full cover " };
     tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
-    int mask = config_value("Q2POD", blur_key, 16, -1);
+    int mask = config_value("Q2POD", blur_key, 16, -1), named[4];
     char word[8];
-    for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
-        full_cover = text && card_theme_words(text, keys[i], word, sizeof word); /* the last key */
-        blur[i] = mask >= 0 ? (mask >> i) & 1 : full_cover && !strcmp(word, "on");
+    for (int i = 0; i < 4; ++i) {
+        named[i] = text && card_theme_words(text, keys[i], word, sizeof word);
+        blur[i] = mask >= 0 ? (mask >> i) & 1 : named[i] && !strcmp(word, "on");
     }
+    full_cover = named[3];
     blur[3] &= full_cover;
 }
 

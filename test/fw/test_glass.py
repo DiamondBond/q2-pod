@@ -122,6 +122,18 @@ def test_the_blur_switch_changes_home_on_the_same_song(fw, card, mcl):
         assert s.paint() == ['coverpic.jpg'] and bool(s.home.blur) == on
 
 
+@pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
+def test_full_cover_fits_a_cover_too_wide_to_pan_to_the_pane(fw, card, mcl, blur):
+    picked(fw, card, {}, lines=GLASS + (blur, b'full cover on'), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (800, 300, cover.rgba(800, 300, lambda x, y: (50, 50, 50, 255)))
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    height = fw.fn('client_h', C.c_int)()
+    assert not s.home.tw and cover.rect(s.h.art)[2:] == (-(-800 * height // 300), height)
+
+
 @pytest.mark.parametrize('full', [b'full cover on', b'full cover off'])
 def test_a_song_with_no_cover_has_the_note_over_the_whole_pane(fw, card, mcl, full):
     picked(fw, card, {}, lines=GLASS + (b'blur on', full), HOME=0)
