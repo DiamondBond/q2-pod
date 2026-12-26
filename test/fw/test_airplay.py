@@ -12,7 +12,8 @@ import host
 from conftest import Files
 from test_addon import Page as AppPage  # a card app's page on its world
 from test_nav_library_pages import Config
-from test_nav_loop import bt_link, hand_over
+from test_nav_loop import hand_over
+from test_output_volume import bt_link
 from test_navigation import A_KEY, A_MAC, B_MAC, bt_device
 from test_onlinematch import More, Queue, records  # noqa: F401  Now Playing's ⋯ page, the play queue and its songs
 
