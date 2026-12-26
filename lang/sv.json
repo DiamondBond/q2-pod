@@ -110,8 +110,6 @@
   "update": "Uppdatera",
   "wifi": "Välj {1} för uppdatering via wifi.",
   "cable": "Med kabel upprepar du installationen med den senaste versionen.",
-  "backup": "Uppdaterar du från 2.0.5 eller tidigare? Läs först {1:anvisningarna för säkerhetskopiering och Vault på engelska}.",
-  "rescan": "Den första sökningen efter uppdateringen till 2.1.1 läser in alla låtar igen för att rätta japanska namn.",
   "restore": "Återställ ursprunglig firmware",
   "stock": "Hämta {1:Shanling Q2 firmware V1.39 (ZIP)} och packa upp {2}. Använd filen i steg 2–4 ovan.",
   "recover": "Om Q2 inte startar kopierar du mappen {1} från {2:det ursprungliga återställningspaketet} till kortet. Håll inne Föregående och tryck på mittknappen för att starta Q2.",

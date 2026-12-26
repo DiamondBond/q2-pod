@@ -110,8 +110,6 @@
   "update": "Bijwerken",
   "wifi": "Kies voor wifi {1}.",
   "cable": "Herhaal met een kabel de installatie met de nieuwste versie.",
-  "backup": "Werk je bij vanaf 2.0.5 of ouder? Lees eerst de {1:instructies voor back-ups en Vault (Engels)}.",
-  "rescan": "De eerste scan na de update naar 2.1.1 leest alle nummers opnieuw om Japanse namen te corrigeren.",
   "restore": "Terug naar de originele firmware",
   "stock": "Download de {1:Shanling Q2-firmware V1.39 (ZIP)} en pak {2} uit. Gebruik dit bestand bij stap 2 tot en met 4.",
   "recover": "Start de Q2 niet op? Kopieer de map {1} uit het {2:originele herstelpakket} naar de kaart. Houd Vorige ingedrukt en druk op de middelste knop om de Q2 aan te zetten.",

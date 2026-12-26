@@ -110,8 +110,6 @@
   "update": "Frissítés",
   "wifi": "Wi-Fi-n válaszd a {1} menüpontot.",
   "cable": "Kábellel ismételd meg a telepítést a legfrissebb verzióval.",
-  "backup": "A 2.0.5-ös vagy régebbi verzióról frissítesz? Először olvasd el a {1:biztonsági mentésről és a Vaultról szóló angol útmutatót}.",
-  "rescan": "A 2.1.1-es verzióra frissítés után az első beolvasás minden számot újraolvas a japán nevek javításához.",
   "restore": "A gyári firmware visszaállítása",
   "stock": "Töltsd le a {1:Shanling Q2 V1.39 firmware-t (ZIP)}, és csomagold ki az {2} fájlt. Ezt használd a 2–4. lépésben.",
   "recover": "Ha a Q2 nem indul el, másold a {2:gyári helyreállító csomagból} a {1} mappát a kártyára. Tartsd lenyomva az Előző gombot, és nyomd meg a középső gombot.",

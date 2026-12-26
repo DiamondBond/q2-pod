@@ -110,8 +110,6 @@
   "update": "Aktualizacja",
   "wifi": "Przez Wi-Fi wybierz {1}.",
   "cable": "Przez kabel powtórz instalację z najnowszą wersją.",
-  "backup": "Aktualizujesz z wersji 2.0.5 lub starszej? Przeczytaj najpierw {1:instrukcje dotyczące kopii zapasowej i Vault (po angielsku)}.",
-  "rescan": "Pierwsze skanowanie po aktualizacji do wersji 2.1.1 ponownie odczytuje wszystkie utwory, aby poprawić japońskie nazwy.",
   "restore": "Przywracanie oryginalnego oprogramowania",
   "stock": "Pobierz {1:oprogramowanie Shanling Q2 V1.39 (ZIP)} i wypakuj {2}. Użyj tego pliku w krokach 2–4.",
   "recover": "Jeśli Q2 się nie uruchamia, skopiuj folder {1} z {2:oryginalnego pakietu przywracania} na kartę. Przytrzymaj przycisk Poprzedni i naciśnij środkowy przycisk, aby włączyć Q2.",

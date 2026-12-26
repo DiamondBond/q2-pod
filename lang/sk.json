@@ -110,8 +110,6 @@
   "update": "Aktualizácia",
   "wifi": "Pre aktualizáciu cez Wi-Fi vyberte {1}.",
   "cable": "Pri použití kábla zopakujte inštaláciu s najnovšou verziou.",
-  "backup": "Aktualizujete z verzie 2.0.5 alebo staršej? Najskôr si prečítajte {1:pokyny k zálohovaniu a aplikácii Vault v angličtine}.",
-  "rescan": "Po aktualizácii na verziu 2.1.1 sa pri prvom skenovaní znova načítajú všetky skladby, aby sa opravili japonské názvy.",
   "restore": "Návrat k pôvodnému firmvéru",
   "stock": "Stiahnite {1:firmvér Shanling Q2 V1.39 (ZIP)} a rozbaľte súbor {2}. Použite ho v krokoch 2 až 4.",
   "recover": "Ak sa Q2 nespustí, skopírujte priečinok {1} z {2:pôvodného balíka na obnovenie} na kartu. Podržte tlačidlo Predchádzajúce a zapnite Q2 stlačením stredného tlačidla.",

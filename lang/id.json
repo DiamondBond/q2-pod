@@ -110,8 +110,6 @@
   "update": "Pembaruan",
   "wifi": "Melalui Wi-Fi, pilih {1}.",
   "cable": "Dengan kabel, ulangi langkah pemasangan menggunakan rilis terbaru.",
-  "backup": "Memperbarui dari versi 2.0.5 atau sebelumnya? Baca dahulu {1:petunjuk pencadangan dan Vault dalam bahasa Inggris}.",
-  "rescan": "Setelah pembaruan ke 2.1.1, pemindaian pertama membaca ulang semua lagu untuk memperbaiki penulisan nama dalam bahasa Jepang.",
   "restore": "Kembali ke firmware bawaan",
   "stock": "Unduh {1:firmware Shanling Q2 V1.39 (ZIP)} lalu ekstrak {2}. Gunakan berkas tersebut pada langkah 2–4.",
   "recover": "Jika Q2 tidak menyala, salin folder {1} dari {2:paket pemulihan bawaan} ke kartu. Tahan tombol Sebelumnya dan tekan tombol tengah untuk menyalakan Q2.",

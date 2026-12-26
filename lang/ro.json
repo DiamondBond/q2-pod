@@ -110,8 +110,6 @@
   "update": "Actualizare",
   "wifi": "Prin Wi-Fi, selectează {1}.",
   "cable": "Prin cablu, repetă instalarea cu cea mai recentă versiune.",
-  "backup": "Actualizezi de la 2.0.5 sau o versiune mai veche? Citește mai întâi {1:instrucțiunile în engleză privind copia de rezervă și Vault}.",
-  "rescan": "După actualizarea la versiunea 2.1.1, prima scanare recitește toate piesele pentru a corecta numele în japoneză.",
   "restore": "Revenire la firmware-ul original",
   "stock": "Descarcă {1:firmware-ul Shanling Q2 V1.39 (ZIP)} și extrage {2}. Folosește acest fișier la pașii 2–4.",
   "recover": "Dacă Q2 nu pornește, copiază folderul {1} din {2:pachetul de recuperare original} pe card. Ține apăsat Anteriorul și apasă butonul central pentru a porni Q2.",

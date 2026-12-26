@@ -110,8 +110,6 @@
   "update": "Posodobitev",
   "wifi": "Za posodobitev prek omrežja Wi-Fi izberite {1}.",
   "cable": "S kablom ponovite namestitev z najnovejšo različico.",
-  "backup": "Posodabljate različico 2.0.5 ali starejšo? Najprej preberite {1:angleška navodila za varnostno kopiranje in Vault}.",
-  "rescan": "Prvi pregled po posodobitvi na različico 2.1.1 znova prebere vse skladbe, da popravi japonska imena.",
   "restore": "Vrnitev na izvirno programsko opremo",
   "stock": "Prenesite {1:programsko opremo Shanling Q2 V1.39 (ZIP)} in razširite datoteko {2}. Uporabite jo v korakih od 2 do 4.",
   "recover": "Če se Q2 ne zažene, kopirajte mapo {1} iz {2:izvirnega obnovitvenega paketa} na kartico. Pridržite gumb za prejšnjo skladbo in pritisnite sredinski gumb za vklop.",

@@ -110,8 +110,6 @@
   "update": "Oppdater",
   "wifi": "Velg {1} for å oppdatere via Wi-Fi.",
   "cable": "Med kabel gjentar du installasjonen med den nyeste versjonen.",
-  "backup": "Oppdaterer du fra 2.0.5 eller eldre? Les først {1:veiledningen om sikkerhetskopiering og Vault på engelsk}.",
-  "rescan": "Den første skanningen etter oppdatering til 2.1.1 leser alle sangene på nytt for å rette opp japanske navn.",
   "restore": "Gå tilbake til original fastvare",
   "stock": "Last ned {1:Shanling Q2-fastvare V1.39 (ZIP)} og pakk ut {2}. Bruk denne filen i trinn 2–4 ovenfor.",
   "recover": "Hvis Q2 ikke starter, kopierer du mappen {1} fra {2:den opprinnelige gjenopprettingspakken} til kortet. Hold inne Forrige og trykk på midtknappen for å starte Q2.",

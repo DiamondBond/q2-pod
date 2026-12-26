@@ -110,8 +110,6 @@
   "update": "Aktualisieren",
   "wifi": "Wähle für ein Update per WLAN {1}.",
   "cable": "Mit Kabel wiederholst du die Installation mit der neuesten Version.",
-  "backup": "Du nutzt 2.0.5 oder eine ältere Version? Lies zuerst die {1:Hinweise zu Sicherung und Vault (Englisch)}.",
-  "rescan": "Der erste Scan nach dem Update auf 2.1.1 liest alle Titel erneut ein, um japanische Namen zu korrigieren.",
   "restore": "Original-Firmware wiederherstellen",
   "stock": "Lade die {1:Shanling-Q2-Firmware V1.39 (ZIP)} herunter und entpacke {2}. Verwende diese Datei für die Schritte 2 bis 4.",
   "recover": "Startet der Q2 nicht, kopiere den Ordner {1} aus dem {2:Original-Wiederherstellungspaket} auf die Karte. Halte die Taste für den vorherigen Titel gedrückt und drück zum Einschalten die Mitteltaste.",

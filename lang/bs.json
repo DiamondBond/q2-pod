@@ -110,8 +110,6 @@
   "update": "Ažuriranje",
   "wifi": "Za ažuriranje putem Wi-Fi mreže odaberite {1}.",
   "cable": "Ako koristite kabl, ponovite instalaciju s najnovijom verzijom.",
-  "backup": "Ažurirate s verzije 2.0.5 ili starije? Prvo pročitajte {1:upute za sigurnosnu kopiju i Vault na engleskom}.",
-  "rescan": "Nakon ažuriranja na 2.1.1 prvo skeniranje ponovo čita sve pjesme radi ispravke japanskih naziva.",
   "restore": "Povratak na izvorni firmver",
   "stock": "Preuzmite {1:firmver Shanling Q2 V1.39 (ZIP)} i raspakujte {2}. Koristite tu datoteku u koracima 2–4.",
   "recover": "Ako se Q2 ne pokreće, kopirajte folder {1} iz {2:izvornog paketa za oporavak} na karticu. Držite tipku za prethodnu pjesmu i pritisnite srednju tipku za uključivanje.",

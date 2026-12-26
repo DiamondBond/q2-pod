@@ -110,8 +110,6 @@
   "update": "Päivitys",
   "wifi": "Valitse Wi-Fi-päivitystä varten {1}.",
   "cable": "Jos käytät kaapelia, toista asennus uusimmalla versiolla.",
-  "backup": "Päivitätkö versiosta 2.0.5 tai vanhemmasta? Lue ensin {1:englanninkieliset varmuuskopiointi- ja Vault-ohjeet}.",
-  "rescan": "Versioon 2.1.1 päivittämisen jälkeen ensimmäinen haku lukee kaikki kappaleet uudelleen japaninkielisten nimien korjaamiseksi.",
   "restore": "Alkuperäisen ohjelmiston palautus",
   "stock": "Lataa {1:Shanling Q2:n laiteohjelmisto V1.39 (ZIP)} ja pura {2}. Käytä tätä tiedostoa vaiheissa 2–4.",
   "recover": "Jos Q2 ei käynnisty, kopioi {2:alkuperäisestä palautuspaketista} kansio {1} kortille. Pidä Edellinen-painiketta painettuna ja käynnistä Q2 painamalla keskipainiketta.",

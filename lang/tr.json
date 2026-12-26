@@ -110,8 +110,6 @@
   "update": "Güncelleme",
   "wifi": "Wi-Fi üzerinden {1} seçeneğini kullanın.",
   "cable": "Kabloyla güncellemek için kurulum adımlarını son sürümle tekrarlayın.",
-  "backup": "2.0.5 veya daha eski bir sürümden mi geçiyorsunuz? Önce {1:İngilizce yedekleme ve Vault talimatlarını} okuyun.",
-  "rescan": "2.1.1 güncellemesinden sonraki ilk taramada Japonca adları düzeltmek için tüm şarkılar yeniden okunur.",
   "restore": "Orijinal yazılıma dönme",
   "stock": "{1:Shanling Q2 V1.39 yazılımını (ZIP)} indirin ve {2} dosyasını arşivden çıkarın. Bu dosyayla 2–4. adımları uygulayın.",
   "recover": "Q2 açılmazsa {2:orijinal kurtarma paketindeki} {1} klasörünü karta kopyalayın. Önceki düğmesini basılı tutup ortadaki düğmeye basarak Q2’yi açın.",

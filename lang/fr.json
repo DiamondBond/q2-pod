@@ -110,8 +110,6 @@
   "update": "Mise à jour",
   "wifi": "Par Wi-Fi, sélectionnez {1}.",
   "cable": "Par câble, répétez les étapes d’installation avec la dernière version.",
-  "backup": "Vous partez de la version 2.0.5 ou antérieure ? Lisez d’abord les {1:consignes pour la sauvegarde et Vault (en anglais)}.",
-  "rescan": "Après la mise à jour vers la version 2.1.1, la première analyse relit tous les morceaux pour corriger les noms en japonais.",
   "restore": "Revenir au micrologiciel d’origine",
   "stock": "Téléchargez le {1:micrologiciel Shanling Q2 V1.39 (ZIP)} et extrayez {2}. Utilisez ce fichier pour les étapes 2 à 4 ci-dessus.",
   "recover": "Si le Q2 ne démarre pas, copiez le dossier {1} du {2:kit de récupération d’origine} sur la carte. Maintenez Précédent et appuyez au centre pour démarrer.",
