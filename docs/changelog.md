@@ -3,6 +3,7 @@
 - **2.1.2**:
   - Card themes can opt into translucent controls with `material glass`. The selection follows the wheel and the playhead pulses gently during playback. **Reduce Motion** keeps both still between steps.
   - **Dynamics** follows fast drum rolls more closely and brings out smaller hits on loud recordings. A hit at full volume no longer lifts the sound just after it.
+  - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
   - Cover Flow can show only albums. To hide the grey covers after an artist’s albums (**Also Appears On…**, **Favourites** and **All Albums**) and the **Sort** cover after your rated albums, turn off **Display → Cover Flow → Show Action Covers**. It is on by default. You can still sort rated albums by holding **Play/Pause** on a cover.
   - Card apps can now read and change **Stereo Width**, **Smart Width**, **Dynamics**, **Crossfeed** and **Realistic Surround** without changing your EQ.
   - Compact card themes can leave a 4 px gap around album covers. The thumbnails are smoothed once when loaded, and the whole row still responds to a tap.

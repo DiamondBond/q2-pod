@@ -1897,7 +1897,9 @@ enum { WIDE = 11 << WIDTH_SHIFT, SMART = WIDTH_SMART | WIDE, DYNAMICS_HIGH = 2 <
 static void smart_check(int rate) {
     stereo_dsp d;
     float in[2048], a[2048], b[2048];
-    double k = M_PI * 150 / rate, last = 0, high = 0;
+    double g = M_PI * 166 / rate, k = (sqrt(3) - sqrt(2)) * g;
+    double a0 = 1 + sqrt(2) * g + g * g, a1 = 2 * (g * g - 1), a2 = 1 - sqrt(2) * g + g * g;
+    double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     feed_signal(in, &(unsigned){0});
     in[0] = in[1] = 0.25f; /* centre */
     in[2] = 0.5f, in[3] = 0; /* hard left */
@@ -1906,8 +1908,9 @@ static void smart_check(int rate) {
     stereo_run(&d, a, 1024, SMART);
     for (int i = 0; i < 2048; i += 2) {
         double side = (in[i] - (double)in[i + 1]) / 2;
-        high = ((1 - k) * high + side - last) / (1 + k), last = side;
-        assert(fabs(a[i] - in[i] - 0.5 * high) < 1e-6);
+        double extra = ((0.5 + k) * side - x1 + (0.5 - k) * x2 - a1 * y1 - a2 * y2) / a0;
+        x2 = x1, x1 = side, y2 = y1, y1 = extra;
+        assert(fabs(a[i] - in[i] - extra) < 1e-6);
         assert(fabs(a[i] - in[i] + (a[i + 1] - in[i + 1])) < 1e-7);
     }
     memcpy(b, in, sizeof b);
@@ -1916,6 +1919,35 @@ static void smart_check(int rate) {
     stereo_run(&d, b + 2, 137, SMART);
     stereo_run(&d, b + 276, 886, SMART);
     assert(!memcmp(a, b, sizeof a));
+    /* Measure the side over complete cycles after settling. */
+    for (int bass = 0; bass <= 1; ++bass) {
+        int hz = bass ? 60 : 1000;
+        double sum = 0;
+        stereo_reset(&d, rate);
+        for (int i = 0; i < rate / 5; ++i) {
+            a[0] = 0.25 * sin(2 * M_PI * hz * i / rate), a[1] = -a[0];
+            stereo_run(&d, a, 1, SMART);
+            if (i >= rate / 10) sum += a[0] * a[0];
+        }
+        double gain = sqrt(2 * sum / (rate / 10)) / 0.25;
+        assert(bass ? fabs(gain - 1) < 0.012 : fabs(gain - 1.5) < 0.001);
+    }
+    /* A preset change through 100% blends the two outputs without a level bump.
+     * 80% and 125% have the same cut and opposite mixes. */
+    for (int equal = 0; equal <= 1; ++equal) {
+        int from = equal ? 6 : 0, to = equal ? 15 : 20, n = rate / 50;
+        float start = equal ? 0.1f : 0.25f, end = equal ? 0.1f : 1.0f / 6;
+        stereo_reset(&d, rate);
+        a[0] = 1, a[1] = 0;
+        stereo_run(&d, a, 1, (width_id(from) + 1) << WIDTH_SHIFT);
+        for (int i = 1; i <= n; ++i) {
+            float t = (float)i / n;
+            a[0] = 1, a[1] = 0;
+            stereo_run(&d, a, 1, (width_id(to) + 1) << WIDTH_SHIFT);
+            assert(fabsf(a[0] - (1 - start * (1 - t) - end * t)) < 1e-6f);
+            assert(fabsf(a[1] - (start * (1 - t) - end * t)) < 1e-6f);
+        }
+    }
     /* Both ears get the same brief lift. Steady levels settle back to unity. */
     for (int level = 1; level <= 2; ++level) {
         stereo_reset(&d, rate);
@@ -2021,8 +2053,15 @@ static void shape_check(void) {
             if (block) assert(fabsf(now / was - 1.5f) < 1e-3f);
         }
     }
-    /* Switching on or off while the song is over full scale eases the cut in and out. */
     for (int step = 11; step <= 20; ++step) {
+        /* No overshoot even while sliding in from full-scale stereo. */
+        stereo_reset(&d, 48000);
+        for (int block = 0; block < 3; ++block) {
+            for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 1 : -1, a[i + 1] = -a[i];
+            stereo_run(&d, a, 2048, block == 1 ? WIDTH_SMART | (width_id(step) + 1) << WIDTH_SHIFT : 0);
+            for (int i = 0; i < 4096; i += 2) assert(fabsf(a[i]) <= 1 && a[i] == -a[i + 1]);
+        }
+        /* Switching on or off while the song is over full scale eases the cut in and out. */
         float was = 0.625f;
         stereo_reset(&d, 48000);
         for (int block = 0; block < 6; ++block) {
