@@ -1500,6 +1500,7 @@ def eq3_editor_check(lib, ui, tmp):
 # so the file's ABI asserts hold; checked against the shared DSP driven directly.
 PLAYER = r"""
 #include <assert.h>
+#include <fenv.h>
 #include "stereo.c"  /* check the shelf apart from the width decision */
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
@@ -2008,6 +2009,14 @@ static void dse_scene(int rate) {
 static void dse_check(int rate) {
     enum { MONO, HARD, PAN, INVERT, DELAY, WIDE_PAIR, NARROW };
     float a[2048], b[2048], ref[2048];
+    /* A filter tail still plays, but squaring it in the detector would trap on MIPS. */
+    stereo_dsp quiet;
+    stereo_reset(&quiet, rate);
+    for (int i = 0; i < 2048; i += 2) a[i] = 1e-19f, a[i + 1] = 7e-20f;
+    feclearexcept(FE_UNDERFLOW);
+    stereo_run(&quiet, a, 1024, SMART);
+    assert(!fetestexcept(FE_UNDERFLOW) && !quiet.history.dse.sum.mid);
+    assert(a[2046] == 1e-19f && a[2047] == 7e-20f);
     for (int kind = MONO; kind <= NARROW; ++kind) {
         int level = kind == PAN || kind == NARROW ? 2 : 0;
         stereo_dsp smart, split, plain;

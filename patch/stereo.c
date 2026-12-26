@@ -126,6 +126,13 @@ static inline float extra_side(stereo_dsp *d, float side) {
 
 static inline float unit(float x) { return x > 1 ? 1 : x > 0 ? x : 0; }
 
+/* An EQ tail that is safe to play can underflow when squared on MIPS.
+ * Ignore it in the detector only, well below the silence threshold. */
+static inline float dse_sample(float x) {
+    float v = __builtin_fabsf(x);
+    return v > 1e-8f && v < 1e6f ? x : 0;
+}
+
 /* A delayed copy also has side power. Look for an almost perfect match
  * within 1 ms, including halfway between samples. The factor of two in
  * the interpolated value cancels in the squared correlation.
@@ -142,7 +149,7 @@ static int delayed(const float *l, const float *r, int n) {
             lh += x * half;
             hh += half * half;
         }
-        if (lr * lr > 0.993f * ll * rr || lh * lh > 0.993f * ll * hh) return 1;
+        if ((double)lr * lr > 0.993 * ll * rr || (double)lh * lh > 0.993 * ll * hh) return 1;
     }
     return 0;
 }
@@ -190,8 +197,10 @@ static void dse_update(dse_width *w) {
  * immediately, close in 5 ms and reopen in 160 ms, independently of slider changes. */
 static inline float dse_gain(stereo_dsp *d, const float *source, float mid, float side) {
     dse_width *w = &d->history.dse;
-    float l = sample(source[0]), r = sample(source[1]);
+    float l = dse_sample(source[0]), r = dse_sample(source[1]);
     float m = 0.5f * (l + r), s = 0.5f * (l - r);
+    mid = dse_sample(mid);
+    side = dse_sample(side);
     w->sum.mid += m * m;
     w->sum.side += s * s;
     w->sum.cross += m * s;
@@ -199,10 +208,10 @@ static inline float dse_gain(stereo_dsp *d, const float *source, float mid, floa
     w->sum.ear_side += side * side;
     int rate = d->feed.rate;
     if (rate > DSE_RATE) {
-        l = w->low_l = sample(w->low_l + d->low * (l - w->low_l));
-        r = w->low_r = sample(w->low_r + d->low * (r - w->low_r));
-        l = w->low2_l = sample(w->low2_l + d->low * (l - w->low2_l));
-        r = w->low2_r = sample(w->low2_r + d->low * (r - w->low2_r));
+        l = w->low_l = dse_sample(w->low_l + d->low * (l - w->low_l));
+        r = w->low_r = dse_sample(w->low_r + d->low * (r - w->low_r));
+        l = w->low2_l = dse_sample(w->low2_l + d->low * (l - w->low2_l));
+        r = w->low2_r = dse_sample(w->low2_r + d->low * (r - w->low2_r));
     }
     /* A stride of ceil(rate / DSE_RATE) bounds the number of samples kept. */
     if (w->frames >= rate / 200 - rate / 500 && !w->skip--) {
