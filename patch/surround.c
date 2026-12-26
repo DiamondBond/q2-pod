@@ -349,8 +349,9 @@ static int load(struct surround *s, int fd, int rate) {
         return 0;
     prepare(s);
     /* The same recording has more samples to add up at 48 kHz, 0.74 dB louder. Match the
-     * quieter 44.1 kHz. 2 dB below that, only the loudest songs give the limiter much to do. */
-    float gain = 0.7943f * 44100 / rate;
+     * quieter 44.1 kHz. 6 dB below that, the limiter has next to nothing to do even in loud
+     * songs. */
+    float gain = 0.5012f * 44100 / rate;
     /* The four short partitions occupy the space after the long ones. */
     s->room.h = s->h;
     s->room.history = s->history;
