@@ -103,7 +103,7 @@ Development builds also start `q2remote`, a key-gated root shell with screenshot
 The C programs that the host suites build live in `test/host_c/` as `.inc` files, not `.c`, so [`tools/format.sh`](../tools/format.sh) leaves their text alone. `test/peq.py`'s are `peq_*.inc`; `test/coverflow.py` joins its `coverflow_*.inc` parts, in order, into one C file, so the parts' statics see each other.
 
 ```sh
-python3 test/peq.py                        # PEQ parser, storage, DSP, EQ page (both tabs), 3EQ filters, player, visualizer FFT and scrobble upload (host cc; player needs -m32 libs, upload libcrypto)
+python3 test/peq.py                        # PEQ parser, storage, DSP, EQ page (both tabs), 3EQ filters, player, visualizer FFT and scrobble upload (host cc; player needs -m32 libs, upload libcrypto, surround recording ffmpeg)
 python3 test/peq.py --captures /tmp/eq --font BUILD/default.ttf  # the same, plus the EQ page's Simple tab in both iPod themes as PNGs
 python3 test/coverflow_position.py          # position pixels, wheel/touch redraw and fade (host cc)
 python3 test/coverflow.py                  # Coverflow art cache and depth renderer (host cc -m32, pthreads)

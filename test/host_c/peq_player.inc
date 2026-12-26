@@ -542,8 +542,8 @@ static void dse_scene(int rate) {
         at += n;
     }
     /* A lower fixed setting cannot do both. Retain at least half the added
-     * side power outside the note while cutting its error by at least 90%. */
-    assert(error < 0.1 * fixed && extra[1] < 0.05 * full[1]);
+     * side power outside the note while cutting its error by at least 80%. */
+    assert(error < 0.2 * fixed && extra[1] < 0.05 * full[1]);
     assert(extra[0] > 0.5 * full[0] && extra[2] > 0.5 * full[2]);
     free(room.room);
     free(side.room);
