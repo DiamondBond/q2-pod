@@ -813,6 +813,13 @@ w(NEXT, 0)
 cold(44100); pressed(NEXT); w(NEXT, 0)
 got = nxt(); assert got == [*JACK, PREROLL], got
 got = nxt(); assert got == [], got
+# Bluetooth, a preload asked for too late: the triple stays, so the PCM does, dry or not. What the filters
+# saved crosses only into a PCM still playing.
+for state, gapless, calls, kept in ((3, 1, [], 7), (4, 1, [], 0), (3, 0, [DRAIN, CLOSE, OPEN], 0)):  # RUNNING, XRUN, Gapless off
+    begin(BT, 48000, gapless=gapless, answer=48000); w(PRELOADED, 1); file_end_section(); end(1)
+    w(ps['last_id'], 7); pcm_state[0] = state
+    assert nxt(48000) == calls and r(ps['last_id']) == kept, (state, gapless)
+    pcm_state[0] = 2
 # Bluetooth and USB: demo's mute is way 0's only (0x5c33ec tests its output way), so no mark is looked for and the same
 # format stays open with any word or none. A press's stamp, too: it hears the buffer's rest first (the limit in
 # docs/internals.md). LDAC's answer and AAC's and SBC's 48 kHz both meet the compare; neither way waits for a line.

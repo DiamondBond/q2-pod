@@ -494,7 +494,7 @@ static double peak(const peq_engine *e, const peq_preset *p, int rate) {
     }
     /* Overlapping bands can peak between centres. Refine each channel's loudest point
      * in cos(w). A step proportional to sin²(w) narrows with the bands at both ends. */
-    for (int ch = 0; e->used > 1 && ch < 2; ++ch) {
+    for (int ch = 0; ch < 2; ++ch) {
         if (ch && top[0].cosine == top[1].cosine) break;
         double c = top[ch].cosine, step = (1 - c * c) / 32;
         for (int k = 0; k < 12 && step > 0; ++k) {

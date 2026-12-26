@@ -963,10 +963,11 @@ int ao_init(int rate, int channels, int format, int flags) {
         }
     }
     /* A natural end can still leave silence between tracks, even at the same rate.
-     * Only a continuous PCM can carry the EQ, stereo history and resampler tail. */
-    if (reopens) {
+     * Only a continuous PCM can carry the EQ, stereo history and resampler tail. Bluetooth's stays
+     * open though it ran dry, when a preload was asked for too late to finish. */
+    if (reopens || (OUTPUT_WAY == 1 && !ao_playing())) {
         last_id = 0;
-        if (rs.swr) SWR_FREE(&rs.swr);
+        SWR_FREE(&rs.swr);
     }
     int r = ((int (*)(int, int, int, int))0x4389b8u)(rate, channels, format, flags);
     ao_wait = 0;

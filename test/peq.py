@@ -2977,6 +2977,19 @@ static void midmix_check(void) {
     xfade_view(1000);
     hold_tail(&a);
     track(&b, 48000);
+    m = 0;
+    block(&b, buf, 1024, &m, 0, 48000);
+    m = 5 * 48000; /* no Resume mark: the listener's first seek drops the tail */
+    sought = 1;
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    sought = 0;
+    assert(k == 1024 && !xf_ring);
+    alone(buf, k, m);
+    b.uninit(&b);
+
+    xfade_view(1000);
+    hold_tail(&a);
+    track(&b, 48000);
     for (m = 0; m < 10 * 1024;) block(&b, buf, 1024, &m, 0, 48000);
     clock_skew += 4; /* the mixing track paused */
     k = block(&b, buf, 1024, &m, 0, 48000);
