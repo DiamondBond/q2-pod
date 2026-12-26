@@ -1239,7 +1239,6 @@ int card_theme_home_mark(void);
 int card_theme_raised(void);
 int card_theme_glass(void);
 /* glass.c, shared with Split Home */
-void glass_menu(canvas_t *canvas, void *image, int y, int h);
 void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home);
 int card_theme_menu_backdrop(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */

@@ -10,14 +10,23 @@ unsigned cover_tone(unsigned avg) {
 
 /* Sample four points per cell, smooth twice, then expand once at screen resolution.
  * The lock screen keeps its 8 px grid. Backgrounds use 32 px cells and native
- * opaque pixels, so a repaint is a copy, including during visualizer playback. */
+ * opaque pixels, so a repaint is a copy, including during visualizer playback.
+ *
+ * The panel takes 16-bit pixels (lcd_h0209s.ko sets it up with 3A 55): 5 bits of red and blue, 6 of
+ * green. A plain fade shows as stripes there, and a grey one changes tint at each, as the three
+ * step at different places. So each pixel is one of the two nearest levels the panel has, in an
+ * ordered 4 x 4 pattern. Copy these images pixel for pixel: stretched, the pattern shows. */
 int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
                unsigned h, unsigned stride, int kind) {
     int lock = kind == BLUR_LOCK, shelf = kind == BLUR_SHELF;
     int popup = kind == BLUR_POPUP;
-    int width = popup ? (int)w : kind == BLUR_HOME ? 375 - HOME_SPLIT_W : 375;
+    int light = ipod_light(), glass = !lock && card_theme_glass();
+    /* glass: Home's menu side too, the first column under a veil of the paper */
+    int menu = kind == BLUR_HOME && glass ? HOME_SPLIT_W : 0;
+    int width = popup ? (int)w : kind == BLUR_HOME ? 375 - HOME_SPLIT_W + menu : 375;
     int height = popup ? (int)h : shelf ? BLUR_SHELF_H : 320;
     int gw = lock ? 47 : 12, gh = lock ? 40 : 10;
+    if (*out && *(int *)*out != width) bitmap_destroy(*out), *out = 0;
     if (!lock && !*out &&
         mem_available_kb() < MP4_SPARE_KB + (unsigned)(width * height + 255) / 256)
         return 0;
@@ -66,11 +75,13 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
         t = swap;
     }
     unsigned line = bitmap_get_line_length(*out) / 4;
-    int light = ipod_light();
-    int glass = !lock && card_theme_glass();
     unsigned page = popup ? (light ? 0xf0f1f4 : 0x1c2228) : flat_page();
     if (glass && popup) page = panel_color(QS_COL_BG, flat_page());
     /* Tint the grid before interpolation. Rounding a tint per row leaves bands. */
+    for (int i = 0; lock && i < gw * gh; ++i) {
+        unsigned rgb = cover_tone((unsigned)grid[i][0] << 16 | grid[i][1] << 8 | grid[i][2]);
+        for (int c = 0; c < 3; ++c) grid[i][c] = (unsigned char)(rgb >> (16 - 8 * c));
+    }
     for (int j = 0; !lock && j < gh; ++j) {
         int dim = popup ? 72 : (light ? 76 : 64) + 2 * j;
         if (glass && !light) dim = popup ? 67 : 68 + 3 * j;
@@ -84,7 +95,6 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
                 *v = (unsigned char)((tint * (4 - fade) + paper * fade) / 4);
             }
     }
-    /* Ordered rounding spreads a one-level colour change over adjacent pixels. */
     static const unsigned char bayer[4][4] = {
         { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 }
     };
@@ -94,16 +104,25 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
         int gy = y * dy - 128, j = gy < 0 ? 0 : gy >> 8, fy = gy < 0 ? 0 : gy & 255;
         int j1 = j + 1 < gh ? j + 1 : gh - 1;
         for (int x = 0; x < width; ++x) {
-            int gx = x * dx - 128, i = gx < 0 ? 0 : gx >> 8, fx = gx < 0 ? 0 : gx & 255;
+            int gx = (x - menu) * dx - 128, i = gx < 0 ? 0 : gx >> 8, fx = gx < 0 ? 0 : gx & 255;
             int i1 = i + 1 < gw ? i + 1 : gw - 1;
-            unsigned rgb = 0, bias = lock ? 0 : (unsigned)bayer[y & 3][x & 3] << 12;
+            /* A smoothstep leaves no ledge at the split. */
+            unsigned f = x < menu ? (unsigned)x * 256 / (unsigned)(menu - 1) : 256;
+            int veil = 207 - (int)(207 * f * f * (768 - 2 * f) >> 24);
+            unsigned rgb = 0, least = 2u * bayer[y & 3][x & 3] + 1;
             for (int c = 0; c < 3; ++c) {
                 int top = grid[j * gw + i][c] * (256 - fx) + grid[j * gw + i1][c] * fx,
                     bottom = grid[j1 * gw + i][c] * (256 - fx) + grid[j1 * gw + i1][c] * fx;
-                unsigned v = ((unsigned)(top * (256 - fy) + bottom * fy) + bias) >> 16;
-                rgb |= v << (16 - 8 * c);
+                int v = top * (256 - fy) + bottom * fy, paper = page >> (16 - 8 * c) & 255;
+                v += ((paper << 16) - v) / 256 * veil;
+                /* v is in 1/65536: up to the panel's next level (4 of green, else 8) by turns,
+                 * kept as the level's middle, so the panel's rounding can't move it */
+                int drop = c == 1 ? 2 : 3;
+                unsigned q = ((unsigned)v + (least << (11 + drop))) >> (16 + drop);
+                if (q > 255u >> drop) q = 255u >> drop;
+                rgb |= (q << drop | ((1u << (drop - 1)) - 1)) << (16 - 8 * c);
             }
-            d[(unsigned)y * line + (unsigned)x] = lock ? RGBA(cover_tone(rgb)) : 0xff000000u | rgb;
+            d[(unsigned)y * line + (unsigned)x] = lock ? RGBA(rgb) : 0xff000000u | rgb;
         }
     }
     bitmap_unlock_buffer(*out);

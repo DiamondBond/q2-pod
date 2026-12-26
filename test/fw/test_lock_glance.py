@@ -416,12 +416,23 @@ def test_plain_is_the_theme_s_own_ground(fw, mcl, now):
     assert cover.loads == 0 and ground(fw, g) == ([], [((0, 0, 375, 320), rgba(0), 0)])
 
 
+def tile(pixels):
+    """What a 4 x 4 tile of the dithered ground looks like from a distance: its mean, 0xAABBGGRR as the flat colours."""
+    px = [pixels[y][x] for y in range(4) for x in range(4)]
+    return sum((sum(p >> s & 255 for p in px) + 8) // 16 << s for s in (0, 8, 16, 24))
+
+
+def near(a, b):
+    return max(abs((a >> s & 255) - (b >> s & 255)) for s in (0, 8, 16, 24)) <= 4
+
+
 def test_blurred_cover_makes_its_bitmap_only_then_and_frees_it_with_the_window(fw, mcl, now):
     cover = Cover(fw)
     bitmaps, g = cover_window(fw, mcl, cover, LOCKGROUND='2')
     blur, = bitmaps.made
     assert bitmaps.made[blur][:2] == (375, 320) and bitmaps.opaque(blur)
-    assert {px for row in bitmaps.pixels(blur) for px in row} == {DARK_TONE}  # each pixel toned as the flat colour
+    rows = bitmaps.pixels(blur)  # toned as the flat colour
+    assert all(near(tile([row[x:x + 4] for row in rows[y:y + 4]]), DARK_TONE) for y in range(0, 320, 40) for x in range(0, 372, 31))
     seen, boxes = ground(fw, g)
     assert seen == [(blur, (0, 0, 375, 320), (0, 0, 375, 320))] and boxes == []
     (_, forget), = [h for h in handlers(fw, EVT_DESTROY) if h[0] == g['img_screensaver']][-1:]
@@ -450,7 +461,7 @@ def test_every_label_is_the_slider_s_ink_and_reads_on_its_ground(fw, mcl, now, s
     behind the song and, with no queue, round the large clock."""
     bitmaps, g = cover_window(fw, mcl, Cover(fw), theme=theme, queue=queue, LOCKGROUND=background, LIGHT=light)
     seen, boxes = ground(fw, g)
-    under = bitmaps.pixels(seen[0][0])[0][0] if seen else boxes[0][1]
+    under = tile(bitmaps.pixels(seen[0][0])) if seen else boxes[0][1]
     ink = fw.fn('flip_if', C.c_uint, C.c_int, C.c_uint)(int(light), 0xffffff)
     want = {**INKS, **({} if queue else {'day': 220, 'battery': 220})}
     drawn = {}
@@ -476,10 +487,10 @@ def test_the_half_turning_under_the_window_tones_the_ground_again(fw, mcl, now, 
     tick(fw)
     assert cover.loads == loads + 1 and len(fw.calls('widget_invalidate_force')) == paints + 1
     seen, boxes = ground(fw, g)
-    under = bitmaps.pixels(seen[0][0])[0][0] if seen else boxes[0][1]
+    under = tile(bitmaps.pixels(seen[0][0])) if seen else boxes[0][1]
     paper = fw.fn('flat_page', C.c_uint)()
     tint = sum(((v + 3 * (paper >> s & 255)) // 4) << s for v, s in ((200, 16), (100, 8), (50, 0)))
-    assert under == (rgba(tint) if light else DARK_TONE)
+    assert near(under, rgba(tint) if light else DARK_TONE)
     st('paint_w', C.c_void_p).value = g['time']
     ink = style_ink(fw, g.win.props('widget_set_prop_int', 'time')['style:normal:text_color'] & 0xffffffff)
     bright = lambda c: sum(c >> s & 255 for s in (0, 8, 16))

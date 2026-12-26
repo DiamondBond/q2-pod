@@ -386,7 +386,7 @@ static int home_tex(const char *url) {
                 const unsigned char *o = at[format];
                 unsigned char bgra[4] = { o[2], o[1], o[0], o[3] };
                 int pitch = (int)bitmap_get_line_length(home.blur) / 4;
-                dst += HOME_COVER_Y * pitch + HOME_COVER_X;
+                dst += HOME_COVER_Y * pitch + ((int *)home.blur)[0] - HOME_PW + HOME_COVER_X;
                 /* Centre-crop the foreground square. The blur still samples the whole cover. */
                 unsigned side = w < h ? w : h;
                 const unsigned char *square = data + (h - side) / 2 * stride + (w - side) / 2 * 4;
@@ -497,8 +497,9 @@ static void home_paint(canvas_t *canvas) {
     if (home.blur || glass_cover()) {
         rect_t art = home_cover();
         int y = art.y + HOME_COVER + 12;
-        if (home.blur) blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
         int glass = card_theme_glass();
+        if (home.blur && !glass) /* glass: coverflow_home_clip drew it with the menu's side */
+            blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
         if (glass && !ipod_square_art()) glass_art(canvas, home.blur, &art, 1);
         unsigned pos, n;
         void *track = queue_now(&pos, &n);
@@ -1231,7 +1232,7 @@ retained:
 void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
     /* Paint the whole pane, including any space below a short menu. */
     if (begin && w && w == home.win && card_theme_glass() && home_blur(w))
-        glass_menu(canvas, home.blur, 320 - client_h(), client_h());
+        blur_draw(canvas, home.blur, 0, 320 - client_h(), 375, client_h());
     if (!w ||
         (w != home.art && w != home.list && w != home.sets && w != home.lib && w != home.stream))
         return;

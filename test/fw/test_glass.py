@@ -535,3 +535,44 @@ def test_glass_panel_caches_only_its_own_area_or_uses_opaque_paper(fw, card, cas
         assert not bitmaps.made and not canvas.arts
         assert canvas.fills.count(paper) == 2
         assert len(fw.calls('bitmap_create_ex')) == (case == 'allocation failed')
+
+
+PAGE, HOME, SHELF, POPUP = 1, 2, 3, 4  # cover_blur's kinds
+
+
+@pytest.mark.parametrize('kind', [PAGE, HOME, SHELF, POPUP])
+def test_a_grey_cover_fades_with_no_stripes_or_tint_on_the_16_bit_panel(fw, card, kind):
+    """The panel keeps 5 bits of red and blue and 6 of green. Seen from a distance (8 px squares), a black and white
+    cover's ground stays grey, and few squares are as bright as the one above: a stripe is several that are."""
+    grey = tuple(line for line in GLASS if not line.startswith(b'color')) + (b'color bg #0B0B0B', b'color text #F7F7F7')
+    picked(fw, card, {}, lines=grey + (b'blur on',), HOME=0)
+    b, out = Bitmaps(fw), C.c_void_p()
+    w, h = (200, 160) if kind == POPUP else (240, 240)
+    data = cover.rgba(w, h, lambda x, y: (240 - 200 * y // h,) * 3 + (255,))
+    args = C.byref(out), data, (C.c_ubyte * 3)(0, 1, 2), w, h, 4 * w, kind
+    assert fw.fn('cover_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, *[C.c_uint] * 3, C.c_int)(*args)
+    line = b.data[out.value][1]
+    pixels = bytes(b.data[out.value][0])
+    width, height = line // 4, len(pixels) // line
+    assert width == (200 if kind == POPUP else 375)
+
+    def seen(x, y):  # a square's mean of what the panel keeps of each channel, of 255
+        at = [(y + j) * line + 4 * (x + i) for j in range(8) for i in range(8)]
+        return [sum(pixels[p + c] >> drop for p in at) / 64 * 255 / (255 >> drop) for c, drop in ((2, 3), (1, 2), (0, 3))]
+    columns = [[seen(x, y) for y in range(0, height - 8, 8)] for x in range(0, width - 8, 61)]
+    tint = max(max(rgb) - min(rgb) for column in columns for rgb in column)
+    flat = sum(a[0] == b[0] for column in columns for a, b in zip(column, column[1:])) / sum(map(len, columns))
+    assert tint < 2 and flat < .2
+
+
+def test_home_draws_its_ground_once_with_the_menus_side(fw, card, mcl):
+    picked(fw, card, {}, lines=GLASS + (b'blur on',), HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    canvas, h = cover.Canvas(fw), fw.fn('client_h', C.c_int)()
+    clip = fw.fn('coverflow_home_clip', None, C.c_void_p, C.c_void_p, C.c_int)
+    clip(s.h.win, canvas.p, 1)
+    clip(s.h.art, canvas.p, 0)
+    assert canvas.images == [(s.home.blur, (0, 320 - h, 375, h), (0, 0, 375, h))]

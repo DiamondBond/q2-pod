@@ -542,7 +542,6 @@ int card_theme_home_mark(void) { return 0; }
 int card_theme_menu_backdrop(void) { return 0; }
 int card_theme_glass(void) { return 0; }
 void text_ink(widget_t *w, unsigned color, int n) { assert(0); }
-void glass_menu(canvas_t *c, void *image, int y, int h) { assert(0); }
 void glass_art(canvas_t *c, void *image, const rect_t *r, int home) { assert(0); }
 void card_rules_home(void *list) {}
 unsigned card_rules_art(const char **cover, unsigned key) { return key; }

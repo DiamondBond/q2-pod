@@ -429,37 +429,16 @@ void glass_progress(widget_t *w, canvas_t *canvas, int part) {
     stock_canvas_set_fill_color(canvas, saved);
 }
 
-/* The first column of Home's cached blur extends behind the menu. Veil it
- * with the theme's paper, thinning the veil towards the artwork. */
-void glass_menu(canvas_t *canvas, void *image, int y, int h) {
-    if (!image || !P(canvas, CANVAS_LCD)) return;
-    unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    rect_t src = { 0, y, 1, h }, dst = { 0, 0, HOME_SPLIT_W, h };
-    canvas_draw_image(canvas, image, &src, &dst);
-    unsigned paper = RGBA(flat_page()) & 0xffffff;
-    /* A smoothstep leaves no ledge at the split. Coalesce matching columns. */
-    int start = 0;
-    unsigned alpha = 207;
-    for (int i = 1; i < HOME_SPLIT_W; ++i) {
-        unsigned f = (unsigned)i * 256 / (HOME_SPLIT_W - 1);
-        unsigned a = 207 - (207 * f * f * (768 - 2 * f) >> 24);
-        if (a == alpha) continue;
-        bar_rect(canvas, alpha << 24 | paper, start, 0, i - start, h);
-        start = i;
-        alpha = a;
-    }
-    stock_canvas_set_fill_color(canvas, saved);
-}
-
 /* Paint rounded corners against the actual cached background. Split bakes
- * the foreground into the cache, so use the adjacent column there. */
+ * the foreground into the cache, so use the columns beside it there, in step with the dither. */
 void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home) {
     int radius = r->w < 140 ? 10 : 13;
     if (r->w < 2 * radius || r->h < 2 * radius || !P(canvas, CANVAS_LCD)) return;
     unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     const unsigned *bg = image ? (const unsigned *)bitmap_lock_buffer_for_read(image) : 0;
     int stride = bg ? (int)bitmap_get_line_length(image) / 4 : 0;
-    int ox = home ? 0 : I(canvas, CANVAS_X), oy = I(canvas, CANVAS_Y);
+    int ox = !home ? I(canvas, CANVAS_X) : bg ? ((int *)image)[0] - (375 - HOME_SPLIT_W) : 0;
+    int oy = I(canvas, CANVAS_Y);
     unsigned paper = flat_page(), g = home ? 0 : np_ground();
     if (g && !bg) paper = RGBA(g & 0xffffff) & 0xffffff;
     const unsigned char *arc = cover_of(radius);
@@ -470,7 +449,8 @@ void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home) {
             for (int j = 0; j < radius; ++j) {
                 unsigned a = 255 - arc[i * radius + j];
                 if (!a) break;
-                int x = side + j * step, u = home ? side - step : ox + x, v = oy + y;
+                int x = side + j * step, v = oy + y;
+                int u = ox + x - (home ? step * 4 * (j / 4 + 1) : 0);
                 unsigned rgb = bg && stride > u && (unsigned)u < ((unsigned *)image)[0] &&
                                        (unsigned)v < ((unsigned *)image)[1]
                                    ? bg[v * stride + u] & 0xffffff
