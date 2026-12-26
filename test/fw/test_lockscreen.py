@@ -13,6 +13,8 @@ import art as tools_art  # tools/, which host puts on the path
 import ipod as tools_ipod
 from conftest import O, block, Config, channels_low_first, heap, rgba
 from conftest import channels_low_first as rgb
+from test_source import src_
+from test_station import stn
 
 WALLS = [b'q2pod:' + n for n in (b'aurora', b'sunrise', b'graphite', b'tide', b'ember', b'black')]
 AURORA, SUNRISE, GRAPHITE, TIDE, EMBER, BLACK = range(6)
@@ -1747,6 +1749,20 @@ def test_the_info_screen_repaints_when_the_song_pauses_plays_or_stops(fw, clock,
     assert tick(0) == RET_REPEAT and invalidated(fw) == []
     playing.status = now
     assert tick(0) == RET_REPEAT and invalidated(fw) == [lk(fw).img]
+
+
+@pytest.mark.parametrize('player', ['a station', 'a source'])
+def test_the_info_screen_repaints_when_a_station_or_a_source_plays_pauses_or_stops(fw, clock, st, player):
+    _, _, tick = ticking(fw, clock, st, 0)  # nothing in the player of its own
+    s = stn(fw) if player == 'a station' else src_(fw)
+    plays, pauses, stops = (dict(active=1, pid=4242), dict(pid=0), dict(active=0)) if player == 'a station' else (
+        dict(slot=1, playing=1), dict(playing=0, paused=1), dict(paused=0))
+    tick(0)
+    for n, change in enumerate((plays, pauses, stops), 1):
+        for field, value in change.items():
+            setattr(s, field, value)
+        for _ in range(2):  # at the next look, once
+            assert tick(0) == RET_REPEAT and invalidated(fw) == [lk(fw).img] * n
 
 
 @pytest.mark.parametrize('status', [2, 3])
