@@ -1184,7 +1184,8 @@ int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a p
 int title_gone(void *w, event_t *event); /* status_bar.c: forgets a title source that went */
 int bar_title_fits(widget_t *label);     /* label's text fits the bar's title box */
 int ipod_light(void);                    /* theme_engine.c: Light Mode */
-unsigned flat_page(void);    /* flat.c: the page's ground, 0xRRGGBB, 0 unless the flip is on */
+/* flat.c: the page's ground and text, 0xRRGGBB, black and white unless the flip is on */
+unsigned flat_page(void), flat_page_ink(void);
 unsigned unflip(unsigned v); /* theme_engine.c: the grey Light Mode's flip turns into v */
 int ipod_square_art(void);   /* navigation.c: Classic, and Modern under Square */
 /* card_rules.c: a card theme's rules for a page, on its window as it opens */
@@ -1231,6 +1232,10 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max);
 enum { HOME_MARK_DEFAULT, HOME_MARK_DOT, HOME_MARK_CHEVRON, HOME_MARK_NONE, HOME_MARK_PROMPT };
 int card_theme_home_mark(void);
 int card_theme_raised(void);
+int card_theme_glass(void);
+/* glass.c, shared with Split Home */
+void glass_menu(canvas_t *canvas, void *image, int y, int h);
+void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home);
 int card_theme_menu_backdrop(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);
@@ -1263,7 +1268,7 @@ void netupdate_poll(void);             /* power_poll: a newer release told on Ho
 const char *coverflow_sort_name(void); /* coverflow.c */
 void coverflow_home_layout(void);      /* coverflow_home.c: Home laid out for its HOME and rows */
 void ringnav_sort_key(char *s);        /* name_sort.c: a name made to sort without its article */
-void coverflow_sort_step(void), coverflow_refresh_art(void);
+void coverflow_sort_step(void), coverflow_refresh_art(void), coverflow_inks(void);
 void coverflow_card_away(void); /* coverflow.c: USB storage ends its art build */
 void coverflow_clean_end(void); /* coverflow_art.c: a clean end mid-build strikes no album */
 /* Playlists as Cover Flow: coverflow.c's covers of lists (p_deque_playlist), 0 when it has none,

@@ -515,6 +515,7 @@ unsigned flat_ink[2];
 void final_text(void *c, const char *face, const unsigned *s, const void *r, unsigned px, unsigned color) {}
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }
+unsigned flat_page_ink(void) { return light ? scheme()->ink : 0xffffff; }
 void *playing_blur(void) { return 0; }
 widget_t *bar_page(widget_t *top) { return top; }
 void bar_background_changed(void) { ++bar_repaints; }
@@ -539,6 +540,10 @@ int card_app_dir(char *dir, const char *id) { sprintf(dir, PEQ_ROOT "/mnt/mmc/.%
 int card_home; /* card_rules.c's: no card theme here */
 int card_theme_home_mark(void) { return 0; }
 int card_theme_menu_backdrop(void) { return 0; }
+int card_theme_glass(void) { return 0; }
+void text_ink(widget_t *w, unsigned color, int n) { assert(0); }
+void glass_menu(canvas_t *c, void *image, int y, int h) { assert(0); }
+void glass_art(canvas_t *c, void *image, const rect_t *r, int home) { assert(0); }
 void card_rules_home(void *list) {}
 unsigned card_rules_art(const char **cover, unsigned key) { return key; }
 const char *ipod_home_shortcut(void) { return "Rockbox"; }

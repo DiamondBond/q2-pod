@@ -67,16 +67,20 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
     }
     unsigned line = bitmap_get_line_length(*out) / 4;
     int light = ipod_light();
+    int glass = !lock && card_theme_glass();
     unsigned page = popup ? (light ? 0xf0f1f4 : 0x1c2228) : flat_page();
+    if (glass && popup) page = panel_color(QS_COL_BG, flat_page());
     /* Tint the grid before interpolation. Rounding a tint per row leaves bands. */
     for (int j = 0; !lock && j < gh; ++j) {
         int dim = popup ? 72 : (light ? 76 : 64) + 2 * j;
+        if (glass && !light) dim = popup ? 67 : 68 + 3 * j;
         int fade = shelf && j > 2 ? (j < 6 ? j - 2 : 4) : 0;
         for (int i = 0; i < gw; ++i)
             for (int c = 0; c < 3; ++c) {
                 unsigned paper = page >> (16 - 8 * c) & 255;
                 unsigned char *v = &grid[j * gw + i][c];
-                unsigned tint = (*v * (100 - dim) + (light || popup ? paper * dim : 0)) / 100;
+                unsigned tint =
+                    (*v * (100 - dim) + (light || popup || glass ? paper * dim : 0)) / 100;
                 *v = (unsigned char)((tint * (4 - fade) + paper * fade) / 4);
             }
     }
@@ -160,18 +164,28 @@ static int panel_gone(void *ctx, event_t *event) {
     return 0;
 }
 
+/* In screen coordinates. Quick Settings starts above the screen, so cache
+ * its landing area before the first moving frame covers the page. */
+void popup_capture(widget_t *w, canvas_t *canvas, const rect_t *r) {
+    if (owner || !pod_value(POD_BLUR) || !pod_value(POD_POPUP_BLUR)) return;
+    unsigned *fb = screen_pixels(canvas);
+    if (!fb || r->x < 0 || r->y < 0 || r->w < 1 || r->h < 1 || r->x > 375 - r->w ||
+        r->y > 320 - r->h || !widget_on(w, EVT_DESTROY, panel_gone, w))
+        return;
+    owner = w;
+    static const unsigned char bgra[] = { 2, 1, 0 };
+    cover_blur(&panel, (const unsigned char *)(fb + r->y * 375 + r->x), bgra, r->w, r->h, 375 * 4,
+               BLUR_POPUP);
+}
+
 int popup_blur(widget_t *w, canvas_t *canvas, const rect_t *r, int radius) {
     if (!pod_value(POD_BLUR) || !pod_value(POD_POPUP_BLUR)) return 0;
     if (!owner) {
-        unsigned *fb = screen_pixels(canvas);
-        int x = r->x + I(canvas, CANVAS_X), y = r->y + I(canvas, CANVAS_Y);
-        if (!fb || x < 0 || y < 0 || r->w < 2 * radius || r->h < 2 * radius || x + r->w > 375 ||
-            y + r->h > 320 || !widget_on(w, EVT_DESTROY, panel_gone, w))
-            return 0;
-        owner = w;
-        static const unsigned char bgra[] = { 2, 1, 0 };
-        cover_blur(&panel, (const unsigned char *)(fb + y * 375 + x), bgra, r->w, r->h, 375 * 4,
-                   BLUR_POPUP);
+        if (r->w < 2 * radius || r->h < 2 * radius) return 0;
+        rect_t screen = *r;
+        screen.x += I(canvas, CANVAS_X);
+        screen.y += I(canvas, CANVAS_Y);
+        popup_capture(w, canvas, &screen);
     }
     unsigned *b = panel;
     if (w != owner || !b || (int)b[0] != r->w || (int)b[1] != r->h) return 0;

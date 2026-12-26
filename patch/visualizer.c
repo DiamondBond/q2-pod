@@ -537,6 +537,9 @@ static void halo(vgcanvas_t *vg, canvas_t *canvas, unsigned tone) {
     vgcanvas_begin_path(vg);
     vgcanvas_arc(vg, cx, cy, art + 3, 0, TAU, 0);
     if (large) tone = ipod_light() ? 0x17181c : 0xffffff;
+    int glass = card_theme_glass();
+    if (glass) tone = mix(scheme()->tones[0], flat_page_ink(), 2, 3);
+    float spin = glass && pod_value(POD_REDUCE_MOTION) ? 0 : vz.spin;
     vgcanvas_set_stroke_color(vg, rgba(tone, large ? 0x99 : 0x50 + (unsigned)(0xaf * vz.bass)));
     vgcanvas_stroke(vg);
     vgcanvas_set_line_cap(vg, "round");
@@ -544,8 +547,7 @@ static void halo(vgcanvas_t *vg, canvas_t *canvas, unsigned tone) {
     for (int level = 0; level < 6; ++level) { /* a stroke per shade, its bars all in one path */
         vgcanvas_begin_path(vg);
         for (int i = 0; i < VIS_HALO; ++i) {
-            float v = bar(i < VIS_HALO / 2 ? i : VIS_HALO - 1 - i),
-                  a = vz.spin + TAU * i / VIS_HALO;
+            float v = bar(i < VIS_HALO / 2 ? i : VIS_HALO - 1 - i), a = spin + TAU * i / VIS_HALO;
             if ((v >= 1 ? 5 : (int)(v * 6)) != level) continue;
             float c = cosf(a), s = sinf(a);
             float len = 3 + v * (cy - r0 - 6);
@@ -824,6 +826,10 @@ void visualizer_attach(widget_t *win) {
     widget_set_name(vz.art, "vis_art");
     widget_set_sensitive(vz.art, 0);
     widget_set_visible(vz.art, 0, 0);
+    if (dots && card_theme_glass()) {
+        widget_set_prop_int(dots, "size", 5);
+        widget_set_prop_int(dots, "spacing", 12);
+    }
     if (dots) widget_set_prop_int(dots, "max", (int)widget_count_children(slide));
     widget_on(slide, EVT_VALUE_CHANGED, slid, 0);
     widget_on(win, EVT_DESTROY, gone, win);

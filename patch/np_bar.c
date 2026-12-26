@@ -16,6 +16,11 @@ static const int time_w[2][3] = { { NP_IPOD_TIME_W1, NP_IPOD_TIME_W2, NP_IPOD_TI
  * takes the rest, mirrored. */
 static int ipod_bar_x(int sec) {
     const int c = np_centred(), *w = time_w[c];
+    if (c && card_theme_glass()) {
+        /* The 16 px times keep their outer margins and the art's alignment
+         * for a short song. Longer times take space from both ends equally. */
+        return NP_CENT_BAR_X + (sec < 600 ? 0 : sec < 3600 ? 8 : 20);
+    }
     return bar_x0[c] - w[0] + w[sec < 600 ? 0 : sec < 3600 ? 1 : 2];
 }
 
@@ -25,9 +30,11 @@ static int ipod_bar_x(int sec) {
  * repaints where it was and where it goes, so the caller is outside a paint, which loses its
  * invalidates (#116). */
 void ipod_times(widget_t *elapsed, widget_t *remain, widget_t *bar, int sec) {
-    if (sec <= 0) return;
     const int c = np_centred();
+    int glass = c && card_theme_glass();
+    if (sec <= 0 && !glass) return;
     int x = ipod_bar_x(sec), tw = x - (bar_x0[c] - time_w[c][0]), bw = 375 - 2 * x;
+    if (glass) tw += 6;
     widget_t *w[] = { elapsed, remain, bar };
     const int to[3][2] = { { x - NP_IPOD_TIME_GAP - tw, tw },
                            { x + bw + NP_IPOD_TIME_GAP, tw },
@@ -319,6 +326,14 @@ void slider_fill(widget_t *slider, unsigned color) {
         widget_set_prop_int(slider, fill[i], (int)color);
     slider_knobless(slider);
 }
+/* Keep the native slider and all its events under a painted track. */
+void slider_clear(widget_t *slider) {
+    static const char *const track[] = { "style:normal:bg_color", "style:pressed:bg_color",
+                                         "style:over:bg_color", "style:focused:bg_color" };
+    slider_fill(slider, 0);
+    for (unsigned i = 0; i < sizeof track / sizeof *track; ++i)
+        widget_set_prop_int(slider, track[i], 0);
+}
 /* Keep even the thicker scrub inside a small slider. */
 static int track_height(int h) {
     if (card_rules_bar_moved()) {
@@ -331,7 +346,10 @@ static int track_height(int h) {
  * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */
 void np_fill(int scrub) {
     if (!st.np_slider) return;
-    slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));
+    if (card_theme_glass())
+        slider_clear(st.np_slider);
+    else
+        slider_fill(st.np_slider, scrub ? 0xffffffff : RGBA(accent_tone(TONE_LIGHT)));
     /* Minimal's fill is near white already: its scrub thickens the line to Classic's, as
      * Centred's does. */
     const theme_t *T = theme();
@@ -389,11 +407,17 @@ int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark) {
 /* Classic's progress bar over stock's plain one, centred in the slider as stock's, the scrub's cue
  * on it while a scrub runs; the times sit beside it (tools/ipod.py np_ipod). */
 void paint_scrubber(widget_t *w, canvas_t *canvas) {
-    if (!w || w != st.np_slider || st.np_open_layout != NP_IPOD || !P(canvas, CANVAS_LCD)) return;
+    if (!w || w != st.np_slider || !P(canvas, CANVAS_LCD)) return;
+    int glass = card_theme_glass();
+    if (!glass && st.np_open_layout != NP_IPOD) return;
     int bw = I(w, W_W), lo = widget_get_prop_int(w, "min", 0),
         n = widget_get_prop_int(w, "max", 100) - lo,
         v = clamp_step(0, n, widget_get_prop_int(w, "value", 0) - lo);
-    ipod_bar(canvas, 0, (I(w, W_H) - theme()->np_bar) / 2, bw, n > 0 ? bw * v / n : 0, st.scrub);
+    int part = n > 0 ? bw * v / n : 0;
+    if (glass)
+        glass_progress(w, canvas, part);
+    else
+        ipod_bar(canvas, 0, (I(w, W_H) - theme()->np_bar) / 2, bw, part, st.scrub);
 }
 
 /* The rows painter's bar (the volume panel, a card app's progress): the track's rows, then the
@@ -412,6 +436,16 @@ void paint_rows_bar(canvas_t *canvas, int x, int y, int w, int h, int fill_w) {
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
+/* Resolve the muted colour again when Auto changes the palette under an open page. */
+void np_centred_inks(void) {
+    if (!np_centred()) return;
+    unsigned ink = 0xff000000u | flat_quiet[ipod_light()];
+    widget_t *artist = widget_lookup(st.np_win, "scrlabel_artist", 1);
+    if (st.np_elapsed) text_ink(st.np_elapsed, ink, INK_BUTTON);
+    if (st.np_remain) text_ink(st.np_remain, ink, INK_BUTTON);
+    if (artist) text_ink(artist, ink, INK_BUTTON);
+}
+
 /* The Theme's progress bar over the asset's (Minimal's square 4px line): its np_bar, Modern's
  * NP_BAR_CLASSIC capsule or Classic's NP_BAR_IPOD (paint_scrubber draws it), Centred's
  * NP_BAR_MINIMAL line in every theme, and stock's play-state
@@ -429,6 +463,11 @@ void np_theme(void) {
         widget_set_prop_int(st.np_slider, radius[i], h / 2);
     if (st.np_slider) widget_set_prop_int(st.np_slider, "bar_size", h);
     if (glyph) widget_set_opacity(glyph, card_rules_art_hidden() ? 0 : T->np_state_op);
+    if (np_centred() && card_theme_glass()) {
+        if (st.np_elapsed) face_states(st.np_elapsed, "default", 16);
+        if (st.np_remain) face_states(st.np_remain, "default", 16);
+        np_centred_inks();
+    }
     /* Minimal: the album is paint_caps' capitals. */
     if (st.np_album) widget_set_opacity(st.np_album, T->np_album_op);
     np_marks_page(st.np_win); /* the flat look's marks, as the page opens or the theme changes */

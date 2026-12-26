@@ -28,7 +28,8 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw, raised, album_header;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock;
+    unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
+        glass;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -143,7 +144,15 @@ static int card_theme_parse(char *text, unsigned n) {
     const char *q = text ? whole(text, n) : 0;
     drop(0), ct.battery = st.card_page = 0;
     if (!q) return 0;
-    while (*q) {
+    for (const char *next = q; *next;) {
+        q = next;
+        while (*next && *next++ != '\n') {}
+        if (*q == 'b')
+            for (int m = 0; m < 4; ++m)
+                if (line(q, styles[m])) ct.battery = m + 1;
+        if (*q == 'm' && line(q, "material glass")) ct.glass = ct.raised = 1;
+        /* Classic keeps its own painters. Skip the colours and widget rules. */
+        if (!themes[st.theme].card_colors) continue;
         unsigned a = card_colour(q, "accent #"), b = card_colour(q, "color bg #");
         if (a) ct.accent = a;
         if (b) ct.bg = b;
@@ -154,8 +163,6 @@ static int card_theme_parse(char *text, unsigned n) {
             for (int k = 0; k < C_N; ++k)
                 if ((a = card_colour(q, cols[k]))) ct.col[k] = a;
         }
-        for (int m = 0; m < 4; ++m)
-            if (line(q, styles[m])) ct.battery = m + 1;
         ct.caps |= line(q, "caps bar") * CAPS_BAR | line(q, "caps home") * CAPS_HOME;
         if (line(q, "switch stock")) ct.stock_switch = 1;
         if (line(q, "list mark none")) ct.no_arrows = 1;
@@ -191,21 +198,18 @@ static int card_theme_parse(char *text, unsigned n) {
                 for (int k = 0; k < QS_COL_N; ++k)
                     if ((a = card_colour(q, panels[k]))) ct.panel_col[k] = a;
         }
-        if (themes[st.theme].card_colors) { /* Classic keeps only the battery style. */
-            if (line(q, "playing lock left"))
-                ct.playing = 1 + NP_IPOD;
-            else if (line(q, "playing lock centred"))
-                ct.playing = 1 + NP_CENTRED;
-            else if (line(q, "playing icons keep"))
-                ct.keep_icons = 1;
-            else if (line(q, "playing bar off"))
-                ct.bar_lock = NP_LEFT_FULL;
-            else if (line(q, "playing bar on"))
-                ct.bar_lock = NP_CENTRED_BAR;
-            else
-                card_rule_line(q);
-        }
-        while (*q && *q++ != '\n') {}
+        if (line(q, "playing lock left"))
+            ct.playing = 1 + NP_IPOD;
+        else if (line(q, "playing lock centred"))
+            ct.playing = 1 + NP_CENTRED;
+        else if (line(q, "playing icons keep"))
+            ct.keep_icons = 1;
+        else if (line(q, "playing bar off"))
+            ct.bar_lock = NP_LEFT_FULL;
+        else if (line(q, "playing bar on"))
+            ct.bar_lock = NP_CENTRED_BAR;
+        else
+            card_rule_line(q);
     }
     return 1;
 }
@@ -219,7 +223,7 @@ static void drop(int all) {
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
-    ct.raised = ct.album_header = 0;
+    ct.glass = ct.raised = ct.album_header = 0;
     if (all) {
         ct.battery = ct.store = alt_page = 0;
         theme_blur_load(0, 0);
@@ -379,9 +383,14 @@ void card_theme_accent_pick(int i) {
 /* Both palettes are fitted at startup, each in its own half of flat_ink and flat_quiet.
  * Changing the active half needs no file access or widget layout. */
 void card_theme_light(void) {
-    if (!alt_page) return;
-    st.card_page = 1 + (st.light == 2 ? st.light_day : st.light);
-    theme_pictures_pair(st.card_page == alt_page);
+    if (alt_page) {
+        st.card_page = 1 + (st.light == 2 ? st.light_day : st.light);
+        theme_pictures_pair(st.card_page == alt_page);
+    }
+    if (ct.glass && st.settings_read) {
+        np_centred_inks();
+        coverflow_inks();
+    }
 }
 
 /* Read the partner before the pick. The pick's parse clears all the widget, motion and slide
@@ -440,6 +449,9 @@ void card_theme_load(void) {
     if (b) load_pair(b, id);
     if (!b) b = read_all(CT_DST, CT_MAX, &n);
     int accepted = card_theme_parse(b, n); /* a missing copy clears the previous palette too */
+    /* A glass file offered as a Studio theme must not turn on any of
+     * Classic's blurs. Keep its saved switches and older files' defaults. */
+    if (ct.glass && !themes[st.theme].card_colors) accepted = 0;
     theme_blur_load(ct.store ? id : 0, accepted ? b : 0);
     free(b);
     if (!themes[st.theme].card_colors) drop(0); /* Classic: only a battery style */
@@ -636,6 +648,7 @@ int quick_style(void) {
     return ct.panel_style ? ct.panel_style - 1 : T->painter[PAINT_PAGES];
 }
 int card_theme_raised(void) { return ct.raised; }
+int card_theme_glass(void) { return ct.glass; }
 unsigned panel_color(int role, unsigned fallback) {
     unsigned c = palette()->panel_col[role];
     return c ? c & 0xffffff : fallback;

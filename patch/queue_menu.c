@@ -597,7 +597,10 @@ static void hold_open(widget_t *dialog, int n) {
     widget_set_visible(widget_lookup(nav, "img_return", 1), 0, 0);
     widget_move_resize(title, 12, (QM_HEAD - 33) / 2, BACK_W - 24, 33);
     if (flat) { /* the rows' size and ink: white, which Light Mode turns on the paper */
-        panel_font(title, 25, 1);
+        if (card_theme_glass() && script_face(FONT_BOLD, widget_get_text(title), -1, 0))
+            face_states(title, "bold", 22);
+        else
+            panel_font(title, 25, 1);
         widget_set_prop_int(title, "style:normal:text_color", (int)0xffffffffu);
     } else {
         panel_font(title, 31, 1);

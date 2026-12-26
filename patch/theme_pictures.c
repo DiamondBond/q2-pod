@@ -203,6 +203,8 @@ static void tp_draw(widget_t *w, canvas_t *canvas, int k, int centre) {
 /* ringnav_paint_bg, the flat status bar after its fill: bar.png, its alpha over the fill. */
 void theme_pictures_bar(widget_t *bar, canvas_t *canvas) {
     unsigned *image = bar_blur(0, st.np_win);
+    if (image && image[0] == 375 - HOME_SPLIT_W && card_theme_glass())
+        glass_menu(canvas, image, 0, I(bar, W_H));
     if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
     tp_draw(bar, canvas, PIC_BAR, 0);
 }
@@ -523,9 +525,10 @@ unsigned *theme_pictures_marks(void) { return pictures()[PIC_MARKS]; }
  * it then clears so the backdrop shows under its rows (Settings' pages, playlists and an album's
  * songs paint it black). */
 int theme_pictures_ground(void) {
-    if (!pictures()[PIC_BACKDROP] || !st.paint_w ||
+    if ((!pictures()[PIC_BACKDROP] && !card_theme_glass()) || !st.paint_w ||
         tk_strcmp(widget_get_type(st.paint_w), "list_view"))
         return 0;
     widget_t *win = window_of(st.paint_w);
+    if (card_theme_glass() && home_blur(win)) return 1;
     return tp_shown(win) && backdrop(win);
 }

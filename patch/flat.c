@@ -11,8 +11,9 @@ const unsigned flat_rest[2] = { 0x2c2c2e, 0xe9e9ec }, flat_ink0[2] = { 0xffffff,
                flat_quiet0[2] = { 0x98989d, 0x6e6e73 };
 unsigned flat_ink[2] __attribute__((section(".scratch"))),
     flat_quiet[2] __attribute__((section(".scratch")));
-/* A page's ground: the half's paper (a card theme's page), as the theme's lists have it */
+/* Without a card page the shared scheme holds the light half's colours even in the dark. */
 unsigned flat_page(void) { return ipod_paper() ? scheme()->paper : 0; }
+unsigned flat_page_ink(void) { return ipod_paper() ? scheme()->ink : 0xffffff; }
 /* What is on, final: the theme's selection bar, its middle row (paint_selection's SEL_BAR), so a
  * lit button matches the row that is chosen. A neutral accent's bar (Graphite's dark grey) is
  * about a button's grey at rest: it takes its red tone, the silver, as Classic's lit tiles do.
@@ -20,6 +21,7 @@ unsigned flat_page(void) { return ipod_paper() ? scheme()->paper : 0; }
  * theme's own scheme's blue (Classic Blue's), another accent's red tone. */
 unsigned flat_on(void) {
     const scheme_t *S = scheme();
+    if (card_theme_glass()) return S->tones[0];
     if (classic_pages() && theme()->schemes[accent()].label) return 0x207cde;
     return flip_if(ipod_light(), classic_pages() || neutral(S->tones[0])
                                      ? accent_tone(TONE_RED)
@@ -60,6 +62,12 @@ static void thumb_bar(canvas_t *canvas, const rect_t *r, int part, unsigned rest
     int pad = marks == BAR_PLAIN ? 13 : 40;
     rect_t track = { r->x + pad, r->y + 13, r->w - 2 * pad, 10 };
     int pos = part <= r->h ? 0 : (part - r->h) * track.w / (r->w - r->h);
+    if (card_theme_glass()) {
+        ++track.y;
+        track.h = 8;
+        glass_thumb(canvas, &track, pos, on);
+        return;
+    }
     round_fill(canvas, &track, rest, 5);
     inset_top(canvas, &track, 5, 0x50);
     if (pos >= 10) {
@@ -131,17 +139,27 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     if (!lcd || !cell[0] || !cell[1]) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     int light = ipod_light();
+    int question = card_theme_glass() ? widget_get_prop_int(w, "_question", 0) : 0;
     unsigned grey = form == FORM_TRAY ? CONFIRM_TRAY_REST : flat_rest[light];
     if (form == FORM_TRAY) {
         rect_t tray = { 38, 248, 299, 56 };
-        if (!popup_blur(w, canvas, &tray, 12)) flat_box(canvas, &tray, TOAST_RGBA, 12);
+        if (card_theme_glass())
+            glass_panel(w, canvas, &tray, 12);
+        else if (!popup_blur(w, canvas, &tray, 12))
+            flat_box(canvas, &tray, TOAST_RGBA, 12);
+    } else if (question) {
+        rect_t sheet = { 10, question - 20, 355, 326 - question };
+        bar_rect(canvas, 0xa0000000, 0, 0, 375, 320);
+        glass_panel(w, canvas, &sheet, 18);
     } else {
         bar_rect(canvas, RGBA(flat_page()), 0, BAR_ROWS, 375, 320 - BAR_ROWS);
         paint_bar(w, canvas); /* over Quick Settings nothing else draws it */
     }
     for (int k = 0; k < 2; ++k) {
         rect_t r = { I(cell[k], W_X), I(cell[k], W_Y), I(cell[k], W_W), I(cell[k], W_H) };
-        if (card_theme_raised())
+        if (card_theme_glass())
+            glass_button(canvas, &r, 18, grey, 0, 0);
+        else if (card_theme_raised())
             raised_button(canvas, &r, grey, 18);
         else
             round_fill(canvas, &r, grey, 18);
@@ -182,6 +200,13 @@ int raised_hold(widget_t *view) {
  * card, a pixel outside it, over whatever lies there). Final colours. */
 void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over, int blurred) {
     unsigned line = ipod_light() ? 0xd1d1d6 : 0x38383a, paper = flat_page();
+    if (card_theme_glass()) {
+        glass_frame(canvas, card, over, blurred);
+        if (!over)
+            scrub_row(canvas, ipod_light() ? 0x24000000 : 0x27ffffff, card->x + 14,
+                      card->y + head - 2, card->w - 28);
+        return;
+    }
     if (card_theme_raised()) {
         unsigned base = ipod_light() ? 0xf0f1f4 : 0x22272c;
         if (over)

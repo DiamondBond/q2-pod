@@ -753,6 +753,13 @@ int retitle(const void *unused) {
     return 0;
 }
 
+/* A card palette's ink is final. Refit both captions when its half changes. */
+void coverflow_inks(void) {
+    if (!cf.covers) return;
+    text_ink(cf.name, 0xff000000u | flat_page_ink(), 1);
+    text_ink(cf.artist, 0xff000000u | flat_quiet[ipod_light()], 1);
+}
+
 /* One child per album plus the cards (CARDS), moved by the wheel and by touch on the covers' view
  * (touch); the slide_menu itself takes no touch. With depth it spans the frame, so every step
  * repaints all of it, and its cfs.view_h square items with a negative spacer move one album per
@@ -796,10 +803,13 @@ static void covers(int dir) {
         cf.artist =
             text(cf.covers, CF_EDGE, cfs.text_y + cfs.artist_y, 375 - 2 * CF_EDGE, CF_ARTIST_H);
         widget_set_prop_int(cf.artist, "style:normal:font_size", cfs.artist_px);
-        widget_set_prop_int(cf.artist, "style:normal:text_color",
-                            !caption_bold() ? (int)CF_GREY
-                            : ipod_light()  ? (int)0xffffffffu /* the ink, as the album's */
-                                            : (int)CF_GREY_BOLD);
+        if (card_theme_glass())
+            coverflow_inks();
+        else
+            widget_set_prop_int(cf.artist, "style:normal:text_color",
+                                !caption_bold() ? (int)CF_GREY
+                                : ipod_light()  ? (int)0xffffffffu /* the ink, as the album's */
+                                                : (int)CF_GREY_BOLD);
         slide_menu_set_value(cf.slide, cf.album);
         widget_on(cf.slide, EVT_VALUE_CHANGED, changed, 0);
         tc.down = th.on = 0; /* a touch or thumb on the covers these replace */
