@@ -424,6 +424,7 @@ function appPanels() {
   const layout = () => {
     keepSection();
     catalogue.open = community.open = !compact.matches;
+    openLinkedEmulator();
   };
   catalogue.addEventListener('toggle', apps, { once: true });
   compact.addEventListener('change', layout);
@@ -558,13 +559,12 @@ window.addEventListener('hashchange', openLinkedSummary);
 // The emulator is another site's page: load it only when a reader opens the section, then keep it running.
 const emulator = $('#emulator');
 function openLinkedEmulator() {
-  if (location.hash === '#emulator') emulator.open = true;
+  if (location.hash === '#emulator') $('#community').open = emulator.open = true;
 }
 emulator.addEventListener('toggle', () => {
   const frame = $('#emulator iframe');
   if (emulator.open && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
 });
-openLinkedEmulator();
 window.addEventListener('hashchange', openLinkedEmulator);
 
 language().then((words) => {
