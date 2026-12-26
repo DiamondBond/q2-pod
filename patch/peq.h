@@ -1231,6 +1231,10 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max);
 enum { HOME_MARK_DEFAULT, HOME_MARK_DOT, HOME_MARK_CHEVRON, HOME_MARK_NONE, HOME_MARK_PROMPT };
 int card_theme_home_mark(void);
 int card_theme_raised(void);
+int card_theme_glass(void);
+/* glass.c, shared with Split Home */
+void glass_menu(canvas_t *canvas, void *image, int y, int h);
+void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home);
 int card_theme_menu_backdrop(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);

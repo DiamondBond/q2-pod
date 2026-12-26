@@ -393,6 +393,12 @@ static int home_tex(const char *url) {
     }
     if (home.blur) bitmap_destroy(home.blur);
     home.blur = 0;
+    /* With Blur off or the cache unavailable, keep the native image on
+     * solid paper. A zoom texture would cost more than the failed cache. */
+    if (card_theme_glass()) {
+        widget_unload_image(home.art, bitmap);
+        return 0;
+    }
     if (!home.frame) home.frame = opaque_frame(HOME_PW, client_h(), 1);
     if (home.frame && format < 4 && cover_rows_fit(w, h, stride, 8192) && aw <= DRIFT_TEXELS / ah) {
         free(home.tex);
@@ -470,9 +476,16 @@ static void home_render(unsigned *d, int pitch, int u, int v) {
 
 /* The pan's frame over the art (its image is empty), rendered again only once the pan moved. */
 static void home_paint(canvas_t *canvas) {
-    if (home.blur) {
-        int y = HOME_COVER_Y + HOME_COVER + 12 - (320 - client_h());
-        blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
+    if (home.blur || card_theme_glass()) {
+        int x = home.blur ? HOME_COVER_X : 0;
+        int top = home.blur ? HOME_COVER_Y - (320 - client_h()) : 0;
+        int y = top + HOME_COVER + 12;
+        if (home.blur) blur_draw(canvas, home.blur, 0, 320 - client_h(), HOME_PW, client_h());
+        int glass = card_theme_glass();
+        if (glass && !ipod_square_art()) {
+            rect_t art = { x, top, HOME_COVER, HOME_COVER };
+            glass_art(canvas, home.blur, &art, 1);
+        }
         unsigned pos, n;
         void *track = queue_now(&pos, &n);
         for (int i = 0; i < 2; ++i) {
@@ -488,9 +501,11 @@ static void home_paint(canvas_t *canvas) {
                 width = (int)canvas_measure_text(canvas, text, len);
             }
             text[len] = 0;
-            int box[4] = { HOME_COVER_X, y + 23 * i, width, 24 };
-            final_text(canvas, face, text, box, (unsigned)px,
-                       (i ? 0xd0000000u : 0xff000000u) | (ipod_light() ? 0x111215 : 0xffffff));
+            int box[4] = { x, y + 23 * i, width, 24 };
+            unsigned ink =
+                glass ? 0xff000000u | (i ? flat_quiet[ipod_light()] : scheme()->ink)
+                      : (i ? 0xd0000000u : 0xff000000u) | (ipod_light() ? 0x111215 : 0xffffff);
+            final_text(canvas, face, text, box, (unsigned)px, ink);
         }
         return;
     }
@@ -889,14 +904,19 @@ static int pane_app(canvas_t *canvas, int x, int y, const char *id) {
 void home_pane_paint(canvas_t *canvas, int x, int y, int w, int h) {
     const theme_t *T = theme();
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR), bitmap[64]; /* bitmap_t */
-    paint_stops(canvas, x, y, w, h, &T->home_pane[ipod_light()]);
+    int glass = card_theme_glass();
+    if (glass) {
+        stock_canvas_set_fill_color(canvas, RGBA(flat_page()));
+        canvas_fill_rect(canvas, x, y, w, h);
+    } else
+        paint_stops(canvas, x, y, w, h, &T->home_pane[ipod_light()]);
     /* the light: a band per alpha, as eight bits can tell no finer */
-    for (int a = T->pane_light_a, n = a; a > 0; --a) {
+    for (int a = glass ? 0 : T->pane_light_a, n = a; a > 0; --a) {
         int x0 = w * (n - a) / n;
         stock_canvas_set_fill_color(canvas, 0xffffffu | (unsigned)a << 24);
         canvas_fill_rect(canvas, x + x0, y, w * (n - a + 1) / n - x0, h);
     }
-    pane_shadow(canvas, x, y, h);
+    if (!glass) pane_shadow(canvas, x, y, h);
     if (home.kind == PANE_SERVICE) {
         pane_service(canvas, x, y);
         stock_canvas_set_fill_color(canvas, fill);
@@ -913,6 +933,10 @@ void home_pane_paint(canvas_t *canvas, int x, int y, int w, int h) {
             dst[4] = { x + (note ? T->pane_note_x : T->pane_icon_x),
                        y + (note ? T->pane_note_y : T->pane_icon_y), src[2], src[3] };
         canvas_draw_image(canvas, bitmap, src, dst);
+        if (note && glass) {
+            stock_canvas_set_fill_color(canvas, 0x60000000u | (RGBA(flat_page()) & 0xffffff));
+            canvas_fill_rect(canvas, dst[0], dst[1], dst[2], dst[3]);
+        }
     }
     char t[80]; /* "%u Services" in any language */
     if (pane_caption(t, sizeof t) > 0) {
@@ -1155,7 +1179,9 @@ void coverflow_home_art(widget_t *top) {
         image_base_set_image(home.art, ""); /* home_paint draws it */
     } else {
         int shown = pans == 0 && image_show(home.art, src, size);
-        if (!shown && theme()->home_pane[ipod_light()].n) {
+        if (shown && card_theme_glass())
+            fw = fh = HOME_COVER;
+        else if (!shown && (theme()->home_pane[ipod_light()].n || card_theme_glass())) {
             image_base_set_image(home.art, ""); /* home_pane_paint draws it, the whole panel */
             home.pane = 1;
         } else {
@@ -1166,7 +1192,9 @@ void coverflow_home_art(widget_t *top) {
             home_fit(size[0], size[1], &fw, &fh);
         }
     }
-    widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, (ch - fh) / 2, fw, fh);
+    int y =
+        card_theme_glass() && !home.pane && !home.blur ? HOME_COVER_Y - (320 - ch) : (ch - fh) / 2;
+    widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, y, fw, fh);
     rearm(&home.repaint, home_repaint, 0);
     return;
 retained:
@@ -1179,12 +1207,15 @@ retained:
  * origin is the widget's) before stock draws it, and ringnav_paint puts the old clip back after its
  * children, the pan's frame painted inside it first. */
 void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin) {
+    /* Paint the whole pane, including any space below a short menu. */
+    if (begin && w && w == home.win && card_theme_glass() && home_blur(w))
+        glass_menu(canvas, home.blur, 320 - client_h(), client_h());
     if (!w ||
         (w != home.art && w != home.list && w != home.sets && w != home.lib && w != home.stream))
         return;
     if (!begin) {
         int covers = pane_covers();
-        if (w == home.art && covers && home.tw) home_paint(canvas);
+        if (w == home.art && covers && (home.tw || card_theme_glass())) home_paint(canvas);
         /* The art's box is the image's fit, so the panel's edge and rows are measured from it. */
         else if (w == home.art && !covers)
             home_pane_paint(canvas, HOME_SPLIT_W - I(w, W_X), -I(w, W_Y), HOME_PW, client_h());

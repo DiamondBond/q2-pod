@@ -417,6 +417,8 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
     /* An icons_badge_ink theme's codec badges (Classic's monochrome marks) in the half's ink:
      * every pixel that colour, alpha kept, final. */
     int mark = pale_chevron(sc, name, format);
+    if (format < 4 && name && card_theme_glass() && !tk_strcmp(name, "list_into"))
+        mark = (int)mix(sc->paper, flat_quiet[ipod_light()], 7, 10);
     if (format < 4 && s && !*s && T->icons_badge_ink)
         if (codec_badge(name)) mark = (int)sc->ink;
     unsigned char *one = mark >= 0 ? bitmap_lock_buffer_for_write(bitmap) : (void *)0;
@@ -453,5 +455,7 @@ int ringnav_image_add(void *manager, const char *name, void *bitmap) {
      * size. */
     if (T->art_placeholder && s && !*s && format < 4 && named_in("list_folder\0list_song\0", name))
         shrink_centred(bitmap, T->art_placeholder, at[format][3]);
+    if (card_theme_glass() && s && !*s && format < 4 && named_in("switch_on\0switch_off\0", name))
+        glass_switch(bitmap, at[format][3], !tk_strcmp(name, "switch_on"));
     return stock_image_trampoline(manager, name, bitmap);
 }

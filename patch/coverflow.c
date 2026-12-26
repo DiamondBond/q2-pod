@@ -800,6 +800,10 @@ static void covers(int dir) {
                             !caption_bold() ? (int)CF_GREY
                             : ipod_light()  ? (int)0xffffffffu /* the ink, as the album's */
                                             : (int)CF_GREY_BOLD);
+        if (card_theme_glass() && !ipod_light()) {
+            widget_set_prop_int(cf.name, "style:normal:text_color", (int)RGBA(scheme()->ink));
+            widget_set_prop_int(cf.artist, "style:normal:text_color", (int)RGBA(flat_quiet[0]));
+        }
         slide_menu_set_value(cf.slide, cf.album);
         widget_on(cf.slide, EVT_VALUE_CHANGED, changed, 0);
         tc.down = th.on = 0; /* a touch or thumb on the covers these replace */

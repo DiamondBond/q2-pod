@@ -1,0 +1,320 @@
+"""The optional glass material, exercised on real list, slider and touch paints."""
+import ctypes as C
+import struct
+
+import pytest
+
+from conftest import O, pod_value, rgba
+from test_card_theme import DST, INDEX, card, parse, start, theme_file  # noqa: F401 (fixture)
+from test_coverflow import Bitmaps, screen_pixels
+from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, world  # noqa: F401 (fixtures)
+from test_nav_painters import g
+from test_nav_playing import KEY_NEXT, STOP, Now, State, Ui, clock, press, scrub
+from test_reduce_motion import switch
+from test_theme_motion import Np, PAUSED, Rows
+from test_theme_pictures import picked
+
+
+GLASS = (b'controls raised', b'material glass', b'corners 13 6 1', b'accent #3988FF',
+         b'accent #3988FF Blue', b'color bg #090B10', b'color text #F7F9FF')
+
+
+@pytest.mark.parametrize('nl', [b'\n', b'\r\n'])
+def test_material_is_a_whole_line_and_reset_with_the_file(fw, nl):
+    raised = fw.fn('card_theme_raised', C.c_int)
+    glass = fw.fn('card_theme_glass', C.c_int)
+    for line in [b'controls raised', b'material glass extra', b'material Glass', b'material  glass', b'material glass ']:
+        assert parse(fw, theme_file(b'material glass', nl=nl))
+        assert glass() and raised()
+        assert parse(fw, theme_file(line, nl=nl))
+        assert not glass() and raised() == (line == b'controls raised')
+
+
+@pytest.mark.parametrize('theme', ['classic-light', 'classic-modern'])
+@pytest.mark.parametrize('lines, saved, expected', [
+    (GLASS, None, (0, 0, 0)), (GLASS, 5, (1, 0, 1)), ((b'controls raised',), None, (1, 1, 1))])
+def test_classic_discards_the_material(fw, card, theme, lines, saved, expected):
+    card.files[DST] = theme_file(*lines, b'blur on', b'popup blur on', b'coverflow blur on')
+    config = {} if saved is None else {f'BLUR_{INDEX[theme]}_': saved}
+    start(fw, THEME=INDEX[theme], **config)
+    assert not fw.fn('card_theme_glass', C.c_int)()
+    assert not fw.fn('card_theme_raised', C.c_int)()
+    assert tuple(pod_value(fw, k) for k in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')) == expected
+
+
+@pytest.mark.parametrize('nl', [b'\n', b'\r\n'])
+@pytest.mark.parametrize('saved, expected', [(None, (1, 0, 1)), (0, (0, 0, 0)), (2, (0, 1, 0))])
+def test_blur_defaults_keep_the_last_line_unless_saved(fw, card, nl, saved, expected):
+    card.files[DST] = theme_file(*GLASS, b'blur off', b'coverflow blur on', b'popup blur on',
+                                 b'blur on', b'coverflow blur on extra', nl=nl)
+    start(fw, **({} if saved is None else {'BLUR_0_': saved}))
+    assert tuple(pod_value(fw, k) for k in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')) == expected
+
+
+@pytest.mark.parametrize('on', [False, True])
+@pytest.mark.parametrize('fmt', [1, 2, 3, 4])
+@pytest.mark.parametrize('flags', [0, O['BITMAP_PREMULTI']])
+def test_compact_switch_has_a_round_thumb_in_the_same_image_box(fw, card, bitmaps, on, fmt, flags):
+    picked(fw, card, {}, lines=GLASS)
+    name = b'switch_on' if on else b'switch_off'
+    track = px(0xFF1448 if on else 0x777777)
+    swatch = bitmaps(fw, [[track]], fmt=fmt, flags=flags)
+    image_add(fw, name, swatch)  # the accent mapping alone, outside the 50 px box
+    bm = bitmaps(fw, fill(50, 50, track), fmt=fmt, flags=flags | 1)
+    image_add(fw, name, bm)
+    assert bm.flags == flags and bm.padding() == {b'\x5a' * 8}
+    rows = bm.rows()
+    assert rows == rows[::-1] and rows[25][12 if on else 37] == swatch.get(0, 0)
+    assert sum(bool(p[3]) for p in rows[25]) == 40
+    assert sum(bool(row[25][3]) for row in rows) == 20
+    cx = 35 if on else 15
+    assert rows[24][cx] == px(0xffffff)
+    assert rows[24][cx - 8:cx + 8] == [row[cx] for row in rows[17:33]]
+    if flags:
+        assert all(max(p[:3]) <= p[3] for row in rows for p in row)
+
+
+def bounds(canvas):
+    """Outside bounds of the visible paint calls, independent of the corner implementation."""
+    rects = [(x, y, x + w, y + h) for x, y, w, h, c in canvas.fills if c >> 24]
+    return tuple(f(col) for f, col in zip((min, min, max, max), zip(*rects)))
+
+
+def highlight(rows, at):
+    rows.canvas.fills.clear()
+    rows.paint(at)
+    return bounds(rows.canvas)
+
+
+def test_wheel_retargets_the_visible_pill_without_queuing_or_moving_rows(fw, card, st):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=1)
+    assert not rows.ours()
+    assert highlight(rows, 2) == (6, 49, 369, 95)
+    assert rows.fire(55) == 8
+    assert rows.invalid[-1] == (rows.win.addr, (6, 49 + 26, 363, 94))
+    assert highlight(rows, 2) == (6, 85, 369, 131)
+    assert highlight(rows, 0) == (6, 85, 369, 131)
+    assert rows.fire(55) == 8 and highlight(rows, 0) == (6, 22, 369, 68)
+    assert rows.fire(55) == 7 and highlight(rows, 0) == (6, 1, 369, 47)
+    assert len(rows.ours()) == 1
+
+
+@pytest.mark.parametrize('case', ['dark', 'hidden', 'touch', 'reduce'])
+def test_decorative_motion_stops_and_next_paint_lands(fw, card, st, case):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=1)
+    highlight(rows, 3)
+    rows.invalid.clear()
+    if case == 'dark':
+        g(fw, 'g_backlight_status', 0)
+    elif case == 'hidden':
+        rows.page('another')
+    elif case == 'touch':
+        st('touch_mode').value = 1
+    else:
+        switch(fw, 1)
+    assert rows.fire(20) == 7
+    if case == 'reduce':
+        assert rows.invalid == [(rows.win.addr, (6, 75, 363, 142))]
+    else:
+        assert not rows.invalid
+    if case == 'dark':
+        assert not highlight(rows, 3)
+        g(fw, 'g_backlight_status', 1)
+    if case == 'touch':
+        st('touch_mode').value = 0
+    if case != 'hidden':
+        assert highlight(rows, 3) == (6, 145, 369, 191)
+
+
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_reduce_motion_selects_immediately(fw, card, st, rounded):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=rounded, REDUCEMOTION=1)
+    assert highlight(rows, 3) == ((6, 145, 369, 191) if rounded else (0, 144, 375, 192))
+    assert not rows.ours()
+
+
+@pytest.mark.parametrize('reduced', [0, 1])
+def test_press_compresses_the_surface_and_settles_on_the_same_timer(fw, card, st, reduced):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=1, REDUCEMOTION=reduced)
+    paint = fw.fn('navigation__pressed_pill', C.c_int, C.c_void_p, C.c_void_p)
+    button = rows.rows[1]
+    row = button.parent
+
+    def press(state):
+        rows.canvas.fills.clear()
+        button.props.update(style='s_btn_listitem', state_for_style=state)
+        paint(row.addr, rows.canvas.p)
+        return bounds(rows.canvas)
+
+    if reduced:
+        assert press('pressed') == (6, 1, 369, 47)
+        assert not press('normal') and not rows.ours()
+        return
+    assert press('pressed') == (8, 2, 367, 46)
+    assert press('normal') == (8, 2, 367, 46)
+    peak = max(c >> 24 for *_, c in rows.canvas.fills)
+    assert rows.fire(70) == 8 and press('normal') == (7, 1, 368, 47)
+    assert 0 < max(c >> 24 for *_, c in rows.canvas.fills) < peak
+    assert rows.fire(70) == 7 and not press('normal')
+    assert len(rows.ours()) == 1
+
+
+@pytest.mark.parametrize('name, label, icon', [
+    ('key:backspace', None, 'keyboard_del'), ('space', None, 'keyboard_space'),
+    ('action', 'Done', 'keyboard_enter'), ('page:lower_full', None, 'keyboard_upper'),
+    ('page:upper', None, 'keyboard_lower'), ('page:lower', 'abc', None), ('opt:abc', 'abc', None)])
+def test_wheel_key_keeps_the_glyph_over_the_tint(fw, card, world, name, label, icon):
+    picked(fw, card, {}, lines=GLASS)
+    win = world.window('keyboard')
+    key = world.add(win, name, 'button', box=(0, 0, 87, 60), text=label)
+    fw.var('kb_focus', C.c_void_p).value = key
+    canvas = Canvas(fw)
+    assert paint_bg(fw, key, canvas, stock=5) == 5
+    assert canvas.fill == 0xff123456 and bounds(canvas) == (0, 0, 87, 60)
+    assert canvas.arts == ([(icon, (18, 5, 20, 10))] if icon else [])
+
+
+def test_one_timer_speeds_up_for_release_then_returns_to_the_pulse(fw, card, st, world):
+    np = Np(fw, card, st, world, GLASS, files={}, first=False)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, 338, 30), value=50)
+    st('np_slider', C.c_void_p).value = slider
+    fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)(slider, np.canvas.p)
+    first, = np.timers()
+    button = world.add(np.win, 'play', 'button')
+    pressure = fw.fn('glass_pressure', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    box = (C.c_int * 4)(12, 15, 50, 50)
+    assert pressure(button, np.canvas.p, box, 1) == 256
+    assert pressure(button, np.canvas.p, box, 0) == 256
+    assert world.removed == [first]
+    assert np.fire(120) == 8
+    assert np.fire(20) == 7
+    assert [world.timers[t - 1][2] for t in np.timers()] == [80, 20, 80]
+    assert np.fire(80) == 8
+
+
+@pytest.mark.parametrize('centred', [0, 1])
+def test_playing_pulses_only_the_head_and_pause_stops_it(fw, card, st, world, centred):
+    np = Np(fw, card, st, world, GLASS, files={}, first=False, NPCENTRED=centred)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, 338, 30), value=50, max=100)
+    st('np_slider', C.c_void_p).value = slider
+    paint = fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)
+    struct.pack_into('<ii', np.canvas.raw, 0, 18, 266)
+    np.clock.now = 28000
+
+    def frame():
+        np.canvas.fills.clear()
+        paint(slider, np.canvas.p)
+        assert np.canvas.fill == 0xff123456
+        return list(np.canvas.fills)
+
+    dark = frame()
+    assert len(np.timers()) == 1
+    assert world.timers[np.timers()[0] - 1][2] == 80
+    world.invalid.clear()
+    assert np.fire(80) == 8 and world.invalid == [(np.win, (177, 245, 20, 20))]
+    np.clock.now += 1320
+    bright = frame()
+    assert dark != bright and len(np.timers()) == 1
+    assert all(159 <= x and x + w <= 179 and 5 <= y and y + h <= 25
+               for x, y, w, h, _ in set(bright) ^ set(dark))
+    np.clock.now += 1400
+    assert frame() == dark
+    np.player.status = PAUSED
+    assert np.fire(80) == 7 and frame() == dark and len(np.timers()) == 1
+
+
+@pytest.mark.parametrize('case', ['dark', 'covered', 'hidden', 'lyrics', 'reduce', 'gone'])
+def test_no_playback_timer_under_another_page_or_while_hidden(fw, card, st, world, case):
+    np = Np(fw, card, st, world, GLASS, files={}, first=False)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, 338, 30), value=50)
+    st('np_slider', C.c_void_p).value = slider
+    paint = fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)
+    paint(slider, np.canvas.p)
+    assert np.timers()
+    if case == 'dark':
+        g(fw, 'g_backlight_status', 0)
+    elif case == 'covered':
+        world.window('volume_dialog')
+    elif case == 'hidden':
+        world[slider].visible = 0
+    elif case == 'lyrics':
+        st('np_full').value = 1
+    elif case == 'reduce':
+        switch(fw, 1)
+    else:
+        st('np_win', C.c_void_p).value = None
+        st('np_slider', C.c_void_p).value = None
+    world.invalid.clear()
+    assert np.fire(80) == 7
+    assert len(world.invalid) == (case == 'reduce')
+
+
+@pytest.mark.parametrize('scrubbing', [0, 1])
+@pytest.mark.parametrize('size', [(1, 1), (4, 9), (20, 19), (20, 20), (339, 22)])
+def test_track_and_glow_stay_in_the_seek_box_at_both_ends(fw, card, st, world, size, scrubbing):
+    np = Np(fw, card, st, world, GLASS, files={}, first=False, REDUCEMOTION=1)
+    width, height = size
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, width, height), max=100)
+    st('np_slider', C.c_void_p).value = slider
+    st('scrub').value = scrubbing
+    paint = fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)
+    for value in (-1, 50, 101):
+        world[slider].props['value'] = value
+        np.canvas.fills.clear()
+        paint(slider, np.canvas.p)
+        assert np.canvas.fills and not np.timers()
+        assert all(0 <= x < x + w <= width and 0 <= y < y + h <= height
+                   for x, y, w, h, _ in np.canvas.fills)
+
+
+@pytest.mark.parametrize('centred', [0, 1])
+@pytest.mark.parametrize('status', [2, PAUSED])
+def test_glass_keeps_the_wheel_seek_and_the_native_slider(fw, card, mcl, scratch, centred, status):
+    state, ui = State(fw, scratch), Ui(fw)
+    picked(fw, card, {}, lines=GLASS, NPCENTRED=centred)
+    now = Now(fw, ui, mcl, state, sec=51, total=4220, status=status, layout='beside' if centred else 'below')
+    assert fw.fn('np_centred', C.c_int)() == centred
+    if centred:
+        assert ui.box(now.slider) == (103, 245, 169, 20)
+        assert ui.box(now.remain)[2] == ui.box(now.elapsed)[2] == 54
+        assert ui.prop(now.remain, b'style:normal:font_size') == 16
+    assert now.fill() == 0
+    scrub(now)
+    ui.now += 300
+    assert now.key(KEY_NEXT) == STOP
+    target = now.sec + O['SCRUB_STEP']
+    assert now.value() == target and ui.text(now.elapsed) == clock(target)
+    assert ui.text(now.remain) == '-' + clock(now.total - target)
+    assert not now.seeks() and now.fill() == 0
+    press(now, ui.now + 1000)
+    assert now.seeks() == ([target] if status == 2 else [('paused', target)])
+    assert not state.scrub and now.fill() == 0
+
+
+@pytest.mark.parametrize('case', ['cached', 'no blur', 'no popup', 'low memory', 'allocation failed'])
+def test_glass_panel_caches_only_its_own_area_or_uses_opaque_paper(fw, card, case):
+    lines = GLASS + (b'panel bg #141923',)
+    if case != 'no blur':
+        lines += (b'blur on',)
+    if case != 'no popup':
+        lines += (b'popup blur on',)
+    picked(fw, card, {}, lines=lines)
+    card.files['/proc/meminfo'] = b'MemAvailable: ' + (b'12000' if case == 'low memory' else b'64000') + b' kB\n'
+    bitmaps, canvas = Bitmaps(fw, create=case != 'allocation failed'), Canvas(fw)
+    fb = screen_pixels(canvas)
+    fw.mock('widget_on', lambda *_: 1)
+    panel = fw.fn('glass_panel', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    box = (C.c_int * 4)(9, 16, 357, 288)
+    for _ in range(2):
+        panel(1, canvas.p, box, 21)
+    assert not any(fb)
+    paper = (9, 37, 357, 246, rgba(0x141923))
+    if case == 'cached':
+        assert paper not in canvas.fills and canvas.arts
+        assert len(bitmaps.made) == 1 and tuple(bitmaps.made[0][0][:3]) == (357, 288, 357 * 4)
+        fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
+        assert len(fw.calls('bitmap_destroy')) == 1
+    else:
+        assert not bitmaps.made and not canvas.arts
+        assert canvas.fills.count(paper) == 2
+        assert len(fw.calls('bitmap_create_ex')) == (case == 'allocation failed')

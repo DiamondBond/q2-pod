@@ -1611,7 +1611,9 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
                                 : 0);
             int cy = home ? st.sel_y : r.y + r.h / 2;
             if (home && card_theme_raised() && ipod_home() != 1) cx -= 5;
-            if (mc) {
+            if (card_theme_glass())
+                glass_chevron(canvas, cx, cy, st.sel_w == w && i == st.sel_row, mc);
+            else if (mc) {
                 unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
                 for (int k = -5; k <= 5; ++k) {
                     int d = k < 0 ? -k : k;
@@ -1747,7 +1749,12 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
         coverflow_slant(w, canvas, scheme()->paper & 255);
         return;
     }
-    if (ipod_square_art() || (w == st.np_cover && theme_cover_square())) return;
+    if (ipod_square_art()) return;
+    if (w == st.np_cover && card_theme_glass() && (playing_blur() || !theme_cover_square())) {
+        glass_art(canvas, playing_blur(), &(rect_t){ 0, 0, I(w, W_W), I(w, W_H) }, 0);
+        return;
+    }
+    if (w == st.np_cover && theme_cover_square()) return;
     int x = 0, y0 = 0;
     if (w == st.bc[2]) {
         w = widget_lookup(w, "img_bigcover", 1);
@@ -1912,7 +1919,9 @@ static void paint_caps(widget_t *w, canvas_t *canvas) {
 static void paint_confirm_cell(canvas_t *canvas, widget_t *w, int form, int i) {
     widget_t *e = g_menu.at[i];
     rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
-    if (flat_dialogs())
+    if (flat_dialogs() && card_theme_glass())
+        glass_selection(w, canvas, &cell, 18, 0);
+    else if (flat_dialogs())
         confirm_lit(canvas, &cell);
     else if (form == FORM_TRAY) {
         /* The tray's lit cell: an outer ring. */
@@ -2060,7 +2069,9 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (speed) st.sel_accent = speed;
         rect_t bar = r;
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
-        if (raised_hold(w)) {
+        if (card_theme_glass()) {
+            glass_selection(w, canvas, &bar, pill, pressed);
+        } else if (raised_hold(w)) {
             st.sel_accent = g_menu.at[i];
             st.sel_raised = 1;
             raised_button(canvas, &bar, ipod_light() ? 0x25272b : 0xf4f5f7, pill);
@@ -2085,7 +2096,9 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         rect_t card = { r.x + in, r.y + vertical, r.w - 2 * in, r.h - 2 * vertical };
         int radius = !corners ? 0 : tile ? SEL_RADIUS : sel_shape(g_menu.at[i], &card);
         unsigned color = S->flags & SCHEME_CARD ? S->fill : S->tones[0];
-        if (S->flags & SCHEME_CUSTOM)
+        if (card_theme_glass())
+            glass_selection(w, canvas, &card, radius, pressed);
+        else if (S->flags & SCHEME_CUSTOM)
             custom_selection(canvas, S, &card, radius, pressed);
         else
             fill_box(canvas, &card, RGBA(pressed ? mix(color, 0, 1, 5) : color), radius);
@@ -2354,7 +2367,7 @@ int ringnav_paint(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
     }
     edit_paint(w, canvas);
-    if (w && w == kb_focus) kb_wheel_paint(w, canvas);
+    if (w && w == kb_focus && !card_theme_glass()) kb_wheel_paint(w, canvas);
     rate_fill_paint(w, canvas);
     if (w && w == accent_editor) accent_preview(canvas);
     if (theme_view && w && P(w, W_PARENT) == theme_view) accent_paint(w, canvas);
@@ -2824,17 +2837,22 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
     if (!w) return 0;
     if (!is_row(w)) {
         widget_t *row = P(w, W_PARENT);
-        if (!is_row(row) || !pressed_row(w)) return 0;
+        if (!is_row(row)) return 0;
+        int down = pressed_row(w);
+        if (!down && !glass_contact(w)) return 0;
         if (!tile_in(w, row)) /* the row drew it: skip its button's box */
-            return touch_target(row) == w && I(row, W_W) > 2 * SEL_INSET + I(row, W_H);
+            return down && touch_target(row) == w && I(row, W_W) > 2 * SEL_INSET + I(row, W_H);
         rect_t card = { TILE_INSET, TILE_INSET, I(w, W_W) - 2 * TILE_INSET,
                         I(w, W_H) - 2 * TILE_INSET };
+        if (card_theme_glass())
+            return glass_touch(w, canvas, &card, setting(SETTING_ROUNDED) ? SEL_RADIUS : 0, down);
         fill_box(canvas, &card, PRESS_GREY, setting(SETTING_ROUNDED) ? SEL_RADIUS : 0);
         return 1;
     }
     widget_t *b = touch_target(w);
+    int down = pressed_row(b);
     /* childless: not a row but a page, such as Now Playing's visualizer; a tile draws its own */
-    if (!pressed_row(b) || tile_in(b, w) || !widget_count_children(w) ||
+    if ((!down && !glass_contact(w)) || tile_in(b, w) || !widget_count_children(w) ||
         I(w, W_W) <= 2 * SEL_INSET + I(w, W_H)) {
         if (w == st.press_row) {
             st.press_row = (void *)0;
@@ -2842,9 +2860,16 @@ static int pressed_pill(widget_t *w, canvas_t *canvas) {
         }
         return 0;
     }
-    st.press_row = w;
     rect_t pill = { 0, 0, I(w, W_W), I(w, W_H) };
-    fill_box(canvas, &pill, PRESS_GREY, setting(SETTING_ROUNDED) ? sel_shape(b, &pill) : 0);
+    int radius = setting(SETTING_ROUNDED) ? sel_shape(b, &pill) : 0;
+    if (card_theme_glass()) {
+        /* With no release animation, press_repaint still clears the edges
+         * outside the button, just as it does on the plain rows. */
+        if (down && pod_value(POD_REDUCE_MOTION)) st.press_row = w;
+        return glass_touch(w, canvas, &pill, radius, down) && b == w;
+    }
+    st.press_row = w;
+    fill_box(canvas, &pill, PRESS_GREY, radius);
     return b == w; /* a page row's own (clear) background */
 }
 
@@ -2910,6 +2935,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         search_x(w, canvas);
     else if (!pressed_pill(w, canvas))
         result = stock_paint_bg_trampoline(w, canvas);
+    if (w && w == kb_focus && card_theme_glass()) kb_wheel_paint(w, canvas);
     widget_t *wm = window_manager(), *bar = *(void *const *)system_bar;
     int form = confirm_background(w, canvas);
     np_centred_paint(w, canvas);

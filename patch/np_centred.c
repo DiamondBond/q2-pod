@@ -203,6 +203,9 @@ static void icons_set(int on) {
  */
 static int icons_fade(const void *unused) {
     unsigned n = ++nc.step;
+    if (card_theme_glass() && (pod_value(POD_REDUCE_MOTION) || !g_backlight_status ||
+                               window_manager_get_top_window(window_manager()) != nc.win))
+        n = NP_ICONS_STEPS;
     if (n == 1) nc.timer = timer_add(icons_fade, (void *)0, NP_ICONS_STEP_MS);
     if (nc.icons) widget_set_opacity(nc.icons, 255u * (NP_ICONS_STEPS - n) / NP_ICONS_STEPS);
     if (n < NP_ICONS_STEPS) return n == 1 ? 0 : 8; /* RET_REPEAT */

@@ -564,6 +564,22 @@ void quick_pull(void);
 int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
 
+/* glass.c */
+void glass_button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb, int active,
+                  int pressure);
+void glass_selection(widget_t *list, canvas_t *canvas, const rect_t *box, int radius, int pressed);
+void glass_chevron(canvas_t *canvas, int x, int y, int selected, unsigned custom);
+void glass_panel(widget_t *win, canvas_t *canvas, const rect_t *r, int radius);
+void glass_frame(canvas_t *canvas, const rect_t *r, int over, int blurred);
+int glass_pressure(widget_t *w, canvas_t *canvas, const rect_t *r, int down);
+int glass_contact(widget_t *w);
+int glass_touch(widget_t *w, canvas_t *canvas, const rect_t *r, int radius, int down);
+void glass_track(canvas_t *canvas, const rect_t *r, int part, unsigned on);
+void glass_thumb(canvas_t *canvas, const rect_t *track, int part, unsigned on);
+void glass_switch(void *bitmap, int alpha, int on);
+void glass_progress(widget_t *w, canvas_t *canvas, int part);
+unsigned glass_tick(widget_t *top, unsigned now);
+
 /* flat.c */
 /* final, [0] dark, [1] light; flat_ink, and flat_quiet (theme.h), are flat_ink0 and flat_quiet0 as
  * card_theme_load leaves them (a card theme's text and muted) */
@@ -579,6 +595,7 @@ void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
 void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius);
 int raised_hold(widget_t *view);
+void popup_capture(widget_t *w, canvas_t *canvas, const rect_t *r);
 int popup_blur(widget_t *w, canvas_t *canvas, const rect_t *r, int radius);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
@@ -638,6 +655,7 @@ int coverflow_home_apps(int target);
 int coverflow_home_settings(widget_t *win);
 const char *coverflow_home_title(void); /* Home's title (coverflow_home.c) */
 void slider_fill(widget_t *slider, unsigned color);
+void slider_clear(widget_t *slider);
 void slider_knobless(widget_t *slider);
 void np_theme(void);
 void paint_scrubber(widget_t *w, canvas_t *canvas);
@@ -879,6 +897,7 @@ void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area);
 int theme_pictures_ground(void);
 /* theme_motion.c: a picked theme's motion lines; theme_fade_at a fade's start, 0 none */
 extern unsigned theme_fade_at;
+int theme_motion_arm(unsigned ms);
 int theme_motion_words(const char *const *w, const unsigned *n, unsigned k);
 void theme_motion_clear(void);
 void theme_motion_pictures(unsigned *motion, unsigned *playing, int select2);
