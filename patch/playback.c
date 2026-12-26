@@ -1655,6 +1655,7 @@ int playback_queue_remove(unsigned at) {
     void *q = queue(), *pool = P(MCL_POOL, 0);
     unsigned size = q ? deque_size(q) : 0, pos = (unsigned)M(MCL_POS), k = 0;
     if (at >= size || at == pos) return 0;
+    int forced = shuffle_forced(); /* the Shuffle button's Play Next, which moves with its row */
     close_preload();
     rotate_rows(q, at, 1, size - at - 1);
     deque_pop_back(q);
@@ -1677,6 +1678,7 @@ int playback_queue_remove(unsigned at) {
     if (back_to && (unsigned)back_to - 1 >= at)
         back_to = (unsigned)back_to - 1 == at ? 0 : back_to - 1;
     if (!s.active) {
+        if (forced > (int)at) queue_force(forced - 1);
         up_next_changed();
         s.dirty = QUEUE_CHANGED;
         return 1;
