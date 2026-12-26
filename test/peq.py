@@ -1714,9 +1714,10 @@ static void feed_check(void) {
     feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
     a.uninit(&a);
     feed_next(48000, 1);
-    feed_end(&a, &n); /* the same instance, negotiated again, and again before it plays */
+    feed_end(&a, &n); /* a seek to the start: the same instance, negotiated again, and again before it plays */
     af_data in = {0, 0, 48000, 2, 0x1d, 4};
     assert(negotiate(&a, &in) == 1 && negotiate(&a, &in) == 1);
+    xfeed_reset(&feed_want, 48000);
     n = 0;
     feed_block(&a, &n, 48000, 2);
     a.uninit(&a);
@@ -2763,7 +2764,15 @@ static void carry_check(void) {
     track(&b, 44100);
     continues(&b, &ref, &n);
     af_data in = {0, 0, 44100, 2, 0x1d, 4};
+    assert(negotiate(&b, &in) == 1); /* only a seek asks again: from zero, and so if a Next ends it first */
+    peq_reset(&ref, 44100, 2, &p);
+    continues(&b, &ref, &n);
     assert(negotiate(&b, &in) == 1);
+    peq_next_flag = 1;
+    b.uninit(&b);
+    peq_next_flag = 0;
+    track(&b, 44100);
+    peq_reset(&ref, 44100, 2, &p);
     continues(&b, &ref, &n);
     p = active(-3, 3);
     peq_reset(&ref, 44100, 2, &p);

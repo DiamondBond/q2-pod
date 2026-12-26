@@ -26,8 +26,8 @@ static int dsd(void) {
 
 /* Filter memory across a track change (#137): the player negotiates a new instance (or this one
  * again) for each file, and a cascade starting from zero memory under a continuous signal clicks at
- * a gapless change. The instance that played last leaves its settled filter here when it goes or
- * renegotiates, if it was filtered to within XF_LEAD_S of its length (crossfade's position and
+ * a gapless change. The instance that played last leaves its settled filter here when it goes,
+ * if it was filtered to within XF_LEAD_S of its length (crossfade's position and
  * length); the next one adopts it on its first block at the same rate, channels and preset. A skip
  * or stop, or a pause, starts the next from zero.
  * ponytail: a new instance that plays before the old one is freed starts from zero, as before. */
@@ -99,11 +99,12 @@ static int control(af_instance *af, int command, void *arg) {
          * already playing there is nothing to reset, and the room it uses isn't freed. */
         int same =
             hci_id(4222) != hci_id(4020) && in->rate == s->dsp.rate && in->nch == s->dsp.channels;
-        if (!same) leave(s);
+        /* Stock asks a filter that has played again on the main thread only inside a seek
+         * (0x42b244: at full volume Bluetooth's mute adds the volume filter). Nothing carries. */
+        if (!same) s->ending = 0, leave(s);
         *af->data = *in;
         if (!same) {
             s->position = -1;
-            s->ending = 0;
             stereo_reset(&s->stereo, in->rate);
         }
         if (in->rate < 8000 || in->rate > 384000 || (in->format & ~63) || dsd()) {
@@ -730,7 +731,8 @@ int mixer_volume(af_stream *s, const float *level, float *gain) {
  * early, a click. An instance freed after a block within XF_LEAD_S of its track's end (read here,
  * as the PEQ filter is not in the chain with the EQ off from boot) keeps its context here; the next
  * one swaps it for its own fresh one on its first block, if both were set up alike (ctx_*, what
- * stock's reinit compares, and channels) and under CARRY_STALE_NS later. */
+ * stock's reinit compares, and channels) and under CARRY_STALE_NS later. Stock's seek empties the
+ * player's buffers but not this one, so the first block after it starts the context afresh. */
 typedef struct {
     void *swr, *in, *tmp;
     int alloc[2], filter[3];
@@ -740,7 +742,9 @@ typedef struct {
 } lavc_resample;
 _Static_assert(sizeof(lavc_resample) == 0x48 && __builtin_offsetof(lavc_resample, ctx) == 0x28,
                "lavcresample ABI");
+#define SWR_INIT ((int (*)(void *))0x41e38cu) /* drops what is held, keeps the filter's table */
 #define SWR_FREE ((void (*)(void **))0x41e330u)
+#define SEEKED (*(volatile int *)0xb121a0u) /* seek sets it (0x42b0a4), stock never reads it */
 static struct {
     void *swr;
     char ctx[32];
@@ -760,7 +764,9 @@ static af_data *rs_play(af_instance *af, af_data *data) {
             s->swr = swr, swr = fresh;
         }
         SWR_FREE(&swr);
-    }
+    } else if (SEEKED)
+        SWR_INIT(s->swr);
+    SEEKED = 0;
     double pts = decoded();
     rs_end = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S ? now_ns() : 0;
     return ((af_data * (*)(af_instance *, af_data *))0x4ad6acu)(af, data);
