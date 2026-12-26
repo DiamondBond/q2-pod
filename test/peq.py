@@ -2486,6 +2486,14 @@ static void crossfade_check(void) {
     assert(block(&a, buf, 1024, &n, 1, 48000) == 1024 && buf[0] == 2 * 48000);
     sought = 0;
     a.uninit(&a);
+    /* A seek from the last second to the start is no next track: nothing of the end is under it. */
+    track(&a, 48000);
+    for (n = 0; n < 465 * 1024;) block(&a, buf, 1024, &n, 1, 48000);
+    n = 0;
+    sought = 1;
+    assert(block(&a, buf, 1024, &n, 0, 48000) == 1024 && buf[1] == 0 && buf[2 * 1023] == 1023 && buf[2 * 1023 + 1] == 0);
+    sought = 0;
+    a.uninit(&a);
     /* A tail followed by another rate plays at that rate, linearly interpolated: 48000 held frames
      * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains. */
     track(&a, 48000);
@@ -2654,8 +2662,8 @@ static void mono_check(void) {
  * its own in each ear. After a jump the ring holds the new place alone, from jump_seq. */
 static void cast_song(cast_tap *t, af_instance *af, int rate, double from, unsigned jump) {
     static float a[2048];
-    unsigned at = t->seq, jumps = t->jumps + jump;
-    int seek = jump && t->id == (unsigned)((player_state *)af->setup)->id; /* a skip has no mark */
+    unsigned at = t->seq, jumps = t->jumps + !!jump; /* jump 2: with no seek mark */
+    int seek = jump == 1 && t->id == (unsigned)((player_state *)af->setup)->id; /* a skip has no mark */
     for (int b = 0; b < 4; ++b) {
         sought = seek && !b;
         for (int i = 0; i < 1024; ++i) {
@@ -2694,6 +2702,11 @@ static void cast_song_check(cast_tap *t) {
         cast_song(t, &a, rate, played + 0.6, 0); /* a long packet's position is no seek */
         cast_song(t, &a, rate, 50, 1);
         cast_song(t, &a, rate, 50 + played - 0.1, 1); /* back a little */
+        /* The app quiet for a second, which hides any seek from it: its return is a jump. */
+        static float quiet[2048];
+        t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER;
+        for (int b = 0; b <= (rate + 1023) / 1024; ++b) feed_play(&a, quiet, 60 * rate + b * 1024, rate);
+        cast_song(t, &a, rate, 70, 2);
         assert(t->id == id);
         cast_song(t, &a, rate, 97.4 - played, 1);
         a.uninit(&a);

@@ -275,7 +275,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
      * keep the chain across a gapless change); xf.total marks a mix under way. */
     int moved = sought;
     int mine = xf.len && xf.owner == s->id,
-        restart = mine && xf.pts >= xf.length - XF_OVER_S && pts >= 0 && pts < XF_OVER_S;
+        restart = mine && !sought && xf.pts >= xf.length - XF_OVER_S && pts >= 0 && pts < XF_OVER_S;
     if (xf.len && (xf.total || !mine || restart)) {
         /* The mix begins on the first block after the hold, unless demo saw a stop since it began.
          * A tail whose file ended by itself waits XF_COLD_NS for a cold start, one cut short
@@ -562,7 +562,10 @@ static af_data *play(af_instance *af, af_data *data) {
         cast_tap *cast = cast_live(data->rate, frames);
         /* silent while the app mutes, and until demo has the earphones' volume back (volume -1) */
         int mute = (cast && cast->mute) || (cs.t && cs.t->volume >= 0);
-        if (cast) cast_jump(cast, s);
+        if (cast)
+            cast_jump(cast, s);
+        else if (cs.id) /* the app is quiet and hears no seek: its return is a jump */
+            cs.id = ~0u, cs.len = 0;
         if (mute != cs.muted && !(cs.muted = mute)) /* the EQ's filters start again from rest */
             peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
         if (!mute) peq_process(&s->dsp, data->audio, frames);
