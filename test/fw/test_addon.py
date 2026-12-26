@@ -1313,7 +1313,7 @@ def test_more_apps_than_slots(fw):
 def test_the_features_are_published_at_every_scan(fw):
     world = card(fw)
     scan(fw)
-    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source nowplaying covers cjkcustom coverat options playernow typing\n'
+    assert world.written[b'/tmp/q2-addon.caps.tmp'] == b'playlist progress pages library goto sleep game audio sections art window urls sort field more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch playkept playing takeover player input needs bt seen secrets places wifiplay wifihold source nowplaying covers cjkcustom coverat options playernow typing dsp\n'
     assert world.of('rename') == [(b'/tmp/q2-addon.caps.tmp', b'/tmp/q2-addon.caps')]
 
 
@@ -2820,6 +2820,9 @@ def test_a_running_app_s_eq_request_is_answered_in_its_poll(fw):
     world.files[b'/tmp/q2-foo.eq'] = b's1\nget\n'
     addon_poll(fw, world)
     assert world.written[b'/tmp/q2-eq.tmp'].startswith(b's1 ok\nmode off\n')  # test_peq_page.py has the rest
+    world.files[b'/tmp/q2-foo.eq'] = b's2\ndsp get\n'
+    addon_poll(fw, world)
+    assert world.written[b'/tmp/q2-eq.tmp'] == b's2 ok\ndsp width=100 smart=off dynamics=off crossfeed=off surround=off\n'
 
 
 def test_polls_are_paced(fw):

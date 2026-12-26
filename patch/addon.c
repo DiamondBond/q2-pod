@@ -53,7 +53,7 @@
  * (tags.c card_tags).
  *
  * An app's /tmp/q2-<id>.sleep asks for a sleep timer: playback pauses at a time, or as the track
- * playing ends (sleep_read, sleep_check). Its /tmp/q2-<id>.eq sets the EQ or reads it
+ * playing ends (sleep_read, sleep_check). Its /tmp/q2-<id>.eq reads or sets the EQ and DSP
  * (addon_eq.c), the answer in .eq.done. Its /tmp/q2-<id>.places puts places in songs on the card
  * in the resume ring, as if they had played there, so each starts there (places_read: a place
  * moved on another device). Each opening of its page is noted in /tmp/q2-<id>.open (page_opened).
@@ -122,7 +122,7 @@
     "more fav now fieldtext wake audio2 dim gameview eq screen volume wifi network bar switch "    \
     "playkept playing takeover player input needs bt seen secrets places wifiplay wifihold "       \
     "source nowplaying "                                                                           \
-    "covers cjkcustom coverat options playernow typing"
+    "covers cjkcustom coverat options playernow typing dsp"
 #define ADDON_SECTIONS 8  /* sections an app's first page may have */
 #define SWIPE_CLAIM_PX 24 /* a sideways move this far, twice as far as up or down, is a swipe's */
 #define SWIPE_PX 60       /* and this far at the lift, more than up or down, changes section */
