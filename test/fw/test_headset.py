@@ -23,7 +23,7 @@ class Hs(C.Structure):
                                           'recent_session last_at session linked_at eq_checked').split()),
                 *((n, C.c_int) for n in 'linked known ears want paused owner automatic last_key'.split()),
                 ('address', C.c_ubyte * 14), ('airpods', C.c_int), ('pods', C.c_ubyte * 4), ('request', C.c_uint),
-                ('ignore_play', C.c_int)]
+                ('ignore_play', C.c_int), ('heard', C.c_int)]
 
 
 def hs(fw):
@@ -837,6 +837,7 @@ def test_a_poll_within_100_ms_does_nothing(fw):
 def test_the_link_dropping_pauses_and_ends_the_worker_s_generation(fw):
     player = Player(fw)
     threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     flags(fw)
     poll(fw, player)
     generation = hs(fw).generation
@@ -845,6 +846,52 @@ def test_the_link_dropping_pauses_and_ends_the_worker_s_generation(fw):
     poll(fw, player)
     state = hs(fw)
     assert player.toggles() == 1 and state.generation == generation + 1 and state.known == 0 and state.linked == 0
+
+
+def test_a_link_drop_while_the_jack_plays_pauses_nothing(fw):
+    player = Player(fw)
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: HEADPHONE)
+    flags(fw)
+    poll(fw, player)
+    poll(fw, player)
+    flags(fw, link=0)
+    poll(fw, player)
+    assert player.toggles() == 0 and hs(fw).linked == 0
+
+
+def test_buds_coming_out_while_the_jack_plays_leave_it_playing(fw):
+    """Stock moved the music to the jack and the headset stays linked with both buds out: each Play holds."""
+    player = Player(fw)
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: HEADPHONE)
+    flags(fw)
+    poll(fw, player)
+    hs(fw).report = 4  # both buds out
+    for _ in range(4):
+        player.status = PLAYING
+        poll(fw, player)
+        assert player.status == PLAYING
+
+
+def test_buds_back_in_on_bluetooth_resume_nothing_paused_before_the_jack_played(fw):
+    """Buds out pause Bluetooth's music; the jack plays; Bluetooth again with the buds in: its first report, no resume."""
+    player, way = Player(fw), [BLUETOOTH]
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: way[0])
+    flags(fw)
+    poll(fw, player)
+    hs(fw).report = 4 | 3
+    poll(fw, player)
+    hs(fw).report = 4  # both buds out: paused
+    poll(fw, player)
+    assert player.toggles() == 1
+    way[0] = HEADPHONE
+    hs(fw).report = 4 | 3
+    poll(fw, player)
+    way[0] = BLUETOOTH
+    poll(fw, player)
+    assert player.toggles() == 1 and player.status == PAUSED
 
 
 def queue(fw, *codes):
@@ -939,6 +986,7 @@ def test_a_stale_worker_s_keys_wait(fw):
 def test_the_poll_reads_the_ears(fw):
     player = Player(fw)
     threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     flags(fw)
     poll(fw, player)
     hs(fw).report = 4 | 3
@@ -980,6 +1028,7 @@ def test_each_link_change_syncs_the_headset_s_volume_afresh(fw, before, after):
 def test_a_new_link_s_first_report_isn_t_measured_against_the_last_link_s(fw):
     player = Player(fw)
     threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     flags(fw)
     poll(fw, player)
     hs(fw).report = 4 | 3
@@ -1938,6 +1987,7 @@ def test_a_declined_phone_is_not_an_output_for_volume_or_app_handover(fw, incomi
 def test_declining_a_phone_keeps_the_song_and_the_next_headset_works(fw, incoming):
     player, flag, opened, timer = incoming
     started = threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     service = fw.fn('headset_bt_service', C.c_int, C.c_char_p)
     fw.mock('getBtService', lambda *_: 3)
     assert service(PHONE.encode()) == 3  # a two-way device, direction not yet known

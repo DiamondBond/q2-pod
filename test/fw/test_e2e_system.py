@@ -1635,6 +1635,7 @@ def test_a_car_connects_sends_play_and_takes_a_dashboard_press_on_each_trip(q2):
 @pytest.mark.parametrize('status, after', [(PLAYING, PAUSED), (PAUSED, PAUSED), (STOPPED, STOPPED)])
 def test_a_bluetooth_headset_going_pauses_what_plays_and_coming_back_resumes_nothing(q2, status, after):
     q2.var('g_bluetoothflag').value = q2.var('bt_linkstatus').value = 1
+    q2.way = 1  # Bluetooth is the output
     q2.status = status
     q2.loop()
     q2.loop()
