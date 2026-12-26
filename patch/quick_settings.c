@@ -344,16 +344,18 @@ static void quick_label_flat(canvas_t *canvas, widget_t *label, int x, int y) {
  * in the disc's ink (white, or _l at rest in the light half and on a bright fill), and its label.
  */
 static void quick_page_flat(widget_t *win, canvas_t *canvas) {
-    int light = ipod_light();
+    int light = ipod_light(), raised = card_theme_raised();
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
     unsigned ground = light && theme()->qs_ground ? theme()->qs_ground : flat_page();
     unsigned card = panel_color(QS_COL_BG, qs_card[light]);
     unsigned rest = panel_color(QS_COL_TILE, qs_rest[light]);
     unsigned on = panel_color(QS_COL_TILE_ON, flat_on());
     rect_t buttons = { 18, 20, 339, 196 }, bar = qs_bar_card;
-    bar_rect(canvas, RGBA(ground), 0, 0, I(win, W_W), I(win, W_H));
-    round_fill(canvas, &buttons, card, 26);
-    round_fill(canvas, &bar, card, 26);
+    bar_rect(canvas, RGBA(raised ? card : ground), 0, 0, I(win, W_W), I(win, W_H));
+    if (!raised) {
+        round_fill(canvas, &buttons, card, 26);
+        round_fill(canvas, &bar, card, 26);
+    }
     for (unsigned i = 0; i < sizeof quick_icons / sizeof *quick_icons; ++i) {
         widget_t *icon = widget_lookup(win, quick_icons[i], 1);
         widget_t *label = widget_lookup(win, quick_labels[i], 1);
@@ -365,7 +367,10 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         const char *ink = bright_tone(c) ? "_l" : "";
         if (icon == quick.pressed) c = mix(c, 0, 1, 6);
         rect_t r = { I(icon, W_X), I(icon, W_Y), 54, 54 };
-        round_fill(canvas, &r, c, 27);
+        if (raised)
+            raised_button(canvas, &(rect_t){ r.x - 4, r.y - 1, 62, 56 }, c, 13);
+        else
+            round_fill(canvas, &r, c, 27);
         tk_snprintf(name, sizeof name, FLAT_ART "%s%s", image, ink);
         paint_art(win, canvas, name, r.x, r.y);
         if (label) quick_label_flat(canvas, label, r.x - (QS_FLAT_W - 54) / 2, r.y + 57);

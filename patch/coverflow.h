@@ -132,7 +132,7 @@ typedef struct {
     int album[FX_POOL];              /* each slot's album + 1; 0 is empty */
     const unsigned *art[FX_POOL];    /* its texture: the slot's own, or the placeholder */
     unsigned char half[FX_POOL];     /* it holds the album's half copy (half_read) */
-    int c, frac, drawn, light, lead; /* the position and Light Mode the frame holds, once drawn */
+    int c, frac, drawn, style, lead; /* the position, Light Mode and blur in the drawn frame */
     int arch;                        /* and how far its arch had formed (16.16) */
     int todo;                        /* a cover wanted still waits for its load (FX_BUDGET_MS) */
     int mode;                        /* what the frame holds (FX_SHELF ...) */
@@ -157,6 +157,8 @@ typedef struct {
     unsigned *more; /* going by letters, FX_POOL's slots past the shelf's; freed as they end */
     int no_more;    /* refused (MemAvailable short) or their calloc failed: not asked again until
                        letters end */
+    void *blur;
+    int blurred; /* last settled album + 1, 0 for plain paper */
 } cf_depth_t;
 extern cf_depth_t fx;
 
@@ -302,7 +304,6 @@ int coverflow_letter_first(int i, unsigned *letter);
 unsigned coverflow_group(int i);
 int coverflow_letter_next(widget_t *w, int from, int dir, int n, unsigned *letter);
 int lettered(widget_t *w);
-const char *cover_artist(void *r);
 void drop_albums(void);
 void *staged(int (*query)(void *), void *arg, int *count);
 int albums(void *album);

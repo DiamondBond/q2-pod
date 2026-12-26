@@ -243,6 +243,7 @@ typedef struct {
     int card_page;        /* a card theme's page (card_theme_load): 0 none, 1 dark, 2 light */
     int card_rules;       /* the pages a card theme's rules reach (card_rules_used): 1 << CARD_* */
     widget_t *sel_accent; /* the row on a coloured selection, for Light Mode's ink */
+    int sel_raised;       /* this row actually received the hold menu's raised fill */
     int style_depth;      /* nested style hooks (a mutable style's fallback) map nothing */
     widget_t *setting_label[12 + THEME_KEYS]; /* SETTING_OWN + THEME_KEYS */
     unsigned tone_key;  /* the wheel key whose press ringnav_keydown silenced, 0 when none */
@@ -415,6 +416,7 @@ unsigned stops_row(const stops_t *s, int j, int h) __attribute__((pure));
 extern int sr_setting;
 int bar_rate_stale(void);
 void bar_rate_room(int used);
+int bar_clock_end(int split);
 void bar_rate_paint(widget_t *bar, canvas_t *canvas);
 void clock_text(widget_t *label, int negative, int t);
 widget_t *list_row(widget_t *view, const char *icon, int (*click)(void *, event_t *), void *ctx);
@@ -575,6 +577,9 @@ void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsig
                  unsigned on, int custom_rest);
 void flat_bar(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsigned rest, int marks);
 void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius);
+void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius);
+int raised_hold(widget_t *view);
+int popup_blur(widget_t *w, canvas_t *canvas, const rect_t *r, int radius);
 void page_label(widget_t *w, int x, int y, int ww, int h, int px, const char *face, unsigned rgb);
 void confirm_track_flat(widget_t *w, canvas_t *canvas, int form);
 void confirm_lit(canvas_t *canvas, const rect_t *c);
@@ -588,6 +593,8 @@ void np_marks(widget_t *w, canvas_t *canvas);
 unsigned np_ground(void);
 void ground_fill(canvas_t *canvas, unsigned g, unsigned a);
 void np_centred_cover(void);
+void np_blur_clear(void);
+
 void np_centred_paint(widget_t *w, canvas_t *canvas);
 void np_centred_open(widget_t *win);
 
@@ -725,6 +732,7 @@ typedef struct {
     int palette;
 } theme_look;
 void theme_remember(void);
+void theme_blur_load(const char *id, const char *text);
 int theme_recall(const theme_t *T, const char *id, theme_look *look);
 
 /* card_theme.c */
@@ -774,6 +782,12 @@ const stops_t *card_theme_sep(const stops_t *own);
 int card_theme_stock_switch(void);
 int card_theme_no_arrows(void);
 int card_theme_album_px(void);
+#define ALBUM_HEADER_H 94
+int card_theme_album_header(void);
+int one_album(void);
+int album_header(widget_t *win, widget_t *action);
+void album_number(widget_t *button, void *r, unsigned i);
+int ringnav_art_header(char *buf, unsigned size, const char *fmt, const char *album);
 int inset_album_px(widget_t *image);
 int card_theme_knob(const scheme_t *S, const char *name, unsigned tint[2]);
 int card_theme_muted(unsigned *color);

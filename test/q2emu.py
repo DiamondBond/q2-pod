@@ -3293,6 +3293,10 @@ int ipod_light(void) { return %d; }
 int ipod_square_art(void) { return 0; }
 unsigned time_now_ms(void) { return 0; } /* the fold's clock: fold_at counts back from 0 */
 int pod_value(int i) { return 0; } /* the MIPS machines' own: Fast Navigation off */
+/* Default backgrounds never touch a bitmap. */
+const unsigned char *bitmap_lock_buffer_for_read(void *b) { __builtin_trap(); }
+unsigned bitmap_get_line_length(void *b) { __builtin_trap(); }
+int bitmap_unlock_buffer(void *b) { __builtin_trap(); }
 void cf_thumb_lead(float), cf_thumb_lean(int), cf_thumb_fold(int, unsigned), cf_thumb_enter(int, float, float);
 void cf_thumb_speed(float, float), cf_thumb_held(float, float, float, float, int);
 float cf_thumb_hold(int, float, int);

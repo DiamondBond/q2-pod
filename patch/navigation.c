@@ -1596,6 +1596,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
               st.sel_w == w &&
               !widget_load_image(w, sel_only ? "classic_light_chevron" : LIST_INTO_WHITE, white);
     unsigned mc = home ? card_theme_home_mark_color() : 0;
+    if (home && card_theme_raised() && !mc) mc = sel_text(scheme()) ?: 0xffffff;
     for (int i = 0; i < g_menu.n; ++i) {
         rect_t r = bounds(&g_menu, i);
         /* the row's own tests last: an unmarked row under a selected-only chevron pays nothing */
@@ -1609,6 +1610,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
                           (home ? (ipod_home() == 1 ? HOME_FULL_CHEVRON_SHIFT : HOME_CHEVRON_SHIFT)
                                 : 0);
             int cy = home ? st.sel_y : r.y + r.h / 2;
+            if (home && card_theme_raised() && ipod_home() != 1) cx -= 5;
             if (mc) {
                 unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
                 for (int k = -5; k <= 5; ++k) {
@@ -2039,6 +2041,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     const scheme_t *S = scheme();
     st.sel_widget = band ? (void *)0 : home ? P(g_menu.at[i], W_PARENT) : g_menu.at[i];
     st.sel_home = home && !band;
+    st.sel_raised = 0;
     /* Light Mode: ink on a coloured bar or card stays white (ringnav_style_color); so does the
      * stops band's, or its sel_text, and a card theme's own selection's. */
     st.sel_accent = (painter == SEL_STOPS || (!neutral(S->tones[0]) && !(S->flags & SCHEME_CARD)) ||
@@ -2057,7 +2060,13 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
         if (speed) st.sel_accent = speed;
         rect_t bar = r;
         int pill = !tile && corners ? sel_shape(g_menu.at[i], &bar) : 0;
-        if (S->flags & SCHEME_CUSTOM)
+        if (raised_hold(w)) {
+            st.sel_accent = g_menu.at[i];
+            st.sel_raised = 1;
+            raised_button(canvas, &bar, ipod_light() ? 0x25272b : 0xf4f5f7, pill);
+        } else if (pill && !pressed && !S->sel_edge && card_theme_raised()) {
+            raised_button(canvas, &bar, S->tones[0], pill);
+        } else if (S->flags & SCHEME_CUSTOM)
             custom_selection(canvas, S, &bar, pill, pressed);
         else if (painter == SEL_STOPS && pill) {
             ui_ink_raw(1); /* As on the square band, Graphite stays dark on paper. */
@@ -2849,8 +2858,12 @@ static void action_row(widget_t *view) {
     int h = geom_val(V_ACTION_ROW), n = widget_count_children(view);
     if (n < 2 || I(widget_get_child(view, 0), W_H) == h) return;
     widget_t *label = widget_get_child(view, 0), *play = widget_get_child(view, 1);
-    widget_move_resize(label, geom_val(V_TEXT_X), 0, 280, h);
-    theme_font(label, ROLE_TITLE, FONT_ROW);
+    int heading = card_theme_album_header() && I(view, W_Y) == ALBUM_HEADER_H;
+    widget_move_resize(label, heading ? 30 : geom_val(V_TEXT_X), 0, 280, h);
+    if (heading)
+        font_as(label, FONT_BOLD, 20, ROLE_TITLE, FONT_ROW);
+    else
+        theme_font(label, ROLE_TITLE, FONT_ROW);
     widget_use_style(play, "default");
     widget_move_resize(play, 0, 0, 300, h);
     if (n < 3) return; /* Recently Added and the like have no Sort */
@@ -3050,7 +3063,7 @@ unsigned *ringnav_style_color(unsigned *color, void *style, const char *name, un
                 if (!widget_get_prop_bool(w, "enable", 1)) enabled = 0;
             *color = (*color & 0xff000000u) | (enabled ? 0xffffff : 0xaaaaaa);
         }
-        unsigned ink = sel_text(S);
+        unsigned ink = st.sel_raised ? (ipod_light() ? 0xffffff : 0x17181c) : sel_text(S);
         /* Modern's coloured bar: stock's grey second line is a soft white, 3/16 of the way from
          * white to the bar (Cobalt's #D7E3F7), a step under the row's white, in both halves; a card
          * theme's stated muted stays its own */
