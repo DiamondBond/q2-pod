@@ -912,7 +912,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Curve</td><td>The response, shown as you edit, with a ring on each band. Drag a band up or down, or select the band, <b>Gain</b> and the value you want.</td></tr>
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. Or select +12 to −24 dB: this is the same at all rates. On Q2 Pod 2.1.2 or later, a limiter turns down loud peaks that can clip. On older versions, large boosts can clip.</td></tr>
-      <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
+      <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB. A mono song has one channel: bands set to Left, and Balance R, act on both ears. Bands set to Right, and Balance L, do nothing.</td></tr>
       <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
       <tr><td>Presets → Export to SD /EQ</td><td>Copies your saved presets to the card’s <code>EQ</code> folder as <code>.txt</code> files. The Q2 skips existing names. Output settings stay in the Q2’s <code>.peq</code> files.</td></tr>
       <tr><td>Apply changes</td><td>Apply the curve and any output settings in the preset you loaded. Later band edits and switching EQ off and on leave those settings alone.</td></tr>
@@ -1025,7 +1025,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Compare <b>Dynamics</b> at <b>Off</b>, <b>Low</b> and <b>High</b>. Listen for the attack of the drum. Leave it off if you prefer the original sound.</li>
     <li>For wired headphones or IEMs, try <b>NOS</b> under <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. It softens the highest treble. Skip this step on Bluetooth.</li>
   </ol>
-  <p>The signal follows <b>EQ → Dynamics → Realistic Surround → Smart Width</b>. For wired headphones or IEMs, the DAC applies its filter last.</p>
+  <p>The signal follows <b>EQ → Dynamics → Stereo Width → Realistic Surround or Crossfeed → Smart Width</b>. For wired headphones or IEMs, the DAC applies its filter last.</p>
   <p>Use the <a href="#sound-shortcuts">DSP Panel</a> to compare one effect at a time. Hold <b>Smart Width</b> to adjust Stereo Width. You can <a href="#eqgear">save the Channels settings with your EQ preset</a>. The DAC filter stays separate.</p>
   </div>
 
@@ -1495,7 +1495,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Pinned App</td><td><b>All Apps</b> puts <b>Apps</b> on Home and opens the same list as <b>Library → Apps</b>. Apps and <b>Games</b> open on the left in Split where the theme supports it, or as a full list elsewhere. <b>App Store</b> opens the full store. You can also pin one installed app or game. Its row hides while it’s missing. Choose <b>None</b> (default) to remove the pin. Carousel stays the same.</td></tr>
       <tr><td>Show Folder</td><td>Show the Folder row on Home. On by default.</td></tr>
       <tr><td>Show Streaming</td><td>Show the Streaming row on Home. On by default.</td></tr>
-      <tr><td>Full Cover</td><td>Fill the right side of Split Home with album art. Turn it off to see the smaller cover with the song title and artist. This switch appears only on themes that support it. Each theme remembers your choice.</td></tr>
+      <tr><td>Full Cover</td><td>Fill the right side of Split Home with album art. Turn it off to see the smaller cover with the song title and artist. This switch appears on Split Home only, in themes that support it, and only while Blur is on or the theme uses glass. Each theme remembers your choice.</td></tr>
       <tr><td>Library on Home</td><td>In Split on Classic and Classic Modern, open the Library beside the preview pane (default). Turn this off to open it on a separate page.</td></tr>
       <tr><td>Row Preview</td><td>In Split on Classic and Classic Modern, preview the highlighted row (default). Turn this off to show the current song instead.</td></tr>
     </tbody>
