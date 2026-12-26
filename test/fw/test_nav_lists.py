@@ -872,6 +872,24 @@ def test_a_finger_down_does_not_recall(fw, ui):
     assert again.selected == 3 and again.offset == ROW_H * 2 + 5 and not ui.glides
 
 
+def test_a_row_kept_lit_after_a_relayout_is_where_the_wheel_moves_from(fw, ui):
+    page = Page(ui, titles(6))
+    paint(fw, page)
+    assert page.selected == 0  # its rows were laid out again: the list is back at its top
+    fw.fn('ringnav_keep_row', None, C.c_void_p)(page.rows[2].at)
+    assert page.selected == 2 and page.view.at in ui.invalidated
+    key(fw, ui, KEY_NEXT, ui.now + SLOW)
+    assert page.selected == 3
+
+
+def test_a_row_kept_lit_under_another_page_leaves_the_selection_alone(fw, ui):
+    page = Page(ui, titles(6))
+    paint(fw, page)
+    Page(ui, titles(3), name='other_page')  # now on top
+    fw.fn('ringnav_keep_row', None, C.c_void_p)(page.rows[2].at)
+    assert page.selected == 0
+
+
 # A dialog's buttons are its rows.
 def dialog(ui, name='confirminfo_dialog', labels=('Cancel', 'OK')):
     win = ui.widget('dialog', ui.wm, (40, 100, 300, 120), name=name)
