@@ -1938,7 +1938,7 @@ static void smart_check(int rate) {
     stereo_run(&d, b, 1, SMART);
     stereo_run(&d, b + 2, 137, SMART);
     stereo_run(&d, b + 276, 886, SMART);
-    assert(!memcmp(a, b, sizeof a));
+    for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - b[i]) < 1e-7f); /* x87 keeps more bits within a read */
     /* Measure the side over complete cycles after settling. */
     for (int bass = 0; bass <= 1; ++bass) {
         int hz = bass ? 60 : 1000;

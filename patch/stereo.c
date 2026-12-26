@@ -127,6 +127,28 @@ static inline float extra_side(stereo_dsp *d, float side) {
 static void smart_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
+        /* Settled: keep the filter in registers. One range check on the result also catches a bad
+         * sample before it reaches the state. The careful frame below handles that one. */
+        if (!h->smart.left && h->smart.mix) {
+            const float amount = h->smart.mix, g = d->shelf, norm = d->norm,
+                        release = d->feed.release;
+            float bass = h->bass, band = h->band, over = h->over;
+            for (; a < end; a += 2) {
+                float l = a[0], r = a[1];
+                float high = (0.5f * (l - r) - bass - (1.41421356f + g) * band) * norm;
+                float mid = band + g * high, side = amount * (high + 0.63567449f * mid);
+                float left = l + side, right = r - side, top = peak(left, right);
+                if (!(top <= 1) || over) {
+                    if (!(top < 1e6f)) break;
+                    float gain = peak_gain(&over, top, release, 0);
+                    left *= gain, right *= gain;
+                }
+                band = mid + g * high, bass += 2 * g * mid;
+                a[0] = left, a[1] = right;
+            }
+            h->bass = sample(bass), h->band = sample(band), h->over = over;
+            if (a == end) break;
+        }
         float amount = advance(&h->smart);
         if (!amount) {
             h->bass = h->band = h->over = 0;
