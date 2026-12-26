@@ -664,6 +664,20 @@ static void shape_check(void) {
         dynamics_check(rates[i]);
         shared_check(rates[i]);
     }
+    /* The shelf's stored energy can take the next peak past its steady gain.
+     * Hold the centre still while switching to plain 120% or back to 100%. */
+    enum { WARM = 128, CHANGE = WARM + 48, END = CHANGE + 960 + 1 };
+    int width = (width_id(14) + 1) << WIDTH_SHIFT;
+    for (int plain = 0; plain <= 1; ++plain) {
+        stereo_reset(&d, 48000);
+        for (int i = 0; i < WARM; ++i) a[2 * i] = 0.2f, a[2 * i + 1] = -0.2f;
+        a[2 * WARM] = -0.5f, a[2 * WARM + 1] = 0.5f;
+        for (int i = 2 * (WARM + 1); i < 2 * END; ++i) a[i] = 0.375f;
+        stereo_run(&d, a, CHANGE, width | WIDTH_SMART | DYNAMICS_HIGH);
+        stereo_run(&d, a + 2 * CHANGE, END - CHANGE, (plain ? width : 0) | DYNAMICS_HIGH);
+        for (int i = 2 * CHANGE; i < 2 * END; i += 2)
+            assert(fabsf(a[i] + a[i + 1] - (a[i - 2] + a[i - 1])) < 0.002f);
+    }
     int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
@@ -932,6 +946,23 @@ static void handover_check(int level) {
     assert(top > 0.8f && top <= 1); /* 0.74 when it is cut twice */
     free(d.room);
 }
+/* With Smart Width off, there is still no bypass between two active effects.
+ * Start above full scale and switch both ways, including a change of mind. */
+static void headphone_switch_check(void) {
+    stereo_dsp d;
+    float a[1920];
+    int modes[] = {FEED_SURROUND, 2, FEED_SURROUND, 2, FEED_SURROUND};
+    stereo_reset(&d, 48000);
+    for (int block = 0, at = 0; block < 5; ++block) {
+        int n = block == 3 ? 317 : 960;
+        for (int i = 0; i < n; ++i)
+            a[2 * i] = a[2 * i + 1] = 1.25f * sin(2 * M_PI * 2500 * (at + i) / 48000);
+        stereo_run(&d, a, n, modes[block]);
+        for (int i = 0; i < 2 * n; ++i) assert(fabsf(a[i]) <= 1);
+        at += n;
+    }
+    free(d.room);
+}
 /* Neither the room nor Medium Crossfeed needs a cut here. Even during their
  * switch the pair must match a quiet copy, although width alone goes over. */
 static void mix_level_check(int from, int to, int hz, float l, float r) {
@@ -1004,6 +1035,7 @@ static void stereo_check(void) {
     for (int i = 0; i < 4; ++i) loud_check(i & 2 ? FEED_SURROUND : 2, i & 1);
     handover_check(0);
     handover_check(FEED_SURROUND);
+    headphone_switch_check();
     mix_level_check(SMART | FEED_SURROUND, SMART | 2, 300, 0.95f, 0.24f);
     mix_level_check(2, SMART | FEED_SURROUND, 500, 0.9f, -0.9f);
     mix_level_check(0, SMART | FEED_SURROUND, 300, 0.95f, 0.24f);

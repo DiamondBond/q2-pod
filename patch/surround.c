@@ -617,10 +617,14 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         if (s->factor > 1) high_reset(s, d->feed.rate / (int)s->factor);
     }
     high_rate *h = s->factor > 1 ? s->high : 0;
+    /* Only a slide to or from Off can pass an existing input overload. Track
+     * that slide across both effects, even if a switch reverses halfway. */
+    float active = d->started ? d->feed.mix : 1;
     unsigned used = 0;
     while (frames) {
         /* Return the first fully dry frame to Crossfeed or Smart Width. */
         if (!on && s->wet <= 1) {
+            if (!d->feed.on) active = 0;
             free(s);
             d->room = 0;
             break;
@@ -656,9 +660,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 r += h->dry[2 * i + 1];
             }
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
-            float dry = x > y ? x : y, bypass = 0;
-            /* Only during a switch. Follow the actual Crossfeed mix even if the
-             * listener changes direction halfway through the slide. */
+            float dry = x > y ? x : y;
             if (d->feed.on || (!on && level)) xfeed_run(&d->feed, a, 1, on ? 0 : level, 0);
             if (on && s->wet == fade) {
                 a[0] = l, a[1] = r;
@@ -667,12 +669,12 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 float mix = (float)s->wet / fade;
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
-                bypass = (1 - mix) * (1 - d->feed.mix);
                 a[0] += (l - a[0]) * mix;
                 a[1] += (r - a[1]) * mix;
             }
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
-            stereo_limit(&d->feed, out, a, dry, bypass, level ? 0 : left);
+            if (active != !!level) active += (!!level - active) / (1 + (on ? fade - s->wet : left));
+            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left);
         }
         frames -= n;
         used += n;
@@ -681,5 +683,6 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             if (h->pending) memmove(s->samples, s->samples + 2 * n, 8 * h->pending);
         }
     }
+    d->feed.mix = active;
     return used;
 }

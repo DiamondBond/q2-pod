@@ -357,7 +357,7 @@ typedef struct {
     double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
-    float peak, release, mix;     /* output envelope, release and Crossfeed mix (0 Off to 1) */
+    float peak, release, mix;     /* output envelope, release and headphone mix (0 Off to 1) */
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 /* A headphone effect returns the number of frames it processed. The last effect

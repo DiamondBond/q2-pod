@@ -129,12 +129,10 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
  * Hold both peaks across zero crossings. Keep the full width even when the wider
  * peak alone exceeds the target, leaving overloads to the final linked limiter. */
 static inline float shared_gain(stereo_history *h, float lift, float top) {
+    /* Stored energy in the shelf can push a hit past its steady gain. Release
+     * the measured excess over the remaining slide, including this frame. */
+    if (!h->smart.choice && h->wide > h->hit) h->wide -= (h->wide - h->hit) / (h->smart.left + 1);
     if (top > h->wide) h->wide = top;
-    /* Let go of a held peak as the width slides off. */
-    if (!h->smart.choice) {
-        float limit = h->hit * (1 + h->smart.mix);
-        if (h->wide > limit) h->wide = limit;
-    }
     if (h->wide <= h->hit) return 1 + lift;
     float target = h->hit * (1 + lift);
     return target > h->wide ? target / h->wide : 1;

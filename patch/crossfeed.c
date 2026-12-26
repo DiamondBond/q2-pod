@@ -99,7 +99,7 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
         if (!(i & (XF_BLOCK - 1))) flush(d);
         if (d->ramp) {
             for (int k = 0; k < 5; ++k) d->c[k] += d->dc[k];
-            d->mix += (!!d->to - d->mix) / d->ramp;
+            if (out) d->mix += (!!d->to - d->mix) / d->ramp;
             if (!--d->ramp) {
                 if (!d->to) {
                     float over = d->peak;
