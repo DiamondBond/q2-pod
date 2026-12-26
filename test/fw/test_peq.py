@@ -274,6 +274,9 @@ def test_a_band_off_flat_or_past_nyquist_stays_identity(fw):
     assert e.used == 3  # the one past Nyquist still counts
     p = preset(g, (PK, 4000, 6, 1))  # exactly Nyquist
     assert compiled(g, p, 8000).c[0].b0 == 1
+    p.bands[0].frequency = math.nextafter(4000, 0)  # rounds to a pole at Nyquist
+    assert compiled(g, p, 8000).c[0].b0 == 1
+    assert g.peq_auto(r(p), 8000) == 0
     p.bands[0].frequency = 3999
     assert compiled(g, p, 8000).c[0].b0 != 1
 
@@ -324,6 +327,20 @@ def test_peak_includes_dc_and_nyquist(fw):
     for type_, f in ((LS, 2000), (HS, 2000)):
         p = preset(g, (type_, f, 9, .707))
         assert db(g.peak(r(compiled(g, p)), r(p), 48000)) == pytest.approx(9, abs=1e-6)
+
+
+@pytest.mark.parametrize('kind', (LS, HS))
+@pytest.mark.parametrize('gain', (-6, 6))
+def test_auto_catches_a_shelf_resonance_between_grid_points(fw, kind, gain):
+    g, rate = api(fw), 32000
+    p = preset(g, (kind, 15840, gain, 10, 3), automatic=1)
+    e = compiled(g, p, rate)
+    # Scan either side of the corner in 0.01 Hz steps, independently of Auto's sweep.
+    peak = max(biquad(e.c[0], 15800 + i / 100, rate) for i in range(8001))
+    assert g.peq_auto(r(p), rate) == pytest.approx(-db(peak), abs=1e-5)
+    # The whole chain sets the cut, so a matching inverse shelf cancels the resonance.
+    p = preset(g, (kind, 15840, gain, 10), (kind, 15840, -gain, 10))
+    assert g.peq_auto(r(p), rate) == 0
 
 
 def test_peak_takes_the_louder_channel(fw):
@@ -383,14 +400,13 @@ def test_live_skips_only_identity_with_no_memory(fw):
     assert list(out[:g.live(r(e), out)]) == [0, 1, 3]
 
 
-def test_live_an_only_band_stays_though_it_is_identity(fw):
+def test_live_skips_a_one_channel_band_past_nyquist_unless_it_has_memory(fw):
     g = api(fw)
-    e = Engine()
-    for i in range(BANDS):
-        e.c[i].b0 = 1
-    e.used, e.only[2] = 3, 1
+    e = compiled(g, preset(g, (PK, 18000, 6, 1, 2)), 32000)
     out = (C.c_int * BANDS)()
-    assert g.live(r(e), out) == 1 and out[0] == 2
+    assert g.live(r(e), out) == 0
+    e.z[1][0][0] = .5  # the other channel's memory from an earlier preset must still drain
+    assert g.live(r(e), out) == 1 and out[0] == 0
 
 
 def test_live_with_all_bands_fills_the_list(fw):

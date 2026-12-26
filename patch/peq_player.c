@@ -29,9 +29,8 @@ static int dsd(void) {
  * a gapless change. The instance that played last leaves its settled filter here when it goes or
  * renegotiates, if it was filtered to within XF_LEAD_S of its length (crossfade's position and
  * length); the next one adopts it on its first block at the same rate, channels and preset. A skip
- * or stop mid-track, or a pause, starts the next from zero.
- * ponytail: a new instance that plays before the old one is freed starts from zero, as before; a
- * skip in a track's last two seconds carries. */
+ * or stop, or a pause, starts the next from zero.
+ * ponytail: a new instance that plays before the old one is freed starts from zero, as before. */
 #define CARRY_STALE_NS 3000000000LL /* as XF_STALE_NS: older (a pause) would ring into the next */
 static struct {
     double z[PEQ_CHANNELS][PEQ_BANDS][2];
@@ -197,7 +196,7 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
 #define XF_LEAD_S 2.0        /* the hold starts this much early, for the length's whole seconds */
 #define XF_STALE_NS 3000000000LL /* a tail cut short, or a mix, not taken on this soon is dropped */
 #define XF_COLD_NS 30000000000LL /* the same for a tail its file's end left: a cold start */
-#define XF_SEEK_S 1.5        /* a position jump this large while holding is a seek */
+#define XF_SEEK_S 1.5        /* a position jump this large while holding or mixing is a seek */
 /* clang-format on */
 #ifdef PEQ_HOST
 extern double peq_pts;
@@ -227,8 +226,8 @@ static struct {
     int rate, nch, owner, length; /* the holder's format, instance and length when it began */
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
-    long long last; /* now_ns of the holder's last block */
-    double pts;     /* its position then */
+    long long last; /* now_ns of the last block held or mixed */
+    double pts;     /* the last block's position, holding or mixing */
 } xf;
 static int xf_ids;
 
@@ -275,6 +274,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
     double pts = decoded();
     /* The next track: another instance, or this one starting over from the end (should the player
      * keep the chain across a gapless change); xf.total marks a mix under way. */
+    int moved = pts >= 0 && xf.pts >= 0 && __builtin_fabs(pts - xf.pts) > XF_SEEK_S;
     int mine = xf.len && xf.owner == s->id,
         restart = mine && xf.pts >= xf.length - XF_SEEK_S && pts >= 0 && pts < XF_SEEK_S;
     if (xf.len && (xf.total || !mine || restart)) {
@@ -282,10 +282,10 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
          * A tail whose file ended by itself waits XF_COLD_NS for a cold start, one cut short
          * XF_STALE_NS. Another rate plays it through linear interpolation (step held frames an
          * output frame), a fading tail, so that is enough. Mid-mix, its track's pause only waits; a
-         * stop, or a track more than XF_STALE_NS on, drops what is left. A track shorter than the
-         * fade hands the rest to the next, retimed at another rate. ponytail: limits in
-         * docs/internals.md. */
-        if (xf.total && (stopped || (s->id != xf.mixer && now - xf.last > XF_STALE_NS)))
+         * stop, a seek, or a track more than XF_STALE_NS on, drops what is left. A track shorter
+         * than the fade hands the rest to the next, retimed at another rate.
+         * ponytail: limits in docs/internals.md. */
+        if (xf.total && (stopped || (s->id == xf.mixer ? moved : now - xf.last > XF_STALE_NS)))
             xf.len = xf.total = 0;
         else if (xf.total && rate != xf.out) {
             double step = (double)xf.rate / rate;
@@ -332,7 +332,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                 out = out * cd - in * sd, in = t;
             }
             if (!(xf.left -= n)) xf.len = xf.total = 0;
-            xf.last = now, xf.mixer = s->id;
+            xf.last = now, xf.mixer = s->id, xf.pts = pts;
             return frames;
         }
     }
@@ -341,7 +341,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
     if (want > cap - XF_SLACK / (unsigned)nch) want = cap - XF_SLACK / (unsigned)nch;
     int ending = want && length > 0 && pts >= 0 && pts > length - 2.0 * want / rate - XF_LEAD_S;
     mine = xf.len && xf.owner == s->id;
-    if (mine && (__builtin_fabs(pts - xf.pts) > XF_SEEK_S || xf.len + frames > cap))
+    if (mine && (moved || xf.len + frames > cap))
         xf.len = mine = 0; /* a seek: the held audio was left behind */
     /* A hold once begun is finished, whatever demo says now: no fade any more only stops it
      * growing, and the next track mixes what is held. Chosen over playing it out: no block runs
@@ -436,8 +436,10 @@ static void rs_kernel(int rate) {
 }
 
 static short s16(float x) {
+    if (!__builtin_isfinite(x)) return 0;
     float v = x * 32768.0f;
-    if (v != (float)(int)v) { /* not a 16-bit sample: TPDF dither */
+    /* A float at 2^23 or above has no fractional bits and may not fit in an int. */
+    if (__builtin_fabsf(v) < 0x1p23f && v != (float)(int)v) { /* TPDF dither */
         cs.noise = cs.noise * 1664525u + 1013904223u;
         v += (float)((int)(cs.noise >> 16 & 255) - (int)(cs.noise >> 24)) * (1.0f / 256);
     }
@@ -536,25 +538,26 @@ static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigne
 
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
-    if (data && data->len > 0 && data->format == AF_FORMAT_FLOAT_LE && data->bps == 4 &&
-        data->nch == s->dsp.channels && data->rate == s->dsp.rate &&
-        !(data->len % (4 * data->nch))) {
+    if (!data || !data->audio || data->len <= 0 || data->nch < 1) return data;
+    if (data->format == AF_FORMAT_FLOAT_LE && data->bps == 4 && data->nch == s->dsp.channels &&
+        data->rate == s->dsp.rate && !(data->len % (4 * data->nch))) {
         unsigned frames = (unsigned)data->len / (4 * data->nch);
         int fresh = s->fresh;
         if (fresh) adopt(s);
         static watched feed = { 0, ~0u };
         int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
-        /* A seek or a held tail overlapping this song breaks continuity. Reuse the
-         * room buffer, but leave the last reflections and envelopes with the tail. */
-        if (!s->dsp.current.bypass || level || stereo_on(&s->stereo)) {
-            double pts = decoded();
-            int shaped = shaping(&s->stereo);
-            if (s->stereo.room || shaped) {
-                double start = pts - (double)frames / data->rate;
-                int jump = s->position >= 0 && pts >= 0 &&
-                           __builtin_fabs(start - s->position) > CAST_SEEK_S;
-                int resume = fresh && shaped && (pts < 0 || start > CAST_SEEK_S);
-                if (jump || resume || (fresh && xf.len)) s->stereo.started = 0;
+        if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
+            stereo_on(&s->stereo)) {
+            double pts = decoded(), start = pts - (double)frames / data->rate;
+            int jump =
+                s->position >= 0 && pts >= 0 && __builtin_fabs(start - s->position) > CAST_SEEK_S;
+            /* A seek, resume or overlapping tail breaks continuity. Drop the old sound
+             * from both sides of an EQ slide, keeping the slide and the room buffer. */
+            if (jump || (fresh && (xf.len || pts < 0 || start > CAST_SEEK_S))) {
+                memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
+                if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
+                if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, data->rate);
+                s->stereo.started = 0;
             }
             s->position = pts;
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
@@ -606,13 +609,13 @@ static af_data *play(af_instance *af, af_data *data) {
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);
-    } else if (data && data->len > 0 && !s->dsp.channels) {
+    } else if (!s->dsp.channels) {
         if (feed_carry_id) feed_adopt(s); /* discard any pending stereo history across DSD */
         xf.len = xf.total =
             0; /* DSD or the like plays between: the tail has nothing to mix under */
         cast_tap *cast = cast_live(data->rate, 4096);
         if (cast) cast->dsd = 1; /* played untouched: the app says so */
-    } else if (data && data->len > 0 && shaping(&s->stereo))
+    } else if (shaping(&s->stereo))
         s->stereo.started = 0; /* a block outside the negotiated format broke continuity */
     /* Nothing held (a mix done, a tail dropped, DSD between): the ring goes back, and the next hold
      * callocs it again. ponytail: freed at the first block that finds nothing held, so a tail no
@@ -620,7 +623,7 @@ static af_data *play(af_instance *af, af_data *data) {
      * taken away) keeps the ring until the next track plays; each fade faults its pages in again.
      * Keeping the ring would lift the second at the cost of 4-6 MB between fades. */
     if (!xf.len && xf.ring) free(xf.ring), xf.ring = 0;
-    if (data && data->len > 0) last_id = s->id;
+    last_id = s->id;
     return data;
 }
 
@@ -630,7 +633,7 @@ static void uninit(af_instance *af) {
         /* Before the idle loop clears them (0x42da70): a skip or stop has one up here, a file's end
          * neither. */
         int ended = !NEXT_FLAG && !STOP_FLAG;
-        if (!ended && shaping(&s->stereo)) s->ending = 0;
+        if (!ended) s->ending = 0;
         leave(s);
         if (xf.len && xf.owner == s->id) xf.ended = ended;
     }
@@ -725,8 +728,7 @@ int mixer_volume(af_stream *s, const float *level, float *gain) {
  * early, a click. An instance freed after a block within XF_LEAD_S of its track's end (read here,
  * as the PEQ filter is not in the chain with the EQ off from boot) keeps its context here; the next
  * one swaps it for its own fresh one on its first block, if both were set up alike (ctx_*, what
- * stock's reinit compares, and channels) and under CARRY_STALE_NS later.
- * ponytail: as carry, a skip in a track's last two seconds carries too. */
+ * stock's reinit compares, and channels) and under CARRY_STALE_NS later. */
 typedef struct {
     void *swr, *in, *tmp;
     int alloc[2], filter[3];
@@ -765,7 +767,7 @@ static void rs_uninit(af_instance *af) {
     lavc_resample *s = af->setup;
     if (s && s == rs_last) {
         rs_last = 0;
-        if (rs_end && now_ns() - rs_end < CARRY_STALE_NS) {
+        if (rs_end && !NEXT_FLAG && !STOP_FLAG && now_ns() - rs_end < CARRY_STALE_NS) {
             SWR_FREE(&rs.swr);
             rs.swr = s->swr, s->swr = 0, rs.nch = af->data->nch, rs.at = now_ns();
             memcpy(rs.ctx, s->ctx, sizeof rs.ctx);

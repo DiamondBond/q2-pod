@@ -25,6 +25,7 @@ raw = (out/'hciplayer').read_bytes()
 ps = symbols(out/'peq.elf')
 assert struct.unpack_from('<I', raw, fileoff(raw, RS_OPEN_SLOT))[0] == ps['rs_open']
 INFO = RS_OPEN_SLOT - 20
+STOP, NEXT = 0xb122b0, 0xb122ac
 
 u = player(raw)
 imports = stubs(u, out/'hciplayer', STUBS)
@@ -137,12 +138,14 @@ def play(af, pcm, block=4096):
 
 def tone(rate, frames): return b''.join(struct.pack('<hh', s, s) for s in (int(16000 * math.sin(2 * math.pi * 220 * i / rate)) for i in range(frames)))
 
-def change(first, second, rate, output_rate, rate2=None, ending=1, pause=0, open_fn=ps['rs_open']):
+def change(first, second, rate, output_rate, rate2=None, ending=1, pause=0, open_fn=ps['rs_open'], flag=None):
     """first through one instance, then second through the next one, as at a track change."""
     old = instance(rate, output_rate, open_fn)
     got = play(old, first)
     u.mem_write(ps['rs_end'], struct.pack('<q', clock[0] * ending))  # the last block near its end
+    if flag: w(flag, 1)
     call(r(old + 8), old)
+    if flag: w(flag, 0)
     new = instance(rate2 or rate, output_rate, open_fn)
     clock[0] += pause
     return got, play(new, second)
@@ -162,6 +165,8 @@ for rate, output_rate in ((96000, 48000), (44100, 48000), (44100, 96000), (48000
     assert lost > 0 and y == fresh and x == whole[:len(x)], (rate, output_rate, lost)
     # A skip, a pause past CARRY_STALE_NS, or another input rate starts fresh.
     assert change(first, second, rate, output_rate, ending=0)[1] == fresh
+    for flag in (NEXT, STOP):  # even in the last two seconds
+        assert change(first, second, rate, output_rate, flag=flag)[1] == fresh
     assert change(first, second, rate, output_rate, pause=4 * 10**9)[1] == fresh
     rate2 = 88200 if rate == 44100 else 44100
     other = tone(rate2, 8192)
@@ -351,7 +356,7 @@ print('Wired start: a press writes silence once before audio flows; a natural ch
 # rate (snd_pcm_ioplug_set_param_minmax(HW_RATE, sampling, sampling)) and resampling is off, so set_rate_near
 # lands on it; plug converts the format. A call's name and arguments go in `alsa` in order.
 u.hook_del(init_hook)
-SET_RATE_NEAR, S16LE, GAPLESS, DSD_FILE, STOP, NEXT = 'snd_pcm_hw_params_set_rate_near', 9, 0xb12298, 0xb1229c, 0xb122b0, 0xb122ac
+SET_RATE_NEAR, S16LE, GAPLESS, DSD_FILE = 'snd_pcm_hw_params_set_rate_near', 9, 0xb12298, 0xb1229c
 TRIPLE, BT = (0xafb5a8, 0xafb5ac, 0xafb5a4), 1
 alsa, pcm_state, pcm_seen, queries = [], [2], [2], []  # the ioplug's real state, and what snd_pcm_state last showed
 transport = [48000]

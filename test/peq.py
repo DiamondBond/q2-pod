@@ -1646,11 +1646,12 @@ static void feed_end(af_instance *af, unsigned *n) { /* a track from rest, playe
     *n = 9 * 48000;
     for (int i = 0; i < 4; ++i) feed_block(af, n, 48000, 2);
 }
-static void feed_next(unsigned *n, int rate, int carried) { /* the next track: carries on, or starts from rest */
+static void feed_next(int rate, int carried) { /* the next track: carries on, or starts from rest */
     af_instance b;
+    unsigned n = 0;
     if (!carried) xfeed_reset(&feed_want, rate);
     track(&b, rate);
-    for (int i = 0; i < 4; ++i) feed_block(&b, n, rate, 2);
+    for (int i = 0; i < 4; ++i) feed_block(&b, &n, rate, 2);
     b.uninit(&b);
 }
 #define FEED_MIX 60 /* blocks of the next track: the 1 s mix, and after it */
@@ -1670,6 +1671,7 @@ static void feed_mix(float *out, int filtered) { /* a crossfade of two tracks, e
     }
     af.uninit(&af);
     xfade_view(0);
+    xfeed_reset(&feed_want, 48000); /* the old track's last samples are still in the held tail */
     track(&af, 48000);
     for (unsigned i = 0; i < FEED_MIX; ++i, out += 2048) {
         feed_signal(a, &n);
@@ -1711,25 +1713,31 @@ static void feed_check(void) {
     peq_length = 10;
     feed_end(&a, &n); /* a gapless join, the next instance negotiated with the last gone */
     a.uninit(&a);
-    feed_next(&n, 48000, 1);
+    feed_next(48000, 1);
     feed_end(&a, &n); /* the same instance, negotiated again, and again before it plays */
     af_data in = {0, 0, 48000, 2, 0x1d, 4};
     assert(negotiate(&a, &in) == 1 && negotiate(&a, &in) == 1);
+    n = 0;
     feed_block(&a, &n, 48000, 2);
     a.uninit(&a);
+    feed_end(&a, &n); /* Next pressed in the last two seconds is still a skip */
+    peq_next_flag = 1;
+    a.uninit(&a);
+    peq_next_flag = 0;
+    feed_next(48000, 0);
     feed_end(&a, &n); /* a pause: 3 s */
     a.uninit(&a);
     clock_skew += 4;
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     feed_end(&a, &n); /* another rate */
     a.uninit(&a);
-    feed_next(&n, 44100, 0);
+    feed_next(44100, 0);
     feed_end(&a, &n); /* a track passed through in between, its instance still there */
     a.uninit(&a);
     track(&p, 7999);
     af_data d = {mono, sizeof mono, 7999, 2, 0x1d, 4};
     assert(p.play(&p, &d) == &d);
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     p.uninit(&p);
     feed_end(&a, &n); /* a mono track in between, untouched, to its end */
     a.uninit(&a);
@@ -1743,16 +1751,17 @@ static void feed_check(void) {
         assert(p.play(&p, &d) == &d && !memcmp(mono, as, sizeof mono));
     }
     p.uninit(&p);
-    feed_next(&n, 48000, 0);
+    feed_next(48000, 0);
     feed_mix(mix[0], 1); /* Crossfade mixes what Crossfeed made of each track: the mix is not crossfed again */
     feed_mix(mix[1], 0);
     assert(!memcmp(mix[0], mix[1], sizeof mix[0]));
-    *feed_file = 2; /* a skip mid-track */
+    *feed_file = 2; /* seek back into the track, then skip */
     feed_end(&a, &n);
     n = 48000;
+    xfeed_reset(&feed_want, 48000);
     feed_block(&a, &n, 48000, 2);
     a.uninit(&a);
-    feed_next(&(unsigned){48000}, 48000, 0);
+    feed_next(48000, 0);
     *feed_file = clock_skew = 0;
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
@@ -2251,6 +2260,7 @@ static void stereo_check(void) {
      * a second early. Crossfade has held the hit back for the end of the mix. */
     *mono_file = 0;
     *feed_file = FEED_SURROUND | SMART | DYNAMICS_HIGH;
+    active(-3, 6);
     xfade_view(1000);
     peq_length = 10;
     track(&af, 48000);
@@ -2271,6 +2281,7 @@ static void stereo_check(void) {
     }
     assert(!xf_ring);
     af.uninit(&af);
+    assert(!unlink(PEQ_ACTIVE));
     *feed_file = *mono_file = 0;
     puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
 }
@@ -2666,6 +2677,13 @@ static void cast_check(void) {
     assert(t->seq && t->seq % 1024 == 0 && t->seq < n);
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][1] == 8192);
     for (unsigned i = 0; i < 2 * k; ++i) assert(buf[i] == 0); /* muted */
+    /* Non-finite samples are silent. Large finite ones saturate, even past int range. */
+    float extremes[] = {NAN, INFINITY, -INFINITY, -0.f, 1e20f, -1e20f, .5f, -.5f};
+    const short expected[] = {0, 0, 0, 0, 32767, -32768, 16384, -16384};
+    memcpy(buf, extremes, sizeof extremes);
+    unsigned at = t->seq;
+    feed_play(&a, buf, n += 1024, CAST_RATE);
+    assert(!memcmp(t->ring[at], expected, sizeof expected));
     *feed_file = 2 | SMART | DYNAMICS_HIGH; /* a speaker gets the song without the stereo effects */
     for (int i = 0; i < 4; ++i) {
         for (unsigned j = 0; j < 1024; ++j) buf[2 * j] = 0.25f, buf[2 * j + 1] = 0;
@@ -2777,7 +2795,8 @@ static void carry_check(void) {
     clock_skew = 0;
     /* A skip mid-track (or a stop): the next track starts from silence, so from zero. */
     peq_length = 60, peq_pts = 10;
-    track(&b, 44100); /* still after a track that ended */
+    track(&b, 44100); /* a resume 10 s in, even after a track that ended */
+    peq_reset(&ref, 44100, 2, &p);
     continues(&b, &ref, &n);
     b.uninit(&b);
     peq_length = 1, peq_pts = 0.5;
@@ -2788,10 +2807,25 @@ static void carry_check(void) {
     /* Mid-track with EQ on, once the unwatched tap settles: no clock reads. */
     peq_length = 60, peq_pts = 10;
     track(&a, 44100);
+    peq_reset(&ref, 44100, 2, &p);
     for (int i = 0; i < 100; ++i) continues(&a, &ref, &n);
     unsigned reads = clock_reads;
     for (int i = 0; i < 20; ++i) continues(&a, &ref, &n);
     assert(clock_reads == reads);
+    /* Seek into silence during a preset change. Both filters forget the old sound,
+     * but the 20 ms slide continues and lands on the new gain. */
+    p.preamp = -6;
+    peq_dsp *dsp = &((player_state *)a.setup)->dsp;
+    assert(peq_update(dsp, &p));
+    float buf[1024] = {0};
+    af_data data = {buf, sizeof buf, 44100, 2, 0x1d, 4};
+    buf[1022] = 1;
+    assert(a.play(&a, &data) == &data && dsp->ramp);
+    peq_pts = 30;
+    memset(buf, 0, sizeof buf);
+    assert(a.play(&a, &data) == &data && !dsp->ramp);
+    for (int i = 0; i < 1024; ++i) assert(buf[i] == 0);
+    assert(fabs(dsp->current.gain[0] - pow(10, -6.0 / 20)) < 1e-12);
     a.uninit(&a);
     peq_length = 0, peq_pts = -1;
     assert(!unlink(PEQ_ACTIVE));
@@ -2848,6 +2882,17 @@ static void midmix_check(void) {
     xfade_view(1000 | 1 << XF_STOPS); /* a stop since the tail was held */
     k = block(&b, buf, 1024, &m, 0, 48000);
     assert(k == 1024);
+    alone(buf, k, m);
+    b.uninit(&b);
+
+    xfade_view(1000);
+    hold_tail(&a);
+    track(&b, 48000);
+    m = 0;
+    assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[1] > 0.9f);
+    m = 5 * 48000; /* a seek during the mix leaves the outgoing track behind */
+    k = block(&b, buf, 1024, &m, 0, 48000);
+    assert(k == 1024 && !xf_ring);
     alone(buf, k, m);
     b.uninit(&b);
 
@@ -2936,6 +2981,9 @@ int main(void) {
     af_data in = {0, 0, 48000, 0, 0x1d, 4};
     assert(negotiate(&af, 0) == -2);
     assert(negotiate(&af, &in) == -2);
+    float empty = 0;
+    af_data unconfigured = {&empty, 4, 0, 0, 0x1d, 4};
+    assert(af.play(&af, &unconfigured) == &unconfigured);
     in.nch = PEQ_CHANNELS + 1; assert(negotiate(&af, &in) == -2);
     in.nch = 2; in.rate = 7999; assert(negotiate(&af, &in) == 1 && af.data->rate == 7999);
     in.rate = 384001; assert(negotiate(&af, &in) == 1 && af.data->rate == 384001);
@@ -2971,6 +3019,7 @@ int main(void) {
     af_data bad[] = {
         {a, 256, 44100, 2, 0x1d, 4}, {a, 256, 48000, 1, 0x1d, 4}, {a, 256, 48000, 2, 0x11, 4},
         {a, 256, 48000, 2, 0x1d, 2}, {a, 252, 48000, 2, 0x1d, 4}, {a, 0, 48000, 2, 0x1d, 4},
+        {0, 256, 48000, 2, 0x1d, 4},
     };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
         assert(af.play(&af, &bad[i]) == &bad[i] && !memcmp(a, keep, sizeof(a)));
@@ -3181,6 +3230,11 @@ def crossfeed_check(tmp):
     run(d, noise, 2); assert run(d, noise, 0)[-2 * 100:] == f32(noise)[-2 * 100:] and not d.on
     rest = lambda d: not any((*d.lo, *d.hi, *d.prev))
     assert rest(d)  # and nothing remembered for the next time it is on
+    # Reaching Off partway through a block must also leave signed zeros and NaNs alone.
+    run(d, noise, 2)
+    tail = (C.c_uint32 * 1924)(*([0] * 1918 + [0x80000000, 0x7fc00001] * 3))
+    so.xfeed_run(C.byref(d), C.cast(tail, C.POINTER(C.c_float)), 962, 0)
+    assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
     # a settled level is bs2b's impulse response from rest (the slide ends in 20 ms: silence first)
@@ -3240,7 +3294,7 @@ def crossfeed_check(tmp):
 
 
 class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
-    _fields_ = [('heard', C.c_double), ('lift', C.c_float), ('room', C.c_float), ('gain', C.c_float), ('on', C.c_int)]
+    _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int)]
 
 def night_check(tmp):
     """night_listening.c: Off is bit-exact, the lift's curve at both levels, loud passages left alone, no sample lifted past
@@ -3269,6 +3323,10 @@ def night_check(tmp):
     assert run(d, sine(-45, 3 * 48000), 2) != sine(-45, 3 * 48000) and d.lift > 2
     run(d, sine(-45, 48000), 0)
     assert not d.on and run(d, noise, 0) == noise
+    # At the end of the slide to Off, a one-frame step can be below a float's resolution.
+    d = Night(.01, 1.0009, 3, 1.0009, 1)
+    run(d, [0.] * 19200, 0, rate=384000, nch=1, block=1)
+    assert not d.on
 
     # 2:1 under -20 dBFS, up to 6 and 12 dB; nothing above it is touched
     for level, most in ((1, 6), (2, 12)):
@@ -3279,6 +3337,10 @@ def night_check(tmp):
     assert run(Night(), loud, 2) == loud
     def loudest(x, y):  # the most a sample came out over the louder of itself and -10 dBFS
         return max(abs(b) - max(abs(a), 0.31623) for a, b in zip(x, y))
+    # A slow fall lets the peak cap rise a little over each 512-frame step.
+    falling = [0.29 - i * .000009 for i in range(16) for _ in range(512)]
+    d = Night(.001, 3, 3, 3, 1)
+    assert max(run(d, falling, 2, rate=384000, nch=1, block=512)) < .316231
     # a hit after a quiet passage, wherever it lands in a block: never louder than it was, its channels in their ratio while
     # it is limited, and as it was within two steps
     quiet = Night(); run(quiet, sine(-45, 8 * 48000), 2); assert quiet.lift > 3.9
