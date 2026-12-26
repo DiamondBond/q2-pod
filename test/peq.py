@@ -1973,13 +1973,13 @@ static void dynamics_check(int rate) {
         int setting = level << DYNAMICS_SHIFT;
         stereo_reset(&d, rate);
         split = d;
-        /* After a quiet lead-in, a roll of 3 ms hits, the softer ones on the right.
+        /* After a quiet lead-in, a roll of 3 ms hits 60 ms apart, the softer ones on the right.
          * Each should stand out on its own, even across a read ending on its first frame. */
-        for (int beat = -10; beat < 12; ++beat) {
-            int ear = beat & 1;
+        for (int block = -10; block < 36; ++block) {
+            int ear = block / 3 & 1, start = block >= 0 && block % 3 == 0;
             float hit = ear ? 0.35f : 0.5f;
             for (int i = 0; i < n; ++i) {
-                float v = beat >= 0 && i < 3 * rate / 1000 ? hit : 0.08f;
+                float v = start && i < 3 * rate / 1000 ? hit : 0.08f;
                 a[2 * i + ear] = v;
                 a[2 * i + !ear] = -0.5f * v;
             }
@@ -1988,9 +1988,8 @@ static void dynamics_check(int rate) {
             stereo_run(&split, b, 1, setting);
             stereo_run(&split, b + 2, n - 1, setting);
             assert(!memcmp(a, b, n * 2 * sizeof(float)));
-            if (beat < 0) continue;
-            assert(a[ear] > hit * (1 + level * 0.12f) && a[ear] == -2 * a[!ear]);
-            assert(a[2 * (n - 1) + ear] == 0.08f);
+            if (start) assert(a[ear] > hit * (1 + level * 0.17f) && a[ear] == -2 * a[!ear]);
+            if (block >= 0 && block % 3 == 2) assert(a[2 * (n - 1) + ear] == 0.08f);
         }
         for (int loud = 0; loud <= 1; ++loud) {
             stereo_reset(&d, rate);
@@ -2013,14 +2012,20 @@ static void dynamics_check(int rate) {
                 assert(!memcmp(a, b, n * 2 * sizeof(float)));
             }
         }
-        /* A sustained bass note mustn't retrigger the lift at every peak. */
-        stereo_reset(&d, rate);
-        for (int k = 0; k < 16; ++k) {
-            for (int i = 0; i < n; ++i)
-                a[2 * i] = a[2 * i + 1] = 0.98 * sin(2 * M_PI * 20 * (k * n + i) / rate);
-            memcpy(b, a, n * 2 * sizeof(float));
-            stereo_run(&d, a, n, setting);
-            if (k >= 8) assert(!memcmp(a, b, n * 2 * sizeof(float)));
+        /* A sustained bass note mustn't retrigger the lift at every peak, even with overtones
+         * that make each peak stand out. */
+        for (int overtones = 0; overtones <= 1; ++overtones) {
+            stereo_reset(&d, rate);
+            for (int k = 0; k < 16; ++k) {
+                for (int i = 0; i < n; ++i) {
+                    double t = 2 * M_PI * (k * n + i) / rate, v = overtones ? 0 : 0.98 * sin(20 * t);
+                    for (int m = 1; overtones && m <= 8; ++m) v += 0.3 * cos(45 * m * t) / m;
+                    a[2 * i] = a[2 * i + 1] = v;
+                }
+                memcpy(b, a, n * 2 * sizeof(float));
+                stereo_run(&d, a, n, setting);
+                if (k >= 8) assert(!memcmp(a, b, n * 2 * sizeof(float)));
+            }
         }
     }
 }

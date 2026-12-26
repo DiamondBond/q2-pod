@@ -368,9 +368,9 @@ typedef struct {
 } stereo_ramp;
 typedef struct {
     stereo_ramp smart, dynamics;
-    float bass, band, over;  /* Smart Width's shelf and peak protection */
-    float peak, body, hit;   /* Dynamics' linked envelopes and the highest peak of this attack */
-    float power, peak_power; /* mean and peak square for the timing */
+    float bass, band, over; /* Smart Width's shelf and peak protection */
+    float peak, body, hit;  /* Dynamics' linked envelopes and the highest peak of this attack */
+    int wait;               /* frames left before their fast release */
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;

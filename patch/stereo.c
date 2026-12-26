@@ -61,36 +61,35 @@ static inline float peak(float l, float r) {
     return l > r ? l : r;
 }
 
-/* Use the squared crest factor to shorten the envelopes on percussive passages.
- * A separate peak for this comparison keeps the fast release going through the gap
- * before the next hit. A steady sine (peak squared / mean square = 2) stays slow. */
+/* Follow a hit at once, then let its peak fall slowly for 30 ms and quickly after that, so a
+ * softer hit in a roll stands out too. A note above about 33 Hz reaches its peak again before
+ * then, so it stays on the slow release. */
 static void dynamics_run(stereo_dsp *d, float *a, unsigned frames) {
     stereo_history *h = &d->history;
     for (float *end = a + 2 * frames; a < end; a += 2) {
         float l = sample(a[0]), r = sample(a[1]), top = peak(l, r);
         float amount = advance(&h->dynamics);
         if (!amount) {
-            h->peak = h->body = h->hit = h->power = h->peak_power = 0;
+            h->peak = h->body = h->hit = h->wait = 0;
             break;
         }
         if (top < 0.001f) top = 0.001f; /* don't lift a noise floor */
         if (top > 1) top = 1;
-        float power = top * top;
-        h->power += (power - h->power) * d->follow;
-        h->peak_power += (power - h->peak_power) * d->follow;
-        if (power > h->peak_power) h->peak_power = power;
-        float fast = 0;
-        if (h->peak_power > 2.5f * h->power)
-            fast = h->peak_power >= 4.5f * h->power ? 1 : (h->peak_power / h->power - 2.5f) * 0.5f;
+        int fast = !h->wait;
+        if (!fast) --h->wait;
 
         /* Above half scale, cap both the rise needed and the fall between bass peaks.
          * A small attack can then stand out on a loud master without lifting every cycle. */
         float fall = 0.5f * (h->peak > 0.5f ? 0.5f : h->peak);
-        h->peak -= (fall + fast * (4 * h->peak - fall)) * d->follow;
-        if (top > h->peak) h->peak = top;
+        h->peak -= (fast ? 4 * h->peak : fall) * d->follow;
+        if (top > h->peak) {
+            h->peak = top;
+            /* ponytail: fixed 30 ms, misses hits under 40 ms apart, can lift notes under 33 Hz */
+            h->wait = 3 * d->feed.rate / 100;
+        }
         if (h->body < 0.001f) h->body = 0.001f;
         float edge = h->body + 0.25f * (h->body > 0.5f ? 0.5f : h->body);
-        h->body += (h->peak - h->body) * ((1 + fast) * d->follow);
+        h->body += (h->peak - h->body) * (fast ? 2 * d->follow : d->follow);
 
         /* Keep the tightest headroom until the attack ends. A full-scale hit mustn't
          * lift its own decay. For a peak p the output is at most p * (2 - p) <= 1. */
