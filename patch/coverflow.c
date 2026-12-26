@@ -99,8 +99,8 @@ void *coverflow_tracks(widget_t *page) {
 /* The live cover at the centre, an album's or a playlist's: never a Sort or All Albums card, nor
  * with a screen change due */
 static void *centred(widget_t *page, int playlists) {
-    if (page != cf.page || cf.screen != COVERS || !cf.slide || cf.timer ||
-        (cf.scoped == PLAYLISTS) != playlists || cf.scoped == APP_COVERS)
+    if (page != cf.page || !covers_live() || (cf.scoped == PLAYLISTS) != playlists ||
+        cf.scoped == APP_COVERS)
         return 0;
     unsigned i = (unsigned)I(cf.slide, SLIDE_INDEX);
     return cf.albums && i < deque_size(cf.albums) ? deque_at(cf.albums, i) : 0;
@@ -1851,7 +1851,7 @@ unsigned playlist_index(void *lists, int cd_num) {
 static int all_playlists(void *unused) { return getAllPlayList(); }
 static int playlists_again(const void *unused) {
     pl_again = 0;
-    if (cf.scoped != PLAYLISTS || cf.screen != COVERS || !cf.slide || cf.timer) return 0;
+    if (cf.scoped != PLAYLISTS || !covers_live()) return 0;
     int n;
     void *now = staged(all_playlists, 0, &n), *was = centred(cf.page, 1);
     unsigned k = deque_size(now), c = (unsigned)I(cf.slide, SLIDE_INDEX),
@@ -1941,10 +1941,8 @@ int coverflow_app(int n, int at) {
 }
 /* The centre cover's row while an app's covers are up on w, for its Play/Pause hold; else -1. */
 int coverflow_app_at(widget_t *w) {
-    return w && w == cf.page && cf.scoped == APP_COVERS && cf.screen == COVERS && cf.slide &&
-                   !cf.timer
-               ? I(cf.slide, SLIDE_INDEX)
-               : -1;
+    return w && w == cf.page && cf.scoped == APP_COVERS && covers_live() ? I(cf.slide, SLIDE_INDEX)
+                                                                         : -1;
 }
 /* The same whatever is over them: its options' menu, still closing as the level's reply comes. */
 int coverflow_app_row(void) { return coverflow_app_at(cf.page); }
