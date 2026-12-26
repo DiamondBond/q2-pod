@@ -779,7 +779,10 @@ static void covers(int dir) {
                                                 depth ? cfs.view_h : ART_SIZE);
         if (depth) slide_menu_set_spacer(cf.slide, cfs.stride - cfs.view_h);
         widget_set_sensitive(cf.slide, 0);
-        for (unsigned i = 0, n = deque_size(cf.albums); i < n + CARDS; ++i) {
+        unsigned n = deque_size(cf.albums) + CARDS;
+        /* the card to centre is gone: Show Action Covers turned off in Settings over the build */
+        if (cf.album >= (int)n) cf.album = (int)n - 1;
+        for (unsigned i = 0; i < n; ++i) {
             widget_t *img = image_create(cf.slide, 0, 0, 0, 0);
             image_set_draw_type(img, 4); /* scale_auto, as the stock cover rows */
             if (!depth) image_base_set_image(img, PLACEHOLDER);
