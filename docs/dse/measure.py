@@ -123,20 +123,35 @@ def compare(job):
     lib, rate, name, x = job
     run = player(lib)
     paths = ref.load_paths(rate)
+    ramp = rate // 50
+    primed = np.pad(x, ((ramp, 0), (0, 0)))
+    cold = np.zeros(3)
+    settled = 0
     worst, peak = (0, None), 0
     for (width, smart), dyn, mode in SETTINGS:
-        a = run(x, rate, width, smart, dyn, mode)
-        b = ref.engine(x, rate, width, smart, dyn, paths if mode == 4 else None, FEEDS.get(mode))
-        start = rate if mode in FEEDS else 0
+        feed = FEEDS.get(mode)
+        if feed:
+            # The player ramps from bypass. The reference starts at the chosen level.
+            a = run(x, rate, width, smart, dyn, mode)
+            b = ref.engine(x, rate, width, smart, dyn, feed=feed)
+            diff = np.abs(a - b)
+            cold = np.maximum(cold, [diff[:ramp].max(), diff[ramp:rate].max(), diff[rate:].max()])
+            peak = max(peak, np.max(np.abs(a)))
+        # Let the ramp finish in silence, then compare every stimulus frame.
+        samples, start = (primed, ramp) if feed else (x, 0)
+        a = run(samples, rate, width, smart, dyn, mode)
+        b = ref.engine(samples, rate, width, smart, dyn, paths if mode == 4 else None, feed)
         error = np.max(np.abs(a[start:] - b[start:]))
-        if not np.isfinite(error):
+        if not np.isfinite(error) or not np.isfinite(cold).all():
             raise ValueError('Non-finite difference')
+        if feed:
+            settled = max(settled, error)
         if error > worst[0]:
             worst = error, (width, smart, dyn, mode)
         peak = max(peak, np.max(np.abs(a)))
     print(f'{rate} Hz {name:10} {len(SETTINGS)} settings, peak {peak:.9g}, '
           f'max abs error {worst[0]:.9g} at {worst[1]}', flush=True)
-    return worst[0], peak
+    return worst[0], peak, settled, *cold
 
 
 def matrix(lib, demo, jobs):
@@ -147,8 +162,11 @@ def matrix(lib, demo, jobs):
     else:
         with ProcessPoolExecutor(max_workers=jobs) as pool:
             results = list(pool.map(compare, tasks))
-    error, peak = np.max(results, axis=0)
+    error, peak, settled, ramp, tail, late = np.max(results, axis=0)
     print(f'{len(tasks) * len(SETTINGS)} comparisons, max abs error {error:.9g}, peak {peak:.9g}')
+    print(f'Crossfeed max abs error after 20 ms of silence {settled:.9g}')
+    print(f'Crossfeed without silence: first 20 ms {ramp:.9g}, 20 ms to 1 s {tail:.9g}, '
+          f'from 1 s {late:.9g}')
     if peak > 1:
         raise ValueError('Sample above full scale')
 
@@ -179,14 +197,17 @@ def room_bands(paths):
                               bounds=(max(-1000, lag-step), min(1000, lag+step)))
         delays.append(abs(fit.x))
     print('Fig 2 |lag| in µs', np.round(delays, 3), 'max ms', max(delays)/1000)
-    errors = []
+    errors, pans = [], []
     for hz in (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500):
         bins = band(hz)
         ll, lr, rl, rr = np.sum(abs(h[bins])**2, axis=0)
         left, right = np.sum(abs(centre[bins])**2, axis=0)
+        pans.append(10*np.log10([ll/lr, rr/rl]))
         errors.append(10*np.log10([left/right, (ll/lr)/(rr/rl), (ll+lr)/(rr+rl)]))
     print('Fig 3 |D_b| in dB', abs(np.array(errors)[:, 1]).round(3))
     print('RMS dB (centre, mirrored ILD, total energy)', np.sqrt(np.mean(np.square(errors), axis=0)))
+    print('Near minus far in dB (left pan, right pan) by band', np.round(pans, 4))
+    print('Mean ILD by pan in dB', np.mean(pans, axis=0), 'minimum', np.min(pans))
     energy = np.sum(abs(centre)**2, axis=1)
     base = energy[(f >= 250) & (f < 2000)].mean()
     levels = [10*np.log10(energy[band(hz)].mean()/base)
