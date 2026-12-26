@@ -201,7 +201,11 @@ static void tp_draw(widget_t *w, canvas_t *canvas, int k, int centre) {
 }
 
 /* ringnav_paint_bg, the flat status bar after its fill: bar.png, its alpha over the fill. */
-void theme_pictures_bar(widget_t *bar, canvas_t *canvas) { tp_draw(bar, canvas, PIC_BAR, 0); }
+void theme_pictures_bar(widget_t *bar, canvas_t *canvas) {
+    unsigned *image = bar_blur(0, st.np_win);
+    if (image) blur_draw(canvas, image, 375 - (int)image[0], 0, (int)image[0], I(bar, W_H));
+    tp_draw(bar, canvas, PIC_BAR, 0);
+}
 int theme_pictures_has_select(widget_t *w) { return tp_pic(w, PIC_SELECT) != 0; }
 /* paint_selection, a list row's (r): select.png by stock's nine-patch, its corners a third of the
  * smaller of the tile and the row each way (canvas_draw_image_patch9), in place of the theme's own
@@ -434,8 +438,8 @@ static int backdrop(widget_t *w) {
 /* A solid corner painted in the cover's sampled colour would show over the picture.
  * A mask, when supplied, already gives the art its shape. */
 int theme_cover_square(void) {
-    return np_centred() && card_playing_layout() &&
-           (pictures()[PIC_PLAYING] || backdrop(st.np_win));
+    return playing_blur() || (np_centred() && card_playing_layout() &&
+                              (pictures()[PIC_PLAYING] || backdrop(st.np_win)));
 }
 /* A window gets the backdrop and, on Now Playing's art page, the centred picture. */
 static void paint_ground(widget_t *w, canvas_t *canvas) {
@@ -491,13 +495,16 @@ void theme_pictures_paint(widget_t *w, canvas_t *canvas) {
 /* The volume dialog has covered the progress bar and times with the page colour. Put the
  * page's pictures back inside that band, at the window's origin, before drawing the volume. */
 void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area) {
-    if (!pictures()[PIC_BACKDROP] && !pictures()[PIC_PLAYING]) return;
+    if (!playing_blur() && !pictures()[PIC_BACKDROP] && !pictures()[PIC_PLAYING]) return;
     int old[4], clip[4], dy = I(st.np_win, W_Y) - I(top, W_Y);
     if (!clip_within(canvas, old, clip, I(canvas, CANVAS_X) + area->x,
                      I(canvas, CANVAS_Y) + area->y, area->w, area->h))
         return;
     canvas_set_clip_rect(canvas, clip);
     I(canvas, CANVAS_Y) += dy;
+    if (playing_blur())
+        blur_draw(canvas, playing_blur(), 0, 320 - I(st.np_win, W_H), I(st.np_win, W_W),
+                  I(st.np_win, W_H));
     if (tp_shown(st.np_win)) paint_ground(st.np_win, canvas);
     I(canvas, CANVAS_Y) -= dy;
     canvas_set_clip_rect(canvas, old);

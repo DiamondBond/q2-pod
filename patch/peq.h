@@ -545,6 +545,7 @@ int center_press(unsigned *timer, unsigned *at, int (*single)(const void *), int
 int config_value(const char *section, const char *key, int n,
                  int def); /* theme_engine.c: a config.ini decimal */
 int image_show(widget_t *img, const char *url, unsigned *size);
+const char *cover_artist(void *r);
 int album_cmp(void *a, void *b), folder_cmp(void *a, void *b);
 int track_cmp(void *a, void *b, int folder);
 int spoken(const char *path);         /* library_pages.c: under Podcasts or Audiobooks, or an M4B */
@@ -603,7 +604,7 @@ enum {
      * coverflow_cover_tracks */
     POD_CF_DUP_ALBUMS,
     POD_CF_DUP_SONGS,
-    POD_CF_CARDS,   /* Display's Show Action Covers: coverflow.h CARDS, off by default */
+    POD_CF_CARDS,   /* Display's Show Action Covers: coverflow.h CARDS, on by default */
     POD_LOCKLAYOUT, /* the Lock Screen's Layout: 1 At a Glance (lock_glance.c), else Default */
     POD_LOCKGROUND, /* At a Glance's Background: 0 Cover Colour, 1 Plain, 2 Blurred Cover */
     POD_LOCKSLIDER, /* At a Glance's Slider: 0 (default) Flat, 1 Classic, the grey slider and its
@@ -650,6 +651,9 @@ enum {
     POD_SURROUND,
     POD_WIDTH_MODE,
     POD_DYNAMICS,
+    POD_BLUR,
+    POD_CF_BLUR,
+    POD_POPUP_BLUR,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
@@ -960,7 +964,7 @@ void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
  * screen's corners: the ring is at 39) */
 #define HOLD_FOOT 10
 #define QM_FOOT 308
-void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over);
+void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over, int blurred);
 /* theme_engine.c: from towards to, j parts of n. const: the result rests on the arguments alone, so
  * clang can keep one call for several, as with navigation.h's pure ones, whose results rest on
  * memory too. */
@@ -1148,6 +1152,20 @@ static inline int cover_rows_fit(unsigned w, unsigned h, unsigned stride, unsign
 static inline int cover_rows(unsigned w, unsigned h, unsigned stride) {
     return cover_rows_fit(w, h, stride, 4096);
 }
+/* cover_blur.c */
+enum { BLUR_LOCK, BLUR_PAGE, BLUR_HOME, BLUR_SHELF, BLUR_POPUP };
+#define BLUR_SHELF_H 208 /* first plain row at the foot of the shelf */
+void *home_blur(widget_t *win);
+widget_t *bar_page(widget_t *top);
+void *bar_blur(widget_t *win, widget_t *playing);
+void bar_background_changed(void);
+void *playing_blur(void);
+int blur_circle(canvas_t *canvas, void *image, int x, int y, int size);
+unsigned cover_tone(unsigned avg);
+int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
+               unsigned h, unsigned stride, int kind);
+void blur_draw(canvas_t *canvas, void *image, int x, int sy, int w, int h);
+
 /* now_playing.c */
 unsigned np_art_key(void);    /* the playing track and its cover file, 0 none */
 unsigned np_titles_key(void); /* the title and artist the two windows draw */
@@ -1212,6 +1230,7 @@ const char *theme_removing(const char *id);
 int card_theme_words(const char *text, const char *key, char *to, unsigned max);
 enum { HOME_MARK_DEFAULT, HOME_MARK_DOT, HOME_MARK_CHEVRON, HOME_MARK_NONE, HOME_MARK_PROMPT };
 int card_theme_home_mark(void);
+int card_theme_raised(void);
 int card_theme_menu_backdrop(void);
 /* stock's T9 as it loads: a Chinese pack's starts in pinyin */
 void language_keyboard(widget_t *kb);

@@ -384,6 +384,7 @@ const unsigned *widget_get_text(void *w) { return 0; }
 int canvas_set_font(void *c, const char *f, unsigned px) { return 0; }
 float canvas_measure_text(void *c, const unsigned *s, unsigned n) { return 0; }
 const char *theme_face(const unsigned *s, int n, int *px) { return 0; }
+int script_face(int face, const unsigned *s, int n, int *px) { return face; }
 void face_states(void *w, const char *f, int px) {
     static const char *const names[] = { "style:normal:font_name", "style:focused:font_name", "style:disable:font_name" },
                              *const sizes[] = { "style:normal:font_size", "style:focused:font_size", "style:disable:font_size" };
@@ -514,7 +515,13 @@ unsigned flat_ink[2];
 void final_text(void *c, const char *face, const unsigned *s, const void *r, unsigned px, unsigned color) {}
 int ipod_light(void) { return light; }
 unsigned flat_page(void) { return light ? scheme()->paper : 0; }
-void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over) {} /* flat.c's: no theme here takes it */
+void *playing_blur(void) { return 0; }
+widget_t *bar_page(widget_t *top) { return top; }
+void bar_background_changed(void) { ++bar_repaints; }
+int cover_blur(void **out, const unsigned char *data, const unsigned char *o, unsigned w,
+               unsigned h, unsigned stride, int kind) { return 0; }
+void blur_draw(canvas_t *c, void *image, int x, int y, int w, int h) {}
+void hold_card_flat(canvas_t *c, const rect_t *r, int head, int over, int blurred) {} /* flat.c's: no theme here takes it */
 static int square_art;
 int ipod_square_art(void) { return square_art; }
 int ipod_home_shown(void) { return 0; }
@@ -871,7 +878,7 @@ static int big_library;
 static int artist_view;
 static int cf_position; /* Cover Flow's Position Bar */
 static int reduce_motion;
-static int cf_cards = 1; /* Show Action Covers, on for the cards' tests; action_covers_off has it off */
+static int cf_cards = 1; /* Show Action Covers, on by default; action_covers_off has it off */
 /* settings.c's: those above, the rest (Artist Album Order, Hide ... on Home) off */
 int pod_value(int i) {
     return i == POD_YEAR_OLD ? year_old : i == POD_BIG_LIB ? big_library : i == POD_ARTIST_CF ? artist_view

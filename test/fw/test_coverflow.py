@@ -45,7 +45,8 @@ class Home(C.Structure):
     _fields_ = [*((k, C.c_void_p) for k in 'win art list sets lib stream'.split()), ('carousel', C.c_void_p * 3),
                 *((k, C.c_uint) for k in 'key repaint drift drift_ms drift_last'.split()), ('from_', C.c_void_p),
                 *((k, C.c_uint) for k in 'written paper album'.split()),
-                ('tex', C.c_void_p), ('frame', C.c_void_p), *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
+                ('tex', C.c_void_p), ('frame', C.c_void_p), ('blur', C.c_void_p),
+                *((k, C.c_int) for k in 'tw rx ry u0 v0 du dv pane'.split()),
                 *((k, C.c_void_p) for k in 'row row_image row_label svc'.split()), ('svc_name', C.c_char * 72),
                 ('app', C.c_void_p), ('app_name', C.c_char * 72), ('app_look', C.c_int),
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
@@ -2965,15 +2966,59 @@ class Ld(C.Structure):
 class Fx(C.Structure):
     _fields_ = [('frame', C.c_void_p), ('tex', C.c_void_p), ('album', C.c_int * FX_POOL), ('art', C.c_void_p * FX_POOL),
                 ('half', C.c_ubyte * FX_POOL),
-                *((k, C.c_int) for k in 'c frac drawn light lead arch todo mode letters_at next prev halves'.split()),
+                *((k, C.c_int) for k in 'c frac drawn style lead arch todo mode letters_at next prev halves'.split()),
                 ('half_at', C.c_uint), ('half_ms', C.c_int), ('full_ms', C.c_int),
                 ('ld', Ld * LD_SLOTS), ('stage', C.c_void_p), ('gate', C.c_uint * 8), ('loader', C.c_ulong),
-                ('ld_on', C.c_int), ('ld_stop', C.c_int), ('paint_at', C.c_uint), ('more', C.c_void_p), ('no_more', C.c_int)]
+                ('ld_on', C.c_int), ('ld_stop', C.c_int), ('paint_at', C.c_uint), ('more', C.c_void_p), ('no_more', C.c_int),
+                ('blur', C.c_void_p), ('blurred', C.c_int)]
 
 
 def deque_of(fw, recs):
     fw.mock('fw_deque_size', lambda *_: len(recs))
     fw.mock('fw_deque_at', lambda d, i, *_: recs[i].p if i < len(recs) else 0)
+
+
+def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
+    settings = Config(fw, BLUR_0_=2)
+    shelf = Shelf(fw, n=1, index=0, scoped=0)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    path = art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p))
+    Files(fw, {path: b'cover', '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = Bitmaps(fw, {'file://' + path: (16, 16, rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx, canvas = fw.var('fx', Fx), Canvas(fw)
+    paint = fw.fn('coverflow_paint', None, C.c_void_p, C.c_void_p)
+    paint(shelf.p, canvas.p)
+    assert fx.drawn and fx.blurred == 1
+    reads = images.reads
+    paint(shelf.p, canvas.p)
+    assert images.reads == reads
+    settings.values[b'BLUR_0_'] = b'0'
+    fw.fn('theme_blur_load', None, C.c_void_p, C.c_void_p)(None, None)
+    paint(shelf.p, canvas.p)
+    assert fx.drawn and not fx.blurred
+    fw.fn('fx_close', None)()
+
+
+def test_playlist_art_refresh_only_drops_the_affected_cover_flow_blur(fw):
+    shelf = Shelf(fw, n=2, scoped=PLAYLISTS)
+    recs = [Rec('First'), Rec('Second')]
+    for i, rec in enumerate(recs):
+        struct.pack_into('<i', rec.raw, O['REC_DISC'], i + 10)
+    deque_of(fw, recs)
+    cf(fw).page, cf(fw).albums = 0x7000, 0x5000
+    fx = fw.var('fx', Fx)
+    fx.frame, fx.blurred, fx.drawn = 1, 2, 1
+    fx.album[:2], fx.art[:2] = (1, 2), (10, 20)
+    ready = fw.fn('coverflow__playlist_ready', None, C.c_int)
+    ready(10)
+    assert fx.blurred == 2 and fx.art[1] == 20 and not fx.drawn
+    fx.drawn = 1
+    ready(11)
+    assert not fx.blurred and not fx.drawn and not fx.art[1] and shelf.p == cf(fw).slide
 
 
 def test_the_live_album_is_the_centre_card_while_the_covers_show(fw):
@@ -4140,8 +4185,8 @@ class HomeSongs:
     paint, and gives the covers it loaded."""
     FILES = {1: '/tmp/coverpic.jpg', 2: '/tmp/externpic.jpg'}
 
-    def __init__(self, fw, mcl, songs, theme=CLASSIC):
-        _, self.ui, self.h, self.home = home_open(fw, theme)
+    def __init__(self, fw, mcl, songs, theme=CLASSIC, **keys):
+        _, self.ui, self.h, self.home = home_open(fw, theme, **keys)
         self.fw, self.mcl, self.songs = fw, mcl, songs
         self.recs = [Rec(path=f'/m/{i}.mp3') for i in range(len(songs))]
         fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = Deques(fw).new([rec.p for rec in self.recs])
@@ -4210,6 +4255,63 @@ class HomeSongs:
 
 JPEG = bytes(range(256)) * 20 + b'end'  # over one read, and not whole words
 ALBUM = [(b'Art', b'Alb')] * 4
+
+
+def test_blurred_home_keeps_one_still_frame_and_aligns_the_labels_with_the_cover(fw, mcl):
+    s = HomeSongs(fw, mcl, [(b'A very long artist name', b'Alb')], BLUR_1_=1)
+    s.start(JPEG)
+    assert s.home.blur and not s.home.frame and not s.home.tex
+    fw.mock('window_manager_get_top_window', lambda *_: s.home.win)
+    assert fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)(s.home.win, None) == s.home.blur
+    canvas = Canvas(fw)
+    fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
+    assert canvas.images[0][0] == s.home.blur
+    assert all(box[0] == (HOME_PW - 128) // 2 and box[0] + box[2] <= HOME_PW - 8 for _, box, _ in canvas.texts)
+    assert canvas.texts[-1][0].endswith('…')
+
+
+@pytest.mark.parametrize('written', [False, True])
+def test_same_art_repaints_the_split_caption_without_another_decode(fw, mcl, written):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.start(JPEG)
+    image = s.home.blur
+    s.play(1)
+    if written:
+        s.write(JPEG)
+    assert s.paint() == [] and s.home.blur == image
+    s.ui.dirty.clear()
+    s.ui.fire(s.home.pane_timer)
+    assert s.ui.dirty == [pane_rect(fw, s.h)]
+    assert s.paint() == [] and not s.home.pane_timer
+
+
+@pytest.mark.parametrize('w,h', [(256, 128), (128, 256)])
+def test_split_foreground_crops_the_middle_square_without_squeezing(fw, mcl, w, h):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+
+    def colour(x, y):
+        return (0, 220, 0, 255) if 64 <= (x if w > h else y) < 192 else (220, 0, 0, 255)
+    s.bitmaps.images['file:///tmp/coverpic.jpg'] = (w, h, rgba(w, h, colour))
+    s.start(JPEG)
+    pixels = pixels_of(s.bitmaps, s.home.blur)
+    left = (HOME_PW - 128) // 2
+    assert {p & 0xffffff for row in pixels[66:194] for p in row[left:left + 128]} == {0x00dc00}
+
+
+def test_status_bar_uses_the_split_page_below_stacked_popups(fw, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    s.start(JPEG)
+    ui = s.ui
+    ui[ui.wm].kids.append(s.home.win)
+    ui.make(ui.wm, 'dialog')
+    ui.top = ui.make(ui.wm, 'dialog')
+    bar = fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)
+    assert bar(None, None) == s.home.blur
+    s.home.pane = 1
+    assert not bar(None, None)
+    s.home.pane = 0
+    ui.top = ui.make(ui.wm, 'window')
+    assert not bar(None, None)
 
 
 def test_home_reads_a_cover_only_of_the_last_one_s_size(fw, mcl):
@@ -4538,6 +4640,16 @@ def test_home_loads_the_same_cover_again_on_another_paper(fw, st, mcl):
     assert s.paint() == ['coverpic.jpg']
 
 
+def test_home_blur_rebuilds_once_when_light_mode_changes_on_the_same_song(fw, st, mcl):
+    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN, BLUR_3_=1)
+    s.start(JPEG)
+    frame = s.home.blur
+    assert frame and not s.paint()
+    st('light').value = 1
+    assert s.paint() == ['coverpic.jpg'] and s.home.blur == frame
+    assert not s.paint()
+
+
 def test_a_dark_screen_arms_no_pan(fw, mcl):
     _, ui, h, _ = home_open(fw)
     drifting(fw, light=0)
@@ -4660,6 +4772,63 @@ class Canvas:
         fw.mock('canvas_measure_text', lambda c, s, n, *_: n * self.fonts[-1][1] * .75)
         fw.mock('canvas_set_fill_color', lambda c, colour, *_: self.fills.append(colour & 0xffffffff))
         fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: self.rects.append((self.fills[-1], *(C.c_int(v).value for v in (x, y, w, h)))))
+
+
+def test_album_blur_keeps_native_rows_and_reuses_the_frame(fw):
+    bitmaps, out = Bitmaps(fw), C.c_void_p()
+    disk = Files(fw, {'/proc/meminfo': b'MemAvailable: 12000 kB\n'})
+    blur = fw.fn('cover_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_uint, C.c_uint, C.c_int)
+    args = (r(out), rgba(16, 16, lambda x, y: (y * 17, 0, 0, 255)), (C.c_ubyte * 3)(0, 1, 2), 16, 16, 64, 1)
+    assert not blur(*args) and not out.value and not bitmaps.made
+    disk.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    assert blur(*args) and blur(*args) and len(bitmaps.made) == 1
+    b, pixels = bitmaps.made[0]
+    assert tuple(b[:3]) == (375, 320, 375 * 4)
+    assert pixels[0] == pixels[1] == 0 and pixels[3] == 255
+    red = pixels[2::375 * 4]
+    assert max(red) > min(red) + 20 and max(abs(a - b) for a, b in zip(red, red[1:])) <= 2
+
+
+def screen_pixels(canvas):
+    fb = (C.c_uint * (375 * 320))()
+    for key, value in [('LCD_W', 375), ('LCD_H', 320), ('LCD_FORMAT', 3), ('LCD_LINE_LENGTH', 375 * 4)]:
+        C.c_int.from_buffer(canvas.lcd, O[key]).value = value
+    C.c_void_p.from_buffer(canvas.lcd, O['LCD_OFFLINE_FB']).value = C.addressof(fb)
+    return fb
+
+
+def test_halo_restores_just_the_corners_and_blends_the_edge_symmetrically(fw):
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    bg = bitmaps.create(375, 320, 375 * 4, 3)
+    C.memset(bitmaps.data[bg][0], 255, 375 * 320 * 4)
+    clip = (C.c_int * 4)(0, 0, 375, 320)
+    fw.mock('canvas_get_clip_rect', lambda c, out, *_: C.memmove(out, clip, 16) and 0)
+    draw = fw.fn('blur_circle', C.c_int, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    assert draw(canvas.p, bg, 127, 80, 120)
+    top = fb[80 * 375 + 127:80 * 375 + 247]
+    assert top[0] == 0xffffffff and any(0 < (p & 255) < 255 for p in top) and not fb[140 * 375 + 187]
+    assert top == top[::-1] == fb[199 * 375 + 127:199 * 375 + 247]
+    assert not fb[80 * 375 + 126] and not draw(canvas.p, bg, -1, 0, 120)
+    C.c_int.from_buffer(canvas.lcd, O['LCD_FORMAT']).value = 1
+    assert not draw(canvas.p, bg, 127, 80, 120)
+
+
+def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
+    Config(fw, BLUR_0_=5)
+    fw.fn('accent', C.c_int)()
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    fw.mock('widget_on', lambda *_: 1)
+    box = (C.c_int * 4)(38, 248, 299, 56)
+    draw = fw.fn('popup_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    assert draw(1, canvas.p, box, 12) and draw(1, canvas.p, box, 12)
+    assert not draw(2, canvas.p, box, 12) and len(bitmaps.made) == 1 and not any(fb)
+    assert tuple(bitmaps.made[0][0][:3]) == (299, 56, 299 * 4)
+    for _, (x, y, w, h), dst in canvas.images:
+        assert 0 <= x < x + w <= 299 and 0 <= y < y + h <= 56 and dst == (x + 38, y + 248, w, h)
+    fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
+    assert len(fw.calls('bitmap_destroy')) == 1
 
 
 def service_rig(fw, icon, name='Spotify', images=None):

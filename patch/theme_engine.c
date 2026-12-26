@@ -288,6 +288,7 @@ void light_apply(const int *tm) {
     if (st.light != 2 || card_theme_sets(SETTING_LIGHT) || light_day(tm) == st.light_day) return;
     st.light_day = !st.light_day;
     card_theme_light();
+    if (playing_blur()) np_centred_cover();
     np_fill(0);
     text_inks(window_manager());
     image_manager_unload_all(image_manager());
@@ -303,6 +304,7 @@ void light_now(void) {
 static int boot_battery;
 void theme_fallback(void) {
     st.theme = 0;
+    theme_blur_load(0, 0);
     st.battery = boot_battery;
     st.rounded = config_value("IPOD", setting_keys[SETTING_ROUNDED], SETTING_N_CORNERS, 1);
     st.np_centred = config_value("IPOD", setting_keys[SETTING_NPCENTRED], NP_CHOICES, NP_IPOD);

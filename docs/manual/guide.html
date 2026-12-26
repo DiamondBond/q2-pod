@@ -583,7 +583,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <table>
     <thead><tr><th>Library row</th><th>What it shows</th></tr></thead>
     <tbody>
-      <tr><td>Artists</td><td>Select an artist, then an album to see its songs. In Grid view, <b>touch required</b> to switch to the Songs tab or select several rows.</td></tr>
+      <tr><td>Artists</td><td>Select an artist, then an album to see its songs. In Cover Flow select <b>All Albums</b> to play all of them. In Grid view, <b>touch required</b> to switch to the Songs tab or select several rows.</td></tr>
       <tr><td>Albums, Songs</td><td>Your full library, A to Z. To change the sequence of Albums, hold Play/Pause on an album and select <b>Sort</b>. Most Played changes when the list is read again, not while you listen.</td></tr>
       <tr><td>Genres</td><td>Choose a genre to see its albums, then an album to see its songs.</td></tr>
       <tr><td>Era</td><td>Each decade, or each year, with dated albums (below)</td></tr>
@@ -714,7 +714,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <ul>
     <li><b>Library → Favourites</b> opens the same list as the Home shortcut. Turn on <a href="#hide">Show in Library → Favourites</a> to see it below <b>Playlists</b>. You can keep a different shortcut on Home.</li>
     <li><b>Library → Ratings</b> shows <b>Top Rated</b> (4 and 5 hearts), <b>Loved</b> (5), <b>All Rated</b> and <b>Disliked</b> (1). A row plays the list from that song. To shuffle a list, hold Play/Pause on it.</li>
-    <li><b>Library → Ratings → Albums</b> shows your rated albums in Cover Flow. To change the sequence, hold Play/Pause on a cover and select <b>Sort</b>: Rating, Album, Artist, Year or Most Played.</li>
+    <li><b>Library → Ratings → Albums</b> shows your rated albums in Cover Flow. Its <b>Sort</b> card changes between Rating, Album, Artist, Year and Most Played.</li>
     <li><b>Library → Ratings → Artists</b> lists your rated artists, most hearts first. Select one to open it.</li>
     <li>Update Library keeps ratings. A move, rename or retag of the file or album does not.</li>
     <li>The card keeps a copy as <code>.q2/data/ratings.tsv</code>, to read on a computer. Put the card in another Q2 with Q2 Pod and that Q2 gets the ratings and favourites in the copy. The first time, the copy only adds ratings, and a rating that the Q2 already has does not change. When you then move the card between the two Q2s, the ratings in the copy replace the ratings of the Q2: a heart that you clear on one Q2 is also clear on the other. A favourite for a song that is not on the card stays. A copy from an older version only adds ratings.</li>
@@ -1437,12 +1437,13 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
+      <tr><td>Blurred Background</td><td>Use the selected cover as a soft background when the shelf stops moving. This works independently of Blur in Appearance.</td></tr>
       <tr><td>Refresh Cover Flow</td><td>Makes all artwork again when Cover Flow next opens, with Library album covers and playlist pictures. Use it after you change covers or tags.</td></tr>
       <tr><td>Sort</td><td>Album (default), Artist (then year), Year, Recently Added, Most Played or Random. Random shuffles again each time.</td></tr>
       <tr><td>Fast Navigation</td><td>Off by default. On: when you turn quickly, the Year sort also goes by years. The large letter stays until you lift your thumb. It keeps small copies of the covers on the card.</td></tr>
       <tr><td>Position Bar</td><td>Off by default. On: a thin bar shows your position. Drag it to jump (<b>touch required</b>), or turn the wheel quickly to move through albums.</td></tr>
       <tr><td>Scan Song Durations</td><td>On by default: the song lists in Cover Flow show song lengths, measured after each <b>Scan music now</b>. Off: no lengths.</td></tr>
-      <tr><td>Show Action Covers</td><td>Off by default. On: grey covers after the albums do more. An artist has <b>Also Appears On…</b>, <b>Favourites</b> and <b>All Albums</b>. Rated albums have <b>Sort</b>.</td></tr>
+      <tr><td>Show Action Covers</td><td>On by default: grey covers after an artist’s albums (<b>Also Appears On…</b>, <b>Favourites</b>, <b>All Albums</b>) and your rated albums (<b>Sort</b>). Turn it off to show only albums.</td></tr>
       <tr><td>Hide Duplicate Albums</td><td>On by default. Two copies of an album appear as one cover. Turn it off to show every copy.</td></tr>
       <tr><td>Hide Duplicate Songs</td><td>On by default. A song that appears twice on one album appears once in its track list. Turn it off to show both copies.</td></tr>
       <tr><td>Log Failed Artwork</td><td>Off by default. On: <code>q2-crash.log</code> records art that does not load.</td></tr>
@@ -1462,6 +1463,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Light Mode</td><td>Choose Off (dark), On (light) or Auto. <b>Auto From</b> and <b>Auto Until</b> set the light hours, 7:00 to 19:00 by default. Classic and Modern turn Light Mode on unless you chose Auto.</td></tr>
       <tr><td>Accent</td><td>Pick a colour to use it immediately or choose <a href="#themes">Custom</a> to make your own. Classic starts on Classic Blue and Modern on Cobalt.</td></tr>
       <tr><td>Rounded Corners</td><td>Turn it on for pill-shaped selection bars and rounded tiles. Each theme remembers your choice. It starts on in Minimal and off in Modern, Classic and Classic Modern.</td></tr>
+      <tr><td>Blur</td><td>Use the playing cover as the background on Split Home, Now Playing and its visualizer. A theme can turn this on by default.</td></tr>
+      <tr><td>Popup Blur</td><td>Soften the part of the screen under a supported menu or dialog. Turning off Blur hides this switch and remembers its value.</td></tr>
       <tr><td><a href="#home-screen">Home Screen</a></td><td>Choose a layout and which rows to show on Home.</td></tr>
       <tr><td><a href="#status-bar">Status Bar</a></td><td>Choose a style, battery indicator, clock and other details.</td></tr>
       <tr><td><a href="#now-playing-settings">Now Playing</a></td><td>Set the cover position, controls, status bar and animation.</td></tr>
@@ -1637,7 +1640,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p>Under <b>System settings → Backup &amp; Reset</b>, choose <b>Run Setup Again</b> to revisit the first-run screens. Only the choices you change take effect.</p>
   <p><b>Export Settings</b> saves your display, controls, library and playback preferences to <code>Q2 Pod Settings.q2</code> at the top of the SD card. The Q2 asks before replacing a backup. Copy the file to your computer to keep another copy.</p>
   <p>Older firmware cannot import a backup made with <b>Smart Width</b> or <b>Dynamics</b> enabled. To export for a player without these controls, turn both off first.</p>
-  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
+  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. Each theme’s Blur, Popup Blur and Cover Flow background choices also stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
   <p>Below these options, <b>Reset Settings Only</b> and <b>Full Factory Reset</b> each ask for confirmation.</p>
   </div>
 
@@ -1648,7 +1651,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Album View</td><td>List (default) or Grid: Albums as rows or as a grid of covers.</td></tr>
-      <tr><td>Artist View</td><td>An artist’s albums as Cover Flow (default), a Grid or a List of names. In Cover Flow with <a href="#cfset">Show Action Covers</a> on, an <b>Also Appears On…</b> card shows other albums with the artist’s songs, for example a soundtrack. A <b>Favourites</b> card lists the artist’s songs in Favourites, when there are any; select one to play them from it. An <b>All Albums</b> card plays them all, and Return goes back to Artists.</td></tr>
+      <tr><td>Artist View</td><td>An artist’s albums as Cover Flow (default), a Grid or a List of names. In Cover Flow, an <b>Also Appears On…</b> card shows other albums with the artist’s songs, for example a soundtrack. A <b>Favourites</b> card lists the artist’s songs in Favourites, when there are any; select one to play them from it. An <b>All Albums</b> card plays them all, and Return goes back to Artists.</td></tr>
       <tr><td>Playlist View</td><td>Choose <a href="#playlist-covers">Cover Flow</a> (default) or List. With covers, hold Play/Pause for playlist options. From Q2 Pod 2.0.5, Playlists remembers the last cover until you turn off the Q2.</td></tr>
       <tr><td>Recently Added</td><td>Choose <b>Songs</b> (default) or <b>Albums</b>. Albums use the list or grid from Album View, ordered by the newest song in each album.</td></tr>
       <tr><td><a href="#hide">Show in Library</a></td><td>Choose which rows to show in the Library.</td></tr>

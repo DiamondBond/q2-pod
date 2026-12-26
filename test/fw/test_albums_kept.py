@@ -773,7 +773,6 @@ def test_year_s_groups_are_each_cover_s_year_and_none_for_the_undated(lib, reque
 
 def test_the_rated_albums_sort_card_stays_at_the_centre(covers):
     q, c = covers
-    q.st('pod_read').value, q.config['CFCARDS'] = 0, '1'
     c.scoped = 2  # RATED_ALBUMS
     q.fw.fn('coverflow__resort', C.c_int, C.c_void_p)(None)
     assert c.album == len(q.deques[c.albums])

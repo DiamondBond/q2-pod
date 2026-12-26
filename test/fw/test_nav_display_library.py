@@ -353,7 +353,8 @@ STATE = {'THEME': 'theme', 'LIGHT': 'light', 'ACCENT': 'accent', 'ROUNDED': 'rou
 
 
 def appearance_titles(t):
-    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing', 'Reduce Motion', 'Show Both Ends']
+    shared = ['Theme', 'Light Mode', 'Accent', 'Rounded Corners', 'Home Screen', 'Status Bar', 'Now Playing',
+              'Blur', 'Popup Blur', 'Reduce Motion', 'Show Both Ends']
     return shared + (['Row Art'] if t['id'].startswith('classic') else [])
 
 
@@ -1579,6 +1580,34 @@ def test_returning_to_a_live_theme_restores_its_layout_and_accent(fw, st):
     assert fw.fn('accent', C.c_int)() == 3 and st('light').value == 2
 
 
+@pytest.mark.parametrize('page_blur, shelf, popup', [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)])
+def test_the_blur_switches_belong_to_the_theme(fw, page_blur, shelf, popup):
+    mask = page_blur | shelf << 1 | popup << 2
+    ui, page, under = theme_picker(fw, BLUR_0_=mask)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    saved = remember_looks(fw, BLUR_0_=mask)
+    pick(ui, page, theme_of(MODERN))
+    assert len(saved[b'LOOK_0_']) == 28  # a rollback still reads the layout
+    assert not any(pod_value(fw, key) for key in keys)
+    assert readings(under)['Blur'] == 'Off' and not button_of(under, 'Popup Blur').parent.visible
+    pick(ui, page, theme_of(MINIMAL))
+    assert tuple(pod_value(fw, key) for key in keys) == (page_blur, shelf, popup)
+    assert readings(under)['Blur'] == ('Off', 'On')[page_blur]
+    if page_blur:
+        assert readings(under)['Popup Blur'] == ('Off', 'On')[popup]
+    assert not any(k.startswith('BLUR') for k, v in writes(fw))
+
+
+def test_refused_live_switch_keeps_the_active_themes_blur(fw, st):
+    ui, page, under = theme_picker(fw, BLUR_0_=5)
+    fw.mock('write_int_config', lambda *_: -1)
+    pick(ui, page, theme_of(MODERN))
+    assert st('theme').value == MINIMAL and readings(under)['Blur'] == 'On'
+    assert pod_value(fw, 'POD_POPUP_BLUR') and writes(fw) == [('THEME', MODERN)]
+    assert [name for name, image in picks(page.view()) if image == 'select'] == [theme_of(MINIMAL)['name']]
+    assert not fw.fn('theme_setup', C.c_int, C.c_int)(MODERN)
+
+
 def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st, geometry):
     names, _ = geometry
     theme_picker(fw, THEME=CLASSIC, ROWART=0)
@@ -1879,6 +1908,38 @@ def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, an
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and st('theme').value == MINIMAL
 
 
+@pytest.mark.parametrize('fail', ['unlink', 'id', 'publish', None])
+def test_same_base_pick_never_publishes_a_copy_under_another_themes_id(fw, st, fail):
+    old, new = theme_txt(b'blur on'), theme_txt(b'popup blur on', name=b'Ember')
+    card = ThemeCard(fw, [('slate', old), ('ember', new)], {PICK: old})
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_slate=5)
+    saved = Config(fw, THEME_ID=b'slate', BLUR_4_slate=5).values
+    during = []
+
+    def save(path, section, key, value, *_):
+        if C.string_at(key) == b'THEME_ID':
+            during.append(card.files.get(PICK))
+            if fail == 'id':
+                return -1
+        saved[C.string_at(key)] = C.string_at(value)
+        return 0
+
+    fw.mock('toolsWriteConfig', save)
+    if fail == 'unlink':
+        fw.mock('fw_unlink', lambda p, *_: -1 if C.string_at(p).decode() == PICK else card.files.pop(C.string_at(p).decode(), None) and 0)
+    if fail == 'publish':
+        fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PICK else card.rename(a, b))
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Ember')
+    assert during == {'unlink': [], 'id': [None], 'publish': [None, None], None: [None]}[fail]
+    assert saved[b'THEME_ID'] == (b'slate' if fail else b'ember')
+    assert saved[b'BLUR_4_slate'] == b'5' and b'BLUR_4_ember' not in saved
+    assert card.files.get(PICK) == (old if fail == 'unlink' else None if fail else new)
+    assert bool(fw.calls('stock_reboot_trampoline')) == (fail is None)
+    if fail:
+        assert prompts.seen[-1][3] == 'Could not save theme'
+
+
 def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw, st):
     lines = (b'playing left', b'home split', b'clock off', b'corners 8 2 2', b'accent #ff0022 Red', b'accent #007733 Green')
     theme = theme_txt(*lines)
@@ -2104,25 +2165,85 @@ def test_cover_flow_page_keeps_navigation_and_artwork_settings(fw):
     assert page.title() == 'Cover Flow'
     found = titles(page.view())
     assert found == ['Refresh Cover Flow', 'Sort', 'Fast Navigation', 'Position Bar', 'Scan Song Durations',
-                     'Show Action Covers', 'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork']
+                     'Show Action Covers', 'Hide Duplicate Albums', 'Hide Duplicate Songs', 'Log Failed Artwork',
+                     'Blurred Background']
 
 
-@pytest.mark.parametrize('row, key, pod', [('Log Failed Artwork', 'CFARTLOG', 'POD_CF_ART_LOG'),
-                                           ('Show Action Covers', 'CFCARDS', 'POD_CF_CARDS')])
-@pytest.mark.parametrize('stored, on', [(None, 0), (b'0', 0), (b'1', 1), (b'2', 0)])
-def test_the_cover_flow_switches_off_by_default_are_on_at_1_and_save_their_key(fw, row, key, pod, stored, on):
+@pytest.mark.parametrize('row, bit, pod', [('Blur', 1, 'POD_BLUR'), ('Blurred Background', 2, 'POD_CF_BLUR')])
+def test_blur_is_off_by_default_and_each_page_changes_its_own_bit(fw, row, bit, pod):
     ui = Ui(fw)
-    page = display(fw, ui, **({key: stored} if stored else {}))
-    ui.click(button_of(page.view(), 'Cover Flow'))
-    assert pod_value(fw, pod) == on
+    if bit == 2:
+        page = display(fw, ui)
+        ui.click(button_of(page.view(), 'Cover Flow'))
+    else:
+        page = appearance(fw, ui)
+    assert not pod_value(fw, pod)
     ui.click(button_of(page.view(), row))
-    assert writes(fw) == [(key, 1 - on)] and pod_value(fw, pod) == 1 - on
+    assert writes(fw) == [('BLUR_0_', bit)] and pod_value(fw, pod)
+
+
+def test_blur_hides_the_popup_row_without_forgetting_its_value(fw):
+    ui = Ui(fw)
+    page = appearance(fw, ui)
+    master, popup = [button_of(page.view(), name) for name in ('Blur', 'Popup Blur')]
+    assert not popup.parent.visible and not pod_value(fw, 'POD_POPUP_BLUR')
+    ui.click(master)
+    assert popup.parent.visible
+    ui.click(popup)
+    ui.click(master)
+    assert not popup.parent.visible and pod_value(fw, 'POD_POPUP_BLUR')
+    ui.click(master)
+    assert popup.parent.visible and readings(page.view())['Popup Blur'] == 'On'
+    assert writes(fw) == [('BLUR_0_', mask) for mask in (1, 5, 4, 5)]
+
+
+@pytest.mark.parametrize('valid, saved, want', [(True, None, 7), (True, 0, 0), (True, 2, 2), (False, None, 0)])
+def test_only_accepted_studio_text_supplies_unsaved_blur_defaults(fw, valid, saved, want):
+    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on', name=None, base=None)
+    ThemeCard(fw, files={STUDIO_COPY: theme if valid else theme[:-4]})
+    theme_picker(fw, THEME=MINIMAL, **({} if saved is None else {'BLUR_0_': saved}))
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
+
+
+def test_bad_pick_id_cannot_supply_blur_defaults_for_the_studio(fw):
+    pick = theme_txt(b'blur on', b'popup blur on', base=b'minimal')
+    studio = theme_txt(b'coverflow blur on', name=None, base=None)
+    card = ThemeCard(fw, files={PICK: pick, STUDIO_COPY: studio})
+    theme_picker(fw, THEME=MINIMAL, THEME_ID=b'bad id')
+    assert PICK not in card.files
+    assert [pod_value(fw, key) for key in ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')] == [0, 1, 0]
+
+
+@pytest.mark.parametrize('saved, want', [(None, 7), (0, 0), (2, 2), (8, 7)])
+def test_installed_theme_blur_uses_its_own_word_before_file_defaults(fw, saved, want):
+    theme = theme_txt(b'blur on', b'coverflow blur on', b'popup blur on')
+    ThemeCard(fw, [('slate', theme)], {PICK: theme})
+    options = {} if saved is None else {'BLUR_4_slate': saved}
+    ui, page, under = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate', BLUR_4_other=3, **options)
+    keys = ('POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+    assert sum(pod_value(fw, key) << i for i, key in enumerate(keys)) == want
+    master = button_of(under, 'Blur')
+    fw.mock('write_int_config', lambda *_: -1)
+    ui.click(master)
+    assert pod_value(fw, keys[0]) == (want & 1) and writes(fw) == [('BLUR_4_slate', want ^ 1)]
+
+
+@pytest.mark.parametrize('stored, on', [(None, 0), (b'1', 1), (b'2', 0)])
+def test_log_failed_artwork_is_off_unless_1_and_its_row_saves_cfartlog(fw, stored, on):
+    ui = Ui(fw)
+    page = display(fw, ui, **({'CFARTLOG': stored} if stored else {}))
+    ui.click(button_of(page.view(), 'Cover Flow'))
+    assert pod_value(fw, 'POD_CF_ART_LOG') == on
+    ui.click(button_of(page.view(), 'Log Failed Artwork'))
+    assert writes(fw) == [('CFARTLOG', 1 - on)] and pod_value(fw, 'POD_CF_ART_LOG') == 1 - on
 
 
 @pytest.mark.parametrize('row, key, pod', [('Hide Duplicate Albums', 'CFDUPALBUMS', 'POD_CF_DUP_ALBUMS'),
-                                           ('Hide Duplicate Songs', 'CFDUPSONGS', 'POD_CF_DUP_SONGS')])
+                                           ('Hide Duplicate Songs', 'CFDUPSONGS', 'POD_CF_DUP_SONGS'),
+                                           ('Show Action Covers', 'CFCARDS', 'POD_CF_CARDS')])
 @pytest.mark.parametrize('stored, on', [(None, 1), (b'0', 0), (b'1', 1), (b'2', 1)])
-def test_the_hide_duplicate_switches_are_on_unless_0_and_save_their_key(fw, row, key, pod, stored, on):
+def test_the_cover_flow_switches_on_by_default_are_off_at_0_and_save_their_key(fw, row, key, pod, stored, on):
     ui = Ui(fw)
     page = display(fw, ui, **({key: stored} if stored else {}))
     ui.click(button_of(page.view(), 'Cover Flow'))
@@ -5141,10 +5262,10 @@ def test_cover_albums_groups_once_in_stock_order_with_the_first_music_track(fw, 
     assert len(lib.d.lists) == 4  # Library's three and the result
 
 
-@pytest.mark.parametrize('config', [{}, {'CFCARDS': 1}], ids=('albums only', 'action covers'))
+@pytest.mark.parametrize('config', [{}, {'CFCARDS': 0}], ids=('action covers', 'albums only'))
 @pytest.mark.parametrize('hearted', [(1,), (0, 1, 2), ()])
 def test_an_artists_favourites_include_every_hearted_track_on_an_album(fw, stand_in, records, hearted, config):
-    """Opera's cover uses track one. Track two alone can give the artist a Favourites card, with Show Action Covers on."""
+    """Opera's cover uses track one. Track two alone can give the artist a Favourites card, unless Show Action Covers is off."""
     ui = Ui(fw)
     ArtistPage(fw, ui)
     fw.mock('window_create', lambda *_: ui.window('coverflow_page').addr)
@@ -5159,7 +5280,8 @@ def test_an_artists_favourites_include_every_hearted_track_on_an_album(fw, stand
     fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1)
     run(timers[0])
     c = cf(fw)
-    assert len(ui.at[c.slide].children) == 2 + bool(config) * (1 + bool(hearted))  # the covers, Favourites if any, All Albums
+    # the two covers, then Favourites if any and All Albums
+    assert len(ui.at[c.slide].children) == (2 if config else 3 + bool(hearted))
     shown = lib.d[c.favs] if c.favs else []
     assert [field(r, 'path') for r in shown] == [LIBRARY[i][1].encode() for i in hearted]
     assert len(fw.calls('getMusicBySonger')) == len(fw.calls('getAllFav')) == 1

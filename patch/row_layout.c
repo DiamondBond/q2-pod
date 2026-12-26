@@ -120,6 +120,7 @@ static int compact_row_layout(void *layout, widget_t *row) {
         widget_t *child = widget_get_child(row, i);
         if ((title = title_in(child))) text = child;
     }
+    int numbered = 0;
     if (text && (plain || one_line(row))) {
         for (unsigned i = 0; i < count; ++i) {
             widget_t *child = widget_get_child(row, i);
@@ -129,9 +130,15 @@ static int compact_row_layout(void *layout, widget_t *row) {
             else if (widget_get_visible(child))
                 choice = 1;
         }
-        for (unsigned j = 0; !plain && text != title && j < widget_count_children(text); ++j)
-            if (widget_get_child(text, j) != title)
-                widget_set_visible(widget_get_child(text, j), 0, 0);
+        for (unsigned j = 0; !plain && text != title && j < widget_count_children(text); ++j) {
+            widget_t *label = widget_get_child(text, j);
+            if (label == title) continue;
+            if (card_theme_album_header() &&
+                !tk_strcmp(widget_get_prop_str(label, "name", ""), "album_number"))
+                numbered = 1;
+            else
+                widget_set_visible(label, 0, 0);
+        }
     }
     if (text && widget_get_visible(text)) {
         int width = I(row, W_W) - 2 * B(layout, DEFAULT_LAYOUT_X_MARGIN);
@@ -161,7 +168,10 @@ static int compact_row_layout(void *layout, widget_t *row) {
          * glyphs smeared over the moving clip; focus-only (no row takes AWTK focus) keeps the
          * ellipsis, as the selected row shows it. */
         hscroll_label_set_only_focus(title, 1);
-        theme_font(title, tall ? ROLE_TALL : ROLE_TITLE, FONT_ROW);
+        if (numbered)
+            font_as(title, FONT_BOLD, 20, ROLE_TITLE, FONT_ROW);
+        else
+            theme_font(title, tall ? ROLE_TALL : ROLE_TITLE, FONT_ROW);
         if (title != text) {
             int available = width - I(title, W_X);
             widget_resize(title, available > 0 ? available : 0, I(title, W_H));

@@ -45,6 +45,29 @@ void flat_box(canvas_t *canvas, rect_t *r, unsigned rgba, unsigned radius) {
     fill_box(canvas, r, rgba, radius);
     ui_ink_raw(raw);
 }
+/* A solid face with a one-pixel lip. Keep the control's bounds and hit area. */
+void raised_button(canvas_t *canvas, const rect_t *r, unsigned rgb, int radius) {
+    round_fill(canvas, r, rgb, radius);
+    round_row(canvas, r, radius, 0, 0x38ffffff);
+    round_row(canvas, r, radius, r->h - 1, 0x36000000);
+    row_below(canvas, r, radius, 0x58000000);
+}
+
+/* The same 36 px control, with its marks outside the track. The thumb travels
+ * between the two ends for the full range of the original bar. */
+static void thumb_bar(canvas_t *canvas, const rect_t *r, int part, unsigned rest, unsigned on,
+                      int marks) {
+    int pad = marks == BAR_PLAIN ? 13 : 40;
+    rect_t track = { r->x + pad, r->y + 13, r->w - 2 * pad, 10 };
+    int pos = part <= r->h ? 0 : (part - r->h) * track.w / (r->w - r->h);
+    round_fill(canvas, &track, rest, 5);
+    inset_top(canvas, &track, 5, 0x50);
+    if (pos >= 10) {
+        track.w = pos;
+        round_fill(canvas, &track, on, 5);
+    }
+    raised_button(canvas, &(rect_t){ track.x + pos - 13, r->y + 5, 26, 26 }, 0xf4f5f7, 13);
+}
 /* A 36 px bar, flat: r at rest, its first part px in what is on (none at 0, never less than its own
  * round end), and its marks in its ends (BAR_SUNS, BAR_SPEAKERS, or none): the near one on the
  * fill, white, or dark on a bright fill, and the far one quiet until the fill reaches it, then the
@@ -59,12 +82,18 @@ void flat_bar_on(widget_t *w, canvas_t *canvas, const rect_t *r, int part, unsig
     const char *dark = bright_tone(on) ? "_l" : "";
     rect_t f = { r->x, r->y, part < r->h ? r->h : part, r->h };
     char name[32];
-    round_fill(canvas, r, rest, 18);
-    if (part > 0) round_fill(canvas, &f, on, 18);
+    int raised = card_theme_raised() && r->w > 90;
+    if (raised) {
+        thumb_bar(canvas, r, part, rest, on, marks);
+        dark = ipod_light() ? "_l" : "";
+    } else {
+        round_fill(canvas, r, rest, 18);
+        if (part > 0) round_fill(canvas, &f, on, 18);
+    }
     if (marks != BAR_SUNS && marks != BAR_SPEAKERS) return;
     /* ponytail: the near mark is the fill's ink even with no fill; every caller fills at least the
      * round end, a mark quiet in the half there would take images of its own */
-    int reached = part > r->w - r->h / 2;
+    int reached = raised || part > r->w - r->h / 2;
     /* over Classic's own pages the speakers are Classic's (tools/art.py SPEAKER_INKS): white or _l
      * on the fill, the far one unreached the half's _l or _d, not the quiet greys */
     int classic = marks == BAR_SPEAKERS && classic_pages();
@@ -105,21 +134,27 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     unsigned grey = form == FORM_TRAY ? CONFIRM_TRAY_REST : flat_rest[light];
     if (form == FORM_TRAY) {
         rect_t tray = { 38, 248, 299, 56 };
-        flat_box(canvas, &tray, TOAST_RGBA, 12);
+        if (!popup_blur(w, canvas, &tray, 12)) flat_box(canvas, &tray, TOAST_RGBA, 12);
     } else {
         bar_rect(canvas, RGBA(flat_page()), 0, BAR_ROWS, 375, 320 - BAR_ROWS);
         paint_bar(w, canvas); /* over Quick Settings nothing else draws it */
     }
     for (int k = 0; k < 2; ++k) {
         rect_t r = { I(cell[k], W_X), I(cell[k], W_Y), I(cell[k], W_W), I(cell[k], W_H) };
-        round_fill(canvas, &r, grey, 18);
+        if (card_theme_raised())
+            raised_button(canvas, &r, grey, 18);
+        else
+            round_fill(canvas, &r, grey, 18);
     }
     stock_canvas_set_fill_color(canvas, fill);
 }
 /* The flat look's cell that holds, flat in what is on, from paint_selection's confirm branch. */
 void confirm_lit(canvas_t *canvas, const rect_t *c) {
     unsigned on = flat_on();
-    round_fill(canvas, c, on, 18);
+    if (card_theme_raised())
+        raised_button(canvas, c, on, 18);
+    else
+        round_fill(canvas, c, on, 18);
 }
 /* confirm_labels', flat: no shadow; on the cell that holds flat_over's; on the other the half's
  * ink, or white on the tray's dark box. */
@@ -137,17 +172,29 @@ void confirm_labels_flat(widget_t *w, canvas_t *canvas, int form) {
     ui_ink_raw(raw);
 }
 
+int raised_hold(widget_t *view) {
+    return st.qm_dialog && card_theme_raised() && flat_dialogs() && window_of(view) == st.qm_dialog;
+}
+
 /* The hold menu's card, flat (hold_paint): its header and rows on the half's paper, then HOLD_FOOT
  * rows of it, the height of its corners, so the last row's band stays inside them. over: 0 before
  * the dialog's children (the card, and a line under its header), 1 after them (a hairline round the
  * card, a pixel outside it, over whatever lies there). Final colours. */
-void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over) {
+void hold_card_flat(canvas_t *canvas, const rect_t *card, int head, int over, int blurred) {
     unsigned line = ipod_light() ? 0xd1d1d6 : 0x38383a, paper = flat_page();
+    if (card_theme_raised()) {
+        unsigned base = ipod_light() ? 0xf0f1f4 : 0x22272c;
+        if (over)
+            round_ring(canvas, card, 13, ipod_light() ? 0x30000000 : 0x35ffffff);
+        else if (!blurred)
+            round_fill(canvas, card, base, 13);
+        return;
+    }
     if (over) {
         rect_t ring = { card->x - 1, card->y - 1, card->w + 2, card->h + 2 };
         round_ring(canvas, &ring, 11, 0xff000000u | line);
         return;
     }
-    round_fill(canvas, card, paper, 10);
+    if (!blurred) round_fill(canvas, card, paper, 10);
     bar_rect(canvas, RGBA(line), card->x, card->y + head - 1, card->w, 1);
 }

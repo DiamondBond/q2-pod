@@ -1640,7 +1640,13 @@ static void playlist_ready(int cd_num) {
     cf.titled = 0; /* the next frame, or changed below, names the centre's count again */
     for (int i = 0; i < fx_slots(); ++i) {
         void *r = fx.album[i] ? deque_at(cf.albums, (unsigned)fx.album[i] - 1) : 0;
-        if (r && I(r, REC_DISC) == cd_num) fx.art[i] = 0, fx.drawn = 0;
+        if (r && I(r, REC_DISC) == cd_num) {
+            if (fx.blurred == fx.album[i]) {
+                fx.blurred = 0;
+                bar_background_changed();
+            }
+            fx.art[i] = 0, fx.drawn = 0;
+        }
     }
     if (!fx.frame) changed(0, 0); /* the flat covers' images, by name */
     widget_invalidate_force(cf.page, 0);
