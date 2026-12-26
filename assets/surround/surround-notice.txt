@@ -45,5 +45,20 @@ right and right to right. Store the results as little-endian IEEE
 floats. The files before this change are at
 https://github.com/DiamondBond/q2-pod/tree/123ed706f9fbb2f2e12f762fb84fa9492dfa9fc6/assets/surround
 
+On 2026-12-27 Q2 Pod adjusted reflections 2 to 80 ms after the direct
+sound in the recentered files (the Mirror edit). The fit reduces the
+difference in level between opposite pans in overlapping auditory
+bands while keeping the energy of the mid and side signals close to
+theirs in the recentered room. The direct sound and everything after
+80 ms remain unchanged.
+
+To repeat the fit from the repository root for either rate, use
+NumPy 2.5.4 and SciPy 1.18.1. These are only needed for the edit.
+Different math libraries can round the result differently.
+
+rate=44100
+git show 037358bb408f013ec58cb113dd9c5217aa6a7a96:assets/surround/surround-$rate.wav |
+    OPENBLAS_NUM_THREADS=1 python3 assets/surround/mirror.py > mirror-$rate.wav
+
 The original audio and both conversions are available together at
 https://github.com/DiamondBond/q2-pod/tree/main/assets/surround
