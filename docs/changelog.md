@@ -7,6 +7,8 @@
   - **Dynamics** adds less punch to hits that **Smart Width** already makes louder. A cymbal crash out to one side keeps its width without getting both boosts in full.
   - **Smart Width** no longer spreads a centred voice when **Realistic Surround** is on. It widens the recording before the room is added, so the voice sounds as it does at 100% while the instruments and ambience around it still spread out.
   - Switching between **Crossfeed** and **Realistic Surround** with **Smart Width** on no longer causes a brief drop in volume on loud tracks.
+  - Turning on **Dynamics** or **Realistic Surround** while a song plays no longer makes a faint tick.
+  - At low volume over Bluetooth with **Control Device Volume** off, **Crossfeed**, **Realistic Surround** and **Smart Width** no longer turn down loud peaks that the volume already leaves room for.
   - **Smart Width** leaves deep bass closer to its original width and protects loud peaks as you turn it on. Switching **Stereo Width** presets across 100% no longer makes instruments in one ear briefly louder.
   - Seeking clears the old sound from **EQ** and **Crossfeed** and ends an active **Crossfade**. Skipping near the end of a song clears the old filters on Bluetooth too.
   - With **Gapless** off, or when the next song is slow to load, **EQ**, **Crossfeed** and **Realistic Surround** no longer carry the last song’s sound into its start.

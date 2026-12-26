@@ -114,7 +114,7 @@ struct surround {
     /* Room output, also the four-channel WAVE buffer at open. Leave space for
      * the last reconstructed group and a partial vector. */
     float samples[2 * (HIGH_BLOCK + MAX_FACTOR + 2)];
-    int wet;
+    int wet, soft;    /* frames into the switch, and left of the input's fade in */
     unsigned factor;  /* native frames per room frame */
     high_rate high[]; /* only allocated above 48 kHz */
 };
@@ -625,6 +625,9 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         clear(&s->room);
         s->have = 0;
         s->wet = d->started ? 0 : fade;
+        /* Every echo would repeat the edge of a song cut in mid-wave as a tick. So the room's own
+         * input fades in as well, over the first quarter of the switch. */
+        s->soft = d->started ? fade / 4 : 0;
         if (s->factor > 1) high_reset(s, d->feed.rate / (int)s->factor);
     }
     high_rate *h = s->factor > 1 ? s->high : 0;
@@ -647,10 +650,19 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         }
         if (n > frames) n = frames;
         if (!on && n >= (unsigned)s->wet) n = s->wet - 1;
+        const float *in = a;
+        if (s->soft) {
+            float *b = memcpy(s->work, a, 8 * n);
+            for (unsigned i = 0; i < n && s->soft; ++i) {
+                float gain = 1 - (float)s->soft-- / (fade / 4);
+                b[2 * i] *= gain, b[2 * i + 1] *= gain;
+            }
+            in = b;
+        }
         if (h)
-            high_run(s, a, n);
+            high_run(s, in, n);
         else
-            room(s, a, s->samples, n);
+            room(s, in, s->samples, n);
         unsigned i = 0;
         if (on && s->wet == fade && !d->feed.peak && !d->feed.on && !out->dry) {
             for (; i + 4 <= n; i += 4, a += 8) {
