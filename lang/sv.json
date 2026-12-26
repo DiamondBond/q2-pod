@@ -41,7 +41,7 @@
   "tryEmulator": "Prova Q2 Pod i webbläsaren",
   "browseThemes": "Bläddra bland teman",
   "dsp": "Avancerad DSP",
-  "dspText": "Faltningsbaserat surroundljud med Smart Width och Dynamics.",
+  "dspText": "Binaural rumssimulering för stereohörlurar med Smart Width och Dynamics.",
   "dspPhones": "Lyssna med hörlurar eller in-ear-monitorer (IEM)",
   "demoPlay": "Spela upp demo",
   "demoPause": "Pausa demo",

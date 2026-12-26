@@ -41,7 +41,7 @@
   "tryEmulator": "브라우저에서 Q2 Pod 체험하기",
   "browseThemes": "테마 둘러보기",
   "dsp": "고급 DSP",
-  "dspText": "컨볼루션 기반 서라운드 사운드에 Smart Width와 Dynamics를 더했습니다.",
+  "dspText": "스테레오 헤드폰을 위한 바이노럴 룸 시뮬레이션에 Smart Width와 Dynamics를 더했습니다.",
   "dspPhones": "헤드폰이나 인이어 모니터(IEM)로 들어 보세요",
   "demoPlay": "데모 재생",
   "demoPause": "데모 일시 정지",

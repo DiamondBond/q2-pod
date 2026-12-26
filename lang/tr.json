@@ -41,7 +41,7 @@
   "tryEmulator": "Q2 Pod’u tarayıcınızda deneyin",
   "browseThemes": "Temalara göz atın",
   "dsp": "Gelişmiş DSP",
-  "dspText": "Smart Width ve Dynamics ile konvolüsyon tabanlı çevresel ses.",
+  "dspText": "Stereo kulaklıklar için Smart Width ve Dynamics özellikli binaural oda simülasyonu.",
   "dspPhones": "Kulaklıkla veya kulak içi monitörle (IEM) dinleyin",
   "demoPlay": "Demoyu oynat",
   "demoPause": "Demoyu duraklat",

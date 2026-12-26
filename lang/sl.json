@@ -41,7 +41,7 @@
   "tryEmulator": "Preizkusite Q2 Pod v brskalniku",
   "browseThemes": "Prebrskajte teme",
   "dsp": "Napredni DSP",
-  "dspText": "Prostorski zvok na osnovi konvolucije s funkcijama Smart Width in Dynamics.",
+  "dspText": "Binauralna simulacija prostora za stereo slušalke s funkcijama Smart Width in Dynamics.",
   "dspPhones": "Poslušajte s slušalkami ali ušesnimi monitorji (IEM)",
   "demoPlay": "Predvajaj predstavitev",
   "demoPause": "Začasno ustavi predstavitev",

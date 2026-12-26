@@ -41,7 +41,7 @@
   "tryEmulator": "Prøv Q2 Pod i din browser",
   "browseThemes": "Se temaer",
   "dsp": "Avanceret DSP",
-  "dspText": "Foldningsbaseret surroundlyd med Smart Width og Dynamics.",
+  "dspText": "Binaural rumsimulering til stereohovedtelefoner med Smart Width og Dynamics.",
   "dspPhones": "Lyt med hovedtelefoner eller IEM’er",
   "demoPlay": "Afspil demo",
   "demoPause": "Sæt demo på pause",

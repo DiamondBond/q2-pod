@@ -41,7 +41,7 @@
   "tryEmulator": "Próbáld ki a Q2 Podot a böngésződben",
   "browseThemes": "Témák böngészése",
   "dsp": "Fejlett DSP",
-  "dspText": "Konvolúciós térhangzás Smart Width és Dynamics funkcióval.",
+  "dspText": "Binaurális szobaszimuláció sztereó fejhallgatókhoz, Smart Width és Dynamics funkcióval.",
   "dspPhones": "Hallgasd fejhallgatóval vagy fülmonitorral (IEM)",
   "demoPlay": "Bemutató lejátszása",
   "demoPause": "Bemutató szüneteltetése",

@@ -41,7 +41,7 @@
   "tryEmulator": "Vyzkoušejte Q2 Pod v prohlížeči",
   "browseThemes": "Procházet motivy",
   "dsp": "Pokročilé DSP",
-  "dspText": "Prostorový zvuk založený na konvoluci s funkcemi Smart Width a Dynamics.",
+  "dspText": "Binaurální simulace místnosti pro stereofonní sluchátka s funkcemi Smart Width a Dynamics.",
   "dspPhones": "Poslouchejte se sluchátky nebo IEM",
   "demoPlay": "Přehrát ukázku",
   "demoPause": "Pozastavit ukázku",

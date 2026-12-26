@@ -41,7 +41,7 @@
   "tryEmulator": "Prueba Q2 Pod en tu navegador",
   "browseThemes": "Explorar temas",
   "dsp": "DSP avanzado",
-  "dspText": "Sonido envolvente por convolución con Smart Width y Dynamics.",
+  "dspText": "Simulación binaural de sala para auriculares estéreo, con Smart Width y Dynamics.",
   "dspPhones": "Escucha con auriculares o monitores intraaurales (IEM)",
   "demoPlay": "Reproducir demo",
   "demoPause": "Pausar demo",

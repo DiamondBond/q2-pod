@@ -41,7 +41,7 @@
   "tryEmulator": "ブラウザで Q2 Pod を試す",
   "browseThemes": "テーマを見る",
   "dsp": "高度なDSP",
-  "dspText": "畳み込み処理によるサラウンドサウンドに、Smart Width と Dynamics を搭載。",
+  "dspText": "ステレオヘッドホン向けのバイノーラルルームシミュレーションに、Smart Width と Dynamics を搭載。",
   "dspPhones": "ヘッドホンまたはイヤホン（IEM）でお聴きください",
   "demoPlay": "デモを再生",
   "demoPause": "デモを一時停止",
