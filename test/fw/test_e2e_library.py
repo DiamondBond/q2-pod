@@ -1341,6 +1341,45 @@ def test_restore_brings_back_a_large_shuffled_queue_where_it_was(q2, back):
     assert upcoming() == before
 
 
+@pytest.mark.parametrize('reused', [False, True], ids=['another album', 'the same list again'])
+def test_restore_brings_back_the_shuffle_buttons_place_in_a_large_queue(q2, reused):
+    """docs/internals.md: past 999 songs the list is a file, and the button's history, held pick and unplayed pool stay
+    in memory, also when a pick in the same list leaves the file as it is."""
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    names = q.songs()
+    q.deques[q.showlist].extend([q.rows()[names.index('Gem')]] * (1000 - len(names)))
+    q.pick('Dawn', SONGS)
+    if reused:
+        q.play_for(5)
+        q.pick('Noon', SONGS)  # Dawn's queue is kept, and its file serves Noon's
+    heard = [q.mcl.pos]
+    for _ in range(3):
+        q.play_for(SONG)
+        heard.append(q.mcl.pos)
+    q.previous_key()
+    q.play_for(4)
+
+    def place():
+        return q.mcl.pos, q.elapsed(), q.mcl.mode, q.pool_left(), q.fw.fn('playback_held', C.c_int)()
+
+    before = place()
+    assert before[:3] == (heard[2], 4, SHUFFLE) and len(before[3]) > 990
+    if not reused:
+        q.albums()
+        q.open_album('Second', 'Beta')
+    q.pick('Dusk' if reused else 'Rise', *[SONGS] * reused)
+    q.play_for(3)
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    assert place() == before and len(q.deques[q.queue]) == 1000
+    walked = []
+    for key in (q.previous_key, q.previous_key, q.next_key, q.next_key, q.next_key):
+        key()
+        walked.append(q.mcl.pos)
+    assert walked == [heard[i] for i in (1, 0, 1, 2, 3)]
+
+
 def test_restore_while_walking_back_through_shuffle_songs(q2):
     q = q2(*music_card())
     q.update()
